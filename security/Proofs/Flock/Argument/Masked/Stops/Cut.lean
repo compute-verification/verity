@@ -4,24 +4,9 @@ import Proofs.Flock.Claims.Complete.ZkTables.Pass
 /-!
 # The cut session's phases throw at their checks
 
-Statements about the deployed cut programs (`FlockComplete.piopCut`, `ligeritoCut`, `innerCut`) answered by
-`asksCut`, with no counterpart in the deployed tree (whose `CutFree.*_ret` are the returning ones): where the coins a
-phase samples fail its check, it throws right after the send whose reply it refused.
-
-* `CutThrow.piopCut_rank_throw`: where the claim points of the zerocheck's and lincheck's coins are of less than full
-  rank, the PIOP throws after its `3 + (m − 6) + 3 + (k_log − 6)` sends.
-* `CutThrow.ligeritoCut_rho_throw`: at a dependent pair `ρ₀, ρ₁`, the replies to sends `|l| + 2 + k_0` and
-  `|l| + 3 + k_0`, the Ligerito opening throws within `k_0 + 4` sends.
-* `CutThrow.innerCut_beta_throw`: at `β = 0`, the reply to send `|l| + 2`, the inner proof throws after `3` sends.
-* `CutThrow.repCut_throw`: the rep returns where all three pass, and otherwise throws at its first failing check's
-  sends (`CutFree.repCut_ret` and the three above).
-* `CutThrow.sessionCut_reach`, `sessionCut_stops` and `sessionCut_rank_stop`, `_rho_stop`, `_beta_stop`: the cut
-  session's twins of the deployed `ZkTables.sessionPZk_reach`, `_stops` and `_rank_stop`, `_rho_stop`, `_beta_stop`,
-  with the same bounds: a rep that returns passed its checks (`PassAt`), so the session throws within the failing
-  rep's sends.
+Where the coins a phase of the deployed cut programs samples fail its check, it throws right after the send whose reply
+it refused. `sessionCut_rank_stop`, `sessionCut_rho_stop` and `sessionCut_beta_stop` bound the session's sends there.
 -/
-
-/-! ## The deployed programs' throws (no lane types) -/
 
 namespace FlockComplete.CutThrow
 
@@ -29,8 +14,8 @@ open Flock Transcript Replay Replay.Lg
 
 variable (coin : ℕ → ℕ → F128) (n : ℕ)
 
-/-- **The cut's inner proof throws at `β = 0`**: answered by `asksCut` with room for its first `3` sends, where the
-reply to its send `|l| + 2` is `0`, from any source and constraints, after `3` sends. -/
+/-- At `β = 0`, the reply to its send `|l| + 2`, the cut's inner proof throws after `3` sends, from any source and
+constraints. -/
 theorem innerCut_beta_throw (lay : Zk.PadLayout) (ic : InnerCommit) (finalC : F128) (src : RepSrc)
     (cons : Array (String × Zk.Lin)) (t : Transcript) (l : Array Hash.Msg) (hl : l.size + 3 ≤ n)
     (hb : (coin (l.size + 2) 0).isZero = true) :
@@ -55,10 +40,8 @@ theorem innerCut_beta_throw (lay : Zk.PadLayout) (ic : InnerCommit) (finalC : F1
   simp only [Array.size_push, Nat.add_assoc, Nat.reduceAdd, hb, ↓reduceIte]
   exact ⟨_, _, rfl, by simp only [Array.size_push]⟩
 
-/-- **The cut's PIOP throws at claim points of less than full rank**: answered by `asksCut` with room for its
-zerocheck's and lincheck's sends, from a transcript with no rounds, with the circuit's fold defined at every point of
-the lincheck's shape, where `prior` and the claim points of the coins from its first send `|l|` are of less than full
-rank, from any source, after `3 + (m − 6) + 3 + (k_log − 6)` sends. -/
+/-- At claim points of less than full rank, the cut's PIOP throws after `3 + (m − 6) + 3 + (k_log − 6)` sends, from any
+source. -/
 theorem piopCut_rank_throw {st : Setup} (hm : 14 ≤ st.m) (hk : 6 ≤ st.kLog) (hkk : st.fold.kLog = st.kLog)
     (hkm : st.fold.kLog ≤ st.m)
     (hf : ∀ (a : F128) (lw ρ : Array F128), lw.size = 64 → ρ.size = st.fold.kLog - 6 →
@@ -95,7 +78,7 @@ theorem piopCut_rank_throw {st : Setup} (hm : 14 ≤ st.m) (hk : 6 ≤ st.kLog) 
   rw [CutEq.bind_go_err hr]
   exact ⟨_, _, rfl, by omega⟩
 
-/-- **A sampled `F256` coin that the rest returns from** was before round `n`, and is the coins at `l.size`. -/
+/-- A sampled `F256` coin that the rest returns from was before round `n`, and is the coins at `l.size`. -/
 theorem lsampleKP_cut_bind {β : Type} {f : F256 → LP PS β} {st : LigState} {t : Transcript} {l l'' : Array Hash.Msg}
     {r : (β × LigState) × Transcript}
     (h : (((liftT (sampleKP (asksCut coin n)) >>= f).run st).run t).go l = (.ok r, l'')) :
@@ -115,7 +98,7 @@ theorem lsampleKP_cut_bind {β : Type} {f : F256 → LP PS β} {st : LigState} {
     obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := h₁
     exact ⟨hn, t₀, l₀, hsz, h₂⟩
 
-/-- **An `F256` coin sampled before round `n`** is the coins at `l.size`, after one send. -/
+/-- An `F256` coin sampled before round `n` is the coins at `l.size`, after one send. -/
 theorem lsampleKP_cut_ok {β : Type} (f : F256 → LP PS β) (st : LigState) (t : Transcript) {l : Array Hash.Msg}
     (hl : l.size < n) :
     ∃ t₁ l₁, l₁.size = l.size + 1 ∧ ∀ R L, (((liftT (sampleKP (asksCut coin n)) >>= f).run st).run t).go l = (R, L) →
@@ -130,9 +113,8 @@ theorem lsampleKP_cut_ok {β : Type} (f : F256 → LP PS β) (st : LigState) (t 
   rw [lbind_go (liftT_go e st)] at h
   exact h
 
-/-- **The cut's Ligerito opening throws at a dependent pair**: answered by `asksCut` with room for its first `k_0 + 4`
-sends, where the replies to its sends `|l| + 2 + k_0` and `|l| + 3 + k_0` are dependent, from any source and basis,
-within `k_0 + 4` sends. -/
+/-- At a dependent pair, the replies to its sends `|l| + 2 + k_0` and `|l| + 3 + k_0`, the cut's Ligerito opening throws
+within `k_0 + 4` sends, from any source and basis. -/
 theorem ligeritoCut_rho_throw (hs : Hashes PS) (ms : MerkleScheme) (sch : Schedule) (T : F128) (cm0 : Commit)
     (b : Array F128) (lay : Zk.PadLayout) (src : RepSrc) (hn : sch.n ≠ 0) (hk0 : 1 ≤ sch.k0) (t : Transcript)
     (l : Array Hash.Msg) (hN : l.size + sch.k0 + 4 ≤ n)
@@ -225,11 +207,8 @@ theorem ligeritoCut_rho_throw (hs : Hashes PS) (ms : MerkleScheme) (sch : Schedu
     cases (Prod.mk.inj hb).1
 
 set_option maxHeartbeats 4000000 in
-/-- **The cut's rep stops at its first failing check**: answered by `asksCut` with room for its `repSends` sends, at a
-`--zk` schedule of `m ∈ [25, 35]` and a fold defined at every point of the lincheck's shape, from any source, the rep
-returns at `repSends` sends where its rank check passes, its pair's coins are independent and its `β` is nonzero;
-otherwise it throws, after the rank check's `3 + (m − 6) + 3 + (k_log − 6)` sends, within the pair's `k₀ + 4` sends of
-its Ligerito opening, or after the `3` sends of its inner proof that reach `β`. -/
+/-- The cut's repetition returns at `repSends` sends where its rank check passes, its pair's coins are independent and
+its `β` is nonzero; otherwise it throws at its first failing check. -/
 theorem repCut_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k)
     {st : Setup} (h25 : 25 ≤ st.m) (h35 : st.m ≤ 35) (hk : 6 ≤ st.kLog) (hkm : st.fold.kLog ≤ st.m)
     (hkk : st.kLog = st.fold.kLog)
@@ -354,13 +333,10 @@ theorem repCut_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = co
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrun
   exact .inr ⟨⟨e, rfl⟩, .inr (.inr ⟨rfl, rfl, rfl, by rw [hL', hsz₄, hl₃]⟩)⟩
 
-/-! ## The cut session stops at a rep's first failing check -/
-
 open FlockDeploy ZkTables JsonRT
 
-/-- **Rep `q`'s cut run from its first send**: at its table's `--zk` schedule `v` and `points · |regions|` extra
-claims, from send `repStartZk q`, after rep `q − 1`'s claim points at rep `1` (`ptsAt`), over its table's `words`, from
-any level-0 commitment, pads commitment and source, ending at `(R, L)`. -/
+/-- Repetition `q`'s cut run from its first send, from any level-0 commitment, pads commitment and source, ends at
+`(R, L)`. -/
 def RepCutAt (resp : ℕ → Hash.Msg) (spec : SessionSpec) (sts : Array Stmt) (words : Array (List ℕ)) (q : ℕ)
     (R : Except String (Zk.ZkProof × Transcript)) (L : Array Hash.Msg) : Prop :=
   ∃ (v : Schedule × ℕ) (extras : Array Claim) (dom : ByteArray) (cm0 : Commit) (ic : InnerCommit) (src : RepSrc)
@@ -371,7 +347,7 @@ def RepCutAt (resp : ℕ → Hash.Msg) (spec : SessionSpec) (sts : Array Stmt) (
         ic src (if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) words[q / 2]!).run
         (Transcript.init #[] dom)).go l = (R, L)
 
-/-- **Table `q / 2`'s claim points at the replies from rep `q`'s first send** are the claim points of the coins
+/-- Table `q / 2`'s claim points at the replies from repetition `q`'s first send are the claim points of the coins
 there. -/
 theorem ptsAt_coin {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) {q : ℕ} {l : Array Hash.Msg} (hl : l.size = repStartZk spec sts q) :
@@ -382,10 +358,8 @@ theorem ptsAt_coin {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin
   rfl
 
 set_option maxHeartbeats 4000000 in
-/-- **A cut rep run from its first send stops at its first failing check**, at tables of well-formed statements whose
-slots fold, with room for every rep's sends: it returns at rep `q + 1`'s first send where its checks pass
-(`PassAt`'s), and otherwise throws within the sends `sessionPZk_rank_stop`, `_rho_stop` and `_beta_stop` bound the
-honest session's by (`repCut_throw`). -/
+/-- A cut repetition run from its first send returns at the next repetition's first send where its checks pass, and
+otherwise throws at its first failing check. -/
 theorem repCutAt_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ))
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
@@ -473,7 +447,7 @@ theorem repCutAt_throw {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = 
     simp only [CutEq.innerAt]
     omega
 
-/-- **A cut rep's throwing run sends at most its `repRounds`**, so it ends by the next rep's first send. -/
+/-- A cut repetition's throwing run ends by the next repetition's first send. -/
 theorem repCutAt_sends {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ))
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
@@ -501,10 +475,8 @@ theorem repCutAt_sends {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = 
   all_goals simp only [piopRoundsZk] at h ⊢; omega
 
 set_option maxHeartbeats 4000000 in
-/-- **Where the cut session ends**, answered by `asksCut` with room for every rep's sends, at tables of well-formed
-statements whose slots fold, one spec table per statement: every rep passed its refusals at its slots (`PassAt`), or
-the session stopped after reps `< k` passed theirs, either within rep `k`'s first `repStartZk k` sends or in rep `k`'s
-run (`RepCutAt`). The cut twin of `sessionPZk_reach`: a rep that returns passed its checks (`repCutAt_throw`). -/
+/-- Either every repetition of the cut session passed its checks, or the session stopped after the repetitions before
+some `k` passed theirs, within the sends before repetition `k` or in its run. -/
 theorem sessionCut_reach {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
@@ -641,9 +613,8 @@ theorem sessionCut_reach {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) 
     exact .inr ⟨hk', e'', _, _, _, _, _, _, _, hv _ hi, hx, hl, e2⟩
   · simp only [go_pure, Prod.mk.injEq, reduceCtorEq, false_and] at e
 
-/-- **The cut session stops at a rep that refuses**: where rep `q` does not pass its refusals (`¬ PassAt q`) and its
-run, wherever it throws, throws within `n'` sends of its first, the session throws within those sends. The cut twin of
-`sessionPZk_stops`. -/
+/-- Where repetition `q` does not pass its checks and its run, wherever it throws, throws within `n'` sends of its
+first, the session throws within those sends. -/
 theorem sessionCut_stops {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
@@ -668,8 +639,7 @@ theorem sessionCut_stops {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) 
     omega
   · exact hstop e L hran
 
-/-- **At claim points of less than full rank the cut session throws within rep `q`'s `m + k_log − 6` sends** (the
-cut twin of `sessionPZk_rank_stop`). -/
+/-- At claim points of less than full rank the cut session throws within repetition `q`'s `m + k_log − 6` sends. -/
 theorem sessionCut_rank_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
@@ -691,8 +661,7 @@ theorem sessionCut_rank_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp
   · exact h
   all_goals rw [hbad] at h; cases h
 
-/-- **At a dependent pair the cut session throws within rep `q`'s `piopRoundsZk + k_0 + 4` sends** (the cut twin of
-`sessionPZk_rho_stop`). -/
+/-- At a dependent pair the cut session throws within repetition `q`'s `piopRoundsZk + k_0 + 4` sends. -/
 theorem sessionCut_rho_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
@@ -721,8 +690,7 @@ theorem sessionCut_rho_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp 
   · rw [hbad] at h
     cases h
 
-/-- **At `β = 0` the cut session throws within rep `q`'s `piopRoundsZk + (k_0 + 7 + 11 R) + 3` sends** (the cut twin
-of `sessionPZk_beta_stop`). -/
+/-- At `β = 0` the cut session throws within repetition `q`'s `piopRoundsZk + (k_0 + 7 + 11 R) + 3` sends. -/
 theorem sessionCut_beta_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,

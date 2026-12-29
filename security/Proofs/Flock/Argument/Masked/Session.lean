@@ -5,8 +5,7 @@ import Proofs.Flock.Argument.Masked.Rep
 /-!
 # The honest masked session is its two repetitions
 
-* `session_run`: the pure masked session returns, with the link message and its two repetitions' sends, and its files
-  are their proofs encoded, wherever each repetition returns (the second's rank check at the first's claim points).
+`session_run`: the pure masked session returns wherever each of its repetitions does.
 -/
 
 namespace FlockArgument.Masked
@@ -15,7 +14,8 @@ open _root_.Flock Transcript FlockComplete FlockDeploy FlockComplete.ZkTables Fl
 open FlockSoundness.Discharge.Composed (maskWordsOf)
 open FlockSoundness.Discharge (ZkView.encZk)
 
-/-- **The masked session runs where its two repetitions do**: its files are their encoded proofs. -/
+/-- The masked session sends the link message and its two repetitions' sends, and its files are their encoded proofs,
+wherever both repetitions return. -/
 theorem session_run (H : Hash.Msg → Hash.Msg) {spec : SessionSpec} {tb : String} (ht : spec.tables = #[tb])
     {ct : CoinTree.Spec} (hct : spec.coinTree = some ct) {own : Lean.Json}
     (hown : JsonParse.parse spec.hello = .ok own) {hz : String} (hc : canon (helloJ own) = .ok hz)
@@ -64,7 +64,6 @@ theorem session_run (H : Hash.Msg → Hash.Msg) {spec : SessionSpec} {tb : Strin
       (Array.range (#[Setup.ofCircuit st] : Array Setup).size))[0]! =
       packed (traceOf st w.hid.toArray 0) (Setup.ofCircuit st).m := by rw [← htr]; simp
   have hwd : (MaskRank.masksOf #[st])[0]! = maskWordsOf st := by simp [MaskRank.masksOf]
-  -- one repetition of the loop
   have step : ∀ (q : ℕ) (ss : Array (Array Round)) (ps : Array ByteArray) (l l' : Array Hash.Msg) (p : Zk.ZkProof)
       (t' : Transcript),
       (repT H r st (traceOf st w.hid.toArray 0) tape 0 (spec.domain spec.tables[0]! q).toUTF8 v cm e q (ic q)

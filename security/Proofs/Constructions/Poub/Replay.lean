@@ -5,14 +5,9 @@ import Proofs.Properties.Poub.Remote.Window
 /-!
 # PoUB (P2): what the replay of a log keeps
 
-`Good` is the invariant of the log's replay, kept by every request it replays (`Good.step`), so it holds of the session
-the log replays to (`replay_good`): a window is sampled once, from the coins its close came with and after every window
-before it, and an accepted verdict means that the openings the log presents for it all open.
-
-`Later` is the one fact under it: a request changes nothing of a window already sampled that the window's record reads.
-`Good.next` turns it into the invariant's step, so each request owes only what it adds: a close its draw, an openings line
-its verdict, every other request nothing. `Frozen` proves the like of the older session on top of Flock's proofs; this
-rests on the session's bookkeeping lemmas alone (`Run`).
+`Good` is the invariant of the replay (`Good.step`, `replay_good`): a window is sampled once, from the coins its close came
+with and after every window before it, and an accepted verdict means its presented openings all open. `Later` is the fact
+under it: a request changes nothing that the record of a window already sampled reads.
 -/
 
 set_option autoImplicit false

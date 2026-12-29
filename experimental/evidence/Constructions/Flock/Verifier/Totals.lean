@@ -12,7 +12,7 @@ variable (v : Variant)
 section Even
 /-- Unfold a graph to its loops' bodies and its subgraphs. -/
 macro "arms" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp only [split,even_bind,even_ret,even_sub,even_rounds,even_loop,even_choose,work_bind,work_ret,
+  `(tactic| simp only [Flow.bind2,Flow.fold,even_bind,even_ret,even_sub,even_rounds,even_loop,even_choose,work_bind,work_ret,
     implies_true,and_self,and_true,true_and,$args,*])
 
 theorem level_even (ms : MerkleScheme) (i : Nat) : Even (levelFlow v ms i) := by arms [levelFlow,nodeFlow]

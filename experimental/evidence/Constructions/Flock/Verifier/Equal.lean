@@ -83,13 +83,13 @@ theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
   refine bind_congr fun red => ?_
   rw [ringSwitchFlow_eval v (truth v) st.m (2 + links) (sumcheckClaims v st p red.1 ++ extras) p red.2
     (by rw [Array.size_append,count extras linked]; rfl) _ (by rfl) (by rfl) (by rfl)]
-  evaluate [Flow.eval_sub,hs,switchedLeaves,sumcheckLeaves,settled]
+  evaluate [Flow.eval_sub,hs,onto,sumcheckLeaves,settled]
   refine bind_congr fun sw => ?_
   rw [openingFlow_eval v st.merkle sch r p sw _ (by rfl) (by rfl)]
-  evaluate [hs,openingLeaves,switchedLeaves,sumcheckLeaves,settled]
+  evaluate [hs,onto,sumcheckLeaves,settled]
   refine bind_congr fun op => ?_
   rw [ending_eval v st sch.1 _ p red.1 op op.2 _ (by rfl) (by rfl) (by rfl) (by rfl)]
-  evaluate [hs,openingLeaves,switchedLeaves,sumcheckLeaves,settled]
+  evaluate [hs,onto,sumcheckLeaves,settled]
   rfl
 
 /-- The session's checks as the steps in sequence. -/
@@ -151,7 +151,7 @@ theorem decide_eq_check (s : Setting) (messages : List Rounds.Message) :
   evaluate [Flow.eval_sub,start]
   refine bind_congr fun m => ?_
   rw [framesFlow_eval v s (truth v) m _ (by rfl)]
-  evaluate [framesLeaves]
+  evaluate [onto]
   refine bind_congr fun proofs => bind_congr fun text => bind_congr fun _ => ?_
   cases h : Plain.setupWith v.zk v.tags s.profile s.sample with
   | error e =>

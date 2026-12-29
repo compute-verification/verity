@@ -6,14 +6,9 @@ import Proofs.Flock.Claims.Complete.Replay
 /-!
 # The honest session at Core's run
 
-The honest session at a built setting (`Built`), at every witness, tape and live coins:
-
-* `session_returns`: it returns its record and proof files.
-* `honest_reps`: it is the level-0 commitment, the extra claims at the link points and two repetitions' runs
-  (`honestRep`), each of which returns; its files are their proofs' encodings.
-* `session_sends`: it sends the link message and one body per round of the schedule.
-
-None of them reads the statement: they hold at every witness.
+At a built setting, the honest session returns (`session_returns`), is its level-0 commitment, the extra claims and two
+repetitions (`honest_reps`), and sends the link message and one body per round (`session_sends`), on every witness,
+whether or not it satisfies the statement.
 -/
 
 namespace FlockArgument
@@ -57,7 +52,7 @@ theorem honestExtras_ok : (_root_.Flock.Setup.ofCircuit t).extra (linkPoints s �
   rw [h']
   rfl
 
-/-- **A repetition returns**, from any sends. -/
+/-- A repetition returns, from any sends. -/
 theorem runRep_ok (r : ℕ) (l : Array Hash.Msg) :
     ∃ p t' l', runRep s t w ρ ω r l = (.ok (p, t'), l') := by
   obtain ⟨⟨p, t'⟩, l', e, -⟩ := repP_tot (liveAnswers s ω) _root_.Flock.Sha512.hash t B.wf.1.hk6 B.wf.1.hk B.stated.slots
@@ -80,7 +75,6 @@ theorem honestRep_ok (r : ℕ) : ∃ t', honestRep s t w ρ ω r = (.ok (honestP
     rw [e']
     rfl
 
-/-- **The honest session returns.** -/
 theorem session_returns : ∃ record proofs, (honestSession sha512 s t w ρ ω).1 = .ok (record, proofs) := by
   suffices h : Runs (FlockComplete.sessionP (FlockComplete.asksS (liveAnswers s ω))
       (Hashes.ofSha512 _root_.Flock.Sha512.hash) s.spec #[_root_.Flock.Setup.ofCircuit t]
@@ -132,7 +126,7 @@ theorem session_returns : ∃ record proofs, (honestSession sha512 s t w ρ ω).
     (Array.map (fun c => flat c.cap) #[honestCommit t w ρ]) (linkPoints s ω) ss ps hh l
   exact ⟨record, l, by simpa [linkPoints, ptsOf] using e, trivial⟩
 
-/-- **The honest session is its two repetitions**: it ends with the sends after repetition 1, and its files are the
+/-- The honest session is its two repetitions: it ends with the sends after repetition 1, and its files are the
 repetitions' proofs, encoded. -/
 theorem honest_reps : (honestSession sha512 s t w ρ ω).2 = sendsBefore s t w ρ ω 2 ∧
     ∀ r < 2, (honestSession sha512 s t w ρ ω).files[r]! =
@@ -166,15 +160,13 @@ theorem honest_reps : (honestSession sha512 s t w ρ ω).2 = sendsBefore s t w �
   · rw [hp1]
     simp [Session.files, Session.proofs, hfiles]
 
-/-- **The session's files and extra claims**. -/
+/-- The session's files and extra claims. -/
 theorem session_files :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s),
       (_root_.Flock.Setup.ofCircuit t).extra (linkPoints s ω) = .ok (honestExtras s t ω) ∧
         ∀ r < 2, (honestSession sha512 s t w ρ ω).files[r]! =
           FlockVBridge.Family.encodeProof (FlockComplete.shapeOf (_root_.Flock.Setup.ofCircuit t) (levelsOf t)
             (honestExtras s t ω).size) (honestProof s t w ρ ω r) := fun w _ ρ ω => ⟨honestExtras_ok B ω, (honest_reps B w ρ ω).2⟩
-
-/-! ## The sends -/
 
 omit B in
 /-- The table game's Ligerito coins are the executable's schedule's: `k0 + 5` rounds and eleven a recursive level. -/
@@ -185,7 +177,7 @@ theorem ligeritoCoins_length {m : ℕ} {a : FlockSoundness.Accounting.Schedule} 
       decide ((ligeritoCoins a).length = b.k0 + 5 + 11 * (b.levels.size - 1)) = true := by decide +kernel
   exact of_decide_eq_true (key ⟨m, FlockComplete.Replay.fast100_lt hb⟩ a ha b hb)
 
-/-- **The plan's length** is the rounds of one repetition. -/
+/-- The plan's length is the rounds of one repetition. -/
 theorem plan_length : s.schedule.plan.length = (3 + (t.m - 6)) + (3 + (t.c.kLog - 6)) +
     (2 + (s.spec.points * t.regions.size) + 1) + ((levelsOf t).k0 + 5 + 11 * ((levelsOf t).levels.size - 1)) := by
   obtain ⟨rounds, hr, hplan⟩ := B.plan
@@ -196,7 +188,7 @@ theorem plan_length : s.schedule.plan.length = (3 + (t.m - 6)) + (3 + (t.c.kLog 
     List.length_cons, List.length_nil, ligeritoCoins_length hs B.levels]
   omega
 
-/-- **A repetition sends one body per entry of the plan.** -/
+/-- A repetition sends one body per entry of the plan. -/
 theorem rep_sends (r : ℕ) :
     (sendsBefore s t w ρ ω (r + 1)).size = (sendsBefore s t w ρ ω r).size + s.schedule.plan.length := by
   obtain ⟨t', h, -⟩ := honestRep_ok B w ρ ω r
@@ -213,13 +205,11 @@ theorem sendsBefore_size (r : ℕ) : (sendsBefore s t w ρ ω r).size = 1 + r * 
   | zero => simp [sendsBefore]
   | succ r ih => rw [rep_sends B, ih]; ring
 
-/-- **The honest session sends the link message and one body per round**. -/
+/-- The honest session sends the link message and one body per round. -/
 theorem session_sends :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s),
       (honestSession sha512 s t w ρ ω).2.size = 1 + (rounds s).length := fun w _ ρ ω => by
   rw [(honest_reps B w ρ ω).1, sendsBefore_size B, rounds_length]
-
-/-! ## The root -/
 
 /-- The sends before a repetition begin with the link message. -/
 theorem sendsBefore_first (r : ℕ) :
@@ -247,9 +237,7 @@ theorem session_root_eq : (honestSession sha512 s t w ρ ω).root = some (honest
   rw [FlockComplete.linkOf_linkBody (by simp) (by simp) (by simpa using (root_size B w ρ).2) (by simp)]
   rfl
 
-/-! ## The proofs' fields -/
-
-/-- **A repetition's proof carries the committed cap and the pinned PCS parameters.** -/
+/-- A repetition's proof carries the committed cap and the pinned PCS parameters. -/
 theorem proof_fields (r : ℕ) : (honestProof s t w ρ ω r).cap = (honestCommit t w ρ).cap ∧
     (honestProof s t w ρ ω r).params = _root_.Flock.pcsParams (_root_.Flock.Setup.ofCircuit t).merkle (levelsOf t) := by
   obtain ⟨t', h, -⟩ := honestRep_ok B w ρ ω r
@@ -258,7 +246,7 @@ theorem proof_fields (r : ℕ) : (honestProof s t w ρ ω r).cap = (honestCommit
     (ρ.2.nonce 0 r) (_root_.Flock.Transcript.init #[] (s.spec.domain s.spec.tables[0]! r).toUTF8)) h
   exact k
 
-/-- **A repetition's proof names the pinned PCS parameters.** -/
+/-- A repetition's proof names the pinned PCS parameters. -/
 theorem rep_params :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
       ((honestProof s t w ρ ω r).params != _root_.Flock.pcsParams (_root_.Flock.Setup.ofCircuit t).merkle (levelsOf t)) =
@@ -266,7 +254,7 @@ theorem rep_params :
   rw [(proof_fields B w ρ ω r).2]
   exact FlockVBridge.Family.pcs_bne_self _
 
-/-- **A repetition's proof opens the committed root.** -/
+/-- A repetition's proof opens the committed root. -/
 theorem rep_cap :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
       flat (honestProof s t w ρ ω r).cap = honestRoot t w ρ := fun w _ ρ ω r _ => by

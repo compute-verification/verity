@@ -169,11 +169,12 @@ variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 :
 
 /-- **The memory holds a pair's word only once the pair's key is drawn** (hardware). `before`: the keys
     drawn before the pass. What the device carries into the pass varies only with the words under
-    those keys, any of them, in use or not; and what a load or a forward call tells it varies only
-    with those and the words under the keys of the pass drawn when it has put out the words it has. -/
+    those keys, any of them, in use or not; and what a load or a forward call made when it has put
+    out the words it has tells it varies only with those and the words under the keys of the pass
+    drawn by then. -/
 def Device.Hardware (before : Nat) : Prop :=
   (∀ M M', (∀ σ : Fin (N*n), σ.val % n < before → M σ = M' σ) → dev.held M = dev.held M') ∧
-  ∀ M M' (g : Had (2^b) R Z Q D) call,
+  ∀ M M' (g : Had (2^b) R Z Q D) (s : List (Fin Z)) call, dev.next (dev.held M) g s = .inl call →
     (∀ σ : Fin (N*n), σ.val % n < max before (keysBy events g.sent.length) → M σ = M' σ) →
     dev.tells M call = dev.tells M' call
 
@@ -261,7 +262,7 @@ theorem data_before_key {before : Nat} (causal : dev.Causal events before) (read
   have pre := same_prefix (posOf events) (slotOf events slots)
     (fun g => dev.next (dev.held M) g (seen (posOf events) z g.sent.length)) (dev.tells M) (dev.tells M')
     (dev.decs events M) (dev.decs events M') M M' v z H0 (writeAt events u + 2)
-    (fun g x lt _ => causal.1.2 M M' g x fun σ drawn =>
+    (fun g x lt hk => causal.1.2 M M' g _ x hk fun σ drawn =>
       same σ (Nat.lt_of_lt_of_le drawn (Nat.max_le.mpr ⟨le,keysBy_write events u _ wk (by omega)⟩)))
     (fun g x lt => causal.decs dev events M M' g.sent x fun σ drawn =>
       same σ (Nat.lt_of_lt_of_le drawn (keysBy_write events u _ wk (by omega))))

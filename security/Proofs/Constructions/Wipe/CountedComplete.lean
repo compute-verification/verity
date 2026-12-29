@@ -5,10 +5,9 @@ import Proofs.Constructions.Network.SpanSound
 /-!
 # The counted wipe: its bound's premises hold together with both accepts
 
-* `model_holds`: honest attesters and an honest server meet `Model` on every coin, where the counted wipe and the span over its
-own two marks both accept, tied, and certify.
-* `memory_unheld`: the check holds a wipe's declared memory to nothing.
-* `started_unchecked`: nothing ties the start mark the session signs to the network attester's own certificate.
+`model_holds`: honest attesters and an honest server meet `Model` where both checks accept, tied, and certify.
+`memory_unheld`: the check holds a wipe's declared memory to nothing. `started_unchecked`: nor the start mark to the network
+attester's own certificate.
 -/
 
 set_option autoImplicit false
@@ -175,10 +174,8 @@ theorem toy_certified : (WipeProtocol.certify measuredParams 1).certified = true
       WipeProtocol.foreignBits measuredParams (WipeProtocol.ratio measuredParams.k) + WipeProtocol.UNIT_BITS := by
   decide +kernel
 
-/-- **`counted_erasure`'s premises hold together with both accepts**: for every key
-derivation and amount of prior content, honest attesters and an honest server meet `Model` on every coin, both checks accept
-over the wipe's own marks, tied, and certify at an egress of 1 MiB, and nothing is forged. The marks' certificate bytes are the
-parsed commitment's, which this span does not read back from bytes. -/
+/-- **`counted_erasure`'s premises hold together with both accepts**, for every key derivation and amount of prior content, at an
+egress of 1 MiB. The marks' certificate bytes are the parsed commitment's, not read back from bytes. -/
 theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeSpec.Params)
     (sp : NetworkVerifier.Span.Params) (dev : Coins pp q κ → SignedWipeParty) (d : Coins pp q κ → MarkDevice Unit)
     (P : Prover pp.wipe.labels pp.wipe.k 512 q (pp.wipe.labels * 512) WipeProtocol.UNIT_BITS) (x : Coins pp q κ → CountedCase),
@@ -266,10 +263,8 @@ theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeS
   exact ⟨pp, spanParams nk, _, d, _, x, measured_valid, (by decide +kernel : WipeProtocol.outsideBits measuredParams = 0),
     fun o => ⟨model o, cert o, unforged o, session o⟩⟩
 
-/-- **`started` is checked by nothing.** One accepted counted wipe and span, tied and with nothing forged, stands beside a network
-attester that meets `Counter`, whose certificates are not the one the session signs the hash of. The ties hold the signed hash
-to the span's certificate, which verifies over the wipe's start message at a phase the device stamped; that it is, byte for byte,
-the certificate the device gave is no consequence of an unforged message. -/
+/-- **`started` is checked by nothing.** One accepted counted wipe and span, tied and with nothing forged, stands beside a
+network attester that meets `Counter` and gave none of the certificates the session signs the hash of. -/
 theorem started_unchecked : ∃ (pp : WipeSpec.Params) (sp : NetworkVerifier.Span.Params) (dev : SignedWipeParty) (d : MarkDevice Unit)
     (x : CountedCase) (f : ℕ) (s : StreamedWipe.Signed), Counter sp d (fun _ => dig) ∧ Certifies pp MEASURED_SESSION sp x f ∧
       ¬ Forged sp d (fun _ => dig) x.marks.1 ∧ Session dev pp.trusted (WipeSpec.commitment pp MEASURED_SESSION) x.evidence s ∧

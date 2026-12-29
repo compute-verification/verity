@@ -2,18 +2,10 @@ import Proofs.Flock.Argument.Masked.Final.L0
 import Proofs.Flock.Claims.ZK.FinPads
 
 /-!
-# The final return's pads at our table
+# The final return's pads
 
-`RepPadsZ` (`Masked/Final.lean`), the deployed `repOpenRest_pads` at our table:
-
-* `padQZk_opened`: the pads positions Core's coins query, the inner proof's last round's coins mod the
-  pads code's length, are among the model's opened pads positions (`padPos_mem`, `coinedOf_sP_val`).
-* `srcZk_pads`: where the model admits Core's coins, the source's pads columns and salt at an opened position are the
-  codes of the honest pads and the tape's salt (the deployed `srcV_pads`, by `colPAt_readZ`).
-* `padsAt_eqZ`: two inner proofs opening the source's and the honest pads commitment at one last history whose last
-  round is the query round open the same columns and salts.
-* `repPadsZ`: both repetitions open their pads commitment at their last round (`repCut_padsAt`, `repPZk_padsAt`), the
-  query round (`repPZk_exact`), so `padsAt_eqZ`.
+`repPadsZ`: the pads' opened columns and salts read from the source are the honest repetition's. The positions Core's
+coins query are among the model's opened positions (`padQZk_opened`), where the source holds the honest values.
 -/
 
 namespace FlockArgument.Masked
@@ -38,9 +30,7 @@ theorem padNOf_layZ (z : ZkHidden.ZkTab t) :
   rw [hlay]
   rfl
 
-/-- **Repetition `r`'s queried pads positions at Core's coins are opened positions**: element `e < Q` of the inner
-proof's last round, mod the pads code's length, is the tree position of some opened pads position (`padPos_mem`,
-`coinedOf_sP_val`). -/
+/-- Repetition `r`'s queried pads positions at Core's coins are opened positions. -/
 theorem padQZk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {e : ℕ}
     (he : e < _root_.Flock.Zk.Q) :
     ∃ a : Fin (tabZk z.table t).z.nQ,
@@ -66,12 +56,8 @@ theorem padQZk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2)
   rw [hv]
   exact ha
 
-/-! ## The source's pads columns and salts -/
-
-/-- **The source's pads columns and salt at an opened position are the cell's pads'**: where the model admits Core's
-coins, at the tree position of opened pads position `a`, rep `r`'s source reads the codes of `h ‖ pad_h` and
-`μ ‖ pad_μ` of the honest pads (`padsZ`) and `maskTape cell`'s pads salt fitted to 192 bytes (the deployed
-`srcV_pads`). -/
+/-- The source's pads columns and salt at an opened position are the codes of the honest pads and the tape's salt, where
+the model admits Core's coins. -/
 theorem srcZk_pads (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
     (a : Fin (tabZk z.table t).z.nQ) :
@@ -121,12 +107,8 @@ theorem srcZk_pads (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Fl
   simp only [Fin.eta]
   exact ⟨congrArg FlockLevel3.GF128.val h1, congrArg FlockLevel3.GF128.val h2, h3⟩
 
-/-! ## The opened columns and salts -/
-
-/-- **The two inner proofs open the same pads columns and salts**: where the model admits Core's coins, rep `r`'s cut
-pads commitment carries the source's columns and salts and the honest one the codes of the honest pads and the tape's
-salts, both over the pads code's `n` positions, and each inner proof opens its commitment at the queried positions of
-one last history `l'` whose last round is the inner proof's query round, they open the same columns and salts. -/
+/-- Two inner proofs that open the source's and the honest pads commitment at one last history, whose last round is the
+query round, open the same columns and salts. -/
 theorem padsAt_eqZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
     {icC icP : FlockComplete.InnerCommit} {ipC ipP : _root_.Flock.Zk.InnerProof} {l' : Array Hash.Msg}
@@ -173,15 +155,8 @@ theorem padsAt_eqZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Fl
   obtain ⟨h1, h2, -⟩ := key j hj
   rw [h1, h2]
 
-/-! ## `RepPadsZ` -/
-
 set_option maxHeartbeats 1000000 in
-/-- **`RepPadsZ`** (the deployed `repOpenRest_pads`, at our table): with no refusal seen the model admits Core's coins
-(`admitsZ_of`); both repetitions open their pads commitment at the queried positions of their last history
-(`repCut_padsAt`, `repPZk_padsAt`), whose last round is the inner proof's query round (`repPZk_exact`, the PIOP's
-`piopRoundsZk` rounds); `fillPZ`'s columns and salts are the source's and the honest commitment's are the honest pads'
-codes and the tape's salts (`innerCommitP_rows`, `innerCommitP_salts`), both over `padNOf` positions, so
-`padsAt_eqZ`. -/
+/-- The pads' opened columns and salts read from the source are the honest repetition's. -/
 theorem repPadsZ (z : ZkHidden.ZkTab t) : RepPadsZ s t z := by
   intro w c cell r dom cm0 extras ic l hC p q tr l' hp hq _
   obtain ⟨hc, hw, hn, hr, -, hic, hex, hl⟩ := hC

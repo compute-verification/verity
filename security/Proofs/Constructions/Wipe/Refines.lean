@@ -5,20 +5,9 @@ import Proofs.Properties.Pous.WipeSigned.Inputs
 /-!
 # The deployed wipe check refines the library's
 
-`refines`: if the deployed last round (`verify`) accepts, the library's `Constructions.Wipe.accepts` accepts the same
-run's messages: the session id, the attester's commitment and openings as the verifier received them, the record its
-signed session holds (`record`), and its signature. The library's primitives are the deployed ones (`scheme`). No
-assumption; no break is needed, since the signature the deployed check verifies is the one the library verifies.
-
-`publishes`: what the deployed accept publishes, certified or not and how many bits, is what the library's does at
-`params`. `threshold_eq`: the formula a counted accept publishes is the library's `threshold`, so the library's headline
-`Constructions.Wipe.erasure` is of the deployed number.
-
-Not proved, the converse, which fails. The deployed check also asks what the library's record has no field for: that
-each batch is numbered as the session's, holds one index and counts no wrong answer, that the evidence's egress is in
-range, that the messages are canonical JSON, and that the statement is what the check publishes. The deployed record may
-hold a start mark, which the uncounted check ignores, so `record` drops it. The library's graph does not run the deployed
-rounds: only the verifier's check is tied here.
+`refines`: where the deployed last round accepts, the library's `accepts` accepts the same messages, at the deployed primitives
+(`scheme`). `publishes`, `counted_publishes`: what the deployed accept publishes is what the library's does. The converse
+fails: the deployed check also reads fields the library's record lacks. Only the verifier's check is tied, not the rounds.
 -/
 
 set_option autoImplicit false
@@ -83,11 +72,8 @@ def record (s : StreamedWipe.Signed) : Record where
   mark := []
 
 open Classical in
-/-- **The library's primitives at the deployed ones**, for the verifier's parameters and a session id. A label is
-`WipeSpec.label`, under the key the attester's secret gives (`WipeSpec.key`); a read is `WipeSpec.coinIndex` of the coins'
-source; a commitment opens when the deployed openings do (`Opened`); a signature verifies when it is the LMS signature of
-a session of the verifier's wipe that holds the record. What the attester alone computes, its commitment, openings and
-signature, is `base`'s: no check calls it. -/
+/-- **The library's primitives at the deployed ones**, for the verifier's parameters and a session id. What the attester alone
+computes, its commitment, openings and signature, is `base`'s: no check calls it. -/
 noncomputable def scheme (base : Scheme) (pp : WipeSpec.Params) (session : ByteArray) : Scheme where
   label key i := enc (WipeSpec.label (dec key) i)
   index coins n j := (WipeSpec.coinIndex (Coins.of pp.wipe.k (dec coins)).source pp.server session n j).toOption.getD 0
@@ -152,9 +138,8 @@ theorem valid_facts {w : StreamedWipe.Params} (valid : w.check = .ok ()) :
   all_goals try cases valid
   all_goals simp only [WipeProtocol.fillBits, WipeProtocol.memoryBits]; omega
 
-/-- **The deployed check refines the library's.** ONE execution. If the deployed last round accepts, the four messages
-parse to a view `v` with a signed session `s`, and the library's check accepts the session id, the commitment and
-openings as received, the record of `s` and its signature. No assumption. -/
+/-- **The deployed check refines the library's.** ONE execution, no assumption: the four messages parse to a view with a signed
+session `s`, and the library's check accepts the session id, the commitment and openings, the record of `s` and its signature. -/
 theorem refines (base : Scheme) {pp : WipeSpec.Params} {x : Json} {h : Core.Held} (ok : verify pp x h = .ok ()) :
     ∃ v s, Reads pp h v ∧ v.evidence.signed = some s ∧
       accepts (scheme base pp v.session) (params pp) [enc v.session, enc (h.bytes (WipeSpec.commitAt pp)),
@@ -218,7 +203,8 @@ theorem publishes {pp : WipeSpec.Params} (valid : pp.wipe.check = .ok ()) (egres
     WipeProtocol.outsideBits, total]
 
 /-- **The library's headline is of the deployed formula**: counted, an accept with `e` bits out publishes, certified,
-the bits the deployed certificate does before the egress, and `e`. `Constructions.Wipe.erasure` bounds what survives. -/
+the bits the deployed certificate does before the egress, and `e`. `Constructions.Wipe.headline` bounds what survives.
+-/
 theorem counted_publishes {pp : WipeSpec.Params} (valid : pp.wipe.check = .ok ())
     (computed : pp.wipe.k ≤ WipeProtocol.MAX_READS) (e : ℕ) :
     _root_.Constructions.Wipe.published {params pp with counted := true} (some e) =

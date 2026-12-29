@@ -5,14 +5,11 @@ import evidence.Reference.Flock.Play
 import security.Proofs.Argument
 
 /-!
-# Flock's soundness and knowledge soundness on Core's execution
+# Soundness and knowledge soundness of Flock on Core's execution
 
-`sound_of_setting` and `knowledge_sound_of_setting` with the run taken from Core's `Rounds.Execution.play` of the
-session's graph. The prover is a `Rounds.Execution.Strategy`: a function of everything delivered to its turns so far.
-The reply table `play` reads is the one the strategy induces on the run's coins (`Strategy.answers`). In the session's
-graph each of the prover's turns is delivered every earlier message, so the strategy is a function of its turn's
-arguments (`remembered`, `Verity.Flock.Argument.graphOf_strategy`), and the error terms read it as the numbered reply
-that function is (`numbered`).
+`sound_of_setting_play` and `knowledge_sound_of_setting_play`: probabilities over the live coins that Core's `play` of
+the session's graph, against any prover, returns the verdict one. A prover is a function of everything delivered to its
+turns so far; the error terms read it as a numbered reply (`numbered`).
 -/
 
 namespace FlockArgument
@@ -60,15 +57,15 @@ theorem liveG_argued (s : Setting) (f : List Message → Option Message) (first 
       · rfl
       · exact absurd rfl hv
 
-/-- One run of a profile's graph on Core's execution: the result and the log of `play` of the table `σ` induces on
-the run's coins. -/
+/-- One run of a profile's graph on Core's execution: the result and the log of `play` against the prover `σ`, on the
+run's coins. -/
 def playAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy) (ω : Live s) :
     (Unit → Option Message) × Rounds.Log :=
   (Rounds.Execution.play
     (σ.answers "prover" (fun _ => coins s first ω) (graphWith o s) (some ∘ Fin.elim0))
     (graphWith o s) (some ∘ Fin.elim0)).run []
 
-/-- The plain graph's run. -/
+/-- One run of Flock's graph on Core's execution. -/
 def playAt (s : Setting) (first : Message) (σ : Strategy) (ω : Live s) :
     (Unit → Option Message) × Rounds.Log :=
   playAtWith Verity.Flock.Plain.ops s first σ ω
@@ -94,7 +91,7 @@ theorem playAtWith_accepted (o : Verity.Flock.Argument.Ops) (s : Setting) (first
   rw [← recorded_playAtWith]
   simp [Rounds.Accepted, recorded]
 
-/-- In a profile's graph a strategy's run is the run of the prover that answers from its turn's arguments. -/
+/-- In a profile's graph any prover's run is the run of the prover that answers from its turn's arguments. -/
 theorem playAtWith_remembered (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy)
     (ω : Live s) :
     playAtWith o s first σ ω = playAtWith o s first (Strategy.last (remembered s.schedule.turns σ)) ω := by
@@ -102,7 +99,7 @@ theorem playAtWith_remembered (o : Verity.Flock.Argument.Ops) (s : Setting) (fir
   rw [Strategy.play_answers, Strategy.play_answers]
   exact graphOf_strategy s.schedule.turns _ σ _ _
 
-/-- Core's run against a strategy returns the verdict one exactly when the numbered run against its numbered reply is
+/-- Core's run against any prover returns the verdict one exactly when the numbered run against its numbered reply is
 accepted. -/
 theorem playAtWith_accepts (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy) (ω : Live s) :
     (playAtWith o s first σ ω).1 () = some [true] ↔
@@ -110,7 +107,7 @@ theorem playAtWith_accepts (o : Verity.Flock.Argument.Ops) (s : Setting) (first 
   rw [playAtWith_remembered]
   exact playAtWith_accepted o s first _ ω
 
-/-- **Knowledge soundness of the numbered run is knowledge soundness of Core's**, for any profile, relation and error: the
+/-- Knowledge soundness of the numbered run is knowledge soundness of Core's, for any profile, relation and error: the
 extractor reruns `play` and reads each run's log. -/
 theorem knowledge_play (o : Verity.Flock.Argument.Ops) {s : Setting} {W : Type} {R : Message → W → Prop} {reruns : ℕ}
     {within : (Message → Rounds.Reply Ask) → Message →
@@ -131,8 +128,8 @@ theorem knowledge_play (o : Verity.Flock.Argument.Ops) {s : Setting} {W : Type} 
     (hacc := fun (Pv : Message → Strategy) c first => playAtWith_accepts o s first (Pv first) (c first))
     (heff := fun Ex hEx x seed oracle => by rw [Security.Extractor.reruns_comap]; exact hEx x seed _) ks
 
-/-- The numbered run against `f` read from its turn's arguments is the run against a reply that is `f` at every turn whose
-position is the number of messages delivered to it. -/
+/-- The numbered run against `f` read from its turn's arguments is the run against a reply that is `f` at every turn
+whose position is the number of messages delivered to it. -/
 theorem runAtWith_args (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (ω : Live s)
     {f : List Message → Option Message} {P : Rounds.Reply Ask} (hP : ∀ r xs, P xs.length r xs = .ok (f xs)) :
     runAtWith o s first (numbered f) ω = runAtWith o s first P ω := by
@@ -146,9 +143,8 @@ theorem runAtWith_args (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Me
     · obtain rfl : xs.length = i := len.trans deps
       simp only [hv, numbered, party, ↓reduceIte, hP]
 
-/-- **Soundness of the plain argument on Core's execution.** For every prover `σ`, a function of everything delivered
-to its turns so far, Core's run of the session's graph against the table `σ` induces returns the verdict one, on a
-statement with no witness, with probability at most the table game's `soundError`, over the uniform live coins. -/
+/-- Soundness of Flock on Core's execution: on a statement with no witness, the execution against any prover returns the
+verdict one with probability at most the table game's soundness error, over the live coins. -/
 theorem sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
@@ -167,9 +163,8 @@ theorem sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Js
   simp only [playAt, playAtWith_accepts]
   exact sound _ first hno
 
-/-- **Knowledge soundness of the plain argument on Core's execution.** `knowledge_sound_of_setting` with the prover a
-function of everything delivered to its turns so far, the run Core's `play` of the table it induces and acceptance that
-run's result: the extractor reruns `play` and reads each run's log. -/
+/-- Knowledge soundness of Flock on Core's execution: for any prover, a probability over the live coins and the reruns'.
+The extractor reruns `play` and reads each run's log. -/
 theorem knowledge_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
@@ -198,8 +193,7 @@ theorem knowledge_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample
   have := knowledge_play Verity.Flock.Plain.ops (ks ha reruns hK)
   exact this
 
-/-- **Core's run, read as the numbered run.** Against any strategy the numbered run of the profile's protocol
-returns, its history is the results of Core's log in order, and Core's result is the entry after the turns. -/
+/-- The numbered run returns the results of Core's log in order, and Core's result is the entry after the turns. -/
 theorem playAtWith_numbered (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy)
     (ω : Live s) :
     runAtWith o s first (numbered (remembered s.schedule.turns σ)) ω =

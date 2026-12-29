@@ -4,13 +4,11 @@ import Proofs.Flock.Argument.Run.Decode
 import Proofs.Flock.Argument.Run.Ops
 
 /-!
-# Flock at Core's run, its three premises discharged
+# Flock at Core's run, at a setting in scope
 
-`session_sound` and `session_knowledge_sound_family` at the record's own wire and digest and the deployed round
-decoder, with `RecordReads` (`recordReads`), `TapesDecode` (`tapesDecode`) and `Simulates` (`simulates`) proved. What is
-left of a setting beside its `Scope` is stated in each theorem: the plan's coins are the game's (`Scope.plan_eq`
-gives it from the decidable `PlanAgrees`), the sample is a printable value, the spec's one table is the
-profile's, the leaves are `hm96-sha512/v1`, and the spec retains every round's bytes.
+`sound_at_setting` and `knowledge_sound_family_at_setting`: the two headlines at the deployed decoder and wire, for a
+setting whose `Scope`, leaves and round retention are given. Both are probabilities over the live coins; neither assumes
+anything of the hash.
 -/
 
 namespace FlockArgument
@@ -23,8 +21,7 @@ local notation "𝔽" => FlockLevel3.GF128
 variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level}
   {rest : List Accounting.Level} {ext : ℕ} (sc : Scope s t sch m k0 l₀ l₁ rest ext) (first : Message)
 
-/-- **The plan's coins are the game's** where the schedules agree (`PlanAgrees`, decidable) and the setting's plan
-is the executable's drawing rounds for the table's size, as `setting` builds it. -/
+/-- The table game draws the setting's plan of coins wherever the two schedules agree (`PlanAgrees`, decidable). -/
 theorem Scope.plan_eq (h : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2))
     {rounds : Array _root_.Flock.RecVStar.SchedRound}
     (hr : _root_.Flock.RecVStar.repRounds sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2) =
@@ -33,8 +30,8 @@ theorem Scope.plan_eq (h : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table
     repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan :=
   (h.plan sc.table.hsch hr).trans hp.symm
 
-/-- **The plan a setting takes**: `Session.setting` accepts `Plain.setup` on its profile and sample, and its plan is
-the executable's rounds for the statement that returned, those that draw no coin dropped. -/
+/-- `setting` accepts the setup on its own profile and sample, and its plan is the executable's rounds that draw a
+coin. -/
 theorem setting_plan {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : setting p sample bound = .ok s) :
     ∃ t rounds, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -44,9 +41,8 @@ theorem setting_plan {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {boun
   obtain ⟨t, rounds, hs, -, -, hr, hp, hpts, -⟩ := settingWith_ok Verity.Flock.Plain.ops h
   exact ⟨t, rounds, hs, by rw [hpts]; exact hr, hp⟩
 
-/-- **The plan's coins are the game's, for a setting `Session.setting` builds**, where the schedules agree.
-`PlanAgrees` stays as the hypothesis: it is decidable, and it fails for a statement whose game draws a coin of no
-element, which is then outside every theorem that takes this. -/
+/-- The table game draws the plan of any setting `setting` builds, wherever the schedules agree. `PlanAgrees` fails for
+a statement whose game draws a coin of no element. -/
 theorem Scope.plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : setting p sample bound = .ok s)
     (ha : PlanAgrees sc.table.S.m sc.table.S.kLog (2 * sc.table.S.regions.length + 2)) :
@@ -60,9 +56,8 @@ theorem Scope.plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Js
   simp [Scope.table, Scope.statement, stmtOf, regionsOf]
   omega
 
-/-- **Soundness at Core's run.** For every prover and every first message of the verifier, over the uniform live
-coins, Core's run of the rounds is accepted on a table statement no witness satisfies with probability at most
-`ε_sound(σ)`, at the table strategy the prover gives. -/
+/-- For any prover and any first message, over the live coins, Core's run accepts a table statement no witness satisfies
+with probability at most the soundness error at the table strategy the prover gives. -/
 theorem sound_at_setting (hgood : Claims.Json.Good s.sample)
     (htab : s.spec.tables = #[s.profile.files.tags.table]) (hleaf : Hm96 t)
     (hretain : s.spec.retainRounds = true) (prover : Rounds.Reply Ask)
@@ -74,9 +69,8 @@ theorem sound_at_setting (hgood : Claims.Json.Good s.sample)
     (recordReads hgood htab) hno
 
 open Classical in
-/-- **Knowledge soundness at Core's run, one extractor for every first message**, as Core's
-`Security.KnowledgeSound`: the verifier's first message is the statement, the prover holds a `reply` for each,
-and the bound holds at each first message over its live coins and seed, the others' fixed at any values. -/
+/-- Knowledge soundness at Core's run, one extractor for every first message: the first message is the statement, and
+the bound holds at each one whatever the coins and seeds at the others. -/
 theorem knowledge_sound_family_at_setting
     (hplan : repCoins sc.table.S.m sc.table.S.kLog sc.table.sch (2 * sc.table.S.regions.length + 2) = s.schedule.plan)
     (hgood : Claims.Json.Good s.sample) (htab : s.spec.tables = #[s.profile.files.tags.table]) (hleaf : Hm96 t)

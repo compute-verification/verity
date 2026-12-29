@@ -4,14 +4,8 @@ import Proofs.Flock.Claims.Complete.Walk
 /-!
 # The honest session's two repetitions
 
-`sessionP_reps_keyed`: a returning one-table session, at any coin tree, is its level-0 commitment, the extra claims
-at the link's points, and two runs of `repP`: repetition 0 from the link's send, repetition 1 from where repetition 0
-stopped; its proof files are their proofs' encodings. The deployed `JsonRT.sessionP_reps` is this at a session with
-no keyed coin tree, where it also gives the record the session prints; Core's run writes its own record, so the
-printed one is not read here.
-
-* `recordJson_still`: printing the record sends nothing.
-* `recordJson_returns`: it returns where the record's `hello` is written (`helloOf`).
+`sessionP_reps_keyed`: a returning one-table session is its level-0 commitment, the extra claims at the link's points
+and two runs of `repP`, and its proof files are their proofs' encodings.
 -/
 
 namespace FlockArgument
@@ -19,7 +13,7 @@ namespace FlockArgument
 open Flock Transcript FlockComplete FlockDeploy FlockComplete.JsonRT
 open Lean (Json)
 
-/-- The record's printing, after its `hello` is read: a pure function of it. -/
+/-- The record's printing, after its `hello` is read, is a pure function of it. -/
 theorem recordJson_bind (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
     (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray) :
     ∃ F : String × List (String × Json) → String,
@@ -29,7 +23,7 @@ theorem recordJson_bind (h : ByteArray → ByteArray) (spec : SessionSpec) (root
   simp only [dgWith_pure, pure_bind, List.mapM_pure, Array.mapM_pure, Array.forIn_pure_yield_eq_foldl, foldl_push_map]
   exact ⟨_, rfl⟩
 
-/-- **Printing the record sends nothing.** -/
+/-- Printing the record sends nothing. -/
 theorem recordJson_still (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
     (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray) :
     Still (recordJson (Hashes.ofSha512 h : Hashes PS) spec rootB points streams proofs) := by
@@ -37,7 +31,7 @@ theorem recordJson_still (h : ByteArray → ByteArray) (spec : SessionSpec) (roo
   rw [e]
   exact Still.bind (fun l => by rw [monadLift_go]) fun _ => Still.pure _
 
-/-- **Printing the record returns** where its `hello` is written. -/
+/-- Printing the record returns where its `hello` is written. -/
 theorem recordJson_returns (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
     (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray)
     {hc : String × List (String × Json)} (hh : helloOf spec = .ok hc) (l : Array Hash.Msg) :
@@ -47,9 +41,8 @@ theorem recordJson_returns (h : ByteArray → ByteArray) (spec : SessionSpec) (r
   rw [e, hh]
   rfl
 
-/-- **The one-table session's two repetitions**, at any coin tree: the table's schedule, its level-0 commitment `cm`
-and its extra claims `e` at the link's points; repetition 0 runs from the link's send, repetition 1 from where
-repetition 0 stopped, and the proof files are their proofs' encodings. -/
+/-- The one-table session's two repetitions, at any coin tree: repetition 0 runs from the link's send, repetition 1 from
+where repetition 0 stopped, and the proof files are their proofs' encodings. -/
 theorem sessionP_reps_keyed (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) {spec : SessionSpec} {t : String}
     (ht : spec.tables = #[t]) (st : Setup) (trs : Array Trace) (tape : Tape)
     {r : String × Array ByteArray} {bodies : Array Hash.Msg}

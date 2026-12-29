@@ -3,24 +3,14 @@ import Proofs.Flock.Argument.Complete.Honest
 /-!
 # The verdict on the honest run
 
-`decision` on the honest run's messages is `Plain.verify` on the record written from their bytes and the two proof
-files the session returned: every honest message is whole bytes, and each frame decodes to the file it was built
-from (`decodeProof_frame`).
-
-* `honestByte`, `honestBytes`: the bytes of the honest run's messages, by position; position 1 is `first` with
-  the key's last bit, zero.
-* `Session.files`: the two proof files the session returned.
-* `decision_honest`: `decision` on the honest messages is `record` then `Plain.verify`, on those.
-* `accepts_honest_verify`: Core's run against the honest replies is accepted exactly when the record is written
-  and `Plain.verify` accepts it.
+`acceptsWith_honest_verify`: Core's run against an honest session's replies is accepted exactly when the record is
+written from the messages' bytes and the profile's verifier accepts it with the session's two proof files.
 -/
 
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument
 open Rounds (Message)
-
-/-! ## Messages that are whole bytes -/
 
 theorem toBytes_ofFn {n : ℕ} (c : Fin n → Bool) (h : n % 8 = 0) : toBytes (List.ofFn c) = some (bytesOfBits c) := by
   have hsz : (List.ofFn c).toArray.size = n := by simp
@@ -63,7 +53,7 @@ theorem mapM_of_getElem? {α β : Type} (f : α → Option β) : ∀ (l : List �
 
 variable {s : Setting} {n : ByteArray} {run : Session} {first : Message} {ω : Live s}
 
-/-- **Every honest message but `first` is whole bytes.** -/
+/-- Every honest message but `first` is whole bytes. -/
 theorem honestMsg_whole {i : ℕ} (hi : i < s.schedule.turns.length) (h1 : i ≠ 1) {x : Message}
     (hx : honestAt s first ω n run i = some x) : x.length % 8 = 0 := by
   rw [turns_length] at hi
@@ -113,18 +103,15 @@ theorem honestMsg_whole {i : ℕ} (hi : i < s.schedule.turns.length) (h1 : i ≠
     obtain ⟨b, -, rfl⟩ := Option.map_eq_some_iff.1 hx
     rw [ofBytes_length]; omega
 
-/-! ## The bytes of the honest run -/
-
-/-- **The bytes of the message at a position** of the run of a session `run`, at the nonce `n`; position 1 is `first`
-with the key's last bit. -/
+/-- The bytes of the message at a position of the run of a session, at the nonce `n`; position 1 is `first` with the
+key's last bit, zero. -/
 def runByte (s : Setting) (first : Message) (ω : Live s) (n : ByteArray) (run : Session) (i : ℕ) : ByteArray :=
   bytesOf (if i = 1 then some (first ++ [false]) else honestAt s first ω n run i)
 
-/-- **The bytes of the run's messages**, in order. -/
+/-- The bytes of the run's messages, in order. -/
 def runBytes (s : Setting) (first : Message) (ω : Live s) (n : ByteArray) (run : Session) : Array ByteArray :=
   ((List.range s.schedule.turns.length).map (runByte s first ω n run)).toArray
 
-/-- The run's messages, in order. -/
 def runMsgs (s : Setting) (first : Message) (ω : Live s) (n : ByteArray) (run : Session) : List Message :=
   (List.range s.schedule.turns.length).map fun i => (honestAt s first ω n run i).getD []
 
@@ -135,7 +122,7 @@ theorem runBytes_getD {i : ℕ} (hi : i < s.schedule.turns.length) :
 /-- The two proof files the session returned. -/
 def Session.files (run : Session) : Array ByteArray := #[run.proofs.getD 0 .empty, run.proofs.getD 1 .empty]
 
-/-- **The honest messages are whole bytes**: `bytes` reads them as `honestBytes`. -/
+/-- The honest messages are whole bytes, and `bytes` reads them as `runBytes`. -/
 theorem bytes_run (hfirst : first.length = 8 * 320 - 1) (hran : Ran s run) :
     bytes (runMsgs s first ω n run) = some (runBytes s first ω n run).toList := by
   unfold bytes runBytes
@@ -170,14 +157,12 @@ theorem bytes_run (hfirst : first.length = 8 * 320 - 1) (hran : Ran s run) :
     obtain ⟨B, hB⟩ := toBytes_some (honestMsg_whole hi h1 hx)
     rw [hB, bytesOf_some hB]
 
-/-! ## The decision -/
-
 theorem decodeProof_congr (bound : ℕ) (table : String) (rep : ℕ) (m m' : Bits (8 * bound))
     (h : bytesOfBits m = bytesOfBits m') : decodeProof bound table rep m = decodeProof bound table rep m' := by
   unfold decodeProof
   rw [h]
 
-/-- **`decision` after its frames decode**: `record`, then the profile's verifier, on the decoded files. -/
+/-- `decision`, once its frames decode, is `record`, then the profile's verifier, on the decoded files. -/
 theorem decisionWith_eq (o : Ops) {messages : List Message} {m : List ByteArray} (hm : bytes messages = some m)
     {proofs : Array ByteArray}
     (hsz : 8 * (m.toArray.getD (s.schedule.place 2 0) .empty).size = 8 * s.schedule.bound ∧
@@ -191,7 +176,7 @@ theorem decisionWith_eq (o : Ops) {messages : List Message} {m : List ByteArray}
   rw [dite_eq_left hsz, hdec]
   rfl
 
-/-- A frame's bytes: the session's file in its frame, of the schedule's length, which decodes to the file. -/
+/-- A frame's bytes have the schedule's length and decode to the session's file. -/
 theorem frame_decodes (hran : Ran s run) {r : ℕ} (hr : r < 2)
     (h : 8 * (bytesOf (Session.frame s run r)).size = 8 * s.schedule.bound) :
     decodeProof s.schedule.bound s.profile.files.tags.table r
@@ -219,7 +204,7 @@ theorem place_frames : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
   rw [rounds_length]
   simp [Schedule.place]
 
-/-- **`decision` on the honest messages** is the record written from their bytes, then the profile's verifier, on the two
+/-- `decision` on the honest messages is the record written from their bytes, then the profile's verifier, on the two
 proof files the session returned. -/
 theorem decisionWith_run (o : Ops) (hfirst : first.length = 8 * 320 - 1) (hran : Ran s run) :
     decisionWith o s (runMsgs s first ω n run) =
@@ -256,9 +241,8 @@ theorem decisionWith_run (o : Ops) (hfirst : first.length = 8 * 320 - 1) (hran :
     exact key _ _ (by rw [Array.toArray_toList, ha]) (by rw [Array.toArray_toList, hb]) hsz)
   rw [h, Array.toArray_toList]
 
-/-- **Core's run against a session's replies is accepted exactly when the record is written and the profile's verifier
-accepts it**, on the run's bytes and the session's two proof files: where the session is causal and ran (`Ran`), and
-`first` has the length of its turn. -/
+/-- Core's run against a session's replies is accepted exactly when the record is written and the profile's verifier
+accepts it, where the session is causal and ran, and `first` has the length of its turn. -/
 theorem acceptsWith_honest_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Session} {nonce : ByteArray}
     (hcausal : Causal sess) (hp : s.schedule.points = 2)
     (hw : s.schedule.mPts = s.spec.mPts) (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (sess (liveAnswers s ω))) :
@@ -279,20 +263,16 @@ theorem acceptsWith_honest_verify (o : Ops) {sess : (ℕ → Hash.Msg) → Sessi
     | error e => simp [Except.isOk, Except.toBool, hv]
     | ok u => simp [Except.isOk, Except.toBool, hv]
 
-/-! ## The plain session's run -/
-
 section Plain
 
 variable {H : Hash.Msg → Hash.Msg} {t : _root_.Flock.Stmt} {w : Claims.Flock.Wit} {ρ : ByteArray × FlockComplete.Tape}
 
-/-- **The bytes of the honest run's messages**, in order. -/
+/-- The bytes of the honest run's messages, in order. -/
 abbrev honestBytes (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit)
     (ρ : ByteArray × FlockComplete.Tape) (first : Message) (ω : Live s) : Array ByteArray :=
   runBytes s first ω (FlockComplete.fitBytes 32 ρ.1) (honestSession H s t w ρ ω)
 
-/-- **Core's run against the honest replies is accepted exactly when the record is written and `Plain.verify`
-accepts it**, on the honest run's bytes and the session's two proof files: where the session ran (`Ran`) and
-`first` has the length of its turn. -/
+/-- `acceptsWith_honest_verify` at Flock's honest session. -/
 theorem accepts_honest_verify (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hfirst : first.length = 8 * 320 - 1) (hran : Ran s (honestSession H s t w ρ ω)) :
     accepts s (honestReply H s t w ρ) first ω ↔

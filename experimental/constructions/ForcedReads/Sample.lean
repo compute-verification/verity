@@ -109,7 +109,7 @@ theorem view_append (rest : List (List Nat)) (events : List Event) (ms : List (L
   | case5 => simp at parsed
 
 /-- **The sample, on the verifier's check.** The events' messages ms are fixed before the sample coin
-    (`fixed_before`, for any strategy). If more than e of their n reads have no opening under which the
+    (`messages_fixed`, for any strategy). If more than e of their n reads have no opening under which the
     read's relation holds, the check passes, for some openings sent after the coin, on at most
     (n − (e+1))^t of the n^t sample coins. The reads the coin does not pick are bounded through this
     count and nothing else. A COUNT over the sample coin; no assumption. The coin is a number below
@@ -150,7 +150,7 @@ theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execut
 /-- The messages of a strategy's run of passes, before the verdict. -/
 def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (((passTurns passes).map fun prover => if prover then
-      (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPasses S plan (closed passes)
+      (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
         (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
       else coinTurn (passWidths S.widths passes) "verifier").foldl (turn σ "prover" (coins ω)) [])
 

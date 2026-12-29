@@ -5,11 +5,8 @@ import Proofs.Spot.Sampling.Work
 /-!
 # PoUB: the deployed draw is fair, and the library's headline at the deployed scheme
 
-`samplerFair`: over every value of the 32,832 bytes a close releases (`COIN_eq`), the deployed draw misses a set of more
-than 2.71% of a window's receipts at no more than `2^-40` of them. The draw rejects rather than reduces, so it has no
-bias to add; a draw that runs out fails its window and misses nothing. It is the proof layer's `one_bound`, counted.
-
-`deployed_headline`: the library's `headline` there, with no hypothesis left.
+`samplerFair`: over every value of the 32,832 bytes a close releases, the deployed draw misses a set of more than 2.71% of a
+window's receipts at no more than `2^-40` of them. `deployed_headline`: the library's `headline` there, no hypothesis left.
 -/
 
 set_option autoImplicit false
@@ -90,7 +87,7 @@ theorem miss_le {U w : ℕ} (many : 271 * U < 10000 * w) (le : w ≤ U) :
     exact h1.trans ((pow_le_pow_left₀ (by positivity) h2 _).trans h3)
 
 /-- **The deployed draw is fair.** COUNT over the closing words, each the bytes of one close; no assumption. -/
-theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Session) (samples : D.samples = 1024) :
+theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Params) (samples : D.samples = 1024) :
     PoUB.Fair (scheme reg plan width) D closingWords 271 10000 1 (2 ^ 40) := by
   classical
   intro U _ bad out many
@@ -135,11 +132,9 @@ theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoU
     exact hreal
   exact Nat.cast_le.1 this
 
-/-- **The library's headline at the deployed scheme and session.** COUNT over the coins of the library's graph, each
-closing coin every string of a close's 32,832 bytes, for any one strategy of that graph: the runs accepted while more
-than 2.71% of the session's receipts are wrong are at most `2^-40` of the runs, once for the six windows. It has no
-hypothesis. `refines` puts a deployed accept's messages among the words this check accepts; that a deployed prover is a
-strategy of the graph (its roots sent before the closing coin leaves) is not a statement here. -/
+/-- **The library's headline at the deployed scheme and session.** COUNT over the coins of the library's graph, for any one
+prover of it: the runs accepted with more than 2.71% of the receipts wrong are at most `2^-40` of all. No hypothesis.
+For any deployed prover: `deployed_point` (`RefinesCount.lean`). -/
 theorem deployed_headline (c : P2Protocol.Commitment) (width : ℕ) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ))
     (long : Cs.length = 2 * (session c).windows + 1)
     (closing : ∀ t < (session c).windows, Cs.getD (2 * t + 2) [] = closingWords) :

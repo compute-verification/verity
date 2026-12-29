@@ -6,18 +6,8 @@ import Proofs.Flock.Soundness.Discharge.ZkHidden.SoundRuns
 /-!
 # Core's masked runs are plays of the masked table game
 
-`simulatesZk`. The masked table is a table game of two repetitions (`Reps`, `Run/Simulate.lean`):
-`maskedReps` is it at a deployed masked table `y.table` of masked setup's statement, with the cap the root reads as
-and the openings the proof files decode to (`opnZ`). `Reps.simulates` makes Core's runs of the masked protocol plays
-of its game, and `maskedTable_send` carries them to `maskedTable`, which wraps the one table in a batch of one.
-
-* **`VerifiedZ`**: `Zk.verify` accepts the outcome's proof files with a record that holds the outcome.
-  `accepted_verifiedZ`: an accepted masked run is one, from `acceptsWith_out`, `decisionIsZkVerify` and
-  `RecordReads` (`recordReads`, which reads the record whatever the profile).
-* **`decodesZ`**: the decoder premise (`Refine.Decodes`) at the masked table, from `Zk.verify`'s acceptance:
-  each repetition's `verifyRep` run (`zk_verifyRep_ok`), its run of the compiled repetition on the tape its retained
-  rounds decode to (`zk_rep_run_plays`, `playsT_of_repRunAt`), and the table's verdict at the two results
-  (`zk_table_verdict`), as `ZkHidden.runsZC_liveHU` reads them at the challenger's samples.
+`simulatesZk`: the masked instance of `Reps.simulates`, at every deployed masked table of masked setup's statement. An
+accepted masked run is one `Zk.verify` accepts (`accepted_verifiedZ`), and there the decoder is right (`decodesZ`).
 -/
 
 namespace FlockArgument.Masked
@@ -38,9 +28,7 @@ variable {s : Setting} {n : ℕ}
 noncomputable abbrev nX (T : TabZK 𝔽 s.spec.mPts) : ℕ :=
   (extraClaims T.S T.ptLocal s.spec.mPts (fun _ _ => (0 : 𝔽))).length
 
-/-- **The masked table as a table game of two repetitions** on the run, at a deployed masked table `y.table` whose
-repetitions draw the plan's coins (`PlanAgreesZ`): the compiled `--zk` repetitions, the cap the root reads as, the
-openings the two proof files decode to at `y`'s schedule, and the batch of the one table's output. -/
+/-- The masked table as a table game of two repetitions on the run, where its repetitions draw the plan's coins. -/
 noncomputable def maskedReps
     (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample))
     (hplan : Plan.PlanAgreesZ s y.table) : Reps s (recordWire s.spec.mPts) where
@@ -62,7 +50,7 @@ noncomputable def maskedReps
 variable (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample))
   (hplan : Plan.PlanAgreesZ s y.table)
 
-/-- **The masked table is the game of `maskedReps`** after its first message: a batch of one table is that table. -/
+/-- The masked table, after its first message, is the game of `maskedReps`: a batch of one table is that table. -/
 theorem maskedTable_send (caps : Fin 1 → Cap Dig) :
     sessAtZ [] [] (tabAfterZC execArith hs512 y.table (caps 0)) =
       .coin (Fin 2 → Fin s.spec.mPts → 𝔽) fun pts =>
@@ -105,14 +93,13 @@ theorem op₀Z_none (cap cap' : Cap Dig) (pend : PendZ 𝔽 Dig (List UInt8) × 
     omega]
   rfl
 
-/-- **The code's verdict on a live outcome, masked**: `Zk.verify` accepts the outcome's proof files with a record
-that holds the outcome. -/
+/-- The code's verdict on a live outcome: `Zk.verify` accepts its proof files with a record that holds it. -/
 def VerifiedZ (s : Setting) (t : Stmt) (o : LiveOut s.spec.mPts) : Prop :=
   ∃ text sess, _root_.Flock.Record.decode s.spec text = .ok sess ∧ Recorded s.spec sess o ∧
     _root_.Flock.Zk.verify s.spec #[Setup.ofCircuit t] text o.proofs = .ok ()
 
-/-- **An accepted masked run is a verified play**: if Core's run of the masked protocol is accepted, `Zk.verify`
-accepts the outcome of the prover's play of the live table at the run's coins. -/
+/-- If Core's run of the masked protocol is accepted, `Zk.verify` accepts the outcome of the prover's play of the live
+table at the run's coins. -/
 theorem accepted_verifiedZ {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (dg : ByteArray → ByteArray)
@@ -137,14 +124,12 @@ theorem accepted_verifiedZ {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
 /-- The masked table at one sample and registration, as the deployed `--zk` chain indexes its tables. -/
 noncomputable abbrev tabOne : Finset (Fin 0) → Unit → TabZK 𝔽 s.spec.mPts := fun _ _ => y.table
 
-/-- **The masked decoder**: `decZ` on the wires of one repetition at the masked table's dimensions and claims. -/
+/-- The masked decoder, on the wires of one repetition at the masked table's dimensions and claims. -/
 noncomputable abbrev decM : ℕ → ByteArray → List Msg := decAtZ (tabOne y) ∅ ()
 
 open Classical in
-/-- **The decoder is right on verified masked outcomes** (`Refine.Decodes` at `maskedReps`): for a setting whose
-masked setup's statement is `y`'s, on every outcome `Zk.verify` accepts with a record that holds it, each repetition
-runs on the tape its retained rounds decode to, and the table accepts at the two runs' ends, with the cap the root
-reads as and the openings the proof files decode to. -/
+/-- On every outcome `Zk.verify` accepts, each repetition runs on the tape its retained rounds decode to, and the table
+accepts at the two runs' ends. -/
 theorem decodesZ (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (hy : y.x.st = t) :
     Decodes (maskedReps y hplan).out (VerifiedZ s t) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
@@ -237,10 +222,8 @@ theorem decodesZ (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.cou
       (show PlaysCoin.RepRun _ _ (decM y) o.rep1 [] p₁ by rw [hdecEq, ← hr₁]; exact hrr₁)
     exact h
 
-/-- **Core's masked runs are plays of the masked table game**, as far as its level-0 openings under the strategy's
-cap (`Masked.openings`, the read `knowledge_sound_masked_code` takes), at every first message: the masked analogue of
-`simulates`, at every deployed masked table of masked setup's statement (every `SampleSetupZKH` whose statement it is)
-whose repetitions draw the plan's coins (`PlanAgreesZ`). -/
+/-- Core's masked runs are plays of the masked table game, as far as its level-0 openings under the strategy's cap, at
+every first message. -/
 noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) {t : Stmt}

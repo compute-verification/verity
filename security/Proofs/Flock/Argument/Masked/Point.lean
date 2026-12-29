@@ -3,34 +3,11 @@ import Proofs.Flock.Claims.ZK.SimLig
 import Proofs.Flock.Claims.ZK.SimInner
 
 /-!
-# The refinement at Core's answers, in parts
+# The honest messages at Core's answers are the reading's, in parts
 
-`PointFull s t Tz` (`Masked/Law.lean`) is the premise of masked SHVZK. This module states it as parts, each
-deterministic and about the one table, Core's answers and the window's cell, and proves it from them. At a `ZkTab z`
-whose table is `Tz` (`TableIdZ`), the reading of the cell is `cellRandZk z`, and two sessions are compared at Core's
-coins `c` and the cell: the honest prover's pure session on the witness masked from the cell (`honRun`, at `maskWZ`)
-and the reading's (`cutRun`, `sessZk` on the source of the model's honest output `oZk`). Both messages refuse at
-`StopsAt` alike, so `PointFull` is: every body read before a seen outer coin `1` is the same (`BodiesZ`), and with no
-outer coin `1` both return the same proof files or neither returns (`FinalZ`) (`pointFull_of_parts`,
-`msgsOfRun_parts`).
-
-Those two are from the runs stopped right after round `n`'s send (`runZ`, `cutZ`: the deployed `runExe`, `runCut` at
-our table):
-
-* `SessionZ`: at a round `n` before which Core's coins show no refusal (`RefBeforeZ`), the two stopped runs send the
-  same bodies. The deployed `SimSession` at our table: the source's values (`SrcCommitZ`, `SrcPiopZ`, `SrcLigZ`,
-  `SrcInnerZ`: the deployed `SimCommit`, `PiopSrcE`, `LigSrcE`, `InnerSrcE`) and their assembly (`sessionZ_of`, the
-  deployed `simSession_of` through the x-free hybrid cores).
-* `PrefixZ`: a run's body `i ≤ n` is the run stopped after `n`'s, the reading's for `n` at most Core's rounds.
-  Executable code only (the deployed `PrefixLive`). Proved: `prefixZ` (`Masked/Stops.lean`).
-* `StopZ`: where Core's coins before round `i` show a throw (`ThrownZ`: a rank check, a dependent `ρ` pair, a zero
-  `β`), neither run sends body `i` and neither returns (the deployed `sessionPZk_rank_stop`, `_rho_stop`, `_beta_stop`).
-* `FinZ`: where no refusal is seen in the whole run, the two return the same (the deployed `SimFin`, `LiveEnd`).
-
-`BodiesZ` is from `SessionZ`, `PrefixZ` and `StopZ` (`bodiesZ_of`), `FinalZ` from `FinZ` and `StopZ` (`finalZ_of`),
-and `pointFull_of_tableId` gives `PointFull` at any table a `ZkTab`'s is (`TableIdZ`), which the headline's is
-(`tableIdZ_of_sample`). `lawZk_of_parts` is the law `LawZk` at the headline's table from `SessionZ`, `PrefixZ`, `StopZ`
-and `FinZ`, which `Masked/Shvzk.lean` proves.
+`PointFull` from four statements about the honest session and the reading's, each deterministic: they send the same
+bodies before a refusal (`SessionZ`), a run's early bodies are its stopped run's (`PrefixZ`), neither goes past a seen
+throw (`StopZ`), and with no refusal they return the same (`FinZ`). `lawZk_of_parts` is `LawZk` from them.
 -/
 
 namespace FlockArgument.Masked
@@ -48,70 +25,59 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The two sessions -/
-
-/-- **The table model's honest output** at the `ZkTab` `z`, Core's coins `c`, the witness `w` and the window's cell:
-`outExe` at `czZk`, `witZk` and the cell read as the model's randomness and hidden salts (`cellRandZk`). -/
+/-- The table model's honest output at Core's coins `c`, the witness `w` and the window's cell. -/
 noncomputable def oZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     ((tabZk z.table t).T (czZk s t z.table c)).tab.View ⊕ ((tabZk z.table t).T (czZk s t z.table c)).tab.Cut :=
   outExe (tabZk z.table t) (czZk s t z.table c) (witZk z.table t w) (cellRandZk z c cell).1 (cellRandZk z c cell).2
 
-/-- **What the reading's session reads from the model's output** (`srcOf`). -/
+/-- What the reading's session reads from the model's output. -/
 noncomputable def srcZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) : ℕ → FlockComplete.TabSrc :=
   srcOf z.table t (czZk s t z.table c) (oZk s t z c w cell)
 
-/-- **The reading's session**: `sessZk` on `srcZk`, the session `msgsZkR` reads. -/
+/-- The reading's session: the masked session on the source of the model's honest output. -/
 noncomputable def cutRun (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) : Session :=
   sessZk s t c.2 (srcZk s t z c w cell)
 
-/-- **The witness with its mask slot the cell's** (`maskW` at the one table, as `honestMsgA` runs it): the mask words
-the honest prover draws from its tape (`maskTape`'s `mask`), where the table model draws them from its randomness. -/
+/-- The witness with its mask slot set to the mask words the honest prover draws from its tape. -/
 noncomputable def maskWZ (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     Claims.Flock.Wit :=
   FlockComplete.ZkTables.maskW #[t] w (maskTape cell).mask
 
-/-- **The honest prover's session** at Core's answers: the pure masked session on the witness with its mask slot the
-cell's (`maskWZ`), the session `honestMsgA` reads. -/
+/-- The honest prover's session at Core's answers, on the witness with its mask slot the cell's. -/
 noncomputable def honRun (s : Setting) (t : _root_.Flock.Stmt) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) : Session :=
   FlockComplete.sessionSZk sha512 (liveAnswers s c.2) s.spec #[t] (maskWZ t w cell) (maskTape cell)
 
-/-- **The reading's session stopped right after round `n`'s send** (the deployed `runCut` at our table). -/
+/-- The reading's session stopped right after round `n`'s send. -/
 noncomputable def cutZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) : Session :=
   (FlockComplete.sessionCut (FlockComplete.asksCut (liveCoin s c.2) n) Claims.ZKMal.Masked.hsE s.spec
     (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t]) (srcZk s t z c w cell)).go #[]
 
-/-- **The honest session answered by Core's coins and stopped right after round `n`'s send** (the deployed `runExe` at
-our table, on `w`'s traces). -/
+/-- The honest session answered by Core's coins and stopped right after round `n`'s send. -/
 noncomputable def runZ (s : Setting) (t : _root_.Flock.Stmt) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) : Session :=
   (FlockComplete.sessionPZk (FlockComplete.asksCut (liveCoin s c.2) n) Claims.ZKMal.Masked.hsE s.spec
     (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t]) (FlockComplete.tracesOf #[t] (maskWZ t w cell))
     (maskTape cell)).go #[]
 
-/-! ## The refusals seen before a round -/
-
-/-- **Body `i` is read before every seen outer coin `1`**: no repetition whose second round's answer holds an outer
-coin `1` has its third round at or before `i`. The bodies `msgsOfRun` reads where `StopsAt` is false. -/
+/-- Body `i` is read before every seen outer coin `1`: no repetition whose second round's answer holds an outer coin `1`
+has its third round at or before `i`. -/
 def BodyOk (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (i : ℕ) : Prop :=
   ∀ q < 2, repAt s q + 2 ≤ i → ¬ OuterIn s t A q
 
-/-- Repetition `q`'s claim points at Core's coins (`MaskRank.claimPoints` from its first round, the deployed
-`ptsOpen`). -/
+/-- Repetition `q`'s claim points at Core's coins. -/
 def ptsZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (q : ℕ) : Array (List _root_.Flock.F128) :=
   FlockComplete.MaskRank.claimPoints t.m t.c.kLog fun j e => liveCoin s ω (repAt s q + j) e
 
-/-- Repetition `q`'s rank check's round, after its zerocheck's and lincheck's `m + k_log − 6` rounds (the deployed
-`rankSlot`). -/
+/-- The round of repetition `q`'s rank check, after its zerocheck's and lincheck's `m + k_log − 6` rounds. -/
 def rankSlotZ (s : Setting) (t : _root_.Flock.Stmt) (q : ℕ) : ℕ := repAt s q + (t.m + t.c.kLog - 6)
 
-/-- **A throw that Core's coins before round `n` show** (the deployed `Thrown` at our table): at a repetition `q`, its
-rank check over the mask slot's words, at repetition `0`'s claim points before its own at `q = 1`, with both checks'
-rounds reached; its pair `ρ₀, ρ₁` both answered and dependent; or its `β` answered and zero. -/
+/-- Core's coins before round `n` show a throw: at some repetition, a refusing rank check with both checks' rounds
+reached, a dependent pair `ρ₀, ρ₁`, or a zero `β`. -/
 def ThrownZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (n : ℕ) : Prop :=
   ∃ q < 2,
     (rankSlotZ s t 0 ≤ n ∧ rankSlotZ s t q ≤ n ∧
@@ -121,78 +87,56 @@ def ThrownZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (n : ℕ) : Prop
       _root_.Flock.Zk.rhoIndependent (coreK s ω (repAt s q + a), coreK s ω (repAt s q + a + 1)) = false) ∨
     (∃ b, betaOff s t = some b ∧ repAt s q + b < n ∧ (liveCoin s ω (repAt s q + b) 0).isZero = true)
 
-/-- **A refusal that Core's coins before round `n` show** (the deployed `Refused` at our table): an answered outer coin
-`1`, or a throw (`ThrownZ`). -/
+/-- Core's coins before round `n` show a refusal: an answered outer coin `1`, or a throw. -/
 def RefBeforeZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (n : ℕ) : Prop :=
   (∃ q < 2, repAt s q + 1 < n ∧ OuterIn s t (liveAnswers s ω) q) ∨ ThrownZ s t ω n
 
-/-! ## The context and the parts -/
-
-/-- **The headline's setting**: a fitted masked setting at the plain profile's tag class and one table, `t` its
-statement. Each part holds there. -/
+/-- A fitted masked setting at the circuit profile's tag class and one table, `t` its statement. -/
 def CtxZ (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   ∃ (p : Plain.Profile) (sample : Lean.Json), Verity.Flock.Masked.fitted p sample = .ok s ∧
     PlainTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
     Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)
 
-/-- **Table identification**: the headline's masked table (`maskedTable_of_setup`'s `y.table`, a
-`SampleSetupZKH`'s) is a `ZkTab`'s, whose reading of the cell `cellRandZk` has fibers of one size. Both fix `t`'s
-`--zk` schedule, and the table reads `stmtOf`, `schedOf`, `layOf` and `innerN` off it. A `ZkTab` needs `regs`, which a
-witness satisfying `t` gives (`RegionsHold.of_satisfies`), so it is asked where one exists; without one every statement
-here over the witnesses satisfying `t` is empty. -/
+/-- If some witness satisfies `t`, the masked table `Tz` is a `ZkTab`'s. -/
 def TableIdZ (t : _root_.Flock.Stmt) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) : Prop :=
   (∃ w, Traced t w) → ∃ z : ZkHidden.ZkTab t, t.mPts = mPts ∧ HEq z.table Tz
 
-/-- **The stopped runs send the same bodies before a refusal is seen** (the deployed `SimSession` at our table): at
-every witness satisfying `t`, Core's coins, cell and round `n` before which Core's coins show no refusal, the reading's
-session stopped after round `n` sends the honest session's bodies, stopped there. From the commitments built from the
-source's leaves (the deployed `SimCommit`) and, repetition by repetition, the PIOP, Ligerito and inner proof read from
-the source (`HybridStep 0, 1, 2` through the x-free cores `repMix_zero_one`, `repMix_one_two` and `innerCut_alike`),
-assembled as `simSession_of` does. -/
+/-- The two sessions, stopped after round `n`, send the same bodies, where Core's coins before `n` show no refusal. -/
 def SessionZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
     ¬ RefBeforeZ s t c.2 n → (cutZ s t z c w cell n).2 = (runZ s t c w cell n).2
 
-/-- **A run's early bodies are the stopped run's** (executable code only, the deployed `PrefixLive`): body `i ≤ n` of
-the reading's session is its run stopped after round `n`'s, for `n` at most Core's rounds `N` (where `cutRun` itself
-stops: the reading's session has no send count, so nothing is said of its unstopped run past `N`); and of the honest
-session (answered by `asksS` at Core's answers, SHA-512 through `Claims.hOf`, `hOf_sha512`), the honest run stopped
-there, and past `N` at every body (it sends at most `N`, `SendsFitZk`). -/
+/-- Body `i ≤ n` of a session is that of its run stopped after round `n`'s send: of the reading's for `n` at most Core's
+rounds, of the honest one at every `n`, and there at every body once `n` reaches Core's rounds. -/
 def PrefixZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n i : ℕ),
     (i ≤ n → n ≤ (answerCounts s).length → (cutRun s t z c w cell).2[i]? = (cutZ s t z c w cell n).2[i]?) ∧
       (i ≤ n ∨ (answerCounts s).length ≤ n → (honRun s t c w cell).2[i]? = (runZ s t c w cell n).2[i]?)
 
-/-- **Neither session goes on past a seen throw** (the deployed `sessionPZk_rank_stop`, `sessionPZk_rho_stop`,
-`sessionPZk_beta_stop`, and the cut's `piopCut`, `ligeritoCut`, `innerCut` making the same checks): where Core's coins
-before round `i` show a throw, neither session sends body `i`, and neither returns. -/
+/-- Where Core's coins before round `i` show a throw, neither session sends body `i`, and neither returns. -/
 def StopZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (i : ℕ),
     ThrownZ s t c.2 i →
       (cutRun s t z c w cell).2[i]? = none ∧ (honRun s t c w cell).2[i]? = none ∧
         (cutRun s t z c w cell).1.toOption = none ∧ (honRun s t c w cell).1.toOption = none
 
-/-- **With no refusal seen the two sessions return the same** (the deployed `SimFin` and `LiveEnd` at our table): where
-Core's coins show no refusal before the end of the run, the model admits them, its output is the view, and the
-reading's session returns the honest session's record and proof files. -/
+/-- Where Core's coins show no refusal, the reading's session returns the honest session's record and proof files. -/
 def FinZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell),
     ¬ RefBeforeZ s t c.2 (answerCounts s).length →
       (cutRun s t z c w cell).1.toOption = (honRun s t c w cell).1.toOption
 
-/-- **The bodies before a seen outer coin `1` are the same.** -/
+/-- The bodies before a seen outer coin `1` are the same. -/
 def BodiesZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (i : ℕ),
     BodyOk s t (liveAnswers s c.2) i → (cutRun s t z c w cell).2[i]? = (honRun s t c w cell).2[i]?
 
-/-- **With no outer coin `1` the two sessions return the same proof files, or neither returns.** -/
+/-- With no outer coin `1` the two sessions return the same proof files, or neither returns. -/
 def FinalZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell),
     ¬ OuterOneZk s t c.2 → (cutRun s t z c w cell).1.toOption = (honRun s t c w cell).1.toOption
 
-/-! ## `SessionZ`'s parts: the source's values, repetition by repetition -/
-
-/-- The one table's setup (`tabsOf #[t]`'s first). -/
+/-- The one table's setup. -/
 abbrev stZ (t : _root_.Flock.Stmt) : _root_.Flock.Setup := (FlockDeploy.tabsOf #[t])[0]!
 
 /-- The one table's pad layout at the `ZkTab`'s schedule. -/
@@ -209,20 +153,16 @@ noncomputable abbrev trZ (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (cell : 
     FlockComplete.Trace :=
   (FlockComplete.tracesOf #[t] (maskWZ t w cell))[0]!
 
-/-- The link's points at Core's coins (`sessionPZk`'s `points` at answer `0`, the deployed `ptsE`). -/
+/-- The link's points at Core's coins. -/
 def ptsLZ (s : Setting) (ω : Live s) : Array (Array _root_.Flock.F128) :=
   (Array.range s.spec.points).map fun p => (Array.range s.spec.mPts).map fun i => liveCoin s ω 0 (p * s.spec.mPts + i)
 
-/-- Repetition `r`'s earlier claim points at Core's coins: repetition `0`'s at `r = 1` (`priorOf`, the deployed
-`priorE`). -/
+/-- Repetition `r`'s earlier claim points at Core's coins: repetition `0`'s at `r = 1`. -/
 def priorZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (r : ℕ) : Array (List _root_.Flock.F128) :=
   if r = 1 then ptsZ s t ω 0 else #[]
 
-/-- **The commitments from the source's leaves** (the deployed `SimCommit` at our table): level 0's commitment built
-from the source's leaves by tree position and the honest prover's (`commitPZk`) agree but their rows and salts, and
-repetition `r`'s pads commitment from the source's pads leaves and the honest prover's (`innerCommitP`) agree but their
-columns and salts, from any bodies. Both sides are erased: at an admitted coin the source is the view, which keeps the
-opened rows and columns, and the bodies read only the commitments' caps, roots and layers. -/
+/-- The commitments built from the source's leaves agree with the honest prover's but for their rows, columns and salts,
+which the bodies do not read. -/
 def SrcCommitZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (l : Array Hash.Msg),
     (FlockComplete.eraseC <$> FlockComplete.commit0Cut Claims.ZKMal.Masked.hsE (stZ t).merkle
@@ -237,10 +177,8 @@ def SrcCommitZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Pr
         (FlockComplete.eraseIC <$> FlockComplete.innerCommitP Claims.ZKMal.Masked.hsE (padsZ t z cell r.val)
           ((maskTape cell).innerSalt 0 r.val)).go l
 
-/-- **The PIOP's values in the source** (the deployed `PiopSrcE` at our table, `HybridStep 0` through
-`repMix_zero_one` and `piopCut_alike`): before a round `n` with no refusal seen, the table has at least `14` variables,
-and repetition `r`'s source is at Core's coins from the repetition's first round on (`PiopSrc`), at the honest pads and
-trace and the statement's extra claims. -/
+/-- Before a round with no refusal seen, the source holds the honest PIOP's values at Core's coins from repetition `r`'s
+first round on. -/
 def SrcPiopZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
     ¬ RefBeforeZ s t c.2 n → ∀ (r : Fin 2) (extras : Array _root_.Flock.Claim),
@@ -249,10 +187,8 @@ def SrcPiopZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop
       FlockComplete.PiopSrc (liveCoin s c.2) n (stZ t) (layZ t z) (padsZ t z cell r.val).h (trZ t w cell)
         ((srcZk s t z c w cell 0).rep r.val) extras (repAt s r.val)
 
-/-- **Level 0's opening's values in the source** (the deployed `LigSrcE` at our table, `HybridStep 1` through
-`repMix_one_two` and `ligeritoCut_alike`): before a round `n` with no refusal seen, wherever repetition `r`'s honest
-PIOP returns from its first round, the source holds what the honest opening computes at Core's coins from the PIOP's
-last send on (`LigHyp`). -/
+/-- Before a round with no refusal seen, wherever repetition `r`'s honest PIOP returns, the source holds what the honest
+level-0 opening computes at Core's coins. -/
 def SrcLigZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
     ¬ RefBeforeZ s t c.2 n → ∀ (r : Fin 2) (dom : ByteArray) (cm0 : FlockComplete.Commit)
@@ -269,11 +205,8 @@ def SrcLigZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop 
         (padsZ t z cell r.val).h r.val z.tPad ((maskTape cell).extra 0) ((maskTape cell).lanePad 0)
         ((maskTape cell).salt 0 r.val) ((srcZk s t z c w cell 0).rep r.val)
 
-/-- **The inner proof's values in the source** (the deployed `InnerSrcE` at our table, `HybridStep 2` through
-`repMix_eq` and `innerCut_alike`): before a round `n` with no refusal seen, wherever the phases hybrids 2 and 3 share
-(`innerPre`) reach repetition `r`'s inner proof after `L` bodies with the constraints `cons`, the source carries the
-honest inner values at the honest pads (`InnerSrc`): `ρ`, `σ` at round `L`, the batched constraint and `τ`'s commitment
-at round `L + 1`, and `Y` at round `L + 2`, each where its round is answered. -/
+/-- Before a round with no refusal seen, wherever a run reaches repetition `r`'s inner proof, the source holds the
+honest inner proof's values, each where its round is answered. -/
 def SrcInnerZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Prop :=
   CtxZ s t → ∀ w, Traced t w → ∀ (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ),
     ¬ RefBeforeZ s t c.2 n → ∀ (r : Fin 2) (dom : ByteArray) (cm0 : FlockComplete.Commit)
@@ -287,8 +220,6 @@ def SrcInnerZ (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) : Pro
         (_root_.Flock.Transcript.init #[] dom)).go l = (Except.ok (o, t'), l') →
       FlockComplete.SimInner.InnerSrc (liveCoin s c.2) n _root_.Flock.Sha512.hash (layZ t z) (padsZ t z cell r.val)
         o.2.2.2 ((srcZk s t z c w cell 0).rep r.val) l'.size
-
-/-! ## The bodies and the frames from the parts -/
 
 /-- A throw seen before round `n` is seen before every later round. -/
 theorem thrownZ_mono {ω : Live s} {n n' : ℕ} (h : n ≤ n') (hT : ThrownZ s t ω n) : ThrownZ s t ω n' := by
@@ -309,10 +240,7 @@ theorem refBeforeZ_mono {ω : Live s} {n n' : ℕ} (h : n ≤ n') (hR : RefBefor
 theorem cutRun_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) : cutRun s t z c w cell = cutZ s t z c w cell (answerCounts s).length := rfl
 
-/-- **`BodiesZ` from the stopped runs**: at a body read before every seen outer coin `1`, a refusal seen before it is
-a throw (`StopZ`: neither sends it), and otherwise the stopped runs at it agree (`SessionZ`), each the full run's there
-(`PrefixZ`); past Core's rounds the reading's session is its run stopped at `N` (`cutRun_eq`), which sends the honest
-session's bodies stopped there, the honest session's own. -/
+/-- The bodies before a seen outer coin `1` are the same, from the stopped runs. -/
 theorem bodiesZ_of {z : ZkHidden.ZkTab t} (hS : SessionZ s t z) (hP : PrefixZ s t z) (hT : StopZ s t z) :
     BodiesZ s t z := by
   intro hc w hw c cell i hi
@@ -326,8 +254,7 @@ theorem bodiesZ_of {z : ZkHidden.ZkTab t} (hS : SessionZ s t z) (hP : PrefixZ s 
     · have hR' : ¬ RefBeforeZ s t c.2 (answerCounts s).length := fun h => hR (refBeforeZ_mono (by omega) h)
       rw [(hP hc w hw c cell _ i).2 (.inr le_rfl), cutRun_eq, hS hc w hw c cell _ hR']
 
-/-- **`FinalZ` from the runs' ends**: with no outer coin `1`, a refusal seen in the run is a throw (`StopZ`: neither
-returns), and otherwise the two return the same (`FinZ`). -/
+/-- With no outer coin `1` the two sessions return the same, from the runs' ends. -/
 theorem finalZ_of {z : ZkHidden.ZkTab t} (hF : FinZ s t z) (hT : StopZ s t z) : FinalZ s t z := by
   intro hc w hw c cell hO
   by_cases hR : RefBeforeZ s t c.2 (answerCounts s).length
@@ -337,11 +264,8 @@ theorem finalZ_of {z : ZkHidden.ZkTab t} (hF : FinZ s t z) (hT : StopZ s t z) : 
       rw [h1, h2]
   · exact hF hc w hw c cell hR
 
-/-! ## `PointFull` from the parts -/
-
-/-- **The two layouts agree where the bodies and the proofs do**: at a reply position not cut by `StopsAt`, the honest
-reply's layout of two runs whose bodies before every seen outer coin `1` agree, and whose results agree where no outer
-coin is `1`, is the same. -/
+/-- The honest reply's layout of two runs is the same at a reply position not cut by `StopsAt`, where their bodies agree
+before every seen outer coin `1` and their results agree where there is none. -/
 theorem msgsOfRun_parts (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hL : 2 ≤ s.schedule.plan.length) {ω : Live s} {R S : Session} (nonce : ByteArray)
     (hB : ∀ i, BodyOk s t (liveAnswers s ω) i → R.2[i]? = S.2[i]?)
@@ -376,9 +300,7 @@ theorem msgsOfRun_parts (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.s
     subst e
     rfl
 
-/-- **`PointFull` from the parts** at a `ZkTab`'s table: the reading of the cell is `cellRandZk z` (fibers of one
-size, `fibersEq_cellRandZk`); both messages are cut at `StopsAt` alike, and elsewhere the layouts agree
-(`msgsOfRun_parts`) by `BodiesZ` and `FinalZ`. -/
+/-- `PointFull` at a `ZkTab`'s table, where the two sessions' bodies and results agree. -/
 theorem pointFull_of_parts (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hL : 2 ≤ s.schedule.plan.length) (z : ZkHidden.ZkTab t) (hB : BodiesZ s t z) (hF : FinalZ s t z) :
     PointFull s t z.table := by
@@ -390,7 +312,7 @@ theorem pointFull_of_parts (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : s.
   exact (msgsOfRun_parts hp hw hL _ (fun i hi => (hB hc w hwt c x.2 i hi).symm)
     (fun hO => (hF hc w hwt c x.2 hO).symm) hk hs)
 
-/-- **`PointFull` from the parts**, at any table a `ZkTab`'s is (`TableIdZ`), where a witness satisfies `t`. -/
+/-- `PointFull` from the four parts, at any table a `ZkTab`'s is, where a witness satisfies `t`. -/
 theorem pointFull_of_tableId (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
     (hL : 2 ≤ s.schedule.plan.length) {mPts : ℕ} {Tz : TabZK 𝔽 mPts} (hI : TableIdZ t Tz)
     (hex : ∃ w, Traced t w)
@@ -402,10 +324,7 @@ theorem pointFull_of_tableId (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : 
   obtain ⟨hS, hP, hT, hF⟩ := hparts z
   exact pointFull_of_parts hc hp hw hL z (bodiesZ_of hS hP hT) (finalZ_of hF hT)
 
-/-! ## The headline's setting -/
-
-/-- A fitted masked setting's repetition plan has at least two rounds (`plan_of_setting`: the replay's rounds lead
-it). -/
+/-- A fitted masked setting's repetition plan has at least two rounds. -/
 theorem plan_two_of_fitted {p : Plain.Profile} {sample : Lean.Json}
     (h : Verity.Flock.Masked.fitted p sample = .ok s)
     (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) : 2 ≤ s.schedule.plan.length := by
@@ -414,12 +333,7 @@ theorem plan_two_of_fitted {p : Plain.Profile} {sample : Lean.Json}
   rw [hplan]
   simp [planZk, replayCoins_toList]
 
-/-! ## The table -/
-
-/-- **The headline's table is a `ZkTab`'s** (`TableIdZ`): a hidden-output `--zk` sample's table
-(`SampleSetupZKH.table`) of `t` is `ZkTab.table` at the sample's schedule, the `ZkTab` built from the sample's
-well-formedness and schedule, `t`'s shape, mask slot and whole-word regions, and the regions a witness satisfying `t`
-holds. Field by field the two read the same statement, schedule and inner layout. -/
+/-- The masked table of a hidden-output `--zk` sample of `t` is a `ZkTab`'s. -/
 theorem tableIdZ_of_sample {I : FlockSoundness.Discharge.Exec.Inputs} {n mPts : ℕ} {S : Finset (Fin n)}
     {d : Lean.Json} (y : ZkHidden.SampleSetupZKH I mPts S d) (hy : y.x.st = t)
     (hzk : _root_.Flock.Zk.shapeOk t = .ok ()) (hmask : Composed.MaskSetup t) (hwhole : Composed.WholeWords t) :
@@ -433,11 +347,7 @@ theorem tableIdZ_of_sample {I : FlockSoundness.Discharge.Exec.Inputs} {n mPts : 
   subst hmPts
   exact heq_of_eq rfl
 
-/-! ## The law at the parts -/
-
-/-- **The law at the headline's table, from the parts**: at a fitted masked setting, the masked table `y.table` of
-`maskedTable_of_setup` is a `ZkTab`'s (`tableIdZ_of_sample`), so where every `ZkTab` of `t` meets the parts, `PointFull`
-holds there (`pointFull_of_tableId`) and gives `LawZk`; with no witness satisfying `t`, `LawZk` is over none. -/
+/-- `LawZk` at a fitted masked setting's table, where every `ZkTab` of `t` meets the four parts. -/
 theorem lawZk_of_parts {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))

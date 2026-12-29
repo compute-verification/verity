@@ -4,11 +4,8 @@ import Proofs.Flock.Argument.Statement.Sample
 /-!
 # The table of a one-unit sample, from another statement of the same circuit
 
-`Statement.table` reads the wiring and the rows from the circuit alone, so what it accepts of the circuit on
-one statement it accepts on every other (`read_transfer`, with none of its loops walked). What it asks of the
-public file, a statement set up at the executable's own one-unit subset sample has (`subset_public`), unless
-the file has shared rows. `table_of_circuit`: such a statement has a table and ports where another statement of
-its circuit has a table.
+`table_of_circuit`: a statement set up at the executable's one-unit subset sample has a table and ports where another
+statement of its circuit has a table, unless its public file has shared rows.
 -/
 
 namespace FlockArgument
@@ -19,9 +16,8 @@ open Verity.Flock.Argument.Table (read)
 
 theorem ok_bind {α β : Type} (a : α) (f : α → V β) : ((Except.ok a : V α) >>= f) = f a := rfl
 
-/-- **`Table.read` accepts a statement of a circuit it accepted before**, with the same wiring and rows, when
-the statement's public file is what the map reads: a sampled population with no closure and no shared rows, and
-a digest per instance and port. -/
+/-- `Table.read` accepts a statement of a circuit it accepted before, with the same wiring and rows, when the public
+file holds a sampled population, no closure or shared rows, and a digest per instance and port. -/
 theorem read_transfer {st st' : Stmt} (hc : st'.c = st.c) {t : Table} (h : read st = .ok t) {n : ℕ}
     {a : Array ByteArray} {b : Array ℕ} {d : Lean.Json} {D : Draw.UnitSample}
     (population : st'.pub.population = some (n, a, b))
@@ -67,8 +63,8 @@ theorem read_transfer {st st' : Stmt} (hc : st'.c = st.c) {t : Table} (h : read 
   obtain rfl := Except.ok.inj h
   rfl
 
-/-- **The public file of a statement set up at the one-unit subset sample**, with no shared rows: everything
-`read_transfer` asks of it, the unit inside the population, and a 128-byte digest per port. -/
+/-- The public file of a statement set up at the one-unit subset sample, with no shared rows, holds what `read_transfer`
+asks, the unit inside the population, and a 128-byte digest per port. -/
 theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
     {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {n h : ℕ}
     (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition
@@ -117,7 +113,7 @@ theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {t
     rw [ByteArray.size_extract]
     omega
 
-/-- **Every row position of a parsed table is inside its instance.** -/
+/-- Every row position of a parsed table is inside its instance. -/
 theorem Parsed.small {t : Table} {st : Stmt} (P : Parsed t st) :
     ∀ r ∈ t.rows, ∀ g ∈ r.gates, g < t.wiring.stride := by
   intro r hr g hg
@@ -185,8 +181,8 @@ theorem port_accepts {t : Table} {h p : ℕ} (lt : h < t.population) (hp : p < t
   rw [placed]
   exact ⟨_, rfl⟩
 
-/-- **`Table.ports` accepts a table of one instance** of its population, with a 128-byte commitment per row and
-every row position inside the instance. -/
+/-- `Table.ports` accepts a table of one instance of its population, with a 128-byte commitment per row and every row
+position inside the instance. -/
 theorem ports_accepts {t : Table} {h : ℕ} (ids : t.ids = [h]) (lt : h < t.population) (pos : 0 < t.rows.length)
     (len : t.commitments.length = t.rows.length) (size : ∀ c ∈ t.commitments, c.size = 128)
     (small : ∀ r ∈ t.rows, ∀ g ∈ r.gates, g < t.wiring.stride) : ∃ l, t.ports = .ok l := by
@@ -217,8 +213,8 @@ theorem ports_accepts {t : Table} {h : ℕ} (ids : t.ids = [h]) (lt : h < t.popu
   erw [h1, ok_bind, h2, ok_bind]
   rfl
 
-/-- **A statement set up at the one-unit subset sample has a table and ports**, where the executable read a
-table (`Parsed`) of another statement of its circuit and its public file has no shared rows. -/
+/-- A statement set up at the one-unit subset sample has a table and ports, where the executable read a table of another
+statement of its circuit and its public file has no shared rows. -/
 theorem table_of_circuit {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins}
     {tables : List (String × ByteArray)} {partition : Option Lean.Json} {program : Option ByteArray} {st st' : Stmt}
     {t : Table} {n h : ℕ} (hc : st'.c = st.c) (htab : table st = .ok t) (P : Parsed t st)

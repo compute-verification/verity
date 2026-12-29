@@ -1,6 +1,6 @@
 import constructions.Wipe.Instance
 
-/-! The hypotheses of `erasure` hold together with a run it counts, at every counted parameters whose accept
+/-! The hypotheses of `headline` hold together with a run it counts, at every counted parameters whose accept
     certifies (`satisfiable_at`): both primitives drawn, so both errors 0, and a server that holds the fill
     whole. By proof, at no size by evaluation: at ratio 2, where the bound published is below the declared
     memory (`satisfiable`), and at an H200 filled whole (`h200_satisfiable`). -/
@@ -34,7 +34,7 @@ theorem keeper_fits (P : Params) : (keeper P).Fits P := by
 def onTimeDevice (P : Params) (e : Nat) : Device :=
   {secret := [], coins := [], key := Toy.key, fillEnd := 0, times := List.replicate P.reads (0,0), mark := word 8 9, egress := e}
 
-/-- What `erasure` asks of the parameters for an accept to certify, and the toy signature's key trusted. -/
+/-- What `headline` asks of the parameters for an accept to certify, and the toy signature's key trusted. -/
 structure Certifies (P : Params) : Prop where
   counted : P.counted = true
   ratio : 0 < P.ratio
@@ -78,7 +78,7 @@ theorem keeper_kept (P : Params) (ok : Certifies P) (e size : Nat) (small : e < 
   exact ⟨done.1,⟨_,by rw [done.2.1 ok.counted]; exact counted_certifies P ok.counted ok.ratio ok.reads ok.sampled e,large⟩,
     done.2.2,rfl⟩
 
-/-- **The hypotheses of `erasure` hold together with a run it counts**, at the parameters P and a count e of
+/-- **The hypotheses of `headline` hold together with a run it counts**, at the parameters P and a count e of
     the bits out: distinct prior contents, a scheme of the shape, the hardware bound, the device's count
     true in every run, both errors 0; and one of the runs, whose device reports e, is accepted with no
     forgery and ends with the prior content told. -/

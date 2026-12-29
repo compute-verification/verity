@@ -5,28 +5,13 @@ import Proofs.Flock.VBridge.Unit
 /-!
 # The executable's table is placed in the statement the verifier accepted
 
-`Placed t S` (`Statement/Executable.lean`) for `S` the block R1CS of an accepted statement `st` (`Layout.model`) and `t`
-the table the executable reads of it.
-
-* `Reads t st source`: what `t` holds of `st`'s circuit. An instance is `units_per_vu` copies of the unit net
-  below its constant; a computed row reads the net's row, each column at its position in the instance and
-  the net's constant at position `0`; input row `r` of unit `u` reads the input position `source u r`, and is
-  claimed false where there is none.
-* `InputsCopy source msg`: in every satisfying witness, input row `r` of every unit slot carries what the
-  column `msg g p` of its source `p` carries, and `0` where it has no source. This is Δ's copies into the
-  unit's leaf ports with the forced-zero rows.
-* `placed`: `Placed t (L.model regs)` for a flat unit. Instance `h`, the `k`-th of the table, is template
-  instance `k % g` of block `k / g`; its constant is the pin, input position `p` is at `msg (k % g) p`, and
-  row `r` of unit `u` is at column `r` of unit slot `(k % g) · units_per_vu + u`.
-
-The computed rows come from one unit copy's rows in the accepted statement (`unit_rows`).
+`placed`: for a flat unit whose inputs carry their sources (`InputsCopy`), the table is placed in the block R1CS of the
+statement it reads (`Reads`). Instance `h`, the `k`-th of the table, is template instance `k % g` of block `k / g`.
 -/
 
 namespace FlockArgument
 
 open Flock FlockSoundness FlockSoundness.Model Verity Verity.Flock.Argument
-
-/-! ## What the table reads of the statement -/
 
 variable {t : Table} {st : Stmt}
 
@@ -34,9 +19,8 @@ variable {t : Table} {st : Stmt}
 def unitPosition (t : Table) (constPos u c : ℕ) : ℕ :=
   if c = constPos then 0 else 1 + t.wiring.inputs + u * t.wiring.rows + c
 
-/-- **What the executable's table reads of an accepted statement's circuit.** An instance is `units_per_vu`
-copies of the unit net's rows below its constant. Input row `r` of unit `u` reads the input position
-`source u r` twice, or nothing; a computed row reads the net's row. -/
+/-- What the executable's table reads of an accepted statement's circuit. Input row `r` of unit `u` reads the input
+position `source u r` twice, or nothing; a computed row reads the unit net's row. -/
 structure Reads (t : Table) (st : Stmt) (source : ℕ → ℕ → Option ℕ) : Prop where
   units : t.wiring.units = st.c.upv
   rows : t.wiring.rows = st.c.unit.constPos
@@ -51,8 +35,8 @@ structure Reads (t : Table) (st : Stmt) (source : ℕ → ℕ → Option ℕ) : 
       ((st.c.unit.a.row r).toList.map (unitPosition t st.c.unit.constPos u),
         (st.c.unit.b.row r).toList.map (unitPosition t st.c.unit.constPos u))
 
-/-- **Copy `u` of template instance `g` satisfies the unit's rows**, with its constant at one, at the copy's
-columns in any block of a witness satisfying the accepted statement. -/
+/-- Copy `u` of template instance `g` satisfies the unit's rows, with its constant at one, at the copy's columns in any
+block of a witness satisfying the accepted statement. -/
 theorem unit_rows (L : FlockSoundness.Layout st) (regs : List (Region st.c.kLog (st.m - st.c.kLog))) {g : ℕ}
     (hg : g < st.c.g) {u : ℕ} (hu : u < st.c.upv) {z : Witness (L.model regs).m}
     (hz : (L.model regs).Satisfies z) (o : Fin (2 ^ (L.model regs).nbl)) :
@@ -67,8 +51,8 @@ theorem unit_rows (L : FlockSoundness.Layout st) (regs : List (Region st.c.kLog 
 
 variable (L : FlockSoundness.Layout st) (regs : List (Region st.c.kLog (st.m - st.c.kLog)))
 
-/-- **The unit inputs carry their sources.** In every block of a satisfying witness, input row `r` of unit `u`
-of template instance `g` carries what the column `msg g p` of its source `p` carries, and `0` without one. -/
+/-- In every block of a satisfying witness, input row `r` of unit `u` of template instance `g` carries what the column
+`msg g p` of its source `p` carries, and `0` without one. -/
 def InputsCopy (source : ℕ → ℕ → Option ℕ) (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) : Prop :=
   ∀ z : Witness (L.model regs).m, (L.model regs).Satisfies z → ∀ (o : Fin (2 ^ (L.model regs).nbl)) (g u r : ℕ),
     g < st.c.g → u < st.c.upv → r < st.c.unit.inWords * WORD →
@@ -76,8 +60,8 @@ def InputsCopy (source : ℕ → ℕ → Option ℕ) (msg : ℕ → ℕ → Fin 
       bit ((L.model regs).block z o x) =
         ((source u r).map fun p => bit ((L.model regs).block z o (msg g p))).getD false
 
-/-- **The column of a position of template instance `g`**: the pin, an input position's message column, or a
-unit slot's row. -/
+/-- The column of a position of template instance `g`: the pin, an input position's message column, or a unit slot's
+row. -/
 noncomputable def column (t : Table) (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) (g i : ℕ) :
     Fin (2 ^ (L.model regs).kLog) :=
   if i = 0 then (L.model regs).pin
@@ -85,8 +69,8 @@ noncomputable def column (t : Table) (msg : ℕ → ℕ → Fin (2 ^ (L.model re
   else Fin.ofNat _ (st.c.unitRange.slot (g * st.c.upv + (i - 1 - t.wiring.inputs) / t.wiring.rows) +
     (i - 1 - t.wiring.inputs) % t.wiring.rows)
 
-/-- **The witness address of a position of an instance**: the `k`-th instance of the table is template
-instance `k % g` of block `k / g`. -/
+/-- The witness address of a position of an instance: the `k`-th instance of the table is template instance `k % g` of
+block `k / g`. -/
 noncomputable def addr (t : Table) (msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)) (h i : ℕ) :
     Fin (2 ^ (L.model regs).m) :=
   (L.model regs).addr (Fin.ofNat _ (t.ids.idxOf h / st.c.g)) (column L regs t msg (t.ids.idxOf h % st.c.g) i)
@@ -113,8 +97,7 @@ theorem col_stackCol_flat (ht : st.c.tmpl = none) {g u : ℕ} (hg : g < st.c.g) 
   refine Fin.ext ?_
   rw [hv, Fin.val_ofNat, Nat.mod_eq_of_lt (hv ▸ (L.col regs hg _).isLt)]
 
-/-- **The executable's table is placed in the accepted statement**, for a flat unit whose inputs carry
-their sources. -/
+/-- The executable's table is placed in the accepted statement, for a flat unit whose inputs carry their sources. -/
 noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Option ℕ} (hr : Reads t st source)
     {msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)} (hin : InputsCopy L regs source msg) :
     Placed t (L.model regs) where
@@ -136,11 +119,9 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
     have hn := L.unitRows_nIn
     have hnc := L.unitRows_nIn_nComp
     rw [lunit_flat ht] at hnc
-    -- a position's value is its column's in the instance's block
     have hval : ∀ i, bit (z (addr L regs t msg h i)) =
         bit ((L.model regs).block z (Fin.ofNat _ (t.ids.idxOf h / st.c.g))
           (column L regs t msg (t.ids.idxOf h % st.c.g) i)) := fun _ => rfl
-    -- a column of the unit below its constant, at its position
     have hcol : ∀ c : Fin (unitRows st L.unit_built).w, c.val < st.c.unit.constPos →
         bit (z (addr L regs t msg h (1 + t.wiring.inputs + u * t.wiring.rows + c.val))) =
           bit ((L.model regs).block z (Fin.ofNat _ (t.ids.idxOf h / st.c.g))
@@ -169,7 +150,6 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
       have hb := L.unitRows_b hlog ⟨_, hi⟩
       rw [hcomp, lunit_flat ht] at ha hb
       have htopo := (unitRows st L.unit_built).topo ⟨_, hi⟩
-      -- a column the row reads, at its position
       have hread : ∀ c ∈ (unitRows st L.unit_built).a ⟨_, hi⟩ ++ (unitRows st L.unit_built).b ⟨_, hi⟩,
           bit (z (addr L regs t msg h (unitPosition t st.c.unit.constPos u c.val))) =
             bit ((L.model regs).block z (Fin.ofNat _ (t.ids.idxOf h / st.c.g))
@@ -195,8 +175,8 @@ noncomputable def placed (ht : st.c.tmpl = none) {source : ℕ → ℕ → Optio
       · exact Boolean.xorSum_congr fun c hc => (hread c (List.mem_append_left _ hc)).symm
       · exact Boolean.xorSum_congr fun c hc => (hread c (List.mem_append_right _ hc)).symm
 
-/-- **The trace at a position of the table's `k`-th instance** is the bit at the position's column in the
-instance's block. -/
+/-- The trace at a position of the table's `k`-th instance is the bit at the position's column in the instance's
+block. -/
 theorem placed_trace (ht : st.c.tmpl = none) {source : ℕ → ℕ → Option ℕ} (hr : Reads t st source)
     {msg : ℕ → ℕ → Fin (2 ^ (L.model regs).kLog)} (hin : InputsCopy L regs source msg) (hnd : t.ids.Nodup)
     (z : Witness (L.model regs).m) {k : ℕ} (hk : k < t.ids.length) {i : ℕ} (hi : i < t.wiring.stride)

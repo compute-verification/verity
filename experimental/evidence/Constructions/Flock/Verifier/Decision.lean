@@ -46,18 +46,10 @@ def switchedReads : SwitchWire → RepWire
   | .transcript => .transcript
   | _ => .proof
 
-def switchedLeaves : RepWire → Option Unit
-  | .switched => some ()
-  | _ => none
-
 /-- The opening reads the proof and the switched claims. -/
 def openingReads : OpeningWire → RepWire
   | .switched => .switched
   | _ => .proof
-
-def openingLeaves : RepWire → Option Unit
-  | .opened => some ()
-  | _ => none
 
 def closeReads : InnerWire → RepWire
   | .reduced => .reduced
@@ -65,16 +57,12 @@ def closeReads : InnerWire → RepWire
   | .transcript => .transcript
   | _ => .proof
 
-def closeLeaves : RepWire → Option Unit
-  | .transcript => some ()
-  | _ => none
-
 /-- The end of a repetition: masked Flock's inner proof, in plain Flock nothing. -/
 def ending {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (Kind.type v) RepWire O) :
     Flow (Kind.type v) RepWire O :=
   match v.closing with
   | none => rest
-  | some c => Flow.sub (closeFlow v c st sch) closeReads closeLeaves rest
+  | some c => Flow.sub (closeFlow v c st sch) closeReads (onto .transcript) rest
 
 /-- Repetition r of the one table: decode its proof file by its layout, replay its coins
     through the sumchecks, the ring switch and the opening, and return the
@@ -92,8 +80,8 @@ def rep (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Sche
   Flow.bind .claims (.ternary "claims" .claims .proof .reduced .claims
     fun (extras : Array Claim) (p : v.Proof) (red : Reduced v.Value) => pure (sumcheckClaims v st p red ++ extras))
     #v[.extras,.proof,.reduced] <|
-  Flow.sub (ringSwitchFlow v (2 + links)) switchedReads switchedLeaves <|
-  Flow.sub (openingFlow v st.merkle sch r) openingReads openingLeaves <|
+  Flow.sub (ringSwitchFlow v (2 + links)) switchedReads (onto .switched) <|
+  Flow.sub (openingFlow v st.merkle sch r) openingReads (onto .opened) <|
   Flow.bind .transcript (.unary "transcript" .opened .transcript fun (op : _root_.Flock.Zk.L0Rec × Transcript) => pure op.2)
     #v[.opened] <|
   ending v st sch.1 <|
@@ -130,14 +118,10 @@ def session {O : Type} (plan : List Nat) (links : Nat) (spec : SessionSpec) (st 
     Flow.loop (fun r : Fin 2 => item v (rep v links spec st sch r.val)) repReads repRoots <|
     Flow.bind .unit (.binary "same root" .bytes .bytes .unit (sameCap spec)) #v[.cap0,.cap1] rest
 
-def framesLeaves : Wire → Option Unit
-  | .proofs => some ()
-  | _ => none
-
 /-- The decision on every message of the interaction. -/
 def decision (s : Setting) : Flow (Kind.type v) Wire Unit :=
   Flow.bind .bytes (.unary "bytes" .messages .files wholeBytes) #v[.messages] <|
-  Flow.sub (framesFlow v s) (fun _ => .bytes) framesLeaves <|
+  Flow.sub (framesFlow v s) (fun _ => .bytes) (onto .proofs) <|
   Flow.bind .record (.binary "record" .files .files .text (record s)) #v[.bytes,.proofs] <|
   Flow.bind .unit (.unary "sample" .text .unit (sameDraw s)) #v[.record] <|
   match Plain.setupWith v.zk v.tags s.profile s.sample with

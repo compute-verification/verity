@@ -7,13 +7,8 @@ import Batteries.Tactic.OpenPrivate
 /-!
 # PoUB (P2): a decoded line's request is a function of its bytes
 
-The close signs each line's bytes (`canon j`), and the replay reads its request (`opOf j`).
-
-* `op_of_bytes`: on sorted values (`Spot.sortedKeys`: every object's keys increase in its tree's order) equal bytes give
-  equal requests. `canon` names a sorted value up to its trees' shapes (`CanonLine.canon_inj`), which no read sees.
-* `same_bytes_two_ops`: on arbitrary `Lean.Json` values they don't.
-* `decoded_of_evidence`: every line `decodeEvidence` returns is decoded from a sorted value, since `Core.canonicalJson`
-  reads with `Flock.JsonParse.parse`, which builds only well-formed trees (`parse_wf`).
+`op_of_bytes`: on values whose objects' keys are in order, equal bytes give equal requests; `same_bytes_two_ops`: on
+arbitrary `Lean.Json` values they don't. `decoded_of_evidence`: every line `decodeEvidence` returns is such a value's.
 -/
 
 set_option autoImplicit false

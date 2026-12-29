@@ -4,16 +4,9 @@ import Proofs.Constructions.Poub.Complete
 /-!
 # PoUB, an honest run of the graph
 
-An honest prover as pure functions (`roots`, `openings`): from the six challenges, every pass's seed, its receipts and
-its root; from the closing coins, each window's draw and its openings. Its run through the graph by Core's interpreter is
-accepted, at the smallest session the check admits: `P2Session.SESSION`, which the check pins (six windows of four
-passes, 1,024 samples a window), over the eight-block store of `Complete.lean`, each pass reading one of its two units,
-so 24 receipts, every one sampled. The check is by evaluation (`#guard`), not by the kernel.
-
-Every message crosses the byte boundary (`Boundary.bytes`). The declaration does not: `select` returns the auditor's
-params and the held registration and plan, whatever the message. The attester's key is the one that verifies its
-signature on this run's close (`signed`): the deployed LMS tree, `2^20` one-time keys, can't be made in an evaluation, so
-the key is computed from the signature, as `Complete.lean` does, and declared after.
+An honest prover as pure functions (`roots`, `openings`), whose run through the graph is accepted by evaluation (`#guard`),
+at the smallest session the check admits: 24 receipts, every one sampled. The declaration is not decoded from bytes, and the
+attester's key is computed from its signature: the deployed LMS tree's `2^20` keys can't be made in an evaluation.
 -/
 
 set_option autoImplicit false

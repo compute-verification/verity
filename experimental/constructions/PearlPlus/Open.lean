@@ -5,51 +5,52 @@ set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Rounds Rounds.Execution Verity
 
-/-- **Open: the sample is uniform.** The tickets drawn from the sources are within no source of
-    uniform, at every total. Exact of no sample derived by a hash; the headline takes the distance η
-    as its error term instead, and nothing here bounds η for a concrete hash. -/
-def SampleUniform (S : Scheme) (t : Nat) (sources : List Message) : Prop :=
-  ∀ ticket W, 0 < W → Within (fun c2 => S.sample (unword c2) ticket W) t sources W 0
-
-/-- Toward it: every sample is within all the sources of uniform. This is an error of one: at
-    η = `sources.length` the headline says nothing. -/
+/-- The only η at which every sample is within its sources of uniform, whatever the scheme:
+    η = `sources.length`, at which the headline says nothing. η = 0 fails for every scheme once the
+    prover may pick a total above the number of sources (`sample_not_uniform`, `Satisfiable.lean`);
+    what η a concrete hash meets at the totals a prover lays out is not bounded here. -/
 theorem within_all {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W : Nat) :
     Within draw t sources W sources.length := fun _ =>
   Nat.le_trans (Nat.mul_le_mul_right _ List.countP_le_length) (Nat.le_add_left _ _)
 
-/-- **Open: the verifier supplies the tickets.** Were the second challenge the t tickets themselves,
-    k bits each, under a ticket of 2^k tickets, the sample would be uniform. Pearl+ derives its sample
-    by a hash instead, and a ticket's total is the prover's. -/
-def Direct (k t : Nat) : Prop :=
-  Within (fun c : Nat => (List.range t).map fun j => c / 2 ^ (k * j) % 2 ^ k) t (List.range (2 ^ (k * t)))
-    (2 ^ k) 0
+/-- Two distinct inputs on which a hash agrees. -/
+def Collision (hash : List Nat → Nat) (x y : List Nat) : Prop := x ≠ y ∧ hash x = hash y
 
-/-- **Open: a break of the commitment is a collision of its hash**, and so is one salt for two
-    sequences of declared roots. The library returns the break (`equation_binds`) and computes the
-    salt from the declaration; the reductions are of the deployed functions, to SHA-512. -/
-def Collides (hash : List Nat → Nat) : Prop := ∃ x y, x ≠ y ∧ hash x = hash y
+/-- **Open: a collision of the commitment gives one of its hash**, by the extractor `f`, and so does
+    one salt for two sequences of declared roots, by `g`. The library returns the commitment's pair
+    (`equation_binds`: `bindPair`) and computes the salt from the declaration; the reductions are of
+    the deployed functions, to SHA-512. -/
+def BreakCollides (S : Scheme) (hash : List Nat → Nat) (f : Pair → List Nat × List Nat) : Prop :=
+  ∀ p : Pair, p.Collides S → Collision hash (f p).1 (f p).2
 
-def BreakCollides (S : Scheme) (hash : List Nat → Nat) : Prop := Break S → Collides hash
+def SaltCollides (S : Scheme) (hash : List Nat → Nat) (g : Nat → List Nat → List Nat → List Nat × List Nat) :
+    Prop :=
+  ∀ coin roots roots', roots ≠ roots' → S.salt coin roots = S.salt coin roots' →
+    Collision hash (g coin roots roots').1 (g coin roots roots').2
 
-def SaltCollides (S : Scheme) (hash : List Nat → Nat) : Prop :=
-  ∀ coin roots roots', roots ≠ roots' → S.salt coin roots = S.salt coin roots' → Collides hash
+/-- The toy scheme's extractor: the two values when the paths agree, else the two paths. -/
+def Toy.breakPair (p : Pair) : List Nat × List Nat :=
+  if p.path = p.path' then (p.value, p.value') else (p.path, p.path')
 
 attribute [local irreducible] Toy.mix in
 /-- Toward them: both hold of the toy scheme and its hash. -/
-theorem Toy.breakCollides : BreakCollides Toy.scheme Toy.mix := by
-  rintro ⟨_, root, i, v, v', π, π', differ, h, h'⟩
+theorem Toy.breakCollides : BreakCollides Toy.scheme Toy.mix Toy.breakPair := by
+  rintro ⟨_, root, i, v, π, v', π'⟩ ⟨differ, h, h'⟩
   change (Toy.mix π == root && π[i]? == some (Toy.mix v)) = true at h
   change (Toy.mix π' == root && π'[i]? == some (Toy.mix v')) = true at h'
   simp only [Bool.and_eq_true, beq_iff_eq] at h h'
+  unfold Toy.breakPair
   by_cases same : π = π'
   · subst same
-    exact ⟨v, v', differ, Option.some.inj (h.2.symm.trans h'.2)⟩
-  · exact ⟨π, π', same, h.1.trans h'.1.symm⟩
+    simp only [ite_true]
+    exact ⟨differ, Option.some.inj (h.2.symm.trans h'.2)⟩
+  · simp only [same, ite_false]
+    exact ⟨same, h.1.trans h'.1.symm⟩
 
 attribute [local irreducible] Toy.mix in
-theorem Toy.saltCollides : SaltCollides Toy.scheme Toy.mix := by
+theorem Toy.saltCollides : SaltCollides Toy.scheme Toy.mix fun coin roots roots' => (coin :: roots, coin :: roots') := by
   intro coin roots roots' differ same
-  refine ⟨coin :: roots, coin :: roots', fun e => differ ?_, same⟩
+  refine ⟨fun e => differ ?_, same⟩
   injection e
 
 /-- What an honest prover's work must satisfy to be served: its messages survive the wire, its operands

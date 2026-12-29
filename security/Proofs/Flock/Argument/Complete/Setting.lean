@@ -3,12 +3,10 @@ import Proofs.Flock.Argument.Complete.Sample
 import Proofs.Flock.Argument.Complete.Run
 
 /-!
-# Completeness of the plain argument at Core's run
+# Completeness of Flock at Core's run
 
-`complete_of_setting`: for a setting `Session.setting` builds, Core's run against the honest replies is accepted
-on every witness that satisfies the table's statement (`Traced`), at every first message of its turn's length,
-except with probability `2 (m - 13) / 2^128` over the live coins: the probability that a zerocheck outer coin is
-one (`pr_outerOne_le`). Its premises on the setting are listed at the theorem.
+`complete_of_setting`: for a setting `Session.setting` builds, Core's run against the honest replies is accepted except
+where a zerocheck outer coin is one: probability `2 (m - 13) / 2^128` over the live coins.
 -/
 
 namespace FlockArgument
@@ -17,8 +15,8 @@ open Verity Verity.Flock Verity.Flock.Argument
 open FlockDeploy (sha512)
 open Rounds (Message)
 
-/-- **What a setting `Session.setting` builds gives a completeness proof**: at the plain profile's tag class, one table,
-a printable sample and a round schedule that is the game's coins. -/
+/-- A setting `Session.setting` builds is `Built`, at the circuit profile's tag class, one table, a printable sample and
+a round schedule that is the game's coins. -/
 theorem built_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
     (hgood : Claims.Json.Good s.sample) :
@@ -38,21 +36,8 @@ theorem built_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} 
     | some sch => rfl
   · cases h'
 
-/-- **Completeness of the plain argument at Core's run.**
-
-Who discharges each premise, and how. The caller builds the setting: `h` is `Session.setting`'s accept, a run of the
-executable; `hT` and `hc` are read off the profile, its tags the plain circuit profile's class and its tables one.
-`Served`, the checks `Plain.verify` makes and `Plain.setup` does not, is decidable (`Complete/Conditions.lean`), and its
-sample is printable where `Plain.subset` writes it. `PlanAgrees`, that the round schedule is the game's coins, is
-decidable and the kernel evaluates it. `FramesFit`, that the honest proof files fit the frame length the caller gave, is
-the inequality `frameSize s t ≤ s.schedule.bound` (`framesFit_of_size`), and holds of every session `Session.fitted`
-builds, whose frame length is computed from the circuit (`complete_of_fitted`). The parts that parse the circuit file, `h`,
-`Served.scope` and `Served.bound`, are evaluated by running them: the parser's loops do not reduce in the kernel. The
-length of `first` is the verifier's own: a first message of another length is not delivered, and no run at it is
-accepted.
-
-On every witness that satisfies the statement `t` the setup returned and at every tape, Core's run against the
-honest replies is accepted with probability at least `1 - 2 (m - 13) / 2^128` over the live coins. -/
+/-- Completeness of Flock at Core's run, over the live coins, on every witness that satisfies the statement and at every
+tape. `PlanAgrees`, `Served` and `FramesFit` are conditions on the setting that running it checks. -/
 theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
     (hserved : Served s) :

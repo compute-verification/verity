@@ -5,10 +5,8 @@ public import Proofs.Flock.Soundness.Extract
 /-!
 # Extraction by filling, joint form
 
-`Extract.joint_tight`: for any game, opening map and property `Good` of the table the extractor fills from `K ≥ 1`
-independent runs, the probability that a fresh run has `Acc` while the filled table fails `Good` is at most
-`ε_c + K·Pr₂[conflict] + |P|/(e·K)`, given that every failing table costs an accepting run `ε − ε_c` of mass off it.
-A table's knowledge theorem supplies that cost for its own soundness bound and reads the rest here.
+`joint_tight` bounds, for any game, the probability that a fresh run has `Acc` while the table filled from `K`
+independent runs fails `Good`.
 -/
 
 @[expose] public section
@@ -20,11 +18,8 @@ open Game Rewinding
 variable {β P V : Type} [Fintype P] [DecidableEq V]
 
 open Classical in
-/-- **Extraction by filling, joint form.** If every run list whose filled table fails `Good` costs an accepting run at
-least `ε − ε_c` of mass off that table (`hGood`), a fresh run has `Acc` while the table filled from `K ≥ 1` independent
-runs fails `Good` with probability at most `ε_c + K·Pr₂[conflict] + |P|/(e·K)`: the fresh run is independent of the
-extractor's, so the joint probability is a product (`joint_of_fixed`), and the off-table mass is
-`expect_off_firstTable_le'`'s. -/
+/-- If a run accepts with probability at most `εc` more than it leaves any filled table that fails `Good`, it accepts
+while the table filled from `K` runs fails `Good` with probability at most `εc + K·Pr₂[conflict] + |P|/(e·K)`. -/
 theorem joint_tight (g : Game β) (s : Strategy g) (op : β → P → Option V) (z₀ : P → V) (Acc : β → Prop)
     (Good : List β → Prop) (εc : ℝ) (hεc : 0 ≤ εc)
     (hGood : ∀ bs, ¬ Good bs →

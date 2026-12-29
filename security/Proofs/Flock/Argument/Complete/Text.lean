@@ -6,10 +6,8 @@ import Batteries.Tactic.OpenPrivate
 /-!
 # The honest record is in its canonical text
 
-`canon_print`: on a value of printable ASCII (`PrintableJson`), `canon` writes what the canonical-text check prints
-(`FlockComplete.printJ`). They differ on every character from `0x7f` on, which `canon` escapes and the check does not.
-`record_canonical`: so the honest record passes `RecordText.check`, for a setting whose names and sample are printable
-ASCII (`Served`).
+`record_check`: every record Core's verifier writes passes the canonical-text check. `canon` and that check's printer
+differ on every character from `0x7f` on, so this rests on the setting's names and sample being printable ASCII.
 -/
 
 namespace FlockArgument
@@ -71,7 +69,7 @@ theorem canonStr_print {x : String} (h : Printable x) : _root_.Flock.canonStr x 
   rw [this _ h]
   simp [String.toList_append]
 
-/-- **On printable ASCII, `canon` writes the canonical-text check's text.** -/
+/-- On printable ASCII, `canon` writes the canonical-text check's text. -/
 theorem canon_print : ∀ {j : Json}, PrintableJson j → canon j = .ok (printJ j) := by
   intro j h
   induction h with
@@ -126,8 +124,6 @@ theorem canon_print : ∀ {j : Json}, PrintableJson j → canon j = .ok (printJ 
       exact hp
     show _root_.Flock.canonStr p.1 ++ ":" ++ printJ p.2 = _
     rw [canonStr_print (hk p.1 p.2 (hget p hp'))]
-
-/-! ## `canon` writes printable ASCII -/
 
 theorem printable_append {a b : String} (ha : Printable a) (hb : Printable b) : Printable (a ++ b) := by
   intro c hc
@@ -274,11 +270,9 @@ theorem canon_ge : ∀ (k : ℕ) (j : Json) {x : String}, sizeOf j < k → canon
           have hlt := _root_.Flock.sizeOf_lt_of_mem_toArray p.2
           exact app (app (canonStr_ge _) (lit rfl)) (canon_ge k p.1.2 (by omega) hc)
 
-/-- **`canon`'s text is printable ASCII.** -/
+/-- `canon`'s text is printable ASCII. -/
 theorem canon_printable {j : Json} {x : String} (h : canon j = .ok x) : Printable x := fun c hc =>
   ⟨canon_ge _ j (Nat.lt_succ_self _) h c hc, FlockComplete.JsonRT.canon_ascii j h c hc⟩
-
-/-! ## The record is of printable ASCII -/
 
 theorem printable_hexJ (b : ByteArray) : PrintableJson (hexJ b) := by
   refine .str fun c hc => ?_
@@ -402,7 +396,7 @@ theorem printable_recordL (m files : Array ByteArray) {hello : String} (hh : Pri
       (printable_cons (by decide) (printable_hexJ _) printable_nil))) (printable_cons (by decide)
     (.arr (by simp [printable_streamL B V])) (printable_cons (by decide) V.sample printable_nil)))))))))))
 
-/-- **Any record Core's verifier writes is in its canonical text.** -/
+/-- Any record Core's verifier writes, of a setting of printable ASCII, is in its canonical text. -/
 theorem record_check {m files : Array ByteArray} {text : String} (h : record s m files = .ok text) :
     _root_.Flock.RecordText.check text = .ok () := by
   rw [record_eq] at h
@@ -413,7 +407,7 @@ theorem record_check {m files : Array ByteArray} {text : String} (h : record s m
   exact FlockComplete.check_printJ hp.good
 
 omit B V in
-/-- **The honest record is in its canonical text**. -/
+/-- The honest record is in its canonical text. -/
 theorem record_canonical (B : Built s t) (V : Served s) :
     ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s)
       (text : String), honestRecord s t w ρ ω first = .ok text → _root_.Flock.RecordText.check text = .ok () := fun _ _ _ _ _ _ _ h => record_check B.stated V.written h

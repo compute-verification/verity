@@ -1,7 +1,7 @@
-import constructions.PearlPlus.Accepted
+import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Numbers
 
-/-! The hypotheses of `sound` and `sound_tenth` hold together, at error zero: the sample is the t digits of
+/-! The hypotheses of `headline` and `point` hold together, at error zero: the sample is the t digits of
     the source, uniform over the sequences of tickets where the sources are all numbers of t digits
     (`digits_uniform`), and the honest prover's ticket lays out exactly one digit's worth of tickets. -/
 set_option autoImplicit false
@@ -42,6 +42,12 @@ theorem digits_uniform (W : Nat) : ∀ (t : Nat) (E : List Nat → Prop),
         simpa only [digits, e1, e2] using h
     · rw [hits_map]
       exact digits_uniform W t fun ds => E (d :: ds)
+
+/-- **A sample within no source of uniform**: the digits of the source, over the W^t sources below W^t. -/
+theorem within_digits (W t : Nat) : Within (digits W t) t (List.range (W ^ t)) W 0 := by
+  intro E
+  rw [digits_uniform, List.length_range, Nat.zero_mul, Nat.add_zero]
+  exact Nat.le_refl _
 
 /-- A number below 2^w read back from its word. -/
 theorem unword_word : ∀ (w c : Nat), c < 2 ^ w → unword (word w c) = c
@@ -165,9 +171,9 @@ theorem drawn : ∀ u < 4, u ∈ picks (scheme 44) (work.ticket (scheme 44) salt
 end Uniform
 
 set_option exponentiation.threshold 300 in
-/-- **The hypotheses of `sound_tenth` hold together, with no error of the sample**: 16 first challenges,
+/-- **The hypotheses of `point` hold together, with no error of the sample**: 16 first challenges,
     every 220-bit second challenge, 44 tickets drawn of 32, η = 0, and an honest run accepted. The bound is
-    then 1/100 of the runs. `sound`'s hypotheses are these and `small`, at the values `sound_tenth` gives. -/
+    then 1/100 of the runs. `headline`'s hypotheses are these and `small`, at the values `point` gives. -/
 theorem satisfiable : ∃ (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message)
     (C1 sources : List Message) (η : Nat),
     (∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
@@ -189,11 +195,12 @@ theorem nodup_seqs (W : Nat) : ∀ t, (seqs W t).Nodup
     obtain ⟨a', -, rfl⟩ := List.mem_map.mp my
     exact ne (List.cons.inj e).1
 
-/-- **`SampleUniform` is false**, of every scheme, at any draw and any sources: one source's sample is hit
-    once, which at more tickets than sources is already above its share. The prover picks the ticket and with
-    it the total, so η is 0 for some provers (`satisfiable`) and for no scheme against all of them. -/
-theorem sampleUniform_false (S : Scheme) (t : Nat) (pos : 0 < t) (sources : List Message) (some : sources ≠ []) :
-    ¬SampleUniform S t sources := fun uniform => by
+/-- **The sample is uniform at every total for no scheme** (η = 0), at any draw and any sources: one
+    source's sample is hit once, which at more tickets than sources is already above its share. The
+    prover picks the ticket and with it the total, so η is 0 for some provers (`satisfiable`) and for no
+    scheme against all of them. -/
+theorem sample_not_uniform (S : Scheme) (t : Nat) (pos : 0 < t) (sources : List Message) (some : sources ≠ []) :
+    ¬∀ ticket W, 0 < W → Within (fun c2 => S.sample (unword c2) ticket W) t sources W 0 := fun uniform => by
   obtain ⟨c, mem⟩ := List.exists_mem_of_ne_nil _ some
   have at_ := uniform [] (sources.length + 1) (Nat.succ_pos _)
     (fun s => s = S.sample (unword c) [] (sources.length + 1))
@@ -211,6 +218,13 @@ theorem sampleUniform_false (S : Scheme) (t : Nat) (pos : 0 < t) (sources : List
   simp only [Nat.zero_mul, Nat.add_zero, Nat.one_mul] at at_ high
   have at_ : _ ≤ _ := at_
   omega
+
+/-- The verifier supplies the tickets: were the second challenge the t tickets themselves, k bits each,
+    under a ticket of 2^k tickets, the sample would be uniform with no error. Pearl+ does not run this
+    way: its sample is derived from the source by a hash, and a ticket's total is the prover's. -/
+def Direct (k t : Nat) : Prop :=
+  Within (fun c : Nat => (List.range t).map fun j => c / 2 ^ (k * j) % 2 ^ k) t (List.range (2 ^ (k * t)))
+    (2 ^ k) 0
 
 /-- **`Direct` holds**: tickets that are the source's own digits, k bits each, under a ticket of 2^k tickets. -/
 theorem direct (k t : Nat) : Direct k t := by

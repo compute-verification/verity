@@ -6,21 +6,9 @@ import Proofs.Constructions.Poub.Witness
 /-!
 # PoUB, the honest prover at which the headline's hypotheses hold
 
-`honest` is `Example.lean`'s honest prover as Core's `Strategy`: on the seed it sends every pass's root line, framed
-twice, and on the seed and the position every window's openings line, framed, each a function of what the boundary
-reads from what it was delivered. The attester's challenges are six uniform 64-byte coins, its closing coins six uniform
-coins of a window's sample stream (`seedOf`, `coinMsg`), and its device is `Example.lean`'s at every outcome (`z`).
-
-* `honest_point` (a COUNT over executions, a probability over the attester's coins): `sampling_play_bound` at this
-  prover, with every hypothesis discharged but the claim. `stored`: the example's eight blocks are on its registered
-  root (`stored_eight`). `faithful`: the attester signs one close at each outcome, over its own log of the run, and each
-  coin that log releases at window `t`'s close is its closing coin `ω.2 t` (the position read back across the byte
-  boundary: `coins_coinMsg`, from `Frames.lean`). `hU` at `2^64 − 1` (`size_le_most`); the graph's parties and inputs by
-  definition. The claim `cr/sha-512` at each window's fork finder stays a hypothesis, an explicit break: at the honest
-  prover it says SHA-512 has no collision among the messages the checks of a receipt's two openings hash.
-* `example_outcome` (proved) and the `#guard` after it (ONE execution, evaluated, not by the kernel): at an outcome
-  whose coins are `Example.lean`'s, Core's `play` of the honest prover is accepted. So the event the bound counts is not
-  empty of accepted runs: the theorem is not vacuous at this prover.
+`honest_point` (a probability over the attester's coins): `sampling_play_bound` at the honest prover of `Example.lean`, every
+hypothesis proved but the claim `cr/sha-512`. `example_outcome` and the `#guard` after it (one execution): at an outcome with
+the example's coins, Core's `play` of that prover is accepted, so the bound is not vacuous there.
 -/
 
 set_option autoImplicit false
@@ -148,10 +136,7 @@ theorem example_outcome : ∃ ω : SampleCoins 6 K (Fin 6 → Pous.Bits CH),
 /-! ## The headline at the honest prover -/
 
 /-- **The headline at the honest prover: an accepted run with more than 2.71% of its receipts wrong has probability at
-most `2^-40 + 6·2^-119`**, at `q_t ≤ 2^100` SHA-512 calls a window. A probability over the attester's coins:
-`sampling_play_bound` at `honest`, with the attester's closes `closes` and its device `z`, its other hypotheses proved
-here (`stored`, `faithful`, `size_le_most`, the graph's inputs by definition), and `error_most`. One hypothesis remains,
-`hq`: claim `cr/sha-512` at window `t`'s fork finder, an explicit break returned as an advantage term. -/
+most `2^-40 + 6·2^-119`**, at `q_t ≤ 2^100` SHA-512 calls a window, on `hq`: `cr/sha-512` at each window's fork finder. -/
 theorem honest_point (q : Fin 6 → ℕ) (hq100 : ∀ t, q t ≤ 2 ^ 100)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
       ((receipts Example.params Example.commitment caseAt).finder

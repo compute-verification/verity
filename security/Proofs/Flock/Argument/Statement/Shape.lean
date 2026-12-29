@@ -4,9 +4,7 @@ import Proofs.Flock.Argument.Statement.Plain
 /-!
 # The proof's size, from the circuit
 
-`subset_shape`: a statement set up at a one-unit subset sample has the size its circuit fixes, eight blocks and
-a region per port, whatever the public file. `plain_kLog`: `Plain.setup` holds the block size to the profile's
-registered dimensions.
+`subset_shape`: a statement set up at a one-unit subset sample has the size its circuit fixes, whatever the public file.
 -/
 
 namespace FlockArgument
@@ -15,8 +13,7 @@ open Flock FlockSoundness FlockSoundness.Discharge
 
 theorem log2ceil_one : log2ceil 1 = 0 := by decide
 
-/-- **The size of a statement set up at the one-unit subset sample is its circuit's**: `2^3` blocks and a
-region per port. -/
+/-- A statement set up at the one-unit subset sample has `2^3` blocks and a region per port. -/
 theorem subset_shape {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
     {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {n h : ℕ} (g : 0 < st.c.g)
     (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition
@@ -30,7 +27,7 @@ theorem subset_shape {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {ta
   rw [(Hidden.setupHidden_spec hs).m, hnbl, Nat.max_self, log2ceil_one]
   rfl
 
-/-- **`Plain.setup` accepts only the block size its profile registers.** -/
+/-- `Plain.setup` accepts only the block size its profile registers. -/
 theorem plain_kLog {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
     (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) : t.c.kLog = p.dimensions.2.2.1 := by

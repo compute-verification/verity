@@ -2,8 +2,8 @@ import evidence.Constructions.Flock.Prover.ReduceGraph
 import evidence.Constructions.Flock.Verifier.SumcheckGraph
 import evidence.Constructions.Flock.Verifier.MaskedEqual
 
-/-! The reduce stage's graph against the verifier's, at the smallest size the
-    stage admits: m = 13, in blocks of 128 columns of an identity circuit, so
+/-! The reduce phase's graph against the verifier's, at the smallest size the
+    phase admits: m = 13, in blocks of 128 columns of an identity circuit, so
     the trace holds a·b = c with a = b = c. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.Check

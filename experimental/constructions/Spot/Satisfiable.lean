@@ -1,6 +1,6 @@
 import constructions.Spot.Instance
 
-/-! The hypotheses of `sound_circuit` hold together where a block is incorrect. At `Tree` every gate is
+/-! The hypotheses of `headline` hold together where a block is incorrect. At `Tree` every gate is
     an input, so no block is ever incorrect and the theorem's bound is never read (`Tree.never_harmful`).
     Here the same tree is over eight gates that compute the constant true, and the trace the prover
     commits is false at gate 2: the start is harmful, the prover is accepted wherever gate 2 is not
@@ -141,7 +141,7 @@ private theorem marked_once (rs : List (List Bool)) (event : List Bool × Unit �
     simp only [List.map_cons, List.map_nil, List.nil_append, List.countP_cons, List.countP_nil, Nat.zero_add,
       decide_eq_true_eq, head]
 
-/-- **The hypotheses of `sound_circuit` hold together from a harmful start.** Three stages, coverage 1/8. The
+/-- **The hypotheses of `headline` hold together from a harmful start.** Three stages, coverage 1/8. The
     prover commits one incorrect gate and is accepted on 7 of the 8 runs; the bound,
     n·trials + lost + twofold + β, is 7, so it is reached and is below the number of runs. -/
 theorem satisfiable :

@@ -10,13 +10,9 @@ import Proofs.Core.Game.Basic
 /-!
 # The pads code
 
-VEIL commits to its pads with a Reed–Solomon code over `F`: a message of `L` coefficients is encoded at `N` points
-(`enc`, with `head` and `Agree`, as Flock's `ZkSession.Inner` defines them: the definitions' home is still the
-construction's module, whose digests the lock records, so this layer imports it until they move). This module holds what the inner proof needs
-of that code, on ArkLib's `ReedSolomon.code`: encoding is injective
-for `L ≤ N`, two codewords agreeing on `L` positions are equal, a word close to two codewords in the unique-decoding
-regime decodes to one message (`agree_unique`), and BCIKS20's correlated agreement on lines as a coin bound
-(`prCoin_close_le`).
+VEIL commits to its pads with a Reed–Solomon code, `L` coefficients at `N` points. In the unique-decoding regime a word
+is close to at most one codeword (`agree_unique`), and a random combination of two words that are not jointly close is
+rarely close (`prCoin_close_le`, BCIKS20).
 -/
 
 @[expose] public section
@@ -77,8 +73,6 @@ theorem enc_add_mul (m m' : Fin L → F) (β : F) :
 
 end Code
 
-/-! ## Distance -/
-
 section Distance
 
 variable [Fintype F] [DecidableEq F]
@@ -100,8 +94,8 @@ theorem relDist_le_of_agree {N L : ℕ} [NeZero N] (dom : Fin N ↪ F) (δ : ℝ
         relDistFromCode_le_relDist_to_mem u v hv
     _ ≤ δ := by exact_mod_cast h1
 
-/-- **BCIKS20 in the unique-decoding regime, as a coin bound.** If two words are not jointly `δ`-close to the code, a
-uniform `z` puts `U₀ + z·U₁` within `δ` of a codeword with probability at most `N/|F|`. -/
+/-- If two words are not jointly `δ`-close to the code, a uniform `z` puts `U₀ + z·U₁` within `δ` of a codeword with
+probability at most `N/|F|` (BCIKS20, unique-decoding regime). -/
 theorem prCoin_close_le {N L : ℕ} [NeZero N] (dom : Fin N ↪ F) (δ : ℝ≥0)
     (hδ : δ ≤ relativeUniqueDecodingRadius (ReedSolomon.code dom L : Set (Fin N → F)))
     (U : Fin 2 → Fin N → F) (hU : ¬ jointAgreement (ReedSolomon.code dom L : Set (Fin N → F)) δ U) :

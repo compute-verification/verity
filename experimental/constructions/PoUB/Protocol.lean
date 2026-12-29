@@ -30,7 +30,7 @@ structure Scheme where
 /-- The declaration, fixed before any coin: the number of windows, the samples a window draws, the
     fewest passes and the most receipts a window may hold, the units pass i of window t reads in
     order, the store's root, and the root before the first pass. -/
-structure Session where
+structure Params where
   windows : Nat
   samples : Nat
   minPasses : Nat
@@ -70,7 +70,7 @@ structure Window where
   coin : Nat
   openings : List Nat
 
-def window (D : Session) (ms : List (List Nat)) (t : Nat) : Window where
+def window (D : Params) (ms : List (List Nat)) (t : Nat) : Window where
   challenge := (ms.getD (challengeIx t) []).headD 0
   previous := if t = 0 then D.start else (ms.getD (rootsIx (t-1)) []).getLastD D.start
   roots := ms.getD (rootsIx t) []
@@ -78,10 +78,10 @@ def window (D : Session) (ms : List (List Nat)) (t : Nat) : Window where
   openings := ms.getD (openingsIx t) []
 
 /-- The number of receipts of each pass of window t when it has k passes. -/
-def lengths (D : Session) (t k : Nat) : List Nat := (List.range k).map fun i => (D.plan t i).length
+def lengths (D : Params) (t k : Nat) : List Nat := (List.range k).map fun i => (D.plan t i).length
 
 /-- The receipts of window t when it has k passes. -/
-def size (D : Session) (t k : Nat) : Nat := (lengths D t k).sum
+def size (D : Params) (t k : Nat) : Nat := (lengths D t k).sum
 
 /-- The pass and the position in it of a window's u-th receipt. -/
 def place : List Nat → Nat → Option (Nat × Nat)
@@ -98,7 +98,7 @@ structure Receipt where
 
 /-- The u-th receipt of window t. Pass i's seed is of the window's challenge, i, and the root sent
     before pass i's: the previous pass's, or the root before the window. -/
-def receiptAt (S : Scheme) (D : Session) (t : Nat) (w : Window) (u : Nat) : Option Receipt := do
+def receiptAt (S : Scheme) (D : Params) (t : Nat) (w : Window) (u : Nat) : Option Receipt := do
   let (i,p) ← place (lengths D t w.roots.length) u
   let g ← (D.plan t i)[p]?
   let root ← w.roots[i]?
@@ -106,36 +106,36 @@ def receiptAt (S : Scheme) (D : Session) (t : Nat) (w : Window) (u : Nat) : Opti
 
 /-- **The relation of a receipt**: the data is on the store's root at the receipt's unit, and the
     receipt of the unit's sketch under the pass's seed is on the pass's root at the position. -/
-def Receipt.Holds (S : Scheme) (D : Session) (r : Receipt) (data : Nat) : Prop :=
+def Receipt.Holds (S : Scheme) (D : Params) (r : Receipt) (data : Nat) : Prop :=
   (∃ path, S.inStore D.storeRoot r.unit data path = true) ∧
   ∃ path, S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed data)) path = true
 
 /-- What the verifier computes on an opened receipt. -/
-def Receipt.checks (S : Scheme) (D : Session) (r : Receipt) (data storePath passPath : Nat) : Bool :=
+def Receipt.checks (S : Scheme) (D : Params) (r : Receipt) (data storePath passPath : Nat) : Bool :=
   S.inStore D.storeRoot r.unit data storePath &&
     S.inPass r.seed r.root r.position (S.receipt r.seed r.unit (S.sketch r.seed data)) passPath
 
-theorem Receipt.holds_of_checks {S : Scheme} {D : Session} {r : Receipt} {data sp pp : Nat}
+theorem Receipt.holds_of_checks {S : Scheme} {D : Params} {r : Receipt} {data sp pp : Nat}
     (ok : r.checks S D data sp pp = true) : r.Holds S D data := by
   simp only [Receipt.checks,Bool.and_eq_true] at ok
   exact ⟨⟨sp,ok.1⟩,pp,ok.2⟩
 
 /-- The openings of the sampled receipts, in the sample's order: the unit's data, its path to the
     store's root and the receipt's path to its pass's root, a word each. -/
-def opened (S : Scheme) (D : Session) (at_ : Nat → Option Receipt) : List Nat → List Nat → Bool
+def opened (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : List Nat → List Nat → Bool
   | [], [] => true
   | u :: us, data :: sp :: pp :: ws => ((at_ u).any fun r => r.checks S D data sp pp) && opened S D at_ us ws
   | _, _ => false
 
 /-- The verifier's check of window t: enough passes, no more receipts than the cap, and every receipt
     the closing coin samples opened. -/
-def windowOk (S : Scheme) (D : Session) (t : Nat) (w : Window) : Bool :=
+def windowOk (S : Scheme) (D : Params) (t : Nat) (w : Window) : Bool :=
   decide (D.minPasses ≤ w.roots.length) && decide (size D t w.roots.length ≤ D.cap) &&
     opened S D (receiptAt S D t w) (S.sample w.coin (size D t w.roots.length) D.samples) w.openings
 
 /-- **The verifier's check**, on the words of every message in order: the attester's close is of the
     messages before it, and every window passes. -/
-def accepts (S : Scheme) (D : Session) (ms : List (List Nat)) : Bool :=
+def accepts (S : Scheme) (D : Params) (ms : List (List Nat)) : Bool :=
   decide (ms.length = 4 * D.windows + 2) && S.closes ms.dropLast ((ms.getLast?.getD []).headD 0) &&
     (List.range D.windows).all fun t => windowOk S D t (window D ms t)
 
@@ -186,7 +186,7 @@ def moves (S : Scheme) (p a : Party) (ks : List Kind) : List (∀ n, Action Ask 
   ks.map (Kind.action S p a)
 
 /-- **The protocol as a graph**: every message in order, then the verifier's verdict. -/
-def graph (S : Scheme) (D : Session) (p a v : Party) : Graph Ask 1 :=
+def graph (S : Scheme) (D : Params) (p a v : Party) : Graph Ask 1 :=
   chain 0 (moves S p a (kinds D.windows) ++ [fun _ => .test v fun xs => accepts S D (decs S xs.tail)])
 
 end Constructions.PoUB

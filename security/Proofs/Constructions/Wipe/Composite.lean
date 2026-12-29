@@ -271,9 +271,8 @@ theorem cases_tied {ev : List Case} (held : ∀ t ∈ Onsite.countedTies, _root_
 abbrev checkedBy (blobs : Array ByteArray) : List Named → ByteArray → List Case → Outcome Keyed Keyed :=
   (Onsite.counted.on blobs).check
 
-/-- **What `onsite-counted`'s accept gives the counted wipe**, of the cases `ev`, from their bytes: the wipe's case and the
-span's decode, to the verifier's parameters `pw` and `q` and the case `x`; both checks accept; and the composite's code holds
-every tie of `Tied`, the wipe's server to the span's host, and that host to one registered link, the span's. -/
+/-- **What `onsite-counted`'s accept gives the counted wipe**, from the cases' bytes: both checks accept, and every tie of
+`Tied` holds, the wipe's server and the span's host on one registered link. -/
 def Holds (ev : List Case) : Prop :=
   ∃ kw ∈ ev, ∃ ks ∈ ev, ∃ pw cw q, ∃ x : CountedCase, ∃ out profw s n profn S r,
     (canonicalJson kw.params.toUTF8 >>= WipeProtocol.decodeParams) = .ok pw ∧

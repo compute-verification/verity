@@ -6,16 +6,12 @@ import Proofs.Flock.Claims.JsonNorm
 /-!
 # What a built setting gives
 
-The facts of a setting `Session.setting` built (`Built`) that the proofs at Core's run read, each from the setup's
-accept: the session's one table and coin tree, `hm96` leaves, a schedule from `m = 22` to `35`, a well-formed statement
-whose regions fit (`RegionsFit`) and whose slots fold (`SlotOk`), the sample's instances, and a `Hello` that is an
-object with an object at `coins`, printable once a nonce is put in.
+Facts of a setting `Session.setting` built (`Built`), each from the setup's accept.
 -/
 
 namespace FlockArgument
 
 open Claims.Json (Same) in
-/-- A printable value is alike itself. -/
 theorem same_of_good {j : Lean.Json} (h : Claims.Json.Good j) : Same j j := by
   induction h with
   | null => exact .null
@@ -81,7 +77,6 @@ theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
   show #[t.tags.table] = _
   rw [B.tags_eq, B.name]
 
-/-- The session has two link points. -/
 theorem points : s.spec.points = 2 := by rw [B.spec_eq]; rfl
 
 /-- The session's coin tree is the profile's one table's. -/
@@ -106,7 +101,7 @@ theorem named : (_root_.Flock.Setup.ofCircuit t).merkle.Named := by
   rw [e] at h
   exact (Option.some.inj h).symm
 
-/-- **The regions fit**: the setup refuses a region whose bytes are not its free bits (`checkRegionBytes`). -/
+/-- Every region's bytes are its free bits. -/
 theorem regions_fit : FlockComplete.RegionsFit t := fun reg h =>
   Claims.ZKMal.Masked.setupHidden_regionBytes B.hidden reg (Array.mem_toList_iff.2 h)
 
@@ -119,7 +114,7 @@ theorem slots : ∀ r ∈ t.c.ranges.toList, SlotOk t.c r := by
     (FlockSoundness.Discharge.Hidden.setupHidden_spec' B.hidden).parse
   exact FlockComplete.JsonRT.hm_check_kinds h
 
-/-- **The verifier's `Hello`** is an object whose `coins` is an object, printable with a nonce put in. -/
+/-- The verifier's `Hello` is an object whose `coins` is an object, printable with a nonce put in. -/
 theorem hello_obj : ∃ m kvs : Std.TreeMap.Raw String Json compare, s.hello = .obj m ∧ m.WF ∧ kvs.WF ∧
     m.get? "coins" = some (.obj kvs) ∧ Good (helloJ (.obj m)) := by
   obtain ⟨m, kvs, hp, h⟩ := FlockComplete.JsonRT.helloZk_of
@@ -134,7 +129,7 @@ theorem helloOf_ok : ∃ hc, FlockComplete.helloOf s.spec = .ok hc := by
   obtain ⟨hz, hc, -⟩ := FlockComplete.JsonRT.canon_ok _ hg
   exact ⟨_, FlockComplete.JsonRT.helloOf_some B.coinTree (B.hello.trans (congrArg Except.ok hm)) hc⟩
 
-/-- **The statement's sample** is the setting's, rebuilt; it decodes to the statement's instances. -/
+/-- The statement's sample is the setting's, rebuilt; it decodes to the statement's instances. -/
 theorem sample_ok : s.spec.unitSample = some (_root_.Flock.norm s.sample) ∧ SampleOk s.spec := by
   have h1 : FlockSoundness.Discharge.HiddenExec.setupOne tags s.profile.files.circuitFile
       s.profile.files.publicFile (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
@@ -154,7 +149,6 @@ theorem sample_ok : s.spec.unitSample = some (_root_.Flock.norm s.sample) ∧ Sa
   rw [hn'] at hD
   cases hD
 
-/-- `Σ` is not empty. -/
 theorem sigma_pos : 0 < s.spec.sigma.size := by
   rw [B.spec_eq]
   show 0 < t.sigma.size
@@ -170,7 +164,7 @@ open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Ref
 variable {s : Setting} {t : _root_.Flock.Stmt} (B : Built s t)
 include B
 
-/-- **The plain setup's statement**, at the profile's own tags. -/
+/-- The setup's statement, at the profile's own tags. -/
 theorem stated : Stated s.profile.files.tags s t :=
   have h := setupHidden_of_plain B.tags.hidden B.tags.hm96 B.count B.setup
   ⟨B.tags, rfl, h.1, h.2, B.hello, B.good⟩
@@ -181,7 +175,7 @@ theorem levels : _root_.Flock.fast100 t.m = some (levelsOf t) := by
   rw [h]
   rfl
 
-/-- **The statement's size**: `fast100` has a schedule only from 22 to 35. -/
+/-- `fast100` has a schedule only for sizes from 22 to 35. -/
 theorem size : 22 ≤ t.m ∧ t.m ≤ 35 := FlockVBridge.Family.fast100_range B.levels
 
 theorem wf : StmtWF t ∧ RegionsWF t := plain_wf B.tags.hidden B.tags.hm96 B.count B.setup

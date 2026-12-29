@@ -5,10 +5,8 @@ import Proofs.Flock.Argument.Play
 /-!
 # Masked Flock on Core's execution
 
-The masked headlines with the run taken from Core's `Rounds.Execution.play` of the masked session's graph
-(`graphWith Masked.ops s`). The prover is a `Rounds.Execution.Strategy`, a function of everything delivered to its
-turns so far; the bounds read it as the numbered reply `numbered (remembered s.schedule.turns σ)`. The honest prover
-is `honestReplyZkR` read from the messages delivered to its turn (`honestArgsZk`).
+Soundness, knowledge soundness and completeness of masked Flock with the run Core's `play` of the masked session's
+graph, each a probability over the live coins. The entry is `Masked/PlayZk.lean`.
 -/
 
 namespace FlockArgument.Masked
@@ -23,8 +21,8 @@ open Rounds (Message History)
 
 variable {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
 
-/-- **Soundness of the masked argument on Core's execution.** `sound_of_masked_setting` for any prover `σ`, a
-function of everything delivered to its turns so far, with the run Core's `play` of the masked session's graph. -/
+/-- Soundness of masked Flock on Core's execution: on a statement with no witness, the execution against any prover
+returns the verdict one with probability at most the masked knowledge error, over the live coins. -/
 theorem sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -44,9 +42,8 @@ theorem sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample b
   exact sound tb l htab hl _ first hno K hK
 
 open Classical in
-/-- **Knowledge soundness of the masked argument on Core's execution.** `knowledge_sound_of_masked_setting` with the
-prover a function of everything delivered to its turns so far and the run Core's `play`: the extractor reruns `play`
-and reads each run's log. -/
+/-- Knowledge soundness of masked Flock on Core's execution: for any prover, a probability over the live coins and the
+reruns'. The extractor reruns `play` and reads each run's log. -/
 theorem knowledge_sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
@@ -83,16 +80,15 @@ open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **The honest masked prover as a function of the messages delivered to its turn**: `honestReplyZkR` at the
-position their number names. -/
+/-- The honest masked prover as a function of the messages delivered to its turn, whose number is the turn's
+position. -/
 noncomputable def honestArgsZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.Stmt)
     (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk) (xs : List Message) : Option Message :=
   match honestReplyZkR H s t w ρ xs.length ⟨"prover", [], .none, fun _ _ => none, false⟩ xs with
   | .ok y => y
   | .error _ => none
 
-/-- The numbered masked run against the honest prover read from its arguments is the run against
-`honestReplyZkR`. -/
+/-- The numbered masked run against the honest prover read from its arguments is the run against `honestReplyZkR`. -/
 theorem runAt_honestZk (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
     (first : Message) (ω : Live s) :
     runAtWith Verity.Flock.Masked.ops s first (numbered (honestArgsZk H s t w ρ)) ω =
@@ -101,10 +97,8 @@ theorem runAt_honestZk (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : 
     unfold honestArgsZk honestReplyZkR
     split_ifs <;> rfl
 
-/-- **Completeness of the masked argument on Core's execution.** `complete_of_masked_fitted` with the run Core's
-`play`: on every witness that satisfies the statement and at every tape, Core's run of the masked session's graph
-against the table the honest prover induces returns the verdict one with probability at least `1 - δZk t` over the
-live coins. -/
+/-- Completeness of masked Flock on Core's execution, within `δZk t` over the live coins, on every witness that
+satisfies the statement and at every tape. -/
 theorem complete_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) :

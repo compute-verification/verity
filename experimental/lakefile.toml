@@ -18,6 +18,11 @@ globs = ["verity.+", "security.Definitions.+"]
 name = "ExperimentalClaims"
 globs = ["security.Properties.+", "security.Proofs.+", "legacy.+"]
 
+# What the constructions share: words, chains of turns, counting and commitments.
+[[lean_lib]]
+name = "Common"
+globs = ["constructions.Common", "constructions.Common.+"]
+
 # One construction, built on its own: forced memory reads.
 [[lean_lib]]
 name = "ForcedReads"

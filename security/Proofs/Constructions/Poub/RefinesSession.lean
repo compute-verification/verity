@@ -4,12 +4,8 @@ import Proofs.Constructions.Poub.Sound
 /-!
 # PoUB: the deployed check of a whole session is the library's
 
-`refines`: where the deployed check accepts, the library's `accepts` accepts the decoded messages, at the deployed
-primitives and the commitment's session. A commitment's plan is the canonical one of its runs (`Canonical`), which its
-decoder refuses otherwise (`canonical_of_decoded`): the session reads a pass's plan off the held runs, so a held plan
-with other running ends would not be the one the openings are checked against.
-
-`Planned` is what the replay keeps beside `Good`: the registration's digest and, for every pass, the held runs' plan.
+`refines`: where the deployed check accepts, the library's `accepts` accepts the decoded messages, for a canonical plan
+(`Canonical`), which the decoder ensures (`canonical_of_decoded`). `Planned` is what the replay keeps beside `Good`.
 -/
 
 set_option autoImplicit false
@@ -373,10 +369,9 @@ end Record
 
 /-! ## The whole check -/
 
-/-- The library's session for a deployed commitment: the pinned session's windows, samples and fewest passes, at most
-`2^64 − 1` receipts a window, every pass the held plan's units, the store's root, and the registration's digest before
-the first pass. -/
-noncomputable def session (c : P2Protocol.Commitment) : PoUB.Session where
+/-- The library's session for a deployed commitment: the pinned session, at most `2^64 − 1` receipts a window, every pass
+the held plan's units, and the registration's digest before the first pass. -/
+noncomputable def session (c : P2Protocol.Commitment) : PoUB.Params where
   windows := P2Session.SESSION.windows
   samples := P2Session.SESSION.samples
   minPasses := P2Session.SESSION.passes
@@ -399,7 +394,7 @@ def Decoded (e : P2Protocol.Evidence) (s : Session.State) (ms : List (List ℕ))
       ms.getD (PoUB.closingIx t) [] = [coinWord coin] ∧ ms.getD (PoUB.openingsIx t) [] = os.toList.flatMap wordsOf
 
 /-- The library's openings check, from each opening's check in order. -/
-theorem opened_of {S : PoUB.Scheme} {D : PoUB.Session} {at_ : ℕ → Option PoUB.Receipt} :
+theorem opened_of {S : PoUB.Scheme} {D : PoUB.Params} {at_ : ℕ → Option PoUB.Receipt} :
     ∀ (us : List ℕ) (os : List P2.Opening), us.length = os.length →
       (∀ k (hu : k < us.length) (ho : k < os.length), ∃ r, at_ us[k] = some r ∧
         r.checks S D (code os[k].blocks.toList) (code (os[k].paths.toList.map Array.toList))

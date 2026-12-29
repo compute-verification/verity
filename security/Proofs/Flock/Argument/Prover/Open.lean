@@ -12,8 +12,6 @@ open _root_.Flock
 /-- The model's record of a commitment. -/
 def Committed.model (cm : Committed) : FlockComplete.Commit := ⟨cm.rows,cm.salts,cm.layers,cm.cap⟩
 
-theorem total_eq (n : Nat) (f : Nat → F128) : total n f = FlockComplete.sumF n f := rfl
-
 theorem novel_eq (sv : Array F128) (q cols : Nat) : novel sv q cols = FlockComplete.xhats sv q cols := rfl
 
 /-- **The codeword** is the model's. -/

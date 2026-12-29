@@ -5,14 +5,11 @@ import Proofs.Flock.Claims.ZK.Round1Root
 import Proofs.Flock.Claims.Complete.ZkTables.MaskFree
 
 /-!
-# The table model at our table: the cell's reading is the honest prover's tape
+# The cell's reading is the honest prover's tape
 
-The window's cell read as the model's randomness (`cellRandZk`, the deployed `TapeLayout.exe`'s reading at one table,
-`readZ`) agrees field by field with the honest prover's tape `maskTape cell`: the mask slot, so the model's lanes read
-the witness masked from the cell (`zWith_readZ`, `readMaskZ`, `lanes_readZ`), the pads (`readPadsZ`), the lane paddings,
-extra lanes and their paddings (`lanePads_readZ`), and the level-0 salts (`salt0_readZ`); and the model's pads leaf is
-the honest prover's (`padExeZ`). With the sizes of a `ZkTab`'s table (`tabSizesZ`, `tabZ_z`, `padN_boundsZ`), the
-deployed `tabSizes`, `tabC_z`, `padN_bounds`, `agrees0_exe`, `zOf_ofLayout`, `exeOf_pads` at any `ZkTab`.
+The window's cell, read as the table model's randomness (`readZ`), agrees field by field with the honest prover's tape
+`maskTape cell`: the mask slot (`readMaskZ`), the pads (`readPadsZ`), the lanes and paddings (`lanePads_readZ`) and the
+salts (`salt0_readZ`, `saltHi_readZ`).
 -/
 
 namespace FlockArgument.Masked
@@ -29,12 +26,10 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-! ## The sizes of a `ZkTab`'s table -/
-
 /-- Level 0 of a `ZkTab`'s `--zk` schedule. -/
 abbrev lv0Z (z : ZkHidden.ZkTab t) : _root_.Flock.Level := z.sch.levels.getD 0 default
 
-/-- **A `ZkTab`'s level-0 sizes** as `Composed.coinedOf_col0At` reads them (the deployed `tabSizes`, at any `ZkTab`). -/
+/-- A `ZkTab`'s level-0 sizes. -/
 theorem tabSizesZ (z : ZkHidden.ZkTab t) :
     z.table.t ≤ 2 ^ (z.table.sch.level₀.logCols + 1) ∧
       z.table.sch.level₀.logCols + 1 ≤ z.table.sch.level₀.logLen ∧
@@ -54,7 +49,7 @@ theorem tabSizesZ (z : ZkHidden.ZkTab t) :
   · rw [hc, hL]
     exact Nat.add_le_add_left hr _
 
-/-- **A `ZkTab`'s table sizes from its level 0** (the deployed `tabC_z`, at any `ZkTab`). -/
+/-- A `ZkTab`'s table sizes from its level 0. -/
 theorem tabZ_z (z : ZkHidden.ZkTab t) :
     (tabZk z.table t).z.nL = 2 ^ (lv0Z z).lanes ∧ (tabZk z.table t).z.L = 2 ^ (lv0Z z).cols ∧
       (tabZk z.table t).z.tpad = z.tPad ∧ z.tPad ≤ 2 ^ (lv0Z z).cols ∧
@@ -81,15 +76,12 @@ theorem tabZ_z (z : ZkHidden.ZkTab t) :
     rw [hl]
     exact hp
 
-/-! ## The cell's reading is the honest prover's tape -/
-
-/-- The cell's reading at our table: the base, the leaves' salts and the ideal seeds (`exeRead`). -/
+/-- The cell's reading: the base, the leaves' salts and the ideal seeds. -/
 noncomputable abbrev readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) :=
   Claims.ZKMal.Masked.exeRead (Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z)
     (Claims.ZKMal.Masked.hiEmbOf z.table.sch.levels (Claims.ZKMal.Masked.hi_le z)) cell
 
-/-- **The model's lanes read the witness masked from the cell** (the deployed `zOf_ofLayout`, at one table): the mask
-slot the cell's reading draws, in `maskWordsOf` order, is `maskTape cell`'s mask words. -/
+/-- The model's lanes read the witness masked from the cell. -/
 theorem zWith_readZ (z : ZkHidden.ZkTab t) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     zWith t (witZk z.table t w) (readZ z cell).1.1 = _root_.Flock.Readable.zOf 1 (maskWZ t w cell) 0 t.m := by
   have e := FlockComplete.ZkTables.zOf_maskW #[t] w (maskTape cell).mask (c := 0) (by simp)
@@ -108,7 +100,7 @@ theorem stZ_setup (t : _root_.Flock.Stmt) : stZ t = _root_.Flock.Setup.ofCircuit
 
 theorem stZ_m (t : _root_.Flock.Stmt) : (stZ t).m = t.m := by rw [stZ_setup]; rfl
 
-/-- **Table bit `a` of a one-table witness is its trace's** (`zOf_traces` at `tracesOf`). -/
+/-- Table bit `a` of a one-table witness is its trace's. -/
 theorem zOf_tracesOf (w : Claims.Flock.Wit) (a : Fin (2 ^ t.m)) :
     _root_.Flock.Readable.zOf 1 w 0 t.m a =
       _root_.Flock.Readable.toZ (FlockComplete.tracesOf #[t] w)[0]!.z[a.val]! := by
@@ -119,8 +111,7 @@ theorem zOf_tracesOf (w : Claims.Flock.Wit) (a : Fin (2 ^ t.m)) :
     ← List.getD_eq_getElem?_getD]
   simp [_root_.Flock.Readable.zOf]
 
-/-- **The model's lane `l`, column `col`, at the cell's reading is the honest packed table's word**
-`col·2^lanes + l` (the deployed `lanes_tabC`, at one table). -/
+/-- The model's lane `l`, column `col`, at the cell's reading is the honest packed table's word `col·2^lanes + l`. -/
 theorem lanes_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (l : Fin (tabZk z.table t).z.nL) (col : Fin (tabZk z.table t).z.L) :
     ((tabZk z.table t).T (czZk s t z.table c)).lanes (witZk z.table t w) (readZ z cell).1.1 l col =
@@ -144,8 +135,7 @@ theorem lanes_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.F
   rw [stZ_m, show col.val * 2 ^ (lv0Z z).lanes + l.val = l.val + 2 ^ (lv0Z z).lanes * col.val by ring]
   exact e
 
-/-- The cell's lane paddings, extra lanes and their paddings are `maskTape cell`'s (the deployed `agrees0_exe`'s `pad`,
-`ext`, `extPad`, at one table). -/
+/-- The cell's lane paddings, extra lanes and their paddings are `maskTape cell`'s. -/
 theorem lanePads_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) :
     (∀ (l : Fin (tabZk z.table t).z.nL) (k : Fin (tabZk z.table t).z.tpad),
       (readZ z cell).1.2.1.1 l k = fOf ((maskTape cell).lanePad 0 l.val k.val)) ∧
@@ -171,7 +161,7 @@ theorem lanePads_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCel
         ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.1.1 l') k.val) (2 ^ (lv0Z z).lanes + (2 * r.val + i.val))
     exact Claims.ZKMal.Masked.lanePad_at (fun _ => cell) hc _ (congrArg (· + (2 * r.val + i.val)) (tabZ_z z).1) _
 
-/-- The cell's level-0 salt at tree position `p` is `maskTape cell`'s (the deployed `agrees0_exe`'s `salt`). -/
+/-- The cell's level-0 salt at tree position `p` is `maskTape cell`'s. -/
 theorem salt0_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell)
     (p : Fin ((tabZk z.table t).z.nS + (tabZk z.table t).z.nU)) :
     ZkView.saltBytes ((readZ z cell).2.1 (.inl p)) = FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 p.val) := by
@@ -188,9 +178,7 @@ theorem salt0_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell)
   rfl
 
 open Claims.ZKMal.Masked in
-/-- **The cell's levels ≥ 1 salts are `maskTape cell`'s** (the deployed `hiSalt_exe`, at one table): rep `r`'s salt
-that `hiSalt` reads, in the model's randomness at the cell, at a level `l ≥ 1` and position `p` of the schedule is
-`salt 0 r l p`. -/
+/-- The cell's salts of levels ≥ 1 are `maskTape cell`'s. -/
 theorem saltHi_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : ExeCell) (r : Fin 2) {l p : ℕ}
     (h : HiAt z.table.sch.levels l p) :
     hiSalt z.table.sch.levels ((cellRandZk z c cell).1.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r) l p =
@@ -221,9 +209,7 @@ theorem saltHi_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : ExeC
   rw [Function.comp_apply, he, Sum.elim_inl]
   exact hR.symm
 
-/-! ## Level 0's leaves -/
-
-/-- `cellRandZk` is the table's randomness at the cell's reading (`tabRand`). -/
+/-- `cellRandZk` is the table's randomness at the cell's reading. -/
 theorem cellRandZk_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) :
     cellRandZk z c cell =
       (((tabZk z.table t).T (czZk s t z.table c)).randOf
@@ -231,9 +217,7 @@ theorem cellRandZk_eq (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Cla
           (readZ z cell).2.2,
         Claims.ZKMal.hidOf ((tabZk z.table t).T (czZk s t z.table c)) (readZ z cell).2.1) := rfl
 
-/-! ## The pads leaves -/
-
-/-- **A `ZkTab`'s pads code has `Q ≤ n ≤ 2^63` positions** (the deployed `padN_bounds`, at any `ZkTab`). -/
+/-- A `ZkTab`'s pads code has `Q ≤ n ≤ 2^63` positions. -/
 theorem padN_boundsZ (z : ZkHidden.ZkTab t) :
     _root_.Flock.Zk.Q ≤ Composed.padNOf z.table t ∧ Composed.padNOf z.table t ≤ 2 ^ 63 := by
   have hN : Composed.padNOf z.table t = ZkExec.innerN (ZkLink.layOf t z.sch) := rfl
@@ -248,8 +232,7 @@ theorem padN_boundsZ (z : ZkHidden.ZkTab t) :
     have := (Nat.pow_lt_pow_iff_right (by norm_num : 1 < 2)).1 h64
     omega)
 
-/-- **Rep `r`'s pads column at tree position `p`** is `padColAt` at `X = p + 1`, at every coin (the deployed
-`colPAt_tabC`, at any `ZkTab`). -/
+/-- Repetition `r`'s pads column at tree position `p` is `padColAt` at `X = p + 1`, at every coin. -/
 theorem colPAtZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Model.Witness (tabZk z.table t).S.m)
     (b : ZkView.Base (tabZk z.table t).z (tabZk z.table t).Hi) (r : Fin 2)
     (p : Fin ((tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU)) :
@@ -260,7 +243,7 @@ theorem colPAtZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Model.Witnes
         (Composed.padLenOf z.table t) b r p.val :=
   Composed.coinedOf_colPAt _ z.table t _ (padN_boundsZ z).1 (padN_boundsZ z).2 w b r p
 
-/-- **The cell's pads at the tape's layout**: rep `r`'s pad `k` on `maskTape`'s tape is the cell's (`exeTape`). -/
+/-- Repetition `r`'s pad `k` on `maskTape`'s tape is the cell's. -/
 theorem maskTape_h (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2 ^ 64 + 4)) :
     fOf ((maskTape cell).h 0 r.val k.val) = cell.1.2.2.1 r k := by
   show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0
@@ -268,7 +251,7 @@ theorem maskTape_h (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2 
   rw [Claims.ZKMal.Masked.cellAt_lt _ (by decide), Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]
   exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
 
-/-- Rep `r`'s `μ` entry `k` on `maskTape`'s tape is the cell's (`exeTape`). -/
+/-- Repetition `r`'s `μ` entry `k` on `maskTape`'s tape is the cell's. -/
 theorem maskTape_mu (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2 ^ 64 + 4)) :
     fOf ((maskTape cell).mu 0 r.val k.val) = cell.1.2.2.2.2.2.1 r k := by
   show fOf (Claims.ZKMal.Masked.fAt 0 (fun r => Claims.ZKMal.Masked.fAt 0
@@ -276,9 +259,7 @@ theorem maskTape_mu (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : Fin (2
   rw [Claims.ZKMal.Masked.cellAt_lt _ (by decide), Claims.ZKMal.Masked.fAt_lt _ _ r.isLt]
   exact Claims.ZKMal.Masked.fAt_lt _ _ k.isLt
 
-/-- **The cell's pads are `maskTape cell`'s, entry by entry**, at repetition `r` and the layout `L`: `h ‖ pad_h` at pad
-`i`'s layout index is the table's pad `i` (`padH`), `μ ‖ pad_μ` there is the cell's `μ`, and entry `n_E + 4 + k` of each
-is padding symbol `k`. -/
+/-- The cell's pads are `maskTape cell`'s, entry by entry, at repetition `r` and the pad layout. -/
 theorem pads_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) :
     let L := _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0
     let pd := FlockComplete.padsOf (maskTape cell) 0 r.val L
@@ -392,8 +373,8 @@ theorem pads_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell) (
     exact tPM ⟨k.val, hk⟩
   exact ⟨hlen, hsz, hszm, hf, hfm, hg, hgm⟩
 
-/-- **Rep `r`'s pads column and salt at tree position `p` at the cell's reading**: the codes of `h ‖ pad_h` and
-`μ ‖ pad_μ` of the cell's pads at `X = p + 1`, and `maskTape cell`'s pads salt `p` fitted to 192 bytes. -/
+/-- Repetition `r`'s pads column at tree position `p` holds the codes of the cell's pads at `X = p + 1`, and its salt is
+`maskTape cell`'s pads salt `p`. -/
 theorem colPAt_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (p : Fin ((tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU)) :
     (((tabZk z.table t).T (czZk s t z.table c)).colPAt (witZk z.table t w) (readZ z cell).1 r p).1 =
@@ -439,9 +420,7 @@ theorem colPAt_readZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
     rfl
   exact ⟨h1, h2, hs⟩
 
-/-- **The model's pads leaf at tree position `p` is the honest prover's** (the deployed `exeOf_pads`, at one table):
-`verifyInner`'s leaf of the codes of `h ‖ pad_h` and `μ ‖ pad_μ` of the cell's pads at `X = p + 1`, under
-`maskTape cell`'s pads salt `p`, at every coin. -/
+/-- The model's pads leaf at tree position `p` is the honest prover's, at every coin. -/
 theorem padExeZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (p : Fin ((tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU)) :
     ((tabZk z.table t).T (czZk s t z.table c)).exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, p)))
@@ -465,18 +444,14 @@ theorem padExeZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock
   rw [h1, h2, hs]
   rfl
 
-/-! ## What the source sessions read of the cell's reading -/
-
-/-- **The reading's mask words are the cell's** (the deployed `zOf_ofLayout`): the table the model's view
-masks is the model witness of the witness masked from the cell. -/
+/-- The table the model's view masks is the model witness of the witness masked from the cell. -/
 theorem readMaskZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell)
     (w : Claims.Flock.Wit) :
     Composed.zWith t (witZk z.table t w) (cellRandZk z c cell).1.1 = witZk z.table t (maskWZ t w cell) := by
   rw [cellRandZk_eq]
   exact zWith_readZ z w cell
 
-/-- **The reading's pads are the cell's** (read by `srcZk_masked_pad`): rep `r`'s free pad `k < n_E` is
-`maskTape`'s pad `h 0 r k` (the deployed `srcE_masked`'s `tH`). -/
+/-- Repetition `r`'s free pad `k < n_E` is `maskTape`'s pad `h 0 r k`. -/
 theorem readPadsZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
     (k : Fin ((tabZk z.table t).T (czZk s t z.table c)).tab.nE) :
     (((cellRandZk z c cell).1.2.2.1 r).1 k : 𝔽) = FlockLevel3.GF128.of ((maskTape cell).h 0 r k.val) := by

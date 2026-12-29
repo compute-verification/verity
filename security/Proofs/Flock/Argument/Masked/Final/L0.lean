@@ -1,10 +1,10 @@
 import Proofs.Flock.Argument.Masked.Final
 
 /-!
-# The final return's level 0 at our table
+# The final return's level 0
 
-`q0Zk_opened`: the level-0 positions Core's coins query are among the model's opened positions (the deployed
-`q0At_opened`).
+`repL0Z`: level 0's opened rows and salts read from the source are the honest repetition's. The positions Core's coins
+query are among the model's opened positions (`q0Zk_opened`), where the source holds the honest values.
 -/
 
 namespace FlockArgument.Masked
@@ -24,9 +24,7 @@ theorem lv0Zk_eq (z : ZkHidden.ZkTab t) : lv0Zk t = lv0Z z := by
   unfold lv0Zk
   rw [z.hz]
 
-/-- **Repetition `r`'s level-0 query positions at Core's coins are opened positions** (the deployed `q0At_opened`):
-each is below `2^d` (`positions_lt_d`), queried by the model's coins (`q0s`, below `2^logLen`), of which there are
-`2·q = t_pad`, so `padPos` opens it, at the tree position of some opened position (`coinedOf_s0_val`). -/
+/-- Repetition `r`'s level-0 query positions at Core's coins are opened positions. -/
 theorem q0Zk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {p : ℕ}
     (hp : p ∈ q0Zk s t c.2 r.val) :
     p < 2 ^ (lv0Z z).d ∧
@@ -77,19 +75,15 @@ theorem q0Zk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {
     (show p < 2 ^ (z.table.sch.level₀.logCols + 1) by rw [← hd1]; exact hlt)
   exact ⟨a, (Composed.coinedOf_s0_val Claims.ZKMal.Masked.PE _ _ _ hts hLs (.inl a)).trans ha⟩
 
-/-! ## The source's level-0 rows and salts at an opened position -/
-
-/-- `at0C` at an opened position's tree position is its value there (the deployed `at0_s0`). -/
+/-- `at0C` at an opened position's tree position is its value there. -/
 theorem at0C_s0 (z : ZkHidden.ZkTab t) (cz : CoinsZK (tabZk z.table t).Rest) {α : Type} (d : α)
     (f : Fin (tabZk z.table t).z.nS → α) (a : Fin (tabZk z.table t).z.nS) :
     at0C z.table t cz d f (((tabZk z.table t).T cz).s0 (.inl a)).val = f a := by
   unfold at0C
   simp only [Fin.isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
 
-/-- **The source's level-0 row and salt at an opened position are the honest prover's** (the deployed `srcV_open0`, at
-one table): where the model admits Core's coins its output is the view, whose row at the tree position of opened
-position `a` is `encodeRowsZk`'s row there (`row0Z`) and whose salt is `maskTape cell`'s level-0 salt fitted to 192
-bytes (`salt0_readZ`). -/
+/-- The source's level-0 row and salt at an opened position are the honest prover's, where the model admits Core's
+coins. -/
 theorem srcZk_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c))
     (a : Fin (tabZk z.table t).z.nS) :
@@ -115,13 +109,8 @@ theorem srcZk_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
   rw [at0C_s0, at0C_s0, e, row0Z, es, salt0_readZ]
   exact ⟨rfl, rfl⟩
 
-/-! ## Level 0's openings at the queried positions -/
-
-/-- **Level 0's commitment read from the source agrees with the honest one at the queried positions** (the deployed
-`fill0_open0`, at one table): where the model admits Core's coins, a commitment whose rows and salts are the source's
-by tree position and one whose rows are `encodeRowsZk`'s and whose salts are `maskTape cell`'s fitted to 192 bytes
-(`commitPZk`'s at `hm96-sha512/v1`) have the same row and salt at each of repetition `r`'s level-0 query positions
-(`q0Zk_opened`, `srcZk_open0_of`). -/
+/-- A commitment whose rows and salts are the source's and the honest one have the same row and salt at each of
+repetition `r`'s level-0 query positions. -/
 theorem fill0Z_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
     {cmC cmP : FlockComplete.Commit}
@@ -138,8 +127,7 @@ theorem fill0Z_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Clai
   · rw [hC.1, FlockSoundness.Refine.getElem!_range_map _ hlt, hrow, hP.1]
   · rw [hC.2, FlockSoundness.Refine.getElem!_range_map _ hlt, hsalt, hP.2, FlockSoundness.Refine.getElem!_range_map _ hlt]
 
-/-- **Level 0 opened from the two commitments at repetition `r`'s query positions is the same** (`openP`'s rows and
-salts, pointwise at `q0Zk`'s positions, `fill0Z_open0_of`). -/
+/-- Level 0 opened from the two commitments at repetition `r`'s query positions is the same. -/
 theorem openP_l0Z_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2)
     {cmC cmP : FlockComplete.Commit}
@@ -161,10 +149,7 @@ theorem openP_l0Z_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
   · rfl
   · exact Array.map_congr_left fun p hp => (key p hp).2
 
-/-! ## The two repetitions open level 0 at the same positions -/
-
-/-- **A repetition's PIOP takes `piopRoundsZk` rounds** at the statement's extra claims: `piopZk` of the one table's
-setup (`ZkTables.piopZk_ofCircuit`, `extras.size = points·regions`). -/
+/-- A repetition's PIOP takes `piopRoundsZk` rounds at the statement's extra claims. -/
 theorem piopZk_roundsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _root_.Flock.Claim}
     (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
     FlockComplete.piopZk (stZ t) extras = FlockComplete.piopRoundsZk s.spec t := by
@@ -175,8 +160,7 @@ theorem piopZk_roundsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _roo
   have hp : (ptsLZ s ω).size = s.spec.points := by simp [ptsLZ]
   exact FlockComplete.ZkTables.piopZk_ofCircuit (by omega) (by omega) (by rw [hx, hp, Nat.mul_comm])
 
-/-- **Repetition `r`'s level-0 query positions are Ligerito's round `k₀ + 8` after its PIOP rounds**, counted from the
-repetition's first round (`piopZk_roundsZ`). -/
+/-- Repetition `r`'s level-0 query positions are Ligerito's round `k₀ + 8` after its PIOP rounds. -/
 theorem q0Zk_eq (z : ZkHidden.ZkTab t) (ω : Live s) (r : ℕ) {extras : Array _root_.Flock.Claim}
     (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
     _root_.Flock.positions (lv0Z z) ((Array.range (lv0Z z).q).map
@@ -187,11 +171,8 @@ theorem q0Zk_eq (z : ZkHidden.ZkTab t) (ω : Live s) (r : ℕ) {extras : Array _
   congr 2
 
 set_option maxHeartbeats 1000000 in
-/-- **Repetition `r` read from the source opens level 0 as the honest repetition does** (the deployed
-`repOpenRest_l0`, at our table): from the repetition's first round, where both runs answered by Core's coins return,
-both open their level-0 commitment at `q0Zk`'s positions (`FinRep.repCut_open0`, the cut's PIOP at Core's coins by
-`SrcPiopZ`; `FinRep.repPZk_open0`), so where the model admits Core's coins the opened rows and salts are the same
-(`openP_l0Z_of`). -/
+/-- Repetition `r` read from the source opens level 0 as the honest repetition does, where the model admits Core's
+coins. -/
 theorem repZ_l0_of {z : ZkHidden.ZkTab t} (hPi : SrcPiopZ s t z) (hc : CtxZ s t) {w : Claims.Flock.Wit}
     (hw : Traced t w) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) {n : ℕ}
     (hn : ¬ RefBeforeZ s t c.2 n) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (r : Fin 2) (dom : ByteArray)
@@ -235,10 +216,7 @@ theorem repZ_l0_of {z : ZkHidden.ZkTab t} (hPi : SrcPiopZ s t z) (hc : CtxZ s t)
   rw [hQC, hQP]
   exact openP_l0Z_of z c w cell hA r hC hP _
 
-/-- **Level 0's opened rows and salts read from the source are the honest repetition's** (`RepL0Z`; the deployed
-`repOpenRest_l0`, at our table): with no refusal seen the model admits Core's coins (`admitsZ_of`), `fill0Z`'s rows and
-salts are the source's, and the honest commitment's are `encodeRowsZk`'s and the tape's level-0 salts fitted to
-`hm96-sha512/v1`'s 192 bytes (`commitRowsP_rows`, `FinRep.commitRowsP_salts`, `merkle_ctxZ`), so `repZ_l0_of`. -/
+/-- Level 0's opened rows and salts read from the source are the honest repetition's. -/
 theorem repL0Z (z : ZkHidden.ZkTab t) : RepL0Z s t z := by
   intro w c cell r dom cm0 extras ic l hC p q tr l' hp hq _
   obtain ⟨hc, hw, hn, hr, hcm, -, hex, hl⟩ := hC

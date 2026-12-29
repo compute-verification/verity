@@ -5,17 +5,11 @@ import Proofs.Flock.Bytes
 import Properties.Pous.MemoryAttester
 
 /-!
-# PoUB (P2): the close is the challenger's, or a forgery or a collision
+# PoUB (P2): the close is the attester's, or a forgery or a collision
 
-The check accepts a log only under a close that verifies, under a trusted key, by S1's LMS at its deployed parameters
-(`MemoryAttester.lmsVerify Lms.deployed`, LMS-SHA512 n = 64, w = 1, h = 20), on `P2Close.closeMessage`: SHA-512 of the
-role's pre-image of `closeRecord lines chain`, the chain `P2Close.chainOf` over the case's head and its lines' bytes.
-`coin_of_close`: a coin such a log releases at a window's close is the challenger's, or the log holds a `CloseBreak`,
-an LMS forgery (`MemoryAttester.Properties.LmsVerifies`, PoUS's) on a message the challenger signed under no close, or
-a SHA-512 collision between the strings that close and one the challenger signed hash (`Collides`).
-
-The close signs the lines' bytes, and the replay reads their requests (`Line.op`). `Decode.lean` ties the two on decoded
-lines (`Decoded`, `op_of_bytes`).
+`coin_of_close`: a coin an accepted log releases at a window's close is the attester's, or the log holds a `CloseBreak`: an
+LMS forgery, or a SHA-512 collision between what the two closes hash. The close signs the lines' bytes; `Decode.lean` ties
+them to the requests the replay reads.
 -/
 
 set_option autoImplicit false
