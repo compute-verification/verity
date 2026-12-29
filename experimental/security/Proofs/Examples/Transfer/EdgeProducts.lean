@@ -26,7 +26,7 @@ def T (w : Draw V n) (j : J) :=
 theorem unmask : ∀ a b r s : Bool,
     (((a ^^ r) && (b ^^ s)) ^^ (a && s) ^^ (r && b) ^^ (r && s)) = (a && b) := by decide
 
-private theorem cancel (x : Bits n) (r : V → Bool) :
+theorem cancel (x : Bits n) (r : V → Bool) :
     mask port x (mask port x r) = r := by
   funext v
   simp [mask]
@@ -62,6 +62,35 @@ theorem honest : (@X V n) ⟶[BitOp.eval,fun _ => True,4*width V+2*width J] T po
 
 variable {xs : List (Bits n)} {rs : List (V → Bool)} {b : Cost}
 
+def draw (port : V → Fin n ⊕ Bool) (r : V → Bool) (x : Bits n) := (x,mask port x r)
+
+omit [Listed J] [Listed V] in
+theorem draw_law (coins : Uniform rs) (E : Draw V n → Prop) :
+    (pairs xs rs).length * hits (pairs rs xs) (fun p => E (draw port p.1 p.2)) =
+      (pairs rs xs).length * hits (pairs xs rs) E := by
+  rw [swap rs xs,count_rows,count_rows,pairs_length,pairs_length,Nat.mul_comm rs.length]
+  have eq : (fun x => hits rs (fun r => E (draw port r x))) = fun x => hits rs (fun r => E (x,r)) :=
+    funext fun x => permute (coins.perm (mask port x) (cancel port x)) (fun r => E (x,r))
+  exact congrArg (fun l => xs.length * rs.length * (xs.map l).sum) eq
+
+omit [Listed J] in
+theorem seed {c k : Nat} (hc : 1 ≤ c) (hk : 2 ≤ k) (r : V → Bool) :
+    Low c k raw (fun x => Sum.elim (X (draw port r x)) (id : Bool → Bool))
+      (width V) (2*width V) := by
+  let pick : Ports V n ⊕ Bool → V ⊕ (Fin n ⊕ Bool)
+    | .inl (.inl i) => .inr i
+    | .inl (.inr v) => if r v then .inl v else .inr (port v)
+    | .inr b => .inr (.inr b)
+  have eq : (fun x => appendNand raw port port x ∘ pick) =
+      (fun x => Sum.elim (X (draw port r x)) (id : Bool → Bool)) := by
+    funext x i
+    rcases i with (i|v)|j
+    · rfl
+    · cases z : r v <;> simp [pick,draw,X,mask,z,appendNand,nand]
+    · rfl
+  rw [← eq]
+  exact Low.of_gates hc hk (select (parallel raw port port) pick)
+
 omit [Listed J] in
 /-- Fix the effective operands. The entire checked vector is then
     constant. Re-create the original masks using at most one NAND per vertex. -/
@@ -69,29 +98,17 @@ theorem simple {c k : Nat} (data : 0 < xs.length) (coins : Uniform rs)
     (hc : 1 ≤ c) (hk : 2 ≤ k) :
     InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,width V,2*width V⟩
       (fun _ => True) (Complexity.joint X (T port left right)) := by
-  let draw (r : V → Bool) (x : Bits n) := (x,mask port x r)
   have pos := List.length_pos_of_mem (coins.full (fun _ => false))
-  refine ⟨_,rs,draw,by rw [pairs_length]; exact Nat.mul_pos pos data,?_,?_⟩
-  · intro E
-    rw [swap rs xs,count_rows,count_rows,pairs_length,pairs_length,Nat.mul_comm rs.length]
-    have eq : (fun x => hits rs (fun r => E (draw r x))) = fun x => hits rs (fun r => E (x,r)) :=
-      funext fun x => permute (coins.perm (mask port x) (cancel port x)) (fun r => E (x,r))
-    exact congrArg (fun l => xs.length * rs.length * (xs.map l).sum) eq
-  · intro r
-    refine ⟨fun _ => rfl,(Low.of_gates hc hk ?_).reproducible _⟩
-    let pick : Ports V n ⊕ J → V ⊕ (Fin n ⊕ Bool)
-      | .inl (.inl i) => .inr i
-      | .inl (.inr v) => if r v then .inl v else .inr (port v)
-      | .inr j => .inr (.inr (r (left j) && r (right j)))
-    have eq : (fun x => appendNand raw port port x ∘ pick) =
-        Complexity.joint X (T port left right) ∘ draw r := by
-      funext x i
-      rcases i with (i|v)|j
-      · rfl
-      · cases z : r v <;> simp [pick,draw,X,mask,Complexity.joint,z,appendNand,nand]
-      · simp [pick,draw,Complexity.joint,T,cancel,appendNand,raw]
-    rw [← eq]
-    exact select (parallel raw port port) pick
+  refine ⟨_,rs,draw port,by rw [pairs_length]; exact Nat.mul_pos pos data,draw_law port coins,?_⟩
+  intro r
+  let pick : Ports V n ⊕ J → Ports V n ⊕ Bool :=
+    Sum.map id (fun j => r (left j) && r (right j))
+  refine ⟨fun _ => rfl,_,⟨_,_,Nat.le_refl _,Nat.le_refl _,(seed port hc hk r).select pick⟩,?_⟩
+  intro x _
+  funext p
+  cases p with
+  | inl => rfl
+  | inr => simp [pick,draw,Complexity.joint,T,cancel]
 
 private noncomputable def toggle (v : V) (r : V → Bool) (i : V) := if i = v then !(r i) else r i
 
@@ -145,7 +162,8 @@ theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
     (tail : den * 31^(d+1) ≤ num * 32^(d+1))
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E) :
     ∃ (l : List J) (F : Draw V n → Prop), l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+5*d*Δ ∧
-      (∀ w, F w → E w) ∧ Probes X (fun w (j : {j // j ∈ l}) => T port left right w j.val) F := by
+      (∀ w, F w → E w) ∧ (∀ w z, F w → F z → w.1 = z.1) ∧
+      Probes X (fun w (j : {j // j ∈ l}) => T port left right w j.val) F := by
   obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
   let restrict (w : Draw V n) := E w ∧ w.1 = x
   obtain ⟨flip,law,change⟩ := flips port x coins
@@ -160,7 +178,8 @@ theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
   obtain ⟨l,F,uniq,stay,count,sub,tests⟩ := dense_products (T := T port left right) (X := X)
     (d := d) u flip law change left right apart distinct (fun _ _ _ => rfl) dep
     incident degree covers js nd high
-  exact ⟨l,F,uniq,stay,count,fun w hw => (sub w hw).1,tests⟩
+  exact ⟨l,F,uniq,stay,count,fun w hw => (sub w hw).1,
+    fun w z hw hz => (sub w hw).2.trans (sub z hz).2.symm,tests⟩
 
 omit [Listed V] [Listed J] in
 /-- A lower bound on computing the declared vector at the specified success rate. -/
@@ -170,7 +189,7 @@ theorem hard (coins : Uniform rs)
       (2*(js.length - 5*d*Δ)) num den := by
   apply hardness_of_subsets
   intro E large
-  obtain ⟨l,F,uniq,_,count,sub,tests⟩ :=
+  obtain ⟨l,F,uniq,_,count,sub,_,tests⟩ :=
     probes port left right apart distinct incident degree covers js nd coins tail large
   exact ⟨l,F,uniq,by omega,sub,tests.toTests⟩
 
@@ -190,7 +209,7 @@ theorem transfer {E : Draw V n → Prop} {feed : C.Gate → Ports V n}
     (read : Fin q → C.Gate) :
     InformationalSimplicity (pairs xs rs) Prod.fst xs raw b E
       (fun w => trace C feed X w ∘ read) := by
-  obtain ⟨l,F,uniq,stay,count,sub,tests⟩ :=
+  obtain ⟨l,F,uniq,stay,count,sub,_,tests⟩ :=
     probes port left right apart distinct incident degree covers js nd coins tail large
   exact tests.subset_transfer (C := C) (feed := feed) (T := T port left right) (s := s)
     sub uniq (fun j hj => agree j (stay hj)) (by omega) (simple port left right data coins hc hk) hc hk work bits read

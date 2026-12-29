@@ -2,6 +2,7 @@ import security.Proofs.Examples.Transfer.EdgeExample
 import security.Proofs.Examples.Transfer.Negative
 import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.ShortMasks
+import security.Proofs.Examples.Transfer.FixedProducts
 
 /-! Compare two reports for the same masked inputs and the same private
     task. The experiment samples the actual report, which must be fixed
@@ -144,6 +145,28 @@ private theorem pos (coins : PatternBound rs id (5*(44*64)) 1)
 
 end
 
+set_option exponentiation.threshold 3000 in
+private theorem input_transfer {t m n s : Nat} {D : CircuitDescription BitOp}
+    {xs : List (Bits n)} {rs : List (Vertex t m → Bool)}
+    (u : Uniform xs) (p : Vertex t m → Fin n ⊕ Bool)
+    (coins : PatternBound rs id 14080 1)
+    (f : D.Gate → Ports (Vertex t m) n) (i : Addr t m → D.Gate)
+    (a : Draw (Vertex t m) n → Addr t m → Bool)
+    (wired : ∀ w, trace D f X w ∘ i = a w)
+    (room : D.computedGates.length ≤ 2*(t*(m*m)-(5*(44*64-1)*m+256*(2^24-1)))+s)
+    (often : (pairs xs rs).length < 2^64 * hits (pairs xs rs)
+      (fun w => (ids t m).countP (mismatch (T p left right) a w) ≤ 2^24-1)) :
+    InformationalSimplicity (pairs xs rs) Prod.fst xs raw
+      ⟨D.computedGates.length,194+3*s,D.computedGates.length,194+3*s⟩
+      (fun _ => True) (trace D f X) := by
+  apply fixed_inputs (C := D) (d := 44*64-1) (e := 2^24-1) (rate := 64)
+    (num := 1) (δ := 1) (den := 2^65) (u := 194) (a := 1) (b := 3) (k := 3*s) (s := s)
+    p left right apart distinct incident degree covers (ids t m) distinct_ids
+    coins (by decide) (by decide) u.patterns (by decide) (by decide) (by decide)
+    f i a wired _ (by rw [length_ids]; exact room) (by omega) (Nat.le_refl _)
+    (Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _)
+  omega
+
 variable {C : CircuitDescription BitOp} (port : V → Fin size ⊕ Bool)
   {xs : List (Bits size)} {rs : List (V → Bool)}
   (data : Uniform xs)
@@ -183,5 +206,27 @@ theorem positive_bound (coins : PatternBound rs id 14080 1)
       exact pos (s := s) (e := 2^22-1) port (feed z) (pin z) (output z) report
         (before z) coins (Nat.le_trans fits (by unfold s; decide)) large)
   simpa only [mismatch,ne_eq,decide_eq_true_eq,not_not] using h
+
+/-- The same task, inputs and mask distribution as positive_bound.
+    A per-input gate lower bound suffices with a quarter of its samples.
+    This task is hard even when one block has the whole gate budget. -/
+theorem positive_inputs (coins : PatternBound rs id 14080 1)
+    (fits : C.computedGates.length ≤ positiveCap) :
+    Task.Joint (pairs (pairs xs rs) (samples (2^14))) (fun p => p.1.1)
+      (fun p => ∀ j ∈ p.2.1, report p.1 j = T port left right p.1 j)
+      (fun p => trace C (feed p.2) X p.1 ∘ output p.2)
+      (fun x y => y = parity widthQ count x) 2 (2^64) := by
+  let s := masking + 2*(5*(44*64-1)*side + 256*(2^24-1))
+  let cost : Cost := ⟨C.computedGates.length,194+3*s,C.computedGates.length,194+3*s⟩
+  have hard := parity_partial (b := cost) (w := widthQ) (r := count) (h := 64)
+    data (by decide) (by change 194+3*s+count < _; unfold s; decide)
+  have h := audit (ws := pairs xs rs) (task := Prod.fst) (r := 2^14) (e := 2^24-1)
+    (ids tiles side) (by rw [length_ids]; decide) (by rw [length_ids]; decide)
+    (by decide : 0 < 64) (mismatch (T port left right) report)
+    (fun z w => trace C (feed z) X w ∘ output z) hard (fun large z =>
+      (input_transfer (s := s) data port coins (feed z) (pin z) report
+        (before z) (Nat.le_trans fits (by unfold s; decide)) large).select (output z))
+  apply joint_of_either (a := 2) (b := 1)
+  simpa only [samples,Nat.one_mul,mismatch,ne_eq,decide_eq_true_eq,not_not] using h
 
 end Verity.Transfer.SampledExample

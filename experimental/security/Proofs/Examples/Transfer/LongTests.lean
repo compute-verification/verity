@@ -15,26 +15,26 @@ private theorem rest (z : Tape t m n) (i : Cell t m) (k : Fin n) (x l r : Bool)
   simp [setPair,atState,hv]
 
 private theorem earlier (z : Tape t m n) (i : Cell t m) (a b : Slot n)
-    (lt : a.1.val < b.1.val) :
+    (lt : a.1.val < b.1.val) (pol : Bool) :
     ∃ w : Tape t m n, (∀ v, v ∉ positions i b.1 → z v = w v) ∧
-      value w i a ≠ value w i b := by
+      value w i a = (value w i b ^^ pol) := by
   obtain ⟨x,hx⟩ := varying b.2
-  obtain ⟨p,hp⟩ := hx (!(value (atState z i b.1 x) i a))
+  obtain ⟨p,hp⟩ := hx (value (atState z i b.1 x) i a ^^ pol)
   refine ⟨_,rest z i b.1 x true (!p),?_⟩
   rw [previous _ _ _ _ _ a lt,realize]
   simp [hp]
 
-private theorem within (z : Tape t m n) (i : Cell t m) (a b : Slot n) (ne : a ≠ b) :
+private theorem within (z : Tape t m n) (i : Cell t m) (a b : Slot n) (ne : a ≠ b) (pol : Bool) :
     ∃ w : Tape t m n, (∀ v, v ∉ positions i a.1 ++ positions i b.1 → z v = w v) ∧
-      value w i a ≠ value w i b := by
+      value w i a = (value w i b ^^ pol) := by
   by_cases ha : a.1.val < b.1.val
-  · obtain ⟨w,h,yes⟩ := earlier z i a b ha
+  · obtain ⟨w,h,yes⟩ := earlier z i a b ha pol
     exact ⟨w,fun v hv => h v (fun e => hv (List.mem_append_right _ e)),yes⟩
   by_cases hb : b.1.val < a.1.val
-  · obtain ⟨w,h,yes⟩ := earlier z i b a hb
-    exact ⟨w,fun v hv => h v (fun e => hv (List.mem_append_left _ e)),Ne.symm yes⟩
+  · obtain ⟨w,h,yes⟩ := earlier z i b a hb pol
+    exact ⟨w,fun v hv => h v (fun e => hv (List.mem_append_left _ e)),by rw [yes]; simp⟩
   have eq : a.1 = b.1 := Fin.ext (by omega)
-  obtain ⟨x,p,hp⟩ := separate a.2 b.2 (fun h => ne (Prod.ext eq h))
+  obtain ⟨x,p,hp⟩ := separate a.2 b.2 (fun h => ne (Prod.ext eq h)) pol
   refine ⟨_,fun v hv => rest z i a.1 x true (!p) v
     (fun e => hv (List.mem_append_left _ e)),?_⟩
   rw [realize,eq,realize]
@@ -53,9 +53,23 @@ theorem different (i j : Cell t m) (a b : Slot n) (ne : (i,a) ≠ (j,b)) :
   intro z
   by_cases eq : i = j
   · subst j
-    exact within z i a b (fun h => ne (Prod.ext rfl h))
+    obtain ⟨w,rest,h⟩ := within z i a b (fun h => ne (Prod.ext rfl h)) true
+    exact ⟨w,rest,by change value w i a ≠ value w i b; rw [h]; simp⟩
   obtain ⟨w,h,x,y⟩ := joint i j eq a b true false z
   exact ⟨w,h,by change value w i a ≠ value w j b; simp [x,y]⟩
+
+theorem equal (i : Cell t m) (a b : Slot n) (ne : a ≠ b) :
+    LocalTest Prod.fst [i.1,i.1] 6 (fun z => table z (i,a) = table z (i,b)) := by
+  constructor
+  · intro z w h
+    simp only [table,inside (z := z) (w := w) i a (fun v hv => h v (by simp [hv])),
+      inside (z := z) (w := w) i b (fun v hv => h v (by simp [hv]))]
+    exact id
+  refine ⟨positions i a.1 ++ positions i b.1,by simp [positions],
+    by simp [positions,bias,left,right],?_⟩
+  intro z
+  obtain ⟨w,h,e⟩ := within z i a b ne false
+  exact ⟨w,h,by simpa only [table,Bool.xor_false] using e⟩
 
 theorem zeros (i j : Cell t m) (ne : i ≠ j) (a b : Slot n) :
     LocalTest Prod.fst [i.1,j.1] 6

@@ -29,6 +29,10 @@ flowchart TD
   end
   M --> A["Lower bound on actual gate count"]
   G --> A
+  Gx["Gate lower bound at each task input"] --> A2["Count actual gates that become constant"]
+  R --> A2
+  D2["Task input distribution"] --> A2
+  A2 --> E
   M --> B["Remove checked sources"]
   S --> B
   M --> L["Split joint computation"]
@@ -43,6 +47,10 @@ flowchart TD
   P --> Y["Recover private answer on agreement"]
   M --> F["Restrict actual wiring"]
   D --> F
+  D --> V["Count functions up to negation at one task input"]
+  R --> V
+  V --> E["Bound external inputs to the whole circuit"]
+  E --> Y
   R --> W["Find reliable local tests"]
   D --> W
   W --> F
@@ -154,6 +162,61 @@ $$M+2dm^2+256e\le tm^2.$$
 This forces $5nM$ gates. With $s$ further gates, the private answer on every draw costs at most $s+5n(2s+q)$ gates and twice as many incoming bits. The proof discards whole matrix instances when a test fails. Each exposed group can cost an entire dot product.
 
 [At $n=128$](../Examples/Transfer/LongExample.lean), $t=2^{31}$ and $m=2^{18}$, the lower bound reaches 99.9973% of the cap if the error tolerance $e=tm^2/2^{24}$ holds often enough. Recovering 128 private bits costs at most 3.42% of the cap. For 128 independent parities each on $tm^2$ inputs, checking $2^{30}$ random cells with replacement gives joint success at most $2^{-63}$. Both tasks fit individually. This is a finite separation at a very large scale.
+
+### When external inputs suffice
+
+Fix one task input $x$ and vary only the challenges. Suppose $L$ report wires compute distinct functions even up to negation, and none is a function of a single primary input. For each function, find the first gate that supplies it in either polarity. Both its parents must vary. Otherwise it would be a constant or a negation of an earlier wire.
+
+**Transfer.** [Those $L$ gates cannot read task bits directly](Varying.lean). In a circuit of $G=L+s$ gates, all direct uses of task bits by gates therefore fit into $2s$ input positions. This constrains the same wiring on every input. With the challenge held fixed instead, [one block containing the entire circuit](../Examples/Transfer/VaryingInputs.lean) reproduces its full trace for $G$ gates and at most $2s$ incoming bits. The $q$ output wires can also expose $q$ raw bits directly. The argument permits arbitrary communication inside the block.
+
+The same [local tests](../Examples/Transfer/LongTests.lean) can make distinct slots agree on one draw and differ on another. Thus they force different functions up to negation. For the **same** matrices, gate cap, parity task and error probability, [`fewer_samples`](../Examples/Transfer/LongExample.lean) permits $e=tm^2/8192$ errors. Checking 524,288 cells suffices, a factor of 2,048 fewer than the preceding guarantee. This compares two sufficient bounds. A task whose difficulty comes from communication *between* small blocks may still need the first proof.
+
+### Can ordinary gate hardness suffice?
+
+**Yes, for bounding external inputs under a distributional assumption.** This route uses neither a prescribed intermediate value nor limited reuse. The order of quantifiers matters.
+
+1. For each task input $x$, give the solver $x$ as literals and vary the independent challenge $r$. Assume every circuit with fewer than $L$ NANDs passes the declared check with probability at most $\alpha$ over $r$. The check may accept approximate answers.
+2. Fix an actual circuit with at most $L+s$ gates. If it passes with probability above $\alpha+\delta$, then on more than a $\delta$ fraction of task inputs it passes with conditional probability above $\alpha$. For each such $x$, [at most $s$ gates become constant](FixedGates.lean) as functions of $r$. Otherwise replace all those gates by literals to violate the lower bound.
+3. Suppose the task bits are uniform on every set of at most $d+1$ coordinates. Choose $\lambda>2$ with $(\lambda/(2(\lambda-1)))^{d+1}\le\delta$. On a subset of those good task inputs [all but $d$ bits are zero at least a $1/\lambda$ fraction of the time](Density.lean). Each NAND reading one such bit is then constant at least this often. A NAND reading two task bits is always constant when $x$ is fixed.
+4. Summing over the gates gives [at most $d+\lfloor\lambda s\rfloor$ distinct task inputs consumed by the entire circuit](FixedInputs.lean). This is a property of the wiring, so it holds on every draw. [Merge repeated input wires](Whole.lean) to obtain one comparison block. As before, raw inputs selected directly as outputs are extra.
+
+[`of_hardness`](FixedInputs.lean) uses `ComputationalHardness` for exact answers. [`of_check`](FixedInputs.lean) uses `Task.Hard` with a gate budget for a general check. The second use of `Task.Hard` in the security argument is for the private task under the transferred input bound.
+
+**Example.** For the ordinary products [above](#a-finite-experiment), [apply only the per-input gate bound](../Examples/Transfer/FixedProducts.lean) with $\alpha=\delta=2^{-65}$, $d=194$ and $\lambda=3$. The same mask source suffices. Tolerating $2^{24}-1$ errors gives $L=541{,}050{,}577{,}408$ and at most 27,726,322,370 external inputs. [`positive_inputs`](../Examples/Transfer/SampledExample.lean) reaches the same joint bound with 1,048,576 samples, a quarter of the small-block guarantee.
+
+### Why the task distribution matters
+
+[An example with a single zero](../Examples/Transfer/OneCold.lean) separates three properties of the declaration from a claim about the actual computation. Let $x$ be uniform on $m$ positions. The input wires are $u_i=[i\ne x]$. The private task asks for $m$ pairs of bits, with $(1,1)$ at position $x$ and nowhere else.
+
+For each position, draw independent fair bits $r_i,s_i$. Check every bit of $T_i=r_i\lor\neg s_i$. These are $m$ implications. They ignore the private input entirely.
+
+1. **Cost.** Two NANDs per position suffice. For each fixed $x$, any circuit correct on more than $1/256$ of the challenges needs at least $2m-4{,}224$ gates. The proof uses tests on three positions at a time.
+2. **Information.** Given a seed independent of $x$, a comparison circuit can supply the joint inputs and checked answers with zero gates and zero incoming bits. It returns the task inputs and literals. This uses the precise distributional definition of simplicity.
+3. **Actual computation.** [Use $u_i$ in the inverter](../Examples/Transfer/Implication.lean). Compute $a_i=\neg(r_i\land u_i)$ and report $\neg(a_i\land s_i)$. Return $(r_i,a_i)$ privately. At each ordinary position the two bits are complements. At $x$ they are $(r_x,1)$. The whole report is correct unless $r_x=s_x=1$. Joint success occurs exactly when $(r_x,s_x)=(1,0)$, with probability $1/4$.
+4. **What fails.** A comparison with $K$ incoming bits can solve the private task on at most $K+3$ positions. Outside the $K$ inputs consulted by gates, every gate is constant across positions. In one more successful row, at most two direct input wires can distinguish that row from the others. Hence reproducing the answer even just on agreement requires $K\ge m/4-3$.
+
+At $m=2^{22}$, ignoring the task distribution in the preceding argument would give $K=23+3\cdot4{,}224=12{,}695$. [The actual lower bound](../Examples/Transfer/Implication.lean) is $1{,}048{,}573$. Most task bits almost never vanish, so almost no gates become constant at each fixed $x$.
+
+[The loss in the trace split is exactly $h=m$](../Examples/Transfer/ImplicationLoss.lean) for $m\ge3$. Even on the agreement event the forced answers require $2m$ gates. Set every $r_i=1$ and $s_i=0$. Agreement holds for every $x$, all checked bits are constant, and the first gates supply $m$ distinct complements of the task inputs. Reproducing them still takes $m$ gates. Conversely, supplying all reference inverters costs at most $m$.
+
+This is an example about a particular task and the NAND model. A controlled comparison with products follows.
+
+### Same inputs and budget, different functions
+
+[Change each implication to AND](../Examples/Transfer/PlainProducts.lean). Keep the input distribution, challenge distribution, cap of $2m$ NANDs, check of every output, and private task above. In both cases an honest prover computes the declared bits within the cap.
+
+| Checked function | Joint probability of passing and solving the private task |
+|---|---|
+| $r_i\lor\neg s_i$ | Exactly $1/4$ for the implementation above |
+| $r_i\land s_i$ | At most $1/256$ for **every** fixed circuit when $m\ge896{,}768$ |
+
+**Which property makes the difference?** Fix a task input on which the report is often correct. Vary the challenges and use the product probes. For each of the $M$ retained outputs we can identify a distinct parent gate. Call the other $s=G-2M$ gates spare.
+
+- [Count inputs](ParentInputs.lean). If a parent reads a task bit directly, that bit must be one on the probes. The other input to the parent must be a spare gate. In particular, it cannot be a challenge bit, since the product can vanish while that bit is high. Two parents cannot use the same spare this way. The spare must vary with the challenges, so at most one of its own inputs is fixed. Each spare thus accounts for at most two fixed inputs, including any such use by a parent.
+- [Supply the reported values](ProductInputs.lean). Hold the challenges fixed and vary the task input. Replace the retained output gates by the declared answers. The resulting circuit recovers the entire actual trace on agreement. Its remaining gates use at most $2s$ task bits in a single block. This step needs no regularity of the task input distribution. For implication the high-bit test fails. Setting $r_i=1$ precludes a zero output.
+- [For masked products on a graph](../Examples/Transfer/EdgeInputs.lean), choose the effective masks independently. For $v$ operands and $N$ products the comparison reconstructs the original challenges and the whole trace with at most $v+N+s$ gates and $3v+2s$ incoming bits. Allow $N+s$ gates and $v+2s$ inputs in one block. No term depends on the length of the private answer.
+
+For the independent ANDs, joint success above $1/256$ would retain at least $m-875$ pairs, leaving at most $1{,}750$ spare gates. The input bound of $3{,}500$ would allow success at only $3{,}503$ positions at each fixed challenge.
 
 ## Two computations on the same inputs
 
