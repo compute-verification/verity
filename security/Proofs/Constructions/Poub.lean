@@ -12,7 +12,9 @@ reads the deployed check (`P2Protocol.check`):
   `deployed_headline`). They read `Verifier`, `Relation`, `Requests`, `Replay`, `Tree`, `Close`, `Decode` and `Sound`:
   what each request of a session does, and what an accept establishes.
 * `RefinesCount`, `RefinesPooled` (roots of their own): the counts over the attester's coins for any deployed prover, no
-  hash assumed: the receipts left unanswered (`deployed_point`, `relayed_point`), and the credit, by the pooled count
+  hash assumed, on a commitment the verifier decoded: the receipts left unanswered (`deployed_point`), the same on the
+  evidence the prover relays where the attester signs its own log alone (`Signs`) and its close is not broken
+  (`relayed_point`), and the credit, by the pooled count
   (`pooled_count`, `exceeds_point`, `credited_point`, `relayed_credited_point`; at equal windows, `deployed_point_even`).
 * `layout_eq` (`RefinesDriver`): the order those counts are over is the deployed one. `decoded_of_evidence` (`Decode`):
   evidence read by the deployed decoder meets the premise that its lines are decoded, whatever its bytes.
@@ -23,8 +25,11 @@ reads the deployed check (`P2Protocol.check`):
   receipt that does (`credited_graph`); and the binding term of both, a pass's collision across continuations, bounded on
   `cr/sha-512` (`binding_graph`, `Binding`). `Lines`: the attester's log is decoded. `Numbers`: the pooled bound at concrete
   parameters.
-* `Compose`: the credited units' presence (`present_bound`). `Witness`: its premises hold together.
-* When the check accepts: `Complete`, `AcceptSession`, `AcceptLog` (`accept_ok`). `Rank`: the proof of the deployed premise
+* `Compose`: the credited units' presence (`present_bound`), at 16 sign rows; a registration of 64 meets its premise
+  `receipted` only vacuously. It takes SHA-512's keys as within an error of uniform (`SketchHashRandom`), which is false
+  of the fixed function at a small error. `Witness`: its premises hold together, on `Presentable`, a `Prop` still to be
+  proved, at ideal keys.
+* When the check accepts: `Complete`, `AcceptSession`, `AcceptLog` (`accept_ok`, on `Presentable`). `Rank`: the proof of the deployed premise
   `SketchRank` at `2^-95`.
 
 What the deployed check does not establish:
