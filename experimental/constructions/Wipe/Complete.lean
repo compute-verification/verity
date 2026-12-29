@@ -196,7 +196,7 @@ theorem verdict_reads (true_ : Truthful σ S P d session) (on : Punctual P d) :
     signature verifies under a trusted key and its opening under its commitment; when the wipe is
     counted, the start mark is not empty. Then the run is accepted, the count its accept reads is the
     network attester's, and the finder returns no forgery. -/
-theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
+theorem truthful_accepted (true_ : Truthful σ S P d session) (on : Punctual P d)
     (signed : ∃ pk ∈ P.trusted, S.verify pk session (onTime P d).message (S.sign d.key session (onTime P d).message) = true)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
     (marked : P.counted = true → d.mark ≠ []) :
@@ -271,8 +271,8 @@ theorem honest_truthful (width : ∀ i, (S.label d.secret i).length = P.bits)
     simp only [honest,Strategy.turns,List.getLast?_append,List.length_append]
     simp [show ¬h.length = 0 by omega,show ¬h.length ≤ P.reads by omega]
 
-/-- **The honest server's run is accepted and counted, at every size**: `complete` for the honest prover. -/
-theorem honest_accepted (width : ∀ i, (S.label d.secret i).length = P.bits)
+/-- **The honest server's run is accepted and counted, at every size**: `truthful_accepted` for the honest prover. -/
+theorem complete (width : ∀ i, (S.label d.secret i).length = P.bits)
     (inside : ∀ j < P.reads, S.index d.coins P.labels j < min P.labels (2^64)) (on : Punctual P d)
     (signed : ∃ pk ∈ P.trusted, S.verify pk session (onTime P d).message (S.sign d.key session (onTime P d).message) = true)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
@@ -280,6 +280,6 @@ theorem honest_accepted (width : ∀ i, (S.label d.secret i).length = P.bits)
     verdict S P (honest P) PROVER d session = some [true] ∧
       (P.counted = true → reported (honest P) S P d session = some d.egress) ∧
       findBreak (honest P) S P d session = none :=
-  complete (honest_truthful width inside) on signed opens marked
+  truthful_accepted (honest_truthful width inside) on signed opens marked
 
 end Constructions.Wipe

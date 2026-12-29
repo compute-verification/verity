@@ -62,7 +62,7 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
     have held : (keeper P).fill z L = L := ite_eq_left (mem_labelings.mp mL)
     rw [held]
     simp [keeper,List.getD_eq_getElem?_getD,lt]
-  exact complete (σ := (keeper P).strategy P z) (S := Toy.scheme.drawn P) (P := P) (session := Toy.session)
+  exact truthful_accepted (σ := (keeper P).strategy P z) (S := Toy.scheme.drawn P) (P := P) (session := Toy.session)
     (d := (onTimeAttesters P e).drawn L.flatten (c.flatMap (word 64)))
     ((keeper P).truthful z (shaped.width _ List.mem_cons_self) (shaped.inside _ List.mem_cons_self) right)
     { length := List.length_replicate

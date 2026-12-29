@@ -92,6 +92,8 @@ GLOSSARY = [
              r"|(?:bind|first|hash|store|pass|continuation)Pair|(?:audit|opened|opens|run)Collision)(?!\w)",
         trees=(LIBRARIES,), since=since(f"{LIBRARIES}/PoUB")),
     Row("a run accepted although the claim fails", "Failure", code=r"\bdef Device\.Kept\b", trees=(LIBRARIES,)),
+    Row("that the honest run is accepted, proved", "complete",
+        code=r"\b(?:theorem|def) (?:Toy\.)?(?:[hH]onestRunAccepted|honest_accepted)\b", trees=(LIBRARIES,)),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]

@@ -58,7 +58,7 @@ after the second, the openings of the drawn tiles, rows and blinds.
   the sample, within η of uniform over t tickets (`Within`). No break: the commitment need not bind.
 * `satisfiable`: every hypothesis of `headline` holds at once, η = 0, with an accepted honest run
   (`digits_within`, `direct`, `within_digits`: the source's digits are uniform).
-* `honestRunAccepted`. ONE execution of the honest prover: accepted for every servable work
+* `complete`. ONE execution of the honest prover: accepted for every servable work
   (`Servable`) at every scheme whose sample draws below the total (`SampleBelow`).
 
 Not established: a bound on η for SHA-512 (η = 0 against every prover is false of every scheme,
@@ -89,7 +89,7 @@ primitive the deployed function:
   `Tile.Holds` none for committed outputs y. `converse_tile`: one tile without y, within its bound.
 * `deployed_sound`: `headline` at `deployed`, beside `refines_declared`. `deployed_count`: the same count
   over the runs of any prover of the deployed graph, through the prover of the graph it induces (`lift`).
-* `deployed_honestRunAccepted` holds and is empty (`deployed_unservable`): `Scheme.commit` takes no
+* `deployed_complete` holds and is empty (`deployed_unservable`): `Scheme.commit` takes no
   domain, and a deployed root is bound to its salt, call and size.
 * The check computes the salt where the deployed check reads the ticket's (`salt_declared`), and
   accepts whatever the draws over the bound; `num` sets the share published.

@@ -42,7 +42,7 @@ Still the prover's choice:
   count on the attester's labels and reads, or `findBreak` returns one. No assumption; form: as `Shaped`.
 * `reported_count`, ONE execution, any prover: in an accepted counted run the count e the verifier reads
   is the one the network attester's device reported, below 2^64.
-* `complete`, `honest_accepted`, ONE execution, every size: a prover that answers each read with its label
+* `truthful_accepted`, `complete`, ONE execution, every size: a prover that answers each read with its label
   in time is accepted, its count read, and `findBreak` returns none.
 * `headline`, COUNT over runs of the graph, one for each (prior content, secret, coins), each
   uniform on its list. A run's accept publishes f = `threshold` + e bits, e that run's own count. For any

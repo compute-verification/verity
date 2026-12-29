@@ -1,7 +1,7 @@
 import constructions.PearlPlus.Converse
 import constructions.PearlPlus.Open
 
-/-! An honest run is accepted (`honestRunAccepted`), at every scheme whose sample draws below the total
+/-! An honest run is accepted (`complete`), at every scheme whose sample draws below the total
     (`SampleBelow`) and every work it serves (`Servable`): each drawn tile's honest opening satisfies its
     equation, and `checks_of_holds` gives the check. ONE execution of the honest prover; no assumption. -/
 set_option autoImplicit false
@@ -84,8 +84,8 @@ def blank : TileOpening := ⟨[], [], [], []⟩
 
 /-- **An honest run is accepted.** At every scheme whose sample draws below the total, for every servable work
     and both challenges at their widths, the honest prover's run is accepted. ONE execution. -/
-theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
-    HonestRunAccepted S saltBits sampleBits := by
+theorem complete (below : SampleBelow S) (saltBits sampleBits : Nat) :
+    Complete S saltBits sampleBits := by
   intro w c1 c2 h1 h2 sv
   have small : ∀ u ∈ picks S (w.ticket S (S.salt (unword c1) (w.operands.map S.commit))) (unword c2),
       u < (w.laid S).length := by
@@ -134,7 +134,7 @@ theorem Toy.sampleBelow : SampleBelow Toy.scheme := by
   exact Nat.mod_lt _ hW
 
 /-- **The toy scheme's honest run is accepted**, for every servable work and both challenges at their widths. -/
-theorem Toy.honestRunAccepted (saltBits sampleBits : Nat) : HonestRunAccepted Toy.scheme saltBits sampleBits :=
-  PearlPlus.honestRunAccepted Toy.sampleBelow saltBits sampleBits
+theorem Toy.complete (saltBits sampleBits : Nat) : Complete Toy.scheme saltBits sampleBits :=
+  PearlPlus.complete Toy.sampleBelow saltBits sampleBits
 
 end Constructions.PearlPlus

@@ -348,7 +348,7 @@ theorem honest_accepts (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sample 
     the wire carries every word and coin, and a sample names reads of its pass); the codec is a
     codec (a field of `Codec`: decoding inverts encoding); the plan names written blocks (`Names`,
     what the honest prover is given). -/
-theorem honest_accepted (S : Scheme) (passes : List (List Event)) (plan : Witness) (ω : Nat → Nat)
+theorem complete (S : Scheme) (passes : List (List Event)) (plan : Witness) (ω : Nat → Nat)
     (sizes : Sizes S plan ω) (names : Names plan (closed passes) [] 0 = true) :
     passVerdict S passes (honestPasses S passes plan) ω = some [true] := by
   let wd := passWidths S.widths passes

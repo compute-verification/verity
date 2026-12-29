@@ -66,7 +66,7 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
     collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
-- COMPLETENESS (`honest_accepted`), ONE execution, every size: the honest prover, which loads each block
+- COMPLETENESS (`complete`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
 - SATISFIABLE (`rules_hold`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;

@@ -92,8 +92,8 @@ structure Servable (S : Scheme) (w : Witness) (c1 : Message) : Prop where
   ticketed : 0 < total S (w.ticket S (S.salt (unword c1) (w.operands.map S.commit)))
 
 /-- **An honest run is accepted**, for every servable work and both challenges at their widths. Proved
-    where the sample draws below the total (`honestRunAccepted`). -/
-def HonestRunAccepted (S : Scheme) (saltBits sampleBits : Nat) : Prop :=
+    where the sample draws below the total (`complete`). -/
+def Complete (S : Scheme) (saltBits sampleBits : Nat) : Prop :=
   ∀ (w : Witness) (c1 c2 : Message), c1.length = saltBits → c2.length = sampleBits → Servable S w c1 →
     verdict S saltBits sampleBits (honest S w) (w.declaration S) c1 c2 = some [true]
 
