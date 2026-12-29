@@ -3,6 +3,7 @@ import security.Proofs.Transfer.Profile
 import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
+import security.Proofs.Transfer.Rates
 import security.Proofs.Transfer.Survivors
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
@@ -23,6 +24,7 @@ import security.Proofs.Transfer.Literals
 import security.Proofs.Transfer.Tradeoff
 import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.DenseProducts
+import security.Proofs.Transfer.SmallFunctions
 import security.Proofs.Transfer.MaskedReplay
 import security.Proofs.Transfer.MaskedProjection
 
@@ -64,6 +66,10 @@ linking it to the prover to establish a property of the actual computation.
 * `varying.count` counts new functions up to negation when varying
   challenges. `varying.whole` bounds the external inputs to the
   entire actual computation when the challenges are held fixed.
+* `many_accurate` bounds the number of errors from the inspection rate.
+  `varying.small_functions` applies to reports of distinct functions
+  up to negation on small sets of operands. `FixedGates.support` then
+  bounds the task inputs consumed on every draw.
 * `frequent_slice` and `reliable` give local tests even if the reported
   errors move between draws. `audit` converts such a transfer to security
   for exact checks of a random sample of a fixed report.

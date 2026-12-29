@@ -237,11 +237,11 @@ For the independent ANDs, joint success above $1/256$ would retain at least $m-8
 
 ### What extra gates buy
 
-Let $s$ now count gates **above the honest $2m$**, so the cap is $2m+s$. [For AND, Lean bounds the best joint success probability on this task](../Examples/Transfer/InputScaling.lean) for $0\le s\le m$ and $m>0$.
+Let $s$ now count gates **above the honest $2m$**, so the cap is $2m+s$. [For AND, Lean bounds the best joint success probability on this task](../Examples/Transfer/InputScaling.lean) for $0\le 2s\le m$ and $m>0$.
 
-$$\frac{s}{m}\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ \min\left(1,\frac{2s+243}{m}\right).$$
+$$\frac{2s}{m}\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ \min\left(1,\frac{2s+243}{m}\right).$$
 
-The lower bound spends one extra NAND to negate each of the first $s$ task bits and returns that result twice in the corresponding row. The honest products are always correct. At zero slack the upper bound is $243/m$, which improves the preceding $1/256$ bound for $m>62{,}208$.
+[The lower bound](../Examples/Transfer/PairedMarks.lean) uses each extra NAND for two positions. For a pair $i,j$ compute $a=\neg(u_i\land u_j)$ and return $(a,u_j)$ at position $i$ and $(a,u_i)$ at position $j$. Both entries of a row are one precisely when the hidden zero is in that row. The honest products are always correct. At zero slack the upper bound is $243/m$, which improves the preceding $1/256$ bound for $m>62{,}208$.
 
 **Why there is no logarithmic factor.** Let $p$ be the largest conditional probability of passing at any one position $x$. If $p>0$, choose $d$ with $(31/32)^{d+1}<p\le(31/32)^d$. Use the probes at that single $x$. This puts at most $2s+20d$ positions in a [common set](Literals.lean) chosen independently of the challenge. On the other positions, for each challenge the computed gates are identical throughout agreement. Only direct outputs can distinguish positions, contributing at most $3/m$. Each position in the common set contributes at most $p/m$. Now use $dp\le12$.
 
@@ -257,6 +257,23 @@ $$\frac34p\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ p+\frac{243}{m}.$$
 * Conversely, a completely correct report contributes at most $243/m$ by the full check. Otherwise pick one incorrect position before sampling. Acceptance requires omitting it. This upper bound allows the choice of private output wires to depend on the sample.
 
 For $k$ uniform checks, $p=(1-1/m)^k$ with replacement and $p=1-k/m$ without replacement. Even a checker that chooses positions using the challenge and correct answers has joint success at least $3/4-k/m$ against this strategy if fixing those $k$ answers guarantees acceptance. This includes adaptive queries along the honest path. A check of an aggregate over the whole report requires its own analysis.
+
+### Which value should we sample?
+
+Now check the **negated products** directly. Give the prover the corresponding honest budget of $m$ NANDs plus $s$ extra. Keep the same task, operands, fixed output wires, and $k$ uniform samples with replacement. Set $t=\lceil m/k\rceil$. When $1\le k\le m$ and $2(t+s)\le m$,
+
+$$\frac{s+t}{m}\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ \min\left(1,\frac{2s+355+512t}{m}\right).$$
+
+* **[Lower bound](../Examples/Transfer/Skip.lean).** Output one at $t$ positions, saving $t$ gates. A random check catches an error with probability $t/(4m)$. Since $kt\le2m$, at least half the runs pass. The $s+t$ available gates distinguish $2(s+t)$ task positions.
+* **[Upper bound](../Examples/Transfer/SampledNand.lean).** Suppose the conditional probability of passing at one task input exceeds $2/2^h$ for $1\le h\le k$. Then [more than $2^{-h}$ of the reports have at most $2th$ errors](Rates.lean). At least $m-88h-128th$ gates must have **two inputs varying with the challenges**. They cannot read a task bit directly. Thus across *all* draws at most $2s+(176+256t)h$ task positions can feed a gate. Multiply that count by the maximum conditional pass probability as in [the full check](#what-extra-gates-buy). The proof permits the private readout to depend on the sample.
+
+For instance, with $m=2^{30}$, $k=2^{20}$ and no slack, the positive products admit joint success above $74\%$. For negated products the upper bound is below $0.05\%$. Both conclusions are about the same private task. The comparison **changes the budget** from two gates per output to one. The second gate in the positive implementation is exactly where the hidden input entered.
+
+**[What generalizes](SmallFunctions.lean).** Let each output depend on at most $b$ operands, each operand appear in at most $\Delta$ outputs and each direct input depend on at most one operand. Each declared function must depend on at least two operands and no two may be equal or complementary. For fair independent operands, suppose the probability of at most $e$ errors exceeds
+
+$$\left(\frac{(2^{2b}-1)r}{2^{2b}(r-1)}\right)^{d+1},\qquad r>2^{2b}.$$
+
+Then at least $m-2bd\Delta-2re$ NANDs need two varying parents. The proof tests one output against a raw bit or two outputs against each other, with at most $2b$ operands per test. Bounded independence to depth $2b(d+1)$ suffices. For the negated products, take $b=2$, $\Delta=1$, $r=32$ and $d+1=22h$. A bound of one gate per function is useful here because it matches the honest cost.
 
 ## Two computations on the same inputs
 

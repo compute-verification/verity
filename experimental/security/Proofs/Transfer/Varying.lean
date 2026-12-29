@@ -90,15 +90,13 @@ theorem varying.count [Nonempty I] (ids : List J) (nd : ids.Nodup) (pin : J → 
   have uniq : (ids.attach.map atGate).Nodup := (Parents.attach_nd nd).map atGate (fun _ _ ne eq => ne (inj eq))
   simpa using uniq.length_le_of_subset subset
 
-/-- Supply fixed challenge bits as literals. All task inputs consumed
-    by any gate enter through at most twice the remaining gate count.
-    All computations occupy one block, so this bounds external inputs. -/
-theorem varying.whole (data : A → D → Bool) (layout : I → D)
-    (split : ∀ p, (∀ z w, X z p = X w p) ∨ ∀ x y, data x (layout p) = data y (layout p))
-    (room : C.computedGates.length ≤ (varying C feed X).length+s)
-    (work : C.computedGates.length ≤ g) (localWork : g ≤ c)
-    (localBits : 2*s ≤ k) (bits : 2*s ≤ K) :
-    Low c k data (trace C (layout ∘ feed) data) g K := by
+/-- Count direct inputs that stay constant as the challenge varies.
+    The resulting list depends only on the circuit and this test. -/
+theorem varying.support
+    (room : C.computedGates.length ≤ (varying C feed X).length+s) :
+    ∃ ins : List C.Gate, ins.length ≤ 2*s ∧
+      ∀ p ∈ C.computedGates, ∀ u ∈ C.sources p, C.computed u = false →
+        (∀ z w, X z (feed u) = X w (feed u)) → u ∈ ins := by
   let main := varying C feed X
   let other := C.computedGates.filter fun p => decide (p ∉ main)
   have len : main.length + other.length = C.computedGates.length := by
@@ -117,6 +115,27 @@ theorem varying.whole (data : A → D → Bool) (layout : I → D)
   have price : ins.length ≤ 2*s := by
     have bound := Parents.source_count (C := C) other
     exact Nat.le_trans bound (Nat.mul_le_mul_left _ (by unfold main at len; omega))
+  refine ⟨ins,price,?_⟩
+  intro p hp u hu input constant
+  by_cases m : p ∈ main
+  · exfalso
+    apply of_decide_eq_true (List.mem_filter.mp m).2 u hu
+    intro z w
+    unfold trace
+    rw [C.evaluate_input _ _ _ input,C.evaluate_input _ _ _ input]
+    exact constant z w
+  exact List.mem_flatMap.mpr ⟨p,List.mem_filter.mpr ⟨hp,decide_eq_true m⟩,hu⟩
+
+/-- Supply fixed challenge bits as literals. All task inputs consumed
+    by any gate enter through at most twice the remaining gate count.
+    All computations occupy one block, so this bounds external inputs. -/
+theorem varying.whole (data : A → D → Bool) (layout : I → D)
+    (split : ∀ p, (∀ z w, X z p = X w p) ∨ ∀ x y, data x (layout p) = data y (layout p))
+    (room : C.computedGates.length ≤ (varying C feed X).length+s)
+    (work : C.computedGates.length ≤ g) (localWork : g ≤ c)
+    (localBits : 2*s ≤ k) (bits : 2*s ≤ K) :
+    Low c k data (trace C (layout ∘ feed) data) g K := by
+  obtain ⟨ins,price,cover⟩ := varying.support room
   refine Low.circuit C [(C.computedGates,ins)] work (layout ∘ feed) ?_ id (fun _ => rfl)
   refine ⟨by simp,by simpa using Nat.le_trans price bits,?_⟩
   intro b hb
@@ -127,15 +146,8 @@ theorem varying.whole (data : A → D → Bool) (layout : I → D)
   · exact .inl ext
   have input : C.computed u = false := Bool.eq_false_iff.mpr fun h =>
     ext (List.mem_filter.mpr ⟨List.mem_finRange _,h⟩)
-  by_cases m : p ∈ main
-  · refine .inr (.inr ⟨input,(split (feed u)).resolve_left ?_⟩)
-    intro constant
-    apply of_decide_eq_true (List.mem_filter.mp m).2 u hu
-    intro z w
-    unfold trace
-    rw [C.evaluate_input _ _ _ input,C.evaluate_input _ _ _ input]
-    exact constant z w
-  exact .inr (.inl (List.mem_flatMap.mpr
-    ⟨p,List.mem_filter.mpr ⟨hp,decide_eq_true m⟩,hu⟩))
+  rcases split (feed u) with fixed|free
+  · exact .inr (.inl (cover _ hp _ hu input fixed))
+  exact .inr (.inr ⟨input,free⟩)
 
 end Verity.Transfer
