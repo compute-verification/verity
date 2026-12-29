@@ -171,16 +171,6 @@ theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bo
     | inl c => rfl
     | inr c => exact c.elim
 
-/-- Every body has the same steps, once per position. -/
-theorem names_rounds [DecidableEq I] {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
-    (back : I → Option S) (rest : Flow ty I O) (each : List String) (same : ∀ i, Flow.names (body i) = each) :
-    Flow.names (Flow.rounds body reads carry back rest) = (List.replicate n each).flatten ++ Flow.names rest := by
-  have h : ∀ i, List.map (fun s : (k : Nat) × Step ty k => s.2.name) (body i).operations = each := same
-  simp only [Flow.names,Flow.rounds,Flow.loop,Dataflow.operations,operations_pipe,Dataflow.operations_rewire,
-    List.append_nil,List.map_append,List.map_flatMap,h]
-  congr 1
-  rw [List.flatMap_def,List.map_const',List.length_finRange]
-
 end Rounds
 
 end Verity.Local
