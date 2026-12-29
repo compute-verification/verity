@@ -35,7 +35,6 @@ WIRE = "a word on the wire, not a name in Lean"
 EXCEPTIONS = {
     ("Constructions.lean", "vm.max_map_count"): "a setting of Linux",
     ("Constructions.lean", "relay_check"): "a Python module",
-    ("Constructions.lean", "absent"): WIRE,
     ("Constructions.lean", "foreign_bits"): WIRE,
 }
 

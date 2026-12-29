@@ -23,7 +23,7 @@ The prover opens the selected input rows. The verifier recomputes the products.
 `Witness.inputs` selects the rows in commitment order. `Useful.g` returns the useful result
 and product words T. `Useful.leaves` identifies the digests of those words with the honest
 commitment's leaves, including the zero placeholder on failure. From an accepted run,
-`opened_equation` gives an equation for each drawn tile. `Tile.Holds.result` relates that
+`opened_holds` gives an equation for each drawn tile. `Tile.Holds.result` relates that
 opening to the useful result and preserves the verifier's separate work-bound flag.
 
 The toy and uniform schemes satisfy `Useful.correct` exactly. In the deployed arithmetic,

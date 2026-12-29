@@ -17,7 +17,7 @@ statement about the values, then show which instances the verifier actually chec
 | What does the computation return? | `Codec.read` returns B and H(s, E) | `Useful.g` returns a numerical result and product words T, or fails |
 | What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
-| What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_equation` → `Equation.result` |
+| What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
 
 Core's Dataflow graphs describe the messages. Their rounds call ordinary Lean functions.
 The honest prover may replay a prefix. Reusing an encoding in the mathematical description
