@@ -53,11 +53,7 @@ theorem listFlow_work (usual : Nat) {item : Nat → Flow (Kind.type v) PartWire 
     (each : ∀ i, workOf (item i) = work i ∧ Even (item i)) :
     workOf (listFlow v c k e empty push f usual item) = 3 + ((List.finRange usual).map fun i => work i.val + 2).sum ∧
       Even (listFlow v c k e empty push f usual item) := by
-  simp only [listFlow,upToFlow,work_bind,even_bind]
-  rw [(Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => by simp only [even_sub,even_bind,even_ret,each,and_self]).1,
-    (Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => by simp only [even_sub,even_bind,even_ret,each,and_self]).2]
-  simp only [work_sub,work_bind,work_ret,even_ret,each,and_true,Nat.add_assoc,Nat.reduceAdd]
-  omega
+  counts [listFlow,upToFlow,Flow.loopUpTo_work,each,Nat.add_assoc,Nat.reduceAdd]
 
 theorem listFlow_same (usual : Nat) {item : Nat → Flow (Kind.type v) PartWire Unit} {work : Nat}
     (each : ∀ i, workOf (item i) = work ∧ Even (item i)) :
@@ -301,7 +297,7 @@ theorem tablesFlow_eval (tables : Array String) (a b : Json) (x : PartWire → V
 
 theorem tablesFlow_work (tables : Array String) :
     workOf (tablesFlow v value test tables) = 1 + tables.size*3 ∧ Even (tablesFlow v value test tables) := by
-  counts [tablesFlow,tableFlow,work_same _ _ fun _ => rfl]
+  counts [tablesFlow,tableFlow]
 end Tables
 
 /-- The wires of the check that a stream is a repetition's. -/
@@ -421,6 +417,6 @@ def recordWork (tables points coordinates streams : Nat) (plan : List Nat) : Nat
 theorem recordFlow_work (spec : SessionSpec) (plan : List Nat) : workOf (recordFlow v spec plan) =
     recordWork spec.tables.size spec.points spec.mPts spec.repStreams.size plan ∧ Even (recordFlow v spec plan) := by
   counts [recordFlow,ownFlow,tablesFlow_work,pointsFlow_work,elementsFlow_work,streamsFlow_work,digestsFlow_work,
-    work_same _ _ fun _ => rfl,recordWork]
+    recordWork]
 
 end Verity.Flock.Argument.Verifier

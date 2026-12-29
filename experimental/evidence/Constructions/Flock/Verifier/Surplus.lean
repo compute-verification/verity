@@ -60,12 +60,13 @@ theorem shows_both {a b : Item} {x : Layout a} {y : Layout b} {P : a.type → Pr
   cases again
   exact k t w _ second holds.2
 
-theorem shows_as {a b : Item} {x : Layout a} {name : String} {f : a.type → b.type} {P : b.type → Prop}
-    (h : Shows x fun a => P (f a)) : Shows (.as name f x) P := by
+/-- A layout made from another shows P when that one shows what P says of the result. -/
+theorem shows_as {a b : Item} {x : Layout a} {name : String} {f : a.type → b.type} {Q : a.type → Prop} {P : b.type → Prop}
+    (h : Shows x Q) (weaker : ∀ a, P (f a) → Q a) : Shows (.as name f x) P := by
   intro r p s run holds
   obtain ⟨u,t,first,rest⟩ := read_bind run
   obtain ⟨rfl,rfl⟩ := read_pure rest
-  exact h r u t first holds
+  exact h r u t first (weaker u holds)
 
 /-- Reading more items keeps the ones on the list. -/
 theorem more_items {α : Type} (item : Nat → M α) (l : List Nat) (xs ys : Array α) (r s : Reader)
@@ -132,33 +133,29 @@ theorem proof_fixed (extra : Nat) : Fixed (proofLayout sh extra) := by
   simp [Fixed,proofLayout,paramsLayout,zerocheckLayout,lincheckLayout,switchLayout,ligeritoLayout,capLayout,openedLayout,
     finalLayout,rowsLayout,nonces,exactly,none_,digest,f128,f256,u32,u64,salts]
 
+/-- Find what a layout shows, part by part: nothing where every length is fixed. -/
+macro "shown" : tactic => `(tactic| repeat' first
+  | (refine shows_fixed (?_ : Fixed _); first | exact trivial | exact ⟨trivial,trivial⟩)
+  | refine shows_both (P := ?_) (Q := ?_) ?_ ?_
+  | refine shows_upTo (P := ?_) _ _ _ ?_)
+
 theorem masked_shows : Shows (maskedLayout sh) (Sizes sh) := by
-  have elements : Fixed f128 := trivial
-  have numbers : Fixed f256 := trivial
-  have item : ∀ {a : Item} {l : Layout a} (usual least : Nat) (what : String), Fixed l →
-      Shows (.upTo usual least what l) fun xs => xs.size = usual ∧ ∀ x ∈ xs, True :=
-    fun usual least what h => shows_upTo usual least what (shows_fixed h)
-  have level0 := shows_both (shows_fixed (l := .read (.tag (some "zk: level 0's hiding messages are missing")
-      "zk_level0: bad Option tag")) trivial) (shows_both (shows_fixed numbers) (shows_both (shows_fixed numbers)
-    (shows_both (shows_fixed numbers) (item (2*(sh.sched.levels.getD 0 default).q) 32 "ybar" numbers))))
-  have bytes : Fixed Layout.blob := trivial
-  have inner := shows_both (shows_fixed bytes) (shows_both (shows_fixed elements) (shows_both (shows_fixed elements)
-    (shows_both (shows_fixed bytes) (shows_both (shows_fixed bytes) (shows_both (shows_fixed elements)
-    (shows_both (item ((_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0).len + _root_.Flock.Zk.K_PAD) 16 "y" elements)
-    (shows_both (item _root_.Flock.Zk.Q 32 "opened" (l := f128 ⋆ f128) ⟨trivial,trivial⟩)
-    (shows_both (item _root_.Flock.Zk.Q 192 "salts" (l := .read (.bytes 192)) trivial)
-      (shows_upTo _root_.Flock.Zk.Q 8 "paths"
-        (item (innerDepth (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0)) 64 "path"
-          (l := .read (.bytes 64)) trivial))))))))))
-  have blinds : Shows (level0Layout sh) fun m => m.ybar.size = 2*(sh.sched.levels.getD 0 default).q :=
-    shows_as fun r x s run size => level0 r x s run ⟨trivial,trivial,trivial,trivial,size,fun _ _ => trivial⟩
+  have blinds : Shows (level0Layout sh) fun m => m.ybar.size = 2*(sh.sched.levels.getD 0 default).q := by
+    refine shows_as (Q := ?_) ?_ ?_
+    rotate_left
+    · shown
+    · intro x size
+      simpa using size
   have closing : Shows (innerLayout sh) fun p =>
       p.y.size = (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0).len + _root_.Flock.Zk.K_PAD ∧
       p.opened.size = _root_.Flock.Zk.Q ∧ p.salts.size = _root_.Flock.Zk.Q ∧ p.paths.size = _root_.Flock.Zk.Q ∧
-      ∀ x ∈ p.paths, x.size = innerDepth (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0) :=
-    shows_as fun r x s run h => inner r x s run ⟨trivial,trivial,trivial,trivial,trivial,trivial,⟨h.1,fun _ _ => trivial⟩,
-      ⟨h.2.1,fun _ _ => trivial⟩,⟨h.2.2.1,fun _ _ => trivial⟩,h.2.2.2.1,fun x mem => ⟨h.2.2.2.2 x mem,fun _ _ => trivial⟩⟩
-  exact shows_as fun r x s run sizes => shows_both (shows_fixed (proof_fixed sh _)) (shows_both blinds closing) r x s run
+      ∀ x ∈ p.paths, x.size = innerDepth (_root_.Flock.Zk.PadLayout.new sh.m sh.kLog sh.sched.k0) := by
+    refine shows_as (Q := ?_) ?_ ?_
+    rotate_left
+    · shown
+    · intro x sizes
+      simpa using sizes
+  exact shows_as (shows_both (shows_fixed (proof_fixed sh _)) (shows_both blinds closing)) fun _ sizes =>
     ⟨trivial,sizes.ybar,sizes.y,sizes.opened,sizes.salts,sizes.paths,sizes.path⟩
 end Files
 

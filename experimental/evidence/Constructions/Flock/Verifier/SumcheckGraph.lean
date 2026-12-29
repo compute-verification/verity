@@ -63,9 +63,7 @@ theorem round_eval (truth : Val (Kind.type v) → Option Bool) (s : Sumcheck v.V
     Flow.eval truth (roundFlow v s i) (Sum.elim (running v now) x ∘ roundReads) =
       running v <$> (s.round coordinates (v.inner p) i now.1).run now.2 := by
   evaluate [roundFlow,Flow.eval_bind2,roundReads,running,Sum.elim_inl,Sum.elim_inr,hp,hc,Sumcheck.round,StateT.run_bind,StateT.run_pure]
-  refine bind_congr fun d => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  exact bind_congr fun d => congrArg Except.ok (funext fun w => by cases w <;> rfl)
 
 /-- Where a sumcheck's carry is read and left in the outer graph. -/
 def zerocheckCarry : Running → ReduceWire
@@ -154,8 +152,6 @@ theorem sumcheckFlow_eval (truth : Val (Kind.type v) → Option Bool) (h : Held 
     (fun i s => by exact round_eval v truth _ _ p outer.1 s _ hp rfl)]
   refine bind_congr fun lc => ?_
   evaluate [Flow.eval_bind2,hp,zerocheckLeaves,lincheckLeaves,running,StateT.run_pure]
-  refine bind_congr fun comb => bind_congr fun third => bind_congr fun skip => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  exact bind_congr fun comb => bind_congr fun third => bind_congr fun skip => congrArg Except.ok (funext fun w => by cases w <;> rfl)
 
 end Verity.Flock.Argument.Verifier
