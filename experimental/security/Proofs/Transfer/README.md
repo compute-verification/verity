@@ -1,0 +1,114 @@
+# From declared work to the actual computation
+
+**What does checking a computation tell us about everything else the prover can do?**
+
+A declaration specifies functions $T$. A successful check gives evidence about values $T(w)$ at particular wires of the actual prover. A **transfer theorem** combines the evidence with properties of $T$ to constrain that prover. One useful conclusion is that a circuit with little communication can reproduce any short private answer the prover computes. A separate task bound then limits what the prover can achieve.
+
+[Definitions](../../Definitions/Transfer.lean) · [Import the proofs](All.lean) · [Worked constructions](../Examples/Transfer/) · [Security goals](../../README.md#properties-and-transfer-theorems)
+
+## Which proofs compose?
+
+Read each arrow into a theorem as a required input. The alternatives for reproducing the private answer have different costs and apply on different sets of inputs.
+
+```mermaid
+flowchart TD
+  subgraph C["Correctness"]
+    M["Agreement on fixed wires"]
+    R["Fixed report often has few errors"]
+  end
+  subgraph H["Computational hardness"]
+    S["Distinct computed sources"]
+    G["Gate lower bound"]
+    D["Local tests of declared functions"]
+    S --> G
+  end
+  subgraph I["Informational simplicity"]
+    X["Inputs alone"]
+    T["Inputs and checked values"]
+    T --> X
+  end
+  M --> A["Lower bound on actual gate count"]
+  G --> A
+  M --> B["Remove checked sources"]
+  S --> B
+  M --> L["Split joint computation"]
+  G --> L
+  U["Limited reuse"] --> L
+  B --> P["Recover actual trace on agreement"]
+  L --> P
+  T --> P
+  P --> Y["Recover private answer on agreement"]
+  M --> F["Restrict actual wiring"]
+  D --> F
+  R --> W["Find reliable local tests"]
+  D --> W
+  W --> F
+  F --> O["Recover private answer on all inputs"]
+  X --> O
+  O --> Y
+  Y --> J["Bound joint success"]
+  Q["Private task bound at the resulting budget"] --> J
+```
+
+For the bottom arrow also bound acceptance outside the agreement event. The [sampling argument](#when-the-incorrect-positions-change) uses the all-inputs conclusion directly.
+
+Fix a prover circuit before varying the draw $w$, which contains the private task input and the challenges that change the work. Write $X$ for the input bits available to the circuit, $G$ for its NAND count, and $q$ for the number of private wires we want to reproduce. The private answer can be *any* fixed selection of $q$ actual wires. The circuit may share work arbitrarily.
+
+For an event $E$ of probability above $\alpha$, one wire must supply each checked coordinate **throughout** $E$. Different coordinates may use the same wire. When an additional independent tape is visible, fix its value first and average afterward. [Dynamic execution](Dataflow.lean) can require a separate bound for each wiring, even if the output shape stays fixed.
+
+## What kind of transfer is available?
+
+Count additional gates beyond the specified starting values. Each additional gate costs at most two incoming bits in the [comparison model](../../Definitions/Communication.lean), using one NAND per block. A strategy can use independent random bits to reproduce the joint law of the input and challenge. It gets no bit indicating whether $E$ occurred.
+
+| Declared property with the required agreement | What follows about the prover | Starting values | Additional gates |
+| --- | --- | --- | ---: |
+| [Any circuit computing the answers needs $L$ gates](LimitedReuse.lean) | $G\ge L$ | — | — |
+| [At least $L$ different computed wires directly supply the answers](Sources.lean) | Recover every actual gate on $E$ | $X,T$ | $G-L$ |
+| [Gate lower bound $L$ and limited reuse $h$](LimitedReuse.lean) | Recover every actual gate on $E$ | $X,T$ | $G+h-L$ |
+| [Pairwise simultaneous zeros for $m$ distinct computed outputs](Layer.lean) | Recover the private answer on every draw, $s=G-m$ | $X$ | $3s+q$ |
+| [NAND probes for $m$ outputs](Structural.lean) | Recover the private answer on $E$, $s=G-2m$ | $X,T$ | $4s+q$ |
+| [Same probes](AllInputs.lean) | Recover the private answer on every draw, $s=G-2m$ | $X$ | $6s+2q$ |
+
+**Why hardness alone stops at the first row.** One AND requires two NANDs. The optimal implementation also computes its complement. Even if the AND result is given, recovering the entire trace costs one more gate. [Lean proves $h=1$ is tight](../Examples/Transfer/And.lean). For many products [the loss can grow with their number](../Examples/Transfer/Positive.lean). This matters even when the gate lower bound accounts for 100% of the available gates.
+
+**Why the last three rows work.** A NAND cannot be zero when either input is zero. Two outputs that can be zero together therefore cannot directly feed one another. In a layer of $m$ such outputs, at most $2s$ can feed the other $s$ gates, and the readout can select at most $q$ more. Keep these and discard the rest. For ordinary AND products, [additional tests](Parents.lean) force a separate parent gate per output. [Further restrictions on those parents](Links.lean) give the last two bounds. These arguments preserve whatever the prover actually outputs, even if we do not know what private task it was solving.
+
+**How to combine results.** To claim both a source bound and a parent bound, [remove the first sources](Checkpoints.lean) and test the remaining outputs *with the removed values available as inputs*. Otherwise the two lower bounds might count the same gate. [Length-two binary dot products](../Examples/Transfer/Five.lean) use four direct sources and one additional checked output with a forced parent. This forces six gates per retained cell from five checked values. It leaves open the cost of forcing a long dot product from its final bit alone.
+
+## What does hashing every value buy?
+
+Three choices have distinct effects.
+
+1. **Which values are checked?** If $T$ lists every computed value of a reference circuit, providing $X,T$ recovers its trace with zero gates. [This implies limited reuse with $h=0$](Reuse.lean) for every matching prover. More generally, if the omitted values can be recovered in $h$ gates, the same proof gives that loss. A lower bound on producing $T$ is still needed.
+2. **How are the values checked?** [One ideal query on the vector or fresh hidden tags per value](../Examples/Transfer/Correspondence.lean) give agreement except with probability at most $2^{-b}$ for $b$-bit replies under their respective interfaces. The proof specifies the actual wires supplying the query. It does not extract such wires from an arbitrary commitment.
+3. **Where does input variation come from?** A fixed, known vector can be supplied by literals. Even a perfect check of that vector gives no gate lower bound. Independent masks after choosing operands let us test many combinations while holding the task input fixed. The tag randomness protects the check. It need not cause any variation in the checked functions.
+
+## When the incorrect positions change
+
+A first approach is to [count subsets](Sampling.lean). If at least $\ell$ of $N$ values are correct, at least $\binom{\ell}{k}$ subsets of size $k$ are fully correct. Applying a bound per subset costs a factor $\binom{N}{k}/\binom{\ell}{k}$. This can overwhelm the bound when $k$ is close to $N$.
+
+**A stronger result for binary products.** Let $N$ distinct unordered pairs of different bits have maximum degree $\Delta$. Mask each operand once, then reuse it across all its products. Suppose the whole report has at most $e$ errors with probability above $\alpha$. No particular position need be correct on every such draw.
+
+1. [Fix a task input and a few mask bits](Density.lean) so that every pattern on at most $k$ remaining operands occurs on more than a $1/r$ fraction of the resulting good draws. This fixes at most $kd$ bits if
+   $$\left(\frac{(2^k-1)r}{2^k(r-1)}\right)^{d+1}\le\alpha,\qquad r>2^k.$$
+2. [Discard unreliable positions](Robust.lean) and pairs touching a fixed bit. If each test needs at most $j$ correct reported positions simultaneously, at most $kd\Delta+jre$ positions are lost. On the others, every local test has a witness. Two tests can use different draws.
+3. These tests restrict the **same actual wiring**. Take $m=\max(0,N-kd\Delta-jre)$. For [negated products](../Examples/Transfer/Negative.lean), $(k,j)=(4,2)$ and $m$ gates are forced. For [ordinary products](../Examples/Transfer/RobustProducts.lean), $(k,j)=(5,4)$ and $2m$ gates are forced. Apply the corresponding all-inputs row above.
+
+### A finite experiment
+
+[Lean checks both cases](../Examples/Transfer/SampledExample.lean) on $2^{14}$ disjoint outer products of side $2^{12}$. There are $N=2^{38}$ pairs and $2^{27}$ independent mask bits. Each operand before masking is a task bit or literal. The private task is to return 128 parities on disjoint groups of $2^{29}$ independent uniform bits each.
+
+| Quantity | Negated product | Ordinary product |
+| --- | ---: | ---: |
+| Gate cap including masking | 275,414,777,856 | 550,292,684,800 |
+| $r, d$ | 32, 1,407 | 64, 2,815 |
+| Allowed wrong positions $e$ | $2^{26}-1$ | $2^{22}-1$ |
+| Forced gates when often within tolerance | 270,559,887,424 | 547,493,028,352 |
+| Upper bound on incoming bits to reproduce the private answer | 29,129,342,848 | 33,595,877,888 |
+| Positions sampled with replacement | 262,144 | 4,194,304 |
+
+The private task fits alone under the smaller cap. Each checked computation fits alone under its own cap. The cap covers producing the masked report. Recovering usable unmasked products, commitments and proof generation would need their own budget.
+
+**Security argument.** Set $\alpha=2^{-64}$. If the report is rarely within tolerance, [sampling at least $64N/(e+1)$ positions](../Protocols/Replacement.lean) bounds acceptance by $2^{-63}$. Otherwise the transfer applies to the private answer on *all* inputs. Even counting the 128 direct readout wires, the input budget falls below $65\cdot 2^{29}$. [At least 64 parities each have an unseen bit](../Examples/Transfer/Support.lean), so private success is at most $2^{-64}$. [Joint success](Sampling.lean) is therefore at most $2^{-63}$.
+
+The verifier samples after the prover fixes the report. The private answer may depend on the sample. This example tests access to many independent input bits. A claim about training would need its own task bound at the transferred budget, including any baseline inputs. A deployed protocol would also need to justify the fixed report, the allowed variation in wiring and the actual hardware budget.

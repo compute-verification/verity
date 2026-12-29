@@ -282,7 +282,7 @@ Each row needs its own upper bound. Excluding one pair alone cannot tell us whic
 
 A **transfer theorem** takes a property of the declared computation and evidence linking it to the prover, and concludes something about the **actual computation**. A security theorem can then use that conclusion to bound the probability of passing the check and solving a private task.
 
-Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the properties or [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) for the proofs. Neither requires a particular workload or construction.
+Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the properties or [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) for the proofs. See the [property graph and worked comparison](Proofs/Transfer/README.md) for which results compose and what each one costs.
 
 #### Three families of properties
 
