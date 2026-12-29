@@ -174,7 +174,7 @@ theorem sound_play (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {wi
 /-! ## Both challenges -/
 
 /-- The verifier's message of a challenge's bytes. -/
-def challenge (b : ByteArray) : Message := List.ofFn (Verity.bitsOfBytes b)
+abbrev challenge : ByteArray → Message := bitsOf
 
 /-- **Pearl+ over both challenges, drawn as the protocol draws them**: the first uniform on 224 bytes, then the
 sample's source uniform on `L` bytes, for one strategy and one declaration fixed before either. For a fixed `η ≥ 0`
@@ -258,78 +258,6 @@ theorem sound_play_tenth (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ
   rw [samples, hover]
   exact epsilon_tenth.2.1
 
-/-! ## The challenge's encoding -/
-
-/-- A byte's bits, the least significant first. -/
-def byteBits (x : UInt8) : List Bool := List.ofFn fun j : Fin 8 => x.toBitVec.getLsbD j
-
-theorem byte_of_bits : ∀ n : Fin 256,
-    UInt8.ofNat ((if (BitVec.ofNat 8 n).getLsbD 0 = true then 2 ^ 0 else 0) +
-      (if (BitVec.ofNat 8 n).getLsbD 1 = true then 2 ^ 1 else 0) +
-      (if (BitVec.ofNat 8 n).getLsbD 2 = true then 2 ^ 2 else 0) +
-      (if (BitVec.ofNat 8 n).getLsbD 3 = true then 2 ^ 3 else 0) +
-      (if (BitVec.ofNat 8 n).getLsbD 4 = true then 2 ^ 4 else 0) +
-      (if (BitVec.ofNat 8 n).getLsbD 5 = true then 2 ^ 5 else 0) +
-      (if (BitVec.ofNat 8 n).getLsbD 6 = true then 2 ^ 6 else 0) +
-      (if (BitVec.ofNat 8 n).getLsbD 7 = true then 2 ^ 7 else 0)) = UInt8.ofNat n := by decide +kernel
-
-theorem go_byte (x : UInt8) (rest : List Bool) (acc : ByteArray) :
-    bytes?.go (fun b i => if b = true then 2 ^ i else 0) (byteBits x ++ rest) acc =
-      bytes?.go (fun b i => if b = true then 2 ^ i else 0) rest (acc.push x) := by
-  have hx : x = UInt8.ofNat x.toNat := by simp
-  have hb : x.toBitVec = BitVec.ofNat 8 (⟨x.toNat, x.toNat_lt⟩ : Fin 256) := by
-    apply BitVec.eq_of_toNat_eq; simp
-  have h := byte_of_bits ⟨x.toNat, x.toNat_lt⟩
-  rw [← hb] at h
-  simp only [byteBits, List.ofFn_succ, List.ofFn_zero, List.cons_append, List.nil_append]
-  rw [bytes?.go]
-  simp only [Fin.val_zero, Fin.val_succ] at *
-  rw [h, ← hx]
-
-theorem go_bytes : ∀ (l : List UInt8) (acc : ByteArray),
-    bytes?.go (fun b i => if b = true then 2 ^ i else 0) (l.flatMap byteBits) acc = some ⟨acc.data ++ l.toArray⟩
-  | [], acc => by simp [bytes?.go]
-  | x :: l, acc => by
-    rw [List.flatMap_cons, go_byte, go_bytes l]
-    simp [ByteArray.push]
-
-theorem bits_getElem? : ∀ (l : List UInt8) (i : ℕ),
-    (l.flatMap byteBits)[i]? = (l[i / 8]?).map fun x => x.toBitVec.getLsbD (i % 8)
-  | [], i => by simp
-  | x :: l, i => by
-    rw [List.flatMap_cons]
-    by_cases h : i < 8
-    · rw [List.getElem?_append_left (by simp [byteBits]; exact h)]
-      simp [byteBits, Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h, h]
-      interval_cases i <;> rfl
-    · have h8 : 8 ≤ i := Nat.le_of_not_lt h
-      rw [List.getElem?_append_right (by simp [byteBits]; exact h8), bits_getElem? l]
-      have e1 : (i - (byteBits x).length) / 8 = i / 8 - 1 := by simp [byteBits]; omega
-      have e2 : (i - (byteBits x).length) % 8 = i % 8 := by simp [byteBits]; omega
-      have e3 : i / 8 = (i / 8 - 1) + 1 := by omega
-      rw [e1, e2]
-      conv_rhs => rw [e3, List.getElem?_cons_succ]
-
-/-- A challenge's bits are its bytes' bits in order. -/
-theorem challenge_bits (b : ByteArray) : challenge b = b.data.toList.flatMap byteBits := by
-  apply List.ext_getElem?
-  intro i
-  rw [bits_getElem?, challenge, List.getElem?_ofFn]
-  have hs : b.data.toList.length = b.size := Array.length_toList
-  by_cases h : i < 8 * b.size
-  · have h8 : i / 8 < b.data.toList.length := by rw [hs]; omega
-    simp [h, Verity.bitsOfBytes, List.getElem?_eq_getElem h8, ByteArray.getElem_eq_getElem_data]
-  · have h8 : b.data.toList.length ≤ i / 8 := by rw [hs]; omega
-    simp [h, List.getElem?_eq_none h8]
-
-/-- **The boundary reads back the bytes the verifier sends**: so the first challenge's 224 bytes are the coins the
-boundary decodes, and the joint statement's event is not empty for want of a decoding. -/
-theorem bytes?_challenge (b : ByteArray) : bytes? (challenge b) = some b := by
-  rw [bytes?, challenge_bits, go_bytes]
-  cases b
-  simp [ByteArray.emptyWithCapacity]
-  rfl
-
 /-! ## The salt as a function of the declaration and the first challenge -/
 
 /-- **The salt of a version-2 record `w` and a first challenge's bytes `c`**: `declaredSalt` of the coins `c` decodes
@@ -376,7 +304,7 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
     exact hw
   obtain ⟨k, hk, -⟩ := r.coins
   have hk' : Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k := by
-    rw [hr.2.1, bytes?_challenge] at hk
+    rw [hr.2.1, bytes?_bitsOf] at hk
     simpa using hk
   obtain ⟨c1, c2⟩ := hcol k hk'
   have all := (r.salt_declared hk hw' version).resolve_right (by
