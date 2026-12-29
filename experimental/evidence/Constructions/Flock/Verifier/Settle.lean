@@ -134,10 +134,6 @@ theorem lm_check {α β : Type} (c : Prop) [Decidable c] (e : String) (a : α) (
   · rfl
   · exact same
 
-theorem bind_same {α β : Type} {x y : LM α} {f g : α → LM β} (h : x = y) (k : ∀ a, f a = g a) :
-    (x >>= f) = y >>= g := by
-  rw [h]; exact bind_congr k
-
 /-- The deployed text of the final check is its parts in sequence. -/
 theorem settle_eq (sch : _root_.Flock.Schedule) (T : F128) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256)
     (lanes : Lanes) (levels : Array (Array F256)) :
@@ -148,7 +144,7 @@ theorem settle_eq (sch : _root_.Flock.Schedule) (T : F128) (p : LigeritoProof) (
   unfold settle finalCheck settleCheck
   refine bind_congr fun st => ?_
   simp only [demand_bind,bind_assoc]
-  refine lm_check _ _ _ _ _ (lm_check _ _ _ _ _ (bind_same ?_ fun res => bind_same ?_ fun res =>
+  refine lm_check _ _ _ _ _ (lm_check _ _ _ _ _ (bind_both ?_ fun res => bind_both ?_ fun res =>
     lm_check _ _ _ _ _ (lm_check _ _ _ _ _ rfl)))
   · rw [← demand_steps]
     refine forIn_places _ _ _ (fun o res => demand (oodStep (lastSize sch) (pointOf lanes.1 levels) levels o res))
@@ -163,7 +159,7 @@ theorem settle_eq (sch : _root_.Flock.Schedule) (T : F128) (p : LigeritoProof) (
     rw [demand_bind,map_bind]
     refine lm_check _ _ _ _ _ ?_
     rw [demand_bind,← demand_steps,map_bind]
-    exact bind_same (forIn_steps (m := LM) _ _ _ _ fun _ _ => rfl) fun _ => rfl
+    exact bind_both (forIn_steps (m := LM) _ _ _ _ fun _ _ => rfl) fun _ => rfl
 
 end Laws
 end Verity.Flock.Argument.Verifier

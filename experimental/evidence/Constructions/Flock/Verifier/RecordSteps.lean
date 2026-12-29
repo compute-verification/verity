@@ -253,11 +253,6 @@ def decodeSteps (spec : SessionSpec) (text : String) : V RunRecord := do
   let proofSha ← (← arr j s!"proof_{spec.dk}").mapM (proofDigest spec)
   return { rootF, rootB, publics, points, y, streams, proofSha }
 
-theorem refused {α β : Type} (e : String) (f : α → V β) : ((throw e : V α) >>= f) = throw e := rfl
-
-theorem bind_both {α β : Type} {x y : V α} {f g : α → V β} (h : x = y) (k : ∀ a, f a = g a) : (x >>= f) = y >>= g := by
-  rw [h,funext k]
-
 theorem table_public (spec : SessionSpec) (t : String) (pubs shas : Json) : (do
     let p ← if isNull pubs t then pure ByteArray.empty else unhex (← str pubs t)
     if !(p.size == 0 && isNull shas t) then
@@ -336,7 +331,7 @@ theorem decode_steps (spec : SessionSpec) (text : String) : Record.decode spec t
   unfold parseRecord kindOk helloOk exchangeOk linkOf drawOk rootOf rootDigestOk freeRoot freeRootOk
     pointsOk valuesOk streamIn streamWith streamsOk exchanged exchangedOk proofDigest f128s element
   cases JsonParse.parse text with
-  | error e => simp only [refused]
+  | error e => rfl
   | ok j =>
     cases spec.coinTree with
     | none =>
@@ -344,7 +339,7 @@ theorem decode_steps (spec : SessionSpec) (text : String) : Record.decode spec t
       same_steps
     | some ct =>
       cases (JsonParse.parse spec.hello).toOption with
-      | none => simp only [bind_assoc,pure_bind,refused]
+      | none => simp only [bind_assoc,pure_bind,throw,throwThe,MonadExceptOf.throw,error_bind]
       | some own =>
         simp only [bind_assoc,pure_bind]
         same_steps
