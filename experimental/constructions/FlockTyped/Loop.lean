@@ -244,6 +244,49 @@ theorem replies_of_claim : ∀ (n : Nat) (coins : Fin n → I v Message)
       exact ⟨m, c', r', hm, Option.isSome_iff_ne_none.mpr hz⟩
     | succ j => exact replies_of_claim n _ _ _ _ _ ok j
 
+theorem roundRun_some {q c y bits z : Message} {coins : I v Message} {check : Message → Message → Message → Option Message}
+    {h : Log} (hy : σ (delivered p h ++ [[q]]) = some y) (hcoin : ∀ k, input k coins = some bits)
+    (hlen : bits.length = width) (hz : check c y (q ++ bits) = some z) :
+    (roundRun σ p v input coins width check (some q) (some c) h).1 = (some (q ++ bits), some z, some y) := by
+  simp [roundRun, hy, coinAction, Action.respond, Action.ofFn, PrivateInput.respond, hcoin, hlen, checkAction, hz, Functor.map,
+    List.mapM_cons]
+  rfl
+
+/-- **The run when every reply, coin and check succeeds**: the questions grow by the coins, the claim moves by each
+round's step, and the replies are those σ gave. -/
+theorem loopRun_honest {A : Type} (hv : v ≠ p) : ∀ (n : Nat) (coins : Fin n → I v Message)
+    (check : Fin n → Message → Message → Message → Option Message) (Q : Fin (n + 1) → Message) (M R : Fin n → Message)
+    (C : A → Message) (step : Fin n → A → A) (a : A) (h : Log),
+    (∀ (j : Fin n) (d : List (List Message)), d.length = (delivered p h).length + j →
+      σ (d ++ [[Q j.castSucc]]) = some (M j)) →
+    (∀ k (j : Fin n), input k (coins j) = some (R j)) → (∀ j, (R j).length = width) →
+    (∀ j : Fin n, Q j.succ = Q j.castSucc ++ R j) →
+    (∀ j c, check j (C c) (M j) (Q j.succ) = some (C (step j c))) →
+    (loopRun σ p v input width n coins check (some (Q 0)) (some (C a)) h).1 =
+      (some (Q (Fin.last n)), some (C (Fin.foldl n (fun c j => step j c) a)), fun j => some (M j))
+  | 0, _, _, Q, _, _, _, _, _, _, _, _, _, _, _ => by
+    refine Prod.ext rfl (Prod.ext rfl (funext fun j => j.elim0))
+  | n + 1, coins, check, Q, M, R, C, step, a, h, hσ, hcoin, hlen, hQ, hcheck => by
+    have q₁ : Q (Fin.succ 0) = Q 0 ++ R 0 := hQ 0
+    have first : (roundRun σ p v input (coins 0) width (check 0) (some (Q 0)) (some (C a)) h).1 =
+        (some (Q (Fin.succ 0)), some (C (step 0 a)), some (M 0)) := by
+      rw [q₁]
+      exact roundRun_some (hσ 0 (delivered p h) rfl) (hcoin · 0) (hlen 0) (by rw [← q₁]; exact hcheck 0 a)
+    have d₁ : delivered p (roundRun σ p v input (coins 0) width (check 0) (some (Q 0)) (some (C a)) h).2 =
+        delivered p h ++ [[Q 0]] := delivered_round hv _ _ _ _ _
+    rw [loopRun_succ]
+    dsimp only
+    rw [first]
+    dsimp only
+    have rest := loopRun_honest hv n (fun j => coins j.succ) (fun j => check j.succ) (fun j => Q j.succ)
+      (fun j => M j.succ) (fun j => R j.succ) C (fun j => step j.succ) (step 0 a)
+      (roundRun σ p v input (coins 0) width (check 0) (some (Q 0)) (some (C a)) h).2
+      (fun j d hd => hσ j.succ d (by rw [hd, d₁]; simp; omega)) (fun k j => hcoin k j.succ) (fun j => hlen j.succ)
+      (fun j => hQ j.succ) (fun j c => hcheck j.succ c)
+    rw [rest, Fin.foldl_succ]
+    refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
+    cases j using Fin.cases <;> rfl
+
 end delivered
 
 end Constructions.FlockTyped
@@ -303,6 +346,78 @@ theorem loop_refused (σ : Strategy) (input : Nat → Provider I Id) (hv : v ≠
   intro ok
   obtain ⟨m, c', r, at_, some⟩ := replies_of_claim (σ := σ) (input := input) _ _ _ _ _ _ ok j
   have no := bad m at_
-  simp [no] at some
+  simp [loopCheck, no] at some
+
+/-- The prover that follows the graph: its reply in round k is the graph's reply function on its private input t. -/
+def honest (reply : Fin n → T → Message → Option Message) (t : T) : Strategy :=
+  Strategy.turns fun k xs => if h : k < n ∧ xs.length = 1 then reply ⟨k, h.1⟩ t (xs[0]'(by omega)) else none
+
+theorem decodeAll_flatMap {X : Type} (c : Codec X) (width : Nat) (long : ∀ x, (c.encode x).length = width)
+    (back : ∀ x, c.decode (c.encode x) = some x) :
+    ∀ l : List X, decodeAll c.decode width l.length (l.flatMap c.encode) = some l
+  | [] => rfl
+  | x :: l => by
+    simp only [List.length_cons, List.flatMap_cons, decodeAll, List.take_left' (long x), List.drop_left' (long x), back,
+      decodeAll_flatMap c width long back l]
+    rfl
+
+theorem length_flatMap {X : Type} (c : Codec X) (width : Nat) (long : ∀ x, (c.encode x).length = width) :
+    ∀ l : List X, (l.flatMap c.encode).length = l.length * width
+  | [] => by simp
+  | x :: l => by simp [length_flatMap c width long l, long, Nat.succ_mul, Nat.add_comm]
+
+theorem length_before (r : Fin n → E) {i : Nat} (le : i ≤ n) : (before r i).length = i := by
+  simp [before, le]
+
+theorem before_succ (r : Fin n → E) (j : Fin n) : before r (j + 1) = before r j ++ [r j] := by
+  simp [before, List.take_add_one]
+
+/-- **The honest run of the loop.** When the prover follows the graph on its private input t, whose answer in each
+round is m, the verifier's inputs give the coins r, and the codecs read back what they write, the run returns each
+round's message and the claim moved by `next` over the messages and coins. -/
+theorem loop_honest (input : Nat → Provider I Id) (hv : v ≠ p) (coin : Codec E) (width : Nat) (pair : Codec (E × E))
+    (claim : Codec A) (request : Fin n → I p T) (coins : Fin n → I v Message)
+    (answer : Fin n → T → List E → Option (E × E)) (next : Fin n → A → E × E → E → A) (t : T) (r : Fin n → E)
+    (m : Fin n → E × E) (a : A) (x : Dataflow.Batch State n Empty → Option Message)
+    (long : ∀ e, (coin.encode e).length = width) (back : ∀ e, coin.decode (coin.encode e) = some e)
+    (pairBack : ∀ e, pair.decode (pair.encode e) = some e) (claimBack : ∀ e, claim.decode (claim.encode e) = some e)
+    (drawn : ∀ k j, input k (coins j) = some (coin.encode (r j))) (answers : ∀ j, answer j t (before r j) = some (m j))
+    (start : x (.inl .question) = some []) (held : x (.inl .claim) = some (claim.encode a)) :
+    let run := (((honest (loopReply coin width pair answer) t).play p input
+      (loop coin width pair claim request coins answer next) x).run []).1
+    run (.inl .claim) = some (claim.encode (Fin.foldl n (fun c j => next j c (m j) (r j)) a)) ∧
+      ∀ j, run (.inr (j, ())) = some (pair.encode (m j)) := by
+  let Q : Fin (n + 1) → Message := fun j => (before r j).flatMap coin.encode
+  have q0 : Q 0 = [] := by simp [Q, before]
+  have qs : ∀ j : Fin n, Q j.succ = Q j.castSucc ++ coin.encode (r j) := fun j => by
+    simp only [Q, Fin.val_succ, Fin.val_castSucc, before_succ, List.flatMap_append, List.flatMap_cons,
+      List.flatMap_nil, List.append_nil]
+  have honest_at : ∀ (j : Fin n) (d : List (List Message)), d.length = (delivered p []).length + j →
+      honest (loopReply coin width pair answer) t (d ++ [[Q j.castSucc]]) = some (pair.encode (m j)) := by
+    intro j d hd
+    simp only [delivered, List.filterMap_nil, List.length_nil, Nat.zero_add] at hd
+    have len : (before r j).length = j := length_before r (Nat.le_of_lt j.isLt)
+    simp only [honest, Strategy.turns, List.getLast?_append, List.getLast?_singleton, Option.some_or,
+      Option.bind_some, List.length_append, Nat.add_sub_cancel, hd, j.isLt,
+      true_and, ↓reduceDIte, List.length_cons, List.length_nil, loopReply]
+    have dec : decodeAll coin.decode width j (Q j.castSucc) = some (before r j) := by
+      simpa [Q, len] using decodeAll_flatMap coin width long back (before r j)
+    simp [dec, answers j]
+  have checked : ∀ (j : Fin n) (c : A), loopCheck coin width pair claim next j (claim.encode c) (pair.encode (m j))
+      (Q j.succ) = some (claim.encode (next j c (m j) (r j))) := by
+    intro j c
+    have len : (Q j.castSucc).length = j * width := by
+      simp only [Q, Fin.val_castSucc, length_flatMap coin width long, length_before r (Nat.le_of_lt j.isLt)]
+    simp only [loopCheck, claimBack, pairBack, qs j, ← len, List.drop_left, back]
+    rfl
+  have run := loopRun_honest (σ := honest (loopReply coin width pair answer) t) (input := input) (width := width) hv n
+    coins (loopCheck coin width pair claim next) Q (fun j => pair.encode (m j)) (fun j => coin.encode (r j))
+    claim.encode (fun j c => next j c (m j) (r j)) a [] honest_at drawn (fun j => long (r j)) qs checked
+  rw [q0] at run
+  intro run'
+  simp only [run', loop, play_sumcheck _ input hv, start, held]
+  simp only [run]
+  exact ⟨rfl, fun j => rfl⟩
 
 end Constructions.FlockTyped
+

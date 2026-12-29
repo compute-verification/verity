@@ -56,19 +56,26 @@ def decodeAll {X : Type} (decode : Message → Option X) (width : Nat) : Nat →
     let xs ← decodeAll decode width k (m.drop width)
     pure (x :: xs)
 
-/-- **The loop of a sumcheck.** The prover's reply in round i is `answer i` of its private input and the i coins it
-reads from the question, sent as a pair of numbers; the verifier decodes its claim, the pair and the new coin, the
-question's last, and moves its claim by `next i`. -/
+/-- The prover's reply in round i: `answer i` of its private input and the i coins it reads from the question, sent
+as a pair of numbers. -/
+def loopReply (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (answer : Fin n → T → List E → Option (E × E))
+    (i : Fin n) (t : T) (q : Message) : Option Message :=
+  (decodeAll coin.decode width i q).bind fun rs => (answer i t rs).map pair.encode
+
+/-- The verifier's check in round i: it decodes its claim, the pair and the new coin, the question's last, and moves its
+claim by `next i`. -/
+def loopCheck (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (claim : Codec A)
+    (next : Fin n → A → E × E → E → A) (i : Fin n) (c m r : Message) : Option Message := do
+  let c ← claim.decode c
+  let m ← pair.decode m
+  let r ← coin.decode (r.drop (i * width))
+  pure (claim.encode (next i c m r))
+
+/-- **The loop of a sumcheck.** -/
 def loop (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (claim : Codec A)
     (request : Fin n → I p T) (coins : Fin n → I v Message)
     (answer : Fin n → T → List E → Option (E × E)) (next : Fin n → A → E × E → E → A) :=
-  sumcheck request coins width
-    (fun i t q => (decodeAll coin.decode width i q).bind fun rs => (answer i t rs).map pair.encode)
-    (fun i c m r => do
-      let c ← claim.decode c
-      let m ← pair.decode m
-      let r ← coin.decode (r.drop (i * width))
-      pure (claim.encode (next i c m r)))
+  sumcheck request coins width (loopReply coin width pair answer) (loopCheck coin width pair claim next)
 
 section instances
 variable [Add E] [Mul E] [Zero E] [Add A] [HMul A E A]
