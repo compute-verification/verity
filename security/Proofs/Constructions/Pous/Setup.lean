@@ -8,7 +8,6 @@ verifier's salt `c`, and `C*`; on accept it publishes `⟨q.blocks, c.w, root, c
 `C*`'s leaves. No configuration runs it alone: onsite's list runs it inside the run check, as its tie
 (`RunProtocol.tie`), so every accept of `verify` holds one of its accepts (`verify_setup`).
 
-* `setup_accepts_iff`: an accept is valid parameters and `Setup.verifierKeyFromEncoding`'s key, published.
 * `setup_sound`, **unconditional**: an accept establishes `SetupRelation`, `C*` decoding to the committed payload and its
   root published (the deployed `acceptsDecodes`, `publishesRoot`).
 * `relation_setup`: the run check's `Relation` gives `SetupRelation`; `setup_not_run`: not conversely, at the certified
@@ -32,20 +31,6 @@ open Pous.Period.SecurityProofs (certifiedAudit certifiedPublic certifiedCommitm
 def SetupRelation (q : P2.Params) (c : SetupProtocol.Commitment) (C : Array (Array ByteArray))
     (pub : SetupProtocol.Public) : Prop :=
   DecodesToCommitment q c C ∧ Published q c C pub
-
-/-- **An accept of the setup check** is valid parameters and the key `verifierKeyFromEncoding` builds, published. -/
-theorem setup_accepts_iff (q : P2.Params) (c : SetupProtocol.Commitment) (C : Array (Array ByteArray))
-    (pub : SetupProtocol.Public) (u : Unit) :
-    SetupProtocol.check q c C = .accept pub u ↔
-      (∃ q', q.validate = .ok q') ∧ ∃ vk, Setup.verifierKeyFromEncoding q c.w c.salt C = .ok vk ∧
-        pub = ⟨q.blocks, c.w, vk.root, c.salt⟩ := by
-  unfold SetupProtocol.check
-  cases q.validate with
-  | error m => simp
-  | ok q' =>
-    cases Setup.verifierKeyFromEncoding q c.w c.salt C with
-    | error r => simp
-    | ok vk => cases u; simp [eq_comm]
 
 /-- **The setup check is sound**: an accept establishes `SetupRelation`. No assumption. -/
 theorem setup_sound {q : P2.Params} {c : SetupProtocol.Commitment} {C : Array (Array ByteArray)}

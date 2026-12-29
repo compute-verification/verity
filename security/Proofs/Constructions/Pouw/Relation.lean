@@ -26,26 +26,6 @@ hold tiles of the second kind only under `over_cap` `uncredited`, and credits th
 def Accepted (p : Pass) (tid : ℕ) (o : TileOpening) : Prop :=
   checkTile p (noiseOf p tid) tid o = .pass ∨ ∃ why, checkTile p (noiseOf p tid) tid o = .overInertBound why
 
-/-- Each record of the passes is a call of `U` that `τ` commits, with the record's shape and fixed operand: `RunLayout`'s
-`unit`. Its other two fields, the 64 × 64 tiles and one record a call, a planned served run has (`Committed.layout`). -/
-def Laid (passes : List Pass) (U : Workload) (τ : Trace) : Prop :=
-  ∀ p ∈ passes, ∀ r ∈ p.records, r.matmul.index < U.layout.N ∧
-    (U.layout.shape r.matmul.index).m = r.matmul.m ∧ (U.layout.shape r.matmul.index).k = r.matmul.k ∧
-    (U.layout.shape r.matmul.index).n = r.matmul.n ∧ U.layout.fixedId r.matmul.index = r.matmul.weight ∧
-    (τ r.matmul.index).isSome
-
-/-- **What the commitments stand for**: the workload `U` and trace `τ` behind the run's records, salt and roots, and an opening `ref` to
-their values of every tile that has an accepted one. A second opening to other values is a collision (`Break`). -/
-structure Committed (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (s : S) (passes : List Pass) (U : Workload)
-    (τ : Trace) (ref : ℕ → ℕ → TileOpening) : Prop where
-  unit : Laid passes U τ
-  salt : ∀ p ∈ passes, bytesNat p.salt = saltOf s
-  root : ∀ p ∈ passes, ∀ r ∈ p.records,
-    bytesNat ((p.weightRoots.lookup r.matmul.weight).getD ByteArray.empty) = rootOf r.matmul.weight
-  opened : ∀ pi p tid o g c, passes[pi]? = some p → Accepted p tid o → TileOf p tid U g →
-    τ ((auditTiling 64 64 U.layout).unit g) = some c →
-      Accepted p tid (ref pi tid) ∧ OpensCommitted p tid (ref pi tid) U ((auditTiling 64 64 U.layout).unit g) c
-
 /-! ## What checking a tile hashes -/
 
 /-- The three kinds of rows a tile opens: its call's `A` rows, its fixed operand's `B` rows, and the leaf of its words. -/
@@ -78,14 +58,6 @@ def tileHashed (p : Pass) (tid : ℕ) (o : TileOpening) : List ByteArray :=
       leafHashed p tid o
   | none => []
 
-/-- **An explicit collision**: a message hashed in checking the prover's opening of some tile collides with one hashed in
-checking the reference opening, or in digesting the committed words. -/
-def Break (passes : List Pass) (opener : ℕ → ℕ → Except String TileOpening) (U : Workload) (τ : Trace)
-    (ref : ℕ → ℕ → TileOpening) : Prop :=
-  ∃ pi p tid o g c, passes[pi]? = some p ∧ opener pi tid = .ok o ∧ TileOf p tid U g ∧
-    τ ((auditTiling 64 64 U.layout).unit g) = some c ∧
-    Collides (· ∈ tileHashed p tid o) (· ∈ tileHashed p tid (ref pi tid) ++ commitHashed p tid c)
-
 /-- **A good tile**, at `semH3` and the inert-work share 1/400: its fixed rows pass the rules, its credited words are the salted
 product's, its replayed inert work is within its bound (`TileGood`), and its declaration is consistent (`declOK`). -/
 def GoodCell (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) (passes : List Pass) (U : Workload)
@@ -104,16 +76,10 @@ theorem share_eq : share = 1 / 400 := by
 
 open Classical in
 /-- **The credit claim**: the published number is at most `1 − share` (1 − 1/400) of the multiply-accumulates of the good tiles, a
-quantity of the declared computation. That the prover *spent* them is a statement about its machine (`CostAssumption`). -/
+quantity of the declared computation. That the prover *spent* them is a statement about its machine. -/
 def CreditClaim (saltOf : S → List ℕ) (rootOf : ℕ → List ℕ) (H : Q → R) (s : S) (passes : List Pass) (U : Workload)
     (τ : Trace) (credited : ℕ) : Prop :=
   (credited : ℚ) ≤ (1 - share) *
     (((cells passes).filter fun c => GoodCell saltOf rootOf H s passes U τ c).map fun c => (cellMacs c : ℚ)).sum
-
-/-- **The cost assumption**, TT_OUT(1/400) rev1 per tile at the H100 record: but for `(q + N)/2^128`, a prover spending `T` with `q`
-queries commits good tiles of credit at most `T/(1 − 1/400)`. **Reported refuted** (`security/lean-audit.json`). -/
-def CostAssumption [Fintype Q] [DecidableEq Q] [Fintype R] [Fintype S] (CM : CostModel Q R S) (saltOf : S → List ℕ)
-    (rootOf : ℕ → List ℕ) : Prop :=
-  Assumptions.TTOutTilePearlCH100Rev1 CM (semH3 saltOf rootOf) (1 / 400)
 
 end Verity.Constructions.Pouw

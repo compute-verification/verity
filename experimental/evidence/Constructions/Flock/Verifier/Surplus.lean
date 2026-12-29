@@ -11,13 +11,6 @@ open _root_.Flock.Reader (M)
 open _root_.Flock.Transcript (TM)
 open Verity.Local
 
-/-- With the usual number of items the last step does nothing. -/
-theorem surplus_none {m : Type → Type} [Monad m] {σ : Type} (step : Nat → σ → m σ) (usual : Nat) (s : σ) :
-    surplus step usual usual s = pure s := by
-  unfold surplus
-  rw [Nat.sub_self]
-  rfl
-
 /-- The reader t is where item i of a list begins, when the list begins at s. -/
 def Reaches {α : Type} (item : Nat → M α) (s : Reader) (i : Nat) (t : Reader) : Prop :=
   ∃ xs, (steps (fun i => oneMore (item i)) i #[]).run s = .ok (xs,t)
@@ -285,8 +278,7 @@ theorem rep_sizes {spec : SessionSpec} {st : Setup} {sch : _root_.Flock.Schedule
   exact beq_iff_eq.mp this
 
 /-- **No surplus.** In an accepted masked decision both proof files are read
-    without a list of an unusual length, so each bounded list's last step
-    takes no item (`surplus_none`). -/
+    without a list of an unusual length. -/
 theorem accepted_usual (s : Setting) (messages : List Rounds.Message) (accepted : decide masked s messages = .ok ()) :
     ∃ m files spec t sch, wholeBytes messages = .ok m ∧ readFrames s m = .ok files ∧
       Plain.setupWith masked.zk masked.tags s.profile s.sample = .ok (spec,t) ∧

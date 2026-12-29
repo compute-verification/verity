@@ -12,4 +12,16 @@ reads the deployed checks:
   The list's accept certifies nothing (`certifies_nothing`).
 * `Counted`, `CountedComplete`, `Composite`: the counted check, beside the network attester's span, and the composite
   `onsite-counted`. They build by name: imported here they pass the limit on memory mappings.
+
+What the deployed check does not establish:
+
+* `erasure_needs_prf`: the PRF term cannot be dropped; a server that finds the key from the labels keeps its prior bits.
+* `survivorBound_vacuous`: the deployed `WipeSurvivorBound` says nothing of the list's check, which certifies no accept;
+  `survivorBound_misses_counted`: nor of the counted one.
+* `egress_saturated`: the list's check publishes the saturated egress count, whatever the evidence gives.
+* `short_wipe_says_nothing`: a counted wipe of a MiB or less certifies more foreign bits than it has memory.
+* `memory_unheld`: the counted check accepts two wipes that declare different memory, comparing neither with what the
+  auditor asked for.
+* `started_unchecked`: nothing checks `started`; an accepted counted wipe can name certificates the network attester
+  never gave.
 -/

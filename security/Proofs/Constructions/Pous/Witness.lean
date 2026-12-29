@@ -9,8 +9,8 @@ Each headline's hypotheses, checked against an accepted run.
 
 * `verify_certified`: `verify` accepts the certified honest case at the deployed point, or its own data holds a SHA-512
   collision (`PlayCollision`), under `PrimeP16448`. So `sound` and `relation_or_break` speak of a nonempty event, and
-  `complete`'s and `accepted_of_verify`'s hypotheses hold there.
-* `IndexCoin`, the index–coin step, is not part of `Instantiates` (`instantiates_iff`): `not_indexCoin` refutes it
+  `complete`'s hypotheses hold there.
+* `IndexCoin`, the index–coin step, is not part of `Instantiates`: `not_indexCoin` refutes it
   at the certified honest witness, which meets `Instantiates` and every other premise of `storage`;
   `zeroAudit_indexCoin` and `zeroAudit_accepts` meet it with an accept only at an audit whose challenger runs a session
   at the one coin that draws block 0 every round.

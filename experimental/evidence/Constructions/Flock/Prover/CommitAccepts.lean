@@ -54,28 +54,6 @@ theorem climbs (d : Nat) (bottom : Array ByteArray) {p : Nat} (hp : p < 2 ^ d) (
     rw [up,half,ih (h + 1) (by omega),show h + 1 + k = h + (k + 1) by omega]
 end Layers
 
-section OnePath
-variable (v : Verifier.Variant)
-
-/-- **Completeness of one path.** Fed the siblings `pathP` lists, the
-    verifier's climb from position p's leaf ends at p's entry of the cap. -/
-theorem path_accepts {O : Type} (c d : Nat) (bottom : Array ByteArray) {p : Nat} (hp : p < 2 ^ d) (first : Nat)
-    (rest : Flow (Verifier.Kind.type v) Verifier.QueryWire O) (x : Verifier.QueryWire → Val (Verifier.Kind.type v))
-    (siblings : Array ByteArray)
-    (sent : ∀ i < d - c, siblings[first + i]! = siblingAt (layersTo ms d bottom (d - c)) p i)
-    (hd : x .digest = ⟨.bytes,bottom[p]!⟩) (hi : x .position = ⟨.index,p⟩) (hs : x .siblings = ⟨.files,siblings⟩) :
-    Flow.eval (Verifier.truth v) (Verifier.pathFlow v ms (d - c) first rest) x =
-      Flow.eval (Verifier.truth v) rest (bound x .digest ⟨.bytes,(layerAt ms d bottom (d - c))[p >>> (d - c)]!⟩) := by
-  have list : ((List.range' 0 (d - c)).map fun i => siblings[first + i]!) =
-      (List.range' 0 (d - c)).map fun j => (layerAt ms d bottom j)[(p >>> j) ^^^ 1]! := by
-    refine List.map_congr_left fun i h => ?_
-    have h : i < d - c := by simpa using h
-    rw [sent i h,siblingAt,layersTo_get ms d bottom (by omega)]
-  have top := climbs ms d bottom hp (d - c) 0 (by omega)
-  simp only [Nat.zero_add,Nat.shiftRight_zero,layerAt] at top
-  rw [Verifier.path_eval v ms _ _ _ _ _ p siblings hd hi hs,list,top]
-end OnePath
-
 section Openings
 variable (cm : Commit) (w : Nat) (positions : Array Nat)
 
@@ -223,21 +201,6 @@ theorem check_accepts (sized : Sized ms) {c d lanes n : Nat} (fits : c ≤ d) (r
   unfold merkleCheck
   rw [ite_eq_right (by simp [capSize,show o.rows.size = _ from sr,show o.siblings.size = _ from ss,show o.salts.size = _ from st]),
     ite_eq_right (by rw [capWidth,siblingWidth]; simp),all]
-  rfl
-
-/-- The same of the graphs: commit, open and check. -/
-theorem merkle_accepts (v : Verifier.Variant) (sized : Sized ms) {c d lanes n : Nat} (fits : c ≤ d)
-    (rows : Array (Array F128)) (salts : Array ByteArray) (positions : Array Nat) (count : positions.size = n)
-    (inside : ∀ j < n, positions[j]! < 2 ^ d) (wide : ∀ q < 2 ^ d, rows[q]!.size = lanes)
-    (salted : ∀ q < 2 ^ d, salts[q]!.size = ms.saltBytes) (x : Verifier.MerkleWire → Val (Verifier.Kind.type v))
-    (hp : x .positions = ⟨.indices,positions⟩)
-    (hc : x .cap = ⟨.files,(committed ms c d rows salts).cap⟩)
-    (hr : x .rows = ⟨.rows,(openings ms (committed ms c d rows salts) (d - c) n positions).rows⟩)
-    (hs : x .siblings = ⟨.files,(openings ms (committed ms c d rows salts) (d - c) n positions).siblings⟩)
-    (ht : x .salts = ⟨.files,(openings ms (committed ms c d rows salts) (d - c) n positions).salts⟩) :
-    Flow.eval (Verifier.truth v) (Verifier.merkleFlow v ms c d lanes n) x = .ok Empty.elim := by
-  rw [Verifier.merkle_eval v ms _ c d lanes n positions _ _ _ count x hc hp hr hs ht,
-    check_accepts sized fits rows salts positions count inside wide salted]
   rfl
 
 /-- A codeword's rows have the level's lanes. -/

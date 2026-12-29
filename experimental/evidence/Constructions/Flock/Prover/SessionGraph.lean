@@ -172,17 +172,6 @@ def Counted : Prop :=
   ∀ (i : Nat) (points : Array (Array F128)) (extras : Array Claim), points.size = spec.points →
     tabs[i]!.extra points = .ok extras → extras.size = links i
 
-/-- One claim for each region of table i's circuit and each point. -/
-def linksOf (ts : Array Stmt) (i : Nat) : Nat := ts[i]?.elim 0 (·.regions.size) * spec.points
-
-/-- **A circuit's statement adds one claim for each region and point.** -/
-theorem counted_circuits (ts : Array Stmt) : Counted spec (ts.map Setup.ofCircuit) (linksOf spec ts) := by
-  intro i points extras sized h
-  rw [getElem!_def,Array.getElem?_map] at h
-  cases e : ts[i]? with
-  | none => rw [e] at h; cases h
-  | some t => rw [e] at h; exact (Verifier.extraClaims_size h).trans (by simp [linksOf,sized,e])
-
 theorem turn_eval (trs : Array Trace) (tables : Array (Array F128)) (cms : Array Commit) (points : Array (Array F128))
     (same : Repeats ch tabs kind salt rep party links) (counted : Counted spec tabs links) (sized : points.size = spec.points)
     (k : Nat) (s : Kept (kind.one.type C) × C) (x : SessionWire → Val (Kind.type C)) (ht : x .traces = ⟨.traces,trs⟩)

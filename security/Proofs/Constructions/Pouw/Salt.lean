@@ -9,7 +9,7 @@ The first challenge is the verifier's randomness for the epoch's salt coin (`Coi
 stream of the salt coin its manifest opens against the commitment (`load_salt`), and the commitment opens to one coin
 (`Properties.Pouw.Commit.coinBinding`). So in an accepted run every pass's salt is `PouwCommit.saltOf` of the challenge's
 commitment, the challenge's salt coin and the pass's fixed operands' root, or two messages hashed in checking the coin's
-openings collide (`AcceptedRun.salt_tied`). `sound_tied` is `sound` at that salt.
+openings collide (`AcceptedRun.salt_tied`).
 -/
 
 set_option autoImplicit false
@@ -134,91 +134,5 @@ theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coi
   exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, hso, h⟩ => col (coinBreak_isSome hm hman₀ hso h)
 
 variable {Q R S : Type}
-
-/-- **Soundness at the challenge's salt.** `sound`, with the tiles' salt the function `Coins.saltAt` of the first
-challenge and the passes' fixed operands' root: there is one salt `x`, `saltAt` of the challenge's coins at every pass's
-fixed operands' root, such that over a uniform sample an accepted run leaves the tiles that are not good at `x` more
-than `epsilon` of the tickets with probability at most `DELTA`; or two of the prover's openings collide; or two
-messages hashed in checking the salt coin's openings collide. -/
-theorem sound_tied (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀ : AcceptedRun Boundary.bytes P select}
-    (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {k : Coins}
-    (hk : (bytes? salt).bind Coins.ofChallenge? = some k) :
-    (∃ x, (∀ p ∈ r₀.passes, k.saltAt p.weightsRoot = .ok x) ∧
-      Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun Boundary.bytes P select) (n : ℕ), σ.runs d salt r ∧
-        r.Published c n ∧
-        ¬ TicketShare r₀.passes (badTiles (fun _ : S => _root_.Pouw.PearlPlus.Bridge.bytesNat x) (runRoot r₀.passes) H s r₀.passes
-          (σ.table d salt r₀).workload (σ.table d salt r₀).trace) (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ)) ∨
-      Rewound (σ.table d salt r₀) ∨ r₀.CoinBreak k := by
-  rcases r₀.salt_tied (h₀.2.1 ▸ hk) with tied | col
-  · rcases sound H s σ d salt h₀ one served with h | rew
-    · refine .inl ⟨r₀.passes[0]!.salt, fun p hp => ?_, h⟩
-      have e : p.salt = r₀.passes[0]!.salt := (planMeans _ _ r₀.decoded.planned).2.2.1 p hp
-      exact (tied p hp).trans (congrArg Except.ok e)
-    · exact .inr (.inl rew)
-  · exact .inr (.inr col)
-
-/-! ## The salt as a function of the declaration and the first challenge -/
-
-/-- The passes are one pass `p`, which commits one fixed operand `a` under the root `x`, read by each of its calls, of
-which it has one at least. -/
-structure OneOperandPass (passes : List Pass) (p : Pass) (a : ℕ) (x : ByteArray) : Prop where
-  one : passes = [p]
-  reads : ∀ u ∈ p.records, u.matmul.weight = a
-  called : p.records ≠ []
-  root : p.weightRoots = [(a, x)]
-
-section Declared
-
-variable {B : Boundary} {r r' : AcceptedRun B P select} {w : Lean.Json} {p p' : Pass} {a a' : ℕ} {x x' : ByteArray}
-
-/-- An accepted run's operand is the one its declaration's version-2 record registers. -/
-theorem AcceptedRun.declares (r : AcceptedRun B P select) (hw : r.declared.window = some w)
-    (version : wVersion w = .ok W_VERSION) (h : OneOperandPass r.passes p a x) : Declares w a x :=
-  declared_operand r.decoded.planned
-    (show r.input.tie = some (windowOf w r.decoded.coins r.decoded.manifests r.declared.rounds) by
-      simp [AcceptedRun.input, inputOf, hw])
-    version h.one h.reads h.called h.root
-
-/-- **The fixed operands' root is the declaration's.** Two accepted runs whose declarations hold the same version-2
-record, each of one pass committing one fixed operand, have the same operand, the same root for it and the same fixed
-operands' root. The runs may be of different provers, at different challenges. The restriction to one pass and one
-operand is `OneOperandPass`; nothing else is assumed. -/
-theorem weightsRoot_of_declaration (hw : r.declared.window = some w) (hw' : r'.declared.window = some w)
-    (version : wVersion w = .ok W_VERSION) (h : OneOperandPass r.passes p a x)
-    (h' : OneOperandPass r'.passes p' a' x') : a = a' ∧ x = x' ∧ p.weightsRoot = p'.weightsRoot := by
-  obtain ⟨rfl, rfl⟩ := (r.declares hw version h).unique (r'.declares hw' version h')
-  refine ⟨rfl, rfl, ?_⟩
-  obtain ⟨man, -, hman⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p
-    (show p ∈ r.passes by rw [h.one]; exact List.mem_singleton_self p)
-  obtain ⟨man', -, hman'⟩ := mapM_ok_mem (planMeans _ _ r'.decoded.planned).2.1 p'
-    (show p' ∈ r'.passes by rw [h'.one]; exact List.mem_singleton_self p')
-  have e := (load_salt hman).2
-  have e' := (load_salt hman').2
-  rw [h.root] at e
-  rw [h'.root] at e'
-  exact Except.ok.inj (e.symm.trans e')
-
-end Declared
-
-/-- **The salt is a function of the declaration and the first challenge.** Two accepted runs of `pearl Boundary.bytes`
-at one first challenge, whose declarations hold the same version-2 record, each of one pass committing one fixed
-operand, have the same salt; or two messages hashed in checking the salt coin's openings of one of them collide. Nothing
-the prover sends after the challenge enters: with `sound_tied`, the tiles' equations of such a run are fixed by its
-declaration and the first challenge. Kinds of assumption: none, and one exhibited collision. -/
-theorem salt_of_declaration {r r' : AcceptedRun Boundary.bytes P select} {k : Coins}
-    (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k)
-    (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {w : Lean.Json}
-    (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION)
-    {p p' : Pass} {a a' : ℕ} {x x' : ByteArray} (h : OneOperandPass r.passes p a x)
-    (h' : OneOperandPass r'.passes p' a' x') :
-    p.salt = p'.salt ∨ r.CoinBreak k ∨ r'.CoinBreak k := by
-  rcases r.salt_tied hk with tied | col
-  · rcases r'.salt_tied hk' with tied' | col'
-    · have e := tied p (by rw [h.one]; exact List.mem_singleton_self p)
-      have e' := tied' p' (by rw [h'.one]; exact List.mem_singleton_self p')
-      rw [(weightsRoot_of_declaration hw hw' version h h').2.2] at e
-      exact .inl (Except.ok.inj (e.symm.trans e'))
-    · exact .inr (.inr col')
-  · exact .inr (.inl col)
 
 end Verity.Constructions.Pouw

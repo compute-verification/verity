@@ -4,8 +4,6 @@ import Proofs.Flock.Argument.Complete.Play
 import Proofs.Flock.Argument.Masked.PlayZk
 import Proofs.Flock.Argument.Witness.Hypotheses
 import Proofs.Flock.Argument.Spot.Rate
-import Proofs.Flock.Argument.Statement.Shape
-import Proofs.Flock.Argument.Statement.Tabled
 
 /-!
 # Flock and masked Flock: from each headline to the executable verifier
@@ -131,6 +129,16 @@ accepts concrete files.
 (e) A bound on `β`; the same for masked Flock (`Masked.Child.argued` fills the interface and nothing reads it);
     completeness and zero knowledge of the composition.
 
+### The verifier's cost: `accepted_steps` (`experimental/evidence/Constructions/Flock/Verifier/Totals.lean`)
+(a) ONE execution of the verifier's dataflow program, for either mode. A step is one operation of the program
+    (`workOf`; a conditional counts its longer arm). An accepted decision runs exactly the steps `sizeOf` gives from the
+    setup, the schedule and the record's sizes, and any decision, refused or not, at most the program's own count
+    (`any_steps`), which is that number wherever setup and the schedule are computed (`decision_work`).
+(b) The lists read have their usual lengths, those the layout and the setting fix: in an accepted masked decision, both
+    proof files' (`accepted_usual`); in a plain proof file, by its layout alone (`plain_usual`); in a record that decodes
+    and lists the setting's proof files, its lists but for its rounds and their coins (`record_usual`).
+(e) What a step costs: a digest is one step, whatever it hashes.
+
 ## 3. Still assumed, in one place
 * Checks on the files: the setting's accept and the profile checks (all); `Served` (completeness); `ServedZk` (masked
   completeness); `PlanAgrees` (Flock's completeness and knowledge soundness, SPOT); the accepts of `table` and
@@ -151,9 +159,10 @@ accepts concrete files.
 * `Statement/`: a witness of the game's statement is one of the executable's. `Complete/`: Flock's honest prover and the
   verifier's accept; with `Masked/Accepts.lean`, the proof the headlines use today.
 * `Masked/`: masked Flock's soundness, completeness and simulator. `Spot/`: SPOT over Flock. `Witness/`: the masked
-  headlines' hypotheses from setup's accept. `Prover/`: the honest prover's programs are the deployed model's.
+  headlines' hypotheses from setup's accept. `Prover/`: the honest prover's programs are the deployed model's (`sessionP_graph`,
+  `sessionPZk_graph`: each deployed session is its graph's evaluation, then printing).
   `Direct/`: a repetition's accept, on the dataflow programs run side by side: the one proof both completeness
-  headlines read. `Shared/`: the verifier's sumchecks, for both modes; no headline reads it.
+  headlines read. `Shared/Reduce.lean`: a sumcheck's rounds as a fold, which it reads.
 -/
 
 namespace FlockArgument

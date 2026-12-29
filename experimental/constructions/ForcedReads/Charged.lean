@@ -36,15 +36,10 @@ theorem earlier_table {p : Nat} (lists : Lists M H0 passes slots sts sd sl dg p)
   obtain ⟨q,st,i,lt,hq,hz,hsl,hdg⟩ := lists.1 j c.1 hj
   rw [hashRun_first M H0 passes sts slots hq c hz fun q' st' lt' hq' i' eq =>
     Nat.ne_of_lt lt' (apart q' q st' st i' i (Nat.lt_trans lt' lt) lt hq' hq (eq.trans hz.symm)).1]
-  have find : (List.finRange R).find? (fun i' => st.z i' == c.1) = some i := by
-    cases f : (List.finRange R).find? (fun i' => st.z i' == c.1) with
-    | none => exact absurd (by simp [hz]) (List.find?_eq_none.mp f i (List.mem_finRange i))
-    | some i' =>
-      have := List.find?_some f
-      rw [(apart q q st st i' i lt lt hq hq ((beq_iff_eq.mp this).trans hz.symm)).2]
+  have find := find_seed (z := st.z) (fun i' i'' e => (apart q q st st i' i'' lt lt hq hq e).2) hz
   simp only [hashOf,find,hsl,hdg]
 
-/-- **Every answer is the run's H** (what `answers_are_hashRun` leaves open). In the run `sts`, pass p's
+/-- **Every answer is the run's H**. In the run `sts`, pass p's
     device is `charged` of `st.dev`, with entries that list the earlier reads, whose seeds are apart.
     On an execution on which pass p's seeds are distinct, `st.dev` answered at earlier reads' seeds by
     the run's H makes no early call, and no later pass's read has a seed it called H at, every answer
@@ -75,35 +70,8 @@ theorem answers_are_hashRun_charged {p : Nat} {st : Stage N n R Z Q D k Load spa
     have fst : (hashAt (posOf (upTo passes p)) (slotOf (upTo passes p) slots) (M,st.v) st.z H0 pre c).1.2 = c := by
       unfold hashAt; split <;> rfl
     rw [fst,hashRun_only M H0 passes sts slots at_ c fun q st' ne hq i eq => ?_]
-    · simp only
-      unfold hashAt hashOf
-      cases hr : resolve (posOf (upTo passes p)) st.z pre c.1 with
-      | none =>
-        cases hf : (List.finRange R).find? (fun i => st.z i == c.1) with
-        | none => rfl
-        | some i =>
-          exfalso
-          have : early st.z (st.dev.endsEarlier sd sl dg H0 st.z (upTo passes p) slots (M,st.v)) = true :=
-            List.any_eq_true.mpr ⟨i,List.mem_finRange i,
-              List.any_eq_true.mpr ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hashAt,hr]⟩,
-                by simpa using List.find?_some hf⟩⟩
-          rw [none] at this; cases this
-      | some i =>
-        obtain ⟨named,eq⟩ := resolve_some hr
-        have first : (List.finRange R).find? (fun i' => st.z i' == c.1) = some i := by
-          cases f : (List.finRange R).find? (fun i' => st.z i' == c.1) with
-          | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
-          | some i' =>
-            have := List.find?_some f
-            rw [distinct ((beq_iff_eq.mp this).trans eq.symm)]
-        have slot : ((st.dev.charged sd sl dg H0 (posOf (upTo passes p))).ends st.z H0 (upTo passes p) slots
-            (M,st.v)).slot (posOf (upTo passes p)) (slotOf (upTo passes p) slots) i =
-            slotOf (upTo passes p) slots i (pre.getD (posOf (upTo passes p) i) 0) := by
-          unfold Had.slot
-          rw [(charged_run st.dev sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).1]
-          rw [show (st.dev.endsEarlier sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).sent = pre ++ rest from sent,
-            List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
-        simp only [first,slot]
+    · exact hashAt_eq_hashOf _ st.z H0 (upTo passes p) slots distinct (M,st.v)
+        (charged_run st.dev sd sl dg H0 st.z (upTo passes p) slots (M,st.v)).1 none sent m
     · rcases Nat.lt_or_gt_of_ne ne with lt | gt
       · obtain ⟨j,hj⟩ := lists.2 q st' lt hq i
         have := List.find?_eq_none.mp ha j (List.mem_finRange j)
@@ -126,29 +94,28 @@ def histSeeds (h : List (Pass R Z D)) (j : Fin (events.length * R)) : Option (Fi
 def histDigests (h : List (Pass R Z D)) (j : Fin (events.length * R)) : Fin D :=
   if hi : j.val % R < R then ((h[j.val / R]?).map fun y => y.2.1 ⟨j.val % R,hi⟩).getD ⟨0,digests⟩ else ⟨0,digests⟩
 
+/-- The slots the earlier reads name, by the devices `fam` of the passes before. -/
+def slotsNamed (h : List (Pass R Z D)) {Load' : Nat} (fam : ∀ q, q < h.length → Device (N*n) R Z Q D k Load' space b)
+    (M : Fin (N*n) → Fin Q) (j : Fin (events.length * R)) : Fin (N*n) :=
+  if hq : j.val / R < h.length then
+    if hi : j.val % R < R then
+      ((fam (j.val/R) hq).ends h[j.val/R].1 H0 (upTo events (j.val/R)) slots (M,h[j.val/R].2.1)).slot
+        (posOf (upTo events (j.val/R))) (slotOf (upTo events (j.val/R)) slots) ⟨j.val % R,hi⟩
+    else ⟨0,slots⟩
+  else ⟨0,slots⟩
+
 /-- **The charged devices.** The device of the passes h is `charged` of `dev h`, with the earlier reads
     as entries: their seeds, their digests, and the slots they name, by the charged devices of the
     passes before. One more value of `Load` for each (earlier read, word), P·R·Q in all. -/
 def chargedFam (h : List (Pass R Z D)) : Device (N*n) R Z Q D k (Load + events.length * R * Q) space b :=
-  (dev h).charged (histSeeds events h) (fun M j =>
-      if hq : j.val / R < h.length then
-        if hi : j.val % R < R then
-          ((chargedFam (h.take (j.val / R))).ends h[j.val/R].1 H0 (upTo events (j.val/R)) slots (M,h[j.val/R].2.1)).slot
-            (posOf (upTo events (j.val/R))) (slotOf (upTo events (j.val/R)) slots) ⟨j.val % R,hi⟩
-        else ⟨0,slots⟩
-      else ⟨0,slots⟩)
+  (dev h).charged (histSeeds events h) (slotsNamed events H0 slots h fun q _ => chargedFam (h.take q))
     (histDigests events digests h) H0 (posOf (upTo events h.length))
 termination_by h.length
 decreasing_by simp; omega
 
 /-- The slots the earlier reads name, by the charged devices of the passes before. -/
-def histSlots (h : List (Pass R Z D)) (M : Fin (N*n) → Fin Q) (j : Fin (events.length * R)) : Fin (N*n) :=
-  if hq : j.val / R < h.length then
-    if hi : j.val % R < R then
-      ((chargedFam events dev H0 slots digests (h.take (j.val / R))).ends h[j.val/R].1 H0 (upTo events (j.val/R)) slots
-        (M,h[j.val/R].2.1)).slot (posOf (upTo events (j.val/R))) (slotOf (upTo events (j.val/R)) slots) ⟨j.val % R,hi⟩
-    else ⟨0,slots⟩
-  else ⟨0,slots⟩
+def histSlots (h : List (Pass R Z D)) : (Fin (N*n) → Fin Q) → Fin (events.length * R) → Fin (N*n) :=
+  slotsNamed events H0 slots h fun q _ => chargedFam events dev H0 slots digests (h.take q)
 
 theorem chargedFam_eq (h : List (Pass R Z D)) :
     chargedFam events dev H0 slots digests h = (dev h).charged (histSeeds events h) (histSlots events dev H0 slots digests h)
@@ -156,11 +123,6 @@ theorem chargedFam_eq (h : List (Pass R Z D)) :
   rw [chargedFam]; rfl
 
 variable (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat)
-
-theorem stagesOf_get {ys : List (Pass R Z D)} {q : Nat} (lt : q < ys.length) :
-    (stagesOf (chargedFam events dev H0 slots digests) reveal ys)[q]? =
-      some ⟨chargedFam events dev H0 slots digests (ys.take q),ys[q].1,ys[q].2.1,ys[q].2.2,reveal (ys.take q)⟩ := by
-  simp [stagesOf,List.getElem?_mapIdx,List.getElem?_eq_getElem lt]
 
 /-- The entries of pass p list the reads of the passes before it. ONE execution. -/
 theorem hist_lists (M : Fin (N*n) → Fin Q) {ys : List (Pass R Z D)} (lens : ys.length = events.length) {p : Nat}
@@ -179,23 +141,15 @@ theorem hist_lists (M : Fin (N*n) → Fin Q) {ys : List (Pass R Z D)} (lens : ys
         have yq : y = ys[j.val / R] := by rw [← eq,List.getElem_take]
         subst yq
         simp only [hy,Option.map_some,Option.some.injEq] at hj
-        refine ⟨_,_,⟨j.val % R,hi⟩,lq,stagesOf_get events dev H0 slots digests reveal (by omega),hj,?_,?_⟩
-        · simp only [histSlots,lt',hi,↓reduceDIte,List.take_take,Nat.min_eq_left (Nat.le_of_lt lq),List.getElem_take]
+        refine ⟨_,_,⟨j.val % R,hi⟩,lq,stagesOf_get (chargedFam events dev H0 slots digests) reveal (by omega),hj,?_,?_⟩
+        · simp only [histSlots,slotsNamed,lt',hi,↓reduceDIte,List.take_take,Nat.min_eq_left (Nat.le_of_lt lq),List.getElem_take]
         · simp [histDigests,hi,hy]
     · simp at hj
   · obtain ⟨lt',rfl⟩ := stagesOf_at (chargedFam events dev H0 slots digests) reveal hq
-    have r0 : 0 < R := Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt
-    have jl : q * R + i.val < events.length * R := by
-      have : (q+1) * R ≤ events.length * R := Nat.mul_le_mul_right _ (by omega)
-      rw [Nat.succ_mul] at this; have := i.isLt; omega
-    have dv : (q * R + i.val) / R = q := by
-      rw [Nat.add_comm,Nat.add_mul_div_right _ _ r0,Nat.div_eq_of_lt i.isLt,Nat.zero_add]
-    have md : (q * R + i.val) % R = i.val := by
-      rw [Nat.add_comm,Nat.add_mul_mod_self_right,Nat.mod_eq_of_lt i.isLt]
-    refine ⟨⟨q * R + i.val,jl⟩,?_⟩
+    refine ⟨⟨q * R + i.val,pair_lt (by omega) i.isLt⟩,?_⟩
     have tk : (ys.take p)[q]? = some ys[q] := by
       rw [List.getElem?_take_of_lt lt]; exact List.getElem?_eq_getElem lt'
-    simp [histSeeds,dv,md,i.isLt,tk]
+    simp [histSeeds,pair_div i.isLt,pair_mod i.isLt,i.isLt,tk]
 
 /-- The reads of the passes before p are apart when no such pass's seeds clash or repeat an earlier
     pass's: the seed events `runShort` counts. ONE execution. -/
@@ -245,7 +199,7 @@ theorem charged_answers (pos : 0 < b) (M : Fin (N*n) → Fin Q) {ys : List (Pass
   refine answers_are_hashRun_charged M H0 events slots _ _ _ (st := ⟨dev (ys.take p),ys[p].1,ys[p].2.1,ys[p].2.2,
     reveal (ys.take p)⟩) pos _ ?_ (hist_lists events dev H0 slots digests reveal M lens lp)
     (hist_apart events dev H0 slots digests reveal fresh) distinct none fun q st' lt hq j e m => ?_
-  · rw [stagesOf_get events dev H0 slots digests reveal lp,chargedFam_eq,len]
+  · rw [stagesOf_get (chargedFam events dev H0 slots digests) reveal lp,chargedFam_eq,len]
   · obtain ⟨lq,rfl⟩ := stagesOf_at (chargedFam events dev H0 slots digests) reveal hq
     exact later q lq lt j e m
 

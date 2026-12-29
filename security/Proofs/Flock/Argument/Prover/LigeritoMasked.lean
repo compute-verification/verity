@@ -22,13 +22,6 @@ open Verity.Local (steps steps_map)
 
 variable {C : Type} (ch : Channel C) (nonce : Nat → Nat → UInt64) (ms : MerkleScheme) (sch : Schedule) (mk : Masking)
 
-/-- **Masked level 0's commitment** is the model's. -/
-theorem commitPZk_eq {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (lv : Level) (g : Array F128)
-    (salt : Nat → ByteArray) : FlockComplete.commitPZk hs ms lv mk.tPad g mk.extra mk.lanePad salt =
-      pure (committed ms lv.cap lv.d (encodeRowsZk lv mk.tPad g mk.extra mk.lanePad)
-        ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))) :=
-  commitRowsP_eq ms hs lv (encodeRowsZk lv mk.tPad g mk.extra mk.lanePad) salt hashed.leaf hashed.node
-
 theorem within_blinded (word : Array F256) (f : Front) :
     within (modify fun st : LigState => { st with tab := word, w := liftU st.w } : LP (StateT C V) PUnit) f =
       pure (⟨⟩, ⟨word, liftU f.weight⟩) := rfl
