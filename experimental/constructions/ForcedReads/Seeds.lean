@@ -161,6 +161,31 @@ variable {N n R Z Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D)
   (events : List Event) (slots : 0 < N*n)
 
+/-- Where the seeds are distinct, the first read with read i's seed is read i. -/
+theorem find_seed {z : Fin R → Fin Z} (distinct : Function.Injective z) {i : Fin R} {s : Fin Z} (eq : z i = s) :
+    (List.finRange R).find? (fun i' => z i' == s) = some i := by
+  cases f : (List.finRange R).find? (fun i' => z i' == s) with
+  | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
+  | some i' => rw [distinct ((beq_iff_eq.mp (List.find?_some f :)).trans eq.symm)]
+
+/-- An answer of `hashAt`, got when some of the words F ends with were out, is the value of `hashOf`, for
+    any F that puts out the device's words, when the seeds are distinct and F made no early call. -/
+theorem hashAt_eq_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D) {F : Had (2^b) R Z Q D}
+    (same : (dev.ends z H0 events slots x).sent = F.sent) (none : early z F = false) {pre rest : List Nat} {c : Fin Z × Fin Q}
+    (sent : F.sent = pre ++ rest) (m : hashAt (posOf events) (slotOf events slots) x z H0 pre c ∈ F.hashed) :
+    (hashAt (posOf events) (slotOf events slots) x z H0 pre c).2 = hashOf dev z H0 events slots x c := by
+  unfold hashAt hashOf at *
+  cases hr : resolve (posOf events) z pre c.1 with
+  | none =>
+    cases hf : (List.finRange R).find? (fun i => z i == c.1) with
+    | none => rfl
+    | some i =>
+      refine absurd none (Bool.not_eq_false _ ▸ List.any_eq_true.mpr ⟨i,List.mem_finRange i,List.any_eq_true.mpr
+        ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hr]⟩,by simpa using List.find?_some hf⟩⟩)
+  | some i =>
+    obtain ⟨named,eq⟩ := resolve_some hr
+    simp only [find_seed distinct eq,Had.slot,same,sent,List.getD_eq_getElem?_getD,List.getElem?_append_left named]
+
 end
 
 end Constructions.ForcedReads
