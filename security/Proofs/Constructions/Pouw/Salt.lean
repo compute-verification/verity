@@ -1,12 +1,12 @@
 import Proofs.Constructions.Pouw.TicketProver
-import Proofs.Constructions.Pouw.Weights
+import Proofs.Constructions.Pouw.Declared
 import constructions.Common.Break
 
 /-!
 # PoUW, the salt is tied to the first challenge
 
 The first challenge is the verifier's randomness for the epoch's salt coin (`Coins.ofChallenge?`). `load` holds every pass's salt to the
-stream of the salt coin its manifest opens against the commitment (`load_salt`), and the commitment opens to one coin
+stream of the salt coin its manifest opens against the commitment (`load_ok`), and the commitment opens to one coin
 (`Properties.Pouw.Commit.coinBinding`). So in an accepted run every pass's salt is `PouwCommit.saltOf` of the challenge's
 commitment, the challenge's salt coin and the pass's fixed operands' root, or two messages hashed in checking the coin's
 openings collide (`AcceptedRun.salt_tied`).
@@ -20,14 +20,6 @@ open Rounds
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus Properties.Pouw.Commit
 open _root_.Constructions.Common (HashCollision)
 open _root_.Pouw.PearlPlus.Sample
-
-/-- **`load` ties a pass's salt to the epoch's salt coin**: under an in-process challenger's commitment `c`, the pass's
-salt is `epochSalt` of an opening against `c` after the pass's fixed operands' root, which is the fold of the roots the
-pass states. -/
-theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load coins man = .ok p) :
-    (∀ c, coins = .inproc c → ∃ o, saltOpening man = some o ∧ epochSalt c o p.weightsRoot = .ok (.ok p.salt)) ∧
-      PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot :=
-  ⟨(load_ok h).salt, (load_ok h).weightsRoot⟩
 
 /-- The finder of the salt coin's break on two openings of an epoch's salt coin: the first messages hashed in checking
 them, one of each, that differ and have one SHA-512 digest. -/
@@ -70,7 +62,7 @@ theorem load_salt_tied {k : Coins} (h32 : k.salt.size = 32) (h192 : k.saltHiding
     {p : Pass} (h : load (.inproc (k.commitment 0)) man = .ok p) :
     k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, saltOpening man = some o ∧
       (coinCollision 0 o (k.opening 0 p.weightsRoot)).isSome = true := by
-  obtain ⟨o, hso, ho⟩ := (load_salt h).1 _ rfl
+  obtain ⟨o, hso, ho⟩ := (load_ok h).salt _ rfl
   obtain ⟨hopen, hs⟩ := epochSaltAccepts _ _ _ _ ho
   rcases coinBinding _ o (k.opening 0 p.weightsRoot) "salt" _ _ (coinAccepts_complete _ _ _ _ hopen)
     (k.opens 0 _ h32 h192) with e | col
@@ -101,25 +93,27 @@ variable {P : Params} {select : Message → Option Declaration}
 def AcceptedRun.CoinBreak {B : Boundary} (r : AcceptedRun B P select) (k : Coins) : Prop :=
   Verity.Constructions.Pouw.CoinBreak r.decoded.coins r.decoded.manifests k
 
-/-- The coins a run's first challenge gives, and the commitment the check read. -/
-theorem AcceptedRun.coins (r : AcceptedRun Boundary.bytes P select) :
-    ∃ k, (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k ∧ r.decoded.coins = .inproc (k.commitment 0) := by
-  have h := r.decoded.salt_eq
-  cases hb : bytes? r.transcript.salt with
-  | none => simp [Boundary.bytes, hb] at h
-  | some b =>
-    cases hk : Coins.ofChallenge? b with
-    | none => simp [Boundary.bytes, hb, hk] at h
-    | some k => exact ⟨k, by simp [hk], by simpa [Boundary.bytes, hb, hk] using h.symm⟩
+/-- The coins the deployed boundary reads are those of the challenge's bytes: their commitment at epoch 0. -/
+theorem coins_bytes {m : Message} {e : EpochCoins} (h : Boundary.bytes.coins m = some e) :
+    ∃ c k, bytes? m = some c ∧ Coins.ofChallenge? c = some k ∧ e = .inproc (k.commitment 0) := by
+  obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 h
+  obtain ⟨k, hk, h⟩ := Option.bind_eq_some_iff.1 h
+  exact ⟨c, k, hc, hk, (Option.some.inj h).symm⟩
+
+/-- Every pass of an accepted run is loaded from a manifest of its ticket. -/
+theorem AcceptedRun.loaded {B : Boundary} (r : AcceptedRun B P select) :
+    ∀ p ∈ r.passes, ∃ man ∈ r.decoded.manifests, load r.decoded.coins man = .ok p :=
+  mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1
 
 /-- **The salt is tied to the first challenge.** In an accepted run every pass's salt is `saltAt` of the challenge's
 coins and the pass's fixed operands' root, or two messages hashed in checking the salt coin's openings collide. -/
 theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coins}
     (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k) :
     (∀ p ∈ r.passes, k.saltAt p.weightsRoot = .ok p.salt) ∨ r.CoinBreak k := by
-  obtain ⟨k', hk', hc⟩ := r.coins
-  cases Option.some.inj (hk.symm.trans hk')
   obtain ⟨b, hb, hkb⟩ := Option.bind_eq_some_iff.1 hk
+  obtain ⟨_, _, hb', hk', hc⟩ := coins_bytes r.decoded.salt_eq
+  cases hb.symm.trans hb'
+  cases hkb.symm.trans hk'
   unfold Coins.ofChallenge? at hkb
   split at hkb
   swap
@@ -128,8 +122,7 @@ theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coi
   by_cases col : r.CoinBreak k
   · exact .inr col
   refine .inl fun p hp => ?_
-  have hload := (planMeans _ _ r.decoded.planned).2.1
-  obtain ⟨man, hm, hman₀⟩ := mapM_ok_mem hload p hp
+  obtain ⟨man, hm, hman₀⟩ := r.loaded p hp
   have hman : load (.inproc (k.commitment 0)) man = .ok p := hc ▸ hman₀
   exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, hso, h⟩ => col (coinBreak_isSome hm hman₀ hso h)
 

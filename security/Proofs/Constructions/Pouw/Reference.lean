@@ -12,7 +12,8 @@ set_option autoImplicit false
 namespace Verity.Constructions.Pouw.Reference
 
 open PouwCommit PouwVerifier.PearlPlus PouwVerifier.PearlPlus.Words Properties.Pouw.PearlPlus
-open Verity.Constructions.Pouw Verity.Constructions.Pouw.Refines
+open Verity.Constructions.Pouw.Refines
+open _root_.Constructions
 
 variable (width : ℕ) {B : Boundary} {P : Params} {select : Rounds.Message → Option Declaration}
 
@@ -22,7 +23,7 @@ tile the library's sample at `deployed` draws is at a place `slot` names, one th
 theorem refines_reference (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray))
     (hW : ticketTotal (tickets r.passes) ≠ 0) :
     (check r.input r.opener).accept = true ∧ (check r.input r.opener).plan = some r.decoded.plan ∧
-      ∀ u ∈ _root_.Constructions.PearlPlus.picks (deployed width P.draws) (ticketOf declared r.passes)
+      ∀ u ∈ PearlPlus.picks (deployed width P.draws) (ticketOf declared r.passes)
         (code r.decoded.source), ∃ x, slot r.passes u = some x ∧ x ∈ r.decoded.plan.todo := by
   obtain ⟨pl, hplan, hq, -⟩ := acceptMeans r.input r.opener r.decoded.accept
   have same : pl = r.decoded.plan := by
