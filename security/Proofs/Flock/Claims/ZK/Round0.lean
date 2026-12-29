@@ -405,19 +405,29 @@ variable {wideLeaf : Bool}
 /-- Level 0 of table `j`'s `--zk` schedule. -/
 noncomputable def lv0 (x : Msg) (j : Fin (jOf x)) : _root_.Flock.Level := (zkTab x j).sch.levels.getD 0 default
 
+/-- **Level 0 of a `--zk` table's schedule.** -/
+abbrev lv0Of {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) : _root_.Flock.Level := z.sch.levels.getD 0 default
+
+/-- **A `--zk` table's `Coined` tables**: `tabC` is these at the session's tables. -/
+noncomputable abbrev tabOf (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) :
+    Composed.CoinedSetup :=
+  Composed.coinedOf P z.table st
+
+theorem lv0_eq (x : Msg) (j : Fin (jOf x)) : lv0 x j = lv0Of (zkTab x j) := rfl
+
 /-- **A `--zk` table's level-0 sizes** as `Composed.coinedOf_col0At` reads them: `t_pad ≤ 2^(cols+1)` and
 `cols + 1 ≤ logLen`, at `cols` level 0's. -/
-theorem tabSizes (x : Msg) (j : Fin (jOf x)) :
-    (zkTab x j).table.t ≤ 2 ^ ((zkTab x j).table.sch.level₀.logCols + 1) ∧
-      (zkTab x j).table.sch.level₀.logCols + 1 ≤ (zkTab x j).table.sch.level₀.logLen ∧
-      (zkTab x j).table.sch.level₀.logCols = (lv0 x j).cols := by
-  obtain ⟨-, hr, -, ht, hl, -⟩ := zkLevel0 (zkTab x j).hz
-  have hc : (zkTab x j).table.sch.level₀.logCols = (lv0 x j).cols := by
-    show (schedOf (zkTab x j).sch).level₀.logCols = _
+theorem tabSizes_any {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) :
+    z.table.t ≤ 2 ^ (z.table.sch.level₀.logCols + 1) ∧
+      z.table.sch.level₀.logCols + 1 ≤ z.table.sch.level₀.logLen ∧
+      z.table.sch.level₀.logCols = (lv0Of z).cols := by
+  obtain ⟨-, hr, -, ht, hl, -⟩ := zkLevel0 z.hz
+  have hc : z.table.sch.level₀.logCols = (lv0Of z).cols := by
+    show (schedOf z.sch).level₀.logCols = _
     rw [hl]
     rfl
-  have hL : (zkTab x j).table.sch.level₀.logLen = (lv0 x j).cols + (lv0 x j).rate := by
-    show (schedOf (zkTab x j).sch).level₀.logLen = _
+  have hL : z.table.sch.level₀.logLen = (lv0Of z).cols + (lv0Of z).rate := by
+    show (schedOf z.sch).level₀.logLen = _
     rw [hl]
     rfl
   refine ⟨?_, ?_, hc⟩
@@ -425,6 +435,13 @@ theorem tabSizes (x : Msg) (j : Fin (jOf x)) :
     exact le_trans ht (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _))
   · rw [hc, hL]
     exact Nat.add_le_add_left hr _
+
+/-- `tabSizes_any` at table `j`. -/
+theorem tabSizes (x : Msg) (j : Fin (jOf x)) :
+    (zkTab x j).table.t ≤ 2 ^ ((zkTab x j).table.sch.level₀.logCols + 1) ∧
+      (zkTab x j).table.sch.level₀.logCols + 1 ≤ (zkTab x j).table.sch.level₀.logLen ∧
+      (zkTab x j).table.sch.level₀.logCols = (lv0 x j).cols :=
+  tabSizes_any (zkTab x j)
 
 /-- **Table `j`'s level-0 column at tree position `p`** is `colAt` at `ω_p`, at every coin vector. -/
 theorem col0At_tabC (P : Composed.LigProver) (x : Msg) (j : Fin (jOf x)) (c : Composed.CoinsZK (tabC P x j).Rest)
@@ -435,33 +452,63 @@ theorem col0At_tabC (P : Composed.LigProver) (x : Msg) (j : Fin (jOf x)) (c : Co
   rw [← hc]
   exact Composed.coinedOf_col0At P (zkTab x j).table (stAt x j) c ht hL w b p
 
-/-- **Table `j`'s sizes from its level 0**: `n_L = 2^lanes` witness lanes of `2^cols` columns, `t_pad` padding columns
-(`t_pad ≤ 2^cols`), `2^d` level-0 positions, and the lanes and columns pack the table's `2^(m−7)` words. -/
+/-- **A `--zk` table's sizes from its level 0**: `n_L = 2^lanes` witness lanes of `2^cols` columns, `t_pad` padding
+columns (`t_pad ≤ 2^cols`), `2^d` level-0 positions, and the lanes and columns pack the table's `2^(m−7)` words. -/
+theorem tabC_z_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) :
+    (tabOf P z).z.nL = 2 ^ (lv0Of z).lanes ∧ (tabOf P z).z.L = 2 ^ (lv0Of z).cols ∧
+      (tabOf P z).z.tpad = z.tPad ∧ z.tPad ≤ 2 ^ (lv0Of z).cols ∧
+      (tabOf P z).z.nS + (tabOf P z).z.nU = 2 ^ (lv0Of z).d ∧
+      (lv0Of z).lanes + (lv0Of z).cols + 7 = (tabOf P z).S.m := by
+  obtain ⟨hd, hr, hl, ht, h0, hp⟩ := zkLevel0 z.hz
+  obtain ⟨-, -, hc⟩ := tabSizes_any z
+  simp only [lv0Of] at hc ⊢
+  have hL : z.table.sch.level₀.logLen = (z.sch.levels.getD 0 default).d := by
+    show (schedOf z.sch).level₀.logLen = _
+    rw [h0, hd]
+    rfl
+  refine ⟨?_, ?_, rfl, ht, ?_, ?_⟩
+  · show 2 ^ (schedOf z.sch).k0 = _
+    rw [show (schedOf z.sch).k0 = z.sch.k0 from rfl, ← hl]
+  · show 2 ^ z.table.sch.level₀.logCols = _
+    rw [hc]
+  · show z.tPad + (2 ^ z.table.sch.level₀.logLen - z.tPad) = _
+    rw [hL]
+    have : z.tPad ≤ 2 ^ (z.sch.levels.getD 0 default).d :=
+      le_trans ht (Nat.pow_le_pow_right (by norm_num) (by omega))
+    omega
+  · show _ = st.m
+    rw [hl]
+    exact hp
+
+/-- `tabC_z_any` at table `j`. -/
 theorem tabC_z (P : Composed.LigProver) (x : Msg) (j : Fin (jOf x)) :
     (tabC P x j).z.nL = 2 ^ (lv0 x j).lanes ∧ (tabC P x j).z.L = 2 ^ (lv0 x j).cols ∧
       (tabC P x j).z.tpad = (zkTab x j).tPad ∧ (zkTab x j).tPad ≤ 2 ^ (lv0 x j).cols ∧
       (tabC P x j).z.nS + (tabC P x j).z.nU = 2 ^ (lv0 x j).d ∧
-      (lv0 x j).lanes + (lv0 x j).cols + 7 = (tabC P x j).S.m := by
-  obtain ⟨hd, hr, hl, ht, h0, hp⟩ := zkLevel0 (zkTab x j).hz
-  obtain ⟨-, -, hc⟩ := tabSizes x j
-  simp only [lv0] at hc ⊢
-  have hL : (zkTab x j).table.sch.level₀.logLen = ((zkTab x j).sch.levels.getD 0 default).d := by
-    show (schedOf (zkTab x j).sch).level₀.logLen = _
-    rw [h0, hd]
-    rfl
-  refine ⟨?_, ?_, rfl, ht, ?_, ?_⟩
-  · show 2 ^ (schedOf (zkTab x j).sch).k0 = _
-    rw [show (schedOf (zkTab x j).sch).k0 = (zkTab x j).sch.k0 from rfl, ← hl]
-  · show 2 ^ (zkTab x j).table.sch.level₀.logCols = _
-    rw [hc]
-  · show (zkTab x j).tPad + (2 ^ (zkTab x j).table.sch.level₀.logLen - (zkTab x j).tPad) = _
-    rw [hL]
-    have : (zkTab x j).tPad ≤ 2 ^ ((zkTab x j).sch.levels.getD 0 default).d :=
-      le_trans ht (Nat.pow_le_pow_right (by norm_num) (by omega))
-    omega
-  · show _ = (stAt x j).m
-    rw [hl]
-    exact hp
+      (lv0 x j).lanes + (lv0 x j).cols + 7 = (tabC P x j).S.m :=
+  tabC_z_any P (zkTab x j)
+
+/-- **Level 0's leaf at tree position `q`** of one table's cut at the coins `cz`: the cut's opened or hidden leaf the
+coins' tree places at `q` (`Coined.s0`), and the empty string past the tree. -/
+noncomputable def leafAtOf (C : Composed.CoinedSetup) (cz : Composed.CoinsZK C.Rest) (cut : (C.T cz).tab.Cut) (q : ℕ) :
+    ByteArray :=
+  if hq : q < C.z.nS + C.z.nU then
+    match (C.T cz).s0.symm ⟨q, hq⟩ with
+    | .inl a => cut.leaves0.1 a
+    | .inr u => cut.leaves0.2 u
+  else ByteArray.empty
+
+/-- **Where a cut's level-0 leaves are `f` at their tree positions, its leaf at `q` is `f q`**, whatever the coins'
+tree. -/
+theorem leafAtOf_eq (C : Composed.CoinedSetup) (cz : Composed.CoinsZK C.Rest) (cut : (C.T cz).tab.Cut)
+    {f : Fin (C.z.nS + C.z.nU) → ByteArray} (h1 : ∀ a, cut.leaves0.1 a = f ((C.T cz).s0 (.inl a)))
+    (h2 : ∀ u, cut.leaves0.2 u = f ((C.T cz).s0 (.inr u))) {q : ℕ} (hq : q < C.z.nS + C.z.nU) :
+    leafAtOf C cz cut q = f ⟨q, hq⟩ := by
+  unfold leafAtOf
+  rw [dite_eq_left_of_eq_true (eq_true hq)]
+  rcases h : (C.T cz).s0.symm ⟨q, hq⟩ with a | u
+  · exact (h1 a).trans (by rw [← h, Equiv.apply_symm_apply])
+  · exact (h2 u).trans (by rw [← h, Equiv.apply_symm_apply])
 
 /-- **Table `j`'s level-0 leaf at tree position `q`** of a cut at the coins `cz`: the cut's opened or hidden leaf the
 coins' tree places at `q` (`Coined.s0`), and the empty string past the tree. -/
@@ -472,6 +519,17 @@ noncomputable def leafAt (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Compose
     | .inl a => (cut j).leaves0.1 a
     | .inr u => (cut j).leaves0.2 u
   else ByteArray.empty
+
+theorem leafAt_eq (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
+    (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) :
+    leafAt P x cz cut j = leafAtOf (tabC P x j) (cz j) (cut j) := by
+  funext q
+  unfold leafAt leafAtOf
+  split
+  · next hq =>
+    generalize ((tabC P x j).T (cz j)).s0.symm ⟨q, hq⟩ = y
+    cases y <;> rfl
+  · rfl
 
 /-- **Round `0`'s encoding**: the link message of the tables' level-0 caps, each built from the cut's level-0 leaves by
 tree position with SHA-512 nodes (`FlockComplete.layerOf`), the shape of `honestPR`'s first message
@@ -489,17 +547,9 @@ theorem leafAt_cutAt (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.Co
     (wt : ∀ j, Model.Witness (tabC P x j).S.m) (ω : ∀ j, ZkView.Base (tabC P x j).z (tabC P x j).Hi)
     (lv : ZkView.Leaves (fun j => (tabC P x j).z) → ByteArray) (j : Fin (jOf x)) {q : ℕ}
     (hq : q < (tabC P x j).z.nS + (tabC P x j).z.nU) :
-    leafAt P x cz (cutAt (tabC P x) cz wt ω lv) j q = lv ⟨j, .inl ⟨q, hq⟩⟩ := by
-  unfold leafAt
-  rw [dite_eq_left_of_eq_true (eq_true hq)]
-  show (match ((tabC P x j).T (cz j)).s0.symm ⟨q, hq⟩ with
-    | .inl a => lv ⟨j, .inl (((tabC P x j).T (cz j)).s0 (.inl a))⟩
-    | .inr u => lv ⟨j, .inl (((tabC P x j).T (cz j)).s0 (.inr u))⟩) = _
-  rcases h : ((tabC P x j).T (cz j)).s0.symm ⟨q, hq⟩ with a | u
-  · have e : ((tabC P x j).T (cz j)).s0 (.inl a) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
-    simp only [e]
-  · have e : ((tabC P x j).T (cz j)).s0 (.inr u) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
-    simp only [e]
+    leafAt P x cz (cutAt (tabC P x) cz wt ω lv) j q = lv ⟨j, .inl ⟨q, hq⟩⟩ :=
+  (congrFun (leafAt_eq P x cz _ j) q).trans <| leafAtOf_eq (tabC P x j) (cz j) (cutAt (tabC P x) cz wt ω lv j) (f := fun p => lv ⟨j, .inl p⟩) (fun _ => rfl)
+    (fun _ => rfl) hq
 
 /-- **A level-0 leaf's digest is the same at every coin vector** (`col0At_tabC`). -/
 theorem digOf_inl (P : Composed.LigProver) (x : Msg) (cz cz' : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
@@ -550,6 +600,54 @@ structure Agrees0 (P : Composed.LigProver) (L : TapeLayout P)
     ZkView.saltBytes (((TapePlan.ofLayout L z).tape x t).2.1 ⟨j, .inl p⟩) =
       FlockComplete.fitBytes 192 ((z t).toTape.salt j.val 0 0 p.val)
 
+/-- **A `--zk` table's lanes are the packed words of its trace**: where the witness with its mask slot reads the trace
+`tr`'s bits, lane `l`'s column `col` is word `col·2^lanes + l` of `packed tr`, at every coin vector. -/
+theorem lanes_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st)
+    (c : Composed.CoinsZK (tabOf P z).Rest)
+    (w : Model.Witness (tabOf P z).S.m)
+    (u : Fin (tabOf P z).z.nMask → Fin 128 → ZMod 2) (tr : FlockComplete.Trace)
+    (hz : ∀ a : Fin (2 ^ (tabOf P z).S.m),
+      Composed.zWith st w u a = _root_.Flock.Readable.toZ tr.z[a.val]!)
+    (l : Fin (tabOf P z).z.nL) (col : Fin (tabOf P z).z.L) :
+    ((tabOf P z).T c).lanes w u l col =
+      fOf (FlockComplete.packed tr (tabOf P z).S.m)[col.val * 2 ^ (lv0Of z).lanes + l.val]! := by
+  obtain ⟨hnL, hL, -, -, -, hm⟩ := tabC_z_any P z
+  rw [Composed.coinedOf_lanes P z.table st c]
+  show Composed.wordOf (Composed.zWith st w u) (l.val + (tabOf P z).z.nL * col.val) = _
+  rw [show (tabOf P z).z.nL * col.val = 2 ^ (lv0Of z).lanes * col.val by rw [hnL]]
+  have hy : l.val + 2 ^ (lv0Of z).lanes * col.val < 2 ^ ((tabOf P z).S.m - 7) := by
+    have h1 : l.val < 2 ^ (lv0Of z).lanes := lt_of_lt_of_eq l.isLt hnL
+    have h2 : col.val < 2 ^ (lv0Of z).cols := lt_of_lt_of_eq col.isLt hL
+    rw [← hm, show (lv0Of z).lanes + (lv0Of z).cols + 7 - 7 = (lv0Of z).lanes + (lv0Of z).cols by omega, pow_add]
+    calc l.val + 2 ^ (lv0Of z).lanes * col.val < 2 ^ (lv0Of z).lanes * (col.val + 1) := by rw [mul_add]; omega
+      _ ≤ 2 ^ (lv0Of z).lanes * 2 ^ (lv0Of z).cols := Nat.mul_le_mul_left _ h2
+  rw [Nat.add_comm (col.val * _), Nat.mul_comm col.val]
+  exact FlockComplete.wordOf_packed tr _ hz hy (by omega)
+
+/-- **A `--zk` table's level-0 row at tree position `p` is the masked prover's**: `encodeRowsZk`'s row `p`, at every
+coin vector, where the lanes are `g`'s words and the base's lane paddings, extra lanes and their paddings `lanePad`'s and
+`extra`'s at the executable's indices. -/
+theorem row0_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st)
+    (c : Composed.CoinsZK (tabOf P z).Rest)
+    (w : Model.Witness (tabOf P z).S.m)
+    (b : ZkView.Base (tabOf P z).z (tabOf P z).Hi)
+    {g : Array _root_.Flock.F128} {extra lanePad : ℕ → ℕ → _root_.Flock.F128}
+    (hl : ∀ l col, ((tabOf P z).T c).lanes w b.1 l col =
+      fOf g[col.val * 2 ^ (lv0Of z).lanes + l.val]!)
+    (hp : ∀ l k, b.2.1.1 l k = fOf (lanePad l.val k.val))
+    (he : ∀ (r i : Fin 2) col, b.2.1.2.1 r i col = fOf (extra (2 * r.val + i.val) col.val))
+    (hep : ∀ (r i : Fin 2) k, b.2.1.2.2 r i k = fOf (lanePad (2 ^ (lv0Of z).lanes + (2 * r.val + i.val)) k.val))
+    (p : Fin ((tabOf P z).z.nS + (tabOf P z).z.nU)) :
+    ZkView.row0 (((tabOf P z).T c).col0At w b p) =
+      (FlockComplete.encodeRowsZk (lv0Of z) z.tPad g extra lanePad)[p.val]! := by
+  obtain ⟨hnL, hL, htp, ht, hd, -⟩ := tabC_z_any P z
+  obtain ⟨hs1, hs2, hcols⟩ := tabSizes_any z
+  rw [Composed.coinedOf_col0At P z.table st c hs1 hs2 w b p, hcols]
+  refine FlockComplete.row0_eq_encodeRowsZk (lv0Of z) _ _ _ _ (by rw [← hd]; exact p.isLt) hnL hL htp ht _
+    (fun l => ?_) (fun r i => ?_)
+  · simp only [Composed.colAt, hl, hp]
+  · simp only [Composed.colAt, he, hep]
+
 /-- **Table `j`'s lanes at a layout's tape are the executable's packed table**: lane `l`'s column `c` is word
 `c·2^lanes + l` of `tablesP` at the traces of the witness with its mask slots the tape's (`zOf_ofLayout`). -/
 theorem lanes_tabC (P : Composed.LigProver) (L : TapeLayout P)
@@ -560,30 +658,15 @@ theorem lanes_tabC (P : Composed.LigProver) (L : TapeLayout P)
       fOf ((FlockComplete.tablesP (FlockDeploy.tabsOf (stsOf x)) (FlockComplete.ZkTables.traces (stsOf x)
         (FlockComplete.ZkTables.maskWOf x w ((TapePlan.ofLayout L z).tapeZk t).mask)))[j.val]!)[col.val *
           2 ^ (lv0 x j).lanes + l.val]! := by
-  obtain ⟨hnL, hL, -, -, -, hm⟩ := tabC_z P x j
   have hj := lt_of_jOf j
-  rw [show ((tabC P x j).T c).lanes = fun w u l col =>
-      Composed.wordOf (Composed.zWith (stAt x j) w u) (l.val + (tabC P x j).z.nL * col.val) from
-    Composed.coinedOf_lanes P (zkTab x j).table (stAt x j) c]
-  show Composed.wordOf (Composed.zWith (stAt x j) (wtOf P x w j) (((TapePlan.ofLayout L z).tape x t).1 j).1)
-    (l.val + (tabC P x j).z.nL * col.val) = _
-  rw [← zOf_ofLayout L z x t w j,
-    show (tabC P x j).z.nL * col.val = 2 ^ (lv0 x j).lanes * col.val by rw [hnL]]
-  have hy : l.val + 2 ^ (lv0 x j).lanes * col.val < 2 ^ ((tabC P x j).S.m - 7) := by
-    have h1 : l.val < 2 ^ (lv0 x j).lanes := lt_of_lt_of_eq l.isLt hnL
-    have h2 : col.val < 2 ^ (lv0 x j).cols := lt_of_lt_of_eq col.isLt hL
-    rw [← hm, show (lv0 x j).lanes + (lv0 x j).cols + 7 - 7 = (lv0 x j).lanes + (lv0 x j).cols by omega, pow_add]
-    calc l.val + 2 ^ (lv0 x j).lanes * col.val < 2 ^ (lv0 x j).lanes * (col.val + 1) := by rw [mul_add]; omega
-      _ ≤ 2 ^ (lv0 x j).lanes * 2 ^ (lv0 x j).cols := Nat.mul_le_mul_left _ h2
-  rw [FlockComplete.wordOf_packed (M := (tabC P x j).S.m) _ (Flock.Readable.zOf (stsOf x).size
-    (FlockComplete.ZkTables.maskWOf x w ((TapePlan.ofLayout L z).tapeZk t).mask) j.val (tabC P x j).S.m)
-    (fun a => FlockComplete.zOf_traces (stsOf x) _ hj a) hy (by omega)]
   rw [FlockComplete.tablesP, FlockSoundness.Refine.getElem!_range_map _ (by simpa [FlockDeploy.tabsOf] using hj)]
   have e : (FlockDeploy.tabsOf (stsOf x))[j.val]!.m = (tabC P x j).S.m := by
     rw [getElem!_pos _ _ (by simpa [FlockDeploy.tabsOf] using hj)]
     simp [FlockDeploy.tabsOf, _root_.Flock.Setup.ofCircuit]
     rfl
-  rw [e, Nat.add_comm, Nat.mul_comm]
+  rw [e]
+  exact lanes_any P (zkTab x j) c _ _ _ (fun a => (congrFun (zOf_ofLayout L z x t w j) a).symm.trans
+    (FlockComplete.zOf_traces (stsOf x) _ hj a)) l col
 
 /-- **Table `j`'s level-0 leaf at tree position `p` is the masked prover's**: at a layout agreeing at round `0`, the
 executable's leaf of the cut's view (`exeOf`) is `hm96-sha512/v1`'s leaf of `encodeRowsZk`'s row `p` under the tape's
@@ -599,23 +682,11 @@ theorem exeOf_inl (P : Composed.LigProver) (L : TapeLayout P)
           ((FlockComplete.tablesP (FlockDeploy.tabsOf (stsOf x)) (FlockComplete.ZkTables.traces (stsOf x)
             (FlockComplete.ZkTables.maskWOf x w ((TapePlan.ofLayout L z).tapeZk t).mask)))[j.val]!)
           ((z t).extra j.val) ((z t).lanePad j.val))[p.val]!
-        (FlockComplete.fitBytes 192 ((z t).toTape.salt j.val 0 0 p.val)) := by
-  obtain ⟨hnL, hL, htp, ht, hd, -⟩ := tabC_z P x j
-  show _root_.Flock.MerkleScheme.hm96Sha512.leaf (ZkView.row0 (((tabC P x j).T (cz j)).col0At (wtOf P x w j)
-      (((TapePlan.ofLayout L z).tape x t).1 j) p)) (ZkView.saltBytes (((TapePlan.ofLayout L z).tape x t).2.1 ⟨j, .inl p⟩)) = _
-  rw [col0At_tabC, hA.salt x t j p]
-  congr 1
-  refine FlockComplete.row0_eq_encodeRowsZk (lv0 x j) _ _ _ _ (by rw [← hd]; exact p.isLt) hnL hL htp ht _
-    (fun l => ?_) (fun r i => ?_)
-  · show ∑ c, ((tabC P x j).T (cz j)).lanes (wtOf P x w j) (((TapePlan.ofLayout L z).tape x t).1 j).1 l c *
-        Composed.eAt (lv0 x j).cols p.val c +
-      ∑ k, (((TapePlan.ofLayout L z).tape x t).1 j).2.1.1 l k * Composed.gAt (lv0 x j).cols p.val k = _
-    simp only [lanes_tabC]
-    exact congrArg (_ + ·) (Finset.sum_congr rfl fun k _ => congrArg (· * _) (hA.pad x t j l k))
-  · show ∑ c, (((TapePlan.ofLayout L z).tape x t).1 j).2.1.2.1 r i c * Composed.eAt (lv0 x j).cols p.val c +
-      ∑ k, (((TapePlan.ofLayout L z).tape x t).1 j).2.1.2.2 r i k * Composed.gAt (lv0 x j).cols p.val k = _
-    exact congrArg₂ (· + ·) (Finset.sum_congr rfl fun c _ => congrArg (· * _) (hA.ext x t j r i c))
-      (Finset.sum_congr rfl fun k _ => congrArg (· * _) (hA.extPad x t j r i k))
+        (FlockComplete.fitBytes 192 ((z t).toTape.salt j.val 0 0 p.val)) :=
+  congrArg₂ _root_.Flock.MerkleScheme.hm96Sha512.leaf
+    (row0_any P (zkTab x j) (cz j) (wtOf P x w j) (((TapePlan.ofLayout L z).tape x t).1 j)
+      (lanes_tabC P L z w t j (cz j)) (hA.pad x t j) (hA.ext x t j) (hA.extPad x t j) p)
+    (hA.salt x t j p)
 
 /-- **Every `--zk` table's schedule at a live statement**: `schedsPZk` returns, table `j`'s the `ZkTab`'s. -/
 theorem schedsPZk_live {x : Msg} (hx : Live x) :
