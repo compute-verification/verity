@@ -18,6 +18,7 @@ MATHLIB = "ours is built without Mathlib, which the deployed file imports"
 HEAVY = "the deployed file imports far more than ours: "
 OTHERS = "one name for two definitions: "
 DEPLOYED = {
+    "Verity.Constructions.Network.getElem?_flatMap_range": HEAVY + "SPOT's bit sampling, the slowest module of the deployed build",
     "Verity.Flock.Argument.Prover.tabulated": MATHLIB,
     "Verity.Flock.Argument.Prover.coinOf": MATHLIB,
     "Verity.Flock.Argument.bind_ok": MATHLIB,
