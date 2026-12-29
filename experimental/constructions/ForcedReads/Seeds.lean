@@ -4,8 +4,7 @@ import constructions.ForcedReads.Device
     named. The device may call H at any seed. A call at a seed no named read has is answered by H0;
     if a read not yet named turns out to have that seed (`early`), the execution's H is not one
     function. Such executions, and those in which two reads share a seed (`clash`), are few (COUNTs
-    over the seeds), and on every other execution each answer the device got is the value of the one
-    function the verifier checks with (`answers_are_hashOf`, ONE execution). -/
+    over the seeds). -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -193,42 +192,6 @@ section
 variable {N n R Z Q D k Load space b : Nat}
 variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D)
   (events : List Event) (slots : 0 < N*n)
-
-/-- **H answered as one function.** On an execution whose seeds are distinct and on which the device
-    made no early call, every answer it got from H is the value of `hashOf`, the function the verifier
-    checks with. ONE execution; no assumption. -/
-theorem answers_are_hashOf (distinct : Function.Injective z) (x : Oracles (N*n) Q R D)
-    (none : early z (dev.ends z H0 events slots x) = false) :
-    ∀ e ∈ (dev.ends z H0 events slots x).hashed, e.2 = hashOf dev z H0 events slots x e.1.2 := by
-  intro e m
-  rcases hashed_from _ _ _ _ dev.steps {} e m with m | ⟨pre,c,rest,sent,rfl⟩
-  · simp at m
-  unfold hashAt hashOf
-  cases hr : resolve (posOf events) z pre c.1 with
-  | none =>
-    cases hf : (List.finRange R).find? (fun i => z i == c.1) with
-    | none => rfl
-    | some i =>
-      exfalso
-      have : early z (dev.ends z H0 events slots x) = true := List.any_eq_true.mpr ⟨i,List.mem_finRange i,
-        List.any_eq_true.mpr ⟨(Option.none,c),List.mem_map.mpr ⟨_,m,by simp [hashAt,hr]⟩,
-          by simpa using List.find?_some hf⟩⟩
-      rw [none] at this; cases this
-  | some i =>
-    obtain ⟨named,eq⟩ := resolve_some hr
-    have first : (List.finRange R).find? (fun i' => z i' == c.1) = some i := by
-      cases f : (List.finRange R).find? (fun i' => z i' == c.1) with
-      | none => exact absurd (by simp [eq]) (List.find?_eq_none.mp f i (List.mem_finRange i))
-      | some i' =>
-        have := List.find?_some f
-        rw [distinct ((beq_iff_eq.mp this).trans eq.symm)]
-    have slot : (dev.ends z H0 events slots x).slot (posOf events) (slotOf events slots) i =
-        slotOf events slots i (pre.getD (posOf events i) 0) := by
-      unfold Had.slot
-      show slotOf events slots i ((dev.ends z H0 events slots x).sent.getD _ 0) = _
-      rw [show (dev.ends z H0 events slots x).sent = pre ++ rest from sent,List.getD_eq_getElem?_getD,
-        List.getD_eq_getElem?_getD,List.getElem?_append_left named]
-    simp only [first,slot]
 
 end
 

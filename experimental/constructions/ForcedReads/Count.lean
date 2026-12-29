@@ -185,7 +185,7 @@ def defined (known : Fin n → Option (Fin q)) : Nat := (List.finRange n).countP
 /-- **A family whole on some slots** (`credit`): the memories that agree with words fixed at m of
     those slots are at most a share q^-m of the family. The idealized codec: under each of those keys
     the encoding of a block's data is a uniform word, independent of the other slots' words
-    (`whole_tables`, `whole_fixed`). -/
+    (`whole_fixed`). -/
 def Whole (credit : Fin n → Bool) (family : List (Fin n → Fin q)) : Prop :=
   ∀ known, (∀ s, credit s = false → known s = none) → family.countP (agrees known) * q^(defined known) ≤ family.length
 
@@ -226,10 +226,6 @@ theorem count_agrees : ∀ (n q : Nat) (known : Fin n → Option (Fin q)),
           (List.countP_pos_iff.mpr ⟨w,List.mem_finRange w,by simp⟩)
       simp only [Option.isSome_some,↓reduceIte,Nat.pow_add,Nat.pow_one,one]
       rw [Nat.mul_one,← ih]; ac_rfl
-
-/-- **Every sequence of n words is a family whole on every slot.** -/
-theorem whole_tables (n q : Nat) (credit : Fin n → Bool) : Whole credit (tables n q) := fun known _ => by
-  rw [count_agrees,length_tables]; exact Nat.le_refl _
 
 private theorem count_parts {A : Type} (p p1 p2 : A → Bool) (or : ∀ a, p a = (p1 a || p2 a))
     (not : ∀ a, p1 a = true → p2 a = false) : ∀ l : List A, l.countP p = l.countP p1 + l.countP p2

@@ -2,8 +2,7 @@ import constructions.ForcedReads.Headline
 import constructions.ForcedReads.Writers
 
 /-! The headline's hypotheses read off the run of passes: each pass's device is `Causal` for every
-    history (`history_causal`), the seed hypothesis of `answers_are_hashRun` is no call before
-    (`later_of_calledBefore`), and no pass's events begin with a read when the run's do not
+    history (`history_causal`), no pass's events begin with a read when the run's do not
     (`upTo_starts`), and each pass's device is `Timed` (`timed_of_run`). ONE execution, or one pair. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
@@ -83,26 +82,6 @@ theorem history_causal
       have := hard ((h ++ [y]).take p)
       rwa [List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at this)
     (writer _) reads room (upTo_starts starts) at_
-
-/-- **`answers_are_hashRun`'s seed hypothesis is no call before.** If no later pass of an execution
-    has a seed at which the device of an earlier pass called H (`calledBefore` false), then no later
-    pass's read has a seed pass p's device called H at. ONE execution; no assumption. -/
-theorem later_of_calledBefore (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) {p : Nat}
-    {st : Stage N n R Z Q D k Load space b} (at_ : (stagesOf dev reveal ys)[p]? = some st)
-    (none : ∀ (q : Nat) (lq : q < ys.length), p < q → calledBefore events dev H0 slots (ys.take q) M ys[q] = false) :
-    ∀ q st', p < q → (stagesOf dev reveal ys)[q]? = some st' → ∀ j,
-      ∀ e ∈ (st.dev.ends st.z H0 (upTo events p) slots (M,st.v)).hashed, st'.z j ≠ e.1.2.1 := by
-  obtain ⟨lp,rfl⟩ := stagesOf_at dev reveal at_
-  intro q st' pq hq j e m eq
-  obtain ⟨lq,rfl⟩ := stagesOf_at dev reveal hq
-  have no := none q lq pq
-  simp only [calledBefore,List.any_eq_false,List.contains_eq_mem,decide_eq_true_eq] at no
-  refine no j (List.mem_finRange j) ?_
-  simp only [seedsCalled,List.mem_flatMap,List.mem_range,List.length_take]
-  refine ⟨p,by omega,?_⟩
-  have hp : (ys.take q)[p]? = some ys[p] := by rw [List.getElem?_take_of_lt pq]; exact List.getElem?_eq_getElem lp
-  rw [hp,List.take_take,Nat.min_eq_left (Nat.le_of_lt pq)]
-  exact List.mem_map.mpr ⟨e,m,eq.symm⟩
 
 /-- **The run's writer is `Timed`.** ONE execution: a write is the writer's when it is of an earlier
     pass, which the events say. -/
