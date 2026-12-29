@@ -19,6 +19,7 @@ namespace FlockArgument.Direct
 open Flock Transcript
 open FlockComplete
 open Verity.Local (steps)
+open FlockSoundness.Refine (bind_run)
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Prover (Channel)
 open Verity.Flock.Argument.Verifier (Variant sumcheckClaims ligeritoOf settle settleCheck levelZero demand Lanes lvl
@@ -30,7 +31,7 @@ theorem run_bind_ok {α β : Type} {x : TM α} {f : α → TM β} {u : Transcrip
     (h : (x >>= f) u = .ok r) : ∃ a u', x u = .ok (a, u') ∧ f a u' = .ok r := by
   cases e : x u with
   | error _ => rw [run_bind_error e] at h; cases h
-  | ok p => exact ⟨p.1, p.2, rfl, by rwa [run_bind e] at h⟩
+  | ok p => exact ⟨p.1, p.2, rfl, by rwa [bind_run e] at h⟩
 
 /-- **Where the verifier's opening returns, its final check accepts** at the state its run up to the check reached: the
 check is pure. -/
@@ -44,7 +45,7 @@ theorem settle_of_opening {hide : Option Zk.Level0} {ms : MerkleScheme} {sch : _
     unfold Verifier.opening openingTo
     rw [body_eq]
     simp only [StateT.run_bind, map_eq_pure_bind, bind_assoc]
-  rw [e, run_bind hto] at h
+  rw [e, bind_run hto] at h
   obtain ⟨a, u', h, -⟩ := run_bind_ok h
   rw [Verifier.settle_eq] at h ⊢
   refine ⟨levelZero T P x.1.1 x.2, ?_⟩

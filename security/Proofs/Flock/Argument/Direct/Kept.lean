@@ -16,6 +16,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open FlockSoundness.Refine (bind_run)
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Verifier (openingInit firstSample laneRound levelRound nextLevel queries batch
   batchLast drawCoins drawQueries demand blind finalWord fourLanes Lanes Queries)
@@ -45,7 +46,7 @@ theorem KeepsAt.bind {st : LState} {x : LM α} {f : α → LM β} (hx : KeepsAt 
       rw [e]; rfl] at h
     cases h
   | ok p =>
-    rw [run_bind e] at h
+    rw [bind_run e] at h
     exact (hx u p e).trans (hf u p.1.1 p.1.2 p.2 e _ _ h)
 
 theorem Keeps.bind {x : LM α} {f : α → LM β} (hx : Keeps x) (hf : ∀ a, Keeps (f a)) : Keeps (x >>= f) :=
@@ -63,7 +64,7 @@ theorem keeps_lift (y : TM α) : Keeps (Flock.lift y) := by
   | ok p =>
     rw [show (Flock.lift y).run st u = .ok ((p.1, st), p.2) by
       show (do let a ← y; Pure.pure (a, st)) u = _
-      rw [run_bind e]; rfl] at h
+      rw [bind_run e]; rfl] at h
     cases h
     exact List.prefix_refl _
 

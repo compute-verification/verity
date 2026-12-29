@@ -1,3 +1,4 @@
+import Proofs.Flock.Soundness.Refine.OpeningConverse
 import Proofs.Properties.Flock.Decoder.Basic
 import evidence.Constructions.Flock.Prover.Reduce
 
@@ -17,6 +18,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open FlockSoundness.Refine (bind_run)
 open InferenceOnlyVerifier.Properties.SecurityProofs.BodiesOk (getElem!_push_lt getElem!_push_eq)
 
 /-- The verifier's view of the prover's transcript `t`, on the recorded rounds `R`. -/
@@ -49,12 +51,6 @@ section Pairing
 
 variable {α β : Type}
 
-theorem run_bind {x : TM α} {f : α → TM β} {u u' : Transcript} {a : α} (h : x u = .ok (a, u')) :
-    (x >>= f) u = f a u' := by
-  show (do let (a, s) ← x u; f a s) = _
-  rw [h]
-  rfl
-
 theorem Mirrors.pure (v : α) (s : Transcript) : Mirrors (pure v) s v s :=
   fun hs => ⟨List.prefix_refl _, hs, fun _ _ => rfl⟩
 
@@ -63,7 +59,7 @@ theorem Mirrors.bind {y : TM α} {g : α → TM β} {s t u : Transcript} {a : α
   intro hs
   obtain ⟨p₁, st, r₁⟩ := h₁ hs
   obtain ⟨p₂, su, r₂⟩ := h₂ st
-  exact ⟨p₁.trans p₂, su, fun R hR => by rw [run_bind (r₁ R (hR.of_prefix p₂)), r₂ R hR]⟩
+  exact ⟨p₁.trans p₂, su, fun R hR => by rw [bind_run (r₁ R (hR.of_prefix p₂)), r₂ R hR]⟩
 
 /-- A verifier step that reads no round and returns. -/
 theorem Mirrors.lift {x : V α} {g : α → TM β} {s t : Transcript} {a : α} {b : β} (hx : x = .ok a)

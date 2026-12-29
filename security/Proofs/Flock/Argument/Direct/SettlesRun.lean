@@ -94,11 +94,11 @@ theorem plain_settles (B : Built s t) {w : Claims.Flock.Wit} (hw : Traced t w) (
       (flat (honestProof s t w ρ ω r).cap) (honestProof s t w ρ ω r).zerocheck >>= fun zc => do
         let lc ← _root_.Flock.lincheck (_root_.Flock.Setup.ofCircuit t).fold zc (honestProof s t w ρ ω r).lincheck
         return (zc, lc)) (_root_.Flock.Transcript.init t'.rounds (s.spec.domain s.spec.tables[0]! r).toUTF8) = _
-    rw [run_bind hz', run_bind hl']
+    rw [bind_run hz', bind_run hl']
     rfl
   change Verifier.sumchecks Verifier.clear (Verifier.plainReducing (_root_.Flock.Setup.ofCircuit t)) none
     (honestProof s t w ρ ω r) _ = _ at h₁
-  rw [FlockArgument.plain_sumchecks, map_eq_pure_bind, run_bind h₁] at hd
+  rw [FlockArgument.plain_sumchecks, map_eq_pure_bind, bind_run h₁] at hd
   obtain ⟨hred, rfl⟩ := Prod.mk.inj (Except.ok.inj hd)
   have hcl : sumcheckClaims Verifier.plain (_root_.Flock.Setup.ofCircuit t) (honestProof s t w ρ ω r) red ++
       honestExtras s t ω = claimsOf s t w ρ ω r := by

@@ -25,6 +25,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open FlockSoundness.Refine (bind_run)
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Prover (Channel Talk Sent OM Commit)
 open Verity.Flock.Argument.Verifier (Variant sumcheckClaims ligeritoOf openingStart openingInit settle Lanes
@@ -78,7 +79,7 @@ theorem settle_record {sch : _root_.Flock.Schedule} {T : F128} {P : LigeritoProo
     rw [run_bind_error e₁] at h'
     cases h'
   | ok q =>
-    rw [run_bind e₁] at h'
+    rw [bind_run e₁] at h'
     have := (Prod.mk.inj (Prod.mk.inj (Except.ok.inj h')).1).1
     exact this.symm
 

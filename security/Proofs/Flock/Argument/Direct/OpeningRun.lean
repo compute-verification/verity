@@ -26,6 +26,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open FlockSoundness.Refine (bind_run)
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Prover (Sent OM Front Standing)
 
@@ -1024,7 +1025,7 @@ theorem first_kept (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.F
     (h₁ : (firstSample p sch.n).run st u = .ok (((), st₁), u₁)) (h : (openingPre hide ms sch cap p).run st u = .ok r) :
     st₁.oods.toList <+: r.1.2.oods.toList := by
   unfold openingPre at h
-  rw [StateT.run_bind, run_bind h₁] at h
+  rw [StateT.run_bind, bind_run h₁] at h
   refine ((keeps_steps _ (fun _ _ => keeps_laneRound p _ _ _) _ _).bind fun _ => (keeps_nextLevel p _ _ _).bind fun _ =>
     (keeps_queries p _ _ _ _ _ _ _).bind fun _ => (keeps_batch p _ _ _ _).bind fun _ =>
     (keeps_steps _ (fun _ _ => keeps_levelRound p _ _ _ _) _ _).bind fun _ => keeps_pure _) st₁ u₁ r h
