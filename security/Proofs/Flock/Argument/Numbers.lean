@@ -199,9 +199,8 @@ theorem Premises.knowledge_sound_25
 /-- **`sound_of_setting_numbered` as a number.** For a setting `Session.setting` builds at the plain tag class, whose
 statement is at `m = 25` in range (`At25`, decidable): Core's run is accepted on a statement with no witness
 with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision probability of the
-named finders at the strategy the prover gives. The finders' hash budgets are not modelled; under
-`SHA512CRStrict` at a budget `q` for each, `κ = q²/2^513` (`PlainTable.FindersBelow.of_CR`). Stated on the numbered
-run only. -/
+named finders at the strategy the prover gives. The finders' hash budgets are not modelled, so no value of `κ`
+is derived here from an assumption on SHA-512. Stated on the numbered run only. -/
 theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
