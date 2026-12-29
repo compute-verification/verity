@@ -17,7 +17,7 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 The run is P declared passes of Core's graph (`passGraph`), each closed by its own sample coin, which
 opens t of its R reads. A write carries one block: a word below Q, the codec's domain.
 
-In Core's design. Computation: a block's data B (`Plan.data`). Construction: `Codec.encode`, whose additional
+In Core's design. Computation: a block's data B (`Witness.data`). Construction: `Codec.encode`, whose additional
 values T are the encodings E; `y = f x` is the codec's law `Codec.decode_encode`, that E decodes to B, proved
 of the toy codec. Response: a digest of T, H(s, E) a read, with openings of the sampled reads' data, salt and
 encoding. Handoff: no `Matches` theorem; missing is that a right digest puts E's bits on the prover's wires,
@@ -62,14 +62,14 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
   - primitive idealized, the codec: a uniform permutation per key; decode calls answered with data
     are of at most Y pairs in use (`decodable`, `opened`), others by `away`; error (R+1)·(Y+1)·2^-s;
   - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass;
-  - break returned; bounded by the finder's success κ: the executions on which `runCollision` returns a
-    collision of the commitment opened (`opensCollision` at a pass, `openings` at two openings of a read,
+  - break returned; bounded by the finder's success κ: the executions on which `findBreak` returns a
+    collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
-- COMPLETENESS (`honest_accepted`), ONE execution, every size: the honest prover, which loads each block
+- COMPLETENESS (`complete`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
-- SATISFIABLE (`rules_hold`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
+- SATISFIABLE (`satisfiable`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
   its error exceeds one, so no security is read from it. ONE execution by kernel evaluation: the honest
   device's run is accepted and not short (`honest_run`); one that loads nothing is refused (`short_refused`).
 - Not established: a bound for a concrete codec or H (`Region`, `Search` in `Open.lean`).

@@ -167,9 +167,9 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
     intro r hr sess stream hf hrd hp hrt
     rw [← hOf_sha512] at hrd ⊢
     rcases (show r = 0 ∨ r = 1 by omega) with rfl | rfl
-    · exact rep_accepts h64 hT (hin 0) hx' (by omega) (by rw [hl0]; unfold repAt; omega)
+    · exact rep_accepts hT (hin 0) hx' (by omega)
         (by rw [hl0]; exact hco 0 (by omega)) rfl hgo0 hf hrd hp hrt
-    · exact rep_accepts h64 hT (hin 1) hx' (by omega) (by rw [hl1]; unfold repAt; omega)
+    · exact rep_accepts hT (hin 1) hx' (by omega)
         (by rw [hl1]; exact hco 1 (by omega)) rfl hgo1 hf hrd hp hrt
   have hbytes : ∀ r < 2, FlockSoundness.Refine.AllRetained
       ((if r = 0 then t₀.rounds else t₁.rounds).map (roundRec s.spec _root_.Flock.Sha512.hash)) := by

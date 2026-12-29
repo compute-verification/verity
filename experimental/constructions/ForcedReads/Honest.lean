@@ -14,7 +14,7 @@ def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
   | .plan _ => none
 
 /-- The honest prover: it answers from the messages of its latest turn. -/
-def honest (S : Scheme) (events : List Event) (plan : Plan) : Strategy :=
+def honest (S : Scheme) (events : List Event) (plan : Witness) : Strategy :=
   answering (widthAt (widths S.widths events)) (honestReply S plan events · {})
 
 /-- The verdict of a prover's run under the given coins. -/
@@ -22,7 +22,7 @@ def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat
   outcome σ "prover" (coins ω) [] (graph S events "prover" "verifier")
 
 /-- The honest prover over passes. -/
-def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Plan) : Strategy :=
+def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Witness) : Strategy :=
   answering (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
 
 /-- The verdict of a prover's run of passes under the given coins. -/
@@ -37,7 +37,7 @@ def scheme : Scheme := ⟨sloth 2,hash,commit,fun coin n => if n = 0 then [] els
 /-- Two blocks written, one re-keyed, three reads. -/
 def events : List Event := [.write 0,.write 1,.read,.rekey 0,.read,.read]
 
-def plan : Plan := ⟨fun k => 1000 + 77 * k,fun k => 5 + k,fun t => t % 2⟩
+def plan : Witness := ⟨fun k => 1000 + 77 * k,fun k => 5 + k,fun t => t % 2⟩
 
 -- An honest run is accepted.
 #guard verdict scheme events (honest scheme events plan) Toy.coin = some [true]

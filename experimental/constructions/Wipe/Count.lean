@@ -84,7 +84,7 @@ def worlds (zs : List Z) (N b : Nat) : List (Z × List Message) := product zs (l
     z and it answers more than g labels after h are at most (sets of g + 1 indices, at most 2^(N−1))·(states)·
     (tables of N − g − 1 labels). -/
 theorem many (zs : List Z) (unique : zs.Nodup) (kept : List K) (N b g : Nat) (c h : List Nat) :
-    hits (worlds zs N b) (fun w => V.fill w.1 w.2 ∈ kept ∧ V.Keeps w.1 w.2 c ∧ g < (right V w.1 w.2 N h).length) ≤
+    hits (worlds zs N b) (fun w => V.fill w.1 w.2 ∈ kept ∧ V.Recovers w.1 w.2 c ∧ g < (right V w.1 w.2 N h).length) ≤
       2^(N-1) * (kept.length * (2^b)^(N - (g+1))) := by
   have table : ∀ w ∈ worlds zs N b, w.2.length = N ∧ ∀ l ∈ w.2, l ∈ seqs [false, true] b := by
     intro w mem
@@ -94,7 +94,7 @@ theorem many (zs : List Z) (unique : zs.Nodup) (kept : List K) (N b g : Nat) (c 
   have nodup : (worlds zs N b).Nodup := nodup_product Prod.mk (fun _ _ _ _ e => Prod.mk.inj e)
     (nodup_seqs (nodup_seqs (by decide) b) N) unique
   refine Nat.le_trans (hits.mono _ (b := fun w => ∃ T ∈ (subs (List.range N)).filter fun s => s.length == g+1, V.fill w.1 w.2 ∈ kept ∧
-    V.Keeps w.1 w.2 c ∧ ∀ i ∈ T, some (V.answer (V.fill w.1 w.2) h i) = w.2[i]?) fun w e => ?_) ?_
+    V.Recovers w.1 w.2 c ∧ ∀ i ∈ T, some (V.answer (V.fill w.1 w.2) h i) = w.2[i]?) fun w e => ?_) ?_
   · refine ⟨(right V w.1 w.2 N h).take (g+1),List.mem_filter.mpr
       ⟨mem_subs.mpr ((List.take_sublist _ _).trans List.filter_sublist),by
         rw [List.length_take,beq_iff_eq]; exact Nat.min_eq_left e.2.2⟩,e.1,e.2.1,fun i mem => ?_⟩
@@ -167,14 +167,14 @@ theorem length_runs (zs : List Z) (N k b : Nat) : (runs zs N k b).length = zs.le
     (prior contents)·(tables)·g^k, the reads that all land among g labels, plus
     k·N^k·2^(N−1)·#kept·(tables of N − g − 1 labels), a set of g + 1 labels answered at some read. -/
 theorem erasure_count (zs : List Z) (unique : zs.Nodup) (kept : List K) (N k b g : Nat) :
-    hits (runs zs N k b) (fun w => V.fill w.1.1 w.2 ∈ kept ∧ V.Accepted w.1.1 w.2 w.1.2 ∧ V.Keeps w.1.1 w.2 w.1.2) ≤
+    hits (runs zs N k b) (fun w => V.fill w.1.1 w.2 ∈ kept ∧ V.Accepted w.1.1 w.2 w.1.2 ∧ V.Recovers w.1.1 w.2 w.1.2) ≤
       zs.length * ((2^b)^N * g^k) + k * (N^k * (2^(N-1) * (kept.length * (2^b)^(N - (g+1))))) := by
   classical
   let few : Z → List Message → List Nat → List Nat := fun z L h =>
     if (right V z L N h).length ≤ g then right V z L N h else []
   rw [hits.restrict]
   refine Nat.le_trans (hits.split _ (b := fun w => ∀ (j i : Nat), w.1.2[j]? = some i → i ∈ few w.1.1 w.2 (w.1.2.take j))
-    (c := fun w => ∃ j ∈ List.range k, V.fill w.1.1 w.2 ∈ kept ∧ V.Keeps w.1.1 w.2 w.1.2 ∧ g < (right V w.1.1 w.2 N (w.1.2.take j)).length)
+    (c := fun w => ∃ j ∈ List.range k, V.fill w.1.1 w.2 ∈ kept ∧ V.Recovers w.1.1 w.2 w.1.2 ∧ g < (right V w.1.1 w.2 N (w.1.2.take j)).length)
     fun w e => ?_) (Nat.add_le_add ?_ ?_)
   · obtain ⟨mem,held,acc,keeps⟩ := e
     obtain ⟨-,⟨len,lt⟩,-⟩ := mem_runs mem

@@ -49,33 +49,33 @@ variable [DecidableEq T]
 
 /-- **The finder of the log's break**: the first text of one log and text of the other that differ and
     have one digest, as a collision of the hash, or none. -/
-def collision (R : Scheme E S T H) (log log' : List E) : Option (HashCollision R.hash) :=
+def findBreak (R : Scheme E S T H) (log log' : List E) : Option (HashCollision R.hash) :=
   HashCollision.find R.hash (hashed R log) (hashed R log')
 
 /-- Two texts of the two logs that differ and have one digest make the finder return a break. -/
-theorem collision_isSome {log log' : List E} {x y : T} (hx : x ∈ hashed R log) (hy : y ∈ hashed R log')
-    (ne : x ≠ y) (eq : R.hash x = R.hash y) : (collision R log log').isSome = true :=
+theorem findBreak_isSome {log log' : List E} {x y : T} (hx : x ∈ hashed R log) (hy : y ∈ hashed R log')
+    (ne : x ≠ y) (eq : R.hash x = R.hash y) : (findBreak R log log').isSome = true :=
   HashCollision.find_isSome hx hy ne eq
 
 /-- The break the finder returns is of a text of each log. -/
-theorem collision_mem {log log' : List E} {c : HashCollision R.hash} (h : collision R log log' = some c) :
+theorem findBreak_mem {log log' : List E} {c : HashCollision R.hash} (h : findBreak R log log' = some c) :
     c.left ∈ hashed R log ∧ c.right ∈ hashed R log' := HashCollision.find_mem h
 
 private theorem last (l : List E) : l = [] ∨ ∃ p e, l = p ++ [e] := by
   simpa only [List.concat_eq_append] using List.eq_nil_or_concat l
 
-private theorem collision_grow {p p' : List E} (e e' : E) (h : (collision R p p').isSome = true) :
-    (collision R (p ++ [e]) (p' ++ [e'])).isSome = true := by
+private theorem findBreak_grow {p p' : List E} (e e' : E) (h : (findBreak R p p').isSome = true) :
+    (findBreak R (p ++ [e]) (p' ++ [e'])).isSome = true := by
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
-  obtain ⟨hl, hr⟩ := collision_mem hc
-  exact collision_isSome (by simp [hashed] at hl ⊢; rcases hl with h | h <;> simp [h])
+  obtain ⟨hl, hr⟩ := findBreak_mem hc
+  exact findBreak_isSome (by simp [hashed] at hl ⊢; rcases hl with h | h <;> simp [h])
     (by simp [hashed] at hr ⊢; rcases hr with h | h <;> simp [h]) c.differ c.same
 
 /-- **A head names one log.** ONE pair of logs, no assumption: two logs that fold to one head are the
-    same log, or the finder `collision` returns two different texts they hash with one digest. -/
+    same log, or the finder `findBreak` returns two different texts they hash with one digest. -/
 theorem head_binds {log log' : List E} {h : H} {s s' : S}
     (ok : fold R log = some (h, s)) (ok' : fold R log' = some (h, s')) :
-    log = log' ∨ (collision R log log').isSome = true := by
+    log = log' ∨ (findBreak R log log').isSome = true := by
   induction n : log.length generalizing log log' h s s' with
   | zero =>
     obtain rfl := List.eq_nil_of_length_eq_zero n
@@ -83,21 +83,21 @@ theorem head_binds {log log' : List E} {h : H} {s s' : S}
     rcases last log' with rfl | ⟨p', e', rfl⟩
     · exact .inl rfl
     · obtain ⟨_, _, _, _, _, _, eq⟩ := fold_concat.mp ok'
-      exact .inr (collision_isSome (by simp [hashed]) (by simp [hashed]) (R.genesis_ne e')
+      exact .inr (findBreak_isSome (by simp [hashed]) (by simp [hashed]) (R.genesis_ne e')
         (congrArg Prod.fst eq))
   | succ m ih =>
     obtain ⟨p, e, rfl⟩ := (last log).resolve_left fun e => by simp [e] at n
     obtain ⟨h₀, s₀, t, okp, prev, _, eq⟩ := fold_concat.mp ok
     obtain rfl : h = R.hash (R.text e) := congrArg Prod.fst eq
     rcases last log' with rfl | ⟨p', e', rfl⟩
-    · exact .inr (collision_isSome (by simp [hashed]) (by simp [hashed]) (R.genesis_ne e).symm
+    · exact .inr (findBreak_isSome (by simp [hashed]) (by simp [hashed]) (R.genesis_ne e).symm
         (congrArg Prod.fst (Option.some.inj ok'.symm)))
     · obtain ⟨h₁, s₁, t', okp', prev', _, eq'⟩ := fold_concat.mp ok'
       by_cases same : R.text e = R.text e'
       · obtain rfl := R.text_inj _ _ same
         obtain rfl : h₀ = h₁ := prev.symm.trans prev'
-        exact (ih okp okp' (by simpa using n)).imp (fun eq => by rw [eq]) (collision_grow e e)
-      · exact .inr (collision_isSome (by simp [hashed]) (by simp [hashed]) same
+        exact (ih okp okp' (by simpa using n)).imp (fun eq => by rw [eq]) (findBreak_grow e e)
+      · exact .inr (findBreak_isSome (by simp [hashed]) (by simp [hashed]) same
           (congrArg Prod.fst eq'))
 
 end Finder
@@ -138,10 +138,10 @@ theorem registeredAtSetup_of_message (table : Option (H × S) → X → V) (log 
 
 /-- **Core's `RegisteredAtSetup`, with the log's head as setup.** Over a family of runs whose logs
     fold, the table read off the folded state is fixed by the head. Hypotheses: `clean`, that the
-    finder `collision` returns no break between runs that share a head; and `reads`. -/
+    finder `findBreak` returns no break between runs that share a head; and `reads`. -/
 theorem registeredAtSetup [DecidableEq T] (table : S → X → V) {log : W → List E} {head : W → H} {state : W → S}
     (ok : ∀ w, fold R (log w) = some (head w, state w))
-    (clean : ∀ u v, head u = head v → collision R (log u) (log v) = none)
+    (clean : ∀ u v, head u = head v → findBreak R (log u) (log v) = none)
     (reads : ∀ w, one w → Registered (table (state w)) (ref w) (values w)) :
     RegisteredAtSetup head (fun w => table (state w)) one ref values := by
   refine ⟨fun u v same => ?_, reads⟩
@@ -154,7 +154,7 @@ theorem registeredAtSetup [DecidableEq T] (table : S → X → V) {log : W → L
     logs fold to one head, read one value. -/
 theorem agree [DecidableEq T] (table : S → X → V) {log : W → List E} {head : W → H} {state : W → S}
     (ok : ∀ w, fold R (log w) = some (head w, state w))
-    (clean : ∀ u v, head u = head v → collision R (log u) (log v) = none)
+    (clean : ∀ u v, head u = head v → findBreak R (log u) (log v) = none)
     (reads : ∀ w, one w → Registered (table (state w)) (ref w) (values w))
     {u v : W} (same : head u = head v) (hu : one u) (hv : one v) {g : Gate u} {h : Gate v} {i : X}
     (a : ref u g = some i) (b : ref v h = some i) : values u g = values v h :=

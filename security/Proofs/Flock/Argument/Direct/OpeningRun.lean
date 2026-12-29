@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Direct.Mirror
+import Proofs.Flock.Argument.Direct.Kept
 import evidence.Constructions.Flock.Prover.OpenAccepts
 import evidence.Constructions.Flock.Prover.OpenMasked
 
@@ -10,10 +10,12 @@ carries what it sent, the verifier's opening step `y`, from a state `st` whose c
 the prover's transcript and returns `v` at `st'`, whose counters are `s'`'s. Each step of the prover's opening is paired
 with the verifier's: a lane round (`lane_paired`), an out-of-domain sample (`sampled_paired`), a level's queries
 (`asked_paired`), each level (`level_paired`, `last_paired`), the opening from level 0's front (`openFrom_paired`) and level
-0's start (`begin_paired`; masked Flock's blinded last lane round, `blind_paired`).
+0's start (`begin_paired`, which also gives level 0's first sample; masked Flock's blinded last lane round,
+`blind_paired`).
 
 `opening_mirror`: for any start of level 0, the verifier's opening (`Verifier.opening`), run on the prover's rounds, reaches
-the state its final check reads, and accepts wherever that check accepts there. `plain_opening_mirror` and
+the state its final check reads (`openingTo`), and accepts wherever that check accepts there; the state keeps level 0's
+first sample (`first_kept`, by `Kept`). `plain_opening_mirror` and
 `masked_opening_mirror` are its instances on the prover's `opening` and `maskedOpening`.
 -/
 
@@ -112,6 +114,13 @@ theorem Paired.then {y : LM α} {g : α → LM β} {k k₁ k₂ : Kept} {st st�
     ∃ st₂, Paired (y >>= g) p k st b k₂ st₂ :=
   let ⟨st₂, h⟩ := h₂
   ⟨st₂, h₁.bind h⟩
+
+/-- `Paired.then`, carrying a fact about the state the rest reaches. -/
+theorem Paired.thenQ {y : LM α} {g : α → LM β} {k k₁ k₂ : Kept} {st st₁ : LState} {a : α} {b : β} {Q : LState → Prop}
+    (h₁ : Paired y p k st a k₁ st₁) (h₂ : ∃ st₂, Paired (g a) p k₁ st₁ b k₂ st₂ ∧ Q st₂) :
+    ∃ st₂, Paired (y >>= g) p k st b k₂ st₂ ∧ Q st₂ :=
+  let ⟨st₂, h, q⟩ := h₂
+  ⟨st₂, h₁.bind h, q⟩
 
 end Kept
 
@@ -926,7 +935,9 @@ theorem begin_paired (hide : Option Zk.Level0) (cover : Prover.Cover) (hco : cov
         absorbF T
         absorbBytes (cap.foldl (· ++ ·) ByteArray.empty)
         opensOf hide) s.transcript () sa.transcript ∧ sa = { s with transcript := sa.transcript } ∧
-      ∃ st', Paired (firstSample p sch.n) p (sa, K) (openingInit T) () (s', K) st' := by
+      s'.oods = s.oods.push r.2.2 ∧
+      ∃ st', Paired (firstSample p sch.n) p (sa, K) (openingInit T) () (s', K) st' ∧ st'.oods.size = 1 ∧
+        (st'.oods[0]!).beta = r.2.1 := by
   unfold begin_ at h
   obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
   clear h
@@ -954,16 +965,21 @@ theorem begin_paired (hide : Option Zk.Level0) (cover : Prover.Cover) (hco : cov
   have hb := drawOne_paired (p := p) ch K { openingInit T with ood := (openingInit T).ood + 1, cbn := 1 } h₈
   obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, h₉, k₉⟩ := go_bind_ok' k₈
   obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₉
-  refine ⟨{ s with transcript := t₄ }, m₁.bind (m₂.bind (m₃.bind m₄)), rfl, ?_⟩
+  have hoods : s'.oods = s.oods.push (cover.value (mleF g z)) := by
+    obtain ⟨-, e₉, -⟩ := (message_paired (p := p) K (openingInit T) h₉).2
+    obtain ⟨_, e₈, -⟩ := draw_mirror ch 1 1 h₈
+    obtain ⟨_, e₅, -⟩ := draw_mirror ch 2 sch.n h₅
+    rw [e₉, e₈, hs₇, e₅]
+  refine ⟨{ s with transcript := t₄ }, m₁.bind (m₂.bind (m₃.bind m₄)), rfl, hoods, ?_⟩
   unfold firstSample
-  refine hz.then ?_
-  refine (ood_paired (cover.value (mleF g z)) _ K _).then ?_
-  refine (Paired.lift hy).then ?_
-  refine (hcl.then ?_)
-  refine (hb.then ?_)
-  refine (Paired.modify _ _ _ fun _ h => h).then ?_
-  refine (message_paired (p := p) K _ h₉).1.then ?_
-  exact ⟨_, (Paired.modify _ _ _ fun _ h => h)⟩
+  refine hz.thenQ ?_
+  refine (ood_paired (cover.value (mleF g z)) _ K _).thenQ ?_
+  refine (Paired.lift hy).thenQ ?_
+  refine (hcl.thenQ ?_)
+  refine (hb.thenQ ?_)
+  refine (Paired.modify _ _ _ fun _ h => h).thenQ ?_
+  refine (message_paired (p := p) K _ h₉).1.thenQ ?_
+  exact ⟨_, (Paired.modify _ _ _ fun _ h => h), rfl, rfl⟩
 
 end Start
 
@@ -992,25 +1008,45 @@ theorem body_eq (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Floc
     openingBody hide ms sch T cap p basisAt = openingPre hide ms sch cap p >>= fun x => settle sch T p basisAt x.1 x.2 := by
   simp only [openingBody, openingPre, bind_assoc, pure_bind]
 
+/-- The verifier's opening up to its final check, from its start. -/
+def openingTo (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128)
+    (cap : Array ByteArray) (p : LigeritoProof) : TM ((Lanes × Array (Array F256)) × LState) := do
+  openingStart hide T cap p
+  (openingPre hide ms sch cap p).run (openingInit T)
+
 theorem Paired.mirrors {α : Type} {y : LM α} {p : LigeritoProof} {k k' : Kept} {st st' : LState} {v : α}
     (h : Paired y p k st v k' st') (ha : Ahead p k') (hc : Counted st k.1) :
     Mirrors (y.run st) k.1.transcript (v, st') k'.1.transcript :=
   (h.2 ha hc).2
 
+/-- **Level 0's first sample is the one the final check reads**: wherever the verifier's opening up to its final check
+returns, its state keeps the samples its first sample left. -/
+theorem first_kept (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (cap : Array ByteArray)
+    (p : LigeritoProof) {st st₁ : LState} {u u₁ : Transcript} {r : ((Lanes × Array (Array F256)) × LState) × Transcript}
+    (h₁ : (firstSample p sch.n).run st u = .ok (((), st₁), u₁)) (h : (openingPre hide ms sch cap p).run st u = .ok r) :
+    st₁.oods.toList <+: r.1.2.oods.toList := by
+  unfold openingPre at h
+  rw [StateT.run_bind, run_bind h₁] at h
+  refine ((keeps_steps _ (fun _ _ => keeps_laneRound p _ _ _) _ _).bind fun _ => (keeps_nextLevel p _ _ _).bind fun _ =>
+    (keeps_queries p _ _ _ _ _ _ _).bind fun _ => (keeps_batch p _ _ _ _).bind fun _ =>
+    (keeps_steps _ (fun _ _ => keeps_levelRound p _ _ _ _) _ _).bind fun _ => keeps_pure _) st₁ u₁ r h
+
 /-- **The verifier's opening, run on what the honest prover sent from any start of level 0.** The start sent the
-statement and the cap (`hhead`), and its first sample and lane rounds pair with the verifier's (`hlanes`); the opening
-from the front it left (`hrun`) then pairs with the rest. The verifier's run, up to its final check, reaches the state
-`stF` on the prover's rounds; wherever its final check accepts there, it accepts the whole opening. -/
+statement and the cap (`hhead`), and its first sample (`hfirst`) and lane rounds (`hlanes`) pair with the verifier's;
+the opening from the front it left (`hrun`) then pairs with the rest. The verifier's run, up to its final check, reaches
+the state `stF` on the prover's rounds, keeping the first sample's state's samples, and the proof carries the values the
+first sample sent; wherever its final check accepts there, it accepts the whole opening. -/
 theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
     (salts : Array (Array ByteArray)) (T : F128) (cm : Commit) (basisAt : Array F256 → Nat → Array F256) (f : Front)
-    {s sa sf s' : Sent} {c c' : C} {P : LigeritoProof} {lanes : Lanes} {st₀ : LState}
+    {s sa sm sf s' : Sent} {c c' : C} {P : LigeritoProof} {lanes : Lanes} {st₁ st₀ : LState}
     (hhead : Mirrors (do
         label "flock-ligerito-basis-f256-split-v0"
         absorbF T
         absorbBytes (cm.cap.foldl (· ++ ·) ByteArray.empty)
         opensOf hide) s.transcript () sa.transcript)
-    (hlanes : Paired (do firstSample P sch.n; steps (fun j => laneRound hide P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))) P
-      (sa, (#[], #[])) (openingInit T) lanes (sf, (#[], #[])) st₀)
+    (hfirst : Paired (firstSample P sch.n) P (sa, (#[], #[])) (openingInit T) () (sm, (#[], #[])) st₁)
+    (hlanes : Paired (steps (fun j => laneRound hide P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))) P
+      (sm, (#[], #[])) st₁ lanes (sf, (#[], #[])) st₀)
     (hempty : Counted (openingInit T) sa)
     (hrun : Prover.go (openFrom ch ms sch salts cm f) (sf, c) = .ok ((P, s'), c'))
     (hshape : ∀ zl, hide = some zl → (zl.msgs.ybar.size == zl.tPad && decide (zl.rep < Zk.EXTRA_LANES / 2)) = true)
@@ -1024,13 +1060,20 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
       (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
         (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + extraLanes hide) = .ok ())
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
-    ∃ levels stF, Mirrors ((openingPre hide ms sch cm.cap P).run (openingInit T)) sa.transcript ((lanes, levels), stF)
-        s'.transcript ∧
+    ∃ levels stF, Mirrors (openingTo hide ms sch T cm.cap P) s.transcript ((lanes, levels), stF) s'.transcript ∧
+      (Synced s.transcript → st₁.oods.toList <+: stF.oods.toList) ∧ sm.oods.toList <+: P.oodValues.toList ∧
       ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
         Mirrors (opening hide ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   obtain ⟨hcap, K', levels, stF, ha, hp⟩ := openFrom_paired ch hide ms sch salts cm f st₀ lanes hrun hL hr hr' hopens hM0
     hyr
-  have hpre : Paired (openingPre hide ms sch cm.cap P) P (sa, (#[], #[])) (openingInit T) (lanes, levels) (s', K') stF := by
+  have hrest : Paired (do
+      let lanes ← steps (fun j => laneRound hide P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))
+      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
+      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+        (foldedLanes hide (lvl sch 0)) lanes.1
+      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
+      let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
+      pure (lanes, levels)) P (sm, (#[], #[])) st₁ (lanes, levels) (s', K') stF := by
     have H := Paired.bind (g := fun lanes => (do
       nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
       let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
@@ -1042,10 +1085,20 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
           (Paired.pure _ _ _)
         simp only [bind_assoc] at H'
         exact H')
-    simp only [bind_assoc] at H
     exact H
+  have hpre : Paired (openingPre hide ms sch cm.cap P) P (sa, (#[], #[])) (openingInit T) (lanes, levels) (s', K') stF :=
+    hfirst.bind hrest
   have hm := hpre.mirrors ha hempty
-  refine ⟨levels, stF, hm, fun rec hset => ?_⟩
+  have ham : Ahead P (sm, (#[], #[])) := ha.back hrest.1
+  refine ⟨levels, stF, ?_, fun hs => ?_, ham.2.1, fun rec hset => ?_⟩
+  · unfold openingTo
+    rw [openingStart_eq hide T cm.cap hcap hshape]
+    exact hhead.bind hm
+  · obtain ⟨hc₁, mf⟩ := hfirst.2 ham hempty
+    have hsa := (hhead hs).2.1
+    obtain ⟨-, hsm, rf⟩ := mf hsa
+    obtain ⟨hpre', -, -⟩ := hrest.mirrors ha hc₁ hsm
+    exact first_kept hide ms sch cm.cap P (rf s'.transcript.rounds ((Reads.refl _).of_prefix hpre')) ((hm hsa).2.2 _ (Reads.refl _))
   unfold opening
   rw [openingStart_eq hide T cm.cap hcap hshape, body_eq, StateT.run_bind]
   refine hhead.bind ?_
@@ -1071,21 +1124,20 @@ theorem plain_opening_mirror (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (
       (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
         (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes) = .ok ())
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
-    ∃ ta lanes levels stF, Mirrors ((openingPre none ms sch cm.cap P).run (openingInit T)) ta
-        ((lanes, levels), stF) s'.transcript ∧
+    ∃ lanes levels stF, Mirrors (openingTo none ms sch T cm.cap P) s.transcript ((lanes, levels), stF) s'.transcript ∧
       ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
         Mirrors (opening none ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   unfold Prover.opening at h
   obtain ⟨⟨⟨r, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
   clear h
   obtain ⟨⟨⟨f, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
-  obtain ⟨sa, hhead, hsa, st₁, hfs⟩ := begin_paired ch (p := P) none {} rfl sch T cm.cap g basis (#[], #[]) h₁
+  obtain ⟨sa, hhead, hsa, -, st₁, hfs, -⟩ := begin_paired ch (p := P) none {} rfl sch T cm.cap g basis (#[], #[]) h₁
   obtain ⟨v, st₂, hl⟩ := lanes_paired ch (p := P) none (fun j => j + 1 == sch.k0) (fun _ => Or.inl rfl) _ (#[], #[])
     (#[], (0, 0)) sch.k0 _ _ _ _ _ _ st₁ h₂
-  have hpre := opening_mirror ch none ms sch salts T cm basisAt f hhead (hfs.bind hl)
+  have hpre := opening_mirror ch none ms sch salts T cm basisAt f hhead hfs hl
     (by rw [hsa]; exact hempty) k₂ (fun _ h => by cases h) hL hr hr' hopens hM0 hyr
-  obtain ⟨levels, stF, hm, hacc⟩ := hpre
-  exact ⟨_, _, levels, stF, hm, hacc⟩
+  obtain ⟨levels, stF, hm, -, -, hacc⟩ := hpre
+  exact ⟨_, levels, stF, hm, hacc⟩
 
 end Whole
 
@@ -1221,7 +1273,8 @@ variable {C : Type} (ch : Prover.Channel C)
 
 /-- **Masked Flock's opening accepts on what the honest prover sent**, wherever its final check accepts at the state its
 run reaches: `opening_mirror` from masked level 0's start, whose verifier reads the prover's hiding messages (`hzl`) in
-their shape (`hshape`). Its lane rounds' coins are the prover's record's. -/
+their shape (`hshape`). The prover's record is the one the final check records there: level 0's first sample's coin and
+value, and its lane rounds' coins. -/
 theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
     (salts : Array (Array ByteArray)) (T : F128) (cm : Commit) (g basis : Array F128)
     (basisAt : Array F256 → Nat → Array F256) {s s' : Sent} {c c' : C} {P : LigeritoProof} {msgs : Zk.Level0Msgs}
@@ -1239,8 +1292,9 @@ theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme
       (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
         (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + Zk.EXTRA_LANES) = .ok ())
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
-    ∃ ta lanes levels stF, Mirrors ((openingPre (some zl) ms sch cm.cap P).run (openingInit T)) ta
-        ((lanes, levels), stF) s'.transcript ∧ lanes = (rec₀.challenges, rec₀.rho) ∧
+    ∃ lanes levels stF, Mirrors (openingTo (some zl) ms sch T cm.cap P) s.transcript ((lanes, levels), stF)
+        s'.transcript ∧
+      (Synced s.transcript → rec₀ = ⟨T, #[((stF.oods[0]!).beta, P.oodValues[0]!)], lanes.1, lanes.2⟩) ∧
       ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
         Mirrors (opening (some zl) ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   unfold maskedOpening at h
@@ -1254,7 +1308,8 @@ theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme
   obtain ⟨⟨⟨r, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' h₁
   obtain ⟨⟨⟨sd, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
   obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
-  obtain ⟨sa, hhead, hsa, st₁, hfs⟩ := begin_paired ch (p := P) (some zl) mk.cover rfl sch T cm.cap g basis (#[], #[]) h₃
+  obtain ⟨sa, hhead, hsa, hoods, st₁, hfs, hsz, hbeta⟩ :=
+    begin_paired ch (p := P) (some zl) mk.cover rfl sch T cm.cap g basis (#[], #[]) h₃
   have hk : sch.k0 = sch.k0 - 1 + 1 := by omega
   rw [steps_of_eq _ hk] at h₄
   obtain ⟨⟨⟨sd₁, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' h₄
@@ -1272,11 +1327,17 @@ theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme
     refine hp₁.bind ?_
     simp only [ht]
     exact hp₂
-  have hl := Paired.bind (g := fun _ => steps (fun j => laneRound (some zl) P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0)))
-    hfs hv
-  obtain ⟨levels, stF, hm, hacc⟩ := opening_mirror ch (some zl) ms sch salts T cm basisAt _ hhead hl
+  obtain ⟨levels, stF, hm, hkept, hpv, hacc⟩ := opening_mirror ch (some zl) ms sch salts T cm basisAt _ hhead hfs hv
     (by rw [hsa]; exact hempty) h₂ (fun z e => by cases e; exact hshape) hL hr hr' hopens hM0 hyr
-  exact ⟨_, _, levels, stF, hm, rfl, hacc⟩
+  refine ⟨_, levels, stF, hm, fun hs => ?_, hacc⟩
+  have h0 : s.oods = #[] := Array.eq_empty_of_size_eq_zero hempty.2.1.symm
+  have hb : (stF.oods[0]!).beta = r.2.1 := by
+    rw [array_bang stF.oods 0, prefix_bang (hkept hs) (by rw [hsz]; omega), hbeta]
+  have hy : P.oodValues[0]! = r.2.2 := by
+    rw [array_bang P.oodValues 0, prefix_bang hpv (by rw [hoods]; simp), hoods, h0]
+    rfl
+  rw [hb, hy]
+  rfl
 
 end MaskedWhole
 

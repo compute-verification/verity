@@ -15,15 +15,8 @@ PROOFS = (PACKAGES, ARGUMENT, MASKED, VEIL)
 EVERYWHERE = (LIBRARIES, *PROOFS)
 
 # prose is a pattern for comments, outside backticks; code, one for everything else; trees, where the row holds.
-# exceptions: a path, and why the pattern means something else there. since: a path not yet ported, and since when.
-# A port removes its line; nothing adds one.
-Row = collections.namedtuple("Row", "concept name prose code trees exceptions since", defaults=(None, None, EVERYWHERE, {}, {}))
-START = "2026-12-29"
-
-
-def since(*paths):
-    return dict.fromkeys(paths, START)
-
+# exceptions: a path, and why the pattern means something else there.
+Row = collections.namedtuple("Row", "concept name prose code trees exceptions", defaults=(None, None, EVERYWHERE, {}))
 
 GLOSSARY = [
     Row("the chance of an event, in the proofs", "Claims.Pr as a real number, Game.prCoin as a measure",
@@ -50,8 +43,7 @@ GLOSSARY = [
         exceptions={ARGUMENT: "the table game's strategy that a prover gives",
                     MASKED: "the table game's strategy that a prover gives"}),
     Row("who an accept is against, beside a game's strategies", "any prover",
-        prose=r"\b(?:any|every|all|cheating|adversarial) strateg(?:y|ies)\b", trees=(ARGUMENT, MASKED),
-        since=since(MASKED)),
+        prose=r"\b(?:any|every|all|cheating|adversarial) strateg(?:y|ies)\b", trees=(ARGUMENT, MASKED)),
     Row("a hypothesis",
         "its kind: no assumption, break returned, primitive idealized (named), trust in a named device, hardware bound, "
         "enforced by the protocol, still to be proved",
@@ -73,6 +65,30 @@ GLOSSARY = [
     Row("the opened rows and leaf of a tile, as a type", "TileOpening", code=r"\bstructure Opening\b", trees=(LIBRARIES,)),
     Row("a record or a type that is not numbers on the wire", "a name for its role, not Words",
         code=r"\bstructure Words\b|^ +Words : Type\b", trees=(LIBRARIES,)),
+    Row("what the honest prover holds, as a type", "Witness", code=r"\bstructure (?:Work|Holder|Plan)\b", trees=(LIBRARIES,)),
+    Row("the honest prover's next message from what it has seen, as one function", "honestReply",
+        code=r"\bdef answer\b", trees=(LIBRARIES,),
+        exceptions={f"{LIBRARIES}/Network": "its graph takes the declaration and the answers as two functions"}),
+    Row("what an accept says of the opened values", "Holds, in the namespace of what is opened",
+        code=r"\bdef (?:Equation|Attested)\b", trees=(LIBRARIES,)),
+    Row("that the check passing gives that relation", "accepts_holds",
+        code=r"\btheorem (?:accepts_sound|attested|held_attested|tileCheck_equation|window_holds|accepted_holds)\b",
+        trees=(LIBRARIES,)),
+    Row("the finder of a run's break", "findBreak, with what is broken where a library has several",
+        code=r"\bdef (?:[A-Z]\w*\.)?(?:collision|broken|forgery|forgeries|twofold\?|across|reread|openings(?= \(commit)"
+             r"|(?:bind|first|hash|store|pass|continuation)Pair|(?:audit|opened|opens|run)Collision)(?!\w)",
+        trees=(LIBRARIES,)),
+    Row("a run accepted although the claim fails", "Failure", code=r"\bdef Device\.Kept\b", trees=(LIBRARIES,)),
+    Row("that the honest run is accepted, proved", "complete",
+        code=r"\b(?:theorem|def) (?:Toy\.)?(?:[hH]onestRunAccepted|honest_accepted)\b", trees=(LIBRARIES,)),
+    Row("that the headline's hypotheses hold together", "satisfiable", code=r"\btheorem rules_hold\b", trees=(LIBRARIES,)),
+    Row("the headline at a concrete choice of parameters", "point", code=r"\btheorem h200_(?:point|satisfiable)\b",
+        trees=(LIBRARIES,)),
+    Row("what a run of the graph returns", "verdict", code=r"\bdef play\b", trees=(f"{LIBRARIES}/Spot",)),
+    Row("one free share at most a factor of another", "WithinFactor", code=r"\bdef Within\b",
+        trees=(f"{LIBRARIES}/ForcedReads",)),
+    Row("what a wiped server gives back of its prior content", "recover, Recovers",
+        code=r"\bkeep :|\bDevice\.Keeps\b", trees=(f"{LIBRARIES}/Wipe",)),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]
@@ -112,9 +128,7 @@ def sources():
 
 def main():
     files, errors = list(sources()), []
-    waiting = 0
     for row in GLOSSARY:
-        used = set()
         for path, prose, code in files:
             if not any(under(path, tree) for tree in row.trees) or any(under(path, e) for e in row.exceptions):
                 continue
@@ -122,17 +136,9 @@ def main():
             for text, pattern in ((prose, (row.prose or "").replace(" ", r"\s+")), (code, row.code)):
                 flags = re.MULTILINE | (re.IGNORECASE if text is prose else 0)
                 for m in re.finditer(pattern, text, flags) if pattern else ():
-                    held = next((e for e in row.since if under(path, e)), None)
-                    if held:
-                        used.add(held)
-                        waiting += 1
-                    else:
-                        errors.append(f"{path}:{text.count(chr(10), 0, m.start()) + 1} \"{' '.join(m[0].split())}\": "
-                                      f"the name of {row.concept} is {row.name}.")
-        errors += [f"vocabulary.py: \"{row.concept}\" waits for {e}, which has none left. Remove its line."
-                   for e in row.since if e not in used]
-    print("\n".join(errors) if errors else
-          f"One name for each of {len(GLOSSARY)} concepts; {waiting} uses of another name wait for a port")
+                    errors.append(f"{path}:{text.count(chr(10), 0, m.start()) + 1} \"{' '.join(m[0].split())}\": "
+                                  f"the name of {row.concept} is {row.name}.")
+    print("\n".join(errors) if errors else f"One name for each of {len(GLOSSARY)} concepts")
     return bool(errors)
 
 

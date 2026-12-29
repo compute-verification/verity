@@ -206,7 +206,7 @@ theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) 
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
     (succeeds : hits (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length))
-      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
+      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
     (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots (fun h => credit h.length) K F a e s w.1 w.2) *
         (D * 2^s * Z) ≤
@@ -250,7 +250,7 @@ theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) 
     uniform permutation per key, whose decode calls answered with a pair's data are of pairs in use
     (`decodable`), at most Y a pass; any other decode call is answered by `away`. Idealized primitive,
     H: as in `headline`. Break returned; bounded by the finder's success κ (`succeeds`): the executions on
-    which `runCollision` returns a collision of the commitment. COUNT. -/
+    which `findBreak` returns a collision of the commitment. COUNT. -/
 theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
     (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (samples coins C O : Nat) (slots : 0 < N*n)
@@ -267,7 +267,7 @@ theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) →
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
     (succeeds : hits (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length))
-      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
+      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
     (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots (fun h => declaredCredit P n sched time h.length) K F a e s
           w.1 w.2) * (D * 2^s * Z) ≤

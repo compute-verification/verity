@@ -5,7 +5,7 @@ import Proofs.Flock.Argument.Masked.Play
 # Masked Flock on Core's execution
 
 Masked Flock is Flock at the masked profile (`Masked.ops`, the executable's `--zk`): the same session with a mask slot
-in the table, so that what the verifier is sent can be simulated. This is its entry; Flock's is `Flock/Argument.lean`.
+in the table, so that what the verifier is sent can be simulated. The map of every headline is `Flock/Argument.lean`.
 
 ## What is fixed, and what the prover chooses
 
@@ -21,8 +21,9 @@ that `σ` gives.
 
 * **Soundness**, `sound_of_masked_setting_play` (`Masked/Play.lean`), for any prover, a probability over `ω`: on a
   statement with no witness the execution is accepted with probability at most
-  `Masked.knowledgeError execArith hs512 y.table K τ` = `epsSZ τ + K·adv₀SZ τ + 2^logLen₀/(e·K)`, at every `K ≥ 1`.
-  Hypothesis: `Claims.Json.Good s.sample`, decidable: no assumption. The prover terms are at most the probabilities that
+  `Masked.knowledgeError execArith hs512 y.table K τ` = `epsSZ τ + K·adv₀SZ τ + 2^logLen₀/(e·K)` at
+  `τ = strategyZk … σ`, at every `K ≥ 1`.
+  Hypothesis: `Claims.Json.Good s.sample`, a check on the sample. The prover terms are at most the probabilities that
   named finders output a SHA-512 collision (`Masked.knowledgeError_le_found`): an explicit break.
 * **Knowledge soundness**, `knowledge_sound_of_masked_setting_play` (`Masked/Play.lean`), for any prover, a probability
   over `ω` and the coins of `K ≥ 1` reruns: the extractor reruns `play`, reads each execution's log, and an execution is
