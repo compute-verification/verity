@@ -26,7 +26,7 @@ def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) (v :
   senders.map fun prover => if prover then A else coinTurn wd v
 
 def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Action Ask n :=
-  .ofFn p (.ask (.plan p)) (answer S passes)
+  .ofFn p (.ask (.plan p)) (encodedReply S passes)
 
 theorem drop_cons {A : Type} {l : List A} {k : Nat} {a : A} {r : List A} (d : A) (h : l.drop k = a :: r) :
     l.getD k d = a ∧ l.drop (k+1) = r := by

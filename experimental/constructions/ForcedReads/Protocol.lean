@@ -232,7 +232,7 @@ def acceptsPasses (S : Scheme) : List (List Event) → List (List Nat) → View 
     | _ => false
   | _, _, _ => false
 
-def answer (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Witness)
+def encodedReply (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Witness)
     (args : Fin n → Message) : Option Message :=
   inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
     (List.ofFn args)
@@ -240,7 +240,7 @@ def answer (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Witness)
 def message (S : Scheme) (passes : List (List Event)) (p v : Party)
     (t : Option Reply × (Widths → Nat)) (n : Nat) : Move Ask p v Reply n :=
   match t.1 with
-  | some r => .reply r (.plan p) (answer S passes)
+  | some r => .reply r (.plan p) (encodedReply S passes)
   | none => .challenge (.coin v (t.2 S.widths), t.2 S.widths)
 
 def messages (S : Scheme) (passes : List (List Event)) (p v : Party) :
