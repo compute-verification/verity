@@ -69,7 +69,7 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
 - COMPLETENESS (`complete`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
-- SATISFIABLE (`rules_hold`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
+- SATISFIABLE (`satisfiable`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
   its error exceeds one, so no security is read from it. ONE execution by kernel evaluation: the honest
   device's run is accepted and not short (`honest_run`); one that loads nothing is refused (`short_refused`).
 - Not established: a bound for a concrete codec or H (`Region`, `Search` in `Open.lean`).

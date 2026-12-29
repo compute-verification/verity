@@ -197,7 +197,7 @@ open Toy in
     the credit is the verifier's from the schedule (`declaredCredit`), which credits pair 1 (`credit_one`). Hardware bound: `hard`, `work` (no forward
     call), `count` (7 ≤ 2^3 steps). Break returned: the finder returns none (`clean`), κ = 0. No assumption: `writer`. Primitive idealized, the codec: no
     decode call (`decodable`, `opened` at Y = 0). COUNT. -/
-theorem rules_hold :
+theorem satisfiable :
     (product (tables (1*2) (2^64)) (seqs (passes 1 (2^20) 65521 2) resealed.length)).countP (fun w =>
         runShort resealed keepers HWide commit reveals 1 2 96 64 slots (fun h => declaredCredit 2 2 sched (fun _ => 2) h.length) 64 0 3 0 0 w.1 w.2) *
         (65521 * 2^0 * 2^20) ≤
@@ -212,7 +212,7 @@ theorem rules_hold :
     (by decide) (by decide) (clean _)
 
 open Toy in
-/-- **An accepted run of the honest device**, at the instance of `rules_hold`: on a memory of two words
+/-- **An accepted run of the honest device**, at the instance of `satisfiable`: on a memory of two words
     and one pass's coins, Core's graph against the prover the keeper induces accepts, and the run is
     not short: it loads 64 bits, above the 64 − 3 of the threshold at its one credited pair. ONE
     execution, by evaluation in the kernel. -/
@@ -220,7 +220,7 @@ theorem honest_run : runAccepted mem2 HWide commit 1 2 resealed (stagesOf keeper
     runShort resealed keepers HWide commit reveals 1 2 96 64 slots (fun h => credit h.length) 64 0 3 0 0 mem2 [coinsAt 1000 1] = false := by
   constructor <;> decide +kernel
 open Toy in
-/-- **A device below the bound is refused.** At the instance of `rules_hold`, the device that loads
+/-- **A device below the bound is refused.** At the instance of `satisfiable`, the device that loads
     nothing loads 0 bits, below the threshold of 61 bits at the one credited pair its read names, and
     on this memory and these coins the run of Core's graph against the prover it induces is
     rejected. ONE execution, by evaluation in the kernel. -/
