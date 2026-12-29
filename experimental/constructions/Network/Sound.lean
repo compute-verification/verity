@@ -15,7 +15,7 @@ variable {S : Scheme} {I : Inputs} {X Y : Type}
 /-- A numbered step's turn reads its arguments in the scope, and the rest runs with its reply
     appended. -/
 private theorem played_step {a : Execution.Answers I} {i n : Nat} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
-    {rest : Verity.Dataflow (Action I) WireFn (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
+    {rest : Verity.Dataflow (Verity.Instruction (Action I) WireFn) (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
     {y : O → Option Message} (ran : Played a (Verity.Dataflow.step op args rest) x h y) :
     ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
         (Execution.answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧

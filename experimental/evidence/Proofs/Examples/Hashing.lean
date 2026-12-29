@@ -320,7 +320,7 @@ theorem binding : Commitment.Binding (fun d m => ∃ b, reveal 0 m b = d) := by
   rfl
 
 def verify : Graph.Outer Input := fun s _ check =>
-  .apply (n := s) (.test "V" fun xs => check xs [xs[1]?.getD [],[]])
+  .letOp (.action (n := s) (.test "V" fun xs => check xs [xs[1]?.getD [],[]]))
     Sum.inl (.ret Sum.inr)
 
 def send (m d : Message) : Nat → Option Message

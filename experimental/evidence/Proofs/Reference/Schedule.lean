@@ -25,7 +25,7 @@ namespace Rounds
 open Verity
 universe u
 variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
-  (p : Dataflow Op WireFn X Y) (action : ∀ {k}, Op k → Action I k)
+  (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Action I k)
   {next : Nat} (inputs : X → Fin next) {g : Protocol I} {outs : Y → Nat}
 
 /-- All dependencies and results are in scope, including aliases to inputs. -/
@@ -36,22 +36,25 @@ private theorem scheduleFlat_valid (ok : scheduleFlat p (fun op => (action op).w
     simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
     exact ⟨rfl,fun i => (inputs (refs i)).isLt⟩
-  | loop | cond | letMany => simp [scheduleFlat] at ok
-  | apply op args rest ih =>
-    simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
-    obtain ⟨⟨gs,ys⟩,h,e⟩ := ok
-    simp at e
-    obtain ⟨rfl,rfl⟩ := e
-    obtain ⟨valid,bound⟩ := ih _ h
-    refine ⟨?_,by simpa [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using bound⟩
-    simp only [Protocol.valid,List.zipIdx_cons,List.all_cons,List.zipIdx_succ,List.all_map] at valid ⊢
-    apply Bool.and_eq_true_iff.mpr
-    constructor
-    · apply List.all_eq_true.mpr
-      intro j hj
-      obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hj
-      exact decide_eq_true (inputs (args i)).isLt
-    · simpa [Function.comp_def,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using valid
+  | loop | cond => simp [scheduleFlat] at ok
+  | letOp instr args rest ih =>
+    cases instr with
+    | compute => simp [scheduleFlat] at ok
+    | action op =>
+      simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
+      obtain ⟨⟨gs,ys⟩,h,e⟩ := ok
+      simp at e
+      obtain ⟨rfl,rfl⟩ := e
+      obtain ⟨valid,bound⟩ := ih _ h
+      refine ⟨?_,by simpa [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using bound⟩
+      simp only [Protocol.valid,List.zipIdx_cons,List.all_cons,List.zipIdx_succ,List.all_map] at valid ⊢
+      apply Bool.and_eq_true_iff.mpr
+      constructor
+      · apply List.all_eq_true.mpr
+        intro j hj
+        obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hj
+        exact decide_eq_true (inputs (args i)).isLt
+      · simpa [Function.comp_def,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using valid
 
 variable {m : Type → Type} [Monad m] [LawfulMonad m]
     (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
@@ -67,25 +70,28 @@ private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wir
   | ret refs =>
     simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
-    simp [runFlow,interactFlow,Dataflow.foldM,Function.comp_def]
-  | loop | cond | letMany => simp [scheduleFlat] at ok
-  | apply op args rest ih =>
-    subst next
-    simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
-    obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
-    simp at e
-    obtain ⟨rfl,rfl⟩ := e
-    simp only [List.foldlM_cons,Protocol.step,bind_assoc,pure_bind,runFlow,interactFlow,Dataflow.foldM]
-    congr 1
-    · exact (action op).run_wire provide (Fin.val ∘ inputs ∘ args) (fun i => h[i]?.join)
-    · funext msg
-      rw [ih _ eq (h.push msg) (by simp)]
-      unfold runFlow interactFlow
+    simp [runFlow,interactFlow,Verity.Dataflow.foldActions_ret,Function.comp_def]
+  | loop | cond => simp [scheduleFlat] at ok
+  | letOp instr args rest ih =>
+    cases instr with
+    | compute => simp [scheduleFlat] at ok
+    | action op =>
+      subst next
+      simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
+      obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
+      simp at e
+      obtain ⟨rfl,rfl⟩ := e
+      simp only [List.foldlM_cons,Protocol.step,bind_assoc,pure_bind,runFlow,interactFlow,Verity.Dataflow.foldActions_action]
       congr 1
-      funext j
-      cases j with
-      | inl i => simp [Array.getElem?_push,Nat.ne_of_lt (inputs i).isLt]
-      | inr => simp
+      · exact (action op).run_wire provide (Fin.val ∘ inputs ∘ args) (fun i => h[i]?.join)
+      · funext msg
+        rw [ih _ eq (h.push msg) (by simp)]
+        unfold runFlow interactFlow
+        congr 1
+        funext j
+        cases j with
+        | inl i => simp [Array.getElem?_push,Nat.ne_of_lt (inputs i).isLt]
+        | inr => simp
 
 theorem schedule_valid (ok : schedule p action next inputs = some (g,outs)) :
     g.valid next ∧ ∀ i, outs i < next + g.length :=
@@ -97,7 +103,7 @@ theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
         pure fun i => hs[outs i]?.join) =
     runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
   rw [scheduleFlat_run p.unrollLoops action inputs provide deliver ok h len]
-  simp only [runFlow, interactFlow, Dataflow.foldM_unrollLoops]
+  simp only [runFlow, interactFlow, Dataflow.foldActions_unrollLoops]
 end Rounds
 
 namespace Rounds

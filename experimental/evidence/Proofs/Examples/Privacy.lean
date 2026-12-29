@@ -21,7 +21,7 @@ private def graph : Interaction Input "P" "V" (Fin 0) Unit :=
     (.step (.reply 1 .secret fun x _ => some x) #v[] <|
       .step (.challenge (.challenge,1)) #v[2] (.ret fun _ => 2))
     (.ret fun _ => 0)
-    (.apply (n := 2) (.compute fun xs => [xs 0 == xs 1])
+    (.letOp (.action (n := 2) (.compute fun xs => [xs 0 == xs 1]))
       (fun i => if i == 0 then .inl 0 else .inr 0) (.ret Sum.inr))
 
 private def mask : Commit := fun _ m r => List.zipWith Bool.xor m r
@@ -30,9 +30,9 @@ private def a : Graph.Concealed Input "P" "V" 0 :=
   ((normalize graph).conceal .mask mask).toOption.get (by rfl)
 
 private def outer : Graph.Outer Input := fun s w check =>
-  .apply (n := s+w) ⟨"P",.none,fun _ xs => some [check (xs.take s) (xs.drop s)]⟩
+  .letOp (.action (n := s+w) ⟨"P",.none,fun _ xs => some [check (xs.take s) (xs.drop s)]⟩)
     (Fin.addCases Sum.inl Sum.inr) <|
-  .apply (n := s+1) (.test "V" fun xs => xs.getLast? == some [true])
+  .letOp (.action (n := s+1) (.test "V" fun xs => xs.getLast? == some [true]))
     (Fin.addCases (Sum.inl ∘ Sum.inl) (fun _ => .inr ())) (.ret Sum.inr)
 
 private def protocol := (a.recurse outer).toOption.get (by rfl)
@@ -46,8 +46,8 @@ private def protocol := (a.recurse outer).toOption.get (by rfl)
 
 -- An otherwise well-scoped proof may not start before its statement.
 #guard !(a.recurse fun s _ _ =>
-  .apply (n := 0) ⟨"P",.none,fun _ _ => some []⟩ Fin.elim0 <|
-  .apply (n := s) (.test "V" fun _ => true) (Sum.inl ∘ Sum.inl) (.ret Sum.inr)).toOption.isSome
+  .letOp (.action (n := 0) ⟨"P",.none,fun _ _ => some []⟩) Fin.elim0 <|
+  .letOp (.action (n := s) (.test "V" fun _ => true)) (Sum.inl ∘ Sum.inl) (.ret Sum.inr)).toOption.isSome
 
 open Schedule
 
@@ -97,7 +97,7 @@ private theorem total (x : Bool) :
     Slots.Total (source x) (normalize graph).slots 0 [] := by
   have localRule : Slots.TotalReplies (source x) graph := by
     intro op mem
-    simp [graph,Dataflow.step,Dataflow.operations,Dataflow.operations_rewire] at mem
+    simp [graph,Dataflow.step,Dataflow.actions,Dataflow.actions_rewire] at mem
     rcases mem with rfl | rfl | rfl | rfl | rfl <;> simp [Slots.TotalMove,source,Move.sized]
   exact localRule.normalize Fin.elim0
 
@@ -302,7 +302,7 @@ private def batch : Interaction Input "P" "V" (Fin 0) Unit :=
     if (xs 0).length == 1 || x == [true] then some x else none) #v[0] <|
   .step (.reply 1 .secret fun x xs =>
     if (xs 0).length == 1 then some x else none) #v[0] <|
-  .apply (n := 0) (.compute fun _ => [true]) Fin.elim0 (.ret Sum.inr)
+  .letOp (.action (n := 0) (.compute fun _ => [true])) Fin.elim0 (.ret Sum.inr)
 
 private def batchLayout : Slots.Layout Input "P" "V" :=
   [.challenge (.challenge,1) (fun _ => true),
@@ -390,8 +390,8 @@ private theorem outer_tail (audit : Auditor) (supply : Supply Input) (st : Prefi
 
 private theorem probe_view (x u v : Bool) :
     test (run "V" protocol probe (missing x [[u],[v]]) (start Fin.elim0)).2.2 = !x := by
-  have eq : protocol = a.body.pipe (outer a.publicSize a.privateSize a.check) := by rfl
-  simp only [test,eq,run_pipe,outer_tail]
+  have eq : protocol = (outer a.publicSize a.privateSize a.check).comp a.body := by rfl
+  simp only [test,eq,run_comp,outer_tail]
   unfold probe
   exact distinguish x u v
 
@@ -432,18 +432,18 @@ def echo (c : Message) (args : Fin 1 → Message) : Message × Message :=
 def rule : ∀ {k}, Op k → Interaction Input "P" "V" (Fin k) Unit
   | _, .echo => Interaction.challenged (.challenge,1) .send 1 echo
 
-def node : Dataflow Op WireFn (Fin 1) (Fin 1) :=
-  .apply .echo id (.ret fun _ => .inr ())
+def node : Dataflow (Instruction Op WireFn) (Fin 1) (Fin 1) :=
+  .letOp (.action .echo) id (.ret fun _ => .inr ())
 
 def load : Interaction Input "P" "V" (Fin 0) (Fin 1) :=
-  .apply (n := 0) (.reply 1 .secret fun x _ => some x) Fin.elim0 (.ret fun _ => .inr ())
+  .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())
 
 def done : Interaction Input "P" "V" (Fin 1) Unit :=
-  .apply (.compute fun _ => [true]) id (.ret Sum.inr)
+  .letOp (.action (.compute fun _ => [true])) id (.ret Sum.inr)
 
-def inner := load.pipe (interact rule (node.pipe node)) |>.pipe done
+def inner := done.comp ((interact rule (node.comp node)).comp load)
 
-theorem replay {X Y : Type} (g : Dataflow Op WireFn X Y) (args : X → Message) :
+theorem replay {X Y : Type} (g : Dataflow (Instruction Op WireFn) X Y) (args : X → Message) :
     Normalize.replay (interact rule g) args =
       Normalize.replayWith (I := Input) (v := "V")
         (fun op => match op with
@@ -455,15 +455,15 @@ theorem replay {X Y : Type} (g : Dataflow Op WireFn X Y) (args : X → Message) 
 
 theorem total (x : Bool) : Slots.Total (source x) (normalize inner).slots 0 [] := by
   have init : Slots.TotalReplies (source x) load := by
-    simp [Slots.TotalReplies,load,Dataflow.operations,Slots.TotalMove,source,Move.sized]
+    simp [Slots.TotalReplies,load,Dataflow.actions,Slots.TotalMove,source,Move.sized]
   have last : Slots.TotalReplies (source x) done := by
-    simp [Slots.TotalReplies,done,Dataflow.operations,Slots.TotalMove]
-  have body : Slots.TotalReplies (source x) (interact rule (node.pipe node)) := by
+    simp [Slots.TotalReplies,done,Dataflow.actions,Slots.TotalMove]
+  have body : Slots.TotalReplies (source x) (interact rule (node.comp node)) := by
     apply Slots.TotalReplies.interact
     rintro ⟨k,op⟩ _
     cases op
     exact Slots.TotalReplies.challenged _ _ _ _ (fun _ => rfl)
-  exact ((init.pipe body).pipe last).normalize Fin.elim0
+  exact ((init.comp body).comp last).normalize Fin.elim0
 
 private def hidden := ((normalize inner).conceal .mask mask).toOption.get (by rfl)
 
@@ -557,13 +557,13 @@ namespace Opaque
 -- A scope-correct wrapper can suppress every delivery, even when the
 -- prefix completed. Thus the decoder really is a separate hypothesis.
 private def inner : Interaction Input "P" "V" (Fin 0) Unit :=
-  .apply (n := 0) (.reply 1 .secret fun x _ => some x) Fin.elim0 (.ret Sum.inr)
+  .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
 private def hidden := ((normalize inner).conceal .mask mask).toOption.get (by rfl)
 
 private def silent : Graph.Outer Input := fun s _ _ =>
-  .apply (n := s) ⟨"P",.none,fun _ _ => none⟩ Sum.inl <|
-  .apply (n := s+1) (.test "V" fun _ => false)
+  .letOp (.action (n := s) ⟨"P",.none,fun _ _ => none⟩) Sum.inl <|
+  .letOp (.action (n := s+1) (.test "V" fun _ => false))
     (Fin.addCases (Sum.inl ∘ Sum.inl) (fun _ => .inr ())) (.ret Sum.inr)
 
 private def wrapped := (hidden.recurse silent).toOption.get (by rfl)

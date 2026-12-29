@@ -2,7 +2,7 @@ import evidence.Constructions.Flock.Prover.Open
 
 /-! The prover's opening graph evaluates to its program, for every size. A
     fragment's lemma says what it leaves on the wires it computes; the frame
-    (`Agree.pipe`) says the others are as they were. -/
+    (`Agree.comp`) says the others are as they were. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
@@ -113,14 +113,14 @@ theorem rise_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
     Agree (fun r y => ∀ w, y (levelCarry w) = standing r w) (go (rise ch ms sch salts a r.1.1) (after_ r))
       (Flow.eval truth (riseFlow ch ms sch a) x) := by
   simp only [rise,go_bind,go_pure]
-  refine (commit_agree ms x _ _ (a + 1) _ salts (hx .word) hs (hx .live)).pipe fun d₁ y₁ _ ⟨t₁,n₁,l₁⟩ k₁ => ?_
+  refine (commit_agree ms x _ _ (a + 1) _ salts (hx .word) hs (hx .live)).comp fun d₁ y₁ _ ⟨t₁,n₁,l₁⟩ k₁ => ?_
   replace k₁ := fun w out => k₁ w (commit_keeps ms _ _ out)
   refine (samples_agree ch y₁ 2 (remaining sch a) _ t₁ ((r.1.1.front,d₁.1.2),d₁.2) (fun w => by
-    cases w; exact (k₁ .word (by decide)).trans (hx .word); exact (k₁ .weight (by decide)).trans (hx .weight); exact l₁)).pipe
+    cases w; exact (k₁ .word (by decide)).trans (hx .word); exact (k₁ .weight (by decide)).trans (hx .weight); exact l₁)).comp
     fun d₂ y₂ _ f₂ k₂ => ?_
   replace k₂ := fun w out => k₂ w (samples_keeps ch _ _ out)
   refine (ask_agree ch ms y₂ _ _ r.1.1.held (((k₂ .held (by decide)).trans (k₁ .held (by decide))).trans (hx .held))
-    (f₂ .live)).pipe fun d₃ y₃ _ ⟨o₃,w₃,l₃⟩ k₃ => ?_
+    (f₂ .live)).comp fun d₃ y₃ _ ⟨o₃,w₃,l₃⟩ k₃ => ?_
   replace k₃ := fun w out => k₃ w (ask_keeps ch ms _ out)
   have last := keep_agree ch y₃ (tableOf r.1.1.front.word) d₃.1.1.2 _ d₃.1.1.1 (((⟨d₂.1.1,r.1.1.held,r.1.1.caps,r.1.1.proofs⟩ : Standing),d₃.1.2),d₃.2)
     (((k₃ .table (by decide)).trans (k₂ .table (by decide))).trans t₁) w₃
@@ -142,13 +142,13 @@ theorem level_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
       standing <$> go (level ch ms sch salts i r.1.1) (after_ r) := by
   refine Agree.eq ?_
   simp only [level,go_bind]
-  refine (lanes_agree ch _ 4 _ ((r.1.1.front,r.1.2),r.2) (by intro w; cases w <;> rfl)).pipe fun d y _ f k => ?_
+  refine (lanes_agree ch _ 4 _ ((r.1.1.front,r.1.2),r.2) (by intro w; cases w <;> rfl)).comp fun d y _ f k => ?_
   replace k := fun w out => k w (lanes_keeps ch _ _ out)
   rw [← bind_pure (go _ _)]
   refine (rise_agree ch ms y sch salts (i + 1) (({ r.1.1 with front := d.1.1 },d.1.2),d.2)
     ((k .salts (by decide)).trans hs) fun
       | .word => f .word | .weight => f .weight | .live => f .live
-      | .held => k .held (by decide) | .caps => k .caps (by decide) | .proofs => k .proofs (by decide)).pipe
+      | .held => k .held (by decide) | .caps => k .caps (by decide) | .proofs => k .proofs (by decide)).comp
     fun d z _ h _ => funext h
 
 theorem levels_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (n : Nat)
@@ -187,23 +187,23 @@ theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
   simp only [openFrom,lastLevel,go_bind]
   have first : ∀ m : V ((LigeritoProof × Sent) × C), ((pure () : V Unit) >>= fun _ => m) = m := fun _ => rfl
   rw [← first (go _ _ >>= _)]
-  refine Agree.pipe (post := fun _ y => (∀ w, y (levelCarry w) = standing (((⟨r.1.1,cm,#[],#[]⟩ : Standing),r.1.2),r.2) w) ∧
+  refine Agree.comp (post := fun _ y => (∀ w, y (levelCarry w) = standing (((⟨r.1.1,cm,#[],#[]⟩ : Standing),r.1.2),r.2) w) ∧
       y .cap = ⟨.files,cm.cap⟩) ?_ fun _ y₁ _ ⟨f₁,c₁⟩ k₁ => ?_
   · evaluate [holdFlow,hh]
     refine ⟨fun w => ?_,rfl⟩
     cases w <;> first | rfl | exact hx .word | exact hx .weight | exact hx .live | exact hh
   have s₁ := (k₁ .salts (by kept [holdFlow])).trans hs
-  refine (rise_agree ch ms y₁ sch salts 0 (((⟨r.1.1,cm,#[],#[]⟩ : Standing),r.1.2),r.2) s₁ f₁).pipe fun d₂ y₂ _ f₂ k₂ => ?_
+  refine (rise_agree ch ms y₁ sch salts 0 (((⟨r.1.1,cm,#[],#[]⟩ : Standing),r.1.2),r.2) s₁ f₁).comp fun d₂ y₂ _ f₂ k₂ => ?_
   replace k₂ := fun w out => k₂ w (rise_keeps ch ms _ _ out)
-  refine (levels_agree ch ms y₂ sch salts _ ((k₂ .salts (by decide)).trans s₁) d₂ f₂).pipe fun d₃ y₃ _ f₃ k₃ => ?_
+  refine (levels_agree ch ms y₂ sch salts _ ((k₂ .salts (by decide)).trans s₁) d₂ f₂).comp fun d₃ y₃ _ f₃ k₃ => ?_
   have c₃ := ((k₃ .cap (by kept [levelsFlow,levelLeaves])).trans (k₂ .cap (by decide))).trans c₁
   simp only [bind_assoc]
-  refine (lanes_agree ch y₃ 4 _ ((d₃.1.1.front,d₃.1.2),d₃.2) fun | .word => f₃ .word | .weight => f₃ .weight | .live => f₃ .live).pipe
+  refine (lanes_agree ch y₃ 4 _ ((d₃.1.1.front,d₃.1.2),d₃.2) fun | .word => f₃ .word | .weight => f₃ .weight | .live => f₃ .live).comp
     fun d₄ y₄ _ f₄ k₄ => ?_
   replace k₄ := fun w out => k₄ w (lanes_keeps ch _ _ out)
-  refine (word_agree y₄ d₄ (f₄ .word) (f₄ .live)).pipe fun d₅ y₅ _ ⟨yr₅,l₅⟩ k₅ => ?_
+  refine (word_agree y₄ d₄ (f₄ .word) (f₄ .live)).comp fun d₅ y₅ _ ⟨yr₅,l₅⟩ k₅ => ?_
   replace k₅ := fun w out => k₅ w (word_keeps out)
-  refine (ask_agree ch ms y₅ _ _ d₃.1.1.held (((k₅ .held (by decide)).trans (k₄ .held (by decide))).trans (f₃ .held)) l₅).pipe
+  refine (ask_agree ch ms y₅ _ _ d₃.1.1.held (((k₅ .held (by decide)).trans (k₄ .held (by decide))).trans (f₃ .held)) l₅).comp
     fun d₆ y₆ _ ⟨o₆,_,l₆⟩ k₆ => ?_
   replace k₆ := fun w out => k₆ w (ask_keeps ch ms _ out)
   have back : ∀ w ∈ [OpenWire.cap,.caps,.proofs], y₆ w = y₃ w := fun w h => by
@@ -229,10 +229,10 @@ theorem openingFrom_eval {O D : Type} (sch : _root_.Flock.Schedule) (salts : Arr
       let d ← act
       left d <$> go (openFrom ch ms sch salts cm (front d).1.1) (after_ (front d))) := by
   rw [← id_map (act >>= _)]
-  refine Agree.eq (run.pipe fun d y _ ⟨f,h⟩ k => ?_)
+  refine Agree.eq (run.comp fun d y _ ⟨f,h⟩ k => ?_)
   rw [map_eq_pure_bind]
   refine (goOn_agree ch ms y sch salts cm (front d) ((k .held (keeps _ (by decide))).trans hh)
-    ((k .salts (keeps _ (by decide))).trans hs) f).pipe fun r z _ ⟨p,l⟩ k' => ?_
+    ((k .salts (keeps _ (by decide))).trans hs) f).comp fun r z _ ⟨p,l⟩ k' => ?_
   exact ends d r y z h p l fun w mem => k' w (goOn_keeps ch ms sch mem)
 
 /-- What the opening leaves on its two wires. -/
@@ -248,7 +248,7 @@ theorem plainStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit) 
       (go (begin_ ch sch {} T cm.cap g basis >>= fun r => lanes ch sch.k0 (fun j => j + 1 == sch.k0) r.1) s)
       (Flow.eval truth (plainStart ch sch) x) := by
   rw [go_bind]
-  exact (begin_agree ch x s sch {} T cm g basis hT hh hg hb hl).pipe fun d y _ h _ =>
+  exact (begin_agree ch x s sch {} T cm g basis hT hh hg hb hl).comp fun d y _ h _ =>
     (lanes_agree ch y sch.k0 _ ((d.1.1.1,d.1.2),d.2) h.1).mono fun _ _ h => ⟨h,trivial⟩
 
 /-- **The prover's opening graph is its program**, at every schedule. -/
@@ -261,7 +261,7 @@ theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
   refine openingFrom_eval ch ms x sch salts cm (plainStart ch sch) openedWire _ (fun d => d) (fun _ _ => True)
     (fun _ => opened) hh hs (fun w mem => ?_) (plainStart_agree ch x s sch T cm g basis hT hh hg hb hl)
     fun d r y z _ p l _ => ?_
-  · rw [plainStart,source_pipe,lanes_keeps ch _ _ (by revert w; decide),Option.bind_some,
+  · rw [plainStart,source_comp,lanes_keeps ch _ _ (by revert w; decide),Option.bind_some,
       begin_keeps ch sch _ (by revert w; decide)]
   · funext w
     cases w

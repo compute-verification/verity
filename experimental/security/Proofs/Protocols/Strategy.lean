@@ -60,11 +60,11 @@ def record {n : Nat} (op : Action I n) (args : Option (List Message)) : StateM L
   (y,h ++ [.turn i op.party args y])
 
 /-- The run of a graph against the strategy. -/
-def play (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :=
+def play (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :=
   interactFlow g (fun op => op) (σ.record p input) select x
 
 /-- The reply table of the strategy's run. -/
-def answers (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) : Answers I :=
+def answers (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) : Answers I :=
   .ofLog p input ((σ.play p input g x).run []).2
 
 /-- Each reply of p in the log is the strategy's, on what the log
@@ -188,39 +188,41 @@ private theorem same_iterate {S : Type} {n : Nat}
     simp only [Dataflow.iterateM]
     exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Same.pure _
 
-private theorem same_play (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :
+private theorem same_play (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
     Same σ p L (σ.play p input g x) (Execution.play (Answers.ofLog p input L) g x) := by
   unfold play Execution.play interactFlow
   induction g with
   | ret => exact Same.pure _
-  | apply op args rest ih =>
-    simp only [Dataflow.foldM]
-    exact (same_record _ _).bind fun _ => ih _
-  | letMany f args rest ih =>
-    simp only [Dataflow.foldM,localResults]
-    split <;> exact (Same.pure _).bind fun _ => ih _
+  | letOp instr args rest ih =>
+    cases instr with
+    | action op =>
+      simp only [Verity.Dataflow.foldActions_action]
+      exact (same_record _ _).bind fun _ => ih _
+    | compute f =>
+      simp only [Verity.Dataflow.foldActions_compute,localResults]
+      split <;> exact (Same.pure _).bind fun _ => ih _
   | cond b t e rest it ie ih =>
-    simp only [Dataflow.foldM,branch]
+    simp only [Verity.Dataflow.foldActions_cond,branch]
     refine Same.bind ((same_select _ _).bind fun _ => ?_) fun _ => ih _
     cases selectorBit (x b) with
     | none => exact Same.pure _
     | some v => cases v <;> first | exact it x | exact ie x
   | loop body args rest it ih =>
-    simp only [Dataflow.foldM]
+    simp only [Verity.Dataflow.foldActions_loop]
     exact (same_iterate it _).bind fun _ => ih _
 
 variable (σ p input)
 
 /-- **Core's run of the induced table is the strategy's run**: the same
     result and the same log, for every graph. -/
-theorem play_answers (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :
+theorem play_answers (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
     (Execution.play (σ.answers p input g x) g x).run [] = (σ.play p input g x).run [] :=
   (same_play g x).same [] (List.prefix_refl _)
 
 /-- **The reply at the prover's k-th reached turn is the strategy's**, on
     what was delivered to its reached turns up to that one, in Core's
     run of the induced table. -/
-theorem reply_at (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) {k : Nat} {y : Option Message}
+theorem reply_at (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) {k : Nat} {y : Option Message}
     (at_ : (replies p ((Execution.play (σ.answers p input g x) g x).run []).2)[k]? = some y) :
     y = σ ((delivered p ((Execution.play (σ.answers p input g x) g x).run []).2).take (k+1)) := by
   rw [play_answers] at at_ ⊢
@@ -229,7 +231,7 @@ theorem reply_at (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message)
 /-- Entry k of the induced table: the strategy on the first k+1
     deliveries to the prover when its k-th turn is reached, absent
     otherwise. -/
-theorem answers_reply (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) (k : Nat) :
+theorem answers_reply (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) (k : Nat) :
     (σ.answers p input g x).reply k =
       let d := (delivered p ((σ.play p input g x).run []).2).take (k+1)
       if d.length = k+1 then σ d else none := by
@@ -248,7 +250,7 @@ theorem answers_reply (g : Dataflow (Action I) WireFn X Y) (x : X → Option Mes
 
 /-- A prover that answers from its turn's index and arguments: its k-th
     reached turn holds its answer to the arguments delivered there. -/
-theorem turns_reply (f : Nat → List Message → Option Message) (g : Dataflow (Action I) WireFn X Y)
+theorem turns_reply (f : Nat → List Message → Option Message) (g : Dataflow (Instruction (Action I) WireFn) X Y)
     (x : X → Option Message) (k : Nat) :
     ((turns f).answers p input g x).reply k =
       (delivered p (((turns f).play p input g x).run []).2)[k]?.bind (f k) := by
@@ -268,7 +270,7 @@ theorem turns_reply (f : Nat → List Message → Option Message) (g : Dataflow 
     one strategy (the other parties' inputs and the graph's inputs vary),
     entry k of the induced table is fixed by what was delivered to the
     prover at its reached turns up to the k-th. -/
-theorem fixed {Ω : Type} (inputs : Ω → Nat → Provider I Id) (g : Dataflow (Action I) WireFn X Y)
+theorem fixed {Ω : Type} (inputs : Ω → Nat → Provider I Id) (g : Dataflow (Instruction (Action I) WireFn) X Y)
     (x : Ω → X → Option Message) (k : Nat) :
     (fun ω => (delivered p ((σ.play p (inputs ω) g (x ω)).run []).2).take (k+1)) ⟶[∞,0]
       (fun ω => (σ.answers p (inputs ω) g (x ω)).reply k) := by
@@ -310,7 +312,7 @@ private theorem along_iterate {L : Log} {S : Type} {n : Nat}
     strategy's run.** Wherever Core's run of the table `a` reaches a turn
     of the prover, the entry it reads is `σ` on what the log has delivered
     to the prover up to that turn. -/
-theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Dataflow (Action I) WireFn X Y)
+theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Dataflow (Instruction (Action I) WireFn) X Y)
     (x : X → Option Message)
     (table : ∀ (h : Log) (i : Nat) (xs : List Message) (y : Option Message),
       h ++ [.turn i a.prover (some xs) y] <+: ((play a g x).run []).2 →
@@ -331,26 +333,28 @@ theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Dataflow (Action I
             · simp [answer,c]
         change (_,h ++ [.turn _ op.party args _]) = (answer _ _ op args,h ++ [.turn _ op.party args (answer _ _ op args)])
         rw [key] }
-  have all : ∀ {X Y : Type} (k : Dataflow (Action I) WireFn X Y) (z : X → Option Message),
+  have all : ∀ {X Y : Type} (k : Dataflow (Instruction (Action I) WireFn) X Y) (z : X → Option Message),
       Along ((play a g x).run []).2 (play a k z) (σ.play a.prover a.input k z) := by
     intro X Y k z
     unfold play Strategy.play interactFlow
     induction k with
     | ret => exact Along.pure _
-    | apply op args rest ih =>
-      simp only [Dataflow.foldM]
-      exact (step _ _).bind fun _ => ih _
-    | letMany f args rest ih =>
-      simp only [Dataflow.foldM,localResults]
-      split <;> exact (Along.pure _).bind fun _ => ih _
+    | letOp instr args rest ih =>
+      cases instr with
+      | action op =>
+        simp only [Verity.Dataflow.foldActions_action]
+        exact (step _ _).bind fun _ => ih _
+      | compute f =>
+        simp only [Verity.Dataflow.foldActions_compute,localResults]
+        split <;> exact (Along.pure _).bind fun _ => ih _
     | cond b t e rest it ie ih =>
-      simp only [Dataflow.foldM,branch]
+      simp only [Verity.Dataflow.foldActions_cond,branch]
       refine Along.bind (Along.bind ⟨fun h => List.prefix_append _ _,fun _ _ => rfl⟩ fun _ => ?_) fun _ => ih _
       cases selectorBit (z b) with
       | none => exact Along.pure _
       | some v => cases v <;> first | exact it z | exact ie z
     | loop body args rest it ih =>
-      simp only [Dataflow.foldM]
+      simp only [Verity.Dataflow.foldActions_loop]
       exact (along_iterate it _).bind fun _ => ih _
   exact ((all g x).same [] (List.prefix_refl _)).symm
 
@@ -359,7 +363,7 @@ theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Dataflow (Action I
     what its run delivered to the prover at its reached turns up to the
     k-th, then one strategy has every run of the family as its run. -/
 theorem exists_strategy {Ω : Type} (a : Ω → Answers I) (p : Party) (prover : ∀ ω, (a ω).prover = p)
-    (g : Dataflow (Action I) WireFn X Y) (x : Ω → X → Option Message)
+    (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : Ω → X → Option Message)
     (causal : ∀ k, (fun ω => (delivered p ((play (a ω) g (x ω)).run []).2).take (k+1)) ⟶[∞,0]
       (fun ω => (a ω).reply k)) :
     ∃ σ : Strategy, ∀ ω, (play (a ω) g (x ω)).run [] = (σ.play p (a ω).input g (x ω)).run [] := by
@@ -385,10 +389,10 @@ theorem exists_strategy {Ω : Type} (a : Ω → Answers I) (p : Party) (prover :
 /-- `Played` holds a turn's reply to the table at the index the log
     carries, and that index to nothing: it admits a log no run produces.
     `Indexed` is the missing condition. -/
-theorem played_not_indexed (I : Inputs) : ∃ (a : Answers I) (g : Dataflow (Action I) WireFn Empty Unit)
+theorem played_not_indexed (I : Inputs) : ∃ (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) Empty Unit)
     (h : Log) (y : Unit → Option Message), Played a g nofun h y ∧ ¬ Indexed h := by
   refine ⟨⟨"p",fun _ {_ _} _ => (pure none : Id _),fun k => if k = 7 then some [true] else some []⟩,
-    .apply ⟨"p",.none,fun _ _ => some []⟩ (fun i => i.elim0) (.ret fun _ => .inr ()),
+    .letOp (.action ⟨"p",.none,fun _ _ => some []⟩) (fun i => i.elim0) (.ret fun _ => .inr ()),
     [.turn 7 "p" (some []) (some [true])],fun _ => some [true],?_,?_⟩
   · rw [Played.step]
     refine ⟨7,[],?_,?_⟩

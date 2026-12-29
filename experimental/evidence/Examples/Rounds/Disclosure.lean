@@ -5,12 +5,10 @@ namespace Rounds.Examples
 open Verity in
 /-- Test argument only. Publish each opening, then evaluate the relation. -/
 def discloseGraph {I : Inputs} (p v : Party) : Graph.Outer I := fun s w check =>
-  let reveal := fun (_ : Fin w) =>
-    Dataflow.apply (Op := Action I) (W := WireFn) (n := s+1)
-      ⟨p,.none,fun _ xs => xs.getLast?⟩ (id : Fin (s+1) → Fin (s+1)) (.ret (O := Unit) Sum.inr)
-  let send := (Dataflow.mapIndexed reveal).rewire fun z : Fin w × Fin (s+1) =>
+  let reveal : Graph I (s+1) := .atom (.action ⟨p,.none,fun _ xs => xs.getLast?⟩)
+  let send := (reveal.map w).rewire fun z : Fin w × Fin (s+1) =>
     Fin.lastCases (Sum.inr z.1) Sum.inl z.2
-  send.plug <| .apply (n := s+w) (.test v fun xs => check (xs.take s) (xs.drop s))
-    (Fin.addCases (fun i => .inl (.inl i)) (fun i => .inr (i,()))) (.ret Sum.inr)
+  let verify : Graph I (s+w) := .atom (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
+  (verify.rewire (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,())))).comp send.withInput
 
 end Rounds.Examples

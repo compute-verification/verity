@@ -38,14 +38,14 @@ private def bounded {I : Inputs} {p v : Party} {n : Nat} (op : Move I p v n) :
     Interaction I p v (Fin n) Unit :=
   match op with
   | .reply cap req f =>
-    .apply (.reply (cap+1) req fun x xs => (f x xs).map (pad cap)) id <|
-    .letMany (n := 1) (k := Bool) (fun xs =>
+    .letOp (.action (.reply (cap+1) req fun x xs => (f x xs).map (pad cap))) id <|
+    .letOp (.compute (n := 1) (K := Bool) (fun xs =>
       let m := unpad (xs 0)
-      .pure fun output => if output then m.getD [] else if m.isSome then [true] else [])
+      .pure fun output => if output then m.getD [] else if m.isSome then [true] else []))
       (fun _ => .inr ()) <|
     .cond (k := 0) (.inr false) (.ret Fin.elim0) (.ret Fin.elim0)
       (.ret fun _ => .inl (.inr true))
-  | other => .apply other id (.ret fun _ => .inr ())
+  | other => .atom (.action other)
 
 -- Check an arbitrary reply against y. The width must match and the
 -- delimiter must decode to y. An all-zero string fails even for y = [].
@@ -53,8 +53,8 @@ example {I : Inputs} {p v : Party} {α : Type} (req : I p α)
     (f : α → (Fin 0 → Message) → Option Message) (n : Nat) (x y : Message) :
     let send := bounded (v := v) (.reply n req f)
     let check : Interaction I p v Unit Unit :=
-      .apply (n := 1) (.compute fun args => [args 0 == y]) (fun _ => ()) (.ret Sum.inr)
-    (normalize (send.pipe check)).decide [x] = true ↔ x.length = n+1 ∧ unpad x = some y := by
+      .letOp (.action (n := 1) (.compute fun args => [args 0 == y])) (fun _ => ()) (.ret Sum.inr)
+    (normalize (check.comp send)).decide [x] = true ↔ x.length = n+1 ∧ unpad x = some y := by
   intro send check
   let flag : Message := if (unpad x).isSome then [true] else []
   change ((true && ((x.length == n+1 && true) && true)) &&
@@ -72,10 +72,10 @@ private abbrev Request (I : Inputs) : Inputs := fun q α => I q α ⊕ Mask q α
 -- This deliberately reveals the entire witness.
 private def reveal {I : Inputs} : Graph.Outer I := fun s w check =>
   let send : Graph I (s+1) :=
-    .apply (.ofFn "prover" .none fun _ xs => some (xs (Fin.last s))) id (.ret Sum.inr)
-  ((send.map w).rewire fun (i,j) => Fin.addCases Sum.inl (fun _ => Sum.inr i) j).plug <|
-    .apply (n := s+w) (.test "verifier" fun xs => check (xs.take s) (xs.drop s))
-      (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,()))) (.ret Sum.inr)
+    .atom (.action (.ofFn "prover" .none fun _ xs => some (xs (Fin.last s))))
+  let fields := (send.map w).rewire fun (i,j) => Fin.addCases Sum.inl (fun _ => Sum.inr i) j
+  let verify : Graph I (s+w) := .atom (.action (.test "verifier" fun xs => check (xs.take s) (xs.drop s)))
+  (verify.rewire (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,())))).comp fields.withInput
 
 -- The identity commitment is a test fixture. The verifier sees the
 -- entire message, and the mask is unused.
@@ -94,13 +94,13 @@ private def moves {I : Inputs} (g : Graph I 1)
     (rule : ∀ {n q α}, I q α → (α → (Fin n → Message) → Option Message) →
       Move (Request I) "prover" "verifier" n) :
     Interaction (Request I) "prover" "verifier" (Fin 1) Unit :=
-  g.mapOps fun a => match a with
+  g.mapActions fun a => match a with
     | ⟨_, .ask req, f⟩ => rule req (fun x args => f x (List.ofFn args))
     | ⟨_, .none, f⟩ => .compute fun args => (f () (List.ofFn args)).getD []
     | ⟨_, .whenActive .., _⟩ => .compute fun _ => []
 
 -- A change to conditional requests requires an explicit treatment of skips.
-private def direct {I : Inputs} (g : Graph I 1) := g.operations.all fun op =>
+private def direct {I : Inputs} (g : Graph I 1) := g.actions.all fun op =>
   match op.2 with
   | ⟨_, .whenActive .., _⟩ => false
   | _ => true

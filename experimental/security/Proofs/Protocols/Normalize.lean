@@ -9,6 +9,8 @@ import security.Proofs.Protocols.Composition
 set_option autoImplicit false
 namespace Rounds.Normalize
 open Verity Normalized
+instance {I : Inputs} {p v : Party} : LawfulMonad (Build I p v) :=
+  LawfulMonad.mk' _ (by intros; rfl) (by intros; rfl) (by intros; rfl)
 variable {I : Inputs} {p v : Party} {n k : Nat} {X Y S α β γ δ : Type}
 
 noncomputable section
@@ -36,14 +38,14 @@ private def select (b : Message) (t e : Unit → Read I v α) : Read I v α :=
     the verifier semantics of one operation. -/
 def replayWith.{u} {Op : Nat → Type u}
     (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
-    (g : Dataflow Op WireFn X Y) (args : X → Message) :
+    (g : Dataflow (Instruction Op WireFn) X Y) (args : X → Message) :
     StateT (Transcript I v) Option (Y → Message) :=
-  g.foldM step (fun f xs => pure (f xs)) (fun _ => select) args
+  g.foldActions step (fun f xs => pure (f xs)) (fun _ => select) args
 
 /-- Source semantics for a complete transcript. Every active reply and
     challenge consumes the next message, with the right sender and width. -/
 def replay (g : Interaction I p v X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
-  g.foldM nextMove (fun f args => pure (f args)) (fun _ => select) args
+  g.foldActions nextMove (fun f args => pure (f args)) (fun _ => select) args
 
 /-- One proof per operation suffices. The conclusion includes acceptance,
     useful outputs and the unconsumed suffix for all branches and loops. -/
@@ -52,10 +54,16 @@ theorem replay_interact.{u} {Op : Nat → Type u}
     (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
     (implements : ∀ {m} (op : Op m) args, replay (rule op) args =
       (do let value ← step op args; pure fun _ => value))
-    (g : Dataflow Op WireFn X Y) (args : X → Message) :
-    replay (interact rule g) args = replayWith step g args :=
-  Dataflow.foldM_expand (W := WireFn) (m := Read I v) nextMove (fun f xs => pure (f xs)) (fun _ => select)
-    rule step implements g args
+    (g : Dataflow (Instruction Op WireFn) X Y) (args : X → Message) :
+    replay (interact rule g) args = replayWith step g args := by
+  unfold replay interact replayWith Dataflow.foldActions
+  refine Dataflow.foldM_expand _ _ _ (Dataflow.dispatch step (fun f xs => pure (f xs))) ?_ g args
+  intro X Y op a
+  cases op with
+  | compute f => simp only [Dataflow.implement, Dataflow.foldM_atom, Dataflow.dispatch]
+  | action op =>
+    simp only [Dataflow.implement, Dataflow.dispatch, bind_assoc, pure_bind, Thunk.pure, Thunk.get]
+    exact implements op a
 
 /-- Read only the two expected tags and widths. Check the response
     against the issued challenge before releasing the useful output. -/
@@ -72,7 +80,7 @@ theorem replay_challenged_eq (challenge : I v Message × Nat) (send : I p Unit)
     (args : Fin n → Message) :
     replay (Interaction.challenged challenge send width f) args =
       (do let value ← challengedStep challenge width f args; pure fun _ => value) := by
-  simp only [replay,Interaction.challenged,Dataflow.foldM,nextMove,pure_bind,
+  simp only [replay,Interaction.challenged,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_compute,Verity.Dataflow.foldActions_cond,Verity.Dataflow.foldActions_ret,nextMove,pure_bind,
     challengedStep,bind_assoc]
   congr 1
   funext c
@@ -351,38 +359,40 @@ private theorem iterations {f : Fin n → (S ⊕ X → Wire) → Build I p v (S 
 private theorem source (xs : List Message) (start : Nat)
     (g : Interaction I p v X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
     Related xs start k atInput
-      (g.foldM (m := Build I p v) (perform none) (compute none) (fun _ => choose) x)
+      (g.foldActions (m := Build I p v) (perform none) (compute none) (fun _ => choose) x)
       (replay g (atInput x xs)) := by
   induction g generalizing k with
   | ret refs =>
     exact unit (fun i hi => funext fun j => congrFun (fixed i hi) (refs j)) rfl
-  | apply op args rest ih =>
-    simp only [replay,Dataflow.foldM] at ih ⊢
-    have before : Stable xs k (atInput (x ∘ args)) :=
-      fun i hi => funext fun j => congrFun (fixed i hi) (args j)
-    refine bind (move op (x ∘ args) before) fun a j le known => ?_
-    have next := ih (Sum.elim x fun _ => a) j
-      ((fixed.mono le).sum (fun i hi => funext fun _ => known i hi))
-    rw [sum] at next
-    exact next
-  | @letMany _ _ _ K f args rest ih =>
-    simp only [replay,Dataflow.foldM] at ih ⊢
-    have before : Stable xs k (atInput (x ∘ args)) :=
-      fun i hi => funext fun j => congrFun (fixed i hi) (args j)
-    let value := fun (w : Thunk (K → Wire)) ys => Thunk.pure (atInput w.get ys)
-    refine bind (binding (x ∘ args) before value (fun j => share j none f (x ∘ args))
-      f (fun _ _ => rfl)) fun a j le known => ?_
-    have right : Stable xs j (atInput a.get) := fun i hi => congrArg Thunk.get (known i hi)
-    have next := ih (Sum.elim x a.get) j ((fixed.mono le).sum right)
-    rw [sum] at next
-    exact next
+  | @letOp _ K _ _ instr args rest ih =>
+    cases instr with
+    | action op =>
+      simp only [replay,Verity.Dataflow.foldActions_action] at ih ⊢
+      have before : Stable xs k (atInput (x ∘ args)) :=
+        fun i hi => funext fun j => congrFun (fixed i hi) (args j)
+      refine bind (move op (x ∘ args) before) fun a j le known => ?_
+      have next := ih (Sum.elim x fun _ => a) j
+        ((fixed.mono le).sum (fun i hi => funext fun _ => known i hi))
+      rw [sum] at next
+      exact next
+    | compute f =>
+      simp only [replay,Verity.Dataflow.foldActions_compute] at ih ⊢
+      have before : Stable xs k (atInput (x ∘ args)) :=
+        fun i hi => funext fun j => congrFun (fixed i hi) (args j)
+      let value := fun (w : Thunk (K → Wire)) ys => Thunk.pure (atInput w.get ys)
+      refine bind (binding (x ∘ args) before value (fun j => share j none f (x ∘ args))
+        f (fun _ _ => rfl)) fun a j le known => ?_
+      have right : Stable xs j (atInput a.get) := fun i hi => congrArg Thunk.get (known i hi)
+      have next := ih (Sum.elim x a.get) j ((fixed.mono le).sum right)
+      rw [sum] at next
+      exact next
   | cond b t e rest ht he ih =>
-    simp only [replay,Dataflow.foldM] at ht he ih ⊢
+    simp only [replay,Verity.Dataflow.foldActions_cond] at ht he ih ⊢
     refine bind (choice (x b) (fun i hi => congrFun (fixed i hi) b)
       (ht x k fixed) (he x k fixed)) fun a j le known => ?_
     simpa only [sum] using ih (Sum.elim x a) j ((fixed.mono le).sum known)
   | loop body args rest it ih =>
-    simp only [replay,Dataflow.foldM] at it ih ⊢
+    simp only [replay,Verity.Dataflow.foldActions_loop] at it ih ⊢
     have before : Stable xs k (atInput (x ∘ args)) :=
       fun i hi => funext fun j => congrFun (fixed i hi) (args j)
     refine bind (iterations it (x ∘ args) before) fun a j le known => ?_
@@ -408,12 +418,14 @@ theorem replay_iff (g : Interaction I p v (Fin n) Unit) (xs : List Message)
   simp only [ite_true] at ok
   have eq := ok []
   rw [List.append_nil] at eq
-  let build := g.foldM (m := Build I p v) (perform none) (compute none) (fun _ => choose) input (fun _ => true) {next := n}
+  let build := g.foldActions (m := Build I p v) (perform none) (compute none) (fun _ => choose) input (fun _ => true) {next := n}
   unfold normalize
   simp only [perform_eq,compute_eq]
   change (((normalize g).canonical xs && (build.2.valid xs && (build.1 () xs == [true]))) = true ↔
     (replay g (atInput input xs)).run ((normalize g).project xs) = _)
-  rw [canonical,Bool.true_and,sub,eq,eqV]
+  rw [canonical,Bool.true_and,sub,eq]
+  change build.2.valid xs = valid at eqV
+  rw [eqV]
   cases valid <;> simp [build,atInput,funext_iff]
   exact ⟨fun h _ => h, fun h => h ()⟩
 
@@ -446,7 +458,7 @@ theorem finalCheck {a : Normalized I p v n} {proof : Graph I n} {answers : Execu
   simp only [Normalized.graph,Bind.bind,Except.bind,pure,Except.pure] at prepared
   split at prepared <;> try contradiction
   cases prepared
-  obtain ⟨pre,last,vals,rfl,_,join⟩ := played.plug
+  obtain ⟨pre,last,vals,rfl,_,join⟩ := played.comp_withInput
   obtain ⟨i,_,rfl,done⟩ := Execution.Played.step.mp join
   obtain ⟨result,rfl⟩ := Execution.Played.ret.mp done
   have args : List.ofFn (Sum.elim x vals ∘

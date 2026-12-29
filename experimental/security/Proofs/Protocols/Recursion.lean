@@ -115,13 +115,13 @@ variable {I : Inputs} {p v : Party} {X : Type}
     challenges. Local wiring introduces no further requests here. -/
 theorem spot_schedule (witness : I p X) (first second : I v Message × Nat)
     (commit : X → Message → Message → Option Message) :
-    (spotStages (.challenge v first) (Action.reply₂ p witness commit) (.challenge v second)).operations =
+    (spotStages (.challenge v first) (Action.reply₂ p witness commit) (.challenge v second)).actions =
       [⟨1,.challenge v first⟩,⟨2,.reply₂ p witness commit⟩,⟨1,.challenge v second⟩] := rfl
 
 theorem pouw_schedule (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
-    (pouw p v witness salt sample form opening check).operations =
+    (pouw p v witness salt sample form opening check).actions =
       [⟨1,.challenge v salt⟩,⟨1,.reply p witness form⟩,⟨1,.challenge v sample⟩,
        ⟨2,.reply₂ p witness opening⟩,⟨5,.test v check⟩] := rfl
 

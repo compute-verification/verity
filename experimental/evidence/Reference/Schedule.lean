@@ -19,17 +19,17 @@ def reply (p : Party) (request : I p X) (fromId : Nat)
 /-- Emit a straight-line fragment. next is the first new message index.
     Results preserve order and aliases, even when a child returns one of
     its inputs. Choices and local bindings are outside this model. -/
-def scheduleFlat {X Y : Type} (p : Dataflow Op W X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
+def scheduleFlat {X Y : Type} (p : Dataflow (Instruction Op W) X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
     (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
   match p with
   | .ret refs => some ([], Fin.val ∘ inputs ∘ refs)
-  | .apply op args rest => do
+  | .letOp (.action op) args rest => do
     let scope := Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next)
     let (g, outputs) ← scheduleFlat rest wire (next+1) scope
     return (wire op (Fin.val ∘ inputs ∘ args) :: g, outputs)
-  | .letMany .. | .cond .. | .loop .. => none
+  | .letOp (.compute _) _ _ | .cond .. | .loop .. => none
 
-def schedule (p : Dataflow Op W X Y) (action : ∀ {k}, Op k → Action I k)
+def schedule (p : Dataflow (Instruction Op W) X Y) (action : ∀ {k}, Op k → Action I k)
     (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
   scheduleFlat p.unrollLoops (fun op => (action op).wire) next inputs
 

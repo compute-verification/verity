@@ -47,7 +47,7 @@ variable {X Y : Type} {next : Nat} {g : Protocol I} {outs : Y → Nat}
 /-- Starting after any prefix of the indicated length, execution against
     a handler is the numbered loop: the same outputs, record and effects. -/
 private theorem scheduleFlat_interact (reply : Handler I m) (deliver : List Party → Option Bool → StateT Record m Unit)
-    (p : Dataflow (Action I) WireFn X Y) (inputs : X → Fin next)
+    (p : Dataflow (Instruction (Action I) WireFn) X Y) (inputs : X → Fin next)
     (ok : scheduleFlat p (fun a => a.wire) next inputs = some (g,outs)) (h : History) (len : h.size = next) :
     (interactFlow p (fun a => a) (Handler.record reply) deliver (fun i => h[(inputs i).val]?.join)).run h =
       (do let hs ← g.foldlM (Protocol.step (Handler.numbered reply)) h
@@ -56,28 +56,31 @@ private theorem scheduleFlat_interact (reply : Handler I m) (deliver : List Part
   | ret refs =>
     simp [scheduleFlat] at ok
     obtain ⟨rfl,rfl⟩ := ok
-    simp [interactFlow,Dataflow.foldM,Function.comp_def]
-  | loop | cond | letMany => simp [scheduleFlat] at ok
-  | apply op args rest ih =>
-    subst next
-    simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
-    obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
-    simp at e
-    obtain ⟨rfl,rfl⟩ := e
-    simp only [List.foldlM_cons,Protocol.step,bind_assoc,pure_bind,interactFlow,Dataflow.foldM,StateT.run_bind]
-    have one := record_wire reply op (Fin.val ∘ inputs ∘ args) h
-    simp only [Function.comp_def] at one ⊢
-    rw [show (StateT.run ((Handler.record reply) op ((List.ofFn fun i => h[(inputs (args i)).val]?.join).mapM id)) h) =
-      (Handler.record reply) op ((List.ofFn fun i => h[(inputs (args i)).val]?.join).mapM id) h from rfl, one, bind_map_left]
-    congr 1
-    funext msg
-    rw [← ih _ eq (h.push msg) (by simp)]
-    unfold interactFlow
-    congr 2
-    funext j
-    cases j with
-    | inl i => simp [Array.getElem?_push,Nat.ne_of_lt (inputs i).isLt]
-    | inr => simp
+    simp [interactFlow,Verity.Dataflow.foldActions_ret,Function.comp_def]
+  | loop | cond => simp [scheduleFlat] at ok
+  | letOp instr args rest ih =>
+    cases instr with
+    | compute => simp [scheduleFlat] at ok
+    | action op =>
+      subst next
+      simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
+      obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
+      simp at e
+      obtain ⟨rfl,rfl⟩ := e
+      simp only [List.foldlM_cons,Protocol.step,bind_assoc,pure_bind,interactFlow,Verity.Dataflow.foldActions_action,StateT.run_bind]
+      have one := record_wire reply op (Fin.val ∘ inputs ∘ args) h
+      simp only [Function.comp_def] at one ⊢
+      rw [show (StateT.run ((Handler.record reply) op ((List.ofFn fun i => h[(inputs (args i)).val]?.join).mapM id)) h) =
+        (Handler.record reply) op ((List.ofFn fun i => h[(inputs (args i)).val]?.join).mapM id) h from rfl, one, bind_map_left]
+      congr 1
+      funext msg
+      rw [← ih _ eq (h.push msg) (by simp)]
+      unfold interactFlow
+      congr 2
+      funext j
+      cases j with
+      | inl i => simp [Array.getElem?_push,Nat.ne_of_lt (inputs i).isLt]
+      | inr => simp
 
 omit [LawfulMonad m] in
 private theorem step_unmark (reply : Handler I m) (h : History) (r : Round I) :
@@ -108,7 +111,7 @@ theorem Graph.interact_eq {n : Nat} (g : Graph I n) {rs : Protocol I} {out : Uni
   rw [inputs] at run
   unfold Graph.interact
   simp only [interactFlow] at run ⊢
-  rw [← Dataflow.foldM_unrollLoops, run, fold_unmark]
+  rw [← Dataflow.foldActions_unrollLoops, run, fold_unmark]
   simp
 
 /-- A closed graph's execution is `Protocol.interact` on its rounds. -/

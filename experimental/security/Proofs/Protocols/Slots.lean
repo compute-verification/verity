@@ -348,7 +348,7 @@ theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
     let before := fun i x r => run v a.body (auditor i) (first x r) (start inputs)
     let after := fun i x r t => (run v (outer a.publicSize a.privateSize a.check)
       (auditor i) (joint x r t) (before i x r)).2.2
-    let blockedTurns := verifierTurns v (outer a.publicSize a.privateSize a.check).operations
+    let blockedTurns := verifierTurns v (outer a.publicSize a.privateSize a.check).actions
     let sim := resume valid blockedTurns reject zkSim
     (∀ i, Schedule.Hiding commit randomness δ single early (depth slots) (tree i)) →
     (∀ x, supported x → ∀ ms, Generated (provider x) slots 0 args ms →

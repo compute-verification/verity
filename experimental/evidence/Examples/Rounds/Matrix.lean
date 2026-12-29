@@ -157,11 +157,11 @@ def proofBody : Interaction Input "P" "V" (Fin 1) (Fin 6) :=
   let frames : Interaction Input "P" "V" (Fin 4) (Fin 6) :=
     .step (.reply 256 .witness fun x xs => frame 0 x (List.ofFn xs)) #v[1,3] <|
     .step (.reply 256 .witness fun x xs => frame 1 x (List.ofFn xs)) #v[1,3] (.ret id)
-  stages.pipe frames
+  frames.comp stages
 
 def proofGraph : Graph Input 1 :=
-  (proofBody.mapOps Move.action).pipe
-    (.apply (.test "V" (onStatement readCommitments checkFrames)) id (.ret Sum.inr))
+  Verity.Dataflow.comp (.atom (.action (.test "V" (onStatement readCommitments checkFrames))))
+    (proofBody.mapActions Move.action)
 
 def proof : Protocol Input := (lower proofGraph).toOption.get (by rfl)
 

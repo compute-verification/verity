@@ -22,7 +22,7 @@ private def supply (a : Audit) (kept : Data) : Provider Input (Except String) :=
   let declaration : Graph Input 0 :=
     .step ⟨"V",.none,fun _ _ => some (roots d)⟩ #v[] (.ret fun _ => 0)
   let .ok probes := memory | throw (IO.userError "memory composition")
-  let .ok g := lower (declaration.plug (probes.rewire fun _ => .inr ()))
+  let .ok g := lower ((probes.rewire fun _ => .inr ()).comp declaration.withInput)
     | throw (IO.userError "memory schedule")
   let run := fun kept => IO.ofExcept (g.results (supply (audit d) kept))
   let retained := expand (selected d)

@@ -21,11 +21,11 @@ theorem perfect_iff {W : Type} (built : a.recurse outer = .ok g)
     (∀ w ∈ draws, ∀ s, (prefixView a (boundary w)).2 = some s →
       (run v proof (verifier w) (supply w) (boundary w)).1 () = some [true]) := by
   intro boundary proof
-  have pipe : g = a.body.pipe proof := by
+  have pipe : g = proof.comp a.body := by
     simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
-  simp only [pipe,run_pipe]
+  simp only [pipe,run_comp]
   constructor
   · intro ok
     refine ⟨?_,fun w hw _ _ => ok w hw⟩

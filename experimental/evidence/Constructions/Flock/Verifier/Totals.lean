@@ -52,7 +52,7 @@ theorem rep_even (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.F
   arms [rep,(decode_work v _).2,ending_even,opening_even,ringSwitchFlow,claimFlow,sumcheckFlow,roundFlow]
 
 theorem item_even {X Y : Type} (p : Flow (Kind.type v) X Y) : Even (item v p) ↔ Even p := by
-  simp only [item,even_pipe,even_rewire,even_ret,and_true]
+  simp only [item,even_comp,even_rewire,even_ret,and_true]
 
 theorem decision_even (s : Setting) : Even (decision v s) := by
   arms [decision,framesFlow,frameFlow,item_even]
@@ -149,7 +149,7 @@ theorem decision_work (s : Setting) (spec : SessionSpec) (t : Stmt) (sch : _root
     workOf (decision v s) = (sizeOf v (Setup.ofCircuit t) (t.regions.size*spec.points) sch.1
       (recordWork spec.tables.size spec.points spec.mPts spec.repStreams.size s.schedule.plan)).decision := by
   have item_work : ∀ {X Y : Type} (p : Flow (Kind.type v) X Y), workOf (item v p) = workOf p := fun p => by
-    simp only [item,work_pipe,work_rewire,work_ret,Nat.add_zero]
+    simp only [item,work_comp,work_rewire,work_ret,Nat.add_zero]
   have frames : workOf (framesFlow v s) = 6 := by
     simp only [framesFlow,frameFlow,work_bind,work_loop,item_work,work_ret,work_same _ _ fun _ => rfl]
   simp only [decision,setup,session,schedule,work_bind,work_sub,work_loop,item_work,work_ret,frames,

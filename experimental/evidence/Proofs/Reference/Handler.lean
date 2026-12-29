@@ -81,26 +81,28 @@ private theorem coupled_iterate {S : Type} {n : Nat}
 private theorem coupled_play
     (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
-    (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :
+    (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
     Coupled base (interactFlow g (fun a => a) reply.record (fun _ _ => Pure.pure ()) x)
       ((Strategy.last f).play p (fun _ => input) g x) := by
   unfold Strategy.play interactFlow
   induction g with
   | ret => exact Coupled.pure _
-  | apply op args rest ih =>
-    simp only [Dataflow.foldM]
-    exact (coupled_record follows _ _).bind fun _ => ih _
-  | letMany f args rest ih =>
-    simp only [Dataflow.foldM,localResults]
-    split <;> exact (Coupled.pure _).bind fun _ => ih _
+  | letOp instr args rest ih =>
+    cases instr with
+    | action op =>
+      simp only [Verity.Dataflow.foldActions_action]
+      exact (coupled_record follows _ _).bind fun _ => ih _
+    | compute f =>
+      simp only [Verity.Dataflow.foldActions_compute,localResults]
+      split <;> exact (Coupled.pure _).bind fun _ => ih _
   | cond b t e rest it ie ih =>
-    simp only [Dataflow.foldM,branch]
+    simp only [Verity.Dataflow.foldActions_cond,branch]
     refine Coupled.bind ((coupled_select _ _).bind fun _ => ?_) fun _ => ih _
     cases selectorBit (x b) with
     | none => exact Coupled.pure _
     | some v => cases v <;> first | exact it x | exact ie x
   | loop body args rest it ih =>
-    simp only [Dataflow.foldM]
+    simp only [Verity.Dataflow.foldActions_loop]
     exact (coupled_iterate it _).bind fun _ => ih _
 
 /-- **A handler's run is the strategy's run on Core's execution.** The

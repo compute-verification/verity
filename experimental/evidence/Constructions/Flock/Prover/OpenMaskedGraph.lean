@@ -85,7 +85,7 @@ def maskedLanesFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire 
 
 /-- **Masked level 0's start**: the sample, then the lane rounds. -/
 def maskedStartFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
-  (beginFlow ch sch mk.cover).pipe (maskedLanesFlow mk ch sch)
+  (maskedLanesFlow mk ch sch).comp (beginFlow ch sch mk.cover)
 
 /-- What the masked opening leaves: the proof, level 0's hiding messages, the lane phase's record, and what was sent. -/
 inductive MaskedOpened where
@@ -154,7 +154,7 @@ theorem maskedStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit)
         y .hidden = ⟨.hidden,d.1.1.1.msgs⟩ ∧ y .laneRecord = ⟨.laneRecord,d.1.1.2⟩)
       (go (maskedStart mk ch sch T cm.cap g basis) s) (Flow.eval truth (maskedStartFlow mk ch sch) x) := by
   rw [maskedStart,go_bind]
-  refine (begin_agree ch x s sch mk.cover T cm g basis hT hh hg hb hl).pipe fun d y _ ⟨f,hy,b,hb,eb⟩ k => ?_
+  refine (begin_agree ch x s sch mk.cover T cm g basis hT hh hg hb hl).comp fun d y _ ⟨f,hy,b,hb,eb⟩ k => ?_
   rw [eb]
   exact maskedLanes_agree mk ch y sch T _ b ((d.1.1.1,d.1.2),d.2)
     ((k .statement (begin_keeps ch sch _ (by decide))).trans hT) hb hy f

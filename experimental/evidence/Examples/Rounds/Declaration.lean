@@ -107,16 +107,17 @@ private abbrev Graph := Interaction Input "P" "V"
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
   let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
     (.reply 7 .witness fun x r => commit x (r 1)) (.challenge (.second extra,3))
-  stages.plug <| .apply (n := 4) (.compute fun xs => [verify false (List.ofFn xs)])
-    Sum.inr (.ret fun _ => .inr ())
+  let check : Graph (Fin 4) (Fin 1) :=
+    .letOp (.action (.compute fun xs => [verify false (List.ofFn xs)])) id (.ret fun _ => .inr ())
+  check.comp stages
 
 private def argument : Graph (Fin 0) Unit :=
   .step (.reply 12 .witness fun x _ => some x.declaration) #v[] <|
   (proof false).append <|
   .step (.compute fun xs => [again (xs 0)]) #v[0] <|
   .cond 2 ((proof true).rewire fun _ => 0) (.ret fun _ => 1) <|
-  .apply (n := 3) (.compute fun xs =>
-      [policy (xs 0) && xs 1 == [true] && xs 2 == [true]])
+  .letOp (.action (n := 3) (.compute fun xs =>
+      [policy (xs 0) && xs 1 == [true] && xs 2 == [true]]))
     (fun i => match i.val with | 0 => .inl 0 | 1 => .inl 1 | _ => .inr 0) (.ret Sum.inr)
 
 private def fixed := normalize argument
@@ -239,7 +240,7 @@ def exercise : IO Unit := do
   checkDesigns true
   checkWeights
   let .ok recursive := wrapped | throw (IO.userError "padded SPOT through recursion")
-  let live := argument.mapOps Move.action
+  let live := argument.mapActions Move.action
   let g := padded
   let short := finish start checkOnce
   let seeds := List.range 32

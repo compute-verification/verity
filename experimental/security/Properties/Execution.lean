@@ -44,7 +44,7 @@ def select (ps : List Party) (b : Option Bool) : StateM Log Unit := fun h =>
 
 /-- Use the runtime's graph interpreter with arbitrary prover replies.
     The log is for analysis. No party gets the whole log. -/
-def play (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :=
+def play (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :=
   interactFlow g (fun op => op) (record a) select x
 
 /-- Verify a projection against the very same actions, including skipped
@@ -62,10 +62,10 @@ def choice (ps : List Party) (b : Option Bool) : Read Unit := fun h => do
   guard (e = .choice ps b)
   return ((),rest)
 
-def replay (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :=
+def replay (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :=
   interactFlow g (fun op => op) (read a) choice x
 
-def Played (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message)
+def Played (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message)
     (h : Log) (y : Y → Option Message) := (replay a g x).run h = some (y,[])
 
 end Execution

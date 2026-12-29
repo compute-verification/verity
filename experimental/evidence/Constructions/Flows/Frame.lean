@@ -2,17 +2,16 @@ import evidence.Constructions.Flows.Loops
 import evidence.Constructions.Flows.Talk
 
 /-! What a graph leaves alone. A graph whose outputs are its own wires is a
-    fragment, followed by another with `Dataflow.pipe`. `source` reads off it
+    fragment, followed by another with `Dataflow.comp`. `source` reads off it
     which wires it did not bind, and those keep their value. -/
 set_option autoImplicit false
 namespace Verity.Local
 variable {K : Type} {ty : K → Type} {I O S R E D : Type}
 
 /-- The input an output is wired to, or none when a step or a loop computes it. -/
-def Flow.source {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Dataflow Op W I O → O → Option I
+def Flow.source {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Dataflow (Instruction Op W) I O → O → Option I
   | .ret refs, o => some (refs o)
-  | .apply _ _ rest, o => (source rest o).bind Sum.getLeft?
-  | .letMany _ _ rest, o => (source rest o).bind Sum.getLeft?
+  | .letOp _ _ rest, o => (source rest o).bind Sum.getLeft?
   | .cond _ _ _ rest, o => (source rest o).bind Sum.getLeft?
   | .loop _ _ rest, o => (source rest o).bind Sum.getLeft?
 
@@ -30,35 +29,35 @@ theorem Flow.frame {truth : Val ty → Option Bool} {p : Flow ty I O} {x : I →
   unfold Flow.eval at run
   induction p with
   | ret refs => cases run; cases kept; rfl
-  | letMany h => exact h.elim
-  | apply _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih =>
+  | letOp _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih =>
     obtain ⟨v,run⟩ := after run
     exact ih run (left kept)
 
 section Source
 variable {Op : Nat → Type _} {W : Nat → Type → Type} {A B : Type}
 
-theorem source_rewire (p : Dataflow Op W A O) (f : A → B) (o : O) : Flow.source (p.rewire f) o = (Flow.source p o).map f := by
+theorem source_rewire (p : Dataflow (Instruction Op W) A O) (f : A → B) (o : O) : Flow.source (p.rewire f) o = (Flow.source p o).map f := by
   have left : ∀ {A B k : Type} (f : A → B) (r : Option (A ⊕ k)),
       (r.map (Sum.map f id)).bind Sum.getLeft? = (r.bind Sum.getLeft?).map f := by
     intro A B k f r
     rcases r with _ | (_ | _) <;> rfl
   induction p generalizing B with
   | ret => rfl
-  | apply _ _ _ ih | letMany _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih => simp only [Dataflow.rewire,Flow.source,ih,left]
+  | letOp _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih => simp only [Dataflow.rewire,Flow.source,ih,left]
 
-theorem source_pipe (p : Dataflow Op W A B) (q : Dataflow Op W B O) (o : O) :
-    Flow.source (p.pipe q) o = (Flow.source q o).bind (Flow.source p) := by
+theorem source_comp (p : Dataflow (Instruction Op W) A B) (q : Dataflow (Instruction Op W) B O) (o : O) :
+    Flow.source (q.comp p) o = (Flow.source q o).bind (Flow.source p) := by
   induction p with
-  | ret => simp [Dataflow.pipe,source_rewire,Flow.source,Option.map_eq_bind,Function.comp_def]
-  | _ => simp_all [Dataflow.pipe,Flow.source,Option.bind_assoc]
+  | ret => simp [Dataflow.comp,source_rewire,Flow.source,Option.map_eq_bind,Function.comp_def]
+  | _ => simp_all [Dataflow.comp,Flow.source,Option.bind_assoc]
 
-theorem source_plug (p : Dataflow Op W A B) (q : Dataflow Op W (A ⊕ B) O) (o : O) :
-    Flow.source (p.plug q) o = (Flow.source q o).bind (Sum.elim some (Flow.source p)) := by
+theorem source_comp_withInput (p : Dataflow (Instruction Op W) A B) (q : Dataflow (Instruction Op W) (A ⊕ B) O) (o : O) :
+    Flow.source (q.comp p.withInput) o = (Flow.source q o).bind (Sum.elim some (Flow.source p)) := by
+  rw [Dataflow.comp_withInput]
   induction p generalizing O with
-  | ret => simp only [Dataflow.plug,source_rewire,Flow.source,Option.map_eq_bind]; congr 1; funext i; cases i <;> rfl
-  | apply _ _ _ ih | letMany _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih =>
-    simp only [Dataflow.plug,Flow.source,source_rewire,Option.bind_assoc,Option.bind_map,ih]
+  | ret => simp only [Dataflow.Internal.splice,source_rewire,Flow.source,Option.map_eq_bind]; congr 1; funext i; cases i <;> rfl
+  | letOp _ _ _ ih | cond _ _ _ _ _ _ ih | loop _ _ _ _ ih =>
+    simp only [Dataflow.Internal.splice,Flow.source,source_rewire,Option.bind_assoc,Option.bind_map,ih]
     congr 1; funext i; cases i <;> rfl
 
 theorem source_ret (refs : O → I) (o : O) : Flow.source (.ret refs : Flow ty I O) o = some (refs o) := rfl
@@ -74,7 +73,7 @@ omit [DecidableEq I] in
 theorem source_sub {R J : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) (o : O) :
     Flow.source (Flow.sub p reads out rest) o = (Flow.source rest o).bind fun i =>
       match out i with | some r => (Flow.source p r).map reads | none => some i := by
-  simp only [Flow.sub,source_plug,source_rewire,Option.bind_map]
+  simp only [Flow.sub,source_comp_withInput,source_rewire,Option.bind_map]
   congr 1; funext i; simp only [Function.comp_apply]
   cases out i with
   | none => rfl
@@ -90,7 +89,7 @@ end Source
 
 /-- Show that a fragment keeps a wire, from the definitions it is made of. -/
 macro "kept" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp only [source_pipe,source_ret,source_bind,source_sub,source_rounds,Flow.bind2,Flow.fold,onto,id,
+  `(tactic| simp only [source_comp,source_ret,source_bind,source_sub,source_rounds,Flow.bind2,Flow.fold,onto,id,
     Option.bind_some,Option.bind_none,reduceCtorEq,↓reduceIte,$args,*])
 
 /-- Both refuse with one reason, or both end and `post` relates what they leave. -/
@@ -128,12 +127,12 @@ variable {truth : Val ty → Option Bool} {x : I → Val ty}
 
 /-- **A fragment, then the rest.** Of the wires the rest starts from, `post`
     says what the fragment computed and the frame that the others are as before. -/
-theorem Agree.pipe {p : Flow ty I I} {rest : Flow ty I O} {act : Except String D} {k : D → Except String R}
+theorem Agree.comp {p : Flow ty I I} {rest : Flow ty I O} {act : Except String D} {k : D → Except String R}
     {post : D → (I → Val ty) → Prop} {post' : R → (O → Val ty) → Prop} (run : Agree post act (Flow.eval truth p x))
     (same : ∀ d y, act = .ok d → post d y → (∀ w, Flow.source p w = some w → y w = x w) →
       Agree post' (k d) (Flow.eval truth rest y)) :
-    Agree post' (act >>= k) (Flow.eval truth (p.pipe rest) x) := by
-  have parts : Flow.eval truth (p.pipe rest) x = Flow.eval truth p x >>= Flow.eval truth rest := Dataflow.foldM_pipe ..
+    Agree post' (act >>= k) (Flow.eval truth (rest.comp p) x) := by
+  have parts : Flow.eval truth (rest.comp p) x = Flow.eval truth p x >>= Flow.eval truth rest := Dataflow.foldActions_comp ..
   rw [parts]
   cases act <;> cases h : Flow.eval truth p x <;> rw [h] at run
   · exact run

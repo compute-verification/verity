@@ -41,7 +41,7 @@ abbrev WireFn (n : Nat) (k : Type) := (Fin n → Message) → Thunk (k → Messa
 
 /-- In a protocol graph the inputs are numbered locally. There is one result,
     which the parent can use without naming any of the child's rounds. -/
-abbrev Graph (I : Inputs) (n : Nat) := Dataflow (Action I) WireFn (Fin n) Unit
+abbrev Graph (I : Inputs) (n : Nat) := Dataflow (Instruction (Action I) WireFn) (Fin n) Unit
 
 def Action.ofFn (p : Party) (input : PrivateInput I p X)
     (f : X → (Fin n → Message) → Option Message) : Action I n :=
@@ -67,33 +67,6 @@ def Action.test (v : Party) (f : List Message → Bool) : Action I n :=
 
 end Rounds
 
-namespace Verity.Dataflow
-universe u
-variable {Op : Nat → Type u} {W : Nat → Type → Type} {X Y : Type}
-
-/-- Expand a loop into a graph when interleaving the steps of different children. -/
-def unrollLoop {S X Y : Type} :
-    {n : Nat} → (Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y)) → Dataflow Op W (Batch S n X) (Batch S n Y)
-  | 0, _ => .ret (Sum.elim Sum.inl fun z => Fin.elim0 z.1)
-  | n+1, p =>
-    let first : Dataflow Op W (Batch S (n+1) X) (S ⊕ Y) :=
-      (p 0).rewire (Sum.map id (fun x => (0,x)))
-    let tail := (unrollLoop (fun i => p i.succ)).rewire (J := Batch S (n+1) X ⊕ (S ⊕ Y))
-      (Sum.elim (fun s => .inr (.inl s)) (fun (i,x) => .inl (.inr (i.succ,x))))
-    first.plug (tail.plug (.ret (Sum.elim (fun s => .inr (.inl s)) fun (i,y) =>
-      Fin.cases (.inl (.inr (.inr y))) (fun j => .inr (.inr (j,y))) i)))
-
-def unrollLoops {X Y : Type} (p : Dataflow Op W X Y) : Dataflow Op W X Y :=
-  match p with
-  | .ret refs => .ret refs
-  | .apply op args rest => .apply op args rest.unrollLoops
-  | .letMany f args rest => .letMany f args rest.unrollLoops
-  | .cond b t e rest => .cond b t.unrollLoops e.unrollLoops rest.unrollLoops
-  | .loop body args rest =>
-    ((unrollLoop fun i => (body i).unrollLoops).rewire args).plug rest.unrollLoops
-
-end Verity.Dataflow
-
 namespace Rounds
 open Verity
 variable {I : Inputs} {p v : Party} {n s : Nat} {X J : Type}
@@ -117,14 +90,14 @@ def Move.action : Move I p v n → Action I n
 
 /-- A two-party protocol with replayable control flow. Public computations
     use only messages already fixed in the inner interaction. -/
-abbrev Interaction (I : Inputs) (p v : Party) := Dataflow (Move I p v) WireFn
+abbrev Interaction (I : Inputs) (p v : Party) := Dataflow (Instruction (Move I p v) WireFn)
 
 /-- Give each operation a two-party implementation. The rule chooses
     the boundary, including which earlier wires must precede a challenge. -/
 def interact.{u} {Op : Nat → Type u} {Y : Type}
     (rule : ∀ {k}, Op k → Interaction I p v (Fin k) Unit)
-    (g : Dataflow Op WireFn X Y) : Interaction I p v X Y :=
-  Dataflow.expand rule g
+    (g : Dataflow (Instruction Op WireFn) X Y) : Interaction I p v X Y :=
+  Dataflow.expand (Dataflow.implement rule) g
 
 /-- A simple implementation rule for a challenged computation on earlier
     inner wires. The prover must be available to send the response. The
@@ -136,14 +109,14 @@ def interact.{u} {Op : Nat → Type u} {Y : Type}
 def Interaction.challenged (challenge : I v Message × Nat) (send : I p Unit)
     (width : Nat) (f : Message → (Fin n → Message) → Message × Message) :
     Interaction I p v (Fin n) Unit :=
-  .apply (.challenge challenge) id <|
-  .letMany (k := Bool) (n := n+1) (fun args =>
+  .letOp (.action (.challenge challenge)) id <|
+  .letOp (.compute (K := Bool) (n := n+1) (fun args =>
     let pair := f (args 0) (fun i => args i.succ)
-    .pure fun response => if response then pair.2 else pair.1)
+    .pure fun response => if response then pair.2 else pair.1))
     (Fin.cases (.inr ()) Sum.inl) <|
-  .apply (n := 1) (.reply width send fun _ args =>
-    some (if (args 0).length = width then args 0 else List.replicate width false)) (fun _ => .inr true) <|
-  .apply (n := 2) (.compute fun args => if args 0 == args 1 then [true] else [])
+  .letOp (.action (n := 1) (.reply width send fun _ args =>
+    some (if (args 0).length = width then args 0 else List.replicate width false))) (fun _ => .inr true) <|
+  .letOp (.action (n := 2) (.compute fun args => if args 0 == args 1 then [true] else []))
     #v[Sum.inl (.inr true),.inr ()].get <|
   .cond (k := 0) (.inr ()) (.ret Fin.elim0) (.ret Fin.elim0)
     (.ret fun _ => .inl (.inl (.inl (.inr false))))
@@ -163,15 +136,15 @@ def enabled (capacity : Nat) (use : Option (Fin capacity) → X)
     (body : Fin capacity → Interaction I p v (Fin s ⊕ J) (Fin (s+1)))
     (idle : Message) : Interaction I p v X (Fin (s+capacity)) :=
   let empty : Interaction I p v (Fin s ⊕ (Unit ⊕ J)) (Fin (s+1)) :=
-    .apply (n := 0) (.compute fun _ => idle) Fin.elim0 <|
+    .letOp (.action (n := 0) (.compute fun _ => idle)) Fin.elim0 <|
       .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ()))
   let step := fun i : Fin capacity =>
     let active := (body i).rewire (Sum.map id Sum.inr)
     Dataflow.cond (.inr (.inl ())) active empty
       (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y))
   let input := Sum.elim initial (fun (i,j) => Sum.elim (fun _ => use (some i)) (items i) j)
-  let loop := ((Dataflow.scanIndexed step).rewire input).plug
-    (.ret (Fin.addCases (fun i => .inr (.inl i)) (fun i => .inr (.inr (i,())))))
+  let loop := (Dataflow.ret (Fin.addCases Sum.inl (fun i => .inr (i,())))).comp
+    ((Dataflow.scan step).rewire input)
   .cond (use none) loop (.ret fun _ => use none) (.ret Sum.inr)
 
 /-- Compute the active count once, before entering the scan. -/
@@ -179,7 +152,7 @@ def scan {k : Nat} (capacity : Nat) (source : Fin k → X) (count : (Fin k → M
     (initial : Fin s → X) (items : Fin capacity → J → X)
     (body : Fin capacity → Interaction I p v (Fin s ⊕ J) (Fin (s+1)))
     (idle : Message) : Interaction I p v X (Fin (s+capacity)) :=
-  .letMany (fun x => Thunk.pure (controls capacity (count x))) source <|
+  .letOp (.compute (fun x => Thunk.pure (controls capacity (count x)))) source <|
     enabled capacity Sum.inr (Sum.inl ∘ initial) (fun i => Sum.inl ∘ items i) body idle
 
 /-- Project the control bits and all item wires from the same list.
@@ -194,10 +167,10 @@ def map {k : Nat} (capacity : Nat) (source : Fin k → X)
     (prepare : (Fin k → Message) → Option (List Message))
     (body : Fin capacity → Interaction I p v (Fin 1) (Fin 1))
     (idle : Message) : Interaction I p v X (Fin capacity) :=
-  .letMany (fun x => inputs capacity (prepare x)) source <|
-    (enabled capacity (Sum.inr ∘ Sum.inl) (s := 0) Fin.elim0
-      (fun i _ => .inr (.inr i)) (fun i => (body i).rewire Sum.inr) idle).plug
-        (.ret fun i => .inr (Fin.natAdd 0 i))
+  .letOp (.compute (fun x => inputs capacity (prepare x))) source <|
+    (Dataflow.ret fun i => Fin.natAdd 0 i).comp
+      (enabled capacity (Sum.inr ∘ Sum.inl) (s := 0) Fin.elim0
+      (fun i _ => .inr (.inr i)) (fun i => (body i).rewire Sum.inr) idle)
 
 end Move
 end Rounds

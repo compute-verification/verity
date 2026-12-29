@@ -18,7 +18,7 @@ inductive Ask : Inputs where
 
 /-- The base argument: no message, and the verdict is the statement's bit. -/
 def base : Interaction Ask "P" "V" (Fin 1) (Fin 1) :=
-  .apply (.compute fun xs => [xs 0 == [true]]) id (.ret fun _ => .inr ())
+  .letOp (.action (.compute fun xs => [xs 0 == [true]])) id (.ret fun _ => .inr ())
 
 /-- A stage whose reply is one bit, and the stage that closes the selection. -/
 def inner : Stage Ask "V" Unit := ⟨(.coin, 1), some ⟨1, fun _ _ => some [true]⟩⟩
@@ -223,7 +223,7 @@ theorem three_of_runs {cs : List Bool} (mem : cs ∈ vectors coins) : ∃ c₁ c
 
 theorem pair_short {h : List Bool} (short : h.length < 3) : pair.selected h = design.selected h := by
   show some (if h.length = 3 then _ else _) = some [h]
-  rw [if_neg (by omega)]
+  rw [ite_eq_right (by omega)]
 
 /-- COUNT. Coverage 1/8 at the design with two leaves a run: its last selection holds the path's block or its
     sibling, and the block the first two challenges select has an incorrect child. -/
@@ -237,7 +237,7 @@ theorem coverage_pair : Coverage pair blocks.kid coins (fun bad => ∃ c, bad [c
   cases sel
   refine ⟨_, rfl, fun b hb isBad => ?_⟩
   rw [List.mem_singleton.mp hb] at isBad
-  simp only [List.length_cons, List.length_nil, if_true] at none
+  simp only [List.length_cons, List.length_nil, ite_true] at none
   cases c₃
   · exact none _ List.mem_cons_self isBad
   · exact none _ (List.mem_cons_of_mem _ List.mem_cons_self) isBad
@@ -249,7 +249,7 @@ theorem paths_pair : ∀ cs ∈ vectors coins, ∀ S, pair.selected cs = some S 
   intro cs mem S sel b hb
   obtain ⟨c₁, c₂, c₃, rfl⟩ := three_of_runs mem
   cases sel
-  simp only [List.length_cons, List.length_nil, if_true] at hb
+  simp only [List.length_cons, List.length_nil, ite_true] at hb
   rcases List.mem_cons.mp hb with rfl | hb
   · cases c₁ <;> cases c₂ <;> cases c₃ <;> decide
   · rw [List.mem_singleton.mp hb]

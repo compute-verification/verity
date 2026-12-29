@@ -45,7 +45,7 @@ def observe (v : Party) (audit : Auditor) (supply : Supply I)
         (m,i,.action xs m :: log)
     else (args.bind fun xs => op.respond (supply i) xs, i + args.isSome.toNat, log)
 
-def run (v : Party) (g : Dataflow (Action I) WireFn X Y) (audit : Auditor) (supply : Supply I)
+def run (v : Party) (g : Dataflow (Instruction (Action I) WireFn) X Y) (audit : Auditor) (supply : Supply I)
     (start : State X) : State Y :=
   (interactFlow g (fun op => op) (observe v audit supply)
     (fun ps b (i,log) => ((),i,if ps.contains v then .choice b :: log else log)) start.1).run start.2

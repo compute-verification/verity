@@ -20,7 +20,7 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
         some [accepts S d c1 ticket c2 openings] else none
     else none := by
   simp only [verdict, outcome, outcomeOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
-    Verity.Dataflow.foldM, Verity.Dataflow.rewire]
+    Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
     PrivateInput.respond, coins, delivered, nextTurn, Vector.get]
@@ -45,7 +45,7 @@ def ticketOf : Option Message :=
 theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then σ [[c1]] else none := by
   simp only [ticketOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
-    Verity.Dataflow.foldM, Verity.Dataflow.rewire]
+    Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
     PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]

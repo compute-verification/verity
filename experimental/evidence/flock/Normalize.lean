@@ -110,13 +110,15 @@ private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1
         else .reply (8*schedule.bound) (.reply (4+i)) fun x _ => some x
       | .coins w => .challenge (.coins (4+i),w)
     -- Keep the preceding message as the carry and each turn as an output.
-    (Dataflow.apply op (fun _ => Sum.inl ())
+    (Dataflow.letOp (.action op) (fun _ => Sum.inl ())
       (.ret fun _ => .inr ()) : Graph (Unit ⊕ Empty) (Unit ⊕ Unit))
-  let run := (Dataflow.scanIndexed body).rewire (J := Fin 1)
+  let run := (Dataflow.scan body).rewire (J := Fin 1)
     (Sum.elim (fun _ => 0) fun x => Empty.elim x.2)
-  run.plug <| .apply (n := turns.size+1)
-    (.compute fun xs => [verify profile schedule (xs 0) (List.ofFn fun i => xs i.succ)])
-    (Fin.cases (.inl 0) fun i => .inr (.inr (i,()))) (.ret fun _ => .inr ())
+  let check := fun xs : Fin (turns.size+1) → Message =>
+    [verify profile schedule (xs 0) (List.ofFn fun i => xs i.succ)]
+  let finish : Graph (Fin (turns.size+1)) (Fin 1) :=
+    .letOp (.action (.compute check)) id (.ret fun _ => .inr ())
+  (finish.rewire (Fin.cases (.inl 0) fun i => .inr (.inr (i,())))).comp run.withInput
 
 private def partition := SPOT.Partition.uniform 16 2
 private def design := SPOT.omitOne 16 2 16

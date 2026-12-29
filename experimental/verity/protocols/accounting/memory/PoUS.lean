@@ -14,8 +14,7 @@ def pous (p a v : Party) (count : Nat) (witness : I p X)
     .step (.reply p witness read) #v[1] <|
     .step ⟨a,.ask (measurement i),fun x xs => some [timely i x xs]⟩ #v[0,1,2]
       (.ret fun _ => 3)
-  ((Dataflow.mapIndexed probe).rewire fun _ => 0).plug <|
-    .apply (.all a) (fun i : Fin count => .inr (i,())) <|
-    .apply (.all v) (fun _ : Fin 1 => .inr ()) (.ret Sum.inr)
+  Verity.Dataflow.comp (.letOp (.action (.all a)) (fun i : Fin count => .inr (i,())) <|
+    .letOp (.action (.all v)) (fun _ : Fin 1 => .inr ()) (.ret Sum.inr)) ((Dataflow.mapIndexed probe).rewire fun _ => 0).withInput
 
 end Rounds

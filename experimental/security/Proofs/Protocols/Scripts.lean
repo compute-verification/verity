@@ -64,25 +64,27 @@ private theorem iterations {V : Type}
 private def choice (v : Party) (ps : List Party) (bit : Option Bool) : M Unit :=
   fun (i,log) => ((),i,if ps.contains v then .choice bit :: log else log)
 
-private theorem flow (g : Dataflow (Action I) WireFn X Y) (supply : Supply I)
+private theorem flow (g : Dataflow (Instruction (Action I) WireFn) X Y) (supply : Supply I)
     (env : X → Option Message) :
     Replay a b (interactFlow g (fun op => op) (observe v a supply) (choice v) env)
       (interactFlow g (fun op => op) (observe v b supply) (choice v) env) := by
   unfold interactFlow
   induction g with
   | ret => exact silent fun _ => rfl
-  | apply op args rest ih =>
-    simp only [Dataflow.foldM]
-    exact bind (action _ _ _) (fun _ => ih _)
-  | letMany f args rest ih =>
-    simp only [Dataflow.foldM]
-    apply bind _ (fun _ => ih _)
-    apply silent
-    intro s
-    unfold localResults
-    cases (Vector.ofFn (env ∘ args)).mapM id <;> rfl
+  | letOp instr args rest ih =>
+    cases instr with
+    | action op =>
+      simp only [Verity.Dataflow.foldActions_action]
+      exact bind (action _ _ _) (fun _ => ih _)
+    | compute f =>
+      simp only [Verity.Dataflow.foldActions_compute]
+      apply bind _ (fun _ => ih _)
+      apply silent
+      intro s
+      unfold localResults
+      cases (Vector.ofFn (env ∘ args)).mapM id <;> rfl
   | cond flag yes no rest ht he ih =>
-    simp only [Dataflow.foldM,branch]
+    simp only [Verity.Dataflow.foldActions_cond,branch]
     apply bind _ (fun _ => ih _)
     apply bind
     · rintro ⟨i,log⟩
@@ -94,7 +96,7 @@ private theorem flow (g : Dataflow (Action I) WireFn X Y) (supply : Supply I)
       · exact he env
       · exact silent fun _ => rfl
   | loop body args rest ht ih =>
-    simp only [Dataflow.foldM]
+    simp only [Verity.Dataflow.foldActions_loop]
     exact bind (iterations _ _ ht _) (fun _ => ih _)
 
 private def answers (h : View) (j : Nat) : Option Message :=
@@ -114,7 +116,7 @@ private theorem recorded (later h : View) : Consistent (script (answers (later +
       refine ⟨?_,prev⟩
       simp [script,answers,List.reverse_append]
 
-private theorem replay (g : Dataflow (Action I) WireFn (Fin n) Y)
+private theorem replay (g : Dataflow (Instruction (Action I) WireFn) (Fin n) Y)
     (supply : Supply I) (inputs : Fin n → Message) :
     Consistent a (run v g a supply (start inputs)).2.2 ∧
     (Consistent b (run v g a supply (start inputs)).2.2 →
@@ -127,7 +129,7 @@ variable {V : Type}
 /-- A fixed script suffices for one fiber of any observation retaining the
     log. Replay on identical prover inputs preserves even the private wires.
     This applies to both the full view and the prefix with its statement. -/
-theorem script_fiber (v : Party) (g : Dataflow (Action I) WireFn (Fin n) Y)
+theorem script_fiber (v : Party) (g : Dataflow (Instruction (Action I) WireFn) (Fin n) Y)
     (inputs : Fin n → Message) (see : State Y → V) (log : V → View)
     (reads : ∀ s, log (see s) = s.2.2) (audit : Auditor) (z : V) :
     ∃ cs, ∀ supply, see (run v g audit supply (start inputs)) = z ↔
@@ -146,7 +148,7 @@ theorem script_fiber (v : Party) (g : Dataflow (Action I) WireFn (Fin n) Y)
 
 /-- The experiment can include extra fields such as the statement, if
     these are determined by the final state and retain the auditor log. -/
-theorem scripts_iff (v : Party) (g : Dataflow (Action I) WireFn (Fin n) Y)
+theorem scripts_iff (v : Party) (g : Dataflow (Instruction (Action I) WireFn) (Fin n) Y)
     (inputs : Fin n → Message) (see : State Y → V) (log : V → View)
     (reads : ∀ s, log (see s) = s.2.2) (rs : List R) (supply : X → R → Supply I)
     (supported : X → Prop) :
@@ -298,7 +300,7 @@ theorem private_prefix_iff {B : Type} {p : Party} {a : Graph.Concealed I p v n}
     ⟨fun inv => sufficient cs (reflect_invariant supported rs ts nonempty
       (fun x r => summary (see (pre cs x r))) (post cs) (read cs) (visible cs) inv),
       extend_invariant supported rs ts (fun x r => see (pre cs x r)) (post cs) (resume cs) (finish cs)⟩
-  have pipe : g = a.body.pipe (outer a.publicSize a.privateSize a.check) := by
+  have pipe : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
     simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
@@ -310,7 +312,7 @@ theorem private_prefix_iff {B : Type} {p : Party} {a : Graph.Concealed I p v n}
     intro r hr
     apply List.map_congr_left
     intro t ht
-    rw [run_pipe,stable cs x hx r hr t ht]
+    rw [run_comp,stable cs x hx r hr t ht]
   unfold Invariant
   apply forall_congr'
   intro x

@@ -11,7 +11,7 @@ variable {I : Inputs} {p v : Party} {n s w k : Nat} {X Y : Type}
     {randomness : List Message} {audit : Auditor} {supply : Supply I}
 
 private abbrev Body (I : Inputs) (X : Type) (s w : Nat) :=
-  Dataflow (Action I) WireFn X (Fin s ⊕ Fin w)
+  Dataflow (Instruction (Action I) WireFn) X (Fin s ⊕ Fin w)
 
 private def read (env : X → Option Message) (refs : List X) := (refs.map env).mapM id
 
@@ -19,9 +19,9 @@ private def extend (env : X → Option Message) (m : Option Message) :=
   Sum.elim env (fun _ : Unit => m)
 
 private theorem step {j : Nat} {op : Action I j} {args : Fin j → X}
-    {rest : Dataflow (Action I) WireFn (X ⊕ Unit) Y}
+    {rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ Unit) Y}
     {env : X → Option Message} {i : Nat} {log : View} :
-    run v (.apply op args rest) audit supply (env,i,log) =
+    run v (.letOp (.action op) args rest) audit supply (env,i,log) =
       let out := observe v audit supply op ((List.ofFn (env ∘ args)).mapM id) (i,log)
       run v rest audit supply (extend env out.1,out.2) := by
   rfl
@@ -133,7 +133,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
 private theorem send {α : Type} {width : Nat} {req : I p α}
     {active : List Message → Bool} {f : α → List Message → Option Message}
     {env : X → Option Message} {xs : List Message} {m r : Message} {log : View}
-    {rest : Dataflow (Action I) WireFn (((X ⊕ Unit) ⊕ Unit) ⊕ Unit) Y}
+    {rest : Dataflow (Instruction (Action I) WireFn) (((X ⊕ Unit) ⊕ Unit) ⊕ Unit) Y}
     {first : Supply I}
     (ne : p ≠ v) (hist : read env ports.history = some xs)
     (good : answer supply k width req active f xs = some m)
@@ -144,8 +144,8 @@ private theorem send {α : Type} {width : Nat} {req : I p α}
       | some y => (f y ms).bind (Move.sized width)⟩
     let sample : Action I 1 := ⟨p,.ask (key k),fun x _ => some x⟩
     let bindReply : Action I 2 := .ofFn p .none fun _ vs => some (commit k (vs 0) (vs 1))
-    run v (.apply reply ports.history.get (.apply sample (fun _ => .inr ())
-      (.apply bindReply #v[Sum.inl (.inr ()), .inr ()].get rest))) audit first (env,3*k,log) =
+    run v (.letOp (.action reply) ports.history.get (.letOp (.action sample) (fun _ => .inr ())
+      (.letOp (.action bindReply) #v[Sum.inl (.inr ()), .inr ()].get rest))) audit first (env,3*k,log) =
       run v rest audit first
         (extend (extend (extend env (some m)) (some r)) (some (commit k m r)),3*(k+1),log) := by
   intro reply sample bindReply
@@ -161,11 +161,11 @@ private theorem send {α : Type} {width : Nat} {req : I p α}
   have party : reply.party = p := rfl
   simp only [observe,party,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false,
     Option.bind,eq]
-  change run v (.apply sample _ _) audit first (extend env (some m),3*k+1,log) = _
+  change run v (.letOp (.action sample) _ _) audit first (extend env (some m),3*k+1,log) = _
   rw [step]
   have party' : sample.party = p := rfl
   simp only [observe,party',beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
-  change run v (.apply bindReply _ _) audit first
+  change run v (.letOp (.action bindReply) _ _) audit first
     (extend (extend env (some m)) (sample.respond (first (3*k+1)) [m]),3*k+2,log) = _
   rw [blind,step,show 3*(k+1) = 3*k+2+1 by omega]
   have party'' : bindReply.party = p := rfl
@@ -281,8 +281,8 @@ theorem routed {b : Normalized I p v n} (built : b.conceal key commit = .ok a)
 
 private theorem route_counts {body : Body I X s w}
     (built : routeSlots key commit s w ss k ports = .ok body) (ne : p ≠ v) :
-    body.operations.length = 3 * depth ss + skips ss ∧
-      verifierTurns v body.operations = skips ss := by
+    body.actions.length = 3 * depth ss + skips ss ∧
+      verifierTurns v body.actions = skips ss := by
   induction ss generalizing X k with
   | nil =>
     rw [routeSlots] at built
@@ -298,25 +298,25 @@ private theorem route_counts {body : Body I X s w}
       cases built
       obtain ⟨len,turns⟩ := ih eq
       unfold verifierTurns at turns
-      simp [Dataflow.operations,len,verifierTurns,turns,Action.ofFn,ne,depth,skips,
+      simp [Dataflow.actions_action,len,verifierTurns,turns,Action.ofFn,ne,depth,skips,
         Slot.challenge?] at * <;> omega
 
 /-- Exact reserved action counts. These count operation nodes, including
     skips. They do not price local work or recomputation. -/
 theorem conceal_counts {b : Normalized I p v n} (built : b.conceal key commit = .ok a) :
-    a.body.operations.length = 3 * depth b.slots + skips b.slots ∧
-      verifierTurns v a.body.operations = skips b.slots :=
+    a.body.actions.length = 3 * depth b.slots + skips b.slots ∧
+      verifierTurns v a.body.actions = skips b.slots :=
   route_counts (compiled built).2 (compiled built).1
 
 -- The compiler emits only actions and a return. Count prover actions
 -- syntactically, even those skipped on a particular execution.
 private inductive Budget (v : Party) : {X : Type} →
-    Dataflow (Action I) WireFn X Y → Nat → Prop where
+    Dataflow (Instruction (Action I) WireFn) X Y → Nat → Prop where
   | ret {X : Type} {refs : Y → X} : Budget v (.ret refs) 0
   | ask {X : Type} {n : Nat} {op : Action I n} {args : Fin n → X} {rest d} :
-    op.party = v → Budget v rest d → Budget v (.apply op args rest) d
+    op.party = v → Budget v rest d → Budget v (.letOp (.action op) args rest) d
   | send {X : Type} {n : Nat} {op : Action I n} {args : Fin n → X} {rest d} :
-    Budget v rest d → Budget v (.apply op args rest) (d+1)
+    Budget v rest d → Budget v (.letOp (.action op) args rest) (d+1)
 
 private theorem budget {body : Body I X s w}
     (built : routeSlots key commit s w ss k ports = .ok body) :
@@ -340,7 +340,7 @@ private theorem budget {body : Body I X s w}
       simp [depth,Slot.challenge?]
       exact .ask rfl (ih eq)
 
-private theorem independent {body : Dataflow (Action I) WireFn X Y} {d : Nat}
+private theorem independent {body : Dataflow (Instruction (Action I) WireFn) X Y} {d : Nat}
     (bound : Budget v body d) (other : Supply I) {i : Nat}
     (agree : ∀ j, j < i+d → @supply j = @other j) (env : X → Option Message) (log : View) :
     run v body audit supply (env,i,log) = run v body audit other (env,i,log) := by
@@ -454,7 +454,7 @@ theorem statement_eq {b : Normalized I p v n} {outer : Graph.Outer I} {g : Graph
     (answers : Execution.Answers I) (inputs : Fin n → Message) :
     let log := ((Execution.play answers g (some ∘ inputs)).run []).2
     statement a answers inputs = (messages .sealed b.slots log).map (List.ofFn inputs ++ ·) := by
-  have pipe : g = a.body.pipe (outer a.publicSize a.privateSize a.check) := by
+  have pipe : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
     simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
@@ -463,7 +463,7 @@ theorem statement_eq {b : Normalized I p v n} {outer : Graph.Outer I} {g : Graph
     (outer a.publicSize a.privateSize a.check) pre.1 pre.2
   have log : ((Execution.play answers g (some ∘ inputs)).run []).2 = pre.2 ++ suffix := by
     rw [pipe]
-    simp only [Execution.play,interactFlow,Dataflow.foldM_pipe]
+    simp only [Execution.play,interactFlow,Dataflow.foldActions_comp]
     exact eq
   have main := delivered (compiled concealed).2 (Execution.played answers a.body (some ∘ inputs)) suffix
   rw [initial_read] at main

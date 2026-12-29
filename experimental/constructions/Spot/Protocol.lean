@@ -45,16 +45,6 @@ def stages (witness : I p X) : (ss : List (Stage I v X)) → (i : Nat) → Fin i
       .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (wires (i + 1)) <|
         stages witness rest (i + 1 + 1) (Fin.last (i + 1))
 
-/-- Apply the base argument independently to every request and require all verdicts: Core's
-    `checkStatements` after any number of messages. -/
-def check {k : Nat} (select : (Fin k → Message) → Option (List Message))
-    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
-    Interaction I p v (Fin k) Unit :=
-  let batch := Move.map capacity id select argument [true]
-  batch.plug <|
-    .apply (.compute fun results => [decide (0 < capacity) && (List.ofFn results).all (· == [true])])
-      (fun i : Fin capacity => .inr i) (.ret fun _ => .inr ())
-
 /-- SPOT over a sequence of stages and any base argument. The graph's input is the declaration. The
     requests are a function of the messages in order: the declaration, then each stage's challenge
     and reply. -/
@@ -62,8 +52,7 @@ def spot (witness : I p X) (ss : List (Stage I v X))
     (select : List Message → Option (List Message))
     (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
     Interaction I p v (Fin 1) Unit :=
-  (stages witness ss 1 0).plug
-    ((check (fun xs => select (List.ofFn xs)) capacity argument).rewire Sum.inr)
+  (checkStatements (fun xs => select (List.ofFn xs)) capacity argument).comp (stages witness ss 1 0)
 
 section Core
 variable {A R B : Type}
@@ -90,11 +79,6 @@ def coreSelect (design : Message → Option ((n : B → Nat) × SPOT.SamplingDes
   | [d, first, reply, second] =>
     spotRequests design readFirst readSecond encode batchWidth d first reply second
   | _ => none
-
-/-- Core's `checkStatements` is `check` after four messages. -/
-theorem check_core (select : (Fin 4 → Message) → Option (List Message))
-    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
-    checkStatements select capacity argument = check select capacity argument := rfl
 
 /-- Core's `Rounds.spot` is `spot` at its two stages. -/
 theorem spot_core (witness : I p X) (first second : I v Message × Nat)

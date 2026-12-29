@@ -31,13 +31,13 @@ def frameFlow (r : Nat) : Flow (Kind.type v) FrameWire Unit :=
 
 /-- A body of a loop with no carry: it reads its own inputs alone. -/
 def item {X Y : Type} (p : Flow (Kind.type v) X Y) : Flow (Kind.type v) (Empty ⊕ X) (Empty ⊕ Y) :=
-  (p.rewire Sum.inr).pipe (.ret (Sum.elim Empty.elim id))
+  (Dataflow.ret (Sum.elim Empty.elim id)).comp (p.rewire Sum.inr)
 
 theorem item_eval {X Y : Type} (truth : Val (Kind.type v) → Option Bool) (p : Flow (Kind.type v) X Y)
     (y : Empty ⊕ X → Val (Kind.type v)) :
     Flow.eval truth (item v p) y =
       Flow.eval truth p (y ∘ Sum.inr) >>= fun z => pure (z ∘ Sum.elim Empty.elim id) := by
-  simp only [item,Flow.eval,Dataflow.foldM_pipe,Dataflow.foldM_rewire]
+  simp only [item,Flow.eval,Dataflow.foldActions_comp,Dataflow.foldActions_rewire]
   rfl
 
 def frameReads : Dataflow.Batch Empty 2 FrameWire → FrameWire := Sum.elim Empty.elim Prod.snd

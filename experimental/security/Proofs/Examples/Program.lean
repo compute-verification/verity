@@ -71,8 +71,7 @@ private def hiddenCoin (extra : Bool) : Rounds.Graph Draw 0 :=
     .step (.source "V" (id : Bool → Bool) fun b => [b]) #v[] <|
     .step ⟨"P",.none,fun _ _ => none⟩ #v[] <|
     .step (.test "V" fun xs => xs[0]? == xs[1]?) #v[0,1] (.ret fun _ => 2)
-  if extra then (Rounds.Graph.source "A" (id : Bool → Bool) fun b => [b]).plug
-    (g.rewire (fun i => Fin.elim0 i))
+  if extra then (g.rewire (fun i => Fin.elim0 i)).comp (Rounds.Graph.source "A" (id : Bool → Bool) fun b => [b]).withInput
   else g
 
 private def maskedGuess : Program Op 3 :=
@@ -149,8 +148,7 @@ private def combined (report : Option Bool) : Except String (Rounds.Graph Reques
     let stages := Rounds.spotStages (Op := Rounds.Action Requests)
       (.challenge "V" (some [true],1)) (.reply₂ "P" (some ()) fun _ _ xs => some xs)
       (.challenge "V" (some [false],1))
-    stages.plug (.apply (n := 4)
-      (.test "V" fun xs => xs == [[true],[true],[true],[false]]) Sum.inr (.ret Sum.inr))
+    Verity.Dataflow.comp (.letOp (.action (n := 4) (.test "V" fun xs => xs == [[true],[true],[true],[false]])) Sum.inr (.ret Sum.inr)) stages.withInput
   let memory : Rounds.Graph Requests 1 :=
     .step ⟨"A",.ask report,fun b _ => some [b]⟩ #v[0] <|
     .step (.test "V" fun xs => xs == [[true]]) #v[1] (.ret fun _ => 2)
@@ -167,7 +165,7 @@ private def two : Program Op 3 :=
   let .ok a := combined (some true) | return false
   let .ok no := combined (some false) | return false
   let .ok absent := combined none | return false
-  let both := a.plug (no.rewire fun i => Fin.elim0 i)
+  let both := (no.rewire fun i => Fin.elim0 i).comp a.withInput
   let t := experiment true (fun i => if i < 2 then some [true] else none)
   return inspect a two t == (some true,some 8) &&
     inspect no two t == (some false,some 8) &&
@@ -180,7 +178,7 @@ private def two : Program Op 3 :=
 private def branchCheck : Rounds.Graph Requests 1 :=
   .cond (k := 1) 0 (.ret id)
     (.step (.test "A" fun _ => true) #v[] (.ret fun _ => 1))
-    (.apply (n := 1) (.test "V" fun xs => xs == [[true]]) Sum.inr (.ret Sum.inr))
+    (.letOp (.action (n := 1) (.test "V" fun xs => xs == [[true]])) Sum.inr (.ret Sum.inr))
 
 #guard Id.run do
   let .ok g := Rounds.period "V" (.source "P" (some true) fun b => [b]) (fun _ => true)

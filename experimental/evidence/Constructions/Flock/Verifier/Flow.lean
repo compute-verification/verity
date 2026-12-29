@@ -91,14 +91,14 @@ end Arguments
 
 /-- A local computation: Core's dataflow over named steps. Every computation
     is a step, so `operations` lists all the work there is. -/
-abbrev Flow {K : Type} (ty : K → Type) := Dataflow (Step ty) GatesOnly
+abbrev Flow {K : Type} (ty : K → Type) := Dataflow (Instruction (Step ty) GatesOnly)
 
 variable {I O S X Y : Type}
 
 /-- Core's evaluation with refusals. `truth` reads a conditional's test. -/
 def Flow.eval (truth : Val ty → Option Bool) (p : Flow ty I O) (x : I → Val ty) :
     Except String (O → Val ty) :=
-  p.foldM (m := Except String) (fun s a => s.run a) (fun h => h.elim)
+  p.foldActions (m := Except String) (fun s a => s.run a) (fun h => h.elim)
     (fun _ b yes no => match truth b with
       | some true => yes ()
       | some false => no ()
@@ -119,13 +119,13 @@ theorem bound_other [DecidableEq I] (x : I → Val ty) {w i : I} (v : Val ty) (h
     is out of reach from there on. -/
 def Flow.bind [DecidableEq I] {n : Nat} (w : I) (s : Step ty n) (args : Vector I n)
     (rest : Flow ty I O) : Flow ty I O :=
-  .apply s args.get (rest.rewire fun i => if i = w then .inr () else .inl i)
+  .letOp (.action s) args.get (rest.rewire fun i => if i = w then .inr () else .inl i)
 
 theorem Flow.eval_bind [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool) (w : I) (s : Step ty n)
     (args : Vector I n) (rest : Flow ty I O) (x : I → Val ty) :
     Flow.eval truth (Flow.bind w s args rest) x =
       s.run (x ∘ args.get) >>= fun v => Flow.eval truth rest (bound x w v) := by
-  simp only [Flow.bind,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire]
+  simp only [Flow.bind,Flow.eval,Dataflow.foldActions_action,Dataflow.foldActions_rewire]
   congr 1
   funext v
   congr 1
@@ -153,7 +153,7 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
         Flow.eval truth rest fun i => match out i with
           | some r => y r
           | none => x i := by
-  simp only [Flow.loop,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire]
+  simp only [Flow.loop,Flow.eval,Dataflow.foldActions_loop,Dataflow.foldActions_rewire]
   congr 1
   funext y
   congr 1
@@ -165,9 +165,9 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
     says. The graph's own wires stay inside it. -/
 def Flow.sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R)
     (rest : Flow ty I O) : Flow ty I O :=
-  (p.rewire reads).plug (rest.rewire fun i => match out i with
+  (rest.rewire fun i => match out i with
     | some r => .inr r
-    | none => .inl i)
+    | none => .inl i).comp (p.rewire reads).withInput
 
 theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty J R) (reads : J → I)
     (out : I → Option R) (rest : Flow ty I O) (x : I → Val ty) :
@@ -176,7 +176,7 @@ theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty
         Flow.eval truth rest fun i => match out i with
           | some r => y r
           | none => x i := by
-  simp only [Flow.sub,Flow.eval,Dataflow.foldM_plug,Dataflow.foldM_rewire]
+  simp only [Flow.sub,Flow.eval,Dataflow.foldActions_comp_withInput,Dataflow.foldActions_rewire]
   congr 1
   funext y
   congr 1
@@ -186,16 +186,16 @@ theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty
 
 /-- Bind w to the result of one of two graphs, as the test wire says. -/
 def Flow.choose [DecidableEq I] (w test : I) (yes no : Flow ty I Unit) (rest : Flow ty I O) : Flow ty I O :=
-  .cond (k := 1) test (yes.pipe (.ret fun _ => ())) (no.pipe (.ret fun _ => ()))
+  .cond (k := 1) test ((Dataflow.ret fun _ => ()).comp yes) ((Dataflow.ret fun _ => ()).comp no)
     (rest.rewire fun i => if i = w then .inr 0 else .inl i)
 
 theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w test : I) (yes no : Flow ty I Unit)
     (rest : Flow ty I O) (x : I → Val ty) (b : Bool) (h : truth (x test) = some b) :
     Flow.eval truth (Flow.choose w test yes no rest) x =
       Flow.eval truth (if b then yes else no) x >>= fun y => Flow.eval truth rest (bound x w (y ())) := by
-  simp only [Flow.choose,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire,Dataflow.foldM_pipe,h]
+  simp only [Flow.choose,Flow.eval,Dataflow.foldActions_cond,Dataflow.foldActions_rewire,Dataflow.foldActions_comp,h]
   cases b <;>
-  · simp only [Bool.false_eq_true,↓reduceIte,bind_assoc,pure_bind]
+  · simp only [Bool.false_eq_true,↓reduceIte,bind_assoc,Dataflow.foldActions_ret,pure_bind]
     refine bind_congr fun y => ?_
     congr 1
     funext i
@@ -212,26 +212,18 @@ macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
     bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
 
 /-- The names of the steps, in the order the graph lists them. -/
-def Flow.names (p : Flow ty I O) : List String := p.operations.map fun s => s.2.name
+def Flow.names (p : Flow ty I O) : List String := p.actions.map fun s => s.2.name
 
 section Names
-theorem operations_plug {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W (I ⊕ J) O) : (p.plug q).operations = p.operations ++ q.operations := by
-  induction p generalizing O <;> simp_all [Dataflow.plug,Dataflow.operations,Dataflow.operations_rewire]
-
-theorem operations_pipe {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type} (p : Dataflow Op W I J)
-    (q : Dataflow Op W J O) : (p.pipe q).operations = p.operations ++ q.operations := by
-  induction p <;> simp_all [Dataflow.pipe,Dataflow.operations,Dataflow.operations_rewire]
-
 theorem names_ret (refs : O → I) : Flow.names (Dataflow.ret refs : Flow ty I O) = [] := rfl
 
 theorem names_bind [DecidableEq I] {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
     Flow.names (Flow.bind w s args rest) = s.name :: Flow.names rest := by
-  simp [Flow.names,Flow.bind,Dataflow.operations,Dataflow.operations_rewire]
+  simp [Flow.names,Flow.bind,Dataflow.actions_action,Dataflow.actions_rewire]
 
 theorem names_sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
     Flow.names (Flow.sub p reads out rest) = Flow.names p ++ Flow.names rest := by
-  simp [Flow.names,Flow.sub,operations_plug,Dataflow.operations_rewire]
+  simp [Flow.names,Flow.sub,Dataflow.actions_comp,Dataflow.actions_withInput,Dataflow.actions_rewire]
 end Names
 
 end Verity.Local

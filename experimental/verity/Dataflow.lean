@@ -1,137 +1,135 @@
+/-! An ordered graph. I and O name wires. A value assignment to I has type I → V. -/
 set_option autoImplicit false
 namespace Verity
-universe u w
+universe u v w
 
 abbrev Dataflow.Batch (S : Type) (n : Nat) (X : Type) := S ⊕ (Fin n × X)
 
-/-- Every reference is in scope. A conditional binds the outputs of
-    its selected branch once before continuing with a shared suffix. -/
-inductive Dataflow (Op : Nat → Type u) (W : Nat → Type → Type) : Type → Type → Type (max 1 u) where
-  | ret {I O} (refs : O → I) : Dataflow Op W I O
-  | apply {I O n} (op : Op n) (args : Fin n → I)
-      (rest : Dataflow Op W (I ⊕ Unit) O) : Dataflow Op W I O
-  /-- Share all outputs of one local computation. It cannot request
-      private inputs or emit messages. Use GatesOnly to exclude local work. -/
-  | letMany {I O n k} (f : W n k) (args : Fin n → I)
-      (rest : Dataflow Op W (I ⊕ k) O) : Dataflow Op W I O
-  | cond {I O} {k : Nat} (test : I) (yes no : Dataflow Op W I (Fin k))
-      (rest : Dataflow Op W (I ⊕ Fin k) O) : Dataflow Op W I O
-
-  /-- Each indexed body reads one item and the carry. With an empty
-      carry no iteration can reference a sibling's results. -/
-  | loop {I O S X Y : Type} {n : Nat}
-      (body : Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y))
+inductive Dataflow (Op : Type → Type → Type u) : Type → Type → Type (max 1 u) where
+  | ret {I O} (refs : O → I) : Dataflow Op I O
+  | letOp {A B I O} (op : Op A B) (args : A → I)
+      (rest : Dataflow Op (I ⊕ B) O) : Dataflow Op I O
+  | cond {I O} {k : Nat} (test : I) (yes no : Dataflow Op I (Fin k))
+      (rest : Dataflow Op (I ⊕ Fin k) O) : Dataflow Op I O
+  | loop {I O S X Y} {n : Nat}
+      (body : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y))
       (args : Dataflow.Batch S n X → I)
-      (rest : Dataflow Op W (I ⊕ Dataflow.Batch S n Y) O) : Dataflow Op W I O
-
-/-- For circuits every computation must be an explicit gate. -/
-abbrev GatesOnly (_ : Nat) (_ : Type) := Empty
+      (rest : Dataflow Op (I ⊕ Dataflow.Batch S n Y) O) : Dataflow Op I O
 
 namespace Dataflow
-variable {Op : Nat → Type u} {W : Nat → Type → Type} {I J O S X Y : Type}
+variable {Op : Type → Type → Type u} {Other : Type → Type → Type v}
+  {I J O S X Y : Type} {n : Nat}
 
-/-- Change the operation vocabulary without changing the wiring or control flow. -/
-def mapOps {Other : Nat → Type u} {I O : Type} (p : Dataflow Op W I O)
-    (f : ∀ {n}, Op n → Other n) : Dataflow Other W I O :=
-  match p with
-  | .ret refs => .ret refs
-  | .apply op args rest => .apply (f op) args (rest.mapOps f)
-  | .letMany g args rest => .letMany g args (rest.mapOps f)
-  | .cond b t e rest => .cond b (t.mapOps f) (e.mapOps f) (rest.mapOps f)
-  | .loop body args rest => .loop (fun i => (body i).mapOps f) args (rest.mapOps f)
+def atom (op : Op I O) : Dataflow Op I O :=
+  .letOp op id (.ret Sum.inr)
 
-/-- Wire the inputs to references already available in a larger program. -/
-def rewire {I J O : Type} (p : Dataflow Op W I O) (f : I → J) : Dataflow Op W J O :=
-  match p with
-  | .ret refs => .ret (f ∘ refs)
-  | .apply op args rest => .apply op (f ∘ args) (rest.rewire (Sum.map f id))
-  | .letMany g args rest => .letMany g (f ∘ args) (rest.rewire (Sum.map f id))
-  | .cond b t e rest => .cond (f b) (t.rewire f) (e.rewire f) (rest.rewire (Sum.map f id))
-  | .loop body args rest => .loop body (f ∘ args) (rest.rewire (Sum.map f id))
-
-/-- When only the outputs are passed on, the second graph can be wired
-    once, at the return of the first. No earlier scope is in reach. -/
-def pipe {I J O : Type} (p : Dataflow Op W I J) (q : Dataflow Op W J O) : Dataflow Op W I O :=
-  match p with
-  | .ret refs => q.rewire refs
-  | .apply op args rest => .apply op args (rest.pipe q)
-  | .letMany g args rest => .letMany g args (rest.pipe q)
-  | .cond b t e rest => .cond b t e (rest.pipe q)
-  | .loop body args rest => .loop body args (rest.pipe q)
-
-/-- Connect the outputs of p to q. q can also refer to the original inputs.
-    This copies references, even when the same output is used twice. -/
-def plug {I J O : Type} (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) : Dataflow Op W I O :=
-  match p with
-  | .ret refs => q.rewire (Sum.elim id refs)
-  | .apply op args rest => .apply op args (rest.plug (q.rewire (Sum.map Sum.inl id)))
-  | .letMany g args rest => .letMany g args (rest.plug (q.rewire (Sum.map Sum.inl id)))
-  | .cond b t e rest => .cond b t e (rest.plug (q.rewire (Sum.map Sum.inl id)))
-  | .loop body args rest => .loop body args (rest.plug (q.rewire (Sum.map Sum.inl id)))
-
-/-- Replace each operation by a graph with the same input and output
-    wires. Local bindings, shared continuations and loop scopes are kept. -/
-def expand {Other : Nat → Type w}
-    (rule : ∀ {n}, Op n → Dataflow Other W (Fin n) Unit)
-    {I O : Type} (g : Dataflow Op W I O) : Dataflow Other W I O :=
-  match g with
-  | .ret refs => .ret refs
-  | .apply op args rest => ((rule op).rewire args).plug (expand rule rest)
-  | .letMany f args rest => .letMany f args (expand rule rest)
-  | .cond b t e rest => .cond b (expand rule t) (expand rule e) (expand rule rest)
-  | .loop body args rest => .loop (fun i => expand rule (body i)) args (expand rule rest)
-
-/-- Append one result to a numbered scope. The typed argument vector
-    catches arity mistakes and references to future wires at construction. -/
-def step {i n : Nat} (op : Op n) (args : Vector (Fin i) n)
-    (rest : Dataflow Op W (Fin (i+1)) O) : Dataflow Op W (Fin i) O :=
-  .apply op args.get (rest.rewire fun j =>
-    if h : j.val < i then .inl ⟨j.val,h⟩ else .inr ())
-
-/-- Continue with the original inputs followed by the child's results. -/
-def append {i n : Nat} (p : Dataflow Op W (Fin i) (Fin n))
-    (rest : Dataflow Op W (Fin (i+n)) O) : Dataflow Op W (Fin i) O :=
-  p.plug (rest.rewire (Fin.addCases Sum.inl Sum.inr))
-
-/-- The body is instantiated at each position when interpreting the graph.
-    Its index can distinguish private input requests. -/
-def scanIndexed {n : Nat} (body : Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y)) :
-    Dataflow Op W (Batch S n X) (Batch S n Y) :=
+def scan (body : Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y)) :
+    Dataflow Op (Batch S n X) (Batch S n Y) :=
   .loop body id (.ret Sum.inr)
 
-def scan (p : Dataflow Op W (S ⊕ X) (S ⊕ Y)) (n : Nat) :
-    Dataflow Op W (Batch S n X) (Batch S n Y) :=
-  scanIndexed fun _ => p
+def rewire {I J O : Type} (p : Dataflow Op I O) (f : I → J) : Dataflow Op J O :=
+  match p with
+  | .ret r => .ret (f ∘ r)
+  | .letOp op a t => .letOp op (f ∘ a) (t.rewire (Sum.map f id))
+  | .cond b y n t => .cond (f b) (y.rewire f) (n.rewire f) (t.rewire (Sum.map f id))
+  | .loop body a t => .loop body (f ∘ a) (t.rewire (Sum.map f id))
 
-/-- Each item can have its own requests. There is no carry between items. -/
-def mapIndexed {n : Nat} (p : Fin n → Dataflow Op W X Y) :
-    Dataflow Op W (Fin n × X) (Fin n × Y) :=
-  let body := fun i : Fin n => (show Dataflow Op W (Empty ⊕ X) (Empty ⊕ Y) from
-    ((p i).rewire Sum.inr).plug (.ret (Sum.elim Empty.elim Sum.inr)))
-  ((scanIndexed body).rewire (Sum.elim Empty.elim id)).plug (.ret (fun iy => .inr (.inr iy)))
+def comp {I J O : Type} (g : Dataflow Op J O) (f : Dataflow Op I J) : Dataflow Op I O :=
+  match f with
+  | .ret r => g.rewire r
+  | .letOp op a t => .letOp op a (g.comp t)
+  | .cond b y n t => .cond b y n (g.comp t)
+  | .loop body a t => .loop body a (g.comp t)
 
-def map (p : Dataflow Op W X Y) (n : Nat) : Dataflow Op W (Fin n × X) (Fin n × Y) :=
+namespace Internal
+def splice {I J O : Type} (f : Dataflow Op I J) (g : Dataflow Op (I ⊕ J) O) : Dataflow Op I O :=
+  match f with
+  | .ret r => g.rewire (Sum.elim id r)
+  | .letOp op a t => .letOp op a (splice t (g.rewire (Sum.map Sum.inl id)))
+  | .cond b y n t => .cond b y n (splice t (g.rewire (Sum.map Sum.inl id)))
+  | .loop body a t => .loop body a (splice t (g.rewire (Sum.map Sum.inl id)))
+end Internal
+
+def withInput (f : Dataflow Op I J) : Dataflow Op I (I ⊕ J) :=
+  Internal.splice f (.ret id)
+
+def expand (rule : ∀ {A B}, Op A B → Dataflow Other A B)
+    {I O : Type} (f : Dataflow Op I O) : Dataflow Other I O :=
+  match f with
+  | .ret r => .ret r
+  | .letOp op a t => (t.expand rule).comp ((rule op).rewire a).withInput
+  | .cond b y n t => .cond b (y.expand rule) (n.expand rule) (t.expand rule)
+  | .loop body a t => .loop (fun i => (body i).expand rule) a (t.expand rule)
+
+/-- A branch joins the arms wire by wire. Fixed circuits and fixed transcripts
+    enumerate these wires. Their numbering can be supplied once per result type. -/
+class Numbering (O : Type) where
+  size : Nat
+  index : O → Fin size
+  name : Fin size → O
+  name_index : ∀ o, name (index o) = o
+  index_name : ∀ i, index (name i) = i
+
+instance {k : Nat} : Numbering (Fin k) := ⟨k, id, id, fun _ => rfl, fun _ => rfl⟩
+
+instance : Numbering Unit := ⟨1, fun _ => 0, fun _ => (), fun _ => rfl, fun i => by omega⟩
+instance : Numbering Empty := ⟨0, Empty.elim, Fin.elim0, (fun e => nomatch e), (fun i => nomatch i)⟩
+instance : Numbering Bool :=
+  ⟨2, fun b => if b then 1 else 0, fun i => i == 1, by intro b; cases b <;> rfl,
+   by intro i; have : i = 0 ∨ i = 1 := by omega
+      rcases this with h | h <;> subst i <;> rfl⟩
+
+def branch [num : Numbering O] (test : I) (yes no : Dataflow Op I O) : Dataflow Op I O :=
+  .cond test ((ret num.name).comp yes) ((ret num.name).comp no)
+    (.ret (Sum.inr ∘ num.index))
+
+/-- A scan with no carry gives each item its own inputs. -/
+def mapIndexed {n : Nat} (p : Fin n → Dataflow Op X Y) :
+    Dataflow Op (Fin n × X) (Fin n × Y) :=
+  let body := fun i : Fin n => (show Dataflow Op (Empty ⊕ X) (Empty ⊕ Y) from
+    (ret (Sum.elim Empty.elim id)).comp ((p i).rewire Sum.inr))
+  (ret Sum.inr).comp ((scan body).rewire (Sum.elim Empty.elim id))
+
+def map (p : Dataflow Op X Y) (n : Nat) : Dataflow Op (Fin n × X) (Fin n × Y) :=
   mapIndexed fun _ => p
 
 /-- Apply a state transition at each enabled position. A prefix of k
     true bits followed by n-k false bits gives bounded repetition. -/
-def repeatWhen {width : Nat} (p : Dataflow Op W (Fin width) (Fin width)) (n : Nat) :
-    Dataflow Op W (Fin width ⊕ Fin n) (Fin width) :=
-  let body : Dataflow Op W (Fin width ⊕ Unit) (Fin width ⊕ Empty) :=
+def repeatWhen {width : Nat} (p : Dataflow Op (Fin width) (Fin width)) (n : Nat) :
+    Dataflow Op (Fin width ⊕ Fin n) (Fin width) :=
+  let body : Dataflow Op (Fin width ⊕ Unit) (Fin width ⊕ Empty) :=
     .cond (.inr ()) (p.rewire Sum.inl) (.ret Sum.inl)
       (.ret (Sum.elim Sum.inr Empty.elim))
-  ((body.scan n).rewire (Sum.map id Prod.fst)).plug (.ret (fun s => .inr (.inl s)))
+  (ret Sum.inl).comp ((scan (n := n) fun _ => body).rewire (Sum.map id Prod.fst))
 
-/-- Operations present in a fragment, independent of the wiring. This
-    lets a protocol identify who may have to act before it takes an arm. -/
-def operations {I O : Type} (p : Dataflow Op W I O) : List (Σ n, Op n) :=
+def unrollLoop {S X Y : Type} :
+    {n : Nat} → (Fin n → Dataflow Op (S ⊕ X) (S ⊕ Y)) → Dataflow Op (Batch S n X) (Batch S n Y)
+  | 0, _ => .ret (Sum.elim Sum.inl fun z => Fin.elim0 z.1)
+  | n+1, p =>
+    let first : Dataflow Op (Batch S (n+1) X) (S ⊕ Y) :=
+      (p 0).rewire (Sum.map id (fun x => (0,x)))
+    let tail := (unrollLoop (fun i => p i.succ)).rewire (J := Batch S (n+1) X ⊕ (S ⊕ Y))
+      (Sum.elim (fun s => .inr (.inl s)) (fun (i,x) => .inl (.inr (i.succ,x))))
+    let out : Batch S (n+1) Y → _ := Sum.elim (fun s => .inr (.inl s)) fun (i,y) =>
+      Fin.cases (.inl (.inr (.inr y))) (fun j => .inr (.inr (j,y))) i
+    ((ret out).comp tail.withInput).comp first.withInput
+
+def unrollLoops {I O : Type} (p : Dataflow Op I O) : Dataflow Op I O :=
+  match p with
+  | .ret r => .ret r
+  | .letOp op a t => .letOp op a t.unrollLoops
+  | .cond b y n t => .cond b y.unrollLoops n.unrollLoops t.unrollLoops
+  | .loop body a t => t.unrollLoops.comp ((unrollLoop fun i => (body i).unrollLoops).rewire a).withInput
+
+abbrev Operation (Op : Type → Type → Type u) := Σ A, Σ B, Op A B
+
+/-- Static inventory. A party may need to know whether either arm involves it. -/
+def operations {I O : Type} (p : Dataflow Op I O) : List (Operation Op) :=
   match p with
   | .ret _ => []
-  | .apply op _ rest => ⟨_,op⟩ :: rest.operations
-  | .letMany _ _ rest => rest.operations
-  | .cond _ t e rest => t.operations ++ e.operations ++ rest.operations
-  | .loop body _ rest =>
-    (List.finRange _).flatMap (fun i => (body i).operations) ++ rest.operations
+  | .letOp op _ t => ⟨_, _, op⟩ :: t.operations
+  | .cond _ y n t => y.operations ++ n.operations ++ t.operations
+  | .loop body _ t => (List.finRange _).flatMap (fun i => (body i).operations) ++ t.operations
 
 /-- Thread the carry once. Item results remain in input order. -/
 def iterateM {m : Type → Type w} [Monad m] {V : Type} :
@@ -146,29 +144,89 @@ def iterateM {m : Type → Type w} [Monad m] {V : Type} :
       | ⟨0,_⟩ => first (.inr y)
       | ⟨j+1,h⟩ => tail (.inr (⟨j,Nat.lt_of_succ_lt_succ h⟩,y))
 
-/-- A branch receives suspended computations. Only the interpretation decides
-    which operations are performed. Each application binds its result once. -/
-def foldM {V : Type} {m : Type → Type w} [Monad m]
-    (perform : ∀ {n}, Op n → (Fin n → V) → m V)
-    (compute : ∀ {n k}, W n k → (Fin n → V) → m (Thunk (k → V)))
-    (choose : ∀ {k : Nat}, (Unit → List (Σ n, Op n)) →
-      V → (Unit → m (Fin k → V)) → (Unit → m (Fin k → V)) → m (Fin k → V))
-    {I O : Type} (p : Dataflow Op W I O) (x : I → V) : m (O → V) :=
+variable {V : Type} {m : Type → Type w} [Monad m]
+-- Keep the result bundle behind a thunk so the interpreter can share
+-- one evaluation across consumers even when the monad is Id.
+variable (run : ∀ {A B}, Op A B → (A → V) → m (Thunk (B → V)))
+  (choose : ∀ {k : Nat}, (Unit → List (Operation Op)) →
+    V → (Unit → m (Fin k → V)) → (Unit → m (Fin k → V)) → m (Fin k → V))
+
+-- With Id, specialization can push interpretation inside each wire
+-- lookup. Keep the loop generic and share the two suspended arms.
+@[nospecialize] def foldM {I O : Type} (p : Dataflow Op I O) (x : I → V) : m (O → V) :=
   match p with
-  | .ret refs => pure (x ∘ refs)
-  | .apply op args rest => do
-    let value ← perform op (x ∘ args)
-    foldM perform compute choose rest (Sum.elim x (fun _ => value))
-  | .letMany f args rest => do
-    let values ← compute f (x ∘ args)
-    foldM perform compute choose rest (Sum.elim x values.get)
-  | .cond b t e rest => do
-    let value ← choose (fun _ => t.operations ++ e.operations) (x b)
-      (fun _ => foldM perform compute choose t x) (fun _ => foldM perform compute choose e x)
-    foldM perform compute choose rest (Sum.elim x value)
-  | .loop body args rest => do
-    let value ← iterateM (fun i => foldM perform compute choose (body i)) (x ∘ args)
-    foldM perform compute choose rest (Sum.elim x value)
+  | .ret r => pure (x ∘ r)
+  | .letOp op a t => do
+    let y ← run op (x ∘ a)
+    t.foldM (Sum.elim x y.get)
+  | .cond b y n t => do
+    let yes := Thunk.mk fun _ => y.foldM x
+    let no := Thunk.mk fun _ => n.foldM x
+    let v ← choose (fun _ => y.operations ++ n.operations) (x b)
+      (fun _ => yes.get) (fun _ => no.get)
+    t.foldM (Sum.elim x v)
+  | .loop body a t => do
+    let v ← iterateM (fun i => (body i).foldM) (x ∘ a)
+    t.foldM (Sum.elim x v)
+
+end Dataflow
+
+/-- The vocabulary used by programs and protocols with numbered inputs.
+    Only actions can perform effects. Local functions may return many wires. -/
+inductive Instruction (A : Nat → Type u) (W : Nat → Type → Type) :
+    Type → Type → Type (max 1 u) where
+  | action {n} (op : A n) : Instruction A W (Fin n) Unit
+  | compute {n K} (f : W n K) : Instruction A W (Fin n) K
+
+/-- For circuits every computation must be an explicit gate. -/
+abbrev GatesOnly (_ : Nat) (_ : Type) := Empty
+
+namespace Dataflow
+variable {A : Nat → Type u} {W : Nat → Type → Type} {I J O : Type}
+local notation "D" => Dataflow (Instruction A W)
+
+/-- Append one action to a numbered scope. -/
+def step {i n : Nat} (op : A n) (args : Vector (Fin i) n)
+    (rest : D (Fin (i+1)) O) : D (Fin i) O :=
+  .letOp (.action op) args.get (rest.rewire fun j =>
+    if h : j.val < i then .inl ⟨j.val,h⟩ else .inr ())
+
+def append {i n : Nat} (p : D (Fin i) (Fin n))
+    (rest : D (Fin (i+n)) O) : D (Fin i) O :=
+  (rest.rewire (Fin.addCases Sum.inl Sum.inr)).comp p.withInput
+
+/-- Implement the actions, retaining all local computations. -/
+def implement {B : Nat → Type v} (rule : ∀ {n}, A n → Dataflow (Instruction B W) (Fin n) Unit) :
+    ∀ {X Y}, Instruction A W X Y → Dataflow (Instruction B W) X Y
+  | _, _, .action op => rule op
+  | _, _, .compute f => .atom (.compute f)
+
+def mapActions {B : Nat → Type v} (p : D I O) (f : ∀ {n}, A n → B n) :
+    Dataflow (Instruction B W) I O :=
+  p.expand (implement fun a => .atom (.action (f a)))
+
+def action? : Operation (Instruction A W) → Option (Σ n, A n)
+  | ⟨_, _, .action (n := n) op⟩ => some ⟨n, op⟩
+  | ⟨_, _, .compute _⟩ => none
+
+def actions (p : D I O) := p.operations.filterMap action?
+
+variable {V : Type} {m : Type → Type w} [Monad m]
+  (perform : ∀ {n}, A n → (Fin n → V) → m V)
+  (compute : ∀ {n K}, W n K → (Fin n → V) → m (Thunk (K → V)))
+  (select : ∀ {k : Nat}, (Unit → List (Σ n, A n)) → V →
+    (Unit → m (Fin k → V)) → (Unit → m (Fin k → V)) → m (Fin k → V))
+
+def dispatch : ∀ {X Y}, Instruction A W X Y → (X → V) → m (Thunk (Y → V))
+  | _, _, .action op, x => do
+    let v ← perform op x
+    pure (.pure fun _ => v)
+  | _, _, .compute f, x => compute f x
+
+/-- The action handler sees only the actions in either arm. -/
+def foldActions (p : D I O) (x : I → V) : m (O → V) :=
+  p.foldM (dispatch perform compute)
+    (fun ops => select (fun _ => (ops ()).filterMap action?)) x
 
 end Dataflow
 end Verity

@@ -20,12 +20,12 @@ structure Turn (I : Inputs) where
   action : ∀ k, Action I (arity k)
 
 /-- The turns in order, each reading only its wires. The result is the last message. -/
-def line : (k : Nat) → List (Turn I) → Dataflow (Action I) WireFn (Fin (k+1)) Unit
+def line : (k : Nat) → List (Turn I) → Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) Unit
   | k, [] => .ret fun _ => Fin.last k
   | k, t :: ts => .step (t.action k) (t.wires k) (line (k+1) ts)
 
 /-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
-def chain : (k : Nat) → List (∀ n, Action I n) → Dataflow (Action I) WireFn (Fin (k+1)) Unit
+def chain : (k : Nat) → List (∀ n, Action I n) → Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) Unit
   | k, [] => .ret fun _ => Fin.last k
   | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
 
@@ -117,7 +117,7 @@ private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x
     refine ⟨rfl,?_⟩
     simp only [List.foldl_nil]
     rw [← inv,List.getLast?_eq_getElem?,List.length_ofFn,List.getElem?_ofFn]
-    simp [Strategy.play,interactFlow,line,Dataflow.foldM,StateT.run,Fin.last]
+    simp [Strategy.play,interactFlow,line,Verity.Dataflow.foldActions_ret,StateT.run,Fin.last]
     rfl
   | cons t ts ih =>
     intro k h x hk inv
@@ -131,7 +131,7 @@ private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x
       rfl
     have run : (σ.play p input (line h.length (t :: ts)) x).run h =
         (σ.play p input (line (h.length + 1) ts) (snoc x (lineReply σ p input d h t))).run (lineTurn σ p input d h t) := by
-      simp only [Strategy.play,interactFlow,line,Dataflow.step,Dataflow.foldM,Dataflow.foldM_rewire]
+      simp only [Strategy.play,interactFlow,line,Dataflow.step,Verity.Dataflow.foldActions_action,Dataflow.foldActions_rewire]
       have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (h.length + 1 + 1) =>
           if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y :=
         elim_snoc x id
@@ -283,12 +283,12 @@ theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I 
     their number, returns the test on them. ONE execution, any prover, any private inputs. -/
 theorem test_verdict {m n : Nat} {v : Party} (other : v ≠ p) (check : List Message → Bool)
     (wires : Fin n → Fin m) (xs : Fin m → Message) :
-    outcomeOf σ p input xs (.apply (.test v check) wires (.ret Sum.inr)) =
+    outcomeOf σ p input xs (.letOp (.action (.test v check)) wires (.ret Sum.inr)) =
       some [check (List.ofFn (xs ∘ wires))] := by
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
   have given : (List.ofFn ((fun i => some (xs i)) ∘ wires)).mapM id = some (List.ofFn (xs ∘ wires)) := by
     rw [← mapM_map_some,List.map_ofFn]; rfl
-  simp [outcomeOf,Strategy.play,interactFlow,Dataflow.foldM,Strategy.record,Action.test,Action.respond,
+  simp [outcomeOf,Strategy.play,interactFlow,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret,Strategy.record,Action.test,Action.respond,
     PrivateInput.respond,ne,given,StateT.run,bind,StateT.bind,pure,StateT.pure]
 
 private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,

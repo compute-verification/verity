@@ -11,61 +11,45 @@ open Verity
 universe u
 variable {Op : Nat → Type u} {W : Nat → Type → Type} {I : Inputs} {X Y Z : Type}
 
-theorem scheduleFlat_rewire (p : Dataflow Op W X Y) (f : X → Z) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
+theorem scheduleFlat_rewire (p : Dataflow (Instruction Op W) X Y) (f : X → Z) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
     {next : Nat} (inputs : Z → Fin next) :
     scheduleFlat (p.rewire f) wire next inputs = scheduleFlat p wire next (inputs ∘ f) := by
   induction p generalizing next Z with
   | ret refs => rfl
-  | loop | cond | letMany => rfl
-  | apply op args rest ih =>
-    simp only [Dataflow.rewire,scheduleFlat,ih]
-    have scope : Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next) ∘ Sum.map f id =
-        Sum.elim (Fin.castSucc ∘ inputs ∘ f) (fun _ : Unit => Fin.last next) := by
-      funext j; cases j <;> rfl
-    rw [scope]
-    rfl
+  | loop | cond => rfl
+  | letOp instr args rest ih =>
+    cases instr with
+    | compute => rfl
+    | action op =>
+      simp only [Dataflow.rewire,scheduleFlat,ih]
+      have scope : Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next) ∘ Sum.map f id =
+          Sum.elim (Fin.castSucc ∘ inputs ∘ f) (fun _ : Unit => Fin.last next) := by
+        funext j; cases j <;> rfl
+      rw [scope]
+      rfl
 
 /-- A graph of actions alone has no loop to unroll. -/
-theorem unroll_of_flat (p : Dataflow Op W X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
+theorem unroll_of_flat (p : Dataflow (Instruction Op W) X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
     {next : Nat} (inputs : X → Fin next) (ok : (scheduleFlat p wire next inputs).isSome) : p.unrollLoops = p := by
   induction p generalizing next with
   | ret refs => rfl
-  | loop | cond | letMany => simp [scheduleFlat] at ok
-  | apply op args rest ih =>
-    simp only [scheduleFlat,Option.bind_eq_bind] at ok
-    cases h : scheduleFlat rest wire (next+1)
-        (Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next)) with
-    | none => simp [h] at ok
-    | some r => simp only [Dataflow.unrollLoops]; rw [ih _ (by rw [h]; rfl)]
+  | loop | cond => simp [scheduleFlat] at ok
+  | letOp instr args rest ih =>
+    cases instr with
+    | compute => simp [scheduleFlat] at ok
+    | action op =>
+      simp only [scheduleFlat,Option.bind_eq_bind] at ok
+      cases h : scheduleFlat rest wire (next+1)
+          (Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next)) with
+      | none => simp [h] at ok
+      | some r => simp only [Dataflow.unrollLoops]; rw [ih _ (by rw [h]; rfl)]
 
-theorem schedule_of_flat (p : Dataflow Op WireFn X Y) (action : ∀ {k}, Op k → Action I k) {next : Nat}
+theorem schedule_of_flat (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Action I k) {next : Nat}
     (inputs : X → Fin next) {r : Protocol I × (Y → Nat)}
     (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some r) : schedule p action next inputs = some r := by
   unfold schedule
   rw [unroll_of_flat p (fun op => (action op).wire) inputs (by rw [ok]; rfl)]
   exact ok
-
-theorem rewire_rewire (p : Dataflow Op W X Y) (f : X → Z) {K : Type} (g : Z → K) :
-    (p.rewire f).rewire g = p.rewire (g ∘ f) := by
-  have scope : ∀ {A B C U : Type} (f : A → B) (g : B → C),
-      (Sum.map g (id : U → U)) ∘ Sum.map f id = Sum.map (g ∘ f) id := by
-    intros; funext j; cases j <;> rfl
-  induction p generalizing Z K with
-  | ret refs => rfl
-  | apply op args rest ih => simp only [Dataflow.rewire,ih,scope]; rfl
-  | letMany h args rest ih => simp only [Dataflow.rewire,ih,scope]; rfl
-  | cond b t e rest it ie ih => simp only [Dataflow.rewire,it,ie,ih,scope]; rfl
-  | loop body args rest it ih => simp only [Dataflow.rewire,ih,scope]; rfl
-
-theorem rewire_id (p : Dataflow Op W X Y) : p.rewire id = p := by
-  have scope : ∀ {A U : Type}, Sum.map (id : A → A) (id : U → U) = id := by
-    intros; funext j; cases j <;> rfl
-  induction p with
-  | ret refs => rfl
-  | apply op args rest ih => simp only [Dataflow.rewire,scope,ih]; rfl
-  | letMany h args rest ih => simp only [Dataflow.rewire,scope,ih]; rfl
-  | cond b t e rest it ie ih => simp only [Dataflow.rewire,scope,it,ie,ih]; rfl
-  | loop body args rest it ih => simp only [Dataflow.rewire,scope,ih]; rfl
 
 end Rounds
 
@@ -90,19 +74,19 @@ theorem turnsWired_eq (check : List Rounds.Message → Bool) (seen : List Nat) (
     simp
   | cons t ts ih =>
     unfold turnsWired turnsFrom readAt readWired Dataflow.step
-    simp only [Dataflow.rewire,rewire_rewire,next]
+    simp only [Dataflow.rewire,Dataflow.rewire_rewire,next]
     rw [ih]
     rfl
 
 /-- One action with its wires named once is the `step`, renamed. -/
 theorem readWired_eq {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Action I) WireFn (Fin (k+1)) O) :
+    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) O) :
     readWired deps early a w (rest.rewire (wired w)) = (readAt deps early a rest).rewire w := by
   have next : (Sum.map w (id : Unit → Unit) ∘ fun j : Fin (k+1) => if h : j.val < k then Sum.inl ⟨j.val,h⟩ else Sum.inr ()) =
       wired w := by
     funext j; unfold wired; simp only [Function.comp]; split <;> rfl
   unfold readAt readWired Dataflow.step
-  simp only [Dataflow.rewire,rewire_rewire,next]
+  simp only [Dataflow.rewire,Dataflow.rewire_rewire,next]
   rfl
 
 /-- The graph of Rounds is the chain of `step`s. -/
@@ -110,11 +94,11 @@ theorem graphOf_steps (turns : List Turn) (check : List Rounds.Message → Bool)
     graphOf turns check = turnsFrom [] 0 (fun _ h => nomatch h) 0 turns (closing check) := by
   unfold graphOf
   rw [turnsWired_eq]
-  exact rewire_id _
+  exact Dataflow.rewire_id _
 
 /-- One listed action is one round, then the rest. -/
 theorem scheduleFlat_readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (rest : Dataflow (Action I) WireFn (Fin (k+1)) O) :
+    (a : Action I deps.length) (rest : Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) O) :
     scheduleFlat (readAt deps early a rest) (fun a => a.wire) k id =
       (scheduleFlat rest (fun a => a.wire) (k+1) id).map fun r =>
         (⟨a.party,deps,a.privateInput,a.function,false⟩ :: r.1,r.2) := by

@@ -15,7 +15,7 @@ structure ChildRun where
 /-- One projection per child, in input order. Every occurrence counts,
     including repeated uses of the same graph. -/
 def Projects (g : Answers I) (env : X → Option Message) (scope : Log) :
-    List (Dataflow (Action I) WireFn X Unit) → List ChildRun → Prop
+    List (Dataflow (Instruction (Action I) WireFn) X Unit) → List ChildRun → Prop
   | [], [] => True
   | child :: gs, r :: rs =>
     r.log.Sublist scope ∧ Played g child env r.log (fun _ => r.result) ∧
@@ -24,7 +24,7 @@ def Projects (g : Answers I) (env : X → Option Message) (scope : Log) :
 
 namespace Projects
 variable {g : Answers I} {env : X → Option Message} {ids : Log}
-    {gs : List (Dataflow (Action I) WireFn X Unit)} {rs : List ChildRun}
+    {gs : List (Dataflow (Instruction (Action I) WireFn) X Unit)} {rs : List ChildRun}
 
 theorem unroll (h : Projects g env ids (gs.map Dataflow.unrollLoops) rs) :
     Projects g env ids gs rs := by
@@ -45,7 +45,7 @@ private theorem others {K : Type} {values : K → Option Message}
     | nil => contradiction
     | cons s ss => exact ⟨h.1,by have t := Played.rewire.mp h.2.1; exact t,ih h.2.2⟩
 
-private theorem rotate {K : Type} {head : Log} {values : K → Option Message} {p : Dataflow (Action I) WireFn (X ⊕ K) Unit}
+private theorem rotate {K : Type} {head : Log} {values : K → Option Message} {p : Dataflow (Instruction (Action I) WireFn) (X ⊕ K) Unit}
     (h : Projects g (Sum.elim env values) ids
       (gs.map (fun q => q.rewire Sum.inl) ++ [p]) rs) :
     ∃ r others, rs = others ++ [r] ∧ r.log.Sublist ids ∧
@@ -70,7 +70,7 @@ private theorem rotate {K : Type} {head : Log} {values : K → Option Message} {
 /-- An interleaving consumes disjoint subsequences of the log.
     Its results are a permutation of the children's designated results. -/
 theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done : List X}
-    {batch : Dataflow (Action I) WireFn X (Fin count)} {outs : Fin count → Option Message}
+    {batch : Dataflow (Instruction (Action I) WireFn) X (Fin count)} {outs : Fin count → Option Message}
     (ok : weaveChecks v count owner gs done fuel = .ok batch)
     (placed : Played g batch env ids outs) :
     ∃ rs, Projects g env ids gs rs ∧
@@ -103,19 +103,6 @@ theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done 
         · rfl
         · exact List.perm_middle.trans perm
       | loop => contradiction
-      | letMany f args rest =>
-        simp only [weaveChecks,Bind.bind,Except.bind] at ok
-        split at ok <;> try contradiction
-        rename_i next built
-        cases ok
-        obtain ⟨rs,all,disjoint,perm⟩ := ih built (Played.localWork.mp placed)
-        cases rs with
-        | nil => contradiction
-        | cons r rs =>
-          refine ⟨r :: rs,⟨all.1,Played.localWork.mpr all.2.1,?_⟩,disjoint,?_⟩
-          · exact others all.2.2
-          · simp only [List.map_map] at perm
-            exact perm
       | cond b t e rest =>
         simp only [weaveChecks,Bind.bind,Except.bind] at ok
         split at ok <;> try contradiction
@@ -130,26 +117,41 @@ theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done 
           exact List.Perm.append_left _ (List.perm_append_comm.trans disjoint)
         · simp only [List.map_map,List.map_append,List.map_cons,List.map_nil] at perm ⊢
           exact (List.Perm.append_left _ List.perm_append_comm).trans perm
-      | apply op args rest =>
-        simp only [weaveChecks,Bind.bind,Except.bind] at ok
-        split at ok <;> try contradiction
-        rename_i next built
-        cases ok
-        obtain ⟨i,u,rfl,sub⟩ := Played.step.mp placed
-        let xs := (List.ofFn (env ∘ args)).mapM id
-        let event := Delivery.turn i op.party xs (answer g i op xs)
-        obtain ⟨rs,all,disjoint,perm⟩ := ih built sub
-        obtain ⟨r,others,rfl,subset,located,siblings⟩ := rotate (head := [event]) all
-        refine ⟨⟨[event] ++ r.log,r.result⟩ :: others,
-          ⟨List.Sublist.append (.refl _) subset,Played.step.mpr ⟨i,_,rfl,located⟩,siblings⟩,?_,?_⟩
-        · simp only [List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc] at disjoint ⊢
-          exact List.Perm.append_left _ (List.perm_append_comm.trans disjoint)
-        · simp only [List.map_map,List.map_append,List.map_cons,List.map_nil] at perm ⊢
-          exact (List.Perm.append_left _ List.perm_append_comm).trans perm
+      | letOp instr args rest =>
+        cases instr with
+        | compute f =>
+          simp only [weaveChecks,Bind.bind,Except.bind] at ok
+          split at ok <;> try contradiction
+          rename_i next built
+          cases ok
+          obtain ⟨rs,all,disjoint,perm⟩ := ih built (Played.localWork.mp placed)
+          cases rs with
+          | nil => contradiction
+          | cons r rs =>
+            refine ⟨r :: rs,⟨all.1,Played.localWork.mpr all.2.1,?_⟩,disjoint,?_⟩
+            · exact others all.2.2
+            · simp only [List.map_map] at perm
+              exact perm
+        | action op =>
+          simp only [weaveChecks,Bind.bind,Except.bind] at ok
+          split at ok <;> try contradiction
+          rename_i next built
+          cases ok
+          obtain ⟨i,u,rfl,sub⟩ := Played.step.mp placed
+          let xs := (List.ofFn (env ∘ args)).mapM id
+          let event := Delivery.turn i op.party xs (answer g i op xs)
+          obtain ⟨rs,all,disjoint,perm⟩ := ih built sub
+          obtain ⟨r,others,rfl,subset,located,siblings⟩ := rotate (head := [event]) all
+          refine ⟨⟨[event] ++ r.log,r.result⟩ :: others,
+            ⟨List.Sublist.append (.refl _) subset,Played.step.mpr ⟨i,_,rfl,located⟩,siblings⟩,?_,?_⟩
+          · simp only [List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc] at disjoint ⊢
+            exact List.Perm.append_left _ (List.perm_append_comm.trans disjoint)
+          · simp only [List.map_map,List.map_append,List.map_cons,List.map_nil] at perm ⊢
+            exact (List.Perm.append_left _ List.perm_append_comm).trans perm
 end Projects
 
 theorem Projects.length {g : Answers I} {env : X → Option Message} {ids : Log}
-    {gs : List (Dataflow (Action I) WireFn X Unit)} {rs : List ChildRun}
+    {gs : List (Dataflow (Instruction (Action I) WireFn) X Unit)} {rs : List ChildRun}
     (h : Projects g env ids gs rs) : rs.length = gs.length := by
   induction gs generalizing rs with
   | nil => cases rs <;> first | rfl | contradiction
@@ -197,8 +199,8 @@ theorem accepted {g : Graph I 0} {v : Party} {decl : Graph I 0}
   | ok batch =>
     simp [period,allChecks,made,Bind.bind,Except.bind,pure,Except.pure] at built
     subst g
-    obtain ⟨pre,tail,env,rfl,start,rest⟩ := ran.plug
-    obtain ⟨mid,last,outs,rfl,body,join⟩ := (Played.rewire.mp rest).plug
+    obtain ⟨pre,tail,env,rfl,start,rest⟩ := ran.comp
+    obtain ⟨mid,last,outs,rfl,body,join⟩ := (Played.rewire.mp rest).comp_withInput
     obtain ⟨i,more,rfl,finish⟩ := Played.step.mp join
     obtain ⟨rfl,rfl⟩ := Played.ret.mp finish
     change answer a i (Action.all (n := (policyCheck (I := I) v policy :: proof :: accounts).length) v) ((List.ofFn outs).mapM id) = some [true] at yes

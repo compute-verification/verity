@@ -1,3 +1,4 @@
+import security.Proofs.Dataflow
 import security.Properties.Recursion
 
 /-! A missing statement blocks every action in a scoped outer graph. -/
@@ -55,13 +56,13 @@ private theorem join (a b : Nat) (l : View) :
   | zero => simp
   | succ b ih => rw [← Nat.add_assoc,List.replicate_succ,List.replicate_succ,List.cons_append,List.cons_append,ih]
 
-private theorem copies {body : Fin n → Dataflow (Action I) WireFn (S ⊕ X) (S ⊕ Y)}
+private theorem copies {body : Fin n → Dataflow (Instruction (Action I) WireFn) (S ⊕ X) (S ⊕ Y)}
     {f : Fin n → (S ⊕ X → Origin) → Check (S ⊕ Y)}
     {g : Fin n → (S ⊕ X → Option Message) → Play (S ⊕ Y)}
-    (good : ∀ t a b, Related i a b → Blocked i v (body t).operations (f t a) (g t b))
+    (good : ∀ t a b, Related i a b → Blocked i v (body t).actions (f t a) (g t b))
     {labels : Dataflow.Batch S n X → Origin} {env : Dataflow.Batch S n X → Option Message}
     (rel : Related i labels env) :
-    Blocked i v ((List.finRange n).flatMap fun t => (body t).operations)
+    Blocked i v ((List.finRange n).flatMap fun t => (body t).actions)
       (Dataflow.iterateM (m := StateT Nat Option) (V := Origin) f labels) (Dataflow.iterateM (m := StateM (Nat × View)) (V := Option Message) g env) := by
   induction n with
   | zero =>
@@ -103,14 +104,14 @@ private theorem copies {body : Fin n → Dataflow (Action I) WireFn (S ⊕ X) (S
         List.countP_append]
       exact rt.2.trans ((congrArg (List.append _) lh).trans (join _ _ _))
 
-private def play (v : Party) (g : Dataflow (Action I) WireFn X Y) (audit : Auditor)
+private def play (v : Party) (g : Dataflow (Instruction (Action I) WireFn) X Y) (audit : Auditor)
     (supply : Supply I) (env : X → Option Message) : Play Y :=
   interactFlow g (fun op => op) (observe v audit supply)
     (fun ps b (j,log) => ((),j,if ps.contains v then .choice b :: log else log)) env
 
-private theorem blocked_flow (g : Dataflow (Action I) WireFn X Y)
+private theorem blocked_flow (g : Dataflow (Instruction (Action I) WireFn) X Y)
     (hi : i < s) (labels : X → Origin) (env : X → Option Message) (rel : Related i labels env) :
-    Blocked i v g.operations (scan p v s g labels) (play v g audit supply env) := by
+    Blocked i v g.actions (scan p v s g labels) (play v g audit supply env) := by
   unfold scan play interactFlow
   induction g with
   | ret refs =>
@@ -121,52 +122,54 @@ private theorem blocked_flow (g : Dataflow (Action I) WireFn X Y)
   | cond =>
     intro j out k eq
     contradiction
-  | apply op args rest ih =>
-    intro j out k eq st
-    simp only [Dataflow.foldM,StateT.run_bind] at eq
-    change (inspect p v s op (labels ∘ args) j).bind _ = _ at eq
-    dsimp only [inspect] at eq
-    split at eq <;> try contradiction
-    rename_i ok
-    rw [Bool.and_eq_true] at ok
-    have miss := absent hi (fun z => rel (args z) : Related i (labels ∘ args) (env ∘ args))
-      ok.2
-    have next := ih (Sum.elim labels (fun _ => .message (j+1)
-      (op.party == v && ((List.range s).map Origin.statement).isPrefixOf (List.ofFn (labels ∘ args)))))
-      (Sum.elim env (fun _ => none)) (by
+  | @letOp _ K _ _ instr args rest ih =>
+    cases instr with
+    | action op =>
+      intro j out k eq st
+      simp only [Verity.Dataflow.foldActions_action,StateT.run_bind] at eq
+      change (inspect p v s op (labels ∘ args) j).bind _ = _ at eq
+      dsimp only [inspect] at eq
+      split at eq <;> try contradiction
+      rename_i ok
+      rw [Bool.and_eq_true] at ok
+      have miss := absent hi (fun z => rel (args z) : Related i (labels ∘ args) (env ∘ args))
+        ok.2
+      have next := ih (Sum.elim labels (fun _ => .message (j+1)
+        (op.party == v && ((List.range s).map Origin.statement).isPrefixOf (List.ofFn (labels ∘ args)))))
+        (Sum.elim env (fun _ => none)) (by
+          rintro (x|x)
+          · exact rel x
+          · exact fun _ => rfl) (j+1) out k eq
+      change (List.ofFn (env ∘ args)).mapM id = none at miss
+      simp only [Verity.Dataflow.foldActions_action,miss,Bind.bind,StateT.bind,Dataflow.actions_action,verifierTurns,List.countP_cons]
+      rcases st with ⟨t,log⟩
+      by_cases h : op.party == v
+      · simp only [observe,h,ite_true,List.replicate_succ',List.append_assoc,List.singleton_append]
+        exact next (t,.skip :: log)
+      · simp only [observe,h,Bool.false_eq_true,ite_false]
+        exact next (t,log)
+    | compute f =>
+      intro j out k eq st
+      let hid := (List.ofFn (labels ∘ args)).contains Origin.witness
+      let lab := fun _ : K => if hid then Origin.witness else Origin.localValue
+      generalize h : (localResults (m := StateM (Nat × View)) f (env ∘ args)) st = pair
+      have same : pair.2 = st := by
+        rw [← h]
+        unfold localResults
+        cases (Vector.ofFn (env ∘ args)).mapM id <;> rfl
+      rcases pair with ⟨values,t⟩
+      change t = st at same
+      subst t
+      have next := ih (Sum.elim labels lab) (Sum.elim env values.get) (by
         rintro (x|x)
         · exact rel x
-        · exact fun _ => rfl) (j+1) out k eq
-    change (List.ofFn (env ∘ args)).mapM id = none at miss
-    simp only [Dataflow.foldM,miss,Bind.bind,StateT.bind,Dataflow.operations,verifierTurns,List.countP_cons]
-    rcases st with ⟨t,log⟩
-    by_cases h : op.party == v
-    · simp only [observe,h,ite_true,List.replicate_succ',List.append_assoc,List.singleton_append]
-      exact next (t,.skip :: log)
-    · simp only [observe,h,Bool.false_eq_true,ite_false]
-      exact next (t,log)
-  | @letMany _ _ _ K f args rest ih =>
-    intro j out k eq st
-    let hid := (List.ofFn (labels ∘ args)).contains Origin.witness
-    let lab := fun _ : K => if hid then Origin.witness else Origin.localValue
-    generalize h : (localResults (m := StateM (Nat × View)) f (env ∘ args)) st = pair
-    have same : pair.2 = st := by
-      rw [← h]
-      unfold localResults
-      cases (Vector.ofFn (env ∘ args)).mapM id <;> rfl
-    rcases pair with ⟨values,t⟩
-    change t = st at same
-    subst t
-    have next := ih (Sum.elim labels lab) (Sum.elim env values.get) (by
-      rintro (x|x)
-      · exact rel x
-      · simp [lab,Missing]
-        split <;> simp [Origin.isMessage]) j out k eq st
-    simp only [Dataflow.foldM,Bind.bind,StateT.bind,h]
-    exact next
+        · simp [lab,Missing]
+          split <;> simp [Origin.isMessage]) j out k eq st
+      simp only [Verity.Dataflow.foldActions_compute,Bind.bind,StateT.bind,h]
+      exact next
   | loop body args rest hb ih =>
     intro j out k eq st
-    simp only [Dataflow.foldM,StateT.run_bind] at eq
+    simp only [Verity.Dataflow.foldActions_loop,StateT.run_bind] at eq
     simp only [Bind.bind,Option.bind_eq_some_iff] at eq
     obtain ⟨⟨l,c⟩,head,tail⟩ := eq
     obtain ⟨rh,lh⟩ := copies (body := body) hb (labels := labels ∘ args)
@@ -177,7 +180,7 @@ private theorem blocked_flow (g : Dataflow (Action I) WireFn X Y)
       rintro (x|x)
       · exact rel x
       · exact rh x) c out k tail y.2
-    simp only [Dataflow.operations,verifierTurns,List.countP_append]
+    simp only [Dataflow.actions_loop,verifierTurns,List.countP_append]
     exact ⟨next.1,next.2.trans ((congrArg (List.append _) lh).trans (join _ _ _))⟩
 
 /-- Every outer action requires the statement or an earlier outer message.
@@ -189,7 +192,7 @@ theorem outer_blocked {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g :
     let proof := outer a.publicSize a.privateSize a.check
     (run v proof audit supply st).1 () = none ∧
     (run v proof audit supply st).2.2 =
-      List.replicate (verifierTurns v proof.operations) .skip ++ st.2.2 := by
+      List.replicate (verifierTurns v proof.actions) .skip ++ st.2.2 := by
   intro proof
   have ok : wellScoped p v a.publicSize proof = true := by
     simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
@@ -214,7 +217,7 @@ theorem outer_skips {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : G
     (st : Prefix a) (missing : (prefixView a st).2 = none) :
     let proof := outer a.publicSize a.privateSize a.check
     (run v proof audit supply st).2.2 =
-      List.replicate (verifierTurns v proof.operations) .skip ++ st.2.2 :=
+      List.replicate (verifierTurns v proof.actions) .skip ++ st.2.2 :=
   (outer_blocked built audit supply st missing).2
 
 end Rounds.Recursion

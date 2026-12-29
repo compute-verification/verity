@@ -22,9 +22,9 @@ private def Link.port (link : Link) : Channel IO where
     let some (.inl b) ← link.input.recv | throw (IO.userError "expected a decision")
     return b
 
-def separate {I : Inputs} {X Y : Type} (g : Dataflow (Action I) WireFn X Y)
+def separate {I : Inputs} {X Y : Type} (g : Dataflow (Instruction (Action I) WireFn) X Y)
     (provide : Provider I IO) (x : X → Option Message) : IO (Y → Option Message) := do
-  let parties := participants (fun a => a) g.operations
+  let parties := participants (fun a => a) g.actions
   let peers ← parties.mapM fun p => do
     let link := Link.mk (← Std.Channel.Sync.new) (← Std.Channel.Sync.new)
     let task ← IO.asTask (prio := .dedicated) do

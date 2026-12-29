@@ -1,3 +1,4 @@
+import security.Proofs.Dataflow
 import verity.circuits.ProgramCode
 import security.Proofs.Program
 
@@ -118,24 +119,29 @@ private theorem iterate_preserves {S X Y : Type} {t : Nat}
 
 /-- Prove a property of the executor by checking the ports, primitive
     gates and tests. Wiring and scans preserve it by composition. -/
+local instance : LawfulMonad (Build Op) :=
+  LawfulMonad.mk' _ (by intros; rfl) (by intros; rfl) (by intros; rfl)
+
 theorem fold_preserves
     (step : ∀ {a} (op : Node Op a) src, Preserves R (perform eval op src))
     (branch : ∀ {a} ops i (t f : Unit → Build Op (Fin a → Nat)),
       Preserves R (t ()) → Preserves R (f ()) → Preserves R (choose ops i t f))
-    {I O : Type} (p : Dataflow (Node Op) GatesOnly I O)
+    {I O : Type} (p : Dataflow (Instruction (Node Op) GatesOnly) I O)
     (x : I → Nat) :
-    Preserves R (p.foldM (perform eval) (fun h => h.elim) choose x) := by
+    Preserves R (p.foldActions (perform eval) (fun h => h.elim) choose x) := by
   induction p with
-  | ret => rw [Dataflow.foldM]; apply pure_preserves
-  | apply op _ _ ih =>
-    rw [Dataflow.foldM]
-    exact bind_preserves R (step op _) fun _ => ih _
-  | letMany f => exact f.elim
+  | ret => rw [Verity.Dataflow.foldActions_ret]; apply pure_preserves
+  | letOp instr _ _ ih =>
+    cases instr with
+    | action op =>
+      rw [Dataflow.foldActions_action]
+      exact bind_preserves R (step op _) fun _ => ih _
+    | compute f => exact f.elim
   | cond _ _ _ _ t f rest =>
-    rw [Dataflow.foldM]
+    rw [Verity.Dataflow.foldActions_cond]
     exact bind_preserves R (branch _ _ _ _ (t x) (f x)) fun _ => rest _
   | loop _ _ _ body rest =>
-    rw [Dataflow.foldM]
+    rw [Verity.Dataflow.foldActions_loop]
     exact bind_preserves R (iterate_preserves R _ body _) fun _ => rest _
 
 end

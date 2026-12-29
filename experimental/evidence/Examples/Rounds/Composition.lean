@@ -90,7 +90,7 @@ private def work : Graph Data 1 :=
     (fun xs => xs[2]? == xs[4]?)
 
 #guard
-  (lower ((Graph.source "P" .bit id).plug (work.rewire fun _ => .inr ()))).toOption.any fun g =>
+  (lower ((work.rewire fun _ => .inr ()).comp (Graph.source "P" .bit id).withInput)).toOption.any fun g =>
     [false,true].all fun c => [false,true].all fun d =>
       run g [[],[true],[c],[false],[d]] == some #[some [],some [true],some [c],some [false],some [d],some [c == d]]
 
@@ -118,7 +118,7 @@ private def guess : BitProtocol := challenge "V" [] (.bit,1) :: predict
     let test := (Graph.ofRounds 1 predict).toOption.get (by rfl)
     let children := if early then [reveal,test] else [test,reveal]
     (allChecks "V" children).toOption.any fun g =>
-      (lower ((Graph.source "V" .bit id).plug (g.rewire fun _ => .inr ()))).toOption.any fun q =>
+      (lower ((g.rewire fun _ => .inr ()).comp (Graph.source "V" .bit id).withInput)).toOption.any fun q =>
         let i := if early then 2 else 1
         q[i]?.any (fun r => r.dependencies.isEmpty) && (q.known "P" i).contains 0 == early
   compare true && compare false

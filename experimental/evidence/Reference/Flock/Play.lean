@@ -123,7 +123,7 @@ variable {I : Inputs}
 
 /-- One action of the graph with its wires named once, on Core's run. -/
 theorem play_readWired (a : Answers I) {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (act : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Action I) WireFn (S ⊕ Unit) O)
+    (act : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Instruction (Action I) WireFn) (S ⊕ Unit) O)
     (x : S → Option Rounds.Message) (h0 : Log) :
     (play a (readWired deps early act w rest) x).run h0 =
       (play a rest (Sum.elim x fun _ =>
@@ -138,7 +138,7 @@ theorem play_readWired (a : Answers I) {k : Nat} {S O : Type} (deps : List Nat) 
     · intro i h₁ h₂
       simp [Vector.get,look,early _ (List.getElem_mem _)]
   unfold play readWired interactFlow
-  simp only [Dataflow.foldM,Function.comp_def]
+  simp only [Verity.Dataflow.foldActions_action,Function.comp_def]
   rw [args]
   rfl
 
@@ -271,7 +271,7 @@ theorem graphOf_good (turns : List Turn) (check : List Rounds.Message → Bool) 
 /-- Where every run of a graph keeps `Good E`, the run of any strategy is
     the run of the prover that answers from its turn's arguments, with
     `E` naming what it was delivered before. -/
-theorem strategy_of_good {X Y : Type} (g : Dataflow (Action Ask) WireFn X Y) (x : X → Option Rounds.Message)
+theorem strategy_of_good {X Y : Type} (g : Dataflow (Instruction (Action Ask) WireFn) X Y) (x : X → Option Rounds.Message)
     (good : ∀ a : Answers Ask, Good E ((play a g x).run []).2) (σ : Strategy) (input : Nat → Provider Ask Id) :
     (σ.play "prover" input g x).run [] =
       ((Strategy.last fun xs => σ (E xs ++ [xs])).play "prover" input g x).run [] := by

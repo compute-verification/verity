@@ -212,7 +212,7 @@ open Normalize in
     wires. Only the selected outputs enter the shared continuation. -/
 def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
   let build := fun input =>
-    graph.foldM (m := Build I p v) (perform input) (compute input) (fun _ => choose)
+    graph.foldActions (m := Build I p v) (perform input) (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
   let layout := prepareSlots (build none).2.slots.reverse (fun xs => (build (some xs)).2.slots.reverse)
     (by intro xs; simp only [build,perform_eq,compute_eq])

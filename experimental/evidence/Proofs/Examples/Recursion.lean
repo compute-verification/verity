@@ -135,8 +135,8 @@ namespace Rounds.Examples
 
 -- The first reply aborts. The second has no dependency on it.
 private def independent : Interaction Data "P" "V" (Fin 0) Unit :=
-  .apply (n := 0) (.reply 1 .bit fun _ _ => none) Fin.elim0 <|
-  .apply (n := 0) (.reply 1 .bit fun x _ => some x) Fin.elim0 (.ret Sum.inr)
+  .letOp (.action (n := 0) (.reply 1 .bit fun _ _ => none)) Fin.elim0 <|
+  .letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
 private def answer : Provider Data (Except String) :=
   fun {_ _} q => match q with | .bit => pure (some [true])
@@ -158,8 +158,8 @@ open Verity Verity.Security
 
 private def src : Interaction Data "P" "V" (Fin 1) Unit :=
   .cond (k := 1) 0
-    (.apply (n := 0) (.challenge (.bit,1)) Fin.elim0 (.ret fun _ => .inr ()))
-    (.apply (n := 0) (.challenge (.bit,1)) Fin.elim0 (.ret fun _ => .inr ()))
+    (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
+    (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.ret fun _ => .inr 0)
 private def a := normalize src
 
@@ -219,8 +219,7 @@ theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
 -- On the false arm the first challenge is padding. A prover can
 -- still see it and abort when it is zero. Always substituting zero
 -- for unused challenges would lose every accepting transcript.
-private def withReply := normalize (src.plug <|
-  .apply (n := 0) (.reply 1 .bit fun x _ => some x) Fin.elim0 (.ret fun _ => .inr ()))
+private def withReply := normalize (Verity.Dataflow.comp (.letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())) src.withInput)
 
 private def respond (xs : List Message) : Option Message :=
   if xs[1]? == some [true] then some [true] else none

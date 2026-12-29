@@ -9,7 +9,7 @@ universe u
     already fixed the stage-one commitments. Each challenge waits for
     the commitments it samples. -/
 def spotStages {Op : Nat → Type u} (first : Op 1) (commit : Op 2) (second : Op 1) :
-    Dataflow Op WireFn (Fin 1) (Fin 4) :=
+    Dataflow (Instruction Op WireFn) (Fin 1) (Fin 4) :=
   .step first #v[0] <| .step commit #v[0,1] <| .step second #v[2] <| .ret id
 
 variable {I : Inputs} {X A R B : Type}
@@ -36,13 +36,12 @@ def spotRequests
 
 /-- Apply the argument independently to every request and require all
     verdicts. Capacity bounds the number of invocations, including batches. -/
-def checkStatements {p v : Party} (select : (Fin 4 → Message) → Option (List Message))
+def checkStatements {p v : Party} {k : Nat} (select : (Fin k → Message) → Option (List Message))
     (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
-    Interaction I p v (Fin 4) Unit :=
+    Interaction I p v (Fin k) Unit :=
   let batch := Move.map capacity id select argument [true]
-  batch.plug <|
-    .apply (.compute fun results => [decide (0 < capacity) && (List.ofFn results).all (· == [true])])
-      (fun i : Fin capacity => .inr i) (.ret fun _ => .inr ())
+  Verity.Dataflow.comp (.atom (.action (.compute fun results =>
+    [decide (0 < capacity) && (List.ofFn results).all (· == [true])]))) batch
 
 /-- The two decoders interpret the public challenges. Only the declaration
     chooses the partition and sampling design. Encoding never changes the
@@ -63,6 +62,6 @@ def spot {p v : Party} (witness : I p X) (first second : I v Message × Nat)
     spotStages (.challenge first) (.reply width witness prepare) (.challenge second)
   let select := fun xs : Fin 4 → Message =>
     spotRequests design readFirst readSecond encode batchWidth (xs 0) (xs 1) (xs 2) (xs 3)
-  stages.plug ((checkStatements select capacity argument).rewire Sum.inr)
+  (checkStatements select capacity argument).comp stages
 
 end Rounds

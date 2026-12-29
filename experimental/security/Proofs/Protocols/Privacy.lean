@@ -64,10 +64,10 @@ namespace Rounds.Recursion
 open Verity.Security
 variable {I : Inputs} {p v : Party} {n : Nat}
 
-theorem run_pipe {X Y Z : Type} (a : Verity.Dataflow (Action I) WireFn X Y)
-    (b : Verity.Dataflow (Action I) WireFn Y Z) (audit : Auditor) (f : Supply I) (s : State X) :
-    run v (a.pipe b) audit f s = run v b audit f (run v a audit f s) := by
-  simp only [run,interactFlow,Verity.Dataflow.foldM_pipe]
+theorem run_comp {X Y Z : Type} (a : Verity.Dataflow (Verity.Instruction (Action I) WireFn) X Y)
+    (b : Verity.Dataflow (Verity.Instruction (Action I) WireFn) Y Z) (audit : Auditor) (f : Supply I) (s : State X) :
+    run v (b.comp a) audit f s = run v b audit f (run v a audit f s) := by
+  simp only [run,interactFlow,Verity.Dataflow.foldActions_comp]
   rfl
 
 /-- The simulator must handle incomplete statements too. In particular
@@ -107,13 +107,13 @@ theorem private_recurse {A X R T : Type} {a : Graph.Concealed I p v n}
     · exact failure audit x ok r mem h
   have right := Close.continueWith ts (simulate audit) (hidden audit x ok) (closed audit)
   rw [List.flatMap_map] at right
-  have eq : g = a.body.pipe (outer a.publicSize a.privateSize a.check) := by
+  have eq : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
     unfold Graph.Concealed.recurse at built
     simp only [Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
   rw [eq]
-  have replace : views v (a.body.pipe (outer a.publicSize a.privateSize a.check))
+  have replace : views v ((outer a.publicSize a.privateSize a.check).comp a.body)
       (auditor audit) inputs rs ts (supply x) =
       rs.flatMap (fun r => ts.map fun t => (run v (outer a.publicSize a.privateSize a.check)
         (auditor audit) (supply x r t) (before audit x r)).2.2) := by
@@ -124,7 +124,7 @@ theorem private_recurse {A X R T : Type} {a : Graph.Concealed I p v n}
     intro r hr
     apply List.map_congr_left
     intro t ht
-    rw [run_pipe,stable audit x ok r hr t ht]
+    rw [run_comp,stable audit x ok r hr t ht]
   dsimp only
   rw [replace]
   exact (Close.average left).trans right

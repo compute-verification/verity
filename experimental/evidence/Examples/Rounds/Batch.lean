@@ -29,17 +29,17 @@ inductive Input : Inputs where
 private abbrev Argument := Interaction Input "P" "V"
 
 private def turn (i j : Nat) : Argument (Fin 1 ⊕ Empty) (Fin 2) :=
-  .apply (n := 1) (.reply 1 (.value i j) fun flip xs =>
-    some (if flip then (xs 0).map (!·) else xs 0)) (fun _ => .inl 0) <|
-  .apply (n := 1) (.challenge (.coin i j,1)) (fun _ => .inr ()) <|
+  .letOp (.action (n := 1) (.reply 1 (.value i j) fun flip xs =>
+    some (if flip then (xs 0).map (!·) else xs 0))) (fun _ => .inl 0) <|
+  .letOp (.action (n := 1) (.challenge (.coin i j,1))) (fun _ => .inr ()) <|
   .ret fun k => if k.val == 0 then .inl (.inr ()) else .inr ()
 
 private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
   let steps := Move.scan 2 (fun _ : Fin 1 => (0 : Fin 1))
     (fun xs => some (if xs 0 == [true] then 2 else 1))
     (fun _ => 0) (fun _ => Empty.elim) (fun j => turn i j) []
-  steps.plug <| .apply (n := 1) (.compute fun xs => [xs 0 == [true]])
-    (fun _ => .inr 0) (.ret fun _ => .inr ())
+  Verity.Dataflow.comp (.letOp (.action (n := 1) (.compute fun xs => [xs 0 == [true]]))
+    (fun _ => .inr 0) (.ret fun _ => .inr ())) steps.withInput
 
 -- The four raw second challenges request 0, 1, 2 or 3 children.
 -- The empty group is legitimate. Three children exceed capacity two.
@@ -88,7 +88,7 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
   let (out, (direct,coins)) ← (runFlow graph Move.action provide (fun _ _ => pure ()) Fin.elim0).run ([],[])
   -- Embed the live argument in a multi-party graph. The attester
   -- never learns which arm ran. Only the argument needs normalization.
-  let .ok live := withReport (proof.mapOps Move.action) | throw "live period"
+  let .ok live := withReport (proof.mapActions Move.action) | throw "live period"
   if (lower live).toOption.isSome then throw "scheduled an unresolved branch"
   let deliver := fun (parties : List Party) (_ : Option Bool) => (do
     if parties.contains "A" then throw "attester learned a sampling decision" : Test Unit)
@@ -198,17 +198,17 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
 -- An outer verifier must not read an opening, even via a local expression.
 private def readOpening (indirect : Bool) : Graph.Outer Input := fun s w _ =>
   if indirect then
-    .letMany (n := w) (k := Fin w) (fun xs => .pure xs) Sum.inr <|
-      .apply (n := s+w) (.test "V" fun _ => true)
+    .letOp (.compute (n := w) (K := Fin w) (fun xs => .pure xs)) Sum.inr <|
+      .letOp (.action (n := s+w) (.test "V" fun _ => true))
         (Fin.addCases (fun i => .inl (.inl i)) Sum.inr) (.ret Sum.inr)
   else
-    .apply (n := s+w) (.test "V" fun _ => true) (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)
+    .letOp (.action (n := s+w) (.test "V" fun _ => true)) (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)
 
 private def openings : Except String Unit := do
   let .ok a := fixed.conceal .blind (fun i m coins => (i == 0) :: (m ++ coins))
     | throw "concealing fixed argument"
   let detached : Graph.Outer Input := fun _ _ _ =>
-    .apply (n := 0) (.test "V" fun _ => true) Fin.elim0 (.ret Sum.inr)
+    .letOp (.action (n := 0) (.test "V" fun _ => true)) Fin.elim0 (.ret Sum.inr)
   for bad in [readOpening false, readOpening true, detached] do
     if (a.recurse bad).toOption.isSome then throw "unscoped outer verifier"
   let (out,_) ← (runFlow a.body (fun op => op) (provider 2 none false)
@@ -222,8 +222,8 @@ private def openings : Except String Unit := do
   -- The first active child aborts. Its commitment and the next challenge
   -- are unavailable, but a later independent report must still be requested.
   let .ok wrapped := a.recurse (discloseGraph "P" "V") | throw "outer argument"
-  let observed := wrapped.plug <| .apply (.source "A" .report id) Fin.elim0
-    (.ret (O := Bool) fun b => if b then .inr () else .inl (.inr ()))
+  let observed := Verity.Dataflow.comp (.letOp (.action (.source "A" .report id)) Fin.elim0
+    (.ret (O := Bool) fun b => if b then .inr () else .inl (.inr ()))) wrapped.withInput
   let abort : Provider Input Test := fun {_ _} req => match req with
     | .value 0 0 => pure none
     | .blind i => do
@@ -240,7 +240,7 @@ private def projected : IO Unit := do
   let a := normalize proof
   let .ok hidden := a.conceal .blind (fun _ m _ => m) | throw (IO.userError "conceal")
   let .ok outer := hidden.recurse (discloseGraph "P" "V") | throw (IO.userError "recurse")
-  for child in [proof.mapOps Move.action,outer] do
+  for child in [proof.mapActions Move.action,outer] do
     let .ok g := withReport child | throw (IO.userError "period")
     for size in [:4] do
       for changed in [none,some (0,0),some (1,1)] do

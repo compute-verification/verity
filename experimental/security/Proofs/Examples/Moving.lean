@@ -53,14 +53,14 @@ open Program
 /-- P has x before it gets the challenge bits. It computes both
     outputs of the fixed arithmetic fragment and sends one of them. -/
 def prover : Program Op 1 :=
-  .apply (.input .challenge) Fin.elim0 <|
-  .apply (.input .challenge) Fin.elim0 <|
-  .apply (.gate .add) (fun i => if i = 0 then .inl (.inl 0) else .inl (.inr ())) <|
-  .apply (.gate .mul) (fun i => if i = 0 then .inr () else .inl (.inr ())) <|
-  .apply (.gate .add) (fun i => if i = 0 then .inr () else .inl (.inl (.inr ()))) <|
+  .letOp (.action (.input .challenge)) Fin.elim0 <|
+  .letOp (.action (.input .challenge)) Fin.elim0 <|
+  .letOp (.action (.gate .add)) (fun i => if i = 0 then .inl (.inl 0) else .inl (.inr ())) <|
+  .letOp (.action (.gate .mul)) (fun i => if i = 0 then .inr () else .inl (.inr ())) <|
+  .letOp (.action (.gate .add)) (fun i => if i = 0 then .inr () else .inl (.inl (.inr ()))) <|
   .cond (.inl (.inl (.inl (.inl (.inl 0)))))
-    (.apply .output (fun _ => .inr ()) (.ret Fin.elim0))
-    (.apply .output (fun _ => .inl (.inr ())) (.ret Fin.elim0))
+    (.letOp (.action .output) (fun _ => .inr ()) (.ret Fin.elim0))
+    (.letOp (.action .output) (fun _ => .inl (.inr ())) (.ret Fin.elim0))
     (.ret Sum.inr)
 
 private theorem ports {n : Nat} {op : Op 2} {a b : Fin 2 → Fin n}

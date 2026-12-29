@@ -8,33 +8,33 @@ namespace Rounds.Normalize
 open Verity Dataflow
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
-private theorem plugged (g : Interaction I p v X Y) (k : Interaction I p v (X ⊕ Y) Z)
+private theorem replay_comp (g : Interaction I p v X Y) (k : Interaction I p v Y Z)
     (x : X → Message) :
-    replay (g.plug k) x = (replay g x >>= fun y => replay k (Sum.elim x y)) := by
+    replay (k.comp g) x = (replay g x >>= fun y => replay k y) := by
   unfold replay
-  rw [foldM_plug]
+  rw [foldActions_comp]
 
 private theorem wired (g : Interaction I p v X Y) (f : X → Z) (x : Z → Message) :
     replay (g.rewire f) x = replay g (x ∘ f) := by
   unfold replay
-  rw [foldM_rewire]
+  rw [foldActions_rewire]
 
 private theorem computed (f : (Fin n → Message) → Message) (args : Fin n → X)
     (g : Interaction I p v (X ⊕ Unit) Y) (x : X → Message) :
-    replay (.apply (.compute f) args g) x =
+    replay (.letOp (.action (.compute f)) args g) x =
       replay g (Sum.elim x (fun _ => f (x ∘ args))) := by
-  simp only [replay,foldM]
+  simp only [replay,foldActions_action]
   rfl
 
 private theorem returned (f : Y → X) (x : X → Message) :
     replay (I := I) (p := p) (v := v) (.ret f) x = pure (x ∘ f) := by
-  simp only [replay,foldM]
+  simp only [replay,foldActions_ret]
 
 private theorem iteration (g : Fin n → Interaction I p v (Fin 0 ⊕ X) (Fin 0 ⊕ Y))
     (x : Batch (Fin 0) n X → Message) :
-    replay (scanIndexed g) x = iterateM (fun i => replay (g i)) x := by
+    replay (scan g) x = iterateM (fun i => replay (g i)) x := by
   unfold replay
-  rw [foldM_scanIndexed]
+  simp only [foldActions,foldM_scan]
 
 private theorem noCarry (x : Fin 0 ⊕ X → Message) :
     Sum.elim Fin.elim0 (fun j => x (.inr j)) = x := by
@@ -81,7 +81,7 @@ private theorem branch {k : Nat} (i : X) (yes no : Interaction I p v X (Fin k))
         | [true] => replay yes x
         | [false] => replay no x
         | _ => fun _ => none) >>= fun y => replay rest (Sum.elim x y)) := by
-  simp only [replay,foldM]
+  simp only [replay,foldActions_cond]
   generalize x i = bits
   match bits with
   | [] => rfl
@@ -90,8 +90,8 @@ private theorem branch {k : Nat} (i : X) (yes no : Interaction I p v X (Fin k))
 
 private theorem prepared {K : Type} (f : WireFn n K) (args : Fin n → X)
     (g : Interaction I p v (X ⊕ K) Y) (x : X → Message) :
-    replay (.letMany f args g) x = replay g (Sum.elim x (f (x ∘ args)).get) := by
-  simp only [replay,foldM]
+    replay (.letOp (.compute f) args g) x = replay g (Sum.elim x (f (x ∘ args)).get) := by
+  simp only [replay,foldActions_compute]
   rfl
 
 /-- The list supplied to map fixes the arguments in order. Invalid
@@ -105,7 +105,7 @@ private theorem mapped {k : Nat} (prepare : (Fin k → Message) → Option (List
         ∀ i : Fin n, match ms[i.val]? with
         | none => t i.castSucc = t i.succ
         | some m => (replay (body i) (fun _ => m)).run (t i.castSucc) = some (fun _ => y i,t i.succ) := by
-  simp only [Move.map,Move.enabled,prepared,Thunk.get,Thunk.pure,plugged,branch,
+  simp only [Move.map,Move.enabled,prepared,Thunk.get,Thunk.pure,replay_comp,branch,
     Function.comp_id,Function.comp_apply,Sum.elim_inr,Move.inputs,Sum.elim_inl,Move.controls] at run
   cases h : prepare x with
   | none => simp only [h,Option.map_none,Option.any_none,Bool.false_eq_true,ite_false] at run; contradiction
@@ -153,12 +153,14 @@ def Calls (argument : Fin n → Interaction I p v (Fin 1) (Fin 1))
     | some m => (replay (argument i) (fun _ => m)).run (t i.castSucc) =
         some (fun _ => [true],t i.succ)
 
-private theorem invoked (select : (Fin 4 → Message) → Option (List Message))
+/-- An accepting replay calls the base argument on the selected statements,
+    for any number of preceding messages. -/
+theorem checkStatements_calls {k : Nat} (select : (Fin k → Message) → Option (List Message))
     (argument : Fin n → Interaction I p v (Fin 1) (Fin 1))
-    (x : Fin 4 → Message) (ts : Transcript I v)
+    (x : Fin k → Message) (ts : Transcript I v)
     (yes : (replay (checkStatements select n argument) x).run ts = some (fun _ => [true],[])) :
     ∃ ms, select x = some ms ∧ Calls argument ms ts := by
-  simp only [checkStatements,plugged,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff,
+  simp only [checkStatements,atom,replay_comp,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff,
     computed,returned,StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at yes
   obtain ⟨⟨ys,tail⟩,run,ok,rfl⟩ := yes
   have all := congrFun ok ()
@@ -182,7 +184,7 @@ private theorem stages {A : Type} (first second : I v Message × Nat)
       (.challenge first) (.reply width witness commit) (.challenge second)) (fun _ => d)).run
         ((some first,a) :: (none,t) :: (some second,r) :: ts) = some (out,rest)) :
     out = #v[d,a,t,r].get ∧ rest = ts := by
-  simp only [spotStages,step,replay,foldM,foldM_rewire,StateT.run_bind,
+  simp only [spotStages,step,replay,foldActions_action,foldActions_ret,foldActions_rewire,StateT.run_bind,
     Option.bind_eq_bind,Option.bind_eq_some_iff,StateT.run_pure,Option.pure_def,
     Option.some.injEq,Prod.mk.injEq] at run
   have read (tag : Option (I v Message × Nat)) (w : Nat) (m : Message) (tail : Transcript I v)
@@ -220,9 +222,9 @@ theorem spot_calls {A R B : Type}
         ((some first,x) :: (none,t) :: (some second,y) :: ts) = some (fun _ => [true],[])) :
     ∃ qs, spotRequests design decode₁ decode₂ encode pack d x t y = some qs ∧
       Calls argument qs ts := by
-  simp only [spot,plugged,wired,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff] at yes
+  simp only [spot,replay_comp,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff] at yes
   obtain ⟨⟨out,rest⟩,init,run⟩ := yes
   obtain ⟨rfl,rfl⟩ := stages first second width witness _ d x t y ts init
-  exact invoked _ _ _ _ run
+  exact checkStatements_calls _ _ _ _ run
 
 end Rounds.Normalize

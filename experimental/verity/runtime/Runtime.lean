@@ -76,9 +76,9 @@ def localResults {n : Nat} {k : Type} (f : WireFn n k) (args : Fin n → Option 
 /-- Project by interpreting the same control flow with no message store.
     Remote actions and local expressions require no endpoint traffic.
     Only parties that could act in an arm receive its decision. -/
-def runParty (g : Dataflow (Action I) WireFn X Y) (p : Party)
+def runParty (g : Dataflow (Instruction (Action I) WireFn) X Y) (p : Party)
     (supply : LocalProvider I p m) (port : Channel m) : m Unit := do
-  let _ ← g.foldM (V := Unit)
+  let _ ← g.foldActions (V := Unit)
     (fun a _ => a.runAt p supply port)
     (fun _ _ => pure (.pure fun _ => ()))
     (fun arms _ yes no => do
@@ -92,18 +92,18 @@ def runParty (g : Dataflow (Action I) WireFn X Y) (p : Party)
 
 /-- The graph owns the wiring. The handler gets just this action and its
     ordered arguments. A missing dependency suppresses the request. -/
-def interactFlow {W : Nat → Type → Type} (p : Dataflow Op W X Y) (action : ∀ {n}, Op n → Action I n)
+def interactFlow {W : Nat → Type → Type} (p : Dataflow (Instruction Op W) X Y) (action : ∀ {n}, Op n → Action I n)
     (reply : ∀ {n}, Action I n → Option (List Message) → m (Option Message))
     (deliver : List Party → Option Bool → m Unit) (x : X → Option Message)
     (localOp : ∀ {n k}, W n k → WireFn n k := by exact fun f => f) : m (Y → Option Message) :=
-  p.foldM (fun op args => reply (action op) ((List.ofFn args).mapM id))
+  p.foldActions (fun op args => reply (action op) ((List.ofFn args).mapM id))
     (fun f => localResults (localOp f)) (branch action deliver) x
 
 /-- Connect party channels, including skips. Only an actual delivery may
     yield a reply. The router supplies no private inputs. It evaluates
     local bindings and sees their arguments, so its state is private
     to the implementation. Do not expose it as a public transcript. -/
-def route (g : Dataflow (Action I) WireFn X Y)
+def route (g : Dataflow (Instruction (Action I) WireFn) X Y)
     (turn : Party → Option (List Message) → m (Option Message))
     (deliver : List Party → Option Bool → m Unit) (x : X → Option Message) :
     m (Y → Option Message) :=
@@ -111,7 +111,7 @@ def route (g : Dataflow (Action I) WireFn X Y)
     let answer ← turn a.party xs
     return if xs.isSome then answer else none) deliver x
 
-def runFlow {W : Nat → Type → Type} (p : Dataflow Op W X Y) (action : ∀ {n}, Op n → Action I n)
+def runFlow {W : Nat → Type → Type} (p : Dataflow (Instruction Op W) X Y) (action : ∀ {n}, Op n → Action I n)
     (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
     (x : X → Option Message)
     (localOp : ∀ {n k}, W n k → WireFn n k := by exact fun f => f) : m (Y → Option Message) :=

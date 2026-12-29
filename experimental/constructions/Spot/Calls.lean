@@ -1,48 +1,13 @@
-import Lean.Elab.Command
 import constructions.Common.Words
 import constructions.Spot.Protocol
 import security.Proofs.Protocols.SPOTExecution
 
-/-! The join of the count to ONE execution of the graph: an accepted replay of SPOT over any stages
-    calls the base argument on exactly the requests the messages select (`stage_calls`).
-
-    Core proves this for its two challenges through lemmas that are private to
-    `security/Proofs/Protocols/SPOTExecution.lean`. One of them, `mapped`, is already stated after any
-    number of messages; it is read here by its private name. On adoption Core makes `mapped` public
-    and states `invoked` for `check`, as `invoked` below. -/
+/-! Replay of a staged SPOT protocol. Core handles the selected statements.
+    Here we identify the prefix consumed by the stages. -/
 set_option autoImplicit false
-
-open Lean Elab Term in
-/-- A lemma private to Core's `SPOTExecution`, by name: read for Core's private `mapped`; goes when Core exports it. -/
-elab "core_private% " id:ident : term => do
-  Lean.Meta.mkConstWithFreshMVarLevels
-    (mkPrivateNameCore `security.Proofs.Protocols.SPOTExecution (`Rounds.Normalize ++ id.getId))
-
 namespace Constructions.Spot
 open Verity Rounds Rounds.Normalize Dataflow Common
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
-
-/-- Core's `invoked`, for `check` after any number of messages. -/
-theorem invoked {k : Nat} (select : (Fin k → Message) → Option (List Message))
-    (argument : Fin n → Interaction I p v (Fin 1) (Fin 1))
-    (x : Fin k → Message) (ts : Transcript I v)
-    (yes : (replay (check select n argument) x).run ts = some (fun _ => [true], [])) :
-    ∃ ms, select x = some ms ∧ Calls argument ms ts := by
-  simp only [check, replay, foldM_plug, foldM, StateT.run_bind, Option.bind_eq_bind, Option.bind_eq_some_iff,
-    StateT.run_pure, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at yes
-  obtain ⟨⟨ys, tail⟩, run, ⟨bit, left⟩, act, ok, rfl⟩ := yes
-  cases act
-  have all := congrFun ok ()
-  change [decide (0 < n) && (List.ofFn ys).all (· == [true])] = [true] at all
-  simp only [List.cons.injEq, and_true, Bool.and_eq_true_iff, List.all_eq_true,
-    beq_iff_eq, List.mem_ofFn] at all
-  obtain ⟨ms, selected, le, t, a, b, steps⟩ := (core_private% mapped) _ _ _ run
-  refine ⟨ms, selected, le, t, a, b, ?_⟩
-  intro i
-  have valid : ys i = [true] := all.2 _ ⟨i, rfl⟩
-  specialize steps i
-  rw [valid] at steps
-  exact steps
 
 open Classical in
 private theorem consumed {α : Type} (tag tag' : Option (I v Message × Nat)) (w : Nat) (m : Message) (tail : α)
@@ -59,7 +24,7 @@ private theorem challenged {i : Nat} (c : I v Message × Nat) (latest : Fin i)
     {out : Y → Message} {left : Transcript I v}
     (run : (replay (.step (.challenge c) #v[latest] rest) x).run ((tag, m) :: ts) = some (out, left)) :
     ∃ y, List.ofFn y = List.ofFn x ++ [m] ∧ (replay rest y).run ts = some (out, left) := by
-  simp only [step, replay, foldM, foldM_rewire, StateT.run_bind,
+  simp only [step, replay, foldActions_action, foldActions_rewire, StateT.run_bind,
     Option.bind_eq_bind, Option.bind_eq_some_iff] at run
   obtain ⟨a, read, run⟩ := run
   have := consumed (some c) tag c.2 m ts a read
@@ -74,7 +39,7 @@ private theorem replied {i k : Nat} {α : Type} (width : Nat) (witness : I p α)
     {out : Y → Message} {left : Transcript I v}
     (run : (replay (.step (.reply width witness f) args rest) x).run ((tag, m) :: ts) = some (out, left)) :
     ∃ y, List.ofFn y = List.ofFn x ++ [m] ∧ (replay rest y).run ts = some (out, left) := by
-  simp only [step, replay, foldM, foldM_rewire, StateT.run_bind,
+  simp only [step, replay, foldActions_action, foldActions_rewire, StateT.run_bind,
     Option.bind_eq_bind, Option.bind_eq_some_iff] at run
   obtain ⟨a, read, run⟩ := run
   have := consumed none tag width m ts a read
@@ -102,7 +67,7 @@ theorem staged (witness : I p X) (ss : List (Stage I v X)) (i : Nat) (latest : F
     | [], made =>
       cases made
       have done : replay (stages witness ([] : List (Stage I v X)) i latest) x = pure x := by
-        simp only [stages, replay, foldM]
+        simp only [stages, replay]
         rfl
       rw [done] at run
       cases run
@@ -135,11 +100,11 @@ theorem stage_calls (witness : I p X) (ss : List (Stage I v X))
     (yes : (replay (spot witness ss select n argument) (fun _ => d)).run (stage ++ tail) =
       some (fun _ => [true], [])) :
     ∃ qs, select (d :: ms) = some qs ∧ Calls argument qs tail := by
-  simp only [spot, replay, foldM_plug, foldM_rewire, StateT.run_bind, Option.bind_eq_bind,
+  simp only [spot, replay, foldActions_comp, StateT.run_bind, Option.bind_eq_bind,
     Option.bind_eq_some_iff] at yes
   obtain ⟨⟨out, left⟩, init, run⟩ := yes
   obtain ⟨rfl, all⟩ := staged witness ss 1 0 (fun _ => d) ms stage tail made init
-  obtain ⟨qs, selected, calls⟩ := invoked _ _ _ _ run
+  obtain ⟨qs, selected, calls⟩ := checkStatements_calls _ _ _ _ run
   refine ⟨qs, ?_, calls⟩
   rw [← selected]
   show select (d :: ms) = select (List.ofFn out)

@@ -31,8 +31,8 @@ private def select (n : Nat) {k : Nat} (b : Nat)
   return fun i => start + 3 * i.val + 2
 
 /-- Lower a bit graph with no interactive ports to a fixed NAND circuit. -/
-def circuit (p : Dataflow BitOp GatesOnly (Fin n) (Fin m)) : Option (CircuitDescription BitOp) := do
-  let (outs, gates) := (p.foldM (emit n) (fun h => h.elim) (fun _ => select n) Fin.val).run #[]
+def circuit (p : Dataflow (Instruction BitOp GatesOnly) (Fin n) (Fin m)) : Option (CircuitDescription BitOp) := do
+  let (outs, gates) := (p.foldActions (emit n) (fun h => h.elim) (fun _ => select n) Fin.val).run #[]
   let src (i : Fin gates.size) (j : Fin 2) := if j == 0 then gates[i].1 else gates[i].2
   if ok : (∀ (i : Fin gates.size) j, src i j < n + i.val) ∧
       (∀ j, outs j < n + gates.size) then

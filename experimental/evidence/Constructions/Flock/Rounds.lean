@@ -56,22 +56,22 @@ theorem Turn.reads_lt {seen : List Nat} {start : Nat} (earlier : ∀ a ∈ seen,
 
 /-- One action that reads the listed earlier results, then the rest. -/
 def readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (rest : Dataflow (Action I) WireFn (Fin (k+1)) O) :
-    Dataflow (Action I) WireFn (Fin k) O :=
+    (a : Action I deps.length) (rest : Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) O) :
+    Dataflow (Instruction (Action I) WireFn) (Fin k) O :=
   .step a ⟨(deps.attach.map fun j => (⟨j.1,early j.1 j.2⟩ : Fin k)).toArray,by simp⟩ rest
 
 /-- The turns at positions start+i, start+i+1, …, then `close` on all the
     messages. The first coins wait for the message just before them. -/
 def turnsFrom (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < start) :
-    (i : Nat) → List Turn → ((k : Nat) → Dataflow (Action Ask) WireFn (Fin k) Unit) →
-      Dataflow (Action Ask) WireFn (Fin (start+i)) Unit
+    (i : Nat) → List Turn → ((k : Nat) → Dataflow (Instruction (Action Ask) WireFn) (Fin k) Unit) →
+      Dataflow (Instruction (Action Ask) WireFn) (Fin (start+i)) Unit
   | i, [], close => close (start+i)
   | i, t :: ts, close =>
     readAt (t.reads seen start i) (t.reads_lt earlier i) (t.action start i)
       (turnsFrom seen start earlier (i+1) ts close)
 
 /-- One verdict over every earlier message. It is the graph's result. -/
-def closing (check : List Rounds.Message → Bool) (k : Nat) : Dataflow (Action Ask) WireFn (Fin k) Unit :=
+def closing (check : List Rounds.Message → Bool) (k : Nat) : Dataflow (Instruction (Action Ask) WireFn) (Fin k) Unit :=
   readAt (List.range k) (fun _ h => List.mem_range.mp h) (.test "verifier" check) (.ret fun _ => Fin.last k)
 
 /-- The wires of the next scope: the earlier ones, then the new result. -/
@@ -80,16 +80,16 @@ def wired {S : Type} {k : Nat} (w : Fin k → S) (j : Fin (k+1)) : S ⊕ Unit :=
 
 /-- `readAt` in any scope: `w` names the earlier results there. -/
 def readWired {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Action I) WireFn (S ⊕ Unit) O) :
-    Dataflow (Action I) WireFn S O :=
+    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Instruction (Action I) WireFn) (S ⊕ Unit) O) :
+    Dataflow (Instruction (Action I) WireFn) S O :=
   let args : Vector (Fin k) deps.length := ⟨(deps.attach.map fun j => (⟨j.1,early j.1 j.2⟩ : Fin k)).toArray,by simp⟩
-  .apply a (fun j => w (args.get j)) rest
+  .letOp (.action a) (fun j => w (args.get j)) rest
 
 /-- `turnsFrom` closed by `closing check`, as the same graph built with
     each wire named once: a wire read costs its depth, where a chain of
     `step`s renames the whole continuation at every step. -/
 def turnsWired (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < start) (check : List Rounds.Message → Bool) :
-    (i : Nat) → {S : Type} → (Fin (start+i) → S) → List Turn → Dataflow (Action Ask) WireFn S Unit
+    (i : Nat) → {S : Type} → (Fin (start+i) → S) → List Turn → Dataflow (Instruction (Action Ask) WireFn) S Unit
   | i, _, w, [] =>
     readWired (List.range (start+i)) (fun _ h => List.mem_range.mp h) (.test "verifier" check) w (.ret fun _ => .inr ())
   | i, _, w, t :: ts =>

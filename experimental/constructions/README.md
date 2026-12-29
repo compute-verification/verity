@@ -35,7 +35,7 @@ know which wires a turn reads. Recursion also needs a public bit length for each
 The read example opens one triple per pass. In Pearl+, two samples under the same ticket
 give valid openings of 4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
 
-The example uses `mapOps` to identify the messages on these two graphs and
+The example uses `mapActions` to identify the messages on these two graphs and
 `interact bounded` to fit variable replies into a fixed slot. A capacity of n bits
 takes n + 1 bits on the wire. Prepend zeros, then a one, then the original message.
 Decode inside the interaction so later turns and the verifier receive the original bits.

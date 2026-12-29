@@ -50,36 +50,38 @@ private theorem keeps_iterate {S : Type} {n : Nat}
     simp only [Dataflow.iterateM]
     exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Keeps.pure _
 
-private theorem keeps_play (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :
+private theorem keeps_play (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
     Keeps (play a g x) := by
   unfold play interactFlow
   induction g with
   | ret => exact Keeps.pure _
-  | apply op args rest ih =>
-    simp only [Dataflow.foldM]
-    exact (keeps_record a _ _).bind fun _ => ih _
-  | letMany f args rest ih =>
-    simp only [Dataflow.foldM,localResults]
-    split <;> exact (Keeps.pure _).bind fun _ => ih _
+  | letOp instr args rest ih =>
+    cases instr with
+    | action op =>
+      simp only [Verity.Dataflow.foldActions_action]
+      exact (keeps_record a _ _).bind fun _ => ih _
+    | compute f =>
+      simp only [Verity.Dataflow.foldActions_compute,localResults]
+      split <;> exact (Keeps.pure _).bind fun _ => ih _
   | cond b t e rest it ie ih =>
-    simp only [Dataflow.foldM,branch]
+    simp only [Verity.Dataflow.foldActions_cond,branch]
     refine Keeps.bind ((keeps_select _ _).bind fun _ => ?_) fun _ => ih _
     cases selectorBit (x b) with
     | none => exact Keeps.pure _
     | some v => cases v <;> first | exact it x | exact ie x
   | loop body args rest it ih =>
-    simp only [Dataflow.foldM]
+    simp only [Verity.Dataflow.foldActions_loop]
     exact (keeps_iterate it _).bind fun _ => ih _
 
 /-- **Every recorded turn carries its party's next index**, for any graph
     and any answers. -/
-theorem play_indexed (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :
+theorem play_indexed (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
     Indexed ((play a g x).run []).2 :=
   keeps_play a g x [] fun k _ _ _ _ at_ => by simp at at_
 
 /-- A reached turn of the prover in a played log holds the entry of the
     reply table at the number of its reached turns before it. -/
-theorem play_reply (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message)
+theorem play_reply (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message)
     {k i : Nat} {xs : List Message} {y : Option Message}
     (at_ : ((play a g x).run []).2[k]? = some (.turn i a.prover (some xs) y)) :
     i = nextTurn (((play a g x).run []).2.take k) a.prover :=

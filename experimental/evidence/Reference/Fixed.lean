@@ -47,7 +47,7 @@ def branch (b : Wire) (yes no : Unit → Eval R (Fin n → Wire)) :
     verifier's decision on its own transcript. -/
 def schedule (g : Interaction I p v (Fin n) Unit) (send : Round I → Resume R → Resume R)
     (done : Resume R) : Resume R :=
-  g.foldM (move send) prepare (fun _ => branch) (fun i xs => xs[i.val]?.getD [])
+  g.foldActions (move send) prepare (fun _ => branch) (fun i xs => xs[i.val]?.getD [])
     (fun _ => true) n fun _ count =>
       send (verdict v (List.range count) (normalize g).decide) done
 

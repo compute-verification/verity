@@ -76,7 +76,7 @@ example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.s
 
 def wrapped : Except String (Graph Input 1) := do
   let check := fun xs => [onStatement readCommitments checkFrames (List.ofFn xs)]
-  let inner := proofBody.pipe (.apply (.compute check) id (.ret Sum.inr))
+  let inner := Verity.Dataflow.comp (.atom (.action (.compute check))) proofBody
   let hidden ← (normalize inner).conceal .blind (fun i m _ => (i == 0) :: m)
   hidden.recurse (discloseGraph "P" "V")
 

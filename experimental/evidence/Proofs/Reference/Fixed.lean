@@ -1,4 +1,5 @@
 import evidence.Reference.Fixed
+import security.Proofs.Dataflow
 
 set_option autoImplicit false
 namespace Rounds.Fixed
@@ -75,12 +76,16 @@ private theorem loop {S X Y : Type} {f : Fin n → (S ⊕ X → Wire) → Eval R
 
 variable (send start)
 private theorem fold (g : Interaction I p v X Y) (x : X → Wire) :
-    Same send start (g.foldM (move send) prepare (fun _ => branch) x)
-      (g.foldM (perform none) (compute none) (fun _ => choose) x) := by
+    Same send start (g.foldActions (move send) prepare (fun _ => branch) x)
+      (g.foldActions (perform none) (compute none) (fun _ => choose) x) := by
   induction g with
   | ret => exact unit _ _ _
-  | apply op args body ih => exact bind (move_eq send start op (x ∘ args)) fun _ => ih _
-  | letMany f args body ih => exact bind (local_eq send start f (x ∘ args)) fun _ => ih _
+  | letOp instr args body ih =>
+    cases instr with
+    | action op =>
+      simp only [Dataflow.foldActions,Dataflow.foldM,Dataflow.dispatch] at ih ⊢
+      exact bind (bind (move_eq send start op (x ∘ args)) fun _ => unit _ _ _) fun _ => ih _
+    | compute f => exact bind (local_eq send start f (x ∘ args)) fun _ => ih _
   | cond b t e rest ht he ih => exact bind (branches (x b) (ht x) (he x)) fun _ => ih _
   | loop f args rest h ih => exact bind (loop h (x ∘ args)) fun _ => ih _
 
@@ -93,7 +98,7 @@ theorem schedule_eq (g : Interaction I p v (Fin n) Unit) (done : Resume R) :
   have eq := fold send n g (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n} rfl finish
   refine eq.2.trans ?_
   simp only [finish,eq.1,flush,Normalized.protocol,List.foldr_append,List.foldr_map,
-    List.foldr_cons,List.foldr_nil,List.length_reverse,normalize,prepareSlots]
+    List.foldr_cons,List.foldr_nil,List.length_reverse,normalize,prepareSlots,Dataflow.foldActions]
 
 end Rounds.Fixed
 

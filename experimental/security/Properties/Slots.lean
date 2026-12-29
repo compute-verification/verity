@@ -99,7 +99,7 @@ def TotalMove {m : Nat} (supply : Supply I) : Move I p v m → Prop
   | .challenge .. | .compute .. => True
 
 def TotalReplies {X Y : Type} (supply : Supply I) (g : Interaction I p v X Y) : Prop :=
-  ∀ a ∈ g.operations, TotalMove supply a.2
+  ∀ a ∈ g.actions, TotalMove supply a.2
 
 /-- Every reached active request succeeds at its advertised width.
     Quantification includes arbitrary malformed strings. A refusal needs

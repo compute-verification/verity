@@ -42,21 +42,21 @@ end Program
 /-- A finite dataflow graph with n initial wires. Outputs are explicit
     because a prover may transmit before receiving the next input. -/
 abbrev Program (Op : Nat → Type) (n : Nat) :=
-  Dataflow (Program.Node Op) GatesOnly (Fin n) (Fin 0)
+  Dataflow (Instruction (Program.Node Op) GatesOnly) (Fin n) (Fin 0)
 
 namespace Program
 variable {Op : Nat → Type} {n a : Nat}
 
 /-- A port reads one new bit or transmits an existing wire. -/
 def input {O : Type} (s : Source)
-    (k : Dataflow (Node Op) GatesOnly (Fin (n+1)) O) :
-    Dataflow (Node Op) GatesOnly (Fin n) O :=
+    (k : Dataflow (Instruction (Node Op) GatesOnly) (Fin (n+1)) O) :
+    Dataflow (Instruction (Node Op) GatesOnly) (Fin n) O :=
   .step (.input s) #v[] k
 
 def output {O : Type} (i : Fin n)
-    (k : Dataflow (Node Op) GatesOnly (Fin n) O) :
-    Dataflow (Node Op) GatesOnly (Fin n) O :=
-  .apply .output (fun _ => i) (k.rewire Sum.inl)
+    (k : Dataflow (Instruction (Node Op) GatesOnly) (Fin n) O) :
+    Dataflow (Instruction (Node Op) GatesOnly) (Fin n) O :=
+  .letOp (.action .output) (fun _ => i) (k.rewire Sum.inl)
 
 def done : Program Op n := .ret Fin.elim0
 
@@ -214,7 +214,7 @@ def choose {k : Nat} (_ : Unit → List (Σ n, Node Op n)) (i : Nat)
     else .invalid now
 
 def start (p : Program Op n) (x : Fin n → Initial × Bool) : State Op :=
-  p.foldM (m := Build Op) (perform eval) (fun h => h.elim) choose Fin.val
+  p.foldActions (m := Build Op) (perform eval) (fun h => h.elim) choose Fin.val
     (fun _ => .done) ⟨_,.start x⟩
 
 def run (q : State Op) (es : List Event) := es.foldlM State.advance q

@@ -139,7 +139,7 @@ variable {K : Type} {ty : K → Type} {I J O : Type}
 def Flow.rounds [DecidableEq I] {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
     (back : I → Option S) (rest : Flow ty I O) : Flow ty I O :=
   Flow.loop (S := S) (X := I) (Y := Empty)
-    (fun i => ((body i).rewire reads).pipe (.ret (Sum.elim id Empty.elim)))
+    (fun i => (Dataflow.ret (Sum.elim id Empty.elim)).comp ((body i).rewire reads))
     (Sum.elim carry Prod.snd) (fun i => (back i).map Sum.inl) rest
 
 theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool) (wires : σ → S → Val ty)
@@ -160,7 +160,7 @@ theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bo
   · intro i s
     have h := each i s
     simp only [Flow.eval] at h ⊢
-    rw [Dataflow.foldM_pipe,Dataflow.foldM_rewire]
+    rw [Dataflow.foldActions_comp,Dataflow.foldActions_rewire]
     have e : (Sum.elim (wires s) fun a => (x ∘ Sum.elim carry Prod.snd) (Sum.inr (i,a))) ∘ reads =
         Sum.elim (wires s) x ∘ reads := rfl
     rw [e,h]
@@ -175,8 +175,8 @@ theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bo
 theorem names_rounds [DecidableEq I] {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
     (back : I → Option S) (rest : Flow ty I O) (each : List String) (same : ∀ i, Flow.names (body i) = each) :
     Flow.names (Flow.rounds body reads carry back rest) = (List.replicate n each).flatten ++ Flow.names rest := by
-  have h : ∀ i, List.map (fun s : (k : Nat) × Step ty k => s.2.name) (body i).operations = each := same
-  simp only [Flow.names,Flow.rounds,Flow.loop,Dataflow.operations,operations_pipe,Dataflow.operations_rewire,
+  have h : ∀ i, List.map (fun s : (k : Nat) × Step ty k => s.2.name) (body i).actions = each := same
+  simp only [Flow.names,Flow.rounds,Flow.loop,Dataflow.actions_loop,Dataflow.actions_comp,Dataflow.actions_ret,Dataflow.actions_rewire,
     List.append_nil,List.map_append,List.map_flatMap,h]
   congr 1
   rw [List.flatMap_def,List.map_const',List.length_finRange]
