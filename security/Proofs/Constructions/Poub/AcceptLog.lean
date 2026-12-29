@@ -187,8 +187,8 @@ theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : By
   have hrep : P2Protocol.replay { p0 with trusted := #[pk] } ⟨held, b⟩ ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩ = .ok s := by
     refine replay_iff.2 ⟨request_ok _ hn, ?_⟩
     show List.foldlM _ _ (log.toArray.toList.map (·.op)) = _
-    rw [hlog, List.foldlM_cons, h0]
-    exact hops
+    rw [hlog]
+    exact foldlM_cons_ok.2 ⟨_, h0, hops⟩
   refine ⟨{ p0 with trusted := #[pk] }, ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩, ⟨_, _, (verify_iff _ _ _ _ _).2
     ⟨rfl, ?_, coins_ok ?_ hf, s, sm, hrep, hbase.failed, hsm, hdr, rfl⟩⟩, ?_, hf, fun s' hs' t ht => ?_⟩
   · unfold P2Protocol.closeRefusal

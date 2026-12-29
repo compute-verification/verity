@@ -352,24 +352,22 @@ theorem close_eq {s : State} {t b : ℕ} {ds : Array (ℕ × ℕ)} (hf : s.faile
   simp only [live, hf, Option.map_none, Int.toNat_natCast, hdr, hany, State.deadline, h, hpace, hr, h4, h6, hk, hj, ha, hds]
   simp [h1, pure, Except.pure]
 
-theorem event_ok {held : P2Session.Held} {s s1 s2 : State} {e : Event} {c c' : ByteArray} {r : Session.Result}
-    (he : (∃ n, e = .start n) ∨ (∃ n, e = .boundary n) ∨ ∃ t n, e = .close t n)
-    (hc : (match e with | .close .. => c | _ => c.extract 0 Codec.COIN_BYTES) = c')
-    (h1 : Verifier.withCoin 1 s e c' = .ok s1) (h2 : Session.step s1 e = .ok (r, s2))
+/-- `step_event`'s converse: an event the session takes, no coin read unset, is a request of the log it takes. -/
+theorem event_ok {held : P2Session.Held} {s s1 s2 : State} {e : Event} {co : Option ByteArray} {r : Session.Result}
+    (he : match e with | .start _ | .boundary _ | .close .. => True | _ => False)
+    (h1 : (match co.map (match e with | .close .. => id | _ => (·.extract 0 Codec.COIN_BYTES)) with
+      | some c => Verifier.withCoin 1 s e c | none => pure s) = .ok s1) (h2 : Session.step s1 e = .ok (r, s2))
     (h3 : Verifier.unset 1 s2 e (some r) = none) (hr : ∀ why, r ≠ .refused why) :
-    P2Protocol.step held s (.event e (some c)) = .ok s2 := by
+    P2Protocol.step held s (.event e co) = .ok s2 := by
   have hk : Verifier.kept s r s2 = s2 := by cases r <;> first | rfl | exact absurd rfl (hr _)
-  rcases he with ⟨n, rfl⟩ | ⟨n, rfl⟩ | ⟨t, n, rfl⟩ <;> dsimp only at hc <;> subst hc <;>
-    simp [P2Protocol.step, Verifier.eventOn, h1, Flight.step_two, Shared.step_one, h2, h3, hk, bind, Except.bind, pure,
-      Except.pure]
-
-theorem event_none {held : P2Session.Held} {s s2 : State} {n : ℕ} {r : Session.Result}
-    (h2 : Session.step s (.boundary n) = .ok (r, s2))
-    (h3 : Verifier.unset 1 s2 (.boundary n) (some r) = none) (hr : ∀ why, r ≠ .refused why) :
-    P2Protocol.step held s (.event (.boundary n) none) = .ok s2 := by
-  have hk : Verifier.kept s r s2 = s2 := by cases r <;> first | rfl | exact absurd rfl (hr _)
-  simp [P2Protocol.step, Verifier.eventOn, Flight.step_two, Shared.step_one, h2, h3, hk, bind, Except.bind, pure,
-    Except.pure]
+  have key : ∀ co, (match co with | some c => Verifier.withCoin 1 s e c | none => pure s) = .ok s1 →
+      (do let (_, s) ← Verifier.eventOn 2 1 s e co; pure s : Except String State) = .ok s2 := fun co h1 => by
+    unfold Verifier.eventOn
+    cases co with
+    | none => cases h1; simp [Flight.step_two, Shared.step_one, h2, h3, hk, bind, Except.bind, pure, Except.pure]
+    | some c => simp [show Verifier.withCoin 1 s e c = _ from h1, Flight.step_two, Shared.step_one, h2, h3, hk, bind, Except.bind, pure,
+        Except.pure]
+  cases e <;> first | exact he.elim | exact key _ h1
 
 /-- A challenge's coin set in its empty slot. -/
 theorem withCoin_ok {s : State} {e : Event} {c : ByteArray} (he : (∃ n, e = .start n) ∨ ∃ n, e = .boundary n)
@@ -532,7 +530,7 @@ theorem boundary_ok {held : P2Session.Held} {t : ℕ} {s : State} {c : ByteArray
     simp only [h5, ite_true] at hb ⊢
     have hget : (s.coins.set! s.windows.size c')[t + 1]! = c' := by
       rw [hsz, getElem!_pos _ _ (by simp; omega)]; simp
-    refine ⟨b, _, event_ok (.inr (.inl ⟨b, rfl⟩)) rfl (h1 b) (r := .released (some (t + 1))) (congrArg Except.ok hb) ?_ (by simp), ?_⟩
+    refine ⟨b, _, event_ok trivial (h1 b) (r := .released (some (t + 1))) (congrArg Except.ok hb) ?_ (by simp), ?_⟩
     · have : s.coins.set! s.windows.size c' = s.coins.set! (t + 1) c' := by rw [hsz]
       simp [Verifier.unset, hsz, h12, hs', Codec.COIN_BYTES, show t + 1 < 12 by omega]
     · refine ended_of h (by simp [hsz, h5]) (fun j hj => ?_) (b := b) ?_ (fun _ => ⟨(s.coins.set! s.windows.size c')[t + 1]!, b, ?_⟩) (by simpa using h12)
@@ -544,7 +542,7 @@ theorem boundary_ok {held : P2Session.Held} {t : ℕ} {s : State} {c : ByteArray
         rw [hsz]; grind
   · obtain ⟨b, hb⟩ := boundary_eq hf hp hsz hd e1
     simp only [h5, ite_false] at hb ⊢
-    refine ⟨b, _, event_none (r := .released none) (congrArg Except.ok hb) rfl (by simp), ?_⟩
+    refine ⟨b, _, event_ok trivial rfl (r := .released none) (congrArg Except.ok hb) rfl (by simp), ?_⟩
     refine ended_of h (by simp [hsz, h5]) (fun j hj => ?_) (b := b) ?_ (fun h => absurd h h5) h12
         fun j h1 h2 h3 => rfl
     · rw [get!_modify, ite_eq_right (by omega)]
@@ -576,7 +574,7 @@ theorem close_ok {held : P2Session.Held} {t : ℕ} {s : State} {c : ByteArray} (
   have hg : (s.coins.set! (6 + t) c)[6 + t]! = c := by rw [getElem!_pos _ _ (by simp; omega)]; simp
   obtain ⟨now, hn⟩ := close_eq (s := { s with coins := s.coins.set! (6 + t) c }) (ds := four) hf hp hw hd e1 e3 p2 hpl.2.1
     hpl.1 (by simp only [hg, p1, hlen, hds])
-  refine ⟨now, _, _, event_ok (.inr (.inr ⟨t, now, rfl⟩)) rfl
+  refine ⟨now, _, _, event_ok trivial
     (withCoin_close hc hp ht h12 (hl t le_rfl ht)) hn ?_ (by simp), rfl, rfl⟩
   have hw6 : s.params.windows = 6 := by rw [hp]; rfl
   have hk : s.params.samples = 1024 := by rw [hp]; rfl
@@ -754,9 +752,9 @@ theorem windows_ok {held : P2Session.Held} {C c : ByteArray} {s : State} (hr : P
 
 /-- The session starts. -/
 theorem start_ok {held : P2Session.Held} {c : ByteArray} (hu : held.reg.units = 2) (hc : c.size = 64) :
-    ∃ s', P2Protocol.step held (P2Session.init held P2Session.SESSION.params (Array.replicate 12 .empty) 0)
+    ∃ s', P2Protocol.step held (before held 0)
       (.event (.start 0) (some c)) = .ok s' ∧ Open (rootAt held.reg blocks) held.reg 0 0 s' := by
-  set s0 := P2Session.init held P2Session.SESSION.params (Array.replicate 12 .empty) 0 with hs0
+  set s0 := before held 0
   have hw0 : s0.windows = #[] := rfl
   have hc0 : s0.coins = Array.replicate 12 .empty := rfl
   have hp : s0.params = P2Session.SESSION.params := rfl
@@ -765,7 +763,7 @@ theorem start_ok {held : P2Session.Held} {c : ByteArray} (hu : held.reg.units = 
     rw [hc0, getElem!_pos _ j (by simpa using hj)]; simp
   have h1 := withCoin_ok (s := s0) (e := .start 0) (.inl ⟨0, rfl⟩) hs' hp (by rw [hw0]; decide) (by rw [hc0]; simp)
     (he _ (by rw [hw0]; decide))
-  refine ⟨_, event_ok (.inl ⟨0, rfl⟩) rfl h1 (r := .released (some 0)) rfl ?_ (by simp), ?_⟩
+  refine ⟨_, event_ok trivial h1 (r := .released (some 0)) rfl ?_ (by simp), ?_⟩
   · simp [Verifier.unset, State.releaseCoin, hw0, hc0, Codec.COIN_BYTES]; omega
   · refine ⟨⟨hp, rfl, rfl, by simp [State.releaseCoin, hw0], hu, ⟨rfl, rfl, rfl⟩, rfl, by simp [State.releaseCoin, hc0],
       fun j h1 h2 => ?_⟩, rfl, fun j h1 h2 => ?_, fun j hj => by omega, ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩, rfl,
