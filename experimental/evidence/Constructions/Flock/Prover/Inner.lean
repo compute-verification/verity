@@ -10,7 +10,6 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (PadLayout Lin InnerProof LABEL_INNER INNER_LOG_INV_RATE Q codeAt tauCommitment triple)
 open Verity.Local
-export FlockComplete (fitBytes)
 
 section Commit
 /-- The inner code's columns: the next power of two above the padded row, at the code's rate. -/
@@ -29,6 +28,36 @@ def padsCommitted (p : PadsZk) (salt : Nat → ByteArray) : InnerCommit :=
   let bottom := (Array.range n).map (padLeaf ch cm salts)
   ⟨ch,cm,salts,layersTo .hm96Sha512 (Nat.log2 n) bottom (Nat.log2 n),
     (layerAt .hm96Sha512 (Nat.log2 n) bottom (Nat.log2 n))[0]!⟩
+
+theorem columns_pow (p : PadsZk) : columns p = 2 ^ Nat.log2 (columns p) := by
+  obtain ⟨k,hk⟩ := Nat.isPowerOfTwo_nextPowerOfTwo (p.h ++ p.padH).size
+  have e : columns p = 2 ^ (k + INNER_LOG_INV_RATE) := by rw [columns,hk,Nat.pow_add]
+  rw [e,Nat.log2_two_pow]
+
+/-- Column j of the two rows' codes. -/
+def padColumn (p : PadsZk) (j : Nat) : Array F128 := #[codeAt (p.h ++ p.padH) j,codeAt (p.mu ++ p.padMu) j]
+
+/-- A tree whose rows are the columns of the pads' codes, as the pads' commitment. -/
+def paddedOf (cm : Commit) : InnerCommit :=
+  ⟨cm.rows.map (·[0]!),cm.rows.map (·[1]!),cm.salts,cm.layers,cm.cap[0]!⟩
+
+/-- **The pads' commitment is a table's tree**: hm96-sha512's, over their codes' columns. -/
+theorem padsCommitted_tree (p : PadsZk) (salt : Nat → ByteArray) :
+    padsCommitted p salt = paddedOf (committed .hm96Sha512 0 (Nat.log2 (columns p))
+      ((Array.range (columns p)).map (padColumn p)) ((Array.range (columns p)).map fun j => fitBytes 192 (salt j))) := by
+  have bottom : (Array.range (columns p)).map (padLeaf ((Array.range (columns p)).map (codeAt (p.h ++ p.padH)))
+        ((Array.range (columns p)).map (codeAt (p.mu ++ p.padMu))) ((Array.range (columns p)).map fun j => fitBytes 192 (salt j))) =
+      leafLayer .hm96Sha512 (2 ^ Nat.log2 (columns p)) ((Array.range (columns p)).map (padColumn p))
+        ((Array.range (columns p)).map fun j => fitBytes 192 (salt j)) := by
+    rw [leafLayer,← columns_pow]
+    refine Array.map_congr_left fun j hj => ?_
+    have hj : j < columns p := by simpa using hj
+    simp only [padLeaf,tabulated _ hj]
+    change _ = Hm96.Default512.leaf (Sha512.hash ((ByteArray.empty ++ F128.toBytes _) ++ F128.toBytes _)) _
+    rw [ByteArray.empty_append]
+    rfl
+  simp only [padsCommitted,paddedOf,committed,bottom,Array.map_map,Nat.sub_zero]
+  rfl
 end Commit
 
 section Values

@@ -232,11 +232,6 @@ structure Hashed (hs : Hashes (StateT C V)) (ms : MerkleScheme) : Prop where
   leaf : ∀ r s, (ms.opsWith hs).leaf r s = pure (ms.leaf r s)
   node : ∀ l r, (ms.opsWith hs).node l r = pure (ms.node l r)
 
-/-- The levels' leaf salts, each fitted to the scheme's salt. -/
-def fitted (sch : Schedule) (salt : Nat → Nat → ByteArray) : Array (Array ByteArray) :=
-  (Array.range sch.levels.size).map fun l =>
-    (Array.range (2 ^ (lvl sch l).d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt l q)
-
 /-- **A commitment** sends nothing. -/
 theorem commitP_commitTo {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (sch : Schedule) (salt : Nat → Nat → ByteArray)
     (a : Nat) (ha : a < sch.levels.size) (g : Array F128) :

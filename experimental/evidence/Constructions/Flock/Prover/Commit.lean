@@ -44,25 +44,30 @@ inductive CodeWire where
   | table | normalisers | row | rows
   deriving DecidableEq
 
-/-- The codeword, a row for each position. -/
-def codeFlow (lv : Level) : Flow (Kind.type C) CodeWire Unit :=
+/-- A level's codeword, a row for each position, from what a row is on the
+    normalisers and the table. -/
+def codeFlow (lv : Level) (row : Array F128 → Array F128 → Nat → Array F128) : Flow (Kind.type C) CodeWire Unit :=
   Flow.bind .normalisers (.const "normalisers" .elements (pure (svTable (lv.cols + 1)))) #v[] <|
   Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
   Flow.fold (n := 2 ^ lv.d) .rows (fun q =>
     Flow.bind .row (.binary "codeword row" .elements .elements .elements fun (sv g : Array F128) =>
-      pure (codeRow lv sv g q.val)) #v[.normalisers,.table] <|
+      pure (row sv g q.val)) #v[.normalisers,.table] <|
     Flow.bind .rows (.binary "add row" .rows .elements .rows fun (rows : Array (Array F128)) (row : Array F128) =>
       pure (rows.push row)) #v[.rows,.row] <|
     .ret fun _ => .rows) <|
   .ret fun _ => .rows
 
-theorem code_eval (lv : Level) (g : Array F128) (x : CodeWire → Val (Kind.type C)) (hg : x .table = ⟨.elements,g⟩) :
-    Flow.eval truth (codeFlow lv) x = .ok fun _ => ⟨.rows,encodeRows lv g⟩ := by
+/-- The rows of a level's codeword. -/
+def rowsOf (lv : Level) (row : Array F128 → Array F128 → Nat → Array F128) (g : Array F128) : Array (Array F128) :=
+  (Array.range (2 ^ lv.d)).map (row (svTable (lv.cols + 1)) g)
+
+theorem code_eval (lv : Level) (row : Array F128 → Array F128 → Nat → Array F128) (g : Array F128) (x : CodeWire → Val (Kind.type C)) (hg : x .table = ⟨.elements,g⟩) :
+    Flow.eval truth (codeFlow lv row) x = .ok fun _ => ⟨.rows,rowsOf lv row g⟩ := by
   evaluate [codeFlow]
-  rw [Flow.eval_fold truth CodeWire.rows .rows (fun q rows => pure (rows.push (codeRow lv (svTable (lv.cols + 1)) g q)))
+  rw [Flow.eval_fold truth CodeWire.rows .rows (fun q rows => pure (rows.push (row (svTable (lv.cols + 1)) g q)))
     _ _ _ #[] (by rfl) (fun q rows => by evaluate [hg]; rfl),steps_pure,pushes]
   evaluate []
-  simp [encodeRows]; rfl
+  simp [rowsOf]
 end Codeword
 
 variable (ms : MerkleScheme)

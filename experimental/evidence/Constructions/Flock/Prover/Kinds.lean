@@ -33,6 +33,8 @@ inductive Kind where
   | pads | padded | constraints | form | innerProof
   -- a repetition's
   | proof | maskedProof
+  -- the session's: the channel's state between repetitions, a table each, and a proof each
+  | channel | traces | commits | streams | proofsSent | maskedProofsSent | drawnPoints
   -- the ring switch's
   | unit | points | claims | claim | switches | switched
   deriving DecidableEq
@@ -78,6 +80,13 @@ inductive Kind where
   | .innerProof => Zk.InnerProof
   | .proof => _root_.Flock.Proof
   | .maskedProof => Zk.ZkProof
+  | .channel => C
+  | .traces => Array Trace
+  | .commits => Array Commit
+  | .streams => Array (Array Round)
+  | .proofsSent => Array (Nat × Nat × _root_.Flock.Proof)
+  | .maskedProofsSent => Array (Nat × Nat × Zk.ZkProof)
+  | .drawnPoints => Array (Array F128) × C
   | .unit => Unit
   | .points => Array (List F128)
   | .claims => Array Claim

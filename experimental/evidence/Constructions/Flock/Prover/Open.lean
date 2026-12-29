@@ -134,7 +134,7 @@ def treeWires : TreeWire → OpenWire
 /-- Commit to level a's table, and send its cap. -/
 def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .table (.unary "table" .words .elements fun w => pure (tableOf w)) #v[.word] <|
-  Flow.sub (codeFlow lv) codeWires (onto .codeRows) <|
+  Flow.sub (codeFlow lv (codeRow lv)) codeWires (onto .codeRows) <|
   Flow.bind .salt (.unary "level salts" .layers .files fun (ss : Array (Array ByteArray)) => pure ss[a]!) #v[.salts] <|
   Flow.sub (treeFlow ms lv.cap lv.d) treeWires (onto .next) <|
   sendFlow "send cap" .committed .next (fun cm => sendCap cm.cap) <|

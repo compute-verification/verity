@@ -121,6 +121,10 @@ def commitTo (lv : Level) (salts : Array ByteArray) (g : Array F128) : Commit :=
 
 variable (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
 
+/-- The levels' leaf salts, each fitted to the scheme's salt. -/
+def fitted (salt : Nat → Nat → ByteArray) : Array (Array ByteArray) :=
+  (Array.range sch.levels.size).map fun l => (Array.range (2 ^ (lvl sch l).d)).map fun q => fitBytes ms.saltBytes (salt l q)
+
 /-- After level a's lane rounds: commit to the next table, sample it twice
     out of the domain, answer level a's queries and batch their sum. -/
 def rise (a : Nat) (s : Standing) : OM C Standing := do

@@ -16,6 +16,39 @@ inductive InnerWire where
   | talk | pads | padded | finalC | constraints | eps | triple | gammas | form | tau | commit | beta | y | coins | proof
   deriving DecidableEq
 
+section Commit
+inductive PadWire where
+  | pads | row | rows | salts | tree | padded | unit
+  deriving DecidableEq
+
+def padTree : TreeWire → PadWire
+  | .rows => .rows
+  | .salts => .salts
+  | _ => .unit
+
+/-- **The pads' commitment**, of n = 2^d columns: a row for each, then a table's tree. -/
+def padsFlow (n d : Nat) (salt : Nat → ByteArray) : Flow (Kind.type C) PadWire Unit :=
+  Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
+  Flow.fold (n := n) .rows (fun j =>
+    Flow.bind .row (.unary "pad column" .pads .elements fun (p : PadsZk) => pure (padColumn p j.val)) #v[.pads] <|
+    Flow.bind .rows (.binary "add row" .rows .elements .rows fun (rows : Array (Array F128)) (row : Array F128) =>
+      pure (rows.push row)) #v[.rows,.row] <|
+    .ret fun _ => .rows) <|
+  Flow.bind .salts (.const "pad salts" .files (pure ((Array.range n).map fun j => fitBytes 192 (salt j)))) #v[] <|
+  Flow.sub (treeFlow .hm96Sha512 0 d) padTree (onto .tree) <|
+  Flow.bind .padded (.unary "padded" .committed .padded fun (cm : Commit) => pure (paddedOf cm)) #v[.tree] <|
+  .ret fun _ => .padded
+
+theorem padsFlow_eval (p : PadsZk) (salt : Nat → ByteArray) (x : PadWire → Val (Kind.type C)) (hp : x .pads = ⟨.pads,p⟩) :
+    Flow.eval truth (padsFlow (columns p) (Nat.log2 (columns p)) salt) x = .ok fun _ => ⟨.padded,padsCommitted p salt⟩ := by
+  evaluate [padsFlow]
+  rw [Flow.eval_fold truth PadWire.rows .rows (fun j rows => pure (rows.push (padColumn p j))) _ _ _ #[] (by rfl)
+    (fun j rows => by evaluate [hp]; rfl),steps_pure,pushes]
+  evaluate [Array.empty_append]
+  rw [Flow.eval_sub,tree_eval _ _ _ _ _ _ (by rfl) (by rfl)]
+  evaluate [ok_bind,onto,padsCommitted_tree]
+end Commit
+
 /-- What the inner proof leaves: itself, and what the prover holds after it. -/
 inductive Proved where
   | proof | talk

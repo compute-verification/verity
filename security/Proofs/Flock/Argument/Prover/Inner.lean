@@ -39,11 +39,6 @@ theorem innerP_inner (lay : Zk.PadLayout) (p : PadsZk) (ic : InnerCommit) (final
   refine bind_congr fun _ => bind_congr fun beta => ?_
   exact refuse_or rfl
 
-theorem columns_pow (p : PadsZk) : columns p = 2 ^ Nat.log2 (columns p) := by
-  obtain ⟨k, hk⟩ := Nat.isPowerOfTwo_nextPowerOfTwo (p.h ++ p.padH).size
-  have e : columns p = 2 ^ (k + Zk.INNER_LOG_INV_RATE) := by rw [columns, hk, Nat.pow_add]
-  rw [e, Nat.log2_two_pow]
-
 /-- **The pads' commitment is the model's**, through SHA-512. -/
 theorem innerCommitP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M] (p : PadsZk)
     (salt : Nat → ByteArray) :

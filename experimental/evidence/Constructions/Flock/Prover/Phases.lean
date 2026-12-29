@@ -14,7 +14,7 @@ open Verity.Local
 open Verity.Flock.Argument.Verifier (Slot)
 export Verity.Local (go after_ go_bind go_pure go_steps go_lift)
 -- the deployed prover's pure functions, which its phases use as they are
-export FlockComplete (Trace sumF skipHat foldLow squeezeP sampleP sampleVecP)
+export FlockComplete (Trace sumF skipHat foldLow squeezeP sampleP sampleVecP fitBytes)
 
 /-- Where the prover's sends go, each answered by its live coins: the link
     message and each round's framed bytes. The channel keeps whatever state

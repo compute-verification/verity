@@ -54,9 +54,9 @@ theorem commit_agree (lv : Level) (a : Nat) (w : Array F256) (salts : Array (Arr
         y .live = ⟨.live,after_ r⟩)
       (go (sendCap (commitTo ms lv salts[a]! (tableOf w)).cap) s) (Flow.eval truth (commitFlow ms lv a) x) := by
   evaluate [commitFlow,Flow.eval_sub,hw]
-  rw [code_eval lv (tableOf w) _ (by rfl)]
+  rw [code_eval lv (codeRow lv) (tableOf w) _ (by rfl)]
   evaluate [Flow.eval_sub,onto,hs,ok_bind]
-  rw [tree_eval ms _ _ (encodeRows lv (tableOf w)) salts[a]! _ (by rfl) (by rfl)]
+  rw [tree_eval ms _ _ (rowsOf lv (codeRow lv) (tableOf w)) salts[a]! _ (by rfl) (by rfl)]
   evaluate [sendFlow,onto,hl,ok_bind]
   exact .last fun _ _ => ⟨rfl,rfl,rfl⟩
 

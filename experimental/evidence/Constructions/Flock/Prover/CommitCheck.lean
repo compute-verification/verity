@@ -17,7 +17,7 @@ def positions : Array Nat := #[5,14,5]
 
 /-- Commit to the table through the two graphs. -/
 def commit : V Commit := do
-  let rows ← Flow.eval (truth (C := Unit)) (codeFlow lv) fun _ => ⟨.elements,table⟩
+  let rows ← Flow.eval (truth (C := Unit)) (codeFlow lv (codeRow lv)) fun _ => ⟨.elements,table⟩
   let cm ← Flow.eval (truth (C := Unit)) (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts⟩

@@ -40,7 +40,7 @@ def basisAt (orig : Array F256) (_ : Nat) : Array F256 := orig.foldl (fun t r =>
 
 def level0 : V Commit := do
   let lv := sch.levels[0]!
-  let rows ← Flow.eval (truth (C := Nat)) (codeFlow lv) fun _ => ⟨.elements,table⟩
+  let rows ← Flow.eval (truth (C := Nat)) (codeFlow lv (codeRow lv)) fun _ => ⟨.elements,table⟩
   let cm ← Flow.eval (truth (C := Nat)) (treeFlow ms lv.cap lv.d) fun
     | .rows => rows ()
     | _ => ⟨.files,salts[0]!⟩

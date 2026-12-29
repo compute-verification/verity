@@ -11,7 +11,7 @@ open _root_.Flock.Transcript
 open _root_.Flock.Zk (Level0Msgs L0Rec LABEL_OPEN LABEL_CLOSE EXTRA_LANES PadLayout)
 open Verity.Local
 open Verifier (lvl)
-export FlockComplete (encodeRowsZk maskMsg dotK)
+export FlockComplete (encodeRowsZk padF maskMsg dotK)
 
 /-- What hides level 0: the pads and their layout, the repetition, the
     padding's length, and the table's extra lanes and each lane's padding. -/
@@ -26,6 +26,20 @@ structure Masking where
 variable (mk : Masking)
 
 section Tables
+/-- Row q of level 0's padded codeword: the table's lanes, then the extra
+    lanes, each entry its lane's encoding plus its padding. -/
+def maskedRow (tPad : Nat) (extra lanePad : Nat → Nat → F128) (lv : Level) (sv g : Array F128) (q : Nat) : Array F128 :=
+  let lanes := 2 ^ lv.lanes
+  let xh := xhats sv q lv.cols
+  let ws := whats sv q (lv.cols + 1)
+  (Array.range (lanes + EXTRA_LANES)).map fun l =>
+    let v : Nat → F128 := if l < lanes then fun c => g[c * lanes + l]! else extra (l - lanes)
+    sumF (2 ^ lv.cols) (fun c => v c * xh[c]!) +
+      padF ws lv.cols ((Array.range (lanes + EXTRA_LANES)).map fun l => (Array.range tPad).map (lanePad l))[l]!
+
+theorem rowsOf_masked (tPad : Nat) (extra lanePad : Nat → Nat → F128) (lv : Level) (g : Array F128) :
+    rowsOf lv (maskedRow tPad extra lanePad lv) g = encodeRowsZk lv tPad g extra lanePad := rfl
+
 def Masking.cover : Cover where
   opens := label LABEL_OPEN
   value := fun y => y + mk.h[mk.lay.lgOod 0]!
