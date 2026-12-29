@@ -39,20 +39,14 @@ section Tables
 variable (tabs : Array Setup) (sch : Nat → _root_.Flock.Schedule) (row : Nat → Array F128 → Array F128 → Nat → Array F128)
   (salt : Nat → Nat → Nat → Nat → ByteArray)
 
-def tableReads : CodeWire → SessionWire
-  | .table => .table
-  | _ => .unit
-
-def tableTree : TreeWire → SessionWire
-  | .rows => .codeRows | .salts => .leafSalts | _ => .unit
-
 /-- Commit to table i. -/
 def tableFlow (i : Nat) : Flow (Kind.type C) SessionWire Unit :=
   Flow.bind .table (.unary "table" .rows .elements fun gs => pure gs[i]!) #v[.tables] <|
-  Flow.sub (codeFlow (lvl (sch i) 0) (row i)) tableReads (onto .codeRows) <|
+  Flow.sub (codeFlow (lvl (sch i) 0) (row i)) (fun | .table => .table | _ => .unit) (onto .codeRows) <|
   Flow.bind .leafSalts (.const "leaf salts" .files
     (pure ((Array.range (2 ^ (lvl (sch i) 0).d)).map fun q => fitBytes tabs[i]!.merkle.saltBytes (salt i 0 0 q)))) #v[] <|
-  Flow.sub (treeFlow tabs[i]!.merkle (lvl (sch i) 0).cap (lvl (sch i) 0).d) tableTree (onto .next) <|
+  Flow.sub (treeFlow tabs[i]!.merkle (lvl (sch i) 0).cap (lvl (sch i) 0).d)
+    (fun | .rows => .codeRows | .salts => .leafSalts | _ => .unit) (onto .next) <|
   Flow.bind .commits (.binary "add commitment" .commits .committed .commits fun cms cm =>
     pure (cms.push cm)) #v[.commits,.next] <|
   .ret fun _ => .commits
@@ -61,10 +55,6 @@ end Tables
 section Streams
 variable (spec : SessionSpec) (tabs : Array Setup) (kind : Gathered C) (rep : Nat → Nat → Flow (Kind.type C) RepWire Proved)
   (salts : Nat → Nat → Array (Array ByteArray))
-
-def repReads : RepWire → SessionWire
-  | .talk => .talk | .table => .trace | .packed => .packed | .held => .held | .prior => .prior | .extras => .extras
-  | .salts => .salts | _ => .unit
 
 def repHome : SessionWire → Option Proved := home (fun | .proof => .proof | .talk => .talk) [.proof,.talk]
 
@@ -96,7 +86,9 @@ def turnFlow (k : Nat) : Flow (Kind.type C) SessionWire TurnWire :=
   Flow.bind .salts (.const "level salts" .layers (pure (salts i r))) #v[] <|
   Flow.bind .talk (.unary "start transcript" .channel .talk fun c =>
     pure (Transcript.init #[] (domainOf spec i r),c)) #v[.channel] <|
-  Flow.sub (rep i r) repReads repHome <|
+  Flow.sub (rep i r)
+    (fun | .talk => .talk | .table => .trace | .packed => .packed | .held => .held | .prior => .prior
+         | .extras => .extras | .salts => .salts | _ => .unit) repHome <|
   Flow.bind .streams (.binary "add rounds" .streams .talk .streams fun ss a =>
     pure (ss.push a.1.rounds)) #v[.streams,.talk] <|
   Flow.bind .proofs (.ternary "add proof" kind.many .claims kind.one kind.many
@@ -117,9 +109,6 @@ variable (ch : Channel C) (spec : SessionSpec) (tabs : Array Setup) (kind : Gath
 inductive PlayedWire where
   | roots | points | streams | proofs | channel
   deriving DecidableEq
-
-def playedHome : PlayedWire → SessionWire
-  | .roots => .roots | .points => .points | .streams => .streams | .proofs => .proofs | .channel => .channel
 
 def played (r : Played (kind.one.type C) × C) : PlayedWire → Val (Kind.type C)
   | .roots => ⟨.files,r.1.roots⟩
@@ -143,7 +132,7 @@ def sessionFlow : Flow (Kind.type C) SessionWire PlayedWire :=
   Flow.bind .proofs (.const "no proofs" kind.many (pure (kind.pack #[]))) #v[] <|
   Flow.rounds (n := spec.repStreams.size) (fun k => turnFlow spec tabs kind rep (levelSalts tabs sch salt) k.val)
     (fed turnLeaves) turnCarry turnLeaves <|
-  .ret playedHome
+  .ret fun | .roots => .roots | .points => .points | .streams => .streams | .proofs => .proofs | .channel => .channel
 
 theorem table_eval (i : Nat) (gs : Array (Array F128)) (cms : Array Commit) (x : SessionWire → Val (Kind.type C))
     (hg : x .tables = ⟨.rows,gs⟩) (hc : x .commits = ⟨.commits,cms⟩) (party : Party C E (kind.one.type C))
@@ -280,15 +269,12 @@ theorem plainSession_eval (schs : Array _root_.Flock.Schedule) (salt : Nat → N
 
 variable (tape : TapeZk) (full : Nat → Array (List F128) → Bool) (schs : Array (_root_.Flock.Schedule × Nat))
 
-def padReads : PadWire → RepWire
-  | .pads => .pads
-  | _ => .unit
-
 /-- A repetition of masked Flock, its pads committed first. -/
 def paddedRepetition (i r : Nat) : Flow (Kind.type C) RepWire Proved :=
   let pads := padsAt tabs tape schs i r
   Flow.bind .pads (.const "pads" .pads (pure pads)) #v[] <|
-  Flow.sub (padsFlow (columns pads) (Nat.log2 (columns pads)) (tape.innerSalt i r)) padReads (onto .padded) <|
+  Flow.sub (padsFlow (columns pads) (Nat.log2 (columns pads)) (tape.innerSalt i r))
+    (fun | .pads => .pads | _ => .unit) (onto .padded) <|
   maskedRepetition ch tabs[i]! schs[i]!.1 (maskingAt tabs tape schs i r) (full i) (domainOf spec i r) (links i)
 
 /-- **Masked Flock's session.** -/

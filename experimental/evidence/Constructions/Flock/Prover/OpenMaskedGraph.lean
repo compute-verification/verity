@@ -80,12 +80,10 @@ inductive MaskedOpened where
   | proof | hidden | laneRecord | live
   deriving DecidableEq
 
-def maskedOpenedWire : MaskedOpened → OpenWire
-  | .proof => .proof | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live
-
 /-- **Masked Flock's opening**: plain Flock's, from masked level 0's start. -/
 def maskedOpeningFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire MaskedOpened :=
-  openingFlowFrom ch ms sch (maskedStartFlow mk ch sch) maskedOpenedWire
+  openingFlowFrom ch ms sch (maskedStartFlow mk ch sch)
+    (fun | .proof => .proof | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live)
 end Graph
 
 section Evaluates

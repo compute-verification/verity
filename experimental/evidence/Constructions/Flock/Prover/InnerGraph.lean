@@ -21,11 +21,6 @@ inductive PadWire where
   | pads | row | rows | salts | tree | padded | unit
   deriving DecidableEq
 
-def padTree : TreeWire → PadWire
-  | .rows => .rows
-  | .salts => .salts
-  | _ => .unit
-
 /-- **The pads' commitment**, of n = 2^d columns: a row for each, then a table's tree. -/
 def padsFlow (n d : Nat) (salt : Nat → ByteArray) : Flow (Kind.type C) PadWire Unit :=
   Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
@@ -34,7 +29,7 @@ def padsFlow (n d : Nat) (salt : Nat → ByteArray) : Flow (Kind.type C) PadWire
     Flow.bind .rows (.binary "add row" .rows .elements .rows fun rows row => pure (rows.push row)) #v[.rows,.row] <|
     .ret fun _ => .rows) <|
   Flow.bind .salts (.const "pad salts" .files (pure ((Array.range n).map fun j => fitBytes 192 (salt j)))) #v[] <|
-  Flow.sub (treeFlow .hm96Sha512 0 d) padTree (onto .tree) <|
+  Flow.sub (treeFlow .hm96Sha512 0 d) (fun | .rows => .rows | .salts => .salts | _ => .unit) (onto .tree) <|
   Flow.bind .padded (.unary "padded" .committed .padded fun cm => pure (paddedOf cm)) #v[.tree] <|
   .ret fun _ => .padded
 

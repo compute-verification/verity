@@ -98,9 +98,6 @@ def sampleFlow (dim : Nat) : Flow (Kind.type C) OpenWire FrontWire :=
 def samplesFlow (n dim : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.rounds (n := n) (fun _ => sampleFlow ch dim) (fed frontLeaves) frontCarry frontLeaves (.ret id)
 
-def openReads : PathWire → OpenWire
-  | .committed => .held | .positions => .positions | _ => .unit
-
 /-- A level's queries: their coins, the openings of the committed level, and
     the weight of the sum they enforce. -/
 def askFlow (lv : Level) : Flow (Kind.type C) OpenWire OpenWire :=
@@ -109,23 +106,18 @@ def askFlow (lv : Level) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .positions (.unary "positions" .elements .indices fun c => pure (positions lv c)) #v[.coin] <|
   tellFlow "consistency nonce" consistencyNonce <|
   drawFlow ch "consistency coins" 2 (Nat.log2 (lv.q - 1) + 1) .alpha <|
-  Flow.sub (openFlow ms (lv.d - lv.cap) (Verifier.queryCount lv)) openReads (onto .opened) <|
+  Flow.sub (openFlow ms (lv.d - lv.cap) (Verifier.queryCount lv))
+    (fun | .committed => .held | .positions => .positions | _ => .unit) (onto .opened) <|
   Flow.bind .rowWeight (.binary "row weight" .indices .elements .elements fun ps a => pure (consW lv.cols ps a))
     #v[.positions,.alpha] <|
   .ret id
 
-def codeWires : CodeWire → OpenWire
-  | .table => .table | _ => .unit
-
-def treeWires : TreeWire → OpenWire
-  | .rows => .codeRows | .salts => .salt | _ => .unit
-
 /-- Commit to level a's table, and send its cap. -/
 def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .table (.unary "table" .words .elements fun w => pure (tableOf w)) #v[.word] <|
-  Flow.sub (codeFlow lv (codeRow lv)) codeWires (onto .codeRows) <|
+  Flow.sub (codeFlow lv (codeRow lv)) (fun | .table => .table | _ => .unit) (onto .codeRows) <|
   Flow.bind .salt (.unary "level salts" .layers .files fun ss => pure ss[a]!) #v[.salts] <|
-  Flow.sub (treeFlow ms lv.cap lv.d) treeWires (onto .next) <|
+  Flow.sub (treeFlow ms lv.cap lv.d) (fun | .rows => .codeRows | .salts => .salt | _ => .unit) (onto .next) <|
   sendFlow "send cap" .committed .next (fun cm => sendCap cm.cap) <|
   .ret id
 
@@ -247,13 +239,10 @@ inductive Opened where
   | proof | live
   deriving DecidableEq
 
-def openedWire : Opened → OpenWire
-  | .proof => .proof | .live => .live
-
 /-- **Plain Flock's opening** of the table on `.table`, committed as `.held`,
     from what it holds on `.live`. -/
 def openingFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire Opened :=
-  openingFlowFrom ch ms sch (plainStart ch sch) openedWire
+  openingFlowFrom ch ms sch (plainStart ch sch) (fun | .proof => .proof | .live => .live)
 end Whole
 
 end Verity.Flock.Argument.Prover

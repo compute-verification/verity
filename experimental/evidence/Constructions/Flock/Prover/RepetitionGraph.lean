@@ -23,21 +23,18 @@ inductive RepWire where
   deriving DecidableEq
 
 section Parts
-def reduceReads : ReduceWire → RepWire
-  | .talk => .talk | .table => .table | .cap => .cap | .root => .root | _ => .unit
-
 def reduceOut : RepWire → Option Settled := home (fun | .reduced => .reduced | .talk => .talk) [.reduced,.talk]
-
-def switchReads : SwitchWire → RepWire
-  | .talk => .talk | .table => .table | .reduced => .reduced | .extras => .extras | .prior => .prior | _ => .unit
 
 def switchOut : RepWire → Option SwitchedWire := home (fun | .switched => .switched | .talk => .talk) [.switched,.talk]
 
 /-- The reduce phase and the ring switch, then what the opening starts from. -/
 def phasesFlow (send : Sends) (masked : Bool) (test : RankTest) (links : Nat) :
     Flow (Kind.type C) RepWire RepWire :=
-  Flow.sub (reduceFlow ch send (maskedReducing st) masked) reduceReads reduceOut <|
-  Flow.sub (switchFlow ch send (maskedReducing st) test links) switchReads switchOut <|
+  Flow.sub (reduceFlow ch send (maskedReducing st) masked)
+    (fun | .talk => .talk | .table => .table | .cap => .cap | .root => .root | _ => .unit) reduceOut <|
+  Flow.sub (switchFlow ch send (maskedReducing st) test links)
+    (fun | .talk => .talk | .table => .table | .reduced => .reduced | .extras => .extras | .prior => .prior
+         | _ => .unit) switchOut <|
   Flow.bind .statement (.unary "batched claim" .switched .element fun s => pure s.2.1) #v[.switched] <|
   Flow.bind .basis (.unary "basis" .switched .elements fun s => pure (basisVals s.2.2 (st.m - 7))) #v[.switched] <|
   Flow.bind .live (.unary "nothing sent" .talk .live fun a => pure (({ transcript := a.1 } : Sent),a.2)) #v[.talk] <|
@@ -74,9 +71,6 @@ def maskedHome : RepWire → Option MaskedOpened :=
   home (fun | .proof => .opening | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live)
     [.proof,.hidden,.laneRecord,.live]
 
-def innerReads : InnerWire → RepWire
-  | .talk => .talk | .pads => .pads | .padded => .padded | .finalC => .finalC | .constraints => .constraints | _ => .unit
-
 def innerOut : RepWire → Option Proved := home (fun | .proof => .inner | .talk => .talk) [.proof,.talk]
 
 /-- **Masked Flock's repetition**: the constraints on the pads and the inner proof come after. -/
@@ -91,7 +85,9 @@ def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (dom : 
     fun root a p zl rec =>
       constraintsOf st mk.lay root dom a.1.rounds p zl rec) #v[.root,.talk,.proof,.hidden,.laneRecord] <|
   Flow.bind .finalC (.unary "masked final value" .proof .element fun p => pure p.zerocheck.finalC) #v[.proof] <|
-  Flow.sub (innerFlow ch mk.lay) innerReads innerOut <|
+  Flow.sub (innerFlow ch mk.lay)
+    (fun | .talk => .talk | .pads => .pads | .padded => .padded | .finalC => .finalC | .constraints => .constraints
+         | _ => .unit) innerOut <|
   Flow.bind .maskedProof (.ternary "masked proof" .proof .hidden .innerProof .maskedProof
     fun p zl inner => pure (⟨p,zl,inner⟩ : ZkProof))
     #v[.proof,.hidden,.inner] <|
