@@ -220,6 +220,27 @@ theorem said_at (as : List (∀ n, Action I n)) {t : Nat} (lt : t < as.length) :
 
 variable {σ p input d}
 
+/-- Each message of a chain's run is its turn's: the prover's reply to all it was delivered, or the
+    action's on the messages before. ONE execution, any prover, any inputs. -/
+theorem message_at {as : List (∀ n, Action I n)}
+    {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Action I n)
+    (at_ : as[t]? = some a) : ∃ g : Log, g.length = t ∧
+      ms[t]? = if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
+        else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t) := by
+  obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
+  have get := said_at σ p input d as lt
+  have before := said_take σ p input d as t
+  have len := length_turns σ p input d (as.take t) []
+  rw [List.length_nil,Nat.zero_add,List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at len
+  generalize (as.take t).foldl (turn σ p input d) [] = g at get before len
+  have args : (some d :: said g).mapM id = some (d :: ms.take t) := by
+    rw [← before,all,← List.map_take]; exact mapM_map_some (d :: ms.take t)
+  rw [all,List.getElem?_map,reply,StateT.run,record_fst,args,len] at get
+  refine ⟨g,len,?_⟩
+  cases m : ms[t]? with
+  | none => rw [m] at get; cases get
+  | some x => rw [m] at get; exact Option.some.inj get
+
 /-- **An accepted run's messages pass the closing test.** ONE execution, any prover, any private
     inputs: a chain closed by the verifier's test, whose run returns accept. -/
 theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I n)) (check : List Message → Bool)
@@ -249,6 +270,18 @@ theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I 
     show (some d :: ms.map some).mapM id = some (d :: ms) from mapM_map_some (d :: ms)]
   simp [Action.test,Action.respond,PrivateInput.respond,ne]
   rfl
+
+/-- **The verifier's one test decides a run**: a graph whose one turn is a test of its inputs, whatever
+    their number, returns the test on them. ONE execution, any prover, any private inputs. -/
+theorem test_verdict {X : Type} {n : Nat} {v : Party} (other : v ≠ p) (check : List Message → Bool)
+    (wires : Fin n → X) (xs : X → Message) :
+    ((σ.play p input (.apply (.test v check) wires (.ret Sum.inr)) fun i => some (xs i)).run []).1 () =
+      some [check (List.ofFn (xs ∘ wires))] := by
+  have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
+  have given : (List.ofFn ((fun i => some (xs i)) ∘ wires)).mapM id = some (List.ofFn (xs ∘ wires)) := by
+    rw [← mapM_map_some,List.map_ofFn]; rfl
+  simp [Strategy.play,interactFlow,Dataflow.foldM,Strategy.record,Action.test,Action.respond,
+    PrivateInput.respond,ne,given,StateT.run,bind,StateT.bind,pure,StateT.pure]
 
 private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
     (∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →
