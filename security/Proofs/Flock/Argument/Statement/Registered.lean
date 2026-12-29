@@ -147,37 +147,6 @@ theorem file_slices {r : Verity.Flock.Argument.Registered} {h : ℕ} {rows : Lis
   rw [← hcat, concat_extract 128 rows j (by omega) sz']
   simp [List.getD_eq_getElem?_getD, show j < rows.length by omega]
 
-/-- The table the verifier sets up for child `k` of block `i` claims instance `2i + k` alone; when it has three rows,
-its digests are the commitments the registration selects for the child. -/
-theorem Premises.selected {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
-    {i : Fin r.shape.blocks} {k : Fin r.shape.children} {s : Verity.Flock.Argument.Setting} {t : Stmt} {tb : Table}
-    {l : Verity.Security.Ports tb.circuit.Gate 1024} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
-    {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
-    (h : r.setting stageOne stageTwo i k = .ok s) (P : Premises s t tb l sch m k0 l₀ l₁ rest ext) :
-    tb.population = 2 * r.blocks ∧ tb.ids = [2 * i.val + k.val] ∧
-      (tb.rows.length = 3 → ∀ j < 3,
-        tb.commitments.getD j .empty = (r.commitments stageOne stageTwo i k).getD j .empty) := by
-  obtain ⟨pub, written, hpub, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
-  have accepted := tableAccepted_of_plain P.tags.hidden P.tags.hm96 P.count P.tags.untyped P.tags.flat P.setup P.table
-  have setup := accepted.setup
-  rw [sample] at setup
-  obtain ⟨hp, hi, nl, hlt, hsize, hc⟩ := table_subset setup P.table
-  refine ⟨hp, hi, fun rows j hj => ?_⟩
-  have ports : t.c.ports.size = 3 := accepted.parsed.rows.1.symm.trans rows
-  rw [hpub, ports] at hsize hc
-  have three : r.rows.size = 3 := by
-    have hf := written
-    unfold Verity.Flock.Argument.Registered.file at hf
-    dsimp only at hf
-    split at hf
-    case isFalse => cases hf
-    rename_i checked
-    simp only [Bool.and_eq_true, beq_iff_eq] at checked
-    rw [← checked.1.1]
-    fin_cases k <;> rfl
-  rw [hc, slices_getD _ hlt hj]
-  exact file_slices written hlt three (by rw [hsize]; omega) j hj
-
 /-- **The table the verifier sets up for child `k` of block `i`** is the registered chain's for it, at the two
 commitment messages. -/
 theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageTwo : ByteArray}
@@ -205,10 +174,30 @@ theorem Premises.selects {r : Verity.Flock.Argument.Registered} {stageOne stageT
     unfold middle
     rw [same, three]
     rfl
-  obtain ⟨hp, hi, hc⟩ := P.selected h
+  obtain ⟨pub, written, hpub, -, sample⟩ := Verity.Flock.Argument.Registered.setting_eq r h
+  have accepted := tableAccepted_of_plain P.tags.hidden P.tags.hm96 P.count P.tags.untyped P.tags.flat P.setup P.table
+  have setup := accepted.setup
+  rw [sample] at setup
+  obtain ⟨hp, hi, nl, hlt, hsize, hc⟩ := table_subset setup P.table
   have count : tb.rows.length = 3 := by simpa using congrArg List.length rows
+  have ports : t.c.ports.size = 3 := accepted.parsed.rows.1.symm.trans count
+  rw [hpub, ports] at hsize hc
+  have three : r.rows.size = 3 := by
+    have hf := written
+    unfold Verity.Flock.Argument.Registered.file at hf
+    dsimp only at hf
+    split at hf
+    case isFalse => cases hf
+    rename_i checked
+    simp only [Bool.and_eq_true, beq_iff_eq] at checked
+    rw [← checked.1.1]
+    fin_cases k <;> rfl
+  have digest : ∀ j < 3, tb.commitments.getD j .empty = (r.commitments stageOne stageTwo i k).getD j .empty :=
+    fun j hj => by
+      rw [hc, slices_getD _ hlt hj]
+      exact file_slices written hlt three (by rw [hsize]; omega) j hj
   refine ⟨wiring, hp, hi, P.ports, rows, Eq.trans ?_ (table_selected tb'.chain _ stageOne stageTwo i k).symm⟩
-  rw [hc count 0 (by omega), hc count 1 (by omega), hc count 2 (by omega)]
+  rw [digest 0 (by omega), digest 1 (by omega), digest 2 (by omega)]
   have hk : k.val = 0 ∨ k.val = 1 := by have := k.isLt; change k.val < 2 at this; omega
   rcases hk with hk | hk <;>
     simp [Verity.Flock.Argument.Registered.commitments, Verity.Flock.Argument.Registered.shape,
