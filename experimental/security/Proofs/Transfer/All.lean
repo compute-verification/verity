@@ -3,9 +3,19 @@ import security.Proofs.Transfer.Profile
 import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
+import security.Proofs.Transfer.Survivors
+import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
+import security.Proofs.Transfer.Imports
+import security.Proofs.Transfer.TwoBits
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
+import security.Proofs.Transfer.Layer
+import security.Proofs.Transfer.Groups
+import security.Proofs.Transfer.ProbedGroups
+import security.Proofs.Transfer.LocalTests
+import security.Proofs.Transfer.AllInputs
+import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.DenseProducts
 import security.Proofs.Transfer.MaskedReplay
 import security.Proofs.Transfer.MaskedProjection
@@ -29,9 +39,29 @@ linking it to the prover to establish a property of the actual computation.
 * `Parents.dense_products` supplies probes after discarding a bounded
   number of checked coordinates. `Probes.subset_transfer` uses them
   to reproduce private wires on the original matching family.
+* `layer_transfer` uses pairwise zero witnesses to recover q private
+  wires on every draw. `Parents.Probes.all_inputs` does the same for
+  outputs with private parents. Both need simplicity of the inputs alone.
+* `probed_groups` uses local tests to isolate groups of actual NANDs.
+  Direct dependencies inside a group are unrestricted. The recovery
+  cost depends on group size and on how many gates lie outside.
+* `frequent_slice` and `reliable` give local tests even if the reported
+  errors move between draws. `audit` converts such a transfer to security
+  for exact checks of a random sample of a fixed report.
+* `ShortMasks.short` supplies the bounded independence needed for
+  those tests with fewer fresh bits than the number of operands.
+
+* `Low.imports_of_range` lower bounds the total incoming bits for
+  a task using the number of output patterns each block must distinguish.
+  `Low.two_imports` gives a sharp bound at width two by counting the
+  first appearance of each output in either polarity.
 
 Security corollaries apply task hardness after the transfer.
-`Correspondence.joint` handles a fixed circuit. `Dataflow.by_unrolling`
+`Correspondence.joint` uses simplicity of the actual readout.
+`Correspondence.conditional` applies a task bound given the checked
+values. `InformationalSimplicity.conditional` derives such a bound
+from a communication budget. `Dataflow.by_unrolling`
 applies the argument per wiring. `joint_from_survivors` covers varying
-sets of correct positions. All conclude `Verity.Task.Joint`.
+sets of correct positions. `audit_subsets` specializes this bound to
+sampling with replacement with an explicit exponent. All conclude `Verity.Task.Joint`.
 -/

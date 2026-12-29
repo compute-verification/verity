@@ -1,4 +1,4 @@
-import security.Proofs.Protocols.Subset
+import security.Proofs.Protocols.Replacement
 import security.Proofs.Transfer.Cover
 
 /-! From two-stage coverage to a bound on accepted harmful error sets.
@@ -83,5 +83,50 @@ theorem joint_from_survivors {accept : W → H → Prop} {view : W → H → Z}
       let info := subsets_spec nd mem
       simple z js info.1 info.2.1 info.2.2)
   rwa [subsets_length] at h
+
+
+/-- Acceptance with more than e incorrect positions is rare, regardless
+    of whether task hardness applies to all inputs or only on agreement. -/
+theorem audit_error {e r h : Nat} (ids : List B)
+    (pos : 0 < ids.length) (enough : ids.length ≤ r*(e+1)) (security : 0 < h)
+    (wrong : W → B → Bool) :
+    AcceptedOutside ws (pairs (draws ids (r*h)) [()])
+      (fun w z => ∀ j ∈ z.1, wrong w j ≠ true) (fun _ => id)
+      (fun _ w => ¬e < ids.countP (wrong w)) 1 (2^h) := by
+  have coverage := coverage_repeated (fun _ => 1) ids pos e r h enough security
+  let bad (w : W) (_ : List B) (j : B) (_ : Fin 1) := wrong w j = true
+  let accept (w : W) (z : List B × Unit) := ∀ j ∈ z.1, wrong w j ≠ true
+  have outside := sampled (ws := ws) (accept := accept) (scale := 1) (err := 0)
+    coverage wrong bad (fun _ _ _ _ _ h => ⟨0,h⟩) (fun _ _ => False)
+    (fun w z ok _ => selected_all.mpr (fun j hj _ => ok j hj)) (by simp [hits])
+  simpa [accept] using outside
+
+/-- Sample r*h positions of a fixed report, with replacement. Every
+    selected position is checked exactly. Either acceptance is rare
+    or the entire private output is simple enough to apply task hardness.
+    The prover may choose its private readout after seeing the sample. -/
+theorem audit {e r h : Nat} (ids : List B)
+    (pos : 0 < ids.length) (enough : ids.length ≤ r*(e+1)) (security : 0 < h)
+    (wrong : W → B → Bool) (out : List B × Unit → W → Y → Bool)
+    (ban : Task.Hard xs (Within data · b) Q 1 (2^h))
+    (transfer : ws.length < 2^h * hits ws (fun w => ids.countP (wrong w) ≤ e) →
+      ∀ z, InformationalSimplicity ws task xs data b (fun _ => True) (out z)) :
+    let runs := pairs ws (pairs (draws ids (r*h)) [()])
+    2^h * hits runs (fun p => ∀ j ∈ p.2.1, wrong p.1 j ≠ true) ≤ 2 * runs.length ∨
+    2^h * hits runs (fun p => Q (task p.1) (out p.2 p.1)) ≤ runs.length := by
+  have outside := audit_error (ws := ws) ids pos enough security wrong
+  have main := either_rare (task := task) (out := out) (α := 1) outside ban (by
+    intro high
+    rw [Nat.one_mul] at high
+    exact transfer (Nat.lt_of_lt_of_le high
+      (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => Nat.le_of_not_gt h)))))
+  intro runs
+  rcases main with pass|win
+  · left
+    simp only [Nat.one_mul] at pass
+    rw [Nat.mul_assoc,← Nat.two_mul,Nat.mul_comm 2,Nat.mul_assoc] at pass
+    exact Nat.le_of_mul_le_mul_left pass (Nat.pow_pos (by decide))
+  · right
+    rwa [Nat.one_mul] at win
 
 end Verity.Transfer

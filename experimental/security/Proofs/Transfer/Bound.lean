@@ -104,4 +104,90 @@ theorem Correspondence.joint {accept : W → H → Prop} {view : W → H → Z}
   lift_bound (win := fun z w => Q (task w) (tr z w ∘ read z)) corr.independent corr.error
     (fun z => on_matches hard (simple z (corr.matched z)))
 
+
+/-- A gate lower bound on a function is a task bound for returning it.
+    X can include auxiliary values, in particular the checked values. -/
+theorem ComputationalHardness.task_bound {I : Type} {X : W → I → Bool} {L B : Nat}
+    (hard : ComputationalHardness ws X T L δ den) (small : B < L) :
+    Task.Hard ws (fun y => X ⟶[BitOp.eval,fun _ => True,B] y)
+      (fun w y => y = T w) δ den := by
+  rintro y ⟨D,g,f,p,ok⟩
+  exact hard _ _ ⟨D,g,f,p,fun w good => (ok w trivial).trans good⟩ small
+
+/-- A communication bound implies a conditional gate bound whenever
+    the supplied values can be reproduced at the indicated prices.
+    This argument also works for auxiliary values other than T. -/
+theorem InformationalSimplicity.conditional {B g K : Nat}
+    (simple : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) T)
+    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc) (work : g+B ≤ b.cTot) (bits : K+2*B ≤ b.kTot)
+    (hard : Task.Hard xs (Within data · b) Q δ den) :
+    Task.Hard ws (fun y => T ⟶[BitOp.eval,fun _ => True,B] y)
+      (fun w => Q (task w)) δ den := by
+  intro y run
+  have low := simple.recover (b := b) (fun _ _ => trivial) run hc hk work bits
+  simpa only [true_and] using low.bound hard
+
+/-- After transferring a bound on the residual circuit, a task bound
+    given the checked values suffices. No communication bound is needed. -/
+theorem Correspondence.conditional {I : Type} {X : W → I → Bool} {B : Nat}
+    {accept : W → H → Prop} {view : W → H → Z} {Q : W → (Y → Bool) → Prop}
+    {E : Z → W → Prop} {tr : Z → W → C.Trace}
+    (corr : Correspondence (C := C) ws hs accept view E tr T err scale)
+    (read : Z → Y → C.Gate)
+    (hard : Task.Hard ws (fun y => Complexity.joint X T ⟶[BitOp.eval,fun _ => True,B] y)
+      Q δ den)
+    (residual : ∀ z, Matches (E z) (tr z) T (fun _ => True) (fun _ => True) →
+      α * ws.length < den * hits ws (E z) →
+      Complexity.joint X T ⟶[BitOp.eval,E z,B] tr z) :
+    Task.Joint (pairs ws hs) Prod.fst (fun p => accept p.1 p.2)
+      (fun p => tr (view p.1 p.2) p.1 ∘ read (view p.1 p.2))
+      Q (max α δ * scale + err*den) (den*scale) := by
+  apply lift_bound (win := fun z w => Q w (tr z w ∘ read z)) corr.independent corr.error
+  intro z
+  by_cases large : α * ws.length < den * hits ws (E z)
+  · obtain ⟨D,c,f,p,ok⟩ := residual z (corr.matched z) large
+    have bound := hard (fun w => trace D f (Complexity.joint X T) w ∘ (p ∘ read z))
+      ⟨D,c,f,p ∘ read z,fun _ _ => rfl⟩
+    refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono _ ?_))
+      (Nat.le_trans bound (Nat.mul_le_mul_right _ (Nat.le_max_right _ _)))
+    rintro w ⟨hw,win⟩
+    exact (congrArg (fun t => Q w (t ∘ read z)) (ok w hw)).mpr win
+  exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws (fun _ h => h.1)))
+    (Nat.le_trans (Nat.le_of_not_gt large) (Nat.mul_le_mul_right _ (Nat.le_max_left _ _)))
+
+/-- If sufficiently frequent agreement makes the entire readout simple,
+    one of the two marginal probabilities must be small. E is fixed
+    before the final draw. The readout can depend on that draw. -/
+theorem either_rare {E : W → Prop} {accept : W → H → Prop} {out : H → W → Y → Bool}
+    (error : AcceptedOutside ws hs accept (fun _ => id) (fun _ => E) err scale)
+    (hard : Task.Hard xs (Within data · b) Q δ den)
+    (simple : α * ws.length < den * hits ws E → ∀ h,
+      InformationalSimplicity ws task xs data b (fun _ => True) (out h)) :
+    (den*scale) * hits (pairs ws hs) (fun p => accept p.1 p.2) ≤
+        (α*scale + err*den) * (pairs ws hs).length ∨
+    den * hits (pairs ws hs) (fun p => Q (task p.1) (out p.2 p.1)) ≤
+        δ * (pairs ws hs).length := by
+  by_cases large : α * ws.length < den * hits ws E
+  · right
+    rw [swap]
+    have avg := bound_rows hs ws (fun p => Q (task p.2) (out p.1 p.2)) (fun _ => True)
+      den (δ * ws.length) (fun i _ => by simpa using (simple large i).bound hard)
+    simpa [hits,Nat.mul_left_comm,Nat.mul_comm,Nat.mul_assoc] using avg
+  · left
+    have h := lift_bound (win := fun _ _ => True) (hs := hs) (den := den) (num := α)
+      ⟨id,fun _ _ => rfl⟩ error (fun _ => by simpa using Nat.le_of_not_gt large)
+    simpa using h
+
+/-- Either marginal bound also bounds joint success. -/
+theorem joint_of_either {R P Y : Type} {runs : List R} {task : R → P} {accept : R → Prop}
+    {out : R → Y} {Q : P → Y → Prop} {a b den : Nat}
+    (h : den * hits runs accept ≤ a * runs.length ∨
+         den * hits runs (fun r => Q (task r) (out r)) ≤ b * runs.length) :
+    Task.Joint runs task accept out Q (max a b) den := by
+  rcases h with h|h
+  · exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => h.1)))
+      (Nat.le_trans h (Nat.mul_le_mul_right _ (Nat.le_max_left _ _)))
+  · exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => h.2)))
+      (Nat.le_trans h (Nat.mul_le_mul_right _ (Nat.le_max_right _ _)))
+
 end Verity.Transfer

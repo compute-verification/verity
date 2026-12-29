@@ -110,4 +110,62 @@ theorem oneBlock {I W O : Type} [Listed I] [Nonempty I] {n : Nat}
     cases i with
     | inl i => exact raw i
     | inr i => exact computed i
+
+theorem Low.relax {I W O : Type} {c k g K a b : Nat} {X : W → I → Bool} {Y : W → O → Bool}
+    (l : Low c k X Y g K) (hc : c ≤ a) (hk : k ≤ b) : Low a b X Y g K := by
+  induction l with
+  | circuit C bs work feed blocks read ok =>
+    refine .circuit C bs work feed ⟨blocks.1,blocks.2.1,?_⟩ read ok
+    intro i hi
+    obtain ⟨x,y,z⟩ := blocks.2.2 i hi
+    exact ⟨Nat.le_trans x hc,Nat.le_trans y hk,z⟩
+  | seq _ _ first last => exact .seq first last
+
+/-- Run groups of gates over common inputs and retain their named
+    outputs. The groups can have different sizes and import costs. -/
+theorem Low.collect {W I J O : Type} [Listed I] [Nonempty I] {c k : Nat}
+    (X : W → I → Bool) (T : W → O → Bool) (js : List J)
+    (N : J → Type) (out : ∀ j, N j → O) (work bits : J → Nat)
+    (all : ∀ o, ∃ j ∈ js, ∃ i, out j i = o) (hc : 1 ≤ c) (hk : 2 ≤ k)
+    (step : ∀ j ∈ js, ∀ U : W → I ⊕ O → Bool, (∀ w i, U w (.inl i) = X w i) →
+      Low c k U (Complexity.joint U (fun w => T w ∘ out j)) (work j) (bits j)) :
+    Low c k X (Complexity.joint X T) (js.map work).sum (js.map bits).sum := by
+  let has (l : List J) (o : O) := ∃ j ∈ l, ∃ i, out j i = o
+  let Y (l : List J) (w : W) := Complexity.joint X
+    (fun w o => if has l o then T w o else X w Classical.ofNonempty) w
+  have run (l : List J) (part : l ⊆ js) :
+      Low c k X (Y l) (l.map work).sum (l.map bits).sum := by
+    induction l with
+    | nil =>
+      let pick : I ⊕ O → Fin 0 ⊕ I :=
+        Sum.elim Sum.inr (fun _ => .inr Classical.ofNonempty)
+      have pass := FullHash.select (make (n := 0) Fin.elim0 Fin.elim0 X Listed.items Listed.all) pick
+      have eq : (fun w => layer Fin.elim0 Fin.elim0 X w ∘ pick) = Y [] := by
+        funext w i
+        cases i <;> simp [Y,has,layer,pick,Complexity.joint]
+      rw [eq] at pass
+      simpa using Low.of_gates hc hk pass
+    | cons j l ih =>
+      let pick : I ⊕ O → (I ⊕ O) ⊕ N j := Sum.elim
+        (fun p => .inl (.inl p))
+        (fun o => if h : ∃ i, out j i = o then .inr h.choose else .inl (.inr o))
+      have h := ih (fun _ hm => part (List.mem_cons_of_mem _ hm))
+      have done := (h.seq (step j (part (by simp)) (Y l) (fun _ _ => rfl))).select pick
+      have eq : (fun w => Complexity.joint (Y l) (fun w => T w ∘ out j) w ∘ pick) =
+          Y (j::l) := by
+        funext w i
+        rcases i with i | o
+        · rfl
+        have split : has (j::l) o ↔ (∃ i, out j i = o) ∨ has l o := by simp [has]
+        by_cases hit : ∃ i, out j i = o
+        · simp [Y,Complexity.joint,pick,hit.choose_spec,split,hit]
+        simp [Y,Complexity.joint,pick,split,hit]
+      rw [eq] at done
+      simpa only [List.map_cons,List.sum_cons,Nat.add_comm] using done
+  have eq : Y js = Complexity.joint X T := by
+    funext w i
+    cases i <;> simp [Y,Complexity.joint,has,all]
+  rw [← eq]
+  exact run _ (fun _ h => h)
+
 end Verity.Transfer
