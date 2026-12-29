@@ -57,10 +57,8 @@ theorem masked_knowledge_sound_at {mPts : ℕ} (Tz : TabZK FlockLevel3.GF128 mPt
     (f : Witness Tz.S.m → W) (hf : ∀ z, Tz.S.Satisfies z → R (f z)) (first : Message)
     (sim : Simulates (runAtWith Verity.Flock.Masked.ops s first) (Accepted s) (maskedTable execArith hs512 Tz)
       (fun outs => (outs.getD 0 dfltOutZC).accepted = true) (openings hs512 Tz)) (reruns : ℕ) (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
-      (fun _ wit => R wit) id (fun prover ω _ => runAtWith Verity.Flock.Masked.ops s first prover ω)
-      (fun _ run => Accepted s run) (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun prover _ ev => Claims.Pr ev ≤ knowledgeError execArith hs512 Tz reruns (sim.strategy prover)) :=
+    RerunKnowledgeAt (runAtWith Verity.Flock.Masked.ops s first) (Accepted s) R reruns fun prover =>
+      knowledgeError execArith hs512 Tz reruns (sim.strategy prover) :=
   knowledge_sound_masked_code execArith execArith_correct hs512 Tz R f hf _ _ sim reruns hK
 
 open Classical in
