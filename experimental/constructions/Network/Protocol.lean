@@ -49,7 +49,7 @@ structure Entry where
   session : S.Word
   start : Nat
 
-/-- What is fixed before any message: the attester's entries in order of their starts, the period's
+/-- A Lean parameter no message carries: the attester's entries in order of their starts, the period's
     first window and how many it has, the schedule's digest, and the units of a window's audit. -/
 structure Params where
   entries : List (Entry S)

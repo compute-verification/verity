@@ -16,8 +16,9 @@ span check (a development composite reads it for the wipe's count; the period do
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before any message: `Params`, the attester's keys, each with its session and first window, the
-  period's windows, the schedule's digest, the units of a window's audit.
+* Before any message: `Params`, a Lean parameter no message carries: the attester's keys, each with its
+  session and first window, the period's windows, the schedule's digest, the units of a window's audit.
+  The declaration is neither this nor the graph's input: it is the prover's first message.
 * Before the declaration: the report, which the attester sends having read no message: for each window
   a certificate of each of the link's three records, and the signed heads of the ingress and egress rows.
 * Before the audits' coins: the report and the declaration. The check does not read these coins.
