@@ -199,66 +199,6 @@ open Claims FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge CoinLa
 
 attribute [local irreducible] Composed.treeEquiv
 
-/-- **A `--zk` table's rep `r` pads column and salt at tree position `p`**, read from cell `j`: the codes of `h ‖ pad_h`
-and `μ ‖ pad_μ` at `X = p + 1` and the tape's pads salt `p` fitted to 192 bytes (`exeOf_pads`' leaf's parts), at every
-coin vector. -/
-theorem padsColumn_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st)
-    (t : Fin Claims.Flock.zkTableCap → ExeCell) (μ : ℕ → ℕ → _root_.Flock.F128) (j : Fin Claims.Flock.zkTableCap)
-    (c : Composed.CoinsZK (tabOf P z).Rest)
-    (w : Model.Witness (tabOf P z).S.m) (r : Fin 2)
-    (p : Fin ((tabOf P z).z.nQ + (tabOf P z).z.nPU)) :
-    (((tabOf P z).T c).colPAt w (cellRead P z (t j)).1 r p).1 =
-        fOf (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf { exeTape t with mask := μ } j.val r.val
-            (_root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0)).h ++
-          (FlockComplete.padsOf { exeTape t with mask := μ } j.val r.val
-            (_root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0)).padH) p.val) ∧
-      (((tabOf P z).T c).colPAt w (cellRead P z (t j)).1 r p).2 =
-        fOf (_root_.Flock.Zk.codeAt ((FlockComplete.padsOf { exeTape t with mask := μ } j.val r.val
-            (_root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0)).mu ++
-          (FlockComplete.padsOf { exeTape t with mask := μ } j.val r.val
-            (_root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0)).padMu) p.val) ∧
-      ZkView.saltBytes ((cellRead P z (t j)).2.1 (.inr (.inl (r, p)))) =
-        FlockComplete.fitBytes 192 (({ exeTape t with mask := μ } : FlockComplete.TapeZk).innerSalt j.val r.val p.val) := by
-  obtain ⟨hsz, hf, hfm, hg, hgm⟩ := pads_base z t j.isLt r c
-  have hz := fits_zkTab P z
-  have hpl : Composed.padLenOf z.table st = (tabOf P z).z.nE + 4 := by
-    show _ = _ - 4 + 4
-    simp only [Composed.padLenOf, _root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-    omega
-  set T : FlockComplete.TapeZk := { exeTape t with mask := μ } with hT
-  set L := _root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.sch.k0 with hLy
-  set B : ZkView.Base (tabOf P z).z (tabOf P z).Hi := (cellRead P z (t j)).1 with hB
-  set pd := FlockComplete.padsOf T j.val r.val L with hpd
-  replace hsz : (pd.h ++ pd.padH).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad := hsz
-  have hszm : (pd.mu ++ pd.padMu).size = (tabOf P z).z.nE + 4 + (tabOf P z).z.nPad := by
-    rw [← hsz, Array.size_append, Array.size_append, hpd, FlockComplete.padsOf_size]
-    simp [FlockComplete.padsOf]
-  have h1 : (((tabOf P z).T c).colPAt w B r p).1 =
-      fOf (_root_.Flock.Zk.codeAt (pd.h ++ pd.padH) p.val) := by
-    rw [colPAt_any, ZkExec.fOf_codeAt _ p.val _ hsz]
-    exact Composed.sum_padCode hpl (pd.h ++ pd.padH) (ZkLink.innerPt p.val) _ _ (fun i => (hf i).trans (by
-      rcases i with k | i
-      · rfl
-      · fin_cases i <;> rfl)) hg
-  have h2 : (((tabOf P z).T c).colPAt w B r p).2 =
-      fOf (_root_.Flock.Zk.codeAt (pd.mu ++ pd.padMu) p.val) := by
-    rw [colPAt_any, ZkExec.fOf_codeAt _ p.val _ hszm]
-    exact Composed.sum_padCode hpl (pd.mu ++ pd.padMu) (ZkLink.innerPt p.val) _ _ hfm hgm
-  have hp : p.val < _root_.Flock.Zk.Q + 2 ^ 64 := by
-    have h1 := p.isLt
-    have h2 : (tabOf P z).z.nQ ≤ _root_.Flock.Zk.Q := hz.nQ
-    have h3 : (tabOf P z).z.nPU ≤ 2 ^ 64 := hz.nPU
-    omega
-  have hs : ZkView.saltBytes ((cellRead P z (t j)).2.1 (.inr (.inl (r, p)))) =
-      FlockComplete.fitBytes 192 (T.innerSalt j.val r.val p.val) := by
-    show ZkView.saltBytes ((t j).2.1.2.1 r (Fin.castLE (Nat.add_le_add hz.nQ hz.nPU) p)) =
-      FlockComplete.fitBytes 192 (fAt ByteArray.empty (fun r => fAt ByteArray.empty
-        (fun p => ZkView.saltBytes ((cellAt t j.val).2.1.2.1 r p)) p.val) r.val)
-    rw [cellAt_lt t j.isLt, fAt_lt _ _ r.isLt, fitBytes_of_size (by rw [fAt_lt _ _ hp]; exact saltBytes_size _),
-      fAt_lt _ _ hp]
-    rfl
-  exact ⟨h1, h2, hs⟩
-
 /-- **Table `j`'s rep `r` pads column and salt at tree position `p`** at the executable's layout: the codes of
 `h ‖ pad_h` and `μ ‖ pad_μ` at `X = p + 1` and the tape's pads salt `p` fitted to 192 bytes (`exeOf_pads`' leaf's
 parts), at every coin vector. -/
