@@ -33,6 +33,7 @@ open _root_.Pouw.PearlC _root_.Pouw.Fp8Atom _root_.Pouw.PearlPlus.Bridge
 open _root_.Pouw.PearlPlus.Bridge.SemSim _root_.Pouw.PearlPlus.Bridge.WordsSim
 open _root_.Pouw.PearlC.PeelExact _root_.Pouw.PearlC.PeelExactP _root_.Pouw.PearlC.PeelExactProofs
 open _root_.Constructions.PearlPlus (Operands Useful)
+open _root_.Constructions
 open Matrix
 
 /-- A finite FP32 word's value. -/
@@ -174,29 +175,26 @@ theorem checked_peel {salt rootB : ByteArray} {wn : FixedNoise} {index k : ℕ} 
     fun t ht => hac t (by omega)
   have codeB : ∀ t (ht : t < k), (b.codes[j]!)[t]! = (rowCodes k b.codes[j]! 0 ⟨t, ht⟩).val :=
     fun t ht => hbc t (by omega)
-  have colA : ∀ q : Fin 32, ∀ t (ht : t < k), (wn.faCols[q.val]!)[t]! = ((basisCodes k wn.fa)ᵀ q ⟨t, ht⟩).val := by
+  have col : ∀ q : Fin 32, ∀ t (ht : t < k), (wn.faCols[q.val]!)[t]! = ((basisCodes k wn.fa)ᵀ q ⟨t, ht⟩).val ∧
+      (wn.fbCols[q.val]!)[t]! = ((basisCodes k wn.fb)ᵀ q ⟨t, ht⟩).val := by
     intro q t ht
-    rw [((hcolF q.val q.isLt).2.2 t ht).1]
+    rw [((hcolF q.val q.isLt).2.2 t ht).1, ((hcolF q.val q.isLt).2.2 t ht).2]
     simp only [basisCodes, transpose_apply]
-    rw [(hF t ht q).1, TileCircuit.code_val]
-  have colB : ∀ q : Fin 32, ∀ t (ht : t < k), (wn.fbCols[q.val]!)[t]! = ((basisCodes k wn.fb)ᵀ q ⟨t, ht⟩).val := by
-    intro q t ht
-    rw [((hcolF q.val q.isLt).2.2 t ht).2]
-    simp only [basisCodes, transpose_apply]
-    rw [(hF t ht q).2, TileCircuit.code_val]
+    rw [(hF t ht q).1, (hF t ht q).2, TileCircuit.code_val, TileCircuit.code_val]
+    exact ⟨rfl, rfl⟩
   have hC := chain_ok hadd hka hkb codeA codeB hcxy
   have hG : ∀ p q : Fin 32, chainWordP? hopperE4m3K32 4
       (rowAtoms ((basisCodes k wn.fb)ᵀ p) ((basisCodes k wn.fa)ᵀ q)) = some ((wn.gram[p.val]!)[q.val]!) := fun p q =>
-    chain_ok hadd (hcolF p.val p.isLt).2.1 (hcolF q.val q.isLt).1 (colB p) (colA q) (hgram p.val p.isLt q.val q.isLt)
+    chain_ok hadd (hcolF p.val p.isLt).2.1 (hcolF q.val q.isLt).1 (fun t ht => (col p t ht).2) (fun t ht => (col q t ht).1) (hgram p.val p.isLt q.val q.isLt)
   obtain ⟨-, hpaS, af, haf, hpa⟩ := peelARow wn a pas i (fun q => TileCircuit.code (a.ep[i]!)[q.val]!) hpas hase hi' hfbC
     haes (fun q => (hae q.val q.isLt).1) (fun q => (hae q.val q.isLt).2)
   obtain ⟨hpbN, hpbS, bf, hbf, hpb⟩ := peelBRow wn b pbs j (fun q => TileCircuit.code (b.ep[j]!)[q.val]!)
     (fun p q => (wn.gram[p.val]!)[q.val]!) hpbs hbse hj' hbes (fun q => (hbe q.val q.isLt).1)
     (fun q => (hbe q.val q.isLt).2) (fun p q => ⟨rfl, WholeCircuit.chainWordP?_lt (hG p q), chainWordP?_wordQ (hG p q)⟩)
   have hAF : ∀ q : Fin 32, chainWordP? hopperE4m3K32 4 (rowAtoms (rowCodes k a.codes[i]! 0) ((basisCodes k wn.fb)ᵀ q)) =
-      some (af q) := fun q => chain_ok hadd hka (hcolF q.val q.isLt).2.1 codeA (colB q) (haf q)
+      some (af q) := fun q => chain_ok hadd hka (hcolF q.val q.isLt).2.1 codeA (fun t ht => (col q t ht).2) (haf q)
   have hBF : ∀ q : Fin 32, chainWordP? hopperE4m3K32 4 (rowAtoms (rowCodes k b.codes[j]! 0) ((basisCodes k wn.fa)ᵀ q)) =
-      some (bf q) := fun q => chain_ok hadd hkb (hcolF q.val q.isLt).1 codeB (colA q) (hbf q)
+      some (bf q) := fun q => chain_ok hadd hkb (hcolF q.val q.isLt).1 codeB (fun t ht => (col q t ht).1) (hbf q)
   obtain ⟨-, huA⟩ := mapM_ok hu
   have hux := huA i (by rw [Array.size_range]; omega)
   rw [range_get! (show i < c.size by omega)] at hux
@@ -272,7 +270,7 @@ def Near (salt : ℕ) (x : Operands) (T : Ops × Checked) (y z : ℕ → ℕ →
     OnRange salt x T i j → |y i j - z i j| ≤ cellBound salt x T i j
 
 /-- Where the deployed product is defined, each of the check's steps is. -/
-theorem product_some {width t salt rootB : ℕ} {shape : List ℕ} {g : _root_.Constructions.PearlPlus.Tile}
+theorem product_some {width t salt rootB : ℕ} {shape : List ℕ} {g : PearlPlus.Tile}
     {a b : List (List ℕ)} {T : Ops × Checked} (h : (deployed width t).product salt rootB shape g a b = some T) :
     ∃ s r den n root wn, recordOf shape = some (s, r, den) ∧ operandOfWord rootB = some (n, root) ∧
       fixedNoise (uncode salt) root r.matmul.k = .ok wn ∧
