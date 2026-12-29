@@ -52,7 +52,7 @@ theorem verdict_one (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
       enc S.width [S.close (decs (widthAt S) [word S.width (ω 0), r, word S.width (ω 1), word S.coinWidth (ω 2), o])]])] := by
   have len : ∀ w n, (word w n).length = w := by simp [word]
   have ks : kinds 1 = [.coin, .prover, .coin, .coin, .prover, .close] := by decide
-  simp only [verdict, outcome, outcomeOf, graph, one, ks, moves, List.map_cons, List.map_nil, List.cons_append, List.nil_append, chain,
+  simp only [verdict, outcome, graph, one, ks, moves, List.map_cons, List.map_nil, List.cons_append, List.nil_append, chain,
     Strategy.play, interactFlow, Verity.Dataflow.step, Verity.Dataflow.foldM, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Kind.action, Action.test, Action.respond, widthAt, coinNo,
