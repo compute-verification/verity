@@ -162,7 +162,7 @@ theorem runs_satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (dec
     ⟨limit,by decide,by decide,unique,Nat.le_trans (Nat.pow_le_pow_right (by decide) (by decide)) whole,
       injective_clean _ (fun _ _ same => same) _ _ _,by decide,by decide,by decide,by decide,by decide⟩,
     zeros_setup 2 16 0 0,⟨(fun _ => ⟨0,Nat.two_pow_pos 16⟩,[0,0]),?_,?_⟩,by decide,by decide⟩
-  · exact List.mem_flatMap.mpr ⟨_,mem_tables _ _ _,List.mem_map.mpr ⟨_,(mem_seqs _).mpr ⟨rfl,fun _ _ => List.mem_finRange _⟩,rfl⟩⟩
+  · exact mem_pairs.mpr ⟨mem_tables _ _ _,(mem_seqs _).mpr ⟨rfl,fun _ _ => List.mem_finRange _⟩⟩
   · refine (joins _ _ 0 (fun _ _ _ => (0,0)) _ (by decide) (by decide) (by decide) (by decide) 0 _ (by decide) rfl).mpr ?_
     simp only [accepts,Bool.and_eq_true]
     refine ⟨⟨zeros_setup 2 16 0 0 _,by simp [probes,length_steps]; rfl⟩,(probes_pass _ _ _ _ _ _).mpr fun x _ => cutter_tested _ 8 16 64 1 x.2⟩

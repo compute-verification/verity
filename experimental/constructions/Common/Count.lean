@@ -71,20 +71,26 @@ theorem sum_two (E : A → Prop) (f : A → Nat) (X Y : Nat) : ∀ l : List A,
     · rw [yes a List.mem_cons_self h]; simp [hits,h,Nat.add_mul]; omega
     · rw [no a List.mem_cons_self h]; simp [hits,h,Nat.add_mul]; omega
 
+/-- The members of a sequence, counted once each, are at most its length. -/
+theorem count_mem_le [DecidableEq A] (l : List A) (nodup : l.Nodup) (C : List A) :
+    l.countP (fun a => decide (a ∈ C)) ≤ C.length := by
+  rw [List.countP_eq_length_filter]
+  exact List.Nodup.length_le_of_subset (nodup.filter _) fun a h => by simpa using (List.mem_filter.mp h).2
+
 /-! Products. -/
 
-/-- A count over a family of lists, each with at most c. -/
-theorem count_flatMap (f : A → List C) (p : C → Bool) (c : Nat) : ∀ xs : List A,
-    (∀ a ∈ xs, (f a).countP p ≤ c) → (xs.flatMap f).countP p ≤ xs.length * c
+/-- A count over a family of lists, each with a share at most c/D. -/
+theorem share_flatMap (f : A → List C) (p : C → Bool) {c D : Nat} : ∀ xs : List A,
+    (∀ a ∈ xs, (f a).countP p * D ≤ c) → (xs.flatMap f).countP p * D ≤ xs.length * c
   | [], _ => by simp
   | a :: xs, each => by
     have := each a List.mem_cons_self
-    have := count_flatMap f p c xs fun a m => each a (List.mem_cons_of_mem _ m)
-    simp only [List.flatMap_cons,List.countP_append,List.length_cons,Nat.succ_mul]
-    omega
+    have := share_flatMap f p xs fun a m => each a (List.mem_cons_of_mem _ m)
+    simp only [List.flatMap_cons,List.countP_append,List.length_cons,Nat.succ_mul,Nat.add_mul]; omega
 
 theorem hits_flatMap (f : A → List C) (E : C → Prop) (c : Nat) (xs : List A) (each : ∀ a ∈ xs, hits (f a) E ≤ c) :
-    hits (xs.flatMap f) E ≤ xs.length * c := count_flatMap f _ c xs each
+    hits (xs.flatMap f) E ≤ xs.length * c := by
+  simpa [hits] using share_flatMap f _ (D := 1) xs (by simpa [hits] using each)
 
 /-- **A few rows count in full**: the rows in q at most their whole length, each other row at most c. -/
 theorem count_split (f : A → B → C) (p : C → Bool) (q : A → Bool) (ys : List B) (c : Nat) : ∀ xs : List A,
@@ -109,19 +115,12 @@ theorem hits_swap (f : A → B → List C) (E : C → Prop) (xs : List A) (ys : 
     hits (xs.flatMap fun a => ys.flatMap (f a)) E = hits (ys.flatMap fun b => xs.flatMap fun a => f a b) E :=
   count_swap f _ xs ys
 
-/-- A count over columns, each with at most c. -/
-theorem count_cols (f : A → B → C) (p : C → Bool) (xs : List A) (c : Nat) (ys : List B)
-    (each : ∀ b ∈ ys, xs.countP (fun a => p (f a b)) ≤ c) :
-    (xs.flatMap fun a => ys.map (f a)).countP p ≤ ys.length * c := by
-  simp only [List.map_eq_flatMap]
-  rw [count_swap (fun a b => [f a b])]
-  refine count_flatMap _ p c ys fun b m => ?_
-  rw [← List.map_eq_flatMap,List.countP_map]
-  exact each b m
-
 /-! Every pair of two lists is Core's `product`, of length `product_size`. The two lemmas after are of a function of
     every pair, `product` at `Prod.mk`. -/
 export Verity.Learning (product product_size)
+
+theorem mem_pairs {xs : List A} {ys : List B} {w : A × B} : w ∈ product xs ys ↔ w.1 ∈ xs ∧ w.2 ∈ ys := by
+  obtain ⟨a,b⟩ := w; simp [product]
 
 theorem length_product (f : A → B → C) (ys : List B) (xs : List A) :
     (xs.flatMap fun a => ys.map (f a)).length = xs.length * ys.length := by

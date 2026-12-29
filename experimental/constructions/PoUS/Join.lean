@@ -236,12 +236,10 @@ theorem accepted_le (Sch : Scheme Nat) (decode : Memory n q → Nat → Nat → 
       (worlds.map fun M => audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M Sch.probes []).sum := by
   rw [sum_audits]
   refine hits.mono_mem _ fun w mem ok => ?_
-  obtain ⟨M,_,l,ml,rfl⟩ : ∃ M ∈ worlds, ∃ l ∈ seqs (List.finRange n) Sch.probes, (M,l) = w := by
-    simpa [runs, product] using mem
-  have ok := (joins { Sch with decode := decode M } D salt clock M pos addresses wordsFit saltFits c l declared
-    ((mem_seqs _).mp ml).1).mp ok
+  have ok := (joins { Sch with decode := decode w.1 } D salt clock w.1 pos addresses wordsFit saltFits c w.2 declared
+    ((mem_seqs _).mp (mem_pairs.mp mem).2).1).mp ok
   simp only [accepts,Bool.and_eq_true] at ok
-  exact (probes_pass { Sch with decode := decode M } D clock M l []).mp ok.2
+  exact (probes_pass { Sch with decode := decode w.1 } D clock w.1 w.2 []).mp ok.2
 
 /-- **The headline.** COUNT over runs of Core's graph against the prover the devices induce: a family of
     memories, each once, and every sequence of the attester's addresses, each uniform. The accepted runs

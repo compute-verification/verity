@@ -254,7 +254,8 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     V.Survives P zs.length w.1.1 (S.table P w.1.2) (S.addresses P w.2)) ?_)) ?_
   · intro ⟨⟨z,s⟩,r⟩ mem ⟨⟨ok,⟨f,pub,large⟩,keeps⟩,honest⟩
     have sees := count _ mem
-    obtain ⟨⟨-,ms⟩,mr⟩ : (z ∈ zs ∧ s ∈ secrets) ∧ r ∈ coins := by simpa [product] using mem
+    obtain ⟨m,mr⟩ := mem_pairs.mp mem
+    have ms := (mem_pairs.mp m).2
     obtain ⟨counted,ratio,k,sampled,n,hn,rfl⟩ := published_certified pub
     have hn := (reported_count _ _ _ _ _ ok counted sees.2).symm.trans hn
     cases hn

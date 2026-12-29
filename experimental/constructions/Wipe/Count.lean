@@ -47,8 +47,8 @@ theorem sampling (xs : List Nat) (nodup : xs.Nodup) (g : Nat) (k : Nat) (H : Lis
     (few : ∀ h, (H h).length ≤ g) :
     hits (seqs xs k) (fun c => ∀ (j i : Nat), c[j]? = some i → i ∈ H (c.take j)) ≤ g^k := by
   refine (hits_good_after xs 0 g k (fun h i => i ∈ H h) fun h => ⟨Nat.zero_le _,Nat.le_trans ?_ (few h)⟩).2
-  rw [hits.count xs (fun i => decide (i ∈ H h)) fun i => by simp,List.countP_eq_length_filter]
-  exact (nodup.sublist List.filter_sublist).length_le_of_subset fun i m => by simpa using (List.mem_filter.mp m).2
+  rw [hits.count xs (fun i => decide (i ∈ H h)) fun i => by simp]
+  exact count_mem_le xs nodup _
 
 variable {Z K : Type} (V : Device Z K)
 

@@ -238,7 +238,8 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
     · rw [same_unless_found d x.2 (hidden x.2) x.1.1 _ t no] at ok
       simp [ok]
     · simp
-  · refine count_cols _ _ _ _ _ fun ρ _ => ?_
+  · refine Nat.le_trans (Nat.le_of_eq (Nat.mul_one _).symm) (share_cols _ _ _ (D := 1) _ fun ρ _ => ?_)
+    rw [Nat.mul_one]
     have := called family unique held (fun E c => if c.2 = E c.1 then 1 else 0) (fun k i bits => ask k i (values d ρ (ask k i) bits))
       (fun k i bits => out k i (values d ρ (ask k i) bits)) t e
     simpa only [values_adaptive] using this
