@@ -30,8 +30,8 @@ Idealized: the deployed sample within η of uniform at every total σ's tickets 
 theorem deployed_sound (width : ℕ) {P : Params} {select : Rounds.Message → Option Declaration}
     (saltBits sampleBits : ℕ) (σ : Rounds.Execution.Strategy) (d : Rounds.Message) (C1 sources : List Rounds.Message)
     (η : ℕ) (num : ℕ → ℕ) (den cap : ℕ)
-    (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (_root_.Constructions.PearlPlus.dec width ticket) = some T →
-      Within (fun c2 => (deployed width P.draws).sample (_root_.Constructions.PearlPlus.unword c2) T.words
+    (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (_root_.Constructions.Common.dec width ticket) = some T →
+      Within (fun c2 => (deployed width P.draws).sample (_root_.Constructions.Common.unword c2) T.words
         (total (deployed width P.draws) T)) P.draws sources (total (deployed width P.draws) T) η)
     (small : ∀ x, num x ≤ den → miss den (num x) P.draws x ≤ cap) :
     hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
@@ -44,8 +44,8 @@ theorem deployed_sound (width : ℕ) {P : Params} {select : Rounds.Message → O
       (checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c) (ticketOf (declaredRoots w) r.passes).words
           (code r.decoded.source) (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
         r.CoinBreak k ∨
-        (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-        ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots :=
+        (saltBreak k r.passes).isSome = true ∨
+        (foldBreak r.passes).isSome = true :=
   ⟨_root_.Constructions.PearlPlus.headline saltBits sampleBits C1 P.draws η num den cap within small,
     fun r _ _ hc hk _ hw version hW => refines_declared width r hc hk hw version hW⟩
 
