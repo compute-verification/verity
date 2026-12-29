@@ -4,9 +4,9 @@ import Proofs.Flock.Recursive.Witness
 import evidence.Reference.Flock.Session
 
 /-!
-# What the masked executable's setup and decision accept
+# What the masked executable's setup and verifier accept
 
-`maskedTable_of_setup`: masked setup gives the deployed masked table. `decisionIsZkVerify`: the masked decision accepts
+`maskedTable_of_setup`: masked setup gives the deployed masked table. `masked_verify`: the masked verifier accepts
 only where `Zk.verify` does.
 -/
 
@@ -59,12 +59,5 @@ theorem masked_verify {text : String} {proofs : Array ByteArray}
     _root_.Flock.Zk.verify spec #[Setup.ofCircuit t] text proofs = .ok () := by
   unfold Verity.Flock.Masked.verify at h
   exact verifyWith_ok h hs
-
-/-- The masked decision accepts only where `Zk.verify` does. -/
-theorem decisionIsZkVerify : Plan.DecisionIsZkVerify := by
-  intro p sample bound s hs ms hd
-  obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops hs
-  obtain ⟨m, text, hb, hw, hv⟩ := decisionWith_verify Verity.Flock.Masked.ops hd
-  exact ⟨t, m, text, hsu, hb, hw, masked_verify hsu hv⟩
 
 end FlockArgument.Masked

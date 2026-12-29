@@ -148,17 +148,6 @@ theorem bytesOf_get {get : ℕ → Option Rounds.Message} {n : ℕ} {messages : 
   obtain ⟨msg, hg, hb⟩ := get_bytes arrived whole hi h1
   simp [bytesOf, hg, hb]
 
-/-- `decision` accepts only if `Plain.verify` accepts the record written from the messages' bytes, with the proof files
-the two frames decode to. -/
-theorem decision_verify {messages : List Message} (h : (decision s messages).isOk = true) :
-    ∃ m text, bytes messages = some m ∧
-      record s m.toArray (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty) (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) =
-        .ok text ∧
-      Verity.Flock.Plain.verify s.profile s.sample text
-        (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty) (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok () := by
-  rw [decision_eq] at h
-  exact decisionWith_verify Verity.Flock.Plain.ops h
-
 /-- `Plain.verify` accepts only if `Flock.verify` accepts the setup's statement. -/
 theorem plain_verify {text : String} {proofs : Array ByteArray} (sc : Scope s t sch m k0 l₀ l₁ rest ext)
     (h : Verity.Flock.Plain.verify s.profile s.sample text proofs = .ok ()) :
@@ -168,14 +157,15 @@ theorem plain_verify {text : String} {proofs : Array ByteArray} (sc : Scope s t 
 
 variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) {prover : Rounds.Reply Ask} {first : Rounds.Message} {ω : Live s}
 
-/-- If Core's run is accepted, `Flock.verify` accepts the outcome of the prover's play of the live table at the run's
-coins. -/
-theorem accepts_verified (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : RecordReads dg s w) (hacc : accepts s prover first ω) :
-    Verified s t (Draws.out _ _ (draws dg prover s w first) ω) := by
-  obtain ⟨h, messages, arrived, ok, hout⟩ := accepts_out dg w sc.points sc.width hacc
-  obtain ⟨m, text, whole, written, verified⟩ := decision_verify ok
-  have hv := plain_verify sc verified
-  obtain ⟨sess, -, -, hsess, -⟩ := verify_one_ok hv
+/-- **If Core's run of a mode is accepted**, the mode's verifier accepts a record, with the proof files of the outcome of
+the prover's play of the live table at the run's coins, and what the record decodes to holds that outcome. -/
+theorem accepted_record (o : Ops) (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
+    (hread : RecordReads dg s w) (hacc : Accepted s (runAtWith o s first prover ω)) :
+    ∃ text, o.verify s.profile s.sample text (Draws.out _ _ (draws dg prover s w first) ω).proofs = .ok () ∧
+      ∀ sess, Flock.Record.decode s.spec text = .ok sess →
+        Recorded s.spec sess (Draws.out _ _ (draws dg prover s w first) ω) := by
+  obtain ⟨_, messages, arrived, ok, hout⟩ := acceptsWith_out dg w o hp hw hacc
+  obtain ⟨m, text, whole, written, hv⟩ := decisionWith_verify o ok
   have hlen := turns_length (s := s)
   have hplace : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
     simp [Schedule.place, rounds]
@@ -184,7 +174,16 @@ theorem accepts_verified (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : R
     show 5 + 2 * (rounds s).length + 1 = 6 + 2 * (rounds s).length by omega,
     bytesOf_get arrived whole (by omega) (by omega)] at written hv
   rw [hout]
-  exact ⟨text, sess, hsess, hread _ messages m _ text sess arrived whole written hsess, hv⟩
+  exact ⟨text, hv, fun sess hsess => hread _ messages m _ text sess arrived whole written hsess⟩
+
+/-- If Core's run is accepted, `Flock.verify` accepts the outcome of the prover's play of the live table at the run's
+coins. -/
+theorem accepts_verified (sc : Scope s t sch m k0 l₀ l₁ rest ext) (hread : RecordReads dg s w) (hacc : accepts s prover first ω) :
+    Verified s t (Draws.out _ _ (draws dg prover s w first) ω) := by
+  obtain ⟨text, hv, holds⟩ := accepted_record dg w Verity.Flock.Plain.ops sc.points sc.width hread hacc
+  have hv := plain_verify sc hv
+  obtain ⟨sess, -, -, hsess, -⟩ := verify_one_ok hv
+  exact ⟨text, sess, hsess, holds sess hsess, hv⟩
 
 /-- The shape of one repetition's proof file. -/
 def Scope.shape (sc : Scope s t sch m k0 l₀ l₁ rest ext) : Flock.Shape :=
