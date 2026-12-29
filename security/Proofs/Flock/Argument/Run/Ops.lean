@@ -14,6 +14,14 @@ open Verity Verity.Flock.Argument FlockSoundness.Refine
 open _root_.Flock (SessionSpec Stmt V Setup)
 open Rounds (Message)
 
+/-- **A setup's accept returns one statement**: what holds of some statement the setup returns holds of `t`, the one
+it returned. A theorem about a setting names its statement under `∃`; this reads it as the `t` at hand. -/
+theorem at_statement {setup : V (SessionSpec × Stmt)} {spec : SessionSpec} {t : Stmt} {P : Stmt → Prop}
+    (h : setup = .ok (spec, t)) (hP : ∃ t', setup = .ok (spec, t') ∧ P t') : P t := by
+  obtain ⟨t', h', hP⟩ := hP
+  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (h'.symm.trans h))).2
+  exact hP
+
 /-- A setting holds the setup's accept on the profile and sample it was built from; its plan is the coins of one
 repetition's rounds, the rounds that draw none dropped. -/
 theorem settingWith_ok (o : Verity.Flock.Argument.Ops) {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}

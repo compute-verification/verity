@@ -45,12 +45,11 @@ theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : �
         ∀ first : Message, first.length = 8 * 320 - 1 →
           RunComplete s (Traced t) (honestReply sha512 s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128)) := by
   obtain ⟨t, hs, hB⟩ := built_of_setting h hT hc hserved.written.sample.good
-  obtain ⟨t', -, hs', -, hp, hw⟩ := setting_schedule h
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs))).2
+  obtain ⟨-, -, -, -, hp, hw⟩ := setting_schedule h
   have hp2 : s.schedule.points = 2 := hp.trans (plain_linkLayout hT.hidden hT.hm96 hc hs).2.1
-  refine ⟨t', hs, fun ha hfit first hfirst => ?_⟩
+  refine ⟨t, hs, fun ha hfit first hfirst => ?_⟩
   have B := hB ha
-  refine RunComplete.of_refused (outerOne s t') (pr_outerOne_le s t') fun z hz x ω hω => ?_
+  refine RunComplete.of_refused (outerOne s t) (pr_outerOne_le s t) fun z hz x ω hω => ?_
   have hran := session_ran B hfit hz x ω
   refine (accepts_honest_verify hp2 hw hfirst hran).2 ?_
   obtain ⟨text, hrec, hk⟩ := kernel_accepts B hserved hz x hfirst hω
