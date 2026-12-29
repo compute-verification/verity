@@ -2,6 +2,7 @@ import constructions.FlockTyped.Lincheck
 import constructions.FlockTyped.Zerocheck
 import constructions.FlockTyped.Sumcheck
 import constructions.FlockTyped.Loop
+import constructions.FlockTyped.Masked
 
 /-! # Flock's two sumchecks as ordinary functions
 
