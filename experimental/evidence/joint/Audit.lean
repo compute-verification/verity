@@ -35,15 +35,15 @@ structure Selection where
   digest : ByteArray
 
 def select (p : Public) (root : Root) (coins : First) : Option Selection := do
-  guard (bytesOfBits root == bytesOfBits p.root && p.body.size == 96*128)
-  let heads ← SPOT.subset 32 24 (bytesOfBits coins)
+  guard (Bits.toBytes root == Bits.toBytes p.root && p.body.size == 96*128)
+  let heads ← SPOT.subset 32 24 (Bits.toBytes coins)
   let rows := heads.foldl (fun b h => b ++ p.body.extract (384*h) (384*(h+1))) ByteArray.empty
-  return ⟨p.body,heads,hash (bytesOfBits root ++ rows)⟩
+  return ⟨p.body,heads,hash (Bits.toBytes root ++ rows)⟩
 
 def request (selected : Option Selection) (digest : Root) (coins : Second) : Option Claim := do
   let s ← selected
-  guard (s.digest == bytesOfBits digest)
-  let indices ← SPOT.subset 24 16 (bytesOfBits coins)
+  guard (s.digest == Bits.toBytes digest)
+  let indices ← SPOT.subset 24 16 (Bits.toBytes coins)
   let ids ← indices.mapM fun j => do
     let h ← s.heads[j]?
     if lt : h < 32 then some (⟨h,lt⟩ : Fin 32) else none
@@ -89,7 +89,7 @@ def sample {I : Exchange.Inputs} (p : Public) (root : I Exchange.prover → Root
   let d ← Exchange.publish (pure fun x => .pure (root x))
   let choose := fun r first mid second => do
     let claim ← request (select p r first) mid second
-    let seed := hash ("memory".toUTF8 ++ bytesOfBits second ++ bytesOfBits r)
+    let seed := hash ("memory".toUTF8 ++ Bits.toBytes second ++ Bits.toBytes r)
     return (⟨claim, ← (bits 64 seed).toOption, ⟨first,mid,second⟩⟩ : Sample)
   Exchange.spot Exchange.prover (8*firstWidth) (8*secondWidth) (pure fun c x => .pure (digest c x)) (choose <$> d)
 
@@ -108,7 +108,7 @@ def memory (position : Bool) (result : Exchange.Expr (Option Sample)) :
     Exchange.Script (Input W) Unit := do
   let seed ← Exchange.message? Exchange.verifier [Exchange.memoryAttester]
     ((fun r _ => r.map Sample.seed) <$> result)
-  let idx := (fun s r => (Store.index r (bytesOfBits s)).toOption) <$> seed
+  let idx := (fun s r => (Store.index r (Bits.toBytes s)).toOption) <$> seed
   P2Store.protocol (·.storage) id idx ((fun s _ => s) <$> seed) position
 
 /-- Both products use the same right operand. The order is fixed by the circuit. -/

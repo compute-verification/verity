@@ -76,7 +76,7 @@ theorem coinRead_ofFn (mPts n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
     exact ⟨_, rfl⟩
   have hsz : B.size = 16 * n := by
     obtain ⟨-, rfl⟩ := toBytes_eq hB
-    rw [bytesOfBits_size, List.length_ofFn]
+    rw [Bits.toBytes_size, List.length_ofFn]
     omega
   have hi : 16 * i.val + 16 ≤ B.size := by have := i.isLt; omega
   have hb : bytesOf (some (List.ofFn c)) = B := by simp [bytesOf, hB]
@@ -94,7 +94,7 @@ theorem coinRead_past (n : ℕ) (c : Fin (128 * n) → Bool) {i : ℕ} (hi : n �
     | none => simp [hB]
     | some B =>
       obtain ⟨-, rfl⟩ := toBytes_eq hB
-      simp only [Option.bind_some, hB, Option.getD_some, bytesOfBits_size, List.length_ofFn]
+      simp only [Option.bind_some, hB, Option.getD_some, Bits.toBytes_size, List.length_ofFn]
       omega
   unfold coinRead FlockComplete.coinOf
   show (⟨u64OfLE (bytesOf _) _, u64OfLE (bytesOf _) _⟩ : F128) = 0

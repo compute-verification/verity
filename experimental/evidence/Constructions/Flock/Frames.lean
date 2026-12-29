@@ -24,7 +24,7 @@ def encodeProof (bound : Nat) (table : String) (rep : Nat) (proof : ByteArray) :
 def decodeProof (bound : Nat) (table : String) (rep : Nat) (msg : Bits (8 * bound)) :
     Except String ByteArray := do
   let some tag := header table rep | throw "invalid stream"
-  let frame := bytesOfBits msg
+  let frame := Bits.toBytes msg
   if frame.extract 0 tag.size != tag then throw "incorrect stream"
   let start := tag.size + 4
   if start > frame.size then throw "missing length"

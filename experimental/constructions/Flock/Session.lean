@@ -180,7 +180,7 @@ def decisionWith (o : Ops) (s : Setting) (messages : List Rounds.Message) : V Un
   let b := m.getD (s.schedule.place 2 0 + 1) .empty
   if h : 8*a.size = 8*s.schedule.bound ∧ 8*b.size = 8*s.schedule.bound then
     let frames : Bits (8*s.schedule.bound) × Bits (8*s.schedule.bound) :=
-      (bitsOfBytes a ∘ Fin.cast h.1.symm,bitsOfBytes b ∘ Fin.cast h.2.symm)
+      (Bits.ofBytes a ∘ Fin.cast h.1.symm,Bits.ofBytes b ∘ Fin.cast h.2.symm)
     let proofs ← Plain.decode s.profile frames
     o.verify s.profile s.sample (← record s m proofs) proofs
   else throw "frame length"

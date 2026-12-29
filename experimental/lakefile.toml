@@ -31,6 +31,7 @@ globs = ["constructions.ForcedReads", "constructions.ForcedReads.+"]
 # SPOT over a sequence of stages, built on its own.
 [[lean_lib]]
 name = "Spot"
+roots = ["constructions.Spot"]
 globs = ["constructions.Spot", "constructions.Spot.+"]
 
 # Pearl+, which implements proof of useful work, built on its own.

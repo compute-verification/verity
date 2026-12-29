@@ -24,7 +24,7 @@ private def supported (r : Poub.P2.Registration) : Bool :=
   r.blocksPerSegment == 4 && r.segments == 2 && r.rows == 16
 
 private def fixed (n : Nat) (b : ByteArray) : Packed (8*n) :=
-  if h : b.size = n then .pure (bitsOfBytes b ∘ Fin.cast (by rw [h]))
+  if h : b.size = n then .pure (Bits.ofBytes b ∘ Fin.cast (by rw [h]))
   else .pure (panic! "unexpected fixed message size")
 
 private def pathAt (b : ByteArray) (off : Nat) :=
@@ -41,19 +41,19 @@ private def pass (blocks : Array ByteArray) (seed : ByteArray) (rows : Nat) :=
   let receipt := fun g => unitReceipt seed g (int32s (total rows (parts.extract (4*g) (4*g+4))))
   receipt 0 ++ receipt 1
 
-private def index (q : Bits 3) := (bytesOfBits q)[0]!.toNat
+private def index (q : Bits 3) := (Bits.toBytes q)[0]!.toNat
 
 def readBlock (blocks leaves : Array ByteArray) (q : Bits 3) : Packed (8*width) :=
   fixed width (response blocks leaves (index q))
 
 def checkBlock (reg : Poub.P2.Registration) (j : Fin 8) (q : Bits 3) (r : Bits (8*width)) : Bool :=
-  let b := bytesOfBits r
+  let b := Bits.toBytes r
   supported reg && index q == j.val && reg.checkPath j.val (b.extract 0 BLOCK_BYTES) (pathAt b BLOCK_BYTES)
 
 abbrev size := 4*width + 128 + SALT_BYTES
 
 def root (blocks : Array ByteArray) (blind : ByteArray) (s : Bits 512) : Packed 512 :=
-  let seed := bytesOfBits s
+  let seed := Bits.toBytes s
   let d := treeDomain seed (Plan.whole 2)
   fixed 64 (d.root #[d.leaf 0 0 SCHEMA (hidden (pass blocks seed 16) blind)])
 
@@ -61,16 +61,16 @@ def openPass (blocks leaves : Array ByteArray) (blind : ByteArray) (s : Bits 512
     (q : Bits 1) : Packed (8*size) :=
   let start := if q 0 then 4 else 0
   let group := (Array.range 4).foldl (fun b j => b ++ response blocks leaves (start+j)) ByteArray.empty
-  fixed size (group ++ pass blocks (bytesOfBits s) 16 ++ blind)
+  fixed size (group ++ pass blocks (Bits.toBytes s) 16 ++ blind)
 
 def checkPass (reg : Poub.P2.Registration) (s root : Bits 512) (q : Bits 1) (r : Bits (8*size)) : Bool :=
-  let b := bytesOfBits r
+  let b := Bits.toBytes r
   let p : Nat := if q 0 then 1 else 0
   let data := (Array.range 4).map fun j => b.extract (j*width) (j*width+BLOCK_BYTES)
   let paths := (Array.range 4).map fun j => pathAt b (j*width+BLOCK_BYTES)
   let o := Poub.P2.Opening.mk 0 p data paths (b.extract (4*width) (4*width+128))
     (b.extract (4*width+128) size) #[]
-  supported reg && (Poub.P2.checkOpening reg (bytesOfBits s) (Plan.whole 2) (bytesOfBits root) 0 p o).isNone
+  supported reg && (Poub.P2.checkOpening reg (Bits.toBytes s) (Plan.whole 2) (Bits.toBytes root) 0 p o).isNone
 
 /-- The attester receives the seed and the registration. The prover only
     needs access to the encoded blocks and their authentication paths. -/

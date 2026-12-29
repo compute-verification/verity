@@ -101,11 +101,11 @@ def graphOf (turns : List Turn) (check : List Rounds.Message → Bool) : Graph A
   turnsWired [] 0 (fun _ h => nomatch h) check 0 (fun j => j) turns
 
 /-- Byte strings travel least significant bit first, as Core encodes them. -/
-def ofBytes (b : ByteArray) : Rounds.Message := List.ofFn (bitsOfBytes b)
+def ofBytes (b : ByteArray) : Rounds.Message := List.ofFn (Bits.ofBytes b)
 
 /-- None unless the message is a whole number of bytes. -/
 def toBytes (m : Rounds.Message) : Option ByteArray :=
   let bits := m.toArray
-  if bits.size % 8 = 0 then some (bytesOfBits (n := bits.size) fun i => bits[i]) else none
+  if bits.size % 8 = 0 then some (Bits.toBytes (n := bits.size) fun i => bits[i]) else none
 
 end Verity.Flock.Argument

@@ -13,9 +13,9 @@ elab "unfold_private " module:ident name:ident : tactic => do
 namespace Verity.Flock.Argument
 
 /-- The byte string of a message of whole bytes. -/
-theorem toBytes_ofFn {n : Nat} (c : Bits n) (whole : n % 8 = 0) : toBytes (List.ofFn c) = some (bytesOfBits c) := by
+theorem toBytes_ofFn {n : Nat} (c : Bits n) (whole : n % 8 = 0) : toBytes (List.ofFn c) = some (Bits.toBytes c) := by
   have same : ∀ {m k : Nat} (e : m = k) (f : Bits m) (g : Bits k),
-      (∀ i (a : i < m) (b : i < k), f ⟨i,a⟩ = g ⟨i,b⟩) → bytesOfBits f = bytesOfBits g := by
+      (∀ i (a : i < m) (b : i < k), f ⟨i,a⟩ = g ⟨i,b⟩) → Bits.toBytes f = Bits.toBytes g := by
     intro m k e f g h
     subst e
     exact congrArg _ (funext fun i => h i.val i.isLt i.isLt)

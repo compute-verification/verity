@@ -498,12 +498,6 @@ section Honest
 variable {s : Setting} {t : _root_.Flock.Stmt} {tg : _root_.Flock.Tags} (B : Stated tg s t) {n : ByteArray} {run : Session}
   {first : Message} (hfirst : first.length = 8 * 320 - 1) (ω : Live s)
 
-theorem bytesOf_size {msg : Message} {n : ℕ} (h : msg.length = 8 * n) : (bytesOf (some msg)).size = n := by
-  obtain ⟨b, hb⟩ := toBytes_some (m := msg) (by omega)
-  obtain ⟨-, rfl⟩ := toBytes_eq hb
-  rw [bytesOf_some hb, bytesOfBits_size]
-  omega
-
 theorem run_nonce : (runBytes s first ω n run).getD 0 .empty = n := by
   rw [runBytes_getD (by rw [turns_length]; omega)]
   unfold runByte honestAt

@@ -131,7 +131,7 @@ theorem bitsOf_ofFn {n : ℕ} (c : Fin n → Bool) : bitsOf (some (List.ofFn c))
 /-- The proof files the two frames decode to, none when a frame has the wrong length or does not decode. -/
 def proofsOf (s : Setting) (a b : ByteArray) : Array ByteArray :=
   if h : 8 * a.size = 8 * s.schedule.bound ∧ 8 * b.size = 8 * s.schedule.bound then
-    match Verity.Flock.Plain.decode s.profile (bitsOfBytes a ∘ Fin.cast h.1.symm, bitsOfBytes b ∘ Fin.cast h.2.symm) with
+    match Verity.Flock.Plain.decode s.profile (Bits.ofBytes a ∘ Fin.cast h.1.symm, Bits.ofBytes b ∘ Fin.cast h.2.symm) with
     | .ok ps => ps
     | .error _ => #[]
   else #[]

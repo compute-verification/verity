@@ -9,7 +9,7 @@ open NetworkVerifier Verity.Link
 
 private def exchange (target actual : ByteArray) : Bool :=
   if h : actual.size = 64 then
-    let msg : Bits 512 := bitsOfBytes actual ∘ Fin.cast (by rw [h])
+    let msg : Bits 512 := Bits.ofBytes actual ∘ Fin.cast (by rw [h])
     let I := Exchange.roles Unit ByteArray Unit (Bits 512)
     let proof := Exchange.build (Link.certificate (I := I) id id)
     let x := Exchange.assign () target () msg
@@ -52,7 +52,7 @@ private def computeTest : IO Unit := do
   let b := wire.extract width (2*width)
   let t := wire.extract (2*width) size
   if h : wire.size = size then
-    let w : Bits (8*size) := bitsOfBytes wire ∘ Fin.cast (by rw [h])
+    let w : Bits (8*size) := Bits.ofBytes wire ∘ Fin.cast (by rw [h])
     let I := Exchange.roles (Bits (8*size)) Unit Unit Unit
     let proof := Exchange.build (proveTile (I := I) p id (fun _ => true))
     let x := Exchange.assign w () () ()
@@ -77,7 +77,7 @@ private def memoryTest (args : List String) : IO Unit := do
   let j ← IO.ofExcept (Store.index store.reg (zeros 64))
   let seed := sha512 "pass".toUTF8
   if h : seed.size = 64 then
-    let bits : Bits 512 := bitsOfBytes seed ∘ Fin.cast (by rw [h])
+    let bits : Bits 512 := Bits.ofBytes seed ∘ Fin.cast (by rw [h])
     let run := fun r b => Store.probe {store with reg := r, blocks := b} j bits
     let reg := store.reg
     let blocks := store.blocks

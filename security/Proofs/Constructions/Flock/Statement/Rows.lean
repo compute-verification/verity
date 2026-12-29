@@ -15,12 +15,12 @@ open Verity Verity.Flock.Argument
 
 /-- The executable's bytes of a bit string are the deployed bytes: byte `j`'s bit `t` is bit `8 j + t`. -/
 theorem bytesOfBits_data {n N : ℕ} (hn : n = 8 * N) (b : Bits n) :
-    (bytesOfBits b).data.toList =
+    (Bits.toBytes b).data.toList =
       List.ofFn fun j : Fin N => Binding.byteOf fun t => b ⟨8 * j.val + t.val, by omega⟩ := by
   subst hn
-  refine List.ext_getElem (by simp [bytesOfBits]; omega) fun j h1 h2 => ?_
+  refine List.ext_getElem (by simp [Bits.toBytes]; omega) fun j h1 h2 => ?_
   have hj : j < N := by simpa using h2
-  simp only [bytesOfBits, Array.toList_ofFn, List.getElem_ofFn]
+  simp only [Bits.toBytes, Array.toList_ofFn, List.getElem_ofFn]
   rw [← Layout.byteOf_testBit (UInt8.ofBitVec _)]
   congr 1
   funext t
@@ -33,7 +33,7 @@ theorem bytesOfBits_data {n N : ℕ} (hn : n = 8 * N) (b : Bits n) :
 /-- The bytes at `col` of a block's bits, as the executable's bytes of the bit string that reads them. -/
 theorem bytesOf_bits (f : ℕ → Bool) {n N : ℕ} (hn : n = 8 * N) (col : ℕ → ℕ → ℕ) (b : Bits n)
     (hb : ∀ j : Fin n, b j = f (col (j.val / 8) (j.val % 8))) :
-    Hm.bytesOf f N col = (bytesOfBits b).data.toList := by
+    Hm.bytesOf f N col = (Bits.toBytes b).data.toList := by
   rw [bytesOfBits_data hn]
   unfold Hm.bytesOf
   congr 1
@@ -81,8 +81,8 @@ theorem row_commitment {z : Witness st.m} (hz : a.model.Satisfies z) {k q : ℕ}
   refine congrArg (rowBits 1024) ?_
   rw [← InnerRows.eq_of_data uc]
   show Hm96.Default512.commitString
-    (Sha512.hash (HmRow.rowPrefix (16 * st.c.ports[q]!.words / 16) ++ bytesOfBits value)) (bytesOfBits salt) = _
-  refine congrArg (fun m => Hm96.Default512.commitString (Sha512.hash m) (bytesOfBits salt)) ?_
+    (Sha512.hash (HmRow.rowPrefix (16 * st.c.ports[q]!.words / 16) ++ Bits.toBytes value)) (Bits.toBytes salt) = _
+  refine congrArg (fun m => Hm96.Default512.commitString (Sha512.hash m) (Bits.toBytes salt)) ?_
   refine InnerRows.eq_of_data ?_
   have hpad : Hidden.Any.PadRow st.c.ports[q]! := (hrf.2 _ hp).elim id fun hseg => by
     have := P.v1Segs _ hp (a.v1 _ hp).1

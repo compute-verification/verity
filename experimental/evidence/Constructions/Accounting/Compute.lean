@@ -60,7 +60,7 @@ def proveTile {I : Exchange.Inputs} (p : Roots)
     (opening : I Exchange.prover → Bits (8*size)) (bind : ByteArray → Bool) :
     Exchange.Script I Unit :=
   discard <| Exchange.checkedMessage Exchange.prover (pure fun w => .pure (opening w)) (pure fun b _ =>
-    let wire := bytesOfBits b
+    let wire := Bits.toBytes b
     bind wire && verifyTile p wire == .pass)
 
 end Verity.PearlPlus

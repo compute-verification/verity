@@ -41,7 +41,7 @@ def recorded (table : String) (bound : Nat) (j : Json) (proofs : Array ByteArray
       m := m.push (← bytes r ["msg"]) |>.push (← join (← field r ["coins"]))
   for (proof,r) in proofs.zipIdx do
     let some frame := Verity.Flock.encodeProof bound table r proof | throw "proof too large"
-    m := m.push (bytesOfBits frame)
+    m := m.push (Bits.toBytes frame)
   return (m,plan)
 
 end Fixture

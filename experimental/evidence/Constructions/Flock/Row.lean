@@ -20,9 +20,9 @@ private theorem lengthHM (x salt : ByteArray) :
 /-- Commit a row of 16-bit words with the original byte order and domain. -/
 def hm96 (words : UInt32) : Commit (16 * words.toNat) 1536 1024 := fun opening =>
   let tag := Hm96.pad ("verity/sha512-row/v1".toUTF8.push 0 ++ ByteArray.mk #[1,16] ++ be32 words) 128
-  let digest := Sha512.hash (tag ++ bytesOfBits opening.value)
-  let salt := bytesOfBits opening.blind
+  let digest := Sha512.hash (tag ++ Bits.toBytes opening.value)
+  let salt := Bits.toBytes opening.blind
   let raw := Hm96.Default512.commitString digest salt
-  Vector.ofFn (bitsOfBytes raw ∘ Fin.cast (by rw [show raw.size = 128 from lengthHM digest salt]))
+  Vector.ofFn (Bits.ofBytes raw ∘ Fin.cast (by rw [show raw.size = 128 from lengthHM digest salt]))
 
 end Verity.Rows

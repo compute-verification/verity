@@ -84,7 +84,7 @@ end Wiring
 def rowBytes {n : Nat} (value : Bits n) (salt : Bits 1536) : ByteArray :=
   let tag := _root_.Flock.Hm96.pad ("verity/sha512-row/v1".toUTF8.push 0 ++ ByteArray.mk #[1,16] ++
     _root_.Flock.be32 (n/16).toUInt32) 128
-  _root_.Flock.Hm96.Default512.commitString (_root_.Flock.Sha512.hash (tag ++ bytesOfBits value)) (bytesOfBits salt)
+  _root_.Flock.Hm96.Default512.commitString (_root_.Flock.Sha512.hash (tag ++ Bits.toBytes value)) (Bits.toBytes salt)
 
 /-- Bit i of a byte string, least significant bit of each byte first. Zero past its end. -/
 def bitAt (b : ByteArray) (i : Nat) : Bool := (b[i/8]?.getD 0).toBitVec.getLsbD (i%8)

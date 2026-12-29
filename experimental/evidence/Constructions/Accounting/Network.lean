@@ -10,7 +10,7 @@ namespace Verity.Link
 
 def headOf {k : Nat} (window : Nat) (slots : Fin 32 → Option (Bits k)) : Except String RecordHead := do
   let p : Params := ⟨32,1,(k+7)/8,1,2⟩
-  let grid := Array.ofFn fun i => #[(slots i).map bytesOfBits]
+  let grid := Array.ofFn fun i => #[(slots i).map Bits.toBytes]
   recordHead "0" .egress window grid none p (← parametersDigest p none) true
 
 def message (key session salt : ByteArray) (h : RecordHead) : Except String ByteArray := do
@@ -22,6 +22,6 @@ def message (key session salt : ByteArray) (h : RecordHead) : Except String Byte
 def certificate {I : Exchange.Inputs} (target : I Exchange.verifier → ByteArray)
     (report : I Exchange.networkAttester → Bits 512) : Exchange.Script I Unit :=
   discard <| Exchange.checkedMessage Exchange.networkAttester (pure fun x => .pure (report x))
-    (pure fun b expected => bytesOfBits b == target expected)
+    (pure fun b expected => Bits.toBytes b == target expected)
 
 end Verity.Link
