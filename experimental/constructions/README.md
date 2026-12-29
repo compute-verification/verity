@@ -28,7 +28,7 @@ are plain Lean functions called from the graph's rounds, and none is in Core's D
 
 | Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
 |---|---|---|---|---|
-| `PearlPlus` | not named yet | `Work.form`, `Work.openings`; a tile's salted product; not stated | a digest of T, openings of the input rows | no `Matches` yet: the product's words are on no message |
+| `PearlPlus` | `Useful.f`, the plain product | `Useful.g`; a tile's salted product; `Useful.correct`, exact for the toy scheme, within a bound for the deployed one (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
 | `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
 | `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
 | `ForcedReads` | a block's data | `Codec.encode`; the encodings; the law `Codec.decode_encode` | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
