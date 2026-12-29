@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
+import Proofs.Constructions.FlockTyped.LoopLaw
 import Proofs.Constructions.FlockTyped.Game
 import Proofs.Constructions.FlockTyped.Sound
 import Proofs.Constructions.FlockTyped.Clear
