@@ -41,15 +41,6 @@ def Relation (p : Params) (a : Evidence) (seen : List (Seen p)) : Prop :=
   ∀ t < buckets p, ∃ h : t < seen.length,
     (∀ ℓ, seen[t].rows ℓ = declaredRow p a ℓ t) ∧ ∀ κ, seen[t].status κ = NetTiming.Status.complete
 
-/-- The declared program as the leak theorems read one: its rows are fixed by the opening, and read no ingress. -/
-def declaredProgram (p : Params) :
-    NetTiming.EgressPrediction p.egress.size p.grid.allocation Unit Evidence := ⟨fun t _ a ℓ => declaredRow p a ℓ t⟩
-
-/-- The relation is the leak theorems' acceptance, with the opening as the advice. -/
-theorem relation_iff_accepted {p : Params} {a : Evidence} {seen : List (Seen p)} :
-    Relation p a seen ↔ NetTiming.Accepted (declaredProgram p) (fun _ _ => ()) (buckets p) seen a :=
-  forall₂_congr fun _ _ => exists_congr fun _ => and_congr_left fun _ => funext_iff.symm
-
 /-! ## The attester -/
 
 /-- One record the attester's key signed. -/

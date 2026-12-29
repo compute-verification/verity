@@ -26,7 +26,6 @@ DEPLOYED = {
     "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
     "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
-    "Verity.Constructions.Network.getElem?_flatMap_range": "the deployed one is private",
     "Verity.Constructions.Poub.Accept.push_get!": HEAVY + "all of Mathlib",
     "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
     "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",

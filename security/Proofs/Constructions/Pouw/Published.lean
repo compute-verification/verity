@@ -3,7 +3,7 @@ module
 public import Proofs.Constructions.Pouw.Extract
 
 /-!
-# PoUW, the published number with no `Committed`
+# PoUW, the published number
 
 The run's commitment, and so its passes, come before the sample (`RunSpec.afterOrder`: `RUN`, then `SAMPLE_FLIP`). Fix the
 passes and let the sample vary: the answers one prover gives, each to its own sample, show the values behind the roots
@@ -97,7 +97,7 @@ theorem answer_good (A : Answers passes t) (H : Q → R) (s : S) (hone : OneOper
   · exact hx
   · exact leafHashed_sub ht' (hh ▸ hx)
 
-/-- **The published number stands for good work, with no `Committed`**: over a uniform sample, one prover's accepted answer overstates
+/-- **The published number stands for good work**: over a uniform sample, one prover's accepted answer overstates
 the good tiles' work, at the values its answers show, with probability at most `DELTA`, or two of its answers collide. -/
 theorem published_answers (A : Answers passes t) (H : Q → R) (s : S)
     (hone : ∀ c i opener pl, A c i opener → plan i = .ok pl → pl.passes = passes → OneOperand passes) :

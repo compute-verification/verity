@@ -163,3 +163,10 @@ constructions/check.sh Name
 
 It refuses duplicates and second names, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.
+
+`constructions/unread.py [PREFIX...]` lists every declaration of the libraries, of their proofs, of Flock's argument and
+of its graphs that nothing reads, and fails if there is one (`PREFIX`: a module's, such as `constructions.Wipe` or
+`Proofs.Constructions.Pouw`). It reads the compiled files, so first run `lake build` in `security/Proofs`, on the
+`Proofs.Constructions` and `Proofs.Flock.Argument` roots of its `lakefile.toml`; it takes under a minute. What counts as
+read: a use in code, a `#guard`, an instance, an open item, and a name in backticks in an entry, this file, or an umbrella
+of `security/Proofs/`. A name in any other comment does not. So a result nothing else uses stays by being named in its entry.
