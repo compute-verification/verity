@@ -83,7 +83,7 @@ Count additional gates beyond the specified starting values. Each additional gat
 
 **Why hardness alone stops at the first row.** One AND requires two NANDs. The optimal implementation also computes its complement. Even if the AND result is given, recovering the entire trace costs one more gate. [Lean proves $h=1$ is tight](../Examples/Transfer/And.lean). For many products [the loss can grow with their number](../Examples/Transfer/Positive.lean). This matters even when the gate lower bound accounts for 100% of the available gates.
 
-**Why the last three rows work.** A NAND cannot be zero when either input is zero. Two outputs that can be zero together therefore cannot directly feed one another. In a layer of $m$ such outputs, at most $2s$ can feed the other $s$ gates, and the readout can select at most $q$ more. Keep these and discard the rest. For ordinary AND products, [additional tests](Parents.lean) force a separate parent gate per output. [Further restrictions on those parents](Links.lean) give the last two bounds. These arguments preserve whatever the prover actually outputs, even if we do not know what private task it was solving.
+**Why an AND is different.** [Additional tests](Parents.lean) force a separate parent gate per output. [Further restrictions on those parents](Links.lean) give the last two bounds. All these arguments preserve whatever the prover actually outputs, even if we do not know what private task it was solving.
 
 **How to combine results.** To claim both a source bound and a parent bound, [remove the first sources](Checkpoints.lean) and test the remaining outputs *with the removed values available as inputs*. Otherwise the two lower bounds might count the same gate. [Length-two binary dot products](../Examples/Transfer/Five.lean) use four direct sources and one additional checked output with a forced parent. This forces six gates per retained cell from five checked values. It leaves open the cost of forcing a long dot product from its final bit alone.
 
@@ -138,6 +138,22 @@ The only distributional step is [the restriction argument](Density.lean). Each t
 [Lean proves existence](ShortMasks.lean) of a suitable public table. Each fresh bit selects whether to XOR one row into the mask. For every nonempty set of at most $k(d+1)$ columns, some row must have odd parity on those columns. Picking the rows independently and counting failed tests proves some table works. [`short_masks`](../Examples/Transfer/SampledExample.lean) specializes this argument.
 
 This saves random bits only. Storing the first table densely would take over 2 TiB. The experiment gives the prover the expanded masks. Giving it a seed as additional input would require checking the hypothesis about primary wires again.
+
+## Long binary matrix products
+
+Multiply $t$ pairs of binary matrices of shapes $m\times n$ and $n\times m$. Mask each operand bit independently with XOR. Start each cell with its own independent bias bit. For each term use one NAND for the negated product and four NANDs to XOR it into the accumulator. Report those five values for every term. A sample checks **one entire cell**, or $5n$ bits.
+
+[The reference circuit](../Examples/Transfer/LongCircuit.lean) uses at most $8tmn+5ntm^2$ NANDs. [Unmasking](../Examples/Transfer/LongCorrect.lean) recovers the intended product, but the correction contains cross products involving the masks. The cap here excludes that work.
+
+**Why length matters.** A late intermediate value depends on the entire preceding sum. Yet [six coin changes](../Examples/Transfer/LongTests.lean) suffice for each test. In each of two cells set the two current operands and then choose the bias to obtain the desired accumulator. If the cells share an operand, [set that operand high](../Examples/Transfer/LongPair.lean). Within a cell, the current product can change a later bit while leaving all earlier steps fixed.
+
+[The transfer theorem](../Examples/Transfer/LongTransfer.lean) applies when the report gets all but $e$ cells right with probability above $2^{-a}$ under independent uniform coins. With $d=89a-1$, it retains any count $M$ satisfying
+
+$$M+2dm^2+256e\le tm^2.$$
+
+This forces $5nM$ gates. With $s$ further gates, the private answer on every draw costs at most $s+5n(2s+q)$ gates and twice as many incoming bits. The proof discards whole matrix instances when a test fails. Each exposed group can cost an entire dot product.
+
+[At $n=128$](../Examples/Transfer/LongExample.lean), $t=2^{31}$ and $m=2^{18}$, the lower bound reaches 99.9973% of the cap if the error tolerance $e=tm^2/2^{24}$ holds often enough. Recovering 128 private bits costs at most 3.42% of the cap. For 128 independent parities each on $tm^2$ inputs, checking $2^{30}$ random cells with replacement gives joint success at most $2^{-63}$. Both tasks fit individually. This is a finite separation at a very large scale.
 
 ## Two computations on the same inputs
 
