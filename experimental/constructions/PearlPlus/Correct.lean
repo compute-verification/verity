@@ -36,13 +36,14 @@ variable {S : Scheme} (U : Useful S)
 def g (x : Operands) (salt : Nat) : Option (U.Output × S.Product) :=
   (S.product salt x.rootB x.shape x.tile x.a x.b).map fun T => (U.denoise salt x T, T)
 
-/-- The law: the noise comes off exactly, at every salt. A scheme that rounds need not keep it. -/
-def Denoises : Prop :=
-  ∀ salt x T, S.product salt x.rootB x.shape x.tile x.a x.b = some T → U.denoise salt x T = U.f x
+/-- **The law**: at every salt, on all operands, the denoised words stand in the relation R to the plain product. R
+    may read the salt, the operands and the words, as the bound of a scheme that rounds does. -/
+def Denoises (R : Nat → Operands → S.Product → U.Output → U.Output → Prop) : Prop :=
+  ∀ salt x T, S.product salt x.rootB x.shape x.tile x.a x.b = some T → R salt x T (U.denoise salt x T) (U.f x)
 
-/-- **The first component of g is f**, for all operands and every salt at which g is defined. ONE evaluation;
-    no assumption beyond the law. -/
-theorem correct (law : U.Denoises) (x : Operands) (salt : Nat) :
+/-- **The first component of g is f**, for all operands and every salt at which g is defined, where the noise comes
+    off exactly: the law at equality. ONE evaluation; no assumption beyond the law. -/
+theorem correct (law : U.Denoises fun _ _ _ => Eq) (x : Operands) (salt : Nat) :
     (U.g x salt).map (·.1) = (U.g x salt).map fun _ => U.f x := by
   unfold g
   cases e : S.product salt x.rootB x.shape x.tile x.a x.b with
@@ -89,7 +90,7 @@ theorem sum_noised (l : List (Nat × Nat)) (n m : Nat → Nat) :
     omega
 
 /-- The toy scheme keeps the law: its ring's arithmetic is exact. -/
-theorem denoises : useful.Denoises := by
+theorem denoises : useful.Denoises fun _ _ _ => Eq := by
   intro salt x T e
   have words : T = (cells x).map fun c => (((entries c.1).zip (entries c.2.2)).mapIdx fun l p =>
       (p.1 + noiseA salt x.rootB c.1 l) * (p.2 + noiseB salt x.rootB c.2.1 l)).sum % 65536 := by
