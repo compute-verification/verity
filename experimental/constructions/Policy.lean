@@ -53,7 +53,8 @@ table, and the proof layer must show that a run's inputs hold it. `Rounds.period
 when its policy is `policy read l`, by definition.
 
 The deployed check (`security/Proofs/Constructions/Policy/Refines.lean`):
-* `refines_iff`. On a case in its form, it accepts exactly when `accepts` does, at cost one a gate.
+* `refines_iff`. On a case in its form that carries the auditor's limits, it accepts exactly when `accepts` does on
+  the registered circuit the case declares, at cost one a gate.
 * At cost its width a gate, `size` is the block's size with each gate expanded into one-bit gates.
   That the expanded circuit satisfies `Security.Within` needs the expansion, which is not Core's.
 

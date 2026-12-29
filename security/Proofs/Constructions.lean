@@ -13,11 +13,11 @@ which ties that check to the library's, the files `Refines.lean` reads, and chec
 | Library, `experimental/constructions/` | Implements | Headline | Refinement, in this directory |
 |---|---|---|---|
 | `PearlPlus.lean` | proof of useful work | `headline` | `refines_declared`, `Pouw/Refines.lean`; `refines_excluded` and `converse_tile`, `Pouw/Refines.lean`; `deployed_sound` and `deployed_count`, `Pouw/RefinesProver.lean`; `salt_of_declaration`, `Pouw/Passes.lean`; `sound_play_joint_declared`, `Pouw/General.lean`; open: `AdmissibleForms`, `HonestRunAccepted`, `Pouw/Open.lean`; `deployed_unservable`, `Pouw/RefinesHonest.lean` |
-| `PoUS.lean` | proof of useful space | `headline` | `refines`, `Pous/Refines.lean` |
+| `PoUS.lean` | proof of useful space | `headline_runs` | `refines`, `Pous/Refines.lean` |
 | `PoUB.lean` | proof of useful bandwidth, by sketch receipts | `headline` | `refines`, `Poub/RefinesSession.lean`; `refines_decoded`, `Poub/RefinesDecoded.lean`; `samplerFair`, `deployed_headline`, `Poub/RefinesSampler.lean`; `bridge`, `Poub/RefinesProver.lean`; `deployed_point`, `Poub/RefinesPooled.lean`; `pooled_count`, `credited_point`, `Poub/RefinesPooled.lean` |
 | `Network.lean` | network accounting, by attested records | `headline` | `refines`, `Network/Refines.lean` |
-| `Policy.lean` | the inference-only policy check | `policy_true` | `refines_iff`, `play_refines`, `Policy/Refines.lean` |
-| `Registration.lean` | the registration log check | `registeredAtSetup` | `refines_iff`, `play_refines`, `Registration/Refines.lean` |
+| `Policy.lean` | the inference-only policy check | `accepts_iff` | `refines_iff`, `play_refines`, `Policy/Refines.lean` |
+| `Registration.lean` | the registration log check | `head_binds` | `refines_iff`, `play_refines`, `Registration/Refines.lean` |
 | `Wipe.lean` | the memory attester's wipe | `headline` | `refines`, `publishes`, `counted_publishes`, `Wipe/Refines.lean` |
 | `ForcedReads.lean` | memory traffic forced by keyed reads | `headline_rules` | none: it has no deployed check |
 | `Spot.lean` | SPOT over any number of stages | `headline` | none: it is a proposal for Core |
@@ -48,8 +48,8 @@ variants no configuration runs, with what the packages here prove of each; "open
 
 | Construction | Executable verifier | Run by which configuration | JSON the check reads | Relation | Soundness, and its error | Completeness | Open |
 |---|---|---|---|---|---|---|---|
-| `Policy` | `InferenceOnlyVerifier.Protocol.check` | **this check**: `policyOf`, in remote's and onsite's lists | `Flock.JsonParse` | `Statement.Holds` | `sound`: 0 | `complete`, `accepts_iff` | none |
-| `Registration` | `Core.Registration.check` | **none**: no list has it; its executable, `core-registration`, is called by tests alone | none | `Holds` | `sound`: 0 | `complete` | `DocketLogged` |
+| `Policy` | `InferenceOnlyVerifier.Protocol.check` | **this check**: `policyOf`, in remote's and onsite's lists | `Flock.JsonParse` | `Statement.Holds` | `sound`: 0, at limits the auditor fixed and gates within the width bound | `complete`, `accepts_iff` | none |
+| `Registration` | `Core.Registration.check` | **none**: no list has it; its executable, `core-registration`, is called by tests alone | none | `Holds` | `sound`: 0 | `complete`, of a log with no configuration item | `DocketLogged` |
 | `Pous` | `PousVerifier.RunProtocol.check` | **this check**, on the run's case: `space`, in onsite's list. `sound` holds at every point; `storage` is at `Run.DEPLOYED`, which no configuration sets; at the list's point an accept certifies nothing (`certify_list`) | none | `Relation` | `relation_or_break`: 0, or a break. `storage`: `1% + 2^-128` an audit, on the conjecture `P2RingAuditSecure`, a hardware bound (`DeviceModel`) and the ring game's tie to the audit (`Instantiates`); the last two hold with an accept, on `PrimeP16448`, or a collision (`honest_storage`). At the list's point no bound below `38/100` (`list_drop_one`) | `complete`, `complete_of_setup`, `verify_certified` | `P2RingAuditSecure`, `AnswersAreCode`, `AcceptsComplete`, `PrimeP16448` |
 | `Pous`, setup | `PousVerifier.SetupProtocol.check` | **inside this check**: onsite's list runs it as the run check's tie (`verify_setup`); alone, none | none | `SetupRelation`; the run's `Relation` gives it (`relation_setup`), not conversely (`setup_not_run`) | `setup_sound`: 0 | `setup_complete` on `AcceptsComplete`; `setup_certified` | `AcceptsComplete` |
 | `Pous`, verdict | `MemoryAttester.Judge.judge` (`MemoryAttester.verdict`) | **inside this check**: the run check's last step (`verify_verdict`); alone, the PoUS benchmark's live challenger, no list | none | `VerdictRelation`; the run's accept gives it (`verify_verdict`), not conversely (`verdict_not_run`) | `verdict_sound`, `judge_sound`: 0, or a collision or an LMS forgery | `verdict_complete`, `verdict_certified` | none |
