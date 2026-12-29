@@ -24,24 +24,22 @@ open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- The placed matrices of a statement `Stmt.setupHidden` returns are the model's, in either mode. -/
-theorem matrices_of {tg : _root_.Flock.Tags} {cf pf : ByteArray} {coins : _root_.Flock.Coins}
-    {tables : List (String × ByteArray)} {draw partition : Option Lean.Json} {program : Option ByteArray}
-    (hu : tg.typed = false) (hst : _root_.Flock.Stmt.setupHidden tg cf pf coins tables draw partition program = .ok t)
+/-- The statement's placed matrices are the model's, in either mode. -/
+theorem matrices_of {tg : _root_.Flock.Tags} (B : Stated tg s t)
     (hpin : _root_.Flock.HmRow.pinnedCount t.c.metaJ = 0) :
     ∀ a b : Fin (2 ^ t.c.kLog), FlockLevel3.placedA t a b = matA t a.val b.val ∧
       FlockLevel3.placedB t a b = matB t a.val b.val := by
-  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' hst
+  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' B.hidden
   have hC := FlockSoundness.Discharge.Hidden.committed_of_commit S.parse
-  have hW := hC.netWidths hu
-  have hK := hC.netKinds hu
-  have L := FlockSoundness.Discharge.Hidden.hidden_layout' hu hst hpin
+  have hW := hC.netWidths B.tags.untyped
+  have hK := hC.netKinds B.tags.untyped
+  have L := FlockSoundness.Discharge.Hidden.hidden_layout' B.tags.untyped B.hidden hpin
   exact fun a b => ⟨FlockSoundness.Discharge.Integrate.placedA_eqW hW hK L S.leaf a b,
     FlockSoundness.Discharge.Integrate.placedB_eqW hW hK L S.leaf a b⟩
 
 theorem matrices (B : Built s t) : ∀ a b : Fin (2 ^ t.c.kLog), FlockLevel3.placedA t a b = matA t a.val b.val ∧
     FlockLevel3.placedB t a b = matB t a.val b.val :=
-  matrices_of B.tags.untyped B.stated.hidden (FlockSoundness.Discharge.HiddenExec.setupTables_pinnedH B.tags.hidden
+  matrices_of B.stated (FlockSoundness.Discharge.HiddenExec.setupTables_pinnedH B.tags.hidden
     (setupWith_ok (zk := false) (tg := fun i => i.tags) B.tags.hidden B.tags.hm96 B.count B.setup).1 0 (by simp))
 
 theorem honestTrace_eq (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) : honestTrace t w = traceOf t w.hid.toArray 0 := by
