@@ -58,8 +58,8 @@ theorem within_lift (y : PM C β) (f : Front) : within (FlockComplete.liftT y) f
 
 theorem within_get (f : Front) : within (get : LP (StateT C V) LigState) f = get >>= fun s => pure (stateOf f s, f) := rfl
 
-/-- What only the tables are read of. -/
-theorem get_unread (x : OM C β) : (get >>= fun _ => x) = x := rfl
+/-- A state read of nothing. Not by `rfl` alone: `simp` would leave the kernel to unfold the whole program. -/
+theorem get_unread (x : OM C β) : (get >>= fun _ => x) = x := StateT.ext fun _ => rfl
 
 theorem within_batch (v : Array F256) (b : F128) (f : Front) :
     within (modify fun st : LigState => { st with w := batched st.w v b } : LP (StateT C V) PUnit) f =
@@ -99,6 +99,9 @@ theorem act_bind (x : PM C α) (k : α → PM C β) : act (x >>= k) = act x >>= 
   simp only [act_run, StateT.run_bind, bind_assoc, pure_bind]
 
 theorem act_pure (a : α) : act (pure a : PM C α) = pure a := rfl
+
+/-- Nothing to put. -/
+theorem put_pure : put (C := C) (pure ()) = pure () := rfl
 
 theorem act_sample : act (FlockComplete.sampleP (asksOf ch)) = draw ch 1 1 >>= fun c => pure (c.getD 0 0) := by
   simp only [FlockComplete.sampleP, act_bind, act_pure]; rfl
@@ -205,7 +208,7 @@ end Tables
 /-- Rewrite a text of the model into the opening's actions. -/
 macro "translate" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
   simp only [mleF_eq, roundPoly_eq, embedF_eq, addScaled_eq, foldK_eq, splitK_eq, liftU_eq, consW_eq,
-    tableOf_eq, halves_eq, cap_eq, flat_eq, stateOf, sendValue,
+    tableOf_eq, halves_eq, cap_eq, flat_eq, stateOf, sendValue, foldLane,
     within_bind, within_pure, within_lift, within_get, within_batch, within_fold, within_split, within_oods,
     within_message, within_queryNonce, within_consistencyNonce, within_claimNonce, act_sample, act_sampleVec, act_sampleK,
     act_put, act_pure, get_unread, bind_assoc, pure_bind, $ls,*])
@@ -297,6 +300,40 @@ theorem levels_first (salts : Array (Array ByteArray)) (n : Nat) (f : Front) (he
   steps_map (withFirst o) n ⟨f, held, caps, #[]⟩ _ _ fun i s => by
     simp only [level, rise, withFirst, map_eq_pure_bind, bind_assoc, pure_bind, Array.append_push]
 
+set_option hygiene false in
+/-- What follows level 0's lane rounds is one text in `ligeritoP` and `ligeritoPZk`: it is `openFrom`. -/
+macro "opening_rest" : tactic => `(tactic| (
+    simp only [openFrom, rise, join, bind_assoc, pure_bind, steps_two]
+    refine bind_congr fun _ => bind_congr fun f => bind_congr fun f => bind_congr fun q => bind_congr fun _ =>
+      bind_congr fun _ => bind_congr fun b => ?_
+    obtain ⟨n, hn⟩ : ∃ n, sch.levels.size = n + 2 := ⟨_, (Nat.sub_add_cancel levels).symm⟩
+    simp only [hn, show n + 2 - 1 = n + 1 from rfl, Nat.add_sub_cancel]
+    rw [range_forIn_last]
+    refine loop_bind (σ := Standing) (fun i s => (remaining sch i, s.held.model, s.caps, s.proofs, (default : FinalProof)))
+      (·.front) (level ch ms sch (fitted ms sch salt)) (s := ⟨_, commitTo ms (lvl sch 1) (fitted ms sch salt)[1]! _, _, #[]⟩)
+      rfl rfl (fun i s hi => ?_) ?_
+    · have more : (i + 1 == n + 1) = false := by simp; omega
+      rw [within_bind, range_forIn_last 3]
+      refine loop_bind (fun _ _ => #[]) id (fun _ => lane ch false) rfl rfl (fun j s hj => ?_) ?_
+      · rw [show (j + 1 == 4) = false by simp; omega]
+        translate [challengeP_lane, lane, id, Bool.false_eq_true, ↓reduceIte]
+      · translate [level, lanes_four ch (fun j => j + 1 == 4) (by decide), within_one, ForInStep.value, more, id, lane, foldWord,
+          foldWeight, tableOf_embedded, rise, join, steps_two, oodIntroP_sampled, queryP_asked,
+          commitP_commitTo ms hashed sch salt (i + 2) (by omega), Bool.false_eq_true, ↓reduceIte, Nat.reduceAdd,
+          Nat.reduceBEq, Bool.not_false]
+        rfl
+    · simp only [levels_first, map_eq_pure_bind, bind_assoc, pure_bind]
+      refine bind_congr fun s => ?_
+      rw [within_one, within_bind, range_forIn_last 3]
+      simp only [bind_assoc]
+      refine loop_bind (fun _ _ => #[]) id (fun _ => lane ch false) rfl rfl (fun j s hj => ?_) ?_
+      · rw [show (j + 1 == 4) = false by simp; omega]
+        translate [challengeP_lane, lane, id, Bool.false_eq_true, ↓reduceIte]
+      · translate [lastLevel, lanes_four ch (fun _ => false) (by decide), within_one, ForInStep.value, id, lane, foldWord,
+          foldWeight, withFirst, queryP_asked, within_absorbAll, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
+          Nat.reduceAdd, Bool.not_true, proofOf_first]
+        rfl))
+
 /-- **The plain opening is the deployed prover model's**: from any transcript, the modelled Ligerito prover over the
 channel's answers runs `opening` with nothing sent, and returns its proof and its transcript. -/
 theorem ligeritoP_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (levels : 2 ≤ sch.levels.size) (T : F128)
@@ -304,7 +341,7 @@ theorem ligeritoP_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (le
     FlockComplete.ligeritoP (asksOf ch) hs ms sch T cm.model g basis salt nonce =
       bare (opening ch ms sch (fitted ms sch salt) T cm g basis) := by
   unfold FlockComplete.ligeritoP
-  simp only [opening, begin_, bind_assoc, ← flat_eq, bare_put, run_bare]
+  simp only [opening, begin_, put_pure, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => congrArg bare ?_
   translate [oodIntroP_sampled, queryP_asked, commitP_commitTo ms hashed sch salt 1 (by omega)]
   refine bind_congr fun z => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun b => ?_
@@ -314,36 +351,7 @@ theorem ligeritoP_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (le
   · translate [challengeP_lane, lane, id]
   translate [List.forIn_nil, id]
   refine bind_congr fun f => ?_
-  simp only [openFrom, rise, join, bind_assoc, pure_bind, steps_two]
-  refine bind_congr fun _ => bind_congr fun f => bind_congr fun f => bind_congr fun q => bind_congr fun _ =>
-    bind_congr fun _ => bind_congr fun b => ?_
-  obtain ⟨n, hn⟩ : ∃ n, sch.levels.size = n + 2 := ⟨_, (Nat.sub_add_cancel levels).symm⟩
-  simp only [hn, show n + 2 - 1 = n + 1 from rfl, Nat.add_sub_cancel]
-  rw [range_forIn_last]
-  refine loop_bind (σ := Standing) (fun i s => (remaining sch i, s.held.model, s.caps, s.proofs, (default : FinalProof)))
-    (·.front) (level ch ms sch (fitted ms sch salt)) (s := ⟨_, commitTo ms (lvl sch 1) (fitted ms sch salt)[1]! _, _, #[]⟩)
-    rfl rfl (fun i s hi => ?_) ?_
-  · have more : (i + 1 == n + 1) = false := by simp; omega
-    rw [within_bind, range_forIn_last 3]
-    refine loop_bind (fun _ _ => #[]) id (fun _ => lane ch false) rfl rfl (fun j s hj => ?_) ?_
-    · rw [show (j + 1 == 4) = false by simp; omega]
-      translate [challengeP_lane, lane, id, Bool.false_eq_true, ↓reduceIte]
-    · translate [level, lanes_four ch (fun j => j + 1 == 4) (by decide), within_one, ForInStep.value, more, id, lane, foldWord,
-        foldWeight, tableOf_embedded, rise, join, steps_two, oodIntroP_sampled, queryP_asked,
-        commitP_commitTo ms hashed sch salt (i + 2) (by omega), Bool.false_eq_true, ↓reduceIte, Nat.reduceAdd,
-        Nat.reduceBEq, Bool.not_false]
-      rfl
-  · simp only [levels_first, map_eq_pure_bind, bind_assoc, pure_bind]
-    refine bind_congr fun s => ?_
-    rw [within_one, within_bind, range_forIn_last 3]
-    simp only [bind_assoc]
-    refine loop_bind (fun _ _ => #[]) id (fun _ => lane ch false) rfl rfl (fun j s hj => ?_) ?_
-    · rw [show (j + 1 == 4) = false by simp; omega]
-      translate [challengeP_lane, lane, id, Bool.false_eq_true, ↓reduceIte]
-    · translate [lastLevel, lanes_four ch (fun _ => false) (by decide), within_one, ForInStep.value, id, lane, foldWord,
-        foldWeight, withFirst, queryP_asked, within_absorbAll, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-        Nat.reduceAdd, Bool.not_true, proofOf_first]
-      rfl
+  opening_rest
 end Whole
 
 /-- **Every registered scheme is hashed through SHA-512.** -/
