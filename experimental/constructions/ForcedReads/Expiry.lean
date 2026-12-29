@@ -46,6 +46,17 @@ theorem latest_mem {es : Timed} {hit : Event → Bool} {t k : Nat} (h : latest e
   obtain ⟨⟨τ,e⟩,⟨m,he,le⟩,rfl⟩ := this
   exact ⟨e,m,he,le⟩
 
+/-- In a sequence whose times do not decrease, an earlier time is at an earlier position. -/
+theorem position_lt {es : Timed} (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {a b d k : Nat} {e e' : Event}
+    (ha : es[a]? = some (d,e)) (hb : es[b]? = some (k,e')) (lt : d < k) : a < b := by
+  obtain ⟨la,ea⟩ := List.getElem?_eq_some_iff.mp ha
+  obtain ⟨lb,eb⟩ := List.getElem?_eq_some_iff.mp hb
+  rcases Nat.lt_trichotomy a b with ab | rfl | ab
+  · exact ab
+  · rw [ea] at eb; cases eb; omega
+  · have := List.pairwise_iff_getElem.mp sorted b a lb la ab
+    simp only [ea,eb] at this; omega
+
 /-- **The order of times is the order of events.** In a sequence whose times do not decrease, data
     committed at d and a key drawn at k > d are a write at a position before the write or re-key that
     drew the key. -/
@@ -55,20 +66,11 @@ theorem write_before_key {es : Timed} (sorted : es.Pairwise fun a b => a.1 ≤ b
       (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) := by
   obtain ⟨e,m,he,_⟩ := latest_mem dx
   obtain ⟨e',m',he',_⟩ := latest_mem ky
-  have ex : e = Event.write x := by simpa using he
-  have ey : e' = Event.write y ∨ e' = Event.rekey y := by simpa using he'
-  subst ex
+  obtain rfl : e = Event.write x := by simpa using he
   obtain ⟨a,ha⟩ := List.mem_iff_getElem?.mp m
   obtain ⟨b,hb⟩ := List.mem_iff_getElem?.mp m'
-  refine ⟨a,b,?_,ha,ey.imp (fun e => by rw [← e]; exact hb) (fun e => by rw [← e]; exact hb)⟩
-  obtain ⟨la,ea⟩ := List.getElem?_eq_some_iff.mp ha
-  obtain ⟨lb,eb⟩ := List.getElem?_eq_some_iff.mp hb
-  rcases Nat.lt_trichotomy a b with ab | ab | ab
-  · exact ab
-  · subst ab; rw [ea] at eb; cases eb; omega
-  · have := List.pairwise_iff_getElem.mp sorted b a lb la ab
-    rw [ea,eb] at this
-    exact absurd this (by simp; omega)
+  have ey : e' = Event.write y ∨ e' = Event.rekey y := by simpa using he'
+  exact ⟨a,b,position_lt sorted ha hb lt,ha,by rcases ey with rfl | rfl <;> simp [hb]⟩
 
 /-- **R1, keys expire**: up to the horizon T, every key in use was drawn less than P ago. -/
 def KeysExpire (es : Timed) (P T : Nat) : Prop :=

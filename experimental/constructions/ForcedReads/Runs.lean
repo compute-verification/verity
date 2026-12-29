@@ -14,37 +14,12 @@ open Verity.PoUS
 theorem upTo_starts {passes : List (List Event)} (h : passes.flatten.head? ≠ some .read) (p : Nat) :
     (upTo passes p).head? ≠ some .read := by
   intro bad
+  refine h ?_
+  rw [flatten_at passes p]
   unfold upTo at bad
-  have split : passes.flatten = (passes.take p).flatten ++ (passes.drop p).flatten := by
-    rw [← List.flatten_append,List.take_append_drop]
-  cases hf : (passes.take p).flatten.filter (· != .read) with
-  | cons a l =>
-    rw [hf] at bad
-    have mem : a ∈ (passes.take p).flatten.filter (· != .read) := hf ▸ List.mem_cons_self
-    simp only [List.cons_append,List.head?_cons,Option.some.injEq] at bad
-    subst bad
-    have := (List.mem_filter.mp mem).2
-    simp at this
-  | nil =>
-    rw [hf,List.nil_append] at bad
-    apply h
-    rw [split]
-    cases ht : (passes.take p).flatten with
-    | cons x xs =>
-      have mem : x ∈ (passes.take p).flatten := ht ▸ List.mem_cons_self
-      have := List.filter_eq_nil_iff.mp hf x mem
-      simp only [bne_iff_ne,ne_eq,Decidable.not_not] at this
-      simp [this]
-    | nil =>
-      rw [List.nil_append]
-      cases hd : passes.drop p with
-      | nil =>
-        have : passes.length ≤ p := List.drop_eq_nil_iff.mp hd
-        simp [List.getD_eq_getElem?_getD,List.getElem?_eq_none this] at bad
-      | cons es rest =>
-        have at_ : passes[p]? = some es := by rw [← List.head?_drop,hd]; rfl
-        simp only [List.getD_eq_getElem?_getD,at_,Option.getD_some] at bad
-        simp [List.flatten_cons,List.head?_append,bad]
+  cases hA : (passes.take p).flatten with
+  | nil => rw [hA] at bad; simp only [List.filter_nil,List.nil_append] at bad ⊢; rw [List.head?_append,bad]; rfl
+  | cons e A => rw [hA] at bad; cases e <;> simp at bad ⊢
 
 section
 variable {N n R Z Q D k Load space b : Nat}

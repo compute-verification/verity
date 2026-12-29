@@ -273,17 +273,7 @@ private theorem agree_before_credit (es : Timed) (sorted : es.Pairwise fun a b =
   refine Classical.byContradiction fun ne => ?_
   obtain ⟨y,mem,k,b,ky,hb,slot⟩ := differ σ ne
   have dk := data_before_keys r1 le x credited y mem d k dx ky
-  have ab : a < b := by
-    rcases Nat.lt_or_ge a b with h | h
-    · exact h
-    · obtain ⟨la,ea⟩ := List.getElem?_eq_some_iff.mp at_
-      have order : ∀ ev, es[b]? = some (k,ev) → k ≤ d := fun ev hb => by
-        obtain ⟨lb,eb⟩ := List.getElem?_eq_some_iff.mp hb
-        rcases Nat.lt_or_eq_of_le h with h | h
-        · have := List.pairwise_iff_getElem.mp sorted b a lb la h; rw [ea,eb] at this; exact this
-        · subst h; rw [ea] at eb; cases eb; exact Nat.le_refl _
-      have := hb.elim (order _) (order _)
-      omega
+  have ab : a < b := hb.elim (fun hb => position_lt sorted at_ hb dk) fun hb => position_lt sorted at_ hb dk
   have := keyCount_take _ a b x ab wr
   omega
 

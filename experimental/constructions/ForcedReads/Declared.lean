@@ -129,6 +129,10 @@ theorem origins_getD (es : List Event) (ks : List (Nat × Nat)) (o : List Nat) {
   obtain ⟨r,h⟩ := origins_prefix es ks o
   rw [h,List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left lt]
 
+theorem origins_snoc (es : List Event) (ks : List (Nat × Nat)) (o : List Nat) (w : Nat) :
+    (origins es ks (o ++ [w])).getD o.length 0 = w := by
+  rw [origins_getD _ _ _ (by simp)]; simp [List.getD_eq_getElem?_getD]
+
 /-- Where, among the words a device puts out (two for each write, its data and salt, and two for each
     read, its block and digest, in the events' order), read i's block is; its digest is the next. -/
 def readAt : List Event → Nat → Nat
@@ -261,6 +265,21 @@ def Tracks (og : Nat → Nat) (st : Keys) (o : List Nat) (v : View) : Prop :=
   (∀ j x, v.data.lookup j = some x → ∃ u, st.1.lookup j = some u ∧ u < o.length ∧ x = c (og u)) ∧
   ∀ j, v.keys.lookup j = (st.1.lookup j).map (κ j)
 
+/-- One key more, drawn for block j, whose data is that of the write that drew key w: the view tracks on. -/
+theorem Tracks.draw {og : Nat → Nat} {st : Keys} {o : List Nat} {v : View} (tr : Tracks c κ og st o v) {j w : Nat}
+    {data : List (Nat × Nat)} (new : ∀ x, data.lookup j = some x → x = c (og o.length))
+    (rest : ∀ j', j' ≠ j → data.lookup j' = v.data.lookup j') :
+    Tracks c κ og ((j,o.length) :: st.1,st.2) (o ++ [w]) {v with data := data, keys := (j,κ j o.length) :: v.keys} := by
+  refine ⟨by simp [tr.1],fun j' x h => ?_,fun j' => ?_⟩ <;> simp only [List.lookup_cons]
+  · split
+    · next same => exact ⟨o.length,rfl,by simp,new x (beq_iff_eq.mp same ▸ h)⟩
+    · next ne =>
+      obtain ⟨u,at_,lt,eq⟩ := tr.2.1 j' x (rest j' (by simpa using ne) ▸ h)
+      exact ⟨u,at_,by simp; omega,eq⟩
+  · split
+    · next same => simp [beq_iff_eq.mp same]
+    · exact tr.2.2 j'
+
 /-- If the script's messages parse, the reads are those, and the view still tracks the events. The
     events `more` come after these. ONE execution. -/
 theorem view_script (rest : List (List Nat)) (more : List Event) (og : Nat → Nat) :
@@ -273,59 +292,27 @@ theorem view_script (rest : List (List Nat)) (more : List Event) (og : Nat → N
   | [], st, o, v0, v, rest', _, tr, reads, parsed => by
     simp only [script,List.nil_append,view,Option.some.injEq,Prod.mk.injEq] at parsed
     exact ⟨parsed.2.symm,parsed.1 ▸ reads,parsed.1 ▸ tr⟩
-  | .write j :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
+  | .write j :: es, st, o, v0, v, rest', hog, tr, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
-    have e : track blk st (.write j) = ((j,o.length) :: st.1,st.2) := by simp [track,len]
+    have e : track blk st (.write j) = ((j,o.length) :: st.1,st.2) := by simp [track,tr.1]
     have hog' : og = fun u => (origins (es ++ more) ((j,o.length) :: st.1) (o ++ [o.length])).getD u 0 := hog
-    have old : ∀ u, u < o.length → og u = o.getD u 0 := fun u lt => by rw [hog]; exact origins_getD _ _ _ lt
-    have new : og o.length = o.length := by
-      rw [hog']
-      exact (origins_getD (es ++ more) ((j,o.length) :: st.1) (o ++ [o.length]) (u := o.length) (by simp)).trans
-        (by simp [List.getD_eq_getElem?_getD])
+    have new : og o.length = o.length := (congrFun hog' _).trans (origins_snoc ..)
     rw [List.foldl_cons,e]
-    rw [e,← len] at parsed
-    refine view_script rest more og es _ (o ++ [o.length])
-      {v0 with data := (j,c o.length) :: v0.data, keys := (j,κ j o.length) :: v0.keys} v rest' hog'
-      ⟨by simp [len],?_,?_⟩ reads parsed
-    · intro j' x h
-      simp only [List.lookup_cons] at h ⊢
-      split at h
-      · cases h; exact ⟨o.length,rfl,by simp,by rw [new]⟩
-      · obtain ⟨u,at_,lt,eq⟩ := data _ _ h
-        exact ⟨u,at_,by simp; omega,eq⟩
-    · intro j'
-      simp only [List.lookup_cons]
-      split
-      · next eq => simp only [beq_iff_eq] at eq; simp [eq,len]
-      · exact keys j'
-  | .rekey j :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
+    rw [e,← tr.1] at parsed
+    exact view_script rest more og es _ (o ++ [o.length]) _ v rest' hog' (tr.draw c κ (fun x h => by simp at h; rw [new,h])
+      fun j' ne => by simp [List.lookup_cons,beq_eq_false_iff_ne.mpr ne]) reads parsed
+  | .rekey j :: es, st, o, v0, v, rest', hog, tr, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
-    have e : track blk st (.rekey j) = ((j,o.length) :: st.1,st.2) := by simp [track,len]
+    have e : track blk st (.rekey j) = ((j,o.length) :: st.1,st.2) := by simp [track,tr.1]
     have hog' : og = fun u => (origins (es ++ more) ((j,o.length) :: st.1)
         (o ++ [o.getD ((st.1.lookup j).getD 0) 0])).getD u 0 := hog
-    have old : ∀ u, u < o.length → og u = o.getD u 0 := fun u lt => by rw [hog]; exact origins_getD _ _ _ lt
-    have new : og o.length = o.getD ((st.1.lookup j).getD 0) 0 := by
-      rw [hog']
-      exact (origins_getD (es ++ more) ((j,o.length) :: st.1) (o ++ [o.getD ((st.1.lookup j).getD 0) 0])
-        (u := o.length) (by simp)).trans (by simp [List.getD_eq_getElem?_getD])
+    have new : og o.length = o.getD ((st.1.lookup j).getD 0) 0 := (congrFun hog' _).trans (origins_snoc ..)
     rw [List.foldl_cons,e]
-    rw [e,← len] at parsed
-    refine view_script rest more og es _ (o ++ [o.getD ((st.1.lookup j).getD 0) 0])
-      {v0 with keys := (j,κ j o.length) :: v0.keys} v rest' hog' ⟨by simp [len],?_,?_⟩ reads parsed
-    · intro j' x h
-      obtain ⟨u,at_,lt,eq⟩ := data _ _ h
-      simp only [List.lookup_cons]
-      split
-      · next same =>
-        simp only [beq_iff_eq] at same
-        subst same
-        exact ⟨o.length,rfl,by simp,by rw [eq,new,at_,old u lt]; rfl⟩
-      · exact ⟨u,at_,by simp; omega,eq⟩
-    · intro j'
-      simp only [List.lookup_cons]
-      split
-      · next eq => simp only [beq_iff_eq] at eq; simp [eq,len]
-      · exact keys j'
+    rw [e,← tr.1] at parsed
+    refine view_script rest more og es _ (o ++ [o.getD ((st.1.lookup j).getD 0) 0]) _ v rest' hog'
+      (tr.draw c κ (fun x h => ?_) fun _ _ => rfl) reads parsed
+    obtain ⟨u,at_,lt,eq⟩ := tr.2.1 j x h
+    rw [eq,new,at_,show og u = o.getD u 0 from (congrFun hog u).trans (origins_getD _ _ _ lt)]; rfl
   | .read :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
     cases hc : v0.data.lookup (blk st.2.length) with
