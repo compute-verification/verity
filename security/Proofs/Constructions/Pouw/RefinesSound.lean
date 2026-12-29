@@ -44,8 +44,8 @@ theorem deployed_sound (width : ℕ) {P : Params} {select : Rounds.Message → O
       (checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c) (ticketOf (declaredRoots w) r.passes).words
           (code r.decoded.source) (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
         r.CoinBreak k ∨
-        (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-        ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots :=
+        (saltBreak k r.passes).isSome = true ∨
+        (foldBreak r.passes).isSome = true :=
   ⟨_root_.Constructions.PearlPlus.headline saltBits sampleBits C1 P.draws η num den cap within small,
     fun r _ _ hc hk _ hw version hW => refines_declared width r hc hk hw version hW⟩
 

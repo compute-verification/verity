@@ -92,8 +92,8 @@ theorem refines_declared_excluded (r : AcceptedRun Boundary.bytes P select) {c :
           ((deployed width P.draws).salt (code c) (rootsOf (declaredRoots w))) (ticketOf (declaredRoots w) r.passes) u
           (openingOf (openingAt r u)) b) ∨
       r.CoinBreak k ∨
-      (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-      ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
+      (saltBreak k r.passes).isSome = true ∨
+      (foldBreak r.passes).isSome = true := by
   rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col
   · obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok
     refine .inl ⟨?_, refines_excluded width P.draws r _ _ salted registered folded counted⟩
