@@ -8,66 +8,67 @@ set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical
 
-variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop}
+variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop} {pulse : J → W → Prop}
   {C : CircuitDescription BitOp} {feed : C.Gate → I} {pin : J → C.Gate}
 
 /-- A zero on this wire forces exactly one of the checked outputs high. -/
-def Own (E : W → Prop) (T : W → J → Bool) (i : J) (v : W → Bool) :=
+def Own (pulse : J → W → Prop) (E : W → Prop) (T : W → J → Bool) (i : J) (v : W → Bool) :=
   (∀ w, E w → v w = false → T w i = true) ∧
-  (∃ w, E w ∧ v w = false) ∧
+  (∃ w, E w ∧ pulse i w ∧ v w = false) ∧
   ∀ j, (∀ w, E w → v w = false → T w j = true) → j = i
 
 private theorem highBit {v : Bool} (h : v ≠ false) : v = true := by cases v <;> simp_all
 
-private theorem one_parent (tests : Tests X T E) (i : J) (a b : W → Bool)
-    (ok : ∀ w, E w → T w i = !(a w && b w)) : Own E T i a ∨ Own E T i b := by
+private theorem one_parent (tests : Tests X T E pulse) (i : J) (a b : W → Bool)
+    (ok : ∀ w, E w → T w i = !(a w && b w)) : Own pulse E T i a ∨ Own pulse E T i b := by
   have other (v : W → Bool) (force : ∀ w, E w → v w = false → T w i = true)
-      (no : ¬ Own E T i v) :
-      ∃ j, ∀ w, E w → v w = false → j ≠ i ∧ T w j = true := by
-    by_cases live : ∃ w, E w ∧ v w = false
+      (no : ¬ Own pulse E T i v) :
+      ∃ j, ∀ w, E w → pulse i w → v w = false → j ≠ i ∧ T w j = true := by
+    by_cases live : ∃ w, E w ∧ pulse i w ∧ v w = false
     · have alt : ∃ j, (∀ w, E w → v w = false → T w j = true) ∧ j ≠ i :=
         byContradiction fun fail => no ⟨force,live,fun j hj => byContradiction fun ne =>
           fail ⟨j,hj,ne⟩⟩
       obtain ⟨j,h,ne⟩ := alt
-      exact ⟨j,fun w hw e => ⟨ne,h w hw e⟩⟩
-    · exact ⟨i,fun w hw e => False.elim (live ⟨w,hw,e⟩)⟩
+      exact ⟨j,fun w hw _ e => ⟨ne,h w hw e⟩⟩
+    · exact ⟨i,fun w hw p e => False.elim (live ⟨w,hw,p,e⟩)⟩
   apply byContradiction
   intro bad
   obtain ⟨j,ha⟩ := other a (fun w hw e => by simp [ok w hw,e]) (fun h => bad (.inl h))
   obtain ⟨k,hb⟩ := other b (fun w hw e => by simp [ok w hw,e]) (fun h => bad (.inr h))
-  obtain ⟨w,hw,high,left,right⟩ := tests.isolate i j k
+  obtain ⟨w,hw,p,high,left,right⟩ := tests.isolate i j k
   have va : a w = true := highBit fun e =>
-    (Bool.noConfusion ((left.resolve_left (ha w hw e).1).symm.trans (ha w hw e).2))
+    (Bool.noConfusion ((left.resolve_left (ha w hw p e).1).symm.trans (ha w hw p e).2))
   have vb : b w = true := highBit fun e =>
-    (Bool.noConfusion ((right.resolve_left (hb w hw e).1).symm.trans (hb w hw e).2))
+    (Bool.noConfusion ((right.resolve_left (hb w hw p e).1).symm.trans (hb w hw p e).2))
   simp [ok w hw,va,vb] at high
 
 abbrev valAt (X : W → I → Bool) (feed : C.Gate → I) (p : C.Gate) :=
   fun w => trace C feed X w p
 
 structure Allocation (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
-    (C : CircuitDescription BitOp) (feed : C.Gate → I) (pin : J → C.Gate) where
+    (C : CircuitDescription BitOp) (feed : C.Gate → I) (pin : J → C.Gate)
+    (pulse : J → W → Prop := fun _ _ => True) where
   parent : J → C.Gate
   mate : J → C.Gate
   precedes : ∀ i, (parent i).val < (pin i).val
   equation : ∀ i w, E w → T w i = !(trace C feed X w (parent i) && trace C feed X w (mate i))
   gate : ∀ i w, trace C feed X w (pin i) = !(trace C feed X w (parent i) && trace C feed X w (mate i))
-  own : ∀ i, Own E T i (valAt (C := C) X feed (parent i))
+  own : ∀ i, Own pulse E T i (valAt (C := C) X feed (parent i))
   outputs : ∀ i, C.computed (pin i) = true
   parents : ∀ i, C.computed (parent i) = true
   distinct : Function.Injective pin
   unique : Function.Injective parent
   separate : ∀ i j, pin i ≠ parent j
-  /-- Every second input is either the chosen parent, always high on E,
+  /-- Every second input is either the chosen parent, high on the pulses for i,
   or a gate outside both allocated sets. -/
-  extra : ∀ i, mate i = parent i ∨ (∀ w, E w → trace C feed X w (mate i) = true) ∨
+  extra : ∀ i, mate i = parent i ∨ (∀ w, E w → pulse i w → trace C feed X w (mate i) = true) ∨
     (C.computed (mate i) = true ∧ (∀ j, mate i ≠ pin j) ∧ (∀ j, mate i ≠ parent j))
 
-private theorem inputs (tests : Tests X T E)
+private theorem inputs (tests : Tests X T E pulse)
     (match' : ∀ w, E w → trace C feed X w ∘ pin = T w) (i : J) :
     C.computed (pin i) = true ∧ ∃ a b : C.Gate,
       (∀ w, trace C feed X w (pin i) = !(trace C feed X w a && trace C feed X w b)) ∧
-      Own E T i (valAt (C := C) X feed a) ∧ a.val < (pin i).val := by
+      Own pulse E T i (valAt (C := C) X feed a) ∧ a.val < (pin i).val := by
   have yes : C.computed (pin i) = true := by
     apply highBit
     intro h
@@ -90,9 +91,9 @@ private theorem inputs (tests : Tests X T E)
     · exact ⟨p 0,p 1,eq,l,(src 0).isLt⟩
     · exact ⟨p 1,p 0,fun w => (eq w).trans (by rw [Bool.and_comm]),r,(src 1).isLt⟩
 
-theorem allocate (tests : Tests X T E)
+theorem allocate (tests : Tests X T E pulse)
     (match' : ∀ w, E w → trace C feed X w ∘ pin = T w) :
-    Nonempty (Allocation X T E C feed pin) := by
+    Nonempty (Allocation X T E C feed pin pulse) := by
   have h := inputs (C := C) (pin := pin) (feed := feed) tests match'
   let a := fun i => (h i).2.choose
   let b := fun i => (h i).2.choose_spec.choose
@@ -102,27 +103,27 @@ theorem allocate (tests : Tests X T E)
   have earlier (i) := (h i).2.choose_spec.choose_spec.2.2
   have fresh (i : J) (v : C.Gate)
       (forces : ∀ w, E w → trace C feed X w v = false → T w i = true) :
-      (∀ j, v ≠ pin j) ∧ ((∀ w, E w → trace C feed X w v = true) ∨ C.computed v = true) := by
+      (∀ j, v ≠ pin j) ∧ ((∀ w, E w → pulse i w → trace C feed X w v = true) ∨ C.computed v = true) := by
     constructor
     · intro j same
       obtain ⟨w,hw,lo,z⟩ := tests.off i j
       have zero : trace C feed X w v = false := same.symm ▸ (congrFun (match' w hw) j).trans z
       exact Bool.noConfusion (lo.symm.trans (forces w hw zero))
     · apply or_iff_not_imp_right.mpr
-      intro raw w hw
+      intro raw w hw pw
       have input (z) : trace C feed X z v = X z (feed v) :=
         C.evaluate_input _ _ _ (Bool.eq_false_iff.mpr raw)
       apply highBit
       intro fail
-      obtain ⟨s,hs,zero,lo⟩ := tests.raw i (feed v) ⟨w,hw,(input w).symm.trans fail⟩
+      obtain ⟨s,hs,zero,lo⟩ := tests.raw i (feed v) ⟨w,hw,pw,(input w).symm.trans fail⟩
       exact Bool.noConfusion (lo.symm.trans (forces s hs ((input s).trans zero)))
   have computed (i) : C.computed (a i) = true := by
     refine (fresh i (a i) (own i).1).2.resolve_left ?_
-    obtain ⟨w,hw,low⟩ := (own i).2.1
-    exact fun high => Bool.noConfusion (low.symm.trans (high w hw))
+    obtain ⟨w,hw,pw,low⟩ := (own i).2.1
+    exact fun high => Bool.noConfusion (low.symm.trans (high w hw pw))
   refine ⟨a,b,earlier,eq,gate,own,fun i => (h i).1,computed,?_,?_,?_,?_⟩
   · intro i j same
-    obtain ⟨w,hw,hi,o,_⟩ := tests.isolate i j j
+    obtain ⟨w,hw,_,hi,o,_⟩ := tests.isolate i j j
     apply Eq.symm
     apply o.resolve_right
     intro lo

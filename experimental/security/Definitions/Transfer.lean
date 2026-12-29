@@ -66,20 +66,24 @@ namespace Parents
 
 /-- No output is a primary input. Any two outputs can vanish together.
 Each output can be high while any two other outputs are low.
-A primary zero cannot force a high output. -/
-structure Tests (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop) : Prop where
+The high witness for i can be restricted to a pulse, a subset of
+runs chosen separately for i. Every input low on that witness can
+also be low when output i is low. The default allows every run. -/
+structure Tests (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
+    (pulse : J → W → Prop := fun _ _ => True) : Prop where
   different : ∀ i a, ∃ w, E w ∧ T w i ≠ X w a
   off : ∀ i j, ∃ w, E w ∧ T w i = false ∧ T w j = false
-  isolate : ∀ i j k, ∃ w, E w ∧ T w i = true ∧
+  isolate : ∀ i j k, ∃ w, E w ∧ pulse i w ∧ T w i = true ∧
     (j = i ∨ T w j = false) ∧ (k = i ∨ T w k = false)
-  raw : ∀ i a, (∃ w, E w ∧ X w a = false) → ∃ w, E w ∧ X w a = false ∧ T w i = false
+  raw : ∀ i a, (∃ w, E w ∧ pulse i w ∧ X w a = false) → ∃ w, E w ∧ X w a = false ∧ T w i = false
 
 /-- Each of these tests on products of distinct pairs of bits uses at
 most five coordinates. No assumption about independence of the outputs. -/
 structure Probes (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
-    extends Tests X T E where
+    (pulse : J → W → Prop := fun _ _ => True) : Prop
+    extends Tests X T E pulse where
   dark : ∀ i j k, ∃ w, E w ∧ T w i = false ∧ T w j = false ∧ T w k = false
-  light : ∀ i j k l, ∃ w, E w ∧ T w i = true ∧ (j = i ∨ T w j = false) ∧
+  light : ∀ i j k l, ∃ w, E w ∧ pulse i w ∧ T w i = true ∧ (j = i ∨ T w j = false) ∧
     (k = i ∨ T w k = false) ∧ (l = i ∨ T w l = false)
   high : ∀ i j u, (∃ w, E w ∧ X w u = true) →
     ∃ w, E w ∧ T w i = false ∧ T w j = false ∧ X w u = true

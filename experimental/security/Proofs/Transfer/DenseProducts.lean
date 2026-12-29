@@ -13,7 +13,7 @@ variable {W V I J A D : Type} {X : W → I → Bool} {T : W → J → Bool}
 
 /-- Remove edges incident to the fixed vertices. Repetition in the
     deletion list only weakens the bound. -/
-private theorem trim (js : List J) (nd : js.Nodup) (s : List V)
+theorem remove_incident (js : List J) (nd : js.Nodup) (s : List V)
     (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ) :
     ∃ l : List J, l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+s.length*Δ ∧
       ∀ j ∈ l, ∀ v ∈ s, j ∉ incident v := by
@@ -60,7 +60,7 @@ theorem dense_products (u : W → V → Bool) (flip : V → W → W)
       (∀ w, F w → E w) ∧ Probes X (fun w (j : {j // j ∈ l}) => T w j.val) F := by
   obtain ⟨s,F,len,sub,fixed,rich⟩ :=
     dense_slice (u := u) (k := 5) (d := d) flip law change large
-  obtain ⟨l,uniq,_,count,live⟩ := trim js nd s incident degree
+  obtain ⟨l,uniq,_,count,live⟩ := remove_incident js nd s incident degree
   refine ⟨l,F,uniq,Nat.le_trans count (Nat.add_le_add_left (Nat.mul_le_mul_right _ len) _),sub,?_⟩
   let L (j : {j // j ∈ l}) : {v // v ∉ s} :=
     ⟨left j.val,fun h => live j.val j.property _ h (covers _ _ (.inl rfl))⟩

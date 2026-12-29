@@ -71,9 +71,9 @@ theorem project [Nonempty B] (X : A → I → Bool) (feed : C.Gate → I)
   exact funext fun i => same _ (want i)
 
 namespace Allocation
-variable {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop}
+variable {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop} {pulse : J → W → Prop}
   {feed : C.Gate → I} {pin : J → C.Gate}
-  (a : Allocation X T E C feed pin)
+  (a : Allocation X T E C feed pin pulse)
 
 private theorem extra_count (js : List J) (nd : js.Nodup)
     (cap : C.computedGates.length ≤ 2*js.length+s) :
@@ -127,11 +127,11 @@ private theorem source_count (gs : List C.Gate) : (gs.flatMap C.sources).length 
 /-- Only this set of parent positions can affect the chosen private outputs
 once all public answers have been supplied. The choices depend on the
 circuit and the probe set. They are shared by every comparison input. -/
-def Needed (a : Allocation X T E C feed pin) (read : Fin q → C.Gate) (j : J) :=
+def Needed (a : Allocation X T E C feed pin pulse) (read : Fin q → C.Gate) (j : J) :=
   (∃ i, read i = a.parent j) ∨ (∃ p, a.Spare p ∧ a.parent j ∈ C.sources p) ∨
   ∃ i, a.parent j ∈ C.sources (a.parent i)
 
-theorem frontier (a : Allocation X T E C feed pin) (tests : Probes X T E)
+theorem frontier (a : Allocation X T E C feed pin pulse) (tests : Probes X T E pulse)
     (ok : ∀ w, E w → trace C feed X w ∘ pin = T w)
     (js : List J) (nd : js.Nodup) (all : ∀ j, j ∈ js)
     (cap : C.computedGates.length ≤ 2*js.length+s) (read : Fin q → C.Gate) :
@@ -171,7 +171,7 @@ theorem frontier (a : Allocation X T E C feed pin) (tests : Probes X T E)
 /-- Besides the spare gates, keep only needed parents whose values are
 not supplied. Any q output wires can be selected, even from inside the
 computation producing the checked outputs. -/
-theorem answer [Nonempty B] (a : Allocation X T E C feed pin)
+theorem answer [Nonempty B] (a : Allocation X T E C feed pin pulse)
     (js : List J) (nd : js.Nodup) (cap : C.computedGates.length ≤ 2*js.length+s)
     (hc : 1 ≤ c) (hk : 2 ≤ k) (read : Fin q → C.Gate)
     (draw : A → W) (good : A → Prop) {data : A → D → Bool} {bank : A → B → Bool}
@@ -220,7 +220,7 @@ theorem answer [Nonempty B] (a : Allocation X T E C feed pin)
 
 /-- Deterministic version. One comparator supplies all private answers
 on matches using the incoming values and the checked outputs. -/
-theorem private_output (a : Allocation X T E C feed pin) (tests : Probes X T E)
+theorem private_output (a : Allocation X T E C feed pin pulse) (tests : Probes X T E pulse)
     (ok : ∀ w, E w → trace C feed X w ∘ pin = T w)
     (js : List J) (nd : js.Nodup) (all : ∀ j, j ∈ js)
     (cap : C.computedGates.length ≤ 2*js.length+s)

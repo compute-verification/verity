@@ -47,4 +47,16 @@ theorem exists_uniform (I : Type) [Listed I] : ∃ l : List I, Uniform l := by
   obtain ⟨l,nd,mem⟩ := sub Listed.items
   exact ⟨l,nd,fun i => mem (Listed.all i)⟩
 
+/-- Task inputs, verifier masks and ideal tables are all sampled
+    independently, including in the large numerical examples. -/
+theorem experiment (A R H : Type) [Listed A] [Listed R] [Listed H]
+    (x : A) (r : R) (table : H) :
+    ∃ (xs : List A) (rs : List R) (hs : List H),
+      Uniform xs ∧ Uniform rs ∧ Uniform hs ∧ 0 < (pairs (pairs xs rs) hs).length := by
+  obtain ⟨xs,ux⟩ := exists_uniform A
+  obtain ⟨rs,ur⟩ := exists_uniform R
+  obtain ⟨hs,uh⟩ := exists_uniform H
+  exact ⟨xs,rs,hs,ux,ur,uh,List.length_pos_of_mem (pairs_mem.mpr
+    ⟨pairs_mem.mpr ⟨ux.full x,ur.full r⟩,uh.full table⟩)⟩
+
 end Verity.Transfer.FullHash

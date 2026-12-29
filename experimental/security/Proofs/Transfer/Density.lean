@@ -120,6 +120,39 @@ private theorem increment (l : List V) (E : W → Prop) (r : V → Bool)
 def Rich (u : W → V → Bool) (k : Nat) (E : W → Prop) :=
   ∀ l : List V, l.length ≤ k → ∀ r : V → Bool, ∃ w, E w ∧ ∀ v ∈ l, u w v = r v
 
+/-- Prescribe values on surviving bits using their original indices. -/
+theorem Rich.realize {s : List V} {E : W → Prop} {k : Nat}
+    (h : Rich (fun w (v : {v // v ∉ s}) => u w v.val) k E)
+    (l : List V) (live : ∀ v ∈ l, v ∉ s) (length : l.length ≤ k)
+    (r : V → Bool) : ∃ w, E w ∧ ∀ v ∈ l, u w v = r v := by
+  let cast (v : {v // v ∈ l}) : {v // v ∉ s} := ⟨v.val,live _ v.property⟩
+  obtain ⟨w,ok,yes⟩ := h (l.attach.map cast) (by simpa using length) (r ∘ Subtype.val)
+  exact ⟨w,ok,fun v mem => yes (cast ⟨v,mem⟩)
+    (List.mem_map_of_mem (List.mem_attach l ⟨v,mem⟩))⟩
+
+/-- Keep one input coordinate at its original value. It can be one of
+    the fixed bits or one of the remaining free bits. -/
+theorem Rich.preserve {s : List V} {E : W → Prop} {k : Nat}
+    (h : Rich (fun w (v : {v // v ∉ s}) => u w v.val) k E)
+    (fixed : ∀ v ∈ s, ∀ w z, E w → E z → u w v = u z v)
+    (l : List V) (live : ∀ v ∈ l, v ∉ s) (length : l.length < k)
+    (v : V) (other : v ∉ l) (w : W) (ok : E w) (r : V → Bool) :
+    ∃ z, E z ∧ u z v = u w v ∧ ∀ i ∈ l, u z i = r i := by
+  by_cases e : v ∈ s
+  · obtain ⟨z,hz,val⟩ := h.realize (u := u) l live (by omega) r
+    exact ⟨z,hz,fixed v e z w hz ok,val⟩
+  have remain : ∀ i ∈ v::l, i ∉ s := by
+    intro i hi
+    rcases List.mem_cons.mp hi with rfl | hin
+    · exact e
+    · exact live _ hin
+  obtain ⟨z,hz,val⟩ := h.realize (u := u) (v::l) remain (by rw [List.length_cons]; omega)
+    (fun i => if i = v then u w i else r i)
+  refine ⟨z,hz,by simpa using val v (by simp),?_⟩
+  intro i hi
+  have ne : i ≠ v := fun eq => other (eq ▸ hi)
+  simpa [ne] using val i (List.mem_cons_of_mem _ hi)
+
 include change law in
 private theorem restrict_bits (k d : Nat) (E : W → Prop)
     (large : (2^k-1)^d * ws.length < (2^k)^d * hits ws E) :
@@ -169,5 +202,30 @@ theorem dense_slice {k d : Nat} {E : W → Prop}
     change u (f w) v.val = r v
     rw [pin.2 _ v.property w,values _ (List.mem_map_of_mem hv)]
     simp [a,v.property]
+
+/-- A large matching event has density above the threshold at some
+    single task input. This input only serves to test the fixed wiring. -/
+theorem large_fiber {A R : Type} {xs : List A} {rs : List R} {E : A × R → Prop}
+    {a b num den : Nat} (bp : 0 < b) (tail : den*a ≤ num*b)
+    (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E) :
+    ∃ x, a * (rs.map (Prod.mk x)).length <
+      b * hits (rs.map (Prod.mk x)) (fun w => E w ∧ w.1 = x) := by
+  have high : ∃ x, den * hits rs (fun r => E (x,r)) > num * rs.length := by
+    apply byContradiction
+    intro no
+    have bnd := bound_rows xs rs E (fun _ => True) den (num*rs.length)
+      (fun x _ => by rw [ite_true]; exact Nat.le_of_not_gt (fun h => no ⟨x,h⟩))
+    apply Nat.not_le_of_gt large
+    simpa [hits,Nat.mul_left_comm] using bnd
+  obtain ⟨x,h⟩ := high
+  refine ⟨x,?_⟩
+  have eq : hits (rs.map (Prod.mk x)) (fun w => E w ∧ w.1 = x) = hits rs (fun r => E (x,r)) := by
+    simp [hits,List.countP_map,Function.comp_def]
+  rw [eq,List.length_map]
+  have h' := Nat.mul_lt_mul_of_pos_left h bp
+  rw [← Nat.mul_assoc,Nat.mul_comm _ num,Nat.mul_left_comm _ den] at h'
+  have less := Nat.lt_of_le_of_lt (Nat.mul_le_mul_right rs.length tail) h'
+  rw [Nat.mul_assoc] at less
+  exact Nat.lt_of_mul_lt_mul_left less
 
 end Verity.Transfer

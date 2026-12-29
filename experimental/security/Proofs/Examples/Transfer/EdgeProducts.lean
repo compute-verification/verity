@@ -86,19 +86,6 @@ theorem simple {c k : Nat} (data : 0 < xs.length) (coins : Uniform rs)
 
 private noncomputable def toggle (v : V) (r : V → Bool) (i : V) := if i = v then !(r i) else r i
 
-omit [Listed V] in
-/-- Find a high-density fiber at a single task input. This is used only
-    to constrain the fixed wiring, never to condition the task bound. -/
-private theorem fiber {E : Draw V n → Prop}
-    (large : den * hits (pairs xs rs) E > num * (pairs xs rs).length) :
-    ∃ x, den * hits rs (fun r => E (x,r)) > num * rs.length := by
-  apply byContradiction
-  intro no
-  have bnd := bound_rows xs rs E (fun _ => True) den (num*rs.length)
-    (fun x _ => by rw [ite_true]; exact Nat.le_of_not_gt (fun h => no ⟨x,h⟩))
-  apply Nat.not_le_of_gt large
-  simpa [hits,Nat.mul_left_comm] using bnd
-
 variable (apart : ∀ i, left i ≠ right i)
   (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
@@ -115,7 +102,7 @@ theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E) :
     ∃ (l : List J) (F : Draw V n → Prop), l.Nodup ∧ js.length ≤ l.length+5*d*Δ ∧
       (∀ w, F w → E w) ∧ Probes X (fun w (j : {j // j ∈ l}) => T port left right w j.val) F := by
-  obtain ⟨x,high⟩ := fiber large
+  obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
   let restrict (w : Draw V n) := E w ∧ w.1 = x
   let ws := rs.map (Prod.mk x)
   let flip (v : V) (w : Draw V n) : Draw V n := (w.1,toggle v w.2)
@@ -123,15 +110,6 @@ theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
     have h := coins.perm (toggle v)
       (fun r => funext fun i => by by_cases e : i=v <;> simp [toggle,e])
     simpa [ws,flip,Function.comp_def] using h.map (Prod.mk x)
-  have large' : 31^(d+1) * ws.length < 32^(d+1) * hits ws restrict := by
-    have eq : hits ws restrict = hits rs (fun r => E (x,r)) := by
-      simp [ws,hits,List.countP_map,restrict,Function.comp_def]
-    rw [eq,show ws.length = rs.length from List.length_map _]
-    have h := Nat.mul_lt_mul_of_pos_left high (Nat.pow_pos (by decide : 0 < 32) (n := d+1))
-    rw [← Nat.mul_assoc, Nat.mul_comm _ num,Nat.mul_left_comm _ den] at h
-    have less := Nat.lt_of_le_of_lt (Nat.mul_le_mul_right rs.length tail) h
-    rw [Nat.mul_assoc] at less
-    exact Nat.lt_of_mul_lt_mul_left less
   let u (w : Draw V n) := mask port w.1 w.2
   have change (v : V) (w : Draw V n) (i : V) :
       u (flip v w) i = if i = v then !(u w i) else u w i := by
@@ -145,7 +123,7 @@ theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
       exact eq
   obtain ⟨l,F,uniq,count,sub,tests⟩ := dense_products (T := T port left right) (X := X)
     (d := d) u flip law change left right apart distinct (fun _ _ _ => rfl) dep
-    incident degree covers js nd large'
+    incident degree covers js nd high
   exact ⟨l,F,uniq,count,fun w hw => (sub w hw).1,tests⟩
 
 omit [Listed V] [Listed J] in

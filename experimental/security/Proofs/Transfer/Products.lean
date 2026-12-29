@@ -53,7 +53,7 @@ theorem product_probes (u : W → V → Bool) (left right : J → V)
       · exact zero z hz a (.inl (h.trans (ite_eq_right ‹_›)))
     obtain ⟨z,hz,hv,hi,hj,_⟩ := rich v (p i) (p j) v v f
     exact ⟨z,hz,off z hz i hi,off z hz j hj,same z w hz h (hv.trans (by simp [f]))⟩
-  refine ⟨⟨?_,?_,?_,?_⟩,dark,light,?_⟩
+  refine ⟨⟨?_,?_,?_,?_⟩,dark,?_,?_⟩
   · intro i a
     obtain ⟨w,hw,on,_⟩ := light i i i i
     obtain ⟨z,hz,lo,_,eq⟩ := hold i i a w hw
@@ -65,10 +65,13 @@ theorem product_probes (u : W → V → Bool) (left right : J → V)
     exact ⟨w,hw,hi,hj⟩
   · intro i j k
     obtain ⟨w,hw,hi,hj,hk,_⟩ := light i j k i
-    exact ⟨w,hw,hi,hj,hk⟩
-  · rintro i a ⟨w,hw,z⟩
+    exact ⟨w,hw,trivial,hi,hj,hk⟩
+  · rintro i a ⟨w,hw,_,z⟩
     obtain ⟨u,hu,lo,_,eq⟩ := hold i i a w hw
     exact ⟨u,hu,eq.trans z,lo⟩
+  · intro i j k l
+    obtain ⟨w,h,hp⟩ := light i j k l
+    exact ⟨w,h,trivial,hp⟩
   · rintro i j a ⟨w,hw,on⟩
     obtain ⟨u,hu,lo,lo',eq⟩ := hold i j a w hw
     exact ⟨u,hu,lo,lo',eq.trans on⟩

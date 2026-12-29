@@ -35,12 +35,8 @@ namespace SaltedExample
 
 theorem populated :
     ∃ (xs : List (Bits n)) (rs : List Tape') (hs : List Hash),
-      Uniform xs ∧ Uniform rs ∧ Uniform hs ∧ 0 < (pairs (pairs xs rs) hs).length := by
-  obtain ⟨xs,ux⟩ := exists_uniform (Bits n)
-  obtain ⟨rs,ur⟩ := exists_uniform Tape'
-  obtain ⟨hs,uh⟩ := exists_uniform Hash
-  exact ⟨xs,rs,hs,ux,ur,uh,List.length_pos_of_mem (pairs_mem.mpr
-    ⟨pairs_mem.mpr ⟨ux.full (fun _ => false),ur.full (fun _ _ => false)⟩,uh.full (fun _ _ => false)⟩)⟩
+      Uniform xs ∧ Uniform rs ∧ Uniform hs ∧ 0 < (pairs (pairs xs rs) hs).length :=
+  experiment (Bits n) Tape' Hash (fun _ => false) (fun _ _ => false) (fun _ _ => false)
 
 theorem honest_accepts (row : Row tiles n) :
     ∃ C : CircuitDescription BitOp, C.computedGates.length ≤ cap ∧

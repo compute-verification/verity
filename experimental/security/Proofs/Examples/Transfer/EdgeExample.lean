@@ -63,12 +63,8 @@ abbrev budget (t m : Nat) : Cost := ⟨1,2,cost t m,2*cost t m⟩
 
 theorem populated :
     ∃ (xs : List (Bits n)) (rs : List Tape) (hs : List Hash),
-      Uniform xs ∧ Uniform rs ∧ Uniform hs ∧ 0 < (pairs (pairs xs rs) hs).length := by
-  obtain ⟨xs,ux⟩ := exists_uniform (Bits n)
-  obtain ⟨rs,ur⟩ := exists_uniform Tape
-  obtain ⟨hs,uh⟩ := exists_uniform Hash
-  exact ⟨xs,rs,hs,ux,ur,uh,List.length_pos_of_mem (pairs_mem.mpr
-    ⟨pairs_mem.mpr ⟨ux.full (fun _ => false),ur.full (fun _ => false)⟩,uh.full (fun _ _ => false)⟩)⟩
+      Uniform xs ∧ Uniform rs ∧ Uniform hs ∧ 0 < (pairs (pairs xs rs) hs).length :=
+  experiment (Bits n) Tape Hash (fun _ => false) (fun _ => false) (fun _ _ => false)
 
 theorem honest_accepts (port : Vertex t m → Fin n ⊕ Bool) :
     ∃ C : CircuitDescription BitOp, C.computedGates.length ≤ cap t m ∧
