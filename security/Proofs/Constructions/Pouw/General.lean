@@ -10,11 +10,11 @@ import security.Proofs.Protocols.Strategy
 
 Core's `Rounds.Execution.Strategy` answers each of the prover's turns from everything delivered to its turns so far.
 `Rounds.pouw` delivers the declaration to the verifier's turns only: the prover is delivered the salt at its first turn
-and the salt and the sample at its second. So a strategy depends on the declaration only by being fixed together with
+and the salt and the sample at its second. So a prover depends on the declaration only by being fixed together with
 it, before the first challenge; its ticket is a function of the first challenge, and its openings of the two
-challenges. A general strategy is thereby a Pearl+ `Strategy` (`Strategy.ofGeneral`), and an accepted run of `pearl`
-under Core's `play` of the strategy's own answers is one of its runs (`runs_of_general`). `sound_play` is the bound for
-every general strategy, at every first challenge; it is not a joint probability over the two challenges.
+challenges. A general prover is thereby a Pearl+ `Strategy` (`Strategy.ofGeneral`), and an accepted run of `pearl`
+under Core's `play` of the prover's own answers is one of its runs (`runs_of_general`). `sound_play` is the bound for
+every general prover, at every first challenge; it is not a joint probability over the two challenges.
 -/
 
 set_option autoImplicit false
@@ -23,18 +23,17 @@ namespace Verity.Constructions.Pouw
 
 open Rounds Rounds.Execution
 open PouwCommit PouwVerifier.PearlPlus PouwVerifier.PearlPlus.Words Properties.Pouw.PearlPlus
-open _root_.Pouw (pr)
 open _root_.Pouw.PearlPlus.Sample
 
-/-- A general strategy on `pearl`: its ticket is its reply to the salt, its openings its reply to the salt and then the
+/-- A general prover on `pearl`: its ticket is its reply to the salt, its openings its reply to the salt and then the
 salt and the sample. Neither reads the declaration, which `Rounds.pouw` delivers to the verifier's turns alone. -/
 def Strategy.ofGeneral (σ : Rounds.Execution.Strategy) : Strategy :=
   ⟨fun _ salt => σ [[salt]], fun _ salt sample => σ [[salt], [salt, sample]]⟩
 
 variable {I : Inputs} {B : Boundary} {P : Params} {select : Message → Option Declaration}
 
-/-- **An accepted run of the graph against any prover of Core's execution is a run of its Pearl+ strategy**: `play` of
-the answers a general strategy induces on `pearl`, the verifier's two challenges `salt` and `sample`. -/
+/-- **An accepted run of the graph against any prover of Core's execution is a run of its Pearl+ prover**: `play` of
+the answers a general prover induces on `pearl`, the verifier's two challenges `salt` and `sample`. -/
 theorem runs_of_general {X : Type} {p v : Party} {witness : I p X} {saltIn sampleIn : I v Message × ℕ}
     {commit : X → Message → Option Message} {open_ : X → Message → Message → Option Message}
     {input : ℕ → Provider I Id} {d salt sample : Message} (σ : Rounds.Execution.Strategy) (hv : v ≠ p)
@@ -99,9 +98,9 @@ theorem AcceptedRun.opened (r : AcceptedRun B P select) :
   · exact ⟨p, o, none, hp, ho, tileAcceptMeans p (noiseOf p tid) tid o none h⟩
   · exact ⟨p, o, some why, hp, ho, tileAcceptMeans p (noiseOf p tid) tid o (some why) h⟩
 
-/-- **One execution of any prover of Core's execution.** If Core's `play` of a general strategy's own answers on
+/-- **One execution of any prover of Core's execution.** If Core's `play` of a general prover's own answers on
 `pearl` accepts, then the run is five messages the deployed check accepts (`r`), its ticket and openings are the
-strategy's replies to what it was delivered, and every tile its plan asks for satisfies `TileEquation`. No sample space
+prover's replies to what it was delivered, and every tile its plan asks for satisfies `TileEquation`. No sample space
 and no other run enter. -/
 theorem play_opened {X : Type} {p v : Party} {witness : I p X} {saltIn sampleIn : I v Message × ℕ}
     {commit : X → Message → Option Message} {open_ : X → Message → Message → Option Message}
@@ -121,7 +120,7 @@ theorem play_opened {X : Type} {p v : Party} {witness : I p X} {saltIn sampleIn 
 (`sha512Sem`), so the statements here fix it at the trivial one. -/
 abbrev noOracle : Unit → Unit := id
 
-/-- **Pearl+ is sound against every prover of Core's execution.** Fix any general strategy `σ` for the prover on
+/-- **Pearl+ is sound against every prover of Core's execution.** Fix any general prover `σ` for the prover on
 `pearl Boundary.bytes`, a declaration `d` and a first challenge `salt`, which decodes to the coins `k`; let `r₀` be any
 accepted run of `σ` there, on a served instance whose fixed operands are one each. There is one salt `x`, `Coins.saltAt`
 of the first challenge at every pass's fixed operands' root, such that over a second challenge of `L` uniform bytes the
@@ -148,7 +147,7 @@ theorem sound_play (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {wi
     (within : SampleWithin r₀.passes P.draws L η)
     (ticketed : ticketTotal (tickets r₀.passes) ≠ 0) :
     (∃ x, (∀ q ∈ r₀.passes, k.saltAt q.weightsRoot = .ok x) ∧
-      pr (fun src : Fin L → Fin 256 => ∃ (m : Message) (r : AcceptedRun Boundary.bytes P select),
+      Claims.Pr (fun src : Fin L → Fin 256 => ∃ (m : Message) (r : AcceptedRun Boundary.bytes P select),
         Boundary.bytes.source m = some (Properties.Spot.bytesOf src) ∧
         ((play (σ.answers p (input m) (pearl Boundary.bytes P select p v witness saltIn sampleIn commit open_)
             fun _ => some d)
@@ -177,9 +176,9 @@ theorem sound_play (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {wi
 def challenge (b : ByteArray) : Message := List.ofFn (Verity.bitsOfBytes b)
 
 /-- **Pearl+ over both challenges, drawn as the protocol draws them**: the first uniform on 224 bytes, then the
-sample's source uniform on `L` bytes, for one strategy and one declaration fixed before either. For a fixed `η ≥ 0`
-the probability is at most `DELTA + η` (`DELTA` 1/100) that the strategy has an accepted run `r` on the two challenges which leaves the tiles that are not
-good at its salt more than `epsilon` of the tickets, with no collision among the strategy's openings at that first
+sample's source uniform on `L` bytes, for one prover and one declaration fixed before either. For a fixed `η ≥ 0`
+the probability is at most `DELTA + η` (`DELTA` 1/100) that the prover has an accepted run `r` on the two challenges which leaves the tiles that are not
+good at its salt more than `epsilon` of the tickets, with no collision among the prover's openings at that first
 challenge (`Rewound`), on a run whose fixed operands are one each, whose tickets are not all zero, and whose sample is
 within `η` of uniform (`SampleWithin`). `η` is the distance of the SHA-512-derived sample from uniform at the run's
 tickets, a number nothing here bounds: at `η = 1` the statement is trivially true, at `η = 0` it is the ideal stream's.
@@ -190,7 +189,7 @@ challenges at which they fail. The salt of `r` is one for the declaration and th
 `salt_of_declaration`. Averaging is `Pouw.pr_prod_le`. -/
 theorem sound_play_joint (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
     (hη : 0 ≤ η) (served : P.testInstance = false) :
-    pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
+    Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
       ∃ r : AcceptedRun Boundary.bytes P select,
         (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
@@ -222,9 +221,7 @@ theorem sound_play_joint (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ
       exact ⟨r, hr, hsrc, hb⟩
     · exact absurd rew hrew
   · refine le_trans (_root_.Pouw.pr_mono (P' := fun _ => False) fun src h => hex ⟨src, h⟩) ?_
-    refine le_trans (le_of_eq ?_) (add_nonneg hδ hη)
-    unfold _root_.Pouw.pr Claims.Pr Claims.prUniform
-    simp
+    exact (_root_.Pouw.pr_eq_zero fun _ => id).le.trans (add_nonneg hδ hη)
 
 /-! ## At concrete numbers -/
 
@@ -234,12 +231,12 @@ theorem TicketShare.mono {passes : List Pass} {bad : Finset ℕ} {ε ε' : ℚ} 
 
 /-- **At 44 samples, none over its bound: with probability at least 99/100 − η, at most one tenth of the tickets are on
 tiles that are not good.** `sound_play_joint` with the numbers substituted (`epsilon_tenth`): over both challenges, the
-probability is at most 1/100 + η that the strategy has an accepted run, none of whose samples is over the inert-work
+probability is at most 1/100 + η that the prover has an accepted run, none of whose samples is over the inert-work
 bound, which leaves the tiles that are not good more than 10% of the tickets (and meets the joint statement's other
 conditions). -/
 theorem sound_play_tenth (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
     (hη : 0 ≤ η) (served : P.testInstance = false) (samples : P.draws = 44) :
-    pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
+    Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
       ∃ r : AcceptedRun Boundary.bytes P select,
         (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
@@ -339,10 +336,10 @@ def challengeSalt (w : Lean.Json) (c : ByteArray) : ByteArray :=
 
 /-- **Pearl+ over both challenges, at the salt the declaration and the first challenge fix.** `sound_play_joint` for a
 declaration `d` whose record `w` states version 2, with the tiles' salt the function `challengeSalt w` of the first
-challenge's bytes in place of the run's own: for one strategy and one declaration fixed before either challenge, the
-probability is at most `DELTA + η` that the strategy has an accepted run `r` on the two challenges which leaves the
+challenge's bytes in place of the run's own: for one prover and one declaration fixed before either challenge, the
+probability is at most `DELTA + η` that the prover has an accepted run `r` on the two challenges which leaves the
 tiles that are not good at `challengeSalt w` of the first challenge more than `epsilon` of the tickets, and which
-exhibits no collision: none among the strategy's openings (`Rewound`), none in checking the salt coin's openings
+exhibits no collision: none among the prover's openings (`Rewound`), none in checking the salt coin's openings
 (`CoinBreak`), no two passes' different fixed operands' roots with one salt (`SaltCollision`), no two passes'
 different sets of roots with one fold (`FoldCollision`). The run's own conditions stay inside the event: its tickets are
 not all zero, and its sample is within `η` of uniform (`SampleWithin`). `OneOperand` is no longer a condition: the
@@ -350,7 +347,7 @@ record gives it. -/
 theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
     (hη : 0 ≤ η) (served : P.testInstance = false) {D : Declaration} {w : Lean.Json} (hd : select d = some D)
     (hw : D.window = some w) (version : wVersion w = .ok W_VERSION) :
-    pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
+    Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
       ∃ r : AcceptedRun Boundary.bytes P select,
         (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧

@@ -252,7 +252,7 @@ theorem tileCount_cells (p : Pass) : (cellsOf p).length = p.tileCount := by
 
 /-! ## The run's tiles as one list -/
 
-/-- A place in a list of blocks of the given lengths: the block and the place in it. -/
+/-- A place in a sequence of blocks of the given lengths: the block and the place in it. -/
 def locate : List ℕ → ℕ → Option (ℕ × ℕ)
   | [], _ => none
   | n :: ns, u => if u < n then some (0, u) else (locate ns (u - n)).map fun x => (x.1 + 1, x.2)

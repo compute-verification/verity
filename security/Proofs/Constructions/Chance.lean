@@ -25,7 +25,7 @@ theorem share_eq_pr (outcomes : List C) (event : C → Prop) :
   unfold Claims.Pr Claims.prUniform hits
   rw [Fintype.card_fin]
   congr 2
-  conv_lhs => rw [← List.ofFn_getElem (l := outcomes), List.ofFn_eq_map, List.countP_map, List.countP_eq_length_filter]
+  conv_lhs => rw [← List.ofFn_getElem (xs := outcomes), List.ofFn_eq_map, List.countP_map, List.countP_eq_length_filter]
   simp only [Finset.card, Finset.filter_val, Fin.univ_def, Multiset.filter_coe, Multiset.coe_card]
   congr
 

@@ -4,7 +4,7 @@ import Proofs.Flock.Argument.Prover.ReduceCut
 /-!
 # The ring-switch phase is the deployed prover models'
 
-`switchPhase` (`evidence/Constructions/Flock/Prover/RingSwitch.lean`) at `clear` is plain Flock's honest ring switch
+`switchPhase` (`evidence/Constructions/Flock/Prover/RingSwitch.lean`) at `clear` is Flock's honest ring switch
 (`FlockComplete.ringSwitchP`), at `behind lay h` masked Flock's rank check then the same ring switch (`rankCheckP`,
 `ringSwitchP`), and at `cutSending lay mk sv` the simulator's (`ringSwitchCut`) and the ZK server's own copy
 (`Flock.ZkServer.Finish.ringSwitchP`, whose rank check is its frame's). Each is run on a channel's answers. After the
@@ -105,7 +105,7 @@ variable (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing
   (hs : x .talk = ⟨.talk, s⟩)
 include hp hr he hs
 
-/-- **Plain Flock's honest ring switch is the graph at `clear`**, with no rank test. -/
+/-- **Flock's honest ring switch is the graph at `clear`**, with no rank test. -/
 theorem plain_switchFlow (tr : FlockComplete.Trace) (ht : x .table = ⟨.table, tableOf tr⟩) :
     Verity.Local.Flow.eval truth (switchFlow ch clear st none extras.size) x =
       switchedOut <$> go (FlockComplete.ringSwitchP (asksOf ch) tr

@@ -15,7 +15,7 @@ check found over the inert-work bound, with probability at most `DELTA`, or two 
 
 namespace Verity.Constructions.Pouw
 
-open _root_.Pouw (pr drawsIn MissBound Ticket)
+open _root_.Pouw (drawsIn MissBound Ticket)
 open PouwVerifier.PearlPlus
 open Properties.Pouw.PearlPlus hiding Cell
 open Finset
@@ -79,7 +79,7 @@ accepted answer on a served instance leaves them more, at the values its answers
 samples over the bound, with probability at most `DELTA`, or two of its answers collide. -/
 theorem ticketShare_answers (A : Answers passes t) (H : Q → R) (s : S)
     (hone : ∀ c i opener pl, A c i opener → plan i = .ok pl → pl.passes = passes → OneOperand passes) :
-    pr (fun c => ∃ n i opener pl, A c i opener ∧ Drawn passes i opener c n ∧ i.testInstance = false ∧
+    Claims.Pr (fun c => ∃ n i opener pl, A c i opener ∧ Drawn passes i opener c n ∧ i.testInstance = false ∧
         plan i = .ok pl ∧
         ¬ TicketShare passes (badTiles (fun _ : S => runSalt passes) (runRoot passes) H s passes A.workload A.trace)
           (epsilon t (overInertBoundDraws pl (replay pl opener)) DELTA)) ≤ (DELTA : ℝ) ∨

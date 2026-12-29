@@ -74,7 +74,7 @@ def wire (N keys Z D C O coins : Nat) : Widths :=
 
 /-! A prover that answers from the messages so far, and its run. -/
 
-/-- The strategy that sends `answer` of the words of every message so far, each message at its width. -/
+/-- The prover that sends `answer` of the words of every message so far, each message at its width. -/
 def scripted (wd : List Nat) (answer : List (List Nat) → List Nat) : Strategy :=
   fun d => d.getLast?.bind fun xs => some (encAt wd xs.tail (answer (decs (widthAt wd) xs.tail)))
 

@@ -194,7 +194,7 @@ theorem rules_hold :
 
 open Toy in
 /-- **An accepted run of the honest device**, at the instance of `rules_hold`: on a memory of two words
-    and one pass's coins, Core's graph against the strategy the keeper induces accepts, and the run is
+    and one pass's coins, Core's graph against the prover the keeper induces accepts, and the run is
     not short: it loads 64 bits, above the 64 − 3 of the threshold at its one credited pair. ONE
     execution, by evaluation in the kernel. -/
 theorem honest_run : runAccepted mem2 HWide commit 1 2 resealed (stagesOf keepers reveals [coinsAt 1000 1]) 96 64 slots = true ∧
@@ -203,7 +203,7 @@ theorem honest_run : runAccepted mem2 HWide commit 1 2 resealed (stagesOf keeper
 open Toy in
 /-- **A device below the bound is refused.** At the instance of `rules_hold`, the device that loads
     nothing loads 0 bits, below the threshold of 61 bits at the one credited pair its read names, and
-    on this memory and these coins the run of Core's graph against the strategy it induces is
+    on this memory and these coins the run of Core's graph against the prover it induces is
     rejected. ONE execution, by evaluation in the kernel. -/
 theorem short_refused :
     (deviceCalls forgetter (coinsAt 1000 1).1 HWide (upTo resealed 0) slots (mem2,(coinsAt 1000 1).2.1)).countP isLoad = 0 ∧

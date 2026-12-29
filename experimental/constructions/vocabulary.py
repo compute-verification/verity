@@ -26,36 +26,32 @@ def since(*paths):
 
 
 GLOSSARY = [
-    Row("the chance of an event, in the proofs", "Claims.Pr",
-        code=r"\b(?:Pouw|Pous)\.pr\b|\bprUniform\b|\bprCoin\b"
+    Row("the chance of an event, in the proofs", "Claims.Pr as a real number, Game.prCoin as a measure",
+        code=r"\b(?:Pouw|Pous)\.pr\b|\bprUniform\b"
              r"|open _root_\.(?:Pouw|Pous) \([^)]*\bpr\b|open [^\n(]*\bPouw\.RelativeSecurity\b",
         trees=PROOFS,
         exceptions={f"{PACKAGES}/Chance.lean": "the conversions"},
-        since=since(f"{PACKAGES}/Poub", f"{PACKAGES}/Pouw", f"{ARGUMENT}/Masked/Zk.lean",
-                    f"{ARGUMENT}/Complete/Run.lean", VEIL)),
+        since=since(f"{PACKAGES}/Poub")),
     Row("a conversion between two forms of a chance", "a lemma of Constructions/Chance.lean",
         code=r"unfold[^\n]*\b(?:Pr|pr|prUniform|prCoin)\b|simp(?: only)? \[[^\]\n]*\bClaims\.(?:Pr|prUniform)\b"
-             r"|\b(?:claims_pr|toReal_pr|pouw_pr_eq|pr_eq_toReal|pr_eq_toReal_prCoin|prCoin_eq_ofReal_pr|ofReal_pr_eq_prCoin)\b"
+             r"|\b(?:claims_pr|toReal_pr|pouw_pr_eq|pr_eq_toReal|ofReal_pr_eq_prCoin)\b"
              r"|theorem (?:hits_range|hits_words|card_le_hits)\b",
         trees=PROOFS,
         exceptions={f"{PACKAGES}/Chance.lean": "the conversions"},
-        since=since(f"{PACKAGES}/Poub", f"{PACKAGES}/Pouw", f"{ARGUMENT}/Complete/Run.lean")),
+        since=since(f"{PACKAGES}/Poub")),
     Row("the count of the outcomes an event holds at, in a library", "Verity.hits", code=r"\bdef share\b",
         trees=(LIBRARIES,), since=since(f"{LIBRARIES}/Wipe")),
     Row("a piece of Flock: zerocheck, lincheck, ring switch, opening", "phase", prose=r"\bstages?\b",
         trees=(ARGUMENT, MASKED, VEIL),
         exceptions={f"{ARGUMENT}/Spot": "SPOT's sampling levels", f"{ARGUMENT}/Numbers.lean": "SPOT's sampling levels",
-                    f"{ARGUMENT}.lean": "SPOT's sampling levels"},
-        since=since(f"{ARGUMENT}/Shared")),
+                    f"{ARGUMENT}.lean": "SPOT's sampling levels"}),
     Row("a sampling level of SPOT", "stage", prose=r"\bphases?\b", trees=(f"{LIBRARIES}/Spot", f"{ARGUMENT}/Spot")),
     Row("the argument, and the one that hides its witness", "Flock, masked Flock",
-        prose=r"\b(?:plain|zk|clear|unmasked) Flock\b",
-        since=since(f"{ARGUMENT}/Prover", f"{ARGUMENT}/Shared")),
+        prose=r"\b(?:plain|zk|clear|unmasked) Flock\b"),
     Row("who an accept is against", "any prover", prose=r"\bstrateg(?:y|ies)\b",
         exceptions={ARGUMENT: "the table game's strategy that a prover gives",
                     MASKED: "the table game's strategy that a prover gives"},
-        since=since(f"{PACKAGES}/Poub", f"{PACKAGES}/Pouw", f"{LIBRARIES}/ForcedReads", f"{LIBRARIES}/PoUB",
-                    f"{LIBRARIES}/Wipe")),
+        since=since(f"{PACKAGES}/Poub", f"{LIBRARIES}/PoUB", f"{LIBRARIES}/Wipe")),
     Row("who an accept is against, beside a game's strategies", "any prover",
         prose=r"\b(?:any|every|all|cheating|adversarial) strateg(?:y|ies)\b", trees=(ARGUMENT, MASKED),
         since=since(MASKED)),
@@ -75,11 +71,9 @@ GLOSSARY = [
         prose=r"\bnetwork certifiers?\b|\bwardens?\b|\btaps?\b|\bmemory (?:challenger|certifier)s?\b|\bmeasuring devices?\b",
         since=since(f"{PACKAGES}/Poub")),
     Row("a trusted measuring device, as a type", "Attester", code=r"\b(?:structure|def|abbrev) (?:\w+\.)*\w*[dD]evice\b",
-        trees=(f"{LIBRARIES}/Network", f"{LIBRARIES}/Wipe", f"{PACKAGES}/Network", f"{PACKAGES}/Wipe"),
-        since=since(f"{LIBRARIES}/Network", f"{LIBRARIES}/Wipe")),
+        trees=(f"{LIBRARIES}/Network", f"{PACKAGES}/Network", f"{PACKAGES}/Wipe")),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
-        prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b",
-        since=since(f"{PACKAGES}/Pouw")),
+        prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]
 
 

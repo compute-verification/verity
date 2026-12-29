@@ -2,7 +2,7 @@ import constructions.ForcedReads.Pass
 
 /-! The headline: an accepted run of the passes forces every pass's memory traffic, off a stated share
     of executions. The headline is ONE run of Core's graph over the declared passes against the
-    strategy the devices induce (`Join`): a short run has a short pass (`run_short`), and the passes
+    prover the devices induce (`Join`): a short run has a short pass (`run_short`), and the passes
     are counted one at a time (`Passes`), each by `pass` (`headline`) or, under the resealing rules,
     by `pass` on each class of memories `under_rules` gives (`Resealed`). -/
 set_option autoImplicit false
@@ -73,7 +73,7 @@ theorem length_seedsCalled (M : Fin (N*n) → Fin Q) (h : List (Pass R Z D)) (co
     omega
   · exact Nat.zero_le _
 
-/-- **The run is short.** The run of Core's graph over the declared passes against the strategy the
+/-- **The run is short.** The run of Core's graph over the declared passes against the prover the
     devices induce is accepted and no pass opens a collision of the commitment, although in some pass
     the device loads fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, d the distinct
     credited pairs the pass's reads name; or in some pass two reads share a seed, a read has the seed
@@ -307,7 +307,7 @@ theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
     seed and word; or its next word, in the order of the pass's events with the earlier writes and
     re-keys restated at their head (`upTo`): a write's data and salt (the writer's, `prior`, for a
     write of an earlier pass), a read's block and digest. Inside the pass it keeps all it gets.
-    The run is ONE run of Core's graph over the passes (`passGraph`) against ONE strategy, the one the
+    The run is ONE run of Core's graph over the passes (`passGraph`) against ONE prover, the one the
     devices induce (`inducedRun`), checked with the execution's scheme (`schemeRun`).
     A COUNT over executions: those on which the run is short (`runShort`: accepted with no collision
     of the commitment opened although in some pass the device loads fewer than

@@ -82,9 +82,10 @@ theorem keeps_le {pp : WipeSpec.Params} {session : ByteArray} {q κ M E : ℕ} {
     Claims.Pr (fun o => A o ∧ Keeps P o.1.1 (labels pp key o.2) o.1.2) ≤
       (2⁻¹ : ℝ) ^ 128 + (prfAdvantage (labels pp key) (wipeDistinguisher P)).toReal := by
   obtain ⟨hr, hs⟩ := SecurityProofs.ratio_samples (SecurityProofs.params_check_k valid)
-  refine (Chance.pr_le_of_prCoin (ENNReal.pow_ne_top (by simp)) (ENNReal.sub_ne_top (Chance.prCoin_ne_top _))
-    (le_trans (_root_.Pous.pr_mono fun o ⟨holds, keeps⟩ => ?_) (PousStreamedWipe.streamed_wipe_le_of_reads hr hs (labels_pos valid) tiers
-      (by simpa [WipeProtocol.foreignBits, StreamedWipe.LABEL_BYTES] using kept) (labels pp key) P))).trans_eq (by simp)
+  refine (Chance.pr_le_of_prCoin (b := prfAdvantage (labels pp key) (wipeDistinguisher P)) (ENNReal.pow_ne_top (by simp))
+    (ENNReal.sub_ne_top (Chance.prCoin_ne_top _)) (le_trans (_root_.Pous.pr_mono fun o ⟨holds, keeps⟩ => ?_)
+      (PousStreamedWipe.streamed_wipe_le_of_reads hr hs (labels_pos valid) tiers
+        (by simpa [WipeProtocol.foreignBits, StreamedWipe.LABEL_BYTES] using kept) (labels pp key) P))).trans_eq (by simp)
   obtain ⟨t, accepted, plays⟩ := ran o holds
   exact ⟨accepted.2.2.2.2.2 P o.1.1 plays, keeps⟩
 
