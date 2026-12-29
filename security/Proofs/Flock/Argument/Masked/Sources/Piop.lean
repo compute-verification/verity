@@ -27,117 +27,95 @@ section Zc
 variable (hc : CtxZ s t) {z : ZkHidden.ZkTab t} (c : Message × Live s)
   (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
-/-- Every zerocheck index is below `h_ab`. -/
-theorem lt_habZ (L : _root_.Flock.Zk.PadLayout) {k : ℕ} (hk : k ≤ L.fc) : k < L.hab := by
-  simp only [_root_.Flock.Zk.PadLayout.hab, _root_.Flock.Zk.PadLayout.zp, _root_.Flock.Zk.PadLayout.lc]
-  omega
+/-- The source masks the clear value `v` at the index `k` with the honest pad. -/
+abbrev SrcMasks (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkTab t) (c : Message × Live s)
+    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) (k : ℕ) (v : _root_.Flock.F128) : Prop :=
+  ((srcZk s t z c w cell 0).rep r.val).masked k = v + (padsZ t z cell r.val).h[k]!
+
+/-- The source masks the clear value the model's honest messages hold, at every index below `h_ab`. -/
+theorem srcMasks_of {k : ℕ} {v : _root_.Flock.F128} (hk : k < (layZ t z).hab)
+    (e : Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell) ((cellRandZk z c cell).1.2.1.2.1 r) k =
+      FlockSoundness.Refine.fOf v) : SrcMasks s t z c w cell r k v :=
+  (srcZk_masked_pad z c w cell r hk).trans (congrArg (· + _) (congrArg FlockLevel3.GF128.val e))
 
 include hc
 
-theorem srcZ_r1ab {i : ℕ} (hi : i < 64) :
-    ((srcZk s t z c w cell 0).rep r.val).masked ((layZ t z).r1ab i) =
-      (FlockComplete.Replay.Zc.r1ab (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))[i]! +
-      (padsZ t z cell r.val).h[(layZ t z).r1ab i]! := by
-  refine (srcZk_masked_pad z c w cell r (lt_habZ (layZ t z) ?_)).trans (congrArg (· + _) ?_)
-  · simp only [_root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.r1ab, _root_.Flock.Zk.PadLayout.fc,
-      _root_.Flock.Zk.PadLayout.fa]
+/-- At a zerocheck index `k` the source masks the honest zerocheck's value: `f` reads it from the honest proof, on the
+honest trace's bits at Core's coins. -/
+theorem srcZ_zc (k : _root_.Flock.Zk.PadLayout → ℕ) (f : _root_.Flock.ZerocheckProof → _root_.Flock.F128)
+    {v : _root_.Flock.F128} (hk : k (layZ t z) ≤ (layZ t z).fc)
+    (e : Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell) ((cellRandZk z c cell).1.2.1.2.1 r)
+      (k (Composed.layOf z.table t)) =
+        FlockSoundness.Refine.fOf (f (Composed.zcH z.table t (czZk s t z.table c) r (zwZ s t z c w cell))))
+    (hv : f (Composed.Zerocheck.honest (z.table.S.m - 6)
+      (FlockComplete.Replay.Zc.bitF (trZ t w cell).az) (FlockComplete.Replay.Zc.bitF (trZ t w cell).bz)
+      (FlockComplete.Replay.Zc.bitF (trZ t w cell).z) ((zcZ s c r).r z.table.S.m)
+      (Composed.rhoF z.table t (czZk s t z.table c) r) (Composed.zcF z.table t (czZk s t z.table c) r)) = v) :
+    SrcMasks s t z c w cell r (k (layZ t z)) v := by
+  refine srcMasks_of c w cell r ?_ ?_
+  · simp only [_root_.Flock.Zk.PadLayout.hab, _root_.Flock.Zk.PadLayout.zp, _root_.Flock.Zk.PadLayout.lc]
     omega
-  · have e := Composed.honestAt_r1ab z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-      ((cellRandZk z c cell).1.2.1.2.1 r) i hi
-    have hsz := FlockComplete.Replay.Zc.r_size z.table.S.m z.table.hm (zcZ s c r)
-    rw [zcH_zk hc z c w cell r] at e
-    rw [← FlockComplete.Replay.Zc.r1ab_eq (trZ t w cell) _ _ hsz] at e
-    exact congrArg FlockLevel3.GF128.val e
+  · rw [layZ_eq, e, zcH_zk hc z c w cell r, hv]
 
-theorem srcZ_r1c {i : ℕ} (hi : i < 64) :
-    ((srcZk s t z c w cell 0).rep r.val).masked ((layZ t z).r1c i) =
-      (FlockComplete.Replay.Zc.r1c (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))[i]! +
-      (padsZ t z cell r.val).h[(layZ t z).r1c i]! := by
-  refine (srcZk_masked_pad z c w cell r (lt_habZ (layZ t z) ?_)).trans (congrArg (· + _) ?_)
-  · simp only [_root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.r1c, _root_.Flock.Zk.PadLayout.fc,
-      _root_.Flock.Zk.PadLayout.fa]
-    omega
-  · have e := Composed.honestAt_r1c z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-      ((cellRandZk z c cell).1.2.1.2.1 r) i hi
-    have hsz := FlockComplete.Replay.Zc.r_size z.table.S.m z.table.hm (zcZ s c r)
-    rw [zcH_zk hc z c w cell r] at e
-    rw [← FlockComplete.Replay.Zc.r1c_eq (trZ t w cell) _ _ hsz] at e
-    exact congrArg FlockLevel3.GF128.val e
+theorem srcZ_r1ab {i : ℕ} (hi : i < 64) : SrcMasks s t z c w cell r ((layZ t z).r1ab i)
+    (FlockComplete.Replay.Zc.r1ab (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))[i]! :=
+  srcZ_zc hc c w cell r (·.r1ab i) (·.round1ab[i]!)
+    (by simp only [_root_.Flock.Zk.PadLayout.r1ab, _root_.Flock.Zk.PadLayout.fc, _root_.Flock.Zk.PadLayout.fa]; omega)
+    (Composed.honestAt_r1ab _ _ _ _ _ _ i hi)
+    (congrArg (·[i]!) (FlockComplete.Replay.Zc.r1ab_eq _ _ _
+      (FlockComplete.Replay.Zc.r_size _ z.table.hm _) _ _ _).symm)
 
-theorem srcZ_ml0 {i : ℕ} (hi : i < t.m - 6) :
-    ((srcZk s t z c w cell 0).rep r.val).masked ((layZ t z).ml i 0) =
-      (FlockComplete.Replay.Zc.msg (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m) (zcZ s c r).z
-        (zcZ s c r).ρ i).1 + (padsZ t z cell r.val).h[(layZ t z).ml i 0]! := by
-  refine (srcZk_masked_pad z c w cell r (lt_habZ (layZ t z) ?_)).trans (congrArg (· + _) ?_)
-  · simp only [_root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.ml, _root_.Flock.Zk.PadLayout.fc,
-      _root_.Flock.Zk.PadLayout.fa, stZ_setup]
-    simp only [_root_.Flock.Setup.ofCircuit]
-    omega
-  · have e := Composed.honestAt_ml z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-      ((cellRandZk z c cell).1.2.1.2.1 r) i 0 hi (by decide)
-    have hsz := FlockComplete.Replay.Zc.r_size z.table.S.m z.table.hm (zcZ s c r)
-    rw [ite_eq_left rfl, zcH_zk hc z c w cell r,
-      FlockComplete.Replay.Zc.rounds_honest (trZ t w cell) (z.table.S.m - 6) _ hsz _ (zcZ s c r).ρ _
-        (rhoF_czZk z c r) _ hi] at e
-    exact congrArg FlockLevel3.GF128.val e
+theorem srcZ_r1c {i : ℕ} (hi : i < 64) : SrcMasks s t z c w cell r ((layZ t z).r1c i)
+    (FlockComplete.Replay.Zc.r1c (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))[i]! :=
+  srcZ_zc hc c w cell r (·.r1c i) (·.round1c[i]!)
+    (by simp only [_root_.Flock.Zk.PadLayout.r1c, _root_.Flock.Zk.PadLayout.fc, _root_.Flock.Zk.PadLayout.fa]; omega)
+    (Composed.honestAt_r1c _ _ _ _ _ _ i hi)
+    (congrArg (·[i]!) (FlockComplete.Replay.Zc.r1c_eq _ _ _
+      (FlockComplete.Replay.Zc.r_size _ z.table.hm _) _ _ _ _).symm)
 
-theorem srcZ_ml1 {i : ℕ} (hi : i < t.m - 6) :
-    ((srcZk s t z c w cell 0).rep r.val).masked ((layZ t z).ml i 1) =
-      (FlockComplete.Replay.Zc.msg (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m) (zcZ s c r).z
-        (zcZ s c r).ρ i).2 + (padsZ t z cell r.val).h[(layZ t z).ml i 1]! := by
-  refine (srcZk_masked_pad z c w cell r (lt_habZ (layZ t z) ?_)).trans (congrArg (· + _) ?_)
-  · simp only [_root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.ml, _root_.Flock.Zk.PadLayout.fc,
-      _root_.Flock.Zk.PadLayout.fa, stZ_setup]
-    simp only [_root_.Flock.Setup.ofCircuit]
-    omega
-  · have e := Composed.honestAt_ml z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-      ((cellRandZk z c cell).1.2.1.2.1 r) i 1 hi (by decide)
-    have hsz := FlockComplete.Replay.Zc.r_size z.table.S.m z.table.hm (zcZ s c r)
-    rw [ite_eq_right (show ¬ (1 : ℕ) = 0 by decide), zcH_zk hc z c w cell r,
-      FlockComplete.Replay.Zc.rounds_honest (trZ t w cell) (z.table.S.m - 6) _ hsz _ (zcZ s c r).ρ _
-        (rhoF_czZk z c r) _ hi] at e
-    exact congrArg FlockLevel3.GF128.val e
+/-- Both values of residual round `i`, message `u` read by `f`. -/
+theorem srcZ_ml (u : ℕ) (hu : u < 2) (f : _root_.Flock.F128 × _root_.Flock.F128 → _root_.Flock.F128)
+    (hf : ∀ p, (if u = 0 then FlockSoundness.Refine.fOf p.1 else FlockSoundness.Refine.fOf p.2) =
+      FlockSoundness.Refine.fOf (f p)) {i : ℕ} (hi : i < t.m - 6) :
+    SrcMasks s t z c w cell r ((layZ t z).ml i u)
+      (f (FlockComplete.Replay.Zc.msg (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m) (zcZ s c r).z
+        (zcZ s c r).ρ i)) :=
+  srcZ_zc hc c w cell r (·.ml i u) (f ·.rounds[i]!)
+    (by
+      simp only [_root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.ml, _root_.Flock.Zk.PadLayout.fc,
+        _root_.Flock.Zk.PadLayout.fa, stZ_setup, _root_.Flock.Setup.ofCircuit]
+      omega)
+    ((Composed.honestAt_ml _ _ _ _ _ _ i u hi hu).trans (hf _))
+    (congrArg f (FlockComplete.Replay.Zc.rounds_honest _ _ _
+      (FlockComplete.Replay.Zc.r_size _ z.table.hm _) _ _ _ (rhoF_czZk z c r) _ hi))
 
-theorem srcZ_fa :
-    ((srcZk s t z c w cell 0).rep r.val).masked (layZ t z).fa =
-      (FlockComplete.Replay.Zc.tab (z.table.S.m - 6) (zcZ s c r).z (zcZ s c r).ρ (trZ t w cell).az
-        (z.table.S.m - 6))[0]! + (padsZ t z cell r.val).h[(layZ t z).fa]! := by
-  refine (srcZk_masked_pad z c w cell r (lt_habZ (layZ t z) ?_)).trans (congrArg (· + _) ?_)
-  · simp only [_root_.Flock.Zk.PadLayout.fc]
-    omega
-  · have e := Composed.honestAt_fa z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-      ((cellRandZk z c cell).1.2.1.2.1 r)
-    rw [← layZ_eq] at e
-    rw [zcH_zk hc z c w cell r, FlockComplete.Replay.Zc.finalA_honest (trZ t w cell) (z.table.S.m - 6) _
-      (zcZ s c r).ρ _ (rhoF_czZk z c r)] at e
-    exact congrArg FlockLevel3.GF128.val e
+theorem srcZ_ml0 {i : ℕ} (hi : i < t.m - 6) : SrcMasks s t z c w cell r ((layZ t z).ml i 0)
+    (FlockComplete.Replay.Zc.msg (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m) (zcZ s c r).z
+      (zcZ s c r).ρ i).1 :=
+  srcZ_ml hc c w cell r 0 (by decide) Prod.fst (fun _ => ite_eq_left rfl) hi
 
-theorem srcZ_fb :
-    ((srcZk s t z c w cell 0).rep r.val).masked (layZ t z).fb =
-      (FlockComplete.Replay.Zc.tab (z.table.S.m - 6) (zcZ s c r).z (zcZ s c r).ρ (trZ t w cell).bz
-        (z.table.S.m - 6))[0]! + (padsZ t z cell r.val).h[(layZ t z).fb]! := by
-  refine (srcZk_masked_pad z c w cell r (lt_habZ (layZ t z) ?_)).trans (congrArg (· + _) ?_)
-  · simp only [_root_.Flock.Zk.PadLayout.fb, _root_.Flock.Zk.PadLayout.fc]
-    omega
-  · have e := Composed.honestAt_fb z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-      ((cellRandZk z c cell).1.2.1.2.1 r)
-    rw [← layZ_eq] at e
-    rw [zcH_zk hc z c w cell r, FlockComplete.Replay.Zc.finalB_honest (trZ t w cell) (z.table.S.m - 6) _
-      (zcZ s c r).ρ _ (rhoF_czZk z c r)] at e
-    exact congrArg FlockLevel3.GF128.val e
+theorem srcZ_ml1 {i : ℕ} (hi : i < t.m - 6) : SrcMasks s t z c w cell r ((layZ t z).ml i 1)
+    (FlockComplete.Replay.Zc.msg (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m) (zcZ s c r).z
+      (zcZ s c r).ρ i).2 :=
+  srcZ_ml hc c w cell r 1 (by decide) Prod.snd (fun _ => ite_eq_right (by decide)) hi
 
-theorem srcZ_fc :
-    ((srcZk s t z c w cell 0).rep r.val).masked (layZ t z).fc =
-      _root_.Flock.dot (_root_.Flock.lagrange _root_.Flock.nodesL _root_.Flock.den6Inv (zcZ s c r).z)
-        (FlockComplete.Replay.Zc.r1c (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m)) +
-      (padsZ t z cell r.val).h[(layZ t z).fc]! := by
-  refine (srcZk_masked_pad z c w cell r (lt_habZ (layZ t z) le_rfl)).trans (congrArg (· + _) ?_)
-  have e := Composed.honestAt_fc z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-    ((cellRandZk z c cell).1.2.1.2.1 r)
-  rw [← layZ_eq] at e
-  have hsz := FlockComplete.Replay.Zc.r_size z.table.S.m z.table.hm (zcZ s c r)
-  rw [zcH_zk hc z c w cell r, FlockComplete.Replay.Zc.finalC_honest (trZ t w cell) (z.table.S.m - 6) _ hsz] at e
-  exact congrArg FlockLevel3.GF128.val e
+theorem srcZ_fa : SrcMasks s t z c w cell r (layZ t z).fa
+    (FlockComplete.Replay.Zc.tab (z.table.S.m - 6) (zcZ s c r).z (zcZ s c r).ρ (trZ t w cell).az
+      (z.table.S.m - 6))[0]! :=
+  srcZ_zc hc c w cell r (·.fa) (·.finalA) (Nat.le_add_right _ 2) (Composed.honestAt_fa _ _ _ _ _ _)
+    (FlockComplete.Replay.Zc.finalA_honest _ _ _ _ _ (rhoF_czZk z c r) _ _ _)
+
+theorem srcZ_fb : SrcMasks s t z c w cell r (layZ t z).fb
+    (FlockComplete.Replay.Zc.tab (z.table.S.m - 6) (zcZ s c r).z (zcZ s c r).ρ (trZ t w cell).bz
+      (z.table.S.m - 6))[0]! :=
+  srcZ_zc hc c w cell r (·.fb) (·.finalB) (Nat.le_succ _) (Composed.honestAt_fb _ _ _ _ _ _)
+    (FlockComplete.Replay.Zc.finalB_honest _ _ _ _ _ (rhoF_czZk z c r) _ _ _)
+
+theorem srcZ_fc : SrcMasks s t z c w cell r (layZ t z).fc
+    (_root_.Flock.dot (_root_.Flock.lagrange _root_.Flock.nodesL _root_.Flock.den6Inv (zcZ s c r).z)
+      (FlockComplete.Replay.Zc.r1c (trZ t w cell) (z.table.S.m - 6) ((zcZ s c r).r z.table.S.m))) :=
+  srcZ_zc hc c w cell r (·.fc) (·.finalC) le_rfl (Composed.honestAt_fc _ _ _ _ _ _)
+    (FlockComplete.Replay.Zc.finalC_honest _ _ _ (FlockComplete.Replay.Zc.r_size _ z.table.hm _) _ _ _ _)
 
 end Zc
 
@@ -194,17 +172,16 @@ theorem srcZ_lc (k : Fin 2) {full : Array _root_.Flock.F128}
       ((FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)).rho.extract 0
         (t.circuitFold.kLog - 6)) = .ok full)
     {i : ℕ} (hi : i < t.c.kLog - 6) :
-    ((srcZk s t z c w cell 0).rep r.val).masked ((layZ t z).lc i k.val) =
+    SrcMasks s t z c w cell r ((layZ t z).lc i k.val)
       (if k.val = 0 then (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m (trZ t w cell)
           (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)) full (lcZ s t z c r) i).1
         else (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m (trZ t w cell)
-          (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)) full (lcZ s t z c r) i).2) +
-      (padsZ t z cell r.val).h[(layZ t z).lc i k.val]! := by
+          (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)) full (lcZ s t z c r) i).2) := by
   have hlt : (layZ t z).lc i k.val < (layZ t z).hab := by
     rw [layZ_eq]
     exact Claims.ZKMal.Masked.lc_lt_hab _ (by simp only [Composed.layOf, _root_.Flock.Zk.PadLayout.new]; exact hi)
       k.isLt
-  refine (srcZk_masked_pad z c w cell r hlt).trans (congrArg (· + _) ?_)
+  refine srcMasks_of c w cell r hlt ?_
   have e := Composed.honestAt_lc z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
     ((cellRandZk z c cell).1.2.1.2.1 r) i k.val hi k.isLt
   rw [← layZ_eq] at e
@@ -216,14 +193,14 @@ theorem srcZ_lc (k : Fin 2) {full : Array _root_.Flock.F128}
   · omega
 
 theorem srcZ_zp {i : ℕ} (hi : i < 64) :
-    ((srcZk s t z c w cell 0).rep r.val).masked ((layZ t z).zp i) =
+    SrcMasks s t z c w cell r ((layZ t z).zp i)
       (FlockComplete.Replay.Lc.zrT t.circuitFold z.table.S.m (trZ t w cell)
         (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell)) (lcZ s t z c r)
-        (z.table.S.kLog - 6))[i]! + (padsZ t z cell r.val).h[(layZ t z).zp i]! := by
+        (z.table.S.kLog - 6))[i]! := by
   have hlt : (layZ t z).zp i < (layZ t z).hab := by
     rw [layZ_eq]
     exact Claims.ZKMal.Masked.zp_lt_hab _ hi
-  refine (srcZk_masked_pad z c w cell r hlt).trans (congrArg (· + _) ?_)
+  refine srcMasks_of c w cell r hlt ?_
   have e := Composed.honestAt_zp z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
     ((cellRandZk z c cell).1.2.1.2.1 r) i hi
   rw [← layZ_eq] at e
@@ -242,7 +219,7 @@ theorem srcZ_zp {i : ℕ} (hi : i < 64) :
     (FlockComplete.Replay.Zc.out z.table.S.m (zcZ s c r) (trZ t w cell))
     (FlockComplete.Replay.pushes_size _ _) (zwZ s t z c w cell) (bitsZ_z hc z c w cell) (lcZ s t z c r)
     (z.table.S.kLog - 6) (k := i) (by rw [h64]; exact hi)
-  exact congrArg FlockLevel3.GF128.val ((e.trans hz).trans hv.symm)
+  exact (e.trans hz).trans hv.symm
 
 end Lc
 
@@ -288,6 +265,22 @@ theorem srcZk_sv_region {k : ℕ} (hk2 : ¬ k < 2) (hkr : k - 2 < ((tabZk z.tabl
 
 include hc
 
+/-- Values `g` that are a claim's sums over the table the view masks are the honest trace's switched vector of it. -/
+theorem ofFn_switchVecZ (hm7 : 7 ≤ t.m) (cl : _root_.Flock.Claim) (hx6 : cl.x.size = t.m - 6) {g : Fin 128 → 𝔽}
+    (hg : ∀ v, g v = ∑ y : Fin (2 ^ (t.m - 7)),
+      FlockSoundness.Refine.fOf (Composed.eqWord (cl.x.extract 1).toList y.val) *
+        ((zwZ s t z c w cell (FlockSoundness.addr128 hm7 y v)).val : 𝔽)) :
+    (Array.ofFn fun v => FlockLevel3.GF128.val (g v)) = FlockComplete.switchVec (trZ t w cell) cl := by
+  apply Array.ext
+  · rw [Array.size_ofFn, FlockComplete.Replay.Rs.switchVec_size]
+  · intro v hv hv'
+    have hv128 : v < 128 := by rwa [Array.size_ofFn] at hv
+    rw [Array.getElem_ofFn]
+    have e1 := FlockComplete.Replay.Rs.switchVec_shat hm7 cl hx6 _ (zwZ s t z c w cell) (bitsZ_z hc z c w cell)
+      ⟨v, hv128⟩
+    rw [getElem!_pos _ v hv'] at e1
+    exact ((e1.trans (Composed.RingSwitch.shat_eqWord hm7 cl hx6 _ _)).trans (hg ⟨v, hv128⟩).symm).symm
+
 /-- Masked claim `2r + k`'s `ŝ` is the honest trace's switched vector of a claim whose point past its first coordinate
 is the rank check's point `2r + k`. -/
 theorem sv_maskedZ (hm7 : 7 ≤ t.m) (k : ℕ) (h4 : 2 * r.val + k < _root_.Flock.Zk.RANK_POINTS)
@@ -297,22 +290,11 @@ theorem sv_maskedZ (hm7 : 7 ≤ t.m) (k : ℕ) (h4 : 2 * r.val + k < _root_.Floc
     (Array.ofFn fun v => FlockLevel3.GF128.val ((vZk s t z c w cell).sHat ⟨2 * r.val + k, h4⟩ v)) =
       FlockComplete.switchVec (trZ t w cell) cl := by
   obtain ⟨hnd, hlt⟩ := Composed.maskWordsOf_ok t z.mask.m z.mask.mask
-  apply Array.ext
-  · rw [Array.size_ofFn, FlockComplete.Replay.Rs.switchVec_size]
-  · intro v hv hv'
-    have hv128 : v < 128 := by rwa [Array.size_ofFn] at hv
-    rw [Array.getElem_ofFn]
-    have e1 := FlockComplete.Replay.Rs.switchVec_shat hm7 cl hx6 _ (zwZ s t z c w cell) (bitsZ_z hc z c w cell)
-      ⟨v, hv128⟩
-    rw [getElem!_pos _ v hv'] at e1
-    have hp : (cl.x.extract 1).toList = Composed.pointsOf ((czZk s t z.table c).rest :
-        Composed.RestOf z.table t) ⟨2 * r.val + k, h4⟩ := by
-      rw [Composed.extract_one_toList, hpt]
-    refine (e1.trans ((Composed.RingSwitch.shat_eqWord hm7 cl hx6 _ _).trans ?_)).symm
-    rw [hp]
-    exact (Composed.sHat_shat t hm7 (witZk z.table t w) rfl (cellRandZk z c cell).1.1 hnd hlt
-      (fun y => FlockSoundness.Refine.fOf (Composed.eqWord (Composed.pointsOf ((czZk s t z.table c).rest :
-        Composed.RestOf z.table t) ⟨2 * r.val + k, h4⟩) y)) ⟨v, hv128⟩).symm
+  refine ofFn_switchVecZ hc (z := z) c w cell hm7 cl hx6 fun v => ?_
+  rw [Composed.extract_one_toList, ← hpt]
+  exact Composed.sHat_shat t hm7 (witZk z.table t w) rfl (cellRandZk z c cell).1.1 hnd hlt
+    (fun y => FlockSoundness.Refine.fOf (Composed.eqWord (Composed.pointsOf ((czZk s t z.table c).rest :
+      Composed.RestOf z.table t) ⟨2 * r.val + k, h4⟩) y)) v
 
 /-- Region claim `i`'s `ŝ` is the honest trace's switched vector of a claim whose point past its first coordinate is the
 region's point at the link. -/
@@ -323,30 +305,21 @@ theorem sv_regionZ (hm7 : 7 ≤ t.m) (i : Fin (2 * t.regions.size)) (cl : _root_
     (Array.ofFn fun v => FlockLevel3.GF128.val ((vZk s t z c w cell).sReg i v)) =
       FlockComplete.switchVec (trZ t w cell) cl := by
   have hwo := Composed.avoidsMask_words (FailClosed.avoidsMask_of_shapeOk z.wf.2 z.hzk)
-  apply Array.ext
-  · rw [Array.size_ofFn, FlockComplete.Replay.Rs.switchVec_size]
-  · intro v hv hv'
-    have hv128 : v < 128 := by rwa [Array.size_ofFn] at hv
-    rw [Array.getElem_ofFn]
-    have e1 := FlockComplete.Replay.Rs.switchVec_shat hm7 cl hx6 _ (zwZ s t z c w cell) (bitsZ_z hc z c w cell)
-      ⟨v, hv128⟩
-    rw [getElem!_pos _ v hv'] at e1
-    refine (e1.trans ((Composed.RingSwitch.shat_eqWord hm7 cl hx6 _ _).trans ?_)).symm
-    rw [hpt]
-    show _ = ∑ y : Fin (2 ^ (t.m - 7)), FlockSoundness.Refine.fOf (Composed.eqWord
-      (Composed.regionPtOf t ((czZk s t z.table c).rest : Composed.RestOf z.table t).link i) y.val) *
-        FlockSoundness.ZK.Table.castF (F := 𝔽) (Composed.wordBit (witZk z.table t w) y.val v)
-    refine Finset.sum_congr rfl fun y _ => ?_
-    by_cases hy : y.val ∈ Composed.maskWordsOf t
-    · rw [Composed.regions_off_of_words z.mask.m hwo _ i y.val hy, FlockSoundness.Refine.fOf_zero,
-        zero_mul, zero_mul]
-    · refine congrArg (FlockSoundness.Refine.fOf (Composed.eqWord (Composed.regionPtOf t
-        ((czZk s t z.table c).rest : Composed.RestOf z.table t).link i) y.val) * ·) ?_
-      have hz := Composed.zWith_off t hm7 (witZk z.table t w) rfl (cellRandZk z c cell).1.1 y ⟨v, hv128⟩ hy
-      rw [Composed.castF_eq]
-      unfold Composed.wordBit
-      rw [dite_eq_left (show 128 * y.val + v < 2 ^ (tabZk z.table t).S.m from (FlockSoundness.addr128 hm7 y ⟨v, hv128⟩).isLt)]
-      exact congrArg (fun b : ZMod 2 => ((b.val : ℕ) : 𝔽)) hz
+  refine ofFn_switchVecZ hc (z := z) c w cell hm7 cl hx6 fun v => ?_
+  rw [hpt]
+  show ∑ y : Fin (2 ^ (t.m - 7)), FlockSoundness.Refine.fOf (Composed.eqWord
+    (Composed.regionPtOf t ((czZk s t z.table c).rest : Composed.RestOf z.table t).link i) y.val) *
+      FlockSoundness.ZK.Table.castF (F := 𝔽) (Composed.wordBit (witZk z.table t w) y.val v) = _
+  refine Finset.sum_congr rfl fun y _ => ?_
+  by_cases hy : y.val ∈ Composed.maskWordsOf t
+  · rw [Composed.regions_off_of_words z.mask.m hwo _ i y.val hy, FlockSoundness.Refine.fOf_zero, zero_mul, zero_mul]
+  · refine congrArg (FlockSoundness.Refine.fOf (Composed.eqWord (Composed.regionPtOf t
+      ((czZk s t z.table c).rest : Composed.RestOf z.table t).link i) y.val) * ·) ?_
+    rw [Composed.castF_eq]
+    unfold Composed.wordBit
+    rw [dite_eq_left (show 128 * y.val + v.val < 2 ^ (tabZk z.table t).S.m from (FlockSoundness.addr128 hm7 y v).isLt)]
+    exact congrArg (fun b : ZMod 2 => ((b.val : ℕ) : 𝔽))
+      (Composed.zWith_off t hm7 (witZk z.table t w) rfl (cellRandZk z c cell).1.1 y v hy).symm
 
 /-- Wherever repetition `r`'s ring-switch body `k` is sent before round `n` with no refusal seen, the source's switched
 vector `k` is the honest trace's of claim `k`. -/
