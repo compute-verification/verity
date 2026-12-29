@@ -39,6 +39,7 @@ Still the prover's choice:
   uniform on its list. A run's accept publishes f = `threshold` + e bits, e that run's own count. For any
   server: the runs accepted whose f is at most the bits of the prior content, and after which the server
   recovers that content (`Kept`), are at most the share 2^-128 + (ε_labels + ε_reads)/den of the runs, and κ.
+  It is `headline_unbroken`, the same count with no κ over the runs that hold no forgery, and `Finder.charge`.
   Its hypotheses, by kind:
   - break returned; bounded by the finder's success κ: `forgeries`, which is `forgery` on each of these
     runs, returns a forgery on at most κ of them. What bounds κ is the signature's unforgeability, not here;
