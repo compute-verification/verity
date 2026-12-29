@@ -74,3 +74,8 @@ globs = ["constructions.Policy", "constructions.Policy.+"]
 name = "Flock"
 roots = ["constructions.Flock"]
 globs = ["constructions.Flock", "constructions.Flock.+"]
+
+# The top layer of Flock, its phases as arguments, built on its own.
+[[lean_lib]]
+name = "FlockTyped"
+globs = ["constructions.FlockTyped", "constructions.FlockTyped.+"]
