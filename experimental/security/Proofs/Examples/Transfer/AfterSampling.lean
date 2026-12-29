@@ -127,7 +127,7 @@ theorem disclosed {as : List (Bits rate)} {bs : List (S → Bool)}
         rcases List.mem_cons.mp u with rfl|s
         · exact m
         · exact ih r s
-    exact count_draws (pairs_mem.mp (here mem h)).1
+    exact Offsets.size (k := 15) (shift := offset) (ids := Positive.ids tiles side) (pairs_mem.mp (here mem h)).1
   have a := all_answers (label grid) (Raw.port key) zs valid
   rw [show zs.length = 333 from count_draws mem] at a
   exact Complexity.together BitOp.eval _ a (unmasked key)

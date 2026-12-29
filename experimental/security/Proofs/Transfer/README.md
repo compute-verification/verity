@@ -277,18 +277,21 @@ For the right column, compute the honest report and matrix product. Omit $4f$ pr
 
 [Yes, for a fixed table](Batch.lean). In the same matrix experiment replace the exact cell inspections by the following test.
 
-1. Draw 32,768 cells independently, with replacement. Arrange their values as rows of a matrix with 1,280 columns.
+1. Choose 16 independent uniform 49-bit addresses. Start with the first. For each of the remaining 15, append a copy of the current list with that address XORed into every entry. Use the resulting 32,768 cells as rows of a matrix with 1,280 columns. Keep repeats.
 2. Toss a fair coin for each row and each column, independently. Return the XOR of the entries whose row and column were both selected. Compare that one bit to the same parity of the intended table.
 3. Repeat independently 333 times. Reject on any disagreement.
 
-Above the error allowance, a batch contains an incorrect row with probability at least $1/2$. In a column with an error, the row parity then differs with probability $1/2$. If any column parity differs, the column mask detects that with probability $1/2$. Thus $(7/8)^{333}\le 2^{-64}$. [The same joint bound follows](../Examples/Transfer/RowBatch.lean) with the same gate budget.
+Why can we reuse addresses? The rows are pairwise independent. [Lean bounds the second moment directly](Offsets.lean). If $Z$ counts erroneous rows and $\mu$ is its expectation, then $\mathbb E[Z^2]\le \mu+\mu^2$. Above the error allowance $\mu\ge 1$, so $\Pr[Z>0]\ge\mu/(1+\mu)\ge1/2$.
+
+In a column with an error, the row parity then differs with probability $1/2$. If any column parity differs, the column mask detects that with probability $1/2$. Thus $(7/8)^{333}\le 2^{-64}$. [The same joint bound follows](../Examples/Transfer/RowBatch.lean) with the same gate budget.
 
 | Audit | Cell selections | Answer bits | Total query and answer bits |
 | --- | ---: | ---: | ---: |
 | Exact cells | 2,097,152 | 2,684,354,560 | 2,787,115,008 |
-| Batch parities | 10,911,744 | 333 | 546,013,773 |
+| Batch parities, explicit addresses | 10,911,744 | 333 | 546,013,773 |
+| Batch parities, XOR offsets | 10,911,744 | 333 | 11,599,389 |
 
-Counts assume explicit 49-bit indices. They exclude the initial matrix challenges, the work of evaluating the checks and any mechanism to bind the report. Both results assume answers **about the same table chosen before sampling**. Sending an arbitrary bit after seeing the mask does not establish that premise.
+Counts include both masks. With offsets the cost per probe is $16\cdot49+32768+1280+1$ bits. Compared with exact cell inspections, this cuts traffic by a factor of 240 while selecting 5.2 times as many cells. The counts cover the audit only. They exclude the initial matrix challenges, the work of evaluating the checks and any mechanism to bind the report. Both results assume answers **about the same table chosen before sampling**. Sending an arbitrary bit after seeing the mask does not establish that premise.
 
 ### What if the inspection is known when wiring the circuit?
 

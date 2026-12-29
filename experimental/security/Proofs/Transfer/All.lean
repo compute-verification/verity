@@ -4,6 +4,7 @@ import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.Batch
+import security.Proofs.Transfer.Offsets
 import security.Proofs.Transfer.Choices
 import security.Proofs.Transfer.Rates
 import security.Proofs.Transfer.Survivors
@@ -86,7 +87,8 @@ linking it to the prover to establish a property of the actual computation.
 * `joint_choices` separates the possible report values for each draw
   from the possible circuit layouts for each inspection.
 * `Batch.audit` turns random parities of a fixed table into a bound
-  on accepted reports with too many erroneous rows.
+  on accepted reports with too many erroneous rows. `Offsets.coverage`
+  provides the required sample from an origin and random shifts.
 * `many_accurate` bounds the number of errors from the inspection rate.
   `varying.small_functions` applies to reports of distinct functions
   up to negation on small sets of operands. `FixedGates.support` then

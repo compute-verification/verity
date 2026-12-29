@@ -105,8 +105,8 @@ theorem matrix {as : List (I → Bool)} {bs : List (J → Bool)}
 
 abbrev Query (I J : Type) (r : Nat) := List I × Masks (Fin r) J
 
-def queries (ids : List I) (as : List (Bits r)) (bs : List (J → Bool)) :=
-  pairs (draws ids r) (pairs as bs)
+def queries (samples : List (List I)) (as : List (Bits r)) (bs : List (J → Bool)) :=
+  pairs samples (pairs as bs)
 
 def slice (M : I × J → Bool) (xs : List I) (i : Fin r) (j : J) :=
   match xs[i.val]? with
@@ -118,35 +118,17 @@ def answer (js : List J) (M : I × J → Bool) (z : Query I J r) :=
 
 private theorem one {as : List (Bits r)} {bs : List (J → Bool)}
     (a : Uniform as) (b : Uniform bs)
-    (ids : List I) (pos : 0 < ids.length)
+    (samples : List (List I)) (size : ∀ xs ∈ samples, xs.length = r)
     (js : List J) (nj : js.Nodup) (fj : ∀ j, j ∈ js)
     (M N : I × J → Bool)
     (wrong : I → Bool) (detect : ∀ i, wrong i = true → ∃ j, M (i,j) ≠ N (i,j))
-    (many : ids.length ≤ r * ids.countP wrong) :
-    8 * hits (queries ids as bs) (fun z => answer js M z = answer js N z) ≤
-      7 * (queries ids as bs).length := by
-  let clean i := decide (¬wrong i = true)
+    (ct : 2 * hits samples (fun xs => ∀ i ∈ xs, wrong i ≠ true) ≤ samples.length) :
+    8 * hits (queries samples as bs) (fun z => answer js M z = answer js N z) ≤
+      7 * (queries samples as bs).length := by
   let same (xs : List I) := ∀ i ∈ xs, wrong i ≠ true
-  have ct : 2 * hits (draws ids r) same ≤ (draws ids r).length := by
-    have eq : ids.length = ids.countP wrong + ids.countP clean :=
-      List.length_eq_countP_add_countP wrong
-    have valid : 0 < r := Nat.pos_of_ne_zero fun h => by rw [h,Nat.zero_mul] at many; omega
-    have miss := repeated_bound (N := ids.length) (a := ids.countP clean)
-      valid (by rwa [show ids.length - ids.countP clean = ids.countP wrong by omega])
-      List.countP_le_length 1
-    rw [hits.count _ (fun l => l.all clean) (fun l => by simp [same,clean,List.all_eq_true]),
-      draws_length,draws_count,Nat.mul_comm]
-    simpa only [Nat.mul_one,Nat.pow_one] using miss
   let test := fun z : Query I J r => answer js M z = answer js N z
-  have le := average (draws ids r) (pairs as bs) same test 3 (by
+  have le := average samples (pairs as bs) same test 3 (by
     intro xs mem no
-    have size (k) (l : List I) (h : l ∈ draws ids k) : l.length = k := by
-      induction k generalizing l with
-      | zero => simp [draws] at h; simp [h]
-      | succ k ih =>
-        obtain ⟨x,_,m⟩ := List.mem_flatMap.mp h
-        obtain ⟨t,ht,rfl⟩ := List.mem_map.mp m
-        simp [ih t ht]
     refine matrix a b _ (List.nodup_finRange _) List.mem_finRange js nj fj
       (slice M xs) (slice N xs) ?_
     intro eq
@@ -154,31 +136,34 @@ private theorem one {as : List (Bits r)} {bs : List (J → Bool)}
     intro i hi bad
     obtain ⟨j,ne⟩ := detect i bad
     obtain ⟨u,rfl⟩ := List.get_of_mem hi
-    have lt := size r xs mem
+    have lt := size xs mem
     have h := congrFun (congrFun eq (u.cast lt)) j
     apply ne
     simpa [slice,u.isLt] using h)
+  change 2 * hits samples same ≤ samples.length at ct
   have scaled := Nat.mul_le_mul_right (pairs as bs).length ct
   rw [Nat.mul_assoc] at scaled
   unfold queries
   rw [pairs_length]
-  rw [Nat.add_mul (3 * (draws ids r).length),Nat.mul_assoc 3] at le
-  change 8 * hits (pairs (draws ids r) (pairs as bs)) test ≤ _
+  rw [Nat.add_mul (3 * samples.length),Nat.mul_assoc 3] at le
+  change 8 * hits (pairs samples (pairs as bs)) test ≤ _
   omega
 
 /-- Repeat independent one-bit checks. Each query reads r rows
-    with replacement and uses r + js.length independent mask bits. -/
+    and uses r + js.length independent mask bits. -/
 theorem audit {as : List (Bits r)} {bs : List (J → Bool)} {ws : List W}
     (a : Uniform as) (b : Uniform bs)
-    (ids : List I) (pos : 0 < ids.length)
+    (ids : List I) (samples : List (List I)) (size : ∀ xs ∈ samples, xs.length = r)
+    (coverage : ∀ p, e < ids.countP p →
+      2 * hits samples (fun xs => ∀ i ∈ xs, p i ≠ true) ≤ samples.length)
     (js : List J) (nj : js.Nodup) (fj : ∀ j, j ∈ js)
     (M N : W → I × J → Bool)
     (wrong : W → I → Bool) (detect : ∀ w i, wrong w i = true → ∃ j, M w (i,j) ≠ N w (i,j))
-    (enough : ids.length ≤ r*(e+1)) (repeatCount : 7^n * 2^h ≤ 8^n) :
-    AcceptedOutside ws (draws (queries ids as bs) n)
+    (repeatCount : 7^n * 2^h ≤ 8^n) :
+    AcceptedOutside ws (draws (queries samples as bs) n)
       (fun w zs => ∀ z ∈ zs, answer js (M w) z = answer js (N w) z)
       (fun _ => id) (fun _ w => ¬e < ids.countP (wrong w)) 1 (2^h) := by
-  let qs := queries ids as bs
+  let qs := queries samples as bs
   let pass w (z : Query I J r) := answer js (M w) z = answer js (N w) z
   let event (p : W × List (Query I J r)) :=
     (∀ z ∈ p.2, pass p.1 z) ∧ ¬¬e < ids.countP (wrong p.1)
@@ -186,8 +171,8 @@ theorem audit {as : List (Bits r)} {bs : List (J → Bool)} {ws : List W}
     by_cases bad : e < ids.countP (wrong w)
     · let agree := fun z => decide (pass w z)
       have bound : 8 * qs.countP agree ≤ 7 * qs.length := by
-        have le := one a b ids pos js nj fj (M w) (N w) (wrong w) (detect w)
-          (Nat.le_trans enough (Nat.mul_le_mul_left r bad))
+        have le := one a b samples size js nj fj (M w) (N w) (wrong w) (detect w)
+          (coverage _ bad)
         rwa [hits.count _ agree (fun _ => by simp [agree,pass])] at le
       rw [hits.count _ (fun zs => zs.all agree) (by simp [event,agree,bad,List.all_eq_true]),
         draws_count,draws_length]
