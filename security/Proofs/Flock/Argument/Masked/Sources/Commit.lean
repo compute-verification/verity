@@ -191,30 +191,30 @@ theorem eraseIC_padsTreeCut (n : ℕ) (src : RepSrc) :
 
 end Trees
 
-/-- The table commits with `hm96-sha512/v1`. -/
-theorem merkle_ctxZ (hc : CtxZ s t) : (stZ t).merkle = _root_.Flock.MerkleScheme.hm96Sha512 := by
-  obtain ⟨p, sample, h, hT, hcnt, hs⟩ := hc
-  obtain ⟨hst, -, -⟩ := masked_setupHidden hT hcnt hs
-  have hl : (Verity.Flock.Masked.tags s.profile.files).merkleLeaf = "hm96-sha512/v1" := hT.leaf
-  rw [stZ_setup]
-  exact FlockSoundness.Discharge.Hidden.setupHidden_hm96 hl hst
-
-/-- The commitments built from the source's leaves agree with the honest ones but for their rows, columns and salts. -/
-theorem srcCommitZ (z : ZkHidden.ZkTab t) : SrcCommitZ s t z := by
-  intro hc w _ c cell l
-  have hms := merkle_ctxZ hc
+/-- The commitments built from the source's leaves agree with the honest prover's but for their rows, columns and salts,
+which the bodies do not read. -/
+theorem srcCommitZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) :
+    FlockComplete.eraseC <$> FlockComplete.commit0Cut Claims.ZKMal.Masked.hsE (stZ t).merkle
+        (z.sch.levels.getD 0 default) (srcZk s t z c w cell 0) =
+      FlockComplete.eraseC <$> commitHZ Claims.ZKMal.Masked.hsE z w cell ∧
+    ∀ r : Fin 2,
+      FlockComplete.eraseIC <$> FlockComplete.padsTreeCut Claims.ZKMal.Masked.hsE
+          (((layZ t z).len + _root_.Flock.Zk.K_PAD).nextPowerOfTwo * 2 ^ _root_.Flock.Zk.INNER_LOG_INV_RATE)
+          ((srcZk s t z c w cell 0).rep r.val) =
+        FlockComplete.eraseIC <$> commitPadsZ Claims.ZKMal.Masked.hsE z cell r.val := by
+  have hms : (stZ t).merkle = _root_.Flock.MerkleScheme.hm96Sha512 := by rw [stZ_setup]; exact merkleZ hc
   have hm : (stZ t).m = t.m := by rw [stZ_setup]; rfl
   have hk : (stZ t).kLog = t.c.kLog := by rw [stZ_setup]; rfl
   refine ⟨?_, fun r => ?_⟩
-  · congr 1
-    rw [eraseC_commit0Cut, hms]
-    unfold FlockComplete.commitPZk
+  · rw [eraseC_commit0Cut]
+    unfold commitHZ FlockComplete.commitPZk
+    rw [hms]
     obtain ⟨-, -, -, -, hd, -⟩ := tabZ_z z
     refine commit0Cut_eq _ _ _ _ (by simp [FlockComplete.encodeRowsZk]) (fun q hq => ?_) (fun _ => rfl)
       (fun _ => rfl)
     exact leaf0Z z c w cell hq
-  · congr 1
-    rw [eraseIC_padsTreeCut]
+  · rw [eraseIC_padsTreeCut]
     have hpH : (padsZ t z cell r.val).padH.size = _root_.Flock.Zk.K_PAD := by
       simp [padsZ, FlockComplete.padsOf]
     have hNq : (tabZk z.table t).z.nQ + (tabZk z.table t).z.nPU = Composed.padNOf z.table t := by

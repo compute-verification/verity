@@ -85,25 +85,16 @@ theorem level_step (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (i : Nat) (
   refine bind_congr fun _ => ?_
   rw [lanes_eval v (truth v) _ 4 _ _ p (after_ r) _ (by exact hp) (by rfl)]
   refine bind_congr fun lanes => ?_
-  by_cases h : i + 1 < sch.levels.size - 1
-  · simp only [h,↓reduceIte,openLevel,batchSum]
-    rw [next_eval v _ _ _ _ p (after_ lanes) _ (by exact hp) (by rfl)]
+  by_cases h : i + 1 < sch.levels.size - 1 <;> simp only [h,↓reduceIte,openLevel,batchSum] <;>
+  · first
+      | rw [next_eval v _ _ _ _ p (after_ lanes) _ (by exact hp) (by rfl)]
+      | rw [word_eval v _ _ p (after_ lanes) _ (by exact hp) (by rfl)]
     evaluate [Flow.eval_sub,go_bind,go_demand,go_pure,fed,levelLeaves,Sum.elim_inr,hp,laneLeaves,laneWires]
     refine bind_congr fun s => ?_
     rw [queries_eval v ms _ _ _ p (after_ s) _ _ lanes.1.1 _ (by exact hp) (by rfl) (by rfl) (by rfl) (by rfl)]
     evaluate [queriedLeaves,queried,fed,levelLeaves,Sum.elim_inl,Sum.elim_inr,hp,laneLeaves,laneWires,levelWires]
-    refine bind_congr fun q => bind_congr fun b => bind_congr fun _ => congrArg Except.ok ?_
-    funext w
-    cases w <;> rfl
-  · simp only [h,↓reduceIte,openLevel,batchSum]
-    rw [word_eval v _ _ p (after_ lanes) _ (by exact hp) (by rfl)]
-    evaluate [Flow.eval_sub,go_bind,go_demand,go_pure,fed,levelLeaves,Sum.elim_inr,hp,laneLeaves,laneWires]
-    refine bind_congr fun s => ?_
-    rw [queries_eval v ms _ _ _ p (after_ s) _ _ lanes.1.1 _ (by exact hp) (by rfl) (by rfl) (by rfl) (by rfl)]
-    evaluate [queriedLeaves,queried,fed,levelLeaves,Sum.elim_inl,Sum.elim_inr,hp,laneLeaves,laneWires,levelWires]
-    refine bind_congr fun q => bind_congr fun b => congrArg Except.ok ?_
-    funext w
-    cases w <;> rfl
+    repeat refine bind_congr fun _ => ?_
+    exact congrArg Except.ok (funext fun w => by cases w <;> rfl)
 
 /-- The lanes a hidden level 0 adds to its rows, and those its sum folds. -/
 def Variant.rowLanes (lv : Level) : Nat := 2 ^ lv.lanes + match v.blinding with

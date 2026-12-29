@@ -47,25 +47,10 @@ def verdict (d : Declared) (challenge ticket sample evidence : ByteArray) (tie :
   let input : Input :=
     { coins := (← epoch challenge).1, manifests := manifests.toList, draws := d.draws, source := some sample,
       testInstance := d.scheme != {}, tie, ofRecord }
-  let blobs ← unframed evidence
-  let e ← Protocol.evidenceOf blobs[0]!
-  let c : Protocol.Commitment :=
-    { manifests := manifests.toList, record := .empty, window := .null, windowDigest := .empty, rounds := none,
-      dropped := [], bytes := .empty }
+  let some opener := openerOf evidence | throw "the openings are the evidence and its blobs"
   match plan input with
   | .error _ => pure (check input fun _ _ => throw "no plan")
-  | .ok pl => pure (check input (Protocol.opener c e (Core.Blobs.ofArray (blobs.extract 1 blobs.size)) pl))
-where
-  /-- The byte strings `framed` joined. -/
-  unframed (b : ByteArray) : Except String (Array ByteArray) := do
-    let mut out := #[]
-    let mut at_ := 0
-    for _ in [0:b.size] do
-      if at_ < b.size then
-        let n := (b.extract at_ (at_ + 8)).foldl (fun n x => n * 256 + x.toNat) 0
-        out := out.push (b.extract (at_ + 8) (at_ + 8 + n))
-        at_ := at_ + 8 + n
-    pure out
+  | .ok pl => pure (check input (opener manifests.toList pl))
 
 /-- `verdict` with the window record the boundary assembles from the declaration's part (`windowOf`). -/
 def recordedVerdict (d : Declared) (declaration : Json) (challenge ticket sample evidence : ByteArray)

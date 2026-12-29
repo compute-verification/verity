@@ -28,21 +28,9 @@ def started (r : (Started × Sent) × C) : StartedWire → Val (Kind.type C)
   | .hidden => ⟨.hidden,r.1.1.msgs⟩
 
 def startedCarry : StartedWire → OpenWire
-  | .word => .word
-  | .weight => .weight
-  | .live => .live
-  | .coins => .laneCoins
-  | .rho => .rho
-  | .hidden => .hidden
+  | .word => .word | .weight => .weight | .live => .live | .coins => .laneCoins | .rho => .rho | .hidden => .hidden
 
-def startedLeaves : OpenWire → Option StartedWire
-  | .word => some .word
-  | .weight => some .weight
-  | .live => some .live
-  | .laneCoins => some .coins
-  | .rho => some .rho
-  | .hidden => some .hidden
-  | _ => none
+def startedLeaves (w : OpenWire) : Option StartedWire := home startedCarry [.word,.weight,.live,.coins,.rho,.hidden] w
 
 /-- The end of level 0's last lane round. Dependent coins of the pair are refused. -/
 def blindFlow {O : Type} (lanes : Nat) (rest : Flow (Kind.type C) OpenWire O) : Flow (Kind.type C) OpenWire O :=
@@ -92,15 +80,10 @@ inductive MaskedOpened where
   | proof | hidden | laneRecord | live
   deriving DecidableEq
 
-def maskedOpenedWire : MaskedOpened → OpenWire
-  | .proof => .proof
-  | .hidden => .hidden
-  | .laneRecord => .laneRecord
-  | .live => .live
-
 /-- **Masked Flock's opening**: plain Flock's, from masked level 0's start. -/
 def maskedOpeningFlow (ms : MerkleScheme) (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire MaskedOpened :=
-  openingFlowFrom ch ms sch (maskedStartFlow mk ch sch) maskedOpenedWire
+  openingFlowFrom ch ms sch (maskedStartFlow mk ch sch)
+    (fun | .proof => .proof | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live)
 end Graph
 
 section Evaluates
@@ -110,17 +93,14 @@ theorem maskedLane_eval (lanes : Nat) (last : Bool) (j : Nat) (r : (Started × S
     Flow.eval truth (maskedLaneFlow mk ch lanes last j) (Sum.elim (started r) x ∘ fed startedLeaves) =
       started <$> go (maskedLane mk ch lanes last j r.1.1) (after_ r) := by
   cases last
-  · evaluate [maskedLaneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,started,Sum.elim_inl,maskedLane,
+  · evaluate [maskedLaneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,
+      Sum.elim_inl,maskedLane,
       foldLane,go_bind,go_pure,Bool.false_eq_true]
-    refine bind_congr fun _ => bind_congr fun _ => congrArg Except.ok ?_
-    funext w
-    cases w <;> rfl
-  · evaluate [maskedLaneFlow,blindFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,started,Sum.elim_inl,maskedLane,
+    same_wires
+  · evaluate [maskedLaneFlow,blindFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,
+      Sum.elim_inl,maskedLane,
       blind,go_bind,go_pure,go_lift]
-    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
-      bind_congr fun _ => bind_congr fun _ => congrArg Except.ok ?_
-    funext w
-    cases w <;> rfl
+    same_wires
 
 theorem maskedLanes_agree (sch : _root_.Flock.Schedule) (T y : F128) (b : Array F128) (r : (Front × Sent) × C)
     (hT : x .statement = ⟨.element,T⟩) (hb : x .b = ⟨.elements,b⟩) (hy : x .value = ⟨.element,y⟩)
@@ -143,7 +123,7 @@ theorem maskedLanes_agree (sch : _root_.Flock.Schedule) (T y : F128) (b : Array 
     (funext fun w => by cases w <;> first | exact word | exact weight | exact live | rfl)
     fun j r => maskedLane_eval mk ch _ lanes (j.val + 1 == sch.k0) j.val r]
   refine .bind fun r _ => ?_
-  evaluate [startedLeaves,started,hT,hy,hb]
+  evaluate [startedLeaves,home,startedCarry,started,hT,hy,hb]
   exact ⟨fun w => by cases w <;> rfl,rfl,rfl⟩
 
 /-- **Masked level 0's start** leaves its front, its hiding messages and the lane phase's record. -/
@@ -162,7 +142,7 @@ theorem maskedStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit)
 theorem maskedStart_keeps (sch : _root_.Flock.Schedule) {w : OpenWire} (kept : w ∈ [.salts,.held]) :
     Flow.source (maskedStartFlow mk ch sch) w = some w := by
   cases w <;> first | exact absurd kept (by decide) |
-    kept [maskedStartFlow,maskedLanesFlow,startedLeaves,beginFlow,drawFlow,sendFlow,tellFlow]
+    kept [maskedStartFlow,maskedLanesFlow,startedLeaves,home,startedCarry,beginFlow,drawFlow,sendFlow,tellFlow]
 
 def maskedOpened (r : ((LigeritoProof × Level0Msgs × L0Rec) × Sent) × C) : MaskedOpened → Val (Kind.type C)
   | .proof => ⟨.opening,r.1.1.1⟩
@@ -177,20 +157,16 @@ theorem maskedOpening_eval (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (sa
     (hl : x .live = ⟨.live,s⟩) :
     Flow.eval truth (maskedOpeningFlow mk ch ms sch) x =
       maskedOpened <$> go (maskedOpening mk ch sch ms salts T cm g basis) s := by
-  rw [maskedOpening,go_bind,map_bind]
-  refine (openingFrom_eval ch ms x sch salts cm (maskedStartFlow mk ch sch) maskedOpenedWire _
-    (fun d : ((Started × L0Rec) × Sent) × C => ((d.1.1.1.front,d.1.2),d.2))
-    (fun d y => y .hidden = ⟨.hidden,d.1.1.1.msgs⟩ ∧ y .laneRecord = ⟨.laneRecord,d.1.1.2⟩)
-    (fun d r => maskedOpened (((r.1.1,d.1.1.1.msgs,d.1.1.2),r.1.2),r.2)) hh hs (fun w => maskedStart_keeps mk ch sch)
-    (maskedStart_agree mk ch x s sch T cm g basis hT hh hg hb hl) fun d r y z more p l same => ?_).trans ?_
-  · funext w
-    cases w
-    · exact p
-    · exact (same .hidden (by decide)).trans more.1
-    · exact (same .laneRecord (by decide)).trans more.2
-    · exact l
-  · simp only [go_bind,go_pure,map_eq_pure_bind,bind_assoc,pure_bind]
-    rfl
+  rw [maskedOpening,go_bind]
+  refine Agree.eq <| (maskedStart_agree mk ch x s sch T cm g basis hT hh hg hb hl).pipe fun d y _ ⟨f,h,r⟩ k => ?_
+  rw [go_bind]
+  exact (goOn_agree ch ms y sch salts cm ((d.1.1.1.front,d.1.2),d.2)
+    ((k .held (maskedStart_keeps mk ch sch (by decide))).trans hh)
+    ((k .salts (maskedStart_keeps mk ch sch (by decide))).trans hs) f).pipe fun _ _ _ ⟨p,l⟩ k' => funext fun
+      | .proof => p
+      | .hidden => (k' .hidden (goOn_keeps ch ms sch (by decide))).trans h
+      | .laneRecord => (k' .laneRecord (goOn_keeps ch ms sch (by decide))).trans r
+      | .live => l
 end Evaluates
 
 end Verity.Flock.Argument.Prover

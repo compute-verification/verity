@@ -54,54 +54,55 @@ def pads : Array F128 := padsOf lay
 
 def root : ByteArray := ByteArray.mk #[9,9]
 
-/-- **The prover's graph** from a fresh transcript: what it sent and the rounds it recorded. -/
-def reduceP (send : Sends) (pads : Option ByteArray) (tr : Trace) : V (Reduced × Transcript) := do
+/-- **The prover's graph** from a fresh transcript: what it sent, and what it holds after. -/
+def reduceP (st : Reducing) (send : Sends) (pads : Option ByteArray) (tr : Trace) : V (Reduced × Talk Nat) := do
   let out ← Verity.Local.Flow.eval (fun _ => none) (reduceFlow coins send st pads.isSome) fun
     | .table => ⟨.table,tr⟩
     | .cap => ⟨.bytes,cap⟩
     | .root => ⟨.bytes,pads.getD ByteArray.empty⟩
     | .talk => ⟨.talk,(Transcript.init #[] dom,0)⟩
     | _ => ⟨.element,0⟩
-  let r ← (out .reduced).as Kind.reduced
-  let t ← (out .talk).as Kind.talk
-  pure (r,t.1)
+  pure (← (out .reduced).as Kind.reduced,← (out .talk).as Kind.talk)
 
 def proofOf (r : Reduced) : _root_.Flock.Proof :=
   { (default : _root_.Flock.Proof) with cap := #[cap], zerocheck := r.zerocheck, lincheck := r.lincheck }
 
+def maskedOf (proof : _root_.Flock.Proof) : _root_.Flock.Zk.ZkProof :=
+  { proof, level0 := default, inner := { (default : _root_.Flock.Zk.InnerProof) with root } }
+
 open Verity.Flock.Argument.Verifier in
 /-- **The verifier's graph** on a proof and the recorded rounds: the reduced
-    claims, once every recorded round is read. -/
-def sumchecksV (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) : V (Verity.Flock.Argument.Verifier.Reduced v.Value) := do
+    claims, and its transcript after them. -/
+def sumchecksV (st : Reducing) (v : Variant) (h : Held v.Value) (p : v.Proof) (t : Transcript) :
+    V (Verity.Flock.Argument.Verifier.Reduced v.Value × Transcript) := do
   let out ← Verity.Local.Flow.eval (truth v) (sumcheckFlow v h st) fun
     | .proof => ⟨.proof,p⟩
     | .transcript => ⟨.transcript,Transcript.init t.rounds dom⟩
     | _ => ⟨.element,0⟩
-  let r ← (out .reduced).as Verity.Flock.Argument.Verifier.Kind.reduced
-  let t' ← (out .transcript).as Verity.Flock.Argument.Verifier.Kind.transcript
-  if t'.k == t.rounds.size then pure r else throw "rounds left unread"
+  pure (← (out .reduced).as Verity.Flock.Argument.Verifier.Kind.reduced,
+    ← (out .transcript).as Verity.Flock.Argument.Verifier.Kind.transcript)
+
+/-- What a verifier leaves, once it has read every recorded round. -/
+def allRead {α : Type} (t : Transcript) (r : α × Transcript) : V α :=
+  if r.2.k == t.rounds.size then pure r.1 else throw "rounds left unread"
 
 /-- In the clear an equation refuses. -/
-def clearAccepts (tr : Trace) : Bool :=
-  match reduceP clear none tr with
-  | .error _ => false
-  | .ok (r,t) => (sumchecksV Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear (proofOf r) t).toBool
+def clearAccepts (tr : Trace) : V Unit := do
+  let (r,t,_) ← reduceP st clear none tr
+  discard ((sumchecksV st Verity.Flock.Argument.Verifier.plain Verity.Flock.Argument.Verifier.clear (proofOf r) t) >>= allRead t)
 
 def holds (h : Array F128) (l : _root_.Flock.Zk.Lin) : Bool := (l.c + dot l.a h).isZero
 
 /-- Behind the pads an equation is a constraint, which must hold on them. -/
-def maskedAccepts (tr : Trace) : Bool :=
-  match reduceP (behind lay pads) (some root) tr with
-  | .error _ => false
-  | .ok (r,t) =>
-    let p : _root_.Flock.Zk.ZkProof := { proof := proofOf r, level0 := default, inner := { (default : _root_.Flock.Zk.InnerProof) with root } }
-    match sumchecksV Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) p t with
-    | .ok red => red.constraints.size == 3 && red.constraints.all (holds pads ·.2)
-    | .error _ => false
+def maskedAccepts (tr : Trace) : V Unit := do
+  let (r,t,_) ← reduceP st (behind lay pads) (some root) tr
+  let red ← sumchecksV st Verity.Flock.Argument.Verifier.masked (Verity.Flock.Argument.Verifier.behind lay) (maskedOf (proofOf r)) t
+    >>= allRead t
+  unless red.constraints.size == 3 && red.constraints.all (holds pads ·.2) do throw "a constraint fails on the pads"
 
-#guard clearAccepts honest
-#guard !clearAccepts flipped
-#guard maskedAccepts honest
-#guard !maskedAccepts flipped
+#guard (clearAccepts honest).toBool
+#guard !(clearAccepts flipped).toBool
+#guard (maskedAccepts honest).toBool
+#guard !(maskedAccepts flipped).toBool
 
 end Verity.Flock.Argument.Prover.Check

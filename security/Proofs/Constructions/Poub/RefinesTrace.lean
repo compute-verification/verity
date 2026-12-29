@@ -111,9 +111,7 @@ theorem drive_split {ks ks' : List P2RunSpec.Kind} {y : At} (h : drive held n P 
     ∃ z, drive held n P κ ks = .ok z ∧ ks'.foldlM (place held P κ) z = .ok y := by
   unfold drive at h ⊢
   rw [List.foldlM_append] at h
-  cases h₁ : ks.foldlM (place held P κ) (At.init held n) with
-  | error w => rw [h₁] at h; cases h
-  | ok z => rw [h₁] at h; exact ⟨z, rfl, h⟩
+  exact bind_ok.1 h
 
 /-! ## The parts of the order -/
 
@@ -147,33 +145,29 @@ theorem roots_fold {t : ℕ} {ks : List P2RunSpec.Kind} {x y : At} (hk : ∀ k �
   · rw [e2]
   · exact roots_step hop (step_of_advance hop e2) (hk k m)
 
+/-- A place of another window's root, or of none. -/
+def elsewhere (t : ℕ) : P2RunSpec.Kind → Bool
+  | .root u _ => u != t
+  | _ => true
+
+theorem roots_after {t : ℕ} {ks : List P2RunSpec.Kind} (hk : ks.all (elsewhere t) = true) {x : At}
+    (h : drive held n P κ (toRoots t ++ ks) = .ok x) :
+    ∃ y, drive held n P κ (toRoots t) = .ok y ∧ x.state.windows[t]!.roots = y.state.windows[t]!.roots := by
+  obtain ⟨y, hy, hx⟩ := drive_split h
+  refine ⟨y, hy, roots_fold (fun k m i e => ?_) hx⟩
+  subst e
+  simpa [elsewhere] using List.all_eq_true.1 hk _ m
+
 /-- **A window's roots are final at its last root's place**, in the whole interaction. -/
 theorem roots_kept {t : ℕ} (lt : t < 6) {x : At} (h : drive held n P κ order = .ok x) :
-    ∃ y, drive held n P κ (toRoots t) = .ok y ∧ x.state.windows[t]!.roots = y.state.windows[t]!.roots := by
-  rw [← split_roots t] at h
-  obtain ⟨y, hy, hx⟩ := drive_split h
-  have : ∀ t < 6, ∀ k ∈ afterRoots t, ∀ i, k ≠ .root t i := by
-    have : ∀ t < 6, ∀ k ∈ afterRoots t, (match k with | .root u _ => u ≠ t | _ => True : Prop) := by
-      intro t lt
-      have : ∀ t < 6, (afterRoots t).all fun k => match k with | .root u _ => u != t | _ => true := by decide +kernel
-      intro k m
-      have := List.all_eq_true.1 (this t lt) k m
-      cases k <;> simp_all
-    intro t lt k m i e
-    subst e
-    exact this t lt _ m rfl
-  exact ⟨y, hy, roots_fold (this t lt) hx⟩
+    ∃ y, drive held n P κ (toRoots t) = .ok y ∧ x.state.windows[t]!.roots = y.state.windows[t]!.roots :=
+  roots_after ((by decide +kernel : ∀ t < 6, (afterRoots t).all (elsewhere t) = true) t lt) (split_roots t ▸ h)
 
 /-- The same, through the window's openings. -/
 theorem roots_kept' {t : ℕ} (lt : t < 6) {x : At} (h : drive held n P κ (toOpenings t) = .ok x) :
-    ∃ y, drive held n P κ (toRoots t) = .ok y ∧ x.state.windows[t]!.roots = y.state.windows[t]!.roots := by
-  rw [← split_mid t lt] at h
-  obtain ⟨y, hy, hx⟩ := drive_split h
-  have : ∀ t < 6, ((toOpenings t).drop (toRoots t).length).all fun k =>
-      match k with | .root u _ => u != t | _ => true := by decide +kernel
-  refine ⟨y, hy, roots_fold (fun k m i e => ?_) hx⟩
-  subst e
-  simpa using List.all_eq_true.1 (this t lt) _ m
+    ∃ y, drive held n P κ (toRoots t) = .ok y ∧ x.state.windows[t]!.roots = y.state.windows[t]!.roots :=
+  roots_after ((by decide +kernel : ∀ t < 6, ((toOpenings t).drop (toRoots t).length).all (elsewhere t) = true) t lt)
+    ((split_mid t lt).symm ▸ h)
 
 /-! ## The log's closing coins and openings -/
 
@@ -312,18 +306,6 @@ theorem challenged_push {s : State} {m : ℕ} (hp : s.params.windows = 6) (h1 : 
 theorem set_get {c : Array ByteArray} {i : ℕ} {x : ByteArray} (h : i < c.size) : (c.set! i x)[i]! = x := by
   rw [getElem!_pos _ _ (by simpa using h)]; simp [Array.set!]
 
-/-- A challenge's coin is set where the next window reads it. -/
-theorem withCoin_next {s s₁ : State} {ev : Session.Event} {c : ByteArray} (hev : (∃ now, ev = .start now) ∨ ∃ now, ev = .boundary now)
-    (h : Verifier.withCoin 1 s ev c = .ok s₁) :
-    s₁ = { s with coins := s.coins.set! s.windows.size c } ∧ s.windows.size < s.coins.size := by
-  unfold Verifier.withCoin at h
-  simp only [bind, Except.bind, throw, throwThe, MonadExceptOf.throw, pure, Except.pure, Nat.div_one] at h
-  rcases hev with ⟨now, rfl⟩ | ⟨now, rfl⟩ <;> dsimp only at h
-  all_goals
-    repeat' split at h
-    all_goals cases h
-    exact ⟨rfl, (Array.getElem?_eq_some_iff.1 (by assumption)).1⟩
-
 /-- **A place keeps the count of windows and their challenges.** -/
 theorem challenged_step {s s' : State} {k : P2RunSpec.Kind} {op : P2Protocol.Op} {m m' : ℕ} (hb : Belongs κ k op)
     (hm : windowsAfter m k = some m') (hc : Challenged κ m s) (hn : s.failed = none)
@@ -334,25 +316,15 @@ theorem challenged_step {s s' : State} {k : P2RunSpec.Kind} {op : P2Protocol.Op}
       (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
         Session.step s₁ ev = .ok (r, s') ∧ ∀ w, r ≠ .refused w := by
     intro ev co hk
-    cases h₁ : Verifier.eventOn 2 1 s ev co with
-    | error w => rw [h₁] at hk; cases hk
-    | ok q =>
-      obtain ⟨r, s₃⟩ := q
-      rw [h₁] at hk
-      obtain ⟨s₁, s₂, a, b, -, d⟩ := eventOn_ok h₁
-      cases r <;> cases hk <;> cases d <;> exact ⟨_, s₁, a, b, by simp⟩
+    obtain ⟨⟨r, s₃⟩, h₁, hk⟩ := bind_ok.1 hk
+    obtain ⟨s₁, s₂, a, b, -, d⟩ := eventOn_ok h₁
+    cases r <;> cases hk <;> cases d <;> exact ⟨_, s₁, a, b, by simp⟩
   obtain ⟨hp, h1, h2, h3⟩ := hc hn
   cases hb with
   | start now =>
     obtain ⟨r, s₁, a, b, hr⟩ := event h
-    obtain ⟨rfl, lt⟩ := withCoin_next (.inl ⟨_, rfl⟩) a
-    simp only [windowsAfter] at hm
-    split at hm
-    rotate_left
-    · cases hm
-    rename_i h0
-    cases hm
-    subst h0
+    obtain ⟨-, lt, rfl⟩ := withCoin_ok a
+    obtain ⟨rfl, rfl⟩ : m = 0 ∧ 1 = m' := by simpa [windowsAfter] using hm
     injection b with b
     rcases start_cases b with ⟨-, w, rfl⟩ | rfl
     · exact absurd rfl (hr _)
@@ -363,18 +335,12 @@ theorem challenged_step {s s' : State} {k : P2RunSpec.Kind} {op : P2Protocol.Op}
       rw [h1, set_get (by omega)]
       rfl
   | boundary t now =>
-    simp only [windowsAfter] at hm
-    split at hm
-    rotate_left
-    · cases hm
-    rename_i h0
-    obtain ⟨rfl, lt6⟩ := h0
-    cases hm
+    obtain ⟨⟨rfl, lt6⟩, rfl⟩ : (m = t + 1 ∧ t < 6) ∧ min (t + 2) 6 = m' := by simpa [windowsAfter] using hm
     obtain ⟨r, s₁, a, b, hr⟩ := event h
     have hs₁ : ∃ cs, s₁ = { s with coins := cs } ∧ (t + 1 < 6 → cs[t + 1]! = chop (κ.challenge (t + 1))) := by
       by_cases lt : t + 1 < P2Session.SESSION.windows
       · rw [ite_eq_left lt] at a
-        obtain ⟨rfl, lt'⟩ := withCoin_next (.inr ⟨_, rfl⟩) a
+        obtain ⟨-, lt', rfl⟩ := withCoin_ok a
         exact ⟨_, rfl, fun _ => by rw [h1, set_get (by omega)]; rfl⟩
       · rw [ite_eq_right lt] at a
         cases a
@@ -393,27 +359,17 @@ theorem challenged_step {s s' : State} {k : P2RunSpec.Kind} {op : P2Protocol.Op}
       rw [hp] at this
       cases this
     subst ht'
-    let s₂ : State := { s with coins := cs, windows := s.windows.modify t' ({· with boundaryNs := some now}) }
-    have base : ∀ u < t' + 1, edge s₂.windows[u]! =
-        (chop (κ.challenge u), if u = t' then some now else s.windows[u]!.boundaryNs) := by
-      intro u lt
-      show edge (s.windows.modify t' _)[u]! = _
+    let s₂ := endAt { s with coins := cs } t' now
+    have b1 : ∀ u < t' + 1, s₂.windows[u]!.challenge = chop (κ.challenge u) := fun u lt =>
+      (read_modify Win.challenge s.windows t' u ({· with boundaryNs := some now}) fun _ => rfl).trans (h2 u lt)
+    have b2 : ∀ u < t' + 1, s₂.windows[u]!.boundaryNs.isSome := fun u lt => by
+      show (s.windows.modify t' _)[u]!.boundaryNs.isSome
       rw [get!_modify]
-      by_cases e : t' = u
-      · subst e; rw [ite_eq_left ⟨rfl, by omega⟩, ite_eq_left rfl]; exact congrArg (·, _) (h2 _ lt)
-      · rw [ite_eq_right (fun h => e h.1), ite_eq_right (fun h => e h.symm)]; exact congrArg (·, _) (h2 _ lt)
-    have b1 : ∀ u < t' + 1, s₂.windows[u]!.challenge = chop (κ.challenge u) :=
-      fun u lt => congrArg Prod.fst (base u lt)
-    have b2 : ∀ u < t' + 1, s₂.windows[u]!.boundaryNs.isSome := by
-      intro u lt
-      have := congrArg Prod.snd (base u lt)
-      simp only [edge] at this
-      rw [this]
       split
       · rfl
       · exact h3 u (by omega)
     have hp2 : s₂.params.windows = 6 := hp
-    have h12 : s₂.windows.size = t' + 1 := by simp only [s₂, Array.size_modify]; exact h1
+    have h12 : s₂.windows.size = t' + 1 := Array.size_modify.trans h1
     rcases rest with ⟨lt, rfl⟩ | ⟨lt, rfl⟩
     · have lt : t' + 1 < 6 := by rw [← hp]; exact lt
       rw [show min (t' + 2) 6 = t' + 1 + 1 by omega]

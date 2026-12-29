@@ -18,19 +18,25 @@ namespace FlockArgument
 open Flock FlockSoundness FlockSoundness.Discharge FlockSoundness.Refine
 open Lean (Json)
 
+section Refusals
+
+variable {tags : Tags} {cf pf compB : ByteArray} {coins : Flock.Coins}
+  {tables : List (String × ByteArray)} {count : ℕ} {sample partition : Option Json} {program : Option ByteArray}
+  {work : Option (ℕ × Array (String × ℕ × ℕ))} {stratified : Option ℕ}
+  {closure : Option (Std.HashMap ℕ (Array ℕ))} {registered : Option (Array Registered.Port)}
+  {identifier : Option String} {known : Array (String × Array (Array ℕ × ByteArray))} {params : Array String}
+  {bound : Array RegBound.Bound} {declared : Option (Array (String × String))} {inner : V Unit}
+  {recursive links : Array Stmt → V Unit} {zk plainTables : Bool} {spec : SessionSpec} {sts : Array Stmt}
+  (hh : tags.hiddenOutputs = true) (hm : tags.hm96Rows = true) (hc : count ≤ 1)
+  (h : Refusals.setup TemplateQuery.Desc.parse Program.decode zk plainTables (ProvedScope.circuitOf tags cf tables)
+    tags cf pf compB coins tables count sample partition program work stratified closure registered none identifier
+    known params bound declared inner recursive links = .ok (spec, sts))
+
+include hh hm h
+
 set_option maxHeartbeats 2000000 in
 /-- What `Refusals.setup` accepts is what the deployed `Stmt.setupTables` returns, in either mode. -/
-theorem setupTables_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {count : ℕ} {sample partition : Option Json} {program : Option ByteArray}
-    {work : Option (ℕ × Array (String × ℕ × ℕ))} {stratified : Option ℕ}
-    {closure : Option (Std.HashMap ℕ (Array ℕ))} {registered : Option (Array Registered.Port)}
-    {identifier : Option String} {known : Array (String × Array (Array ℕ × ByteArray))} {params : Array String}
-    {bound : Array RegBound.Bound} {declared : Option (Array (String × String))} {inner : V Unit}
-    {recursive links : Array Stmt → V Unit} {zk plainTables : Bool} {spec : SessionSpec} {sts : Array Stmt}
-    (hh : tags.hiddenOutputs = true) (hm : tags.hm96Rows = true)
-    (h : Refusals.setup TemplateQuery.Desc.parse Program.decode zk plainTables (ProvedScope.circuitOf tags cf tables)
-      tags cf pf compB coins tables count sample partition program work stratified closure registered none identifier
-      known params bound declared inner recursive links = .ok (spec, sts)) :
+theorem setupTables_of_setup :
     Stmt.setupTables tags cf pf coins count tables sample partition program work stratified closure =
       .ok (spec, sts) := by
   unfold Refusals.setup at h
@@ -63,23 +69,16 @@ theorem setupTables_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Fl
   rwa [← Stmt.setupTablesOf_eq_by, show ProvedScope.circuitOf tags cf tables = HmOut.parseCommit tags cf tables by
     unfold ProvedScope.circuitOf; rw [ite_eq_left hh], ← Stmt.setupTables_eq] at ht
 
+include hc in
 /-- The table `Refusals.setup` returns is `Stmt.setupHidden`'s statement. -/
-theorem setupHidden_of_setup {tags : Tags} {cf pf compB : ByteArray} {coins : Flock.Coins}
-    {tables : List (String × ByteArray)} {count : ℕ} {sample partition : Option Json} {program : Option ByteArray}
-    {work : Option (ℕ × Array (String × ℕ × ℕ))} {stratified : Option ℕ}
-    {closure : Option (Std.HashMap ℕ (Array ℕ))} {registered : Option (Array Registered.Port)}
-    {identifier : Option String} {known : Array (String × Array (Array ℕ × ByteArray))} {params : Array String}
-    {bound : Array RegBound.Bound} {declared : Option (Array (String × String))} {inner : V Unit}
-    {recursive links : Array Stmt → V Unit} {zk plainTables : Bool} {spec : SessionSpec} {sts : Array Stmt}
-    (hh : tags.hiddenOutputs = true) (hm : tags.hm96Rows = true) (hc : count ≤ 1)
-    (h : Refusals.setup TemplateQuery.Desc.parse Program.decode zk plainTables (ProvedScope.circuitOf tags cf tables)
-      tags cf pf compB coins tables count sample partition program work stratified closure registered none identifier
-      known params bound declared inner recursive links = .ok (spec, sts)) :
+theorem setupHidden_of_setup :
     ∃ st, Stmt.setupHidden tags cf pf coins tables sample partition program = .ok st ∧ sts = #[st] ∧
       spec = st.spec := by
   rcases HiddenExec.setupTables_okHP hh (setupTables_of_setup hh hm h) with ⟨-, st, hst, hspec, hsts⟩ | ⟨hlt, -⟩
   · exact ⟨st, hst, hsts, hspec⟩
   · omega
+
+end Refusals
 
 /-- Setup's last check returns what it was given. -/
 theorem dimensions_ok {b : Bool} {a a' : SessionSpec × Stmt}

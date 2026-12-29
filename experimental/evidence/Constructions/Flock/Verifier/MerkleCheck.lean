@@ -58,13 +58,9 @@ theorem siblings_of (siblings : Array ByteArray) (w j n : Nat) (size : siblings.
   have fits : j*w+w ≤ siblings.size := by
     rw [size,← Nat.succ_mul]
     exact Nat.mul_le_mul_right w h
-  apply List.ext_getElem
-  · simp [sibsOf]; omega
-  · intro i h₁ h₂
-    have hi : i < w := by simpa using h₂
-    simp only [sibsOf,Array.getElem_toList,Array.getElem_extract,List.getElem_map,List.getElem_range',Nat.zero_add,
-      Nat.one_mul]
-    rw [getElem!_pos siblings (j*w+i) (by omega)]
+  refine List.ext_getElem (by simp [sibsOf]; omega) fun i _ below => ?_
+  have : j*w+i < siblings.size := by simp at below; omega
+  simp [sibsOf,this]
 
 theorem query_eval (cap : Array ByteArray) (c d lanes j n : Nat) (positions : Array Nat) (rows : Array (Array F128))
     (siblings salts : Array ByteArray) (size : siblings.size = n*(d-c)) (below : j < n) (x : QueryWire → Val (Kind.type v))
@@ -74,24 +70,18 @@ theorem query_eval (cap : Array ByteArray) (c d lanes j n : Nat) (positions : Ar
       if opens ms cap c d lanes positions[j]! rows[j]! (salts.getD j .empty) (sibsOf siblings (d-c) j)
         then .ok Empty.elim else .error (unopened j) := by
   have list := siblings_of siblings (d-c) j n size below
-  have length : (sibsOf siblings (d-c) j).length = d - c := by rw [list]; simp
+  have length : (sibsOf siblings (d-c) j).length = d - c := by simp [list]
   evaluate [queryFlow,hc,hp,hr,ht]
+  simp only [opens,length,decide_true,Bool.and_true,Bool.and_eq_true,decide_eq_true_eq]
   by_cases a : rows[j]!.size = lanes ∧ (salts.getD j .empty).size = ms.saltBytes
-  · simp only [a,and_self,↓reduceIte,pure_bind]
+  · simp only [a,and_self,true_and,↓reduceIte,pure_bind]
     rw [path_eval v ms (d-c) (j*(d-c)) _ _ (ms.leaf rows[j]! (salts.getD j .empty)) positions[j]! siblings (by rfl) (by rfl)
       (by exact hs),← list]
     evaluate [hc]
-    by_cases b : climb ms (ms.leaf rows[j]! (salts.getD j .empty)) positions[j]! (sibsOf siblings (d-c) j) =
-      cap.getD (positions[j]! >>> (d-c)) .empty
-    · simp only [opens,a,b,length,decide_true,Bool.and_self,↓reduceIte,pure_bind]
-      exact congrArg Except.ok (funext fun i => i.elim)
-    · simp only [opens,a,b,length,decide_true,decide_false,Bool.and_false,Bool.false_eq_true,↓reduceIte]
-      rfl
-  · have : opens ms cap c d lanes positions[j]! rows[j]! (salts.getD j .empty) (sibsOf siblings (d-c) j) = false := by
-      by_cases a₁ : rows[j]!.size = lanes
-      · simp only [opens,decide_eq_false fun h => a ⟨a₁,h⟩,Bool.and_false,Bool.false_and]
-      · simp only [opens,decide_eq_false a₁,Bool.false_and]
-    simp only [this,a,Bool.false_eq_true,↓reduceIte]
+    split
+    · exact congrArg Except.ok (funext fun i => i.elim)
+    · rfl
+  · simp only [a,false_and,↓reduceIte]
     rfl
 
 /-- Refusing at the first failure is finding it. -/

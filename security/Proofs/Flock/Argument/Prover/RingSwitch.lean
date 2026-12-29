@@ -1,7 +1,6 @@
 import evidence.Constructions.Flock.Prover.RingSwitchGraph
 import Proofs.Flock.Argument.Prover.Reduce
-import Proofs.Flock.Claims.ZK.CutSession
-import Flock.ZkServer.Finish
+import Proofs.Flock.Claims.Complete.Zk.Session
 
 /-!
 # The ring-switch phase is the deployed prover models'
@@ -36,37 +35,20 @@ theorem rankCheckP_eq (st : Reducing) (prior : Array (List F128)) (words : List 
   dsimp only
   split <;> rfl
 
-/-- The models' ring switch sends vectors it is given, as the program does where its sends make them so. -/
-theorem ringSwitchCut_eq (send : Sends) (sv : Nat → Array F128) (tr : Trace) (claims : Array Claim)
-    (same : ∀ k, send.vector k (switchVec tr claims[k]!) = sv k) :
-    FlockComplete.ringSwitchCut ch sv claims = Verity.Flock.Argument.Prover.ringSwitch ch send tr claims := by
-  unfold FlockComplete.ringSwitchCut Verity.Flock.Argument.Prover.ringSwitch
+/-- **The honest ring switch is the program**, plain or masked: both send the trace's own vectors. -/
+theorem ringSwitchP_eq (send : Sends) (tr : Trace) (claims : Array Claim) (own : ∀ k v, send.vector k v = v) :
+    FlockComplete.ringSwitchP ch tr claims = Verity.Flock.Argument.Prover.ringSwitch ch send tr claims := by
+  unfold FlockComplete.ringSwitchP Verity.Flock.Argument.Prover.ringSwitch
   refine bind_congr fun _ => ?_
   refine (forIn_follow_bind (fun s => s) _ (#[],#[],#[]) _
     (switchClaim ch send tr claims) _ fun k s _ => ?_).trans ?_
-  · simp only [switchClaim, switchCoins, absorbSlices, same, map_eq_pure_bind, bind_assoc, pure_bind]
+  · simp only [switchClaim, switchCoins, absorbSlices, own, map_eq_pure_bind, bind_assoc, pure_bind]
     rfl
   · rfl
-
-/-- The honest ring switch is that text at the trace's own vectors, plain or masked. -/
-theorem ringSwitchP_eq (send : Sends) (tr : Trace) (claims : Array Claim)
-    (own : ∀ k v, send.vector k v = v) :
-    FlockComplete.ringSwitchP ch tr claims =
-      Verity.Flock.Argument.Prover.ringSwitch ch send tr claims :=
-  ringSwitchCut_eq ch send (fun k => FlockComplete.switchVec tr claims[k]!) tr claims fun k => own k _
 
 theorem switchPhase_none (send : Sends) (st : Reducing) (prior : Array (List F128)) (tr : Trace) (r : Reduced)
     (extras : Array Claim) :
     switchPhase ch send st none prior tr r extras =
       Verity.Flock.Argument.Prover.ringSwitch ch send tr (claimsOf st r extras) := rfl
-
-section Graphs
-variable (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (prior : Array (List F128))
-  (r : Reduced) (extras : Array Claim) (s : Talk C) (x : SwitchWire → Verity.Local.Val (Kind.type C))
-  (hp : x .prior = ⟨.points, prior⟩) (hr : x .reduced = ⟨.reduced, r⟩) (he : x .extras = ⟨.claims, extras⟩)
-  (hs : x .talk = ⟨.talk, s⟩)
-include hp hr he hs
-
-end Graphs
 
 end FlockArgument.Prover

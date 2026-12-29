@@ -21,18 +21,9 @@ theorem make_self {rs : Array (ℤ × ℤ)} {n : ℕ} {pl : Plan} (h : Plan.make
   have hr : runsOf pl = rs := by
     unfold Plan.make? at h
     simp only [Bool.not_eq_true', Option.bind_eq_bind, Option.bind_none] at h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    split at h
-    · cases h
-    rename_i hin
-    split at h
-    · cases h
-    split at h
-    · cases h
-    cases h
+    repeat' split at h
+    all_goals cases h
+    rename_i hin _ _
     unfold runsOf
     refine Array.ext (by simp) fun i h1 h2 => ?_
     have h' := Array.any_eq_false.1 (Bool.not_eq_true _ ▸ hin) i h2

@@ -35,12 +35,11 @@ theorem slotsZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (r : ℕ) :
       (rhoOff s t).getD 0 + 2 ≤ (betaOff s t).getD 0 ∧ repAt s 0 + (betaOff s t).getD 0 + 2 ≤ repAt s 1 := by
   obtain ⟨p, sample, h, -, -, hs⟩ := hc
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨sch, tPad, hz, -, -, hplan, -⟩ := plan_of_setting hset hs
+  obtain ⟨sch, tPad, hz, -, -, hplan⟩ := plan_of_setting hset hs
   obtain ⟨h25, h35⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range hz
   have hk6 : 6 ≤ t.c.kLog := z.wf.1.hk6
-  have hpl := plan_length (e := Array.replicate (s.spec.points * t.regions.size) (default : _root_.Flock.Claim)) hz hk6
-    (by rw [hplan, Array.size_replicate])
-  simp only [FlockComplete.ZkTables.repRoundsT, Array.size_replicate] at hpl
+  have hpl := repRounds_eq hz hplan
+  simp only [FlockDeploy.repRounds, hz, ↓reduceIte] at hpl
   have hrho : (rhoOff s t).getD 0 = FlockComplete.piopRoundsZk s.spec t + (sch.k0 + 2) := by
     unfold rhoOff; rw [hz]; rfl
   have hbeta : (betaOff s t).getD 0 =
@@ -48,7 +47,7 @@ theorem slotsZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (r : ℕ) :
     unfold betaOff; rw [hz]; rfl
   have hr1 : repAt s 1 = repAt s 0 + s.schedule.plan.length := by unfold repAt; omega
   unfold rankSlotZ
-  rw [hrho, hbeta, hr1, hpl]
+  rw [hrho, hbeta, hr1, ← hpl]
   unfold FlockComplete.piopRoundsZk
   omega
 
@@ -104,5 +103,60 @@ theorem passesZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s
   intro j' r' p' hpos
   obtain rfl : j' = 0 := Subsingleton.elim _ _
   exact guardZ_of hc z c hn r' p' (le_trans (guardSlotZ_mono hc z hpos) h)
+
+/-- Repetition `r`'s outer coins are not `1` where no refusal is seen before a round past its second. -/
+theorem outer_ne_oneZ {ω : Live s} {n : ℕ} (hn : ¬ RefBeforeZ s t ω n) (r : Fin 2) (h : repAt s r.val + 1 < n) :
+    ∀ k < t.m - 13, FlockComplete.coinOf (liveAnswers s ω (repAt s r.val + 1)) k ≠ 1 := by
+  intro k hk h1
+  by_cases hc : k < countAt s (repAt s r.val + 1)
+  · exact hn (.inl ⟨r.val, r.isLt, h, k, hk, hc, h1⟩)
+  · have h0 : liveCoin s ω (repAt s r.val + 1) k = 0 := liveCoin_past (by omega)
+    have h1' : liveCoin s ω (repAt s r.val + 1) k = 1 := h1
+    rw [h0] at h1'
+    exact absurd h1' (by decide)
+
+/-- Every check is seen within Core's rounds: each repetition's checks come before its last round. -/
+theorem guardSlotZ_le (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (r : Fin 2) (p : Session.Phase) :
+    guardSlotZ s t r.val p ≤ (answerCounts s).length := by
+  obtain ⟨a0, a1, a2, a3⟩ := slotsZ hc z r.val
+  have hN : (answerCounts s).length = 1 + 2 * s.schedule.plan.length := by
+    simp only [answerCounts, List.length_cons, List.length_map, rounds_length]
+    omega
+  have hr : repAt s r.val ≤ repAt s 0 + s.schedule.plan.length := by
+    unfold repAt
+    rcases r with ⟨_ | _ | _, hr⟩ <;> simp at hr ⊢
+  have h1 : repAt s 1 = repAt s 0 + s.schedule.plan.length := by unfold repAt; omega
+  have h0 : repAt s 0 = 1 := by unfold repAt; omega
+  cases p <;> simp only [guardSlotZ, rankSlotZ] at a0 a1 ⊢ <;> omega
+
+/-- With no refusal seen in the run, the model admits Core's coins. -/
+theorem admitsZ_of (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
+    (hn : ¬ RefBeforeZ s t c.2 (answerCounts s).length) :
+    (tabZk z.table t).Admits (czZk s t z.table c) := by
+  have hS := fun r p => guardSlotZ_le hc z r p
+  refine ⟨fun r => ?_, ?_, fun r => ?_, fun r x hx => ?_⟩
+  · have h := hS r .inner
+    simp only [guardSlotZ] at h
+    by_contra hb
+    exact hn (.inr ⟨r.val, r.isLt, .inr (.inr ⟨(betaOff s t).getD 0,
+      by rw [betaOff_eq (s := s) z.hz]; rfl, by omega, Bool.eq_true_of_not_eq_false hb⟩)⟩)
+  · have h := hS 1 .opening
+    have h0 := hS 0 .opening
+    simp only [guardSlotZ, Fin.val_one, Fin.val_zero] at h h0
+    have hok : FlockComplete.MaskRank.maskRankOk (ptsZ s t c.2 0 ++ ptsZ s t c.2 1) (Composed.maskWordsOf t) = true := by
+      by_contra hb
+      exact hn (.inr ⟨1, by norm_num, .inl ⟨h0, h, by simpa using Bool.eq_false_iff.2 hb⟩⟩)
+    exact Claims.ZKMal.Masked.maskRankOk_compose rfl (pointsOf_czZk z c) hok
+  · have h := hS r .restart
+    simp only [guardSlotZ] at h
+    by_contra hb
+    exact hn (.inr ⟨r.val, r.isLt, .inr (.inl ⟨(rhoOff s t).getD 0,
+      by rw [rhoOff_eq (s := s) z.hz]; rfl, by omega, Bool.eq_false_iff.2 hb⟩)⟩)
+  · have h := hS r .opening
+    obtain ⟨a0, -, -, -⟩ := slotsZ hc z r.val
+    simp only [guardSlotZ] at h
+    obtain ⟨⟨i, hi⟩, rfl⟩ := List.mem_ofFn.1 hx
+    rw [(czZk_reads s t z.table c r).2.2]
+    exact outer_ne_oneZ hn r (by omega) i hi
 
 end FlockArgument.Masked

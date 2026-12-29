@@ -20,6 +20,9 @@ open _root_.Constructions.Common (HashCollision)
 
 /-! ## Reading the declared operands -/
 
+theorem toOption_eq_some {ε α : Type} {e : Except ε α} {a : α} : e.toOption = some a ↔ e = .ok a := by
+  cases e <;> simp [Except.toOption]
+
 theorem go_hex_byte (s : String) : ∀ n : Fin 256, ∀ (rest : List Char) (acc : ByteArray),
     pyFromHex.go s (Nat.digitChar (n.val / 16) :: Nat.digitChar (n.val % 16) :: rest) acc =
       pyFromHex.go s rest (acc.push (UInt8.ofNat n.val)) := by
@@ -68,25 +71,14 @@ theorem operandOf_some {declared : Json} {v : String} {a : ℕ} {x : ByteArray}
     v = s!"pearl-b/{a}" ∧ ∃ e h, (declaredTied declared).lookup v = some e ∧ get? e "root" = some (.str h) ∧
       pyFromHex h = .ok x := by
   unfold operandOf at h
-  split at h
-  swap
-  · cases h
-  rename_i b hb
-  split at h
-  swap
-  · cases h
-  rename_i hv
-  split at h
-  swap
-  · cases h
-  rename_i s hs
+  split at h <;> try cases h
+  split at h <;> try cases h
+  split at h <;> try cases h
+  rename_i hv _ s hs
   obtain ⟨e, he, hr⟩ := Option.bind_eq_some_iff.1 hs
-  cases hp : pyFromHex s with
-  | error m => simp [hp, Except.toOption] at h
-  | ok y =>
-    simp only [hp, Except.toOption, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨hv, e, s, he, hr, hp⟩
+  obtain ⟨y, hy, h⟩ := Option.map_eq_some_iff.1 h
+  cases h
+  exact ⟨hv, e, s, he, hr, toOption_eq_some.1 hy⟩
 
 theorem operandOf_registers {declared : Json} {a : ℕ} {x : ByteArray} (h : Registers declared a x) :
     operandOf declared s!"pearl-b/{a}" = some (a, x) := by
@@ -119,60 +111,40 @@ commitment and salt coin (`Coins.saltAt`) at the deployed fold (`weightsRoot`) o
 def declaredSalt (k : Coins) (declared : Json) : Except String ByteArray :=
   (PouwCommit.weightsRoot (declaredRoots declared)).bind k.saltAt
 
-/-- Two different fixed operands' roots at which the first challenge's coins give one salt: two inputs of `saltOf`
-under one commitment and one coin, with one output. -/
-def SaltCollision (k : Coins) (x y : ByteArray) : Prop :=
-  x ≠ y ∧ ∃ s, k.saltAt x = .ok s ∧ k.saltAt y = .ok s
-
-/-- Two lists of fixed operands' roots that are not the same roots, with one fold: two inputs of `weightsRoot` with one
-output. -/
-def FoldCollision (l l' : List (ℕ × ByteArray)) : Prop :=
-  ¬ l.Perm l' ∧ ∃ d, PouwCommit.weightsRoot l = .ok d ∧ PouwCommit.weightsRoot l' = .ok d
+/-- **The finder of two inputs `f` takes to one output**: of the listed inputs, the first two that differ and have one
+output, as a collision of `f`, or none. -/
+def pairBreak {α : Type} (f : α → Except String ByteArray) (differ : α → α → Prop) [∀ x y, Decidable (differ x y)]
+    (ne : ∀ x, ¬ differ x x) (xs : List α) : Option (HashCollision fun x => (f x).toOption) :=
+  xs.findSome? fun x => xs.findSome? fun y =>
+    if h : differ x y ∧ (f x).toOption = (f y).toOption ∧ (f x).toOption.isSome then
+      some (HashCollision.mk x y (fun e => ne y (e ▸ h.1)) h.2.1) else none
 
 /-- **The finder of the salt's break**: of the passes' fixed operands' roots, the first two that differ and at which the
-first challenge's coins give one salt (`SaltCollision`), as a collision of `saltAt`, or none. -/
+first challenge's coins give one salt as a collision of `saltAt`, or none. -/
 def saltBreak (k : Coins) (ps : List Pass) : Option (HashCollision fun x => (k.saltAt x).toOption) :=
-  (ps.map (·.weightsRoot)).findSome? fun x => (ps.map (·.weightsRoot)).findSome? fun y =>
-    if h : x ≠ y ∧ (k.saltAt x).toOption = (k.saltAt y).toOption ∧ (k.saltAt x).toOption.isSome then
-      some (HashCollision.mk x y h.1 h.2.1) else none
+  pairBreak k.saltAt (· ≠ ·) (fun _ h => h rfl) (ps.map (·.weightsRoot))
 
 /-- **The finder of the fold's break**: of the passes' lists of fixed operands' roots, the first two that are not the
-same roots and have one fold (`FoldCollision`), as a collision of `weightsRoot`, or none. -/
+same roots and have one fold as a collision of `weightsRoot`, or none. -/
 def foldBreak (ps : List Pass) : Option (HashCollision fun l => (PouwCommit.weightsRoot l).toOption) :=
-  (ps.map (·.weightRoots)).findSome? fun x => (ps.map (·.weightRoots)).findSome? fun y =>
-    if h : ¬ x.Perm y ∧ (PouwCommit.weightsRoot x).toOption = (PouwCommit.weightsRoot y).toOption ∧
-        (PouwCommit.weightsRoot x).toOption.isSome then
-      some (HashCollision.mk x y (fun e => h.1 (e ▸ List.Perm.refl _)) h.2.1) else none
+  pairBreak PouwCommit.weightsRoot (¬ ·.Perm ·) (fun _ h => h (.refl _)) (ps.map (·.weightRoots))
 
-private theorem ok_same {a b : Except String ByteArray} :
-    (∃ s, a = .ok s ∧ b = .ok s) ↔ a.toOption = b.toOption ∧ a.toOption.isSome = true := by
-  cases a <;> cases b <;> simp [Except.toOption, eq_comm]
-
-private theorem find_pairs {α γ : Type} {xs : List α} {P : α → α → Prop} [∀ x y, Decidable (P x y)]
-    (f : ∀ x y, P x y → γ) :
-    (xs.findSome? fun x => xs.findSome? fun y => if h : P x y then some (f x y h) else none).isSome = true ↔
-      ∃ x ∈ xs, ∃ y ∈ xs, P x y := by
-  simp only [List.findSome?_isSome_iff]
-  exact ⟨fun ⟨x, hx, y, hy, e⟩ => ⟨x, hx, y, hy, by split at e <;> simp_all⟩,
-    fun ⟨x, hx, y, hy, h⟩ => ⟨x, hx, y, hy, by simp [h]⟩⟩
-
-/-- The finder `saltBreak` returns a break exactly when two passes' roots make a `SaltCollision`. -/
-theorem saltBreak_isSome {k : Coins} {ps : List Pass} :
-    (saltBreak k ps).isSome = true ↔ ∃ p ∈ ps, ∃ q ∈ ps, SaltCollision k p.weightsRoot q.weightsRoot := by
-  unfold saltBreak
-  rw [find_pairs]
-  simp only [List.mem_map, SaltCollision, ok_same]
-  exact ⟨fun ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩ => ⟨p, hp, q, hq, h⟩,
-    fun ⟨p, hp, q, hq, h⟩ => ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩⟩
-
-/-- The finder `foldBreak` returns a break exactly when two passes' roots make a `FoldCollision`. -/
-theorem foldBreak_isSome {ps : List Pass} :
-    (foldBreak ps).isSome = true ↔ ∃ p ∈ ps, ∃ q ∈ ps, FoldCollision p.weightRoots q.weightRoots := by
-  unfold foldBreak
-  rw [find_pairs]
-  simp only [List.mem_map, FoldCollision, ok_same]
-  exact ⟨fun ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩ => ⟨p, hp, q, hq, h⟩,
-    fun ⟨p, hp, q, hq, h⟩ => ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩⟩
+/-- The finder returns a break exactly when two of the inputs `g` gives make one. -/
+theorem pairBreak_isSome {α β : Type} {f : α → Except String ByteArray} {differ : α → α → Prop}
+    [∀ x y, Decidable (differ x y)] {ne : ∀ x, ¬ differ x x} {ps : List β} {g : β → α} :
+    (pairBreak f differ ne (ps.map g)).isSome = true ↔
+      ∃ p ∈ ps, ∃ q ∈ ps, differ (g p) (g q) ∧ ∃ d, f (g p) = .ok d ∧ f (g q) = .ok d := by
+  have same : ∀ a b : Except String ByteArray,
+      a.toOption = b.toOption ∧ a.toOption.isSome = true ↔ ∃ d, a = .ok d ∧ b = .ok d := fun a b => by
+    cases a <;> cases b <;> simp [Except.toOption, eq_comm]
+  have pair : ∀ x y, (if h : differ x y ∧ (f x).toOption = (f y).toOption ∧ (f x).toOption.isSome then
+      some (HashCollision.mk (hash := fun x => (f x).toOption) x y (fun e => ne y (e ▸ h.1)) h.2.1) else none).isSome =
+        true ↔ differ x y ∧ ∃ d, f x = .ok d ∧ f y = .ok d := fun x y => by
+    rw [← same]
+    split
+    · rename_i h; exact iff_of_true rfl h
+    · rename_i h; exact iff_of_false Bool.false_ne_true h
+  simp only [pairBreak, List.findSome?_isSome_iff, pair, List.mem_map, exists_exists_and_eq_and]
 
 theorem adjacent_strict : ∀ m : List (ℕ × ByteArray), m.Pairwise (fun a b => a.1 ≤ b.1) →
     ((m.zip m.tail).any fun (a, b) => a.1 == b.1) = false → m.Pairwise fun a b => a.1 < b.1
@@ -197,9 +169,7 @@ theorem nodup_of_weightsRoot {l : List (ℕ × ByteArray)} {d : ByteArray} (h : 
   · simp only [hz, ↓reduceIte] at h
     obtain ⟨_, h', -⟩ := bind_ok h
     cases h'
-  have hle := List.pairwise_mergeSort (le := fun a b : ℕ × ByteArray => decide (a.1 ≤ b.1))
-    (fun a b c h h' => by simp at h h' ⊢; omega) (fun a b => by simp; omega) l
-  have hlt := adjacent_strict sorted (hle.imp fun h => by simpa using h) (Bool.eq_false_iff.2 hz)
+  have hlt := adjacent_strict sorted (sorted_operands l) (Bool.eq_false_iff.2 hz)
   have hnd : (sorted.map (·.1)).Nodup := List.pairwise_map.2 (hlt.imp fun h => Nat.ne_of_lt h)
   exact ((List.mergeSort_perm l _).map (·.1)).nodup_iff.1 hnd
 
@@ -212,12 +182,24 @@ theorem nodup_eraseDups : ∀ (n : ℕ) (l : List ℕ), l.length ≤ n → l.era
     have := List.mem_eraseDups.1 hm
     simp at this
 
-theorem stated_of {us : List Json} {mms : List Matmul} {p : Pass} {F : Json × Matmul → Except Refusal UnitRecord}
-    (hmms : us.mapM matmulOf = .ok mms) (hr : (us.zip mms).mapM F = .ok p.records)
-    (hc : ¬ (((mms.map (·.weight)).eraseDups.length != p.weightRoots.length ||
-      !(mms.map (·.weight)).eraseDups.all fun w => (p.weightRoots.lookup w).isSome) = true))
-    (hF : ∀ q, Ret (fun r => r.matmul = q.2) (F q)) (hd : (p.weightRoots.map (·.1)).Nodup) : OperandsStated p := by
-  have hmap := records_matmuls hmms hr hF
+/-- A loaded pass's records are of its manifest's calls, in order, whose shapes and stated operands `load` checks. -/
+theorem load_matmuls {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) :
+    ∃ mms, p.records.map (·.matmul) = mms ∧ workloadReason mms = none ∧
+      ¬ (((mms.map (·.weight)).eraseDups.length != p.weightRoots.length ||
+        !(mms.map (·.weight)).eraseDups.all fun w => (p.weightRoots.lookup w).isSome) = true) := by
+  obtain ⟨us, mms, -, hmms, hw, hc, F, hr, hF⟩ := (load_ok h).calls
+  obtain ⟨hl, hg⟩ := mapM_ok_get hr
+  have hl' := (mapM_ok_get hmms).1
+  refine ⟨mms, List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => ?_, hw, hc⟩
+  obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
+  rw [List.getElem_map, (hF q _ hFq).1]
+  exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
+
+/-- **`load` holds every pass to the operands its calls read**: it states a root for each of them and for no other,
+each once (`Load.lean:275`, and `weightsRoot`'s refusal of an operand listed twice). -/
+theorem load_stated {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) : OperandsStated p := by
+  obtain ⟨mms, hmap, -, hc⟩ := load_matmuls h
+  have hd := nodup_of_weightsRoot (load_ok h).weightsRoot
   simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true', not_or, not_not, Bool.not_eq_false,
     List.all_eq_true] at hc
   obtain ⟨hlen, hall⟩ := hc
@@ -232,23 +214,11 @@ theorem stated_of {us : List Json} {mms : List Matmul} {p : Pass} {F : Json × M
   obtain ⟨u, hu, hw⟩ := List.mem_map.1 hin
   exact ⟨u, hu, hw⟩
 
-theorem load_stated' {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) :
-    (p.weightRoots.map (·.1)).Nodup → OperandsStated p := by
-  obtain ⟨us, mms, -, hmms, -, hws, F, hr, hF⟩ := (load_ok h).calls
-  exact stated_of hmms hr hws fun q r hq => (hF q r hq).1
-
-/-- **`load` holds every pass to the operands its calls read**: it states a root for each of them and for no other,
-each once (`Load.lean:275`, and `weightsRoot`'s refusal of an operand listed twice). -/
-theorem load_stated {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) : OperandsStated p :=
-  load_stated' h (nodup_of_weightsRoot (load_salt h).2)
-
 variable {P : Params} {select : Message → Option Declaration}
 
 /-- Every pass of an accepted run states the operands its calls read. -/
 theorem AcceptedRun.stated {B : Boundary} (r : AcceptedRun B P select) : ∀ p ∈ r.passes, OperandsStated p :=
-  fun p hp => by
-    obtain ⟨man, -, hman⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p hp
-    exact load_stated hman
+  fun p hp => let ⟨_, _, h⟩ := r.loaded p hp; load_stated h
 
 /-- **Every retained pass's salt is the declaration's and the first challenge's.** In an accepted run of any number
 of passes whose declaration holds a version-2 record `w`, every pass commits exactly the fixed operands `w` registers,
@@ -265,37 +235,26 @@ theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k :
       (saltBreak k r.passes).isSome = true ∨
       (foldBreak r.passes).isSome = true := by
   have stated := r.stated
-  by_cases c1 : r.CoinBreak k
-  · exact .inr (.inl c1)
-  by_cases c2 : (saltBreak k r.passes).isSome = true
-  · exact .inr (.inr (.inl c2))
-  by_cases c3 : (foldBreak r.passes).isSome = true
-  · exact .inr (.inr (.inr c3))
-  refine .inl ?_
+  refine or_iff_not_imp_right.2 fun none => ?_
+  simp only [not_or] at none
+  obtain ⟨c1, c2, c3⟩ := none
   have tied := (r.salt_tied hk).resolve_right c1
   have salts : ∀ p ∈ r.passes, p.salt = r.passes[0]!.salt := (planMeans _ _ r.decoded.planned).2.2.1
   have roots : ∀ p ∈ r.passes, ∀ q ∈ r.passes, p.weightsRoot = q.weightsRoot := fun p hp q hq => by
     by_contra ne
-    exact c2 <| saltBreak_isSome.mpr ⟨p, hp, q, hq, ne, p.salt, tied p hp,
+    exact c2 <| pairBreak_isSome.mpr ⟨p, hp, q, hq, ne, p.salt, tied p hp,
       (tied q hq).trans (congrArg Except.ok ((salts q hq).trans (salts p hp).symm))⟩
-  have fold : ∀ p ∈ r.passes, PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot := fun p hp => by
-    obtain ⟨man, -, hman⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p hp
-    exact (load_salt hman).2
+  have fold : ∀ p ∈ r.passes, PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot := fun p hp =>
+    let ⟨_, _, h⟩ := r.loaded p hp; (load_ok h).weightsRoot
   have perm : ∀ p ∈ r.passes, ∀ q ∈ r.passes, p.weightRoots.Perm q.weightRoots := fun p hp q hq => by
     by_contra np
-    exact c3 <| foldBreak_isSome.mpr ⟨p, hp, q, hq, np, p.weightsRoot, fold p hp, (fold q hq).trans (congrArg Except.ok (roots q hq p hp))⟩
+    exact c3 <| pairBreak_isSome.mpr ⟨p, hp, q, hq, np, p.weightsRoot, fold p hp, (fold q hq).trans (congrArg Except.ok (roots q hq p hp))⟩
   obtain ⟨h1, h2⟩ := declared_operands_passes r.decoded.planned
     (show r.input.tie = some (windowOf w r.decoded.coins r.decoded.manifests r.declared.rounds) by
       simp [AcceptedRun.input, inputOf, hw]) version
-  have rootOf : ∀ p ∈ r.passes, ∀ a x, (a, x) ∈ p.weightRoots → rootB p a = x := fun p hp a x hax => by
-    simp [rootB, lookup_of_mem hax (stated p hp).distinct]
   have fwd : ∀ p ∈ r.passes, ∀ a x, (a, x) ∈ p.weightRoots → Registers w a x := fun p hp a x hax => by
-    obtain ⟨u, hu, hwt⟩ := (stated p hp).read _ hax
-    obtain ⟨e, he, hr⟩ := h1 p hp u hu
-    have hwt' : u.matmul.weight = a := hwt
-    rw [hwt', rootOf p hp a x hax] at hr
-    rw [hwt'] at he
-    exact ⟨e, he, hr⟩
+    obtain ⟨u, hu, rfl⟩ := (stated p hp).read _ hax
+    simpa [rootB, lookup_of_mem hax (stated p hp).distinct] using h1 p hp u hu
   intro p hp
   have iff : ∀ ax : ℕ × ByteArray, ax ∈ p.weightRoots ↔ ax ∈ declaredRoots w := fun ⟨a, x⟩ => by
     refine ⟨fun h => mem_declaredRoots_of_registers (fwd p hp a x h), fun h => ?_⟩
@@ -317,5 +276,90 @@ theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k :
   refine ⟨pd, ?_⟩
   rw [declaredSalt, ← weightsRoot_perm pd (stated p hp).distinct, fold p hp]
   exact tied p hp
+
+/-- **The salt is a function of the declaration and the first challenge.** Two accepted runs of any number of passes,
+of any two provers, at one first challenge, whose declarations hold the same version-2 record, have the same salt in
+every pass; or one of them exhibits a collision of `AcceptedRun.salt_declared`. Nothing the prover sends after the
+challenge enters. -/
+theorem salt_of_declaration {r r' : AcceptedRun Boundary.bytes P select} {k : Coins}
+    (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k)
+    (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {w : Json}
+    (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
+    (∀ p ∈ r.passes, ∀ p' ∈ r'.passes, p.salt = p'.salt) ∨
+      ∃ ρ : AcceptedRun Boundary.bytes P select, (ρ = r ∨ ρ = r') ∧
+        (ρ.CoinBreak k ∨
+          (saltBreak k ρ.passes).isSome = true ∨
+          (foldBreak ρ.passes).isSome = true) := by
+  rcases r.salt_declared hk hw version with h | col
+  · rcases r'.salt_declared hk' hw' version with h' | col'
+    · exact .inl fun p hp p' hp' => Except.ok.inj ((h p hp).2.symm.trans (h' p' hp').2)
+    · exact .inr ⟨r', .inr rfl, col'⟩
+  · exact .inr ⟨r, .inl rfl, col⟩
+
+/-! ## Each fixed operand is one -/
+
+theorem workloadReason_none {us : List Matmul} (h : workloadReason us = none) :
+    ∀ u ∈ us, ∀ v ∈ us, u.weight = v.weight → u.n = v.n := by
+  unfold workloadReason at h
+  dsimp only [bind, Id.run] at h
+  split at h
+  · cases h
+  generalize hres : forIn (m := Id) us _ _ = res at h
+  rcases forIn_through (fun L (dims : List (ℕ × ℕ × ℕ)) => ∀ x ∈ L, dims.lookup x.weight = some (x.n, x.k)) _ (by
+      intro L u dims hL
+      dsimp only
+      split
+      · rename_i d hd
+        split
+        · exact .inr ⟨_, _, rfl⟩
+        · rename_i hne
+          exact .inl ⟨_, rfl, List.forall_mem_append.2 ⟨hL, List.forall_mem_singleton.2 (by
+            rw [hd, eq_of_not_bne hne])⟩⟩
+      · rename_i hd
+        refine .inl ⟨_, rfl, fun x hx => ?_⟩
+        rw [List.lookup_cons]
+        rcases List.mem_append.1 hx with hx | hx
+        · have h := hL x hx
+          split
+          · rename_i he
+            rw [beq_iff_eq.1 he, hd] at h
+            cases h
+          · exact h
+        · obtain rfl := List.mem_singleton.1 hx
+          simp) us [] [] res hres (by simp) with ⟨v, hv⟩ | ⟨-, dims, hall⟩
+  · rw [hv] at h; cases h
+  intro u hu v hv he
+  have h1 := hall u (by simpa using hu)
+  rw [he, hall v (by simpa using hv)] at h1
+  exact (congrArg Prod.fst (Option.some.inj h1)).symm
+
+/-- **A version-2 record makes each fixed operand one**: the passes of an accepted run tied to it hold one root and one
+`n` for each, the `OneOperand` the soundness statements take. ONE execution; any prover. -/
+theorem AcceptedRun.oneOperand {B : Boundary} (r : AcceptedRun B P select) {w : Json}
+    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION) : OneOperand r.passes := by
+  obtain ⟨t, ht⟩ := plan_tied r.decoded.planned
+    (show r.input.tie = some (windowOf w r.decoded.coins r.decoded.manifests r.declared.rounds) by
+      simp [AcceptedRun.input, inputOf, hw])
+  obtain ⟨t', ht, -⟩ := bind_ok ht
+  obtain ⟨-, want, -, hwant, -⟩ := tieOf_holds ((wVersion_windowOf ..).trans version) t' ht
+  obtain ⟨-, out, -, -, holds, -⟩ := tieEntries_holds hwant
+  have hsnd : (r.decoded.manifests.zip r.passes).map (·.2) = r.passes :=
+    List.map_snd_zip (mapM_ok_get (planMeans _ _ r.decoded.planned).2.1).1.le
+  have shape : ∀ p ∈ r.passes, ∀ u ∈ p.records.map (·.matmul), ∀ v ∈ p.records.map (·.matmul), u.weight = v.weight →
+      u.n = v.n := fun p hp => by
+    obtain ⟨_, _, h⟩ := r.loaded p hp
+    obtain ⟨_, rfl, h, -⟩ := load_matmuls h
+    exact workloadReason_none h
+  intro p hp p' hp' q hq q' hq' he
+  obtain ⟨x, hx, hroot, u, hu, huw, hn⟩ := holds p (hsnd.symm ▸ hp) q hq
+  obtain ⟨x', hx', hroot', u', hu', huw', hn'⟩ := holds p' (hsnd.symm ▸ hp') q' hq'
+  rw [← he] at hx' hroot' huw'
+  cases hx.symm.trans hx'
+  have en := hn.symm.trans hn'
+  have er := hroot.symm.trans hroot'
+  simp only [Option.some.injEq, Want.str.injEq, Want.nat.injEq] at en er
+  have mem := fun {p : Pass} {q : UnitRecord} (h : q ∈ p.records) => List.mem_map_of_mem (f := (·.matmul)) h
+  refine ⟨((shape p hp _ (mem hq) u hu huw.symm).trans en).trans (shape p' hp' u' hu' _ (mem hq') (huw'.trans he)), ?_⟩
+  exact Except.ok.inj ((pyFromHex_hex _).symm.trans ((congrArg pyFromHex er).trans (pyFromHex_hex _)))
 
 end Verity.Constructions.Pouw
