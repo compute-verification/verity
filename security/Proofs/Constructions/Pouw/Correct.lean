@@ -112,7 +112,6 @@ theorem formed_row {rows eRows f : Array (Array ℕ)} {side : Formed} (h : formV
     obtain ⟨w, -, e⟩ := bind_ok e
     exact ⟨_, e⟩
 
-set_option maxHeartbeats 1000000 in
 /-- **The checked U of a cell is the pinned peel's**, on the codes the check formed: every step is a value. -/
 theorem checked_peel {salt rootB : ByteArray} {wn : FixedNoise} {index k : ℕ} {rows cols : List ℕ}
     {aRows bRows : List ByteArray} {ops : Ops} {ch : Checked} (hwn : fixedNoise salt rootB k = .ok wn)
