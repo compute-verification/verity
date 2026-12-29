@@ -81,15 +81,14 @@ private theorem pre_of_snoc {A : Type} {l L : List A} {a : A} (h : l ++ [a] <+: 
 
 theorem step_total {Call : Type} (ask : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
     (H : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat))
-    (g : Had r R Z q D) : (step ask tells H Dec g).total = g.total + 1 ∧
-      (∀ L, (step ask tells H Dec g).Ext L → g.Ext L) ∧ g.sent.length ≤ (step ask tells H Dec g).sent.length := by
+    (g : Had r R Z q D) : (step ask tells H Dec g).total = g.total + 1 ∧ ∀ L, (step ask tells H Dec g).Ext L → g.Ext L := by
   unfold step
   split
   · split
-    · refine ⟨by simp [Had.total]; omega,fun L e => ⟨e.1,e.2.1,e.2.2.1,pre_of_snoc e.2.2.2⟩,Nat.le_refl _⟩
-    · refine ⟨by simp [Had.total]; omega,fun L e => ⟨pre_of_snoc e.1,e.2.1,e.2.2.1,e.2.2.2⟩,Nat.le_refl _⟩
-  · refine ⟨by simp [Had.total]; omega,fun L e => ⟨e.1,pre_of_snoc e.2.1,e.2.2.1,e.2.2.2⟩,Nat.le_refl _⟩
-  · refine ⟨by simp [Had.total]; omega,fun L e => ⟨e.1,e.2.1,pre_of_snoc e.2.2.1,e.2.2.2⟩,by simp⟩
+    · exact ⟨by simp [Had.total]; omega,fun L e => ⟨e.1,e.2.1,e.2.2.1,pre_of_snoc e.2.2.2⟩⟩
+    · exact ⟨by simp [Had.total]; omega,fun L e => ⟨pre_of_snoc e.1,e.2⟩⟩
+  · exact ⟨by simp [Had.total]; omega,fun L e => ⟨e.1,pre_of_snoc e.2.1,e.2.2⟩⟩
+  · exact ⟨by simp [Had.total]; omega,fun L e => ⟨e.1,e.2.1,pre_of_snoc e.2.2.1,e.2.2.2⟩⟩
 
 variable (rsS : ∀ ℓ ℓ', ℓ' ≤ ℓ → rs ℓ (S ℓ) ℓ' = S ℓ')
   (lifted : ∀ x, tells' (lift x) = tells x) (fresh : ∀ e, tells' (new e) = te e)
@@ -110,8 +109,8 @@ theorem sim_step {g' g : Had r R Z q D} (sim : Sim kind extra f a0 d0 A rs S g' 
   have first : simNext kind extra f a0 d0 lift new A rs g' (S g'.sent.length) = tr extra lift new (A g (S g.sent.length)) := by
     unfold simNext; rw [here,sent]
   refine ⟨first,?_⟩
-  obtain ⟨tot,ext,_⟩ := step_total (fun h => simNext kind extra f a0 d0 lift new A rs h (S h.sent.length)) tells' H Dec' g'
-  obtain ⟨_,_,mono⟩ := step_total (fun h => A h (S h.sent.length)) tells (withExtra extra f te H) Dec g
+  obtain ⟨tot,ext⟩ := step_total (fun h => simNext kind extra f a0 d0 lift new A rs h (S h.sent.length)) tells' H Dec' g'
+  have mono := (step_sent (fun h => A h (S h.sent.length)) tells (withExtra extra f te H) Dec g).length_le
   have run : ∀ L, (step (fun h => simNext kind extra f a0 d0 lift new A rs h (S h.sent.length)) tells' H Dec' g').Ext L →
       ∀ ℓ, (step (fun h => A h (S h.sent.length)) tells (withExtra extra f te H) Dec g).sent.length ≤ ℓ →
       replay kind extra f a0 d0 (fun h => A h (rs ℓ (S ℓ) h.sent.length)) L
@@ -130,17 +129,13 @@ theorem sim_step {g' g : Had r R Z q D} (sim : Sim kind extra f a0 d0 A rs S g' 
     | some d =>
       have hk : kind x = true := by rw [← kinds g.sent x,hd]; rfl
       simp only [hd] at run ⊢
-      refine ⟨fun L e ℓ le => ?_,rfl,by rw [dec]⟩
-      obtain ⟨r1,r2⟩ := run L e ℓ le
-      rw [r1]
-      simp only [rstep,r2,hk,↓reduceDIte,← dec,prefix_getD e.2.2.2]
+      refine ⟨fun L e ℓ le => (run L e ℓ le).1.trans ?_,rfl,by rw [dec]⟩
+      simp only [rstep,(run L e ℓ le).2,hk,↓reduceDIte,← dec,prefix_getD e.2.2.2]
     | none =>
       have hk : kind x = false := by rw [← kinds g.sent x,hd]; rfl
       simp only [hd] at run ⊢
-      refine ⟨fun L e ℓ le => ?_,rfl,dec⟩
-      obtain ⟨r1,r2⟩ := run L e ℓ le
-      rw [r1]
-      simp only [rstep,r2,hk,Bool.false_eq_true,↓reduceDIte,prefix_getD e.1,lifted,List.length_append,
+      refine ⟨fun L e ℓ le => (run L e ℓ le).1.trans ?_,rfl,dec⟩
+      simp only [rstep,(run L e ℓ le).2,hk,Bool.false_eq_true,↓reduceDIte,prefix_getD e.1,lifted,List.length_append,
         List.length_singleton]
   | inr y =>
     cases y with
@@ -148,22 +143,16 @@ theorem sim_step {g' g : Had r R Z q D} (sim : Sim kind extra f a0 d0 A rs S g' 
       cases hx : extra c with
       | some e' =>
         simp only [ha,tr,hx,decNew,withExtra] at run ⊢
-        refine ⟨fun L e ℓ le => ?_,sent,dec⟩
-        obtain ⟨r1,r2⟩ := run L e ℓ le
-        rw [r1]
-        simp only [rstep,r2,hx,prefix_getD e.1,fresh,List.length_append,List.length_singleton]
+        refine ⟨fun L e ℓ le => (run L e ℓ le).1.trans ?_,sent,dec⟩
+        simp only [rstep,(run L e ℓ le).2,hx,prefix_getD e.1,fresh,List.length_append,List.length_singleton]
       | none =>
         simp only [ha,tr,hx,withExtra] at run ⊢
-        refine ⟨fun L e ℓ le => ?_,sent,dec⟩
-        obtain ⟨r1,r2⟩ := run L e ℓ le
-        rw [r1]
-        simp only [rstep,r2,hx,prefix_getD e.2.1,sent,List.length_append,List.length_singleton]
+        refine ⟨fun L e ℓ le => (run L e ℓ le).1.trans ?_,sent,dec⟩
+        simp only [rstep,(run L e ℓ le).2,hx,prefix_getD e.2.1,sent,List.length_append,List.length_singleton]
     | inr w =>
       simp only [ha,tr] at run ⊢
-      refine ⟨fun L e ℓ le => ?_,by rw [sent],dec⟩
-      obtain ⟨r1,r2⟩ := run L e ℓ le
-      rw [r1]
-      simp only [rstep,r2]
+      refine ⟨fun L e ℓ le => (run L e ℓ le).1.trans ?_,by rw [sent],dec⟩
+      simp only [rstep,(run L e ℓ le).2]
       rw [← sent,prefix_getD e.2.2.1]
 
 include rsS lifted fresh decLift decNew kinds in
@@ -231,13 +220,8 @@ def earlierAnswer (c : Fin Z × Fin Q) (bit : Fin (2^b)) : Hashed R Z Q × Fin D
     | some j => if bit.val = 1 then dg j else H0 c
     | none => H0 c)
 
-private theorem new_lt {J Q Load : Nat} (e : Fin J × Fin Q) : Load + (e.1.val * Q + e.2.val) < Load + J*Q := by
-  have h1 : e.1.val * Q + e.2.val < (e.1.val + 1) * Q := by rw [Nat.succ_mul]; have := e.2.isLt; omega
-  have h2 : (e.1.val + 1) * Q ≤ J * Q := Nat.mul_le_mul_right Q e.1.isLt
-  omega
-
 /-- The load that tells whether word w is the encoding of earlier read j. -/
-def newLoad (e : Fin J × Fin Q) : Fin (Load + J*Q) := ⟨Load + (e.1.val * Q + e.2.val),new_lt e⟩
+def newLoad (e : Fin J × Fin Q) : Fin (Load + J*Q) := ⟨Load + (e.1.val * Q + e.2.val),Nat.add_lt_add_left (pair_lt e.1.isLt e.2.isLt) _⟩
 
 def liftCall : Fin Load ⊕ (Fin m × Fin k) ⊕ (Fin m × Fin Q) → Fin (Load + J*Q) ⊕ (Fin m × Fin k) ⊕ (Fin m × Fin Q)
   | .inl i => .inl ⟨i.val,Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _)⟩
@@ -364,14 +348,9 @@ theorem charged_run (x : Oracles (N*n) Q R D) :
 theorem charged_answer (pos : 0 < b) (x : Oracles (N*n) Q R D) (sent : List Nat) (c : Fin Z × Fin Q) {j : Fin J}
     (at_ : earlierAt sd c = some j) :
     hashEarlier dev sd sl dg H0 z events slots x sent c = ((none,c),if c.2 = x.1 (sl x.1 j) then dg j else H0 c) := by
-  have q0 : 0 < Q := Nat.lt_of_le_of_lt (Nat.zero_le _) c.2.isLt
-  have div : (j.val * Q + c.2.val) / Q = j.val := by
-    rw [Nat.add_comm,Nat.add_mul_div_right _ _ q0,Nat.div_eq_of_lt c.2.isLt,Nat.zero_add]
-  have md : (j.val * Q + c.2.val) % Q = c.2.val := by
-    rw [Nat.add_comm,Nat.add_mul_mod_self_right,Nat.mod_eq_of_lt c.2.isLt]
   have one : 1 % 2^b = 1 := Nat.mod_eq_of_lt (Nat.one_lt_two_pow (Nat.pos_iff_ne_zero.mp pos))
   simp only [hashEarlier,withExtra,earlierCall,at_,Option.map_some,earlierAnswer,Device.tells,Device.charged,newLoad,
-    Sum.elim_inl,Nat.add_sub_cancel_left,Nat.not_lt.mpr (Nat.le_add_right Load _),↓reduceDIte,div,md]
+    Sum.elim_inl,Nat.add_sub_cancel_left,Nat.not_lt.mpr (Nat.le_add_right Load _),↓reduceDIte,pair_div c.2.isLt,pair_mod c.2.isLt]
   by_cases hw : c.2 = x.1 (sl x.1 j)
   · have : c.2.val = (x.1 (sl x.1 ⟨j.val,by omega⟩)).val := by rw [hw]
     simp [hw,bitOf,one]

@@ -94,6 +94,7 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
         high e (digestRight pos slot held tells (fun M => decAt kind (data M) D0 M) z H0 ask t x)) * (D * c) ≤
       ((R+1) * ((List.finRange n).countP (fun σ => decide (σ ∈ opn) && young σ) + 1) * D + R * c) *
         (family.length * D^R) := by
+  classical
   generalize hY : (List.finRange n).countP (fun σ => decide (σ ∈ opn) && young σ) = Y
   let dec (M : Fin n → Fin q) := decAt kind (data M) D0 M
   let F (x : Oracles n q R D) := endState pos slot held tells dec z H0 ask t x
@@ -127,44 +128,30 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
       (R+1) * (Y+1) * (family.length * D^R) := by
     have each : ∀ (v : Fin R → Fin D) (d y : Nat),
         family.countP (fun M => decide (pn (M,v) = d) && decide (yh (M,v) = y) && enc (M,v)) * c ≤ family.length :=
-      fun v d y => by
-      cases fd : fit d
-      · rw [List.countP_eq_zero.mpr fun M _ h => by
-          simp only [enc,Bool.and_eq_true,decide_eq_true_eq] at h
-          obtain ⟨⟨hd,_⟩,⟨hf,_⟩,_⟩ := h
-          rw [hd,fd] at hf; cases hf]
-        simp
-      by_cases some : ∃ M1, (decide (pn (M1,v) = d) && decide (yh (M1,v) = y) && enc (M1,v)) = true
-      rotate_left
-      · rw [List.countP_eq_zero.mpr fun M _ h => some ⟨M,h⟩]; simp
-      obtain ⟨M1,ok1⟩ := some
+      fun v d y => share_of_one fun M1 _ ok1 => by
+      simp only [enc,Bool.and_eq_true,decide_eq_true_eq] at ok1
+      have fd : fit d = true := ok1.1.1 ▸ ok1.2.1.1
       have degenerate : 0 < q ∨ d-e+y = 0 := (Nat.eq_zero_or_pos q).symm.imp_right fun q0 => by
         have none : ∀ σ : Fin n, False := fun σ => absurd (M1 σ).isLt (by omega)
         have y0 : yh (M1,v) = 0 := List.countP_eq_zero.mpr fun σ _ _ => none σ
         have d0 : pn (M1,v) = 0 := List.countP_eq_zero.mpr fun σ _ _ => none σ
-        simp only [Bool.and_eq_true,decide_eq_true_eq] at ok1
         omega
       let ys (M : Fin n → Fin q) : List (Fin n) :=
         (List.finRange n).filter fun σ => decide (σ ∈ opn) && young σ && (dhit M (F (M,v)) σ).isSome
       let yv (M : Fin n → Fin q) (σ : Fin n) : Fin q :=
         ⟨(dval (data M) (F (M,v)).sent σ).getD 0 % q,Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le _) (M σ).isLt)⟩
-      let code (M : Fin n → Fin q) : Fin N × List (Fin r) × List (Fin (t+1)) × List (Fin (t+1)) × List (Fin q) :=
+      let code (M : Fin n → Fin q) : Fin N × List (Fin r) × (Fin R → Fin (t+1)) × List (Fin (t+1)) × List (Fin q) :=
         (held M,((F (M,v)).answers ++ List.replicate (T d - (F (M,v)).answers.length) (⟨0,rpos⟩ : Fin r)).take (T d),
-          List.ofFn (fun i => (⟨min (place pos slot z M (F (M,v)) i) t,by omega⟩ : Fin (t+1))),
+          fun i => ⟨place pos slot z M (F (M,v)) i,Nat.lt_succ_of_le (short (M,v) i)⟩,
           opn.map (fun σ => dcode t (dhit M (F (M,v)) σ)),(ys M).map (yv M))
-      let advs : List (Fin N × List (Fin r) × List (Fin (t+1)) × List (Fin (t+1)) × List (Fin q)) :=
-        product (List.finRange N) (product (seqs (List.finRange r) (T d)) (product (seqs (List.finRange (t+1)) R)
+      let advs : List (Fin N × List (Fin r) × (Fin R → Fin (t+1)) × List (Fin (t+1)) × List (Fin q)) :=
+        product (List.finRange N) (product (seqs (List.finRange r) (T d)) (product (tables R (t+1))
           (product (seqs (List.finRange (t+1)) opn.length) (seqs (List.finRange q) y))))
       have len : advs.length = N * (r^(T d) * ((t+1)^R * ((t+1)^opn.length * q^y))) := by
         rw [product_size,product_size,product_size,product_size,length_lists,length_lists,length_lists,
-          length_lists,List.length_finRange]
+          length_tables,List.length_finRange]
       have one : ∀ a, family.countP (fun M => (decide (pn (M,v) = d) && decide (yh (M,v) = y) && enc (M,v)) &&
-          code M == a) * q^(d-e+y) ≤ family.length := fun a => by
-        by_cases ex : ∃ M0, M0 ∈ family ∧
-          ((decide (pn (M0,v) = d) && decide (yh (M0,v) = y) && enc (M0,v)) && code M0 == a) = true
-        rotate_left
-        · rw [List.countP_eq_zero.mpr fun M mem h => ex ⟨M,mem,h⟩]; simp
-        obtain ⟨M0,mem0,ok0⟩ := ex
+          code M == a) * q^(d-e+y) ≤ family.length := fun a => share_of_one fun M0 mem0 ok0 => by
         simp only [enc,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at ok0
         rcases degenerate with qp | z
         rotate_left
@@ -202,13 +189,8 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
         have codes : code M = code M0 := ok.2.trans ok0.2.symm
         have h1 : held M = held M0 := congrArg Prod.fst codes
         have h2 := congrArg (fun c => c.2.1) codes
-        have h3 : ∀ i, place pos slot z M (F (M,v)) i = place pos slot z M0 (F (M0,v)) i := fun i => by
-          have := congrArg (fun c => (c.2.2.1[i.val]?).map Fin.val) codes
-          have a := short (M,v) i
-          have b := short (M0,v) i
-          simp only [code,List.getElem?_ofFn,i.is_lt,↓reduceDIte,Option.map_some,Option.some.injEq,Fin.eta] at this
-          dsimp only at a b
-          omega
+        have h3 : ∀ i, place pos slot z M (F (M,v)) i = place pos slot z M0 (F (M0,v)) i := fun i =>
+          congrArg Fin.val (congrFun (congrArg (fun c => c.2.2.1) codes) i)
         have h4 : ∀ σ ∈ opn, dhit M (F (M,v)) σ = dhit M0 (F (M0,v)) σ := fun σ mem =>
           dcode_inj (dshort (M,v) σ) (dshort (M0,v) σ) (List.map_inj_left.mp (congrArg (fun c => c.2.2.2.1) codes) σ mem)
         have yseq : ys M = ys M0 := List.filter_congr fun σ _ => by
@@ -261,11 +243,9 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
           (Nat.le_trans (Nat.mul_le_mul_right c all) ?_))) Q
       · have yy : yh (M,v) = y := by simp only [Bool.and_eq_true,decide_eq_true_eq] at ok; exact ok.1.2
         refine List.any_eq_true.mpr ⟨code M,?_,by simp [ok]⟩
-        exact List.mem_flatMap.mpr ⟨_,List.mem_finRange _,List.mem_map_of_mem (List.mem_flatMap.mpr
-          ⟨_,mem_lists _ (by simp; omega),List.mem_map_of_mem (List.mem_flatMap.mpr
-            ⟨_,mem_lists _ (by simp),List.mem_map_of_mem (List.mem_flatMap.mpr
-              ⟨_,mem_lists _ (by simp),List.mem_map_of_mem (mem_lists _ (by
-                rw [List.length_map,← yy]; simp only [ys,yh,List.countP_eq_length_filter]))⟩)⟩)⟩)⟩
+        exact mem_pairs.mpr ⟨List.mem_finRange _,mem_pairs.mpr ⟨mem_lists _ (by simp [code]; omega),mem_pairs.mpr ⟨mem_tables ..,
+          mem_pairs.mpr ⟨mem_lists _ (by simp [code]),mem_lists _ (by
+            simp only [code]; rw [List.length_map,← yy]; simp only [ys,yh,List.countP_eq_length_filter])⟩⟩⟩⟩
       · calc N * (r^(T d) * ((t+1)^R * ((t+1)^opn.length * q^y))) * family.length * c
             = N * (r^(T d) * ((t+1)^R * (t+1)^opn.length)) * c * (q^y * family.length) := by ac_rfl
           _ ≤ q^(d-e) * (q^y * family.length) := Nat.mul_le_mul_right _ (budget d fd)
@@ -278,9 +258,8 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
       refine Nat.le_trans (Nat.mul_le_mul_right c (List.countP_mono_left fun M _ ok => ?_)) all
       have yle : yh (M,v) ≤ Y := hY ▸ List.countP_mono_left fun σ _ h => by
         simp only [Bool.and_eq_true] at h ⊢; exact h.1
-      exact List.any_eq_true.mpr ⟨(pn (M,v),yh (M,v)),List.mem_flatMap.mpr ⟨_,
-        List.mem_range.mpr (Nat.lt_succ_of_le (pairsNamed_le ..)),List.mem_map_of_mem
-          (List.mem_range.mpr (Nat.lt_succ_of_le yle))⟩,by simp [ok]⟩
+      exact List.any_eq_true.mpr ⟨(pn (M,v),yh (M,v)),mem_pairs.mpr ⟨List.mem_range.mpr (Nat.lt_succ_of_le (pairsNamed_le ..)),
+        List.mem_range.mpr (Nat.lt_succ_of_le yle)⟩,by simp [ok]⟩
     have cols := share_cols (fun (M : Fin n → Fin q) (v : Fin R → Fin D) => (M,v)) enc family (tables R D) fun v _ => every v
     exact Nat.le_trans cols (Nat.le_of_eq (by rw [length_tables]; ac_rfl))
   have cover : ∀ x, (fit (pn x) && decide ((F x).answers.length ≤ T (pn x)) &&
