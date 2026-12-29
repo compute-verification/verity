@@ -34,19 +34,6 @@ theorem hits_range (n : ℕ) (P : ℕ → Prop) : Verity.hits (List.range n) P =
   rw [List.countP_eq_length_filter]
   simp only [Finset.card, Finset.filter_val, Finset.range_val, Multiset.range, Multiset.filter_coe, Multiset.coe_card]
 
-open Classical in
-/-- A count over a list that holds each value of an injective `e` once, and nothing else, is one over `e`'s space. -/
-theorem hits_eq_card {Ω C : Type} [Fintype Ω] {e : Ω → C} {l : List C} (inj : Function.Injective e) (mem : ∀ ω, e ω ∈ l)
-    (len : l.length ≤ Fintype.card Ω) (P : C → Prop) :
-    Verity.hits l P = (Finset.univ.filter fun ω => P (e ω)).card := by
-  have perm : (Verity.trials e).Perm l :=
-    (List.subperm_of_subset ((Finset.nodup_toList _).map inj) fun v m => by
-      obtain ⟨ω, -, rfl⟩ := List.mem_map.1 m; exact mem ω).perm_of_length_le (len.trans_eq (Verity.trials_length e).symm)
-  have h := Verity.hits_trials e P
-  rw [← Finset.natCast_card_filter] at h
-  rw [← Nat.cast_injective h]
-  exact (perm.countP_eq _).symm
-
 /-- The closing word whose bytes are `src`. -/
 theorem coinOf_equiv (src : Fin COIN → Fin 256) : coinOf (finFunctionFinEquiv src).val = Properties.Spot.bytesOf src := by
   unfold coinOf
@@ -64,7 +51,7 @@ theorem hits_words (P : ByteArray → Prop) :
   have card : Fintype.card (Fin COIN → Fin 256) = 256 ^ COIN := by
     rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
   have hpos : ((256 ^ COIN : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (pow_ne_zero _ (by norm_num))
-  rw [closingWords_eq, List.length_range, hits_eq_card (e := fun src : Fin COIN → Fin 256 => (finFunctionFinEquiv src).val)
+  rw [closingWords_eq, List.length_range, Verity.hits_eq_card (e := fun src : Fin COIN → Fin 256 => (finFunctionFinEquiv src).val)
     (fun a b h => finFunctionFinEquiv.injective (Fin.ext h)) (fun src => List.mem_range.2 (finFunctionFinEquiv src).isLt)
     (by rw [List.length_range, card])]
   simp only [coinOf_equiv]

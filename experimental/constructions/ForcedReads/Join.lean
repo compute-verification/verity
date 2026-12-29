@@ -80,7 +80,7 @@ def schemeRun (W : Widths) : Scheme where
   sample := fun coin n => baseDigits n samples coin
   widths := W
 
-/-- **The strategy the devices induce** on an execution, ONE strategy for the run of the passes: at a
+/-- **The prover the devices induce** on an execution, ONE prover for the run of the passes: at a
     write it commits, in C bits, to the data and salt of the device of the write's pass; at a read of
     pass p it names the block and answers with the digest that pass p's device put out; after pass
     p's sample coin it sends that pass's openings. -/
@@ -93,7 +93,7 @@ def inducedRun : Strategy :=
     each pass its sample coin. -/
 def coinsRun (i : Nat) : Nat := (passCoins (slotWord N n) (passWords M H0 passes sts O slots) []).getD i 0
 
-/-- **The run is accepted**: Core's graph over the passes, run against the strategy the devices induce,
+/-- **The run is accepted**: Core's graph over the passes, run against the prover the devices induce,
     under the execution's coins and with the execution's scheme, gives the verdict accept. -/
 def runAccepted : Bool :=
   decide (passVerdict (schemeRun M H0 commit samples passes sts C slots (Widths.least N (N*n) Z D C O coins)) passes
@@ -128,7 +128,7 @@ theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.f
       (passes.take p).flatten.countP (· != Event.read) := by congr 1; funext x; simp
   omega
 
-/-- **The join over passes.** If the run of the strategy the devices induce on Core's graph over the
+/-- **The join over passes.** If the run of the prover the devices induce on Core's graph over the
     passes is accepted, then in every pass where the finder `opensCollision` returns nothing, every read the
     pass's coin samples carries the pass's device's digest, and that digest is H of the encoding of the
     slot the read names. ONE execution, each coin below `coins`, the pass's seeds distinct and those of

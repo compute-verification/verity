@@ -107,6 +107,44 @@ theorem tau_of_rows {nE : ℕ} (lay : _root_.Flock.Zk.PadLayout) (p : FlockCompl
   refine Finset.sum_congr rfl fun k _ => ?_
   rw [hcoef k, ← hμ ((Composed.padEquiv nE).symm k), Equiv.apply_symm_apply]
 
+theorem triple_size (Ly : _root_.Flock.Zk.PadLayout) (eps rho sigma : _root_.Flock.F128) (q : ℕ) (hq : q < 3) :
+    ((_root_.Flock.Zk.triple Ly eps rho sigma)[q]!).2.a.size = Ly.len := by
+  interval_cases q <;> simp [_root_.Flock.Zk.triple]
+
+/-- **`τ` from its first seven rows and the triple's three** (`tau_of_rows`): where `cons` holds the seven rows `R`
+begins with, each of the layout's length, and the triple's three are `R`'s last. -/
+theorem tau_of_cons {nE : ℕ} (lay : _root_.Flock.Zk.PadLayout) (p : FlockComplete.PadsZk)
+    (cons : Array (String × _root_.Flock.Zk.Lin)) (cs : FlockComplete.Replay.InZ.Challenges)
+    (γ : Fin (7 + 3) → FlockLevel3.GF128) (R : Fin (7 + 3) → ZkSession.Lin FlockLevel3.GF128 (nE + 4))
+    (μ : PadIdx nE → FlockLevel3.GF128) (hlen : lay.len = nE + 4) (hsz : cons.size = 7)
+    (hrow : ∀ k (hk : k < 7), (cons[k]!).2.a.size = lay.len ∧
+      ∀ i : Fin (nE + 4), fOf (cons[k]!).2.a[i.val]! = (R ⟨k, by omega⟩).coef i)
+    (htr : ∀ (q : Fin 3) (i : Fin (nE + 4)), fOf ((_root_.Flock.Zk.triple lay (cs.ce 0)
+      (FlockComplete.Replay.InZ.rho lay p cs) (FlockComplete.Replay.InZ.sigma lay p))[q.val]!).2.a[i.val]! =
+        (R (Fin.natAdd 7 q)).coef i)
+    (hγ : ∀ k : Fin (7 + 3), fOf (cs.cg k.val) = γ k)
+    (hμ : ∀ i : PadIdx nE, fOf p.mu[(Composed.padEquiv nE i).val]! = μ i) :
+    fOf (FlockComplete.Replay.InZ.tau lay p cons cs) =
+      ∑ i, ZkSession.batchCoef γ R (Composed.padEquiv nE i) * μ i := by
+  refine tau_of_rows lay p cons cs γ R μ hlen hsz ?_ ?_ hγ hμ
+  · intro k hk
+    unfold FlockComplete.Replay.InZ.all
+    by_cases h7 : k < 7
+    · rw [ZkExec.append_get!_left _ _ (by omega)]
+      exact (hrow k h7).1
+    · rw [ZkExec.append_get!_right _ _ (j := k - 7) (by omega) (by simp [_root_.Flock.Zk.triple]; omega)]
+      exact triple_size _ _ _ _ _ (by omega)
+  · intro k i
+    unfold FlockComplete.Replay.InZ.all
+    induction k using Fin.addCases with
+    | left k =>
+      rw [Fin.val_castAdd, ZkExec.append_get!_left _ _ (by omega)]
+      exact (hrow k.val k.isLt).2 i
+    | right q =>
+      rw [Fin.val_natAdd, ZkExec.append_get!_right _ _ (j := q.val) (by omega)
+        (by simp [_root_.Flock.Zk.triple])]
+      exact htr q i
+
 /-- Table `j`'s real view at the opened coins `c` (`viewsAt`). -/
 noncomputable abbrev viewE (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Flock.Wit) (τ : UE.Tape)
     (j : Fin (jOf x)) :=
@@ -131,16 +169,8 @@ theorem viewTauE_eq (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claim
   rfl
 
 theorem innerLayE_eq (x : Msg) (j : Fin (jOf x)) :
-    innerLayE x j = _root_.Flock.Zk.PadLayout.new (stAt x j).m (stAt x j).c.kLog (zkTab x j).sch.k0 := by
-  have hj := lt_of_jOf j
-  have htab : (FlockDeploy.tabsOf (stsOf x))[j.val]! = _root_.Flock.Setup.ofCircuit (stAt x j) := by
-    rw [getElem!_pos (FlockDeploy.tabsOf (stsOf x)) j.val (by simpa [FlockDeploy.tabsOf] using hj)]
-    simp [FlockDeploy.tabsOf]
-    rfl
-  show _root_.Flock.Zk.PadLayout.new (FlockDeploy.tabsOf (stsOf x))[j.val]!.m
-    (FlockDeploy.tabsOf (stsOf x))[j.val]!.kLog (zkTab x j).sch.k0 = _
-  rw [htab]
-  rfl
+    innerLayE x j = _root_.Flock.Zk.PadLayout.new (stAt x j).m (stAt x j).c.kLog (zkTab x j).sch.k0 :=
+  innerLayE_tab x j
 
 theorem tabE_nE (x : Msg) (j : Fin (jOf x)) :
     (tabC PE x j).z.nE = (_root_.Flock.Zk.PadLayout.new (stAt x j).m (stAt x j).c.kLog (zkTab x j).sch.k0).hab := by
@@ -172,21 +202,22 @@ theorem padEquiv_val {nE : ℕ} (i : PadIdx nE) : (Composed.padEquiv nE i).val =
   · rfl
   · fin_cases k <;> rfl
 
+/-- **The honest pads' `μ` by layout index is the cell's by pad**, at any `ZkTab`, tape and layout of its length. -/
+theorem mu_padsOf {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t) (τ : UE.Tape) {i : ℕ}
+    (hc : i < Claims.Flock.zkTableCap) (r : Fin 2) {L : _root_.Flock.Zk.PadLayout}
+    (hlen : L.len = (Composed.coinedOf PE z.table t).z.nE + 4) (p : PadIdx (Composed.coinedOf PE z.table t).z.nE) :
+    fOf (FlockComplete.padsOf (UE.tapeZk τ) i r.val L).mu[(Composed.padEquiv _ p).val]! =
+      (τ ⟨i, hc⟩).1.2.2.2.2.2.1 r (padEmb' (fits_zkTab PE z) p) := by
+  have hlt := (Composed.padEquiv _ p).isLt
+  rw [padEquiv_val] at hlt ⊢
+  rw [show (FlockComplete.padsOf (UE.tapeZk τ) i r.val L).mu[Composed.padIdx p]! =
+    (UE.tapeZk τ).mu i r.val (Composed.padIdx p) from Composed.Zerocheck.get_map_range _ (by omega)]
+  exact tapeMu_eq τ hc r (padEmb' (fits_zkTab PE z) p)
+
 /-- The pads' `μ` by layout index is the tape's `μ` by pad (`padsOf`, `padEmb'`). -/
 theorem muE_eq (x : Msg) (τ : UE.Tape) (j : Fin (jOf x)) (r : Fin 2) (i : PadIdx (tabC PE x j).z.nE) :
-    fOf (innerPadsE x τ j r).mu[(Composed.padEquiv _ i).val]! = muE x τ j r i := by
-  have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
-  have hE64 : (tabC PE x j).z.nE ≤ 2 ^ 64 := (fits_zkTab PE (zkTab x j)).nE
-  have hlt := (Composed.padEquiv _ i).isLt
-  have hlen := innerLayE_len x j
-  rw [padEquiv_val] at hlt ⊢
-  have hms : (innerPadsE x τ j r).mu.size = (innerLayE x j).len := by simp [FlockComplete.padsOf]
-  rw [getElem!_pos _ _ (by rw [hms, hlen]; exact hlt)]
-  have hm : (innerPadsE x τ j r).mu[Composed.padIdx i]'(by rw [hms, hlen]; exact hlt) =
-      (UE.tapeZk τ).mu j.val r.val (Composed.padIdx i) := by
-    simp [FlockComplete.padsOf]
-  rw [hm, tapeMu_eq τ hc r ⟨Composed.padIdx i, by omega⟩]
-  rfl
+    fOf (innerPadsE x τ j r).mu[(Composed.padEquiv _ i).val]! = muE x τ j r i :=
+  mu_padsOf (zkTab x j) τ (lt_of_lt_of_le j.isLt (jOf_le_cap x)) r (innerLayE_len x j) i
 
 /-- `Zk.triple`'s three rows' coefficients are `tripleRows`' at the layout's six indices. -/
 theorem triple_coef {nE : ℕ} (Ly : _root_.Flock.Zk.PadLayout) (hE : Ly.hab = nE) (eps rho sigma : _root_.Flock.F128)
@@ -237,6 +268,20 @@ theorem triple_coef {nE : ℕ} (Ly : _root_.Flock.Zk.PadLayout) (hE : Ly.hab = n
     simp only [Fin.ext_iff]
     split_ifs <;> first | omega | simp [FlockSoundness.Refine.fOf_zero, FlockSoundness.Refine.fOf_one]
 
+/-- **The triple's three rows are `rowsOf`'s last three**, at any table, coins and messages whose `ε`, `ρ` and `σ` the
+three values are. -/
+theorem triple_rowsOf {mPts : ℕ} (Tz : ZkSession.TabZK FlockLevel3.GF128 mPts) (st : _root_.Flock.Stmt)
+    (cz : Composed.CoinsZK (Composed.RestOf Tz st)) (r : Fin 2) {nE nC : ℕ} (v : Fin nE → FlockLevel3.GF128)
+    (sh : Fin nC → Fin 128 → FlockLevel3.GF128) (T' : FlockLevel3.GF256) (ρσ : FlockLevel3.GF128 × FlockLevel3.GF128)
+    (hE : (Composed.layOf Tz st).hab = nE) {eps rho sigma : _root_.Flock.F128}
+    (hε : fOf eps = Composed.innerEps Tz st cz r) (hρ : fOf rho = ρσ.1) (hσ : fOf sigma = ρσ.2) (q : Fin 3)
+    (i : Fin (nE + 4)) :
+    fOf ((_root_.Flock.Zk.triple (Composed.layOf Tz st) eps rho sigma)[q.val]!).2.a[i.val]! =
+      (Composed.rowsOf Tz st cz r v sh T' ρσ (Fin.natAdd 7 q)).coef i := by
+  rw [triple_coef _ hE, hε, hρ, hσ]
+  show _ = (Fin.append _ _ (Fin.natAdd 7 q) : ZkSession.Lin FlockLevel3.GF128 _).coef i
+  rw [Fin.append_right]
+
 /-- The inner proof's three triple rows are `rowsOf`'s last three, at the real view's `ρ_in, σ_in`. -/
 theorem tripleE (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Flock.Wit) (τ : UE.Tape)
     (j : Fin (jOf x)) (r : Fin 2) (q : Fin 3) (i : Fin ((tabC PE x j).z.nE + 4)) :
@@ -256,16 +301,12 @@ theorem tripleE (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Fl
       ((viewE x c w τ j).pre.2.2.2.2.1 r).2 := by
     rw [← hT.2]
     rfl
+  have hlay : innerLayE x j = Composed.layOf (zkTab x j).table (stAt x j) := innerLayE_eq x j
+  rw [hlay] at hρ hσ ⊢
   have hε : fOf ((innerCoinsE c j r).ce 0) = Composed.innerEps (zkTab x j).table (stAt x j) (czExe PE x c j) r := rfl
-  have hhab : (innerLayE x j).hab = (tabC PE x j).z.nE := by rw [tabE_nE, innerLayE_eq]
-  rw [triple_coef _ hhab, hε, hρ, hσ]
-  show _ = (Fin.append _ _ (Fin.natAdd 7 q) : ZkSession.Lin FlockLevel3.GF128 _).coef i
-  rw [Fin.append_right, innerLayE_eq]
-  rfl
-
-theorem triple_size (Ly : _root_.Flock.Zk.PadLayout) (eps rho sigma : _root_.Flock.F128) (q : ℕ) (hq : q < 3) :
-    ((_root_.Flock.Zk.triple Ly eps rho sigma)[q]!).2.a.size = Ly.len := by
-  interval_cases q <;> simp [_root_.Flock.Zk.triple]
+  exact triple_rowsOf (nE := (tabC PE x j).z.nE) (zkTab x j).table (stAt x j) (czExe PE x c j) r
+    ((viewE x c w τ j).pre.2.1 r) (viewE x c w τ j).pre.1 ((viewE x c w τ j).pre.2.2.2.2.2 r).1
+    ((viewE x c w τ j).pre.2.2.2.2.1 r) (tabE_nE x j).symm hε hρ hσ q i
 
 /-- **The seven constraints before the triple**: where the shared phases reach table `j`'s rep `r`'s inner proof, its
 replay's five constraints (`c_eval`, the final `a·b`, the lincheck's, the two ring-switch claims) and the Ligerito
@@ -284,25 +325,9 @@ theorem innerTauVal_of (h : TauRows) : InnerTauVal := by
   obtain ⟨-, -, -, s, spec, hs, -⟩ := hA
   apply FlockSoundness.Refine.fOf_injective
   rw [viewTauE_eq]
-  refine tau_of_rows (innerLayE x j) (innerPadsE x τ j r) cons (innerCoinsE c j r) _ (rowsE x c w τ j r)
-    (muE x τ j r) (innerLayE_len x j) hsz ?_ ?_ (gammaE hs c j r) (muE_eq x τ j r)
-  · intro k hk
-    unfold FlockComplete.Replay.InZ.all
-    by_cases h7 : k < 7
-    · rw [ZkExec.append_get!_left _ _ (by omega)]
-      exact hasz k h7
-    · rw [ZkExec.append_get!_right _ _ (j := k - 7) (by omega) (by simp [_root_.Flock.Zk.triple]; omega)]
-      exact triple_size _ _ _ _ _ (by omega)
-  · intro k i
-    unfold FlockComplete.Replay.InZ.all
-    induction k using Fin.addCases with
-    | left k =>
-      rw [Fin.val_castAdd, ZkExec.append_get!_left _ _ (by omega)]
-      exact hrow k i
-    | right q =>
-      rw [Fin.val_natAdd, ZkExec.append_get!_right _ _ (j := q.val) (by omega)
-        (by simp [_root_.Flock.Zk.triple])]
-      exact tripleE x c w τ j r q i
+  exact tau_of_cons (innerLayE x j) (innerPadsE x τ j r) cons (innerCoinsE c j r) _ (rowsE x c w τ j r)
+    (muE x τ j r) (innerLayE_len x j) hsz (fun k hk => ⟨hasz k hk, hrow ⟨k, hk⟩⟩) (tripleE x c w τ j r)
+    (gammaE hs c j r) (muE_eq x τ j r)
 
 /-- **The replay's rows** (`TauRows`' first five): `cons` begins with the replay's three constraints and the two
 ring-switch rows, which are `rowsOf`'s first five by coefficient, each of the layout's length. -/

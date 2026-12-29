@@ -16,7 +16,6 @@ those values with probability at most `DELTA`, or two of those answers collide (
 namespace Verity.Constructions.Pouw
 
 open PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
-open _root_.Pouw (pr)
 open _root_.Pouw.PearlC _root_.Pouw.PearlPlus _root_.Pouw.PearlPlus.Bridge _root_.Pouw.PearlPlus.Sample
 
 variable {Q R S : Type} {passes : List Pass} {t : ℕ}
@@ -102,7 +101,7 @@ theorem answer_good (A : Answers passes t) (H : Q → R) (s : S) (hone : OneOper
 the good tiles' work, at the values its answers show, with probability at most `DELTA`, or two of its answers collide. -/
 theorem published_answers (A : Answers passes t) (H : Q → R) (s : S)
     (hone : ∀ c i opener pl, A c i opener → plan i = .ok pl → pl.passes = passes → OneOperand passes) :
-    pr (fun c => ∃ n i opener, A c i opener ∧ Drawn passes i opener c n ∧
+    Claims.Pr (fun c => ∃ n i opener, A c i opener ∧ Drawn passes i opener c n ∧
         ¬ CreditClaim (fun _ : S => runSalt passes) (runRoot passes) H s passes A.workload A.trace n) ≤ (DELTA : ℝ) ∨
       Rewound A := by
   by_cases hr : Rewound A

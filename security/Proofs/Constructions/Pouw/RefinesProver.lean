@@ -3,9 +3,9 @@ import Proofs.Constructions.Pouw.RefinesProverWire
 /-!
 # PoUW, a prover of the deployed graph is a prover of the library's
 
-`deployed_sound` counts library strategies on the library's wire, and refines the deployed check on the words of each
+`deployed_sound` counts library provers on the library's wire, and refines the deployed check on the words of each
 accepted run. Here any prover τ of the deployed graph (`deployedGraph`: `Rounds.pouw` with the deployed check on the
-deployed boundary) induces a library strategy (`lift`) at each declaration: delivered the first challenge, it reads
+deployed boundary) induces a library prover (`lift`) at each declaration: delivered the first challenge, it reads
 τ's ticket and sends the library's words of its passes (`ticketOf`); delivered both, it reads τ's openings and sends the
 library's words of the tiles the sample draws (`openingWords`). `lift_accepts` (ONE execution): at the same two
 challenges, a deployed accept in scope is a library accept of `lift τ d` at `wired`, the deployed scheme reading the
@@ -58,7 +58,7 @@ open _root_.Constructions.PearlPlus (Ask checks verdict verdict_eq accepts verdi
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)
 
-/-! ## The induced strategy -/
+/-! ## The induced prover -/
 
 /-- The record the declaration states. -/
 def windowAt (d : Message) : Option Lean.Json := (select d).bind (·.window)
@@ -95,7 +95,7 @@ noncomputable def openingWords (d c1 ticket c2 openings : Message) : Option (Lis
 /-- The library's declaration message. -/
 def liftDecl (d : Message) : Message := ((declWords select d).map (enc width)).getD []
 
-/-- **The library strategy a deployed prover induces** at declaration d: it runs τ on what it is delivered, which is
+/-- **The library prover a deployed prover induces** at declaration d: it runs τ on what it is delivered, which is
 what τ is delivered, and sends the words of τ's messages. -/
 noncomputable def lift (τ : Rounds.Execution.Strategy) (d : Message) : Rounds.Execution.Strategy
   | [[c1]] => (τ [[c1]]).bind fun tk => (ticketWords select d c1 tk).map (enc width)
@@ -148,7 +148,7 @@ theorem openingWords_run (r : AcceptedRun Boundary.bytes P select) {w : Lean.Jso
     r.decoded.openings_eq, r.decoded.planned, Option.bind_eq_bind, Option.bind_some, Except.toOption]
   rfl
 
-/-- **A deployed accept is a library accept of the induced strategy.** ONE execution, for any prover τ of the deployed
+/-- **A deployed accept is a library accept of the induced prover.** ONE execution, for any prover τ of the deployed
 graph, any declaration d and any two challenges: if the deployed graph's run accepts, the declaration states a
 version-2 record and the ticket's retained passes have tickets with weight, and the library's words fit its width,
 then the library graph's run of `lift τ d` at `wired`, on the library declaration and the same two challenges,
@@ -211,7 +211,7 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
 /-! ## The count -/
 
 /-- **A counted run**: the deployed graph accepts it in scope, its words fit the width, it returns no collision, and the
-wrong tiles of the induced strategy hold at least `num x / den` of the tickets, x the run's draws over the bound. -/
+wrong tiles of the induced prover hold at least `num x / den` of the tickets, x the run's draws over the bound. -/
 def Counted (saltBits sampleBits : ℕ) (sources : List Message) (num : ℕ → ℕ) (den : ℕ) (τ : Rounds.Execution.Strategy)
     (d : Message) (ω : Message × Message) : Prop :=
   deployedVerdict P select saltBits sampleBits τ d ω.1 ω.2 = some [true] ∧
@@ -233,7 +233,7 @@ def WithinAt (saltBits sampleBits : ℕ) (sources : List Message) (η : ℕ) (τ
 /-- **Pearl+ for any prover of the deployed graph.** COUNT over every first challenge of `C1` and every sample source
 of `sources`, for any ONE prover τ of the deployed graph and any declaration d: the counted runs (`Counted`: accepted
 by the deployed graph in scope, words that fit the width, no returned collision, and the wrong tiles of the induced
-strategy holding at least `num x / den` of the tickets, x the run's draws over the bound) are at most `cap` of den^t
+prover holding at least `num x / den` of the tickets, x the run's draws over the bound) are at most `cap` of den^t
 for each first challenge, and η sources for each. Idealized: the deployed sample, read on the library's wire
 (`wired`), within η of uniform at every total the induced ticket lays out (`WithinAt`). -/
 theorem deployed_count (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.Execution.Strategy) (d : Message)

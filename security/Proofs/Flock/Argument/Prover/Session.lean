@@ -4,7 +4,7 @@ import evidence.Constructions.Flock.Prover.SessionGraph
 /-!
 # A session is the deployed prover model's
 
-`wholeSession` (`evidence/Constructions/Flock/Prover/Session.lean`) at `plainParty` is plain Flock's honest session
+`wholeSession` (`evidence/Constructions/Flock/Prover/Session.lean`) at `plainParty` is Flock's honest session
 (`FlockComplete.sessionP`), and at `maskedParty` masked Flock's (`sessionPZk`), up to what is printed of it: the proof
 files and the record (`printed`). Both refuse where a table has no schedule.
 -/
@@ -105,7 +105,7 @@ theorem stream_table (spec : SessionSpec) {k : Nat} (hk : k < spec.repStreams.si
 
 variable (spec : SessionSpec) (tabs : Array Setup) (trs : Array Trace)
 
-/-- **Plain Flock's session is the program at `plainParty`, printed.** -/
+/-- **Flock's session is the program at `plainParty`, printed.** -/
 theorem sessionP_eq {hs : Hashes (StateT C V)} (hashed : ∀ i < tabs.size, Hashed hs tabs[i]!.merkle)
     (whole : spec.tables.size = tabs.size) (tape : FlockComplete.Tape) :
     FlockComplete.sessionP ch hs spec tabs trs tape =
