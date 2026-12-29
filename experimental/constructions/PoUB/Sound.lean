@@ -12,9 +12,7 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 /-! ONE execution. -/
 
 theorem accepts_window {S : Scheme} {D : Params} {ms : List (List Nat)} (ok : accepts S D ms = true)
-    {t : Nat} (lt : t < D.windows) : windowOk S D t (window D ms t) = true := by
-  simp only [accepts,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
-  exact ok.2 t lt
+    {t : Nat} (lt : t < D.windows) : windowOk S D t (window D ms t) = true := by grind [accepts]
 
 /-- Openings that pass open every sampled receipt: its data, its path to the store's root and the receipt's
     path to its pass's root are its words (`openingOf`). -/

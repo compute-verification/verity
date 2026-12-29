@@ -36,9 +36,8 @@ def steps : List (Fin n) → List (Fin n) → List (List (Fin n) × Fin n)
   | _, [] => []
   | pre, i :: l => (pre,i) :: steps (pre ++ [i]) l
 
-theorem length_steps : ∀ l pre : List (Fin n), (steps pre l).length = l.length
-  | [], _ => rfl
-  | i :: l, pre => by rw [steps,List.length_cons,length_steps l,List.length_cons]
+theorem length_steps (l pre : List (Fin n)) : (steps pre l).length = l.length := by
+  induction l generalizing pre <;> simp_all [steps]
 
 /-- **The finder on a run**, a memory of the family and the k addresses drawn: the first probe's break that
     `findProbeBreak` returns. -/

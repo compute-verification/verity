@@ -134,12 +134,7 @@ theorem length_product (f : A → B → C) (ys : List B) (xs : List A) :
   simp only [List.length_flatMap,List.length_map,sum_const]
 
 theorem nodup_product (f : A → B → C) (inj : ∀ a b a' b', f a b = f a' b' → a = a' ∧ b = b') {ys : List B}
-    (hy : ys.Nodup) {xs : List A} (hx : xs.Nodup) : (xs.flatMap fun a => ys.map (f a)).Nodup := by
-  refine List.pairwise_flatMap.mpr ⟨fun a _ => hy.map _ fun b b' ne eq => ne (inj _ _ _ _ eq).2,
-    hx.imp fun {a a'} ne u mu v mv eq => ?_⟩
-  obtain ⟨b,_,rfl⟩ := List.mem_map.mp mu
-  obtain ⟨b',_,rfl⟩ := List.mem_map.mp mv
-  exact ne (inj _ _ _ _ eq).1
+    (hy : ys.Nodup) {xs : List A} (hx : xs.Nodup) : (xs.flatMap fun a => ys.map (f a)).Nodup := by grind
 
 /-! The error of an idealized draw. -/
 
@@ -165,12 +160,8 @@ def vectors : List (List A) → List (List A)
 theorem mem_vectors_cons {X : List A} {Xs : List (List A)} {a : A} {v : List A} :
     a :: v ∈ vectors (X :: Xs) ↔ a ∈ X ∧ v ∈ vectors Xs := by simp [vectors]
 
-theorem length_of_mem_vectors : ∀ {Xs : List (List A)} {v : List A}, v ∈ vectors Xs → v.length = Xs.length
-  | [], v, mem => by simp [vectors] at mem; simp [mem]
-  | X :: Xs, v, mem => by
-    obtain ⟨a,-,m⟩ := List.mem_flatMap.mp mem
-    obtain ⟨w,hw,rfl⟩ := List.mem_map.mp m
-    simp [length_of_mem_vectors hw]
+theorem length_of_mem_vectors {Xs : List (List A)} {v : List A} (mem : v ∈ vectors Xs) : v.length = Xs.length := by
+  induction Xs generalizing v <;> grind [vectors]
 
 /-- A count over the sequences, by their first entry. -/
 theorem hits_vectors (X : List A) (Xs : List (List A)) (E : List A → Prop) :

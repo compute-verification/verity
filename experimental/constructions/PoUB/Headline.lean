@@ -77,13 +77,7 @@ theorem shown_set (S : Scheme) (D : Params) (σ : Strategy) (C : List Nat) (v : 
 theorem wrong_set (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)) (v : List Nat) (c : Nat)
     {s t : Nat} (le : s ≤ t) : receiptsOf S D σ (v.set (2*t+2) c) s = receiptsOf S D σ v s ∧
       wrong S D σ Cs (v.set (2*t+2) c) s = wrong S D σ Cs v s := by
-  have r : receiptsOf S D σ (v.set (2*t+2) c) s = receiptsOf S D σ v s := by
-    unfold receiptsOf; rw [roots_set S D σ v c le]
-  refine ⟨r,?_⟩
-  unfold wrong
-  rw [r]
-  refine congrArg (hits _) (funext fun u => ?_)
-  rw [shown_set S D σ _ v c le]
+  simp [receiptsOf,wrong,roots_set,shown_set,le]
 
 theorem place_lt : ∀ (ns : List Nat) (u : Nat) {x : Nat × Nat}, place ns u = some x → u < ns.sum
   | [], _, _, h => by simp [place] at h

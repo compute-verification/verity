@@ -20,18 +20,8 @@ theorem length_subs : ∀ l : List α, (subs l).length = 2^l.length
   | [] => rfl
   | a :: l => by simp [subs,length_subs l,Nat.pow_succ]; omega
 
-theorem mem_subs : ∀ {l s : List α}, s ∈ subs l ↔ s.Sublist l
-  | [], s => by simp [subs]
-  | a :: l, s => by
-    rw [subs,List.mem_append,List.mem_map]
-    constructor
-    · rintro (h | ⟨t,h,rfl⟩)
-      · exact (mem_subs.mp h).cons _
-      · exact (mem_subs.mp h).cons_cons _
-    · intro h
-      cases h with
-      | cons _ h => exact .inl (mem_subs.mpr h)
-      | cons_cons _ h => exact .inr ⟨_,mem_subs.mpr h,rfl⟩
+theorem mem_subs {l s : List α} : s ∈ subs l ↔ s.Sublist l := by
+  induction l generalizing s <;> grind [subs]
 
 /-- Few subsequences are of one length: at most half of them. -/
 theorem subs_of_length : ∀ (l : List α) (m : Nat), 0 < l.length →
@@ -74,8 +64,7 @@ theorem length_labelings (N b : Nat) : (labelings N b).length = (2^b)^N := by
   rw [labelings,length_seqs,length_seqs]; rfl
 
 theorem mem_labelings {N b : Nat} {L : List Message} : L ∈ labelings N b ↔ L.length = N ∧ ∀ l ∈ L, l.length = b := by
-  simp only [labelings,mem_seqs]
-  exact and_congr_right fun _ => ⟨fun h l m => (h l m).1,fun h l m => ⟨h l m,fun b _ => by cases b <;> simp⟩⟩
+  simp [labelings,mem_seqs]
 
 /-- The worlds: a prior content of zs and a table of N labels of b bits. -/
 def worlds (zs : List Z) (N b : Nat) : List (Z × List Message) := product zs (labelings N b)

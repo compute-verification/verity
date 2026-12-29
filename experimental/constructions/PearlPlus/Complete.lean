@@ -12,15 +12,8 @@ open Common Rounds Rounds.Execution
 def SampleBelow (S : Scheme) : Prop :=
   ∀ source words W, 0 < W → ∀ n ∈ S.sample source words W, n < W
 
-theorem owner_lt : ∀ (ws : List Nat) (n : Nat), n < ws.sum → owner ws n < ws.length
-  | [], _, h => by simp at h
-  | w :: ws, n, h => by
-    rw [List.sum_cons] at h
-    simp only [owner, List.length_cons]
-    split
-    · omega
-    · have := owner_lt ws (n - w) (by omega)
-      omega
+theorem owner_lt (ws : List Nat) (n : Nat) (lt : n < ws.sum) : owner ws n < ws.length := by
+  induction ws generalizing n <;> grind [owner]
 
 variable {S : Scheme} {w : Witness}
 

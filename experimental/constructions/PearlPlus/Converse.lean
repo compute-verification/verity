@@ -6,17 +6,9 @@ import constructions.PearlPlus.Sound
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 
-private theorem framesN_unframes : ∀ (fs : List (List Nat)) (fuel : Nat), (unframes fs).length ≤ fuel →
-    framesN fuel (unframes fs) = some fs
-  | [], _, _ => by simp [unframes, framesN]
-  | f :: fs, 0, h => by simp [unframes] at h
-  | f :: fs, fuel+1, h => by
-    have rest : (unframes fs).length ≤ fuel := by
-      simp only [unframes, List.flatMap_cons, List.length_cons, List.length_append] at h ⊢
-      omega
-    have ih := framesN_unframes fs fuel rest
-    simp only [unframes, List.flatMap_cons, List.cons_append] at ih ⊢
-    simp [framesN, ih]
+private theorem framesN_unframes (fs : List (List Nat)) (fuel : Nat) (enough : (unframes fs).length ≤ fuel) :
+    framesN fuel (unframes fs) = some fs := by
+  induction fs generalizing fuel <;> cases fuel <;> grind [unframes, framesN]
 
 /-- Sequences of words sent as lengths and words are read back. -/
 theorem frames_unframes (fs : List (List Nat)) : frames (unframes fs) = some fs :=
@@ -31,14 +23,11 @@ theorem readTicket_words (T : Ticket) : readTicket T.words = some T := by
     | cons c cs ih => simp [List.mapM_cons, readCall, ih]
   simp [readTicket, Ticket.words, frames_unframes, calls]
 
-private theorem pairs_flat : ∀ l : List (List Nat × List Nat), pairs (l.flatMap fun r => [r.1, r.2]) = l
-  | [] => rfl
-  | r :: l => by simp [pairs, pairs_flat l]
+private theorem pairs_flat (l : List (List Nat × List Nat)) : pairs (l.flatMap fun r => [r.1, r.2]) = l := by
+  induction l <;> simp_all [pairs]
 
 private theorem length_flat (l : List (List Nat × List Nat)) : (l.flatMap fun r => [r.1, r.2]).length = 2 * l.length := by
-  induction l with
-  | nil => rfl
-  | cons r l ih => simp [ih]; omega
+  induction l <;> grind
 
 /-- An opening's words are read back as the opening, at its own numbers of rows. -/
 theorem readTileOpening_words (o : TileOpening) : readTileOpening o.a.length o.b.length o.words = some o := by
@@ -50,14 +39,9 @@ theorem readTileOpening_words (o : TileOpening) : readTileOpening o.a.length o.b
       simp [la, lb],
     ← List.append_assoc, List.drop_left, pairs_flat, pairs_flat]
 
-theorem opensAll_length {S : Scheme} {domain : List Nat} {root : Nat} : ∀ {is : List Nat}
-    {os : List (List Nat × List Nat)}, opensAll S domain root is os = true → os.length = is.length
-  | [], [], _ => rfl
-  | i :: is, (v, π) :: os, h => by
-    simp only [opensAll, Bool.and_eq_true] at h
-    simp [opensAll_length h.2]
-  | [], _ :: _, h => by simp [opensAll] at h
-  | _ :: _, [], h => by simp [opensAll] at h
+theorem opensAll_length {S : Scheme} {domain : List Nat} {root : Nat} {is : List Nat} {os : List (List Nat × List Nat)}
+    (h : opensAll S domain root is os = true) : os.length = is.length := by
+  induction is generalizing os <;> cases os <;> grind [opensAll]
 
 variable {S : Scheme}
 

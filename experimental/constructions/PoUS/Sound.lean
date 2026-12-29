@@ -15,14 +15,9 @@ variable {I : Inputs}
 
 /-! The run of the protocol. -/
 
-theorem triple_at {α : Type 1} (l : List α) (three : l.length = 3) (i : Nat) (small : i < 3) : ∀ (k j : Nat), j < k →
-    ((List.replicate k l).flatten)[3*j+i]? = l[i]?
-  | 0, _, h => absurd h (Nat.not_lt_zero _)
-  | _+1, 0, _ => by simp [List.replicate_succ,List.getElem?_append_left (three ▸ small)]
-  | k+1, j+1, h => by
-    rw [← triple_at l three i small k j (Nat.lt_of_succ_lt_succ h),List.replicate_succ,List.flatten_cons,
-      List.getElem?_append_right (by omega),three]
-    congr 1; omega
+theorem triple_at {α : Type 1} (l : List α) (three : l.length = 3) (i : Nat) (small : i < 3) (k j : Nat) (lt : j < k) :
+    ((List.replicate k l).flatten)[3*j+i]? = l[i]? := by
+  induction k generalizing j <;> cases j <;> grind [List.replicate_succ]
 
 theorem dec_bit (w : Nat) (b : Bool) (h : dec w [b] = [1]) : b = true := by
   cases w <;> cases b <;> simp [dec,decN,unword] at h ⊢
