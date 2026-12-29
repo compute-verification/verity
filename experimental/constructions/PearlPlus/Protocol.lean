@@ -8,11 +8,18 @@ namespace Constructions.PearlPlus
 open Common Rounds
 
 /-- A tile of a call: the positions of its rows in the call's activation matrix A, the positions of its
-    rows in the fixed operand B, and its tickets, the weight it is drawn with. -/
+    rows in the fixed operand B. -/
 structure Tile where
   rows : List Nat
   cols : List Nat
-  tickets : Nat
+
+/-- The fixed operand's root, the call's shape and the selected rows of A and columns of B. -/
+structure Operands where
+  rootB : Nat
+  shape : List Nat
+  tile : Tile
+  a : List (List Nat)
+  b : List (List Nat)
 
 /-- What a deployment fixes. Words are natural numbers.
 
@@ -21,8 +28,8 @@ structure Tile where
     * `commit`, `path`, `opens domain root position value path`: the Merkle commitment to a sequence of
       values; the check names each tree's domain (`domainA`, `domainB`, `domainT`).
     * `Product`: a tile's words, which are never sent. `digest`: their hash, the tile's leaf.
-    * `layout shape`: the tiles of a call of that shape.
-    * `product salt rootB shape tile a b`: the tile's words, the salted and noised product of the opened
+    * `layout shape`: the tiles of a call. `tickets` gives their sampling weights.
+    * `product challenge x`: the tile's words, the salted and noised product of the opened
       rows over the scheme's ring; none when the rows are inadmissible.
     * `rule`, `within`: the per-row rules on a tile's words, and the bound on its inert work.
     * `sample source ticket tickets`: the tickets drawn, each below `tickets`, from the second
@@ -38,19 +45,11 @@ structure Scheme where
   opens : List Nat → Nat → Nat → List Nat → List Nat → Bool
   digest : Product → Nat
   layout : List Nat → List Tile
-  product : Nat → Nat → List Nat → Tile → List (List Nat) → List (List Nat) → Option Product
+  tickets : List Nat → Tile → Nat
+  product : Nat → Operands → Option Product
   rule : List Nat → Tile → Product → Bool
   within : List Nat → Tile → Product → Bool
   sample : Nat → List Nat → Nat → List Nat
-
-/-- What `Scheme.product` reads beside the salt: the fixed operand's root, the call's shape, the tile, and its
-    rows of A and of B. -/
-structure Operands where
-  rootB : Nat
-  shape : List Nat
-  tile : Tile
-  a : List (List Nat)
-  b : List (List Nat)
 
 /-- One matrix product of the ticket: which fixed operand it reads, by its place in the declaration, the
     root of its activation rows, and its shape. -/
@@ -114,7 +113,7 @@ def tiles (S : Scheme) (T : Ticket) : List (Call × Tile) :=
   T.calls.flatMap fun c => (S.layout c.shape).map (Prod.mk c)
 
 /-- Each tile's tickets, and their total. -/
-def weights (S : Scheme) (T : Ticket) : List Nat := (tiles S T).map (·.2.tickets)
+def weights (S : Scheme) (T : Ticket) : List Nat := (tiles S T).map fun (c, g) => S.tickets c.shape g
 def total (S : Scheme) (T : Ticket) : Nat := (weights S T).sum
 
 /-- The tile that holds ticket n: tickets are numbered tile after tile. -/
@@ -141,7 +140,7 @@ def Tile.Holds (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Na
     (inBound : Bool) : Prop :=
   ∃ c g rootB words, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧
     opensAll S (domainA salt c) c.rootA g.rows o.a = true ∧ opensAll S (domainB c) rootB g.cols o.b = true ∧
-    S.product salt rootB c.shape g (o.a.map (·.1)) (o.b.map (·.1)) = some words ∧
+    S.product salt ⟨rootB, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩ = some words ∧
     S.opens (domainT salt (tiles S T).length roots) T.root u (S.digest words :: o.blind) o.path = true ∧
     S.rule c.shape g words = true ∧ S.within c.shape g words = inBound
 
@@ -152,7 +151,7 @@ def tileCheck (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat
   let (c, g) ← (tiles S T)[u]?
   let rootB ← roots[c.operand]?
   let o ← readTileOpening g.rows.length g.cols.length ws
-  let words ← S.product salt rootB c.shape g (o.a.map (·.1)) (o.b.map (·.1))
+  let words ← S.product salt ⟨rootB, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
   if opensAll S (domainA salt c) c.rootA g.rows o.a && opensAll S (domainB c) rootB g.cols o.b &&
       S.opens (domainT salt (tiles S T).length roots) T.root u (S.digest words :: o.blind) o.path &&
       S.rule c.shape g words
@@ -211,7 +210,7 @@ def inputs (S : Scheme) (w : Witness) : List Operands :=
 /-- A failed product keeps the wire format's zero placeholder. -/
 def leaves (S : Scheme) (w : Witness) (σ : Nat) : List (List Nat) :=
   (w.inputs S).mapIdx fun u x =>
-    ((S.product σ x.rootB x.shape x.tile x.a x.b).map S.digest).getD 0 :: w.blind u
+    ((S.product σ x).map S.digest).getD 0 :: w.blind u
 
 /-- **The honest ticket**: the commitment to every tile's leaf, and the calls. -/
 def ticket (S : Scheme) (w : Witness) (salt : Nat) : Ticket :=

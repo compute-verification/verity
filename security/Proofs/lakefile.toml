@@ -72,9 +72,9 @@ globs = ["evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Pl
 # The numerical instances use the device semantics and the verifier's BF16 conversion.
 # The dimensioned matrix operations stay in the standalone Common library.
 [[lean_lib]]
-name = "ExperimentalPearl"
+name = "ExperimentalMatmul"
 srcDir = "../experimental"
-globs = ["evidence.Constructions.Pearl.+"]
+globs = ["evidence.Constructions.Accounting.Matmul"]
 
 [[lean_lib]]
 name = "Proofs"

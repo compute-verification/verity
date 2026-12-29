@@ -75,20 +75,33 @@ def Toy.saltPair (coin : Nat) (c : HashCollision (Toy.scheme.salt coin)) : Optio
 
 theorem Toy.saltCollides : SaltCollides Toy.scheme Common.Toy.mix Toy.saltPair := fun _ _ => rfl
 
+/-- The actual tree opens at each of its positions under its own domain. -/
+def Scheme.Opens (S : Scheme) (domain : List Nat) (vs : List (List Nat)) : Prop :=
+  ∀ i v, vs[i]? = some v → S.opens domain (S.commit vs) i v (S.path vs i) = true
+
 /-- What an honest prover's work must satisfy to be served: its messages survive the wire, its operands
     are declared, the commitment opens what it commits, every tile's product is defined and keeps the
     rules, and the ticket has tickets. -/
 structure Servable (S : Scheme) (w : Witness) (c1 : Message) : Prop where
   declaration : dec S.width (w.declaration S) = w.operands.map S.commit
-  ticket : ∀ m, w.form S c1 = some m →
-    dec S.width m = (w.ticket S (S.salt (unword c1) (w.operands.map S.commit))).words
-  openings : ∀ c2 m os, w.openings S c1 c2 = some m → m = enc S.width os → dec S.width m = os
+  ticket : let c := S.salt (unword c1) (w.operands.map S.commit)
+           let words := (w.ticket S c).words
+           dec S.width (enc S.width words) = words
+  openings : ∀ c2 : Message, ∀ os,
+    let c := S.salt (unword c1) (w.operands.map S.commit)
+    (picks S (w.ticket S c) (unword c2)).mapM (w.opening S c) = some os →
+    let words := unframes (os.map TileOpening.words)
+    dec S.width (enc S.width words) = words
   declared : ∀ call ∈ w.calls, call.1 < w.operands.length
-  opens : ∀ domain vs i v, vs[i]? = some v → S.opens domain (S.commit vs) i v (S.path vs i) = true
+  inputs : ∀ call g a b, (call, g, a, b) ∈ w.laid S →
+    S.Opens (domainA (S.salt (unword c1) (w.operands.map S.commit)) call) a ∧ S.Opens (domainB call) b
+  leaves : let roots := w.operands.map S.commit
+           let c := S.salt (unword c1) roots
+           S.Opens (domainT c (tiles S (w.ticket S c)).length roots) (w.leaves S c)
   inRange : ∀ c g a b, (c, g, a, b) ∈ w.laid S → (∀ i ∈ g.rows, i < a.length) ∧ ∀ j ∈ g.cols, j < b.length
   admissible : ∀ c g a b, (c, g, a, b) ∈ w.laid S →
-    ∃ words, S.product (S.salt (unword c1) (w.operands.map S.commit)) (S.commit b) c.shape g
-      (rowsAt a g.rows) (rowsAt b g.cols) = some words ∧ S.rule c.shape g words = true
+    ∃ words, S.product (S.salt (unword c1) (w.operands.map S.commit))
+      ⟨S.commit b, c.shape, g, rowsAt a g.rows, rowsAt b g.cols⟩ = some words ∧ S.rule c.shape g words = true
   ticketed : 0 < total S (w.ticket S (S.salt (unword c1) (w.operands.map S.commit)))
 
 /-- **An honest run is accepted**, for every servable work and both challenges at their widths. Proved

@@ -34,7 +34,7 @@ def forcedMatmul (c rootB : Nat) (blind : Fin m → Nat)
 def packTile (I : Fin r → Fin m) (J : Fin s → Fin n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
     (rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) : Operands :=
-  let g : Tile := ⟨(List.finRange r).map (Fin.val ∘ I), (List.finRange s).map (Fin.val ∘ J), k⟩
+  let g : Tile := ⟨(List.finRange r).map (Fin.val ∘ I), (List.finRange s).map (Fin.val ∘ J)⟩
   ⟨rootB, [m, n, k], g, rowsAt (packRows A blindA) g.rows, rowsAt (packRows (flip B) blindB) g.cols⟩
 
 private theorem rowsAt_packRows (I : Fin r → Fin m) (A : Matrix UInt16 m k) (blind : Fin m → Nat) :
@@ -65,10 +65,10 @@ private theorem mapIdx_finRange {α β : Type} (v : Fin k → α) (f : Nat → �
 theorem plain_words (I : Fin r → Fin m) (J : Fin s → Fin n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
     (rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
-    useful.f (packTile I J A B rootB blindA blindB) =
+    plain (packTile I J A B rootB blindA blindB) =
       words (tile I J (matmul dot A B)) := by
   simp only [packTile, rowsAt_packRows]
-  simp only [cells, Common.product, packRows, words,
+  simp only [plain, cells, Common.product, packRows, words,
     List.flatMap_map, List.map_flatMap, List.map_map, Function.comp_def,
     List.zip_eq_zipWith, List.zipWith_map_left, List.zipWith_map_right,
     List.zipWith_self, plainCell, entries, packRow, List.dropLast_concat,
@@ -80,7 +80,7 @@ private theorem noisy_words (I : Fin r → Fin m) (J : Fin s → Fin n)
     (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
     let x := packTile I J A B rootB blindA blindB
     let T := (forcedMatmul c rootB blindA A B).2
-    tileWords c rootB x.tile x.a x.b = some (words (tile I J T)) := by
+    tileWords c x = some (words (tile I J T)) := by
   simp only [packTile, rowsAt_packRows]
   simp only [tileWords, packRows, words, List.flatMap_map,
     List.map_map, Function.comp_def, List.zip_eq_zipWith, List.zipWith_map_left,
@@ -94,17 +94,17 @@ theorem forcedMatmul_words (I : Fin r → Fin m) (J : Fin s → Fin n)
     (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
     let L := rowNoise c rootB A blindA
     let R : Matrix UInt16 k n := columnNoise c rootB
-    useful.g (packTile I J A B rootB blindA blindB) c =
+    scheme.forcedMatmul removeNoise c (packTile I J A B rootB blindA blindB) =
       some (Prod.map words words
         (noisyMatmul (rows I L) (cols J R) (rows I A) (cols J B))) := by
   intro L R
   rw [← noisyMatmul_tile I J L R A B]
   let x := packTile I J A B rootB blindA blindB
   let T : scheme.Product := words (tile I J (noisyMatmul L R A B).2)
-  have h : scheme.product c x.rootB x.shape x.tile x.a x.b = some T :=
+  have h : scheme.product c x = some T :=
     noisy_words I J A B c rootB blindA blindB
-  change useful.g x c = _
-  unfold Useful.g
+  change scheme.forcedMatmul removeNoise c x = _
+  unfold Scheme.forcedMatmul
   rw [h, Option.map_some, denoises c x T h]
   unfold x
   rw [plain_words]

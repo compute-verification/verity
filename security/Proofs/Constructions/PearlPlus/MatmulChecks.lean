@@ -1,14 +1,11 @@
-module
-
 import Proofs.Constructions.PearlPlus.Matmul
 import Definitions.Pouw.PearlC.Sm120
-meta import evidence.Constructions.Pearl.Matmul
-meta import Definitions.Pouw.PearlC.Sm120
+import constructions.Common.Response
 
 /-! Arithmetic regression cases independent of the protocol's minimum workload sizes. -/
 
 set_option autoImplicit false
-namespace Constructions.PearlPlus
+namespace Constructions.Matmul
 open Common Pouw.Fp8Atom Pouw.PearlC
 open PouwVerifier.PearlPlus.Rule (yOf H200_Y)
 
@@ -55,18 +52,23 @@ private def Z8 : Noise 1 1 64 32 :=
 private def Z4 : Lines4 1 1 64 :=
   ⟨fun _ _ => 2, fun _ _ => 2, fun _ _ => 2, fun _ _ => 2⟩
 
--- Check the corrected FP32 word, the chosen BF16 output and the noisy FP32 response separately.
+-- Check both FP32 words, the BF16 output and the deployed C-then-U byte order.
+open PouwVerifier.PearlPlus.Words in
 #guard
-  let a := FP8.addNoise hopper Z8.EA Z8.FA X
-  let (Y,T) := FP8.noisyMatmul hopper Z8 X (flip X)
-  let U := removeNoise (FP8.dot hopper) a a T
-  (U 0 0, Y 0 0, T 0 0) == (some 1225015296, some 0x4287, some 1225785344)
+  let result := FP8.noisyMatmul hopper Z8 X (flip X)
+  let (Y, T) := result |> mapResponse checkedWords
+  let (C, U) := result.2
+  let bytes := le32s #[1225785344, 1225015296]
+  (U 0 0, Y 0 0, C 0 0) == (some 1225015296, some 0x4287, some 1225785344) &&
+    T.map leaf == some (Flock.HmRow.segDigest 64 bytes)
 
 #guard
-  let a := FP4.addNoise Z4.EA Z4.FA X
-  let (Y,T) := FP4.noisyMatmul yOf Z4 X (flip X)
-  let U := removeNoise (FP4.dot 64) a a T
-  (U 0 0, Y 0 0, T 0 0) == (some 1288839168, some 0x4274, some 1292894208)
+  let (Y,C,U) := FP4.noisyMatmul yOf Z4 X (flip X)
+  (U 0 0, Y 0 0, C 0 0) == (some 1288839168, some 0x4274, some 1292894208)
+
+-- Neither missing word can silently become a zero in the digest.
+#guard (checkedWords (m := 1) (n := 1) (fun _ _ => some 0, fun _ _ => none)).isNone
+#guard (checkedWords (m := 1) (n := 1) (fun _ _ => none, fun _ _ => some 0)).isNone
 
 -- The four H200 captures for the verifier's conversion and two failures.
 #guard H200_Y.all (fun (u,a,b,y) => yOf u a b == some y)
@@ -100,4 +102,4 @@ example (base : Fp4Sem Q R (List Nat)) :
       FP4.noisyMatmul yOf factors (wordsVal sh.m sh.k A) (flip (wordsVal sh.n sh.k B)) := rfl
 
 end
-end Constructions.PearlPlus
+end Constructions.Matmul

@@ -95,12 +95,9 @@ theorem run : verdict (scheme 44) 32 220 σ d (word 32 7) (word 220 (5 ^ 90)) = 
     dec_enc (by decide) (by decide +kernel)]
   decide +kernel
 
--- Changing the sampler leaves the same useful product and the same arithmetic proof.
-example (t : Nat) (x : Operands) (challenge : Nat) :
-    let U : Useful (scheme t) := ⟨Toy.useful.Output, Toy.useful.f, Toy.useful.denoise⟩
-    (U.g x challenge).map (·.1) = some (U.f x) := by
-  intro U
-  exact U.correct (fun c op T h => Toy.denoises c op T h) x challenge
+-- Changing the sampler leaves the arithmetic law unchanged.
+example (t : Nat) : (scheme t).Denoises Toy.removeNoise fun _ x _ y => y = Toy.plain x :=
+  fun c x T h => Toy.denoises c x T h
 
 end Uniform
 

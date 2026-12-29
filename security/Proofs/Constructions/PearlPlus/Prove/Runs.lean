@@ -61,8 +61,8 @@ def recordedVerdict (d : Declared) (declaration : Json) (challenge ticket sample
 
 /-- The product with the lowest bit of C̃'s word at (0, 64) flipped, the first word of the second tile. -/
 def flipped (c : Computed) : Computed :=
-  let row := c.product.words.c[0]!
-  { c with product := { c.product with words := { c.product.words with
-      c := c.product.words.c.set! 0 (row.set! 64 (row[64]! ^^^ 1)) } } }
+  let (ops, words) := c.product
+  let row := words.c[0]!
+  { c with product := (ops, { words with c := words.c.set! 0 (row.set! 64 (row[64]! ^^^ 1)) }) }
 
 end Verity.Constructions.PearlPlus.Prove

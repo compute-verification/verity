@@ -2,18 +2,24 @@ module
 
 public import constructions.Common.Matmul
 public import Definitions.Pouw.D1
+public import Definitions.Pouw.NCP.RouteU
 public import Definitions.Pouw.PearlC.RowSem
 public import Definitions.Pouw.PearlC.Device
 public import Definitions.Pouw.PearlC.NoiseSha512
 public import PouwPearlPlus.Rule
 
-/-! D1 and Pearl on the declared operands. The interaction supplies the challenge.
-    Each forcedMatmul derives noise for the full unit. Its noisyMatmul also works
-    on selected rows and columns of those same operands and noise factors. -/
+/-! D1, NCP and Pearl on the declared operands. The interaction supplies the challenge.
+    Derive noise for the full unit before selecting individual rows and columns. -/
 @[expose] public section
 set_option autoImplicit false
-namespace Constructions.PearlPlus
+namespace Constructions.Matmul
 open Common
+
+open Pouw.D1 (blockEnd nSegments)
+
+/-- Save the accumulator at each block end, including a possible short tail. -/
+def blockEnds {α : Type} (d depth : Nat) (acc : Nat → α) (t : Fin (nSegments d depth)) :=
+  acc (blockEnd d depth t)
 
 namespace INT
 open Pouw Pouw.D1
@@ -50,7 +56,7 @@ def noisyMatmul (d : Nat)
   let b := addNoise factorsB B
   let T l := matmul (dot l) a b
   let Y := removeNoise factorsA factorsB A b (T k)
-  (Y, fun t : Fin (nSegments d k) => T (blockEnd d k t))
+  (Y, blockEnds d k T)
 
 /-- Read only the declared rectangle of a D1 matrix. -/
 def restrict (m n : Nat) (A : Mat) : Matrix ℤ m n := fun i j => A i j
@@ -68,6 +74,22 @@ def forcedMatmul {Q R S : Type} (scheme : Params Q R S) (oracle : Q → R) (work
     (restrict sh.m sh.k A) (restrict sh.k sh.n B)
 
 end INT
+
+namespace NCP
+open Pouw
+
+/-- Route U uses the same block schedule as D1 on a product of depth 3k.
+    The final accumulator already contains the useful result. -/
+def forcedMatmul {Q R S : Type} (scheme : Pouw.NCP.Params Q R S) (oracle : Q → R)
+    (workload : Workload) (unit : Nat) (challenge : S) (A : Mat) :=
+  let sh := workload.layout.shape unit
+  let B := workload.fixed (workload.layout.fixedId unit)
+  let E := scheme.e1 oracle challenge workload unit A
+  let (F, permutation) := scheme.wtNoise oracle challenge workload unit
+  let T l := INT.restrict sh.m sh.n (Pouw.NCP.mmWU 128 sh.k A B E F permutation l)
+  (T (3 * sh.k), blockEnds scheme.d (3 * sh.k) T)
+
+end NCP
 
 open Pouw.Fp8Atom Pouw.PearlC Pouw.PearlC.RowCircuit
 open Pouw.PearlC.PeelExact Pouw.PearlC.PeelExactP
@@ -101,15 +123,24 @@ def removeNoise (dot : (Fin d → α) → (Fin d → α) → Option Nat)
     let pb ← pbRow? (List.ofFn (b.noise j)) y g
     uWord? c pa pb
 
-/-- T is the noisy product. U is the corrected FP32 word. Y is the
-application output. The application converts U using both row scales. -/
+/-- Both Pearl formats commit to C and U. The application converts U
+    with both original scales. Its choice of output cannot change either word. -/
 def pearl (unscale : Nat → Nat → Nat → Option Nat)
     (dot : (Fin d → α) → (Fin d → α) → Option Nat)
     (a : NoisyOperand α m d) (b : NoisyOperand α n d) :=
-  let T := matmul dot a.codes (flip b.codes)
-  let U := removeNoise dot a b T
+  let C := matmul dot a.codes (flip b.codes)
+  let U := removeNoise dot a b C
   let Y i j := (U i j).bind fun u => unscale u (a.scale i) (b.scale j)
-  (Y, T)
+  (Y, (C, U))
+
+open PouwVerifier.PearlPlus.Words (Checked)
+
+/-- The verifier hashes a tile only if both matrices have all their words. -/
+def checkedWords {m n : Nat} (response : Matrix (Option Nat) m n × Matrix (Option Nat) m n) :
+    Option Checked := do
+  let read (M : Matrix (Option Nat) m n) :=
+    (Array.ofFn M).mapM fun row => (Array.ofFn row).mapM id
+  return ⟨← read response.1, ← read response.2⟩
 
 namespace FP8
 
@@ -216,4 +247,4 @@ def forcedMatmul (unscale : Nat → Nat → Nat → Option Nat)
   noisyMatmul unscale factors (wordsVal sh.m sh.k A) (flip (wordsVal sh.n sh.k B))
 
 end FP4
-end Constructions.PearlPlus
+end Constructions.Matmul

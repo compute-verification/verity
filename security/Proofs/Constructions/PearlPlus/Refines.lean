@@ -1,4 +1,5 @@
 import Proofs.Constructions.PearlPlus.General
+import Proofs.Constructions.PearlPlus.Prove.Product
 import Proofs.Constructions.PearlPlus.RefinesCells
 import constructions.PearlPlus.Converse
 
@@ -148,7 +149,7 @@ def opensWord (domain : List ℕ) (root i : ℕ) (v π : List ℕ) : Bool :=
 function; `commit` and `path`, the prover's, are not read by the check. -/
 noncomputable def deployed (width t : ℕ) : PearlPlus.Scheme where
   width := width
-  Product := Ops × Checked
+  Product := Prove.Product
   salt coin roots := code (((PouwCommit.weightsRoot (operandsOf roots)).bind fun fold =>
     match Coins.ofChallenge? (uncode coin) with
     | some k => k.saltAt fold
@@ -158,14 +159,17 @@ noncomputable def deployed (width t : ℕ) : PearlPlus.Scheme where
   opens := opensWord
   digest w := code (leaf w.2)
   layout shape := match recordOf shape with
-    | some (s, r, den) => (s.tiles r.matmul.m r.matmul.n).map fun rc => ⟨rc.1, rc.2, tileTickets r den rc.1 rc.2⟩
+    | some (s, r, _) => (s.tiles r.matmul.m r.matmul.n).map fun rc => ⟨rc.1, rc.2⟩
     | none => []
-  product salt rootB shape g a b := match recordOf shape, operandOfWord rootB with
+  tickets shape g := match recordOf shape with
+    | some (_, r, den) => tileTickets r den g.rows g.cols
+    | none => 0
+  product salt input := match recordOf input.shape, operandOfWord input.rootB with
     | some (_, r, _), some (_, x) => (do
         let wn ← fixedNoise (uncode salt) x r.matmul.k
-        let ops ← encode (uncode salt) x wn r.matmul.index r.matmul.k g.rows (a.map fun v => openedValue (bytesOf v))
-          g.cols (b.map fun v => openedValue (bytesOf v))
-        pure (ops, ← checked ops)).toOption
+        Prove.product (uncode salt) x wn r.matmul.index r.matmul.k
+          input.tile.rows (input.a.map fun v => openedValue (bytesOf v))
+          input.tile.cols (input.b.map fun v => openedValue (bytesOf v))).toOption
     | _, _ => none
   rule shape g w := match recordOf shape with
     | some (_, r, _) => (Rule.rowsFailure r g.rows g.cols w.1).isNone
@@ -221,15 +225,15 @@ variable (s : PouwVerifier.PearlPlus.Scheme) (r : UnitRecord) (den : ℕ) (g : P
   (w : Ops × Checked)
 
 theorem deployed_layout : (deployed width t).layout (shapeOf s r den) =
-    (s.tiles r.matmul.m r.matmul.n).map fun rc => ⟨rc.1, rc.2, tileTickets r den rc.1 rc.2⟩ := by
+    (s.tiles r.matmul.m r.matmul.n).map fun rc => ⟨rc.1, rc.2⟩ := by
   simp only [deployed, recordOf_shapeOf]
 
 theorem deployed_product (salt : ByteArray) (e : ℕ × ByteArray) (a b : List (List ℕ)) :
-    (deployed width t).product (code salt) (rootWord e) (shapeOf s r den) g a b = (do
+    (deployed width t).product (code salt) ⟨rootWord e, shapeOf s r den, g, a, b⟩ = (do
       let wn ← fixedNoise salt e.2 r.matmul.k
-      let ops ← encode salt e.2 wn r.matmul.index r.matmul.k g.rows (a.map fun v => openedValue (bytesOf v))
-        g.cols (b.map fun v => openedValue (bytesOf v))
-      pure (ops, ← checked ops)).toOption := by
+      Prove.product salt e.2 wn r.matmul.index r.matmul.k
+        g.rows (a.map fun v => openedValue (bytesOf v))
+        g.cols (b.map fun v => openedValue (bytesOf v))).toOption := by
   simp only [deployed, recordOf_shapeOf, operandOfWord_rootWord, uncode_code]
 
 theorem deployed_rule : (deployed width t).rule (shapeOf s r den) g w = (Rule.rowsFailure r g.rows g.cols w.1).isNone := by
@@ -244,7 +248,7 @@ end Fields
 /-- The library lays the ticket out as the passes' tiles, pass after pass. -/
 theorem tiles_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) :
     PearlPlus.tiles (deployed width t) (ticketOf declared ps) = ps.flatMap fun p => (cellsOf p).map fun x =>
-        (callOf declared (ticketDen ps) p x.1, ⟨x.2.1, x.2.2, tileTickets x.1.1 (ticketDen ps) x.2.1 x.2.2⟩) := by
+        (callOf declared (ticketDen ps) p x.1, ⟨x.2.1, x.2.2⟩) := by
   simp only [PearlPlus.tiles, ticketOf, List.flatMap_assoc, List.flatMap_map]
   refine List.flatMap_congr fun p _ => ?_
   simp only [cellsOf, List.map_flatMap, List.map_map]
@@ -256,7 +260,7 @@ theorem tiles_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) :
 theorem tiles_slot (declared : List (ℕ × ByteArray)) {ps : List Pass} {u j tid : ℕ} {p : Pass}
     {x : (UnitRecord × ℕ) × (List ℕ × List ℕ)} (hu : slot ps u = some (j, tid)) (hp : ps[j]? = some p)
     (hx : (cellsOf p)[tid]? = some x) : (PearlPlus.tiles (deployed width t) (ticketOf declared ps))[u]? =
-      some (callOf declared (ticketDen ps) p x.1, ⟨x.2.1, x.2.2, tileTickets x.1.1 (ticketDen ps) x.2.1 x.2.2⟩) := by
+      some (callOf declared (ticketDen ps) p x.1, ⟨x.2.1, x.2.2⟩) := by
   rw [tiles_ticketOf, getElem?_flatMap_locate]
   simp only [List.length_map]
   rw [show locate (ps.map fun p => (cellsOf p).length) u = some (j, tid) from hu]
@@ -360,14 +364,14 @@ theorem holds_iff {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u tid
     simp only [PearlPlus.domainT, opensWord, entryAt_slot declared hu hp counted, rootsOf, operandsOf_map, folded,
       Except.toOption, Option.getD_some, uncode_code, leafOf, Bool.and_eq_true, decide_eq_true_eq]
   have hP : ∀ ops ch, O.a.length ≤ rows.length → O.b.length ≤ cols.length →
-      ((deployed width t).product (code p.salt) (rootWord (operandAt p p.records[pos]!))
-        (shapeOf p.scheme p.records[pos]! (ticketDen ps)) ⟨rows, cols, tileTickets p.records[pos]! (ticketDen ps) rows cols⟩
-        (O.a.map (·.1)) (O.b.map (·.1)) = some (ops, ch) ↔
+      ((deployed width t).product (code p.salt)
+        ⟨rootWord (operandAt p p.records[pos]!), shapeOf p.scheme p.records[pos]! (ticketDen ps),
+         ⟨rows, cols⟩, O.a.map Prod.fst, O.b.map Prod.fst⟩ = some (ops, ch) ↔
       formed p (noiseOf p tid) rows cols p.records[pos]!.matmul (tileOpeningOf rows cols tid O) = .ok (ops, ch)) :=
     fun ops ch la lb => by
       rw [deployed_product]
       refine toOption_eq_some.trans ?_
-      simp only [formed, noiseOf, htile, tileOpeningOf, opened_values _ _ la, opened_values _ _ lb, operandAt]
+      simp only [formed, Prove.product, noiseOf, htile, tileOpeningOf, opened_values _ _ la, opened_values _ _ lb, operandAt]
   constructor
   · rintro ⟨c, g, rootB, ⟨ops, ch⟩, ht, hroot, a, b, product, leaf, rule, within⟩
     cases tile.symm.trans ht
@@ -441,8 +445,7 @@ theorem converse_fails_y {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} {yRoo
 theorem weights_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) :
     PearlPlus.weights (deployed width t) (ticketOf declared ps) = (tickets ps).map (·.2) := by
   rw [tickets_weights, PearlPlus.weights, tiles_ticketOf, List.map_flatMap]
-  simp only [List.map_map]
-  rfl
+  simp only [List.map_map, Function.comp_def, callOf, deployed, recordOf_shapeOf]
 
 theorem total_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass) :
     PearlPlus.total (deployed width t) (ticketOf declared ps) = ticketTotal (tickets ps) := by

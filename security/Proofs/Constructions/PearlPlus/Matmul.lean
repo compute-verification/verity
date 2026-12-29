@@ -1,8 +1,9 @@
 module
 
-public import evidence.Constructions.Pearl.Matmul
+public import evidence.Constructions.Accounting.Matmul
 import Proofs.Pouw.PearlC.Block4Sem
 public import Proofs.Pouw.Exact
+import Proofs.Pouw.NCP.RouteUProofs
 public import Proofs.Pouw.PearlC.TileValues
 
 /-! Reference comparisons and tiling laws. The FP results concern
@@ -10,7 +11,7 @@ the supplied words and application conversion. They do not bound
 numerical error or execution cost. -/
 public section
 set_option autoImplicit false
-namespace Constructions.PearlPlus.INT
+namespace Constructions.Matmul.INT
 open Common Pouw Pouw.D1
 variable {m k n r s t : Nat}
 
@@ -68,9 +69,29 @@ theorem correct (d : Nat) (A B EL ER FL FR : Mat) (i : Fin m) (j : Fin n)
   rw [partial_eq _ _ (Nat.le_refl _)]
   exact Proofs.int32Decode k r A B EL ER FL FR i j hk ha hb
 
-end Constructions.PearlPlus.INT
+end Constructions.Matmul.INT
 
-namespace Constructions.PearlPlus
+namespace Constructions.Matmul.NCP
+open Pouw
+variable {Q R S : Type} (P : Pouw.NCP.Params Q R S) (H : Q → R) (W : Workload) (u : Nat) (c : S) (A : Mat)
+
+theorem reference :
+    let sh := W.layout.shape u
+    let result := forcedMatmul P H W u c A
+    result.1 = INT.restrict sh.m sh.n (P.refOutU 128 H c W u A) ∧
+    ∀ t, result.2 t = INT.restrict sh.m sh.n (P.YU 128 H c W u A t) :=
+  ⟨rfl, fun _ => rfl⟩
+
+theorem correct (i : Fin (W.layout.shape u).m) (j : Fin (W.layout.shape u).n)
+    (hk : (W.layout.shape u).k ≤ 2 ^ 19 - 1)
+    (ha : ∀ l < (W.layout.shape u).k, InInt7 (A i l))
+    (hb : ∀ l < (W.layout.shape u).k, InInt7 (W.fixed (W.layout.fixedId u) l j)) :
+    (forcedMatmul P H W u c A).1 i j = mm (W.layout.shape u).k A (W.fixed (W.layout.fixedId u)) i j :=
+  Pouw.NCP.RouteUProofs.mmWU_full 128 _ _ _ hk ha hb
+
+end Constructions.Matmul.NCP
+
+namespace Constructions.Matmul
 open Common Pouw.Fp8Atom Pouw.PearlC Pouw.PearlC.RowCircuit
 open Pouw.PearlC.PeelExact Pouw.PearlC.PeelExactP
 open PouwVerifier.PearlPlus.Rule (yOf)
@@ -81,7 +102,7 @@ namespace FP8
 
 theorem noisyMatmul_tile (p : GroupSum) (z : Noise m n k 32)
     (I : Fin r → Fin m) (J : Fin s → Fin n) (A : Matrix ℚ m k) (B : Matrix ℚ k n) :
-    Prod.map (tile I J) (tile I J) (noisyMatmul p z A B) =
+    Prod.map (tile I J) (Prod.map (tile I J) (tile I J)) (noisyMatmul p z A B) =
       noisyMatmul p ⟨rows I z.EA, z.FA, rows J z.EB, z.FB⟩ (rows I A) (cols J B) := rfl
 
 private theorem removeNoise_eq (p : GroupSum) (hk : 32 ∣ k) (a : NoisyOperand Code m k) (b : NoisyOperand Code n k) :
@@ -118,17 +139,16 @@ theorem reference {Q R S : Type} (p : GroupSum) (prices : Prices)
     let eb j t := codeBf16 (lineCodes (sem.beta sh.k (B j)) (z.EB j) t)
     let U := peelExactP p.val 4 ab.1 ab.2 z.FA z.FB ea eb
     let scale x := alpha8 coreOps (encRow sh.k x) sh.k
+    result.2.2 = U ∧
     (∀ i j, result.1 i j = (U i j).bind fun u => yOf u (scale (A i)) (scale (B j))) ∧
     (∀ i j, (U i j).bind wordQ = sem.unitUsefulDev (devAt p.val 4 prices) H c W u act i j) ∧
-    (∀ i j t, result.2 i j = some t → (devAt p.val 4 prices).ticket ab.1 ab.2 i j = wordQ t) := by
+    (∀ i j t, result.2.1 i j = some t → (devAt p.val 4 prices).ticket ab.1 ab.2 i j = wordQ t) := by
   intro sem sh z A B result ab ea eb U scale
   let a := addNoise p z.EA z.FA A
   let b := addNoise p z.EB z.FB B
-  refine ⟨?_, fun _ _ => rfl, ?_⟩
-  · intro i j
-    exact congrArg (fun M => (M i j).bind fun u => yOf u (a.scale i) (b.scale j)) (removeNoise_eq p hk a b)
-  · intro i j t h
-    exact dot_value p (a.codes i) (b.codes j) h
+  have eq := removeNoise_eq p hk a b
+  exact ⟨eq, fun i j => congrArg (fun M => (M i j).bind fun u => yOf u (a.scale i) (b.scale j)) eq,
+    fun _ _ => rfl, fun i j _ h => dot_value p (a.codes i) (b.codes j) h⟩
 
 end FP8
 
@@ -138,7 +158,7 @@ variable (output : Nat → Nat → Nat → Option Nat)
 
 theorem noisyMatmul_tile (z : Lines4 m n k)
     (I : Fin r → Fin m) (J : Fin s → Fin n) (A : Matrix ℚ m k) (B : Matrix ℚ k n) :
-    Prod.map (tile I J) (tile I J) (noisyMatmul output z A B) =
+    Prod.map (tile I J) (Prod.map (tile I J) (tile I J)) (noisyMatmul output z A B) =
       noisyMatmul output ⟨rows I z.EA, z.FA, rows J z.EB, z.FB⟩ (rows I A) (cols J B) := rfl
 
 private theorem collect {α : Type} {r : Nat} (f : Fin r → α) :
@@ -283,21 +303,19 @@ theorem reference {Q R S : Type}
     let eb j := eTilde (z.EB j) (e4m3 (sem.beta sh.k (B j)))
     let U := peelFp4 sm120Nvf4 ab.1 ab.2 z.FA z.FB ea eb
     let scale x := alpha4 coreOps (encRow16 sh.k x) sh.k
+    result.2.2 = U ∧
     (∀ i j, result.1 i j = (U i j).bind fun u => output u (scale (A i)) (scale (B j))) ∧
     (∀ i j, (U i j).bind wordQ = sem.unitUseful devFp4Sm120 H c W u act i j) ∧
-    (∀ i j t, result.2 i j = some t → devFp4Sm120.ticket ab.1 ab.2 i j = wordQ t) := by
+    (∀ i j t, result.2.1 i j = some t → devFp4Sm120.ticket ab.1 ab.2 i j = wordQ t) := by
   intro sem sh z A B result ab ea eb U scale
   let a := addNoise z.EA z.FA A
   let b := addNoise z.EB z.FB B
   have ha : ∀ i, operand (a.codes i) = ab.1 i := codes_eq hk z.EA z.FA A
   have hb : ∀ j, operand (b.codes j) = ab.2 j := codes_eq hk z.EB z.FB B
-  refine ⟨?_, fun _ _ => rfl, ?_⟩
-  · intro i j
-    have eq := removeNoise_eq hk a b z.FA z.FB ab.1 ab.2 ha hb
-      (basis_eq hk z.EA z.FA A) (basis_eq hk z.EB z.FB B)
-    exact congrArg (fun M => (M i j).bind fun u => output u (a.scale i) (b.scale j)) eq
-  · intro i j t h
-    exact dot_value hk ab.1 ab.2 i j (a.codes i) (b.codes j) (ha i) (hb j) h
+  have eq := removeNoise_eq hk a b z.FA z.FB ab.1 ab.2 ha hb
+    (basis_eq hk z.EA z.FA A) (basis_eq hk z.EB z.FB B)
+  exact ⟨eq, fun i j => congrArg (fun M => (M i j).bind fun u => output u (a.scale i) (b.scale j)) eq,
+    fun _ _ => rfl, fun i j _ h => dot_value hk ab.1 ab.2 i j (a.codes i) (b.codes j) (ha i) (hb j) h⟩
 
 /-- Choosing a different application conversion, even one that rejects a
     corrected word, cannot change the response. -/
@@ -308,4 +326,4 @@ theorem response_eq (other : Nat → Nat → Nat → Option Nat)
     (forcedMatmul other rootA rootB W unit challenge A).2 := rfl
 
 end FP4
-end Constructions.PearlPlus
+end Constructions.Matmul

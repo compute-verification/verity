@@ -81,13 +81,16 @@ def test_an_honest_tile_passes_every_proof_block(parameters):
     ctx, A, B, ops, checked = _tile(s, k)
     sh = s.shape(ctx.matmul.shape)
     assert sh.S == 3 and s.admissible(ctx, ops)
+    output, response = schemes.forced_matmul(s, ctx, SEEDS, [array("b", r).tobytes() for r in A],
+                                        [array("b", r).tobytes() for r in B], TILE)
+    assert response == checked
     da, db = D.dithers(sh, SEEDS, "A", TILE.rows), D.dithers(sh, SEEDS, "B", TILE.cols)
     for x, i in enumerate(TILE.rows):
         for y, j in enumerate(TILE.cols):
             T, O = checked[x][y]
             assert (T, O) == D.cell_values(sh, SEEDS, A[x], B[y], i, j)
             exact = sum((p + q) * (u + v) for p, q, u, v in zip(A[x], da[x], B[y], db[y]))
-            assert s.useful(ctx, SEEDS, ops, checked)[x][y] == exact
+            assert output[x][y] == exact
             for seg in range(1, sh.S):
                 ins = D.block_inputs(sh, SEEDS, A[x], B[y], i, j, seg, t0=T[seg - 2] if seg > 1 else 0, t1=T[seg - 1])
                 assert D.check_block(ins) == 1

@@ -89,8 +89,9 @@ def multiply (d : Declared) (w : Workload) (bs : Operands) (salt : ByteArray) : 
     let u : Matmul := ⟨← callPlace s position, (c.m + align - 1) / align * align, k, b.n, b.id⟩
     if let some why := d.scheme.domainReason u then throw why
     let a := padded c.rows c.m b.k u.m k
-    let wide (rows : ByteArray) (count : Nat) := (Array.range count).map (f32Row rows k)
-    pure ⟨u, c.m, b.k, a, ← product salt t.root wn u.index k (wide a u.m) (wide t.rows u.n)⟩
+    let wide (rows : ByteArray) (count : Nat) := (List.range count).map (f32Row rows k)
+    pure ⟨u, c.m, b.k, a, ← product salt t.root wn u.index k
+      (List.range u.m) (wide a u.m) (List.range u.n) (wide t.rows u.n)⟩
 
 def num (n : Nat) : Json := .num ⟨n, 0⟩
 

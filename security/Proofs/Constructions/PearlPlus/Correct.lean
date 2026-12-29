@@ -11,8 +11,7 @@ exactly. The deployed scheme's does not: the cast to E4M3 and every FP32 and BF1
 rounding, moves with the salt (the last `#guard` here; `PeelExactProofs.served_salt_dependent` by the kernel, at two
 noises chosen as codes and not derived from salts).
 
-* `f` is the exact product of the rows' FP32 values (`useful`); `denoise` is the checked word `U` over the row's and
-  column's α, exact. The served y is `Rule.yOf` of the same three words, which rounds four times more: to y this
+* `plain` is the exact product of the rows' FP32 values. `unscale` divides the checked word `U` by both scales. The served y is `Rule.yOf` of the same three words, which rounds four times more: to y this
   file claims nothing.
 * `deployed_within` is the law `Denoises` at the relation `Near`: ONE evaluation, any operands and salt, no assumption.
   At each cell on its range, the denoised word is within `cellBound` of the plain product.
@@ -32,7 +31,7 @@ open PouwCommit PouwVerifier.PearlPlus PouwVerifier.PearlPlus.Words
 open _root_.Pouw.PearlC _root_.Pouw.Fp8Atom _root_.Pouw.PearlPlus.Bridge
 open _root_.Pouw.PearlPlus.Bridge.SemSim _root_.Pouw.PearlPlus.Bridge.WordsSim
 open _root_.Pouw.PearlC.PeelExact _root_.Pouw.PearlC.PeelExactP _root_.Pouw.PearlC.PeelExactProofs
-open _root_.Constructions.PearlPlus (Operands Useful)
+open _root_.Constructions.PearlPlus (Operands)
 open _root_.Constructions
 open Matrix
 
@@ -242,12 +241,13 @@ def depth (shape : List ℕ) : ℕ := match recordOf shape with
 def entry (k : ℕ) (v : List ℕ) (l : ℕ) : ℚ :=
   value ((parseRow (openedValue (bytesOf v)) k).toOption.getD #[])[l]!
 
-/-- The deployed scheme's useful output, by cell: the exact plain product of the rows' values; and what is read of the
-tile's words for it, U over the row's and the column's α. -/
-def useful (width t : ℕ) : Useful (deployed width t) where
-  Output := ℕ → ℕ → ℚ
-  f x i j := ∑ l : Fin (depth x.shape), entry (depth x.shape) x.a[i]! l * entry (depth x.shape) x.b[j]! l
-  denoise _ _ T i j := value (T.2.u[i]!)[j]! / (value T.1.a.alpha[i]! * value T.1.b.alpha[j]!)
+/-- The exact product of the input words, before any device rounding. -/
+def plain (x : Operands) (i j : ℕ) : ℚ :=
+  ∑ l : Fin (depth x.shape), entry (depth x.shape) x.a[i]! l * entry (depth x.shape) x.b[j]! l
+
+/-- Unscale the corrected word over the rationals. The final BF16 conversion is separate. -/
+def unscale (_ : ℕ) (_ : Operands) (T : Ops × Checked) (i j : ℕ) : ℚ :=
+  value (T.2.u[i]!)[j]! / (value T.1.a.alpha[i]! * value T.1.b.alpha[j]!)
 
 /-- The fixed operand's noise at a salt, as the check derives it. -/
 def noiseAt (salt : ℕ) (x : Operands) : FixedNoise := match operandOfWord x.rootB with
@@ -271,13 +271,13 @@ def Near (salt : ℕ) (x : Operands) (T : Ops × Checked) (y z : ℕ → ℕ →
 
 /-- Where the deployed product is defined, each of the check's steps is. -/
 theorem product_some {width t salt rootB : ℕ} {shape : List ℕ} {g : PearlPlus.Tile}
-    {a b : List (List ℕ)} {T : Ops × Checked} (h : (deployed width t).product salt rootB shape g a b = some T) :
+    {a b : List (List ℕ)} {T : Ops × Checked} (h : (deployed width t).product salt ⟨rootB, shape, g, a, b⟩ = some T) :
     ∃ s r den n root wn, recordOf shape = some (s, r, den) ∧ operandOfWord rootB = some (n, root) ∧
       fixedNoise (uncode salt) root r.matmul.k = .ok wn ∧
       encode (uncode salt) root wn r.matmul.index r.matmul.k g.rows (a.map fun v => openedValue (bytesOf v))
         g.cols (b.map fun v => openedValue (bytesOf v)) = .ok T.1 ∧ checked T.1 = .ok T.2 := by
   unfold deployed at h
-  dsimp only at h
+  dsimp only [Prove.product] at h
   split at h
   · rename_i s r den n root hr hx
     generalize hm : (do
@@ -296,9 +296,9 @@ theorem product_some {width t salt rootB : ℕ} {shape : List ℕ} {g : PearlPlu
       exact ⟨s, r, den, n, root, wn, hr, hx, h1, h2, h3⟩
   · cases h
 
-/-- **The deployed construction is correct within its bound**: g's first component, U over the α's, is within
+/-- **The deployed construction is correct within its bound**: U divided by both scales is within
 `cellBound` of the plain product at every cell on its range. ONE evaluation, any operands and salt; no assumption. -/
-theorem deployed_within (width t : ℕ) : (useful width t).Denoises Near := by
+theorem deployed_within (width t : ℕ) : (deployed width t).Denoises unscale fun c x T y => Near c x T y (plain x) := by
   intro salt x T made sizeA sizeB i hi j hj on
   obtain ⟨s, r, den, n, root, wn, hr, hx, hwn, henc, hch⟩ := product_some made
   obtain ⟨range, ha, hb⟩ := on
@@ -318,9 +318,33 @@ theorem deployed_within (width t : ℕ) : (useful width t).Denoises Near := by
     refine le_trans (le_of_eq (congrArg abs ?_)) near
     rw [sub_mul, div_mul_cancel₀ _ scale, mul_comm (∑ _, _)]
   have hu : value (T.2.u[i]!)[j]! = v := by simp [value, H1T.wordVal, hv]
-  simp only [useful, cellBound]
+  simp only [plain, unscale, cellBound]
   rw [hw, hd, hu]
   exact goal
+
+/-- One requested tile in an accepted byte-level run. The first challenge
+    and the registered roots agree with the declaration. Its leaf hashes
+    both C and U. The bound applies before BF16 conversion, on its stated
+    range, even when the separate work check returns false. -/
+theorem opened_product (width : ℕ) {P : Params} {select : Rounds.Message → Option Declaration}
+    (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
+    (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
+    (ok : ∀ p ∈ r.passes, p.weightRoots.Perm (declaredRoots w) ∧ declaredSalt k w = .ok p.salt)
+    {j tid u : ℕ} (requested : (j, tid) ∈ r.decoded.plan.todo) (atSlot : slot r.passes u = some (j, tid)) :
+    let S := deployed width P.draws
+    let roots := rootsOf (declaredRoots w)
+    let ticket := ticketOf (declaredRoots w) r.passes
+    let o := openingOf (openingAt r u)
+    let challenge := S.salt (code c) roots
+    ∃ flag call g root y, ∃ T : Prove.Product,
+      (PearlPlus.tiles S ticket)[u]? = some (call, g) ∧ roots[call.operand]? = some root ∧
+      let x : Operands := ⟨root, call.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
+      S.forcedMatmul unscale challenge x = some (y, T) ∧ Near challenge x T y (plain x) ∧
+      S.opens (PearlPlus.domainT challenge (PearlPlus.tiles S ticket).length roots) ticket.root u
+        (code (leaf T.2) :: o.blind) o.path = true ∧ S.within call.shape g T = flag := by
+  obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok
+  obtain ⟨flag, holds⟩ := holds_of_opened width P.draws r salted registered folded counted requested atSlot
+  exact ⟨flag, holds.result (deployed_within width P.draws)⟩
 
 /-! ## The rounding moves with the salt -/
 

@@ -37,15 +37,15 @@ def noiseB (salt rootB j l : Nat) : Nat := mix [salt, rootB, j, l] % 4
 /-- A tile's words: for each row of A and each row of B, the inner product of the noised rows. The
     noise of a row of B is keyed by the salt, the operand's root and the row's position; that of a row of
     A by the salt, the row's own digest and the operand's root. -/
-def tileWords (salt rootB : Nat) (g : Tile) (a b : List (List Nat)) : Option (List Nat) :=
-  some <| a.flatMap fun ra => (g.cols.zip b).map fun (j, rb) =>
-    (((entries ra).zip (entries rb)).mapIdx fun l (x, y) =>
-      (x + noiseA salt rootB ra l) * (y + noiseB salt rootB j l)).sum % 65536
+def tileWords (challenge : Nat) (x : Operands) : Option (List Nat) :=
+  some <| x.a.flatMap fun a => (x.tile.cols.zip x.b).map fun (j, b) =>
+    (((entries a).zip (entries b)).mapIdx fun l (u, v) =>
+      (u + noiseA challenge x.rootB a l) * (v + noiseB challenge x.rootB j l)).sum % 65536
 
 /-- A call of shape [m, n, k]: m rows of A, n rows of B, depth k. Tiles are 2 by 2, each of k tickets. -/
 def layout : List Nat → List Tile
-  | [m, n, k] => (List.range (m / 2)).flatMap fun i => (List.range (n / 2)).map fun j =>
-      ⟨[2 * i, 2 * i + 1], [2 * j, 2 * j + 1], k⟩
+  | [m, n, _] => (List.range (m / 2)).flatMap fun i => (List.range (n / 2)).map fun j =>
+      ⟨[2 * i, 2 * i + 1], [2 * j, 2 * j + 1]⟩
   | _ => []
 
 /-- Toy parameters. The commitment is Common's toy one. The inert-work bound: at most one word in four is
@@ -59,7 +59,8 @@ def scheme : Scheme where
   opens _ := (positional 0).opens
   digest := mix
   layout := layout
-  product salt rootB _ g a b := tileWords salt rootB g a b
+  tickets shape _ := shape[2]?.getD 0
+  product := tileWords
   rule _ _ ws := ws.all (· < 65536)
   within _ _ ws := decide (ws.count 0 * 4 ≤ ws.length)
   sample source _ tickets := (List.range 3).map fun j => mix [source, j] % tickets

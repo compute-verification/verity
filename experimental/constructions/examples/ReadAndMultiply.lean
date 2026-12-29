@@ -1,5 +1,6 @@
 import constructions.PearlPlus.MatrixWords
 import constructions.PearlPlus.Matches
+import constructions.PearlPlus.Complete
 import constructions.ForcedReads.Sound
 
 /-! The interaction issues challenges. Only the second output is hashed.
@@ -26,7 +27,7 @@ theorem respond_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
     (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
     let L := rowNoise c rootB A blindA
     let R : Matrix UInt16 k n := columnNoise c rootB
-    (useful.g (packTile I J A B rootB blindA blindB) c).map (mapResponse scheme.digest) =
+    (scheme.forcedMatmul removeNoise c (packTile I J A B rootB blindA blindB)).map (mapResponse scheme.digest) =
       some (Prod.map words id (respond (rows I L) (cols J R) (rows I A) (cols J B))) := by
   rw [forcedMatmul_words]
   rfl
@@ -51,13 +52,13 @@ theorem accepted {challengeBits sampleBits : Nat}
     (ok : verdict scheme challengeBits sampleBits P d challenge sample = some [true]) :
     EverySampledProduct scheme P d challenge sample fun
       c x committed withinBound =>
-        ∃ T, useful.g x c = some (useful.f x, T) ∧
+        ∃ T, scheme.forcedMatmul removeNoise c x = some (plain x, T) ∧
           committed (scheme.digest T) ∧
           scheme.within x.shape x.tile T = withinBound := by
   apply EverySampledProduct.of_verdict ok
   intro c x T committed product digest _
   refine ⟨T, ?_, digest, rfl⟩
-  unfold Useful.g
+  unfold Scheme.forcedMatmul
   rw [product, Option.map_some, Toy.denoises c x T product]
 
 -- Acceptance requires valid evidence. Each draw has its own work bound.
@@ -139,6 +140,52 @@ def overLimit : Scheme := {scheme with within := fun _ _ _ => false}
     (enc scheme.width (unframes xs))
   return [check fs, check (fs.eraseIdx 1), check (fs.set 1 other)]) == some [true,false,false]
 
+private def single : Witness where
+  operands := [[[2, 7], [3, 8]]]
+  calls := [(0, [2, 2, 1], [[4, 9], [5, 10]])]
+  blind _ := [11]
+
+-- All three draws hit the same tile. Each opening must survive encoding.
+example (sample : Message) (size : sample.length = 32) :
+    verdict scheme 32 32 (honest scheme single) (single.declaration scheme) c1 sample = some [true] := by
+  apply complete sampleBelow _ _ single c1 sample (by decide) size
+  have opens : ∀ d vs, scheme.Opens d vs := by
+    intro d vs i v h
+    simp [scheme, Common.Toy.positional, h]
+  constructor
+  · decide +kernel
+  · decide +kernel
+  · intro c2 os
+    let c := scheme.salt (unword c1) (single.operands.map scheme.commit)
+    let t := single.ticket scheme c
+    have one : total scheme t = 1 := by decide +kernel
+    have same : picks scheme t (unword c2) = picks scheme t 0 := by
+      simp only [picks, one]
+      simp [scheme, Nat.mod_one]
+    change (picks scheme t (unword c2)).mapM (single.opening scheme c) = some os → _
+    rw [same]
+    intro ho
+    have he := congrArg (fun r => r.getD []) ho
+    simp only [Option.getD_some] at he
+    rw [← he]
+    apply dec_enc (by decide)
+    decide +kernel
+  · intro call h
+    simp [single] at h
+    subst call
+    decide
+  · exact fun _ _ _ _ _ => ⟨opens _ _, opens _ _⟩
+  · exact opens _ _
+  · intro call g a b h
+    simp [Witness.laid, single, scheme, layout] at h
+    obtain ⟨rfl,rfl,rfl,rfl⟩ := h
+    decide
+  · intro call g a b h
+    simp [Witness.laid, single, scheme, layout] at h
+    obtain ⟨rfl,rfl,rfl,rfl⟩ := h
+    refine ⟨_, rfl, ?_⟩
+    decide +kernel
+  · decide +kernel
 end Matmul
 
 namespace Reads

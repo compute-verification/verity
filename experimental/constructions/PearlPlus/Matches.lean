@@ -98,7 +98,7 @@ theorem EverySampledProduct.of_verdict {challengeBits sampleBits : Nat} {P : Str
     {d challenge sample : Message} {R : Nat → Operands → (Nat → Prop) → Bool → Prop}
     (ok : verdict S challengeBits sampleBits P d challenge sample = some [true])
     (localClaim : ∀ c (x : Operands) T (committed : Nat → Prop),
-      S.product c x.rootB x.shape x.tile x.a x.b = some T →
+      S.product c x = some T →
       committed (S.digest T) → S.rule x.shape x.tile T = true →
       R c x committed (S.within x.shape x.tile T)) :
     EverySampledProduct S P d challenge sample R := by

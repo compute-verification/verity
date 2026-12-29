@@ -1,40 +1,43 @@
 # Constructions
 
 Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
-[Matrix multiplication](Common/Matmul.lean) takes a dot product and two matrices A and B.
-To compute an output tile, select rows of A and columns of B and keep the full inner dimension.
-[Modular multiplication](PearlPlus/Matmul.lean) fixes the arithmetic and removes the noise.
-[The conversion to Pearl+ words](PearlPlus/MatrixWords.lean) proves that this gives the
-same useful values and noisy words as the reference scheme, modulo 2^16. Its layout
-uses complete 2 × 2 tiles, so an odd final row or column falls outside the layout.
+An ordinary function returns a useful value and a response. `mapResponse` changes the
+response. The interaction supplies challenges and decides what to send.
 
-The [three numerical constructions](../evidence/Constructions/Pearl/Matmul.lean) use the
-same matrix operations. A declared unit fixes the shape and the weight matrix B.
-Given a challenge and activation matrix A, each forced multiplication derives the noise
-for that unit. To evaluate a tile, take the corresponding rows and columns of the
-original factors. Deriving fresh factors from the tile can change the result.
+## Forced matrix multiplication
 
-| Arithmetic | Useful result | Response |
+[Matrix multiplication](Common/Matmul.lean) takes a dot product and A and B.
+[The numerical implementations](../evidence/Constructions/Accounting/Matmul.lean)
+derive noise from the challenge and the full operands. A tile selects rows of A and
+columns of B together with their original noise factors. It keeps the full inner dimension.
+
+| Calculation | Useful output | Checked values |
 |---|---|---|
-| D1 integers | Product with noise removed under 32-bit wrapping | Running noisy products at block ends |
-| FP8 | Checked BF16 word before bias | Noisy FP32 product |
-| SM120 NVFP4 | Application conversion of the corrected FP32 word and both scales | Noisy FP32 product |
+| D1 | Product after removing low-rank noise | Accumulators at block ends through k |
+| NCP, route U | Final accumulator | Accumulators at block ends through 3k |
+| Pearl-C FP8 | Checked BF16 word before bias | Noisy product C and corrected word U |
+| Pearl-C4 NVFP4 | Application conversion of U with both scales | The same pair C and U |
 
-An FP8 step consumes nonempty groups totaling 32 pairs. This rule applies both when
-adding noise and when multiplying. An NVFP4 step consumes four blocks, each with 16
-codes and its own scale. Its reference specifies the corrected word U and leaves
-conversion to the application. The BF16 example uses Pearl+'s conversion. A rejected
-conversion leaves the response unchanged.
+FP8 takes nonempty groups totaling 32 pairs. SM120 NVFP4 takes four blocks of
+16 codes with one scale per block. Both use the same calculation after forming
+the operands. Output conversion can fail independently of the response.
 
-The [reference proofs](../../security/Proofs/Constructions/PearlPlus/Matmul.lean) compare
-the arithmetic to the device definitions. The [regression cases](../../security/Proofs/Constructions/PearlPlus/MatmulChecks.lean)
-include hardware-dependent sums, short blocks and failed conversions. From
-`security/Proofs/`, run `lake build Proofs.Constructions.PearlPlus.MatmulChecks` to check
-them with the verifier and the numerical models. These dependencies stay outside Core.
+[The numerical proofs](../../security/Proofs/Constructions/PearlPlus/Matmul.lean)
+compare both outputs to the reference models. [Regression cases](../../security/Proofs/Constructions/PearlPlus/MatmulChecks.lean)
+exercise hardware-dependent sums, short blocks and failed conversions.
+Run `lake build Proofs.Constructions.PearlPlus.MatmulChecks` from `security/Proofs/`.
 
-From `experimental/`, run `bash constructions/check.sh ForcedReads PearlPlus` to build both
-libraries, audit their theorems and run both examples. Each library depends only on Core
-and [Common](Common.lean). The recursion example also imports the transfer theorem.
+The [Python reference](../../verity/protocols/accounting/compute/pouw/prover/schemes/__init__.py)
+uses the same pair for all five implemented families. Two explain why hashing comes later.
+[Pearl-KW](../../verity/protocols/accounting/compute/pouw/prover/schemes/pearl_kw.py) checks
+only the noisy product and removes noise for the application.
+[Dither](../../verity/protocols/experimental/dither/prover/pouw_scheme.py) checks segment
+words and output cells, then commits rows across the call. It has no per-tile digest.
+
+[The standalone example](PearlPlus/MatrixWords.lean) uses arithmetic modulo 2^16.
+Its layout takes complete 2 × 2 tiles, omitting any odd final row or column.
+Run `bash constructions/check.sh ForcedReads PearlPlus` from `experimental/` to audit
+both standalone libraries and exercise direct execution and recursion.
 
 ## Reading a construction
 
@@ -45,7 +48,7 @@ statement about the values, then show which instances the verifier actually chec
 |---|---|---|
 | What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
 | What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
-| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Useful.g` returns a numerical result and product words T, or fails |
+| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.forcedMatmul` returns the output and the checked product, or fails |
 | What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
@@ -108,7 +111,7 @@ The following table locates the computation and the resource claim in each libra
 
 | Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
 |---|---|---|---|---|
-| `PearlPlus` | `Useful.f`, the plain product | `Useful.g`; a tile's salted product; `Useful.correct`, exact for the toy scheme, within a bound for the deployed one (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
+| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.forcedMatmul`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
 | `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
 | `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
 | `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
