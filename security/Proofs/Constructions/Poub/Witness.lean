@@ -172,7 +172,7 @@ theorem binding_zero {n κ : ℕ} {α : Type} [Fintype α] {R : Receipts n κ α
   exact hne (shown _ (h0.trans_le (h1 _))).symm
 
 open ResourceAccounting.Remote.Sample in
-theorem opened_congr {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : Strategy κ α} {t : Fin 6}
+theorem opened_congr {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : EvidenceOf κ α} {t : Fin 6}
     {u : ℕ} {ω ω' : SampleCoins 6 κ α} (h : A ω = A ω') : (receipts p c A).opened t ω u = (receipts p c A).opened t ω' u := by
   simp only [receipts]
   revert h
@@ -182,7 +182,7 @@ theorem opened_congr {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Proto
 
 open ResourceAccounting.Remote.Sample in
 /-- An outcome that shows a row has a line in its log: a leaf is accepted under a salt, and only a line presents one. -/
-theorem shows_log {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : Strategy κ α}
+theorem shows_log {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : EvidenceOf κ α}
     {O : Fin 6 → SampleCoins 6 κ α → Finset ℕ} {t : Fin 6} {u : ℕ} {ω : SampleCoins 6 κ α} {v : Hash.Row}
     (h : (receipts p c A).Shows O t u ω v) : (A ω).log ≠ #[] := by
   intro h0
@@ -198,7 +198,7 @@ theorem shows_log {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol
   exact absurd hs (by decide)
 
 /-- **Every premise of `present_bound` holds at once, with an accepted outcome**, if the check's JSON reader can present its
-lines. In `present_bound`'s order: of the store, the run, the challenger, the binding term, the passes, and the sketch model. -/
+lines. In `present_bound`'s order: of the store, the run, the attester, the binding term, the passes, and the sketch model. -/
 theorem premises_hold (h : Accept.Presentable) : ∃ (κ : ℕ) (p : Data 2 257 0 Sector → P2Protocol.Params)
     (c : Data 2 257 0 Sector → P2Protocol.Commitment) (tail : Data 2 257 0 Sector → ℕ → ByteArray)
     (A : Joint Unit (KeysOf 4) κ 2 → P2Protocol.Evidence) (Ch : Joint Unit (KeysOf 4) κ 2 → Closes)

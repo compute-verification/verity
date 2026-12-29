@@ -364,6 +364,44 @@ theorem session_sound_of_table_accZ [Inhabited D] [Inhabited Sl] (A : Arith F K)
 /-! ## Knowledge soundness in the session -/
 
 open Classical in
+/-- **What accepting costs where the extracted table is uncommitted**: for reruns `bs` whose extracted table is
+uncommitted, `Acc`'s probability is at most `ε_c⁻` plus that of a run in which `Acc` holds and which opens a level-0
+position off the reruns' first openings. -/
+theorem session_acc_le_of_uncommittedZ [Inhabited D] [Inhabited Sl] (A : Arith F K) (hA : A.Correct)
+    (Hs : Hashes F D Sl) (T : TabZK F mPts) (pre post : List ((Fin 2 → Fin mPts → F) → Game (OutZC F D Sl)))
+    (cap₀ : Cap D) (Acc : List (OutZC F D Sl) → Prop)
+    (hAcc : ∀ outs, Acc outs → AccUpTo pre.length outs)
+    (σ : Strategy (sessAtZ pre post (tabAfterZC A Hs T cap₀))) (bs : List (List (OutZC F D Sl)))
+    (hbs : ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) :
+    expect (ind Acc) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤
+      epsSZ A Hs T pre post cap₀ σ +
+        expect (ind fun ω : List (OutZC F D Sl) => Acc ω ∧
+            ∃ p, Rewinding.Off (fun outs : List (OutZC F D Sl) =>
+              op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC))
+              (Extract.firstTable (fun outs : List (OutZC F D Sl) =>
+                op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC)) (fun _ _ => 0) bs) ω p)
+          (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ := by
+  have h := session_sound_of_table_accZ A hA Hs T pre post cap₀ Acc hAcc
+    (extractTableZ Hs T pre.length cap₀ bs) σ
+  have e1 : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
+      ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) = ind Acc := by
+    funext outs
+    simp only [ind, hbs, not_false_eq_true, and_true]
+  have e2 : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
+      ∃ p, Rewinding.Off (op₀Z Hs.H Hs.E Hs.Lf T cap₀) (rowTW _ _ (extractTableZ Hs T pre.length cap₀ bs))
+        (outs.getD pre.length dfltOutZC) p) =
+      ind fun ω : List (OutZC F D Sl) => Acc ω ∧
+        ∃ p, Rewinding.Off (fun outs : List (OutZC F D Sl) =>
+          op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC))
+          (Extract.firstTable (fun outs : List (OutZC F D Sl) =>
+            op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC)) (fun _ _ => 0) bs) ω p := by
+    funext outs
+    unfold extractTableZ
+    rw [rowTW_tabOfW]
+  rw [e1, e2] at h
+  exact h
+
+open Classical in
 /-- **Knowledge soundness of a `--zk` table in a batched session, from `k` accepted reruns.** For an event `Acc` of
 the session's outputs that implies the table and every table before it accept, with probability `ε`: `ε` times the
 probability that the table extracted from `k ≥ 1` reruns of everything after `Commit` in which `Acc` holds is
@@ -380,40 +418,12 @@ theorem session_knowledge_sound_accZ [Inhabited D] [Inhabited Sl] (A : Arith F K
         2 ^ (lvOf T.sch 0).logLen * expect (ind Acc) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ /
           (Real.exp 1 * k) +
         Real.sqrt (k * adv₀SZ A Hs T pre post cap₀ σ) := by
-  have hX : ∀ bs : List (List (OutZC F D Sl)), ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs) →
-      expect (ind Acc) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤
-        epsSZ A Hs T pre post cap₀ σ +
-          expect (ind fun ω : List (OutZC F D Sl) => Acc ω ∧
-              ∃ p, Rewinding.Off (fun outs : List (OutZC F D Sl) =>
-                op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC))
-                (Extract.firstTable (fun outs : List (OutZC F D Sl) =>
-                  op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC)) (fun _ _ => 0) bs) ω p)
-            (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ := by
-    intro bs hbs
-    have h := session_sound_of_table_accZ A hA Hs T pre post cap₀ Acc hAcc
-      (extractTableZ Hs T pre.length cap₀ bs) σ
-    have e1 : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-        ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) = ind Acc := by
-      funext outs
-      simp only [ind, hbs, not_false_eq_true, and_true]
-    have e2 : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-        ∃ p, Rewinding.Off (op₀Z Hs.H Hs.E Hs.Lf T cap₀) (rowTW _ _ (extractTableZ Hs T pre.length cap₀ bs))
-          (outs.getD pre.length dfltOutZC) p) =
-        ind fun ω : List (OutZC F D Sl) => Acc ω ∧
-          ∃ p, Rewinding.Off (fun outs : List (OutZC F D Sl) =>
-            op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC))
-            (Extract.firstTable (fun outs : List (OutZC F D Sl) =>
-              op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC)) (fun _ _ => 0) bs) ω p := by
-      funext outs
-      unfold extractTableZ
-      rw [rowTW_tabOfW]
-    rw [e1, e2] at h
-    exact h
   have hjoint := Extract.joint_acc_le (fun outs : List (OutZC F D Sl) =>
       op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC)) (fun _ _ => 0)
     (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ Acc
     (fun bs => T.Committed A (extractTableZ Hs T pre.length cap₀ bs))
-    _ (epsSZ_nonneg A Hs T pre post cap₀ σ) hX k hk
+    _ (epsSZ_nonneg A Hs T pre post cap₀ σ)
+    (session_acc_le_of_uncommittedZ A hA Hs T pre post cap₀ Acc hAcc σ) k hk
   rw [Fintype.card_fin] at hjoint
   refine hjoint.trans (le_of_eq ?_)
   rw [Nat.cast_pow, Nat.cast_ofNat]

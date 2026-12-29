@@ -109,6 +109,14 @@ theorem setupWith_ok {zk : Bool} {tg : _root_.Flock.Witness.Inputs → Tags}
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (dimensions_ok h)
   exact ⟨hr, hst, rfl⟩
 
+/-- A statement's session names its one table, the tags'. -/
+theorem setupHidden_tables {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
+    {draw partition : Option Json} {program : Option ByteArray}
+    (h : Stmt.setupHidden tags cf pf coins tables draw partition program = .ok t) :
+    t.spec.tables = #[tags.table] := by
+  show #[t.tags.table] = _
+  rw [HiddenExec.setupHidden_tags h]
+
 /-- The table `Plain.setup` returns is `Stmt.setupHidden`'s statement. -/
 theorem setupHidden_of_plain (hh : p.files.tags.hiddenOutputs = true) (hm : p.files.tags.hm96Rows = true)
     (hc : p.files.count ≤ 1) (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) :

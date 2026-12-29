@@ -60,9 +60,6 @@ theorem sampling (xs : List Nat) (nodup : xs.Nodup) (g : Nat) (k : Nat) (H : Lis
   rw [hits.count xs (fun i => decide (i ∈ H h)) fun i => by simp,List.countP_eq_length_filter]
   exact (nodup.sublist List.filter_sublist).length_le_of_subset fun i m => by simpa using (List.mem_filter.mp m).2
 
-/-- Every pair. -/
-def product {A B : Type} (xs : List A) (ys : List B) : List (A × B) := xs.flatMap fun x => ys.map (Prod.mk x)
-
 variable {Z K : Type} (V : Device Z K)
 
 open Classical in

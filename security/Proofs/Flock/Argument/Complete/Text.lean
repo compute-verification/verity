@@ -13,11 +13,10 @@ differ on every character from `0x7f` on, so this rests on the setting's names a
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument
-open FlockComplete (Tape printJ strJ hexJ)
+open FlockComplete (printJ strJ hexJ)
 open FlockComplete.JsonRT (Distinct)
 open _root_.Flock (canon)
 open Lean (Json)
-open Rounds (Message)
 open private hex4 from Base.Canon
 open private chunk roundL linkL from Proofs.Flock.Argument.Run.Record
 
@@ -125,154 +124,19 @@ theorem canon_print : ∀ {j : Json}, PrintableJson j → canon j = .ok (printJ 
     show _root_.Flock.canonStr p.1 ++ ":" ++ printJ p.2 = _
     rw [canonStr_print (hk p.1 p.2 (hget p hp'))]
 
-theorem printable_append {a b : String} (ha : Printable a) (hb : Printable b) : Printable (a ++ b) := by
-  intro c hc
-  rw [String.toList_append, List.mem_append] at hc
-  exact hc.elim (ha c) (hb c)
+theorem printable_append {a b : String} (ha : Printable a) (hb : Printable b) : Printable (a ++ b) :=
+  FlockComplete.JsonRT.Ascii.all_append ha hb
 
 theorem printable_lit {a : String} (h : (a.toList.all fun c => decide (0x20 ≤ c.toNat ∧ c.toNat < 0x7f)) = true) :
-    Printable a := fun c hc => by simpa using List.all_eq_true.1 h c hc
+    Printable a :=
+  FlockComplete.JsonRT.Ascii.all_list (P := fun c => 0x20 ≤ c.toNat ∧ c.toNat < 0x7f) (fun _ => And.intro) h
 
-theorem printable_nat (n : ℕ) : Printable (toString n) := by
-  intro c hc
-  have hd := Nat.isDigit_of_mem_toDigits (b := 10) (n := n) (by decide) (by decide)
-    (by simpa [toString, Nat.repr] using hc)
-  simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq, UInt32.le_iff_toNat_le] at hd
-  obtain ⟨h1, h2⟩ := hd
-  have e1 : '0'.val.toNat = 48 := rfl
-  have e2 : '9'.val.toNat = 57 := rfl
-  have hv : c.val.toNat = c.toNat := rfl
-  constructor <;> omega
-
-theorem printable_int (m : ℤ) : Printable (toString m) := by
-  cases m with
-  | ofNat n => simpa [toString, Int.repr] using printable_nat n
-  | negSucc n =>
-    show Printable ("-" ++ toString (n + 1))
-    exact printable_append (printable_lit (by decide)) (printable_nat _)
-
-theorem ofNat_ge {n : ℕ} (h : 0x20 ≤ n) (h' : n < 0x7f) : 0x20 ≤ (Char.ofNat n).toNat := by
-  have hv : n.isValidChar := Or.inl (by omega)
-  rw [Char.ofNat, dite_eq_left_of_eq_true (eq_true hv)]
-  simp [Char.ofNatAux, Char.toNat]
-  omega
-
-theorem hex4_ge (n : ℕ) : ∀ c ∈ (hex4 n).toList, 0x20 ≤ c.toNat := by
-  unfold hex4
-  intro c hc
-  simp only [String.toList_ofList, List.mem_cons, List.not_mem_nil, or_false] at hc
-  have hx : ∀ k, n >>> (4 * k) % 16 < 16 := fun _ => Nat.mod_lt _ (by decide)
-  rcases hc with rfl | rfl | rfl | rfl
-  all_goals (split <;> apply ofNat_ge <;> have := hx 0 <;> have := hx 1 <;> have := hx 2 <;> have := hx 3 <;> omega)
-
-theorem escU_ge (n : ℕ) : ∀ c ∈ (_root_.Flock.escU n).toList, 0x20 ≤ c.toNat := by
-  have hu : ∀ c ∈ "\\u".toList, 0x20 ≤ c.toNat := fun c hc => (printable_lit (by decide) c hc).1
-  unfold _root_.Flock.escU
-  intro c hc
-  split at hc
-  · rw [String.toList_append, List.mem_append] at hc
-    exact hc.elim (hu c) (hex4_ge _ c)
-  · simp only [String.toList_append, List.mem_append] at hc
-    rcases hc with ((hc | hc) | hc) | hc
-    exacts [hu c hc, hex4_ge _ c hc, hu c hc, hex4_ge _ c hc]
-
-theorem esc_ge (c : Char) : ∀ x ∈ FlockComplete.JsonRT.Ascii.esc c, 0x20 ≤ x.toNat := by
-  have hl : ∀ l : List Char, (l.all fun x => decide (0x20 ≤ x.toNat)) = true → ∀ x ∈ l, 0x20 ≤ x.toNat :=
-    fun l h x hx => by simpa using List.all_eq_true.1 h x hx
-  unfold FlockComplete.JsonRT.Ascii.esc
-  split
-  any_goals exact hl _ rfl
-  split
-  · exact hl _ rfl
-  split
-  · exact hl _ rfl
-  split
-  · exact escU_ge _
-  · rename_i h
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Nat.not_lt] at h
-    simp only [List.mem_singleton]
-    rintro x rfl
-    exact h.1
-
-theorem canonStr_ge (x : String) : ∀ c ∈ (_root_.Flock.canonStr x).toList, 0x20 ≤ c.toNat := by
-  intro c hc
-  rw [FlockComplete.JsonRT.Ascii.canonStr_toList] at hc
-  simp only [List.mem_cons, List.mem_append, List.mem_flatMap] at hc
-  rcases hc with (rfl | ⟨d, -, hd⟩) | (rfl | hc)
-  · decide
-  · exact esc_ge d c hd
-  · decide
-  · simp at hc
-
-theorem intercalate_ge {sep : String} (hs : ∀ c ∈ sep.toList, 0x20 ≤ c.toNat) {l : List String}
-    (h : ∀ x ∈ l, ∀ c ∈ x.toList, 0x20 ≤ c.toNat) : ∀ c ∈ (sep.intercalate l).toList, 0x20 ≤ c.toNat := by
-  intro c hc
-  rw [String.toList_intercalate] at hc
-  rcases FlockComplete.JsonRT.Ascii.mem_intercalate _ _ _ hc with hc | ⟨x, hx, hc⟩
-  · exact hs c hc
-  · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    exact h y hy c hc
-
-/-- `canon` writes no control character. -/
-theorem canon_ge : ∀ (k : ℕ) (j : Json) {x : String}, sizeOf j < k → canon j = .ok x →
-    ∀ c ∈ x.toList, 0x20 ≤ c.toNat
-  | 0, _, _, h, _ => absurd h (Nat.not_lt_zero _)
-  | k + 1, j, x, hk, h => by
-    have lit : ∀ {a : String}, (a.toList.all fun c => decide (0x20 ≤ c.toNat ∧ c.toNat < 0x7f)) = true →
-        ∀ c ∈ a.toList, 0x20 ≤ c.toNat := fun h c hc => (printable_lit h c hc).1
-    have app : ∀ {a b : String}, (∀ c ∈ a.toList, 0x20 ≤ c.toNat) → (∀ c ∈ b.toList, 0x20 ≤ c.toNat) →
-        ∀ c ∈ (a ++ b).toList, 0x20 ≤ c.toNat := fun ha hb c hc => by
-      rw [String.toList_append, List.mem_append] at hc
-      exact hc.elim (ha c) (hb c)
-    match j, h with
-    | .null, h => rw [canon] at h; cases h; exact lit rfl
-    | .bool b, h => rw [canon] at h; cases h; cases b <;> exact lit rfl
-    | .num n, h =>
-      rw [canon] at h
-      split at h
-      · cases h; exact fun c hc => (printable_int _ c hc).1
-      · cases h
-    | .str t, h => rw [canon] at h; cases h; exact canonStr_ge t
-    | .arr a, h =>
-      rw [canon] at h
-      cases hp : a.attach.mapM (fun x => canon x.1) with
-      | error e => rw [hp] at h; cases h
-      | ok parts =>
-        rw [hp] at h
-        simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-        subst h
-        refine app (app (lit rfl) (intercalate_ge (lit rfl) ?_)) (lit rfl)
-        intro y hy
-        obtain ⟨z, -, hz⟩ := FlockComplete.JsonRT.Ascii.array_mem_of_mapM_ok hp y (Array.mem_toList_iff.1 hy)
-        have hlt := Array.sizeOf_lt_of_mem z.2
-        simp only [Json.arr.sizeOf_spec] at hk
-        exact canon_ge k z.1 (by omega) hz
-    | .obj m, h =>
-      rw [canon] at h
-      cases hp : m.toArray.attach.mapM
-          (fun p => do pure (p.1.1, ← canon p.1.2) : _ → _root_.Flock.V (String × String)) with
-      | error e => rw [hp] at h; cases h
-      | ok vals =>
-        rw [hp] at h
-        simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-        subst h
-        refine app (app (lit rfl) (intercalate_ge (lit rfl) ?_)) (lit rfl)
-        intro y hy
-        obtain ⟨kv, hkv, rfl⟩ := List.mem_map.1 hy
-        obtain ⟨p, -, hpv⟩ := FlockComplete.JsonRT.Ascii.array_mem_of_mapM_ok hp kv
-          ((Spot.Sampling.SampleExec.mem_qsort _ _ _).1 (Array.mem_toList_iff.1 hkv))
-        cases hc : canon p.1.2 with
-        | error e => rw [hc] at hpv; cases hpv
-        | ok v =>
-          rw [hc] at hpv
-          simp only [bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hpv
-          subst hpv
-          have hlt := _root_.Flock.sizeOf_lt_of_mem_toArray p.2
-          exact app (app (canonStr_ge _) (lit rfl)) (canon_ge k p.1.2 (by omega) hc)
+theorem printable_nat (n : ℕ) : Printable (toString n) :=
+  FlockComplete.JsonRT.Ascii.nat_all (P := fun c => 0x20 ≤ c.toNat ∧ c.toNat < 0x7f) (fun _ => And.intro) n
 
 /-- `canon`'s text is printable ASCII. -/
-theorem canon_printable {j : Json} {x : String} (h : canon j = .ok x) : Printable x := fun c hc =>
-  ⟨canon_ge _ j (Nat.lt_succ_self _) h c hc, FlockComplete.JsonRT.canon_ascii j h c hc⟩
+theorem canon_printable {j : Json} {x : String} (h : canon j = .ok x) : Printable x :=
+  FlockComplete.JsonRT.canon_all (P := fun c => 0x20 ≤ c.toNat ∧ c.toNat < 0x7f) (fun _ => And.intro) j h
 
 theorem printable_hexJ (b : ByteArray) : PrintableJson (hexJ b) := by
   refine .str fun c hc => ?_
@@ -405,12 +269,6 @@ theorem record_check {m files : Array ByteArray} {text : String} (h : record s m
   rw [canon_print hp] at h
   obtain rfl := Except.ok.inj h
   exact FlockComplete.check_printJ hp.good
-
-omit B V in
-/-- The honest record is in its canonical text. -/
-theorem record_canonical (B : Built s t) (V : Served s) :
-    ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (first : Message), first.length = 8 * 320 - 1 → ∀ (ω : Live s)
-      (text : String), honestRecord s t w ρ ω first = .ok text → _root_.Flock.RecordText.check text = .ok () := fun _ _ _ _ _ _ _ h => record_check B.stated V.written h
 
 end
 

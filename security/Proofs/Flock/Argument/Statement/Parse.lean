@@ -481,61 +481,6 @@ theorem layout_of_setupHidden (ht : tags.typed = false) (hi : tags.isTmpl = fals
   Hidden.hidden_layout ht h (Hidden.unpinned_of_v1
     (HiddenExec.parse_untyped ht (HiddenExec.setupHidden_parseC hi h)).2 fun p hp => (hv1 p hp).1)
 
-/-- A row of the first version holds sixteen bits a word. -/
-theorem rowPorts_bits {mj : Lean.Json} {typed : Bool} {ports : Array Port}
-    (h : HmRow.rowPorts mj typed = .ok ports) : ∀ p ∈ ports.toList, p.v2 = false → p.bits = 16 * p.words := by
-  unfold HmRow.rowPorts at h
-  extract_lets (config := { underBinder := false, onlyGivenNames := true }) v2 one at h
-  obtain ⟨s, -, h⟩ := except_bind_ok h
-  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp0 at h
-  replace h := ite_throw_ok h
-  simp (config := { zeta := false }) only [jp0] at h
-  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp1 at h
-  replace h := ite_throw_ok h
-  simp (config := { zeta := false }) only [jp1] at h
-  obtain ⟨listedPorts, -, h⟩ := except_bind_ok h
-  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp2 at h
-  obtain ⟨lengths, h⟩ : ∃ l, jp2 l = .ok ports := by
-    split at h
-    · obtain ⟨s, -, h⟩ := except_bind_ok h
-      extract_lets (config := { underBinder := false, onlyGivenNames := true }) jpv at h
-      replace h := ite_throw_ok h
-      simp (config := { zeta := false }) only [jpv] at h
-      obtain ⟨l, -, h⟩ := except_bind_ok h
-      exact ⟨l, h⟩
-    · exact ⟨_, h⟩
-  simp (config := { zeta := false }) only [jp2] at h
-  obtain ⟨ports', hmap, h⟩ := except_bind_ok h
-  obtain ⟨listed, -, h⟩ := except_bind_ok h
-  extract_lets (config := { underBinder := false, onlyGivenNames := true }) bad jp3 at h
-  replace h := ite_throw_ok h
-  simp (config := { zeta := false }) only [jp3] at h
-  obtain ⟨u, -, h⟩ := except_bind_ok h
-  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jp4 at h
-  replace h := ite_throw_ok h
-  simp (config := { zeta := false }) only [jp4] at h
-  cases h
-  intro p hp hv
-  obtain ⟨i, -, hf⟩ := array_mapM_ok hmap p hp
-  obtain ⟨a, -, hf⟩ := except_bind_ok hf
-  extract_lets (config := { underBinder := false, onlyGivenNames := true }) jpa at hf
-  replace hf := ite_throw_ok hf
-  simp (config := { zeta := false }) only [jpa] at hf
-  obtain ⟨name, -, hf⟩ := except_bind_ok hf
-  obtain ⟨words, -, hf⟩ := except_bind_ok hf
-  obtain ⟨comps, -, hf⟩ := except_bind_ok hf
-  split at hf
-  · extract_lets (config := { underBinder := false, onlyGivenNames := true }) jpn at hf
-    obtain ⟨-, hf⟩ := ite_then_throw hf
-    simp (config := { zeta := false }) only [jpn] at hf
-    cases hf
-    rfl
-  · extract_lets (config := { underBinder := false, onlyGivenNames := true }) want jpw at hf
-    replace hf := ite_throw_ok hf
-    simp (config := { zeta := false }) only [jpw] at hf
-    cases hf
-    cases hv
-
 /-- What the executable accepted of one table: `Stmt.setupHidden` returned `st` at untyped, flat tags and `table`
 returned `t` on it. -/
 structure TableAccepted (tags : Tags) (cf pf : ByteArray) (coins : Flock.Coins)
@@ -552,6 +497,6 @@ theorem TableAccepted.v1 {t : Table} (a : TableAccepted tags cf pf coins tables 
   have hv := (parsed_of_setupHidden a.untyped a.setup a.table).2.v1 p hp
   obtain ⟨⟨mj, typed, hrp⟩, -⟩ := Hidden.parse_rowPorts
     (HiddenExec.parse_untyped a.untyped (HiddenExec.setupHidden_parseC a.flat a.setup)).1
-  exact ⟨hv, rowPorts_bits hrp p hp hv⟩
+  exact ⟨hv, (rowPorts_v1_bits hrp p hp hv).2⟩
 
 end FlockArgument

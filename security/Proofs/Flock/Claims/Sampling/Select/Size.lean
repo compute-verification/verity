@@ -14,13 +14,8 @@ open FlockSoundness Spot.Sampling
 
 /-- `subset k n` samples `k` units when it samples. -/
 theorem subset_size {k n : ℕ} {src : ByteArray} {D : Array ℕ} (h : Flock.Draw.subset k n src = some D) :
-    D.size = k := by
-  rw [SampleExec.subset_eq] at h
-  cases hl : SampleExec.loopSw n src (List.range' 0 k) ∅ 0 with
-  | none => rw [hl] at h; exact absurd h (by simp)
-  | some sw =>
-    rw [hl, Option.map_some, Option.some.injEq] at h
-    rw [← h, Verity.QSort.size_qsort, Array.size_map, Array.size_range]
+    D.size = k :=
+  Flock.Bridge.subset_size h
 
 theorem sum_range'_getElem! {α : Type} [Inhabited α] (St : Array α) (f : α → ℕ) :
     ((List.range' 0 St.size).map fun i => f St[i]!).sum = (St.toList.map f).sum := by

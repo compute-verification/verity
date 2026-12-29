@@ -14,9 +14,9 @@ namespace Verity.Constructions.Poub.Library
 
 open _root_.Constructions _root_.Constructions.Common _root_.Constructions.PoUB Rounds Rounds.Execution
 
-/-- A program as a strategy of the library's graph: the next message's words from the words of the messages so far. -/
+/-- A program as a prover of the library's graph: the next message's words from the words of the messages so far. -/
 def playing (S : Scheme) (f : List (List ℕ) → Option (List ℕ)) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (f (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))
+  answering (widthAt S) f
 
 theorem enc_length (w : ℕ) (ws : List ℕ) : (enc w ws).length = ws.length * w := by
   induction ws with
@@ -155,7 +155,7 @@ theorem said_program (h : Tells S D f ω E) : ∀ m ≤ 4 * D.windows + 2,
           ((logAt S D (playing S f) ω m).length + 1)) (some ([] :: (List.range m).map fun i => enc (widthAt S i) ((E i).getD [])))).run
           (logAt S D (playing S f) ω m)).1 = (E m).map (enc (widthAt S m)) := by
         rw [← hE, ← dc]
-        simp [StateT.run, record_fst, Kind.action, playing]
+        simp [StateT.run, record_fst, Kind.action, playing, answering_last, inWords]
       rw [this]
       unfold sends
       cases he : E m with

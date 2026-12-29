@@ -7,7 +7,7 @@ import evidence.Proofs.Reference.Interact
 # Core's run of the Flock rounds is a play of the live table
 
 `Live s` holds the coins of one run after the verifier's first message, which is a parameter. `strategy` is any prover
-as a strategy of the deployed game `liveTable`, and `accepts_out` says that an accepted run is its play at the same
+as a strategy of the deployed game `liveTable`, and `acceptsWith_out` says that an accepted run is its play at the same
 coins.
 -/
 
@@ -488,15 +488,6 @@ theorem acceptsWith_out (o : Verity.Flock.Argument.Ops) (hp : s.schedule.points 
   refine ⟨h, messages, arrived, ok, ran_out dg w hp hw ran fun i hi => ?_⟩
   obtain ⟨x, hx, -⟩ := mapM_get arrived i (by simpa using hi)
   exact ⟨x, by simpa using hx⟩
-
-/-- `acceptsWith_out` at Flock. -/
-theorem accepts_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts)
-    (hacc : accepts s prover first ω) :
-    ∃ (h : History) (messages : List Message),
-      (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
-      (decision s messages).isOk = true ∧
-      Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) :=
-  acceptsWith_out dg w Verity.Flock.Plain.ops hp hw hacc
 
 end Accepted
 

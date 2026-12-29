@@ -1,11 +1,12 @@
 import Proofs.Flock.Argument.Complete.Decodes
 import Proofs.Flock.Argument.Complete.Replay
+import Proofs.Flock.Argument.Complete.Sample
 
 /-!
 # The verifier's accept of the honest run
 
 `kernel_accepts`: `Flock.verify` accepts the honest record and proof files wherever no zerocheck outer coin is one.
-`verifyWith_of` gives a mode's verifier's accept from its four steps.
+`verifyWith_served`: a mode's verifier accepts a record written at a setting it serves where its check does.
 -/
 
 namespace FlockArgument
@@ -117,21 +118,6 @@ def afterWith (zk : Bool) (tags : _root_.Flock.Witness.Inputs → _root_.Flock.T
     i.program parsed ks (i.program.map _root_.Flock.ProvedScope.programDigest) record (files ks i) zk i.publicFile
     i.count (some (.tree (_root_.Flock.Zk.coinSpec #[i.tags.table])))
 
-/-- The refusals after `Flock.verify` pass on a record in its canonical text, for a setting that is `Served`. -/
-theorem after_accepts (B : Built s t) (V : Served s) {text : String}
-    (hc : _root_.Flock.RecordText.check text = .ok ()) :
-    afterWith false (fun i => i.tags) (fun _ _ => pure ()) s.profile s.sample t text = .ok () := by
-  have hsize : _root_.Flock.ProvedScope.sizesOk false #[(_root_.Flock.Setup.ofCircuit t).m] = .ok () := by
-    have h22 : ¬ t.m < 22 := Nat.not_lt.2 B.size.1
-    simp [_root_.Flock.ProvedScope.sizesOk, _root_.Flock.ProvedScope.mMin, _root_.Flock.Setup.ofCircuit, h22]
-  have hform : _root_.Flock.ProvedScope.servedForm s.profile.files.tags
-      (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) = .ok () := by
-    simp [_root_.Flock.ProvedScope.servedForm, V.version, _root_.Flock.ProvedScope.coinsWhy]
-  unfold afterWith _root_.Flock.Refusals.after
-  dsimp only
-  rw [V.scope, hsize, V.held, V.bound, hc, hform]
-  rfl
-
 /-- A mode's verifier accepts when its four steps do: the sample comparison, the setup, the mode's check and the
 refusals after it. -/
 theorem verifyWith_of {zk : Bool} {tags : _root_.Flock.Witness.Inputs → _root_.Flock.Tags}
@@ -148,5 +134,37 @@ theorem verifyWith_of {zk : Bool} {tags : _root_.Flock.Witness.Inputs → _root_
   simp only [hs, bind, Except.bind, pure, Except.pure]
   rw [ite_eq_left hD, hK]
   exact hR
+
+/-- **A mode's verifier accepts a record written at a setting it serves** where its check accepts the setup's statement,
+of at least the size its claims cover. `hfiles` and `hform` are the two refusals only the masked mode makes. -/
+theorem verifyWith_served {zk : Bool} {tags : _root_.Flock.Witness.Inputs → _root_.Flock.Tags}
+    {check : _root_.Flock.SessionSpec → Array _root_.Flock.Setup → String → Array ByteArray → V Unit}
+    {files : V _root_.Flock.Circuit → _root_.Flock.Witness.Inputs → V Unit}
+    {setup : Plain.Profile → Lean.Json → V (_root_.Flock.SessionSpec × _root_.Flock.Stmt)}
+    (B : Stated (tags s.profile.files) s t) (V : ServedAt (tags s.profile.files) zk s)
+    (hver : _root_.Flock.ProvedScope.versionWhy s.profile.files.tags = none)
+    (hm : _root_.Flock.ProvedScope.mMin zk ≤ t.m) (hs : setup s.profile s.sample = .ok (s.spec, t))
+    (hfiles : files (_root_.Flock.ProvedScope.circuitOf (tags s.profile.files) s.profile.files.circuitFile
+      s.profile.files.tables) s.profile.files = .ok ())
+    (hform : zk = true → _root_.Flock.KsScope.checkOf (_root_.Flock.ProvedScope.circuitOf (tags s.profile.files)
+      s.profile.files.circuitFile s.profile.files.tables) (tags s.profile.files) s.profile.files.publicFile
+      s.profile.files.count (some (_root_.Flock.norm s.sample)) = .ok ())
+    {m proofs : Array ByteArray} {text : String} (hrec : record s m proofs = .ok text)
+    (hK : check s.spec #[_root_.Flock.Setup.ofCircuit t] text proofs = .ok ()) :
+    Plain.verifyWith zk tags check files s.profile s.sample text proofs setup = .ok () := by
+  refine verifyWith_of (record_sample B hrec) hs hK ?_
+  have hsize : _root_.Flock.ProvedScope.sizesOk zk #[(_root_.Flock.Setup.ofCircuit t).m] = .ok () := by
+    simp [_root_.Flock.ProvedScope.sizesOk, _root_.Flock.Setup.ofCircuit, Nat.not_lt.2 hm]
+  have hserved : _root_.Flock.ProvedScope.servedForm s.profile.files.tags
+      (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) = .ok () := by
+    simp [_root_.Flock.ProvedScope.servedForm, hver, _root_.Flock.ProvedScope.coinsWhy]
+  unfold afterWith _root_.Flock.Refusals.after
+  dsimp only
+  rw [B.tags.hidden]
+  simp only [↓reduceIte]
+  rw [V.scope, hsize, V.held, V.bound, record_check B V.written hrec, hfiles, hserved]
+  cases zk
+  · rfl
+  · rw [hform rfl]; rfl
 
 end FlockArgument
