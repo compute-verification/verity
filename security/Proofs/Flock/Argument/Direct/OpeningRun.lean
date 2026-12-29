@@ -1,0 +1,442 @@
+import Proofs.Flock.Argument.Direct.Mirror
+import evidence.Constructions.Flock.Prover.OpenAccepts
+import evidence.Constructions.Flock.Prover.OpenMasked
+
+/-!
+# The verifier's opening reads what the honest prover sent
+
+`Paired y p s st v s' st'`: the prover went from `s` to `s'` only adding to what it sends, and wherever the proof `p`
+holds what it sent, the verifier's opening step `y`, from a state `st` whose counters are `s`'s lists' lengths, mirrors
+the prover's transcript and returns `v` at `st'`, whose counters are `s'`'s. Each step of the prover's opening is
+paired with the verifier's: a lane round (`lane_paired`), an out-of-domain sample (`sampled_paired`), a level's
+queries and their batch, and so each level (`level_paired`), and the opening from level 0's front (`openFrom_paired`).
+-/
+
+set_option autoImplicit false
+
+namespace FlockArgument.Direct
+
+open Flock Transcript
+open Verity.Local (steps)
+open Verity.Flock.Argument
+open Verity.Flock.Argument.Prover (Sent OM Front Standing)
+
+section Kept
+
+/-- What the prover keeps that the proof carries: its lists, the levels' caps, and the levels' openings. -/
+abbrev Kept := Sent × Array (Array ByteArray) × Array LevelProof
+
+/-- `k` keeps a prefix of each of `k'`'s lists. -/
+def Grows (k k' : Kept) : Prop :=
+  k.1.messages.toList <+: k'.1.messages.toList ∧ k.1.oods.toList <+: k'.1.oods.toList ∧
+    k.1.queryNonces.toList <+: k'.1.queryNonces.toList ∧
+    k.1.consistencyNonces.toList <+: k'.1.consistencyNonces.toList ∧
+    k.1.claimNonces.toList <+: k'.1.claimNonces.toList ∧ k.2.1.toList <+: k'.2.1.toList ∧
+    k.2.2.toList <+: k'.2.2.toList
+
+/-- The proof `p` carries each list `k` keeps. -/
+def Ahead (p : LigeritoProof) (k : Kept) : Prop :=
+  k.1.messages.toList <+: p.messages.toList ∧ k.1.oods.toList <+: p.oodValues.toList ∧
+    k.1.queryNonces.toList <+: p.queryNonces.toList ∧
+    k.1.consistencyNonces.toList <+: p.consistencyNonces.toList ∧
+    k.1.claimNonces.toList <+: p.claimNonces.toList ∧ k.2.1.toList <+: p.recursiveCaps.toList ∧
+    k.2.2.toList <+: p.initialProof :: p.recursiveProofs.toList
+
+/-- The verifier's counters are the lengths of the lists sent. -/
+def Counted (st : LState) (s : Sent) : Prop :=
+  st.msg = s.messages.size ∧ st.ood = s.oods.size ∧ st.qn = s.queryNonces.size ∧
+    st.cn = s.consistencyNonces.size ∧ st.cbn = s.claimNonces.size
+
+theorem Grows.refl (k : Kept) : Grows k k :=
+  ⟨List.prefix_refl _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _,
+    List.prefix_refl _, List.prefix_refl _⟩
+
+theorem Grows.trans {k k' k'' : Kept} (h : Grows k k') (h' : Grows k' k'') : Grows k k'' :=
+  ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, h.2.2.1.trans h'.2.2.1, h.2.2.2.1.trans h'.2.2.2.1,
+    h.2.2.2.2.1.trans h'.2.2.2.2.1, h.2.2.2.2.2.1.trans h'.2.2.2.2.2.1, h.2.2.2.2.2.2.trans h'.2.2.2.2.2.2⟩
+
+theorem Ahead.back {p : LigeritoProof} {k k' : Kept} (h : Ahead p k') (g : Grows k k') : Ahead p k :=
+  ⟨g.1.trans h.1, g.2.1.trans h.2.1, g.2.2.1.trans h.2.2.1, g.2.2.2.1.trans h.2.2.2.1,
+    g.2.2.2.2.1.trans h.2.2.2.2.1, g.2.2.2.2.2.1.trans h.2.2.2.2.2.1, g.2.2.2.2.2.2.trans h.2.2.2.2.2.2⟩
+
+/-- **A step of the verifier's opening, paired with the prover's.** -/
+def Paired {α : Type} (y : LM α) (p : LigeritoProof) (k : Kept) (st : LState) (v : α) (k' : Kept) (st' : LState) :
+    Prop :=
+  Grows k k' ∧ (Ahead p k' → Counted st k.1 → Counted st' k'.1 ∧
+    Mirrors (y.run st) k.1.transcript (v, st') k'.1.transcript)
+
+variable {α β : Type} {p : LigeritoProof}
+
+theorem Paired.pure (v : α) (k : Kept) (st : LState) : Paired (Pure.pure v) p k st v k st :=
+  ⟨Grows.refl k, fun _ hc => ⟨hc, Mirrors.pure _ _⟩⟩
+
+theorem Paired.bind {y : LM α} {g : α → LM β} {k k₁ k₂ : Kept} {st st₁ st₂ : LState} {a : α} {b : β}
+    (h₁ : Paired y p k st a k₁ st₁) (h₂ : Paired (g a) p k₁ st₁ b k₂ st₂) : Paired (y >>= g) p k st b k₂ st₂ := by
+  refine ⟨h₁.1.trans h₂.1, fun ha hc => ?_⟩
+  obtain ⟨hc₁, m₁⟩ := h₁.2 (ha.back h₂.1) hc
+  obtain ⟨hc₂, m₂⟩ := h₂.2 ha hc₁
+  refine ⟨hc₂, ?_⟩
+  rw [StateT.run_bind]
+  exact m₁.bind m₂
+
+theorem Paired.map {y : LM α} {f : α → β} {k k' : Kept} {st st' : LState} {a : α} (h : Paired y p k st a k' st') :
+    Paired (f <$> y) p k st (f a) k' st' := by
+  rw [map_eq_pure_bind]
+  exact h.bind (Paired.pure _ _ _)
+
+/-- A verifier step on its own state, which keeps its counters. -/
+theorem Paired.modify (f : LState → LState) (k : Kept) (st : LState) (hf : ∀ s : Sent, Counted st s → Counted (f st) s) :
+    Paired (modify f : LM Unit) p k st () k (f st) :=
+  ⟨Grows.refl k, fun _ hc => ⟨hf _ hc, fun hs => ⟨List.prefix_refl _, hs, fun _ _ => rfl⟩⟩⟩
+
+/-- A step of the verifier on its transcript alone. -/
+theorem Paired.lift {y : TM α} {k : Kept} {st : LState} {v : α} {t : Transcript} (h : Mirrors y k.1.transcript v t) :
+    Paired (Flock.lift y) p k st v ({ k.1 with transcript := t }, k.2) st :=
+  ⟨⟨List.prefix_refl _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _,
+    List.prefix_refl _, List.prefix_refl _⟩, fun _ hc => ⟨hc, by
+      intro hs
+      obtain ⟨p₁, s₁, r₁⟩ := h hs
+      exact ⟨p₁, s₁, fun R hR => by
+        show (do let a ← y (view R k.1.transcript); Pure.pure ((a.1, st), a.2)) = _
+        rw [r₁ R hR]
+        rfl⟩⟩⟩
+
+end Kept
+
+section Acts
+
+open Verity.Flock.Argument.Prover (act put draw sendMessage sendValue sendCap queryNonce consistencyNonce claimNonce)
+
+variable {C : Type} (ch : Prover.Channel C) {α β : Type}
+
+/-- A peeled bind of the opening's prover. -/
+theorem go_bind_ok' {x : OM C α} {f : α → OM C β} {s : Sent × C} {out : (β × Sent) × C}
+    (h : Prover.go (x >>= f) s = .ok out) : ∃ r, Prover.go x s = .ok r ∧ Prover.go (f r.1.1) (Prover.after_ r) = .ok out := by
+  rw [Prover.go_bind] at h
+  cases e : Prover.go x s with
+  | error _ => rw [e] at h; cases h
+  | ok r => rw [e] at h; exact ⟨r, rfl, h⟩
+
+theorem go_pure_ok' {a a' : α} {s : Sent × C} {s' : Sent} {c : C} (h : Prover.go (pure a : OM C α) s = .ok ((a', s'), c)) :
+    a' = a ∧ s' = s.1 ∧ c = s.2 := by
+  cases h
+  exact ⟨rfl, rfl, rfl⟩
+
+theorem go_act (x : Prover.PM C α) (s : Sent) (c : C) :
+    Prover.go (act x) (s, c) = Prover.go x (s.transcript, c) >>= fun r => pure ((r.1.1, { s with transcript := r.1.2 }), r.2) := by
+  simp only [Prover.go, act, StateT.run, bind, StateT.bind, pure, StateT.pure, Except.pure]
+
+theorem go_act_ok {x : Prover.PM C α} {s s' : Sent} {c c' : C} {v : α} (h : Prover.go (act x) (s, c) = .ok ((v, s'), c')) :
+    ∃ t, s' = { s with transcript := t } ∧ Prover.go x (s.transcript, c) = .ok ((v, t), c') := by
+  rw [go_act] at h
+  cases e : Prover.go x (s.transcript, c) with
+  | error _ => rw [e] at h; cases h
+  | ok r => rw [e] at h; cases h; exact ⟨_, rfl, rfl⟩
+
+/-- **A send on the transcript alone**: an absorb the prover makes is the verifier's own. -/
+theorem put_mirror {x : TM Unit} (f : ByteArray → ByteArray) (hx : ∀ u : Transcript, x u = .ok ((), { u with pending := f u.pending }))
+    {s s' : Sent} {c c' : C} {v : Unit} (h : Prover.go (put x : OM C Unit) (s, c) = .ok ((v, s'), c')) :
+    ∃ t, s' = { s with transcript := t } ∧ Mirrors x s.transcript () t ∧ c' = c := by
+  obtain ⟨t, rfl, h₁⟩ := go_act_ok h
+  have e : Prover.go (liftTM x : Prover.PM C Unit) (s.transcript, c) =
+      .ok (((), { s.transcript with pending := f s.transcript.pending }), c) := by
+    show (x s.transcript >>= fun a => pure (a, c)) = _
+    rw [hx]
+    rfl
+  rw [e] at h₁
+  cases h₁
+  exact ⟨_, rfl, fun hs => ⟨List.prefix_refl _, hs, fun R _ => hx _⟩, rfl⟩
+
+/-- **A draw**: the round the prover records is the one the verifier's squeeze reads. -/
+theorem draw_mirror (kind : UInt8) (n : Nat) {s s' : Sent} {c c' : C} {v : Array F128}
+    (h : Prover.go (draw ch kind n) (s, c) = .ok ((v, s'), c')) :
+    ∃ t, s' = { s with transcript := t } ∧ Mirrors (Transcript.squeeze kind n) s.transcript v t ∧ v.size = n := by
+  obtain ⟨t, rfl, h₁⟩ := go_act_ok h
+  exact ⟨t, rfl, mirror_squeeze ch kind n h₁, squeeze_size ch kind n h₁⟩
+
+end Acts
+
+section Steps
+
+open Verity.Flock.Argument.Prover (act put draw sendMessage sendValue sendCap queryNonce consistencyNonce claimNonce)
+
+variable {C : Type} (ch : Prover.Channel C) {α β : Type} {p : LigeritoProof}
+
+/-- A verifier step whose run, where the proof carries what was sent, is a transcript action paired with the prover's. -/
+theorem Paired.ofRun {y : LM α} {z : TM α} {k k' : Kept} {st st' : LState} {v : α} (hg : Grows k k')
+    (hc : Counted st k.1 → Counted st' k'.1) (hz : Mirrors z k.1.transcript v k'.1.transcript)
+    (hrun : Ahead p k' → Counted st k.1 → y.run st = (fun a => (a, st')) <$> z) : Paired y p k st v k' st' :=
+  ⟨hg, fun ha hcn => ⟨hc hcn, by rw [hrun ha hcn]; exact hz.map⟩⟩
+
+theorem push_prefix_get {γ : Type} {a : Array γ} {x : γ} {l : List γ} (h : (a.push x).toList <+: l) : l[a.size]? = some x := by
+  obtain ⟨t, rfl⟩ := h
+  simp
+
+theorem prefix_push {γ : Type} (a : Array γ) (x : γ) : a.toList <+: (a.push x).toList := by
+  simp [List.prefix_append]
+
+/-- **A message**, sent and read. -/
+theorem message_paired {m : F256 × F256} {s s' : Sent} {c c' : C} {v : Unit} (K : Array (Array ByteArray) × Array LevelProof)
+    (st : LState) (h : Prover.go (sendMessage m : OM C Unit) (s, c) = .ok ((v, s'), c')) :
+    Paired (nextMsg p) p (s, K) st m (s', K) { st with msg := st.msg + 1 } ∧
+      s'.messages = s.messages.push m ∧ s'.oods = s.oods ∧ s'.queryNonces = s.queryNonces ∧
+      s'.consistencyNonces = s.consistencyNonces ∧ s'.claimNonces = s.claimNonces ∧ c' = c := by
+  unfold sendMessage at h
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  have e₁ : r₁ = (((), { s with messages := s.messages.push m }), c) := by cases h₁; rfl
+  subst e₁
+  obtain ⟨⟨⟨v₂, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+  obtain ⟨t₁, rfl, m₁, rfl⟩ := put_mirror (fun q => (#[m.1.c0, m.1.c1] : Array F128).foldl F128.pushBytes (q ++ header 3 2 2))
+    (fun _ => rfl) h₂
+  obtain ⟨t₂, rfl, m₂, rfl⟩ := put_mirror (fun q => (#[m.2.c0, m.2.c1] : Array F128).foldl F128.pushBytes (q ++ header 3 2 2))
+    (fun _ => rfl) h
+  have hs' : ({ { { s with messages := s.messages.push m } with transcript := t₁ } with transcript := t₂ } : Sent) =
+      { s with messages := s.messages.push m, transcript := t₂ } := rfl
+  refine ⟨Paired.ofRun (z := absorbK m.1 >>= fun _ => absorbK m.2 >>= fun _ => Pure.pure m) ?_ ?_ ?_ ?_,
+    by rw [hs'], by rw [hs'], by rw [hs'], by rw [hs'], by rw [hs'], rfl⟩
+  · rw [hs']
+    exact ⟨prefix_push _ _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _,
+      List.prefix_refl _, List.prefix_refl _⟩
+  · intro hc
+    rw [hs']
+    exact ⟨by simp [hc.1], hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2⟩
+  · exact m₁.bind (m₂.bind (Mirrors.pure _ _))
+  · intro ha hc
+    have hget : p.messages[st.msg]? = some m := by
+      rw [hc.1, ← Array.getElem?_toList]
+      exact push_prefix_get (by rw [hs'] at ha; exact ha.1)
+    simp only [nextMsg, StateT.run_bind, StateT.run_get, hget, Flock.lift, StateT.run_set, StateT.run_lift,
+      StateT.run_pure, bind_assoc, pure_bind, map_eq_pure_bind]
+
+theorem draw_paired (kind : UInt8) (n : Nat) {s s' : Sent} {c c' : C} {v : Array F128} (K : Array (Array ByteArray) × Array LevelProof)
+    (st : LState) (h : Prover.go (draw ch kind n) (s, c) = .ok ((v, s'), c')) :
+    Paired (Flock.lift (Transcript.squeeze kind n)) p (s, K) st v (s', K) st ∧ v.size = n := by
+  obtain ⟨t, rfl, m, hn⟩ := draw_mirror ch kind n h
+  exact ⟨Paired.lift m, hn⟩
+
+/-- A lane round's coin. -/
+theorem drawK_paired {s s' : Sent} {c c' : C} {v : Array F128} (K : Array (Array ByteArray) × Array LevelProof)
+    (st : LState) (h : Prover.go (draw ch 2 2) (s, c) = .ok ((v, s'), c')) :
+    Paired (Flock.lift sampleK) p (s, K) st (Prover.coinOf v) (s', K) st := by
+  obtain ⟨t, rfl, m, -⟩ := draw_mirror ch 2 2 h
+  exact Paired.lift (m.bind (Mirrors.pure _ _))
+
+/-- A claim's coin. -/
+theorem drawOne_paired {s s' : Sent} {c c' : C} {v : Array F128} (K : Array (Array ByteArray) × Array LevelProof)
+    (st : LState) (h : Prover.go (draw ch 1 1) (s, c) = .ok ((v, s'), c')) :
+    Paired (Flock.lift sample) p (s, K) st (v.getD 0 0) (s', K) st := by
+  obtain ⟨t, rfl, m, -⟩ := draw_mirror ch 1 1 h
+  exact Paired.lift (m.bind (Mirrors.pure _ _))
+
+/-- **An out-of-domain value**, read where it was sent. -/
+theorem ood_paired (y : F128) (s : Sent) (K : Array (Array ByteArray) × Array LevelProof) (st : LState) :
+    Paired (nextOod p) p (s, K) st y ({ s with oods := s.oods.push y }, K) { st with ood := st.ood + 1 } := by
+  refine ⟨⟨List.prefix_refl _, prefix_push _ _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _,
+    List.prefix_refl _, List.prefix_refl _⟩, fun ha hc => ⟨⟨hc.1, by simp [hc.2.1], hc.2.2⟩, ?_⟩⟩
+  have hget : p.oodValues[st.ood]? = some y := by
+    rw [hc.2.1, ← Array.getElem?_toList]
+    exact push_prefix_get ha.2.1
+  have e : (nextOod p).run st = Pure.pure (y, { st with ood := st.ood + 1 }) := by
+    simp only [nextOod, StateT.run_bind, StateT.run_get, hget, StateT.run_set, StateT.run_pure, pure_bind]
+  rw [e]
+  exact Mirrors.pure _ _
+
+theorem value_mirror {y : F128} {s s' : Sent} {c c' : C} {v : Unit}
+    (h : Prover.go (sendValue y : OM C Unit) (s, c) = .ok ((v, s'), c')) :
+    ∃ t, s' = { s with oods := s.oods.push y, transcript := t } ∧ Mirrors (absorbF y) s.transcript () t ∧ c' = c := by
+  unfold sendValue at h
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  have e₁ : r₁ = (((), { s with oods := s.oods.push y }), c) := by cases h₁; rfl
+  subst e₁
+  obtain ⟨t, rfl, m, rfl⟩ := put_mirror (fun q => F128.pushBytes (q ++ header 3 1 1) y) (fun _ => rfl) h
+  exact ⟨t, rfl, m, rfl⟩
+
+/-- **A claim's nonce**, read where it was sent. -/
+theorem claim_paired {s s' : Sent} {c c' : C} {v : Unit} (K : Array (Array ByteArray) × Array LevelProof) (st : LState)
+    (h : Prover.go (claimNonce : OM C Unit) (s, c) = .ok ((v, s'), c')) :
+    ∃ t, s' = { s with claimNonces := s.claimNonces.push 0, transcript := t } ∧
+      Paired (claimPow p) p (s, K) st () (s', K) { st with cbn := st.cbn + 1 } ∧ c' = c := by
+  unfold claimNonce at h
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  have e₁ : r₁ = (((), { s with claimNonces := s.claimNonces.push 0 }), c) := by cases h₁; rfl
+  subst e₁
+  obtain ⟨t, rfl, m, rfl⟩ := put_mirror (fun q => q ++ header 5 0 (le64 0).size ++ padded (le64 0)) (fun _ => rfl) h
+  refine ⟨t, rfl, Paired.ofRun (z := pow 0) ⟨List.prefix_refl _, List.prefix_refl _, List.prefix_refl _,
+    List.prefix_refl _, prefix_push _ _, List.prefix_refl _, List.prefix_refl _⟩
+    (fun hc => ⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, by simp [hc.2.2.2.2]⟩) m (fun ha hc => ?_), rfl⟩
+  have hget : p.claimNonces[st.cbn]? = some 0 := by
+    rw [hc.2.2.2.2, ← Array.getElem?_toList]
+    exact push_prefix_get ha.2.2.2.2.1
+  simp only [claimPow, nonceFrom, StateT.run_bind, StateT.run_get, hget, StateT.run_set, Flock.lift, StateT.run_lift,
+    StateT.run_pure, pure_bind, map_eq_pure_bind]
+
+end Steps
+
+section Lanes
+
+open Verity.Flock.Argument.Prover (draw foldLane lane lanes coinOf)
+open Verity.Flock.Argument.Verifier (laneRound Lanes fourLanes)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+theorem counted_s {st : LState} {s : Sent} (x : F256) (h : Counted st s) : Counted { st with s := x } s := h
+theorem counted_q {st : LState} {s : Sent} (x : Poly) (h : Counted st s) : Counted { st with q := x } s := h
+
+/-- **A lane round**, of any level but a hiding level's last: its coin and its message. -/
+theorem lane_paired (hide : Option Zk.Level0) (b : Bool) (hb : hide = none ∨ b = false)
+    (cover : F256 × F256 → F256 × F256) (last : Bool) (f f' : Front) (now : Lanes)
+    {s s₁ s' : Sent} {c c₁ c' : C} {v : Array F128} (K : Array (Array ByteArray) × Array LevelProof) (st : LState)
+    (h₁ : Prover.go (draw ch 2 2) (s, c) = .ok ((v, s₁), c₁))
+    (h₂ : Prover.go (foldLane cover last v f) (s₁, c₁) = .ok ((f', s'), c')) :
+    ∃ st', Paired (laneRound hide p b now) p (s, K) st (now.1.push (coinOf v), now.2) (s', K) st' := by
+  unfold foldLane at h₂
+  obtain ⟨⟨⟨u, s₂⟩, c₂⟩, h₃, h₄⟩ := go_bind_ok' h₂
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' h₄
+  obtain ⟨hm, -⟩ := message_paired (p := p) K { st with s := st.q.eval (coinOf v) } h₃
+  have hlr : laneRound hide p b now = (do
+      let r ← Flock.lift sampleK
+      modify fun st => { st with s := st.q.eval r }
+      let m ← nextMsg p
+      modify fun st => { st with q := Poly.ofMsg m st.s }
+      Pure.pure (now.1.push r, now.2)) := by
+    rcases hb with rfl | rfl
+    · cases b <;> rfl
+    · cases hide <;> rfl
+  apply Exists.intro
+  rw [hlr]
+  let m := cover (Prover.roundMessage (Prover.foldWord last v f.word) (Prover.foldWeight last v f.weight))
+  exact (drawK_paired ch K st h₁).bind ((Paired.modify (fun st => { st with s := st.q.eval (coinOf v) }) _ _
+    fun _ h => counted_s _ h).bind (hm.bind ((Paired.modify (fun st => { st with q := Poly.ofMsg m st.s }) _ _
+      fun _ h => counted_q _ h).bind (Paired.pure _ _ _))))
+
+/-- **A run of lane rounds.** -/
+theorem lanes_paired (hide : Option Zk.Level0) (b : Nat → Bool) (hb : ∀ j, hide = none ∨ b j = false)
+    (last : Nat → Bool) (K : Array (Array ByteArray) × Array LevelProof) (now : Lanes) :
+    ∀ (n : Nat) (f f' : Front) (s s' : Sent) (c c' : C) (st : LState),
+      Prover.go (lanes ch n last f) (s, c) = .ok ((f', s'), c') →
+      ∃ v st', Paired (steps (fun j => laneRound hide p (b j)) n now) p (s, K) st v (s', K) st'
+  | 0, f, f', s, s', c, c', st, h => by
+    obtain ⟨-, rfl, -⟩ := go_pure_ok' h
+    exact ⟨_, _, Paired.pure _ _ _⟩
+  | n + 1, f, f', s, s', c, c', st, h => by
+    unfold lanes at h
+    rw [steps_succ] at h
+    obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok' h
+    obtain ⟨v₁, st₁, hp₁⟩ := lanes_paired hide b hb last K now n f f₁ s s₁ c c₁ st h₁
+    unfold lane at h
+    obtain ⟨⟨⟨w, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+    obtain ⟨st', hp⟩ := lane_paired ch hide (b n) (hb n) (fun m => m) (last n) f₁ f' v₁ K st₁ h₂ h
+    exact ⟨_, st', by rw [steps_succ]; exact hp₁.bind hp⟩
+
+end Lanes
+
+section Samples
+
+open Verity.Flock.Argument.Prover (draw join sampled sendValue valueAt embedded)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+/-- **A claim batched behind its message**: the message, the claim's nonce and its coin, then what the verifier keeps. -/
+theorem join_paired (F : F256 × F256 → F128 → LState → LState)
+    (hF : ∀ m b st (s : Sent), Counted st s → Counted (F m b st) s) (g : Array F128) (more : Array F256)
+    (f f' : Front) {s s' : Sent} {c c' : C} (K : Array (Array ByteArray) × Array LevelProof) (st : LState)
+    (h : Prover.go (join ch g more f) (s, c) = .ok ((f', s'), c')) :
+    ∃ st', Paired (do let m ← nextMsg p; claimPow p; let b ← Flock.lift sample; modify (F m b)) p (s, K) st () (s', K) st' := by
+  unfold join at h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨hm, -⟩ := message_paired (p := p) K st h₁
+  obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+  obtain ⟨t₂, rfl, hc, rfl⟩ := claim_paired (p := p) K { st with msg := st.msg + 1 } h₂
+  obtain ⟨⟨⟨b, s₃⟩, c₃⟩, h₃, h⟩ := go_bind_ok' h
+  obtain ⟨-, rfl, -⟩ := go_pure_ok' h
+  exact ⟨_, hm.bind (hc.bind ((drawOne_paired ch K _ h₃).bind (Paired.modify _ _ _ (hF _ _ _))))⟩
+
+/-- **An out-of-domain sample with its message**, of a level above 0. -/
+theorem sampled_paired (g : Array F128) (dim split : Nat) (f f' : Front) {s s' : Sent} {c c' : C}
+    (K : Array (Array ByteArray) × Array LevelProof) (st : LState)
+    (h : Prover.go (sampled ch g dim f) (s, c) = .ok ((f', s'), c')) :
+    ∃ st', Paired (oodIntro p dim split) p (s, K) st () (s', K) st' := by
+  unfold sampled at h
+  obtain ⟨⟨⟨z, s₁⟩, c₁⟩, h₁, h⟩ := go_bind_ok' h
+  obtain ⟨hz, -⟩ := draw_paired (p := p) ch 2 dim K st h₁
+  obtain ⟨⟨⟨u, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
+  obtain ⟨t₂, rfl, hy, rfl⟩ := value_mirror h₂
+  obtain ⟨st', hj⟩ := join_paired ch (p := p) (fun m b st => { st with
+      q := st.q.addScaled (Poly.ofMsg m (F256.ofF (valueAt g z))) b, s := st.s + (F256.ofF (valueAt g z)).smul b,
+      oods := st.oods.push ⟨z, b, some split⟩ }) (fun _ _ _ _ h => h) g _ f f' K { st with ood := st.ood + 1 } h
+  exact ⟨st', hz.bind ((ood_paired (valueAt g z) s₁ K st).bind ((Paired.lift hy).bind hj))⟩
+
+end Samples
+
+section Queries
+
+open Verity.Flock.Argument.Prover (draw asked queryNonce consistencyNonce openings rowWeight put Committed)
+open Verity.Flock.Argument.Verifier (queries drawQueries drawCoins demand enforced queryCount)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+/-- A check the verifier makes that holds wherever the proof carries what was sent. -/
+theorem Paired.demand {x : V Unit} {k : Kept} {st : LState} (hx : Ahead p k → x = .ok ()) :
+    Paired (demand x) p k st () k st :=
+  ⟨Grows.refl k, fun ha hc => ⟨hc, by rw [hx ha]; exact Mirrors.pure _ _⟩⟩
+
+theorem nonce_put {s s' : Sent} {c c' : C} {v : Unit} {f : Sent → Sent} (hf : ∀ s : Sent, (f s).transcript = s.transcript)
+    (h : Prover.go (do modify f; put (pow 0) : OM C Unit) (s, c) = .ok ((v, s'), c')) :
+    ∃ t, s' = { f s with transcript := t } ∧ Mirrors (pow 0) s.transcript () t ∧ c' = c := by
+  obtain ⟨r₁, h₁, h⟩ := go_bind_ok' h
+  have e₁ : r₁ = (((), f s), c) := by cases h₁; rfl
+  subst e₁
+  obtain ⟨t, rfl, m, rfl⟩ := put_mirror (fun q => q ++ header 5 0 (le64 0).size ++ padded (le64 0)) (fun _ => rfl) h
+  exact ⟨t, rfl, by rw [← hf s]; exact m, rfl⟩
+
+/-- **A level's queries**: their nonces and coins, then the check of the openings the prover answers with, wherever they
+are the ones the verifier reads (`hop`) and open against its cap at any coins (`hM`). -/
+theorem asked_paired (ms : MerkleScheme) (lv : Level) (cm : Committed) {s s' : Sent} {c c' : C}
+    {o : LevelProof × Array F128} (K : Array (Array ByteArray) × Array LevelProof) (K' : Array (Array ByteArray) × Array LevelProof)
+    (hK : K.1.toList <+: K'.1.toList ∧ K.2.toList <+: K'.2.toList) (st : LState) (cap : Array ByteArray) (opened : LevelProof)
+    (lanes : Nat) (width : Array F128 → Nat) (fold : Array F256)
+    (h : Prover.go (asked ch ms lv cm) (s, c) = .ok ((o, s'), c'))
+    (hop : Ahead p (s', K') → opened = o.1)
+    (hM : ∀ coins, merkleCheck ms cap lv.cap lv.d (positions lv coins)
+      (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).rows
+      (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).siblings
+      (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).salts lanes = .ok ()) :
+    ∃ v st', Paired (queries ms p lv cap opened lanes width fold) p (s, K) st v (s', K') st' := by
+  unfold asked at h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨t₁, rfl, m₁, rfl⟩ := nonce_put (f := fun s => { s with queryNonces := s.queryNonces.push 0 }) (fun _ => rfl) h₁
+  obtain ⟨⟨⟨coins, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨t₂, rfl, m₂, -⟩ := draw_mirror ch 2 lv.q h₂
+  obtain ⟨⟨⟨u₃, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨t₃, rfl, m₃, rfl⟩ := nonce_put (f := fun s => { s with consistencyNonces := s.consistencyNonces.push 0 })
+    (fun _ => rfl) h₃
+  obtain ⟨⟨⟨alpha, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨t₄, rfl, m₄, -⟩ := draw_mirror ch 2 (Nat.log2 (lv.q - 1) + 1) h₄
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  let s₅ : Sent := { s with queryNonces := s.queryNonces.push 0, consistencyNonces := s.consistencyNonces.push 0 }
+  let k' : Kept := ({ s₅ with transcript := t₄ }, K')
+  have hg : Grows (s, K) k' := ⟨List.prefix_refl _, List.prefix_refl _, prefix_push _ _, prefix_push _ _,
+    List.prefix_refl _, hK.1, hK.2⟩
+  have hd : Paired (drawCoins p lv) p (s, K) st (coins, alpha) k' { st with qn := st.qn + 1, cn := st.cn + 1 } := by
+    refine Paired.ofRun (z := pow 0 >>= fun _ => squeeze 2 lv.q >>= fun a => pow 0 >>= fun _ =>
+      squeeze 2 (Nat.log2 (lv.q - 1) + 1) >>= fun b => Pure.pure (a, b)) hg (fun hc => ⟨hc.1, hc.2.1, by simp [k', s₅, hc.2.2.1], by simp [k', s₅, hc.2.2.2.1], hc.2.2.2.2⟩)
+      (m₁.bind (m₂.bind (m₃.bind (m₄.bind (Mirrors.pure _ _))))) fun ha hc => ?_
+    have hq : p.queryNonces[st.qn]? = some 0 := by
+      rw [hc.2.2.1, ← Array.getElem?_toList]
+      exact push_prefix_get (List.IsPrefix.trans (by simp [k', s₅, List.prefix_append]) ha.2.2.1)
+    have hn : p.consistencyNonces[st.cn]? = some 0 := by
+      rw [hc.2.2.2.1, ← Array.getElem?_toList]
+      exact push_prefix_get ha.2.2.2.1
+    simp only [drawCoins, nonceFrom, StateT.run_bind, StateT.run_get, hq, hn, StateT.run_set, Flock.lift,
+      StateT.run_lift, StateT.run_pure, pure_bind, bind_assoc, map_eq_pure_bind, sampleVec]
+  apply Exists.intro
+  apply Exists.intro
+  unfold queries drawQueries
+  rw [bind_assoc]
+  exact hd.bind ((Paired.pure _ _ _).bind ((Paired.demand fun ha => by rw [hop ha]; exact hM coins).bind
+    (Paired.pure _ _ _)))
+
+end Queries
+
+end FlockArgument.Direct
