@@ -218,6 +218,18 @@ This is an example about a particular task and the NAND model. A controlled comp
 
 For the independent ANDs, joint success above $1/256$ would retain at least $m-875$ pairs, leaving at most $1{,}750$ spare gates. The input bound of $3{,}500$ would allow success at only $3{,}503$ positions at each fixed challenge.
 
+### What extra gates buy
+
+Let $s$ now count gates **above the honest $2m$**, so the cap is $2m+s$. [For AND, Lean bounds the best joint success probability on this task](../Examples/Transfer/InputScaling.lean) for $0\le s\le m$ and $m>0$.
+
+$$\frac{s}{m}\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ \min\left(1,\frac{2s+243}{m}\right).$$
+
+The lower bound spends one extra NAND to negate each of the first $s$ task bits and returns that result twice in the corresponding row. The honest products are always correct. At zero slack the upper bound is $243/m$, which improves the preceding $1/256$ bound for $m>62{,}208$.
+
+**Why there is no logarithmic factor.** Let $p$ be the largest conditional probability of passing at any one position $x$. If $p>0$, choose $d$ with $(31/32)^{d+1}<p\le(31/32)^d$. Use the probes at that single $x$. This puts at most $2s+20d$ positions in a [common set](Literals.lean) chosen independently of the challenge. On the other positions, for each challenge the computed gates are identical throughout agreement. Only direct outputs can distinguish positions, contributing at most $3/m$. Each position in the common set contributes at most $p/m$. Now use $dp\le12$.
+
+There is a modeling lesson here. Complementing one input and the output turns implication into AND. Gate costs, access to the two polarities of a wire and the choice of which value is checked matter in this model. The result alone gives no separation for real hardware.
+
 ## Two computations on the same inputs
 
 Is there still a separation if the private task uses exactly the inputs of the checked computation? [Yes, in a model with two incoming bits per block](../Examples/Transfer/SameInputs.lean).

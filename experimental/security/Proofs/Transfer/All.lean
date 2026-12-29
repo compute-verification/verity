@@ -19,6 +19,7 @@ import security.Proofs.Transfer.ProbedGroups
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
 import security.Proofs.Transfer.ProductInputs
+import security.Proofs.Transfer.Literals
 import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.DenseProducts
 import security.Proofs.Transfer.MaskedReplay
