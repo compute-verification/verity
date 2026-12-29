@@ -14,35 +14,27 @@ open Rounds Rounds.Execution Verity.PoUS
     `track` keeps of the writes and re-keys. -/
 def drawn : List Event → List (Nat × Nat) → List (Nat × Nat)
   | [], ks => ks
-  | .write j :: es, ks => drawn es ((j,ks.length) :: ks)
-  | .rekey j :: es, ks => drawn es ((j,ks.length) :: ks)
+  | .write j :: es, ks | .rekey j :: es, ks => drawn es ((j,ks.length) :: ks)
   | .read :: es, ks => drawn es ks
 
 theorem track_fst (blk : Nat → Nat) : ∀ (es : List Event) (st : Keys), (es.foldl (track blk) st).1 = drawn es st.1
   | [], _ => rfl
-  | .write _ :: es, st => by rw [List.foldl_cons,track_fst blk es]; rfl
-  | .rekey _ :: es, st => by rw [List.foldl_cons,track_fst blk es]; rfl
-  | .read :: es, st => by rw [List.foldl_cons,track_fst blk es]; rfl
+  | .write _ :: es, st | .rekey _ :: es, st | .read :: es, st => by rw [List.foldl_cons,track_fst blk es]; rfl
 
 theorem drawn_append : ∀ (a b : List Event) (ks : List (Nat × Nat)), drawn (a ++ b) ks = drawn b (drawn a ks)
   | [], _, _ => rfl
-  | .write _ :: a, b, _ => drawn_append a b _
-  | .rekey _ :: a, b, _ => drawn_append a b _
-  | .read :: a, b, ks => drawn_append a b ks
+  | .write _ :: a, b, _ | .rekey _ :: a, b, _ | .read :: a, b, _ => drawn_append a b _
 
 theorem length_drawn : ∀ (es : List Event) (ks : List (Nat × Nat)), (drawn es ks).length = ks.length + keyCount es
   | [], _ => rfl
-  | .write _ :: es, ks => by rw [drawn,length_drawn es]; simp [keyCount]; omega
-  | .rekey _ :: es, ks => by rw [drawn,length_drawn es]; simp [keyCount]; omega
+  | .write _ :: es, ks | .rekey _ :: es, ks => by rw [drawn,length_drawn es]; simp [keyCount]; omega
   | .read :: es, ks => by rw [drawn,length_drawn es]; simp [keyCount]
 
 /-- The writes and re-keys alone leave the keys in use that the events leave, and no read. -/
 theorem track_writes (blk : Nat → Nat) : ∀ (X : List Event) (st : Keys),
     (X.filter (· != .read)).foldl (track blk) st = (drawn X st.1,st.2)
   | [], _ => rfl
-  | .write _ :: X, st => by
-    rw [List.filter_cons_of_pos (by simp),List.foldl_cons,track_writes blk X]; rfl
-  | .rekey _ :: X, st => by
+  | .write _ :: X, st | .rekey _ :: X, st => by
     rw [List.filter_cons_of_pos (by simp),List.foldl_cons,track_writes blk X]; rfl
   | .read :: X, st => by rw [List.filter_cons_of_neg (by simp),track_writes blk X]; rfl
 
@@ -90,12 +82,8 @@ def passAnswer : List (List Event × PassMessages) → Nat → List (List Nat) �
 theorem length_script (d blk sd : Nat → Nat) : ∀ (es : List Event) (st : Keys),
     (script c κ d blk sd es st).length + 2 = (turns es).length
   | [], _ => rfl
-  | .write j :: es, st => by
-    have := length_script d blk sd es (track blk st (.write j)); simp [script,turns,Event.turns] at this ⊢; omega
-  | .rekey j :: es, st => by
-    have := length_script d blk sd es (track blk st (.rekey j)); simp [script,turns,Event.turns] at this ⊢; omega
-  | .read :: es, st => by
-    have := length_script d blk sd es (track blk st .read); simp [script,turns,Event.turns] at this ⊢; omega
+  | e :: es, st => by
+    have := length_script d blk sd es (track blk st e); cases e <;> (simp [script,turns,Event.turns] at this ⊢; omega)
 
 /-- The passes' script follows in the run of a prover that sends `passAnswer`, under the coins
     `passCoins`, when the wire carries every word. -/

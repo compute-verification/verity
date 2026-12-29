@@ -110,14 +110,6 @@ theorem hp_close (c : Nat) (o : List Nat) (x : List (List Nat)) :
 
 end
 
-theorem lookup_mem' {β : Type} : ∀ {l : List (Nat × β)} {j : Nat} {b : β}, l.lookup j = some b → (j,b) ∈ l
-  | [], _, _, h => by simp [List.lookup] at h
-  | (k,c) :: l, j, b, h => by
-    simp only [List.lookup] at h
-    split at h
-    · next e => simp only [Option.some.injEq] at h; subst h; simp at e; subst e; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (lookup_mem' h)
-
 theorem honest_opens {O : Nat} (h : Held) (small : ∀ e ∈ h.reads, e.1 < 2^O ∧ e.2.1 < 2^O ∧ e.2.2 < 2^O) :
     ∀ ts : List Nat, (∀ t ∈ ts, t < h.reads.length) → ∃ o, ((ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map
       List.flatten) = some o ∧ ∀ x ∈ o, x < 2^O
@@ -182,7 +174,7 @@ theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Si
         exact ⟨B,salt,σ,by simp only [List.lookup,ne,l]⟩
     · simp only [List.mem_cons] at m
       rcases m with rfl | m
-      · exact bs (j,B,salt,σ0) (lookup_mem' l)
+      · exact bs (j,B,salt,σ0) (lookup_mem l)
       · exact bs e m
   | some .read :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     simp only [Names,Bool.and_eq_true,List.contains_iff_mem] at nm
@@ -199,7 +191,7 @@ theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Si
       simp only [List.mem_append,List.mem_singleton] at m
       rcases m with m | rfl
       · exact rs e m
-      · have := bs _ (lookup_mem' l)
+      · have := bs _ (lookup_mem l)
         exact ⟨this.1,this.2,sz.encode _ _⟩
   | none :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     obtain ⟨_,_,_,_,_,wn,wo⟩ := sz.widths

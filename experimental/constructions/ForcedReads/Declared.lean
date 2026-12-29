@@ -34,9 +34,7 @@ private theorem tracked_congr (blk blk' : Nat → Nat) (r : Nat) (same : blk r =
     ∀ (es : List Event) (st st' : Keys), st.1 = st'.1 → st.2.length = st'.2.length → st.2[r]? = st'.2[r]? →
       (es.foldl (track blk) st).2[r]? = (es.foldl (track blk') st').2[r]?
   | [], _, _, _, _, h => h
-  | .write j :: es, st, st', k, l, h =>
-    tracked_congr blk blk' r same es _ _ (by simp [track,k]) (by simpa [track] using l) (by simpa [track] using h)
-  | .rekey j :: es, st, st', k, l, h =>
+  | .write j :: es, st, st', k, l, h | .rekey j :: es, st, st', k, l, h =>
     tracked_congr blk blk' r same es _ _ (by simp [track,k]) (by simpa [track] using l) (by simpa [track] using h)
   | .read :: es, st, st', k, l, h =>
     tracked_congr blk blk' r same es _ _ k (by simp [track,l]) (by
@@ -68,7 +66,7 @@ theorem slotWord_lt {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
 
-theorem lookup_mem {l : List (Nat × Nat)} {j u : Nat} (h : l.lookup j = some u) : (j,u) ∈ l := by
+theorem lookup_mem {β : Type} {l : List (Nat × β)} {j : Nat} {u : β} (h : l.lookup j = some u) : (j,u) ∈ l := by
   induction l with
   | nil => cases h
   | cons p l ih =>
@@ -82,12 +80,7 @@ private theorem tracked_lt (blk : Nat → Nat) (B : Nat) (pos : 0 < B) : ∀ (es
     st.1.length + keyCount es ≤ B → (∀ p ∈ st.1, p.2 < B) → (∀ u ∈ st.2, u < B) →
     ∀ u ∈ (es.foldl (track blk) st).2, u < B
   | [], _, _, _, reads => reads
-  | .write j :: es, st, le, keys, reads => tracked_lt blk B pos es _ (by simp [keyCount,track] at le ⊢; omega)
-      (fun p m => by
-        rcases List.mem_cons.mp m with rfl | m
-        · simp [keyCount] at le ⊢; omega
-        · exact keys p m) reads
-  | .rekey j :: es, st, le, keys, reads => tracked_lt blk B pos es _ (by simp [keyCount,track] at le ⊢; omega)
+  | .write j :: es, st, le, keys, reads | .rekey j :: es, st, le, keys, reads => tracked_lt blk B pos es _ (by simp [keyCount,track] at le ⊢; omega)
       (fun p m => by
         rcases List.mem_cons.mp m with rfl | m
         · simp [keyCount] at le ⊢; omega

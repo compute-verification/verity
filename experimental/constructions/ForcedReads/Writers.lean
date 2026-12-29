@@ -18,32 +18,23 @@ open Verity.PoUS
 theorem writeKey_filter : ∀ (a b : List Event) (u : Nat),
     writeKey (a.filter (· != .read) ++ b) u = writeKey (a ++ b) u
   | [], _, _ => rfl
-  | .write _ :: _, _, 0 => rfl
-  | .write _ :: a, b, u+1 => by simpa [writeKey] using writeKey_filter a b u
-  | .rekey _ :: _, _, 0 => rfl
-  | .rekey _ :: a, b, u+1 => by simpa [writeKey] using writeKey_filter a b u
-  | .read :: a, b, u => by simpa [writeKey] using writeKey_filter a b u
+  | .write _ :: _, _, 0 | .rekey _ :: _, _, 0 => rfl
+  | .write _ :: a, b, u+1 | .rekey _ :: a, b, u+1 | .read :: a, b, u => by simpa [writeKey] using writeKey_filter a b u
 
 theorem writeKey_append : ∀ (a b : List Event) (u : Nat), u < keyCount a → writeKey (a ++ b) u = writeKey a u
   | [], _, _, lt => by simp [keyCount] at lt
-  | .write _ :: _, _, 0, _ => rfl
-  | .write _ :: a, b, u+1, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
-  | .rekey _ :: _, _, 0, _ => rfl
-  | .rekey _ :: a, b, u+1, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
-  | .read :: a, b, u, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
+  | .write _ :: _, _, 0, _ | .rekey _ :: _, _, 0, _ => rfl
+  | .write _ :: a, b, u+1, lt | .rekey _ :: a, b, u+1, lt | .read :: a, b, u, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
 
 theorem origins_filter : ∀ (a b : List Event) (ks : List (Nat × Nat)) (o : List Nat),
     origins (a.filter (· != .read) ++ b) ks o = origins (a ++ b) ks o
   | [], _, _, _ => rfl
-  | .write _ :: a, b, _, _ => by simpa [origins] using origins_filter a b _ _
-  | .rekey _ :: a, b, _, _ => by simpa [origins] using origins_filter a b _ _
-  | .read :: a, b, ks, o => by simpa [origins] using origins_filter a b ks o
+  | .write _ :: a, b, _, _ | .rekey _ :: a, b, _, _ | .read :: a, b, _, _ => by simpa [origins] using origins_filter a b _ _
 
 theorem length_origins : ∀ (es : List Event) (ks : List (Nat × Nat)) (o : List Nat),
     (origins es ks o).length = o.length + keyCount es
   | [], _, _ => rfl
-  | .write _ :: es, _, o => by rw [origins,length_origins es]; simp [keyCount]; omega
-  | .rekey _ :: es, _, o => by rw [origins,length_origins es]; simp [keyCount]; omega
+  | .write _ :: es, _, o | .rekey _ :: es, _, o => by rw [origins,length_origins es]; simp [keyCount]; omega
   | .read :: es, ks, o => by rw [origins,length_origins es]; simp [keyCount]
 
 theorem origin_append (a b : List Event) {u : Nat} (lt : u < keyCount a) : origin (a ++ b) u = origin a u := by
