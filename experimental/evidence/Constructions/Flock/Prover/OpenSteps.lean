@@ -208,13 +208,17 @@ def proofOf (cap : Array ByteArray) (caps : Array (Array ByteArray)) (proofs : A
   claimNonces := sent.claimNonces
   consistencyNonces := sent.consistencyNonces
 
-/-- The whole opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
-def opening (T : F128) (cm : Committed) (g basis : Array F128) : OM C LigeritoProof := do
-  let f ← begin_ ch sch T cm.cap g basis
-  let f ← lanes ch sch.k0 (fun j => j + 1 == sch.k0) f
+/-- **The opening from the front that level 0's lane rounds leave.** Plain and masked Flock differ in what comes before. -/
+def openFrom (cm : Committed) (f : Front) : OM C LigeritoProof := do
   let s ← rise ch ms sch salts 0 ⟨f,cm,#[],#[]⟩
   let s ← steps (level ch ms sch salts) (sch.levels.size - 2) s
   let last ← lastLevel ch ms (lvl sch (sch.levels.size - 1)) s
   return proofOf cm.cap s.caps s.proofs last (← get)
+
+/-- The whole opening of the table g, committed as cm, for the claim Σ g · basis = T. -/
+def opening (T : F128) (cm : Committed) (g basis : Array F128) : OM C LigeritoProof := do
+  let f ← begin_ ch sch T cm.cap g basis
+  let f ← lanes ch sch.k0 (fun j => j + 1 == sch.k0) f
+  openFrom ch ms sch salts cm f
 
 end Verity.Flock.Argument.Prover

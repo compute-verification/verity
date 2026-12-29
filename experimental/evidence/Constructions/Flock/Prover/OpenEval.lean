@@ -182,7 +182,7 @@ theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
     (hl : x .live = ⟨.live,s⟩) :
     Flow.eval truth (openingFlow ch ms sch) x = opened <$> go (opening ch ms sch salts T cm g basis) s := by
   refine Agree.eq ?_
-  simp only [opening,lastLevel,go_bind]
+  simp only [opening,openFrom,lastLevel,go_bind]
   refine (begin_agree ch x s sch T cm g basis hT hh hg hb hl).pipe fun d₀ y₀ _ ⟨f₀,c₀⟩ k₀ => ?_
   have s₀ := (k₀ .salts (by kept [beginFlow,drawFlow,sendFlow,tellFlow])).trans hs
   refine (lanes_agree ch y₀ sch.k0 _ d₀ fun | .word => f₀ .word | .weight => f₀ .weight | .live => f₀ .live).pipe
