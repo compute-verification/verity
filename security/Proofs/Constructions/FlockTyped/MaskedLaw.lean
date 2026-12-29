@@ -2,7 +2,8 @@ import Proofs.Constructions.FlockTyped.LoopLaw
 import constructions.FlockTyped.Masked
 
 /-! Behind the pads, at a field of characteristic 2: the updates are affine in the claim and the message, so the
-masked loop's claim, evaluated at the true pads, is the loop's claim on the messages in the clear. -/
+masked loop's claim, evaluated at the true pads, is the loop's claim on the messages in the clear, and so is the
+lincheck's check. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution
@@ -109,5 +110,50 @@ theorem maskedLincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p)
   refine ⟨_, run.1, ?_, run.2⟩
   rw [masked_rounds, value, rounds_claim]
   simp only [lincheckTables, dot_eq]
+
+/-! ## The lincheck's check behind the pads -/
+
+omit [CharP F 2] in
+theorem eval_zero (h : Fin k → F) : (0 : Affine F k).eval h = 0 := by
+  rw [eval_sum]
+  change (0 : F) + ∑ j : Fin k, (0 : F) * h j = 0
+  simp
+
+omit [CharP F 2] in
+theorem eval_hadd (a : Affine F k) (e : F) (h : Fin k → F) : (a + e).eval h = a.eval h + e := by
+  simp only [eval_sum]
+  change a.const + e + ∑ j, a.coeff j * h j = _
+  ring
+
+omit [CharP F 2] in
+theorem eval_dot (u : Fin 64 → Affine F k) (v : ℕ → F) (h : Fin k → F) :
+    (dot u v).eval h = dot (fun s => (u s).eval h) v := by
+  unfold dot
+  induction List.finRange 64 with
+  | nil => exact eval_zero h
+  | cons s l ih => rw [List.foldr_cons, List.foldr_cons, eval_add, eval_mul, ih]
+
+omit [CharP F 2] in
+theorem eval_rounds (q : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k) (h : Fin k → F) :
+    (Fin.foldl n (fun c i => update c (q i) (r i)) c).eval h =
+      Fin.foldl n (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (c.eval h) := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih =>
+    rw [Fin.foldl_succ, Fin.foldl_succ]
+    exact (ih (fun i => q i.succ) (fun i => r i.succ) _).trans (by rw [eval_update])
+
+omit [CharP F 2] in
+/-- **The lincheck's check behind the pads.** Run on the forms in the pads, its claim and its equation, at the pads,
+    are those of the same check run on the numbers they stand for. -/
+theorem masked_checkLincheck (lagrange : F → Fin 64 → F) (S : Constraints) (ev : Evaluations F (Affine F k) S)
+    (m : LincheckResponse (Affine F k) S) (c : LincheckCoins F S) (h : Fin k → F) :
+    let r := checkLincheck lagrange S ev m c
+    let r' := checkLincheck lagrange S ⟨ev.z, ev.ρ, ev.outer, ev.a.eval h, ev.b.eval h, ev.c.eval h⟩
+      ⟨fun i => ((m.rounds i).1.eval h, (m.rounds i).2.eval h), fun s => (m.row s).eval h⟩ c
+    r.1.value.eval h = r'.1.value ∧ r.1.skip = r'.1.skip ∧ r.1.point = r'.1.point ∧
+      r.2.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2 := by
+  refine ⟨eval_dot _ _ h, rfl, rfl, ?_⟩
+  simp only [checkLincheck, check, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
 
 end Constructions.FlockTyped

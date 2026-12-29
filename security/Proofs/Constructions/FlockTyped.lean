@@ -16,7 +16,7 @@ The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. 
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`lincheckLoop_honest`,
 `zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`
 (`lincheck_phase_correct`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
-(`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`); `LoopSound.lean`, soundness of the loop for
+(`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`, `masked_checkLincheck`); `LoopSound.lean`, soundness of the loop for
 any prover over the draws of its coins (`loop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`). `Game.lean` and
 `Sound.lean` tie the rounds and the zerocheck to the game and its phase lemma; `Clear.lean`, at `F128`, ties `update`
 and `zerocheckRound` to the dataflow program's rounds for any way of holding a number.

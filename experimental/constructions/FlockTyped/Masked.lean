@@ -16,6 +16,11 @@ variable {E : Type} {k n : Nat}
 instance [Add E] : Add (Affine E k) := ⟨fun a b => ⟨a.const + b.const, fun j => a.coeff j + b.coeff j⟩⟩
 instance [Mul E] : HMul (Affine E k) E (Affine E k) := ⟨fun a e => ⟨a.const * e, fun j => a.coeff j * e⟩⟩
 instance [Zero E] : Zero (Affine E k) := ⟨⟨0, fun _ => 0⟩⟩
+instance [Add E] : HAdd (Affine E k) E (Affine E k) := ⟨fun a e => ⟨a.const + e, a.coeff⟩⟩
+
+/-- Masked, a phase's check holds each sent number as its form in the pads. -/
+instance [Add E] [Mul E] [Zero E] : Sent E (Affine E k) :=
+  { toAdd := inferInstance, toHAdd := inferInstance, toHMul := inferInstance, zero := 0 }
 
 /-- The expression's value at the pads h. -/
 def Affine.eval [Add E] [Mul E] [Zero E] (a : Affine E k) (h : Fin k → E) : E :=
