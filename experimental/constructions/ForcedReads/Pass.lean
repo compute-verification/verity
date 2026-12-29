@@ -5,7 +5,7 @@ import constructions.ForcedReads.Passes
     memories (`Encoding`), the reads' seeds (`Seeds`) and the sample coin. COUNT over executions. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 private theorem kinds {Load m k Z Q : Nat} : ∀ cs : List (Asked Load m k Z Q),
@@ -40,7 +40,7 @@ variable (dev : Device (N*n) R Z Q D k Load space b) (z : Fin R → Fin Z) (H0 :
 
 /-- Every read the pass's coin samples carries the right digest: H of the encoding the read is of. -/
 def sampledRight (x : Oracles (N*n) Q R D × Nat) : Bool :=
-  (uniform samples x.2 R).all fun j => if h : j < R then dev.right z H0 events slots x.1 ⟨j,h⟩ else true
+  (baseDigits R samples x.2).all fun j => if h : j < R then dev.right z H0 events slots x.1 ⟨j,h⟩ else true
 
 /-- The device loads in the pass fewer than K·d − space − b·F − (a·(R + #opens) + K·e + s) bits, d the
     distinct credited pairs its reads name. -/

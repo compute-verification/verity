@@ -16,7 +16,7 @@ models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Correspondence,Complexity,LocalComplexity,Finite,InputComplexity,InputComplexity/Search,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 workloads=("${models[@]}" security/Proofs/Models/Training)
@@ -32,7 +32,7 @@ roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composi
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Sampling}
   security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
-examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
+examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)

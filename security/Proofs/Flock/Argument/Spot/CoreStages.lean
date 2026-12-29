@@ -132,7 +132,7 @@ theorem spot_flock_core [Fintype Q] {harmful : (B → Bool) → Prop} {δ : Erro
           (.inl b))) ∨
         hits runs accepted ≤ δ.allowance (s.first.flatMap fun a => s.second.map (Prod.mk a)).length *
           (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length + lost + twofold + β) ∧
-      lost ≤ ((Constructions.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
+      lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   spot_flock (harmful := fun bad => harmful fun b => decide (bad (.inl b)))
     ((Constructions.Spot.coverage_core coverage).kid_mono (kid' := (Constructions.Spot.coreBlocks s assign).kid)
@@ -228,7 +228,7 @@ def TableCount [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
         (.inl b))) ∨
       hits runs accepted ≤ δ.allowance (s.first.flatMap fun a => s.second.map (Prod.mk a)).length *
         (trials (id : Argued.Coins F × Argued.Seed F reruns → _)).length + lost + twofold + β) ∧
-    lost ≤ ((Constructions.Spot.runs coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
+    lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((dz.selected cs).getD []).map fun b =>
       ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum
 
 open Classical in

@@ -1,20 +1,16 @@
 import constructions.Registration.Protocol
+import constructions.Common.Words
 import security.Proofs.Protocols.Strategy
 
 /-! Runs by evaluation at toy parameters. The prover has no turn in the graph: it chooses the log and the
     declaration, so the honest prover is a chained log and a declaration that cites it. -/
 set_option autoImplicit false
 namespace Constructions.Registration.Toy
-open Verity Rounds Rounds.Execution
+open Verity Rounds Rounds.Execution Common
 
-/-- No party has a private input. -/
-def NoInput : Inputs := fun _ _ => Empty
-
-def bits (w n : Nat) : Message := (List.range w).map n.testBit
-def nat (m : Message) : Nat := m.foldr (fun b n => b.toNat + 2 * n) 0
-/-- The numbers a message spells, w bits each. -/
+/-- The numbers a message spells, w bits each, or none where a last word is short. -/
 def words (w : Nat) (m : Message) : Option (List Nat) :=
-  if m.length % w = 0 then some ((List.range (m.length / w)).map fun i => nat ((m.drop (i * w)).take w)) else none
+  if m.length % w = 0 then some (dec w m) else none
 
 /-- An entry is the head it names and a value, four bits each; a digest is four bits; the state is
     the values registered. A value is registered once, a log registers something, and a
@@ -40,23 +36,23 @@ def chained (values : List Nat) : List (Nat × Nat) :=
   (values.foldl (fun (acc : List (Nat × Nat) × Nat) v => (acc.1 ++ [(acc.2, v)], scheme.hash (some (acc.2, v))))
     ([], scheme.hash none)).1
 
-def spell (log : List (Nat × Nat)) : Message := log.flatMap fun e => bits 4 e.1 ++ bits 4 e.2
+def spell (log : List (Nat × Nat)) : Message := enc 4 (log.flatMap fun e => [e.1, e.2])
 
-/-- The verdict of a run on a log and a declaration, against a prover that answers nothing. -/
+/-- The verdict of a run on a log and a declaration, against a prover that answers nothing. No party has a private input. -/
 def verdict (log declaration : Message) : Option Message :=
-  ((Strategy.play (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
+  ((Strategy.play (I := fun _ _ => Empty) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
     (graph scheme "verifier") fun i => some (if i = 0 then log else declaration)).run []).1 ()
 
 -- A chained log of two values, and a declaration that cites the second: accepted.
-#guard verdict (spell (chained [5, 9])) (bits 4 9) == some [true]
+#guard verdict (spell (chained [5, 9])) (word 4 9) == some [true]
 -- A declaration that cites nothing is accepted on any accepted log.
 #guard verdict (spell (chained [5, 9])) [] == some [true]
 -- A declaration that cites a value the log does not register: rejected.
-#guard verdict (spell (chained [5, 9])) (bits 4 7) == some [false]
+#guard verdict (spell (chained [5, 9])) (word 4 7) == some [false]
 -- A second entry that names another head than the first's digest: rejected.
-#guard verdict (spell [(0, 5), (3, 9)]) (bits 4 9) == some [false]
+#guard verdict (spell [(0, 5), (3, 9)]) (word 4 9) == some [false]
 -- A value registered twice, an empty log, and a message that spells no log: rejected.
-#guard verdict (spell (chained [5, 5])) (bits 4 5) == some [false]
+#guard verdict (spell (chained [5, 5])) (word 4 5) == some [false]
 #guard verdict [] [] == some [false]
 #guard verdict [true] [] == some [false]
 

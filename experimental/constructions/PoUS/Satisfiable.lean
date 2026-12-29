@@ -79,7 +79,7 @@ theorem satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (D : List
     ⟨M,mem,by rw [passes]; decide⟩,by decide,by decide⟩
 
 /-- **The hypotheses of `point` hold together**, and its bound is below one. -/
-theorem valley_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat)
+theorem point_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat)
     (D : List (Fin (2^19)) → Device (2^19) (2^16448) 8101957840 Γ) (worlds : List (Memory (2^19) (2^16448)))
     (clock : Memory (2^19) (2^16448) → List (Fin (2^19)) → Fin (2^19) → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory (2^19) (2^16448) => True) (fun M => (D pre).got M i) (2^128)) ∧
@@ -92,7 +92,7 @@ theorem valley_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat)
     ⟨limit,unique,whole⟩,⟨M,mem,by rw [passes]; exact Nat.pow_pos (Nat.two_pow_pos 19)⟩,by decide⟩
 
 /-- **The hypotheses of `point_listed` hold together**, and its bound is below one. -/
-theorem list_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat) (D : List (Fin 9) → Device 9 (2^16448) 146688 Γ)
+theorem point_listed_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat) (D : List (Fin 9) → Device 9 (2^16448) 146688 Γ)
     (worlds : List (Memory 9 (2^16448))) (clock : Memory 9 (2^16448) → List (Fin 9) → Fin 9 → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory 9 (2^16448) => True) (fun M => (D pre).got M i) (2^128)) ∧
       worlds.Nodup ∧ 2^(9 * 16448) ≤ worlds.length) ∧

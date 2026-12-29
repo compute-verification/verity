@@ -8,7 +8,7 @@ import constructions.ForcedReads.Device
     function the verifier checks with (`answers_are_hashOf`, ONE execution). -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 section

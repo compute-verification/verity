@@ -1,15 +1,10 @@
-import security.Proofs.Counting
+import constructions.Common.Count
 
 /-! The sampling argument as a count, with no protocol in it: sequences of t tickets out of W, a set of
     b wrong tickets, and the sequences that land on it at most x times. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Verity
-
-/-- Every sequence of t tickets below W. -/
-def seqs (W : Nat) : Nat → List (List Nat)
-  | 0 => [[]]
-  | t+1 => (List.range W).flatMap fun n => (seqs W t).map (n :: ·)
+open Common Verity
 
 /-- The sequences of t tickets out of W that land at most x times on a set of b tickets:
     Σ_{i ≤ x} C(t, i) · b^i · (W − b)^(t − i). -/
@@ -28,22 +23,6 @@ theorem miss_mono (W b : Nat) : ∀ t x, miss W b t x ≤ miss W b t (x+1)
   | t+1, x+1 => Nat.add_le_add (Nat.mul_le_mul_left _ (miss_mono W b t (x+1)))
       (Nat.mul_le_mul_left _ (miss_mono W b t x))
 
-private theorem hits_congr {R : Type} (l : List R) {a c : R → Prop} (same : ∀ w ∈ l, a w ↔ c w) :
-    hits l a = hits l c :=
-  Nat.le_antisymm (hits.mono_mem l fun w m => (same w m).mp) (hits.mono_mem l fun w m => (same w m).mpr)
-
-theorem hits_map {A R : Type} (l : List A) (f : A → R) (event : R → Prop) :
-    hits (l.map f) event = hits l fun a => event (f a) := by
-  unfold hits
-  rw [List.countP_map]
-  rfl
-
-private theorem hits_one {R : Type} (w : R) {event : R → Prop} (yes : event w) : hits [w] event = 1 :=
-  hits.all [w] fun _ m => by rw [List.mem_singleton.mp m]; exact yes
-
-private theorem hits_none {R : Type} (w : R) {event : R → Prop} (no : ¬event w) : hits [w] event = 0 :=
-  hits.zero [w] fun _ m => by rw [List.mem_singleton.mp m]; exact no
-
 /-- A sum whose terms take one value on the wrong tickets and another on the rest. -/
 private theorem sum_two (bad : Nat → Prop) (f : Nat → Nat) (X Y : Nat) : ∀ l : List Nat,
     (∀ n ∈ l, bad n → f n = X) → (∀ n ∈ l, ¬bad n → f n = Y) →
@@ -54,35 +33,23 @@ private theorem sum_two (bad : Nat → Prop) (f : Nat → Nat) (X Y : Nat) : ∀
       (fun m h => no m (List.mem_cons_of_mem _ h))
     rw [List.map_cons, List.sum_cons, hits.cons n l bad, hits.cons n l fun n => ¬bad n, ih]
     by_cases h : bad n
-    · rw [yes n List.mem_cons_self h, hits_one n h, hits_none n (fun c : ¬bad n => c h)]
-      simp only [Nat.add_mul, Nat.one_mul, Nat.zero_add]; omega
-    · rw [no n List.mem_cons_self h, hits_none n h, hits_one n h]
-      simp only [Nat.add_mul, Nat.one_mul, Nat.zero_add]; omega
-
-theorem hits_compl (bad : Nat → Prop) : ∀ l : List Nat,
-    hits l bad + hits l (fun n => ¬bad n) = l.length
-  | [] => by simp [hits]
-  | n :: l => by
-    rw [hits.cons n l bad, hits.cons n l fun n => ¬bad n, List.length_cons]
-    have ih := hits_compl bad l
-    by_cases h : bad n
-    · rw [hits_one n h, hits_none n (fun c : ¬bad n => c h)]; omega
-    · rw [hits_none n h, hits_one n h]; omega
+    · rw [yes n List.mem_cons_self h]; simp [hits, h, Nat.add_mul]; omega
+    · rw [no n List.mem_cons_self h]; simp [hits, h, Nat.add_mul]; omega
 
 /-- **The count of a sample.** COUNT over the sequences of t tickets out of W: with b wrong tickets,
     exactly `miss W b t x` sequences land on them at most x times. -/
 theorem count_miss (W b : Nat) (bad : Nat → Prop) (wrong : hits (List.range W) bad = b) : ∀ t x,
-    hits (seqs W t) (fun s => hits s bad ≤ x) = miss W b t x
-  | 0, x => hits_one [] (by simp [hits])
+    hits (seqs (List.range W) t) (fun s => hits s bad ≤ x) = miss W b t x
+  | 0, x => by simp [seqs, vectors, hits, miss]
   | t+1, x => by
     have rest : hits (List.range W) (fun n => ¬bad n) = W - b := by
-      have := hits_compl bad (List.range W)
+      have := hits_compl (List.range W) bad
       rw [List.length_range] at this; omega
     have head : ∀ n (s : List Nat), bad n → hits (n :: s) bad = hits s bad + 1 := fun n s h => by
-      rw [hits.cons, hits_one n h]; omega
+      rw [hits.cons]; simp [hits, h]; omega
     have skip : ∀ n (s : List Nat), ¬bad n → hits (n :: s) bad = hits s bad := fun n s h => by
-      rw [hits.cons, hits_none n h]; omega
-    rw [seqs, hits.flatMap]
+      rw [hits.cons]; simp [hits, h]
+    rw [seqs_succ, hits.flatMap]
     cases x with
     | zero =>
       rw [sum_two bad _ 0 (miss W b t 0) (List.range W)
@@ -150,35 +117,28 @@ theorem miss_scale (W b g k : Nat) (positive : 0 < W) (inside : b ≤ W) (share 
       omega
 
 /-- The largest value of d among the listed runs that satisfy `ok`. -/
-theorem greatest {R : Type} (d : R → Nat) (ok : R → Prop) : ∀ runs : List R, (∃ r ∈ runs, ok r) →
-    ∃ r ∈ runs, ok r ∧ ∀ s ∈ runs, ok s → d s ≤ d r
-  | [], ⟨_, m, _⟩ => nomatch m
-  | a :: l, ex => by
-    by_cases later : ∃ r ∈ l, ok r
-    · obtain ⟨r, m, good, most⟩ := greatest d ok l later
-      by_cases above : ok a ∧ d r < d a
-      · exact ⟨a, List.mem_cons_self, above.1, fun s ms gs => by
-          rcases List.mem_cons.mp ms with rfl | ms
-          · exact Nat.le_refl _
-          · exact Nat.le_trans (most s ms gs) (Nat.le_of_lt above.2)⟩
-      · exact ⟨r, List.mem_cons_of_mem _ m, good, fun s ms gs => by
-          rcases List.mem_cons.mp ms with rfl | ms
-          · exact Nat.le_of_not_gt fun lt => above ⟨gs, lt⟩
-          · exact most s ms gs⟩
-    · obtain ⟨r, m, good⟩ := ex
-      rcases List.mem_cons.mp m with rfl | m
-      · exact ⟨r, List.mem_cons_self, good, fun s ms gs => by
-          rcases List.mem_cons.mp ms with rfl | ms
-          · exact Nat.le_refl _
-          · exact absurd ⟨s, ms, gs⟩ later⟩
-      · exact absurd ⟨r, m, good⟩ later
+theorem greatest {R : Type} (d : R → Nat) (ok : R → Prop) (runs : List R) (some : ∃ r ∈ runs, ok r) :
+    ∃ r ∈ runs, ok r ∧ ∀ s ∈ runs, ok s → d s ≤ d r := by
+  obtain ⟨B, below⟩ : ∃ B, ∀ s ∈ runs, d s ≤ B := by
+    clear some
+    induction runs with
+    | nil => exact ⟨0, fun _ m => nomatch m⟩
+    | cons a l ih =>
+      obtain ⟨B, below⟩ := ih
+      exact ⟨d a + B, fun s m => by
+        rcases List.mem_cons.mp m with rfl | m
+        · omega
+        · have := below s m; omega⟩
+  obtain ⟨r, mem, good⟩ := some
+  obtain ⟨r, mem, good, most⟩ := least runs (B - d ·) ok _ ⟨r, mem, good, Nat.le_refl _⟩
+  exact ⟨r, mem, good, fun s ms gs => by have := most s ms gs; have := below s ms; have := below r mem; omega⟩
 
 /-- **The sample is within η of uniform**, at W tickets: every event of the t tickets drawn holds on at
     most η sources more than its share of the sequences of t tickets. η = 0 is a uniform sample; η the
     number of sources holds of every function. -/
 def Within {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W η : Nat) : Prop :=
   ∀ E : List Nat → Prop, hits sources (fun c => E (draw c)) * W ^ t ≤
-    hits (seqs W t) E * sources.length + η * W ^ t
+    hits (seqs (List.range W) t) E * sources.length + η * W ^ t
 
 /-- **The sampling argument.** COUNT over the sources, for a set of wrong tickets fixed before them. The
     counted runs (`ok`) that land on wrong tickets at most `over` times, while the wrong tickets reach
@@ -192,7 +152,7 @@ theorem sampled {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List
   by_cases any : ∃ c ∈ sources, ok c ∧ num (over c) * W ≤ hits (List.range W) bad * den
   · obtain ⟨m, _, ⟨_, heavy⟩, most⟩ := greatest over _ sources any
     have inside : hits (List.range W) bad ≤ W := by
-      have := hits_compl bad (List.range W)
+      have := hits_compl (List.range W) bad
       rw [List.length_range] at this; omega
     have fits : num (over m) ≤ den := by
       refine Nat.le_of_mul_le_mul_right (Nat.le_trans heavy ?_) positive
