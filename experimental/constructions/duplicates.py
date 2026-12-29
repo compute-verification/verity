@@ -14,7 +14,6 @@ TWICE = {}
 MATHLIB = "ours is built without Mathlib, which the deployed file imports"
 HEAVY = "the deployed file imports far more than ours: "
 OTHERS = "one name for two definitions: "
-OPEN = "to be removed: read the deployed one"
 DEPLOYED = {
     "Verity.Flock.Argument.Prover.tabulated": MATHLIB,
     "Verity.Flock.Argument.Prover.coinOf": MATHLIB,
@@ -34,7 +33,7 @@ DEPLOYED = {
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "Verity.Constructions.Poub.Library.Fixed.trans": OTHERS + "`Fixed`",
     "Verity.Constructions.Wipe.enc_inj": OTHERS + "`enc`",
-    "FlockArgument.Direct.view": OPEN,
+    "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
 }
 # A statement or body shorter than this many tokens is too small to call a copy.
