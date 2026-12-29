@@ -128,6 +128,20 @@ theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.f
       (passes.take p).flatten.countP (· != Event.read) := by congr 1; funext x; simp
   omega
 
+/-- At a seed of pass p that no earlier pass has, the run's H is pass p's. ONE execution. -/
+theorem hashRun_first {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)
+    {i : Fin R} (own : st.z i = c.1) (before : ∀ q st', q < p → sts[q]? = some st' → ∀ j, st'.z j ≠ c.1) :
+    hashRun M H0 passes sts slots c = hashOf st.dev st.z H0 (upTo passes p) slots (M,st.v) c := by
+  obtain ⟨ltp,eq⟩ := List.getElem?_eq_some_iff.mp at_
+  have pass : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == c.1) = p := by
+    refine (List.findIdx_eq ltp).mpr ⟨?_,fun q ltq => ?_⟩
+    · rw [eq]; exact List.any_eq_true.mpr ⟨i,List.mem_finRange i,by simp [own]⟩
+    · refine Bool.eq_false_iff.mpr fun yes => ?_
+      obtain ⟨j,_,hj⟩ := List.any_eq_true.mp yes
+      exact before q _ ltq (List.getElem?_eq_getElem _) j (beq_iff_eq.mp hj)
+  unfold hashRun
+  simp only [pass,at_]
+
 /-- **The join over passes.** If the run of the prover the devices induce on Core's graph over the
     passes is accepted, then in every pass where the finder `findPassBreak` returns nothing, every read the
     pass's coin samples carries the pass's device's digest, and that digest is H of the encoding of the
@@ -168,7 +182,7 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     (fun i w h => by simp [coinsRun,List.getD_eq_getElem?_getD,h]) wires
   rw [(List.flatMap_map (f := fun q : List Event × PassMessages => q.1) (g := wturns (Widths.least N (N*n) Z D C O coins))
     (l := passMessages M H0 passes sts O slots)).symm,maps] at follows
-  have acc := scripted_accepted _ _ _ _ _ follows (of_decide_eq_true ok)
+  have acc := (List.cons.inj (Option.some.inj ((follows_verdict _ _ _ _ _ follows).symm.trans (of_decide_eq_true ok)))).1
   have lt : p < passes.length := lens ▸ (List.getElem?_eq_some_iff.mp at_).1
   have opens := view_passes _ (slotWord N n) _ (origin passes.flatten) (passMessages M H0 passes sts O slots) [] [] {}
     (by funext u; rw [List.flatMap_def,maps]; rfl) ⟨rfl,by simp,by simp⟩ (by rw [maps]; exact acc) p passes[p]
@@ -211,40 +225,14 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
         (Nat.le_trans (keyCount_upTo passes p) room)
       unfold slotWord
       rw [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt this]
-    have first : (List.finRange R).find? (fun i' => st.z i' == st.z i) = some i := by
-      cases f : (List.finRange R).find? (fun i' => st.z i' == st.z i) with
-      | none => exact absurd (by simp) (List.find?_eq_none.mp f i (List.mem_finRange i))
-      | some i' =>
-        have := List.find?_some f
-        rw [distinct (beq_iff_eq.mp this)]
-    have pass : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == st.z i) = p := by
-      obtain ⟨ltp,eq⟩ := List.getElem?_eq_some_iff.mp at_
-      refine (List.findIdx_eq ltp).mpr ⟨?_,fun q ltq => ?_⟩
-      · rw [eq]; exact List.any_eq_true.mpr ⟨i,List.mem_finRange i,by simp⟩
-      · refine Bool.eq_false_iff.mpr fun yes => ?_
-        obtain ⟨j,_,hj⟩ := List.any_eq_true.mp yes
-        exact fresh q _ ltq (List.getElem?_eq_getElem _) i j (beq_iff_eq.mp hj)
-    simp only [schemeRun,hashRun,seedOf,slotWord_lt slots,↓reduceDIte,keyMod,keyRead,swap,↓reduceIte,i.is_lt,
-      Fin.is_lt,and_self,Fin.eta,pass,at_,hashOf,first,slot] at h
+    simp only [schemeRun,seedOf,slotWord_lt slots,↓reduceDIte,keyMod,keyRead,swap,↓reduceIte,i.is_lt,Fin.is_lt,and_self,Fin.eta] at h
+    rw [hashRun_first M H0 passes sts slots at_ _ (i := i) rfl fun q st' lt hq j => fresh q st' lt hq i j] at h
+    simp only [hashOf,find_seed distinct rfl,slot,↓reduceIte] at h
     simp only [Device.right,digestRight,decide_eq_true_eq]
     exact h
   · have : (findPassBreak M H0 commit passes sts C O slots p st).isSome = true :=
       findOpenedBreak_isSome i.is_lt memB memS e cm.symm
     simp [free] at this
-
-/-- At a seed of pass p that no earlier pass has, the run's H is pass p's. ONE execution. -/
-theorem hashRun_first {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)
-    {i : Fin R} (own : st.z i = c.1) (before : ∀ q st', q < p → sts[q]? = some st' → ∀ j, st'.z j ≠ c.1) :
-    hashRun M H0 passes sts slots c = hashOf st.dev st.z H0 (upTo passes p) slots (M,st.v) c := by
-  obtain ⟨ltp,eq⟩ := List.getElem?_eq_some_iff.mp at_
-  have pass : (sts.findIdx fun st' => (List.finRange R).any fun i' => st'.z i' == c.1) = p := by
-    refine (List.findIdx_eq ltp).mpr ⟨?_,fun q ltq => ?_⟩
-    · rw [eq]; exact List.any_eq_true.mpr ⟨i,List.mem_finRange i,by simp [own]⟩
-    · refine Bool.eq_false_iff.mpr fun yes => ?_
-      obtain ⟨j,_,hj⟩ := List.any_eq_true.mp yes
-      exact before q _ ltq (List.getElem?_eq_getElem _) j (beq_iff_eq.mp hj)
-  unfold hashRun
-  simp only [pass,at_]
 
 /-- At a seed no other pass has, the run's H is pass p's. ONE execution; no assumption. -/
 theorem hashRun_only {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) (c : Fin Z × Fin Q)

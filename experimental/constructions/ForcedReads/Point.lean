@@ -6,36 +6,24 @@ namespace Constructions.ForcedReads
 open Verity Common
 open Verity.PoUS
 
-private theorem errors {G c S P W D Zc T m1 m p p' : Nat}
+private theorem errors {G c S P W D Zc T m1 m p e : Nat}
     (h : G*(D*p*Zc) ≤ ((c*(D*p) + (m1*D + m*p)*S)*Zc + T*(D*p)*S)*(P*W))
-    (sample : c*(4*p') ≤ 2*S) (union : m1*(8*p') ≤ p) (digest : m*(8*p') ≤ D) (seeds : T*(4*p') ≤ Zc)
-    (pos : 0 < D) (ppos : 0 < p) (zpos : 0 < Zc) : G*p' ≤ S*(P*W) := by
-  have d1 : c*(8*p') = 2*(c*(4*p')) := by rw [show 8*p' = 2*(4*p') by omega,Nat.mul_left_comm]
-  have d4 : T*(8*p') = 2*(T*(4*p')) := by rw [show 8*p' = 2*(4*p') by omega,Nat.mul_left_comm]
-  have t1 : c*(8*p')*(D*p*Zc*(P*W)) ≤ 4*S*(D*p*Zc*(P*W)) := Nat.mul_le_mul_right _ (by omega)
-  have t2 : m1*(8*p')*(D*S*Zc*(P*W)) ≤ p*(D*S*Zc*(P*W)) := Nat.mul_le_mul_right _ union
-  have t3 : m*(8*p')*(p*S*Zc*(P*W)) ≤ D*(p*S*Zc*(P*W)) := Nat.mul_le_mul_right _ digest
-  have t4 : T*(8*p')*(D*p*S*(P*W)) ≤ 2*Zc*(D*p*S*(P*W)) := Nat.mul_le_mul_right _ (by omega)
-  have e0 : D*p*Zc*(8*(G*p')) = G*(D*p*Zc)*(8*p') := by ac_rfl
-  have e1 : ((c*(D*p) + (m1*D + m*p)*S)*Zc + T*(D*p)*S)*(P*W)*(8*p') =
-      c*(8*p')*(D*p*Zc*(P*W)) + (m1*(8*p')*(D*S*Zc*(P*W)) + m*(8*p')*(p*S*Zc*(P*W))) + T*(8*p')*(D*p*S*(P*W)) := by
-    simp only [Nat.add_mul]
-    congr 1
-    · congr 1
-      · ac_rfl
-      · congr 1 <;> ac_rfl
-    · ac_rfl
-  have e2 : 4*S*(D*p*Zc*(P*W)) = 4*(D*p*Zc*(S*(P*W))) := by ac_rfl
-  have e3 : p*(D*S*Zc*(P*W)) = D*p*Zc*(S*(P*W)) := by ac_rfl
-  have e4 : D*(p*S*Zc*(P*W)) = D*p*Zc*(S*(P*W)) := by ac_rfl
-  have e5 : 2*Zc*(D*p*S*(P*W)) = 2*(D*p*Zc*(S*(P*W))) := by ac_rfl
-  have e6 : D*p*Zc*(8*(S*(P*W))) = 8*(D*p*Zc*(S*(P*W))) := by ac_rfl
-  have h' := Nat.mul_le_mul_right (8*p') h
-  have : D*p*Zc*(8*(G*p')) ≤ D*p*Zc*(8*(S*(P*W))) := by
-    rw [e0,e6]; rw [e1] at h'; rw [e2] at t1; rw [e3] at t2; rw [e4] at t3; rw [e5] at t4
-    omega
-  have := Nat.le_of_mul_le_mul_left this (Nat.mul_pos (Nat.mul_pos pos ppos) zpos)
-  omega
+    (sample : c*e ≤ 4*S) (union : m1*e ≤ p) (digest : m*e ≤ D) (seeds : T*e ≤ 2*Zc)
+    (pos : 0 < D*p*Zc) : G*e ≤ 8*(S*(P*W)) := by
+  have num : ((c*(D*p) + (m1*D + m*p)*S)*Zc + T*(D*p)*S)*e ≤ 8*(S*(D*p*Zc)) :=
+    calc _ = c*e*(D*p*Zc) + m1*e*(D*S*Zc) + m*e*(p*S*Zc) + T*e*(D*p*S) := by simp only [Nat.add_mul]; ac_rfl
+      _ ≤ 4*S*(D*p*Zc) + p*(D*S*Zc) + D*(p*S*Zc) + 2*Zc*(D*p*S) := Nat.add_le_add (Nat.add_le_add (Nat.add_le_add
+          (Nat.mul_le_mul_right _ sample) (Nat.mul_le_mul_right _ union)) (Nat.mul_le_mul_right _ digest)) (Nat.mul_le_mul_right _ seeds)
+      _ = _ := by
+        rw [show 4*S*(D*p*Zc) = 4*(S*(D*p*Zc)) from Nat.mul_assoc ..,show p*(D*S*Zc) = S*(D*p*Zc) by ac_rfl,
+          show D*(p*S*Zc) = S*(D*p*Zc) by ac_rfl,show 2*Zc*(D*p*S) = 2*(S*(D*p*Zc)) by ac_rfl]
+        omega
+  refine Nat.le_of_mul_le_mul_right ?_ pos
+  calc G*e*(D*p*Zc) = G*(D*p*Zc)*e := Nat.mul_right_comm ..
+    _ ≤ _ := Nat.mul_le_mul_right e h
+    _ = _*e*(P*W) := Nat.mul_right_comm ..
+    _ ≤ _ := Nat.mul_le_mul_right _ num
+    _ = _ := by ac_rfl
 
 /-- If the failing reads are at least one in k and t = k·j reads are sampled, all sampled reads pass on
     at most a share 2^-j of the coins, given (1 − 1/k)^k ≤ 1/2. -/
@@ -108,11 +96,11 @@ theorem point {N n R k Load space b K κ : Nat} (le : R ≤ 3 * 2^20) (events : 
     · exact absurd zero (Nat.ne_of_gt dp)
   have half : (4096-1)^4096 * 2 ≤ 4096^4096 := by decide +kernel
   have sample : (R-(767+1))^S * 2^128 ≤ R^S := thin (k := 4096) samples (by clear h few succeeds; omega) half (by decide)
-  have ranged : (coins / R^S + 1) * (R-(767+1))^S * (4 * 2^126) ≤ 2 * coins := by
+  have ranged : (coins / R^S + 1) * (R-(767+1))^S * 2^129 ≤ 4 * coins := by
     have := Nat.div_mul_le_self coins (R^S)
-    calc (coins / R^S + 1) * (R-(767+1))^S * (4 * 2^126) ≤ (coins / R^S + 1) * R^S := by
-          rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left _ sample
-      _ ≤ 2 * coins := by rw [Nat.succ_mul]; omega
+    have := Nat.mul_le_mul_left (coins / R^S + 1) sample
+    rw [← Nat.mul_assoc,Nat.succ_mul (coins / R^S) (R^S)] at this
+    rw [show 2^129 = 2^128 * 2 from rfl,← Nat.mul_assoc]; omega
   have calls : R * 2^40 * (P+1) + R * R * (P+1) ≤ 2^127 := by
     have r : R ≤ 2^22 := by omega
     calc R * 2^40 * (P+1) + R * R * (P+1) ≤ 2^22 * 2^40 * 2^64 + 2^22 * 2^22 * 2^64 :=
@@ -122,11 +110,11 @@ theorem point {N n R k Load space b K κ : Nat} (le : R ≤ 3 * 2^20) (events : 
   have shaped : ∀ G NUM : Nat, G * (2^256 * 2^170 * 2^256) ≤ (P+1) * (Y^(P+1-1) * NUM) * ((tables (N*n) (2^K)).length * (2^256)^R * (2^256)^R) →
       G * (2^256 * 2^170 * 2^256) ≤ NUM * ((P+1) * Y^P * (tables (N*n) (2^K)).length * (2^256)^R * (2^256)^R) := fun G NUM h =>
     Nat.le_trans h (Nat.le_of_eq (by rw [Nat.add_sub_cancel]; ac_rfl))
-  have := errors (shaped _ _ h) ranged
+  have := errors (e := 2^129) (shaped _ _ h) ranged
     (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega : R+1 ≤ 3*2^20+1))) (by decide +kernel))
     (Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans le (by decide) : R ≤ 2^120)) (by decide))
-    (Nat.le_trans (Nat.mul_le_mul_right _ calls) (show 2^127 * (4 * 2^126) ≤ 2^256 by decide +kernel))
-    (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide))
-  exact Nat.le_trans this (Nat.le_of_eq (total hY.symm))
+    (Nat.le_trans (Nat.mul_le_mul_right _ calls) (by decide +kernel)) (by decide +kernel)
+  refine Nat.le_trans (Nat.le_of_mul_le_mul_right (c := 8) ?_ (by decide)) (Nat.le_of_eq (total hY.symm))
+  rw [Nat.mul_assoc,Nat.mul_comm (coins * _)]; exact this
 
 end Constructions.ForcedReads

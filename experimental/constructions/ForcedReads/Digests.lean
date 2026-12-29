@@ -222,49 +222,21 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
           exact List.map_inj_left.mp this σ m
         have lenM : (F (M,v)).answers.length ≤ T d := by have := ok.1.2.1.2; rwa [ok.1.1.1] at this
         have lenM0 : (F (M0,v)).answers.length ≤ T d := by have := ok0.1.2.1.2; rwa [ok0.1.1.1] at this
-        have run : F (M,v) = F (M0,v) := by
-          show play (fun g => ask (held M) g (seen pos z g.sent.length)) (tells M) (hashAt pos slot (M,v) z H0)
-              (decAt kind (data M) D0 M) t {} =
-            play (fun g => ask (held M0) g (seen pos z g.sent.length)) (tells M0) (hashAt pos slot (M0,v) z H0)
-              (decAt kind (data M0) D0 M0) t {}
-          rw [← h1]
-          refine same_run pos slot (fun g => ask (held M) g (seen pos z g.sent.length)) (tells M) (tells M0) kind (data M)
-            (data M0) D0 M M0 v z H0 (code M0).2.1 opn (closed M) (fun sent σ => ?_) t {} ?_ ?_ ?_ ?_
-            fun σ mem hit sent _ p2 p3 B B' hB hB' => ?_
-          · cases hy : young σ
-            · rw [fixed M memM M0 mem0 sent σ hy]
-            · exact ready M memM M0 mem0 sent σ hy
-          · rw [← show (code M).2.1 = (code M0).2.1 from h2]
-            exact pad_prefix (⟨0,rpos⟩ : Fin r) lenM
-          · rw [h1]
-            exact pad_prefix (⟨0,rpos⟩ : Fin r) lenM0
-          · intro i
-            have := h3 i
-            simp only [F,endState,dec] at this
-            rw [h1] at this
-            rw [h1]
-            exact this
-          · intro σ mem
-            have := h4 σ mem
-            simp only [F,endState,dec] at this
-            rw [h1] at this
-            rw [h1]
-            exact this
-          · cases hy : young σ
-            · rw [fixed M memM M0 mem0 sent σ hy,hB'] at hB; exact (Option.some.inj hB).symm
-            · have inM : σ ∈ ys M := List.mem_filter.mpr ⟨List.mem_finRange _,by
-                simp only [mem,hy,decide_true,Bool.true_and]
-                simp only [dhit,dec,F,endState]
-                simp [hit]⟩
-              have e := congrArg Fin.val (yveq σ inM)
-              have v1 : dval (data M) (F (M,v)).sent σ = some B :=
-                dval_eq (fun s s' b b' => stable M memM s s' σ b b' hy) p2 hB
-              rw [h1] at p3
-              have v2 : dval (data M0) (F (M0,v)).sent σ = some B' :=
-                dval_eq (fun s s' b b' => stable M0 mem0 s s' σ b b' hy) p3 hB'
-              simp only [yv,v1,v2,Option.getD_some] at e
-              rwa [Nat.mod_eq_of_lt (bounded M memM sent σ B hy hB),
-                Nat.mod_eq_of_lt (bounded M0 mem0 sent σ B' hy hB')] at e
+        have run : F (M,v) = F (M0,v) :=
+          same_run pos slot (fun g => ask (held M) g (seen pos z g.sent.length)) (tells M) (tells M0) kind (data M)
+            (data M0) D0 M M0 v z H0 (code M0).2.1 opn (closed M) (fun sent σ => by
+              cases hy : young σ
+              · rw [fixed M memM M0 mem0 sent σ hy]
+              · exact ready M memM M0 mem0 sent σ hy) t {} _ _ rfl (by rw [h1]; rfl)
+            (h2 ▸ pad_prefix (⟨0,rpos⟩ : Fin r) lenM) (pad_prefix (⟨0,rpos⟩ : Fin r) lenM0) h3 h4
+            fun σ mem hit sent _ p2 p3 B B' hB hB' => by
+              cases hy : young σ
+              · rw [fixed M memM M0 mem0 sent σ hy,hB'] at hB; exact (Option.some.inj hB).symm
+              · have e := congrArg Fin.val (yveq σ (List.mem_filter.mpr ⟨List.mem_finRange _,by simp [mem,hy,dhit,hit]⟩))
+                simp only [yv,dval_eq (fun s s' b b' => stable M memM s s' σ b b' hy) p2 hB,
+                  dval_eq (fun s s' b b' => stable M0 mem0 s s' σ b b' hy) p3 hB',Option.getD_some] at e
+                rwa [Nat.mod_eq_of_lt (bounded M memM sent σ B hy hB),
+                  Nat.mod_eq_of_lt (bounded M0 mem0 sent σ B' hy hB')] at e
         simp only [agrees,List.all_eq_true]
         intro s _
         by_cases hc : credit s = true
