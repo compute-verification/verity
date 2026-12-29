@@ -82,8 +82,9 @@ accepts concrete files.
     level, a square root of the chance that two runs open a position differently; one run opening a position twice
     differently; `√(2^logLen₀ · 2 q₀ · adv₀)`, `adv₀` the chance that two runs open a level-0 position differently.
     `knowledgeError`: the first three, and `K · adv₀ + 2^logLen₀ / (e K)`.
-(e) A number for every prover: the terms are at the game's strategy this prover gives. `Numbers.lean` has numbers at
-    `m = 25` under a bound `κ` on the finders (`Premises.sound_25`).
+(e) A number for every prover: the terms are at the game's strategy this prover gives. At `m = 25` (`At25`) and a
+    bound `κ` on the named finders: at most `2^-205 + κ + 3368·√κ` (`sound_of_setting_play_25`), and
+    `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` at `2^(13+b)` reruns (`knowledge_sound_of_setting_play_25`, `Numbers.lean`).
 
 ### Soundness and knowledge soundness of masked Flock: `sound_of_masked_setting_play` (`Masked/Play.lean`)
 (a) As for Flock; knowledge is `knowledge_sound_of_masked_setting_play`. `masked_hypotheses` meets the hypotheses at one
@@ -97,6 +98,9 @@ accepts concrete files.
 (d) `Masked.knowledgeError`, for both: the table's bound (at most `2^-203`, `TabZK.bound_le_m1`); roots for the levels,
     the pads and the commitment to `τ`; one run opening a position twice differently; `K · adv₀ + 2^logLen₀ / (e K)`.
 (e) A number for every prover: as for Flock, the terms are at the game's strategy this prover gives (`strategyZk`).
+    At `m = 25` and a bound `κ` on the named finders (`Masked.FindersBelow`): at most
+    `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` for both (`Masked.sound_of_masked_setting_play_25`,
+    `Masked.knowledge_sound_of_masked_setting_play_25`, `Numbers.lean`).
 
 ### SHVZK of masked Flock: `shvzk_of_masked_fitted_play` (`Masked/PlayZk.lean`)
 (a) ONE execution's view (every turn's result), its distribution over the honest prover's tape at each fixed `first` and
@@ -126,10 +130,15 @@ accepts concrete files.
     `Prop` still to be proved at a deployed table: `registered`, `same`, `fixed`, `read₁`, `read₂`, `reads`.
 (d) `31/32 + knowledge25 κ b + β / runs`: the challenges that miss an incorrect block; Flock's knowledge error at
     `m = 25`; the runs that depart from the reference, `β²` at most the entries times the colliding pairs of runs.
+    Beside the path: `Argued.knowledge_sound` (`Spot/Argued`): Flock at Core's run is knowledge sound over all the
+    selected statements, one extractor for them all, in the form Core's `two_stage_sound` takes its base argument.
+    `table_of_circuit` (`Statement/Tabled`): where the executable reads a table of one statement of a circuit, any other
+    statement of it set up at a one-unit sample, with no shared rows, has a table and ports. That a first one exists is
+    not shown.
 (e) A bound on `β`; the same for masked Flock (`Masked.Child.argued` fills the interface and nothing reads it);
     completeness and zero knowledge of the composition.
 
-### The verifier's cost: `accepted_steps` (`experimental/evidence/Constructions/Flock/Verifier/Totals.lean`)
+### The verifier's cost: `accepted_steps` (`experimental/evidence/Constructions/Flock/Verifier/Work.lean`)
 (a) ONE execution of the verifier's dataflow program, for either mode. A step is one operation of the program
     (`workOf`; a conditional counts its longer arm). An accepted decision runs exactly the steps `sizeOf` gives from the
     setup, the schedule and the record's sizes, and any decision, refused or not, at most the program's own count
@@ -172,8 +181,12 @@ example := @Masked.complete_of_masked_fitted_play
 example := @Witness.masked_complete_at
 example := @sound_of_setting_play
 example := @knowledge_sound_of_setting_play
+example := @sound_of_setting_play_25
+example := @knowledge_sound_of_setting_play_25
 example := @Masked.sound_of_masked_setting_play
 example := @Masked.knowledge_sound_of_masked_setting_play
+example := @Masked.sound_of_masked_setting_play_25
+example := @Masked.knowledge_sound_of_masked_setting_play_25
 example := @Witness.masked_hypotheses
 example := @Masked.shvzk_of_masked_fitted_play
 example := @Witness.masked_shvzk_at
