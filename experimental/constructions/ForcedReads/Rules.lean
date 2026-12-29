@@ -13,7 +13,7 @@ import constructions.ForcedReads.Device
     some of the memory's words. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 /-- Two memories take the same steps until p words are out, if until then the device's calls about

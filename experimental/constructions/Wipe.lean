@@ -27,7 +27,7 @@ Still the prover's choice:
   on the attester's clock and every read was answered with its label (`Attested`), or the prover
   relayed in this run another record than the attester's, with a signature that verifies under a
   trusted key (`Forged`). No hypothesis; the break is returned.
-* `joins`, ONE execution, the prover any server (`Server.strategy`): accepted, it is accepted in the
+* `joins`, ONE execution, the prover any server (`Device.strategy`): accepted, it is accepted in the
   count on the attester's labels and reads, or it relayed a forgery. No assumption; labels of `bits`
   bits, reads among the labels, below 2^64.
 * `reported_count`, ONE execution, any prover: in an accepted counted run the count e the verifier reads
@@ -50,7 +50,7 @@ Still the prover's choice:
   - trust in the devices: the memory attester's secret, coins and clock; the network attester's count, in
     each run at least the bits sent out when the fill ended (`count`);
   - hardware bound (`Fits`): the states with e bits sent out are at most 2^(declared memory + e), and
-    within the deadline the server answers from its state when the fill ended (`Server`);
+    within the deadline the server answers from its state when the fill ended (`Device`);
   - form: labels of `bits` bits and reads among the labels, below 2^64 (`Shaped`).
   It is of one wipe, and says nothing of an undeclared tier or of later.
 * What a deployment must supply: both errors. Drawn, a table for a secret and k reads for coins, both are 0

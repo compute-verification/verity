@@ -25,6 +25,23 @@ structure Sent where
   claimNonces : Array UInt64 := #[]
   transcript : Transcript
 
+/-- A repetition's pads: the hidden values with their padding, the masks
+    with theirs, and the salt of τ's commitment. -/
+structure Pads where
+  h : Array F128
+  mu : Array F128
+  padH : Array F128
+  padMu : Array F128
+  tauSalt : ByteArray
+
+/-- What the prover keeps of the pads' commitment. -/
+structure Padded where
+  ch : Array F128
+  cm : Array F128
+  salts : Array ByteArray
+  layers : Array (Array ByteArray)
+  root : ByteArray
+
 inductive Kind where
   | talk | table | element | elements | pair | message | messages
   | zerocheck | lincheck | zerocheckOut | lincheckOut | reduced
@@ -34,6 +51,12 @@ inductive Kind where
   | rows | files | bytes | layers | index | indices | committed | openings
   -- the opening's: what it has sent beside the channel's state, and a draw of it
   | live | drawnCoins | words | wordMessage | proofs | final | opening
+  -- masked level 0's: its hiding messages, and the lane phase's record
+  | hidden | laneRecord
+  -- the inner proof's
+  | pads | padded | constraints | form | innerProof
+  -- a repetition's
+  | proof | maskedProof
   -- the ring switch's
   | unit | points | claims | claim | switches | switched
   deriving DecidableEq
@@ -70,6 +93,15 @@ inductive Kind where
   | .proofs => Array LevelProof
   | .final => FinalProof
   | .opening => LigeritoProof
+  | .hidden => Zk.Level0Msgs
+  | .laneRecord => Zk.L0Rec
+  | .pads => Pads
+  | .padded => Padded
+  | .constraints => Array (String × Zk.Lin)
+  | .form => Zk.Lin
+  | .innerProof => Zk.InnerProof
+  | .proof => _root_.Flock.Proof
+  | .maskedProof => Zk.ZkProof
   | .unit => Unit
   | .points => Array (List F128)
   | .claims => Array Claim
