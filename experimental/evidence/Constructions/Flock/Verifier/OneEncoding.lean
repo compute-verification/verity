@@ -343,36 +343,19 @@ theorem decodeProof_run (sh : Shape) (file : ByteArray) : _root_.Flock.decodePro
     have took := proof_spells sh ⟨file,0⟩ p r read (Nat.zero_le _)
     have inside : r.pos ≤ file.size := took.inside
     have written : Wire.wProof sh p = file.extract 0 r.pos := took.bytes.symm
+    have size : (Wire.proofFile sh p).size = r.pos + 1 := by
+      rw [Wire.proofFile,written,ByteArray.size_append,ByteArray.size_extract,Nat.min_eq_left inside]; rfl
+    have ends (last : r.pos + 1 = file.size) (tag : file[r.pos]! = 0) : Wire.proofFile sh p = file := by
+      have : file.get! r.pos = file[r.pos]! := by
+        rw [getElem!_pos file _ (by omega)]
+        simp [ByteArray.get!,ByteArray.getElem_eq_getElem_data,show r.pos < file.size by omega]
+      rw [Wire.proofFile,written,show Wire.plainEnd = ⟨#[file.get! r.pos]⟩ by rw [this,tag]; rfl,one_byte _ _ (by omega),
+        ← ByteArray.extract_eq_extract_append_extract _ (Nat.zero_le _) (Nat.le_add_right _ 1),last,ByteArray.extract_zero_size]
     simp only [ok_bind,plainEnd]
     by_cases stop : r.pos = file.size
-    · have whole : Wire.wProof sh p = file := by rw [written,stop,ByteArray.extract_zero_size]
-      have size : (Wire.proofFile sh p).size = file.size + 1 := by
-        rw [Wire.proofFile,whole,ByteArray.size_append]; rfl
-      simp only [stop,↓reduceIte]
-      rw [ite_eq_right fun same => by rw [same] at size; omega]
-      simp only [fileMismatch,size,BEq.rfl,↓reduceIte]
+    · have : Wire.proofFile sh p ≠ file := fun same => by rw [same] at size; omega
+      simp [stop,this,fileMismatch,size]
       rfl
-    · simp only [stop,↓reduceIte]
-      by_cases tag : file[r.pos]! ≠ 0
-      · simp only [tag,ne_eq,not_false_eq_true,↓reduceIte]
-        rfl
-      · simp only [tag,↓reduceIte]
-        by_cases last : r.pos + 1 = file.size
-        · simp only [last,↓reduceIte]
-          have zero : file[r.pos]! = 0 := by simpa using tag
-          have : Wire.proofFile sh p = file := by
-            have end_ : Wire.plainEnd = file.extract r.pos (r.pos+1) := by
-              rw [← one_byte _ _ (by omega)]
-              have : file.get! r.pos = file[r.pos]! := by
-                rw [getElem!_pos file _ (by omega)]
-                simp [ByteArray.get!,ByteArray.getElem_eq_getElem_data,show r.pos < file.size by omega]
-              rw [this,zero]
-              rfl
-            rw [Wire.proofFile,written,end_,← ByteArray.extract_eq_extract_append_extract _ (Nat.zero_le _) (Nat.le_add_right _ 1),
-              last,ByteArray.extract_zero_size]
-          rw [ite_eq_left this]
-          rfl
-        · simp only [last,↓reduceIte]
-          rfl
+    · by_cases tag : file[r.pos]! = 0 <;> by_cases last : r.pos + 1 = file.size <;> simp [stop,tag,last,ends] <;> rfl
 
 end Verity.Flock.Argument.Verifier
