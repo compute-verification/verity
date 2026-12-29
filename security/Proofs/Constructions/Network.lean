@@ -16,8 +16,9 @@ holds what reads the deployed checks:
   collide under SHA-512 (`Collides`), or a certificate it shows verifies on that certificate's own message, which the
   attester did not sign (`Attester.Forged`). Each break is a proposition that one exists among this run's own strings or
   certificates, not a finder's output as in the libraries, so nothing here counts how often one occurs. `sound` also takes
-  every published record certified (`AllCertified`); `span_sound`, two size bounds: the commitment's fields (`Sized`), and
-  a span and tail within the windows the attester saw.
+  every published record certified (`AllCertified`); `span_sound`, more trust, that the attester certifies
+  only complete records (`SpanAttester.Honest`), and two size bounds: the commitment's fields (`Sized`), and a span and
+  tail within the windows the attester saw.
 
 What the deployed check does not establish:
 
