@@ -1,6 +1,6 @@
 import Proofs.Flock.Masked.JointExtraction
 import Proofs.Core.Game.Unambiguous
-import Proofs.Flock.Argument.Table.Knowledge
+import Proofs.Constructions.Flock.Table.Knowledge
 import security.Definitions.Argument
 
 /-!

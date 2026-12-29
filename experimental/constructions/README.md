@@ -13,7 +13,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
-| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage`; breaks returned, counted by the finders `findBreak` (one run) and `findPairBreak` (pairs of runs) | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
+| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage`; breaks returned, counted by the finders `findBreak` (one run) and `findPairBreak` (pairs of runs) | joined to Flock in `security/Proofs/Constructions/Flock/Spot/` |
 | `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `PearlPlus/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `PearlPlus/RefinesProver.lean` `deployed_sound` and `deployed_count` (any prover of the deployed graph) |
 | `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `PoUB/RefinesDecoded.lean` `refines_decoded`, `PoUB/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `PoUB/RefinesProver.lean` `bridge`, `PoUB/RefinesPooled.lean` `deployed_point` (any prover of the deployed session), `pooled_count`, `credited_point` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `complete` (ONE, completeness at every size); `satisfiable` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; break returned, bounded by the finder's success κ (`findBreak`); no assumption: `writer` | none: a new construction |
@@ -38,7 +38,7 @@ are plain Lean functions called from the graph's rounds, and none is in Core's D
 | `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
 | `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
 
-Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Flock/Argument/`
+Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
 and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.
 
 ## The files
@@ -86,7 +86,7 @@ attester's signature. **A library defines only what is specific to its construct
 `Common/` has is used from there, under its name; what a second library comes to need moves to `Common/`,
 and the first one's copy goes. `duplicates.py`, which `check.sh` runs, refuses a definition, a proof or a theorem's
 statement that stands in two files of Core, `Common/`, the libraries, `evidence/` and the proofs about them
-(`security/Proofs/Constructions/`, `security/Proofs/Flock/Argument/`), bound names aside, and a name of `Common/`'s
+(`security/Proofs/Constructions/`, `security/Proofs/Constructions/Flock/`), bound names aside, and a name of `Common/`'s
 defined again. `duplicates.py --deployed` also reads every other Lean file of `security/`. Its tables hold the
 exceptions, each with its reason, and a row that matches nothing fails.
 
@@ -174,6 +174,6 @@ with its reason, and a row that excuses nothing fails.
 `constructions/unread.py [PREFIX...]` lists every declaration of the libraries, of their proofs, of Flock's argument and
 of its graphs that nothing reads, and fails if there is one (`PREFIX`: a module's, such as `constructions.Wipe` or
 `Proofs.Constructions.PearlPlus`). It reads the compiled files, so first run `lake build` in `security/Proofs`, on the
-`Proofs.Constructions` and `Proofs.Flock.Argument` roots of its `lakefile.toml`; it takes under a minute. What counts as
+`Proofs.Constructions` and `Proofs.Constructions.Flock` roots of its `lakefile.toml`; it takes under a minute. What counts as
 read: a use in code, a `#guard`, an instance, an open item, and a name in backticks in an entry, this file, or an umbrella
 of `security/Proofs/`. A name in any other comment does not. So a result nothing else uses stays by being named in its entry.

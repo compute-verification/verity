@@ -18,7 +18,7 @@ from unread import PAIRS, code
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 LIBRARIES, PACKAGES = "experimental/constructions", "security/Proofs/Constructions"
-ARGUMENT, GRAPHS = "security/Proofs/Flock/Argument", "experimental/evidence/Constructions/Flock"
+ARGUMENT, GRAPHS = "security/Proofs/Constructions/Flock", "experimental/evidence/Constructions/Flock"
 UMBRELLAS = [package for package in PAIRS.values() if package]
 PROSE = [f"{LIBRARIES}/README.md", *(f"{LIBRARIES}/{library}.lean" for library in PAIRS),
          f"{PACKAGES}.lean", *(f"{PACKAGES}/{package}.lean" for package in UMBRELLAS), f"{ARGUMENT}.lean"]
@@ -129,7 +129,7 @@ def place(name):
         if name in (library, package):
             flock = [] if library != "Spot" else FLOCK
             return [f"{LIBRARIES}/{library}"] + ([f"{PACKAGES}/{package}"] if package else []) + flock
-    if name in ("Flock", "Proofs/Flock/Argument") or name.startswith("Proofs/Flock/Argument/"):
+    if name in ("Flock", "Proofs/Constructions/Flock") or name.startswith("Proofs/Constructions/Flock/"):
         return FLOCK + [f"{LIBRARIES}/Spot"]
 
 
