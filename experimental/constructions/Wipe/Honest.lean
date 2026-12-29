@@ -1,11 +1,12 @@
 import constructions.Wipe.Protocol
+import constructions.Common.Commit
 import security.Proofs.Protocols.Strategy
 
 /-! The honest parties on Core's execution: the devices as providers of their private inputs, the
     honest prover, and runs by evaluation at toy parameters. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
-open Rounds Rounds.Execution
+open Rounds Rounds.Execution Constructions.Common
 
 /-- What the two attesters hold and measure in one session. -/
 structure Attesters where
@@ -29,7 +30,7 @@ def Attesters.inputs (d : Attesters) (_ : Nat) : Provider Ask Id := fun
 /-- The verdict of a run on a session id: party p replies by σ, and every other party follows the
     graph. -/
 def verdict (S : Scheme) (P : Params) (σ : Strategy) (p : Party) (d : Attesters) (session : Message) : Option Message :=
-  ((σ.play p d.inputs (graph S P) (fun _ => some session)).run []).1 ()
+  outcome σ p d.inputs session (graph S P)
 
 /-- **The honest prover**: it acknowledges the fill, answers each read from the fill it kept, and
     relays the record and the signature. -/
@@ -38,17 +39,18 @@ def honest (P : Params) : Strategy := .turns fun i xs =>
 
 namespace Toy
 
-def mix (m : Message) : Nat := m.foldl (fun a b => (a * 3 + b.toNat + 1) % 65521) 7
+/-- The kit's toy hash, of a message's bits. -/
+def digest (m : Message) : Nat := Common.Toy.mix (m.map Bool.toNat)
 
 /-- Toy primitives: 8-bit labels, a signature that is a keyed checksum, a commitment that is one too. -/
 def scheme : Scheme where
-  label secret i := word 8 (mix secret * 31 + i * 7 + 3)
-  index coins n j := (mix coins + 5 * j) % n
-  commit session coins := word 16 (mix (session ++ coins))
+  label secret i := word 8 (digest secret * 31 + i * 7 + 3)
+  index coins n j := (digest coins + 5 * j) % n
+  commit session coins := word 16 (digest (session ++ coins))
   opening coins _ := coins
-  opens session commitment _ opening := commitment == word 16 (mix (session ++ opening))
-  sign key session record := word 16 (mix (key ++ session ++ record))
-  verify pk session record signature := signature == word 16 (mix (pk ++ session ++ record))
+  opens session commitment _ opening := commitment == word 16 (digest (session ++ opening))
+  sign key session record := word 16 (digest (key ++ session ++ record))
+  verify pk session record signature := signature == word 16 (digest (pk ++ session ++ record))
 
 def key : Message := word 8 201
 
