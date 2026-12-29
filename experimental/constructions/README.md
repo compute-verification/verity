@@ -1,8 +1,32 @@
 # Constructions
 
-One library per construction, so that many can be tried. Each depends only on Core (this package) and on
-`Common/`, holds no Mathlib, imports no other construction, and builds in seconds. `ForcedReads/` was the first;
-copy its shape.
+Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
+From `experimental/`, run `bash constructions/check.sh ForcedReads PearlPlus` to build both
+libraries, audit their theorems and run the example. Each library depends only on Core
+and [Common](Common.lean). The example imports both.
+
+## Reading a construction
+
+Write the computation once. Let the interaction supply each challenge. Prove a local
+statement about the values, then show which instances the verifier actually checked.
+
+| Question | [Forced reads](ForcedReads.lean) | [Forced matrix products](PearlPlus.lean) |
+|---|---|---|
+| What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
+| What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
+| What does the computation return? | `Codec.read` returns B and H(s, E) | `Useful.g` returns a numerical result and product words T, or fails |
+| What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
+| What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
+| What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_equation` → `Equation.result` |
+
+Core's Dataflow graphs describe the messages. Their rounds call ordinary Lean functions.
+The honest prover may replay a prefix. Reusing an encoding in the mathematical description
+does not bound the cost of replay or determine what an arbitrary prover stored.
+
+Keep sampling outside the calculation. A checked equation applies to the selected item.
+A sampling theorem bounds what the selection can miss. A resource theorem needs a model
+of the actual computation, including shared work. In particular, verifying a digest alone
+does not locate its input on a prover's wires.
 
 ## The constructions
 
@@ -23,15 +47,14 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
 | `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 
-Where each stands in Core's design (The entry, below, says what the columns are). In all nine, f, g and the check
-are plain Lean functions called from the graph's rounds, and none is in Core's Dataflow yet.
+The following table locates the computation and the resource claim in each library.
 
 | Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
 |---|---|---|---|---|
 | `PearlPlus` | `Useful.f`, the plain product | `Useful.g`; a tile's salted product; `Useful.correct`, exact for the toy scheme, within a bound for the deployed one (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
 | `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
 | `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
-| `ForcedReads` | a block's data | `Codec.encode`; the encodings; the law `Codec.decode_encode` | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `ForcedReads` | a block's data | `Codec.read` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
 | `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
 | `Wipe` | none: a test that memory was erased | none; nearest to T, the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
 | `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |

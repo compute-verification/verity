@@ -13,3 +13,7 @@ for name in "$@"; do
   LEAN_PATH=.lake/build/lib/lean ./audit.sh "constructions.$name" \
     $(ls "constructions/$name"/*.lean | sed 's|/|.|g; s|\.lean$||')
 done
+
+if [[ " $* " == *" ForcedReads "* && " $* " == *" PearlPlus "* ]]; then
+  lake env lean -DwarningAsError=true constructions/examples/ReadAndMultiply.lean
+fi
