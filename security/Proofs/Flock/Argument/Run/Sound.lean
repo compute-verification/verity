@@ -51,6 +51,27 @@ abbrev RerunKnowledge {s : Setting} {Prover : Type*} {T W : Type} (run : Message
     (accepted : T → Prop) (R : W → Prop) (reruns : ℕ) (error : (Message → Prover) → Message → ℝ) : Prop :=
   RerunKnowledgeWithin run accepted R reruns fun P first bounded => bounded (error P first)
 
+open Classical in
+/-- Knowledge soundness is soundness at a statement no witness satisfies: any prover's run is accepted with probability at
+most what bounds the extractor's failure. -/
+theorem RerunKnowledgeWithin.sound {s : Setting} {Prover : Type*} {T W : Type} {run : Message → Prover → Live s → T}
+    {accepted : T → Prop} {R : W → Prop} {reruns : ℕ} {within : (Message → Prover) → Message → (ℝ → Prop) → Prop}
+    (know : RerunKnowledgeWithin run accepted R reruns within) (hno : ¬∃ w, R w) (P : Prover) (first : Message) :
+    within (fun _ => P) first fun ε => Claims.Pr (fun ω => accepted (run first P ω)) ≤ ε := by
+  obtain ⟨Ex, -, bounded⟩ := know
+  have none (o : Option W) : ¬∃ w, o = some w ∧ R w := fun ⟨w, _, h⟩ => hno ⟨w, h⟩
+  have fst := Claims.Pr_fst (β := Fin reruns → Live s) fun ω : Live s => accepted (run first P ω)
+  simpa only [Security.Sound, id, Function.update_self, none, not_false_iff, and_true, fst, forall_const]
+    using bounded (fun _ => P) first
+
+/-- An extractor at each first message gives one for them all. -/
+theorem RerunKnowledge.family {s : Setting} {Prover : Type*} {T W : Type} {run : Message → Prover → Live s → T}
+    {accepted : T → Prop} {R : W → Prop} {reruns : ℕ} {error : Message → Prover → ℝ}
+    (know : ∀ first, RerunKnowledgeAt (run first) accepted R reruns (error first)) :
+    RerunKnowledge run accepted R reruns fun P first => error first (P first) :=
+  Security.KnowledgeSound.family (Pv := fun _ => Prover) (Co := fun _ => Live s) (Sd := fun _ => Fin reruns → Live s)
+    (fun _ wit => R wit) run (fun _ out => accepted out) reruns (fun first P ev => Claims.Pr ev ≤ error first P) know
+
 /-- What a setting fixes before the run: the statement `t` its setup returns, two link points of `t`'s width, `t`'s
 `fast100` schedule with its levels named, the link layout, and that `t` is well formed. -/
 structure Scope (s : Setting) (t : Flock.Stmt) (sch : Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level)
@@ -287,11 +308,7 @@ theorem session_knowledge_sound_family {W : Type} (R : W → Prop)
       (sc.table.openings H512 enc512 leaf512)) (reruns : ℕ) (hK : 1 ≤ reruns) :
     RerunKnowledge (runAt s) (Accepted s) R reruns fun P first =>
       sc.table.knowledgeError H512 enc512 leaf512 ((sim first).strategy (P first)) reruns :=
-  Security.KnowledgeSound.family (Pv := fun _ => Rounds.Reply Ask) (Co := fun _ => Live s)
-    (Sd := fun _ => Fin reruns → Live s) (fun _ wit => R wit) (fun first prover ω => runAt s first prover ω)
-    (fun _ run => Accepted s run) reruns
-    (fun first prover ev => Claims.Pr ev ≤ sc.table.knowledgeError H512 enc512 leaf512 ((sim first).strategy prover) reruns)
-    fun first => session_knowledge_sound sc first R f hf (sim first) reruns hK
+  .family fun first => session_knowledge_sound sc first R f hf (sim first) reruns hK
 
 end AtRun
 

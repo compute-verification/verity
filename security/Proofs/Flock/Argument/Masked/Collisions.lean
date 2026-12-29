@@ -40,13 +40,4 @@ theorem knowledgeError_le_found (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK 
     (selfSZ_le_finder A Hs T [] [] (σ.1 0) σ.2))
     (add_le_add (mul_le_mul_of_nonneg_left (adv₀SZ_le_finder A Hs T [] [] (σ.1 0) σ.2) (by positivity)) le_rfl)
 
-theorem knowledgeError_nonneg (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (runs : ℕ)
-    (σ : Strategy (maskedTable A Hs T)) : 0 ≤ knowledgeError A Hs T runs σ := by
-  have h0 : 0 ≤ adv₀SZ A Hs T [] [] (σ.1 0) σ.2 := by
-    unfold adv₀SZ expect₂
-    exact expect_nonneg (fun _ => expect_nonneg (fun _ => ind_nonneg _ _) _ _) _ _
-  have := epsSZ_nonneg A Hs T [] [] (σ.1 0) σ.2
-  unfold knowledgeError
-  positivity
-
 end FlockArgument.Masked
