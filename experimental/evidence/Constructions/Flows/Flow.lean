@@ -89,6 +89,10 @@ macro "same_step" : tactic => `(tactic| with_reducible first
   | refine bind_congr fun _ => ?_
   | refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
 
+/-- The same steps on both sides, then the same value on every wire. -/
+macro "same_wires" : tactic => `(tactic|
+  ((repeat refine bind_congr fun _ => ?_); refine congrArg Except.ok (funext fun w => ?_); cases w <;> rfl))
+
 section Arguments
 /-- An argument read off a literal vector: its place's value, then the list's. -/
 theorem get_literal {α : Type} {n : Nat} (l : List α) (h : l.toArray.size = n) (i : Fin n) :

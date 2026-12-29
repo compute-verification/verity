@@ -60,17 +60,17 @@ theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
   evaluate [onto,hs,Flow.eval_sub]
   refine bind_congr fun p => bind_congr fun _ => ?_
   rw [sumcheckFlow_eval v (truth v) _ _ p (startOf spec r stream) _ rfl rfl]
-  evaluate [Flow.eval_sub,hs,sumcheckLeaves,settled]
+  evaluate [home,Flow.eval_sub,hs,sumcheckLeaves,settled]
   refine bind_congr fun red => ?_
   rw [ringSwitchFlow_eval v (truth v) st.m (2 + links) (sumcheckClaims v st p red.1 ++ extras) p red.2
     (by rw [Array.size_append,count extras linked]; rfl) _ (by rfl) (by rfl) (by rfl)]
-  evaluate [Flow.eval_sub,hs,onto,sumcheckLeaves,settled]
+  evaluate [home,Flow.eval_sub,hs,onto,sumcheckLeaves,settled]
   refine bind_congr fun sw => ?_
   rw [openingFlow_eval v st.merkle sch r p sw _ (by rfl) (by rfl)]
-  evaluate [hs,onto,sumcheckLeaves,settled]
+  evaluate [home,hs,onto,sumcheckLeaves,settled]
   refine bind_congr fun op => ?_
   rw [ending_eval v st sch.1 _ p red.1 op op.2 _ (by rfl) (by rfl) (by rfl) (by rfl)]
-  evaluate [hs,onto,sumcheckLeaves,settled]
+  evaluate [home,hs,onto,sumcheckLeaves,settled]
   rfl
 
 /-- The session's checks as the steps in sequence. -/

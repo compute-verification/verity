@@ -88,20 +88,16 @@ def switchCarry : SwitchCarry → SwitchWire
   | .points => .points
   | .transcript => .transcript
 
-def switchLeaves : SwitchWire → Option SwitchCarry
-  | .betas => some .betas
-  | .points => some .points
-  | .transcript => some .transcript
-  | _ => none
+def switchLeaves (w : SwitchWire) : Option SwitchCarry := home switchCarry [.betas,.points,.transcript] w
 
 theorem claim_eval (t : Val (Kind.type v) → Option Bool) (k : Nat) (claims : Array Claim) (p : v.Proof)
     (s : (Array F128 × Array (Array F128 × Array F128)) × Transcript) (x : SwitchWire → Val (Kind.type v))
     (hc : x .claims = ⟨.claims,claims⟩) (hp : x .proof = ⟨.proof,p⟩) :
     Flow.eval t (claimFlow v k) (Sum.elim (switchWires v s) x ∘ fed switchLeaves) =
       switchWires v <$> (switchStep claims (v.inner p).ringSwitches k s.1).run s.2 := by
-  evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,switchWires,Sum.elim_inl,Sum.elim_inr,hc,hp,switchStep,StateT.run_bind,
+  evaluate [home,switchCarry,claimFlow,Flow.eval_bind2,fed,switchLeaves,switchWires,Sum.elim_inl,Sum.elim_inr,hc,hp,switchStep,StateT.run_bind,
     StateT.run_pure,lift_run]
-  exact bind_congr fun _ => bind_congr fun _ => bind_congr fun coins => congrArg Except.ok (funext fun w => by cases w <;> rfl)
+  same_wires
 
 /-- The ring switch of n claims. -/
 def ringSwitchFlow (n : Nat) : Flow (Kind.type v) SwitchWire Unit :=
@@ -130,7 +126,7 @@ theorem ringSwitchFlow_eval (truth : Val (Kind.type v) → Option Bool) (m n : N
     (fun k s => (switchStep claims (v.inner p).ringSwitches k s.1).run s.2) _ _ _ _ _ _ ((#[],#[]),t.2)
     (by funext w; cases w <;> rfl) (fun k s => by exact claim_eval v truth _ claims p s _ hc hp)).trans ?_
   refine bind_congr fun now => ?_
-  evaluate [Flow.eval_bind2,switchLeaves,switchWires]
+  evaluate [home,switchCarry,Flow.eval_bind2,switchLeaves,switchWires]
   rfl
 
 end Verity.Flock.Argument.Verifier
