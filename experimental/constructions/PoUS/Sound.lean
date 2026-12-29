@@ -349,7 +349,7 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
 /-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
     declaration opens to; each reply came within the limit and is the memory's word at its address, or
     a collision of the digest is returned. -/
-theorem checks_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
+theorem accepts_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
     (ok : accepts S c salt M ps = true) :
     M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.opens c W = true) ∧
     ∀ q ∈ ps, q.clock.1 ≤ q.clock.2 ∧ q.clock.2 ≤ q.clock.1 + S.limit ∧

@@ -57,7 +57,7 @@ Still the prover's choice:
   (`drawn_errors`). Derived from short keys, neither is known here: a pseudorandom function's assumption
   bounds each only for a server cheap enough to run inside the test, and the statistical distance is
   then near 1, so it bounds nothing. A server here is any functions, of any cost.
-* `h200_erasure`, COUNT: an H200 filled whole publishes 39,068,035,213 + e. The headline's hypotheses hold
+* `h200_point`, COUNT: an H200 filled whole publishes 39,068,035,213 + e. The headline's hypotheses hold
   together with an accepted run, both errors 0, at that size for every e below 2^64 (`h200_satisfiable`), and
   at ratio 2 on 640 bits (`satisfiable`).
 * By evaluation (`Honest.lean`): honest runs accepted, counted or not; a wrong, a late, an altered, an
