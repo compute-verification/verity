@@ -15,7 +15,7 @@ def two : Params scheme := ⟨[⟨5, 2, 3⟩, ⟨6, 9, 5⟩], 4, 2, 77, 9⟩
 def rowsOf (w : Nat) : List (List Bool) × List (List Bool) := ([[w % 2 == 0, true], [false]], [[true], []])
 
 /-- The honest attester's report of windows 4 and 5. -/
-def report : List (Phase scheme) :=
+def report : List (ExecutionPhase scheme) :=
   [4, 5].filterMap fun w => attest scheme two sign 8 0 w (rowsOf w).1 (rowsOf w).2
 
 /-- The registration of window w names the commitments of its two rows under their domains. -/

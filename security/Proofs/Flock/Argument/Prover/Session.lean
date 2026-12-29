@@ -143,6 +143,16 @@ theorem sessionP_eq {hs : Hashes (StateT C V)} (hashed : ∀ i < tabs.size, Hash
     simp only [Array.map_push]
   · rfl
 
+/-- **Flock's deployed session is its graph's evaluation, then printing**: the schedules are computed or refused, the
+graph they fix is evaluated on the traces, and what it leaves is printed. -/
+theorem sessionP_graph {hs : Hashes (StateT C V)} (hashed : ∀ i < tabs.size, Hashed hs tabs[i]!.merkle)
+    (whole : spec.tables.size = tabs.size) {links : Nat → Nat} (counted : Counted spec tabs links) (tape : FlockComplete.Tape) :
+    FlockComplete.sessionP ch hs spec tabs trs tape =
+      graphSession plainProofs tabs plainSchedule (fun schs => plainSession ch spec tabs links schs tape.salt) trs >>= fun r =>
+        printed hs spec (fun i n => FlockVBridge.Family.encodeProof (FlockComplete.shapeOf tabs[i]! r.1[i]! n)) r.2 := by
+  rw [sessionP_eq ch spec tabs trs hashed whole, graphSession_eq plainProofs tabs plainSchedule ch spec tape.salt _
+    (plainParty ch tabs tape.salt) trs fun schs c => plainSession_eval ch spec tabs links schs tape.salt trs c counted _ rfl rfl]
+
 /-- **Masked Flock's session is the same program at `maskedParty`, printed.** -/
 theorem sessionPZk_eq (named : ∀ i < tabs.size, tabs[i]!.merkle.Named) (whole : spec.tables.size = tabs.size)
     (words : Array (List Nat)) (tape : TapeZk) :
@@ -181,5 +191,16 @@ theorem sessionPZk_eq (named : ∀ i < tabs.size, tabs[i]!.merkle.Named) (whole 
     refine bind_congr fun d => ?_
     simp only [Array.map_push]
   · rfl
+
+/-- **Masked Flock's deployed session is its graph's evaluation, then printing.** -/
+theorem sessionPZk_graph (named : ∀ i < tabs.size, tabs[i]!.merkle.Named) (whole : spec.tables.size = tabs.size)
+    {links : Nat → Nat} (counted : Counted spec tabs links) (words : Array (List Nat)) (tape : TapeZk) :
+    FlockComplete.sessionPZk ch (Hashes.ofSha512 Sha512.hash) spec tabs words trs tape =
+      graphSession maskedProofs tabs maskedSchedule (maskedSession ch spec tabs links tape fun i points =>
+          FlockComplete.MaskRank.maskRankOk points words[i]!) trs >>= fun r =>
+        printed (Hashes.ofSha512 Sha512.hash) spec (fun i n =>
+          FlockSoundness.Discharge.ZkView.encZk (FlockComplete.shapeZk tabs[i]! r.1[i]!.1 n)) r.2 := by
+  rw [sessionPZk_eq ch spec tabs trs named whole, graphSession_eq maskedProofs tabs maskedSchedule ch spec tape.salt _
+    (maskedParty ch spec tabs tape _) trs fun schs c => maskedSession_eval ch spec tabs links tape _ schs trs c counted _ rfl rfl]
 
 end FlockArgument.Prover

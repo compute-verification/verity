@@ -26,7 +26,7 @@ variable {B : Boundary} {P : Params} {select : Rounds.Message → Option Declara
 
 /-- **The ticket precedes the sample**: the accepted runs `runs` of one prover, which differ in the sample alone, have one
 declaration, one salt and one ticket. The graph sends the ticket before it draws the sample (`Transcript.log`), so a
-prover whose reply is a function of what it has read meets this (`Strategy.ticketFirst`). -/
+prover whose reply is a function of what it has read meets this (`TicketProver.ticketFirst`). -/
 def TicketFirst (runs : AcceptedRun B P select → Prop) : Prop :=
   ∀ r r', runs r → runs r' → r.transcript.declaration = r'.transcript.declaration ∧
     r.transcript.salt = r'.transcript.salt ∧ r.transcript.ticket = r'.transcript.ticket

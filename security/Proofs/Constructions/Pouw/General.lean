@@ -12,7 +12,7 @@ Core's `Rounds.Execution.Strategy` answers each of the prover's turns from every
 `Rounds.pouw` delivers the declaration to the verifier's turns only: the prover is delivered the salt at its first turn
 and the salt and the sample at its second. So a prover depends on the declaration only by being fixed together with
 it, before the first challenge; its ticket is a function of the first challenge, and its openings of the two
-challenges. A general prover is thereby a Pearl+ `Strategy` (`Strategy.ofGeneral`), and an accepted run of `pearl`
+challenges. A general prover is thereby a Pearl+ `TicketProver` (`TicketProver.ofGeneral`), and an accepted run of `pearl`
 under Core's `play` of the prover's own answers is one of its runs (`runs_of_general`). `sound_play` is the bound for
 every general prover, at every first challenge; it is not a joint probability over the two challenges.
 -/
@@ -27,7 +27,7 @@ open _root_.Pouw.PearlPlus.Sample
 
 /-- A general prover on `pearl`: its ticket is its reply to the salt, its openings its reply to the salt and then the
 salt and the sample. Neither reads the declaration, which `Rounds.pouw` delivers to the verifier's turns alone. -/
-def Strategy.ofGeneral (σ : Rounds.Execution.Strategy) : Strategy :=
+def TicketProver.ofGeneral (σ : Rounds.Execution.Strategy) : TicketProver :=
   ⟨fun _ salt => σ [[salt]], fun _ salt sample => σ [[salt], [salt, sample]]⟩
 
 variable {I : Inputs} {B : Boundary} {P : Params} {select : Message → Option Declaration}
@@ -40,7 +40,7 @@ theorem runs_of_general {X : Type} {p v : Party} {witness : I p X} {saltIn sampl
     (hs : ∀ j, input j saltIn.1 = some salt) (hc : ∀ j, input j sampleIn.1 = some sample)
     (yes : ((play (σ.answers p input (pearl B P select p v witness saltIn sampleIn commit open_) fun _ => some d)
       (pearl B P select p v witness saltIn sampleIn commit open_) fun _ => some d).run []).1 () = some [true]) :
-    ∃ r : AcceptedRun B P select, (Strategy.ofGeneral σ).runs d salt r ∧ r.transcript.sample = sample := by
+    ∃ r : AcceptedRun B P select, (TicketProver.ofGeneral σ).runs d salt r ∧ r.transcript.sample = sample := by
   set g := pearl B P select p v witness saltIn sampleIn commit open_ with hg
   set a := σ.answers p input g fun _ => some d with ha
   obtain ⟨r, i, hd, hh, hsalt, ht, hsample, ho⟩ := pearl_accepted (a := a) rfl hv (played a g _) yes
@@ -56,8 +56,8 @@ theorem runs_of_general {X : Type} {p v : Party} {witness : I p X} {saltIn sampl
   rw [h1] at ht
   rw [h3] at ho
   refine ⟨r, ⟨hd, es, ?_, ?_⟩, ec⟩
-  · simpa [Strategy.ofGeneral, es] using r0.symm.trans ht
-  · simpa [Strategy.ofGeneral, es, ec] using r1.symm.trans ho
+  · simpa [TicketProver.ofGeneral, es] using r0.symm.trans ht
+  · simpa [TicketProver.ofGeneral, es, ec] using r1.symm.trans ho
 
 /-! ## One execution -/
 
@@ -129,7 +129,7 @@ that are not good at `x` more than `epsilon` of the tickets; or two of `σ`'s op
 messages hashed in checking the salt coin's openings collide (`CoinBreak`: the opening a manifest of the run states).
 
 This is about the family of `σ`'s runs at the first challenge, not one run: the tiles "not good" are fixed by `σ`'s
-replies over all samples (`Strategy.good`), and the probability is over the sample. What one accepted run shows by
+replies over all samples (`TicketProver.good`), and the probability is over the sample. What one accepted run shows by
 itself is `play_opened`. It is not established that the values behind the ticket were computed before the sample was
 seen: the bound holds equally of a prover that forms each sampled tile's opening on demand.
 
@@ -137,11 +137,11 @@ A tile's noise is SHA-512's at the salt `x`, not an oracle's (`noOracle`). It ho
 a uniform one. Kinds of assumption: no restriction on `σ`'s computation; the
 two collisions are exhibited, not assumed away; the idealized primitive is the error term `η`, which nothing here
 bounds (`η = 1` always holds, `η = 0` is the ideal stream); with no hash stream at all the bound `DELTA` holds over
-uniform tickets (`sound_tied` at `Strategy.ofGeneral σ`). -/
+uniform tickets (`sound_tied` at `TicketProver.ofGeneral σ`). -/
 theorem sound_play (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {witness : I p X}
     {saltIn sampleIn : I v Message × ℕ} {commit : X → Message → Option Message}
     {open_ : X → Message → Message → Option Message} (input : Message → ℕ → Provider I Id) (d salt : Message)
-    {r₀ : AcceptedRun Boundary.bytes P select} (h₀ : (Strategy.ofGeneral σ).runs d salt r₀)
+    {r₀ : AcceptedRun Boundary.bytes P select} (h₀ : (TicketProver.ofGeneral σ).runs d salt r₀)
     (one : OneOperand r₀.passes) (served : P.testInstance = false) {k : Coins}
     (hk : (bytes? salt).bind Coins.ofChallenge? = some k) {L : ℕ} {η : ℝ}
     (within : SampleWithin r₀.passes P.draws L η)
@@ -153,14 +153,14 @@ theorem sound_play (σ : Rounds.Execution.Strategy) {X : Type} {p v : Party} {wi
             fun _ => some d)
           (pearl Boundary.bytes P select p v witness saltIn sampleIn commit open_) fun _ => some d).run []).1 () =
             some [true] ∧
-        (Strategy.ofGeneral σ).runs d salt r ∧ r.transcript.sample = m ∧
+        (TicketProver.ofGeneral σ).runs d salt r ∧ r.transcript.sample = m ∧
         ¬ TicketShare r₀.passes (badTiles (fun _ : Unit => _root_.Pouw.PearlPlus.Bridge.bytesNat x) (runRoot r₀.passes) noOracle ()
-          r₀.passes ((Strategy.ofGeneral σ).table d salt r₀).workload ((Strategy.ofGeneral σ).table d salt r₀).trace)
+          r₀.passes ((TicketProver.ofGeneral σ).table d salt r₀).workload ((TicketProver.ofGeneral σ).table d salt r₀).trace)
           (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ) + η) ∨
-      Rewound ((Strategy.ofGeneral σ).table d salt r₀) ∨
+      Rewound ((TicketProver.ofGeneral σ).table d salt r₀) ∨
       r₀.CoinBreak k := by
   rcases r₀.salt_tied (h₀.2.1 ▸ hk) with tied | col
-  · rcases sound_of_sampleWithin noOracle () (Strategy.ofGeneral σ) d salt h₀ one served within ticketed with h | rew
+  · rcases sound_of_sampleWithin noOracle () (TicketProver.ofGeneral σ) d salt h₀ one served within ticketed with h | rew
     · refine .inl ⟨r₀.passes[0]!.salt, fun q hq => ?_, le_trans (_root_.Pouw.pr_mono ?_) h⟩
       · have e : q.salt = r₀.passes[0]!.salt := (planMeans _ _ r₀.decoded.planned).2.2.1 q hq
         exact (tied q hq).trans (congrArg Except.ok e)
@@ -191,18 +191,18 @@ theorem sound_play_joint (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ
     (hη : 0 ≤ η) (served : P.testInstance = false) :
     Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
       ∃ r : AcceptedRun Boundary.bytes P select,
-        (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
+        (TicketProver.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
         OneOperand r.passes ∧ SampleWithin r.passes P.draws L η ∧ ticketTotal (tickets r.passes) ≠ 0 ∧
-        ¬ TicketShare r.passes ((Strategy.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) noOracle () r)
+        ¬ TicketShare r.passes ((TicketProver.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) noOracle () r)
           (epsilon P.draws r.over DELTA) ∧
-        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ (DELTA : ℝ) + η := by
+        ¬ Rewound ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ (DELTA : ℝ) + η := by
   have hδ : (0 : ℝ) ≤ (DELTA : ℝ) := by
     have : (0 : ℚ) ≤ DELTA := by decide
     exact_mod_cast this
   refine _root_.Pouw.pr_prod_le _ _ (add_nonneg hδ hη) fun ch => ?_
   set salt := challenge (Properties.Spot.bytesOf ch) with hsalt
-  set τ := Strategy.ofGeneral σ with hτ
+  set τ := TicketProver.ofGeneral σ with hτ
   let Ψ : List Pass → ℕ → Prop := fun passes ov =>
     TicketShare passes (badTiles (fun _ : Unit => runSalt passes) (runRoot passes) noOracle () passes
       (Pouw.answers (τ.runs (B := Boundary.bytes) (P := P) (select := select) d salt) passes P.draws).workload
@@ -238,13 +238,13 @@ theorem sound_play_tenth (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ
     (hη : 0 ≤ η) (served : P.testInstance = false) (samples : P.draws = 44) :
     Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
       ∃ r : AcceptedRun Boundary.bytes P select,
-        (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
+        (TicketProver.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
         OneOperand r.passes ∧ SampleWithin r.passes P.draws L η ∧ ticketTotal (tickets r.passes) ≠ 0 ∧
         r.over = 0 ∧
-        ¬ TicketShare r.passes ((Strategy.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) noOracle () r)
+        ¬ TicketShare r.passes ((TicketProver.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) noOracle () r)
           (1 / 10) ∧
-        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ 1 / 100 + η := by
+        ¬ Rewound ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ 1 / 100 + η := by
   have hδ : (DELTA : ℝ) = 1 / 100 := by
     have : DELTA = 1 / 100 := by decide +kernel
     rw [this]; norm_num
@@ -277,17 +277,17 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
     (hw : D.window = some w) (version : wVersion w = .ok W_VERSION) :
     Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
       ∃ r : AcceptedRun Boundary.bytes P select,
-        (Strategy.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
+        (TicketProver.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
         r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
         SampleWithin r.passes P.draws L η ∧
         ticketTotal (tickets r.passes) ≠ 0 ∧
         ¬ TicketShare r.passes
           (badTiles (fun _ : Unit => _root_.Pouw.PearlPlus.Bridge.bytesNat (challengeSalt w (Properties.Spot.bytesOf cs.1)))
             (runRoot r.passes) noOracle () r.passes
-            ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).workload
-            ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).trace)
+            ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).workload
+            ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).trace)
           (epsilon P.draws r.over DELTA) ∧
-        ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r) ∧
+        ¬ Rewound ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r) ∧
         (∀ k, Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k →
           ¬ r.CoinBreak k ∧
             saltBreak k r.passes = none) ∧

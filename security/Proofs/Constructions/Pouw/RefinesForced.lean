@@ -5,7 +5,7 @@ import Proofs.Constructions.Pouw.Refines
 
 The deployed plan opens each pass's exclusion tiles beside the sampled ones (`todo`), and where a call commits its
 outputs y it opens the tile's y rows and checks them (`TileEquation`'s last clause). The library's check opens the
-sampled tiles only (`checks` reads `picks`), and its `Equation` reads no y: an `Opening` is the A rows, the B rows and
+sampled tiles only (`checks` reads `picks`), and its `Equation` reads no y: an `TileOpening` is the A rows, the B rows and
 the leaf, and `product`, `rule` and `within` read the opened A and B rows and the shape. So neither has room in
 `checks`, and `refines` holds with them present: it assumes no exclusion tile and no y, and drops what the library
 does not read.
@@ -13,7 +13,7 @@ does not read.
 What the library has room for is the equation of a tile: `refines_excluded` gives, at every exclusion tile of every
 pass, the library's `Equation` at the ticket's tile `slot` places there, on the opening the run sent for it. A library
 reading of a run with its forced tiles would take that list of places as a parameter beside the sample's; the y rows
-would need a fourth tree in `Equation` and a field of `Opening`.
+would need a fourth tree in `Equation` and a field of `TileOpening`.
 -/
 
 set_option autoImplicit false

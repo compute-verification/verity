@@ -41,8 +41,8 @@ private theorem length_flat (l : List (List Nat × List Nat)) : (l.flatMap fun r
   | cons r l ih => simp [ih]; omega
 
 /-- An opening's words are read back as the opening, at its own numbers of rows. -/
-theorem readOpening_words (o : Opening) : readOpening o.a.length o.b.length o.words = some o := by
-  simp only [readOpening, Opening.words, frames_unframes, Option.bind_some, List.flatMap_append]
+theorem readTileOpening_words (o : TileOpening) : readTileOpening o.a.length o.b.length o.words = some o := by
+  simp only [readTileOpening, TileOpening.words, frames_unframes, Option.bind_some, List.flatMap_append]
   have la := length_flat o.a
   have lb := length_flat o.b
   rw [List.append_assoc, List.take_left' la, List.drop_left' la, List.take_left' lb,
@@ -62,11 +62,11 @@ theorem opensAll_length {S : Scheme} {domain : List Nat} {root : Nat} : ∀ {is 
 variable {S : Scheme}
 
 /-- **A tile's check passes on an opening whose equation holds.** -/
-theorem tileCheck_of_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o : Opening}
+theorem tileCheck_of_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o : TileOpening}
     {inBound : Bool} (h : Equation S roots salt T u o inBound) :
     tileCheck S roots salt T u o.words = some inBound := by
   obtain ⟨c, g, rootB, words, ht, hr, ha, hb, hp, hl, hrule, hw⟩ := h
-  have read := readOpening_words o
+  have read := readTileOpening_words o
   rw [opensAll_length ha, opensAll_length hb] at read
   simp [tileCheck, ht, hr, read, hp, ha, hb, hl, hrule, hw]
 
@@ -78,10 +78,10 @@ private theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) 
 /-- **The check accepts when the equations hold.** On a ticket with tickets and one opening for each
     ticket the sample draws, each satisfying its tile's equation at the salt of the coin and the
     declared roots, the check of the ticket's words and the openings' words passes. -/
-theorem checks_of_equations (roots : List Nat) (coin source : Nat) (T : Ticket) (os : List Opening)
+theorem checks_of_equations (roots : List Nat) (coin source : Nat) (T : Ticket) (os : List TileOpening)
     (ticketed : 0 < total S T) (each : os.length = (picks S T source).length)
     (hold : ∀ x ∈ (picks S T source).zip os, ∃ inBound, Equation S roots (S.salt coin roots) T x.1 x.2 inBound) :
-    (checks S roots coin T.words source (unframes (os.map Opening.words))).isSome := by
+    (checks S roots coin T.words source (unframes (os.map TileOpening.words))).isSome := by
   simp only [checks, readTicket_words, frames_unframes, Option.bind_eq_bind, Option.bind_some,
     List.length_map, ticketed, each, and_self, ite_true]
   refine mapM_isSome _ _ fun x mem => ?_

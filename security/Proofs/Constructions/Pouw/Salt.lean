@@ -1,4 +1,4 @@
-import Proofs.Constructions.Pouw.Strategy
+import Proofs.Constructions.Pouw.TicketProver
 import Proofs.Constructions.Pouw.Weights
 import constructions.Common.Break
 
@@ -140,7 +140,7 @@ challenge and the passes' fixed operands' root: there is one salt `x`, `saltAt` 
 fixed operands' root, such that over a uniform sample an accepted run leaves the tiles that are not good at `x` more
 than `epsilon` of the tickets with probability at most `DELTA`; or two of the prover's openings collide; or two
 messages hashed in checking the salt coin's openings collide. -/
-theorem sound_tied (H : Q → R) (s : S) (σ : Strategy) (d salt : Message) {r₀ : AcceptedRun Boundary.bytes P select}
+theorem sound_tied (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀ : AcceptedRun Boundary.bytes P select}
     (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {k : Coins}
     (hk : (bytes? salt).bind Coins.ofChallenge? = some k) :
     (∃ x, (∀ p ∈ r₀.passes, k.saltAt p.weightsRoot = .ok x) ∧

@@ -76,7 +76,7 @@ structure Rows where
 
 /-- The attester's report of one window: the certificates of the ingress, egress and fails records,
     then the rows of ingress and of egress. -/
-structure Phase where
+structure ExecutionPhase where
   certificates : List (Certificate S)
   rows : List (Rows S)
 
@@ -115,7 +115,7 @@ def answered (reg : S.Reg) (units : Option Nat) (a : Answer S) : Bool :=
 
 /-- The check of window `w`: three certificates, the rows of ingress and egress held to the
     registration, and the answer of the window's audit. -/
-def window (p : Params S) (w : Nat) (reg : S.Reg) (x : Phase S) (a : Answer S) : Bool :=
+def window (p : Params S) (w : Nat) (reg : S.Reg) (x : ExecutionPhase S) (a : Answer S) : Bool :=
   (entryAt p w).any fun e =>
     (match x.certificates with
       | [i, o, f] => certified e w .ingress i && certified e w .egress o && certified e w .fails f
@@ -126,7 +126,7 @@ def window (p : Params S) (w : Nat) (reg : S.Reg) (x : Phase S) (a : Answer S) :
     answered reg (some p.units) a
 
 /-- The windows in order, the first at `w`. -/
-def windowsFrom (p : Params S) : Nat → List S.Reg → List (Phase S) → List (Answer S) → Bool
+def windowsFrom (p : Params S) : Nat → List S.Reg → List (ExecutionPhase S) → List (Answer S) → Bool
   | _, [], [], [] => true
   | w, reg :: regs, x :: xs, a :: as => window p w reg x a && windowsFrom p (w + 1) regs xs as
   | _, _, _, _ => false
@@ -138,13 +138,13 @@ def audits : List S.Reg → List (Answer S) → Bool
   | _, _ => false
 
 /-- **The verifier's check of a period.** -/
-def accepts (p : Params S) (d : Declaration S) (r : List (Phase S)) (a : Answers S) : Bool :=
+def accepts (p : Params S) (d : Declaration S) (r : List (ExecutionPhase S)) (a : Answers S) : Bool :=
   d.windows.length == p.windows && windowsFrom p p.first d.windows r a.windows && audits d.audits a.audits
 
 /-- How each message of the graph is read. The deployed bytes are one such reading. -/
 structure Reader (S : Scheme) where
   declaration : Message → Option (Declaration S)
-  report : Message → Option (List (Phase S))
+  report : Message → Option (List (ExecutionPhase S))
   answers : Message → Option (Answers S)
 
 /-- The verifier's test on the report, the declaration and the answers. -/

@@ -474,7 +474,33 @@ theorem repCutAt_sends {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = 
   · cases hp
   all_goals simp only [piopRoundsZk] at h ⊢; omega
 
-set_option maxHeartbeats 4000000 in
+/-- A cut repetition that returns ends at the next repetition's first send, its rounds carry its claim points and it
+passed its checks. -/
+theorem repCutAt_ok {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
+    (sts : Array Stmt) (words : Array (List ℕ))
+    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
+      SlotOk sts[j].c r)
+    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size) {P : Zk.ZkProof}
+    {t : Transcript} {L : Array Hash.Msg} (h : RepCutAt coin n resp spec sts words q (.ok (P, t)) L) :
+    L.size = repStartZk spec sts (q + 1) ∧
+      MaskRank.roundPoints sts[q / 2]!.m sts[q / 2]!.c.kLog t.rounds = ptsAt resp spec sts (q / 2) q ∧
+        PassAt resp spec sts words q := by
+  obtain ⟨v, hz, hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq h
+  obtain ⟨v', extras, dom, cm0, ic, src, l, hz', -, hl, hrun⟩ := h
+  obtain ⟨hwf, -⟩ := hsts (q / 2) (by omega)
+  rw [← getElem!_pos sts (q / 2) (by omega)] at hwf
+  obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ hz
+  rcases hR with ⟨hrk, hρ, hβ, -, hsz⟩ | ⟨⟨_, he⟩, -⟩
+  swap
+  · cases he
+  refine ⟨hsz, ?_, fun w hw => ?_, hrk⟩
+  · rw [ptsAt_coin coin hr spec sts hl]
+    exact RankAt.repCut_roundPoints coin n (Setup.ofCircuit sts[q / 2]!) (by show 14 ≤ sts[q / 2]!.m; omega)
+      hwf.hk6 rfl _ _ _ _ _ _ _ _ _ hrun
+  · rw [hz] at hw
+    cases hw
+    exact ⟨hρ, hβ⟩
+
 /-- Either every repetition of the cut session passed its checks, or the session stopped after the repetitions before
 some `k` passed theirs, within the sends before repetition `k` or in its run. -/
 theorem sessionCut_reach {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
@@ -488,130 +514,19 @@ theorem sessionCut_reach {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) 
     (∀ q < 2 * sts.size, PassAt resp spec sts words q) ∨
       (∃ e, R = .error e) ∧ ∃ k, (∀ q < k, PassAt resp spec sts words q) ∧
         (L.size ≤ repStartZk spec sts k ∨ k < 2 * sts.size ∧ ∃ e, RepCutAt coin n resp spec sts words k (.error e) L) := by
-  have hn1 : 1 ≤ n := le_trans (by simp [repStartZk]) hroom
-  have hpS : ∀ N r, Still (padsTreeCut (Hashes.ofSha512 Sha512.hash : Hashes PS) N r) := fun N r l =>
-    congrArg Prod.snd (CutEq.padsTreeCut_quiet Sha512.hash N r l)
-  unfold sessionCut at hrun
-  rcases go_bind_cases hrun with ⟨e, hA, rfl⟩ | ⟨schs, l1, hA, hrun⟩
-  · have := Still.go (Still.mapM_array (fun a l => by rw [monadLift_go]) _) hA
-    subst this
-    exact .inr ⟨⟨e, rfl⟩, 0, fun q hq => absurd hq (Nat.not_lt_zero _), .inl (by simp)⟩
-  obtain ⟨hssz, hsf⟩ := Ret.go (Ret.mapM_array _ (fun st' v => Zk.schedule st'.wideLeaf st'.m = .ok v) _ fun a _ =>
-    Ret.monadLift (Zk.schedule a.wideLeaf a.m)) hA
-  have hl1 := Still.go (Still.mapM_array (fun a l => by rw [monadLift_go]) _) hA
-  subst hl1
-  have htabs : (tabsOf sts).size = sts.size := tabsOf_size sts
-  have htab : ∀ i (hi : i < sts.size), (tabsOf sts)[i]! = Setup.ofCircuit sts[i]! := fun i hi => by
-    rw [getElem!_pos (tabsOf sts) i (by omega), getElem!_pos sts i hi]
-    simp [tabsOf]
-  have hv : ∀ i (hi : i < sts.size), Zk.schedule sts[i]!.wideLeaf sts[i]!.m = .ok schs[i]! := fun i hi => by
-    have := hsf i (by omega) (by omega)
-    rw [← getElem!_pos (tabsOf sts) i (by omega), htab i hi, ← getElem!_pos schs i (by omega)] at this
-    exact this
-  dsimp only at hrun
-  rcases go_bind_cases hrun with ⟨e, hB, rfl⟩ | ⟨cms, l2, hB, hrun⟩
-  · have := Still.go (Still.mapM_array (fun i l =>
-      congrArg Prod.snd (CutEq.commit0Cut_quiet Sha512.hash _ _ _ l)) _) hB
-    subst this
-    exact .inr ⟨⟨e, rfl⟩, 0, fun q hq => absurd hq (Nat.not_lt_zero _), .inl (by simp)⟩
-  have hl2 := Still.go (Still.mapM_array (fun i l =>
-    congrArg Prod.snd (CutEq.commit0Cut_quiet Sha512.hash _ _ _ l)) _) hB
-  subst hl2
-  rcases go_bind_cases hrun with ⟨e, hL, -⟩ | ⟨c₁, l₃, hL, hrun⟩
-  · rw [CutEq.link_go coin _ _ hn1] at hL
-    cases (Prod.mk.inj hL).1
-  rw [CutEq.link_go coin _ _ hn1] at hL
-  simp only [Prod.mk.injEq, Except.ok.injEq] at hL
-  obtain ⟨rfl, rfl⟩ := hL
-  have hF := forIn_array_bind_reach _ _ _ (fun k (b : Array (Array Round) × Array ByteArray) (l : Array Hash.Msg) =>
-      l.size = repStartZk spec sts k ∧
-        (k % 2 = 1 → MaskRank.roundPoints sts[k / 2]!.m sts[k / 2]!.c.kLog b.1.back! =
-          ptsAt resp spec sts (k / 2) (k - 1)) ∧ ∀ q < k, PassAt resp spec sts words q)
-    ?step (by exact ⟨by simp [repStartZk], fun h => absurd h (by decide), fun q hq => absurd hq (Nat.not_lt_zero _)⟩)
-    hrun
-  case step =>
-    rintro k a ⟨ss, ps⟩ l res l' ha ⟨hl, hback, hpass⟩ e
-    obtain ⟨hk, rfl⟩ := Array.getElem?_eq_some_iff.1 ha
-    have hk' : k < 2 * sts.size := by rw [repStreams_size, hspec] at hk; exact hk
-    have hi : k / 2 < sts.size := by omega
-    rw [repStreams_getElem _ hk] at e
-    obtain ⟨extras, l₁, e1, e⟩ := go_bind_ok e
-    rw [monadLift_go] at e1
-    simp only [Prod.mk.injEq] at e1
-    obtain ⟨hex, rfl⟩ := e1
-    obtain ⟨ic, l₀, e0, e3⟩ := go_bind_ok e
-    rw [Still.go (hpS _ _) e0] at e3
-    obtain ⟨⟨pf, tr'⟩, l₂, e2, e⟩ := go_bind_ok e3
-    simp only [go_pure, Prod.mk.injEq, Except.ok.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    rw [htab _ hi] at e2 hex
-    have hx : extras.size = spec.points * sts[k / 2]!.regions.size := by
-      rw [JsonRT.extraClaims_size hex]
-      simp [Nat.mul_comm]
-    have hpr : priorOf (Setup.ofCircuit sts[k / 2]!) ss (k % 2) =
-        if k % 2 = 1 then ptsAt resp spec sts (k / 2) (k - 1) else #[] := by
-      unfold priorOf
-      by_cases h1 : k % 2 = 1
-      · simp only [h1, ↓reduceIte]
-        exact hback h1
-      · simp only [h1, ↓reduceIte]
-    rw [hpr] at e2
-    obtain ⟨hwf, -⟩ := hsts (k / 2) hi
-    rw [← getElem!_pos sts (k / 2) hi] at hwf
-    obtain ⟨h25, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ (hv _ hi)
-    have hpts := RankAt.repCut_roundPoints coin n (Setup.ofCircuit sts[k / 2]!) (by show 14 ≤ sts[k / 2]!.m; omega)
-      hwf.hk6 rfl _ _ _ _ _ _ _ _ _ e2
-    obtain ⟨v, hz, hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hk'
-      ⟨schs[k / 2]!, extras, _, _, ic, _, l, hv _ hi, hx, hl, e2⟩
-    rw [hv _ hi] at hz
-    cases hz
-    rcases hR with ⟨hrk, hρ, hβ, -, hsz⟩ | ⟨⟨_, he⟩, -⟩
-    swap
-    · cases he
-    refine ⟨_, rfl, hsz, ?_, fun q hq => ?_⟩
-    · intro hk1
-      dsimp only
-      rw [show (k + 1) / 2 = k / 2 by omega, Array.back!_push, show k + 1 - 1 = k by omega, ptsAt_coin coin hr spec sts hl]
-      exact hpts
-    · rcases Nat.lt_succ_iff_lt_or_eq.1 hq with hq | rfl
-      · exact hpass q hq
-      refine ⟨fun v hv' => ?_, hrk⟩
-      rw [hv _ hi] at hv'
-      cases hv'
-      exact ⟨hρ, hβ⟩
-  rcases hF with ⟨⟨ss, ps⟩, l', hI, -⟩ | ⟨k, a, ⟨ss, ps⟩, l, e', ha, ⟨hl, hback, hpass⟩, e, rfl⟩
-  · exact .inl fun q hq => hI.2.2 q (by rw [repStreams_size, hspec]; exact hq)
-  refine .inr ⟨⟨e', rfl⟩, k, hpass, ?_⟩
-  obtain ⟨hk, rfl⟩ := Array.getElem?_eq_some_iff.1 ha
-  have hk' : k < 2 * sts.size := by rw [repStreams_size, hspec] at hk; exact hk
-  have hi : k / 2 < sts.size := by omega
-  rw [repStreams_getElem _ hk] at e
-  rcases go_bind_cases e with ⟨_, e1, -⟩ | ⟨extras, l₁, e1, e⟩
-  · rw [monadLift_go] at e1
-    rw [← (Prod.mk.inj e1).2, hl]
-    exact .inl le_rfl
-  rw [monadLift_go] at e1
-  simp only [Prod.mk.injEq] at e1
-  obtain ⟨hex, rfl⟩ := e1
-  rcases go_bind_cases e with ⟨_, e0, -⟩ | ⟨ic, l₀, e0, e3⟩
-  · rw [Still.go (hpS _ _) e0, hl]
-    exact .inl le_rfl
-  rw [Still.go (hpS _ _) e0] at e3
-  rcases go_bind_cases e3 with ⟨e'', e2, -⟩ | ⟨⟨pf, tr'⟩, l₂, e2, e⟩
-  · rw [htab _ hi] at e2 hex
-    have hx : extras.size = spec.points * sts[k / 2]!.regions.size := by
-      rw [JsonRT.extraClaims_size hex]
-      simp [Nat.mul_comm]
-    have hpr : priorOf (Setup.ofCircuit sts[k / 2]!) ss (k % 2) =
-        if k % 2 = 1 then ptsAt resp spec sts (k / 2) (k - 1) else #[] := by
-      unfold priorOf
-      by_cases h1 : k % 2 = 1
-      · simp only [h1, ↓reduceIte]
-        exact hback h1
-      · simp only [h1, ↓reduceIte]
-    rw [hpr] at e2
-    exact .inr ⟨hk', e'', _, _, _, _, _, _, _, hv _ hi, hx, hl, e2⟩
-  · simp only [go_pure, Prod.mk.injEq, reduceCtorEq, false_and] at e
+  exact sessionOf_reach resp words (RepCutAt coin n resp spec sts words) hspec
+    (com := fun schs i => commit0Cut (Hashes.ofSha512 Sha512.hash) (tabsOf sts)[i]!.merkle
+      (schs[i]!.1.levels.getD 0 default) (src i))
+    (padCom := fun st schs i r => padsTreeCut (Hashes.ofSha512 Sha512.hash)
+      (((Zk.PadLayout.new st.m st.kLog schs[i]!.1.k0).len + Zk.K_PAD).nextPowerOfTwo * 2 ^ Zk.INNER_LOG_INV_RATE)
+      ((src i).rep r))
+    (rep := fun st schs cms i r dom extras ic prior => repCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) st
+      schs[i]!.1 r dom cms[i]! extras ic ((src i).rep r) prior words[i]!)
+    (fun _ _ l => congrArg Prod.snd (CutEq.commit0Cut_quiet Sha512.hash _ _ _ l))
+    (fun _ _ _ _ l => congrArg Prod.snd (CutEq.padsTreeCut_quiet Sha512.hash _ _ l))
+    (fun a b => ⟨_, _, CutEq.link_go coin a b (le_trans (by simp [repStartZk]) hroom), rfl⟩)
+    (fun k _ schs _ _ _ _ l _ _ hz hx hl e => ⟨schs[k / 2]!, _, _, _, _, _, l, hz, hx, hl, e⟩)
+    (fun _ hk _ _ _ hR => repCutAt_ok coin n hr spec sts words hsts hroom hk hR) hrun
 
 /-- Where repetition `q` does not pass its checks and its run, wherever it throws, throws within `n'` sends of its
 first, the session throws within those sends. -/
@@ -626,18 +541,8 @@ theorem sessionCut_stops {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) 
     (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] =
       (R, L)) :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + n' := by
-  rcases sessionCut_reach coin n hr spec sts words src hspec hsts hroom hrun with hall | ⟨hR, k, hpk, hL⟩
-  · exact absurd (hall q hq) hp
-  refine ⟨hR, ?_⟩
-  have hkq : k ≤ q := Nat.le_of_not_lt fun hlt => hp (hpk q hlt)
-  rcases hL with hL | ⟨hk, e, hran⟩
-  · have := repStart_mono spec sts hkq
-    omega
-  rcases Nat.lt_or_eq_of_le hkq with hlt | rfl
-  · have h1 := repCutAt_sends coin n hr spec sts words hsts hroom hk hran
-    have h2 := repStart_mono spec sts (show k + 1 ≤ q by omega)
-    omega
-  · exact hstop e L hran
+  exact stops_of_reach (sessionCut_reach coin n hr spec sts words src hspec hsts hroom hrun)
+    (fun _ hk _ _ => repCutAt_sends coin n hr spec sts words hsts hroom hk) hq hp hstop
 
 /-- At claim points of less than full rank the cut session throws within repetition `q`'s `m + k_log − 6` sends. -/
 theorem sessionCut_rank_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
@@ -652,9 +557,7 @@ theorem sessionCut_rank_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp
       (R, L)) :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (sts[q / 2]!.m + sts[q / 2]!.c.kLog - 6) := by
   refine sessionCut_stops coin n hr spec sts words src hspec hsts hroom hq (fun hp => ?_) (fun e L hran => ?_) hrun
-  · have := hp.2
-    rw [hbad] at this
-    cases this
+  · cases hbad.symm.trans hp.2
   obtain ⟨v, -, hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
   rcases hR with ⟨-, -, -, ⟨p, hp⟩, -⟩ | ⟨-, ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩⟩
   · cases hp
@@ -675,9 +578,7 @@ theorem sessionCut_rho_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp 
       (R, L)) :
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q + (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 4)) := by
   refine sessionCut_stops coin n hr spec sts words src hspec hsts hroom hq (fun hp => ?_) (fun e L hran => ?_) hrun
-  · have := (hp.1 v hz).1
-    rw [hbad] at this
-    cases this
+  · cases hbad.symm.trans (hp.1 v hz).1
   obtain ⟨v', hz', hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
   rw [hz] at hz'
   cases hz'
@@ -705,9 +606,7 @@ theorem sessionCut_beta_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp
     (∃ e, R = .error e) ∧ L.size ≤ repStartZk spec sts q +
       (piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3) := by
   refine sessionCut_stops coin n hr spec sts words src hspec hsts hroom hq (fun hp => ?_) (fun e L hran => ?_) hrun
-  · have := (hp.1 v hz).2
-    rw [hbad] at this
-    cases this
+  · cases hbad.symm.trans (hp.1 v hz).2
   obtain ⟨v', hz', hR⟩ := repCutAt_throw coin n hr spec sts words hsts hroom hq hran
   rw [hz] at hz'
   cases hz'

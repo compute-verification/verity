@@ -11,6 +11,8 @@ import constructions.PearlPlus.Open
 import constructions.PearlPlus.Breaks
 import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Satisfiable
+import constructions.PearlPlus.Matches
+import constructions.PearlPlus.Correct
 
 /-! # Proof of useful work, by Pearl+
 
@@ -18,6 +20,11 @@ The prover commits salted matrix products in tiles. The verifier draws tiles by 
 recomputes them. The graph is Core's `Rounds.pouw` (`Protocol.lean`: `graph`): the declaration, the
 salt's challenge, the ticket, the sample's challenge, the openings, the check. The primitives are the
 fields of `Scheme`, and no law is assumed of any.
+
+As a function (`Correct.lean`), a tile's operands x and the salt c go to g(x, c) = (f(x), T): `Useful.f` is
+the useful output, the plain product, and T the salted product, whose digest the ticket commits. `Useful.correct`:
+the first component of `Useful.g` is f(x) at every salt, ONE evaluation, under the one law `Useful.Denoises`,
+proved of the toy scheme (`Toy.correct`) and not of the deployed one, whose arithmetic rounds.
 
 ## (i) What the prover has to solve
 
@@ -59,6 +66,21 @@ products are jointly hard, or that the opened values were computed before the sa
 
 `accounting_spot` is the hypothesis `spot` of Core's `Verity.Compute.accounting` at each first
 challenge; first missing: its `full` and `pouw`, the equations read as gates of a circuit.
+
+`matches_operands` is the handoff in Core's form, over a FAMILY of runs E of one prover: Core's `Matches`
+for `operands`, the bits the verifier reads as the opened rows of A and of B of each drawn tile, and at every
+run of E the tile's `Equation` on that opening. Two hypotheses: `passes`, every run of E accepted (no
+assumption: it chooses the runs), and `wire`, each slot used (a draw and a bit of its opening) read from one
+fixed gate of the prover's trace throughout E, as Core's `Materialized` (a restriction on what the prover
+computes). `selected` (`Selected`) is each bit of a tile drawn in every run of E and first drawn at one same
+draw, at a slot the wire covers: with the sample fixed across E and the salt varying, every drawn tile. It
+cannot include a tile whose first draw moves with the run, since one slot then carries different tiles; a tile
+not drawn, since its rows are sent nowhere and the ticket holds only a digest of its leaf, whose preimage need
+be on no wire of an arbitrary prover; nor the salted product's own words, which no message carries (the
+verifier recomputes them, and `Words` has no bits). A match for those goes through the digest's inputs: Core's
+`requested_segments` and `materialized_or_external` state it of its reference verifier, not of this check. `saving_operands` feeds the match to Core's
+`Complexity.subtract`, its `run`, `different` and `novel` taken verbatim; `novel` fails where the rows are the
+prover's input X. `Toy.instance_matches`: two accepted honest runs, salts differing, tile 3 selected.
 
 The deployed check (`security/Proofs/Constructions/Pouw/Refines*.lean`), at `deployed`, every
 primitive the deployed function:
