@@ -95,7 +95,6 @@ theorem sound_of_masked_setting_numbered (h : Verity.Flock.Masked.setting p samp
                   knowledgeError execArith hs512 y.table K (strategyZk h hT hc hgood hsu y hy hS prover first) := by
   obtain ⟨t, hsu, y, hy, hM, hM1, hS, know⟩ := knowledge_sound_of_masked_setting_numbered (n := n) h hT hc hgood
   refine ⟨t, hsu, y, hy, hM, hM1, hS, fun tb l htab hl prover first hno K hK => ?_⟩
-  have sound := (know tb l htab hl K hK).sound hno prover first
-  exact sound
+  exact (know tb l htab hl K hK).sound hno prover first
 
 end FlockArgument.Masked

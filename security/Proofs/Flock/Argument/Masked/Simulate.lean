@@ -71,17 +71,10 @@ theorem op₀Z_none (cap cap' : Cap Dig) (pend : PendZ 𝔽 Dig (List UInt8) × 
   unfold op₀Z
   rw [List.filter_eq_nil_iff.2 fun x hx hd => ?_]
   · rfl
-  have hnil : x.2.1 = [] := by
-    unfold opens₀Z at hx
-    rcases List.mem_append.1 hx with hx | hx <;>
-    · unfold slotOpensZ at hx
-      split at hx
-      · simp at hx
-      · obtain ⟨pj, -, rfl⟩ := List.mem_map.1 hx
-        rfl
-  have hlen := (of_decide_eq_true hd).2
-  unfold VerifiedZ at hlen
-  exact absurd (hnil ▸ hlen.1) (Nat.add_pos_left (Nat.two_pow_pos _) _).ne
+  have hlen := (of_decide_eq_true hd).2.1
+  rw [opens₀L_nil (sch := y.table.sch) (out := ⟨true, cap, (pend.1.lig, pend.2.lig), fun _ _ _ => ([], []),
+    fun _ _ _ => []⟩) (fun _ _ _ => rfl) hx] at hlen
+  exact absurd hlen (Nat.add_pos_left (Nat.two_pow_pos _) _).ne
 
 /-- The code's verdict on a live outcome: `Zk.verify` accepts its proof files with a record that holds it. -/
 def VerifiedZ (s : Setting) (t : Stmt) (o : LiveOut s.spec.mPts) : Prop :=
