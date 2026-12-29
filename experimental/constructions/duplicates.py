@@ -31,7 +31,6 @@ DEPLOYED = {
     "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
     "Verity.Constructions.Pouw.Refines.toOption_eq_some": HEAVY + "Pearl+'s witnesses",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
-    "Verity.Constructions.Poub.Library.Fixed.trans": OTHERS + "`Fixed`",
     "FlockArgument.Direct.view": OPEN,
     "FlockArgument.Direct.run_bind": OPEN,
     "FlockArgument.Direct.push_get_eq": OPEN,
