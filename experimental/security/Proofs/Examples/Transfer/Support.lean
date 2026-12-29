@@ -91,6 +91,16 @@ theorem parity_prohibited (base : W → Bits (w*r))
     (fun i => inv (addr i j)) same
     (fun i x => funext fun a => by rw [change,parity_flip]; rfl)
 
+theorem parity_raw {ys : List (Bits (w*r))} (data : Uniform ys) (wide : b.kTot + r < w) :
+    Task.Hard ys (Within raw · b) (fun x y => y = parity w r x) 1 (2^r) := by
+  refine parity_prohibited (w := w) (r := r) id FullHash.flip
+    (Sum.elim some (fun _ => none)) (fun i => FullHash.twice i)
+    (fun _ _ => rfl) ?_ data wide
+  rintro i x (j|b) ne
+  · have h : j ≠ i := by simpa using ne
+    simp [raw,FullHash.flip,h]
+  · rfl
+
 set_option exponentiation.threshold 750 in
 set_option maxRecDepth 4096 in
 theorem threshold : 2^64 * 15^(699+1) ≤ 1 * 16^(699+1) := by decide

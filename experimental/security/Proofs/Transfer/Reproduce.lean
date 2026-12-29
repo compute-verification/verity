@@ -17,7 +17,8 @@ private theorem mem {p : C.Gate} (h : C.computed p = true) : p ∈ C.computedGat
   List.mem_filter.mpr ⟨List.mem_finRange _,h⟩
 
 namespace Allocation
-variable (a : Allocation X T E C feed pin)
+section
+variable {pulse : J → W → Prop} (a : Allocation X T E C feed pin pulse)
 include a
 
 theorem count (js : List J) (nd : js.Nodup) :
@@ -59,13 +60,18 @@ theorem count (js : List J) (nd : js.Nodup) :
   · obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
     exact .inr ⟨i,rfl⟩
 
+end
+
+variable (a : Allocation X T E C feed pin)
+include a
+
 theorem hidden (js : List J) (nd : js.Nodup) (cap : C.computedGates.length ≤ 2*js.length)
     (i : J) (w : W) (hw : E w) :
     trace C feed X w (a.parent i) = !T w i := by
   rw [a.equation i w hw]
   rcases a.extra i with h|h|⟨live,f,g⟩
   · simp [h]
-  · simp [h w hw]
+  · simp [h w hw trivial]
   · rcases (a.count js nd).2 cap _ live with ⟨j,h⟩|⟨j,h⟩
     · exact False.elim (f j h)
     · exact False.elim (g j h)

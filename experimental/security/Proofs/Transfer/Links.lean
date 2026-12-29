@@ -6,11 +6,11 @@ bound is structural, so it applies to the same wiring on every input. -/
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical
-variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop}
+variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop} {pulse : J → W → Prop}
   {C : CircuitDescription BitOp} {feed : C.Gate → I} {pin : J → C.Gate}
 
 namespace Allocation
-variable (a : Allocation X T E C feed pin)
+variable (a : Allocation X T E C feed pin pulse)
 local notation "v" => trace C feed X
 def Spare (g : C.Gate) := C.computed g = true ∧ (∀ i, g ≠ pin i) ∧ (∀ i, g ≠ a.parent i)
 
@@ -63,7 +63,7 @@ theorem Link.zero (e : a.Link i j b) {w : W} (hw : E w)
   have h := (e.gate w).symm.trans (a.up hw hi).1
   simpa [(a.up hw hj).1] using h
 
-theorem Link.spare (e : a.Link i j b) (tests : Probes X T E)
+theorem Link.spare (e : a.Link i j b) (tests : Probes X T E pulse)
     (ok : ∀ w, E w → v w ∘ pin = T w) : a.Spare b := by
   have live (w) (low : v w (a.parent i) = false) : v w b = true := by
     rw [e.gate] at low
@@ -73,7 +73,7 @@ theorem Link.spare (e : a.Link i j b) (tests : Probes X T E)
     | true => rfl
     | false =>
       have raw w : v w b = X w (feed b) := C.evaluate_input _ _ _ hc
-      obtain ⟨w,hw,z⟩ := (a.own i).2.1
+      obtain ⟨w,hw,_,z⟩ := (a.own i).2.1
       obtain ⟨s,hs,lo,lo',hi⟩ := tests.high i j (feed b)
         ⟨w,hw,(raw w).symm.trans (live w z)⟩
       exact Bool.noConfusion ((e.zero hs lo lo').symm.trans ((raw s).trans hi))
@@ -90,41 +90,41 @@ theorem Link.spare (e : a.Link i j b) (tests : Probes X T E)
     rw [h,(a.up hw hu).1] at z
     contradiction
 
-/-- A mate that is ever low on E and serves only this output. -/
-def Exclusive (a : Allocation X T E C feed pin) (i : J) :=
-  a.mate i ≠ a.parent i ∧ (∃ w, E w ∧ v w (a.mate i) = false) ∧
+/-- A mate that is low on a pulse and serves only this output. -/
+def Exclusive (a : Allocation X T E C feed pin pulse) (i : J) :=
+  a.mate i ≠ a.parent i ∧ (∃ w, E w ∧ pulse i w ∧ v w (a.mate i) = false) ∧
   ∀ k, a.mate i = a.mate k → k = i
 
 theorem exclusive_spare (h : a.Exclusive i) : a.Spare (a.mate i) := by
   rcases a.extra i with eq|hi|extra
   · exact False.elim (h.1 eq)
-  · obtain ⟨w,hw,z⟩ := h.2.1
-    exact Bool.noConfusion ((hi w hw).symm.trans z)
+  · obtain ⟨w,hw,pw,z⟩ := h.2.1
+    exact Bool.noConfusion ((hi w hw pw).symm.trans z)
   · exact extra
 
 /-- If b is shared by two links, the later target has an exclusive mate. -/
-theorem Link.later (e : a.Link i j b) (f : a.Link k l b) (tests : Probes X T E)
+theorem Link.later (e : a.Link i j b) (f : a.Link k l b) (tests : Probes X T E pulse)
     (after : (a.parent k).val < (a.parent i).val) : a.Exclusive i := by
   have ki : k ≠ i := fun h => Nat.lt_irrefl _ (h ▸ after)
   have li : l ≠ i := fun h => Nat.lt_irrefl _ (h ▸ Nat.lt_trans f.earlier after)
-  have probe (u : J) : ∃ w, E w ∧ v w (a.parent i) = true ∧
+  have probe (u : J) : ∃ w, E w ∧ pulse i w ∧ v w (a.parent i) = true ∧
       v w (a.mate i) = false ∧ (u = i ∨ T w u = false) := by
-    obtain ⟨w,hw,on,hk,hl,hu⟩ := tests.light i k l u
+    obtain ⟨w,hw,pw,on,hk,hl,hu⟩ := tests.light i k l u
     have zero := f.zero hw (hk.resolve_left ki) (hl.resolve_left li)
     have high : v w (a.parent i) = true := by simp [e.gate,zero]
     rw [a.equation i w hw,high] at on
-    exact ⟨w,hw,high,by simpa using on,hu⟩
-  obtain ⟨w,hw,hi,lo,_⟩ := probe i
-  refine ⟨fun eq => ?_,⟨w,hw,lo⟩,?_⟩
+    exact ⟨w,hw,pw,high,by simpa using on,hu⟩
+  obtain ⟨w,hw,pw,hi,lo,_⟩ := probe i
+  refine ⟨fun eq => ?_,⟨w,hw,pw,lo⟩,?_⟩
   · rw [eq,hi] at lo; contradiction
   · intro u eq
-    obtain ⟨s,hs,_,z,h⟩ := probe u
+    obtain ⟨s,hs,_,_,z,h⟩ := probe u
     apply h.resolve_right
     intro off
     rw [eq,(a.up hs off).2] at z
     contradiction
 
-theorem Link.ne_mate (e : a.Link i j b) (tests : Probes X T E) (u : J) :
+theorem Link.ne_mate (e : a.Link i j b) (tests : Probes X T E pulse) (u : J) :
     b ≠ a.mate u := by
   obtain ⟨w,hw,hi,hj,hu⟩ := tests.dark i j u
   intro eq
@@ -132,10 +132,10 @@ theorem Link.ne_mate (e : a.Link i j b) (tests : Probes X T E) (u : J) :
   rw [eq,(a.up hw hu).2] at z
   contradiction
 
-noncomputable def charge (a : Allocation X T E C feed pin) (i : J) (b : C.Gate) :=
+noncomputable def charge (a : Allocation X T E C feed pin pulse) (i : J) (b : C.Gate) :=
   if a.Exclusive i then a.mate i else b
 
-theorem Link.charged (e : a.Link i j b) (tests : Probes X T E)
+theorem Link.charged (e : a.Link i j b) (tests : Probes X T E pulse)
     (ok : ∀ w, E w → v w ∘ pin = T w) : a.Spare (a.charge i b) := by
   unfold charge
   split
@@ -143,7 +143,7 @@ theorem Link.charged (e : a.Link i j b) (tests : Probes X T E)
   · exact e.spare tests ok
 
 private theorem charge_unique (e : a.Link i j b) (f : a.Link k l d)
-    (tests : Probes X T E) (h : a.charge i b = a.charge k d) : i = k := by
+    (tests : Probes X T E pulse) (h : a.charge i b = a.charge k d) : i = k := by
   unfold charge at h
   split at h <;> split at h
   · rename_i he _
@@ -160,7 +160,7 @@ private theorem charge_unique (e : a.Link i j b) (f : a.Link k l d)
 
 /-- One slot per spare gate covers all unchecked parents that feed
 another unchecked parent. Many uses of a value require only one slot. -/
-theorem cover_links (a : Allocation X T E C feed pin) (tests : Probes X T E)
+theorem cover_links (a : Allocation X T E C feed pin pulse) (tests : Probes X T E pulse)
     (ok : ∀ w, E w → v w ∘ pin = T w) :
     ∃ take : C.Gate → C.Gate, ∀ i j, a.parent j ∈ C.sources (a.parent i) →
       ∃ g, a.Spare g ∧ take g = a.parent j := by

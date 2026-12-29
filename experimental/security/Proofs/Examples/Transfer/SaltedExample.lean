@@ -22,13 +22,7 @@ def Q (x : Bits n) (y : Bits answers) := y = parity widthQ answers x
 
 theorem prohibited {xs : List (Bits n)} (data : Uniform xs) :
     Task.Hard xs (Within raw · budget) Q 1 (2^64) := by
-  refine parity_prohibited (w := widthQ) (r := answers) id FullHash.flip
-    (Sum.elim some (fun _ => none)) (fun i => FullHash.twice i)
-    (fun _ _ => rfl) ?_ data (by decide)
-  rintro i x (j|b) ne
-  · have h : j ≠ i := by simpa using ne
-    simp [raw,FullHash.flip,h]
-  · rfl
+  exact parity_raw (w := widthQ) (r := answers) data (by decide)
 
 theorem task_fits : raw ⟶[BitOp.eval,fun _ => True,cap] parity widthQ answers := by
   obtain ⟨C,cost,f,r,eq⟩ := parity_alone widthQ answers

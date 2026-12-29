@@ -5,6 +5,7 @@ import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
+import security.Proofs.Transfer.DenseProducts
 import security.Proofs.Transfer.MaskedReplay
 import security.Proofs.Transfer.MaskedProjection
 
@@ -24,6 +25,9 @@ linking it to the prover to establish a property of the actual computation.
   with `InformationalSimplicity.recover`, then select any private readout.
 * `Parents.Tests.transfer` and `Parents.Probes.transfer` use the NAND
   structure to bound the full trace or just the selected wires.
+* `Parents.dense_products` supplies probes after discarding a bounded
+  number of checked coordinates. `Probes.subset_transfer` uses them
+  to reproduce private wires on the original matching family.
 
 Security corollaries apply task hardness after the transfer.
 `Correspondence.joint` handles a fixed circuit. `Dataflow.by_unrolling`
