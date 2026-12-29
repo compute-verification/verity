@@ -13,7 +13,7 @@ reads the deployed check (`P2Protocol.check`):
   establishes.
 * `RefinesCount`, `RefinesPooled` (roots of their own): the counts over the attester's coins for any deployed prover, no
   hash assumed: the receipts left unanswered (`deployed_point`, `relayed_point`), and the credit, by the pooled count
-  (`pooled_count`, `credited_point`, `relayed_credited_point`).
+  (`pooled_count`, `exceeds_point`, `credited_point`, `relayed_credited_point`; at equal windows, `deployed_point_even`).
 * On Core's graph (`Graph`), for any prover: the bound on receipts whose row does not carry the store's block (`Strategy`),
   and its binding term, a pass's collision across continuations, bounded on `cr/sha-512` (`Binding`). `Lines`: the
   attester's log is decoded. `Numbers`: the pooled bound at concrete parameters.
