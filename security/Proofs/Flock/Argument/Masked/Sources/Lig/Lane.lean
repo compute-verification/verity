@@ -13,8 +13,6 @@ open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
 open FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Composed FlockSoundness.Discharge.ZkEveryCoin
 open FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge.ZkSession
 open Rounds (Message History)
-open private mk_val_eq
-  from Proofs.Flock.Claims.ZK.SimLig
 
 set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
@@ -95,22 +93,6 @@ theorem laneB_wSZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
       show ligCoin s t c.2 r.val (fun _ => 1) 0 = _
       rw [ligCoin_p0Z z]
 
-/-- The model's message in lane round `i` is the round polynomial of `tabS` and `wS` after the first `i` lane
-challenges. -/
-theorem laneMsg_roundPolyZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-    (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {extras : Array _root_.Flock.Claim}
-    (he : (stZ t).extra (ptsLZ s c.2) = .ok extras) (i : ℕ) (hi : i < z.sch.k0) :
-    (Composed.laneMsg z.table t (czZk s t z.table c) r (zwZ s t z c w cell) i).1 =
-        FlockSoundness.Refine.gOf (FlockComplete.roundPoly
-          (FlockComplete.LigLock.tabS (liveCoin s c.2) (p0Z s t r.val) (tabLZ t w cell) i)
-          (FlockComplete.LigLock.wS (liveCoin s c.2) (p0Z s t r.val) (basisZ s t c w cell r extras) z.sch.n i)).1 ∧
-      (Composed.laneMsg z.table t (czZk s t z.table c) r (zwZ s t z c w cell) i).2 =
-        FlockSoundness.Refine.gOf (FlockComplete.roundPoly
-          (FlockComplete.LigLock.tabS (liveCoin s c.2) (p0Z s t r.val) (tabLZ t w cell) i)
-          (FlockComplete.LigLock.wS (liveCoin s c.2) (p0Z s t r.val) (basisZ s t c w cell r extras) z.sch.n i)).2 :=
-  Claims.ZKMal.Masked.laneMsg_roundPolyAt z _ r _ _ _ _ _ (laneF_tabSZ z c w cell r)
-    (laneB_wSZ hc z c w cell r he) i hi
-
 /-- Level 0's lane messages hold in the source. -/
 theorem ligMsgZ (z : ZkHidden.ZkTab t) : LigMsgZ s t z := by
   intro hc w hw c cell n hn r extras he i hi
@@ -121,32 +103,20 @@ theorem ligMsgZ (z : ZkHidden.ZkTab t) : LigMsgZ s t z := by
     simp only [Composed.layOf, _root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.lgMsg,
       _root_.Flock.Zk.PadLayout.hab]
     omega
-  have e1 := Composed.honestAt_lgMsg_fst z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-    ((cellRandZk z c cell).1.2.1.2.1 r) i hi
-  have e2 := Composed.honestAt_lgMsg_snd z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-    ((cellRandZk z c cell).1.2.1.2.1 r) i hi
-  rw [← layZ_eq] at e1 e2
-  obtain ⟨q1, q2⟩ := laneMsg_roundPolyZ hc z c w cell r he i hi
+  have key := Claims.ZKMal.Masked.lgMsgAt z (czZk s t z.table c) r _ _ _ _ (zwZ s t z c w cell) ((cellRandZk z c cell).1.2.1.2.1 r)
+    (laneF_tabSZ z c w cell r) (laneB_wSZ hc z c w cell r he) i hi
   unfold srcLZ
   unfold FlockComplete.LigLock.mmOf FlockComplete.maskMsg
   rw [srcZk_masked_pad z c w cell r (hk 0 (by omega)), srcZk_masked_pad z c w cell r (hk 1 (by omega)),
     srcZk_masked_pad z c w cell r (hk 2 (by omega)), srcZk_masked_pad z c w cell r (hk 3 (by omega))]
-  exact Prod.ext (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eq (e1.trans q1)))
-    (congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (mk_val_eq (e2.trans q2)))
+  rw [← key, ← layZ_eq]
+  rfl
 
 /-- Level 0's pair's sums hold in the source. -/
 theorem ligSumsZ (z : ZkHidden.ZkTab t) : LigSumsZ s t z := by
   intro hc w hw c cell n hn r extras he
   dsimp only
   obtain ⟨htsz, -⟩ := laneF_tabSZ z c w cell r _ le_rfl
-  obtain ⟨hwsz, hB⟩ := laneB_wSZ hc z c w cell r he _ le_rfl
-  obtain ⟨-, hL', -, -, -, -⟩ := tabZ_z z
-  obtain ⟨-, -, hl0, -, -, hk7⟩ := Claims.ZKMal.Masked.zkLevel0 z.hz
-  have hk7' : z.sch.k0 + (lv0Z z).cols + 7 = t.m := hk7
-  have hLe : (tabZk z.table t).z.L = 2 ^ (t.m - 7 - z.sch.k0) := by
-    rw [hL']
-    congr 1
-    omega
   have hk0 : z.table.sch.k0 = z.sch.k0 := rfl
   have hk : ∀ i < 2, ∀ q < 2, (layZ t z).lgE i q < (layZ t z).hab := by
     intro i hi q hq
@@ -154,37 +124,16 @@ theorem ligSumsZ (z : ZkHidden.ZkTab t) : LigSumsZ s t z := by
     simp only [Composed.layOf, _root_.Flock.Zk.PadLayout.new, _root_.Flock.Zk.PadLayout.lgE,
       _root_.Flock.Zk.PadLayout.hab]
     omega
-  have key : ∀ (i : Fin 2) (e : ℕ), e = 2 * r.val + i.val →
-      (⟨FlockLevel3.GF128.val (Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-          ((cellRandZk z c cell).1.2.1.2.1 r) ((layZ t z).lgE i.val 0)),
-        FlockLevel3.GF128.val (Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-          ((cellRandZk z c cell).1.2.1.2.1 r) ((layZ t z).lgE i.val 1))⟩ : _root_.Flock.F256) =
-        FlockComplete.dotK
-          (FlockComplete.LigLock.wS (liveCoin s c.2) (p0Z s t r.val) (basisZ s t c w cell r extras) z.sch.n z.sch.k0)
-          (FlockComplete.embedF ((Array.range
-            (FlockComplete.LigLock.tabS (liveCoin s c.2) (p0Z s t r.val) (tabLZ t w cell) z.sch.k0).size).map
-              ((maskTape cell).extra 0 e))) := by
-    intro i e he'
-    subst he'
-    apply mk_val_eq
-    rw [layZ_eq]
-    refine (Composed.honestAt_lgE z.table t (czZk s t z.table c) r (zwZ s t z c w cell) _ i).trans ?_
-    rw [FlockComplete.Replay.gOf_dotK, hwsz]
-    refine Claims.ZKMal.Masked.sum_fin_range hLe _ _ fun col hcol => ?_
-    have hcol' : col < 2 ^ (t.m - 7 - z.sch.k0) := hLe ▸ hcol
-    refine (mul_comm _ _).trans (congrArg₂ (· * ·) (hB col hcol') ?_)
-    rw [FlockComplete.Replay.Lg.gv_embedF _ (by simp only [Array.size_map, Array.size_range]; rw [htsz]; exact hcol')]
-    refine congrArg FlockLevel3.embed (((lanes_cellZ z c cell).2.1 r i ⟨col, hcol⟩).trans ?_)
-    rw [getElem!_pos _ col (by simp only [Array.size_map, Array.size_range]; rw [htsz]; exact hcol'),
-      Array.getElem_map, Array.getElem_range]
-  have k0' := key 0 (2 * r.val) rfl
-  have k1' := key 1 (2 * r.val + 1) rfl
+  have key := fun i : Fin 2 => Claims.ZKMal.Masked.lgSumsAt (P := Claims.ZKMal.Masked.PE) z (czZk s t z.table c) r _ _ _ (zwZ s t z c w cell)
+    ((cellRandZk z c cell).1.2.1.2.1 r) (laneB_wSZ hc z c w cell r he _ le_rfl) htsz i
+    ((maskTape cell).extra 0 (2 * r.val + i.val)) ((lanes_cellZ z c cell).2.1 r i)
+  rw [← layZ_eq] at key
   unfold srcLZ
   rw [srcZk_masked_pad z c w cell r (hk 0 (by omega) 0 (by omega)),
     srcZk_masked_pad z c w cell r (hk 0 (by omega) 1 (by omega)),
     srcZk_masked_pad z c w cell r (hk 1 (by omega) 0 (by omega)),
     srcZk_masked_pad z c w cell r (hk 1 (by omega) 1 (by omega))]
-  exact ⟨congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) k0', congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) k1'⟩
+  exact ⟨congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (key 0), congrArg (· + (⟨_, _⟩ : _root_.Flock.F256)) (key 1)⟩
 
 /-- The source holds what the honest level-0 opening computes. -/
 theorem srcLigZ (z : ZkHidden.ZkTab t) : SrcLigZ s t z :=
