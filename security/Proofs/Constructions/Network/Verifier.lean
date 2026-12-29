@@ -283,17 +283,19 @@ theorem findings_marked : findings p c (markedEvidence e) = findings p c e := by
   simp only [findings, h1, h2, h3]
   rfl
 
-theorem answered_accept {what : String} {reg : Lean.Json} {x : Core.Answer} {y : Core.Integrity × Lean.Json}
-    (h : answered what reg x = .ok y) : x.verdict = .accept := by
+theorem answered_ok {what : String} {reg : Lean.Json} {x : Core.Answer} {y : Core.Integrity × Lean.Json}
+    (h : answered what reg x = .ok y) : x.verdict = .accept ∧ x.digest = (Flock.WindowRecord.digest reg).toOption := by
   unfold answered at h
   split at h
   · cases h
   split at h
   · cases h
-  split at h
-  · assumption
-  · cases h
-  · cases h
+  · rename_i hne
+    simp at hne
+    split at h
+    · exact ⟨by assumption, hne.2⟩
+    · cases h
+    · cases h
 
 /-- **The check does not verify the answers it reads**: the deployed `AnswersVerified` holds only if no accepted period has one. -/
 theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {prof : Profile}
@@ -323,7 +325,7 @@ theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {pro
     have hx := Array.getElem?_eq_getElem h0
     obtain ⟨-, -, -, -, _, _, _, ha, -⟩ := (period_facts h).2 s sd scan hform 0 _ _
       (Array.getElem?_eq_getElem (h3 ▸ h0)) hx
-    exact never _ (Array.mem_append_right _ (Array.mem_map_of_mem (Array.getElem_mem h0))) (answered_accept ha)
+    exact never _ (Array.mem_append_right _ (Array.mem_map_of_mem (Array.getElem_mem h0))) (answered_ok ha).1
   have ha : e.audits = #[] := by
     by_contra hn
     have h0 : 0 < e.audits.size := Array.size_pos_iff.mpr hn
@@ -332,7 +334,7 @@ theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {pro
       (Array.getElem?_eq_getElem (show 0 < p.audits.size by omega)) (Array.getElem?_eq_getElem (show 0 < c.audits.size by omega))
       (Array.getElem?_eq_getElem h0))))
     obtain ⟨_, _, hans, -⟩ := auditCheck_facts hf
-    exact never _ (Array.mem_append_left _ (Array.getElem_mem h0)) (answered_accept hans)
+    exact never _ (Array.mem_append_left _ (Array.getElem_mem h0)) (answered_ok hans).1
   simp [answersRead, hw, ha]
 
 end Period
