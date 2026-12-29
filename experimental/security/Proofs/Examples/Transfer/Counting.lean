@@ -1,3 +1,4 @@
+import security.Definitions.Transfer
 import security.Proofs.Examples.Transfer.Product
 import verity.circuits.Evaluation
 
@@ -23,13 +24,6 @@ def answer (x : Bits n) (s : Tape t m) := P.trace x s ∘ P.pin
 is the uniform tape shift row x r. -/
 def correct (row : Row t n) (x : Bits n) (r : Tape t m) :=
   P.answer x (shift row x r) = required r
-
-/-- All distinct computed wires on the input to the ideal hash. -/
-noncomputable def used : List C.Gate :=
-  C.computedGates.filter fun g => decide (∃ p, P.pin p = g)
-
-theorem used_mem {g : C.Gate} :
-    g ∈ P.used ↔ g ∈ C.computedGates ∧ ∃ p, P.pin p = g := by simp [used]
 
 /-- Identify repeated occurrences of one primary input. -/
 def source (a : Index t m) : C.Gate ⊕ Port t m n :=
@@ -114,11 +108,11 @@ theorem salts_all (q : Salt m) : q ∈ salts m := by
   rcases q with b|⟨i,b⟩ <;> cases b <;> simp [salts,bits]
 
 theorem count_distinct (tests : CompleteTests P row x l) (nd : l.Nodup) :
-    l.length * (m*6) ≤ P.used.length + (t - l.length) * (2 + m*2) := by
+    l.length * (m*6) ≤ (used C P.pin).length + (t - l.length) * (2 + m*2) := by
   let lost := (List.finRange t).filter fun i => decide (i ∉ l)
   let names := pairs l (pairs (List.finRange m) (List.finRange 6))
   let available : List (C.Gate ⊕ Port t m n) :=
-    P.used.map Sum.inl ++ (pairs lost (salts m)).map (Sum.inr ∘ Sum.inr)
+    (used C P.pin).map Sum.inl ++ (pairs lost (salts m)).map (Sum.inr ∘ Sum.inr)
   have lost_count : lost.length + l.length ≤ t := by
     have both : (lost ++ l).Nodup := by
       apply List.nodup_append.mpr
@@ -145,8 +139,8 @@ theorem count_distinct (tests : CompleteTests P row x l) (nd : l.Nodup) :
       have h : (i,q) ∈ pairs lost (salts m) := by
         simp [lost,hi,salts_all]
       exact List.mem_append_right _ (List.mem_map_of_mem (f := Sum.inr ∘ Sum.inr) h)
-    · have mem : P.pin a ∈ P.used := P.used_mem.mpr
-        ⟨List.mem_filter.mpr ⟨List.mem_finRange _,e⟩,a,rfl⟩
+    · have mem : P.pin a ∈ used C P.pin := List.mem_filter.mpr
+        ⟨List.mem_filter.mpr ⟨List.mem_finRange _,e⟩,decide_eq_true ⟨a,rfl⟩⟩
       rw [show P.source a = .inl (P.pin a) by simp [Prover.source,e]]
       exact List.mem_append_left _ (List.mem_map_of_mem mem)
   have cnt := uniq.length_le_of_subset sub
@@ -158,7 +152,7 @@ theorem count_distinct (tests : CompleteTests P row x l) (nd : l.Nodup) :
 distinct computed wires. d is the number of tiles we can afford to lose. -/
 theorem forced {rs : List (Tape t m)} (u : Uniform rs) (d : Nat)
     (high : 15^(d+1) * rs.length < 16^(d+1) * hits rs (P.correct row x)) :
-    t * (m*6) ≤ P.used.length + d * (m*6 + (2 + m*2)) := by
+    t * (m*6) ≤ (used C P.pin).length + d * (m*6 + (2 + m*2)) := by
   obtain ⟨l,nd,len,tests⟩ := batch probes num_probes probes_all move
     (fun i j p => u.perm _ (move_twice i j p)) (fun i r => r i)
     (fun _ _ _ _ _ ne => by simp [move,ne]) (P.correct row x) (d+1)

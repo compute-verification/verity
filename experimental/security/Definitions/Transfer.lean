@@ -2,18 +2,20 @@ import security.Definitions.Communication
 import security.Definitions.Task
 import security.Definitions.Correspondence
 
-/-! The fixed-circuit proofs use these particular hypotheses to bound
-`Task.Joint` by reproducing the prover's private answer. -/
+/-! Properties of declared values, actual wires and their agreement on a family of runs. -/
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity
 variable {W H Z I J A D : Type} {C : CircuitDescription BitOp}
 
-/-! ## What does acceptance establish about the actual circuit?
+/-! ## Correctness
 
-Here we require exact wire agreement. W includes the task input and any
-challenge that changes the computation. H is the verifier's extra randomness.
+W includes the task input and any challenge that changes the computation.
+H is the verifier's extra randomness.
 Z is the portion seen by the circuit, including answers to ideal queries. -/
+
+def trace (C : CircuitDescription BitOp) (feed : C.Gate → I) (X : W → I → Bool) (w : W) :=
+  C.evaluate BitOp.eval (X w ∘ feed)
 
 /-- The visible tape has the same law at every input. -/
 abbrev IndependentView (hs : List H) (view : W → H → Z) : Prop :=
@@ -38,7 +40,7 @@ structure Correspondence (ws : List W) (hs : List H)
   independent : IndependentView hs view
   error : AcceptedOutside ws hs accept view E err scale
 
-/-! ## How much computation does the check force? -/
+/-! ## Computational hardness -/
 
 /-- Ordinary distributional gate lower bound. No mention of the
 prover, its private task, or the ability to remove any of its gates. -/
@@ -47,22 +49,42 @@ def ComputationalHardness (ws : List W) (X : W → I → Bool) (T : W → J → 
   ∀ (E : W → Prop) a, (X ⟶[BitOp.eval,E,a] T) → a < L →
     den * hits ws E ≤ num * ws.length
 
-/-! ## How little communication suffices to generate the values used in the proof? -/
+open Classical in
+/-- Count each distinct computed source of the indicated values once. -/
+noncomputable def used (C : CircuitDescription BitOp) (pin : J → C.Gate) : List C.Gate :=
+  C.computedGates.filter fun g => decide (∃ j, pin j = g)
 
-/-- Generate both the original ports and T, preserving the task input.
-For each seed one static implementation works across the entire population.
-Equality of counts for every test expresses equality in distribution. -/
-def InformationalSimplicity (ws : List W) (X : W → I → Bool) (T : W → J → Bool)
-    (task : W → A) (xs : List A) (data : A → D → Bool)
-    (c k g K : Nat) :=
-  ∃ (S : Type) (seeds : List S) (sample : S → A → W),
-    0 < (pairs seeds xs).length ∧
-    (∀ F : W → Prop, ws.length * hits (pairs seeds xs) (fun p => F (sample p.1 p.2)) =
-      (pairs seeds xs).length * hits ws F) ∧
-    ∀ s, (∀ x, task (sample s x) = x) ∧
-      Low c k data (fun x => Complexity.joint X T (sample s x)) g K
+/-- A stronger lower bound on T. Count only the computed gates that
+    directly supply coordinates of T in each implementation. -/
+def SourceBound (ws : List W) (X : W → I → Bool) (T : W → J → Bool)
+    (L num den : Nat) :=
+  ∀ (E : W → Prop) (C : CircuitDescription BitOp) (feed : C.Gate → I) (pin : J → C.Gate),
+    (∀ w, E w → trace C feed X w ∘ pin = T w) → (used C pin).length < L →
+    den * hits ws E ≤ num * ws.length
 
-/-! ## Optional hypothesis for the limited-reuse proof -/
+namespace Parents
+
+/-- No output is a primary input. Any two outputs can vanish together.
+Each output can be high while any two other outputs are low.
+A primary zero cannot force a high output. -/
+structure Tests (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop) : Prop where
+  different : ∀ i a, ∃ w, E w ∧ T w i ≠ X w a
+  off : ∀ i j, ∃ w, E w ∧ T w i = false ∧ T w j = false
+  isolate : ∀ i j k, ∃ w, E w ∧ T w i = true ∧
+    (j = i ∨ T w j = false) ∧ (k = i ∨ T w k = false)
+  raw : ∀ i a, (∃ w, E w ∧ X w a = false) → ∃ w, E w ∧ X w a = false ∧ T w i = false
+
+/-- Each of these tests on products of distinct pairs of bits uses at
+most five coordinates. No assumption about independence of the outputs. -/
+structure Probes (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
+    extends Tests X T E where
+  dark : ∀ i j k, ∃ w, E w ∧ T w i = false ∧ T w j = false ∧ T w k = false
+  light : ∀ i j k l, ∃ w, E w ∧ T w i = true ∧ (j = i ∨ T w j = false) ∧
+    (k = i ∨ T w k = false) ∧ (l = i ∨ T w l = false)
+  high : ∀ i j u, (∃ w, E w ∧ X w u = true) →
+    ∃ w, E w ∧ T w i = false ∧ T w j = false ∧ X w u = true
+
+end Parents
 
 /-- A direct-sum inequality on a common event. Split any joint circuit
 into one that computes T and one that recovers the entire actual trace
@@ -70,9 +92,28 @@ given T. Their combined gate count may exceed the original by at most h.
 Neither circuit receives a bit telling it whether E holds. -/
 def LimitedReuse (X : W → I → Bool) (T : W → J → Bool) (h : Nat) :=
   ∀ (C : CircuitDescription BitOp) (feed : C.Gate → I) (E : W → Prop),
-    let τ := fun w => C.evaluate BitOp.eval (X w ∘ feed)
+    let τ := trace C feed X
     Matches E τ T (fun _ => True) (fun _ => True) →
     ∃ a b, a+b ≤ C.computedGates.length+h ∧ (X ⟶[BitOp.eval,E,a] T) ∧
       (Complexity.joint X T ⟶[BitOp.eval,E,b] τ)
+
+/-! ## Informational simplicity -/
+
+/-- One comparison circuit works on the whole event E. It only receives data,
+    so it need not be able to decide E. -/
+def Reproducible (data : A → D → Bool) (b : Cost) (E : A → Prop) (values : A → J → Bool) :=
+  ∃ answer, Within data answer b ∧ ∀ x, E x → answer x = values x
+
+/-- Preserve the task input and the full law of the draw. Each independent
+    seed selects one circuit. Only agreement on E is required of its output.
+    The same property applies to declared values and to actual wires. -/
+def InformationalSimplicity (ws : List W) (task : W → A) (xs : List A)
+    (data : A → D → Bool) (b : Cost) (E : W → Prop) (values : W → J → Bool) :=
+  ∃ (S : Type) (seeds : List S) (sample : S → A → W),
+    0 < (pairs seeds xs).length ∧
+    (∀ F : W → Prop, ws.length * hits (pairs seeds xs) (fun p => F (sample p.1 p.2)) =
+      (pairs seeds xs).length * hits ws F) ∧
+    ∀ s, (∀ x, task (sample s x) = x) ∧
+      Reproducible data b (E ∘ sample s) (values ∘ sample s)
 
 end Verity.Transfer

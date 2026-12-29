@@ -9,16 +9,6 @@ open Verity Program Classical
 variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop}
   {C : CircuitDescription BitOp} {feed : C.Gate → I} {pin : J → C.Gate}
 
-/-- Each of these tests on products of distinct pairs of bits uses at
-most five coordinates. No assumption about independence of the outputs. -/
-structure Probes (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
-    extends Tests X T E where
-  dark : ∀ i j k, ∃ w, E w ∧ T w i = false ∧ T w j = false ∧ T w k = false
-  light : ∀ i j k l, ∃ w, E w ∧ T w i = true ∧ (j = i ∨ T w j = false) ∧
-    (k = i ∨ T w k = false) ∧ (l = i ∨ T w l = false)
-  high : ∀ i j u, (∃ w, E w ∧ X w u = true) →
-    ∃ w, E w ∧ T w i = false ∧ T w j = false ∧ X w u = true
-
 namespace Allocation
 variable (a : Allocation X T E C feed pin)
 local notation "v" => trace C feed X

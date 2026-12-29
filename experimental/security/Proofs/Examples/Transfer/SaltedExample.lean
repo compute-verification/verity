@@ -3,7 +3,7 @@ import security.Proofs.Examples.Transfer.ParityCircuit
 import security.Proofs.Examples.Transfer.Salted
 
 /-! Full verification of salted binary products and a private parity task.
-Each tile allows eight gates of reuse for the initial XORs. -/
+The eight initial XOR gates per tile count once in the residual budget. -/
 set_option autoImplicit false
 namespace Verity.Transfer.SaltedExample
 open Verity Program InputComplexity FullHash Classical Salted
@@ -13,7 +13,7 @@ abbrev widthQ := 83886080
 abbrev answers := 64
 abbrev n := widthQ * answers
 abbrev cap := tiles*(6*columns+8)
-abbrev left := 16*tiles+699*(8*columns+2)
+abbrev left := 8*tiles+699*(8*columns+2)
 abbrev budget : Cost := ⟨columns*columns,2*columns,cap,2*(2*tiles+left)⟩
 abbrev Tape' := Tape tiles columns
 abbrev Target := Index tiles columns
@@ -48,7 +48,7 @@ theorem end_to_end {C : CircuitDescription BitOp} (fits : C.computedGates.length
       Q (2^128+2^64) (2^64*2^128) := by
   have pos := List.length_pos_of_mem (data.full (fun _ => false))
   have r := Salted.hash_everything (C := C) (B := left) row coins pos threshold
-    (Nat.le_trans (Nat.add_le_add_right fits _) (by decide))
+    (Nat.le_trans fits (by decide))
     (by decide : 1 ≤ budget.cLoc) (by decide : 2 ≤ budget.kLoc)
     (by decide) (by decide) (prohibited data) tables P output query before reply
   simpa only [Nat.one_mul] using r

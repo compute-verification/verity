@@ -31,8 +31,8 @@ theorem hard_iff_profile {goal : A → Word → Prop} :
     obtain ⟨run,le⟩ := runWithin_iff.mp some
     exact ⟨u,run,le,ok⟩
 
-/-- A program-side task lower bound transfers along an explicit realization
-of the static class. One advice vector per strategy works on all inputs. -/
+/-- Apply a program bound to the static class when one advice vector per
+strategy realizes it on all inputs within the stated budgets. -/
 theorem hard_of_profile
     (realize : ∀ B : A → Bits r, Within data B b →
       ∃ z, ∀ x, ∃ u, Run F z (ports x) u ∧ u.cost.fits cost ∧ u.output = List.ofFn (B x))

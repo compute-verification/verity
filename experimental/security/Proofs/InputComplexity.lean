@@ -266,7 +266,7 @@ theorem Solves.all_iff :
   simp
 
 /-- If the task fixes the answer on every draw, the total input cap
-    also bounds the initial inputs in a representation for transfer. -/
+    also bounds the initial inputs in the joint computation. -/
 theorem profile.realizes {b : Cost}
     (all : profile F runs x (fun w y => y = out w) runs.length b) :
     Realizes F b.cLoc x (fun w => w ∈ runs) out (b.cTot + b.kTot) := by
@@ -347,7 +347,7 @@ theorem Solves.split
 
 /-- Specialize to a bound on total work plus initial delivery. Subtract only
     NANDs and tests. Subtracting emissions too would charge a payload twice. -/
-theorem transfer
+theorem input_bound_of_joint
     (account : Security.Sound one actual (fun a => ¬target a) (fun ev => hits runs ev ≤ δ))
     (model : Realizes F c x (fun w => one w ∧ target (actual w)) out T)
     (correct : ∀ w, one w → target (actual w) → R w (out w))
@@ -377,6 +377,6 @@ theorem excludes
   apply Task.joint_count.mpr
   simp only [id_eq]
   exact Nat.le_of_not_lt fun many =>
-    hard (transfer account model correct forced (by omega))
+    hard (input_bound_of_joint account model correct forced (by omega))
 
 end Verity.InputComplexity

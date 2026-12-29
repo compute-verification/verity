@@ -1,4 +1,4 @@
-import security.Definitions.Correspondence
+import security.Definitions.Transfer
 import security.Proofs.Transfer.Cut
 import security.Proofs.Transfer.Finite
 
@@ -10,11 +10,6 @@ namespace Verity.Transfer
 open Verity Program Classical
 variable {W I J Y : Type} (C : CircuitDescription BitOp)
   (feed : C.Gate → I) (pin : J → C.Gate)
-
-noncomputable def used : List C.Gate :=
-  C.computedGates.filter fun g => decide (∃ j, pin j = g)
-
-def trace (X : W → I → Bool) (w : W) := C.evaluate BitOp.eval (X w ∘ feed)
 
 /-- Remove every distinct computed gate supplying a checked coordinate.
 Only the remaining circuit sees the reconstructed vector as an input. -/

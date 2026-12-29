@@ -1,3 +1,4 @@
+import security.Proofs.Transfer.Simplicity
 import security.Proofs.Transfer.Reuse
 import security.Proofs.Examples.Transfer.Outer
 import security.Proofs.Examples.Transfer.Honest
@@ -140,10 +141,8 @@ theorem outer_reuse (t m n : Nat) : LimitedReuse (@X t m n) T 0 :=
 
 theorem outer_simple {xs : List (Draw t m n)} (nonempty : 0 < xs.length)
     (hc : m*m ≤ c) (hk : 2*m ≤ k) :
-    InformationalSimplicity xs X T id xs X c k (t*(m*m)) (t*(2*m)) := by
-  refine ⟨Unit,[()],fun _ w => w,by simpa using nonempty,?_,fun _ => ⟨fun _ => rfl,tiles hc hk⟩⟩
-  intro F
-  rw [count_rows]
-  simp
+    InformationalSimplicity xs id xs X ⟨c,k,t*(m*m),t*(2*m)⟩
+      (fun _ => True) (Complexity.joint X T) :=
+  .of_low nonempty (tiles hc hk)
 
 end Verity.Transfer

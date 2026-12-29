@@ -1,55 +1,50 @@
-import security.Definitions.Transfer
-import security.Proofs.Communication
-import security.Proofs.Transfer.Finite
+import security.Proofs.Transfer.Simplicity
 
-/-! Transfer from checked work to task success. A proof for one wiring
-can preserve just the private answer. The same argument applies to a
-list of possible wirings by bounding each subset of the original draws. -/
+/-! Security bounds consume properties of the actual answer. -/
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical
-variable {W H Z I J A D Y : Type} {C : CircuitDescription BitOp}
-  {ws : List W} {hs : List H} {xs : List A} {X : W → I → Bool} {T : W → J → Bool}
+variable {W H Z J A D Y : Type} {C : CircuitDescription BitOp}
+  {ws : List W} {hs : List H} {xs : List A} {T : W → J → Bool}
   {task : W → A} {data : A → D → Bool} {Q : A → (Y → Bool) → Prop}
-  {g K L h B num den err scale : Nat} {b : Cost}
+  {α δ num den err scale : Nat} {b : Cost}
 
-/-- Fix one prover and a family E of matching inputs. On a sufficiently
-    large E, any solver for T costs at least L. Each transfer proof uses that
-    fact and a low-communication implementation of the supplied values to
-    reproduce the private answer. A construction can expose extra byproducts
-    V in its implementation without requiring the prover to expose them. -/
-theorem on_matches {U : Type} {V : W → U → Bool} {E : W → Prop} {out : W → Y → Bool}
-    {α δ : Nat}
-    (hard : ComputationalHardness ws X T L α den)
-    (simple : InformationalSimplicity ws X V task xs data b.cLoc b.kLoc g K)
-    (taskHard : Task.Hard xs (Within data · b) Q δ den)
-    (replay : α * ws.length < den * hits ws E →
-      (∀ a, (X ⟶[BitOp.eval,E,a] T) → L ≤ a) →
-      ∀ draw : A → W, Low b.cLoc b.kLoc data (Complexity.joint X V ∘ draw) g K →
-        ∃ answer, Within data answer b ∧ ∀ x, E (draw x) → answer x = out (draw x)) :
+/-- Agreement is required only on E. All draws stay in the denominator. -/
+theorem Reproducible.bound {E : A → Prop} {out : A → Y → Bool}
+    (simple : Reproducible data b E out) (hard : Task.Hard xs (Within data · b) Q δ den) :
+    den * hits xs (fun x => E x ∧ Q x (out x)) ≤ δ * xs.length := by
+  obtain ⟨answer,cheap,ok⟩ := simple
+  refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono xs ?_)) (hard answer cheap)
+  rintro x ⟨valid,yes⟩
+  rwa [ok _ valid]
+
+theorem InformationalSimplicity.bound {E : W → Prop} {out : W → Y → Bool}
+    (simple : InformationalSimplicity ws task xs data b E out)
+    (hard : Task.Hard xs (Within data · b) Q δ den) :
+    den * hits ws (fun w => E w ∧ Q (task w) (out w)) ≤ δ * ws.length := by
+  obtain ⟨S,seeds,sample,pos,law,each⟩ := simple
+  let win := fun w => E w ∧ Q (task w) (out w)
+  have one (s : S) : den * hits xs (fun x => win (sample s x)) ≤ δ * xs.length := by
+    simpa only [win,(each s).1,Function.comp_apply] using (each s).2.bound hard
+  have avg := bound_rows seeds xs (fun p => win (sample p.1 p.2)) (fun _ => True)
+    den (δ * xs.length) (fun s _ => by simpa using one s)
+  have fixed : den * hits (pairs seeds xs) (fun p => win (sample p.1 p.2)) ≤
+      δ * (pairs seeds xs).length := by
+    simpa only [hits,decide_true,List.countP_true,pairs_length,Nat.mul_left_comm] using avg
+  apply Nat.le_of_mul_le_mul_left _ pos
+  change _ * (den * hits ws win) ≤ _
+  rw [Nat.mul_left_comm,← law win,Nat.mul_left_comm den]
+  exact Nat.le_trans (Nat.mul_le_mul_left _ fixed) (Nat.le_of_eq (by ac_rfl))
+
+/-- On a rare family its mass suffices. Otherwise use the bound for a
+    reproducible answer, regardless of how that property was proved. -/
+theorem on_matches {E : W → Prop} {out : W → Y → Bool}
+    (hard : Task.Hard xs (Within data · b) Q δ den)
+    (simple : α * ws.length < den * hits ws E →
+      InformationalSimplicity ws task xs data b E out) :
     den * hits ws (fun w => E w ∧ Q (task w) (out w)) ≤ max α δ * ws.length := by
   by_cases large : α * ws.length < den * hits ws E
-  · have floor (a) (solves : X ⟶[BitOp.eval,E,a] T) : L ≤ a :=
-      Nat.le_of_not_lt fun lt => Nat.not_le_of_gt large (hard E a solves lt)
-    obtain ⟨S,seeds,sample,pos,law,low⟩ := simple
-    let win := fun w => E w ∧ Q (task w) (out w)
-    have each (s : S) : den * hits xs (fun x => win (sample s x)) ≤ δ * xs.length := by
-      obtain ⟨answer,cheap,ok⟩ := replay large floor _ (low s).2
-      refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono xs ?_)) (taskHard answer cheap)
-      rintro x ⟨valid,yes⟩
-      rw [ok _ valid]
-      rw [(low s).1 x] at yes
-      exact yes
-    have avg := bound_rows seeds xs (fun p => win (sample p.1 p.2)) (fun _ => True)
-      den (δ * xs.length) (fun s _ => by simpa using each s)
-    have fixed : den * hits (pairs seeds xs) (fun p => win (sample p.1 p.2)) ≤
-        δ * (pairs seeds xs).length := by
-      simpa only [hits,decide_true,List.countP_true,pairs_length,Nat.mul_left_comm] using avg
-    apply Nat.le_trans _ (Nat.mul_le_mul_right _ (Nat.le_max_right α δ))
-    apply Nat.le_of_mul_le_mul_left _ pos
-    change _ * (den * hits ws win) ≤ _
-    rw [Nat.mul_left_comm,← law win,Nat.mul_left_comm den]
-    exact Nat.le_trans (Nat.mul_le_mul_left _ fixed) (Nat.le_of_eq (by ac_rfl))
+  · exact Nat.le_trans ((simple large).bound hard) (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))
   · exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws (fun _ h => h.1)))
       (Nat.le_trans (Nat.le_of_not_gt large) (Nat.mul_le_mul_right _ (Nat.le_max_left _ _)))
 
@@ -88,18 +83,20 @@ theorem lift_bound {accept : W → H → Prop} {view : W → H → Z} {E win : Z
   rw [Nat.mul_add,Nat.add_mul]
   exact Nat.add_le_add a e
 
-/-- For a fixed circuit it suffices to bound private success on each
-    matching family. The answer comes from wires of that very circuit. -/
+/-- One security theorem for any proof that the actual readout is simple
+    on every sufficiently large matching family. -/
 theorem Correspondence.joint {accept : W → H → Prop} {view : W → H → Z}
     {E : Z → W → Prop} {tr : Z → W → C.Trace}
     (corr : Correspondence (C := C) ws hs accept view E tr T err scale)
     (read : Z → Y → C.Gate)
-    (bound : ∀ z, Matches (E z) (tr z) T (fun _ => True) (fun _ => True) →
-      den * hits ws (fun w => E z w ∧ Q (task w) (tr z w ∘ read z)) ≤ num * ws.length) :
+    (hard : Task.Hard xs (Within data · b) Q δ den)
+    (simple : ∀ z, Matches (E z) (tr z) T (fun _ => True) (fun _ => True) →
+      α * ws.length < den * hits ws (E z) →
+      InformationalSimplicity ws task xs data b (E z) (fun w => tr z w ∘ read z)) :
     Task.Joint (pairs ws hs) (fun p => task p.1) (fun p => accept p.1 p.2)
       (fun p => tr (view p.1 p.2) p.1 ∘ read (view p.1 p.2))
-      Q (num*scale + err*den) (den*scale) :=
+      Q (max α δ * scale + err*den) (den*scale) :=
   lift_bound (win := fun z w => Q (task w) (tr z w ∘ read z)) corr.independent corr.error
-    (fun z => bound z (corr.matched z))
+    (fun z => on_matches hard (simple z (corr.matched z)))
 
 end Verity.Transfer

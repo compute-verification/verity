@@ -19,7 +19,7 @@ properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Comput
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
-transfer=(security/Proofs/Transfer/{Finite,Cut,Profile,Bound,Splice,LimitedReuse,Replay,Parents,Reuse,Reproduce,Links,MaskedReplay,Products,Projection,Structural,Checkpoints,MaskedProjection})
+transfer=(security/Proofs/Transfer/{Finite,Cut,Profile,Simplicity,Bound,Splice,LimitedReuse,Replay,Parents,Reuse,Sources,Reproduce,Links,MaskedReplay,Products,Projection,Structural,Joint,Checkpoints,MaskedProjection})
 claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
@@ -36,7 +36,7 @@ accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Samplin
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
 examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
-  security/Proofs/Examples/Transfer/{And,Product,Choice,DotCheckpoints,Exhaustive,Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks,Honest,Correspondence,Support,OneBlock,ParityCircuit,Populated,Tiles,Salted,DotCircuit,OuterExample,Positive,SaltedExample,DynamicHash,PopulatedCases})
+  security/Proofs/Examples/Transfer/{And,Product,Choice,DotCheckpoints,Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks,Honest,Correspondence,Support,OneBlock,ParityCircuit,Populated,Tiles,Salted,DotCircuit,OuterExample,Positive,SaltedExample,DynamicHash,PopulatedCases})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)

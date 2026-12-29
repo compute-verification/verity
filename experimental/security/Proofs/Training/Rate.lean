@@ -64,7 +64,7 @@ theorem occupied_cost
 omit hardness success in
 /-- Apply the bound to the same successful runs and the same circuit that
     delivers the model. The budget counts this description's computed gates.
-    Applying it to a different circuit requires a separate transfer theorem. -/
+    A bound on the declaration alone needs a transfer theorem to bound the actual circuit. -/
 theorem excludes (runs : List Run) (quality : Run → (Fin d.outputCount → Bool) → Prop)
     (required budget : Nat)
     (family : ∀ w, E w ↔ quality w (d.evaluate eval (x w) ∘ d.output))
