@@ -19,7 +19,16 @@ properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Comput
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
-transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,Whole,TwoBits,Cut,Profile,Simplicity,Bound,Cover,Choices,ShortMasks,Robust,Sampling,Offsets,Batch,Rates,Survivors,Inspections,Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal,Subsets,FixedOutputs,FixedGates,FixedInputs,Replay,Parents,Reproduce,Links,MaskedReplay,Products,Projection,Cone,Sensitivity,LeafTests,Layer,Groups,AllInputs,ParentInputs,ProductInputs,Literals,Blocked,Constants,Tradeoff,Structural,Varying,DenseProducts,SmallFunctions,ProbedGroups,Overlap,Joint,Checkpoints,MaskedProjection})
+transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
+  security/Proofs/Transfer/{Cut,Profile,Simplicity,Bound,Cover,Choices}
+  security/Proofs/Transfer/{ShortMasks,Robust,Sampling,Offsets,Batch,Rates,Survivors,Inspections}
+  security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal}
+  security/Proofs/Transfer/{Subsets,FixedOutputs,FixedGates,FixedInputs,Replay}
+  security/Proofs/Transfer/{Parents,Reproduce,Links,MaskedReplay,Products,Projection}
+  security/Proofs/Transfer/{Cone,Sensitivity,LeafTests,Layer,Groups,AllInputs}
+  security/Proofs/Transfer/{ParentInputs,ProductInputs,Literals,Blocked,Constants,Tradeoff}
+  security/Proofs/Transfer/{Structural,Varying,DenseProducts,SmallFunctions}
+  security/Proofs/Transfer/{ProbedGroups,Overlap,Joint,Checkpoints,MaskedProjection})
 claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
@@ -36,7 +45,23 @@ accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Samplin
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
 examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
-  security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints,Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks,Honest,Wires,Correspondence,Support,OneBlock,PairTask,ApproximatePairs,ConditionalPairs,XorBlocks,ParityCircuit,Populated,OneCold,Implication,ImplicationLoss,Completions,PlainProducts,InputScaling,PairedMarks,HiddenProduct,ProductCoverage,SampledNand,Skip,Tiles,Salted,DotDensity,Five,FiveExample,DotCircuit,OuterExample,Positive,EdgeProducts,EdgeInputs,RobustProducts,Negative,SampledProducts,EdgeExample,SameInputs,GroupSizes,SharedGates,FixedProducts,SampledXor,SampledExample,LongDot,LongPair,LongTests,LongCircuit,LongCorrect,LongLaws,RowMasks,RowLocality,Steer,RowTests,RowCorrect,RowCircuit,RowCost,RowScale,VaryingInputs,LongTransfer,LongOutputs,LongExample,RowExample,RawProducts,RowJoint,RowInspections,RowBatch,LongErrors,RowErrors,SkipProducts,OnDemand,AfterSampling,RowChoices,NandChain,OneBit,UniformChain,ChainExample,PackedChain,SaltedExample,DynamicHash,PopulatedCases})
+  security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints}
+  security/Proofs/Examples/Transfer/{Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks}
+  security/Proofs/Examples/Transfer/{Honest,Wires,Correspondence,Support,OneBlock}
+  security/Proofs/Examples/Transfer/{PairTask,ApproximatePairs,ConditionalPairs,XorBlocks,ParityCircuit,Populated}
+  security/Proofs/Examples/Transfer/{OneCold,Implication,ImplicationLoss,Completions,PlainProducts,InputScaling}
+  security/Proofs/Examples/Transfer/{PairedMarks,HiddenProduct,ProductCoverage,SampledNand,Skip}
+  security/Proofs/Examples/Transfer/{Tiles,Salted,DotDensity,Five,FiveExample,DotCircuit}
+  security/Proofs/Examples/Transfer/{OuterExample,Positive,EdgeProducts,EdgeInputs,RobustProducts,Negative}
+  security/Proofs/Examples/Transfer/{SampledProducts,EdgeExample,SameInputs,GroupSizes}
+  security/Proofs/Examples/Transfer/{SharedGates,FixedProducts,SampledXor,SampledExample}
+  security/Proofs/Examples/Transfer/{LongDot,LongPair,LongTests,LongCircuit,LongCorrect,LongLaws}
+  security/Proofs/Examples/Transfer/{RowMasks,RowLocality,Steer,RowTests,RowCorrect,RowCircuit,RowCost,RowScale}
+  security/Proofs/Examples/Transfer/{VaryingInputs,LongTransfer,LongOutputs,LongExample,RowExample}
+  security/Proofs/Examples/Transfer/{RawProducts,RowJoint,RowInspections,RowBatch}
+  security/Proofs/Examples/Transfer/{LongErrors,RowErrors,SkipProducts,OnDemand,AfterSampling,RowChoices}
+  security/Proofs/Examples/Transfer/{NandChain,OneBit,UniformChain,ChainExample,PackedChain}
+  security/Proofs/Examples/Transfer/{SaltedExample,DynamicHash,PopulatedCases})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)
