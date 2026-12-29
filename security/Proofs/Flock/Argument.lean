@@ -108,8 +108,8 @@ read off the profile: no assumption. `τ` is the strategy of the table game (`Ta
   `tableError_le`), a square-root term for each repetition and level at the probability that two runs open a position
   differently, and the probability that one run opens a position twice differently. `adv₀L τ` is the probability that
   two runs open a level-0 position differently. Each prover term is at most the probability that a named finder outputs
-  a SHA-512 collision (`soundError_le_found`, `knowledgeError_le_found`): an explicit break, and no assumption on the
-  hash.
+  a SHA-512 collision (`adv₀_le_found`, `rewinding_le_found`, `selfClash_le_found`): an explicit break, and no assumption
+  on the hash.
 * **Completeness**, `complete_of_fitted_play` (`Complete/Play.lean`), over `ω`: at a setting `Session.fitted` builds, on
   every witness that satisfies `t` (`Traced`) and every tape, the execution against the honest prover (`honestArgs`) is
   accepted with probability at least `1 - 2 (m - 13) / 2^128`. Hypotheses: `PlanAgrees` and `Served`, both decidable,
