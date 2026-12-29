@@ -15,14 +15,6 @@ open Verity.PoUS
 section
 variable {m q : Nat}
 
-/-- The words a memory ω fixes off the live slots. -/
-def offLive (live : Fin m → Bool) (ω : Fin m → Fin q) : Fin m → Option (Fin q) :=
-  fun s => if live s then none else some (ω s)
-
-/-- The class of ω: the memories that hold ω's words off the live slots. -/
-def classOf (live : Fin m → Bool) (ω : Fin m → Fin q) : List (Fin m → Fin q) :=
-  (tables m q).filter (agrees (offLive live ω))
-
 theorem agrees_comm (live : Fin m → Bool) (ω M : Fin m → Fin q) :
     agrees (offLive live ω) M = agrees (offLive live M) ω := by
   unfold agrees offLive
@@ -82,9 +74,10 @@ def waited (P : Nat) (es : Timed) (t u : Nat) : Bool :=
 def declaredCredit (P n : Nat) (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m) : Bool :=
   inUse (sched p) (time p) (σ.val % n) && waited P (sched p) (time p) (σ.val % n)
 
-theorem inUse_current {es : Timed} {t n m : Nat} {σ : Fin m} (h : inUse es t (σ.val % n) = true) : Current es t n σ := by
-  simp only [inUse,List.any_eq_true,List.mem_range] at h
-  obtain ⟨b,_,hb⟩ := h
+/-- `current`, of the declared credit. ONE schedule; no assumption. -/
+theorem declared_current {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
+    (c : declaredCredit P n sched time p σ = true) : Current (sched p) (time p) n σ := by
+  obtain ⟨b,_,hb⟩ := List.any_eq_true.mp (Bool.and_eq_true _ _ ▸ c).1
   split at hb
   · next k y e =>
     simp only [Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at hb
@@ -94,25 +87,15 @@ theorem inUse_current {es : Timed} {t n m : Nat} {σ : Fin m} (h : inUse es t (�
     exact ⟨y,hb.1.1,k,b,hb.1.2,.inr e,hb.2⟩
   · cases hb
 
-theorem waited_waits {P : Nat} {es : Timed} {t n m : Nat} {σ : Fin m} (h : waited P es t (σ.val % n) = true) :
-    Waited P es t n σ := by
-  simp only [waited,List.any_eq_true,List.mem_range] at h
-  obtain ⟨a,_,ha⟩ := h
+/-- `waits`, of the declared credit. ONE schedule; no assumption. -/
+theorem declared_waits {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
+    (c : declaredCredit P n sched time p σ = true) : Waited P (sched p) (time p) n σ := by
+  obtain ⟨a,_,ha⟩ := List.any_eq_true.mp (Bool.and_eq_true _ _ ▸ c).2
   split at ha
   · next d x e =>
     simp only [Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ha
     exact ⟨x,d,a,⟨d,ha.1.1,ha.1.2⟩,ha.1.1,e,ha.2⟩
   · cases ha
-
-/-- `current`, of the declared credit. ONE schedule; no assumption. -/
-theorem declared_current {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
-    (c : declaredCredit P n sched time p σ = true) : Current (sched p) (time p) n σ :=
-  inUse_current (Bool.and_eq_true _ _ ▸ c).1
-
-/-- `waits`, of the declared credit. ONE schedule; no assumption. -/
-theorem declared_waits {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
-    (c : declaredCredit P n sched time p σ = true) : Waited P (sched p) (time p) n σ :=
-  waited_waits (Bool.and_eq_true _ _ ▸ c).2
 
 section
 variable {N n R Z Q D k Load space b : Nat}
