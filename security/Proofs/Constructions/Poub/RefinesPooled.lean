@@ -236,46 +236,8 @@ def Overcredits (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LinePro
   ∃ x, drive c.held p.notBeforeNs P κ order = .ok x ∧ ∃ e out prof, Kept e x ∧ verify p c e = .accept out prof ∧
     P2.UNIT_BYTES * answers c p.notBeforeNs P κ x.state < out.qBytes
 
-/-- **What the check credits is no more than the receipts the pooled bound leaves.** ONE execution: for any numbers `w` of
-wrong receipts whose sum is within the pooled bound of the windows' sizes, the credit is at most 8,224 bytes for each of
-the others. -/
-theorem credit_le {p : P2Protocol.Params} {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lean.Json} {s : State}
-    (ok : verify p c e = .accept out prof) (hs : P2Protocol.replay p c e = .ok s) (w : Fin 6 → ℕ)
-    (hw : ∀ t : Fin 6, w t ≤ received s t)
-    (le : ((∑ t, w t : ℕ) : ℝ) ≤ ResourceAccounting.Remote.Sample.pooled 6 (fun t : Fin 6 => received s t)
-      (fun t : Fin 6 => min 1024 (received s t)) (P2Session.DELTA : ℚ)) :
-    out.qBytes ≤ P2.UNIT_BYTES * ∑ t : Fin 6, (received s t - w t) := by
-  obtain ⟨s', sm, hs', rfl, hws⟩ := windows_of_accept ok
-  rw [hs] at hs'; cases hs'
-  have hws : sm.windows.map (fun w => (w.lengths.toList.sum, w.drawn)) =
-      Array.ofFn fun t : Fin 6 => (received s t, min 1024 (received s t)) := hws
-  have hus : ((Array.ofFn fun t : Fin 6 => (received s t, min 1024 (received s t))).map (·.1)).toList.sum =
-      ∑ t : Fin 6, received s t := by
-    rw [Array.map_ofFn, Array.toList_ofFn, List.sum_ofFn]; rfl
-  have hsum : ∑ t : Fin 6, received s t = ∑ t : Fin 6, (received s t - w t) + ∑ t, w t := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun t _ => by have := hw t; omega
-  show (P2Session.credit sm).qBytes ≤ _
-  unfold P2Session.credit
-  dsimp only
-  rw [hws, hus]
-  cases hb : Pooled.pooled (Array.ofFn fun t : Fin 6 => (received s t, min 1024 (received s t))) P2Session.DELTA with
-  | error w => simp
-  | ok b =>
-    have hle := le.trans (Properties.Poub.pooledCovers 6 _ _ _ b hb)
-    have hle : ((∑ t, w t : ℕ) : ℚ) ≤ b.wrong := by exact_mod_cast hle
-    have hceil : ∑ t, w t ≤ (b.wrong.num.toNat + b.wrong.den - 1) / b.wrong.den := by
-      have h1 : ((∑ t, w t : ℕ) : ℚ) * b.wrong.den ≤ b.wrong.num := by
-        rw [← Rat.num_div_den b.wrong] at hle
-        exact (le_div_iff₀ (by exact_mod_cast b.wrong.den_pos)).1 hle
-      have h2 : ((∑ t, w t : ℕ) : ℤ) * b.wrong.den ≤ b.wrong.num := by exact_mod_cast h1
-      have h3 := b.wrong.den_pos
-      rw [Nat.le_div_iff_mul_le h3]
-      zify at h2 ⊢
-      omega
-    dsimp only
-    rw [Nat.mul_comm P2.UNIT_BYTES]
-    exact Nat.mul_le_mul_right _ (by omega)
+theorem deltaR : ((P2Session.DELTA : ℚ) : ℝ) = Numbers.DELTA := by
+  unfold P2Session.DELTA Numbers.DELTA; push_cast; norm_num
 
 /-- **The deployed run on `κ` accepts with more receipts unanswered than the pooled bound at `2^-40` of its windows' sizes.** -/
 def Exceeds (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LineProver) (κ : Coins) : Prop :=
@@ -352,7 +314,6 @@ theorem exceeds_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b =
     (Finset.univ.filter fun κ : CoinString => Exceeds p c P κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
   count_strings _ (fun _ _ h => exceeds_congr h) _ fun extra => pooled_words decoded p P extra
 
-set_option linter.constructorNameAsVariable false in
 open Classical in
 /-- **Equal windows, for any deployed prover.** COUNT over the attester's coins, for any one prover: the strings on which the
 deployed check accepts the interaction's log, its six windows of one size `U ≥ 1,024`, while more than 0.4502511% of the
@@ -364,15 +325,50 @@ theorem deployed_point_even {b : ByteArray} (decoded : P2Protocol.decodeCommitme
       4502511 / 1000000000 * ((∑ t : Fin 6, received x.state t : ℕ) : ℝ) <
         ((∑ t : Fin 6, unanswered c p.notBeforeNs P κ.coins x.state t : ℕ) : ℝ)).card * 2 ^ 40 ≤
       Fintype.card CoinString := by
-  refine le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card fun κ h => ?_)) (exceeds_point decoded p P)
-  rw [Finset.mem_filter] at h ⊢
-  refine ⟨@Finset.mem_univ _ _ κ, ?_⟩
-  obtain ⟨-, x, acc, even, many⟩ := h
-  have hδ : ((P2Session.DELTA : ℚ) : ℝ) = Numbers.DELTA := by
-    unfold P2Session.DELTA Numbers.DELTA; push_cast; norm_num
+  refine count_mono (fun κ => ?_) (exceeds_point decoded p P)
+  rintro ⟨x, acc, even, many⟩
   refine ⟨x, acc, lt_of_le_of_lt ?_ many⟩
-  simp only [even, min_eq_left hU, hδ]
+  simp only [even, min_eq_left hU, deltaR]
   simpa using Numbers.pooled_even_deployed hU
+
+open Classical in
+/-- **The deployed point, for any deployed prover.** COUNT over the attester's coins, every string of six 64-byte
+challenges and six closes, for any one prover: a function from the lines it has been sent to its next line, and to when
+it sends it. The strings on which the deployed check accepts the interaction's log, while more than 2.71% of the
+session's receipts are unanswered, are at most `2^-40` of all, once for the six windows. Its one hypothesis is of the
+input: the commitment is one the verifier decoded. -/
+theorem deployed_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
+    (P : LineProver) :
+    (Finset.univ.filter fun κ : CoinString => Cheats p c P 271 10000 κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString := by
+  refine count_mono (fun κ => ?_) (exceeds_point decoded p P)
+  rintro ⟨x, acc, many⟩
+  refine ⟨x, acc, (Numbers.pooled_le_log 6 1024 _ (by norm_num) (deltaR ▸ Numbers.delta_pos)
+    (deltaR ▸ Numbers.delta_le_one)).trans_lt ?_⟩
+  rw [deltaR]
+  refine (mul_le_mul_of_nonneg_right Numbers.anyShare_deployed.2.2 (by positivity)).trans_lt ?_
+  have sum : ∀ f : ℕ → ℕ, ∑ t : Fin 6, f t = ((List.range 6).map f).sum := fun f => by
+    rw [Fin.sum_univ_eq_sum_range f 6]; rfl
+  rw [← Nat.cast_sum, sum, sum]
+  have : (271 * ((List.range 6).map (received x.state)).sum : ℝ) <
+    10000 * ((List.range 6).map (unanswered c p.notBeforeNs P κ.coins x.state)).sum := by exact_mod_cast many
+  linarith
+
+open Classical in
+/-- **The deployed point on the evidence the prover relays.** COUNT over the attester's coins, for any one prover and any
+evidence `e κ` it relays: the strings on which the deployed check accepts it, its close is not broken, and more than
+2.71% of the receipts of the session it replays to are unanswered, are at most `2^-40` of all. `Signs`: the attester's
+device signs its own log and nothing else under the session's key. -/
+theorem relayed_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
+    (P : LineProver) (e : CoinString → P2Protocol.Evidence) (S : CoinString → Closes)
+    (hd : ∀ κ, Verity.Constructions.Poub.Decoded (e κ).log) (hS : ∀ κ : CoinString, Signs p c P κ.coins (S κ)) :
+    (Finset.univ.filter fun κ : CoinString => (∃ out prof, verify p c (e κ) = .accept out prof) ∧
+      ¬ CloseBreak p c (S κ) (e κ) ∧ ∃ s, P2Protocol.replay p c (e κ) = .ok s ∧
+        ManyWrong c p.notBeforeNs P κ.coins s 271 10000).card * 2 ^ 40 ≤ Fintype.card CoinString := by
+  refine count_mono (fun κ => ?_) (deployed_point decoded p P)
+  rintro ⟨⟨out, prof, ok⟩, hb, s, hs, many⟩
+  obtain ⟨x, acc, hk⟩ := kept_of_close (hS κ) (hd κ) ok hb
+  obtain rfl := replay_kept acc.1 hk hs
+  exact ⟨x, acc, many⟩
 
 open Classical in
 /-- **The deployed credit, for any deployed prover.** COUNT over the attester's coins, every string of six 64-byte
@@ -382,10 +378,8 @@ Its one hypothesis is of the input: the commitment is one the verifier decoded. 
 theorem credited_point {b : ByteArray} (decoded : P2Protocol.decodeCommitment b = .ok c) (p : P2Protocol.Params)
     (P : LineProver) :
     (Finset.univ.filter fun κ : CoinString => Overcredits p c P κ.coins).card * 2 ^ 40 ≤ Fintype.card CoinString :=
-  le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card (Finset.monotone_filter_right _ fun _ _ => exceeds_of_overcredits)))
-    (exceeds_point decoded p P)
+  count_mono (fun _ => exceeds_of_overcredits) (exceeds_point decoded p P)
 
-set_option linter.constructorNameAsVariable false in
 open Classical in
 /-- **The deployed credit on the evidence the prover relays.** COUNT over the attester's coins, for any one prover and any
 evidence `e κ` it relays: the strings on which the deployed check accepts it, its close is not broken, and it credits
@@ -397,10 +391,8 @@ theorem relayed_credited_point {b : ByteArray} (decoded : P2Protocol.decodeCommi
     (Finset.univ.filter fun κ : CoinString => ¬ CloseBreak p c (S κ) (e κ) ∧ ∃ out prof s,
       verify p c (e κ) = .accept out prof ∧ P2Protocol.replay p c (e κ) = .ok s ∧
         P2.UNIT_BYTES * answers c p.notBeforeNs P κ.coins s < out.qBytes).card * 2 ^ 40 ≤ Fintype.card CoinString := by
-  refine le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card fun κ h => ?_)) (credited_point decoded p P)
-  rw [Finset.mem_filter] at h ⊢
-  refine ⟨@Finset.mem_univ _ _ κ, ?_⟩
-  obtain ⟨-, hb, out, prof, s, ok, hs, over'⟩ := h
+  refine count_mono (fun κ => ?_) (credited_point decoded p P)
+  rintro ⟨hb, out, prof, s, ok, hs, over'⟩
   obtain ⟨x, acc, hk⟩ := kept_of_close (hS κ) (hd κ) ok hb
   obtain rfl := replay_kept acc.1 hk hs
   exact ⟨x, acc.1, e κ, out, prof, hk, ok, over'⟩
