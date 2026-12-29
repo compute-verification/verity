@@ -131,7 +131,8 @@ theorem kernel_accepts (B : Built s t) (V : Served s)
         .ok () := by
   obtain ⟨text, hrec, hd⟩ := bind_ok (record_decodes B V w hw ρ first hfirst ω)
   refine ⟨text, hrec, ?_⟩
-  obtain ⟨hpub, hcount, hlist, hdig⟩ := sess_checks B w hw ρ first hfirst ω
+  obtain ⟨hpub, hcount, hlist, hdig⟩ := sess_checks_of B.stated (honestBytes sha512 s t w ρ first ω)
+    (honestSession sha512 s t w ρ ω).files[0]! (honestSession sha512 s t w ρ ω).files[1]!
   rw [_root_.Flock.verify_eq_verifyWith _ _ _ _ fun st hst => by
     obtain rfl := List.mem_singleton.1 (List.mem_toArray.1 hst)
     exact B.stated.named]
