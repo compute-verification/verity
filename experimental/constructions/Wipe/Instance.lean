@@ -4,8 +4,7 @@ import constructions.Wipe.Headline
     counted wipe is the same protocol at `counted := true` (`Toy.counted` runs it in `Honest.lean`). -/
 set_option autoImplicit false
 namespace Constructions.Wipe
-open Verity Rounds Rounds.Execution
-open Constructions.Common (Finder)
+open Verity Rounds Rounds.Execution Constructions.Common
 
 /-- Onsite's list: 4 labels of 512 bits, 3 reads, one tier of 256 bytes. -/
 def listed : Params := {labels := 4, bits := 512, reads := 3, limit := 3000000, trusted := []}

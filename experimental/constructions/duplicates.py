@@ -11,7 +11,6 @@ UNPORTED = {
     "Network": "2026-12-28",
     "PearlPlus": "2026-12-28",
     "Registration": "2026-12-28",
-    "Wipe": "2026-12-28",
 }
 # A statement or body shorter than this many tokens is too small to call a copy.
 SMALLEST = 16

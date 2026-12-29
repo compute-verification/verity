@@ -6,8 +6,7 @@ import constructions.Wipe.Instance
     memory (`satisfiable`), and at an H200 filled whole (`h200_satisfiable`). -/
 set_option autoImplicit false
 namespace Constructions.Wipe
-open Verity Rounds Rounds.Execution
-open Constructions.Common (Finder)
+open Verity Rounds Rounds.Execution Constructions.Common
 
 /-- The server that holds the fill whole, sends nothing out and keeps nothing of its prior content, which
     it guesses to be 0. -/
@@ -17,18 +16,14 @@ def keeper (P : Params) : Device Nat (List Message) where
   answer L _ i := L.getD i []
   keep _ _ := 0
 
-theorem mem_tables {P : Params} {L : List Message} : L ∈ tables P ↔ L.length = P.labels ∧ ∀ l ∈ L, l.length = P.bits := by
-  simp only [tables,mem_seqs]
-  exact and_congr_right fun _ => ⟨fun h l m => (h l m).1,fun h l m => ⟨h l m,fun b _ => by cases b <;> simp⟩⟩
-
 /-- What it holds is one table of labels, which fits any declared memory. -/
 theorem keeper_fits (P : Params) : (keeper P).Fits P := by
-  refine ⟨fun _ => tables P,fun z L => mem_tables.mpr ?_,fun e => ?_⟩
+  refine ⟨fun _ => labelings P.labels P.bits,fun z L => mem_labelings.mpr ?_,fun e => ?_⟩
   · simp only [keeper]
     split
     · next h => exact h
     · exact ⟨List.length_replicate,fun l m => by rw [List.eq_of_mem_replicate m]; exact length_word _ _⟩
-  · rw [tables,length_tables,← Nat.pow_mul,Nat.mul_comm P.bits]
+  · rw [length_labelings,← Nat.pow_mul,Nat.mul_comm P.bits]
     exact Nat.pow_le_pow_right (by decide) (by unfold memoryBits; omega)
 
 /-- Devices of a session on time at any size, whose network attester reports e bits out. -/
@@ -49,7 +44,7 @@ structure Certifies (P : Params) : Prop where
 /-- The keeper's run is accepted and counted and the finder returns no forgery in it, at every prior content,
     every table of labels, all k reads and every count e below 2^64. -/
 theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64)
-    {L : List Message} (mL : L ∈ tables P) {c : List Nat} (mc : c ∈ seqs (List.range P.labels) P.reads) :
+    {L : List Message} (mL : L ∈ labelings P.labels P.bits) {c : List Nat} (mc : c ∈ seqs (List.range P.labels) P.reads) :
     let d := (onTimeAttesters P e).drawn L.flatten (c.flatMap (word 64))
     let σ := (keeper P).strategy P z
     verdict (Toy.scheme.drawn P) P σ PROVER d Toy.session = some [true] ∧
@@ -62,9 +57,9 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
     rw [table,drawn_addresses _ _ ok.addressed mc]
     intro j i at_
     have lt : i < L.length := by
-      rw [(mem_tables.mp mL).1]
-      exact List.mem_range.mp (((mem_seqs _ _ _).mp mc).2 _ (List.mem_of_getElem? at_))
-    have held : (keeper P).fill z L = L := ite_eq_left (mem_tables.mp mL)
+      rw [(mem_labelings.mp mL).1]
+      exact List.mem_range.mp (((mem_seqs _).mp mc).2 _ (List.mem_of_getElem? at_))
+    have held : (keeper P).fill z L = L := ite_eq_left (mem_labelings.mp mL)
     rw [held]
     simp [keeper,List.getD_eq_getElem?_getD,lt]
   exact complete (σ := (keeper P).strategy P z) (S := Toy.scheme.drawn P) (P := P) (session := Toy.session)
@@ -83,7 +78,7 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
 /-- The keeper's run is one `headline` counts, its guess right, at prior content 0 and every count e that leaves
     the bound published within the prior content's size. -/
 theorem keeper_kept (P : Params) (ok : Certifies P) (e size : Nat) (small : e < 2^64) (large : 2^(threshold P + e) ≤ size)
-    {L : List Message} (mL : L ∈ tables P) {c : List Nat} (mc : c ∈ seqs (List.range P.labels) P.reads) :
+    {L : List Message} (mL : L ∈ labelings P.labels P.bits) {c : List Nat} (mc : c ∈ seqs (List.range P.labels) P.reads) :
     (keeper P).Kept (Toy.scheme.drawn P) P Toy.session size 0
       ((onTimeAttesters P e).drawn L.flatten (c.flatMap (word 64))) := by
   have done := keeper_run P ok e 0 small mL mc
@@ -106,9 +101,9 @@ def Satisfied (P : Params) (e : Nat) : Prop :=
 
 /-- They do, at any parameters whose accept certifies and any count below 2^64. -/
 theorem satisfiable_at (P : Params) (ok : Certifies P) (e : Nat) (small : e < 2^64) : Satisfied P e := by
-  have mL : List.replicate P.labels (word P.bits 0) ∈ tables P := mem_tables.mpr
+  have mL : List.replicate P.labels (word P.bits 0) ∈ labelings P.labels P.bits := mem_labelings.mpr
     ⟨List.length_replicate,fun l m => by rw [List.eq_of_mem_replicate m]; exact length_word _ _⟩
-  have mc : List.replicate P.reads 0 ∈ seqs (List.range P.labels) P.reads := (mem_seqs _ _ _).mpr
+  have mc : List.replicate P.reads 0 ∈ seqs (List.range P.labels) P.reads := (mem_seqs _).mpr
     ⟨List.length_replicate,fun a m => by rw [List.eq_of_mem_replicate m]; exact List.mem_range.mpr ok.labels⟩
   refine ⟨keeper P,Toy.scheme.drawn P,Toy.session,List.range (2^(threshold P + e)),drawnSecrets P,drawnCoins P,
     fun _ => onTimeAttesters P e,List.nodup_range,drawn_shaped _ _ ok.labels ok.addressed _ _,keeper_fits P,

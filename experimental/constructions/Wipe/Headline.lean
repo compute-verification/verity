@@ -1,13 +1,12 @@
 import constructions.Wipe.Complete
 import constructions.Wipe.Count
-import security.Proofs.Counting
+import constructions.Common.Break
 
 /-! The headline: over runs of Core's graph, those in which the wipe is accepted and the server
     recovers a prior content of at least as many bits as that run's accept publishes. A COUNT. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
-open Verity Rounds Rounds.Execution
-open Constructions.Common (Finder)
+open Verity Rounds Rounds.Execution Constructions.Common
 
 variable {Z K : Type} (V : Device Z K)
 
@@ -76,7 +75,7 @@ theorem erasure_share (P : Params) (zs : List Z) (unique : zs.Nodup) (fits : V.F
       (runs zs P.labels P.reads P.bits).length := by
   by_cases some_ : ∃ e f, published P (some e) = ⟨true, f⟩ ∧ 2^f ≤ zs.length
   case neg =>
-    rw [hits_empty _ fun w _ e => some_ ⟨_,e.1⟩,Nat.zero_mul]; exact Nat.zero_le _
+    rw [hits.zero _ fun w _ e => some_ ⟨_,e.1⟩,Nat.zero_mul]; exact Nat.zero_le _
   obtain ⟨e0,f0,certified,large0⟩ := some_
   obtain ⟨-,pos,reads,sampled,_,he,rfl⟩ := published_certified certified
   cases he
@@ -149,38 +148,32 @@ theorem erasure_share (P : Params) (zs : List Z) (unique : zs.Nodup) (fits : V.F
 
 /-! The two primitives, each with its error. -/
 
-/-- Every pair. -/
-def product {A B : Type} (xs : List A) (ys : List B) : List (A × B) := xs.flatMap fun x => ys.map (Prod.mk x)
-
 /-- **One test tells `real` from `ideal` by at most num/den**, its other inputs uniform over `others`: the
     pairs with a real one it passes are at most, as a share, those with an ideal one, and num/den. COUNT. -/
-def Within {A B : Type} (others : List B) (real ideal : List A) (test : B → A → Prop) (num den : Nat) : Prop :=
+def TellsWithin {A B : Type} (others : List B) (real ideal : List A) (test : B → A → Prop) (num den : Nat) : Prop :=
   hits (product others real) (fun w => test w.1 w.2) * ideal.length * den ≤
     hits (product others ideal) (fun w => test w.1 w.2) * real.length * den +
       num * (others.length * real.length * ideal.length)
 
 /-- Real ones drawn as the ideal ones are: every test tells them by 0. -/
 theorem within_drawn {A B : Type} (others : List B) (xs : List A) (test : B → A → Prop) (den : Nat) :
-    Within others xs xs test 0 den := Nat.le_add_right _ _
+    TellsWithin others xs xs test 0 den := Nat.le_add_right _ _
 
 /-- The labels a secret names, and the reads the coins name. -/
 def Scheme.table (S : Scheme) (P : Params) (secret : Message) : List Message := (List.range P.labels).map (S.label secret)
 def Scheme.addresses (S : Scheme) (P : Params) (coins : Message) : List Nat := (List.range P.reads).map (S.index coins P.labels)
 
-/-- Every table of labels. -/
-def tables (P : Params) : List (List Message) := seqs (seqs [false,true] P.bits) P.labels
-
 /-- **The labels' error is at most num/den**: of the test that runs this server on a prior content and coins of
     its own and passes when the wipe fails, in telling the N labels of a secret of `secrets` from a uniform table. -/
 def LabelsWithin (S : Scheme) (P : Params) (zs : List Z) (secrets coins : List Message) (num den : Nat) : Prop :=
-  Within (product zs coins) (secrets.map (S.table P)) (tables P)
+  TellsWithin (product zs coins) (secrets.map (S.table P)) (labelings P.labels P.bits)
     (fun o L => V.Survives P zs.length o.1 L (S.addresses P o.2)) num den
 
 /-- **The reads' error is at most num/den**: of the test that runs this server on a prior content and a uniform
     table of its own and passes when the wipe fails, in telling the k reads of coins of `coins` from uniform reads.
     It is at most their statistical distance, and 0 when they are drawn. -/
 def ReadsWithin (S : Scheme) (P : Params) (zs : List Z) (coins : List Message) (num den : Nat) : Prop :=
-  Within (product zs (tables P)) (coins.map (S.addresses P)) (seqs (List.range P.labels) P.reads)
+  TellsWithin (product zs (labelings P.labels P.bits)) (coins.map (S.addresses P)) (seqs (List.range P.labels) P.reads)
     (fun o c => V.Survives P zs.length o.1 o.2 c) num den
 
 /-- Labels of `bits` bits, and reads among the labels, below 2^64. -/
@@ -192,12 +185,8 @@ theorem length_pairs {A B : Type} (xs : List A) (ys : List B) : (product xs ys).
   length_product Prod.mk ys xs
 
 theorem hits_turned {A B : Type} (xs : List A) (ys : List B) (E : A → B → Prop) :
-    hits (product xs ys) (fun w => E w.1 w.2) = hits (product ys xs) (fun w => E w.2 w.1) := by
-  have flat : product ys xs = ys.flatMap fun y => xs.flatMap fun x => [(y,x)] := by
-    simp only [product,List.map_eq_flatMap]
-  have turned : product xs ys = (xs.flatMap fun x => ys.flatMap fun y => [(y,x)]).map fun w => (w.2,w.1) := by
-    simp [product,List.map_flatMap,← List.map_eq_flatMap,Function.comp_def]
-  rw [turned,hits_map,hits_swap,← flat]
+    hits (product xs ys) (fun w => E w.1 w.2) = hits (product ys xs) (fun w => E w.2 w.1) :=
+  (hits.rows xs ys fun w => E w.1 w.2).trans (hits.columns ys xs fun w => E w.2 w.1).symm
 
 theorem hits_third {A B C D : Type} (xs : List A) (ys : List B) (ws : List C) (f : B → D) (E : A → D → C → Prop) :
     hits (product (product xs ys) ws) (fun w => E w.1.1 (f w.1.2) w.2) =
@@ -238,9 +227,8 @@ theorem reported_count (σ : Strategy) (S : Scheme) (P : Params) (d : Attesters)
     reported σ S P d session = some d.egress := by
   obtain ⟨xs,reads,-⟩ := accepted _ _ _ _ _ ok
   rw [reported,reads,Option.bind_some]
-  unfold verdictReads at reads
-  have eq := mapM_some _ _ reads
-  simp only [closing,counted,verdictTurn,shift,List.foldl_cons,List.foldl_nil,said_step,
+  have eq := verdict_wires σ S P d session reads
+  simp only [closing,counted,verdictWires,shift,List.foldl_cons,List.foldl_nil,said_lineTurn,
     List.append_assoc,List.cons_append,List.nil_append,List.map_cons,List.map_nil,↓reduceIte,Nat.reduceAdd] at eq
   have len : xs.length = 6 := by simpa using (congrArg List.length eq).symm
   rcases xs with _ | ⟨x1,_ | ⟨x2,_ | ⟨x3,_ | ⟨x4,_ | ⟨x5,_ | ⟨c,_ | ⟨x7,xs⟩⟩⟩⟩⟩⟩⟩ <;> simp at len
@@ -253,7 +241,7 @@ theorem reported_count (σ : Strategy) (S : Scheme) (P : Params) (d : Attesters)
   obtain ⟨zs,-,h⟩ := Option.bind_eq_some_iff.mp h
   have h : some (word 64 d.egress ++ zs.headD []) = some c := h
   cases h
-  simp [egress,take_word,unword_word 64 _ small]
+  simp [egress,take_word,unword_word small]
 
 /-- The devices of one run: the memory attester's secret and coins as drawn, the rest as given. -/
 def Attesters.drawn (d : Attesters) (secret coins : Message) : Attesters := {d with secret := secret, coins := coins}
@@ -310,14 +298,14 @@ theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (un
       (joins V S P _ session z (shaped.width s ms) (shaped.inside r mr) ok).resolve_right fun found =>
         honest (by simpa [Finder.Finds,Device.forgeries] using found),keeps⟩
     exact Nat.add_le_add_left sees.1 _
-  have ideal : hits (product (product zs (tables P)) (seqs (List.range P.labels) P.reads))
+  have ideal : hits (product (product zs (labelings P.labels P.bits)) (seqs (List.range P.labels) P.reads))
       (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) * 2^128 ≤
-        zs.length * (tables P).length * (seqs (List.range P.labels) P.reads).length := by
+        zs.length * (labelings P.labels P.bits).length * (seqs (List.range P.labels) P.reads).length := by
     have same := erasure_share V P zs unique fits
-    have turned := hits_third zs (tables P) (seqs (List.range P.labels) P.reads) id
+    have turned := hits_third zs (labelings P.labels P.bits) (seqs (List.range P.labels) P.reads) id
       (fun z L c => V.Survives P zs.length z L c)
-    have flat : product (product zs (seqs (List.range P.labels) P.reads)) (tables P) = runs zs P.labels P.reads P.bits := by
-      simp [product,runs,tables,List.flatMap_assoc,List.flatMap_map]
+    have flat : product (product zs (seqs (List.range P.labels) P.reads)) (labelings P.labels P.bits) = runs zs P.labels P.reads P.bits := by
+      simp [product,runs,List.flatMap_assoc,List.flatMap_map]
     simp only [id,List.map_id,flat] at turned
     rw [turned]
     refine Nat.le_trans same (Nat.le_of_eq ?_)
@@ -325,25 +313,25 @@ theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (un
     simp only [length_pairs]; ac_rfl
   rcases coins with _ | ⟨r0,coins⟩
   · rw [hits.zero _ fun w m _ => by simp [product] at m,Nat.zero_mul]; exact Nat.zero_le _
-  have some_ : 0 < (tables P).length * (seqs (List.range P.labels) P.reads).length := by
-    refine Nat.mul_pos ?_ (List.length_pos_of_mem (a := S.addresses P r0) ((mem_seqs _ _ _).mpr ⟨by simp [Scheme.addresses],?_⟩))
-    · rw [tables,length_tables]; exact Nat.pow_pos (Nat.two_pow_pos _)
+  have some_ : 0 < (labelings P.labels P.bits).length * (seqs (List.range P.labels) P.reads).length := by
+    refine Nat.mul_pos ?_ (List.length_pos_of_mem (a := S.addresses P r0) ((mem_seqs _).mpr ⟨by simp [Scheme.addresses],?_⟩))
+    · rw [length_labelings]; exact Nat.pow_pos (Nat.two_pow_pos _)
     · intro i m
       obtain ⟨j,mj,rfl⟩ := List.mem_map.mp m
       have := shaped.inside r0 List.mem_cons_self j (List.mem_range.mp mj)
       exact List.mem_range.mpr (by omega)
   have one := hits_third zs secrets (r0 :: coins) (S.table P) (fun z L r => V.Survives P zs.length z L (S.addresses P r))
-  have two := hits_third zs (tables P) (r0 :: coins) id (fun z L r => V.Survives P zs.length z L (S.addresses P r))
-  have three : hits (product (product zs (tables P)) ((r0 :: coins).map (S.addresses P)))
+  have two := hits_third zs (labelings P.labels P.bits) (r0 :: coins) id (fun z L r => V.Survives P zs.length z L (S.addresses P r))
+  have three : hits (product (product zs (labelings P.labels P.bits)) ((r0 :: coins).map (S.addresses P)))
       (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) =
-      hits (product (product zs (tables P)) (r0 :: coins)) (fun w => V.Survives P zs.length w.1.1 w.1.2 (S.addresses P w.2)) := by
-    have mapped : product (product zs (tables P)) ((r0 :: coins).map (S.addresses P)) =
-        (product (product zs (tables P)) (r0 :: coins)).map fun w => (w.1,S.addresses P w.2) := by
+      hits (product (product zs (labelings P.labels P.bits)) (r0 :: coins)) (fun w => V.Survives P zs.length w.1.1 w.1.2 (S.addresses P w.2)) := by
+    have mapped : product (product zs (labelings P.labels P.bits)) ((r0 :: coins).map (S.addresses P)) =
+        (product (product zs (labelings P.labels P.bits)) (r0 :: coins)).map fun w => (w.1,S.addresses P w.2) := by
       simp [product,List.map_flatMap,Function.comp_def]
     rw [mapped,hits_map]
   simp only [id,List.map_id] at two
-  unfold LabelsWithin Within at labels
-  unfold ReadsWithin Within at reads
+  unfold LabelsWithin TellsWithin at labels
+  unfold ReadsWithin TellsWithin at reads
   rw [← one,← two] at labels
   rw [three] at reads
   simp only [length_pairs,List.length_map] at labels reads ⊢
@@ -359,40 +347,26 @@ def Scheme.drawn (S : Scheme) (P : Params) : Scheme :=
     index := fun coins n j => unword ((coins.drop (j * 64)).take 64) % n}
 
 /-- Every secret and every coins of the drawn scheme: each table of labels, each sequence of reads. -/
-def drawnSecrets (P : Params) : List Message := (tables P).map List.flatten
+def drawnSecrets (P : Params) : List Message := (labelings P.labels P.bits).map List.flatten
 def drawnCoins (P : Params) : List Message := (seqs (List.range P.labels) P.reads).map fun c => c.flatMap (word 64)
 
-/-- A block of a sequence of blocks, each of w bits. -/
-theorem flatten_block (w : Nat) : ∀ (L : List Message), (∀ l ∈ L, l.length = w) → ∀ (i : Nat) (l : Message),
-    L[i]? = some l → ∀ t, (L.flatten.drop (i * w) ++ t).take w = l
-  | [], _, i, l, h, _ => by simp at h
-  | m :: L, width, 0, l, h, t => by
-    cases h
-    have : m.length = w := width m List.mem_cons_self
-    simp [List.append_assoc,← this]
-  | m :: L, width, i+1, l, h, t => by
-    have : m.length = w := width m List.mem_cons_self
-    rw [show (i+1) * w = m.length + i * w by rw [this,Nat.succ_mul,Nat.add_comm],List.flatten_cons,← List.drop_drop,
-      List.drop_left]
-    exact flatten_block w L (fun l m => width l (List.mem_cons_of_mem _ m)) i l (by simpa using h) t
-
-theorem drawn_table (S : Scheme) (P : Params) {L : List Message} (mem : L ∈ tables P) :
+theorem drawn_table (S : Scheme) (P : Params) {L : List Message} (mem : L ∈ labelings P.labels P.bits) :
     (S.drawn P).table P L.flatten = L := by
-  obtain ⟨len,wide⟩ := (mem_seqs _ _ _).mp mem
-  have width : ∀ l ∈ L, l.length = P.bits := fun l m => ((mem_seqs _ _ _).mp (wide l m)).1
+  obtain ⟨len,wide⟩ := (mem_seqs _).mp mem
+  have width : ∀ l ∈ L, l.length = P.bits := fun l m => ((mem_seqs _).mp (wide l m)).1
   refine List.ext_getElem (by simp [Scheme.table,len]) fun i h h' => ?_
   simp only [Scheme.table,List.getElem_map,List.getElem_range,Scheme.drawn]
   exact flatten_block _ L width i _ (List.getElem?_eq_getElem h') _
 
 theorem drawn_addresses (S : Scheme) (P : Params) (addressed : P.labels ≤ 2^64) {c : List Nat}
     (mem : c ∈ seqs (List.range P.labels) P.reads) : (S.drawn P).addresses P (c.flatMap (word 64)) = c := by
-  obtain ⟨len,small⟩ := (mem_seqs _ _ _).mp mem
+  obtain ⟨len,small⟩ := (mem_seqs _).mp mem
   refine List.ext_getElem (by simp [Scheme.addresses,len]) fun j h h' => ?_
   have lt : c[j] < P.labels := List.mem_range.mp (small _ (List.getElem_mem h'))
   have block := flatten_block 64 (c.map (word 64)) (by simp [length_word]) j (word 64 c[j]) (by simp [h']) []
   rw [List.append_nil,← List.flatMap_def] at block
   simp only [Scheme.addresses,List.getElem_map,List.getElem_range,Scheme.drawn]
-  rw [block,unword_word 64 _ (by omega),Nat.mod_eq_of_lt lt]
+  rw [block,unword_word (by omega),Nat.mod_eq_of_lt lt]
 
 theorem drawn_shaped (S : Scheme) (P : Params) (pos : 0 < P.labels) (addressed : P.labels ≤ 2^64)
     (secrets coins : List Message) : (S.drawn P).Shaped P secrets coins where
@@ -405,7 +379,7 @@ theorem drawn_shaped (S : Scheme) (P : Params) (pos : 0 < P.labels) (addressed :
 theorem drawn_errors (S : Scheme) (P : Params) (addressed : P.labels ≤ 2^64) (zs : List Z) (den : Nat) :
     LabelsWithin V (S.drawn P) P zs (drawnSecrets P) (drawnCoins P) 0 den ∧
       ReadsWithin V (S.drawn P) P zs (drawnCoins P) 0 den := by
-  have table : (drawnSecrets P).map ((S.drawn P).table P) = tables P := by
+  have table : (drawnSecrets P).map ((S.drawn P).table P) = labelings P.labels P.bits := by
     rw [drawnSecrets,List.map_map]
     exact (List.map_congr_left fun L m => drawn_table S P m).trans (List.map_id _)
   have addresses : (drawnCoins P).map ((S.drawn P).addresses P) = seqs (List.range P.labels) P.reads := by
