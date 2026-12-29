@@ -54,18 +54,24 @@ theorem keyUnder_congr (events : List Event) (blk blk' : Nat → Nat) (r : Nat) 
     is random about a key is the encoding of the block's data under it, the memory's word there. -/
 def slotWord (N n j k : Nat) : Nat := j % N * n + k % n
 
-theorem slotWord_lt {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k < N*n := by
-  have pN : 0 < N := Nat.pos_of_mul_pos_right slots
-  have pn : 0 < n := Nat.pos_of_mul_pos_left slots
-  have a := Nat.mod_lt j pN
-  have b := Nat.mod_lt k pn
-  have : (j % N + 1) * n ≤ N * n := Nat.mul_le_mul_right n a
-  rw [Nat.succ_mul] at this
-  unfold slotWord; omega
+/-! A pair (a, b), b below n, as the number a·n + b. -/
+
+theorem pair_lt {N n a b : Nat} (ha : a < N) (hb : b < n) : a * n + b < N * n := by
+  have := Nat.mul_le_mul_right n ha
+  rw [Nat.succ_mul] at this; omega
+
+theorem pair_mod {n a b : Nat} (hb : b < n) : (a * n + b) % n = b := by
+  rw [Nat.mul_add_mod_self_right,Nat.mod_eq_of_lt hb]
+
+theorem pair_div {n a b : Nat} (hb : b < n) : (a * n + b) / n = a := by
+  rw [Nat.mul_comm,Nat.mul_add_div (by omega),Nat.div_eq_of_lt hb,Nat.add_zero]
+
+theorem slotWord_lt {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k < N*n :=
+  pair_lt (Nat.mod_lt _ (Nat.pos_of_mul_pos_right slots)) (Nat.mod_lt _ (Nat.pos_of_mul_pos_left slots))
 
 /-- The key number of a slot. -/
 theorem slotWord_mod {N n j k : Nat} (lt : k < n) : slotWord N n j k % n = k := by
-  unfold slotWord; rw [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt lt]
+  rw [slotWord,Nat.mod_eq_of_lt lt,pair_mod lt]
 
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
