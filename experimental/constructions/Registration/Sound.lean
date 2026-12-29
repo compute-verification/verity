@@ -110,11 +110,7 @@ theorem accepted (σ : Strategy) {prover v : Party} (hv : v ≠ prover) {input :
     (yes : outcomeOf σ prover input (fun i => if i = 0 then log else declaration) (graph R v) = some [true]) :
     ∃ es h s, R.read log = some es ∧ fold R es = some (h, s) ∧ R.complete s = true ∧
       view R log = some (h, s) ∧ R.cited s declaration = true := by
-  have ran : outcomeOf σ prover input (fun i => if i = 0 then log else declaration) (graph R v) =
-      some [accepts R log declaration] :=
-    test_verdict hv _ _ fun i : Fin 2 => if i = 0 then log else declaration
-  rw [ran] at yes
-  have pass : accepts R log declaration = true := by simpa using yes
+  have pass : accepts R log declaration = true := test_accepted hv yes
   obtain ⟨⟨h, s⟩, seen, cited⟩ := (Option.any_eq_true ..).mp pass
   obtain ⟨es, read, ok⟩ := Option.bind_eq_some_iff.mp seen
   exact ⟨es, h, s, read, (folded_iff.mp ok).1, (folded_iff.mp ok).2, seen, cited⟩

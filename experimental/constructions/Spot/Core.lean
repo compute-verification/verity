@@ -198,9 +198,6 @@ def coreAccepted (accepted : (A × R) × Q → Prop) : List (A ⊕ R) × Q → P
 
 variable (trials : List Q)
 
-theorem first_core (a : A) :
-    seen (coreTable (R := R) T.one T.two) (coreRef x trials) (coreCoins s) 0 0 [.inl a] = x.first trials T.one := rfl
-
 theorem second_core (a : A) :
     seen (coreTable (R := R) T.one T.two) (coreRef x trials) (coreCoins s) 1 0 [.inl a] =
       x.second trials T.one T.two a := by
@@ -223,7 +220,7 @@ theorem second_core (a : A) :
 theorem io_core (a : A) (j : s.Child) :
     io (coreTable (R := R) T.one T.two) (coreRef x trials) (coreCoins s) (coreBlocks s assign) 1 [.inl a] (.inr j) =
       Sampled.refine D ((s.partition assign).parent j.1) (x.first trials T.one) (x.second trials T.one T.two a) := by
-  rw [← first_core x T trials a, ← second_core x T trials a]
+  rw [← second_core x T trials a]
   rfl
 
 variable (accepted : (A × R) × Q → Prop)
