@@ -439,4 +439,82 @@ theorem asked_paired (ms : MerkleScheme) (lv : Level) (cm : Committed) {s s' : S
 
 end Queries
 
+section Rise
+
+open Verity.Flock.Argument.Prover (draw asked join sampled sendCap put rise tableOf commitTo lifted embedded Committed)
+open Verity.Flock.Argument.Verifier (queries nextLevel batch Queries lvl remaining)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+theorem steps_two {m : Type → Type} [Monad m] [LawfulMonad m] {σ : Type} (step : Nat → σ → m σ) (a : σ) :
+    steps step 2 a = step 0 a >>= step 1 := by
+  simp only [steps, show List.range' 0 2 = [0, 1] from rfl, List.foldlM_cons, List.foldlM_nil, bind_pure]
+
+/-- **The next level's cap**, sent and absorbed where the proof carries it (`hcap`). -/
+theorem cap_paired {cap cap' : Array ByteArray} {s s' : Sent} {c c' : C} {v : Unit}
+    (K K' : Array (Array ByteArray) × Array LevelProof) (hK : K.1.toList <+: K'.1.toList ∧ K.2.toList <+: K'.2.toList)
+    (st : LState) (h : Prover.go (sendCap cap : OM C Unit) (s, c) = .ok ((v, s'), c'))
+    (hcap : Ahead p (s', K') → cap' = cap) :
+    Paired (Flock.lift (absorbBytes (cap'.foldl (· ++ ·) ByteArray.empty))) p (s, K) st () (s', K') st ∧
+      s' = { s with transcript := s'.transcript } ∧ c' = c := by
+  obtain ⟨t, rfl, m, rfl⟩ := put_mirror (fun q => q ++ header 5 0 (cap.foldl (· ++ ·) ByteArray.empty).size ++
+    padded (cap.foldl (· ++ ·) ByteArray.empty)) (fun _ => rfl) h
+  refine ⟨Paired.ofRun ⟨List.prefix_refl _, List.prefix_refl _, List.prefix_refl _, List.prefix_refl _,
+    List.prefix_refl _, hK.1, hK.2⟩ id m fun ha _ => ?_, rfl, rfl⟩
+  rw [hcap ha]
+  rfl
+
+/-- **A level's rise**: the next level's cap and its two out-of-domain samples, then this level's queries and their
+batched sum, where the proof carries the cap (`hcap`) and the openings (`hop`) the verifier reads, and they open at any
+coins (`hM`). -/
+theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (a : Nat) (sd sd' : Standing)
+    {s s' : Sent} {c c' : C} (st : LState) (cap' capQ : Array ByteArray) (split : Nat) (opened : LevelProof)
+    (lanes : Nat) (width : Array F128 → Nat) (fold : Array F256) (E : Queries × F256 → F256) (cols level : Nat)
+    (h : Prover.go (rise ch ms sch salts a sd) (s, c) = .ok ((sd', s'), c'))
+    (hcap : sd'.caps.toList <+: p.recursiveCaps.toList → cap' = sd'.held.cap)
+    (hop : sd'.proofs.toList <+: p.initialProof :: p.recursiveProofs.toList → opened = sd'.proofs.back!)
+    (hM : ∀ coins, merkleCheck ms capQ (lvl sch a).cap (lvl sch a).d (positions (lvl sch a) coins)
+      (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
+        (positions (lvl sch a) coins)).rows
+      (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
+        (positions (lvl sch a) coins)).siblings
+      (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
+        (positions (lvl sch a) coins)).salts lanes = .ok ()) :
+    (∃ st', Paired (do
+        nextLevel p cap' (remaining sch a) split
+        let r ← queries ms p (lvl sch a) capQ opened lanes width fold
+        batch p (E r) cols level r.1) p (s, (sd.caps, sd.proofs)) st () (s', (sd'.caps, sd'.proofs)) st') ∧
+      sd'.held = commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word) ∧
+      sd'.caps = sd.caps.push sd'.held.cap ∧ ∃ o, sd'.proofs = sd.proofs.push o := by
+  unfold rise at h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨⟨⟨f₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨⟨⟨f₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  refine ⟨?_, rfl, rfl, _, rfl⟩
+  let Kf : Array (Array ByteArray) × Array LevelProof :=
+    (sd.caps.push (commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word)).cap, sd.proofs.push q.1)
+  have hKf : sd.caps.toList <+: Kf.1.toList ∧ sd.proofs.toList <+: Kf.2.toList := ⟨prefix_push _ _, prefix_push _ _⟩
+  have hKr : Kf.1.toList <+: Kf.1.toList ∧ Kf.2.toList <+: Kf.2.toList := ⟨List.prefix_refl _, List.prefix_refl _⟩
+  obtain ⟨hc₁, -, rfl⟩ := cap_paired (p := p) (cap' := cap') (sd.caps, sd.proofs) Kf hKf st h₁
+    (fun ha => hcap ha.2.2.2.2.2.1)
+  rw [steps_two] at h₂
+  obtain ⟨⟨⟨f₅, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' h₂
+  obtain ⟨st₅, hs₅⟩ := sampled_paired ch (p := p) _ (remaining sch a) split _ _ Kf st h₅
+  obtain ⟨st₆, hs₆⟩ := sampled_paired ch (p := p) _ (remaining sch a) split _ _ Kf st₅ k₅
+  obtain ⟨v, st₃, hq⟩ := asked_paired ch (p := p) ms (lvl sch a) sd.held Kf Kf hKr st₆ capQ opened lanes width fold h₃
+    (fun ha => by rw [hop ha.2.2.2.2.2.2]; simp [Kf]) hM
+  obtain ⟨st₄, hj⟩ := join_paired ch (p := p)
+    (fun m b st => { st with
+      q := st.q.addScaled (Poly.ofMsg m (E v)) b, s := st.s + (E v).smul b,
+      conss := st.conss.push ⟨cols, v.1.1, v.1.2, b, level⟩ }) (fun _ _ _ _ h => h) _ _ _ _ Kf st₃ h₄
+  refine ⟨st₄, ?_⟩
+  unfold nextLevel
+  simp only [bind_assoc]
+  exact hc₁.bind (hs₅.bind (hs₆.bind (hq.bind hj)))
+
+end Rise
+
 end FlockArgument.Direct
