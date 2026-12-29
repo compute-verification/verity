@@ -16,17 +16,6 @@ open FlockSoundness.Game (Msg Step PlaysT AllInh)
 
 variable {α β : Type}
 
-def Play.out {g : Game α} {Ω : Type} (P : Play g Ω) (ω : Ω) : α := Draws.out g P.strategy P.draws ω
-
-def Play.ret (a : α) (Ω : Type) : Play (.ret a) Ω := ⟨PUnit.unit, PUnit.unit⟩
-
-def Play.send {M : Type} {k : M → Game α} {Ω : Type} (m : M) (P : Play (k m) Ω) : Play (.send M k) Ω :=
-  ⟨⟨m, P.strategy⟩, P.draws⟩
-
-def Play.coin {C : Type} [Fintype C] [Nonempty C] {k : C → Game α} {Ω Ω' : Type} [Fintype Ω'] (e : Ω ≃ C × Ω')
-    (P : (c : C) → Play (k c) Ω') : Play (.coin C k) Ω :=
-  ⟨fun c => (P c).strategy, ⟨Ω', inferInstance, e, fun c => (P c).draws⟩⟩
-
 /-- Coins `X` beside the ones the play reads are left over. -/
 def Draws.left (X : Type) [Fintype X] : ∀ (g : Game α) (s : Strategy g) {Ω : Type}, Draws g s Ω → Draws g s (X × Ω)
   | .ret _, _, _, _ => PUnit.unit
@@ -317,24 +306,6 @@ theorem PlaysT.unique : ∀ {g : Game α} {ts : List Step} {a a' : α}, PlaysT g
   | _, _, _, _, .ret _, h' => h'.ret_inv.2.symm
   | _, _, _, _, .send _ h, h' => PlaysT.unique h h'.send_msg
   | _, _, _, _, .coin _ h, h' => PlaysT.unique h h'.coin_val
-
-open Classical in
-/-- The output of `g` on a tape, if it runs on it. -/
-noncomputable def runOn (g : Game α) (ts : List Step) : Option α :=
-  if h : ∃ a, PlaysT g ts a then some (Classical.choose h) else none
-
-theorem runOn_eq {g : Game α} {ts : List Step} {a : α} (h : PlaysT g ts a) : runOn g ts = some a := by
-  unfold runOn
-  rw [dite_eq_left ⟨a, h⟩]
-  exact congrArg some (PlaysT.unique (Classical.choose_spec ⟨a, h⟩) h)
-
-theorem runOn_some {g : Game α} {ts : List Step} {a : α} (h : runOn g ts = some a) : PlaysT g ts a := by
-  unfold runOn at h
-  split at h
-  · rename_i hex
-    obtain rfl := Option.some.inj h
-    exact Classical.choose_spec hex
-  · cases h
 
 section Sequential
 

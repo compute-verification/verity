@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Run.Coins
+import Proofs.Flock.Argument.Run.GameCoins
 import Proofs.Flock.Argument.Table.Knowledge
 
 /-!

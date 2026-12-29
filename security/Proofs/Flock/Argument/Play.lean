@@ -1,5 +1,4 @@
 import Proofs.Flock.Argument.Headline
-import Proofs.Flock.Argument.Run.Graph
 import evidence.Proofs.Reference.Handler
 import evidence.Reference.Flock.Play
 import security.Proofs.Argument
@@ -18,6 +17,30 @@ open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoun
 open _root_.Flock (SessionSpec MerkleScheme PT_LOCAL Tags)
 open Rounds (Message History Handler)
 open Rounds.Execution (Strategy)
+
+/-- The handler of one run: the verifier follows the graph on the coins `first` and `ω`, and every other action is the
+prover's. -/
+def liveG (s : Setting) (prover : Handler Ask (Except String)) (first : Message) (ω : Live s) :
+    Handler Ask (Except String) :=
+  fun i a xs => if a.party = "verifier" then a.respond (provide s first ω) xs else prover i a xs
+
+theorem liveG_numbered (s : Setting) (prover : Handler Ask (Except String)) (first : Message) (ω : Live s) :
+    Handler.numbered (liveG s prover first ω) = live s (Handler.numbered prover) first ω := rfl
+
+/-- The run of a profile's graph at given coins: the verdict, and the record of every message. -/
+def graphRunAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
+    (prover : Handler Ask (Except String)) (ω : Live s) : Except String (Option Message × Rounds.Record) :=
+  (graphWith o s).interact (liveG s prover first ω) Fin.elim0
+
+/-- The graph's run is the numbered run against the numbered reply the handler is, with the verdict read off the
+history. -/
+theorem graphRunAtWith_eq (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
+    (prover : Handler Ask (Except String)) (ω : Live s) :
+    graphRunAtWith o s first prover ω =
+      (runAtWith o s first (Handler.numbered prover) ω).map fun h => (h[s.schedule.turns.length]?.join, h) := by
+  unfold graphRunAtWith runAtWith
+  rw [graphWith_interact, liveG_numbered]
+  rfl
 
 /-- The verifier's inputs of one run: its coins. -/
 def coins (s : Setting) (first : Message) (ω : Live s) : Rounds.Provider Ask Id
@@ -80,16 +103,30 @@ theorem recorded_playAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first
   unfold recorded playAtWith graphRunAtWith
   rw [Rounds.Execution.interact_play (liveG_argued s f first ω), Strategy.play_answers]
 
+/-- Against a prover that answers from its arguments, the numbered run returns the results of Core's log in order, and
+Core's result is the entry after the turns. -/
+theorem playAtWith_last (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
+    (f : List Message → Option Message) (ω : Live s) :
+    runAtWith o s first (numbered f) ω =
+        .ok (Rounds.Execution.results (playAtWith o s first (Strategy.last f) ω).2).toArray ∧
+      (playAtWith o s first (Strategy.last f) ω).1 () =
+        (Rounds.Execution.results (playAtWith o s first (Strategy.last f) ω).2).toArray[s.schedule.turns.length]?.join := by
+  have written := recorded_playAtWith o s first f ω
+  rw [graphRunAtWith_eq, numbered_argued] at written
+  cases run : runAtWith o s first (numbered f) ω with
+  | error e => simp [run, recorded, Except.map] at written
+  | ok h =>
+    simp only [run, recorded, Except.map, Except.ok.injEq, Prod.mk.injEq] at written
+    obtain rfl : _ = h := by simpa using written.2
+    exact ⟨rfl, written.1⟩
+
 /-- Core's run against a prover that answers from its arguments returns the verdict one exactly when the numbered run
 against its numbered reply is accepted. -/
 theorem playAtWith_accepted (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
     (f : List Message → Option Message) (ω : Live s) :
     (playAtWith o s first (Strategy.last f) ω).1 () = some [true] ↔ acceptsWith o s (numbered f) first ω := by
-  have graph := accepted_graph o s first (argued f) ω
-  rw [numbered_argued] at graph
-  refine Iff.trans ?_ graph
-  rw [← recorded_playAtWith]
-  simp [Rounds.Accepted, recorded]
+  obtain ⟨run, out⟩ := playAtWith_last o s first f ω
+  simp [acceptsWith, Accepted, run, out]
 
 /-- In a profile's graph any prover's run is the run of the prover that answers from its turn's arguments. -/
 theorem playAtWith_remembered (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (σ : Strategy)
@@ -114,13 +151,13 @@ theorem knowledge_play (o : Verity.Flock.Argument.Ops) {s : Setting} {W : Type} 
     (ks : RerunKnowledgeWithin (runAtWith o s) (Accepted s) R reruns within) :
     RerunKnowledgeWithin (playAtWith o s) (fun run => run.1 () = some [true]) R reruns
       fun Pv => within fun first => numbered (remembered s.schedule.turns (Pv first)) :=
-  Security.KnowledgeSound.execution (f := fun r => (recorded r).map (·.2))
+  Security.KnowledgeSound.execution (f := fun r => .ok (Rounds.Execution.results r.2).toArray)
     (φ := fun (Pv : Message → Strategy) first => numbered (remembered s.schedule.turns (Pv first)))
     (run' := fun (Pv : Message → Strategy) (c : Message → Live s) first => playAtWith o s first (Pv first) (c first))
     (accepts' := fun _ run => run.1 () = some [true])
     (efficient' := fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
     (hrun := fun (Pv : Message → Strategy) c first => by
-      rw [playAtWith_remembered, recorded_playAtWith, runAtWith_of_graph, numbered_argued])
+      rw [playAtWith_remembered, (playAtWith_last ..).1])
     (hacc := fun (Pv : Message → Strategy) c first => playAtWith_accepts o s first (Pv first) (c first))
     (heff := fun Ex hEx x seed oracle => by rw [Security.Extractor.reruns_comap]; exact hEx x seed _) ks
 
@@ -137,7 +174,7 @@ theorem runAtWith_args (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Me
   · rcases argument_round at_ with v | ⟨party, deps⟩
     · exact absurd v hv
     · obtain rfl : xs.length = i := len.trans deps
-      simp only [hv, numbered, party, ↓reduceIte, hP]
+      simp only [numbered, party, ↓reduceIte, hP]
 
 /-- Soundness of Flock on Core's execution: on a statement with no witness, the execution against any prover returns the
 verdict one with probability at most the table game's soundness error, over the live coins. -/
@@ -187,16 +224,6 @@ theorem playAtWith_numbered (o : Verity.Flock.Argument.Ops) (s : Setting) (first
       (playAtWith o s first σ ω).1 () =
         (Rounds.Execution.results (playAtWith o s first σ ω).2).toArray[s.schedule.turns.length]?.join := by
   rw [playAtWith_remembered]
-  have written := recorded_playAtWith o s first (remembered s.schedule.turns σ) ω
-  rw [graphRunAtWith_eq, numbered_argued] at written
-  cases run : runAtWith o s first (numbered (remembered s.schedule.turns σ)) ω with
-  | error e => simp [run, recorded, Except.map] at written
-  | ok h =>
-    simp only [run, recorded, Except.map, Except.ok.injEq, Prod.mk.injEq] at written
-    have same : (Rounds.Execution.results
-        (playAtWith o s first (Strategy.last (remembered s.schedule.turns σ)) ω).2).toArray = h := by
-      simpa using written.2
-    rw [same]
-    exact ⟨rfl, written.1⟩
+  exact playAtWith_last o s first _ ω
 
 end FlockArgument

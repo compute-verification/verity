@@ -48,15 +48,6 @@ theorem innerCommitP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExce
   simp only [Array.mapM_pure, pure_bind]
   have hp := columns_pow p
   unfold columns at hp
-  rw [Verity.Local.forIn_steps (m := M) _ _
-      (fun _ (s : Array (Array ByteArray) × Array ByteArray) => pure (ForInStep.yield
-        (s.1.push ((Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!)),
-        (Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!))))
-      (fun _ (s : Array (Array ByteArray) × Array ByteArray) =>
-        pure (s.1.push ((Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!)),
-        (Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!)))
-      (fun _ _ => (map_pure _ _).symm),
-    Verity.Local.steps_pure]
   erw [layers_model .hm96Sha512 _ _ (by simp only [Array.size_map, Array.size_range]; exact hp) _ (Nat.le_refl _)]
   simp only [pure_bind]
   rfl

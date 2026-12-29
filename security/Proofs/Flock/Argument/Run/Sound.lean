@@ -164,7 +164,7 @@ theorem accepted_record (o : Ops) (hp : s.schedule.points = 2) (hw : s.schedule.
     ∃ text, o.verify s.profile s.sample text (Draws.out _ _ (draws dg prover s w first) ω).proofs = .ok () ∧
       ∀ sess, Flock.Record.decode s.spec text = .ok sess →
         Recorded s.spec sess (Draws.out _ _ (draws dg prover s w first) ω) := by
-  obtain ⟨_, messages, arrived, ok, hout⟩ := acceptsWith_out dg w o hp hw hacc
+  obtain ⟨_, messages, -, arrived, -, ok, hout⟩ := acceptsWith_out dg w o hp hw hacc
   obtain ⟨m, text, whole, written, hv⟩ := decisionWith_verify o ok
   have hlen := turns_length (s := s)
   have hplace : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
