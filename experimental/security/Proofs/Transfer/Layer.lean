@@ -49,6 +49,73 @@ theorem project_inputs [Nonempty I]
     closed (fun _ h => h)
   exact ⟨answer,⟨_,_,by omega,by omega,cost⟩,eq⟩
 
+/-- Suppose every checked gate belongs to a group of at most d gates
+    containing all its dependencies through checked gates. Reproducing
+    the private readout needs only the groups reached from that readout
+    and from the inputs of the remaining gates. -/
+theorem group_transfer [Nonempty I] {d : Nat}
+    {ws : List W} {xs : List A} {task : W → A} {data : A → D → Bool} {b : Cost}
+    (layer : List C.Gate) (nd : layer.Nodup)
+    (gates : ∀ p ∈ layer, C.computed p = true)
+    (group : C.Gate → List C.Gate)
+    (self : ∀ p, p ∈ group p) (size : ∀ p, (group p).length ≤ d)
+    (inside : ∀ r, ∀ p ∈ group r, p ∈ layer → ∀ u ∈ C.sources p, u ∈ layer → u ∈ group r)
+    (room : C.computedGates.length ≤ layer.length+s)
+    (inputs : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
+    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
+    (work : g+(s+d*(2*s+q)) ≤ b.cTot) (bits : K+2*(s+d*(2*s+q)) ≤ b.kTot)
+    (read : Fin q → C.Gate) :
+    InformationalSimplicity ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
+  let extra := C.computedGates.filter fun u => decide (u ∉ layer)
+  have disjoint : (extra ++ layer).Nodup := by
+    refine List.nodup_append.mpr ⟨((List.nodup_finRange _).filter _).filter _,nd,?_⟩
+    intro p hp u hu eq
+    exact (of_decide_eq_true (List.mem_filter.mp hp).2) (eq.symm ▸ hu)
+  have sz : (extra ++ layer).length ≤ C.computedGates.length := by
+    apply disjoint.length_le_of_subset
+    intro p hp
+    rcases List.mem_append.mp hp with h|h
+    · exact (List.mem_filter.mp h).1
+    exact List.mem_filter.mpr ⟨List.mem_finRange _,gates p h⟩
+  let needed := extra.flatMap C.sources ++ List.ofFn read
+  let live := extra ++ needed.flatMap group
+  have count (l : List C.Gate) : (l.flatMap group).length ≤ d*l.length := by
+    induction l with
+    | nil => simp
+    | cons x l prev =>
+      rw [List.flatMap_cons,List.length_append,List.length_cons,Nat.mul_succ,Nat.add_comm _ d]
+      exact Nat.add_le_add (size x) prev
+  rw [List.length_append] at sz
+  have bound : live.length ≤ s+d*(2*s+q) := by
+    have a := Parents.source_count (C := C) extra
+    have b : needed.length ≤ 2*s+q := by
+      simp only [needed,List.length_append,List.length_ofFn]
+      omega
+    unfold live
+    rw [List.length_append]
+    exact Nat.add_le_add (by omega) (Nat.le_trans (count _) (Nat.mul_le_mul_left _ b))
+  have keep (p) (hp : p ∈ needed) : p ∈ live :=
+    List.mem_append.mpr (.inr (List.mem_flatMap.mpr ⟨p,hp,self p⟩))
+  let base (p : C.Gate) := C.computed p = false
+  have outside (p) (no : ¬base p) (out : p ∉ layer) : p ∈ extra :=
+    List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨List.mem_finRange _,(by simpa [base] using no)⟩,
+      decide_eq_true out⟩
+  have closed (p) (hp : p ∈ live) (no : ¬base p) (u) (src : u ∈ C.sources p) :
+      base u ∨ u ∈ live := by
+    apply or_iff_not_imp_left.mpr
+    intro computed
+    by_cases h : p ∈ layer
+    · apply List.mem_append.mpr
+      by_cases a : u ∈ layer
+      · right
+        have ne : p ∉ extra := fun e => (of_decide_eq_true (List.mem_filter.mp e).2) h
+        obtain ⟨r,mem,reach⟩ := List.mem_flatMap.mp ((List.mem_append.mp hp).resolve_left ne)
+        exact List.mem_flatMap.mpr ⟨r,mem,inside _ _ reach h _ src a⟩
+      exact .inl (outside u computed a)
+    exact keep u (List.mem_append_left _ (List.mem_flatMap.mpr ⟨p,outside p no h,src⟩))
+  exact project_inputs (C := C) (feed := feed) inputs hc hk work bits read live bound
+    (fun i => keep _ (List.mem_append_right _ (List.mem_ofFn.mpr ⟨i,rfl⟩))) closed
+
 /-- The actual readout can be reproduced on every input, including runs
 where the prover reports incorrect values. There is no need to supply
 the checked vector to the comparison circuit. -/
@@ -63,43 +130,12 @@ theorem layer_transfer [Nonempty I]
     (work : g+(3*s+q) ≤ b.cTot) (bits : K+2*(3*s+q) ≤ b.kTot)
     (read : Fin q → C.Gate) :
     InformationalSimplicity ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
-  let extra := C.computedGates.filter fun u => decide (u ∉ layer)
-  have disjoint : (extra ++ layer).Nodup := by
-    refine List.nodup_append.mpr ⟨((List.nodup_finRange _).filter _).filter _,nd,?_⟩
-    intro p hp u hu eq
-    exact (of_decide_eq_true (List.mem_filter.mp hp).2) (eq.symm ▸ hu)
-  have sz : (extra ++ layer).length ≤ C.computedGates.length := by
-    apply disjoint.length_le_of_subset
-    intro p hp
-    rcases List.mem_append.mp hp with h|h
-    · exact (List.mem_filter.mp h).1
-    exact List.mem_filter.mpr ⟨List.mem_finRange _,gates p h⟩
-  let live := extra ++ extra.flatMap C.sources ++ List.ofFn read
-  have bound : live.length ≤ 3*s+q := by
-    have count := Parents.source_count (C := C) extra
-    rw [List.length_append] at sz
-    simp only [live,List.length_append,List.length_ofFn]
-    omega
-  let base (p : C.Gate) := C.computed p = false
-  have outside (p) (no : ¬base p) (out : p ∉ layer) : p ∈ extra :=
-    List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨List.mem_finRange _,(by simpa [base] using no)⟩,
-      decide_eq_true out⟩
-  have closed (p) (_ : p ∈ live) (no : ¬base p) (u) (src : u ∈ C.sources p) :
-      base u ∨ u ∈ live := by
-    apply or_iff_not_imp_left.mpr
-    intro computed
-    apply List.mem_append.mpr
-    left
-    apply List.mem_append.mpr
-    by_cases h : p ∈ layer
-    · left
-      apply outside _ computed
-      intro hu
-      obtain ⟨_,a,b⟩ := zeros p h u hu
-      exact nand_separation a b src
-    · exact .inr (List.mem_flatMap.mpr ⟨p,outside p no h,src⟩)
-  exact project_inputs (C := C) (feed := feed) inputs hc hk work bits read live bound
-    (fun i => List.mem_append.mpr (.inr (List.mem_ofFn.mpr ⟨i,rfl⟩))) closed
+  rw [show 3*s+q = s+1*(2*s+q) by omega] at work bits
+  apply group_transfer (C := C) (feed := feed) layer nd gates (fun p => [p])
+    (by simp) (by simp) _ room inputs hc hk work bits read
+  intro _ p _ hp u src hu
+  obtain ⟨_,a,b⟩ := zeros p hp u hu
+  exact False.elim (nand_separation a b src)
 
 /-- Distinct reported functions with pairwise zeros identify an actual
     layer once each report is distinguished from every raw input. -/

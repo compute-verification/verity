@@ -11,6 +11,9 @@ import security.Proofs.Transfer.TwoBits
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
 import security.Proofs.Transfer.Layer
+import security.Proofs.Transfer.Groups
+import security.Proofs.Transfer.ProbedGroups
+import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
 import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.DenseProducts
@@ -39,6 +42,9 @@ linking it to the prover to establish a property of the actual computation.
 * `layer_transfer` uses pairwise zero witnesses to recover q private
   wires on every draw. `Parents.Probes.all_inputs` does the same for
   outputs with private parents. Both need simplicity of the inputs alone.
+* `probed_groups` uses local tests to isolate groups of actual NANDs.
+  Direct dependencies inside a group are unrestricted. The recovery
+  cost depends on group size and on how many gates lie outside.
 * `frequent_slice` and `reliable` give local tests even if the reported
   errors move between draws. `audit` converts such a transfer to security
   for exact checks of a random sample of a fixed report.

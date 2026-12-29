@@ -73,8 +73,13 @@ Count additional gates beyond the specified starting values. Each additional gat
 | [At least $L$ different computed wires directly supply the answers](Sources.lean) | Recover every actual gate on $E$ | $X,T$ | $G-L$ |
 | [Gate lower bound $L$ and limited reuse $h$](LimitedReuse.lean) | Recover every actual gate on $E$ | $X,T$ | $G+h-L$ |
 | [Pairwise simultaneous zeros for $m$ distinct computed outputs](Layer.lean) | Recover the private answer on every draw, $s=G-m$ | $X$ | $3s+q$ |
+| [Simultaneous zeros only between groups of $b$ outputs](Groups.lean) | Recover the private answer on every draw, $s=G-m$ for $m$ distinct computed outputs | $X$ | $s+b(2s+q)$ |
 | [NAND probes for $m$ outputs](Structural.lean) | Recover the private answer on $E$, $s=G-2m$ | $X,T$ | $4s+q$ |
 | [Same probes](AllInputs.lean) | Recover the private answer on every draw, $s=G-2m$ | $X$ | $6s+2q$ |
+
+**Why groups work.** A NAND cannot be zero when any of its inputs is zero. If every pair of reported gates from different groups can be zero together, no gate can read directly from another group. Keep the $s$ gates outside the groups. Those gates and the $q$ private outputs can read from at most $2s+q$ groups, so keeping those groups too suffices on every input. The prover can still share arbitrary work through the $s$ gates.
+
+[`probed_groups`](ProbedGroups.lean) derives this structure even when errors move. A test can depend on a long history of coins. It suffices that changing $k$ specified coins can force it to hold starting from *any* history. [`LocalTest.frequent`](LocalTests.lean) makes these tests frequent together after discarding a few groups of coins. Each test can have its own witness.
 
 **Why hardness alone stops at the first row.** One AND requires two NANDs. The optimal implementation also computes its complement. Even if the AND result is given, recovering the entire trace costs one more gate. [Lean proves $h=1$ is tight](../Examples/Transfer/And.lean). For many products [the loss can grow with their number](../Examples/Transfer/Positive.lean). This matters even when the gate lower bound accounts for 100% of the available gates.
 
