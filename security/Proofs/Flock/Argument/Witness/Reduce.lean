@@ -1,5 +1,5 @@
 import Proofs.Flock.Argument.Masked.Setup
-import Proofs.Flock.Argument.Complete.Built
+import Proofs.Flock.Argument.Complete.Conditions
 import Proofs.Flock.Argument.Statement.Plain
 import Proofs.Flock.Argument.Run.TableCoins
 import Proofs.Flock.Claims.ZK.MaskedTables
@@ -95,18 +95,9 @@ proof frame under `2^32` bytes. -/
 theorem masked_setup_of_fitted {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s) :
     s.profile = p ∧ s.sample = sample ∧ ∃ t, Verity.Flock.Masked.setup p sample = .ok (s.spec, t) ∧
       Verity.Flock.Masked.frameBytes p s.spec t < 2 ^ 32 := by
-  unfold Verity.Flock.Masked.fitted fittedWith at h
-  obtain ⟨⟨spec, t⟩, hs, h⟩ := FlockSoundness.Refine.ebind_ok h
-  have hs' : Verity.Flock.Masked.setup p sample = .ok (spec, t) := hs
-  dsimp only at h
-  by_cases hf : Verity.Flock.Masked.ops.frameBytes p spec t < 2 ^ 32
-  · simp only [hf, ↓reduceIte] at h
-    obtain ⟨t', -, hs2, hp, hsa, -⟩ := FlockArgument.settingWith_ok Verity.Flock.Masked.ops h
-    rw [hp, hsa] at hs2
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs2))
-    exact ⟨hp, hsa, t, hs', hf⟩
-  · simp only [hf, ↓reduceIte] at h
-    cases h
+  obtain ⟨_, hset, -, hlt, t, hs, rfl⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
+  obtain ⟨-, -, -, rfl, rfl, -⟩ := settingWith_ok Verity.Flock.Masked.ops hset
+  exact ⟨rfl, rfl, t, hs, hlt⟩
 
 /-- **The masked completeness and zero-knowledge headlines' hypotheses hold of some setting with a satisfying
 witness exactly where `Masked.setup` accepts some files and sample, of the plain tag class and one table, with a
