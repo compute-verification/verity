@@ -131,7 +131,8 @@ theorem kernel_accepts (B : Built s t) (V : Served s)
         .ok () := by
   obtain ⟨text, hrec, hd⟩ := bind_ok (record_decodes B V w hw ρ first hfirst ω)
   refine ⟨text, hrec, ?_⟩
-  obtain ⟨hpub, hcount, hlist, hdig⟩ := sess_checks B w hw ρ first hfirst ω
+  obtain ⟨hpub, hcount, hlist, hdig⟩ := sess_checks_of B.stated (honestBytes sha512 s t w ρ first ω)
+    (honestSession sha512 s t w ρ ω).files[0]! (honestSession sha512 s t w ρ ω).files[1]!
   rw [_root_.Flock.verify_eq_verifyWith _ _ _ _ fun st hst => by
     obtain rfl := List.mem_singleton.1 (List.mem_toArray.1 hst)
     exact B.stated.named]
@@ -148,17 +149,7 @@ theorem kernel_accepts (B : Built s t) (V : Served s)
     · exact (_root_.Flock.With.verifyRepWith_std _ _ B.stated.named _ _ _ _ _).trans (rep_accepts B hw ρ hfirst hω (by omega))
     · exact (_root_.Flock.With.verifyRepWith_std _ _ B.stated.named _ _ _ _ _).trans (rep_accepts B hw ρ hfirst hω (by omega))
 
-/-- The refusals a mode's verifier runs after its check, on a record (`Plain.verifyWith`'s last step). -/
-def afterWith (zk : Bool) (tags : _root_.Flock.Witness.Inputs → _root_.Flock.Tags)
-    (files : V _root_.Flock.Circuit → _root_.Flock.Witness.Inputs → V Unit) (p : Plain.Profile) (sample : Lean.Json)
-    (t : _root_.Flock.Stmt) (record : String) : V Unit :=
-  let i := p.files
-  let parsed := _root_.Flock.ProvedScope.circuitOf (tags i) i.circuitFile i.tables
-  let ks := if (tags i).hiddenOutputs then parsed else _root_.Flock.HmOut.parse (tags i) i.circuitFile i.tables
-  _root_.Flock.Refusals.after (_root_.Flock.ProvedScope.checkOf parsed (tags i) zk i.publicFile i.count false false)
-    zk false (tags i) i.tags #[(_root_.Flock.Setup.ofCircuit t).m] (some (_root_.Flock.norm sample)) (pure ())
-    i.program parsed ks (i.program.map _root_.Flock.ProvedScope.programDigest) record (files ks i) zk i.publicFile
-    i.count (some (.tree (_root_.Flock.Zk.coinSpec #[i.tags.table])))
+open Plain (afterWith)
 
 /-- A mode's verifier accepts when its four steps do: the sample comparison, the setup, the mode's check and the
 refusals after it. -/

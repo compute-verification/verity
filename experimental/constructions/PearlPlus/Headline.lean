@@ -27,7 +27,7 @@ theorem OpenedTile.holds {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources
     ∃ ticket T o, σ [[c1]] = some ticket ∧ readTicket (dec S.width ticket) = some T ∧
       Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o true := by
   obtain ⟨_, _, ticket, _, T, _, _, e1, _, hT, _, _, _, check⟩ := h
-  obtain ⟨o, eq⟩ := Tile.accepts_holds check
+  obtain ⟨_, _, o, _, _, eq⟩ := tileCheck_opening check
   exact ⟨ticket, T, o, e1, hT, eq⟩
 
 variable (S σ d sources)

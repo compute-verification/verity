@@ -19,6 +19,7 @@ namespace FlockArgument.Direct
 open Flock Transcript
 open FlockComplete
 open Verity.Local (steps)
+open FlockSoundness.Refine (bind_run)
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Prover (Channel)
 open Verity.Flock.Argument.Verifier (Variant sumcheckClaims ligeritoOf settle settleCheck levelZero demand Lanes lvl
@@ -30,7 +31,7 @@ theorem run_bind_ok {α β : Type} {x : TM α} {f : α → TM β} {u : Transcrip
     (h : (x >>= f) u = .ok r) : ∃ a u', x u = .ok (a, u') ∧ f a u' = .ok r := by
   cases e : x u with
   | error _ => rw [run_bind_error e] at h; cases h
-  | ok p => exact ⟨p.1, p.2, rfl, by rwa [run_bind e] at h⟩
+  | ok p => exact ⟨p.1, p.2, rfl, by rwa [bind_run e] at h⟩
 
 /-- **Where the verifier's opening returns, its final check accepts** at the state its run up to the check reached: the
 check is pure. -/
@@ -44,7 +45,7 @@ theorem settle_of_opening {hide : Option Zk.Level0} {ms : MerkleScheme} {sch : _
     unfold Verifier.opening openingTo
     rw [body_eq]
     simp only [StateT.run_bind, map_eq_pure_bind, bind_assoc]
-  rw [e, run_bind hto] at h
+  rw [e, bind_run hto] at h
   obtain ⟨a, u', h, -⟩ := run_bind_ok h
   rw [Verifier.settle_eq] at h ⊢
   refine ⟨levelZero T P x.1.1 x.2, ?_⟩
@@ -151,29 +152,54 @@ theorem queryP_state (nonce : ℕ → ℕ → UInt64) (ms : MerkleScheme) (lv : 
   unfold queryP sampleVecP
   sim_walk [liftT_state, squeezeP_state resp, powP_state]
 
+/-- The variables left before each level's lanes, where the levels fold no more than the word has. -/
+theorem remaining_eq {sch : _root_.Flock.Schedule} (h : sch.k0 + 3 * (sch.levels.size - 1) ≤ sch.n) :
+    ∀ i < sch.levels.size - 1, Verifier.remaining sch i = sch.n - sch.k0 - 3 * i + 1
+  | 0, _ => rfl
+  | i + 1, hi => by rw [Verifier.remaining, remaining_eq h i (by omega)]; omega
+
+/-- No outer coordinate of the zerocheck is one where none of its coins is. -/
+theorem outer_coins_ne_one {n : ℕ} {f : ℕ → F128} (h : ∀ k < n, f k ≠ 1) (k : ℕ) : (pinned ++ (Array.range n).map f)[k]! ≠ 1 :=
+  FlockSoundness.Discharge.Composed.Zerocheck.pinned_append_ne_one _ (fun k hk => by
+    rw [Array.size_map, Array.size_range] at hk
+    rw [FlockSoundness.Discharge.Composed.Zerocheck.get_map_range _ hk]
+    exact h k hk) k
+
+/-- **A level's openings open under fitted salts**, at a scheme's sizes, where its cap and positions fit its codeword. -/
+theorem levelOpens_committed {ms : MerkleScheme} (sized : Prover.Sized ms) {lv : Level} (fits : lv.cap ≤ lv.d)
+    (inside : ∀ coins, ∀ q ∈ positions lv coins, q < 2 ^ lv.d) {rows : Array (Array F128)} {lanes : ℕ}
+    (wide : ∀ q < 2 ^ lv.d, rows[q]!.size = lanes) (salt : ℕ → ByteArray) :
+    let cm := Prover.committed ms lv.cap lv.d rows ((Array.range (2 ^ lv.d)).map fun q => fitBytes ms.saltBytes (salt q))
+    LevelOpens ms cm.cap cm lv lanes := by
+  intro cm coins
+  refine Prover.check_accepts sized fits _ _ _ (Verifier.positions_size _ coins) (fun j hj => ?_) wide fun q hq => ?_
+  · have hj' : j < (positions lv coins).size := by rw [Verifier.positions_size]; exact hj
+    rw [getElem!_pos _ j hj']
+    exact inside coins _ (Array.getElem_mem hj')
+  · rw [getElem!_pos _ q (by simpa using hq)]
+    simp only [Array.getElem_map, Array.getElem_range]
+    exact Replay.Lg.fitBytes_size' _ _
+
 /-- **Every level above 0 opens under fitted salts**, at a scheme's sizes, where each level's cap and positions fit its
 codeword. A level past the schedule's has no query. -/
 theorem opens_fitted (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (sized : Prover.Sized ms)
     (fits : ∀ b < sch.levels.size, (lvl sch b).cap ≤ (lvl sch b).d)
     (inside : ∀ b < sch.levels.size, ∀ coins, ∀ q ∈ positions (lvl sch b) coins, q < 2 ^ (lvl sch b).d)
     (salt : ℕ → ℕ → ByteArray) : Opens ms sch (Prover.fitted ms sch salt) := by
-  intro b _ g coins
+  intro b _ g
+  show LevelOpens ms (Prover.commitTo ms (lvl sch b) (Prover.fitted ms sch salt)[b]! g).cap _ _ _
   by_cases hb : b < sch.levels.size
-  · refine Prover.check_accepts sized (fits b hb) _ _ _ (Verifier.positions_size _ coins) (fun j hj => ?_)
-      (Prover.codeword_wide (lvl sch b) g) fun q hq => ?_
-    · have hj' : j < (positions (lvl sch b) coins).size := by rw [Verifier.positions_size]; exact hj
-      rw [getElem!_pos _ j hj']
-      exact inside b hb coins _ (Array.getElem_mem hj')
-    · unfold Prover.fitted
-      rw [getElem!_pos _ b (by simpa using hb)]
-      simp only [Array.getElem_map, Array.getElem_range]
-      rw [getElem!_pos _ q (by simpa using hq)]
-      simp only [Array.getElem_map, Array.getElem_range]
-      exact Replay.Lg.fitBytes_size' _ _
+  · have e : (Prover.fitted ms sch salt)[b]! =
+        (Array.range (2 ^ (lvl sch b).d)).map fun q => fitBytes ms.saltBytes (salt b q) := by
+      rw [getElem!_pos _ b (by simpa [Prover.fitted] using hb)]
+      simp [Prover.fitted]
+    rw [e]
+    exact levelOpens_committed sized (fits b hb) (inside b hb) (Prover.codeword_wide (lvl sch b) g) (salt b)
   · have e : lvl sch b = default := by
       unfold lvl
       simp [Array.getD, hb]
     rw [e]
+    intro coins
     have hp : positions (default : Level) coins = #[] := by
       apply Array.eq_empty_of_size_eq_zero
       rw [Verifier.positions_size]

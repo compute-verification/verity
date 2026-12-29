@@ -34,14 +34,7 @@ def sameDraw (s : Setting) (record : String) : V Unit :=
   unless Plain.sameSample (Witness.recordDraw record) (some (norm s.sample)) do throw "different sample"
 
 /-- The deployed command's refusals after the checks. -/
-def after (v : Variant) (p : Plain.Profile) (sample : Json) (t : Stmt) (record : String) : V Unit :=
-  let i := p.files
-  let parsed := ProvedScope.circuitOf (v.tags i) i.circuitFile i.tables
-  let ks := if (v.tags i).hiddenOutputs then parsed else HmOut.parse (v.tags i) i.circuitFile i.tables
-  Refusals.after (ProvedScope.checkOf parsed (v.tags i) v.zk i.publicFile i.count false false)
-    v.zk false (v.tags i) i.tags #[(Setup.ofCircuit t).m] (some (norm sample)) (pure ()) i.program parsed ks
-    (i.program.map ProvedScope.programDigest) record (v.files ks i) v.zk i.publicFile i.count
-    (some (.tree (Zk.coinSpec #[i.tags.table])))
+def after (v : Variant) : Plain.Profile → Json → Stmt → String → V Unit := Plain.afterWith v.zk v.tags v.files
 
 def oneTable (spec : SessionSpec) (st : Setup) : V Unit :=
   if #[st].size != spec.tables.size || #[st].size == 0 then throw "setup: one statement per table expected" else pure ()
