@@ -140,10 +140,8 @@ theorem Read.checks_iff (S : Scheme) (r : Read) (B salt E : Nat) :
     exact ⟨⟨c,e ▸ h⟩,by rw [e,S.codec.decode_encode]⟩
 
 /-- The openings of the sampled reads, in the sample's order: a data word, a salt and the encoding each. -/
-def opened (S : Scheme) (reads : List Read) : List Nat → List Nat → Bool
-  | [], [] => true
-  | t :: ts, B :: salt :: E :: ws => (reads[t]?.any fun r => r.checks S B salt E) && opened S reads ts ws
-  | _, _ => false
+def opened (S : Scheme) (reads : List Read) : List Nat → List Nat → Bool :=
+  eachOpened fun t B salt E => reads[t]?.any fun r => r.checks S B salt E
 
 /-- The verifier's check, on the words of every message in order. -/
 def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool :=
@@ -153,9 +151,6 @@ def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool :=
 
 /-- The width of message i, from the width of each message. -/
 abbrev widthAt (wd : List Nat) (i : Nat) : Nat := wd.getD i 0
-
-/-- The words of the message after `pre`, on the wire. -/
-def encAt (wd : List Nat) (pre : List Message) (ws : List Nat) : Message := enc (wd.getD pre.length 0) ws
 
 /-- The honest prover's private input: the data and salt of each write and the block of each read, by
     their order among the writes and among the reads. -/
@@ -198,8 +193,7 @@ inductive Ask : Inputs where
 
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
 def proverTurn (S : Scheme) (events : List Event) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.plan p),fun plan xs => (honestReply S plan events (decs (widthAt (widths S.widths events)) xs.tail) {}).map
-    (encAt (widths S.widths events) xs.tail)⟩
+  ⟨p,.ask (.plan p),fun plan => inWords (widthAt (widths S.widths events)) (honestReply S plan events · {})⟩
 
 /-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
     n − 1 messages before it). -/
@@ -258,8 +252,8 @@ def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap 
 /-- **The protocol over passes as a graph**: every pass's messages in order, then the verdict. -/
 def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
   chain 0 ((passTurns passes).map (fun prover => if prover then
-      (fun n => (⟨p,.ask (.plan p),fun plan xs => (honestPassesReply S plan (closed passes)
-        (decs (widthAt (passWidths S.widths passes)) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
+      (fun n => (⟨p,.ask (.plan p),fun plan =>
+        inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩ : Action Ask n))
       else coinTurn (passWidths S.widths passes) v) ++
     [fun _ => .test v fun xs => acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}])
 

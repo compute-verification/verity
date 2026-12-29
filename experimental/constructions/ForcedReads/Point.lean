@@ -86,9 +86,9 @@ theorem point {N n R k Load space b K κ : Nat} (le : R ≤ 3 * 2^20) (events : 
     (opened : ∀ h, (dev h).opens.length ≤ 2^19)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(4096*128) ≤ coins) (pos : 0 < b)
-    (succeeds : hits ((tables (N*n) (2^K)).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product (tables (N*n) (2^K)) (seqs (passes R (2^256) (2^256) coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    ((tables (N*n) (2^K)).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).countP
+    (product (tables (N*n) (2^K)) (seqs (passes R (2^256) (2^256) coins) events.length)).countP
         (fun w => runShort events dev H0 commit reveal (4096*128) coins C O slots (fun h => declaredCredit P n sched time h.length) K F 40 767 170 w.1 w.2) *
         2^126 ≤
       events.length * ((tables (N*n) (2^K)).length * ((2^256)^R * ((2^256)^R * coins))^events.length) + κ * 2^126 := by

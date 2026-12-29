@@ -51,9 +51,9 @@ theorem figure_3_05 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (event
     (opened : ∀ h, (dev h).opens.length ≤ 2^19)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b)
-    (succeeds : hits ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
+    let runs := product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length)
     runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length + κ * 2^62 ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
@@ -63,9 +63,9 @@ theorem figure_3_05 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (event
   refine ⟨?_,fun h z es cr x young notFew blocks fw dyn => ?_⟩
   · have v := point le events few dev H0 commit reveal coins C O slots F sched scheduled sorted time horizon
       expire hard work count writer decodable opened reads room starts (by simpa using wide) pos succeeds
-    have len : ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).length =
+    have len : (product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length)).length =
         (tables (N*n) (2^(2^18))).length * ((2^256)^R * ((2^256)^R * coins))^events.length := by
-      simp only [length_product,length_seqs,passes,length_tables,List.length_range]
+      simp only [product_size,length_seqs,passes,length_tables,List.length_range]
     simp only [show 4096*128 = 2^19 by decide] at v
     rw [len]
     generalize List.countP _ _ = G at v ⊢
@@ -116,9 +116,9 @@ theorem figure_11 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (events 
     (opened : ∀ h, (dev h).opens.length ≤ 2^19)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b)
-    (succeeds : hits ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
+    let runs := product (tables (N*n) (2^(2^18))) (seqs (passes R (2^256) (2^256) coins) events.length)
     runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
         2^62 ≤ runs.length + κ * 2^62 ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
