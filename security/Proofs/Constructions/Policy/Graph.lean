@@ -1,7 +1,6 @@
 import CoreProtocol.Cli
 import InferenceOnlyVerifier.Protocol
 import Proofs.Constructions.Bytes
-import Proofs.Constructions.Policy.DecodeOne
 import Proofs.Constructions.Policy.Sound
 import constructions.Common.Chain
 import security.Proofs.Protocols.Strategy
@@ -87,16 +86,23 @@ def Boundary.bytes : Boundary where
 
 /-! ## Two runs
 
-The Program of one gate, a constant bit, in one block (`Flock.Program.Closed.programOne`), declared as deployed bytes. The runs are
-checked by evaluation (`#guard`), not by the kernel. -/
+The Program of one gate, a constant bit, in one block (`program`), declared as deployed bytes. The runs are checked by
+evaluation (`#guard`), not by the kernel. -/
 
 namespace Example
 
 open _root_.Constructions.Common (NoInput outcome)
 
+/-- A Program of one gate, a constant bit. -/
+def program : String :=
+  "{\"annotations\":{},\"boolean\":{},\"callees\":[\"Const1[0x0]_v1\"],\"definitions\":{\"Const1[0x0]_v1\":\
+    {\"form\":\"primitive\",\"id\":\"Const1[0x0]_v1\",\"params\":[],\"ret\":[\"Value\",1]},\"Root_v1\":{\"bindings\":{},\
+    \"body\":{\"nodes\":[{\"args\":[],\"fn\":0,\"form\":\"primitive\",\"out\":0}],\"params\":[],\"ret\":{\"affine\":\
+    [\"n\",0,0,1]},\"ret_type\":[\"Value\",1]},\"form\":\"composite\",\"id\":\"Root_v1\"}},\"program_fn\":\"Root_v1\",\
+    \"root\":\"Root_v1\",\"schema\":\"verity-ir/descriptor/v2\",\"types\":[[\"Value\",1]]}"
+
 /-- The declaration's bytes: one gate in block 0, nothing registered, and the run's own record as the whole docket. -/
 def text : Except String String := do
-  let program := Flock.Program.Closed.programOne
   let P ← Flock.Program.decode program.toUTF8
   let hex (j : Json) : Except String Json := do pure (.str (Flock.hexOf (← Flock.canon j).toUTF8))
   Flock.canon (Json.mkObj [

@@ -1,4 +1,5 @@
 import InferenceOnlyVerifier.Protocol
+import Proofs.Constructions.Outcome
 import Proofs.Constructions.Policy.Relation
 import Proofs.Core.Expand
 import verity.circuits.Evaluation
@@ -22,9 +23,7 @@ open InferenceOnlyVerifier.Properties (Expands Parses LaysOut Names Divides)
 
 /-- **The verifier**: the deployed protocol's check accepts. -/
 def accepts (p : Params) (c : Commitment) (e : Evidence) : Bool :=
-  match InferenceOnlyVerifier.Protocol.check p c e with
-  | .accept .. => true
-  | _ => false
+  accepted (InferenceOnlyVerifier.Protocol.check p c e)
 
 /-! ## A one-bit circuit in Core's gate language -/
 

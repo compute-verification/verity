@@ -17,16 +17,10 @@ namespace Verity.Constructions.Wipe
 open MemoryAttester MemoryAttester.Properties
 open _root_.Pous (Bits)
 open _root_.Pous.StreamedWipe (Prover)
-open NetworkVerifier (Direction)
-open NetworkVerifier.Span (Phase markDigest)
-open Verity.Constructions.Network (Sized spanCheck spanCount Agrees Forged SpanHeld PhaseHeld MarkHeld Authentic countOf
-  span_accepts_iff authentic_exists headDigest_size)
-open Verity.Constructions.Network.Runs (sched dig spanParams)
+open Verity.Constructions.Network (Sized spanCheck spanCount Forged countOf span_accepts_iff authentic_exists)
+open Verity.Constructions.Network.Runs (sched dig spanParams markOf_sized mark_exists span_accepted)
 
 open private check_accepts measured_values measured_size measured_batch from Proofs.Properties.Pous.WipeSigned
-
-/-- What a wipe records does not depend on its start mark. -/
-theorem recorded_mark (r : WipeRun) (m : ByteArray) : ({ r with startMark := m } : WipeRun).recorded = r.recorded := rfl
 
 /-- The measured wipe's commitment, declaring the tiers `ts`. -/
 def tiered (ts : Array (String × ℕ)) : StreamedWipe.Commitment :=
@@ -92,62 +86,27 @@ theorem span_over : ∃ key, ∀ m₁ m₂ : ByteArray, m₁.size = 64 → m₂.
     spanCheck (spanParams key) c e = .accept (countOf (spanParams key) c) prof ∧ Sized c ∧
       (c.startMark.mark = m₁ ∧ c.endMark.mark = m₂) ∧ c.startMark.certificateBytes = .empty ∧
       ∀ x ∈ [c.startMark, c.endMark], x.certificate.window = 0 ∧ x.salt = dig := by
-  have hI : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16 := rfl
-  obtain ⟨K, hK⟩ := _root_.Properties.CertifierDevice.Proofs.Lms.key_ok Lms.deployed hI .empty
-  obtain ⟨-, hKI, -⟩ := _root_.Properties.CertifierDevice.Proofs.Lms.key_spec hK
-  rw [← hKI] at hK
-  have sign : ∀ (l : String) (w : Fin 2) (g : ByteArray), g.size = 64 →
-      ∃ sig, Authentic (Network.wire (Network.Runs.params K.publicKey)) ⟨K.I, l, .egress, w, g, sig⟩ := fun l w g hg =>
-    authentic_exists (q := 0) hK (by decide) rfl rfl rfl (w := w) (by omega) .egress l hg
+  obtain ⟨_, _, K, hK⟩ := Network.key_exists
   refine ⟨K.publicKey, fun m₁ m₂ h₁ h₂ => ?_⟩
-  obtain ⟨σ₁, a₁⟩ := sign "warden-marks" 0 (markDigest dig m₁) (SecurityProofs.Tree.hash_size _)
-  obtain ⟨σ₂, a₂⟩ := sign "warden-marks" 0 (markDigest dig m₂) (SecurityProofs.Tree.hash_size _)
-  let mark (m σ : ByteArray) : NetworkVerifier.Span.Mark := ⟨⟨K.I, "warden-marks", .egress, 0, markDigest dig m, σ⟩, .empty, dig, m⟩
-  have phase : ∀ w : Fin 2, ∃ x : Phase, x.phase = w ∧ PhaseHeld (spanParams K.publicKey) w x := fun w => by
-    obtain ⟨dom, dg, hd, hg⟩ := Network.rows_form w w.2
-    obtain ⟨σa, a⟩ := sign "warden" w dig rfl
-    obtain ⟨σb, b⟩ := sign "warden-fails" w dig rfl
-    obtain ⟨σh, h⟩ := sign "warden" w dg (headDigest_size hg)
-    exact ⟨⟨w, #[⟨K.I, "warden", .egress, w, dig, σa⟩, ⟨K.I, "warden-fails", .egress, w, dig, σb⟩],
-      { format := NetworkVerifier.Period.rowsFormat, value := s!"{"warden"}/{Direction.egress.value}/{w.1}", link := "warden",
-        direction := Direction.egress.value, window := w, parameters := Flock.hexOf dig, cellBytes := 10, rows := 2,
-        words := 5, wordBits := NetworkVerifier.Period.outBits, rowSchema := NetworkVerifier.Period.rowSchema,
-        domain := Flock.hexOf dom, wiring := dig, root := dig,
-        layout := { buckets := 2, slots := 1, connectionSlots := 1, firstBucket := w * 2 }, key := K.I, digest := dg,
-        signature := σh }⟩, rfl, ⟨_, _, rfl, ⟨rfl, rfl, rfl, a⟩, rfl, rfl, rfl, b⟩, by simp only [spanParams],
-      ⟨rfl, rfl, rfl, rfl, rfl⟩,
-      ⟨rfl, rfl, (by decide : (5 : ℕ) = sched.allocation * 10 / 2), rfl, rfl, rfl, rfl, rfl, rfl⟩, dom, hd, rfl, hg, h⟩
-  choose x hx held using phase
-  obtain ⟨prof, ok⟩ := span_accepts_iff.2 ⟨(⟨⟨rfl, rfl, rfl, a₁⟩, ⟨rfl, rfl, rfl, a₂⟩, le_rfl,
-    (by decide : (2 : ℕ) = 0 + NetworkVerifier.Span.tail sched - 0 + 1), fun i hi => by
-      have : i = 0 ∨ i = 1 := by simp at hi; omega
-      rcases this with rfl | rfl
-      · exact ⟨hx 0, held 0⟩
-      · exact ⟨hx 1, held 1⟩⟩ :
-    SpanHeld (spanParams K.publicKey) ⟨mark m₁ σ₁, mark m₂ σ₂, .empty⟩ #[x 0, x 1]), rfl⟩
-  refine ⟨_, _, prof, ok, fun y hy => ?_, ⟨rfl, rfl⟩, rfl, fun y hy => ?_⟩
-  · have short : "warden-marks".toUTF8.size < 2 ^ 16 := by decide +kernel
-    rcases List.mem_cons.1 hy with rfl | hy
-    · exact ⟨rfl, h₁, short⟩
-    · obtain rfl := List.mem_singleton.1 hy
-      exact ⟨rfl, h₂, short⟩
-  · rcases List.mem_cons.1 hy with rfl | hy
-    · exact ⟨rfl, rfl⟩
-    · obtain rfl := List.mem_singleton.1 hy
-      exact ⟨rfl, rfl⟩
+  have cert : ∀ (l : String) (w : Fin 2), ∃ c, Network.CertAt (spanParams K.publicKey) l w c := fun l w =>
+    let ⟨σ, h⟩ := authentic_exists (p := Network.Runs.params K.publicKey) (q := 0) hK (by decide) rfl rfl rfl (w := w)
+      (by omega) .egress l (g := dig) rfl
+    ⟨⟨K.I, l, .egress, w, dig, σ⟩, rfl, rfl, rfl, h⟩
+  choose c hc using cert
+  obtain ⟨_, a₁⟩ := mark_exists hK m₁ (q := 0) (by decide)
+  obtain ⟨_, a₂⟩ := mark_exists hK m₂ (q := 0) (by decide)
+  obtain ⟨_, prof, -, ok⟩ := span_accepted hK a₁ a₂ (hc "warden") (hc "warden-fails")
+  exact ⟨_, _, prof, ok, List.forall_mem_cons.2 ⟨markOf_sized h₁, List.forall_mem_singleton.2 (markOf_sized h₂)⟩, ⟨rfl, rfl⟩, rfl,
+    List.forall_mem_cons.2 ⟨⟨rfl, rfl⟩, List.forall_mem_singleton.2 ⟨rfl, rfl⟩⟩⟩
 
 /-- The network attester that made the two marks, both in bucket 0, and sent its link's whole capacity in every phase. -/
 def countingAttester (key m₁ m₂ : ByteArray) : MarkDevice Unit :=
-  { Network.Runs.markAttester key fun _ => NetworkVerifier.Span.capacityBits sched with marks := [⟨m₁, 0, .empty⟩, ⟨m₂, 0, .empty⟩] }
+  Network.Runs.markAttester key (fun _ => NetworkVerifier.Span.capacityBits sched) [m₁, m₂]
 
 theorem counting_counter {key m₁ m₂ : ByteArray} (h₁ : m₁.size = 64) (h₂ : m₂.size = 64) :
-    Counter (spanParams key) (countingAttester key m₁ m₂) (fun _ => dig) := by
-  refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, fun a ha => ?_⟩, fun _ => rfl, fun _ => le_rfl, fun a ha b hb _ => ?_⟩
-  · simp only [countingAttester, List.mem_cons, List.not_mem_nil, or_false] at ha
-    rcases ha with rfl | rfl
-    exacts [⟨rfl, h₁⟩, ⟨rfl, h₂⟩]
-  · simp only [countingAttester, List.mem_cons, List.not_mem_nil, or_false] at ha hb
-    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> exact ⟨rfl, rfl⟩
+    Counter (spanParams key) (countingAttester key m₁ m₂) (fun _ => dig) :=
+  have ⟨agrees, once⟩ := Network.Runs.markAttester_agrees (List.forall_mem_cons.2 ⟨h₁, List.forall_mem_singleton.2 h₂⟩)
+  ⟨agrees, fun _ => rfl, fun _ => le_rfl, once⟩
 
 /-- The honest server, sending `E` bits of no use. -/
 def padded (N k b q E : ℕ) : Prover N k b q (N * b) E :=
@@ -156,15 +115,9 @@ def padded (N k b q E : ℕ) : Prover N k b q (N * b) E :=
 
 theorem runOf_inj {pp : WipeSpec.Params} {session : ByteArray} {q κ : ℕ} {key : Bits κ → ByteArray} {o : Coins pp q κ}
     {t t' : Trace} (h : runOf pp session key o t = runOf pp session key o t') : t = t' := by
-  have h₁ := congrArg WipeRun.salt h
-  have h₂ := congrArg WipeRun.startMark h
-  have h₃ := congrArg WipeRun.fillStartNs h
-  have h₄ := congrArg WipeRun.fillEndNs h
-  have h₅ := congrArg WipeRun.observed h
   cases t; cases t'
-  dsimp only [runOf] at h₁ h₂ h₃ h₄ h₅
-  subst h₁ h₂ h₃ h₄ h₅
-  rfl
+  injection h
+  simp_all
 
 theorem toy_count : StreamedWipe.egressUnits ↑((0 + NetworkVerifier.Span.tail sched + 1 - 0) *
     NetworkVerifier.Span.capacityBits sched) = 1 := by decide +kernel
@@ -192,12 +145,8 @@ theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeS
     ⟨_, SecurityProofs.Tree.hash_size _, rfl⟩
   obtain ⟨first, h₁, hfirst⟩ : ∃ f : ByteArray, f.size = 64 ∧
       StreamedWipe.startMessage (WipeSpec.commitment pp MEASURED_SESSION) = f := ⟨_, SecurityProofs.Tree.hash_size _, rfl⟩
-  let trace (o : Coins pp q κ) : Trace := { honestTrace key o with startMark := m }
-  let run (o : Coins pp q κ) : WipeRun := runOf pp MEASURED_SESSION key o (trace o)
-  have recorded (o : Coins pp q κ) : (run o).recorded =
-      ⟨(measuredWipe (measuredDigest (key o.2) (readOf o)) k.publicKey .empty).batches,
-        (Array.range measuredParams.k).map fun j => wipeLabel (key o.2) (readOf o j), some StreamedWipe.COMPLETE⟩ :=
-    (recorded_mark (runOf pp MEASURED_SESSION key o (honestTrace key o)) m).trans (honest_recorded key o)
+  let run (o : Coins pp q κ) : WipeRun := runOf pp MEASURED_SESSION key o (honestTrace key o m)
+  have recorded (o : Coins pp q κ) := honest_recorded key o m
   have each (o : Coins pp q κ) : ∃ (d : MarkDevice Unit) (x : CountedCase),
       Model pp MEASURED_SESSION key (spanParams nk) ⟨⟨fun _ => []⟩, fun _ => [run o]⟩ d (fun _ => dig)
         (padded _ _ _ q WipeProtocol.UNIT_BITS) o ∧
@@ -212,18 +161,11 @@ theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeS
     obtain rfl : s = s' := Option.some.inj hs'
     obtain ⟨last, h₂, hlast⟩ := endMessage_ok hmsg
     obtain ⟨c, e, prof, span, sized, ⟨e₁, e₂⟩, bytes, marked⟩ := spans first last h₁ h₂
-    have plays : (run o).Plays (padded _ _ _ q WipeProtocol.UNIT_BITS) o.1.1 := fun j => by
-      refine (PousStreamedWipe.honest_accepts o.1.1 (labels pp key o.2) o.1.2 j).trans ?_
-      have hj : j.val < measuredParams.k := j.isLt
-      show bits512 (wipeLabel (key o.2) (o.1.2 j).val) = bits512 ((run o).recorded.answers[j.val]!)
-      rw [recorded o, getElem!_pos _ _ (by simpa using hj)]
-      simp [readOf, hj]
-      rfl
     have w₁ := (marked _ List.mem_cons_self).1
     have w₂ := (marked _ (.tail _ List.mem_cons_self)).1
     have held := (span_accepts_iff.1 ⟨prof, span⟩).1
     refine ⟨countingAttester nk first last, ⟨⟨some s, some 1⟩, ⟨c, sized⟩, e⟩,
-      ⟨counting_counter h₁ h₂, fun pk _ r hr _ _ => ?_, fun pk _ r hr _ => ⟨trace o, List.mem_singleton.1 hr⟩,
+      ⟨counting_counter h₁ h₂, fun pk _ r hr _ _ => ?_, fun pk _ r hr _ => ⟨_, List.mem_singleton.1 hr⟩,
         fun s t _ _ _ hr _ _ _ _ => ?_⟩,
       ⟨_, _, _, _, counted_accepts_iff.2 ⟨s, 1, ok, rfl, rfl, hm, rfl, rfl⟩, by unfold spanCount; rw [span]; rfl, ?_, ?_, ?_⟩, ?_,
       s, rfl, by simp [pp, honestParams, s, markedWipe, measuredWipe], rfl, run o, by simp, rfl, rfl, rfl, rfl,
@@ -233,7 +175,7 @@ theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeS
     · obtain rfl := List.mem_singleton.1 hr
       exact ⟨_, List.mem_cons_self, hfirst.symm, mark⟩
     · obtain rfl := runOf_inj (List.mem_singleton.1 hr)
-      exact plays
+      exact honest_plays key o m
     · rintro _ ⟨⟩
       refine ⟨?_, e₁.trans hfirst.symm, by rw [hlast, ← e₂]; rfl, ?_⟩
       · show Flock.Sha512.hash c.startMark.certificateBytes = m
@@ -242,23 +184,9 @@ theorem model_holds (q κ : ℕ) (key : Bits κ → ByteArray) : ∃ (pp : WipeS
         exact toy_count
     · exact toy_certified.1
     · exact toy_certified.2
-    · rintro ⟨y, hy, z, hz, -, none⟩
-      have hh : MarkHeld (spanParams nk) y := by
-        rcases List.mem_cons.1 hy with rfl | hy
-        · exact held.start
-        · exact List.mem_singleton.1 hy ▸ held.stop
-      obtain ⟨g₁, g₂⟩ := marked y hy
-      have : ∃ a ∈ (countingAttester nk first last).marks, a.message = y.mark ∧ a.bucket = 0 := by
-        rcases List.mem_cons.1 hy with rfl | hy
-        · exact ⟨_, List.mem_cons_self, e₁.symm, rfl⟩
-        · obtain rfl := List.mem_singleton.1 hy
-          exact ⟨_, .tail _ List.mem_cons_self, e₂.symm, rfl⟩
-      obtain ⟨a, ha, ham, hab⟩ := this
-      refine none a ha ?_
-      rw [hh.2.2.2.1, hh.1, hh.2.1, hh.2.2.1, g₁, g₂, ← ham] at hz
-      unfold Network.MarkMessage
-      rw [hab]
-      exact hz
+    · exact Network.not_forged held (List.forall_mem_cons.2 ⟨⟨_, List.mem_cons_self, e₁.symm, (marked _ List.mem_cons_self).2.symm,
+        by rw [w₁]; exact Nat.zero_div _⟩, List.forall_mem_singleton.2 ⟨_, .tail _ List.mem_cons_self, e₂.symm,
+        (marked _ (.tail _ List.mem_cons_self)).2.symm, by rw [w₂]; exact Nat.zero_div _⟩⟩)
   choose d x model cert unforged session using each
   exact ⟨pp, spanParams nk, _, d, _, x, measured_valid, (by decide +kernel : WipeProtocol.outsideBits measuredParams = 0),
     fun o => ⟨model o, cert o, unforged o, session o⟩⟩

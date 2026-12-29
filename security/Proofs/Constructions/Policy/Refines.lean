@@ -33,66 +33,16 @@ def decoded (d : RegisteredCircuit) : Declared BitOp where
 /-- The library's limits at the auditor's. -/
 def limits (l : Limits) : _root_.Constructions.Policy.Params := ⟨l.gamma, l.num, l.den⟩
 
-/-- The block of the inputs computes nothing. -/
-theorem size_eq (j : Fin (d.n + 1)) : (decoded d).size j = ((decoded d).gates j).length := by
-  show (((decoded d).gates j).map fun _ => 1).sum = _
-  simp
-
-theorem last_gates : (decoded d).gates (Fin.last d.n) = [] := by
-  refine List.eq_nil_iff_forall_not_mem.2 fun g hg => ?_
-  obtain ⟨u, -, hj⟩ := (mem_block d.𝓘 g _).1 ((CircuitDescription.mem_blockGates ..).1 hg)
-  exact absurd hj (Fin.castSucc_lt_last u).ne'
-
-theorem last_fresh : (decoded d).fresh (Fin.last d.n) = 0 := by
-  have : (decoded d).circuit.chargedSources (decoded d).registered (decoded d).blockOf (Fin.last d.n) = [] := by
-    refine List.eq_nil_iff_forall_not_mem.2 fun g hg => ?_
-    obtain ⟨⟨r, inside, -⟩, -⟩ := (CircuitDescription.mem_chargedSources ..).1 hg
-    obtain ⟨u, -, hj⟩ := (mem_block d.𝓘 r _).1 inside
-    exact absurd hj (Fin.castSucc_lt_last u).ne'
-  simp [Declared.fresh, this]
-
-/-- A gate computes in a unit's block exactly when it is the unit's. -/
-theorem mem_unit {C : Circuit} {n : ℕ} (P : Partition C n) (x : Fin C.N) (u : Fin n) :
-    ((describe C).computed x = true ∧ blockOf P x = u.castSucc) ↔ x ∈ P.gates u :=
-  (mem_block P x _).trans ⟨fun ⟨_, hv, hj⟩ => mem_gates.2 (Fin.castSucc_injective _ hj ▸ hv),
-    fun h => ⟨u, mem_gates.1 h, rfl⟩⟩
-
-/-- A block's gates are its unit's. -/
-theorem gates_length (u : Fin d.n) : ((decoded d).gates u.castSucc).length = d.D.size (d.𝓘.gates u) := by
-  have nd : ((describe d.D).blockGates (blockOf d.𝓘) u.castSucc).Nodup := (List.nodup_finRange _).filter _
-  have eq : List.toFinset (α := Fin d.D.N) ((describe d.D).blockGates (blockOf d.𝓘) u.castSucc) = d.𝓘.gates u := by
-    ext g
-    exact List.mem_toFinset.trans (((describe d.D).mem_blockGates _ _ g).trans (mem_unit d.𝓘 g u))
-  exact (List.toFinset_card_of_nodup nd).symm.trans (congrArg Finset.card eq)
+/-- A block is charged its unit's gates. -/
+theorem size_eq (u : Fin d.n) : (decoded d).size u.castSucc = d.D.size (d.𝓘.gates u) := by
+  show (((describe d.D).blockGates (blockOf d.𝓘) u.castSucc).map fun _ => 1).sum = _
+  rw [List.map_const', List.sum_replicate, smul_eq_mul, mul_one]
+  exact blockGates_length d.𝓘 u
 
 /-- A block's fresh bits are its unit's fresh input. -/
-theorem fresh_eq (u : Fin d.n) : (decoded d).fresh u.castSucc = InferenceOnly.freshInput d (d.𝓘.gates u) := by
-  have nd := (describe d.D).chargedSources_nodup (fun b : Fin d.D.N => decide (b ∈ d.θ)) (blockOf d.𝓘) u.castSucc
-  have eq : List.toFinset (α := Fin d.D.N)
-      ((describe d.D).chargedSources (fun b : Fin d.D.N => decide (b ∈ d.θ)) (blockOf d.𝓘) u.castSucc) =
-      d.D.into (d.𝓘.gates u) \ d.θ := by
-    ext g
-    refine List.mem_toFinset.trans (((describe d.D).mem_chargedSources _ _ _ g).trans ?_)
-    constructor
-    · rintro ⟨⟨r, inside, read⟩, paid⟩
-      have out : g ∉ d.𝓘.gates u := fun hg => by
-        obtain ⟨op, same⟩ := (mem_unit d.𝓘 g u).2 hg
-        rw [ite_eq_left op] at paid
-        exact paid same
-      refine mem_sdiff.2 ⟨mem_filter.2 ⟨mem_univ _, out, r, (mem_unit d.𝓘 r u).1 inside,
-        (mem_sources_describe _ r g).1 read⟩, fun hθ => ?_⟩
-      have op : (describe d.D).computed g = false := by rw [computed_describe d.D g, d.θ_input g hθ]; rfl
-      rw [ite_eq_right (by simp [op])] at paid
-      simp [hθ] at paid
-    · intro h
-      obtain ⟨into, fresh⟩ := mem_sdiff.1 h
-      obtain ⟨-, out, r, hr, read⟩ := mem_filter.1 into
-      refine ⟨⟨r, (mem_unit d.𝓘 r u).2 hr, (mem_sources_describe _ r g).2 read⟩, ?_⟩
-      split
-      · rename_i op
-        exact fun same => out ((mem_unit d.𝓘 g u).1 ⟨op, same⟩)
-      · simp [fresh]
-  exact (List.sum_toFinset d.D.w nd).symm.trans (Finset.sum_congr eq fun _ _ => rfl)
+theorem fresh_eq (u : Fin d.n) : (decoded d).fresh u.castSucc = InferenceOnly.freshInput d (d.𝓘.gates u) :=
+  (List.sum_toFinset d.D.w ((describe d.D).chargedSources_nodup (fun b : Fin d.D.N => decide (b ∈ d.θ)) (blockOf d.𝓘)
+    u.castSucc)).symm.trans (Finset.sum_congr (charged_unit d.𝓘 u) fun _ _ => rfl)
 
 /-- **The library's check is the deployed bounds**: it passes the declared circuit exactly when the rate's denominator
 is positive and the division meets the limits. -/
@@ -101,10 +51,15 @@ theorem check_iff_complies :
   rw [_root_.Constructions.Policy.accepts_iff]
   refine and_congr_right fun _ => ⟨fun h u => ?_, fun h j => ?_⟩
   · have := h u.castSucc
-    rwa [size_eq, gates_length, fresh_eq] at this
+    rwa [size_eq, fresh_eq] at this
   · induction j using Fin.lastCases with
-    | last => simp [size_eq, last_gates, last_fresh]
-    | cast u => rw [size_eq, gates_length, fresh_eq]; exact h u
+    | last =>
+      show (((describe d.D).blockGates (blockOf d.𝓘) (Fin.last d.n)).map fun _ => 1).sum ≤ _ ∧
+        (((describe d.D).chargedSources (fun b : Fin d.D.N => decide (b ∈ d.θ)) (blockOf d.𝓘) (Fin.last d.n)).map
+          d.D.w).sum * _ ≤ _
+      rw [blockGates_last, charged_last]
+      exact ⟨Nat.zero_le _, (Nat.zero_mul _).trans_le (Nat.zero_le _)⟩
+    | cast u => rw [size_eq, fresh_eq]; exact h u
 
 /-- **The refinement.** Where the deployed check accepts at limits the auditor fixed, the library's check accepts the
 circuit the case declares. -/

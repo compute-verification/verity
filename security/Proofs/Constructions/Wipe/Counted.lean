@@ -34,37 +34,20 @@ theorem counted_accepts_iff : counted.check p c e = .accept out prof ↔
       out = WipeProtocol.certify c.params n ∧ prof = (c.params, n) := by
   change WipeProtocol.checkCounted SCHEMES p c e = _ ↔ _
   unfold WipeProtocol.checkCounted
-  constructor
-  · intro h
-    cases ok : WipeProtocol.check SCHEMES p c e with
-    | reject _ => rw [ok] at h; cases h
-    | undecided _ => rw [ok] at h; cases h
-    | accept o q =>
+  cases ok : WipeProtocol.check SCHEMES p c e with
+  | reject _ => exact iff_of_false (by simp) fun ⟨_, _, h, _⟩ => by cases ok.symm.trans h
+  | undecided _ => exact iff_of_false (by simp) fun ⟨_, _, h, _⟩ => by cases ok.symm.trans h
+  | accept o q =>
     obtain ⟨rfl, rfl⟩ := check_out ok
-    simp only [ok] at h
-    unfold WipeProtocol.named at h
-    cases hs : e.signed with
-    | none => simp [hs, pure, Except.pure] at h
-    | some s =>
-    cases hk : e.egressMib with
-    | none => simp [hs, hk, pure, Except.pure] at h
-    | some k =>
-    cases hm : StreamedWipe.endMessage s with
-    | error _ => simp [hs, hk, hm, bind, Except.bind] at h
-    | ok m =>
-    by_cases size : s.startMark.size = StreamedWipe.MARK_BYTES
-    swap
-    · simp [hs, hk, hm, size, bind, Except.bind, pure, Except.pure] at h
-    simp only [hs, hk, hm, size, bind, Except.bind, pure, Except.pure, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := _root_.Core.Outcome.accept.inj h
-    refine ⟨s, k, ?_, rfl, rfl, size, rfl, rfl⟩
-    rw [show k = e.egress by simp [WipeProtocol.Evidence.egress, hk]]; exact ok
-  · rintro ⟨s, n, ok, signed, count, size, rfl, rfl⟩
-    obtain ⟨s', hs', ⟨-, -, -, m, hm, -⟩, -⟩ := SecurityProofs.Wipe.accepted_of ok
-    obtain rfl : s = s' := Option.some.inj (signed.symm.trans hs')
-    simp only [show WipeProtocol.check SCHEMES p c e = _ from ok, WipeProtocol.named, signed, count, StreamedWipe.endMessage, hm,
-      size, bind, Except.bind, pure, Except.pure, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    rfl
+    obtain ⟨s, signed, ⟨-, -, -, m, hm, -⟩, -⟩ := SecurityProofs.Wipe.accepted_of ok
+    rw [show WipeProtocol.protocol.check p c e = _ from ok]
+    cases count : e.egressMib with
+    | none => simp [WipeProtocol.named, signed, count, pure, Except.pure]
+    | some n =>
+      by_cases size : s.startMark.size = StreamedWipe.MARK_BYTES <;>
+        simp [WipeProtocol.named, WipeProtocol.Evidence.egress, StreamedWipe.endMessage, signed, count, hm, size, bind,
+          Except.bind, pure, Except.pure]
+      exact ⟨fun h => let ⟨a, b⟩ := _root_.Core.Outcome.accept.inj h; ⟨rfl, a.symm, b.symm⟩, by rintro ⟨-, rfl, rfl⟩; rfl⟩
 
 /-- **What a certified accept publishes**, and when `certify` certifies. -/
 theorem certified_iff {w : StreamedWipe.Params} {n : ℤ} : (WipeProtocol.certify w n).certified = true ↔
@@ -234,7 +217,7 @@ theorem survivorBound_misses_counted (certified : out.certified = true) {schemes
     {c' : StreamedWipe.Commitment} {e' : WipeProtocol.Evidence} {prof' : StreamedWipe.Params × ℤ} :
     WipeProtocol.check schemes p' c' e' ≠ .accept out prof' := by
   intro ok
-  rw [(check_out_any ok).1, uncounted_eq] at certified
+  rw [(check_out ok).1, uncounted_eq] at certified
   cases certified
 
 /-- **A certified bound can be more than the memory it is of.** Any count of a bit or more costs a whole MiB, so a wipe of a
