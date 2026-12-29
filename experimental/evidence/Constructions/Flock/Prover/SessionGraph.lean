@@ -198,7 +198,7 @@ theorem turn_eval (trs : Array Trace) (tables : Array (Array F128)) (cms : Array
   evaluate [turnFlow,fed,turnLeaves,home,turnCarry,kept,Sum.elim_inl,Sum.elim_inr,ht,hg,hc,hp,turn,lifted]
   refine bind_congr_ok fun extras he => ?_
   rw [Flow.eval_sub,same _ _ (Transcript.init #[] _,s.2) trs[_]! tables[_]! cms[_]! _ extras _
-    ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩ (counted _ _ _ sized he)]
+    (fun w _ h => by cases w <;> cases h <;> rfl) (counted _ _ _ sized he)]
   evaluate [repHome,home,proved,kept,Sum.elim_inl,StateT.run_bind,StateT.run_pure,go]
   refine bind_congr fun d => congrArg Except.ok ?_
   funext w
@@ -321,10 +321,8 @@ theorem maskedSession_eval (trs : Array Trace) (c : C) (counted : Counted spec t
     (fun i r s tr g cm prior extras x given size => by
       evaluate [paddedRepetition,← size]
       rw [Flow.eval_sub,padsFlow_eval _ _ _ (by rfl),ok_bind]
-      refine maskedRepetition_eval ch tabs[i]! schs[i]!.1 _ s tr g cm prior extras _ _ _ _ _ _ ?_ (by rfl) (by rfl)
-      refine cast (congrArg (Given · s tr g cm prior extras _) (funext fun w => ?_)) ((given.after (w := .pads) (v := ⟨.pads,padsAt tabs tape schs i r⟩) (by decide)).after (w := .padded)
-        (v := ⟨.padded,padsCommitted (padsAt tabs tape schs i r) (tape.innerSalt i r)⟩) (by decide))
-      cases w <;> rfl) counted x ht hc
+      exact maskedRepetition_eval ch tabs[i]! schs[i]!.1 _ s tr g cm prior extras _ _ _ _ _ _
+        (fun w v h => by cases w <;> first | exact given _ v h | cases h) (by rfl) (by rfl)) counted x ht hc
 end Variants
 
 end Verity.Flock.Argument.Prover
