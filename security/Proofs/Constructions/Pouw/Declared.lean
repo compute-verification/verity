@@ -212,19 +212,12 @@ theorem tieOf_holds {w : Json} {passes : List (Json × Pass)} {rounds : Option (
       rw [show (L ++ [a]).filterMap tieKey = L.filterMap tieKey ++ (tieKey a).toList by
         simp only [List.filterMap_append, List.filterMap_cons, List.filterMap_nil]
         cases tieKey a <;> rfl]
-      have fin : ∀ v : Option Json,
-          (match v with
-            | some (Json.str v) =>
-              if (TIE_PREFIXES.any fun t => v.startsWith t) = true then
-                if (List.lookup v (List.filterMap tieKey L)).isSome = true then do
-                  let __r ← (throw (toString "W registers " ++ toString v ++ toString " twice") : Except String Unit)
-                  pure (ForInStep.yield (List.filterMap tieKey L ++ [(v, a)]))
-                else pure (ForInStep.yield (List.filterMap tieKey L ++ [(v, a)]))
-              else pure (ForInStep.yield (List.filterMap tieKey L))
-            | _ => pure (ForInStep.yield (List.filterMap tieKey L))) = Except.ok s →
-          ∃ g', s = ForInStep.yield g' ∧ g' = List.filterMap tieKey L ++ (tieKeyOf v a).toList := by
-        intro v hs
-        clear hgot
+      clear hgot
+      cases a
+      case obj m =>
+        rw [show tieKey (.obj m) = tieKeyOf (get? (.obj m) "value") (.obj m) from rfl]
+        dsimp only at hs
+        generalize get? (.obj m) "value" = v at hs ⊢
         split at hs
         · split at hs
           · rename_i hp
@@ -237,13 +230,10 @@ theorem tieOf_holds {w : Json} {passes : List (Json × Pass)} {rounds : Option (
             cases hs
             exact ⟨_, rfl, by simp [tieKeyOf, hp]⟩
         · cases hs
-          rename_i hx
           refine ⟨_, rfl, ?_⟩
           unfold tieKeyOf
-          split
-          · exact absurd rfl (hx _)
-          · simp
-      cases a <;> first | exact fin none hs | exact fin (get? _ "value") hs
+          split <;> simp_all
+      all_goals cases hs; exact ⟨_, rfl, by simp [tieKey, tieKeyOf]⟩
   subst hgot'
   clear hgot
   extract_lets -underBinder got jp
@@ -263,12 +253,9 @@ theorem tieOf_holds {w : Json} {passes : List (Json × Pass)} {rounds : Option (
   dsimp (config := { zeta := false }) only [jp2] at ha
   extract_lets jp3 at ha
   have ha3 : jp3 () = .ok a := by
-    split at ha
-    · split at ha
-      · obtain ⟨_, h', -⟩ := bind_ok ha
-        cases h'
-      · exact ha
-    · exact ha
+    split at ha <;> [split at ha <;> [skip; exact ha]; exact ha]
+    obtain ⟨_, h', -⟩ := bind_ok ha
+    cases h'
   dsimp (config := { zeta := false }) only [jp3] at ha3
   obtain ⟨u, hloop, -⟩ := bind_ok ha3
   refine ⟨es, want, hes, hwant, fun v hv => ?_, ?_⟩
