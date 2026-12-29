@@ -6,8 +6,7 @@ import constructions.Common.Count
 
     The codec's permutation is idealized: for each key, Encode(key, ·) is a uniformly random
     permutation of the q words, so under distinct keys the encodings are independent uniform words and
-    the encoded memory is uniform over a whole family of sequences of words (`Whole`). With it: Core's
-    count of the memories a held value predicts. Every theorem
+    the encoded memory is uniform over a whole family of sequences of words (`Whole`). Every theorem
     is a COUNT over executions. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
@@ -23,6 +22,9 @@ theorem length_lists (r T : Nat) : (seqs (List.finRange r) T).length = r^T := by
 
 theorem mem_lists {T : Nat} (l : List (Fin r)) (len : l.length = T) : l ∈ seqs (List.finRange r) T :=
   (mem_seqs _).mpr ⟨len,fun a _ => List.mem_finRange a⟩
+
+theorem mem_pairs {A B : Type} {xs : List A} {ys : List B} {w : A × B} : w ∈ product xs ys ↔ w.1 ∈ xs ∧ w.2 ∈ ys := by
+  obtain ⟨a,b⟩ := w; simp [product]
 
 theorem count_le_one {A : Type} (p : A → Bool) (l : List A) (nodup : l.Nodup)
     (same : ∀ a ∈ l, ∀ b ∈ l, p a = true → p b = true → a = b) : l.countP p ≤ 1 := by
@@ -46,6 +48,14 @@ theorem count_or_disj {A : Type} (p q : A → Bool) (l : List A) (dis : ∀ a, p
   simpa [hits] using hits_disjoint l (p · = true) (q · = true) fun a _ h => by simp [dis a h]
 
 /-! Shares: a count at most c/D, stated as the count times D at most c. -/
+
+/-- A share is proved from any one member in the event: with none, the count is zero. -/
+theorem share_of_one {A : Type} {p : A → Bool} {l : List A} {c D : Nat}
+    (one : ∀ a ∈ l, p a = true → l.countP p * D ≤ c) : l.countP p * D ≤ c := by
+  rcases Nat.eq_zero_or_pos (l.countP p) with z | pos
+  · rw [z,Nat.zero_mul]; exact Nat.zero_le _
+  · obtain ⟨a,m,h⟩ := List.countP_pos_iff.mp pos
+    exact one a m h
 
 theorem count_any {A I : Type} (bad : I → A → Bool) (runs : List A) {c D : Nat}
     (each : ∀ i, runs.countP (bad i) * D ≤ c) : ∀ l : List I, runs.countP (fun x => l.any fun i => bad i x) * D ≤ l.length * c
@@ -115,50 +125,6 @@ theorem fiber {t : Nat} : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fi
         cases j using Fin.cases with
         | zero => rfl
         | succ j => exact off j fun eq => ne (congrArg Fin.succ eq)
-
-/-! The family of memories, and Core's count of the memories a held value predicts. -/
-
-/-- Every read: a memory of the family and an address. -/
-def everyRead (family : List (Fin n → Fin q)) : List ((Fin n → Fin q) × Fin n) :=
-  product family (List.finRange n)
-
-theorem count_reads (family : List (Fin n → Fin q)) (P : (Fin n → Fin q) → Fin n → Bool) :
-    (product (family.map fun E => (E,())) (List.finRange n)).countP
-      (fun t => P t.1.1 t.2) = (everyRead family).countP (fun t => P t.1 t.2) := by
-  induction family with
-  | nil => rfl
-  | cons E family ih =>
-    simp only [everyRead,product,List.map_cons,List.flatMap_cons,List.countP_append,List.countP_map] at ih ⊢
-    rw [ih]; rfl
-
-/-- **The interface with Core.** A device whose answer to every address is a function of its held
-    value, one of N, and of an advice, one of the values of a list; both are any functions of the
-    memory. (1) The memories on which all but e addresses are answered with the encoding number at most
-    N·#advice·(n·q+1)^e (Core's `Storage.space`). (2) The reads so answered, over the memories and the n
-    addresses, number at most (n − (e+1))·#memories + (e+1)·N·#advice·(n·q+1)^e (Core's
-    `Storage.fresh`). A COUNT over executions. Idealized: the codec's permutation (the family). -/
-theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.Nodup)
-    (held : (Fin n → Fin q) → Fin N) (advice : (Fin n → Fin q) → A) (advs : List A)
-    (all : ∀ E, advice E ∈ advs) (predict : Fin N → A → Fin n → Fin q) (e : Nat) :
-    family.countP (fun E => high e fun i => predict (held E) (advice E) i == E i) ≤
-      N * advs.length * (n*q+1)^e ∧
-    (everyRead family).countP (fun t => predict (held t.1) (advice t.1) t.2 == t.1 t.2) ≤
-      (n-(e+1)) * family.length + (e+1) * (N * advs.length * (n*q+1)^e) := by
-  let pass (w : (Fin n → Fin q) × Unit) (i : Fin n) : Bool := predict (held w.1) (advice w.1) i == w.1 i
-  have limit : possibilities (fun w => high e (pass w) = true)
-      (fun w : (Fin n → Fin q) × Unit => (held w.1,advice w.1)) (N * advs.length) :=
-    possibilities.pair ⟨List.finRange N,by simp,fun _ _ => List.mem_finRange _⟩
-      ⟨advs,Nat.le_refl _,fun _ _ => all _⟩
-  have nodup : (family.map fun E => (E,())).Nodup :=
-    List.Pairwise.map _ (fun _ _ h eq => h (congrArg Prod.fst eq)) unique
-  have sound : Reads Prod.fst ((fun k : Fin N × A => predict k.1 k.2) ∘ fun w => (held w.1,advice w.1)) pass :=
-    fun _ _ ok => beq_iff_eq.mp ok
-  have one := Storage.space _ nodup _ _ pass e sound limit (fun _ _ _ _ _ _ => rfl)
-  have two := Storage.fresh _ nodup _ _ pass e sound limit (fun _ _ _ _ _ _ => rfl)
-  change (product _ _).countP _ ≤ _ at two
-  rw [count_reads family (fun E i => predict (held E) (advice E) i == E i),List.length_map] at two
-  rw [List.countP_map] at one
-  exact ⟨one,two⟩
 
 /-! The family is whole: words fixed at some slots leave every word at the others. -/
 
