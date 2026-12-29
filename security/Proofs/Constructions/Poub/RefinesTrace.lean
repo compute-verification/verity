@@ -57,9 +57,9 @@ theorem place_moved {x y : At} {k : P2RunSpec.Kind} (h : place held P κ x k = .
   | run t i =>
     rcases t with _ | t <;> rcases i with _ | i
     rotate_left
-    · cases h; exact still rfl rfl nofun
-    · cases h; exact still rfl rfl nofun
-    · cases h; exact still rfl rfl nofun
+    · cases h; exact still rfl rfl fun _ b => by cases b
+    · cases h; exact still rfl rfl fun _ b => by cases b
+    · cases h; exact still rfl rfl fun _ b => by cases b
     simp only [place] at h
     split at h
     · rename_i z hz; cases h; exact one hz (.start _) rfl rfl
@@ -72,7 +72,7 @@ theorem place_moved {x y : At} {k : P2RunSpec.Kind} (h : place held P κ x k = .
     · rename_i z hz; cases h; exact one hz (.close ..) rfl rfl
     · cases h
   | openings t => exact one h (.openings ..) rfl rfl
-  | _ => cases h; exact still rfl rfl nofun
+  | _ => cases h; exact still rfl rfl fun _ b => by cases b
 
 /-- A request the attester's session takes is one the replay takes, to the same session. -/
 theorem step_of_advance {s s' : State} {k : P2RunSpec.Kind} {op : P2Protocol.Op} (hb : Belongs κ k op)
