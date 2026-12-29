@@ -3,7 +3,7 @@ import security.Proofs.Protocols.SPOT.Extracted
 
 /-! The stages over a circuit: blocks refined depth by depth, the entries each reply commits, and the
     reference trace of every block. `forced` and `explained` discharge the two hypotheses of `sound`
-    for Core's `CircuitStatement`, so `sound_circuit` speaks of blocks that are locally correct.
+    for Core's `CircuitStatement`, so `headline` speaks of blocks that are locally correct.
 
     A block of depth k is sampled by challenge k+1. Its reference trace is its parent's on the
     parent's boundary and the tables' elsewhere, so it is fixed by the first k challenges. -/
@@ -351,7 +351,7 @@ variable {d : Design C B} {K : Blocks D B} {commit : Commitment Blind width}
     those accepted with extraction failed, those that read an entry two ways, and β; and either the
     blocks incorrect at the reference trace of the declaration's entries are not harmful, or the
     accepted runs are at most n for each trial and the same three terms. -/
-theorem sound_circuit (coverage : Coverage d K.kid coins harmful n) (refined : Refined d K coins.length)
+theorem headline (coverage : Coverage d K.kid coins harmful n) (refined : Refined d K coins.length)
     (T : Tables d K x table coins) (ported : Ported d K x coins) (trials : List Q)
     (few : Few table (x.value d) trials ref coins) (accepted : List C × Q → Prop) :
     let β := hits (joint coins trials) (Strays table (x.value d) ref coins [])

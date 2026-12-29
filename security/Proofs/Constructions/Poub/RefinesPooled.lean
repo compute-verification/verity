@@ -80,7 +80,7 @@ theorem total_slice : ∀ (Cs : List (List ℕ)) (i : ℕ) (f g : List ℕ → �
 
 section
 
-variable (S : PoUB.Scheme) (D : PoUB.Session) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ)) (μ : ℕ → ℕ → ℝ)
+variable (S : PoUB.Scheme) (D : PoUB.Params) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ)) (μ : ℕ → ℕ → ℝ)
 
 /-- **The sampler's miss share on the coins `C`**: a set of `w` of a window's `U` receipts, and every number from `U` on,
 is missed at no more than `μ U w` of them. -/
@@ -252,7 +252,8 @@ theorem choose_le_share {U w : ℕ} (le : w ≤ U) :
     simp
 
 /-- **The deployed draw misses a set at no more than its miss share.** COUNT over the closing words; no assumption. -/
-theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Session) (samples : D.samples = 1024) :
+theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Params)
+    (samples : D.samples = 1024) :
     Misses (scheme reg plan width) D missShare closingWords := by
   classical
   intro U _ bad out

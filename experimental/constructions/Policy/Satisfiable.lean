@@ -27,7 +27,7 @@ open Toy in
 /-- **The hypotheses of `core` hold together**, and a run on the declaration is accepted, at limits that
     refuse another declaration of the same circuit: two gates a block and one fresh bit for two gates.
     `pinned`, Core's `Registered`, is a hypothesis still to be proved of a real run. -/
-theorem satisfiable : check limits split = true ∧ (∀ g, 1 ≤ split.cost g) ∧ (∀ g, 1 ≤ split.width g) ∧
+theorem satisfiable : accepts limits split = true ∧ (∀ g, 1 ≤ split.cost g) ∧ (∀ g, 1 ≤ split.width g) ∧
     (∀ g, split.registered g = (ref g).isSome) ∧
     Security.Registered (fun _ : Unit => true) ref (fun _ => true) ∧
     verdict limits [true, true] = some [true] ∧ verdict limits [true, false] = some [false] ∧

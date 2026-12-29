@@ -25,11 +25,11 @@ def inputs (S : Scheme Nat) (address : Nat → Nat) (clock : Nat → Nat × Nat)
   | .store _ => none
 
 /-- The honest prover, answering from the messages of its latest turn. -/
-def honestStrategy (S : Scheme Nat) (salt : Nat) (M : List Nat) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honest salt M (xs.map (dec S.width))).map (enc S.width)
+def honest (S : Scheme Nat) (salt : Nat) (M : List Nat) : Strategy :=
+  fun d => d.getLast?.bind fun xs => (honestReply salt M (xs.map (dec S.width))).map (enc S.width)
 
 /-- The verdict of a prover's run on the declaration `c`. -/
-def run (S : Scheme Nat) (σ : Strategy) (c : Nat) (input : Nat → Provider Ask Id) : Option Message :=
+def verdict (S : Scheme Nat) (σ : Strategy) (c : Nat) (input : Nat → Provider Ask Id) : Option Message :=
   ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some (enc S.width [c]))).run []).1 ()
 
 namespace Toy
@@ -57,18 +57,18 @@ def address (j : Nat) : Nat := (5 * j + 3) % 8
 def onTime (j : Nat) : Nat × Nat := (100 * j,100 * j + 4)
 
 -- An honest run is accepted.
-#guard run scheme (honestStrategy scheme 2 M) (commit W) (inputs scheme address onTime) = some [true]
+#guard verdict scheme (honest scheme 2 M) (commit W) (inputs scheme address onTime) = some [true]
 
 -- A reply the attester reads after the limit is rejected.
-#guard run scheme (honestStrategy scheme 2 M) (commit W)
+#guard verdict scheme (honest scheme 2 M) (commit W)
   (inputs scheme address fun j => if j = 1 then (100,106) else onTime j) = some [false]
 
 -- A wrong word at one address is rejected.
-#guard run scheme (fun d => (honestStrategy scheme 2 M d).map fun m =>
+#guard verdict scheme (fun d => (honest scheme 2 M d).map fun m =>
   if d.length = 3 then enc 32 [77] else m) (commit W) (inputs scheme address onTime) = some [false]
 
 -- A memory that does not decode to the declared payload is refused at setup: the run has no verdict.
-#guard run scheme (honestStrategy scheme 2 (M.set 4 0)) (commit W) (inputs scheme address onTime) = none
+#guard verdict scheme (honest scheme 2 (M.set 4 0)) (commit W) (inputs scheme address onTime) = none
 
 -- Core's graph of the probes gives the same verdicts on the memory's digests.
 def coreRun (σ : Strategy) (clock : Nat → Nat × Nat) : Option Message :=

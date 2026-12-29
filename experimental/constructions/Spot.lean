@@ -38,7 +38,7 @@ session and an extractor's seed), each point once.
 * `Coverage`, `Coverage.cons`, `coverage_core`. COUNT over the sequences of challenges, a property of the design:
   from a harmful start at most `n` end with no incorrect block selected; it composes over the stages; Core's
   `Coverage` is its value at two.
-* `sound_circuit`. COUNT, any prover (`accepted` and the extractor's output `x` are any functions of the run): either
+* `headline`. COUNT, any prover (`accepted` and the extractor's output `x` are any functions of the run): either
   the blocks incorrect at the reference trace are not harmful, or accepted ≤ n·trials + lost + twofold + β; and the
   runs accepted with a selected block unexplained ≤ lost + twofold + β (`sound_rate`: as a share of the runs).
   Hypotheses by kind. Checks on the layout, which say nothing of the prover: `Refined` (a block selected before the

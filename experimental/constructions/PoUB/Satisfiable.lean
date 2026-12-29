@@ -19,7 +19,7 @@ namespace Small
 def scheme : Scheme := {Toy.scheme with sample := digits 16}
 
 /-- Two windows of at most eight receipts, four sampled; a pass reads four units. -/
-def session : Session := {Toy.session with samples := 4, cap := 8}
+def session : Params := {Toy.session with samples := 4, cap := 8}
 
 theorem per : ∀ U ≤ 8, ∀ w ≤ U, 1 * U < 2 * w → 16 * ((U - w) * (16 / U + 1)) ≤ 9 * 16 := by decide +kernel
 
@@ -27,7 +27,7 @@ theorem fair : Fair scheme session (List.range (16 ^ 4)) 1 2 1 8 :=
   digits_fair scheme session 16 1 2 9 16 1 8 rfl (fun c lt => unword_word 16 c lt)
     (fun U w _ cap many le => per U cap w le many) (by decide +kernel) (by decide)
 
-theorem run : verdict scheme session (honestStrategy scheme session Toy.holder)
+theorem run : verdict scheme session (honest scheme session Toy.holder)
     (coinsOf [7,4660,51966,99,48879]) = some [true] := by decide +kernel
 
 end Small
@@ -35,11 +35,11 @@ end Small
 /-- **The hypotheses of `headline` hold together**: two windows, eight receipts and four samples each,
     every sequence of five 16-bit coins, more than half wrong missed by at most 1/8 of the coins, and an
     honest run accepted, which draws four of a window's eight receipts. -/
-theorem satisfiable : ∃ (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)) (a b num den : Nat),
+theorem satisfiable : ∃ (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)) (a b num den : Nat),
     (Cs.length = 2 * D.windows + 1 ∧ ∀ t < D.windows, Fair S D (Cs.getD (2*t+2) []) a b num den) ∧
     (∃ v ∈ vectors Cs, verdict S D σ (coinsOf v) = some [true]) ∧
     (0 < D.windows ∧ 0 < D.samples ∧ D.samples < D.cap ∧ a < b) ∧ num < den := by
-  refine ⟨Small.scheme,Small.session,honestStrategy Small.scheme Small.session Toy.holder,
+  refine ⟨Small.scheme,Small.session,honest Small.scheme Small.session Toy.holder,
     List.replicate 5 (List.range (16 ^ 4)),1,2,1,8,⟨rfl,fun t lt => ?_⟩,
     ⟨_,mem_vectors_same _ [7,4660,51966,99,48879] fun c m => List.mem_range.mpr ?_,Small.run⟩,by decide,by decide⟩
   · have lt : t < 2 := lt
@@ -51,7 +51,7 @@ theorem satisfiable : ∃ (S : Scheme) (D : Session) (σ : Strategy) (Cs : List 
   · revert c; decide
 
 /-- The run of a session of one window, where the prover replies at both its turns. -/
-theorem verdict_one (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (one : D.windows = 1) {r o : Message}
+theorem verdict_one (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (one : D.windows = 1) {r o : Message}
     (h1 : σ [[[], word S.width (ω 0)]] = some r)
     (h2 : σ [[[], word S.width (ω 0)], [[], word S.width (ω 0), r, word S.width (ω 1), word S.coinWidth (ω 2)]] = some o) :
     verdict S D σ ω = some [accepts S D (decs S [word S.width (ω 0), r, word S.width (ω 1), word S.coinWidth (ω 2), o,
@@ -83,12 +83,12 @@ namespace Deployed
 def scheme : Scheme := {Toy.scheme with sample := digits (2 ^ 64), coinWidth := 65536}
 
 /-- One window of at most 2^32 receipts, 1,024 samples. -/
-def session : Session := {Toy.session with windows := 1, samples := 1024, cap := 2 ^ 32}
+def session : Params := {Toy.session with windows := 1, samples := 1024, cap := 2 ^ 32}
 
 /-- The words of the honest run's messages at the coins 7, 4660 and 51966. -/
 def ms : List (List Nat) :=
-  let r := (honest scheme session Toy.holder [[7]]).getD []
-  let o := (honest scheme session Toy.holder [[7],r,[4660],[51966]]).getD []
+  let r := (honestReply scheme session Toy.holder [[7]]).getD []
+  let o := (honestReply scheme session Toy.holder [[7],r,[4660],[51966]]).getD []
   [[7],r,[4660],[51966],o,[scheme.close [[7],r,[4660],[51966],o]]]
 
 theorem c0 : dec 64 (word 64 7) = [7] := dec_word 64 7 (by decide) (by decide)
@@ -124,13 +124,13 @@ theorem p6 : decs scheme [word 64 7,r,word 64 4660,word 65536 51966,o,c] =
 
 theorem strategy_last (d : List (List Message)) (xs : List Message) (last : d.getLast? = some xs) {ws : List (List Nat)}
     (read : decs scheme xs.tail = ws) (w : widthAt scheme xs.tail.length = 64) :
-    honestStrategy scheme session Toy.holder d = (honest scheme session Toy.holder ws).map (enc 64) := by
-  simp only [honestStrategy,last,Option.bind_some,read,w]
+    honest scheme session Toy.holder d = (honestReply scheme session Toy.holder ws).map (enc 64) := by
+  simp only [honest,last,Option.bind_some,read,w]
 
-theorem run : verdict scheme session (honestStrategy scheme session Toy.holder) (coinsOf [7,4660,51966]) = some [true] := by
-  have h1 : honestStrategy scheme session Toy.holder [[[],word 64 7]] = some r :=
+theorem run : verdict scheme session (honest scheme session Toy.holder) (coinsOf [7,4660,51966]) = some [true] := by
+  have h1 : honest scheme session Toy.holder [[[],word 64 7]] = some r :=
     (strategy_last [[[],word 64 7]] [[],word 64 7] rfl p1 rfl).trans (by decide +kernel)
-  have h2 : honestStrategy scheme session Toy.holder [[[],word 64 7],[[],word 64 7,r,word 64 4660,word 65536 51966]] =
+  have h2 : honest scheme session Toy.holder [[[],word 64 7],[[],word 64 7,r,word 64 4660,word 65536 51966]] =
       some o := (strategy_last [[[],word 64 7],[[],word 64 7,r,word 64 4660,word 65536 51966]]
         [[],word 64 7,r,word 64 4660,word 65536 51966] rfl p4 rfl).trans (by decide +kernel)
   have close : enc 64 [scheme.close (decs scheme [word 64 7,r,word 64 4660,word 65536 51966,o])] = c := by
@@ -142,11 +142,11 @@ theorem run : verdict scheme session (honestStrategy scheme session Toy.holder) 
 
 end Deployed
 
-private theorem point_of (N : Nat) (big : 2 ^ 16 ≤ N) : ∃ (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)),
+private theorem point_of (N : Nat) (big : 2 ^ 16 ≤ N) : ∃ (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)),
     (S.sample = digits (2 ^ 64) ∧ S.coinWidth = 65536 ∧ D.samples = 1024 ∧ D.cap = 2 ^ 32 ∧
       Cs.length = 2 * D.windows + 1 ∧ ∀ t < D.windows, Cs.getD (2*t+2) [] = List.range N) ∧
     (∃ v ∈ vectors Cs, verdict S D σ (coinsOf v) = some [true]) ∧ 0 < D.windows := by
-  refine ⟨Deployed.scheme,Deployed.session,honestStrategy Deployed.scheme Deployed.session Toy.holder,
+  refine ⟨Deployed.scheme,Deployed.session,honest Deployed.scheme Deployed.session Toy.holder,
     List.replicate 3 (List.range N),⟨rfl,rfl,rfl,rfl,rfl,fun t lt => ?_⟩,
     ⟨_,mem_vectors_same _ [7,4660,51966] fun c m => List.mem_range.mpr (Nat.lt_of_lt_of_le ?_ big),Deployed.run⟩,by decide⟩
   · have lt : t < 1 := lt
@@ -161,7 +161,7 @@ private theorem coins_many : 2 ^ 16 ≤ (2 ^ 64) ^ 1024 := by
 
 /-- **The hypotheses of `point` hold together** with an accepted honest run, at one window. The honest
     prover sends eight receipts, all of them opened; how many it sends is the prover's choice, up to the cap. -/
-theorem point_satisfiable : ∃ (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)),
+theorem point_satisfiable : ∃ (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)),
     (S.sample = digits (2 ^ 64) ∧ S.coinWidth = 65536 ∧ D.samples = 1024 ∧ D.cap = 2 ^ 32 ∧
       Cs.length = 2 * D.windows + 1 ∧ ∀ t < D.windows, Cs.getD (2*t+2) [] = List.range ((2 ^ 64) ^ 1024)) ∧
     (∃ v ∈ vectors Cs, verdict S D σ (coinsOf v) = some [true]) ∧ 0 < D.windows :=

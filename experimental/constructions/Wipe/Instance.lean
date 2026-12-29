@@ -42,7 +42,7 @@ theorem h200_erasure {Z K : Type} (V : Server Z K) (S : Scheme) (session : Messa
         ¬Forged σ S h200 d session ∧ V.Keeps w.1.1 (S.table h200 w.1.2) (S.addresses h200 w.2)) ≤
       1 / (2^128 : Nat) + ε_labels + ε_reads := by
   refine Rat.le_trans (share_mono _ ?_)
-    (erasure V S h200 session zs unique secrets coins shaped d fits count ε_labels ε_reads labels reads)
+    (headline V S h200 session zs unique secrets coins shaped d fits count ε_labels ε_reads labels reads)
   intro w _ ⟨ok,⟨e,seen,large⟩,honest,keeps⟩
   exact ⟨ok,⟨_,by rw [seen]; exact counted_certifies h200 rfl (by decide) (by decide) (by decide +kernel) e,large⟩,honest,keeps⟩
 

@@ -2,7 +2,7 @@ import constructions.Network.Headline
 import constructions.Network.Honest
 import constructions.Network.Open
 
-/-! `payload` at digests of two bits, where collisions exist and anyone can sign: its hypotheses hold
+/-! `headline` at digests of two bits, where collisions exist and anyone can sign: its hypotheses hold
     together, off its breaks two executions have different payloads, and each cheat below gives a break
     that is a pair of its own messages. Then an instance of `secrets`. -/
 set_option autoImplicit false
@@ -96,7 +96,7 @@ def swap (r : List (Phase scheme)) (ρ : Rows scheme) : List (Phase scheme) := r
 end Small
 
 open Small in
-/-- **The hypotheses of `payload` hold together, with no break**, at each of the four payloads: accepted,
+/-- **The hypotheses of `headline` hold together, with no break**, at each of the four payloads: accepted,
     trusted, observed, within the rates, and the report's rows give no break in either direction. -/
 theorem satisfiable : Mediated (fun x => x = true) oneWay false true ∧ ∀ z : Bool × Bool,
     accepts params (declaration (report z)) (report z) answers = true ∧ (device z).Honest ∧
