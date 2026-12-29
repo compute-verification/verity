@@ -36,10 +36,11 @@ accepts concrete files.
 
 ### Completeness of Flock: `complete_of_fitted_play` (`Complete/Play.lean`)
 (a) PROBABILITY over the live coins that the honest prover is accepted, on every satisfying witness and every tape.
-(b) → `complete_of_fitted` (`Complete/Conditions`, by `playAtWith_accepted`) → `complete_of_setting`
-    (`Complete/Setting`) → `RunComplete.of_refused` over `outerOne`, bounded by `pr_outerOne_le` (`Complete/Outer`), and
-    `accepts_honest_verify` (`Complete/Decision`) → `verifyWith_of` (`Complete/Assembly`), whose premises are the four
-    steps: `sample_reads`, setup's accept, `kernel_accepts`, the refusals.
+(b) → `RunCompleteWith.play` (`Complete/Play`, by `playAtWith_accepted`) and `complete_of_fitted`
+    (`Complete/Conditions`) → `complete_of_setting` (`Complete/Setting`) → `RunComplete.of_refused` over `outerOne`,
+    bounded by `pr_outerOne_le` (`Complete/Outer`), and `accepts_honest_verify` (`Complete/Decision`) →
+    `verifyWith_served` (`Complete/Assembly`) → `verifyWith_of`, whose premises are the four steps: `record_sample`,
+    setup's accept, `kernel_accepts`, the refusals (from `Served` and `record_check`).
 (c) Checks on the files: `fitted`'s accept, the profile checks, `Served`, `PlanAgrees`. Size bounds: the frame under
     `2^32` bytes (in `fitted`'s accept), the length of `first`. Mathematics of the honest witness: `Traced t w`.
 (d) `2 (m - 13) / 2^128`: an outer coin of a zerocheck is one.
@@ -50,9 +51,9 @@ accepts concrete files.
     its value at one accept of `Masked.setup`.
 (b) → `complete_of_masked_fitted` (`Masked/Accepts`, by `playAtWith_accepted`) → `RunCompleteWith.of_refused` over
     `RefusedZk`, bounded by `pr_refusedZk_le` (`Masked/Complete`), and `accepts_off` → `accepts_off_pure` →
-    `acceptsWith_honest_verify` (`Complete/Decision`) and `verifyWith_of`, at `record_sample`; setup's accept;
-    `Zk.verify`'s accept, from `honest_masked` and `record_decodes_run`; the refusals, from `ServedZk` and
-    `record_check`.
+    `acceptsWith_honest_verify` (`Complete/Decision`) and `verifyWith_served` → `verifyWith_of`, at `record_sample`;
+    setup's accept; `Zk.verify`'s accept, from `honest_masked` and `record_decodes_run`; the refusals, from `ServedZk`
+    and `record_check`.
 (c) As for Flock with `ServedZk` for `Served`, and nothing on the plan.
 (d) `δZk t = (2 (m - 13) + 2 + 4 + 4 m) / 2^128`: outer coins of one; the inner proof's `β = 0`; dependent coins of
     level 0's pair; the mask's rank checks.
@@ -64,8 +65,8 @@ accepts concrete files.
     log, returns no witness.
 (b) → `sound_of_setting_numbered` (`Headline`, by `playAtWith_accepts`) → `Premises.sound` → `sound_at_setting`
     (`Run/AtSetting`) → `session_sound` (`Run/Sound`) → `live_sound` (`Run/Live`, the table game's error) and
-    `accepts_verified` → `decision_verify`, `plain_verify` → `verifyWith_ok` (`Run/Ops`): an accepted run passed
-    `Flock.verify`. Knowledge: → `knowledge_play`, `knowledge_sound_of_setting_numbered` →
+    `accepts_verified` → `accepted_record` (from `decisionWith_verify`, `Run/Ops`) and `plain_verify` → `verifyWith_ok`:
+    an accepted run passed `Flock.verify`. Knowledge: → `knowledge_play`, `knowledge_sound_of_setting_numbered` →
     `Premises.knowledge_sound_family` → `knowledge_sound_family_at_setting` → `session_knowledge_sound_family` →
     `session_knowledge_sound` → `knowledge_sound_code` (`Run/Knowledge`), through `simulates` (`Run/Simulate`) →
     `accepts_verified`.
@@ -82,16 +83,15 @@ accepts concrete files.
 ### Soundness and knowledge soundness of masked Flock: `sound_of_masked_setting_play` (`Masked/Play.lean`)
 (a) As for Flock; knowledge is `knowledge_sound_of_masked_setting_play`. `masked_hypotheses` meets the hypotheses at one
     accept of setup.
-(b) → `sound_of_masked_setting_numbered`, `knowledge_sound_of_masked_setting_numbered` (`Masked/Headline`) →
-    `masked_knowledge_sound_at` → `knowledge_sound_masked_code` (`Masked/Knowledge`), through `simulatesZk`
-    (`Masked/Simulate`) → `accepted_verifiedZ` → `decisionIsZkVerify` (`Masked/Setup`) → `masked_verify` →
-    `verifyWith_ok`: an accepted run passed `Zk.verify`.
+(b) → `sound_of_masked_setting_numbered`, `knowledge_sound_of_masked_setting_numbered` (`Masked/Headline`; the error is
+    at `strategyZk`, the strategy `simulatesZk` builds) → `masked_knowledge_sound_at` → `knowledge_sound_masked_code`
+    (`Masked/Knowledge`), through `simulatesZk` (`Masked/Simulate`) → `accepted_verifiedZ` → `accepted_record` and
+    `masked_verify` (`Masked/Setup`) → `verifyWith_ok`: an accepted run passed `Zk.verify`.
 (c) As for Flock at `Masked.setting`, and nothing on the plan (`planAgreesZ`). The break returned:
     `Masked.knowledgeError_le_found`.
 (d) `Masked.knowledgeError`, for both: the table's bound (at most `2^-203`, `TabZK.bound_le_m1`); roots for the levels,
     the pads and the commitment to `τ`; one run opening a position twice differently; `K · adv₀ + 2^logLen₀ / (e K)`.
-(e) Which strategy the error is at: the statements say only that a map from provers to the game's strategies exists. The
-    proofs take `simulatesZk`'s.
+(e) A number for every prover: as for Flock, the terms are at the game's strategy this prover gives (`strategyZk`).
 
 ### SHVZK of masked Flock: `shvzk_of_masked_fitted_play` (`Masked/PlayZk.lean`)
 (a) ONE execution's view (every turn's result), its distribution over the honest prover's tape at each fixed `first` and
@@ -128,7 +128,7 @@ accepts concrete files.
 * Checks on the files: the setting's accept and the profile checks (all); `Served` (completeness); `ServedZk` (masked
   completeness); `PlanAgrees` (Flock's completeness and knowledge soundness, SPOT); the accepts of `table` and
   `Table.ports` (both soundness blocks, SPOT); the layout's accept and check, `At25` (SPOT). `Served`, `ServedZk`,
-  `PlanAgrees` and `At25` have `Decidable` instances. `PlainTags` has none: it is six equations between tags.
+  `PlanAgrees`, `At25` and `PlainTags` have `Decidable` instances.
 * The sample check (both soundness blocks, SPOT): no `Decidable` instance, and no lemma derives it from setup's accept.
   The decidable `PrintableJson`, inside `Served`, implies it.
 * Size bounds: the frame (completeness, SHVZK), the length of `first` (completeness), sixteen blocks (SPOT).
