@@ -15,7 +15,6 @@ UNPORTED = {
     "PoUS": "2026-12-28",
     "Policy": "2026-12-28",
     "Registration": "2026-12-28",
-    "Spot": "2026-12-28",
     "Wipe": "2026-12-28",
 }
 # A statement or body shorter than this many tokens is too small to call a copy.
