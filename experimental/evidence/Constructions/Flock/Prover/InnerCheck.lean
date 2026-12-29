@@ -10,11 +10,9 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (InnerProof Lin K_PAD)
 open Verity.Local
-open OpenCheck (coins domain saltOf)
+open OpenCheck (coins domain saltOf value)
 
 def lay : Zk.PadLayout := OpenMaskedCheck.mk.lay
-
-def value (a b i : Nat) : F128 := ⟨(a * i + b).toUInt64,(i * i + a).toUInt64⟩
 
 /-- The two products the triple checks are in their slots. -/
 def pads : PadsZk where

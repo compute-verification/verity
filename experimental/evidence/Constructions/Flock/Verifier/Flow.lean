@@ -63,6 +63,11 @@ end Kinds
 theorem ok_bind {ε α β : Type} (a : α) (f : α → Except ε β) : (Except.ok a >>= f) = f a := rfl
 theorem error_bind {ε α β : Type} (e : ε) (f : α → Except ε β) : (Except.error e >>= f) = .error e := rfl
 
+/-- Equal first steps, then equal rests, in any monad. -/
+theorem bind_both {m : Type → Type u} [Bind m] {α β : Type} {x y : m α} {f g : α → m β} (h : x = y)
+    (k : ∀ a, f a = g a) : (x >>= f) = y >>= g := by
+  rw [h,funext k]
+
 /-- Both sides may use that the first step succeeded. -/
 theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except ε β} (h : ∀ a, x = .ok a → f a = g a) :
     (x >>= f) = x >>= g := by

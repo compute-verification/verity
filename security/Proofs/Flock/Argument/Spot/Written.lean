@@ -1,3 +1,4 @@
+import Proofs.Flock.Argument.Run.Interact
 import Proofs.Flock.Argument.Spot.Heard
 import Proofs.Flock.Argument.Spot.Shape
 import Proofs.Flock.Argument.Spot.Simulate
@@ -139,12 +140,6 @@ theorem session_results (turns : List Turn) (check : List Message → Bool) (σ 
         rw [delivered_other (by decide)]
         rfl
 
-theorem mapM_some {α β : Type} (f : α → Option β) (g : α → β) : ∀ l : List α, (∀ a ∈ l, f a = some (g a)) →
-    l.mapM f = some (l.map g)
-  | [], _ => rfl
-  | a :: l, h => by
-    simp [List.mapM_cons, h a (by simp), mapM_some f g l fun b mem => h b (by simp [mem])]
-
 /-- **ONE run of a profile's graph against a prover `σ` writes `ms`**: `heard` is `ms`'s entries whenever each coins
 turn's coins, at their width, and `σ`'s reply at each reply turn are `ms`'s. -/
 theorem session_heard (o : Verity.Flock.Argument.Ops) (s : Setting) (φ : Message) (σ : Strategy) (ω : Live s)
@@ -161,7 +156,7 @@ theorem session_heard (o : Verity.Flock.Argument.Ops) (s : Setting) (φ : Messag
   have all : (List.range s.schedule.turns.length).mapM
       (fun k => (results (playAtWith o s φ σ ω).2)[k]?.join) =
       some ((List.range s.schedule.turns.length).map fun k => ms[k]?.getD []) := by
-    refine mapM_some _ _ _ fun k mem => ?_
+    refine mapM_some _ fun k mem => ?_
     have lt : k < ms.length := by rw [len]; exact List.mem_range.mp mem
     have at_ := congrArg (fun l => l[k]?) taken
     simp only [List.getElem?_take, lt, ite_true, List.getElem?_map, List.getElem?_eq_getElem lt,

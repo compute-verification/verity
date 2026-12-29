@@ -134,9 +134,6 @@ theorem refuse {β : Type} (c : Prop) [Decidable c] (why : String) (k : M β) :
     (if c then (throw why : M Unit) >>= fun _ => k else k) = (if c then throw why else pure ()) >>= fun _ => k := by
   split <;> simp
 
-theorem bind_eq {α β : Type} {x y : M α} {f g : α → M β} (h : x = y) (k : ∀ a, f a = g a) : (x >>= f) = y >>= g := by
-  rw [h,funext k]
-
 theorem caps_name : toString "recursive_caps" ++ toString ": length " = toString "recursive_caps: length " := by decide
 theorem proofs_name : toString "recursive_proofs" ++ toString ": length " = toString "recursive_proofs: length " := by decide
 
@@ -145,8 +142,8 @@ theorem thrown {α β : Type} (why : String) (k : α → M β) : ((throw why : M
 /-- The deployed reader's text against the layout's, read by read. -/
 macro "same_reads" : tactic => `(tactic| repeat' first
   | with_reducible rfl
-  | refine bind_eq (by with_reducible rfl) fun _ => ?_
-  | refine bind_eq (forIn_steps _ _ _ _ fun _ _ => by simp [oneMore]) fun _ => ?_
+  | refine bind_both (by with_reducible rfl) fun _ => ?_
+  | refine bind_both (forIn_steps _ _ _ _ fun _ _ => by simp [oneMore]) fun _ => ?_
   | contradiction
   | simp only [pure_bind,map_eq_pure_bind,bind_assoc,thrown,Bool.false_eq_true,↓reduceIte]
   | split)

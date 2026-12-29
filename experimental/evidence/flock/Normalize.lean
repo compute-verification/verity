@@ -1,5 +1,6 @@
 import evidence.Constructions.Flock.Session
 import evidence.Constructions.Subset
+import Fixture
 import verity.protocols.proof.SPOT
 import evidence.Examples.Rounds.Disclosure
 import evidence.Examples.Rounds.Parties
@@ -15,37 +16,12 @@ open Verity Verity.Flock Verity.Flock.Argument Rounds
 
 namespace Playback
 open Lean (Json)
-open _root_.Flock (V unhex)
+open Fixture (recorded)
 
 def need (b : Bool) (why : String) : IO Unit := unless b do throw (IO.userError why)
 
 def provider (sent : Array (Option Message)) {p : Party} {α : Type} : Ask p α → Except String (Option α)
   | .reply i | .coins i => pure sent[i]?.join
-
-def field (j : Json) (path : List String) : V Json := path.foldlM (fun j k => j.getObjVal? k) j
-def bytes (j : Json) (path : List String) : V ByteArray := do unhex (← (← field j path).getStr?)
-/-- Field elements in the byte order of a message. -/
-def join (j : Json) : V ByteArray := do
-  (← j.getArr?).foldlM (fun b x => return b ++ ⟨(← unhex (← x.getStr?)).data.reverse⟩) .empty
-
-/-- One message per turn, with the number of coins the record lists per round. -/
-def recorded (table : String) (bound : Nat) (j : Json) (proofs : Array ByteArray) :
-    V (Array ByteArray × List Nat) := do
-  let mut m := #[← bytes j ["coin_tree","nonce"],
-    (← bytes j ["coin_tree","root"]) ++ (← bytes j ["coin_tree","key"]),
-    ← bytes j ["link","root_b",table]]
-  let points ← (← (← field j ["link","points"]).getArr?).mapM join
-  m := m.push (points.foldl (· ++ ·) .empty) |>.push (← join (← field j ["link","y"]))
-  let mut plan := []
-  for s in ← (← field j ["streams"]).getArr? do
-    let rounds ← (← field s ["rounds"]).getArr?
-    plan ← rounds.toList.mapM fun r => do (← field r ["n"]).getNat?
-    for r in rounds do
-      m := m.push (← bytes r ["msg"]) |>.push (← join (← field r ["coins"]))
-  for (proof,r) in proofs.zipIdx do
-    let some frame := encodeProof bound table r proof | throw "proof too large"
-    m := m.push (bytesOfBits frame)
-  return (m,plan)
 
 -- The public inputs and the verifier schedule come from the stage files.
 -- Only the playback provider reads recorded answers.

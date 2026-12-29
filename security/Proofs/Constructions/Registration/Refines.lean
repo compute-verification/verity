@@ -16,6 +16,7 @@ namespace Verity.Constructions.Registration
 
 open Core.Registration (Log State)
 open Core.Site.Registration (sha512)
+open Properties.NetworkRecords.Bytes (hexOf_inj)
 open _root_.Constructions.Registration (fold fold_concat fold_nil folded_iff)
 
 attribute [local irreducible] Flock.Sha512.hash

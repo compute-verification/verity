@@ -53,8 +53,6 @@ def climbHashed : Nat → Nat → ByteArray → List ByteArray → ByteArray →
   | fn, sn, r, q :: ps, y => y = (stepOf fn sn r q).2.2 ∨
     climbHashed (stepOf fn sn r q).1 (stepOf fn sn r q).2.1 (Flock.Sha512.hash (stepOf fn sn r q).2.2) ps y
 
-theorem pure_id {α : Type} (a : α) : (pure a : Id α) = a := rfl
-
 /-- **`verifyPath` is `climb`**: the index is in the tree and the loop from the leaf reaches the root. -/
 theorem verifyPath_eq (root : ByteArray) (n i : Nat) (leaf : ByteArray) (path : Array ByteArray) :
     verifyPath root n i leaf path = (decide (i < n) && climb i (n - 1) leaf path.toList == some root) := by
@@ -62,7 +60,7 @@ theorem verifyPath_eq (root : ByteArray) (n i : Nat) (leaf : ByteArray) (path : 
   simp only [Id.run]
   rw [← Array.forIn_toList]
   by_cases h : n ≤ i
-  · simp [h, Nat.not_lt.2 h, pure_id]
+  · simp [h, Nat.not_lt.2 h]; rfl
   simp only [h, ↓reduceIte, Nat.not_le.1 h, decide_true, Bool.true_and]
   generalize i = fn, n - 1 = sn, leaf = r
   induction path.toList generalizing fn sn r with

@@ -5,6 +5,7 @@ import evidence.Constructions.Flock.Statement
 import evidence.Constructions.Flock.Spot
 import evidence.Constructions.Flock.Zk
 import Reference
+import Fixture
 
 /-! Run Flock's interaction through Core on a session read from disk. The
     provider plays back the prover's messages and the verifier's coins. The
@@ -13,6 +14,7 @@ set_option autoImplicit false
 open Lean (Json)
 open Verity Verity.Flock Verity.Flock.Argument
 open _root_.Flock (V hexOf unhex)
+open Fixture (field bytes join recorded)
 
 namespace Run
 
@@ -39,33 +41,6 @@ def prepared (f : Files) (ids : Array Nat) (setting : Plain.Profile → Json →
 def settingOf (f : Files) (ids : Array Nat) : V Setting := prepared f ids fitted
 
 def tableOf (s : Setting) : V Table := do table (← Plain.setup s.profile s.sample).2
-
-/-! ## The recorded messages -/
-
-def field (j : Json) (path : List String) : V Json := path.foldlM (fun j k => j.getObjVal? k) j
-def bytes (j : Json) (path : List String) : V ByteArray := do unhex (← (← field j path).getStr?)
-/-- Field elements in the byte order of a message. -/
-def join (j : Json) : V ByteArray := do
-  (← j.getArr?).foldlM (fun b x => return b ++ ⟨(← unhex (← x.getStr?)).data.reverse⟩) .empty
-
-/-- One message per turn, with the number of coins the record lists per round. -/
-def recorded (table : String) (bound : Nat) (j : Json) (proofs : Array ByteArray) :
-    V (Array ByteArray × List Nat) := do
-  let mut m := #[← bytes j ["coin_tree","nonce"],
-    (← bytes j ["coin_tree","root"]) ++ (← bytes j ["coin_tree","key"]),
-    ← bytes j ["link","root_b",table]]
-  let points ← (← (← field j ["link","points"]).getArr?).mapM join
-  m := m.push (points.foldl (· ++ ·) .empty) |>.push (← join (← field j ["link","y"]))
-  let mut plan := []
-  for s in ← (← field j ["streams"]).getArr? do
-    let rounds ← (← field s ["rounds"]).getArr?
-    plan ← rounds.toList.mapM fun r => do (← field r ["n"]).getNat?
-    for r in rounds do
-      m := m.push (← bytes r ["msg"]) |>.push (← join (← field r ["coins"]))
-  for (proof,r) in proofs.zipIdx do
-    let some frame := encodeProof bound table r proof | throw "proof too large"
-    m := m.push (bytesOfBits frame)
-  return (m,plan)
 
 /-- Every field the verifier wrote also stands in the recorded session. -/
 partial def within (mine theirs : Json) (path : String := "") : V Unit := do

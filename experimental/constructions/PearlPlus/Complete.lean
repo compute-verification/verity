@@ -70,15 +70,6 @@ theorem honest_holds {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u < (
     rw [Witness.leaves, List.getElem?_mapIdx, hu]
     simp [hp]
 
-private theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
-    x.1 ∈ l ∧ x.2 = g x.1
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    rw [List.map_cons, List.zip_cons_cons] at h
-    rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨List.mem_cons_self, rfl⟩
-    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
-
 /-- No opening, where the work has no tile. -/
 def blank : TileOpening := ⟨[], [], [], []⟩
 

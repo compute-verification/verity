@@ -43,7 +43,7 @@ for m in verity/protocols/{Message,Encoding} verity/Dataflow verity/protocols/Da
     evidence/Constructions/{Subset,Flock/Frames,Flock/Inlined,Flock/Plain} "${lane[@]}"; do
   compile "$m"
 done
-(cd evidence/flock && compile Reference && compile Argument)
+(cd evidence/flock && compile Reference && compile Fixture && compile Argument)
 # The link to the sampling theorem and what it imports. Lean checks them, and the executable links none.
 check() {
   local m

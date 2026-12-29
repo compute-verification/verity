@@ -393,15 +393,6 @@ theorem drawSample_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass
   simp only [ticketOf, commitmentOf_runRoot, uncode_code, hkey]
   rfl
 
-theorem mem_zip_map {α β : Type} (f : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map f) →
-    x.1 ∈ l ∧ x.2 = f x.1
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    rw [List.map_cons, List.zip_cons_cons] at h
-    rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨List.mem_cons_self, rfl⟩
-    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map f l x h).1, (mem_zip_map f l x h).2⟩
-
 theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] : ∀ (l : List (α × β)) (a : α) (b : β),
     l.lookup a = some b → (a, b) ∈ l
   | [], _, _, h => by simp at h
@@ -493,7 +484,7 @@ theorem refines (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)
       (ticketOf declared r.passes).words source (openingsOf width t r declared source)).isSome := by
   refine _root_.Constructions.PearlPlus.checks_of_holds (rootsOf declared) coin source (ticketOf declared r.passes)
     _ ticketed (by simp) fun x mem => ?_
-  obtain ⟨at_, eq⟩ := mem_zip_map _ _ x mem
+  obtain ⟨at_, eq⟩ := _root_.Constructions.PearlPlus.mem_zip_map _ _ x mem
   obtain ⟨⟨j, tid⟩, hs, hm⟩ := drawn x.1 at_
   obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened j tid hm
   have mq : q ∈ r.passes := List.mem_of_getElem? hq

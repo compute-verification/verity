@@ -36,7 +36,7 @@ open _root_.Constructions.PearlPlus (Operands Useful)
 open Matrix
 
 /-- A finite FP32 word's value. -/
-def value (w : ℕ) : ℚ := (wordQ w).getD 0
+abbrev value : ℕ → ℚ := H1T.wordVal
 
 /-! ## One cell, on the check's words -/
 
@@ -319,7 +319,7 @@ theorem deployed_within (width t : ℕ) : (useful width t).Denoises Near := by
     rw [le_div_iff₀ (abs_pos.mpr scale), ← abs_mul]
     refine le_trans (le_of_eq (congrArg abs ?_)) near
     rw [sub_mul, div_mul_cancel₀ _ scale, mul_comm (∑ _, _)]
-  have hu : value (T.2.u[i]!)[j]! = v := by simp [value, hv]
+  have hu : value (T.2.u[i]!)[j]! = v := by simp [value, H1T.wordVal, hv]
   simp only [useful, cellBound]
   rw [hw, hd, hu]
   exact goal
