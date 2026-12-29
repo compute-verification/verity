@@ -176,7 +176,7 @@ theorem runAtWith_args (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Me
 /-- Soundness of Flock on Core's execution: on a statement with no witness, the execution against any prover returns the
 verdict one with probability at most the table game's soundness error, over the live coins. -/
 theorem sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -196,7 +196,7 @@ theorem sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Js
 /-- Knowledge soundness of Flock on Core's execution: for any prover, a probability over the live coins and the reruns'.
 The extractor reruns `play` and reads each run's log. -/
 theorem knowledge_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →

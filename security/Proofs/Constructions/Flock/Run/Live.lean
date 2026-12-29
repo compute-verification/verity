@@ -30,7 +30,7 @@ open Classical in
 /-- Against any live prover, the code's verdict `pL` holds on a table statement no witness satisfies with probability at
 most the soundness error of the simulated prover, under any leaf scheme. -/
 theorem live_sound {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List 𝔽) D)
-    (Lf : Merkle.Leaf (List 𝔽) Sl D H) (I : PlainTable A) (pL : LiveOut I.mPts → Prop)
+    (Lf : Merkle.Leaf (List 𝔽) Sl D H) (I : FlockTable A) (pL : LiveOut I.mPts → Prop)
     (opn : Array ByteArray → Opens 𝔽 D × Salts Sl) (dg : ByteArray → ByteArray)
     (dec : ℕ → ByteArray → List FlockSoundness.Game.Msg) (one : ℕ → Bool)
     (fin : Fin 2 → Array ByteArray → List FlockSoundness.Game.Msg) (capOf : ByteArray → Cap D) (N : ℕ)

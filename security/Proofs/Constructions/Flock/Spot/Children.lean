@@ -25,7 +25,7 @@ structure Child where
   setting : Setting
   first : Message
   built : Verity.Flock.Argument.setting profile sample bound = .ok setting
-  tags : PlainTags setting.profile.files.tags
+  tags : FlockTags setting.profile.files.tags
   count : setting.profile.files.count ≤ 1
   good : Claims.Json.Good setting.sample
   table : Table
@@ -105,7 +105,7 @@ structure Child where
   setting : Setting
   first : Message
   built : Verity.Flock.Masked.setting profile sample bound = .ok setting
-  tags : PlainTags setting.profile.files.tags
+  tags : FlockTags setting.profile.files.tags
   count : setting.profile.files.count ≤ 1
   good : Claims.Json.Good setting.sample
   table : Table

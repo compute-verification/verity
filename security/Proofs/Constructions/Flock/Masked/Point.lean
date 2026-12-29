@@ -62,11 +62,11 @@ def RefBeforeZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (n : ℕ) : P
 /-- A fitted masked setting at the circuit profile's tag class and one table, `t` its statement. -/
 def CtxZ (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   ∃ (p : Plain.Profile) (sample : Lean.Json), Verity.Flock.Masked.fitted p sample = .ok s ∧
-    PlainTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
+    FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
     Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)
 
 /-- A context's tags are of the circuit profile's class. -/
-theorem CtxZ.tags (hc : CtxZ s t) : PlainTags (Verity.Flock.Masked.tags s.profile.files) :=
+theorem CtxZ.tags (hc : CtxZ s t) : FlockTags (Verity.Flock.Masked.tags s.profile.files) :=
   let ⟨_, _, _, hT, _⟩ := hc
   masked_tags hT
 

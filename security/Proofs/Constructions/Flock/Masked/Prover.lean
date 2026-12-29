@@ -202,7 +202,7 @@ theorem runAt_honestReplyZkR (hp : s.schedule.points = 2) (hw : s.schedule.mPts 
 
 /-- A fitted masked setting has two link points and the spec's `mPts`. -/
 theorem points_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts := by
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h

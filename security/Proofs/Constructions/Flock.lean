@@ -13,7 +13,7 @@ Flock is an interactive argument that one circuit is locally correct against com
 Masked Flock is the same argument with its algebraic messages masked and the masks' consistency proved (VEIL).
 
 * The verifiers are `Plain.verify` (`experimental/evidence/Constructions/Flock/Plain.lean`) and `Masked.verify`
-  (`experimental/constructions/Flock/Zk.lean`).
+  (`experimental/constructions/Flock/Masked.lean`).
   Each is `Plain.verifyWith` at a flag and a tags function, in four steps: compare the sample;
   set up the statement `t`; run the deployed check (`Flock.verify` or `Flock.Zk.verify`); run the deployed refusals.
   `decisionWith` (`Session.lean` there) writes the record and calls it.
@@ -28,7 +28,7 @@ Masked Flock is the same argument with its algebraic messages masked and the mas
   theorem says that the deployed command runs these steps.
 
 ## 2. The headlines
-(a) statement, (b) path, (c) hypotheses by kind, (d) error, (e) not shown. "The profile checks" are `PlainTags` and one
+(a) statement, (b) path, (c) hypotheses by kind, (d) error, (e) not shown. "The profile checks" are `FlockTags` and one
 table (`count ≤ 1`), which `Prover.inputs_circuit` proves of all that `Plain.inputs` accepts. "The sample check" is
 `Claims.Json.Good`, which `good_subset` proves of the samples the executable writes. No headline shows that a setup
 accepts concrete files.
@@ -153,7 +153,7 @@ accepts concrete files.
 * Checks on the files: the setting's accept and the profile checks (all); `Served` (completeness); `ServedZk` (masked
   completeness); `PlanAgrees` (Flock's completeness and knowledge soundness, SPOT); the accepts of `table` and
   `Table.ports` (both soundness blocks, SPOT); the layout's accept and check, `At25` (SPOT). `Served`, `ServedZk`,
-  `PlanAgrees`, `At25` and `PlainTags` have `Decidable` instances.
+  `PlanAgrees`, `At25` and `FlockTags` have `Decidable` instances.
 * The sample check (both soundness blocks, SPOT): no `Decidable` instance, and no lemma derives it from setup's accept.
   The decidable `PrintableJson`, inside `Served`, implies it.
 * Size bounds: the frame (completeness, SHVZK), the length of `first` (completeness), sixteen blocks (SPOT).

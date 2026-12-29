@@ -28,7 +28,7 @@ def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.St
 
 /-- A witness that satisfies the statement satisfies it with the mask slot set to any words. -/
 theorem traced_maskW {p : Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
-    (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1) (ht : Verity.Flock.Masked.setup p sample = .ok (spec, t))
+    (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1) (ht : Verity.Flock.Masked.setup p sample = .ok (spec, t))
     {w : Claims.Flock.Wit} (hw : Traced t w) (μ : ℕ → ℕ → _root_.Flock.F128) :
     Traced t (FlockComplete.ZkTables.maskW #[t] w μ) := by
   obtain ⟨wf, h⟩ := hw
@@ -499,7 +499,7 @@ theorem countAt_rep {q : ℕ} (hq : q < 2) {k : ℕ} (hk : k < s.schedule.plan.l
 /-- The guards of `pr_refusedZk_le` hold at every setting `Masked.fitted` builds of the circuit profile's tag class and
 one table. -/
 theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     CountsFit s ∧ RankReads s t := by
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h

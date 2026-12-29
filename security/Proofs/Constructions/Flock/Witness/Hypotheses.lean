@@ -17,7 +17,7 @@ statement each headline's `∃ t` returns is this `t`:
 Completeness and SHVZK share one setting, the one `masked_fitted_of_setup` builds, and one step, `at_statement`:
 the statement a headline names under `∃` is the `t` this setup returned. Neither uses the other.
 
-The parameter conditions: `PlainTags p.files.tags`, `p.files.count ≤ 1`, the proof frame under `2^32` bytes,
+The parameter conditions: `FlockTags p.files.tags`, `p.files.count ≤ 1`, the proof frame under `2^32` bytes,
 `Claims.Json.Good sample` (soundness only) and `ServedZk` of the fitted setting (completeness only), each a
 decidable check on the files or a size bound; none is an assumption. No step here reads the circuit file, so none of these shows that some files make the setup accept.
 -/
@@ -35,9 +35,9 @@ variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : _root_.Fl
 
 /-- **The masked soundness and knowledge-soundness headlines' hypotheses hold at every frame length**, at the setting
 `Masked.setup`'s accept builds, and its setup returns `t` there. -/
-theorem masked_hypotheses (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem masked_hypotheses (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) (hg : Claims.Json.Good sample) (bound : ℕ) :
-    ∃ s, Verity.Flock.Masked.setting p sample bound = .ok s ∧ PlainTags s.profile.files.tags ∧
+    ∃ s, Verity.Flock.Masked.setting p sample bound = .ok s ∧ FlockTags s.profile.files.tags ∧
       s.profile.files.count ≤ 1 ∧ Claims.Json.Good s.sample ∧ s.spec = spec ∧
       Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) := by
   obtain ⟨s, hs, hp, hsa, hsp, -⟩ := masked_setting_of_setup hT hc h bound
@@ -46,7 +46,7 @@ theorem masked_hypotheses (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 
 
 /-- **Masked completeness at one setup accept and one witness of its statement.** `hV` asks `ServedZk` of the one
 setting `Masked.fitted` builds at this profile and sample, whose sample is this `sample`. -/
-theorem masked_complete_at (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem masked_complete_at (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
     (hf : Verity.Flock.Masked.frameBytes p spec t < 2 ^ 32)
     (hV : ∀ s, Verity.Flock.Masked.fitted p sample = .ok s → ServedZk s) {w : Claims.Flock.Wit} (hw : Traced t w) :
@@ -61,7 +61,7 @@ theorem masked_complete_at (hT : PlainTags p.files.tags) (hc : p.files.count ≤
 
 /-- **Masked SHVZK at one setup accept**: the setting `Masked.fitted` builds there, at the statement `t` the setup
 returned, over the witnesses `Traced t` admits. -/
-theorem masked_shvzk_at (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem masked_shvzk_at (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
     (hf : Verity.Flock.Masked.frameBytes p spec t < 2 ^ 32) :
     ∃ s, Verity.Flock.Masked.fitted p sample = .ok s ∧ s.spec = spec ∧

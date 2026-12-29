@@ -1,6 +1,6 @@
 import Mathlib.Tactic.Ring
 import Proofs.Flock.Soundness.Refine.Arith
-import constructions.Flock.Verifier.PlainEqual
+import constructions.Flock.Verifier.FlockEqual
 
 /-!
 # Flock's verifier graph is the deployed verifier

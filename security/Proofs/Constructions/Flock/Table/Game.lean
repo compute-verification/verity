@@ -3,7 +3,7 @@ import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 /-!
 # One compiled Flock table
 
-`PlainTable A` is a statement with its schedule and link layout; `game` is its game compiled under a leaf scheme `Lf`,
+`FlockTable A` is a statement with its schedule and link layout; `game` is its game compiled under a leaf scheme `Lf`,
 and `soundError` and `knowledgeError` are its two errors at a prover. `Lf` binds a row under any salts, and nothing here
 assumes that the salts hide.
 -/
@@ -15,7 +15,7 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Accounting FlockSoundnes
 variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K] [DecidableEq K]
 variable {D Sl : Type}
 
-structure PlainTable (A : Arith F K) where
+structure FlockTable (A : Arith F K) where
   S : Statement
   m : ℕ
   k0 : ℕ
@@ -29,9 +29,9 @@ structure PlainTable (A : Arith F K) where
   mPts : ℕ
   hlay : S.LinkLayout ptLocal mPts
 
-namespace PlainTable
+namespace FlockTable
 
-variable {A : Arith F K} (I : PlainTable A)
+variable {A : Arith F K} (I : FlockTable A)
 
 abbrev sch : Schedule := ⟨I.m, I.k0, I.l₀ :: I.l₁ :: I.rest, I.ext⟩
 
@@ -69,6 +69,6 @@ theorem epsMinus_nonneg (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf :
     (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _))
     (expect_nonneg (ind_nonneg _) _ _)
 
-end PlainTable
+end FlockTable
 
 end FlockArgument

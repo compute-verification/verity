@@ -22,7 +22,7 @@ open Rounds (Message)
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
 
 /-- The masked tags are of the circuit profile's class, and name the profile's table. -/
-theorem masked_tags (hT : PlainTags p.files.tags) : PlainTags (Verity.Flock.Masked.tags p.files) :=
+theorem masked_tags (hT : FlockTags p.files.tags) : FlockTags (Verity.Flock.Masked.tags p.files) :=
   ⟨hT.hidden, hT.hm96, hT.leaf, hT.untyped, hT.flat, hT.retain⟩
 
 /-- The coins masked setup reads are `verify --zk`'s, for one table. -/
@@ -33,7 +33,7 @@ theorem zkCoins_toExec (hc : p.files.count ≤ 1) :
 
 /-- Masked setup's statement is `Stmt.setupHidden`'s at the `--zk` inputs and passes `Zk.shapeOk`, for a profile of the
 circuit profile's tag class with one table; its session is its statement's. -/
-theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem masked_setupHidden (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) :
     Stmt.setupHidden (zkTags (Recursion.Witness.toExec p.files)) p.files.circuitFile p.files.publicFile
         (zkCoins (Recursion.Witness.toExec p.files)) p.files.tables (some (_root_.Flock.norm sample)) p.files.partition
@@ -51,7 +51,7 @@ theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤
 
 /-- The statement masked setup returns passes `Zk.shapeOk`, and its deployed masked table is over the statement Flock's
 chain reads, with a mask slot and at Flock ZK's parameters. -/
-theorem maskedTable_of_setup {n : ℕ} (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem maskedTable_of_setup {n : ℕ} (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) :
     spec = t.spec ∧ _root_.Flock.Zk.shapeOk t = .ok () ∧
       ∃ y : SampleSetupZKH (Recursion.Witness.toExec p.files) spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm sample),

@@ -36,7 +36,7 @@ trap 'rm -rf "$work"' EXIT
   Flock.WitnessZk:c.o.export Flock.With.Verify:c.o.export Flock.PortRoots:c.o.export Flock.ZkServer.SessionPlan:c.o.export | tail -1)
 . evidence/native.sh
 # What the executable links, in import order: Core's modules, then the lane's.
-lane=(constructions/Flock/{Rounds,Session,Statement,Spot,Zk})
+lane=(constructions/Flock/{Rounds,Session,Statement,Spot,Masked})
 for m in verity/protocols/{Message,Encoding} verity/Dataflow verity/protocols/Dataflow verity/circuits/{Description,Partition} \
     verity/runtime/Runtime security/Properties/Argument security/Definitions/Protocols/{Circuit,Layout} \
     verity/protocols/proof/{Sampling,SPOT} \

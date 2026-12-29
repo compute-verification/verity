@@ -17,7 +17,7 @@ open Rounds (Message)
 /-- A setting `Session.setting` builds is `Built`, at the circuit profile's tag class, one table, a printable sample and
 a round schedule that is the game's coins. -/
 theorem built_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
     (hgood : Claims.Json.Good s.sample) :
     ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       (PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size) → Built s t) := by
@@ -38,7 +38,7 @@ theorem built_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} 
 /-- Completeness of Flock at Core's run, over the live coins, on every witness that satisfies the statement and at every
 tape. `PlanAgrees`, `Served` and `FramesFit` are conditions on the setting that running it checks. -/
 theorem complete_of_setting {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
     (hserved : Served s) :
     ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       (PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size) → FramesFit s t →
