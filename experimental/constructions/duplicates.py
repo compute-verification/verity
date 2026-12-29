@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Refuse a definition or theorem stated in two files, one of them ours: Core, Common, the construction libraries, the
 evidence and the proofs about both; and a library's own definition of a name Common defines. Run by check.sh; reads the
-sources alone. `--deployed` adds every other Lean file of `security/`, and takes a minute."""
+sources alone. `--deployed` adds every other Lean file of `security/`, and takes a minute. `--near` instead lists the
+families of near copies among our declarations: one argument at two parameters, whatever its names."""
 import collections, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -36,6 +37,56 @@ DEPLOYED = {
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
 }
+# The near copies that stay, by name, and why. A row that matches no family fails, and so does a family with no row.
+PINNED = "the statements are read by name, each with its own premises, and one is proved from the other"
+GRAPHS = "two graphs, a kind and a wire each of its own: one lemma already evaluates a step of both"
+LISTS = "two lists of names, a type each"
+SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
+NEAR = {
+    "FlockArgument.Spot.rate_registered_25 FlockArgument.Spot.spot_flock_registered": PINNED,
+    "FlockArgument.knowledge_sound_of_setting_25_numbered FlockArgument.knowledge_sound_of_setting_numbered "
+    "FlockArgument.knowledge_sound_of_setting_play FlockArgument.sound_of_setting_25_numbered "
+    "FlockArgument.sound_of_setting_numbered": PINNED,
+    "FlockArgument.Masked.shvzk_of_masked_fitted FlockArgument.Masked.shvzk_of_masked_fitted_key_play "
+    "FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
+    "FlockArgument.Spot.spot_flock FlockArgument.Spot.spot_flock_pair": PINNED,
+    "figure_11 figure_3_05": PINNED,
+    "headline headline_unbroken": PINNED,
+    "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
+    "Verity.Flock.Argument.Prover.merkle_accepts Verity.Flock.Argument.Prover.merkle_accepts_hm96": PINNED,
+    "FlockArgument.Spot.TableCount FlockArgument.Spot.TableRate": "a count and a share, of one setting",
+    "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
+    "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
+    "Verity.Flock.Argument.Prover.levelLeaves Verity.Flock.Argument.Prover.startedLeaves": LISTS,
+    "Verity.Flock.Argument.Prover.openingReads Verity.Flock.Argument.Prover.repReads": LISTS,
+    "Verity.Constructions.Network.Entry Verity.Flock.Argument.Registered": "two structures of unrelated fields",
+    "FlockArgument.Masked.ReachesInnerZ FlockArgument.Masked.repHZ": "two deployed programs on one honest tape",
+    "Toy.stackDecoderOn Toy.youngHonest": "two devices, each its own steps",
+    "Toy.forgetter Toy.keeper": "two devices, each its own steps",
+    "FlockArgument.Direct.plain_reduce_closed FlockArgument.Direct.reduce_closed": SIDES + "the phases' closed forms",
+    "FlockArgument.Masked.op₀Z_none FlockArgument.op₀L_noOpens": SIDES + "the openings and what verifies them",
+    "FlockArgument.Prover.setting_sessionP FlockArgument.Prover.setting_sessionPZk": SIDES + "the sessions",
+    "FlockArgument.Direct.masked_ringSwitch_accepts FlockArgument.Direct.plain_ringSwitch_accepts":
+        "both are `ringSwitch_complete`, at the masked party and the plain one",
+    "FlockArgument.Direct.mirror_firstCoin FlockArgument.Direct.mirror_lastCoin": "one message and two, a line for each",
+    "Verity.Flock.Argument.Verifier.masked_rep Verity.Flock.Argument.Verifier.plain_rep": SIDES + "the repetitions",
+    "Verity.Flock.Argument.Verifier.queryLevel0_eq Verity.Flock.Argument.Verifier.queryLevel_eq":
+        SIDES + "the queries of a level",
+    "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval "
+    "Verity.Flock.Argument.Verifier.lane_eval": GRAPHS,
+    "Verity.Flock.Argument.Verifier.claim_eval Verity.Flock.Argument.Verifier.round_eval": GRAPHS,
+    "Verity.Flock.Argument.Prover.claimFlow Verity.Flock.Argument.Verifier.claimFlow": GRAPHS,
+    "Verity.Flock.Argument.Prover.OpenCheck.proved Verity.Flock.Argument.Prover.OpenMaskedCheck.proved": GRAPHS,
+    "Verity.Flock.Argument.Verifier.pointsFlow_eval Verity.Flock.Argument.Verifier.streamsFlow_eval": GRAPHS,
+    "Verity.Flock.Argument.Prover.reduce_names Verity.Flock.Argument.Verifier.sumcheck_names": GRAPHS,
+    "challenged replied": "the two actions that read the transcript, each unfolded once; what follows is `consumed`",
+    "Verity.Flock.Argument.replay_challenge Verity.Flock.Argument.replay_reply": "both are `taken`, at a tag each",
+    "Verity.Flock.Argument.Fits.length Verity.Flock.Argument.entries_length": "one recursion for each of two functions",
+}
+# A near copy has this many lines at least, and this share of its runs of five tokens in common.
+LINES, ALIKE, RUN = 8, 0.8, 5
+KEYWORDS = set("by have let show from exact rw simp simpa intro obtain rcases refine cases induction with at fun match if then "
+               "else do return pure unfold only using constructor rfl omega ext apply where for in throw case split".split())
 # A statement or body shorter than this many tokens is too small to call a copy.
 SMALLEST = 16
 
@@ -138,7 +189,62 @@ def read(deployed):
     return [d for place, paths in places for p in paths for d in declarations(p, place)], libraries
 
 
+def runs(d):
+    """The runs of tokens of a declaration, each with its names numbered by first appearance in the run."""
+    tokens = TOKEN.findall(d.text)
+    for i in range(len(tokens) - RUN + 1):
+        seen = {}
+        yield tuple(seen.setdefault(t, len(seen)) if re.match(r"[^\W\d]", t) and t not in KEYWORDS else t
+                    for t in tokens[i:i + RUN])
+
+
+def near():
+    """Print the families of near copies, the largest first, and fail on one NEAR has no row for."""
+    size = lambda d: len(d.text.rstrip().split("\n"))
+    core = files(ROOT / "evidence" / "Constructions")
+    found = [d for d in read(False)[0] if (d.place != "Core") and size(d) >= LINES
+             and (d.place != "evidence" or d.file in core)]
+    counts = [collections.Counter(runs(d)) for d in found]
+    holders, shared = collections.defaultdict(list), collections.Counter()
+    for i, count in enumerate(counts):
+        for run, n in count.items():
+            holders[run].append((i, n))
+    for holding in holders.values():
+        # A run in hundreds of declarations tells none apart; it is counted again for the pairs the others find.
+        if len(holding) <= 250:
+            for k, (i, n) in enumerate(holding):
+                for j, m in holding[:k]:
+                    shared[j, i] += min(n, m)
+    parent = list(range(len(found)))
+
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+    for (i, j), n in shared.items():
+        total = sum(counts[i].values()) + sum(counts[j].values())
+        if 8 * n >= total and 2 * sum((counts[i] & counts[j]).values()) >= ALIKE * total:
+            parent[root(i)] = root(j)
+    families = collections.defaultdict(list)
+    for i, d in enumerate(found):
+        families[root(i)].append(d)
+    saved = lambda family: sum(map(size, family)) - max(map(size, family))
+    rows, bad = set(NEAR), False
+    for family in sorted((f for f in families.values() if len(f) > 1), key=saved, reverse=True):
+        row = " ".join(sorted(d.name for d in family))
+        bad |= row not in rows
+        print(f"{saved(family)} lines alike: {NEAR.get(row, 'NOT ACCEPTED: state it once, or add its row to NEAR')}")
+        for d in family:
+            print(f"  {size(d):4} {d.file.relative_to(ROOT.parent)}:{d.line} {d.name}")
+        rows.discard(row)
+    for row in rows:
+        print(f"the row {row!r} of NEAR matches no family: delete it")
+    return bad or bool(rows)
+
+
 def main():
+    if "--near" in sys.argv[1:]:
+        return near()
     deployed = "--deployed" in sys.argv[1:]
     found, libraries = read(deployed)
     where = lambda d: f"{d.file.relative_to(ROOT.parent)}:{d.line} {d.name}"
