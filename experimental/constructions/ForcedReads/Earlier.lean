@@ -9,7 +9,7 @@ import constructions.ForcedReads.Device
     memory. ONE execution; no assumption. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 section
