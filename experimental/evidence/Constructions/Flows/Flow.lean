@@ -135,10 +135,7 @@ theorem Flow.eval_bind [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
     Flow.eval truth (Flow.bind w s args rest) x =
       s.run (x ∘ args.get) >>= fun v => Flow.eval truth rest (bound x w v) := by
   simp only [Flow.bind,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire]
-  congr 1
-  funext v
-  congr 1
-  funext i
+  refine bind_congr fun v => congrArg _ (funext fun i => ?_)
   simp only [Function.comp_apply,bound]
   split <;> rfl
 
@@ -163,10 +160,7 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
           | some r => y r
           | none => x i := by
   simp only [Flow.loop,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire]
-  congr 1
-  funext y
-  congr 1
-  funext i
+  refine bind_congr fun y => congrArg _ (funext fun i => ?_)
   simp only [Function.comp_apply]
   split <;> rfl
 
@@ -195,10 +189,7 @@ theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty
           | some r => y r
           | none => x i := by
   simp only [Flow.sub,Flow.eval,Dataflow.foldM_plug,Dataflow.foldM_rewire]
-  congr 1
-  funext y
-  congr 1
-  funext i
+  refine bind_congr fun y => congrArg _ (funext fun i => ?_)
   simp only [Function.comp_apply]
   split <;> rfl
 
@@ -214,9 +205,7 @@ theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w tes
   simp only [Flow.choose,Flow.eval,Dataflow.foldM,Dataflow.foldM_rewire,Dataflow.foldM_pipe,h]
   cases b <;>
   · simp only [Bool.false_eq_true,↓reduceIte,bind_assoc,pure_bind]
-    refine bind_congr fun y => ?_
-    congr 1
-    funext i
+    refine bind_congr fun y => congrArg _ (funext fun i => ?_)
     simp only [Function.comp_apply,bound]
     split <;> rfl
 

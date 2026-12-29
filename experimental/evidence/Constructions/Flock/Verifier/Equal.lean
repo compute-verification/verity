@@ -46,9 +46,7 @@ theorem ending_eval {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest 
     rw [Flow.eval_sub,closeFlow_eval v c closing st sch p red op t _ (by exact hp) (by exact hr) (by exact ho) (by exact ht)]
     simp only [map_eq_pure_bind,bind_assoc,pure_bind]
     refine bind_congr fun d => ?_
-    congr 1
-    funext i
-    cases i <;> rfl
+    exact congrArg _ (funext fun i => by cases i <;> rfl)
 
 theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
     (sch : _root_.Flock.Schedule × Nat) (r : Nat) (sess : RunRecord) (files : Array ByteArray)
