@@ -52,40 +52,6 @@ def ManyWrong (c : P2Protocol.Commitment) (n : ℕ) (P : LineProver) (κ : Coins
 
 /-! ## A session the interaction reaches, as a replay -/
 
-theorem replay_of_fold {p : P2Protocol.Params} {e : P2Protocol.Evidence} {x : Session.Params} {s : State}
-    (hr : P2Session.requestOf c.held P2Session.SESSION p.request = .ok x)
-    (hf : (e.log.toList.map (·.op)).foldlM (P2Protocol.step c.held)
-      (P2Session.init c.held x (Array.replicate (2 * x.windows) ByteArray.empty) p.notBeforeNs) = .ok s) :
-    P2Protocol.replay p c e = .ok s := by
-  have key : ∀ (f : ℕ → State → Except String (ForInStep State)),
-      (∀ k x s', P2Protocol.step c.held x e.log[k]!.op = .ok s' → f k x = .ok (.yield s')) →
-      ∀ (m i : ℕ) (s0 : State), i + m = e.log.size →
-        ((e.log.toList.map (·.op)).drop i).foldlM (P2Protocol.step c.held) s0 = .ok s →
-        forIn (List.range' i m) s0 f = .ok s := by
-    intro f hok m
-    induction m with
-    | zero =>
-      intro i s0 hi hf
-      rw [List.drop_eq_nil_of_le (by simp; omega)] at hf
-      cases hf; rfl
-    | succ m ih =>
-      intro i s0 hi hf
-      rw [List.drop_eq_getElem_cons (by simp; omega), List.foldlM_cons] at hf
-      have e1 : (e.log.toList.map (·.op))[i]'(by simp; omega) = e.log[i]!.op := by
-        rw [getElem!_pos _ i (by omega)]; simp
-      rw [e1] at hf
-      rw [List.range'_succ, List.forIn_cons]
-      cases hs : P2Protocol.step c.held s0 e.log[i]!.op with
-      | error w => rw [hs] at hf; cases hf
-      | ok s1 =>
-        rw [hs] at hf
-        rw [hok i s0 s1 hs]
-        exact ih (i + 1) s1 (by omega) hf
-  unfold P2Protocol.replay
-  rw [hr]
-  simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range']
-  rw [key _ (fun k x s' hs => by rw [hs]) _ 0 _ (by simp [Std.Legacy.Range.size]) hf]
-
 /-- The log of an interaction, as evidence no one signed. -/
 def unsigned (x : At) : P2Protocol.Evidence := ⟨(x.log.map fun op => ⟨.empty, op⟩).toArray, ⟨.empty, 0, .empty, .empty⟩⟩
 
@@ -101,7 +67,7 @@ theorem replay_drive {p : P2Protocol.Params} {q : Session.Params}
   obtain rfl := requestOf_ok hr
   obtain ⟨l, hl, hs, -, -⟩ := fold_trace _ _ _ h
   rw [init_log, List.nil_append] at hl
-  refine replay_of_fold hr ?_
+  refine replay_fold.2 ⟨_, hr, ?_⟩
   have : (unsigned y).log.toList.map (·.op) = l := by simp [unsigned, hl, Function.comp_def]
   rw [this]
   exact hs
@@ -242,7 +208,7 @@ theorem wrong_of_deployed {b : ByteArray} {p : P2Protocol.Params} (decoded : P2P
   obtain ⟨hd, e, out, prof, hk, hver⟩ := ok
   obtain ⟨s, -, -, hs, -, h6, -, -⟩ := relation_of_accept hver
   obtain rfl := replay_kept hd hk hs
-  obtain ⟨q, hr, -⟩ := InGraph.replay_fold hs
+  obtain ⟨q, hr, -⟩ := replay_fold.1 hs
   have tl := tells (c := c) (n := p.notBeforeNs) (P := P) (extra := extra) hw fits
   have rec_ : PoUB.receiptsOf (schemeOf c width) (session c) (strategyOf c p.notBeforeNs P extra width) v t =
       received x.state t := by

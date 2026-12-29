@@ -667,22 +667,60 @@ theorem Good.step (h : Good e P held.reg s) (hm : 1 ≤ P.minPasses) (hs : Sessi
         exact (congrArg (fun x => Logged e (.event (.close t now) (some x))) hx).mpr hlog
     | _ => cases he
 
-/-- A loop in `Except` that never stops early keeps what each pass keeps. -/
-theorem forIn_keeps {α σ : Type} (I : σ → Prop) (f : α → σ → Except String (ForInStep σ)) :
-    ∀ (l : List α), (∀ a ∈ l, ∀ s y, I s → f a s = .ok y → ∃ s', y = .yield s' ∧ I s') →
-      ∀ s s', I s → forIn l s f = .ok s' → I s' := by
-  intro l
-  induction l with
-  | nil => intro _ s s' h he; cases he; exact h
-  | cons a l ih =>
-    intro hf s s' h he
-    rw [List.forIn_cons] at he
-    cases h₁ : f a s with
+/-- A log replays to `s` exactly when its requests, folded from the session's first state, end at `s`. -/
+theorem replay_fold {p : P2Protocol.Params} {c : P2Protocol.Commitment} : P2Protocol.replay p c e = .ok s ↔
+    ∃ x, P2Session.requestOf c.held P2Session.SESSION p.request = .ok x ∧
+      (e.log.toList.map (·.op)).foldlM (P2Protocol.step c.held)
+        (P2Session.init c.held x (Array.replicate (2 * x.windows) ByteArray.empty) p.notBeforeNs) = .ok s := by
+  unfold P2Protocol.replay
+  cases hr : P2Session.requestOf c.held P2Session.SESSION p.request with
+  | error w => exact ⟨fun h => (nomatch h), fun ⟨_, h, _⟩ => (nomatch h)⟩
+  | ok x =>
+    simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range', Except.ok.injEq, exists_eq_left']
+    have key : ∀ (f : ℕ → State → Except String (ForInStep State)),
+        (∀ k x s', P2Protocol.step c.held x e.log[k]!.op = .ok s' → f k x = .ok (.yield s')) →
+        (∀ k x w, P2Protocol.step c.held x e.log[k]!.op = .error w → ∃ w', f k x = .error w') →
+        ∀ (m i : ℕ) (s0 : State), i + m = e.log.size → (forIn (List.range' i m) s0 f = .ok s ↔
+          ((e.log.toList.map (·.op)).drop i).foldlM (P2Protocol.step c.held) s0 = .ok s) := by
+      intro f hok herr m
+      induction m with
+      | zero =>
+        intro i s0 hi
+        rw [List.drop_eq_nil_of_le (by simp; omega)]
+        rfl
+      | succ m ih =>
+        intro i s0 hi
+        have e1 : (e.log.toList.map (·.op))[i]'(by simp; omega) = e.log[i]!.op := by
+          rw [getElem!_pos _ i (by omega)]; simp
+        rw [List.range'_succ, List.forIn_cons, List.drop_eq_getElem_cons (by simp; omega), List.foldlM_cons, e1]
+        cases hs : P2Protocol.step c.held s0 e.log[i]!.op with
+        | error w =>
+          obtain ⟨w', hw⟩ := herr i s0 w hs
+          rw [hw]
+          exact ⟨fun h => (nomatch h), fun h => (nomatch h)⟩
+        | ok s1 =>
+          rw [hok i s0 s1 hs]
+          exact ih (i + 1) s1 (by omega)
+    simp only [Std.Legacy.Range.size, Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
+    generalize hF : (forIn (List.range' 0 e.log.size) _ _ : Except String State) = F
+    refine Iff.trans (b := F = .ok s) (by cases F <;> simp) ?_
+    rw [← hF]
+    exact key _ (fun k x s' hs => by rw [hs]) (fun k x w hs => ⟨_, by rw [hs]; rfl⟩) e.log.size 0 _ (by omega)
+
+/-- A fold in `Except` keeps what each step keeps, and each element shows what its step shows of it. -/
+theorem foldlM_keeps {α σ : Type} (I : σ → Prop) (Q : α → Prop) (f : σ → α → Except String σ) :
+    ∀ (l : List α), (∀ a ∈ l, ∀ s s', I s → f s a = .ok s' → I s' ∧ Q a) →
+      ∀ s s', I s → l.foldlM f s = .ok s' → I s' ∧ ∀ a ∈ l, Q a
+  | [], _, s, s', h, he => by cases he; exact ⟨h, by simp⟩
+  | a :: l, hf, s, s', h, he => by
+    rw [List.foldlM_cons] at he
+    cases h₁ : f s a with
     | error w => rw [h₁] at he; cases he
-    | ok y =>
-      obtain ⟨s₁, rfl, hs₁⟩ := hf a (by simp) s y h h₁
+    | ok s₁ =>
       rw [h₁] at he
-      exact ih (fun b hb => hf b (by simp [hb])) s₁ s' hs₁ he
+      obtain ⟨hs₁, ha⟩ := hf a (by simp) s s₁ h h₁
+      obtain ⟨hi, hq⟩ := foldlM_keeps I Q f l (fun b hb => hf b (by simp [hb])) s₁ s' hs₁ he
+      exact ⟨hi, fun b hb => (List.mem_cons.1 hb).elim (fun e => e ▸ ha) (hq b)⟩
 
 theorem requestOf_ok {held : P2Session.Held} {a : P2Session.Auditor} {r : Lean.Json} {x : Session.Params}
     (h : P2Session.requestOf held a r = .ok x) : x = a.params := by
@@ -711,32 +749,27 @@ theorem Good.init (held : P2Session.Held) (P : Session.Params) (n now : Nat) :
   · have h : (#[] : Array Win)[u]!.verdict = some .accept := h
     rw [hd] at h; cases h
 
+/-- What each request of a log keeps, the replay keeps from the session's first state on the auditor's own parameters,
+`Good` with it; and each request shows what its step shows of it. -/
+theorem replay_keeps {p : P2Protocol.Params} {c : P2Protocol.Commitment} (I : State → Prop) (Q : P2Protocol.Op → Prop)
+    (start : I (P2Session.init c.held P2Session.SESSION.params (Array.replicate 12 ByteArray.empty) p.notBeforeNs))
+    (keeps : ∀ s s' op, Good e P2Session.SESSION.params c.held.reg s → I s → P2Protocol.step c.held s op = .ok s' → I s' ∧ Q op)
+    (h : P2Protocol.replay p c e = .ok s) :
+    (Good e P2Session.SESSION.params c.held.reg s ∧ I s) ∧ ∀ op ∈ e.log.toList.map (·.op), Q op := by
+  obtain ⟨x, hr, hf⟩ := replay_fold.1 h
+  obtain rfl := requestOf_ok hr
+  refine foldlM_keeps (fun s => Good e P2Session.SESSION.params c.held.reg s ∧ I s) Q _ _ (fun op mem s s' hs he => ?_) _ _
+    ⟨Good.init _ _ _ _, start⟩ hf
+  obtain ⟨l, hl, rfl⟩ := List.mem_map.1 mem
+  have h64 : Session.sampleBytes P2Session.SESSION.params.samples 1 ≠ 0 := by
+    unfold Session.sampleBytes Session.sampleCoins
+    omega
+  obtain ⟨hi, hq⟩ := keeps s s' _ hs.1 hs.2 he
+  exact ⟨⟨hs.1.step (by decide) h64 ⟨l, by simpa using hl, rfl⟩ he, hi⟩, hq⟩
+
 /-- **The replay keeps `Good`** from the session's first state, on the auditor's own parameters. -/
 theorem replay_good {p : P2Protocol.Params} {c : P2Protocol.Commitment}
-    (h : P2Protocol.replay p c e = .ok s) : Good e P2Session.SESSION.params c.held.reg s := by
-  unfold P2Protocol.replay at h
-  cases hr : P2Session.requestOf c.held P2Session.SESSION p.request with
-  | error w => rw [hr] at h; cases h
-  | ok x =>
-    obtain rfl := requestOf_ok hr
-    rw [hr] at h
-    simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range'] at h
-    split at h
-    · cases h
-    rename_i s₁ h₁
-    cases h
-    refine forIn_keeps (Good e P2Session.SESSION.params c.held.reg) _ _ ?_ _ _ ?_ h₁
-    · intro k hk s y hs hy
-      have hk : k < e.log.size := by simp [Std.Legacy.Range.size, List.mem_range'_1] at hk; omega
-      have hlog : Logged e e.log[k]!.op := ⟨e.log[k]!, by rw [getElem!_pos e.log k hk]; exact Array.getElem_mem hk, rfl⟩
-      split at hy <;> cases hy
-      rename_i s' hs'
-      have hm : 1 ≤ P2Session.SESSION.params.minPasses := by decide
-      have h64 : Session.sampleBytes P2Session.SESSION.params.samples 1 ≠ 0 := by
-        unfold Session.sampleBytes Session.sampleCoins
-        omega
-      have hg := hs.step hm h64 hlog hs'
-      exact Exists.intro s' (And.intro rfl hg)
-    · exact Good.init _ _ _ _
+    (h : P2Protocol.replay p c e = .ok s) : Good e P2Session.SESSION.params c.held.reg s :=
+  (replay_keeps (fun _ => True) (fun _ => True) trivial (fun _ _ _ _ _ _ => ⟨trivial, trivial⟩) h).1.1
 
 end Verity.Constructions.Poub

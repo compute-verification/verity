@@ -134,52 +134,6 @@ theorem Keeps.window {s s' : State} (h : Keeps s s') (t : Nat) : s'.record t = s
   refine ⟨?_, by simp only [lengths, a3]⟩
   simp only [State.record, a1, a2, a3, a4, ht1.2.1, h.1]
 
-/-- The replay of a log is its requests, folded from the session's first state. -/
-theorem replay_fold {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence} {s : State}
-    (h : P2Protocol.replay p c e = .ok s) : ∃ x, P2Session.requestOf c.held P2Session.SESSION p.request = .ok x ∧
-      (e.log.toList.map (·.op)).foldlM (P2Protocol.step c.held)
-        (P2Session.init c.held x (Array.replicate (2 * x.windows) ByteArray.empty) p.notBeforeNs) = .ok s := by
-  unfold P2Protocol.replay at h
-  cases hr : P2Session.requestOf c.held P2Session.SESSION p.request with
-  | error w => rw [hr] at h; cases h
-  | ok x =>
-    refine ⟨x, rfl, ?_⟩
-    rw [hr] at h
-    simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range'] at h
-    split at h
-    · cases h
-    rename_i s₁ h₁
-    cases h
-    have key : ∀ (f : ℕ → State → Except String (ForInStep State)),
-        (∀ k x s', P2Protocol.step c.held x e.log[k]!.op = .ok s' → f k x = .ok (.yield s')) →
-        (∀ k x w, P2Protocol.step c.held x e.log[k]!.op = .error w → ∃ w', f k x = .error w') →
-        ∀ (m i : ℕ) (s0 : State), i + m = e.log.size → forIn (List.range' i m) s0 f = .ok s →
-          ((e.log.toList.map (·.op)).drop i).foldlM (P2Protocol.step c.held) s0 = .ok s := by
-      intro f hok herr m
-      induction m with
-      | zero =>
-        intro i s0 hi hf
-        rw [List.drop_eq_nil_of_le (by simp; omega)]
-        cases hf; rfl
-      | succ m ih =>
-        intro i s0 hi hf
-        rw [List.range'_succ, List.forIn_cons] at hf
-        rw [List.drop_eq_getElem_cons (by simp; omega), List.foldlM_cons]
-        have e1 : (e.log.toList.map (·.op))[i]'(by simp; omega) = e.log[i]!.op := by
-          rw [getElem!_pos _ i (by omega)]; simp
-        rw [e1]
-        cases hs : P2Protocol.step c.held s0 e.log[i]!.op with
-        | error w =>
-          obtain ⟨w', hw⟩ := herr i s0 w hs
-          rw [hw] at hf; cases hf
-        | ok s1 =>
-          rw [hok i s0 s1 hs] at hf
-          exact ih (i + 1) s1 (by omega) hf
-    simp at h₁
-    refine key _ (fun k x s' hs => by rw [hs]) (fun k x w hs => ?_) e.log.size 0 _ (by omega) h₁
-    rw [hs]
-    exact ⟨_, rfl⟩
-
 /-- A prover's log is the part before any close, then the closes and openings. -/
 theorem caseOf_ops (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seed coins : Message) : ∃ aud, (∀ op ∈ aud, Audit op) ∧ (σ.caseOf B p c z seed coins).log.toList.map (·.op) =
@@ -197,8 +151,8 @@ theorem window_fixed (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params)
     (hs : P2Protocol.replay p c (σ.caseOf B p c z seed coins) = .ok s)
     (hs' : P2Protocol.replay p c (σ.caseOf B p c z seed coins') = .ok s') (t : Nat) :
     s.record t = s'.record t ∧ lengths s t = lengths s' t := by
-  obtain ⟨x, hx, hf⟩ := replay_fold hs
-  obtain ⟨x', hx', hf'⟩ := replay_fold hs'
+  obtain ⟨x, hx, hf⟩ := replay_fold.1 hs
+  obtain ⟨x', hx', hf'⟩ := replay_fold.1 hs'
   cases hx.symm.trans hx'
   obtain ⟨aud, ha, he⟩ := caseOf_ops σ B p c z seed coins
   obtain ⟨aud', ha', he'⟩ := caseOf_ops σ B p c z seed coins'

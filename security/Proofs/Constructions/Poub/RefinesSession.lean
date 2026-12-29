@@ -213,61 +213,18 @@ theorem Planned.step {e : P2Protocol.Evidence} {held : P2Session.Held} {s s' : S
       | some c => exact (withCoin_size h₁).trans (by rw [good.params, COIN_def]; rfl)
     | _ => cases he
 
-/-- `forIn_keeps`, with what each pass shows of its own element. -/
-theorem forIn_each {α σ : Type} (I : σ → Prop) (Q : α → Prop) (f : α → σ → Except String (ForInStep σ)) :
-    ∀ (l : List α), (∀ a ∈ l, ∀ s y, I s → f a s = .ok y → (∃ s', y = .yield s' ∧ I s') ∧ Q a) →
-      ∀ s s', I s → forIn l s f = .ok s' → I s' ∧ ∀ a ∈ l, Q a := by
-  intro l
-  induction l with
-  | nil => intro _ s s' h he; cases he; exact ⟨h, by simp⟩
-  | cons a l ih =>
-    intro hf s s' h he
-    rw [List.forIn_cons] at he
-    cases h₁ : f a s with
-    | error w => rw [h₁] at he; cases he
-    | ok y =>
-      obtain ⟨⟨s₁, rfl, hs₁⟩, ha⟩ := hf a (by simp) s y h h₁
-      rw [h₁] at he
-      obtain ⟨hi, hq⟩ := ih (fun b hb => hf b (by simp [hb])) s₁ s' hs₁ he
-      exact ⟨hi, fun b hb => (List.mem_cons.1 hb).elim (fun e => e ▸ ha) (hq b)⟩
-
 /-- **A session a log replays to is `Planned`**, and every close's coins in the log are a whole sample's. -/
 theorem replay_planned {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence} {s : State}
     (h : P2Protocol.replay p c e = .ok s) :
     Planned c.held s ∧ ∀ t coin, Released e t coin → coin.size = COIN := by
-  unfold P2Protocol.replay at h
-  cases hr : P2Session.requestOf c.held P2Session.SESSION p.request with
-  | error w => rw [hr] at h; cases h
-  | ok x =>
-    obtain rfl := requestOf_ok hr
-    rw [hr] at h
-    simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range'] at h
-    split at h
-    · cases h
-    rename_i s₁ h₁
-    cases h
-    obtain ⟨⟨-, hp⟩, hw⟩ := forIn_each (fun s => Good e P2Session.SESSION.params c.held.reg s ∧ Planned c.held s)
-      (fun k => Whole e.log[k]!.op) _ _ (by
-        intro k hk s y hs hy
-        have hk : k < e.log.size := by simp [Std.Legacy.Range.size, List.mem_range'_1] at hk; omega
-        have hlog : Logged e e.log[k]!.op := ⟨e.log[k]!, by rw [getElem!_pos e.log k hk]; exact Array.getElem_mem hk, rfl⟩
-        split at hy <;> cases hy
-        rename_i s' hs'
-        have hm : 1 ≤ P2Session.SESSION.params.minPasses := by decide
-        have h64 : Session.sampleBytes P2Session.SESSION.params.samples 1 ≠ 0 := by
-          unfold Session.sampleBytes Session.sampleCoins
-          omega
-        have hg := hs.1.step hm h64 hlog hs'
-        obtain ⟨h1, h2⟩ := hs.2.step hs.1 hs'
-        exact ⟨⟨s', rfl, hg, h1⟩, h2⟩) _ _ ⟨Good.init _ _ _ _, rfl, fun u x hx => by
-          have hd : (#[] : Array Win)[u]! = default := getElem!_neg _ _ (by simp)
-          have hx : x ∈ (#[] : Array Win)[u]!.plans := hx
-          rw [hd] at hx; exact absurd (show x ∈ (#[] : Array Plan) from hx) (by simp)⟩ h₁
-    refine ⟨hp, fun t coin ⟨now, l, hl, ho⟩ => ?_⟩
-    obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.1 hl
-    have := hw k (by simp [Std.Legacy.Range.size, List.mem_range'_1]; omega)
-    rw [getElem!_pos e.log k hk, ho] at this
-    exact this
+  obtain ⟨⟨-, hp⟩, hw⟩ := replay_keeps (Planned c.held) Whole ⟨rfl, fun u x hx => by
+    have hd : (#[] : Array Win)[u]! = default := getElem!_neg _ _ (by simp)
+    have hx : x ∈ (#[] : Array Win)[u]!.plans := hx
+    rw [hd] at hx; exact absurd (show x ∈ (#[] : Array Plan) from hx) (by simp)⟩ (fun _ _ _ hg hs he => hs.step hg he) h
+  refine ⟨hp, fun t coin ⟨now, l, hl, ho⟩ => ?_⟩
+  have := hw _ (List.mem_map.2 ⟨l, by simpa using hl, rfl⟩)
+  rw [ho] at this
+  exact this
 
 /-! ## Places -/
 
