@@ -94,6 +94,17 @@ theorem sameSample_iff (a b : Option Json) : sameSample a b = true ↔
     · rfl
     · simp [sameSample, e, f]
 
+/-- The deployed command's refusals after its check, on a record. -/
+def afterWith (zk : Bool) (tags : Witness.Inputs → Tags) (files : V Circuit → Witness.Inputs → V Unit)
+    (p : Profile) (sample : Json) (t : Stmt) (record : String) : V Unit :=
+  let i := p.files
+  let parsed := ProvedScope.circuitOf (tags i) i.circuitFile i.tables
+  let ks := if (tags i).hiddenOutputs then parsed else HmOut.parse (tags i) i.circuitFile i.tables
+  Refusals.after (ProvedScope.checkOf parsed (tags i) zk i.publicFile i.count false false)
+    zk false (tags i) i.tags #[(Setup.ofCircuit t).m] (some (norm sample)) (pure ()) i.program parsed ks
+    (i.program.map ProvedScope.programDigest) record (files ks i) zk i.publicFile i.count
+    (some (.tree (Zk.coinSpec #[i.tags.table])))
+
 /-- The verdict of `check` on the session's one table, then the refusals of
     the deployed command, in its order. `files` refuses the form of the files. -/
 def verifyWith (zk : Bool) (tags : Witness.Inputs → Tags)
@@ -101,17 +112,10 @@ def verifyWith (zk : Bool) (tags : Witness.Inputs → Tags)
     (files : V Circuit → Witness.Inputs → V Unit)
     (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray)
     (setup : Profile → Json → V (SessionSpec × Stmt) := setupWith zk tags) : V Unit := do
-  let i := p.files
-  let chosen := some (norm sample)
-  unless sameSample (Witness.recordDraw record) chosen do throw "different sample"
+  unless sameSample (Witness.recordDraw record) (some (norm sample)) do throw "different sample"
   let (spec,t) ← setup p sample
-  let statement := Setup.ofCircuit t
-  check spec #[statement] record proofs
-  let parsed := ProvedScope.circuitOf (tags i) i.circuitFile i.tables
-  let ks := if (tags i).hiddenOutputs then parsed else HmOut.parse (tags i) i.circuitFile i.tables
-  Refusals.after (ProvedScope.checkOf parsed (tags i) zk i.publicFile i.count false false)
-    zk false (tags i) i.tags #[statement.m] chosen (pure ()) i.program parsed ks
-    (i.program.map ProvedScope.programDigest) record (files ks i) zk i.publicFile i.count (some (coins i))
+  check spec #[Setup.ofCircuit t] record proofs
+  afterWith zk tags files p sample t record
 
 def verify (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) : V Unit :=
   inlined% verifyWith false (fun i => i.tags) _root_.Flock.verify (fun _ _ => pure ()) p sample record proofs setup
