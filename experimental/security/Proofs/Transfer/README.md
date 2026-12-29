@@ -224,15 +224,18 @@ Let $N=tm^2n$ be the number of unmasked scalar products. Allow $f$ wrong answer 
 2. **Hold the operands constant.** The private answer is now prescribed. [A shared wire](Overlap.lean) would have to follow the masked value as it changes and stay near a constant. On a suitable family either value of the masked bit occurs more than $1/9$ of the time. Exclude report cells wrong more than $1/90$ of the time and private bits wrong more than $1/10$ of the time. The two remaining sets cannot share a wire.
 3. **Count the same private output wires in both arguments.** [The additional losses](../Examples/Transfer/LongErrors.lean) in step 2 are at most $(4dbm+90e)5n+10f$ gates. The two families used for counting can be disjoint. Their wiring must be the same.
 
-[With the matrix parameters above](../Examples/Transfer/RowErrors.lean), the following budgets each give joint success at most $2^{-63}$ for the batch check below.
+[Lower bounds](../Examples/Transfer/RowErrors.lean) and [explicit circuits](../Examples/Transfer/SkipProducts.lean) bracket the cost of doing both tasks. Each entry is the gate budget as a percentage of the reference computation. The gap between the columns remains open.
 
-| Allowed fraction of wrong private bits | Gate budget relative to the reference |
-| ---: | ---: |
-| 0.1% | 114% |
-| 1% | 110% |
-| 2% | 107% |
-| 1/32 | 102% |
-| 1/26 | 100% |
+| Allowed fraction of wrong private bits | Joint success at most $2^{-63}$ | Joint success at least $1/4$ |
+| ---: | ---: | ---: |
+| 0.1% | 114% | 120% |
+| 1% | 110% | 119% |
+| 2% | 107% | 118% |
+| 1/32 | 102% | 118% |
+| 1/26 | 100% | 117% |
+| 1/4 | — | 100% |
+
+For the right column, compute the honest report and matrix product. Omit $4f$ private NANDs and guess 1 on those positions. Consider flipping every left operand, every right operand, both or neither. Each omitted position is wrong on exactly one of these four inputs. At least one input has at most $f$ errors. Since each flip preserves the uniform input distribution, the success probability is at least $1/4$, even when many products share operands. At tolerance $N/4$ the private answer can be entirely constant.
 
 ### Can one answer bit check a batch?
 
