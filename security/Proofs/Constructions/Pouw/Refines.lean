@@ -464,6 +464,25 @@ theorem drawn_of_run (r : AcceptedRun B P select) (declared : List (ℕ × ByteA
       List.mem_append_left _ (List.mem_filter.2 ⟨hq, by simp⟩)⟩
   · cases e
 
+/-- **The library's equation at a tile the deployed plan asked for**: where a run is accepted, at any place `u` of the
+ticket's tiles whose tile the plan opened, on the opening the run sent. The four premises are `refines`'. -/
+theorem refines_opened (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)) (coin : ℕ)
+    (salted : ∀ p ∈ r.passes, (deployed width t).salt coin (rootsOf declared) = code p.salt)
+    (registered : ∀ p ∈ r.passes, ∀ tid pos rows cols, p.tile? tid = some (pos, rows, cols) →
+      operandAt p p.records[pos]! ∈ declared)
+    (folded : ∀ p ∈ r.passes, PouwCommit.weightsRoot declared = .ok p.weightsRoot)
+    (counted : ∀ p ∈ r.passes, (cellsOf p).length = p.count)
+    {u j tid : ℕ} (hs : slot r.passes u = some (j, tid)) (hm : (j, tid) ∈ r.decoded.plan.todo) :
+    ∃ b, _root_.Constructions.PearlPlus.Tile.Holds (deployed width t) (rootsOf declared)
+      ((deployed width t).salt coin (rootsOf declared)) (ticketOf declared r.passes) u (openingOf (openingAt r u)) b := by
+  obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened j tid hm
+  have mq : q ∈ r.passes := List.mem_of_getElem? hq
+  refine ⟨bound.isNone, ?_⟩
+  rw [openingAt, hs]
+  simp only [ho, Except.toOption, Option.getD_some]
+  rw [salted q mq]
+  exact refines_tile width t hq hs tile (registered q mq tid) (folded q mq) counted
+
 /-- **The deployed check refines the library's**, for a run of any number of retained passes. If the deployed `check`
 accepted the run's bytes, the library's check accepts the words read from them: the declaration's operands, the ticket
 read from the passes, the openings read from the run's, under the scheme of the deployed primitives, at any coin whose
@@ -486,13 +505,8 @@ theorem refines (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)
     _ ticketed (by simp) fun x mem => ?_
   obtain ⟨at_, eq⟩ := _root_.Constructions.PearlPlus.mem_zip_map _ _ x mem
   obtain ⟨⟨j, tid⟩, hs, hm⟩ := drawn x.1 at_
-  obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened j tid hm
-  have mq : q ∈ r.passes := List.mem_of_getElem? hq
-  refine ⟨bound.isNone, ?_⟩
-  rw [eq, openingAt, hs]
-  simp only [ho, Except.toOption, Option.getD_some]
-  rw [salted q mq]
-  exact refines_tile width t hq hs tile (registered q mq tid) (folded q mq) counted
+  rw [eq]
+  exact refines_opened width t r declared coin salted registered folded counted hs hm
 
 /-- **The salt the library computes is the pass's**, where the first challenge decodes to the coins `k` and the
 deployed `declaredSalt` of them and a record `w` is the pass's salt: the library's scheme, on the challenge's bytes as
@@ -532,28 +546,5 @@ theorem premises_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArr
     exact (weightsRoot_perm (ok p mem).1 (r.stated p mem).distinct).symm.trans (load_salt hm).2
   · obtain ⟨m, hm⟩ := man p mem
     exact (tileCount_cells p).trans (load_count hm)
-
-/-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of any number of
-retained passes whose tickets hold weight, on a declaration whose record `w` states version 2: the library's check at
-`deployed width P.draws` accepts the words read from the run (`refines`), at the first challenge's bytes as its coin,
-the operands `w` registers as its declaration and the run's own source; or the run exhibits one of the three
-collisions of `AcceptedRun.salt_declared`, returned: on one pass (the coin) or on a pair of the run's passes (the salt,
-the fold). Three kinds, whatever the number of passes. No hypothesis on the deployed code: the salt, the enumeration,
-the counts, the fold, the stated operands and the sample are each proved. ONE execution. -/
-theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
-    (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
-    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION)
-    (hW : ticketTotal (tickets r.passes) ≠ 0) :
-    (_root_.Constructions.PearlPlus.checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c)
-      (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
-      (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
-      r.CoinBreak k ∨
-      (saltBreak k r.passes).isSome = true ∨
-      (foldBreak r.passes).isSome = true := by
-  rcases r.salt_declared (k := k) (by rw [hc]; exact hk) hw version with ok | col
-  · obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok
-    refine .inl (refines width P.draws r _ _ _ salted registered folded counted ?_ (drawn_of_run width r _ hW))
-    rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
-  · exact .inr col
 
 end Verity.Constructions.Pouw.Refines

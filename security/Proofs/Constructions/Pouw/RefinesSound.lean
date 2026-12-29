@@ -1,4 +1,4 @@
-import Proofs.Constructions.Pouw.Refines
+import Proofs.Constructions.Pouw.RefinesForced
 import constructions.PearlPlus.Headline
 
 /-!

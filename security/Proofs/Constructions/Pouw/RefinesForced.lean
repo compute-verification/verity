@@ -68,14 +68,9 @@ theorem refines_excluded (r : AcceptedRun B P select) (declared : List (ℕ × B
   obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened j tid hm
   have hpq : q = p := Option.some.inj (hq.symm.trans hp)
   subst hpq
-  have mq : q ∈ r.passes := List.mem_of_getElem? hq
   obtain ⟨pos, rows, cols, -, -, htile, -⟩ := id tile
   obtain ⟨u, hu⟩ := slot_of hq (tile?_lt htile)
-  refine ⟨u, hu, bound.isNone, ?_⟩
-  rw [openingAt, hu]
-  simp only [ho, Except.toOption, Option.getD_some]
-  rw [salted q mq]
-  exact refines_tile width t hq hu tile (registered q mq tid) (folded q mq) counted
+  exact ⟨u, hu, refines_opened width t r declared coin salted registered folded counted hu hm⟩
 
 /-- **The refinement on a declared version-2 record, with the exclusion tiles.** `refines_declared`'s accept, and
 beside it the library's `Tile.Holds` at every exclusion tile of every pass (`refines_excluded`); or one of its three
@@ -100,5 +95,24 @@ theorem refines_declared_excluded (r : AcceptedRun Boundary.bytes P select) {c :
     refine refines width P.draws r _ _ _ salted registered folded counted ?_ (drawn_of_run width r _ hW)
     rw [total_ticketOf]; exact Nat.pos_of_ne_zero hW
   · exact .inr col
+
+/-- **The refinement on a declared version-2 record.** An accepted run of the deployed boundary, of any number of
+retained passes whose tickets hold weight, on a declaration whose record `w` states version 2: the library's check at
+`deployed width P.draws` accepts the words read from the run (`refines`), at the first challenge's bytes as its coin,
+the operands `w` registers as its declaration and the run's own source; or the run exhibits one of the three
+collisions of `AcceptedRun.salt_declared`, returned: on one pass (the coin) or on a pair of the run's passes (the salt,
+the fold). Three kinds, whatever the number of passes. No hypothesis on the deployed code: the salt, the enumeration,
+the counts, the fold, the stated operands and the sample are each proved. ONE execution. -/
+theorem refines_declared (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
+    (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
+    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION)
+    (hW : ticketTotal (tickets r.passes) ≠ 0) :
+    (_root_.Constructions.PearlPlus.checks (deployed width P.draws) (rootsOf (declaredRoots w)) (code c)
+      (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
+      (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∨
+      r.CoinBreak k ∨
+      (saltBreak k r.passes).isSome = true ∨
+      (foldBreak r.passes).isSome = true :=
+  (refines_declared_excluded width r hc hk hw version hW).imp_left (·.1)
 
 end Verity.Constructions.Pouw.Refines
