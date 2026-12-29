@@ -12,4 +12,8 @@ what reads the deployed check (`InferenceOnlyVerifier.Protocol.check`):
 * What it reads: `Relation`, `Verifier`, `Sound` and `Complete`, the deployed accept as a statement on a registered
   circuit; `Graph`, the deployed check as Core's `Rounds.policyCheck`; `DecodeOne`, a Program of one gate decoded in the
   kernel, which `Graph`'s runs by evaluation read.
+
+What the deployed check does not establish:
+
+* `vacuous`: at limits read off the division itself, every division of every circuit is accepted.
 -/
