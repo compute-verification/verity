@@ -44,7 +44,7 @@ theorem satisfiable : ∃ (log : List (List Nat × Nat)) (h : List Nat) (s : Lis
     fold Listed.scheme log = some (h, s) ∧ Listed.scheme.complete s = true ∧
     (∀ log', collision Listed.scheme log log' = none) ∧
     (∀ log' s', fold Listed.scheme log' = some (h, s') → log' = log) ∧
-    Toy.verdict (Toy.spell (Toy.chained [5, 9])) (Toy.bits 4 9) = some [true] := by
+    Toy.verdict (Toy.spell (Toy.chained [5, 9])) (Common.word 4 9) = some [true] := by
   have folds : fold Listed.scheme [([], 5), ([6], 9)] = some ([10, 6], [9, 5]) := by decide
   exact ⟨_, _, _, by decide, folds, rfl, Listed.no_collision _, fun log' s' ok =>
     (head_binds ok folds).resolve_right (by simp [Listed.no_collision]), by decide +kernel⟩
