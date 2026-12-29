@@ -9,6 +9,9 @@ open Classical in
 noncomputable def hits (runs : List Run) (event : Run → Prop) :=
   runs.countP (fun w => decide (event w))
 
+/-- Independent finite draws with their given multiplicities. -/
+def Transfer.pairs {X Y : Type} (xs : List X) (ys : List Y) := xs.flatMap fun x => ys.map (Prod.mk x)
+
 end Verity
 
 namespace Verity.Accounting

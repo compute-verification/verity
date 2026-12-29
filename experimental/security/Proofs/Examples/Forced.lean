@@ -1,3 +1,4 @@
+import security.Proofs.Task
 import security.Proofs.Training.Task
 import security.Proofs.Causality
 import security.Proofs.Complexity.Subtract
@@ -187,8 +188,10 @@ theorem sound {Op : Nat → Type} {I C : Type} {eval : ∀ {d}, Op d → Bits d 
         (read : Bits n → (O → Bool) → Bits n → Bool),
         (X ⟶[eval,E,g,k] Z) ∧ Matches E Z Y (fun _ => True) (fun _ => True) ∧
         ∀ w, E w → produce w = read w.1 (Z w)) :
-    hits (worlds n) (fun w => one w ∧ learned w (produce w)) ≤
-      δ + L * 2^((n+g)/2+k) := by
+    Task.Joint (worlds n) id one produce learned
+      (δ + L * 2^((n+g)/2+k)) (worlds n).length := by
+  apply Task.joint_count.mpr
+  simp only [id_eq]
   let E := fun w => one w ∧ ok (actual w)
   let quality := fun w i => (E w ∧ index w = i) ∧ learned w (produce w)
   have each (i : I) : hits (worlds n) (fun w => quality w i) ≤ 2^((n+g)/2+k) := by

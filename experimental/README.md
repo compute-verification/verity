@@ -14,7 +14,7 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 
 **Extending training calibration?** Run `python calibration/learning/run.py task` from the repository root with Python 3.12 and Lean 4.34.0. It minimizes total input to communicating copies of one program over 512 datasets. [Vary all four limits](../calibration/learning/README.md#vary-all-four-limits) to compare local and total costs. Run `python calibration/learning/run.py local` with Python alone for an individual trace. [Training calibration](../calibration/learning/README.md) explains the outputs, how to extend each measurement and the separate matrix study.
 
-**Reviewing the argument?** Start with the [period theorem](security/README.md#composition). For a fully specified learning problem, see [two equally expensive checks](security/README.md#what-else-can-a-prover-do-while-answering-the-verifier) with different effects on learning. [Transfer to communicating copies](security/README.md#from-forced-work-to-an-input-bound) and [transfer to the enwik8 study](security/Proofs/Training/Conjecture.md#which-efficient-learners-does-this-exclude) each require additional assumptions about the prover. Both are conditional.
+**Reviewing the argument?** The [period theorem](security/README.md#composition) bounds acceptance outside an enforced set. [Transfer to a private task](security/README.md#transfer-to-a-private-task) asks how often the prover can pass and also solve a second problem. Start there for the three properties, the Lean imports, the alternative arguments and their limits. The [enwik8 study](security/Proofs/Training/Conjecture.md#which-efficient-learners-does-this-exclude) has its own assumptions about learners.
 
 ## Architecture
 

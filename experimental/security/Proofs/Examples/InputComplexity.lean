@@ -98,7 +98,7 @@ theorem attainable : IC_le F 8 draws x Q 2 (17-3) := by
     (fun _ _ _ => rfl) forced
   simp [half]
 
-theorem excluded : hits draws (fun w => True ∧ Q w (answer w)) ≤ 0 + 0 + 2 :=
+theorem excluded : Task.Joint draws id (fun _ => True) answer Q (0 + 0 + 2) draws.length :=
   excludes (R := R) (target := fun _ => True) (N := 3) (ε := 0) (η := 2) account model
     (fun _ _ _ => rfl) forced hard
 

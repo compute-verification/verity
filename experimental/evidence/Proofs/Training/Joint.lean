@@ -1,3 +1,4 @@
+import security.Proofs.Task
 import security.Proofs.Composition
 import evidence.Proofs.Training.Bounds
 import evidence.Proofs.Accounting.Receiver
@@ -121,11 +122,12 @@ theorem joint {B δ : Nat} (one : Trial d → Prop)
     (accounted : possibilities E observed (2^B) ∧
       ∀ w, E w → answers (observed w) = Store.selected w.1)
     (miss : hits (trials d) (fun w => one w ∧ ¬E w) ≤ δ) :
-    Security.Sound one (fun w => (w,C.evaluate eval (x w),bypass w))
-      (fun z => learned z.1.2 (model z.1.1 (C.values (p.block devices ticks) z.2.1,z.2.2)))
-      (fun event => hits (trials d) event ≤ δ + ((2^B * 2^f) * 2^24) * 2^d) := by
+    Task.Joint (trials d) Prod.snd one (fun w => model w.1 (observed w,bypass w)) learned
+      (δ + ((2^B * 2^f) * 2^24) * 2^d) (trials d).length := by
+  apply Task.joint_count.mpr
   have limit := five (accounted.1.pair (bits E bypass)) (answers ∘ Prod.fst) accounted.2 model
-  apply Security.sound miss
+  apply Security.sound (actual := fun w => (w.2,model w.1 (observed w,bypass w)))
+    (prohibited := fun z => learned z.1 z.2) miss
   exact Nat.le_trans (hits.mono _ fun _ h => h.2) limit
 
 /-- If the budget is too small for the target success frequency,
@@ -143,8 +145,7 @@ theorem rule_out {δ : Nat} (one : Trial d → Prop)
     ¬forbidden p devices ticks eval x bypass model maxOps allowed required := by
   apply exclusion _ _ reliable gap
   intro small
-  have limit := joint p devices ticks eval x bypass model one answers accounted miss
-  unfold Security.Sound at limit
+  have limit := Task.joint_count.mp (joint p devices ticks eval x bypass model one answers accounted miss)
   have le := mono _ _ small
   apply Nat.le_trans _ (Nat.le_trans limit (Nat.add_le_add_left
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
