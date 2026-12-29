@@ -8,7 +8,7 @@ namespace Constructions.Wipe
 open Rounds Rounds.Execution
 
 /-- What the two attesters hold and measure in one session. -/
-structure Device where
+structure Attesters where
   secret : Message
   coins : Message
   key : Message
@@ -18,7 +18,7 @@ structure Device where
   egress : Nat := 0
 
 /-- The devices' answers to their private inputs, the same at every turn. -/
-def Device.inputs (d : Device) (_ : Nat) : Provider Ask Id := fun
+def Attesters.inputs (d : Attesters) (_ : Nat) : Provider Ask Id := fun
   | .secret => some d.secret
   | .coins => some d.coins
   | .key => some d.key
@@ -28,7 +28,7 @@ def Device.inputs (d : Device) (_ : Nat) : Provider Ask Id := fun
 
 /-- The verdict of a run on a session id: party p replies by σ, and every other party follows the
     graph. -/
-def verdict (S : Scheme) (P : Params) (σ : Strategy) (p : Party) (d : Device) (session : Message) : Option Message :=
+def verdict (S : Scheme) (P : Params) (σ : Strategy) (p : Party) (d : Attesters) (session : Message) : Option Message :=
   ((σ.play p d.inputs (graph S P) (fun _ => some session)).run []).1 ()
 
 /-- **The honest prover**: it acknowledges the fill, answers each read from the fill it kept, and
@@ -56,31 +56,31 @@ def key : Message := word 8 201
 def params : Params := ⟨4, 8, 3, 10, [key], false, 0, 1⟩
 def counted : Params := {params with counted := true}
 
-def device : Device := ⟨word 8 77, word 8 5, key, 100, [(100, 104), (110, 119), (120, 121)], word 8 9, 3⟩
+def attesters : Attesters := ⟨word 8 77, word 8 5, key, 100, [(100, 104), (110, 119), (120, 121)], word 8 9, 3⟩
 def session : Message := word 8 42
 
 -- The honest run is accepted, as the graph's own program and as a `Strategy`, counted or not.
-#guard verdict scheme params (fun _ => none) "" device session = some [true]
-#guard verdict scheme params (honest params) PROVER device session = some [true]
-#guard verdict scheme counted (honest counted) PROVER device session = some [true]
+#guard verdict scheme params (fun _ => none) "" attesters session = some [true]
+#guard verdict scheme params (honest params) PROVER attesters session = some [true]
+#guard verdict scheme counted (honest counted) PROVER attesters session = some [true]
 
 -- A prover that answers the second read with another label: the attester aborts, and nothing is accepted.
 #guard verdict scheme params (fun d => (honest params d).map fun m => if d.length = 3 then word 8 0 else m)
-  PROVER device session = none
+  PROVER attesters session = none
 
 -- A late answer: the attester signs a late record, which the verifier rejects.
-#guard verdict scheme params (honest params) PROVER {device with times := [(100, 104), (110, 121), (120, 121)]}
+#guard verdict scheme params (honest params) PROVER {attesters with times := [(100, 104), (110, 121), (120, 121)]}
   session = some [false]
 
 -- A record the prover alters is rejected: the signature is of another record.
 #guard verdict scheme params (fun d => (honest params d).map fun m => if d.length = 5 then m ++ [true] else m)
-  PROVER device session = some [false]
+  PROVER attesters session = some [false]
 
 -- A key the verifier does not trust is rejected.
-#guard verdict scheme {params with trusted := []} (honest params) PROVER device session = some [false]
+#guard verdict scheme {params with trusted := []} (honest params) PROVER attesters session = some [false]
 
 -- A counted wipe whose record carries no start mark is rejected.
-#guard verdict scheme counted (honest counted) PROVER {device with mark := []} session = some [false]
+#guard verdict scheme counted (honest counted) PROVER {attesters with mark := []} session = some [false]
 
 end Toy
 end Constructions.Wipe

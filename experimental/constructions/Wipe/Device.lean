@@ -8,24 +8,24 @@ set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Verity.Accounting Rounds
 
-/-- A server with prior content in Z. `fill z L`: what it holds inside its boundary and what it has
+/-- The prover's hardware, a server with prior content in Z. `fill z L`: what it holds inside its boundary and what it has
     sent out when the fill of the labels L ends, together, in K. `sent κ`: how many bits of κ it has
     sent out. `answer κ h i`: its answer to index i after the indices h. `keep κ c`: what it recovers of
     its prior content after the reads c. -/
-structure Server (Z K : Type) where
+structure Device (Z K : Type) where
   fill : Z → List Message → K
   sent : K → Nat
   answer : K → List Nat → Nat → Message
   keep : K → List Nat → Z
 
-variable {Z K R : Type} (V : Server Z K)
+variable {Z K R : Type} (V : Device Z K)
 
 /-- The attester accepts: every read is answered with its label. -/
-def Server.Accepted (z : Z) (L : List Message) (c : List Nat) : Prop :=
+def Device.Accepted (z : Z) (L : List Message) (c : List Nat) : Prop :=
   ∀ j i, c[j]? = some i → some (V.answer (V.fill z L) (c.take j) i) = L[i]?
 
 /-- The prior content survives the wipe. -/
-def Server.Keeps (z : Z) (L : List Message) (c : List Nat) : Prop := V.keep (V.fill z L) c = z
+def Device.Keeps (z : Z) (L : List Message) (c : List Nat) : Prop := V.keep (V.fill z L) c = z
 
 /-- **Compression.** COUNT over the worlds (z, L), any sequence of distinct pairs of a prior content
     and a table of labels; no assumption. Fix the reads c, a history h, a set T of indices and a list

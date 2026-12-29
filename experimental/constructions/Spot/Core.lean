@@ -5,31 +5,15 @@ import security.Proofs.Protocols.SPOT.Sound
     `two_stage_sound`, with Core's own statements, proved from the theorem for any stages. -/
 set_option autoImplicit false
 namespace Constructions.Spot
-open Verity Verity.Security
+open Verity Verity.Security Common
 variable {A R B Q : Type} {Op : Nat → Type} {Blind : Type} {width : Nat}
 
 section Transport
-variable {U U' X : Type}
-
-theorem hits_map (l : List U) (f : U → U') (event : U' → Prop) :
-    hits (l.map f) event = hits l fun u => event (f u) := by
-  unfold hits
-  rw [List.countP_map]
-  rfl
+variable {U U' : Type}
 
 theorem twice_map (l : List U) (f : U → U') : twice (l.map f) = (twice l).map fun p => (f p.1, f p.2) := by
   unfold twice
   simp [List.flatMap_map, List.map_flatMap, Function.comp_def]
-
-theorem flatMap_single (l : List U) (f : U → U') : (l.flatMap fun u => [f u]) = l.map f := by
-  induction l with
-  | nil => rfl
-  | cons u l ih => simp [ih]
-
-theorem flatMap_empty (l : List U) : (l.flatMap fun _ => ([] : List U')) = [] := by
-  induction l with
-  | nil => rfl
-  | cons u l ih => simp
 
 end Transport
 
@@ -51,8 +35,9 @@ def coreCoins : List (List (A ⊕ R)) := [s.first.map .inl, s.second.map .inr]
 /-- A run of Core's joint experiment as a run of the stages. -/
 def lift (u : (A × R) × Q) : List (A ⊕ R) × Q := ([.inl u.1.1, .inr u.1.2], u.2)
 
-theorem runs_core : runs (coreCoins s) = s.pairs.map fun w => [.inl w.1, .inr w.2] := by
-  simp [runs, coreCoins, SPOT.Table.pairs, List.flatMap_map, List.map_flatMap, Function.comp_def, flatMap_single]
+theorem runs_core : vectors (coreCoins s) = s.pairs.map fun w => [.inl w.1, .inr w.2] := by
+  simp [vectors, coreCoins, SPOT.Table.pairs, List.flatMap_map, List.map_flatMap, Function.comp_def,
+    ← List.map_eq_flatMap]
 
 theorem joint_core (trials : List Q) : joint (coreCoins s) trials = (s.joint trials).map lift := by
   unfold joint extend
@@ -61,8 +46,8 @@ theorem joint_core (trials : List Q) : joint (coreCoins s) trials = (s.joint tri
 
 theorem under_core (trials : List Q) (a : A) :
     extend [.inl a] [s.second.map .inr] trials = (s.under trials a).map lift := by
-  simp [extend, runs, SPOT.Table.under, SPOT.Table.row, List.flatMap_map, List.map_flatMap,
-    Function.comp_def, lift, flatMap_single]
+  simp [extend, vectors, SPOT.Table.under, SPOT.Table.row, List.flatMap_map, List.map_flatMap,
+    Function.comp_def, lift, ← List.map_eq_flatMap]
 
 variable {s assign} {commit : Commitment Blind width} {eval : ∀ {n}, Op n → Bits n → Bool}
   (x : Sampled.Extracted s Q D assign commit eval)
@@ -131,7 +116,7 @@ theorem collide_core (l : List ((A × R) × Q)) (e : Entry D.Gate width) :
   simp only [collide, value_core]
   rfl
 
-theorem mem_runs_core {cs : List (A ⊕ R)} (mem : cs ∈ runs (coreCoins s)) : ∃ a r, cs = [.inl a, .inr r] := by
+theorem mem_runs_core {cs : List (A ⊕ R)} (mem : cs ∈ vectors (coreCoins s)) : ∃ a r, cs = [.inl a, .inr r] := by
   rw [runs_core] at mem
   obtain ⟨w, -, rfl⟩ := List.mem_map.mp mem
   exact ⟨w.1, w.2, rfl⟩
@@ -189,7 +174,9 @@ theorem ported_core (ported : Sampled.Ported s D assign x.ports) :
 theorem slots_core (one : List (Entry D.Gate width)) (two : A → List (Entry D.Gate width)) :
     slots (coreTable (R := R) one two) (coreCoins s) [] = one.map (Prod.mk ([], coreCoins s)) ++
       s.first.flatMap fun a => (two a).map (Prod.mk ([.inl a], [s.second.map .inr])) := by
-  simp [slots, coreCoins, coreTable, List.flatMap_map, flatMap_empty]
+  have closed {U : Type} : ∀ l : List R, (l.flatMap fun _ => ([] : List U)) = [] := fun _ =>
+    List.flatMap_eq_nil_iff.mpr fun _ _ => rfl
+  simp [slots, coreCoins, coreTable, List.flatMap_map, closed]
 
 theorem few_core (trials : List Q) (one : List (Entry D.Gate width)) (two : A → List (Entry D.Gate width)) :
     Few (coreTable (R := R) one two) ((coreExtracted x).value (ofCore s.design)) trials (coreRef x trials)

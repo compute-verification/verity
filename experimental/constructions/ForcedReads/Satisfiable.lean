@@ -7,7 +7,7 @@ import constructions.ForcedReads.Complete
     loads nothing, below the bound, is refused. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 namespace Toy
@@ -46,7 +46,7 @@ def keepers : List (Pass 1 (2^20) 65521) → Device (1*2) 1 (2^20) (2^64) 65521 
   | y :: _ => {keeper with prior := firstWriter y}
 
 def reveals (_ : List (Pass 1 (2^20) 65521)) (x : Oracles (1*2) (2^64) 1 65521) (coin : Nat) : List Nat :=
-  (uniform 1 coin 1).flatMap fun _ => [data 0,salt 0,(x.1 1).val]
+  (baseDigits 1 1 coin).flatMap fun _ => [data 0,salt 0,(x.1 1).val]
 
 def mem2 : Fin (1*2) → Wide := fun σ => if σ = 1 then 9876543210987654321 else 12345678901234567890
 def coinsAt (s0 : Fin (2^20)) (coin : Nat) : Pass 1 (2^20) 65521 := (fun _ => s0,fun _ => HWide (s0,mem2 1),coin)

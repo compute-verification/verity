@@ -1,11 +1,13 @@
 import constructions.PoUB.Protocol
+import constructions.Common.Commit
+import constructions.Common.Count
 import security.Proofs.Protocols.Strategy
 
 /-! The honest prover on Core's execution, and accepted and rejected runs by evaluation at toy
     parameters. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity Rounds Rounds.Execution
+open Verity Rounds Rounds.Execution Common
 
 /-- The attester's coins by their number. The honest program is absent: the prover is a `Strategy`. -/
 def coins (ω : Nat → Nat) (_ : Nat) : Provider Ask Id := fun
@@ -14,7 +16,7 @@ def coins (ω : Nat → Nat) (_ : Nat) : Provider Ask Id := fun
 
 /-- The verdict of a prover's run under the given coins. -/
 def verdict (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
-  ((σ.play "prover" (coins ω) (graph S D "prover" "attester" "verifier") (fun _ => some [])).run []).1 ()
+  outcome σ "prover" (coins ω) [] (graph S D "prover" "attester" "verifier")
 
 /-- What the honest prover holds: each unit's data and its path to the store's root, how it commits a
     pass's receipts and opens one, and the number of passes it makes in a window. -/
@@ -52,31 +54,27 @@ def honestReply (S : Scheme) (D : Params) (P : Holder) (ms : List (List Nat)) : 
 
 /-- The honest prover, answering from the messages of its latest turn. -/
 def honest (S : Scheme) (D : Params) (P : Holder) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honestReply S D P (decs S xs.tail)).map (enc (widthAt S xs.tail.length))
+  fun d => d.getLast?.bind fun xs => (honestReply S D P (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))
 
 namespace Toy
 
-def mix (a b : Nat) : Nat := (a * 2654435761 + b * 40503 + 12345) % 65521
+/-- The toy hash cut to 16 bits, a place of `pack`. -/
+def mix16 (xs : List Nat) : Nat := Toy.mix xs % 65536
 
 /-- A commitment that is the committed sequence itself, 16 bits a place: it opens to one value only. -/
 def pack (xs : List Nat) : Nat := xs.foldr (fun x n => n * 65536 + x % 65536) 0
 def at_ (root i : Nat) : Nat := (root / 65536 ^ i) % 65536
 
-/-- The positions a coin draws: every receipt when there are no more than the samples, else one base-U
-    digit of the coin for each sample. -/
-def digits (coin U s : Nat) : List Nat :=
-  if U ≤ s then List.range U else (List.range s).map fun j => (coin / U ^ j) % U
-
 /-- Toy primitives: 64-bit words, a 16-bit closing coin, the attester's tag a sum of the log. -/
 def scheme : Scheme where
-  seed c i prev := mix (mix c i) prev
-  sketch seed data := mix seed data
-  receipt seed g σ := mix (mix seed g) σ
+  seed c i prev := mix16 [c,i,prev]
+  sketch seed data := mix16 [seed,data]
+  receipt seed g σ := mix16 [seed,g,σ]
   inStore root g data _ := at_ root g == data
   inPass _ root p y _ := at_ root p == y
-  sample := digits
-  close log := (log.flatten.foldl mix 7)
-  closes log tag := (log.flatten.foldl mix 7) == tag
+  sample coin U s := if U ≤ s then List.range U else baseDigits U s coin
+  close log := mix16 log.flatten
+  closes log tag := mix16 log.flatten == tag
   width := 64
   coinWidth := 16
 
@@ -87,20 +85,18 @@ def session : Params := ⟨2,2,2,64,fun _ _ => [0,1,2,3],pack units,99⟩
 
 def holder : Holder := ⟨fun g => units.getD g 0,fun _ => 0,pack,fun _ _ => 0,2⟩
 
-def coin (i : Nat) : Nat := 7919 * (i + 1) + 13
-
 -- An honest run is accepted: eight receipts a window, two opened.
-#guard verdict scheme session (honest scheme session holder) coin = some [true]
+#guard verdict scheme session (honest scheme session holder) Toy.coin = some [true]
 
 -- A prover that holds other data for unit 2 is rejected at the coins that sample it.
 #guard verdict scheme session (honest scheme session {holder with unit := fun g => if g = 2 then 5 else holder.unit g})
-  coin = some [false]
+  Toy.coin = some [false]
 
 -- A prover that sends one pass's root in a window is rejected: the window needs two.
-#guard verdict scheme session (honest scheme session {holder with passes := 1}) coin = some [false]
+#guard verdict scheme session (honest scheme session {holder with passes := 1}) Toy.coin = some [false]
 
 -- A prover that sends nothing at its first turn aborts the run.
-#guard verdict scheme session (fun _ => none) coin = none
+#guard verdict scheme session (fun _ => none) Toy.coin = none
 
 end Toy
 end Constructions.PoUB
