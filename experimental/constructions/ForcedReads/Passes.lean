@@ -44,8 +44,8 @@ theorem somePass_snoc {A Y : Type} (bad : List Y → A → Y → Bool) (a : A) (
     most c of the (memory, pass) pairs, then it holds in some pass on at most P·#passes^(P−1)·c of the
     runs of P passes: a share at most P times the one pass's. A COUNT over executions; no assumption. -/
 theorem passes_count {A Y : Type} (as : List A) (ys : List Y) (bad : List Y → A → Y → Bool) (c : Nat) : ∀ P : Nat,
-    (∀ h, h.length < P → (as.flatMap fun a => ys.map (Prod.mk a)).countP (fun w => bad h w.1 w.2) ≤ c) →
-    (as.flatMap fun a => (seqs ys P).map (Prod.mk a)).countP (fun w => somePass bad w.1 w.2) ≤
+    (∀ h, h.length < P → (product as ys).countP (fun w => bad h w.1 w.2) ≤ c) →
+    (product as (seqs ys P)).countP (fun w => somePass bad w.1 w.2) ≤
       P * (ys.length^(P-1) * c)
   | 0, _ => by
     rw [List.countP_eq_zero.mpr fun w m => by
@@ -58,15 +58,15 @@ theorem passes_count {A Y : Type} (as : List A) (ys : List Y) (bad : List Y → 
   | P+1, each => by
     have ih := passes_count as ys bad c P fun h lt => each h (by omega)
     let T : List (A × List Y × Y) := as.flatMap fun a => (seqs ys P).flatMap fun l => ys.map fun y => (a,l,y)
-    have shape : (as.flatMap fun a => (seqs ys (P+1)).map (Prod.mk a)).countP (fun w => somePass bad w.1 w.2) =
+    have shape : (product as (seqs ys (P+1))).countP (fun w => somePass bad w.1 w.2) =
         T.countP fun t => somePass bad t.1 (t.2.1 ++ [t.2.2]) := by
-      rw [List.countP_flatMap,List.countP_flatMap]
+      rw [product,List.countP_flatMap,List.countP_flatMap]
       refine congrArg List.sum (List.map_congr_left fun a _ => ?_)
       simp only [Function.comp_apply]
       rw [List.countP_map,count_seqs_concat]
       simp only [List.countP_flatMap,List.countP_map,Function.comp_def]
     have first : T.countP (fun t => somePass bad t.1 t.2.1) =
-        (as.flatMap fun a => (seqs ys P).map (Prod.mk a)).countP (fun w => somePass bad w.1 w.2) * ys.length :=
+        (product as (seqs ys P)).countP (fun w => somePass bad w.1 w.2) * ys.length :=
       count_scale _ _ _ _ _ (fun a => by
         rw [List.countP_map,count_product (fun (l : List Y) (y : Y) => (a,l,y)) (fun t => somePass bad t.1 t.2.1)
           (fun l => somePass bad a l) (fun _ => true) ys (fun _ _ => by simp) (seqs ys P)]
@@ -76,15 +76,15 @@ theorem passes_count {A Y : Type} (as : List A) (ys : List Y) (bad : List Y → 
         count_swap (fun a l => ys.map fun y => (a,l,y)) _ as,← length_seqs ys P]
       refine count_flatMap _ _ _ _ fun l m => Nat.le_trans (Nat.le_of_eq ?_) (each l (by rw [((mem_seqs ys).mp m).1]; omega))
       have : (as.flatMap fun a => ys.map fun y => (a,l,y)) =
-          (as.flatMap fun a => ys.map (Prod.mk a)).map fun w => (w.1,l,w.2) := by
-        simp only [List.map_flatMap,List.map_map,Function.comp_def]
+          (product as ys).map fun w => (w.1,l,w.2) := by
+        simp only [product,List.map_flatMap,List.map_map,Function.comp_def]
       rw [this,List.countP_map]; rfl
     rw [shape]
     refine Nat.le_trans (List.countP_mono_left (q := fun t => somePass bad t.1 t.2.1 || bad t.2.1 t.1 t.2.2)
       fun t _ h => by simpa [somePass_snoc] using h) (Nat.le_trans (count_or _ _ _) ?_)
     rw [first]
     rcases P with _ | P
-    · have z : (as.flatMap fun a => (seqs ys 0).map (Prod.mk a)).countP (fun w => somePass bad w.1 w.2) = 0 :=
+    · have z : (product as (seqs ys 0)).countP (fun w => somePass bad w.1 w.2) = 0 :=
         Nat.le_zero.mp (by simpa using ih)
       rw [z]; simpa using second
     · have e : ys.length^P * ys.length = ys.length^(P+1) := (Nat.pow_succ ..).symm
@@ -99,7 +99,7 @@ abbrev Pass (R Z D : Nat) := (Fin R → Fin Z) × (Fin R → Fin D) × Nat
 
 /-- Every pass: seeds among Z, digests among D, the sample coin below `coins`. -/
 def passes (R Z D coins : Nat) : List (Pass R Z D) :=
-  (tables R Z).flatMap fun z => ((tables R D).flatMap fun v => (List.range coins).map (Prod.mk v)).map (Prod.mk z)
+  product (tables R Z) (product (tables R D) (List.range coins))
 
 /-- A seed of the pass is the seed of a read of an earlier pass. -/
 def reused {R Z D : Nat} (h : List (Pass R Z D)) (y : Pass R Z D) : Bool :=

@@ -77,7 +77,7 @@ theorem listed (family : List (Fin n → Fin q)) (unique : family.Nodup)
     (everyRead family).countP (fun t => (cand (held t.1) t.2).contains (t.1 t.2)) ≤
       (n-(e+1)) * family.length + (e+1) * (N * m^n * (n*q+1)^e) := by
   match family, m with
-  | [], _ => simp [everyRead]
+  | [], _ => simp [everyRead,product]
   | _ :: _, 0 =>
     have none : ∀ k i, cand k i = [] := fun k i => List.length_eq_zero_iff.mp (Nat.le_zero.mp (short k i))
     simp [none]
@@ -205,10 +205,10 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
     (ask : Fin N → Fin n → List (Fin q) → Fin n × Fin q) (out : Fin N → Fin n → List (Fin q) → Fin q)
     (d : Fin n → Fin q) (rests : List (Fin n → Fin q → Fin q))
     (hidden : (Fin n → Fin q → Fin q) → Fin n → Fin q) (t e : Nat) :
-    ((everyRead family).flatMap fun u => rests.map (Prod.mk u)).countP (fun x => out (held x.1.1) x.1.2
+    (product (everyRead family) rests).countP (fun x => out (held x.1.1) x.1.2
         (adaptive (ask (held x.1.1) x.1.2) (trueInverse d x.2 (hidden x.2) x.1.1) t) == x.1.1 x.1.2) ≤
       rests.length * ((n-(e+1)) * family.length + (e+1) * (N * (2^t)^n * (n*q+1)^e)) +
-      ((everyRead family).flatMap fun u => rests.map (Prod.mk u)).countP (fun x =>
+      (product (everyRead family) rests).countP (fun x =>
         finds d x.2 (hidden x.2) x.1.1 (ask (held x.1.1) x.1.2) t) := by
   refine Nat.le_trans (List.countP_mono_left (p := _) (q := fun x =>
     (out (held x.1.1) x.1.2 (adaptive (ask (held x.1.1) x.1.2) (offEncoding d x.2 x.1.1) t) == x.1.1 x.1.2) ||
@@ -236,7 +236,7 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
 def Search (family : List (Fin n → Fin q)) (held : (Fin n → Fin q) → Fin N)
     (ask : Fin N → Fin n → List (Fin q) → Fin n × Fin q) (d : Fin n → Fin q)
     (rests : List (Fin n → Fin q → Fin q)) (hidden : (Fin n → Fin q → Fin q) → Fin n → Fin q) (t found : Nat) : Prop :=
-  ((everyRead family).flatMap fun u => rests.map (Prod.mk u)).countP (fun x =>
+  (product (everyRead family) rests).countP (fun x =>
     finds d x.2 (hidden x.2) x.1.1 (ask (held x.1.1) x.1.2) t) ≤ found
 
 /-! `Search` at a point, by evaluation: one key, four words, every permutation of them, the data 2, and
@@ -258,7 +258,7 @@ theorem search4 (t : Fin 4) :
     Search family4 (fun _ => (0 : Fin 1)) ask4 d4 perms4 hidden4 t.val ([0,18,32,44].getD t.val 0) ∧
       [0,18,32,44].getD t.val 0 * (4 - t.val) ≤ t.val * (4 * 24) := by
   unfold Search; revert t; decide +kernel
-#guard ((everyRead family4).flatMap fun u => perms4.map (Prod.mk u)).countP (fun x =>
+#guard (product (everyRead family4) perms4).countP (fun x =>
   finds d4 x.2 (hidden4 x.2) x.1.1 (ask4 0 x.1.2) 1) == 18
 
 end Toy

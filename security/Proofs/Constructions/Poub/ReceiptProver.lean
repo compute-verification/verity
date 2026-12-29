@@ -4,9 +4,10 @@ import Proofs.Constructions.Poub.Sound
 /-!
 # PoUB, one prover across the challenges
 
-A `Prover`'s roots are a function of the seed message, and its openings of the seed and the closing coins. So every window of
-an accepted case is the same at every value of the closing coins (`liveRun`), and `sampling_graph`, `credited_graph` are
-`sampling`, `credited_bound` without that premise. It rests on the graph's order, not the deployed session's.
+A `ReceiptProver`'s roots are a function of the seed message, and its openings of the seed and the closing coins. So every
+window of an accepted case is the same at every value of the closing coins (`liveRun`), and `sampling_graph`,
+`credited_graph` are `sampling`, `credited_bound` without that premise. It rests on the graph's order, not the deployed
+session's.
 -/
 
 set_option autoImplicit false
@@ -18,13 +19,13 @@ open _root_.Poub _root_.Poub.Session Properties.Poub ResourceAccounting.Remote.S
   ResourceAccounting.SecurityProofs.Remote.RawSample
 
 /-- **One prover.** `roots` is its receipt on a seed, `openings` its opening on a seed and the closing coins. Not Core's
-`Strategy`: these are the two replies of one that the case reads (`Prover.ofStrategy`). -/
-structure Prover where
+`Strategy`: these are the two replies that the case reads. -/
+structure ReceiptProver where
   roots : Message → Option Message
   openings : Message → Message → Option Message
 
 /-- **The case of a prover** at a seed and coins: its messages, decoded, under the attester's measurement `z`. -/
-def Prover.caseOf (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
+def ReceiptProver.caseOf (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seed coins : Message) : P2Protocol.Evidence :=
   evidenceOf p c ((B.challenges seed).getD []) ((B.roots ((σ.roots seed).getD [])).getD []) ((B.coins coins).getD [])
     ((B.openings ((σ.openings seed coins).getD [])).getD []) z
@@ -180,18 +181,18 @@ theorem replay_fold {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2P
     exact ⟨_, rfl⟩
 
 /-- A prover's log is the part before any close, then the closes and openings. -/
-theorem caseOf_ops (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
+theorem caseOf_ops (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seed coins : Message) : ∃ aud, (∀ op ∈ aud, Audit op) ∧ (σ.caseOf B p c z seed coins).log.toList.map (·.op) =
       (prefixLines ((B.challenges seed).getD []) ((B.roots ((σ.roots seed).getD [])).getD []) z).map (·.op) ++ aud := by
   refine ⟨((List.range P2Session.SESSION.windows).flatMap (auditLines ((B.coins coins).getD [])
     ((B.openings ((σ.openings seed coins).getD [])).getD []) z)).map (·.op), ?_,
-    by simp only [Prover.caseOf, evidenceOf, logOf, List.toList_toArray, List.map_append]⟩
+    by simp only [ReceiptProver.caseOf, evidenceOf, logOf, List.toList_toArray, List.map_append]⟩
   intro op hop
   simp only [List.mem_map, List.mem_flatMap, auditLines, closeLine, openLine, eventLine, line, List.mem_cons, List.not_mem_nil, or_false] at hop
   obtain ⟨l, ⟨t, -, rfl | rfl⟩, rfl⟩ := hop <;> trivial
 
 /-- **Every window of a prover's accepted case is fixed by the seed**, at every value of the closing coins. -/
-theorem window_fixed (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
+theorem window_fixed (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seed : Message) {coins coins' : Message} {s s' : State}
     (hs : P2Protocol.replay p c (σ.caseOf B p c z seed coins) = .ok s)
     (hs' : P2Protocol.replay p c (σ.caseOf B p c z seed coins') = .ok s') (t : Nat) :
@@ -218,47 +219,47 @@ theorem window_fixed (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P
 
 variable {κ : ℕ} {X : Type}
 
-/-- A prover's strategy as `sampling` reads one: its case at the seed the other coins give and the coins the closing
+/-- A prover's evidence as `sampling` reads it: its case at the seed the other coins give and the coins the closing
 coins encode. -/
-def Prover.strategy (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
-    (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) : Strategy κ X :=
+def ReceiptProver.evidence (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
+    (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) : EvidenceOf κ X :=
   fun ω => σ.caseOf B p c z (seedOf ω.1) (coinMsg ω.2)
 
 /-- **`LiveRun`, proved of every prover on the graph.** -/
-theorem liveRun (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
+theorem liveRun (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) (blocks : Nat → ByteArray) :
-    LiveRun p c blocks (σ.strategy B p c z seedOf coinMsg) := by
+    LiveRun p c blocks (σ.evidence B p c z seedOf coinMsg) := by
   intro t ω ω' h1 _ _ _ s s' hs hs'
-  simp only [Prover.strategy, h1] at hs
+  simp only [ReceiptProver.evidence, h1] at hs
   exact window_fixed σ B p c z _ hs hs' t
 
 /-- **The sampling bound for every prover on the graph**: accepted, with no break and more wrong receipts than the pooled bound
 at `δ`, with probability at most `δ` plus the binding term. -/
-theorem sampling_graph [Fintype X] (σ : Prover) (B : Boundary) {p : P2Protocol.Params} {c : P2Protocol.Commitment}
+theorem sampling_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Protocol.Params} {c : P2Protocol.Commitment}
     (z : Measurement) (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) {blocks : Nat → ByteArray}
     {Ch : SampleCoins 6 κ X → Closes} (hs : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded (σ.strategy B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt)
+    (decoded : ∀ ω, Decoded (σ.evidence B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt)
     {δ : ℝ} (hδ : 0 ≤ δ) :
-    Pouw.pr (fun ω => (Accepted p c blocks (σ.strategy B p c z seedOf coinMsg ω) ∧
-        ¬ CloseBreak p c (Ch ω) (σ.strategy B p c z seedOf coinMsg ω)) ∧
-        (run p c blocks (σ.strategy B p c z seedOf coinMsg)).pooled δ ω <
-          (run p c blocks (σ.strategy B p c z seedOf coinMsg)).incorrect ω) ≤
-      δ + ((receipts p c (σ.strategy B p c z seedOf coinMsg)).binding
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg)))).toReal :=
+    Claims.Pr (fun ω => (Accepted p c blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
+        ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω)) ∧
+        (run p c blocks (σ.evidence B p c z seedOf coinMsg)).pooled δ ω <
+          (run p c blocks (σ.evidence B p c z seedOf coinMsg)).incorrect ω) ≤
+      δ + ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal :=
   sampling hs (liveRun σ B p c z seedOf coinMsg blocks) decoded faithful hδ
 
 /-- **The credited bytes for every prover on the graph**: at most 8,224 for each correct receipt, but for `2^-40` plus the
 binding term. `credited_bound` with `LiveRun` discharged. -/
-theorem credited_graph [Fintype X] (σ : Prover) (B : Boundary) {p : P2Protocol.Params} {c : P2Protocol.Commitment}
+theorem credited_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Protocol.Params} {c : P2Protocol.Commitment}
     (z : Measurement) (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) {blocks : Nat → ByteArray}
     {Ch : SampleCoins 6 κ X → Closes} (hs : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded (σ.strategy B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt) :
-    Pouw.pr (fun ω => ¬ StoreBreak c.held.reg blocks (σ.strategy B p c z seedOf coinMsg ω) ∧
-      ¬ CloseBreak p c (Ch ω) (σ.strategy B p c z seedOf coinMsg ω) ∧
-      ∃ out prof, verify p c (σ.strategy B p c z seedOf coinMsg ω) = .accept out prof ∧
-        P2.UNIT_BYTES * ∑ t, (run p c blocks (σ.strategy B p c z seedOf coinMsg)).good t ω < out.qBytes) ≤
-      1 / 2 ^ 40 + ((receipts p c (σ.strategy B p c z seedOf coinMsg)).binding
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg)))).toReal :=
+    (decoded : ∀ ω, Decoded (σ.evidence B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt) :
+    Claims.Pr (fun ω => ¬ StoreBreak c.held.reg blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
+      ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω) ∧
+      ∃ out prof, verify p c (σ.evidence B p c z seedOf coinMsg ω) = .accept out prof ∧
+        P2.UNIT_BYTES * ∑ t, (run p c blocks (σ.evidence B p c z seedOf coinMsg)).good t ω < out.qBytes) ≤
+      1 / 2 ^ 40 + ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal :=
   credited_bound hs (liveRun σ B p c z seedOf coinMsg blocks) decoded faithful
 
 end Verity.Constructions.Poub.InGraph

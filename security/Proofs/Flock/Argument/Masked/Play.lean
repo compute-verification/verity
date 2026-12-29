@@ -1,6 +1,6 @@
 import Proofs.Flock.Argument.Masked.Headline
 import Proofs.Flock.Argument.Masked.Accepts
-import Proofs.Flock.Argument.Play
+import Proofs.Flock.Argument.Complete.Play
 
 /-!
 # Masked Flock on Core's execution
@@ -77,14 +77,19 @@ noncomputable def honestArgsZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _r
   | .ok y => y
   | .error _ => none
 
+/-- `honestArgsZk` sends what `honestReplyZkR` replies at the turn whose position is the number of messages. -/
+theorem honestArgsZk_reply (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
+    (r : Rounds.Round Ask) (xs : List Message) :
+    honestReplyZkR H s t w ρ xs.length r xs = .ok (honestArgsZk H s t w ρ xs) := by
+  unfold honestArgsZk honestReplyZkR
+  split_ifs <;> rfl
+
 /-- The numbered masked run against the honest prover read from its arguments is the run against `honestReplyZkR`. -/
 theorem runAt_honestZk (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ : ByteArray × FlockComplete.TapeZk)
     (first : Message) (ω : Live s) :
     runAtWith Verity.Flock.Masked.ops s first (numbered (honestArgsZk H s t w ρ)) ω =
       runAtWith Verity.Flock.Masked.ops s first (honestReplyZkR H s t w ρ) ω :=
-  runAtWith_args _ s first ω fun r xs => by
-    unfold honestArgsZk honestReplyZkR
-    split_ifs <;> rfl
+  runAtWith_args _ s first ω (honestArgsZk_reply H w ρ)
 
 /-- Completeness of masked Flock on Core's execution, within `δZk t` over the live coins, on every witness that
 satisfies the statement and at every tape. -/
@@ -98,16 +103,7 @@ theorem complete_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} 
             (playAtWith Verity.Flock.Masked.ops s first
               (Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) ω).1 () = some [true]) := by
   obtain ⟨t, hs, hC⟩ := complete_of_masked_fitted h hT hc hV
-  refine ⟨t, hs, fun first hfirst w hw ρ => ?_⟩
-  have run := hC first hfirst w hw ρ
-  have event : ∀ ω : Live s, (playAtWith Verity.Flock.Masked.ops s first
-      (Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) ω).1 () = some [true] ↔
-      acceptsWith Verity.Flock.Masked.ops s (honestReplyZkR sha512 s t w ρ) first ω := fun ω => by
-    rw [playAtWith_accepted]
-    unfold acceptsWith
-    rw [runAt_honestZk]
-  simp only [event]
-  exact run
+  exact ⟨t, hs, fun first hfirst => (hC first hfirst).play (honestArgsZk_reply sha512)⟩
 
 end Complete
 

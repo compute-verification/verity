@@ -100,26 +100,16 @@ def VerifiedZ (s : Setting) (t : Stmt) (o : LiveOut s.spec.mPts) : Prop :=
 
 /-- If Core's run of the masked protocol is accepted, `Zk.verify` accepts the outcome of the prover's play of the live
 table at the run's coins. -/
-theorem accepted_verifiedZ {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : Stmt}
+theorem accepted_verifiedZ {t : Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (dg : ByteArray → ByteArray)
     (w : Wire s.spec.mPts) (hread : RecordReads dg s w) (hp : s.schedule.points = 2)
     (hw : s.schedule.mPts = s.spec.mPts) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s)
     (hacc : Accepted s (runAtWith Verity.Flock.Masked.ops s first prover ω)) :
     VerifiedZ s t (Draws.out _ _ (draws dg prover s w first) ω) := by
-  obtain ⟨hh, messages, arrived, ok, hout⟩ := acceptsWith_out dg w Verity.Flock.Masked.ops hp hw hacc
-  obtain ⟨t', m, text, hsu', whole, written, hv⟩ := decisionIsZkVerify h messages ok
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hsu'.symm.trans hsu))).2
-  obtain ⟨-, sess, schs, hsess, -⟩ := zk_verify_ok _ _ _ _ hv
-  have hlen := turns_length (s := s)
-  have hplace : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
-    simp [Schedule.place, rounds]
-    omega
-  rw [hplace, bytesOf_get arrived whole (by omega) (by omega),
-    show 5 + 2 * (rounds s).length + 1 = 6 + 2 * (rounds s).length by omega,
-    bytesOf_get arrived whole (by omega) (by omega)] at written hv
-  rw [hout]
-  exact ⟨text, sess, hsess, hread _ messages m _ text sess arrived whole written hsess, hv⟩
+  obtain ⟨text, hv, holds⟩ := accepted_record dg w Verity.Flock.Masked.ops hp hw hread hacc
+  have hv := masked_verify hsu hv
+  obtain ⟨-, sess, -, hsess, -⟩ := zk_verify_ok _ _ _ _ hv
+  exact ⟨text, sess, hsess, holds sess hsess, hv⟩
 
 /-- The masked table at one sample and registration, as the deployed `--zk` chain indexes its tables. -/
 noncomputable abbrev tabOne : Finset (Fin 0) → Unit → TabZK 𝔽 s.spec.mPts := fun _ _ => y.table
@@ -232,20 +222,10 @@ noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample
     (hplan : Plan.PlanAgreesZ s y.table) (first : Message) :
     Simulates (runAtWith Verity.Flock.Masked.ops s first) (Accepted s) (maskedTable execArith hs512 y.table)
       (fun outs => (outs.getD 0 dfltOutZC).accepted = true) (openings hs512 y.table) :=
-  have hset := settingWith_ok Verity.Flock.Masked.ops h
   have hspec := (masked_setupHidden hT hc hsu).2.1
-  have hp : s.schedule.points = 2 := by
-    obtain ⟨-, -, -, -, -, -, -, hpts, -, -⟩ := hset
-    rw [hpts, hspec]
-    rfl
-  have hmw : s.schedule.mPts = s.spec.mPts := by
-    obtain ⟨-, -, -, -, -, -, -, -, hmw, -⟩ := hset
-    exact hmw
+  have hp := settingWith_points Verity.Flock.Masked.ops h hspec
   have htab : s.spec.tables = #[s.profile.files.tags.table] := by
-    obtain ⟨hst, -, -⟩ := masked_setupHidden hT hc hsu
-    rw [hspec]
-    show #[t.tags.table] = _
-    rw [HiddenExec.setupHidden_tags hst]
+    rw [hspec, setupHidden_tables (masked_setupHidden hT hc hsu).1]
     rfl
   let G := maskedReps y hplan
   Simulates.sendCongr (M := Fin 1 → Cap Dig) (k := fun caps => .coin (Fin 2 → Fin s.spec.mPts → 𝔽) fun pts =>
@@ -254,9 +234,9 @@ noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample
     (fun caps => (maskedTable_send y hplan caps).symm)
     (rd := fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC))
     (G.simulates Verity.Flock.Masked.ops s.spec.dg (decM y) first
-      (fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC)) (fun _ => none) hp hmw
+      (fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC)) (fun _ => none) hp.1 hp.2
       (fun cap cap' pend => op₀Z_none y (cap 0) (cap' 0) pend)
-      (fun P ω hacc => accepted_verifiedZ h hsu s.spec.dg (recordWire s.spec.mPts) (recordReads hgood htab) hp hmw
+      (fun P ω hacc => accepted_verifiedZ hsu s.spec.dg (recordWire s.spec.mPts) (recordReads hgood htab) hp.1 hp.2
         P first ω hacc)
       (decodesZ y hplan hT hc hsu hy))
 

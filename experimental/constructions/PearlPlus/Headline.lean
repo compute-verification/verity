@@ -105,11 +105,11 @@ theorem headline (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap :
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
       Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η)
     (small : ∀ x, num x ≤ den → miss den (num x) t x ≤ cap) :
-    hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
+    hits (product C1 sources)
         (fun ω => verdict S saltBits sampleBits σ d ω.1 ω.2 = some [true] ∧
           Short S σ d sources num den ω.1 ω.2) * den ^ t ≤
       C1.length * (cap * sources.length + η * den ^ t) := by
-  rw [hits.rows, ← sum_const, Nat.mul_comm, ← sum_mul]
+  rw [product, hits.rows, ← sum_const, Nat.mul_comm, ← sum_mul]
   refine sum_le _ fun c1 mem => ?_
   rw [Nat.mul_comm]
   cases e1 : σ [[c1]] with
