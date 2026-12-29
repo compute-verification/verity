@@ -804,6 +804,15 @@ theorem head_extract {γ : Type} [Inhabited γ] (a : Array γ) (h : 0 < a.size) 
   · simp at h
   · simp [getElem!_def]
 
+/-- The verifier's opening from level 0's lane rounds to its final check: level 0's rise, then every level above. -/
+def openingLevels (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (cap : Array ByteArray)
+    (p : LigeritoProof) (lanes : Lanes) : LM (Array (Array F256)) := do
+  nextLevel p p.recursiveCaps[0]! (remaining sch 0) 0
+  let r ← queries ms p (lvl sch 0) cap p.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
+    (foldedLanes hide (lvl sch 0)) lanes.1
+  batch p (withHidden hide (lvl sch 0) p.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
+  steps (levelRound ms sch p) (sch.levels.size - 1) #[]
+
 /-- **The opening from level 0's front**: level 0's rise, the levels below the last and the last, for any start whose
 lane rounds left the coins `lanes`; the proof the prover returns carries what it sent (`Ahead`). -/
 theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
@@ -813,12 +822,8 @@ theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _ro
     (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
     (hM0 : LevelOpens ms cm.cap cm (lvl sch 0) (2 ^ (lvl sch 0).lanes + extraLanes hide))
     (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
-    P.initialCap = cm.cap ∧ ∃ K' levels st', Ahead P (s', K') ∧ Paired (do
-      nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
-      let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-        (foldedLanes hide (lvl sch 0)) lanes.1
-      batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-      steps (levelRound ms sch P) (sch.levels.size - 1) #[]) P (s, (#[], #[])) st levels (s', K') st' := by
+    P.initialCap = cm.cap ∧ ∃ K' levels st', Ahead P (s', K') ∧
+      Paired (openingLevels hide ms sch cm.cap P lanes) P (s, (#[], #[])) st levels (s', K') st' := by
   unfold openFrom at h
   obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok h
   clear h
@@ -967,17 +972,13 @@ def openingPre (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock
     (p : LigeritoProof) : LM (Lanes × Array (Array F256)) := do
   firstSample p sch.n
   let lanes ← steps (fun j => laneRound hide p (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))
-  nextLevel p p.recursiveCaps[0]! (remaining sch 0) 0
-  let r ← queries ms p (lvl sch 0) cap p.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-    (foldedLanes hide (lvl sch 0)) lanes.1
-  batch p (withHidden hide (lvl sch 0) p.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-  let levels ← steps (levelRound ms sch p) (sch.levels.size - 1) #[]
+  let levels ← openingLevels hide ms sch cap p lanes
   pure (lanes, levels)
 
 theorem body_eq (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128)
     (cap : Array ByteArray) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
     openingBody hide ms sch T cap p basisAt = openingPre hide ms sch cap p >>= fun x => settle sch T p basisAt x.1 x.2 := by
-  simp only [openingBody, openingPre, bind_assoc, pure_bind]
+  simp only [openingBody, openingPre, openingLevels, bind_assoc, pure_bind]
 
 /-- The verifier's opening up to its final check, from its start. -/
 def openingTo (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128)
@@ -998,9 +999,11 @@ theorem first_kept (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.F
     st₁.oods.toList <+: r.1.2.oods.toList := by
   unfold openingPre at h
   rw [StateT.run_bind, bind_run h₁] at h
-  refine ((keeps_steps _ (fun _ _ => keeps_laneRound p _ _ _) _ _).bind fun _ => (keeps_nextLevel p _ _ _).bind fun _ =>
-    (keeps_queries p _ _ _ _ _ _ _).bind fun _ => (keeps_batch p _ _ _ _).bind fun _ =>
-    (keeps_steps _ (fun _ _ => keeps_levelRound p _ _ _ _) _ _).bind fun _ => keeps_pure _) st₁ u₁ r h
+  have levels : ∀ lanes, Keeps (openingLevels hide ms sch cap p lanes) := fun _ =>
+    (keeps_nextLevel p _ _ _).bind fun _ => (keeps_queries p _ _ _ _ _ _ _).bind fun _ =>
+      (keeps_batch p _ _ _ _).bind fun _ => keeps_steps _ (fun _ _ => keeps_levelRound p _ _ _ _) _ _
+  exact ((keeps_steps _ (fun _ _ => keeps_laneRound p _ _ _) _ _).bind fun lanes => (levels lanes).bind fun _ =>
+    keeps_pure _) st₁ u₁ r h
 
 /-- **The verifier's opening, run on what the honest prover sent from any start of level 0.** The start sent the
 statement and the cap (`hhead`), and its first sample (`hfirst`) and lane rounds (`hlanes`) pair with the verifier's;
@@ -1031,17 +1034,8 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
         Mirrors (opening hide ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
   obtain ⟨hcap, K', levels, stF, ha, hp⟩ := openFrom_paired ch hide ms sch salts cm f st₀ lanes hrun hL hr hr' hopens hM0
     hyr
-  have hrest := Paired.bind (g := fun lanes => (do
-    nextLevel P P.recursiveCaps[0]! (remaining sch 0) 0
-    let r ← queries ms P (lvl sch 0) cm.cap P.initialProof (2 ^ (lvl sch 0).lanes + extraLanes hide)
-      (foldedLanes hide (lvl sch 0)) lanes.1
-    batch P (withHidden hide (lvl sch 0) P.initialProof lanes.2 r.1 r.2) (sch.n - sch.k0) 0 r.1
-    let levels ← steps (levelRound ms sch P) (sch.levels.size - 1) #[]
-    pure (lanes, levels))) hlanes (by
-      have H' := hp.bind (g := fun levels => (Pure.pure (lanes, levels) : LM (Lanes × Array (Array F256))))
-        (Paired.pure _ _ _)
-      simp only [bind_assoc] at H'
-      exact H')
+  have hrest := Paired.bind (g := fun lanes => openingLevels hide ms sch cm.cap P lanes >>= fun levels => pure (lanes, levels))
+    hlanes (hp.bind (g := fun levels => (Pure.pure (lanes, levels) : LM (Lanes × Array (Array F256)))) (Paired.pure _ _ _))
   have hpre : Paired (openingPre hide ms sch cm.cap P) P (sa, (#[], #[])) (openingInit T) (lanes, levels) (s', K') stF :=
     hfirst.bind hrest
   have hm := hpre.mirrors ha hempty
