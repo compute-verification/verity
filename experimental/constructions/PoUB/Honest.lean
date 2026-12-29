@@ -54,7 +54,7 @@ def honestReply (S : Scheme) (D : Params) (P : Holder) (ms : List (List Nat)) : 
 
 /-- The honest prover, answering from the messages of its latest turn. -/
 def honest (S : Scheme) (D : Params) (P : Holder) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (honestReply S D P (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))
+  answering (widthAt S) (honestReply S D P)
 
 namespace Toy
 

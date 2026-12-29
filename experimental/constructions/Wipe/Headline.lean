@@ -170,9 +170,6 @@ structure Scheme.Shaped (S : Scheme) (P : Params) (secrets coins : List Message)
   width : ∀ secret ∈ secrets, ∀ i, (S.label secret i).length = P.bits
   inside : ∀ c ∈ coins, ∀ j < P.reads, S.index c P.labels j < min P.labels (2^64)
 
-theorem length_pairs {A B : Type} (xs : List A) (ys : List B) : (product xs ys).length = xs.length * ys.length :=
-  length_product Prod.mk ys xs
-
 theorem hits_turned {A B : Type} (xs : List A) (ys : List B) (E : A → B → Prop) :
     hits (product xs ys) (fun w => E w.1 w.2) = hits (product ys xs) (fun w => E w.2 w.1) :=
   (hits.rows xs ys fun w => E w.1 w.2).trans (hits.columns ys xs fun w => E w.2 w.1).symm
@@ -294,7 +291,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     rw [turned]
     refine Nat.le_trans same (Nat.le_of_eq ?_)
     rw [← flat]
-    simp only [length_pairs]; ac_rfl
+    simp only [product_size]; ac_rfl
   rcases coins with _ | ⟨r0,coins⟩
   · rw [hits.zero _ fun w m _ => by simp [product] at m,Nat.zero_mul]; exact Nat.zero_le _
   have some_ : 0 < (labelings P.labels P.bits).length * (seqs (List.range P.labels) P.reads).length := by
@@ -318,7 +315,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
   simp only [LabelsWithin,ReadsWithin,TellsWithin,paired] at labels reads
   rw [← one,← two] at labels
   rw [three] at reads
-  simp only [length_pairs,List.length_map] at labels reads ⊢
+  simp only [product_size,List.length_map] at labels reads ⊢
   exact hybrids some_ labels reads ideal
 
 /-- **The headline: a wipe erases.** COUNT, over the same runs and under the same hypotheses as

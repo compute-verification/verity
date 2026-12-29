@@ -14,18 +14,15 @@ open Verity.PoUS
 
 private theorem reorder {S A V : Type} (zs : List S) (fam : List A) (vs : List V) (coins : Nat)
     (p : S → A → V → Nat → Bool) :
-    (fam.flatMap fun M => (zs.flatMap fun z => (vs.flatMap fun v => (List.range coins).map (Prod.mk v)).map
-        (Prod.mk z)).map (Prod.mk M)).countP (fun w => p w.2.1 w.1 w.2.2.1 w.2.2.2) =
-      (zs.flatMap fun z => ((fam.flatMap fun M => vs.map (Prod.mk M)).flatMap fun w =>
-        (List.range coins).map (Prod.mk w)).map (Prod.mk z)).countP (fun x => p x.1 x.2.1.1 x.2.1.2 x.2.2) := by
+    (product fam (product zs (product vs (List.range coins)))).countP (fun w => p w.2.1 w.1 w.2.2.1 w.2.2.2) =
+      (product zs (product (product fam vs) (List.range coins))).countP (fun x => p x.1 x.2.1.1 x.2.1.2 x.2.2) := by
   let F (M : A) (z : S) : List (S × A × V × Nat) := vs.flatMap fun v => (List.range coins).map fun c => (z,M,v,c)
-  have left : (fam.flatMap fun M => (zs.flatMap fun z => (vs.flatMap fun v => (List.range coins).map (Prod.mk v)).map
-      (Prod.mk z)).map (Prod.mk M)) = (fam.flatMap fun M => zs.flatMap (F M)).map fun t => (t.2.1,t.1,t.2.2) := by
-    simp only [F,List.map_flatMap,List.map_map,Function.comp_def]
-  have right : (zs.flatMap fun z => ((fam.flatMap fun M => vs.map (Prod.mk M)).flatMap fun w =>
-      (List.range coins).map (Prod.mk w)).map (Prod.mk z)) =
+  have left : product fam (product zs (product vs (List.range coins))) =
+      (fam.flatMap fun M => zs.flatMap (F M)).map fun t => (t.2.1,t.1,t.2.2) := by
+    simp only [F,product,List.map_flatMap,List.map_map,Function.comp_def]
+  have right : product zs (product (product fam vs) (List.range coins)) =
       (zs.flatMap fun z => fam.flatMap fun M => F M z).map fun t => (t.1,(t.2.1,t.2.2.1),t.2.2.2) := by
-    simp only [F,List.map_flatMap,List.map_map,List.flatMap_assoc,List.flatMap_map,Function.comp_def]
+    simp only [F,product,List.map_flatMap,List.map_map,List.flatMap_assoc,List.flatMap_map,Function.comp_def]
   rw [left,right,List.countP_map,List.countP_map,count_swap]
   rfl
 
@@ -162,7 +159,7 @@ theorem pass_bound (h : List (Pass R Z D)) (family : List (Fin (N*n) → Fin Q))
     (timed : (dev h).Timed) (Y : Nat) (opened : (dev h).opens.length ≤ Y)
     (work : ∀ z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
-    (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w =>
+    (product family (passes R Z D coins)).countP (fun w =>
         shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
         (D * 2^s * Z) ≤
       (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
@@ -179,12 +176,12 @@ theorem pass_bound (h : List (Pass R Z D)) (family : List (Fin (N*n) → Fin Q))
 /-- **From the runs with no break to every run.** COUNT; break returned, bounded by the success κ of the
     finder `runCollision` (`Finder.charge`). -/
 theorem charge_short (family : List (Fin (N*n) → Fin Q)) {A X κ : Nat}
-    (unbroken : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)) (fun w =>
+    (unbroken : hits (product family (seqs (passes R Z D coins) events.length)) (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
           ¬Finder.Finds (runCollision events dev H0 commit reveal C O slots) w) * X ≤ A)
-    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product family (seqs (passes R Z D coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+    (product family (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * X ≤ A + κ * X := by
   let short (w : (Fin (N*n) → Fin Q) × List (Pass R Z D)) : Bool :=
     runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2
@@ -198,14 +195,14 @@ theorem charge_short (family : List (Fin (N*n) → Fin Q)) {A X κ : Nat}
 /-- **The run's count from the passes' counts, on the runs with no break.** COUNT, as in `headline_of`: the
     executions on which the run is short and the finder `runCollision` returns nothing, with no κ. -/
 theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
-    (one : ∀ h, (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w =>
+    (one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
         shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
         (D * 2^s * Z) ≤
       (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R))
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (count : ∀ h, (dev h).steps+1 ≤ 2^a) :
-    hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)) (fun w =>
+    hits (product family (seqs (passes R Z D coins) events.length)) (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
           ¬Finder.Finds (runCollision events dev H0 commit reveal C O slots) w) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
@@ -224,16 +221,16 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
   let bad (h : List (Pass R Z D)) (M : Fin (N*n) → Fin Q) (y : Pass R Z D) : Bool :=
     shortPass (dev h) y.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((M,y.2.1),y.2.2) || reused h y ||
       calledBefore events dev H0 slots h M y
-  have one : ∀ h, (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w =>
+  have one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
       shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s
         ((w.1,w.2.2.1),w.2.2.2)) ≤ NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) := fun h =>
     (Nat.le_div_iff_mul_le dpos).mpr (by rw [← hnum]; exact one h)
   have two : ∀ h : List (Pass R Z D), h.length < P →
-      (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w => reused h w.2) ≤
+      (product family (passes R Z D coins)).countP (fun w => reused h w.2) ≤
       family.length * (D^R * coins * (R * ((P-1) * R) * Z^R / Z)) := fun h lt => by
     refine count_rows Prod.mk (fun w : (Fin (N*n) → Fin Q) × Pass R Z D => reused h w.2) _ _ family fun M _ => ?_
     have := count_cols (fun (z : Fin R → Fin Z) (y : (Fin R → Fin D) × Nat) => (z,y)) (fun y => reused h y)
-      (tables R Z) (R * ((P-1) * R) * Z^R / Z) ((tables R D).flatMap fun v => (List.range coins).map (Prod.mk v))
+      (tables R Z) (R * ((P-1) * R) * Z^R / Z) (product (tables R D) (List.range coins))
       fun y _ => (Nat.le_div_iff_mul_le zpos).mpr (Nat.le_trans
         (reused_rare (R := R) (h.flatMap fun y' => (List.finRange R).map y'.1)) (by
           rw [length_tables]
@@ -246,23 +243,23 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
                 rw [List.flatMap_cons,List.length_append,ih,List.length_map,List.length_finRange,List.length_cons,
                   Nat.succ_mul,Nat.add_comm]
           rw [this h]; exact Nat.mul_le_mul_right _ (by omega)))
-    rw [length_product,length_tables,List.length_range] at this
+    rw [product_size,length_tables,List.length_range] at this
     exact this
   have three : ∀ h : List (Pass R Z D), h.length < P →
-      (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w =>
+      (product family (passes R Z D coins)).countP (fun w =>
         calledBefore events dev H0 slots h w.1 w.2) ≤
       family.length * (D^R * coins * (R * ((P-1) * 2^a) * Z^R / Z)) := fun h lt => by
     refine count_rows Prod.mk (fun w : (Fin (N*n) → Fin Q) × Pass R Z D => calledBefore events dev H0 slots h w.1 w.2)
       _ _ family fun M _ => ?_
     have := count_cols (fun (z : Fin R → Fin Z) (y : (Fin R → Fin D) × Nat) => (z,y))
       (fun y => calledBefore events dev H0 slots h M y)
-      (tables R Z) (R * ((P-1) * 2^a) * Z^R / Z) ((tables R D).flatMap fun v => (List.range coins).map (Prod.mk v))
+      (tables R Z) (R * ((P-1) * 2^a) * Z^R / Z) (product (tables R D) (List.range coins))
       fun y _ => (Nat.le_div_iff_mul_le zpos).mpr (Nat.le_trans
         (reused_rare (R := R) (seedsCalled events dev H0 slots M h)) (by
           rw [length_tables]
           exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_trans
             (length_seedsCalled events dev H0 slots a M h count) (Nat.mul_le_mul_right _ (by omega))))))
-    rw [length_product,length_tables,List.length_range] at this
+    rw [product_size,length_tables,List.length_range] at this
     exact this
   have all := passes_count family (passes R Z D coins) bad
     (NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) +
@@ -271,9 +268,9 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
       (Nat.add_le_add (one h) (two h lt))) (three h lt))) (Nat.le_of_eq (by
         rw [Nat.add_assoc,← Nat.mul_add,← Nat.mul_add]))
   have len : (passes R Z D coins).length = Z^R * (D^R * coins) := by
-    simp only [passes]; rw [length_product,length_product,length_tables,length_tables,List.length_range]
+    simp only [passes]; rw [product_size,product_size,length_tables,length_tables,List.length_range]
   rw [len] at all
-  have runs := List.countP_mono_left (l := family.flatMap fun M => (seqs (passes R Z D coins) P).map (Prod.mk M))
+  have runs := List.countP_mono_left (l := product family (seqs (passes R Z D coins) P))
     (p := clean) (q := fun w => somePass bad w.1 w.2) fun w m both => by
       obtain ⟨M,_,m⟩ := List.mem_flatMap.mp m
       obtain ⟨ys,mys,rfl⟩ := List.mem_map.mp m
@@ -282,7 +279,7 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
       exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s M ys (lens.trans hP.symm)
         reads room (fun y my => by
           have := each y my
-          simp only [passes,List.mem_flatMap,List.mem_map] at this
+          simp only [passes,product,List.mem_flatMap,List.mem_map] at this
           obtain ⟨_,_,_,⟨_,_,c,mc,rfl⟩,rfl⟩ := this
           exact List.mem_range.mp mc) short (Option.isNone_iff_eq_none.mp none)
   rcases P with _ | P
@@ -324,16 +321,16 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
     of the finder `runCollision`; no other assumption: R reads a pass, at most n keys, under 2^a steps a
     pass. -/
 theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat) {κ : Nat}
-    (one : ∀ h, (family.flatMap fun M => (passes R Z D coins).map (Prod.mk M)).countP (fun w =>
+    (one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
         shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
         (D * 2^s * Z) ≤
       (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
           (R * 2^a + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R))
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (count : ∀ h, (dev h).steps+1 ≤ 2^a)
-    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product family (seqs (passes R Z D coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+    (product family (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
@@ -353,7 +350,7 @@ theorem headline_unbroken (family : List (Fin (N*n) → Fin Q))
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
-    hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)) (fun w =>
+    hits (product family (seqs (passes R Z D coins) events.length)) (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
           ¬Finder.Finds (runCollision events dev H0 commit reveal C O slots) w) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
@@ -411,9 +408,9 @@ theorem headline (family : List (Fin (N*n) → Fin Q))
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b)
-    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product family (seqs (passes R Z D coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+    (product family (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +

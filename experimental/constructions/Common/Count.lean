@@ -1,4 +1,5 @@
 import security.Proofs.Counting
+import security.Proofs.Training.Labels
 
 /-! Counting over finite experiments, beside Core's `hits` and sums: products by rows and by columns, every
     sequence with entries from given sets, every function between finite sets, and the digits of a number
@@ -123,6 +124,10 @@ theorem count_cols (f : A → B → C) (p : C → Bool) (xs : List A) (c : Nat) 
   refine count_flatMap _ p c ys fun b m => ?_
   rw [← List.map_eq_flatMap,List.countP_map]
   exact each b m
+
+/-! Every pair of two lists is Core's `product`, of length `product_size`. The two lemmas after are of a function of
+    every pair, `product` at `Prod.mk`. -/
+export Verity.Learning (product product_size)
 
 theorem length_product (f : A → B → C) (ys : List B) (xs : List A) :
     (xs.flatMap fun a => ys.map (f a)).length = xs.length * ys.length := by

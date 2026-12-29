@@ -64,8 +64,7 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
     {K a s : Nat} (timed : dev.Timed) {Y : Nat} (opened : dev.opens.length ≤ Y)
     (F e : Nat) (work : ∀ x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : dev.steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
-    ((family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w =>
-        (List.range coins).map (Prod.mk w)).countP (fun x =>
+    (product (product family (tables R D)) (List.range coins)).countP (fun x =>
           sampledRight dev z H0 samples events slots x &&
           decide (b * (deviceCalls dev z H0 events slots x.1).countP isLoad <
             K * pairsNamed (posOf events) (slotOf events slots) credit (dev.ends z H0 events slots x.1) -
@@ -114,7 +113,7 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
   have first := count_split Prod.mk (fun x : Oracles (N*n) Q R D × Nat =>
     sampledRight dev z H0 samples events slots x &&
     decide (b * (deviceCalls dev z H0 events slots x.1).countP isLoad < K * pn x.1 - space - b*F - (a*(R + dev.opens.length) + K*e + s)))
-    low (List.range coins) _ (family.flatMap fun M => (tables R D).map (Prod.mk M)) fun a _ => rare a
+    low (List.range coins) _ (product family (tables R D)) fun a _ => rare a
   have small : ∀ d, fit d = true →
       2^space * ((2^b)^(T d) * ((dev.steps+1)^R * (dev.steps+1)^dev.opens.length)) * 2^s ≤ Q^(d-e) := fun d fits =>
     calc 2^space * ((2^b)^(T d) * ((dev.steps+1)^R * (dev.steps+1)^dev.opens.length)) * 2^s
@@ -147,7 +146,7 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
   have ys := Nat.le_trans (opens_le dev.opens (dev.young events family credit)) opened
   replace hashed := Nat.le_trans hashed (Nat.mul_le_mul_right _ (Nat.add_le_add_right
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.succ_le_succ ys))) _))
-  rw [List.length_range,length_product,length_tables] at first
+  rw [List.length_range,product_size,length_tables] at first
   exact join_counts first hashed
 
 private theorem with_seeds {G G1 G2 G3 Dp Zc X LD W coins RR Rt : Nat} (tot : G ≤ G2 + G3 + G1)
@@ -181,22 +180,21 @@ theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
     (fixed : ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit σ = true → dev.decodes events M sent σ = dev.decodes events M' sent σ)
     {K a s : Nat} (timed : dev.Timed) {Y : Nat} (opened : dev.opens.length ≤ Y) (F e : Nat) (work : ∀ z x, (deviceCalls dev z H0 events slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : dev.steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
-    ((tables R Z).flatMap fun z => (((family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w =>
-        (List.range coins).map (Prod.mk w))).map (Prod.mk z)).countP (fun x =>
+    (product (tables R Z) ((product (product family (tables R D)) (List.range coins)))).countP (fun x =>
           shortPass dev x.1 H0 samples events slots credit K F a e s x.2) * (D * 2^s * Z) ≤
       (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
         (R * dev.steps + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R) := by
   simp only [shortPass,loadsFew]
   rcases Nat.eq_zero_or_pos Z with rfl | zpos
   · simp
-  let inner := (family.flatMap fun M => (tables R D).map (Prod.mk M)).flatMap fun w => (List.range coins).map (Prod.mk w)
+  let inner := product (product family (tables R D)) (List.range coins)
   let E (x : (Fin R → Fin Z) × Oracles (N*n) Q R D × Nat) : Bool :=
     sampledRight dev x.1 H0 samples events slots x.2 &&
     decide (b * (deviceCalls dev x.1 H0 events slots x.2.1).countP isLoad <
       K * pairsNamed (posOf events) (slotOf events slots) credit (dev.ends x.1 H0 events slots x.2.1) -
         space - b*F - (a*(R + dev.opens.length) + K*e + s))
   have size : inner.length = family.length * D^R * coins := by
-    simp only [inner]; rw [length_product,length_product,length_tables,List.length_range]
+    simp only [inner]; rw [product_size,product_size,length_tables,List.length_range]
   have dp : 0 < D * 2^s := Nat.mul_pos digests (Nat.pow_pos (by decide))
   have one := count_rows (fun (z : Fin R → Fin Z) y => (z,y)) (fun x => !clash x.1 && E x) inner
     (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) *
@@ -212,7 +210,7 @@ theorem pass (family : List (Fin (N*n) → Fin Q)) (credit : Fin (N*n) → Bool)
     (fun x : (Fin R → Fin Z) × Oracles (N*n) Q R D × Nat => early x.1 (dev.ends x.1 H0 events slots x.2.1))
     (tables R Z) (R * dev.steps * (tables R Z).length / Z) inner fun y _ => (Nat.le_div_iff_mul_le zpos).mpr
       (early_rare (posOf events) (slotOf events slots) dev.held dev.tells (dev.decs events) H0 dev.next dev.steps y.1)
-  have tot := Nat.le_trans (List.countP_mono_left (l := (tables R Z).flatMap fun z => inner.map (Prod.mk z))
+  have tot := Nat.le_trans (List.countP_mono_left (l := product (tables R Z) inner)
     (p := fun x => clash x.1 || early x.1 (dev.ends x.1 H0 events slots x.2.1) || E x)
     (q := fun x => (clash x.1 || early x.1 (dev.ends x.1 H0 events slots x.2.1)) || (!clash x.1 && E x))
     fun x _ h => by cases hc : clash x.1 <;> simp_all)

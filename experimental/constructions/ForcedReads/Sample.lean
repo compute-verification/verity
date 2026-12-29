@@ -124,8 +124,8 @@ theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execut
 /-- The messages of a prover's run of passes, before the verdict. -/
 def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (((passTurns passes).map fun prover => if prover then
-      (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
-        (decs (widthAt (passWidths S.widths passes)) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
+      (fun n => (⟨"prover",.ask (.plan "prover"),fun plan =>
+      inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩ : Action Ask n))
       else coinTurn (passWidths S.widths passes) "verifier").foldl (turn σ "prover" (coins ω) []) [])
 
 /-- What the check of a run of passes establishes, pass by pass: the pass's messages parse into a view

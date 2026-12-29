@@ -16,16 +16,19 @@ theorem accepts_window {S : Scheme} {D : Params} {ms : List (List Nat)} (ok : ac
   simp only [accepts,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
   exact ok.2 t lt
 
-theorem opened_holds (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
-    opened S D at_ us ws = true → ∀ u ∈ us, ∃ r data, at_ u = some r ∧ r.Holds S D data
-  | [], _, _, _, mem => by cases mem
-  | u :: us, data :: sp :: pp :: ws, ok, x, mem => by
-    simp only [opened,Bool.and_eq_true,Option.any_eq_true] at ok
-    rcases List.mem_cons.mp mem with rfl | mem
-    · obtain ⟨r,eq,c⟩ := ok.1
-      exact ⟨r,data,eq,Receipt.holds_of_checks c⟩
-    · exact opened_holds S D at_ us ws ok.2 x mem
-  | _ :: _, [], ok, _, _ | _ :: _, [_], ok, _, _ | _ :: _, [_,_], ok, _, _ => by simp [opened] at ok
+/-- Openings that pass open every sampled receipt: its data, its path to the store's root and the receipt's
+    path to its pass's root are its words (`openingOf`). -/
+theorem opened_openingOf (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) (us ws : List Nat)
+    (ok : opened S D at_ us ws = true) (u : Nat) (mem : u ∈ us) : ∃ r d sp pp, at_ u = some r ∧
+      openingOf us ws u = some (d,sp,pp) ∧ r.checks S D d sp pp = true :=
+  have ⟨d,sp,pp,o,c,_⟩ := eachOpened_checks ok u mem
+  have ⟨r,eq,c⟩ := (Option.any_eq_true ..).mp c
+  ⟨r,d,sp,pp,eq,o,c⟩
+
+theorem opened_holds (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) (us ws : List Nat)
+    (ok : opened S D at_ us ws = true) (u : Nat) (mem : u ∈ us) : ∃ r data, at_ u = some r ∧ r.Holds S D data :=
+  have ⟨r,d,_,_,eq,_,c⟩ := opened_openingOf S D at_ us ws ok u mem
+  ⟨r,d,eq,Receipt.holds_of_checks c⟩
 
 /-- The receipts a window's closing coin samples. -/
 def sampled (S : Scheme) (D : Params) (t : Nat) (w : Window) : List Nat :=
@@ -46,30 +49,6 @@ theorem accepted_holds (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → N
     ∀ u ∈ sampled S D t (window D (words S D σ ω) t), ∃ r data,
       receiptAt S D t (window D (words S D σ ω) t) u = some r ∧ r.Holds S D data :=
   (window_holds (accepts_window (accepted S D σ ω ok).2 lt)).2.2
-
-/-- The opening a window's openings give its u-th receipt: the data, its path to the store's root and
-    the receipt's path to its pass's root, at the first place the sample holds u. -/
-def openingOf : List Nat → List Nat → Nat → Option (Nat × Nat × Nat)
-  | u' :: us, d :: sp :: pp :: ws, u => if u' = u then some (d,sp,pp) else openingOf us ws u
-  | _, _, _ => none
-
-theorem opened_openingOf (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
-    opened S D at_ us ws = true → ∀ u ∈ us, ∃ r d sp pp, at_ u = some r ∧ openingOf us ws u = some (d,sp,pp) ∧
-      r.checks S D d sp pp = true
-  | [], _, _, _, mem => by cases mem
-  | u' :: us, d :: sp :: pp :: ws, ok, u, mem => by
-    simp only [opened,Bool.and_eq_true,Option.any_eq_true] at ok
-    by_cases e : u' = u
-    · subst e
-      obtain ⟨r,eq,c⟩ := ok.1
-      exact ⟨r,d,sp,pp,eq,by simp [openingOf],c⟩
-    · have mem' : u ∈ us := by
-        rcases List.mem_cons.mp mem with h | h
-        · exact absurd h.symm e
-        · exact h
-      obtain ⟨r,d',sp',pp',a,o,c⟩ := opened_openingOf S D at_ us ws ok.2 u mem'
-      exact ⟨r,d',sp',pp',a,by simp [openingOf,e,o],c⟩
-  | _ :: _, [], ok, _, _ | _ :: _, [_], ok, _, _ | _ :: _, [_,_], ok, _, _ => by simp [opened] at ok
 
 /-- **The finder of a run's store break**, against a store: the data the run's openings message gives its
     u-th receipt of window t and the store's datum at that unit, where they differ and both open the
