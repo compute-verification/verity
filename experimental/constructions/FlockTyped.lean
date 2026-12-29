@@ -2,6 +2,11 @@ import constructions.FlockTyped.Session
 
 /-! # Flock, its top layer
 
+For a circuit and commitments to chosen tuples of its wires (Core's `CircuitStatement`), the prover knows one
+assignment of the wires that satisfies every claimed gate, and an opening of every commitment to that assignment's
+values (`Relation`). Flock proves it through constraints the verifier computes from the statement (`constraints`,
+`Satisfies`), which a table satisfies exactly where it encodes such an opening (`EncodeCorrect`, `DecodeCorrect`).
+
 The prover commits a table of bits; the verifier draws two link points; then two repetitions, each four phases on
 the one root, and after the last coin the openings of both. Each phase is an argument (`Session.lean`): one computation
 from the table, the claim in and the coins to (what the next phase needs, the response) (`zerocheck`, …), and one
@@ -34,6 +39,6 @@ commitment's break + the extractor's failures; each phase's law `…Correct`. Pe
 
 ## (iii) How Verity uses it
 
-SPOT reads `KnowledgeSoundness`. Open with Core: the forms take Statement, Witness and Coins as plain types, so
-each headline is per S at `Statement := Unit`; the relation is on the table alone, where SPOT will need the table
-tied to the root with its opening evidence. -/
+SPOT reads `KnowledgeSoundness`, whose extractor returns an opening of the circuit statement. Open with Core:
+the forms take one Coins and Transcript type for every statement, where Flock's are sized by `constraints s`, so
+each headline is per statement at Core's `Statement := Unit`. -/
