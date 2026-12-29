@@ -6,14 +6,14 @@ import Proofs.Flock.Argument.Table.Numbers
 /-!
 # The headlines' errors as numbers
 
-* Any table: `soundError` and `knowledgeError` under one bound `κ` on the collision probability of every
+* Any table: `soundError` and `epsMinus` under one bound `κ` on the collision probability of every
   finder `soundError_le_found` names (`FindersBelow`) are the oracle term, `κ`, and `√κ` times a coefficient
-  of the schedule alone (`soundError_le_kappa`, `knowledgeError_le_kappa`).
+  of the schedule alone (`soundError_le_kappa`, `epsMinus_le_kappa`).
 * At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
 * At a setting, on the numbered run: `sound_of_setting_numbered` and `knowledge_sound_of_setting_numbered` with those
-  numbers (`sound_of_setting_25_numbered`, `knowledge_sound_of_setting_25_numbered`), under `At25` of the statement the setup returns,
-  a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
+  numbers (`sound_of_setting_25_numbered`, `knowledge_sound_of_setting_25_numbered`), under `At25` of the statement the
+  setup returns, a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
   is not a consequence of `PlanAgrees`, which holds at other sizes too.
 * A design that selects one child for each pair of challenges: the last section.
 -/
@@ -86,15 +86,6 @@ theorem soundError_le_kappa (h : I.FindersBelow H E Lf σ κ) :
   have := rewinding_le_kappa H E Lf I σ h
   have := h.self
   linarith
-
-/-- **The knowledge error under `κ`** at `reruns` reruns: at most the oracle term, plus `κ`, plus
-`√κ·2·rewindSum`, plus `reruns·κ + 2^logLen₀/(e·reruns)`. -/
-theorem knowledgeError_le_kappa (h : I.FindersBelow H E Lf σ κ) (reruns : ℕ) :
-    I.knowledgeError H E Lf σ reruns ≤
-      tableError I.sch (I.S.shape I.mPts) + κ + Real.sqrt κ * (2 * rewindSum I.sch) +
-        (reruns * κ + 2 ^ I.l₀.logLen / (Real.exp 1 * reruns)) :=
-  add_le_add (epsMinus_le_kappa H E Lf I σ h) (add_le_add (mul_le_mul_of_nonneg_left
-    ((adv₀_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ).trans h.level0) (Nat.cast_nonneg _)) le_rfl)
 
 /-! ## At `m = 25` -/
 
@@ -209,7 +200,8 @@ theorem Premises.knowledge_sound_25
 statement is at `m = 25` in range (`At25`, decidable): Core's run is accepted on a statement with no witness
 with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision probability of the
 named finders at the strategy the prover gives. The finders' hash budgets are not modelled; under
-`SHA512CRStrict` at a budget `q` for each, `κ = q²/2^513` (`PlainTable.FindersBelow.of_CR`). -/
+`SHA512CRStrict` at a budget `q` for each, `κ = q²/2^513` (`PlainTable.FindersBelow.of_CR`). Stated on the numbered
+run only. -/
 theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
@@ -227,7 +219,7 @@ theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : 
 /-- **`knowledge_sound_of_setting_numbered` as a number.** For such a setting at `m = 25` in range whose plan is the
 game's coins (`PlanAgrees`), at `2^(13+b)` reruns: `RerunKnowledgeWithin` with the bound
 `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named
-finders at the strategy that follows the prover. -/
+finders at the strategy that follows the prover. Stated on the numbered run only. -/
 theorem knowledge_sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
