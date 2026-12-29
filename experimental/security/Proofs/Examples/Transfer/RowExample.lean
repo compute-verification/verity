@@ -11,20 +11,20 @@ open Verity Program InputComplexity Classical SPOT
 open EdgeProducts (X Draw Ports)
 open FullHash (raw parity_alone)
 
-abbrev tiles := 2^22
+abbrev tiles := 2^20
 abbrev side := 2^18
-abbrev terms := 128
+abbrev terms := 256
 abbrev tags := 512
 abbrev rate := 2^15
 abbrev cells := tiles*(side*side)
-abbrev widthQ := cells
+abbrev widthQ := 2*cells
 abbrev count := 128
 abbrev size := widthQ * count
 abbrev cap := cost tiles side terms tags
 abbrev errors := cells/rate
 abbrev retain := cells - (2*(89*64-1)*(side*side) + 256*errors)
 abbrev slack := cap - retain*(terms*5)
-abbrev V := Source tiles side terms tags
+abbrev V := Source tiles terms tags
 abbrev J := Cell tiles side
 abbrev Sample := List J × Unit
 
@@ -35,6 +35,9 @@ theorem populated (k : Nat) : ∃ (xs : List (Bits size)) (rs : List (V → Bool
   nonempty_draws k (by decide)
 
 theorem grid : side ≤ tags*tags := by decide
+
+/-- One matrix uses fewer than one fresh bit per 130,000 cells. -/
+theorem seed : 130000 * (4*tags*(terms+1)) < side*side := by decide
 
 theorem fits (port : Layout tiles side terms size) :
     (@X V size) ⟶[BitOp.eval,fun _ => True,cap] answer (label grid) port := honest _ port

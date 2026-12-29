@@ -11,9 +11,10 @@ open FullHash (raw)
 variable {t m n b h : Nat}
 
 abbrev Code (m b : Nat) := Fin m → Bool → Fin b
-abbrev Source (t m n b : Nat) :=
-  Fin t × ((Bool × Bool × Fin b × Fin n) ⊕ Fin m × Fin m)
-abbrev Seed (t m n b : Nat) := Source t m n b → Bool
+abbrev Source (t n b : Nat) := Fin t × Bool × Bool × Fin b × (Fin n ⊕ Unit)
+abbrev Seed (t n b : Nat) := Source t n b → Bool
+
+instance : FullHash.Listed Unit := ⟨[()],by simp⟩
 
 /-- Explicit labels for all m ≤ b². -/
 def label (fits : m ≤ b*b) (i : Fin m) (part : Bool) : Fin b :=
@@ -30,29 +31,44 @@ theorem labels (fits : m ≤ b*b) : Function.Injective (label fits) := by
 
 variable (code : Code m b)
 
-def project (sel : Bool → Bool) (v : Coin t m n) : Source t m n b :=
+def axis (i : Cell t m) (side : Bool) := if side then i.2.2 else i.2.1
+
+/-- For any two distinct cells in a matrix, choose an axis on
+    which they differ. -/
+def axisFor (i j : Cell t m) := decide (i.2.1 = j.2.1)
+
+theorem apart (i j : Cell t m) (h : axis i (axisFor i j) = axis j (axisFor i j)) :
+    i.2 = j.2 := by
+  by_cases e : i.2.1 = j.2.1
+  · exact Prod.ext e (by simpa [axis,axisFor,e] using h)
+  simp [axis,axisFor,e] at h
+
+def project (sel : Bool → Bool) (d : Bool) (v : Coin t m n) : Source t n b :=
   (v.1,match v.2 with
-    | .inl (side,i,k) => .inl (side,sel side,code i (sel side),k)
-    | .inr cell => .inr cell)
+    | .inl (s,i,k) => (s,sel s,code i (sel s),.inl k)
+    | .inr ij => (d,sel d,code (axis (v.1,ij) d) (sel d),.inr ()))
 
-def expand (z : Seed t m n b) : Tape t m n := fun v =>
+def line (z : Seed t n b) (r : Fin t) (s : Bool) (i : Fin m) (k : Fin n ⊕ Unit) :=
+  z (r,s,false,code i false,k) ^^ z (r,s,true,code i true,k)
+
+def startBit (z : Seed t n b) (i : Cell t m) :=
+  line code z i.1 false i.2.1 (.inr ()) ^^ line code z i.1 true i.2.2 (.inr ())
+
+def expand (z : Seed t n b) : Tape t m n := fun v =>
   match v.2 with
-  | .inl (side,i,k) =>
-    z (v.1,.inl (side,false,code i false,k)) ^^ z (v.1,.inl (side,true,code i true,k))
-  | .inr ij => z (v.1,.inr ij)
+  | .inl (side,i,k) => line code z v.1 side i (.inl k)
+  | .inr ij => startBit code z (v.1,ij)
 
-def tape (port : Layout t m n h) (x : Bits h) (z : Seed t m n b) :=
+def tape (port : Layout t m n h) (x : Bits h) (z : Seed t n b) :=
   applyMask port x (expand code z)
 
-def output (port : Layout t m n h) (w : EdgeProducts.Draw (Source t m n b) h) :=
+def output (port : Layout t m n h) (w : EdgeProducts.Draw (Source t n b) h) :=
   table (tape code port w.1 w.2)
-
-def axis (i : Cell t m) (side : Bool) := if side then i.2.2 else i.2.1
 
 def visible (i j : Cell t m) (v : Coin t m n) : Prop :=
   match v.2 with
   | .inl (s,r,_) => r = axis i s ∨ r = axis j s
-  | .inr _ => True
+  | .inr a => (v.1,a) = i ∨ (v.1,a) = j
 
 theorem choose_axis (inj : Function.Injective code) (i j : Cell t m) :
     ∃ sel : Bool → Bool, ∀ s,
@@ -67,14 +83,21 @@ theorem choose_axis (inj : Function.Injective code) (i j : Cell t m) :
 theorem injective (i j : Cell t m) (sel : Bool → Bool)
     (sep : ∀ s, code (axis i s) (sel s) = code (axis j s) (sel s) → axis i s = axis j s)
     {u v : Coin t m n} (hu : visible i j u) (hv : visible i j v)
-    (eq : project code sel u = project code sel v) : u = v := by
+    (eq : project code sel (axisFor i j) u = project code sel (axisFor i j) v) : u = v := by
   rcases u with ⟨a,⟨s,r,k⟩|p⟩ <;> rcases v with ⟨a',⟨s',r',k'⟩|p'⟩ <;>
     simp [project] at eq ⊢
   · obtain ⟨rfl,rfl,_,e,rfl⟩ := eq
     simp [visible] at hu hv
     have := sep s
     grind
-  exact eq
+  obtain ⟨e,tag⟩ := eq
+  change (a,p) = i ∨ (a,p) = j at hu
+  change (a',p') = i ∨ (a',p') = j at hv
+  have same : (a,p) = (a',p') := by
+    rcases hu with hi|hi <;> rcases hv with hj|hj <;> rw [hi,hj] at tag ⊢
+    · exact Prod.ext (by rw [← hi,← hj]; exact e) (apart i j (sep _ tag))
+    · exact Prod.ext (by rw [← hi,← hj]; exact e) (apart i j (sep _ tag.symm)).symm
+  exact Prod.mk.inj same
 
 theorem values {z w : Tape t m n} {i j : Cell t m} {a : Slot n}
     (same : ∀ v, visible i j v → z v = w v) :
@@ -84,7 +107,7 @@ theorem values {z w : Tape t m n} {i j : Cell t m} {a : Slot n}
     have r (k) := same (right p k) (by rcases h with rfl|rfl <;> simp [visible,right,axis])
     have e := sum_eq (i := p) a.1.val (fun k _ => ⟨l k,r k⟩)
     unfold value state prod
-    rw [e,same (bias p) (by simp [visible,bias]),l,r]
+    rw [e,same (bias p) (by simp [visible,bias,h]),l,r]
   exact ⟨one i (.inl rfl),one j (.inr rfl)⟩
 
 end Verity.Transfer.LongDot.Shared

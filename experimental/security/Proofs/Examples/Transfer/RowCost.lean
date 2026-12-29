@@ -34,8 +34,15 @@ theorem finish : work code port ⟶[BitOp.eval,fun _ => True,20*width (Cell t m)
   rw [Nat.zero_add] at pair
   exact pair
 
+theorem seed_width : width (Source t n b) = t * (2 * (2 * (b * (n + 1)))) := by
+  change (pairs (List.finRange t) (pairs FullHash.bits (pairs FullHash.bits
+    (pairs (List.finRange b)
+      ((List.finRange n).map (Sum.inl (β := Unit)) ++ [Sum.inr ()]))))).length = _
+  simp [show FullHash.bits.length = 2 by decide]
+
 def cost (t m n b : Nat) :=
-  8*(t*(2*(m*n))) + (n*(5*(t*(m*m))) + n*(5*(t*(2*(2*(m*b)))))) + 20*(t*(m*m))
+  8*(t*(2*(m*n))) + (4*(t*(2*m)) + 4*(t*(m*m))) +
+    (n*(5*(t*(m*m))) + n*(5*(t*(2*(2*(m*b)))))) + 20*(t*(m*m))
 
 /-- This includes recovery of all m² original dot products per matrix.
     The table is available on fixed wires. No commitment is counted. -/
@@ -43,6 +50,9 @@ theorem honest : X ⟶[BitOp.eval,fun _ => True,cost t m n b] answer code port :
   have inputs : width (Line t m n) = t*(2*(m*n)) := by
     change (pairs (List.finRange t) (pairs FullHash.bits
       (pairs (List.finRange m) (List.finRange n)))).length = _
+    simp [show FullHash.bits.length = 2 by decide]
+  have tags : width (Index t m) = t*(2*m) := by
+    change (pairs (List.finRange t) (pairs FullHash.bits (List.finRange m))).length = _
     simp [show FullHash.bits.length = 2 by decide]
   have cells : width (Cell t m) = t*(m*m) := by
     change (pairs (List.finRange t) (pairs (List.finRange m) (List.finRange m))).length = _
@@ -52,7 +62,7 @@ theorem honest : X ⟶[BitOp.eval,fun _ => True,cost t m n b] answer code port :
       (pairs (List.finRange m) (List.finRange b))))).length = _
     simp [show FullHash.bits.length = 2 by decide]
   unfold cost
-  rw [← inputs,← cells,← rows]
+  rw [← inputs,← tags,← cells,← rows]
   exact Complexity.compose_direct BitOp.eval _
     (Complexity.compose_direct BitOp.eval _ (prepare code port)
       (Complexity.together BitOp.eval _ (main code port) (correct code port)))

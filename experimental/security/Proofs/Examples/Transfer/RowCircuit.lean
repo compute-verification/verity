@@ -13,21 +13,38 @@ open EdgeProducts (X Ports)
 variable {t m n b h : Nat}
 variable (code : Code m b) (port : Layout t m n h)
 
-abbrev Input (t m n b h : Nat) := Ports (Source t m n b) h
-abbrev Bank (t m n b h : Nat) := Coin t m n ⊕ Input t m n b h
+abbrev Input (t n b h : Nat) := Ports (Source t n b) h
+abbrev Bank (t m n b h : Nat) := Coin t m n ⊕ Input t n b h
 abbrev Line (t m n : Nat) := Fin t × Operand m n
 
-def masked (w : Event t m n b h) := tape code port w.1 w.2
+abbrev Index (t m : Nat) := Fin t × Bool × Fin m
+
+def masked (w : Event t n b h) := tape code port w.1 w.2
 def bank := Complexity.joint (masked code port) X
 
-theorem prepare : X ⟶[BitOp.eval,fun _ => True,8*width (Line t m n)] bank code port := by
-  let seed (d : Bool) (p : Line t m n) : Input t m n b h :=
-    .inr (p.1,.inl (p.2.1,d,code p.2.2.1 d,p.2.2.2))
-  let a (p : Line t m n) : Input t m n b h := .inl (port p)
-  let pick (v : Coin t m n) : Line t m n ⊕ Input t m n b h :=
-    Sum.elim (fun p => .inl (v.1,p)) (fun ij => .inr (.inr (v.1,.inr ij))) v.2
+theorem starts : (@X (Source t n b) h)
+    ⟶[BitOp.eval,fun _ => True,4*width (Index t m)+4*width (Cell t m)]
+      (fun w => startBit code w.2) := by
+  let bit (d : Bool) (p : Index t m) : Input t n b h :=
+    .inr (p.1,p.2.1,d,code p.2.2 d,.inr ())
+  let rows := fun w : Event t n b h => fun p : Index t m =>
+    line code w.2 p.1 p.2.1 p.2.2 (.inr ())
+  have base : X ⟶[BitOp.eval,fun _ => True,4*width (Index t m)] rows := by
+    simpa only [Nat.zero_add] using! xor_two (wires X (bit false)) (wires X (bit true))
+  simpa only [Nat.zero_add] using! Complexity.compose_direct BitOp.eval _ base
+    (xor_two (wires rows (fun i : Cell t m => (i.1,false,i.2.1)))
+      (wires rows (fun i : Cell t m => (i.1,true,i.2.2))))
+
+theorem prepare : X ⟶[BitOp.eval,fun _ => True,
+    8*width (Line t m n)+(4*width (Index t m)+4*width (Cell t m))] bank code port := by
+  let seed (d : Bool) (p : Line t m n) : Input t n b h :=
+    .inr (p.1,p.2.1,d,code p.2.2.1 d,.inl p.2.2.2)
+  let a (p : Line t m n) : Input t n b h := .inl (port p)
+  let pick (v : Coin t m n) : Line t m n ⊕ Cell t m :=
+    Sum.elim (fun p => .inl (v.1,p)) (fun ij => .inr (v.1,ij)) v.2
   have base := xor_two (wires X (seed false)) (wires X (seed true))
-  have work := select (retain (xor_two (wires X a) base)) pick
+  have work := select (Complexity.together BitOp.eval _ (xor_two (wires X a) base)
+    (starts (h := h) (n := n) (t := t) code)) pick
   apply retain
   obtain ⟨C,size,f,r,ok⟩ := work
   refine ⟨C,by omega,f,r,?_⟩
@@ -36,7 +53,7 @@ theorem prepare : X ⟶[BitOp.eval,fun _ => True,8*width (Line t m n)] bank code
   funext v
   rcases v with ⟨r,⟨s,i,k⟩|ij⟩ <;> rfl
 
-def core (w : Event t m n b h) :=
+def core (w : Event t n b h) :=
   Sum.elim (output code port w) (fun i => state (masked code port w) i n)
 
 theorem main : bank code port ⟶[BitOp.eval,fun _ => True,n*(5*width (Cell t m))]
@@ -47,19 +64,19 @@ theorem main : bank code port ⟶[BitOp.eval,fun _ => True,n*(5*width (Cell t m)
   rw [Nat.zero_add] at h
   exact h
 
-def corrections (w : Event t m n b h) :=
-  Sum.elim (fun p => aux code port w p n) (fun i : Cell t m => w.2 (i.1,.inr i.2))
+def corrections (w : Event t n b h) :=
+  Sum.elim (fun p => aux code port w p n) (fun i : Cell t m => startBit code w.2 i)
 
 theorem correct : bank code port ⟶[BitOp.eval,fun _ => True,n*(5*width (Row t m b))]
     corrections code port := by
   let D := bank code port
   let first (p : Row t m b) : Bank t m n b h := .inr (.inl (.inr (initial n p)))
   let side (k : Fin n) (p : Row t m b) : Bank t m n b h :=
-    .inr (.inr (p.1,.inl (p.2.1,p.2.2.1,p.2.2.2.2,k)))
+    .inr (.inr (p.1,p.2.1,p.2.2.1,p.2.2.2.2,.inl k))
   let arg (k : Fin n) (p : Row t m b) : Bank t m n b h :=
     if p.2.1 then .inr (.inl (port (p.1,false,p.2.2.2.1,k)))
     else .inl (p.1,.inl (true,p.2.2.2.1,k))
-  have read (w : Event t m n b h) (k : Fin n) (p : Row t m b) :
+  have read (w : Event t n b h) (k : Fin n) (p : Row t m b) :
       D w (arg k p) = operand code port w p k := by
     unfold operand arg
     split <;> rfl
@@ -80,7 +97,7 @@ theorem correct : bank code port ⟶[BitOp.eval,fun _ => True,n*(5*width (Row t 
       funext p
       simp only [Function.comp_apply,read,aux,show l < n from le,dite_true]
       rfl
-  let biasPort (i : Cell t m) : Bank t m n b h := .inr (.inr (i.1,.inr i.2))
+  let biasPort (i : Cell t m) : Bank t m n b h := .inl (bias i)
   exact Complexity.together BitOp.eval _ (claim n (Nat.le_refl n)) (wires D biasPort)
 
 end Verity.Transfer.LongDot.Shared
