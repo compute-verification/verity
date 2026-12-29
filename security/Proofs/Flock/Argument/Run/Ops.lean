@@ -60,20 +60,21 @@ theorem decisionWith_verify (o : Verity.Flock.Argument.Ops) {s : Setting} {messa
       rw [dite_eq_left hsz, hdecode]
     exact ⟨m, text, parsed, hp ▸ written, hp ▸ e⟩
 
-/-- `Plain.verifyWith` accepts only if its setup accepts and its check accepts the setup's statement. -/
+/-- `Plain.verifyWith` accepts only if its check accepts the statement its setup returns. -/
 theorem verifyWith_ok {zk : Bool} {tags : _root_.Flock.Witness.Inputs → _root_.Flock.Tags}
     {check : SessionSpec → Array Setup → String → Array ByteArray → V Unit}
     {files : V _root_.Flock.Circuit → _root_.Flock.Witness.Inputs → V Unit}
     {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {text : String} {proofs : Array ByteArray}
-    {setup : Verity.Flock.Plain.Profile → Lean.Json → V (SessionSpec × Stmt)}
-    (h : Verity.Flock.Plain.verifyWith zk tags check files p sample text proofs setup = .ok ()) :
-    ∃ spec t, setup p sample = .ok (spec, t) ∧ check spec #[Setup.ofCircuit t] text proofs = .ok () := by
+    {setup : Verity.Flock.Plain.Profile → Lean.Json → V (SessionSpec × Stmt)} {spec : SessionSpec} {t : Stmt}
+    (h : Verity.Flock.Plain.verifyWith zk tags check files p sample text proofs setup = .ok ())
+    (hs : setup p sample = .ok (spec, t)) : check spec #[Setup.ofCircuit t] text proofs = .ok () := by
   unfold Verity.Flock.Plain.verifyWith at h
   dsimp only at h
   split at h
   case isFalse => cases h
-  obtain ⟨⟨spec, t⟩, ready, h⟩ := ebind_ok h
+  obtain ⟨⟨_, _⟩, ready, h⟩ := ebind_ok h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (hs.symm.trans ready))
   obtain ⟨_, verified, _⟩ := ebind_ok h
-  exact ⟨spec, t, ready, verified⟩
+  exact verified
 
 end FlockArgument

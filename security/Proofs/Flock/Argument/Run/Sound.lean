@@ -164,10 +164,7 @@ theorem plain_verify {text : String} {proofs : Array ByteArray} (sc : Scope s t 
     (h : Verity.Flock.Plain.verify s.profile s.sample text proofs = .ok ()) :
     Flock.verify s.spec #[Setup.ofCircuit t] text proofs = .ok () := by
   rw [Verity.Flock.Plain.verify_eq] at h
-  obtain ⟨spec, t', ready, verified⟩ := verifyWith_ok h
-  have hs : Verity.Flock.Plain.setupWith false (fun i => i.tags) s.profile s.sample = .ok (s.spec, t) := sc.setup
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj (hs.symm.trans ready))
-  exact verified
+  exact verifyWith_ok h sc.setup
 
 variable (dg : ByteArray → ByteArray) (w : Wire s.spec.mPts) {prover : Rounds.Reply Ask} {first : Rounds.Message} {ω : Live s}
 
