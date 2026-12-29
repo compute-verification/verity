@@ -69,7 +69,7 @@ First missing hypothesis: `Verity.PoUB.Requires` asks that the node's arrivals f
 no shorter summary does. It needs a certified record of the bytes that reached the node in each
 window, which this check does not read. No theorem of Verity reads this library yet.
 
-The deployed check (`security/Proofs/Constructions/Poub`):
+The deployed check (`security/Proofs/Constructions/PoUB`):
 * `refines_decoded`. ONE execution, no assumption: where it accepts, `accepts` accepts the decoded
   messages. `opens_checks`, `checks_opens`: its check of an opening is `Receipt.checks`, both ways.
 * `samplerFair`, `deployed_headline`: `Fair` proved for the deployed sampler, and the headline there
