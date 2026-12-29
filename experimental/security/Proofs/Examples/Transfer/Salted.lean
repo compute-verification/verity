@@ -1,6 +1,6 @@
-import security.Proofs.Transfer.LimitedReuse
+import security.Proofs.Transfer.Bound
+import security.Proofs.Transfer.Sources
 import security.Proofs.Examples.Transfer.Correspondence
-import security.Proofs.Transfer.Reuse
 import security.Proofs.Examples.Transfer.Honest
 import security.Proofs.Examples.Transfer.Masks
 
@@ -17,12 +17,12 @@ def T (row : Row t n) (w : Draw t m n) := required (shift row w.1 w.2)
 
 variable (row : Row t n) {xs : List (Bits n)} {rs : List (Tape t m)}
 
-/-- If a small circuit won too often, fixing one input would violate
-the lower bound on its distinct computed query wires. -/
-theorem hard (coins : Uniform rs) (tail : den * 15^(d+1) ≤ num * 16^(d+1)) :
-    ComputationalHardness (pairs xs rs) X (T row)
+/-- Apply the bound on distinct computed query wires at each input,
+then average over inputs. -/
+theorem sources (coins : Uniform rs) (tail : den * 15^(d+1) ≤ num * 16^(d+1)) :
+    SourceBound (pairs xs rs) X (T row)
       (t*(m*6)-d*(m*6+(2+m*2))) num den := by
-  rintro E a ⟨C,size,feed,pin,ok⟩ lt
+  intro E C feed pin ok lt
   let P : Prover C t m n := ⟨feed,pin⟩
   have each (x : Bits n) : den * hits rs (fun r => E (x,r)) ≤ num * rs.length := by
     rw [← permute (coins.perm (shift row x) (cancel row x)) (fun r => E (x,r))]
@@ -36,7 +36,7 @@ theorem hard (coins : Uniform rs) (tail : den * 15^(d+1) ≤ num * 16^(d+1)) :
       apply Nat.le_of_not_lt
       intro high
       have cost := forced P row x coins d high
-      have le : P.used.length ≤ C.computedGates.length := List.length_filter_le _ _
+      change (used C P.pin).length < _ at lt
       omega
     refine Nat.le_trans (Nat.mul_le_mul_left _ sub) ?_
     apply Nat.le_of_mul_le_mul_left _ (Nat.pow_pos (by decide : 0 < 16) (n := d+1))
@@ -68,8 +68,6 @@ theorem reuse (coins : Uniform rs) : LimitedReuse (@X t m n) (T row) (8*t) := by
   apply limited_of_trace R P.feed P.pin ref
   obtain ⟨D,c,f,r,same⟩ := splice R P.feed P.pin X (T row) (fun _ => True)
     (fun w _ => ref w) id
-  have e : Verity.Transfer.used R P.pin = P.used := rfl
-  rw [e] at c
   rw [Nat.mul_add,Nat.mul_comm t 8] at size
   exact ⟨D,by omega,f,r,same⟩
 
@@ -77,7 +75,8 @@ theorem reuse (coins : Uniform rs) : LimitedReuse (@X t m n) (T row) (8*t) := by
 at most two negations per tile. The required values become constants. -/
 theorem simple {c k : Nat} (coins : Uniform rs) (data : 0 < xs.length)
     (hc : 1 ≤ c) (hk : 2 ≤ k) :
-    InformationalSimplicity (pairs xs rs) X (T row) Prod.fst xs raw c k (2*t) (2*(2*t)) := by
+    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,2*t,2*(2*t)⟩
+      (fun _ => True) (Complexity.joint X (T row)) := by
   let s (r : Tape t m) (x : Bits n) := (x,shift row x r)
   have pos := List.length_pos_of_mem (coins.full (fun _ _ => false))
   refine ⟨Tape t m,rs,s,by rw [pairs_length]; exact Nat.mul_pos pos data,?_,?_⟩
@@ -87,7 +86,7 @@ theorem simple {c k : Nat} (coins : Uniform rs) (data : 0 < xs.length)
       funext fun x => permute (coins.perm (shift row x) (cancel row x)) (fun r => E (x,r))
     exact congrArg (fun f => xs.length * rs.length * (xs.map f).sum) eq
   · intro r
-    refine ⟨fun _ => rfl,Low.of_gates hc hk ?_⟩
+    refine ⟨fun _ => rfl,(Low.of_gates hc hk ?_).reproducible _⟩
     let pick : Port t m n ⊕ Index t m → Literal t n
       | .inl (.inl i) => .inr (.inr i)
       | .inl (.inr (i,.inl b)) =>
@@ -104,11 +103,14 @@ theorem simple {c k : Nat} (coins : Uniform rs) (data : 0 < xs.length)
           simp [pick,literals,raw,Complexity.joint,X,s,inputs,shift,a]
       · rfl
       · simp [pick,literals,raw,Complexity.joint,T,s,cancel]
-    exact eq ▸ select (negations row (fun _ => True)) pick
+    rw [show Complexity.joint X (T row) ∘ s r = _ from eq.symm]
+    exact select (negations row (fun _ => True)) pick
 
+/-- The stronger bound on the sources lets us omit the eight-gate reuse
+    allowance. The initial XORs still count in the actual circuit size. -/
 theorem hash_everything (coins : Uniform rs) (data : 0 < xs.length)
     (tail : den * 15^(d+1) ≤ num * 16^(d+1))
-    {B : Nat} (room : C.computedGates.length + 8*t ≤ t*(m*6) - d*(m*6+(2+m*2)) + B)
+    {B : Nat} (room : C.computedGates.length ≤ t*(m*6) - d*(m*6+(2+m*2)) + B)
     {b : Cost} (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 2*t+B ≤ b.cTot) (bits : 2*(2*t)+2*B ≤ b.kTot)
     {Q : Bits n → (Y → Bool) → Prop} (ban : Task.Hard xs (Within raw · b) Q num den)
@@ -124,9 +126,12 @@ theorem hash_everything (coins : Uniform rs) (data : 0 < xs.length)
       Q (num*2^h+den) (den*2^h) := by
   have corr := vector_correspondence (C := C) (pairs xs rs) X (T row) tables query reply
     (fun z => (P z).feed) (fun z => (P z).pin) before
-  have answer := by_limited_reuse (C := C) (fun z => (P z).feed) output corr (hard row coins tail)
-    (simple row coins data hc hk) (reuse row coins) room hc hk work bits ban
-  rw [Nat.one_mul] at answer
+  have answer := corr.joint (α := num) (task := Prod.fst) output ban (fun z agree large =>
+    let rest := (sources row (xs := xs) coins tail).residual
+      (feed := (P z).feed) (B := B) agree large room
+    ((simple row coins data hc hk).recover (b := b) (fun _ _ => trivial)
+      rest hc hk work bits).select (output z))
+  rw [Nat.max_self,Nat.one_mul] at answer
   exact answer
 
 end Verity.Transfer.Salted

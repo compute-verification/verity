@@ -1,4 +1,6 @@
-import security.Proofs.Transfer.LimitedReuse
+import security.Proofs.Correspondence
+import security.Proofs.Transfer.Bound
+import security.Proofs.Transfer.Splice
 import security.Proofs.Accounting.Capacity
 
 /-! Apply the static theorem to the distinct circuits actually selected
@@ -54,33 +56,33 @@ private theorem replay (d : Net) (x : I → Bool) (zero : I) (ports : List I)
 None permits programs with a different output shape off the good event. -/
 abbrev Read (O : Type) := (d : Net) → O → Option d.Gate
 
-def observed (p : Read O) (c : Run) (v : O → Bool) :=
-  ∀ i, ∃ g, p c.circuit i = some g ∧ c.trace BitOp.eval g = v i
+abbrev observed (p : Read O) (c : Run) (v : O → Bool) :=
+  Materialized (c.trace BitOp.eval) v (p c.circuit)
 
-/-- Choose the wires once, using one run. The shape and the indices
-then suffice for all other runs, regardless of their input values. -/
-private theorem fixed {d : Net} {p : Read O} {c : Run} {v : O → Bool}
-    (shape : c.circuit = d) (yes : observed p c v) :
-    ∃ pick : O → d.Gate, ∀ i, p d i = some (pick i) := by
+/-- Once the shape and input layout agree, a readout selects the same
+    sources throughout the family. Apply this to both T and the private answer. -/
+private theorem on_shape {E : W → Prop} {d : Net} {C : W → Run} {X : W → I → Bool}
+    {p : Read O} {v : W → O → Bool} {ports : List I}
+    (zero : I) (live : ∃ w, E w)
+    (shape : ∀ w, E w → (C w).circuit = d)
+    (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
+    (seen : ∀ w, E w → observed p (C w) (v w)) :
+    Matches E (trace d (feed d zero ports) X) v (fun _ => True) (fun _ => True) := by
+  apply match_inputs (source := p d) (fun _ _ _ => trivial) live
+  intro w hw
+  have eq := shape w hw
+  have yes := seen w hw
+  have inputs := layout w hw
   subst d
-  exact ⟨fun i => (yes i).choose,fun i => (yes i).choose_spec.1⟩
-
-private theorem read {d : Net} {p : Read O} {c : Run} {v : O → Bool}
-    {x : I → Bool} {ports : List I} (zero : I) {pick : O → d.Gate}
-    (shape : c.circuit = d) (yes : observed p c v)
-    (layout : c.inputBits = ports.map x) (sel : ∀ i, p d i = some (pick i)) :
-    d.evaluate BitOp.eval (x ∘ feed d zero ports) ∘ pick = v := by
-  subst d
+  generalize C w = c at inputs yes ⊢
   obtain ⟨d,values,choices⟩ := c
-  rw [replay d x zero ports values choices layout]
-  funext i
-  obtain ⟨g,pg,vg⟩ := yes i
-  have h : pick i = g := Option.some.inj ((sel i).symm.trans pg)
-  exact (congrArg ((Computation.mk d values choices).trace BitOp.eval) h).trans vg
+  unfold trace
+  rw [replay d (X w) zero ports values choices inputs]
+  exact yes
 
 variable {ws : List W} {hs : List H} {xs : List A} {X : W → I → Bool} {T : W → J → Bool}
   {task : W → A} {data : A → D → Bool} {Q : A → (Y → Bool) → Prop}
-  {g K L h B num den err scale N s : Nat} {b : Cost}
+  {G α δ den err scale N s : Nat} {b : Cost}
 
 /-- Count the possible shapes on the good event. A sharper bound than
 the number of branch strings can be supplied when paths reconverge. -/
@@ -90,32 +92,31 @@ theorem across {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     (checked : ∀ w, E w → observed pin (C w) (T w))
     (output : ∀ w, E w → observed answer (C w) (y w))
     (cover : Verity.Accounting.possibilities E (fun w => (C w).circuit) N)
-    (room : ∀ w, E w → (C w).circuit.computedGates.length + h ≤ L+B)
-    (hard : ComputationalHardness ws X T L num den)
-    (simple : InformationalSimplicity ws X T task xs data b.cLoc b.kLoc g K)
-    (reuse : LimitedReuse X T h)
-    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc) (work : g+B ≤ b.cTot) (bits : K+2*B ≤ b.kTot)
-    (ban : Task.Hard xs (Within data · b) Q num den) :
-    den * hits ws (fun w => E w ∧ Q (task w) (y w)) ≤ N*num*ws.length := by
+    (cap : ∀ w, E w → (C w).circuit.computedGates.length ≤ G)
+    (simple : ∀ (d : Net) (f : d.Gate → I) (r : Y → d.Gate) (F : W → Prop),
+      d.computedGates.length ≤ G →
+      Matches F (trace d f X) T (fun _ => True) (fun _ => True) →
+      α * ws.length < den * hits ws F →
+      InformationalSimplicity ws task xs data b F (fun w => trace d f X w ∘ r))
+    (ban : Task.Hard xs (Within data · b) Q δ den) :
+    den * hits ws (fun w => E w ∧ Q (task w) (y w)) ≤ N * max α δ * ws.length := by
+  let num := max α δ
   let onPath (d : Net) (w : W) := E w ∧ (C w).circuit = d
   let win (d : Net) (w : W) := onPath d w ∧ Q (task w) (y w)
   have each (d : Net) : den * hits ws (win d) ≤ num*ws.length := by
     by_cases live : ∃ w, onPath d w
-    · obtain ⟨w,hw,eq⟩ := live
-      obtain ⟨a,pa⟩ := fixed eq (checked w hw)
-      obtain ⟨r,pr⟩ := fixed eq (output w hw)
-      have size := room w hw
+    · have shape : ∀ w, onPath d w → (C w).circuit = d := fun _ h => h.2
+      have inputs : ∀ w, onPath d w → (C w).inputBits = ports.map (X w) :=
+        fun w h => layout w h.1
+      have m := on_shape zero live shape inputs (p := pin) (v := T) (fun w h => checked w h.1)
+      obtain ⟨r,pr⟩ := pins (C := d) (feed := feed d zero ports) (X := X)
+        (on_shape zero live shape inputs (p := answer) (v := y) (fun w h => output w h.1))
+      obtain ⟨w,hw,eq⟩ := live
+      have size := cap w hw
       rw [eq] at size
-      have m : Matches (onPath d) (fun t => d.evaluate BitOp.eval (X t ∘ feed d zero ports))
-          T (fun _ => True) (fun _ => True) := by
-        intro i _
-        refine ⟨a i,trivial,?_⟩
-        rintro t ⟨ht,hc⟩
-        exact congrFun (read zero hc (checked t ht) (layout t ht) pa) i
       refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws ?_))
-        (matched (C := d) (feed := feed d zero ports) m hard simple reuse size hc hk work bits ban r)
-      rintro t ⟨⟨ht,eq'⟩,hit⟩
-      exact ⟨⟨ht,eq'⟩,(read zero eq' (output t ht) (layout t ht) pr).symm ▸ hit⟩
+        (on_matches ban (simple d (feed d zero ports) r _ size m))
+      exact fun t h => ⟨h.1, (pr t h.1).symm ▸ h.2⟩
     · have no : win d = (fun _ => False) := by
         funext w
         exact propext ⟨fun hit => live ⟨w,hit.1⟩,False.elim⟩
@@ -149,14 +150,15 @@ theorem by_unrolling {accept : W → H → Prop} {view : W → H → Z} {E : Z �
     (output : ∀ z w, E z w → observed (answer z) (C z w) (y z w))
     (independent : IndependentView hs view)
     (error : AcceptedOutside ws hs accept view E err scale)
-    (room : ∀ z w, E z w → (C z w).circuit.computedGates.length+h ≤ L+B)
-    (hard : ComputationalHardness ws X T L num den)
-    (simple : InformationalSimplicity ws X T task xs data b.cLoc b.kLoc g K)
-    (reuse : LimitedReuse X T h)
-    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc) (work : g+B ≤ b.cTot) (bits : K+2*B ≤ b.kTot)
-    (ban : Task.Hard xs (Within data · b) Q num den) :
+    (cap : ∀ z w, E z w → (C z w).circuit.computedGates.length ≤ G)
+    (simple : ∀ (d : Net) (f : d.Gate → I) (r : Y → d.Gate) (F : W → Prop),
+      d.computedGates.length ≤ G →
+      Matches F (trace d f X) T (fun _ => True) (fun _ => True) →
+      α * ws.length < den * hits ws F →
+      InformationalSimplicity ws task xs data b F (fun w => trace d f X w ∘ r))
+    (ban : Task.Hard xs (Within data · b) Q δ den) :
     Task.Joint (pairs ws hs) (fun p => task p.1) (fun p => accept p.1 p.2)
-      (fun p => y (view p.1 p.2) p.1) Q (2^s*num*scale + err*den) (den*scale) := by
+      (fun p => y (view p.1 p.2) p.1) Q (2^s * max α δ * scale + err*den) (den*scale) := by
   apply lift_bound (win := fun z w => Q (task w) (y z w)) independent error
   intro z
   have shapes := Verity.Accounting.wiring_bound (P z) (C z)
@@ -164,7 +166,7 @@ theorem by_unrolling {accept : W → H → Prop} {view : W → H → Z} {E : Z �
   exact across zero (ports z) (pin z) (answer z)
     (fun w ok => (Description.inputs (ran z w ok)).trans (layout z w).symm)
     (checked z) (output z) (shapes.map Prod.fst (fun _ _ => rfl))
-    (room z) hard simple reuse hc hk work bits ban
+    (cap z) simple ban
 
 /-- Core charges each reached test and each emitted bit as work.
 A budget on total work is a conservative bound on NANDs. -/

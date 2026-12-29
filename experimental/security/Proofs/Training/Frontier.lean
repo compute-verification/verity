@@ -24,7 +24,7 @@ theorem below_iff {B : Nat} : lowerBound task size shape (B+1) ↔
 
 /-- A permitted alternative learner may cost extra. Reproducing an
     output licenses this step only if the task is preserved. -/
-theorem lowerBound.transfer (floor : lowerBound task size shape G)
+theorem lowerBound.of_alternative (floor : lowerBound task size shape G)
     {a b : U} {extra : Nat} (sameTask : task a → task b) (eligible : shape b)
     (cost : size b ≤ size a + extra) (ok : task a) : G ≤ size a + extra :=
   Nat.le_trans (floor b (sameTask ok) eligible) cost

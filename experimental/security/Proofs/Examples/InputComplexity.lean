@@ -94,7 +94,7 @@ private theorem account : Security.Sound (fun _ => True) (id : Bool × Bool → 
   simp [Security.Sound,hits,draws]
 
 theorem attainable : IC_le F 8 draws x Q 2 (17-3) := by
-  apply transfer (N := 3) (R := R) (target := fun _ => True) (ε := 0) account model
+  apply input_bound_of_joint (N := 3) (R := R) (target := fun _ => True) (ε := 0) account model
     (fun _ _ _ => rfl) forced
   simp [half]
 
@@ -102,7 +102,7 @@ theorem excluded : Task.Joint draws id (fun _ => True) answer Q (0 + 0 + 2) draw
   excludes (R := R) (target := fun _ => True) (N := 3) (ε := 0) (η := 2) account model
     (fun _ _ _ => rfl) forced hard
 
-/-- The transfer gives an upper bound of 14. The exact threshold is four,
+/-- The joint computation gives an upper bound of 14. The exact threshold is four,
     including two bits delivered internally. -/
 theorem exact_inputs : IC_le F 8 draws x Q 2 4 ∧ ¬IC_le F 8 draws x Q 1 3 := by
   unfold Q

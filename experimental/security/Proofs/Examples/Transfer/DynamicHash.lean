@@ -38,18 +38,20 @@ theorem dynamic_hash {Z : Type} {s : Nat} {xs : List InputData}
   let bit (i : Bool) : InPort := .inl (.inr i)
   have pos := List.length_pos_of_mem (data.full ((fun _ => false),fun _ _ => false))
   have result := Verity.Transfer.Dataflow.by_unrolling (ws := xs) (hs := pairs zs us) (view := fun _ p => p.1) (accept := accept) (X := X) (T := T) (C := C) (E := E) (y := y)
-    (L := rows*(side*side)-remainder) (g := cap) (K := rows*(2*side)) (h := 0)
-    (b := budget) (B := remainder) (s := s) P (fun z w => (ports z).map (X w)) (bit false)
+    (task := id) (G := cap) (α := 1) (b := budget) (s := s) P (fun z w => (ports z).map (X w)) (bit false)
     (fun z => bit false :: bit true :: ports z) pin read (fun _ _ => rfl)
     (fun z w e => ran z w e.1) (fun z w e => tests z w e.1)
     (fun z w e => e.2 ▸ checked z w e.1) (fun z w e => output z w e.1)
     ⟨Prod.fst,fun _ _ => rfl⟩ error
-    (fun z w e => Nat.le_trans (fits z w e.1) (by decide))
-    (hardness_at data threshold)
-    (outer_simple pos (Nat.le_refl _) (Nat.le_refl _)) (outer_reuse rows side dataBits)
-    (by decide : 1 ≤ budget.cLoc) (by decide : 2 ≤ budget.kLoc) (by decide) (by decide)
+    (fun z w e => fits z w e.1)
+    (fun d f r _ size agree large =>
+      ((outer_reuse rows side dataBits).transfer (C := d) (feed := f) (b := budget)
+        (B := remainder) (hardness_at data threshold) agree large
+        (outer_simple pos (Nat.le_refl _) (Nat.le_refl _))
+        (Nat.le_trans (Nat.le_of_eq (Nat.add_zero _)) (Nat.le_trans size (by decide)))
+        (by decide) (by decide) (by decide) (by decide)).select r)
     (prohibited data)
-  simp only [Nat.one_mul,Nat.mul_one,accept,id_eq] at result
+  simp only [Nat.max_self,Nat.one_mul,Nat.mul_one,accept,id_eq] at result
   exact result
 
 end Verity.Transfer.Example

@@ -11,16 +11,6 @@ open Verity Program Classical
 variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop}
   {C : CircuitDescription BitOp} {feed : C.Gate → I} {pin : J → C.Gate}
 
-/-- No output is a primary input. Any two outputs can vanish together.
-Each output can be high while any two other outputs are low.
-A primary zero cannot force a high output. -/
-structure Tests (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop) : Prop where
-  different : ∀ i a, ∃ w, E w ∧ T w i ≠ X w a
-  off : ∀ i j, ∃ w, E w ∧ T w i = false ∧ T w j = false
-  isolate : ∀ i j k, ∃ w, E w ∧ T w i = true ∧
-    (j = i ∨ T w j = false) ∧ (k = i ∨ T w k = false)
-  raw : ∀ i a, (∃ w, E w ∧ X w a = false) → ∃ w, E w ∧ X w a = false ∧ T w i = false
-
 /-- A zero on this wire forces exactly one of the checked outputs high. -/
 def Own (E : W → Prop) (T : W → J → Bool) (i : J) (v : W → Bool) :=
   (∀ w, E w → v w = false → T w i = true) ∧

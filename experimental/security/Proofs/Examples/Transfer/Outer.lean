@@ -1,4 +1,4 @@
-import security.Proofs.Examples.Transfer.Exhaustive
+import security.Proofs.Transfer.Sources
 import security.Proofs.Examples.Transfer.Product
 
 /-! Unsalted example. Random data consist of two m-bit vectors in
@@ -92,7 +92,8 @@ theorem primary (tests : Tests A l) {a : Addr t m} (ha : a.1 ∈ l) (b : Input t
     · exact ⟨u,hu,(side,v),rfl⟩
 
 theorem outer_separated {xs : List (Draw t m n)} (u : Uniform xs) (d : Nat) :
-    separated xs X T (t*(m*m) - d*(m*m+2*m)) (15^(d+1)) (16^(d+1)) := by
+    SourceBound xs X T (t*(m*m) - d*(m*m+2*m)) (15^(d+1)) (16^(d+1)) := by
+  apply SourceBound.of_wiring
   intro r small wiring
   let A := possible X T wiring
   apply Nat.le_of_not_lt

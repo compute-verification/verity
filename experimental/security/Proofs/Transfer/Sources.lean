@@ -1,0 +1,53 @@
+import security.Proofs.Transfer.Reuse
+
+/-! When the checked values themselves require distinct computed sources,
+    deleting those sources suffices to bound the cost of the rest. -/
+set_option autoImplicit false
+namespace Verity.Transfer
+open Verity Program
+variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool}
+  {ws : List W} {L B num den : Nat}
+
+def possible (X : W → I → Bool) (T : W → J → Bool)
+    {r : Nat} (wiring : J → I ⊕ Fin r) (w : W) :=
+  ∃ b : Bits r, Sum.elim (X w) b ∘ wiring = T w
+
+/-- Each wiring is fixed across draws. Its r supplied bits may vary arbitrarily. -/
+theorem SourceBound.of_wiring (sep : ∀ r < L, ∀ wiring : J → I ⊕ Fin r,
+    den * hits ws (possible X T wiring) ≤ num * ws.length) :
+    SourceBound ws X T L num den := by
+  intro E C feed pin ok small
+  obtain ⟨msg,route,agree⟩ := supply (X := X) (T := T) (C := C) (E := E) feed pin ok
+  refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws ?_))
+    (sep _ small (route ∘ Sum.inr))
+  exact fun w hw => ⟨msg w,congrArg (· ∘ Sum.inr) (agree w hw)⟩
+
+theorem SourceBound.hardness (sources : SourceBound ws X T L num den) :
+    ComputationalHardness ws X T L num den := by
+  rintro E a ⟨C,size,feed,pin,ok⟩ lt
+  exact sources E C feed pin ok
+    (Nat.lt_of_le_of_lt (Nat.le_trans (List.length_filter_le _ _) size) lt)
+
+/-- A count of actual gates, including each shared source just once. -/
+theorem SourceBound.actual {C : CircuitDescription BitOp} {feed : C.Gate → I}
+    {E : W → Prop} {pin : J → C.Gate}
+    (sources : SourceBound ws X T L num den)
+    (ok : ∀ w, E w → trace C feed X w ∘ pin = T w)
+    (large : num * ws.length < den * hits ws E) :
+    L ≤ (used C pin).length :=
+  Nat.le_of_not_lt fun lt => Nat.not_le_of_gt large (sources E C feed pin ok lt)
+
+/-- Use the source count directly, without any assumption about reuse. -/
+theorem SourceBound.residual [Nonempty I] {C : CircuitDescription BitOp}
+    {feed : C.Gate → I} {E : W → Prop}
+    (sources : SourceBound ws X T L num den)
+    (agree : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
+    (large : num * ws.length < den * hits ws E)
+    (room : C.computedGates.length ≤ L+B) :
+    Complexity.joint X T ⟶[BitOp.eval,E,B] trace C feed X := by
+  obtain ⟨pin,ok⟩ := pins (C := C) (feed := feed) (X := X) agree
+  have enough := sources.actual (C := C) (feed := feed) ok large
+  obtain ⟨D,size,f,r,same⟩ := splice C feed pin X T E ok id
+  exact ⟨D,by omega,f,r,same⟩
+
+end Verity.Transfer

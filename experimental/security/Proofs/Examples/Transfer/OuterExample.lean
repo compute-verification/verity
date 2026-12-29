@@ -1,4 +1,4 @@
-import security.Proofs.Transfer.LimitedReuse
+import security.Proofs.Transfer.Joint
 import security.Proofs.Examples.Transfer.Correspondence
 import security.Proofs.Examples.Transfer.Tiles
 import security.Proofs.Examples.Transfer.Support
@@ -16,7 +16,7 @@ theorem hardness_at {ws : List (Draw t m n)} (u : Uniform ws)
     (tail : den * 15^(d+1) ≤ num * 16^(d+1)) :
     ComputationalHardness ws X T (t*(m*m) - d*(m*m+2*m)) num den := by
   intro E a fit small
-  have lo := hardness (outer_separated u d) E a fit small
+  have lo := (outer_separated u d).hardness E a fit small
   apply Nat.le_of_mul_le_mul_left _ (Nat.pow_pos (by decide : 0 < 16) (n := d+1))
   rw [Nat.mul_left_comm]
   refine Nat.le_trans (Nat.mul_le_mul_left den lo) ?_
@@ -47,7 +47,7 @@ theorem hash_everything {ws : List (Draw t m n)} (u : Uniform ws)
     (interactive_correspondence (C := C) ws X T zs fresh tags feed pin reply)
     (hardness_at u tail) (outer_simple pos size ports) (outer_reuse t m n)
     (B := B) (by simpa using room) hc hk work bits ban
-  rw [Nat.one_mul] at result
+  rw [Nat.max_self, Nat.one_mul] at result
   exact result
 
 namespace Example

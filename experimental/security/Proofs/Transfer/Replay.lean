@@ -21,7 +21,7 @@ theorem by_replay {hs : List H} {accept : S × X → H → Prop} {view : S × X 
     (ban : Task.Hard xs (Within data · b) Q δ den)
     (replay : ∀ z, den * hits (pairs seeds xs) (E z) ≤ α * (pairs seeds xs).length ∨
       ∃ bad : S → Prop, den * hits seeds bad ≤ β * seeds.length ∧
-        ∀ s, ¬bad s → ∃ Y, Within data Y b ∧ ∀ x, E z (s,x) → Y x = τ z (s,x)) :
+        ∀ s, ¬bad s → Reproducible data b (fun x => E z (s,x)) (fun x => τ z (s,x))) :
     Task.Joint (pairs (pairs seeds xs) hs) (fun p => p.1.2) (fun p => accept p.1 p.2)
       (fun p => τ (view p.1 p.2) p.1 ∘ read (view p.1 p.2))
       Q (max α (δ+β)*scale + err*den) (den*scale) := by
@@ -36,13 +36,8 @@ theorem by_replay {hs : List H} {accept : S × X → H → Prop} {view : S × X 
     have each (s : S) : den * hits xs (fun x => ¬bad s ∧ win (s,x)) ≤ δ * xs.length := by
       by_cases off : bad s
       · simp [hits,off]
-      obtain ⟨Y,⟨g,K,work,bits,l⟩,eq⟩ := good s off
-      apply Nat.le_trans _ (ban _ ⟨g,K,work,bits,l.select (read z)⟩)
-      apply Nat.mul_le_mul_left
-      apply hits.mono
-      rintro x ⟨_,ok,yes⟩
-      rw [eq x ok]
-      exact yes
+      have bound := ((good s off).select (read z)).bound ban
+      exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => h.2))) bound
     have avg := bound_rows seeds xs (fun w => ¬bad w.1 ∧ win w) (fun _ => True)
       den (δ * xs.length) (fun s _ => by simpa using each s)
     simpa only [hits,decide_true,List.countP_true,pairs_length,Nat.mul_left_comm] using avg

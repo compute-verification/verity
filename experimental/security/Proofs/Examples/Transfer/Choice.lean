@@ -1,4 +1,5 @@
-import security.Proofs.Transfer.Dataflow
+import security.Proofs.Transfer.Bound
+import security.Proofs.Transfer.LimitedReuse
 import security.Proofs.Transfer.Reuse
 
 /-! With the same work and three emitted bits, a single choice can double success.
@@ -109,11 +110,9 @@ private theorem computes (x : Pair) :
 private theorem cheap : Low 1 2 X (Complexity.joint X T) 1 2 :=
   Low.of_gates (by decide) (by decide) ⟨ref,by decide,wire,pick,fun x _ => computes x⟩
 
-theorem simple : InformationalSimplicity draws X T id draws X 1 2 1 2 := by
-  refine ⟨Unit,[()],fun _ x => x,by decide,?_,fun _ => ⟨fun _ => rfl,cheap⟩⟩
-  intro E
-  rw [count_rows]
-  simp
+theorem simple : InformationalSimplicity draws id draws X ⟨1,2,1,2⟩
+    (fun _ => True) (Complexity.joint X T) :=
+  .of_low (by decide) cheap
 
 theorem reuse : LimitedReuse X T 0 := by
   apply full_trace ref wire (fun _ => 4) (fun x => congrArg (· ∘ Sum.inr) (computes x))
@@ -132,8 +131,11 @@ theorem fixed_wiring (C : CircuitDescription BitOp) (size : C.computedGates.leng
   have agree : Matches (fun w => trace C feed X w pin = T w ())
       (trace C feed X) T (fun _ => True) (fun _ => True) :=
     fun _ _ => ⟨pin,trivial,fun _ h => h⟩
-  exact matched (C := C) (feed := feed) (B := 1) agree hard simple reuse
-    (by omega) (by decide) (by decide) (by decide) (by decide) prohibited read
+  apply on_matches (α := 1) (task := id) (ws := draws) (out := fun w => trace C feed X w ∘ read)
+    (E := fun w => trace C feed X w pin = T w ()) prohibited
+  intro large
+  exact (reuse.transfer (feed := feed) (B := 1) (b := budget) hard agree large simple
+    (by omega) (by decide) (by decide) (by decide) (by decide)).select read
 
 /-- The best static score is attained by outputting (¬a,1,a). -/
 theorem attainable : ∃ y, Within X y budget ∧ hits draws (fun x => Q x (y x)) = 2 := by

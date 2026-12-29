@@ -89,13 +89,13 @@ theorem excludes (hard : s.conjecture)
 
 /-- Apply the verifier's guarantee to whole learners. The comparison
     learner must work on the same study, with one wiring over all starts.
-    The transfer introduces no further error. -/
+    The comparison introduces no further error. -/
 theorem sound {Seed : Type} (hard : s.conjecture)
     (gap : den * L + r * 2 * num < den * floor)
     (runs : List Seed) (one : Seed → Prop) (actual : Seed → A)
     (feasible target : A → Prop) (fits : ∀ w, feasible (actual w))
     (δ : Nat) (bound : Sound one actual (fun a => ¬target a) (fun event => hits runs event ≤ δ))
-    (transfer : ∀ a, feasible a → target a →
+    (compare : ∀ a, feasible a → target a →
       (s.code a).computedGates.length ≤ limit →
       ∃ (d : A) (m : Nat) (block : (s.code d).Gate → Fin m)
         (reg : (s.code d).Gate → Bool) (miss : Fin m → Nat),
@@ -110,7 +110,7 @@ theorem sound {Seed : Type} (hard : s.conjecture)
   apply bound.excludes fits
   rintro a feasible meets ⟨cheap,pass⟩
   obtain ⟨d,_,block,reg,miss,preserve,small,cap,loss,packed⟩ :=
-    transfer a feasible meets cheap
+    compare a feasible meets cheap
   apply s.excludes hard gap d block reg small cap miss loss packed
   have same : s.train d ∘ s.starts = s.train a ∘ s.starts := funext preserve
   unfold passes reaches

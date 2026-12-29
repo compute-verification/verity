@@ -62,7 +62,7 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 ## Input complexity of a task
 
-For [transfer to a private task](../README.md#transfer-to-a-private-task), import [`security.Definitions.Transfer`](Transfer.lean). It collects [task hardness and joint success](Task.lean), [static circuit budgets](Communication.lean) and the hypotheses used to reproduce a private answer from a fixed circuit. The [profile equivalence](../Proofs/Transfer/Profile.lean) specializes `Task.Hard` to the following fixed-program experiment.
+For [properties and transfer theorems](../README.md#properties-and-transfer-theorems), import [`security.Definitions.Transfer`](Transfer.lean). It collects [task hardness and joint success](Task.lean), [static circuit budgets](Communication.lean) and properties of declared values and actual wires. The same informational simplicity predicate can describe either. The [profile equivalence](../Proofs/Transfer/Profile.lean) specializes `Task.Hard` to the following fixed-program experiment.
 
 Fix the following before sampling.
 
@@ -89,7 +89,7 @@ The [profile](InputComplexity.lean) contains a budget tuple if **one choice of a
 
 [IC_le](InputComplexity.lean) fixes only local work $c$ and total input $K$. This is [exactly](../Proofs/InputComplexity.lean) the profile test at $(c,K,cK,K)$. Every active copy on a successful run reads at least one bit, so there are at most $K$ copies. [Search](../Proofs/InputComplexity/Search.lean) uses this bound to decide membership at any finite tuple. The [CPU example](../../../calibration/learning/README.md#input-complexity-of-a-task) minimizes total input with the other three coordinates fixed.
 
-**Scope.** The input ports are supplied at the start. In the [transfer argument](../README.md#from-forced-work-to-an-input-bound), justify which information is available when. In particular, giving a copy future verifier challenges early can invalidate a forced-work bound.
+**Scope.** The input ports are supplied at the start. When [bounding inputs](../README.md#from-forced-work-to-an-input-bound), justify which information is available when. In particular, giving a copy future verifier challenges early can invalidate a forced-work bound.
 
 ## Recovery across a family of runs
 
