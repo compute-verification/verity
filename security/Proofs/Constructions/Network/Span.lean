@@ -318,16 +318,6 @@ theorem sized_of_commitmentOf {b : ByteArray} (h : NetworkVerifier.Span.commitme
   · obtain rfl := List.mem_singleton.mp hm
     exact mark_sized h2
 
-/-- **A link whose marks name is too long for a certificate has no accepted span**: `paramsOf` admits a link name of up to
-65,535 bytes, and `-marks` adds six. -/
-theorem long_link_refused {b : ByteArray} (h : NetworkVerifier.Span.commitmentOf b = .ok c)
-    (long : 2 ^ 16 ≤ p.link.toUTF8.size + 6) : ¬ ∃ n prof, spanCheck p c e = .accept n prof := by
-  rintro ⟨n, prof, ok⟩
-  have held := (span_accepts_iff.mp ⟨prof, ok⟩).1.start
-  have := (sized_of_commitmentOf h c.startMark List.mem_cons_self).2.2
-  rw [held.1, marks_size] at this
-  omega
-
 /-- The span check with its accept read as the span the deployed `WipeCountTied` names: the check's count, with what
 `Span.named` reads off the marks. -/
 def spanCount (p : NetworkVerifier.Span.Params) (c : {c // Sized c}) (e : NetworkVerifier.Span.Evidence) :

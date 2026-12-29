@@ -2,7 +2,6 @@ import Proofs.Constructions.Pouw.Ordered
 import Proofs.Constructions.Pouw.Sample
 import Proofs.Constructions.Pouw.Salt
 import Proofs.Constructions.Pouw.Passes
-import Proofs.Constructions.Pouw.Numbers
 import security.Proofs.Protocols.Strategy
 
 /-!
@@ -222,100 +221,5 @@ theorem sound_play_joint (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ
     · exact absurd rew hrew
   · refine le_trans (_root_.Pouw.pr_mono (P' := fun _ => False) fun src h => hex ⟨src, h⟩) ?_
     exact (_root_.Pouw.pr_eq_zero fun _ => id).le.trans (add_nonneg hδ hη)
-
-/-! ## At concrete numbers -/
-
-theorem TicketShare.mono {passes : List Pass} {bad : Finset ℕ} {ε ε' : ℚ} (h : TicketShare passes bad ε)
-    (le : ε ≤ ε') : TicketShare passes bad ε' :=
-  le_trans h (mul_le_mul_of_nonneg_right (by exact_mod_cast le) (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _))
-
-/-- **At 44 samples, none over its bound: with probability at least 99/100 − η, at most one tenth of the tickets are on
-tiles that are not good.** `sound_play_joint` with the numbers substituted (`epsilon_tenth`): over both challenges, the
-probability is at most 1/100 + η that the prover has an accepted run, none of whose samples is over the inert-work
-bound, which leaves the tiles that are not good more than 10% of the tickets (and meets the joint statement's other
-conditions). -/
-theorem sound_play_tenth (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
-    (hη : 0 ≤ η) (served : P.testInstance = false) (samples : P.draws = 44) :
-    Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
-      ∃ r : AcceptedRun Boundary.bytes P select,
-        (TicketProver.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
-        r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
-        OneOperand r.passes ∧ SampleWithin r.passes P.draws L η ∧ ticketTotal (tickets r.passes) ≠ 0 ∧
-        r.over = 0 ∧
-        ¬ TicketShare r.passes ((TicketProver.ofGeneral σ).notGood d (challenge (Properties.Spot.bytesOf cs.1)) noOracle () r)
-          (1 / 10) ∧
-        ¬ Rewound ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r)) ≤ 1 / 100 + η := by
-  have hδ : (DELTA : ℝ) = 1 / 100 := by
-    have : DELTA = 1 / 100 := by decide +kernel
-    rw [this]; norm_num
-  rw [← hδ]
-  refine le_trans (_root_.Pouw.pr_mono ?_) (sound_play_joint (select := select) σ d L hη served)
-  rintro cs ⟨r, hr, hsrc, one, uni, tick, hover, hbad, hrew⟩
-  refine ⟨r, hr, hsrc, one, uni, tick, fun h => hbad (h.mono ?_), hrew⟩
-  rw [samples, hover]
-  exact epsilon_tenth.2.1
-
-/-! ## The salt as a function of the declaration and the first challenge -/
-
-/-- **The salt of a version-2 record `w` and a first challenge's bytes `c`**: `declaredSalt` of the coins `c` decodes
-to; empty where `c` is not 224 bytes or `w`'s declared roots have no fold or no salt. No message of the prover enters. -/
-def challengeSalt (w : Lean.Json) (c : ByteArray) : ByteArray :=
-  ((Coins.ofChallenge? c).bind fun k => (declaredSalt k w).toOption).getD ByteArray.empty
-
-/-- **Pearl+ over both challenges, at the salt the declaration and the first challenge fix.** `sound_play_joint` for a
-declaration `d` whose record `w` states version 2, with the tiles' salt the function `challengeSalt w` of the first
-challenge's bytes in place of the run's own: for one prover and one declaration fixed before either challenge, the
-probability is at most `DELTA + η` that the prover has an accepted run `r` on the two challenges which leaves the
-tiles that are not good at `challengeSalt w` of the first challenge more than `epsilon` of the tickets, and which
-exhibits no collision: none among the prover's openings (`Rewound`), none in checking the salt coin's openings
-(`CoinBreak`), none of two passes' different fixed operands' roots with one salt (the finder `saltBreak`), none of
-two passes' different sets of roots with one fold (the finder `foldBreak`). The run's own conditions stay inside the event: its tickets are
-not all zero, and its sample is within `η` of uniform (`SampleWithin`). `OneOperand` is no longer a condition: the
-record gives it. -/
-theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
-    (hη : 0 ≤ η) (served : P.testInstance = false) {D : Declaration} {w : Lean.Json} (hd : select d = some D)
-    (hw : D.window = some w) (version : wVersion w = .ok W_VERSION) :
-    Claims.Pr (fun cs : (Fin 224 → Fin 256) × (Fin L → Fin 256) =>
-      ∃ r : AcceptedRun Boundary.bytes P select,
-        (TicketProver.ofGeneral σ).runs d (challenge (Properties.Spot.bytesOf cs.1)) r ∧
-        r.decoded.source = Properties.Spot.bytesOf cs.2 ∧
-        SampleWithin r.passes P.draws L η ∧
-        ticketTotal (tickets r.passes) ≠ 0 ∧
-        ¬ TicketShare r.passes
-          (badTiles (fun _ : Unit => _root_.Pouw.PearlPlus.Bridge.bytesNat (challengeSalt w (Properties.Spot.bytesOf cs.1)))
-            (runRoot r.passes) noOracle () r.passes
-            ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).workload
-            ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r).trace)
-          (epsilon P.draws r.over DELTA) ∧
-        ¬ Rewound ((TicketProver.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r) ∧
-        (∀ k, Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k →
-          ¬ r.CoinBreak k ∧
-            saltBreak k r.passes = none) ∧
-        foldBreak r.passes = none) ≤ (DELTA : ℝ) + η := by
-  refine le_trans (_root_.Pouw.pr_mono ?_) (sound_play_joint (select := select) σ d L hη served)
-  rintro cs ⟨r, hr, hsrc, uni, tick, hbad, hrew, hcol, hfold⟩
-  have hw' : r.declared.window = some w := by
-    have h := r.selected
-    rw [hr.1, hd] at h
-    cases h
-    exact hw
-  obtain ⟨k, hk, -⟩ := r.coins
-  have hk' : Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k := by
-    rw [hr.2.1, bytes?_bitsOf] at hk
-    simpa using hk
-  obtain ⟨c1, c2⟩ := hcol k hk'
-  have all := (r.salt_declared hk hw' version).resolve_right (by
-    rintro (h | h | h)
-    exacts [c1 h, by simp [c2] at h, by simp [hfold] at h])
-  have h0 : r.passes[0]! ∈ r.passes := by
-    cases hp : r.passes with
-    | nil =>
-      rw [hp] at tick
-      exact absurd rfl tick
-    | cons a l => simp
-  have hs : challengeSalt w (Properties.Spot.bytesOf cs.1) = r.passes[0]!.salt := by
-    simp [challengeSalt, hk', (all _ h0).2, Except.toOption]
-  rw [hs] at hbad
-  exact ⟨r, hr, hsrc, r.oneOperand hw' version, uni, tick, hbad, hrew⟩
 
 end Verity.Constructions.Pouw

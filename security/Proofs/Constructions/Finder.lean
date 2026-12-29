@@ -46,14 +46,4 @@ theorem pr_claims (H : Claims.Msg → Claims.Msg) {hash : α → β} (f : Finder
   rw [Chance.share_eq_pr]
   exact congrArg Claims.Pr (funext fun i => propext (event i))
 
-/-- **A library's κ bounds the deployed finder's probability**: at most κ of the runs give a collision, so the
-    finder finds one with probability at most `κ / runs.length`. -/
-theorem pr_claims_le (H : Claims.Msg → Claims.Msg) {hash : α → β} (f : Finder Run (HashCollision hash))
-    (runs : List Run) (nonempty : runs ≠ []) (enc : α → Claims.Msg) (cost : Run → ℕ)
-    (inj : Function.Injective enc) (factor : ∀ a b, hash a = hash b → H (enc a) = H (enc b)) {κ : ℕ}
-    (succeeds : hits runs (Finder.Finds f) ≤ κ) :
-    (Finder.claims f runs nonempty enc cost).Pr H ≤ κ / runs.length := by
-  rw [pr_claims H f runs nonempty enc cost inj factor]
-  exact div_le_div_of_nonneg_right (by exact_mod_cast succeeds) (Nat.cast_nonneg _)
-
 end Verity.Constructions

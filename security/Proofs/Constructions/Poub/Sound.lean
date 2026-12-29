@@ -621,37 +621,6 @@ theorem sketch {β Hs : Type} [Fintype β] [Fintype Hs] {P N S L q Q : ℕ} {G q
 
 /-! ## (d) The error, and what `certify` publishes -/
 
-/-- **What `certify` publishes** as an accept's error: `2^-40 + S/2^64`, `S ≤ 6,144` its samples. -/
-theorem published {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lean.Json}
-    (h : verify p c e = .accept out prof) :
-    ∃ S : ℕ, S ≤ 6144 ∧ (out.eps.num : ℝ) / out.eps.den = 1 / 2 ^ 40 + S / 2 ^ 64 := by
-  obtain ⟨s, sm, -, rfl, hws⟩ := windows_of_accept h
-  have hr : ∀ n d : Nat, d ≠ 0 → ((((Core.Ratio.mk' n d).getD ⟨1, 1⟩).num : ℝ) / ((Core.Ratio.mk' n d).getD ⟨1, 1⟩).den) =
-      n / d := fun n d hd => by
-    have hg : (Nat.gcd n d : ℝ) ≠ 0 := by exact_mod_cast (Nat.gcd_pos_of_pos_right n (Nat.pos_of_ne_zero hd)).ne'
-    simp only [Core.Ratio.mk', ite_eq_right hd, Option.getD_some]
-    rw [Nat.cast_div (Nat.gcd_dvd_left n d) hg, Nat.cast_div (Nat.gcd_dvd_right n d) hg, div_div_div_cancel_right₀ hg]
-  refine ⟨((P2Session.credit sm).draws.toList).sum, ?_, ?_⟩
-  · show ((sm.windows.map fun w => (w.lengths.toList.sum, w.drawn)).map (·.2)).toList.sum ≤ _
-    rw [hws, Array.map_ofFn, Array.toList_ofFn, List.sum_ofFn]
-    exact (Finset.sum_le_card_nsmul _ _ 1024 fun t _ => min_le_left _ _).trans (by simp)
-  · refine (hr (2 ^ 24 + _) (2 ^ 64) (by norm_num)).trans ?_
-    push_cast
-    ring
-
-/-- **The sketch term is missing from what is published**: at the code's own budget `Q = 2^80` it alone is at least
-`2^-16`, over `2^23` times what an accept publishes, at every rank tail, pass and unit count. -/
-theorem published_lt_sketch {S P N : ℕ} {ε : ℝ} (hε : 0 ≤ ε) (hS : S ≤ 6144) :
-    2 ^ 23 * (1 / 2 ^ 40 + S / 2 ^ 64 : ℝ) < ResourceAccounting.Guarantees.Remote.δSketch 96 257 (2 ^ 80) P N ε := by
-  have h1 : (0 : ℝ) ≤ (((2 ^ 80 : ℕ) : ℝ) + P) * (ε + N / 2 ^ 512) := by positivity
-  have h2 : (0 : ℝ) ≤ (((2 ^ 80 : ℕ) : ℝ) + P) ^ 2 / 2 ^ 257 := by positivity
-  have h3 : (S : ℝ) ≤ 6144 := by exact_mod_cast hS
-  unfold ResourceAccounting.Guarantees.Remote.δSketch
-  have h4 : (((2 ^ 80 : ℕ) : ℝ)) / 2 ^ 96 = 1 / 2 ^ 16 := by push_cast; norm_num
-  rw [h4]
-  have h5 : (2 : ℝ) ^ 23 * (1 / 2 ^ 40 + S / 2 ^ 64) < 1 / 2 ^ 16 := by norm_num; linarith
-  linarith
-
 /-- **The error the theorems support**: the sampling bound's `2^-40`, the binding term `bind`, and the sketch term at `Q` compressions, `P`
 passes, `N` units and rank tail `ε`. `present_bound` (`Compose.lean`) proves it of one event. -/
 noncomputable def error (bind ε : ℝ) (Q P N : ℕ) : ℝ :=

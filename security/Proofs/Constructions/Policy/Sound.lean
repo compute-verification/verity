@@ -162,35 +162,6 @@ theorem policy_true (ok : accepts p c e = true) (fixed : l.FixedIn p) (decl : De
 def Registers (r : Json) (V R : String) : Prop :=
   ∃ x, lastWith r "registered" "value" V = some x ∧ strAt x "root" = some R
 
-/-- Root `R` holds gate `g`: `run` registers under it the parameter whose input node holds `g`. -/
-def RootOf (P : Flock.Program.Prog) (run : Json) (ps : Array (String × Flock.Program.Ty)) (g : ℕ) (R : String) : Prop :=
-  ∃ k q own, g ∈ nodeGates P k ∧ ownersOf P ps = some own ∧ own[k]? = some (some q) ∧ Registers run ps[q]!.1 R
-
-/-- **Every registered gate lies under a root the deployment's first record registers**, and the run's own record
-registers it under the same root. -/
-theorem roots (ok : accepts p c e = true) (decl : Declares p e d) :
-    ∃ P run ps, digest run = .ok c.hex ∧
-      ∀ g ∈ d.θ, ∃ R, RootOf P run ps g R ∧ ∃ V, Registers (p.log.push c.record)[0]! V R := by
-  obtain ⟨out, h, -, -⟩ := verdict ok
-  obtain ⟨i₀, P, log, run, ps, hi₀, hP, ⟨hlog, -, ⟨-, -, -, r, hr, hrun⟩, -⟩, -, prov⟩ :=
-    SecurityProofs.ThetaProvenance _ _ _ h
-  obtain ⟨-, j, i, ⟨i₁, P₁, hi₁, hP₁, θ, o, hj, hθ, -⟩, hi, -, -, hN, -⟩ := decl
-  obtain rfl := SecurityProofs.parses_unique ((SecurityProofs.parse_ok _ _).1 hi₀) hi₁
-  obtain rfl := SecurityProofs.parses_unique hi hj
-  obtain rfl : P = P₁ := Except.ok.inj (hP.symm.trans hP₁)
-  obtain rfl : p.log.push c.record = log := Json.arr.inj hlog
-  obtain rfl : c.hex = r := Option.some.inj hrun
-  refine ⟨P, run, ps, hr, fun g hg => ?_⟩
-  obtain ⟨t, ht, hg⟩ := (hN g).1 hg
-  have eq : θ.toList.map natOf? = (SecurityProofs.DescAgree.thetaGates P i₀.theta).map some := hθ
-  have mem : some g.val ∈ (SecurityProofs.DescAgree.thetaGates P i₀.theta).map some := by
-    rw [← eq, ← hg]
-    exact List.mem_map_of_mem (Array.mem_toList_iff.2 ht)
-  obtain ⟨t, ht, k, hk, hgk⟩ := (SecurityProofs.DescAgree.mem_thetaGates P _ _).1 (by simpa using mem)
-  obtain ⟨-, D, V, R, -, -, -, -, -, -, -, -, first, k', q, own, hk', howns, hq, mine⟩ := prov t ht
-  obtain rfl : k = k' := Option.some.inj (hk.symm.trans hk')
-  exact ⟨R, ⟨k, q, own, hgk, howns, hq, mine⟩, V, first⟩
-
 /-- Where each registered bit is committed: its root, its leaf there and its place in the leaf's value. -/
 structure Places (s : Statement) where
   root : s.D.Gate → String

@@ -6,7 +6,7 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 
 `Sample.pooled n U d δ` is the most wrong receipts the pooled bound leaves to a session: at most `ln(1/δ)/s` of them whatever
 sizes the prover picks (`pooled_le_log`), and `n·U·min(1 − s/U, share (n·s) δ)` at equal sizes (`pooled_even`). The numbers
-are at the deployed session, and at other `s`, which the deployed check refuses.
+are at the deployed session.
 -/
 
 set_option autoImplicit false
@@ -199,31 +199,6 @@ theorem anyShare_deployed : (270760 / 10000000 : ℝ) < anyShare 1024 DELTA ∧ 
   push_cast
   refine ⟨by linarith, by linarith, by linarith⟩
 
-/-- **The fraction by window size**, all six windows of `U` receipts at the deployed session: 0 at `U` = 1,024, and
-`share 6144 DELTA` at `U` = 2^14, 2^20 and `2^64 − 1`, the most a window holds. -/
-theorem pooled_deployed :
-    pooled 6 (fun _ => 1024) (fun _ => 1024) DELTA = 0 ∧
-    pooled 6 (fun _ => 2 ^ 14) (fun _ => 1024) DELTA = 6 * 2 ^ 14 * share 6144 DELTA ∧
-    pooled 6 (fun _ => 2 ^ 20) (fun _ => 1024) DELTA = 6 * 2 ^ 20 * share 6144 DELTA ∧
-    pooled 6 (fun _ => 2 ^ 64 - 1) (fun _ => 1024) DELTA = 6 * (2 ^ 64 - 1) * share 6144 DELTA := by
-  have h := share_deployed
-  have h0 := share_nonneg (S := 6 * 1024) delta_pos.le delta_le_one
-  have ev := fun U (hU : 1024 ≤ U) => pooled_even 6 1024 U (by norm_num) (by norm_num) hU delta_pos.le delta_le_one
-  have big : ∀ U : ℕ, 2048 ≤ U →
-      pooled 6 (fun _ => U) (fun _ => 1024) DELTA = 6 * U * share 6144 DELTA := by
-    intro U hU
-    have hU' : (2048 : ℝ) ≤ U := by exact_mod_cast hU
-    rw [ev U (by omega), min_eq_right]
-    · norm_num
-    · have : ((1024 : ℕ) : ℝ) / U ≤ 1 / 2 := by
-        rw [div_le_div_iff₀ (by linarith) (by norm_num)]; push_cast; linarith
-      linarith [h.2]
-  refine ⟨?_, by rw [big (2 ^ 14) (by norm_num)]; push_cast; ring, by rw [big (2 ^ 20) (by norm_num)]; push_cast; ring, ?_⟩
-  · rw [ev 1024 le_rfl]
-    have : (1 : ℝ) - ((1024 : ℕ) : ℝ) / ((1024 : ℕ) : ℝ) = 0 := by norm_num
-    rw [this, min_eq_left h0]; ring
-  · rw [big (2 ^ 64 - 1) (by norm_num)]; push_cast; ring
-
 /-- **Equal windows, deployed**: six windows of one size `U ≥ 1,024` have a pooled bound of at most 0.4502511% of their
 receipts. -/
 theorem pooled_even_deployed {U : ℕ} (hU : 1024 ≤ U) :
@@ -233,49 +208,5 @@ theorem pooled_even_deployed {U : ℕ} (hU : 1024 ≤ U) :
     (min_le_right _ _).trans share_deployed.2
   push_cast at this ⊢
   nlinarith [show (0 : ℝ) ≤ U from Nat.cast_nonneg U]
-
-/-! ## The samples a window that bring the fraction under 10%, 5% and 1% -/
-
-/-- Equal windows: `s` samples a window bring the share under `a/D`, and `r` do not, from the natural numbers. -/
-theorem even_least {a D s r : ℕ} (hD : 0 < D) (ha : a ≤ D) (hs : 0 < 6 * s) (hr : 0 < 6 * r)
-    (le : (D - a) ^ (6 * s) * 2 ^ 40 ≤ D ^ (6 * s)) (lt : D ^ (6 * r) < (D - a) ^ (6 * r) * 2 ^ 40) :
-    share (6 * s) DELTA ≤ (a : ℝ) / D ∧ ¬ share (6 * r) DELTA ≤ (a : ℝ) / D :=
-  ⟨share_le hs (le_one hD ha) (pow_le_delta hD ha le),
-    not_le.2 (lt_share hr delta_pos.le (le_one hD ha) (delta_lt_pow hD ha lt))⟩
-
-/-- Equal windows: 44 samples a window (264 in all) bring the share under one tenth, and 43 do not. -/
-theorem even_tenth : share (6 * 44) DELTA ≤ 1 / 10 ∧ ¬ share (6 * 43) DELTA ≤ 1 / 10 := by
-  exact_mod_cast even_least (a := 1) (D := 10) (s := 44) (r := 43) (by decide) (by decide) (by decide) (by decide)
-    (by decide +kernel) (by decide +kernel)
-
-/-- Equal windows: 91 samples a window bring the share under one twentieth, and 90 do not. -/
-theorem even_twentieth : share (6 * 91) DELTA ≤ 1 / 20 ∧ ¬ share (6 * 90) DELTA ≤ 1 / 20 := by
-  exact_mod_cast even_least (a := 1) (D := 20) (s := 91) (r := 90) (by decide) (by decide) (by decide) (by decide)
-    (by decide +kernel) (by decide +kernel)
-
-/-- Equal windows: 460 samples a window bring the share under one hundredth, and 459 do not. -/
-theorem even_hundredth : share (6 * 460) DELTA ≤ 1 / 100 ∧ ¬ share (6 * 459) DELTA ≤ 1 / 100 := by
-  exact_mod_cast even_least (a := 1) (D := 100) (s := 460) (r := 459) (by decide) (by decide) (by decide) (by decide)
-    (by decide +kernel) (by decide +kernel)
-
-/-- Any sizes: `s` samples a window bring `anyShare` under `1/D`, and `r` do not, where `40·ln 2·D` lies between. -/
-theorem any_least {D s r : ℕ} (hD : 0 < D) (hs : 0 < s) (hr : 0 < r) (le : 40 * 0.6931471808 * (D : ℝ) ≤ s)
-    (lt : (r : ℝ) < 40 * 0.6931471803 * D) : anyShare s DELTA ≤ 1 / (D : ℝ) ∧ ¬ anyShare r DELTA ≤ 1 / (D : ℝ) := by
-  have hD' : (0 : ℝ) < D := Nat.cast_pos.2 hD
-  rw [anyShare_eq, anyShare_eq, not_le, div_le_div_iff₀ (Nat.cast_pos.2 hs) hD', div_lt_div_iff₀ hD' (Nat.cast_pos.2 hr)]
-  exact ⟨by nlinarith [Real.log_two_lt_d9], by nlinarith [Real.log_two_gt_d9]⟩
-
-/-- Any sizes: 278 samples a window bring `anyShare` under one tenth, and 277 do not. -/
-theorem any_tenth : anyShare 278 DELTA ≤ 1 / 10 ∧ ¬ anyShare 277 DELTA ≤ 1 / 10 := by
-  exact_mod_cast any_least (D := 10) (s := 278) (r := 277) (by decide) (by decide) (by decide) (by norm_num) (by norm_num)
-
-/-- Any sizes: 555 samples a window bring `anyShare` under one twentieth, and 554 do not. -/
-theorem any_twentieth : anyShare 555 DELTA ≤ 1 / 20 ∧ ¬ anyShare 554 DELTA ≤ 1 / 20 := by
-  exact_mod_cast any_least (D := 20) (s := 555) (r := 554) (by decide) (by decide) (by decide) (by norm_num) (by norm_num)
-
-/-- Any sizes: 2,773 samples a window bring `anyShare` under one hundredth, and 2,772 do not. -/
-theorem any_hundredth : anyShare 2773 DELTA ≤ 1 / 100 ∧ ¬ anyShare 2772 DELTA ≤ 1 / 100 := by
-  exact_mod_cast any_least (D := 100) (s := 2773) (r := 2772) (by decide) (by decide) (by decide) (by norm_num)
-    (by norm_num)
 
 end Verity.Constructions.Poub.Numbers

@@ -387,15 +387,4 @@ the two, so a run can pass both on different registered values. -/
 def DocketLogged (docket : Array Lean.Json) (v : Core.Registration.View) : Prop :=
   ∀ V R, Policy.Registers docket[0]! V R → ∃ t ∈ v.theta, t.value = V ∧ t.root = R
 
-/-- **Where the docket is the log's, every gate Policy takes as registered lies under a root of the accepted log.** -/
-theorem roots_logged {p : InferenceOnlyVerifier.Protocol.Params} {c : InferenceOnlyVerifier.Protocol.Commitment}
-    {e : InferenceOnlyVerifier.Protocol.Evidence} {d : RegisteredCircuit} {v : Core.Registration.View}
-    (ok : Policy.accepts p c e = true) (decl : Policy.Declares p e d) (logged : DocketLogged (p.log.push c.record) v) :
-    ∃ P run ps, ∀ g ∈ d.θ, ∃ R, Policy.RootOf P run ps g R ∧ ∃ t ∈ v.theta, t.root = R := by
-  obtain ⟨P, run, ps, -, all⟩ := Policy.roots ok decl
-  refine ⟨P, run, ps, fun g hg => ?_⟩
-  obtain ⟨R, root, V, first⟩ := all g hg
-  obtain ⟨t, ht, -, eq⟩ := logged V R first
-  exact ⟨R, root, t, ht, eq⟩
-
 end Verity.Constructions.Registration

@@ -49,23 +49,11 @@ set_option maxRecDepth 100000 in
 theorem least_10_seconds : Rounds 100 16 read 800 10000 ∧ period 800 = 3200 ∧
     OnGrid read 10000 800 := by unfold OnGrid; decide
 
-/-! The two existing codecs, at 32 s and 121 s an encode, on the 5- and 25-minute lines. -/
-
-theorem codec_32_seconds : Rounds 100 11 read 32000 (minutes 5) ∧ Rounds 1000 23 read 32000 (minutes 25) := by
-  decide
-
-theorem codec_121_seconds : Rounds 100 25 read 121000 (minutes 5) ∧ Rounds 1000 81 read 121000 (minutes 25) := by
-  decide
-
 /-! The measured node: E = 6.4 s, P = 26 s, free 2.8%, "anything from 3.7 to 11 s within 10% of that".
     The period is 25.6 s. On the node the lifetime is not a constant: it is the period over the young
     share measured at that period, 5.2 minutes at P = 18 s and 7.1 minutes at P = 40 s. Below, the
     lifetime at other periods is the line through those two points, an interpolation of two
-    measurements and no measurement: 11·L = 2,406,000 + 228·E milliseconds at P = 4E.
-
-    With it the best E of the grid is 6.0 s, and 6.4 s is within 1% of it; 3.7 s and 11 s are within
-    10%. The value at 6.4 s is 2.87%, which rounds to 2.9% where the note has 2.8%. With a constant
-    lifetime of 6 minutes the model gives 2.8% at 6.4 s, and the least of the grid is 4.9 s at 2.7%. -/
+    measurements and no measurement: 11·L = 2,406,000 + 228·E milliseconds at P = 4E. -/
 
 /-- Eleven times the interpolated lifetime at encode cost E. -/
 def lifetime11 (E : Nat) : Nat := 2406000 + 228 * E
@@ -79,18 +67,6 @@ def WithinFactor (a b T E E' : Nat) : Prop := numM T E * denM E' * b ≤ numM T 
 
 instance (a b T E E' : Nat) : Decidable (WithinFactor a b T E E') := by unfold WithinFactor; infer_instance
 
-set_option maxRecDepth 100000 in
-theorem measured_interpolated : period 6400 = 25600 ∧
-    (∀ i, i < 300 → WithinFactor 1 1 read 6000 (100 * (i + 1))) ∧ WithinFactor 101 100 read 6400 6000 ∧
-    WithinFactor 11 10 read 3700 6000 ∧ WithinFactor 11 10 read 11000 6000 ∧
-    (2 * 29 - 1) * denM 6400 ≤ 2000 * numM read 6400 ∧ 2000 * numM read 6400 < (2 * 29 + 1) * denM 6400 := by
-  decide
-
-set_option maxRecDepth 100000 in
-theorem measured_constant_lifetime : Rounds 1000 28 read 6400 (minutes 6) ∧
-    ¬ NoWorse read (minutes 6) 6400 4900 ∧ Rounds 1000 27 read 4900 (minutes 6) ∧
-    OnGrid read (minutes 6) 4900 := by unfold OnGrid; decide
-
 end Constructions.ForcedReads.Numbers
 
 namespace Constructions.ForcedReads
@@ -102,46 +78,6 @@ open Verity
     encode of all memory at full compute, P the key expiry period, L the lifetime of dynamic data. Not
     covered: reads of young blocks, which carry no claim, and the honest prover's own overhead, which
     is no security quantity. -/
-
-/-- The distinct entries of a sequence. -/
-def distinct : List Nat → List Nat
-  | [] => []
-  | a :: l => if a ∈ distinct l then distinct l else a :: distinct l
-
-theorem mem_distinct {x : Nat} : ∀ {l : List Nat}, x ∈ distinct l ↔ x ∈ l
-  | [] => Iff.rfl
-  | a :: l => by
-    unfold distinct
-    split
-    · next h => rw [mem_distinct,List.mem_cons]; exact ⟨.inr,fun m => m.elim (fun e => e ▸ mem_distinct.mp h) id⟩
-    · rw [List.mem_cons,List.mem_cons,mem_distinct]
-
-theorem nodup_distinct : ∀ l : List Nat, (distinct l).Nodup
-  | [] => List.nodup_nil
-  | a :: l => by
-    unfold distinct
-    split
-    · exact nodup_distinct l
-    · next h => exact List.nodup_cons.mpr ⟨h,nodup_distinct l⟩
-
-theorem length_le_of_subset : ∀ {l L : List Nat}, l.Nodup → (∀ x ∈ l, x ∈ L) → l.length ≤ L.length
-  | [], _, _, _ => Nat.zero_le _
-  | a :: l, L, nodup, sub => by
-    obtain ⟨fresh,nodup⟩ := List.nodup_cons.mp nodup
-    have inside : a ∈ L := sub a List.mem_cons_self
-    have := length_le_of_subset (L := L.erase a) nodup fun x m =>
-      (List.mem_erase_of_ne (fun e : x = a => fresh (by rw [← e]; exact m))).mpr (sub x (List.mem_cons_of_mem a m))
-    rw [List.length_erase_of_mem inside] at this
-    have := List.length_pos_of_mem inside
-    simp only [List.length_cons]; omega
-
-/-- **The first term.** If an encode of one block costs E/n and the cheater has the share β = a/b of
-    compute for a pass of time T, the blocks it encodes are at most the share β·T/E of memory. -/
-theorem encodes_share (n encodes work E T a b : Nat) (cost : encodes * E ≤ work * n)
-    (budget : work * b ≤ a * T) : encodes * E * b ≤ a * T * n := by
-  calc encodes * E * b ≤ work * n * b := Nat.mul_le_mul_right b cost
-    _ = work * b * n := Nat.mul_right_comm ..
-    _ ≤ a * T * n := Nat.mul_le_mul_right n budget
 
 /-- A block whose data was committed at d is credited at t exactly when its data is P old. -/
 theorem credited_iff_old {P : Nat} {es : Timed} {j t d : Nat} (at_ : dataTime es j t = some d) :
@@ -166,50 +102,6 @@ theorem period_at_least (n rekeys work E P a b : Nat) (pos : 0 < n) (all : n ≤
   have : n * E ≤ work * n := Nat.le_trans (Nat.mul_le_mul_right E all) cost
   have : E ≤ work := Nat.le_of_mul_le_mul_left (by rwa [Nat.mul_comm work n] at this) pos
   exact Nat.le_trans (Nat.mul_le_mul_right b this) budget
-
-/-- The block an event draws a key for. -/
-def keyOf : Event → Option Nat
-  | .write j | .rekey j => some j
-  | .read => none
-
-/-- **R1 gives the re-keys.** If the keys expire up to t + P and every block was written by t, the
-    writes and re-keys at times in (t, t + P] number at least the blocks: `period_at_least`'s `all`. -/
-theorem rekeys_of_keys_expire {es : Timed} {P T t : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T)
-    (written : ∀ j ∈ blocks es, ∃ d, dataTime es j t = some d) :
-    (distinct (blocks es)).length ≤
-      (es.filterMap fun e => if t < e.1 ∧ e.1 ≤ t + P then keyOf e.2 else none).length := by
-  refine length_le_of_subset (nodup_distinct _) fun j m => ?_
-  have mem := mem_distinct.mp m
-  obtain ⟨d,dj⟩ := written j mem
-  obtain ⟨k,e,in_,is,lo,hi⟩ := rekeyed_within r1 le mem dj
-  refine List.mem_filterMap.mpr ⟨(k,e),in_,?_⟩
-  rcases is with rfl | rfl <;> simp [keyOf,lo,hi]
-
-/-- **An honest prover meets R1 only if P ≥ E/g**: with every block written by t and the keys expiring
-    up to t + P, the re-keys of that window cost at least an encode of all memory. -/
-theorem keys_expire_needs_period {es : Timed} {P T t : Nat} (r1 : KeysExpire es P T) (le : t + P ≤ T)
-    (written : ∀ j ∈ blocks es, ∃ d, dataTime es j t = some d) (work E a b : Nat)
-    (pos : 0 < (distinct (blocks es)).length)
-    (cost : (es.filterMap fun e => if t < e.1 ∧ e.1 ≤ t + P then keyOf e.2 else none).length * E ≤
-      work * (distinct (blocks es)).length) (budget : work * b ≤ a * P) : E * b ≤ a * P :=
-  period_at_least _ _ work E P a b pos (rekeys_of_keys_expire r1 le written) cost budget
-
-/-- **What a period forces**, in bits. Memory of n blocks of K bits, `young` of them not credited; a
-    pass over the m credited blocks. `short` is what `headline` gives off its share of executions: the
-    credited blocks' bits are below those the device held, those loaded, those of forward answers and
-    the slack. Then the bits not loaded are at most space + forward + young·K + slack, with
-    forward/(n·K) ≤ β·T/E and young/n ≤ s·y (`points_bounds` gives the values). ONE execution, arithmetic. By
-    kind: `short` carries the headline's hypotheses; `cost` defines E, the work of forward calls for
-    all memory; `budget` is the cheater's compute share, a hardware hypothesis; `dynamic` is the
-    workload's declared dynamic share s = sa/sb and young share y = ya/yb. -/
-theorem period_forces (n m young K space loaded forward slack work E T a b sa sb ya yb : Nat)
-    (credited : m + young = n) (short : m * K < space + loaded + forward + slack)
-    (cost : forward * E ≤ work * (n * K)) (budget : work * b ≤ a * T)
-    (dynamic : young * sb * yb ≤ sa * ya * n) :
-    n * K < loaded + space + forward + young * K + slack ∧ forward * E * b ≤ a * T * (n * K) ∧
-      young * sb * yb ≤ sa * ya * n := by
-  subst credited
-  exact ⟨by rw [Nat.add_mul]; omega,encodes_share ((m + young) * K) forward work E T a b cost budget,dynamic⟩
 
 namespace Numbers
 

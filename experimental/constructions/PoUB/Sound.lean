@@ -60,19 +60,6 @@ def findStoreBreak (S : Scheme) (D : Params) (store storePath : Nat → Nat) (σ
   let (d,sp,_) ← openingOf (sampled S D t w) w.openings u
   Collision.between _ ((),D.storeRoot,r.unit) d sp (store r.unit) (storePath r.unit)
 
-/-- The break the finder returns is of the store's root at the receipt's unit: the run's opening of the
-    receipt on the left, the store's on the right. -/
-theorem findStoreBreak_mem {S : Scheme} {D : Params} {store storePath : Nat → Nat} {σ : Strategy} {ω : Nat → Nat} {t u : Nat}
-    {b : Opened fun (_ : Unit) => S.inStore} (h : findStoreBreak S D store storePath σ ω t u = some b) :
-    ∃ r pp, receiptAt S D t (window D (words S D σ ω) t) u = some r ∧
-      openingOf (sampled S D t (window D (words S D σ ω) t)) (window D (words S D σ ω) t).openings u =
-        some (b.left,b.leftOpening,pp) ∧
-      b.commitment = ((),D.storeRoot,r.unit) ∧ b.right = store r.unit ∧ b.rightOpening = storePath r.unit := by
-  obtain ⟨r,a,h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨⟨d,sp,pp⟩,o,h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨c,rfl,rfl,v,p⟩ := Collision.between_mem h
-  exact ⟨r,pp,a,o,c,v,p⟩
-
 /-- **The opened data is the store's, or this run's opening collides with the store's.** ONE
     execution, any prover, no assumption. For any store with a path `storePath g` for each unit g,
     each receipt a closing coin samples is opened by the run's openings message to data d with paths
@@ -104,13 +91,6 @@ theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
 def findPassBreak (S : Scheme) (r : Receipt) (d pp d' pp' : Nat) : Option (Opened S.inPass) :=
   Collision.between _ (r.seed,r.root,r.position) (S.receipt r.seed r.unit (S.sketch r.seed d)) pp
     (S.receipt r.seed r.unit (S.sketch r.seed d')) pp'
-
-/-- The break the finder returns is of the receipt's root and position, at the two openings' values. -/
-theorem findPassBreak_mem {S : Scheme} {r : Receipt} {d pp d' pp' : Nat} {b : Opened S.inPass}
-    (h : findPassBreak S r d pp d' pp' = some b) : b.commitment = (r.seed,r.root,r.position) ∧
-      b.left = S.receipt r.seed r.unit (S.sketch r.seed d) ∧ b.leftOpening = pp ∧
-      b.right = S.receipt r.seed r.unit (S.sketch r.seed d') ∧ b.rightOpening = pp' :=
-  Collision.between_mem h
 
 /-- **One receipt value at a position, or the two openings collide.** Two openings of one receipt
     that both check give the same receipt value, or the finder `findPassBreak` of the two returns a collision

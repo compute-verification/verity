@@ -171,35 +171,6 @@ theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.No
   rw [List.countP_map] at one
   exact ⟨one,two⟩
 
-/-- In bits: 2^space held values, 2^a answers for each of k blocks and a correction of 2^c values
-    for each of e missed blocks are, by s bits, fewer than a family of 2^B memories. -/
-theorem family_exceeds {N M k n q e space a c s B L : Nat} (holds : N ≤ 2^space) (answers : M ≤ 2^a)
-    (word : n*q+1 ≤ 2^c) (sum : space + a*k + c*e + s ≤ B) (members : 2^B ≤ L) :
-    N * M^k * (n*q+1)^e * 2^s ≤ L :=
-  calc N * M^k * (n*q+1)^e * 2^s
-      ≤ 2^space * (2^a)^k * (2^c)^e * 2^s := Nat.mul_le_mul_right _ (Nat.mul_le_mul
-        (Nat.mul_le_mul holds (Nat.pow_le_pow_left answers k)) (Nat.pow_le_pow_left word e))
-    _ = 2^(space + a*k + c*e + s) := by simp only [← Nat.pow_mul,← Nat.pow_add]
-    _ ≤ L := Nat.le_trans (Nat.pow_le_pow_right (by decide) sum) members
-
-/-- 2^a blocks of b-bit words: a correction is a + b + 1 bits. -/
-theorem word_bits (a b : Nat) : 2^a * 2^b + 1 ≤ 2^(a+b+1) := by
-  rw [← Nat.pow_add,Nat.pow_succ]
-  have := Nat.pow_pos (n := a+b) (show 0 < 2 by decide)
-  omega
-
-/-! Stacking: a block whose data is another block's encoding. A key drawn after the data makes it one
-    key in many. -/
-
-/-- **Data fixed before a key is that key's encoding of a fixed block for at most one key.** For data
-    D and a block B that do not vary with the key, at most one key σ of a set has Encode(σ, B) = D. A
-    COUNT over executions that differ in one key: a share at most one over the number of keys.
-    Hypothesis: the codec separates keys (`KeySeparating`, a `Prop` of the codec). -/
-theorem carries_at_most_once {Block Enc : Type} [DecidableEq Enc] (c : Codec Nat Block Enc)
-    (sep : KeySeparating c Eq) (keys : List Nat) (distinct : keys.Nodup) (D : Enc) (B : Block) :
-    keys.countP (fun σ => c.encode σ B = D) ≤ 1 :=
-  count_le_one _ keys distinct fun σ _ τ _ a b =>
-    sep B σ τ ((of_decide_eq_true a).trans (of_decide_eq_true b).symm)
 /-! The family is whole: words fixed at some slots leave every word at the others. -/
 
 /-- A memory agrees with words fixed at some of the slots. -/
