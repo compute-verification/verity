@@ -132,7 +132,7 @@ theorem passes_le {t : ℕ} (hC : Misses S D μ (Cs.getD (2 * t + 2) [])) {v : L
     exact mul_nonneg (pos _ _) (Nat.cast_nonneg _)
   obtain ⟨c₀, -, ok₀, -⟩ := some
   have cap : PoUB.receiptsOf S D σ v t ≤ D.cap := by
-    have := (PoUB.window_holds ok₀).2.1
+    have := (PoUB.Window.accepts_holds ok₀).2.1
     rwa [PoUB.roots_set S D σ v c₀ (Nat.le_refl t)] at this
   refine le_trans ?_ (hC _ cap (fun u => ¬ PoUB.Shown S D σ (Cs.getD (2 * t + 2) []) v t u)
     fun _ le h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (PoUB.shown_lt h) le))

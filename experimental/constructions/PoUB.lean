@@ -38,7 +38,7 @@ Still the prover's choice:
 
 ## (ii) What acceptance establishes
 
-* `accepted_holds`. ONE execution, no assumption. Every receipt a closing coin samples is opened:
+* `accepts_holds`. ONE execution, no assumption. Every receipt a closing coin samples is opened:
   data on the store's root at the plan's unit, whose `receipt seed unit (sketch seed data)` is on
   the pass's root. A receipt binds the sketch of the data under the seed, and no more of the data.
 * `store_or_break`. ONE execution, any store with a path for each unit: each sampled receipt's opening is

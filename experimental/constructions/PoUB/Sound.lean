@@ -36,7 +36,7 @@ def sampled (S : Scheme) (D : Params) (t : Nat) (w : Window) : List Nat :=
 
 /-- **A window that passes has every sampled receipt opened**, with enough passes and no more
     receipts than the cap. -/
-theorem window_holds {S : Scheme} {D : Params} {t : Nat} {w : Window} (ok : windowOk S D t w = true) :
+theorem Window.accepts_holds {S : Scheme} {D : Params} {t : Nat} {w : Window} (ok : windowOk S D t w = true) :
     D.minPasses ≤ w.roots.length ∧ size D t w.roots.length ≤ D.cap ∧
       ∀ u ∈ sampled S D t w, ∃ r data, receiptAt S D t w u = some r ∧ r.Holds S D data := by
   simp only [windowOk,Bool.and_eq_true,decide_eq_true_eq] at ok
@@ -44,11 +44,11 @@ theorem window_holds {S : Scheme} {D : Params} {t : Nat} {w : Window} (ok : wind
 
 /-- **What an accepted run holds.** ONE execution, any prover; no assumption. Each receipt a window's
     closing coin samples is on its pass's root, for data on the store's root at the plan's unit. -/
-theorem accepted_holds (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
+theorem accepts_holds (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
     ∀ u ∈ sampled S D t (window D (words S D σ ω) t), ∃ r data,
       receiptAt S D t (window D (words S D σ ω) t) u = some r ∧ r.Holds S D data :=
-  (window_holds (accepts_window (accepted S D σ ω ok).2 lt)).2.2
+  (Window.accepts_holds (accepts_window (accepted S D σ ω ok).2 lt)).2.2
 
 /-- **The finder of a run's store break**, against a store: the data the run's openings message gives its
     u-th receipt of window t and the store's datum at that unit, where they differ and both open the
