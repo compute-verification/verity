@@ -111,9 +111,7 @@ theorem drive_split {ks ks' : List P2RunSpec.Kind} {y : At} (h : drive held n P 
     ∃ z, drive held n P κ ks = .ok z ∧ ks'.foldlM (place held P κ) z = .ok y := by
   unfold drive at h ⊢
   rw [List.foldlM_append] at h
-  cases h₁ : ks.foldlM (place held P κ) (At.init held n) with
-  | error w => rw [h₁] at h; cases h
-  | ok z => rw [h₁] at h; exact ⟨z, rfl, h⟩
+  exact bind_ok.1 h
 
 /-! ## The parts of the order -/
 

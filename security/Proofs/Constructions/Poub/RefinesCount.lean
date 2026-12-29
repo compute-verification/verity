@@ -2,15 +2,12 @@ import Proofs.Constructions.Poub.RefinesProver
 import Proofs.Constructions.Poub.RefinesSampler
 
 /-!
-# PoUB: the count over the attester's coins, for any deployed prover
+# PoUB: a deployed prover's unanswered receipts, and its coins counted
 
-`deployed_point`: over every value of the attester's coins (six 64-byte challenges and six closes of 32,832 bytes), the
-runs of any one deployed prover that the deployed check accepts, while more than 2.71% of the session's receipts are
-unanswered, are at most `2^-40` of all. A receipt is unanswered where at no value of its window's closing coins does the
-attester's session accept the prover's openings of a sample that holds it (`Answered`).
-
-`relayed_point`: the same for evidence the prover relays, but where the close is broken: a forged signature, or a returned
-SHA-512 collision (`CloseBreak`).
+A receipt is unanswered where at no value of its window's closing coins does the attester's session accept the prover's
+openings of a sample that holds it (`Answered`). `wrong_of_deployed`: an accepted deployed run is an accepted run of the
+library's graph, its unanswered receipts wrong there. `count_strings`: a count over the library's coins is one over every
+value of the attester's (six 64-byte challenges and six closes of 32,832 bytes).
 
 The coins here are uniform and independent. The deployed device expands them from one secret by SHA-512 in counter mode
 (`P2RunSpec.streamBase`, `P2RunSpec.coinAt`), so its own runs are these up to how far that stream is from uniform, which
