@@ -98,6 +98,8 @@ GLOSSARY = [
     Row("the headline at a concrete choice of parameters", "point", code=r"\btheorem h200_(?:point|satisfiable)\b",
         trees=(LIBRARIES,)),
     Row("what a run of the graph returns", "verdict", code=r"\bdef play\b", trees=(f"{LIBRARIES}/Spot",)),
+    Row("one free share at most a factor of another", "WithinFactor", code=r"\bdef Within\b",
+        trees=(f"{LIBRARIES}/ForcedReads",)),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]
