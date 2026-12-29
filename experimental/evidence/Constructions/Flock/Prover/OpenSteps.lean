@@ -186,6 +186,9 @@ def lastLevel (lv : Level) (s : Standing) : OM C FinalProof := do
   let _ ← draw ch 1 1
   return ⟨yr,q.1.rows,q.1.siblings,q.1.salts⟩
 
+/-- An opening's program, of its transcript alone: it starts with nothing sent. -/
+def bare {α : Type} (x : OM C α) : PM C α := fun t => (fun r => (r.1,r.2.transcript)) <$> x.run { transcript := t }
+
 /-- How level 0 is sent: what ends the statement, and what covers its
     out-of-domain value and its messages. -/
 structure Cover where

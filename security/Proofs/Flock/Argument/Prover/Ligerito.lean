@@ -262,9 +262,6 @@ end Parts
 section Whole
 variable {α β : Type}
 
-/-- An opening's program, of its transcript alone: it starts with nothing sent. -/
-def bare (x : OM C α) : PM C α := fun t => (fun r => (r.1, r.2.transcript)) <$> x.run { transcript := t }
-
 theorem bare_run (x : OM C α) (t : Transcript) :
     (bare x).run t = (fun r => (r.1, r.2.transcript)) <$> x.run { transcript := t } := rfl
 

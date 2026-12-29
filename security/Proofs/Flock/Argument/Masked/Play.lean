@@ -36,12 +36,11 @@ theorem sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample b
                     (playAtWith Verity.Flock.Masked.ops s first σ ω).1 () = some [true]) ≤
                   knowledgeError execArith hs512 y.table K
                     (strategy (numbered (remembered s.schedule.turns σ)) first) := by
-  obtain ⟨t, hs, y, hy, hM, hM1, strategy, sound⟩ := sound_of_masked_setting (n := n) h hT hc hgood
+  obtain ⟨t, hs, y, hy, hM, hM1, strategy, sound⟩ := sound_of_masked_setting_numbered (n := n) h hT hc hgood
   refine ⟨t, hs, y, hy, hM, hM1, strategy, fun tb l htab hl σ first hno K hK => ?_⟩
   simp only [playAtWith_accepts]
   exact sound tb l htab hl _ first hno K hK
 
-open Classical in
 /-- Knowledge soundness of masked Flock on Core's execution: for any prover, a probability over the live coins and the
 reruns'. The extractor reruns `play` and reads each run's log. -/
 theorem knowledge_sound_of_masked_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
@@ -52,23 +51,13 @@ theorem knowledge_sound_of_masked_setting_play (h : Verity.Flock.Masked.setting 
         ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
           ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
           ∀ reruns : ℕ, 1 ≤ reruns →
-            Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Execution.Strategy)
-              (Seed := Message → Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
-              (fun Pv (c : Message → Live s) first => playAtWith Verity.Flock.Masked.ops s first (Pv first) (c first))
-              (fun _ run => run.1 () = some [true])
-              (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-              (fun Pv first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
-                Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-                    ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-                      @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-                  knowledgeError execArith hs512 y.table reruns
-                    (strategy (numbered (remembered s.schedule.turns (Pv first))) first)) := by
-  obtain ⟨t, hs, y, hy, hM, hM1, know⟩ := knowledge_sound_of_masked_setting (n := n) h hT hc hgood
+            RerunKnowledge (playAtWith Verity.Flock.Masked.ops s) (fun run => run.1 () = some [true])
+              ((tb.statement l).Holds Op.eval) reruns fun Pv first => knowledgeError execArith hs512 y.table reruns
+                (strategy (numbered (remembered s.schedule.turns (Pv first))) first) := by
+  obtain ⟨t, hs, y, hy, hM, hM1, know⟩ := knowledge_sound_of_masked_setting_numbered (n := n) h hT hc hgood
   refine ⟨t, hs, y, hy, hM, hM1, fun tb l htab hl => ?_⟩
   obtain ⟨strategy, ks⟩ := know tb l htab hl
-  refine ⟨strategy, fun reruns hK => ?_⟩
-  have := knowledge_play Verity.Flock.Masked.ops (ks reruns hK)
-  exact this
+  exact ⟨strategy, fun reruns hK => knowledge_play Verity.Flock.Masked.ops (ks reruns hK)⟩
 
 end Sound
 

@@ -105,6 +105,10 @@ theorem Agree.bind {post : R → E → Prop} {m : Except String D} {f : D → Ex
   | error => exact rfl
   | ok d => exact h d rfl
 
+theorem Agree.mono {post post' : R → E → Prop} {m : Except String R} {n : Except String E} (h : Agree post m n)
+    (weaker : ∀ r y, post r y → post' r y) : Agree post' m n := by
+  cases m <;> cases n <;> first | exact h | exact weaker _ _ h
+
 /-- The last of the steps leaves the result. -/
 theorem Agree.last {post : R → E → Prop} {m : Except String R} {g : R → Except String E}
     (h : ∀ r, m = .ok r → Agree post (.ok r) (g r)) : Agree post m (m >>= g) := by

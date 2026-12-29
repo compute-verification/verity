@@ -28,18 +28,9 @@ variable {s : Setting} {t : _root_.Flock.Stmt}
 def p0Z (s : Setting) (t : _root_.Flock.Stmt) (r : ℕ) : ℕ := repAt s r + FlockComplete.piopRoundsZk s.spec t
 
 /-- Repetition `r`'s switched vectors at Core's answers: the honest ring switch's. -/
-noncomputable def swsZ (s : Setting) (t : _root_.Flock.Stmt) (c : Message × Live s) (w : Claims.Flock.Wit)
+noncomputable abbrev swsZ (s : Setting) (t : _root_.Flock.Stmt) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : ℕ) (extras : Array _root_.Flock.Claim) : Array _root_.Flock.Switched :=
-  FlockComplete.Replay.Rs.sws (_root_.Flock.abcClaims (stZ t).m (stZ t).kLog
-      (FlockComplete.Replay.Zc.out (stZ t).m (FlockComplete.Replay.Zc.coinsAt (liveAnswers s c.2) (repAt s r))
-        (trZ t w cell))
-      (FlockComplete.Replay.Lc.out (stZ t).fold (stZ t).m (trZ t w cell)
-        (FlockComplete.Replay.Zc.out (stZ t).m (FlockComplete.Replay.Zc.coinsAt (liveAnswers s c.2) (repAt s r))
-          (trZ t w cell))
-        (FlockComplete.Replay.Lc.coinsAt (liveAnswers s c.2) (repAt s r + 3 + ((stZ t).m - 6))
-          ((stZ t).fold.kLog - 6))) ++ extras)
-    (FlockComplete.Replay.Rs.coinsAt (liveAnswers s c.2)
-      (repAt s r + 3 + ((stZ t).m - 6) + 3 + ((stZ t).fold.kLog - 6)) (2 + extras.size))
+  Claims.ZKMal.Masked.swsAt (stZ t) (liveAnswers s c.2) (repAt s r) (trZ t w cell) extras
 
 /-- `P` holds at every repetition, satisfying witness, cell and coins with no refusal seen before round `n`, at the
 table's extra claims at the link's points. -/
