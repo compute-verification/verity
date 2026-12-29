@@ -1,5 +1,5 @@
 import Flock.Verify
-import evidence.Constructions.Flock.Session
+import evidence.Constructions.Flock.Verifier.RecordSteps
 
 /-! How many claims a statement adds at the link points: one for each region
     and point. The record's check S9 fixes the points, so the number is known
@@ -7,25 +7,17 @@ import evidence.Constructions.Flock.Session
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
+open Verity.Local (bind_eq_ok)
 
-theorem points_of {b : Bool} {why : String} {pts : Array (Array F128)} {n : Nat}
-    (h : Record.check (pts.size == n && b) why = .ok ()) : pts.size = n := by
-  unfold Record.check at h
-  split at h
-  · rename_i yes
-    exact beq_iff_eq.mp (Bool.and_eq_true_iff.mp yes).1
-  · cases h
-
-set_option maxHeartbeats 1000000 in
 theorem decode_points {spec : SessionSpec} {text : String} {sess : RunRecord} (h : Record.decode spec text = .ok sess) :
     sess.points.size = spec.points := by
-  unfold Record.decode at h
-  dsimp only at h
-  repeat' (first | (obtain ⟨_,_,h⟩ := bind_ok h) | (split at h))
-  all_goals
-    first
-    | cases h; done
-    | (cases h; exact points_of (by assumption))
+  rw [decode_steps] at h
+  simp only [decodeSteps,bind_eq_ok] at h
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,shape,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,h⟩ := h
+  cases h
+  have := check_ok shape
+  simp only [Bool.and_eq_true,beq_iff_eq] at this
+  exact this.1
 
 /-- A loop in V whose every turn grows the array by a known amount. -/
 theorem grows {ι α : Type} (l : List ι) (body : ι → Array α → V (ForInStep (Array α))) (k : Nat)

@@ -110,7 +110,7 @@ theorem session_eval {O : Type} (plan : List Nat) (links : Nat) (spec : SessionS
     evaluate [onto,Flow.eval_loop,hr,hp,ok_bind]
     refine bind_congr_ok fun sess read => bind_congr fun _ => bind_congr fun _ =>
       bind_congr fun _ => bind_congr fun _ => ?_
-    simp only [Dataflow.iterateM,item_eval,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
+    simp only [Dataflow.iterateM,Flow.eval_item,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
     rw [rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read),
       rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read)]
     simp only [repRoots,map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inr,Val.as_mk,id,Fin.val_zero,Fin.val_succ,
@@ -169,13 +169,17 @@ theorem check_eq_deployed (o : Ops)
   cases bytes messages with
   | none => rfl
   | some m =>
-    simp only [pure_bind,readFrames]
-    split
-    · refine bind_congr fun proofs => bind_congr fun text => ?_
+    simp only [pure_bind,readFrames,frameLength]
+    by_cases h : 8*(frameOf s 0 m.toArray).size = 8*s.schedule.bound ∧ 8*(frameOf s 1 m.toArray).size = 8*s.schedule.bound
+    · refine .trans ?_ (dite_eq_left h).symm
+      simp only [readFrame,h,and_self,↓reduceIte,↓reduceDIte,Plain.decode,bind_assoc,pure_bind]
+      refine bind_congr fun _ => bind_congr fun _ => bind_congr fun text => ?_
       rw [verifies]
       unfold Plain.verifyWith sameDraw after
       simp only [one]
       cases Plain.sameSample (Witness.recordDraw text) (some (norm s.sample)) <;> rfl
-    · rfl
+    · refine .trans ?_ (dite_eq_right h).symm
+      simp only [h,↓reduceIte]
+      rfl
 
 end Verity.Flock.Argument.Verifier
