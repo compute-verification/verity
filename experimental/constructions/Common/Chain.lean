@@ -271,6 +271,18 @@ theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I 
   simp [Action.test,Action.respond,PrivateInput.respond,ne]
   rfl
 
+/-- **The verifier's one test decides a run**: a graph whose one turn is a test of its inputs, whatever
+    their number, returns the test on them. ONE execution, any prover, any private inputs. -/
+theorem test_verdict {X : Type} {n : Nat} {v : Party} (other : v ≠ p) (check : List Message → Bool)
+    (wires : Fin n → X) (xs : X → Message) :
+    ((σ.play p input (.apply (.test v check) wires (.ret Sum.inr)) fun i => some (xs i)).run []).1 () =
+      some [check (List.ofFn (xs ∘ wires))] := by
+  have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
+  have given : (List.ofFn ((fun i => some (xs i)) ∘ wires)).mapM id = some (List.ofFn (xs ∘ wires)) := by
+    rw [← mapM_map_some,List.map_ofFn]; rfl
+  simp [Strategy.play,interactFlow,Dataflow.foldM,Strategy.record,Action.test,Action.respond,
+    PrivateInput.respond,ne,given,StateT.run,bind,StateT.bind,pure,StateT.pure]
+
 private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
     (∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →
       ∀ n, n = h.length + pre.length + 1 → (a n).party ≠ p → ∀ xs,

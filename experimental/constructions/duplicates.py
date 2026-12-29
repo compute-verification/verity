@@ -9,7 +9,6 @@ ROOT = HERE.parent
 # Libraries not yet ported to Common, and since when. A port removes its line; nothing adds one.
 UNPORTED = {
     "PearlPlus": "2026-12-28",
-    "Registration": "2026-12-28",
     "Wipe": "2026-12-28",
 }
 # A statement or body shorter than this many tokens is too small to call a copy.
