@@ -60,6 +60,14 @@ theorem same_norm {j : Lean.Json} (h : Claims.Json.Good j) : Same j (_root_.Floc
 /-- The rebuilt form of a printable value is printable. -/
 theorem good_norm {j : Lean.Json} (h : Claims.Json.Good j) : Claims.Json.Good (_root_.Flock.norm j) := (same_norm h).good h
 
+/-- The hiding scheme is the one registered under its name. -/
+theorem named_hm96 : _root_.Flock.MerkleScheme.hm96Sha512.Named := by
+  intro s' h
+  have e : _root_.Flock.MerkleScheme.find? _root_.Flock.MerkleScheme.hm96Sha512.id =
+      some _root_.Flock.MerkleScheme.hm96Sha512 := rfl
+  rw [e] at h
+  exact (Option.some.inj h).symm
+
 namespace Stated
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine
@@ -95,11 +103,7 @@ theorem registered : (_root_.Flock.Setup.ofCircuit t).merkle ∈ _root_.Flock.Me
 theorem named : (_root_.Flock.Setup.ofCircuit t).merkle.Named := by
   show t.merkle.Named
   rw [B.leaves]
-  intro s' h
-  have e : _root_.Flock.MerkleScheme.find? _root_.Flock.MerkleScheme.hm96Sha512.id =
-      some _root_.Flock.MerkleScheme.hm96Sha512 := rfl
-  rw [e] at h
-  exact (Option.some.inj h).symm
+  exact named_hm96
 
 /-- Every region's bytes are its free bits. -/
 theorem regions_fit : FlockComplete.RegionsFit t := fun reg h =>
