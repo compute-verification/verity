@@ -265,16 +265,13 @@ omit [DecidableEq F] in
 theorem m1Schedule_m (w : Bool) {m : ℕ} (h1 : 25 ≤ m) (h2 : m ≤ 35) : (m1Schedule w m).m = m := by
   interval_cases m <;> cases w <;> decide
 
-/-- The masked knowledge error at `m = 25` and `2^(13+b)` reruns, where each named finder's chance is at most `κ`. -/
-noncomputable def knowledge25 (κ : ℝ) (b : ℕ) : ℝ :=
-  (2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)
-
 /-- **The masked knowledge error at `m = 25` and `2^(13+b)` reruns**, at Flock ZK's parameters and under `κ`: at most
 `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b`. -/
 theorem knowledgeError_le_25 (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts)
     (hF : Fintype.card F = 2 ^ 128) (hT : T.M1) (h25 : T.S.m = 25) {σ : Strategy (maskedTable A Hs T)} {κ : ℝ}
     (h : FindersBelow A Hs T σ κ) (b : ℕ) :
-    knowledgeError A Hs T (2 ^ (13 + b)) σ ≤ knowledge25 κ b := by
+    knowledgeError A Hs T (2 ^ (13 + b)) σ ≤
+      (2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
   have hB := ENNReal.toReal_le_of_le_ofReal (by positivity) (T.bound_le_m1 hF hT)
   obtain ⟨w, m, h1, h2, hsch, -, -, -, hN, -, -⟩ := hT
   obtain rfl : m = 25 := by rw [← m1Schedule_m w h1 h2, ← hsch, T.hmsch, h25]
@@ -307,7 +304,6 @@ theorem knowledgeError_le_25 (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F m
   push_cast at hk
   refine hk.trans ((add_le_add (add_le_add (add_le_add (add_le_add (add_le_add hB (hR.trans hr)) hP) hτ) h.self)
     (add_le_add (mul_le_mul_of_nonneg_left h.level0 (by positivity)) he)).trans_eq ?_)
-  unfold knowledge25
   ring
 
 variable {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
@@ -325,7 +321,7 @@ theorem knowledge_sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setti
               ((tb.statement l).Holds Op.eval) (2 ^ (13 + b)) fun Pv first bounded => ∀ κ : ℝ,
                 FindersBelow execArith hs512 y.table
                   (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns (Pv first))) first) κ →
-                bounded (knowledge25 κ b) := by
+                bounded ((2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
   obtain ⟨t, hs, y, hy, hM, hM1, hS, know⟩ := knowledge_sound_of_masked_setting_play (n := n) h hT hc hgood
   refine ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl h25 b => ?_⟩
   obtain ⟨Ex, hEx, bounded⟩ := know tb l htab hl (2 ^ (13 + b)) Nat.one_le_two_pow
@@ -347,7 +343,7 @@ theorem sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sampl
               ∀ (b : ℕ) (κ : ℝ), FindersBelow execArith hs512 y.table
                 (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns σ)) first) κ →
               Claims.Pr (fun ω : Live s => (playAtWith Verity.Flock.Masked.ops s first σ ω).1 () = some [true]) ≤
-                knowledge25 κ b := by
+                (2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
   obtain ⟨t, hs, y, hy, hM, hM1, hS, know⟩ := knowledge_sound_of_masked_setting_play_25 (n := n) h hT hc hgood
   exact ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl h25 σ first hno b κ hκ =>
     (know tb l htab hl h25 b).sound hno σ first κ hκ⟩

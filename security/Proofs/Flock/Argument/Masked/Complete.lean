@@ -473,10 +473,17 @@ theorem CtxZ.guards (hc : CtxZ s t) : CountsFit s ∧ RankReads s t := by
 end Plan
 
 /-- A fitted masked setting is a context at the statement its setup returns. -/
+theorem CtxZ.at_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting} {t : _root_.Flock.Stmt}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) : CtxZ s t :=
+  let ⟨_, hset, _⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
+  ⟨⟨_, _, _, hset⟩, hT, hc, ht⟩
+
+/-- A fitted masked setting has a context. -/
 theorem CtxZ.of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) : ∃ t, CtxZ s t :=
-  let ⟨_, hset, _, _, t, ht, _⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  ⟨t, ⟨_, _, _, hset⟩, hT, hc, ht⟩
+  let ⟨_, _, _, _, t, ht, _⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
+  ⟨t, .at_fitted h hT hc ht⟩
 
 end FlockArgument.Masked

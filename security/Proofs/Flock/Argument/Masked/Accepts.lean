@@ -233,11 +233,13 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
 /-- Outside `RefusedZk`, Core's run against the pure masked session's replies is accepted, on every witness satisfying
 the statement, at every nonce, masked tape and first message of its turn's length. -/
 theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hV : ServedZk s) {t : _root_.Flock.Stmt} (hc : CtxZ s t)
-    {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × TapeZk) {first : Message}
-    (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}
+    (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {w : Claims.Flock.Wit} (hw : Traced t w)
+    (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
     (hω : ¬ RefusedZk s t ω) :
     acceptsWith Verity.Flock.Masked.ops s (honestReplyZk sha512 s t w ρ) first ω := by
+  replace hc := CtxZ.at_fitted h hT hc ht
   have hw' := hc.traced_maskW hw ρ.2.mask
   unfold honestReplyZk
   generalize FlockComplete.ZkTables.maskW #[t] w ρ.2.mask = w' at hw' ⊢
@@ -327,15 +329,16 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
 
 /-- Outside `RefusedZk`, Core's run against the honest masked prover, which refuses an outer coin `1`, is accepted. -/
 theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hV : ServedZk s) {t : _root_.Flock.Stmt} (hc : CtxZ s t)
-    {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × TapeZk) {first : Message}
-    (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}
+    (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {w : Claims.Flock.Wit} (hw : Traced t w)
+    (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
     (hω : ¬ RefusedZk s t ω) :
     acceptsWith Verity.Flock.Masked.ops s (honestReplyZkR sha512 s t w ρ) first ω := by
-  obtain ⟨hp, hm⟩ := hc.points
+  obtain ⟨hp, hm⟩ := (CtxZ.at_fitted h hT hc ht).points
   unfold acceptsWith
   rw [runAt_honestReplyZkR hp hm sha512 w ρ first fun ho => hω (.inl ho)]
-  exact accepts_off_pure h hV hc hw ρ hfirst hω
+  exact accepts_off_pure h hT hc hV ht hw ρ hfirst hω
 
 /-- Completeness of masked Flock at Core's run, within `δZk t` over the live coins, on every witness that satisfies the
 statement and at every tape. A run where the prover stops is not accepted. -/
@@ -347,6 +350,6 @@ theorem complete_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : 
         RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZkR sha512 s t) first (δZk t) := by
   obtain ⟨t, H⟩ := CtxZ.of_fitted h hT hc
   exact ⟨t, H.setup, fun first hfirst => RunCompleteWith.of_refused (RefusedZk s t) (pr_refusedZk_le H.guards)
-    fun w hw ρ ω hω => accepts_off h hV H hw ρ hfirst hω⟩
+    fun w hw ρ ω hω => accepts_off h hT hc hV H.setup hw ρ hfirst hω⟩
 
 end FlockArgument.Masked
