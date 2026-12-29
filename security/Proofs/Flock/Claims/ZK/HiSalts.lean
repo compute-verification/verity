@@ -80,14 +80,20 @@ theorem hiTape_eq (P : Composed.LigProver) (x : Msg) (t : Fin Claims.Flock.zkTab
       ((t (Fin.castLE (jOf_le_cap x) j)).1.2.2.2.2.2.2.2.2.2 r).2 ∘ hiEmb x j :=
   exeRead_hi (fits_zkTab P (zkTab x j)) (hiEmb x j) (t (Fin.castLE (jOf_le_cap x) j)) r
 
-/-- **The salts the model hands levels ≥ 1 are the executable's**: at the executable's layout, table `j`'s rep `r`
-salt at level `l ≥ 1` and position `p` of its tree, read at `hiIdx`, is the masked prover's tape's `salt j r l p`. -/
-theorem hiSalt_exe (P : Composed.LigProver) (x : Msg) (t : Fin Claims.Flock.zkTableCap → ExeCell)
-    (j : Fin (jOf x)) (r : Fin 2) {l p : ℕ} (h : HiAt (zkTab x j).table.sch.levels l p) :
-    hiSalt (zkTab x j).table.sch.levels (hiTape P x t j r) l p = (exeTape t).salt j.val r.val l p := by
-  have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
-  have hn : Composed.hiCount (zkTab x j).table ≤ schMax := hi_le (zkTab x j)
-  have hk : hiOff (zkTab x j).table.sch.levels l + p < Composed.hiCount (zkTab x j).table := by
+/-- **A `--zk` table's randomness read from a cell** (`exeRead`), as `TapeLayout.exe` reads the session's tables'. -/
+noncomputable abbrev cellRead (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) :
+    ExeCell → TabRand (Composed.coinedOf P z.table st).z (Composed.coinedOf P z.table st).Hi :=
+  exeRead (fits_zkTab P z) (hiEmbOf z.table.sch.levels (hi_le z))
+
+/-- **The salts read from a cell for levels ≥ 1 are the executable's**: a `--zk` table's rep `r` salt at level `l ≥ 1`
+and position `p` of its tree, read from cell `j` (`cellRead`) at `hiIdx`, is the tape's `salt j r l p`. -/
+theorem hiSalt_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st)
+    (t : Fin Claims.Flock.zkTableCap → ExeCell) (j : Fin Claims.Flock.zkTableCap) (r : Fin 2) {l p : ℕ}
+    (h : HiAt z.table.sch.levels l p) :
+    hiSalt z.table.sch.levels ((cellRead P z (t j)).1.2.2.2.2.2.2.2.2.2 r) l p =
+      (exeTape t).salt j.val r.val l p := by
+  have hn : Composed.hiCount z.table ≤ schMax := hi_le z
+  have hk : hiOff z.table.sch.levels l + p < Composed.hiCount z.table := by
     have := hiOff_add_lt h
     unfold Composed.hiCount
     omega
@@ -96,20 +102,29 @@ theorem hiSalt_exe (P : Composed.LigProver) (x : Msg) (t : Fin Claims.Flock.zkTa
     unfold Composed.hiCount at hn
     omega
   have hp' : p < schMax := by omega
-  have hq : HiV (zkTab x j).table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩) := h
+  have hq : HiV z.table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩) := h
   have hl0 : l ≠ 0 := by have := h.1; omega
-  have he : hiEmb x j ⟨hiIdx (zkTab x j).table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩), hk⟩ = .inl (⟨l, hl'⟩, ⟨p, hp'⟩) :=
-    hiEmbOf_hiIdx _ hn hq hk
+  have he : hiEmbOf z.table.sch.levels hn ⟨hiIdx z.table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩), hk⟩ =
+      .inl (⟨l, hl'⟩, ⟨p, hp'⟩) := hiEmbOf_hiIdx _ hn hq hk
   have hR : saltAt (cellAt t j.val) r.val l p =
-      ZkView.saltBytes (((t (Fin.castLE (jOf_le_cap x) j)).1.2.2.2.2.2.2.2.2.2 r).1 (⟨l, hl'⟩, ⟨p, hp'⟩)) := by
-    rw [cellAt_lt t hc]
+      ZkView.saltBytes (((t j).1.2.2.2.2.2.2.2.2.2 r).1 (⟨l, hl'⟩, ⟨p, hp'⟩)) := by
+    rw [cellAt_lt t j.isLt]
     simp only [saltAt, fAt, hl0, r.isLt, hl', hp', ↓reduceIte, ↓reduceDIte]
-    rfl
+  rw [exeRead_hi]
   unfold hiSalt
   rw [ite_eq_left h, fAt_lt _ _ hk]
-  show ZkView.saltBytes (hiTape P x t j r ⟨hiIdx (zkTab x j).table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩), hk⟩) = _
-  rw [hiTape_eq, Function.comp_apply, he, Sum.elim_inl]
+  show ZkView.saltBytes ((Sum.elim ((t j).1.2.2.2.2.2.2.2.2.2 r).1 ((t j).1.2.2.2.2.2.2.2.2.2 r).2 ∘
+    hiEmbOf z.table.sch.levels hn) ⟨hiIdx z.table.sch.levels (⟨l, hl'⟩, ⟨p, hp'⟩), hk⟩) = _
+  rw [Function.comp_apply, he, Sum.elim_inl]
   exact hR.symm
+
+/-- **The salts the model hands levels ≥ 1 are the executable's**: at the executable's layout, table `j`'s rep `r`
+salt at level `l ≥ 1` and position `p` of its tree, read at `hiIdx`, is the masked prover's tape's `salt j r l p`. -/
+theorem hiSalt_exe (P : Composed.LigProver) (x : Msg) (t : Fin Claims.Flock.zkTableCap → ExeCell)
+    (j : Fin (jOf x)) (r : Fin 2) {l p : ℕ} (h : HiAt (zkTab x j).table.sch.levels l p) :
+    hiSalt (zkTab x j).table.sch.levels (hiTape P x t j r) l p = (exeTape t).salt j.val r.val l p := by
+  rw [hiTape_eq]
+  exact hiSalt_any P (zkTab x j) t (Fin.castLE (jOf_le_cap x) j) r h
 
 /-- `hiSalt_exe` as functions: the tape's salts on the schedule's levels ≥ 1 and their positions, empty off them. -/
 theorem hiSalt_exe_eq (P : Composed.LigProver) (x : Msg) (t : Fin Claims.Flock.zkTableCap → ExeCell)
