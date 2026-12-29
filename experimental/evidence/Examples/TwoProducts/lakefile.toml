@@ -1,0 +1,19 @@
+name = "twoProducts"
+defaultTargets = ["TwoProducts"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "verity"
+srcDir = "../../.."
+
+[[lean_lib]]
+name = "security"
+srcDir = "../../.."
+
+[[lean_lib]]
+name = "TwoProducts"
+srcDir = "../../.."
+roots = ["evidence.Examples.TwoProducts", "evidence.Examples.Rounds.Disclosure"]
+globs = ["evidence.Examples.TwoProducts", "evidence.Examples.TwoProducts.+", "evidence.Examples.Rounds.Disclosure"]
