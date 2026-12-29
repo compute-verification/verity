@@ -94,14 +94,15 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 /-- **The statement has a mask slot the rest of it avoids**: the `--zk` setup's layout and row check
 (`Composed.MaskSetup`), with no delta pair and no region in the mask slot (`Composed.avoidsMask`).
-Unproved. `masked_at_setting`'s hiding clause needs it, through `Composed.coined_rows`: the honest masked values are
-the clear values of the witness with the mask slot's words replaced. The plain profile's setup, which builds a
+`masked_at_setting`'s hiding clause needs it, through `Composed.coined_rows`, and `maskedTable_of_setup` proves it at
+masked setup's statement: the honest masked values are the clear values of the witness with the mask slot's words
+replaced. The plain profile's setup, which builds a
 setting's statement, establishes neither; the `--zk` setup does (`Composed.maskSetup_of_setupH`). -/
 def MaskSlot (t : _root_.Flock.Stmt) : Prop := MaskSetup t ∧ avoidsMask t = true
 
 /-- **A valid witness's registered values are the public ones**, at every coin vector of the table.
-Unproved here. `masked_at_setting`'s hiding clause needs it: the simulator sends the public region values, where the
-prover sends the witness's. `Composed.coinedOf_reg` proves it of a statement whose regions are whole words. -/
+`masked_at_setting`'s hiding clause needs it, and `publicRegions_of_setup` proves it at masked setup's statement: the
+simulator sends the public region values, where the prover sends the witness's. `Composed.coinedOf_reg` proves it of a statement whose regions are whole words. -/
 def PublicRegions (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt) : Prop :=
   ∀ c w, (coinedOf P Tz t).Valid w →
     ((coinedOf P Tz t).T c).tab.sReg w = ((coinedOf P Tz t).T c).tab.pubReg
