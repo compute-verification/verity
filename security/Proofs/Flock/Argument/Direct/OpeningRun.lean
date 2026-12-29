@@ -1098,7 +1098,7 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
     have hsa := (hhead hs).2.1
     obtain ⟨-, hsm, rf⟩ := mf hsa
     obtain ⟨hpre', -, -⟩ := hrest.mirrors ha hc₁ hsm
-    exact first_kept hide ms sch cm.cap P (rf s'.transcript.rounds hpre') ((hm hsa).2.2 _ (List.prefix_refl _))
+    exact first_kept hide ms sch cm.cap P (rf s'.transcript.rounds ((Reads.refl _).of_prefix hpre')) ((hm hsa).2.2 _ (Reads.refl _))
   unfold opening
   rw [openingStart_eq hide T cm.cap hcap hshape, body_eq, StateT.run_bind]
   refine hhead.bind ?_

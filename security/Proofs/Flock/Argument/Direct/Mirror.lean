@@ -3,8 +3,8 @@ import evidence.Constructions.Flock.Prover.Reduce
 /-!
 # The verifier reads what the prover recorded
 
-`Mirrors y s v t`: from the prover's transcript `s` to `t`, the verifier's action `y`, run on the rounds `R` of any
-transcript that extends `t`, returns `v` and moves the same way. Each prover action is paired with the verifier's:
+`Mirrors y s v t`: from the prover's transcript `s` to `t`, the verifier's action `y`, run on any rounds `R` that hold
+`t`'s (`Reads`: the same counts, coins and bytes, as a record keeps them), returns `v` and moves the same way. Each prover action is paired with the verifier's:
 an absorb with the same absorb (`mirror_lift`), a squeeze with the replayed squeeze (`mirror_squeeze`), and a
 sumcheck's rounds with the verifier's rounds (`rounds_mirror`), whose claim is the verifier's fold over the messages it
 reads, at the coins the prover drew.
@@ -23,11 +23,25 @@ def view (R : Array Round) (t : Transcript) : Transcript := ⟨R, t.k, t.pending
 /-- Every round recorded is read. -/
 def Synced (t : Transcript) : Prop := t.k = t.rounds.size
 
+/-- The rounds `R` hold each of `P`'s: its count, its coins and its bytes. Its digest is not read where bytes are kept. -/
+def Reads (P R : Array Round) : Prop :=
+  ∀ (k : Nat) (ρ : Round), P[k]? = some ρ → ∃ r : Round, R[k]? = some r ∧ r.n = ρ.n ∧ r.coins = ρ.coins ∧ r.bytes = ρ.bytes
+
+theorem Reads.refl (P : Array Round) : Reads P P := fun _ ρ h => ⟨ρ, h, rfl, rfl, rfl⟩
+
+theorem Reads.of_prefix {P P' R : Array Round} (h : Reads P' R) (hp : P.toList <+: P'.toList) : Reads P R := by
+  intro k ρ hk
+  refine h k ρ ?_
+  obtain ⟨l, hl⟩ := hp
+  obtain ⟨hlt, -⟩ := Array.getElem?_eq_some_iff.1 hk
+  rw [← Array.getElem?_toList, ← hl, List.getElem?_append_left (by simpa using hlt), Array.getElem?_toList]
+  exact hk
+
 /-- **The pairing**: from a synced `s`, the prover reached the synced `t` keeping `s`'s rounds, and on any `R`
-extending `t`'s rounds the verifier's `y` returns `v` from `s`'s view to `t`'s. -/
+that holds `t`'s rounds the verifier's `y` returns `v` from `s`'s view to `t`'s. -/
 def Mirrors {α : Type} (y : TM α) (s : Transcript) (v : α) (t : Transcript) : Prop :=
   Synced s → s.rounds.toList <+: t.rounds.toList ∧ Synced t ∧
-    ∀ R : Array Round, t.rounds.toList <+: R.toList → y (view R s) = .ok (v, view R t)
+    ∀ R : Array Round, Reads t.rounds R → y (view R s) = .ok (v, view R t)
 
 section Pairing
 
@@ -47,7 +61,7 @@ theorem Mirrors.bind {y : TM α} {g : α → TM β} {s t u : Transcript} {a : α
   intro hs
   obtain ⟨p₁, st, r₁⟩ := h₁ hs
   obtain ⟨p₂, su, r₂⟩ := h₂ st
-  exact ⟨p₁.trans p₂, su, fun R hR => by rw [run_bind (r₁ R (p₂.trans hR)), r₂ R hR]⟩
+  exact ⟨p₁.trans p₂, su, fun R hR => by rw [run_bind (r₁ R (hR.of_prefix p₂)), r₂ R hR]⟩
 
 /-- A verifier step that reads no round and returns. -/
 theorem Mirrors.lift {x : V α} {g : α → TM β} {s t : Transcript} {a : α} {b : β} (hx : x = .ok a)
@@ -132,15 +146,13 @@ theorem mirror_squeeze (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t
       cases h
       have hs' : s.1.k = s.1.rounds.size := hs
       refine ⟨by simp [List.prefix_append], by simp [Synced, hs'], fun R hR => ?_⟩
-      have hget : R[s.1.k]? = some ⟨n, ByteArray.empty, (Array.range n).map r.1, some (framed s.1 kind n)⟩ := by
-        obtain ⟨l, hl⟩ := hR
-        rw [← Array.getElem?_toList, ← hl]
-        simp [hs']
+      obtain ⟨q, hget, hn', hc', hb'⟩ := hR s.1.k
+        ⟨n, ByteArray.empty, (Array.range n).map r.1, some (framed s.1 kind n)⟩ (by simp [hs'])
       show Transcript.squeeze kind n ⟨R, s.1.k, s.1.pending⟩ = _
       unfold Transcript.squeeze
       simp only [hn, ↓reduceIte, hget]
       have hc : framed ⟨R, s.1.k, s.1.pending⟩ kind n = framed s.1 kind n := rfl
-      simp [hc, Round.answers, view]
+      simp [hc, hn', hc', hb', Round.answers, view]
 
 theorem squeeze_size (kind : UInt8) (n : Nat) {s : Talk C} {v : Array F128} {t : Transcript} {c : C}
     (h : go (squeezeP ch kind n) s = .ok ((v, t), c)) : v.size = n := by

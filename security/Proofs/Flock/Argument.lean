@@ -53,7 +53,9 @@ accepts concrete files.
     `RefusedZk`, bounded by `pr_refusedZk_le` (`Masked/Complete`), and `accepts_off` → `accepts_off_pure` →
     `acceptsWith_honest_verify` (`Complete/Decision`) and `verifyWith_served` → `verifyWith_of`, at `record_sample`;
     setup's accept; `Zk.verify`'s accept, from `honest_masked` and `record_decodes_run`; the refusals, from `ServedZk`
-    and `record_check`.
+    and `record_check`. `honest_masked` reads each repetition's accept from `rep_accepts` (`Masked/Rep`) →
+    `Direct.masked_rep_mirrors` → `masked_repetition_accepts` (`Direct/RepetitionRun`): the verifier's program reads
+    the prover's; its final check accepts by the deployed opening's completeness (`masked_settles`).
 (c) As for Flock with `ServedZk` for `Served`, and nothing on the plan.
 (d) `δZk t = (2 (m - 13) + 2 + 4 + 4 m) / 2^128`: outer coins of one; the inner proof's `β = 0`; dependent coins of
     level 0's pair; the mask's rank checks.
@@ -145,8 +147,9 @@ accepts concrete files.
   verifier's accept; with `Masked/Accepts.lean`, the proof the headlines use today.
 * `Masked/`: masked Flock's soundness, completeness and simulator. `Spot/`: SPOT over Flock. `Witness/`: the masked
   headlines' hypotheses from setup's accept. `Prover/`: the honest prover's programs are the deployed model's.
-  `Direct/`: a second proof of acceptance, in progress, on the dataflow programs. `Shared/`: the verifier's sumchecks,
-  for both modes. No headline reads either.
+  `Direct/`: a repetition's accept, on the dataflow programs run side by side: the one proof masked Flock's headline
+  reads, and for Flock a second one that no headline reads. `Shared/`: the verifier's sumchecks, for both modes; no
+  headline reads it.
 -/
 
 namespace FlockArgument
