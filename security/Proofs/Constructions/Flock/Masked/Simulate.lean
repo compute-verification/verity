@@ -103,7 +103,7 @@ noncomputable abbrev decM : ℕ → ByteArray → List Msg := decAtZ (tabOne y) 
 open Classical in
 /-- On every outcome `Zk.verify` accepts, each repetition runs on the tape its retained rounds decode to, and the table
 accepts at the two runs' ends. -/
-theorem decodesZ (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : Stmt}
+theorem decodesZ (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (hy : y.x.st = t) :
     Decodes (maskedReps y hplan).out (VerifiedZ s t) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
       (maskedReps y hplan).opens (decM y) (fun _ => true) (fun _ _ => []) (maskedReps y hplan).capOf
@@ -183,7 +183,7 @@ theorem decodesZ (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.cou
 /-- Core's masked runs are plays of the masked table game, as far as its level-0 openings under the strategy's cap, at
 every first message. -/
 noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) {t : Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
     (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample)) (hy : y.x.st = t)

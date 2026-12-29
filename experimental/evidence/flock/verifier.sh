@@ -36,7 +36,7 @@ rule() {
 declare -A seen
 modules=(evidence.Constructions.Flows.{Flow,Carry,Runs,Talk,Loops,Frame} \
 constructions.Flock.Verifier.{Held,Sumchecks,SumchecksEqual,Variant,Steps,\
-SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
+SumcheckGraph,Decision,Equal,FlockEqual,MaskedEqual,MerklePath,\
 Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,OpeningEqual,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,InnerGraph,\
 LinkClaims,RingSwitchGraph,FramesGraph,Work,Surplus} \
 constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph,SessionCheck})

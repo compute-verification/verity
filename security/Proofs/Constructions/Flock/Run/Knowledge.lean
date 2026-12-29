@@ -67,7 +67,7 @@ variable {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K
 variable {D Sl : Type}
 
 /-- What the extractor reads of a play: at each position, its level-0 opening that verifies against the prover's cap. -/
-noncomputable def PlainTable.openings {A : Arith F K} (I : PlainTable A) (H : List UInt8 → D)
+noncomputable def FlockTable.openings {A : Arith F K} (I : FlockTable A) (H : List UInt8 → D)
     (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (σ : Strategy (I.game H E Lf))
     (out : OutCL F D Sl) : Fin (2 ^ (lvOf I.sch 0).logLen) → Option (Fin (2 ^ (lvOf I.sch 0).lanes) → F) :=
   op₀L H E Lf I.sch σ.1 out
@@ -128,7 +128,7 @@ open Classical in
 /-- Knowledge soundness of a code whose runs are the plays of one Flock table's game, with the table's knowledge error
 at the simulated strategy, for an extractor of exactly `reruns` reruns. -/
 theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) {W : Type} (R : W → Prop) (f : Witness I.S.m → W)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A) {W : Type} (R : W → Prop) (f : Witness I.S.m → W)
     (hf : ∀ z, I.S.Satisfies z → R (f z)) {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω]
     (run : Prover → Ω → T) (accepts : T → Prop)
     (sim : Simulates run accepts (I.game H E Lf) (·.accepted = true) (I.openings H E Lf)) (reruns : ℕ)

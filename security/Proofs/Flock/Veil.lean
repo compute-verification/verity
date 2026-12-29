@@ -135,7 +135,7 @@ the executable's statement where its circuit carries a mask range the R1CS, the 
 Both are properties of the table model and of the masked table game, at a statement the plain executable sets up.
 Nothing here says a verifier that runs has them; the masked executable's own chain is `Proofs/Constructions/Flock/Masked/`. -/
 theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
         ∃ Pr : FlockArgument.Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,

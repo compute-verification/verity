@@ -233,7 +233,7 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
 /-- Outside `RefusedZk`, Core's run against the pure masked session's replies is accepted, on every witness satisfying
 the statement, at every nonce, masked tape and first message of its turn's length. -/
 theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {w : Claims.Flock.Wit} (hw : Traced t w)
     (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
@@ -329,7 +329,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
 
 /-- Outside `RefusedZk`, Core's run against the honest masked prover, which refuses an outer coin `1`, is accepted. -/
 theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {w : Claims.Flock.Wit} (hw : Traced t w)
     (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
@@ -343,7 +343,7 @@ theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
 /-- Completeness of masked Flock at Core's run, within `δZk t` over the live coins, on every witness that satisfies the
 statement and at every tape. A run where the prover stops is not accepted. -/
 theorem complete_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ first : Message, first.length = 8 * 320 - 1 →

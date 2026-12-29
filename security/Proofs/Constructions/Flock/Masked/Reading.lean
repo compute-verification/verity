@@ -170,7 +170,7 @@ theorem CtxZ.publicRegions {s : Setting} {t : _root_.Flock.Stmt} (hc : CtxZ s t)
 /-- Special honest-verifier zero knowledge of masked Flock at Core's run and the concrete reading, within `2·nPreZk t·δ`
 where hm96 hides at `δ` and `LawZk` holds. The simulator reads no witness. -/
 theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))

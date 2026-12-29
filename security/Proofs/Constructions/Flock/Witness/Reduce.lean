@@ -1,6 +1,6 @@
 import Proofs.Constructions.Flock.Masked.Setup
 import Proofs.Constructions.Flock.Complete.Conditions
-import Proofs.Constructions.Flock.Statement.Plain
+import Proofs.Constructions.Flock.Statement.Flock
 import Proofs.Constructions.Flock.Run.TableCoins
 import Proofs.Flock.Claims.ZK.MaskedTables
 
@@ -56,7 +56,7 @@ theorem masked_repRounds (hz : _root_.Flock.Zk.shapeOk t = .ok ()) (claims : ℕ
 
 /-- **`Masked.setting` is built wherever `Masked.setup` accepts**, at the plain tag class and one table, at every
 frame length: the setting of that profile, sample and session. -/
-theorem masked_setting_of_setup (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem masked_setting_of_setup (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) (bound : ℕ) :
     ∃ s, Verity.Flock.Masked.setting p sample bound = .ok s ∧ s.profile = p ∧ s.sample = sample ∧
       s.spec = spec ∧ s.schedule.bound = bound := by
@@ -66,7 +66,7 @@ theorem masked_setting_of_setup (hT : PlainTags p.files.tags) (hc : p.files.coun
 
 /-- **`Masked.fitted` is built wherever `Masked.setup` accepts** and the statement's proof frame is under `2^32`
 bytes, at the plain tag class and one table. -/
-theorem masked_fitted_of_setup (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem masked_fitted_of_setup (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
     (hf : Verity.Flock.Masked.frameBytes p spec t < 2 ^ 32) :
     ∃ s, Verity.Flock.Masked.fitted p sample = .ok s ∧ s.profile = p ∧ s.sample = sample ∧ s.spec = spec := by
@@ -81,7 +81,7 @@ theorem masked_fitted_of_setup (hT : PlainTags p.files.tags) (hc : p.files.count
 
 /-- **`Session.setting` is built wherever `Plain.setup` accepts** and the executable's rounds are the game's
 coins (`PlanAgrees`), at the plain tag class and one table, at every frame length. -/
-theorem plain_setting_of_setup (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem plain_setting_of_setup (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Plain.setup p sample = .ok (spec, t))
     (ha : PlanAgrees t.m t.c.kLog (2 + spec.points * t.regions.size)) (bound : ℕ) :
     ∃ s, setting p sample bound = .ok s ∧ s.profile = p ∧ s.sample = sample ∧ s.spec = spec ∧
@@ -106,10 +106,10 @@ proof frame under `2^32` bytes and a witness that satisfies its statement.** The
 right side is about the deployed setup alone. -/
 theorem masked_hypotheses_iff :
     (∃ (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) (s : Setting) (t : Stmt) (w : Claims.Flock.Wit),
-      Verity.Flock.Masked.fitted p sample = .ok s ∧ PlainTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
+      Verity.Flock.Masked.fitted p sample = .ok s ∧ FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
         Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧ Traced t w) ↔
     ∃ (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) (spec : SessionSpec) (t : Stmt) (w : Claims.Flock.Wit),
-      PlainTags p.files.tags ∧ p.files.count ≤ 1 ∧ Verity.Flock.Masked.setup p sample = .ok (spec, t) ∧
+      FlockTags p.files.tags ∧ p.files.count ≤ 1 ∧ Verity.Flock.Masked.setup p sample = .ok (spec, t) ∧
         Verity.Flock.Masked.frameBytes p spec t < 2 ^ 32 ∧ Traced t w := by
   constructor
   · rintro ⟨p, sample, s, t, w, h, hT, hc, hs, hw⟩
@@ -128,11 +128,11 @@ one the setup returns. -/
 theorem plain_hypotheses_iff :
     (∃ (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) (bound : ℕ) (s : Setting) (t : Stmt)
         (w : Claims.Flock.Wit),
-      setting p sample bound = .ok s ∧ PlainTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
+      setting p sample bound = .ok s ∧ FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
         Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
         PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size) ∧ Traced t w) ↔
     ∃ (p : Verity.Flock.Plain.Profile) (sample : Lean.Json) (spec : SessionSpec) (t : Stmt) (w : Claims.Flock.Wit),
-      PlainTags p.files.tags ∧ p.files.count ≤ 1 ∧ Verity.Flock.Plain.setup p sample = .ok (spec, t) ∧
+      FlockTags p.files.tags ∧ p.files.count ≤ 1 ∧ Verity.Flock.Plain.setup p sample = .ok (spec, t) ∧
         PlanAgrees t.m t.c.kLog (2 + spec.points * t.regions.size) ∧ Traced t w := by
   constructor
   · rintro ⟨p, sample, bound, s, t, w, -, hT, hc, hs, ha, hw⟩

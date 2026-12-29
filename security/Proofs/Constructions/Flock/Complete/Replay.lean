@@ -1,7 +1,7 @@
 import Proofs.Constructions.ByteEq
 import Proofs.Constructions.Flock.Complete.Checks
 import Proofs.Constructions.Flock.Complete.Rounds
-import Proofs.Constructions.Flock.Statement.Plain
+import Proofs.Constructions.Flock.Statement.Flock
 import Proofs.Flock.Soundness.Discharge.HiddenExec.Accepts
 import Proofs.Flock.Claims.Complete.ZkTables.RunsGo
 

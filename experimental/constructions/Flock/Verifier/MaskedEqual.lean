@@ -1,5 +1,5 @@
-import constructions.Flock.Zk
-import constructions.Flock.Verifier.PlainEqual
+import constructions.Flock.Masked
+import constructions.Flock.Verifier.FlockEqual
 
 /-! Masked Flock on the same graph: the variant, and its deployed verifier,
     on one table, as the session's steps. -/

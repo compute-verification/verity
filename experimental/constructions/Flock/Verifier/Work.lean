@@ -1,6 +1,6 @@
 import evidence.Constructions.Flows.Runs
 import constructions.Flock.Verifier.Decision
-import constructions.Flock.Zk
+import constructions.Flock.Masked
 
 /-! The decision's steps: how many each graph runs, both arms of its
     conditionals alike, then how many an accepted decision runs, in the

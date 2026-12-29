@@ -40,7 +40,7 @@ theorem RunCompleteWith.play {o : Verity.Flock.Argument.Ops} {Wit Tp : Type} {va
 /-- Completeness of Flock on Core's execution, over the live coins, on every witness that satisfies the statement and at
 every tape. No assumption; `PlanAgrees` and `Served` are decidable. -/
 theorem complete_of_fitted_play {p : Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hserved : Served s) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hserved : Served s) :
     ∃ t, Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       (PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size) →
         ∀ first : Message, first.length = 8 * 320 - 1 →

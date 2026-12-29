@@ -7,7 +7,7 @@ import Proofs.Core.Game.Rerun
 
 The extractor fills a level-0 table from the openings of `K` reruns and lists the messages near it.
 `knowledge_sound_joint` bounds the chance that a fresh run accepts while that table is uncommitted by
-`PlainTable.knowledgeError`, over the coins of the run and the reruns. No assumption on the hash or the leaf scheme:
+`FlockTable.knowledgeError`, over the coins of the run and the reruns. No assumption on the hash or the leaf scheme:
 their collisions are terms of the error.
 -/
 
@@ -71,7 +71,7 @@ open Classical in
 /-- For any prover, a fresh run accepts while the table that `reruns` independent reruns after the level-0 cap fill is
 uncommitted with probability at most the knowledge error. -/
 theorem knowledge_sound_joint {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf)) (reruns : ℕ)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A) (σ : Strategy (I.game H E Lf)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
     expectN (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 reruns
         (fun bs => expect (ind fun out : OutCL F D Sl => out.accepted = true ∧
@@ -98,7 +98,7 @@ theorem knowledge_sound_joint {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
     reruns hK
   rw [Fintype.card_fin] at h
   refine h.trans (le_of_eq ?_)
-  unfold PlainTable.knowledgeError adv₀L
+  unfold FlockTable.knowledgeError adv₀L
   simp only [lvOf, List.getD_cons_zero, Nat.cast_pow, Nat.cast_ofNat]
 
 end FlockArgument

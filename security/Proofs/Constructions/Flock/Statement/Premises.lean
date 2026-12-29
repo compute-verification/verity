@@ -1,4 +1,4 @@
-import Proofs.Constructions.Flock.Statement.Plain
+import Proofs.Constructions.Flock.Statement.Flock
 import constructions.Flock.Session
 
 /-!
@@ -15,7 +15,7 @@ open _root_.Flock (Tags)
 
 /-- The tag class of the circuit profile: an untyped, flat statement with hidden outputs, `hm96` rows under
 `hm96-sha512/v1` leaves, whose session retains its rounds. `Tags.circuit` is one. -/
-structure PlainTags (tags : Tags) : Prop where
+structure FlockTags (tags : Tags) : Prop where
   hidden : tags.hiddenOutputs = true
   hm96 : tags.hm96Rows = true
   leaf : tags.merkleLeaf = "hm96-sha512/v1"
@@ -23,7 +23,7 @@ structure PlainTags (tags : Tags) : Prop where
   flat : tags.isTmpl = false
   retain : tags.retainRounds = true
 
-instance (tags : Tags) : Decidable (PlainTags tags) :=
+instance (tags : Tags) : Decidable (FlockTags tags) :=
   decidable_of_iff (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _) ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩,
     fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩⟩
 
@@ -32,7 +32,7 @@ schedule with its levels named. -/
 structure Premises (s : Setting) (t : _root_.Flock.Stmt) (tb : Table) (l : Security.Ports tb.circuit.Gate 1024)
     (sch : _root_.Flock.Schedule) (m k0 : ℕ) (l₀ l₁ : Accounting.Level) (rest : List Accounting.Level) (ext : ℕ) :
     Prop where
-  tags : PlainTags s.profile.files.tags
+  tags : FlockTags s.profile.files.tags
   count : s.profile.files.count ≤ 1
   setup : Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t)
   points : s.schedule.points = 2
