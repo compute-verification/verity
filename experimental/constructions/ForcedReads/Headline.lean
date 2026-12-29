@@ -21,6 +21,10 @@ variable (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) 
 def stagesOf (ys : List (Pass R Z D)) : List (Stage N n R Z Q D k Load space b) :=
   ys.mapIdx fun p y => ⟨dev (ys.take p),y.1,y.2.1,y.2.2,reveal (ys.take p)⟩
 
+theorem stagesOf_get {ys : List (Pass R Z D)} {q : Nat} (lt : q < ys.length) : (stagesOf dev reveal ys)[q]? =
+    some ⟨dev (ys.take q),ys[q].1,ys[q].2.1,ys[q].2.2,reveal (ys.take q)⟩ := by
+  simp [stagesOf,List.getElem?_mapIdx,List.getElem?_eq_getElem lt]
+
 /-- The seeds at which the devices of the passes h called H, on the memory M. -/
 def seedsCalled (M : Fin (N*n) → Fin Q) (h : List (Pass R Z D)) : List (Fin Z) :=
   (List.range h.length).flatMap fun q => match h[q]? with
@@ -79,57 +83,40 @@ theorem run_short (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) (lens : ys.
     (clean : findBreak events dev H0 commit reveal C O slots (M,ys) = none) :
     somePass (fun h M y => shortPass (dev h) y.1 H0 samples (upTo events h.length) slots (credit h) K F a e s
       ((M,y.2.1),y.2.2) || reused h y || calledBefore events dev H0 slots h M y) M ys = true := by
-  simp only [runShort,Bool.or_eq_true,Bool.and_eq_true] at short
-  rcases short with seeds | ⟨acc,few⟩
-  · obtain ⟨p,mp,hp⟩ := List.any_eq_true.mp seeds
-    refine List.any_eq_true.mpr ⟨p,mp,?_⟩
-    cases hy : ys[p]? with
-    | none => simp [hy] at hp
-    | some y =>
-      simp only [hy,Bool.or_eq_true] at hp ⊢
-      simp only [shortPass,Bool.or_eq_true]
-      rcases hp with ((c | r) | l) | e
-      · exact .inl (.inl (.inl (.inl c)))
-      · exact .inl (.inr r)
-      · exact .inr l
-      · exact .inl (.inl (.inl (.inr e)))
-  · obtain ⟨p,mp,hp⟩ := List.any_eq_true.mp few
-    have lt := List.mem_range.mp mp
-    refine List.any_eq_true.mpr ⟨p,mp,?_⟩
-    obtain ⟨y,hy⟩ : ∃ y, ys[p]? = some y := ⟨ys[p],List.getElem?_eq_getElem lt⟩
-    simp only [hy] at hp ⊢
-    have len : (ys.take p).length = p := by rw [List.length_take]; omega
-    rw [len] at hp ⊢
-    cases hc : clash y.1
-    rotate_left
-    · simp [shortPass,hc]
-    cases hr : reused (ys.take p) y
-    rotate_left
-    · simp
-    have at_ : (stagesOf dev reveal ys)[p]? = some ⟨dev (ys.take p),y.1,y.2.1,y.2.2,reveal (ys.take p)⟩ := by
-      simp [stagesOf,List.getElem?_mapIdx,hy]
-    have nocol := List.findSome?_eq_none_iff.mp clean p mp
-    simp only [at_,Option.bind_some] at nocol
-    have right := join_passes M H0 commit samples coins events (stagesOf dev reveal ys) C O slots
-      (by simp [stagesOf,lens]) reads room
-      (fun st m => by
-        obtain ⟨q,ltq,rfl⟩ := List.mem_mapIdx.mp m
-        exact below _ (List.getElem_mem ltq))
-      acc at_ (distinct_of_no_clash hc)
-      (fun q st' ltq atq i j eq => by
-        have ltq' : q < ys.length := by omega
-        simp only [stagesOf,List.getElem?_mapIdx,List.getElem?_eq_getElem ltq',Option.map_some,Option.some.injEq] at atq
-        subst atq
-        have : reused (ys.take p) y = true := List.any_eq_true.mpr ⟨i,List.mem_finRange i,by
-          simp only [List.contains_eq_mem,decide_eq_true_eq,List.mem_flatMap,List.mem_map]
-          exact ⟨ys[q],List.mem_take_iff_getElem.mpr ⟨q,by omega,rfl⟩,j,List.mem_finRange j,eq⟩⟩
-        rw [hr] at this; cases this)
-      nocol
-    simp only [shortPass,sampledRight,Bool.or_eq_true,Bool.and_eq_true]
-    refine .inl (.inl (.inr ⟨List.all_eq_true.mpr fun j mem => ?_,hp⟩))
-    split
-    · next h => exact right ⟨j,h⟩ mem
-    · rfl
+  simp only [runShort,Bool.or_eq_true,Bool.and_eq_true,somePass_iff] at short ⊢
+  rcases short with ⟨p,lt,hp⟩ | ⟨acc,p,lt,few⟩
+  · exact ⟨p,lt,by simp only [shortPass,Bool.or_eq_true]; rcases hp with ((h | h) | h) | h <;> simp only [h,true_or,or_true]⟩
+  refine ⟨p,lt,?_⟩
+  have len : (ys.take p).length = p := by rw [List.length_take]; omega
+  cases hc : clash ys[p].1
+  rotate_left
+  · simp [shortPass,hc]
+  cases hr : reused (ys.take p) ys[p]
+  rotate_left
+  · simp
+  have at_ := stagesOf_get dev reveal lt
+  have nocol := List.findSome?_eq_none_iff.mp clean p (List.mem_range.mpr lt)
+  simp only [at_,Option.bind_some] at nocol
+  have right := join_passes M H0 commit samples coins events (stagesOf dev reveal ys) C O slots
+    (by simp [stagesOf,lens]) reads room
+    (fun st m => by
+      obtain ⟨q,ltq,rfl⟩ := List.mem_mapIdx.mp m
+      exact below _ (List.getElem_mem ltq))
+    acc at_ (distinct_of_no_clash hc)
+    (fun q st' ltq atq i j eq => by
+      have ltq' := Nat.lt_trans ltq lt
+      rw [stagesOf_get dev reveal ltq'] at atq
+      obtain rfl := Option.some.inj atq
+      refine Bool.false_ne_true (hr.symm.trans (List.any_eq_true.mpr ⟨i,List.mem_finRange i,?_⟩))
+      simp only [List.contains_eq_mem,decide_eq_true_eq,List.mem_flatMap,List.mem_map]
+      exact ⟨ys[q],List.mem_take_iff_getElem.mpr ⟨q,by omega,rfl⟩,j,List.mem_finRange j,eq⟩)
+    nocol
+  rw [len] at few ⊢
+  simp only [shortPass,sampledRight,Bool.or_eq_true,Bool.and_eq_true]
+  refine .inl (.inl (.inr ⟨List.all_eq_true.mpr fun j mem => ?_,few⟩))
+  split
+  · next h => exact right ⟨j,h⟩ mem
+  · rfl
 
 /-- **From the runs with no break to every run.** COUNT; break returned, bounded by the success κ of the
     finder `findBreak` (`Finder.charge`). -/
@@ -186,16 +173,10 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
       calledBefore events dev H0 slots h M y
   have runs := List.countP_mono_left (l := product family (seqs (passes R Z D coins) events.length))
     (p := clean) (q := fun w => somePass bad w.1 w.2) fun w m both => by
-      obtain ⟨M,_,m⟩ := List.mem_flatMap.mp m
-      obtain ⟨ys,mys,rfl⟩ := List.mem_map.mp m
-      obtain ⟨lens,each⟩ := (mem_seqs _).mp mys
+      obtain ⟨lens,each⟩ := (mem_seqs _).mp (mem_pairs.mp m).2
       obtain ⟨short,none⟩ := Bool.and_eq_true _ _ ▸ both
-      exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s M ys lens
-        reads room (fun y my => by
-          have := each y my
-          simp only [passes,product,List.mem_flatMap,List.mem_map] at this
-          obtain ⟨_,_,_,⟨_,_,c,mc,rfl⟩,rfl⟩ := this
-          exact List.mem_range.mp mc) short (Option.isNone_iff_eq_none.mp none)
+      exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 lens reads room
+        (fun y my => List.mem_range.mp (mem_pairs.mp (mem_pairs.mp (each y my)).2).2) short (Option.isNone_iff_eq_none.mp none)
   generalize events.length = P at runs ⊢
   have len : (passes R Z D coins).length = Z^R * (D^R * coins) := by
     simp only [passes]; rw [product_size,product_size,length_tables,length_tables,List.length_range]

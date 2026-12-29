@@ -13,37 +13,12 @@ open Verity.PoUS
 theorem upTo_starts {passes : List (List Event)} (h : passes.flatten.head? ≠ some .read) (p : Nat) :
     (upTo passes p).head? ≠ some .read := by
   intro bad
+  refine h ?_
+  rw [flatten_at passes p]
   unfold upTo at bad
-  have split : passes.flatten = (passes.take p).flatten ++ (passes.drop p).flatten := by
-    rw [← List.flatten_append,List.take_append_drop]
-  cases hf : (passes.take p).flatten.filter (· != .read) with
-  | cons a l =>
-    rw [hf] at bad
-    have mem : a ∈ (passes.take p).flatten.filter (· != .read) := hf ▸ List.mem_cons_self
-    simp only [List.cons_append,List.head?_cons,Option.some.injEq] at bad
-    subst bad
-    have := (List.mem_filter.mp mem).2
-    simp at this
-  | nil =>
-    rw [hf,List.nil_append] at bad
-    apply h
-    rw [split]
-    cases ht : (passes.take p).flatten with
-    | cons x xs =>
-      have mem : x ∈ (passes.take p).flatten := ht ▸ List.mem_cons_self
-      have := List.filter_eq_nil_iff.mp hf x mem
-      simp only [bne_iff_ne,ne_eq,Decidable.not_not] at this
-      simp [this]
-    | nil =>
-      rw [List.nil_append]
-      cases hd : passes.drop p with
-      | nil =>
-        have : passes.length ≤ p := List.drop_eq_nil_iff.mp hd
-        simp [List.getD_eq_getElem?_getD,List.getElem?_eq_none this] at bad
-      | cons es rest =>
-        have at_ : passes[p]? = some es := by rw [← List.head?_drop,hd]; rfl
-        simp only [List.getD_eq_getElem?_getD,at_,Option.getD_some] at bad
-        simp [List.flatten_cons,List.head?_append,bad]
+  cases hA : (passes.take p).flatten with
+  | nil => rw [hA] at bad; simp only [List.filter_nil,List.nil_append] at bad ⊢; rw [List.head?_append,bad]; rfl
+  | cons e A => rw [hA] at bad; cases e <;> simp at bad ⊢
 
 section
 variable {N n R Z Q D k Load space b : Nat}
@@ -54,13 +29,12 @@ variable (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) 
 theorem stagesOf_at {ys : List (Pass R Z D)} {p : Nat} {st : Stage N n R Z Q D k Load space b}
     (at_ : (stagesOf dev reveal ys)[p]? = some st) :
     ∃ lt : p < ys.length, st = ⟨dev (ys.take p),ys[p].1,ys[p].2.1,ys[p].2.2,reveal (ys.take p)⟩ := by
-  simp only [stagesOf,List.getElem?_mapIdx] at at_
-  cases hy : ys[p]? with
-  | none => simp [hy] at at_
-  | some y =>
-    obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp hy
-    simp only [hy,Option.map_some,Option.some.injEq] at at_
-    exact ⟨lt,at_.symm⟩
+  have lt : p < ys.length := by simpa [stagesOf] using (List.getElem?_eq_some_iff.mp at_).1
+  exact ⟨lt,Option.some.inj (at_.symm.trans (stagesOf_get dev reveal lt))⟩
+
+/-- Every history is the passes before some pass of an execution. -/
+theorem stagesOf_snoc (h : List (Pass R Z D)) (y : Pass R Z D) :
+    (stagesOf dev reveal (h ++ [y]))[h.length]? = some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by simp [stagesOf]
 
 /-- **Every pass's device is `Causal`, for every history**, given `Hardware` of each and that in every
     execution each pass's writer is the run's: what `under_rules` asks to give the headline's `fixed`.
@@ -73,15 +47,12 @@ theorem history_causal
     (h : List (Pass R Z D)) :
     (dev h).Causal (upTo events h.length) (keyCount (events.take h.length).flatten) := by
   let y : Pass R Z D := (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0)
-  have at_ : (stagesOf dev reveal (h ++ [y]))[h.length]? =
-      some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by
-    simp [stagesOf]
   exact run_causal H0 events (stagesOf dev reveal (h ++ [y])) slots
     (fun p st hp => by
       obtain ⟨lt,rfl⟩ := stagesOf_at dev reveal hp
       have := hard ((h ++ [y]).take p)
       rwa [List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at this)
-    (writer _) reads room (upTo_starts starts) at_
+    (writer _) reads room (upTo_starts starts) (stagesOf_snoc dev reveal h y)
 
 /-- **The run's writer is `Timed`.** ONE execution: a write is the writer's when it is of an earlier
     pass, which the events say. -/
@@ -98,10 +69,7 @@ theorem timed_of_run (events : List (List Event)) (dev : List (Pass R Z D) → D
     (H0 : Fin Z × Fin Q → Fin D) (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat)
     (slots : 0 < N*n) (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots) (zpos : 0 < Z)
     (dpos : 0 < D) (h : List (Pass R Z D)) : (dev h).Timed := by
-  let y : Pass R Z D := (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0)
-  have at_ : (stagesOf dev reveal (h ++ [y]))[h.length]? = some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by
-    simp [stagesOf]
-  exact timed_of_runWriter H0 events _ slots (writer _) at_
+  exact timed_of_runWriter H0 events _ slots (writer _) (stagesOf_snoc dev reveal h (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0))
 
 end
 

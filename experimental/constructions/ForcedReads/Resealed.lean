@@ -63,18 +63,6 @@ end
 
 /-! The headline under the rules. -/
 
-/-- Pair σ is under the key in use of a block at time t: the key of the block's latest write or
-    re-key at or before t. -/
-def Current (es : Timed) (t : Nat) {m : Nat} (n : Nat) (σ : Fin m) : Prop :=
-  ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
-    (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧ σ.val % n = keyCount ((es.map (·.2)).take b)
-
-/-- **R2, as the verifier credits**: pair σ's key is a key of the write that committed the data a
-    block holds at t, and that data has been committed for P (`Credited`). -/
-def Waited (P : Nat) (es : Timed) (t : Nat) {m : Nat} (n : Nat) (σ : Fin m) : Prop :=
-  ∃ x d a, Credited P es x t ∧ dataTime es x t = some d ∧ es[a]? = some (d,Event.write x) ∧
-    origin (es.map (·.2)) (σ.val % n) = keyCount ((es.map (·.2)).take a)
-
 /-- Key number u is in use at t: the key of a block's latest write or re-key at or before t. -/
 def inUse (es : Timed) (t u : Nat) : Bool :=
   (List.range es.length).any fun b => match es[b]? with
