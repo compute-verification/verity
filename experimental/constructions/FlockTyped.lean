@@ -1,5 +1,7 @@
 import constructions.FlockTyped.Lincheck
 import constructions.FlockTyped.Zerocheck
+import constructions.FlockTyped.Sumcheck
+import constructions.FlockTyped.Loop
 
 /-! # Flock's two sumchecks as ordinary functions
 
