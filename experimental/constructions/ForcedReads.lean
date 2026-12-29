@@ -12,26 +12,24 @@ import constructions.ForcedReads.Satisfiable
 
 /-! # Forced memory reads
 
-A prover commits to blocks; the verifier keys each with a fresh seed σ and the memory holds
-E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s, E). Blocks are re-keyed.
-The run is P declared passes of Core's graph (`passGraph`), each closed by its own sample coin, which
-opens t of its R reads. A write carries one block: a word below Q, the codec's domain.
+The prover commits to block B before the verifier gives the write challenge σ. The block's
+encoding E = Encode(σ, B) stays available until a write or rekey supersedes it. A read names
+a block before its own challenge s. `Codec.read` returns (Decode(σ, E), H(s, E)).
+Only the digest travels on that turn. `Codec.read_encode` and `Codec.rekey_encode` give the
+two local laws. `Read.checks_iff` characterizes the verifier's check on an opening.
 
-In Core's design. Computation: a block's data B (`Plan.data`). Construction: `Codec.encode`, whose additional
-values T are the encodings E; `y = f x` is the codec's law `Codec.decode_encode`, that E decodes to B, proved
-of the toy codec. Response: a digest of T, H(s, E) a read, with openings of the sampled reads' data, salt and
-encoding. Handoff: no `Matches` theorem; missing is that a right digest puts E's bits on the prover's wires,
-for a concrete codec and H (toward it, `Region`; with both idealized, `digests_need_encodings` counts it).
-Program form: plain Lean functions called from the graph's rounds; none is in Core's Dataflow yet.
+`passGraph` is Core's message graph for a declared sequence of passes. `graph` is its
+one-pass case. `honestPassesReply` replays delivered messages. It retains the encoding
+for each read's opening even when the block is rekeyed before the sample. The reference
+prover models values, with no bound on the cost of replay.
 
 ## (i) What the prover has to solve
 
-Fixed before each challenge:
-- Before any message: the declared events and their times, and the primitives (`Scheme`), Lean parameters no
-  message carries.
-- In one pass (`graph`), over ONE prover's runs as the coins vary, no assumption (`messages_fixed`): a
-  commitment before its key, a read's block before its seed, every digest before the sample coin; the
-  openings come after it. Still to be proved: the same over several passes (`passGraph`).
+- The declared events, their times and the scheme are parameters fixed before the run.
+- `pass_messages_fixed` holds for any one prover across all passes. The first m messages
+  depend only on the challenges issued in those m turns, including pass closes. Each
+  commitment precedes its key, each block choice precedes its read challenge and all
+  digests in a pass precede that pass's sample. `messages_fixed` specializes to one pass.
 - Under both resealing rules (keys expire; new data waits), before every key in use: a credited block's
   commitment, on the same runs of one pass, no assumption (`credited_commitment_before_key`); and its data,
   for a pass's device, hardware bound `Causal` (`credited_data_before_keys`).
@@ -42,8 +40,12 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
 
 ## (ii) What acceptance establishes
 
+`passes_fix_digests` gives `Read.Holds` for every sampled read. Apply `Read.Holds.result`
+to recover the block and digest equation. Proving that a concrete digest required E on
+particular wires remains open. The count below uses idealized primitives and a device model.
+
 - THE HEADLINE (`headline_rules`), a COUNT over every memory M (any word below Q for each pair) and each
-  pass's coins (R seeds uniform below Z, their digests, a sample coin below `coins`), of ONE run of
+  pass's coins (R challenges uniform below Z, their digests, a sample coin below `coins`), of ONE run of
   `passGraph` against the prover any devices induce (`inducedRun`). Each pass's device is any functions
   (`Device`): it carries in `space` bits, takes under 2^a steps (loads of b bits, forward and decode
   calls, H anywhere, its words). The verifier credits a pair from the declared schedule
@@ -66,9 +68,9 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
     collision of the commitment opened (`opensCollision` at a pass, `openings` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
-- COMPLETENESS (`honest_accepted`), ONE execution, every size: the honest prover, which loads each block
-  it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
-  sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
+- COMPLETENESS (`honest_accepted`). The honest prover passes for every sequence of challenges
+  when the values fit their declared widths (`Sizes`) and the plan names written blocks (`Names`).
+  The two inverse laws are part of `Codec`.
 - SATISFIABLE (`rules_hold`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
   its error exceeds one, so no security is read from it. ONE execution by kernel evaluation: the honest
   device's run is accepted and not short (`honest_run`); one that loads nothing is refused (`short_refused`).
@@ -77,7 +79,7 @@ Without either rule a stacker is accepted (`without_keys_expire`, `without_new_d
 ## (iii) How Verity uses it
 
 `point`, a COUNT, `headline_rules`' value over every memory: P ≤ 2^64 passes, R ≤ 3·2^20 reads of K-bit
-blocks (96 GiB at K = 2^18 bits), digests and seeds of 256 bits, t = 4096·128 reads sampled, under 2^40
+blocks (96 GiB at K = 2^18 bits), digests and challenges of 256 bits, t = 4096·128 reads sampled, under 2^40
 steps and at most 2^19 pairs in `opens` a pass, e = 767, s = 170: a share at most P·2^-126 of
 executions, and κ more. `point_bits`, ONE execution off that share: the bits a pass does not load are at most
 `space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s (11% at

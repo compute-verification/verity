@@ -11,6 +11,27 @@ structure Codec (Seed Block Enc : Type) where
   decode_encode : ∀ σ B, decode σ (encode σ B) = B
   encode_decode : ∀ σ E, encode σ (decode σ E) = E
 
+namespace Codec
+variable {Key Block Enc Challenge Digest : Type} (C : Codec Key Block Enc)
+
+/-- Read the block under its current key σ. Only the digest goes on the wire. -/
+def read (H : Challenge → Enc → Digest) (σ : Key) (E : Enc) (s : Challenge) : Block × Digest :=
+  (C.decode σ E, H s E)
+
+theorem read_encode (H : Challenge → Enc → Digest) (σ : Key) (B : Block) (s : Challenge) :
+    C.read H σ (C.encode σ B) s = (B, H s (C.encode σ B)) :=
+  Prod.ext (C.decode_encode σ B) rfl
+
+/-- A new key changes the representation of the same block. -/
+def rekey (σ : Key) (E : Enc) (τ : Key) : Enc :=
+  C.encode τ (C.decode σ E)
+
+theorem rekey_encode (σ τ : Key) (B : Block) :
+    C.rekey σ (C.encode σ B) τ = C.encode τ B := by
+  rw [rekey, C.decode_encode]
+
+end Codec
+
 namespace Toy
 
 /-- The toy modulus, a prime that is 3 modulo 4. -/

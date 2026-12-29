@@ -13,14 +13,6 @@ def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
   | .coin _ w => some (word w (ω i))
   | .plan _ => none
 
-/-- The honest prover: it answers from the messages of its latest turn. -/
-def honest (S : Scheme) (events : List Event) (plan : Plan) : Strategy :=
-  answering (widthAt (widths S.widths events)) (honestReply S plan events · {})
-
-/-- The verdict of a prover's run under the given coins. -/
-def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
-  outcome σ "prover" (coins ω) [] (graph S events "prover" "verifier")
-
 /-- The honest prover over passes. -/
 def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Plan) : Strategy :=
   answering (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
@@ -28,6 +20,10 @@ def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Plan) : Strat
 /-- The verdict of a prover's run of passes under the given coins. -/
 def passVerdict (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   outcome σ "prover" (coins ω) [] (passGraph S passes "prover" "verifier")
+
+def honest (S : Scheme) (events : List Event) := honestPasses S [events]
+
+def verdict (S : Scheme) (events : List Event) := passVerdict S [events]
 
 namespace Toy
 

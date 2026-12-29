@@ -14,13 +14,13 @@ namespace Constructions.ForcedReads
 open Verity Common
 open Rounds
 
-/-- The width in bits of each kind of word on the wire: a read's index, a commitment, a key, a seed, a
+/-- The width in bits of each kind of word on the wire: a read's index, a commitment, a key, a challenge, a
     digest, the sample coin, and a word of the openings (data, salt, encoding). -/
 structure Widths where
   index : Nat
   commitment : Nat
   key : Nat
-  seed : Nat
+  challenge : Nat
   digest : Nat
   coin : Nat
   opening : Nat
@@ -81,18 +81,18 @@ def turns (events : List Event) : List Bool := events.flatMap Event.turns ++ [fa
 def Event.widths (W : Widths) : Event → List Nat
   | .write _ => [W.commitment,W.key]
   | .rekey _ => [W.key]
-  | .read => [W.index,W.seed,W.digest]
+  | .read => [W.index,W.challenge,W.digest]
 
 /-- The width of the words of each message of a run, in order. -/
 def widths (W : Widths) (events : List Event) : List Nat := events.flatMap (Event.widths W) ++ [W.coin,W.opening]
 
 /-- A read as the verifier sees it: the block named, that block's commitment and key in use when the
-    index was sent, the read's seed, and the digest sent. -/
+    index was sent, the read's challenge, and the digest sent. -/
 structure Read where
   index : Nat
   commitment : Nat
   key : Nat
-  seed : Nat
+  challenge : Nat
   digest : Nat
   deriving DecidableEq, Repr
 
@@ -115,9 +115,14 @@ def view : List Event → List (List Nat) → View → Option (View × List (Lis
   | _, _, _ => none
 
 /-- **The relation of a read**: the opened data and salt are what the block's commitment holds, and the
-    digest is H of the read's seed and the data's encoding under the key. -/
+    digest is H of the read's challenge and the data's encoding under the key. -/
 def Read.Holds (S : Scheme) (r : Read) (B salt : Nat) : Prop :=
-  r.commitment = S.commit B salt ∧ r.digest = S.hash r.seed (S.codec.encode r.key B)
+  r.commitment = S.commit B salt ∧ r.digest = S.hash r.challenge (S.codec.encode r.key B)
+
+/-- The opened block and the received digest are the two outputs of one read. -/
+theorem Read.Holds.result {S : Scheme} {r : Read} {B salt : Nat} (h : r.Holds S B salt) :
+    S.codec.read S.hash r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
+  rw [S.codec.read_encode,h.2]
 
 instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
   unfold Read.Holds; infer_instance
@@ -125,13 +130,14 @@ instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) :
 /-- What the verifier computes on an opened read: the commitment, H of the opened encoding, and one
     decode. It never encodes. -/
 def Read.checks (S : Scheme) (r : Read) (B salt E : Nat) : Bool :=
-  r.commitment == S.commit B salt && r.digest == S.hash r.seed E && S.codec.decode r.key E == B
+  let (y, d) := S.codec.read S.hash r.key E r.challenge
+  r.commitment == S.commit B salt && r.digest == d && y == B
 
 /-- **The check is the relation**: it passes exactly when the relation holds and the opened encoding is
     the data's under the key. -/
 theorem Read.checks_iff (S : Scheme) (r : Read) (B salt E : Nat) :
     r.checks S B salt E = true ↔ r.Holds S B salt ∧ E = S.codec.encode r.key B := by
-  simp only [Read.checks,Read.Holds,Bool.and_eq_true,beq_iff_eq]
+  simp only [Read.checks,Codec.read,Read.Holds,Bool.and_eq_true,beq_iff_eq]
   constructor
   · rintro ⟨⟨c,h⟩,d⟩
     have e : E = S.codec.encode r.key B := by rw [← d,S.codec.encode_decode]
@@ -143,12 +149,6 @@ theorem Read.checks_iff (S : Scheme) (r : Read) (B salt E : Nat) :
 def opened (S : Scheme) (reads : List Read) : List Nat → List Nat → Bool :=
   eachOpened fun t B salt E => reads[t]?.any fun r => r.checks S B salt E
 
-/-- The verifier's check, on the words of every message in order. -/
-def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool :=
-  match view events ms {} with
-  | some (v,[[coin],ws]) => opened S v.reads (S.sample coin v.reads.length) ws
-  | _ => false
-
 /-- The width of message i, from the width of each message. -/
 abbrev widthAt (wd : List Nat) (i : Nat) : Nat := wd.getD i 0
 
@@ -159,52 +159,65 @@ structure Plan where
   salt : Nat → Nat
   index : Nat → Nat
 
-/-- What the honest prover holds: each block's data, salt and key, newest first, how many writes it has
-    made, and the data, salt and encoding behind each read. -/
+/-- Blocks carry (encoding, commitment blind, current key), newest first.
+    Each read retains its opening under the key in use at that read. -/
 structure Held where
   blocks : List (Nat × Nat × Nat × Nat) := []
   writes : Nat := 0
   reads : List (Nat × Nat × Nat) := []
 
-/-- **The honest prover**: its next message after the messages so far, none when it is not its turn. It
-    holds E = Encode(σ, B) for every block; `encode` below is that string. -/
-def honestReply (S : Scheme) (plan : Plan) : List Event → List (List Nat) → Held → Option (List Nat)
-  | .write _ :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
-  | .write j :: es, _ :: [σ] :: ms, h => honestReply S plan es ms
-      {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
-  | .rekey j :: es, [σ] :: ms, h => do
-    let (B,salt,_) ← h.blocks.lookup j
-    honestReply S plan es ms {h with blocks := (j,B,salt,σ) :: h.blocks}
-  | .read :: _, [], h => some [plan.index h.reads.length]
-  | .read :: _, [[j],[s]], h => do
-    let (B,_,σ) ← h.blocks.lookup j
-    some [S.hash s (S.codec.encode σ B)]
-  | .read :: es, [j] :: _ :: _ :: ms, h => do
-    let (B,salt,σ) ← h.blocks.lookup j
-    honestReply S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
-  | [], [[coin]], h => ((S.sample coin h.reads.length).mapM fun t =>
-      h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
+def Held.write (h : Held) (S : Scheme) (plan : Plan) (j σ : Nat) : Held :=
+  let E := S.codec.encode σ (plan.data h.writes)
+  {h with blocks := (j,E,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
+
+def Held.rekey (h : Held) (S : Scheme) (j E salt σ τ : Nat) : Held :=
+  {h with blocks := (j,S.codec.rekey σ E τ,salt,τ) :: h.blocks}
+
+/-- Open in sample order, retaining repeated draws. -/
+def Held.openings (h : Held) : List Nat → Option (List Nat)
+  | [] => some []
+  | t :: ts => do
+    let (B,salt,E) ← h.reads[t]?
+    return B :: salt :: E :: (← h.openings ts)
+
+/-- Replay only delivered messages. At a close, discard this pass's reads and keep its blocks. -/
+def honestPassesReply (S : Scheme) (plan : Plan) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
+  | some (.write _) :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
+  | some (.write j) :: es, _ :: [σ] :: ms, h => honestPassesReply S plan es ms (h.write S plan j σ)
+  | some (.rekey j) :: es, [τ] :: ms, h => do
+    let (E,salt,σ) ← h.blocks.lookup j
+    honestPassesReply S plan es ms (h.rekey S j E salt σ τ)
+  | some .read :: _, [], h => some [plan.index h.reads.length]
+  | some .read :: _, [[j],[s]], h => do
+    let (E,_,σ) ← h.blocks.lookup j
+    some [(S.codec.read S.hash σ E s).2]
+  | some .read :: es, [j] :: _ :: _ :: ms, h => do
+    let (E,salt,σ) ← h.blocks.lookup j
+    honestPassesReply S plan es ms {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]}
+  | none :: _, [[coin]], h => h.openings (S.sample coin h.reads.length)
+  | none :: es, _ :: _ :: ms, h => honestPassesReply S plan es ms {h with reads := []}
   | _, _, _ => none
+
+/-- A close follows each pass. -/
+def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap fun es => es.map some ++ [none]
+
+def honestReply (S : Scheme) (plan : Plan) (events : List Event) :=
+  honestPassesReply S plan (closed [events])
 
 /-- The private inputs: the verifier's coins and the honest prover's plan. -/
 inductive Ask : Inputs where
   | coin (v : Party) (width : Nat) : Ask v Message
   | plan (p : Party) : Ask p Plan
 
-/-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
-def proverTurn (S : Scheme) (events : List Event) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.plan p),fun plan => inWords (widthAt (widths S.widths events)) (honestReply S plan events · {})⟩
-
 /-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
     n − 1 messages before it). -/
 def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Action Ask n :=
   ⟨v,.ask (.coin v (wd.getD (n-1) 0)),fun bits _ => if bits.length = wd.getD (n-1) 0 then some bits else none⟩
 
-/-- **The protocol as a graph**: the events' messages, the sample coin, the openings, the verdict. -/
-def graph (S : Scheme) (events : List Event) (p v : Party) : Graph Ask 1 :=
-  chain 0 ((turns events).map (fun prover => if prover then proverTurn S events p
-      else coinTurn (widths S.widths events) v) ++
-    [fun _ => .test v fun xs => accepts S events (decs (widthAt (widths S.widths events)) xs.tail)])
+/-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
+    its message's width. -/
+def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) (v : Party := "verifier") : List (∀ n, Action Ask n) :=
+  senders.map fun prover => if prover then A else coinTurn wd v
 
 /-! A run of passes. Each pass is a sequence of events closed by its own sample coin and openings; the
     blocks written and their keys carry over from pass to pass, the reads do not. One pass is `graph`. -/
@@ -225,36 +238,19 @@ def acceptsPasses (S : Scheme) : List (List Event) → List (List Nat) → View 
     | _ => false
   | _, _, _ => false
 
-/-- **The honest prover over passes**: as `honestReply`, with a pass's close (`none`) between the passes'
-    events; after a close it keeps its blocks and starts the reads anew. -/
-def honestPassesReply (S : Scheme) (plan : Plan) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
-  | some (.write _) :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
-  | some (.write j) :: es, _ :: [σ] :: ms, h => honestPassesReply S plan es ms
-      {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
-  | some (.rekey j) :: es, [σ] :: ms, h => do
-    let (B,salt,_) ← h.blocks.lookup j
-    honestPassesReply S plan es ms {h with blocks := (j,B,salt,σ) :: h.blocks}
-  | some .read :: _, [], h => some [plan.index h.reads.length]
-  | some .read :: _, [[j],[s]], h => do
-    let (B,_,σ) ← h.blocks.lookup j
-    some [S.hash s (S.codec.encode σ B)]
-  | some .read :: es, [j] :: _ :: _ :: ms, h => do
-    let (B,salt,σ) ← h.blocks.lookup j
-    honestPassesReply S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
-  | none :: _, [[coin]], h => ((S.sample coin h.reads.length).mapM fun t =>
-      h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
-  | none :: es, _ :: _ :: ms, h => honestPassesReply S plan es ms {h with reads := []}
-  | _, _, _ => none
-
-/-- The passes' events in one sequence, a close after each pass. -/
-def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap fun es => es.map some ++ [none]
+def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Action Ask n :=
+  ⟨p,.ask (.plan p),fun plan =>
+    inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩
 
 /-- **The protocol over passes as a graph**: every pass's messages in order, then the verdict. -/
 def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
-  chain 0 ((passTurns passes).map (fun prover => if prover then
-      (fun n => (⟨p,.ask (.plan p),fun plan =>
-        inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩ : Action Ask n))
-      else coinTurn (passWidths S.widths passes) v) ++
+  chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p) (passTurns passes) v ++
     [fun _ => .test v fun xs => acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}])
+
+/-- A single pass uses the same graph and the same check, starting with empty memory. -/
+def graph (S : Scheme) (events : List Event) := passGraph S [events]
+
+def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool :=
+  acceptsPasses S [events] ms {}
 
 end Constructions.ForcedReads

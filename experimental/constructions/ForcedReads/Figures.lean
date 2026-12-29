@@ -14,10 +14,9 @@ open Verity.PoUS
 theorem memory_bits : 96 * 2^30 * 8 = 3 * 2^20 * 2^18 := by decide
 
 /-- The share's arithmetic, off `loadsFew` at the parameter point. -/
-private theorem unloaded {d young space loads b F R o g : Nat} (le : R ≤ 3 * 2^20) (opened : o ≤ 2^19)
+private theorem unloaded {d young space loads b F R o : Nat} (le : R ≤ 3 * 2^20) (opened : o ≤ 2^19)
     (notFew : ¬ b * loads < 2^18 * d - space - b*F - (40*(R + o) + 2^18*767 + 170))
-    (blocks : d + young = 3 * 2^20) (work : b * F * g ≤ 67 * (96 * 2^30 * 8))
-    (dynamic : young * 4 * 300000 ≤ g * 4 * (3 * 2^20)) :
+    (blocks : d + young = 3 * 2^20) :
     2^18 * young + b * F + (40*(3 * 2^20 + 2^19) + 2^18*767 + 170) + space + b * loads ≥ 96 * 2^30 * 8 := by
   have := Nat.mul_le_mul_left 40 (Nat.add_le_add le opened)
   omega
@@ -81,7 +80,7 @@ theorem figure_3_05 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (event
       _ ≤ 2^64 * T := Nat.mul_le_mul_right _ few
       _ = T * 2^64 := Nat.mul_comm ..
   · simp only [loadsFew,decide_eq_false_iff_not] at notFew
-    have := unloaded le (opened h) notFew blocks (g := 4500) fw (by omega)
+    have := unloaded le (opened h) notFew blocks
     omega
 
 set_option maxRecDepth 100000 in
@@ -128,7 +127,7 @@ theorem figure_11 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (events 
   refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots F sched scheduled sorted time horizon
     expire hard work count writer decodable opened reads room starts wide pos succeeds).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
   simp only [loadsFew,decide_eq_false_iff_not] at notFew
-  have := unloaded le (opened h) notFew blocks (g := 32000) fw (by omega)
+  have := unloaded le (opened h) notFew blocks
   omega
 
 set_option maxRecDepth 100000 in

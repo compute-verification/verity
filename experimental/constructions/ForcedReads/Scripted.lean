@@ -69,7 +69,7 @@ theorem fits_cut (C : Nat) (ws : List Nat) : InWidth (width (2^C)) (ws.map (· %
     a digest below D and a sample coin below `coins` (a coin of w bits: 2^w), with commitments of C
     bits and words opened of O bits. -/
 def Widths.least (N keys Z D C O coins : Nat) : Widths :=
-  { index := width N, commitment := width (2^C), key := width keys, seed := width Z, digest := width D, coin := width coins,
+  { index := width N, commitment := width (2^C), key := width keys, challenge := width Z, digest := width D, coin := width coins,
     opening := width (2^O) }
 
 /-! A prover that answers from the messages so far, and its run. -/
@@ -149,11 +149,6 @@ theorem Follows.fits {wd : List Nat} {answer : List (List Nat) → List Nat} {ω
     {pre L : List (List Nat)} {k : Nat} (f : Follows answer ω pre k bs L) (at_ : wd.drop pre.length = bs.map Prod.snd)
     (fits : Fits wd pre) : Fits wd (pre ++ L) :=
   FollowsBy.fits f.by at_ fits
-
-/-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
-    its message's width. -/
-def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) : List (∀ n, Action Ask n) :=
-  senders.map fun prover => if prover then A else coinTurn wd "verifier"
 
 /-- **The run of a prover that answers from the messages so far.** If L follows, the log's messages
     are L, as sent. ONE execution. -/

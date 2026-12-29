@@ -73,7 +73,7 @@ theorem slotWord_block {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n 
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
 
-theorem lookup_mem {l : List (Nat × Nat)} {j u : Nat} (h : l.lookup j = some u) : (j,u) ∈ l := by
+theorem lookup_mem {α : Type} {l : List (Nat × α)} {j : Nat} {u : α} (h : l.lookup j = some u) : (j,u) ∈ l := by
   induction l with
   | nil => cases h
   | cons p l ih =>
@@ -196,7 +196,7 @@ def nextMessage (reveal : Nat → List Nat) : List Event → Nat → Nat → Lis
     and then the sample coin, when the wire carries every word; then what follows the pass (`bs`, L). -/
 theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
     (reveal : Nat → List Nat) (coin : Nat) (wc : ∀ j, InWidth W.commitment [c j]) (wk : ∀ j k, InWidth W.key [κ j k])
-    (wi : ∀ r, r < R → InWidth W.index [blk r]) (ws : ∀ r, r < R → InWidth W.seed [sd r]) (wd : ∀ r, InWidth W.digest [d r])
+    (wi : ∀ r, r < R → InWidth W.index [blk r]) (ws : ∀ r, r < R → InWidth W.challenge [sd r]) (wd : ∀ r, InWidth W.digest [d r])
     (wn : InWidth W.coin [coin]) (wo : InWidth W.opening (reveal coin)) (bs : List (Bool × Nat)) (L : List (List Nat)) :
     ∀ (es : List Event) (st : Keys) (pre : List (List Nat)) (k : Nat),
       (∀ x, x.length < (turns es).length → f (pre ++ x) = nextMessage c d blk reveal es st.1.length st.2.length x) →

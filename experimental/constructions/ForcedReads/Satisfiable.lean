@@ -138,14 +138,14 @@ theorem writer (ys : List (Pass 1 (2^20) 65521)) : RunWriter HWide resealed (sta
       unfold firstWriter
       by_cases c : u < 2 ∧ writeKey resealed.flatten u = true
       · have kc : keyCount resealed.flatten = 2 := by decide
-        rw [if_pos c,if_pos (by rw [kc]; exact c)]
+        rw [ite_eq_left c,ite_eq_left (by rw [kc]; exact c)]
         have po : passOf resealed u = 0 := by
           simp only [passOf]; rcases c with ⟨lt2,_⟩
           have : u = 0 ∨ u = 1 := by omega
           rcases this with rfl | rfl <;> decide
         simp [dataRun,saltRun,po,stagesOf,keepers]
       · have kc : keyCount resealed.flatten = 2 := by decide
-        rw [if_neg c,if_neg (by rw [kc]; exact c)]
+        rw [ite_eq_right c,ite_eq_right (by rw [kc]; exact c)]
 
 /-- The toy commitment, cut to 96 bits, holds a 64-bit data word whole. -/
 theorem cut_commit {B s B' s' : Nat} (h : B < 2^64) (h' : B' < 2^64) (e : cut 96 commit B s = cut 96 commit B' s') :

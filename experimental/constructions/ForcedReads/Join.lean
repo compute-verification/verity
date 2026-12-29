@@ -152,7 +152,7 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     cases passes[q]? <;> rfl
   have wires : ∀ q ∈ passMessages M H0 passes sts O slots, q.1.count .read ≤ R ∧
       (∀ r, r < R → InWidth (Widths.least N (N*n) Z D C O coins).index [q.2.blk r]) ∧
-      (∀ r, r < R → InWidth (Widths.least N (N*n) Z D C O coins).seed [q.2.sd r]) ∧
+      (∀ r, r < R → InWidth (Widths.least N (N*n) Z D C O coins).challenge [q.2.sd r]) ∧
       (∀ r, InWidth (Widths.least N (N*n) Z D C O coins).digest [q.2.d r]) ∧ InWidth (Widths.least N (N*n) Z D C O coins).coin [q.2.coin] ∧
       InWidth (Widths.least N (N*n) Z D C O coins).opening (q.2.reveal q.2.coin) := fun q m => by
     obtain ⟨p',lt,rfl⟩ := List.mem_mapIdx.mp m

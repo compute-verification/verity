@@ -104,7 +104,7 @@ theorem follows_passes {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
     ∀ (ps : List (List Event × PassMessages)) (ks : List (Nat × Nat)) (pre : List (List Nat)) (k : Nat),
       (∀ x, f (pre ++ x) = passAnswer c ps ks.length x) →
       (∀ i w, (passCoins κ ps ks)[i]? = some w → ω (k+i) = w) →
-      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.seed [p.2.sd r]) ∧
+      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.challenge [p.2.sd r]) ∧
         (∀ r, InWidth W.digest [p.2.d r]) ∧ InWidth W.coin [p.2.coin] ∧ InWidth W.opening (p.2.reveal p.2.coin)) →
       Follows f ω pre k (ps.flatMap fun p => wturns W p.1) (passScript c κ ps ks)
   | [], _, _, _, _, _, _ => trivial
@@ -197,8 +197,7 @@ theorem scripted_accepted (S : Scheme) (passes : List (List Event)) (answer : Li
   obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
   change acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) ms) {} = true at pass
   have run := follows_said (passWidths S.widths passes)
-    (fun n => (⟨"prover",.ask (.plan "prover"),fun plan =>
-      inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩ : Action Ask n))
+    (passProverTurn S passes "prover")
     (fun _ => rfl) answer ω (passes.flatMap (wturns S.widths)) L [] [] rfl
     (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows
   have fits : Fits (passWidths S.widths passes) L := by

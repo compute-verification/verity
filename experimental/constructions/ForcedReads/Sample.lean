@@ -1,14 +1,11 @@
 import constructions.ForcedReads.Sound
 import constructions.Common.Count
 
-/-! The sample: a COUNT over the sample coin alone, no assumption; and what acceptance establishes
-    for a run of passes, ONE execution. -/
+/-! Count the closing challenges that can miss a given number of incorrect reads. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
-open Rounds Rounds.Execution Verity.Security
-
-variable {I : Inputs}
+open Verity.Security
 
 /-! The sample. -/
 
@@ -106,61 +103,5 @@ theorem sample_catches (S : Scheme) (t : Nat) (sample : S.sample = fun coin n =>
   cases eq
   rw [sample] at holds
   exact List.all_eq_true.mpr fun i mem => by simpa [bad] using holds i mem
-
-/-- **What an accepted run fixes.** In an accepted run of any prover, the messages parse into a
-    view, and every read the sample coin picks carries the digest H(seed, Encode(key, B)) of data B
-    that the block's commitment opens to. ONE execution; no assumption. -/
-theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Rounds.Execution.Strategy) (ω : Nat → Nat)
-    (ok : verdict S events σ ω = some [true]) : ∃ ms v coin ws,
-      (transcript S events σ ω).mapM id = some ms ∧ view events (decs (widthAt (widths S.widths events)) ms) {} = some (v,[[coin],ws]) ∧
-      ∀ i ∈ S.sample coin v.reads.length, ∃ r B salt, v.reads[i]? = some r ∧
-        r.commitment = S.commit B salt ∧ r.digest = S.hash r.seed (S.codec.encode r.key B) := by
-  obtain ⟨ms,said,pass⟩ := accepted S events σ ω ok
-  obtain ⟨v,coin,ws,eq,holds⟩ := accepts_holds S events _ pass
-  exact ⟨ms,v,coin,ws,said,eq,holds⟩
-
-/-! A run of passes. -/
-
-/-- The messages of a prover's run of passes, before the verdict. -/
-def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
-  said (((passTurns passes).map fun prover => if prover then
-      (fun n => (⟨"prover",.ask (.plan "prover"),fun plan =>
-      inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩ : Action Ask n))
-      else coinTurn (passWidths S.widths passes) "verifier").foldl (turn σ "prover" (coins ω) []) [])
-
-/-- What the check of a run of passes establishes, pass by pass: the pass's messages parse into a view
-    from the commitments and keys the view held when the pass began, and every read the pass's own
-    coin picks has an opening under which its relation holds. -/
-def PassesHold (S : Scheme) : List (List Event) → List (List Nat) → View → Prop
-  | [], _, _ => True
-  | es :: rest, ms, v => ∃ v' coin ws ms', view es ms {v with reads := []} = some (v',[coin] :: ws :: ms') ∧
-      (∀ t ∈ S.sample coin v'.reads.length, ∃ r B salt, v'.reads[t]? = some r ∧
-        r.commitment = S.commit B salt ∧ r.digest = S.hash r.seed (S.codec.encode r.key B)) ∧
-      PassesHold S rest ms' v'
-
-theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms : List (List Nat)) (v : View),
-    acceptsPasses S passes ms v = true → PassesHold S passes ms v
-  | [], _, _, _ => trivial
-  | es :: rest, ms, v, ok => by
-    unfold acceptsPasses at ok
-    split at ok
-    · next v' coin ws ms' eq =>
-      simp only [Bool.and_eq_true] at ok
-      refine ⟨v',coin,ws,ms',eq,fun t mem => ?_,acceptsPasses_holds S rest ms' v' ok.2⟩
-      obtain ⟨r,B,salt,E,at_,checks,_,_⟩ := opened_checks S v'.reads _ ws ok.1 t mem
-      exact ⟨r,B,salt,at_,((Read.checks_iff S r B salt E).mp checks).1⟩
-    · cases ok
-
-/-- **An accepted run of passes fixes every pass's sampled digests.** ONE execution of Core's graph
-    over the passes, any prover; no assumption: in every pass, every read the pass's own coin opens
-    carries H(seed, Encode(key, B)) under the commitment and key the block had when the read was named,
-    for data B the commitment opens to. -/
-theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
-    (ok : passVerdict S passes σ ω = some [true]) : ∃ ms, (passTranscript S passes σ ω).mapM id = some ms ∧
-      PassesHold S passes (decs (widthAt (passWidths S.widths passes)) ms) {} := by
-  obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
-  refine ⟨ms,?_,acceptsPasses_holds S passes _ _ pass⟩
-  rw [passTranscript,said]
-  exact mapM_map_some ms
 
 end Constructions.ForcedReads

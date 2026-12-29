@@ -372,7 +372,7 @@ theorem hash_spread (E h : Nat) : (List.range p).countP (fun s => hash s E = h) 
 /-- `digest_before_seed` for the toy: a digest fixed before the seed passes for at most one of the
     251 seeds. -/
 theorem digest_fixed (r : Read) (B salt h : Nat) :
-    (List.range p).countP (fun s => decide (({r with seed := s, digest := h} : Read).Holds scheme B salt)) ≤ 1 :=
+    (List.range p).countP (fun s => decide (({r with challenge := s, digest := h} : Read).Holds scheme B salt)) ≤ 1 :=
   digest_before_seed scheme _ 1 hash_spread r B salt h
 
 end Constructions.ForcedReads.Toy
