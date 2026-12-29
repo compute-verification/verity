@@ -1,11 +1,13 @@
 import evidence.Constructions.Flock.Verifier.Opening
 
-/-! The deployed text above level 0, which plain and masked Flock share word
-    for word, is the shared opening's levels and final check. -/
+/-! The shared opening is each deployed one. Above level 0 the two deployed
+    texts agree word for word; level 0 is plain Flock's with no hiding, and
+    masked Flock's with it. -/
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
 open _root_.Flock.Transcript
+open _root_.Flock.Zk (Level0 L0Rec LABEL_CLOSE EXTRA_LANES rhoIndependent padAt queryLevel0)
 open Verity.Local
 
 /-- The deployed loop over the levels above 0, then the final check. -/
@@ -57,10 +59,6 @@ theorem lm_throw {α β : Type} (e : String) (f : α → LM β) : ((throw e : LM
 
 theorem lm_refuse {β : Type} (c : Prop) [Decidable c] (e : String) (f : Unit → LM β) :
     (demand (if c then throw e else pure ()) >>= f) = if c then throw e else f () := by
-  split <;> rfl
-
-theorem ite_bind {α β : Type} (c : Prop) [Decidable c] (x y : LM α) (f : α → LM β) :
-    ((if c then x else y) >>= f) = if c then x >>= f else y >>= f := by
   split <;> rfl
 
 theorem challenge_eq (p : LigeritoProof) (chs : Array F256) (rho : F256 × F256) (last : Bool) :
@@ -150,4 +148,120 @@ theorem finalCheck_done {α β : Type} (done : LState → LM α) (f : α → LM 
   simp only [lm_throw,ite_bind,bind_assoc]
 
 end Laws
+
+section Deployed
+/-- Plain Flock's opening is the shared one with nothing hidden. -/
+theorem plain_opening (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray)
+    (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
+    ligerito ms sch T cap p basisAt = (fun _ => ()) <$> opening none ms sch T cap p basisAt := by
+  have text : ligerito ms sch T cap p basisAt = (do
+      openingStart none T cap p
+      let _ ← (do
+        firstSample p sch.n
+        let mut initCh : Array F256 := #[]
+        for _ in [0:sch.k0] do initCh := initCh.push (← _root_.Flock.challenge p)
+        nextLevel p p.recursiveCaps[0]! (sch.n - sch.k0 + 1) 0
+        let (pos,al,e) ← queryLevel ms p (lvl sch 0) cap p.initialProof.rows p.initialProof.siblings p.initialProof.salts initCh
+        batch p e (sch.n - sch.k0) 0 (pos,al)
+        deployedLevels (fun _ => pure ()) ms sch p basisAt initCh (sch.n - sch.k0 + 1) p.recursiveCaps[0]!).run (openingInit T)
+      return ()) := by
+    unfold openingStart firstSample nextLevel batch
+    simp only [bind_assoc,pure_bind]
+    rfl
+  have levels := levels_eq (fun _ => pure ()) ms sch p basisAt
+  simp only [remaining] at levels
+  rw [text]
+  unfold opening
+  rw [map_bind]
+  refine bind_congr fun _ => .trans (congrArg (fun x : LM Unit => x.run _ >>= _) (?_ : _ = (fun _ => ()) <$> openingBody none ms sch T cap p basisAt)) ?_
+  · unfold openingBody settle
+    rw [lanes_eq]
+    simp only [bind_assoc,pure_bind,map_eq_pure_bind,finalCheck_done,queryLevel_eq,Nat.add_zero,extraLanes,withHidden,levels]
+    rfl
+  · simp only [StateT.run_bind,StateT.run_pure,map_eq_pure_bind,bind_assoc,pure_bind]
+
+theorem queryLevel0_eq (zl : Level0) (ms : MerkleScheme) (p : LigeritoProof) (lv : Level) (cap : Array ByteArray)
+    (fold : Array F256) :
+    queryLevel0 ms p lv cap fold =
+      (fun r => (r.1.1,r.1.2,r.2)) <$> queries ms p lv cap p.initialProof (2 ^ lv.lanes + EXTRA_LANES)
+        (foldedLanes (some zl) lv) fold := by
+  unfold queryLevel0 queries drawQueries drawCoins
+  have rows := rows_eq lv.q (foldedLanes (some zl) lv)
+  simp only [foldedLanes] at rows ⊢
+  simp only [bind_assoc,pure_bind,map_eq_pure_bind,rows]
+  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
+    bind_congr fun coins => bind_congr fun _ => bind_congr fun _ => ?_
+  cases merkleCheck ms cap lv.cap lv.d (positions lv coins) p.initialProof.rows p.initialProof.siblings
+    p.initialProof.salts (2 ^ lv.lanes + EXTRA_LANES) <;> rfl
+
+/-- The deployed loop over a hiding level's own lanes is a sum. -/
+theorem hidden_eq (zl : Level0) (lv : Level) (opened : LevelProof) (rho : F256 × F256) (q : Queries) :
+    (forIn (m := LM) [0:q.1.size] (0 : F256) fun j extra =>
+      pure (.yield (extra + (rho.1.smul opened.rows[j]![2 ^ lv.lanes + 2 * zl.rep]! +
+        rho.2.smul opened.rows[j]![2 ^ lv.lanes + 2 * zl.rep + 1]! +
+        padAt (whats (svTable (lv.cols + 1)) q.1[j]! (lv.cols + 1)) lv.cols zl.msgs.ybar).smul (eqTable q.2)[j]!))) =
+      pure (hidden (some zl) lv opened rho q) := by
+  rw [forIn_steps _ _ _ (fun j extra => pure _) (fun _ _ => by rw [map_pure]),steps_pure]
+  rfl
+
+/-- The deployed text, its first sample, commitment and batching named. -/
+theorem masked_text (zl : Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray)
+    (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
+    _root_.Flock.Zk.ligerito ms sch T cap p basisAt zl = (do
+      openingStart (some zl) T cap p
+      let r ← (do
+        let lv := lvl sch 0
+        firstSample p sch.n
+        let mut initCh : Array F256 := #[]
+        let mut rho : F256 × F256 := (0,0)
+        for j in [0:sch.k0] do
+          let r ← lift sampleK
+          initCh := initCh.push r
+          modify fun st => { st with s := st.q.eval r }
+          if j + 1 == sch.k0 then
+            lift (absorbK zl.msgs.e0)
+            lift (absorbK zl.msgs.e1)
+            rho := (← lift sampleK, ← lift sampleK)
+            if !rhoIndependent rho then throw "ligerito: ρ_0, ρ_1 dependent over F128"
+            lift (label LABEL_CLOSE)
+            lift (absorbK zl.msgs.tPrime)
+            lift (absorbSlice (zl.msgs.ybar.foldl (fun acc v => (acc.push v.c0).push v.c1) #[]))
+            modify fun st => { st with s := zl.msgs.tPrime }
+          let m ← nextMsg p
+          modify fun st => { st with q := Poly.ofMsg m st.s }
+        nextLevel p p.recursiveCaps[0]! (sch.n - sch.k0 + 1) 0
+        let (pos,al,e) ← queryLevel0 ms p lv cap initCh
+        let mut extra : F256 := 0
+        for j in [0:pos.size] do
+          let row := p.initialProof.rows[j]!
+          let pad := padAt (whats (svTable (lv.cols + 1)) pos[j]! (lv.cols + 1)) lv.cols zl.msgs.ybar
+          extra := extra + (rho.1.smul row[2 ^ lv.lanes + 2 * zl.rep]! + rho.2.smul row[2 ^ lv.lanes + 2 * zl.rep + 1]! +
+            pad).smul (eqTable al)[j]!
+        batch p (e + extra) (sch.n - sch.k0) 0 (pos,al)
+        let left : LState → L0Rec := fun st =>
+          { target := T, ood := #[((st.oods[0]!).beta, p.oodValues[0]!)], challenges := initCh, rho := rho }
+        deployedLevels (fun st => pure (left st)) ms sch p basisAt initCh (sch.n - sch.k0 + 1)
+          p.recursiveCaps[0]! : LM L0Rec).run (openingInit T)
+      return r.1) := by
+  unfold openingStart firstSample nextLevel batch
+  simp only [bind_assoc]
+  rfl
+
+/-- Masked Flock's opening is the shared one with level 0 hidden. -/
+theorem masked_opening (zl : Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray)
+    (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256) :
+    _root_.Flock.Zk.ligerito ms sch T cap p basisAt zl = opening (some zl) ms sch T cap p basisAt := by
+  rw [masked_text]
+  unfold opening openingBody settle
+  simp only [map_eq_pure_bind (m := TM)]
+  refine bind_congr fun _ => congrArg (fun x : LM L0Rec => x.run _ >>= _) ?_
+  rw [forIn_steps (m := LM) _ _ _ (fun j => laneRound (some zl) p (j + 1 == sch.k0)) (fun j s => by
+    unfold laneRound blind
+    cases j + 1 == sch.k0 <;>
+    simp only [Bool.false_eq_true,↓reduceIte,lm_throw,ite_bind,bind_assoc,pure_bind,map_eq_pure_bind])]
+  have levels := fun done => levels_eq (α := L0Rec) done ms sch p basisAt
+  simp only [remaining] at levels
+  simp only [bind_assoc,pure_bind,map_eq_pure_bind,queryLevel0_eq zl,extraLanes,withHidden,levels,hidden_eq]
+  rfl
+end Deployed
 end Verity.Flock.Argument.Verifier
