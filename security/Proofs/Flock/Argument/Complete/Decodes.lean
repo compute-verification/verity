@@ -322,12 +322,12 @@ theorem round_same {r : ℕ} (hr : r < 2) {k : ℕ} (hk : k < s.schedule.plan.le
   have hg := good_roundL s m r k s.schedule.plan[k]
   refine same_mkObj (roundL_distinct s m r k _) hd (fun p hp => ⟨p.2, ?_, same_of_good ?_⟩) fun p hp => ⟨p.2, ?_⟩
   · simp only [roundL, List.mem_cons, List.not_mem_nil, or_false] at hp ⊢
-    tauto
+    rcases hp with h | h | h | h | h | h <;> simp only [h, true_or, or_true]
   · simp only [roundL, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
     exacts [good_toJson _, good_toJson _, .str _, good_toJson _, .str _, good_elementsJ _]
   · simp only [roundL, List.mem_cons, List.not_mem_nil, or_false] at hp ⊢
-    tauto
+    rcases hp with h | h | h | h | h | h <;> simp only [h, true_or, or_true]
 
 theorem stream_same {r : ℕ} (hr : r < 2) :
     Same (.mkObj (streamL s m r)) (streamObj (plainSpec s hello) _root_.Flock.Sha512.hash #[m.getD 2 .empty]
