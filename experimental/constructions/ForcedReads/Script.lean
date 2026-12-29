@@ -92,7 +92,7 @@ theorem follows_passes {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
     ∀ (ps : List (List Event × PassMessages)) (ks : List (Nat × Nat)) (pre : List (List Nat)) (k : Nat),
       (∀ x, f (pre ++ x) = passAnswer c ps ks.length x) →
       (∀ i w, (passCoins κ ps ks)[i]? = some w → ω (k+i) = w) →
-      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.seed [p.2.sd r]) ∧
+      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.challenge [p.2.sd r]) ∧
         (∀ r, InWidth W.digest [p.2.d r]) ∧ InWidth W.coin [p.2.coin] ∧ InWidth W.opening (p.2.reveal p.2.coin)) →
       Follows (some ∘ f) ω pre k (ps.flatMap fun p => wturns W p.1) (passScript c κ ps ks)
   | [], _, _, _, _, _, _ => trivial

@@ -173,16 +173,10 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
       calledBefore events dev H0 slots h M y
   have runs := List.countP_mono_left (l := product family (seqs (passes R Z D coins) events.length))
     (p := clean) (q := fun w => somePass bad w.1 w.2) fun w m both => by
-      obtain ⟨M,_,m⟩ := List.mem_flatMap.mp m
-      obtain ⟨ys,mys,rfl⟩ := List.mem_map.mp m
-      obtain ⟨lens,each⟩ := (mem_seqs _).mp mys
+      obtain ⟨lens,each⟩ := (mem_seqs _).mp (mem_pairs.mp m).2
       obtain ⟨short,none⟩ := Bool.and_eq_true _ _ ▸ both
-      exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s M ys lens
-        reads room (fun y my => by
-          have := each y my
-          simp only [passes,product,List.mem_flatMap,List.mem_map] at this
-          obtain ⟨_,_,_,⟨_,_,c,mc,rfl⟩,rfl⟩ := this
-          exact List.mem_range.mp mc) short (Option.isNone_iff_eq_none.mp none)
+      exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 lens reads room
+        (fun y my => List.mem_range.mp (mem_pairs.mp (mem_pairs.mp (each y my)).2).2) short (Option.isNone_iff_eq_none.mp none)
   generalize events.length = P at runs ⊢
   have len : (passes R Z D coins).length = Z^R * (D^R * coins) := by
     simp only [passes]; rw [product_size,product_size,length_tables,length_tables,List.length_range]

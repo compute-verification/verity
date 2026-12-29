@@ -69,7 +69,7 @@ theorem fits_cut (C : Nat) (ws : List Nat) : InWidth (width (2^C)) (ws.map (· %
     a digest below D and a sample coin below `coins` (a coin of w bits: 2^w), with commitments of C
     bits and words opened of O bits. -/
 def Widths.least (N keys Z D C O coins : Nat) : Widths :=
-  { index := width N, commitment := width (2^C), key := width keys, seed := width Z, digest := width D, coin := width coins,
+  { index := width N, commitment := width (2^C), key := width keys, challenge := width Z, digest := width D, coin := width coins,
     opening := width (2^O) }
 
 /-! A prover that answers from the messages so far, and its run. -/

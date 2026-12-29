@@ -54,14 +54,24 @@ theorem keyUnder_congr (events : List Event) (blk blk' : Nat → Nat) (r : Nat) 
     is random about a key is the encoding of the block's data under it, the memory's word there. -/
 def slotWord (N n j k : Nat) : Nat := j % N * n + k % n
 
-theorem slotWord_lt {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k < N*n := by
-  have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have a := Nat.mod_lt j pN
-  have b := Nat.mod_lt k pn
-  have : (j % N + 1) * n ≤ N * n := Nat.mul_le_mul_right n a
-  rw [Nat.succ_mul] at this
-  unfold slotWord; omega
+/-! A pair (a, b), b below n, as the number a·n + b. -/
+
+theorem pair_lt {N n a b : Nat} (ha : a < N) (hb : b < n) : a * n + b < N * n := by
+  have := Nat.mul_le_mul_right n ha
+  rw [Nat.succ_mul] at this; omega
+
+theorem pair_mod {n a b : Nat} (hb : b < n) : (a * n + b) % n = b := by
+  rw [Nat.mul_add_mod_self_right,Nat.mod_eq_of_lt hb]
+
+theorem pair_div {n a b : Nat} (hb : b < n) : (a * n + b) / n = a := by
+  rw [Nat.mul_comm,Nat.mul_add_div (by omega),Nat.div_eq_of_lt hb,Nat.add_zero]
+
+theorem slotWord_lt {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k < N*n :=
+  pair_lt (Nat.mod_lt _ (Nat.pos_of_mul_pos_right slots)) (Nat.mod_lt _ (Nat.pos_of_mul_pos_left slots))
+
+/-- The key number of a slot. -/
+theorem slotWord_mod {N n j k : Nat} (lt : k < n) : slotWord N n j k % n = k := by
+  rw [slotWord,Nat.mod_eq_of_lt lt,pair_mod lt]
 
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
@@ -129,6 +139,10 @@ theorem origins_getD (es : List Event) (ks : List (Nat × Nat)) (o : List Nat) {
   obtain ⟨r,h⟩ := origins_prefix es ks o
   rw [h,List.getD_eq_getElem?_getD,List.getD_eq_getElem?_getD,List.getElem?_append_left lt]
 
+theorem origins_snoc (es : List Event) (ks : List (Nat × Nat)) (o : List Nat) (w : Nat) :
+    (origins es ks (o ++ [w])).getD o.length 0 = w := by
+  rw [origins_getD _ _ _ (by simp)]; simp [List.getD_eq_getElem?_getD]
+
 /-- Where, among the words a device puts out (two for each write, its data and salt, and two for each
     read, its block and digest, in the events' order), read i's block is; its digest is the next. -/
 def readAt : List Event → Nat → Nat
@@ -180,11 +194,15 @@ def nextMessage (reveal : Nat → List Nat) : List Event → Nat → Nat → Lis
   | .read :: es, k, r, _ :: _ :: _ :: ms => nextMessage reveal es k (r+1) ms
   | _, _, _, _ => []
 
+private theorem coins_tail {ω : Nat → Nat} {w k : Nat} {cs : List Nat} (coins : ∀ i v, (w :: cs)[i]? = some v → ω (k+i) = v) :
+    ω k = w ∧ ∀ i v, cs[i]? = some v → ω (k+1+i) = v :=
+  ⟨coins 0 w rfl,fun i v h => by rw [Nat.add_assoc,Nat.add_comm 1]; exact coins (i+1) v h⟩
+
 /-- The script follows in the run of a prover that sends `nextMessage`, under the coins `coinWords`
     and then the sample coin, when the wire carries every word; then what follows the pass (`bs`, L). -/
 theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
     (reveal : Nat → List Nat) (coin : Nat) (wc : ∀ j, InWidth W.commitment [c j]) (wk : ∀ j k, InWidth W.key [κ j k])
-    (wi : ∀ r, r < R → InWidth W.index [blk r]) (ws : ∀ r, r < R → InWidth W.seed [sd r]) (wd : ∀ r, InWidth W.digest [d r])
+    (wi : ∀ r, r < R → InWidth W.index [blk r]) (ws : ∀ r, r < R → InWidth W.challenge [sd r]) (wd : ∀ r, InWidth W.digest [d r])
     (wn : InWidth W.coin [coin]) (wo : InWidth W.opening (reveal coin)) (bs : List (Bool × Nat)) (L : List (List Nat)) :
     ∀ (es : List Event) (st : Keys) (pre : List (List Nat)) (k : Nat),
       (∀ x, x.length < (turns es).length → f (pre ++ x) = nextMessage c d blk reveal es st.1.length st.2.length x) →
@@ -199,55 +217,34 @@ theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
     simp [nextMessage] at n1
     exact ⟨by rw [← c0]; rfl,wn,congrArg some n1,wo,by simpa [script,coinWords] using cont⟩
   | .write j :: es, st, pre, k, next, coins, le, cont => by
-    have c0 := coins 0 (κ j st.1.length) (by simp [coinWords])
+    obtain ⟨c0,coins⟩ := coins_tail coins
     have n0 := next [] (by simp [turns,Event.turns,Event.pattern] <;> omega)
     simp [nextMessage] at n0
-    refine ⟨congrArg some n0,wc _,by rw [← c0]; rfl,wk _ _,?_⟩
+    refine ⟨congrArg some n0,wc _,by rw [c0],wk _ _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st (.write j)) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([c st.1.length] :: [κ j st.1.length] :: x)
           (by simp [turns,Event.turns,Event.pattern] at lt ⊢; omega))
-      (fun i w h => by
-        have := coins (i+1) w (by simpa [coinWords] using h)
-        rwa [Nat.add_assoc,Nat.add_comm 1])
-      (by simpa [track] using le)
-      (by
-        have e : k + 1 + ((coinWords κ blk sd es (track blk st (.write j))).length + 1) =
-            k + ((coinWords κ blk sd (.write j :: es) st).length + 1) := by simp [coinWords]; omega
-        rw [e]; simpa [script] using cont)
+      coins (by simpa [track] using le) (by simpa [script,coinWords,Nat.add_assoc,Nat.add_comm 1] using cont)
   | .rekey j :: es, st, pre, k, next, coins, le, cont => by
-    have c0 := coins 0 (κ j st.1.length) (by simp [coinWords])
-    refine ⟨by rw [← c0]; rfl,wk _ _,?_⟩
+    obtain ⟨c0,coins⟩ := coins_tail coins
+    refine ⟨by rw [c0],wk _ _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st (.rekey j)) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([κ j st.1.length] :: x) (by simp [turns,Event.turns,Event.pattern] at lt ⊢; omega))
-      (fun i w h => by
-        have := coins (i+1) w (by simpa [coinWords] using h)
-        rwa [Nat.add_assoc,Nat.add_comm 1])
-      (by simpa [track] using le)
-      (by
-        have e : k + 1 + ((coinWords κ blk sd es (track blk st (.rekey j))).length + 1) =
-            k + ((coinWords κ blk sd (.rekey j :: es) st).length + 1) := by simp [coinWords]; omega
-        rw [e]; simpa [script] using cont)
+      coins (by simpa [track] using le) (by simpa [script,coinWords,Nat.add_assoc,Nat.add_comm 1] using cont)
   | .read :: es, st, pre, k, next, coins, le, cont => by
     have lt : st.2.length < R := by simp at le; omega
-    have c0 := coins 0 (sd st.2.length) (by simp [coinWords])
+    obtain ⟨c0,coins⟩ := coins_tail coins
     have n0 := next [] (by simp [turns,Event.turns,Event.pattern] <;> omega)
     have n2 := next [[blk st.2.length],[sd st.2.length]] (by simp [turns,Event.turns,Event.pattern] <;> omega)
     simp [nextMessage] at n0 n2
-    refine ⟨congrArg some n0,wi _ lt,by rw [← c0]; rfl,ws _ lt,by simpa using congrArg some n2,wd _,?_⟩
+    refine ⟨congrArg some n0,wi _ lt,by rw [c0],ws _ lt,by simpa using congrArg some n2,wd _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st .read) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([blk st.2.length] :: [sd st.2.length] :: [d st.2.length] :: x)
           (by simp [turns,Event.turns,Event.pattern] at lt ⊢; omega))
-      (fun i w h => by
-        have := coins (i+1) w (by simpa [coinWords] using h)
-        rwa [Nat.add_assoc,Nat.add_comm 1])
-      (by simp [track] at le ⊢; omega)
-      (by
-        have e : k + 1 + ((coinWords κ blk sd es (track blk st .read)).length + 1) =
-            k + ((coinWords κ blk sd (.read :: es) st).length + 1) := by simp [coinWords]; omega
-        rw [e]; simpa [script] using cont)
+      coins (by simp [track] at le ⊢; omega) (by simpa [script,coinWords,Nat.add_assoc,Nat.add_comm 1] using cont)
 
 /-- The reads the verifier sees in the script: read r of block `blk r`, under the commitment of the
     write its key is a key of (`orig`) and the key it is under, with seed `sd r` and the digest `d r`. -/
@@ -261,6 +258,21 @@ def Tracks (og : Nat → Nat) (st : Keys) (o : List Nat) (v : View) : Prop :=
   (∀ j x, v.data.lookup j = some x → ∃ u, st.1.lookup j = some u ∧ u < o.length ∧ x = c (og u)) ∧
   ∀ j, v.keys.lookup j = (st.1.lookup j).map (κ j)
 
+/-- One key more, drawn for block j, whose data is that of the write that drew key w: the view tracks on. -/
+theorem Tracks.draw {og : Nat → Nat} {st : Keys} {o : List Nat} {v : View} (tr : Tracks c κ og st o v) {j w : Nat}
+    {data : List (Nat × Nat)} (new : ∀ x, data.lookup j = some x → x = c (og o.length))
+    (rest : ∀ j', j' ≠ j → data.lookup j' = v.data.lookup j') :
+    Tracks c κ og ((j,o.length) :: st.1,st.2) (o ++ [w]) {v with data := data, keys := (j,κ j o.length) :: v.keys} := by
+  refine ⟨by simp [tr.1],fun j' x h => ?_,fun j' => ?_⟩ <;> simp only [List.lookup_cons]
+  · split
+    · next same => exact ⟨o.length,rfl,by simp,new x (beq_iff_eq.mp same ▸ h)⟩
+    · next ne =>
+      obtain ⟨u,at_,lt,eq⟩ := tr.2.1 j' x (rest j' (by simpa using ne) ▸ h)
+      exact ⟨u,at_,by simp; omega,eq⟩
+  · split
+    · next same => simp [beq_iff_eq.mp same]
+    · exact tr.2.2 j'
+
 /-- If the script's messages parse, the reads are those, and the view still tracks the events. The
     events `more` come after these. ONE execution. -/
 theorem view_script (rest : List (List Nat)) (more : List Event) (og : Nat → Nat) :
@@ -273,59 +285,27 @@ theorem view_script (rest : List (List Nat)) (more : List Event) (og : Nat → N
   | [], st, o, v0, v, rest', _, tr, reads, parsed => by
     simp only [script,List.nil_append,view,Option.some.injEq,Prod.mk.injEq] at parsed
     exact ⟨parsed.2.symm,parsed.1 ▸ reads,parsed.1 ▸ tr⟩
-  | .write j :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
+  | .write j :: es, st, o, v0, v, rest', hog, tr, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
-    have e : track blk st (.write j) = ((j,o.length) :: st.1,st.2) := by simp [track,len]
+    have e : track blk st (.write j) = ((j,o.length) :: st.1,st.2) := by simp [track,tr.1]
     have hog' : og = fun u => (origins (es ++ more) ((j,o.length) :: st.1) (o ++ [o.length])).getD u 0 := hog
-    have old : ∀ u, u < o.length → og u = o.getD u 0 := fun u lt => by rw [hog]; exact origins_getD _ _ _ lt
-    have new : og o.length = o.length := by
-      rw [hog']
-      exact (origins_getD (es ++ more) ((j,o.length) :: st.1) (o ++ [o.length]) (u := o.length) (by simp)).trans
-        (by simp [List.getD_eq_getElem?_getD])
+    have new : og o.length = o.length := (congrFun hog' _).trans (origins_snoc ..)
     rw [List.foldl_cons,e]
-    rw [e,← len] at parsed
-    refine view_script rest more og es _ (o ++ [o.length])
-      {v0 with data := (j,c o.length) :: v0.data, keys := (j,κ j o.length) :: v0.keys} v rest' hog'
-      ⟨by simp [len],?_,?_⟩ reads parsed
-    · intro j' x h
-      simp only [List.lookup_cons] at h ⊢
-      split at h
-      · cases h; exact ⟨o.length,rfl,by simp,by rw [new]⟩
-      · obtain ⟨u,at_,lt,eq⟩ := data _ _ h
-        exact ⟨u,at_,by simp; omega,eq⟩
-    · intro j'
-      simp only [List.lookup_cons]
-      split
-      · next eq => simp only [beq_iff_eq] at eq; simp [eq,len]
-      · exact keys j'
-  | .rekey j :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
+    rw [e,← tr.1] at parsed
+    exact view_script rest more og es _ (o ++ [o.length]) _ v rest' hog' (tr.draw c κ (fun x h => by simp at h; rw [new,h])
+      fun j' ne => by simp [List.lookup_cons,beq_eq_false_iff_ne.mpr ne]) reads parsed
+  | .rekey j :: es, st, o, v0, v, rest', hog, tr, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
-    have e : track blk st (.rekey j) = ((j,o.length) :: st.1,st.2) := by simp [track,len]
+    have e : track blk st (.rekey j) = ((j,o.length) :: st.1,st.2) := by simp [track,tr.1]
     have hog' : og = fun u => (origins (es ++ more) ((j,o.length) :: st.1)
         (o ++ [o.getD ((st.1.lookup j).getD 0) 0])).getD u 0 := hog
-    have old : ∀ u, u < o.length → og u = o.getD u 0 := fun u lt => by rw [hog]; exact origins_getD _ _ _ lt
-    have new : og o.length = o.getD ((st.1.lookup j).getD 0) 0 := by
-      rw [hog']
-      exact (origins_getD (es ++ more) ((j,o.length) :: st.1) (o ++ [o.getD ((st.1.lookup j).getD 0) 0])
-        (u := o.length) (by simp)).trans (by simp [List.getD_eq_getElem?_getD])
+    have new : og o.length = o.getD ((st.1.lookup j).getD 0) 0 := (congrFun hog' _).trans (origins_snoc ..)
     rw [List.foldl_cons,e]
-    rw [e,← len] at parsed
-    refine view_script rest more og es _ (o ++ [o.getD ((st.1.lookup j).getD 0) 0])
-      {v0 with keys := (j,κ j o.length) :: v0.keys} v rest' hog' ⟨by simp [len],?_,?_⟩ reads parsed
-    · intro j' x h
-      obtain ⟨u,at_,lt,eq⟩ := data _ _ h
-      simp only [List.lookup_cons]
-      split
-      · next same =>
-        simp only [beq_iff_eq] at same
-        subst same
-        exact ⟨o.length,rfl,by simp,by rw [eq,new,at_,old u lt]; rfl⟩
-      · exact ⟨u,at_,by simp; omega,eq⟩
-    · intro j'
-      simp only [List.lookup_cons]
-      split
-      · next eq => simp only [beq_iff_eq] at eq; simp [eq,len]
-      · exact keys j'
+    rw [e,← tr.1] at parsed
+    refine view_script rest more og es _ (o ++ [o.getD ((st.1.lookup j).getD 0) 0]) _ v rest' hog'
+      (tr.draw c κ (fun x h => ?_) fun _ _ => rfl) reads parsed
+    obtain ⟨u,at_,lt,eq⟩ := tr.2.1 j x h
+    rw [eq,new,at_,show og u = o.getD u 0 from (congrFun hog u).trans (origins_getD _ _ _ lt)]; rfl
   | .read :: es, st, o, v0, v, rest', hog, ⟨len,data,keys⟩, reads, parsed => by
     simp only [script,List.cons_append,view] at parsed
     cases hc : v0.data.lookup (blk st.2.length) with

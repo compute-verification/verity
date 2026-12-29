@@ -156,8 +156,8 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     (free : findPassBreak M H0 commit passes sts C O slots p st = none)
     (i : Fin R) (mem : i.val ∈ baseDigits R samples st.coin) :
     st.dev.right st.z H0 (upTo passes p) slots (M,st.v) i = true := by
-  have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
+  have pN : 0 < N := Nat.pos_of_mul_pos_right slots
+  have pn : 0 < n := Nat.pos_of_mul_pos_left slots
   have pD : 0 < D := (st.v i).pos
   have maps : (passMessages M H0 passes sts O slots).map (·.1) = passes := by
     apply List.ext_getElem?
@@ -218,13 +218,8 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
           (keyUnder (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val),slotWord_lt slots _ _⟩ := by
       apply Fin.ext
       simp only [Had.slot,slotOf,posOf,key,named,slotWord,Nat.mod_mod]
-    have keyMod : slotWord N n (named st.dev st.z H0 (upTo passes p) slots (M,st.v) i.val)
-        (keyUnder (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val) % n =
-        keyUnder (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val := by
-      have := keyUnder_lt (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val pn
-        (Nat.le_trans (keyCount_upTo passes p) room)
-      unfold slotWord
-      rw [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt this]
+    have keyMod := slotWord_mod (N := N) (j := named st.dev st.z H0 (upTo passes p) slots (M,st.v) i.val)
+      (keyUnder_lt (upTo passes p) (named st.dev st.z H0 (upTo passes p) slots (M,st.v)) i.val pn (Nat.le_trans (keyCount_upTo passes p) room))
     simp only [schemeRun,seedOf,slotWord_lt slots,↓reduceDIte,keyMod,keyRead,swap,↓reduceIte,i.is_lt,Fin.is_lt,and_self,Fin.eta] at h
     rw [hashRun_first M H0 passes sts slots at_ _ (i := i) rfl fun q st' lt hq j => fresh q st' lt hq i j] at h
     simp only [hashOf,find_seed distinct rfl,slot,↓reduceIte] at h
