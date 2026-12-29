@@ -211,7 +211,7 @@ def settleCheck (sch : _root_.Flock.Schedule) (p : LigeritoProof) (basisAt : Arr
 
 /-- The record of level 0 that masked Flock's constraints read. Level 0 has
     one out-of-domain sample, the first. -/
-def levelZero (T : F128) (p : LigeritoProof) (lanes : Lanes) (st : LState) : L0Rec :=
+abbrev levelZero (T : F128) (p : LigeritoProof) (lanes : Lanes) (st : LState) : L0Rec :=
   { target := T, ood := #[((st.oods[0]!).beta, p.oodValues[0]!)], challenges := lanes.1, rho := lanes.2 }
 
 /-- The final check, then level 0's record. -/
