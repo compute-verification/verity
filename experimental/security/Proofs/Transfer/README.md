@@ -47,7 +47,9 @@ flowchart TD
   X --> O
   O --> Y
   Y --> J["Bound joint success"]
-  Q["Private task bound at the resulting budget"] --> J
+  N["Number of distinct inputs needed"] --> Q["Private task bound at the resulting budget"]
+  I2["Number of output tuples per block"] --> Q
+  Q --> J
 ```
 
 For the bottom arrow also bound acceptance outside the agreement event. The [sampling argument](#when-the-incorrect-positions-change) uses the all-inputs conclusion directly.
@@ -126,3 +128,20 @@ The only distributional step is [the restriction argument](Density.lean). Each t
 [Lean proves existence](ShortMasks.lean) of a suitable public table. Each fresh bit selects whether to XOR one row into the mask. For every nonempty set of at most $k(d+1)$ columns, some row must have odd parity on those columns. Picking the rows independently and counting failed tests proves some table works. [`short_masks`](../Examples/Transfer/SampledExample.lean) specializes this argument.
 
 This saves random bits only. Storing the first table densely would take over 2 TiB. The experiment gives the prover the expanded masks. Giving it a seed as additional input would require checking the hypothesis about primary wires again.
+
+## Two computations on the same inputs
+
+Is there still a separation if the private task uses exactly the inputs of the checked computation? [Yes, in a model with two incoming bits per block](../Examples/Transfer/SameInputs.lean).
+
+Take $t$ groups of six independent uniform bits. Within each group, match three left bits to three right bits.
+
+- **Declared work.** Compute XOR on each matched pair and check all four NAND values of each XOR. This takes $12t$ gates and $6t$ incoming bits with one block per pair.
+- **Private task.** Return all $9t$ pairwise NANDs between the two sides, including the $3t$ already computed. This takes $9t$ gates on its own.
+
+**Transfer.** For a fixed prover with at most $12t+s$ gates, suppose the checked wires agree on a family of probability greater than $2^{-64}$. [Local tests](../Examples/Transfer/XorBlocks.lean) force at least $12t-11248$ distinct computed sources. Removing them and supplying the declared values recovers the actual trace throughout that family with at most $12t+s+11248$ gates and $6t+2(s+11248)$ incoming bits. The local limits are four gates and two incoming bits.
+
+**Private task bound.** Any three different pairs can exhibit at least five tuples of NAND outputs. All three can be zero, all three can be one, and any one can be the sole zero. A block receiving two bits can distinguish at most four cases. [Counting tuples per block](Imports.lean) works even if those two bits encode information computed elsewhere. On a family of probability greater than $2^{-64}$, [the test survives](../Examples/Transfer/PairTask.lean) after discarding at most 51,822 pairs. This gives a lower bound of $9t-51822$ incoming bits, regardless of the number of gates.
+
+At $t=65536$ and $s=60000$, the prover has 846,432 gates. Reproduction uses at most 535,712 incoming bits. Private success above the threshold requires at least 538,002, even though there are only 393,216 input bits. With [one ideal 128-bit vector query](../Examples/Transfer/Correspondence.lean), joint success is at most $2^{-64}+2^{-128}$.
+
+Here the workload itself supplies the input variation. No salt is needed under that hypothesis. The prover must use the same wiring across those inputs for each fixed query answer. The local limit of two bits matters. A block receiving all six bits can compute all nine private outputs.

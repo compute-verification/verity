@@ -5,6 +5,7 @@ import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
+import security.Proofs.Transfer.Imports
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
 import security.Proofs.Transfer.Layer
@@ -41,6 +42,9 @@ linking it to the prover to establish a property of the actual computation.
   for exact checks of a random sample of a fixed report.
 * `ShortMasks.short` supplies the bounded independence needed for
   those tests with fewer fresh bits than the number of operands.
+
+* `Low.imports_of_range` lower bounds the total incoming bits for
+  a task using the number of output patterns each block must distinguish.
 
 Security corollaries apply task hardness after the transfer.
 `Correspondence.joint` handles a fixed circuit. `Dataflow.by_unrolling`

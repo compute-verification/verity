@@ -335,6 +335,8 @@ $$
 
 Lean counts finite draws with multiplicity and cross-multiplies the bounds. The probability interpretation assumes nonempty experiments and positive denominators. Refusals stay in the denominator. To bound success even on refused runs, [add the refusal rate](Proofs/Training/Joint.lean).
 
+**A task bound beyond counting inputs.** If any $j+1$ requested outputs have more than $2^j$ possible tuples for each $j\le k_{\mathrm{loc}}$, a block with $j$ incoming bits cannot produce $j+1$ of them. [`Low.imports_of_range`](Proofs/Transfer/Imports.lean) counts the necessary incoming bits across blocks, excluding outputs already available as inputs. [The same-input example](Proofs/Transfer/README.md#two-computations-on-the-same-inputs) uses this to compare two tasks on exactly the same random bits.
+
 **Dynamic programs.** [`Dataflow.across`](Proofs/Transfer/Dataflow.lean) applies the fixed-circuit proof separately to each of at most $N$ realized wirings, using the original input distribution. After averaging and adding the error, the bound is $\varepsilon+N\max(\alpha,\delta)$. [`by_unrolling`](Proofs/Transfer/Dataflow.lean) uses $N=2^s$ for at most $s$ binary decisions. [One branch](Proofs/Examples/Transfer/Choice.lean) can double success.
 
 **Sampling.** Suppose at least $\ell$ of $N$ reports are correct outside an accepted error of probability $\varepsilon$. The correct positions may depend on the draw. If the transfer works for every fixed set of $k$ positions, $k\le\ell$, [double counting](Proofs/Transfer/Sampling.lean) gives

@@ -266,16 +266,15 @@ private theorem witness {E : W → Prop} (h : 0 < hits ws E) : ∃ w, E w := by
   exact ⟨w,of_decide_eq_true yes⟩
 
 /-- Fix at most k*d bits of a large event to realize every pattern on up
-    to k of the others. Only the coordinate flips need to preserve the law. -/
-theorem dense_slice {k d : Nat} {E : W → Prop}
-    (flip : V → W → W) (law : ∀ v, (ws.map (flip v)).Perm ws)
-    (change : ∀ v w i, u (flip v w) i = if i = v then !(u w i) else u w i)
+    to k of the others. -/
+theorem rich_slice {k d : Nat} {E : W → Prop}
+    (bound : PatternBound ws u (k*(d+1)) 1)
     (large : (2^k-1)^(d+1) * ws.length < (2^k)^(d+1) * hits ws E) :
     ∃ (s : List V) (F : W → Prop), s.length ≤ k*d ∧ (∀ w, F w → E w) ∧
       (∀ v ∈ s, ∀ w z, F w → F z → u w v = u z v) ∧
       Rich (fun w (v : {v // v ∉ s}) => u w v.val) k F := by
   obtain ⟨s,F,len,sub,fixed,_,rich⟩ := frequent_slice (k := k) (d := d) (a := 0) (b := 1)
-    (PatternBound.of_flips flip law change) (E := E) (by simpa using large)
+    bound (E := E) (by simpa using large)
   refine ⟨s,F,len,sub,fixed,?_⟩
   intro l size r
   let a (v : V) := if h : v ∈ s then false else r ⟨v,h⟩
@@ -288,6 +287,31 @@ theorem dense_slice {k d : Nat} {E : W → Prop}
   refine ⟨w,yes,?_⟩
   intro v hv
   simpa [a,v.property] using values v.val (List.mem_map_of_mem hv)
+
+/-- Fix at most k*d bits of a large event to realize every pattern on up
+    to k of the others. Only the coordinate flips need to preserve the law. -/
+theorem dense_slice {k d : Nat} {E : W → Prop}
+    (flip : V → W → W) (law : ∀ v, (ws.map (flip v)).Perm ws)
+    (change : ∀ v w i, u (flip v w) i = if i = v then !(u w i) else u w i)
+    (large : (2^k-1)^(d+1) * ws.length < (2^k)^(d+1) * hits ws E) :
+    ∃ (s : List V) (F : W → Prop), s.length ≤ k*d ∧ (∀ w, F w → E w) ∧
+      (∀ v ∈ s, ∀ w z, F w → F z → u w v = u z v) ∧
+      Rich (fun w (v : {v // v ∉ s}) => u w v.val) k F := by
+  exact rich_slice (PatternBound.of_flips flip law change) large
+
+theorem rich_at {k d num den : Nat} {E : W → Prop}
+    (bound : PatternBound ws u (k*(d+1)) 1)
+    (tail : den * (2^k-1)^(d+1) ≤ num * (2^k)^(d+1))
+    (large : num * ws.length < den * hits ws E) :
+    ∃ (s : List V) (F : W → Prop), s.length ≤ k*d ∧ (∀ w, F w → E w) ∧
+      (∀ v ∈ s, ∀ w z, F w → F z → u w v = u z v) ∧
+      Rich (fun w (v : {v // v ∉ s}) => u w v.val) k F := by
+  apply rich_slice bound
+  apply Nat.lt_of_mul_lt_mul_left (a := den)
+  rw [← Nat.mul_assoc]
+  apply Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ tail)
+  rw [Nat.mul_assoc,Nat.mul_left_comm num,Nat.mul_left_comm den]
+  exact Nat.mul_lt_mul_of_pos_left large (Nat.pow_pos (Nat.pow_pos (by decide)))
 
 /-- A large matching event has density above the threshold at some
     single task input. This input only serves to test the fixed wiring. -/
