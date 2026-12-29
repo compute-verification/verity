@@ -1,6 +1,7 @@
 import Proofs.Constructions.ByteEq
 import Proofs.Flock.Argument.Direct.Kept
-import evidence.Constructions.Flock.Prover.OpenAccepts
+import evidence.Constructions.Flock.Prover.OpenSteps
+import evidence.Constructions.Flock.Prover.CommitAccepts
 import evidence.Constructions.Flock.Prover.OpenMasked
 
 /-!
@@ -87,11 +88,6 @@ theorem Paired.bind {y : LM α} {g : α → LM β} {k k₁ k₂ : Kept} {st st�
   refine ⟨hc₂, ?_⟩
   rw [StateT.run_bind]
   exact m₁.bind m₂
-
-theorem Paired.map {y : LM α} {f : α → β} {k k' : Kept} {st st' : LState} {a : α} (h : Paired y p k st a k' st') :
-    Paired (f <$> y) p k st (f a) k' st' := by
-  rw [map_eq_pure_bind]
-  exact h.bind (Paired.pure _ _ _)
 
 /-- A verifier step on its own state, which keeps its counters. -/
 theorem Paired.modify (f : LState → LState) (k : Kept) (st : LState) (hf : ∀ s : Sent, Counted st s → Counted (f st) s) :
@@ -560,14 +556,6 @@ theorem array_bang {γ : Type} [Inhabited γ] (a : Array γ) (i : Nat) : a[i]! =
 def Opens (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) : Prop :=
   ∀ b, 1 ≤ b → ∀ g, let cm := commitTo ms (lvl sch b) salts[b]! g
     LevelOpens ms cm.cap cm (lvl sch b) (2 ^ (lvl sch b).lanes)
-
-/-- Every level's commitment opens, from the scheme's sizes, the schedule's levels and the salts' widths
-(`Prover.asked_opens`). -/
-theorem opens_of (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
-    (sized : Prover.Sized ms) (fits : ∀ b, (lvl sch b).cap ≤ (lvl sch b).d)
-    (strata : ∀ b, ∀ c ∈ (lvl sch b).strata, c ≤ (lvl sch b).d)
-    (salted : ∀ b, ∀ q < 2 ^ (lvl sch b).d, (salts[b]!)[q]!.size = ms.saltBytes) : Opens ms sch salts :=
-  fun b _ g coins => Prover.asked_opens sized (lvl sch b) (fits b) (strata b) g salts[b]! (salted b) coins
 
 /-- What the prover's levels hold after level `i`: one cap and one opening a level, the last cap the commitment's. -/
 def Held (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (i : Nat) (sd : Standing) :
