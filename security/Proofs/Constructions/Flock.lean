@@ -31,7 +31,7 @@ Masked Flock is the same argument with its algebraic messages masked and the mas
 (a) statement, (b) path, (c) hypotheses by kind, (d) error, (e) not shown. "The profile checks" are `FlockTags` and one
 table (`count ≤ 1`), which `Prover.inputs_circuit` proves of all that `Plain.inputs` accepts. "The sample check" is
 `Claims.Json.Good`, which `good_subset` proves of the samples the executable writes. No headline shows that a setup
-accepts concrete files.
+accepts concrete files; `masked_complete_instance` does, for the completeness of masked Flock.
 
 ### Completeness of Flock: `complete_of_fitted_play` (`Complete/Play.lean`)
 (a) PROBABILITY over the live coins that the honest prover is accepted, on every satisfying witness and every tape.
@@ -49,9 +49,9 @@ accepts concrete files.
 (c) Checks on the files: `fitted`'s accept, the profile checks, `Served`, `PlanAgrees`. Size bounds: the frame under
     `2^32` bytes (in `fitted`'s accept), the length of `first`. Mathematics of the honest witness: `Traced t w`.
 (d) `2 (m - 13) / 2^128`: an outer coin of a zerocheck is one.
-(e) That such a witness exists. `PlanAgrees` is evaluated at one size only (`planAgrees_25_22_8`). The hypotheses hold
-    exactly where `Plain.setup` accepts and a witness satisfies the statement it returns: `plain_hypotheses_iff`
-    (`Witness/Reduce`), through `plain_setting_of_setup`.
+(e) That such a witness exists. `PlanAgrees` is evaluated at one size only (`planAgrees_25_22_8`). Under the profile
+    checks and `PlanAgrees`, the hypotheses on the setting hold exactly where `Plain.setup` accepts and a witness
+    satisfies the statement it returns: `plain_hypotheses_iff` (`Witness/Reduce`), through `plain_setting_of_setup`.
 
 ### Completeness of masked Flock: `complete_of_masked_fitted_play` (`Masked/PlayComplete.lean`)
 (a) As for Flock; the honest masked prover stops at an outer coin of one. `masked_complete_at` (`Witness/Complete`) is
@@ -60,9 +60,9 @@ accepts concrete files.
     committed, on the verifier's two nets), the sample `sampleH` (its one unit), one table, the returned statement `tC`
     (`2^25` variables) and the witness `wC`. The files' digests are computed, each tied to its computation:
     `progHex_eq`, `dummyHex_eq`, `midNat_eq`, `mids_eq`, `metaH_eq`, `pub0` and `pub1`. `Witness/instance.sh` builds it.
-    The hypotheses hold exactly where `Masked.setup` accepts with a frame under `2^32` bytes and a witness satisfies
-    the statement it returns: `masked_hypotheses_iff` (`Witness/Reduce`), through `masked_fitted_of_setup` and
-    `masked_setup_of_fitted`.
+    Under the profile checks, the hypotheses on the setting hold exactly where `Masked.setup` accepts with a frame
+    under `2^32` bytes and a witness satisfies the statement it returns: `masked_hypotheses_iff` (`Witness/Reduce`),
+    through `masked_fitted_of_setup` and `masked_setup_of_fitted`. `ServedZk` is apart: `masked_complete_at` takes it.
 (b) → `complete_of_masked_fitted` (`Masked/Accepts`, by `playAtWith_accepted`) → `RunCompleteWith.of_refused` over
     `RefusedZk`, bounded by `pr_refusedZk_le` (`Masked/Complete`), and `accepts_off` → `accepts_off_pure` →
     `acceptsWith_honest_verify` (`Complete/Decision`) and `verifyWith_served` → `verifyWith_of`, at `record_sample`;
