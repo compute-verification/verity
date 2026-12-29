@@ -210,6 +210,21 @@ theorem mth_congr : ∀ (m : Nat) (A B : Array ByteArray) (a b : Nat), 1 ≤ m �
 
 /-! ## A level -/
 
+/-- The level above `n ≥ 3` leaves is the two halves' levels side by side: at the split's half, each part has its half's
+root and node strings. -/
+theorem levAt_halves (L : Array ByteArray) (lo : Nat) {n k : Nat} (hk2 : 2 ≤ k) (hke : k % 2 = 0) (hkn : k < n) :
+    (mth (levAt L lo n) 0 (k / 2) = mth (levAt L lo k) 0 (k / 2) ∧
+      nodeInputs (levAt L lo n) 0 (k / 2) = nodeInputs (levAt L lo k) 0 (k / 2)) ∧
+    mth (levAt L lo n) (k / 2) ((n - k + 1) / 2) = mth (levAt L (lo + k) (n - k)) 0 ((n - k + 1) / 2) ∧
+      nodeInputs (levAt L lo n) (k / 2) ((n - k + 1) / 2) = nodeInputs (levAt L (lo + k) (n - k)) 0 ((n - k + 1) / 2) := by
+  refine ⟨mth_congr (k / 2) (levAt L lo n) (levAt L lo k) 0 0 (by omega) fun j hj => ?_,
+    mth_congr ((n - k + 1) / 2) (levAt L lo n) (levAt L (lo + k) (n - k)) (k / 2) 0 (by omega) fun j hj => ?_⟩
+  · rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), ite_eq_left (by omega), ite_eq_left (by omega)]
+  · rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), show lo + 2 * (k / 2 + j) = lo + k + 2 * j by omega]
+    by_cases hc : 2 * j + 1 < n - k
+    · rw [ite_eq_left (by omega), ite_eq_left hc]
+    · rw [ite_eq_right (by omega), ite_eq_right hc]
+
 /-- **The root of `n` leaves is the root of the level above them.** -/
 theorem mth_levAt : ∀ (n : Nat) (L : Array ByteArray) (lo : Nat), 1 ≤ n →
     mth L lo n = mth (levAt L lo n) 0 ((n + 1) / 2) := by
@@ -231,16 +246,7 @@ theorem mth_levAt : ∀ (n : Nat) (L : Array ByteArray) (lo : Nat), 1 ≤ n →
   have hm2 : 2 ≤ (n + 1) / 2 := by omega
   rw [mth_node L lo n (by omega), mth_node (levAt L lo n) 0 ((n + 1) / 2) hm2, hks,
     ih k hkn L lo (by omega), ih (n - k) (by omega) L (lo + k) (by omega)]
-  have hl := (mth_congr (k / 2) (levAt L lo n) (levAt L lo k) 0 0 (by omega) fun j hj => by
-    rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), ite_eq_left (by omega), ite_eq_left (by omega)]).1
-  have hr := (mth_congr ((n - k + 1) / 2) (levAt L lo n) (levAt L (lo + k) (n - k)) (k / 2) 0 (by omega)
-    fun j hj => by
-      rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega)]
-      have e1 : lo + 2 * (k / 2 + j) = lo + k + 2 * j := by omega
-      rw [e1]
-      by_cases hc : 2 * j + 1 < n - k
-      · rw [ite_eq_left (by omega), ite_eq_left hc]
-      · rw [ite_eq_right (by omega), ite_eq_right hc]).1
+  obtain ⟨⟨hl, -⟩, hr, -⟩ := levAt_halves L lo hk2 hke hkn
   rw [show (k + 1) / 2 = k / 2 by omega, show (n + 1) / 2 - k / 2 = (n - k + 1) / 2 by omega, Nat.zero_add, hl, hr]
 
 /-- **Each pairing of a level is one of the tree's node strings.** -/
@@ -278,16 +284,7 @@ theorem levAt_nodeInputs : ∀ (n : Nat) (L : Array ByteArray) (lo : Nat), 1 ≤
   obtain ⟨hk2, hke, hkn, hk2n, hks⟩ := split_facts (n := n) (by omega)
   set k := PousVerifier.Merkle.split n with hk
   have hm2 : 2 ≤ (n + 1) / 2 := by omega
-  have cl := mth_congr (k / 2) (levAt L lo n) (levAt L lo k) 0 0 (by omega) fun j hj => by
-    rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega), ite_eq_left (by omega), ite_eq_left (by omega)]
-  have cr := mth_congr ((n - k + 1) / 2) (levAt L lo n) (levAt L (lo + k) (n - k)) (k / 2) 0 (by omega)
-    fun j hj => by
-      rw [Nat.zero_add, at_levAt (by omega), at_levAt (by omega)]
-      have e1 : lo + 2 * (k / 2 + j) = lo + k + 2 * j := by omega
-      rw [e1]
-      by_cases hc : 2 * j + 1 < n - k
-      · rw [ite_eq_left (by omega), ite_eq_left hc]
-      · rw [ite_eq_right (by omega), ite_eq_right hc]
+  obtain ⟨cl, cr⟩ := levAt_halves L lo hk2 hke hkn
   rw [nodeInputs_eq _ 0 _ hm2, hks, show (n + 1) / 2 - k / 2 = (n - k + 1) / 2 by omega, Nat.zero_add, cl.1, cl.2,
     cr.1, cr.2] at hx
   have ihk : ∀ x ∈ nodeInputs (levAt L lo k) 0 (k / 2), x ∈ nodeInputs L lo k := by
