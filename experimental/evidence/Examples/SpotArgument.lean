@@ -407,7 +407,7 @@ abbrev Conclusion (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x 
 
 /-- `two_stage_extracted` proves it from coverage, listed ports and
     tables over the wrong commitments. -/
-theorem conclusion {ε : ErrorRate} (covered : Coverage plan.design plan.first plan.second harm ε) 
+theorem conclusion {ε : ErrorRate} (covered : Coverage plan.design plan.first plan.second harm ε)
     (x : Extracted plan Unit two assign padded eval) (ported : Ported plan two assign x.ports)
     (T : Tables plan two assign x.ports) (stageOne : T.one = one wrong)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Conclusion ε T.two x accepted := by

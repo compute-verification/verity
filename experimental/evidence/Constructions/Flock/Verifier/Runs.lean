@@ -208,4 +208,3 @@ theorem tally_costs {I O : Type} (truth : Val ty → Option Bool) (p : Flow ty I
     exact (iterate_costs _ _ _ _ (fun i x => ihb i x) _).bind fun _ => ih _
 end Runs
 end Verity.Local
-

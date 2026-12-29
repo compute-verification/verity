@@ -42,6 +42,7 @@ variable {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (events : List (L
 
 include le few scheduled sorted horizon expire hard work count writer decodable opened reads room starts wide pos succeeds
 
+set_option exponentiation.threshold 262144 in
 set_option maxRecDepth 100000 in
 /-- **3.05%: what an accepted pass loads, and how often it fails.** Memory of 96 GiB (3·2^20 blocks
     of 2^18 bits), at most 2^64 passes, 2^19 = 4096·128 reads sampled a pass, at most 2^19 pairs decoded
@@ -85,6 +86,7 @@ theorem figure_3_05 :
     have := unloaded le (opened h) notFew blocks
     omega
 
+set_option exponentiation.threshold 262144 in
 set_option maxRecDepth 100000 in
 /-- **11%: the same at the existing codec**, 32 s an encode, so a re-key period of 128 s: the forward
     calls' bits at most 67/32000 of memory's and the young blocks at most 1/4 · 128/300 of memory; the
