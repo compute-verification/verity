@@ -1,11 +1,12 @@
 import security.Proofs.Accounting.Space
+import constructions.Common.Count
 
 /-! The count: the device, and how many memories it can answer at nearly every address. Three things
     are kept apart: the memory M; the state the device retains before the address, `keep M`, S bits;
     and what it obtains between the address and the deadline, `got M i`, at most G values. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
-open Verity Verity.Accounting Verity.Storage Verity.PoUS
+open Common Verity Verity.Accounting Verity.Storage Verity.PoUS
 
 /-- A memory: n words, each below q. -/
 abbrev Memory (n q : Nat) := Fin n → Fin q
@@ -41,5 +42,101 @@ theorem high_few (D : Device n q S Γ) (G : Nat)
       ⟨xs,few,fun w _ => mem w.1 trivial⟩))
     (fun _ _ _ _ _ _ => rfl)
   simpa [List.countP_map,Function.comp_def] using key
+
+/-! An audit is k probes, each at a fresh address, against a device that may retain something new before each. A
+    memory is high after the addresses `pre` when the device there answers all but e addresses. `high_few` bounds
+    those; any other passes each probe on at most n − (e+1). -/
+
+theorem sum_if {α : Type} (l : List α) (p : α → Bool) (c : Nat) :
+    (l.map fun x => if p x then c else 0).sum = l.countP p * c := by
+  rw [← sum_filter,sum_const,List.countP_eq_length_filter]
+
+/-- The address sequences of length k after `pre` on which every probe passes. `pass M pre i`: the
+    probe at address i that follows the addresses `pre` passes. -/
+def audits (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : Nat → List (Fin n) → Nat
+  | 0, _ => 1
+  | k+1, pre => ((List.finRange n).map fun i => if pass M pre i then audits pass M k (pre ++ [i]) else 0).sum
+
+/-- The address sequences within k probes after `pre` after which the memory is high. -/
+def highs (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : Nat → List (Fin n) → Nat
+  | 0, _ => 0
+  | k+1, pre => (if high e (pass M pre) then 1 else 0) +
+      ((List.finRange n).map fun i => highs e pass M k (pre ++ [i])).sum
+
+/-- The address sequences shorter than k: 1 + n + … + n^(k−1). -/
+def geom (n : Nat) : Nat → Nat
+  | 0 => 0
+  | k+1 => 1 + n * geom n k
+
+theorem audits_le (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) :
+    ∀ (k : Nat) (pre : List (Fin n)), audits pass M k pre ≤ n^k
+  | 0, _ => Nat.le_refl 1
+  | k+1, pre => by
+    rw [audits]
+    refine Nat.le_trans (sum_le _ (g := fun _ => n^k) fun i _ => ?_) ?_
+    · split
+      · exact audits_le pass M k _
+      · exact Nat.zero_le _
+    · rw [sum_const,List.length_finRange,Nat.pow_succ,Nat.mul_comm]; exact Nat.le_refl _
+
+theorem audits_split (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) :
+    ∀ (k : Nat) (pre : List (Fin n)), audits pass M k pre ≤ (n - (e+1))^k + n^k * highs e pass M k pre
+  | 0, _ => by simp [audits]
+  | k+1, pre => by
+    rcases Nat.eq_zero_or_pos n with zero | pos
+    · subst zero; simp [audits]
+    by_cases hi : high e (pass M pre) = true
+    · refine Nat.le_trans (audits_le pass M (k+1) pre) (Nat.le_trans ?_ (Nat.le_add_left _ _))
+      rw [highs]; simp only [hi,↓reduceIte]
+      exact Nat.le_trans (Nat.le_of_eq (Nat.mul_one _).symm) (Nat.mul_le_mul_left _ (Nat.le_add_right 1 _))
+    · have few : (List.finRange n).countP (pass M pre) ≤ n - (e+1) := by
+        simp only [high,decide_eq_true_eq] at hi; omega
+      rw [audits,highs]; simp only [hi,Bool.false_eq_true,↓reduceIte,Nat.zero_add]
+      calc ((List.finRange n).map fun i => if pass M pre i then audits pass M k (pre ++ [i]) else 0).sum
+          ≤ ((List.finRange n).map fun i => (if pass M pre i then (n - (e+1))^k else 0) +
+              n^k * highs e pass M k (pre ++ [i])).sum :=
+            sum_le _ fun i _ => by
+              split
+              · exact audits_split e pass M k _
+              · exact Nat.zero_le _
+        _ = (List.finRange n).countP (pass M pre) * (n - (e+1))^k +
+              n^k * ((List.finRange n).map fun i => highs e pass M k (pre ++ [i])).sum := by
+            rw [sum_add,sum_if,sum_mul]
+        _ ≤ (n - (e+1))^(k+1) + n^(k+1) * ((List.finRange n).map fun i => highs e pass M k (pre ++ [i])).sum := by
+            refine Nat.add_le_add ?_ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right pos (Nat.le_succ k)))
+            rw [Nat.pow_succ,Nat.mul_comm ((n - (e+1))^k)]
+            exact Nat.mul_le_mul_right _ few
+
+theorem highs_sum (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bool) (worlds : List (Memory n q)) (N : Nat)
+    (few : ∀ pre, worlds.countP (fun M => high e (pass M pre)) ≤ N) :
+    ∀ (k : Nat) (pre : List (Fin n)), (worlds.map fun M => highs e pass M k pre).sum ≤ geom n k * N
+  | 0, _ => by simp [highs,sum_const,geom]
+  | k+1, pre => by
+    simp only [highs]
+    rw [sum_add,sum_if,sum_swap,geom,Nat.add_mul,Nat.one_mul,Nat.mul_one,Nat.mul_assoc]
+    refine Nat.add_le_add (few pre) (Nat.le_trans (sum_le _ (g := fun _ => geom n k * N) fun i _ =>
+      highs_sum e pass worlds N few k _) ?_)
+    rw [sum_const,List.length_finRange]; exact Nat.le_refl _
+
+/-- The count over an audit from any bound N on the memories that are high after one address
+    sequence. -/
+theorem audit_of (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bool) (worlds : List (Memory n q)) (N : Nat)
+    (few : ∀ pre, worlds.countP (fun M => high e (pass M pre)) ≤ N) (k : Nat) :
+    (worlds.map fun M => audits pass M k []).sum ≤ (n - (e+1))^k * worlds.length + n^k * (geom n k * N) := by
+  refine Nat.le_trans (sum_le _ fun M _ => audits_split e pass M k []) ?_
+  rw [sum_add,sum_const,sum_mul,Nat.mul_comm worlds.length]
+  exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (highs_sum e pass worlds _ few k [])) _
+
+/-- **An audit of k probes.** COUNT over a family of memories, each once, and every sequence of k
+    addresses; no assumption. The pairs on which all k probes pass are at most (n − (e+1))^k a memory,
+    and n^k for each memory that is high after one of the shorter address sequences. -/
+theorem audit (D : List (Fin n) → Device n q S Γ) (G : Nat)
+    (limit : ∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) G)
+    (worlds : List (Memory n q)) (unique : worlds.Nodup) (pass : Memory n q → List (Fin n) → Fin n → Bool)
+    (sound : ∀ M pre i, pass M pre i = true → (D pre).reply M i = M i) (e k : Nat) :
+    (worlds.map fun M => audits pass M k []).sum ≤
+      (n - (e+1))^k * worlds.length + n^k * (geom n k * (2^S * G^n * (n*q+1)^e)) :=
+  audit_of e pass worlds _ (fun pre => high_few (D pre) G (limit pre) worlds unique (fun M => pass M pre)
+    (fun M => sound M pre) e) k
 
 end Constructions.PoUS

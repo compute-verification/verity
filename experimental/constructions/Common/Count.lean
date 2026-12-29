@@ -146,10 +146,6 @@ def TellsWithin (others : List B) (real ideal : List A) (test : B → A → Prop
     hits (others.flatMap fun b => ideal.map (Prod.mk b)) (fun w => test w.1 w.2) * real.length * den +
       num * (others.length * real.length * ideal.length)
 
-/-- Real ones drawn as the ideal ones are: every test tells them by 0. -/
-theorem within_drawn (others : List B) (xs : List A) (test : B → A → Prop) (den : Nat) :
-    TellsWithin others xs xs test 0 den := Nat.le_add_right _ _
-
 /-! Sequences. -/
 
 /-- Every sequence whose i-th entry is from the i-th set. -/

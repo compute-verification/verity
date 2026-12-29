@@ -1,7 +1,7 @@
 import constructions.PoUS.Sound
-import constructions.PoUS.Audit
+import constructions.PoUS.Count
 
-/-! The count of `Audit.lean` for the attester's test of `Protocol.lean`, about the devices alone. `Join.lean`
+/-! The count of `Count.lean` for the attester's test of `Protocol.lean`, about the devices alone. `Join.lean`
     carries it to runs of the graph, the library's headline (`headline_runs`). -/
 set_option autoImplicit false
 namespace Constructions.PoUS

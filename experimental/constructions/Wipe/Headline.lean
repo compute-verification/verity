@@ -367,6 +367,6 @@ theorem drawn_errors (S : Scheme) (P : Params) (addressed : P.labels ≤ 2^64) (
   have addresses : (drawnCoins P).map ((S.drawn P).addresses P) = seqs (List.range P.labels) P.reads := by
     rw [drawnCoins,List.map_map]
     exact (List.map_congr_left fun c m => drawn_addresses S P addressed m).trans (List.map_id _)
-  exact ⟨by rw [LabelsWithin,table]; exact within_drawn ..,by rw [ReadsWithin,addresses]; exact within_drawn ..⟩
+  exact ⟨by rw [LabelsWithin,table]; exact Nat.le_add_right _ _,by rw [ReadsWithin,addresses]; exact Nat.le_add_right _ _⟩
 
 end Constructions.Wipe

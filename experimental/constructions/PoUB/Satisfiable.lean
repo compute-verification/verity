@@ -116,9 +116,7 @@ private theorem point_of (N : Nat) (big : 2 ^ 16 ≤ N) : ∃ (S : Scheme) (D : 
   · revert c; decide
 
 set_option exponentiation.threshold 2000 in
-private theorem coins_many : 2 ^ 16 ≤ (2 ^ 64) ^ 1024 := by
-  refine Nat.le_trans ?_ (Nat.pow_le_pow_right (by decide) (by decide : 1 ≤ 1024))
-  decide
+private theorem coins_many : 2 ^ 16 ≤ (2 ^ 64) ^ 1024 := by grind
 
 /-- **The hypotheses of `point` hold together** with an accepted honest run, at one window. The honest
     prover sends eight receipts, all of them opened; how many it sends is the prover's choice, up to the cap. -/
