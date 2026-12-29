@@ -39,7 +39,7 @@ theorem samples_agree (n dim : Nat) (g : Array F128) (hg : x .table = ⟨.elemen
   funext w
   cases w <;> rfl
 
-theorem ask_agree (lv : Level) (cm : Committed) (hc : x .held = ⟨.committed,cm⟩) (hs : x .live = ⟨.live,s⟩) :
+theorem ask_agree (lv : Level) (cm : Commit) (hc : x .held = ⟨.committed,cm⟩) (hs : x .live = ⟨.live,s⟩) :
     Agree (fun r y => y .opened = ⟨.openings,r.1.1.1⟩ ∧ y .rowWeight = ⟨.elements,r.1.1.2⟩ ∧ y .live = ⟨.live,after_ r⟩)
       (go (asked ch ms lv cm) s) (Flow.eval truth (askFlow ch ms lv) x) := by
   evaluate [askFlow,drawFlow,tellFlow,Flow.eval_bind2,Flow.eval_sub,hs,asked,go_bind,go_pure]
@@ -54,18 +54,18 @@ theorem commit_agree (lv : Level) (a : Nat) (w : Array F256) (salts : Array (Arr
         y .live = ⟨.live,after_ r⟩)
       (go (sendCap (commitTo ms lv salts[a]! (tableOf w)).cap) s) (Flow.eval truth (commitFlow ms lv a) x) := by
   evaluate [commitFlow,Flow.eval_sub,hw]
-  rw [code_eval lv (tableOf w) _ (by rfl)]
+  rw [code_eval lv (codeRow lv) (tableOf w) _ (by rfl)]
   evaluate [Flow.eval_sub,onto,hs,ok_bind]
-  rw [tree_eval ms _ _ (codeword lv (tableOf w)) salts[a]! _ (by rfl) (by rfl)]
+  rw [tree_eval ms _ _ (rowsOf lv (codeRow lv) (tableOf w)) salts[a]! _ (by rfl) (by rfl)]
   evaluate [sendFlow,onto,hl,ok_bind]
   exact .last fun _ _ => ⟨rfl,rfl,rfl⟩
 
-theorem keep_agree (g v : Array F128) (next : Committed) (o : LevelProof) (r : (Standing × Sent) × C)
+theorem keep_agree (g v : Array F128) (next : Commit) (o : LevelProof) (r : (Standing × Sent) × C)
     (hg : x .table = ⟨.elements,g⟩) (hv : x .rowWeight = ⟨.elements,v⟩) (hn : x .next = ⟨.committed,next⟩)
     (ho : x .opened = ⟨.openings,o⟩) (hx : ∀ w, w ≠ .held → x (levelCarry w) = standing r w) :
     Agree (fun r y => ∀ w, y (levelCarry w) = standing r w)
       (go (do
-        let f ← join ch g (lifted (embedded v)) r.1.1.front
+        let f ← join ch g (liftU (embedF v)) r.1.1.front
         return ⟨f,next,r.1.1.caps.push next.cap,r.1.1.proofs.push o⟩) (after_ r)) (Flow.eval truth (keepFlow ch) x) := by
   have weight := hx .weight (by decide)
   have live := hx .live (by decide)
@@ -100,8 +100,8 @@ theorem rise_keeps (sch : _root_.Flock.Schedule) (a : Nat) {w : OpenWire} (kept 
     kept [riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,drawFlow,tellFlow,sendFlow,frontLeaves]
 
 theorem word_agree (r : (Front × Sent) × C) (hw : x .word = ⟨.words,r.1.1.word⟩) (hl : x .live = ⟨.live,after_ r⟩) :
-    Agree (fun d y => y .yr = ⟨.elements,halves r.1.1.word⟩ ∧ y .live = ⟨.live,after_ d⟩)
-      (go (put ((halves r.1.1.word).forM absorbF)) (after_ r)) (Flow.eval truth wordFlow x) := by
+    Agree (fun d y => y .yr = ⟨.elements,splitK r.1.1.word⟩ ∧ y .live = ⟨.live,after_ d⟩)
+      (go (put ((splitK r.1.1.word).forM absorbF)) (after_ r)) (Flow.eval truth wordFlow x) := by
   evaluate [wordFlow,sendFlow,hw,hl]
   exact .last fun _ _ => ⟨rfl,rfl⟩
 
@@ -158,7 +158,7 @@ theorem levels_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
   rw [go_steps]
   exact .rounds hx (fun i r => level_eval ch ms x sch salts i hs r) (by intro w; cases w <;> rfl)
 
-theorem begin_agree (sch : _root_.Flock.Schedule) (cover : Cover) (T : F128) (cm : Committed) (g basis : Array F128)
+theorem begin_agree (sch : _root_.Flock.Schedule) (cover : Cover) (T : F128) (cm : Commit) (g basis : Array F128)
     (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩) (hg : x .table = ⟨.elements,g⟩)
     (hb : x .basis = ⟨.elements,basis⟩) (hl : x .live = ⟨.live,s⟩) :
     Agree (fun r y => (∀ w, y (frontCarry w) = fronted ((r.1.1.1,r.1.2),r.2) w) ∧ y .value = ⟨.element,r.1.1.2.2⟩ ∧
@@ -180,7 +180,7 @@ theorem goOn_keeps (sch : _root_.Flock.Schedule) {w : OpenWire} (kept : w ∈ [.
       proofFlow,drawFlow,tellFlow,sendFlow,frontLeaves]
 
 /-- **The opening goes on from any front**, at every schedule. -/
-theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (cm : Committed) (r : (Front × Sent) × C)
+theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (cm : Commit) (r : (Front × Sent) × C)
     (hh : x .held = ⟨.committed,cm⟩) (hs : x .salts = ⟨.layers,salts⟩) (hx : ∀ w, x (frontCarry w) = fronted r w) :
     Agree (fun d y => y .proof = ⟨.opening,d.1.1⟩ ∧ y .live = ⟨.live,after_ d⟩)
       (go (openFrom ch ms sch salts cm r.1.1) (after_ r)) (Flow.eval truth (goOnFlow ch ms sch) x) := by
@@ -217,7 +217,7 @@ theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
 
 /-- **An opening is its program from any start** that leaves its front on
     the front's wires, and the commitment and the salts where they were. -/
-theorem openingFrom_eval {O D : Type} (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (cm : Committed)
+theorem openingFrom_eval {O D : Type} (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (cm : Commit)
     (start : Flow (Kind.type C) OpenWire OpenWire) (out : O → OpenWire) (act : V D) (front : D → (Front × Sent) × C)
     (more : D → (OpenWire → Val (Kind.type C)) → Prop) (left : D → (LigeritoProof × Sent) × C → O → Val (Kind.type C))
     (hh : x .held = ⟨.committed,cm⟩) (hs : x .salts = ⟨.layers,salts⟩)
@@ -241,7 +241,7 @@ def opened (r : (LigeritoProof × Sent) × C) : Opened → Val (Kind.type C)
   | .live => ⟨.live,after_ r⟩
 
 /-- **Plain level 0's start** leaves the front its lane rounds do. -/
-theorem plainStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Committed) (g basis : Array F128)
+theorem plainStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Commit) (g basis : Array F128)
     (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩) (hg : x .table = ⟨.elements,g⟩)
     (hb : x .basis = ⟨.elements,basis⟩) (hl : x .live = ⟨.live,s⟩) :
     Agree (fun d y => (∀ w, y (frontCarry w) = fronted d w) ∧ True)
@@ -252,7 +252,7 @@ theorem plainStart_agree (sch : _root_.Flock.Schedule) (T : F128) (cm : Committe
     (lanes_agree ch y sch.k0 _ ((d.1.1.1,d.1.2),d.2) h.1).mono fun _ _ h => ⟨h,trivial⟩
 
 /-- **The prover's opening graph is its program**, at every schedule. -/
-theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (T : F128) (cm : Committed)
+theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (T : F128) (cm : Commit)
     (g basis : Array F128) (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩)
     (hg : x .table = ⟨.elements,g⟩) (hb : x .basis = ⟨.elements,basis⟩) (hs : x .salts = ⟨.layers,salts⟩)
     (hl : x .live = ⟨.live,s⟩) :

@@ -17,7 +17,7 @@ namespace FlockArgument.Prover
 
 open Flock Transcript
 open FlockComplete (LP LigState)
-open Verity.Flock.Argument.Prover hiding tableOf
+open Verity.Flock.Argument.Prover
 open Verity.Flock.Argument.Verifier (lvl remaining positions_size)
 open Verity.Local (steps steps_map)
 
@@ -62,16 +62,16 @@ theorem within_get (f : Front) : within (get : LP (StateT C V) LigState) f = get
 theorem get_unread (x : OM C β) : (get >>= fun _ => x) = x := StateT.ext fun _ => rfl
 
 theorem within_batch (v : Array F256) (b : F128) (f : Front) :
-    within (modify fun st : LigState => { st with w := batched st.w v b } : LP (StateT C V) PUnit) f =
-      pure (⟨⟩, ⟨f.word, batched f.weight v b⟩) := rfl
+    within (modify fun st : LigState => { st with w := addScaled st.w v b } : LP (StateT C V) PUnit) f =
+      pure (⟨⟩, ⟨f.word, addScaled f.weight v b⟩) := rfl
 
 theorem within_fold (r : F256) (f : Front) :
-    within (modify fun st : LigState => { st with tab := fold r st.tab, w := fold r st.w } : LP (StateT C V) PUnit) f =
-      pure (⟨⟩, ⟨fold r f.word, fold r f.weight⟩) := rfl
+    within (modify fun st : LigState => { st with tab := foldK r st.tab, w := foldK r st.w } : LP (StateT C V) PUnit) f =
+      pure (⟨⟩, ⟨foldK r f.word, foldK r f.weight⟩) := rfl
 
 theorem within_split (f : Front) :
-    within (modify fun st : LigState => { st with tab := embedded (halves st.tab), w := lifted st.w } :
-      LP (StateT C V) PUnit) f = pure (⟨⟩, ⟨embedded (halves f.word), lifted f.weight⟩) := rfl
+    within (modify fun st : LigState => { st with tab := embedF (splitK st.tab), w := liftU st.w } :
+      LP (StateT C V) PUnit) f = pure (⟨⟩, ⟨embedF (splitK f.word), liftU f.weight⟩) := rfl
 
 theorem within_oods (y : F128) (f : Front) :
     within (modify fun st : LigState => { st with oods := st.oods.push y } : LP (StateT C V) PUnit) f =
@@ -103,10 +103,10 @@ theorem act_pure (a : α) : act (pure a : PM C α) = pure a := rfl
 /-- Nothing to put. -/
 theorem put_pure : put (C := C) (pure ()) = pure () := rfl
 
-theorem act_sample : act (FlockComplete.sampleP (asksOf ch)) = draw ch 1 1 >>= fun c => pure (c.getD 0 0) := by
+theorem act_sample : act (FlockComplete.sampleP ch) = draw ch 1 1 >>= fun c => pure (c.getD 0 0) := by
   simp only [FlockComplete.sampleP, act_bind, act_pure]; rfl
-theorem act_sampleVec (n : Nat) : act (FlockComplete.sampleVecP (asksOf ch) n) = draw ch 2 n := rfl
-theorem act_sampleK : act (FlockComplete.sampleKP (asksOf ch)) = draw ch 2 2 >>= fun c => pure (coinOf c) := by
+theorem act_sampleVec (n : Nat) : act (FlockComplete.sampleVecP ch n) = draw ch 2 n := rfl
+theorem act_sampleK : act (FlockComplete.sampleKP ch) = draw ch 2 2 >>= fun c => pure (coinOf c) := by
   simp only [FlockComplete.sampleKP, act_bind, act_pure]; rfl
 theorem act_put (x : TM Unit) : act (liftTM x : PM C Unit) = put x := rfl
 
@@ -187,28 +187,17 @@ theorem within_absorbAll (xs : Array F128) (f : Front) :
 end Within
 
 section Tables
-theorem mleF_eq : FlockComplete.mleF = valueAt := rfl
-theorem roundPoly_eq : FlockComplete.roundPoly = roundMessage := rfl
-theorem embedF_eq : FlockComplete.embedF = embedded := rfl
-theorem addScaled_eq : FlockComplete.addScaled = batched := rfl
-theorem foldK_eq : FlockComplete.foldK = fold := rfl
-theorem splitK_eq : FlockComplete.splitK = halves := rfl
-theorem liftU_eq : FlockComplete.liftU = lifted := rfl
-theorem consW_eq : FlockComplete.consW = rowWeight := rfl
-
-theorem tableOf_eq (w : Array F256) : w.map F256.c0 = Verity.Flock.Argument.Prover.tableOf w := rfl
-theorem halves_eq (w : Array F256) : w.foldl (fun acc v => (acc.push v.c0).push v.c1) #[] = halves w := rfl
-theorem cap_eq (cm : Committed) : cm.model.cap = cm.cap := rfl
+theorem tableOf_eq (w : Array F256) : w.map F256.c0 = tableOf w := rfl
+theorem halves_eq (w : Array F256) : w.foldl (fun acc v => (acc.push v.c0).push v.c1) #[] = splitK w := rfl
 theorem flat_eq (cap : Array ByteArray) : put (C := C) (absorbBytes (FlockComplete.flat cap)) = sendCap cap := rfl
 
-theorem tableOf_embedded (g : Array F128) : Verity.Flock.Argument.Prover.tableOf (embedded g) = g := by
-  apply Array.ext <;> simp [Verity.Flock.Argument.Prover.tableOf, embedded, F256.ofF]
+theorem tableOf_embedded (g : Array F128) : tableOf (embedF g) = g := by
+  apply Array.ext <;> simp [tableOf, embedF, F256.ofF]
 end Tables
 
 /-- Rewrite a text of the model into the opening's actions. -/
 macro "translate" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic|
-  simp only [mleF_eq, roundPoly_eq, embedF_eq, addScaled_eq, foldK_eq, splitK_eq, liftU_eq, consW_eq,
-    tableOf_eq, halves_eq, cap_eq, flat_eq, stateOf, sendValue, foldLane,
+  simp only [tableOf_eq, halves_eq, flat_eq, stateOf, sendValue, foldLane,
     within_bind, within_pure, within_lift, within_get, within_batch, within_fold, within_split, within_oods,
     within_message, within_queryNonce, within_consistencyNonce, within_claimNonce, act_sample, act_sampleVec, act_sampleK,
     act_put, act_pure, get_unread, bind_assoc, pure_bind, $ls,*])
@@ -218,8 +207,8 @@ variable (nonce : Nat → Nat → UInt64) (ms : MerkleScheme)
 
 /-- **A challenge** is a lane round. -/
 theorem challengeP_lane (last : Bool) (f : Front) :
-    within (FlockComplete.challengeP (asksOf ch) last) f = draw ch 2 2 >>= fun c =>
-      sendMessage (roundMessage (foldWord last c f.word) (foldWeight last c f.weight)) >>= fun _ =>
+    within (FlockComplete.challengeP ch last) f = draw ch 2 2 >>= fun c =>
+      sendMessage (roundPoly (foldWord last c f.word) (foldWeight last c f.weight)) >>= fun _ =>
       pure (coinOf c, ⟨foldWord last c f.word, foldWeight last c f.weight⟩) := by
   cases last <;> (translate [FlockComplete.challengeP]; rfl)
 
@@ -230,12 +219,12 @@ theorem lanes_four (last : Nat → Bool) (early : ∀ j < 3, last j = false) (f 
 
 /-- **An out-of-domain intro** is a sample batched into the claim. -/
 theorem oodIntroP_sampled (g : Array F128) (dim : Nat) (f : Front) :
-    within (FlockComplete.oodIntroP (asksOf ch) nonce g dim) f = sampled ch g dim f >>= fun f => pure (⟨⟩, f) := by
+    within (FlockComplete.oodIntroP ch nonce g dim) f = sampled ch g dim f >>= fun f => pure (⟨⟩, f) := by
   translate [FlockComplete.oodIntroP, sampled, join]
 
 /-- **A level's queries**, their openings and the weight of the sum they enforce. -/
-theorem queryP_asked (lv : Level) (cm : Committed) (f : Front) :
-    within (FlockComplete.queryP (asksOf ch) nonce ms lv cm.model) f = asked ch ms lv cm >>= fun q => pure (q, f) := by
+theorem queryP_asked (lv : Level) (cm : Commit) (f : Front) :
+    within (FlockComplete.queryP ch nonce ms lv cm) f = asked ch ms lv cm >>= fun q => pure (q, f) := by
   translate [FlockComplete.queryP, asked, ← openings_eq, positions_size]
 
 /-- The scheme's own leaf and node, computed through `hs`. -/
@@ -243,16 +232,11 @@ structure Hashed (hs : Hashes (StateT C V)) (ms : MerkleScheme) : Prop where
   leaf : ∀ r s, (ms.opsWith hs).leaf r s = pure (ms.leaf r s)
   node : ∀ l r, (ms.opsWith hs).node l r = pure (ms.node l r)
 
-/-- The levels' leaf salts, each fitted to the scheme's salt. -/
-def fitted (sch : Schedule) (salt : Nat → Nat → ByteArray) : Array (Array ByteArray) :=
-  (Array.range sch.levels.size).map fun l =>
-    (Array.range (2 ^ (lvl sch l).d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt l q)
-
 /-- **A commitment** sends nothing. -/
 theorem commitP_commitTo {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (sch : Schedule) (salt : Nat → Nat → ByteArray)
     (a : Nat) (ha : a < sch.levels.size) (g : Array F128) :
     (StateT.lift (FlockComplete.commitP hs ms (sch.levels.getD a default) g (salt a)) : PM C _) =
-      pure (commitTo ms (lvl sch a) (fitted ms sch salt)[a]! g).model := by
+      pure (commitTo ms (lvl sch a) (fitted ms sch salt)[a]! g) := by
   rw [commitP_eq ms hs _ g _ hashed.leaf hashed.node]
   simp only [commitTo, fitted, getElem!_pos, Array.size_map, Array.size_range, ha, Array.getElem_map, Array.getElem_range]
   rfl
@@ -290,7 +274,7 @@ theorem proofOf_first (cap : Array ByteArray) (caps : Array (Array ByteArray)) (
   simp only [proofOf, this, first]
 
 /-- The levels read none of the openings before theirs. -/
-theorem levels_first (salts : Array (Array ByteArray)) (n : Nat) (f : Front) (held : Committed)
+theorem levels_first (salts : Array (Array ByteArray)) (n : Nat) (f : Front) (held : Commit)
     (caps : Array (Array ByteArray)) (o : LevelProof) :
     steps (level ch ms sch salts) n ⟨f, held, caps, #[].push o⟩ =
       withFirst o <$> steps (level ch ms sch salts) n ⟨f, held, caps, #[]⟩ :=
@@ -306,7 +290,7 @@ macro "opening_rest" : tactic => `(tactic| (
     obtain ⟨n, hn⟩ : ∃ n, sch.levels.size = n + 2 := ⟨_, (Nat.sub_add_cancel levels).symm⟩
     simp only [hn, show n + 2 - 1 = n + 1 from rfl, Nat.add_sub_cancel]
     rw [range_forIn_last]
-    refine loop_bind (σ := Standing) (fun i s => (remaining sch i, s.held.model, s.caps, s.proofs, (default : FinalProof)))
+    refine loop_bind (σ := Standing) (fun i s => (remaining sch i, s.held, s.caps, s.proofs, (default : FinalProof)))
       (·.front) (level ch ms sch (fitted ms sch salt)) (s := ⟨_, commitTo ms (lvl sch 1) (fitted ms sch salt)[1]! _, _, #[]⟩)
       rfl rfl (fun i s hi => ?_) ?_
     · have more : (i + 1 == n + 1) = false := by simp; omega
@@ -334,8 +318,8 @@ macro "opening_rest" : tactic => `(tactic| (
 /-- **The plain opening is the deployed prover model's**: from any transcript, the modelled Ligerito prover over the
 channel's answers runs `opening` with nothing sent, and returns its proof and its transcript. -/
 theorem ligeritoP_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (levels : 2 ≤ sch.levels.size) (T : F128)
-    (cm : Committed) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
-    FlockComplete.ligeritoP (asksOf ch) hs ms sch T cm.model g basis salt nonce =
+    (cm : Commit) (g basis : Array F128) (salt : Nat → Nat → ByteArray) :
+    FlockComplete.ligeritoP ch hs ms sch T cm g basis salt nonce =
       bare (opening ch ms sch (fitted ms sch salt) T cm g basis) := by
   unfold FlockComplete.ligeritoP
   simp only [opening, begin_, put_pure, bind_assoc, pure_bind, ← flat_eq, bare_put, run_bare]

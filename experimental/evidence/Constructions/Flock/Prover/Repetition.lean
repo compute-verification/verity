@@ -13,21 +13,13 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (Level0Msgs L0Rec PadLayout Lin ZkProof)
 open Verifier (maskedReducing)
-
-/-- The batched claim's weight on the packed table. -/
-def basisOf (l : Nat) (sws : Array Switched) : Array F128 :=
-  let tabs := sws.map fun sw => (sw.gamma,eqTable sw.z,eqTable sw.rpp)
-  (Array.range (2 ^ l)).map fun y => tabs.foldl (fun acc (g,ez,er) =>
-    let v := ez[y]!
-    acc + g * sumF 128 fun u => if v.bit u then er[u]! else 0) 0
-
-def flatCap (cm : Committed) : ByteArray := cm.cap.foldl (· ++ ·) ByteArray.empty
+export FlockComplete (basisVals)
 
 /-- What the ring switch passes on: the vectors sent, the batched claim, and what it is about. -/
 abbrev Batched := Array (Array F128) × F128 × Array Switched
 
 /-- The proof both variants send of a repetition. -/
-def proofFrom (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (cm : Committed) (r : Reduced) (s : Batched)
+def proofFrom (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (cm : Commit) (r : Reduced) (s : Batched)
     (lg : LigeritoProof) : _root_.Flock.Proof :=
   { cap := cm.cap, params := pcsParams ms sch, zerocheck := r.zerocheck, lincheck := r.lincheck, ringSwitches := s.1,
     ligerito := lg }
@@ -39,23 +31,23 @@ structure Side (C E P : Type) where
   send : Sends
   root : Option ByteArray
   test : RankTest
-  opens : F128 → Committed → Array F128 → Array F128 → OM C (LigeritoProof × E)
+  opens : F128 → Commit → Array F128 → Array F128 → OM C (LigeritoProof × E)
   ends : _root_.Flock.Proof → E → PM C P
 
 variable {C E P : Type} (ch : Channel C) (st : Setup) (sch : _root_.Flock.Schedule)
 
 /-- The phases before the opening. -/
-def phases (side : Side C E P) (cap : ByteArray) (tr : Table) (prior : Array (List F128)) (extras : Array Claim) :
+def phases (side : Side C E P) (cap : ByteArray) (tr : Trace) (prior : Array (List F128)) (extras : Array Claim) :
     PM C (Reduced × Batched) := do
   let r ← reduce ch side.send (maskedReducing st) side.root cap tr
   let s ← switchPhase ch side.send (maskedReducing st) side.test prior tr r extras
   return (r,s)
 
 /-- **One repetition of the prover**, on the trace `tr`, its packed table g committed as cm. -/
-def repetition (side : Side C E P) (tr : Table) (g : Array F128) (cm : Committed) (prior : Array (List F128))
+def repetition (side : Side C E P) (tr : Trace) (g : Array F128) (cm : Commit) (prior : Array (List F128))
     (extras : Array Claim) : PM C P := do
-  let d ← phases ch st side (flatCap cm) tr prior extras
-  let l ← bare (side.opens d.2.2.1 cm g (basisOf (st.m - 7) d.2.2.2))
+  let d ← phases ch st side (flat cm.cap) tr prior extras
+  let l ← bare (side.opens d.2.2.1 cm g (basisVals d.2.2.2 (st.m - 7)))
   side.ends (proofFrom st.merkle sch cm d.1 d.2 l.1) l.2
 
 variable (salts : Array (Array ByteArray))
@@ -78,7 +70,7 @@ def constraintsOf (lay : PadLayout) (root dom : ByteArray) (rounds : Array Round
     ("ring switch c",r.1.cValue.addConst (Zk.claimCheck r.1.claims[1]! p.ringSwitches[1]!))] ++ lanes
 
 /-- Masked Flock proves that its pads satisfy the constraints. -/
-def closing (lay : PadLayout) (dom : ByteArray) (pads : Pads) (ic : Padded) (p : _root_.Flock.Proof)
+def closing (lay : PadLayout) (dom : ByteArray) (pads : PadsZk) (ic : InnerCommit) (p : _root_.Flock.Proof)
     (e : Level0Msgs × L0Rec) : PM C ZkProof := do
   let t ← get
   let cons ← liftM (constraintsOf st lay ic.root dom t.rounds p e.1 e.2)
@@ -87,7 +79,7 @@ def closing (lay : PadLayout) (dom : ByteArray) (pads : Pads) (ic : Padded) (p :
 
 /-- **Masked Flock**, with the pads `pads` committed as `ic`, its transcript
     started at `dom`. -/
-def maskedSide (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (pads : Pads) (ic : Padded) :
+def maskedSide (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (pads : PadsZk) (ic : InnerCommit) :
     Side C (Level0Msgs × L0Rec) ZkProof where
   send := behind mk.lay mk.h
   root := some ic.root
