@@ -90,22 +90,12 @@ macro "same_step" : tactic => `(tactic| with_reducible first
   | refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
 
 section Arguments
-variable {α : Type} (a b c d e : α)
-@[simp] theorem get_one : (#v[a]).get 0 = a := rfl
-@[simp] theorem get_two_first : (#v[a,b]).get 0 = a := rfl
-@[simp] theorem get_two_second : (#v[a,b]).get 1 = b := rfl
-@[simp] theorem get_three_first : (#v[a,b,c]).get 0 = a := rfl
-@[simp] theorem get_three_second : (#v[a,b,c]).get 1 = b := rfl
-@[simp] theorem get_three_third : (#v[a,b,c]).get 2 = c := rfl
-@[simp] theorem get_four_first : (#v[a,b,c,d]).get 0 = a := rfl
-@[simp] theorem get_four_second : (#v[a,b,c,d]).get 1 = b := rfl
-@[simp] theorem get_four_third : (#v[a,b,c,d]).get 2 = c := rfl
-@[simp] theorem get_four_fourth : (#v[a,b,c,d]).get 3 = d := rfl
-@[simp] theorem get_five_first : (#v[a,b,c,d,e]).get 0 = a := rfl
-@[simp] theorem get_five_second : (#v[a,b,c,d,e]).get 1 = b := rfl
-@[simp] theorem get_five_third : (#v[a,b,c,d,e]).get 2 = c := rfl
-@[simp] theorem get_five_fourth : (#v[a,b,c,d,e]).get 3 = d := rfl
-@[simp] theorem get_five_fifth : (#v[a,b,c,d,e]).get 4 = e := rfl
+/-- An argument read off a literal vector: its place's value, then the list's. -/
+theorem get_literal {α : Type} {n : Nat} (l : List α) (h : l.toArray.size = n) (i : Fin n) :
+    (Vector.mk l.toArray h).get i = l[i.val]'(by have := i.isLt; simp at h; omega) := rfl
+theorem get_one {α : Type} (a : α) : (#v[a]).get 0 = a := rfl
+theorem val_three {n : Nat} : (3 : Fin (n+4)).val = 3 := rfl
+theorem val_four {n : Nat} : (4 : Fin (n+5)).val = 4 := rfl
 end Arguments
 
 /-- A local computation: Core's dataflow over named steps. Every computation
@@ -234,9 +224,7 @@ theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w tes
     next loop or subgraph. The arguments are the wires' values. -/
 macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| simp only [Flow.eval_bind,Flow.eval_ret,Step.const,Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.quinary,
-    Function.comp_def,bound,Val.as_mk,get_one,get_two_first,get_two_second,get_three_first,get_three_second,
-    get_three_third,get_four_first,get_four_second,get_four_third,get_four_fourth,
-    get_five_first,get_five_second,get_five_third,get_five_fourth,get_five_fifth,reduceCtorEq,↓reduceIte,
-    bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
+    Function.comp_def,bound,Val.as_mk,get_literal,Fin.val_zero,Fin.val_one,Fin.val_two,val_three,
+    val_four,List.getElem_cons_zero,List.getElem_cons_succ,reduceCtorEq,↓reduceIte,bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
 
 end Verity.Local
