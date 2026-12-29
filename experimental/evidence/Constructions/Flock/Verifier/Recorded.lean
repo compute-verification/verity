@@ -179,20 +179,33 @@ theorem queries_count (ms : MerkleScheme) (lv : Level) (cap : Array ByteArray) (
   cases h
   exact drawn_count _ _ _ d drawn
 
-theorem records_word (ext : Nat) : Records s (finalWord p ext) 0 [] := by
-  unfold finalWord
-  refine records_get ?_
-  have word : ∀ s, Records s (forIn (m := LM) p.finalProof.yr PUnit.unit fun w _ => do
-      lift (absorbF w)
-      pure (ForInStep.yield PUnit.unit)) 0 [] := fun s => by
-    rw [forIn_places (m := LM) _ _ _ (fun w _ => lift (absorbF w)) fun _ _ => (map_eq_pure_bind ..).symm]
-    exact records_quiet _ (fun _ _ _ => records_lift _) _ _
+def messagesRead (p : LigeritoProof) (st : LState) : V Unit :=
+  if st.msg != p.messages.size then throw "ligerito: leftover sumcheck messages" else pure ()
+
+def wordSize (ext : Nat) (p : LigeritoProof) : V Unit :=
+  if p.finalProof.yr.size != 2 ^ (ext + 1) then throw "ligerito: |yr|" else pure ()
+
+theorem finalWord_eq (p : LigeritoProof) (ext : Nat) : finalWord p ext = (do
+    let st ← get
+    demand (messagesRead p st)
+    demand (wordSize ext p)
+    steps (fun i _ => lift (absorbF p.finalProof.yr[i]!)) (2 ^ (ext + 1)) ()) := by
+  unfold finalWord messagesRead wordSize
+  refine bind_congr fun st => ?_
   dsimp only
   split
-  · exact records_refused _ _
+  · rfl
   · split
-    · exact records_refused _ _
-    · exact quiet (word _) fun _ _ => records_pure _
+    · rfl
+    · rename_i size
+      have size : p.finalProof.yr.size = 2 ^ (ext + 1) := by simpa using size
+      rw [forIn_places (m := LM) _ _ _ (fun w _ => lift (absorbF w)) fun _ _ => (map_eq_pure_bind ..).symm,size]
+      exact bind_pure _
+
+theorem records_word (ext : Nat) : Records s (finalWord p ext) 0 [] := by
+  rw [finalWord_eq]
+  records
+  exact records_quiet _ (fun _ _ _ => records_lift _) _ _
 
 /-- The samples a level above 0 records: two of its own, unless it is the last. -/
 def sampleCount (sch : _root_.Flock.Schedule) (i : Nat) : Nat := if i + 1 < sch.levels.size - 1 then 2 else 0
