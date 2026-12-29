@@ -106,3 +106,49 @@ theorem zerocheckRounds_succ [Add E] [Mul E] [OfNat E 1] [Inv E]
   Fin.foldl_succ ..
 
 end Constructions.FlockTyped
+
+/-! ## The zerocheck phase
+
+The tables are A·z, B·z and z, as numbers, on the table's addresses s + 64·j, s the skip index. The outer point is the
+seven fixed coordinates, then the drawn ones; the rounds bind the top bit of j first, so the claims' points are the
+outer point and the round coins reversed. The check's last equation, claim = a·b, is a product of two sent numbers. -/
+namespace Constructions.FlockTyped
+
+/-- The skip domain's data over E: the 64 nodes beside the 64 skip points, and the two rows the skip round reads at
+the coin z, `vanishing z` on a·b + c and `other z` on c. Its facts are `SkipFacts`. -/
+structure SkipDomain (E : Type) where
+  (nodes : Fin 64 → E)
+  (vanishing other : E → Fin 64 → E)
+
+section phase
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
+
+/-- Bits as numbers. -/
+def ones (x : Nat → Bool) : Nat → E := fun a => if x a then 1 else 0
+
+/-- A row of 64 coins against 64 sent numbers. -/
+def rowDot {A : Type} [Add A] [HMul A E A] [Zero A] (u : Fin 64 → E) (v : Fin 64 → A) : A :=
+  dot v fun s => if h : s < 64 then u ⟨s, h⟩ else 0
+
+/-- **The zerocheck phase.** Its useful value is A·z and B·z at (z, ρ) and z at (z, outer); its response is the skip
+round's two rows, the rounds' messages, and a and b. -/
+def zerocheck (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (S : Constraints) (z : Table S)
+    (c : ZerocheckCoins E S) : Evaluations E E S × ZerocheckResponse E S :=
+  let x := outerPoint pinned c.outer
+  let t := zerocheckTables lagrange skip.nodes x c.z c.ρ (ones (bit (S := S) fun o => apply S.A (z o)))
+    (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
+  (⟨c.z, fun i => c.ρ i.rev, fun i => x i.rev, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩,
+    ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩)
+
+/-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b. The
+same steps as `zerocheckCheck`, whose last equation needs a product of sent numbers. -/
+def checkZerocheck (skip : SkipDomain E) (pinned : Fin 7 → E) {A : Type} [Sent E A] (S : Constraints)
+    (m : ZerocheckResponse A S) (c : ZerocheckCoins E S) : Evaluations E A S × Product A :=
+  letI : Zero A := ⟨Sent.zero E⟩
+  let x := outerPoint pinned c.outer
+  let claim := zerocheckRounds x (skipRound rowDot (skip.vanishing c.z) (skip.other c.z) m.rowAB m.rowC) m.rounds c.ρ
+  (⟨c.z, fun i => c.ρ i.rev, fun i => x i.rev, m.a, m.b, rowDot (skip.other c.z) m.rowC⟩, ⟨claim, m.a, m.b⟩)
+
+end phase
+
+end Constructions.FlockTyped

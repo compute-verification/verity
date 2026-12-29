@@ -18,7 +18,7 @@ numbers A over the coins E. `session` and `equations` compose them; `flock` deci
 | phase | the prover sends | the verifier's coins | the equations | the claim after | error term |
 |---|---|---|---|---|---|
 | link | the root | two link points | none | two claims per region | `link` |
-| zerocheck | rows ab and c; m−6 quadratics; a, b | outer point (m−13), z, one per round | claim = a·b | `Evaluations` a, b, c | `zerocheck` |
+| zerocheck | rows ab and c; m−6 quadratics; a, b | outer point (m−13), z, one per round | the product claim = a·b | `Evaluations` a, b, c | `zerocheck` |
 | lincheck | kLog−6 quadratics; a row of 64 | α, β, one per round, a last | the folded circuit's | one `Claim` | `lincheck` |
 | ring switch | 128 slices a claim | seven a claim; one a claim to batch | one a claim | `Batched` Σ f·b = T | `ringSwitch` |
 | opening | per level: quadratics, a root, samples; the word | per level: folding, samples, queries | on the openings, and the paths | none | `opening` |
@@ -27,7 +27,10 @@ The phases' two sumchecks run on tables (`Lincheck.lean`, `Zerocheck.lean`): `li
 are the honest computations, `check`, `update`, `zerocheckRound` and `zerocheckCheck` the verifier's. `Sumcheck.lean`
 is their loop as one graph of Core's (`round`, `sumcheck`), `Masked.lean` the same loop behind pads, and `Loop.lean`
 its run against any prover; their laws are under `security/Proofs/Constructions/FlockTyped/`. The lincheck phase is
-defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`).
+defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`); so is the zerocheck phase (`zerocheck`, `checkZerocheck`, on the
+skip domain's data `SkipDomain` and the seven fixed coordinates), whose law `ZerocheckCorrect` is proved
+(`zerocheck_phase_correct`). Its one equation is a `Product` of two sent numbers, which masked Flock hands to the inner
+proof.
 
 zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every
 coin, so the opening's check is owed until then (`checkRepetition`).
