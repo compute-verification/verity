@@ -22,7 +22,8 @@ fields of `Scheme`, and no law is assumed of any.
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the first: the declaration (the roots of the fixed operands), the primitives, the prover.
+* Before the first: the declaration (the roots of the fixed operands), the graph's input; the primitives
+  (`Scheme`), a Lean parameter no message carries; the prover.
 * Before the second: the salt, which the check computes from the first challenge and the declaration,
   and the ticket: the calls, their roots, the tiles, their tickets (`ticket_fixed`: any prover, no
   assumption). So the wrong tiles are fixed too (`OpenedTile`, `wrong`).
