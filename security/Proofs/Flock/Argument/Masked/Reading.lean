@@ -186,8 +186,8 @@ theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Set
   rw [hy] at hz
   have hcard := card_leafPos_eq Claims.ZKMal.Masked.PE y.table t hz rfl
     (CoinsZK.mk (fun _ => default) (fun _ => default) c)
-  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk _ (witZk y.table t) (fun _ hw => valid_witZk hS hw) hL
-    (H.publicRegions y.table hwf hS) hT1 w0
+  have := shvzk_of_reading_at hC (readingZk s t y.table) t windowZk _ (witZk y.table t)
+    (fun _ hw => valid_witZk hS hw) hL (H.publicRegions y.table hwf hS) hT1 w0
   rw [hcard] at this
   exact this
 

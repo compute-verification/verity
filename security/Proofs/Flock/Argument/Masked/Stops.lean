@@ -166,7 +166,8 @@ theorem honRun_eq_runZ (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claim
 rounds, of the honest one at every `n`. -/
 theorem prefixZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) :
-    (n ≤ (answerCounts s).length → (cutZ s t z c w cell (answerCounts s).length).2[n]? = (cutZ s t z c w cell n).2[n]?) ∧
+    (n ≤ (answerCounts s).length →
+      (cutZ s t z c w cell (answerCounts s).length).2[n]? = (cutZ s t z c w cell n).2[n]?) ∧
       (honRun s t c w cell).2[n]? = (runZ s t c w cell n).2[n]? := by
   refine ⟨fun hnN => ?_, ?_⟩
   · have hA := sessionCut_cut_agree (liveCoin s c.2) hnN s.spec (FlockDeploy.tabsOf #[t])
@@ -281,10 +282,12 @@ theorem repStart_room (hc : CtxZ s t) :
 /-- The reading's session throws where Core's coins before round `i` show a throw, having sent no body `i`. -/
 theorem cut_stop (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {i : ℕ} (hT : ThrownZ s t c.2 i) :
-    (cutZ s t z c w cell (answerCounts s).length).2[i]? = none ∧ (cutZ s t z c w cell (answerCounts s).length).1.toOption = none := by
+    (cutZ s t z c w cell (answerCounts s).length).2[i]? = none ∧
+      (cutZ s t z c w cell (answerCounts s).length).1.toOption = none := by
   obtain ⟨htab, -, -, -, -, -, -, -⟩ := ctx_facts hc
   have hspec : s.spec.tables.size = (#[t] : Array _root_.Flock.Stmt).size := by simpa using htab
-  have hsts := one_table (fun _ t => FlockSoundness.Refine.StmtWF t ∧ ∀ r ∈ t.c.ranges.toList, FlockComplete.JsonRT.SlotOk t.c r)
+  have hsts := one_table (fun _ t => FlockSoundness.Refine.StmtWF t ∧
+    ∀ r ∈ t.c.ranges.toList, FlockComplete.JsonRT.SlotOk t.c r)
     ⟨hc.wf.1, slots_ctx hc⟩
   have hroom := repStart_room hc
   unfold cutZ

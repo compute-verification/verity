@@ -145,13 +145,13 @@ theorem decodesZ (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.cou
     unfold nX
     rw [DecodeZL.extraClaims_length, DecodeZL.extraClaims_length]
   -- one repetition: its stream, its proof, and its run, on the proof's messages and on the decoded tape
-  have rep (r : Fin 2) {b : ByteArray} (hv : _root_.Flock.Zk.verifyRep s.spec (Setup.ofCircuit y.x.st) y.sch y.tPad sess 0
-      r.val b = .ok c) : ∃ st zp p, sess.streams.find? (·.name == s!"{s.spec.tables[0]!}/rep{r.val}") = some st ∧
+  have rep (r : Fin 2) {b : ByteArray} (hv : _root_.Flock.Zk.verifyRep s.spec (Setup.ofCircuit y.x.st) y.sch y.tPad sess
+      0 r.val b = .ok c) : ∃ st zp p, sess.streams.find? (·.name == s!"{s.spec.tables[0]!}/rep{r.val}") = some st ∧
         _root_.Flock.Zk.decode (shapeZKn (Setup.ofCircuit y.x.st) y.sch (nX y.table)) b = .ok zp ∧
         FlockSoundness.Game.Plays fOf (repZCAt execArith hs512 y.table o.pts r)
           (repMsgsZ (Setup.ofCircuit y.x.st) y.sch (2 + nX y.table) y.tPad zp) (st.rounds.toList.map (·.coins)) p ∧
-        PlaysCoin.RepRun (repZCAt execArith hs512 y.table o.pts r) (repShapeZ 𝔽 FlockLevel3.GF256 Dig y.table (nX y.table))
-          (decM y) st.rounds.toList [] p := by
+        PlaysCoin.RepRun (repZCAt execArith hs512 y.table o.pts r)
+          (repShapeZ 𝔽 FlockLevel3.GF256 Dig y.table (nX y.table)) (decM y) st.rounds.toList [] p := by
     obtain ⟨st, ex, zp, tr, hf, hex, hd, -, hrt, hrun, hk, -, -⟩ := zk_verifyRep_ok _ _ _ _ _ _ _ _ _ hv
     obtain ⟨hlen, hcr⟩ := hExt ex hex
     have hm : st ∈ sess.streams.toList := Array.mem_toList_iff.2 (Array.mem_of_find?_eq_some hf)

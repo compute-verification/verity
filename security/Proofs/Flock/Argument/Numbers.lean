@@ -164,7 +164,8 @@ def At25 (t : _root_.Flock.Stmt) : Prop := t.m = 25 ∧ t.c.kLog ≤ 27 ∧ t.re
 
 instance (t : _root_.Flock.Stmt) : Decidable (At25 t) := inferInstanceAs (Decidable (_ ∧ _))
 
-variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ} {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
+variable {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {m k0 : ℕ}
+  {l₀ l₁ : Accounting.Level} {rest : List Accounting.Level} {ext : ℕ}
 
 /-- The setting's table is at `m = 25` with its shape in range, when its statement is. -/
 theorem Scope.at25 (sc : Scope s t sch m k0 l₀ l₁ rest ext) (h : At25 t) :

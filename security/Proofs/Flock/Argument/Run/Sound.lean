@@ -52,8 +52,8 @@ abbrev RerunKnowledge {s : Setting} {Prover : Type*} {T W : Type} (run : Message
   RerunKnowledgeWithin run accepted R reruns fun P first bounded => bounded (error P first)
 
 open Classical in
-/-- Knowledge soundness is soundness at a statement no witness satisfies: any prover's run is accepted with probability at
-most what bounds the extractor's failure. -/
+/-- Knowledge soundness is soundness at a statement no witness satisfies: any prover's run is accepted with probability
+at most what bounds the extractor's failure. -/
 theorem RerunKnowledgeWithin.sound {s : Setting} {Prover : Type*} {T W : Type} {run : Message → Prover → Live s → T}
     {accepted : T → Prop} {R : W → Prop} {reruns : ℕ} {within : (Message → Prover) → Message → (ℝ → Prop) → Prop}
     (know : RerunKnowledgeWithin run accepted R reruns within) (hno : ¬∃ w, R w) (P : Prover) (first : Message) :

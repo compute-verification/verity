@@ -234,7 +234,8 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
 the statement, at every nonce, masked tape and first message of its turn's length. -/
 theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hV : ServedZk s) {t : _root_.Flock.Stmt} (hc : CtxZ s t)
-    {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
+    {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × TapeZk) {first : Message}
+    (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
     (hω : ¬ RefusedZk s t ω) :
     acceptsWith Verity.Flock.Masked.ops s (honestReplyZk sha512 s t w ρ) first ω := by
   have hw' := hc.traced_maskW hw ρ.2.mask
@@ -327,7 +328,8 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
 /-- Outside `RefusedZk`, Core's run against the honest masked prover, which refuses an outer coin `1`, is accepted. -/
 theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hV : ServedZk s) {t : _root_.Flock.Stmt} (hc : CtxZ s t)
-    {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
+    {w : Claims.Flock.Wit} (hw : Traced t w) (ρ : ByteArray × TapeZk) {first : Message}
+    (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
     (hω : ¬ RefusedZk s t ω) :
     acceptsWith Verity.Flock.Masked.ops s (honestReplyZkR sha512 s t w ρ) first ω := by
   obtain ⟨hp, hm⟩ := hc.points

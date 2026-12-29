@@ -42,11 +42,8 @@ LISTS = "two lists of names, a type each"
 SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
 OPEN = "one lemma can give both: open"
 NEAR = {
+    "FlockArgument.Masked.matrices_ctx FlockArgument.matrices_of": OPEN,
     "FlockArgument.sound_of_setting_play FlockArgument.sound_of_setting_play_25": PINNED,
-    "FlockArgument.Masked.shvzk_of_masked_fitted_key_play FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
-    "FlockArgument.Masked.srcZk_hiSalt FlockArgument.Masked.srcZk_y1": OPEN,
-    "FlockArgument.Masked.lanePads_readZ FlockArgument.Masked.lanes_cellZ": OPEN,
-    "FlockArgument.exactLincheckRoundsZK FlockArgument.exactResidualRoundsZK": OPEN,
     "Verity.Constructions.Poub.InGraph.credited_graph Verity.Constructions.Poub.InGraph.sampling_graph":
         "two bounds at one run, each under the premises of that run",
     "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval": GRAPHS,

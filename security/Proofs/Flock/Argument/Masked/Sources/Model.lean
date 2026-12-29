@@ -233,7 +233,8 @@ variable (r : Fin 2)
 
 /-- The source's pads leaves are the model's cut's, by tree position. -/
 theorem srcZk_padLeaf :
-    ((srcZk s t z c w cell 0).rep r.val).padLeaf = padLeafC z.table t (czZk s t z.table c) (cutZk s t z c w cell) r := by
+    ((srcZk s t z c w cell 0).rep r.val).padLeaf =
+      padLeafC z.table t (czZk s t z.table c) (cutZk s t z c w cell) r := by
   refine (srcZk_rep z c w cell r (·.padLeaf) fun _ _ _ _ _ _ => rfl).trans ?_
   simp only [repSrcC]
 

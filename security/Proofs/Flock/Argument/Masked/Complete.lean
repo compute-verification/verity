@@ -171,7 +171,8 @@ abbrev rhoOff (s : Setting) (t : _root_.Flock.Stmt) : ℕ := ligOff s t fun sch 
 abbrev betaOff (s : Setting) (t : _root_.Flock.Stmt) : ℕ :=
   ligOff s t fun sch => sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2
 
-/-- Repetition `q`'s zerocheck outer coins, the elements `i < m − 13` of its second round, hold a `1` in the answers `A`. -/
+/-- Repetition `q`'s zerocheck outer coins, the elements `i < m − 13` of its second round, hold a `1` in the answers
+`A`. -/
 def OuterIn (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (q : ℕ) : Prop :=
   ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ FlockComplete.coinOf (A (repAt s q + 1)) i = 1
 
@@ -438,7 +439,8 @@ theorem CtxZ.guards (hc : CtxZ s t) : CountsFit s ∧ RankReads s t := by
     simp only [planZk, replayCoins_toList, List.length_append, List.length_cons, List.length_replicate, List.length_nil,
       Array.length_toList]
     omega
-  refine ⟨?_, ⟨(masked_setupHidden hc.plain hc.one hc.setup).2.2, S.m, FlockComplete.MaskRank.hmOut_parseCommit_mask S.parse⟩, ?_, ?_, fun q hq => ⟨?_, ?_, ?_⟩⟩
+  refine ⟨?_, ⟨(masked_setupHidden hc.plain hc.one hc.setup).2.2, S.m,
+    FlockComplete.MaskRank.hmOut_parseCommit_mask S.parse⟩, ?_, ?_, fun q hq => ⟨?_, ?_, ?_⟩⟩
   · intro c hc'
     rw [answerCounts_eq, List.mem_cons, List.mem_append, or_self, hp] at hc'
     simp only [planZk, replayCoins_toList, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil,

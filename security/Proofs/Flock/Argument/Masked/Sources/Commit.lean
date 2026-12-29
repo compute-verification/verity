@@ -31,8 +31,8 @@ theorem srcZk_leaf0 :
   generalize oZk s t z c w cell = o
   cases o <;> rfl
 
-/-- The model's leaf at a position of a tree, admitted or not, is the executable's leaf of the model's column there, under
-the cell's salt there: of level 0's tree and of each repetition's pads tree. -/
+/-- The model's leaf at a position of a tree, admitted or not, is the executable's leaf of the model's column there,
+under the cell's salt there: of level 0's tree and of each repetition's pads tree. -/
 theorem cutZk_leaf :
     (∀ {q : ℕ} (hq : q < (tabZk z.table t).z.nS + (tabZk z.table t).z.nU),
       leafAtC z.table t (czZk s t z.table c) (cutZk s t z c w cell) q = (tabCZ s t z c).exeLeaf (witZk z.table t w)
@@ -44,9 +44,11 @@ theorem cutZk_leaf :
   have h := Claims.ZKMal.viewPre_viewExe (tabCZ s t z c) (witZk z.table t w) (readZ z cell).1 (readZ z cell).2.1
     (readZ z cell).2.2
   let leaf := fun p => (tabCZ s t z c).exeLeaf (witZk z.table t w) (readZ z cell).1 p ((readZ z cell).2.1 p)
-  have h0 : (cutZk s t z c w cell).leaves0 = ((tabCZ s t z c).preWith (witZk z.table t w) (readZ z cell).1 leaf).leaves0 :=
+  have h0 : (cutZk s t z c w cell).leaves0 =
+      ((tabCZ s t z c).preWith (witZk z.table t w) (readZ z cell).1 leaf).leaves0 :=
     (congrArg (·.leaves0) hcut).trans (congrArg (·.leaves0) h)
-  have hP : (cutZk s t z c w cell).leavesP = ((tabCZ s t z c).preWith (witZk z.table t w) (readZ z cell).1 leaf).leavesP :=
+  have hP : (cutZk s t z c w cell).leavesP =
+      ((tabCZ s t z c).preWith (witZk z.table t w) (readZ z cell).1 leaf).leavesP :=
     (congrArg (·.leavesP) hcut).trans (congrArg (·.leavesP) h)
   simp only [ZkView.Coined.preWith] at h0 hP
   have e (cut : ((tabZk z.table t).T (czZk s t z.table c)).tab.Cut) (r : Fin 2) : padLeafC z.table t _ cut r =

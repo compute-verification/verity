@@ -219,7 +219,8 @@ theorem ligHypZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (
           ((maskTape cell).lanePad 0) hpad (hpad' r)
       salt := fun hlt _ i hi1 hi2 q hq => by
         have hat := Claims.ZKMal.Masked.hiAt_sch z hi1 hi2 hq
-        rw [(srcZk_restarted z c w cell (restartZ_of hc z c hn r hlt)).2, Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat,
+        rw [(srcZk_restarted z c w cell (restartZ_of hc z c hn r hlt)).2,
+          Claims.ZKMal.Masked.LigPf.blobSalt_saltBlob hat,
           saltHi_readZ z c cell r hat, stZ_setup, show (_root_.Flock.Setup.ofCircuit t).merkle = _ from merkleZ hc]
         exact fitBytes_fit192 _ }
 

@@ -25,8 +25,8 @@ theorem session_run (H : Hash.Msg → Hash.Msg) {spec : SessionSpec} {tb : Strin
       (ptsOf spec (coinOf (Claims.coinSeq r 0).bytes)) e q (ic q))
     {P : ℕ → Zk.ZkProof × Transcript} {L : ℕ → Array Hash.Msg}
     (h0 : L 0 = #[linkBody [flat cm.cap] [ByteArray.empty]])
-    (h : ∀ q < 2, (repT H r st (traceOf st w.hid.toArray 0) tape 0 (spec.domain spec.tables[0]! q).toUTF8 v cm e q (ic q)
-      (if q = 1 then MaskRank.roundPoints st.m st.c.kLog (P 0).2.rounds else #[]) (maskWordsOf st)).go (L q) =
+    (h : ∀ q < 2, (repT H r st (traceOf st w.hid.toArray 0) tape 0 (spec.domain spec.tables[0]! q).toUTF8 v cm e q
+      (ic q) (if q = 1 then MaskRank.roundPoints st.m st.c.kLog (P 0).2.rounds else #[]) (maskWordsOf st)).go (L q) =
         (.ok (P q), L (q + 1))) :
     ∃ rec, sessionSZk H (fun j => (Claims.coinSeq r j).bytes) spec #[st] w tape =
       (.ok (rec, #[ZkView.encZk (shapeZk (Setup.ofCircuit st) v.1 e.size) (P 0).1,
