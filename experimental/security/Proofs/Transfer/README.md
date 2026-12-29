@@ -31,8 +31,12 @@ flowchart TD
   G --> A
   Gx["Gate lower bound at each task input"] --> A2["Count actual gates that become constant"]
   R --> A2
-  D2["Task input distribution"] --> A2
-  A2 --> E
+  A2 --> A3["Identify the gates receiving a zero task bit"]
+  A3 --> A4["Cover inputs with several comparisons"]
+  A4 --> J
+  A2 --> A5["Count exposed task bits"]
+  D2["Task input distribution"] --> A5
+  A5 --> E
   M --> B["Remove checked sources"]
   S --> B
   M --> L["Split joint computation"]
@@ -184,6 +188,19 @@ The same [local tests](../Examples/Transfer/LongTests.lean) can make distinct sl
 
 **Example.** For the ordinary products [above](#a-finite-experiment), [apply only the per-input gate bound](../Examples/Transfer/FixedProducts.lean) with $\alpha=\delta=2^{-65}$, $d=194$ and $\lambda=3$. The same mask source suffices. Tolerating $2^{24}-1$ errors gives $L=541{,}050{,}577{,}408$ and at most 27,726,322,370 external inputs. [`positive_inputs`](../Examples/Transfer/SampledExample.lean) reaches the same joint bound with 1,048,576 samples, a quarter of the small-block guarantee.
 
+### Arbitrary task inputs
+
+Can we drop step 3? Yes, if we allow several comparison circuits and count how many we need. Keep steps 1 and 2. On each task input where the prover passes more often than $\alpha$, at most $s$ of its $G$ NANDs **receive a zero directly from a task input**. Each such gate is constant one as the challenge varies.
+
+* **Zero incoming bits.** [Those positions determine every computed gate](Blocked.lean) at each challenge. Elsewhere every direct task input is one. A comparison can return those computed values as literals and forward raw inputs unchanged. If the private task has success at most $\delta$ for such a comparison, joint success is at most $\alpha+\delta\sum_{i=0}^{s}\binom{G}{i}$. We pay for guessing the positions only in the second term.
+* **More incoming bits.** [Guess $k$ gates that receive no zero task bit](Tradeoff.lean), with $k\le G-s$. [Replace their direct task inputs by ones](Constants.lean). A single block then reproduces the trace on those inputs with $G$ gates and at most $2(G-k)$ incoming bits. Every good input has at least $\binom{G-s}{k}$ valid guesses. For task success at most $\delta$ at this larger budget, joint success is at most
+  $$
+  \alpha+\delta\,\frac{\binom{G}{k}}{\binom{G-s}{k}}.
+  $$
+  For example, leave $d$ of the guaranteed $G-s$ gates unspecified, with $G-s\le t d$. The factor is at most $t^s$ for $t\ge1$, at a cost of $2(s+d)$ incoming bits.
+
+The comparison never learns which guess worked. The bound counts successes across guesses. Even a single gate position can convey $\log_2 G$ bits, which matters in the next example.
+
 ### Why the task distribution matters
 
 [An example with a single zero](../Examples/Transfer/OneCold.lean) separates three properties of the declaration from a claim about the actual computation. Let $x$ be uniform on $m$ positions. The input wires are $u_i=[i\ne x]$. The private task asks for $m$ pairs of bits, with $(1,1)$ at position $x$ and nowhere else.
@@ -217,6 +234,29 @@ This is an example about a particular task and the NAND model. A controlled comp
 - [For masked products on a graph](../Examples/Transfer/EdgeInputs.lean), choose the effective masks independently. For $v$ operands and $N$ products the comparison reconstructs the original challenges and the whole trace with at most $v+N+s$ gates and $3v+2s$ incoming bits. Allow $N+s$ gates and $v+2s$ inputs in one block. No term depends on the length of the private answer.
 
 For the independent ANDs, joint success above $1/256$ would retain at least $m-875$ pairs, leaving at most $1{,}750$ spare gates. The input bound of $3{,}500$ would allow success at only $3{,}503$ positions at each fixed challenge.
+
+### What extra gates buy
+
+Let $s$ now count gates **above the honest $2m$**, so the cap is $2m+s$. [For AND, Lean bounds the best joint success probability on this task](../Examples/Transfer/InputScaling.lean) for $0\le s\le m$ and $m>0$.
+
+$$\frac{s}{m}\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ \min\left(1,\frac{2s+243}{m}\right).$$
+
+The lower bound spends one extra NAND to negate each of the first $s$ task bits and returns that result twice in the corresponding row. The honest products are always correct. At zero slack the upper bound is $243/m$, which improves the preceding $1/256$ bound for $m>62{,}208$.
+
+**Why there is no logarithmic factor.** Let $p$ be the largest conditional probability of passing at any one position $x$. If $p>0$, choose $d$ with $(31/32)^{d+1}<p\le(31/32)^d$. Use the probes at that single $x$. This puts at most $2s+20d$ positions in a [common set](Literals.lean) chosen independently of the challenge. On the other positions, for each challenge the computed gates are identical throughout agreement. Only direct outputs can distinguish positions, contributing at most $3/m$. Each position in the common set contributes at most $p/m$. Now use $dp\le12$.
+
+There is a modeling lesson here. Complementing one input and the output turns implication into AND. Gate costs, access to the two polarities of a wire and the choice of which value is checked matter in this model. The result alone gives no separation for real hardware.
+
+### What if we check fewer products?
+
+Keep the independent ANDs, private task and cap of $2m$ NANDs. The prover fixes its entire report before sampling. Let $p$ be the probability that a particular position is **omitted**, the same for every position. [The best joint success probability satisfies](../Examples/Transfer/ProductCoverage.lean)
+
+$$\frac34p\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ p+\frac{243}{m}.$$
+
+* [One fixed circuit](../Examples/Transfer/HiddenProduct.lean) computes $a_i=\neg(r_i\land s_i)$, reports $b_i=\neg(a_i\land u_i)$ and privately returns $(a_i,b_i)$. The two bits are complements everywhere except possibly at $x$. With probability $3/4$, $a_x=1$. This solves the task and makes $x$ the only incorrect product. Checking even the entire first layer would leave this strategy unchanged.
+* Conversely, a completely correct report contributes at most $243/m$ by the full check. Otherwise pick one incorrect position before sampling. Acceptance requires omitting it. This upper bound allows the choice of private output wires to depend on the sample.
+
+For $k$ uniform checks, $p=(1-1/m)^k$ with replacement and $p=1-k/m$ without replacement. Even a checker that chooses positions using the challenge and correct answers has joint success at least $3/4-k/m$ against this strategy if fixing those $k$ answers guarantees acceptance. This includes adaptive queries along the honest path. A check of an aggregate over the whole report requires its own analysis.
 
 ## Two computations on the same inputs
 

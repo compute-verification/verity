@@ -26,18 +26,12 @@ theorem honest_product : (@X m) ⟶[BitOp.eval,fun _ => True,2*m] product := by
 
 abbrev budget (m s : Nat) : Cost := ⟨m+s+1,2*s+2,m+s,2*s⟩
 
-/-- No task-distribution assumption. The fixed challenge and all
-    products are literals in the comparison. -/
-theorem product_transfer {E : W m → Prop}
-    (coins : Uniform rs) (tail : den*31^(d+1) ≤ num*32^(d+1))
-    (room : C.computedGates.length ≤ 2*(m-5*d)+s)
-    (pin : Fin m → C.Gate)
-    (agree : ∀ w, E w → trace C feed X w ∘ pin = product w)
-    (large : num*(pairs (List.finRange m) rs).length <
-      den*hits (pairs (List.finRange m) rs) E) :
-    InformationalSimplicity (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
-      (FixedGates.data u) (budget m s) E (trace C feed X) := by
-  obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
+theorem independent_probes {E : W m → Prop} (coins : Uniform rs) (x : Fin m)
+    (high : 31^(d+1) * (rs.map (Prod.mk x)).length <
+      32^(d+1) * hits (rs.map (Prod.mk x)) (fun w => E w ∧ w.1 = x)) :
+    ∃ (l : List (Fin m)) (F : W m → Prop), l.Nodup ∧ m ≤ l.length + 5*d ∧
+      (∀ w, F w → E w ∧ w.1 = x) ∧
+      Probes X (fun w (j : {i // i ∈ l}) => product w j.val) F := by
   let good (w : W m) := E w ∧ w.1 = x
   let left (i : Fin m) := (i,false)
   let right (i : Fin m) := (i,true)
@@ -52,13 +46,28 @@ theorem product_transfer {E : W m → Prop}
     let f (r : R m) (i) := if i = v then !r i else r i
     have inv := coins.perm f (fun r => funext fun i => by by_cases e : i = v <;> simp [f,e])
     simpa [Function.comp_def,f,flip] using inv.map (Prod.mk x)
-  obtain ⟨l,F,uniq,stay,count,sub,tests⟩ := dense_products (T := product) (X := X)
+  obtain ⟨l,F,uniq,_,count,sub,tests⟩ := dense_products (T := product) (X := X)
     (d := d) Prod.snd flip permutation (by intros; simp [flip]) left right (by simp [left,right])
     (by simp [left,right]) (fun _ _ _ => rfl) dep
     (fun v => [v.1]) (Δ := 1) (by simp) (by rintro j v (rfl|rfl) <;> simp [left,right])
     _ (List.nodup_finRange m) high
-  have upper := uniq.length_le_of_subset stay
-  rw [List.length_finRange] at upper count
+  exact ⟨l,F,uniq,by simpa using count,sub,tests⟩
+
+/-- No task-distribution assumption. The fixed challenge and all
+    products are literals in the comparison. -/
+theorem product_transfer {E : W m → Prop}
+    (coins : Uniform rs) (tail : den*31^(d+1) ≤ num*32^(d+1))
+    (room : C.computedGates.length ≤ 2*(m-5*d)+s)
+    (pin : Fin m → C.Gate)
+    (agree : ∀ w, E w → trace C feed X w ∘ pin = product w)
+    (large : num*(pairs (List.finRange m) rs).length <
+      den*hits (pairs (List.finRange m) rs) E) :
+    InformationalSimplicity (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
+      (FixedGates.data u) (budget m s) E (trace C feed X) := by
+  obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
+  obtain ⟨l,F,uniq,count,sub,tests⟩ := independent_probes (E := E) coins x high
+  have upper := uniq.length_le_of_subset (show l ⊆ List.finRange m from fun _ _ => List.mem_finRange _)
+  rw [List.length_finRange] at upper
   let pick (j : {i // i ∈ l}) := pin j.val
   have checked : ∀ w, F w → trace C feed X w ∘ pick =
       fun i => product w i.val := fun w h =>

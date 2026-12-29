@@ -8,7 +8,7 @@ set_option autoImplicit false
 namespace Verity.Transfer
 open Verity SPOT InputComplexity
 
-private theorem choose_pos {n k : Nat} (le : k ≤ n) : 0 < choose n k := by
+theorem choose_pos {n k : Nat} (le : k ≤ n) : 0 < choose n k := by
   induction n generalizing k with
   | zero => have : k = 0 := by omega
             simp [this,choose]

@@ -19,6 +19,8 @@ import security.Proofs.Transfer.ProbedGroups
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
 import security.Proofs.Transfer.ProductInputs
+import security.Proofs.Transfer.Literals
+import security.Proofs.Transfer.Tradeoff
 import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.DenseProducts
 import security.Proofs.Transfer.MaskedReplay
@@ -52,6 +54,10 @@ linking it to the prover to establish a property of the actual computation.
 * `FixedGates.of_check` and `FixedGates.of_hardness` use a gate bound
   on the challenge problem at each task input and a distributional
   bound on those inputs. Both bound external inputs to the whole trace.
+* `FixedGates.determined` and `FixedGates.unblocked` use the same
+  hardness without a task distribution hypothesis. Different sets of
+  task inputs may need different comparisons. `zero_budget` and
+  `tradeoff` account for that choice in the security bound.
 * `Allocation.stable_inputs` counts the inputs to gates outside the
   reported outputs that stay fixed on probes. `Allocation.input_bound`
   uses them to reproduce the whole trace on agreement in one block.
