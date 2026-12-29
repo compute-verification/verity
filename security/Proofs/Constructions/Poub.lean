@@ -17,7 +17,9 @@ reads the deployed check (`P2Protocol.check`):
   (`pooled_count`, `exceeds_point`, `credited_point`, `relayed_credited_point`; at equal windows, `deployed_point_even`).
 * `layout_eq` (`RefinesDriver`): the order those counts are over is the deployed one. `decoded_of_evidence` (`Decode`):
   evidence read by the deployed decoder meets the premise that its lines are decoded, whatever its bytes.
-* For any prover in the message order of Core's `Rounds.poub`, not the deployed one (`Graph`, `ReceiptProver`): the bound on
+* An accepted run of Core's `Rounds.poub` is a case the deployed check accepts (`p2_accepted`, `Graph`), so it meets the
+  check's relation (`p2_relation`).
+* For any prover in that graph's message order, not the deployed one (`ReceiptProver`): the bound on
   receipts whose row does not carry the store's block (`sampling_graph_point`); at most 8,224 bytes are credited for each
   receipt that does (`credited_graph`); and the binding term of both, a pass's collision across continuations, bounded on
   `cr/sha-512` (`binding_graph`, `Binding`). `Lines`: the attester's log is decoded. `Numbers`: the pooled bound at concrete

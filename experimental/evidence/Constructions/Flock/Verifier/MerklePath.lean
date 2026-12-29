@@ -99,8 +99,6 @@ theorem path_eval {O : Type} (w first : Nat) (rest : Flow (Kind.type v) QueryWir
     (fun i s => by exact level_eval v ms _ s siblings _ rfl rfl hs)]
   obtain ⟨last,run⟩ := climb_steps ms (fun i => siblings[first+i]!) w 0 (leaf,position)
   rw [steps,run,ok_bind]
-  congr 1
-  funext i
-  cases i <;> rfl
+  exact congrArg _ (funext fun i => by cases i <;> rfl)
 
 end Verity.Flock.Argument.Verifier

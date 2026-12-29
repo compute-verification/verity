@@ -38,7 +38,7 @@ modules=(evidence.Constructions.Flows.{Flow,Carry,Runs,Talk,Loops,Frame} \
 evidence.Constructions.Flock.Verifier.{Held,Sumchecks,SumchecksEqual,Variant,Steps,\
 SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
 Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,OpeningEqual,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,InnerGraph,\
-LinkClaims,RingSwitchGraph,FramesGraph,Work,Totals,Surplus} \
+LinkClaims,RingSwitchGraph,FramesGraph,Work,Surplus} \
 evidence.Constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph,SessionCheck})
 for m in "${modules[@]}"; do rule "$m"; done
 oleans=("${modules[@]//.//}")

@@ -38,40 +38,16 @@ theorem next_eval {O : Type} (cap : LigeritoProof → Array ByteArray) (dim leve
   refine bind_congr fun s => ?_
   rw [advances_eval v (truth v) _ _ _ _ p (after_ s) _ (by exact hp) (by rfl)]
   refine bind_congr fun r => ?_
-  congr 1
-  funext i
-  cases i <;> rfl
+  exact congrArg _ (funext fun i => by cases i <;> rfl)
 end Next
 
 section Word
-def messagesRead (p : LigeritoProof) (st : LState) : V Unit :=
-  if st.msg != p.messages.size then throw "ligerito: leftover sumcheck messages" else pure ()
-
-def wordSize (ext : Nat) (p : LigeritoProof) : V Unit :=
-  if p.finalProof.yr.size != 2 ^ (ext + 1) then throw "ligerito: |yr|" else pure ()
 
 def wordFlow {O : Type} (ext : Nat) (rest : Flow (Kind.type v) OpeningWire O) : Flow (Kind.type v) OpeningWire O :=
   Flow.bind .unit (.binary "messages read" .proof .live .unit fun (p : v.Proof) (s : LState × Transcript) =>
     messagesRead (ligeritoOf v p) s.1) #v[.proof,.live] <|
   Flow.bind .unit (.unary "word size" .proof .unit fun (p : v.Proof) => wordSize ext (ligeritoOf v p)) #v[.proof] <|
   advances v "absorb word" (2 ^ (ext + 1)) (fun p i => lift (absorbF p.finalProof.yr[i]!)) rest
-
-theorem finalWord_eq (p : LigeritoProof) (ext : Nat) : finalWord p ext = (do
-    let st ← get
-    demand (messagesRead p st)
-    demand (wordSize ext p)
-    steps (fun i _ => lift (absorbF p.finalProof.yr[i]!)) (2 ^ (ext + 1)) ()) := by
-  unfold finalWord messagesRead wordSize
-  refine bind_congr fun st => ?_
-  dsimp only
-  split
-  · rfl
-  · split
-    · rfl
-    · rename_i size
-      have size : p.finalProof.yr.size = 2 ^ (ext + 1) := by simpa using size
-      rw [forIn_places (m := LM) _ _ _ (fun w _ => lift (absorbF w)) fun _ _ => (map_eq_pure_bind ..).symm,size]
-      exact bind_pure _
 
 theorem word_eval {O : Type} (ext : Nat) (rest : Flow (Kind.type v) OpeningWire O) (p : v.Proof) (s : LState × Transcript)
     (x : OpeningWire → Val (Kind.type v)) (hp : x .proof = ⟨.proof,p⟩) (hs : x .live = ⟨.live,s⟩) :
@@ -85,9 +61,7 @@ theorem word_eval {O : Type} (ext : Nat) (rest : Flow (Kind.type v) OpeningWire 
   refine bind_congr fun _ => bind_congr fun _ => ?_
   rw [advances_eval v (truth v) _ _ _ _ p s _ (by exact hp) (by exact hs)]
   refine bind_congr fun r => ?_
-  congr 1
-  funext i
-  cases i <;> rfl
+  exact congrArg _ (funext fun i => by cases i <;> rfl)
 end Word
 
 section Hidden

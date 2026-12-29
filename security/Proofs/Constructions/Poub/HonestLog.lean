@@ -87,14 +87,16 @@ private def case (runs : Array (Int × Int)) :
   let (key, sig) ← signed session (P2Close.closeRecord log.size chain)
   pure ({ p with trusted := #[key] }, c, ⟨log, ⟨key, log.size, chain, sig⟩⟩)
 
-/-- Whether the log holds no `StoreBreak`: no opened block has an accepted path at an index where the store has another. -/
+/-- Whether the log holds no `StoreBreak`: no opened block has an accepted path at an index where the store has another. Each
+block and path is checked once, however many openings show it. -/
 private def unbroken (c : P2Protocol.Commitment) (e : P2Protocol.Evidence) : Bool :=
   let held := (Array.range 8).map (storeOf (fun _ => .empty) store)
-  e.log.all fun l => match l.op with
-    | .openings _ line => ((P2Session.messageOf line "openings").map P2Session.openingsOf).all fun os => os.all fun o =>
-      (Array.range 4).all fun b => (Array.range 8).all fun j =>
-        o.blocks[b]! == held[j]! || !c.held.reg.checkPath j o.blocks[b]! o.paths[b]!
-    | _ => true
+  let shown := e.log.flatMap fun l => match l.op with
+    | .openings _ line => (((P2Session.messageOf line "openings").map P2Session.openingsOf).getD #[]).flatMap fun o =>
+      (Array.range 4).map fun b => (o.blocks[b]!, o.paths[b]!)
+    | _ => #[]
+  let distinct := shown.foldl (fun xs x => if xs.contains x then xs else xs.push x) #[]
+  distinct.all fun (block, path) => (Array.range 8).all fun j => block == held[j]! || !c.held.reg.checkPath j block path
 
 /-- What `verify` publishes of the case, in bytes read, if it accepts. -/
 private def credited (runs : Array (Int × Int)) : Except String Nat := do
