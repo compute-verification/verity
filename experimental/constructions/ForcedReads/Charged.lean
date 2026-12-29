@@ -6,7 +6,7 @@ import constructions.ForcedReads.Earlier
     value of `hashRun` of the run with `charged` in the pass. ONE execution. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 section

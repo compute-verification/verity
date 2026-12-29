@@ -9,7 +9,7 @@ import constructions.ForcedReads.Digests
     checks a pass with it. `Join` runs the devices of the passes as one strategy on Core's graph. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds Rounds.Execution Verity.PoUS
 
 /-! The device. -/

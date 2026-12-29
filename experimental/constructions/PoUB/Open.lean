@@ -3,7 +3,7 @@ import constructions.PoUB.Numbers
 /-! What is open, as a `Prop`, with the caller that needs it and what is proved toward it. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity
+open Verity Common
 
 /-- The share of a window's closing coins at which the digit sampler can miss w wrong receipts of U,
     as a numerator and a denominator: none when every receipt is opened and one is wrong, else
