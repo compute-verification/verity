@@ -240,7 +240,7 @@ theorem sampling_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Pr
     {Ch : SampleCoins 6 κ X → Closes} (hs : Stored c.held.reg blocks)
     (decoded : ∀ ω, Decoded (σ.evidence B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt)
     {δ : ℝ} (hδ : 0 ≤ δ) :
-    Pouw.pr (fun ω => (Accepted p c blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
+    Claims.Pr (fun ω => (Accepted p c blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
         ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω)) ∧
         (run p c blocks (σ.evidence B p c z seedOf coinMsg)).pooled δ ω <
           (run p c blocks (σ.evidence B p c z seedOf coinMsg)).incorrect ω) ≤
@@ -254,7 +254,7 @@ theorem credited_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Pr
     (z : Measurement) (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) {blocks : Nat → ByteArray}
     {Ch : SampleCoins 6 κ X → Closes} (hs : Stored c.held.reg blocks)
     (decoded : ∀ ω, Decoded (σ.evidence B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt) :
-    Pouw.pr (fun ω => ¬ StoreBreak c.held.reg blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
+    Claims.Pr (fun ω => ¬ StoreBreak c.held.reg blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
       ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω) ∧
       ∃ out prof, verify p c (σ.evidence B p c z seedOf coinMsg ω) = .accept out prof ∧
         P2.UNIT_BYTES * ∑ t, (run p c blocks (σ.evidence B p c z seedOf coinMsg)).good t ω < out.qBytes) ≤

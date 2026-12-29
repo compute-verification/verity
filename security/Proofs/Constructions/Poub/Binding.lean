@@ -18,9 +18,8 @@ set_option exponentiation.threshold 600
 
 namespace Verity.Constructions.Poub.Binding
 
-open Finset ResourceAccounting.TS ResourceAccounting.Remote.Sample Pouw.RelativeSecurity
-open ResourceAccounting.SecurityProofs.Remote.Binding (SplitShown splitShown_le_split window_le_draw fork_le_finder_draw
-  toReal_pr claims_pr)
+open Finset ResourceAccounting.TS ResourceAccounting.Remote.Sample
+open ResourceAccounting.SecurityProofs.Remote.Binding (SplitShown splitShown_le_split window_le_draw fork_le_finder_draw)
 
 variable {n κ : ℕ} {X : Type}
 
@@ -31,9 +30,9 @@ where window `t`'s opened sets lie in `L_t` and hold at most `k_t` receipts. No 
 theorem binding_le [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (L : Fin n → Finset ℕ)
     (k : Fin n → ℕ) (hL : ∀ t ω, O t ω ⊆ L t) (hk : ∀ t ω, (O t ω).card ≤ k t) :
     (R.binding O).toReal ≤ ∑ t, √((L t).card * k t * ((R.fork O t).toReal +
-      prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
-  rw [Receipts.binding, toReal_pr]
-  refine (prob_mono fun ω hω => ?_).trans ((prob_exists_le Finset.univ fun t ω =>
+      Claims.Pr (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
+  rw [Receipts.binding, ← Game.pr_eq_toReal_prCoin]
+  refine (Pouw.pr_mono fun ω hω => ?_).trans ((Pouw.Proofs.pr_exists_le_sum Finset.univ fun t ω =>
     ∃ p ∈ O t ω, R.Moved O t ω p).trans
       (Finset.sum_le_sum fun t _ => window_le_draw R O t (L t) (k t) (hL t) (hk t)))
   obtain ⟨t, h⟩ := hω
@@ -44,21 +43,17 @@ theorem binding_le_cr [Fintype X] [Nonempty X] (R : Receipts n κ X) (O : Fin n 
     (L : Fin n → Finset ℕ) (k q : Fin n → ℕ) (hL : ∀ t ω, O t ω ⊆ L t) (hk : ∀ t ω, (O t ω).card ≤ k t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (R.hash u).bytes) (R.finder O t (q t))) :
     (R.binding O).toReal ≤ ∑ t, √((L t).card * k t * ((q t : ℝ) ^ 2 / 2 ^ (513 : ℝ) +
-      prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
+      Claims.Pr (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
   refine (binding_le R O L k hL hk).trans (Finset.sum_le_sum fun t _ => Real.sqrt_le_sqrt ?_)
   refine mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) (by positivity)
   exact (fork_le_finder_draw R O t (q t)).trans (hq t (q t) fun _ => le_rfl)
 
 /-- Where a receipt accepted at `ω` and at a continuation from window `t`'s cut has one verifier, root and rank, no
 window's roots split under two accepted openings. -/
-theorem prob_splitShown [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n)
+theorem pr_splitShown [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n)
     (hF : ∀ ω ζ, ¬ SplitShown R O t ω ζ) :
-    prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) = 0 := by
-  have : (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) = fun _ => False :=
-    funext fun y => propext ⟨hF y.1 y.2, False.elim⟩
-  rw [this]
-  unfold prob Claims.prUniform
-  simp
+    Claims.Pr (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) = 0 :=
+  Pouw.pr_eq_zero fun y => hF y.1 y.2
 
 /-- **Fixed roots, in the fork form, at any draw**: at most `Σ_t √(|L_t|·k_t·fork_t)`, `fork_t` the chance that two runs from
 window `t`'s cut hash a SHA-512 collision between one receipt's two openings. No hash is assumed. -/
@@ -67,7 +62,7 @@ theorem binding_le_fork [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleC
     (hF : ∀ t ω ζ, ¬ SplitShown R O t ω ζ) :
     (R.binding O).toReal ≤ ∑ t, √((L t).card * k t * (R.fork O t).toReal) := by
   refine (binding_le R O L k hL hk).trans (le_of_eq (Finset.sum_congr rfl fun t _ => ?_))
-  rw [prob_splitShown R O t (hF t), add_zero]
+  rw [pr_splitShown R O t (hF t), add_zero]
 
 /-- **Fixed roots, under `cr/sha-512`, at any draw**: with no split under two accepted openings the binding term is at
 most `Σ_t √(|L_t|·k_t)·q_t/2^256.5`. -/
@@ -80,7 +75,7 @@ theorem binding_le_fixed [Fintype X] [Nonempty X] (R : Receipts n κ X) (O : Fin
   have h2 : √((2 : ℝ) ^ (513 : ℝ)) = 2 ^ (256.5 : ℝ) := by
     rw [Real.sqrt_eq_rpow, ← Real.rpow_mul (by norm_num)]
     norm_num
-  rw [prob_splitShown R O t (hF t), add_zero, Real.sqrt_mul (by positivity), Real.sqrt_div (by positivity),
+  rw [pr_splitShown R O t (hF t), add_zero, Real.sqrt_mul (by positivity), Real.sqrt_div (by positivity),
     Real.sqrt_sq (by positivity), h2, mul_div_assoc]
 
 /-- **The claim fails only on an exhibited collision**: where no two runs from window `t`'s cut find one, the window's fork
@@ -90,9 +85,8 @@ theorem strictBirthday_of_no_find [Fintype X] [Nonempty X] (R : Receipts n κ X)
     Claims.StrictBirthday (fun u => (R.hash u).bytes) (R.finder O t q) := by
   intro q' _
   have h0 : (R.finder O t q).Pr (fun u => (R.hash u).bytes) ≤ 0 := by
-    rw [Claims.Finder.Pr, claims_pr]
-    refine (prob_mono (Ω := SampleCoins n κ X × SampleCoins n κ X) (q := fun _ => False) fun y hy => ?_).trans
-      (by unfold prob Claims.prUniform; simp)
+    rw [Claims.Finder.Pr]
+    refine (Pouw.pr_eq_zero fun y hy => ?_).le
     obtain ⟨u, v, ho, -⟩ := hy
     have hn : ¬ ∃ uv, R.Finds O t y.1 y.2 uv := fun ⟨uv, hf⟩ => h _ _ _ hf
     simp [Receipts.finder, hn] at ho
@@ -341,7 +335,7 @@ theorem sampling_graph_point [Fintype X'] [Nonempty X'] (σ : ReceiptProver) (B 
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
       ((receipts p c (σ.evidence B p c z seedOf coinMsg)).finder
         (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg))) t (q t))) :
-    Pouw.pr (fun ω => (Accepted p c blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
+    Claims.Pr (fun ω => (Accepted p c blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
         ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω)) ∧
         271 / 10000 * ∑ t, (((run p c blocks (σ.evidence B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
           (run p c blocks (σ.evidence B p c z seedOf coinMsg)).incorrect ω) ≤

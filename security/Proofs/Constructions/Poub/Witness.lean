@@ -198,7 +198,7 @@ theorem shows_log {κ : ℕ} {α : Type} {p : P2Protocol.Params} {c : P2Protocol
   exact absurd hs (by decide)
 
 /-- **Every premise of `present_bound` holds at once, with an accepted outcome**, if the check's JSON reader can present its
-lines. In `present_bound`'s order: of the store, the run, the challenger, the binding term, the passes, and the sketch model. -/
+lines. In `present_bound`'s order: of the store, the run, the attester, the binding term, the passes, and the sketch model. -/
 theorem premises_hold (h : Accept.Presentable) : ∃ (κ : ℕ) (p : Data 2 257 0 Sector → P2Protocol.Params)
     (c : Data 2 257 0 Sector → P2Protocol.Commitment) (tail : Data 2 257 0 Sector → ℕ → ByteArray)
     (A : Joint Unit (KeysOf 4) κ 2 → P2Protocol.Evidence) (Ch : Joint Unit (KeysOf 4) κ 2 → Closes)

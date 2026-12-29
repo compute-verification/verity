@@ -6,7 +6,7 @@ import Proofs.Poub.RemoteHeld.Sample
 # PoUB: the pooled count, and what the deployed check credits
 
 `headline` pays the whole error at the first window with more than its share wrong. `pooled_count` charges every window:
-over the attester's coins, for any one strategy of the library's graph, the runs accepted while the product over the
+over the attester's coins, for any one prover of the library's graph, the runs accepted while the product over the
 windows of their miss shares is at most `ε` are at most `ε` of all. The proof weighs each window that passes by the
 inverse of its miss share; a window's coin comes after its roots, so on average over it the weight grows by at most one.
 
@@ -178,7 +178,7 @@ theorem weight_total (pos : ∀ U w, 0 ≤ μ U w) (long : Cs.length = 2 * D.win
     simp [total, List.map_const', List.sum_replicate]
   | k + 1, le => (weight_step pos (by omega) (hC k (by omega))).trans (weight_total pos long hC k (by omega))
 
-/-- **The pooled count.** COUNT over the attester's coins, for any ONE strategy and any sizes of windows up to the cap: the
+/-- **The pooled count.** COUNT over the attester's coins, for any ONE prover and any sizes of windows up to the cap: the
 runs accepted while the product over the windows of their miss shares is at most `ε` are at most `ε` of the runs. It
 charges every window, so many windows each a little wrong are caught too. Hypothesis: `Misses`, of the sampler. -/
 theorem pooled_count (pos : ∀ U w, 0 ≤ μ U w) (long : Cs.length = 2 * D.windows + 1)

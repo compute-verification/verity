@@ -14,7 +14,7 @@ namespace Verity.Constructions.Poub.Library
 
 open _root_.Constructions _root_.Constructions.Common _root_.Constructions.PoUB Rounds Rounds.Execution
 
-/-- A program as a strategy of the library's graph: the next message's words from the words of the messages so far. -/
+/-- A program as a prover of the library's graph: the next message's words from the words of the messages so far. -/
 def playing (S : Scheme) (f : List (List ℕ) → Option (List ℕ)) : Strategy :=
   fun d => d.getLast?.bind fun xs => (f (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))
 

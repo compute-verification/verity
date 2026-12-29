@@ -276,11 +276,11 @@ noncomputable def receipts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (
     opened := fun t ω u => at_ ⟨[], [], []⟩ (fun s => open Classical in
       if h : ∃ o, Shown c.held.reg (A ω) s t u o then rowOpening h.choose else ⟨[], [], []⟩) ω }
 
-/-- The coins the memory challenger releases at an outcome: window `t`'s closing coins are the uniform `ω.2 t`. -/
+/-- The coins the memory attester releases at an outcome: window `t`'s closing coins are the uniform `ω.2 t`. -/
 def coinsAt (ω : SampleCoins 6 κ X) (t : Fin 6) : ByteArray := Properties.Spot.bytesOf (coinBytes (ω.2 t))
 
-/-- **The coins are the challenger's**: in a log that is accepted with no break of its close, the coins at window
-`t`'s close are the challenger's uniform coins `ω.2 t`. `coinsReleased` proves it from `Faithful` and `Decoded`. -/
+/-- **The coins are the attester's**: in a log that is accepted with no break of its close, the coins at window
+`t`'s close are the attester's uniform coins `ω.2 t`. `coinsReleased` proves it from `Faithful` and `Decoded`. -/
 def CoinsReleased (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
     (Ch : SampleCoins 6 κ X → Closes) (A : EvidenceOf κ X) : Prop :=
   ∀ ω, Accepted p c blocks (A ω) → ¬ CloseBreak p c (Ch ω) (A ω) → ∀ (t : Fin 6) coin, Released (A ω) t coin →
@@ -326,7 +326,7 @@ noncomputable def sizes (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blo
   ⟨min (((windowAt p c blocks A t ω).map (·.2.toList.sum)).getD 0) MOST, by omega⟩
 
 open Classical in
-/-- **The run as the sampling model reads it**, from the strategy alone: a window's size is its receipts' count, and its correct
+/-- **The run as the sampling model reads it**, from the evidence alone: a window's size is its receipts' count, and its correct
 receipts are those whose row, as the pass's root holds it, carries the store's unit's receipt. -/
 noncomputable def run [Fintype X] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
     (A : EvidenceOf κ X) : Run 6 MOST (fun _ => 1024) κ X where
@@ -535,7 +535,7 @@ receipts than the pooled bound at `δ`, with probability at most `δ` plus the r
 theorem sampling [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : EvidenceOf κ X} (hs : Stored c.held.reg blocks)
     (hl : LiveRun p c blocks A) (decoded : ∀ ω, Decoded (A ω).log) (faithful : Faithful Ch coinsAt)
     {δ : ℝ} (hδ : 0 ≤ δ) :
-    Pouw.pr (fun ω => (Accepted p c blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω)) ∧
+    Claims.Pr (fun ω => (Accepted p c blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω)) ∧
         (run p c blocks A).pooled δ ω < (run p c blocks A).incorrect ω) ≤
       δ + ((receipts p c A).binding (openings (run p c blocks A))).toReal := by
   have h := pooledSampleRaw 6 MOST (fun _ => 1024) κ X (run p c blocks A)
@@ -610,7 +610,7 @@ binding term. The credit is before any charge (`credit_uncharged`). -/
 theorem credited_bound [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : EvidenceOf κ X}
     (hs : Stored c.held.reg blocks) (hl : LiveRun p c blocks A) (decoded : ∀ ω, Decoded (A ω).log)
     (faithful : Faithful Ch coinsAt) :
-    Pouw.pr (fun ω => ¬ StoreBreak c.held.reg blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω) ∧
+    Claims.Pr (fun ω => ¬ StoreBreak c.held.reg blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω) ∧
       ∃ out prof, verify p c (A ω) = .accept out prof ∧
         P2.UNIT_BYTES * ∑ t, (run p c blocks A).good t ω < out.qBytes) ≤
       1 / 2 ^ 40 + ((receipts p c A).binding (openings (run p c blocks A))).toReal := by
