@@ -57,6 +57,7 @@ level 0's record holds `czExe`'s coins (`ligeritoPZk_lanes`, at the rep's slots 
   (`rel2A_add`, `rel2A_scale`, `rel2A_masked`, `rel2A_konst`, `claim0A`).
 * **`laneRunA`**, **`laneRowA`**, **`lanesA`**: `laneRun`, `laneRow` and level 0's two rows by coefficient, at coins
   that are the model's.
+* **`tauLig_any`**: the two lane rows at any `ZkTab`, coins, first round and masked values (`L0Reads`).
 * **`tauLig`**: `TauLig`; **`innerTauVal`**: `InnerTauVal` (`innerTauVal_of_tauLig`).
 -/
 
@@ -241,86 +242,131 @@ end Lane
 
 open FlockComplete Flock.With
 
-/-- **`TauLig`**: at `InnerAt`, `cons` has seven rows, and rows 5 and 6 are `rowsOf`'s lane limbs, each of the
-layout's length. The run splits as in `tauRep`; level 0's record holds the transcript's coins at the rep's slots
-(`ligeritoPZk_lanes`), which are `czExe`'s (`repSlot_eq`), so `lanesA` gives the rows. -/
-theorem tauLig : TauLig := by
-  intro x w τ c n j r cons L hA hn
-  obtain ⟨hL, hw, hnr, s, spec, hsx, dom, cm0, ic, extras, hex, l, hl, o, t', l', hrun, rfl, -⟩ := hA
-  have hj := lt_of_jOf j
-  have hr := r.isLt
-  unfold innerPreE ioE innerPadsE innerLayE at hrun
-  have hrun' := innerPre_cutE (coinOf_respOf c) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ _ hrun
-  rw [tabsOf_ofCircuit x j] at hrun' hex
-  obtain ⟨-, -, -, hall⟩ := FlockComplete.ZkTables.tables_of_setup hL.1 hsx
-  have h25 : 25 ≤ (stAt x j).m := (hall j.val hj).1
-  have hm14 : 14 ≤ (_root_.Flock.Setup.ofCircuit (stAt x j)).m := by
-    show 14 ≤ (stAt x j).m
+/-- **A coin vector reads rep `r`'s level-0 lane coins from round `B` on**, `B` the round Ligerito begins at: the
+out-of-domain batching coin, the `k₀` lane coins, then `ρ`'s two after them. -/
+structure L0Reads {mPts : ℕ} (Tz : ZkSession.TabZK FlockLevel3.GF128 mPts) (st : _root_.Flock.Stmt)
+    (cz : Composed.CoinsZK (Composed.RestOf Tz st)) (r : Fin 2) (coin : ℕ → ℕ → _root_.Flock.F128) (B : ℕ) : Prop where
+  ood : ∀ i, cz.rest.ood r i = coin (B + 1) 0
+  lane : ∀ i, cz.rest.lane r i = ⟨coin (B + (2 + i.val)) 0, coin (B + (2 + i.val)) 1⟩
+  rho : cz.rho r = (⟨coin (B + (Tz.sch.k0 + 2)) 0, coin (B + (Tz.sch.k0 + 2)) 1⟩,
+    ⟨coin (B + (Tz.sch.k0 + 2) + 1) 0, coin (B + (Tz.sch.k0 + 2) + 1) 1⟩)
+
+/-- **Level 0's lane rows at any `ZkTab`, coins and first round**: a run of the shared phases that returns, begun at
+round `L` and answered by coins the answers decode to, hands the inner proof seven constraints, and the last two are
+`rowsOf`'s lane limbs on any masked values, at a coin vector that reads the run's (`L0Reads`). -/
+theorem tauLig_any {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t)
+    (hmerk : t.merkle = _root_.Flock.MerkleScheme.hm96Sha512) {coin : ℕ → ℕ → _root_.Flock.F128} {n : ℕ}
+    {resp : ℕ → Msg} (hresp : ∀ k, coinOf (resp k) = coin k) {spec : _root_.Flock.SessionSpec} {rep : ℕ}
+    {dom : ByteArray} {tr : FlockComplete.Trace} {tb : Array _root_.Flock.F128} {cm0 : Commit}
+    {extras : Array _root_.Flock.Claim} (hx : extras.size = spec.points * t.regions.size) {pads : PadsZk}
+    {ic : InnerCommit} {extra lanePad : ℕ → ℕ → _root_.Flock.F128} {salt : ℕ → ℕ → ByteArray}
+    {nonce : ℕ → ℕ → UInt64} {prior : Array (List _root_.Flock.F128)} {words : List ℕ} {L : ℕ} {l : Array Msg}
+    (hl : l.size = L)
+    {o : _root_.Flock.F128 × _root_.Flock.Proof × _root_.Flock.Zk.Level0Msgs × Array (String × _root_.Flock.Zk.Lin)}
+    {t' : _root_.Flock.Transcript} {l' : Array Msg}
+    (ho : ((SimInner.innerPre (asksCut coin n) hsE (_root_.Flock.Setup.ofCircuit t) z.sch z.tPad rep dom tr tb cm0
+      extras pads ic extra lanePad salt nonce prior words).run (_root_.Flock.Transcript.init #[] dom)).go l =
+        (.ok (o, t'), l'))
+    {cz : Composed.CoinsZK (Composed.RestOf z.table t)} {r : Fin 2}
+    (hcz : L0Reads z.table t cz r coin (L + piopRoundsZk spec t)) {nE nC : ℕ}
+    (hlen : (Composed.layOf z.table t).len = nE + 4) (v : Fin nE → FlockLevel3.GF128)
+    (sh : Fin nC → Fin 128 → FlockLevel3.GF128) (T' : 𝕂) (ρσ : FlockLevel3.GF128 × FlockLevel3.GF128) :
+    o.2.2.2.size = 7 ∧ ∀ (k : ℕ) (hk : 5 ≤ k ∧ k < 7),
+      (o.2.2.2[k]!).2.a.size = (Composed.layOf z.table t).len ∧ ∀ i : Fin (nE + 4),
+        fOf (o.2.2.2[k]!).2.a[i.val]! = (Composed.rowsOf z.table t cz r v sh T' ρσ ⟨k, by omega⟩).coef i := by
+  have hrun' := innerPre_cutE hresp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ l _ _ ho
+  obtain ⟨h25, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
+  have hm14 : 14 ≤ (_root_.Flock.Setup.ofCircuit t).m := by
+    show 14 ≤ t.m
     omega
-  have hmerk : (_root_.Flock.Setup.ofCircuit (stAt x j)).merkle = _root_.Flock.MerkleScheme.hm96Sha512 :=
-    (hall j.val hj).2.2
-  obtain ⟨full, lL, lg, zl, rec, tI, lI, rp, x', lgc, -, hlL, hlig, hre, hlgc, ho⟩ :=
-    FlockComplete.ZkTables.innerPre_split (respOf c) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hm14 _ l hrun'
-  rw [ho]
-  rw [hmerk] at hlig
-  have hz := (zkTab x j).hz
-  have hLF := FlockComplete.L0.ligeritoPZk_lanes (respOf c) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  have hmerk' : (_root_.Flock.Setup.ofCircuit t).merkle = _root_.Flock.MerkleScheme.hm96Sha512 := hmerk
+  obtain ⟨full, lL, lg, zl, rec, tI, lI, rp, x', lgc, -, hlL, hlig, hre, hlgc, ho'⟩ :=
+    FlockComplete.ZkTables.innerPre_split resp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hm14 _ l hrun'
+  rw [ho']
+  rw [hmerk'] at hlig
+  have hz := z.hz
+  have hLF := FlockComplete.L0.ligeritoPZk_lanes resp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     (FlockComplete.L0.zkSchedule_n hz) (FlockComplete.zkSchedule_shape hz).1 hlig
   have h3 := ZkExec.replay_cons_size _ _ _ _ hre
-  have hhalf : (stsOf x)[(2 * j.val + r.val) / 2]! = stAt x j := by
-    rw [show (2 * j.val + r.val) / 2 = j.val by omega, getElem!_pos (stsOf x) j.val hj]
-    rfl
-  have hz' : _root_.Flock.Zk.schedule (stsOf x)[(2 * j.val + r.val) / 2]!.wideLeaf (stsOf x)[(2 * j.val + r.val) / 2]!.m =
-      .ok ((zkTab x j).sch, (zkTab x j).tPad) := by
-    rw [hhalf]
-    exact hz
-  have hk6 := (zkTab x j).wf.1.hk6
-  have hx : extras.size = spec.points * (stAt x j).regions.size := by
-    rw [FlockDeploy.extraClaims_size (st := stAt x j) hex, Nat.mul_comm]
-    simp [ptsE]
-  have hslot : ∀ f, repSlot x (2 * j.val + r.val) f = lL.size + f (zkTab x j).sch := by
-    intro f
-    rw [repSlot_eq hsx hz', hlL, hl, repBase_eq hsx, hhalf]
+  have hk6 := z.wf.1.hk6
+  have hB : lL.size = L + piopRoundsZk spec t := by
+    rw [hlL, hl]
     unfold FlockComplete.piopRoundsZk FlockComplete.ZkTables.piopSends
-    have hm' : (_root_.Flock.Setup.ofCircuit (stAt x j)).m = (stAt x j).m := rfl
-    have hk' : (_root_.Flock.Setup.ofCircuit (stAt x j)).fold.kLog = (stAt x j).c.kLog := rfl
+    have hm' : (_root_.Flock.Setup.ofCircuit t).m = t.m := rfl
+    have hk' : (_root_.Flock.Setup.ofCircuit t).fold.kLog = t.c.kLog := rfl
     rw [hm', hk', hx]
     omega
+  rw [← hB] at hcz
   have hrec := hLF.record
-  have hβ : ∀ i, fOf rec.ood[0]!.1 = fOf ((czExe PE x c j).rest.ood r i) := fun i => by
-    rw [hrec]
-    show fOf (coinOf (respOf c (lL.size + 1)) 0) = fOf (slotAt c (repSlot x (2 * j.val + r.val) (fun _ => 1)) 0)
-    rw [coinOf_respOf, hslot]
-  have hch : ∀ i (hi : i < (zkTab x j).table.sch.k0),
-      rec.challenges[i]! = (czExe PE x c j).rest.lane r ⟨i, hi⟩ := fun i hi => by
-    rw [hrec]
-    show (FlockComplete.ZkTables.Level0.laneCh (respOf c) (zkTab x j).sch.k0 lL.size).toArray[i]! =
-      kAt c (repSlot x (2 * j.val + r.val) fun _ => 2 + i)
+  have hβ : ∀ i, fOf rec.ood[0]!.1 = fOf (cz.rest.ood r i) := fun i => by
+    rw [hrec, hcz.ood]
+    show fOf (coinOf (resp (lL.size + 1)) 0) = _
+    rw [hresp]
+  have hch : ∀ i (hi : i < z.table.sch.k0), rec.challenges[i]! = cz.rest.lane r ⟨i, hi⟩ := fun i hi => by
+    rw [hrec, hcz.lane]
+    show (FlockComplete.ZkTables.Level0.laneCh resp z.sch.k0 lL.size).toArray[i]! = _
     unfold FlockComplete.ZkTables.Level0.laneCh
     rw [getElem!_pos _ i (by simp only [List.size_toArray, List.length_map, List.length_range]; exact hi)]
-    simp only [List.getElem_toArray, List.getElem_map, List.getElem_range, coinKOf, coinOf_respOf, kAt, hslot,
-      Nat.add_assoc]
-  have hρ : rec.rho = (czExe PE x c j).rho r := by
-    rw [hrec]
-    show FlockComplete.ZkTables.Level0.laneRho (respOf c) (zkTab x j).sch.k0 lL.size = rhoAt c j.val r.val
-    unfold FlockComplete.ZkTables.Level0.laneRho rhoAt rhoSlot
-    simp only [coinKOf, coinOf_respOf, hslot]
-    rw [show lL.size + 2 + (zkTab x j).sch.k0 = lL.size + ((zkTab x j).sch.k0 + 2) by omega,
-      show lL.size + 3 + (zkTab x j).sch.k0 = lL.size + ((zkTab x j).sch.k0 + 2) + 1 by omega]
-  have hlen : (Composed.layOf (zkTab x j).table (stAt x j)).len = (tabC PE x j).z.nE + 4 := by
-    have h := innerLayE_len x j
-    rw [innerLayE_eq] at h
-    exact h
-  obtain ⟨hsz2, hrow⟩ := lanesA (zkTab x j).table (stAt x j) (czExe PE x c j) r ((viewE x c w τ j).pre.2.1 r)
-    (viewE x c w τ j).pre.1 ((viewE x c w τ j).pre.2.2.2.2.2 r).1 hlen lg rec zl hβ hch hρ hlgc
+    simp only [List.getElem_toArray, List.getElem_map, List.getElem_range, coinKOf, hresp, Nat.add_assoc]
+  have hρ : rec.rho = cz.rho r := by
+    rw [hrec, hcz.rho]
+    show FlockComplete.ZkTables.Level0.laneRho resp z.sch.k0 lL.size = _
+    unfold FlockComplete.ZkTables.Level0.laneRho
+    simp only [coinKOf, hresp]
+    rw [show lL.size + 2 + z.sch.k0 = lL.size + (z.sch.k0 + 2) by omega,
+      show lL.size + 3 + z.sch.k0 = lL.size + (z.sch.k0 + 2) + 1 by omega]
+    rfl
+  obtain ⟨hsz2, hrow⟩ := lanesA z.table t cz r v sh T' hlen lg rec zl hβ hch hρ hlgc
   refine ⟨?_, fun k hk => ?_⟩
   · rw [Array.size_append, Array.size_append, h3, hsz2]
     rfl
   · obtain ⟨k', rfl⟩ : ∃ k' : Fin 2, k = 5 + k'.val := ⟨⟨k - 5, by omega⟩, by simp only; omega⟩
     rw [ZkExec.append_get!_right _ _ (j := k'.val) (by rw [Array.size_append, h3]; rfl) (by rw [hsz2]; exact k'.isLt)]
     obtain ⟨hs, hc⟩ := hrow k'
-    refine ⟨hs.trans (innerLayE_len x j).symm, fun i => (hc i).trans ?_⟩
+    refine ⟨hs.trans hlen.symm, fun i => (hc i).trans ?_⟩
     fin_cases k' <;> rfl
+
+/-- `czExe` reads table `j`'s rep `r`'s level-0 lane coins after the rep's PIOP rounds. -/
+theorem l0Reads_czExe {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) {s spec}
+    (hsx : FlockDeploy.setupOf true x = some (s, spec, stsOf x)) (j : Fin (jOf x)) (r : Fin 2) :
+    L0Reads (zkTab x j).table (stAt x j) (czExe PE x c j) r (fun k i => slotAt c k i)
+      (repBase x (2 * j.val + r.val) + piopRoundsZk spec (stAt x j)) := by
+  have hj := lt_of_jOf j
+  have hr := r.isLt
+  have hhalf : (stsOf x)[(2 * j.val + r.val) / 2]! = stAt x j := by
+    rw [show (2 * j.val + r.val) / 2 = j.val by omega, getElem!_pos (stsOf x) j.val hj]
+    rfl
+  have hslot : ∀ f, repSlot x (2 * j.val + r.val) f =
+      repBase x (2 * j.val + r.val) + piopRoundsZk spec (stAt x j) + f (zkTab x j).sch := fun f => by
+    rw [repSlot_eq hsx (by rw [hhalf]; exact (zkTab x j).hz), repBase_eq hsx, hhalf]
+  refine ⟨fun i => ?_, fun i => ?_, ?_⟩
+  · show slotAt c (repSlot x (2 * j.val + r.val) fun _ => 1) 0 = _
+    rw [hslot]
+  · show kAt c (repSlot x (2 * j.val + r.val) fun _ => 2 + i.val) = _
+    rw [hslot]
+    rfl
+  · show rhoAt c j.val r.val = _
+    unfold rhoAt rhoSlot
+    simp only [hslot]
+    rfl
+
+/-- **`TauLig`**: at `InnerAt`, `cons` has seven rows, and rows 5 and 6 are `rowsOf`'s lane limbs, each of the
+layout's length (`tauLig_any` at `czExe`'s coins). -/
+theorem tauLig : TauLig := by
+  intro x w τ c n j r cons L hA hn
+  obtain ⟨hL, hw, hnr, s, spec, hsx, dom, cm0, ic, extras, hex, l, hl, o, t', l', hrun, rfl, -⟩ := hA
+  unfold innerPreE ioE at hrun
+  rw [innerPadsE, innerLayE_eq, tabsOf_ofCircuit x j] at hrun
+  rw [tabsOf_ofCircuit x j] at hex
+  obtain ⟨-, -, -, hall⟩ := FlockComplete.ZkTables.tables_of_setup hL.1 hsx
+  have hx : extras.size = spec.points * (stAt x j).regions.size := by
+    rw [FlockDeploy.extraClaims_size (st := stAt x j) hex, Nat.mul_comm]
+    simp [ptsE]
+  have hlen := innerLayE_len x j
+  rw [innerLayE_eq] at hlen ⊢
+  exact tauLig_any (zkTab x j) (hall j.val (lt_of_jOf j)).2.2 (coinOf_respOf c) hx hl hrun (l0Reads_czExe c hsx j r)
+    hlen ((viewE x c w τ j).pre.2.1 r) (viewE x c w τ j).pre.1 ((viewE x c w τ j).pre.2.2.2.2.2 r).1
+    ((viewE x c w τ j).pre.2.2.2.2.1 r)
 
 /-- **`τ`'s value**: the session's `τ` over the shared phases' constraints is the real view's. -/
 theorem innerTauVal : InnerTauVal :=
