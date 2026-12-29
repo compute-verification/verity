@@ -1,5 +1,5 @@
 import Flock.Zk
-import evidence.Constructions.Flock.Verifier.Carry
+import evidence.Constructions.Flock.Verifier.Settle
 
 /-! The Ligerito opening as one program for plain and masked Flock. Masked
     Flock's level 0 is hiding: the lane phase ends in blinded values, and
@@ -198,59 +198,33 @@ def levelRound (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (p : LigeritoPr
     batchLast p r.2 ext (sch.levels.size - 1) r.1
   return levels.push lanes.1
 
-/-- The final check: every batched claim, evaluated on the last word. `done`
-    is what follows an accepted check, given the state it read. -/
+/-- The final check, then `done` on the state it read. -/
 def finalCheck {α : Type} (done : LState → LM α) (p : LigeritoProof)
     (basisAt : Array F256 → Nat → Array F256) (n ext : Nat) (initCh : Array F256) (levels : Array (Array F256)) : LM α := do
   let st ← get
-  let orig := levels.foldl (fun acc l => acc ++ l.extract 1 l.size) initCh
-  if orig.size + ext != n then throw "ligerito: |orig| + ext ≠ n"
-  let heads := levels.map (fun l => l[0]!)
-  let prodFrom := fun (a : Nat) => (heads.extract a heads.size).foldl (fun acc c => acc * cff c) (1 : F256)
-  let pi0 := prodFrom 0
-  let bres := basisAt orig ext
-  if bres.size != 2 ^ ext then throw "ligerito: basis residual length"
-  let mut res : Array F256 := bres.map (· * pi0)
-  let sv := svTable (n + 1)
-  for o in st.oods do
-    let (fixed, scale) := match o.split with
-      | none => (orig, pi0)
-      | some s => (levels.extract s levels.size |>.foldl (fun acc l => if acc.isEmpty then l else acc ++ l.extract 1 l.size) #[], prodFrom (s + 1))
-    if o.z.size != fixed.size + ext then throw "ligerito: ood dimension"
-    let head := (Array.range fixed.size).foldl (fun acc t => acc * ((1 : F256) + F256.ofF o.z[t]! + fixed[t]!)) (1 : F256)
-    let c := (head * scale).smul o.beta
-    res := (Array.range (2 ^ ext)).map fun y =>
-      let tail := (Array.range ext).foldl (fun acc j =>
-        let zj := o.z[fixed.size + j]!
-        acc * (if (y >>> j) % 2 == 1 then zj else (1 : F128) + zj)) (1 : F128)
-      res[y]! + c.smul tail
-  for cs in st.conss do
-    let fixed := (levels.extract cs.start levels.size).foldl (fun acc l => acc ++ l.extract 1 l.size) #[]
-    if fixed.size + ext != cs.cols then throw "ligerito: consistency dimension"
-    let ea := eqTable cs.alpha
-    let scale := prodFrom cs.start
-    let mut add : Array F256 := Array.replicate (2 ^ ext) 0
-    for j in [0:cs.pos.size] do
-      let wh := whats sv cs.pos[j]! cs.cols
-      let pj := (Array.range fixed.size).foldl (fun acc i => acc * ((1 : F256) + fixed[i]! * F256.ofF ((1 : F128) + wh[i]!))) (1 : F256)
-      let coef := pj.smul (ea[j]!)
-      add := (Array.range (2 ^ ext)).map fun y =>
-        let tj := (Array.range ext).foldl (fun acc i => if (y >>> i) % 2 == 1 then acc * wh[fixed.size + i]! else acc) (1 : F128)
-        add[y]! + coef.smul tj
-    res := (Array.range (2 ^ ext)).map fun y => res[y]! + (add[y]! * scale).smul cs.beta
-  let yr := p.finalProof.yr
-  let lhs := (Array.range (2 ^ ext)).foldl (fun acc y => acc + res[y]! * ⟨yr[2 * y]!, yr[2 * y + 1]!⟩) (0 : F256)
-  if lhs != st.s then throw "ligerito: final check failed"
-  if st.ood != p.oodValues.size || st.qn != p.queryNonces.size || st.cn != p.consistencyNonces.size
-      || st.cbn != p.claimNonces.size then throw "ligerito: leftover proof lists"
+  demand (lastCheck p basisAt n ext initCh levels st)
   done st
 
-/-- The final check, then the record of level 0 its constraints read. Level
-    0 has one out-of-domain sample, the first. -/
+def settleCheck (sch : _root_.Flock.Schedule) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256)
+    (initCh : Array F256) (levels : Array (Array F256)) : LState → V Unit :=
+  lastCheck p basisAt sch.n (lastSize sch) initCh levels
+
+/-- The record of level 0 that masked Flock's constraints read. Level 0 has
+    one out-of-domain sample, the first. -/
+def levelZero (T : F128) (p : LigeritoProof) (lanes : Lanes) (st : LState) : L0Rec :=
+  { target := T, ood := #[((st.oods[0]!).beta, p.oodValues[0]!)], challenges := lanes.1, rho := lanes.2 }
+
+/-- The final check, then level 0's record. -/
 def settle (sch : _root_.Flock.Schedule) (T : F128) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256)
     (lanes : Lanes) (levels : Array (Array F256)) : LM L0Rec :=
-  finalCheck (p := p) (basisAt := basisAt) (n := sch.n) (ext := lastSize sch) (initCh := lanes.1) (levels := levels) fun st =>
-    return { target := T, ood := #[((st.oods[0]!).beta, p.oodValues[0]!)], challenges := lanes.1, rho := lanes.2 }
+  finalCheck (fun st => return levelZero T p lanes st) p basisAt sch.n (lastSize sch) lanes.1 levels
+
+theorem settle_eq (sch : _root_.Flock.Schedule) (T : F128) (p : LigeritoProof) (basisAt : Array F256 → Nat → Array F256)
+    (lanes : Lanes) (levels : Array (Array F256)) :
+    settle sch T p basisAt lanes levels = (do
+      let st ← get
+      demand (settleCheck sch p basisAt lanes.1 levels st)
+      return levelZero T p lanes st) := rfl
 
 /-- The whole opening, from the first sample to the final check. -/
 def openingBody (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray) (p : LigeritoProof)
