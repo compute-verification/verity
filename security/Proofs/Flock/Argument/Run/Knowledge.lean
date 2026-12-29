@@ -17,6 +17,16 @@ universe u
 
 variable {α : Type}
 
+/-- Knowledge soundness of a run by rerunning the prover, at one statement. The extractor is fixed first, then any
+prover `P`, which it reruns exactly `reruns` times on coins of its own. Over the uniform coins `Ω` of ONE execution and
+of the reruns, that execution is accepted while the extractor returns no witness in `R` with probability at most
+`error P`. -/
+def RerunKnowledgeAt {Ω T W : Type} [Fintype Ω] {Prover : Type u} (run : Prover → Ω → T) (accepted : T → Prop)
+    (R : W → Prop) (reruns : ℕ) (error : Prover → ℝ) : Prop :=
+  Security.KnowledgeSound (Statement := Unit) (Prover := Prover) (Seed := Fin reruns → Ω) (fun _ w => R w) id
+    (fun P ω _ => run P ω) (fun _ t => accepted t) (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
+    (fun P _ ev => Claims.Pr ev ≤ error P)
+
 /-- `K` uniform points of `Ω` give `K` independent plays, in order. -/
 theorem Draws.expectN_out (g : Game α) (s : Strategy g) {Ω : Type} [Fintype Ω] [Nonempty Ω] (d : Draws g s Ω) :
     ∀ (K : ℕ) (F : List α → ℝ),
@@ -79,10 +89,7 @@ theorem knowledge_sound_sim {g : Game α} {accepted : α → Prop} {β W : Type}
     (hmiss : ∀ σ, expectN g σ runs (fun bs => expect (ind (miss σ bs)) g σ) ≤ ε σ)
     {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → T) (accepts : T → Prop)
     (sim : Simulates run accepts g accepted read) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Prover) (Seed := Fin runs → Ω)
-      (fun _ w => R w) id (fun P ω _ => run P ω) (fun _ t => accepts t)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = runs)
-      (fun P _ ev => Claims.Pr ev ≤ ε (sim.strategy P)) := by
+    RerunKnowledgeAt run accepts R runs fun P => ε (sim.strategy P) := by
   refine ⟨fun _ seed => Security.Extractor.rerunAll runs seed (fun ts => ans (ts.map sim.view)),
     fun x seed oracle => Security.Extractor.reruns_rerunAll _ _ _ _, fun P x => ?_⟩
   let σ : Strategy g := sim.strategy P
@@ -111,10 +118,7 @@ theorem knowledge_sound_code {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
     (run : Prover → Ω → T) (accepts : T → Prop)
     (sim : Simulates run accepts (I.game H E Lf) (·.accepted = true) (I.openings H E Lf)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Prover) (Seed := Fin reruns → Ω)
-      (fun _ w => R w) id (fun P ω _ => run P ω) (fun _ t => accepts t)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-      (fun P _ ev => Claims.Pr ev ≤ I.knowledgeError H E Lf (sim.strategy P) reruns) := by
+    RerunKnowledgeAt run accepts R reruns fun P => I.knowledgeError H E Lf (sim.strategy P) reruns := by
   let table : List (Fin (2 ^ (lvOf I.sch 0).logLen) → Option (Fin (2 ^ (lvOf I.sch 0).lanes) → F)) → Oracle F :=
     fun vs => tabOf (lvOf I.sch 0).lanes (lvOf I.sch 0).logLen
       (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
