@@ -1,3 +1,4 @@
+import security.Properties.Execution
 import security.Definitions.Goals
 import security.Definitions.Protocols.Recursion
 import verity.protocols.proof.Recursion
@@ -71,4 +72,64 @@ def views {R T : Type} (v : Party) (g : Graph I n) (audit : Auditor)
 def verifierTurns (v : Party) (ops : List (Σ n, Action I n)) :=
   ops.countP (fun op => op.2.party == v)
 
+
+/- The following observations are for soundness analysis on the actual
+   router log. None of these extra fields goes to the privacy auditor. -/
+namespace Evidence
+open Normalized
+
+inductive Field where
+  | raw
+  | sealed
+
+/-- Read either the prover's earlier answer or the later commitment.
+    Both projections retain the same verifier deliveries. Stop at the
+    boundary even when given the complete log of the recursive graph. -/
+def messages (field : Field) : List (Slot I p v) → Log → Option (List Message)
+  | [], _ => some []
+  | .challenge .. :: ss, .turn _ _ _ c :: rest => do
+    return (← c) :: (← messages field ss rest)
+  | .reply .. :: ss, .turn _ _ _ m :: .turn .. :: .turn _ _ _ d :: rest => do
+    let first ← match field with | .raw => m | .sealed => d
+    return first :: (← messages field ss rest)
+  | _, _ => none
+
+/-- A local condition on each delivered commitment. A skipped or aborted
+    commitment cannot contribute to a complete statement. -/
+def ForCommits (test : Nat → Option Message → Option Message → Message → Prop) :
+    List (Slot I p v) → Nat → Log → Prop
+  | [], _, _ => True
+  | .challenge .. :: ss, k, .turn .. :: rest => ForCommits test ss k rest
+  | .reply .. :: ss, k, .turn _ _ _ m :: .turn _ _ _ r :: .turn _ _ _ d :: rest =>
+    (∀ c, d = some c → test k m r c) ∧ ForCommits test ss (k+1) rest
+  | _, _, _ => False
+
+/-- Every possible opening of a delivered commitment agrees with the
+    earlier answer. The mask itself need not be unique. -/
+def Aligned (commit : Commit) :=
+  ForCommits (I := I) (p := p) (v := v)
+    (fun k m _ d => ∀ x r, commit k x r = d → m = some x)
+
+/-- The honest formula at the commitment port, even for a dishonest
+    prover. This is a separate premise about execution. -/
+def Sourced (commit : Commit) :=
+  ForCommits (I := I) (p := p) (v := v)
+    (fun k m r d => ∃ x b, m = some x ∧ r = some b ∧ commit k x b = d)
+
+/-- Check the actual padded answers before projection. -/
+def Accepted (b : Normalized I p v n) (inputs : Fin n → Message) (log : Log) :=
+  ∃ ms, messages .raw b.slots log = some ms ∧ b.decide (List.ofFn inputs ++ ms) = true
+
+/-- The statement passed to the outer argument by Core. -/
+def statement (a : Graph.Concealed I p v n) (answers : Execution.Answers I)
+    (inputs : Fin n → Message) :=
+  let boundary := ((Execution.play answers a.body (some ∘ inputs)).run []).1
+  (List.ofFn (boundary ∘ Sum.inl)).mapM id
+
+/-- Outer soundness is needed on the statement produced in this run. -/
+def Opened (a : Graph.Concealed I p v n) (answers : Execution.Answers I)
+    (inputs : Fin n → Message) :=
+  ∃ s w, statement a answers inputs = some s ∧ a.check s w = true
+
+end Evidence
 end Rounds.Recursion

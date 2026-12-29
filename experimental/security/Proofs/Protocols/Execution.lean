@@ -105,6 +105,12 @@ private theorem exact_run (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (
     simp only [Dataflow.foldM]
     exact (iterate it _).bind fun _ => ih _
 
+/-- Continuing a graph retains every earlier delivery, in order. -/
+theorem play_extends (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message)
+    (h : Log) : ∃ suffix, ((play a g x).run h).2 = h ++ suffix := by
+  obtain ⟨used,eq,_⟩ := (exact_run a g x).write h
+  exact ⟨used,eq⟩
+
 theorem played (a : Answers I) (g : Dataflow (Action I) WireFn X Y) (x : X → Option Message) :
     let (out,h) := (play a g x).run []
     Played a g x h out := by

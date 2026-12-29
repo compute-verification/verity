@@ -281,6 +281,58 @@ Use the same challenge law in the inner soundness bound. [`publicCoins`](Proofs/
 
 **What is counted?** For $d$ reserved replies and $q$ challenges, [`conceal_counts`](Proofs/Protocols/Routing.lean) gives $3d+q$ reserved action nodes including $q$ verifier turns. The three prover nodes are the reply, blinding request and commitment. [`operations_pipe`](Proofs/Dataflow.lean) appends the outer operations. This measures the schedule. Local work can be recomputed across replies and needs separate accounting. [Core’s view](Properties/Recursion.lean) records delivered arguments, answers, skips and delivered branch choices. It omits timing, private routing state, private turn counts, attester traffic and other side channels.
 
+### When does recursion preserve a claim about the actual prover?
+
+**Keep the execution fixed.** An opening gives a transcript. A construction may need a value at a particular gate, a deadline, or the same sources across several executions. Replaying a different prover that sends the right messages can change every one of these facts.
+
+Fix the whole experiment, including the prover, its input, the challenge law and any auxiliary randomness. Let $A$ mean recursive acceptance. Let $B$ be the premise the construction needs **on that run**. For example, $B$ could say that the inner verifier accepts the actual raw messages. On a finite list of trials write $|F|$ for the count of event $F$, including multiplicities. Keep refusals in the list. [`Transfers.iff_events`](Proofs/Protocols/Transfer.lean) gives the exact price of preserving all joint bounds.
+
+$$
+|A \setminus B| \leq \delta
+\quad\Longleftrightarrow\quad
+\forall F,\quad |A\cap F| \leq |B\cap F|+\delta.
+$$
+
+For necessity take $F=\neg B$. For sufficiency split at $B$. A particular failure test can cost less. The equivalence quantifies over **all run events**, including events that distinguish two executions with identical outputs.
+
+* **One execution.** Take $F$ to be failure of a property of the actual computation. [`sound_actual`](Proofs/Protocols/Transfer.lean) uses the verdict and program replay from the same [`observe`](Properties/Period.lean). A missing replay cannot witness the property. If the construction bounds $|B\cap F|$ by $\eta$, the recursive bound is $\delta+\eta$.
+* **A family of executions.** Keep the actual runs in $A\cap B$. [`Transfers.family`](Proofs/Protocols/Transfer.lean) passes a family of size greater than $k$ to the construction whenever $|A|>k+\delta$. Recheck any hypothesis about its support. Many accepting trials can repeat a single challenge. Fixed sources, distinctness and savings must all refer to the same family.
+
+#### Two ways to cross the commitment
+
+[`Slots.statement_eq`](Proofs/Protocols/Routing.lean) identifies the public statement with the inputs, challenges and commitments from the execution log, even for arbitrary prover replies. [`Opened.transcript`](Proofs/Protocols/Transfer.lean) recovers an accepting opening on runs covered by outer soundness. There are two different uses of that fact.
+
+1. **Use the earlier raw answers.** [`Aligned`](Properties/Recursion.lean) says every opening of a delivered commitment agrees with the corresponding earlier reply, including padding. Binding and evidence that the actual reply and mask produced the commitment suffice. [`transfer_recurse`](Proofs/Protocols/Transfer.lean) adds the outer and alignment exception counts. [`Accepted.replay`](Proofs/Protocols/Transfer.lean) then erases padding and replays the source interaction. A construction using this route still needs its execution argument on these runs.
+2. **Use what determined the commitment.** Sometimes the construction only needs the opened value to be a function of a particular observation. [`factors_iff`](Proofs/Protocols/Transfer.lean) gives the exact test on the surviving executions. Whenever two observations agree, the required values must agree. Choose a representative for each observation that occurs. This proves existence, with no efficiency claim. It works for a bound against arbitrary postprocessing.
+
+Binding alone cannot justify the first route. In [`wrong_wire`](../evidence/Proofs/Examples/Hashing.lean) the prover puts one on the private reply wire and commits to zero. The recursive verifier checks the unique valid opening and accepts. The raw exchange fails. Core allows the prover to choose its reply at each reached action. The second route still works when the commitment itself supplies the observation required by the construction.
+
+#### Test case · one hash query
+
+Fix a base run $x$. Draw a fresh hash seed $h$ independently. The prover may query $q(x)$ once or skip the query. Let $o$ be the optional result. Suppose the commitment is determined by $(x,o)$, the digest encoding is injective and the commitment binds. On two sound accepting runs with the same $(x,o)$ the same commitment opens to both required digests. Hence the digests agree. [`hashed`](../evidence/Proofs/Examples/Hashing.lean) proves this using the third reached prover action of the compiled graph. The private reply may be unrelated. The outer proof can subsequently depend on the seed.
+
+Now suppose the target is $T(x)$ and the digest has $N$ possible values. [`Fresh.miss`](Proofs/Protocols/Hashing.lean) needs only uniformity and pairwise independence. If the query misses $T(x)$, even after observing $o$ the target digest is uniform. Split by the observed result and sum. The seed stays hidden except for the permitted oracle response until the commitment is fixed, or the same dependence must be proved by other means. Collision resistance alone gives no such law.
+
+Let $E$ consist of trials that accept, satisfy the required evidence and query the target. Let $p$ be the fraction of base runs with at least one seed represented in $E$. Write $e$ for the fraction of all trials that accept without the required evidence. [`support_bound`](Proofs/Protocols/Hashing.lean) proves, with integer counts,
+
+$$
+\Pr[A] \leq e + p + \frac{1-p}{N}.
+$$
+
+A represented base run contributes at most one. Every other base run either misses the target or has no surviving success. This is why the guessing term applies only to the missing fraction. [`of_observation`](Proofs/Protocols/Hashing.lean) turns the bound into [`Matches`](Definitions/Correspondence.lean) on $E$ given fixed eligible sources for the query bits. A different wire on each run would leave a [gap](Proofs/Examples/Moving.lean).
+
+For two products $T=((a+s)(b+t),(a+s)(d+u))$ over $\mathbb F_2$, draw $(s,t,u)$ uniformly. On any seven of eight challenges the two functions differ from each other and from each available bit in $\{0,1,s,t,u\}$. Thus
+
+$$
+\Pr[A] > e + \frac34 + \frac{1}{4N}
+$$
+
+forces the required support. [`Products.recursed`](../evidence/Proofs/Examples/Hashing.lean) fixes a program, input and random tape, runs the recursive graph and indexes the resulting unrolled circuit by gate number. Its evidence premise charges any accepting trial without a checked opening, program replay or materialized query bits at the designated positions. Padding the trace with zeros cannot supply missing gates. [`Complexity.subtract`](Proofs/Complexity/Subtract.lean) then reduces the combined cost of gates and extra input bits by at least two units when both products are supplied free to a common trace decoder on $E$.
+
+**What was checked.** The finite test uses all eight affine hashes of two bits to one bit and transparent binding commitments. The verifier checks the opening itself. All 64 honest trials pass. Making one query on $(T_1,T_1)$ gives exactly 56 acceptances in 64 recursive trials, with a target query on only six challenges. The strict threshold is necessary for the support conclusion.
+
+**What remains assumed.** An application must justify the outer error, the binding or agreement used, the challenge and oracle laws, the information available before commitment and the placement of the actual query inputs. The test supplies no hiding. The saving is a conditional reconstruction bound. Pricing the supplied values and justifying a physical device, traffic or deadline claim remain separate obligations.
+
 ## Composition
 
 Let $d$ be the **message** the declaration protocol outputs. The verifier may see the declared circuit in full, or just a commitment. For each proof or accounting check $i$, write $R_i(C,d)$ for the claim it establishes about the actual computation and that message.

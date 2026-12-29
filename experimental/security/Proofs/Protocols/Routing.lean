@@ -398,4 +398,79 @@ theorem conceal_iff (b : Normalized I p v n) (key : Nat → I p Message) (commit
   unfold depth at eq
   simp [Normalized.conceal,ne,eq,Bind.bind,Except.bind,pure,Except.pure]
 
+open Evidence
+
+private def concatenate (pre rest : Option (List Message)) : Option (List Message) := do
+  return (← pre) ++ (← rest)
+
+private theorem snoc (pre : Option (List Message)) (m : Option Message)
+    (rest : Option (List Message)) :
+    concatenate (concatenate pre ([m].mapM id)) rest =
+      concatenate pre (do return (← m) :: (← rest)) := by
+  cases pre <;> cases m <;> cases rest <;> simp [concatenate]
+
+/-- The public output wires select the actual commitment and challenge
+    deliveries. No honesty assumption on *any* of the three prover actions. -/
+private theorem delivered {body : Body I X s w} {answers : Execution.Answers I}
+    {env : X → Option Message} {log : Log} {out : Fin s ⊕ Fin w → Option Message}
+    (built : routeSlots key commit s w ss k ports = .ok body)
+    (played : Execution.Played answers body env log out) (suffix : Log) :
+    (List.ofFn (out ∘ Sum.inl)).mapM id =
+      concatenate (read env ports.statement) (messages .sealed ss (log ++ suffix)) := by
+  induction ss generalizing X k log with
+  | nil =>
+    rw [routeSlots] at built
+    split at built <;> try contradiction
+    split at built <;> try contradiction
+    rename_i hs hw
+    cases built
+    obtain ⟨rfl,rfl⟩ := Execution.Played.ret.mp played
+    change (List.ofFn (env ∘ (ports.statement.get ∘ Fin.cast hs))).mapM id = _
+    rw [output]
+    simp [messages,concatenate]
+  | cons slot ss ih =>
+    cases slot <;>
+      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      split at built <;> try contradiction
+    · rename_i eq
+      cases built
+      obtain ⟨_,_,rfl,r1⟩ := Execution.Played.step.mp played
+      obtain ⟨_,_,rfl,r2⟩ := Execution.Played.step.mp r1
+      obtain ⟨_,_,rfl,r3⟩ := Execution.Played.step.mp r2
+      rw [ih eq r3]
+      simp only [Ports.reply,List.cons_append,messages]
+      rw [append (env := env) (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl]
+      exact snoc _ _ _
+    · rename_i eq
+      cases built
+      obtain ⟨_,_,rfl,r1⟩ := Execution.Played.step.mp played
+      rw [ih eq r1]
+      simp only [Ports.challenge,List.cons_append,messages]
+      rw [append (env := env) (lift := Sum.inl) rfl]
+      exact snoc _ _ _
+
+theorem statement_eq {b : Normalized I p v n} {outer : Graph.Outer I} {g : Graph I n}
+    (concealed : b.conceal key commit = .ok a) (built : a.recurse outer = .ok g)
+    (answers : Execution.Answers I) (inputs : Fin n → Message) :
+    let log := ((Execution.play answers g (some ∘ inputs)).run []).2
+    statement a answers inputs = (messages .sealed b.slots log).map (List.ofFn inputs ++ ·) := by
+  have pipe : g = a.body.pipe (outer a.publicSize a.privateSize a.check) := by
+    simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
+    repeat' first | contradiction | split at built
+    all_goals cases built; rfl
+  let pre := (Execution.play answers a.body (some ∘ inputs)).run []
+  obtain ⟨suffix,eq⟩ := Execution.play_extends answers
+    (outer a.publicSize a.privateSize a.check) pre.1 pre.2
+  have log : ((Execution.play answers g (some ∘ inputs)).run []).2 = pre.2 ++ suffix := by
+    rw [pipe]
+    simp only [Execution.play,interactFlow,Dataflow.foldM_pipe]
+    exact eq
+  have main := delivered (compiled concealed).2 (Execution.played answers a.body (some ∘ inputs)) suffix
+  rw [initial_read] at main
+  dsimp only
+  rw [log]
+  refine main.trans ?_
+  change concatenate (some (List.ofFn inputs)) (messages .sealed b.slots (pre.2 ++ suffix)) = _
+  cases messages .sealed b.slots (pre.2 ++ suffix) <;> rfl
+
 end Rounds.Recursion.Slots

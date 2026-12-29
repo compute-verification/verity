@@ -22,3 +22,12 @@ def Close {X : Type} (allowed : (X → Bool) → Prop) (error : Nat) (xs ys : Li
     xs.countP test ≤ ys.countP test + error ∧ ys.countP test ≤ xs.countP test + error
 
 end Verity.Security
+
+namespace Verity.Security
+
+/-- On the original experiment, charge precisely the accepted runs that
+    fail to satisfy the next condition. Repetitions retain their weight. -/
+def Transfers {W : Type} (runs : List W) (error : Nat) (accept next : W → Prop) :=
+  hits runs (fun w => accept w ∧ ¬ next w) ≤ error
+
+end Verity.Security
