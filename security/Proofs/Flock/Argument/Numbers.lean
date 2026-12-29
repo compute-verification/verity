@@ -6,9 +6,9 @@ import Proofs.Flock.Argument.Table.Numbers
 /-!
 # The headlines' errors as numbers
 
-* Any table: `soundError` and `knowledgeError` under one bound `κ` on the collision probability of every
+* Any table: `soundError` and `epsMinus` under one bound `κ` on the collision probability of every
   finder `soundError_le_found` names (`FindersBelow`) are the oracle term, `κ`, and `√κ` times a coefficient
-  of the schedule alone (`soundError_le_kappa`, `knowledgeError_le_kappa`).
+  of the schedule alone (`soundError_le_kappa`, `epsMinus_le_kappa`).
 * At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
 * At a setting, on the numbered run: `sound_of_setting_numbered` and `knowledge_sound_of_setting_numbered` with those
@@ -86,15 +86,6 @@ theorem soundError_le_kappa (h : I.FindersBelow H E Lf σ κ) :
   have := rewinding_le_kappa H E Lf I σ h
   have := h.self
   linarith
-
-/-- **The knowledge error under `κ`** at `reruns` reruns: at most the oracle term, plus `κ`, plus
-`√κ·2·rewindSum`, plus `reruns·κ + 2^logLen₀/(e·reruns)`. -/
-theorem knowledgeError_le_kappa (h : I.FindersBelow H E Lf σ κ) (reruns : ℕ) :
-    I.knowledgeError H E Lf σ reruns ≤
-      tableError I.sch (I.S.shape I.mPts) + κ + Real.sqrt κ * (2 * rewindSum I.sch) +
-        (reruns * κ + 2 ^ I.l₀.logLen / (Real.exp 1 * reruns)) :=
-  add_le_add (epsMinus_le_kappa H E Lf I σ h) (add_le_add (mul_le_mul_of_nonneg_left
-    ((adv₀_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ).trans h.level0) (Nat.cast_nonneg _)) le_rfl)
 
 /-! ## At `m = 25` -/
 
