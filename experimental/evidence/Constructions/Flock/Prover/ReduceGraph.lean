@@ -62,10 +62,9 @@ theorem round_eval (truth : Val (Kind.type C) → Option Bool) (s : Sumcheck (Ar
     (x : ReduceWire → Val (Kind.type C)) (hc : x .coordinates = ⟨.elements,coordinates⟩) :
     Flow.eval truth (roundFlow ch send s i) (Sum.elim (running now) x ∘ fed leaves) =
       running <$> go (s.round ch send coordinates i now.1.1) (after_ now) := by
-  evaluate [roundFlow,Flow.eval_bind2,fed,leaves,home,carry,running,Sum.elim_inl,Sum.elim_inr,hc,Sumcheck.round,go_bind,go_pure]
-  refine bind_congr fun d => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  evaluate [roundFlow,Flow.eval_bind2,fed,leaves,home,carry,running,Sum.elim_inl,Sum.elim_inr,hc,Sumcheck.round,go_bind,
+    go_pure]
+  same_wires
 
 inductive Settled where
   | reduced | talk
@@ -166,9 +165,7 @@ theorem reduceFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reduci
     (fun i r => round_eval ch send truth _ _ outer.1.1 r _ rfl)]
   refine bind_congr fun lc => ?_
   evaluate [Flow.eval_bind2,leaves,home,carry,running,go_bind,go_pure]
-  refine bind_congr fun last => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  same_wires
 
 /-- One round's steps, whichever sumcheck it is of. -/
 def roundNames : List String :=

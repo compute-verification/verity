@@ -224,9 +224,7 @@ theorem sessionFlow_eval (trs : Array Trace) (c : C) (same : Repeats ch tabs kin
     _ _ _ _ _ _ ((#[],#[]),d.2) (by funext w; cases w <;> rfl)
     (fun k s => by exact turn_eval ch spec tabs kind salt rep party links trs _ _ d.1 same counted sized k.val s _ ht rfl rfl rfl),
     ← steps_run]
-  refine bind_congr fun s => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  same_wires
 end Whole
 
 section Composed

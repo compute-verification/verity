@@ -32,6 +32,10 @@ def home {S I : Type} [DecidableEq I] (lands : S → I) : List S → I → Optio
   | [], _ => none
   | s :: rest, i => if i = lands s then some s else home lands rest i
 
+/-- The same steps on both sides, then the same value on every wire. -/
+macro "same_wires" : tactic => `(tactic|
+  ((repeat refine bind_congr fun _ => ?_); refine congrArg Except.ok (funext fun w => ?_); cases w <;> rfl))
+
 /-- How the prover sends a number it computed. -/
 structure Sends where
   one : Slot → F128 → F128

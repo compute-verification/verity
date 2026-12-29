@@ -56,10 +56,9 @@ theorem claim_eval (truth : Val (Kind.type C) → Option Bool) (k : Nat) (tr : T
     (hc : x .claims = ⟨.claims,claims⟩) :
     Flow.eval truth (claimFlow ch send k) (Sum.elim (switching now) x ∘ fed switchLeaves) =
       switching <$> go (switchClaim ch send tr claims k now.1.1) (after_ now) := by
-  evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,home,switchCarry,switching,Sum.elim_inl,Sum.elim_inr,hr,hc,switchClaim,go_bind,go_pure]
-  refine bind_congr fun d => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,home,switchCarry,switching,Sum.elim_inl,Sum.elim_inr,hr,hc,
+    switchClaim,go_bind,go_pure]
+  same_wires
 
 inductive SwitchedWire where
   | switched | talk
@@ -111,9 +110,7 @@ theorem switchFlow_eval (truth : Val (Kind.type C) → Option Bool) (st : Reduci
     (fun k r' => claim_eval ch send truth _ tr _ r' _ (by exact ht) rfl)]
   refine bind_congr fun now => ?_
   evaluate [Flow.eval_bind2,switchLeaves,home,switchCarry,switching,go_bind,go_pure]
-  refine bind_congr fun gamma => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  same_wires
 
 /-- One claim's steps. -/
 def claimNames : List String :=

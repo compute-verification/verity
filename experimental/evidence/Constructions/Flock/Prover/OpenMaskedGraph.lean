@@ -95,17 +95,14 @@ theorem maskedLane_eval (lanes : Nat) (last : Bool) (j : Nat) (r : (Started × S
     Flow.eval truth (maskedLaneFlow mk ch lanes last j) (Sum.elim (started r) x ∘ fed startedLeaves) =
       started <$> go (maskedLane mk ch lanes last j r.1.1) (after_ r) := by
   cases last
-  · evaluate [maskedLaneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,Sum.elim_inl,maskedLane,
+  · evaluate [maskedLaneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,
+      Sum.elim_inl,maskedLane,
       foldLane,go_bind,go_pure,Bool.false_eq_true]
-    refine bind_congr fun _ => bind_congr fun _ => congrArg Except.ok ?_
-    funext w
-    cases w <;> rfl
-  · evaluate [maskedLaneFlow,blindFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,Sum.elim_inl,maskedLane,
+    same_wires
+  · evaluate [maskedLaneFlow,blindFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,startedLeaves,home,startedCarry,started,
+      Sum.elim_inl,maskedLane,
       blind,go_bind,go_pure,go_lift]
-    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
-      bind_congr fun _ => bind_congr fun _ => congrArg Except.ok ?_
-    funext w
-    cases w <;> rfl
+    same_wires
 
 theorem maskedLanes_agree (sch : _root_.Flock.Schedule) (T y : F128) (b : Array F128) (r : (Front × Sent) × C)
     (hT : x .statement = ⟨.element,T⟩) (hb : x .b = ⟨.elements,b⟩) (hy : x .value = ⟨.element,y⟩)

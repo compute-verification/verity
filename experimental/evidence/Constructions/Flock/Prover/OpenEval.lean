@@ -15,10 +15,9 @@ variable {C : Type} (ch : Channel C) (ms : MerkleScheme) (x : OpenWire → Val (
 theorem lane_eval (last : Bool) (r : (Front × Sent) × C) :
     Flow.eval truth (laneFlow ch last) (Sum.elim (fronted r) x ∘ fed frontLeaves) =
       fronted <$> go (lane ch last r.1.1) (after_ r) := by
-  evaluate [laneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,frontLeaves,home,frontCarry,fronted,Sum.elim_inl,lane,foldLane,go_bind,go_pure]
-  refine bind_congr fun d => bind_congr fun _ => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  evaluate [laneFlow,foldLaneFlow,drawFlow,sendFlow,Flow.eval_bind2,fed,frontLeaves,home,frontCarry,fronted,Sum.elim_inl,
+    lane,foldLane,go_bind,go_pure]
+  same_wires
 
 theorem lanes_agree (n : Nat) (last : Nat → Bool) (r : (Front × Sent) × C) (start : ∀ w, x (frontCarry w) = fronted r w) :
     Agree (fun r y => ∀ w, y (frontCarry w) = fronted r w) (go (lanes ch n last r.1.1) (after_ r))
@@ -32,12 +31,10 @@ theorem samples_agree (n dim : Nat) (g : Array F128) (hg : x .table = ⟨.elemen
       (go (steps (fun _ => sampled ch g dim) n r.1.1) (after_ r)) (Flow.eval truth (samplesFlow ch n dim) x) := by
   rw [go_steps]
   refine .rounds start (fun _ r => ?_) (by intro w; cases w <;> rfl)
-  evaluate [sampleFlow,joinFlow,drawFlow,sendFlow,tellFlow,Flow.eval_bind2,fed,frontLeaves,home,frontCarry,fronted,Sum.elim_inl,Sum.elim_inr,hg,
+  evaluate [sampleFlow,joinFlow,drawFlow,sendFlow,tellFlow,Flow.eval_bind2,fed,frontLeaves,home,frontCarry,fronted,
+    Sum.elim_inl,Sum.elim_inr,hg,
     sampled,join,go_bind,go_pure]
-  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
-    congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  same_wires
 
 theorem ask_agree (lv : Level) (cm : Commit) (hc : x .held = ⟨.committed,cm⟩) (hs : x .live = ⟨.live,s⟩) :
     Agree (fun r y => y .opened = ⟨.openings,r.1.1.1⟩ ∧ y .rowWeight = ⟨.elements,r.1.1.2⟩ ∧ y .live = ⟨.live,after_ r⟩)
@@ -72,7 +69,8 @@ theorem keep_agree (g v : Array F128) (next : Commit) (o : LevelProof) (r : (Sta
   have caps := hx .caps (by decide)
   have proofs := hx .proofs (by decide)
   simp only [levelCarry,standing] at weight live caps proofs
-  evaluate [keepFlow,joinFlow,drawFlow,sendFlow,tellFlow,Flow.eval_bind2,hg,hv,hn,ho,weight,live,caps,proofs,join,go_bind,go_pure]
+  evaluate [keepFlow,joinFlow,drawFlow,sendFlow,tellFlow,Flow.eval_bind2,hg,hv,hn,ho,weight,live,caps,proofs,join,go_bind,
+    go_pure]
   refine .bind fun _ _ => .bind fun _ _ => .bind fun _ _ => fun w => ?_
   cases w
   · exact hx .word (by decide)
@@ -176,7 +174,8 @@ theorem begin_keeps (sch : _root_.Flock.Schedule) (cover : Cover) {w : OpenWire}
 theorem goOn_keeps (sch : _root_.Flock.Schedule) {w : OpenWire} (kept : w ∈ [.hidden,.laneRecord]) :
     Flow.source (goOnFlow ch ms sch) w = some w := by
   cases w <;> first | exact absurd kept (by decide) |
-    kept [goOnFlow,holdFlow,riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,levelsFlow,levelLeaves,home,levelCarry,lanesFlow,wordFlow,
+    kept [goOnFlow,holdFlow,riseFlow,commitFlow,samplesFlow,askFlow,keepFlow,joinFlow,levelsFlow,levelLeaves,home,
+      levelCarry,lanesFlow,wordFlow,
       proofFlow,drawFlow,tellFlow,sendFlow,frontLeaves,home,frontCarry]
 
 /-- **The opening goes on from any front**, at every schedule. -/
@@ -211,7 +210,8 @@ theorem goOn_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray
   have caps := (back .caps (by decide)).trans (f₃ .caps)
   have proofs := (back .proofs (by decide)).trans (f₃ .proofs)
   simp only [standing] at caps proofs
-  evaluate [proofFlow,drawFlow,tellFlow,Flow.eval_bind2,l₆,o₆,(k₆ .yr (by decide)).trans yr₅,(back .cap (by decide)).trans c₃,
+  evaluate [proofFlow,drawFlow,tellFlow,Flow.eval_bind2,l₆,o₆,(k₆ .yr (by decide)).trans yr₅,
+    (back .cap (by decide)).trans c₃,
     caps,proofs,go_pure]
   exact .bind fun _ _ => .bind fun _ _ => ⟨rfl,rfl⟩
 

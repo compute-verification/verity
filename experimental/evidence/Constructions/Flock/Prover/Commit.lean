@@ -154,7 +154,8 @@ theorem layer_eval (n : Nat) (s : Array (Array ByteArray) × Array ByteArray) (x
       .ok (grown (s.1.push (above ms n s.2),above ms n s.2)) := by
   evaluate [layerFlow]
   rw [Flow.eval_fold truth TreeWire.next .files (fun i next => pure (next.push (ms.node s.2[2 * i]! s.2[2 * i + 1]!)))
-    _ _ _ #[] (by rfl) (fun i next => by evaluate [nodeFlow,fed,layerLeaves,home,layerCarry,grown,Sum.elim_inl]; rfl),steps_pure,pushes]
+    _ _ _ #[] (by rfl) (fun i next => by evaluate [nodeFlow,fed,layerLeaves,home,layerCarry,grown,Sum.elim_inl]; rfl),
+      steps_pure,pushes]
   evaluate [fed,layerLeaves,home,layerCarry,grown,Sum.elim_inl]
   refine congrArg Except.ok ?_
   funext w
@@ -242,9 +243,7 @@ theorem pathP_eval {O : Type} (w : Nat) (rest : Flow (Kind.type C) PathWire O) (
   rw [Flow.eval_rounds truth walked (fun h s => pure (s.1.push (cm.layers[h]!)[s.2 ^^^ 1]!,s.2 / 2)) _ _ _ _ _ _ (all,p)
     (by funext w; cases w; exact hs; exact hp) (fun h s => by
       evaluate [siblingFlow,fed,pathLeaves,home,pathCarry,walked,Sum.elim_inl,Sum.elim_inr,hc]
-      refine congrArg Except.ok ?_
-      funext w
-      cases w <;> rfl),steps_pure,walk_run,pure_bind]
+      same_wires),steps_pure,walk_run,pure_bind]
   congr 1
   funext i
   cases i <;> rfl
@@ -304,9 +303,7 @@ theorem open_eval (w n : Nat) (cm : Commit) (positions : Array Nat) (x : PathWir
       evaluate [answerFlow,fed,answerLeaves,home,answerCarry,answered,Sum.elim_inl,Sum.elim_inr,hc,hp]
       rw [pathP_eval w _ _ cm positions[j.val]! o.siblings (by simp [bound,hc]) (by rfl) (by rfl)]
       evaluate []
-      refine congrArg Except.ok ?_
-      funext w
-      cases w <;> rfl),steps_pure]
+      same_wires),steps_pure]
   evaluate [answerLeaves,home,answerCarry,answered]
   rfl
 end Path

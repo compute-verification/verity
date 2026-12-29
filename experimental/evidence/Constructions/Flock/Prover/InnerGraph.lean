@@ -96,9 +96,6 @@ theorem innerFlow_eval (truth : Val (Kind.type C) → Option Bool) (lay : PadLay
     Flow.eval truth (innerFlow ch lay) x = proved .innerProof <$> go (innerOf ch lay p ic finalC cons) s := by
   unfold innerFlow innerOf
   evaluate [Flow.eval_bind2,hp,hi,hf,hc,hs,go_bind,go_pure,go_lift]
-  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
-    bind_congr fun _ => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  same_wires
 
 end Verity.Flock.Argument.Prover
