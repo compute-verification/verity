@@ -128,4 +128,30 @@ theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coi
 
 variable {Q R S : Type}
 
+variable {Q R S : Type}
+
+/-- **Soundness at the challenge's salt**, at every first challenge. There is one salt `x`, `saltAt` of the challenge's
+coins at every pass's fixed operands' root, such that over a uniform sample an accepted run leaves the tiles that are not
+good at `x` more than `epsilon` of the tickets with probability at most `DELTA`; or two of the prover's openings collide;
+or two messages hashed in checking the salt coin's openings collide. -/
+theorem sound_tied (H : Q → R) (s : S) (σ : TicketProver) (d salt : Message) {r₀ : AcceptedRun Boundary.bytes P select}
+    (h₀ : σ.runs d salt r₀) (one : OneOperand r₀.passes) (served : P.testInstance = false) {k : Coins}
+    (hk : (bytes? salt).bind Coins.ofChallenge? = some k) :
+    (∃ x, (∀ p ∈ r₀.passes, k.saltAt p.weightsRoot = .ok x) ∧
+      Claims.Pr (fun c : Sample r₀.passes P.draws => ∃ (r : AcceptedRun Boundary.bytes P select) (n : ℕ),
+        σ.runs d salt r ∧ Drawn r₀.passes r.input r.opener c n ∧
+        ¬ TicketShare r₀.passes (badTiles (fun _ : S => _root_.Pouw.PearlPlus.Bridge.bytesNat x) (runRoot r₀.passes) H s
+          r₀.passes (σ.table d salt r₀).workload (σ.table d salt r₀).trace) (epsilon P.draws r.over DELTA)) ≤ (DELTA : ℝ)) ∨
+      Rewound (σ.table d salt r₀) ∨ r₀.CoinBreak k := by
+  rcases r₀.salt_tied (h₀.2.1 ▸ hk) with tied | col
+  swap
+  · exact .inr (.inr col)
+  rcases ticketShare_answers (σ.table d salt r₀) H s fun _ _ _ _ _ _ _ => one with h | rew
+  swap
+  · exact .inr (.inl rew)
+  refine .inl ⟨r₀.passes[0]!.salt, fun p hp => ?_, le_trans (_root_.Pouw.pr_mono ?_) h⟩
+  · exact (tied p hp).trans (congrArg Except.ok ((planMeans _ _ r₀.decoded.planned).2.2.1 p hp))
+  · rintro c ⟨r, n, hr, hD, hn⟩
+    exact ⟨n, r.input, r.opener, r.decoded.plan, ⟨r, hr, rfl, rfl⟩, hD, served, r.decoded.planned, hn⟩
+
 end Verity.Constructions.Pouw

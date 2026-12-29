@@ -182,18 +182,24 @@ theorem nodup_eraseDups : ∀ (n : ℕ) (l : List ℕ), l.length ≤ n → l.era
     have := List.mem_eraseDups.1 hm
     simp at this
 
+/-- A loaded pass's records are of its manifest's calls, in order, whose shapes and stated operands `load` checks. -/
+theorem load_matmuls {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) :
+    ∃ mms, p.records.map (·.matmul) = mms ∧ workloadReason mms = none ∧
+      ¬ (((mms.map (·.weight)).eraseDups.length != p.weightRoots.length ||
+        !(mms.map (·.weight)).eraseDups.all fun w => (p.weightRoots.lookup w).isSome) = true) := by
+  obtain ⟨us, mms, -, hmms, hw, hc, F, hr, hF⟩ := (load_ok h).calls
+  obtain ⟨hl, hg⟩ := mapM_ok_get hr
+  have hl' := (mapM_ok_get hmms).1
+  refine ⟨mms, List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => ?_, hw, hc⟩
+  obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
+  rw [List.getElem_map, (hF q _ hFq).1]
+  exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
+
 /-- **`load` holds every pass to the operands its calls read**: it states a root for each of them and for no other,
 each once (`Load.lean:275`, and `weightsRoot`'s refusal of an operand listed twice). -/
 theorem load_stated {coins : EpochCoins} {man : Json} {p : Pass} (h : load coins man = .ok p) : OperandsStated p := by
-  obtain ⟨us, mms, -, hmms, -, hc, F, hr, hF⟩ := (load_ok h).calls
+  obtain ⟨mms, hmap, -, hc⟩ := load_matmuls h
   have hd := nodup_of_weightsRoot (load_ok h).weightsRoot
-  -- the records are of the manifest's calls, in order
-  obtain ⟨hl, hg⟩ := mapM_ok_get hr
-  have hl' := (mapM_ok_get hmms).1
-  have hmap : p.records.map (·.matmul) = mms := List.ext_getElem (by simp [hl, hl']) fun j h1 h2 => by
-    obtain ⟨q, hq, hFq⟩ := hg j _ (List.getElem?_eq_getElem (by simpa using h1))
-    rw [List.getElem_map, (hF q _ hFq).1]
-    exact Option.some.inj ((List.getElem?_zip_eq_some.1 hq).2.symm.trans (List.getElem?_eq_getElem h2))
   simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true', not_or, not_not, Bool.not_eq_false,
     List.all_eq_true] at hc
   obtain ⟨hlen, hall⟩ := hc
@@ -270,5 +276,90 @@ theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k :
   refine ⟨pd, ?_⟩
   rw [declaredSalt, ← weightsRoot_perm pd (stated p hp).distinct, fold p hp]
   exact tied p hp
+
+/-- **The salt is a function of the declaration and the first challenge.** Two accepted runs of any number of passes,
+of any two provers, at one first challenge, whose declarations hold the same version-2 record, have the same salt in
+every pass; or one of them exhibits a collision of `AcceptedRun.salt_declared`. Nothing the prover sends after the
+challenge enters. -/
+theorem salt_of_declaration {r r' : AcceptedRun Boundary.bytes P select} {k : Coins}
+    (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k)
+    (hk' : (bytes? r'.transcript.salt).bind Coins.ofChallenge? = some k) {w : Json}
+    (hw : r.declared.window = some w) (hw' : r'.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
+    (∀ p ∈ r.passes, ∀ p' ∈ r'.passes, p.salt = p'.salt) ∨
+      ∃ ρ : AcceptedRun Boundary.bytes P select, (ρ = r ∨ ρ = r') ∧
+        (ρ.CoinBreak k ∨
+          (saltBreak k ρ.passes).isSome = true ∨
+          (foldBreak ρ.passes).isSome = true) := by
+  rcases r.salt_declared hk hw version with h | col
+  · rcases r'.salt_declared hk' hw' version with h' | col'
+    · exact .inl fun p hp p' hp' => Except.ok.inj ((h p hp).2.symm.trans (h' p' hp').2)
+    · exact .inr ⟨r', .inr rfl, col'⟩
+  · exact .inr ⟨r, .inl rfl, col⟩
+
+/-! ## Each fixed operand is one -/
+
+theorem workloadReason_none {us : List Matmul} (h : workloadReason us = none) :
+    ∀ u ∈ us, ∀ v ∈ us, u.weight = v.weight → u.n = v.n := by
+  unfold workloadReason at h
+  dsimp only [bind, Id.run] at h
+  split at h
+  · cases h
+  generalize hres : forIn (m := Id) us _ _ = res at h
+  rcases forIn_through (fun L (dims : List (ℕ × ℕ × ℕ)) => ∀ x ∈ L, dims.lookup x.weight = some (x.n, x.k)) _ (by
+      intro L u dims hL
+      dsimp only
+      split
+      · rename_i d hd
+        split
+        · exact .inr ⟨_, _, rfl⟩
+        · rename_i hne
+          exact .inl ⟨_, rfl, List.forall_mem_append.2 ⟨hL, List.forall_mem_singleton.2 (by
+            rw [hd, eq_of_not_bne hne])⟩⟩
+      · rename_i hd
+        refine .inl ⟨_, rfl, fun x hx => ?_⟩
+        rw [List.lookup_cons]
+        rcases List.mem_append.1 hx with hx | hx
+        · have h := hL x hx
+          split
+          · rename_i he
+            rw [beq_iff_eq.1 he, hd] at h
+            cases h
+          · exact h
+        · obtain rfl := List.mem_singleton.1 hx
+          simp) us [] [] res hres (by simp) with ⟨v, hv⟩ | ⟨-, dims, hall⟩
+  · rw [hv] at h; cases h
+  intro u hu v hv he
+  have h1 := hall u (by simpa using hu)
+  rw [he, hall v (by simpa using hv)] at h1
+  exact (congrArg Prod.fst (Option.some.inj h1)).symm
+
+/-- **A version-2 record makes each fixed operand one**: the passes of an accepted run tied to it hold one root and one
+`n` for each, the `OneOperand` the soundness statements take. ONE execution; any prover. -/
+theorem AcceptedRun.oneOperand {B : Boundary} (r : AcceptedRun B P select) {w : Json}
+    (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION) : OneOperand r.passes := by
+  obtain ⟨t, ht⟩ := plan_tied r.decoded.planned
+    (show r.input.tie = some (windowOf w r.decoded.coins r.decoded.manifests r.declared.rounds) by
+      simp [AcceptedRun.input, inputOf, hw])
+  obtain ⟨t', ht, -⟩ := bind_ok ht
+  obtain ⟨-, want, -, hwant, -⟩ := tieOf_holds ((wVersion_windowOf ..).trans version) t' ht
+  obtain ⟨-, out, -, -, holds, -⟩ := tieEntries_holds hwant
+  have hsnd : (r.decoded.manifests.zip r.passes).map (·.2) = r.passes :=
+    List.map_snd_zip (mapM_ok_get (planMeans _ _ r.decoded.planned).2.1).1.le
+  have shape : ∀ p ∈ r.passes, ∀ u ∈ p.records.map (·.matmul), ∀ v ∈ p.records.map (·.matmul), u.weight = v.weight →
+      u.n = v.n := fun p hp => by
+    obtain ⟨_, _, h⟩ := r.loaded p hp
+    obtain ⟨_, rfl, h, -⟩ := load_matmuls h
+    exact workloadReason_none h
+  intro p hp p' hp' q hq q' hq' he
+  obtain ⟨x, hx, hroot, u, hu, huw, hn⟩ := holds p (hsnd.symm ▸ hp) q hq
+  obtain ⟨x', hx', hroot', u', hu', huw', hn'⟩ := holds p' (hsnd.symm ▸ hp') q' hq'
+  rw [← he] at hx' hroot' huw'
+  cases hx.symm.trans hx'
+  have en := hn.symm.trans hn'
+  have er := hroot.symm.trans hroot'
+  simp only [Option.some.injEq, Want.str.injEq, Want.nat.injEq] at en er
+  have mem := fun {p : Pass} {q : UnitRecord} (h : q ∈ p.records) => List.mem_map_of_mem (f := (·.matmul)) h
+  refine ⟨((shape p hp _ (mem hq) u hu huw.symm).trans en).trans (shape p' hp' u' hu' _ (mem hq') (huw'.trans he)), ?_⟩
+  exact Except.ok.inj ((pyFromHex_hex _).symm.trans ((congrArg pyFromHex er).trans (pyFromHex_hex _)))
 
 end Verity.Constructions.Pouw
