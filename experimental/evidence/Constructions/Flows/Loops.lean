@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Verifier.Runs
+import evidence.Constructions.Flows.Talk
 
 /-! Loops over named wires: a body that reads the wires it is run among, a
     fold on one wire, and a body repeated as often as a wire says. Core fixes
@@ -122,10 +123,16 @@ theorem Flow.idle_eval (truth : Val ty → Option Bool) (s : ty k) (n : Nat) (x 
     evaluate [idle,hx]
     exact ih _ (by simp [bound])
 
+/-- Count a graph's steps, and that its conditionals are even, from the definitions it is made of. -/
+macro "counts" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| (simp only [Flow.bind2,Flow.fold,work_bind,work_ret,work_sub,work_rounds,work_choose,work_loop,even_bind,even_ret,
+    even_sub,even_rounds,even_loop,even_choose,implies_true,and_self,and_true,true_and,Nat.max_self,Nat.add_zero,$args,*] <;>
+    try omega))
+
 theorem Flow.idle_work (n : Nat) : workOf (Flow.idle (ty := ty) k w n) = n ∧ Even (Flow.idle (ty := ty) k w n) := by
   induction n with
   | zero => exact ⟨rfl,trivial⟩
-  | succ n ih => exact ⟨by rw [idle,work_bind,ih.1,Nat.add_comm],by rw [idle,even_bind]; exact ih.2⟩
+  | succ n ih => counts [idle,ih]
 
 /-- Repeat a body on wire w as often as wire `count` says: `usual` bodies,
     body i under the test `more i` on wire `test`, then `last`, which takes
@@ -176,11 +183,6 @@ theorem Flow.loopUpTo_work (test count : I) (more : Nat → Step ty 1) (usual : 
     workOf (Flow.loopUpTo k w test count more usual last reads body rest) =
         1 + ((List.finRange usual).map fun i => workOf (body i.val) + 1).sum + workOf rest ∧
       (Even (Flow.loopUpTo k w test count more usual last reads body rest) ↔ Even rest) := by
-  constructor
-  · simp only [Flow.loopUpTo,Flow.fold,work_rounds,work_bind,work_choose,work_ret,(Flow.idle_work k w _).1,Nat.max_self,
-      Nat.add_zero,Nat.add_comm 1]
-    omega
-  · simp only [Flow.loopUpTo,Flow.fold,even_rounds,even_bind,even_choose,even_ret,Flow.idle_work,even,implies_true,and_self,
-      true_and]
+  counts [Flow.loopUpTo,Flow.idle_work,even,Nat.add_comm 1]
 
 end Verity.Local

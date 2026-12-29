@@ -79,7 +79,7 @@ theorem oneStep_eval (name : String) (e : Kind) (f : Json → V (Kind.type v e))
 
 theorem oneStep_work (name : String) (e : Kind) (f : Json → V (Kind.type v e)) (i : Nat) :
     workOf (oneStep v name e f i) = 1 ∧ Even (oneStep v name e f i) := by
-  simp only [oneStep,work_bind,work_ret,even_bind,even_ret,and_self]
+  counts [oneStep]
 
 /-- A list of field elements in hexadecimal. -/
 def elementsFlow (n : Nat) : Flow (Kind.type v) PartWire Unit :=
@@ -109,7 +109,7 @@ def pointItem (coordinates i : Nat) : Flow (Kind.type v) PartWire Unit :=
 
 theorem pointItem_work (coordinates i : Nat) :
     workOf (pointItem v coordinates i) = 1 + elementsWork coordinates ∧ Even (pointItem v coordinates i) := by
-  simp only [pointItem,work_bind,work_sub,work_ret,even_bind,even_sub,even_ret,elementsFlow_work,and_self,Nat.add_zero]
+  counts [pointItem,elementsFlow_work]
 
 /-- The link points, each a list of coordinates. -/
 def pointsFlow (points coordinates : Nat) : Flow (Kind.type v) PartWire Unit :=
@@ -174,8 +174,7 @@ theorem recordRoundFlow_eval (spec : SessionSpec) (k coins : Nat) (rs : Array Js
 
 theorem recordRoundFlow_work (spec : SessionSpec) (k coins : Nat) :
     workOf (recordRoundFlow v spec k coins) = 8 + elementsWork coins ∧ Even (recordRoundFlow v spec k coins) := by
-  simp only [recordRoundFlow,work_bind,work_sub,work_ret,even_bind,even_sub,even_ret,elementsFlow_work,and_self,and_true]
-  omega
+  counts [recordRoundFlow,elementsFlow_work]
 
 /-- The rounds' own list, and the name of their stream. -/
 def recordRoundReads : RecordRoundWire → PartWire
@@ -207,7 +206,7 @@ def roundsWork (plan : List Nat) : Nat :=
 theorem roundsFlow_work (spec : SessionSpec) (plan : List Nat) :
     workOf (roundsFlow v spec plan) = roundsWork plan ∧ Even (roundsFlow v spec plan) :=
   listFlow_work v .text .rounds .round _ _ _ _ (work := fun k => 8 + elementsWork (plan.getD k 0)) fun k => by
-    simp only [roundItem,work_sub,work_ret,even_sub,even_ret,recordRoundFlow_work,and_self,Nat.add_zero]
+    counts [roundItem,recordRoundFlow_work]
 
 /-- The wires of one stream's decoding. -/
 inductive StreamWire where
@@ -254,8 +253,7 @@ def streamsWork (streams : Nat) (plan : List Nat) : Nat := 3 + streams*(4 + roun
 theorem streamsFlow_work (spec : SessionSpec) (streams : Nat) (plan : List Nat) :
     workOf (streamsFlow v spec streams plan) = streamsWork streams plan ∧ Even (streamsFlow v spec streams plan) :=
   listFlow_same v .unit .streams .stream _ _ _ streams (item := streamItem v spec plan) (work := 4 + roundsWork plan) fun i => by
-    simp only [streamItem,streamFlow,work_bind,work_sub,work_ret,even_bind,even_sub,even_ret,roundsFlow_work,and_self,and_true]
-    omega
+    counts [streamItem,streamFlow,roundsFlow_work]
 
 /-- The digests of the proof files, one for each stream. -/
 def digestsFlow (spec : SessionSpec) (streams : Nat) : Flow (Kind.type v) PartWire Unit :=
@@ -303,8 +301,7 @@ theorem tablesFlow_eval (tables : Array String) (a b : Json) (x : PartWire → V
 
 theorem tablesFlow_work (tables : Array String) :
     workOf (tablesFlow v value test tables) = 1 + tables.size*3 ∧ Even (tablesFlow v value test tables) := by
-  simp only [tablesFlow,Flow.fold,tableFlow,work_bind,work_rounds,work_ret,even_bind,even_rounds,even_ret,implies_true,and_self,
-    work_same _ _ fun _ => rfl,Nat.add_zero,Nat.reduceAdd]
+  counts [tablesFlow,tableFlow,work_same _ _ fun _ => rfl]
 end Tables
 
 /-- The wires of the check that a stream is a repetition's. -/
@@ -423,13 +420,7 @@ def recordWork (tables points coordinates streams : Nat) (plan : List Nat) : Nat
 
 theorem recordFlow_work (spec : SessionSpec) (plan : List Nat) : workOf (recordFlow v spec plan) =
     recordWork spec.tables.size spec.points spec.mPts spec.repStreams.size plan ∧ Even (recordFlow v spec plan) := by
-  have own : ∀ i, workOf (ownFlow v spec i) = 3 ∧ Even (ownFlow v spec i) := fun i => by
-    simp only [ownFlow,work_bind,work_ret,even_bind,even_ret,and_self]
-  constructor
-  · simp only [recordFlow,work_bind,work_sub,work_ret,work_rounds,tablesFlow_work,pointsFlow_work,elementsFlow_work,
-      streamsFlow_work,digestsFlow_work,own,work_same _ _ fun _ => rfl,recordWork]
-    omega
-  · simp only [recordFlow,even_bind,even_sub,even_ret,even_rounds,tablesFlow_work,pointsFlow_work,elementsFlow_work,
-      streamsFlow_work,digestsFlow_work,own,implies_true,and_self]
+  counts [recordFlow,ownFlow,tablesFlow_work,pointsFlow_work,elementsFlow_work,streamsFlow_work,digestsFlow_work,
+    work_same _ _ fun _ => rfl,recordWork]
 
 end Verity.Flock.Argument.Verifier

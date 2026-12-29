@@ -10,56 +10,51 @@ open Verity.Local
 variable (v : Variant)
 
 section Even
-/-- Unfold a graph to its loops' bodies and its subgraphs. -/
-macro "arms" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp only [Flow.bind2,Flow.fold,even_bind,even_ret,even_sub,even_rounds,even_loop,even_choose,work_bind,work_ret,
-    implies_true,and_self,and_true,true_and,$args,*])
-
-theorem level_even (ms : MerkleScheme) (i : Nat) : Even (levelFlow v ms i) := by arms [levelFlow,nodeFlow]
+theorem level_even (ms : MerkleScheme) (i : Nat) : Even (levelFlow v ms i) := by counts [levelFlow,nodeFlow]
 
 theorem merkle_even (ms : MerkleScheme) (c d lanes n : Nat) : Even (merkleFlow v ms c d lanes n) := by
-  arms [merkleFlow,queryFlow,pathFlow,level_even]
+  counts [merkleFlow,queryFlow,pathFlow,level_even]
 
 theorem queries_even (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Array F128 → Nat) :
-    Even (queriesFlow v ms lv lanes width) := by arms [queriesFlow,enforcedRow,merkle_even]
+    Even (queriesFlow v ms lv lanes width) := by counts [queriesFlow,enforcedRow,merkle_even]
 
 theorem hidden_even {O : Type} (lv : Level) (r : Nat) (rest : Flow (Kind.type v) OpeningWire O) :
     Even (hiddenFlow v lv r rest) ↔ Even rest := by
   unfold hiddenFlow
   split
   · rfl
-  · arms [hiddenRow]
+  · counts [hiddenRow]
 
 theorem lanes_even {O : Type} (hide : v.Proof → Option _root_.Flock.Zk.Level0) (n : Nat) (last : Nat → Bool)
     (rest : Flow (Kind.type v) OpeningWire O) : Even (lanesFlow v hide n last rest) ↔ Even rest := by
-  arms [lanesFlow,laneFlow]
+  counts [lanesFlow,laneFlow]
 
 theorem opening_even (ms : MerkleScheme) (sch : _root_.Flock.Schedule × Nat) (r : Nat) : Even (openingFlow v ms sch r) := by
   have levels : ∀ i, Even (levelsFlow v ms sch.1 i) := fun i => by
-    arms [levelsFlow,lanes_even]
-    split <;> arms [advance,advances,nextFlow,wordFlow,openLevel,batchSum,queries_even]
-  arms [openingFlow,advance,advances,nextFlow,hidden_even,openLevel,batchSum,queries_even,lanes_even,levels,settleFlow,sampleFlow,rowsFlow,rowFlow]
+    counts [levelsFlow,lanes_even]
+    split <;> counts [advance,advances,nextFlow,wordFlow,openLevel,batchSum,queries_even]
+  counts [openingFlow,advance,advances,nextFlow,hidden_even,openLevel,batchSum,queries_even,lanes_even,levels,settleFlow,sampleFlow,rowsFlow,rowFlow]
 
 theorem ending_even {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest : Flow (Kind.type v) RepWire O) :
     Even (ending v st sch rest) ↔ Even rest := by
   unfold ending
   split
   · rfl
-  · arms [closeFlow,maskedLaneFlow,columnFlow,pathFlow,level_even]
+  · counts [closeFlow,maskedLaneFlow,columnFlow,pathFlow,level_even]
 
 theorem rep_even (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r : Nat) :
     Even (rep v links spec st sch r) := by
-  arms [rep,(decode_work v _).2,ending_even,opening_even,ringSwitchFlow,claimFlow,sumcheckFlow,roundFlow]
+  counts [rep,(decode_work v _).2,ending_even,opening_even,ringSwitchFlow,claimFlow,sumcheckFlow,roundFlow]
 
 theorem item_even {X Y : Type} (p : Flow (Kind.type v) X Y) : Even (item v p) ↔ Even p := by
   simp only [item,even_pipe,even_rewire,even_ret,and_true]
 
 theorem decision_even (s : Setting) : Even (decision v s) := by
-  arms [decision,framesFlow,frameFlow,item_even]
+  counts [decision,framesFlow,frameFlow,item_even]
   split
-  · arms []
+  · counts []
   · unfold session
-    cases v.schedule _ <;> arms [item_even,rep_even,recordFlow_work]
+    cases v.schedule _ <;> counts [item_even,rep_even,recordFlow_work]
 end Even
 
 /-- What the steps of a decision depend on. -/
@@ -78,26 +73,15 @@ structure Size where
   /-- the steps of the record's -/
   reading : Nat
 
-def Size.settle (z : Size) : Nat :=
-  8 + 4*oodCount z.schedule + ((List.finRange (rowCount z.schedule)).map fun c => 6 + 3*queryCount (lvl z.schedule c.val)).sum
-
-def Size.opening (z : Size) : Nat :=
-  10 + z.settle + 3*z.schedule.k0 + levelQueries (lvl z.schedule 0) + hiddenWork z.hides (lvl z.schedule 0) +
-    ((List.finRange (z.schedule.levels.size - 1)).map fun i => levelWork z.schedule i.val).sum
-
-def Size.closing (z : Size) : Nat :=
-  match z.inner with
-  | none => 0
-  | some (lanes,depth) => 24 + lanes + _root_.Flock.Zk.Q*(7 + 4*depth)
-
 def Size.repetition (z : Size) : Nat :=
-  9 + z.decoding + (25 + 6*(z.m - 6) + 6*(z.kLog - 6)) + (7 + 10*(2 + z.links)) + z.opening + z.closing
+  9 + z.decoding + (25 + 6*(z.m - 6) + 6*(z.kLog - 6)) + (7 + 10*(2 + z.links)) +
+    openingWork z.hides z.schedule + closingWork z.inner
 
 def Size.decision (z : Size) : Nat := 17 + z.reading + 2*z.repetition
 
 def sizeOf (st : Setup) (links : Nat) (sch : _root_.Flock.Schedule) (reading : Nat) : Size :=
   { m := (v.reducing st).m, kLog := (v.reducing st).kLog, links, schedule := sch,
-    inner := v.closing.map fun c => ((c.layout st sch).k0,innerDepth (c.layout st sch)), hides := v.blinding.isSome,
+    inner := v.innerSize st sch, hides := v.blinding.isSome,
     decoding := decodeWork v (shapeOf v st sch links), reading }
 
 /-- The shape of a proof file whose rows are salted, as `hm96-sha512` leaves are. -/
@@ -139,9 +123,7 @@ def maskedSize (m kLog links : Nat) : Option Size :=
 
 theorem repetition_work (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule × Nat) (r reading : Nat) :
     workOf (rep v links spec st sch r) = (sizeOf v st links sch.1 reading).repetition := by
-  rw [rep_work,sumcheck_work,ringSwitch_work,opening_work,settle_work]
-  unfold Size.repetition Size.opening Size.closing Size.settle endingWork sizeOf
-  cases v.closing <;> rfl
+  simp only [rep_work,sumcheck_work,ringSwitch_work,opening_work,Size.repetition,sizeOf]
 
 theorem decision_work (s : Setting) (spec : SessionSpec) (t : Stmt) (sch : _root_.Flock.Schedule × Nat)
     (setup : Plain.setupWith v.zk v.tags s.profile s.sample = .ok (spec,t))
@@ -150,15 +132,8 @@ theorem decision_work (s : Setting) (spec : SessionSpec) (t : Stmt) (sch : _root
       (recordWork spec.tables.size spec.points spec.mPts spec.repStreams.size s.schedule.plan)).decision := by
   have item_work : ∀ {X Y : Type} (p : Flow (Kind.type v) X Y), workOf (item v p) = workOf p := fun p => by
     simp only [item,work_pipe,work_rewire,work_ret,Nat.add_zero]
-  have frames : workOf (framesFlow v s) = 6 := by
-    simp only [framesFlow,frameFlow,work_bind,work_loop,item_work,work_ret,work_same _ _ fun _ => rfl]
-  simp only [decision,setup,session,schedule,work_bind,work_sub,work_loop,item_work,work_ret,frames,
-    recordFlow_work,work_same _ _ fun _ => repetition_work v _ _ _ _ _ (recordWork spec.tables.size spec.points spec.mPts
-      spec.repStreams.size s.schedule.plan),Size.decision]
-  rw [show (sizeOf v (Setup.ofCircuit t) (t.regions.size*spec.points) sch.1 (recordWork spec.tables.size spec.points spec.mPts
-    spec.repStreams.size s.schedule.plan)).reading = recordWork spec.tables.size spec.points spec.mPts spec.repStreams.size
-      s.schedule.plan from rfl]
-  omega
+  counts [decision,setup,session,schedule,framesFlow,frameFlow,work_loop,item_work,recordFlow_work,
+    work_same _ _ fun _ => repetition_work v _ _ _ _ _ 0,work_same _ _ fun _ => rfl,Size.decision,Size.repetition,sizeOf]
 
 /-- An accepted decision runs exactly this many steps. -/
 theorem accepted_steps (s : Setting) (messages : List Rounds.Message) (spec : SessionSpec) (t : Stmt)
