@@ -30,13 +30,17 @@ open Common.Toy (mix positional)
 /-- The toy ring: the integers modulo 2^16. A row is its entries and then one blind word. -/
 def entries (row : List Nat) : List Nat := row.dropLast
 
+/-- The noise `tileWords` adds to entry l of a row of A, and of the row of B at position j. -/
+def noiseA (salt rootB : Nat) (ra : List Nat) (l : Nat) : Nat := mix [salt, mix ra, rootB, l] % 4
+def noiseB (salt rootB j l : Nat) : Nat := mix [salt, rootB, j, l] % 4
+
 /-- A tile's words: for each row of A and each row of B, the inner product of the noised rows. The
     noise of a row of B is keyed by the salt, the operand's root and the row's position; that of a row of
     A by the salt, the row's own digest and the operand's root. -/
 def tileWords (salt rootB : Nat) (g : Tile) (a b : List (List Nat)) : Option (List Nat) :=
   some <| a.flatMap fun ra => (g.cols.zip b).map fun (j, rb) =>
     (((entries ra).zip (entries rb)).mapIdx fun l (x, y) =>
-      (x + mix [salt, mix ra, rootB, l] % 4) * (y + mix [salt, rootB, j, l] % 4)).sum % 65536
+      (x + noiseA salt rootB ra l) * (y + noiseB salt rootB j l)).sum % 65536
 
 /-- A call of shape [m, n, k]: m rows of A, n rows of B, depth k. Tiles are 2 by 2, each of k tickets. -/
 def layout : List Nat → List Tile
@@ -60,12 +64,18 @@ def scheme : Scheme where
   within _ _ ws := decide (ws.count 0 * 4 ≤ ws.length)
   sample source _ tickets := (List.range 3).map fun j => mix [source, j] % tickets
 
-/-- One fixed operand of four rows, and two calls on it: 4 by 4 at depth 3, and 2 by 4 at depth 5. -/
+/-- Two different depths require two fixed operands. Each row ends in its blind. -/
 def work : Work where
-  operands := [[[1, 2, 3, 91], [4, 5, 6, 92], [7, 8, 9, 93], [10, 11, 12, 94]]]
+  operands := [
+    [[1, 2, 3, 91], [4, 5, 6, 92], [7, 8, 9, 93], [10, 11, 12, 94]],
+    [[1, 2, 3, 4, 5, 95], [2, 3, 4, 5, 6, 96], [3, 4, 5, 6, 7, 97], [4, 5, 6, 7, 8, 98]]]
   calls := [(0, [4, 4, 3], [[3, 1, 4, 81], [1, 5, 9, 82], [2, 6, 5, 83], [3, 5, 8, 84]]),
-    (0, [2, 4, 5], [[9, 7, 9, 3, 2, 85], [3, 8, 4, 6, 2, 86]])]
+    (1, [2, 4, 5], [[9, 7, 9, 3, 2, 85], [3, 8, 4, 6, 2, 86]])]
   blind u := [1000 + u]
+
+-- List.zip truncates to the shorter input, so check both depths independently.
+#guard (work.inputs scheme).all fun x =>
+  (x.a ++ x.b).all fun row => x.shape[2]? == some (entries row).length
 
 def d : Message := work.declaration scheme
 def c1 : Message := word 32 2024

@@ -1,24 +1,9 @@
-import constructions.PearlPlus.Satisfiable
+import constructions.PearlPlus.Honest
+import constructions.Common.Count
 
-/-! The construction as a function g(x, c) = (f(x), T(x, c)): x a tile's operands, c the salt.
-
-    * The useful output is f(x), the plain product of the opened rows.
-    * The additional values are T, the tile's words: the salted product, `Scheme.product`.
-    * The response of the protocol is neither: it is T's digest under the ticket's root, with openings of the
-      sampled tiles' input rows.
-
-    `correct` is about ONE evaluation, with no assumption beyond the law `Denoises`. It is no security claim. -/
+/-! Useful output and committed words from one product, with the same row selection as the verifier. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-
-/-- What `Scheme.product` reads beside the salt: the fixed operand's root, the call's shape, the tile, and its
-    rows of A and of B. -/
-structure Operands where
-  rootB : Nat
-  shape : List Nat
-  tile : Tile
-  a : List (List Nat)
-  b : List (List Nat)
 
 /-- What a scheme's tiles are computed for. `f` is the useful output, the plain product; `denoise salt x T`
     takes the noise off the words T. The verifier's check reads neither. `denoise` may read x, as the noise's
@@ -50,14 +35,32 @@ theorem correct (law : U.Denoises fun _ _ _ => Eq) (x : Operands) (salt : Nat) :
   | none => rfl
   | some T => exact congrArg some (law salt x T e)
 
+/-- The honest graph commits the digest of the very words used to compute y.
+    A failed product keeps the wire format's zero placeholder. -/
+theorem leaves (w : Work) (σ : Nat) :
+    w.leaves S σ = (w.inputs S).mapIdx fun u x =>
+      ((U.g x σ).map fun (_, T) => S.digest T).getD 0 :: w.blind u := by
+  simp only [Work.leaves, g, Option.map_map, Function.comp_def]
+
 end Useful
 
-namespace Toy
-open Common.Toy (mix)
+/-- The equation from the verifier yields a useful result for the opened rows,
+    the committed digest and the actual bound flag, including false. -/
+theorem Equation.result {S : Scheme} {roots : List Nat} {σ : Nat} {t : Ticket} {u : Nat}
+    {o : TileOpening} {inBound : Bool} (eq : Equation S roots σ t u o inBound)
+    (U : Useful S) {R} (law : U.Denoises R) :
+    ∃ c g root y T, (tiles S t)[u]? = some (c, g) ∧ roots[c.operand]? = some root ∧
+      let x : Operands := ⟨root, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
+      U.g x σ = some (y, T) ∧ R σ x T y (U.f x) ∧
+      S.opens (domainT σ (tiles S t).length roots) t.root u (S.digest T :: o.blind) o.path = true ∧
+      S.within c.shape g T = inBound := by
+  obtain ⟨c,g,root,T,atTile,atRoot,_,_,prod,digest,_,bound⟩ := eq
+  let x : Operands := ⟨root, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
+  refine ⟨c,g,root,U.denoise σ x T,T,atTile,atRoot,?_,law σ x T prod,digest,bound⟩
+  simp only [Useful.g,prod,Option.map_some]
+  rfl
 
-/-- The noise `tileWords` adds to entry l of a row of A, and of the row of B at position j. -/
-def noiseA (salt rootB : Nat) (ra : List Nat) (l : Nat) : Nat := mix [salt, mix ra, rootB, l] % 4
-def noiseB (salt rootB j l : Nat) : Nat := mix [salt, rootB, j, l] % 4
+namespace Toy
 
 /-- The cells of a tile, in the order of its words: a row of A, a position in B and the row there. -/
 def cells (x : Operands) : List (List Nat × Nat × List Nat) :=
@@ -108,24 +111,13 @@ theorem correct (x : Operands) (salt : Nat) : (useful.g x salt).map (·.1) = som
   useful.correct denoises x salt
 
 /-- The first tile of the first call of `work`. -/
-def operands : Operands :=
-  ⟨7, [4, 4, 3], ⟨[0, 1], [0, 1], 3⟩, [[3, 1, 4, 81], [1, 5, 9, 82]], [[1, 2, 3, 91], [4, 5, 6, 92]]⟩
+def operands : Operands := (work.inputs scheme)[0]'(by decide)
 
 -- At two salts the useful output is the same and the additional values differ.
 #guard useful.f operands = [17, 41, 38, 83]
 #guard (useful.g operands 5).map (·.1) = (useful.g operands 6).map (·.1)
-#guard tileWords 5 7 operands.tile operands.a operands.b != tileWords 6 7 operands.tile operands.a operands.b
+#guard ((useful.g operands 5).map Prod.snd : Option (List Nat)) != (useful.g operands 6).map Prod.snd
 
 end Toy
 
-namespace Uniform
-
-/-- `satisfiable`'s scheme has the toy scheme's product, so its useful output and its law. -/
-abbrev useful (t : Nat) : Useful (scheme t) := ⟨Toy.useful.Output, Toy.useful.f, Toy.useful.denoise⟩
-
-theorem correct (t : Nat) (x : Operands) (salt : Nat) :
-    ((useful t).g x salt).map (·.1) = some ((useful t).f x) :=
-  (useful t).correct (fun salt x T e => Toy.denoises salt x T e) x salt
-
-end Uniform
 end Constructions.PearlPlus

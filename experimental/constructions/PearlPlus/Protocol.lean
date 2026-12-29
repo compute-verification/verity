@@ -43,6 +43,15 @@ structure Scheme where
   within : List Nat → Tile → Product → Bool
   sample : Nat → List Nat → Nat → List Nat
 
+/-- What `Scheme.product` reads beside the salt: the fixed operand's root, the call's shape, the tile, and its
+    rows of A and of B. -/
+structure Operands where
+  rootB : Nat
+  shape : List Nat
+  tile : Tile
+  a : List (List Nat)
+  b : List (List Nat)
+
 /-- One matrix product of the ticket: which fixed operand it reads, by its place in the declaration, the
     root of its activation rows, and its shape. -/
 structure Call where
@@ -194,10 +203,15 @@ def laid (S : Scheme) (w : Work) : List (Call × Tile × List (List Nat) × List
   w.calls.flatMap fun (operand, shape, a) =>
     (S.layout shape).map fun g => (⟨operand, S.commit a, shape⟩, g, a, w.operands[operand]?.getD [])
 
-/-- Each tile's leaf: the digest of its words and the blind. -/
-def leaves (S : Scheme) (w : Work) (salt : Nat) : List (List Nat) :=
-  (laid S w).mapIdx fun u (c, g, a, b) =>
-    (((S.product salt (S.commit b) c.shape g (rowsAt a g.rows) (rowsAt b g.cols)).map S.digest).getD 0) :: w.blind u
+/-- Inputs in commitment order. Each call selects rows from its declared operand. -/
+def inputs (S : Scheme) (w : Work) : List Operands :=
+  (w.laid S).map fun (c, g, a, b) =>
+    ⟨S.commit b, c.shape, g, rowsAt a g.rows, rowsAt b g.cols⟩
+
+/-- A failed product keeps the wire format's zero placeholder. -/
+def leaves (S : Scheme) (w : Work) (σ : Nat) : List (List Nat) :=
+  (w.inputs S).mapIdx fun u x =>
+    ((S.product σ x.rootB x.shape x.tile x.a x.b).map S.digest).getD 0 :: w.blind u
 
 /-- **The honest ticket**: the commitment to every tile's leaf, and the calls. -/
 def ticket (S : Scheme) (w : Work) (salt : Nat) : Ticket :=

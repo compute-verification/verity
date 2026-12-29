@@ -67,7 +67,7 @@ theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u 
   · exact opensAll_rows sv.opens _ _ g.cols colsIn
   · simpa [rowsAt, List.map_map, Function.comp_def] using hp
   · refine sv.opens _ _ _ _ ?_
-    rw [Work.leaves, List.getElem?_mapIdx, hu]
+    rw [Work.leaves, Work.inputs, List.getElem?_mapIdx, List.getElem?_map, hu]
     simp [hp]
 
 private theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →

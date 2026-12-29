@@ -90,10 +90,14 @@ theorem verdicts_some {ticket openings : Message} {vs : List Bool}
       · next ok => exact ⟨T, fs, rfl, rfl, ok.1, ok.2, h⟩
       · cases h
 
-/-- **A tile's check is its equation**, of the opening read from the words sent. -/
-theorem tileCheck_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
+/-- **The input bits acceptance checks, for one tile.** ONE execution; no assumption. A tile's check passes
+    on the opening the verifier reads from the words sent (the rows of A and of B, their paths, the leaf's
+    blind and path), and that opening satisfies the tile's equation. The tile's words are recomputed from
+    those rows and the salt, never read. -/
+theorem tileCheck_opening {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
     {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
-    ∃ o, Equation S roots salt T u o inBound := by
+    ∃ c g o, (tiles S T)[u]? = some (c, g) ∧ readTileOpening g.rows.length g.cols.length ws = some o ∧
+      Equation S roots salt T u o inBound := by
   unfold tileCheck at h
   cases ht : (tiles S T)[u]? with
   | none => simp [ht] at h
@@ -112,8 +116,16 @@ theorem tileCheck_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat
           split at h
           · next ok =>
             simp only [Bool.and_eq_true] at ok
-            exact ⟨o, c, g, rootB, words, ht, hr, ok.1.1.1, ok.1.1.2, hp, ok.1.2, ok.2, Option.some.inj h⟩
+            exact ⟨c, g, o, rfl, ho,
+              c, g, rootB, words, ht, hr, ok.1.1.1, ok.1.1.2, hp, ok.1.2, ok.2, Option.some.inj h⟩
           · cases h
+
+/-- **A tile's check is its equation**, of the opening read from the words sent. -/
+theorem tileCheck_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
+    {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
+    ∃ o, Equation S roots salt T u o inBound := by
+  obtain ⟨_, _, o, _, _, eq⟩ := tileCheck_opening h
+  exact ⟨o, eq⟩
 
 /-- **What an accepted run holds.** ONE execution, any prover; no assumption. Every tile the sample
     draws satisfies its equation, at the salt of the first challenge and the declared roots, on an

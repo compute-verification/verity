@@ -44,36 +44,6 @@ def openingsMsg (σ : Strategy) (c1 c2 : Message) : Message := (σ [[c1], [c1, c
 
 variable {S : Scheme}
 
-/-- **The input bits acceptance checks, for one tile.** ONE execution; no assumption. A tile's check passes
-    on the opening the verifier reads from the words sent (the rows of A and of B, their paths, the leaf's
-    blind and path), and that opening satisfies the tile's equation. The tile's words are recomputed from
-    those rows and the salt, never read. -/
-theorem tileCheck_opening {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
-    {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
-    ∃ c g o, (tiles S T)[u]? = some (c, g) ∧ readTileOpening g.rows.length g.cols.length ws = some o ∧
-      Equation S roots salt T u o inBound := by
-  unfold tileCheck at h
-  cases ht : (tiles S T)[u]? with
-  | none => simp [ht] at h
-  | some cg =>
-    obtain ⟨c, g⟩ := cg
-    cases hr : roots[c.operand]? with
-    | none => simp [ht, hr] at h
-    | some rootB =>
-      cases ho : readTileOpening g.rows.length g.cols.length ws with
-      | none => simp [ht, hr, ho] at h
-      | some o =>
-        cases hp : S.product salt rootB c.shape g (o.a.map (·.1)) (o.b.map (·.1)) with
-        | none => simp [ht, hr, ho, hp] at h
-        | some words =>
-          simp only [ht, hr, ho, hp, Option.bind_eq_bind, Option.bind_some] at h
-          split at h
-          · next ok =>
-            simp only [Bool.and_eq_true] at ok
-            exact ⟨c, g, o, rfl, ho,
-              c, g, rootB, words, ht, hr, ok.1.1.1, ok.1.1.2, hp, ok.1.2, ok.2, Option.some.inj h⟩
-          · cases h
-
 /-- **The input bits acceptance checks: every drawn tile's opening, as `operands` reads it, satisfies its
     equation.** ONE execution, any prover; no assumption. The opening at the tile's first draw is the one the verifier read, and the tile's
     equation holds on it at the run's salt and declared roots. -/

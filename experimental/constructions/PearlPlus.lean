@@ -16,22 +16,23 @@ import constructions.PearlPlus.Correct
 
 /-! # Proof of useful work, by Pearl+
 
-The prover commits salted matrix products in tiles. The verifier draws tiles by their tickets and
-recomputes them. The graph is Core's `Rounds.pouw` (`Protocol.lean`: `graph`): the declaration, the
-salt's challenge, the ticket, the sample's challenge, the openings, the check. The primitives are the
-fields of `Scheme`, and no law is assumed of any.
+The declaration fixes the operand roots. Core's `Rounds.pouw` gives the first challenge,
+receives a ticket committing the product digests, then gives the sample challenge.
+The prover opens the selected input rows. The verifier recomputes the products.
 
-In Core's design. Computation: `Useful.f`, the plain product of a tile's rows. Construction: `Useful.g`, whose
-additional values T are the tile's words, the salted product; `y = f x` is `Useful.correct`, ONE evaluation, under
-the law `Useful.Denoises` at equality: exact for the toy and uniform schemes; the deployed scheme's arithmetic
-rounds, so there the law holds only within a loose bound, on its range, with nothing claimed of the served y
-(`deployed_within`, `security/Proofs/Constructions/Pouw/Correct.lean`). Response: a digest of T, a leaf under the
-ticket's root, with openings of the sampled tiles' INPUT rows; the verifier does not hold the operands, which are
-under roots and opened at sampled tiles alone. Handoff: `matches_operands`, for the bits of those opened rows, whose
-consumer `saving_operands` applies Core's `Complexity.subtract`; its `novel` fails where the rows are the prover's
-input, so it gives no saving there. Missing: a `Matches` for T's own words, which no message carries; it needs an
-argument through the hash queries, and the ticket is a Merkle root, so there are many. Program form: plain Lean
-functions called from the graph's rounds; none is in Core's Dataflow yet.
+`Work.inputs` selects the rows in commitment order. `Useful.g` returns the useful result
+and product words T. `Useful.leaves` identifies the digests of those words with the honest
+commitment's leaves, including the zero placeholder on failure. From an accepted run,
+`opened_equation` gives an equation for each drawn tile. `Equation.result` relates that
+opening to the useful result and preserves the verifier's separate work-bound flag.
+
+The toy and uniform schemes satisfy `Useful.correct` exactly. In the deployed arithmetic,
+`deployed_within` in `security/Proofs/Constructions/Pouw/Correct.lean` bounds the denoised
+value on its stated range. The final BF16 unscale rounds again.
+
+`matches_operands` concerns opened input bits across runs with fixed selection and wiring.
+`saving_operands` applies Core's `Complexity.subtract` when those bits are novel. A match
+for T itself would need a separate argument about the prover's hash queries.
 
 ## (i) What the prover has to solve
 
