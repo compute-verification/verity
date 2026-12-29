@@ -11,6 +11,7 @@ import constructions.PearlPlus.Open
 import constructions.PearlPlus.Breaks
 import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Satisfiable
+import constructions.PearlPlus.Correct
 
 /-! # Proof of useful work, by Pearl+
 
@@ -18,6 +19,11 @@ The prover commits salted matrix products in tiles. The verifier draws tiles by 
 recomputes them. The graph is Core's `Rounds.pouw` (`Protocol.lean`: `graph`): the declaration, the
 salt's challenge, the ticket, the sample's challenge, the openings, the check. The primitives are the
 fields of `Scheme`, and no law is assumed of any.
+
+As a function (`Correct.lean`), a tile's operands x and the salt c go to g(x, c) = (f(x), T): `Useful.f` is
+the useful output, the plain product, and T the salted product, whose digest the ticket commits. `Useful.correct`:
+the first component of `Useful.g` is f(x) at every salt, ONE evaluation, under the one law `Useful.Denoises`,
+proved of the toy scheme (`Toy.correct`) and not of the deployed one, whose arithmetic rounds.
 
 ## (i) What the prover has to solve
 
