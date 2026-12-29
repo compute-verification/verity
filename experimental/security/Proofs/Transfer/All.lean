@@ -11,7 +11,9 @@ import security.Proofs.Transfer.Survivors
 import security.Proofs.Transfer.Inspections
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
+import security.Proofs.Transfer.Stages
 import security.Proofs.Transfer.Completion
+import security.Proofs.Transfer.Marginal
 import security.Proofs.Transfer.Imports
 import security.Proofs.Transfer.TwoBits
 import security.Proofs.Transfer.Checkpoints
@@ -57,6 +59,13 @@ linking it to the prover to establish a property of the actual computation.
   `LimitedReuse.prefix_bound` describes every intermediate choice.
   `joint_completion_iff` characterizes feasible second answers as
   projections of inputs and a completion within the gate budget.
+* `LimitedReuse.split` bounds the benefit of joint computation over
+  giving the second circuit the first answer. `LimitedReuse.witness`
+  produces an answer attaining the bound. `LimitedReuse.zero_iff`
+  gives equality of joint and sequential costs at zero loss.
+* `SourceBound.compose` and `LimitedReuse.compose` treat earlier
+  checked answers as inputs to later problems. `LimitedReuse.parallel`
+  permits separate implementations of the two declarations.
 * `SourceBound.residual` and `LimitedReuse.residual` bound the cost of
   recovering the actual trace given the checked values. Combine either
   with `InformationalSimplicity.recover`, then select any private readout.

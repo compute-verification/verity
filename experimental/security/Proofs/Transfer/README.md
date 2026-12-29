@@ -28,7 +28,30 @@ Here is what $h$ buys. Take **any** actual circuit of $G$ gates supplying $T$ on
 
 **Consequence.** If every circuit solving the declared problem on a sufficiently large family needs $L$ gates, at least $L-h$ different computed gates must directly supply the answers there. [`LimitedReuse.sources`](Reuse.lean) proves this implication. This explains why hardness plus limited reuse and direct source counting lead to the same subtraction rule. Direct counting on the relevant families can give a tighter bound.
 
-**Which intermediate values should we check?** [`completion_iff`](Completion.lean) gives another exact interpretation. At any gate budget sufficient for $T$, the least $h$ is also the **fewest additional Boolean coordinates needed to make the loss zero** at that same budget.
+### How much does sharing help a second task?
+
+Let $g(T)$ be the minimum gate count for $T$ given $X$. Write $g(Y\mid T)$ for the minimum for a finite vector $Y$ given **both** $X$ and $T$. Use the same inputs and require exact answers throughout. There are two ways to obtain both answers.
+
+1. Compute $T$, then compute $Y$ from $(X,T)$. This costs $g(T)+g(Y\mid T)$.
+2. Choose one circuit for both. This costs $g(T,Y)$ and allows arbitrary sharing.
+
+The difference is exactly the benefit of sharing **beyond having the first answer**. [In Lean](Marginal.lean), `LimitedReuse.split` bounds it by $h$, and `LimitedReuse.witness` shows the bound is attained.
+
+$$
+\max_Y \bigl[g(T)+g(Y\mid T)-g(T,Y)\bigr] = h = g(T)-k.
+$$
+
+The maximum is over finite answers computable from $X$. The same upper bound holds on every restricted input domain with all three costs measured there. At zero loss the two costs are equal on every such domain. This still permits $Y=T$, where $g(Y\mid T)=0$.
+
+**One bit can attain the maximum.** [Take a chain](../Examples/Transfer/OneBit.lean) of $d+1$ NANDs on $d+2$ independent input positions. Check the last bit $T$. Let $Y$ be the preceding bit.
+
+- The whole chain needs $d+1$ gates since every input can affect the answer. One output of $G$ NANDs can depend on at most $G+1$ inputs.
+- Given $T$, recovering $Y$ still takes $d$ gates. Set the last input to zero. Then $T=1$ regardless of the preceding inputs, and all $d+1$ earlier inputs can still affect $Y$.
+- The joint circuit has $Y$ already. Thus a single bit realizes the entire saving $h=d$. This example concerns exact computation. [The result changes if some errors are allowed](#same-circuit-different-input-distributions).
+
+### Which intermediate values should we check?
+
+[`completion_iff`](Completion.lean) gives another exact interpretation. At any gate budget sufficient for $T$, the least $h$ is also the **fewest additional Boolean coordinates needed to make the loss zero** at that same budget.
 
 - In an optimal circuit, expose the computed gates that do not already supply a checked coordinate. There are at most $g-k$ of them. The enlarged vector includes the full trace.
 - Conversely, omitting any $r$ coordinates can increase the loss by at most $r$. Supply them as $r$ extra bits when applying the cost comparison. Thus fewer than $h$ extra coordinates cannot suffice.
@@ -111,6 +134,20 @@ flowchart LR
 For the first route, let the probability of accepting outside $E$ be at most $\varepsilon$. Suppose the transfer applies when $\Pr[E]>\alpha$ and the comparison can solve the task with probability at most $\delta$. On a smaller family, joint success inside it is already at most $\alpha$. On a larger family, the comparison reproduces the private answer there, giving at most $\delta$. Thus [joint success](Bound.lean) is at most $\varepsilon+\max(\alpha,\delta)$.
 
 The [conditional route](#what-if-we-supply-all-the-checked-values) can avoid reproducing $T$. The [output argument](FixedOutputs.lean) needs its own gate count. Neither requires low communication of the prover's physical wiring.
+
+### How do two declarations compose?
+
+Suppose the prover supplies both $T$ and $U$ on the **same** family of inputs. We may analyze them in either order. To analyze $T$ first, give the second problem $(X,T)$ as inputs. This is a proof technique. The actual circuit may compute them in any order and share any intermediate results.
+
+| Facts about $T$ given $X$ and $U$ given $(X,T)$ | Consequence for $(T,U)$ given $X$ |
+| --- | --- |
+| The two losses are bounded by $a,b$ | Loss at most $a+b$ by [`LimitedReuse.compose`](Stages.lean) |
+| At least $a,b$ distinct computed gates supply the respective answers | At least $a+b$ computed gates supply the joint answers by [`SourceBound.compose`](Stages.lean) |
+| At least $a$ computed gates supply $T$. Computing $U$ given $(X,T)$ takes at least $b$ gates. | Joint cost at least $a+b$ by [`SourceBound.and_hardness`](Stages.lean) |
+
+The lower bounds must hold above the same probability threshold. To prove the second row, replace the actual gates supplying $T$ by inputs. The remaining circuit still supplies $U$. Every gate counted in that second circuit is additional. This handles overlap exactly where it matters. If $U=T$, zero gates suffice in the second stage.
+
+For independently written declarations, [`LimitedReuse.parallel`](Completion.lean) also lets us add the two standalone **loss upper bounds**, provided $U$ is computable from $X$ on the full domain. Adding two standalone **work lower bounds** would count $T$ twice when $U=T$.
 
 ## What kind of transfer is available?
 
