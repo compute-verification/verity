@@ -53,11 +53,7 @@ theorem listFlow_work (usual : Nat) {item : Nat → Flow (Kind.type v) PartWire 
     (each : ∀ i, workOf (item i) = work i ∧ Even (item i)) :
     workOf (listFlow v c k e empty push f usual item) = 3 + ((List.finRange usual).map fun i => work i.val + 2).sum ∧
       Even (listFlow v c k e empty push f usual item) := by
-  simp only [listFlow,upToFlow,work_bind,even_bind]
-  rw [(Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => by simp only [even_sub,even_bind,even_ret,each,and_self]).1,
-    (Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => by simp only [even_sub,even_bind,even_ret,each,and_self]).2]
-  simp only [work_sub,work_bind,work_ret,even_ret,each,and_true,Nat.add_assoc,Nat.reduceAdd]
-  omega
+  counts [listFlow,upToFlow,Flow.loopUpTo_work,each,Nat.add_assoc,Nat.reduceAdd]
 
 theorem listFlow_same (usual : Nat) {item : Nat → Flow (Kind.type v) PartWire Unit} {work : Nat}
     (each : ∀ i, workOf (item i) = work ∧ Even (item i)) :

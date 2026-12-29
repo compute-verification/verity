@@ -142,11 +142,8 @@ theorem Layout.flow_work {a : Item} (l : Layout a) (s : Item) : workOf (l.flow v
   | both x y ihx ihy => counts [Layout.flow,Layout.work,ihx,ihy]
   | as name f x ih => counts [Layout.flow,Layout.work,ih]
   | list total short what item ih => counts [Layout.flow,appendFlow,Layout.work,ih]
-  | @upTo a usual least what item ih =>
-    have one : ∀ _ : Nat, workOf (appendFlow v a (item.flow v (.list a))) = item.work + 1 ∧
-        Even (appendFlow v a (item.flow v (.list a))) := fun _ => by counts [appendFlow,ih]
-    counts [Layout.flow,Layout.work,upToFlow,Flow.loopUpTo_work _ _ _ _ _ _ _ _ _ _ fun i => (one i).2,(one 0).1,
-      Nat.mul_add,Nat.mul_one]
+  | upTo usual least what item ih =>
+    counts [Layout.flow,appendFlow,Layout.work,upToFlow,Flow.loopUpTo_work,ih,Nat.mul_add,Nat.mul_one]
 
 /-- The wires of a proof file's decoding. -/
 inductive FileWire where
