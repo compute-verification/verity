@@ -70,17 +70,20 @@ theorem tileCheck_of_holds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat
   rw [opensAll_length ha, opensAll_length hb] at read
   simp [tileCheck, ht, hr, read, hp, ha, hb, hl, hrule, hw]
 
-/-- An item paired with its image is of the list, and its partner is its image. -/
-theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
-    x.1 ∈ l ∧ x.2 = g x.1
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    rw [List.map_cons, List.zip_cons_cons] at h
+/-- Where every item of a list has its result, an item's partner among the results is its own. -/
+theorem mem_zip_some {α β : Type} (f : α → Option β) : ∀ {l : List α} {os : List β}, l.map f = os.map some →
+    ∀ x ∈ l.zip os, x.1 ∈ l ∧ f x.1 = some x.2
+  | a :: l, o :: os, all, x, h => by
+    simp only [List.map_cons, List.cons.injEq] at all
     rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨List.mem_cons_self, rfl⟩
-    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
+    · exact ⟨List.mem_cons_self, all.1⟩
+    · exact (mem_zip_some f all.2 x h).imp (List.mem_cons_of_mem _) id
 
-private theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) (all : ∀ x ∈ l, (f x).isSome) :
+/-- An item paired with its image is of the list, and its partner is its image. -/
+theorem mem_zip_map {α β : Type} (g : α → β) (l : List α) (x : α × β) (h : x ∈ l.zip (l.map g)) : x.1 ∈ l ∧ x.2 = g x.1 :=
+  (mem_zip_some (some ∘ g) List.map_map.symm x h).imp id fun e => (Option.some.inj e).symm
+
+theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) (all : ∀ x ∈ l, (f x).isSome) :
     (l.mapM f).isSome :=
   Option.isSome_iff_exists.mpr ⟨l.attach.map fun x => (f x.1).get (all x.1 x.2), mapM_eq_some.mpr <| by
     simp [Function.comp_def]⟩
