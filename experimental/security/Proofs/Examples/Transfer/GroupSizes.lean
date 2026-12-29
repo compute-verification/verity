@@ -91,7 +91,7 @@ theorem looser (pos : 0 < t) :
 theorem width_matters {xs : List (Data 65536)} (u : Uniform xs) :
     Task.Hard xs (Within id · (budget 65536 373531)) Q 1 (2^64) ∧
     ¬Task.Hard xs (Within id · { budget 65536 373531 with kLoc := 3 }) Q 1 (2^64) := by
-  refine ⟨private_hard u (by decide) example_budget,?_⟩
+  refine ⟨private_hard u (by decide) (by decide) example_budget,?_⟩
   intro hard
   have h := hard _ ⟨_,_,by decide,by decide,(looser (t := 65536) (by decide)).1⟩
   have pos := List.length_pos_of_mem (u.full (fun _ => false))

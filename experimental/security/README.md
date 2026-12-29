@@ -348,7 +348,7 @@ $$
 \frac{\binom{N}{k}}{\binom{\ell}{k}}\max(\alpha,\delta).
 $$
 
-Every such draw belongs to at least $\binom{\ell}{k}$ cases. These subsets are used only in the proof. The verifier can run a different sampling design. A larger $k$ tightens the gate bound but increases the multiplier when $\ell<N$.
+Every such draw belongs to at least $\binom{\ell}{k}$ cases. These subsets are used only in the proof. The verifier can run a different sampling design. A larger $k$ can tighten the gate bound but increases the multiplier when $\ell<N$. [`audit_subsets`](Proofs/Transfer/Survivors.lean) bounds the multiplier by $2^{ae}$ if $e=N-\ell$ and $2^a(\ell-k)\ge\ell$. [An example](Proofs/Examples/Transfer/SampledXor.lean) needs a constant number of samples at fixed security as the computation grows.
 
 **A stronger transfer for one layer.** Two NAND outputs that can both be zero cannot feed one another directly. Suppose $L$ distinct computed wires have this property pairwise. Each of the other $s=G-L$ gates can read at most two of these wires, and a private readout of $q$ bits can select at most $q$ more. [Keep those wires and the other gates](Proofs/Transfer/Layer.lean). This reproduces the private answer on **every input** using at most $3s+q$ NANDs beyond the input cost. Each pair can have a different witness.
 

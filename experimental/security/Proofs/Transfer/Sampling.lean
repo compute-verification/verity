@@ -85,6 +85,22 @@ theorem joint_from_survivors {accept : W → H → Prop} {view : W → H → Z}
   rwa [subsets_length] at h
 
 
+/-- Acceptance with more than e incorrect positions is rare, regardless
+    of whether task hardness applies to all inputs or only on agreement. -/
+theorem audit_error {e r h : Nat} (ids : List B)
+    (pos : 0 < ids.length) (enough : ids.length ≤ r*(e+1)) (security : 0 < h)
+    (wrong : W → B → Bool) :
+    AcceptedOutside ws (pairs (draws ids (r*h)) [()])
+      (fun w z => ∀ j ∈ z.1, wrong w j ≠ true) (fun _ => id)
+      (fun _ w => ¬e < ids.countP (wrong w)) 1 (2^h) := by
+  have coverage := coverage_repeated (fun _ => 1) ids pos e r h enough security
+  let bad (w : W) (_ : List B) (j : B) (_ : Fin 1) := wrong w j = true
+  let accept (w : W) (z : List B × Unit) := ∀ j ∈ z.1, wrong w j ≠ true
+  have outside := sampled (ws := ws) (accept := accept) (scale := 1) (err := 0)
+    coverage wrong bad (fun _ _ _ _ _ h => ⟨0,h⟩) (fun _ _ => False)
+    (fun w z ok _ => selected_all.mpr (fun j hj _ => ok j hj)) (by simp [hits])
+  simpa [accept] using outside
+
 /-- Sample r*h positions of a fixed report, with replacement. Every
     selected position is checked exactly. Either acceptance is rare
     or the entire private output is simple enough to apply task hardness.
@@ -98,12 +114,7 @@ theorem audit {e r h : Nat} (ids : List B)
     let runs := pairs ws (pairs (draws ids (r*h)) [()])
     2^h * hits runs (fun p => ∀ j ∈ p.2.1, wrong p.1 j ≠ true) ≤ 2 * runs.length ∨
     2^h * hits runs (fun p => Q (task p.1) (out p.2 p.1)) ≤ runs.length := by
-  have coverage := coverage_repeated (fun _ => 1) ids pos e r h enough security
-  let bad (w : W) (_ : List B) (j : B) (_ : Fin 1) := wrong w j = true
-  let accept (w : W) (z : List B × Unit) := ∀ j ∈ z.1, wrong w j ≠ true
-  have outside := sampled (ws := ws) (accept := accept) (scale := 1) (err := 0)
-    coverage wrong bad (fun _ _ _ _ _ h => ⟨0,h⟩) (fun _ _ => False)
-    (fun w z ok _ => selected_all.mpr (fun j hj _ => ok j hj)) (by simp [hits])
+  have outside := audit_error (ws := ws) ids pos enough security wrong
   have main := either_rare (task := task) (out := out) (α := 1) outside ban (by
     intro high
     rw [Nat.one_mul] at high
@@ -112,8 +123,7 @@ theorem audit {e r h : Nat} (ids : List B)
   intro runs
   rcases main with pass|win
   · left
-    change (2^h*(2^h*1))*_ ≤ (1*(2^h*1)+(1*1+0*2^h)*2^h)*_ at pass
-    simp only [Nat.mul_one,Nat.one_mul,Nat.zero_mul,Nat.add_zero] at pass
+    simp only [Nat.one_mul] at pass
     rw [Nat.mul_assoc,← Nat.two_mul,Nat.mul_comm 2,Nat.mul_assoc] at pass
     exact Nat.le_of_mul_le_mul_left pass (Nat.pow_pos (by decide))
   · right

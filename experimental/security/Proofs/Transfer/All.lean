@@ -3,6 +3,7 @@ import security.Proofs.Transfer.Profile
 import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
+import security.Proofs.Transfer.Survivors
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.Imports
@@ -55,5 +56,6 @@ Security corollaries apply task hardness after the transfer.
 values. `InformationalSimplicity.conditional` derives such a bound
 from a communication budget. `Dataflow.by_unrolling`
 applies the argument per wiring. `joint_from_survivors` covers varying
-sets of correct positions. All conclude `Verity.Task.Joint`.
+sets of correct positions. `audit_subsets` specializes this bound to
+sampling with replacement with an explicit exponent. All conclude `Verity.Task.Joint`.
 -/

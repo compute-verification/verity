@@ -40,12 +40,22 @@ theorem tail4 {h : Nat} (pos : 0 < h) : 2^h * 15^(11*h-1+1) ≤ 1 * 16^(11*h-1+1
   rw [Nat.pow_mul,Nat.pow_mul,← Nat.mul_pow,Nat.one_mul]
   exact Nat.pow_le_pow_left (by decide) _
 
+theorem selected_sources {A : Type} {h : Nat} (pick : A → Pair t)
+    (unique : Function.Injective pick) (ids : List A) (nd : ids.Nodup)
+    (u : Uniform xs) (high : 0 < h) :
+    SourceBound xs id (XorBlocks.values (row ∘ pick) (col ∘ pick))
+      (ids.length*4-16*(11*h-1)) 1 (2^h) := by
+  apply XorBlocks.sources _ _ _ _ ids nd u (tail4 high)
+  · intro i
+    simp [row,col]
+  intro i j ne
+  have diff : pick i ≠ pick j := fun h => ne (unique h)
+  simp [row,col]
+  grind
+
 theorem checked_sources (u : Uniform xs) : SourceBound xs id T (12*t-loss) 1 (2^64) := by
-  have h := XorBlocks.sources (d := 11*64-1) row col
-    (fun _ => by simp [row,col]) (by
-      rintro ⟨a,b⟩ ⟨c,d⟩ ne
-      simp [row,col] at *
-      grind) (jobs t) (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _)) u (tail4 (by decide))
+  have h := selected_sources id (fun _ _ e => e) (jobs t)
+    (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _)) u (show 0 < 64 by decide)
   rw [job_count,show t*3*4 = 12*t by omega] at h
   exact h
 
@@ -94,10 +104,11 @@ theorem private_exact (t : Nat) (c : Nat) (hc : 1 ≤ c) :
   omega
 
 /-- The lower bound holds at every computational budget. -/
-theorem private_hard {b : Cost} (u : Uniform xs) (small : b.kLoc ≤ 2)
-    (room : b.kTot + 2*discount < 18*t) : Task.Hard xs (Within id · b) Q 1 (2^64) := by
-  apply PairTask.hard (d := 11*64-1) left right apart distinct incident degree covers
-    (ids t 3) distinct_ids u (tail4 (by decide)) small
+theorem private_hard {b : Cost} {h : Nat}
+    (u : Uniform xs) (high : 0 < h) (small : b.kLoc ≤ 2)
+    (room : b.kTot + 2*(4*(11*h-1)*3) < 18*t) : Task.Hard xs (Within id · b) Q 1 (2^h) := by
+  apply PairTask.hard (d := 11*h-1) left right apart distinct incident degree covers
+    (ids t 3) distinct_ids u (tail4 high) small
   rw [length_ids]
   exact Nat.lt_of_lt_of_eq room (by omega)
 
@@ -134,7 +145,7 @@ theorem security {hs : List ((Checked t → Bool) → Bits 128)}
                 trace C (feed z) id p.1 ∘ out z)
       Q (2^128+2^64) (2^64*2^128) := by
   have corr := vector_correspondence (C := C) xs id T tables query reply feed pin before
-  have h := corr.joint (α := 1) (task := id) out (private_hard u (by simp [budget]) room)
+  have h := corr.joint (α := 1) (task := id) out (private_hard u (show 0 < 64 by decide) (by simp [budget]) room)
     (fun z agree large => (transfer (C := C) (feed := feed z) pos u fits agree large).select (out z))
   rw [Nat.max_self,Nat.one_mul] at h
   exact h

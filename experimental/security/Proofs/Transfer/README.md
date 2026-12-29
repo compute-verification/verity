@@ -178,3 +178,15 @@ The six-bit example starts by recovering actual wires from $(X,T)$ with a residu
 - **Specific argument.** In the six-bit groups, every supplied wire depends on at most a single matched pair. [Every other pair](../Examples/Transfer/ConditionalPairs.lean) has an endpoint missing from that wire. Varying this endpoint can change the requested product while leaving the supplied wire unchanged. For success above $2^{-64}$, all but at most 8,436 of these $6t$ additional products need distinct new gates.
 
 [Lean checks the same experiment both ways](../Examples/Transfer/SharedGates.lean). With room for the declared work, **both arguments give the same threshold**. Joint success is at most $2^{-64}+2^{-128}$ whenever $G+11248+8436<18t$. A circuit with $18t$ gates computes both vectors exactly. Summing their separate costs would give $21t$ because it would count the $3t$ shared NANDs twice. These counts exclude the ideal query. The upper bound constructs the two vectors alone.
+
+### Sampling the XORs
+
+Can we check a small fraction of this computation without relying on the ideal digest? [`fixed_samples`](../Examples/Transfer/SampledXor.lean) proves the following result for any positive integer $h$.
+
+- Take $t\ge 1024h$ groups with uniform inputs and a fixed circuit with at most $14t$ NANDs. Fix the report before sampling.
+- Sample $1536h$ of the $3t$ XORs uniformly with replacement. Check the four bits of each one. The private readout may depend on the sample.
+- Joint success is at most $2^{1-h}$. At $h=64$ and $t=2^{20}$ this checks 98,304 positions among 3,145,728 and bounds joint success by $2^{-63}$. The sample count stays fixed as $t$ grows.
+
+**Derivation.** Let $e=\lfloor t/512\rfloor$, $\ell=3t-e$ and $k=\lfloor 3\ell/4\rfloor$. Above $e$ errors the probability of passing is at most $2^{-h}$. Otherwise at least $\ell$ positions are correct. [The subset multiplier](Survivors.lean) is at most $4^e$. For each fixed $k$-subset use the communication proof at exponent $h+2e$. Replace the unobserved XORs by arbitrary residual gates. The extra allowance is $4(3t-k)$ gates. The resulting per-subset bound is $2^{-h-2e}$. After multiplication the contribution is at most $2^{-h}$.
+
+The theorem assumes direct checks against a fixed report. It gives no protocol for committing to that report or hiding the inputs used to check it.
