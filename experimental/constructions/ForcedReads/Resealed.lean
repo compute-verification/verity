@@ -10,12 +10,9 @@ namespace Constructions.ForcedReads
 open Verity Common
 open Verity.PoUS
 
-private theorem rows_sum {A Y : Type} (ys : List Y) (P : A × Y → Bool) : ∀ l : List A,
-    (l.flatMap fun M => ys.map (Prod.mk M)).countP P = (l.map fun M => ys.countP fun y => P (M,y)).sum
-  | [] => rfl
-  | M :: l => by
-    simp only [List.flatMap_cons,List.countP_append,List.countP_map,List.map_cons,List.sum_cons,rows_sum ys P l]
-    rfl
+private theorem rows_sum {A Y : Type} (ys : List Y) (P : A × Y → Bool) (l : List A) :
+    (product l ys).countP P = (l.map fun M => ys.countP fun y => P (M,y)).sum := by
+  simp only [product,List.countP_flatMap,List.countP_map,Function.comp_def]
 
 /-! The classes of memories. -/
 
@@ -43,8 +40,8 @@ theorem agrees_comm (live : Fin m → Bool) (ω M : Fin m → Fin q) :
     at most a share c/k of the class, it holds on at most c/k of all memories: each memory is in the
     same number of classes. -/
 theorem count_classes {Y : Type} (live : Fin m → Bool) (ys : List Y) (P : (Fin m → Fin q) × Y → Bool) (k c : Nat)
-    (each : ∀ ω, ((classOf live ω).flatMap fun M => ys.map (Prod.mk M)).countP P * k ≤ c * (classOf live ω).length) :
-    ((tables m q).flatMap fun M => ys.map (Prod.mk M)).countP P * k ≤ c * (tables m q).length := by
+    (each : ∀ ω, (product (classOf live ω) ys).countP P * k ≤ c * (classOf live ω).length) :
+    (product (tables m q) ys).countP P * k ≤ c * (tables m q).length := by
   let g (M : Fin m → Fin q) : Nat := ys.countP fun y => P (M,y)
   let mult (M : Fin m → Fin q) : Nat := (tables m q).countP fun ω => agrees (offLive live ω) M
   have same : ∀ M, mult M * q^(defined (offLive live M)) = q^m := fun M => by
@@ -58,7 +55,7 @@ theorem count_classes {Y : Type} (live : Fin m → Bool) (ys : List Y) (P : (Fin
     congr 1; funext s; cases live s <;> rfl
   rcases Nat.eq_zero_or_pos (q^m) with z | pos
   · have : (tables m q).length = 0 := by rw [length_tables]; exact z
-    rw [List.eq_nil_of_length_eq_zero this]; simp
+    rw [List.eq_nil_of_length_eq_zero this]; simp [product]
   obtain ⟨M0,_⟩ := List.exists_mem_of_length_pos (by rw [length_tables]; exact pos : 0 < (tables m q).length)
   let μ := mult M0
   have mconst : ∀ M, mult M = μ := fun M => by
@@ -208,9 +205,9 @@ theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) 
     (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
-    (succeeds : hits ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+    (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots (fun h => credit h.length) K F a e s w.1 w.2) *
         (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
@@ -269,9 +266,9 @@ theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) →
     (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
-    (succeeds : hits ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+    (succeeds : hits (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length))
       (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
-    ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+    (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots (fun h => declaredCredit P n sched time h.length) K F a e s
           w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *

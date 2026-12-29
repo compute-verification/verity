@@ -93,9 +93,6 @@ theorem sampling (xs : List Nat) (nodup : xs.Nodup) (g : Nat) : ∀ (k : Nat) (H
     · rw [Nat.pow_succ,Nat.mul_comm (g^k)]
       exact Nat.mul_le_mul_right _ (few [])
 
-/-- Every pair. -/
-def product {A B : Type} (xs : List A) (ys : List B) : List (A × B) := xs.flatMap fun x => ys.map (Prod.mk x)
-
 variable {Z K : Type} (V : Device Z K)
 
 open Classical in

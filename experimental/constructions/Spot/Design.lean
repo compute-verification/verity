@@ -112,7 +112,7 @@ theorem coverage_core {s : SPOT.SamplingDesign A R n} {first : List A} {second :
     (coverage : Security.Coverage s first second harmful ε) :
     Coverage (ofCore s) coreKid [first.map .inl, second.map .inr]
       (fun bad => harmful fun b => decide (bad (.inl b)))
-      (ε.allowance (first.flatMap fun a => second.map (Prod.mk a)).length) := by
+      (ε.allowance (product first second).length) := by
   intro bad harm forced
   refine Nat.le_trans (Nat.le_of_eq ?_) (coverage.2.2 _ harm (fun a b k => bad [.inl a] (.inr ⟨b, k⟩))
     fun a _ b hb isBad => ?_)

@@ -45,7 +45,7 @@ def auditCollision (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
 
 /-- The runs counted: every memory of the family with every sequence of k addresses. -/
 def runs (worlds : List (Memory n q)) (k : Nat) : List (Memory n q × List (Fin n)) :=
-  worlds.flatMap fun M => (seqs (List.finRange n) k).map (Prod.mk M)
+  product worlds (seqs (List.finRange n) k)
 
 /-- Every probe at the addresses to come after `pre` passes. -/
 def Passes (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : List (Fin n) → List (Fin n) → Prop
@@ -67,7 +67,7 @@ theorem audits_eq (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : M
 /-- The count over an audit is a count over its runs. -/
 theorem sum_audits (pass : Memory n q → List (Fin n) → Fin n → Bool) (worlds : List (Memory n q)) (k : Nat) :
     (worlds.map fun M => audits pass M k []).sum = hits (runs worlds k) fun w => Passes pass w.1 [] w.2 := by
-  rw [runs,hits.flatMap]
+  rw [runs,product,hits.flatMap]
   exact congrArg List.sum (List.map_congr_left fun M _ => by rw [hits_map,audits_eq])
 
 theorem geom_le (n : Nat) : ∀ k, geom n k ≤ (n+1)^k
