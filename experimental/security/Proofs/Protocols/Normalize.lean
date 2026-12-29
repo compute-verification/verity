@@ -32,10 +32,82 @@ private def select (b : Message) (t e : Unit → Read I v α) : Read I v α :=
   | [false] => e ()
   | _ => fun _ => none
 
+/-- Interpret a source graph directly against an inner transcript, given
+    the verifier semantics of one operation. -/
+def replayWith.{u} {Op : Nat → Type u}
+    (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
+    (g : Dataflow Op WireFn X Y) (args : X → Message) :
+    StateT (Transcript I v) Option (Y → Message) :=
+  g.foldM step (fun f xs => pure (f xs)) (fun _ => select) args
+
 /-- Source semantics for a complete transcript. Every active reply and
     challenge consumes the next message, with the right sender and width. -/
 def replay (g : Interaction I p v X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
   g.foldM nextMove (fun f args => pure (f args)) (fun _ => select) args
+
+/-- One proof per operation suffices. The conclusion includes acceptance,
+    useful outputs and the unconsumed suffix for all branches and loops. -/
+theorem replay_interact.{u} {Op : Nat → Type u}
+    (rule : ∀ {m}, Op m → Interaction I p v (Fin m) Unit)
+    (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
+    (implements : ∀ {m} (op : Op m) args, replay (rule op) args =
+      (do let value ← step op args; pure fun _ => value))
+    (g : Dataflow Op WireFn X Y) (args : X → Message) :
+    replay (interact rule g) args = replayWith step g args :=
+  Dataflow.foldM_expand (W := WireFn) (m := Read I v) nextMove (fun f xs => pure (f xs)) (fun _ => select)
+    rule step implements g args
+
+/-- Read only the two expected tags and widths. Check the response
+    against the issued challenge before releasing the useful output. -/
+def challengedStep (challenge : I v Message × Nat) (width : Nat)
+    (f : Message → (Fin n → Message) → Message × Message) (args : Fin n → Message) :
+    StateT (Transcript I v) Option Message := do
+  let c ← read (some challenge) challenge.2
+  let response ← read none width
+  let result := f c args
+  if result.2 == response then pure result.1 else fun _ => none
+
+theorem replay_challenged_eq (challenge : I v Message × Nat) (send : I p Unit)
+    (width : Nat) (f : Message → (Fin n → Message) → Message × Message)
+    (args : Fin n → Message) :
+    replay (Interaction.challenged challenge send width f) args =
+      (do let value ← challengedStep challenge width f args; pure fun _ => value) := by
+  simp only [replay,Interaction.challenged,Dataflow.foldM,nextMove,pure_bind,
+    challengedStep,bind_assoc]
+  congr 1
+  funext c
+  congr 1
+  funext m
+  split
+  · rename_i ok
+    change ((f c args).2 == m) = true at ok
+    rw [ite_eq_left ok]
+    rfl
+  · rename_i bad
+    change ¬ ((f c args).2 == m) = true at bad
+    rw [ite_eq_right bad]
+    rfl
+
+/-- The comparison is enforced on arbitrary prover messages. A successful
+    replay consumes one issued challenge and the corresponding response,
+    then returns the useful result. The tail is untouched. -/
+theorem replay_challenged (challenge : I v Message × Nat) (send : I p Unit)
+    (width : Nat) (f : Message → (Fin n → Message) → Message × Message)
+    (args : Fin n → Message) (c m : Message) (tail : Transcript I v) :
+    (replay (Interaction.challenged challenge send width f) args).run
+      ((some challenge,c) :: (none,m) :: tail) =
+      if c.length = challenge.2 ∧ m.length = width ∧ m = (f c args).2 then
+        some ((fun _ => (f c args).1),tail) else none := by
+  have take (tag : Option (I v Message × Nat)) (w : Nat) (r : Message) (ts : Transcript I v) :
+      (read tag w).run ((tag,r) :: ts) = if r.length = w then some (r,ts) else none := by
+    by_cases h : r.length = w <;> simp [read,guard,StateT.run,h] <;> rfl
+  rw [replay_challenged_eq]
+  simp only [challengedStep,StateT.run_bind]
+  by_cases hc : c.length = challenge.2 <;> by_cases hm : m.length = width <;>
+    simp [take,hc,hm]
+  split <;> rename_i eq
+  · rw [ite_eq_left eq.symm]; rfl
+  · rw [ite_eq_right (Ne.symm eq)]; rfl
 
 variable (xs : List Message) (start : Nat)
 
@@ -105,7 +177,7 @@ private theorem bind {value : α → List Message → β} {result : γ → List 
 
 private theorem emit (xs : List Message) (start k : Nat) (slot : (List Message → Bool) → Slot I p v)
     (tag : Option (I v Message × Nat)) (width : Nat)
-    (sender : ∀ a, (slot a).coins = tag) (enabled : ∀ a, (slot a).active = a)
+    (sender : ∀ a, (slot a).challenge? = tag) (enabled : ∀ a, (slot a).active = a)
     (sized : ∀ a ys msg, (slot a).canonical ys msg = true → msg.length = width) :
     Related xs start k id (fun active l =>
       ((fun ms : List Message => ms[l.next]?.getD []),

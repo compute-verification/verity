@@ -6,10 +6,6 @@ namespace Verity.Dataflow
 universe u
 variable {Op : Nat → Type u} {W : Nat → Type → Type} {I J K O S X Y V : Type}
 
-private theorem operations_plug (p : Dataflow Op W I J) (q : Dataflow Op W (I ⊕ J) O) :
-    (p.plug q).operations = p.operations ++ q.operations := by
-  induction p <;> simp_all [plug,operations,operations_rewire]
-
 private theorem operations_unrollLoop {n : Nat} (body : Fin n → Dataflow Op W (S ⊕ X) (S ⊕ Y)) :
     (unrollLoop body).operations = (List.finRange n).flatMap (fun i => (body i).operations) := by
   induction n with

@@ -7,7 +7,7 @@ open Verity
 variable {I : Inputs} {p v : Party} {n : Nat}
 
 namespace Recursion
--- Each opening is two consecutive private messages, the reply and its coins.
+-- Each opening is two consecutive private messages, the reply and its blinding.
 abbrev Commit := Nat → Message → Message → Message
 
 /-- Recover the inputs to the inner verdict. An unobserved local step
@@ -23,8 +23,8 @@ def restore {S : Type 1} (isChallenge : S → Bool) (seen : Nat → Bool) (commi
       | d :: rest =>
         if isChallenge r then (restore isChallenge seen commit rs (i+1) k rest w).map (d :: ·)
         else match w with
-          | m :: coins :: openings =>
-            if commit k m coins == d then
+          | m :: blinding :: openings =>
+            if commit k m blinding == d then
               (restore isChallenge seen commit rs (i+1) (k+1) rest openings).map (m :: ·)
             else none
           | _ => none
@@ -136,51 +136,54 @@ structure Concealed (I : Inputs) (p v : Party) (n : Nat) where
   body : Dataflow (Action I) WireFn (Fin n) (Fin publicSize ⊕ Fin privateSize)
   check : List Message → List Message → Bool
 
-private structure Ports (X : Type) where
+/-- The prover sees the unsealed prefix. The verifier receives the
+    commitments since its last turn, together with its preceding answer
+    (or the public inputs on the first turn). Only statement and witness
+    cross the boundary to the outer proof. -/
+structure Ports (X : Type) where
+  history : List X
   statement : List X
   witness : List X
   pending : List X
 
-private def Ports.map {X Y : Type} (f : X → Y) (a : Ports X) : Ports Y :=
-  ⟨a.statement.map f, a.witness.map f, a.pending.map f⟩
+def Ports.challenge {X : Type} (a : Ports X) : Ports (X ⊕ Unit) :=
+  ⟨a.history.map Sum.inl ++ [.inr ()], a.statement.map Sum.inl ++ [.inr ()],
+    a.witness.map Sum.inl, [.inr ()]⟩
 
-private def finished {X B : Type} : Dataflow (Action I) WireFn X B → Bool
-  | .ret _ => true
-  | _ => false
+def Ports.reply {X : Type} (a : Ports X) : Ports (((X ⊕ Unit) ⊕ Unit) ⊕ Unit) :=
+  let lift := fun x => Sum.inl (Sum.inl (Sum.inl x))
+  let m := Sum.inl (Sum.inl (Sum.inr ()))
+  ⟨a.history.map lift ++ [m], a.statement.map lift ++ [.inr ()],
+    a.witness.map lift ++ [m,.inl (.inr ())], a.pending.map lift ++ [.inr ()]⟩
 
-private def route (p v : Party) (coins : Nat → I p Message) (commit : Recursion.Commit)
-    (s w : Nat) {X Z B : Type} (g : Dataflow (Action I) WireFn X B) (env : X → Z) (a : Ports Z) :
-    Except String (Dataflow (Action I) WireFn Z (Fin s ⊕ Fin w)) := do
-  match g with
-  | .letMany f args rest =>
-    return .letMany f (env ∘ args) (← route p v coins commit s w rest (Sum.map env id) (a.map Sum.inl))
-  | .apply op args rest =>
-    if op.party == p then
-      let k := a.witness.length / 2
-      let bindReply : Action I 2 := .ofFn p .none fun _ xs => some (commit k (xs 0) (xs 1))
-      let b := a.map (fun x => Sum.inl (Sum.inl (Sum.inl x)))
-      let next ← route p v coins commit s w rest (Sum.inl ∘ Sum.inl ∘ Sum.map env id)
-        ⟨.inr () :: b.statement, .inl (.inr ()) :: .inl (.inl (.inr ())) :: b.witness,
-          .inr () :: b.pending⟩
-      let sample : Action I 1 := ⟨p,.ask (coins k),fun x _ => some x⟩
-      return .apply op (env ∘ args) <|
-        .apply sample (fun _ => .inr ()) <|
-          .apply bindReply #v[Sum.inl (.inr ()), .inr ()].get next
-    unless op.party == v do throw "unexpected party in inner proof"
-    if finished rest then
-      if hs : s = a.statement.reverse.length then
-        if hw : w = a.witness.reverse.length then
-          return .ret (Sum.elim (a.statement.reverse.get ∘ Fin.cast hs)
-            (a.witness.reverse.get ∘ Fin.cast hw))
-      throw "opening count disagrees with the normalized argument"
-    else
-      -- No local result or opening reaches the verifier. The next challenge
-      -- waits for all commitments since the previous challenge.
-      let b := a.map Sum.inl
-      let next ← route p v coins commit s w rest (Sum.map env id)
-        ⟨.inr () :: b.statement,b.witness,[.inr ()]⟩
-      return .apply ⟨op.party,op.privateInput,op.function⟩ a.pending.reverse.get next
-  | _ => throw "expected a normalized graph"
+open Normalized
+
+/-- Compile the same slots that projection and the opening check use.
+    A missing dependency suppresses the whole suffix. A malformed but
+    delivered challenge remains in the history, including on inactive arms. -/
+def routeSlots (blinding : Nat → I p Message) (commit : Recursion.Commit) (s w : Nat) :
+    List (Slot I p v) → Nat → {X : Type} → Ports X →
+      Except String (Dataflow (Action I) WireFn X (Fin s ⊕ Fin w))
+  | [], _, _, a =>
+    if hs : s = a.statement.length then
+      if hw : w = a.witness.length then
+        .ok (.ret (Sum.elim (a.statement.get ∘ Fin.cast hs) (a.witness.get ∘ Fin.cast hw)))
+      else .error "inconsistent opening count"
+    else .error "inconsistent statement width"
+  | .challenge slot _ :: ss, k, _, a => do
+    let next ← routeSlots blinding commit s w ss k a.challenge
+    return .apply ⟨v,.ask slot.1,fun bits _ => Move.sized slot.2 bits⟩ a.pending.get next
+  | .reply width req active f :: ss, k, _, a => do
+    let next ← routeSlots blinding commit s w ss (k+1) a.reply
+    let send : Action I a.history.length := ⟨p,.whenActive req active,fun x xs =>
+      match x with
+      | none => some (List.replicate width false)
+      | some y => (f y xs).bind (Move.sized width)⟩
+    let sample : Action I 1 := ⟨p,.ask (blinding k),fun x _ => some x⟩
+    let bindReply : Action I 2 := .ofFn p .none fun _ xs => some (commit k (xs 0) (xs 1))
+    return .apply send a.history.get <|
+      .apply sample (fun _ => .inr ()) <|
+        .apply bindReply #v[Sum.inl (.inr ()), .inr ()].get next
 
 end Graph
 
@@ -191,17 +194,17 @@ open Graph
 def openTranscript (a : Normalized I p v n) (commit : Recursion.Commit)
     (statement witness : List Message) : Option (List Message) := do
   guard (n ≤ statement.length)
-  let body ← Recursion.restore (fun slot : Slot I p v => slot.coins.isSome) (fun _ => true)
+  let body ← Recursion.restore (fun slot : Slot I p v => slot.challenge?.isSome) (fun _ => true)
     commit a.slots n 0 (statement.drop n) witness
   return statement.take n ++ body
 
-def conceal (a : Normalized I p v n) (coins : Nat → I p Message)
+def conceal (a : Normalized I p v n) (blinding : Nat → I p Message)
     (commit : Recursion.Commit) : Except String (Graph.Concealed I p v n) := do
   unless p != v do throw "expected distinct prover and verifier"
-  let inputs := (List.finRange n).reverse
+  let inputs := List.finRange n
   let s := n + a.slots.length
-  let w := 2 * a.slots.countP (fun slot => slot.coins.isNone)
-  let body ← route p v coins commit s w (← a.graph) id ⟨inputs,[],inputs⟩
+  let w := 2 * a.slots.countP (fun slot => slot.challenge?.isNone)
+  let body ← routeSlots blinding commit s w a.slots 0 ⟨inputs,inputs,[],inputs⟩
   return ⟨s,w,body,fun xs ys => (a.openTranscript commit xs ys).any a.decide⟩
 
 end Normalized
@@ -213,39 +216,52 @@ namespace Graph
 abbrev Outer (I : Inputs) := (s w : Nat) → (List Message → List Message → Bool) →
   Dataflow (Action I) WireFn (Fin s ⊕ Fin w) Unit
 
-private inductive Origin where
+namespace Scope
+
+inductive Origin where
   | statement (i : Nat)
   | witness
   | message (index : Nat) (verdict : Bool)
   | localValue
-  deriving BEq
+  deriving BEq, ReflBEq, LawfulBEq
+
+def Origin.isMessage : Origin → Bool
+  | .message .. => true
+  | _ => false
+
+def inspect (p v : Party) (s : Nat) (op : Action I n) (args : Fin n → Origin) :
+    StateT Nat Option Origin := fun i =>
+  let inputs := List.ofFn args
+  let publicData := ((List.range s).map Origin.statement).isPrefixOf inputs
+  let allowed := op.party == p || (op.party == v && !inputs.contains .witness)
+  if allowed && (publicData || inputs.any Origin.isMessage) then
+    some (.message (i+1) (op.party == v && publicData),i+1)
+  else none
 
 -- Interpret just the wiring, including fixed maps and scans. Opening
 -- dependencies propagate through local expressions until a prover action.
-private def wellScoped (p v : Party) (s : Nat) {w : Nat}
-    (g : Dataflow (Action I) WireFn (Fin s ⊕ Fin w) Unit) : Bool := Id.run do
-  let statement := (List.range s).map Origin.statement
-  let inspect := fun {n} (op : Action I n) (args : Fin n → Origin) => (do
-    let inputs := List.ofFn args
-    let publicData := statement.isPrefixOf inputs
-    guard (op.party == p || (op.party == v && !inputs.contains .witness))
-    guard (publicData || inputs.any fun | .message .. => true | _ => false)
-    modify (· + 1)
-    return Origin.message (← get) (op.party == v && publicData) : StateT Nat Option Origin)
-  let scan := g.foldM (m := StateT Nat Option) inspect
+def scan (p v : Party) (s : Nat) {X Y : Type}
+    (g : Dataflow (Action I) WireFn X Y) (env : X → Origin) :
+    StateT Nat Option (Y → Origin) :=
+  g.foldM (inspect p v s)
     (fun _ args => do
       let hidden := (List.ofFn args).contains .witness
       return .pure fun _ => if hidden then .witness else .localValue)
-    (fun _ _ _ _ => failure)
-    (Sum.elim (Origin.statement ∘ Fin.val) (fun _ => .witness))
-  let some (out,last) := scan.run 0 | return false
-  return out () == .message last true
+    (fun _ _ _ _ => failure) env
+
+def wellScoped (p v : Party) (s : Nat) {w : Nat}
+    (g : Dataflow (Action I) WireFn (Fin s ⊕ Fin w) Unit) : Bool :=
+  match (scan p v s g (Sum.elim (Origin.statement ∘ Fin.val) (fun _ => .witness))).run 0 with
+  | some (out,last) => out () == .message last true
+  | none => false
+
+end Scope
 
 /-- Every outer action waits for the statement or a previous outer message.
     Only the prover may read openings. The final verifier reads the statement. -/
 def Concealed.recurse (a : Concealed I p v n) (outer : Outer I) : Except String (Graph I n) := do
   let proof := outer a.publicSize a.privateSize a.check
-  unless wellScoped p v a.publicSize proof do
+  unless Scope.wellScoped p v a.publicSize proof do
     throw "expected a fixed outer argument with a scoped verifier verdict"
   return a.body.pipe proof
 

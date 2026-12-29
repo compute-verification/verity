@@ -119,6 +119,35 @@ def Move.action : Move I p v n → Action I n
     use only messages already fixed in the inner interaction. -/
 abbrev Interaction (I : Inputs) (p v : Party) := Dataflow (Move I p v) WireFn
 
+/-- Give each operation a two-party implementation. The rule chooses
+    the boundary, including which earlier wires must precede a challenge. -/
+def interact.{u} {Op : Nat → Type u} {Y : Type}
+    (rule : ∀ {k}, Op k → Interaction I p v (Fin k) Unit)
+    (g : Dataflow Op WireFn X Y) : Interaction I p v X Y :=
+  Dataflow.expand rule g
+
+/-- A simple implementation rule for a challenged computation on earlier
+    inner wires. The prover must be available to send the response. The
+    inner verifier can recompute it. A wrong width sends padding and fails
+    the comparison. A mismatch produces an invalid selector
+    so replay rejects even when nobody uses the useful output. Only replies
+    are committed by concealment. Private operands must arrive by earlier
+    replies if they need to be bound before the challenge. -/
+def Interaction.challenged (challenge : I v Message × Nat) (send : I p Unit)
+    (width : Nat) (f : Message → (Fin n → Message) → Message × Message) :
+    Interaction I p v (Fin n) Unit :=
+  .apply (.challenge challenge) id <|
+  .letMany (k := Bool) (n := n+1) (fun args =>
+    let pair := f (args 0) (fun i => args i.succ)
+    .pure fun response => if response then pair.2 else pair.1)
+    (Fin.cases (.inr ()) Sum.inl) <|
+  .apply (n := 1) (.reply width send fun _ args =>
+    some (if (args 0).length = width then args 0 else List.replicate width false)) (fun _ => .inr true) <|
+  .apply (n := 2) (.compute fun args => if args 0 == args 1 then [true] else [])
+    #v[Sum.inl (.inr true),.inr ()].get <|
+  .cond (k := 0) (.inr ()) (.ret Fin.elim0) (.ret Fin.elim0)
+    (.ret fun _ => .inl (.inl (.inl (.inr false))))
+
 namespace Move
 
 /-- One validity bit for the loop and one enable bit per item. A malformed

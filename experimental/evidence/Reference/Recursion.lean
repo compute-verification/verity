@@ -148,7 +148,7 @@ variable {I : Inputs} {p v : Party} {n : Nat}
 
 private theorem issued (different : p ≠ v) (slots : List (Slot I p v)) (start : Nat) :
     let rs := ((slots.zipIdx start).map (fun (s,i) => s.round i)).filter (·.party == v)
-    let cs := slots.filterMap Slot.coins
+    let cs := slots.filterMap Slot.challenge?
     rs.length = cs.length ∧
       rs = rs.zipWith (fun r c => challenge v r.dependencies c) cs := by
   induction slots generalizing start with
@@ -157,9 +157,9 @@ private theorem issued (different : p ≠ v) (slots : List (Slot I p v)) (start 
     have h := ih (start+1)
     cases s with
     | reply =>
-      simpa [List.zipIdx_cons,List.filterMap_cons,Slot.round,Slot.coins,different] using h
+      simpa [List.zipIdx_cons,List.filterMap_cons,Slot.round,Slot.challenge?,different] using h
     | challenge c _ =>
-      simp only [List.zipIdx_cons,List.map_cons,List.filter_cons,List.filterMap_cons,Slot.coins,
+      simp only [List.zipIdx_cons,List.map_cons,List.filter_cons,List.filterMap_cons,Slot.challenge?,
         Slot.round,challenge,beq_self_eq_true,ite_true,List.length_cons,List.zipWith_cons_cons]
       exact ⟨congrArg Nat.succ h.1,congrArg (List.cons _) h.2⟩
 

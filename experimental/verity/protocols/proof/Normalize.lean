@@ -25,7 +25,7 @@ def Slot.canonical (xs : List Message) (msg : Message) : Slot I p v → Bool
   | .reply w _ active _ =>
     msg.length == w && (active xs || msg == List.replicate w false)
 
-def Slot.coins : Slot I p v → Option (I v Message × Nat)
+def Slot.challenge? : Slot I p v → Option (I v Message × Nat)
   | .challenge slot _ => some slot
   | .reply .. => none
 
@@ -33,7 +33,7 @@ end Normalized
 
 namespace Normalize
 
-/-- A reply carries no coin request. A challenge retains its request and width. -/
+/-- A reply carries no challenge request. A challenge retains its request and width. -/
 abbrev Transcript (I : Inputs) (v : Party) := List (Option (I v Message × Nat) × Message)
 
 /-- Project any prefix, starting after the public inputs. The decision to
@@ -41,7 +41,7 @@ abbrev Transcript (I : Inputs) (v : Party) := List (Option (I v Message × Nat) 
 def project (start : Nat) (slots : List (Normalized.Slot I p v)) (xs : List Message) :
     Transcript I v :=
   (slots.zipIdx start).filterMap fun (s,i) =>
-    if s.active (xs.take i) then xs[i]?.map (s.coins, ·) else none
+    if s.active (xs.take i) then xs[i]?.map (s.challenge?, ·) else none
 
 end Normalize
 
@@ -62,7 +62,7 @@ variable (a : Normalized I p v n)
 def canonical (xs : List Message) : Bool :=
   canonicalSlots n a.slots xs
 
-def challenges := a.slots.filterMap Slot.coins
+def challenges := a.slots.filterMap Slot.challenge?
 
 def project (xs : List Message) := Normalize.project n a.slots xs
 
@@ -160,6 +160,51 @@ def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
   let (f,both) := no () (arm false) taken
   (fun i xs => if b xs == [true] then t i xs else f i xs, both)
 
+-- A concealed prover evaluates a slot on a growing prefix. With no
+-- snapshot, a shared local subexpression could be recomputed once per
+-- path to a reply. Rebuild the lazy bindings with this prefix as their
+-- snapshot. The typed private request and width stay fixed.
+private def Arg : Slot I p v → Type
+  | @Slot.reply _ _ _ α .. => α
+  | .challenge .. => Unit
+
+private def call (s : Slot I p v) : Arg s → List Message → Option Message :=
+  match s with
+  | .reply _ _ _ f => f
+  | .challenge .. => fun _ _ => none
+
+private def cachedSlot (s : Slot I p v) (atPrefix : List Message → Slot I p v)
+    (same : ∀ xs, atPrefix xs = s) : Slot I p v :=
+  match s with
+  | .challenge slot active => .challenge slot active
+  | .reply width req _ _ =>
+    .reply width req (fun xs => (atPrefix xs).active xs)
+      (fun a xs => call (atPrefix xs) (cast (congrArg Arg (same xs).symm) a) xs)
+
+private theorem cachedSlot_eq (s : Slot I p v) (atPrefix : List Message → Slot I p v)
+    (same : ∀ xs, atPrefix xs = s) : cachedSlot s atPrefix same = s := by
+  have h : atPrefix = fun _ => s := funext same
+  subst atPrefix
+  cases s <;> rfl
+
+private def cached : (ss : List (Slot I p v)) →
+    (build : List Message → List (Slot I p v)) → (∀ xs, build xs = ss) → List (Slot I p v)
+  | [], _, _ => []
+  | s :: ss, build, eq =>
+    cachedSlot s (fun xs => (build xs).headD s) (by intro xs; rw [eq]; rfl) ::
+      cached ss (fun xs => (build xs).tail) (by intro xs; rw [eq]; rfl)
+
+def prepareSlots (ss : List (Slot I p v)) (build : List Message → List (Slot I p v))
+    (_same : ∀ xs, build xs = ss) := ss
+
+@[csimp] theorem prepareSlots_eq : @prepareSlots = @cached := by
+  funext I p v ss build same
+  induction ss generalizing build with
+  | nil => rfl
+  | cons s ss ih =>
+    rw [cached,cachedSlot_eq]
+    exact congrArg (s :: ·) (ih _ _)
+
 end Normalize
 
 open Normalize in
@@ -169,7 +214,9 @@ def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
   let build := fun input =>
     graph.foldM (m := Build I p v) (perform input) (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
-  ⟨graph,(build none).2.slots.reverse, (fun xs =>
+  let layout := prepareSlots (build none).2.slots.reverse (fun xs => (build (some xs)).2.slots.reverse)
+    (by intro xs; simp only [build,perform_eq,compute_eq])
+  ⟨graph,layout, (fun xs =>
     let (out,a) := build (some xs)
     Normalized.canonicalSlots n a.slots.reverse xs && (a.valid xs && out () xs == [true])), by
       intro xs h

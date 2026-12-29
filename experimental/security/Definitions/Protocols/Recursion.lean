@@ -21,4 +21,15 @@ def Close {X : Type} (allowed : (X → Bool) → Prop) (error : Nat) (xs ys : Li
   xs.length = ys.length ∧ ∀ test, allowed test →
     xs.countP test ≤ ys.countP test + error ∧ ys.countP test ≤ xs.countP test + error
 
+/-- On the original experiment, charge precisely the accepted runs that
+    fail to satisfy the next condition. Repetitions retain their weight. -/
+def Transfers {W : Type} (runs : List W) (error : Nat) (accept next : W → Prop) :=
+  hits runs (fun w => accept w ∧ ¬ next w) ≤ error
+
+/-- Fix one false instance. Scores are win counts on a common denominator.
+    The two types range over admissible prover strategies, fixed before
+    drawing challenges. Every numerical inner bound transfers. -/
+def Preserves {P Q : Type} (inner : P → Nat) (wrapped : Q → Nat) (loss : Nat) :=
+  ∀ bound, (∀ p, inner p ≤ bound) → ∀ q, wrapped q ≤ bound + loss
+
 end Verity.Security
