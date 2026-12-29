@@ -111,8 +111,8 @@ open Small in
     the devices saw, though it returns one on other rows. The two roots differ: `payloads` needs them equal. -/
 theorem distinct : (run.incoming (fun x => x = true) 0).map (trace (true, true)) ≠
       (run.incoming (fun x => x = true) 0).map (trace (false, false)) ∧
-    HashCollision.find scheme.commit (rows (true, true)) (rows (false, false)) = none ∧
-    (HashCollision.find scheme.commit (rows (true, false)) (rows (false, true))).isSome = true ∧
+    HashCollision.find scheme.commit [rows (true, true)] [rows (false, false)] = none ∧
+    (HashCollision.find scheme.commit [rows (true, false)] [rows (false, true)]).isSome = true ∧
     (ingressRows (report (true, true)) 0).map (·.root) ≠ (ingressRows (report (false, false)) 0).map (·.root) :=
   ⟨by rw [(incoming _).1, (incoming _).1]; decide, rfl, rfl, by decide +kernel⟩
 
@@ -124,7 +124,7 @@ theorem refused : let ρ : Rows scheme := { signed 0 2 with root := 0 }
     let r := swap (report (true, true)) ρ
     accepts params (declaration r) r answers = false ∧ ingressRows r 0 = some ρ ∧
       (attester (true, true)).broken params entry 4 .ingress ρ = none ∧ scheme.commit (rows (false, false)) = ρ.root ∧
-      HashCollision.find scheme.commit (rows (false, false)) (rows (true, true)) = none ∧ rows (false, false) ≠ rows (true, true) :=
+      HashCollision.find scheme.commit [rows (false, false)] [rows (true, true)] = none ∧ rows (false, false) ≠ rows (true, true) :=
   ⟨by decide +kernel, rfl, rfl, by decide, rfl, by decide⟩
 
 open Small in
@@ -147,7 +147,7 @@ open Small in
     another payload that open its root: `HashCollision.find` returns them beside the rows the device saw. -/
 theorem opened : ingressRows (report (true, false)) 0 = some (signed 0 1) ∧
     scheme.commit (rows (false, true)) = (signed 0 1).root ∧
-    HashCollision.find scheme.commit (rows (false, true)) ((attester (true, false)).seen (entry.stamp .ingress 4)) =
+    HashCollision.find scheme.commit [rows (false, true)] [(attester (true, false)).seen (entry.stamp .ingress 4)] =
       some (HashCollision.mk (rows (false, true)) (rows (true, false)) (by decide) (by decide)) :=
   ⟨rfl, by decide, rfl⟩
 

@@ -61,13 +61,13 @@ theorem headline (D : Attester S) {p : Params S} {d : Declaration S} {r : List (
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
     ∃ e ρ, entryAt p (p.first + i) = some e ∧ ingressRows r i = some ρ ∧
       ((D.broken p e (p.first + i) .ingress ρ).isSome = true ∨ ∀ rows, S.commit rows = ρ.root →
-        (HashCollision.find S.commit rows (D.seen (e.stamp .ingress (p.first + i)))).isSome = true ∨
+        (HashCollision.find S.commit [rows] [D.seen (e.stamp .ingress (p.first + i))]).isSome = true ∨
         ∀ j, j < T → rows[j]? = some ((q.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ)) := by
   obtain ⟨e, _, ρ, he, -, hρ, res⟩ := ingress D ok honest observes fits cut lt
   refine ⟨e, ρ, he, hρ, res.imp_right fun ⟨_, commits, bits⟩ rows opens => ?_⟩
   by_cases same : rows = D.seen (e.stamp .ingress (p.first + i))
   · exact .inr (same ▸ bits)
-  · exact .inl (HashCollision.find_isSome same (opens.trans commits.symm))
+  · exact .inl (HashCollision.find_isSome (List.mem_singleton.mpr rfl) (List.mem_singleton.mpr rfl) same (opens.trans commits.symm))
 
 /-- **Two accepted periods with one ingress root in a window** received the same bits there at every tick;
     or a finder returns a break: `Attester.broken` on either report, or `HashCollision.find` on the rows the two
@@ -81,7 +81,7 @@ theorem payloads (D D' : Attester S) {p : Params S} {d d' : Declaration S} {r r'
     (lt : i < p.windows) (same : (ingressRows r i).map (·.root) = (ingressRows r' i).map (·.root)) :
     ∃ e ρ ρ', entryAt p (p.first + i) = some e ∧ ingressRows r i = some ρ ∧ ingressRows r' i = some ρ' ∧
       ((D.broken p e (p.first + i) .ingress ρ).isSome = true ∨ (D'.broken p e (p.first + i) .ingress ρ').isSome = true ∨
-        (HashCollision.find S.commit (D.seen (e.stamp .ingress (p.first + i))) (D'.seen (e.stamp .ingress (p.first + i)))).isSome = true ∨
+        (HashCollision.find S.commit [D.seen (e.stamp .ingress (p.first + i))] [D'.seen (e.stamp .ingress (p.first + i))]).isSome = true ∨
         ∀ j, j < T → (q.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ =
           (q'.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ') := by
   obtain ⟨e, _, ρ, he, -, hρ, res⟩ := ingress D ok honest observes fits cut lt

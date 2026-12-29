@@ -70,13 +70,10 @@ theorem tileCheck_of_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : 
   rw [opensAll_length ha, opensAll_length hb] at read
   simp [tileCheck, ht, hr, read, hp, ha, hb, hl, hrule, hw]
 
-private theorem mapM_isSome {α β : Type} (f : α → Option β) : ∀ l : List α,
-    (∀ x ∈ l, (f x).isSome) → (l.mapM f).isSome
-  | [], _ => rfl
-  | a :: l, all => by
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (all a List.mem_cons_self)
-    obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.mp (mapM_isSome f l fun x m => all x (List.mem_cons_of_mem _ m))
-    simp [List.mapM_cons, hb, hbs]
+private theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) (all : ∀ x ∈ l, (f x).isSome) :
+    (l.mapM f).isSome :=
+  Option.isSome_iff_exists.mpr ⟨l.attach.map fun x => (f x.1).get (all x.1 x.2), mapM_eq_some.mpr <| by
+    simp [Function.comp_def]⟩
 
 /-- **The check accepts when the equations hold.** On a ticket with tickets and one opening for each
     ticket the sample draws, each satisfying its tile's equation at the salt of the coin and the

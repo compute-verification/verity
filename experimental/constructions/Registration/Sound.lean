@@ -50,21 +50,16 @@ variable [DecidableEq T]
 /-- **The finder of the log's break**: the first text of one log and text of the other that differ and
     have one digest, as a collision of the hash, or none. -/
 def collision (R : Scheme E S T H) (log log' : List E) : Option (HashCollision R.hash) :=
-  (hashed R log).findSome? fun x => (hashed R log').findSome? fun y => HashCollision.find R.hash x y
+  HashCollision.find R.hash (hashed R log) (hashed R log')
 
 /-- Two texts of the two logs that differ and have one digest make the finder return a break. -/
 theorem collision_isSome {log log' : List E} {x y : T} (hx : x ∈ hashed R log) (hy : y ∈ hashed R log')
-    (ne : x ≠ y) (eq : R.hash x = R.hash y) : (collision R log log').isSome = true := by
-  unfold collision
-  refine List.findSome?_isSome_iff.mpr ⟨x, hx, List.findSome?_isSome_iff.mpr ⟨y, hy, HashCollision.find_isSome ne eq⟩⟩
+    (ne : x ≠ y) (eq : R.hash x = R.hash y) : (collision R log log').isSome = true :=
+  HashCollision.find_isSome hx hy ne eq
 
 /-- The break the finder returns is of a text of each log. -/
 theorem collision_mem {log log' : List E} {c : HashCollision R.hash} (h : collision R log log' = some c) :
-    c.left ∈ hashed R log ∧ c.right ∈ hashed R log' := by
-  obtain ⟨x, hx, inner⟩ := List.exists_of_findSome?_eq_some h
-  obtain ⟨y, hy, found⟩ := List.exists_of_findSome?_eq_some inner
-  obtain ⟨rfl, rfl⟩ := HashCollision.find_mem found
-  exact ⟨hx, hy⟩
+    c.left ∈ hashed R log ∧ c.right ∈ hashed R log' := HashCollision.find_mem h
 
 private theorem last (l : List E) : l = [] ∨ ∃ p e, l = p ++ [e] := by
   simpa only [List.concat_eq_append] using List.eq_nil_or_concat l
