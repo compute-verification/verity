@@ -248,7 +248,8 @@ roots = ["Proofs.Constructions.PearlPlus.Matmul", "Proofs.Constructions.PearlPlu
   "Proofs.Properties.Onsite.Bandwidth", "Proofs.Properties.Onsite.BandwidthList", "Proofs.Properties.Onsite.Store",
   "Proofs.Properties.Onsite.Joined", "Proofs.Constructions.Flock.Prover.Open", "Proofs.Constructions.Flock.Prover.Ligerito",
   "Proofs.Constructions.Flock.Prover.LigeritoMasked", "Proofs.Constructions.Flock.Prover.Inner",
-  "Proofs.Constructions.Flock.Prover.Repetition", "Proofs.Constructions.Flock.Prover.Session"]
+  "Proofs.Constructions.Flock.Prover.Repetition", "Proofs.Constructions.Flock.Prover.Session",
+  "Proofs.Constructions.FlockTyped"]
 
 # Pearl+'s honest prover and the deployed check on its bytes, compiled.
 [[lean_exe]]
