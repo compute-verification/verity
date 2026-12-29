@@ -24,108 +24,97 @@ theorem length_lists (r T : Nat) : (seqs (List.finRange r) T).length = r^T := by
 theorem mem_lists {T : Nat} (l : List (Fin r)) (len : l.length = T) : l ∈ seqs (List.finRange r) T :=
   (mem_seqs _).mpr ⟨len,fun a _ => List.mem_finRange a⟩
 
-theorem count_le_one {A : Type} (p : A → Bool) : ∀ l : List A, l.Nodup →
-    (∀ a ∈ l, ∀ b ∈ l, p a = true → p b = true → a = b) → l.countP p ≤ 1
-  | [], _, _ => by simp
-  | a :: l, nodup, same => by
-    obtain ⟨fresh,nodup⟩ := List.nodup_cons.mp nodup
-    have ih := count_le_one p l nodup fun x mx y my =>
-      same x (List.mem_cons_of_mem _ mx) y (List.mem_cons_of_mem _ my)
-    rw [List.countP_cons]
-    cases h : p a with
-    | false => simpa using ih
-    | true =>
-      have none : l.countP p = 0 := List.countP_eq_zero.mpr fun b mb pb =>
-        fresh (same a List.mem_cons_self b (List.mem_cons_of_mem _ mb) h (by simpa using pb) ▸ mb)
-      simp [none]
+theorem count_le_one {A : Type} (p : A → Bool) (l : List A) (nodup : l.Nodup)
+    (same : ∀ a ∈ l, ∀ b ∈ l, p a = true → p b = true → a = b) : l.countP p ≤ 1 := by
+  rw [List.countP_eq_length_filter]
+  match h : l.filter p with
+  | [] | [_] => simp
+  | a :: b :: _ =>
+    have ma := List.mem_filter.mp (h ▸ List.mem_cons_self : a ∈ l.filter p)
+    have mb := List.mem_filter.mp (h ▸ List.mem_cons_of_mem _ List.mem_cons_self : b ∈ l.filter p)
+    have := h ▸ nodup.filter p
+    simp [same a ma.1 b mb.1 ma.2 mb.2] at this
 
-/-- Core's `hits.split` and `hits.union`, of a Bool test. -/
+/-- Core's `hits.split`, of a Bool test. -/
 theorem count_or {A : Type} (p p' : A → Bool) (l : List A) :
     l.countP (fun x => p x || p' x) ≤ l.countP p + l.countP p' := by
   simpa [hits] using hits.split l (a := fun x => (p x || p' x) = true) (b := (p · = true)) (c := (p' · = true)) (by simp)
 
-theorem count_any {A I : Type} (bad : I → A → Bool) (runs : List A) (c : Nat)
-    (each : ∀ i, runs.countP (bad i) ≤ c) (l : List I) : runs.countP (fun x => l.any fun i => bad i x) ≤ l.length * c := by
-  rw [← hits.count runs (fun x => l.any fun i => bad i x) fun x => (List.any_eq_true (l := l)).symm]
-  simpa [sum_const] using hits.union runs l (fun i x => bad i x = true) (fun _ => c) (fun i _ => by simpa [hits] using each i)
+/-- Common's `hits_disjoint`, of a Bool test. -/
+theorem count_or_disj {A : Type} (p q : A → Bool) (l : List A) (dis : ∀ a, p a = true → q a = false) :
+    l.countP (fun a => p a || q a) = l.countP p + l.countP q := by
+  simpa [hits] using hits_disjoint l (p · = true) (q · = true) fun a _ h => by simp [dis a h]
 
-/-- **One coordinate.** An event that, the other coordinates fixed, holds for at most one value of
-    coordinate i holds for at most a share 1/D of the sequences. -/
-theorem fiber : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n),
-    (∀ u v, P u = true → P v = true → (∀ j, j ≠ i → u j = v j) → u = v) →
-    (tables n D).countP P * D ≤ (tables n D).length
-  | 0, _, i, _ => i.elim0
-  | n+1, P, i, one => by
-    rw [tables,length_product,List.length_finRange]
-    cases i using Fin.cases with
-    | zero =>
-      refine Nat.le_trans (Nat.mul_le_mul_right D (count_rows _ P _ 1 _ fun v _ =>
-        count_le_one _ _ (List.nodup_finRange D) fun a _ b _ pa pb => ?_)) (by simp)
-      have := congrFun (one _ _ pa pb fun j ne => by cases j using Fin.cases <;> simp at ne ⊢) 0
-      simpa using this
-    | succ i =>
-      refine Nat.le_trans (Nat.mul_le_mul_right D (count_cols _ P _ ((tables n D).length / D) _
-        fun a _ => ?_)) ?_
-      · have pos : 0 < D := a.pos
-        refine (Nat.le_div_iff_mul_le pos).mpr (fiber (fun v => P (Fin.cases a v)) i fun u v pu pv off => ?_)
-        have := one _ _ pu pv fun j ne => by
-          cases j using Fin.cases with
-          | zero => rfl
-          | succ j => exact off j fun eq => ne (congrArg Fin.succ eq)
-        funext j
-        simpa using congrFun this j.succ
-      · rw [List.length_finRange]
-        exact Nat.mul_le_mul_right D (Nat.mul_div_le ..)
+/-! Shares: a count at most c/D, stated as the count times D at most c. -/
 
-theorem count_mem_le {A : Type} [DecidableEq A] (l : List A) (nodup : l.Nodup) : ∀ C : List A,
-    l.countP (fun a => decide (a ∈ C)) ≤ C.length
+theorem count_any {A I : Type} (bad : I → A → Bool) (runs : List A) {c D : Nat}
+    (each : ∀ i, runs.countP (bad i) * D ≤ c) : ∀ l : List I, runs.countP (fun x => l.any fun i => bad i x) * D ≤ l.length * c
   | [] => by simp
-  | c :: C => by
-    have ih := count_mem_le l nodup C
-    have one : l.countP (fun a => a == c) ≤ 1 := count_le_one _ l nodup fun a _ b _ pa pb => by
-      rw [beq_iff_eq.mp pa,beq_iff_eq.mp pb]
-    have := count_or (fun a => a == c) (fun a => decide (a ∈ C)) l
-    refine Nat.le_trans (List.countP_mono_left fun a _ h => ?_) (Nat.le_trans this (by simp; omega))
-    simpa using h
+  | i :: l => by
+    have := Nat.mul_le_mul_right D (count_or (bad i) (fun x => l.any fun i => bad i x) runs)
+    have := count_any bad runs each l
+    have := each i
+    simp only [List.any_cons,List.length_cons,Nat.succ_mul,Nat.add_mul] at *; omega
 
-/-- **One coordinate, few values.** An event that, the other coordinates fixed, holds for at most t
-    values of coordinate i holds for at most a share t/D of the sequences. -/
-theorem fiber_many : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n) (t : Nat),
+theorem share_flatMap {A C : Type} (f : A → List C) (p : C → Bool) {c D : Nat} : ∀ xs : List A,
+    (∀ a ∈ xs, (f a).countP p * D ≤ c) → (xs.flatMap f).countP p * D ≤ xs.length * c
+  | [], _ => by simp
+  | a :: xs, each => by
+    have := each a List.mem_cons_self
+    have := share_flatMap f p xs fun a m => each a (List.mem_cons_of_mem _ m)
+    simp only [List.flatMap_cons,List.countP_append,List.length_cons,Nat.succ_mul,Nat.add_mul]; omega
+
+theorem share_rows {A B C : Type} (f : A → B → C) (p : C → Bool) (ys : List B) {c D : Nat} (xs : List A)
+    (each : ∀ a ∈ xs, ys.countP (fun b => p (f a b)) * D ≤ c) : (xs.flatMap fun a => ys.map (f a)).countP p * D ≤ xs.length * c :=
+  share_flatMap _ p xs fun a m => by rw [List.countP_map]; exact each a m
+
+theorem share_cols {A B C : Type} (f : A → B → C) (p : C → Bool) (xs : List A) {c D : Nat} (ys : List B)
+    (each : ∀ b ∈ ys, xs.countP (fun a => p (f a b)) * D ≤ c) : (xs.flatMap fun a => ys.map (f a)).countP p * D ≤ ys.length * c := by
+  simp only [List.map_eq_flatMap]
+  rw [count_swap fun a b => [f a b]]
+  exact share_flatMap _ p ys fun b m => by rw [← List.map_eq_flatMap,List.countP_map]; exact each b m
+
+/-- Two shares, of events that cover a third. -/
+theorem share_or {G G1 G2 D D' a a' W : Nat} (total : G ≤ G1 + G2) (one : G1 * D ≤ a * W) (two : G2 * D' ≤ a' * W) :
+    G * (D * D') ≤ (a' * D + a * D') * W :=
+  calc G * (D * D') ≤ (G1 + G2) * (D * D') := Nat.mul_le_mul_right _ total
+    _ = G2 * D' * D + G1 * D * D' := by rw [Nat.add_mul,Nat.add_comm]; congr 1 <;> ac_rfl
+    _ ≤ a' * W * D + a * W * D' := Nat.add_le_add (Nat.mul_le_mul_right _ two) (Nat.mul_le_mul_right _ one)
+    _ = _ := by rw [Nat.add_mul]; congr 1 <;> ac_rfl
+
+/-- The members of a sequence, counted once each, are at most its length. -/
+theorem count_mem_le {A : Type} [DecidableEq A] (l : List A) (nodup : l.Nodup) (C : List A) :
+    l.countP (fun a => decide (a ∈ C)) ≤ C.length := by
+  rw [List.countP_eq_length_filter]
+  exact List.Nodup.length_le_of_subset (nodup.filter _) fun a h => by simpa using (List.mem_filter.mp h).2
+
+/-- **One coordinate.** An event that, the other coordinates fixed, holds for at most t values of
+    coordinate i holds for at most a share t/D of the sequences. -/
+theorem fiber {t : Nat} : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fin n),
     (∀ u : Fin n → Fin D, ∃ C : List (Fin D), C.length ≤ t ∧ ∀ v, P v = true → (∀ j, j ≠ i → u j = v j) → v i ∈ C) →
     (tables n D).countP P * D ≤ t * (tables n D).length
-  | 0, _, i, _, _ => i.elim0
-  | n+1, P, i, t, few => by
+  | 0, _, i, _ => i.elim0
+  | n+1, P, i, few => by
     rw [tables,length_product,List.length_finRange]
     cases i using Fin.cases with
     | zero =>
-      have rows := count_rows (fun (v : Fin n → Fin D) (a : Fin D) => (Fin.cases a v : Fin (n+1) → Fin D)) P
-        (List.finRange D) t (tables n D) fun v _ => by
-          by_cases some : Nonempty (Fin D)
-          rotate_left
-          · rw [List.countP_eq_zero.mpr fun a _ => absurd ⟨a⟩ some]; exact Nat.zero_le _
-          obtain ⟨a0⟩ := some
-          obtain ⟨C,len,all⟩ := few (Fin.cases a0 v)
-          refine Nat.le_trans (List.countP_mono_left fun a _ pa => ?_)
-            (Nat.le_trans (count_mem_le _ (List.nodup_finRange _) C) len)
-          have := all _ pa fun j ne => by cases j using Fin.cases <;> simp at ne ⊢
-          simpa using this
-      calc _ ≤ (tables n D).length * t * D := Nat.mul_le_mul_right D rows
-        _ = _ := by ac_rfl
+      refine Nat.le_trans (share_rows _ P (List.finRange D) (tables n D) (c := t * D) fun v _ => ?_)
+        (Nat.le_of_eq (by ac_rfl))
+      rcases Nat.eq_zero_or_pos D with rfl | pos
+      · simp
+      obtain ⟨C,len,all⟩ := few (Fin.cases ⟨0,pos⟩ v)
+      refine Nat.mul_le_mul_right _ (Nat.le_trans (List.countP_mono_left fun a _ pa => ?_)
+        (Nat.le_trans (count_mem_le _ (List.nodup_finRange _) C) len))
+      simpa using all _ pa fun j ne => by cases j using Fin.cases <;> simp at ne ⊢
     | succ i =>
-      have cols := count_cols (fun (v : Fin n → Fin D) (a : Fin D) => (Fin.cases a v : Fin (n+1) → Fin D)) P
-        (tables n D) (t * (tables n D).length / D) (List.finRange D) fun a _ => by
-          refine (Nat.le_div_iff_mul_le a.pos).mpr (fiber_many (fun v => P (Fin.cases a v)) i t fun u => ?_)
-          obtain ⟨C,len,all⟩ := few (Fin.cases a u)
-          refine ⟨C,len,fun v pv off => ?_⟩
-          have := all _ pv fun j ne => by
-            cases j using Fin.cases with
-            | zero => rfl
-            | succ j => exact off j fun eq => ne (congrArg Fin.succ eq)
-          simpa using this
-      rw [List.length_finRange] at cols
-      calc _ ≤ D * (t * (tables n D).length / D) * D := Nat.mul_le_mul_right D cols
-        _ ≤ t * (tables n D).length * D := Nat.mul_le_mul_right D (Nat.mul_div_le ..)
-        _ = _ := by ac_rfl
+      refine Nat.le_trans (share_cols _ P (tables n D) (List.finRange D) (c := t * (tables n D).length) fun a _ =>
+        fiber (fun v => P (Fin.cases a v)) i fun u => ?_) (Nat.le_of_eq (by rw [List.length_finRange]; ac_rfl))
+      obtain ⟨C,len,all⟩ := few (Fin.cases a u)
+      refine ⟨C,len,fun v pv off => ?_⟩
+      simpa using all _ pv fun j ne => by
+        cases j using Fin.cases with
+        | zero => rfl
+        | succ j => exact off j fun eq => ne (congrArg Fin.succ eq)
 
 /-! The family of memories, and Core's count of the memories a held value predicts. -/
 
@@ -231,15 +220,6 @@ theorem count_agrees : ∀ (n q : Nat) (known : Fin n → Option (Fin q)),
 theorem whole_tables (n q : Nat) (credit : Fin n → Bool) : Whole credit (tables n q) := fun known _ => by
   rw [count_agrees,length_tables]; exact Nat.le_refl _
 
-private theorem count_parts {A : Type} (p p1 p2 : A → Bool) (or : ∀ a, p a = (p1 a || p2 a))
-    (not : ∀ a, p1 a = true → p2 a = false) : ∀ l : List A, l.countP p = l.countP p1 + l.countP p2
-  | [] => rfl
-  | a :: l => by
-    have ih := count_parts p p1 p2 or not l
-    have := not a
-    simp only [List.countP_cons,or a,ih]
-    cases h1 : p1 a <;> cases h2 : p2 a <;> simp_all <;> omega
-
 /-- **The words off some slots fixed, the family is whole on those slots.** The sequences of n words
     that hold the words ω at the slots not credited are a family whole on the credited slots: the
     count given every word that is not credited. -/
@@ -260,7 +240,7 @@ theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q)
     · simpa [hc] using b
     · simpa [hc] using a
   have sum : defined both = defined known + defined fixed := by
-    refine count_parts _ _ _ (fun s => ?_) (fun s h => ?_) _
+    refine Eq.trans (List.countP_congr fun s _ => ?_) (count_or_disj _ _ _ fun s h => ?_)
     · simp only [both,fixed]; cases hc : credit s <;> simp [off s,hc]
     · simp only [fixed]; cases hc : credit s
       · rw [off s hc] at h; cases h
@@ -282,15 +262,10 @@ theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q)
 
 /-- A slot is counted for a read only once: the slots that a failing read names are at most the
     failing reads. -/
-theorem count_image {A B : Type} [DecidableEq B] (f : A → B) (bad : A → Bool) (m : List B) (nodup : m.Nodup) :
-    ∀ l : List A, m.countP (fun s => l.any fun i => f i == s && bad i) ≤ l.countP bad
-  | [] => by simp
-  | i :: l => by
-    have ih := count_image f bad m nodup l
-    have one : m.countP (fun s => f i == s) ≤ 1 := count_le_one _ m nodup fun a _ b _ pa pb => by
-      rw [← beq_iff_eq.mp pa,← beq_iff_eq.mp pb]
-    have := count_or (fun s => f i == s && bad i) (fun s => l.any fun i => f i == s && bad i) m
-    simp only [List.any_cons,List.countP_cons]
-    cases h : bad i <;> simp [h] at this ⊢ <;> omega
+theorem count_image {A B : Type} [DecidableEq B] (f : A → B) (bad : A → Bool) (m : List B) (nodup : m.Nodup) (l : List A) :
+    m.countP (fun s => l.any fun i => f i == s && bad i) ≤ l.countP bad := by
+  refine Nat.le_trans (List.countP_mono_left fun s _ h => ?_) (Nat.le_trans (count_mem_le m nodup ((l.filter bad).map f))
+    (by rw [List.length_map,List.countP_eq_length_filter]; exact Nat.le_refl _))
+  simpa [and_comm,and_left_comm,and_assoc] using h
 
 end Constructions.ForcedReads

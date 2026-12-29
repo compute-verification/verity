@@ -281,15 +281,4 @@ theorem pad_prefix {A : Type} {l : List A} {T : Nat} (z : A) (le : l.length ≤ 
   obtain ⟨lt,_⟩ := List.getElem?_eq_some_iff.mp at_
   rw [List.take_of_length_le (by simp; omega),List.getElem?_append_left lt,at_]
 
-theorem two_parts {G G1 Z D Q' C R L W : Nat} (total : G ≤ G1 + Z) (g1 : G1 ≤ R * (L * (W / D)))
-    (z : Z * Q' ≤ C * L * W) : G * (D * Q') ≤ (C * D + R * Q') * (L * W) := by
-  have div := Nat.div_mul_le_self W D
-  calc G * (D * Q') ≤ (G1 + Z) * (D * Q') := Nat.mul_le_mul_right _ total
-    _ = G1 * D * Q' + Z * Q' * D := by rw [Nat.add_mul]; congr 1 <;> ac_rfl
-    _ ≤ R * (L * (W / D)) * D * Q' + C * L * W * D :=
-      Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ g1)) (Nat.mul_le_mul_right _ z)
-    _ = R * L * Q' * (W / D * D) + C * L * W * D := by congr 1; ac_rfl
-    _ ≤ R * L * Q' * W + C * L * W * D := Nat.add_le_add_right (Nat.mul_le_mul_left _ div) _
-    _ = (C * D + R * Q') * (L * W) := by rw [Nat.add_mul,Nat.add_comm]; congr 1 <;> ac_rfl
-
 end Constructions.ForcedReads
