@@ -329,7 +329,7 @@ theorem deployed_point_even {b : ByteArray} (decoded : P2Protocol.decodeCommitme
   rintro ⟨x, acc, even, many⟩
   refine ⟨x, acc, lt_of_le_of_lt ?_ many⟩
   simp only [even, min_eq_left hU, deltaR]
-  simpa using Numbers.pooled_even_deployed hU
+  simpa using Numbers.pooled_even_deployed U
 
 open Classical in
 /-- **The deployed point, for any deployed prover.** COUNT over the attester's coins, every string of six 64-byte
