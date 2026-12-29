@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Run.Sound
 import Proofs.Flock.Argument.Statement.Executable
+import Proofs.Flock.Claims.KS.FnFork
 import Proofs.Core.Game.Trials
 import security.Proofs.Protocols.SPOT.Sound
 import evidence.Constructions.Flock.Reading
@@ -26,32 +27,17 @@ theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fint
     (event : ((q : Q) → Co q) × ((q : Q) → Sd q) → Prop) {κ : ℝ}
     (each : ∀ c₀ s₀, Claims.Pr (fun r : Co q × Sd q =>
       event (Function.update c₀ q r.1, Function.update s₀ q r.2)) ≤ κ) : Claims.Pr event ≤ κ := by
-  let swap : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) →
-      (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) := fun z =>
+  let swap (z : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q)) :
+      (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) :=
     ((Function.update z.1.1 q z.2.1, Function.update z.1.2 q z.2.2), (z.1.1 q, z.1.2 q))
   have involutive : Function.Involutive swap := fun z => by simp [swap]
-  have part : (0 : ℝ) < Fintype.card (Co q × Sd q) := by exact_mod_cast Fintype.card_pos
-  have all : (0 : ℝ) < Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) := by exact_mod_cast Fintype.card_pos
-  have double : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
-      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) = ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q),
-        ∑ _r : Co q × Sd q, if event ω then (1 : ℝ) else 0 :=
-    (Fintype.sum_prod_type fun z => if event (swap z).1 then (1 : ℝ) else 0).symm.trans
-      ((Fintype.sum_equiv involutive.toPerm _ (fun z => if event z.1 then (1 : ℝ) else 0) fun _ => rfl).trans
-        (Fintype.sum_prod_type _))
-  have left : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
-      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) ≤
-      Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) * (κ * Fintype.card (Co q × Sd q)) := by
-    rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
-    refine Finset.sum_le_sum fun ω _ => ?_
-    have bound := each ω.1 ω.2
-    rw [Claims.Pr_eq_sum] at bound
-    exact (div_le_iff₀ part).mp bound
-  rw [double] at left
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at left
-  rw [Claims.Pr_eq_sum]
-  rw [div_le_iff₀ all]
-  rw [← Finset.mul_sum] at left
-  nlinarith [left, part]
+  calc Claims.Pr event
+      _ = Claims.Pr fun z : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) => event z.1 := (Claims.Pr_fst event).symm
+      _ = Claims.Pr fun z => event (swap z).1 := (Claims.Flock.FnFork.Pr_equiv involutive.toPerm _).symm
+      _ = Claims.Ex fun ω => Claims.Pr fun r => event (swap (ω, r)).1 :=
+        Claims.Flock.FnFork.Pr_prod fun ω r => event (swap (ω, r)).1
+      _ ≤ Claims.Ex fun _ : ((q : Q) → Co q) × ((q : Q) → Sd q) => κ := Claims.Ex_mono fun ω => each ω.1 ω.2
+      _ = κ := Claims.Ex_const κ
 
 open Classical in
 /-- **One extractor for finitely many statements whose coins are drawn apart.** If each statement `q` has an extractor
