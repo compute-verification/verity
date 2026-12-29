@@ -41,6 +41,7 @@ PINNED = "the statements are read by name, each with its own premises, and one i
 GRAPHS = "two graphs, a kind and a wire each of its own: one lemma already evaluates a step of both"
 LISTS = "two lists of names, a type each"
 SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
+UNREAD = "nothing reads a member, which is to be deleted, not shared"
 NEAR = {
     "FlockArgument.Spot.rate_registered_25 FlockArgument.Spot.spot_flock_registered": PINNED,
     "FlockArgument.knowledge_sound_of_setting_25_numbered FlockArgument.knowledge_sound_of_setting_numbered "
@@ -51,7 +52,7 @@ NEAR = {
     "FlockArgument.Spot.spot_flock FlockArgument.Spot.spot_flock_pair": PINNED,
     "figure_11 figure_3_05": PINNED,
     "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
-    "Verity.Flock.Argument.Prover.merkle_accepts Verity.Flock.Argument.Prover.merkle_accepts_hm96": PINNED,
+    "Verity.Flock.Argument.Prover.merkle_accepts Verity.Flock.Argument.Prover.merkle_accepts_hm96": UNREAD,
     "FlockArgument.Spot.TableCount FlockArgument.Spot.TableRate": "a count and a share, of one setting",
     "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
     "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
@@ -76,7 +77,7 @@ NEAR = {
     "Verity.Flock.Argument.Prover.claimFlow Verity.Flock.Argument.Verifier.claimFlow": GRAPHS,
     "Verity.Flock.Argument.Prover.OpenCheck.proved Verity.Flock.Argument.Prover.OpenMaskedCheck.proved": GRAPHS,
     "Verity.Flock.Argument.Verifier.pointsFlow_eval Verity.Flock.Argument.Verifier.streamsFlow_eval": GRAPHS,
-    "Verity.Flock.Argument.Prover.reduce_names Verity.Flock.Argument.Verifier.sumcheck_names": GRAPHS,
+    "Verity.Flock.Argument.Prover.reduce_names Verity.Flock.Argument.Verifier.sumcheck_names": UNREAD,
     "challenged replied": "the two actions that read the transcript, each unfolded once; what follows is `consumed`",
     "Verity.Flock.Argument.replay_challenge Verity.Flock.Argument.replay_reply": "both are `taken`, at a tag each",
     "Verity.Flock.Argument.Fits.length Verity.Flock.Argument.entries_length": "one recursion for each of two functions",
