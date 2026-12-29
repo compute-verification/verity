@@ -119,8 +119,8 @@ def Collides (c1 ticket : Message) : Prop :=
   ∃ c k ps, bytes? c1 = some c ∧ Coins.ofChallenge? c = some k ∧ passesAt c1 ticket = some ps ∧
     ((∃ coins ms, Boundary.bytes.coins c1 = some coins ∧ Boundary.bytes.manifests ticket = some ms ∧
         CoinBreak coins ms k) ∨
-      (∃ p ∈ ps, ∃ q ∈ ps, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-      ∃ p ∈ ps, ∃ q ∈ ps, FoldCollision p.weightRoots q.weightRoots)
+      (saltBreak k ps).isSome = true ∨
+      (foldBreak ps).isSome = true)
 
 /-! ## One execution -/
 
