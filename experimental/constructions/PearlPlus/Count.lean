@@ -23,25 +23,17 @@ theorem miss_mono (W b : Nat) : ∀ t x, miss W b t x ≤ miss W b t (x+1)
   | t+1, x+1 => Nat.add_le_add (Nat.mul_le_mul_left _ (miss_mono W b t (x+1)))
       (Nat.mul_le_mul_left _ (miss_mono W b t x))
 
-/-- A sum whose terms take one value on the wrong tickets and another on the rest. -/
-private theorem sum_two (bad : Nat → Prop) (f : Nat → Nat) (X Y : Nat) : ∀ l : List Nat,
-    (∀ n ∈ l, bad n → f n = X) → (∀ n ∈ l, ¬bad n → f n = Y) →
-    (l.map f).sum = hits l bad * X + hits l (fun n => ¬bad n) * Y
-  | [], _, _ => by simp [hits]
-  | n :: l, yes, no => by
-    have ih := sum_two bad f X Y l (fun m h => yes m (List.mem_cons_of_mem _ h))
-      (fun m h => no m (List.mem_cons_of_mem _ h))
-    rw [List.map_cons, List.sum_cons, hits.cons n l bad, hits.cons n l fun n => ¬bad n, ih]
-    by_cases h : bad n
-    · rw [yes n List.mem_cons_self h]; simp [hits, h, Nat.add_mul]; omega
-    · rw [no n List.mem_cons_self h]; simp [hits, h, Nat.add_mul]; omega
-
 /-- **The count of a sample.** COUNT over the sequences of t tickets out of W: with b wrong tickets,
     exactly `miss W b t x` sequences land on them at most x times. -/
 theorem count_miss (W b : Nat) (bad : Nat → Prop) (wrong : hits (List.range W) bad = b) : ∀ t x,
     hits (seqs (List.range W) t) (fun s => hits s bad ≤ x) = miss W b t x
-  | 0, x => by simp [seqs, vectors, hits, miss]
-  | t+1, x => by
+  | t, 0 => by
+    have rest := hits_compl (List.range W) bad
+    rw [List.length_range] at rest
+    rw [miss_zero, show W - b = hits (List.range W) fun n => ¬bad n by omega, ← hits_all_good]
+    exact hits_congr _ fun s _ => by simp [hits]
+  | 0, x+1 => by simp [seqs, vectors, hits, miss]
+  | t+1, x+1 => by
     have rest : hits (List.range W) (fun n => ¬bad n) = W - b := by
       have := hits_compl (List.range W) bad
       rw [List.length_range] at this; omega
@@ -49,26 +41,14 @@ theorem count_miss (W b : Nat) (bad : Nat → Prop) (wrong : hits (List.range W)
       rw [hits.cons]; simp [hits, h]; omega
     have skip : ∀ n (s : List Nat), ¬bad n → hits (n :: s) bad = hits s bad := fun n s h => by
       rw [hits.cons]; simp [hits, h]
-    rw [seqs_succ, hits.flatMap]
-    cases x with
-    | zero =>
-      rw [sum_two bad _ 0 (miss W b t 0) (List.range W)
-        (fun n _ h => by
-          rw [hits_map]
-          exact hits.zero _ fun s _ => by rw [head n s h]; omega)
-        (fun n _ h => by
-          rw [hits_map, ← count_miss W b bad wrong t 0]
-          exact hits_congr _ fun s _ => by rw [skip n s h]), rest, miss]
-      omega
-    | succ x =>
-      rw [sum_two bad _ (miss W b t x) (miss W b t (x+1)) (List.range W)
-        (fun n _ h => by
-          rw [hits_map, ← count_miss W b bad wrong t x]
-          exact hits_congr _ fun s _ => by rw [head n s h]; omega)
-        (fun n _ h => by
-          rw [hits_map, ← count_miss W b bad wrong t (x+1)]
-          exact hits_congr _ fun s _ => by rw [skip n s h]), rest, wrong, miss]
-      omega
+    rw [seqs_succ, hits.flatMap, sum_two bad _ (miss W b t x) (miss W b t (x+1)) (List.range W)
+      (fun n _ h => by
+        rw [hits_map, ← count_miss W b bad wrong t x]
+        exact hits_congr _ fun s _ => by rw [head n s h]; omega)
+      (fun n _ h => by
+        rw [hits_map, ← count_miss W b bad wrong t (x+1)]
+        exact hits_congr _ fun s _ => by rw [skip n s h]), rest, wrong, miss]
+    omega
 
 /-- **A larger share of wrong tickets is missed less often**, across totals: if b of W is at least k of
     g, the sequences over W that miss b are at most as large a share as those over g that miss k. -/

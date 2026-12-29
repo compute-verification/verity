@@ -59,6 +59,17 @@ theorem hits_compl (l : List A) (E : A → Prop) : hits l E + hits l (fun a => �
   rw [← hits_disjoint l E _ fun _ _ e no => no e]
   exact hits.all l fun a _ => Classical.em (E a)
 
+/-- A sum whose terms take one value where E holds and another elsewhere. -/
+theorem sum_two (E : A → Prop) (f : A → Nat) (X Y : Nat) : ∀ l : List A,
+    (∀ a ∈ l, E a → f a = X) → (∀ a ∈ l, ¬E a → f a = Y) → (l.map f).sum = hits l E * X + hits l (fun a => ¬E a) * Y
+  | [], _, _ => by simp [hits]
+  | a :: l, yes, no => by
+    have ih := sum_two E f X Y l (fun b m => yes b (List.mem_cons_of_mem _ m)) (fun b m => no b (List.mem_cons_of_mem _ m))
+    rw [List.map_cons,List.sum_cons,hits.cons a l E,hits.cons a l fun b => ¬E b,ih]
+    by_cases h : E a
+    · rw [yes a List.mem_cons_self h]; simp [hits,h,Nat.add_mul]; omega
+    · rw [no a List.mem_cons_self h]; simp [hits,h,Nat.add_mul]; omega
+
 /-! Products. -/
 
 /-- A count over a family of lists, each with at most c. -/
@@ -182,24 +193,46 @@ theorem count_seqs_concat (xs : List A) (p : List A → Bool) : ∀ n, (seqs xs 
     rw [List.countP_map,count_seqs_concat xs _ n,List.flatMap_map]
     simp only [List.countP_flatMap,List.countP_map,Function.comp_def,List.cons_append]
 
+/-- **Every draw good after the draws before it.** The good entries may depend on the draws before: if after every
+    history they number from lo to hi, the sequences of n draws whose every entry is good after its history number
+    from lo^n to hi^n. -/
+theorem hits_good_after (xs : List A) (lo hi : Nat) : ∀ (n : Nat) (G : List A → A → Prop),
+    (∀ h, lo ≤ hits xs (G h) ∧ hits xs (G h) ≤ hi) →
+    lo ^ n ≤ hits (seqs xs n) (fun l => ∀ (j : Nat) (a : A), l[j]? = some a → G (l.take j) a) ∧
+      hits (seqs xs n) (fun l => ∀ (j : Nat) (a : A), l[j]? = some a → G (l.take j) a) ≤ hi ^ n
+  | 0, _, _ => by simp [seqs,vectors,hits]
+  | n+1, G, each => by
+    classical
+    have first : ∀ a l, (∀ (j : Nat) (b : A), (a :: l)[j]? = some b → G ((a :: l).take j) b) ↔
+        G [] a ∧ ∀ (j : Nat) (b : A), l[j]? = some b → G (a :: l.take j) b := fun a l =>
+      ⟨fun all => ⟨all 0 a rfl,fun j b at_ => all (j+1) b at_⟩,fun ⟨h,t⟩ j b at_ => by
+        cases j with
+        | zero => cases at_; exact h
+        | succ j => exact t j b at_⟩
+    have rest := fun a => hits_good_after xs lo hi n (fun h => G (a :: h)) fun h => each (a :: h)
+    have none : ∀ a, ¬G [] a → hits (seqs xs n) (fun l => G [] a ∧ ∀ (j : Nat) (b : A), l[j]? = some b → G (a :: l.take j) b) = 0 :=
+      fun a no => hits.zero _ fun _ _ h => no h.1
+    have two := fun X => sum_two (G []) (fun a => if G [] a then X else 0) X 0 xs (fun a _ g => by simp [g]) fun a _ g => by simp [g]
+    simp only [Nat.mul_zero,Nat.add_zero] at two
+    rw [seqs_succ,hits.flatMap,Nat.pow_succ,Nat.pow_succ,Nat.mul_comm _ lo,Nat.mul_comm _ hi]
+    simp only [hits_map,first]
+    constructor
+    · refine Nat.le_trans (Nat.mul_le_mul_right _ (each []).1) (two (lo ^ n) ▸ sum_le xs fun a _ => ?_)
+      by_cases g : G [] a
+      · simpa [g] using (rest a).1
+      · simp [g]
+    · refine Nat.le_trans (two (hi ^ n) ▸ sum_le xs fun a _ => ?_) (Nat.mul_le_mul_right _ (each []).2)
+      by_cases g : G [] a
+      · simpa [g] using (rest a).2
+      · exact Nat.le_trans (Nat.le_of_eq (none a g)) (Nat.zero_le _)
+
 /-- **All good, all n times**: the sequences whose every entry is good are the good entries to the power n. -/
-theorem hits_all_good (xs : List A) (G : A → Prop) : ∀ n, hits (seqs xs n) (fun l => ∀ a ∈ l, G a) = hits xs G ^ n
-  | 0 => by simp [seqs,vectors,hits]
-  | n+1 => by
-    have each : ∀ a, hits (seqs xs n) (fun l => ∀ b ∈ a :: l, G b) = hits [a] G * hits xs G ^ n := fun a => by
-      rw [← hits_all_good xs G n]
-      by_cases g : G a
-      · rw [show hits [a] G = 1 by simp [hits,g],Nat.one_mul]
-        exact hits_congr _ fun l _ => by simp [g]
-      · rw [show hits [a] G = 0 by simp [hits,g],Nat.zero_mul]
-        exact hits.zero _ fun l _ all => g (all a List.mem_cons_self)
-    rw [seqs_succ,hits.flatMap,Nat.pow_succ]
-    simp only [hits_map,each]
-    clear each
-    generalize hits xs G ^ n = c
-    induction xs with
-    | nil => simp [hits]
-    | cons a xs ih => rw [List.map_cons,List.sum_cons,ih,hits.cons a xs G,Nat.mul_add,Nat.mul_comm (hits [a] G)]
+theorem hits_all_good (xs : List A) (G : A → Prop) (n : Nat) : hits (seqs xs n) (fun l => ∀ a ∈ l, G a) = hits xs G ^ n := by
+  have both := hits_good_after xs (hits xs G) (hits xs G) n (fun _ => G) fun _ => ⟨Nat.le_refl _,Nat.le_refl _⟩
+  rw [← Nat.le_antisymm both.2 both.1]
+  exact hits_congr _ fun l _ => ⟨fun all j a at_ => all a (List.mem_of_getElem? at_),fun all a m => by
+    obtain ⟨j,at_⟩ := List.getElem?_of_mem m
+    exact all j a at_⟩
 
 /-! Functions. -/
 
@@ -261,5 +294,10 @@ theorem baseDigits_uniform (W : Nat) : ∀ (t : Nat) (E : List Nat → Prop),
     rw [hits_blocks W (fun d q => E (d :: baseDigits W t q)),← hits.rows _ _ fun x : Nat × Nat => E (x.2 :: baseDigits W t x.1),
       hits.columns]
     exact congrArg List.sum (List.map_congr_left fun d _ => baseDigits_uniform W t fun l => E (d :: l))
+
+/-- The numbers below W^t whose every digit is good are the good digits to the power t. -/
+theorem baseDigits_all_good (W t : Nat) (G : Nat → Prop) :
+    hits (List.range (W ^ t)) (fun c => ∀ d ∈ baseDigits W t c, G d) = hits (List.range W) G ^ t := by
+  rw [baseDigits_uniform W t fun l => ∀ d ∈ l, G d,hits_all_good]
 
 end Constructions.Common
