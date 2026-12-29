@@ -399,6 +399,26 @@ namespace Verity.Dataflow
 universe u v w
 variable {Op : Nat → Type u} {W : Nat → Type → Type} {I J O V : Type}
 local notation "D" => Dataflow (Instruction Op W)
+
+theorem mapActions_eq_expand {B : Nat → Type v} (p : D I O) (f : ∀ {n}, Op n → B n) :
+    p.mapActions f = p.expand (implement fun a => .atom (.action (f a))) := by
+  induction p with
+  | letOp op => cases op <;> simp_all only [mapActions, expand, implement, ← letOp_eq]
+  | _ => simp_all only [mapActions, expand]
+
+theorem mapActions_step {B : Nat → Type v} {i n} (f : ∀ {m}, Op m → B m)
+    (op : Op n) (args : Vector (Fin i) n) (t : D (Fin (i+1)) O) :
+    (step op args t).mapActions f = step (f op) args (t.mapActions f) := by
+  simp only [step, mapActions_eq_expand, letOp_eq, expand_comp, expand_withInput, expand_rewire,
+    expand_atom, implement]
+
+theorem mapActions_ret {B : Nat → Type v} (f : ∀ {m}, Op m → B m) (a : O → I) :
+    (ret a : D I O).mapActions f = ret a := rfl
+
+theorem comp_step {i n} (g : D J O) (op : Op n) (args : Vector (Fin i) n) (t : D (Fin (i+1)) J) :
+    g.comp (step op args t) = step op args (g.comp t) := by
+  simp only [step, comp, rewire_comp]
+
 theorem actions_ret (refs : O → I) : (ret refs : D I O).actions = [] := rfl
 
 theorem actions_action {n} (op : Op n) (a : Fin n → I) (t : D (I ⊕ Unit) O) :

@@ -30,13 +30,16 @@ does not locate its input on a prover's wires.
 
 ## Composing with recursion
 
-[Run both graphs under recursion](examples/Recursion.lean). The constructions already
-know which wires a turn reads. Recursion also needs a public bit length for each reply.
-The read example opens one triple per pass. In Pearl+, two samples under the same ticket
-give valid openings of 4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
+[Pearl+](PearlPlus/Protocol.lean) and [forced reads](ForcedReads/Protocol.lean) each give
+one graph of messages and one verifier function. `Interaction.live` runs them directly.
+`Interaction.fixed` uses the same wires and verifier with a public width for each kind of
+reply. The interaction decides when each challenge is available.
 
-The example uses `mapActions` to identify the messages on these two graphs and
-`interact bounded` to fit variable replies into a fixed slot. A capacity of n bits
+[Run both graphs under recursion](examples/Recursion.lean). The read example opens one
+triple per pass. In Pearl+, two samples under the same ticket give valid openings of
+4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
+
+Use `interact Move.bounded` to fit variable replies into a fixed slot. A capacity of n bits
 takes n + 1 bits on the wire. Prepend zeros, then a one, then the original message.
 Decode inside the interaction so later turns and the verifier receive the original bits.
 A missing delimiter fails and oversize replies abort. The bounds are public fixture

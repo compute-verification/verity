@@ -131,7 +131,7 @@ def single (f : (Fin n → Message) → Message) : WireFn n Unit := fun x =>
   let y := f x
   .pure fun _ => y
 
-def perform (input : Option (List Message)) (op : Move I p v n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
+def perform (input : Option (List Message)) (op : Move I p v Nat n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
   let emit := fun slot =>
     ((fun xs : List Message => xs[a.next]?.getD []),
       {a with slots := slot :: a.slots, next := a.next + 1})

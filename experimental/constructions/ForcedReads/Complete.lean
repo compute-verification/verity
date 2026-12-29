@@ -342,7 +342,7 @@ theorem complete (S : Scheme) (passes : List (List Event)) (plan : Witness) (ω 
   have fits : Fits wd L := by
     simpa using f.fits (wd := wd) (by simp [wd,passWidths_wturns]) (fun i m h => by simp at h)
   rw [List.nil_append,passTurns_wturns] at run
-  unfold passVerdict passGraph
+  rw [passVerdict, passGraph_eq]
   have v := chain_verdict (v := "verifier") (by decide) (movesOf wd A (passTurns passes))
     (fun xs => acceptsPasses S passes (decs (widthAt wd) xs.tail) {}) run
   refine v.trans ?_

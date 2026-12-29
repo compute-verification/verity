@@ -249,11 +249,13 @@ def test (S : Scheme) : List Message → Bool
   | [d, c1, ticket, c2, openings] => accepts S d c1 ticket c2 openings
   | _ => false
 
-/-- **Pearl+ as Core's graph**: the declaration is the input; the salt's challenge, the ticket, the
-    sample's challenge, the openings, the check. The challenges are `saltBits` and `sampleBits` wide.
-    The prover's two messages are the honest ones here; an arbitrary prover replaces them. -/
+/-- The declaration, first challenge, ticket, sampling challenge and openings.
+    The ticket and the openings have distinct roles even if they read the same wires. -/
+def messages (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) :
+    Interaction Ask p v (Fin 1) (Fin 5) PoUWReply :=
+  pouwMessages p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Witness.form S) (Witness.openings S)
+
 def graph (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) : Graph Ask 1 :=
-  Rounds.pouw p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Witness.form S) (Witness.openings S)
-    (test S)
+  Interaction.live (messages S p v saltBits sampleBits) (test S)
 
 end Constructions.PearlPlus

@@ -29,14 +29,23 @@ end Verity.PoUW
 namespace Rounds
 variable {I : Inputs} {X : Type}
 
+/-- A prover sends its ticket before learning which entries to open. -/
+inductive PoUWReply | ticket | opening
+
+def pouwMessages (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
+    (form : X → Message → Option Message)
+    (opening : X → Message → Message → Option Message) :
+    Interaction I p v (Fin 1) (Fin 5) PoUWReply :=
+  .step (.challenge salt) #v[0] <|
+  .step (.reply .ticket witness fun x args => form x (args 0)) #v[1] <|
+  .step (.challenge sample) #v[2] <|
+  .step (.reply .opening witness fun x args => opening x (args 0) (args 1)) #v[1,3] <|
+  .ret id
+
 def pouw (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message)
     (check : List Message → Bool) : Graph I 1 :=
-  .step (.challenge v salt) #v[0] <|
-  .step (.reply p witness form) #v[1] <|
-  .step (.challenge v sample) #v[2] <|
-  .step (.reply₂ p witness opening) #v[1,3] <|
-  .step (.test v check) #v[0,1,2,3,4] (.ret fun _ => 5)
+  Interaction.live (pouwMessages p v witness salt sample form opening) check
 
 end Rounds

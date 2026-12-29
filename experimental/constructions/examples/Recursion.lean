@@ -2,50 +2,13 @@ import security.Proofs.Protocols.Transfer
 import constructions.PearlPlus.Sound
 import constructions.ForcedReads.Sound
 
-/-! A compatibility test on two specific graphs. Their source operations
-are challenges, unconditional replies and one final test. Keep the original
-wires, prover functions and verifier. No general Action to Move conversion
-is assumed. In particular neither graph has a whenActive request. -/
+/-! Two uses of each construction's message graph. Run the protocol
+directly, or choose widths and pass that same graph through recursion. -/
 set_option autoImplicit false
 namespace Constructions.Examples
 open Common Rounds
 
--- Each public slot can carry up to n bits, including an empty message.
--- Keep the delimiter inside the commitment, after the leading padding.
-private def pad (n : Nat) (m : Message) := List.replicate (n - m.length) false ++ true :: m
-
-private def unpad : Message → Option Message
-  | [] => none
-  | true :: m => some m
-  | false :: rest => unpad rest
-
-private theorem unpad_pad (n : Nat) (m : Message) : unpad (pad n m) = some m := by
-  unfold pad
-  generalize n - m.length = k
-  induction k with
-  | zero => rfl
-  | succ k ih => simpa [List.replicate_succ,unpad] using ih
-
-private theorem pad_fits (n : Nat) (m : Message) :
-    (pad n m).length = n + 1 ↔ m.length ≤ n := by
-  simp [pad]
-  omega
-
--- Interpret a declared reply width as a capacity. Move.sized will
--- reject a padded result longer than cap + 1.
--- An absent delimiter produces an invalid selector, so even an unused reply fails.
-private def bounded {I : Inputs} {p v : Party} {n : Nat} (op : Move I p v n) :
-    Interaction I p v (Fin n) Unit :=
-  match op with
-  | .reply cap req f =>
-    .letOp (.action (.reply (cap+1) req fun x xs => (f x xs).map (pad cap))) id <|
-    .letOp (.compute (n := 1) (K := Bool) (fun xs =>
-      let m := unpad (xs 0)
-      .pure fun output => if output then m.getD [] else if m.isSome then [true] else []))
-      (fun _ => .inr ()) <|
-    .cond (k := 0) (.inr false) (.ret Fin.elim0) (.ret Fin.elim0)
-      (.ret fun _ => .inl (.inr true))
-  | other => .atom (.action other)
+open Rounds.Move (bounded pad unpad)
 
 -- Check an arbitrary reply against y. The width must match and the
 -- delimiter must decode to y. An all-zero string fails even for y = [].
@@ -88,49 +51,27 @@ private def recursive {I : Inputs} (source : Interaction (Request I) "prover" "v
     | .inr (.atReply _) => some []
   (runFlow (m := Id) g (fun op => op) supply (fun _ _ => ()) (fun _ => some d)) ()
 
--- Both graphs end in a total public test. The two input vocabularies
--- determine which actions are replies and which are challenges.
-private def moves {I : Inputs} (g : Graph I 1)
-    (rule : ∀ {n q α}, I q α → (α → (Fin n → Message) → Option Message) →
-      Move (Request I) "prover" "verifier" n) :
-    Interaction (Request I) "prover" "verifier" (Fin 1) Unit :=
-  g.mapActions fun a => match a with
-    | ⟨_, .ask req, f⟩ => rule req (fun x args => f x (List.ofFn args))
-    | ⟨_, .none, f⟩ => .compute fun args => (f () (List.ofFn args)).getD []
-    | ⟨_, .whenActive .., _⟩ => .compute fun _ => []
-
--- A change to conditional requests requires an explicit treatment of skips.
-private def direct {I : Inputs} (g : Graph I 1) := g.actions.all fun op =>
-  match op.2 with
-  | ⟨_, .whenActive .., _⟩ => false
-  | _ => true
-
 namespace Reads
 open ForcedReads
 
--- In the read chain, n counts the declaration and all earlier messages.
-private def inner (S : Scheme) (passes : List (List Event)) (replyBits : Nat → Nat) :
+private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat) :
     Interaction (Request Ask) "prover" "verifier" (Fin 1) Unit :=
-  moves (passGraph S passes "prover" "verifier") fun {n _ _} req =>
-    match req with
-    | .coin _ w => fun _ => .challenge (.inl (.coin "verifier" w),w)
-    | .plan _ => .reply (replyBits (n-1)) (.inl (.plan "prover"))
+  Interaction.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes)
+    (fun q => .inl q) fun
+      | .commitment => S.widths.commitment
+      | .index => S.widths.index
+      | .digest => S.widths.digest
+      | .opening => openingWords * S.widths.opening
 
 -- The same two passes, run by the native prover and checked by normalization.
 -- Each pass opens one triple. All other replies contain one word.
 private def passes := [Toy.events, Toy.events]
 
-private def width (i : Nat) :=
-  let n := (turns Toy.events).length
-  if (i+1) % n == 0 then 3*64 else 64
-
 private def run (P : Execution.Strategy) : Option (Bool × Bool) := do
   let native ← passVerdict Toy.scheme passes P Toy.coin
   let ms ← (passTranscript Toy.scheme passes P Toy.coin).mapM id
-  let N := normalize (inner Toy.scheme passes width)
+  let N := normalize (inner Toy.scheme passes 3)
   return (native == [true], N.decide ([] :: ms))
-
-#guard direct (passGraph Toy.scheme passes "prover" "verifier")
 
 private def honestProver := honestPasses Toy.scheme passes Toy.plan
 #guard run honestProver == some (true,true)
@@ -143,22 +84,35 @@ private def give (plan : Witness) : Provider Ask Id := fun {_ _} req => match re
 
 -- Check the full route with a constant challenge tape. An unwritten
 -- block makes the prover abort, which must survive recursion.
-#guard recursive (inner Toy.scheme passes width) (give Toy.plan) [] == some [true]
-#guard recursive (inner Toy.scheme passes width) (give {Toy.plan with index := fun _ => 9}) [] == none
+#guard recursive (inner Toy.scheme passes 3) (give Toy.plan) [] == some [true]
+#guard recursive (inner Toy.scheme passes 3) (give {Toy.plan with index := fun _ => 9}) [] == none
 
 end Reads
 
 namespace Matmul
 open PearlPlus
 
--- In Rounds.pouw the ticket reads one challenge, the opening reads both.
-private def inner (S : Scheme) (first second ticketBits openingBits : Nat) :
+private def layout (S : Scheme) (ticketBits openingBits : Nat)
+    (g : Interaction Ask "prover" "verifier" (Fin 1) (Fin 5) PoUWReply) :
     Interaction (Request Ask) "prover" "verifier" (Fin 1) Unit :=
-  moves (graph S "prover" "verifier" first second) fun {n _ _} req =>
-    match req with
-    | .salt _ => fun _ => .challenge (.inl (.salt "verifier"),first)
-    | .sample _ => fun _ => .challenge (.inl (.sample "verifier"),second)
-    | .work _ => .reply (if n = 1 then ticketBits else openingBits) (.inl (.work "prover"))
+  Interaction.fixed g (test S)
+    (fun q => .inl q) fun
+      | .ticket => ticketBits
+      | .opening => openingBits
+
+private def inner (S : Scheme) (a b t o : Nat) :=
+  layout S t o (PearlPlus.messages S "prover" "verifier" a b)
+
+-- Add a local input to the ticket. Both replies now read two wires, yet
+-- still use different widths. No new message or challenge is introduced.
+private def extraInput {n : Nat} (op : Move Ask "prover" "verifier" PoUWReply n) :
+    Interaction Ask "prover" "verifier" (Fin n) Unit PoUWReply :=
+  match op with
+  | .reply .ticket req f =>
+    .letOp (.compute (n := 0) (K := Unit) fun _ => .pure fun _ => []) Fin.elim0 <|
+    .letOp (.action (n := n+1) (.reply .ticket req fun x xs => f x (xs ∘ Fin.succ)))
+      (Fin.cases (.inr ()) Sum.inl) (.ret Sum.inr)
+  | other => .atom (.action other)
 
 open Recursion.Evidence
 
@@ -167,7 +121,7 @@ open Recursion.Evidence
 -- messages from the log recovers the original check for any prover.
 example (S : Scheme) (a b t o : Nat) (d c x r y : Message) (h : Log)
     (ok : Accepted (normalize (inner S a b t o)) (fun _ => d) h)
-    (read : messages .raw (normalize (inner S a b t o)).slots h = some [c,x,r,y]) :
+    (read : Recursion.Evidence.messages .raw (normalize (inner S a b t o)).slots h = some [c,x,r,y]) :
     accepts S d c x r y = true := by
   obtain ⟨ms,raw,yes⟩ := ok
   have eq : ms = [c,x,r,y] := Option.some.inj (raw.symm.trans read)
@@ -193,9 +147,17 @@ private def trial (i length : Nat) : Option Message := do
     | .salt _ => some Toy.c1
     | .sample _ => some c
     | .work _ => some Toy.work
+  if i == 2 then
+    let g := (PearlPlus.messages Toy.scheme "prover" "verifier" 32 32).expand
+      (Verity.Dataflow.implement extraInput)
+    guard (g.actions.map (·.1) == [1,2,1,2])
+    let live := Interaction.live g (test Toy.scheme)
+    let out := runFlow (m := Id) live (fun op => op) give (fun _ _ => ()) (fun _ => some Toy.d)
+    guard (out () == some yes)
+    guard (recursive (layout Toy.scheme 448 5184 g) give Toy.d == some yes)
+    guard ((recursive (interact bounded (layout Toy.scheme 448 4800 g)) give Toy.d).isNone)
   recursive framed give Toy.d
 
-#guard direct (graph Toy.scheme "prover" "verifier" 32 32)
 #guard trial 0 4800 == some [true]
 #guard trial 2 5184 == some [true]
 #guard unpad (pad 4 []) == some []

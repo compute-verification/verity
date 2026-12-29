@@ -171,7 +171,7 @@ theorem compare (source : Interaction I p v (Fin n) Unit) (inputs : Fin n → Me
       (fill send b.slots (List.ofFn inputs) rs rs)) →
     ∃ aux ∈ ts, hits ts passes ≤ hits ts (wins source inputs (reply,aux)) + δ := by
   intro b ts reply transfer
-  obtain ⟨aux,mem,le⟩ := Normalized.transfer samples reply source (List.ofFn inputs)
+  obtain ⟨aux,mem,le⟩ := Normalized.simulate_padded samples reply source (List.ofFn inputs)
     List.length_ofFn available (fun _ => True)
   have empty : (fun i : Fin n => (List.ofFn inputs)[i.val]?.getD []) = inputs := by
     funext i

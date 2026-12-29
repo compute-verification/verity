@@ -152,7 +152,7 @@ def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
 
 -- This two-frame encoding belongs to the transparent example alone.
 def proofBody : Interaction Input "P" "V" (Fin 1) (Fin 6) :=
-  let stages := spotStages (Op := Move Input "P" "V") (.challenge (.stageOne,2))
+  let stages := spotStages (Op := Move Input "P" "V" Nat) (.challenge (.stageOne,2))
     (.reply 16 .witness fun x xs => intermediate x (xs 1)) (.challenge (.stageTwo,1))
   let frames : Interaction Input "P" "V" (Fin 4) (Fin 6) :=
     .step (.reply 256 .witness fun x xs => frame 0 x (List.ofFn xs)) #v[1,3] <|

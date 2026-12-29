@@ -91,11 +91,11 @@ theorem length_script (d blk sd : Nat → Nat) : ∀ (es : List Event) (st : Key
     (script c κ d blk sd es st).length + 2 = (turns es).length
   | [], _ => rfl
   | .write j :: es, st => by
-    have := length_script d blk sd es (track blk st (.write j)); simp [script,turns,Event.turns] at this ⊢; omega
+    have := length_script d blk sd es (track blk st (.write j)); simp [script,turns,Event.turns,Event.pattern] at this ⊢; omega
   | .rekey j :: es, st => by
-    have := length_script d blk sd es (track blk st (.rekey j)); simp [script,turns,Event.turns] at this ⊢; omega
+    have := length_script d blk sd es (track blk st (.rekey j)); simp [script,turns,Event.turns,Event.pattern] at this ⊢; omega
   | .read :: es, st => by
-    have := length_script d blk sd es (track blk st .read); simp [script,turns,Event.turns] at this ⊢; omega
+    have := length_script d blk sd es (track blk st .read); simp [script,turns,Event.turns,Event.pattern] at this ⊢; omega
 
 /-- The passes' script follows in the run of a prover that sends `passAnswer`, under the coins
     `passCoins`, when the wire carries every word. -/
@@ -194,6 +194,7 @@ theorem scripted_accepted (S : Scheme) (passes : List (List Event)) (answer : Li
     (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L)
     (ok : passVerdict S passes (scripted (passWidths S.widths passes) answer) ω = some [true]) :
     acceptsPasses S passes L {} = true := by
+  rw [passVerdict, passGraph_eq] at ok
   obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
   change acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) ms) {} = true at pass
   have run := follows_said (passWidths S.widths passes)

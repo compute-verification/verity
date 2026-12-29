@@ -7,6 +7,22 @@ import security.Proofs.Protocols.Composition
 /-! Replay follows only the selected arms. The input records who sent
     each message. Prover replies are arbitrary, including during replay. -/
 set_option autoImplicit false
+namespace Rounds.Move
+
+theorem unpad_pad (n : Nat) (m : Message) : unpad (pad n m) = some m := by
+  unfold pad
+  generalize n - m.length = k
+  induction k with
+  | zero => rfl
+  | succ k ih => simpa [List.replicate_succ,unpad] using ih
+
+theorem pad_fits (n : Nat) (m : Message) :
+    (pad n m).length = n + 1 ↔ m.length ≤ n := by
+  simp [pad]
+  omega
+
+end Rounds.Move
+
 namespace Rounds.Normalize
 open Verity Normalized
 instance {I : Inputs} {p v : Party} : LawfulMonad (Build I p v) :=
@@ -22,7 +38,7 @@ private def read (tag : Option (I v Message × Nat)) (width : Nat) : Read I v Me
   guard (sender = tag ∧ msg.length = width)
   return (msg,rest)
 
-private def nextMove (op : Move I p v n) (args : Fin n → Message) : Read I v Message :=
+private def nextMove (op : Move I p v Nat n) (args : Fin n → Message) : Read I v Message :=
   match op with
   | .compute f => pure (f args)
   | .reply w .. => read none w
@@ -223,7 +239,7 @@ private theorem binding (args : X → Wire) (fixed : Stable xs n (atInput args))
   exact unit (value := value) (x := make l.next) known same active l size (Nat.le_refl _) on
 
 private theorem move
-    (op : Move I p v k) (args : Fin k → Wire)
+    (op : Move I p v Nat k) (args : Fin k → Wire)
     (fixed : Stable xs n (atInput args)) :
     Related xs start n id (perform none op args)
       (nextMove op fun i => args i xs) := by

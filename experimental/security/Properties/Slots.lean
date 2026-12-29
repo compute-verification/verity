@@ -93,7 +93,7 @@ def answer {α : Type} (supply : Supply I) (k width : Nat) (req : I p α)
 /-- A convenient local sufficient condition. It covers arbitrary wire
     values, even ones no execution reaches. Total below is the weaker
     condition on reached active replies. -/
-def TotalMove {m : Nat} (supply : Supply I) : Move I p v m → Prop
+def TotalMove {m : Nat} (supply : Supply I) : Move I p v Nat m → Prop
   | .reply width req f => ∀ k args, ∃ msg,
     ((supply k req).bind fun a => (f a args).bind (Move.sized width)) = some msg
   | .challenge .. | .compute .. => True

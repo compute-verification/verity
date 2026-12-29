@@ -26,7 +26,7 @@ inductive Input : Inputs where
   | value (i j : Nat) : Input "P" Bool
   | coin (i j : Nat) : Input "V" Message
 
-private abbrev Argument := Interaction Input "P" "V"
+private abbrev Argument (X Y : Type) := Interaction Input "P" "V" X Y
 
 private def turn (i j : Nat) : Argument (Fin 1 ⊕ Empty) (Fin 2) :=
   .letOp (.action (n := 1) (.reply 1 (.value i j) fun flip xs =>

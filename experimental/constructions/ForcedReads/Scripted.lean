@@ -123,12 +123,6 @@ theorem wturns_snd (W : Widths) (events : List Event) : (wturns W events).map Pr
   | nil => rfl
   | cons e es ih => rw [List.flatMap_cons,List.flatMap_cons,ih]; cases e <;> rfl
 
-private theorem drop_cons {A : Type} {l : List A} {k : Nat} {a : A} {r : List A} (d : A) (h : l.drop k = a :: r) :
-    l.getD k d = a ∧ l.drop (k+1) = r := by
-  refine ⟨?_,by rw [← List.drop_drop,h]; rfl⟩
-  have : (l.drop k)[0]? = l[k]? := by rw [List.getElem?_drop]; rfl
-  rw [List.getD_eq_getElem?_getD,← this,h]; rfl
-
 theorem FollowsBy.fits {wd : List Nat} {answer : List (List Nat) → Option (List Nat)} {ω : Nat → Nat} : ∀ {bs : List (Bool × Nat)}
     {pre L : List (List Nat)} {k : Nat}, FollowsBy answer ω pre k bs L → wd.drop pre.length = bs.map Prod.snd →
     Fits wd pre → Fits wd (pre ++ L)

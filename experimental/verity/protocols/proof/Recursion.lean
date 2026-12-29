@@ -6,6 +6,35 @@ namespace Rounds
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat}
 
+namespace Move
+
+-- Each public slot can carry up to n bits, including an empty message.
+-- Keep the delimiter inside the commitment, after the leading padding.
+def pad (n : Nat) (m : Message) := List.replicate (n - m.length) false ++ true :: m
+
+def unpad : Message → Option Message
+  | [] => none
+  | true :: m => some m
+  | false :: rest => unpad rest
+
+-- Interpret a declared reply width as a capacity. Move.sized will
+-- reject a padded result longer than cap + 1.
+-- An absent delimiter produces an invalid selector, so even an unused reply fails.
+def bounded (op : Move I p v Nat n) :
+    Interaction I p v (Fin n) Unit :=
+  match op with
+  | .reply cap req f =>
+    .letOp (.action (.reply (cap+1) req fun x xs => (f x xs).map (pad cap))) id <|
+    .letOp (.compute (n := 1) (K := Bool) (fun xs =>
+      let m := unpad (xs 0)
+      .pure fun output => if output then m.getD [] else if m.isSome then [true] else []))
+      (fun _ => .inr ()) <|
+    .cond (k := 0) (.inr false) (.ret Fin.elim0) (.ret Fin.elim0)
+      (.ret fun _ => .inl (.inr true))
+  | other => .atom (.action other)
+
+end Move
+
 namespace Recursion
 -- Each opening is two consecutive private messages, the reply and its blinding.
 abbrev Commit := Nat → Message → Message → Message

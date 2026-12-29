@@ -201,9 +201,16 @@ def implement {B : Nat → Type v} (rule : ∀ {n}, A n → Dataflow (Instructio
   | _, _, .action op => rule op
   | _, _, .compute f => .atom (.compute f)
 
-def mapActions {B : Nat → Type v} (p : D I O) (f : ∀ {n}, A n → B n) :
+/-- An arity-preserving change of actions leaves every reference in place.
+    This is the one-operation case of `expand` (see `mapActions_eq_expand`). -/
+def mapActions {B : Nat → Type v} {I O : Type} (p : D I O) (f : ∀ {n}, A n → B n) :
     Dataflow (Instruction B W) I O :=
-  p.expand (implement fun a => .atom (.action (f a)))
+  match p with
+  | .ret r => .ret r
+  | .letOp (.action op) a t => .letOp (.action (f op)) a (t.mapActions f)
+  | .letOp (.compute g) a t => .letOp (.compute g) a (t.mapActions f)
+  | .cond b y n t => .cond b (y.mapActions f) (n.mapActions f) (t.mapActions f)
+  | .loop body a t => .loop (fun i => (body i).mapActions f) a (t.mapActions f)
 
 def action? : Operation (Instruction A W) → Option (Σ n, A n)
   | ⟨_, _, .action (n := n) op⟩ => some ⟨n, op⟩

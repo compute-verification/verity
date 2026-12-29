@@ -24,7 +24,7 @@ def prepare {k : Type} (f : WireFn n k) (args : Fin n → Wire) :
     Eval R (Thunk (k → Wire)) := fun _ i next h =>
   next (share i h.get f args) i h
 
-def move (send : Round I → Resume R → Resume R) (op : Move I p v n) (args : Fin n → Wire) :
+def move (send : Round I → Resume R → Resume R) (op : Move I p v Nat n) (args : Fin n → Wire) :
     Eval R Wire := fun active i next =>
   let emit := fun (s : Normalized.Slot I p v) =>
     send (s.round i) (next (fun xs => xs[i]?.getD []) (i+1))

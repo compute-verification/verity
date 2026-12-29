@@ -1,3 +1,4 @@
+import security.Proofs.Protocols.Recursion
 import constructions.PearlPlus.Honest
 import constructions.Common.Break
 import security.Definitions.Causality
@@ -11,6 +12,11 @@ open Common Rounds Rounds.Execution Verity.Security
 
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message)
 
+theorem graph_eq (p v : Party) :
+    graph S p v saltBits sampleBits =
+    pouw p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Witness.form S) (Witness.openings S)
+      (test S) := rfl
+
 /-- **The run of the graph against any prover**, in closed form: the ticket replies to the first
     challenge, the openings to both, and the verdict is the check of the five messages. A challenge of
     the wrong width or a missing reply ends the run with no verdict. -/
@@ -19,7 +25,7 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
         some [accepts S d c1 ticket c2 openings] else none
     else none := by
-  simp only [verdict, outcome, outcomeOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
+  simp only [verdict, outcome, outcomeOf, graph_eq, Rounds.pouw_eq, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
@@ -44,7 +50,7 @@ def ticketOf : Option Message :=
 
 theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then σ [[c1]] else none := by
-  simp only [ticketOf, graph, Rounds.pouw, Strategy.play, interactFlow, Verity.Dataflow.step,
+  simp only [ticketOf, graph_eq, Rounds.pouw_eq, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,

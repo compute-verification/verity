@@ -68,22 +68,26 @@ inductive Event where
   | read
   deriving DecidableEq, Repr
 
-/-- Who sends each message of an event: true for the prover, false for a coin of the verifier. -/
-def Event.turns : Event → List Bool
-  | .write _ => [true,false]
-  | .rekey _ => [false]
-  | .read => [true,false,true]
+/-- The opening may contain several words. The other replies carry one. -/
+inductive Reply where
+  | commitment | index | digest | opening
 
-/-- The messages of a run in order: the events', then the sample coin and the openings. -/
+/-- Each entry gives the reply, or a verifier challenge, and the width of a word.
+    The verifier and the honest device use the same order and encoding. -/
+def Event.pattern : Event → List (Option Reply × (Widths → Nat))
+  | .write _ => [(some .commitment, Widths.commitment), (none, Widths.key)]
+  | .rekey _ => [(none, Widths.key)]
+  | .read => [(some .index, Widths.index), (none, Widths.challenge), (some .digest, Widths.digest)]
+
+def pattern (passes : List (List Event)) : List (Option Reply × (Widths → Nat)) :=
+  passes.flatMap fun es => es.flatMap Event.pattern ++ [(none, Widths.coin), (some .opening, Widths.opening)]
+
+def Event.turns (e : Event) := e.pattern.map fun t => t.1.isSome
+
 def turns (events : List Event) : List Bool := events.flatMap Event.turns ++ [false,true]
 
-/-- The width of the words of each message of an event. -/
-def Event.widths (W : Widths) : Event → List Nat
-  | .write _ => [W.commitment,W.key]
-  | .rekey _ => [W.key]
-  | .read => [W.index,W.challenge,W.digest]
+def Event.widths (W : Widths) (e : Event) := e.pattern.map fun t => t.2 W
 
-/-- The width of the words of each message of a run, in order. -/
 def widths (W : Widths) (events : List Event) : List Nat := events.flatMap (Event.widths W) ++ [W.coin,W.opening]
 
 /-- A read as the verifier sees it: the block named, that block's commitment and key in use when the
@@ -209,16 +213,6 @@ inductive Ask : Inputs where
   | coin (v : Party) (width : Nat) : Ask v Message
   | plan (p : Party) : Ask p Witness
 
-/-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
-    n − 1 messages before it). -/
-def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Action Ask n :=
-  ⟨v,.ask (.coin v (wd.getD (n-1) 0)),fun bits _ => if bits.length = wd.getD (n-1) 0 then some bits else none⟩
-
-/-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
-    its message's width. -/
-def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) (v : Party := "verifier") : List (∀ n, Action Ask n) :=
-  senders.map fun prover => if prover then A else coinTurn wd v
-
 /-! A run of passes. Each pass is a sequence of events closed by its own sample coin and openings; the
     blocks written and their keys carry over from pass to pass, the reads do not. One pass is `graph`. -/
 
@@ -238,14 +232,27 @@ def acceptsPasses (S : Scheme) : List (List Event) → List (List Nat) → View 
     | _ => false
   | _, _, _ => false
 
-def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.plan p),fun plan =>
-    inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})⟩
+def answer (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Witness)
+    (args : Fin n → Message) : Option Message :=
+  inWords (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
+    (List.ofFn args)
 
-/-- **The protocol over passes as a graph**: every pass's messages in order, then the verdict. -/
+def message (S : Scheme) (passes : List (List Event)) (p v : Party)
+    (t : Option Reply × (Widths → Nat)) (n : Nat) : Move Ask p v Reply n :=
+  match t.1 with
+  | some r => .reply r (.plan p) (answer S passes)
+  | none => .challenge (.coin v (t.2 S.widths), t.2 S.widths)
+
+def messages (S : Scheme) (passes : List (List Event)) (p v : Party) :
+    Interaction Ask p v (Fin 1) (Fin (1 + (pattern passes).length)) Reply :=
+  history 0 ((pattern passes).map (message S passes p v)) (by simp)
+
+def test (S : Scheme) (passes : List (List Event)) (xs : List Message) : Bool :=
+  acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}
+
+/-- Every pass in order followed by the verifier's test. -/
 def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
-  chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p) (passTurns passes) v ++
-    [fun _ => .test v fun xs => acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}])
+  Interaction.live (messages S passes p v) (test S passes)
 
 /-- A single pass uses the same graph and the same check, starting with empty memory. -/
 def graph (S : Scheme) (events : List Event) := passGraph S [events]

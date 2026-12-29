@@ -180,7 +180,7 @@ private theorem stages {A : Type} (first second : I v Message × Nat)
     (width : Nat) (witness : I p A) (commit : A → (Fin 2 → Message) → Option Message)
     (d a t r : Message) (ts : Transcript I v)
     {out : Fin 4 → Message} {rest : Transcript I v}
-    (run : (replay (spotStages (Op := Move I p v)
+    (run : (replay (spotStages (Op := Move I p v Nat)
       (.challenge first) (.reply width witness commit) (.challenge second)) (fun _ => d)).run
         ((some first,a) :: (none,t) :: (some second,r) :: ts) = some (out,rest)) :
     out = #v[d,a,t,r].get ∧ rest = ts := by

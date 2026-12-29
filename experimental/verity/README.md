@@ -73,7 +73,12 @@ A dependency releases a message even when the function ignores its contents. In 
 
 [Composition](protocols/Composition.lean) gives each child access to the parent inputs and its own earlier messages. `parallelChecks` takes one turn per unfinished child in order. A loop contributes its individual steps. A conditional takes one turn including the selected arm, so siblings stay outside its decision. Results arrive in completion order. `allChecks` requires each result to come from the verifier and combines them with AND. If a child ends on a branch result with no single known owner, give it an explicit verifier decision.
 
-To include a two-party argument, use `proof.mapActions Move.action` to keep live choices or [normalize](#recursion) it to reserve a fixed schedule. The memory and network attesters keep their own inputs in either case.
+For a two-party exchange, name the messages consumed by the check and write the check once. [Pearl+](../constructions/PearlPlus/Protocol.lean) labels the prover's replies `ticket` and `opening`. [Forced reads](../constructions/ForcedReads/Protocol.lean) labels each commitment, index, digest and opening. Both use the same two functions.
+
+- `Interaction.live messages test` checks the replies in their native format.
+- `Interaction.fixed messages test includeRequest width` uses a public width per reply label. The additional arguments say where to get the private inputs and how many bits each slot holds.
+
+The graph fixes the dependencies in both cases. Every verifier challenge checks its specified width. For a fixed interaction, `mapActions Move.action` enforces the exact reply widths during live execution. [Normalization](#recursion) reserves the whole schedule. If the widths are public upper bounds, first apply `interact Move.bounded` to encode the length and check the delimiter. The [paired examples](../constructions/examples/Recursion.lean) test both interpretations. The memory and network attesters keep their own inputs.
 
 The [private example](../evidence/README.md#private-declarations) uses two fresh two-bit challenges. The first selects a chain and the second selects a group of copies within it. [Batch.grouped](protocols/accounting/compute/Compute.lean) assigns each child to one group. An ideal checker stores the private layout and intermediate values, then checks every selected child. The verifier sees two receipts, the challenges and the decision. Implementing that check privately with a proof remains open.
 

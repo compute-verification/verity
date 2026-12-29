@@ -68,7 +68,7 @@ theorem sound_conceal {source : Interaction I p v (Fin n) Unit}
         some ((fun _ => [true]),[])) ≤ innerError) →
     hits ts accept ≤ outerError + (onlineError + innerError) := by
   intro b ts args checked mismatch outer online inner
-  obtain ⟨ds,mem,bound⟩ := Normalized.transfer samples reply source args
+  obtain ⟨ds,mem,bound⟩ := Normalized.simulate_padded samples reply source args
     (List.length_ofFn (f := inputs)) available (fun _ => True)
   refine Nat.le_trans (hits.split ts (b := fun rs => accept rs ∧ ¬ ∃ w, checked rs w)
     (c := fun rs => accept rs ∧ ∃ w, checked rs w) ?_) (Nat.add_le_add outer ?_)

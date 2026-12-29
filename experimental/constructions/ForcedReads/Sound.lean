@@ -13,6 +13,59 @@ namespace Constructions.ForcedReads
 open Verity Common
 open Rounds Rounds.Execution Verity.Security
 
+/-! Read the graph as a sequence of senders for the proofs about transcript prefixes. -/
+
+/-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
+    n − 1 messages before it). -/
+def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Action Ask n :=
+  ⟨v,.ask (.coin v (wd.getD (n-1) 0)),fun bits _ => if bits.length = wd.getD (n-1) 0 then some bits else none⟩
+
+/-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
+    its message's width. -/
+def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) (v : Party := "verifier") : List (∀ n, Action Ask n) :=
+  senders.map fun prover => if prover then A else coinTurn wd v
+
+def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Action Ask n :=
+  .ofFn p (.ask (.plan p)) (answer S passes)
+
+theorem drop_cons {A : Type} {l : List A} {k : Nat} {a : A} {r : List A} (d : A) (h : l.drop k = a :: r) :
+    l.getD k d = a ∧ l.drop (k+1) = r := by
+  refine ⟨?_,by rw [← List.drop_drop,h]; rfl⟩
+  have : (l.drop k)[0]? = l[k]? := by rw [List.getElem?_drop]; rfl
+  rw [List.getD_eq_getElem?_getD,← this,h]; rfl
+
+private theorem chain_pattern (S : Scheme) (passes : List (List Event)) (p v : Party) (k : Nat)
+    (ts : List (Option Reply × (Widths → Nat)))
+    (width : (passWidths S.widths passes).drop k = ts.map fun t => t.2 S.widths) :
+    chain k ((ts.map (message S passes p v)).map (fun a n => (a n).native) ++
+      [fun _ => .test v (test S passes)]) =
+    chain k (movesOf (passWidths S.widths passes) (passProverTurn S passes p)
+      (ts.map fun t => t.1.isSome) v ++ [fun _ => .test v (test S passes)]) := by
+  induction ts generalizing k with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [List.map_cons] at width
+    obtain ⟨now,rest⟩ := drop_cons 0 width
+    specialize ih (k+1) rest
+    simp only [movesOf] at ih
+    simp only [movesOf, List.map_cons, List.cons_append, chain, ih]
+    rcases t with ⟨_|r,w⟩
+    · simp only [Option.isSome_none, Bool.false_eq_true, ite_false, coinTurn, Nat.add_sub_cancel, now]
+      rfl
+    · rfl
+
+theorem passGraph_eq (S : Scheme) (passes : List (List Event)) (p v : Party) :
+    passGraph S passes p v =
+    chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p)
+      (passTurns passes) v ++ [fun _ => .test v (test S passes)]) := by
+  have hs : (pattern passes).map (fun t => t.1.isSome) = passTurns passes := by
+    simp [pattern, passTurns, List.map_flatMap]
+    rfl
+  have hw : (passWidths S.widths passes).drop 0 = (pattern passes).map fun t => t.2 S.widths := by
+    simp [pattern, passWidths, List.map_flatMap]
+    rfl
+  rw [passGraph, messages, live_history, chain_pattern S passes p v 0 _ hw, hs]
+
 /-- Prefix of the same chain that passGraph executes, including prior passes' closes. -/
 def passLogAt (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
   (movesOf (passWidths S.widths passes) (passProverTurn S passes "prover") ((passTurns passes).take m)).foldl
@@ -64,6 +117,7 @@ theorem acceptsPasses_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms 
 theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
     (ok : passVerdict S passes σ ω = some [true]) : ∃ ms, (passTranscript S passes σ ω).mapM id = some ms ∧
       PassesHold S passes (decs (widthAt (passWidths S.widths passes)) ms) {} := by
+  rw [passVerdict, passGraph_eq] at ok
   obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
   refine ⟨ms,?_,acceptsPasses_holds S passes _ _ pass⟩
   rw [passTranscript,passLogAt,List.take_length,said]
@@ -168,7 +222,7 @@ theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : S
   have first : turns events = before events a ++ (true :: false ::
       ((events.drop (a+1)).flatMap Event.turns ++ [false,true])) := by
     conv => lhs; rw [turns,split]
-    simp [before,Event.turns]
+    simp [before,Event.turns,Event.pattern]
   have later : before events b = before events a ++ ((events.take b).drop a).flatMap Event.turns := by
     rw [before,before,← List.flatMap_append]
     congr 1

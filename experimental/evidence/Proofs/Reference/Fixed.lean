@@ -39,7 +39,7 @@ private theorem local_eq {K : Type} (f : WireFn n K) (args : Fin n → Wire) :
   funext h
   rfl
 
-private theorem move_eq (op : Move I p v n) (args : Fin n → Wire) :
+private theorem move_eq (op : Move I p v Nat n) (args : Fin n → Wire) :
     Same send start (move send op args) (perform none op args) := by
   intro active a size k
   cases op with

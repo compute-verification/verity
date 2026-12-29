@@ -102,7 +102,7 @@ def inner (d : Message) : Protocol Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
 -- One declared message drives both the choice of repetition and the check.
-private abbrev Graph := Interaction Input "P" "V"
+private abbrev Graph (X Y : Type) := Interaction Input "P" "V" X Y
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
   let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))

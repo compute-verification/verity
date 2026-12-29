@@ -71,10 +71,10 @@ namespace Rounds
 open Verity
 variable {I : Inputs} {p v : Party} {n s : Nat} {X J : Type}
 
-/-- Interpret the operations of an ordinary dataflow graph at the
-    two-party boundary. Widths are in bits. -/
-inductive Move (I : Inputs) (p v : Party) (n : Nat) where
-  | reply {α : Type} (width : Nat) (request : I p α)
+/-- A two-party operation. A reply carries the annotation chosen by its
+    author. A fixed schedule specializes that annotation to a bit width. -/
+inductive Move (I : Inputs) (p v : Party) (R : Type) (n : Nat) where
+  | reply {α : Type} (label : R) (request : I p α)
       (f : α → (Fin n → Message) → Option Message)
   | challenge (slot : I v Message × Nat)
   | compute (f : (Fin n → Message) → Message)
@@ -82,15 +82,45 @@ inductive Move (I : Inputs) (p v : Party) (n : Nat) where
 def Move.sized (width : Nat) (m : Message) : Option Message :=
   if m.length = width then some m else none
 
-/-- Ordinary selected-arm execution, before reserving any messages. -/
-def Move.action : Move I p v n → Action I n
-  | .reply w req f => .ofFn p (.ask req) fun x args => (f x args).bind (sized w)
+/-- A two-party protocol with replayable control flow. Public computations
+    use only messages already fixed in the inner interaction. -/
+abbrev Interaction (I : Inputs) (p v : Party) (X Y : Type) (R : Type := Nat) :=
+  Dataflow (Instruction (Move I p v R) WireFn) X Y
+
+/-- The live protocol sends each reply in its native format. A reply
+    label identifies its use by a later transformation. -/
+def Move.native {R : Type} : Move I p v R n → Action I n
+  | .reply _ req f => .ofFn p (.ask req) f
   | .challenge (req,w) => ⟨v,.ask req,fun r _ => sized w r⟩
   | .compute f => .ofFn v .none fun _ args => some (f args)
 
-/-- A two-party protocol with replayable control flow. Public computations
-    use only messages already fixed in the inner interaction. -/
-abbrev Interaction (I : Inputs) (p v : Party) := Dataflow (Instruction (Move I p v) WireFn)
+/-- Enforce exact lengths at the boundary to a fixed schedule. -/
+def Move.action : Move I p v Nat n → Action I n
+  | .reply w req f => .ofFn p (.ask req) fun x args => (f x args).bind (sized w)
+  | op => op.native
+
+/-- Change the private input vocabulary and assign each reply its public
+    width. Neither choice depends on how many wires an operation reads. -/
+def Move.layout {R : Type} {J : Inputs} (includeReq : ∀ {q α}, I q α → J q α)
+    (width : R → Nat) : Move I p v R n → Move J p v Nat n
+  | .reply label req f => .reply (width label) (includeReq req) f
+  | .challenge (req,w) => .challenge (includeReq req,w)
+  | .compute f => .compute f
+
+namespace Interaction
+variable {R : Type} {k : Nat}
+
+/-- Run a conversation and check its result in the original wire format. -/
+def live (g : Interaction I p v (Fin n) (Fin k) R) (check : List Message → Bool) : Graph I n :=
+  Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Move.native)
+
+/-- The same check on the same wires, for replay with a fixed layout. -/
+def fixed {J : Inputs} (g : Interaction I p v (Fin n) (Fin k) R) (check : List Message → Bool)
+    (includeReq : ∀ {q α}, I q α → J q α) (width : R → Nat) : Interaction J p v (Fin n) Unit :=
+  Dataflow.comp (.atom (.action (.compute fun xs => [check (List.ofFn xs)])))
+    (g.mapActions (Move.layout includeReq width))
+
+end Interaction
 
 /-- Give each operation a two-party implementation. The rule chooses
     the boundary, including which earlier wires must precede a challenge. -/

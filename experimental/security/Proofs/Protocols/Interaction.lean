@@ -19,10 +19,10 @@ open Normalized
 variable {supply : Supply I}
 
 theorem TotalReplies.ret (refs : Y → X) :
-    TotalReplies supply (Dataflow.ret (Op := Instruction (Move I p v) WireFn) refs) := by
+    TotalReplies supply (Dataflow.ret (Op := Instruction (Move I p v Nat) WireFn) refs) := by
   simp [TotalReplies,Dataflow.actions,Dataflow.operations]
 
-theorem TotalReplies.action {op : Move I p v n} {rest : Interaction I p v (X ⊕ Unit) Y}
+theorem TotalReplies.action {op : Move I p v Nat n} {rest : Interaction I p v (X ⊕ Unit) Y}
     (args : Fin n → X) (move : TotalMove supply op) (next : TotalReplies supply rest) :
     TotalReplies supply (.letOp (.action op) args rest) := by
   simpa only [TotalReplies,Dataflow.actions_action,List.forall_mem_cons] using And.intro move next
@@ -205,7 +205,7 @@ private theorem keep_loop {f : Fin n → (S ⊕ X → Wire) → Build I p v (S �
     exact keep_bind (each _ _) fun _ =>
       keep_bind (ih (fun i => each i.succ) _) fun _ _ _ h => h
 
-private theorem keep_move {m : Nat} (op : Move I p v m) (x : Fin m → Wire)
+private theorem keep_move {m : Nat} (op : Move I p v Nat m) (x : Fin m → Wire)
     (good : TotalMove supply op) : Preserves supply (perform none op x) := by
   intro active a h
   cases op with

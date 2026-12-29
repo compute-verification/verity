@@ -29,6 +29,35 @@ def chain : (k : Nat) → List (∀ n, Action I n) → Dataflow (Instruction (Ac
   | k, [] => .ret fun _ => Fin.last k
   | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
 
+/-- A chain returning the input and all messages, in order. The final
+    check is supplied separately, so both interpreters read the same wires. -/
+def history {Op : Nat → Type 1} {out : Nat} : (k : Nat) → (xs : List (∀ n, Op n)) →
+    k+1+xs.length = out → Dataflow (Instruction Op WireFn) (Fin (k+1)) (Fin out)
+  | _, [], h => .ret (Fin.cast h.symm)
+  | k, a :: as, h => .step (a (k+1)) (Vector.ofFn id)
+      (history (k+1) as (by simp only [List.length_cons] at h; omega))
+
+open Verity.Dataflow in
+theorem live_history {p v : Party} {R : Type} {out : Nat} (k : Nat)
+    (xs : List (∀ n, Move I p v R n)) (h : k+1+xs.length = out) (check : List Message → Bool) :
+    Interaction.live (history k xs h) check =
+      chain k (xs.map (fun a n => (a n).native) ++ [fun _ => .test v check]) := by
+  induction xs generalizing k with
+  | nil =>
+    subst out
+    have eq : (Vector.ofFn (id : Fin (k+1) → _)).get = id := by
+      funext i
+      simp [Vector.get]
+      rfl
+    simp only [Interaction.live, history, mapActions_ret, List.map_nil, List.nil_append,
+      chain, step, eq, rewire, comp, atom]
+    congr 2
+    · funext i
+      simp
+  | cons a xs ih =>
+    rw [List.map_cons, List.cons_append, chain, Interaction.live, history,
+      mapActions_step, comp_step, ← Interaction.live, ih]
+
 /-- The turn that reads every wire. -/
 def Turn.all (a : ∀ n, Action I n) : Turn I := ⟨(· + 1),fun _ => Vector.ofFn id,fun k => a (k+1)⟩
 
