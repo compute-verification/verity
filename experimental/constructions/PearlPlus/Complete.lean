@@ -80,7 +80,7 @@ private theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (
     · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
 
 /-- No opening, where the work has no tile. -/
-def blank : Opening := ⟨[], [], [], []⟩
+def blank : TileOpening := ⟨[], [], [], []⟩
 
 /-- **An honest run is accepted.** At every scheme whose sample draws below the total, for every servable work
     and both challenges at their widths, the honest prover's run is accepted. ONE execution. -/
@@ -100,7 +100,7 @@ theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
       obtain ⟨o, -, ho, -⟩ := each u mu
       simp [ho]
   have hopen : w.openings S c1 c2 = some (enc S.width (unframes (((picks S (w.ticket S salt) (unword c2)).map
-      fun u => (w.opening S salt u).getD blank).map Opening.words))) := by
+      fun u => (w.opening S salt u).getD blank).map TileOpening.words))) := by
     simp only [Work.openings, hsalt]
     rw [mapM_eq_some.mpr ((List.map_congr_left fun u mu => by rw [hg u mu]; rfl).trans List.map_map.symm :
       _ = List.map some (List.map (fun u => ((w.opening S salt u).getD blank).words) _))]

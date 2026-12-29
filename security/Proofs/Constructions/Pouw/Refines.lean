@@ -155,7 +155,7 @@ theorem opensWord_transcript (salt tiles : ℕ) (roots : List ℕ) {root i : ℕ
 function; `commit` and `path`, the prover's, are not read by the check. -/
 noncomputable def deployed (width t : ℕ) : _root_.Constructions.PearlPlus.Scheme where
   width := width
-  Words := Ops × Checked
+  Product := Ops × Checked
   salt coin roots := code (((PouwCommit.weightsRoot (operandsOf roots)).bind fun fold =>
     match Coins.ofChallenge? (uncode coin) with
     | some k => k.saltAt fold
@@ -214,7 +214,7 @@ noncomputable def ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass)
     ps.flatMap fun p => p.records.zipIdx.map (callOf declared (ticketDen ps) p)⟩
 
 /-- **A tile's opening as the library's**: each row its bytes and its path; the leaf's opened bytes are the blind. -/
-def openingOf (o : TileOpening) : _root_.Constructions.PearlPlus.Opening :=
+def openingOf (o : TileOpening) : _root_.Constructions.PearlPlus.TileOpening :=
   ⟨o.a.map fun l => (natsOf l.value, l.path.map code), o.b.map fun l => (natsOf l.value, l.path.map code),
     natsOf o.leaf.value, o.leaf.path.map code⟩
 
@@ -427,7 +427,7 @@ noncomputable def openingAt (r : AcceptedRun B P select) (u : ℕ) : TileOpening
 noncomputable def openingsOf (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)) (source : ℕ) : List ℕ :=
   _root_.Constructions.PearlPlus.unframes
     (((_root_.Constructions.PearlPlus.picks (deployed width t) (ticketOf declared r.passes) source).map fun u =>
-      openingOf (openingAt r u)).map _root_.Constructions.PearlPlus.Opening.words)
+      openingOf (openingAt r u)).map _root_.Constructions.PearlPlus.TileOpening.words)
 
 /-- **The library draws the tiles the deployed check drew.** In an accepted run whose tickets hold weight, every tile
 the library's sample at `deployed` draws, on the ticket read from the run's passes and the run's own source, is at a

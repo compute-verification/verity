@@ -11,10 +11,11 @@ memory attester, a trusted device; the network attester too when the wipe is cou
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the coins that name the reads: the parameters, the session id, and everything the prover holds
-  when the fill ends. That is fixed by the attester's secret and the start mark, not by the coins
+* Before any message: the session id, the graph's input; the parameters (`Params`) and the primitives
+  (`Scheme`), Lean parameters no message carries.
+* Before the coins that name the reads: everything the prover holds when the fill ends. That is fixed by the attester's secret and the start mark, not by the coins
   (`kept_fixed`: the runs of ONE prover as the devices' inputs vary, no assumption).
-* Before read j: the replies to the earlier reads.
+* Before read j: the replies to the earlier reads, by the graph's order; no theorem here states it.
 
 Still the prover's choice:
 * During the fill: what it keeps of its prior content and of the labels, and what it sends out.
@@ -27,6 +28,8 @@ Still the prover's choice:
   on the attester's clock and every read was answered with its label (`Attested`), or the finder
   `forgery` returns the record and signature the prover relayed in this run, which verify under a trusted
   key and which the attester did not sign (`forgery_mem`). No assumption; break returned: this forgery.
+  The clock is an input of the attester's, the same whole sequence of times at every turn: that each
+  time was read when its message passed is trust in its device, not enforced by the graph.
 * `joins`, ONE execution, the prover any server (`Device.strategy`): accepted, it is accepted in the
   count on the attester's labels and reads, or `forgery` returns this run's forgery. No assumption; form:
   labels of `bits` bits, reads among the labels, below 2^64.

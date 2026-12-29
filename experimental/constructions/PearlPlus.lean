@@ -12,6 +12,7 @@ import constructions.PearlPlus.Breaks
 import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Satisfiable
 import constructions.PearlPlus.Matches
+import constructions.PearlPlus.Correct
 
 /-! # Proof of useful work, by Pearl+
 
@@ -20,10 +21,16 @@ recomputes them. The graph is Core's `Rounds.pouw` (`Protocol.lean`: `graph`): t
 salt's challenge, the ticket, the sample's challenge, the openings, the check. The primitives are the
 fields of `Scheme`, and no law is assumed of any.
 
+As a function (`Correct.lean`), a tile's operands x and the salt c go to g(x, c) = (f(x), T): `Useful.f` is
+the useful output, the plain product, and T the salted product, whose digest the ticket commits. `Useful.correct`:
+the first component of `Useful.g` is f(x) at every salt, ONE evaluation, under the one law `Useful.Denoises`,
+proved of the toy scheme (`Toy.correct`) and not of the deployed one, whose arithmetic rounds.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the first: the declaration (the roots of the fixed operands), the primitives, the prover.
+* Before the first: the declaration (the roots of the fixed operands), the graph's input; the primitives
+  (`Scheme`), a Lean parameter no message carries; the prover.
 * Before the second: the salt, which the check computes from the first challenge and the declaration,
   and the ticket: the calls, their roots, the tiles, their tickets (`ticket_fixed`: any prover, no
   assumption). So the wrong tiles are fixed too (`OpenedTile`, `wrong`).

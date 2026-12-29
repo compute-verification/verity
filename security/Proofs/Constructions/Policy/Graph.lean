@@ -1,10 +1,10 @@
 import CoreProtocol.Cli
 import InferenceOnlyVerifier.Protocol
+import Proofs.Constructions.Bytes
 import Proofs.Constructions.Policy.DecodeOne
 import Proofs.Constructions.Policy.Sound
 import constructions.Common.Chain
 import security.Proofs.Protocols.Strategy
-import verity.protocols.Encoding
 import verity.protocols.Verity
 
 /-!
@@ -76,10 +76,6 @@ theorem play_accepted (σ : Strategy) {B : Boundary} {alpha gamma : Json} {l : L
 
 /-! ## The declaration as the deployed bytes -/
 
-/-- A message of whole bytes, each byte's first bit its least significant. -/
-def bytes? (m : Message) : Option ByteArray :=
-  if m.length % 8 = 0 then some (Verity.bytesOfBits m.get) else none
-
 /-- **The deployed boundary**: the declaration is one case as the check's executable reads it, canonical JSON of the
 parameters, the commitment and the evidence (`Core.caseInputs`), each then read by the check's own decoder. -/
 def Boundary.bytes : Boundary where
@@ -109,7 +105,7 @@ def text : Except String String := do
     ("params", Json.mkObj [("alpha", .arr #[.num 0, .num 1]), ("gamma", .num 1), ("log", .arr #[]), ("parameters", .arr #[]),
       ("program", .str program)])])
 
-def declaration : Message := (text.toOption.map fun t => List.ofFn (Verity.bitsOfBytes t.toUTF8)).getD []
+def declaration : Message := (text.toOption.map fun t => bitsOf t.toUTF8).getD []
 
 /-- The run's verdict at the verifier's `gamma`, no fresh bit allowed, against a prover that answers nothing. -/
 def verdict (gamma : Nat) : Option Message :=

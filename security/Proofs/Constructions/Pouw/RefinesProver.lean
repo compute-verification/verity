@@ -54,7 +54,7 @@ open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open Verity.Constructions.Pouw
 open _root_.Constructions.Common (unword enc dec dec_enc)
 open _root_.Constructions.PearlPlus (Ask checks verdict verdict_eq accepts verdicts Short Within
-  miss readTicket total picks unframes Opening)
+  miss readTicket total picks unframes)
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)
 
@@ -90,7 +90,7 @@ noncomputable def openingWords (d c1 ticket c2 openings : Message) : Option (Lis
   some (unframes (((picks (deployed width t) (ticketOf (declaredRoots w) pl.passes) (code src)).map fun u =>
     openingOf (match slot pl.passes u with
       | some x => (op ms pl x.1 x.2).toOption.getD default
-      | none => default)).map Opening.words))
+      | none => default)).map _root_.Constructions.PearlPlus.TileOpening.words))
 
 /-- The library's declaration message. -/
 def liftDecl (d : Message) : Message := ((declWords select d).map (enc width)).getD []

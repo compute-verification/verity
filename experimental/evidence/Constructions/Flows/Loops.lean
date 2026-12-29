@@ -95,6 +95,28 @@ theorem mapM_range {α : Type} (n : Nat) (f : Nat → m α) (g : Nat → α) (ea
       rfl
   rw [this _ fun i mem => by simpa using mem,map_pure]
   exact congrArg pure (Array.ext' (by simp))
+
+/-- Items that may refuse, at a state: they leave it as it was. -/
+theorem mapM_lift {α β C : Type} (f : α → Except String β) (xs : Array α) (c : C) :
+    (xs.mapM fun a => (liftM (f a) : StateT C (Except String) β)).run c = xs.mapM f >>= fun ys => pure (ys,c) := by
+  rw [Array.mapM_eq_mapM_toList,Array.mapM_eq_mapM_toList]
+  have each : ∀ l : List α, (l.mapM fun a => (liftM (f a) : StateT C (Except String) β)).run c =
+      l.mapM f >>= fun ys => pure (ys,c) := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons a l ih =>
+      rw [List.mapM_cons,List.mapM_cons]
+      cases h : f a with
+      | error => rfl
+      | ok b =>
+        change ((l.mapM fun a => (liftM (f a) : StateT C (Except String) β)) >>= fun bs => pure (b :: bs)).run c = _
+        rw [StateT.run_bind,ih]
+        change _ = (l.mapM f >>= fun bs => pure (b :: bs)) >>= _
+        simp only [bind_assoc,pure_bind]
+        rfl
+  simp only [map_eq_pure_bind,StateT.run_bind,each,bind_assoc,pure_bind]
+  rfl
 end Bounded
 
 variable [DecidableEq I]

@@ -15,11 +15,11 @@ open Common Rounds Rounds.Execution Verity
 abbrev Position := Bool × Nat × Nat × Nat
 
 /-- The opening the verifier reads at draw j, of the tile the sample draws there. -/
-def openingAt (S : Scheme) (T : Ticket) (source : Nat) (fs : List (List Nat)) (j : Nat) : Option Opening := do
+def openingAt (S : Scheme) (T : Ticket) (source : Nat) (fs : List (List Nat)) (j : Nat) : Option TileOpening := do
   let u ← (picks S T source)[j]?
   let (_, g) ← (tiles S T)[u]?
   let ws ← fs[j]?
-  readOpening g.rows.length g.cols.length ws
+  readTileOpening g.rows.length g.cols.length ws
 
 /-- The bit the verifier reads at draw j and a position, on a run's ticket, second challenge and openings;
     false where the messages hold none. -/
@@ -50,7 +50,7 @@ variable {S : Scheme}
     those rows and the salt, never read. -/
 theorem tileCheck_opening {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
     {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
-    ∃ c g o, (tiles S T)[u]? = some (c, g) ∧ readOpening g.rows.length g.cols.length ws = some o ∧
+    ∃ c g o, (tiles S T)[u]? = some (c, g) ∧ readTileOpening g.rows.length g.cols.length ws = some o ∧
       Equation S roots salt T u o inBound := by
   unfold tileCheck at h
   cases ht : (tiles S T)[u]? with
@@ -60,7 +60,7 @@ theorem tileCheck_opening {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat}
     cases hr : roots[c.operand]? with
     | none => simp [ht, hr] at h
     | some rootB =>
-      cases ho : readOpening g.rows.length g.cols.length ws with
+      cases ho : readTileOpening g.rows.length g.cols.length ws with
       | none => simp [ht, hr, ho] at h
       | some o =>
         cases hp : S.product salt rootB c.shape g (o.a.map (·.1)) (o.b.map (·.1)) with

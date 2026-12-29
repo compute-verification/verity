@@ -36,7 +36,7 @@ def rows (z : Bool × Bool) : List (List Bool) := [[z.1], [z.2]]
 def egress : List (List Bool) := [[false]]
 
 /-- The honest attester's report of a payload. -/
-def report (z : Bool × Bool) : List (Phase scheme) :=
+def report (z : Bool × Bool) : List (ExecutionPhase scheme) :=
   (attest scheme params (fun _ st digest => code st * 4 + digest.val) 3 0 4 (rows z) egress).toList
 
 /-- The attester's device where the payload is z: it signs its rows, and the digest 3 for each record. -/
@@ -46,7 +46,7 @@ def attester (z : Bool × Bool) : Attester scheme where
   seen st := if st.end = .ingress then rows z else egress
 
 /-- The registration names the roots of the report it reads. -/
-def declaration (r : List (Phase scheme)) : Declaration scheme :=
+def declaration (r : List (ExecutionPhase scheme)) : Declaration scheme :=
   ⟨r.map fun x => (x.rows.zip [.ingress, .egress]).map fun (ρ, d) => (ρ.root, scheme.domain (entry.stamp d 4) 1), []⟩
 def answers : Answers scheme := ⟨[⟨2, true, 9⟩], []⟩
 
@@ -91,7 +91,7 @@ theorem incoming (z : Bool × Bool) :
 def signed (wiring root : Fin 4) : Rows scheme := ⟨root, wiring, code (entry.stamp .ingress 4) * 4 + (wiring + root).val⟩
 
 /-- A report with other ingress rows. -/
-def swap (r : List (Phase scheme)) (ρ : Rows scheme) : List (Phase scheme) := r.map fun x => { x with rows := x.rows.set 0 ρ }
+def swap (r : List (ExecutionPhase scheme)) (ρ : Rows scheme) : List (ExecutionPhase scheme) := r.map fun x => { x with rows := x.rows.set 0 ρ }
 
 end Small
 

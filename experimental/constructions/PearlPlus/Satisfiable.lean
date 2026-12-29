@@ -31,7 +31,7 @@ theorem digits_within (k t bits : Nat) (size : bits = k * t) :
 
 theorem openings_eq (S : Scheme) (w : Work) {c1 c2 : Message} {salt n : Nat} {os : List (List Nat)}
     (hs : S.salt (unword c1) (w.operands.map S.commit) = salt) (hn : unword c2 = n)
-    (e : ((picks S (w.ticket S salt) n).mapM fun u => (w.opening S salt u).map Opening.words) = some os) :
+    (e : ((picks S (w.ticket S salt) n).mapM fun u => (w.opening S salt u).map TileOpening.words) = some os) :
     honest S w [[c1], [c1, c2]] = some (enc S.width (unframes os)) := by
   simp only [honest, Work.openings, hs, hn, e, Option.map_some]
 
@@ -67,7 +67,7 @@ theorem within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTi
 /-- The words of the honest messages at the challenges 7 and 5^90. -/
 def salt : Nat := (scheme 44).salt 7 (work.operands.map (scheme 44).commit)
 def openings : List Nat := unframes (((picks (scheme 44) (work.ticket (scheme 44) salt) (5 ^ 90)).mapM fun u =>
-  (work.opening (scheme 44) salt u).map Opening.words).getD [])
+  (work.opening (scheme 44) salt u).map TileOpening.words).getD [])
 
 theorem run : verdict (scheme 44) 32 220 σ d (word 32 7) (word 220 (5 ^ 90)) = some [true] := by
   have u1 : unword (word 32 7) = 7 := unword_word (by decide)
@@ -77,7 +77,7 @@ theorem run : verdict (scheme 44) 32 220 σ d (word 32 7) (word 220 (5 ^ 90)) = 
     rw [u1]; rfl
   have m2 : σ [[word 32 7], [word 32 7, word 220 (5 ^ 90)]] = some (enc 32 openings) := by
     have : ((picks (scheme 44) (work.ticket (scheme 44) salt) (5 ^ 90)).mapM fun u =>
-      (work.opening (scheme 44) salt u).map Opening.words).isSome = true := by decide +kernel
+      (work.opening (scheme 44) salt u).map TileOpening.words).isSome = true := by decide +kernel
     obtain ⟨os, e⟩ := Option.isSome_iff_exists.mp this
     have o : openings = unframes os := by unfold openings; rw [e]; rfl
     rw [o]

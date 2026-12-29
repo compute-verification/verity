@@ -7,7 +7,7 @@ import evidence.Constructions.Flock.Prover.Repetition
 /-!
 # One repetition is the deployed prover model's
 
-`repetition` (`evidence/Constructions/Flock/Prover/Repetition.lean`) at `plainSide` is plain Flock's honest repetition
+`repetition` (`evidence/Constructions/Flock/Prover/Repetition.lean`) at `plainSide` is Flock's honest repetition
 (`FlockComplete.repP`), and at `maskedSide` masked Flock's (`repPZk`), each run on a channel's answers.
 -/
 
@@ -25,7 +25,7 @@ theorem bare_map {α β : Type} (x : OM C α) (k : α → β) : bare (x >>= fun 
   refine StateT.ext fun t => ?_
   simp only [bare_run, StateT.run_bind, StateT.run_pure, map_eq_pure_bind, bind_assoc, pure_bind]
 
-/-- **Plain Flock's repetition is the program at `plainSide`.** -/
+/-- **Flock's repetition is the program at `plainSide`.** -/
 theorem repP_eq {hs : Hashes (StateT C V)} (hashed : Hashed hs st.merkle) (levels : 2 ≤ sch.levels.size)
     (tr : Trace) (g : Array F128) (cm : Commit) (extras : Array Claim) (prior : Array (List F128))
     (salt : Nat → Nat → ByteArray) (nonce : Nat → Nat → UInt64) :

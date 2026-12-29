@@ -144,8 +144,9 @@ def PROVER : Party := "prover"
 def VERIFIER : Party := "verifier"
 
 /-- The devices' private inputs: the memory attester's secret, coins, signing key and clock (when the
-    fill ended, and when each index so far was sent and its answer received), and the network
-    attester's start mark and its count of the bits out between its marks. -/
+    fill ended, and when each index was sent and its answer received), and the network attester's start
+    mark and its count of the bits out between its marks. That a time was read when its message passed
+    is trust in the device: the graph does not enforce it. -/
 inductive Ask : Inputs where
   | secret : Ask ATTESTER Message
   | coins : Ask ATTESTER Message
@@ -205,22 +206,22 @@ def fillTurn : Turn Ask := says ATTESTER .none [.at 1] fun _ xs => match xs with
   | _ => none
 def ackTurn : Turn Ask := says PROVER .none [.at 0, .back 0] fun _ _ => some []
 
-/-- The attester draws its coins, which no one reads, and sends the verifier its commitment to them. -/
+/-- The attester draws its coins, which no other party reads, and sends the verifier its commitment to them. -/
 def coinsTurn : Turn Ask := says ATTESTER (.ask .coins) [.back 0] fun coins _ => some coins
 def commitTurn : Turn Ask := says ATTESTER .none [.at 0, .back 0] fun _ xs => match xs with
   | [session, coins] => some (S.commit session coins)
   | _ => none
 
 /-- The turns through the prover's acknowledgement. The graph's input is the session id. The attester
-    draws its secret (no one reads it); when counted, the network attester marks the start; the
+    draws its secret (no other party reads it); when counted, the network attester marks the start; the
     attester sends the prover the fill, every label; the prover acknowledges. -/
 def early : List (Turn Ask) :=
   [says ATTESTER (.ask .secret) [] fun secret _ => some secret] ++
   (if P.counted then [says NETWORK (.ask .mark) [.at 0] fun mark _ => some mark] else []) ++
   [fillTurn S P, ackTurn]
 
-/-- The turns before the record: the early ones; then the attester draws its coins (no one reads
-    them) and sends the verifier its commitment to them; then the k reads. -/
+/-- The turns before the record: the early ones; then the attester draws its coins (no other
+    party reads them) and sends the verifier its commitment to them; then the k reads. -/
 def opening : List (Turn Ask) :=
   early S P ++ [coinsTurn, commitTurn S] ++
   (List.range P.reads).flatMap (readTurns S P)
