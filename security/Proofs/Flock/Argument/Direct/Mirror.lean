@@ -1,3 +1,4 @@
+import Proofs.Properties.Flock.Decoder.Basic
 import evidence.Constructions.Flock.Prover.Reduce
 
 /-!
@@ -16,6 +17,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open InferenceOnlyVerifier.Properties.SecurityProofs.BodiesOk (getElem!_push_lt getElem!_push_eq)
 
 /-- The verifier's view of the prover's transcript `t`, on the recorded rounds `R`. -/
 def view (R : Array Round) (t : Transcript) : Transcript := ⟨R, t.k, t.pending⟩
@@ -229,13 +231,6 @@ theorem claimAt_congr (v : Verifier.Sumcheck A) (coordinates : Array F128) (P : 
   | n + 1, h => by
     simp only [claimAt, h n (by omega), claimAt_congr v coordinates P x n fun i hi => h i (by omega)]
 
-theorem push_get_lt {α : Type} [Inhabited α] (a : Array α) (x : α) {i : Nat} (hi : i < a.size) :
-    (a.push x)[i]! = a[i]! := by
-  simp [getElem!_pos, hi, Array.getElem_push_lt, Nat.lt_succ_of_lt hi]
-
-theorem push_get_eq {α : Type} [Inhabited α] (a : Array α) (x : α) : (a.push x)[a.size]! = x := by
-  simp [getElem!_pos]
-
 /-- **A sumcheck's rounds, paired**: the prover's `n` rounds from the tables `tb` record their coins, fold the tables
 at them and send each round's message on the folded tables; and wherever the proof's messages are the ones sent, the
 verifier's rounds from the claim `x` read them at the same coins and end at its fold. -/
@@ -258,21 +253,21 @@ theorem rounds_mirror (p : Prover.Sumcheck T) (send : Prover.Sends) (v : Verifie
     unfold Prover.Sumcheck.round at h
     obtain ⟨r, h₂, h⟩ := go_bind_ok h
     obtain ⟨rfl, rfl, -⟩ := go_pure_ok h
-    have hρ : ∀ i < n, (mid.1.1.2.1.push r.1.1)[i]! = mid.1.1.2.1[i]! := fun i hi => push_get_lt _ _ (by rw [hc]; exact hi)
-    have hlast : (mid.1.1.2.1.push r.1.1)[n]! = r.1.1 := by rw [← hc]; exact push_get_eq _ _
+    have hρ : ∀ i < n, (mid.1.1.2.1.push r.1.1)[i]! = mid.1.1.2.1[i]! := fun i hi => getElem!_push_lt _ _ (by rw [hc]; exact hi)
+    have hlast : (mid.1.1.2.1.push r.1.1)[n]! = r.1.1 := by rw [← hc]; exact getElem!_push_eq _ _
     have htr : track p.fold (fun i => (mid.1.1.2.1.push r.1.1)[i]!) tb n =
         track p.fold (fun i => mid.1.1.2.1[i]!) tb n := track_congr _ _ n hρ
     refine ⟨by simp [hc], by simp [hm], ?_, fun i hi => ?_, fun hP => ?_⟩
     · simp only [track, hlast, htr, ← htb]
     · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hi | rfl
-      · rw [push_get_lt _ _ (by rw [hm]; exact hi), hmsg i hi,
+      · rw [getElem!_push_lt _ _ (by rw [hm]; exact hi), hmsg i hi,
           track_congr p.fold tb i fun j hj => (hρ j (by omega)).symm]
-      · rw [← hm, push_get_eq, hm, htr, ← htb]
+      · rw [← hm, getElem!_push_eq, hm, htr, ← htb]
         rfl
     · have hP' : ∀ i < n, v.message P i = mid.1.1.2.2[i]! := fun i hi => by
-        rw [hP i (by omega), push_get_lt _ _ (by rw [hm]; exact hi)]
+        rw [hP i (by omega), getElem!_push_lt _ _ (by rw [hm]; exact hi)]
       have hn : v.message P n = sentAt send p n (p.message n coordinates mid.1.1.1) := by
-        rw [hP n (by omega), ← hm, push_get_eq]
+        rw [hP n (by omega), ← hm, getElem!_push_eq]
         rfl
       rw [steps_succ]
       refine (hmir hP').bind ?_

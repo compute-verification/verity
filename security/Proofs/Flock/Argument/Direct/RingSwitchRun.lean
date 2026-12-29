@@ -20,6 +20,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open InferenceOnlyVerifier.Properties.SecurityProofs.BodiesOk (getElem!_push_lt getElem!_push_eq)
 open Verity.Flock.Argument
 open FlockSoundness.Refine (wOf)
 
@@ -80,14 +81,14 @@ theorem switches_mirror (send : Prover.Sends) (tr : Prover.Trace) (claims claims
     have hlast : (mid.1.1.1.push (send.vector n (Prover.switchVec tr claims[n]!)))[n]! =
         send.vector n (Prover.switchVec tr claims[n]!) := by
       rw [← hsz]
-      exact push_get_eq _ _
+      exact getElem!_push_eq _ _
     refine ⟨by simp [hsz], fun k hk => ?_, fun hrs hx hse => ?_⟩
     · rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
-      · rw [push_get_lt _ _ (by rw [hsz]; exact hk), hvec k hk]
+      · rw [getElem!_push_lt _ _ (by rw [hsz]; exact hk), hvec k hk]
       · exact hlast
     · have hrsn : rs[n]! = send.vector n (Prover.switchVec tr claims[n]!) := by rw [hrs n (by omega), hlast]
       rw [steps_succ]
-      refine (hmir (fun k hk => by rw [hrs k (by omega), push_get_lt _ _ (by rw [hsz]; exact hk)])
+      refine (hmir (fun k hk => by rw [hrs k (by omega), getElem!_push_lt _ _ (by rw [hsz]; exact hk)])
         (fun k hk => hx k (by omega)) (fun k hk => hse k (by omega))).bind ?_
       unfold Verifier.switchStep
       have hse' := hse n (by omega)

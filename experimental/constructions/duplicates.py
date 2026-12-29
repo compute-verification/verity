@@ -36,7 +36,6 @@ DEPLOYED = {
     "Verity.Constructions.Wipe.enc_inj": OTHERS + "`enc`",
     "FlockArgument.Direct.view": OPEN,
     "FlockArgument.Direct.run_bind": OPEN,
-    "FlockArgument.Direct.push_get_eq": OPEN,
     "FlockArgument.Direct.array_ext!": OPEN,
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
 }
