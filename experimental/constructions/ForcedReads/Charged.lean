@@ -268,9 +268,9 @@ theorem headline_charged (commit : Nat → Nat → Nat) (samples coins C O : Nat
     (work : ∀ h z x, (callsEarlier (dev h) (histSeeds events h) (histSlots events dev H0 slots digests h)
       (histDigests events digests h) H0 z (upTo events h.length) slots x).countP isForward ≤ F)
     (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (pos : 0 < b)
-    (succeeds : hits (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
-      (Finder.Finds (runCollision events (chargedFam events dev H0 slots digests) H0 commit reveal C O slots)) ≤ κ) :
-    (family.flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
+    (succeeds : hits (product family (seqs (passes R Z D coins) events.length))
+      (Finder.Finds (findBreak events (chargedFam events dev H0 slots digests) H0 commit reveal C O slots)) ≤ κ) :
+    (product family (seqs (passes R Z D coins) events.length)).countP (fun w =>
         runShort events (chargedFam events dev H0 slots digests) H0 commit reveal samples coins C O slots credit
           K F a e s w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *

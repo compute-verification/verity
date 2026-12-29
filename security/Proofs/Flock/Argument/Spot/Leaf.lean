@@ -190,7 +190,7 @@ theorem spot_flock_count [Fintype Q] (coverage : Constructions.Spot.Coverage d K
       lost ≤ ((Constructions.Common.vectors coins).map fun cs => (((d.selected cs).getD []).map fun b =>
         ⌊e cs b * Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum :=
   have sound := Constructions.Spot.headline coverage refined T ported (trials id) few accepted
-  ⟨by rw [Constructions.Spot.Extracted.colliding_across]; exact sound.1, sound.2.1, sound.2.2, lost_count S σ reruns positive accepted leaves total e knows⟩
+  ⟨by rw [Constructions.Spot.Extracted.colliding_pairs]; exact sound.1, sound.2.1, sound.2.2, lost_count S σ reruns positive accepted leaves total e knows⟩
 
 end Spot
 

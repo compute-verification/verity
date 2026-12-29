@@ -1,3 +1,4 @@
+import Proofs.Flock.Claims.Complete.Json.Canon
 import Proofs.Flock.Soundness.ExecCheck
 
 /-!
@@ -131,20 +132,7 @@ theorem mem_zip {α β : Type} [Inhabited α] [Inhabited β] (xs : Array α) (ys
   simpa [getElem!_pos xs j hx, getElem!_pos ys j hy] using this
 
 /-- Every result of a traversal that finished is its function's at an element of the list. -/
-theorem mapM_mem {α β ε : Type} {f : α → Except ε β} :
-    ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' → ∀ y ∈ l', ∃ x ∈ l, f x = .ok y
-  | [], l', h, y, hy => by
-      simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
-      subst h; cases hy
-  | a :: l, l', h, y, hy => by
-      rw [List.mapM_cons] at h
-      obtain ⟨b, hb, h⟩ := except_bind_ok h
-      obtain ⟨bs, hbs, h⟩ := except_bind_ok h
-      obtain rfl := Except.ok.inj h
-      rcases List.mem_cons.1 hy with rfl | hy
-      · exact ⟨a, List.mem_cons_self, hb⟩
-      · obtain ⟨x, hx, hf⟩ := mapM_mem hbs y hy
-        exact ⟨x, List.mem_cons_of_mem _ hx, hf⟩
+alias mapM_mem := FlockComplete.JsonRT.Ascii.mem_of_mapM_ok
 
 /-- A traversal that finished, read through a view `g` its function fixes, is a map. -/
 theorem mapM_map {α β γ ε : Type} {f : α → Except ε β} {g : β → γ} {f' : α → γ}

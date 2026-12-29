@@ -46,7 +46,7 @@ theorem maskedSession_single (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F m
 
 open Classical in
 /-- **Knowledge soundness of a compiled masked table in a session, joint form.** For an event `Acc` of the session's
-outputs that implies the table and every table before it accept, and every strategy after `Commit`: the probability
+outputs that implies the table and every table before it accept, and any prover after `Commit`: the probability
 that a fresh run has `Acc` while the table extracted from `K ≥ 1` independent reruns is uncommitted is at most
 `ε_c⁻ + K·adv₀ + N₀/(e·K)`. -/
 theorem maskedSession_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)
@@ -61,27 +61,14 @@ theorem maskedSession_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs
         (runs * adv₀SZ A Hs T pre post cap₀ σ + 2 ^ (lvOf T.sch 0).logLen / (Real.exp 1 * runs)) := by
   set op : List (OutZC F D Sl) → Fin (2 ^ (lvOf T.sch 0).logLen) → Option (Fin (width₀ T) → F) :=
     fun outs => op₀Z Hs.H Hs.E Hs.Lf T cap₀ (outs.getD pre.length dfltOutZC) with hop
-  -- the cost of an uncommitted extraction: `session_sound_of_table_accZ` at the extracted oracle
+  -- the cost of an uncommitted extraction, less the acceptance in its last term
   have hX : ∀ bs : List (List (OutZC F D Sl)), ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs) →
       expect (ind Acc) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ ≤ epsSZ A Hs T pre post cap₀ σ +
         expect (ind fun ω => ∃ p, Rewinding.Off op (Extract.firstTable op (fun _ _ => 0) bs) ω p) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ := by
     intro bs hbs
-    have h := session_sound_of_table_accZ A hA Hs T pre post cap₀ Acc hAcc
-      (extractTableZ Hs T pre.length cap₀ bs) σ
-    have e1 : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-        ¬ T.Committed A (extractTableZ Hs T pre.length cap₀ bs)) = ind Acc := by
-      funext outs
-      simp only [ind, hbs, not_false_eq_true, and_true]
-    have e2 : (ind fun outs : List (OutZC F D Sl) => Acc outs ∧
-        ∃ p, Rewinding.Off (op₀Z Hs.H Hs.E Hs.Lf T cap₀) (rowTW _ _ (extractTableZ Hs T pre.length cap₀ bs))
-          (outs.getD pre.length dfltOutZC) p) =
-        ind fun ω : List (OutZC F D Sl) => Acc ω ∧
-          ∃ p, Rewinding.Off op (Extract.firstTable op (fun _ _ => 0) bs) ω p := by
-      funext outs
-      unfold extractTableZ
-      rw [rowTW_tabOfW]
-    rw [e1, e2] at h
-    refine h.trans (add_le_add le_rfl (expect_mono (fun ω => ?_) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ))
+    refine (session_acc_le_of_uncommittedZ A hA Hs T pre post cap₀ Acc hAcc σ bs hbs).trans
+      (add_le_add le_rfl (expect_mono (fun ω => ?_) (sessAtZ pre post (tabAfterZC A Hs T cap₀)) σ))
+    change ind (fun ω => Acc ω ∧ ∃ p, Rewinding.Off op (Extract.firstTable op (fun _ _ => 0) bs) ω p) ω ≤ _
     by_cases hb : ∃ p, Rewinding.Off op (Extract.firstTable op (fun _ _ => 0) bs) ω p
     · simp only [ind, hb, and_true]
       split_ifs <;> norm_num
@@ -94,7 +81,7 @@ theorem maskedSession_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs
   rfl
 
 open Classical in
-/-- **Knowledge soundness of one compiled masked table, joint form.** For every strategy of `maskedTable` after its witness
+/-- **Knowledge soundness of one compiled masked table, joint form.** For any prover of `maskedTable` after its witness
 cap: a fresh run accepts while the table extracted from `K ≥ 1` reruns is uncommitted with probability at most
 `ε_c⁻ + K·adv₀ + N₀/(e·K)`. -/
 theorem maskedTable_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)

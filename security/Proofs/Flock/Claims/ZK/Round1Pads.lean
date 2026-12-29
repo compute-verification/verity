@@ -190,22 +190,42 @@ open Claims FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge
 
 attribute [local irreducible] Composed.treeEquiv
 
-/-- **A live table's pads code has `Q ≤ n ≤ 2^63` positions**: `n = innerN`, a power of two below `2^64` holding the
+/-- **A `--zk` table's pads code has `Q ≤ n ≤ 2^63` positions**: `n = innerN`, a power of two below `2^64` holding the
 `len + K_PAD ≥ Q` symbols. -/
-theorem padN_bounds (x : Msg) (j : Fin (jOf x)) :
-    _root_.Flock.Zk.Q ≤ Composed.padNOf (zkTab x j).table (stAt x j) ∧
-      Composed.padNOf (zkTab x j).table (stAt x j) ≤ 2 ^ 63 := by
-  have hN : Composed.padNOf (zkTab x j).table (stAt x j) = ZkExec.innerN (ZkLink.layOf (stAt x j) (zkTab x j).sch) := rfl
-  have hL := (zkTab x j).hL
-  have h64 := (zkTab x j).hN
+theorem padN_bounds_any {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) :
+    _root_.Flock.Zk.Q ≤ Composed.padNOf z.table st ∧
+      Composed.padNOf z.table st ≤ 2 ^ 63 := by
+  have hN : Composed.padNOf z.table st = ZkExec.innerN (ZkLink.layOf st z.sch) := rfl
+  have hL := z.hL
+  have h64 := z.hN
   rw [hN]
   refine ⟨le_trans (by simp [_root_.Flock.Zk.Q, _root_.Flock.Zk.K_PAD]) hL, ?_⟩
-  have hp := FlockComplete.innerCols_pow ((ZkLink.layOf (stAt x j) (zkTab x j).sch).len + _root_.Flock.Zk.K_PAD)
+  have hp := FlockComplete.innerCols_pow ((ZkLink.layOf st z.sch).len + _root_.Flock.Zk.K_PAD)
   unfold ZkExec.innerN at h64 ⊢
   rw [hp] at h64 ⊢
   exact Nat.pow_le_pow_right (by norm_num) (by
     have := (Nat.pow_lt_pow_iff_right (by norm_num : 1 < 2)).1 h64
     omega)
+
+/-- `padN_bounds_any` at a live table. -/
+theorem padN_bounds (x : Msg) (j : Fin (jOf x)) :
+    _root_.Flock.Zk.Q ≤ Composed.padNOf (zkTab x j).table (stAt x j) ∧
+      Composed.padNOf (zkTab x j).table (stAt x j) ≤ 2 ^ 63 :=
+  padN_bounds_any (zkTab x j)
+
+/-- **A `--zk` table's rep `r` pads column at tree position `p`** is `padColAt` at `X = p + 1`, at every coin vector. -/
+theorem colPAt_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st)
+    (c : Composed.CoinsZK (tabOf P z).Rest)
+    (w : Model.Witness (tabOf P z).S.m)
+    (b : ZkView.Base (tabOf P z).z (tabOf P z).Hi) (r : Fin 2)
+    (p : Fin ((tabOf P z).z.nQ + (tabOf P z).z.nPU)) :
+    ((tabOf P z).T c).colPAt w b r p =
+      Composed.padColAt (z := (tabOf P z).z)
+        ⟨(_root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.table.sch.k0).fa,
+          Nat.lt_of_succ_lt (Composed.fa_lt z.table st)⟩
+        ⟨(_root_.Flock.Zk.PadLayout.new st.m st.c.kLog z.table.sch.k0).fb, Composed.fa_lt z.table st⟩
+        (Composed.padLenOf z.table st) b r p.val :=
+  Composed.coinedOf_colPAt P z.table st c (padN_bounds_any z).1 (padN_bounds_any z).2 w b r p
 
 /-- **Table `j`'s rep `r` pads column at tree position `p`** is `padColAt` at `X = p + 1`, at every coin vector. -/
 theorem colPAt_tabC (P : Composed.LigProver) (x : Msg) (j : Fin (jOf x)) (c : Composed.CoinsZK (tabC P x j).Rest)
@@ -218,7 +238,7 @@ theorem colPAt_tabC (P : Composed.LigProver) (x : Msg) (j : Fin (jOf x)) (c : Co
         ⟨(_root_.Flock.Zk.PadLayout.new (stAt x j).m (stAt x j).c.kLog (zkTab x j).table.sch.k0).fb,
           Composed.fa_lt (zkTab x j).table (stAt x j)⟩
         (Composed.padLenOf (zkTab x j).table (stAt x j)) b r p.val :=
-  Composed.coinedOf_colPAt P (zkTab x j).table (stAt x j) c (padN_bounds x j).1 (padN_bounds x j).2 w b r p
+  colPAt_any P (zkTab x j) c w b r p
 
 /-- **Table `j`'s rep `r` pads leaf at tree position `q`** of a cut at the coins `cz`: the cut's opened or hidden pads
 leaf the coins' tree places at `q` (`Coined.sP`), and the empty string past the tree. -/
@@ -230,22 +250,27 @@ noncomputable def leafAtP (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Compos
     | .inr u => ((cut j).leavesP r).2 u
   else ByteArray.empty
 
+theorem leafAtP_eq (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
+    (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) (r : Fin 2) :
+    leafAtP P x cz cut j r =
+      treeAt (((tabC P x j).T (cz j)).sP r) ByteArray.empty ((cut j).leavesP r).1 ((cut j).leavesP r).2 := by
+  funext q
+  unfold leafAtP treeAt
+  split
+  · next hq =>
+    generalize (((tabC P x j).T (cz j)).sP r).symm ⟨q, hq⟩ = y
+    cases y <;> rfl
+  · rfl
+
 /-- **A cut's pads leaf at tree position `q` is the leaf at `q`**, whatever the coins' tree. -/
 theorem leafAtP_cutAt (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
     (wt : ∀ j, Model.Witness (tabC P x j).S.m) (ω : ∀ j, ZkView.Base (tabC P x j).z (tabC P x j).Hi)
     (lv : ZkView.Leaves (fun j => (tabC P x j).z) → ByteArray) (j : Fin (jOf x)) (r : Fin 2) {q : ℕ}
     (hq : q < (tabC P x j).z.nQ + (tabC P x j).z.nPU) :
-    leafAtP P x cz (cutAt (tabC P x) cz wt ω lv) j r q = lv ⟨j, .inr (.inl (r, ⟨q, hq⟩))⟩ := by
-  unfold leafAtP
-  rw [dite_eq_left_of_eq_true (eq_true hq)]
-  show (match (((tabC P x j).T (cz j)).sP r).symm ⟨q, hq⟩ with
-    | .inl a => lv ⟨j, .inr (.inl (r, ((tabC P x j).T (cz j)).sP r (.inl a)))⟩
-    | .inr u => lv ⟨j, .inr (.inl (r, ((tabC P x j).T (cz j)).sP r (.inr u)))⟩) = _
-  rcases h : (((tabC P x j).T (cz j)).sP r).symm ⟨q, hq⟩ with a | u
-  · have e : ((tabC P x j).T (cz j)).sP r (.inl a) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
-    simp only [e]
-  · have e : ((tabC P x j).T (cz j)).sP r (.inr u) = ⟨q, hq⟩ := by rw [← h, Equiv.apply_symm_apply]
-    simp only [e]
+    leafAtP P x cz (cutAt (tabC P x) cz wt ω lv) j r q = lv ⟨j, .inr (.inl (r, ⟨q, hq⟩))⟩ :=
+  (congrFun (leafAtP_eq P x cz _ j r) q).trans <|
+    treeAt_eq (((tabC P x j).T (cz j)).sP r) (F := fun p => lv ⟨j, .inr (.inl (r, p))⟩)
+    (fun _ => rfl) (fun _ => rfl) hq
 
 /-- **A pads leaf's digest is the same at every coin vector** (`colPAt_tabC`). -/
 theorem digOf_pads (P : Composed.LigProver) (x : Msg) (cz cz' : ∀ j, Composed.CoinsZK (tabC P x j).Rest)

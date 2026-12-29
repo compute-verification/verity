@@ -2083,20 +2083,9 @@ theorem row0_exe (P : Composed.LigProver) (L : TapeLayout P)
       (FlockComplete.encodeRowsZk (lv0 x j) (zkTab x j).tPad
         ((FlockComplete.tablesP (FlockDeploy.tabsOf (stsOf x)) (FlockComplete.ZkTables.traces (stsOf x)
           (FlockComplete.ZkTables.maskWOf x w ((TapePlan.ofLayout L z).tapeZk t).mask)))[j.val]!)
-        ((z t).extra j.val) ((z t).lanePad j.val))[p.val]! := by
-  obtain ⟨hnL, hL, htp, ht, hd, -⟩ := tabC_z P x j
-  rw [col0At_tabC]
-  refine FlockComplete.row0_eq_encodeRowsZk (lv0 x j) _ _ _ _ (by rw [← hd]; exact p.isLt) hnL hL htp ht _
-    (fun l => ?_) (fun r i => ?_)
-  · show ∑ c, ((tabC P x j).T (cz j)).lanes (wtOf P x w j) (((TapePlan.ofLayout L z).tape x t).1 j).1 l c *
-        Composed.eAt (lv0 x j).cols p.val c +
-      ∑ k, (((TapePlan.ofLayout L z).tape x t).1 j).2.1.1 l k * Composed.gAt (lv0 x j).cols p.val k = _
-    simp only [lanes_tabC]
-    exact congrArg (_ + ·) (Finset.sum_congr rfl fun k _ => congrArg (· * _) (hA.pad x t j l k))
-  · show ∑ c, (((TapePlan.ofLayout L z).tape x t).1 j).2.1.2.1 r i c * Composed.eAt (lv0 x j).cols p.val c +
-      ∑ k, (((TapePlan.ofLayout L z).tape x t).1 j).2.1.2.2 r i k * Composed.gAt (lv0 x j).cols p.val k = _
-    exact congrArg₂ (· + ·) (Finset.sum_congr rfl fun c _ => congrArg (· * _) (hA.ext x t j r i c))
-      (Finset.sum_congr rfl fun k _ => congrArg (· * _) (hA.extPad x t j r i k))
+        ((z t).extra j.val) ((z t).lanePad j.val))[p.val]! :=
+  row0_any P (zkTab x j) (cz j) (wtOf P x w j) (((TapePlan.ofLayout L z).tape x t).1 j) (lanes_tabC P L z w t j (cz j))
+    (hA.pad x t j) (hA.ext x t j) (hA.extPad x t j) p
 
 /-- `at0` at an opened position's tree position is its value. -/
 theorem at0_s0 (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest) (j : Fin (jOf x))
@@ -2156,49 +2145,73 @@ theorem padPos_mem {L t : ℕ} {qs : List ℕ} (hl : qs.length ≤ t) {q : ℕ} 
   rw [List.getD_eq_getElem _ _ (by rw [List.length_append]; omega), List.getElem_append_left hk]
   exact hkq
 
-/-- **Table `j`'s rep `r`'s level-0 query positions are opened positions**: each is below `2^d` (`positions_lt_d`),
-queried by the coins (`q0s`, below `2^logLen`), of which there are `2·q = t_pad`, so `padPos` opens it, at the tree
-position of some opened position (`coinedOf_s0_val`). -/
-theorem q0At_opened {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (j : Fin (jOf x)) (r : Fin 2) {p : ℕ}
-    (hp : p ∈ q0At c j r) :
-    p < 2 ^ (lv0 x j).d ∧ ∃ a : Fin (tabC PE x j).z.nS, (((tabC PE x j).T (czExe PE x c j)).s0 (.inl a)).val = p := by
-  obtain ⟨-, -, -, -, ht2, hdim, hlv, -, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ (zkTab x j).hz
+/-- **A `--zk` table's rep `r`'s level-0 query positions are opened positions**, at coins whose queries `q0s` are the
+positions drawn from `v`: each is below `2^d` (`positions_lt_d`), queried by the coins (`q0s`, below `2^logLen`), of
+which there are `2·q = t_pad`, so `padPos` opens it, at the tree position of some opened position
+(`coinedOf_s0_val`). -/
+theorem q0_opened_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st)
+    (cz : Composed.CoinsZK (tabOf P z).Rest) (r : Fin 2) (v : Array _root_.Flock.F128)
+    (hq : ∀ i, ((cz.rest : Composed.RestOf z.table st).q0s r i).val =
+      (_root_.Flock.positions (lv0Of z) v)[i.val]! % 2 ^ z.table.sch.level₀.logLen)
+    {p : ℕ} (hp : p ∈ _root_.Flock.positions (lv0Of z) v) :
+    p < 2 ^ (lv0Of z).d ∧
+      ∃ a : Fin (tabOf P z).z.nS, (((tabOf P z).T cz).s0 (.inl a)).val = p := by
+  obtain ⟨-, -, -, -, ht2, hdim, hlv, -, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ z.hz
   obtain ⟨-, hL2, -, -, -, -, -⟩ := hdim
-  obtain ⟨hd, -, -, -, -, -⟩ := zkLevel0 (zkTab x j).hz
-  obtain ⟨hrate, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_pad _ _ _ (zkTab x j).hz
-  obtain ⟨hts, hLs, hcs⟩ := tabSizes x j
-  have hseam : FlockSoundness.Refine.LevelSeam (lv0 x j) := hlv 0 (by omega)
-  have hlt : p < 2 ^ (lv0 x j).d := positions_lt_d hseam _ p hp
+  obtain ⟨hd, -, -, -, -, -⟩ := zkLevel0 z.hz
+  obtain ⟨hrate, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_pad _ _ _ z.hz
+  obtain ⟨hts, hLs, hcs⟩ := tabSizes_any z
+  have hseam : FlockSoundness.Refine.LevelSeam (lv0Of z) := hlv 0 (by omega)
+  have hlt : p < 2 ^ (lv0Of z).d := positions_lt_d hseam _ p hp
   refine ⟨hlt, ?_⟩
-  have hd1 : (lv0 x j).d = (zkTab x j).table.sch.level₀.logCols + 1 := by
+  have hd1 : (lv0Of z).d = z.table.sch.level₀.logCols + 1 := by
     rw [hcs]
-    unfold lv0
+    unfold lv0Of
     omega
   obtain ⟨e, he, hep⟩ := Array.mem_iff_getElem.1 hp
-  have hsz : (q0At c j r).size = (lv0 x j).q := FlockSoundness.Refine.positions_size _ hseam _
-  have he2 : e < (zkTab x j).table.t / 2 := by
-    show e < (zkTab x j).tPad / 2
+  have hsz : (_root_.Flock.positions (lv0Of z) v).size = (lv0Of z).q := FlockSoundness.Refine.positions_size _ hseam _
+  have he2 : e < z.table.t / 2 := by
+    show e < z.tPad / 2
     rw [ht2]
-    unfold lv0 at hsz
+    change _ = (z.sch.levels.getD 0 default).q at hsz
     omega
-  have hmem : p ∈ (Composed.bodyOf (zkTab x j).table (stAt x j)).queries (czExe PE x c j).rest := by
-    show p ∈ (List.ofFn ((czExe PE x c j).rest.q0s 0) ++ List.ofFn ((czExe PE x c j).rest.q0s 1)).map Fin.val
-    have hv : ((czExe PE x c j).rest.q0s r ⟨e, he2⟩).val = p := by
-      show (q0At c j r)[e]! % 2 ^ (zkTab x j).table.sch.level₀.logLen = p
+  have hmem : p ∈ (Composed.bodyOf z.table st).queries cz.rest := by
+    show p ∈ (List.ofFn ((cz.rest : Composed.RestOf z.table st).q0s 0) ++
+      List.ofFn ((cz.rest : Composed.RestOf z.table st).q0s 1)).map Fin.val
+    have hv : ((cz.rest : Composed.RestOf z.table st).q0s r ⟨e, he2⟩).val = p := by
+      refine (hq _).trans ?_
+      show (_root_.Flock.positions (lv0Of z) v)[e]! % _ = p
       rw [getElem!_pos _ e he, hep,
         Nat.mod_eq_of_lt (lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by norm_num) (by omega)))]
     refine List.mem_map.2 ⟨_, ?_, hv⟩
     fin_cases r
     · exact List.mem_append_left _ (List.mem_ofFn.2 ⟨_, rfl⟩)
     · exact List.mem_append_right _ (List.mem_ofFn.2 ⟨_, rfl⟩)
-  have hlen : ((Composed.bodyOf (zkTab x j).table (stAt x j)).queries (czExe PE x c j).rest).length ≤
-      (zkTab x j).table.t := by
-    show ((List.ofFn ((czExe PE x c j).rest.q0s 0) ++ List.ofFn ((czExe PE x c j).rest.q0s 1)).map Fin.val).length ≤ _
+  have hlen : ((Composed.bodyOf z.table st).queries cz.rest).length ≤ z.table.t := by
+    show ((List.ofFn ((cz.rest : Composed.RestOf z.table st).q0s 0) ++
+      List.ofFn ((cz.rest : Composed.RestOf z.table st).q0s 1)).map Fin.val).length ≤ _
     simp only [List.length_map, List.length_append, List.length_ofFn]
     omega
   obtain ⟨a, ha⟩ := padPos_mem hlen hmem
-    (show p < 2 ^ ((zkTab x j).table.sch.level₀.logCols + 1) by rw [← hd1]; exact hlt)
-  exact ⟨a, (Composed.coinedOf_s0_val PE _ _ _ hts hLs (.inl a)).trans ha⟩
+    (show p < 2 ^ (z.table.sch.level₀.logCols + 1) by rw [← hd1]; exact hlt)
+  exact ⟨a, (Composed.coinedOf_s0_val P _ _ _ hts hLs (.inl a)).trans ha⟩
+
+/-- `q0_opened_any` at table `j`'s query positions `q0At`. -/
+theorem q0At_opened {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (j : Fin (jOf x)) (r : Fin 2) {p : ℕ}
+    (hp : p ∈ q0At c j r) :
+    p < 2 ^ (lv0 x j).d ∧ ∃ a : Fin (tabC PE x j).z.nS, (((tabC PE x j).T (czExe PE x c j)).s0 (.inl a)).val = p :=
+  q0_opened_any PE (zkTab x j) (czExe PE x c j) r _ (fun _ => rfl) hp
+
+/-- **Two commitments with one row and salt at each queried position open one level alike.** -/
+theorem openP_congr (ms : _root_.Flock.MerkleScheme) {cm cm' : Commit} (lv : _root_.Flock.Level) {qs : Array ℕ}
+    (h : ∀ p ∈ qs, cm.rows[p]! = cm'.rows[p]! ∧ cm.salts[p]! = cm'.salts[p]!) :
+    (openP ms cm lv qs).rows = (openP ms cm' lv qs).rows ∧ (openP ms cm lv qs).salts = (openP ms cm' lv qs).salts := by
+  unfold openP
+  refine ⟨Array.map_congr_left fun p hp => (h p hp).1, ?_⟩
+  dsimp only
+  split_ifs
+  · rfl
+  · exact Array.map_congr_left fun p hp => (h p hp).2
 
 /-- **Level 0's commitment from the views agrees with the session's at the queried positions**: there `fill0`'s row
 and salt are the views' (`srcV_open0`), which are the session's commitment's (`commitRowsP_rows`,
@@ -2283,16 +2296,7 @@ theorem repOpenRest_l0 : ∀ x w τ c spec i hi r cm0 extras ic l, RepCtx x w τ
     omega
   rw [FinRep.coinOf_respOf, hslot] at hP hQ
   rw [hP, hQ]
-  have key : ∀ p ∈ q0At c ⟨i, hi⟩ ⟨r, hr⟩,
-      (fill0 x c w τ i (lv0 x ⟨i, hi⟩) cm0).rows[p]! = cm0.rows[p]! ∧
-        (fill0 x c w τ i (lv0 x ⟨i, hi⟩) cm0).salts[p]! = cm0.salts[p]! :=
-    fun p hp => FinRep.fill0_open0 hx hsx c w τ hi hr hcm hp
-  unfold FlockComplete.openP
-  refine ⟨Array.map_congr_left fun p hp => (key p hp).1, ?_⟩
-  dsimp only
-  split_ifs
-  · rfl
-  · exact Array.map_congr_left fun p hp => (key p hp).2
+  exact FinRep.openP_congr _ _ fun p hp => FinRep.fill0_open0 hx hsx c w τ hi hr hcm hp
 
 end Masked
 

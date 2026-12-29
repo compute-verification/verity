@@ -98,9 +98,7 @@ theorem tags_eq : t.tags = tags := FlockSoundness.Discharge.HiddenExec.setupHidd
 
 /-- The session names its one table. -/
 theorem tables : s.spec.tables = #[s.profile.files.tags.table] := by
-  rw [B.spec_eq]
-  show #[t.tags.table] = _
-  rw [B.tags_eq, B.name]
+  rw [B.spec_eq, setupHidden_tables B.hidden, B.name]
 
 theorem points : s.spec.points = 2 := by rw [B.spec_eq]; rfl
 

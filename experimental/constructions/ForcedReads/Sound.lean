@@ -49,23 +49,12 @@ theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
 
 /-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
     among the words opened. -/
-theorem opened_checks (S : Scheme) (reads : List Read) : ∀ (ts ws : List Nat),
-    opened S reads ts ws = true →
-    ∀ t ∈ ts, ∃ r B salt E, reads[t]? = some r ∧ r.checks S B salt E = true ∧ B ∈ ws ∧ salt ∈ ws := by
-  intro ts
-  induction ts with
-  | nil => intro _ _ t mem; cases mem
-  | cons t ts ih =>
-    intro ws ok
-    match ws, ok with
-    | B :: salt :: E :: ws, ok =>
-      simp only [opened,Bool.and_eq_true,Option.any_eq_true] at ok
-      obtain ⟨⟨r,at_,checks⟩,rest⟩ := ok
-      intro u mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · exact ⟨r,B,salt,E,at_,checks,by simp,by simp⟩
-      · obtain ⟨r',B',s',E',h⟩ := ih ws rest u mem
-        exact ⟨r',B',s',E',h.1,h.2.1,by simp [h.2.2.1],by simp [h.2.2.2]⟩
+theorem opened_checks (S : Scheme) (reads : List Read) (ts ws : List Nat) (ok : opened S reads ts ws = true)
+    (t : Nat) (mem : t ∈ ts) :
+    ∃ r B salt E, reads[t]? = some r ∧ r.checks S B salt E = true ∧ B ∈ ws ∧ salt ∈ ws :=
+  have ⟨B,salt,E,_,c,within⟩ := eachOpened_checks ok t mem
+  have ⟨r,eq,c⟩ := (Option.any_eq_true ..).mp c
+  ⟨r,B,salt,E,eq,c,within⟩
 
 /-- **What the check establishes**: the messages parse into a view, and every read the sample coin
     picks has an opening under which its relation holds. ONE execution; no assumption. -/
@@ -77,13 +66,13 @@ theorem accepts_holds (S : Scheme) (events : List Event) (ms : List (List Nat))
   obtain ⟨r,B,salt,E,at_,checks,-⟩ := opened_checks S v.reads _ _ opens t mem
   exact ⟨r,B,salt,at_,((r.checks_iff S B salt E).mp checks).1⟩
 
-/-- **Two openings of a read hold the same data, or the finder `openings` returns the two, a collision of
+/-- **Two openings of a read hold the same data, or the finder `findOpeningBreak` returns the two, a collision of
     the commitment.** ONE execution; break returned. -/
 theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)
-    (b : r.Holds S B' salt') : B = B' ∨ (openings S.commit B salt B' salt').isSome = true := by
+    (b : r.Holds S B' salt') : B = B' ∨ (findOpeningBreak S.commit B salt B' salt').isSome = true := by
   by_cases e : B = B'
   · exact .inl e
-  · exact .inr (openings_isSome e (a.1.symm.trans b.1))
+  · exact .inr (findOpeningBreak_isSome e (a.1.symm.trans b.1))
 
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 

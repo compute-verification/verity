@@ -7,8 +7,7 @@ import evidence.Reference.Flock.Session
 # The statements of the masked chain
 
 What masked Flock is proved to satisfy at Core's run, each as a `Prop`: the deployed masked table of masked setup, the
-decision as `Zk.verify`, the plan's agreement with the game, and soundness and knowledge soundness at the numbered run. They differ from Flock's in `Ops`
-alone.
+plan's agreement with the game, and the decision's accept. They differ from Flock's in `Ops` alone.
 -/
 
 namespace FlockArgument.Masked.Plan
@@ -33,52 +32,10 @@ def MaskedTableOfSetup : Prop :=
       ∃ y : SampleSetupZKH (Recursion.Witness.toExec p.files) spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm sample),
         y.x.st = t ∧ MaskSlot t ∧ y.table.M1 ∧ ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)
 
-/-- The messages the masked decision accepts are whole bytes, and `Zk.verify` accepts the record written from them with
-the proof files their two frames decode to, at masked setup's statement. -/
-def DecisionIsZkVerify : Prop :=
-  ∀ {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
-    Verity.Flock.Masked.setting p sample bound = .ok s →
-    ∀ ms : List Message, (Verity.Flock.Masked.decision s ms).isOk = true →
-      ∃ t m text, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧ bytes ms = some m ∧
-        record s m.toArray (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty)
-          (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok text ∧
-        _root_.Flock.Zk.verify s.spec #[Setup.ofCircuit t] text (proofsOf s (m.toArray.getD (s.schedule.place 2 0) .empty)
-          (m.toArray.getD (s.schedule.place 2 0 + 1) .empty)) = .ok ()
-
 /-- Every repetition of the masked table, at every pair of link points, draws a prefix of the setting's plan, or leaves
 it after a refused opening. -/
 def PlanAgreesZ (s : Setting) (Tz : TabZK 𝔽 s.spec.mPts) : Prop :=
   ∀ (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2),
     Nonempty (Shape (Coding.Std (recordWire s.spec.mPts).coins) s.schedule.plan (repZCAt execArith hs512 Tz pts r))
-
-/-- Soundness of masked Flock at the numbered run: on a statement no witness satisfies, any prover is accepted with
-probability at most the masked knowledge error at `K` reruns, for every `K ≥ 1`, over the live coins. -/
-def SoundOfMaskedSetting : Prop :=
-  ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
-    Verity.Flock.Masked.setting p sample bound = .ok s → PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 →
-    Claims.Json.Good s.sample →
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ y : SampleSetupZKH (zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample), y.x.st = t ∧
-        MaskSlot t ∧ y.table.M1 ∧
-        ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
-          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-            ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
-              ∀ K : ℕ, 1 ≤ K →
-                Claims.Pr (fun ω : Live s => Accepted s (runAtWith Verity.Flock.Masked.ops s first prover ω)) ≤
-                  knowledgeError execArith hs512 y.table K (strategy prover first)
-
-/-- Knowledge soundness of masked Flock at the numbered run, with the masked knowledge error. -/
-def KnowledgeSoundOfMaskedSetting : Prop :=
-  ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
-    Verity.Flock.Masked.setting p sample bound = .ok s → PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 →
-    Claims.Json.Good s.sample →
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ y : SampleSetupZKH (zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample), y.x.st = t ∧
-        MaskSlot t ∧ y.table.M1 ∧
-        ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
-          ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
-          ∀ reruns : ℕ, 1 ≤ reruns →
-            RerunKnowledge (runAtWith Verity.Flock.Masked.ops s) (Accepted s) ((tb.statement l).Holds Op.eval) reruns
-              fun Pv first => knowledgeError execArith hs512 y.table reruns (strategy (Pv first) first)
 
 end FlockArgument.Masked.Plan

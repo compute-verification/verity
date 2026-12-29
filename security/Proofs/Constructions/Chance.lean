@@ -29,6 +29,27 @@ theorem share_eq_pr (outcomes : List C) (event : C → Prop) :
   simp only [Finset.card, Finset.filter_val, Fin.univ_def, Multiset.filter_coe, Multiset.coe_card]
   congr
 
+open Classical in
+/-- The count over the numbers below `n` is the number of them the event holds at. -/
+theorem hits_range (n : ℕ) (event : ℕ → Prop) : hits (List.range n) event = ((Finset.range n).filter event).card := by
+  unfold hits
+  rw [List.countP_eq_length_filter]
+  simp only [Finset.card, Finset.filter_val, Finset.range_val, Multiset.range, Multiset.filter_coe, Multiset.coe_card]
+
+/-- **A count over every number of `k` digits in base `b` is the chance over uniform digits**, times the numbers there are. -/
+theorem hits_digits (b k : ℕ) (event : ℕ → Prop) :
+    (hits (List.range (b ^ k)) event : ℝ) =
+      Claims.Pr (fun digits : Fin k → Fin b => event (finFunctionFinEquiv digits).val) * (b ^ k : ℕ) := by
+  classical
+  have card : Fintype.card (Fin k → Fin b) = b ^ k := by rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
+  rcases eq_or_ne (b ^ k) 0 with none | some
+  · simp [none, hits]
+  · rw [hits_eq_card (e := fun digits : Fin k → Fin b => (finFunctionFinEquiv digits).val)
+      (fun a b h => finFunctionFinEquiv.injective (Fin.ext h))
+      (fun digits => List.mem_range.2 (finFunctionFinEquiv digits).isLt) (by rw [List.length_range, card])]
+    unfold Claims.Pr Claims.prUniform
+    rw [card, div_mul_cancel₀ _ (Nat.cast_ne_zero.2 some)]
+
 variable [Fintype C]
 
 /-- A uniform coin's probability is finite. -/

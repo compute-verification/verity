@@ -34,7 +34,7 @@ theorem point (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Mess
     (C1 sources : List Message) (η : Nat)
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
       Within (fun c2 => S.sample (unword c2) T.words (total S T)) 44 sources (total S T) η) :
-    hits (C1.flatMap fun c1 => sources.map (Prod.mk c1))
+    hits (product C1 sources)
         (fun ω => verdict S saltBits sampleBits σ d ω.1 ω.2 = some [true] ∧
           Short S σ d sources (fun x => if x = 0 then 1 else 11) 10 ω.1 ω.2) * 100 ≤
       C1.length * (sources.length + 100 * η) := by

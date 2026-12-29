@@ -29,51 +29,14 @@ theorem q0Zk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {
     (hp : p ∈ q0Zk s t c.2 r.val) :
     p < 2 ^ (lv0Z z).d ∧
       ∃ a : Fin (tabZk z.table t).z.nS, (((tabZk z.table t).T (czZk s t z.table c)).s0 (.inl a)).val = p := by
-  obtain ⟨-, -, -, -, ht2, hdim, hlv, -, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ z.hz
-  obtain ⟨-, hL2, -, -, -, -, -⟩ := hdim
-  obtain ⟨hd, -, -, -, -, -⟩ := Claims.ZKMal.Masked.zkLevel0 z.hz
-  obtain ⟨hrate, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_pad _ _ _ z.hz
-  have hd' : (lv0Z z).d = (lv0Z z).cols + (lv0Z z).rate := hd
-  have hrate' : (lv0Z z).rate = 1 := hrate
-  obtain ⟨hts, hLs, hcs⟩ := tabSizesZ z
-  have hseam : FlockSoundness.Refine.LevelSeam (lv0Z z) := hlv 0 (by omega)
   have hq : q0Zk s t c.2 r.val = _root_.Flock.positions (lv0Z z)
       ((Array.range (lv0Z z).q).map fun e => ligCoin s t c.2 r.val (fun sch => sch.k0 + 8) e) := by
     unfold q0Zk
     rw [lv0Zk_eq z]
   rw [hq] at hp
-  have hlt : p < 2 ^ (lv0Z z).d := FlockComplete.Replay.Lg.positions_lt_d hseam _ p hp
-  refine ⟨hlt, ?_⟩
-  have hd1 : (lv0Z z).d = z.table.sch.level₀.logCols + 1 := by
-    rw [hcs]
-    omega
-  obtain ⟨e, he, hep⟩ := Array.mem_iff_getElem.1 hp
-  have hsz : (_root_.Flock.positions (lv0Z z)
-      ((Array.range (lv0Z z).q).map fun e => ligCoin s t c.2 r.val (fun sch => sch.k0 + 8) e)).size = (lv0Z z).q :=
-    FlockSoundness.Refine.positions_size _ hseam _
-  have he2 : e < z.table.t / 2 := by
-    show e < z.tPad / 2
-    have ht2' : z.tPad = 2 * (lv0Z z).q := ht2
-    rw [ht2']
-    omega
-  have hmem : p ∈ (Composed.bodyOf z.table t).queries (czZk s t z.table c).rest := by
-    show p ∈ (List.ofFn ((czZk s t z.table c).rest.q0s 0) ++ List.ofFn ((czZk s t z.table c).rest.q0s 1)).map Fin.val
-    have hv : ((czZk s t z.table c).rest.q0s r ⟨e, he2⟩).val = p := by
-      show (q0Zk s t c.2 r.val)[e]! % 2 ^ z.table.sch.level₀.logLen = p
-      rw [hq, getElem!_pos _ e he, hep,
-        Nat.mod_eq_of_lt (lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by norm_num) (by omega)))]
-    refine List.mem_map.2 ⟨_, ?_, hv⟩
-    fin_cases r
-    · exact List.mem_append_left _ (List.mem_ofFn.2 ⟨_, rfl⟩)
-    · exact List.mem_append_right _ (List.mem_ofFn.2 ⟨_, rfl⟩)
-  have hlen : ((Composed.bodyOf z.table t).queries (czZk s t z.table c).rest).length ≤ z.table.t := by
-    show ((List.ofFn ((czZk s t z.table c).rest.q0s 0) ++ List.ofFn ((czZk s t z.table c).rest.q0s 1)).map
-      Fin.val).length ≤ _
-    simp only [List.length_map, List.length_append, List.length_ofFn]
-    omega
-  obtain ⟨a, ha⟩ := Claims.ZKMal.Masked.FinRep.padPos_mem hlen hmem
-    (show p < 2 ^ (z.table.sch.level₀.logCols + 1) by rw [← hd1]; exact hlt)
-  exact ⟨a, (Composed.coinedOf_s0_val Claims.ZKMal.Masked.PE _ _ _ hts hLs (.inl a)).trans ha⟩
+  refine Claims.ZKMal.Masked.FinRep.q0_opened_any _ z (czZk s t z.table c) r _ (fun i => ?_) hp
+  show (q0Zk s t c.2 r.val)[i.val]! % _ = _
+  rw [hq]
 
 /-- `at0C` at an opened position's tree position is its value there. -/
 theorem at0C_s0 (z : ZkHidden.ZkTab t) (cz : CoinsZK (tabZk z.table t).Rest) {α : Type} (d : α)
@@ -140,14 +103,8 @@ theorem openP_l0Z_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
     (FlockComplete.openP ms cmC (lv0Z z) (q0Zk s t c.2 r.val)).rows =
         (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).rows ∧
       (FlockComplete.openP ms cmC (lv0Z z) (q0Zk s t c.2 r.val)).salts =
-        (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).salts := by
-  have key := fun p (hp : p ∈ q0Zk s t c.2 r.val) => fill0Z_open0_of z c w cell hA r hC hP hp
-  unfold FlockComplete.openP
-  refine ⟨Array.map_congr_left fun p hp => (key p hp).1, ?_⟩
-  dsimp only
-  split_ifs
-  · rfl
-  · exact Array.map_congr_left fun p hp => (key p hp).2
+        (FlockComplete.openP ms cmP (lv0Z z) (q0Zk s t c.2 r.val)).salts :=
+  Claims.ZKMal.Masked.FinRep.openP_congr ms _ fun _ hp => fill0Z_open0_of z c w cell hA r hC hP hp
 
 /-- A repetition's PIOP takes `piopRoundsZk` rounds at the statement's extra claims. -/
 theorem piopZk_roundsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _root_.Flock.Claim}

@@ -23,6 +23,10 @@ structure PlainTags (tags : Tags) : Prop where
   flat : tags.isTmpl = false
   retain : tags.retainRounds = true
 
+instance (tags : Tags) : Decidable (PlainTags tags) :=
+  decidable_of_iff (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _) ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩,
+    fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩⟩
+
 /-- What the executable accepted of a setting, with its session's two points and width, and the statement's `fast100`
 schedule with its levels named. -/
 structure Premises (s : Setting) (t : _root_.Flock.Stmt) (tb : Table) (l : Security.Ports tb.circuit.Gate 1024)

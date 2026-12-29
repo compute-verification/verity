@@ -1,7 +1,8 @@
 import verity.protocols.Message
 
 /-! Words on the wire: numbers as fixed-width bits, low bit first, a message as words of one width, and
-    what is read back of it. A family of k messages, and one more after it. -/
+    what is read back of it. Sampled items opened by three words each. A family of k messages, and one
+    more after it. -/
 set_option autoImplicit false
 namespace Constructions.Common
 open Rounds
@@ -114,6 +115,32 @@ theorem eq_map_some : ∀ {l : List (Option A)} {xs : List A}, l.mapM id = some 
       simp [e] at h
       subst h
       simp [eq_map_some e]
+
+/-! Sampled items, each opened by three words, in the sample's order. -/
+
+/-- Every item has its three words, they pass its check, and no word is left over. -/
+def eachOpened (check : A → Nat → Nat → Nat → Bool) : List A → List Nat → Bool
+  | [], [] => true
+  | i :: is, a :: b :: c :: ws => check i a b c && eachOpened check is ws
+  | _, _ => false
+
+/-- An item's three words, at the first place the sample holds it. -/
+def openingOf [DecidableEq A] : List A → List Nat → A → Option (Nat × Nat × Nat)
+  | i' :: is, a :: b :: c :: ws, i => if i' = i then some (a,b,c) else openingOf is ws i
+  | _, _, _ => none
+
+/-- **Every sampled item's check held**, on its own three words. -/
+theorem eachOpened_checks [DecidableEq A] {check : A → Nat → Nat → Nat → Bool} : ∀ {is : List A} {ws : List Nat},
+    eachOpened check is ws = true → ∀ i ∈ is, ∃ a b c, openingOf is ws i = some (a,b,c) ∧ check i a b c = true ∧
+      a ∈ ws ∧ b ∈ ws
+  | i' :: is, a :: b :: c :: ws, ok, i, mem => by
+    simp only [eachOpened,Bool.and_eq_true] at ok
+    by_cases e : i' = i
+    · subst e
+      exact ⟨a,b,c,by simp [openingOf],ok.1,by simp,by simp⟩
+    · obtain ⟨a',b',c',at_,holds,ma,mb⟩ := eachOpened_checks ok.2 i ((List.mem_cons.mp mem).resolve_left (Ne.symm e))
+      exact ⟨a',b',c',by simp [openingOf,e,at_],holds,by simp [ma],by simp [mb]⟩
+  | _ :: _, [], ok, _, _ | _ :: _, [_], ok, _, _ | _ :: _, [_,_], ok, _, _ => by simp [eachOpened] at ok
 
 /-! A family of k values, and one more after it. -/
 

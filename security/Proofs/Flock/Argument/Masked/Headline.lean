@@ -61,34 +61,57 @@ theorem masked_knowledge_sound_at {mPts : ℕ} (Tz : TabZK FlockLevel3.GF128 mPt
       knowledgeError execArith hs512 Tz reruns (sim.strategy prover) :=
   knowledge_sound_masked_code execArith execArith_correct hs512 Tz R f hf _ _ sim reruns hK
 
+/-- **The masked table game's strategy that a prover of Core's run gives**: the one `simulatesZk` builds, whose plays
+are Core's masked runs at the same coins. -/
+noncomputable def strategyZk (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) {t : Stmt}
+    (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
+    (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample)) (hy : y.x.st = t)
+    (hS : ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)) (prover : Rounds.Reply Ask) (first : Message) :
+    Strategy (maskedTable execArith hs512 y.table) :=
+  (simulatesZk h hT hc hgood hsu y hy (planAgreesZ h hT hc hsu y hy hS) first).strategy prover
+
 open Classical in
-/-- Knowledge soundness of masked Flock at Core's run. -/
-theorem knowledge_sound_of_masked_setting_numbered : Plan.KnowledgeSoundOfMaskedSetting := by
-  intro n p sample bound s h hT hc hgood
+/-- Knowledge soundness of masked Flock at Core's run, with the masked knowledge error at `strategyZk`. -/
+theorem knowledge_sound_of_masked_setting_numbered (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
+      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
+        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
+          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+            ∀ reruns : ℕ, 1 ≤ reruns →
+              RerunKnowledge (runAtWith Verity.Flock.Masked.ops s) (Accepted s) ((tb.statement l).Holds Op.eval) reruns
+                fun Pv first => knowledgeError execArith hs512 y.table reruns
+                  (strategyZk h hT hc hgood hsu y hy hS (Pv first) first) := by
   obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
-  refine ⟨t, hsu, y, hy, hM, hM1, fun tb l htab hl => ?_⟩
+  refine ⟨t, hsu, y, hy, hM, hM1, hS, fun tb l htab hl reruns hK => ?_⟩
   obtain ⟨f, hf⟩ := masked_witness hT hc hsu y hS htab hl
-  have hplan := planAgreesZ h hT hc hsu y hy hS
-  let sim := fun first => simulatesZk h hT hc hgood hsu y hy hplan first
-  refine ⟨fun prover first => (sim first).strategy prover, fun reruns hK => ?_⟩
+  let sim := fun first => simulatesZk h hT hc hgood hsu y hy (planAgreesZ h hT hc hsu y hy hS) first
   exact Security.KnowledgeSound.family (Pv := fun _ => Rounds.Reply Ask) (Co := fun _ => Live s)
     (Sd := fun _ => Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit)
     (fun first prover ω => runAtWith Verity.Flock.Masked.ops s first prover ω) (fun _ run => Accepted s run) reruns
     (fun first prover ev => Claims.Pr ev ≤ knowledgeError execArith hs512 y.table reruns ((sim first).strategy prover))
     fun first => masked_knowledge_sound_at y.table _ f hf first (sim first) reruns hK
 
-/-- Soundness of masked Flock at Core's run. -/
-theorem sound_of_masked_setting_numbered : Plan.SoundOfMaskedSetting := by
-  intro n p sample bound s h hT hc hgood
+/-- Soundness of masked Flock at Core's run: on a statement no witness satisfies, any prover is accepted with
+probability at most the masked knowledge error at `strategyZk`, at every `K ≥ 1` reruns. -/
+theorem sound_of_masked_setting_numbered (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
+      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
+        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
+          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+            ∀ (prover : Rounds.Reply Ask) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+              ∀ K : ℕ, 1 ≤ K →
+                Claims.Pr (fun ω : Live s => Accepted s (runAtWith Verity.Flock.Masked.ops s first prover ω)) ≤
+                  knowledgeError execArith hs512 y.table K (strategyZk h hT hc hgood hsu y hy hS prover first) := by
   obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
-  refine ⟨t, hsu, y, hy, hM, hM1, ?_⟩
-  have hplan := planAgreesZ h hT hc hsu y hy hS
-  let sim := fun first => simulatesZk h hT hc hgood hsu y hy hplan first
-  refine ⟨fun prover first => (sim first).strategy prover, fun tb l htab hl prover first hno K hK => ?_⟩
+  refine ⟨t, hsu, y, hy, hM, hM1, hS, fun tb l htab hl prover first hno K hK => ?_⟩
   obtain ⟨f, hf⟩ := masked_witness hT hc hsu y hS htab hl
-  obtain ⟨E, -, hE⟩ := masked_knowledge_sound_at y.table _ f hf first (sim first) K hK
+  obtain ⟨E, -, hE⟩ := masked_knowledge_sound_at y.table _ f hf first
+    (simulatesZk h hT hc hgood hsu y hy (planAgreesZ h hT hc hsu y hy hS) first) K hK
   have hb := hE prover ()
   refine le_trans (le_of_eq ?_) hb
   rw [← Pr_fst (Ω' := Fin K → Live s)]
