@@ -238,7 +238,7 @@ theorem opening_eval (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
     (hl : x .live = ⟨.live,s⟩) :
     Flow.eval truth (openingFlow ch ms sch) x = opened <$> go (opening ch ms sch salts T cm g basis) s := by
   have keeps : ∀ w ∈ [OpenWire.salts,.held], Flow.source (plainStart ch sch) w = some w := fun w mem => by
-    rw [plainStart,source_pipe,lanes_keeps ch _ _ (by revert w; decide),Option.bind_some,
+    rw [plainStart,source_comp,lanes_keeps ch _ _ (by revert w; decide),Option.bind_some,
       begin_keeps ch sch _ (by revert w; decide)]
   rw [opening,← bind_assoc,go_bind,← bind_pure (go _ _ >>= _),bind_assoc]
   exact Agree.eq <| (plainStart_agree ch x s sch T cm g basis hT hh hg hb hl).comp fun d y _ f k =>
