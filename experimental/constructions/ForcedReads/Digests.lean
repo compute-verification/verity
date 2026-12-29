@@ -152,24 +152,17 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
         rotate_left
         · rw [z,Nat.pow_zero,Nat.mul_one]; exact List.countP_le_length
         let F0 := F (M0,v)
-        let known' : Fin n → Option (Fin q) := fun s =>
-          if credit s then known pos slot credit F0 (place pos slot z M0 F0) s
-          else if (decide (s ∈ opn) && young s && (dhit M0 F0 s).isSome) then some (M0 s) else none
+        let hit (s : Fin n) : Bool := decide (s ∈ opn) && young s && (dhit M0 F0 s).isSome
+        let hashed := known pos slot credit F0 (place pos slot z M0 F0)
+        let known' : Fin n → Option (Fin q) := fun s => (hashed s).or (if hit s then some (M0 s) else none)
         have names : d - e + y ≤ defined known' := by
-          have base := known_defined pos slot z credit M0 F0 e ok0.1.2.2
-          have split : defined known' = defined (known pos slot credit F0 (place pos slot z M0 F0)) + yh (M0,v) := by
-            unfold defined
-            rw [← count_or_disj _ _ _ fun s h => ?_]
-            · refine List.countP_congr fun s _ => ?_
-              by_cases hc : credit s = true
-              · have : young s = false := Bool.eq_false_iff.mpr fun h => by rw [yc s h] at hc; cases hc
-                simp [known',hc,this]
-              · have : known pos slot credit F0 (place pos slot z M0 F0) s = none := by simp [known,hc]
-                cases hh : (decide (s ∈ opn) && young s && (dhit M0 F0 s).isSome) <;>
-                  simp only [known',hc,this,hh,Bool.false_eq_true,↓reduceIte] <;> rfl
+          have base : pairsNamed pos slot credit F0 - e ≤ defined hashed := known_defined pos slot z credit M0 F0 e ok0.1.2.2
+          have split : defined known' = defined hashed + yh (M0,v) := by
+            refine Eq.trans (List.countP_congr fun s _ => ?_) (count_or_disj (fun s => (hashed s).isSome) hit _ fun s h => ?_)
+            · cases hh : hit s <;> simp [known',hh]
             · have : young s = false := Bool.eq_false_iff.mpr fun hy => by
                 have := known_some h; rw [yc s hy] at this; cases this
-              simp [this]
+              simp [hit,this]
           have hd : pairsNamed pos slot credit F0 = d := ok0.1.1.1
           have hy : yh (M0,v) = y := ok0.1.1.2
           omega
@@ -179,7 +172,7 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
         rotate_left
         · have hc : credit s = false := Bool.eq_false_iff.mpr fun h => by rw [cl s h] at off; cases off
           have hy : young s = false := Bool.eq_false_iff.mpr fun h => by rw [yl s h] at off; cases off
-          simp [known',hc,hy]
+          simp [known',hashed,known,hit,hc,hy]
         simp only [enc,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at ok
         have codes : code M = code M0 := ok.2.trans ok0.2.symm
         have h1 : held M = held M0 := congrArg Prod.fst codes
@@ -216,19 +209,17 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
                   Nat.mod_eq_of_lt (bounded M0 mem0 sent σ B' hy hB')] at e
         simp only [agrees,List.all_eq_true]
         intro s _
-        by_cases hc : credit s = true
-        · have := List.all_eq_true.mp (known_agrees pos slot z credit M (F (M,v))) s (List.mem_finRange s)
-          rw [show place pos slot z M (F (M,v)) = place pos slot z M0 (F (M0,v)) from funext h3,run] at this
-          simp only [known',hc,↓reduceIte]
-          exact this
-        · cases hh : (decide (s ∈ opn) && young s && (dhit M0 F0 s).isSome)
-          · simp only [known',hc,hh,Bool.false_eq_true,↓reduceIte]
-          · simp only [Bool.and_eq_true,decide_eq_true_eq] at hh
-            obtain ⟨⟨mem,yy⟩,isS⟩ := hh
-            obtain ⟨k,hk⟩ := Option.isSome_iff_exists.mp isS
-            have hkM : dhit M F0 s = some k := by rw [← hk,← h4 s mem,run]
-            have := dhit_word hk hkM
-            simp [known',hc,mem,yy,isS,this]
+        have h := List.all_eq_true.mp (known_agrees pos slot z credit M (F (M,v))) s (List.mem_finRange s)
+        rw [show place pos slot z M (F (M,v)) = place pos slot z M0 (F (M0,v)) from funext h3,run] at h
+        cases hk : hashed s with
+        | some w => simp only [known',hk,Option.some_or]; rw [show known pos slot credit _ _ s = some w from hk] at h; exact h
+        | none =>
+          cases hh : hit s
+          · simp [known',hk,hh]
+          · obtain ⟨on,isS⟩ := Bool.and_eq_true _ _ ▸ hh
+            obtain ⟨k,at0⟩ := Option.isSome_iff_exists.mp isS
+            have atM : dhit M F0 s = some k := by rw [← at0,← h4 s (of_decide_eq_true (Bool.and_eq_true _ _ ▸ on).1),run]
+            simp [known',hk,hh,dhit_word at0 atM]
       have all := count_any (fun a M => (decide (pn (M,v) = d) && decide (yh (M,v) = y) && enc (M,v)) && code M == a)
         family one advs
       rw [len] at all
