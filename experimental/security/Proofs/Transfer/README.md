@@ -219,6 +219,34 @@ Can the prover obtain the ordinary product within the very budget that excludes 
 
 For $t=2^{13}, m=2^{18}, b=512, n=256$, the verifier uses fewer than one mask bit per 130,000 cells. The lower bound exceeds **95% of this entire cap** if at most $tm^2/2^{15}$ cells are wrong with probability above $2^{-64}$. Checking $2^{21}$ whole cells with replacement gives joint success at most $2^{-63}$ for 128 disjoint parities of $2tm^2$ uniform task bits each. The task fits alone. This uses the external input bound below. This still needs a large batch, and each sampled cell reveals $5n$ bits.
 
+### How small could this example be?
+
+**The cost of tightening the fraction.** Keep the two mask banks, $d=89\cdot64-1$ and tolerance $e\ge tm^2/32768$. Write $S=5ntm^2$ for the full table size in bits. To force a fraction $\beta$ of the honest cap with the inequality above, the available slack is $w=1-\beta-1/128$. [Lean gives a lower bound and explicit dimensions](../Examples/Transfer/RowScale.lean) for this particular proof.
+
+| Target $\beta$ | Lower bound on $S$ | Achieved $S$ | Matrices $t$ | Tags $b$ | Terms $n$ |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50% | $1.75\cdot10^{10}$ | $2.39\cdot10^{10}$ | 52,964 | 8 | 22 |
+| 75% | $3.07\cdot10^{12}$ | $3.44\cdot10^{12}$ | 41,315 | 22 | 71 |
+| 90% | $7.98\cdot10^{14}$ | $8.28\cdot10^{14}$ | 37,278 | 66 | 234 |
+| 95% | $4.93\cdot10^{16}$ | $5.02\cdot10^{16}$ | 35,732 | 151 | 540 |
+| 99% | $1.55\cdot10^{23}$ | $1.56\cdot10^{23}$ | 34,460 | 3,019 | 10,861 |
+
+The witnesses use $m=b^2$ and round the tolerance up. The 95% witness is within 1.6% of the floor. The table counts wire positions. An audit reads only a sample. The other matrix examples keep the original power-of-two dimensions.
+
+**Why a fifth power?** Divide the losses by $S$ and drop two positive costs. Restricting challenge bits, correcting the masks and finishing the dot products must together satisfy
+
+$$
+A+B+D\le w,\qquad A=\frac{8db}{tm},\quad B=\frac{4\beta b}{m},\quad D=\frac{24\beta}{5n}.
+$$
+
+Since $b^4\ge m^2$, multiplying gives $AB^3D\cdot S\ge 8d(4\beta)^3(24\beta)$. Apply AM–GM to $A,B/3,B/3,B/3,D$.
+
+$$
+S\ge \frac{5^5\cdot8d(4\beta)^3(24\beta)}{27w^5}.
+$$
+
+Tuning dimensions alone has little room left at 95%. Reducing the table substantially requires improving one of those costs, tightening the proof or changing the tolerance.
+
 ### When both tasks use exactly the same input
 
 What does the prover get beyond the ordinary product? Ask it to also return the unmasked **negated scalar products**, one for each term of each cell. A prover that implements the ordinary matrix product by the usual NANDs has these values available internally. They are not required by the definition of the matrix product.
