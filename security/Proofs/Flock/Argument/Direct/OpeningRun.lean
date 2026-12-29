@@ -1054,7 +1054,7 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
     hm.bind (by rw [hset]; exact Mirrors.pure _ _)
   exact hb.map
 
-/-- **Plain Flock's opening accepts on what the honest prover sent**, wherever its final check accepts at the state its
+/-- **Flock's opening accepts on what the honest prover sent**, wherever its final check accepts at the state its
 run reaches: `opening_mirror` from plain level 0's start, the statement, the cap, the first sample and the lane rounds. -/
 theorem plain_opening_mirror (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
     (T : F128) (cm : Commit) (g basis : Array F128) (basisAt : Array F256 → Nat → Array F256) {s s' : Sent}
