@@ -48,6 +48,7 @@ are answered by round `n` passes, at any coin plan reading the claim points, `β
   past both pair coins (`rhoSlot + 2`), past `β` (`betaSlot + 1`). `slots_le`: a rep's slots in order, inside the rep;
   `guardSlot_mono`: so the slots follow the session's order (`Session.pos`).
 * `rankOn_of`: the rank check over a set of claims, from full rank at points carrying their weights.
+* `tableGuard_any`: one table's check passes, at any table and coin reader, where the executable's does.
 * `famGuard_of`: the check at a seen slot passes (`RankBad`, `rhoIndependent`, `β.isZero` refused otherwise);
   `famPasses_of`: so does every check before it.
 -/
@@ -154,6 +155,48 @@ theorem rankOn_of {Wt Hi VL : Type} {z : ZkView.Sizes} (T : ZkView.Coined FlockL
   show T.eqw a.1 x * _ = _
   rw [hw a x]
 
+/-- **One table's check passes** where the coins it reads at each phase pass the executable's. -/
+theorem tableGuard_any (P : Composed.LigProver) {t : _root_.Flock.Stmt} {mPts : ℕ} (Tz : ZkSession.TabZK 𝔽 mPts)
+    (cz : Composed.CoinsZK (Composed.RestOf Tz t)) (f : ℕ → ℕ → ℕ → _root_.Flock.F128)
+    (hrho : ∀ r : Fin 2, cz.rest.rho r = fun i => f r.val (3 + i.val) 0)
+    (hts : ∀ r : Fin 2, cz.rest.ts r = fun i => f r.val (5 + (t.m - 6) + i.val) 0)
+    (hout : ∀ r : Fin 2, cz.rest.rOuter r = fun i => f r.val 1 i.val) (r : Fin 2) (p : Session.Phase)
+    (ho : p = .opening → FlockComplete.MaskRank.maskRankOk
+      ((if r.val = 1 then FlockComplete.MaskRank.claimPoints t.m t.c.kLog (f 0) else #[]) ++
+        FlockComplete.MaskRank.claimPoints t.m t.c.kLog (f r.val)) (Composed.maskWordsOf t) = true)
+    (hr : p = .restart → _root_.Flock.Zk.rhoIndependent (cz.rho r) = true)
+    (hi : p = .inner → (cz.beta r).isZero = false) :
+    famGuard (fun _ : Fin 1 => ((Composed.coinedOf P Tz t).T cz).tab)
+      (fun _ => ((Composed.coinedOf P Tz t).T cz).rep) 0 r p := by
+  cases p with
+  | opening =>
+    have hok := ho rfl
+    have hpts : ∀ k : Fin _root_.Flock.Zk.RANK_POINTS, Composed.pointsOf cz.rest k =
+        (FlockComplete.MaskRank.claimPoints t.m t.c.kLog (f 0) ++
+          FlockComplete.MaskRank.claimPoints t.m t.c.kLog (f 1))[k.val]! :=
+      fun k => pointsOf_reads cz.rest f hrho hts hout k
+    rcases Nat.lt_or_ge r.val 1 with hr | hr
+    · have hr' : r = 0 := Fin.ext (by omega)
+      subst hr'
+      simp only [Fin.val_zero, zero_ne_one, ↓reduceIte, Array.empty_append] at hok
+      refine rankOn_of ((Composed.coinedOf P Tz t).T cz) (k := 2)
+        (fun i => Composed.pointsOf cz.rest ⟨i.val, lt_of_lt_of_le i.isLt (by decide)⟩)
+        (Composed.coinedOf P Tz t).maskWords (fun a => ⟨a.1.val, ?_⟩)
+        (fun a b hab => Subtype.ext (Fin.ext (by have e := Fin.ext_iff.1 hab; exact e))) (fun _ _ => rfl)
+        (maskRankOk_compose rfl (fun i => ?_) hok)
+      · have h2 : (if a.1.val < 2 then (0 : Fin 2) else 1) ≤ 0 := a.2
+        by_contra hk
+        rw [ite_eq_right hk] at h2
+        exact absurd h2 (by decide)
+      · rw [hpts, getElem!_def, getElem!_def, Array.getElem?_append_left (lt_of_lt_of_eq i.isLt rfl)]
+    · have hr' : r = 1 := Fin.ext (by omega)
+      subst hr'
+      simp only [Fin.val_one, ↓reduceIte] at hok
+      exact rankOn_of ((Composed.coinedOf P Tz t).T cz) ((Composed.coinedOf P Tz t).points cz)
+        (Composed.coinedOf P Tz t).maskWords (fun a => a.1) (fun a b hab => Subtype.ext hab) (fun _ _ => rfl)
+        (maskRankOk_compose rfl hpts hok)
+  | restart => exact Composed.wr_bijective ((Composed.coinedOf P Tz t).T cz) r _ rfl rfl (fun _ => rfl) (hr rfl)
+  | inner => exact Composed.fOf_ne_zero (hi rfl)
 section Guards
 
 variable {P : Composed.LigProver}
@@ -202,47 +245,16 @@ theorem famGuard_of (j : Fin (jOf x)) (r : Fin 2) (p : Session.Phase) (h : guard
       funext i
       unfold outerAt slotAt
       rw [outerSlot_eq hsx]
-    have hpts : ∀ k : Fin _root_.Flock.Zk.RANK_POINTS,
-        Composed.pointsOf ((cz x c j).rest : Composed.RestOf (zkTab x j).table (stAt x j)) k =
-          (ptsOpen c (stAt x j) (2 * j.val) ++ ptsOpen c (stAt x j) (2 * j.val + 1))[k.val]! :=
-      fun k => pointsOf_reads _ (fun r n e => slotAt c (repBase x (2 * j.val + r) + n) e)
-        (fun r => (hp x c j r).1) (fun r => (hp x c j r).2.1) hout k
-    rcases Nat.lt_or_ge r.val 1 with hr | hr
-    · have hr' : r = 0 := Fin.ext (by omega)
-      subst hr'
-      simp only [Fin.val_zero, Nat.add_zero, zero_ne_one, ↓reduceIte, Array.empty_append] at hok
-      refine rankOn_of _ (k := 2) (fun i => Composed.pointsOf ((cz x c j).rest :
-          Composed.RestOf (zkTab x j).table (stAt x j)) ⟨i.val, lt_of_lt_of_le i.isLt (by decide)⟩)
-        (tabC P x j).maskWords (fun a => ⟨a.1.val, ?_⟩)
-        (fun a b hab => Subtype.ext (Fin.ext (by have e := Fin.ext_iff.1 hab; exact e))) (fun _ _ => rfl)
-        (maskRankOk_compose rfl (fun i => ?_) hok)
-      · have h2 : (if a.1.val < 2 then (0 : Fin 2) else 1) ≤ 0 := a.2
-        by_contra hk
-        rw [ite_eq_right hk] at h2
-        exact absurd h2 (by decide)
-      · rw [hpts, getElem!_def, getElem!_def,
-          Array.getElem?_append_left (lt_of_lt_of_eq i.isLt rfl)]
-    · have hr' : r = 1 := Fin.ext (by omega)
-      subst hr'
-      simp only [Fin.val_one, ↓reduceIte] at hok
-      exact rankOn_of _ ((tabC P x j).points (cz x c j)) (tabC P x j).maskWords (fun a => a.1)
-        (fun a b hab => Subtype.ext hab) (fun _ _ => rfl) (maskRankOk_compose rfl hpts hok)
+    exact tableGuard_any P (zkTab x j).table (cz x c j) (fun r n e => slotAt c (repBase x (2 * j.val + r) + n) e)
+      (fun r => (hp x c j r).1) (fun r => (hp x c j r).2.1) hout r .opening (fun _ => hok) (by simp) (by simp)
   | restart =>
     have hρ : _root_.Flock.Zk.rhoIndependent (rhoAt c j.val r.val) = true := by
       by_contra hb
       simp only [guardSlot] at h
       exact hn (.inr ⟨j.val, hj, r.val, r.isLt, .inr (.inl ⟨by omega, Bool.eq_false_iff.2 hb⟩)⟩)
-    have he : ∀ a : _root_.Flock.F128, ((tabC P x j).T (cz x c j)).embed (FlockSoundness.Refine.fOf a) =
-        FlockLevel3.GF256.of ⟨a, 0⟩ := fun _ => rfl
-    have h0 : ((tabC P x j).T (cz x c j)).ρ r 0 = FlockLevel3.GF256.of (rhoAt c j.val r.val).1 := by
-      show (if (0 : Fin 2) = 0 then FlockLevel3.GF256.of ((cz x c j).rho r).1
-        else FlockLevel3.GF256.of ((cz x c j).rho r).2) = _
-      rw [ite_eq_left (rfl : (0 : Fin 2) = 0), (hc x c j r).2]
-    have h1 : ((tabC P x j).T (cz x c j)).ρ r 1 = FlockLevel3.GF256.of (rhoAt c j.val r.val).2 := by
-      show (if (1 : Fin 2) = 0 then FlockLevel3.GF256.of ((cz x c j).rho r).1
-        else FlockLevel3.GF256.of ((cz x c j).rho r).2) = _
-      rw [ite_eq_right (by decide : ¬ (1 : Fin 2) = 0), (hc x c j r).2]
-    exact Composed.wr_bijective ((tabC P x j).T (cz x c j)) r (rhoAt c j.val r.val) h0 h1 he hρ
+    refine Composed.wr_bijective ((tabC P x j).T (cz x c j)) r _ rfl rfl (fun _ => rfl) ?_
+    rw [(hc x c j r).2]
+    exact hρ
   | inner =>
     have hb : (betaAt c j.val r.val).isZero = false := by
       by_contra hb
