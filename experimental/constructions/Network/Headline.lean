@@ -12,12 +12,12 @@ open Verity
 variable {S : Scheme} {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {pl : Placement C L}
 
 /-- **Trust in the attester's device**: the rows it signs are the rows it saw. -/
-def Device.Honest (D : Device S) : Prop :=
+def Attester.Honest (D : Attester S) : Prop :=
   ∀ key st wiring rows, .rows st wiring rows ∈ D.issued key → rows = D.seen st
 
 /-- **Hardware, what the device observes**: at an ingress stamp, row j of the T it saw is the bits
     the link a → b delivered at the tick the clock gives that row, in order. -/
-def Device.Observes (D : Device S) (q : Pebbling pl) (τ : C.Trace) (a b : L) (tick : Stamp S.Word → Nat → Nat)
+def Attester.Observes (D : Attester S) (q : Pebbling pl) (τ : C.Trace) (a b : L) (tick : Stamp S.Word → Nat → Nat)
     (T : Nat) : Prop :=
   ∀ st, st.end = .ingress → ∀ j, j < T → (D.seen st)[j]? = some ((q.link a b (tick st j)).map fun d => τ d.gate)
 
@@ -34,7 +34,7 @@ variable {devices : L → Prop} {space : L → Nat} {rate : L → L → Nat} {a 
     names the root the report signs under the window's domain, and it is the commitment of the rows the
     device saw, whose row j is the bits that entered the devices at its tick; or the report's ingress
     rows give a break. ONE execution, error 0. -/
-theorem ingress (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
+theorem ingress (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
@@ -58,7 +58,7 @@ theorem ingress (D : Device S) {p : Params S} {d : Declaration S} {r : List (Pha
     hypotheses, in each window: any rows that open the ingress root the report signs are, row by row,
     the bits that entered the devices, or they and the rows the device saw are a collision of the
     commitment; or the report's ingress rows give a break. ONE execution, error 0. -/
-theorem payload (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
+theorem headline (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {x : Answers S}
     (ok : accepts p d r x = true) (honest : D.Honest) {q : Pebbling pl} {τ : C.Trace}
     {tick : Stamp S.Word → Nat → Nat} {T : Nat} (observes : D.Observes q τ a b tick T)
     (fits : q.Fits space rate) (cut : Mediated devices rate a b) {i : Nat} (lt : i < p.windows) :
@@ -75,7 +75,7 @@ theorem payload (D : Device S) {p : Params S} {d : Declaration S} {r : List (Pha
 /-- **Two accepted periods with one ingress root in a window** received the same bits there at every tick;
     or one of the two reports gives a break, or the rows the two devices saw are a collision. A PAIR of
     executions, error 0. -/
-theorem payloads (D D' : Device S) {p : Params S} {d d' : Declaration S} {r r' : List (Phase S)} {x x' : Answers S}
+theorem payloads (D D' : Attester S) {p : Params S} {d d' : Declaration S} {r r' : List (Phase S)} {x x' : Answers S}
     (ok : accepts p d r x = true) (ok' : accepts p d' r' x' = true) (honest : D.Honest) (honest' : D'.Honest)
     {q q' : Pebbling pl} {τ τ' : C.Trace} {tick : Stamp S.Word → Nat → Nat} {T : Nat}
     (observes : D.Observes q τ a b tick T) (observes' : D'.Observes q' τ' a b tick T)
@@ -87,7 +87,7 @@ theorem payloads (D D' : Device S) {p : Params S} {d d' : Declaration S} {r r' :
         ∀ j, j < T → (q.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ =
           (q'.incoming devices (tick (e.stamp .ingress (p.first + i)) j)).map τ') := by
   obtain ⟨e, _, ρ, he, -, hρ, res⟩ := ingress D ok honest observes fits cut lt
-  obtain ⟨e', ρ', he', hρ', res'⟩ := payload D' ok' honest' observes' fits' cut lt
+  obtain ⟨e', ρ', he', hρ', res'⟩ := headline D' ok' honest' observes' fits' cut lt
   obtain rfl : e = e' := Option.some.inj (he.symm.trans he')
   have root : ρ.root = ρ'.root := by simpa [hρ, hρ'] using same
   refine ⟨e, ρ, ρ', he, hρ, hρ', ?_⟩

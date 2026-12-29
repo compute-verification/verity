@@ -25,12 +25,14 @@ Still the prover's choice:
   a complete state, and the declaration cites only what that state registers. Error 0.
 * `fold_concat`. ONE log, no assumption: it folds exactly when each entry names the head of those
   before it and its rule admits it after them.
-* `head_binds`, the headline. ONE pair of logs that fold to one head. Break returned: two different
-  texts they hash with one digest (`Collides`). Otherwise they are one log. Error 0. It uses
+* `head_binds`, the headline. ONE pair of logs that fold to one head. Break returned: the finder `collision`
+  (`Common.HashCollision`) returns two different texts they hash with one digest. Otherwise they are one log. Error 0. It uses
   `Scheme`'s two laws: an entry's text determines it, and none is the genesis's.
 * `registeredAtSetup_of_message`, `registeredAtSetup`. A family of runs. The first gives Core's
   `Security.RegisteredAtSetup` with the log's message as setup; the second with its head as setup,
-  where runs that share a head have no such break. `Prop` still to be proved, for both: `reads`, that
+  where the finder returns no break between runs that share a head (`clean`). No COUNT here:
+  how often `collision` succeeds is bounded nowhere in this library; the deployed hash's is
+  `Proofs.Constructions.Finder`'s `F.Pr H`. `Prop` still to be proved, for both: `reads`, that
   each run's registered gates hold their entries (Core's `Security.Registered`).
 
 Not established:
@@ -44,7 +46,7 @@ hypothesis: `reads`, which is also the policy check's `pinned`. Core also lacks 
 `Rounds.period` hands each child the declaration alone, and this graph has two inputs.
 
 The deployed check (`security/Proofs/Constructions/Registration/Refines.lean`):
-* `refines_iff`. It accepts a log exactly when `accepts` does at the deployed primitives (`deployed`),
+* `refines_iff`. It accepts a log exactly when `folded` does at the deployed primitives (`deployed`),
   with the same state and head. It reads the log alone: `cited` has no deployed counterpart.
 * No deployed list runs it today: only tests call its executable.
 

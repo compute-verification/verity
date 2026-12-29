@@ -10,100 +10,10 @@ import security.Proofs.Finite
     before which coin. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
-
-/-- The replies a log records, in order. -/
-def said (h : Log) : List (Option Message) := h.filterMap fun
-  | .turn _ _ _ y => some y
-  | .choice .. => none
-
-/-- One turn of a chain against a strategy: the action reads the graph's input and every reply so far. -/
-def turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h : Log) (a : ∀ n, Action I n) : Log :=
-  ((σ.record p input (a (h.length + 1)) ((some [] :: said h).mapM id)).run h).2
-
-private def snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) : Fin (k+2) → Option Message :=
-  fun j => if h : j.val < k+1 then x ⟨j.val,h⟩ else y
-
-private theorem ofFn_snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) :
-    List.ofFn (snoc x y) = List.ofFn x ++ [y] := by
-  rw [List.ofFn_succ_last]
-  congr 1
-  · congr 1; funext i; simp [snoc]
-  · simp [snoc]
-
-private theorem play_chain (σ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (acts : List (∀ n, Action I n)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
-    k = h.length → List.ofFn x = some [] :: said h →
-    ((σ.play p input (chain k acts) x).run h).2 = acts.foldl (turn σ p input) h ∧
-    ((σ.play p input (chain k acts) x).run h).1 () =
-      ((some [] :: said (acts.foldl (turn σ p input) h))[h.length + acts.length]?).join := by
-  induction acts with
-  | nil =>
-    intro k h x hk inv
-    subst hk
-    refine ⟨rfl,?_⟩
-    simp only [List.foldl_nil,List.length_nil,Nat.add_zero]
-    rw [← inv]
-    show x (Fin.last _) = ((List.ofFn x)[h.length]?).join
-    rw [List.getElem?_ofFn]
-    simp [Fin.last]
-  | cons a as ih =>
-    intro k h x hk inv
-    subst hk
-    have args : (fun i => x ((Vector.ofFn id).get i)) = x := by funext i; simp [Vector.get]; rfl
-    have step : ((σ.play p input (chain h.length (a :: as)) x).run h) =
-        ((σ.play p input (chain (h.length + 1) as)
-          (snoc x ((σ.record p input (a (h.length + 1)) ((some [] :: said h).mapM id)).run h).1)).run
-            (turn σ p input h a)) := by
-      simp only [Strategy.play,interactFlow,chain,Dataflow.step,Dataflow.foldM,Dataflow.foldM_rewire]
-      rw [show (x ∘ (Vector.ofFn id).get) = x from args]
-      have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (h.length + 1 + 1) =>
-          if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y := by
-        intro y; funext j
-        simp only [snoc,Function.comp]
-        split <;> rfl
-      simp only [turn,inv,StateT.run_bind,env]
-      rfl
-    have len : (turn σ p input h a).length = h.length + 1 := by simp [turn,Strategy.record,StateT.run]
-    have next := ih (h.length + 1) (turn σ p input h a)
-      (snoc x ((σ.record p input (a (h.length + 1)) ((some [] :: said h).mapM id)).run h).1) len.symm (by
-      rw [ofFn_snoc,inv]
-      simp [turn,Strategy.record,StateT.run,said,List.filterMap_append])
-    rw [step]
-    refine ⟨next.1,?_⟩
-    rw [next.2,len]
-    simp [List.foldl_cons,Nat.add_assoc,Nat.add_comm 1]
-
-/-- **The run of a chain is its turns one after another.** Each turn's action reads the graph's input
-    and every earlier reply; the result is the last reply. For any strategy and any coins. -/
-theorem play_eq_turns (σ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (acts : List (∀ n, Action I n)) :
-    ((σ.play p input (chain 0 acts) (fun _ => some [])).run []).2 = acts.foldl (turn σ p input) [] ∧
-    ((σ.play p input (chain 0 acts) (fun _ => some [])).run []).1 () =
-      ((some [] :: said (acts.foldl (turn σ p input) []))[acts.length]?).join := by
-  simpa using play_chain σ p input acts 0 [] (fun _ => some []) rfl (by simp [said])
-
-theorem record_fst (σ : Strategy) (p : Party) (input : Nat → Provider I Id) {n : Nat} (op : Action I n)
-    (args : Option (List Message)) (h : Log) : (σ.record p input op args h).1 = args.bind fun xs =>
-      if op.party == p then σ (delivered p h ++ [xs]) else op.respond (input (nextTurn h op.party)) xs := rfl
-
-/-- The reply of a turn. -/
-def reply (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h : Log) (a : ∀ n, Action I n) :
-    Option Message := ((σ.record p input (a (h.length + 1)) ((some [] :: said h).mapM id)).run h).1
-
-theorem said_turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h : Log) (a : ∀ n, Action I n) :
-    said (turn σ p input h a) = said h ++ [reply σ p input h a] := by
-  simp [turn,reply,Strategy.record,StateT.run,said,List.filterMap_append]
-
-theorem length_said_turns (σ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (acts : List (∀ n, Action I n)) : ∀ h : Log,
-    (said (acts.foldl (turn σ p input) h)).length = (said h).length + acts.length := by
-  induction acts with
-  | nil => intro h; rfl
-  | cons a as ih => intro h; rw [List.foldl_cons,ih,said_turn]; simp; omega
 
 /-- The protocol's turns before the verdict, for a sequence of senders. -/
 def moves (S : Scheme) (events : List Event) (senders : List Bool) : List (∀ n, Action Ask n) :=
@@ -112,51 +22,21 @@ def moves (S : Scheme) (events : List Event) (senders : List Bool) : List (∀ n
 
 /-- The log of a strategy's run after its first m messages. -/
 def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
-  (moves S events ((turns events).take m)).foldl (turn σ "prover" (coins ω)) []
+  (moves S events ((turns events).take m)).foldl (turn σ "prover" (coins ω) []) []
 
 /-- The messages of a strategy's run, before the verdict. -/
 def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (logAt S events σ ω (turns events).length)
 
-/-- A chain of turns closed by a test of the verifier: if its run gives the verdict accept, the turns'
-    messages pass the test. For any strategy and any coins. -/
-theorem chain_accepted (σ : Strategy) (ω : Nat → Nat) (acts : List (∀ n, Action Ask n)) (check : List Message → Bool)
-    (ok : ((σ.play "prover" (coins ω) (chain 0 (acts ++ [fun _ => .test "verifier" fun xs => check xs.tail]))
-      (fun _ => some [])).run []).1 () = some [true]) :
-    ∃ ms, (said (acts.foldl (turn σ "prover" (coins ω)) [])).mapM id = some ms ∧ check ms = true := by
-  have run := (play_eq_turns σ "prover" (coins ω) (acts ++ [fun _ => .test "verifier" fun xs => check xs.tail])).2
-  rw [run,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn] at ok
-  have len := length_said_turns σ "prover" (coins ω) acts []
-  have at_ : (some [] :: (said (acts.foldl (turn σ "prover" (coins ω)) []) ++
-      [reply σ "prover" (coins ω) (acts.foldl (turn σ "prover" (coins ω)) [])
-        fun _ => .test "verifier" fun xs => check xs.tail]))[
-      (acts ++ [fun _ => Action.test (I := Ask) "verifier" fun xs => check xs.tail]).length]? =
-      some (reply σ "prover" (coins ω) (acts.foldl (turn σ "prover" (coins ω)) [])
-        fun _ => .test "verifier" fun xs => check xs.tail) := by
-    have len' : (said (acts.foldl (turn σ "prover" (coins ω)) [])).length = acts.length := by simpa [said] using len
-    rw [List.length_append,List.length_singleton,List.getElem?_cons_succ,
-      List.getElem?_append_right (by rw [len']; exact Nat.le_refl _),len',Nat.sub_self]
-    rfl
-  rw [at_] at ok
-  simp only [Option.join_some,reply] at ok
-  generalize acts.foldl (turn σ "prover" (coins ω)) [] = L at ok ⊢
-  cases all : (said L).mapM id with
-  | none => simp [StateT.run,all,record_fst] at ok
-  | some ms =>
-    refine ⟨ms,rfl,?_⟩
-    simp [StateT.run,all,record_fst,Action.test,Action.respond,PrivateInput.respond] at ok
-    change some [check ms] = some [true] at ok
-    simpa using ok
-
 /-- **An accepted run's messages pass the verifier's check.** ONE execution, any strategy; no
     assumption. -/
 theorem accepted (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S events σ ω = some [true]) :
-    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (decs (widths S.widths events) ms) = true := by
-  unfold transcript logAt
-  rw [List.take_length]
-  exact chain_accepted σ ω (moves S events (turns events))
-    (fun ms => accepts S events (decs (widths S.widths events) ms)) ok
+    ∃ ms, (transcript S events σ ω).mapM id = some ms ∧ accepts S events (decs (widthAt (widths S.widths events)) ms) = true := by
+  obtain ⟨ms,all,pass⟩ := chain_accepted (by decide) (moves S events (turns events)) _ ok
+  refine ⟨ms,?_,pass⟩
+  rw [transcript,logAt,List.take_length,all]
+  exact mapM_map_some ms
 
 /-- An accepted check parsed the messages into a view and passed the openings of its sampled reads. -/
 theorem accepts_opened (S : Scheme) (events : List Event) (ms : List (List Nat))
@@ -207,67 +87,38 @@ theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (
 
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 
-theorem turn_eq (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h : Log) (a : ∀ n, Action I n) :
-    turn σ p input h a = h ++ [.turn (nextTurn h (a (h.length + 1)).party) (a (h.length + 1)).party
-      ((some [] :: said h).mapM id) (reply σ p input h a)] := rfl
-
-private theorem nextTurn_le (h : Log) (e : Delivery) (q : Party) : nextTurn (h ++ [e]) q ≤ nextTurn h q + 1 := by
-  unfold nextTurn
-  rw [List.countP_append]
-  exact Nat.add_le_add_left List.countP_le_length _
-
-private theorem nextTurn_other (h : Log) (i : Nat) (r q : Party) (args : Option (List Message))
-    (y : Option Message) (ne : r ≠ q) : nextTurn (h ++ [.turn i r args y]) q = nextTurn h q := by
-  cases args <;> simp [nextTurn,List.countP_append,ne]
-
-private theorem turns_fixed (S : Scheme) (events : List Event) (σ : Strategy) (u w : Nat → Nat) :
-    ∀ (bs : List Bool) (h : Log), (∀ i, i < nextTurn h "verifier" + bs.count false → u i = w i) →
-      (moves S events bs).foldl (turn σ "prover" (coins u)) h =
-        (moves S events bs).foldl (turn σ "prover" (coins w)) h := by
-  intro bs
-  induction bs with
-  | nil => intro _ _; rfl
-  | cons b bs ih =>
-    intro h same
-    simp only [moves,List.map_cons,List.foldl_cons]
-    cases b <;> simp only [↓reduceIte,Bool.false_eq_true]
-    case true =>
-      have e : turn σ "prover" (coins u) h (proverTurn S events "prover") =
-          turn σ "prover" (coins w) h (proverTurn S events "prover") := by
-        simp [turn_eq,reply,StateT.run,record_fst,proverTurn]
-      rw [e]
-      apply ih
-      intro i lt
-      apply same
-      rw [turn_eq,nextTurn_other h _ (proverTurn S events "prover" (h.length + 1)).party "verifier" _ _
-        (show "prover" ≠ "verifier" by decide)] at lt
-      simpa using lt
-    case false =>
-      have e : turn σ "prover" (coins u) h (coinTurn (widths S.widths events) "verifier") =
-          turn σ "prover" (coins w) h (coinTurn (widths S.widths events) "verifier") := by
-        have := same (nextTurn h "verifier") (by simp)
-        simp [turn_eq,reply,StateT.run,record_fst,coinTurn,Action.respond,PrivateInput.respond,coins,this]
-      rw [e]
-      apply ih
-      intro i lt
-      apply same
-      rw [turn_eq] at lt
-      have := nextTurn_le h (.turn (nextTurn h (coinTurn (widths S.widths events) "verifier" (h.length + 1)).party)
-        (coinTurn (widths S.widths events) "verifier" (h.length + 1)).party ((some [] :: said h).mapM id)
-        (reply σ "prover" (coins w) h (coinTurn (widths S.widths events) "verifier"))) "verifier"
-      simp only [List.count_cons_self]
-      omega
+/-- The verifier has at most one turn for each coin among the senders. -/
+private theorem nextTurn_moves (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : ∀ (bs : List Bool) (h : Log),
+    nextTurn ((moves S events bs).foldl (turn σ "prover" (coins ω) []) h) "verifier" ≤ nextTurn h "verifier" + bs.count false
+  | [], _ => Nat.le_refl _
+  | b :: bs, h => by
+    refine Nat.le_trans (nextTurn_moves S events σ ω bs _) ?_
+    rw [turn_eq]
+    cases b <;> cases (some [] :: said h).mapM id <;>
+      simp [nextTurn,List.countP_append,proverTurn,coinTurn] <;> omega
 
 /-- **The first m messages are fixed by the coins of the verifier's turns among them.** Over the
     executions of one strategy as the coins vary; derived from the run of the graph; no assumption. -/
-theorem fixed_before (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
+theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
     (le : ((turns events).take m).count false ≤ N) :
     (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => logAt S events σ ω m) := by
   intro u w same
-  apply turns_fixed
-  intro i lt
-  simp [nextTurn] at lt
-  exact congrFun same ⟨i,by omega⟩
+  refine turns_fixed _ fun pre a ⟨rest,sub⟩ other xs => ?_
+  obtain ⟨bs,_,split,first,_⟩ := List.map_eq_append_iff.mp sub.symm
+  obtain ⟨before,_,rfl,rfl,one⟩ := List.map_eq_append_iff.mp first
+  obtain ⟨b,rfl,rfl⟩ := List.map_eq_singleton_iff.mp one
+  cases b with
+  | true => exact absurd rfl other
+  | false =>
+    have few := nextTurn_moves S events σ u before []
+    have lt : nextTurn ((moves S events before).foldl (turn σ "prover" (coins u) []) []) "verifier" < N := by
+      rw [split] at le
+      simp only [List.count_append,List.count_cons_self] at le
+      simp only [nextTurn,List.countP_nil,Nat.zero_add] at few ⊢
+      omega
+    have := congrFun same ⟨_,lt⟩
+    simp only [moves] at this
+    simp [coinTurn,Action.respond,PrivateInput.respond,coins,this]
 
 /-- The messages before event a. -/
 def before (events : List Event) (a : Nat) : List Bool := (events.take a).flatMap Event.turns
@@ -282,7 +133,7 @@ theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : S
     (lt : a < b) (wr : events[a]? = some (.write x)) :
     (fun (ω : Nat → Nat) (i : Fin ((before events b).count false)) => ω i) ⟶[∞,0]
       (fun ω => logAt S events σ ω ((before events a).length + 1)) := by
-  apply fixed_before
+  apply messages_fixed
   obtain ⟨ha,hx⟩ := List.getElem?_eq_some_iff.mp wr
   have split : events = events.take a ++ .write x :: events.drop (a+1) := by
     rw [← hx,← List.drop_eq_getElem_cons ha,List.take_append_drop]
@@ -318,7 +169,7 @@ theorem credited_commitment_before_key (S : Scheme) (es : Timed) (sorted : es.Pa
 /-! A read alone. -/
 
 /-- **A digest fixed before the read's seed passes for few seeds.** Everything else in a read's
-    relation is fixed before its seed (`fixed_before`), so for a digest that is too, the relation holds
+    relation is fixed before its seed (`messages_fixed`), so for a digest that is too, the relation holds
     for at most c of the seeds, where c bounds how many seeds H sends to one digest for one encoding. A
     count over executions that differ in the read's seed: probability at most c over the number of
     seeds. The bound c is a property of H; for H an idealized random function with d-bit digests it is

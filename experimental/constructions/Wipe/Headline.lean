@@ -1,5 +1,5 @@
 import constructions.Wipe.Complete
-import constructions.Wipe.Erasure
+import constructions.Wipe.Count
 
 /-! The headline: over runs of Core's graph, the share in which the wipe is accepted and the server
     recovers a prior content of at least as many bits as that run's accept publishes. A COUNT. -/
@@ -7,7 +7,7 @@ set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution
 
-variable {Z K : Type} (V : Server Z K)
+variable {Z K : Type} (V : Device Z K)
 
 /-- The reads that all land among g of N labels, g the labels a ratio r leaves out, are a share at
     most 2^-129 of the reads, when the ratio samples. -/
@@ -45,14 +45,14 @@ theorem published_certified {P : Params} {e : Option Nat} {f : Nat} (h : publish
 
 /-- **The hardware bound**: the states the server can be in when the fill ends, having sent out e bits,
     are at most 2^(declared memory + e). -/
-def Server.Fits (P : Params) : Prop :=
+def Device.Fits (P : Params) : Prop :=
   ∃ kept : Nat → List K, (∀ z L, V.fill z L ∈ kept (V.sent (V.fill z L))) ∧
     ∀ e, (kept e).length ≤ 2^(memoryBits P + e)
 
 /-- **The wipe fails**, on a prior content z that is one of `size`, a table of labels and k reads: every
     read is answered with its label and z is recovered, and an accept with the server's own count of the
     bits it sent out certifies at most log2 `size` bits. It is a test: run the server once and compare. -/
-def Server.Survives (P : Params) (size : Nat) (z : Z) (L : List Message) (c : List Nat) : Prop :=
+def Device.Survives (P : Params) (size : Nat) (z : Z) (L : List Message) (c : List Nat) : Prop :=
   (∃ f, published P (some (V.sent (V.fill z L))) = ⟨true, f⟩ ∧ 2^f ≤ size) ∧ V.Accepted z L c ∧ V.Keeps z L c
 
 /-- The states of a server that has sent out at most E bits. -/
@@ -250,10 +250,10 @@ theorem share_le {A : Type} (xs : List A) (E : A → Prop) (n : Nat) (pos : 0 < 
 /-- **The count each run reads is the device's.** ONE execution, any prover: in an accepted counted run the
     count the verifier's check reads is the one the network attester reported, when it is below 2^64. It
     reaches the check on the network attester's own message, which no turn of the prover's touches. -/
-theorem reported_count (σ : Strategy) (S : Scheme) (P : Params) (d : Device) (session : Message)
+theorem reported_count (σ : Strategy) (S : Scheme) (P : Params) (d : Attesters) (session : Message)
     (ok : verdict S P σ PROVER d session = some [true]) (counted : P.counted = true) (small : d.egress < 2^64) :
     reported σ S P d session = some d.egress := by
-  obtain ⟨xs,reads,-⟩ := accepted_checked _ _ _ _ _ ok
+  obtain ⟨xs,reads,-⟩ := accepted _ _ _ _ _ ok
   rw [reported,reads,Option.bind_some]
   unfold verdictReads at reads
   have eq := mapM_some _ _ reads
@@ -273,13 +273,13 @@ theorem reported_count (σ : Strategy) (S : Scheme) (P : Params) (d : Device) (s
   simp [egress,take_word,unword_word 64 _ small]
 
 /-- The devices of one run: the memory attester's secret and coins as drawn, the rest as given. -/
-def Device.drawn (d : Device) (secret coins : Message) : Device := {d with secret := secret, coins := coins}
+def Attesters.drawn (d : Attesters) (secret coins : Message) : Attesters := {d with secret := secret, coins := coins}
 
 /-- **A wipe is accepted and yet the prior content is kept**, in the run of Core's graph with the devices
     d against the server with prior content z, one of `size`: the run is accepted; with the count its
     verifier read (`reported`), the accept publishes a certified bound of at most log2 `size` bits; the
     prover relayed no forgery in it; and after its reads the server recovers z. -/
-def Server.Kept (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : Z) (d : Device) : Prop :=
+def Device.Kept (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : Z) (d : Attesters) : Prop :=
   let σ := V.strategy P z
   verdict S P σ PROVER d session = some [true] ∧
     (∃ f, published P (reported σ S P d session) = ⟨true, f⟩ ∧ 2^f ≤ size) ∧
@@ -292,8 +292,8 @@ def Server.Kept (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : 
     prior content is recovered, with no forgery (`Kept`), are a share at most 2^-128 + ε_labels + ε_reads.
     `count` is the trust in the network attester's device: in each run it reports at least the bits the
     server had sent out when the fill ended, below 2^64. -/
-theorem erasure (S : Scheme) (P : Params) (session : Message) (zs : List Z) (unique : zs.Nodup)
-    (secrets coins : List Message) (shaped : S.Shaped P secrets coins) (d : (Z × Message) × Message → Device)
+theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (unique : zs.Nodup)
+    (secrets coins : List Message) (shaped : S.Shaped P secrets coins) (d : (Z × Message) × Message → Attesters)
     (fits : V.Fits P)
     (count : ∀ w ∈ product (product zs secrets) coins,
       V.sent (V.fill w.1.1 (S.table P w.1.2)) ≤ (d w).egress ∧ (d w).egress < 2^64)

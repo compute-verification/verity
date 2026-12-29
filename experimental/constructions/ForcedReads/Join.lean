@@ -6,7 +6,7 @@ import constructions.ForcedReads.Script
     throughout. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds Rounds.Execution Verity.PoUS
 
 
@@ -77,7 +77,7 @@ def schemeRun (W : Widths) : Scheme where
       encode_decode := fun σ E => by split <;> simp [swap_swap] }
   hash s w := if h : s < Z ∧ w < Q then (hashRun M H0 passes sts slots (⟨s,h.1⟩,⟨w,h.2⟩)).val else 0
   commit := cut C commit
-  sample := uniform samples
+  sample := fun coin n => baseDigits n samples coin
   widths := W
 
 /-- **The strategy the devices induce** on an execution, ONE strategy for the run of the passes: at a
@@ -140,7 +140,7 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st)
     (distinct : Function.Injective st.z) (fresh : ∀ q st', q < p → sts[q]? = some st' → ∀ i j, st'.z j ≠ st.z i)
     (free : opensCollision M H0 commit passes sts C O slots p st = false)
-    (i : Fin R) (mem : i.val ∈ uniform samples st.coin R) :
+    (i : Fin R) (mem : i.val ∈ baseDigits R samples st.coin) :
     st.dev.right st.z H0 (upTo passes p) slots (M,st.v) i = true := by
   have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
   have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots

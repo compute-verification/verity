@@ -5,7 +5,7 @@ import constructions.ForcedReads.Seeds
     openings against the pass's reads. ONE execution throughout. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds Rounds.Execution Verity.PoUS
 
 /-! The keys in use and the write each key is a key of, over events in sequence. -/
@@ -194,20 +194,19 @@ theorem scripted_accepted (S : Scheme) (passes : List (List Event)) (answer : Li
     (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L)
     (ok : passVerdict S passes (scripted (passWidths S.widths passes) answer) ω = some [true]) :
     acceptsPasses S passes L {} = true := by
-  obtain ⟨ms,said,pass⟩ := chain_accepted (scripted (passWidths S.widths passes) answer) ω _
-    (fun ms => acceptsPasses S passes (decs (passWidths S.widths passes) ms) {}) ok
+  obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
+  change acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) ms) {} = true at pass
   have run := follows_said (passWidths S.widths passes)
-    (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPasses S plan (closed passes)
-      (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
+    (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
+      (decs (widthAt (passWidths S.widths passes)) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
     (fun _ => rfl) answer ω (passes.flatMap (wturns S.widths)) L [] [] rfl
     (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows
   have fits : Fits (passWidths S.widths passes) L := by
     simpa using follows.fits (wd := passWidths S.widths passes) (by simp [passWidths_wturns]) (fun i m h => by simp at h)
   rw [passTurns_wturns] at run
-  have said' : ((encs (passWidths S.widths passes) L).map some).mapM id = some ms := by
-    rw [← List.nil_append L,← run]; exact said
-  rw [mapM_some] at said'
-  rw [← Option.some.inj said',decs_encs fits] at pass
+  have same := congrArg (·.mapM id) (run.symm.trans said)
+  simp only [mapM_map_some,Option.some.injEq,List.nil_append] at same
+  rw [← same,decs_encs fits] at pass
   exact pass
 
 end Constructions.ForcedReads
