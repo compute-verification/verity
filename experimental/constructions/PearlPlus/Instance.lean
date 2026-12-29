@@ -4,6 +4,7 @@ import constructions.PearlPlus.Headline
     is wrong, over 64 sample sources at one first challenge. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus.Toy
+open Common
 
 /-- The sources on which a prover's run is accepted, of the first 64. -/
 def acceptedSources (σ : Rounds.Execution.Strategy) : Nat :=
