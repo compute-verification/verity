@@ -156,8 +156,7 @@ inductive Ask : Inputs where
 def Kind.action (S : Scheme) (p a : Party) : Kind → (n : Nat) → Action Ask n
   | .coin, n => ⟨a,.ask (.coin a (coinNo (n-1)) (widthAt S (n-1))),fun bits _ =>
       if bits.length = widthAt S (n-1) then some bits else none⟩
-  | .prover, _ => ⟨p,.ask (.program p),fun f xs =>
-      (f (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))⟩
+  | .prover, _ => ⟨p,.ask (.program p),inWords (widthAt S)⟩
   | .close, _ => ⟨a,.none,fun _ xs => some (enc S.width [S.close (decs (widthAt S) xs.tail)])⟩
 
 /-- The turns before the verdict. -/

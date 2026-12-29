@@ -13,7 +13,7 @@ its construction.
 - `Words.lean`: numbers as words on the wire (`word`, `enc`, `dec`) and what is read back (`dec_enc`); sampled
   items, each opened and checked (`eachOpened`, `eachOpened_checks`).
 - `Chain.lean`: turns one after another as a graph of Core's (`chain`, each turn reading every message;
-  `line`, each reading the wires it names), and its run against any prover: `play_chain`, `play_line`,
+  `line`, each reading the wires it names), the prover that computes on words (`answering`), and the run against any prover: `play_chain`, `play_line`,
   `chain_accepted`, `turns_fixed`.
 - `Count.lean`: sums and `hits` beyond Core's; every pair of two lists (Core's `product`), sequences (`vectors`, `seqs`), functions, and the
   digits of a number as a uniform sample (`baseDigits_uniform`).

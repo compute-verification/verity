@@ -47,6 +47,19 @@ def Turn.args (d : Message) (h : Log) (t : Turn I) : Option (List Message) :=
 
 variable (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message)
 
+/-- A turn's reply computed on words: the messages after the graph's input are read, message i at width i,
+    and `answer` of them is sent, at the width of the message it is. -/
+def inWords (width : Nat → Nat) (answer : List (List Nat) → Option (List Nat)) (xs : List Message) : Option Message :=
+  (answer (decs width xs.tail)).map (enc (width xs.tail.length))
+
+/-- The prover that computes each reply on the words of the messages so far. -/
+def answering (width : Nat → Nat) (answer : List (List Nat) → Option (List Nat)) : Strategy :=
+  .turns fun _ => inWords width answer
+
+theorem answering_last {width : Nat → Nat} {answer : List (List Nat) → Option (List Nat)} {d : List (List Message)}
+    {xs : List Message} (last : d.getLast? = some xs) : answering width answer d = inWords width answer xs := by
+  simp only [answering,Strategy.turns,last,Option.bind_some]
+
 /-- No party has a private input. -/
 def NoInput : Inputs := fun _ _ => Empty
 

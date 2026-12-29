@@ -352,23 +352,13 @@ theorem honest_accepted (S : Scheme) (passes : List (List Event)) (plan : Plan) 
     (sizes : Sizes S plan ω) (names : Names plan (closed passes) [] 0 = true) :
     passVerdict S passes (honestPasses S passes plan) ω = some [true] := by
   let wd := passWidths S.widths passes
-  let A : ∀ n, Action Ask n := fun n => ⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
-    (decs (widthAt wd) xs.tail) {}).map (encAt wd xs.tail)⟩
+  let A : ∀ n, Action Ask n := fun n => ⟨"prover",.ask (.plan "prover"),fun plan =>
+    inWords (widthAt wd) (honestPassesReply S plan (closed passes) · {})⟩
   let L := honestScript S plan ω (closed passes) {} 0
   have f := honest_follows S plan ω sizes (closed passes) (closed passes) [] {} 0 [] (fun _ => rfl) names
     (fun j m => by simp at m) (by simp) (by simp)
   rw [closed_turns] at f
-  have run := follows_said_by wd A (fun _ => rfl) (honestPasses S passes plan)
-    (fun ms => honestPassesReply S plan (closed passes) ms {}) ω
-    (fun d pre m fits e => by
-      change Fits (passWidths S.widths passes) pre at fits
-      simp only [honestPasses,List.getLast?_append,List.getLast?_singleton,Option.some_or,Option.bind_some,
-        List.tail_cons]
-      show Option.map (encAt (passWidths S.widths passes) (encs (passWidths S.widths passes) pre))
-          (honestPassesReply S plan (closed passes) (decs (widthAt (passWidths S.widths passes)) (encs (passWidths S.widths passes) pre)) {}) =
-        some (enc ((passWidths S.widths passes).getD pre.length 0) m)
-      rw [decs_encs fits,e]
-      simp [encAt,length_encs])
+  have run := follows_said_by wd A (fun _ => rfl) (honestPassesReply S plan (closed passes) · {}) ω
     (passes.flatMap (wturns S.widths)) L [] [] rfl (by simp [wd,passWidths_wturns]) rfl (fun i m h => by simp at h) f
   have fits : Fits wd L := by
     simpa using f.fits (wd := wd) (by simp [wd,passWidths_wturns]) (fun i m h => by simp at h)

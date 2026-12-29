@@ -105,7 +105,7 @@ theorem p6 : decs (widthAt scheme) [word 64 7,r,word 64 4660,word 65536 51966,o,
 theorem strategy_last (d : List (List Message)) (xs : List Message) (last : d.getLast? = some xs) {ws : List (List Nat)}
     (read : decs (widthAt scheme) xs.tail = ws) (w : widthAt scheme xs.tail.length = 64) :
     honest scheme session Toy.holder d = (honestReply scheme session Toy.holder ws).map (enc 64) := by
-  simp only [honest,last,Option.bind_some,read,w]
+  rw [honest,answering_last last,inWords,read,w]
 
 theorem run : verdict scheme session (honest scheme session Toy.holder) (coinsOf [7,4660,51966]) = some [true] := by
   have h1 : honest scheme session Toy.holder [[[],word 64 7]] = some r :=
