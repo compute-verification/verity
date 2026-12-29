@@ -82,6 +82,12 @@ theorem zeros (i j : Cell t m) (ne : i ≠ j) (a b : Slot n) :
   exact ⟨positions i a.1 ++ positions j b.1,by simp [positions],
     by simp [positions,bias,left,right],joint i j ne a b false false⟩
 
+theorem force_value (i : Cell t m) (a : Slot n) (b : Bool) (z : Tape t m n) :
+    ∃ w : Tape t m n, (∀ v, v ∉ positions i a.1 → z v = w v) ∧ table w (i,a) ≠ b := by
+  obtain ⟨x,hx⟩ := varying a.2
+  obtain ⟨p,hp⟩ := hx (!b)
+  exact ⟨_,rest z i a.1 x true (!p),by simp only [table]; rw [realize]; simp [hp]⟩
+
 theorem constant (i : Cell t m) (a : Slot n) (b : Bool) :
     LocalTest Prod.fst [i.1] 6 (fun z => table z (i,a) ≠ b) := by
   constructor
@@ -89,11 +95,7 @@ theorem constant (i : Cell t m) (a : Slot n) (b : Bool) :
     simp only [table]
     rw [inside (z := z) (w := w) i a (fun v hv => h v (by simp [hv]))]
     exact id
-  refine ⟨positions i a.1,by simp [positions],by simp [positions,bias,left,right],?_⟩
-  intro z
-  obtain ⟨x,hx⟩ := varying a.2
-  obtain ⟨p,hp⟩ := hx (!b)
-  exact ⟨_,rest z i a.1 x true (!p),by simp only [table]; rw [realize]; simp [hp]⟩
+  refine ⟨positions i a.1,by simp [positions],by simp [positions,bias,left,right],force_value i a b⟩
 
 theorem single (i : Cell t m) (a : Slot n) (v : Coin t m n) (f : Bool → Bool) :
     LocalTest Prod.fst [i.1,v.1] 6 (fun z => table z (i,a) ≠ f (z v)) := by

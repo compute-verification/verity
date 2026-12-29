@@ -167,6 +167,16 @@ This forces $5nM$ gates. With $s$ further gates, the private answer on every dra
 
 [At $n=128$](../Examples/Transfer/LongExample.lean), $t=2^{31}$ and $m=2^{18}$, the lower bound reaches 99.9973% of the cap if the error tolerance $e=tm^2/2^{24}$ holds often enough. Recovering 128 private bits costs at most 3.42% of the cap. For 128 independent parities each on $tm^2$ inputs, checking $2^{30}$ random cells with replacement gives joint success at most $2^{-63}$. Both tasks fit individually. This is a finite separation at a very large scale.
 
+### Including the cost of recovering the useful product
+
+Can the prover obtain the ordinary product within the very budget that excludes the private task? [Yes, with structured masks](../Examples/Transfer/RowExample.lean). Give each row and column a [distinct pair of labels](../Examples/Transfer/RowMasks.lean) from $\{1,\ldots,b\}^2$, with $m\le b^2$. For each side, draw two banks of $b$ independent uniform $n$-bit vectors per matrix. A row mask is the XOR of its two vectors, one per bank. Use separate banks for columns and retain the independent cell biases.
+
+1. **Why the transfer still applies.** [Each test](../Examples/Transfer/RowTests.lean) sees at most two rows and two columns. Two different labels differ on at least one bank. Vary that bank to steer the two operands independently. The other bank lets us test against a raw seed bit. Changing these bits can affect many other cells, which the test never reads.
+2. **Why recovery is cheap.** Write $A'=A+L$ and $B'=B+R$ over $\mathbb F_2$. Then $AB=A'B'+LB'+AR$. Each correction reuses two rectangular products of $b$ vectors with $m$ opposite operands. [The proof](../Examples/Transfer/RowCorrect.lean) handles the bias and all product negations, including for odd $n$.
+3. **What is counted.** The [joint circuit](../Examples/Transfer/RowCost.lean) uses at most $t(16mn+5nm^2+20bmn+20m^2)$ NANDs for the masked operands, checked values, four rectangular products and final XORs respectively. The verifier supplies $t(4bn+m^2)$ random input bits. Report pins are fixed before sampling. There is no cost here for a commitment, transmission or the verifier's work.
+
+For $t=2^{22}, m=2^{18}, b=512, n=128$, the lower bound exceeds **95% of this entire cap** if at most $tm^2/2^{15}$ cells are wrong with probability above $2^{-64}$. Checking $2^{21}$ whole cells with replacement gives joint success at most $2^{-63}$ for 128 disjoint parities of $tm^2$ uniform task bits each. The task fits alone. This uses the external input bound below. The very large batch size reflects the cost of discarding entire matrices.
+
 ### When external inputs suffice
 
 Fix one task input $x$ and vary only the challenges. Suppose $L$ report wires compute distinct functions even up to negation, and none is a function of a single primary input. For each function, find the first gate that supplies it in either polarity. Both its parents must vary. Otherwise it would be a constant or a negation of an earlier wire.

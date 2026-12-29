@@ -1,3 +1,4 @@
+import security.Proofs.Examples.Transfer.Wires
 import security.Proofs.Examples.Transfer.LongDot
 import security.Proofs.Examples.Transfer.EdgeProducts
 
@@ -29,24 +30,19 @@ private def buffer (k : Nat) (z : Tape t m n) : Work t m n → Bool :=
   Sum.elim z (Sum.elim (fun i => state z i k)
     (fun p => if p.2.1.val < k then table z p else z (bias p.1)))
 
-private theorem start : (@X (Coin t m n) h)
+theorem start : (@X (Coin t m n) h)
     ⟶[BitOp.eval,fun _ => True,4*width (Fin t × Operand m n)]
-      (fun w => buffer 0 (applyMask port w.1 w.2)) := by
+      (fun w => applyMask port w.1 w.2) := by
   let a (i : Fin t × Operand m n) : Ports (Coin t m n) h := .inl (port i)
   let b (i : Fin t × Operand m n) : Ports (Coin t m n) h := .inr (i.1,.inl i.2)
   let pick (v : Coin t m n) : ((Fin t × Operand m n) × Fin 4) ⊕ Ports (Coin t m n) h :=
     Sum.elim (fun u => .inl ((v.1,u),3)) (fun _ => .inr (.inr v)) v.2
-  let init : Work t m n → Coin t m n :=
-    Sum.elim id (Sum.elim bias (fun p => bias p.1))
-  obtain ⟨C,size,f,r,ok⟩ := select (xorLayer X a b) (pick ∘ init)
+  obtain ⟨C,size,f,r,ok⟩ := select (xorLayer X a b) pick
   refine ⟨C,size,f,r,?_⟩
   intro w _
   rw [ok w trivial]
   funext v
-  have eq (v : Coin t m n) : stages X a b w (pick v) = applyMask port w.1 w.2 v := by
-    rcases v with ⟨i,u|u⟩ <;> simp [pick,stages,a,b,X,xor_last,applyMask]
-  simp only [Function.comp_apply,eq]
-  rcases v with v|i|p <;> simp [init,buffer,state,sum]
+  rcases v with ⟨i,u|u⟩ <;> simp [pick,stages,a,b,X,xor_last,applyMask]
 
 private theorem step (k : Fin n) :
     (@buffer t m n k.val) ⟶[BitOp.eval,fun _ => True,5*width (Cell t m)] buffer (k.val+1) := by
@@ -76,16 +72,36 @@ private theorem step (k : Fin n) :
   have same : j.val < k.val+1 ↔ j.val < k.val := by omega
   simp [buffer,pick,eq,stages,appendNand,same]
 
-private theorem upto (k : Nat) (le : k ≤ n) : (@X (Coin t m n) h)
-    ⟶[BitOp.eval,fun _ => True,4*width (Fin t × Operand m n)+k*(5*width (Cell t m))]
-      (fun w => buffer k (applyMask port w.1 w.2)) := by
-  induction k with
-  | zero => simpa using start port
-  | succ k ih =>
-    rw [Nat.succ_mul k,← Nat.add_assoc]
-    obtain ⟨C,size,f,r,ok⟩ := step (t := t) (m := m) (n := n) ⟨k,le⟩
-    apply Complexity.compose_direct BitOp.eval _ (ih (by omega))
-    exact ⟨C,size,f,r,fun w _ => ok (applyMask port w.1 w.2) trivial⟩
+/-- From the effective operands, compute the checked table and the
+    final accumulators together. All uses share the same NANDs. -/
+theorem evaluate {W : Type} (z : W → Tape t m n) :
+    z ⟶[BitOp.eval,fun _ => True,n*(5*width (Cell t m))]
+      Complexity.joint (table ∘ z) (fun w i => state (z w) i n) := by
+  have upto (k : Nat) (le : k ≤ n) :
+      z ⟶[BitOp.eval,fun _ => True,k*(5*width (Cell t m))] (fun w => buffer k (z w)) := by
+    induction k with
+    | zero =>
+      let init : Work t m n → Coin t m n :=
+        Sum.elim id (Sum.elim bias (fun p => bias p.1))
+      rw [Nat.zero_mul]
+      obtain ⟨C,size,f,r,ok⟩ := FullHash.wires z init
+      refine ⟨C,size,f,r,?_⟩
+      intro w _
+      rw [ok w trivial]
+      funext p
+      rcases p with v|i|p <;> simp [init,buffer,state,sum]
+    | succ k ih =>
+      rw [Nat.succ_mul k]
+      obtain ⟨C,size,f,r,ok⟩ := step (t := t) (m := m) (n := n) ⟨k,le⟩
+      apply Complexity.compose_direct BitOp.eval _ (ih (by omega))
+      exact ⟨C,size,f,r,fun w _ => ok (z w) trivial⟩
+  obtain ⟨C,size,f,r,ok⟩ := select (upto n (Nat.le_refl n))
+    (Sum.elim (fun p => .inr (.inr p)) (fun i => .inr (.inl i)))
+  refine ⟨C,size,f,r,?_⟩
+  intro w _
+  rw [ok w trivial]
+  funext p
+  rcases p with p|i <;> simp [buffer,Complexity.joint]
 
 /-- Work for all checked values. Publishing a commitment to the table
     and recovering the unsalted product would require additional work. -/
@@ -99,11 +115,9 @@ theorem honest : (@X (Coin t m n) h)
     change (pairs (List.finRange t) (pairs (List.finRange m) (List.finRange m))).length = _
     simp
   rw [← inputs,← cells]
-  obtain ⟨C,size,f,r,ok⟩ := select (upto port n (Nat.le_refl n)) (fun p => .inr (.inr p))
-  refine ⟨C,size,f,r,?_⟩
-  intro w _
-  rw [ok w trivial]
-  funext p
-  simp [buffer,T]
+  let z := fun w : Draw (Coin t m n) h => applyMask port w.1 w.2
+  have base : (@X (Coin t m n) h) ⟶[BitOp.eval,fun _ => True,4*width (Fin t × Operand m n)] z :=
+    start port
+  exact select (Complexity.compose_direct BitOp.eval _ base (evaluate z)) Sum.inl
 
 end Verity.Transfer.LongDot
