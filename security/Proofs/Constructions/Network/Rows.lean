@@ -29,17 +29,9 @@ open Properties.NetworkRecords.CheckProofs (verifies_cert)
 /-- The rows check, as deployed. -/
 def rowsCheck := NetworkVerifier.RowsAudit.protocol.check
 
-/-- The relayed link as a unit of the records check. Nothing below reads its sync set. -/
-def wire (p : NetworkVerifier.RowsAudit.Params) : NetworkVerifier.Check.Params where
-  egress := #[p.link]
-  ingress := #[p.link]
-  windows := p.windows
-  grid := gridOf p.schedule false
-  ingressGrid := gridOf p.schedule false
-  syncSet := ⟨[0], [1], by decide, by decide, by simp, by simp, by simp⟩
-  lms := p.lms
-  key := p.key
-  session := p.session
+/-- The relayed link as a unit of the records check. -/
+def wire (p : NetworkVerifier.RowsAudit.Params) : NetworkVerifier.Check.Params :=
+  unitOf #[p.link] #[p.link] p.windows (gridOf p.schedule false) p.lms p.key p.session
 
 variable {p : NetworkVerifier.RowsAudit.Params} {c : NetworkVerifier.Records.Commitment}
 
@@ -411,32 +403,21 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     cases hg : ing[w] with
     | mk st g => rw [hg] at hst hgg; dsimp only at hst hgg; rw [hst, hgg]
   refine ⟨sm.schedule, data, lane, fun t ht => ?_, arrivals ▸ hin⟩
-  have hT : 0 < p.schedule.window := Nat.pos_of_ne_zero fun h => by
-    simp [buckets, wire, gridOf, h] at ht
-  have hw : t / p.schedule.window < p.windows := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact ht)
-  have hi : t % p.schedule.window < p.schedule.window := Nat.mod_lt _ hT
-  have hti : t / p.schedule.window * p.schedule.window + t % p.schedule.window = t := by
-    rw [Nat.mul_comm]; exact Nat.div_add_mod _ _
-  have hlen : t < D.seen.length := honest.attester.length ▸ ht
-  have hseen : D.seen[t]? = some D.seen[t] := List.getElem?_eq_getElem hlen
+  obtain ⟨w, (hw : w < p.windows), i, (hi : i < p.schedule.window), (rfl : w * p.schedule.window + i = t)⟩ := bucket_at ht
+  have hlen : w * p.schedule.window + i < D.seen.length := honest.attester.length ▸ ht
+  have hseen : D.seen[w * p.schedule.window + i]? = some _ := List.getElem?_eq_getElem hlen
   obtain ⟨⟨e, he, hs, hd, hl, hwin, hhead⟩, tree⟩ := one inRole.2 rfl hw (hE _ hw)
   obtain ⟨⟨e', he', hs', hd', hl', hwin', hhead'⟩, -⟩ := one inRole.1 rfl hw (hI _ hw)
   obtain ⟨hst, -, hrow⟩ := framesOf_ok hfr _ (hes ▸ hw)
-  have hst' : (ing[t / p.schedule.window]'(his ▸ hw)).status = none := by
+  have hst' : (ing[w]'(his ▸ hw)).status = none := by
     obtain ⟨_, _, _, hinF, -⟩ := hin
     exact (framesOf_ok hinF _ (his ▸ hw)).1
-  have complete : ∀ {κ e}, e ∈ D.log → e.session = p.session → (e.direction, e.link) = boundary (wire p) κ →
-      e.window = ((t / p.schedule.window : ℕ) : Int) → e.head.status = none → D.seen[t].status κ = .complete :=
-    fun he hs hb hw' hst => (honest.attester.truthful _ he hs _ hb _ hw hw').1 hst _ hi _ (by
-      change D.seen[t / p.schedule.window * p.schedule.window + t % p.schedule.window]? = _
-      rw [hti]; exact hseen)
-  have hq : t / p.schedule.window * (rowsParams p.schedule).window + t % p.schedule.window = t := hti
   obtain ⟨row, hr, hS, hF, hslot⟩ := hrow _ hi
   obtain ⟨cs, hcs, henc⟩ := cellsOf_ok hce hF
-  rw [hq] at hcs
-  have hcs' : cs = bucketCells p sm.schedule data t := by
+  have hcs' : cs = bucketCells p sm.schedule data (w * p.schedule.window + i) := by
     unfold bucketCells
-    rw [← hrows t ht, Array.getD_eq_getD_getElem?, hcs]; rfl
+    refine Eq.trans ?_ (hrows _ ht)
+    rw [Array.getD_eq_getD_getElem?, show cells[w * p.schedule.window + i]? = _ from hcs]; rfl
   refine ⟨?_, hlen, fun ℓ => ?_, fun κ => ?_⟩
   · have := congrArg Array.size henc
     rw [Array.size_map] at this
@@ -448,7 +429,7 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     rw [← hgg] at hr
     simp only [Attester.grid, bytesGrid] at hr
     rw [Array.getElem?_map, List.getElem?_toArray, List.getElem?_range (by exact hi), Option.map_some, Option.some.injEq] at hr
-    rw [show t / p.schedule.window * (wire p).grid.buckets + t % p.schedule.window = t from hti] at hr
+    rw [show w * (wire p).grid.buckets + i = w * p.schedule.window + i from rfl] at hr
     funext σ
     have hσ := hslot σ.1 σ.2
     rw [← henc, ← hr] at hσ
@@ -457,7 +438,7 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
     rw [← D.toAttester.row_seen hseen]
     unfold renderedRow
     rw [← hcs']
-    cases hf : D.toAttester.row ℓ t σ with
+    cases hf : D.toAttester.row ℓ (w * p.schedule.window + i) σ with
     | none =>
       rw [hf] at hσ
       cases hc : cs[σ.1]? with
@@ -473,9 +454,10 @@ theorem rows_sound {pub : Unit} {prof : NetworkVerifier.RowsAudit.Profile} (ok :
         rw [Option.map_some, cellBits, ← hσ, Bytes.bitsOfBytes_bytesOfBits (by have := honest.attester.row_length hf; omega)]
   · induction κ using Fin.addCases with
     | left ℓ =>
-      exact complete he hs (by rw [boundary_wire.1, hd, hl]) hwin ((GridProofs.recordHead_head hhead).2.2.2.1.trans hst)
+      exact honest.attester.complete_at he hs (by rw [boundary_wire.1, hd, hl]) hw hwin
+        ((GridProofs.recordHead_head hhead).2.2.2.1.trans hst) hi hlen
     | right ℓ =>
-      exact complete he' hs' (by rw [boundary_wire.2, hd', hl']) hwin'
-        ((GridProofs.recordHead_head hhead').2.2.2.1.trans hst')
+      exact honest.attester.complete_at he' hs' (by rw [boundary_wire.2, hd', hl']) hw hwin'
+        ((GridProofs.recordHead_head hhead').2.2.2.1.trans hst') hi hlen
 
 end Verity.Constructions.Network

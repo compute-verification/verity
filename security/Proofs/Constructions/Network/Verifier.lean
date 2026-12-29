@@ -128,9 +128,23 @@ theorem phases_getElem? {s : Schedule} {sd : ByteArray} {i : ℕ} {reg : Lean.Js
   have hz : (c.windows.zip e.windows)[i]? = some (reg, x) := Array.getElem?_zip_eq_some.mpr ⟨hreg, hx⟩
   simp [rowsExecutionPhases, Array.getElem?_zipIdx, hz]
 
-theorem attested_of_accept {pub : Public} {prof : Profile} (h : periodCheck p c e = .accept pub prof) :
-    Attested p c e := by
-  intro s sd scan hform i reg x hreg hx
+theorem form_rows (p : Params) : ∃ s sd scan, p.form = .rows s sd scan := by
+  cases p.form; exact ⟨_, _, _, rfl⟩
+
+/-- What the period check holds of one execution phase `w`, the clauses the library reads. -/
+structure WindowFacts (p : Params) (s : Schedule) (sd : ByteArray) (w : ℕ) (reg : Lean.Json) (x : ExecutionPhase) :
+    Prop where
+  certificates : ∃ k0 k1 k2, x.certificates = #[k0, k1, k2] ∧ certifiesOn p p.link .ingress w k0 = true ∧
+    certifiesOn p p.link .egress w k1 = true ∧ certifiesOn p (p.link ++ "-fails") .egress w k2 = true
+  rows : ∃ r0 r1, x.registrations = #[r0, r1] ∧ rowsCheck p s sd w .ingress r0 = .ok () ∧
+    rowsCheck p s sd w .egress r1 = .ok ()
+  holds : x.registrations.all (holds reg) = true
+  answer : ∃ prof pub f, answered s!"window {w}" reg x.answer = .ok (prof, pub) ∧
+    factsOf s!"window {w}" reg prof pub = .ok f ∧ f.units = 2 * s.window + 1
+
+theorem windowFacts {s : Schedule} {sd : ByteArray} {scan : Scan} {pub : Public} {prof : Profile} (hform : p.form = .rows s sd scan)
+    (h : periodCheck p c e = .accept pub prof) {i : ℕ} {reg : Lean.Json} {x : ExecutionPhase}
+    (hreg : c.windows[i]? = some reg) (hx : e.windows[i]? = some x) : WindowFacts p s sd (p.first + i) reg x := by
   obtain ⟨-, -, -, hws, -, -⟩ := check_rows hform h
   obtain ⟨u, hu⟩ := rowsExecutionPhases_ok hws _ (Array.mem_of_getElem? (phases_getElem? hreg hx))
   cases hr : rowsExecutionPhaseCheck p s sd c.audits (p.first + i) reg x with
@@ -142,15 +156,42 @@ theorem attested_of_accept {pub : Public} {prof : Profile} (h : periodCheck p c 
     repeat' split at hr
     all_goals cases hr
     all_goals
-      rename_i hcert hrows _ _ _ hhold _ _ va hans _ vf hfacts hunits
+      rename_i hcert hrows u1 u2 hloop hhold u3 u4 va hans u5 vf hfacts hunits
       simp only [Bool.and_eq_true, beq_iff_eq] at hcert hrows hunits
-      exact ⟨hcert.2, hcert.1, hhold, hrows, va.1, va.2, vf, hans, hfacts, hunits⟩
+      obtain ⟨k0, k1, k2, hk⟩ : ∃ k0 k1 k2, x.certificates = #[k0, k1, k2] := by
+        rcases hc : x.certificates with ⟨l⟩
+        rw [hc] at hcert
+        match l, hcert.1 with
+        | [a, b, d], _ => exact ⟨a, b, d, rfl⟩
+      obtain ⟨r0, r1, hr⟩ : ∃ r0 r1, x.registrations = #[r0, r1] := by
+        rcases hc : x.registrations with ⟨l⟩
+        rw [hc] at hrows
+        match l, hrows with
+        | [a, b], _ => exact ⟨a, b, rfl⟩
+      rw [hr] at hloop
+      rw [hk] at hcert
+      simp [records] at hcert
+      have z : #[r0, r1].zip #[NetworkVerifier.Direction.ingress, NetworkVerifier.Direction.egress] =
+          [(r0, NetworkVerifier.Direction.ingress), (r1, NetworkVerifier.Direction.egress)].toArray := by simp
+      rw [z, List.forIn_toArray] at hloop
+      cases h0 : rowsCheck p s sd (p.first + i) .ingress r0 with
+      | error er => simp [h0, bind, Except.bind] at hloop
+      | ok v0 =>
+        cases h1 : rowsCheck p s sd (p.first + i) .egress r1 with
+        | error er => simp [h0, h1, bind, Except.bind] at hloop
+        | ok v1 =>
+          exact ⟨⟨k0, k1, k2, hk, hcert⟩, ⟨r0, r1, hr, h0, h1⟩, hhold, ⟨va.1, va.2, vf, hans, hfacts, hunits⟩⟩
+
+theorem attested_of_accept {pub : Public} {prof : Profile} (h : periodCheck p c e = .accept pub prof) :
+    Attested p c e := by
+  intro s sd scan hform i reg x hreg hx
+  obtain ⟨⟨k0, k1, k2, hk, c0, c1, c2⟩, ⟨r0, r1, hr, -, -⟩, hold, ans⟩ := windowFacts hform h hreg hx
+  exact ⟨by rw [hk]; simp [records, c0, c1, c2], by rw [hk]; rfl, hold, by rw [hr]; rfl, ans⟩
 
 theorem windows_le_one {pub : Public} {prof : Profile} (h : periodCheck p c e = .accept pub prof) :
     c.windows.size ≤ 1 := by
   by_contra hn
-  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := by
-    cases hf : p.form with | rows s sd scan => exact ⟨s, sd, scan, rfl⟩
+  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := form_rows p
   have hreg : c.windows[1]? = some (c.windows[1]'(by omega)) := Array.getElem?_eq_getElem (by omega)
   have := scanStartCheck_of_accept h hform hreg
   simp [scanStartCheck] at this
@@ -164,8 +205,7 @@ theorem period_facts {pub : Public} {prof : Profile} (h : periodCheck p c e = .a
     unfold periodCheck NetworkVerifier.Period.protocol check at h'
     simp only [ne_eq, hn, not_false_eq_true, ↓reduceIte] at h'
     cases h'
-  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := by
-    cases hf : p.form with | rows s sd scan => exact ⟨s, sd, scan, rfl⟩
+  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := form_rows p
   obtain ⟨ha, hew, hea, -, -, -⟩ := check_rows hform h
   exact ⟨{ sizes := ⟨hw, ha, hew, hea⟩
            one := hw ▸ windows_le_one h
@@ -206,8 +246,7 @@ theorem firstFinding_eq_none {fs : List (Option (Core.Verdict × String))} (h : 
 theorem period_accepts_iff : (∃ pub prof, periodCheck p c e = .accept pub prof) ↔
     (c.windows.size = p.windows ∧ c.audits.size = p.audits.size ∧ e.windows.size = c.windows.size ∧
       e.audits.size = c.audits.size) ∧ ∀ f ∈ findings p c e, f = none := by
-  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := by
-    cases hf : p.form with | rows s sd scan => exact ⟨s, sd, scan, rfl⟩
+  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := form_rows p
   constructor
   · rintro ⟨pub, prof, h⟩
     refine ⟨(period_facts h).1.sizes, ?_⟩
@@ -283,17 +322,11 @@ theorem findings_marked : findings p c (markedEvidence e) = findings p c e := by
   simp only [findings, h1, h2, h3]
   rfl
 
-theorem answered_accept {what : String} {reg : Lean.Json} {x : Core.Answer} {y : Core.Integrity × Lean.Json}
-    (h : answered what reg x = .ok y) : x.verdict = .accept := by
+theorem answered_ok {what : String} {reg : Lean.Json} {x : Core.Answer} {y : Core.Integrity × Lean.Json}
+    (h : answered what reg x = .ok y) : x.verdict = .accept ∧ x.digest = (Flock.WindowRecord.digest reg).toOption := by
   unfold answered at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  split at h
-  · assumption
-  · cases h
-  · cases h
+  repeat' split at h
+  all_goals first | cases h; done | simp_all
 
 /-- **The check does not verify the answers it reads**: the deployed `AnswersVerified` holds only if no accepted period has one. -/
 theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {prof : Profile}
@@ -315,15 +348,14 @@ theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {pro
     repeat' split at hr
     all_goals simp at hr
   obtain ⟨⟨-, h2, h3, h4⟩, -⟩ := period_accepts_iff.mp ⟨pub, prof, h⟩
-  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := by
-    cases hf : p.form with | rows s sd scan => exact ⟨s, sd, scan, rfl⟩
+  obtain ⟨s, sd, scan, hform⟩ : ∃ s sd scan, p.form = .rows s sd scan := form_rows p
   have hw : e.windows = #[] := by
     by_contra hn
     have h0 : 0 < e.windows.size := Array.size_pos_iff.mpr hn
     have hx := Array.getElem?_eq_getElem h0
     obtain ⟨-, -, -, -, _, _, _, ha, -⟩ := (period_facts h).2 s sd scan hform 0 _ _
       (Array.getElem?_eq_getElem (h3 ▸ h0)) hx
-    exact never _ (Array.mem_append_right _ (Array.mem_map_of_mem (Array.getElem_mem h0))) (answered_accept ha)
+    exact never _ (Array.mem_append_right _ (Array.mem_map_of_mem (Array.getElem_mem h0))) (answered_ok ha).1
   have ha : e.audits = #[] := by
     by_contra hn
     have h0 : 0 < e.audits.size := Array.size_pos_iff.mpr hn
@@ -332,7 +364,7 @@ theorem answersVerified_vacuous (verified : AnswersVerified) {pub : Public} {pro
       (Array.getElem?_eq_getElem (show 0 < p.audits.size by omega)) (Array.getElem?_eq_getElem (show 0 < c.audits.size by omega))
       (Array.getElem?_eq_getElem h0))))
     obtain ⟨_, _, hans, -⟩ := auditCheck_facts hf
-    exact never _ (Array.mem_append_left _ (Array.getElem_mem h0)) (answered_accept hans)
+    exact never _ (Array.mem_append_left _ (Array.getElem_mem h0)) (answered_ok hans).1
   simp [answersRead, hw, ha]
 
 end Period
