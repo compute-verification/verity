@@ -49,7 +49,7 @@ theorem zerocheckRounds_eq (n : ℕ) (x : Fin n → F) (claim : F) :
 /-- The zerocheck of one execution. -/
 def zerochecked (A : Arith F K) (n : ℕ) (coins : Fin (n - 13) → F) (rows : (Fin 64 → F) × (Fin 64 → F)) (z : F)
     (m : (Fin (n - 6) → F × F) × (Fin (n - 6) → F)) (v : F × F) : Option (ZcOut F n) :=
-  let (o, lhs, rhs) := zerocheck dot (· * ·) A.pinned (A.combW z) (A.lagΛ z) coins rows.1 rows.2 z m.1 m.2 v.1 v.2
+  let (o, lhs, rhs) := zerocheckCheck dot (· * ·) A.pinned (A.combW z) (A.lagΛ z) coins rows.1 rows.2 z m.1 m.2 v.1 v.2
   if lhs = rhs then some ⟨o.z, o.ρ, o.outer, o.a, o.b, o.c⟩ else none
 
 theorem zerocheck_eq (A : Arith F K) (n : ℕ) :

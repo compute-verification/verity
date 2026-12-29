@@ -52,7 +52,7 @@ theorem update_round (h : ℕ) (r : F) (c z : ℕ → F) :
 
 theorem rounds_claim : ∀ (n : ℕ) (r : Fin n → F) (c z : ℕ → F),
     Fin.foldl n (fun claim i => update claim (messages n r c z i) (r i)) (sum (64 * 2 ^ n) fun i => c i * z i) =
-      sum 64 fun s => fold n r c s * fold n r z s
+      sum 64 fun s => fold 64 n r c s * fold 64 n r z s
   | 0, _, _, _ => by simp [Fin.foldl_zero, fold]
   | n + 1, r, c, z => by
     rw [Fin.foldl_succ]
