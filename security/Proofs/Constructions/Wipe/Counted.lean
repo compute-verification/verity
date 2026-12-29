@@ -234,7 +234,7 @@ theorem survivorBound_misses_counted (certified : out.certified = true) {schemes
     {c' : StreamedWipe.Commitment} {e' : WipeProtocol.Evidence} {prof' : StreamedWipe.Params × ℤ} :
     WipeProtocol.check schemes p' c' e' ≠ .accept out prof' := by
   intro ok
-  rw [(check_out_any ok).1, uncounted_eq] at certified
+  rw [(check_out ok).1, uncounted_eq] at certified
   cases certified
 
 /-- **A certified bound can be more than the memory it is of.** Any count of a bit or more costs a whole MiB, so a wipe of a
