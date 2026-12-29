@@ -69,6 +69,46 @@ theorem masked_verify {text : String} {proofs : Array ByteArray}
   unfold Verity.Flock.Masked.verify at h
   exact verifyWith_ok h hs
 
+/-- `s` is a masked setting at the circuit profile's tag class and one table, `t` its statement. -/
+structure CtxZ (s : Setting) (t : Stmt) : Prop where
+  built : ∃ p sample bound, Verity.Flock.Masked.setting p sample bound = .ok s
+  plain : PlainTags s.profile.files.tags
+  one : s.profile.files.count ≤ 1
+  setup : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)
+
+namespace CtxZ
+
+variable {s : Setting} (hc : CtxZ s t)
+include hc
+
+/-- A context's masked tags are of the circuit profile's class. -/
+theorem tags : PlainTags (Verity.Flock.Masked.tags s.profile.files) := masked_tags hc.plain
+
+/-- A context's session is its statement's. -/
+theorem spec_eq : s.spec = t.spec := (masked_setupHidden hc.plain hc.one hc.setup).2.1
+
+/-- A context's statement is `Stmt.setupHidden`'s. -/
+theorem hidden : Stmt.setupHidden (Verity.Flock.Masked.tags s.profile.files)
+    s.profile.files.circuitFile s.profile.files.publicFile
+    (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
+    (some (_root_.Flock.norm s.sample)) s.profile.files.partition s.profile.files.program = .ok t := by
+  have h := (masked_setupHidden hc.plain hc.one hc.setup).1
+  rwa [zkCoins_toExec hc.one] at h
+
+/-- A context's statement and regions are well formed. -/
+theorem wf : StmtWF t ∧ RegionsWF t := HiddenExec.setupHidden_wf hc.hidden
+
+/-- A context's statement pins no outputs. -/
+theorem pinned : _root_.Flock.HmRow.pinnedCount t.c.metaJ = 0 :=
+  HiddenExec.setupTables_pinnedH hc.tags.hidden (setupWith_ok hc.tags.hidden hc.tags.hm96 hc.one hc.setup).1 0 (by simp)
+
+/-- A context's schedule has two link points, each of its session's width. -/
+theorem points : s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts :=
+  let ⟨_, _, _, h⟩ := hc.built
+  settingWith_points Verity.Flock.Masked.ops h hc.spec_eq
+
+end CtxZ
+
 /-- The `--zk` inputs of a setting's profile, as the deployed chain reads them. -/
 abbrev Plan.zkIn (s : Setting) : Exec.Inputs := Recursion.Witness.toExec s.profile.files
 

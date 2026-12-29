@@ -3,6 +3,7 @@ import Proofs.Flock.Claims.Complete.Zk.Sim
 import Proofs.Flock.Claims.Complete.Zk.Coins
 import Proofs.Flock.Claims.Complete.Zk.RankDeployed
 import Proofs.Flock.Claims.Complete.Zk.Layout
+import Proofs.Flock.Claims.ZK.OneTape
 import Proofs.Flock.Argument.Masked.Setup
 import evidence.Reference.Flock.Session
 
@@ -27,12 +28,10 @@ def honestReplyZk (H : Hash.Msg → Hash.Msg) (s : Setting) (t : _root_.Flock.St
     (FlockComplete.ZkTables.maskW #[t] w ρ.2.mask) ρ.2) s ρ.1
 
 /-- A witness that satisfies the statement satisfies it with the mask slot set to any words. -/
-theorem traced_maskW {p : Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
-    (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1) (ht : Verity.Flock.Masked.setup p sample = .ok (spec, t))
-    {w : Claims.Flock.Wit} (hw : Traced t w) (μ : ℕ → ℕ → _root_.Flock.F128) :
-    Traced t (FlockComplete.ZkTables.maskW #[t] w μ) := by
+theorem CtxZ.traced_maskW {s : Setting} {t : _root_.Flock.Stmt} (hc : CtxZ s t) {w : Claims.Flock.Wit} (hw : Traced t w)
+    (μ : ℕ → ℕ → _root_.Flock.F128) : Traced t (FlockComplete.ZkTables.maskW #[t] w μ) := by
   obtain ⟨wf, h⟩ := hw
-  obtain ⟨-, -, y, -, hM, -⟩ := maskedTable_of_setup (n := 0) hT hc ht
+  obtain ⟨-, -, y, -, hM, -⟩ := maskedTable_of_setup (n := 0) hc.plain hc.one hc.setup
   refine ⟨wf, ?_⟩
   have e := FlockComplete.ZkTables.zOf_maskW #[t] w μ (c := 0) (Nat.zero_lt_one)
   change _root_.Flock.Readable.zOf 1 _ 0 t.m = _ at e
@@ -83,9 +82,6 @@ def countAt (s : Setting) (j : ℕ) : ℕ := (answerCounts s).getD j 0
 /-- Element `e` of answer `j`, as the honest session reads it. -/
 def liveCoin (s : Setting) (ω : Live s) (j e : ℕ) : F128 := FlockComplete.coinOf (liveAnswers s ω j) e
 
-/-- An element of the field as the executable's word. -/
-def wordOf (x : FlockLevel3.GF128) : F128 := x
-
 /-- The first `n` elements of a deployed coin, as Core's bits. -/
 noncomputable def coinBits (n : ℕ) (c : Coin) : Fin (128 * n) → Bool :=
   ((recordWire 0).coins n).symm fun i => FlockLevel3.GF128.of (c.at i.val)
@@ -95,26 +91,14 @@ noncomputable def truncL : (L : List ℕ) → (Fin L.length → Coin) → CoinBi
   | [], _ => ()
   | n :: L, r => (coinBits n (r 0), truncL L (Fin.tail r))
 
-/-- The answer `j` of Core's bits of the counts `L`. -/
-def CoinBits.msg : (L : List ℕ) → CoinBits L → ℕ → Option Message
-  | [], _, _ => none
-  | _ :: _, b, 0 => some (List.ofFn b.1)
-  | _ :: L, b, j + 1 => CoinBits.msg L b.2 j
-
 /-- The deployed coin vector `r` read as Core's live coins: each answer is the first elements of its coin. -/
 noncomputable def toLive (s : Setting) (r : Fin (answerCounts s).length → Coin) : Live s := truncL (answerCounts s) r
 
-theorem message_eq_msg : ∀ (L : List (Fin 2 × ℕ)) (ω : RoundCoins L) (j : ℕ),
-    RoundCoins.message L ω j = CoinBits.msg (L.map (·.2)) ω j
-  | [], _, _ => rfl
-  | _ :: _, _, 0 => rfl
-  | _ :: L, ω, j + 1 => message_eq_msg L ω.2 j
-
 theorem liveAnswers_eq (s : Setting) (ω : Live s) (j : ℕ) :
-    liveAnswers s ω j = Claims.toMsg (bytesOf (CoinBits.msg (answerCounts s) ω j)) := by
+    liveAnswers s ω j = Claims.toMsg (bytesOf (CoinBits.list (answerCounts s) ω)[j]?) := by
   cases j with
   | zero => rfl
-  | succ j => exact congrArg (fun m => Claims.toMsg (bytesOf m)) (message_eq_msg (rounds s) ω.2 j)
+  | succ j => exact congrArg (fun m => Claims.toMsg (bytesOf m)) (RoundCoins.message_eq (rounds s) ω.2 j)
 
 theorem coinRead_coinBits (n : ℕ) (c : Coin) {e : ℕ} (he : e < n) :
     coinRead (some (List.ofFn (coinBits n c))) e = c.at e := by
@@ -123,7 +107,7 @@ theorem coinRead_coinBits (n : ℕ) (c : Coin) {e : ℕ} (he : e < n) :
   exact h
 
 theorem coinRead_truncL : ∀ (L : List ℕ) (r : Fin L.length → Coin) (j : ℕ) (hj : j < L.length) {e : ℕ},
-    e < L[j] → coinRead (CoinBits.msg L (truncL L r) j) e = (r ⟨j, hj⟩).at e
+    e < L[j] → coinRead (CoinBits.list L (truncL L r))[j]? e = (r ⟨j, hj⟩).at e
   | [], _, _, hj, _, _ => absurd hj (Nat.not_lt_zero _)
   | n :: _, r, 0, _, _, he => coinRead_coinBits n (r 0) he
   | _ :: L, r, j + 1, hj, _, he => coinRead_truncL L (Fin.tail r) j (by simpa using hj) he
@@ -139,114 +123,71 @@ theorem liveCoin_toLive (s : Setting) (r : Fin (answerCounts s).length → Coin)
   refine (coinRead_truncL (answerCounts s) r j hj he').trans ?_
   simp [Claims.coinSeq, hj]
 
-/-- The elements of a coin the truncation to `n` drops. -/
-abbrev Dropped (n : ℕ) : Type := Fin (65536 - n) → FlockLevel3.GF128
-
-/-- A coin is its first `n` elements and the rest, for `n ≤ 65536`. -/
-noncomputable def splitCoin (n : ℕ) (hn : n ≤ 65536) : Coin ≃ (Fin (128 * n) → Bool) × Dropped n where
-  toFun c := (coinBits n c, fun k => FlockLevel3.GF128.of (c ⟨n + k.val, by omega⟩))
-  invFun p i := wordOf (if h : i.val < n then (recordWire 0).coins n p.1 ⟨i.val, h⟩ else p.2 ⟨i.val - n, by omega⟩)
-  left_inv c := by
-    funext i
-    by_cases h : i.val < n
-    · simp only [wordOf, h, ↓reduceDIte, coinBits, Equiv.apply_symm_apply]
-      simp [FlockLevel3.GF128.of, Coin.at, i.isLt]
-    · simp only [wordOf, h, ↓reduceDIte]
-      simp only [FlockLevel3.GF128.of]
-      congr 1
-      exact Fin.ext (by simp; omega)
-  right_inv p := by
-    obtain ⟨b, d⟩ := p
-    refine Prod.ext ?_ ?_
-    · show ((recordWire 0).coins n).symm _ = b
-      rw [Equiv.symm_apply_eq]
-      funext i
-      have hi : i.val < 65536 := by omega
-      simp [Coin.at, hi, i.isLt, wordOf, FlockLevel3.GF128.of]
-    · funext k
-      simp only [wordOf, FlockLevel3.GF128.of, show ¬ (n + k.val < n) by omega, ↓reduceDIte]
-      congr 1
-      exact Fin.ext (by simp)
-
-/-- What `truncL` drops of a coin vector. -/
-def DroppedL : List ℕ → Type
-  | [] => Unit
-  | n :: L => Dropped n × DroppedL L
-
-instance DroppedL.instFintype : (L : List ℕ) → Fintype (DroppedL L)
-  | [] => inferInstanceAs (Fintype Unit)
-  | n :: L => haveI := DroppedL.instFintype L; inferInstanceAs (Fintype (Dropped n × DroppedL L))
-
-instance DroppedL.instNonempty : (L : List ℕ) → Nonempty (DroppedL L)
-  | [] => ⟨()⟩
-  | _ :: L => let ⟨x⟩ := DroppedL.instNonempty L; ⟨(fun _ => 0, x)⟩
-
-/-- A coin vector is its truncation to the counts `L` and what that drops, for counts at most `65536`. -/
-noncomputable def splitL : (L : List ℕ) → (∀ c ∈ L, c ≤ 65536) → (Fin L.length → Coin) ≃ CoinBits L × DroppedL L
-  | [], _ =>
-    { toFun := fun _ => ((), ())
-      invFun := fun _ => finZeroElim
-      left_inv := fun _ => funext fun i => i.elim0
-      right_inv := fun _ => rfl }
-  | n :: L, h =>
-    (Fin.consEquiv fun _ : Fin (L.length + 1) => Coin).symm.trans <|
-      ((splitCoin n (h n (List.mem_cons_self ..))).prodCongr
-        (splitL L fun c hc => h c (List.mem_cons_of_mem _ hc))).trans (Equiv.prodProdProdComm _ _ _ _)
-
-theorem splitL_fst : ∀ (L : List ℕ) (h : ∀ c ∈ L, c ≤ 65536) (r : Fin L.length → Coin),
-    (splitL L h r).1 = truncL L r
-  | [], _, _ => rfl
-  | n :: L, h, r => by
-    show (coinBits n (r 0), (splitL L _ (Fin.tail r)).1) = (coinBits n (r 0), truncL L (Fin.tail r))
-    rw [splitL_fst L]
-
 /-- Every answer of Core draws at most a deployed coin's `65536` elements. -/
 def CountsFit (s : Setting) : Prop := ∀ c ∈ answerCounts s, c ≤ 65536
+
+/-- A uniform coin's first `n ≤ 65536` elements are uniform. -/
+theorem fibersEq_coinBits {n : ℕ} (hn : n ≤ 65536) : Claims.ZKMal.FibersEq (coinBits n) := by
+  have h : Claims.ZKMal.FibersEq fun (c : Coin) (i : Fin n) => FlockLevel3.GF128.of (c.at i.val) := by
+    rw [show (fun (c : Coin) (i : Fin n) => FlockLevel3.GF128.of (c.at i.val)) =
+      fun c i => FlockLevel3.GF128.of (c (Fin.castLE hn i)) from
+        funext₂ fun c i => congrArg FlockLevel3.GF128.of (dite_eq_left (i.isLt.trans_le hn))]
+    exact Claims.ZKMal.fibersEq_comp_emb (Cod := F128) (Fin.castLEEmb hn)
+  exact h.comp (Claims.ZKMal.fibersEq_of_bijective ((recordWire 0).coins n).symm.bijective)
+
+/-- A uniform coin vector's truncation to counts at most `65536` is uniform. -/
+theorem fibersEq_truncL : ∀ L : List ℕ, (∀ c ∈ L, c ≤ 65536) → Claims.ZKMal.FibersEq (truncL L)
+  | [], _ => fun _ _ => rfl
+  | n :: L, h =>
+    (Claims.ZKMal.fibersEq_of_bijective (Fin.consEquiv fun _ : Fin (L.length + 1) => Coin).symm.bijective).comp
+      ((fibersEq_coinBits (h n (List.mem_cons_self ..))).prodMap
+        (fibersEq_truncL L fun c hc => h c (List.mem_cons_of_mem _ hc)))
 
 /-- An event of Core's live coins has the probability, over the deployed verifier's uniform coin vectors, of the event
 at their truncation. -/
 theorem pr_toLive {s : Setting} (hfit : CountsFit s) (E : Live s → Prop) :
-    Claims.Pr E = Claims.Pr (fun r : Fin (answerCounts s).length → Coin => E (toLive s r)) := by
-  have e1 : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => E (toLive s r)) =
-      Claims.Pr (fun p : CoinBits (answerCounts s) × DroppedL (answerCounts s) => E p.1) := by
-    refine Eq.trans ?_ (FlockComplete.Pr_equiv (splitL (answerCounts s) hfit) (fun p => E p.1))
-    congr 1
-    funext r
-    exact congrArg E (splitL_fst (answerCounts s) hfit r).symm
-  rw [e1]
-  exact (Claims.Pr_fst (α := CoinBits (answerCounts s)) (β := DroppedL (answerCounts s)) E).symm
+    Claims.Pr E = Claims.Pr (fun r : Fin (answerCounts s).length → Coin => E (toLive s r)) :=
+  (Claims.ZKMal.Pr_comp_fiber (toLive s) (fun b => fibersEq_truncL _ hfit b (Classical.arbitrary _)) E).symm
 
 /-- The answer of repetition `q`'s first round. -/
 def repAt (s : Setting) (q : ℕ) : ℕ := 1 + q * s.schedule.plan.length
 
-/-- The round of level 0's pair `ρ` in a repetition: Ligerito's round `k₀ + 2`, after the replay and the ring switch. -/
-def rhoOff (s : Setting) (t : _root_.Flock.Stmt) : Option ℕ :=
+/-- A repetition's round `f sch` after its PIOP rounds, at `t`'s `--zk` schedule; `0` where it has none. -/
+def ligOff (s : Setting) (t : _root_.Flock.Stmt) (f : _root_.Flock.Schedule → ℕ) : ℕ :=
   match _root_.Flock.Zk.schedule t.wideLeaf t.m with
-  | .ok (sch, _) => some (FlockComplete.piopRoundsZk s.spec t + (sch.k0 + 2))
-  | .error _ => none
+  | .ok (sch, _) => FlockComplete.piopRoundsZk s.spec t + f sch
+  | .error _ => 0
+
+theorem ligOff_eq {s : Setting} {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tp : ℕ}
+    (h : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tp)) (f : _root_.Flock.Schedule → ℕ) :
+    ligOff s t f = FlockComplete.piopRoundsZk s.spec t + f sch := by
+  unfold ligOff
+  rw [h]
+
+/-- The round of level 0's pair `ρ` in a repetition: Ligerito's round `k₀ + 2`, after the replay and the ring switch. -/
+abbrev rhoOff (s : Setting) (t : _root_.Flock.Stmt) : ℕ := ligOff s t fun sch => sch.k0 + 2
 
 /-- The round of the inner proof's `β` in a repetition: its round `2`, after Ligerito's `k₀ + 7 + 11·R` rounds. -/
-def betaOff (s : Setting) (t : _root_.Flock.Stmt) : Option ℕ :=
-  match _root_.Flock.Zk.schedule t.wideLeaf t.m with
-  | .ok (sch, _) => some (FlockComplete.piopRoundsZk s.spec t + (sch.k0 + 7 + 11 * (sch.levels.size - 1)) + 2)
-  | .error _ => none
+abbrev betaOff (s : Setting) (t : _root_.Flock.Stmt) : ℕ :=
+  ligOff s t fun sch => sch.k0 + 7 + 11 * (sch.levels.size - 1) + 2
 
-/-- Some zerocheck outer coin is one, where the verifier's `(1 + r)⁻¹` is `0`: an element `i < m − 13` of a repetition's
-second round. -/
+/-- Repetition `q`'s zerocheck outer coins, the elements `i < m − 13` of its second round, hold a `1` in the answers `A`. -/
+def OuterIn (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (q : ℕ) : Prop :=
+  ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ FlockComplete.coinOf (A (repAt s q + 1)) i = 1
+
+/-- Some zerocheck outer coin is one, where the verifier's `(1 + r)⁻¹` is `0`. -/
 def OuterOneZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
-  ∃ q < 2, ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ liveCoin s ω (repAt s q + 1) i = 1
+  ∃ q < 2, OuterIn s t (liveAnswers s ω) q
 
 /-- Some repetition's inner-proof `β` is zero, at which the prover sends no `Y`. -/
 def BetaZeroZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
-  ∃ q < 2, ∃ b, betaOff s t = some b ∧ repAt s q + b < (answerCounts s).length ∧ 0 < countAt s (repAt s q + b) ∧
-    liveCoin s ω (repAt s q + b) 0 = 0
+  ∃ q < 2, 0 < countAt s (repAt s q + betaOff s t) ∧ liveCoin s ω (repAt s q + betaOff s t) 0 = 0
 
 /-- Some repetition's level-0 pair `ρ₀, ρ₁` is dependent. -/
 def RhoDepZk (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
-  ∃ q < 2, ∃ a, rhoOff s t = some a ∧ repAt s q + a + 1 < (answerCounts s).length ∧
-    1 < countAt s (repAt s q + a) ∧ 1 < countAt s (repAt s q + a + 1) ∧
-    liveCoin s ω (repAt s q + a) 0 * liveCoin s ω (repAt s q + a + 1) 1 +
-      liveCoin s ω (repAt s q + a) 1 * liveCoin s ω (repAt s q + a + 1) 0 = 0
+  ∃ q < 2, 1 < countAt s (repAt s q + rhoOff s t) ∧ 1 < countAt s (repAt s q + rhoOff s t + 1) ∧
+    liveCoin s ω (repAt s q + rhoOff s t) 0 * liveCoin s ω (repAt s q + rhoOff s t + 1) 1 +
+      liveCoin s ω (repAt s q + rhoOff s t) 1 * liveCoin s ω (repAt s q + rhoOff s t + 1) 0 = 0
 
 /-- The rounds the mask rank check reads hold its coins, at both repetitions: a decidable fact of the schedule. -/
 def RankReads (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
@@ -275,49 +216,33 @@ theorem countAt_pos {j : ℕ} (h : 0 < countAt s j) : j < (answerCounts s).lengt
   by_contra hj
   simp [countAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none (show (answerCounts s).length ≤ j by omega)] at h
 
-theorem pr_outer_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => OuterOneZk s t (toLive s r)) ≤
-    ((2 * (t.m - 13) : ℕ) : ℝ) / 2 ^ 128 := by
-  let L := (List.range 2).flatMap fun q => (List.range (t.m - 13)).map fun i => (repAt s q + 1, i)
-  have h := FlockComplete.pr_list_le (fun (p : ℕ × ℕ) (r : Fin (answerCounts s).length → Coin) => (Claims.coinSeq r p.1).at p.2 = 1) L
-    (1 / 2 ^ 128) fun p _ => FlockComplete.pr_slot_le p.1 p.2
-  refine le_trans (Claims.Pr_mono fun r hr => ?_) (le_of_le_of_eq h ?_)
-  · obtain ⟨q, hq, i, hi, hc, h1⟩ := hr
-    refine ⟨(repAt s q + 1, i), List.mem_flatMap.2 ⟨q, List.mem_range.2 hq, List.mem_map.2
-      ⟨i, List.mem_range.2 hi, rfl⟩⟩, ?_⟩
-    rw [← liveCoin_toLive s r (countAt_pos (by omega)) hc]
-    exact h1
-  · simp [L, List.length_flatMap]
-    ring
+/-- An outer coin of one has the chance it has in Flock's completeness, whose coins these are. -/
+theorem pr_outer_le : Claims.Pr (OuterOneZk s t) ≤ 2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128 :=
+  (Claims.Pr_mono fun ω ⟨q, hq, i, hi, _, h1⟩ => ⟨(q, i), List.mem_flatMap.2 ⟨q, List.mem_range.2 hq,
+    List.mem_map.2 ⟨i, List.mem_range.2 hi, rfl⟩⟩, by
+      rwa [show repAt s q + 1 = q * s.schedule.plan.length + 1 + 1 by unfold repAt; omega] at h1⟩).trans
+    (pr_outerOne_le s t)
 
 /-- An event at one round of either repetition has at most twice the chance `c` bounds at any round. -/
-theorem pr_rep_le (off : Option ℕ) (E : ℕ → (Fin (answerCounts s).length → Coin) → Prop) {c : ℝ} (hc : 0 ≤ c)
-    (h : ∀ j, Claims.Pr (E j) ≤ c) :
-    Claims.Pr (fun r => ∃ q < 2, ∃ a, off = some a ∧ E (repAt s q + a) r) ≤ 2 * c := by
-  cases off with
-  | none => simpa [Claims.Pr_false] using hc
-  | some a =>
-    refine le_trans (Claims.Pr_mono fun r hr => ?_)
-      (FlockComplete.pr_list_le E ((List.range 2).map fun q => repAt s q + a) c fun j _ => h j)
-    obtain ⟨q, hq, b, hb, hE⟩ := hr
-    obtain rfl := Option.some.inj hb
-    exact ⟨_, List.mem_map.2 ⟨q, List.mem_range.2 hq, rfl⟩, hE⟩
+theorem pr_rep_le (a : ℕ) (E : ℕ → (Fin (answerCounts s).length → Coin) → Prop) {c : ℝ}
+    (h : ∀ j, Claims.Pr (E j) ≤ c) : Claims.Pr (fun r => ∃ q < 2, E (repAt s q + a) r) ≤ 2 * c :=
+  (Claims.Pr_mono fun _ ⟨q, hq, hE⟩ => ⟨_, List.mem_map.2 ⟨q, List.mem_range.2 hq, rfl⟩, hE⟩).trans
+    (FlockComplete.pr_list_le E ((List.range 2).map fun q => repAt s q + a) c fun j _ => h j)
 
 theorem pr_beta_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => BetaZeroZk s t (toLive s r)) ≤
     2 * (1 / 2 ^ 128) := by
-  refine le_trans (Claims.Pr_mono fun r hr => ?_) (pr_rep_le (betaOff s t) _ (by positivity)
-    fun j => FlockComplete.pr_slot_eq_le j (by norm_num : 0 < 65536) 0)
-  obtain ⟨q, hq, b, hb, hk, hc, h0⟩ := hr
-  exact ⟨q, hq, b, hb, hk, by rw [← liveCoin_toLive s r hk hc]; exact h0⟩
+  refine le_trans (Claims.Pr_mono fun r ⟨q, hq, hc, h0⟩ => ?_)
+    (pr_rep_le (betaOff s t) _ fun j => FlockComplete.pr_slot_eq_le j (by norm_num : 0 < 65536) 0)
+  exact ⟨q, hq, countAt_pos hc, by rw [← liveCoin_toLive s r (countAt_pos hc) hc]; exact h0⟩
 
 theorem pr_rho_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => RhoDepZk s t (toLive s r)) ≤
     2 * (2 / 2 ^ 128) := by
-  refine le_trans (Claims.Pr_mono fun r hr => ?_) (pr_rep_le (rhoOff s t) (fun j r => FlockComplete.rhoDep r j)
-    (by positivity) FlockComplete.pr_rho_le)
-  obtain ⟨q, hq, a, ha, hk, hc0, hc1, hd⟩ := hr
-  refine ⟨q, hq, a, ha, hk, ?_⟩
-  rwa [liveCoin_toLive s r (by omega) (by omega : 0 < countAt s (repAt s q + a)),
-    liveCoin_toLive s r (by omega) hc0, liveCoin_toLive s r hk (by omega : 0 < countAt s (repAt s q + a + 1)),
-    liveCoin_toLive s r hk hc1] at hd
+  refine le_trans (Claims.Pr_mono fun r ⟨q, hq, hc0, hc1, hd⟩ => ?_)
+    (pr_rep_le (rhoOff s t) (fun j r => FlockComplete.rhoDep r j) FlockComplete.pr_rho_le)
+  have hk := countAt_pos (Nat.zero_lt_of_lt hc1)
+  refine ⟨q, hq, hk, ?_⟩
+  rwa [liveCoin_toLive s r (by omega) (Nat.zero_lt_of_lt hc0), liveCoin_toLive s r (by omega) hc0,
+    liveCoin_toLive s r hk (Nat.zero_lt_of_lt hc1), liveCoin_toLive s r hk hc1] at hd
 
 /-- The claim points read only the second round's first `m − 13` elements and the first element of each round from the
 fourth to the `m + k_log − 6`-th. -/
@@ -363,14 +288,12 @@ theorem pr_rank_le (hR : RankReads s t) : Claims.Pr (fun r : Fin (answerCounts s
 
 /-- The honest masked prover is refused with probability at most `δZk t` over the live coins. -/
 theorem pr_refusedZk_le (hG : CountsFit s ∧ RankReads s t) : Claims.Pr (RefusedZk s t) ≤ δZk t := by
-  rw [pr_toLive hG.1]
-  have ho := pr_outer_le (s := s) (t := t)
-  have hb := pr_beta_le (s := s) (t := t)
-  have hr := pr_rho_le (s := s) (t := t)
-  have hm := pr_rank_le hG.2
-  refine le_trans (FlockComplete.Pr_or_le _ _) (le_trans (add_le_add ho (FlockComplete.Pr_or_le _ _)) ?_)
-  refine le_trans (add_le_add le_rfl (add_le_add hb (FlockComplete.Pr_or_le _ _))) ?_
-  refine le_trans (add_le_add le_rfl (add_le_add le_rfl (add_le_add hr hm))) (le_of_eq ?_)
+  have rest : Claims.Pr (fun ω => BetaZeroZk s t ω ∨ RhoDepZk s t ω ∨ RankBadZk s t ω) ≤
+      2 * (1 / 2 ^ 128) + (2 * (2 / 2 ^ 128) + 4 * t.m / 2 ^ 128) := by
+    rw [pr_toLive hG.1]
+    refine le_trans (FlockComplete.Pr_or_le _ _) (add_le_add pr_beta_le ?_)
+    exact le_trans (FlockComplete.Pr_or_le _ _) (add_le_add pr_rho_le (pr_rank_le hG.2))
+  refine le_trans (FlockComplete.Pr_or_le _ _) (le_trans (add_le_add pr_outer_le rest) (le_of_eq ?_))
   unfold δZk
   push_cast
   ring
@@ -458,14 +381,13 @@ theorem repCoins_ok {t : _root_.Flock.Stmt} {claims : ℕ} {plan : Array ℕ} (h
   intro c hc'
   simpa using planZk_ne_zero hs hc c hc'
 
-/-- A masked setting has a size from 25 to 35, and its plan is `planZk` at its statement's schedule. -/
-theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
+/-- A context has a size from 25 to 35, and its plan is `planZk` at its statement's schedule. -/
+theorem CtxZ.plan (hc : CtxZ s t) :
     ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
       s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size) := by
+  obtain ⟨_, _, _, h⟩ := hc.built
   obtain ⟨t', rounds, hs, -, -, hr, hp, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans ht))).2
+  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans hc.setup))).2
   change Verity.Flock.Masked.repRounds t' _ = _ at hr
   unfold Verity.Flock.Masked.repRounds at hr
   cases hc : _root_.Flock.ZkServer.Session.repCoins t'.wideLeaf t'.m t'.c.kLog (2 + s.spec.points * t'.regions.size) with
@@ -496,17 +418,12 @@ theorem countAt_rep {q : ℕ} (hq : q < 2) {k : ℕ} (hk : k < s.schedule.plan.l
   · rw [Nat.zero_mul, Nat.zero_add, List.getD_append _ _ _ _ hk]
   · rw [Nat.one_mul, List.getD_append_right _ _ _ _ (by omega), Nat.add_sub_cancel_left]
 
-/-- The guards of `pr_refusedZk_le` hold at every setting `Masked.fitted` builds of the circuit profile's tag class and
-one table. -/
-theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    CountsFit s ∧ RankReads s t := by
-  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨sch, tPad, hs, h1, h2, hp⟩ := plan_of_setting hset ht
+/-- The guards of `pr_refusedZk_le` hold at every context. -/
+theorem CtxZ.guards (hc : CtxZ s t) : CountsFit s ∧ RankReads s t := by
+  obtain ⟨sch, tPad, hs, h1, h2, hp⟩ := hc.plan
   obtain ⟨h5, h6, -⟩ := tail_ok hs
-  obtain ⟨hst, hspec, hz⟩ := masked_setupHidden hT hc ht
-  have S := Hidden.setupHidden_spec' hst
+  have hspec := hc.spec_eq
+  have S := Hidden.setupHidden_spec' hc.hidden
   obtain ⟨hk, hR, hm⟩ := (_root_.Flock.checkInRange_ok _ _ _).1 S.inRange
   have hpts : s.spec.points = 2 := by rw [hspec]; rfl
   have hmp : s.spec.mPts ≤ 64 := by
@@ -515,13 +432,13 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
     rw [S.mPts]
     exact hm
   rw [hpts] at hp
-  have hk6 : 6 ≤ t.c.kLog := (HiddenExec.setupHidden_wf hst).1.hk6
+  have hk6 : 6 ≤ t.c.kLog := hc.wf.1.hk6
   have hlen : t.m + t.c.kLog ≤ s.schedule.plan.length := by
     rw [hp]
     simp only [planZk, replayCoins_toList, List.length_append, List.length_cons, List.length_replicate, List.length_nil,
       Array.length_toList]
     omega
-  refine ⟨?_, ⟨hz, S.m, FlockComplete.MaskRank.hmOut_parseCommit_mask S.parse⟩, ?_, ?_, fun q hq => ⟨?_, ?_, ?_⟩⟩
+  refine ⟨?_, ⟨(masked_setupHidden hc.plain hc.one hc.setup).2.2, S.m, FlockComplete.MaskRank.hmOut_parseCommit_mask S.parse⟩, ?_, ?_, fun q hq => ⟨?_, ?_, ?_⟩⟩
   · intro c hc'
     rw [answerCounts_eq, List.mem_cons, List.mem_append, or_self, hp] at hc'
     simp only [planZk, replayCoins_toList, List.mem_append, List.mem_cons, List.mem_replicate, List.not_mem_nil,
@@ -553,11 +470,11 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
 
 end Plan
 
-/-- `Masked.fitted` runs `Masked.setup` on its own profile and sample. -/
-theorem setup_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) :
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) := by
-  obtain ⟨-, -, -, -, t, ht, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  exact ⟨t, ht⟩
+/-- A fitted masked setting is a context at the statement its setup returns. -/
+theorem CtxZ.of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) : ∃ t, CtxZ s t :=
+  let ⟨_, hset, _, _, t, ht, _⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
+  ⟨t, ⟨_, _, _, hset⟩, hT, hc, ht⟩
 
 end FlockArgument.Masked

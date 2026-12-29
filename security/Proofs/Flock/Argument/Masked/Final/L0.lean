@@ -19,17 +19,16 @@ set_option synthInstance.maxSize 100000
 set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
+variable (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell)
 
 /-- `t`'s `--zk` level 0 is a `ZkTab`'s. -/
-theorem lv0Zk_eq (z : ZkHidden.ZkTab t) : lv0Zk t = lv0Z z := by
+theorem lv0Zk_eq : lv0Zk t = lv0Z z := by
   unfold lv0Zk
   rw [z.hz]
 
 /-- Repetition `r`'s level-0 query positions at Core's coins are opened positions. -/
-theorem q0Zk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {p : ℕ}
-    (hp : p ∈ q0Zk s t c.2 r.val) :
-    p < 2 ^ (lv0Z z).d ∧
-      ∃ a : Fin (tabZk z.table t).z.nS, (((tabZk z.table t).T (czZk s t z.table c)).s0 (.inl a)).val = p := by
+theorem q0Zk_opened (r : Fin 2) {p : ℕ} (hp : p ∈ q0Zk s t c.2 r.val) : p < 2 ^ (lv0Z z).d ∧
+      ∃ a : Fin (tabZk z.table t).z.nS, ((tabCZ s t z c).s0 (.inl a)).val = p := by
   have hq : q0Zk s t c.2 r.val = _root_.Flock.positions (lv0Z z)
       ((Array.range (lv0Z z).q).map fun e => ligCoin s t c.2 r.val (fun sch => sch.k0 + 8) e) := by
     unfold q0Zk
@@ -40,25 +39,20 @@ theorem q0Zk_opened (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) {
   rw [hq]
 
 /-- `at0C` at an opened position's tree position is its value there. -/
-theorem at0C_s0 (z : ZkHidden.ZkTab t) (cz : CoinsZK (tabZk z.table t).Rest) {α : Type} (d : α)
-    (f : Fin (tabZk z.table t).z.nS → α) (a : Fin (tabZk z.table t).z.nS) :
-    at0C z.table t cz d f (((tabZk z.table t).T cz).s0 (.inl a)).val = f a := by
+theorem at0C_s0 (cz : CoinsZK (tabZk z.table t).Rest) {α : Type} (d : α) (f : Fin (tabZk z.table t).z.nS → α)
+    (a : Fin (tabZk z.table t).z.nS) : at0C z.table t cz d f (((tabZk z.table t).T cz).s0 (.inl a)).val = f a := by
   unfold at0C
   simp only [Fin.isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
 
 /-- The source's level-0 row and salt at an opened position are the honest prover's, where the model admits Core's
 coins. -/
-theorem srcZk_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
-    (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c))
-    (a : Fin (tabZk z.table t).z.nS) :
-    (srcZk s t z c w cell 0).row0 (((tabZk z.table t).T (czZk s t z.table c)).s0 (.inl a)).val =
+theorem srcZk_open0_of (hA : (tabZk z.table t).Admits (czZk s t z.table c)) (a : Fin (tabZk z.table t).z.nS) :
+    (srcZk s t z c w cell 0).row0 ((tabCZ s t z c).s0 (.inl a)).val =
         (FlockComplete.encodeRowsZk (lv0Z z) z.tPad (FlockComplete.packed (trZ t w cell) (stZ t).m)
-          ((maskTape cell).extra 0) ((maskTape cell).lanePad 0))[(((tabZk z.table t).T
-            (czZk s t z.table c)).s0 (.inl a)).val]! ∧
-      (srcZk s t z c w cell 0).salt0 (((tabZk z.table t).T (czZk s t z.table c)).s0 (.inl a)).val =
-        FlockComplete.fitBytes 192
-          ((maskTape cell).salt 0 0 0 (((tabZk z.table t).T (czZk s t z.table c)).s0 (.inl a)).val) := by
-  set T := (tabZk z.table t).T (czZk s t z.table c)
+          ((maskTape cell).extra 0) ((maskTape cell).lanePad 0))[((tabCZ s t z c).s0 (.inl a)).val]! ∧
+      (srcZk s t z c w cell 0).salt0 ((tabCZ s t z c).s0 (.inl a)).val =
+        FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 ((tabCZ s t z c).s0 (.inl a)).val) := by
+  set T := tabCZ s t z c
   have e : ZkView.row0 ((vZk s t z c w cell).rows a, (vZk s t z c w cell).xrows a) =
       ZkView.row0 (T.col0At (witZk z.table t w) (readZ z cell).1 (T.s0 (.inl a))) := by
     rw [vZk, cellRandZk_eq]
@@ -74,13 +68,11 @@ theorem srcZk_open0_of (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
   exact ⟨rfl, rfl⟩
 
 /-- Repetition `r`'s level-0 query positions are Ligerito's round `k₀ + 8` after its PIOP rounds. -/
-theorem q0Zk_eq (z : ZkHidden.ZkTab t) (ω : Live s) (r : ℕ) {extras : Array _root_.Flock.Claim}
-    (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
+theorem q0Zk_eq (ω : Live s) (r : ℕ) {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
     _root_.Flock.positions (lv0Z z) ((Array.range (lv0Z z).q).map
       (liveCoin s ω (repAt s r + (FlockComplete.piopZk (stZ t) extras + z.sch.k0 + 8)))) = q0Zk s t ω r := by
-  unfold q0Zk ligCoin repCoin ligOff
-  rw [lv0Zk_eq z, z.hz, piopZk_roundsZ z he]
-  dsimp only
+  unfold q0Zk ligCoin repCoin
+  rw [lv0Zk_eq z, ligOff_eq z.hz, piopZk_roundsZ z he]
   congr 2
 
 set_option maxHeartbeats 1000000 in

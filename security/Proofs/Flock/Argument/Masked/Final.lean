@@ -74,8 +74,8 @@ theorem repZ_eq (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {w : Claims.Flock.Wit} (h
 /-- Where Core's coins show no refusal, the reading's session returns the honest session's record and proof files. -/
 theorem finZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) {w : Claims.Flock.Wit} (hw : Traced t w) (c : Message × Live s)
     (cell : Claims.ZKMal.Masked.ExeCell) (hn : ¬ RefBeforeZ s t c.2 (answerCounts s).length) :
-    (cutRun s t z c w cell).1.toOption = (honRun s t c w cell).1.toOption := by
-  rw [cutRun_eq, honRun_eq_runZ hc]
+    (cutZ s t z c w cell (answerCounts s).length).1.toOption = (honRun s t c w cell).1.toOption := by
+  rw [honRun_eq_runZ hc]
   refine (sessionBothZ hc z c cell (answerCounts s).length True
     fun k hk dom cm ic extras l hcm hic hex hl => ?_).2 trivial
   rw [repZ_eq hc z hw c cell hn hk dom hex hcm hic hl]

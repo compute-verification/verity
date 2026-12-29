@@ -10,8 +10,8 @@ import Proofs.Flock.Veil
 /-!
 # Special honest-verifier zero knowledge of a masked run, from a reading of the table model
 
-`shvzk_of_reading_at`: if the honest prover's run has the distribution of a reading of the table model's output
-(`Realizes`), the simulator `simZk`, which reads no witness, is within `2·|LeafPos|·δ` of it at every coin vector, where
+`shvzk_of_reading_at`: if the honest prover's run has the distribution of a reading of the table model's output,
+the simulator `simZk`, which reads no witness, is within `2·|LeafPos|·δ` of it at every coin vector, where
 hm96 hides at `δ`. `two_nPreZk_mul_le` and `nPreZk_le` give the numbers.
 -/
 
@@ -117,17 +117,6 @@ noncomputable def simZk (R : CoreReading C s) (w0 : Witness C.S.m) (u : Unit × 
   (PMF.uniformOfFintype (Nonce × ((C.T (R.cz u.2)).tab.SimRand × ((C.T (R.cz u.2)).tab.Hid → ZkView.Salt)))).map
     fun p => viewZk s (replyOf (R.msgs u.2 p.1 (simAll C (R.cz u.2) w0 p.2.1 p.2.2))) u.2.1 u.2.2
 
-/-- On every witness satisfying `t` and at every coin vector, the honest prover's run, over the window, has the
-distribution of Core's run against a uniform nonce and the honest table output, read by `R`. -/
-structure Realizes (R : CoreReading C s) (t : _root_.Flock.Stmt) (W : TapeWindow)
-    (hon : Claims.Flock.Wit → ByteArray × FlockComplete.TapeZk → Rounds.Reply Ask)
-    (wit : Claims.Flock.Wit → Witness C.S.m) : Prop where
-  valid : ∀ w, Traced t w → C.Valid (wit w)
-  law : ∀ w, Traced t w → ∀ c : Message × Live s,
-    (PMF.uniformOfFintype W.Tp).map (fun x => viewZk s (hon w (W.tape x)) c.1 c.2) =
-      (PMF.uniformOfFintype (Nonce × ((C.T (R.cz c)).tab.Rand × ((C.T (R.cz c)).tab.Hid → ZkView.Salt)))).map fun p =>
-        viewZk s (replyOf (R.msgs c p.1 (outExe C (R.cz c) (wit w) p.2.1 p.2.2))) c.1 c.2
-
 /-- At one coin vector `c0`, the model's honest and simulated outputs give any event probabilities within
 `2·|LeafPos|·δ`. -/
 theorem coin_close_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) {δ : ℝ≥0∞}
@@ -145,11 +134,16 @@ theorem coin_close_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) {�
   simpa using h
 
 /-- Special honest-verifier zero knowledge at Core's run from a reading of the table model, within `2·|LeafPos|·δ` where
-hm96 hides at `δ`. -/
+hm96 hides at `δ`: where the honest prover's run, over the window and at every coin vector, has the distribution of
+Core's run against a uniform nonce and the honest table output, read by `R`. -/
 theorem shvzk_of_reading_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C) C) (R : CoreReading C s)
     (t : _root_.Flock.Stmt) (W : TapeWindow)
     (hon : Claims.Flock.Wit → ByteArray × FlockComplete.TapeZk → Rounds.Reply Ask) (wit : Claims.Flock.Wit → Witness C.S.m)
-    (hR : Realizes R t W hon wit)
+    (valid : ∀ w, Traced t w → C.Valid (wit w))
+    (law : ∀ w, Traced t w → ∀ c : Message × Live s,
+      (PMF.uniformOfFintype W.Tp).map (fun x => viewZk s (hon w (W.tape x)) c.1 c.2) =
+        (PMF.uniformOfFintype (Nonce × ((C.T (R.cz c)).tab.Rand × ((C.T (R.cz c)).tab.Hid → ZkView.Salt)))).map
+          fun p => viewZk s (replyOf (R.msgs c p.1 (outExe C (R.cz c) (wit w) p.2.1 p.2.2))) c.1 c.2)
     (hreg : ∀ c w, C.Valid w → (C.T c).tab.sReg w = (C.T c).tab.pubReg) {δ : ℝ≥0∞}
     (hT1 : Claims.Hm96Hiding ZkView.My ZkView.saltHash δ) (w0 : Witness C.S.m) :
     ShvzkWithin t W hon (viewZk s) (simZk R w0) (2 * Fintype.card (ZkView.LeafPos C.z) * δ) := by
@@ -158,22 +152,19 @@ theorem shvzk_of_reading_at (hC : CoinedOK execArith (fOf _root_.Flock.Zk.PAD_C)
   obtain ⟨_, c⟩ := u
   show StatClose _ ((PMF.uniformOfFintype W.Tp).map fun x => viewZk s (hon w (W.tape x)) c.1 c.2)
     (simZk R w0 ((), c))
-  rw [hR.law w hw c]
+  rw [law w hw c]
   refine StatClose.of_prCoin fun E => ?_
   have h := fun n : Nonce => coin_close_at hC hT1
-    (wit w) w0 (hR.valid w hw) (fun c' => hreg c' (wit w) (hR.valid w hw)) (R.cz c)
+    (wit w) w0 (valid w hw) (fun c' => hreg c' (wit w) (valid w hw)) (R.cz c)
     fun v => E (viewZk s (replyOf (R.msgs c n v)) c.1 c.2)
   rw [FlockSoundness.ZK.prCoin_prod_split (fun (n : Nonce) (p : (C.T (R.cz c)).tab.Rand × _) =>
       E (viewZk s (replyOf (R.msgs c n (outExe C (R.cz c) (wit w) p.1 p.2))) c.1 c.2)),
     FlockSoundness.ZK.prCoin_prod_split (fun (n : Nonce) (p : (C.T (R.cz c)).tab.SimRand × _) =>
       E (viewZk s (replyOf (R.msgs c n (simAll C (R.cz c) w0 p.1 p.2))) c.1 c.2))]
-  constructor
-  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ) :=
-          Verity.Game.avg_mono fun n => (h n).1
-      _ = _ := by rw [Verity.Game.avg_add, Verity.Game.avg_const]
-  · calc _ ≤ Verity.Game.avg (fun n : Nonce => _ + 2 * Fintype.card (ZkView.LeafPos C.z) * δ) :=
-          Verity.Game.avg_mono fun n => (h n).2
-      _ = _ := by rw [Verity.Game.avg_add, Verity.Game.avg_const]
+  have mean {a b : Nonce → ℝ≥0∞} {ε : ℝ≥0∞} (hab : ∀ n, a n ≤ b n + ε) :
+      Verity.Game.avg a ≤ Verity.Game.avg b + ε :=
+    (Verity.Game.avg_mono hab).trans_eq (by rw [Verity.Game.avg_add, Verity.Game.avg_const])
+  exact ⟨mean fun n => (h n).1, mean fun n => (h n).2⟩
 
 /-- The pre-final hm96 leaves of the masked table at `t`: level 0's `2^d` codeword positions, and each repetition's pads
 positions and commitment to `τ`. -/

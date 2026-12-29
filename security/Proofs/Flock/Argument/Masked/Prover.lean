@@ -14,10 +14,6 @@ open Rounds (Message History)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- Repetition `q`'s zerocheck outer coins hold a `1` in the answers `A`. -/
-def OuterIn (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (q : ℕ) : Prop :=
-  ∃ i < t.m - 13, i < countAt s (repAt s q + 1) ∧ FlockComplete.coinOf (A (repAt s q + 1)) i = 1
-
 /-- The position of repetition `q`'s second round's answer in Core's run. -/
 def outerPos (s : Setting) (q : ℕ) : ℕ := 4 + 2 * (repAt s q + 1)
 
@@ -25,13 +21,9 @@ def outerPos (s : Setting) (q : ℕ) : ℕ := 4 + 2 * (repAt s q + 1)
 def StopsAt (s : Setting) (t : _root_.Flock.Stmt) (A : ℕ → Hash.Msg) (p : ℕ) : Prop :=
   ∃ q < 2, outerPos s q < p ∧ OuterIn s t A q
 
-/-- `OuterOneZk` is `OuterIn` at Core's answers, at a repetition. -/
-theorem outerOneZk_iff (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) :
-    OuterOneZk s t ω ↔ ∃ q < 2, OuterIn s t (liveAnswers s ω) q := Iff.rfl
-
 /-- Outside `OuterOneZk` the prover stops at no position on Core's answers. -/
 theorem not_stopsAt_live {ω : Live s} (h : ¬ OuterOneZk s t ω) (p : ℕ) : ¬ StopsAt s t (liveAnswers s ω) p :=
-  fun ⟨q, hq, _, hi⟩ => h ((outerOneZk_iff s t ω).2 ⟨q, hq, hi⟩)
+  fun ⟨q, hq, _, hi⟩ => h ⟨q, hq, hi⟩
 
 open Classical in
 /-- The honest masked prover sends nothing once a repetition's outer coins hold a `1`. Zero knowledge needs this: at
@@ -199,13 +191,5 @@ theorem runAt_honestReplyZkR (hp : s.schedule.points = 2) (hw : s.schedule.mPts 
       have hsz := (reached_reply hp hw hP hk hf hd hv).2.2.1
       unfold honestReplyZkR
       rw [hsz, ite_eq_right hs]
-
-/-- A fitted masked setting has two link points and the spec's `mPts`. -/
-theorem points_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
-    (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
-    s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts := by
-  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  exact settingWith_points Verity.Flock.Masked.ops hset (masked_setupHidden hT hc hs).2.1
 
 end FlockArgument.Masked
