@@ -8,10 +8,10 @@ from duplicates import blank_comments
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LIBRARIES = "experimental/constructions"
 PACKAGES = "security/Proofs/Constructions"
-ARGUMENT = "security/Proofs/Flock/Argument"
+ARGUMENT = f"{PACKAGES}/Flock"
 MASKED = "security/Proofs/Flock/Masked"
 VEIL = "security/Proofs/Veil"
-PROOFS = (PACKAGES, ARGUMENT, MASKED, VEIL)
+PROOFS = (PACKAGES, MASKED, VEIL)
 EVERYWHERE = (LIBRARIES, *PROOFS)
 
 # prose is a pattern for comments, outside backticks; code, one for everything else; trees, where the row holds.
