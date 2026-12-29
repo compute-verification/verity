@@ -15,5 +15,7 @@ for name in "$@"; do
 done
 
 if [[ " $* " == *" ForcedReads "* && " $* " == *" PearlPlus "* ]]; then
+  lake build security.Proofs.Protocols.Transfer
   lake env lean -DwarningAsError=true constructions/examples/ReadAndMultiply.lean
+  lake env lean -DwarningAsError=true constructions/examples/Recursion.lean
 fi

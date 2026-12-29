@@ -2,8 +2,8 @@
 
 Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
 From `experimental/`, run `bash constructions/check.sh ForcedReads PearlPlus` to build both
-libraries, audit their theorems and run the example. Each library depends only on Core
-and [Common](Common.lean). The example imports both.
+libraries, audit their theorems and run both examples. Each library depends only on Core
+and [Common](Common.lean). The recursion example also imports the transfer theorem.
 
 ## Reading a construction
 
@@ -27,6 +27,26 @@ Keep sampling outside the calculation. A checked equation applies to the selecte
 A sampling theorem bounds what the selection can miss. A resource theorem needs a model
 of the actual computation, including shared work. In particular, verifying a digest alone
 does not locate its input on a prover's wires.
+
+## Composing with recursion
+
+[Run both graphs under recursion](examples/Recursion.lean). The constructions already
+know which wires a turn reads. Recursion also needs a public bit length for each reply.
+The read example opens one triple per pass. In Pearl+, two samples under the same ticket
+give valid openings of 4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
+
+The example uses `mapOps` to identify the messages on these two graphs and
+`interact bounded` to fit variable replies into a fixed slot. A capacity of n bits
+takes n + 1 bits on the wire. Prepend zeros, then a one, then the original message.
+Decode inside the interaction so later turns and the verifier receive the original bits.
+A missing delimiter fails and oversize replies abort. The bounds are public fixture
+parameters. Choosing them after seeing a private reply could reveal its length.
+
+The test runs `normalize`, `conceal` and `recurse` with a transparent commitment and an
+outer verifier that reads every opening. For the exact-width Pearl+ graph, the example
+derives the native check from Core's `Accepted` and the four messages in the same log.
+The bounded runs are executable tests. [Recursion's security conditions](../security/RECURSION.md)
+still apply, including alignment for a claim about actual replies. The test provides no privacy.
 
 ## The constructions
 
