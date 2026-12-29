@@ -11,7 +11,7 @@ what reads the deployed checks:
   reads `Sound`, `Relation` and `Verifier`: what an accept of `RunProtocol.check` establishes.
 * `Complete`, `Witness`: when `RunProtocol.check` accepts, and which hypotheses hold together with an accept.
 * `accepted_of_verify`: at the deployed point an accept of the check is the decision `storage` bounds. `instantiates_iff`:
-  `storage`'s premise `Instantiates` is the open `AnswersAreCode`.
+  `storage`'s premise `Instantiates` is the open `AnswersAreCode`, at a session id of 32 bytes.
 * `Decoder`: the deployed tree's open `DecodeIsModel`, proved (`Decoder.decodeIsModel`): the code's block decoder is
   the ring model's.
 * Checks of other deployed executables, which the library does not state: `Setup` (`SetupProtocol.check`), `Verdict`

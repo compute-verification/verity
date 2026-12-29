@@ -12,7 +12,7 @@ what reads the deployed check (`InferenceOnlyVerifier.Protocol.check`):
   accepted run of the graph on the deployed bytes gives the library's check (`play_refines`).
 * What it reads: `Relation`, `Verifier`, `Sound` and `Complete`, the deployed accept as a statement on a registered
   circuit; `Graph`, the deployed check as Core's `Rounds.policyCheck`. `evaluate_describe`: the described circuit computes
-  the registered one. `roots`: an accept puts every registered gate under a root the deployment's first record registers.
+  the registered one, where every gate is one bit. `roots`: an accept puts every registered gate under a root the deployment's first record registers.
 
 What the deployed check does not establish:
 
