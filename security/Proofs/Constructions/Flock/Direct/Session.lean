@@ -1,8 +1,8 @@
 import Proofs.Constructions.Flock.Direct.RepetitionRun
 import Proofs.Flock.Claims.DeployReads
 import Proofs.Flock.Claims.Complete.Replay.LigeritoMerkle
-import evidence.Constructions.Flock.Prover.Sized
-import evidence.Constructions.Flock.Verifier.Settle
+import constructions.Flock.Prover.Sized
+import constructions.Flock.Verifier.Settle
 
 /-!
 # What the direct proof reads of the deployed session, for both verifiers

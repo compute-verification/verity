@@ -57,21 +57,17 @@ path = "../Properties"
 name = "verity_experimental"
 path = "../../experimental"
 
-# The executable verifier's circuit statement for one Flock table, which `Proofs.Constructions.Flock.Statement.Executable` joins to the
-# knowledge-soundness theorem. It imports Flock's verifier, so it builds here and not in `verity_experimental`.
+# What Flock's library (`experimental/constructions/Flock/`) and its proofs read of `experimental/evidence/`: the verifier
+# program, and the reference run. They import Flock's verifier, so they build here and not in `verity_experimental`.
 [[lean_lib]]
 name = "ExperimentalFlock"
 srcDir = "../experimental"
-globs = ["evidence.Constructions.Flock.Statement", "evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Plain",
-  "evidence.Constructions.Flock.Rounds", "evidence.Constructions.Flock.Session", "evidence.Constructions.Subset",
-  "evidence.Constructions.Flock.Spot", "evidence.Constructions.Flock.Reading", "evidence.Constructions.Flock.Binding",
-  "evidence.Constructions.Flock.Challenge", "evidence.Constructions.Flock.Zk",
-  "evidence.Constructions.Flock.Inlined", "evidence.Constructions.Flock.Verifier.+",
+globs = ["evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Plain", "evidence.Constructions.Subset",
   # the numbered reference run and the bridge from graph execution to it, which only proofs read
   "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
   "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Handler", "evidence.Proofs.Reference.Helpers",
   "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot",
-  "evidence.Reference.Flock.Play", "evidence.Constructions.Flock.Prover.+", "evidence.Constructions.Flows.+"]
+  "evidence.Reference.Flock.Play", "evidence.Constructions.Flows.+"]
 
 [[lean_lib]]
 name = "Proofs"

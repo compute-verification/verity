@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Spot
+import constructions.Flock.Spot
 import evidence.Reference.Flock.Session
 
 /-! The registered two-stage run numbered, for the proofs, and its graph's

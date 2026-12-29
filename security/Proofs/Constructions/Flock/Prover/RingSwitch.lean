@@ -1,11 +1,11 @@
-import evidence.Constructions.Flock.Prover.RingSwitchGraph
+import constructions.Flock.Prover.RingSwitchGraph
 import Proofs.Constructions.Flock.Prover.Reduce
 import Proofs.Flock.Claims.Complete.Zk.Session
 
 /-!
 # The ring-switch phase is the deployed prover models'
 
-`switchPhase` (`evidence/Constructions/Flock/Prover/RingSwitch.lean`) at `clear` is Flock's honest ring switch
+`switchPhase` (`constructions/Flock/Prover/RingSwitch.lean`) at `clear` is Flock's honest ring switch
 (`FlockComplete.ringSwitchP`), and at `behind lay h` masked Flock's rank check then the same ring switch (`rankCheckP`,
 `ringSwitchP`), each run on a channel's answers.
 -/
