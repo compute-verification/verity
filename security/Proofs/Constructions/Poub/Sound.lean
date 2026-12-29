@@ -163,9 +163,6 @@ theorem domain_size (binding : ByteArray) (owner : Int) (start count : Nat) :
     (Flock.FV3.Sha512.Domain.make binding owner start count).id.size = 64 :=
   Flock.Sha512.hash_size _
 
-theorem leaf_size (d : Flock.FV3.Sha512.Domain) (r i : Nat) (s : String) (v : ByteArray) : (d.leaf r i s v).size = 64 :=
-  Flock.Sha512.hash_size _
-
 /-- The code's opening check over a domain starting at 0 is `Hash.Tree`'s. -/
 theorem tree_accepts {d : Flock.FV3.Sha512.Domain} (hid : d.id.size = 64) (hst : d.start = 0) {root v : ByteArray}
     {r : Nat} {schema : String} {path : Array ByteArray}
@@ -179,7 +176,7 @@ theorem tree_accepts {d : Flock.FV3.Sha512.Domain} (hid : d.id.size = 64) (hst :
     beq_iff_eq.1 ((Array.all_eq_true_iff_forall_mem.1 hall) s (by simpa using hs))
   refine ⟨by show r < d.count; omega, by rw [List.length_map, Array.length_toList, hlen]; rfl, ?_⟩
   have h2 := climbL_spec sha512_hashOf hid ⟨dig d.id, d.count, id⟩ rfl path.toList (d.leaf r r schema v) r 0
-    (leaf_size _ _ _ _ _) hsib
+    (Flock.Sha512.hash_size _) hsib
   have h3 : dig (d.leaf r r schema v) = Verity.sha512 (Hash.Tree.leafMsg ⟨dig d.id, d.count, id⟩ r schema (bs v)) := by
     rw [← leafInAs_bs hid _ rfl (fun _ => rfl), sha512_hashOf]; rfl
   rw [← h3, ← h2, Flock.FV3.Sha512.climbL_eq]
