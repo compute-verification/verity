@@ -52,7 +52,7 @@ earlier windows' openings coins kept, window `t`'s and the later ones fresh), wh
 * **Per receipt** (`Plurality.moved_le_forked`, at `cont t`). A move shows the presented row against the plurality
   (`Plurality.Mov`), and the moves squared are at most the pairs of continuations showing two different rows
   (`Plurality.Frk`): `Pr[p moved]² ≤ Pr[p forked]`.
-* **Over the window's receipts** (`Binding.window_le`). The union bound and Cauchy–Schwarz over `L_t` give
+* **Over the window's receipts** (`Binding.window_le_draw`, at any draw). The union bound and Cauchy–Schwarz over `L_t` give
   `(Σ_p Pr[p moved])² ≤ |L_t|·Σ_p Pr[p forked]`. A run opens at most `s_t` receipts (`Binding.card_opened_le`), so
   `Σ_p Pr[p forked] ≤ s_t·Pr[some p forked]` (`Binding.sum_prob_le`). A forked receipt is accepted in both runs
   with two different rows: at one verifier, root and rank that is a SHA-512 collision among what the two checks hashed
@@ -143,63 +143,77 @@ theorem card_opened_le (D : Remote.Sample.Run n m s κ X) (prf : Fin n → Pous.
   unfold Run.opened openings
   exact Finset.card_image_le.trans ((Finset.card_range _).le.trans (by unfold Run.samples; exact min_le_left _ _))
 
-/-- **Window `t`'s share of the binding term** is at most `√(|L_t|·s_t·(fork_t + split_t))`. -/
-theorem window_le [Fintype X] (D : Remote.Sample.Run n m s κ X) (R : Receipts n κ X)
-    (prf : Fin n → Pous.Bits κ → Blocks m)
-    (rest : SampleCoins n κ X → Fin n → ℕ → ℕ) (L : Fin n → Finset ℕ) (hL : ∀ t ω, D.opened prf rest t ω ⊆ L t)
-    (t : Fin n) :
-    prob (fun ω => ∃ p ∈ D.opened prf rest t ω, R.Moved (D.opened prf rest) t ω p) ≤
-      √((L t).card * s t * ((R.fork (D.opened prf rest) t).toReal + (R.split (D.opened prf rest) t).toReal)) := by
-  set a : ℕ → ℝ := fun p => prob (ResourceAccounting.SecurityProofs.TS.Plurality.Mov (cont t) (R.Shows (D.opened prf rest) t p))
-    with ha
-  set Fk : ℕ → SampleCoins n κ X × SampleCoins n κ X → Prop := fun p y => Frk (cont t) (R.Shows (D.opened prf rest) t p) y.1 y.2
+/-- **Window `t`'s roots split under two accepted openings**: some receipt opened in `ω` and in its continuation on `ζ` is
+accepted in both, at a verifier, root or rank that differs. -/
+def SplitShown (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n)
+    (ω ζ : SampleCoins n κ X) : Prop :=
+  ∃ p ∈ O t ω, p ∈ O t (cont t ω ζ) ∧
+    Hash.RowLeaf.accepts R.hash R.hash (R.verifier t ω p) (R.root t ω p) (R.rank t ω p) (R.opened t ω p) ∧
+    Hash.RowLeaf.accepts R.hash R.hash (R.verifier t (cont t ω ζ) p) (R.root t (cont t ω ζ) p)
+      (R.rank t (cont t ω ζ) p) (R.opened t (cont t ω ζ) p) ∧
+    ¬ (R.verifier t (cont t ω ζ) p = R.verifier t ω p ∧ R.root t (cont t ω ζ) p = R.root t ω p ∧
+      R.rank t (cont t ω ζ) p = R.rank t ω p)
+
+theorem splitShown_le_split [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n) :
+    prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) ≤ (R.split O t).toReal := by
+  rw [Receipts.split, toReal_pr]
+  exact prob_mono fun y ⟨p, hp, hp', _, _, h⟩ => ⟨p, hp, hp', h⟩
+
+/-- **Window `t`'s share of the binding term, at any draw `O`** whose opened sets lie in `L` and hold at most `k`
+receipts: at most `√(|L|·k·(fork_t + Pr[SplitShown]))`. -/
+theorem window_le_draw [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n)
+    (L : Finset ℕ) (k : ℕ) (hL : ∀ ω, O t ω ⊆ L) (hk : ∀ ω, (O t ω).card ≤ k) :
+    prob (fun ω => ∃ p ∈ O t ω, R.Moved O t ω p) ≤
+      √(L.card * k * ((R.fork O t).toReal +
+        prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
+  set a : ℕ → ℝ := fun p => prob (ResourceAccounting.SecurityProofs.TS.Plurality.Mov (cont t) (R.Shows O t p)) with ha
+  set Fk : ℕ → SampleCoins n κ X × SampleCoins n κ X → Prop := fun p y => Frk (cont t) (R.Shows O t p) y.1 y.2
     with hFk
-  have h1 : prob (fun ω => ∃ p ∈ D.opened prf rest t ω, R.Moved (D.opened prf rest) t ω p) ≤ ∑ p ∈ L t, a p := by
+  have h1 : prob (fun ω => ∃ p ∈ O t ω, R.Moved O t ω p) ≤ ∑ p ∈ L, a p := by
     refine (prob_mono fun ω hω => ?_).trans
-      (prob_exists_le (L t) fun p ω => ResourceAccounting.SecurityProofs.TS.Plurality.Mov (cont t) (R.Shows (D.opened prf rest) t p) ω)
+      (prob_exists_le L fun p ω => ResourceAccounting.SecurityProofs.TS.Plurality.Mov (cont t) (R.Shows O t p) ω)
     obtain ⟨p, hp, hacc, hne⟩ := hω
-    exact ⟨p, hL t ω hp, (R.opened t ω p).row, ⟨hp, hacc, rfl⟩, hne⟩
+    exact ⟨p, hL ω hp, (R.opened t ω p).row, ⟨hp, hacc, rfl⟩, hne⟩
   have hsq : ∀ p, a p ^ 2 ≤ prob (Fk p) := fun p =>
-    ResourceAccounting.SecurityProofs.TS.Plurality.moved_le_forked (opens := R.Shows (D.opened prf rest) t p) (cont_left t)
-      (cont_swap t)
-  have hsum : ∑ p ∈ L t, prob (Fk p) ≤ s t * prob (fun y => ∃ p ∈ L t, Fk p y) :=
-    sum_prob_le (L t) Fk (fun y => D.opened prf rest t y.1) (s t) (fun p y h => by
+    ResourceAccounting.SecurityProofs.TS.Plurality.moved_le_forked (opens := R.Shows O t p) (cont_left t) (cont_swap t)
+  have hsum : ∑ p ∈ L, prob (Fk p) ≤ k * prob (fun y => ∃ p ∈ L, Fk p y) :=
+    sum_prob_le L Fk (fun y => O t y.1) k (fun p y h => by
       obtain ⟨v, v', ⟨hp, -⟩, -⟩ := h
-      exact hp) (fun y => card_opened_le D prf rest t y.1)
-  have hbreak : prob (fun y => ∃ p ∈ L t, Fk p y) ≤
-      (R.fork (D.opened prf rest) t).toReal + (R.split (D.opened prf rest) t).toReal := by
-    rw [Receipts.fork, Receipts.split, toReal_pr, toReal_pr]
+      exact hp) (fun y => hk y.1)
+  have hbreak : prob (fun y => ∃ p ∈ L, Fk p y) ≤ (R.fork O t).toReal +
+      prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) := by
+    rw [Receipts.fork, toReal_pr]
     refine (prob_mono fun y hy => ?_).trans (prob_or_le _ _)
     obtain ⟨p, -, v, v', ⟨hp, hac, rfl⟩, ⟨hp', hac', rfl⟩, hne⟩ := hy
-    by_cases hk : R.verifier t (cont t y.1 y.2) p = R.verifier t y.1 p ∧
+    by_cases hf : R.verifier t (cont t y.1 y.2) p = R.verifier t y.1 p ∧
         R.root t (cont t y.1 y.2) p = R.root t y.1 p ∧ R.rank t (cont t y.1 y.2) p = R.rank t y.1 p
     · left
-      obtain ⟨hv, hr, hk'⟩ := hk
+      obtain ⟨hv, hr, hk'⟩ := hf
       rw [hv, hr, hk'] at hac'
       rcases Hash.SecurityProofs.RowBinding R.hash R.hash _ _ _ _ _ hac hac' with h | h | h
       · exact absurd h hne
       · exact ⟨p, hp, hp', Or.inl (by rw [hv, hk']; exact h)⟩
       · exact ⟨p, hp, hp', Or.inr (by rw [hv]; exact h)⟩
-    · exact Or.inr ⟨p, hp, hp', hk⟩
-  have hA : 0 ≤ ∑ p ∈ L t, a p := Finset.sum_nonneg fun p _ => prob_nonneg _
-  have hfin : (∑ p ∈ L t, a p) ^ 2 ≤
-      (L t).card * s t * ((R.fork (D.opened prf rest) t).toReal + (R.split (D.opened prf rest) t).toReal) := by
-    calc (∑ p ∈ L t, a p) ^ 2 ≤ (L t).card * ∑ p ∈ L t, a p ^ 2 := sq_sum_le_card_mul_sum_sq
-      _ ≤ (L t).card * ∑ p ∈ L t, prob (Fk p) :=
+    · exact Or.inr ⟨p, hp, hp', hac, hac', hf⟩
+  have hA : 0 ≤ ∑ p ∈ L, a p := Finset.sum_nonneg fun p _ => prob_nonneg _
+  have hfin : (∑ p ∈ L, a p) ^ 2 ≤ L.card * k * ((R.fork O t).toReal +
+      prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2)) := by
+    calc (∑ p ∈ L, a p) ^ 2 ≤ L.card * ∑ p ∈ L, a p ^ 2 := sq_sum_le_card_mul_sum_sq
+      _ ≤ L.card * ∑ p ∈ L, prob (Fk p) :=
           mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun p _ => hsq p) (Nat.cast_nonneg _)
-      _ ≤ (L t).card * (s t * ((R.fork (D.opened prf rest) t).toReal + (R.split (D.opened prf rest) t).toReal)) :=
+      _ ≤ L.card * (k * ((R.fork O t).toReal +
+            prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) :=
           mul_le_mul_of_nonneg_left (hsum.trans (mul_le_mul_of_nonneg_left hbreak (Nat.cast_nonneg _)))
             (Nat.cast_nonneg _)
       _ = _ := by ring
   exact h1.trans ((Real.sqrt_sq hA).symm.le.trans (Real.sqrt_le_sqrt hfin))
 
-/-- A fork break is a collision the window's fork finder outputs. -/
-theorem fork_le_finder [Fintype X] [Nonempty X] (D : Remote.Sample.Run n m s κ X) (R : Receipts n κ X)
-    (prf : Fin n → Pous.Bits κ → Blocks m) (rest : SampleCoins n κ X → Fin n → ℕ → ℕ) (t : Fin n) (q : ℕ) :
-    (R.fork (D.opened prf rest) t).toReal ≤ (R.finder (D.opened prf rest) t q).Pr (fun u => (R.hash u).bytes) := by
+/-- A fork break is a collision the window's fork finder outputs, at any draw. -/
+theorem fork_le_finder_draw [Fintype X] [Nonempty X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ)
+    (t : Fin n) (q : ℕ) : (R.fork O t).toReal ≤ (R.finder O t q).Pr (fun u => (R.hash u).bytes) := by
   rw [Receipts.fork, toReal_pr, Claims.Finder.Pr, claims_pr]
   refine prob_mono (Ω := SampleCoins n κ X × SampleCoins n κ X) fun y hy => ?_
-  have hex : ∃ uv, R.Finds (D.opened prf rest) t y.1 y.2 uv := by
+  have hex : ∃ uv, R.Finds O t y.1 y.2 uv := by
     obtain ⟨p, hp, hp', h | h⟩ := hy
     · obtain ⟨u, hu, v, hv, hc⟩ := h
       exact ⟨(u, v), hc, p, hp, hp', Or.inl ⟨hu, hv⟩⟩
@@ -207,6 +221,23 @@ theorem fork_le_finder [Fintype X] [Nonempty X] (D : Remote.Sample.Run n m s κ 
       exact ⟨(u, v), hc, p, hp, hp', Or.inr ⟨hu, hv⟩⟩
   refine ⟨hex.choose.1, hex.choose.2, ?_, hex.choose_spec.1⟩
   simp [Receipts.finder, hex]
+
+/-- **Window `t`'s share of the binding term** is at most `√(|L_t|·s_t·(fork_t + split_t))`. -/
+theorem window_le [Fintype X] (D : Remote.Sample.Run n m s κ X) (R : Receipts n κ X)
+    (prf : Fin n → Pous.Bits κ → Blocks m)
+    (rest : SampleCoins n κ X → Fin n → ℕ → ℕ) (L : Fin n → Finset ℕ) (hL : ∀ t ω, D.opened prf rest t ω ⊆ L t)
+    (t : Fin n) :
+    prob (fun ω => ∃ p ∈ D.opened prf rest t ω, R.Moved (D.opened prf rest) t ω p) ≤
+      √((L t).card * s t * ((R.fork (D.opened prf rest) t).toReal + (R.split (D.opened prf rest) t).toReal)) :=
+  (window_le_draw R (D.opened prf rest) t (L t) (s t) (hL t) (card_opened_le D prf rest t)).trans
+    (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (add_le_add le_rfl (splitShown_le_split R (D.opened prf rest) t))
+      (by positivity)))
+
+/-- A fork break is a collision the window's fork finder outputs. -/
+theorem fork_le_finder [Fintype X] [Nonempty X] (D : Remote.Sample.Run n m s κ X) (R : Receipts n κ X)
+    (prf : Fin n → Pous.Bits κ → Blocks m) (rest : SampleCoins n κ X → Fin n → ℕ → ℕ) (t : Fin n) (q : ℕ) :
+    (R.fork (D.opened prf rest) t).toReal ≤ (R.finder (D.opened prf rest) t q).Pr (fun u => (R.hash u).bytes) :=
+  fork_le_finder_draw R (D.opened prf rest) t q
 
 end Binding
 
