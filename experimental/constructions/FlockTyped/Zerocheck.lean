@@ -2,7 +2,7 @@
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
-variable {E A R : Type} [Add A] [HMul A E A] {n m : Nat}
+variable {E A : Type} [Add A] [HMul A E A] {n m : Nat}
 
 /-- The zerocheck's point on address bits 6 to m - 1: seven fixed coordinates, then coins. -/
 def outerPoint (pinned : Fin 7 → E) (coins : Fin (m - 13) → E) : Fin (m - 6) → E :=
@@ -31,16 +31,15 @@ structure Evaluations (E A : Type) (k : Nat) where
   b : A
   c : A
 
-/-- The zerocheck on its messages ab, c, g, a, b and its coins `coins`, z, ρ. `product` multiplies the two last
-messages, and `equal` refuses two different numbers or records that they must agree. -/
-def zerocheck [Add E] [Mul E] [OfNat E 1] [Inv E] {M : Type → Type} [Functor M]
-    (dot : (Fin 64 → E) → (Fin 64 → A) → A) (product : A → A → A) (equal : A → A → M R)
-    (pinned : Fin 7 → E) (vanishing other : E → Fin 64 → E)
-    (coins : Fin (m - 13) → E) (ab c : Fin 64 → A) (z : E) (g : Fin (m - 6) → A × A) (ρ : Fin (m - 6) → E) (a b : A) :
-    M (Evaluations E A (m - 6) × R) :=
+/-- The zerocheck on its messages ab, c, g, a, b and its coins `coins`, z, ρ, with the skip round's weights at z.
+It returns what it leaves to check of the witness, and the equation that must hold: the last claim is a·b. -/
+def zerocheck [Add E] [Mul E] [OfNat E 1] [Inv E]
+    (dot : (Fin 64 → E) → (Fin 64 → A) → A) (product : A → A → A) (pinned : Fin 7 → E)
+    (vanishing other : Fin 64 → E) (coins : Fin (m - 13) → E) (ab c : Fin 64 → A) (z : E)
+    (g : Fin (m - 6) → A × A) (ρ : Fin (m - 6) → E) (a b : A) : Evaluations E A (m - 6) × (A × A) :=
   let outer := outerPoint pinned coins
-  let claim := zerocheckRounds outer (skipRound dot (vanishing z) (other z) ab c) g ρ
-  (fun held => (⟨z, ρ, outer, a, b, dot (other z) c⟩, held)) <$> equal claim (product a b)
+  let claim := zerocheckRounds outer (skipRound dot vanishing other ab c) g ρ
+  (⟨z, ρ, outer, a, b, dot other c⟩, (claim, product a b))
 
 theorem zerocheckRounds_succ [Add E] [Mul E] [OfNat E 1] [Inv E]
     (x : Fin (n + 1) → E) (claim : A) (g : Fin (n + 1) → A × A) (r : Fin (n + 1) → E) :

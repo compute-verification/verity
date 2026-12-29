@@ -19,20 +19,12 @@ def exchange (F : Type) [Fintype F] [Nonempty F] : (n : ℕ) → Game ((Fin n �
 
 def dot (w a : Fin 64 → F) : F := ∑ i, w i * a i
 
-def equal (x y : F) : Option Unit := if x = y then some () else none
-
 theorem bind_assoc {α β γ : Type} (g : Game α) (f : α → Game β) (h : β → Game γ) :
     (g.bind f).bind h = g.bind fun a => (f a).bind h := by
   induction g with
   | ret a => rfl
   | send M k ih => exact congrArg _ (funext ih)
   | coin C k ih => exact congrArg _ (funext ih)
-
-omit [Field F] [Fintype F] in
-theorem checked {β γ : Type} (x y : F) (f : Unit → β) (g : β → γ) :
-    (f <$> equal x y).map g = if x = y then some (g (f ())) else none := by
-  unfold equal
-  split <;> rfl
 
 /-! ## Zerocheck -/
 
@@ -57,8 +49,8 @@ theorem zerocheckRounds_eq (n : ℕ) (x : Fin n → F) (claim : F) :
 /-- The zerocheck of one execution. -/
 def zerochecked (A : Arith F K) (n : ℕ) (coins : Fin (n - 13) → F) (rows : (Fin 64 → F) × (Fin 64 → F)) (z : F)
     (m : (Fin (n - 6) → F × F) × (Fin (n - 6) → F)) (v : F × F) : Option (ZcOut F n) :=
-  (zerocheck dot (· * ·) equal A.pinned A.combW A.lagΛ coins rows.1 rows.2 z m.1 m.2 v.1 v.2).map
-    fun o => ⟨o.1.z, o.1.ρ, o.1.outer, o.1.a, o.1.b, o.1.c⟩
+  let (o, lhs, rhs) := zerocheck dot (· * ·) A.pinned (A.combW z) (A.lagΛ z) coins rows.1 rows.2 z m.1 m.2 v.1 v.2
+  if lhs = rhs then some ⟨o.z, o.ρ, o.outer, o.a, o.b, o.c⟩ else none
 
 theorem zerocheck_eq (A : Arith F K) (n : ℕ) :
     Model.zerocheck A n = (do
@@ -74,8 +66,6 @@ theorem zerocheck_eq (A : Arith F K) (n : ℕ) :
   change (residualRounds _ _ _).bind _ = (exchange F _).bind _
   rw [zerocheckRounds_eq, Game.map, bind_assoc]
   refine congrArg _ (funext fun m => congrArg (Game.send _) (funext fun v => congrArg Game.ret ?_))
-  unfold zerochecked zerocheck
-  simp only [checked]
   rfl
 
 end Constructions.FlockTyped.InGame

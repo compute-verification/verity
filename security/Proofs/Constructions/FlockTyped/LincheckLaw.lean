@@ -12,8 +12,6 @@ open Finset
 
 variable {F : Type} [Field F] [CharP F 2]
 
-def equal [DecidableEq F] (x y : F) : Option Unit := if x = y then some () else none
-
 omit [CharP F 2] in
 theorem foldr_add (f : ℕ → F) (a : F) (l : List ℕ) : l.foldr (fun i s => f i + s) a = (l.map f).sum + a := by
   induction l with
@@ -65,11 +63,12 @@ theorem rounds_claim : ∀ (n : ℕ) (r : Fin n → F) (c z : ℕ → F),
     rw [update_round]
     exact rounds_claim n _ _ _
 
-/-- **Completeness.** The check accepts the lincheck's response at the claim Σ c·z, and returns the lincheck's
-claim, which is Σ c'·z' of the folded tables: true of the folded witness whenever the incoming claim was. -/
-theorem lincheck_correct [DecidableEq F] {n : ℕ} (r : Fin n → F) (c z : ℕ → F) :
-    check equal r c (sum (64 * 2 ^ n) fun i => c i * z i) (lincheck r c z).2 = some (lincheck r c z).1.1 := by
-  simp only [check, lincheck, rounds_claim, dot_eq, equal]
-  rfl
+/-- **Completeness.** At the claim Σ c·z the check returns, on the lincheck's response, the lincheck's claim, and its
+equation holds: both sides are that claim, Σ c'·z' of the folded tables, true of the folded witness whenever the
+incoming claim was. -/
+theorem lincheck_correct {n : ℕ} (r : Fin n → F) (c z : ℕ → F) :
+    check r c (sum (64 * 2 ^ n) fun i => c i * z i) (lincheck r c z).2 =
+      ((lincheck r c z).1.1, ((lincheck r c z).1.1, (lincheck r c z).1.1)) := by
+  simp only [check, lincheck, rounds_claim, dot_eq]
 
 end Constructions.FlockTyped

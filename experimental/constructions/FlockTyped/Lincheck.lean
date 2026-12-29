@@ -42,12 +42,10 @@ def update (claim : A) (q : A × A) (r : E) : A :=
   let e₁ := e₀ + q.1 + q.2
   q.2 * (r * r) + e₁ * r + e₀
 
-/-- The verifier: the claim through the rounds, then the check that the circuit table, folded at the same coins,
-gives it with the sent entries. `equal` refuses or records. -/
-def check {M : Type → Type} [Monad M] (equal : A → A → M Unit)
-    (r : Fin n → E) (c : Nat → E) (claim : A) (response : (Fin n → A × A) × (Fin 64 → A)) : M A := do
+/-- The verifier: the claim through the rounds, and the equation that must hold, that the circuit table folded at
+the same coins gives it with the sent entries. Flock decides the equation; masked Flock hands it to the inner proof. -/
+def check (r : Fin n → E) (c : Nat → E) (claim : A) (response : (Fin n → A × A) × (Fin 64 → A)) : A × (A × A) :=
   let final := Fin.foldl n (fun claim i => update claim (response.1 i) (r i)) claim
-  equal (dot response.2 (fold n r c)) final
-  pure final
+  (final, (dot response.2 (fold n r c), final))
 
 end Constructions.FlockTyped
