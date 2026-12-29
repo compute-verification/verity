@@ -344,7 +344,18 @@ $$
 
 After discarding at most $\delta+\epsilon$ draws, each remaining joint success costs at most $T-L$ input bits. Hypothesis 3 gives the bound **$\delta+\epsilon+\eta$**. Subtracting emissions as well would charge deliveries twice. A bound on NANDs and tests alone supplies no delivery budget.
 
-[Examples](Proofs/Examples/InputComplexity.lean) show the difference. Two copies negate one visible bit and guess a hidden bit. With $T=16$ and $L=3$, the theorem allows 13 input bits. The exact minimum for two successes on four draws is four bits. Separately, two strategies return the same answer at the minimum total cost of nine. One reads one bit and the other reads four.
+[Examples](Proofs/Examples/InputComplexity.lean) show the difference. Two copies negate one visible bit and guess a hidden bit. With $T=17$ and $L=3$, the theorem allows 14 input bits. The exact minimum for two successes on four draws is four bits. Separately, two strategies return the same answer at the minimum total cost of nine. One reads one bit and the other reads four.
+
+### How do copies communicate?
+
+Each copy runs $F$ on its inputs. It emits an answer fragment and a sequence of addressed messages. A sender at position $i$ reaches $j>i$ by emitting the offset $j-i-1$ and a payload. The [address costs](Proofs/InputComplexity/Delivery.lean) $2\lfloor\log_2(j-i)\rfloor+1$ emitted bits. The payload counts as input at the destination. Copies can [compute destinations](Proofs/Examples/InputComplexity.lean) or receive them through paid inputs. The delivery rule fixes the order, including repeated sends to one destination.
+
+**Can the data come before the query?** In the [lookup example](Proofs/Examples/Lookup.lean), a query selects one table bit with a one-hot mask, or selects no bit and asks for the supplied default. Each bit has its own port. The two layouts differ by a fixed permutation.
+
+* **Default first, then alternating data and mask bits.** Pass the current answer to the next copy, replacing it whenever the mask selects a bit. One program works for every table size $n$ within $(10,7,20n+13,13n+8)$.
+* **All data first, then mask and default.** For a 512-bit table, each data copy receives the same 19-bit encoding of offset 511 in its advice. It reads 29 bits including the nine-bit advice length and the data bit. It sends its bit 512 positions ahead to the corresponding mask copy. The mask copies pass along whether a bit was selected and its value. The default copy emits the answer. Every copy uses at most 27 work units and reads at most 29 bits.
+
+Both bounds hold on every draw. The [proofs](Proofs/Examples/Lookup.lean) give one fixed advice vector per size and layout. They establish upper bounds for these programs. A transfer argument still has to justify the input layout, the order in which challenges become available and the cost of expressing both tasks through $F$.
 
 ## Protocol guarantees
 
