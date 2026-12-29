@@ -70,52 +70,51 @@ def cellsAt (G : UnitRecord → List (List ℕ × List ℕ)) (L : List (UnitReco
     List ((UnitRecord × ℕ) × (List ℕ × List ℕ)) :=
   L.flatMap fun rp => (G rp.1).map (Prod.mk rp)
 
-theorem tileGo_cells (G : UnitRecord → List (List ℕ × List ℕ)) (tid : ℕ) : ∀ (L : List (UnitRecord × ℕ)) (b pos : ℕ)
-    (rows cols : List ℕ), b ≤ tid → tileGo G tid L b = some (pos, rows, cols) →
-    ∃ r, (r, pos) ∈ L ∧ (cellsAt G L)[tid - b]? = some ((r, pos), (rows, cols))
-  | [], _, _, _, _, _, h => by cases h
-  | x :: L, b, pos, rows, cols, le, h => by
-    unfold tileGo at h
+/-- The deployed walk from `b` finds the tile at place `tid - b` of the records' tiles, with its record's place. -/
+theorem tileGo_cells (G : UnitRecord → List (List ℕ × List ℕ)) (tid : ℕ) : ∀ (L : List (UnitRecord × ℕ)) (b : ℕ),
+    b ≤ tid → tileGo G tid L b = ((cellsAt G L)[tid - b]?).map fun c => (c.1.2, c.2)
+  | [], _, _ => by simp [tileGo, cellsAt]
+  | x :: L, b, le => by
+    unfold tileGo
     rw [cellsAt, List.flatMap_cons]
     by_cases lt : tid < b + (G x.1).length
-    · rw [ite_eq_left lt] at h
-      cases h
-      have i : tid - b < (G x.1).length := by omega
-      refine ⟨x.1, List.mem_cons_self, ?_⟩
-      rw [List.getElem?_append_left (by simpa using i), List.getElem?_map, List.getElem?_eq_getElem i,
+    · have i : tid - b < (G x.1).length := by omega
+      rw [ite_eq_left lt, List.getElem?_append_left (by simpa using i), List.getElem?_map, List.getElem?_eq_getElem i,
         getElem!_pos (G x.1) (tid - b) i]
       rfl
-    · rw [ite_eq_right lt] at h
-      obtain ⟨r, mem, e⟩ := tileGo_cells G tid L _ pos rows cols (by omega) h
-      refine ⟨r, List.mem_cons_of_mem _ mem, ?_⟩
-      rw [List.getElem?_append_right (by simp; omega), List.length_map, show tid - b - (G x.1).length =
-        tid - (b + (G x.1).length) by omega]
-      exact e
+    · rw [ite_eq_right lt, tileGo_cells G tid L _ (by omega), List.getElem?_append_right (by simp; omega), List.length_map,
+        show tid - b - (G x.1).length = tid - (b + (G x.1).length) by omega]
+      rfl
 
 theorem cellsAt_zipIdx (p : Pass) :
     cellsAt (fun r => p.scheme.tiles r.matmul.m r.matmul.n) p.records.zipIdx = cellsOf p := rfl
 
-/-- **The deployed enumeration.** The tile `tile?` gives at an id is the one at that place among the pass's tiles in
-the order of its records. -/
+/-- The tile `tile?` gives at an id is the one at that place among the pass's tiles in the order of its records. -/
+theorem tile?_cells (p : Pass) (tid : ℕ) : p.tile? tid = ((cellsOf p)[tid]?).map fun c => (c.1.2, c.2) := by
+  rw [tile?_tileGo, tileGo_cells _ _ _ _ (Nat.zero_le _), Nat.sub_zero, cellsAt_zipIdx]
+
+/-- **The deployed enumeration.** The tile `tile?` gives at an id is of the record at its place. -/
 def Enumerated (p : Pass) : Prop :=
   ∀ tid pos rows cols, p.tile? tid = some (pos, rows, cols) →
     (cellsOf p)[tid]? = some ((p.records[pos]!, pos), (rows, cols))
 
 theorem enumerated (p : Pass) : Enumerated p := by
   intro tid pos rows cols h
-  rw [tile?_tileGo] at h
-  obtain ⟨r, mem, e⟩ := tileGo_cells _ tid _ 0 pos rows cols (Nat.zero_le _) h
-  have hr : p.records[pos]? = some r := List.mem_zipIdx_iff_getElem?.mp mem
-  rw [← cellsAt_zipIdx, ← Nat.sub_zero tid, e, getElem!_def, hr]
+  rw [tile?_cells] at h
+  obtain ⟨⟨⟨r, _⟩, _⟩, e, h⟩ := Option.map_eq_some_iff.1 h
+  cases h
+  have mem := List.mem_of_getElem? e
+  simp only [cellsOf, List.mem_flatMap, List.mem_map, Prod.exists, Prod.mk.injEq] at mem
+  obtain ⟨_, _, mem, _, _, _, ⟨rfl, rfl⟩, _⟩ := mem
+  rw [e, getElem!_def, List.mem_zipIdx_iff_getElem?.mp mem]
 
 /-- The record a tile of `tile?` belongs to is one of the pass's. -/
 theorem tile?_mem {p : Pass} {tid pos : ℕ} {rows cols : List ℕ} (h : p.tile? tid = some (pos, rows, cols)) :
     p.records[pos]! ∈ p.records := by
-  rw [tile?_tileGo] at h
-  obtain ⟨r, mem, -⟩ := tileGo_cells _ tid _ 0 pos rows cols (Nat.zero_le _) h
-  have hr : p.records[pos]? = some r := List.mem_zipIdx_iff_getElem?.mp mem
-  rw [getElem!_def, hr]
-  exact List.mem_of_getElem? hr
+  have mem := List.mem_of_getElem? (enumerated p _ _ _ _ h)
+  simp only [cellsOf, List.mem_flatMap, List.mem_map, Prod.exists, Prod.mk.injEq] at mem
+  obtain ⟨_, _, mem, _, _, _, ⟨rfl, rfl⟩, _⟩ := mem
+  exact List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp mem)
 
 theorem tileCount_cells (p : Pass) : (cellsOf p).length = p.tileCount := by
   rw [Pass.tileCount, _root_.Pouw.PearlPlus.Bridge.NoiseProofs.foldl_add, cellsOf, List.length_flatMap]

@@ -23,32 +23,11 @@ open Verity.Constructions.Pouw
 
 /-! ## The deployed enumeration, backwards -/
 
-theorem tileGo_of_cells (G : UnitRecord → List (List ℕ × List ℕ)) (tid : ℕ) : ∀ (L : List (UnitRecord × ℕ)) (b : ℕ)
-    (r : UnitRecord) (pos : ℕ) (rows cols : List ℕ), b ≤ tid →
-    (cellsAt G L)[tid - b]? = some ((r, pos), (rows, cols)) → tileGo G tid L b = some (pos, rows, cols)
-  | [], _, _, _, _, _, _, h => by simp [cellsAt] at h
-  | x :: L, b, r, pos, rows, cols, hle, h => by
-    unfold tileGo
-    rw [cellsAt, List.flatMap_cons] at h
-    by_cases lt : tid < b + (G x.1).length
-    · rw [ite_eq_left lt]
-      have i : tid - b < (G x.1).length := by omega
-      rw [List.getElem?_append_left (by simpa using i), List.getElem?_map, List.getElem?_eq_getElem i] at h
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨h1, h2⟩ := h
-      rw [getElem!_pos (G x.1) (tid - b) i, h2]
-      subst h1
-      rfl
-    · rw [ite_eq_right lt]
-      rw [List.getElem?_append_right (by simp; omega), List.length_map, show tid - b - (G x.1).length =
-        tid - (b + (G x.1).length) by omega] at h
-      exact tileGo_of_cells G tid L _ r pos rows cols (by omega) h
-
 /-- The tile at an id of the pass's tiles in order is the one `tile?` gives there. -/
 theorem tile?_of_cells {p : Pass} {tid pos : ℕ} {r : UnitRecord} {rows cols : List ℕ}
     (h : (cellsOf p)[tid]? = some ((r, pos), (rows, cols))) : p.tile? tid = some (pos, rows, cols) := by
-  rw [tile?_tileGo]
-  exact tileGo_of_cells _ tid _ 0 r pos rows cols (Nat.zero_le _) (by rw [Nat.sub_zero, cellsAt_zipIdx]; exact h)
+  rw [tile?_cells, h]
+  rfl
 
 /-! ## An opening read back -/
 
