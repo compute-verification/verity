@@ -63,7 +63,7 @@ theorem by_projection [Nonempty I] {Q : A → (Fin q → Bool) → Prop}
                 trace C (feed z) X p.1 ∘ read z)
       Q (max α δ * scale + err*den) (den*scale) :=
   corr.joint read hard fun z agree large =>
-    (tests _ large).transfer (feed := feed z) agree js nd all cap simple hc hk work bits (read z)
+    (tests _ large).transfer (feed := feed z) (fun _ h => h) agree js nd all cap simple hc hk work bits (read z)
 
 end Parents
 end Verity.Transfer

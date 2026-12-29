@@ -25,6 +25,29 @@ theorem hardness_of_tests (js : List J) (nd : js.Nodup)
   have lower := (a.count js nd).1
   omega
 
+private theorem attach_nd {js : List J} (nd : js.Nodup) : js.attach.Nodup := by
+  apply List.Pairwise.of_map (S := (· ≠ ·)) Subtype.val (fun _ _ ne eq => ne (congrArg _ eq))
+  change js.attach.unattach.Nodup
+  rwa [List.unattach_attach]
+
+/-- Tests on a subset of draws and outputs already give a lower bound
+    for every implementation of the full vector on the larger family. -/
+theorem hardness_of_subsets {L : Nat}
+    (tests : ∀ E, α * ws.length < den * hits ws E →
+      ∃ (js : List J) (F : W → Prop), js.Nodup ∧ L ≤ 2*js.length ∧
+        (∀ w, F w → E w) ∧ Tests X (fun w (j : {j // j ∈ js}) => T w j.val) F) :
+    ComputationalHardness ws X T L α den := by
+  rintro E n ⟨C,sz,feed,pin,ok⟩ small
+  apply Nat.le_of_not_lt
+  intro large
+  obtain ⟨js,F,nd,len,sub,probe⟩ := tests E large
+  let pick (j : {j // j ∈ js}) := pin j.val
+  obtain ⟨a⟩ := allocate (C := C) (feed := feed) (pin := pick) probe
+    (fun w hw => funext fun j => congrFun (ok w (sub w hw)) j.val)
+  have lower := (a.count js.attach (attach_nd nd)).1
+  rw [List.length_attach] at lower
+  omega
+
 /-- At the minimum size the checked outputs and their complements,
     together with the inputs, suffice to reproduce the actual trace. -/
 theorem Tests.transfer (tests : Tests X T E)
@@ -40,8 +63,10 @@ theorem Tests.transfer (tests : Tests X T E)
   obtain ⟨τ,cheap,eq⟩ := a.reproduce js nd cap ok draw low
   exact ⟨τ,⟨u,v,work,bits,cheap⟩,eq⟩
 
-/-- With spare gates, reproduce only the selected wires. -/
-theorem Probes.transfer [Nonempty I] (tests : Probes X T E)
+/-- Probe a subset F to locate the required gates. Reproduce the selected
+    wires on the entire family E, including draws outside F. -/
+theorem Probes.transfer [Nonempty I] {F : W → Prop} (tests : Probes X T F)
+    (sub : ∀ w, F w → E w)
     (agree : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
     (js : List J) (nd : js.Nodup) (all : ∀ j, j ∈ js)
     (cap : C.computedGates.length ≤ 2*js.length+s)
@@ -52,14 +77,38 @@ theorem Probes.transfer [Nonempty I] (tests : Probes X T E)
     (read : Fin q → C.Gate) :
     InformationalSimplicity ws task xs data b E (fun w => trace C feed X w ∘ read) := by
   obtain ⟨pin,ok⟩ := pins (C := C) (feed := feed) (X := X) agree
-  obtain ⟨a⟩ := allocate (C := C) (feed := feed) (pin := pin) tests.toTests ok
+  have probe := fun w h => ok w (sub w h)
+  obtain ⟨a⟩ := allocate (C := C) (feed := feed) (pin := pin) tests.toTests probe
   apply simple.map
   intro draw available
   obtain ⟨u,v,wu,kv,low⟩ := available.everywhere
   change u ≤ g at wu
   change v ≤ K at kv
-  obtain ⟨answer,r,sz,cost,eq⟩ := a.private_output tests ok js nd all cap hc hk
+  obtain ⟨answer,r,sz,cost,eq⟩ := a.private_output tests probe js nd all cap hc hk
     read draw (E ∘ draw) low (fun _ => ok _)
   exact ⟨answer,⟨_,_,by omega,by omega,cost⟩,eq⟩
+
+/-- Restrict the checked coordinates as well as the draws. Each omitted
+    product counts as two more spare gates in the structural estimate. -/
+theorem Probes.subset_transfer [Nonempty I] {F : W → Prop} {js : List J}
+    (tests : Probes X (fun w (j : {j // j ∈ js}) => T w j.val) F)
+    (sub : ∀ w, F w → E w) (nd : js.Nodup)
+    (agree : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
+    (cap : C.computedGates.length ≤ 2*js.length+s)
+    (simple : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩
+      (fun _ => True) (Complexity.joint X T))
+    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
+    (work : g+(4*s+q) ≤ b.cTot) (bits : K+2*(4*s+q) ≤ b.kTot)
+    (read : Fin q → C.Gate) :
+    InformationalSimplicity ws task xs data b E (fun w => trace C feed X w ∘ read) := by
+  let pick : I ⊕ {j // j ∈ js} → I ⊕ J := Sum.map id Subtype.val
+  have cheap := simple.select pick
+  have eq : (fun w => Complexity.joint X T w ∘ pick) =
+      Complexity.joint X (fun w (j : {j // j ∈ js}) => T w j.val) := by
+    funext w i
+    cases i <;> rfl
+  rw [eq] at cheap
+  exact tests.transfer (C := C) (feed := feed) (s := s) sub (fun j _ => agree j.val trivial)
+    js.attach (attach_nd nd) (List.mem_attach js) (by simpa using cap) cheap hc hk work bits read
 
 end Verity.Transfer.Parents
