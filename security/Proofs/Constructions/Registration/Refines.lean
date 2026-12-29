@@ -104,11 +104,11 @@ theorem refines_of {log : Log} {x : String × State}
   exact refines_iff.2 ok
 
 /-- The library's break at the deployed primitives is a SHA-512 collision among the strings the two logs hash. -/
-theorem collides_of {log log' : Log}
-    (h : _root_.Constructions.Registration.Collides (deployed A c cited read) log log') :
+theorem collides_of {log log' : Log} {b : _root_.Constructions.Common.HashCollision (deployed A c cited read).hash}
+    (h : _root_.Constructions.Registration.collision (deployed A c cited read) log log' = some b) :
     Collides (hashed c log) (hashed c log') := by
-  obtain ⟨x, hx, y, hy, ne, eq⟩ := h
-  exact ⟨x, y, hx, hy, ne, hexOf_inj eq⟩
+  obtain ⟨hx, hy⟩ := _root_.Constructions.Registration.collision_mem h
+  exact ⟨b.left, b.right, hx, hy, b.differ, hexOf_inj b.same⟩
 
 theorem fold_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s) :
     fold (deployed A c cited read) log = some (s.head, s) :=
@@ -120,7 +120,8 @@ theorem head_binds_of_library {log log' : Log} {s s' : State} (ok : accepted A c
     (ok' : accepted A c log' = some s') (heads : s.head = s'.head) :
     log = log' ∨ Collides (hashed c log) (hashed c log') :=
   (_root_.Constructions.Registration.head_binds (R := deployed A c (fun _ _ => true) fun _ => none)
-    (fold_of_accepted ok) (heads ▸ fold_of_accepted ok')).imp_right collides_of
+    (fold_of_accepted ok) (heads ▸ fold_of_accepted ok')).imp_right fun found =>
+    collides_of (Option.isSome_iff_exists.mp found).choose_spec
 
 /-- **Core's `RegisteredAtSetup` for accepted logs, with the head as setup**, from the library's `registeredAtSetup`. -/
 theorem registeredAtSetup_of_library {W : Type} {Gate : W → Type} {log : W → Log} {s : W → State} {one : W → Prop}
@@ -131,7 +132,7 @@ theorem registeredAtSetup_of_library {W : Type} {Gate : W → Type} {log : W →
     Security.RegisteredAtSetup (fun w => (s w).head) (fun w => (s w).view.value?) one ref values :=
   _root_.Constructions.Registration.registeredAtSetup (R := deployed A c (fun _ _ => true) fun _ => none)
     (fun s : State => s.view.value?) (fun w => fold_of_accepted (ok w))
-    (fun u v same h => clean u v same (collides_of h)) reads
+    (fun u v same => Option.eq_none_iff_forall_ne_some.mpr fun b h => clean u v same (collides_of h)) reads
 
 /-! ## What a declaration cites -/
 

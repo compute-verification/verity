@@ -42,7 +42,7 @@ What limits any claim today (`NetworkVerifier/Period.lean`):
 * Only this check is run by a configuration. A relay run is covered by the rows audit only where
   its result says the Lean check accepted. Nothing in a run marks when the traffic happened.
 
-Each line is ONE execution unless marked. A break is data of the run, returned: `Device.broken` computes
+Each line is ONE execution unless marked. A break is data of the run, returned: `Attester.broken` computes
 it from the report's own rows and the transcript of what the attester signed, and it holds (`Broken`):
 the report's signature verifies on a head the attester did not sign; or the attester signed that head
 as a record's digest, or as the head of other rows. That some collision exists is no break.
@@ -57,8 +57,8 @@ as a record's digest, or as the head of other rows. That some collision exists i
   and the rows the device saw are a collision, that pair; or the report's ingress rows give a break.
   Error 0; nothing here bounds how often a break is returned. Its hypotheses, by kind:
   - breaks returned: the attester's signature, the rows head, the rows' commitment;
-  - trust in the attester's device (`Device.Honest`: the rows it signs are the rows it saw);
-  - hardware: `Device.Observes` (row j is the link's bits at that row's tick), Core's `Mediated`, `Fits`.
+  - trust in the attester's device (`Attester.Honest`: the rows it signs are the rows it saw);
+  - hardware: `Attester.Observes` (row j is the link's bits at that row's tick), Core's `Mediated`, `Fits`.
   `ingress`, under the same: that root commits the rows the device saw. Egress has `attested` alone.
 * `payloads`, a PAIR of executions: with one ingress root in a window, both received the same bits there;
   or a break of either, or the two devices' rows are a collision. With two roots nothing follows.
@@ -76,7 +76,7 @@ as a record's digest, or as the head of other rows. That some collision exists i
 link's bits, or the run gives a break. No theorem reads it yet. `payloads` gives the `payload` premise of
 `Verity.Pebbling.coverage`, the ingress roots as `net`, only on a family with no break and no two
 executions in collision: at most one payload a sequence of roots. The first missing hypothesis is
-`Device.Observes` for a real attester: a deployed row is a bucket's cells, not one tick's bits.
+`Attester.Observes` for a real attester: a deployed row is a bucket's cells, not one tick's bits.
 
 The deployed check refines this one (`security/Proofs/Constructions/Network/Refines.lean`, `refines`),
 and the K it publishes is this one's (`published_K`). The converse fails by the clauses on the

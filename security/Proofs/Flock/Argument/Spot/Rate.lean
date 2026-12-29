@@ -106,7 +106,7 @@ theorem TableCount.rate [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
   unfold TableRate
   intro dz coins S table x ref accepted runs β
   obtain ⟨small, -, survive, charged⟩ := count
-  have short : ∀ cs ∈ Constructions.Spot.runs coins, ((dz.selected cs).getD []).length ≤ 1 := by
+  have short : ∀ cs ∈ Constructions.Common.vectors coins, ((dz.selected cs).getD []).length ≤ 1 := by
     intro cs mem
     obtain ⟨a, r, rfl⟩ := Constructions.Spot.mem_runs_core mem
     have one : dz.selected [.inl a, .inr r] = some ((s.selected (a, r)).map Sum.inr) := rfl
@@ -119,7 +119,7 @@ theorem TableCount.rate [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
   refine ⟨small, none, survive.imp id fun le => ?_⟩
   rw [none] at le
   have N := trials_length (id : Argued.Coins F × Argued.Seed F reruns → _)
-  have pairs : (Constructions.Spot.runs coins).length = s.pairs.length := by
+  have pairs : (Constructions.Common.vectors coins).length = s.pairs.length := by
     rw [Constructions.Spot.runs_core, List.length_map]
   have size : runs.length = s.pairs.length * Fintype.card (Argued.Coins F × Argued.Seed F reruns) := by
     rw [Constructions.Spot.joint_length, pairs, N]
