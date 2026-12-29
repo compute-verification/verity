@@ -7,32 +7,50 @@ set_option autoImplicit false
 namespace Verity.InputComplexity
 open Program
 
-private def unpack : Nat → Word → Option (List Word)
+private def readFrame (s : Word) : Option (Word × Word) := do
+  let (n,t) ← Description.parseNumber s
+  return (t.take n,t.drop n)
+
+private theorem read_frame (x t : Word) : readFrame (frame x ++ t) = some (x,t) := by
+  simp [readFrame,frame,Description.parseNumber_number]
+
+private def readPacket (s : Word) : Option (Delivery × Word) := do
+  let (d,t) ← Description.parseNumber s
+  let (x,u) ← readFrame t
+  return ((d,x),u)
+
+private theorem read_packet (x : Delivery) (t : Word) :
+    readPacket (packet x ++ t) = some (x,t) := by
+  simp [readPacket,packet,Description.parseNumber_number,read_frame]
+
+private def unpack {A : Type} (read : Word → Option (A × Word)) : Nat → Word → Option (List A)
   | _, [] => some []
   | 0, _ => none
   | f+1, s => do
-    let (n,t) ← Description.parseNumber s
-    let rest ← unpack f (t.drop n)
-    return t.take n :: rest
+    let (x,t) ← read s
+    return x :: (← unpack read f t)
 
-private theorem unpack_frames (xs : List Word) (f : Nat) (enough : xs.length ≤ f) :
-    unpack f (xs.flatMap frame) = some xs := by
+private theorem unpack_ok {A : Type} (read : Word → Option (A × Word)) (encode : A → Word)
+    (ok : ∀ x t, read (encode x ++ t) = some (x,t)) (ne : ∀ x, encode x ≠ [])
+    (xs : List A) (f : Nat) (enough : (xs.flatMap encode).length ≤ f) :
+    unpack read f (xs.flatMap encode) = some xs := by
   induction xs generalizing f with
   | nil => cases f <;> rfl
   | cons x xs ih =>
+    have pos := List.length_pos_iff.mpr (ne x)
+    rw [List.flatMap_cons,List.length_append] at enough
     cases f with
-    | zero => simp at enough
+    | zero => omega
     | succ f =>
-      have step (s : Word) (ne : s ≠ []) : unpack (f+1) s = (do
-          let (n,t) ← Description.parseNumber s
-          let rest ← unpack f (t.drop n)
-          return t.take n :: rest) := by cases s <;> first | contradiction | rfl
-      have ne : number x.length ≠ [] := by cases x.length <;> simp [number]
-      rw [List.flatMap_cons,frame,List.append_assoc,step _ (by simp [ne])]
-      simp [Description.parseNumber_number,ih f (by simpa using enough)]
+      have step (s : Word) (h : s ≠ []) : unpack read (f+1) s = (do
+          let (x,t) ← read s
+          return x :: (← unpack read f t)) := by cases s <;> first | contradiction | rfl
+      rw [List.flatMap_cons,step _ (by simp [ne])]
+      simp [ok,ih f (by omega)]
 
+/-- Re-encoding checks lengths, including truncated final fields. -/
 private def decode (s : Word) : Option (List Word) := do
-  let xs ← unpack s.length s
+  let xs ← unpack readFrame s.length s
   if xs.flatMap frame = s then some xs else none
 
 private theorem decode_iff {s : Word} {xs : List Word} :
@@ -43,30 +61,39 @@ private theorem decode_iff {s : Word} {xs : List Word} :
     obtain ⟨ys,_,same,rfl⟩ := h
     exact same.symm
   · rintro rfl
-    have len : xs.length ≤ (xs.flatMap frame).length := by
-      induction xs with
-      | nil => simp
-      | cons x xs ih =>
-        have h : 0 < (number x.length).length := by cases x.length <;> simp [number]
-        simp only [List.flatMap_cons,frame,List.length_append,List.length_cons]
-        omega
-    unfold decode
-    rw [unpack_frames _ _ len]
-    simp
+    have ne (x : Word) : frame x ≠ [] := by cases h : x.length <;> simp [frame,h,number]
+    simp [-List.length_flatMap,decode,unpack_ok _ _ read_frame ne xs _ (Nat.le_refl _)]
 
-private def execute (run : Word → Option (Snapshot BitOp)) (c : Nat) : Nat → List Word → Option Result
+private def readEmission (s : Word) : Option (Word × List Delivery) := do
+  let (out,t) ← readFrame s
+  let msgs ← unpack readPacket t.length t
+  if emission out msgs = s then some (out,msgs) else none
+
+private theorem read_iff {s out : Word} {msgs : List Delivery} :
+    readEmission s = some (out,msgs) ↔ s = emission out msgs := by
+  constructor
+  · intro h
+    simp only [readEmission,bind,Option.bind_eq_some_iff,Option.ite_none_right_eq_some,
+      Option.some.injEq,Prod.mk.injEq] at h
+    obtain ⟨⟨_,_⟩,_,_,_,same,rfl,rfl⟩ := h
+    exact same.symm
+  · rintro rfl
+    have ne (x : Delivery) : packet x ≠ [] := by cases h : x.1 <;> simp [packet,h,number]
+    simp [-List.length_flatMap,readEmission,emission,read_frame,unpack_ok _ _ read_packet ne msgs _ (Nat.le_refl _)]
+
+private def execute (run : Word → Option (Snapshot BitOp)) (c : Nat) : Nat → List Delivery → Option Result
   | _, [] => some .empty
   | 0, _ => none
-  | fuel+1, x :: pending => do
+  | fuel+1, (_,x) :: pending => do
     let h ← run x
     guard (h.2.work ≤ c)
-    let some (out :: msgs) := decode h.2.sent | none
+    let (out,msgs) ← readEmission h.2.sent
     let rest ← execute run c fuel (deliver pending msgs)
     return rest.prepend x out h
 
 variable {F : Description} {c : Nat} {r : Result}
 
-private theorem sound {f : Nat} {pending : List Word}
+private theorem sound {f : Nat} {pending : List Delivery}
     (ok : execute F.run c f pending = some r) :
     Executes F pending r ∧ r.cost.cLoc ≤ c := by
   induction f generalizing pending r with
@@ -74,30 +101,29 @@ private theorem sound {f : Nat} {pending : List Word}
   | succ f ih =>
     cases pending with
     | nil => simp [execute] at ok; exact ok ▸ ⟨.done,Nat.zero_le _⟩
-    | cons x xs =>
+    | cons a xs =>
+      obtain ⟨gap,x⟩ := a
       rw [execute] at ok
       cases a : F.run x with
       | none => simp [a] at ok
       | some h =>
         by_cases b : h.2.work ≤ c
-        · cases d : decode h.2.sent with
+        · cases d : readEmission h.2.sent with
           | none => simp [a,b,d] at ok
           | some ys =>
-            cases ys with
-            | nil => simp [a,b,d] at ok
-            | cons out msgs =>
-              simp [a,b,d,guard,Option.bind_eq_some_iff] at ok
-              obtain ⟨rest,run,rfl⟩ := ok
-              obtain ⟨next,cap⟩ := ih run
-              exact ⟨.step a (decode_iff.mp d) next, Nat.max_le.mpr ⟨b,cap⟩⟩
+            obtain ⟨out,msgs⟩ := ys
+            simp [a,b,d,guard,Option.bind_eq_some_iff] at ok
+            obtain ⟨rest,run,rfl⟩ := ok
+            obtain ⟨next,cap⟩ := ih run
+            exact ⟨.step a (read_iff.mp d) next, Nat.max_le.mpr ⟨b,cap⟩⟩
         · simp [a,b,guard,failure] at ok
 
-private theorem complete {pending : List Word} (noEmpty : F.run [] = none)
+private theorem complete {pending : List Delivery} (noEmpty : F.run [] = none)
     (ok : Executes F pending r) (cap : r.cost.cLoc ≤ c) {f : Nat} (fits : r.cost.kTot ≤ f) :
     execute F.run c f pending = some r := by
   induction ok generalizing f with
   | done => cases f <;> rfl
-  | @step x xs h out msgs rest ran sent _ ih =>
+  | @step gap x xs h out msgs rest ran sent _ ih =>
     obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.work rest.cost.cLoc ≤ c from cap)
     have pos : 0 < x.length := by
       cases x with
@@ -107,7 +133,7 @@ private theorem complete {pending : List Word} (noEmpty : F.run [] = none)
     cases f with
     | zero => omega
     | succ f =>
-      have read := decode_iff.mpr sent
+      have read := read_iff.mpr sent
       simp [execute,ran,small,guard,read,ih cap (f := f) (by omega)]
 
 /-- Link once for a whole experiment. Share the initial continuation.
@@ -125,7 +151,7 @@ private theorem prepare_eq (F : Description) : prepare F = F.run := by
 /-- The total input cap also supplies the execution fuel. -/
 def runWithin (F : Description) (b : Cost) (z x : List Word) : Option Result := do
   guard (z.length = x.length)
-  let r ← execute (prepare F) b.cLoc b.kTot (initial z x)
+  let r ← execute (prepare F) b.cLoc b.kTot (contiguous (initial z x))
   if r.cost.fits b then some r else none
 
 theorem runWithin_iff {z x : List Word} {b : Cost} :
@@ -139,31 +165,15 @@ theorem runWithin_iff {z x : List Word} {b : Cost} :
     · exact ⟨⟨same,(sound ok).1⟩,cap⟩
     · simp [same,failure] at len
   · rintro ⟨ok,cap⟩
-    have run : execute F.run b.cLoc b.kTot (initial z x) = some r := by
+    have run : execute F.run b.cLoc b.kTot (contiguous (initial z x)) = some r := by
       rcases ok.empty_or_requires_input with empty | ne
       · have valid := ok.2
         rw [empty] at valid ⊢
+        change Executes F [] r at valid
         cases valid
         cases b.kTot <;> rfl
       · exact complete ne ok.2 cap.1 cap.2.2.2
     simp [runWithin,guard,ok.1,prepare_eq,run,cap]
-
-/-- Enumerate each binary string up to the indicated length. -/
-def words : Nat → List Word
-  | 0 => [[]]
-  | n+1 =>
-    let w := words n
-    [] :: (w.map (false :: ·) ++ w.map (true :: ·))
-
-private theorem listed {n : Nat} {z : Word} (fits : z.length ≤ n) : z ∈ words n := by
-  induction n generalizing z with
-  | zero => simp [List.eq_nil_of_length_eq_zero (by omega : z.length = 0),words]
-  | succ n ih =>
-    cases z with
-    | nil => simp [words]
-    | cons b z =>
-      have h := ih (z := z) (by simpa using fits)
-      cases b <;> simp [words,h]
 
 variable {W : Type}
 
@@ -233,7 +243,7 @@ theorem search_iff (F : Description) (b : Cost) (runs : List W) (x : W → List 
       rcases List.mem_cons.mp hw with rfl | mem
       · exact Nat.min_le_left _ _
       exact Nat.le_trans (Nat.min_le_right _ _) (ih mem)
-  exact List.mem_filterMap.mpr ⟨z.flatMap frame,listed (by omega),decode_iff.mpr rfl⟩
+  exact List.mem_filterMap.mpr ⟨z.flatMap frame,mem_words_of_length_le (by omega),decode_iff.mpr rfl⟩
 
 /-- None rules out every budget through b.kTot, with no claim above that cap. -/
 def minimumThrough (F : Description) (b : Cost) (runs : List W) (x : W → List Word)

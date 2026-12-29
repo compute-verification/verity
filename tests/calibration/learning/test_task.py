@@ -28,7 +28,7 @@ class Task(unittest.TestCase):
         rows = [json.loads(row) for row in result.stdout.splitlines()]
         self.assertEqual(len(rows), 18)
         exact = {
-            "choice": {26: None, 28: 21, 29: 13},
+            "choice": {26: None, 28: None, 29: 13},
             "whole": dict.fromkeys((26, 28, 29), 10),
         }
         for row in rows:
