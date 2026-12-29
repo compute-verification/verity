@@ -501,14 +501,18 @@ theorem repCutAt_ok {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coi
     cases hw
     exact ⟨hρ, hβ⟩
 
-/-- Either every repetition of the cut session passed its checks, or the session stopped after the repetitions before
-some `k` passed theirs, within the sends before repetition `k` or in its run. -/
-theorem sessionCut_reach {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
+section Session
+
+variable {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
     (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
     (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
       SlotOk sts[j].c r)
     (hroom : repStartZk spec sts (2 * sts.size) ≤ n)
-    {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
+include hr hspec hsts hroom
+
+/-- Either every repetition of the cut session passed its checks, or the session stopped after the repetitions before
+some `k` passed theirs, within the sends before repetition `k` or in its run. -/
+theorem sessionCut_reach {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
     (hrun : (sessionCut (asksCut coin n) (Hashes.ofSha512 Sha512.hash) spec (tabsOf sts) words src).go #[] =
       (R, L)) :
     (∀ q < 2 * sts.size, PassAt resp spec sts words q) ∨
@@ -530,11 +534,7 @@ theorem sessionCut_reach {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) 
 
 /-- Where repetition `q` does not pass its checks and its run, wherever it throws, throws within `n'` sends of its
 first, the session throws within those sends. -/
-theorem sessionCut_stops {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q n' : ℕ} (hq : q < 2 * sts.size)
+theorem sessionCut_stops {q n' : ℕ} (hq : q < 2 * sts.size)
     (hp : ¬ PassAt resp spec sts words q)
     (hstop : ∀ e L, RepCutAt coin n resp spec sts words q (.error e) L → L.size ≤ repStartZk spec sts q + n')
     {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
@@ -545,11 +545,7 @@ theorem sessionCut_stops {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) 
     (fun _ hk _ _ => repCutAt_sends coin n hr spec sts words hsts hroom hk) hq hp hstop
 
 /-- At claim points of less than full rank the cut session throws within repetition `q`'s `m + k_log − 6` sends. -/
-theorem sessionCut_rank_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size)
+theorem sessionCut_rank_stop {q : ℕ} (hq : q < 2 * sts.size)
     (hbad : MaskRank.maskRankOk ((if q % 2 = 1 then ptsAt resp spec sts (q / 2) (q - 1) else #[]) ++
       ptsAt resp spec sts (q / 2) q) words[q / 2]! = false)
     {R : Except String (String × Array ByteArray)} {L : Array Hash.Msg}
@@ -565,11 +561,7 @@ theorem sessionCut_rank_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp
   all_goals rw [hbad] at h; cases h
 
 /-- At a dependent pair the cut session throws within repetition `q`'s `piopRoundsZk + k_0 + 4` sends. -/
-theorem sessionCut_rho_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size) {v : Schedule × ℕ}
+theorem sessionCut_rho_stop {q : ℕ} (hq : q < 2 * sts.size) {v : Schedule × ℕ}
     (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v)
     (hbad : Zk.rhoIndependent (coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2))),
       coinKOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! + (v.1.k0 + 2) + 1))) = false)
@@ -592,11 +584,7 @@ theorem sessionCut_rho_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp 
     cases h
 
 /-- At `β = 0` the cut session throws within repetition `q`'s `piopRoundsZk + (k_0 + 7 + 11 R) + 3` sends. -/
-theorem sessionCut_beta_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp k) = coin k) (spec : SessionSpec)
-    (sts : Array Stmt) (words : Array (List ℕ)) (src : ℕ → TabSrc) (hspec : spec.tables.size = sts.size)
-    (hsts : ∀ j (hj : j < sts.size), FlockSoundness.Refine.StmtWF sts[j] ∧ ∀ r ∈ sts[j].c.ranges.toList,
-      SlotOk sts[j].c r)
-    (hroom : repStartZk spec sts (2 * sts.size) ≤ n) {q : ℕ} (hq : q < 2 * sts.size) {v : Schedule × ℕ}
+theorem sessionCut_beta_stop {q : ℕ} (hq : q < 2 * sts.size) {v : Schedule × ℕ}
     (hz : Zk.schedule sts[q / 2]!.wideLeaf sts[q / 2]!.m = .ok v)
     (hbad : (coinOf (resp (repStartZk spec sts q + piopRoundsZk spec sts[q / 2]! +
       (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = true)
@@ -616,5 +604,7 @@ theorem sessionCut_beta_stop {resp : ℕ → Hash.Msg} (hr : ∀ k, coinOf (resp
     omega
   · omega
   · exact h
+
+end Session
 
 end FlockComplete.CutThrow
