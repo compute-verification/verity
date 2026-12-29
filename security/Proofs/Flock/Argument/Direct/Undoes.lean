@@ -68,12 +68,6 @@ def sentZerocheck (send : Prover.Sends) (n : ℕ) (p : ZerocheckProof) : Zeroche
 def sentLincheck (send : Prover.Sends) (k : ℕ) (p : LincheckProof) : LincheckProof :=
   ⟨sentRounds send .lincheck k p.rounds, send.row .zPartial p.zPartial⟩
 
-theorem array_ext! {α : Type} [Inhabited α] {a b : Array α} (hs : a.size = b.size)
-    (h : ∀ i < a.size, a[i]! = b[i]!) : a = b := by
-  refine Array.ext hs fun i h₁ h₂ => ?_
-  have := h i h₁
-  rwa [getElem!_pos a i h₁, getElem!_pos b i h₂] at this
-
 theorem sentRounds_get (send : Prover.Sends) (slot : ℕ → ℕ → Slot) (g : Array (F128 × F128)) {n i : ℕ} (hi : i < n) :
     (sentRounds send slot n g)[i]! = (send.one (slot i 0) g[i]!.1, send.one (slot i 1) g[i]!.2) := by
   rw [sentRounds, getElem!_pos _ i (by simpa using hi)]

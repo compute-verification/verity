@@ -259,21 +259,29 @@ theorem receive_cases {t i : Int} {root : ByteArray} {runs : Option (Array (Int 
     obtain rfl := (congrArg Prod.snd h).symm
     exact ⟨_, k.trans (.fail _ _ _ _), q.trans (quiet_fail _ _ _ _), c, .inl rfl⟩
   have k₀ : Kept s s ∧ Quiet s s ∧ s.coins = s.coins := ⟨.refl s, ⟨calm_refl _, rfl, id⟩, rfl⟩
+  -- `split` simplifies the whole rest of the body at each step; these only take the case apart.
+  have opt : ∀ {o : Option Result} {f : Result → Id (Result × State)} {k : Id (Result × State)},
+      (match o with | some q => f q | _ => k) = (r, s') → (∃ q, f q = (r, s')) ∨ k = (r, s') := by
+    intro o f k e; cases o; exacts [.inr e, .inl ⟨_, e⟩]
+  have cond : ∀ {c : Prop} [Decidable c] {a k : Id (Result × State)}, (if c then a else k) = (r, s') →
+      a = (r, s') ∨ k = (r, s') := by intro c _ a k e; split at e; exacts [.inl e, .inr e]
   unfold receive at he
-  split at he
+  replace he := opt he
+  rcases he with ⟨_, he⟩ | he
   · cases he; exact ⟨_, k₀.1, k₀.2.1, rfl, .inl rfl⟩
-  split at he
+  replace he := cond he
+  rcases he with he | he
   · cases he; exact ⟨_, k₀.1, k₀.2.1, rfl, .inl rfl⟩
-  split at he
+  replace he := cond he
+  rcases he with he | he
   · exact failed he k₀.1 k₀.2.1 rfl
-  change (have s := s; _) = _ at he
   extract_lets s₀ jp s₁ at he
   have key : ∀ s₂ : State, Kept s s₂ → Quiet s s₂ → s₂.coins = s.coins → s₂.extent = s.extent → t = s₂.filling →
       (s₂.filling = s.filling ∧ s.windows[s₂.filling]!.final = false ∨
         s₂.filling = s.filling + 1 ∧ s₂.filling < s.windows.size) → jp () s₂ = (r, s') → Received s s' t root runs change := by
     intro s₂ k q c x ht hw hj
     dsimp only [jp] at hj
-    repeat' split at hj
+    repeat' first | (replace hj := cond hj; rcases hj with hj | hj) | split at hj
     all_goals first
       | (with_reducible have h := failed hj
          exact h k q c)

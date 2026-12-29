@@ -67,7 +67,9 @@ theorem piopCut_rank_throw {st : Setup} (hm : 14 ≤ st.m) (hk : 6 ≤ st.kLog) 
       (.error "degenerate coins: the mask slot's weights are rank-deficient", l₂) := by
     have e : ((rankCheckP st.m st.kLog prior words : TMW PS Unit).run t₂).go l₂ =
         ((if MaskRank.maskRankOk (prior ++ MaskRank.roundPoints st.m st.kLog t₂.rounds) words then pure () else
-          throw "degenerate coins: the mask slot's weights are rank-deficient" : TMW PS Unit).run t₂).go l₂ := rfl
+          throw "degenerate coins: the mask slot's weights are rank-deficient" : TMW PS Unit).run t₂).go l₂ := by
+      unfold rankCheckP
+      simp only [StateT.run_bind, StateT.run_get, pure_bind]
     rw [e, hpts, hbad]
     rfl
   unfold piopCut

@@ -1,3 +1,4 @@
+import Proofs.Constructions.ByteEq
 import Proofs.Flock.Argument.Direct.Mirror
 import Proofs.Flock.Argument.Prover.Inner
 import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
@@ -20,6 +21,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open scoped Verity.Constructions.ByteEq
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Prover (Channel Talk go innerOf epsilon batching betaAfter tripleOpened withTriple
   batchedForm nonzero combined openColumns innerSent padsCommitted padLeaf columns columns_pow)
@@ -88,10 +90,6 @@ theorem pads_climb (p : FlockComplete.PadsZk) (salt : Nat → ByteArray) {j : Na
   rw [hleaf, top]
   rfl
 
-theorem bytes_beq (b : ByteArray) : (b == b) = true := by
-  show (b.data == b.data) = true
-  simp
-
 /-- **The verifier's inner check mirrors the honest prover's inner proof** on the pads' commitment. -/
 theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadShape lay p) (salt : Nat → ByteArray)
     (finalC : F128) (cons : Array (String × Zk.Lin)) {s : Talk C} {pr : Zk.InnerProof} {t : Transcript} {c : C}
@@ -110,8 +108,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   unfold batching at h₂
   obtain ⟨⟨⟨u₃, t₂₁⟩, c₂₁⟩, e₃, f₃⟩ := go_bind_ok h₂
   have m₄ := mirror_absorbSlice _ e₃
-  have m₅ := mirror_squeeze ch 2 _ f₃
-  have hgs := squeeze_size ch 2 _ f₃
+  obtain ⟨hgs, m₅⟩ := mirror_squeeze ch 2 _ f₃
   obtain ⟨⟨⟨l, t₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok k₂
   obtain ⟨hl, rfl, rfl⟩ := mirror_liftM h₃
   obtain ⟨⟨⟨beta, t₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok k₃
@@ -125,8 +122,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   unfold Verity.Flock.Argument.Prover.columnCoins at h₆
   obtain ⟨⟨⟨u₅, t₆₁⟩, c₆₁⟩, e₅, f₅⟩ := go_bind_ok h₆
   have m₈ := mirror_absorbSlice _ e₅
-  have m₉ := mirror_squeeze ch 2 _ f₅
-  have hcs := squeeze_size ch 2 _ f₅
+  obtain ⟨hcs, m₉⟩ := mirror_squeeze ch 2 _ f₅
   obtain ⟨rfl, rfl, -⟩ := go_pure_ok k₆
   dsimp only at hl hb
   -- what the prover's two tests established
@@ -173,7 +169,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   refine Mirrors.lift (a := ()) (by simp [tauCoinOk, Verity.Flock.Argument.Verifier.unlessRefused, hbz]; rfl) ?_
   refine m₈.bind (m₉.bind ?_)
   refine Mirrors.lift (a := ()) (by
-    simp [tauOk, Verity.Flock.Argument.Verifier.unlessRefused, hpr, openColumns, innerSent, bytes_beq]; rfl) ?_
+    simp [tauOk, Verity.Flock.Argument.Verifier.unlessRefused, hpr, openColumns, innerSent]; rfl) ?_
   refine Mirrors.lift (a := ()) ?batch ?_
   case batch =>
     have key := FlockComplete.innerY_batched (Zk.Lin.combo gammas (all.map (·.2)) lay.len) p.h p.mu p.padH p.padMu
@@ -206,7 +202,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   unfold columnCheck columnOk pathDepthOk columnRootOk
   rw [hleaf]
   simp only [Verity.Flock.Argument.Verifier.unlessRefused, hq, hop, hpa, hroot, Array.size_map,
-    Array.size_range, innerDepth, ← hN, hc, hcol', bytes_beq, beq_self_eq_true, ↓reduceIte]
+    Array.size_range, innerDepth, ← hN, hc, hcol', beq_self_eq_true, ↓reduceIte]
   rfl
 
 end FlockArgument.Direct

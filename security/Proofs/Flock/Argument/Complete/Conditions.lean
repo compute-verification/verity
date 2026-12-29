@@ -1,4 +1,5 @@
 import Proofs.Flock.Argument.Complete.Setting
+import Proofs.Flock.SpotFlock.ReadsCheck
 import Batteries.Tactic.OpenPrivate
 
 /-!
@@ -16,6 +17,7 @@ open FlockComplete (Tape)
 open Lean (Json)
 open Rounds (Message)
 open Std.DTreeMap.Internal (Impl)
+open SpotFlock.ReadsJson (balancedTree balanced_of)
 open private word header from evidence.Constructions.Flock.Frames
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
@@ -132,119 +134,55 @@ theorem complete_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h 
   obtain ⟨t, hs, hB⟩ := built_of_setting hset hT hc hserved.written.sample.good
   exact ⟨t, hs, fun ha => at_statement hs (complete_of_setting hset hT hc hserved) ha (framesFit_of_fitted h (hB ha))⟩
 
-/-- A tree's sizes are right and its sides balanced. -/
-def balancedB : Impl String (fun _ => Json) → Bool
-  | .leaf => true
-  | .inner sz _ _ l r => balancedB l && balancedB r &&
-      decide (l.size + r.size ≤ 1 ∨ (l.size ≤ Std.DTreeMap.Internal.delta * r.size ∧
-        r.size ≤ Std.DTreeMap.Internal.delta * l.size)) && decide (sz = l.size + 1 + r.size)
-
-theorem balancedB_iff (t : Impl String (fun _ => Json)) : balancedB t = true ↔ t.Balanced := by
-  induction t with
-  | leaf => exact ⟨fun _ => .leaf, fun _ => rfl⟩
-  | inner sz k v l r ihl ihr =>
-    simp only [balancedB, Bool.and_eq_true, decide_eq_true_eq, ihl, ihr]
-    exact ⟨fun ⟨⟨⟨a, b⟩, c⟩, d⟩ => .inner a b c d, fun h => by cases h with | inner a b c d => exact ⟨⟨⟨a, b⟩, c⟩, d⟩⟩
-
 /-- A map's tree is well formed where it is balanced and its keys ascend. -/
-theorem wf_iff (t : Impl String (fun _ => Json)) :
-    (⟨⟨t⟩⟩ : Std.TreeMap.Raw String Json compare).WF ↔
-      balancedB t = true ∧ (Impl.Const.toList t).Pairwise fun a b => compare a.1 b.1 = .lt := by
-  rw [balancedB_iff, Impl.Const.toList_eq_toListModel_map, List.pairwise_map]
+theorem wf_iff (m : Std.TreeMap.Raw String Json) :
+    m.WF ↔ balancedTree m.inner.inner = true ∧ m.toList.Pairwise fun a b => compare a.1 b.1 = .lt := by
+  obtain ⟨⟨t⟩⟩ := m
+  have hb : balancedTree t = true ↔ t.Balanced := ⟨balanced_of t, fun h => by
+    induction h with
+    | leaf => rfl
+    | inner _ _ hb hs hl hr => simpa [balancedTree, hl, hr, hs, Impl.BalancedAtRoot, Std.DTreeMap.Internal.delta] using hb⟩
+  change _ ↔ _ ∧ (Impl.Const.toList t).Pairwise _
+  rw [hb, Impl.Const.toList_eq_toListModel_map, List.pairwise_map]
   exact ⟨fun h => ⟨h.out.out.balanced, h.out.out.ordered⟩, fun ⟨hb, ho⟩ => ⟨⟨.wf hb ho⟩⟩⟩
 
-mutual
 /-- Whether a JSON value is of printable ASCII. -/
 def asciiJ : Json → Bool
-  | .null => true
-  | .bool _ => true
+  | .null | .bool _ => true
   | .num ⟨_, e⟩ => e == 0
   | .str x => decide (Printable x)
-  | .arr ⟨a⟩ => asciiL a
-  | .obj ⟨⟨t⟩⟩ => (balancedB t && decide ((Impl.Const.toList t).Pairwise fun a b => compare a.1 b.1 = .lt)) && asciiF t
+  | .arr a => a.attach.all fun x => asciiJ x.1
+  | .obj m => balancedTree m.inner.inner && decide (m.toList.Pairwise fun a b => compare a.1 b.1 = .lt) &&
+      m.toArray.attach.all fun p => decide (Printable p.1.1) && asciiJ p.1.2
+termination_by j => sizeOf j
+decreasing_by
+  · exact FlockDeploy.sizeOf_lt_of_mem_arr x.2
+  · exact _root_.Flock.sizeOf_lt_of_mem_toArray p.2
 
-/-- `asciiJ` elementwise. -/
-def asciiL : List Json → Bool
-  | [] => true
-  | a :: as => asciiJ a && asciiL as
-
-/-- An object's keys and values, each of printable ASCII. -/
-def asciiF : Impl String (fun _ => Json) → Bool
-  | .leaf => true
-  | .inner _ k v l r => (decide (Printable k) && asciiJ v) && (asciiF l && asciiF r)
-end
-
-theorem asciiL_iff (l : List Json) : asciiL l = true ↔ ∀ x ∈ l, asciiJ x = true := by
-  induction l with
-  | nil => simp [asciiL]
-  | cons a as ih => simp [asciiL, ih]
-
-theorem asciiF_iff (t : Impl String (fun _ => Json)) :
-    asciiF t = true ↔ ∀ p ∈ Impl.Const.toList t, Printable p.1 ∧ asciiJ p.2 = true := by
-  rw [Impl.Const.toList_eq_toListModel_map]
-  induction t with
-  | leaf => simp [asciiF]
-  | inner _ k v l r ihl ihr =>
-    simp only [asciiF, Bool.and_eq_true, decide_eq_true_eq, ihl, ihr, Impl.toListModel_inner, List.map_append,
-      List.map_cons, List.mem_append, List.mem_cons]
+theorem asciiJ_iff : ∀ j : Json, asciiJ j = true ↔ PrintableJson j := by
+  refine FlockDeploy.json_ind (by simp [asciiJ, PrintableJson.null]) (by simp [asciiJ, PrintableJson.bool])
+    (fun ⟨m, e⟩ => ?_) (fun x => ?_) (fun a ih => ?_) fun m ih => ?_
+  · simp only [asciiJ, beq_iff_eq]
+    exact ⟨fun h => h ▸ .num m, fun h => by cases h; rfl⟩
+  · simp only [asciiJ, decide_eq_true_eq]
+    exact ⟨.str, fun h => by cases h; assumption⟩
+  · rw [asciiJ, Array.all_eq_true']
+    exact ⟨fun h => .arr fun x hx => (ih x hx).1 (h ⟨x, hx⟩ (Array.mem_attach _ _)), fun h x _ => by
+      cases h with | arr h => exact (ih _ x.2).2 (h _ x.2)⟩
+  · rw [asciiJ, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, ← wf_iff, Array.all_eq_true']
+    have hget (hm : m.WF) (k : String) (v : Json) : m.get? k = some v ↔ (k, v) ∈ m.toList := by
+      rw [Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.mem_toList_iff_getElem?_eq_some hm]
+    have harr (p : String × Json) : p ∈ m.toArray ↔ p ∈ m.toList := by
+      rw [← Array.mem_toList_iff, Std.TreeMap.Raw.toList_toArray]
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
     constructor
-    · rintro ⟨hv, hl, hr⟩ p (h | rfl | h)
-      exacts [hl p h, hv, hr p h]
+    · rintro ⟨hm, h⟩
+      have h' (k v) (hv : m.get? k = some v) := h ⟨(k, v), (harr _).2 ((hget hm k v).1 hv)⟩ (Array.mem_attach _ _)
+      exact .obj hm (fun k v hv => (h' k v hv).1) fun k v hv => (ih _ ((hget hm k v).1 hv)).1 (h' k v hv).2
     · intro h
-      exact ⟨h (k, v) (.inr (.inl rfl)), fun p hp => h p (.inl hp), fun p hp => h p (.inr (.inr hp))⟩
-
-theorem asciiJ_sound : ∀ (n : ℕ) (j : Json), sizeOf j < n → asciiJ j = true → PrintableJson j
-  | 0, _, hn, _ => absurd hn (Nat.not_lt_zero _)
-  | n + 1, j, hn, h => by
-    cases j with
-    | null => exact .null
-    | bool b => exact .bool b
-    | num x =>
-      obtain ⟨m, e⟩ := x
-      obtain rfl : e = 0 := by simpa [asciiJ] using h
-      exact .num m
-    | str x => exact .str (by simpa [asciiJ] using h)
-    | arr a =>
-      obtain ⟨a⟩ := a
-      refine .arr fun x hx => asciiJ_sound n x ?_ ((asciiL_iff a).1 (by simpa only [asciiJ] using h) x (by simpa using hx))
-      have hlt := Array.sizeOf_lt_of_mem hx
-      simp only [Json.arr.sizeOf_spec] at hn
-      omega
-    | obj m =>
-      obtain ⟨⟨t⟩⟩ := m
-      simp only [asciiJ, Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := (wf_iff t).2 h.1
-      have hf := (asciiF_iff t).1 h.2
-      have hmem : ∀ k v, (⟨⟨t⟩⟩ : Std.TreeMap.Raw String Json compare).get? k = some v →
-          (k, v) ∈ (⟨⟨t⟩⟩ : Std.TreeMap.Raw String Json compare).toList := fun k v hv => by
-        rw [Std.TreeMap.Raw.get?_eq_getElem?] at hv
-        exact (Std.TreeMap.Raw.mem_toList_iff_getElem?_eq_some hm).2 hv
-      refine .obj hm (fun k v hv => (hf _ (hmem k v hv)).1) fun k v hv => asciiJ_sound n v ?_ (hf _ (hmem k v hv)).2
-      have hlt := _root_.Flock.sizeOf_lt_of_mem_toArray (kvs := ⟨⟨t⟩⟩) (p := (k, v)) (by
-        rw [← Array.mem_toList_iff, Std.TreeMap.Raw.toList_toArray]
-        exact hmem k v hv)
-      dsimp only at hlt
-      omega
-
-theorem asciiJ_iff (j : Json) : asciiJ j = true ↔ PrintableJson j := by
-  refine ⟨asciiJ_sound _ j (Nat.lt_succ_self _), fun h => ?_⟩
-  induction h with
-  | null => rfl
-  | bool b => rfl
-  | num m => rfl
-  | str h => simpa [asciiJ] using h
-  | @arr a _ ih =>
-    obtain ⟨a⟩ := a
-    simp only [asciiJ]
-    exact (asciiL_iff a).2 fun x hx => ih x (by simpa using hx)
-  | @obj m hm hk _ ih =>
-    obtain ⟨⟨t⟩⟩ := m
-    simp only [asciiJ, Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨(wf_iff t).1 hm, (asciiF_iff t).2 fun p hp => ?_⟩
-    have hv : (⟨⟨t⟩⟩ : Std.TreeMap.Raw String Json compare).get? p.1 = some p.2 := by
-      rw [Std.TreeMap.Raw.get?_eq_getElem?]
-      exact (Std.TreeMap.Raw.mem_toList_iff_getElem?_eq_some hm).1 hp
-    exact ⟨hk _ _ hv, ih _ _ hv⟩
+      cases h with
+      | obj hm hk h => exact ⟨hm, fun ⟨p, hp⟩ _ => have hv := (hget hm p.1 p.2).2 ((harr _).1 hp)
+          ⟨hk _ _ hv, (ih _ ((harr _).1 hp)).2 (h _ _ hv)⟩⟩
 
 instance (j : Json) : Decidable (PrintableJson j) := decidable_of_iff _ (asciiJ_iff j)
 
