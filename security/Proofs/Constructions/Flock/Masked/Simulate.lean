@@ -1,0 +1,211 @@
+import Proofs.Constructions.Flock.Masked.Setup
+import Proofs.Constructions.Flock.Run.Simulate
+import Proofs.Constructions.Flock.Run.Record
+import Proofs.Flock.Soundness.Discharge.ZkHidden.SoundRuns
+
+/-!
+# Core's masked runs are plays of the masked table game
+
+`simulatesZk`: the masked instance of `Reps.simulates`, at every deployed masked table of masked setup's statement. An
+accepted masked run is one `Zk.verify` accepts (`accepted_verifiedZ`), and there the decoder is right (`decodesZ`).
+-/
+
+namespace FlockArgument.Masked
+
+open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
+open FlockSoundness.Discharge FlockSoundness.Discharge.ZkExec FlockSoundness.Discharge.ZkHidden
+open FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkSession FlockSoundness.Discharge.HiddenExec
+open FlockSoundness.Discharge.Exec (capOfRoot)
+open FlockSoundness.Game (Msg PlaysT AllInh)
+open _root_.Flock (SessionSpec Stmt Setup RunRecord StreamRec MerkleScheme PT_LOCAL)
+open Rounds (Message History)
+
+local notation "𝔽" => FlockLevel3.GF128
+
+variable {s : Setting} {n : ℕ}
+
+/-- The number of a masked table's extra claims, at any link points. -/
+noncomputable abbrev nX (T : TabZK 𝔽 s.spec.mPts) : ℕ :=
+  (extraClaims T.S T.ptLocal s.spec.mPts (fun _ _ => (0 : 𝔽))).length
+
+/-- The masked table as a table game of two repetitions on the run, where its repetitions draw the plan's coins. -/
+noncomputable def maskedReps
+    (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample))
+    (hplan : Plan.PlanAgreesZ s y.table) : Reps s (recordWire s.spec.mPts) where
+  P := PendZ 𝔽 Dig (List UInt8)
+  Cp := Fin 1 → Cap Dig
+  Op := OpensZ 𝔽 Dig (List UInt8)
+  Out := List (OutZC 𝔽 Dig (List UInt8))
+  rep := repZCAt execArith hs512 y.table
+  shape pts r := Classical.choice (hplan pts r)
+  inh := allInh_repZCAt execArith hs512 y.table
+  ne_ret pts b h := by
+    unfold repZCAt repZC at h
+    cases h
+  out caps pend os := [outZC hs512 y.table (caps 0) pend os]
+  capOf b := fun _ => capOfRoot b
+  opens proofs := opnZ (Setup.ofCircuit y.x.st) y.sch (nX y.table) #[proofs[0]!, proofs[1]!]
+  none := default
+
+variable (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample))
+  (hplan : Plan.PlanAgreesZ s y.table)
+
+/-- The masked table, after its first message, is the game of `maskedReps`: a batch of one table is that table. -/
+theorem maskedTable_send (caps : Fin 1 → Cap Dig) :
+    sessAtZ [] [] (tabAfterZC execArith hs512 y.table (caps 0)) =
+      .coin (Fin 2 → Fin s.spec.mPts → 𝔽) fun pts =>
+        (Game.interleave ((maskedReps y hplan).rep pts 0) ((maskedReps y hplan).rep pts 1)).bind
+          ((maskedReps y hplan).tEnd caps) := by
+  unfold sessAtZ
+  congr 1
+  funext pts
+  simp only [List.map_nil, List.nil_append, batch, Unambiguity.interleave_ret_right, tabAfterZC, Game.map,
+    Verity.Game.bind_assoc]
+  rfl
+
+open Classical in
+/-- Openings that open nothing verify nowhere. -/
+theorem op₀Z_none (cap cap' : Cap Dig) (pend : PendZ 𝔽 Dig (List UInt8) × PendZ 𝔽 Dig (List UInt8)) :
+    op₀Z hs512.H hs512.E hs512.Lf y.table cap' (outZC hs512 y.table cap pend default) = fun _ => none := by
+  funext p
+  unfold op₀Z
+  rw [List.filter_eq_nil_iff.2 fun x hx hd => ?_]
+  · rfl
+  have hlen := (of_decide_eq_true hd).2.1
+  rw [opens₀L_nil (sch := y.table.sch) (out := ⟨true, cap, (pend.1.lig, pend.2.lig), fun _ _ _ => ([], []),
+    fun _ _ _ => []⟩) (fun _ _ _ => rfl) hx] at hlen
+  exact absurd hlen (Nat.add_pos_left (Nat.two_pow_pos _) _).ne
+
+/-- The code's verdict on a live outcome: `Zk.verify` accepts its proof files with a record that holds it. -/
+def VerifiedZ (s : Setting) (t : Stmt) (o : LiveOut s.spec.mPts) : Prop :=
+  ∃ text sess, _root_.Flock.Record.decode s.spec text = .ok sess ∧ Recorded s.spec sess o ∧
+    _root_.Flock.Zk.verify s.spec #[Setup.ofCircuit t] text o.proofs = .ok ()
+
+/-- If Core's run of the masked protocol is accepted, `Zk.verify` accepts the outcome of the prover's play of the live
+table at the run's coins. -/
+theorem accepted_verifiedZ {t : Stmt}
+    (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (dg : ByteArray → ByteArray)
+    (w : Wire s.spec.mPts) (hread : RecordReads dg s w) (hp : s.schedule.points = 2)
+    (hw : s.schedule.mPts = s.spec.mPts) (prover : Rounds.Reply Ask) (first : Message) (ω : Live s)
+    (hacc : Accepted s (runAtWith Verity.Flock.Masked.ops s first prover ω)) :
+    VerifiedZ s t (Draws.out _ _ (draws dg prover s w first) ω) := by
+  obtain ⟨text, hv, holds⟩ := accepted_record dg w Verity.Flock.Masked.ops hp hw hread hacc
+  have hv := masked_verify hsu hv
+  obtain ⟨-, sess, -, hsess, -⟩ := zk_verify_ok _ _ _ _ hv
+  exact ⟨text, sess, hsess, holds sess hsess, hv⟩
+
+/-- The masked table at one sample and registration, as the deployed `--zk` chain indexes its tables. -/
+noncomputable abbrev tabOne : Finset (Fin 0) → Unit → TabZK 𝔽 s.spec.mPts := fun _ _ => y.table
+
+/-- The masked decoder, on the wires of one repetition at the masked table's dimensions and claims. -/
+noncomputable abbrev decM : ℕ → ByteArray → List Msg := decAtZ (tabOne y) ∅ ()
+
+open Classical in
+/-- On every outcome `Zk.verify` accepts, each repetition runs on the tape its retained rounds decode to, and the table
+accepts at the two runs' ends. -/
+theorem decodesZ (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : Stmt}
+    (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) (hy : y.x.st = t) :
+    Decodes (maskedReps y hplan).out (VerifiedZ s t) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
+      (maskedReps y hplan).opens (decM y) (fun _ => true) (fun _ _ => []) (maskedReps y hplan).capOf
+      (maskedReps y hplan).rep := by
+  intro o hv
+  obtain ⟨text, sess, hsess, ⟨hroot, hsize, hwidth, hpts, hstreams⟩, hver⟩ := hv
+  subst hy
+  obtain ⟨hst, hspec, -⟩ := masked_setupHidden hT hc hsu
+  have hsr : s.spec.retainRounds = true := by
+    rw [hspec]
+    show y.x.st.tags.retainRounds = true
+    rw [HiddenExec.setupHidden_tags hst, zkTags_retainRounds]
+    exact hT.retain
+  obtain ⟨-, sess', schs, hdecS, -, -, -, -, hall⟩ := zk_verify_ok _ _ _ _ hver
+  obtain rfl := Except.ok.inj (hsess.symm.trans hdecS)
+  obtain ⟨hs0, c, hz0, hv0, hv1⟩ := hall 0 (by simp)
+  change _root_.Flock.Zk.schedule (Setup.ofCircuit y.x.st).wideLeaf (Setup.ofCircuit y.x.st).m = .ok schs[0] at hz0
+  change _root_.Flock.Zk.verifyRep s.spec (Setup.ofCircuit y.x.st) schs[0].1 schs[0].2 sess 0 0 _ = .ok c at hv0
+  change _root_.Flock.Zk.verifyRep s.spec (Setup.ofCircuit y.x.st) schs[0].1 schs[0].2 sess 0 1 _ = .ok c at hv1
+  have hsc : schs[0] = (y.sch, y.tPad) := Except.ok.inj (hz0.symm.trans y.hz)
+  rw [hsc] at hv0 hv1
+  dsimp only at hv0 hv1
+  have hExt : ExtraRealizes (Setup.ofCircuit y.x.st) y.table.S sess.points
+      (Model.extraClaims y.table.S y.table.ptLocal s.spec.mPts o.pts) := by
+    have := ofCircuit_extra y.x.st y.x.wf.1 y.x.wf.2 sess.points hsize (by rw [y.x.hmPts]; exact hwidth)
+    rwa [y.x.hmPts, hpts] at this
+  have hms : (Setup.ofCircuit y.x.st).merkle = MerkleScheme.hm96Sha512 :=
+    HiddenExec.setupHidden_hm96 ((zkTags_merkleLeaf _).trans hT.leaf) hst
+  have hseam : ZkTabSeam y.table (Setup.ofCircuit y.x.st) y.sch y.tPad := table_seamH y
+  have hwf := decode_roundsWF hdecS
+  have hnX : nX y.table = (Model.extraClaims y.table.S y.table.ptLocal s.spec.mPts o.pts).length := by
+    unfold nX
+    rw [DecodeZL.extraClaims_length, DecodeZL.extraClaims_length]
+  -- one repetition: its stream, its proof, and its run, on the proof's messages and on the decoded tape
+  have rep (r : Fin 2) {b : ByteArray} (hv : _root_.Flock.Zk.verifyRep s.spec (Setup.ofCircuit y.x.st) y.sch y.tPad sess
+      0 r.val b = .ok c) : ∃ st zp p, sess.streams.find? (·.name == s!"{s.spec.tables[0]!}/rep{r.val}") = some st ∧
+        _root_.Flock.Zk.decode (shapeZKn (Setup.ofCircuit y.x.st) y.sch (nX y.table)) b = .ok zp ∧
+        FlockSoundness.Game.Plays fOf (repZCAt execArith hs512 y.table o.pts r)
+          (repMsgsZ (Setup.ofCircuit y.x.st) y.sch (2 + nX y.table) y.tPad zp) (st.rounds.toList.map (·.coins)) p ∧
+        PlaysCoin.RepRun (repZCAt execArith hs512 y.table o.pts r)
+          (repShapeZ 𝔽 FlockLevel3.GF256 Dig y.table (nX y.table)) (decM y) st.rounds.toList [] p := by
+    obtain ⟨st, ex, zp, tr, hf, hex, hd, -, hrt, hrun, hk, -, -⟩ := zk_verifyRep_ok _ _ _ _ _ _ _ _ _ hv
+    obtain ⟨hlen, hcr⟩ := hExt ex hex
+    have hm : st ∈ sess.streams.toList := Array.mem_toList_iff.2 (Array.mem_of_find?_eq_some hf)
+    obtain ⟨p, hpl, hrr⟩ := zk_rep_run_plays hs512 y.table o.pts r (Setup.ofCircuit y.x.st) y.sch y.tPad ex _ zp
+      st.rounds _ tr y.hz (by rw [hms]; rfl) hseam hlen hcr hd hrt (hwf st hm) (Exec.decode_allRetained hsr hdecS st hm)
+      hrun hk
+    have hdec : decM y = decZ (wRestZ (Setup.ofCircuit y.x.st).m (Setup.ofCircuit y.x.st).kLog (2 + nX y.table)
+        (schedOf y.sch) y.tPad (layZ (Setup.ofCircuit y.x.st) y.sch).len) := by
+      unfold decM decAtZ
+      rw [hseam.hm, hseam.hk, hseam.hsch, hseam.ht, hseam.hnp]
+      rfl
+    rw [← hnX] at hrr hlen
+    rw [hlen, ← hdec] at hrr
+    exact ⟨st, zp, p, hf, by rw [← hlen]; exact hd, by rw [← hlen]; exact hpl, hrr⟩
+  obtain ⟨s₀, zp₀, p₀, hf₀, hd₀, hpl₀, hrr₀⟩ := rep 0 hv0
+  obtain ⟨s₁, zp₁, p₁, hf₁, hd₁, hpl₁, hrr₁⟩ := rep 1 hv1
+  obtain ⟨s₀', s₁', zp₀', zp₁', hf₀', hf₁', hd₀', hd₁', -, hall'⟩ :=
+    zk_table_verdict (tabOne y) ∅ () o.pts s.spec (Setup.ofCircuit y.x.st) y.sch y.tPad sess 0 _ _ c y.hz hms hseam
+      (table_layH y) (ofCircuit_fold y.x.st y.x.wf.1 (regionsOf y.x.st)) hExt hwf hv0 hv1
+  rw [← hnX] at hd₀' hd₁' hall'
+  obtain rfl := Option.some.inj (hf₀'.symm.trans hf₀)
+  obtain rfl := Option.some.inj (hf₁'.symm.trans hf₁)
+  obtain rfl := Except.ok.inj (hd₀'.symm.trans hd₀)
+  obtain rfl := Except.ok.inj (hd₁'.symm.trans hd₁)
+  have hacc : accZ (tabOne y) ∅ () ((maskedReps y hplan).out ((maskedReps y hplan).capOf o.rootB) (p₀, p₁)
+      ((maskedReps y hplan).opens o.proofs)) = true := by
+    rw [← hroot]
+    exact hall' (p₀, p₁) hpl₀ hpl₁
+  obtain ⟨hl₀, hl₁⟩ := accZ_lig hs512 (tabOne y) hacc
+  rw [hstreams 0 _ hf₀] at hrr₀
+  rw [hstreams 1 _ hf₁] at hrr₁
+  exact ⟨(p₀, p₁), PlaysCoin.playsT_of_repRunAt (repZCAt_spineAt execArith hs512 y.table o.pts 0 hl₀) (hnX ▸ hrr₀),
+    PlaysCoin.playsT_of_repRunAt (repZCAt_spineAt execArith hs512 y.table o.pts 1 hl₁) (hnX ▸ hrr₁),
+    (of_decide_eq_true hacc) ⟨0, Nat.zero_lt_one⟩⟩
+
+/-- Core's masked runs are plays of the masked table game, as far as its level-0 openings under the strategy's cap, at
+every first message. -/
+noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) {t : Stmt}
+    (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
+    (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample)) (hy : y.x.st = t)
+    (hplan : Plan.PlanAgreesZ s y.table) (first : Message) :
+    Simulates (runAtWith Verity.Flock.Masked.ops s first) (Accepted s) (maskedTable execArith hs512 y.table)
+      (fun outs => (outs.getD 0 dfltOutZC).accepted = true) (openings hs512 y.table) :=
+  have hspec := (masked_setupHidden hT hc hsu).2.1
+  have hp := settingWith_points Verity.Flock.Masked.ops h hspec
+  have htab : s.spec.tables = #[s.profile.files.tags.table] := by
+    rw [hspec, setupHidden_tables (masked_setupHidden hT hc hsu).1]
+    rfl
+  let G := maskedReps y hplan
+  Simulates.sendCongr (M := Fin 1 → Cap Dig) (k := fun caps => .coin (Fin 2 → Fin s.spec.mPts → 𝔽) fun pts =>
+      (Game.interleave (G.rep pts 0) (G.rep pts 1)).bind (G.tEnd caps))
+    (k' := fun caps => sessAtZ [] [] (tabAfterZC execArith hs512 y.table (caps 0)))
+    (fun caps => (maskedTable_send y hplan caps).symm)
+    (rd := fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC))
+    (G.simulates Verity.Flock.Masked.ops s.spec.dg (decM y) first
+      (fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC)) (fun _ => none) hp.1 hp.2
+      (fun cap cap' pend => op₀Z_none y (cap 0) (cap' 0) pend)
+      (fun P ω hacc => accepted_verifiedZ hsu s.spec.dg (recordWire s.spec.mPts) (recordReads hgood htab) hp.1 hp.2
+        P first ω hacc)
+      (decodesZ y hplan hT hc hsu hy))
+
+end FlockArgument.Masked

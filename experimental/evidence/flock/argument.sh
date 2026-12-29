@@ -36,29 +36,29 @@ trap 'rm -rf "$work"' EXIT
   Flock.WitnessZk:c.o.export Flock.With.Verify:c.o.export Flock.PortRoots:c.o.export Flock.ZkServer.SessionPlan:c.o.export | tail -1)
 . evidence/native.sh
 # What the executable links, in import order: Core's modules, then the lane's.
-lane=(evidence/Constructions/Flock/{Rounds,Session,Statement,Spot,Zk})
+lane=(constructions/Flock/{Rounds,Session,Statement,Spot,Masked})
 for m in verity/protocols/{Message,Encoding} verity/Dataflow verity/protocols/Dataflow verity/circuits/{Description,Partition} \
     verity/runtime/Runtime security/Properties/Argument security/Definitions/Protocols/{Circuit,Layout} \
     verity/protocols/proof/{Sampling,SPOT} \
-    evidence/Constructions/{Subset,Flock/Frames,Flock/Inlined,Flock/Plain} "${lane[@]}"; do
+    evidence/Constructions/{Subset,Flock/Frames} constructions/Flock/Inlined evidence/Constructions/Flock/Plain "${lane[@]}"; do
   compile "$m"
 done
 (cd evidence/flock && compile Reference && compile Fixture && compile Argument)
 # The link to the sampling theorem and what it imports. Lean checks them, and the executable links none.
 check() {
   local m
-  for m in $(sed -n 's/^import \(\(verity\|security\|evidence\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
+  for m in $(sed -n 's/^import \(\(verity\|security\|evidence\|constructions\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
     [[ -f "$work/${m//.//}.olean" ]] || check "$m"
   done
   mkdir -p "$work/$(dirname "${1//.//}")"
   lean -j1 -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
 }
-check evidence.Constructions.Flock.Binding
-check evidence.Constructions.Flock.Reading
-check evidence.Constructions.Flock.Challenge
+check constructions.Flock.Binding
+check constructions.Flock.Reading
+check constructions.Flock.Challenge
 # The numbered run the proofs read, and the graphs' execution through it.
 check evidence.Reference.Flock.Spot
-bash audit.sh "${lane[@]//\//.}" evidence.Constructions.Flock.{Binding,Reading,Challenge} \
+bash audit.sh "${lane[@]//\//.}" constructions.Flock.{Binding,Reading,Challenge} \
   evidence.Proofs.Reference.Bridge evidence.Reference.Flock.{Rounds,Session,Spot} Reference Argument
 link_run Argument
 # Four proofs of children for two-stage SPOT over a stage, and its job. A

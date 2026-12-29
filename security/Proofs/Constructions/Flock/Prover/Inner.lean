@@ -1,0 +1,55 @@
+import Proofs.Constructions.Flock.Prover.Ligerito
+import Proofs.Flock.Claims.Complete.Zk.Inner
+import constructions.Flock.Prover.InnerGraph
+
+/-!
+# The inner proof is the deployed prover model's
+
+`padsCommitted` and `innerOf` (`constructions/Flock/Prover/Inner.lean`) are the deployed model's commitment to
+the pads and its inner prover (`FlockComplete.innerCommitP`, `innerP`) through SHA-512. Both refuse the same coins.
+-/
+
+set_option autoImplicit false
+
+namespace FlockArgument.Prover
+
+open Flock Transcript
+open Verity.Flock.Argument.Prover
+
+variable {C : Type} (ch : Channel C)
+
+theorem tauCommitment_eq (tau : F128) (salt : ByteArray) :
+    (StateT.lift (Zk.tauCommitmentWith (Hashes.ofSha512 Sha512.hash) tau salt) : PM C ByteArray) =
+      pure (Zk.tauCommitment tau salt) := rfl
+
+/-- A test ahead of the model's text is a step that may refuse. -/
+theorem refuse_or {α β : Type} {c : Prop} [Decidable c] {e : String} {a : α} {K : α → PM C β} {y : PM C β} (h : y = K a) :
+    (if c then throw e >>= fun (_ : PUnit) => y else y) = liftM (if c then throw e else pure a : V α) >>= K := by
+  subst h
+  split <;> rfl
+
+/-- **The inner proof is the model's.** -/
+theorem innerP_inner (lay : Zk.PadLayout) (p : PadsZk) (ic : InnerCommit) (finalC : F128) (cons : Array (String × Zk.Lin)) :
+    FlockComplete.innerP ch (Hashes.ofSha512 Sha512.hash) lay p ic finalC cons =
+      innerOf ch lay p ic finalC cons := by
+  unfold FlockComplete.innerP
+  simp only [innerOf, epsilon, batching, betaAfter, columnCoins, tauCommitment_eq, bind_assoc, pure_bind]
+  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun eps => bind_congr fun _ => bind_congr fun gammas => ?_
+  refine refuse_or ?_
+  refine bind_congr fun _ => bind_congr fun beta => ?_
+  exact refuse_or rfl
+
+/-- **The pads' commitment is the model's**, through SHA-512. -/
+theorem innerCommitP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExceptOf String M] [MonadLiftT V M] (p : PadsZk)
+    (salt : Nat → ByteArray) :
+    FlockComplete.innerCommitP (Hashes.ofSha512 Sha512.hash : Hashes M) p salt = pure (padsCommitted p salt) := by
+  unfold FlockComplete.innerCommitP
+  simp only [Hm96.Default512.leafWith, Hashes.ofSha512, MerkleOps.hm96With, pure_bind]
+  simp only [Array.mapM_pure, pure_bind]
+  have hp := columns_pow p
+  unfold columns at hp
+  erw [layers_model .hm96Sha512 _ _ (by simp only [Array.size_map, Array.size_range]; exact hp) _ (Nat.le_refl _)]
+  simp only [pure_bind]
+  rfl
+
+end FlockArgument.Prover

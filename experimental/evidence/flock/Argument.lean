@@ -1,9 +1,9 @@
 import Commitments.FV3
 import security.Properties.Argument
-import evidence.Constructions.Flock.Session
-import evidence.Constructions.Flock.Statement
-import evidence.Constructions.Flock.Spot
-import evidence.Constructions.Flock.Zk
+import constructions.Flock.Session
+import constructions.Flock.Statement
+import constructions.Flock.Spot
+import constructions.Flock.Masked
 import Reference
 import Fixture
 
