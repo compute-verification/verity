@@ -117,9 +117,8 @@ theorem setting_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h :
 /-- A fitted session's frames hold the honest proof files. -/
 theorem framesFit_of_fitted {p : Plain.Profile} {sample : Json} (h : fitted p sample = .ok s) (B : Built s t) :
     FramesFit s t := by
-  obtain ⟨bound, -, hb, hlt, t', hs, he⟩ := setting_of_fitted h
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans B.setup))).2
-  exact framesFit_of_size B (by rw [hb, he]) (by rw [hb]; exact hlt)
+  obtain ⟨bound, -, rfl, hlt, ht⟩ := setting_of_fitted h
+  exact framesFit_of_size B (at_statement B.setup ht).ge hlt
 
 /-- Completeness of Flock at Core's run, for a fitted session: a probability over the live coins, on every witness of
 the statement and every tape. No assumption; `PlanAgrees` and `Served` are decidable. -/
@@ -131,9 +130,7 @@ theorem complete_of_fitted {p : Plain.Profile} {sample : Json} {s : Setting} (h 
           RunComplete s (Traced t) (honestReply sha512 s t) first (2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128)) := by
   obtain ⟨bound, hset, -⟩ := setting_of_fitted h
   obtain ⟨t, hs, hB⟩ := built_of_setting hset hT hc hserved.written.sample.good
-  obtain ⟨t', hs', hC⟩ := complete_of_setting hset hT hc hserved
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs'.symm.trans hs))).2
-  exact ⟨t', hs', fun ha => hC ha (framesFit_of_fitted h (hB ha))⟩
+  exact ⟨t, hs, fun ha => at_statement hs (complete_of_setting hset hT hc hserved) ha (framesFit_of_fitted h (hB ha))⟩
 
 /-- A tree's sizes are right and its sides balanced. -/
 def balancedB : Impl String (fun _ => Json) → Bool

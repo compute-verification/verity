@@ -14,7 +14,7 @@ def coins (c1 c2 : Message) (_ : Nat) : Provider Ask Id := fun
   | .work _ => none
 
 /-- **The honest prover**: the ticket from the first challenge, the openings from both. -/
-def honest (S : Scheme) (w : Work) : Strategy
+def honest (S : Scheme) (w : Witness) : Strategy
   | [[c1]] => w.form S c1
   | [_, [c1, c2]] => w.openings S c1 c2
   | _ => none
@@ -65,7 +65,7 @@ def scheme : Scheme where
   sample source _ tickets := (List.range 3).map fun j => mix [source, j] % tickets
 
 /-- Two different depths require two fixed operands. Each row ends in its blind. -/
-def work : Work where
+def work : Witness where
   operands := [
     [[1, 2, 3, 91], [4, 5, 6, 92], [7, 8, 9, 93], [10, 11, 12, 94]],
     [[1, 2, 3, 4, 5, 95], [2, 3, 4, 5, 6, 96], [3, 4, 5, 6, 7, 97], [4, 5, 6, 7, 8, 98]]]

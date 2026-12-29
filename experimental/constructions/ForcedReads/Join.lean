@@ -101,8 +101,8 @@ def runAccepted : Bool :=
 
 /-- **The finder of pass p's break**: among the words opened, against the data and salt committed for the
     pass's reads. -/
-def opensCollision (p : Nat) (st : Stage N n R Z Q D k Load space b) : Option (Collision (Commits (cut C commit))) :=
-  openedCollision
+def findPassBreak (p : Nat) (st : Stage N n R Z Q D k Load space b) : Option (Collision (Commits (cut C commit))) :=
+  findOpenedBreak
     (fun i => dataRun M H0 passes sts slots (origin passes.flatten (keyRead st.dev st.z H0 (upTo passes p) slots (M,st.v) i)))
     (fun i => saltRun M H0 passes sts slots (origin passes.flatten (keyRead st.dev st.z H0 (upTo passes p) slots (M,st.v) i)))
     (cut C commit) R ((st.reveal (M,st.v) st.coin).map (· % 2^O))
@@ -129,7 +129,7 @@ theorem keyCount_upTo (p : Nat) : keyCount (upTo passes p) ≤ keyCount passes.f
   omega
 
 /-- **The join over passes.** If the run of the prover the devices induce on Core's graph over the
-    passes is accepted, then in every pass where the finder `opensCollision` returns nothing, every read the
+    passes is accepted, then in every pass where the finder `findPassBreak` returns nothing, every read the
     pass's coin samples carries the pass's device's digest, and that digest is H of the encoding of the
     slot the read names. ONE execution, each coin below `coins`, the pass's seeds distinct and those of
     no read of an earlier pass. No assumption: each pass has R reads, the run at most n writes and
@@ -139,7 +139,7 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
     (ok : runAccepted M H0 commit samples coins passes sts C O slots = true)
     {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st)
     (distinct : Function.Injective st.z) (fresh : ∀ q st', q < p → sts[q]? = some st' → ∀ i j, st'.z j ≠ st.z i)
-    (free : opensCollision M H0 commit passes sts C O slots p st = none)
+    (free : findPassBreak M H0 commit passes sts C O slots p st = none)
     (i : Fin R) (mem : i.val ∈ baseDigits R samples st.coin) :
     st.dev.right st.z H0 (upTo passes p) slots (M,st.v) i = true := by
   have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
@@ -228,8 +228,8 @@ theorem join_passes (lens : sts.length = passes.length) (reads : ∀ es ∈ pass
       Fin.is_lt,and_self,Fin.eta,pass,at_,hashOf,first,slot] at h
     simp only [Device.right,digestRight,decide_eq_true_eq]
     exact h
-  · have : (opensCollision M H0 commit passes sts C O slots p st).isSome = true :=
-      openedCollision_isSome i.is_lt memB memS e cm.symm
+  · have : (findPassBreak M H0 commit passes sts C O slots p st).isSome = true :=
+      findOpenedBreak_isSome i.is_lt memB memS e cm.symm
     simp [free] at this
 
 /-- At a seed of pass p that no earlier pass has, the run's H is pass p's. ONE execution. -/
@@ -286,13 +286,13 @@ theorem answers_are_hashRun {p : Nat} {st : Stage N n R Z Q D k Load space b} (a
 
 end
 
-/-- One pass alone: its run is accepted and the finder `opensCollision` returns nothing. The execution
+/-- One pass alone: its run is accepted and the finder `findPassBreak` returns nothing. The execution
     is x = ((M, v), coin). -/
 def acceptedNoCollision {N n R Z Q D k Load space b : Nat} (dev : Device (N*n) R Z Q D k Load space b)
     (z : Fin R → Fin Z) (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
     (reveal : Oracles (N*n) Q R D → Nat → List Nat) (samples coins : Nat) (events : List Event) (C O : Nat)
     (slots : 0 < N*n) (x : Oracles (N*n) Q R D × Nat) : Bool :=
   runAccepted x.1.1 H0 commit samples coins [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots &&
-    (opensCollision x.1.1 H0 commit [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots 0 ⟨dev,z,x.1.2,x.2,reveal⟩).isNone
+    (findPassBreak x.1.1 H0 commit [events] [⟨dev,z,x.1.2,x.2,reveal⟩] C O slots 0 ⟨dev,z,x.1.2,x.2,reveal⟩).isNone
 
 end Constructions.ForcedReads

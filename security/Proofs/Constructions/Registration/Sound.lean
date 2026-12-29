@@ -15,6 +15,8 @@ namespace Verity.Constructions.Registration
 open Core.Registration (Log State)
 open Properties.Site (digests auditor site regEntry)
 open Core.Site.Registration (sha512)
+open InferenceOnlyVerifier.Properties.Record.SecurityProofs (except_bind_ok)
+open Properties.NetworkRecords.Bytes (hexOf_inj)
 
 attribute [local irreducible] Flock.Sha512.hash
 
@@ -58,17 +60,11 @@ structure Folded (D : Registration.Digests) (A : Core.Site.Registration.Auditor)
 variable {compiler} {D : Registration.Digests} {A : Core.Site.Registration.Auditor}
   {c : Core.Site.Registration.Composite}
 
-theorem except_bind {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β} (h : x >>= f = .ok b) :
-    ∃ a, x = .ok a ∧ f a = .ok b := by
-  cases x with
-  | error => cases h
-  | ok a => exact ⟨a, rfl, h⟩
-
 theorem ran_snoc {p : Log} {e : Core.Registration.Entry} {s : State} (h : Ran A c (p ++ [e]) s) :
     ∃ t, Ran A c p t ∧ e.refusal A c t = none ∧ s = t.add e := by
   unfold Ran at h
   rw [List.foldlM_append] at h
-  obtain ⟨t, ht, h⟩ := except_bind h
+  obtain ⟨t, ht, h⟩ := except_bind_ok h
   cases pass : e.refusal A c t with
   | some r => simp [pass, bind, Except.bind] at h
   | none =>
@@ -83,7 +79,7 @@ theorem ran_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s)
   | ok t =>
     obtain rfl : t = s := by simpa [hc, Except.toOption] using ok
     unfold Core.Registration.check at hc
-    obtain ⟨t, ht, hc⟩ := except_bind hc
+    obtain ⟨t, ht, hc⟩ := except_bind_ok hc
     split at hc
     · obtain rfl := Except.ok.inj hc
       exact ⟨ht, by assumption⟩
@@ -328,9 +324,6 @@ theorem Ran.head {log : Log} {s : State}
   · obtain ⟨t, -, -, rfl⟩ := ran_snoc h
     simp only [tip, List.getLast?_concat, Option.map_some, Option.getD_some, ← digest_eq]
     cases e <;> simp only [State.add]
-
-theorem hexOf_inj {a b : ByteArray} (h : Flock.hexOf a = Flock.hexOf b) : a = b :=
-  Except.ok.inj ((Flock.Hex.unhex_hexOf a).symm.trans ((congrArg _ h).trans (Flock.Hex.unhex_hexOf b)))
 
 theorem previous_of_pass {s : State}
     {e : Core.Registration.Entry} (pass : e.refusal A c s = none) : e.previous = s.head := by

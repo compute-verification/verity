@@ -3,7 +3,7 @@ import constructions.Wipe.Instance
 /-! The hypotheses of `headline` hold together with a run it counts, at every counted parameters whose accept
     certifies (`satisfiable_at`): both primitives drawn, so both errors 0, a server that holds the fill
     whole, and no forgery in any run, so κ = 0. By proof, at no size by evaluation: at ratio 2, where the bound published is below the declared
-    memory (`satisfiable`), and at an H200 filled whole (`h200_satisfiable`). -/
+    memory (`satisfiable`), and at an H200 filled whole (`point_satisfiable`). -/
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Constructions.Common
@@ -14,7 +14,7 @@ def keeper (P : Params) : Device Nat (List Message) where
   fill _ L := if L.length = P.labels ∧ ∀ l ∈ L, l.length = P.bits then L else List.replicate P.labels (word P.bits 0)
   sent _ := 0
   answer L _ i := L.getD i []
-  keep _ _ := 0
+  recover _ _ := 0
 
 /-- What it holds is one table of labels, which fits any declared memory. -/
 theorem keeper_fits (P : Params) : (keeper P).Fits P := by
@@ -49,7 +49,7 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
     let σ := (keeper P).strategy P z
     verdict (Toy.scheme.drawn P) P σ PROVER d Toy.session = some [true] ∧
       (P.counted = true → reported σ (Toy.scheme.drawn P) P d Toy.session = some e) ∧
-      forgery σ (Toy.scheme.drawn P) P d Toy.session = none := by
+      findBreak σ (Toy.scheme.drawn P) P d Toy.session = none := by
   have shaped := drawn_shaped Toy.scheme P ok.labels ok.addressed [L.flatten] [c.flatMap (word 64)]
   have table := drawn_table Toy.scheme P mL
   have right : (keeper P).Accepted z ((Toy.scheme.drawn P).table P L.flatten)
@@ -62,7 +62,7 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
     have held : (keeper P).fill z L = L := ite_eq_left (mem_labelings.mp mL)
     rw [held]
     simp [keeper,List.getD_eq_getElem?_getD,lt]
-  exact complete (σ := (keeper P).strategy P z) (S := Toy.scheme.drawn P) (P := P) (session := Toy.session)
+  exact truthful_accepted (σ := (keeper P).strategy P z) (S := Toy.scheme.drawn P) (P := P) (session := Toy.session)
     (d := (onTimeAttesters P e).drawn L.flatten (c.flatMap (word 64)))
     ((keeper P).truthful z (shaped.width _ List.mem_cons_self) (shaped.inside _ List.mem_cons_self) right)
     { length := List.length_replicate
@@ -77,9 +77,9 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
 
 /-- The keeper's run is one `headline` counts, its guess right, at prior content 0 and every count e that leaves
     the bound published within the prior content's size. -/
-theorem keeper_kept (P : Params) (ok : Certifies P) (e size : Nat) (small : e < 2^64) (large : 2^(threshold P + e) ≤ size)
+theorem keeper_failure (P : Params) (ok : Certifies P) (e size : Nat) (small : e < 2^64) (large : 2^(threshold P + e) ≤ size)
     {L : List Message} (mL : L ∈ labelings P.labels P.bits) {c : List Nat} (mc : c ∈ seqs (List.range P.labels) P.reads) :
-    (keeper P).Kept (Toy.scheme.drawn P) P Toy.session size 0
+    (keeper P).Failure (Toy.scheme.drawn P) P Toy.session size 0
       ((onTimeAttesters P e).drawn L.flatten (c.flatMap (word 64))) := by
   have done := keeper_run P ok e 0 small mL mc
   exact ⟨done.1,⟨_,by rw [done.2.1 ok.counted]; exact counted_certifies P ok.counted ok.ratio ok.reads ok.sampled e,large⟩,rfl⟩
@@ -95,9 +95,9 @@ def Satisfied (P : Params) (e : Nat) : Prop :=
     (∀ w ∈ product (product zs secrets) coins,
       V.sent (V.fill w.1.1 (S.table P w.1.2)) ≤ (d w).egress ∧ (d w).egress < 2^64) ∧
     (∀ den, LabelsWithin V S P zs secrets coins 0 den ∧ ReadsWithin V S P zs coins 0 den) ∧
-    hits (product (product zs secrets) coins) (Finder.Finds (V.forgeries S P session d)) = 0 ∧
+    hits (product (product zs secrets) coins) (Finder.Finds (V.findBreak S P session d)) = 0 ∧
     ∃ w ∈ product (product zs secrets) coins, (d w).egress = e ∧
-      V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)
+      V.Failure S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)
 
 /-- They do, at any parameters whose accept certifies and any count below 2^64. -/
 theorem satisfiable_at (P : Params) (ok : Certifies P) (e : Nat) (small : e < 2^64) : Satisfied P e := by
@@ -109,12 +109,12 @@ theorem satisfiable_at (P : Params) (ok : Certifies P) (e : Nat) (small : e < 2^
     fun _ => onTimeAttesters P e,List.nodup_range,drawn_shaped _ _ ok.labels ok.addressed _ _,keeper_fits P,
     fun _ _ => ⟨Nat.zero_le _,small⟩,drawn_errors _ _ _ ok.addressed _,hits.zero _ ?_,
     ((0,(List.replicate P.labels (word P.bits 0)).flatten),(List.replicate P.reads 0).flatMap (word 64)),?_,rfl,
-    keeper_kept P ok e _ small (Nat.le_of_eq List.length_range.symm) mL mc⟩
+    keeper_failure P ok e _ small (Nat.le_of_eq List.length_range.symm) mL mc⟩
   · rintro ⟨⟨z,s⟩,r⟩ mem found
     obtain ⟨⟨-,ms⟩,mr⟩ : (z < 2^(threshold P + e) ∧ s ∈ drawnSecrets P) ∧ r ∈ drawnCoins P := by simpa [product] using mem
     obtain ⟨L,mL,rfl⟩ := List.mem_map.mp ms
     obtain ⟨c,mc,rfl⟩ := List.mem_map.mp mr
-    simp [Finder.Finds,Device.forgeries,(keeper_run P ok e z small mL mc).2.2] at found
+    simp [Finder.Finds,Device.findBreak,(keeper_run P ok e z small mL mc).2.2] at found
   exact List.mem_flatMap.mpr ⟨_,List.mem_flatMap.mpr ⟨0,List.mem_range.mpr (Nat.two_pow_pos _),
     List.mem_map_of_mem (List.mem_map_of_mem mL)⟩,List.mem_map_of_mem (List.mem_map_of_mem mc)⟩
 
@@ -135,7 +135,7 @@ theorem satisfiable : Satisfied small 3 ∧ threshold small + 3 < memoryBits sma
   ⟨satisfiable_at small small_certifies 3 (by decide),by decide⟩
 
 /-- **They hold together at an H200 filled whole**, with an accepted run, at every count below 2^64. -/
-theorem h200_satisfiable (e : Nat) (below : e < 2^64) : Satisfied h200 e :=
+theorem point_satisfiable (e : Nat) (below : e < 2^64) : Satisfied h200 e :=
   satisfiable_at h200 h200_certifies e below
 
 end Constructions.Wipe

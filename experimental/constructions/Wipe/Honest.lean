@@ -35,7 +35,7 @@ def verdict (S : Scheme) (P : Params) (σ : Strategy) (p : Party) (d : Attesters
 /-- **The honest prover**: it acknowledges the fill, answers each read from the fill it kept, and
     relays the record and the signature. -/
 def honest (P : Params) : Strategy := .turns fun i xs =>
-  if i = 0 then some [] else if i ≤ P.reads then answer P xs else xs.head?
+  if i = 0 then some [] else if i ≤ P.reads then honestReply P xs else xs.head?
 
 namespace Toy
 

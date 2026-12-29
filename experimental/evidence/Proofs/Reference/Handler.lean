@@ -67,43 +67,14 @@ private theorem coupled_select (ps : List Party) (b : Option Bool) :
   subst eq
   simp [select,StateT.run,results,Pure.pure,StateT.pure,Except.pure]
 
-private theorem coupled_iterate {S : Type} {n : Nat}
-    {w : Fin n → (S ⊕ X → Option Message) → StateT Record (Except String) (S ⊕ Y → Option Message)}
-    {v : Fin n → (S ⊕ X → Option Message) → StateM Log (S ⊕ Y → Option Message)}
-    (ok : ∀ i x, Coupled base (w i x) (v i x)) (x : Dataflow.Batch S n X → Option Message) :
-    Coupled base (Dataflow.iterateM w x) (Dataflow.iterateM v x) := by
-  induction n with
-  | zero => exact Coupled.pure _
-  | succ n ih =>
-    simp only [Dataflow.iterateM]
-    exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Coupled.pure _
-
 private theorem coupled_play
     (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
     (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
     Coupled base (interactFlow g (fun a => a) reply.record (fun _ _ => Pure.pure ()) x)
-      ((Strategy.last f).play p (fun _ => input) g x) := by
-  unfold Strategy.play interactFlow
-  induction g with
-  | ret => exact Coupled.pure _
-  | letOp instr args rest ih =>
-    cases instr with
-    | action op =>
-      simp only [Verity.Dataflow.foldActions_action]
-      exact (coupled_record follows _ _).bind fun _ => ih _
-    | compute f =>
-      simp only [Verity.Dataflow.foldActions_compute,localResults]
-      split <;> exact (Coupled.pure _).bind fun _ => ih _
-  | cond b t e rest it ie ih =>
-    simp only [Verity.Dataflow.foldActions_cond,branch]
-    refine Coupled.bind ((coupled_select _ _).bind fun _ => ?_) fun _ => ih _
-    cases selectorBit (x b) with
-    | none => exact Coupled.pure _
-    | some v => cases v <;> first | exact it x | exact ie x
-  | loop body args rest it ih =>
-    simp only [Verity.Dataflow.foldActions_loop]
-    exact (coupled_iterate it _).bind fun _ => ih _
+      ((Strategy.last f).play p (fun _ => input) g x) :=
+  interactFlow_related (R := fun w v => Coupled base w v) Coupled.pure Coupled.bind (coupled_record follows)
+    coupled_select g x
 
 /-- **A handler's run is the strategy's run on Core's execution.** The
     prover p answers each of its reached actions from the arguments

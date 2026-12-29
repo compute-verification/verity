@@ -9,6 +9,10 @@ import Proofs.Flock.Argument.Headline
 with no Flock in it. The modules below are where it meets Flock. `Proofs/Flock/Masked/Statement.lean` and
 `Proofs/Flock/Masked.lean` are the deployed tree's and are not part of this map.
 
+These are statements about the game and the table model. For masked Flock at Core's run, against the executable verifier
+(completeness, soundness, knowledge soundness, special honest-verifier zero knowledge, and what each assumes), read
+`Proofs/Flock/Argument.lean`.
+
 ## The object
 
 * `Masked/Repetition.lean`: Flock's masked repetition is a VEIL masked phase as it stands, and VEIL over it is
@@ -23,7 +27,7 @@ with no Flock in it. The modules below are where it meets Flock. `Proofs/Flock/M
 * `Masked/KnowledgeSound.lean`: `rerun_sound` and `knowledge_sound` for the named extractor (`answer`), within
   `knowledgeError = ε_c⁻(σ) + runs·adv₀(σ) + 2^{logLen₀}/(e·runs)`. It rests on the arithmetic's code facts alone.
 
-## Special honest-verifier zero knowledge: conditional
+## Special honest-verifier zero knowledge of the game: conditional
 
 * `Masked/IdealLeaves.lean`: one repetition's view is simulated exactly where every unopened leaf is ideal
   (`rep_shvzk`), and the masked values' law is the simulator's fresh draws (`masked_hides`).
@@ -35,13 +39,13 @@ with no Flock in it. The modules below are where it meets Flock. `Proofs/Flock/M
 * `Masked/Honest.lean`: the game's honest prover through the deployed simulation, completeness, and the three
   properties together: `zkFlock_properties`, **conditional on its `Premises`** and on `hdec`. Field by field:
   * `arith`: proved at the executable's arithmetic (`execArith_correct`).
-  * `valid`, the view model's conditions at every coin vector: open. Its per-coin content is proved at the
-    executable's table, at the coins the honest prover doesn't refuse, for a statement with a mask slot
-    (`Composed.coinedOf_setup_of`, `coinedOf_zkParams`, `innerOf_holds_rep_of`); no view model over the game's coin
-    vectors is built from those tables, and the refused coins are not treated.
-  * `prover`, the honest live prover that realizes the model: open. No masked live prover is defined; neither its
-    verdict's probability nor `realizes` is proved for any table.
-  * `hdec` and the live verdict `pL`, which the simulation takes: open, for want of a masked executable.
+  * `valid`, the view model's conditions at every coin vector, and `prover`, an honest live prover that realizes the
+    model: discharged for no concrete table, and no view model over the game's coin vectors is built.
+  * `hdec` and the live verdict `pL`, which the simulation takes: left to the caller.
+
+  The masked headlines at Core's run do not go through `Premises`. They prove their own form of each: the conditions
+  from masked setup (`Composed.coinedOf_setup_of`, `publicRegions_of_setup`), the honest prover `honestReplyZkR` with
+  its verdict (`complete_of_masked_fitted_play`) and its view (`lawZk_of_parts`), and the decoder (`decodesZ`).
 
 ## What VEIL's own hiding result gives at Flock's table
 
@@ -58,7 +62,9 @@ with no Flock in it. The modules below are where it meets Flock. `Proofs/Flock/M
 ## At a setting
 
 `masked_at_setting`, below: for a setting the executable builds, the masked table game's knowledge soundness and the
-masked repetition's simulation, at every masked table over the setting's table statement.
+masked repetition's simulation, at every masked table over the setting's table statement. The hiding clause takes
+`MaskSlot` and `PublicRegions`. At masked setup's statement both are proved, by `maskedTable_of_setup` and, at the
+deployed prover, `publicRegions_of_setup`.
 
 ## Numbers
 
@@ -70,10 +76,7 @@ masked repetition's simulation, at every masked table over the setting's table s
 * The inner proof's error and a `--zk` table's bound at Flock ZK's parameters: `ZkSession.εInner_le_m1`,
   `TabZK.bound_le_m1`.
 
-These are properties of the game and of the table model. The masked executable that runs at Core's rounds
-(`Masked.ops`) is `Argument/Masked/`'s: its setup's masked table and its decision are proved there, and its
-soundness and knowledge soundness at Core's run (`Argument/Masked/Headline.lean`), from the masked runs as plays of
-the masked table game (`simulatesZk`, `Argument/Masked/Simulate.lean`). General zero knowledge is not stated.
+General zero knowledge is not stated.
 -/
 
 set_option autoImplicit false
@@ -91,14 +94,15 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view'
 
 /-- **The statement has a mask slot the rest of it avoids**: the `--zk` setup's layout and row check
 (`Composed.MaskSetup`), with no delta pair and no region in the mask slot (`Composed.avoidsMask`).
-Unproved. `masked_at_setting`'s hiding clause needs it, through `Composed.coined_rows`: the honest masked values are
-the clear values of the witness with the mask slot's words replaced. The plain profile's setup, which builds a
+`masked_at_setting`'s hiding clause needs it, through `Composed.coined_rows`, and `maskedTable_of_setup` proves it at
+masked setup's statement: the honest masked values are the clear values of the witness with the mask slot's words
+replaced. The plain profile's setup, which builds a
 setting's statement, establishes neither; the `--zk` setup does (`Composed.maskSetup_of_setupH`). -/
 def MaskSlot (t : _root_.Flock.Stmt) : Prop := MaskSetup t ∧ avoidsMask t = true
 
 /-- **A valid witness's registered values are the public ones**, at every coin vector of the table.
-Unproved here. `masked_at_setting`'s hiding clause needs it: the simulator sends the public region values, where the
-prover sends the witness's. `Composed.coinedOf_reg` proves it of a statement whose regions are whole words. -/
+`masked_at_setting`'s hiding clause needs it, and `publicRegions_of_setup` proves it at masked setup's statement: the
+simulator sends the public region values, where the prover sends the witness's. `Composed.coinedOf_reg` proves it of a statement whose regions are whole words. -/
 def PublicRegions (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt) : Prop :=
   ∀ c w, (coinedOf P Tz t).Valid w →
     ((coinedOf P Tz t).T c).tab.sReg w = ((coinedOf P Tz t).T c).tab.pubReg
@@ -150,65 +154,5 @@ theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} 
   refine ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun Tz hS => ⟨fun Hs runs hK =>
     rerun_sound execArith execArith_correct Hs Tz _ id (fun _ hz => hz) runs hK, fun P hM hreg c hc r w hw w0 =>
     coined_rep_simulated P Tz t c r (hP tb l htab hl).scope.wf hS hM.1 hM.2 hc w hw (hreg c w hw) w0⟩⟩⟩
-
-/-
-OPEN. What a masked run at Core's rounds would have to satisfy for `masked_at_setting`'s two clauses, and
-`zkFlock_properties`, to be properties of a verifier that runs. The masked setting is `Masked.setting` and item 1 is
-`Argument/Masked/Setup.lean`'s `maskedTable_of_setup`; item 2 is proved, as `Argument/Masked/Simulate.lean`'s
-`simulatesZk` (Core's masked runs are plays of `maskedTable`) with its consequences `knowledge_sound_of_masked_setting_numbered`
-and `sound_of_masked_setting_numbered` (`Argument/Masked/Headline.lean`), whose plan premise `Plan.PlanAgreesZ` is proved at
-every masked setting (`Masked.planAgreesZ`, `Argument/Masked/TableCoins.lean`), so they take none. Item 3(a) is proved; item
-3(b) and item 4 are stated and reduced at Core's run to one named open premise, `PointFull` (`Argument/Masked/Law.lean`).
-
-1. A masked setting. A function `settingZk p sample bound` returning a setting whose setup yields a statement `t`
-   with `MaskSlot t`, a table `Tz : TabZK 𝔽 mPts` with `Tz.S = stmtOf t wf (regionsOf t)`, and Core rounds for the
-   `--zk` session. The extension over a plain statement: `t.c.ranges` holds a range `r` of kind `mask` with
-   `7 ≤ r.slotLog` and `r.start + 2 ^ r.slotLog ≤ 2 ^ t.c.kLog`, whose columns no delta pair and no region touches
-   (`avoidsMask t = true`), and whose words give the claim points' weights rank `128·RANK_POINTS` at the admitted
-   coins (`MaskRankOk`); `Tz` adds the `--zk` schedule (`TabZK.sch`, `hpad`) and the pads code (`N`, `dom`, `nP`, `q`,
-   `pos`, `δ`) that a plain table does not carry.
-2. (Proved: `simulatesZk`, at every masked setting by `Masked.planAgreesZ`.) The run is the game. For every prover `prover : Rounds.Reply Ask` and first message `first`, a strategy `σ` of
-   `maskedTable execArith Hs Tz` with
-     `Claims.Pr (acceptsZk s prover first) ≤ Pr over the game's coins [(play (maskedTable execArith Hs Tz) σ c).getD 0 dfltOutZC |>.accepted = true]`,
-   at `Hs` the SHA-512 hashes: the analogue of `Premises.sound` for the plain run. This is what `hdec` and `pL`
-   stand for in `maskedSim`.
-3. The honest masked prover, at Core's run (`Argument/Masked/Complete.lean`, `Argument/Masked/Zk.lean`). It is
-   `honestReplyZk`, the deployed pure masked session `FlockComplete.sessionSZk` as Core's replies, on the tape window
-   `windowZk` (the nonce and one executable cell); for zero knowledge, `honestReplyZkR`, the same refusing an outer
-   coin `1`.
-   (a) Completeness: the coins it is refused on (`RefusedZk`) have probability at most `δZk t` over Core's live coins
-       (`pr_refusedZk_le`) and off them the run is accepted (`Argument/Masked/Accepts.lean`, `accepts_off`): completeness
-       at `δZk t` is proved, `complete_of_masked_fitted`, for the prover that refuses an outer coin `1`
-       (`honestReplyZkR`), for a setting `ServedZk` holds of.
-   (b) The refinement, for the honest prover that refuses an outer coin `1` (`honestReplyZkR`, as the deployed
-       frame's `refuse_outer` does: the pure session goes on to the inner proof there, whose batched constraint the
-       honest pads miss by a witness-dependent amount, so its view at such a coin is not the model's): at every Core
-       coin vector, the honest run's law over the window is Core's run against a uniform nonce and the table model's
-       honest output (`ZkEveryCoin.outExe`, refused coins through the cut view), read by the concrete reading
-       `readingZk s t Tz` (`Argument/Masked/Reading.lean`: the coins `czZk`, at the rounds `RefusedZk` reads, and the
-       messages `msgsZkR`, the honest reply's layout of `sessionCut` answered by Core's coins on the model's view or
-       cut, refusing as `honestReplyZkR` does) at the model witness `witZk`: `LawZk`. Its validity half is proved
-       (`valid_witZk`), and so is its reduction to `PointFull` (`Argument/Masked/Law.lean`: the window's cell read as
-       the model's randomness with fibers of one size, `cellRandZk`, `lawZk_of_point`; two replies agreeing on the
-       reached histories give one run, `pointAt_of_run`; every answer before a reply is Core's, `pointRunAt_of_ans`;
-       the session reads only the answers before each send, `honestMsgA_congr`, and sends at most one body a round,
-       `sendsFitZk_of_fitted`). `PointFull` is open: at every reply position, the honest session's message on Core's
-       answers is the reading's.
-   (c) At a refused coin vector the model's output is the cut view (`outExe`), so (c) is part of `PointFull`.
-4. The view model at Core's coins: the deployed table model is simulated at every one of its coin vectors
-   (`ZkEveryCoin.coin_close_le`, from `CoinedOK`, which `Composed.coinedOf_setup_of` proves at a statement with a mask
-   slot), read at Core's coins through `CoreReading`; `shvzk_masked_fitted_at` is SHVZK at Core's run within
-   `2·nPreZk t·δ`, where hm96 hides at `δ`, for the one simulator `simZk (readingZk s t y.table) w0` (a uniform nonce
-   and the table simulator's output run as Core's messages), from `LawZk` alone: `PublicRegions` at the deployed prover is proved
-   (`publicRegions_of_setup`, `coinedOf_reg` with `WholeWords t`). `|LeafPos| = nPreZk t` is proved
-   (`card_leafPos_eq`, with level 0's length the executable's `d`, `logLen_eq_d`), and at most `2^64` at every fitted
-   setting (`nPreZk_le_of_fitted`). Within `2^-128` under the deployed premise `hash-derived-key`
-   (`Argument/Masked/Shvzk.lean`'s `shvzk_of_masked_fitted_key`, with `LawZk` proved): hm96
-   hiding at `2^-193`
-   at the one pinned key, which the leftover hash lemma proves only on average over the family's keys
-   (`CROnly.hm96_sha512_bad_keys`: all but `2^-64` of them).
-With 2 the soundness clause bounds the run's acceptance; with 3 and 4, `zkFlock_properties` gives completeness and
-SHVZK of the run's transcript within `2·|Pre|·δ₁`.
--/
 
 end FlockArgument.Masked

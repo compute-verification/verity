@@ -9,7 +9,7 @@ import constructions.PearlPlus.Converse
 `deployed`: its commitment is the deployed `hm96-sha512` opening check under the deployed domains, its salt the
 deployed `saltOf` at the fold of the declared roots, its words the deployed `encode` and `checked`, its rules
 `Rule.rowsFailure` and `Rule.inertBoundCheck`. `refines_tile` is one tile: the deployed tile check's meaning
-(`TileEquation`) gives the library's `Equation` on the tile's words. `refines` is one run of any number of retained
+(`TileEquation`) gives the library's `Tile.Holds` on the tile's words. `refines` is one run of any number of retained
 passes: the library's check accepts the words read from the messages the deployed check accepted.
 
 `deployed width t` is every deployed function, the sample included: a tile's tickets are the deployed `tickets` of the
@@ -290,7 +290,7 @@ theorem refines_tile {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u 
     (registered : ∀ pos rows cols, p.tile? tid = some (pos, rows, cols) → operandAt p p.records[pos]! ∈ declared)
     (folded : PouwCommit.weightsRoot declared = .ok p.weightsRoot)
     (counted : ∀ q ∈ ps, (cellsOf q).length = q.count) :
-    _root_.Constructions.PearlPlus.Equation (deployed width t) (rootsOf declared) (code p.salt)
+    _root_.Constructions.PearlPlus.Tile.Holds (deployed width t) (rootsOf declared) (code p.salt)
       (ticketOf declared ps) u (openingOf o) bound.isNone := by
   obtain ⟨pos, rows, cols, ops, ch, htile, hrows, hcols, hpos, hoa, hob, hot, hf, hleaf, hrule, hbound, -⟩ := h
   have cell := enumerated p tid pos rows cols htile
@@ -393,15 +393,6 @@ theorem drawSample_ticketOf (declared : List (ℕ × ByteArray)) (ps : List Pass
   simp only [ticketOf, commitmentOf_runRoot, uncode_code, hkey]
   rfl
 
-theorem mem_zip_map {α β : Type} (f : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map f) →
-    x.1 ∈ l ∧ x.2 = f x.1
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    rw [List.map_cons, List.zip_cons_cons] at h
-    rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨List.mem_cons_self, rfl⟩
-    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map f l x h).1, (mem_zip_map f l x h).2⟩
-
 theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] : ∀ (l : List (α × β)) (a : α) (b : β),
     l.lookup a = some b → (a, b) ∈ l
   | [], _, _, h => by simp at h
@@ -491,9 +482,9 @@ theorem refines (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)
       ∃ x, slot r.passes u = some x ∧ x ∈ r.decoded.plan.todo) :
     (_root_.Constructions.PearlPlus.checks (deployed width t) (rootsOf declared) coin
       (ticketOf declared r.passes).words source (openingsOf width t r declared source)).isSome := by
-  refine _root_.Constructions.PearlPlus.checks_of_equations (rootsOf declared) coin source (ticketOf declared r.passes)
+  refine _root_.Constructions.PearlPlus.checks_of_holds (rootsOf declared) coin source (ticketOf declared r.passes)
     _ ticketed (by simp) fun x mem => ?_
-  obtain ⟨at_, eq⟩ := mem_zip_map _ _ x mem
+  obtain ⟨at_, eq⟩ := _root_.Constructions.PearlPlus.mem_zip_map _ _ x mem
   obtain ⟨⟨j, tid⟩, hs, hm⟩ := drawn x.1 at_
   obtain ⟨q, o, bound, hq, ho, tile⟩ := r.opened j tid hm
   have mq : q ∈ r.passes := List.mem_of_getElem? hq

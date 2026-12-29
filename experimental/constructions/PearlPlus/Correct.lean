@@ -37,17 +37,17 @@ theorem correct (law : U.Denoises fun _ _ _ => Eq) (x : Operands) (salt : Nat) :
 
 /-- The honest graph commits the digest of the very words used to compute y.
     A failed product keeps the wire format's zero placeholder. -/
-theorem leaves (w : Work) (σ : Nat) :
+theorem leaves (w : Witness) (σ : Nat) :
     w.leaves S σ = (w.inputs S).mapIdx fun u x =>
       ((U.g x σ).map fun (_, T) => S.digest T).getD 0 :: w.blind u := by
-  simp only [Work.leaves, g, Option.map_map, Function.comp_def]
+  simp only [Witness.leaves, g, Option.map_map, Function.comp_def]
 
 end Useful
 
 /-- The equation from the verifier yields a useful result for the opened rows,
     the committed digest and the actual bound flag, including false. -/
-theorem Equation.result {S : Scheme} {roots : List Nat} {σ : Nat} {t : Ticket} {u : Nat}
-    {o : TileOpening} {inBound : Bool} (eq : Equation S roots σ t u o inBound)
+theorem Tile.Holds.result {S : Scheme} {roots : List Nat} {σ : Nat} {t : Ticket} {u : Nat}
+    {o : TileOpening} {inBound : Bool} (eq : Tile.Holds S roots σ t u o inBound)
     (U : Useful S) {R} (law : U.Denoises R) :
     ∃ c g root y T, (tiles S t)[u]? = some (c, g) ∧ roots[c.operand]? = some root ∧
       let x : Operands := ⟨root, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩

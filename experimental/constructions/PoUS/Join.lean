@@ -308,7 +308,7 @@ theorem headline_runs (Sch : Scheme Nat) (decode : Memory n q → Nat → Nat �
     (code : n*q+1 ≤ 2^c) (addr : n+1 ≤ 2^a) (worlds : List (Memory n q)) (unique : worlds.Nodup)
     (large : 2^(S + n*g + e*c + (a*Sch.probes + a*Sch.probes) + s) ≤ worlds.length)
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat)
-    (succeeds : hits (runs worlds Sch.probes) (Finder.Finds (auditCollision Sch D clock)) ≤ κ)
+    (succeeds : hits (runs worlds Sch.probes) (Finder.Finds (findBreak Sch D clock)) ≤ κ)
     (pos : 0 < Sch.width) (addresses : n ≤ 2^Sch.width) (wordsFit : q ≤ 2^Sch.width) (saltFits : salt < 2^Sch.width)
     (declared : c₀ < 2^Sch.width) :
     2^s * hits (runs worlds Sch.probes) (Accepted Sch decode c₀ salt D clock) ≤

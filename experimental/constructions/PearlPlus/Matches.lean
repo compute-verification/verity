@@ -2,7 +2,7 @@ import constructions.PearlPlus.Sound
 import security.Proofs.Complexity.Subtract
 
 /-! The handoff to Core in its form. First, ONE execution: the input bits acceptance checks are the opened rows
-    of each drawn tile, on which the tile's equation holds (`tileCheck_opening`, `opened_equation`). Then, over a
+    of each drawn tile, on which the tile's equation holds (`tileCheck_opening`, `opened_holds`). Then, over a
     family of accepted runs of one prover, those bits sit on fixed wires of the prover's trace, for each tile
     first drawn at one same draw in every run (`matches_operands`), and Core's `Complexity.subtract` takes that
     match (`saving_operands`). The tile's own words are not covered: a recomputed product or an authenticated
@@ -47,12 +47,12 @@ variable {S : Scheme}
 /-- **The input bits acceptance checks: every drawn tile's opening, as `operands` reads it, satisfies its
     equation.** ONE execution, any prover; no assumption. The opening at the tile's first draw is the one the verifier read, and the tile's
     equation holds on it at the run's salt and declared roots. -/
-theorem opened_equation {saltBits sampleBits : Nat} {σ : Strategy} {d c1 c2 : Message}
+theorem opened_holds {saltBits sampleBits : Nat} {σ : Strategy} {d c1 c2 : Message}
     (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
     ∀ u ∈ draws S (ticketMsg σ c1) c2, ∃ T fs o inBound,
       readTicket (dec S.width (ticketMsg σ c1)) = some T ∧ frames (dec S.width (openingsMsg σ c1 c2)) = some fs ∧
       openingAt S T (unword c2) fs ((draws S (ticketMsg σ c1) c2).idxOf u) = some o ∧
-      Equation S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
+      Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
   obtain ⟨ticket, openings, T, e1, e2, -, hT, -, yes, -⟩ := accepted saltBits sampleBits σ ok
   have tm : ticketMsg σ c1 = ticket := by simp [ticketMsg, e1]
   have om : openingsMsg σ c1 c2 = openings := by simp [openingsMsg, e2]
@@ -108,8 +108,8 @@ theorem matches_operands {W G I : Type} {E : W → Prop} {τ : W → G → Bool}
         readTicket (dec S.width (ticketMsg σ (c1 w))) = some T ∧
         frames (dec S.width (openingsMsg σ (c1 w) (c2 w))) = some fs ∧
         openingAt S T (unword (c2 w)) fs ((draws S (ticketMsg σ (c1 w)) (c2 w)).idxOf u) = some o ∧
-        Equation S (dec S.width (d w)) (S.salt (unword (c1 w)) (dec S.width (d w))) T u o inBound := by
-  refine ⟨fun p ⟨i, j, hs, hd⟩ => ?_, fun w hw => opened_equation (passes w hw)⟩
+        Tile.Holds S (dec S.width (d w)) (S.salt (unword (c1 w)) (dec S.width (d w))) T u o inBound := by
+  refine ⟨fun p ⟨i, j, hs, hd⟩ => ?_, fun w hw => opened_holds (passes w hw)⟩
   obtain ⟨g, el, same⟩ := match_inputs inside nonempty wire i trivial
   refine ⟨g, el, fun w hw => (same w hw).trans ?_⟩
   simp only [operands, hs, (hd w hw).2]

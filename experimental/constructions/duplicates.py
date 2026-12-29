@@ -1,13 +1,46 @@
 #!/usr/bin/env python3
-"""Refuse a definition or theorem stated twice across Core, Common and the construction libraries, and a
-library's own definition of a name Common defines. Run by check.sh; reads the sources alone."""
+"""Refuse a definition or theorem stated in two files, one of them ours: Core, Common, the construction libraries, the
+evidence and the proofs about both; and a library's own definition of a name Common defines. Run by check.sh; reads the
+sources alone. `--deployed` adds every other Lean file of `security/`, and takes a minute."""
 import collections, pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
+PROOFS = ROOT.parent / "security/Proofs"
 
-# Libraries not yet ported to Common, and since when. A port removes its line; nothing adds one.
-UNPORTED = {}
+# The exceptions: our copies in one group, by name, and why they stay. A row that matches no group fails.
+TWICE = {}
+# The same for a copy of a deployed declaration, read under `--deployed`.
+MATHLIB = "ours is built without Mathlib, which the deployed file imports"
+HEAVY = "the deployed file imports far more than ours: "
+OTHERS = "one name for two definitions: "
+OPEN = "to be removed: read the deployed one"
+DEPLOYED = {
+    "Verity.Flock.Argument.Prover.tabulated": MATHLIB,
+    "Verity.Flock.Argument.Prover.coinOf": MATHLIB,
+    "Verity.Flock.Argument.bind_ok": MATHLIB,
+    "Verity.Local.ok_bind": "`Flow.lean` reads Core alone",
+    "Verity.Local.error_bind": MATHLIB,
+    "Verity.Flock.Argument.Verifier.lm_throw": MATHLIB,
+    "Verity.Flock.Argument.Verifier.openingInit": MATHLIB,
+    "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
+    "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
+    "Verity.Rows.length512": "the programs that read a row are built without the proofs",
+    "Verity.Constructions.Network.getElem?_flatMap_range": "the deployed one is private",
+    "Verity.Constructions.Poub.Accept.push_get!": HEAVY + "all of Mathlib",
+    "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
+    "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
+    "Verity.Constructions.Pouw.Refines.toOption_eq_some": HEAVY + "Pearl+'s witnesses",
+    "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
+    "Verity.Constructions.Poub.Library.Fixed.trans": OTHERS + "`Fixed`",
+    "Verity.Constructions.Wipe.enc_inj": OTHERS + "`enc`",
+    "FlockArgument.Direct.view": OPEN,
+    "FlockArgument.Direct.run_bind": OPEN,
+    "FlockArgument.Direct.push_get_eq": OPEN,
+    "FlockArgument.Direct.array_ext!": OPEN,
+    "FlockArgument.Direct.bytes_beq": OPEN,
+    "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
+}
 # A statement or body shorter than this many tokens is too small to call a copy.
 SMALLEST = 16
 
@@ -92,31 +125,56 @@ def keys(d):
             yield "statement", statement
 
 
-def main():
-    found = [d for area in ("verity", "security") for p in sorted((ROOT / area).rglob("*.lean")) for d in declarations(p, "Core")]
+def files(root, but=()):
+    return [p for p in sorted(root.rglob("*.lean")) if not {".lake", *but} & set(p.relative_to(root).parts)]
+
+
+def read(deployed):
+    """Every declaration with its place, and the libraries' names."""
     libraries = sorted(p.stem for p in HERE.glob("*.lean"))
-    for library in libraries:
-        found += [d for p in sorted((HERE / library).rglob("*.lean")) for d in declarations(p, library)]
-    errors = [f"UNPORTED names {name}, which is no library" for name in UNPORTED if name not in libraries]
-    held = [d for d in found if d.place not in UNPORTED]
-    where = lambda d: f"{d.file.relative_to(ROOT)}:{d.line} {d.name}"
+    places = [("Core", files(ROOT / area)) for area in ("verity", "security")]
+    places += [("Core", files(ROOT / "evidence" / area)) for area in ("legacy", "Examples", "Proofs")]
+    places += [(library, files(HERE / library)) for library in libraries]
+    places += [("evidence", files(ROOT / "evidence", ("legacy", "Examples", "Proofs")))]
+    places += [("proofs", files(PROOFS / area)) for area in ("Constructions", "Flock/Argument")]
+    if deployed:
+        ours = {p for place, paths in places if place == "proofs" for p in paths}
+        places += [("deployed", [p for p in files(PROOFS.parent) if p not in ours])]
+    return [d for place, paths in places for p in paths for d in declarations(p, place)], libraries
+
+
+def main():
+    deployed = "--deployed" in sys.argv[1:]
+    found, libraries = read(deployed)
+    where = lambda d: f"{d.file.relative_to(ROOT.parent)}:{d.line} {d.name}"
     groups = collections.defaultdict(list)
-    for d in held:
-        for key in keys(d):
+    for d in found:
+        for key in set(keys(d)):
             groups[key].append(d)
-    reported = set()
+    errors, reported, excused = [], set(), set()
+    allowed = {**TWICE, **(DEPLOYED if deployed else {})}
     for (kind, _), copies in groups.items():
+        ours = [d for d in copies if d.place not in ("Core", "deployed")]
         named = tuple(where(d) for d in copies)
-        if len({d.place for d in copies}) > 1 and named not in reported:
-            reported.add(named)
-            errors.append(f"one {kind} in {len(copies)} places: " + "; ".join(named) +
-                          ". Keep Core's, else Common's; else move it to Common.")
-    common = {d.name: d for d in held if d.place == "Common"}
-    for d in held:
-        if d.place not in ("Common", "Core") and d.name in common:
+        if not ours or len({d.file for d in copies}) < 2 or named in reported:
+            continue
+        reported.add(named)
+        # A row excuses our declarations by name, so one more copy of ours is a new group.
+        row = " ".join(sorted(d.name for d in ours))
+        if row in allowed and (row in TWICE or any(d.place == "deployed" for d in copies)):
+            excused.add(row)
+        else:
+            errors.append(f"one {kind} in {len(copies)} places: " + "; ".join(named) + ". Keep the deployed one, "
+                          "else Core's, else Common's, else the one in the lower file, and read it from the others.")
+    errors += [f"the exception {row!r} matches no group: delete its row" for row in allowed if row not in excused]
+    common = {d.name: d for d in found if d.place == "Common"}
+    for d in found:
+        if d.place in libraries and d.place != "Common" and d.name in common:
             errors.append(f"{where(d)} is defined by {where(common[d.name])}. Use Common's, or name what differs.")
     print("\n".join(errors) if errors else
-          f"No duplicate among Core, Common and {len(libraries) - 1 - len(UNPORTED)} ported libraries")
+          f"No duplicate among {len({d.place for d in found})} places ({len({d.file for d in found})} files): Core, "
+          f"Common, {len(libraries) - 1} libraries, the evidence and the proofs about them" +
+          (", and the deployed Lean" if deployed else "") + f"; {len(allowed)} exceptions")
     return bool(errors)
 
 

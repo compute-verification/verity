@@ -39,7 +39,7 @@ theorem foldM_rewire (g : Dataflow Op W A C) (f : A → B) (x : B → V) :
     funext i
     cases i <;> rfl
   | cond b t e rest it ie ih =>
-    simp only [Dataflow.rewire, Dataflow.foldM, operations_rewire, it, ie, ih]
+    simp only [Dataflow.rewire, Dataflow.foldM, Dataflow.operations_rewire, it, ie, ih]
     congr 1
     funext r
     congr 1

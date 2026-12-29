@@ -87,13 +87,13 @@ theorem run_fixes_digests (S : Scheme) (events : List Event) (σ : Strategy) (ω
         r.Holds S B salt := by
   simpa [PassesHold,passWidths,transcript] using passes_fix_digests S [events] σ ω ok
 
-/-- **Two openings of a read hold the same data, or the finder `openings` returns the two, a collision of
+/-- **Two openings of a read hold the same data, or the finder `findOpeningBreak` returns the two, a collision of
     the commitment.** ONE execution; break returned. -/
 theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (a : r.Holds S B salt)
-    (b : r.Holds S B' salt') : B = B' ∨ (openings S.commit B salt B' salt').isSome = true := by
+    (b : r.Holds S B' salt') : B = B' ∨ (findOpeningBreak S.commit B salt B' salt').isSome = true := by
   by_cases e : B = B'
   · exact .inl e
-  · exact .inr (openings_isSome e (a.1.symm.trans b.1))
+  · exact .inr (findOpeningBreak_isSome e (a.1.symm.trans b.1))
 
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 

@@ -13,8 +13,7 @@ namespace FlockArgument
 open Flock FlockSoundness FlockSoundness.Discharge
 open Verity.Flock.Argument (Table table)
 open Verity.Flock.Argument.Table (read)
-
-theorem ok_bind {α β : Type} (a : α) (f : α → V β) : ((Except.ok a : V α) >>= f) = f a := rfl
+open FlockComplete (ok_bind)
 
 /-- `Table.read` accepts a statement of a circuit it accepted before, with the same wiring and rows, when the public
 file holds a sampled population, no closure or shared rows, and a digest per instance and port. -/
@@ -153,22 +152,13 @@ theorem Parsed.small {t : Table} {st : Stmt} (P : Parsed t st) :
     rw [Nat.add_mul] at hmul
     omega
 
-/-- A traversal whose every step accepts accepts. -/
-theorem mapM_accepts {α β ε : Type} {f : α → Except ε β} :
-    ∀ {l : List α}, (∀ a ∈ l, ∃ b, f a = .ok b) → ∃ l', l.mapM f = .ok l'
-  | [], _ => ⟨[], rfl⟩
-  | a :: l, h => by
-      obtain ⟨b, hb⟩ := h a List.mem_cons_self
-      obtain ⟨bs, hbs⟩ := mapM_accepts fun a' ha' => h a' (List.mem_cons_of_mem _ ha')
-      exact ⟨b :: bs, by rw [List.mapM_cons, hb]; simp only [hbs]; rfl⟩
-
 /-- A row whose positions are inside the instance is a port of every instance of the population. -/
 theorem port_accepts {t : Table} {h p : ℕ} (lt : h < t.population) (hp : p < t.rows.length)
     (small : ∀ r ∈ t.rows, ∀ g ∈ r.gates, g < t.wiring.stride) : ∃ port, t.port h p = .ok port := by
   unfold Verity.Flock.Argument.Table.port
   rw [List.getElem?_eq_getElem hp]
   dsimp only
-  obtain ⟨gates, placed⟩ := mapM_accepts (l := t.rows[p].gates)
+  obtain ⟨gates, placed⟩ := FlockDeploy.mapM_ok (l := t.rows[p].gates)
     (f := fun i => (if lt : t.wiring.place h i < t.circuit.size then pure (⟨_, lt⟩ : t.circuit.Gate)
       else throw "statement: a port outside the circuit" : V t.circuit.Gate)) fun g hg => by
     have inside : t.wiring.place h g < t.circuit.size := by
@@ -193,7 +183,7 @@ theorem ports_accepts {t : Table} {h : ℕ} (ids : t.ids = [h]) (lt : h < t.popu
       (List.flatMap (fun x : ℕ × ℕ =>
           List.filterMap (fun p => if ((p + 1 == t.rows.length) == b) = true then some (x.2, x.1, p) else none)
             (List.range t.rows.length)) t.ids.zipIdx) = Except.ok ys := fun b =>
-    mapM_accepts fun x hx => by
+    FlockDeploy.mapM_ok fun x hx => by
       obtain ⟨⟨id, k⟩, hik, hx⟩ := List.mem_flatMap.1 hx
       obtain ⟨p, hp, hx⟩ := List.mem_filterMap.1 hx
       split at hx

@@ -64,11 +64,11 @@ particular wires remains open. The count below uses idealized primitives and a d
   - primitive idealized, the codec: a uniform permutation per key; decode calls answered with data
     are of at most Y pairs in use (`decodable`, `opened`), others by `away`; error (R+1)·(Y+1)·2^-s;
   - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass;
-  - break returned; bounded by the finder's success κ: the executions on which `runCollision` returns a
-    collision of the commitment opened (`opensCollision` at a pass, `openings` at two openings of a read,
+  - break returned; bounded by the finder's success κ: the executions on which `findBreak` returns a
+    collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
-- COMPLETENESS (`honest_accepted`). The honest prover passes for every sequence of challenges
+- COMPLETENESS (`complete`). The honest prover passes for every sequence of challenges
   when the values fit their declared widths (`Sizes`) and the plan names written blocks (`Names`).
   The two inverse laws are part of `Codec`.
 - SATISFIABLE (`rules_hold`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;

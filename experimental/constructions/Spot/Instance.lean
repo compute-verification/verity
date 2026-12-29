@@ -36,7 +36,7 @@ def select : List Message → Option (List Message)
   | d :: rest => some ((narrow d rest).map fun b => [b])
 
 /-- The verifier's verdict on the public messages of a run of the stages. -/
-def verdict (ss : List (Stage Ask "V" Unit)) (messages : List Message) : Bool :=
+def decided (ss : List (Stage Ask "V" Unit)) (messages : List Message) : Bool :=
   (normalize (spot Ask.work ss select 8 fun _ => base)).decide messages
 
 def honest : Message := List.replicate 8 true
@@ -44,26 +44,26 @@ def honest : Message := List.replicate 8 true
 def cheating : Message := [true, true, false, true, true, true, true, true]
 
 -- No stage: the base argument runs on every statement.
-#guard verdict [] [honest]
-#guard !verdict [] [cheating]
+#guard decided [] [honest]
+#guard !decided [] [cheating]
 
 -- One stage: the challenge keeps the lower or the upper four bits.
-#guard verdict [closing] [honest, [false]]
-#guard !verdict [closing] [cheating, [false]]
-#guard verdict [closing] [cheating, [true]]
+#guard decided [closing] [honest, [false]]
+#guard !decided [closing] [cheating, [false]]
+#guard decided [closing] [cheating, [true]]
 
 -- A stage with a reply and the closing stage, the shape of Core's `Rounds.spot`.
-#guard verdict [inner, closing] [honest, [false], [true], [true]]
-#guard !verdict [inner, closing] [cheating, [false], [true], [true]]
-#guard verdict [inner, closing] [cheating, [false], [true], [false]]
+#guard decided [inner, closing] [honest, [false], [true], [true]]
+#guard !decided [inner, closing] [cheating, [false], [true], [true]]
+#guard decided [inner, closing] [cheating, [false], [true], [false]]
 
 -- Three stages. One of the eight sequences of challenges selects the incorrect bit.
-#guard verdict [inner, inner, closing] [honest, [false], [true], [true], [true], [false]]
-#guard !verdict [inner, inner, closing] [cheating, [false], [true], [true], [true], [false]]
-#guard verdict [inner, inner, closing] [cheating, [false], [true], [true], [true], [true]]
+#guard decided [inner, inner, closing] [honest, [false], [true], [true], [true], [false]]
+#guard !decided [inner, inner, closing] [cheating, [false], [true], [true], [true], [false]]
+#guard decided [inner, inner, closing] [cheating, [false], [true], [true], [true], [true]]
 
 -- A reply of the wrong width is rejected.
-#guard !verdict [inner, closing] [honest, [false], [], [true]]
+#guard !decided [inner, closing] [honest, [false], [], [true]]
 
 end Constructions.Spot.Toy
 

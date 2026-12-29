@@ -14,8 +14,7 @@ open Verity Verity.Flock Verity.Flock.Argument FlockArgument FlockDeploy
 open FlockSoundness FlockSoundness.Discharge FlockSoundness.Discharge.Composed FlockSoundness.Discharge.ZkEveryCoin
 open FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge.ZkSession
 open Rounds (Message History)
-open private val_eq_of eqAt_congr_fin kVal_eq_of gOf_foldl_smul fitBytes_fit192
-  from Proofs.Flock.Claims.ZK.SimLig
+open private fitBytes_fit192 from Proofs.Flock.Claims.ZK.SimLig
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -194,26 +193,11 @@ theorem eqAt_oodPointZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2
     (hy : y < 2 ^ (z.table.S.m - 7)) :
     FlockSoundness.Model.eqAt (Composed.oodPoint z.table t (czZk s t z.table c) r 0) y =
       FlockLevel3.GF128.of (_root_.Flock.eqTable (FlockComplete.LigLock.zS (liveCoin s c.2) (p0Z s t r.val)
-        z.sch.n))[y]! := by
-  obtain ⟨h25, -, hsm, -, -, hdim, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ z.hz
-  obtain ⟨hn7, -⟩ := hdim
-  have hm : z.table.S.m = t.m := rfl
-  have h0 : 0 < (Composed.layOf z.table t).nOod0 := by
-    rw [← layZ_eq]
-    simp [layZ, _root_.Flock.Zk.PadLayout.new]
-  have hzs : (FlockComplete.LigLock.zS (liveCoin s c.2) (p0Z s t r.val) z.sch.n).size = z.table.S.m - 7 := by
-    simp [FlockComplete.LigLock.zS]
-    omega
-  rw [FlockLevel3.eqTable_eqAt _ _ (by rw [hzs]; exact hy)]
-  refine eqAt_congr_fin hzs.symm _ _ (fun i ha hb => ?_) y
-  unfold Composed.oodPoint
-  rw [dite_eq_left ⟨h0, by omega⟩]
-  have hi : i < z.sch.n := by omega
-  unfold FlockComplete.LigLock.zS
-  rw [getElem!_pos _ i (by simpa using hi), Array.getElem_map, Array.getElem_range]
-  show FlockSoundness.Refine.fOf (ligCoin s t c.2 r.val (fun _ => 0) i) = _
-  rw [ligCoin_p0Z z]
-  rfl
+        z.sch.n))[y]! :=
+  Claims.ZKMal.Masked.eqAt_oodPointAt z (czZk s t z.table c) r _ _ (fun i _ _ => by
+    show ligCoin s t c.2 r.val (fun _ => 0) i = _
+    rw [ligCoin_p0Z z]
+    rfl) hy
 
 /-- Level 0's out-of-domain value holds in the source. -/
 theorem ligOodZ (z : ZkHidden.ZkTab t) : LigOodZ s t z := by
@@ -229,29 +213,13 @@ theorem ligOodZ (z : ZkHidden.ZkTab t) : LigOodZ s t z := by
     omega
   rw [srcZk_masked_pad z c w cell r hk]
   congr 1
-  have h0 : 0 < (Composed.layOf z.table t).nOod0 := by
-    simp [Composed.layOf, _root_.Flock.Zk.PadLayout.new]
-  have e := Composed.honestAt_lgOod z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
-    ((cellRandZk z c cell).1.2.1.2.1 r) 0 h0
-  rw [hlo] at e
-  rw [e]
-  have hM7 : 7 ≤ t.m := by omega
   have hmL : (stZ t).m = t.m := by rw [stZ_setup]; rfl
-  have hsz : (tabLZ t w cell).size = 2 ^ (z.table.S.m - 7) := by
-    unfold tabLZ
-    rw [FlockComplete.JsonRT.packed_size, hmL, hm]
-  apply val_eq_of
-  simp only [FlockComplete.mleF]
-  rw [FlockComplete.Replay.Zc.of_sumF, hsz]
-  refine Finset.sum_congr rfl fun y hy => ?_
-  rw [Finset.mem_range] at hy
-  have hwd : Composed.wordOf (zwZ s t z c w cell) y = FlockSoundness.Refine.fOf (tabLZ t w cell)[y]! := by
-    unfold tabLZ
-    rw [hmL]
-    exact FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy hM7
-  rw [eqAt_oodPointZ z c r hy]
-  refine (congrArg (_ * ·) hwd).trans ?_
-  exact (mul_comm _ _).trans (FlockSoundness.Refine.fOf_mul _ _).symm
+  rw [← hlo]
+  unfold tabLZ
+  rw [hmL]
+  exact Claims.ZKMal.Masked.lgOodAt z (czZk s t z.table c) r _ _ _ (zwZ s t z c w cell) _ (FlockComplete.JsonRT.packed_size _ _)
+    (fun y hy => FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy (show 7 ≤ t.m by omega))
+    fun y hy => eqAt_oodPointZ z c r hy
 
 /-- The reading's lane paddings, extra lanes and their paddings are the cell's. -/
 theorem lanes_cellZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (cell : Claims.ZKMal.Masked.ExeCell) :
@@ -303,54 +271,15 @@ theorem srcZk_ybar (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Fl
   · simp only [srcOf, tabSrcCutC, ↓reduceIte, r.isLt, ↓reduceDIte, repSrcC]
     rfl
 
-/-- The table's `ȳ`: the lane paddings under `eq(r̄)` plus the pair's coins times the extra lanes' paddings. -/
-theorem tab_ybarZ (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2)
-    (μ0 : Fin (tabZk z.table t).z.nL → Fin (tabZk z.table t).z.tpad → FlockLevel3.GF128)
-    (μR : Fin 2 → Fin 2 → Fin (tabZk z.table t).z.tpad → FlockLevel3.GF128) (i : Fin (tabZk z.table t).z.tpad) :
-    (tabCZ s t z c).tab.ybar μ0 μR r i =
-      ∑ l, Composed.eqLane ((czZk s t z.table c).rest.lane r) l.val * FlockLevel3.embed (μ0 l i) +
-        (FlockLevel3.GF256.of ((czZk s t z.table c).rho r).1 * FlockLevel3.embed (μR r 0 i) +
-          FlockLevel3.GF256.of ((czZk s t z.table c).rho r).2 * FlockLevel3.embed (μR r 1 i)) := rfl
-
 /-- The restart's `ȳ` holds in the source. -/
 theorem ligYbarZ (z : ZkHidden.ZkTab t) : LigYbarZ s t z := by
   intro hc w hw c cell n hn r extras he
   dsimp only
   intro _ _
-  obtain ⟨hnL, -, htp, -, -, -⟩ := tabZ_z z
-  obtain ⟨-, -, hl0, -, -, -⟩ := Claims.ZKMal.Masked.zkLevel0 z.hz
   unfold srcLZ
   rw [srcZk_ybar]
-  apply Array.ext
-  · simp only [Array.size_ofFn, Array.size_map, Array.size_range]
-    exact htp
-  · intro i h1 h2
-    simp only [Array.size_map, Array.size_range] at h2
-    have hi : i < (tabZk z.table t).z.tpad := by rw [htp]; exact h2
-    rw [Array.getElem_ofFn, Array.getElem_map, Array.getElem_range]
-    apply kVal_eq_of
-    refine (tab_ybarZ z c r _ _ _).trans ?_
-    rw [gOf_foldl_smul, FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_smul,
-      FlockSoundness.Refine.gOf_smul, FlockLevel3.list_sum_range]
-    refine (add_comm _ _).trans (congrArg₂ (· + ·) ?_ ?_)
-    · have e0 := (lanes_cellZ z c cell).2.2 r 0 ⟨i, hi⟩
-      have e1 := (lanes_cellZ z c cell).2.2 r 1 ⟨i, hi⟩
-      simp only [Fin.val_zero, Fin.val_one, Nat.add_zero] at e0 e1
-      rw [← Nat.add_assoc] at e1
-      rw [rho_czZk z c r]
-      exact congrArg₂ (· + ·) (congrArg₂ (· * ·) rfl (congrArg FlockLevel3.embed e0))
-        (congrArg₂ (· * ·) rfl (congrArg FlockLevel3.embed e1))
-    · refine Claims.ZKMal.Masked.sum_fin_range (by rw [hnL]) _ _ fun l hl => ?_
-      have hp := (lanes_cellZ z c cell).1 ⟨l, hl⟩ ⟨i, hi⟩
-      refine congrArg₂ (· * ·) ?_ (congrArg FlockLevel3.embed hp)
-      have hl' : l < 2 ^ z.sch.k0 := by rw [← hl0, ← hnL]; exact hl
-      rw [FlockSoundness.Refine.eqTableK_eqList _ l (by simpa using hl'), FlockSoundness.Refine.eqList_eq]
-      unfold Composed.eqLane
-      refine Claims.ZKMal.Masked.prod_fin_range (by simp; rfl) _ _ fun q hq => ?_
-      have hq' : q < z.sch.k0 := hq
-      rw [List.getD_eq_getElem _ _ (by simpa using hq')]
-      simp only [List.getElem_map, Array.getElem_toList, Array.getElem_map, Array.getElem_range]
-      rw [lane_czZk z c r q hq]
+  exact Claims.ZKMal.Masked.ybarAt z (czZk s t z.table c) r _ _ (lane_czZk z c r) (rho_czZk z c r) ((maskTape cell).lanePad 0)
+    (lanes_cellZ z c cell).1 ((lanes_cellZ z c cell).2.2 r)
 
 /-- Repetition `r`'s pair's round is `p0Z`'s plus `2 + k₀`. -/
 theorem rhoOffZ (z : ZkHidden.ZkTab t) (r : ℕ) : repAt s r + (rhoOff s t).getD 0 = p0Z s t r + 2 + z.sch.k0 := by
@@ -389,94 +318,23 @@ theorem srcZk_y1 (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Floc
     rw [hs]
     rfl
 
-/-- The table's `y₁'`: the witness lanes under `eq(r̄)` plus the pair's coins times the extra lanes. -/
-theorem tab_y1Z (z : ZkHidden.ZkTab t) (c : Message × Live s) (W : Witness (tabZk z.table t).S.m)
-    (u : (tabCZ s t z c).tab.Mask) (R : Fin 2 → Fin 2 → Fin (tabZk z.table t).z.L → FlockLevel3.GF128) (r : Fin 2)
-    (i : Fin (tabZk z.table t).z.L) :
-    (tabCZ s t z c).tab.y1' W u R r i =
-      ∑ l, Composed.eqLane ((czZk s t z.table c).rest.lane r) l.val *
-          FlockLevel3.embed ((tabCZ s t z c).lanes W u l i) +
-        (FlockLevel3.GF256.of ((czZk s t z.table c).rho r).1 * FlockLevel3.embed (R r 0 i) +
-          FlockLevel3.GF256.of ((czZk s t z.table c).rho r).2 * FlockLevel3.embed (R r 1 i)) := rfl
-
 /-- The restart's `y₁'` holds in the source. -/
 theorem ligY1Z (z : ZkHidden.ZkTab t) : LigY1Z s t z := by
   intro hc w hw c cell n hn r extras he
   dsimp only
   intro hlt _
   have hS := restartZ_of hc z c hn r hlt
-  obtain ⟨hnL, hL', -, -, -, hm⟩ := tabZ_z z
-  obtain ⟨-, -, hl0, -, -, -⟩ := Claims.ZKMal.Masked.zkLevel0 z.hz
-  rw [hl0] at hnL hm
-  have hmL : (stZ t).m = (tabZk z.table t).S.m := by rw [stZ_setup]; rfl
-  have hesz : (FlockComplete.embedF (tabLZ t w cell)).size = 2 ^ ((tabZk z.table t).S.m - 7) := by
-    simp [FlockComplete.embedF, tabLZ, FlockComplete.JsonRT.packed_size, hmL]
-  have hpow : 2 ^ ((tabZk z.table t).S.m - 7) =
-      2 ^ z.sch.k0 * 2 ^ (lv0Z z).cols := by
-    rw [← pow_add]
-    congr 1
-    omega
-  have hdiv : 2 ^ ((tabZk z.table t).S.m - 7) / 2 ^ z.sch.k0 = 2 ^ (lv0Z z).cols := by
-    rw [hpow, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _)]
-  have hlen : (((List.range z.sch.k0).map (FlockComplete.LigLock.chS (liveCoin s c.2) (p0Z s t r.val))).map
-      FlockSoundness.Refine.gOf).length = z.sch.k0 := by simp
-  have htsz : (FlockComplete.LigLock.tabS (liveCoin s c.2) (p0Z s t r.val) (tabLZ t w cell) z.sch.k0).size =
-      2 ^ (lv0Z z).cols := by
-    rw [Claims.ZKMal.Masked.tabS_foldKs, FlockComplete.Replay.Lg.foldKs_size, hesz]
-    simpa using hdiv
+  obtain ⟨-, -, -, -, -, hk7⟩ := Claims.ZKMal.Masked.zkLevel0 z.hz
+  have hmL : (stZ t).m = t.m := by rw [stZ_setup]; rfl
   unfold srcLZ
   rw [srcZk_y1 z c w cell r hS]
-  apply Array.ext
-  · simp only [Array.size_ofFn, Array.size_map, Array.size_range, htsz]
-    exact hL'
-  · intro i h1 h2
-    simp only [Array.size_map, Array.size_range, htsz] at h2
-    have hi : i < (tabZk z.table t).z.L := by rw [hL']; exact h2
-    rw [Array.getElem_ofFn, Array.getElem_map, Array.getElem_range]
-    apply kVal_eq_of
-    refine (tab_y1Z z c _ _ _ r ⟨i, hi⟩).trans ?_
-    rw [FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_add, FlockSoundness.Refine.gOf_smul,
-      FlockSoundness.Refine.gOf_smul, add_assoc]
-    have hit : i < (FlockComplete.LigLock.tabS (liveCoin s c.2) (p0Z s t r.val) (tabLZ t w cell) z.sch.k0).size := by
-      rw [htsz]; exact h2
-    refine congrArg₂ (· + ·) ?_ ?_
-    · show _ = FlockComplete.Replay.Lg.gv _ i
-      rw [Claims.ZKMal.Masked.tabS_foldKs, FlockComplete.Replay.Lg.gv_foldKs _ _ i (by
-          rw [hesz, List.length_map, List.length_range, hdiv]; exact h2),
-        FlockSoundness.foldLoL_eq_sum, hlen]
-      refine Claims.ZKMal.Masked.sum_fin_range hnL _ _ fun l hl => ?_
-      refine congrArg₂ (· * ·) ?_ ?_
-      · rw [FlockSoundness.Refine.eqList_eq]
-        unfold Composed.eqLane
-        refine Claims.ZKMal.Masked.prod_fin_range (by rw [hlen]; rfl) _ _ fun q hq => ?_
-        have hq' : q < z.sch.k0 := hq
-        rw [List.getD_eq_getElem _ _ (by simpa using hq')]
-        simp only [List.getElem_map, List.getElem_range]
-        rw [lane_czZk z c r q hq]
-      · have hl' : l < 2 ^ z.sch.k0 := by rw [← hnL]; exact hl
-        have hy : l + 2 ^ z.sch.k0 * i < 2 ^ ((tabZk z.table t).S.m - 7) := by
-          have hc' : 2 ^ z.sch.k0 * (i + 1) ≤ 2 ^ z.sch.k0 * 2 ^ (lv0Z z).cols :=
-            Nat.mul_le_mul_left _ h2
-          rw [hpow]
-          rw [Nat.mul_succ] at hc'
-          omega
-        show FlockLevel3.embed (Composed.wordOf (zwZ s t z c w cell) (l + (tabZk z.table t).z.nL * i)) = _
-        rw [FlockComplete.Replay.Lg.gv_embedF _ (by
-          unfold tabLZ; rw [FlockComplete.JsonRT.packed_size, hmL]; exact hy)]
-        refine congrArg FlockLevel3.embed ?_
-        have hM7 : 7 ≤ z.table.S.m := by
-          have e : z.table.S.m = (tabZk z.table t).S.m := rfl
-          omega
-        unfold tabLZ
-        rw [hnL, hmL]
-        exact FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy hM7
-    · have e0 := (lanes_cellZ z c cell).2.1 r 0 ⟨i, hi⟩
-      have e1 := (lanes_cellZ z c cell).2.1 r 1 ⟨i, hi⟩
-      simp only [Fin.val_zero, Fin.val_one, Nat.add_zero] at e0 e1
-      rw [rho_czZk z c r, FlockSoundness.Refine.getElem!_range_map _ hit,
-        FlockSoundness.Refine.getElem!_range_map _ hit]
-      exact congrArg₂ (· + ·) (congrArg₂ (· * ·) rfl (congrArg FlockLevel3.embed e0))
-        (congrArg₂ (· * ·) rfl (congrArg FlockLevel3.embed e1))
+  exact Claims.ZKMal.Masked.y1At z (czZk s t z.table c) r _ _ (lane_czZk z c r) (rho_czZk z c r) (tabLZ t w cell) _ _
+    ((maskTape cell).extra 0) (by unfold tabLZ; rw [FlockComplete.JsonRT.packed_size, hmL])
+    (fun y hy => by
+      unfold tabLZ
+      rw [hmL]
+      exact FlockComplete.wordOf_packed _ _ (zwZ_trace z c w cell) hy (show 7 ≤ t.m by omega))
+    ((lanes_cellZ z c cell).2.1 r)
 
 /-- The source's salts of levels ≥ 1, where repetition `r`'s restart passes, read back from the string the model hands
 Ligerito. -/
@@ -502,16 +360,7 @@ theorem srcZk_hiSalt (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.
 theorem ligSaltZ (z : ZkHidden.ZkTab t) : LigSaltZ s t z := by
   intro hc w hw c cell n hn r extras he hlt _ i hi1 hi2 q hq
   have hS := restartZ_of hc z c hn r hlt
-  obtain ⟨-, -, -, -, -, -, hseam, -, -⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_seams _ _ _ _ z.hz
-  have hat : Claims.ZKMal.Masked.HiAt z.table.sch.levels i q := by
-    have e : z.table.sch.levels.getD i default = FlockSoundness.Refine.levelOf (z.sch.levels.getD i default) := by
-      show (z.sch.levels.toList.map FlockSoundness.Refine.levelOf).getD i default = _
-      simp [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?, hi2]
-    refine ⟨hi1, ?_, ?_⟩
-    · show i < (z.sch.levels.toList.map FlockSoundness.Refine.levelOf).length
-      simpa using hi2
-    · rw [e, ← (hseam i hi2).2.2.2.2]
-      exact hq
+  have hat := Claims.ZKMal.Masked.hiAt_sch z hi1 hi2 hq
   have hms : (stZ t).merkle.saltBytes = 192 := by
     obtain ⟨p, sample, -, hT, hcnt, hs⟩ := hc
     obtain ⟨hst, -, -⟩ := masked_setupHidden hT hcnt hs

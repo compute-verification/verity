@@ -12,7 +12,7 @@ open ForcedReads
 -- Open every read, including both reads made before the change of key.
 def S : Scheme := {Toy.scheme with sample := fun _ n => List.range n}
 def passes : List (List Event) := [[.write 0, .read, .read, .rekey 0, .read], [.read]]
-def plan : Plan := ⟨fun _ => 42, fun _ => 11, fun _ => 0⟩
+def plan : Witness := ⟨fun _ => 42, fun _ => 11, fun _ => 0⟩
 def challenges (i : Nat) := [5,7,7,6,7,0,8,0].getD i 0
 def prover := honestPasses S passes plan
 def E := S.codec.encode 5 42
@@ -41,7 +41,7 @@ namespace Matmul
 open PearlPlus
 
 -- Two calls with a common identity matrix. A row's last word is its blind.
-def w : Work where
+def w : Witness where
   operands := [[[1,0,91],[0,1,92]]]
   calls := [(0,[2,2,2],[[3,1,81],[1,5,82]]), (0,[2,2,2],[[2,6,83],[5,3,84]])]
   blind i := [1000 + i]

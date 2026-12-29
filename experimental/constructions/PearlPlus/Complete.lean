@@ -1,9 +1,9 @@
 import constructions.PearlPlus.Converse
 import constructions.PearlPlus.Open
 
-/-! An honest run is accepted (`honestRunAccepted`), at every scheme whose sample draws below the total
+/-! An honest run is accepted (`complete`), at every scheme whose sample draws below the total
     (`SampleBelow`) and every work it serves (`Servable`): each drawn tile's honest opening satisfies its
-    equation, and `checks_of_equations` gives the check. ONE execution of the honest prover; no assumption. -/
+    equation, and `checks_of_holds` gives the check. ONE execution of the honest prover; no assumption. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution
@@ -22,12 +22,12 @@ theorem owner_lt : ∀ (ws : List Nat) (n : Nat), n < ws.sum → owner ws n < ws
     · have := owner_lt ws (n - w) (by omega)
       omega
 
-variable {S : Scheme} {w : Work}
+variable {S : Scheme} {w : Witness}
 
 /-- The honest ticket lays out the work's tiles, each with its call. -/
 theorem tiles_ticket (salt : Nat) :
     tiles S (w.ticket S salt) = (w.laid S).map fun x => (x.1, x.2.1) := by
-  simp only [tiles, Work.ticket, Work.laid, List.flatMap_map, List.map_flatMap, List.map_map]
+  simp only [tiles, Witness.ticket, Witness.laid, List.flatMap_map, List.map_flatMap, List.map_map]
   rfl
 
 theorem mem_laid {c : Call} {g : Tile} {a b : List (List Nat)} (h : (c, g, a, b) ∈ w.laid S) :
@@ -49,9 +49,9 @@ private theorem opensAll_rows (opens : ∀ domain vs i v, vs[i]? = some v → S.
     rfl
 
 /-- **The honest opening satisfies its tile's equation**, at every tile of a servable work. -/
-theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u < (w.laid S).length) :
+theorem honest_holds {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u < (w.laid S).length) :
     ∃ o inBound, w.opening S (S.salt (unword c1) (w.operands.map S.commit)) u = some o ∧
-      Equation S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit))
+      Tile.Holds S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit))
         (w.ticket S (S.salt (unword c1) (w.operands.map S.commit))) u o inBound := by
   obtain ⟨⟨c, g, a, b⟩, hu⟩ : ∃ x, (w.laid S)[u]? = some x := ⟨_, List.getElem?_eq_getElem lt⟩
   have mem : (c, g, a, b) ∈ w.laid S := List.mem_of_getElem? hu
@@ -59,7 +59,7 @@ theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u 
   obtain ⟨rowsIn, colsIn⟩ := sv.inRange _ g _ _ mem
   obtain ⟨call, mcall, rfl, rfl, rfl⟩ := mem_laid mem
   have hop : call.1 < w.operands.length := sv.declared call mcall
-  refine ⟨_, S.within call.2.1 g words, by simp [Work.opening, hu]; rfl, ⟨call.1, S.commit call.2.2, call.2.1⟩, g,
+  refine ⟨_, S.within call.2.1 g words, by simp [Witness.opening, hu]; rfl, ⟨call.1, S.commit call.2.2, call.2.1⟩, g,
     S.commit (w.operands[call.1]?.getD []), words, ?_, ?_, ?_, ?_, ?_, ?_, hrule, rfl⟩
   · rw [tiles_ticket, List.getElem?_map, hu]; rfl
   · simp [List.getElem?_eq_getElem hop]
@@ -67,25 +67,16 @@ theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u 
   · exact opensAll_rows sv.opens _ _ g.cols colsIn
   · simpa [rowsAt, List.map_map, Function.comp_def] using hp
   · refine sv.opens _ _ _ _ ?_
-    rw [Work.leaves, Work.inputs, List.getElem?_mapIdx, List.getElem?_map, hu]
+    rw [Witness.leaves, Witness.inputs, List.getElem?_mapIdx, List.getElem?_map, hu]
     simp [hp]
-
-private theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
-    x.1 ∈ l ∧ x.2 = g x.1
-  | [], _, h => by simp at h
-  | a :: l, x, h => by
-    rw [List.map_cons, List.zip_cons_cons] at h
-    rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨List.mem_cons_self, rfl⟩
-    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
 
 /-- No opening, where the work has no tile. -/
 def blank : TileOpening := ⟨[], [], [], []⟩
 
 /-- **An honest run is accepted.** At every scheme whose sample draws below the total, for every servable work
     and both challenges at their widths, the honest prover's run is accepted. ONE execution. -/
-theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
-    HonestRunAccepted S saltBits sampleBits := by
+theorem complete (below : SampleBelow S) (saltBits sampleBits : Nat) :
+    Complete S saltBits sampleBits := by
   intro w c1 c2 h1 h2 sv
   have small : ∀ u ∈ picks S (w.ticket S (S.salt (unword c1) (w.operands.map S.commit))) (unword c2),
       u < (w.laid S).length := by
@@ -93,7 +84,7 @@ theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
     obtain ⟨n, hn, rfl⟩ := List.mem_map.1 mu
     have lt := owner_lt (weights S _) n (below _ _ _ sv.ticketed n hn)
     simpa [weights, tiles_ticket] using lt
-  have each := fun u mu => honest_equation sv (small u mu)
+  have each := fun u mu => honest_holds sv (small u mu)
   generalize hsalt : S.salt (unword c1) (w.operands.map S.commit) = salt at small each
   have hg : ∀ u ∈ picks S (w.ticket S salt) (unword c2), w.opening S salt u = some ((w.opening S salt u).getD blank) :=
     fun u mu => by
@@ -101,30 +92,30 @@ theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
       simp [ho]
   have hopen : w.openings S c1 c2 = some (enc S.width (unframes (((picks S (w.ticket S salt) (unword c2)).map
       fun u => (w.opening S salt u).getD blank).map TileOpening.words))) := by
-    simp only [Work.openings, hsalt]
+    simp only [Witness.openings, hsalt]
     rw [mapM_eq_some.mpr ((List.map_congr_left fun u mu => by rw [hg u mu]; rfl).trans List.map_map.symm :
       _ = List.map some (List.map (fun u => ((w.opening S salt u).getD blank).words) _))]
     simp [List.map_map, Function.comp_def]
   rw [verdict_eq]
   simp only [h1, h2, ↓reduceIte]
   show (w.form S c1).bind _ = _
-  rw [show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Work.form, hsalt], Option.bind_some]
+  rw [show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Witness.form, hsalt], Option.bind_some]
   show (w.openings S c1 c2).bind _ = _
   rw [hopen, Option.bind_some]
   show some [(checks S _ _ _ _ _).isSome] = some [true]
-  have ht := sv.ticket _ (show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Work.form, hsalt])
+  have ht := sv.ticket _ (show w.form S c1 = some (enc S.width (w.ticket S salt).words) by simp [Witness.form, hsalt])
   rw [hsalt] at ht
   rw [sv.declaration, ht, sv.openings c2 _ _ hopen rfl]
   have hold : ∀ x ∈ (picks S (w.ticket S salt) (unword c2)).zip
       ((picks S (w.ticket S salt) (unword c2)).map fun u => (w.opening S salt u).getD blank),
-      ∃ b, Equation S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit)) (w.ticket S salt)
+      ∃ b, Tile.Holds S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit)) (w.ticket S salt)
         x.1 x.2 b := fun x mx => by
     obtain ⟨mu, e⟩ := mem_zip_map _ _ x mx
     obtain ⟨o, b, ho, eq⟩ := each x.1 mu
     refine ⟨b, ?_⟩
     rw [hsalt, e, ho]
     exact eq
-  rw [checks_of_equations (w.operands.map S.commit) (unword c1) (unword c2) (w.ticket S salt) _
+  rw [checks_of_holds (w.operands.map S.commit) (unword c1) (unword c2) (w.ticket S salt) _
     (hsalt ▸ sv.ticketed) (by simp) hold]
 
 /-- The toy sample draws below the total. -/
@@ -134,7 +125,7 @@ theorem Toy.sampleBelow : SampleBelow Toy.scheme := by
   exact Nat.mod_lt _ hW
 
 /-- **The toy scheme's honest run is accepted**, for every servable work and both challenges at their widths. -/
-theorem Toy.honestRunAccepted (saltBits sampleBits : Nat) : HonestRunAccepted Toy.scheme saltBits sampleBits :=
-  PearlPlus.honestRunAccepted Toy.sampleBelow saltBits sampleBits
+theorem Toy.complete (saltBits sampleBits : Nat) : Complete Toy.scheme saltBits sampleBits :=
+  PearlPlus.complete Toy.sampleBelow saltBits sampleBits
 
 end Constructions.PearlPlus

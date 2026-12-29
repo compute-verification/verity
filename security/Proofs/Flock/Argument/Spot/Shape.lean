@@ -16,37 +16,15 @@ namespace FlockArgument.Spot
 
 open Verity Rounds Verity.Flock.Argument
 
-universe u
-
-section Operations
-
-variable {Op : Nat → Type u} {W : Nat → Type → Type} {I J O : Type}
-
-theorem operations_rewire (g : Dataflow Op W I O) (f : I → J) : (g.rewire f).operations = g.operations := by
-  induction g generalizing J with
-  | ret refs => rfl
-  | apply op args rest ih => simp [Dataflow.rewire, Dataflow.operations, ih]
-  | letMany f' args rest ih => simp [Dataflow.rewire, Dataflow.operations, ih]
-  | cond b t e rest it ie ih => simp [Dataflow.rewire, Dataflow.operations, it, ie, ih]
-  | loop body args rest it ih => simp [Dataflow.rewire, Dataflow.operations, ih]
-
-theorem operations_plug (g : Dataflow Op W I J) (k : Dataflow Op W (I ⊕ J) O) :
-    (g.plug k).operations = g.operations ++ k.operations := by
-  induction g with
-  | ret refs => simp [Dataflow.plug, Dataflow.operations, operations_rewire]
-  | apply op args rest ih => simp [Dataflow.plug, Dataflow.operations, ih, operations_rewire]
-  | letMany f' args rest ih => simp [Dataflow.plug, Dataflow.operations, ih, operations_rewire]
-  | cond b t e rest it ie ih => simp [Dataflow.plug, Dataflow.operations, ih, operations_rewire]
-  | loop body args rest it ih => simp [Dataflow.plug, Dataflow.operations, ih, operations_rewire]
-
-end Operations
+/- Core's, which it keeps private. -/
+open private operations_plug from security.Proofs.Protocols.Dataflow
 
 section Kinds
 
 variable {I : Inputs} {p v : Party} {A B C : Type}
 
 theorem kinds_rewire (g : Interaction I p v A B) (f : A → C) : kinds (g.rewire f) = kinds g := by
-  simp [kinds, operations_rewire]
+  simp [kinds, Dataflow.operations_rewire]
 
 theorem kinds_plug (g : Interaction I p v A B) (k : Interaction I p v (A ⊕ B) C) :
     kinds (g.plug k) = kinds g ++ kinds k := by

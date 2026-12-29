@@ -16,12 +16,12 @@ theorem code_le {n a w : Nat} (h : n < 2^a) : n * 2^w + 1 ≤ 2^(a+w) :=
 /-- **A parameter point at which the bound means something**: 2^19 words of 16,448 bits, 105 probes.
     COUNT over all the memories, the headline's value at g = 128, e = 27,594 and s = 128. A device that
     retains 93.95% of the memory's bits before each probe passes on a share under 1% + 2^-128
-    (`point_error`), and κ pairs more, those on which `auditCollision` returns a break. -/
+    (`point_error`), and κ pairs more, those on which `findBreak` returns a break. -/
 theorem point (Sch : Scheme Nat) (D : List (Fin (2^19)) → Device (2^19) (2^16448) 8101957840 Γ) {κ : Nat}
     (limit : ∀ pre i, possibilities (fun _ : Memory (2^19) (2^16448) => True) (fun M => (D pre).got M i) (2^128))
     (worlds : List (Memory (2^19) (2^16448))) (unique : worlds.Nodup) (whole : 2^(2^19 * 16448) ≤ worlds.length)
     (clock : Memory (2^19) (2^16448) → List (Fin (2^19)) → Fin (2^19) → Nat × Nat)
-    (succeeds : hits (runs worlds 105) (Finder.Finds (auditCollision Sch D clock)) ≤ κ) :
+    (succeeds : hits (runs worlds 105) (Finder.Finds (findBreak Sch D clock)) ≤ κ) :
     2^128 * (worlds.map fun M =>
         audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M 105 []).sum ≤
       (2^128 * (2^19 - (27594+1))^105 + 1) * worlds.length + 2^128 * κ :=
@@ -39,7 +39,7 @@ theorem point_listed (Sch : Scheme Nat) (D : List (Fin 9) → Device 9 (2^16448)
     (limit : ∀ pre i, possibilities (fun _ : Memory 9 (2^16448) => True) (fun M => (D pre).got M i) (2^128))
     (worlds : List (Memory 9 (2^16448))) (unique : worlds.Nodup) (whole : 2^(9 * 16448) ≤ worlds.length)
     (clock : Memory 9 (2^16448) → List (Fin 9) → Fin 9 → Nat × Nat)
-    (succeeds : hits (runs worlds 8) (Finder.Finds (auditCollision Sch D clock)) ≤ κ) :
+    (succeeds : hits (runs worlds 8) (Finder.Finds (findBreak Sch D clock)) ≤ κ) :
     2^128 * (worlds.map fun M =>
         audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M 8 []).sum ≤
       (2^128 * (9 - (0+1))^8 + 1) * worlds.length + 2^128 * κ :=

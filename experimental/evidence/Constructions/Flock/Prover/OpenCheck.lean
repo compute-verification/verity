@@ -25,6 +25,7 @@ def table : Array F128 := (Array.range 64).map fun i => ⟨(i * i + 7).toUInt64,
 def basis : Array F128 := (Array.range 64).map fun i => ⟨(5 * i + 2).toUInt64,(i * 11).toUInt64⟩
 def T : F128 := sumF 64 fun i => table[i]! * basis[i]!
 
+def value (a b i : Nat) : F128 := ⟨(a * i + b).toUInt64,(i * i + a).toUInt64⟩
 def saltOf (l q : Nat) : ByteArray := ⟨(Array.range 192).map fun i => (7 * l + q + i).toUInt8⟩
 def salts : Array (Array ByteArray) := (Array.range 2).map fun l => (Array.range 32).map (saltOf l)
 

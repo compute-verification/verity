@@ -24,21 +24,21 @@ def coins (ω : Nat → Bool) (i : Nat) : Provider Ask Id := fun
   | .work => none
 
 /-- The verdict of a prover's run of the graph of the stages on a declaration. -/
-def play (ss : List (Stage Ask "V" Unit)) (σ : Strategy) (d : Message) (ω : Nat → Bool) : Option Message :=
+def verdict (ss : List (Stage Ask "V" Unit)) (σ : Strategy) (d : Message) (ω : Nat → Bool) : Option Message :=
   outcome σ "P" (coins ω) d ((spot Ask.work ss select 8 fun _ => base).mapActions Move.action)
 
 /-- The honest prover of the instance: the base argument has no turn of the prover. -/
 def prover (ss : List (Stage Ask "V" Unit)) : Strategy := Spot.honest () ss fun _ => none
 
 -- The honest prover is accepted on an honest declaration, whatever the challenges.
-#guard play [inner, closing] (prover [inner, closing]) Toy.honest (fun _ => true) = some [true]
-#guard play [inner, closing] (prover [inner, closing]) Toy.honest (fun i => i == 1) = some [true]
-#guard play [inner, inner, closing] (prover [inner, inner, closing]) Toy.honest (fun _ => false) = some [true]
-#guard play [inner, inner, closing] (prover [inner, inner, closing]) Toy.honest (fun i => i != 1) = some [true]
+#guard verdict [inner, closing] (prover [inner, closing]) Toy.honest (fun _ => true) = some [true]
+#guard verdict [inner, closing] (prover [inner, closing]) Toy.honest (fun i => i == 1) = some [true]
+#guard verdict [inner, inner, closing] (prover [inner, inner, closing]) Toy.honest (fun _ => false) = some [true]
+#guard verdict [inner, inner, closing] (prover [inner, inner, closing]) Toy.honest (fun i => i != 1) = some [true]
 
 -- On the declaration with an incorrect bit it is rejected exactly when the challenges select that bit.
-#guard play [inner, inner, closing] (prover [inner, inner, closing]) cheating (fun i => i == 1) = some [false]
-#guard play [inner, inner, closing] (prover [inner, inner, closing]) cheating (fun _ => true) = some [true]
+#guard verdict [inner, inner, closing] (prover [inner, inner, closing]) cheating (fun i => i == 1) = some [false]
+#guard verdict [inner, inner, closing] (prover [inner, inner, closing]) cheating (fun _ => true) = some [true]
 
 end Toy
 end Constructions.Spot

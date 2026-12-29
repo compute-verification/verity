@@ -137,7 +137,7 @@ private def honestProver := honestPasses Toy.scheme passes Toy.plan
 #guard run (fun h => (honestProver h).map fun m =>
   if h.length = 1 then word 64 0 else m) == some (false,false)
 
-private def give (plan : Plan) : Provider Ask Id := fun {_ _} req => match req with
+private def give (plan : Witness) : Provider Ask Id := fun {_ _} req => match req with
   | .coin _ w => some (word w 5)
   | .plan _ => some plan
 

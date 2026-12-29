@@ -1,6 +1,6 @@
 import constructions.PearlPlus.Sound
 
-/-! The check accepts whenever the equations hold: the converse of `tileCheck_equation`, on the words
+/-! The check accepts whenever the equations hold: the converse of `Tile.accepts_holds`, on the words
     of a ticket and of openings. What a refinement of a deployed check, or an honest run, must supply
     is then the equations alone. ONE execution; no assumption. -/
 set_option autoImplicit false
@@ -62,13 +62,23 @@ theorem opensAll_length {S : Scheme} {domain : List Nat} {root : Nat} : ∀ {is 
 variable {S : Scheme}
 
 /-- **A tile's check passes on an opening whose equation holds.** -/
-theorem tileCheck_of_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o : TileOpening}
-    {inBound : Bool} (h : Equation S roots salt T u o inBound) :
+theorem tileCheck_of_holds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o : TileOpening}
+    {inBound : Bool} (h : Tile.Holds S roots salt T u o inBound) :
     tileCheck S roots salt T u o.words = some inBound := by
   obtain ⟨c, g, rootB, words, ht, hr, ha, hb, hp, hl, hrule, hw⟩ := h
   have read := readTileOpening_words o
   rw [opensAll_length ha, opensAll_length hb] at read
   simp [tileCheck, ht, hr, read, hp, ha, hb, hl, hrule, hw]
+
+/-- An item paired with its image is of the list, and its partner is its image. -/
+theorem mem_zip_map {α β : Type} (g : α → β) : ∀ (l : List α) (x : α × β), x ∈ l.zip (l.map g) →
+    x.1 ∈ l ∧ x.2 = g x.1
+  | [], _, h => by simp at h
+  | a :: l, x, h => by
+    rw [List.map_cons, List.zip_cons_cons] at h
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ⟨List.mem_cons_self, rfl⟩
+    · exact ⟨List.mem_cons_of_mem _ (mem_zip_map g l x h).1, (mem_zip_map g l x h).2⟩
 
 private theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) (all : ∀ x ∈ l, (f x).isSome) :
     (l.mapM f).isSome :=
@@ -78,9 +88,9 @@ private theorem mapM_isSome {α β : Type} (f : α → Option β) (l : List α) 
 /-- **The check accepts when the equations hold.** On a ticket with tickets and one opening for each
     ticket the sample draws, each satisfying its tile's equation at the salt of the coin and the
     declared roots, the check of the ticket's words and the openings' words passes. -/
-theorem checks_of_equations (roots : List Nat) (coin source : Nat) (T : Ticket) (os : List TileOpening)
+theorem checks_of_holds (roots : List Nat) (coin source : Nat) (T : Ticket) (os : List TileOpening)
     (ticketed : 0 < total S T) (each : os.length = (picks S T source).length)
-    (hold : ∀ x ∈ (picks S T source).zip os, ∃ inBound, Equation S roots (S.salt coin roots) T x.1 x.2 inBound) :
+    (hold : ∀ x ∈ (picks S T source).zip os, ∃ inBound, Tile.Holds S roots (S.salt coin roots) T x.1 x.2 inBound) :
     (checks S roots coin T.words source (unframes (os.map TileOpening.words))).isSome := by
   simp only [checks, readTicket_words, frames_unframes, Option.bind_eq_bind, Option.bind_some,
     List.length_map, ticketed, each, and_self, ite_true]
@@ -88,6 +98,6 @@ theorem checks_of_equations (roots : List Nat) (coin source : Nat) (T : Ticket) 
   rw [List.zip_map_right] at mem
   obtain ⟨y, my, rfl⟩ := List.mem_map.mp mem
   obtain ⟨b, eq⟩ := hold y my
-  exact Option.isSome_iff_exists.mpr ⟨b, tileCheck_of_equation eq⟩
+  exact Option.isSome_iff_exists.mpr ⟨b, tileCheck_of_holds eq⟩
 
 end Constructions.PearlPlus

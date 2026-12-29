@@ -9,6 +9,27 @@ namespace Rounds.Execution
 open Verity
 variable {I : Inputs} {X Y : Type}
 
+/-- The second computation repeats the first wherever the first stays
+    inside the log `L`, and the first only appends. -/
+private structure Along (L : Log) (w w' : StateM Log X) : Prop where
+  grows : ∀ h, h <+: (w.run h).2
+  same : ∀ h, (w.run h).2 <+: L → w'.run h = w.run h
+
+private theorem Along.pure {L : Log} (x : X) : Along L (pure x) (pure x) :=
+  ⟨fun _ => List.prefix_refl _,fun _ _ => rfl⟩
+
+private theorem Along.bind {L : Log} {w w' : StateM Log X} {f f' : X → StateM Log Y} (a : Along L w w')
+    (b : ∀ x, Along L (f x) (f' x)) : Along L (w >>= f) (w' >>= f') where
+  grows h := (a.grows h).trans ((b _).grows _)
+  same h inside := by
+    have first : w'.run h = w.run h := a.same h (((b _).grows _).trans inside)
+    change (f' (w'.run h).1).run (w'.run h).2 = (f (w.run h).1).run (w.run h).2
+    rw [first]
+    exact (b _).same _ inside
+
+private theorem Along.select {L : Log} (ps : List Party) (b : Option Bool) : Along L (select ps b) (select ps b) :=
+  ⟨fun _ => List.prefix_append _ _,fun _ _ => rfl⟩
+
 /-- The arguments of party p's reached turns, in order. -/
 def delivered (p : Party) (h : Log) : List (List Message) := h.filterMap fun
   | .turn _ q (some xs) _ => if q = p then some xs else none
@@ -121,27 +142,17 @@ private theorem Obeyed.push {h : Log} (ok : σ.Obeyed p h) (e : Delivery)
       rw [full,List.take_length]
       exact new i xs z rfl
 
-/-- The second computation repeats the first wherever the first stays
-    inside the log `L`, and the first only appends and keeps `Obeyed`. -/
-private structure Same (σ : Strategy) (p : Party) (L : Log) (w w' : StateM Log X) : Prop where
-  grows : ∀ h, h <+: (w.run h).2
+/-- `Along`, where the first computation also keeps `Obeyed`. -/
+private structure Same (σ : Strategy) (p : Party) (L : Log) (w w' : StateM Log X) : Prop extends Along L w w' where
   obeys : ∀ h, σ.Obeyed p h → σ.Obeyed p (w.run h).2
-  same : ∀ h, (w.run h).2 <+: L → w'.run h = w.run h
 
 variable {L : Log}
 
-private theorem Same.pure (x : X) : Same σ p L (pure x) (pure x) :=
-  ⟨fun _ => List.prefix_refl _,fun _ ok => ok,fun _ _ => rfl⟩
+private theorem Same.pure (x : X) : Same σ p L (pure x) (pure x) := ⟨.pure x,fun _ ok => ok⟩
 
 private theorem Same.bind {w w' : StateM Log X} {f f' : X → StateM Log Y} (a : Same σ p L w w')
-    (b : ∀ x, Same σ p L (f x) (f' x)) : Same σ p L (w >>= f) (w' >>= f') where
-  grows h := (a.grows h).trans ((b _).grows _)
-  obeys h ok := (b _).obeys _ (a.obeys h ok)
-  same h inside := by
-    have first : w'.run h = w.run h := a.same h (((b _).grows _).trans inside)
-    change (f' (w'.run h).1).run (w'.run h).2 = (f (w.run h).1).run (w.run h).2
-    rw [first]
-    exact (b _).same _ inside
+    (b : ∀ x, Same σ p L (f x) (f' x)) : Same σ p L (w >>= f) (w' >>= f') :=
+  ⟨a.toAlong.bind fun x => (b x).toAlong,fun h ok => (b _).obeys _ (a.obeys h ok)⟩
 
 private theorem same_record {n : Nat} (op : Action I n) (args : Option (List Message)) :
     Same σ p L (σ.record p input op args) (Execution.record (Answers.ofLog p input L) op args) where
@@ -173,43 +184,10 @@ private theorem same_record {n : Nat} (op : Action I n) (args : Option (List Mes
     rw [key]
     rfl
 
-private theorem same_select (ps : List Party) (b : Option Bool) : Same σ p L (select ps b) (select ps b) where
-  grows h := List.prefix_append _ _
-  obeys h ok := ok.push _ fun _ _ _ eq => by cases eq
-  same _ _ := rfl
-
-private theorem same_iterate {S : Type} {n : Nat}
-    {f f' : Fin n → (S ⊕ X → Option Message) → StateM Log (S ⊕ Y → Option Message)}
-    (ok : ∀ i x, Same σ p L (f i x) (f' i x)) (x : Dataflow.Batch S n X → Option Message) :
-    Same σ p L (Dataflow.iterateM f x) (Dataflow.iterateM f' x) := by
-  induction n with
-  | zero => exact Same.pure _
-  | succ n ih =>
-    simp only [Dataflow.iterateM]
-    exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Same.pure _
-
 private theorem same_play (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
-    Same σ p L (σ.play p input g x) (Execution.play (Answers.ofLog p input L) g x) := by
-  unfold play Execution.play interactFlow
-  induction g with
-  | ret => exact Same.pure _
-  | letOp instr args rest ih =>
-    cases instr with
-    | action op =>
-      simp only [Verity.Dataflow.foldActions_action]
-      exact (same_record _ _).bind fun _ => ih _
-    | compute f =>
-      simp only [Verity.Dataflow.foldActions_compute,localResults]
-      split <;> exact (Same.pure _).bind fun _ => ih _
-  | cond b t e rest it ie ih =>
-    simp only [Verity.Dataflow.foldActions_cond,branch]
-    refine Same.bind ((same_select _ _).bind fun _ => ?_) fun _ => ih _
-    cases selectorBit (x b) with
-    | none => exact Same.pure _
-    | some v => cases v <;> first | exact it x | exact ie x
-  | loop body args rest it ih =>
-    simp only [Verity.Dataflow.foldActions_loop]
-    exact (same_iterate it _).bind fun _ => ih _
+    Same σ p L (σ.play p input g x) (Execution.play (Answers.ofLog p input L) g x) :=
+  interactFlow_related (R := fun w w' => Same σ p L w w') Same.pure Same.bind same_record
+    (fun ps b => ⟨.select ps b,fun _ ok => ok.push _ fun _ _ _ eq => by cases eq⟩) g x
 
 variable (σ p input)
 
@@ -280,34 +258,6 @@ theorem fixed {Ω : Type} (inputs : Ω → Nat → Provider I Id) (g : Dataflow 
 
 end Strategy
 
-/-- The second computation repeats the first wherever the first stays
-    inside the log `L`, and the first only appends. -/
-private structure Along (L : Log) (w w' : StateM Log X) : Prop where
-  grows : ∀ h, h <+: (w.run h).2
-  same : ∀ h, (w.run h).2 <+: L → w'.run h = w.run h
-
-private theorem Along.pure {L : Log} (x : X) : Along L (pure x) (pure x) :=
-  ⟨fun _ => List.prefix_refl _,fun _ _ => rfl⟩
-
-private theorem Along.bind {L : Log} {w w' : StateM Log X} {f f' : X → StateM Log Y} (a : Along L w w')
-    (b : ∀ x, Along L (f x) (f' x)) : Along L (w >>= f) (w' >>= f') where
-  grows h := (a.grows h).trans ((b _).grows _)
-  same h inside := by
-    have first : w'.run h = w.run h := a.same h (((b _).grows _).trans inside)
-    change (f' (w'.run h).1).run (w'.run h).2 = (f (w.run h).1).run (w.run h).2
-    rw [first]
-    exact (b _).same _ inside
-
-private theorem along_iterate {L : Log} {S : Type} {n : Nat}
-    {f f' : Fin n → (S ⊕ X → Option Message) → StateM Log (S ⊕ Y → Option Message)}
-    (ok : ∀ i x, Along L (f i x) (f' i x)) (x : Dataflow.Batch S n X → Option Message) :
-    Along L (Dataflow.iterateM f x) (Dataflow.iterateM f' x) := by
-  induction n with
-  | zero => exact Along.pure _
-  | succ n ih =>
-    simp only [Dataflow.iterateM]
-    exact (ok 0 _).bind fun _ => (ih (fun i => ok i.succ) _).bind fun _ => Along.pure _
-
 /-- **A table that holds a strategy's replies along its own run is that
     strategy's run.** Wherever Core's run of the table `a` reaches a turn
     of the prover, the entry it reads is `σ` on what the log has delivered
@@ -333,30 +283,8 @@ theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Dataflow (Instruct
             · simp [answer,c]
         change (_,h ++ [.turn _ op.party args _]) = (answer _ _ op args,h ++ [.turn _ op.party args (answer _ _ op args)])
         rw [key] }
-  have all : ∀ {X Y : Type} (k : Dataflow (Instruction (Action I) WireFn) X Y) (z : X → Option Message),
-      Along ((play a g x).run []).2 (play a k z) (σ.play a.prover a.input k z) := by
-    intro X Y k z
-    unfold play Strategy.play interactFlow
-    induction k with
-    | ret => exact Along.pure _
-    | letOp instr args rest ih =>
-      cases instr with
-      | action op =>
-        simp only [Verity.Dataflow.foldActions_action]
-        exact (step _ _).bind fun _ => ih _
-      | compute f =>
-        simp only [Verity.Dataflow.foldActions_compute,localResults]
-        split <;> exact (Along.pure _).bind fun _ => ih _
-    | cond b t e rest it ie ih =>
-      simp only [Verity.Dataflow.foldActions_cond,branch]
-      refine Along.bind (Along.bind ⟨fun h => List.prefix_append _ _,fun _ _ => rfl⟩ fun _ => ?_) fun _ => ih _
-      cases selectorBit (z b) with
-      | none => exact Along.pure _
-      | some v => cases v <;> first | exact it z | exact ie z
-    | loop body args rest it ih =>
-      simp only [Verity.Dataflow.foldActions_loop]
-      exact (along_iterate it _).bind fun _ => ih _
-  exact ((all g x).same [] (List.prefix_refl _)).symm
+  exact ((interactFlow_related (R := fun w w' => Along ((play a g x).run []).2 w w') Along.pure Along.bind step
+    Along.select g x).same [] (List.prefix_refl _)).symm
 
 /-- **A family of tables fixed by the deliveries is one strategy.** Over a
     family of runs with one prover, if entry k of each table is fixed by

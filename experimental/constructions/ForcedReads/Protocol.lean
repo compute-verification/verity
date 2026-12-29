@@ -47,16 +47,16 @@ instance (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits co
 
 /-- **The finder of a commitment's break**, from two openings: a collision where the data differ and the
     two commitments are one. -/
-def openings (commit : Nat → Nat → Nat) (B salt B' salt' : Nat) : Option (Collision (Commits commit)) :=
+def findOpeningBreak (commit : Nat → Nat → Nat) (B salt B' salt' : Nat) : Option (Collision (Commits commit)) :=
   Collision.between (Commits commit) (commit B' salt') B salt B' salt'
 
-theorem openings_isSome {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} (ne : B ≠ B')
-    (eq : commit B salt = commit B' salt') : (openings commit B salt B' salt').isSome = true :=
+theorem findOpeningBreak_isSome {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} (ne : B ≠ B')
+    (eq : commit B salt = commit B' salt') : (findOpeningBreak commit B salt B' salt').isSome = true :=
   Collision.between_isSome ne eq rfl
 
 /-- The break the finder returns is the two openings. -/
-theorem openings_mem {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} {c : Collision (Commits commit)}
-    (h : openings commit B salt B' salt' = some c) :
+theorem findOpeningBreak_mem {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} {c : Collision (Commits commit)}
+    (h : findOpeningBreak commit B salt B' salt' = some c) :
     c.left = B ∧ c.leftOpening = salt ∧ c.right = B' ∧ c.rightOpening = salt' :=
   (Collision.between_mem h).2
 
@@ -154,7 +154,7 @@ abbrev widthAt (wd : List Nat) (i : Nat) : Nat := wd.getD i 0
 
 /-- The honest prover's private input: the data and salt of each write and the block of each read, by
     their order among the writes and among the reads. -/
-structure Plan where
+structure Witness where
   data : Nat → Nat
   salt : Nat → Nat
   index : Nat → Nat
@@ -166,7 +166,7 @@ structure Held where
   writes : Nat := 0
   reads : List (Nat × Nat × Nat) := []
 
-def Held.write (h : Held) (S : Scheme) (plan : Plan) (j σ : Nat) : Held :=
+def Held.write (h : Held) (S : Scheme) (plan : Witness) (j σ : Nat) : Held :=
   let E := S.codec.encode σ (plan.data h.writes)
   {h with blocks := (j,E,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
 
@@ -181,7 +181,7 @@ def Held.openings (h : Held) : List Nat → Option (List Nat)
     return B :: salt :: E :: (← h.openings ts)
 
 /-- Replay only delivered messages. At a close, discard this pass's reads and keep its blocks. -/
-def honestPassesReply (S : Scheme) (plan : Plan) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
+def honestPassesReply (S : Scheme) (plan : Witness) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
   | some (.write _) :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
   | some (.write j) :: es, _ :: [σ] :: ms, h => honestPassesReply S plan es ms (h.write S plan j σ)
   | some (.rekey j) :: es, [τ] :: ms, h => do
@@ -201,13 +201,13 @@ def honestPassesReply (S : Scheme) (plan : Plan) : List (Option Event) → List 
 /-- A close follows each pass. -/
 def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap fun es => es.map some ++ [none]
 
-def honestReply (S : Scheme) (plan : Plan) (events : List Event) :=
+def honestReply (S : Scheme) (plan : Witness) (events : List Event) :=
   honestPassesReply S plan (closed [events])
 
 /-- The private inputs: the verifier's coins and the honest prover's plan. -/
 inductive Ask : Inputs where
   | coin (v : Party) (width : Nat) : Ask v Message
-  | plan (p : Party) : Ask p Plan
+  | plan (p : Party) : Ask p Witness
 
 /-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
     n − 1 messages before it). -/

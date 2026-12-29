@@ -10,7 +10,7 @@ namespace Verity.Flock.Argument.Prover.SwitchCheck
 open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Flock.Argument.Verifier (Reducing)
-open Check (coins kLog pin cap dom root proofOf holds)
+open Check (coins kLog pin cap dom root proofOf holds padsOf)
 
 def st : Reducing := { Check.st with m := 14 }
 
@@ -23,10 +23,7 @@ def flipped : Trace := { honest with z := honest.z.modify 300 (!·) }
 
 def lay : _root_.Flock.Zk.PadLayout := .new st.m kLog 0
 
-/-- Pads, with `h_ab = h_a·h_b` as the masked product reads. -/
-def pads : Array F128 :=
-  let h := (Array.range lay.len).map fun i => (⟨0x51afd7ed558ccd * (i.toUInt64 + 1),0x4cf5ad432745937f + i.toUInt64⟩ : F128)
-  h.set! lay.hab (h[lay.fa]! * h[lay.fb]!)
+def pads : Array F128 := padsOf lay
 
 /-- The statement's own claim: the trace's value at a point it fixes. -/
 def linkClaim (tr : Trace) : Claim :=

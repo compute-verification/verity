@@ -14,7 +14,7 @@ def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
   | .plan _ => none
 
 /-- The honest prover over passes. -/
-def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Plan) : Strategy :=
+def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Witness) : Strategy :=
   answering (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
 
 /-- The verdict of a prover's run of passes under the given coins. -/
@@ -33,7 +33,7 @@ def scheme : Scheme := ⟨sloth 2,hash,commit,fun coin n => if n = 0 then [] els
 /-- Two blocks written, one re-keyed, three reads. -/
 def events : List Event := [.write 0,.write 1,.read,.rekey 0,.read,.read]
 
-def plan : Plan := ⟨fun k => 1000 + 77 * k,fun k => 5 + k,fun t => t % 2⟩
+def plan : Witness := ⟨fun k => 1000 + 77 * k,fun k => 5 + k,fun t => t % 2⟩
 
 -- An honest run is accepted.
 #guard verdict scheme events (honest scheme events plan) Toy.coin = some [true]
