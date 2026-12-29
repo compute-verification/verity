@@ -97,6 +97,17 @@ theorem said_append (h t : Log) : said (h ++ t) = said h ++ said t := List.filte
 theorem said_turn (h : Log) (a : ∀ n, Action I n) :
     said (turn σ p input d h a) = said h ++ [reply σ p input d h a] := by rw [turn_eq,said_append]; rfl
 
+/-- A turn delivered every message, whose reply is y, adds y and counts for its party. -/
+theorem said_next {h : Log} {ms : List Message} (s : said h = ms.map some) (a : ∀ n, Action I n) {y : Message}
+    (made : (if (a (h.length + 1)).party == p then σ (delivered p h ++ [d :: ms])
+      else (a (h.length + 1)).respond (input (nextTurn h (a (h.length + 1)).party)) (d :: ms)) = some y) :
+    said (turn σ p input d h a) = (ms ++ [y]).map some ∧
+      ∀ q, nextTurn (turn σ p input d h a) q = nextTurn h q + if (a (h.length + 1)).party = q then 1 else 0 := by
+  have args : (some d :: said h).mapM id = some (d :: ms) := by rw [s]; exact mapM_map_some (d :: ms)
+  refine ⟨?_,fun q => by rw [turn_eq,args]; simp [nextTurn,List.countP_append,List.countP_cons]⟩
+  rw [said_turn,s,reply,StateT.run,record_fst,args,Option.bind_some,made,List.map_append]
+  rfl
+
 theorem length_turn (h : Log) (a : ∀ n, Action I n) : (turn σ p input d h a).length = h.length + 1 := by
   simp [turn_eq]
 
@@ -228,13 +239,13 @@ theorem said_at (as : List (∀ n, Action I n)) {t : Nat} (lt : t < as.length) :
 
 variable {σ p input d}
 
-/-- Each message of a chain's run is its turn's: the prover's reply to all it was delivered, or the
-    action's on the messages before. ONE execution, any prover, any inputs. -/
+/-- Each message of a chain's run is there, and is its turn's: the prover's reply to all it was delivered, or
+    the action's on the messages before. ONE execution, any prover, any inputs. -/
 theorem message_at {as : List (∀ n, Action I n)}
     {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Action I n)
-    (at_ : as[t]? = some a) : ∃ g : Log, g.length = t ∧
-      ms[t]? = if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
-        else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t) := by
+    (at_ : as[t]? = some a) : ∃ (g : Log) (m : Message), g.length = t ∧ ms[t]? = some m ∧
+      (if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
+        else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t)) = some m := by
   obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
   have get := said_at σ p input d as lt
   have before := said_take σ p input d as t
@@ -244,10 +255,8 @@ theorem message_at {as : List (∀ n, Action I n)}
   have args : (some d :: said g).mapM id = some (d :: ms.take t) := by
     rw [← before,all,← List.map_take]; exact mapM_map_some (d :: ms.take t)
   rw [all,List.getElem?_map,reply,StateT.run,record_fst,args,len] at get
-  refine ⟨g,len,?_⟩
-  cases m : ms[t]? with
-  | none => rw [m] at get; cases get
-  | some x => rw [m] at get; exact Option.some.inj get
+  obtain ⟨m,at_,eq⟩ := Option.map_eq_some_iff.mp get
+  exact ⟨g,m,len,at_,eq.symm⟩
 
 /-- **An accepted run's messages pass the closing test.** ONE execution, any prover, any private
     inputs: a chain closed by the verifier's test, whose run returns accept. -/

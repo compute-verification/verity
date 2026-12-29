@@ -148,11 +148,6 @@ theorem zeros_setup {n q : Nat} (k w c salt : Nat) (M : Memory n q) :
   rw [setupOk,all]
   simp [zeroPayload,len]
 
-private theorem passes_all {n q : Nat} (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q)
-    (all : ∀ pre i, pass M pre i = true) : ∀ l pre : List (Fin n), Passes pass M pre l
-  | [], _ => trivial
-  | _ :: l, _ => ⟨all _ _,passes_all pass M all l _⟩
-
 /-- **The hypotheses of `headline_runs` hold together**, at the sizes of `satisfiable`, for one declared
     payload and one salt: every memory of the family passes the setup check under its execution's codec,
     the graph accepts some run of the prover the device induces, and the bound is below one. -/
@@ -174,6 +169,6 @@ theorem runs_satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (dec
   · exact List.mem_flatMap.mpr ⟨_,mem_tables _ _ _,List.mem_map.mpr ⟨_,(mem_seqs _).mpr ⟨rfl,fun _ _ => List.mem_finRange _⟩,rfl⟩⟩
   · refine (joins _ _ 0 (fun _ _ _ => (0,0)) _ (by decide) (by decide) (by decide) (by decide) 0 _ (by decide) rfl).mpr ?_
     simp only [accepts,Bool.and_eq_true]
-    refine ⟨⟨zeros_setup 2 16 0 0 _,by rw [length_probes]; rfl⟩,(probes_pass _ _ _ _ _ _).mpr (passes_all _ _ (fun _ i => cutter_tested _ 8 16 64 1 i) _ _)⟩
+    refine ⟨⟨zeros_setup 2 16 0 0 _,by simp [probes,length_steps]; rfl⟩,(probes_pass _ _ _ _ _ _).mpr fun x _ => cutter_tested _ 8 16 64 1 x.2⟩
 
 end Constructions.PoUS

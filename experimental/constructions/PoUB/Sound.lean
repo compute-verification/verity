@@ -177,17 +177,16 @@ theorem closing_coin (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat
       · rfl
   have wd : widthAt S (4 * t + 3) = S.coinWidth := by unfold widthAt; split <;> first | rfl | omega
   have no : coinNo (4 * t + 3) = 2 * t + 2 := by unfold coinNo; omega
-  have sent := eq_map_some all
   have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
+    have sent := eq_map_some all
     rw [sent,List.getElem?_map]
     unfold transcript logAt at sent
     rw [List.take_length] at sent
-    obtain ⟨g,-,at_⟩ := message_at sent (4 * t + 3) (Kind.action S "prover" "attester" .coin)
+    obtain ⟨g,m,-,at_,own⟩ := message_at sent (4 * t + 3) (Kind.action S "prover" "attester" .coin)
       (by rw [moves,List.getElem?_map,kind]; rfl)
-    rw [at_]
-    simp [Kind.action,Action.respond,PrivateInput.respond,coins,wd,no]
-    change Option.bind (some _) _ = _
-    simp [length_word]
+    have own : (if (word (widthAt S (4 * t + 3)) (ω (coinNo (4 * t + 3)))).length = widthAt S (4 * t + 3) then
+      some (word (widthAt S (4 * t + 3)) (ω (coinNo (4 * t + 3)))) else none) = some m := own
+    rw [at_,← own,wd,no,length_word]; simp
   rw [closingIx,words_getD,msg]
   rw [wd]
   exact head_dec_word _ _

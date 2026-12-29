@@ -31,38 +31,43 @@ theorem tested_sound (Sch : Scheme Nat) (D : Device n q S Γ) (clock : Memory n 
   exact findProbeBreak_isSome (x := (M i).val) (by simp [Memory.words,probe])
     (fun e => ne (Fin.ext e.symm)) ok.1.1
 
-/-- **The finder of an audit's break**, from the memory and the addresses still to come after `pre`: the
-    first probe's at which `findProbeBreak` returns one. -/
-def findAuditBreak (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat)
-    (M : Memory n q) : List (Fin n) → List (Fin n) → Option (HashCollision Sch.digest)
-  | _, [] => none
-  | pre, i :: l => (findProbeBreak Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).or (findAuditBreak Sch D clock M (pre ++ [i]) l)
+/-- The probes at the addresses to come after `pre`: each with the addresses before it. -/
+def steps : List (Fin n) → List (Fin n) → List (List (Fin n) × Fin n)
+  | _, [] => []
+  | pre, i :: l => (pre,i) :: steps (pre ++ [i]) l
 
-/-- The finder on a run: a memory of the family and the k addresses drawn. -/
+theorem length_steps : ∀ l pre : List (Fin n), (steps pre l).length = l.length
+  | [], _ => rfl
+  | i :: l, pre => by rw [steps,List.length_cons,length_steps l,List.length_cons]
+
+/-- **The finder on a run**, a memory of the family and the k addresses drawn: the first probe's break that
+    `findProbeBreak` returns. -/
 def findBreak (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
     (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat) : Finder (Memory n q × List (Fin n)) (HashCollision Sch.digest) :=
-  fun w => findAuditBreak Sch D clock w.1 [] w.2
+  fun w => (steps [] w.2).findSome? fun x => findProbeBreak Sch w.1.words (probe (D x.1) (fun M i => clock M x.1 i) w.1 x.2)
 
 /-- The runs counted: every memory of the family with every sequence of k addresses. -/
 def runs (worlds : List (Memory n q)) (k : Nat) : List (Memory n q × List (Fin n)) :=
   product worlds (seqs (List.finRange n) k)
 
 /-- Every probe at the addresses to come after `pre` passes. -/
-def Passes (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : List (Fin n) → List (Fin n) → Prop
-  | _, [] => True
-  | pre, i :: l => pass M pre i = true ∧ Passes pass M (pre ++ [i]) l
+def Passes (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) (pre l : List (Fin n)) : Prop :=
+  ∀ x ∈ steps pre l, pass M x.1 x.2 = true
+
+theorem passes_cons {pass : Memory n q → List (Fin n) → Fin n → Bool} {M : Memory n q} {pre l : List (Fin n)} {i : Fin n} :
+    Passes pass M pre (i :: l) ↔ pass M pre i = true ∧ Passes pass M (pre ++ [i]) l := List.forall_mem_cons
 
 theorem audits_eq (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : ∀ (k : Nat) (pre : List (Fin n)),
     audits pass M k pre = hits (seqs (List.finRange n) k) (Passes pass M pre)
-  | 0, _ => (hits.all [[]] fun l m => by rw [List.mem_singleton.mp m]; trivial).symm
+  | 0, _ => (hits.all [[]] fun l m => by rw [List.mem_singleton.mp m]; exact fun _ => nofun).symm
   | k+1, pre => by
     rw [audits,seqs_succ,hits.flatMap]
     refine congrArg List.sum (List.map_congr_left fun i _ => ?_)
     rw [hits_map,audits_eq pass M k]
+    simp only [passes_cons]
     by_cases yes : pass M pre i = true
-    · simp [Passes,yes]
-    · rw [ite_eq_right (by simpa using yes)]
-      exact (hits.zero _ fun l _ all => yes all.1).symm
+    · simp [yes]
+    · rw [ite_eq_right yes,hits.zero _ fun l _ all => yes all.1]
 
 /-- The count over an audit is a count over its runs. -/
 theorem sum_audits (pass : Memory n q → List (Fin n) → Fin n → Bool) (worlds : List (Memory n q)) (k : Nat) :
@@ -75,16 +80,6 @@ theorem geom_le (n : Nat) : ∀ k, geom n k ≤ (n+1)^k
   | k+1 => by
     rw [geom,Nat.pow_succ,Nat.mul_comm ((n+1)^k),Nat.succ_mul,Nat.add_comm]
     exact Nat.add_le_add (Nat.mul_le_mul_left _ (geom_le n k)) (Nat.pow_pos (Nat.succ_pos n))
-
-private theorem passes_clean (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
-    (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat) (M : Memory n q) : ∀ l pre : List (Fin n),
-    Passes (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M pre l → findAuditBreak Sch D clock M pre l = none →
-      Passes (fun M pre i => tested Sch (D pre) (fun M i => clock M pre i) M i &&
-        (findProbeBreak Sch M.words (probe (D pre) (fun M i => clock M pre i) M i)).isNone) M pre l
-  | [], _, _, _ => trivial
-  | i :: l, pre, yes, clean => by
-    rw [findAuditBreak,Option.or_eq_none_iff] at clean
-    exact ⟨by simp [yes.1,clean.1],passes_clean Sch D clock M l (pre ++ [i]) yes.2 clean.2⟩
 
 /-- **The headline on the runs with no break.** COUNT, as in `headline`: the runs on which every probe
     passes and the finder `findBreak` returns nothing are at most the share, with no κ. -/
@@ -104,8 +99,9 @@ theorem headline_unbroken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S 
   rw [sum_audits] at count
   have count := Nat.le_trans (hits.mono (runs worlds k)
     (a := fun w => Passes (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) w.1 [] w.2 ∧
-      ¬Finder.Finds (findBreak Sch D clock) w) fun w yes =>
-    passes_clean Sch D clock w.1 w.2 [] yes.1 (Option.not_isSome_iff_eq_none.mp yes.2)) count
+      ¬Finder.Finds (findBreak Sch D clock) w) fun w yes x m => by
+      have clean := List.findSome?_eq_none_iff.mp (Option.not_isSome_iff_eq_none.mp yes.2) x m
+      simp only [yes.1 x m,clean,Option.isNone_none,Bool.and_self]) count
   have h1 : n^k ≤ 2^(a*k) :=
     Nat.le_trans (Nat.pow_le_pow_left (Nat.le_of_succ_le addr) k) (Nat.le_of_eq (Nat.pow_mul ..).symm)
   have h2 : geom n k ≤ 2^(a*k) := Nat.le_trans (geom_le n k)
