@@ -63,7 +63,7 @@ theorem strand_complete {k : Bool} {D : Attester (strand p W k)} {Q : ByteArray 
   subst hl
   obtain ⟨y, hy, h1, h2, h3, h4, -⟩ := D.signed cf honest auth own short here there
   intro i hi
-  have hlen : w * p.schedule.window + i < D.seen.length := honest.length ▸ bucket_lt hw hi
+  have hlen : w * p.schedule.window + i < D.seen.length := honest.length ▸ Nat.mul_comm w _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hw hi
   refine ⟨hlen, fun κ => honest.complete_at hy h1 ?_ hw (h4.trans (by rw [hw'])) (complete y hy) hi hlen⟩
   induction κ using Fin.addCases with
   | right κ => exact κ.elim0
@@ -157,7 +157,7 @@ theorem complete_weaker :
     Complete Runs.noCellAttester.seen 0 0 ∧ ¬ RowsRelation (Runs.params .empty) Runs.noCellAttester ∧
       ¬ Relation (wire (Runs.params .empty)) ⟨#[]⟩ Runs.noCellAttester.seen := by
   have inside : ∀ {q : Params} {w last i : ℕ}, last < q.windows → w ≤ last → i < q.grid.buckets →
-      w * q.grid.buckets + i < buckets q := fun h1 h2 hi => bucket_lt (h2.trans_lt h1) hi
+      w * q.grid.buckets + i < buckets q := fun h1 h2 hi => Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (h2.trans_lt h1) hi
   refine ⟨fun hl h w _ hw i hi => ?_, fun hl h w _ hw i hi => ?_, fun w _ hw i hi => ?_, noCell_unscheduled, fun h => ?_⟩
   · obtain ⟨h1, -, h2⟩ := h _ (inside hl hw hi)
     exact ⟨h1, h2⟩

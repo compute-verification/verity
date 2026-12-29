@@ -38,9 +38,6 @@ theorem bucket_at {p : Params} {t : ℕ} (ht : t < buckets p) :
   ⟨_, Nat.div_lt_of_lt_mul (Nat.mul_comm .. ▸ ht), _, Nat.mod_lt _ (Nat.pos_of_ne_zero fun h => by simp [buckets, h] at ht),
     Nat.div_add_mod' ..⟩
 
-theorem bucket_lt {w W T i : ℕ} (hw : w < W) (hi : i < T) : w * T + i < W * T :=
-  (Nat.add_lt_add_left hi _).trans_le (Nat.succ_mul w T ▸ Nat.mul_le_mul_right T hw)
-
 /-- The frames and clock syncs the prover declares for egress link `ℓ`. -/
 def declaredLink (p : Params) (a : Evidence) (ℓ : Fin p.egress.size) : LinkOpening := a.links.getD ℓ.1 ⟨[], #[]⟩
 

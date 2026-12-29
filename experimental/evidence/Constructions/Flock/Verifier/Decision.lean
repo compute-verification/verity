@@ -35,10 +35,7 @@ def sumcheckReads : ReduceWire → RepWire
   | .transcript => .transcript
   | _ => .proof
 
-def sumcheckLeaves : RepWire → Option Settled
-  | .reduced => some .reduced
-  | .transcript => some .transcript
-  | _ => none
+def sumcheckLeaves (w : RepWire) : Option Settled := home (fun | .reduced => .reduced | .transcript => .transcript) [.reduced,.transcript] w
 
 /-- The ring switch reads the claims, the proof and the transcript. -/
 def switchedReads : SwitchWire → RepWire
