@@ -2,6 +2,7 @@ module
 
 public import Proofs.Flock.Claims.Sampling.Select.SampleDesign
 public import Proofs.Flock.Claims.Sampling.Select.Design
+public import Proofs.Flock.Claims.Sampling.Select.Below
 public import Proofs.Flock.Soundness.Discharge.ZkLink.SampleOk
 public import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
 public import Proofs.Flock.Soundness.ExecStrataOf
@@ -582,14 +583,6 @@ theorem samplingDesignOn_size {n : ℕ} {samplingDesign : Flock.Draw.SamplingDes
     {dj : Finset (Fin n) → Lean.Json} (hdj : Discharge.ZkLink.SampleFileZK dj samplingDesign n) (S : Finset (Fin n))
     (D : Flock.Draw.UnitSample) (hD : Flock.Draw.UnitSample.ofJson (dj S) = .ok D) : D.units.size = kd :=
   samplingDesignSized_size (samplingDesignSized_of_samplingDesignOn hlaw) hdj S D hD
-
-/-- A `subset k n` sample that ends holds `k` units. -/
-theorem subset_size {k n : ℕ} {src : ByteArray} {D : Array ℕ} (h : Flock.Draw.subset k n src = some D) :
-    D.size = k := by
-  rw [Spot.Sampling.SampleExec.subset_eq] at h
-  obtain ⟨sw, -, rfl⟩ := Option.map_eq_some_iff.1 h
-  rw [← Array.length_toList, (Spot.Sampling.StrataExec.qsort_perm _ _).length_eq, Array.length_toList, Array.size_map,
-    Array.size_range]
 
 open Properties.Spot.SecurityProofs (bind_ok bind_error onWith_take) in
 /-- **`stratifiedWith` on the verifier's bytes samples each stratum's `k`**: a run that returns a sample holds `∑ k_s` units,

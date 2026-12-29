@@ -33,14 +33,6 @@ open scoped ENNReal
 
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
 
-/-- **A setup's accept returns one statement**: what holds of some statement the setup returns holds of `t`, the one
-it returned. The headlines name their statement under `∃`; this reads it as the `t` at hand. -/
-theorem at_statement {P : _root_.Flock.Stmt → Prop} (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
-    (hP : ∃ t', Verity.Flock.Masked.setup p sample = .ok (spec, t') ∧ P t') : P t := by
-  obtain ⟨t', h', hP⟩ := hP
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (h'.symm.trans h))).2
-  exact hP
-
 /-- **The masked soundness and knowledge-soundness headlines' hypotheses hold at every frame length**, at the setting
 `Masked.setup`'s accept builds, and its setup returns `t` there. -/
 theorem masked_hypotheses (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)

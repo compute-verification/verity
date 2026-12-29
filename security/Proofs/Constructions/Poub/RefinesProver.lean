@@ -21,10 +21,10 @@ open _root_.Poub _root_.Poub.P2 _root_.Poub.Session Properties.Poub
 open _root_.Constructions
 open Flock (V)
 
-variable {held : P2Session.Held} {n : ℕ} {P : Prover} {κ : Coins}
+variable {held : P2Session.Held} {n : ℕ} {P : LineProver} {κ : Coins}
 
 /-- Window `t`'s roots, as the library's words, after the interaction up to them. -/
-noncomputable def rootsAt (held : P2Session.Held) (n : ℕ) (P : Prover) (κ : Coins) (t : ℕ) : Option (List ℕ) :=
+noncomputable def rootsAt (held : P2Session.Held) (n : ℕ) (P : LineProver) (κ : Coins) (t : ℕ) : Option (List ℕ) :=
   match drive held n P κ (toRoots t) with
   | .ok y => some (y.state.windows[t]!.roots.toList.map code)
   | .error _ => none
@@ -35,7 +35,7 @@ def presented (x : At) : Array P2.Opening :=
 
 open Classical in
 /-- Window `t`'s openings, as the library's words, where the attester's session accepted them; an abort where not. -/
-noncomputable def openingsAt (held : P2Session.Held) (n : ℕ) (P : Prover) (κ : Coins) (t : ℕ) : Option (List ℕ) :=
+noncomputable def openingsAt (held : P2Session.Held) (n : ℕ) (P : LineProver) (κ : Coins) (t : ℕ) : Option (List ℕ) :=
   match drive held n P κ (toOpenings t) with
   | .ok y => if y.state.windows[t]!.verdict = some .accept then some ((presented y).toList.flatMap wordsOf) else none
   | .error _ => none
@@ -52,19 +52,19 @@ noncomputable def coinsOfSent (extra : ℕ → ByteArray) (ms : List (List ℕ))
   close t := coinOf ((ms.getD (PoUB.closingIx t) []).headD 0)
 
 /-- **The library prover a deployed prover induces.** -/
-noncomputable def induce (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ → ByteArray) (ms : List (List ℕ)) :
+noncomputable def induce (held : P2Session.Held) (n : ℕ) (P : LineProver) (extra : ℕ → ByteArray) (ms : List (List ℕ)) :
     Option (List ℕ) :=
   if ms.length % 4 = 1 then rootsAt held n P (coinsOfSent extra ms) (ms.length / 4)
   else openingsAt held n P (coinsOfSent extra ms) (ms.length / 4 - 1)
 
 /-- What the induced prover's run says, message by message. -/
-noncomputable def table (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ → ByteArray) (ω : ℕ → ℕ) (i : ℕ) :
+noncomputable def table (held : P2Session.Held) (n : ℕ) (P : LineProver) (extra : ℕ → ByteArray) (ω : ℕ → ℕ) (i : ℕ) :
     Option (List ℕ) :=
   if i = 25 then some [0] else if i % 4 = 1 then rootsAt held n P (coinsOfWords extra ω) (i / 4)
   else if i % 4 = 0 ∧ i ≠ 0 then openingsAt held n P (coinsOfWords extra ω) (i / 4 - 1) else some [ω (PoUB.coinNo i)]
 
 /-- **Every word fits its message's width.** A condition on the encoding alone; `width` is chosen for it (`fits_some`). -/
-def Fits (held : P2Session.Held) (n : ℕ) (P : Prover) (extra : ℕ → ByteArray) (width : ℕ) (ω : ℕ → ℕ) : Prop :=
+def Fits (held : P2Session.Held) (n : ℕ) (P : LineProver) (extra : ℕ → ByteArray) (width : ℕ) (ω : ℕ → ℕ) : Prop :=
   ∀ i < 26, ∀ ws, table held n P extra ω i = some ws → ∀ x ∈ ws, x < 2 ^ (if i % 4 = 3 then 8 * COIN else width)
 
 theorem table_coin {extra : ℕ → ByteArray} {ω : ℕ → ℕ} {i : ℕ} (h : i % 4 = 2 ∨ i % 4 = 3 ∨ i = 0) :
@@ -192,7 +192,7 @@ theorem chop_append {a b : ByteArray} (h : a.size = Codec.COIN_BYTES) : chop (a 
 def Kept (e : P2Protocol.Evidence) (x : At) : Prop := e.log.toList.map (·.op) = x.log
 
 /-- **The deployed run accepts**: the interaction ends, and the deployed check accepts evidence that holds its log. -/
-def Accepts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : Prover) (κ : Coins) (x : At) : Prop :=
+def Accepts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (P : LineProver) (κ : Coins) (x : At) : Prop :=
   drive c.held p.notBeforeNs P κ order = .ok x ∧ ∃ e out prof, Kept e x ∧ verify p c e = .accept out prof
 
 /-- The session a kept log replays to is the interaction's own. -/

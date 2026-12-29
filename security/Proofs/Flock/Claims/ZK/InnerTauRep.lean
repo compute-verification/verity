@@ -98,7 +98,7 @@ theorem folded_unique (S : FlockSoundness.Model.Statement) (cf cf' : _root_.Floc
   rw [hvv, hc.pin, hc'.pin]
 
 /-- **The inner run answered by `asksCut` that returns** is the one answered by `asksS` at the same coins
-(`InnerBatched`'s private `innerPre_cut`, stated here for `TauRep` and `TauLig`). -/
+(`innerPre_cut`). -/
 theorem innerPre_cutE {coin : ℕ → ℕ → _root_.Flock.F128} {n : ℕ} {resp : ℕ → Msg}
     (hr : ∀ k, coinOf (resp k) = coin k) (hs : _root_.Flock.Hashes FlockComplete.PS) (st : _root_.Flock.Setup)
     (sch : _root_.Flock.Schedule) (tPad rep : ℕ) (dom : ByteArray) (tr : FlockComplete.Trace)
@@ -109,9 +109,8 @@ theorem innerPre_cutE {coin : ℕ → ℕ → _root_.Flock.F128} {n : ℕ} {resp
       (SimInner.innerPre (asksCut coin n) hs st sch tPad rep dom tr t cm0 extras pads ic extra lanePad salt nonce
         prior words)
       (SimInner.innerPre (asksS resp) hs st sch tPad rep dom tr t cm0 extras pads ic extra lanePad salt nonce
-        prior words) := by
-  unfold SimInner.innerPre piopPZk rankCheckP
-  sim_walk [zerocheckPZk_cut hr, lincheckPZk_cut hr, ringSwitchP_cut hr, ligeritoPZk_cut hr, cutS_reflT, cutS_refl]
+        prior words) :=
+  innerPre_cut hr hs st sch tPad rep dom tr t cm0 extras pads ic extra lanePad salt nonce prior words
 
 /-! ## At any table and coins -/
 

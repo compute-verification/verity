@@ -90,14 +90,14 @@ theorem all_list (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c
   have h' : 0x20 ≤ c.toNat ∧ c.toNat < 0x7f := by simpa using List.all_eq_true.1 h c hc
   exact hP c h'.1 h'.2
 
-theorem ofNat_all (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) {n : Nat} (h : 0x20 ≤ n)
-    (h' : n < 0x7f) : P (Char.ofNat n) := by
+theorem toNat_ofNat_of_lt {n : Nat} (h : n < 0x7f) : (Char.ofNat n).toNat = n := by
   have hv : n.isValidChar := Or.inl (by omega)
-  refine hP _ ?_ ?_
-  all_goals
-    rw [Char.ofNat, dite_eq_left_of_eq_true (eq_true hv)]
-    simp [Char.ofNatAux, Char.toNat]
-    omega
+  rw [Char.ofNat, dite_eq_left_of_eq_true (eq_true hv)]
+  simp [Char.ofNatAux, Char.toNat]
+
+theorem ofNat_all (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) {n : Nat} (h : 0x20 ≤ n)
+    (h' : n < 0x7f) : P (Char.ofNat n) :=
+  hP _ (by rwa [toNat_ofNat_of_lt h']) (by rwa [toNat_ofNat_of_lt h'])
 
 theorem hex4_all (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (n : Nat) :
     ∀ c ∈ (hex4 n).toList, P c := by
@@ -117,6 +117,24 @@ theorem escU_all (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c
       (hex4_all hP _)
 
 end Printed
+
+theorem ascii_append {s t : String} (hs : Claims.Json.Ascii s) (ht : Claims.Json.Ascii t) : Claims.Json.Ascii (s ++ t) :=
+  all_append hs ht
+
+theorem list_ascii {l : List Char} (h : l.all (·.toNat < 0x7f) = true) : ∀ x ∈ l, x.toNat < 0x7f :=
+  fun x hx => by simpa using List.all_eq_true.1 h x hx
+
+theorem ascii_lit {s : String} (h : s.toList.all (·.toNat < 0x7f) = true) : Claims.Json.Ascii s :=
+  list_ascii h
+
+theorem ofNat_lt {n : Nat} (h : n < 0x7f) : (Char.ofNat n).toNat < 0x7f := by
+  rwa [toNat_ofNat_of_lt h]
+
+theorem hex4_ascii (n : Nat) : Claims.Json.Ascii (hex4 n) :=
+  hex4_all (P := fun c => c.toNat < 0x7f) (fun _ _ h => h) n
+
+theorem escU_ascii (n : Nat) : Claims.Json.Ascii (Flock.escU n) :=
+  escU_all (P := fun c => c.toNat < 0x7f) (fun _ _ h => h) n
 
 theorem foldl_ascii (f : String → Char → String) (hf : ∀ b a, Claims.Json.Ascii b → Claims.Json.Ascii (f b a)) :
     ∀ (cs : List Char) (out : String), Claims.Json.Ascii out → Claims.Json.Ascii (cs.foldl f out) := by
@@ -173,6 +191,9 @@ theorem esc_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.t
     rintro x rfl
     exact hP _ h.1 h.2
 
+theorem esc_ascii (c : Char) : ∀ x ∈ esc c, x.toNat < 0x7f :=
+  esc_all (P := fun c => c.toNat < 0x7f) (fun _ _ h => h) c
+
 /-- What `canonStr` writes has every property of the printed characters. -/
 theorem canonStr_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (s : String) :
     ∀ c ∈ (Flock.canonStr s).toList, P c := by
@@ -211,6 +232,10 @@ theorem all_intercalate {P : Char → Prop} {sep : String} (hs : ∀ c ∈ sep.t
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact h y hy c hc
 
+theorem ascii_intercalate {sep : String} (hs : Claims.Json.Ascii sep) {l : List String} (h : ∀ x ∈ l, Claims.Json.Ascii x) :
+    Claims.Json.Ascii (sep.intercalate l) :=
+  all_intercalate hs h
+
 theorem nat_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.toNat < 0x7f → P c) (n : Nat) :
     ∀ c ∈ (toString n).toList, P c := by
   intro c hc
@@ -230,6 +255,9 @@ theorem int_all {P : Char → Prop} (hP : ∀ c : Char, 0x20 ≤ c.toNat → c.t
   | negSucc n =>
     show ∀ c ∈ ("-" ++ toString (n + 1)).toList, P c
     exact all_append (all_list hP (by decide)) (nat_all hP _)
+
+theorem ascii_int (m : Int) : Claims.Json.Ascii (toString m) :=
+  int_all (P := fun c => c.toNat < 0x7f) (fun _ _ h => h) m
 
 theorem mem_of_mapM_ok {α β ε : Type} {f : α → Except ε β} :
     ∀ {l : List α} {r : List β}, l.mapM f = .ok r → ∀ y ∈ r, ∃ x ∈ l, f x = .ok y

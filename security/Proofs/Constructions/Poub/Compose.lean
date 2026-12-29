@@ -55,7 +55,7 @@ abbrev Joint (B Hs : Type) (κ N : ℕ) : Type := Outcome (B × (Fin 6 → Pous.
 /-- What `sampling` calls the other coins: the prover's, and what SHA-512's outputs are read over. -/
 abbrev coinsOf (ω : Joint B Hs κ N) : SampleCoins 6 κ (B × Hs) := ((ω.1.1, ω.2.2), ω.1.2)
 
-/-- A strategy at the store `D`. -/
+/-- What a run leaves, at the store `D`. -/
 abbrev atStore {β : Type} (A : Joint B Hs κ N → β) (D : ResourceAccounting.RateSketch.Data N 257 0 Sector) :
     SampleCoins 6 κ (B × Hs) → β :=
   fun x => A ((x.1.1, x.2), D, x.1.2)
@@ -222,7 +222,7 @@ theorem credited_joint [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2P
     (live : ∀ D, LiveRun (p D) (c D) (storeOf (tail D) D) (atStore A D))
     (decoded : ∀ ω, Decoded (A ω).log) (faithful : ∀ D, Faithful (atStore Ch D) coinsAt)
     (binding : BindingBelow p c tail A bind) :
-    Pouw.pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
+    Claims.Pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
       ¬ CloseBreak (p ω.2.1) (c ω.2.1) (Ch ω) (A ω) ∧ ∃ out prof, verify (p ω.2.1) (c ω.2.1) (A ω) = .accept out prof ∧
         P2.UNIT_BYTES * ∑ t, (runAt p c tail A ω.2.1).good t (coinsOf ω) < out.qBytes) ≤ 1 / 2 ^ 40 + bind := by
   have hnn : (0 : ℝ) ≤ 1 / 2 ^ 40 + bind := by
@@ -237,9 +237,9 @@ theorem credited_joint [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2P
     (credited_bound (stored D) (live D) (fun x => decoded _) (faithful D)).trans (add_le_add le_rfl (binding D))
 
 /-- An event that, where every correct receipt's unit was present, is in `E₁`, costs `E₁` and the sketch bound. -/
-theorem union_sketch {Ω : Type} [Fintype Ω] {T : Trace Ω} {E E₁ : Ω → Prop} {δ₁ δ₂ : ℝ} (h1 : Pouw.pr E₁ ≤ δ₁)
+theorem union_sketch {Ω : Type} [Fintype Ω] {T : Trace Ω} {E E₁ : Ω → Prop} {δ₁ δ₂ : ℝ} (h1 : Claims.Pr E₁ ≤ δ₁)
     (h2 : SketchBound T δ₂) (h : ∀ ω, E ω → T.accepts ω ∧ ((∀ p < T.passes, ∀ j ∈ T.correct ω p,
-      ∃ t, T.tick ω p ≤ t ∧ t < T.tick ω (p + 1) ∧ j ∈ T.present ω t) → E₁ ω)) : Pouw.pr E ≤ δ₁ + δ₂ := by
+      ∃ t, T.tick ω p ≤ t ∧ t < T.tick ω (p + 1) ∧ j ∈ T.present ω t) → E₁ ω)) : Claims.Pr E ≤ δ₁ + δ₂ := by
   refine (Pouw.pr_mono fun ω hE => ?_).trans ((Pouw.pr_or_le _ _).trans (add_le_add h1 h2))
   exact Classical.or_iff_not_imp_right.2 fun hn =>
     (h ω hE).2 (Classical.byContradiction fun hc => hn ⟨(h ω hE).1, hc⟩)
@@ -280,7 +280,7 @@ theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Pr
     (queries : ∑ j, qtot j ≤ Q) (oracle : SketchHashRandom V (((Q : ℝ) + (6 * K : ℕ)) ^ 2 / 2 ^ 257))
     (budget : KeyBudget V qtot) (receipted : Receipted V (trace p c tail A K M))
     (present : Present V (trace p c tail A K M)) :
-    Pouw.pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
+    Claims.Pr (fun ω : Joint B Hs κ N => ¬ StoreBreak (c ω.2.1).held.reg (storeOf (tail ω.2.1) ω.2.1) (A ω) ∧
         ¬ CloseBreak (p ω.2.1) (c ω.2.1) (Ch ω) (A ω) ∧ ∃ out prof, verify (p ω.2.1) (c ω.2.1) (A ω) = .accept out prof ∧
           P2.UNIT_BYTES * (trace p c tail A K M).reads ω (6 * K) < out.qBytes) ≤ error bind ε Q (6 * K) N := by
   have h1 := credited_joint stored live decoded faithful binding

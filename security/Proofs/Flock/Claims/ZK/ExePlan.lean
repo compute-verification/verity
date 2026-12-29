@@ -181,16 +181,6 @@ def yAt {nE nPad : ℕ} (Y1 : PadIdx nE → 𝔽) (Y2 : Fin nPad → 𝔽) (i : 
     FlockLevel3.GF128.val (Y1 (.inr ((![2, 0, 1, 3] : Fin 4 → Fin 4) ⟨i.val - nE, by omega⟩)))
   else FlockLevel3.GF128.val (Y2 ⟨i.val - (nE + 4), by have := i.isLt; omega⟩)
 
-/-- **The value at tree position `q`** of a tree with its opened and hidden leaves placed by `e`: `f` at an opened leaf,
-`g` at a hidden one, `d` past the tree. -/
-def treeAt {n m : ℕ} (e : Fin n ⊕ Fin m ≃ Fin (n + m)) {α : Type} (d : α) (f : Fin n → α) (g : Fin m → α) (q : ℕ) :
-    α :=
-  if hq : q < n + m then
-    match e.symm ⟨q, hq⟩ with
-    | .inl a => f a
-    | .inr u => g u
-  else d
-
 /-- **Table `j`'s rep `r` pads leaf at tree position `q`** of a cut at the coins `cz`: the cut's opened or hidden pads
 leaf the coins' tree places at `q` (`Coined.sP`), and the empty string past the tree. -/
 noncomputable def padLeafCut (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
