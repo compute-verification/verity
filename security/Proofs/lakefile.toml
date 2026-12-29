@@ -245,7 +245,7 @@ roots = ["Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "
   "Proofs.Properties.Onsite.Communication", "Proofs.Properties.Onsite.CommunicationList",
   "Proofs.Properties.Onsite.Bandwidth", "Proofs.Properties.Onsite.BandwidthList", "Proofs.Properties.Onsite.Store",
   "Proofs.Properties.Onsite.Joined", "Proofs.Flock.Argument.Prover.Open", "Proofs.Flock.Argument.Prover.Ligerito",
-  "Proofs.Flock.Argument.Prover.LigeritoMasked"]
+  "Proofs.Flock.Argument.Prover.LigeritoMasked", "Proofs.Flock.Argument.Prover.Inner"]
 
 # Pearl+'s honest prover and the deployed check on its bytes, compiled.
 [[lean_exe]]

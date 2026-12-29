@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Prover.Open
 import Proofs.Flock.Claims.Complete.Replay.LigeritoProver
+import Flock.With.Eq
 
 /-!
 # The plain opening is the deployed prover model's
@@ -664,5 +665,10 @@ theorem ligeritoP_opening (h : ByteArray → ByteArray) (hashed : Hashed h ms)
   refine (Does.get _).bind ?_
   opening_tail (laned (cfOf resp L) sch T cm g basis t)
 end Whole
+
+/-- **Every registered scheme is hashed through SHA-512**, so `ligeritoP_opening` holds at it with no hypothesis on the
+hashes. -/
+theorem hashed_named (ms : MerkleScheme) (named : ms.Named) : Hashed Sha512.hash ms :=
+  ⟨fun _ _ => by rw [Flock.With.opsWith_std ms named]; rfl, fun _ _ => by rw [Flock.With.opsWith_std ms named]; rfl⟩
 
 end FlockArgument.Prover
