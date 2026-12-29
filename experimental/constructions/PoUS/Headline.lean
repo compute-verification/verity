@@ -129,11 +129,11 @@ theorem headline_unbroken (Sch : Scheme Nat) (D : List (Fin n) → Device n q S 
     _ = (2^s * (n - (e+1))^k + 1) * worlds.length := by rw [Nat.add_mul,Nat.one_mul]
 
 /-- **The headline's count, about the devices alone**; `headline_runs` is over runs of the graph. COUNT over
-    a family of memories, each once, and every sequence of k addresses,
-    each uniform: the pairs on which the attester's test passes every probe are at most a share
-    (1 − (e+1)/n)^k + 2^-s/n^k, and κ more. Break returned; bounded by the finder's success κ, the pairs on
-    which `auditCollision` returns a collision of the digest. Hardware bound: S bits retained before each
-    probe, at most g bits obtained before its deadline. `large` holds only with the codec idealized. -/
+    a family of memories, each once, and every sequence of k addresses, each uniform: the pairs on which
+    the attester's test passes every probe are at most a share (1 − (e+1)/n)^k + 2^-s/n^k, and κ more. Break
+    returned; bounded by the finder's success κ, the pairs on which `auditCollision` returns a collision of
+    the digest. Hardware bound: S bits retained before each probe, at most g bits obtained before its
+    deadline. Primitive idealized: the codec, without which `large` does not hold. -/
 theorem headline (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ) (g c a e s k : Nat) {κ : Nat}
     (limit : ∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g))
     (code : n*q+1 ≤ 2^c) (addr : n+1 ≤ 2^a) (worlds : List (Memory n q)) (unique : worlds.Nodup)

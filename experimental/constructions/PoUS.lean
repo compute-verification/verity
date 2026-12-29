@@ -50,9 +50,10 @@ applies to this implementation at this point.
     which every probe passes. `joins`, ONE execution, no assumption: the run of `graph` against the prover the
     devices induce is accepted exactly when `accepts` accepts the memory and the devices' replies at the
     addresses drawn. So the accepted runs are among those pairs (`accepted_le`).
-  - Which provers. The form of a device excludes none: after given addresses, any function of the memory
-    and the address is some device's reply (`Device.any`). That a prover's replies are those of devices which
-    retain S bits and obtain g is the hardware bound above, a hypothesis and no theorem about any prover.
+  - Which provers. The count is over runs of the prover devices induce. That another prover replies as devices
+    that retain S bits and obtain g do is a hypothesis, the hardware bound above, and no theorem here. The
+    form of a device restricts nothing: after given addresses, any function of the memory and the address
+    is some device's reply (`Device.any`), if what it obtains is not bounded.
 
 Not established:
 * That the bound applies to this implementation, at any parameters. With the deployed codec a
