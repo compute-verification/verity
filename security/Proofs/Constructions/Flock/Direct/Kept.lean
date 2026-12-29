@@ -1,5 +1,5 @@
 import Proofs.Constructions.Flock.Direct.Mirror
-import evidence.Constructions.Flock.Verifier.Opening
+import constructions.Flock.Verifier.Opening
 
 /-!
 # The opening keeps its out-of-domain samples

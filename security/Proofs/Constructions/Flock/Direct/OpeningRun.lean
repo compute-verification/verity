@@ -1,6 +1,6 @@
 import Proofs.Constructions.Flock.Direct.Kept
-import evidence.Constructions.Flock.Prover.OpenAccepts
-import evidence.Constructions.Flock.Prover.OpenMasked
+import constructions.Flock.Prover.OpenAccepts
+import constructions.Flock.Prover.OpenMasked
 
 /-!
 # The verifier's opening reads what the honest prover sent

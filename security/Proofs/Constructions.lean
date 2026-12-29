@@ -22,7 +22,7 @@ which ties that check to the library's, the files `Refines.lean` reads, and chec
 | `ForcedReads.lean` | memory traffic forced by keyed reads | `headline` | none: it has no deployed check |
 | `Spot.lean` | SPOT over any number of stages | `headline` | none: it is a proposal for Core |
 
-Flock's proofs are in `Proofs/Constructions/Flock/`:
+Flock's library is `Flock.lean`; its proofs are in `Proofs/Constructions/Flock/`:
 
 | Construction | Implements | Graph | What acceptance establishes, against any prover | Honest accepted run |
 |---|---|---|---|---|

@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Rounds
+import constructions.Flock.Rounds
 
 /-!
 # Flock as a base argument of Core's SPOT

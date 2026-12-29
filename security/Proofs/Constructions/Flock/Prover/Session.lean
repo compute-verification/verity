@@ -1,10 +1,10 @@
 import Proofs.Constructions.Flock.Prover.Repetition
-import evidence.Constructions.Flock.Prover.SessionGraph
+import constructions.Flock.Prover.SessionGraph
 
 /-!
 # A session is the deployed prover model's
 
-`wholeSession` (`evidence/Constructions/Flock/Prover/Session.lean`) at `plainParty` is Flock's honest session
+`wholeSession` (`constructions/Flock/Prover/Session.lean`) at `plainParty` is Flock's honest session
 (`FlockComplete.sessionP`), and at `maskedParty` masked Flock's (`sessionPZk`), up to what is printed of it: the proof
 files and the record (`printed`). Both refuse where a table has no schedule.
 -/

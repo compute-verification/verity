@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Prover.Reduce
+import constructions.Flock.Prover.Reduce
 
 /-!
 # The verifier reads what the prover recorded

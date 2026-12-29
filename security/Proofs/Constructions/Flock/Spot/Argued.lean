@@ -2,8 +2,8 @@ import Proofs.Constructions.Flock.Run.Sound
 import Proofs.Constructions.Flock.Statement.Executable
 import Proofs.Core.Game.Trials
 import security.Proofs.Protocols.SPOT.Sound
-import evidence.Constructions.Flock.Reading
-import evidence.Constructions.Flock.Binding
+import constructions.Flock.Reading
+import constructions.Flock.Binding
 
 /-!
 # Flock as a base argument: one selected statement, and its knowledge soundness at Core's run

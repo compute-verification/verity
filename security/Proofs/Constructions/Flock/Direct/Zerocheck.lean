@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Verifier.Sumchecks
+import constructions.Flock.Verifier.Sumchecks
 import Proofs.Flock.Soundness.Discharge.Composed.Inner.Zerocheck
 import Proofs.Constructions.Flock.Shared.Reduce
 

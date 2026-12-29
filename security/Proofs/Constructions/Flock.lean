@@ -15,7 +15,8 @@ Flock is an interactive argument that one circuit is locally correct against com
 Masked Flock is the same argument with its algebraic messages masked and the masks' consistency proved (VEIL).
 
 * The verifiers are `Plain.verify` (`experimental/evidence/Constructions/Flock/Plain.lean`) and `Masked.verify`
-  (`Zk.lean` beside it). Each is `Plain.verifyWith` at a flag and a tags function, in four steps: compare the sample;
+  (`experimental/constructions/Flock/Zk.lean`).
+  Each is `Plain.verifyWith` at a flag and a tags function, in four steps: compare the sample;
   set up the statement `t`; run the deployed check (`Flock.verify` or `Flock.Zk.verify`); run the deployed refusals.
   `decisionWith` (`Session.lean` there) writes the record and calls it.
 * A setting `s` is what is fixed before any coin: files, sample, schedule. The decision is the last turn of the graph
@@ -23,7 +24,7 @@ Masked Flock is the same argument with its algebraic messages masked and the mas
   against the prover `σ`, accepted when it returns the verdict one. The verifier's first message `first` is a parameter
   and its live coins `ω` are uniform: no check opens them against `first`.
 * Theorems: `Plain.verify_eq` (it is `verifyWith`, by definition); `plain_decide`, `plain_graph` (`Verifier.lean`),
-  `Verifier.masked_decide` and `Verifier.masked_graph` (`Constructions/Flock/Verifier/MaskedEqual.lean`): the decision
+  `Verifier.masked_decide` and `Verifier.masked_graph` (`constructions/Flock/Verifier/MaskedEqual.lean`): the decision
   and Core's graph are those of one dataflow program; `Verifier.plain_one`, `Verifier.masked_one`: so is the deployed
   check on one table; `playAtWith_accepts`: Core's play is accepted exactly when the run on numbered turns is. No
   theorem says that the deployed command runs these steps.

@@ -2,7 +2,7 @@
 
 One library per construction, so that many can be tried. Each depends only on Core (this package) and on
 `Common/`, holds no Mathlib, imports no other construction, and builds in seconds. `ForcedReads/` was the first;
-copy its shape.
+copy its shape. `Flock/` alone calls the deployed verifier, so it builds from `security/Proofs`.
 
 ## The constructions
 
@@ -22,9 +22,10 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | `Network` | network accounting, the period check | `headline` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Attester.Honest`); hardware bound (`Attester.Observes`, `Fits`, `Mediated`); breaks returned by the finders `Attester.findBreak` (forgery, or collision of the rows head) and `HashCollision.find` (the rows' commitment), their success not bounded | `Network/Refines.lean` `refines` (rows form; converse false), `published_K` |
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
 | `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
+| `Flock` | Flock and masked Flock, an argument that one circuit is locally correct against commitments | in `Flock/`: `knowledge_sound_of_setting_play`, `knowledge_sound_of_masked_setting_play` (probability over the verifier's coins, any prover) | checks on the files (`PlanAgrees`, for Flock); break returned: a SHA-512 collision, bounded by the finders' success (`soundError_le_found`, `Masked.knowledgeError_le_found`) | `Flock/Verifier.lean` `plain_decide`; `masked_decide`, in the library |
 
-Where each stands in Core's design (The entry, below, says what the columns are). In all nine, f, g and the check
-are plain Lean functions called from the graph's rounds, and none is in Core's Dataflow yet.
+Where each stands in Core's design (The entry, below, says what the columns are). In all but `Flock`, f, g and the
+check are plain Lean functions called from the graph's rounds, and none is in Core's Dataflow yet.
 
 | Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
 |---|---|---|---|---|
@@ -37,9 +38,10 @@ are plain Lean functions called from the graph's rounds, and none is in Core's D
 | `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |
 | `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
 | `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
+| `Flock` | none: a base argument about a declared circuit | none | a commitment, each round's reply, two proof frames | not applicable: fills SPOT's interface to a base argument (`Instance.argued`) |
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
-and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.
+and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
 
 ## The files
 
@@ -162,4 +164,4 @@ constructions/check.sh Name
 ~~~
 
 It refuses duplicates and second names, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
-name it checks every construction.
+name it checks every construction. `Flock` it builds from `security/Proofs`, which has the deployed verifier.

@@ -97,7 +97,7 @@ execution=(security/Properties/Argument security/Proofs/Protocols/{Indexed,Strat
 # The numbered loop is private to the proofs. The bridge reads a graph's
 # execution through it, and Flock's turns are its first instance.
 bridge=(evidence/Proofs/Reference/{Interact,Bridge,Handler,Helpers})
-turns=(evidence/Constructions/Flock/Rounds evidence/Reference/Flock/Rounds evidence/Reference/Flock/Play)
+turns=(constructions/Flock/Rounds evidence/Reference/Flock/Rounds evidence/Reference/Flock/Play)
 sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
 instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})
 case "${1:-}" in

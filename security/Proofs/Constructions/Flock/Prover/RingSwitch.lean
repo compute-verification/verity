@@ -1,10 +1,10 @@
-import evidence.Constructions.Flock.Prover.RingSwitchGraph
+import constructions.Flock.Prover.RingSwitchGraph
 import Proofs.Constructions.Flock.Prover.ReduceCut
 
 /-!
 # The ring-switch phase is the deployed prover models'
 
-`switchPhase` (`evidence/Constructions/Flock/Prover/RingSwitch.lean`) at `clear` is Flock's honest ring switch
+`switchPhase` (`constructions/Flock/Prover/RingSwitch.lean`) at `clear` is Flock's honest ring switch
 (`FlockComplete.ringSwitchP`), at `behind lay h` masked Flock's rank check then the same ring switch (`rankCheckP`,
 `ringSwitchP`), and at `cutSending lay mk sv` the simulator's (`ringSwitchCut`) and the ZK server's own copy
 (`Flock.ZkServer.Finish.ringSwitchP`, whose rank check is its frame's). Each is run on a channel's answers. After the

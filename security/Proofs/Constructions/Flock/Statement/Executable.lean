@@ -1,7 +1,7 @@
 import Proofs.Constructions.Flock.Table.Knowledge
 import Definitions.Flock.Lowering
 import Definitions.Core.Boolean
-import evidence.Constructions.Flock.Statement
+import constructions.Flock.Statement
 
 /-!
 # The table's witness is a witness of the statement the executable checks
