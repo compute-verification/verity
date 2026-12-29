@@ -1,3 +1,4 @@
+import Proofs.Constructions.Bytes
 import Proofs.Flock.Argument.Complete.Checks
 import Proofs.Flock.Argument.Complete.Rounds
 import Proofs.Flock.Argument.Statement.Plain
@@ -308,9 +309,7 @@ theorem sw_val : repSw s t w ρ ω r = ((batched s t w ρ ω r, Rs.sws (claimsOf
   rw [sw_run B w ρ ω r hw hω hr]
   rfl
 
-local instance lawfulBEqByteArrayComplete : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl {a} := by show (a.data == a.data) = true; exact beq_self_eq_true _
+open scoped Verity.Constructions.Bytes
 
 /-- Ligerito replays, and stops at the rounds' end. -/
 theorem lg_run : ∃ pending, (_root_.Flock.ligeritoWith _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).merkle
