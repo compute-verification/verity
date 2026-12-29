@@ -184,6 +184,23 @@ The same [local tests](../Examples/Transfer/LongTests.lean) can make distinct sl
 
 **Example.** For the ordinary products [above](#a-finite-experiment), [apply only the per-input gate bound](../Examples/Transfer/FixedProducts.lean) with $\alpha=\delta=2^{-65}$, $d=194$ and $\lambda=3$. The same mask source suffices. Tolerating $2^{24}-1$ errors gives $L=541{,}050{,}577{,}408$ and at most 27,726,322,370 external inputs. [`positive_inputs`](../Examples/Transfer/SampledExample.lean) reaches the same joint bound with 1,048,576 samples, a quarter of the small-block guarantee.
 
+### Why the task distribution matters
+
+[An example with a single zero](../Examples/Transfer/OneCold.lean) separates three properties of the declaration from a claim about the actual computation. Let $x$ be uniform on $m$ positions. The input wires are $u_i=[i\ne x]$. The private task asks for $m$ pairs of bits, with $(1,1)$ at position $x$ and nowhere else.
+
+For each position, draw independent fair bits $r_i,s_i$. Check every bit of $T_i=r_i\lor\neg s_i$. These are $m$ implications. They ignore the private input entirely.
+
+1. **Cost.** Two NANDs per position suffice. For each fixed $x$, any circuit correct on more than $1/256$ of the challenges needs at least $2m-4{,}224$ gates. The proof uses tests on three positions at a time.
+2. **Information.** Given a seed independent of $x$, a comparison circuit can supply the joint inputs and checked answers with zero gates and zero incoming bits. It returns the task inputs and literals. This uses the precise distributional definition of simplicity.
+3. **Actual computation.** [Use $u_i$ in the inverter](../Examples/Transfer/Implication.lean). Compute $a_i=\neg(r_i\land u_i)$ and report $\neg(a_i\land s_i)$. Return $(r_i,a_i)$ privately. At each ordinary position the two bits are complements. At $x$ they are $(r_x,1)$. The whole report is correct unless $r_x=s_x=1$. Joint success occurs exactly when $(r_x,s_x)=(1,0)$, with probability $1/4$.
+4. **What fails.** A comparison with $K$ incoming bits can solve the private task on at most $K+3$ positions. Outside the $K$ inputs consulted by gates, every gate is constant across positions. In one more successful row, at most two direct input wires can distinguish that row from the others. Hence reproducing the answer even just on agreement requires $K\ge m/4-3$.
+
+At $m=2^{22}$, ignoring the task distribution in the preceding argument would give $K=23+3\cdot4{,}224=12{,}695$. [The actual lower bound](../Examples/Transfer/Implication.lean) is $1{,}048{,}573$. Most task bits almost never vanish, so almost no gates become constant at each fixed $x$.
+
+[The loss in the trace split is exactly $h=m$](../Examples/Transfer/ImplicationLoss.lean) for $m\ge3$. Even on the agreement event the forced answers require $2m$ gates. Set every $r_i=1$ and $s_i=0$. Agreement holds for every $x$, all checked bits are constant, and the first gates supply $m$ distinct complements of the task inputs. Reproducing them still takes $m$ gates. Conversely, supplying all reference inverters costs at most $m$.
+
+This is an example about a particular task and the NAND model. The same numerical conclusion for products needs its own proof.
+
 ## Two computations on the same inputs
 
 Is there still a separation if the private task uses exactly the inputs of the checked computation? [Yes, in a model with two incoming bits per block](../Examples/Transfer/SameInputs.lean).
