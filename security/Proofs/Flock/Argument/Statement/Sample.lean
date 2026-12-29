@@ -194,11 +194,12 @@ theorem loadPublic_body {tags : Tags} {c : Circuit} {f : ByteArray} {pop : Publi
     subst h
     dsimp only at ht ⊢
   all_goals first
-    | (have hc := ‹¬((f.extract _ f.size).size != _) = true›
-       refine ⟨_, ‹findByte f 10 = some _›, by simpa [HmRow.BC_BYTES] using hc, ?_⟩
+    | (with_reducible have hc := ‹¬((f.extract _ f.size).size != _) = true›
+       with_reducible have hf := ‹findByte f 10 = some _›
+       refine ⟨_, hf, by simpa [HmRow.BC_BYTES] using hc, ?_⟩
        simp [HmRow.BC_BYTES])
     | (exfalso
-       have hp := ‹(pure _ : V (Option Tables)) = Except.ok _›
+       with_reducible have hp := ‹(pure _ : V (Option Tables)) = Except.ok _›
        simp only [pure, Except.pure, Except.ok.injEq] at hp
        rw [ht] at hp
        cases hp)
