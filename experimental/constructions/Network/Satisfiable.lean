@@ -40,7 +40,7 @@ def report (z : Bool × Bool) : List (Phase scheme) :=
   (attest scheme params (fun _ st digest => code st * 4 + digest.val) 3 0 4 (rows z) egress).toList
 
 /-- The attester's device where the payload is z: it signs its rows, and the digest 3 for each record. -/
-def device (z : Bool × Bool) : Device scheme where
+def attester (z : Bool × Bool) : Attester scheme where
   issued _ := [.rows (entry.stamp .ingress 4) 0 (rows z), .rows (entry.stamp .egress 4) 0 egress] ++
     [.ingress, .egress, .fails].map fun d => .record (entry.stamp d 4) 3
   seen st := if st.end = .ingress then rows z else egress
@@ -59,16 +59,16 @@ def run : Pebbling placement where
 def oneWay (x y : Bool) : Nat := if x = false ∧ y = true then 1 else 0
 def trace (z : Bool × Bool) : circuit.Trace := fun g : Fin 2 => if g = 0 then z.1 else z.2
 
-theorem honest (z : Bool × Bool) : (device z).Honest := by
+theorem honest (z : Bool × Bool) : (attester z).Honest := by
   intro _ st _ rs mem
-  simp only [device, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.mem_cons, Issue.rows.injEq,
+  simp only [attester, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.mem_cons, Issue.rows.injEq,
     reduceCtorEq, List.not_mem_nil, or_false] at mem
   rcases mem with ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩ <;> rfl
 
-theorem observes (z : Bool × Bool) : (device z).Observes run (trace z) false true (fun _ j => j) 2 := by
+theorem observes (z : Bool × Bool) : (attester z).Observes run (trace z) false true (fun _ j => j) 2 := by
   intro st at_ j lt
   match j, lt with
-  | 0, _ | 1, _ => simp [device, at_, rows, Pebbling.link, run, trace]
+  | 0, _ | 1, _ => simp [attester, at_, rows, Pebbling.link, run, trace]
 
 theorem fits : run.Fits (fun _ => 0) oneWay := by
   refine ⟨fun _ _ => Nat.le_refl _, fun t x y => ?_⟩
@@ -99,10 +99,10 @@ open Small in
 /-- **The hypotheses of `headline` hold together, with no break**, at each of the four payloads: accepted,
     trusted, observed, within the rates, and the report's rows give no break in either direction. -/
 theorem satisfiable : Mediated (fun x => x = true) oneWay false true ∧ ∀ z : Bool × Bool,
-    accepts params (declaration (report z)) (report z) answers = true ∧ (device z).Honest ∧
-      (device z).Observes run (trace z) false true (fun _ j => j) 2 ∧ run.Fits (fun _ => 0) oneWay ∧
+    accepts params (declaration (report z)) (report z) answers = true ∧ (attester z).Honest ∧
+      (attester z).Observes run (trace z) false true (fun _ j => j) 2 ∧ run.Fits (fun _ => 0) oneWay ∧
       ((report z).all fun x => (x.rows.zip [.ingress, .egress]).all fun (ρ, d) =>
-        ((device z).broken params entry 4 d ρ).isNone) = true :=
+        ((attester z).broken params entry 4 d ρ).isNone) = true :=
   ⟨cut, fun z => ⟨by rcases z with ⟨_ | _, _ | _⟩ <;> decide +kernel, honest z, observes z, fits, by rcases z with ⟨_ | _, _ | _⟩ <;> decide +kernel⟩⟩
 
 open Small in
@@ -123,12 +123,12 @@ open Small in
 theorem refused : let ρ : Rows scheme := { signed 0 2 with root := 0 }
     let r := swap (report (true, true)) ρ
     accepts params (declaration r) r answers = false ∧ ingressRows r 0 = some ρ ∧
-      ¬(device (true, true)).Broken params entry 4 .ingress ρ ∧ scheme.commit (rows (false, false)) = ρ.root ∧
+      ¬(attester (true, true)).Broken params entry 4 .ingress ρ ∧ scheme.commit (rows (false, false)) = ρ.root ∧
       ¬Collision scheme (rows (false, false)) (rows (true, true)) ∧ rows (false, false) ≠ rows (true, true) := by
   refine ⟨by decide +kernel, rfl, ?_, by decide, fun c => absurd c.2 (by decide), by decide⟩
   rintro ⟨b, is, holds⟩
-  have none : ((device (true, true)).broken params entry 4 .ingress { signed 0 2 with root := 0 }).any
-    (·.holds (device (true, true)) params) = false := by decide +kernel
+  have none : ((attester (true, true)).broken params entry 4 .ingress { signed 0 2 with root := 0 }).any
+    (·.holds (attester (true, true)) params) = false := by decide +kernel
   rw [is] at none
   exact Bool.false_ne_true (none.symm.trans holds)
 
@@ -139,14 +139,14 @@ open Small in
 theorem cheats :
     (accepts params (declaration (report (false, false))) (report (false, false)) answers = true ∧
       ingressRows (report (false, false)) 0 = some (signed 0 0) ∧
-      (device (true, true)).broken params entry 4 .ingress (signed 0 0) =
+      (attester (true, true)).broken params entry 4 .ingress (signed 0 0) =
         some (.forged () (entry.stamp .ingress 4) 0 (signed 0 0).signature) ∧
-      Break.holds (device (true, true)) params (.forged () (entry.stamp .ingress 4) 0 (signed 0 0).signature) = true) ∧
+      Break.holds (attester (true, true)) params (.forged () (entry.stamp .ingress 4) 0 (signed 0 0).signature) = true) ∧
     (accepts params (declaration (swap (report (true, true)) (signed 2 0))) (swap (report (true, true)) (signed 2 0))
         answers = true ∧
-      (device (true, true)).broken params entry 4 .ingress (signed 2 0) =
+      (attester (true, true)).broken params entry 4 .ingress (signed 2 0) =
         some (.collided (entry.stamp .ingress 4) 0 2 2 0) ∧
-      Break.holds (device (true, true)) params (.collided (entry.stamp .ingress 4) 0 2 2 0) = true) :=
+      Break.holds (attester (true, true)) params (.collided (entry.stamp .ingress 4) 0 2 2 0) = true) :=
   ⟨⟨by decide +kernel, rfl, rfl, by decide +kernel⟩, by decide +kernel, rfl, by decide +kernel⟩
 
 open Small in
@@ -154,7 +154,7 @@ open Small in
     another payload that open its root: they and the rows the device saw are the collision. -/
 theorem opened : ingressRows (report (true, false)) 0 = some (signed 0 1) ∧
     scheme.commit (rows (false, true)) = (signed 0 1).root ∧
-    Collision scheme (rows (false, true)) ((device (true, false)).seen (entry.stamp .ingress 4)) :=
+    Collision scheme (rows (false, true)) ((attester (true, false)).seen (entry.stamp .ingress 4)) :=
   ⟨rfl, by decide, by decide, by decide⟩
 
 /-- **The hypotheses of `secrets` hold together** where the secrets are fewer than their type holds: the

@@ -5,7 +5,7 @@ import constructions.ForcedReads.Seeds
     openings against the pass's reads. ONE execution throughout. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds Rounds.Execution Verity.PoUS
 
 /-! The keys in use and the write each key is a key of, over events in sequence. -/
@@ -100,12 +100,12 @@ theorem length_script (d blk sd : Nat → Nat) : ∀ (es : List Event) (st : Key
 /-- The passes' script follows in the run of a prover that sends `passAnswer`, under the coins
     `passCoins`, when the wire carries every word. -/
 theorem follows_passes {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
-    (wc : ∀ j, Wire W.commitment [c j]) (wk : ∀ j k, Wire W.key [κ j k]) :
+    (wc : ∀ j, InWidth W.commitment [c j]) (wk : ∀ j k, InWidth W.key [κ j k]) :
     ∀ (ps : List (List Event × Words)) (ks : List (Nat × Nat)) (pre : List (List Nat)) (k : Nat),
       (∀ x, f (pre ++ x) = passAnswer c ps ks.length x) →
       (∀ i w, (passCoins κ ps ks)[i]? = some w → ω (k+i) = w) →
-      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → Wire W.index [p.2.blk r]) ∧ (∀ r, r < R → Wire W.seed [p.2.sd r]) ∧
-        (∀ r, Wire W.digest [p.2.d r]) ∧ Wire W.coin [p.2.coin] ∧ Wire W.opening (p.2.reveal p.2.coin)) →
+      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.seed [p.2.sd r]) ∧
+        (∀ r, InWidth W.digest [p.2.d r]) ∧ InWidth W.coin [p.2.coin] ∧ InWidth W.opening (p.2.reveal p.2.coin)) →
       Follows f ω pre k (ps.flatMap fun p => wturns W p.1) (passScript c κ ps ks)
   | [], _, _, _, _, _, _ => trivial
   | (es,w) :: ps, ks, pre, k, next, coins, fit => by
@@ -194,20 +194,19 @@ theorem scripted_accepted (S : Scheme) (passes : List (List Event)) (answer : Li
     (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L)
     (ok : passVerdict S passes (scripted (passWidths S.widths passes) answer) ω = some [true]) :
     acceptsPasses S passes L {} = true := by
-  obtain ⟨ms,said,pass⟩ := chain_accepted (scripted (passWidths S.widths passes) answer) ω _
-    (fun ms => acceptsPasses S passes (decs (passWidths S.widths passes) ms) {}) ok
+  obtain ⟨ms,said,pass⟩ := chain_accepted (by decide) _ _ ok
+  change acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) ms) {} = true at pass
   have run := follows_said (passWidths S.widths passes)
     (fun n => (⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
-      (decs (passWidths S.widths passes) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
+      (decs (widthAt (passWidths S.widths passes)) xs.tail) {}).map (encAt (passWidths S.widths passes) xs.tail)⟩ : Action Ask n))
     (fun _ => rfl) answer ω (passes.flatMap (wturns S.widths)) L [] [] rfl
     (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows
   have fits : Fits (passWidths S.widths passes) L := by
     simpa using follows.fits (wd := passWidths S.widths passes) (by simp [passWidths_wturns]) (fun i m h => by simp at h)
   rw [passTurns_wturns] at run
-  have said' : ((encs (passWidths S.widths passes) L).map some).mapM id = some ms := by
-    rw [← List.nil_append L,← run]; exact said
-  rw [mapM_some] at said'
-  rw [← Option.some.inj said',decs_encs fits] at pass
+  have same := congrArg (·.mapM id) (run.symm.trans said)
+  simp only [mapM_map_some,Option.some.injEq,List.nil_append] at same
+  rw [← same,decs_encs fits] at pass
   exact pass
 
 end Constructions.ForcedReads

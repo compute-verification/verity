@@ -7,7 +7,7 @@ import constructions.PoUB.Headline
     accepted run that opens other data returns one. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity Rounds Rounds.Execution
+open Verity Rounds Rounds.Execution Common
 
 /-- Window t's receipts are the same whatever its closing coin is: they read only its challenge, the
     root before it and its roots. -/
