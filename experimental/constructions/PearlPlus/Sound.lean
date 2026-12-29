@@ -17,15 +17,18 @@ theorem graph_eq (p v : Party) :
     pouw p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Witness.form S) (Witness.openings S)
       (test S) := rfl
 
-/-- **The run of the graph against any prover**, in closed form: the ticket replies to the first
-    challenge, the openings to both, and the verdict is the check of the five messages. A challenge of
-    the wrong width or a missing reply ends the run with no verdict. -/
-theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
+/-- The library and the deployed verifier differ in the format of the messages they check.
+    The delivery order, challenge lengths and behavior on abort are the same. -/
+theorem run_pouw (form : Witness → Message → Option Message)
+    (opening : Witness → Message → Message → Option Message) (check : List Message → Bool) :
+    outcome σ "prover" (coins c1 c2) d
+      (pouw "prover" "verifier" (Ask.work "prover") (.salt "verifier",saltBits)
+        (.sample "verifier",sampleBits) form opening check) =
     if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
-        some [accepts S d c1 ticket c2 openings] else none
+        some [check [d,c1,ticket,c2,openings]] else none
     else none := by
-  simp only [verdict, outcome, outcomeOf, graph_eq, Rounds.pouw_eq, Strategy.play, interactFlow, Verity.Dataflow.step,
+  simp only [outcome, outcomeOf, Rounds.pouw_eq, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
@@ -39,9 +42,20 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
       · simp only [h2, ite_true, Option.bind_some]
         cases e2 : σ [[c1], [c1, c2]] with
         | none => simp [e2]
-        | some openings => simp [e2, test]
+        | some openings => simp [e2]
       · simp [h2]
   · simp [h1]
+
+/-- **The run of the graph against any prover**, in closed form: the ticket replies to the first
+    challenge, the openings to both, and the verdict is the check of the five messages. A challenge of
+    the wrong width or a missing reply ends the run with no verdict. -/
+theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
+    if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
+      if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
+        some [accepts S d c1 ticket c2 openings] else none
+    else none := by
+  rw [verdict, graph_eq, run_pouw]
+  rfl
 
 /-- The ticket of the run: the prover's first reply in the log. -/
 def ticketOf : Option Message :=

@@ -134,22 +134,7 @@ theorem deployedVerdict_eq (P : Params) (select : Message → Option Declaration
         if c2.length = sampleBits then (τ [[c1], [c1, c2]]).bind fun openings =>
           some [Rounds.onStatement select (Boundary.bytes.accepts P) [d, c1, ticket, c2, openings]] else none
       else none := by
-  simp only [deployedVerdict, deployedGraph, pearl, Rounds.pouw_eq, Rounds.Execution.Strategy.play, interactFlow, Verity.Dataflow.step,
-    Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
-  simp +decide [List.ofFn_succ, Rounds.Execution.Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
-    Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
-    PrivateInput.respond, coins, delivered, nextTurn, Vector.get]
-  by_cases h1 : c1.length = saltBits
-  · simp only [h1, ite_true, Option.bind_some]
-    cases e1 : τ [[c1]] with
-    | none => simp
-    | some ticket =>
-      by_cases h2 : c2.length = sampleBits
-      · simp only [h2, ite_true, Option.bind_some]
-        cases e2 : τ [[c1], [c1, c2]] with
-        | none => simp [e2]
-        | some openings => simp [e2]
-      · simp [h2]
-  · simp [h1]
+  exact _root_.Constructions.PearlPlus.run_pouw saltBits sampleBits τ d c1 c2
+    (fun _ _ => none) (fun _ _ _ => none) (onStatement select (Boundary.bytes.accepts P))
 
 end Verity.Constructions.Pouw.Refines
