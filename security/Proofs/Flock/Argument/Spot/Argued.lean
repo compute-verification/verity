@@ -1,5 +1,6 @@
 import Proofs.Flock.Argument.Run.Sound
 import Proofs.Flock.Argument.Statement.Executable
+import Proofs.Flock.Claims.KS.FnFork
 import Proofs.Core.Game.Trials
 import security.Proofs.Protocols.SPOT.Sound
 import evidence.Constructions.Flock.Reading
@@ -26,32 +27,17 @@ theorem Pr_le_of_update {Q : Type} [Fintype Q] {Co Sd : Q → Type} [∀ q, Fint
     (event : ((q : Q) → Co q) × ((q : Q) → Sd q) → Prop) {κ : ℝ}
     (each : ∀ c₀ s₀, Claims.Pr (fun r : Co q × Sd q =>
       event (Function.update c₀ q r.1, Function.update s₀ q r.2)) ≤ κ) : Claims.Pr event ≤ κ := by
-  let swap : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) →
-      (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) := fun z =>
+  let swap (z : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q)) :
+      (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) :=
     ((Function.update z.1.1 q z.2.1, Function.update z.1.2 q z.2.2), (z.1.1 q, z.1.2 q))
   have involutive : Function.Involutive swap := fun z => by simp [swap]
-  have part : (0 : ℝ) < Fintype.card (Co q × Sd q) := by exact_mod_cast Fintype.card_pos
-  have all : (0 : ℝ) < Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) := by exact_mod_cast Fintype.card_pos
-  have double : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
-      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) = ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q),
-        ∑ _r : Co q × Sd q, if event ω then (1 : ℝ) else 0 :=
-    (Fintype.sum_prod_type fun z => if event (swap z).1 then (1 : ℝ) else 0).symm.trans
-      ((Fintype.sum_equiv involutive.toPerm _ (fun z => if event z.1 then (1 : ℝ) else 0) fun _ => rfl).trans
-        (Fintype.sum_prod_type _))
-  have left : ∑ ω : ((q : Q) → Co q) × ((q : Q) → Sd q), ∑ r : Co q × Sd q,
-      (if event (swap (ω, r)).1 then (1 : ℝ) else 0) ≤
-      Fintype.card (((q : Q) → Co q) × ((q : Q) → Sd q)) * (κ * Fintype.card (Co q × Sd q)) := by
-    rw [← nsmul_eq_mul, ← Finset.card_univ, ← Finset.sum_const]
-    refine Finset.sum_le_sum fun ω _ => ?_
-    have bound := each ω.1 ω.2
-    rw [Claims.Pr_eq_sum] at bound
-    exact (div_le_iff₀ part).mp bound
-  rw [double] at left
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at left
-  rw [Claims.Pr_eq_sum]
-  rw [div_le_iff₀ all]
-  rw [← Finset.mul_sum] at left
-  nlinarith [left, part]
+  calc Claims.Pr event
+      _ = Claims.Pr fun z : (((q : Q) → Co q) × ((q : Q) → Sd q)) × (Co q × Sd q) => event z.1 := (Claims.Pr_fst event).symm
+      _ = Claims.Pr fun z => event (swap z).1 := (Claims.Flock.FnFork.Pr_equiv involutive.toPerm _).symm
+      _ = Claims.Ex fun ω => Claims.Pr fun r => event (swap (ω, r)).1 :=
+        Claims.Flock.FnFork.Pr_prod fun ω r => event (swap (ω, r)).1
+      _ ≤ Claims.Ex fun _ : ((q : Q) → Co q) × ((q : Q) → Sd q) => κ := Claims.Ex_mono fun ω => each ω.1 ω.2
+      _ = κ := Claims.Ex_const κ
 
 end Verity.Security
 
@@ -83,19 +69,6 @@ structure Instance where
   simulates : Simulates (runAt setting first) (Accepted setting) (scope.table.game H512 enc512 leaf512)
     (·.accepted = true) (scope.table.openings H512 enc512 leaf512)
 
-open FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity.Game in
-/-- The plain table game's knowledge error is no negative number. -/
-theorem PlainTable.knowledgeError_nonneg {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K]
-    [DecidableEq K] {D Sl : Type} [Inhabited D] [Inhabited Sl] {A : Arith F K} (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf))
-    (reruns : ℕ) : 0 ≤ I.knowledgeError H E Lf σ reruns := by
-  have h0 : 0 ≤ adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ := by
-    unfold adv₀L expect₂
-    exact expect_nonneg (fun _ => expect_nonneg (fun _ => ind_nonneg _ _) _ _) _ _
-  unfold PlainTable.knowledgeError
-  have := I.epsMinus_nonneg H E Lf σ
-  positivity
-
 /-- **Knowledge soundness of one statement at Core's run of `o`**: for every `R` that `f` carries the table's holding
 witnesses into, the run accepts with no witness in `R` extracted with probability at most `error reruns prover`. -/
 def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb : Table)
@@ -113,7 +86,6 @@ structure Argued where
   table : Table
   ports : Ports table.circuit.Gate 1024
   bound : ℕ → Rounds.Reply Ask → ℝ
-  nonneg : ∀ reruns prover, 0 ≤ bound reruns prover
   sound : KnowsAt ops setting first table ports bound
 
 /-- **The plain instance as SPOT reads it**: Core's run of `Plain.ops`, with the table game's knowledge error at the
@@ -125,7 +97,6 @@ noncomputable def Instance.argued (I : Instance) : Argued where
   table := I.table
   ports := I.ports
   bound reruns prover := I.scope.table.knowledgeError H512 enc512 leaf512 (I.simulates.strategy prover) reruns
-  nonneg _ _ := PlainTable.knowledgeError_nonneg _ _ _ _ _ _
   sound R f hf reruns positive := by
     rw [← runAt_eq]
     exact session_knowledge_sound I.scope I.first R (fun z => f (I.placed.witness I.ports I.salt z))
