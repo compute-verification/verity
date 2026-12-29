@@ -9,7 +9,7 @@ set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program Classical
 
-variable {V J : Type} {n Δ d e k m rate num den : Nat}
+variable {V J : Type} {n Δ d e k m rate num den factor : Nat}
   {xs : List (Bits n)} {rs : List (V → Bool)}
 
 def mismatch (target report : Draw V n → J → Bool) (w : Draw V n) (j : J) :=
@@ -21,9 +21,9 @@ def mismatch (target report : Draw V n → J → Bool) (w : Draw V n) (j : J) :=
 theorem local_tests (port : V → Fin n ⊕ Bool) (left right : J → V)
     (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
-    (ids : List J) (nd : ids.Nodup) (coins : Uniform rs)
+    (ids : List J) (nd : ids.Nodup) (coins : PatternBound rs id (k*(d+1)) factor)
     (pos : 0 < m) (rpos : 1 < rate)
-    (tail : den * ((2^k-1)*rate)^(d+1) ≤ num * (2^k*(rate-1))^(d+1))
+    (tail : den * (((2^k-1)*rate)^(d+1)*factor) ≤ num * (2^k*(rate-1))^(d+1))
     (target report : Draw V n → J → Bool)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => ids.countP (mismatch target report w) ≤ e)) :
@@ -38,12 +38,14 @@ theorem local_tests (port : V → Fin n ⊕ Bool) (left right : J → V)
   intro u
   obtain ⟨x,high⟩ := large_fiber
     (Nat.pow_pos (Nat.mul_pos (Nat.pow_pos (by decide)) (by omega))) tail large
-  obtain ⟨flip,law,change⟩ := flips port x coins
+  have bound : PatternBound (rs.map (Prod.mk x)) u (k*(d+1)) factor :=
+    coins.map _ (fun i a b h => by simpa [u,mask] using h)
+  rw [Nat.mul_assoc] at high
   let M := mismatch target report
   let E w := ids.countP (M w) ≤ e ∧ w.1 = x
   obtain ⟨bad,keep,F,len,distinct,_,kept,sub,fixed,rich⟩ :=
     clean_patterns (u := u) (k := k) (d := d) (E := E) (rate := rate)
-      flip law change ids nd M (e := e) (fun _ h => h.1) pos high
+      bound ids nd M (e := e) (fun _ h => h.1) pos high
   obtain ⟨l,uniq,stay,count,live⟩ := Parents.remove_incident keep distinct bad incident degree
   have good (i) (hi : i ∈ l) : left i ∉ bad ∧ right i ∉ bad :=
     ⟨fun h => live i hi _ h (covers i _ (.inl rfl)),fun h => live i hi _ h (covers i _ (.inr rfl))⟩
@@ -66,6 +68,17 @@ theorem local_tests (port : V → Fin n ⊕ Bool) (left right : J → V)
 
 open Parents InputComplexity FullHash
 
+/-- A positive fraction of pairs ensures both experiments are populated. -/
+theorem inputs_of_large {E : Draw V n → Prop} {c k : Nat}
+    (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E)
+    (hc : 1 ≤ c) (hk : 2 ≤ k) :
+    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,0,0⟩ (fun _ => True) X := by
+  have h := Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) large)
+  have pos := Nat.lt_of_lt_of_le h
+    (show hits (pairs xs rs) E ≤ (pairs xs rs).length from List.countP_le_length)
+  rw [pairs_length] at pos
+  exact inputs (Nat.pos_of_mul_pos_right pos) (Nat.pos_of_mul_pos_left pos) hc hk
+
 /-- The report itself passes the NAND probes on one family. No family
     on which all its coordinates agree with T is needed. -/
 theorem report_probes (port : V → Fin n ⊕ Bool) (left right : J → V)
@@ -74,8 +87,8 @@ theorem report_probes (port : V → Fin n ⊕ Bool) (left right : J → V)
       (right j = left i ∨ right j = right i) → j = i)
     (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
-    (ids : List J) (nd : ids.Nodup) (coins : Uniform rs) (rpos : 1 < rate)
-    (tail : den * (31*rate)^(d+1) ≤ num * (32*(rate-1))^(d+1))
+    (ids : List J) (nd : ids.Nodup) (coins : PatternBound rs id (5*(d+1)) factor) (rpos : 1 < rate)
+    (tail : den * ((31*rate)^(d+1)*factor) ≤ num * (32*(rate-1))^(d+1))
     (report : Draw V n → J → Bool)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => ids.countP (mismatch (T port left right) report w) ≤ e)) :
@@ -124,25 +137,24 @@ theorem approximate_transfer {C : CircuitDescription BitOp} {feed : C.Gate → P
       (right j = left i ∨ right j = right i) → j = i)
     (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
-    (ids : List J) (nd : ids.Nodup) (coins : Uniform rs) (rpos : 1 < rate)
-    (tail : den * (31*rate)^(d+1) ≤ num * (32*(rate-1))^(d+1))
+    (ids : List J) (nd : ids.Nodup) (coins : PatternBound rs id (5*(d+1)) factor) (rpos : 1 < rate)
+    (tail : den * ((31*rate)^(d+1)*factor) ≤ num * (32*(rate-1))^(d+1))
     (pin : J → C.Gate) (report : Draw V n → J → Bool)
     (wired : ∀ w, trace C feed X w ∘ pin = report w)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => ids.countP (mismatch (T port left right) report w) ≤ e))
-    (data : 0 < xs.length) (room : C.computedGates.length ≤ 2*(ids.length-(5*d*Δ+4*rate*e))+s)
+    (room : C.computedGates.length ≤ 2*(ids.length-(5*d*Δ+4*rate*e))+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 6*s+2*q ≤ b.cTot) (bits : 2*(6*s+2*q) ≤ b.kTot) (read : Fin q → C.Gate) :
     InformationalSimplicity (pairs xs rs) Prod.fst xs raw b (fun _ => True)
       (fun w => trace C feed X w ∘ read) := by
   obtain ⟨l,F,uniq,count,tests⟩ := report_probes port left right apart distinct incident degree
     covers ids nd coins rpos tail report large
-  have pos := List.length_pos_of_mem (coins.full (fun _ => false))
   let pick (i : {i // i ∈ l}) := pin i.val
   have : Nonempty (Ports V n) := ⟨.inl (.inr false)⟩
   exact tests.all_inputs (C := C) (feed := feed) (pin := pick) (s := s)
     (fun w _ => funext fun i => congrFun (wired w) i.val)
     l.attach (attach_nd uniq) (by rw [List.length_attach]; omega)
-    (inputs data pos hc hk) hc hk (by omega) (by omega) read
+    (inputs_of_large large hc hk) hc hk (by omega) (by omega) read
 
 end Verity.Transfer.EdgeProducts

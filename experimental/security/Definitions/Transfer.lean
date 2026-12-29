@@ -62,6 +62,14 @@ def SourceBound (ws : List W) (X : W → I → Bool) (T : W → J → Bool)
     (∀ w, E w → trace C feed X w ∘ pin = T w) → (used C pin).length < L →
     den * hits ws E ≤ num * ws.length
 
+/-- On any j distinct coordinates up to depth, each bit pattern has
+    probability at most factor / 2^j. A factor of one gives uniform
+    marginals. The distribution may be arbitrary on larger sets. -/
+def PatternBound {V : Type} (ws : List W) (u : W → V → Bool) (depth factor : Nat) :=
+  ∀ l : List V, l.Nodup → l.length ≤ depth → ∀ F : W → Prop,
+    (∀ v ∈ l, ∀ w z, F w → F z → u w v = u z v) →
+    2^l.length * hits ws F ≤ factor * ws.length
+
 namespace Parents
 
 /-- No output is a primary input. Any two outputs can vanish together.

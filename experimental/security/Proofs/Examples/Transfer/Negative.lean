@@ -8,7 +8,7 @@ set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Classical
 
-variable {V J : Type} {n Δ d e rate q s num den : Nat}
+variable {V J : Type} {n Δ d e rate q s num den factor : Nat}
   {C : CircuitDescription BitOp} {feed : C.Gate → Ports V n}
   {xs : List (Bits n)} {rs : List (V → Bool)} {b : Cost}
   (port : V → Fin n ⊕ Bool) (left right : J → V)
@@ -22,9 +22,9 @@ variable (apart : ∀ i, left i ≠ right i)
   (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
   (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
   (js : List J) (nd : js.Nodup)
-  (coins : Uniform rs)
+  (coins : PatternBound rs id (4*(d+1)) factor)
   (enough : 1 < rate)
-  (tail : den * (15*rate)^(d+1) ≤ num * (16*(rate-1))^(d+1))
+  (tail : den * ((15*rate)^(d+1)*factor) ≤ num * (16*(rate-1))^(d+1))
   (pin : J → C.Gate) (report : Draw V n → J → Bool)
   (wired : ∀ w, trace C feed X w ∘ pin = report w)
   (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
@@ -86,7 +86,7 @@ theorem negative_layer :
 
 /-- All private outputs on all inputs, with no matching assumption in
     the conclusion. It suffices that the report is often close. -/
-theorem negative_transfer (data : 0 < xs.length)
+theorem negative_transfer
     (room : C.computedGates.length ≤ (js.length-(4*d*Δ+2*rate*e))+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 3*s+q ≤ b.cTot) (bits : 2*(3*s+q) ≤ b.kTot) (read : Fin q → C.Gate) :
@@ -94,9 +94,8 @@ theorem negative_transfer (data : 0 < xs.length)
       (fun w => trace C feed X w ∘ read) := by
   obtain ⟨layer,sz,uniq,gates,zeros⟩ := negative_layer port left right apart distinct incident
     degree covers js nd coins enough tail pin report wired large
-  have pos := List.length_pos_of_mem (coins.full (fun _ => false))
   have : Nonempty (Ports V n) := ⟨.inl (.inr false)⟩
   exact layer_transfer (C := C) (s := s) layer uniq gates zeros (by omega)
-    (inputs data pos hc hk) hc hk (by omega) (by omega) read
+    (inputs_of_large large hc hk) hc hk (by omega) (by omega) read
 
 end Verity.Transfer.EdgeProducts

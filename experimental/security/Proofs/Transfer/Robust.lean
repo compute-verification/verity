@@ -68,24 +68,22 @@ theorem clean_test (wrong : W → J → Bool) (js : List J) (size : js.length = 
   rw [Nat.one_mul,size,Nat.mul_assoc] at h
   exact Nat.not_le_of_gt (Nat.mul_lt_mul_of_pos_left often pos) h
 
-
 /-- Find local witnesses to simultaneous correctness of j outputs on
     prescribed values of at most k coordinates. The number of discarded
     coordinates depends on the event probability. The number of other
     discarded outputs depends on the error allowance. -/
-theorem clean_patterns {d j : Nat}
-    (flip : V → W → W) (law : ∀ v, (ws.map (flip v)).Perm ws)
-    (change : ∀ v w i, u (flip v w) i = if i = v then !(u w i) else u w i)
+theorem clean_patterns {d j factor : Nat}
+    (bound : PatternBound ws u (k*(d+1)) factor)
     (ids : List J) (nd : ids.Nodup) (wrong : W → J → Bool)
     (few : ∀ w, E w → ids.countP (wrong w) ≤ e) (pos : 0 < j)
-    (large : ((2^k-1)*rate)^(d+1) * ws.length < (2^k*(rate-1))^(d+1) * hits ws E) :
+    (large : ((2^k-1)*rate)^(d+1) * (factor*ws.length) < (2^k*(rate-1))^(d+1) * hits ws E) :
     ∃ (s : List V) (keep : List J) (F : W → Prop), s.length ≤ k*d ∧ keep.Nodup ∧
       keep ⊆ ids ∧ ids.length ≤ keep.length + j*rate*e ∧ (∀ w, F w → E w) ∧
       (∀ v ∈ s, ∀ w z, F w → F z → u w v = u z v) ∧
       ∀ l : List V, l.length ≤ k → (∀ v ∈ l, v ∉ s) →
       ∀ js : List J, js.length = j → js ⊆ keep → ∀ r : V → Bool,
       ∃ w, F w ∧ (∀ v ∈ l, u w v = r v) ∧ ∀ i ∈ js, wrong w i ≠ true := by
-  obtain ⟨s,zs,F,len,sub,fixed,count,rich⟩ := frequent_slice flip law change
+  obtain ⟨s,F,len,sub,fixed,count,rich⟩ := frequent_slice bound
     (k := k) (a := 1) (b := rate) (d := d) large
   obtain ⟨keep,uniq,stay,num,ok⟩ :=
     reliable ids nd wrong (fun w hw => few w (sub w hw)) (j*rate) count

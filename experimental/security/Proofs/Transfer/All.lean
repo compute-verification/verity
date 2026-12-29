@@ -3,6 +3,7 @@ import security.Proofs.Transfer.Profile
 import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
+import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
@@ -38,6 +39,8 @@ linking it to the prover to establish a property of the actual computation.
 * `frequent_slice` and `reliable` give local tests even if the reported
   errors move between draws. `audit` converts such a transfer to security
   for exact checks of a random sample of a fixed report.
+* `ShortMasks.short` supplies the bounded independence needed for
+  those tests with fewer fresh bits than the number of operands.
 
 Security corollaries apply task hardness after the transfer.
 `Correspondence.joint` handles a fixed circuit. `Dataflow.by_unrolling`

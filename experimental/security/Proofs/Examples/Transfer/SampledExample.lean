@@ -1,6 +1,7 @@
 import security.Proofs.Examples.Transfer.EdgeExample
 import security.Proofs.Examples.Transfer.Negative
 import security.Proofs.Transfer.Sampling
+import security.Proofs.Transfer.ShortMasks
 
 /-! Compare two reports for the same masked inputs and the same private
     task. The experiment samples the actual report, which must be fixed
@@ -29,12 +30,29 @@ abbrev negativeCap := masking + pairsCount
 
 def samples (r : Nat) := pairs (draws (ids tiles side) (r*64)) [()]
 
-theorem populated (r : Nat) :
+private theorem small {t m depth : Nat} (pos : 0 < depth) (small : t*(2*m)+1 < 2^28) :
+    ∃ rows : List (Vertex t m → Bool), rows.length = 28*depth ∧
+      PatternBound (ShortMasks.masks rows) id depth 1 := by
+  obtain ⟨rs,coins⟩ := exists_uniform (Vertex t m → Bool)
+  apply ShortMasks.short coins Listed.items Listed.all
+  change (width (Vertex t m)+1)^depth < 2^(28*depth)
+  rw [vertices,Nat.pow_mul]
+  exact Nat.pow_lt_pow_left small (Nat.ne_of_gt pos)
+
+/-- Only expanded masks enter the experiment. This counts the fresh
+    coins of a possible source, excluding the public rows and the
+    computation and communication needed to deliver their random sum. -/
+theorem short_masks {depth : Nat} (pos : 0 < depth) :
+    ∃ rows : List (V → Bool), rows.length = 28*depth ∧
+      PatternBound (ShortMasks.masks rows) id depth 1 := by
+  exact small pos (by decide)
+
+theorem populated (r depth : Nat) :
     ∃ (xs : List (Bits size)) (rs : List (V → Bool)),
-      Uniform xs ∧ Uniform rs ∧ 0 < (pairs (pairs xs rs) (samples r)).length := by
+      Uniform xs ∧ PatternBound rs id depth 1 ∧ 0 < (pairs (pairs xs rs) (samples r)).length := by
   obtain ⟨xs,data⟩ := exists_uniform (Bits size)
   obtain ⟨rs,coins⟩ := exists_uniform (V → Bool)
-  refine ⟨xs,rs,data,coins,?_⟩
+  refine ⟨xs,rs,data,coins.patterns,?_⟩
   simp only [pairs_length,samples,draws_length,length_ids]
   apply Nat.mul_pos (Nat.mul_pos (List.length_pos_of_mem (data.full (fun _ => false)))
     (List.length_pos_of_mem (coins.full (fun _ => false))))
@@ -87,16 +105,15 @@ section
 
 variable {C : CircuitDescription BitOp} {t m n q s e : Nat}
   {xs : List (Bits n)} {rs : List (Vertex t m → Bool)}
-  (data : Uniform xs) (coins : Uniform rs)
   (p : Vertex t m → Fin n ⊕ Bool)
   (f : C.Gate → Ports (Vertex t m) n) (i : Addr t m → C.Gate)
   (read : Fin q → C.Gate)
   (a : Draw (Vertex t m) n → Addr t m → Bool)
   (wired : ∀ w, trace C f X w ∘ i = a w)
-include data coins wired
+include wired
 
 set_option exponentiation.threshold 3000 in
-private theorem neg
+private theorem neg (coins : PatternBound rs id (4*(22*64)) 1)
     (room : C.computedGates.length ≤ t*(m*m)-(4*(22*64-1)*m+64*e)+s)
     (often : 1 * (pairs xs rs).length < 2^64 * hits (pairs xs rs)
       (fun w => (ids t m).countP (wrong p left right a w) ≤ e)) :
@@ -105,13 +122,13 @@ private theorem neg
   exact negative_transfer p left right apart distinct incident degree covers
     (ids t m) distinct_ids coins (by decide : 1 < 32)
     (num := 1) (den := 2^64) (e := e) (d := 22*64-1) (s := s)
-    (tail (a := 15*32) (b := 16*(32-1)) (n := 22) (d := 22*64-1) (by decide) (by decide))
-    (C := C) (feed := f) i a wired often (List.length_pos_of_mem (data.full (fun _ => false)))
+    (by simpa only [Nat.mul_one] using tail (a := 15*32) (b := 16*(32-1)) (n := 22) (d := 22*64-1) (by decide) (by decide))
+    (C := C) (feed := f) i a wired often
     (by rw [length_ids]; exact room)
     (Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) read
 
 set_option exponentiation.threshold 3000 in
-private theorem pos
+private theorem pos (coins : PatternBound rs id (5*(44*64)) 1)
     (room : C.computedGates.length ≤ 2*(t*(m*m)-(5*(44*64-1)*m+256*e))+s)
     (often : 1 * (pairs xs rs).length < 2^64 * hits (pairs xs rs)
       (fun w => (ids t m).countP (mismatch (T p left right) a w) ≤ e)) :
@@ -120,8 +137,8 @@ private theorem pos
   exact approximate_transfer p left right apart distinct incident degree covers
     (ids t m) distinct_ids coins (by decide : 1 < 64)
     (num := 1) (den := 2^64) (e := e) (d := 44*64-1) (s := s)
-    (tail (a := 31*64) (b := 32*(64-1)) (n := 44) (d := 44*64-1) (by decide) (by decide))
-    (C := C) (feed := f) i a wired often (List.length_pos_of_mem (data.full (fun _ => false)))
+    (by simpa only [Nat.mul_one] using tail (a := 31*64) (b := 32*(64-1)) (n := 44) (d := 44*64-1) (by decide) (by decide))
+    (C := C) (feed := f) i a wired often
     (by rw [length_ids]; exact room)
     (Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) read
 
@@ -129,15 +146,16 @@ end
 
 variable {C : CircuitDescription BitOp} (port : V → Fin size ⊕ Bool)
   {xs : List (Bits size)} {rs : List (V → Bool)}
-  (data : Uniform xs) (coins : Uniform rs)
+  (data : Uniform xs)
   (feed : Sample → C.Gate → Inputs) (pin : Sample → J → C.Gate)
   (output : Sample → Fin count → C.Gate)
   (report : W → J → Bool)
   (before : ∀ z a, trace C (feed z) X a ∘ pin z = report a)
-include data coins before
+include data before
 
 /-- 2^18 independent checks with replacement. -/
-theorem negative_bound (fits : C.computedGates.length ≤ negativeCap) :
+theorem negative_bound (coins : PatternBound rs id 5632 1)
+    (fits : C.computedGates.length ≤ negativeCap) :
     Task.Joint (pairs (pairs xs rs) (samples (2^12))) (fun p => p.1.1)
       (fun p => ∀ j ∈ p.2.1, wrong port left right report p.1 j ≠ true)
       (fun p => trace C (feed p.2) X p.1 ∘ output p.2)
@@ -146,12 +164,13 @@ theorem negative_bound (fits : C.computedGates.length ≤ negativeCap) :
   refine compare (rs := rs) (g := 3*s+count) (e := 2^26-1) (r := 2^12) (by decide)
     (by unfold s; decide) data (wrong port left right report) (fun z w => trace C (feed z) X w ∘ output z) ?_
   intro large z
-  exact neg (s := s) (e := 2^26-1) data coins port (feed z) (pin z) (output z) report
-    (before z) (Nat.le_trans fits (by unfold s; decide)) large
+  exact neg (s := s) (e := 2^26-1) port (feed z) (pin z) (output z) report
+    (before z) coins (Nat.le_trans fits (by unfold s; decide)) large
 
 /-- 2^22 checks for ordinary products. Gate counts include the extra
     NAND per position needed to invert the negated result. -/
-theorem positive_bound (fits : C.computedGates.length ≤ positiveCap) :
+theorem positive_bound (coins : PatternBound rs id 14080 1)
+    (fits : C.computedGates.length ≤ positiveCap) :
     Task.Joint (pairs (pairs xs rs) (samples (2^16))) (fun p => p.1.1)
       (fun p => ∀ j ∈ p.2.1, report p.1 j = T port left right p.1 j)
       (fun p => trace C (feed p.2) X p.1 ∘ output p.2)
@@ -161,8 +180,8 @@ theorem positive_bound (fits : C.computedGates.length ≤ positiveCap) :
     (by unfold s; decide) data (mismatch (T port left right) report)
     (fun z w => trace C (feed z) X w ∘ output z) (by
       intro large z
-      exact pos (s := s) (e := 2^22-1) data coins port (feed z) (pin z) (output z) report
-        (before z) (Nat.le_trans fits (by unfold s; decide)) large)
+      exact pos (s := s) (e := 2^22-1) port (feed z) (pin z) (output z) report
+        (before z) coins (Nat.le_trans fits (by unfold s; decide)) large)
   simpa only [mismatch,ne_eq,decide_eq_true_eq,not_not] using h
 
 end Verity.Transfer.SampledExample

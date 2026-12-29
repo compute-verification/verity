@@ -87,7 +87,7 @@ Three choices have distinct effects.
 
 A first approach is to [count subsets](Sampling.lean). If at least $\ell$ of $N$ values are correct, at least $\binom{\ell}{k}$ subsets of size $k$ are fully correct. Applying a bound per subset costs a factor $\binom{N}{k}/\binom{\ell}{k}$. This can overwhelm the bound when $k$ is close to $N$.
 
-**A stronger result for binary products.** Let $N$ distinct unordered pairs of different bits have maximum degree $\Delta$. Mask each operand once, then reuse it across all its products. Suppose the whole report has at most $e$ errors with probability above $\alpha$. No particular position need be correct on every such draw.
+**A stronger result for binary products.** Let $N$ distinct unordered pairs of different bits have maximum degree $\Delta$. Mask each operand once, then reuse it across all its products. Assume the masks are independent of the task input and uniform on every set of at most $k(d+1)$ positions. Suppose the whole report has at most $e$ errors with probability above $\alpha$. No particular position need be correct on every such draw.
 
 1. [Fix a task input and a few mask bits](Density.lean) so that every pattern on at most $k$ remaining operands occurs on more than a $1/r$ fraction of the resulting good draws. This fixes at most $kd$ bits if
    $$\left(\frac{(2^k-1)r}{2^k(r-1)}\right)^{d+1}\le\alpha,\qquad r>2^k.$$
@@ -96,7 +96,7 @@ A first approach is to [count subsets](Sampling.lean). If at least $\ell$ of $N$
 
 ### A finite experiment
 
-[Lean checks both cases](../Examples/Transfer/SampledExample.lean) on $2^{14}$ disjoint outer products of side $2^{12}$. There are $N=2^{38}$ pairs and $2^{27}$ independent mask bits. Each operand before masking is a task bit or literal. The private task is to return 128 parities on disjoint groups of $2^{29}$ independent uniform bits each.
+[Lean checks both cases](../Examples/Transfer/SampledExample.lean) on $2^{14}$ disjoint outer products of side $2^{12}$. There are $N=2^{38}$ pairs and $2^{27}$ mask positions. Each operand before masking is a task bit or literal. The private task is to return 128 parities on disjoint groups of $2^{29}$ independent uniform bits each.
 
 | Quantity | Negated product | Ordinary product |
 | --- | ---: | ---: |
@@ -112,3 +112,17 @@ The private task fits alone under the smaller cap. Each checked computation fits
 **Security argument.** Set $\alpha=2^{-64}$. If the report is rarely within tolerance, [sampling at least $64N/(e+1)$ positions](../Protocols/Replacement.lean) bounds acceptance by $2^{-63}$. Otherwise the transfer applies to the private answer on *all* inputs. Even counting the 128 direct readout wires, the input budget falls below $65\cdot 2^{29}$. [At least 64 parities each have an unseen bit](../Examples/Transfer/Support.lean), so private success is at most $2^{-64}$. [Joint success](Sampling.lean) is therefore at most $2^{-63}$.
 
 The verifier samples after the prover fixes the report. The private answer may depend on the sample. This example tests access to many independent input bits. A claim about training would need its own task bound at the transferred budget, including any baseline inputs. A deployed protocol would also need to justify the fixed report, the allowed variation in wiring and the actual hardware budget.
+
+### How much randomness does this proof use?
+
+The only distributional step is [the restriction argument](Density.lean). Each time a pattern is too rare, fixing another assignment increases the density of good draws. After $d+1$ such steps we would have fixed at most $k(d+1)$ bits and exceeded the maximum mass of one assignment. Thus uniformity on that many coordinates suffices. More generally, [`PatternBound`](../../Definitions/Transfer.lean) allows each pattern up to a factor $f$ above its uniform probability. Multiply the left side of the density inequality by $f$.
+
+| Mask source | Negated product | Ordinary product |
+| --- | ---: | ---: |
+| Independent bit per operand | 134,217,728 | 134,217,728 |
+| Sufficient order of independence | 5,632 | 14,080 |
+| Sufficient fresh bits with a fixed public table | 157,696 | 394,240 |
+
+[Lean proves existence](ShortMasks.lean) of a suitable public table. Each fresh bit selects whether to XOR one row into the mask. For every nonempty set of at most $k(d+1)$ columns, some row must have odd parity on those columns. Picking the rows independently and counting failed tests proves some table works. [`short_masks`](../Examples/Transfer/SampledExample.lean) specializes this argument.
+
+This saves random bits only. Storing the first table densely would take over 2 TiB. The experiment gives the prover the expanded masks. Giving it a seed as additional input would require checking the hypothesis about primary wires again.
