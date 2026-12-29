@@ -10,7 +10,6 @@ ROOT = HERE.parent
 UNPORTED = {
     "Network": "2026-12-28",
     "PearlPlus": "2026-12-28",
-    "PoUS": "2026-12-28",
     "Policy": "2026-12-28",
     "Registration": "2026-12-28",
     "Spot": "2026-12-28",

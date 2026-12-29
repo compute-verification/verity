@@ -25,7 +25,7 @@ Still the prover's choice:
 Three statements, kept apart: the check passed; the bound holds with the codec idealized; the bound
 applies to this implementation and parameter choice.
 
-* The check passed: `accepted`, `checks_sound`. ONE execution, any prover. Break returned: a collision
+* The check passed: `accepted`, `accepts_sound`. ONE execution, any prover. Break returned: a collision
   of the digest. The first message is a salt and n words that decode to a payload the declaration
   opens to, and each probe's reply is that memory's word at the address, read within `limit` on the
   attester's clock. Trust in a device, the memory attester: fresh addresses and a right clock.
