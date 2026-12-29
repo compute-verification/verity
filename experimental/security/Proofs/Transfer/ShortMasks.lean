@@ -147,7 +147,7 @@ private theorem equal_on (l : List V) {x y : V → Bool}
   | cons v l ih =>
     simp only [parity,same v (by simp),ih (fun _ h => same _ (List.mem_cons_of_mem _ h))]
 
-private theorem fair_row {rs : List (V → Bool)} (coins : Uniform rs)
+theorem fair_row {rs : List (V → Bool)} (coins : Uniform rs)
     (l : List V) (nd : l.Nodup) (ne : l ≠ []) :
     2 * rs.countP (fun r => !(parity r l)) = rs.length := by
   cases l with

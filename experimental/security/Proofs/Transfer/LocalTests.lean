@@ -9,12 +9,17 @@ open Verity Classical
 variable {V G : Type} {ws : List (V → Bool)} {group : V → G}
   {D E P : (V → Bool) → Prop} {s : List G} {k r d m : Nat}
 
-/-- A test reads only coins in the given groups. From every assignment,
-    changing at most k designated positions suffices to make it true. -/
+/-- Some fixed set of at most k coins can make the test true
+    starting from any assignment of the other coins. -/
+def Forceable (k : Nat) (P : (V → Bool) → Prop) :=
+  ∃ l : List V, l.length ≤ k ∧
+    ∀ x : V → Bool, ∃ y : V → Bool, (∀ v, v ∉ l → x v = y v) ∧ P y
+
+/-- A test also has a scope, the groups of coins on which it depends.
+    The scope can contain many more than k positions. -/
 def LocalTest (group : V → G) (s : List G) (k : Nat) (P : (V → Bool) → Prop) :=
   (∀ x y, (∀ v, group v ∈ s → x v = y v) → P x → P y) ∧
-  ∃ l : List V, l.length ≤ k ∧ (∀ v ∈ l, group v ∈ s) ∧
-    ∀ x : V → Bool, ∃ y : V → Bool, (∀ v, v ∉ l → x v = y v) ∧ P y
+  Forceable k P
 
 namespace LocalTest
 
@@ -63,7 +68,20 @@ private theorem reach (u : Uniform ws) (l : List V)
 theorem mass (test : LocalTest group s k P) (u : Uniform ws)
     (free : ∀ x y, (∀ v, group v ∉ s → x v = y v) → D x → D y) :
     hits ws D ≤ 2^k * hits ws (fun w => D w ∧ P w) := by
-  obtain ⟨l,size,live,force⟩ := test.2
+  obtain ⟨keys,len,witness⟩ := test.2
+  let l := keys.filter (fun v => decide (group v ∈ s))
+  have size : l.length ≤ k := Nat.le_trans (List.length_filter_le _ _) len
+  have live (i) (h : i ∈ l) : group i ∈ s := of_decide_eq_true (List.mem_filter.mp h).2
+  have force (x : V → Bool) : ∃ y, (∀ v, v ∉ l → x v = y v) ∧ P y := by
+    obtain ⟨y,h,e⟩ := witness x
+    refine ⟨fun v => if group v ∈ s then y v else x v,?_,test.1 y _ ?_ e⟩
+    · intro v hv
+      by_cases a : group v ∈ s
+      · simp only [a,ite_true]
+        exact h v (fun u => hv (List.mem_filter.mpr ⟨u,decide_eq_true a⟩))
+      simp [a]
+    intro v hv
+    simp [hv]
   apply Nat.le_trans (reach u l _ force) (Nat.mul_le_mul_right _
     (Nat.pow_le_pow_right (by decide) size))
   intro i hi x

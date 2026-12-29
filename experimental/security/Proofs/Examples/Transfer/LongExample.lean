@@ -7,10 +7,25 @@ import security.Proofs.Examples.Transfer.Populated
     parameters expose the losses from certifying whole groups. The
     task fits alone. So does the reference computation. -/
 set_option autoImplicit false
-namespace Verity.Transfer.LongDot.Example
+namespace Verity.Transfer.LongDot
 open Verity Program InputComplexity Classical SPOT
 open EdgeProducts (X Draw Ports)
 open FullHash (raw parity parity_alone exists_uniform)
+
+theorem nonempty_draws {V : Type} [FullHash.Listed V] {size t m : Nat} (k : Nat)
+    (pos : 0 < t*(m*m)) : ∃ (xs : List (Bits size)) (rs : List (V → Bool)),
+    Uniform xs ∧ Uniform rs ∧ 0 < (pairs (pairs xs rs) (pairs (draws (Positive.ids t m) k) [()])).length := by
+  obtain ⟨xs,data⟩ := exists_uniform (Bits size)
+  obtain ⟨rs,coins⟩ := exists_uniform (V → Bool)
+  refine ⟨xs,rs,data,coins,?_⟩
+  simp only [pairs_length,draws_length,Positive.length_ids]
+  apply Nat.mul_pos (Nat.mul_pos (List.length_pos_of_mem (data.full (fun _ => false)))
+    (List.length_pos_of_mem (coins.full (fun _ => false))))
+  have positive (a : Nat) : 0 < (t*(m*m))^a * [()].length :=
+    Nat.mul_pos (Nat.pow_pos pos) (by decide)
+  exact positive k
+
+namespace Example
 
 abbrev tiles := 2^31
 abbrev side := 2^18
@@ -31,16 +46,8 @@ abbrev Sample := List J × Unit
 def samples (k : Nat) := pairs (draws (Positive.ids tiles side) k) [()]
 
 theorem populated (k : Nat) : ∃ (xs : List (Bits size)) (rs : List (V → Bool)),
-    Uniform xs ∧ Uniform rs ∧ 0 < (pairs (pairs xs rs) (samples k)).length := by
-  obtain ⟨xs,data⟩ := exists_uniform (Bits size)
-  obtain ⟨rs,coins⟩ := exists_uniform (V → Bool)
-  refine ⟨xs,rs,data,coins,?_⟩
-  simp only [pairs_length,samples,draws_length,Positive.length_ids]
-  apply Nat.mul_pos (Nat.mul_pos (List.length_pos_of_mem (data.full (fun _ => false)))
-    (List.length_pos_of_mem (coins.full (fun _ => false))))
-  have positive (a : Nat) : 0 < cells^a * [()].length :=
-    Nat.mul_pos (Nat.pow_pos (by decide)) (by decide)
-  exact positive k
+    Uniform xs ∧ Uniform rs ∧ 0 < (pairs (pairs xs rs) (samples k)).length :=
+  nonempty_draws k (by decide)
 
 theorem fits (port : Layout tiles side terms size) :
     (@X V size) ⟶[BitOp.eval,fun _ => True,cap] T port := honest port
@@ -54,7 +61,7 @@ theorem security {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : Li
     (fits : C.computedGates.length ≤ cap)
     (port : Layout tiles side terms size) (feed : C.Gate → Ports V size)
     (pin : J × Slot terms → C.Gate) (out : Sample → Fin count → C.Gate) :
-    let fail := wrong port (fun w => trace C feed X w ∘ pin)
+    let fail := wrong (T port) (fun w => trace C feed X w ∘ pin)
     Task.Joint (pairs (pairs xs rs) (samples (2^24*64))) (fun p => p.1.1)
       (fun p => ∀ i ∈ p.2.1, fail p.1 i ≠ true)
       (fun p => trace C feed X p.1 ∘ out p.2) (fun x y => y = parity widthQ count x)
@@ -62,7 +69,7 @@ theorem security {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : Li
   have hard := parity_partial (b := ⟨1,2,work,2*work⟩) (w := widthQ) (r := count)
     (h := 64) data (by decide) (by decide)
   exact sampled_security (r := 2^24) (e := errors) (keep := retain) (s := slack)
-    (d := 89*64-1) port (by decide) coins (by decide) (by decide) (by decide) (by decide)
+    (d := 89*64-1) (T port) (independent port) (by decide) coins (by decide) (by decide) (by decide) (by decide)
     (by decide) (Nat.le_trans fits (by decide))
     (.inl ⟨by decide,by decide,Nat.le_refl _,Nat.le_refl _⟩) hard feed pin out
 
@@ -77,7 +84,7 @@ theorem fewer_samples {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs
     (fits : C.computedGates.length ≤ cap)
     (port : Layout tiles side terms size) (feed : C.Gate → Ports V size)
     (pin : J × Slot terms → C.Gate) (out : Sample → Fin count → C.Gate) :
-    let fail := wrong port (fun w => trace C feed X w ∘ pin)
+    let fail := wrong (T port) (fun w => trace C feed X w ∘ pin)
     Task.Joint (pairs (pairs xs rs) (samples (8192*64))) (fun p => p.1.1)
       (fun p => ∀ i ∈ p.2.1, fail p.1 i ≠ true)
       (fun p => trace C feed X p.1 ∘ out p.2) (fun x y => y = parity widthQ count x)
@@ -85,8 +92,9 @@ theorem fewer_samples {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs
   have hard := parity_partial (b := ⟨cap,2*rest,cap,2*rest⟩) (w := widthQ) (r := count)
     (h := 64) data (by decide) (by decide)
   exact sampled_security (r := 8192) (e := cells/8192) (keep := loose) (s := rest)
-    (d := 89*64-1) port (by decide) coins (by decide) (by decide) (by decide) (by decide)
+    (d := 89*64-1) (T port) (independent port) (by decide) coins (by decide) (by decide) (by decide) (by decide)
     (by decide) (Nat.le_trans fits (by decide))
     (.inr ⟨by decide,Nat.le_refl _,by decide,Nat.le_refl _⟩) hard feed pin out
 
-end Verity.Transfer.LongDot.Example
+end Example
+end Verity.Transfer.LongDot

@@ -1,0 +1,171 @@
+import Proofs.Constructions.Flock.Complete.Decision
+import Proofs.Constructions.Flock.Complete.Honest
+import Proofs.Flock.Claims.Complete.Walk
+import Proofs.Constructions.Flock.Headline
+
+/-!
+# The objects completeness at Core's run is about
+
+`Built` and `Served` are what a proof reads of a setting. The rest names the honest prover's objects and the session
+`Record.decode` reads of the record (`recordSess`), by functions of the setting, the statement, the witness, the tape
+and the live coins.
+-/
+
+namespace FlockArgument
+
+open Verity Verity.Flock Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
+open FlockDeploy (sha512 linkBody)
+open FlockComplete (Tape Trace val flat packed coinOf)
+open _root_.Flock (F128 Proof Transcript Claim ZcOut LcOut Switched RunRecord V)
+open Rounds (Message)
+
+/-- What a completeness proof reads of a setting: the profile's tag class, the setup's accept, the verifier's `Hello`,
+the plan and its agreement with the game's coins, and a printable sample. -/
+structure Built (s : Setting) (t : _root_.Flock.Stmt) : Prop where
+  tags : FlockTags s.profile.files.tags
+  count : s.profile.files.count ≤ 1
+  setup : Plain.setup s.profile s.sample = .ok (s.spec, t)
+  sch : (_root_.Flock.fast100 t.m).isSome = true
+  hello : _root_.Flock.JsonParse.parse s.spec.hello = .ok s.hello
+  plan : ∃ rounds, _root_.Flock.RecVStar.repRounds t.m t.c.kLog (2 + s.spec.points * t.regions.size) = some rounds ∧
+    s.schedule.plan = ((rounds.map (·.1)).filter (· != 0)).toList
+  agrees : PlanAgrees t.m t.c.kLog (2 + s.spec.points * t.regions.size)
+  good : Claims.Json.Good s.sample
+
+/-- What a completeness proof reads of a setting's statement, in either mode: at the tags `tg` the mode sets up with,
+`t` is `Stmt.setupHidden`'s statement on the profile's files and the rebuilt sample. -/
+structure Stated (tg : _root_.Flock.Tags) (s : Setting) (t : _root_.Flock.Stmt) : Prop where
+  tags : FlockTags tg
+  name : tg.table = s.profile.files.tags.table
+  hidden : _root_.Flock.Stmt.setupHidden tg s.profile.files.circuitFile s.profile.files.publicFile
+    (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables
+    (some (_root_.Flock.norm s.sample)) s.profile.files.partition s.profile.files.program = .ok t
+  spec_eq : s.spec = t.spec
+  hello : _root_.Flock.JsonParse.parse s.spec.hello = .ok s.hello
+  good : Claims.Json.Good s.sample
+
+/-- The witness satisfies the table's statement, the one soundness at Core's run is about. -/
+def Traced (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) : Prop :=
+  ∃ wf : StmtWF t, (stmtOf t wf (regionsOf t)).Satisfies (_root_.Flock.Readable.zOf 1 w 0 t.m)
+
+/-- The honest proof files fit the setting's frames: a condition on `s.schedule.bound`, the frame length the caller
+gives `Session.setting`, which checks it against nothing. -/
+def FramesFit (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
+  ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
+    ((honestSession sha512 s t w ρ ω).frame s r).isSome = true
+
+/-- Every character of a string is printable ASCII. -/
+def Printable (x : String) : Prop := ∀ c ∈ x.toList, 0x20 ≤ c.toNat ∧ c.toNat < 0x7f
+
+/-- A printable JSON value whose strings and keys are printable ASCII. -/
+inductive PrintableJson : Lean.Json → Prop
+  | null : PrintableJson .null
+  | bool (b : Bool) : PrintableJson (.bool b)
+  | num (m : Int) : PrintableJson (.num ⟨m, 0⟩)
+  | str {x : String} (h : Printable x) : PrintableJson (.str x)
+  | arr {a : Array Lean.Json} (h : ∀ x ∈ a, PrintableJson x) : PrintableJson (.arr a)
+  | obj {m : Std.TreeMap.Raw String Lean.Json} (hm : m.WF) (hk : ∀ k v, m.get? k = some v → Printable k)
+      (h : ∀ k v, m.get? k = some v → PrintableJson v) : PrintableJson (.obj m)
+
+instance (x : String) : Decidable (Printable x) :=
+  decidable_of_iff ((x.toList.all fun c => decide (0x20 ≤ c.toNat ∧ c.toNat < 0x7f)) = true) (by simp [Printable])
+
+/-- What a record writes of a setting is printable ASCII, at the tags a mode sets up with: the record's canonical-text
+check refuses anything else. -/
+structure Written (tags : _root_.Flock.Tags) (s : Setting) : Prop where
+  /-- The table's name. -/
+  table : Printable s.profile.files.tags.table
+  /-- The rounds' domain prefix. -/
+  domain : Printable tags.domainPrefix
+  /-- The sample, a JSON value. -/
+  sample : PrintableJson s.sample
+
+/-- What a mode's verifier checks of a setting that its setup does not, at the tags `tags` the mode sets up with and
+its flag `zk`: a setting that fails one is built, and refused at every record. -/
+structure ServedAt (tags : _root_.Flock.Tags) (zk : Bool) (s : Setting) : Prop where
+  /-- The statement's form is one a claim covers. -/
+  scope : _root_.Flock.ProvedScope.checkOf
+    (_root_.Flock.ProvedScope.circuitOf tags s.profile.files.circuitFile s.profile.files.tables) tags zk
+    s.profile.files.publicFile s.profile.files.count false false = .ok ()
+  /-- The verifier holds a program. -/
+  held : _root_.Flock.ProvedScope.programHeld s.profile.files.program = .ok ()
+  /-- The program is the one the circuit file names. -/
+  bound : _root_.Flock.ProvedScope.programBound
+    (_root_.Flock.ProvedScope.circuitOf tags s.profile.files.circuitFile s.profile.files.tables)
+    (s.profile.files.program.map _root_.Flock.ProvedScope.programDigest) = .ok ()
+  /-- The statement's version is served. -/
+  version : _root_.Flock.ProvedScope.versionWhy tags = none
+  /-- What the record writes is printable ASCII. -/
+  written : Written tags s
+
+/-- What `Plain.verify` checks of a setting that `Plain.setup` does not: `ServedAt` at the profile's own tags. -/
+abbrev Served (s : Setting) : Prop := ServedAt s.profile.files.tags false s
+
+/-- The statement's `fast100` schedule. -/
+def levelsOf (t : _root_.Flock.Stmt) : _root_.Flock.Schedule := (_root_.Flock.fast100 t.m).getD default
+
+section Objects
+
+variable (s : Setting) (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (ρ : ByteArray × Tape) (ω : Live s)
+
+/-- The table's trace on the witness. -/
+def honestTrace : Trace := (FlockComplete.tracesOf #[t] w)[0]!
+
+def honestCommit : FlockComplete.Commit :=
+  val (FlockComplete.commitP _root_.Flock.With.std (_root_.Flock.Setup.ofCircuit t).merkle
+    ((levelsOf t).levels.getD 0 default) (packed (honestTrace t w) t.m) (ρ.2.salt 0 0 0))
+
+def honestRoot : ByteArray := flat (honestCommit t w ρ).cap
+
+/-- The link points the live coins give. -/
+def linkPoints : Array (Array F128) := FlockComplete.JsonRT.ptsOf s.spec (coinOf (liveAnswers s ω 0))
+
+/-- The table's extra claims at the link points. -/
+def honestExtras : Array Claim := val ((_root_.Flock.Setup.ofCircuit t).extra (linkPoints s ω))
+
+/-- Repetition `r`'s run from the sends `l`. -/
+def runRep (r : ℕ) (l : Array Hash.Msg) : Except String (Proof × Transcript) × Array Hash.Msg :=
+  ((FlockComplete.repP (FlockComplete.asksS (liveAnswers s ω)) (_root_.Flock.Hashes.ofSha512 _root_.Flock.Sha512.hash)
+    (_root_.Flock.Setup.ofCircuit t) (levelsOf t) (honestTrace t w) (packed (honestTrace t w) t.m) (honestCommit t w ρ)
+    (honestExtras s t ω) (ρ.2.salt 0 r) (ρ.2.nonce 0 r)).run
+    (_root_.Flock.Transcript.init #[] (s.spec.domain s.spec.tables[0]! r).toUTF8)).go l
+
+/-- The sends before repetition `r`: the link message, then the earlier repetitions'. -/
+def sendsBefore : ℕ → Array Hash.Msg
+  | 0 => #[linkBody [honestRoot t w ρ] [ByteArray.empty]]
+  | r + 1 => (runRep s t w ρ ω r (sendsBefore r)).2
+
+/-- Repetition `r`'s run in the honest session. -/
+def honestRep (r : ℕ) : Except String (Proof × Transcript) × Array Hash.Msg :=
+  runRep s t w ρ ω r (sendsBefore s t w ρ ω r)
+
+def honestProof (r : ℕ) : Proof := (val (honestRep s t w ρ ω r).1).1
+
+/-- Repetition `r`'s rounds: each round's coins and framed bytes, as the prover's transcript keeps them. -/
+def honestRounds (r : ℕ) : Array _root_.Flock.Round := (val (honestRep s t w ρ ω r).1).2.rounds
+
+/-- Repetition `r`'s rounds as the messages' bytes hold them: round `k`'s message, and as many elements of the coins
+after it as the plan says. -/
+def recordRounds (m : Array ByteArray) (r : ℕ) : Array _root_.Flock.Round :=
+  s.schedule.plan.toArray.mapIdx fun k n =>
+    ⟨n, ByteArray.empty, (Array.range n).map (coinOf (Claims.toMsg (m.getD (s.schedule.place r k + 1) .empty))),
+      some (m.getD (s.schedule.place r k) .empty)⟩
+
+/-- The session a decoder reads of the record `record s m files`: the root at position 2, the link points at position 3,
+each repetition's rounds with the digests of their bytes, and the digests of the files. -/
+def recordSess (m : Array ByteArray) (files : Array ByteArray) : RunRecord :=
+  FlockComplete.JsonRT.sessOf s.spec _root_.Flock.Sha512.hash #[m.getD 2 .empty]
+    (FlockComplete.JsonRT.ptsOf s.spec (coinOf (Claims.toMsg (m.getD 3 .empty)))) #[recordRounds s m 0, recordRounds s m 1]
+    files
+
+/-- The session decoded from the honest run's record. -/
+def honestSess (first : Message) : RunRecord :=
+  recordSess s (honestBytes sha512 s t w ρ first ω) (honestSession sha512 s t w ρ ω).files
+
+/-- The record written from the honest run's bytes and the session's two proof files. -/
+def honestRecord (first : Message) : V String :=
+  record s (honestBytes sha512 s t w ρ first ω) (honestSession sha512 s t w ρ ω).files
+
+end Objects
+
+end FlockArgument

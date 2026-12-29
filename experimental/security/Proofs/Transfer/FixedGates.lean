@@ -1,3 +1,4 @@
+import security.Proofs.Transfer.FixedOutputs
 import security.Proofs.Transfer.LimitedReuse
 import security.Proofs.Transfer.Whole
 import security.Proofs.Transfer.Density
@@ -34,23 +35,13 @@ theorem few [Nonempty R] {check : R → (J → Bool) → Prop} (x : A)
     (room : C.computedGates.length ≤ L+s) :
     hits C.computedGates (fixed C feed u coins x) ≤ s := by
   let X (r : R) := inputs u coins (x,r)
-  let keep i := decide (¬fixed C feed u coins x i)
-  let τ r := trace C feed X r
-  have give i (h : C.computed i = false ∨ keep i = false) :
-      ∃ j, ∀ r, True → τ r i = X r j := by
-    rcases h with h | h
-    · exact ⟨feed i,fun _ _ => C.evaluate_input _ _ _ h⟩
-    have eq : fixed C feed u coins x i := by simpa [keep] using h
-    let r₀ : R := Classical.ofNonempty
-    exact ⟨.inl (.inr (τ r₀ i)),fun r _ => eq r r₀⟩
-  have reduced := substitute C (fun _ => True) X τ (fun _ => C.evaluate_correct _ _) keep give pin
-  have bound : L ≤ (C.computedGates.filter keep).length := Nat.le_of_not_lt fun lt =>
-    Nat.not_le_of_gt often (hard _ ⟨_,lt,reduced⟩)
-  have eq : C.computedGates.length =
-      hits C.computedGates (fixed C feed u coins x) + (C.computedGates.filter keep).length := by
-    simpa only [hits,keep,List.countP_eq_length_filter,decide_not,decide_eq_true_eq] using
-      List.length_eq_countP_add_countP (fun i => decide (fixed C feed u coins x i))
-        (l := C.computedGates)
+  let sel : {i // fixed C feed u coins x i} → C.Gate := Subtype.val
+  let r₀ : R := Classical.ofNonempty
+  have h := predictable_outputs (feed := feed) (pin := pin) (X := X)
+    (Sum.inl ∘ Sum.inr) (fun _ _ => rfl) hard often (fun _ e => e)
+    sel (trace C feed X r₀ ∘ sel) (by intro r _; funext i; exact i.property r r₀)
+  have eq : (used C sel).length = hits C.computedGates (fixed C feed u coins x) := by
+    simp [used,sel,hits,List.countP_eq_length_filter,Subtype.exists]
   omega
 
 private noncomputable def external (C : CircuitDescription BitOp) (feed : C.Gate → (V ⊕ Bool) ⊕ I)

@@ -3,10 +3,17 @@ import security.Proofs.Transfer.Profile
 import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
+import security.Proofs.Transfer.Batch
+import security.Proofs.Transfer.Offsets
+import security.Proofs.Transfer.Choices
 import security.Proofs.Transfer.Rates
 import security.Proofs.Transfer.Survivors
+import security.Proofs.Transfer.Inspections
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
+import security.Proofs.Transfer.Stages
+import security.Proofs.Transfer.Completion
+import security.Proofs.Transfer.Marginal
 import security.Proofs.Transfer.Imports
 import security.Proofs.Transfer.TwoBits
 import security.Proofs.Transfer.Checkpoints
@@ -16,7 +23,11 @@ import security.Proofs.Transfer.Groups
 import security.Proofs.Transfer.External
 import security.Proofs.Transfer.Varying
 import security.Proofs.Transfer.FixedInputs
+import security.Proofs.Transfer.Subsets
+import security.Proofs.Transfer.FixedOutputs
 import security.Proofs.Transfer.ProbedGroups
+import security.Proofs.Transfer.Overlap
+import security.Proofs.Transfer.LeafTests
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
 import security.Proofs.Transfer.ProductInputs
@@ -39,6 +50,22 @@ linking it to the prover to establish a property of the actual computation.
 
 * `Matches.project` identifies actual wires using a declared equation.
 * `ComputationalHardness.actual` lower bounds the prover's gate count.
+* `limited_iff` measures the exact loss on the declaration alone.
+  Compare gate cost to the minimum bits supplied at zero gates over
+  the full domain. `LimitedReuse.sources` turns gate hardness L and
+  this gap h into a source bound L−h.
+* `completion_iff` also identifies h with the smallest number of
+  additional outputs needed for zero loss at the same gate budget.
+  `LimitedReuse.prefix_bound` describes every intermediate choice.
+  `joint_completion_iff` characterizes feasible second answers as
+  projections of inputs and a completion within the gate budget.
+* `LimitedReuse.split` bounds the benefit of joint computation over
+  giving the second circuit the first answer. `LimitedReuse.witness`
+  produces an answer attaining the bound. `LimitedReuse.zero_iff`
+  gives equality of joint and sequential costs at zero loss.
+* `SourceBound.compose` and `LimitedReuse.compose` treat earlier
+  checked answers as inputs to later problems. `LimitedReuse.parallel`
+  permits separate implementations of the two declarations.
 * `SourceBound.residual` and `LimitedReuse.residual` bound the cost of
   recovering the actual trace given the checked values. Combine either
   with `InformationalSimplicity.recover`, then select any private readout.
@@ -53,6 +80,8 @@ linking it to the prover to establish a property of the actual computation.
 * `probed_groups` uses local tests to isolate groups of actual NANDs.
   Direct dependencies inside a group are unrestricted. The recovery
   cost depends on group size and on how many gates lie outside.
+* `overlap` limits the actual output gates that two approximate
+  answers can share, using local tests against constant bits.
 * `FixedGates.of_check` and `FixedGates.of_hardness` use a gate bound
   on the challenge problem at each task input and a distributional
   bound on those inputs. Both bound external inputs to the whole trace.
@@ -63,9 +92,26 @@ linking it to the prover to establish a property of the actual computation.
 * `Allocation.stable_inputs` counts the inputs to gates outside the
   reported outputs that stay fixed on probes. `Allocation.input_bound`
   uses them to reproduce the whole trace on agreement in one block.
+* `shared_transfer` finds at least L different computed functions.
+  `disjoint_subsets` bounds the sum over groups of actual gates.
+  `joint_by_subset` applies the bound to tasks with several valid answers.
+* `predictable_outputs` bounds actual computed sources with constant
+  values on the successful challenges. `joint_by_outputs` applies this
+  to a private task with many prescribed outputs.
 * `varying.count` counts new functions up to negation when varying
   challenges. `varying.whole` bounds the external inputs to the
   entire actual computation when the challenges are held fixed.
+* `cone_transfer` bounds the external inputs of any additional
+  readout from challenge input requirements. `Sensitivity.transfer`
+  obtains those requirements by testing one pivotal bit at a time.
+* `joint_choices` separates the possible report values for each draw
+  from the possible circuit layouts for each inspection.
+* `Inspections.necessary` lower bounds cell reads for any perfectly
+  complete inspection satisfying the stated visibility condition.
+  `Inspections.optimal` gives equality for a uniform subset.
+* `Batch.audit` turns random parities of a fixed table into a bound
+  on accepted reports with too many erroneous rows. `Offsets.coverage`
+  provides the required sample from an origin and random shifts.
 * `many_accurate` bounds the number of errors from the inspection rate.
   `varying.small_functions` applies to reports of distinct functions
   up to negation on small sets of operands. `FixedGates.support` then

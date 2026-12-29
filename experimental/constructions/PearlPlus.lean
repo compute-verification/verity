@@ -43,7 +43,7 @@ end with D1. `INT.correct` gives exact multiplication on signed 7-bit inputs for
 k ≤ 2¹⁹ − 1. `FP8.reference` and `FP4.reference` relate the returned words to the
 device definitions. `FP4.response_eq` keeps the same response under every application
 conversion. In the deployed arithmetic,
-`deployed_within` in `security/Proofs/Constructions/Pouw/Correct.lean` bounds the denoised
+`deployed_within` in `security/Proofs/Constructions/PearlPlus/Correct.lean` bounds the denoised
 value on its stated range. The final BF16 unscale rounds again.
 
 `matches_operands` concerns opened input bits across runs with fixed selection and wiring.
@@ -101,10 +101,10 @@ on what the prover computes; nothing here shows it of any prover whose wiring ma
 the bits of a tile first drawn at one same draw in every run of E; so not a tile whose first draw moves, nor one not drawn.
 `saving_operands` is for one family: savings for different families are not added. `Toy.instance_matches`: two
 accepted honest runs, the trace taken to be the bits read, so `wire` holds by definition there. `refines_reference`
-(`Pouw/Reference.lean`): in an accepted deployed run whose tickets hold weight, every tile the library draws at
+(`PearlPlus/Reference.lean`): in an accepted deployed run whose tickets hold weight, every tile the library draws at
 `deployed` is one the deployed plan requests.
 
-The deployed check (`security/Proofs/Constructions/Pouw/Refines*.lean`), at `deployed`, every
+The deployed check (`security/Proofs/Constructions/PearlPlus/Refines*.lean`), at `deployed`, every
 primitive the deployed function:
 * `refines_declared`. ONE execution, any prover, no assumption: an accepted run of any number of
   retained passes on a version-2 record, whose tickets hold weight, is accepted by `checks` on its words, or a break

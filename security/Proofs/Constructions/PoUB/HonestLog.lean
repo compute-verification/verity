@@ -1,0 +1,116 @@
+import Proofs.Constructions.PoUB.Complete
+
+/-!
+# PoUB (P2): an honest log, evaluated
+-/
+
+set_option autoImplicit false
+
+namespace Verity.Constructions.PoUB
+
+open _root_.Poub
+open Lean (Json toJson)
+
+namespace Honest
+
+private def bytes (n k : Nat) : ByteArray := ⟨(Array.range n).map fun i => (i * i + 7 * k + i / 251).toUInt8⟩
+
+private def coins (t : Nat) : ByteArray := bytes (Session.sampleBytes 1024 1) t
+
+private def second : Nat := 10 ^ 9
+private def hexes (xs : Array ByteArray) : Json := .arr (xs.map fun x => .str (Flock.hexOf x))
+private def line (j : Json) (op : ByteArray → P2Protocol.Op) : P2Protocol.Line :=
+  let b := (j.compress ++ "\n").toUTF8
+  ⟨b, op b⟩
+private def event (e : Session.Event) (c : Option ByteArray) (tag : String) : P2Protocol.Line := ⟨tag.toUTF8, .event e c⟩
+
+/-- An honest prover's log against the store, every pass reading the runs `runs`: in each window four passes' roots,
+the boundary, the close with the sample's coins, and every sampled receipt's opening. -/
+private def log (blocks : Nat → ByteArray) (reg : P2.Registration) (plan : Plan) : Array P2Protocol.Line := Id.run do
+  let S := P2Session.SESSION
+  let paths := (Array.range 8).map (PousVerifier.Merkle.path (leaves blocks))
+  let mut out := #[event (.start 0) (some (bytes 64 0)) "start"]
+  let mut previous := reg.digest
+  let rowSalt := bytes SALT_BYTES 3
+  for t in [0:S.windows] do
+    let mut trees := #[]
+    for i in [0:S.passes] do
+      let seed := _root_.Poub.seed ((bytes 64 t).extract 0 Codec.COIN_BYTES) i previous
+      let signs := P2.unitSigns seed reg.rows
+      let leaf := (Array.range plan.length).foldl (fun b q =>
+        let g := plan.block q
+        let unit := ((Array.range 4).map fun b => blocks (4 * g + b)).foldl (· ++ ·) ByteArray.empty
+        b ++ P2.unitReceipt seed g (P2.int32s (P2.unitSketch signs unit))) ByteArray.empty
+      let d := treeDomain seed plan
+      let root := d.root #[d.leaf 0 0 SCHEMA (_root_.Poub.hidden leaf rowSalt)]
+      out := out.push (line (Json.mkObj [("root", .str (Flock.hexOf root))]) (.root t i (t * S.windowNs + 1)))
+      trees := trees.push leaf
+      previous := root
+    let ended := (t + 1) * S.windowNs
+    out := out.push (event (.boundary ended) (if t + 1 < S.windows then some (bytes 64 (t + 1)) else none) s!"boundary {t}")
+    let coin := coins t
+    out := out.push (event (.close t (ended + 2 * second)) (some coin) s!"close {t}")
+    let ds := (receiptSample S.samples coin (Array.replicate S.passes plan.length)).getD #[]
+    let opening := fun ((i, q) : Nat × Nat) =>
+      let js := (Array.range 4).map (4 * plan.block q + ·)
+      Json.mkObj [("pass", toJson i), ("position", toJson q), ("blocks", hexes (js.map blocks)),
+        ("paths", .arr (js.map fun j => hexes paths[j]!)), ("leaf", .str (Flock.hexOf trees[i]!)),
+        ("leaf_salt", .str (Flock.hexOf rowSalt)), ("receipt_path", .arr #[])]
+    out := out.push (line (Json.mkObj [("openings", .arr (ds.map opening))]) (.openings t))
+  return out
+
+/-- A close signed at the deployed LMS parameters, and its public key: the signature of the tree's first one-time key,
+the tree's other nodes zeros and its root what the signature then climbs to, so `2^20` leaves needn't be made. -/
+private def signed (session record : ByteArray) : Except String (ByteArray × ByteArray) := do
+  let I := bytes 16 5
+  let k : Lms.PrivateKey := ⟨Lms.deployed, I, bytes 64 7, Array.replicate (2 ^ 20 + 2) (zeros 64)⟩
+  let m ← MemoryAttester.memoryAttesterMessage I session record
+  let sig ← Lms.signAt k 0 m
+  pure (I ++ (← Lms.rootOf Lms.deployed I m sig), sig.encode)
+
+/-- The honest case whose passes read `runs`, over `store`. -/
+private def case (runs : Array (Int × Int)) :
+    Except String (P2Protocol.Params × P2Protocol.Commitment × P2Protocol.Evidence) := do
+  let held := (Array.range 8).map (storeOf (fun _ => .empty) store)
+  let blocks := fun j => held[j]!
+  let reg := registration blocks
+  let some plan := Plan.make? runs reg.units | throw "no plan"
+  let c : P2Protocol.Commitment := ⟨⟨reg, plan⟩, .empty⟩
+  let S := P2Session.SESSION
+  let request := Json.mkObj [("node", .str (Flock.hexOf reg.node)), ("deadline_ns", toJson S.deadlineNs),
+    ("passes", toJson S.passes), ("samples", toJson S.samples), ("window_ns", toJson S.windowNs),
+    ("windows", toJson S.windows)]
+  let session := bytes 64 9
+  let p : P2Protocol.Params := ⟨0, request, session, reg.root, #[]⟩
+  let log := log blocks reg plan
+  let chain := P2Close.chainOf (#[P2Protocol.headOf p c] ++ log.map (·.bytes))
+  let (key, sig) ← signed session (P2Close.closeRecord log.size chain)
+  pure ({ p with trusted := #[key] }, c, ⟨log, ⟨key, log.size, chain, sig⟩⟩)
+
+/-- Whether the log holds no `StoreBreak`: no opened block has an accepted path at an index where the store has another. Each
+block and path is checked once, however many openings show it. -/
+private def unbroken (c : P2Protocol.Commitment) (e : P2Protocol.Evidence) : Bool :=
+  let held := (Array.range 8).map (storeOf (fun _ => .empty) store)
+  let shown := e.log.flatMap fun l => match l.op with
+    | .openings _ line => (((P2Session.messageOf line "openings").map P2Session.openingsOf).getD #[]).flatMap fun o =>
+      (Array.range 4).map fun b => (o.blocks[b]!, o.paths[b]!)
+    | _ => #[]
+  let distinct := shown.foldl (fun xs x => if xs.contains x then xs else xs.push x) #[]
+  distinct.all fun (block, path) => (Array.range 8).all fun j => block == held[j]! || !c.held.reg.checkPath j block path
+
+/-- What `verify` publishes of the case, in bytes read, if it accepts. -/
+private def credited (runs : Array (Int × Int)) : Except String Nat := do
+  let (p, c, e) ← case runs
+  if !unbroken c e then throw "a break of the store's root"
+  match verify p c e with
+  | .accept out _ => pure out.qBytes
+  | .reject why => throw why
+  | .undecided why => throw why
+
+/-! The check accepts an honest run by evaluation: 24 receipts, every one sampled. Its plan is one of the store's two
+units, so an accept is no claim of coverage. -/
+#guard (credited #[(0, 1)]).toOption == some (24 * P2.UNIT_BYTES)
+
+end Honest
+
+end Verity.Constructions.PoUB

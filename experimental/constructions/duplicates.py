@@ -29,11 +29,15 @@ DEPLOYED = {
     "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
     "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
-    "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
-    "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
+    "Verity.Constructions.PoUB.get!_modify": HEAVY + "Flock's proofs",
+    "Verity.Constructions.PearlPlus.Refines.locate": HEAVY + "Flock's recursion",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
+    "FlockArgument.setupHidden_regionBytes": "`Witness/Instance.lean` loads within about 270 files of Linux's default "
+        "limit on a process's mappings, and the deployed file and its imports are over 400 more",
+    "FlockArgument.Witness.Copy16.sampleH": "a reader of the instance's statement reads its sample there; the deployed one "
+        "is part of another instance's record",
 }
 # The near copies that stay, by name, and why. A row that matches no family fails, and so does a family with no row.
 PINNED = "the statements are read by name, each with its own premises, and one is proved from the other"
@@ -42,17 +46,18 @@ LISTS = "two lists of names, a type each"
 SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
 OPEN = "one lemma can give both: open"
 NEAR = {
+    "FlockArgument.Witness.Rows.hm_rows FlockArgument.Witness.Rows.sha_rows":
+        "the verifier's two nets, each at its own layout's facts: `holds_by` is the argument they share",
+    "FlockArgument.Masked.matrices_ctx FlockArgument.matrices_of": OPEN,
     "FlockArgument.sound_of_setting_play FlockArgument.sound_of_setting_play_25": PINNED,
-    "FlockArgument.Masked.shvzk_of_masked_fitted_key_play FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
-    "FlockArgument.Masked.srcZk_hiSalt FlockArgument.Masked.srcZk_y1": OPEN,
-    "FlockArgument.Masked.lanePads_readZ FlockArgument.Masked.lanes_cellZ": OPEN,
-    "FlockArgument.exactLincheckRoundsZK FlockArgument.exactResidualRoundsZK": OPEN,
-    "Verity.Constructions.Poub.InGraph.credited_graph Verity.Constructions.Poub.InGraph.sampling_graph":
+    "FlockArgument.Masked.sound_of_masked_setting_numbered FlockArgument.Masked.sound_of_masked_setting_play "
+    "FlockArgument.Masked.sound_of_masked_setting_play_25": PINNED,
+    "Verity.Constructions.PoUB.InGraph.credited_graph Verity.Constructions.PoUB.InGraph.sampling_graph":
         "two bounds at one run, each under the premises of that run",
     "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval": GRAPHS,
     "FlockArgument.knowledge_sound_of_setting_numbered FlockArgument.knowledge_sound_of_setting_play "
     "FlockArgument.sound_of_setting_numbered": PINNED,
-    "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
+    "Verity.Constructions.PoUB.Library.relayed_credited_point Verity.Constructions.PoUB.Library.relayed_point": PINNED,
     "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
     "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
     "Verity.Constructions.Network.Entry Verity.Flock.Argument.Registered": "two structures of unrelated fields",
@@ -79,10 +84,10 @@ RESTATED = {
     "Verity.Flock.Argument.Prover.shifted": MATHLIB,
     "Verity.Rows.lengthHM": "the programs that read a row are built without the proofs",
     "Verity.Constructions.Network.esc_len": OTHERS + "`esc`",
-    "Verity.Constructions.Poub.field_size": OTHERS + "`field`",
-    "Verity.Constructions.Poub.domain_size": SHORT,
-    "Verity.Constructions.Pouw.lookup_append_some": SHORT,
-    "Verity.Constructions.Pouw.toOption_eq_some": SHORT,
+    "Verity.Constructions.PoUB.field_size": OTHERS + "`field`",
+    "Verity.Constructions.PoUB.domain_size": SHORT,
+    "Verity.Constructions.PearlPlus.lookup_append_some": SHORT,
+    "Verity.Constructions.PearlPlus.toOption_eq_some": SHORT,
     "FlockArgument.Direct.map_bang": HEAVY + "masked Flock's completeness, eight hundred modules",
     "FlockArgument.mapM_some": HEAVY + "Flock's recursion",
     "FlockArgument.Spot.bind_ok": SHORT,
@@ -189,7 +194,7 @@ def read(deployed):
     places += [("Core", files(ROOT / "evidence" / area)) for area in ("legacy", "Examples", "Proofs")]
     places += [(library, files(HERE / library)) for library in libraries]
     places += [("evidence", files(ROOT / "evidence", ("legacy", "Examples", "Proofs")))]
-    places += [("proofs", files(PROOFS / area)) for area in ("Constructions", "Flock/Argument")]
+    places += [("proofs", files(PROOFS / "Constructions"))]
     if deployed:
         ours = {p for place, paths in places if place == "proofs" for p in paths}
         places += [("deployed", [p for p in files(PROOFS.parent) if p not in ours])]
