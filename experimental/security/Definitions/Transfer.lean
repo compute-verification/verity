@@ -2,16 +2,18 @@ import security.Definitions.Communication
 import security.Definitions.Task
 import security.Definitions.Correspondence
 
-/-! Three properties of the checked functions and an optional hypothesis
-for one transfer proof. W includes the task input and any challenge that changes
-the computation. H is the verifier's extra randomness. Z is the portion
-seen by the circuit, including the answers to ideal queries. -/
+/-! The fixed-circuit proofs use these particular hypotheses to bound
+`Task.Joint` by reproducing the prover's private answer. -/
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity
 variable {W H Z I J A D : Type} {C : CircuitDescription BitOp}
 
-/-! ## 1. Correctness across inputs -/
+/-! ## What does acceptance establish about the actual circuit?
+
+Here we require exact wire agreement. W includes the task input and any
+challenge that changes the computation. H is the verifier's extra randomness.
+Z is the portion seen by the circuit, including answers to ideal queries. -/
 
 /-- The visible tape has the same law at every input. -/
 abbrev IndependentView (hs : List H) (view : W → H → Z) : Prop :=
@@ -36,7 +38,7 @@ structure Correspondence (ws : List W) (hs : List H)
   independent : IndependentView hs view
   error : AcceptedOutside ws hs accept view E err scale
 
-/-! ## 2. Computational hardness -/
+/-! ## How much computation does the check force? -/
 
 /-- Ordinary distributional gate lower bound. No mention of the
 prover, its private task, or the ability to remove any of its gates. -/
@@ -45,7 +47,7 @@ def ComputationalHardness (ws : List W) (X : W → I → Bool) (T : W → J → 
   ∀ (E : W → Prop) a, (X ⟶[BitOp.eval,E,a] T) → a < L →
     den * hits ws E ≤ num * ws.length
 
-/-! ## 3. Informational simplicity -/
+/-! ## How little communication suffices to generate the values used in the proof? -/
 
 /-- Generate both the original ports and T, preserving the task input.
 For each seed one static implementation works across the entire population.

@@ -289,21 +289,34 @@ Fix the distribution of the task input $x$, a success criterion $Q(x,y)$ and a c
 
 Lean uses finite lists with multiplicity and cross-multiplied integer bounds. Interpret these as probabilities for nonempty experiments and positive denominators. To bound success including runs the verifier refuses, [add the refusal rate](Proofs/Training/Joint.lean). A joint bound alone permits successful learning on every refusal.
 
-#### Three properties of the checked work
+#### What must the transfer argument show?
 
-Start with one circuit. Let $w$ contain $x$ and the challenges that affect the work. Let $X(w)$ be the available input bits and $T(w)$ the vector the check requires. $T$ is a function. Its coordinates may share inputs and intermediate results.
+The goal is `Task.Joint`. There are several ways to bound the same event.
 
-1. **Correctness across inputs** (`Correspondence`). Except on accepted draws of total probability at most $\varepsilon$, the actual circuit supplies $T(w)$. More precisely, for each visible verifier tape $z$ there is a set $E_z$ of draws and one choice of wire per coordinate that works throughout $E_z$. The tape must have the same distribution at every $w$. A correct declaration alone gives no such [wire agreement](Definitions/Correspondence.lean).
-2. **Computational hardness** (`ComputationalHardness`). Any circuit computing the entire vector from $X$ on a set of probability greater than $\alpha$ needs at least $L$ gates. This counts shared work once. The cost of a particular implementation gives an upper bound.
-3. **Informational simplicity** (`InformationalSimplicity`). Starting with the specified inputs for $x$, generate $X(w)$ and $T(w)$ together within the comparison budget. Each independent seed selects one implementation for all $x$. The generation must preserve $x$ and the distribution of $w$, including correlations between inputs and challenges. A deterministic construction uses one seed. The [salted example](Proofs/Examples/Transfer/Salted.lean) uses a change of variables to generate the original challenges from independent masks.
+- **Compare success rates.** Find a strategy within budget whose success on $Q$ is at least the prover's joint success minus $\varepsilon$. [`Task.of_comparison`](Proofs/Task.lean) gives a bound of $\delta+\varepsilon$. The two strategies can give different answers and succeed on different inputs.
+- **Use an enforced set.** Bound the probability of acceptance outside the set and the probability of solving $Q$ inside it. [`Task.of_enforcement`](Proofs/Task.lean) adds these probabilities, both measured over the original draws.
+- **Reproduce the private answer.** Construct a strategy within budget that recovers $y$ on a specified set of draws. Bound the probability of acceptance outside that set separately. This is the approach developed below.
 
-**The remaining step is specific to the transfer proof.** On each sufficiently large $E_z$, show that a comparison strategy can reproduce the prover's private answer there. The strategy receives no indication of membership in $E_z$. It may produce any answer elsewhere. [`on_matches` and `Correspondence.joint`](Proofs/Transfer/Bound.lean) then give
+#### Three questions about the checked work
+
+Different proofs can use different notions of correctness, hardness and simplicity. Consider one fixed-circuit argument. Write $w$ for the task input $x$ together with the challenges that affect the work, $X(w)$ for the available input bits and $T(w)$ for the vector required by the check.
+
+1. **Correctness.** What does acceptance establish about the actual computation, and with what error?
+   `Correspondence` requires [exact wire agreement](Definitions/Correspondence.lean). For each visible verifier tape $z$, choose a set $E_z$ of inputs and one wire per coordinate of $T$. Those wires must carry $T(w)$ for every $w\in E_z$. The tape has the same distribution at every $w$, and $\Pr[\langle P,V\rangle=1 \land w\notin E_z]\le\varepsilon$. A correct declaration alone gives no such agreement.
+2. **Computational hardness.** How much computation does satisfying that condition require?
+   `ComputationalHardness` says any circuit computing the entire vector $T$ from $X$ on a set of probability greater than $\alpha$ needs at least $L$ gates. This counts shared work once.
+3. **Informational simplicity.** How little communication suffices to perform the checked work within a given compute budget?
+   `InformationalSimplicity` requires a strategy that generates $X(w)$ together with $T(w)$ or other specified values within the comparison budget. Each independent seed selects one implementation for all $x$. Generation must preserve $x$ and the distribution of $w$, including correlations between inputs and challenges. A deterministic construction uses one seed. The [salted example](Proofs/Examples/Transfer/Salted.lean) uses independent masks to generate the original challenges.
+
+**The gap.** Even if $T$ takes every available gate and admits a low-communication implementation, the prover's implementation may also produce a useful private answer. Why can a low-communication strategy recover that answer?
+
+For this proof, on each $E_z$ of probability greater than $\alpha$, show how to reproduce $y$ within budget for each seed. The strategy receives no indication of membership in $E_z$. It may produce any answer elsewhere. [`on_matches` and `Correspondence.joint`](Proofs/Transfer/Bound.lean) then give
 
 $$
 \Pr[\langle P,V\rangle=1 \land Q(x,y)] \le \varepsilon + \max(\alpha,\delta).
 $$
 
-For each tape, either $E_z$ has probability at most $\alpha$, or task hardness bounds success on it by $\delta$. Average over tapes and add the correspondence error once. [Other proofs](Proofs/Task.lean) can compare success rates directly or bound task success inside an enforced set.
+For each tape, either $E_z$ has probability at most $\alpha$, or task hardness bounds the probability of both membership in $E_z$ and success on $Q$ by $\delta$. Average over tapes and add the correspondence error once.
 
 #### How to reproduce the private answer
 
@@ -315,7 +328,7 @@ Use the [static circuit model](Definitions/Communication.lean) for the following
 
 The [fixed-program argument below](#from-forced-work-to-an-input-bound) reaches the same `Task.Joint` conclusion using framed inputs and deliveries. [`hard_iff_profile`](Proofs/Transfer/Profile.lean) proves that bounding every success count attainable by the [calibration evaluator](Proofs/InputComplexity/Search.lean) is exactly `Task.Hard` for its strategies. Applying this to the static circuit class requires `hard_of_profile`’s additional hypothesis. Each circuit strategy must have a representation using that program $F$ at the stated budgets.
 
-**Adding a construction.** Specify $X$, $T$ and the private readout. Prove the three properties for the same experiment. Choose the transfer proof whose additional hypotheses you can justify. If a construction gives a direct success bound, prove `Task.Joint` directly. Keep assumptions about the private task separate from the construction.
+**Adding a construction.** Specify the experiment and private readout. Choose a proof of `Task.Joint` and state exactly which claims it needs. For example, a sampling theorem may bound the harm from incorrect positions. To use that bound, derive the wire agreement needed above or give a transfer proof that tolerates those errors.
 
 #### Examples and limits
 

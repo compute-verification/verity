@@ -14,7 +14,8 @@ Import `security.Definitions.Transfer` for the statements alone.
 This module collects the proofs without picking a task or a construction.
 
 * `Verity.Task.Joint` bounds acceptance and private success on the same draw.
-  `Verity.Task.Hard` supplies a bound for the comparison strategies.
+* `Verity.Task.of_comparison` compares success counts using `Verity.Task.Hard`.
+  `Verity.Task.of_enforcement` bounds private success inside an enforced set.
 * `Verity.Transfer.Correspondence.joint` and `Verity.Transfer.on_matches`
   reduce the fixed-circuit argument to reproducing the private answer.
 * `Verity.Transfer.by_limited_reuse`, `Verity.Transfer.Parents.by_exact_replay`
