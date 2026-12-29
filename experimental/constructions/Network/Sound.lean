@@ -42,7 +42,7 @@ def deliveries (attester prover v : Party) (report decl coins ans : Message) (i 
 
 /-- **An accepted run is the check accepting the run's own three messages**, against any prover that
     is not the verifier: the answers of `a.prover` are any table. ONE execution, no assumption. -/
-theorem accepted_run {K : Wire S} {p : Params S} {attester prover v : Party} {seen : I attester X}
+theorem accepted_run {K : Reader S} {p : Params S} {attester prover v : Party} {seen : I attester X}
     {observe : X → Message} {work : I prover Y} {declare : Y → Message → Option Message}
     {coin : I v Message × Nat} {answer : Y → List Message → Option Message} {a : Execution.Answers I}
     (hv : v ≠ a.prover) {h : Log} {out : Unit → Option Message}
@@ -80,13 +80,13 @@ theorem accepted_run {K : Wire S} {p : Params S} {attester prover v : Party} {se
   · simp +decide [deliveries, List.ofFn_succ, Vector.get, Action.source, Action.reply, Action.challenge,
       Action.ofFn, Action.test]
   · cases hr : K.report report <;> cases hd : K.declaration decl <;> cases hx : K.answers ans <;>
-      simp [verdict, hr, hd, hx] at h4
+      simp [test, hr, hd, hx] at h4
     exact ⟨_, _, _, rfl, rfl, rfl, h4⟩
 
 /-- **Any prover.** A prover is any function from what it has been delivered to its next message,
     playing any party but the verifier, the attester included. If its run is accepted, the run is
     the five deliveries in order and the check accepts its report, declaration and answers. -/
-theorem accepted_strategy {K : Wire S} {p : Params S} {attester prover v : Party} {seen : I attester X}
+theorem accepted {K : Reader S} {p : Params S} {attester prover v : Party} {seen : I attester X}
     {observe : X → Message} {work : I prover Y} {declare : Y → Message → Option Message}
     {coin : I v Message × Nat} {answer : Y → List Message → Option Message} (σ : Strategy) {q : Party}
     (hv : v ≠ q) (input : Nat → Provider I Id)
@@ -118,7 +118,7 @@ def Issue.digest (schedule : S.Word) : Issue S → S.Word
   | .record _ digest => digest
 
 /-- The attester's device: the transcript of what it signed under each key, and the rows it saw at each stamp. -/
-structure Device (S : Scheme) where
+structure Attester (S : Scheme) where
   issued : S.Key → List (Issue S)
   seen : Stamp S.Word → List (List Bool)
 
@@ -140,7 +140,7 @@ inductive Break (S : Scheme) where
 
 /-- The test that the data is a break: the signature verifies and its digest is not in the device's
     transcript; the transcript has the record; the two heads differ and have one digest. -/
-def Break.holds (D : Device S) (p : Params S) : Break S → Bool
+def Break.holds (D : Attester S) (p : Params S) : Break S → Bool
   | .forged key st digest sig => S.verify key st digest sig && !(D.issued key).any (·.over p.schedule st digest)
   | .crossed key st wiring root => (D.issued key).any fun
     | .record st' digest => st' == st && digest == S.head st p.schedule wiring root
@@ -150,7 +150,7 @@ def Break.holds (D : Device S) (p : Params S) : Break S → Bool
 /-- **The break of these rows of the report**, computed from them and the device's transcript: none where
     the device signed rows with their wiring and root; else what it signed on their head, beside them; else
     their own signature. -/
-def Device.broken (D : Device S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Option (Break S) :=
+def Attester.broken (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Option (Break S) :=
   let st := e.stamp d w
   let digest := S.head st p.schedule ρ.wiring ρ.root
   if (D.issued e.key).any (·.commits st ρ) then none else
@@ -160,21 +160,21 @@ def Device.broken (D : Device S) (p : Params S) (e : Entry S) (w : Nat) (d : End
   | some (.rows _ wiring rows) => some (.collided st wiring (S.commit rows) ρ.wiring ρ.root)
 
 /-- These rows of the report give a break, and it holds. -/
-def Device.Broken (D : Device S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Prop :=
+def Attester.Broken (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (d : End) (ρ : Rows S) : Prop :=
   ∃ b, D.broken p e w d ρ = some b ∧ b.holds D p = true
 
 /-- The attester signed rows of this direction and window whose commitment is the root the
     registration names under that window's domain. -/
-def Attested (D : Device S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Reg) (d : End) (ρ : Rows S) : Prop :=
+def Attested (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Reg) (d : End) (ρ : Rows S) : Prop :=
   ∃ rows, .rows (e.stamp d w) ρ.wiring rows ∈ D.issued e.key ∧ S.commit rows = ρ.root ∧
     S.names reg ρ.root (S.domain (e.stamp d w) p.schedule) = true
 
 /-- **The rows clause is the attester's signature of rows the registration names**, or the break these
     rows give. -/
-theorem held_attested (D : Device S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
+theorem held_attested (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
     (ok : held p e w reg d ρ = true) : D.Broken p e w d ρ ∨ Attested D p e w reg d ρ := by
   simp only [held, Bool.and_eq_true] at ok
-  unfold Device.Broken Device.broken
+  unfold Attester.Broken Attester.broken
   by_cases signed : (D.issued e.key).any (·.commits (e.stamp d w) ρ) = true
   · obtain ⟨x, mem, is⟩ := List.any_eq_true.mp signed
     cases x with
@@ -228,7 +228,7 @@ theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : 
     window picks an entry, the report has rows for ingress and for egress, and for each the attester
     signed, under that entry's key and session and that window, rows whose commitment the registration
     names under the window's domain; or the report's rows give a break. ONE execution; error 0. -/
-theorem attested (D : Device S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {a : Answers S}
+theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (Phase S)} {a : Answers S}
     (ok : accepts p d r a = true) {i : Nat} {reg : S.Reg} (at_ : d.windows[i]? = some reg) :
     ∃ e x ri ro, entryAt p (p.first + i) = some e ∧ r[i]? = some x ∧ x.rows = [ri, ro] ∧
       (D.Broken p e (p.first + i) .ingress ri ∨ Attested D p e (p.first + i) reg .ingress ri) ∧

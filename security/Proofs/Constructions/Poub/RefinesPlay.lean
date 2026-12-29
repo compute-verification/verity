@@ -12,11 +12,11 @@ set_option autoImplicit false
 
 namespace Verity.Constructions.Poub.Library
 
-open _root_.Constructions _root_.Constructions.PoUB Rounds Rounds.Execution
+open _root_.Constructions _root_.Constructions.Common _root_.Constructions.PoUB Rounds Rounds.Execution
 
 /-- A program as a strategy of the library's graph: the next message's words from the words of the messages so far. -/
 def playing (S : Scheme) (f : List (List ℕ) → Option (List ℕ)) : Strategy :=
-  fun d => d.getLast?.bind fun xs => (f (decs S xs.tail)).map (enc (widthAt S xs.tail.length))
+  fun d => d.getLast?.bind fun xs => (f (decs (widthAt S) xs.tail)).map (enc (widthAt S xs.tail.length))
 
 theorem enc_length (w : ℕ) (ws : List ℕ) : (enc w ws).length = ws.length * w := by
   induction ws with
@@ -43,7 +43,7 @@ theorem dec_enc {w : ℕ} (pos : 0 < w) (ws : List ℕ) (fit : ∀ x ∈ ws, x <
       obtain ⟨b, m, hm⟩ := List.exists_cons_of_ne_nil ne
       rw [hm]
       simp only [decN]
-      rw [← hm, List.take_left' hw, List.drop_left' hw, unword_word w x (fit x (by simp)),
+      rw [← hm, List.take_left' hw, List.drop_left' hw, unword_word (fit x (by simp)),
         ih f (by simpa using le) fun y hy => fit y (by simp [hy])]
   exact key ws _ (by rw [enc_length]; exact Nat.le_mul_of_pos_right _ pos) fit
 
@@ -58,7 +58,7 @@ theorem mapM_none {β : Type} : ∀ xs : List (Option β), none ∈ xs → xs.ma
 
 section
 
-variable (S : Scheme) (D : PoUB.Session) (f : List (List ℕ) → Option (List ℕ)) (ω : ℕ → ℕ) (E : ℕ → Option (List ℕ))
+variable (S : Scheme) (D : PoUB.Params) (f : List (List ℕ) → Option (List ℕ)) (ω : ℕ → ℕ) (E : ℕ → Option (List ℕ))
 
 /-- The words of the first `m` messages the table `E` gives. -/
 def firsts (m : ℕ) : List (List ℕ) := (List.range m).map fun i => (E i).getD []
@@ -77,7 +77,7 @@ variable {S D f ω E}
 theorem firsts_length (m : ℕ) : (firsts E m).length = m := by simp [firsts]
 
 theorem decs_firsts (h : Tells S D f ω E) {m : ℕ} (le : m ≤ 4 * D.windows + 2) :
-    decs S ((List.range m).map fun i => enc (widthAt S i) ((E i).getD [])) = firsts E m := by
+    decs (widthAt S) ((List.range m).map fun i => enc (widthAt S i) ((E i).getD [])) = firsts E m := by
   unfold decs firsts
   refine List.ext_getElem (by simp) fun i h1 h2 => ?_
   have hi : i < m := by simpa using h2
@@ -118,7 +118,7 @@ theorem said_program (h : Tells S D f ω E) : ∀ m ≤ 4 * D.windows + 2,
     have ih := said_program h m (by omega)
     have kind : (kinds D.windows)[m]? = some (kindAt D.windows m) := by
       unfold kinds; rw [List.getElem?_map, List.getElem?_range (by omega)]; rfl
-    have step : logAt S D (playing S f) ω (m + 1) = turn (playing S f) "prover" (coins ω) (logAt S D (playing S f) ω m)
+    have step : logAt S D (playing S f) ω (m + 1) = turn (playing S f) "prover" (coins ω) [] (logAt S D (playing S f) ω m)
         (Kind.action S "prover" "attester" (kindAt D.windows m)) := by
       unfold logAt moves; rw [List.take_add_one, kind]; simp
     have len := length_logAt S D (playing S f) ω m
@@ -199,32 +199,19 @@ theorem words_program (h : Tells S D f ω E) {i : ℕ} (lt : i < 4 * D.windows +
     exact dec_enc (h.pos i) _ (h.fit i lt ws he)
   · simp [dec, decN]
 
-open private play_chain from constructions.PoUB.Run in
 /-- **Words the check accepts are an accepted run**: where no message aborts and `accepts` holds of the table's words,
 the verdict of the run against the program is yes. ONE execution. -/
 theorem verdict_program (h : Tells S D f ω E) (all : ∀ j < 4 * D.windows + 2, (E j).isSome)
     (ok : accepts S D (firsts E (4 * D.windows + 2)) = true) : verdict S D (playing S f) ω = some [true] := by
-  unfold verdict graph
-  generalize acts : moves S "prover" "attester" (kinds D.windows) = as
-  rw [(play_chain (playing S f) "prover" (coins ω) (as ++ [(fun _ => .test "verifier" fun xs =>
-    accepts S D (decs S xs.tail) : ∀ n, Action Ask n)]) 0 [] (fun _ => some []) rfl (by simp [said])).2]
-  rw [List.foldl_append, List.foldl_cons, List.foldl_nil, said_turn]
   have klen : (kinds D.windows).length = 4 * D.windows + 2 := by simp [kinds]
-  have alen : as.length = 4 * D.windows + 2 := by rw [← acts]; simp [moves, klen]
-  have hl : as.foldl (turn (playing S f) "prover" (coins ω)) [] = logAt S D (playing S f) ω (4 * D.windows + 2) := by
-    unfold logAt; rw [← klen, List.take_length, acts]
-  rw [hl]
-  have sd := said_program h _ le_rfl
   have args := args_program (S := S) (E := E) (4 * D.windows + 2)
-  rw [← sd, ite_eq_left all] at args
-  have slen : (said (logAt S D (playing S f) ω (4 * D.windows + 2))).length = 4 * D.windows + 2 := by rw [sd]; simp
-  simp only [List.length_nil, Nat.zero_add, List.length_append, List.length_singleton, alen, List.getElem?_cons_succ]
-  rw [List.getElem?_append_right (by rw [slen]), slen, Nat.sub_self]
-  simp only [List.getElem?_cons_zero, Option.join_some, reply]
-  rw [args]
-  have dc := decs_firsts h (m := 4 * D.windows + 2) le_rfl
-  simp [StateT.run, record_fst, Action.test, Action.respond, PrivateInput.respond, dc, ok]
-  rfl
+  rw [← said_program h _ le_rfl, ite_eq_left all] at args
+  have sent := eq_map_some args
+  rw [List.map_cons, List.cons.injEq] at sent
+  unfold logAt at sent
+  rw [← klen, List.take_length, klen] at sent
+  refine (chain_verdict (by decide) _ _ sent.2).trans ?_
+  rw [List.tail_cons, decs_firsts h le_rfl, ok]
 
 end
 

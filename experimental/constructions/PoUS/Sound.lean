@@ -1,199 +1,37 @@
 import constructions.PoUS.Honest
-import security.Proofs.Dataflow
 import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout; no
     assumption: what a law of the digest or of the commitment would exclude is returned.
 
-    First the run of a chain as its turns one after another; then the accepted run's messages, read
-    into the values `checks` accepts; then what `checks` establishes. -/
+    First each message of a chain's run as its turn's; then the accepted run's messages, read into the
+    values `accepts` accepts; then what `accepts` establishes. -/
 set_option autoImplicit false
 namespace Constructions.PoUS
-open Verity Rounds Rounds.Execution Verity.Security
+open Common Verity Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
 
-/-- The replies a log records, in order. -/
-def said (h : Log) : List (Option Message) := h.filterMap fun
-  | .turn _ _ _ y => some y
-  | .choice .. => none
-
-/-- One turn of a chain against a prover: the action reads the graph's input and every reply so far. -/
-def turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message) (h : Log)
-    (a : ∀ n, Action I n) : Log :=
-  ((σ.record p input (a (h.length + 1)) ((some d :: said h).mapM id)).run h).2
-
-/-- The reply of a turn. -/
-def reply (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message) (h : Log)
-    (a : ∀ n, Action I n) : Option Message :=
-  ((σ.record p input (a (h.length + 1)) ((some d :: said h).mapM id)).run h).1
-
-private def snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) : Fin (k+2) → Option Message :=
-  fun j => if h : j.val < k+1 then x ⟨j.val,h⟩ else y
-
-private theorem ofFn_snoc {k : Nat} (x : Fin (k+1) → Option Message) (y : Option Message) :
-    List.ofFn (snoc x y) = List.ofFn x ++ [y] := by
-  rw [List.ofFn_succ_last]
-  congr 1
-  · congr 1; funext i; simp [snoc]
-  · simp [snoc]
-
-variable (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message)
-
-theorem said_turn (h : Log) (a : ∀ n, Action I n) :
-    said (turn σ p input d h a) = said h ++ [reply σ p input d h a] := by
-  simp [turn,reply,Strategy.record,StateT.run,said,List.filterMap_append]
-
-theorem length_turn (h : Log) (a : ∀ n, Action I n) : (turn σ p input d h a).length = h.length + 1 := by
-  simp [turn,Strategy.record,StateT.run]
-
-private theorem play_chain (acts : List (∀ n, Action I n)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
-    k = h.length → List.ofFn x = some d :: said h →
-    ((σ.play p input (chain k acts) x).run h).2 = acts.foldl (turn σ p input d) h ∧
-    ((σ.play p input (chain k acts) x).run h).1 () =
-      ((some d :: said (acts.foldl (turn σ p input d) h))[h.length + acts.length]?).join := by
-  induction acts with
-  | nil =>
-    intro k h x hk inv
-    subst hk
-    refine ⟨rfl,?_⟩
-    simp only [List.foldl_nil,List.length_nil,Nat.add_zero]
-    rw [← inv]
-    show x (Fin.last _) = ((List.ofFn x)[h.length]?).join
-    rw [List.getElem?_ofFn]
-    simp [Fin.last]
-  | cons a as ih =>
-    intro k h x hk inv
-    subst hk
-    have args : (fun i => x ((Vector.ofFn id).get i)) = x := by funext i; simp [Vector.get]; rfl
-    have step : ((σ.play p input (chain h.length (a :: as)) x).run h) =
-        ((σ.play p input (chain (h.length + 1) as) (snoc x (reply σ p input d h a))).run
-            (turn σ p input d h a)) := by
-      simp only [Strategy.play,interactFlow,chain,Dataflow.step,Dataflow.foldM,Dataflow.foldM_rewire]
-      rw [show (x ∘ (Vector.ofFn id).get) = x from args]
-      have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (h.length + 1 + 1) =>
-          if c : j.val < h.length + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y := by
-        intro y; funext j
-        simp only [snoc,Function.comp]
-        split <;> rfl
-      simp only [turn,reply,inv,StateT.run_bind,env]
-      rfl
-    have next := ih (h.length + 1) (turn σ p input d h a) (snoc x (reply σ p input d h a))
-      (length_turn σ p input d h a).symm (by rw [ofFn_snoc,inv,said_turn]; rfl)
-    rw [step]
-    refine ⟨next.1,?_⟩
-    rw [next.2,length_turn]
-    simp [List.foldl_cons,Nat.add_assoc,Nat.add_comm 1]
-
-/-- The replies of a chain's turns after a log, in order. -/
-def rest : Log → List (∀ n, Action I n) → List (Option Message)
-  | _, [] => []
-  | h, a :: as => reply σ p input d h a :: rest (turn σ p input d h a) as
-
-theorem said_foldl (acts : List (∀ n, Action I n)) : ∀ h : Log,
-    said (acts.foldl (turn σ p input d) h) = said h ++ rest σ p input d h acts := by
-  induction acts with
-  | nil => intro h; simp [rest]
-  | cons a as ih => intro h; rw [List.foldl_cons,ih,said_turn,rest,List.append_assoc]; rfl
-
-theorem length_rest (acts : List (∀ n, Action I n)) : ∀ h : Log, (rest σ p input d h acts).length = acts.length := by
-  induction acts with
-  | nil => intro h; rfl
-  | cons a as ih => intro h; simp [rest,ih]
-
-/-- Turn t of a chain: its reply is the action's on the log of the turns before it, whose replies are
-    the first t. -/
-theorem rest_at (acts : List (∀ n, Action I n)) : ∀ (h : Log) (t : Nat) (lt : t < acts.length),
-    ∃ g : Log, g.length = h.length + t ∧ said g = said h ++ (rest σ p input d h acts).take t ∧
-      (rest σ p input d h acts)[t]? = some (reply σ p input d g acts[t]) := by
-  induction acts with
-  | nil => intro h t lt; cases lt
-  | cons a as ih =>
-    intro h t lt
-    cases t with
-    | zero => exact ⟨h,rfl,by simp,by simp [rest]⟩
-    | succ t =>
-      obtain ⟨g,len,sd,at_⟩ := ih (turn σ p input d h a) t (by simpa using lt)
-      refine ⟨g,by rw [len,length_turn]; omega,?_,by simpa [rest] using at_⟩
-      rw [sd,said_turn,rest,List.take_succ_cons,List.append_assoc]; rfl
-
-theorem record_fst {n : Nat} (op : Action I n) (args : Option (List Message)) (h : Log) :
-    (σ.record p input op args h).1 = args.bind fun xs =>
-      if op.party == p then σ (delivered p h ++ [xs]) else op.respond (input (nextTurn h op.party)) xs := rfl
-
-theorem rest_append (acts : List (∀ n, Action I n)) (b : ∀ n, Action I n) : ∀ h : Log,
-    rest σ p input d h (acts ++ [b]) =
-      rest σ p input d h acts ++ [reply σ p input d (acts.foldl (turn σ p input d) h) b] := by
-  induction acts with
-  | nil => intro h; rfl
-  | cons a as ih => intro h; simp [rest,ih]
-
-theorem mapM_some {α : Type} : ∀ (l : List (Option α)) (ms : List α), l.mapM id = some ms → l = ms.map some
-  | [], ms, e => by cases ms <;> simp_all
-  | none :: l, ms, e => by simp at e
-  | some x :: l, ms, e => by
-    simp only [List.mapM_cons,id,Option.pure_def,Option.bind_eq_bind,Option.bind_some] at e
-    cases r : l.mapM id with
-    | none => simp [r] at e
-    | some ys =>
-      simp only [r,Option.bind_some,Option.some.injEq] at e
-      subst e
-      rw [List.map_cons,← mapM_some l ys r]
-
-theorem mapM_map_some (ms : List Message) : (ms.map some).mapM id = some ms := by
-  induction ms with
-  | nil => rfl
-  | cons x xs ih => simp [ih]
-
-/-- **An accepted run of a chain closed by a test.** ONE execution, any prover, any inputs. Its messages
-    pass the test, and each is its turn's: the prover's reply, or the action's on the messages before. -/
-theorem chain_accepted {v : Party} (hv : v ≠ p) (acts : List (∀ n, Action I n)) (check : List Message → Bool)
-    (ok : ((σ.play p input (chain 0 (acts ++ [fun _ => .test v check])) (fun _ => some d)).run []).1 () = some [true]) :
-    ∃ ms : List Message, ms.length = acts.length ∧ check (d :: ms) = true ∧
-      ∀ (t : Nat) (a : ∀ n, Action I n), acts[t]? = some a → ∃ g : Log, g.length = t ∧
-        ms[t]? = if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
-          else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t) := by
-  have run := (play_chain σ p input d (acts ++ [fun _ => .test v check]) 0 [] (fun _ => some d) rfl (by simp [said])).2
-  rw [run,said_foldl,rest_append] at ok
-  have len := length_rest σ p input d acts []
-  have at_ : (some d :: (said [] ++ (rest σ p input d [] acts ++
-      [reply σ p input d (acts.foldl (turn σ p input d) []) fun _ => .test v check])))[
-      ([] : Log).length + (acts ++ [fun _ => Action.test (I := I) v check]).length]? =
-      some (reply σ p input d (acts.foldl (turn σ p input d) []) fun _ => .test v check) := by
-    simp only [said,List.filterMap_nil,List.nil_append,List.length_nil,Nat.zero_add,List.length_append,
-      List.length_singleton,List.getElem?_cons_succ]
-    rw [List.getElem?_append_right (by rw [len]; exact Nat.le_refl _),len,Nat.sub_self]
-    rfl
-  rw [at_] at ok
-  have sd0 : said (acts.foldl (turn σ p input d) []) = rest σ p input d [] acts := by rw [said_foldl]; rfl
-  simp only [Option.join_some,reply,StateT.run,record_fst,sd0] at ok
-  cases all : (rest σ p input d [] acts).mapM id with
-  | none => simp [all] at ok
-  | some ms =>
-    have eq := mapM_some _ _ all
-    have vp : (v == p) = false := beq_eq_false_iff_ne.mpr hv
-    simp [all,Action.test,Action.respond,PrivateInput.respond,vp] at ok
-    refine ⟨ms,by rw [← len,eq,List.length_map],?_,fun t a at_ => ?_⟩
-    · have ok' : some [check (d :: ms)] = some [true] := ok
-      simpa using ok'
-    · obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
-      obtain ⟨g,gl,sd,get⟩ := rest_at σ p input d acts [] t lt
-      simp only [List.length_nil,Nat.zero_add] at gl
-      subst gl
-      simp only [said,List.filterMap_nil,List.nil_append] at sd
-      change said g = _ at sd
-      refine ⟨g,rfl,?_⟩
-      rw [eq,List.getElem?_map] at get
-      have args : (some d :: said g).mapM id = some (d :: ms.take g.length) := by
-        rw [sd,eq,← List.map_take]
-        exact mapM_map_some (d :: ms.take g.length)
-      cases m : ms[g.length]? with
-      | none => rw [m] at get; cases get
-      | some x =>
-        rw [m] at get
-        simp only [Option.map_some,Option.some.injEq] at get
-        rw [get,reply,StateT.run,record_fst,args]
-        rfl
+/-- Each message of a chain's run is its turn's: the prover's reply to all it was delivered, or the
+    action's on the messages before. ONE execution, any prover, any inputs. -/
+theorem message_at (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message) {as : List (∀ n, Action I n)}
+    {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Action I n)
+    (at_ : as[t]? = some a) : ∃ g : Log, g.length = t ∧
+      ms[t]? = if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
+        else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t) := by
+  obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
+  have get := said_at σ p input d as lt
+  have before := said_take σ p input d as t
+  have len := length_turns σ p input d (as.take t) []
+  rw [List.length_nil,Nat.zero_add,List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at len
+  generalize (as.take t).foldl (turn σ p input d) [] = g at get before len
+  have args : (some d :: said g).mapM id = some (d :: ms.take t) := by
+    rw [← before,all,← List.map_take]; exact mapM_map_some (d :: ms.take t)
+  rw [all,List.getElem?_map,reply,StateT.run,record_fst,args,len] at get
+  refine ⟨g,len,?_⟩
+  cases m : ms[t]? with
+  | none => rw [m] at get; cases get
+  | some x => rw [m] at get; exact Option.some.inj get
 
 /-! The run of the protocol. -/
 
@@ -215,41 +53,34 @@ theorem triple_at {α : Type 1} (x y z : α) : ∀ (k j : Nat), j < k →
 theorem dec_bit (w : Nat) (b : Bool) (h : dec w [b] = [1]) : b = true := by
   cases w <;> cases b <;> simp [dec,decN,unword] at h ⊢
 
-theorem exists_list {α : Type} (P : Nat → α → Prop) : ∀ k : Nat, (∀ j, j < k → ∃ x, P j x) →
-    ∃ l : List α, l.length = k ∧ ∀ j (lt : j < l.length), P j l[j]
-  | 0, _ => ⟨[],rfl,fun _ lt => absurd lt (Nat.not_lt_zero _)⟩
-  | k+1, h => by
-    obtain ⟨l,len,all⟩ := exists_list P k fun j lt => h j (Nat.lt_succ_of_lt lt)
-    obtain ⟨x,px⟩ := h k (Nat.lt_succ_self k)
-    refine ⟨l ++ [x],by simp [len],fun j lt => ?_⟩
-    by_cases c : j < l.length
-    · rw [List.getElem_append_left c]; exact all j c
-    · have : j = l.length := by simp at lt; omega
-      subst this
-      simpa [len] using px
+theorem exists_list {α : Type} (P : Nat → α → Prop) (k : Nat) (h : ∀ j, j < k → ∃ x, P j x) :
+    ∃ l : List α, l.length = k ∧ ∀ j (lt : j < l.length), P j l[j] :=
+  ⟨List.ofFn fun j : Fin k => (h j j.isLt).choose,List.length_ofFn,fun j lt => by
+    rw [List.getElem_ofFn]; exact (h j (by simpa using lt)).choose_spec⟩
 
 /-- **An accepted run.** ONE execution, any prover, any inputs of the attester; no assumption. The
-    prover's first message is a salt and a memory, which `checks` accepts with the run's probes; each
+    prover's first message is a salt and a memory, which `accepts` accepts with the run's probes; each
     address and clock reading is the attester's input, and each address is sent before its reply. -/
 theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
-    (ok : ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some d)).run []).1 () =
-      some [true]) :
+    (ok : outcome σ "prover" input d (graph S "prover" "attester" "verifier") = some [true]) :
     ∃ (c salt : Nat) (M : List Nat) (ps : List (Probe Nat)) (ms : List Message) (setup : Message),
-      dec S.width d = [c] ∧ σ [[d]] = some setup ∧ dec S.width setup = salt :: M ∧ checks S c salt M ps = true ∧
+      dec S.width d = [c] ∧ σ [[d]] = some setup ∧ dec S.width setup = salt :: M ∧ accepts S c salt M ps = true ∧
       ∀ j (lt : j < ps.length),
         (∃ i bits, input i (.address "attester") = some bits ∧ ms[2+3*j]? = some bits ∧
           dec S.width bits = [ps[j].address]) ∧
         (∃ i, input i (.clock "attester") = some ps[j].clock) ∧
         ∃ seen r, σ (seen ++ [d :: ms.take (3+3*j)]) = some r ∧ dec S.width r = [ps[j].reply] := by
-  obtain ⟨ms,len,chk,each⟩ := chain_accepted σ "prover" input d (v := "verifier") (by decide)
-    (turns S "prover" "attester" "verifier") (fun xs => verdict S (xs.map (dec S.width))) ok
+  obtain ⟨ms,all,chk⟩ := chain_accepted (v := "verifier") (by decide)
+    (turns S "prover" "attester" "verifier") (fun xs => allTimely S (xs.map (dec S.width))) ok
+  have each := message_at σ "prover" input d all
+  have len := length_said_turns σ "prover" input d (turns S "prover" "attester" "verifier")
+  rw [all,List.length_map] at len
   have tlen : (turns S "prover" "attester" "verifier").length = 2 + 3 * S.probes := by
     simp [turns,List.length_flatten,Nat.mul_comm]; omega
   rw [tlen] at len
   -- the setup and its check
   obtain ⟨g0,l0,m0⟩ := each 0 (proverTurn S "prover") (by simp [turns])
-  have g0nil : g0 = [] := List.length_eq_zero_iff.mp l0
-  subst g0nil
+  obtain rfl := List.length_eq_zero_iff.mp l0
   simp only [proverTurn,BEq.rfl,ite_true,delivered,List.filterMap_nil,List.nil_append,List.take_zero] at m0
   obtain ⟨g1,-,m1⟩ := each 1 (admitTurn S "verifier") (by simp [turns])
   have ne : ("verifier" == "prover") = false := by decide
@@ -272,7 +103,7 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
   case isFalse => cases adm
   rename_i setup
   -- the verdict
-  simp only [verdict,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at chk
+  simp only [allTimely,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at chk
   have probe : ∀ j, j < S.probes → ∃ q : Probe Nat, probeOk S (M.map S.digest) q.address q.reply q.clock = true ∧
       (∃ i bits, input i (.address "attester") = some bits ∧ ms[2+3*j]? = some bits ∧
         dec S.width bits = [q.address]) ∧
@@ -339,7 +170,7 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
         exact ⟨⟨a,r,y⟩,tm,⟨_,bits,ad,ma2 ▸ ea,ma2 ▸ e2⟩,⟨_,cl⟩,_,_,(er ▸ mr).symm,e3⟩
   obtain ⟨ps,plen,pall⟩ := exists_list _ S.probes probe
   refine ⟨c,salt,M,ps,ms,ms[0],dc,(m0' ▸ m0).symm,sm,?_,fun j lt => (pall j lt).2⟩
-  simp only [checks,Bool.and_eq_true,beq_iff_eq,List.all_eq_true]
+  simp only [accepts,Bool.and_eq_true,beq_iff_eq,List.all_eq_true]
   refine ⟨⟨setup,plen⟩,fun q mem => ?_⟩
   obtain ⟨j,lt,rfl⟩ := List.getElem_of_mem mem
   exact (pall j lt).1
@@ -349,12 +180,12 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
 /-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
     declaration opens to; each reply came within the limit and is the memory's word at its address, or
     a collision of the digest is returned. -/
-theorem checks_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
-    (ok : checks S c salt M ps = true) :
+theorem accepts_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
+    (ok : accepts S c salt M ps = true) :
     M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.opens c W = true) ∧
     ∀ q ∈ ps, q.clock.1 ≤ q.clock.2 ∧ q.clock.2 ≤ q.clock.1 + S.limit ∧
       ∃ x, M[q.address]? = some x ∧ (x = q.reply ∨ (x ≠ q.reply ∧ S.digest x = S.digest q.reply)) := by
-  simp only [checks,setupOk,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at ok
+  simp only [accepts,setupOk,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at ok
   obtain ⟨⟨⟨len,pay⟩,pl⟩,all⟩ := ok
   refine ⟨len,pl,?_,fun q mem => ?_⟩
   · cases pw : payload S salt M with
@@ -374,7 +205,7 @@ theorem checks_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) 
 theorem one_memory {α : Type} {S : Scheme α} (E : Encoder S) (salt : α) (M W : List α)
     (h : payload S salt M = some W) :
     M = E.memory salt W := by
-  have eq := mapM_some _ _ h
+  have eq := eq_map_some h
   apply List.ext_getElem?
   intro i
   have at_ := congrArg (·[i]?) eq
@@ -382,16 +213,15 @@ theorem one_memory {α : Type} {S : Scheme α} (E : Encoder S) (salt : α) (M W 
   cases m : M[i]? <;> cases w : W[i]? <;> simp [m,w] at at_ ⊢
   exact (E.encode_decode salt i _ _ at_).symm
 
-theorem turn_append (h : Log) (a : ∀ n, Action I n) : ∃ e, turn σ p input d h a = h ++ [e] := ⟨_,rfl⟩
-
-theorem foldl_append (acts : List (∀ n, Action I n)) : ∀ h : Log, ∃ t, acts.foldl (turn σ p input d) h = h ++ t := by
-  induction acts with
-  | nil => intro h; exact ⟨[],by simp⟩
+/-- A chain's turns only add to the log. -/
+theorem turns_append (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message)
+    (as : List (∀ n, Action I n)) : ∀ h : Log, ∃ t, as.foldl (turn σ p input d) h = h ++ t := by
+  induction as with
+  | nil => intro h; exact ⟨[],(List.append_nil h).symm⟩
   | cons a as ih =>
     intro h
-    obtain ⟨e,eq⟩ := turn_append σ p input d h a
-    obtain ⟨t,et⟩ := ih (turn σ p input d h a)
-    exact ⟨e :: t,by rw [List.foldl_cons,et,eq,List.append_assoc]; rfl⟩
+    obtain ⟨t,eq⟩ := ih (turn σ p input d h a)
+    exact ⟨_ :: t,by rw [List.foldl_cons,eq,turn_eq,List.append_assoc]; rfl⟩
 
 /-- **The salt and the memory are fixed before every address and clock reading.** Over the executions
     of one prover as the attester's inputs vary; no assumption. -/
@@ -399,24 +229,19 @@ theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : S
     (fun (_ : Ω) => ()) ⟶[∞,0] fun ω =>
       (σ.answers "prover" (inputs ω) (graph S "prover" "attester" "verifier") (fun _ => some d)).reply 0 := by
   have first : ∀ input : Nat → Provider Ask Id,
-      (σ.answers "prover" input (graph S "prover" "attester" "verifier") (fun _ => some d)).reply 0 = σ [[d]] := by
+      (delivered "prover" ((σ.play "prover" input (graph S "prover" "attester" "verifier") fun _ => some d).run []).2).take 1 =
+        [[d]] := by
     intro input
-    rw [Strategy.answers_reply]
-    have log := (play_chain σ "prover" input d (turns S "prover" "attester" "verifier" ++
-      [fun _ => .test "verifier" fun xs => verdict S (xs.map (dec S.width))]) 0 [] (fun _ => some d) rfl
-        (by simp [said])).1
-    obtain ⟨t,et⟩ := foldl_append σ "prover" input d ((admitTurn S "verifier" :: (List.replicate S.probes
-      [addressTurn S "attester",proverTurn S "prover",testTurn S "attester"]).flatten) ++
-        [fun _ => .test "verifier" fun xs => verdict S (xs.map (dec S.width))])
+    obtain ⟨t,eq⟩ := turns_append σ "prover" input d (admitTurn S "verifier" :: (List.replicate S.probes
+      [addressTurn S "attester",proverTurn S "prover",testTurn S "attester"]).flatten ++
+        [fun _ => .test "verifier" fun xs => allTimely S (xs.map (dec S.width))])
       (turn σ "prover" input d [] (proverTurn S "prover"))
-    have whole : ((σ.play "prover" input (graph S "prover" "attester" "verifier") (fun _ => some d)).run []).2 =
-        turn σ "prover" input d [] (proverTurn S "prover") ++ t := by
-      rw [← et]; exact log
     have one : delivered "prover" (turn σ "prover" input d [] (proverTurn S "prover")) = [[d]] := by
-      simp [turn,Strategy.record,StateT.run,delivered,said,proverTurn]
-    simp [whole,Strategy.delivered_append,one]
-  intro u w _
-  show (σ.answers "prover" (inputs u) _ _).reply 0 = (σ.answers "prover" (inputs w) _ _).reply 0
-  rw [first (inputs u),first (inputs w)]
+      simp [turn_eq,delivered,said,proverTurn]
+    rw [graph,show ((σ.play "prover" input _ _).run []).2 = _ from
+        (play_chain σ "prover" input d (turns S "prover" "attester" "verifier" ++ _)).1.trans eq,
+      Strategy.delivered_append,one]
+    rfl
+  exact fun u w _ => Strategy.fixed σ "prover" inputs _ (fun _ _ => some d) 0 ((first _).trans (first _).symm)
 
 end Constructions.PoUS

@@ -1,5 +1,5 @@
 import Proofs.Constructions.Pouw.Refines
-import constructions.PearlPlus.Accepted
+import constructions.PearlPlus.Complete
 
 /-!
 # PoUW, the library's honest run at the deployed scheme

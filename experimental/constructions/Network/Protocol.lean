@@ -142,13 +142,13 @@ def accepts (p : Params S) (d : Declaration S) (r : List (Phase S)) (a : Answers
   d.windows.length == p.windows && windowsFrom p p.first d.windows r a.windows && audits d.audits a.audits
 
 /-- How each message of the graph is read. The deployed bytes are one such reading. -/
-structure Wire (S : Scheme) where
+structure Reader (S : Scheme) where
   declaration : Message → Option (Declaration S)
   report : Message → Option (List (Phase S))
   answers : Message → Option (Answers S)
 
 /-- The verifier's test on the report, the declaration and the answers. -/
-def verdict (K : Wire S) (p : Params S) : List Message → Bool
+def test (K : Reader S) (p : Params S) : List Message → Bool
   | [r, d, a] => (K.report r).any fun r => (K.declaration d).any fun d => (K.answers a).any (accepts p d r)
   | _ => false
 
@@ -157,13 +157,13 @@ variable {I : Inputs} {X Y : Type}
 /-- **The protocol**, in the order of a deployment: the report, the declaration, the audits' coins, the
     answers, the verdict. This check does not read the coins: they mark that the declaration is fixed
     before them. -/
-def graph (K : Wire S) (p : Params S) (attester prover v : Party) (seen : I attester X) (observe : X → Message)
+def graph (K : Reader S) (p : Params S) (attester prover v : Party) (seen : I attester X) (observe : X → Message)
     (work : I prover Y) (declare : Y → Message → Option Message) (coin : I v Message × Nat)
     (answer : Y → List Message → Option Message) : Graph I 0 :=
   .step (.source attester seen observe) #v[] <|
   .step (.reply prover work declare) #v[0] <|
   .step (.challenge v coin) #v[1] <|
   .step (.ofFn prover (.ask work) fun y xs => answer y (List.ofFn xs)) #v[0,1,2] <|
-  .step (.test v (verdict K p)) #v[0,1,3] (.ret fun _ => 4)
+  .step (.test v (test K p)) #v[0,1,3] (.ret fun _ => 4)
 
 end Constructions.Network

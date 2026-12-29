@@ -6,16 +6,16 @@ import security.Definitions.Causality
     by the attester's coins before it. No assumption. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity Verity.Security Rounds Rounds.Execution
+open Verity Verity.Security Rounds Rounds.Execution Common
 
 /-! ONE execution. -/
 
-theorem accepts_window {S : Scheme} {D : Session} {ms : List (List Nat)} (ok : accepts S D ms = true)
+theorem accepts_window {S : Scheme} {D : Params} {ms : List (List Nat)} (ok : accepts S D ms = true)
     {t : Nat} (lt : t < D.windows) : windowOk S D t (window D ms t) = true := by
   simp only [accepts,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
   exact ok.2 t lt
 
-theorem opened_holds (S : Scheme) (D : Session) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
+theorem opened_holds (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
     opened S D at_ us ws = true → ∀ u ∈ us, ∃ r data, at_ u = some r ∧ r.Holds S D data
   | [], _, _, _, mem => by cases mem
   | u :: us, data :: sp :: pp :: ws, ok, x, mem => by
@@ -27,12 +27,12 @@ theorem opened_holds (S : Scheme) (D : Session) (at_ : Nat → Option Receipt) :
   | _ :: _, [], ok, _, _ | _ :: _, [_], ok, _, _ | _ :: _, [_,_], ok, _, _ => by simp [opened] at ok
 
 /-- The receipts a window's closing coin samples. -/
-def sampled (S : Scheme) (D : Session) (t : Nat) (w : Window) : List Nat :=
+def sampled (S : Scheme) (D : Params) (t : Nat) (w : Window) : List Nat :=
   S.sample w.coin (size D t w.roots.length) D.samples
 
 /-- **A window that passes has every sampled receipt opened**, with enough passes and no more
     receipts than the cap. -/
-theorem window_holds {S : Scheme} {D : Session} {t : Nat} {w : Window} (ok : windowOk S D t w = true) :
+theorem window_holds {S : Scheme} {D : Params} {t : Nat} {w : Window} (ok : windowOk S D t w = true) :
     D.minPasses ≤ w.roots.length ∧ size D t w.roots.length ≤ D.cap ∧
       ∀ u ∈ sampled S D t w, ∃ r data, receiptAt S D t w u = some r ∧ r.Holds S D data := by
   simp only [windowOk,Bool.and_eq_true,decide_eq_true_eq] at ok
@@ -40,7 +40,7 @@ theorem window_holds {S : Scheme} {D : Session} {t : Nat} {w : Window} (ok : win
 
 /-- **What an accepted run holds.** ONE execution, any prover; no assumption. Each receipt a window's
     closing coin samples is on its pass's root, for data on the store's root at the plan's unit. -/
-theorem accepted_holds (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
+theorem accepted_holds (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
     ∀ u ∈ sampled S D t (window D (words S D σ ω) t), ∃ r data,
       receiptAt S D t (window D (words S D σ ω) t) u = some r ∧ r.Holds S D data :=
@@ -52,7 +52,7 @@ def openingOf : List Nat → List Nat → Nat → Option (Nat × Nat × Nat)
   | u' :: us, d :: sp :: pp :: ws, u => if u' = u then some (d,sp,pp) else openingOf us ws u
   | _, _, _ => none
 
-theorem opened_openingOf (S : Scheme) (D : Session) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
+theorem opened_openingOf (S : Scheme) (D : Params) (at_ : Nat → Option Receipt) : ∀ (us ws : List Nat),
     opened S D at_ us ws = true → ∀ u ∈ us, ∃ r d sp pp, at_ u = some r ∧ openingOf us ws u = some (d,sp,pp) ∧
       r.checks S D d sp pp = true
   | [], _, _, _, mem => by cases mem
@@ -81,16 +81,16 @@ structure StorePair where
 
 /-- **A collision of the store's commitment**: the pair's two data differ and both open the store's
     root at the pair's unit. -/
-def StorePair.Collides (S : Scheme) (D : Session) (b : StorePair) : Prop :=
+def StorePair.Collides (S : Scheme) (D : Params) (b : StorePair) : Prop :=
   b.data ≠ b.data' ∧ S.inStore D.storeRoot b.unit b.data b.path = true ∧
     S.inStore D.storeRoot b.unit b.data' b.path' = true
 
-instance (S : Scheme) (D : Session) (b : StorePair) : Decidable (b.Collides S D) := by
+instance (S : Scheme) (D : Params) (b : StorePair) : Decidable (b.Collides S D) := by
   unfold StorePair.Collides; infer_instance
 
 /-- The pair this run's u-th receipt of window t gives against a store: the data and path the run's
     openings message holds, and the store's datum at the unit with its path. -/
-def storePair (S : Scheme) (D : Session) (store storePath : Nat → Nat) (σ : Strategy) (ω : Nat → Nat)
+def storePair (S : Scheme) (D : Params) (store storePath : Nat → Nat) (σ : Strategy) (ω : Nat → Nat)
     (t u : Nat) : Option StorePair := do
   let w := window D (words S D σ ω) t
   let r ← receiptAt S D t w u
@@ -102,7 +102,7 @@ def storePair (S : Scheme) (D : Session) (store storePath : Nat → Nat) (σ : S
     each receipt a closing coin samples is opened by the run's openings message to data d with paths
     sp and pp; either d is the store's datum at the unit, so the receipt of the store's sketch is on
     the pass's root by pp, or `storePair` of this run is a collision of the store's commitment. -/
-theorem store_or_break (S : Scheme) (D : Session) (store storePath : Nat → Nat)
+theorem store_or_break (S : Scheme) (D : Params) (store storePath : Nat → Nat)
     (stored : ∀ g, S.inStore D.storeRoot g (store g) (storePath g) = true) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) {u : Nat}
     (mem : u ∈ sampled S D t (window D (words S D σ ω) t)) :
@@ -150,7 +150,7 @@ def passPair (S : Scheme) (r : Receipt) (d pp d' pp' : Nat) : PassPair :=
     that both check give the same receipt value, or `passPair` of the two is a collision of the
     pass's commitment. The two openings are the caller's: `continuations_or_break` (`Breaks.lean`)
     takes them from two continuations of one strategy's run. -/
-theorem pass_or_break (S : Scheme) (D : Session) {r : Receipt} {d sp pp d' sp' pp' : Nat}
+theorem pass_or_break (S : Scheme) (D : Params) {r : Receipt} {d sp pp d' sp' pp' : Nat}
     (a : r.checks S D d sp pp = true) (b : r.checks S D d' sp' pp' = true) :
     S.receipt r.seed r.unit (S.sketch r.seed d) = S.receipt r.seed r.unit (S.sketch r.seed d') ∨
       (passPair S r d pp d' pp').Collides S := by
@@ -161,76 +161,31 @@ theorem pass_or_break (S : Scheme) (D : Session) {r : Receipt} {d sp pp d' sp' p
 
 /-! Fixed before. A message is a function of the attester's coins before it. -/
 
-theorem length_turn (σ : Strategy) (ω : Nat → Nat) (h : Log) (a : ∀ n, Action Ask n) :
-    (turn σ "prover" (coins ω) h a).length = h.length + 1 := by simp [turn_eq]
-
-private theorem turns_fixed (S : Scheme) (σ : Strategy) (u w : Nat → Nat) :
-    ∀ (ks : List Kind) (h : Log), (∀ i, i < h.length + ks.length → u (coinNo i) = w (coinNo i)) →
-      (moves S "prover" "attester" ks).foldl (turn σ "prover" (coins u)) h =
-        (moves S "prover" "attester" ks).foldl (turn σ "prover" (coins w)) h := by
-  intro ks
-  induction ks with
-  | nil => intro _ _; rfl
-  | cons k ks ih =>
-    intro h same
-    simp only [moves,List.map_cons,List.foldl_cons]
-    have e : turn σ "prover" (coins u) h (Kind.action S "prover" "attester" k) =
-        turn σ "prover" (coins w) h (Kind.action S "prover" "attester" k) := by
-      cases k with
-      | prover => simp [turn_eq,reply,StateT.run,record_fst,Kind.action]
-      | close => simp [turn_eq,reply,StateT.run,record_fst,Kind.action,Action.respond,PrivateInput.respond]
-      | coin =>
-        have := same h.length (by simp)
-        simp [turn_eq,reply,StateT.run,record_fst,Kind.action,Action.respond,PrivateInput.respond,coins,this]
-    rw [e]
-    apply ih
-    intro i lt
-    apply same
-    rw [length_turn] at lt
-    simp only [List.length_cons]
-    omega
-
 /-- **The first m messages are fixed by the attester's coins among them**, those numbered up to m/2.
     Over the executions of one prover as the coins vary; no assumption. -/
-theorem fixed_before (S : Scheme) (D : Session) (σ : Strategy) (m : Nat) :
+theorem messages_fixed (S : Scheme) (D : Params) (σ : Strategy) (m : Nat) :
     (fun (ω : Nat → Nat) (j : Fin (m/2 + 1)) => ω j) ⟶[∞,0] (fun ω => logAt S D σ ω m) := by
   intro u w same
-  apply turns_fixed
-  intro i lt
-  simp only [List.length_nil,Nat.zero_add,List.length_take] at lt
-  exact congrFun same ⟨coinNo i,by unfold coinNo; omega⟩
-
-theorem said_fold (σ : Strategy) (ω : Nat → Nat) : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
-    ∃ l, said (as.foldl (turn σ "prover" (coins ω)) h) = said h ++ l ∧ l.length = as.length
-  | [], h => ⟨[],by simp,rfl⟩
-  | a :: as, h => by
-    obtain ⟨l,eq,len⟩ := said_fold σ ω as (turn σ "prover" (coins ω) h a)
-    refine ⟨reply σ "prover" (coins ω) h a :: l,?_,by simp [len]⟩
-    rw [List.foldl_cons,eq,said_turn]
-    simp
+  refine turns_fixed _ fun pre a sub other xs => ?_
+  have len := sub.length_le
+  obtain ⟨k,-,rfl⟩ := List.mem_map.mp (sub.subset (List.mem_append_right pre List.mem_cons_self))
+  simp only [List.length_append,List.length_singleton,moves,List.length_map,List.length_take] at len
+  cases k with
+  | prover => exact absurd rfl other
+  | close => rfl
+  | coin =>
+    have := congrFun same ⟨coinNo pre.length,by unfold coinNo; omega⟩
+    simp only at this
+    simp [Kind.action,Action.respond,PrivateInput.respond,coins,this]
 
 /-- The first m messages of the run are the messages of the log after m. -/
-theorem transcript_take (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
+theorem transcript_take (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
     (transcript S D σ ω).take m = said (logAt S D σ ω m) := by
   unfold transcript logAt moves
-  rw [List.take_length]
-  conv => lhs; rw [← List.take_append_drop m (kinds D.windows),List.map_append,List.foldl_append]
-  obtain ⟨l,eq,len⟩ := said_fold σ ω (((kinds D.windows).take m).map (Kind.action S "prover" "attester")) []
-  obtain ⟨l',eq',len'⟩ := said_fold σ ω (((kinds D.windows).drop m).map (Kind.action S "prover" "attester"))
-    ((((kinds D.windows).take m).map (Kind.action S "prover" "attester")).foldl (turn σ "prover" (coins ω)) [])
-  rw [eq',eq]
-  have nil : said [] = [] := rfl
-  rw [nil,List.nil_append]
-  simp only [List.length_map,List.length_take,List.length_drop] at len len'
-  by_cases le : m ≤ (kinds D.windows).length
-  · rw [List.take_append_of_le_length (by omega)]
-    exact List.take_of_length_le (by omega)
-  · have : l' = [] := List.eq_nil_of_length_eq_zero (by omega)
-    rw [this,List.append_nil]
-    exact List.take_of_length_le (by omega)
+  rw [List.take_length,said_take,List.map_take]
 
 /-- The words of message i of a run. -/
-theorem words_getD (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (i : Nat) :
+theorem words_getD (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (i : Nat) :
     (words S D σ ω).getD i [] = dec (widthAt S i) (((transcript S D σ ω)[i]?).join.getD []) := by
   unfold words decs
   rw [List.getD_eq_getElem?_getD,List.getElem?_mapIdx,List.getElem?_map]
@@ -240,69 +195,32 @@ theorem words_getD (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
 
 /-- **The words of a message are fixed by the attester's coins up to it.** Two coin sequences that
     agree on the coins numbered up to (i + 1)/2 give message i the same words. -/
-theorem words_fixed (S : Scheme) (D : Session) (σ : Strategy) (u w : Nat → Nat) (i : Nat)
+theorem words_fixed (S : Scheme) (D : Params) (σ : Strategy) (u w : Nat → Nat) (i : Nat)
     (same : ∀ j, 2 * j ≤ i + 1 → u j = w j) :
     (words S D σ u).getD i [] = (words S D σ w).getD i [] := by
   have log : logAt S D σ u (i+1) = logAt S D σ w (i+1) :=
-    fixed_before S D σ (i+1) (funext fun j => same j (by have := j.2; omega))
+    messages_fixed S D σ (i+1) (funext fun j => same j (by have := j.2; omega))
   have at_ : ∀ ω, (transcript S D σ ω)[i]? = (said (logAt S D σ ω (i+1)))[i]? := fun ω => by
     rw [← transcript_take,List.getElem?_take_of_lt (Nat.lt_succ_self i)]
   rw [words_getD,words_getD,at_ u,at_ w,log]
 
 /-! The closing coin the verifier reads is the attester's. -/
 
-theorem length_logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
+theorem length_logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
     (logAt S D σ ω m).length = min m (4 * D.windows + 2) := by
-  unfold logAt moves
-  have : ∀ (as : List (∀ n, Action Ask n)) (h : Log),
-      (as.foldl (turn σ "prover" (coins ω)) h).length = h.length + as.length := by
-    intro as
-    induction as with
-    | nil => intro h; rfl
-    | cons a as ih => intro h; rw [List.foldl_cons,ih,length_turn]; simp; omega
-  rw [this]
-  simp [kinds]
+  simp [logAt,moves,length_turns,kinds]
 
-theorem length_said_logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
+theorem length_said_logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :
     (said (logAt S D σ ω m)).length = min m (4 * D.windows + 2) := by
-  obtain ⟨l,eq,len⟩ := said_fold σ ω (moves S "prover" "attester" ((kinds D.windows).take m)) []
-  unfold logAt
-  rw [eq]
-  simp [said,len,moves,kinds]
+  rw [logAt,length_said_turns]
+  simp [moves,kinds]
 
 /-- What the verifier reads of a coin: its low bits, as many as the coin's width. -/
 def read (S : Scheme) (c : Nat) : Nat := unword (word S.coinWidth c)
 
-private theorem head_dec_word (w c : Nat) : (dec w (word w c)).headD 0 = unword (word w c) := by
-  cases w with
-  | zero => rfl
-  | succ w =>
-    have len : (word (w+1) c).length = w+1 := by simp [word]
-    unfold dec
-    rw [len]
-    generalize eq : word (w+1) c = m at len
-    cases m with
-    | nil => cases len
-    | cons b m =>
-      simp only [decN,List.headD_cons]
-      rw [List.take_of_length_le (by rw [len]; exact Nat.le_refl _)]
-
-private theorem mapM_take {A : Type} : ∀ (xs : List (Option A)) (ms : List A) (m : Nat),
-    xs.mapM id = some ms → (xs.take m).mapM id = some (ms.take m)
-  | _, _, 0, _ => by simp
-  | [], ms, _+1, all => by simp at all; simp [all]
-  | none :: _, _, _+1, all => by simp at all
-  | some x :: xs, ms, m+1, all => by
-    cases rest : xs.mapM id with
-    | none => simp [List.mapM_cons,rest] at all
-    | some ms' =>
-      simp [List.mapM_cons,rest] at all
-      subst all
-      simp [List.mapM_cons,mapM_take xs ms' m rest]
-
 /-- **A window's closing coin, as an accepted run's verifier reads it, is the attester's coin
     numbered 2t + 2.** ONE execution, any prover. -/
-theorem closing_coin (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
+theorem closing_coin (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) {t : Nat} (lt : t < D.windows) :
     (window D (words S D σ ω) t).coin = read S (ω (2 * t + 2)) := by
   obtain ⟨⟨ms,all⟩,-⟩ := accepted S D σ ω ok
@@ -317,7 +235,7 @@ theorem closing_coin (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Na
       · omega
       · rfl
   have step : logAt S D σ ω (4 * t + 4) =
-      turn σ "prover" (coins ω) (logAt S D σ ω (4 * t + 3)) (Kind.action S "prover" "attester" .coin) := by
+      turn σ "prover" (coins ω) [] (logAt S D σ ω (4 * t + 3)) (Kind.action S "prover" "attester" .coin) := by
     unfold logAt moves
     rw [List.take_add_one,kind]
     simp
@@ -325,8 +243,8 @@ theorem closing_coin (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Na
   have slen := length_said_logAt S D σ ω (4 * t + 3)
   rw [Nat.min_eq_left (by omega)] at len slen
   have args : (some [] :: said (logAt S D σ ω (4 * t + 3))).mapM id = some ([] :: ms.take (4 * t + 3)) := by
-    rw [← transcript_take,List.mapM_cons,mapM_take _ ms _ all]
-    rfl
+    rw [← transcript_take,eq_map_some all,← List.map_take]
+    exact mapM_map_some ([] :: ms.take (4 * t + 3))
   have msg : (transcript S D σ ω)[4 * t + 3]? = some (some (word S.coinWidth (ω (2 * t + 2)))) := by
     rw [← List.getElem?_take_of_lt (Nat.lt_succ_self _),transcript_take,step,said_turn,
       List.getElem?_append_right (by omega),slen,Nat.sub_self]

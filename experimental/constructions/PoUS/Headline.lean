@@ -1,7 +1,7 @@
 import constructions.PoUS.Sound
 import constructions.PoUS.Audit
 
-/-! The headline: the count of `Audit.lean` for the attester's test of `Protocol.lean`, which `checks`
+/-! The headline: the count of `Audit.lean` for the attester's test of `Protocol.lean`, which `accepts`
     runs on every probe of an accepted run (`accepted`). -/
 set_option autoImplicit false
 namespace Constructions.PoUS

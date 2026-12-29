@@ -1,14 +1,11 @@
 import constructions.Policy.Protocol
-import security.Proofs.Protocols.Strategy
+import constructions.Common.Chain
 
 /-! Runs by evaluation at toy parameters. The prover has no turn in the graph: it chooses the
     declaration, so the honest prover is a declaration within the limits. -/
 set_option autoImplicit false
 namespace Constructions.Policy.Toy
-open Verity Rounds Rounds.Execution
-
-/-- No party has a private input. -/
-def NoInput : Inputs := fun _ _ => Empty
+open Verity Rounds Rounds.Execution Common
 
 /-- One input, then four gates in a chain, each reading the gate before it. -/
 def chain : CircuitDescription fun _ => Unit where
@@ -31,13 +28,12 @@ def read : Message → Option (Declared fun _ => Unit)
       blockOf := fun g => if g.val = 0 then 0 else if split && 2 < g.val then 2 else 1 }
   | _ => none
 
-/-- The verdict of a run on a declaration, against a prover that answers nothing. -/
-def verdict (l : Limits) (d : Message) : Option Message :=
-  ((Strategy.play (I := NoInput) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i)
-    (graph read l "verifier") fun _ => some d).run []).1 ()
+/-- The verdict of a run on a declaration, against a prover that answers nothing. No party has a private input. -/
+def verdict (l : Params) (d : Message) : Option Message :=
+  outcome (I := fun _ _ => Empty) (fun _ => none) "prover" (fun _ {_ _} i => nomatch i) d (graph read l "verifier")
 
 /-- Two gates a block, and one fresh bit for every two gates. -/
-def limits : Limits := ⟨2, 1, 2⟩
+def limits : Params := ⟨2, 1, 2⟩
 
 -- Two blocks of two: the first reads the registered input, the second one bit of the first.
 #guard verdict limits [true, true] == some [true]

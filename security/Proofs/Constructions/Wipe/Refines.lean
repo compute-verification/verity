@@ -203,7 +203,8 @@ theorem publishes {pp : WipeSpec.Params} (valid : pp.wipe.check = .ok ()) (egres
     WipeProtocol.outsideBits, total]
 
 /-- **The library's headline is of the deployed formula**: counted, an accept with `e` bits out publishes, certified,
-the bits the deployed certificate does before the egress, and `e`. `Constructions.Wipe.erasure` bounds what survives. -/
+the bits the deployed certificate does before the egress, and `e`. `Constructions.Wipe.headline` bounds what survives.
+-/
 theorem counted_publishes {pp : WipeSpec.Params} (valid : pp.wipe.check = .ok ())
     (computed : pp.wipe.k ≤ WipeProtocol.MAX_READS) (e : ℕ) :
     _root_.Constructions.Wipe.published {params pp with counted := true} (some e) =

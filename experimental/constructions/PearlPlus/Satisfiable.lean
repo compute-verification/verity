@@ -1,7 +1,7 @@
-import constructions.PearlPlus.Accepted
+import constructions.PearlPlus.Complete
 import constructions.PearlPlus.Numbers
 
-/-! The hypotheses of `sound` and `sound_tenth` hold together, at error zero: the sample is the t digits of
+/-! The hypotheses of `headline` and `point` hold together, at error zero: the sample is the t digits of
     the source, uniform over the sequences of tickets where the sources are all numbers of t digits
     (`digits_uniform`), and the honest prover's ticket lays out exactly one digit's worth of tickets. -/
 set_option autoImplicit false
@@ -171,9 +171,9 @@ theorem drawn : ∀ u < 4, u ∈ picks (scheme 44) (work.ticket (scheme 44) salt
 end Uniform
 
 set_option exponentiation.threshold 300 in
-/-- **The hypotheses of `sound_tenth` hold together, with no error of the sample**: 16 first challenges,
+/-- **The hypotheses of `point` hold together, with no error of the sample**: 16 first challenges,
     every 220-bit second challenge, 44 tickets drawn of 32, η = 0, and an honest run accepted. The bound is
-    then 1/100 of the runs. `sound`'s hypotheses are these and `small`, at the values `sound_tenth` gives. -/
+    then 1/100 of the runs. `headline`'s hypotheses are these and `small`, at the values `point` gives. -/
 theorem satisfiable : ∃ (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message)
     (C1 sources : List Message) (η : Nat),
     (∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
