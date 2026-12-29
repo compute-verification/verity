@@ -60,7 +60,7 @@ theorem Deployed.each (d : Deployed spec t) : ∀ i < (#[Setup.ofCircuit t] : Ar
   obtain rfl : i = 0 := by simpa using hi
   exact d.named
 
-/-- **At every setting `Session.setting` returns, plain Flock's honest session is its graph evaluated, then printed.** -/
+/-- **At every setting `Session.setting` returns, Flock's honest session is its graph evaluated, then printed.** -/
 theorem setting_sessionP {bound : ℕ} {s : Setting} (h : Verity.Flock.Argument.setting p sample bound = .ok s)
     (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ ∀ (tape : FlockComplete.Tape),

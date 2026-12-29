@@ -143,7 +143,7 @@ theorem sessionP_eq {hs : Hashes (StateT C V)} (hashed : ∀ i < tabs.size, Hash
     simp only [Array.map_push]
   · rfl
 
-/-- **Plain Flock's deployed session is its graph's evaluation, then printing**: the schedules are computed or refused, the
+/-- **Flock's deployed session is its graph's evaluation, then printing**: the schedules are computed or refused, the
 graph they fix is evaluated on the traces, and what it leaves is printed. -/
 theorem sessionP_graph {hs : Hashes (StateT C V)} (hashed : ∀ i < tabs.size, Hashed hs tabs[i]!.merkle)
     (whole : spec.tables.size = tabs.size) {links : Nat → Nat} (counted : Counted spec tabs links) (tape : FlockComplete.Tape) :
