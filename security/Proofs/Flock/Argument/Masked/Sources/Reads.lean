@@ -30,6 +30,14 @@ noncomputable abbrev vZk (s : Setting) (t : _root_.Flock.Stmt) (z : ZkHidden.ZkT
   ((tabZk z.table t).T (czZk s t z.table c)).viewExe (witZk z.table t w) (cellRandZk z c cell).1
     (cellRandZk z c cell).2
 
+/-- At an admitted coin the source is the view's. -/
+theorem srcZk_view (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) (hA : (tabZk z.table t).Admits (czZk s t z.table c)) :
+    srcZk s t z c w cell = tabSrcViewC z.table t (czZk s t z.table c) (vZk s t z c w cell) := by
+  unfold srcZk oZk outExe
+  rw [ite_eq_left_of_eq_true _ _ (eq_true hA)]
+  rfl
+
 /-- The source's masked value at an index `k < n_E` is the view's, at an admitted coin vector and at a refused one. -/
 theorem srcZk_masked (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2) {k : ℕ}
@@ -66,29 +74,36 @@ theorem rhoF_czZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (r : Fin 2) :
     ∀ k < z.table.S.m - 6, (Composed.rhoF z.table t (czZk s t z.table c) r)[k]! = (zcZ s c r).ρ k :=
   Claims.ZKMal.Masked.rhoF_any z _ r (liveCoin s c.2) _ fun _ => rfl
 
+/-- `trZ` is the one-table trace of the masked witness. -/
+theorem trZ_eq (t : _root_.Flock.Stmt) (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
+    trZ t w cell = FlockComplete.traceOf t (maskWZ t w cell).hid.toArray 0 := by
+  simp [trZ, FlockComplete.tracesOf]
+
 /-- The setting's placed matrices are the model's. -/
 theorem matrices_ctx (hc : CtxZ s t) :
     ∀ a b : Fin (2 ^ t.c.kLog), FlockLevel3.placedA t a b = matA t a.val b.val ∧
       FlockLevel3.placedB t a b = matB t a.val b.val := by
-  obtain ⟨p, sample, -, hT, hcnt, hs⟩ := hc
-  obtain ⟨hst, -, -⟩ := masked_setupHidden hT hcnt hs
-  rw [zkCoins_toExec hcnt] at hst
-  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' hst
+  have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' hc.hidden
   have hC := FlockSoundness.Discharge.Hidden.committed_of_commit S.parse
-  have hu := (masked_tags hT).untyped
+  have hu := hc.tags.untyped
   have hW := hC.netWidths hu
   have hK := hC.netKinds hu
-  have L := FlockSoundness.Discharge.Hidden.hidden_layout' hu hst (masked_pinned hT hcnt hs)
+  obtain ⟨p, sample, -, hT, hcnt, hs⟩ := id hc
+  have L := FlockSoundness.Discharge.Hidden.hidden_layout' hu hc.hidden (masked_pinned hT hcnt hs)
   exact fun a b => ⟨FlockSoundness.Discharge.Integrate.placedA_eqW hW hK L S.leaf a b,
     FlockSoundness.Discharge.Integrate.placedB_eqW hW hK L S.leaf a b⟩
+
+/-- The setting's slots fold. -/
+theorem slots_ctx (hc : CtxZ s t) : ∀ r ∈ t.c.ranges.toList, FlockComplete.JsonRT.SlotOk t.c r :=
+  let ⟨_, h⟩ := FlockSoundness.Discharge.Hidden.parseCommit_check hc.tags.untyped
+    (FlockSoundness.Discharge.Hidden.setupHidden_spec' hc.hidden).parse
+  FlockComplete.JsonRT.hm_check_kinds h
 
 /-- The model's `A·z`, `B·z` and `z` tables are the bits of the trace of the witness masked from the cell. -/
 theorem trZ_bits (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
     (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) :
     Claims.ZKMal.Masked.BitsOf z (trZ t w cell) (zwZ s t z c w cell) := by
-  have htr : trZ t w cell = FlockComplete.traceOf t (maskWZ t w cell).hid.toArray 0 := by
-    simp [trZ, FlockComplete.tracesOf]
-  rw [htr]
+  rw [trZ_eq]
   exact Claims.ZKMal.Masked.trace_bits_any z (matrices_ctx hc) _ (readMaskZ z c cell w).symm
 
 /-- The one table's pad layout is the model's. -/
@@ -102,7 +117,7 @@ theorem srcZk_masked_pad (z : ZkHidden.ZkTab t) (c : Message × Live s)
     ((srcZk s t z c w cell 0).rep r.val).masked k =
       FlockLevel3.GF128.val (Composed.honestAt z.table t (czZk s t z.table c) r (zwZ s t z c w cell)
         ((cellRandZk z c cell).1.2.1.2.1 r) k) + (padsZ t z cell r.val).h[k]! := by
-  have hlay : layZ t z = _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 := by rw [layZ, stZ_setup]; rfl
+  have hlay : layZ t z = _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 := layZ_eq t z
   have hE : ((tabZk z.table t).T (czZk s t z.table c)).tab.nE = (layZ t z).hab := by
     rw [hlay]
     show (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0).len - 4 = _
@@ -139,8 +154,7 @@ theorem extras_ptZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s
     extras.size = t.regions.size * 2 ∧ ∀ (i : ℕ) (hi : i < 2 * t.regions.size),
       (extras[i]!).x.size = t.m - 6 ∧ ((extras[i]!).x.extract 1).toList =
         Composed.regionPtOf t ((czZk s t z.table c).rest : Composed.RestOf z.table t).link ⟨i, hi⟩ := by
-  obtain ⟨p, sample, -, hT, hcnt, hs⟩ := hc
-  have hspec : s.spec = t.spec := (masked_setupHidden hT hcnt hs).2.1
+  have hspec := hc.spec_eq
   exact Claims.ZKMal.Masked.extras_pt_any he (liveCoin s c.2 0) (by rw [hspec]; rfl) (by rw [hspec]; rfl) rfl
     ((czZk s t z.table c).rest : Composed.RestOf z.table t).link fun _ _ => rfl
 
@@ -152,17 +166,10 @@ theorem zwZ_trace (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flo
   rw [readMaskZ z c cell w]
   exact zOf_tracesOf (maskWZ t w cell) a
 
-section Bits
-
-variable (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
-  (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
-
-include hc in
 /-- The honest trace's `z` bits are the view's table's. -/
-theorem bitsZ_z : ∀ a : Fin (2 ^ z.table.S.m),
+theorem bitsZ_z (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
+    (cell : Claims.ZKMal.Masked.ExeCell) : ∀ a : Fin (2 ^ z.table.S.m),
     FlockComplete.Replay.Zc.bitF (trZ t w cell).z a.val = ((zwZ s t z c w cell a).val : 𝔽) :=
   Claims.ZKMal.Masked.BitsOf.z_eq (trZ_bits hc z c w cell)
-
-end Bits
 
 end FlockArgument.Masked
