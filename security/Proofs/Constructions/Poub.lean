@@ -23,7 +23,9 @@ reads the deployed check (`P2Protocol.check`):
   check's relation (`p2_relation`).
 * For any prover in that graph's message order, not the deployed one (`ReceiptProver`): the bound on
   receipts whose row does not carry the store's block (`sampling_graph_point`); at most 8,224 bytes are credited for each
-  receipt that does (`credited_graph`); and the binding term of both, a pass's collision across continuations, bounded on
+  receipt that does (`credited_graph`), both probabilities over the attester's coins at `2^-40` and the binding term, on
+  runs with no break of the store's root or of the close, given PoUS's setup (`Stored`) and trust in the attester's
+  device (`Faithful`); and the binding term of both, a pass's collision across continuations, bounded on
   `cr/sha-512` (`binding_graph`, `Binding`). `Lines`: the attester's log is decoded. `Numbers`: the pooled bound at concrete
   parameters.
 * `Compose`: the credited units' presence (`present_bound`), for a sketch model of 16 sign rows. No
