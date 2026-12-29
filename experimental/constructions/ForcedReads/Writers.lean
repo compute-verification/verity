@@ -10,7 +10,7 @@ import constructions.ForcedReads.Join
     hypothesis on each pass's device alone (`run_causal`). ONE execution, or one pair. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 /-! Key numbers over a run's events. -/

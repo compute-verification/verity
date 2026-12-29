@@ -6,7 +6,7 @@ import constructions.PoUB.Count
     window's closing coin, or any later one, since the run before a coin is fixed without it. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity Verity.Security Rounds Rounds.Execution
+open Verity Verity.Security Rounds Rounds.Execution Common
 
 /-- The attester's coins as a sequence: coin j is its j-th entry. -/
 def coinsOf (v : List Nat) : Nat → Nat := fun j => v.getD j 0
@@ -148,20 +148,20 @@ theorem headline (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)
           have := (window_holds (accepts_window (accepted S D σ _ ok₀).2 lt)).2.1
           rwa [show (window D (words S D σ (coinsOf (v.set (2*t+2) c₀))) t).roots = (windowOf S D σ v t).roots from
             roots_set S D σ v c₀ (Nat.le_refl t)] at this
-        refine Nat.le_trans (Nat.mul_le_mul_right den (hits_mem _ _ _ fun c mc ok => ?_))
+        refine Nat.le_trans (Nat.mul_le_mul_right den (hits.mono_mem _ fun c mc ok => ?_))
           (fair t lt _ cap (fun u => ¬Shown S D σ (Cs.getD (2*t+2) []) v t u)
             (fun _ le h => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le (shown_lt h) le)) bt)
         intro u mu
         refine not_not_intro ⟨c,mc,accepts_window (accepted S D σ _ ok).2 lt,?_⟩
         have coin : coinsOf (v.set (2*t+2) c) (2*t+2) = c := by
-          have : 2 * t + 2 < v.length := by rw [length_of_mem_vectors Cs v mem]; omega
+          have : 2 * t + 2 < v.length := by rw [length_of_mem_vectors mem]; omega
           simp [coinsOf,List.getD_eq_getElem?_getD,this]
         unfold sampled windowOf
         rw [closing_coin S D σ _ ok lt,coin]
         rw [show (window D (words S D σ (coinsOf (v.set (2*t+2) c))) t).roots = (windowOf S D σ v t).roots from
           roots_set S D σ v c (Nat.le_refl t)]
         exact mu
-      · rw [hits_none _ _ fun c m ok => some ⟨c,m,ok⟩]
+      · rw [hits.zero _ fun c m ok => some ⟨c,m,ok⟩]
         simp
 
 end Constructions.PoUB

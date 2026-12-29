@@ -6,16 +6,7 @@ import constructions.ForcedReads.Count
     what came before the pass, count the pass, sum. Every theorem is a COUNT over executions. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
-
-theorem count_flat {A C : Type} (G : A → List C) (p : C → Bool) (c : Nat) : ∀ xs : List A,
-    (∀ a ∈ xs, (G a).countP p ≤ c) → (xs.flatMap G).countP p ≤ xs.length * c
-  | [], _ => by simp
-  | a :: xs, each => by
-    have := each a List.mem_cons_self
-    have := count_flat G p c xs fun a m => each a (List.mem_cons_of_mem _ m)
-    simp only [List.flatMap_cons,List.countP_append,List.length_cons,Nat.succ_mul]
-    omega
+open Verity Common
 
 theorem count_scale {A C C' : Type} (F : A → List C) (G : A → List C') (p : C → Bool) (p' : C' → Bool) (w : Nat)
     (each : ∀ a, (F a).countP p = (G a).countP p' * w) : ∀ xs : List A,
@@ -23,45 +14,6 @@ theorem count_scale {A C C' : Type} (F : A → List C) (G : A → List C') (p : 
   | [] => by simp
   | a :: xs => by
     simp only [List.flatMap_cons,List.countP_append,each a,count_scale F G p p' w each xs,Nat.add_mul]
-
-private theorem count_flat_append {B C : Type} (G H : B → List C) (p : C → Bool) : ∀ ys : List B,
-    (ys.flatMap fun b => G b ++ H b).countP p = (ys.flatMap G).countP p + (ys.flatMap H).countP p
-  | [] => by simp
-  | b :: ys => by
-    simp only [List.flatMap_cons,List.countP_append,count_flat_append G H p ys]
-    omega
-
-/-- A count over a product does not depend on which factor is the outer one. -/
-theorem count_swap {A B C : Type} (F : A → B → List C) (p : C → Bool) (ys : List B) : ∀ xs : List A,
-    (xs.flatMap fun a => ys.flatMap (F a)).countP p = (ys.flatMap fun b => xs.flatMap fun a => F a b).countP p
-  | [] => by
-    have : (ys.flatMap fun _ : B => ([] : List C)) = [] := by induction ys <;> simp_all
-    simp [this]
-  | a :: xs => by
-    simp only [List.flatMap_cons,List.countP_append,count_swap F p ys xs]
-    exact (count_flat_append (F a) (fun b => xs.flatMap fun a => F a b) p ys).symm
-
-/-- Every sequence of P passes, each one of the given list. -/
-def seqs {Y : Type} (ys : List Y) : Nat → List (List Y)
-  | 0 => [[]]
-  | P+1 => (seqs ys P).flatMap fun l => ys.map fun y => l ++ [y]
-
-theorem length_seqs {Y : Type} (ys : List Y) : ∀ P : Nat, (seqs ys P).length = ys.length^P
-  | 0 => rfl
-  | P+1 => by
-    have := length_product (fun (l : List Y) (y : Y) => l ++ [y]) ys (seqs ys P)
-    rw [seqs,this,length_seqs ys P,Nat.pow_succ]
-
-theorem mem_seqs {Y : Type} (ys : List Y) : ∀ (P : Nat) (l : List Y), l ∈ seqs ys P → l.length = P ∧ ∀ y ∈ l, y ∈ ys
-  | 0, l, m => by simp only [seqs,List.mem_singleton] at m; subst m; simp
-  | P+1, l, m => by
-    obtain ⟨l',ml,m⟩ := List.mem_flatMap.mp m
-    obtain ⟨y,my,rfl⟩ := List.mem_map.mp m
-    obtain ⟨len,all⟩ := mem_seqs ys P l' ml
-    exact ⟨by simp [len],fun y' m' => by
-      rcases List.mem_append.mp m' with m' | m'
-      · exact all y' m'
-      · rw [List.mem_singleton.mp m']; exact my⟩
 
 /-- The event holds in some pass: `bad h a y` for a pass y that follows the passes h, on the memory a. -/
 def somePass {A Y : Type} (bad : List Y → A → Y → Bool) (a : A) (l : List Y) : Bool :=
@@ -99,15 +51,20 @@ theorem passes_count {A Y : Type} (as : List A) (ys : List Y) (bad : List Y → 
     rw [List.countP_eq_zero.mpr fun w m => by
       obtain ⟨a,_,m⟩ := List.mem_flatMap.mp m
       obtain ⟨l,ml,rfl⟩ := List.mem_map.mp m
-      simp only [seqs,List.mem_singleton] at ml
+      simp only [seqs,List.replicate_zero,vectors,List.mem_singleton] at ml
       subst ml
       simp [somePass]]
     exact Nat.zero_le _
   | P+1, each => by
     have ih := passes_count as ys bad c P fun h lt => each h (by omega)
     let T : List (A × List Y × Y) := as.flatMap fun a => (seqs ys P).flatMap fun l => ys.map fun y => (a,l,y)
-    have shape : (as.flatMap fun a => (seqs ys (P+1)).map (Prod.mk a)) = T.map fun t => (t.1,t.2.1 ++ [t.2.2]) := by
-      simp only [T,seqs,List.map_flatMap,List.map_map,Function.comp_def]
+    have shape : (as.flatMap fun a => (seqs ys (P+1)).map (Prod.mk a)).countP (fun w => somePass bad w.1 w.2) =
+        T.countP fun t => somePass bad t.1 (t.2.1 ++ [t.2.2]) := by
+      rw [List.countP_flatMap,List.countP_flatMap]
+      refine congrArg List.sum (List.map_congr_left fun a _ => ?_)
+      simp only [Function.comp_apply]
+      rw [List.countP_map,count_seqs_concat]
+      simp only [List.countP_flatMap,List.countP_map,Function.comp_def]
     have first : T.countP (fun t => somePass bad t.1 t.2.1) =
         (as.flatMap fun a => (seqs ys P).map (Prod.mk a)).countP (fun w => somePass bad w.1 w.2) * ys.length :=
       count_scale _ _ _ _ _ (fun a => by
@@ -116,13 +73,13 @@ theorem passes_count {A Y : Type} (as : List A) (ys : List Y) (bad : List Y → 
         simp [Function.comp_def]) as
     have second : T.countP (fun t => bad t.2.1 t.1 t.2.2) ≤ ys.length^P * c := by
       rw [show T = as.flatMap fun a => (seqs ys P).flatMap fun l => ys.map fun y => (a,l,y) from rfl,
-        count_swap (fun a l => ys.map fun y => (a,l,y)),← length_seqs ys P]
-      refine count_flat _ _ _ _ fun l m => Nat.le_trans (Nat.le_of_eq ?_) (each l (by rw [(mem_seqs ys P l m).1]; omega))
+        count_swap (fun a l => ys.map fun y => (a,l,y)) _ as,← length_seqs ys P]
+      refine count_flatMap _ _ _ _ fun l m => Nat.le_trans (Nat.le_of_eq ?_) (each l (by rw [((mem_seqs ys).mp m).1]; omega))
       have : (as.flatMap fun a => ys.map fun y => (a,l,y)) =
           (as.flatMap fun a => ys.map (Prod.mk a)).map fun w => (w.1,l,w.2) := by
         simp only [List.map_flatMap,List.map_map,Function.comp_def]
       rw [this,List.countP_map]; rfl
-    rw [shape,List.countP_map]
+    rw [shape]
     refine Nat.le_trans (List.countP_mono_left (q := fun t => somePass bad t.1 t.2.1 || bad t.2.1 t.1 t.2.2)
       fun t _ h => by simpa [somePass_snoc] using h) (Nat.le_trans (count_or _ _ _) ?_)
     rw [first]
