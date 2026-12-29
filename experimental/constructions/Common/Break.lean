@@ -72,28 +72,41 @@ theorem HashCollision.same {α β : Type} {hash : α → β} (c : HashCollision 
     hash c.left = hash c.right :=
   c.opensLeft.trans c.opensRight.symm
 
+/-- **The break between two inputs**: the two as a collision where they differ and have one digest, or none. -/
+def HashCollision.between {α β : Type} [DecidableEq α] [DecidableEq β] (hash : α → β) (x y : α) :
+    Option (HashCollision hash) :=
+  if h : x ≠ y ∧ hash x = hash y then some (HashCollision.mk x y h.1 h.2) else none
+
+/-- Two inputs that differ and have one digest are a break. -/
+theorem HashCollision.between_isSome {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {x y : α}
+    (differ : x ≠ y) (same : hash x = hash y) : (between hash x y).isSome = true := by
+  simp [between, differ, same]
+
+/-- The break between two inputs is of those two. -/
+theorem HashCollision.between_mem {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {x y : α}
+    {c : HashCollision hash} (found : between hash x y = some c) : c.left = x ∧ c.right = y := by
+  unfold between at found
+  split at found <;> cases found
+  exact ⟨rfl, rfl⟩
+
 /-- **The finder of a hash's break**, on the inputs two parties or two runs hashed: the first of one and of the
     other that differ and have one digest, as a collision, or none. -/
 def HashCollision.find {α β : Type} [DecidableEq α] [DecidableEq β] (hash : α → β) (xs ys : List α) :
     Option (HashCollision hash) :=
-  xs.findSome? fun x => ys.findSome? fun y =>
-    if h : x ≠ y ∧ hash x = hash y then some (HashCollision.mk x y h.1 h.2) else none
+  xs.findSome? fun x => ys.findSome? fun y => between hash x y
 
 /-- Two inputs, one of each, that differ and have one digest make the finder return a break. -/
 theorem HashCollision.find_isSome {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {xs ys : List α}
-    {x y : α} (hx : x ∈ xs) (hy : y ∈ ys) (ne : x ≠ y) (eq : hash x = hash y) : (find hash xs ys).isSome = true := by
-  refine List.findSome?_isSome_iff.mpr ⟨x, hx, List.findSome?_isSome_iff.mpr ⟨y, hy, ?_⟩⟩
-  simp [ne, eq]
+    {x y : α} (hx : x ∈ xs) (hy : y ∈ ys) (ne : x ≠ y) (eq : hash x = hash y) : (find hash xs ys).isSome = true :=
+  List.findSome?_isSome_iff.mpr ⟨x, hx, List.findSome?_isSome_iff.mpr ⟨y, hy, between_isSome ne eq⟩⟩
 
 /-- The break the finder returns is of an input of each. -/
 theorem HashCollision.find_mem {α β : Type} [DecidableEq α] [DecidableEq β] {hash : α → β} {xs ys : List α}
     {c : HashCollision hash} (h : find hash xs ys = some c) : c.left ∈ xs ∧ c.right ∈ ys := by
   obtain ⟨x, hx, inner⟩ := List.exists_of_findSome?_eq_some h
   obtain ⟨y, hy, found⟩ := List.exists_of_findSome?_eq_some inner
-  split at found
-  · cases found
-    exact ⟨hx, hy⟩
-  · cases found
+  obtain ⟨rfl, rfl⟩ := between_mem found
+  exact ⟨hx, hy⟩
 
 /-- **A forgery**: a signature that verifies under a key, on a message the key's signer did not sign. -/
 structure Forgery {K M S : Type} (verify : K → M → S → Prop) (signed : K → M → Prop) where
