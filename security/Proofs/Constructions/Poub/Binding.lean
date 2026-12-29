@@ -140,40 +140,18 @@ theorem fields_congr {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : Ev
       (receipts p c A).rank t ω' u = (receipts p c A).rank t ω u := by
   refine ⟨?_, ?_, ?_⟩ <;> simp only [receipts, hs, hs', e1, e2]
 
-/-- **A receipt accepted at two values of the closing coins has one verifier, root and rank**, for every prover on the
-graph: its window's record is fixed by the seed (`window_fixed`), which is all the prover's first turn is delivered. -/
-theorem shown_fixed (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
-    (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) (t : Fin 6) (ω ζ : SampleCoins 6 κ X') (u : ℕ)
-    (h : Hash.RowLeaf.accepts (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
-      (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t ω u)
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).root t ω u)
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t ω u)
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).opened t ω u))
-    (h' : Hash.RowLeaf.accepts (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
-      (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t (cont t ω ζ) u)
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).root t (cont t ω ζ) u)
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t (cont t ω ζ) u)
-      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).opened t (cont t ω ζ) u)) :
-    (receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t (cont t ω ζ) u =
-        (receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t ω u ∧
-      (receipts p c (σ.evidence B p c z seedOf coinMsg)).root t (cont t ω ζ) u =
-        (receipts p c (σ.evidence B p c z seedOf coinMsg)).root t ω u ∧
-      (receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t (cont t ω ζ) u =
-        (receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t ω u := by
+/-- **No split on the graph**: for every prover, no window's roots split under two accepted openings. Its window's record is
+fixed by the seed (`window_fixed`), which is all the prover's first turn is delivered. -/
+theorem splitShown_graph (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment)
+    (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
+    (O : Fin 6 → SampleCoins 6 κ X' → Finset ℕ) (t : Fin 6) (ω ζ : SampleCoins 6 κ X') :
+    ¬ ResourceAccounting.SecurityProofs.Remote.Binding.SplitShown (receipts p c (σ.evidence B p c z seedOf coinMsg)) O t ω ζ := by
+  rintro ⟨u, _, _, h, h', hne⟩
   obtain ⟨s, hs⟩ := replay_of_accepts h
   obtain ⟨s', hs'⟩ := replay_of_accepts h'
   obtain ⟨e1, e2⟩ := window_fixed σ B p c z (seedOf ω.1) (coins := coinMsg ω.2) (coins' := coinMsg (cont t ω ζ).2)
     hs hs' t
-  exact fields_congr hs hs' e1 e2 u
-
-/-- **No split on the graph**: for every prover, no window's roots split under two accepted openings. -/
-theorem splitShown_graph (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment)
-    (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
-    (O : Fin 6 → SampleCoins 6 κ X' → Finset ℕ) (t : Fin 6) (ω ζ : SampleCoins 6 κ X') :
-    ¬ ResourceAccounting.SecurityProofs.Remote.Binding.SplitShown (receipts p c (σ.evidence B p c z seedOf coinMsg)) O t ω ζ :=
-  fun ⟨u, _, _, h, h', hne⟩ => hne (shown_fixed σ B p c z seedOf coinMsg t ω ζ u h h')
+  exact hne (fields_congr hs hs' e1 e2 u)
 
 /-! ## The binding term, bounded -/
 

@@ -34,33 +34,15 @@ def onTime : Record := ⟨false, d.fillEnd, d.times, if P.counted then d.mark el
 
 variable {σ S P d session}
 
-theorem Punctual.timely (on : Punctual P d) : ∀ st ∈ d.times, late P st = false := fun st m => by
-  simpa [late] using (on.prompt st m).2
+theorem Punctual.timely (on : Punctual P d) : lateRead P d.times = none :=
+  List.findIdx?_eq_none_iff.mpr fun st m => by simpa [late] using (on.prompt st (List.mem_of_mem_take m)).2
 
 /-- What is said and heard before the record, when every read is answered with its label. -/
 theorem before_words (true_ : Truthful σ S P d session) (on : Punctual P d) :
     Says (before σ S P d session) (words S P d session P.reads) ∧
       delivered PROVER (before σ S P d session) = heard S P d session P.reads := by
   rw [before_eq]
-  have run : ∀ j ≤ P.reads,
-      let h := ((List.range j).flatMap (readTurns S P)).foldl (lineTurn σ PROVER d.inputs session)
-        (opened σ S P d session)
-      Says h (words S P d session j) ∧ delivered PROVER h = heard S P d session j := by
-    intro j
-    induction j with
-    | zero =>
-      intro _
-      obtain ⟨s,h⟩ := opened_said σ S P d session true_.ack
-      exact ⟨by simpa [words] using s,by simpa [heard] using h⟩
-    | succ j ih =>
-      intro le
-      obtain ⟨spoken,told⟩ := ih (by omega)
-      have timely : (d.times.take j).any (late P) = false :=
-        List.any_eq_false.mpr fun st m => by simp [on.timely st (List.mem_of_mem_take m)]
-      have next := read_step σ S P d session _ j timely spoken told
-      rw [true_.reads j le,← words_succ] at next
-      simpa [List.range_succ] using next
-  exact run P.reads (Nat.le_refl _)
+  exact read_words σ S P d session true_.ack on.timely P.reads (Nat.le_refl _) true_.reads
 
 theorem words_mark (j : Nat) (counted : P.counted = true) :
     pick (some session :: words S P d session j) (.at 2) = some d.mark :=
@@ -114,11 +96,8 @@ theorem record_made (true_ : Truthful σ S P d session) (on : Punctual P d) :
         words_mark _ cnt,List.cons_append,List.nil_append]
   · have right : answered S P d.secret d.coins ((List.range P.reads).map fun j => S.label d.secret (named S P d j)) = true := by
       simp +contextual [answered,named]
-    have none_ : lateRead P d.times = none := by
-      simp only [lateRead,List.findIdx?_eq_none_iff]
-      exact fun st m => on.timely st (List.mem_of_mem_take m)
     have all : d.times.take P.reads = d.times := by rw [← on.length,List.take_length]
-    cases cnt : P.counted <;> simp [recorded,attesterRecord,cnt,none_,right,all,onTime]
+    cases cnt : P.counted <;> simp [recorded,attesterRecord,cnt,on.timely,right,all,onTime]
 
 /-- What the verifier's check is delivered: the attester's own record, and its count. -/
 theorem verdict_reads (true_ : Truthful σ S P d session) (on : Punctual P d) :

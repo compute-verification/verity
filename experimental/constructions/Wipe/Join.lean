@@ -1,6 +1,5 @@
 import constructions.Wipe.Sound
 import constructions.Wipe.Device
-import constructions.Wipe.Words
 
 /-! The server of the count as a prover on Core's graph, and the join: a run it is accepted in is one
     the count counts. ONE execution. -/
@@ -171,6 +170,13 @@ theorem words_wires (j : Nat) : pick (some session :: words S P d session j) (.a
 def heard (j : Nat) : List (List Message) :=
   [session, filled S P d] :: (List.range j).map fun i => [filled S P d, word 64 (named S P d i)]
 
+theorem early_reads (timely : lateRead P d.times = none) (j : Nat) (le : j ≤ P.reads) :
+    (d.times.take j).any (late P) = false := by
+  simp only [lateRead,List.findIdx?_eq_none_iff] at timely
+  refine List.any_eq_false.mpr fun st mem => ?_
+  rw [← Nat.min_eq_left le,← List.take_take] at mem
+  simp [timely st (List.mem_of_mem_take mem)]
+
 /-- One read, when none was late before it and what follows it says its label: any prover. -/
 theorem read_step (h : Log) (j : Nat) (timely : (d.times.take j).any (late P) = false)
     (spoken : Says h (words S P d session j)) (told : delivered PROVER h = heard S P d session j) :
@@ -212,6 +218,20 @@ theorem read_step (h : Log) (j : Nat) (timely : (d.times.take j).any (late P) = 
   obtain ⟨two,now⟩ := one.prover (σ := σ) (d := d) (answerTurn P) (by rfl) got
   rw [same,told] at two now
   exact ⟨by simpa [heard,List.range_succ] using two,by rw [now]; simp [heard,List.range_succ]⟩
+
+/-- What is said and heard after j reads in time, each answered with its label: any prover. -/
+theorem read_words (ack : σ [[session, filled S P d]] = some []) (timely : lateRead P d.times = none) : ∀ j ≤ P.reads,
+    (∀ i < j, σ (heard S P d session (i+1)) = some (S.label d.secret (named S P d i))) →
+    let h := ((List.range j).flatMap (readTurns S P)).foldl (lineTurn σ PROVER d.inputs session) (opened σ S P d session)
+    Says h (words S P d session j) ∧ delivered PROVER h = heard S P d session j
+  | 0, _, _ => by
+    obtain ⟨s,h⟩ := opened_said σ S P d session ack
+    exact ⟨by simpa [words] using s,by simpa [heard] using h⟩
+  | j+1, le, right => by
+    obtain ⟨spoken,told⟩ := read_words ack timely j (by omega) fun i lt => right i (by omega)
+    have next := read_step σ S P d session _ j (early_reads P d timely j (by omega)) spoken told
+    rw [right j (Nat.lt_succ_self j),← words_succ] at next
+    simpa [List.range_succ] using next
 
 /-- What the server, as a prover, replies to what it is delivered at read j: its answer to the index named. -/
 theorem Device.replies (z : Z) (j : Nat) (lt : j < P.reads) (width : ∀ i, (S.label d.secret i).length = P.bits)
@@ -255,92 +275,50 @@ theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
   have ⟨timely,answers⟩ : lateRead P d.times = none ∧ ∀ j < P.reads,
       pick (some session :: said (before (V.strategy P z) S P d session)) (.at (7 + shift P + 2 * j)) =
         some (S.label d.secret (named S P d j)) := by
-    have split : ∃ mark rest, xs = d.secret :: d.coins :: (mark ++ rest) ∧
-        mark.length = (if P.counted then 1 else 0) ∧
-        (List.range P.reads).map (fun j => pick (some session :: said (before (V.strategy P z) S P d session))
-          (.at (7 + shift P + 2 * j))) = rest.map some := by
+    obtain ⟨rest,timely,ans,got⟩ : ∃ rest, lateRead P d.times = none ∧ answered S P d.secret d.coins rest = true ∧
+        rest.map some = (List.range P.reads).map fun j =>
+          pick (some session :: said (before (V.strategy P z) S P d session)) (.at (7 + shift P + 2 * j)) := by
+      replace got := got.symm
       cases cnt : P.counted
-      · simp only [cnt,Bool.false_eq_true,↓reduceIte,List.map_cons,secret,coins,List.cons_append,List.nil_append,List.map_map] at got
-        match xs, got with
-        | s' :: c' :: rest, got =>
-          simp only [List.map_cons,List.cons.injEq,Option.some.injEq] at got
-          obtain ⟨rfl,rfl,got⟩ := got
-          exact ⟨[],rest,rfl,rfl,got⟩
-        | [_], got => simp at got
-        | [], got => simp at got
-      · simp only [cnt,↓reduceIte,List.map_cons,secret,coins,List.cons_append,List.nil_append,List.map_map] at got
-        match xs, got with
-        | s' :: c' :: m :: rest, got =>
-          simp only [List.map_cons,List.cons.injEq,Option.some.injEq] at got
-          obtain ⟨rfl,rfl,-,got⟩ := got
-          exact ⟨[m],rest,rfl,rfl,got⟩
-        | [_,_], got => simp at got
-        | [_], got => simp at got
-        | [], got => simp at got
-    obtain ⟨mark,rest,rfl,len,said_⟩ := split
-    have drop : (if P.counted then (mark ++ rest).tail else mark ++ rest) = rest := by
-      cases cnt : P.counted <;> simp only [cnt,Bool.false_eq_true,↓reduceIte] at len ⊢
-      · rw [List.length_eq_zero_iff.mp len]; rfl
-      · obtain ⟨m,rfl⟩ := List.length_eq_one_iff.mp len; rfl
-    obtain ⟨timely,ans⟩ := att
+      · simp only [cnt,Bool.false_eq_true,↓reduceIte,List.map_cons,secret,coins,List.cons_append,List.nil_append,List.map_map,
+          List.map_eq_cons_iff] at got
+        obtain ⟨_,_,rfl,e1,_,rest,rfl,e2,got⟩ := got
+        cases e1; cases e2
+        simp only [Record.Holds,cnt] at att
+        exact ⟨rest,att.1,att.2,got⟩
+      · simp only [cnt,↓reduceIte,List.map_cons,secret,coins,List.cons_append,List.nil_append,List.map_map,
+          List.map_eq_cons_iff] at got
+        obtain ⟨_,_,rfl,e1,_,_,rfl,e2,_,rest,rfl,-,got⟩ := got
+        cases e1; cases e2
+        simp only [Record.Holds,cnt] at att
+        exact ⟨rest,att.1,att.2,got⟩
     refine ⟨timely,fun j lt => ?_⟩
-    rw [drop] at ans
     simp only [answered,Bool.and_eq_true,List.all_eq_true,List.mem_range,beq_iff_eq] at ans
-    have at_ := congrArg (·[j]?) said_
-    simp only [List.getElem?_map,List.getElem?_range lt,ans.2 j lt,Option.map_some,Option.some.injEq] at at_
-    exact at_
-  have early : ∀ j ≤ P.reads, (d.times.take j).any (late P) = false := by
-    intro j le
-    simp only [lateRead,List.findIdx?_eq_none_iff] at timely
-    rw [List.any_eq_false]
-    intro st mem
-    have sub : st ∈ d.times.take P.reads := by
-      rw [← List.take_append_drop j (d.times.take P.reads),List.take_take,Nat.min_eq_left le]
-      exact List.mem_append_left _ mem
-    simp [timely st sub]
+    have at_ := congrArg (·[j]?) got
+    simpa [List.getElem?_range lt,ans.2 j lt,eq_comm,named] using at_
   have small : ∀ j < P.reads, named S P d j < 2^64 := fun j lt => by have := inside j lt; unfold named; omega
-  have run : ∀ j ≤ P.reads,
-      let h := ((List.range j).flatMap (readTurns S P)).foldl (lineTurn (V.strategy P z) PROVER d.inputs session)
-        (opened (V.strategy P z) S P d session)
-      Says h (words S P d session j) ∧
-      delivered PROVER h = heard S P d session j ∧
-      ∀ i < j, V.answer (V.fill z ((List.range P.labels).map (S.label d.secret))) ((List.range i).map (named S P d))
-        (named S P d i) = S.label d.secret (named S P d i) := by
+  have right : ∀ j < P.reads, V.strategy P z (heard S P d session (j+1)) = some (S.label d.secret (named S P d j)) := by
     intro j
-    induction j with
-    | zero =>
-      intro _
-      obtain ⟨s,h⟩ := opened_said (V.strategy P z) S P d session rfl
-      exact ⟨by simpa [words] using s,by simpa [Constructions.Wipe.heard] using h,by simp⟩
-    | succ j ih =>
-      intro le
-      obtain ⟨spoken,heard,past⟩ := ih (by omega)
-      have next := read_step (V.strategy P z) S P d session _ j (early j (by omega)) spoken heard
-      rw [V.replies S P d session z j le width fun i lt => small i (by omega)] at next
-      simp only [← List.foldl_append] at next
-      have grow : (List.range j).flatMap (readTurns S P) ++ readTurns S P j =
-          (List.range (j+1)).flatMap (readTurns S P) := by simp [List.range_succ]
-      rw [grow] at next
-      obtain ⟨spoken',heard'⟩ := next
-      have pre : said (((List.range (j+1)).flatMap (readTurns S P)).foldl (lineTurn (V.strategy P z) PROVER d.inputs session)
-          (opened (V.strategy P z) S P d session)) <+: said (before (V.strategy P z) S P d session) := by
-        obtain ⟨t,all⟩ : ∃ t, List.range P.reads = List.range (j+1) ++ t :=
-          ⟨(List.range P.reads).drop (j+1),by
-            rw [← List.take_append_drop (j+1) (List.range P.reads),List.take_range,Nat.min_eq_left le]; simp⟩
-        rw [before_eq,all,List.flatMap_append,List.foldl_append]
-        exact said_prefix ..
-      have is := answers j le
-      rw [show 7 + shift P + 2 * j = (6 + shift P + 2 * j) + 1 by omega,
-        pick_prefix _ _ _ pre (6 + shift P + 2 * j) _ (by
-          rw [spoken'.1,List.getElem?_append_right (by rw [length_words]; omega),length_words,
-            show 6 + shift P + 2 * j - (5 + shift P + 2 * j) = 1 by omega]
-          rfl)] at is
-      have is := Option.some.inj is
-      refine ⟨by rw [is,← words_succ] at spoken'; exact spoken',heard',fun i lt => ?_⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp lt with lt | rfl
-      · exact past i lt
-      · exact is
-  obtain ⟨-,-,all⟩ := run P.reads (Nat.le_refl _)
+    induction j using Nat.strongRecOn with
+    | _ j ih =>
+    intro lt
+    obtain ⟨spoken,told⟩ := read_words (V.strategy P z) S P d session rfl timely j (Nat.le_of_lt lt)
+      fun i less => ih i less (by omega)
+    have next := (read_step (V.strategy P z) S P d session _ j (early_reads P d timely j (Nat.le_of_lt lt)) spoken told).1
+    rw [← List.foldl_append] at next
+    have pre := said_prefix (V.strategy P z) PROVER d.inputs session (((List.range P.reads).drop (j+1)).flatMap (readTurns S P))
+      ((((List.range j).flatMap (readTurns S P)) ++ readTurns S P j).foldl (lineTurn (V.strategy P z) PROVER d.inputs session)
+        (opened (V.strategy P z) S P d session))
+    rw [← List.foldl_append,show (List.range j).flatMap (readTurns S P) ++ readTurns S P j ++ _ =
+        (List.range P.reads).flatMap (readTurns S P) by
+      conv => rhs; rw [← List.take_append_drop (j+1) (List.range P.reads),List.take_range,Nat.min_eq_left lt]
+      simp [List.range_succ],← before_eq] at pre
+    have is := answers j lt
+    rwa [show 7 + shift P + 2 * j = (6 + shift P + 2 * j) + 1 by omega,
+      pick_prefix _ _ _ pre (6 + shift P + 2 * j) _ (by
+        rw [next.1,List.getElem?_append_right (by rw [length_words]; omega),length_words,
+          show 6 + shift P + 2 * j - (5 + shift P + 2 * j) = 1 by omega]
+        rfl)] at is
   intro j i at_
   have lt : j < P.reads := by have := (List.getElem?_eq_some_iff.mp at_).1; simpa using this
   have eq : i = named S P d j := by simpa [lt,named] using at_.symm
@@ -348,6 +326,6 @@ theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
   have bound : named S P d j < P.labels := by have := inside j lt; unfold named; omega
   rw [← List.map_take,List.take_range,Nat.min_eq_left (Nat.le_of_lt lt)]
   simp only [List.getElem?_map,List.getElem?_range bound,Option.map_some]
-  exact congrArg some (all j lt)
+  exact (V.replies S P d session z j lt width fun i le => small i (by omega)).symm.trans (right j lt)
 
 end Constructions.Wipe

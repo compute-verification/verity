@@ -32,153 +32,15 @@ def ReceiptProver.caseOf (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Par
 
 /-! ## What the closing coins can't change -/
 
-/-- What a window's record and lengths read of it. -/
-def fields (w : Win) : ByteArray × Array ByteArray × Array Plan × Array (Option ByteArray) :=
-  (w.challenge, w.roots, w.plans, w.heads)
-
-/-- `s'` keeps all that every window's record reads of `s`. -/
-def Keeps (s s' : State) : Prop :=
-  s'.digest = s.digest ∧ ∀ u : Nat, fields s'.windows[u]! = fields s.windows[u]!
-
-theorem Keeps.refl (s : State) : Keeps s s := ⟨rfl, fun _ => rfl⟩
-
-theorem Keeps.trans {a b c : State} (h : Keeps a b) (k : Keeps b c) : Keeps a c :=
-  ⟨k.1.trans h.1, fun u => (k.2 u).trans (h.2 u)⟩
-
-theorem keeps_modify (s : State) (u : Nat) (f : Win → Win) (hf : ∀ w, fields (f w) = fields w) :
-    Keeps s { s with windows := s.windows.modify u f } :=
-  ⟨rfl, fun _ => read_modify fields _ _ _ _ hf⟩
-
-theorem keeps_fail (s : State) (t : Nat) (f : Failure) (a : Option (Nat × Nat)) : Keeps s (s.fail t f a).2 :=
-  ⟨rfl, read_fail fields (fun _ _ => rfl) s t f a⟩
-
-theorem keeps_close {s s' : State} {t : Int} {now : Nat} {r : Result} (h : Session.close s t now = .ok (r, s')) :
-    Keeps s s' := by
-  rcases close_cases h with ⟨_, -, rfl⟩ | ⟨f, -, rfl⟩ | ⟨ds, -, -, -, -, -, -, rfl⟩
-  · exact Keeps.refl _
-  · exact Keeps.trans (b := finalAt s t.toNat) (keeps_modify s _ _ fun _ => rfl) (keeps_fail _ _ _ _)
-  · exact Keeps.trans (b := finalAt s t.toNat) (keeps_modify s _ _ fun _ => rfl)
-      (keeps_modify (finalAt s t.toNat) t.toNat (fun w => { w with drawn := some ds, openedNs := some now })
-        fun _ => rfl)
-
-theorem keeps_verifyBy (s : State) (t : Int) (check : Array (Nat × Nat) → Verdict) :
-    Keeps s (Session.verifyBy s t check).2 := by
-  unfold Session.verifyBy
-  simp only [Id.run]
-  repeat' split
-  all_goals first
-    | exact Keeps.refl _
-    | exact keeps_fail _ _ _ _
-    | exact keeps_modify _ _ _ fun _ => rfl
-
-theorem keeps_closeStep {held : P2Session.Held} {s s' : State} {t : Int} {now : Nat} {c : Option ByteArray}
-    (h : P2Protocol.step held s (.event (.close t now) c) = .ok s') : Keeps s s' := by
-  unfold P2Protocol.step at h
-  have key : ∀ co, (do let (_, s) ← Verifier.eventOn 2 1 s (.close t now) co; pure s : Except String State) = .ok s' →
-      ∃ r, Verifier.eventOn 2 1 s (.close t now) co = .ok (r, s') := by
-    intro co hk
-    cases h₁ : Verifier.eventOn 2 1 s (.close t now) co with
-    | error w => rw [h₁] at hk; cases hk
-    | ok q => rw [h₁] at hk; cases hk; exact ⟨q.1, rfl⟩
-  obtain ⟨r, he⟩ := key _ h
-  obtain ⟨s₁, s₂, h₁, h₂, -, rfl⟩ := eventOn_ok he
-  have k1 : Keeps s s₁ := by
-    cases c with
-    | none => cases h₁; exact Keeps.refl _
-    | some x => obtain ⟨-, -, rfl⟩ := withCoin_ok h₁; exact ⟨rfl, fun _ => rfl⟩
-  have k3 : Keeps s₂ (Verifier.kept s r s₂) := by
-    unfold Verifier.kept
-    split <;> exact ⟨rfl, fun _ => rfl⟩
-  exact k1.trans ((keeps_close h₂).trans k3)
-
-theorem keeps_openingsStep {held : P2Session.Held} {s s' : State} {t : Int} {line : ByteArray}
-    (h : P2Protocol.step held s (.openings t line) = .ok s') : Keeps s s' := by
-  cases h
-  unfold P2Session.verify P2Session.fail
-  split
-  · split
-    · exact keeps_fail _ _ _ _
-    · exact Keeps.refl _
-  · exact keeps_verifyBy _ _ _
-
-/-- A request that closes a window or opens its receipts. -/
-def Audit : P2Protocol.Op → Prop
-  | .event (.close ..) _ => True
-  | .openings .. => True
-  | _ => False
-
-theorem keeps_audit {held : P2Session.Held} :
-    ∀ (ops : List P2Protocol.Op) (s s' : State), (∀ op ∈ ops, Audit op) →
-      ops.foldlM (P2Protocol.step held) s = .ok s' → Keeps s s'
-  | [], s, s', _, h => by cases h; exact Keeps.refl _
-  | op :: ops, s, s', ha, h => by
-    rw [List.foldlM_cons] at h
-    cases h₁ : P2Protocol.step held s op with
-    | error w => rw [h₁] at h; cases h
-    | ok s₁ =>
-      rw [h₁] at h
-      refine Keeps.trans ?_ (keeps_audit ops s₁ s' (fun o ho => ha o (List.mem_cons_of_mem _ ho)) h)
-      have hop := ha op List.mem_cons_self
-      rcases op with ⟨ev, co⟩ | _ | _ | _
-      · cases ev <;> simp only [Audit] at hop
-        exact keeps_closeStep h₁
-      · exact hop.elim
-      · exact keeps_openingsStep h₁
-      · exact hop.elim
-
-theorem Keeps.window {s s' : State} (h : Keeps s s') (t : Nat) : s'.record t = s.record t ∧ lengths s' t = lengths s t := by
-  have ht := h.2 t
-  have ht1 := h.2 (t - 1)
-  simp only [fields, Prod.mk.injEq] at ht ht1
+/-- What a window's record and lengths read of the session, an audit leaves. -/
+theorem _root_.Verity.Constructions.Poub.Kept.window {s s' : State} (h : Kept s s') (t : Nat) :
+    s'.record t = s.record t ∧ lengths s' t = lengths s t := by
+  have read := h.read (fun w => (w.challenge, w.roots, w.plans, w.heads)) fun _ => rfl
+  have ht := read t
+  have ht1 := read (t - 1)
+  simp only [Prod.mk.injEq] at ht ht1
   obtain ⟨a1, a2, a3, a4⟩ := ht
-  refine ⟨?_, by simp only [lengths, a3]⟩
-  simp only [State.record, a1, a2, a3, a4, ht1.2.1, h.1]
-
-/-- The replay of a log is its requests, folded from the session's first state. -/
-theorem replay_fold {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence} {s : State}
-    (h : P2Protocol.replay p c e = .ok s) : ∃ x, P2Session.requestOf c.held P2Session.SESSION p.request = .ok x ∧
-      (e.log.toList.map (·.op)).foldlM (P2Protocol.step c.held)
-        (P2Session.init c.held x (Array.replicate (2 * x.windows) ByteArray.empty) p.notBeforeNs) = .ok s := by
-  unfold P2Protocol.replay at h
-  cases hr : P2Session.requestOf c.held P2Session.SESSION p.request with
-  | error w => rw [hr] at h; cases h
-  | ok x =>
-    refine ⟨x, rfl, ?_⟩
-    rw [hr] at h
-    simp only [bind, Except.bind, pure, Except.pure, Std.Legacy.Range.forIn_eq_forIn_range'] at h
-    split at h
-    · cases h
-    rename_i s₁ h₁
-    cases h
-    have key : ∀ (f : ℕ → State → Except String (ForInStep State)),
-        (∀ k x s', P2Protocol.step c.held x e.log[k]!.op = .ok s' → f k x = .ok (.yield s')) →
-        (∀ k x w, P2Protocol.step c.held x e.log[k]!.op = .error w → ∃ w', f k x = .error w') →
-        ∀ (m i : ℕ) (s0 : State), i + m = e.log.size → forIn (List.range' i m) s0 f = .ok s →
-          ((e.log.toList.map (·.op)).drop i).foldlM (P2Protocol.step c.held) s0 = .ok s := by
-      intro f hok herr m
-      induction m with
-      | zero =>
-        intro i s0 hi hf
-        rw [List.drop_eq_nil_of_le (by simp; omega)]
-        cases hf; rfl
-      | succ m ih =>
-        intro i s0 hi hf
-        rw [List.range'_succ, List.forIn_cons] at hf
-        rw [List.drop_eq_getElem_cons (by simp; omega), List.foldlM_cons]
-        have e1 : (e.log.toList.map (·.op))[i]'(by simp; omega) = e.log[i]!.op := by
-          rw [getElem!_pos _ i (by omega)]; simp
-        rw [e1]
-        cases hs : P2Protocol.step c.held s0 e.log[i]!.op with
-        | error w =>
-          obtain ⟨w', hw⟩ := herr i s0 w hs
-          rw [hw] at hf; cases hf
-        | ok s1 =>
-          rw [hok i s0 s1 hs] at hf
-          exact ih (i + 1) s1 (by omega) hf
-    simp at h₁
-    refine key _ (fun k x s' hs => by rw [hs]) (fun k x w hs => ?_) e.log.size 0 _ (by omega) h₁
-    rw [hs]
-    exact ⟨_, rfl⟩
+  exact ⟨by simp only [State.record, a1, a2, a3, a4, ht1.2.1, h.1], by simp only [lengths, a3]⟩
 
 /-- A prover's log is the part before any close, then the closes and openings. -/
 theorem caseOf_ops (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
@@ -197,22 +59,25 @@ theorem window_fixed (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params)
     (hs : P2Protocol.replay p c (σ.caseOf B p c z seed coins) = .ok s)
     (hs' : P2Protocol.replay p c (σ.caseOf B p c z seed coins') = .ok s') (t : Nat) :
     s.record t = s'.record t ∧ lengths s t = lengths s' t := by
-  obtain ⟨x, hx, hf⟩ := replay_fold hs
-  obtain ⟨x', hx', hf'⟩ := replay_fold hs'
-  cases hx.symm.trans hx'
+  have hf := (replay_iff.1 hs).2
+  have hf' := (replay_iff.1 hs').2
   obtain ⟨aud, ha, he⟩ := caseOf_ops σ B p c z seed coins
   obtain ⟨aud', ha', he'⟩ := caseOf_ops σ B p c z seed coins'
   rw [he, List.foldlM_append] at hf
   rw [he', List.foldlM_append] at hf'
-  generalize List.foldlM (P2Protocol.step c.held)
-    (P2Session.init c.held x (Array.replicate (2 * x.windows) ByteArray.empty) p.notBeforeNs)
+  generalize List.foldlM (P2Protocol.step c.held) (before c.held p.notBeforeNs)
     ((prefixLines ((B.challenges seed).getD []) ((B.roots ((σ.roots seed).getD [])).getD []) z).map (·.op)) = q
     at hf hf'
   cases q with
   | error w => simp [bind, Except.bind] at hf
   | ok s0 =>
-    have k := (keeps_audit aud s0 s ha hf).window t
-    have k' := (keeps_audit aud' s0 s' ha' hf').window t
+    have window : ∀ {aud : List P2Protocol.Op} {s : State}, (∀ op ∈ aud, Audit op) →
+        aud.foldlM (P2Protocol.step c.held) s0 = Except.ok s →
+        s.record t = s0.record t ∧ lengths s t = lengths s0 t := fun ha h =>
+      (foldlM_keeps (Kept s0) (fun _ => True) (fun op m _ _ k h => ⟨k.trans (step_kept (ha op m) h), trivial⟩)
+        (.refl s0) h).1.window t
+    have k := window ha hf
+    have k' := window ha' hf'
     exact ⟨k.1.trans k'.1.symm, k.2.trans k'.2.symm⟩
 
 /-! ## The sampling bound on the graph -/

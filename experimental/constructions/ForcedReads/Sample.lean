@@ -1,13 +1,9 @@
-import constructions.ForcedReads.Sound
 import constructions.Common.Count
 
 /-! The sample: a COUNT over the sample coin alone, no assumption. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
-open Rounds Rounds.Execution Verity.Security
-
-variable {I : Inputs}
 
 /-! The sample. -/
 

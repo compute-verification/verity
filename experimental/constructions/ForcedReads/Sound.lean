@@ -5,8 +5,8 @@ import security.Proofs.Finite
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
-    ONE execution: openings that pass, and two of one read. Over the executions of one prover as the coins vary: which messages are fixed
-    before which coin. No assumption anywhere. -/
+    ONE execution: what an accepted run fixes, and two openings of one read. Over the executions of one prover as the
+    coins vary: which messages are fixed before which coin. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -26,6 +26,39 @@ theorem opened_checks (S : Scheme) (reads : List Read) (ts ws : List Nat) (ok : 
   have ⟨B,salt,E,_,c,within⟩ := eachOpened_checks ok t mem
   have ⟨r,eq,c⟩ := (Option.any_eq_true ..).mp c
   ⟨r,B,salt,E,eq,c,within⟩
+
+/-- What the check of the passes establishes, pass by pass: the pass's messages parse into a view from the
+    commitments and keys the view held when the pass began, and every read the pass's own coin picks has data
+    and a salt for which its relation holds. -/
+def PassesHold (S : Scheme) : List (List Event) → List (List Nat) → View → Prop
+  | [], _, _ => True
+  | es :: rest, ms, v => ∃ v' coin ws ms', view es ms {v with reads := []} = some (v',[coin] :: ws :: ms') ∧
+      (∀ t ∈ S.sample coin v'.reads.length, ∃ r B salt, v'.reads[t]? = some r ∧ r.Holds S B salt) ∧ PassesHold S rest ms' v'
+
+theorem accepts_holds (S : Scheme) : ∀ (passes : List (List Event)) (ms : List (List Nat)) (v : View),
+    acceptsPasses S passes ms v = true → PassesHold S passes ms v
+  | [], _, _, _ => trivial
+  | es :: rest, ms, v, ok => by
+    unfold acceptsPasses at ok
+    split at ok
+    · next v' coin ws ms' eq =>
+      simp only [Bool.and_eq_true] at ok
+      refine ⟨v',coin,ws,ms',eq,fun t mem => ?_,accepts_holds S rest ms' v' ok.2⟩
+      obtain ⟨r,B,salt,E,at_,checks,_,_⟩ := opened_checks S v'.reads _ ws ok.1 t mem
+      exact ⟨r,B,salt,at_,((Read.checks_iff S r B salt E).mp checks).1⟩
+    · cases ok
+
+/-- **An accepted run fixes every pass's sampled digests**, for ANY prover: every message was sent, and in
+    every pass every read the pass's own coin picks carries H(seed, Encode(key, B)), under the commitment and
+    key its block had when the read was named, for data B the commitment opens to (`PassesHold`,
+    `Read.Holds`). ONE execution of Core's graph over the passes; no assumption. -/
+theorem passes_fix_digests (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
+    (ok : passVerdict S passes σ ω = some [true]) : ∃ ms : List Message,
+      said ((movesOf (passWidths S.widths passes) (proverTurn S passes "prover") "verifier" (passTurns passes)).foldl
+        (turn σ "prover" (coins ω) []) []) = ms.map some ∧
+      PassesHold S passes (decs (widthAt (passWidths S.widths passes)) ms) {} := by
+  obtain ⟨ms,sent,pass⟩ := chain_accepted (by decide) _ _ ok
+  exact ⟨ms,sent,accepts_holds S passes _ _ pass⟩
 
 /-- **Two openings of a read hold the same data, or the finder `findOpeningBreak` returns the two, a collision of
     the commitment.** ONE execution; break returned. -/
