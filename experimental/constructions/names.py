@@ -18,15 +18,15 @@ from unread import PAIRS, code
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 LIBRARIES, PACKAGES = "experimental/constructions", "security/Proofs/Constructions"
-ARGUMENT, GRAPHS = "security/Proofs/Constructions/Flock", "experimental/evidence/Constructions/Flock"
+ARGUMENT, GRAPHS = "security/Proofs/Constructions/Flock", f"{LIBRARIES}/Flock"
 UMBRELLAS = [package for package in PAIRS.values() if package]
-PROSE = [f"{LIBRARIES}/README.md", *(f"{LIBRARIES}/{library}.lean" for library in PAIRS),
+PROSE = [f"{LIBRARIES}/README.md", f"{GRAPHS}.lean", *(f"{LIBRARIES}/{library}.lean" for library in PAIRS),
          f"{PACKAGES}.lean", *(f"{PACKAGES}/{package}.lean" for package in UMBRELLAS), f"{ARGUMENT}.lean"]
 BASES = [LIBRARIES, PACKAGES, ARGUMENT, GRAPHS, "security/Proofs/Flock", "security/Proofs", "security", "experimental",
          "experimental/evidence", "experimental/evidence/flock", "", "tools/verity/configurations"]
 CORE = ["experimental/verity", "experimental/security"]
 LISTS = ["verity/protocols/remote/verifier/lean", "verity/protocols/onsite/verifier/lean"]
-FLOCK = [ARGUMENT, GRAPHS, "security/Proofs/Veil"]
+FLOCK = [ARGUMENT, GRAPHS, "experimental/evidence/Constructions/Flock", "security/Proofs/Veil"]
 SHARED = [f"{PACKAGES}/{p.stem}.lean" for p in sorted((REPO / PACKAGES).glob("*.lean")) if p.stem not in UMBRELLAS]
 OURS = [LIBRARIES, PACKAGES, "experimental/evidence", *CORE, *LISTS, *FLOCK]
 

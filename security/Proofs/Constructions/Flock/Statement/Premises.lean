@@ -1,5 +1,5 @@
 import Proofs.Constructions.Flock.Statement.Plain
-import evidence.Constructions.Flock.Session
+import constructions.Flock.Session
 
 /-!
 # What the executable accepted of a setting

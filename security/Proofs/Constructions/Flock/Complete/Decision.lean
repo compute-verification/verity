@@ -1,5 +1,5 @@
 import Proofs.Constructions.Flock.Complete.Honest
-import evidence.Constructions.Flock.Challenge
+import constructions.Flock.Challenge
 
 /-!
 # The verdict on the honest run

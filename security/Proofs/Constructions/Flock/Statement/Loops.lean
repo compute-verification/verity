@@ -1,6 +1,6 @@
 import Proofs.Flock.Claims.Complete.Json.Canon
 import Proofs.Flock.Soundness.ExecCheck
-import evidence.Constructions.Flock.Statement
+import constructions.Flock.Statement
 
 /-!
 # Loops and traversals of the executable's monad, read back

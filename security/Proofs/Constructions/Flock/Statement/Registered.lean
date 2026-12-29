@@ -1,8 +1,8 @@
 import Proofs.Constructions.Flock.Statement.Sample
 import Proofs.Constructions.Flock.Statement.Premises
 import Proofs.Constructions.Flock.Bytes
-import evidence.Constructions.Flock.Spot
-import evidence.Constructions.Flock.Reading
+import constructions.Flock.Spot
+import constructions.Flock.Reading
 
 /-!
 # The table of a selected child, from the verifier's own setup

@@ -1,6 +1,6 @@
 import Proofs.Flock.Claims.Complete.Zk.Ligerito
-import evidence.Constructions.Flock.Prover.OpenSteps
-import evidence.Constructions.Flock.Prover.CommitAccepts
+import constructions.Flock.Prover.OpenSteps
+import constructions.Flock.Prover.CommitAccepts
 
 /-! The prover's Core graphs are the deployed prover model's commitment and
     openings (`FlockComplete.commitP`, `encodeRows`, `openP`). -/

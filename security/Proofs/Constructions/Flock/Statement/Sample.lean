@@ -1,5 +1,5 @@
 import Proofs.Constructions.Flock.Statement.Loops
-import evidence.Constructions.Flock.Statement
+import constructions.Flock.Statement
 import Proofs.Flock.Claims.Complete.Json.Stmt
 import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
 import Proofs.Flock.Soundness.Discharge.Layout.Drawn
