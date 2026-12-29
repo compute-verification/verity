@@ -188,6 +188,6 @@ theorem list_drop_one :
   refine (_root_.Pouw.pr_eq_card _ (Fintype.piFinset fun _ => Finset.univ.filter fun i : Fin 9 => i ≠ 8)
     (by simp [Fintype.mem_piFinset])).trans ?_
   rw [Fintype.card_piFinset, kept]
-  simp
+  norm_num
 
 end Verity.Constructions.Pous
