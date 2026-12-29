@@ -27,7 +27,7 @@ def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
     `runs`, number at most the fraction `bound space work` (numerator first) of them. A COUNT over
     executions when `runs` lists keys, seeds and indices uniformly. A `Prop` still to be proved: a
     bound below one at work below an encode's is a lower bound on circuits for an explicit function.
-    `headline` is this claim with the codec's permutation and H idealized, where work is counted in
+    `headline_unbroken` is this claim with the codec's permutation and H idealized, where work is counted in
     calls: Core's gates output one bit and include no such gate. Time is not in either. By kind: a
     property of a concrete primitive, no hypothesis of any theorem here; the headline takes in its place
     the two idealizations it names. A bound below one at work below an encode's is an explicit circuit
@@ -67,6 +67,26 @@ theorem region_floor {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bo
 
 variable {n q N r : Nat}
 
+/-- Every read: a memory of the family and an address. -/
+def everyRead (family : List (Fin n → Fin q)) : List ((Fin n → Fin q) × Fin n) := product family (List.finRange n)
+
+/-- **The interface with Core.** A device whose answer to every address is a function of its held
+    value, one of N, and of an advice, one of the values of a list; both are any functions of the
+    memory. The reads answered with the encoding, over the memories and the n addresses, number at most
+    (n − (e+1))·#memories + (e+1)·N·#advice·(n·q+1)^e (Core's `Storage.fresh`). A COUNT over executions.
+    Idealized: the codec's permutation (the family). -/
+theorem advised {A : Type} (family : List (Fin n → Fin q)) (unique : family.Nodup)
+    (held : (Fin n → Fin q) → Fin N) (advice : (Fin n → Fin q) → A) (advs : List A)
+    (all : ∀ E, advice E ∈ advs) (predict : Fin N → A → Fin n → Fin q) (e : Nat) :
+    (everyRead family).countP (fun t => predict (held t.1) (advice t.1) t.2 == t.1 t.2) ≤
+      (n-(e+1)) * family.length + (e+1) * (N * advs.length * (n*q+1)^e) := by
+  have := Storage.fresh (family.map fun E => (E,())) (List.Pairwise.map _ (fun _ _ h eq => h (congrArg Prod.fst eq)) unique)
+    (fun w => (held w.1,advice w.1)) (fun k => predict k.1 k.2) (fun w i => predict (held w.1) (advice w.1) i == w.1 i) e
+    (fun _ _ ok => beq_iff_eq.mp ok)
+    (possibilities.pair ⟨List.finRange N,Nat.le_of_eq List.length_finRange,fun _ _ => List.mem_finRange _⟩ ⟨advs,Nat.le_refl _,fun _ _ => all _⟩)
+    fun _ _ _ _ _ _ => rfl
+  simpa [everyRead,product,List.flatMap_map,List.countP_flatMap,List.countP_map,Function.comp_def] using this
+
 /-- **Candidates.** A device that names, for each held value and address, at most m candidate
     words: the reads whose encoding is among the candidates number at most
     (n − (e+1))·#memories + (e+1)·N·m^n·(n·q+1)^e. A COUNT over executions (a memory and an address).
@@ -89,7 +109,7 @@ theorem listed (family : List (Fin n → Fin q)) (unique : family.Nodup)
       | some a => (cand k i)[a.val]?.getD (E0 i)
       | none => E0 i
     have := (advised (E0 :: rest) unique held (fun E => List.ofFn (pick E)) (seqs (List.finRange (m+1)) n)
-      (fun _ => mem_lists _ (by simp)) predict e).2
+      (fun _ => mem_lists _ (by simp)) predict e)
     rw [length_lists] at this
     refine Nat.le_trans (List.countP_mono_left fun t _ ok => ?_) this
     have mem : t.1 t.2 ∈ cand (held t.1) t.2 := by simpa using ok
@@ -229,7 +249,7 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
     found · (q − t) ≤ t · (#reads · #rests): each call names the hidden word of its key with probability
     at most 1/(q − t), since the answers so far are values of ρ off it. By kind: an idealized
     primitive's error, the codec's permutation searched adaptively for a preimage, error t/(q − t) a
-    read; it is no hypothesis of `headline`, which answers a decode away from the pair's word by `away`,
+    read; it is no hypothesis of `headline_unbroken`, which answers a decode away from the pair's word by `away`,
     and `decoded_true` adds it to the count when the true inverse answers instead. Evaluated at q = 4
     (`Toy.perms4`); a proof for every q needs the list of the permutations of Fin q and a count of its
     fibers, which Core does not have. -/

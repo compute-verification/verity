@@ -5,8 +5,8 @@ import Proofs.Constructions.Poub.Sound
 # PoUB, one prover across the challenges
 
 A `ReceiptProver`'s roots are a function of the seed message, and its openings of the seed and the closing coins. So every
-window of an accepted case is the same at every value of the closing coins (`liveRun`), and `sampling_graph`,
-`credited_graph` are `sampling`, `credited_bound` without that premise. It rests on the graph's order, not the deployed
+window of an accepted case is the same at every value of the closing coins (`liveRun`), and `sampling_graph`
+is `sampling` without that premise. It rests on the graph's order, not the deployed
 session's.
 -/
 
@@ -112,19 +112,5 @@ theorem sampling_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Pr
       δ + ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
         (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal :=
   sampling hs (liveRun σ B p c z seedOf coinMsg blocks) decoded faithful hδ
-
-/-- **The credited bytes for every prover on the graph**: at most 8,224 for each correct receipt, but for `2^-40` plus the
-binding term. `credited_bound` with `LiveRun` discharged. -/
-theorem credited_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Protocol.Params} {c : P2Protocol.Commitment}
-    (z : Measurement) (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) {blocks : Nat → ByteArray}
-    {Ch : SampleCoins 6 κ X → Closes} (hs : Stored c.held.reg blocks)
-    (decoded : ∀ ω, Decoded (σ.evidence B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt) :
-    Claims.Pr (fun ω => ¬ StoreBreak c.held.reg blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
-      ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω) ∧
-      ∃ out prof, verify p c (σ.evidence B p c z seedOf coinMsg ω) = .accept out prof ∧
-        P2.UNIT_BYTES * ∑ t, (run p c blocks (σ.evidence B p c z seedOf coinMsg)).good t ω < out.qBytes) ≤
-      1 / 2 ^ 40 + ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
-        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal :=
-  credited_bound hs (liveRun σ B p c z seedOf coinMsg blocks) decoded faithful
 
 end Verity.Constructions.Poub.InGraph

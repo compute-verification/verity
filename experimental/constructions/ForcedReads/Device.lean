@@ -168,9 +168,7 @@ theorem young_ready (M M' : Fin (N*n) → Fin Q) (sent : List Nat) (σ : Fin (N*
 /-- The slots of a list, counted once each, are at most its length. -/
 theorem opens_le {m : Nat} (l : List (Fin m)) (p : Fin m → Bool) :
     (List.finRange m).countP (fun σ => decide (σ ∈ l) && p σ) ≤ l.length := by
-  refine Nat.le_trans (List.countP_mono_left fun σ _ h => by simp only [Bool.and_eq_true] at h; exact h.1) ?_
-  rw [List.countP_eq_length_filter]
-  exact List.Nodup.length_le_of_subset ((List.nodup_finRange m).filter _) fun σ h => by simpa using h
+  exact Nat.le_trans (List.countP_mono_left fun σ _ h => (Bool.and_eq_true _ _ ▸ h).1) (count_mem_le _ (List.nodup_finRange m) l)
 
 /-- The decode oracle of an execution. -/
 def Device.decs (M : Fin (N*n) → Fin Q) :

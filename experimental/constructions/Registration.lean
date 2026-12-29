@@ -38,8 +38,11 @@ Still the prover's choice:
   `Security.RegisteredAtSetup` with the log's message as setup; the second with its head as setup,
   where the finder returns no break between runs that share a head (`clean`). No COUNT here:
   how often `findBreak` succeeds is bounded nowhere in this library; the deployed hash's is
-  `Proofs.Constructions.Finder`'s `F.Pr H`. `Prop` still to be proved, for both: `reads`, that
+  `Proofs.Constructions.Finder`'s `F.Pr H` (`pr_claims`). `Prop` still to be proved, for both: `reads`, that
   each run's registered gates hold their entries (Core's `Security.Registered`).
+
+* `satisfiable`, `setup_satisfiable` (`Satisfiable.lean`): the hypotheses of `head_binds` and `registeredAtSetup` hold
+  together.
 
 Not established:
 * That the registered hardware exists or is all there is, or that the auditor's figures are the

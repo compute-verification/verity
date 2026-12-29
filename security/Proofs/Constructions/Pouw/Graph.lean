@@ -185,58 +185,6 @@ structure Transcript where
   sample : Message
   openings : Message
 
-/-- The run's deliveries: each turn's party, what it had read, and what it sent. The ticket's turn reads the salt and not
-the sample, which is drawn at the next turn. -/
-def Transcript.log (t : Transcript) (p v : Party) (i : Fin 5 → Nat) : Log :=
-  [.turn (i 0) v (some [t.declaration]) (some t.salt),
-   .turn (i 1) p (some [t.salt]) (some t.ticket),
-   .turn (i 2) v (some [t.ticket]) (some t.sample),
-   .turn (i 3) p (some [t.salt, t.sample]) (some t.openings),
-   .turn (i 4) v (some [t.declaration, t.salt, t.ticket, t.sample, t.openings]) (some [true])]
-
-/-- **An accepted run of `Rounds.pouw` is its five messages**, against any prover: the salt and the sample are the
-verifier's own inputs at their widths, the ticket and the openings the prover's replies, and the test holds of them. -/
-theorem pouw_accepted {p v : Party} {witness : I p X} {salt sample : I v Message × Nat}
-    {form : X → Message → Option Message} {opening : X → Message → Message → Option Message}
-    {test : List Message → Bool} {a : Answers I} (hp : p = a.prover) (hv : v ≠ a.prover) {d : Message} {h : Log}
-    {out : Unit → Option Message}
-    (ran : Played a (Rounds.pouw p v witness salt sample form opening test) (fun _ => some d) h out)
-    (yes : out () = some [true]) :
-    ∃ (t : Transcript) (i : Fin 5 → Nat), t.declaration = d ∧ h = t.log p v i ∧
-      a.input (i 0) salt.1 = some t.salt ∧ t.salt.length = salt.2 ∧ a.reply (i 1) = some t.ticket ∧
-      a.input (i 2) sample.1 = some t.sample ∧ t.sample.length = sample.2 ∧ a.reply (i 3) = some t.openings ∧
-      test [d, t.salt, t.ticket, t.sample, t.openings] = true := by
-  subst hp
-  have hvb : (v == a.prover) = false := beq_eq_false_iff_ne.mpr hv
-  unfold Rounds.pouw at ran
-  obtain ⟨i0, t0, rfl, r0⟩ := played_step ran
-  generalize h0 : answer a i0 _ _ = m0 at r0
-  obtain ⟨i1, t1, rfl, r1⟩ := played_step r0
-  generalize h1 : answer a i1 _ _ = m1 at r1
-  obtain ⟨i2, t2, rfl, r2⟩ := played_step r1
-  generalize h2 : answer a i2 _ _ = m2 at r2
-  obtain ⟨i3, t3, rfl, r3⟩ := played_step r2
-  generalize h3 : answer a i3 _ _ = m3 at r3
-  obtain ⟨i4, t4, rfl, r4⟩ := played_step r3
-  generalize h4 : answer a i4 _ _ = m4 at r4
-  obtain ⟨rfl, rfl⟩ := Played.ret.mp r4
-  clear ran r0 r1 r2 r3 r4
-  simp +decide [List.ofFn_succ, Vector.get] at h0 h1 h2 h3 h4 yes ⊢
-  subst yes
-  cases m0 <;> cases m1 <;> cases m2 <;> cases m3 <;>
-    simp [answer, hvb, Action.test, Action.challenge, Action.reply, Action.reply₂, Action.ofFn, Action.respond,
-      PrivateInput.respond] at h0 h1 h2 h3 h4
-  rename_i s tk c o
-  change Option.bind (a.input i0 salt.1) _ = _ at h0
-  change Option.bind (a.input i2 sample.1) _ = _ at h2
-  change some [test _] = some [true] at h4
-  obtain ⟨s', e0, h0⟩ := Option.bind_eq_some_iff.mp h0
-  obtain ⟨c', e2, h2⟩ := Option.bind_eq_some_iff.mp h2
-  split at h0 <;> cases h0
-  split at h2 <;> cases h2
-  exact ⟨⟨d, s, tk, c, o⟩, rfl, (fun | 0 => i0 | 1 => i1 | 2 => i2 | 3 => i3 | 4 => i4), rfl, e0, ‹_›, h1, e2, ‹_›, h3,
-    by simpa using h4⟩
-
 /-- An accepted run of Pearl+: its messages, what `select` reads in its declaration, and the check's reading of them. -/
 structure AcceptedRun (B : Boundary) (P : Params) (select : Message → Option Declaration) where
   transcript : Transcript
@@ -256,20 +204,5 @@ def opener : Nat → Nat → Except String TileOpening := r.decoded.opener r.dec
 def passes : List Pass := r.decoded.plan.passes
 
 end AcceptedRun
-
-/-- **An accepted run of the graph is an accepted run of Pearl+**, against any prover. -/
-theorem pearl_accepted {B : Boundary} {P : Params} {select : Message → Option Declaration} {p v : Party} {witness : I p X}
-    {salt sample : I v Message × Nat} {commit : X → Message → Option Message}
-    {open_ : X → Message → Message → Option Message} {a : Answers I} (hp : p = a.prover) (hv : v ≠ a.prover)
-    {d : Message} {h : Log} {out : Unit → Option Message}
-    (ran : Played a (pearl B P select p v witness salt sample commit open_) (fun _ => some d) h out)
-    (yes : out () = some [true]) :
-    ∃ (r : AcceptedRun B P select) (i : Fin 5 → Nat), r.transcript.declaration = d ∧ h = r.transcript.log p v i ∧
-      a.input (i 0) salt.1 = some r.transcript.salt ∧ a.reply (i 1) = some r.transcript.ticket ∧
-      a.input (i 2) sample.1 = some r.transcript.sample ∧ a.reply (i 3) = some r.transcript.openings := by
-  obtain ⟨t, i, rfl, hh, hs, -, ht, hc, -, ho, ok⟩ := pouw_accepted hp hv ran yes
-  obtain ⟨s, hsel, ok⟩ := (Option.any_eq_true _ _).1 ok
-  obtain ⟨D⟩ := Boundary.decoded ok
-  exact ⟨⟨t, s, hsel, D⟩, i, rfl, hh, hs, ht, hc, ho⟩
 
 end Verity.Constructions.Pouw

@@ -616,6 +616,19 @@ theorem sketch {β Hs : Type} [Fintype β] [Fintype Hs] {P N S L q Q : ℕ} {G q
 
 /-! ## (d) The error, and what `certify` publishes -/
 
+/-- **The sketch term is missing from what is published**: at the code's own budget `Q = 2^80` it alone is at least
+`2^-16`, over `2^23` times what an accept publishes, at every rank tail, pass and unit count. -/
+theorem published_lt_sketch {S P N : ℕ} {ε : ℝ} (hε : 0 ≤ ε) (hS : S ≤ 6144) :
+    2 ^ 23 * (1 / 2 ^ 40 + S / 2 ^ 64 : ℝ) < ResourceAccounting.Guarantees.Remote.δSketch 96 257 (2 ^ 80) P N ε := by
+  have h1 : (0 : ℝ) ≤ (((2 ^ 80 : ℕ) : ℝ) + P) * (ε + N / 2 ^ 512) := by positivity
+  have h2 : (0 : ℝ) ≤ (((2 ^ 80 : ℕ) : ℝ) + P) ^ 2 / 2 ^ 257 := by positivity
+  have h3 : (S : ℝ) ≤ 6144 := by exact_mod_cast hS
+  unfold ResourceAccounting.Guarantees.Remote.δSketch
+  have h4 : (((2 ^ 80 : ℕ) : ℝ)) / 2 ^ 96 = 1 / 2 ^ 16 := by push_cast; norm_num
+  rw [h4]
+  have h5 : (2 : ℝ) ^ 23 * (1 / 2 ^ 40 + S / 2 ^ 64) < 1 / 2 ^ 16 := by norm_num; linarith
+  linarith
+
 /-- **The error the theorems support**: the sampling bound's `2^-40`, the binding term `bind`, and the sketch term at `Q` compressions, `P`
 passes, `N` units and rank tail `ε`. `present_bound` (`Compose.lean`) proves it of one event. -/
 noncomputable def error (bind ε : ℝ) (Q P N : ℕ) : ℝ :=

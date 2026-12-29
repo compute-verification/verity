@@ -3,28 +3,12 @@ import constructions.ForcedReads.Pass
 /-! The headline: an accepted run of the passes forces every pass's memory traffic, off a stated share
     of executions. The headline is ONE run of Core's graph over the declared passes against the
     prover the devices induce (`Join`): a short run has a short pass (`run_short`), and the passes
-    are counted one at a time (`Passes`), each by `pass` (`headline`) or, under the resealing rules,
-    by `pass` on each class of memories `under_rules` gives (`Resealed`). -/
+    are counted one at a time (`Passes`), each by `pass` (`headline_unbroken`) or, under the resealing
+    rules, by `pass` on each class of memories `under_rules` gives (`Resealed`). -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
 open Verity.PoUS
-
-/-! Passes. -/
-
-private theorem reorder {S A V : Type} (zs : List S) (fam : List A) (vs : List V) (coins : Nat)
-    (p : S → A → V → Nat → Bool) :
-    (product fam (product zs (product vs (List.range coins)))).countP (fun w => p w.2.1 w.1 w.2.2.1 w.2.2.2) =
-      (product zs (product (product fam vs) (List.range coins))).countP (fun x => p x.1 x.2.1.1 x.2.1.2 x.2.2) := by
-  let F (M : A) (z : S) : List (S × A × V × Nat) := vs.flatMap fun v => (List.range coins).map fun c => (z,M,v,c)
-  have left : product fam (product zs (product vs (List.range coins))) =
-      (fam.flatMap fun M => zs.flatMap (F M)).map fun t => (t.2.1,t.1,t.2.2) := by
-    simp only [F,product,List.map_flatMap,List.map_map,Function.comp_def]
-  have right : product zs (product (product fam vs) (List.range coins)) =
-      (zs.flatMap fun z => fam.flatMap fun M => F M z).map fun t => (t.1,(t.2.1,t.2.2.1),t.2.2.2) := by
-    simp only [F,product,List.map_flatMap,List.map_map,List.flatMap_assoc,List.flatMap_map,Function.comp_def]
-  rw [left,right,List.countP_map,List.countP_map,count_swap]
-  rfl
 
 section
 variable {N n R Z Q D k Load space b : Nat}
@@ -37,13 +21,9 @@ variable (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) 
 def stagesOf (ys : List (Pass R Z D)) : List (Stage N n R Z Q D k Load space b) :=
   ys.mapIdx fun p y => ⟨dev (ys.take p),y.1,y.2.1,y.2.2,reveal (ys.take p)⟩
 
-private theorem length_flatMap_le {A B : Type} (f : A → List B) (c : Nat) : ∀ l : List A,
-    (∀ x ∈ l, (f x).length ≤ c) → (l.flatMap f).length ≤ l.length * c
-  | [], _ => by simp
-  | x :: l, each => by
-    have := length_flatMap_le f c l fun y m => each y (List.mem_cons_of_mem _ m)
-    have := each x List.mem_cons_self
-    simp only [List.flatMap_cons,List.length_append,List.length_cons,Nat.succ_mul]; omega
+theorem stagesOf_get {ys : List (Pass R Z D)} {q : Nat} (lt : q < ys.length) : (stagesOf dev reveal ys)[q]? =
+    some ⟨dev (ys.take q),ys[q].1,ys[q].2.1,ys[q].2.2,reveal (ys.take q)⟩ := by
+  simp [stagesOf,List.getElem?_mapIdx,List.getElem?_eq_getElem lt]
 
 /-- The seeds at which the devices of the passes h called H, on the memory M. -/
 def seedsCalled (M : Fin (N*n) → Fin Q) (h : List (Pass R Z D)) : List (Fin Z) :=
@@ -58,7 +38,11 @@ def calledBefore (h : List (Pass R Z D)) (M : Fin (N*n) → Fin Q) (y : Pass R Z
 /-- The devices of the passes before call H at most as often as they take steps. -/
 theorem length_seedsCalled (M : Fin (N*n) → Fin Q) (h : List (Pass R Z D)) (count : ∀ h, (dev h).steps+1 ≤ 2^a) :
     (seedsCalled events dev H0 slots M h).length ≤ h.length * 2^a := by
-  refine Nat.le_trans (length_flatMap_le _ (2^a) _ fun q _ => ?_) (Nat.le_of_eq (by rw [List.length_range]))
+  have := count_flatMap (fun q => match h[q]? with
+    | some y => ((dev (h.take q)).ends y.1 H0 (upTo events q) slots (M,y.2.1)).hashed.map (·.1.2.1)
+    | none => []) (fun _ => true) (2^a) (List.range h.length) fun q _ => ?_
+  · simpa [seedsCalled] using this
+  rw [List.countP_true]
   split
   · next y _ =>
     obtain ⟨_,hh,_,_,eq,len,_⟩ := grows (fun g => (dev (h.take q)).next ((dev (h.take q)).held M) g
@@ -99,79 +83,40 @@ theorem run_short (M : Fin (N*n) → Fin Q) (ys : List (Pass R Z D)) (lens : ys.
     (clean : findBreak events dev H0 commit reveal C O slots (M,ys) = none) :
     somePass (fun h M y => shortPass (dev h) y.1 H0 samples (upTo events h.length) slots (credit h) K F a e s
       ((M,y.2.1),y.2.2) || reused h y || calledBefore events dev H0 slots h M y) M ys = true := by
-  simp only [runShort,Bool.or_eq_true,Bool.and_eq_true] at short
-  rcases short with seeds | ⟨acc,few⟩
-  · obtain ⟨p,mp,hp⟩ := List.any_eq_true.mp seeds
-    refine List.any_eq_true.mpr ⟨p,mp,?_⟩
-    cases hy : ys[p]? with
-    | none => simp [hy] at hp
-    | some y =>
-      simp only [hy,Bool.or_eq_true] at hp ⊢
-      simp only [shortPass,Bool.or_eq_true]
-      rcases hp with ((c | r) | l) | e
-      · exact .inl (.inl (.inl (.inl c)))
-      · exact .inl (.inr r)
-      · exact .inr l
-      · exact .inl (.inl (.inl (.inr e)))
-  · obtain ⟨p,mp,hp⟩ := List.any_eq_true.mp few
-    have lt := List.mem_range.mp mp
-    refine List.any_eq_true.mpr ⟨p,mp,?_⟩
-    obtain ⟨y,hy⟩ : ∃ y, ys[p]? = some y := ⟨ys[p],List.getElem?_eq_getElem lt⟩
-    simp only [hy] at hp ⊢
-    have len : (ys.take p).length = p := by rw [List.length_take]; omega
-    rw [len] at hp ⊢
-    cases hc : clash y.1
-    rotate_left
-    · simp [shortPass,hc]
-    cases hr : reused (ys.take p) y
-    rotate_left
-    · simp
-    have at_ : (stagesOf dev reveal ys)[p]? = some ⟨dev (ys.take p),y.1,y.2.1,y.2.2,reveal (ys.take p)⟩ := by
-      simp [stagesOf,List.getElem?_mapIdx,hy]
-    have nocol := List.findSome?_eq_none_iff.mp clean p mp
-    simp only [at_,Option.bind_some] at nocol
-    have right := join_passes M H0 commit samples coins events (stagesOf dev reveal ys) C O slots
-      (by simp [stagesOf,lens]) reads room
-      (fun st m => by
-        obtain ⟨q,ltq,rfl⟩ := List.mem_mapIdx.mp m
-        exact below _ (List.getElem_mem ltq))
-      acc at_ (distinct_of_no_clash hc)
-      (fun q st' ltq atq i j eq => by
-        have ltq' : q < ys.length := by omega
-        simp only [stagesOf,List.getElem?_mapIdx,List.getElem?_eq_getElem ltq',Option.map_some,Option.some.injEq] at atq
-        subst atq
-        have : reused (ys.take p) y = true := List.any_eq_true.mpr ⟨i,List.mem_finRange i,by
-          simp only [List.contains_eq_mem,decide_eq_true_eq,List.mem_flatMap,List.mem_map]
-          exact ⟨ys[q],List.mem_take_iff_getElem.mpr ⟨q,by omega,rfl⟩,j,List.mem_finRange j,eq⟩⟩
-        rw [hr] at this; cases this)
-      nocol
-    simp only [shortPass,sampledRight,Bool.or_eq_true,Bool.and_eq_true]
-    refine .inl (.inl (.inr ⟨List.all_eq_true.mpr fun j mem => ?_,hp⟩))
-    split
-    · next h => exact right ⟨j,h⟩ mem
-    · rfl
-
-/-- **One pass, counted, as the run counts it**: `pass` for the device of the history h, memory first. -/
-theorem pass_bound (h : List (Pass R Z D)) (family : List (Fin (N*n) → Fin Q))
-    (whole : Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
-    (fixed : ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
-      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (timed : (dev h).Timed) (Y : Nat) (opened : (dev h).opens.length ≤ Y)
-    (work : ∀ z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
-    (word : 2^K ≤ Q) (count : (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
-    (product family (passes R Z D coins)).countP (fun w =>
-        shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
-        (D * 2^s * Z) ≤
-      (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R) := by
-    have one := pass (dev h) H0 samples coins (upTo events h.length) slots family (credit h) whole
-      fixed (s := s) timed opened F e work word count digests pos
-    have order := reorder (tables R Z) family (tables R D) coins fun z M v c =>
-      shortPass (dev h) z H0 samples (upTo events h.length) slots (credit h) K F a e s ((M,v),c)
-    refine Nat.le_trans (Nat.le_of_eq (congrArg (· * (D * 2^s * Z)) order)) (Nat.le_trans one
-      (Nat.mul_le_mul_right _ ?_))
-    have : R * (dev h).steps ≤ R * 2^a := Nat.mul_le_mul_left _ (by have := count; omega)
-    exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))) _
+  simp only [runShort,Bool.or_eq_true,Bool.and_eq_true,somePass_iff] at short ⊢
+  rcases short with ⟨p,lt,hp⟩ | ⟨acc,p,lt,few⟩
+  · exact ⟨p,lt,by simp only [shortPass,Bool.or_eq_true]; rcases hp with ((h | h) | h) | h <;> simp only [h,true_or,or_true]⟩
+  refine ⟨p,lt,?_⟩
+  have len : (ys.take p).length = p := by rw [List.length_take]; omega
+  cases hc : clash ys[p].1
+  rotate_left
+  · simp [shortPass,hc]
+  cases hr : reused (ys.take p) ys[p]
+  rotate_left
+  · simp
+  have at_ := stagesOf_get dev reveal lt
+  have nocol := List.findSome?_eq_none_iff.mp clean p (List.mem_range.mpr lt)
+  simp only [at_,Option.bind_some] at nocol
+  have right := join_passes M H0 commit samples coins events (stagesOf dev reveal ys) C O slots
+    (by simp [stagesOf,lens]) reads room
+    (fun st m => by
+      obtain ⟨q,ltq,rfl⟩ := List.mem_mapIdx.mp m
+      exact below _ (List.getElem_mem ltq))
+    acc at_ (distinct_of_no_clash hc)
+    (fun q st' ltq atq i j eq => by
+      have ltq' := Nat.lt_trans ltq lt
+      rw [stagesOf_get dev reveal ltq'] at atq
+      obtain rfl := Option.some.inj atq
+      refine Bool.false_ne_true (hr.symm.trans (List.any_eq_true.mpr ⟨i,List.mem_finRange i,?_⟩))
+      simp only [List.contains_eq_mem,decide_eq_true_eq,List.mem_flatMap,List.mem_map]
+      exact ⟨ys[q],List.mem_take_iff_getElem.mpr ⟨q,by omega,rfl⟩,j,List.mem_finRange j,eq⟩)
+    nocol
+  rw [len] at few ⊢
+  simp only [shortPass,sampledRight,Bool.or_eq_true,Bool.and_eq_true]
+  refine .inl (.inl (.inr ⟨List.all_eq_true.mpr fun j mem => ?_,few⟩))
+  split
+  · next h => exact right ⟨j,h⟩ mem
+  · rfl
 
 /-- **From the runs with no break to every run.** COUNT; break returned, bounded by the success κ of the
     finder `findBreak` (`Finder.charge`). -/
@@ -192,8 +137,19 @@ theorem charge_short (family : List (Fin (N*n) → Fin Q)) {A X κ : Nat}
   rw [Nat.add_mul]
   exact Nat.add_le_add_right unbroken _
 
-/-- **The run's count from the passes' counts, on the runs with no break.** COUNT, as in `headline_of`: the
-    executions on which the run is short and the finder `findBreak` returns nothing, with no κ. -/
+/-- Seeds of a pass among t given ones, which may depend on the memory, are few. COUNT. -/
+private theorem seeds_rare (family : List (Fin (N*n) → Fin Q)) (T : (Fin (N*n) → Fin Q) → List (Fin Z)) {t : Nat}
+    (few : ∀ M, (T M).length ≤ t) : (product family (passes R Z D coins)).countP (fun w =>
+      (List.finRange R).any fun i => (T w.1).contains (w.2.1 i)) * Z ≤ R * t * coins * (family.length * D^R * Z^R) :=
+  Nat.le_trans (share_rows Prod.mk _ _ _ fun M _ => share_cols Prod.mk _ (tables R Z) (product (tables R D) (List.range coins))
+    fun _ _ => Nat.le_trans (reused_rare (T M)) (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left R (few M))))
+    (Nat.le_of_eq (by rw [product_size,length_tables,length_tables,List.length_range]; ac_rfl))
+
+/-- **The run's count from the passes' counts, on the runs with no break.** If, for every history h of earlier
+    passes, the executions of the pass on which it is short (`shortPass`) are at most the given share, then the
+    executions on which the run is short (`runShort`) and the finder `findBreak` returns nothing are at most
+    P times it, with the seeds of earlier passes counted. A COUNT over executions; no other assumption:
+    R reads a pass, at most n keys, under 2^a steps a pass. -/
 theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
     (one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
         shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
@@ -212,155 +168,37 @@ theorem headline_of_unbroken (family : List (Fin (N*n) → Fin Q)) (Y : Nat)
     runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 &&
       (findBreak events dev H0 commit reveal C O slots w).isNone
   rw [hits.count _ clean fun w => by simp [clean,Finder.Finds]]
-  rcases Nat.eq_zero_or_pos (D * 2^s * Z) with z0 | dpos
-  · rw [z0]; exact Nat.zero_le _
-  have zpos : 0 < Z := Nat.pos_of_ne_zero fun h => by simp [h] at dpos
-  generalize hnum : ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-    (R * 2^a + R * R) * (D * 2^s) * coins = NUM
-  generalize hP : events.length = P
   let bad (h : List (Pass R Z D)) (M : Fin (N*n) → Fin Q) (y : Pass R Z D) : Bool :=
     shortPass (dev h) y.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((M,y.2.1),y.2.2) || reused h y ||
       calledBefore events dev H0 slots h M y
-  have one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
-      shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s
-        ((w.1,w.2.2.1),w.2.2.2)) ≤ NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) := fun h =>
-    (Nat.le_div_iff_mul_le dpos).mpr (by rw [← hnum]; exact one h)
-  have two : ∀ h : List (Pass R Z D), h.length < P →
-      (product family (passes R Z D coins)).countP (fun w => reused h w.2) ≤
-      family.length * (D^R * coins * (R * ((P-1) * R) * Z^R / Z)) := fun h lt => by
-    refine count_rows Prod.mk (fun w : (Fin (N*n) → Fin Q) × Pass R Z D => reused h w.2) _ _ family fun M _ => ?_
-    have := count_cols (fun (z : Fin R → Fin Z) (y : (Fin R → Fin D) × Nat) => (z,y)) (fun y => reused h y)
-      (tables R Z) (R * ((P-1) * R) * Z^R / Z) (product (tables R D) (List.range coins))
-      fun y _ => (Nat.le_div_iff_mul_le zpos).mpr (Nat.le_trans
-        (reused_rare (R := R) (h.flatMap fun y' => (List.finRange R).map y'.1)) (by
-          rw [length_tables]
-          refine Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ ?_)
-          have : ∀ l : List (Pass R Z D), (l.flatMap fun y' => (List.finRange R).map y'.1).length = l.length * R :=
-            fun l => by
-              induction l with
-              | nil => simp
-              | cons y' l ih =>
-                rw [List.flatMap_cons,List.length_append,ih,List.length_map,List.length_finRange,List.length_cons,
-                  Nat.succ_mul,Nat.add_comm]
-          rw [this h]; exact Nat.mul_le_mul_right _ (by omega)))
-    rw [product_size,length_tables,List.length_range] at this
-    exact this
-  have three : ∀ h : List (Pass R Z D), h.length < P →
-      (product family (passes R Z D coins)).countP (fun w =>
-        calledBefore events dev H0 slots h w.1 w.2) ≤
-      family.length * (D^R * coins * (R * ((P-1) * 2^a) * Z^R / Z)) := fun h lt => by
-    refine count_rows Prod.mk (fun w : (Fin (N*n) → Fin Q) × Pass R Z D => calledBefore events dev H0 slots h w.1 w.2)
-      _ _ family fun M _ => ?_
-    have := count_cols (fun (z : Fin R → Fin Z) (y : (Fin R → Fin D) × Nat) => (z,y))
-      (fun y => calledBefore events dev H0 slots h M y)
-      (tables R Z) (R * ((P-1) * 2^a) * Z^R / Z) (product (tables R D) (List.range coins))
-      fun y _ => (Nat.le_div_iff_mul_le zpos).mpr (Nat.le_trans
-        (reused_rare (R := R) (seedsCalled events dev H0 slots M h)) (by
-          rw [length_tables]
-          exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_trans
-            (length_seedsCalled events dev H0 slots a M h count) (Nat.mul_le_mul_right _ (by omega))))))
-    rw [product_size,length_tables,List.length_range] at this
-    exact this
-  have all := passes_count family (passes R Z D coins) bad
-    (NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) +
-      family.length * (D^R * coins * (R * ((P-1) * R) * Z^R / Z + R * ((P-1) * 2^a) * Z^R / Z))) P
-    fun h lt => Nat.le_trans (Nat.le_trans (count_or _ _ _) (Nat.add_le_add (Nat.le_trans (count_or _ _ _)
-      (Nat.add_le_add (one h) (two h lt))) (three h lt))) (Nat.le_of_eq (by
-        rw [Nat.add_assoc,← Nat.mul_add,← Nat.mul_add]))
+  have runs := List.countP_mono_left (l := product family (seqs (passes R Z D coins) events.length))
+    (p := clean) (q := fun w => somePass bad w.1 w.2) fun w m both => by
+      obtain ⟨lens,each⟩ := (mem_seqs _).mp (mem_pairs.mp m).2
+      obtain ⟨short,none⟩ := Bool.and_eq_true _ _ ▸ both
+      exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 lens reads room
+        (fun y my => List.mem_range.mp (mem_pairs.mp (mem_pairs.mp (each y my)).2).2) short (Option.isNone_iff_eq_none.mp none)
+  generalize events.length = P at runs ⊢
   have len : (passes R Z D coins).length = Z^R * (D^R * coins) := by
     simp only [passes]; rw [product_size,product_size,length_tables,length_tables,List.length_range]
+  have all := passes_count family (passes R Z D coins) bad
+    ((((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+      (R * 2^a * P + R * R * P) * (D * 2^s) * coins) * (family.length * D^R * Z^R)) (D * 2^s * Z) P fun h lt => by
+    obtain ⟨p,rfl⟩ : ∃ p, P = p+1 := ⟨P-1,by omega⟩
+    have two := seeds_rare (R := R) (D := D) coins family (fun _ => h.flatMap fun y' => (List.finRange R).map y'.1) (t := p * R) fun _ => by
+      simp only [List.length_flatMap,List.length_map,List.length_finRange,sum_const]
+      exact Nat.mul_le_mul_right _ (by omega)
+    have three := seeds_rare (R := R) (D := D) coins family (fun M => seedsCalled events dev H0 slots M h) (t := p * 2^a) fun M =>
+      Nat.le_trans (length_seedsCalled events dev H0 slots a M h count) (Nat.mul_le_mul_right _ (by omega))
+    have seeds := Nat.mul_le_mul_right (D * 2^s) (Nat.add_le_add two three)
+    refine Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans (count_or _ _ _) (Nat.add_le_add_right (count_or _ _ _) _))) ?_
+    refine Nat.le_trans (Nat.le_of_eq ?_) (Nat.le_trans (Nat.add_le_add (one h) seeds) (Nat.le_of_eq ?_))
+    · rw [Nat.add_assoc,Nat.add_mul,← Nat.add_mul _ _ Z]; congr 1; ac_rfl
+    · generalize (coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins = X
+      simp only [Nat.add_mul,Nat.mul_add,Nat.mul_one]; ac_rfl
   rw [len] at all
-  have runs := List.countP_mono_left (l := product family (seqs (passes R Z D coins) P))
-    (p := clean) (q := fun w => somePass bad w.1 w.2) fun w m both => by
-      obtain ⟨M,_,m⟩ := List.mem_flatMap.mp m
-      obtain ⟨ys,mys,rfl⟩ := List.mem_map.mp m
-      obtain ⟨lens,each⟩ := (mem_seqs _).mp mys
-      obtain ⟨short,none⟩ := Bool.and_eq_true _ _ ▸ both
-      exact run_short events dev H0 commit reveal samples coins C O slots credit K F a e s M ys (lens.trans hP.symm)
-        reads room (fun y my => by
-          have := each y my
-          simp only [passes,product,List.mem_flatMap,List.mem_map] at this
-          obtain ⟨_,_,_,⟨_,_,c,mc,rfl⟩,rfl⟩ := this
-          exact List.mem_range.mp mc) short (Option.isNone_iff_eq_none.mp none)
-  rcases P with _ | P
-  · rw [Nat.le_zero.mp (Nat.le_trans runs (Nat.le_trans all (by simp)))]; simp
-  have seeds : (R * ((P+1-1) * R) * Z^R / Z + R * ((P+1-1) * 2^a) * Z^R / Z) * Z ≤ (R * R * P + R * 2^a * P) * Z^R := by
-    rw [Nat.add_mul,Nat.add_mul]
-    exact Nat.add_le_add
-      (Nat.le_trans (Nat.div_mul_le_self ..) (Nat.le_of_eq (by rw [Nat.add_sub_cancel]; ac_rfl)))
-      (Nat.le_trans (Nat.div_mul_le_self ..) (Nat.le_of_eq (by rw [Nat.add_sub_cancel]; ac_rfl)))
-  have num : NUM + (R * R * P + R * 2^a * P) * (D * 2^s) * coins =
-      ((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-        (R * 2^a * (P+1) + R * R * (P+1)) * (D * 2^s) * coins := by
-    rw [← hnum,Nat.mul_succ (R*R) P,Nat.mul_succ (R*2^a) P,Nat.add_assoc,← Nat.add_mul,← Nat.add_mul]
-    congr 3; omega
-  rw [← num]
-  generalize R * R * P + R * 2^a * P = W at seeds ⊢
-  generalize Z^R * (D^R * coins) = Y at all ⊢
-  have hA : NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) * (D * 2^s * Z) ≤ NUM * (family.length * D^R * Z^R) :=
-    Nat.div_mul_le_self ..
-  generalize NUM * (family.length * D^R * Z^R) / (D * 2^s * Z) = A at all hA ⊢
-  generalize R * ((P+1-1) * R) * Z^R / Z + R * ((P+1-1) * 2^a) * Z^R / Z = X at all seeds ⊢
-  have eB : family.length * (D^R * coins * X) * (D * 2^s * Z) = family.length * D^R * coins * (D * 2^s) * (X * Z) := by
-    ac_rfl
-  have eW : family.length * D^R * coins * (D * 2^s) * (W * Z^R) =
-      W * (D * 2^s) * coins * (family.length * D^R * Z^R) := by ac_rfl
-  calc _ ≤ (P+1) * (Y^(P+1-1) * (A + family.length * (D^R * coins * X))) * (D * 2^s * Z) :=
-        Nat.mul_le_mul_right _ (Nat.le_trans runs all)
-    _ = (P+1) * Y^(P+1-1) * (A * (D * 2^s * Z) + family.length * D^R * coins * (D * 2^s) * (X * Z)) := by
-        rw [← eB,← Nat.add_mul]; ac_rfl
-    _ ≤ (P+1) * Y^(P+1-1) * (NUM * (family.length * D^R * Z^R) +
-          family.length * D^R * coins * (D * 2^s) * (W * Z^R)) :=
-        Nat.mul_le_mul_left _ (Nat.add_le_add hA (Nat.mul_le_mul_left _ seeds))
-    _ = _ := by rw [eW,← Nat.add_mul]; ac_rfl
+  exact Nat.le_trans (Nat.mul_le_mul_right _ runs) (Nat.le_trans all (Nat.le_of_eq (by ac_rfl)))
 
-/-- **The run's count from the passes' counts.** If, for every history h of earlier passes, the
-    executions of the pass on which it is short (`shortPass`) are at most the given share, then the
-    executions on which the run is short (`runShort`) are at most P times it, with the seeds of
-    earlier passes counted, and κ more. A COUNT over executions; break returned, bounded by the success κ
-    of the finder `findBreak`; no other assumption: R reads a pass, at most n keys, under 2^a steps a
-    pass. -/
-theorem headline_of (family : List (Fin (N*n) → Fin Q)) (Y : Nat) {κ : Nat}
-    (one : ∀ h, (product family (passes R Z D coins)).countP (fun w =>
-        shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2)) *
-        (D * 2^s * Z) ≤
-      (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a + R * R) * (D * 2^s) * coins) * (family.length * D^R * Z^R))
-    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (count : ∀ h, (dev h).steps+1 ≤ 2^a)
-    (succeeds : hits (product family (seqs (passes R Z D coins) events.length))
-      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
-    (product family (seqs (passes R Z D coins) events.length)).countP (fun w =>
-        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
-      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
-        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) :=
-  charge_short events dev H0 commit reveal samples coins C O slots credit K F a e s family
-    (headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family Y one reads room count)
-    succeeds
-
-/-- **The headline on the runs with no break.** COUNT, as in `headline`: the executions on which the run is
-    short and the finder `findBreak` returns nothing are at most the share, with no κ. -/
-theorem headline_unbroken (family : List (Fin (N*n) → Fin Q))
-    (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
-    (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
-      (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
-    (timed : ∀ h, (dev h).Timed)
-    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
-    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
-    (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
-    hits (product family (seqs (passes R Z D coins) events.length)) (fun w =>
-        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
-          ¬Finder.Finds (findBreak events dev H0 commit reveal C O slots) w) * (D * 2^s * Z) ≤
-      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
-        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) :=
-  headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family Y (fun h =>
-    pass_bound events dev H0 samples coins slots credit K F a e s h family (whole h) (fixed h) (timed h) Y (opened h)
-      (work h) word (count h) digests pos) reads room count
-
-/-- **The headline: an accepted run forces every pass's traffic.** Declared: the events of each of the
+/-- **The headline on the runs with no break: an accepted run forces every pass's traffic.** Declared: the events of each of the
     P passes (any writes, re-keys and reads: R reads a pass, at most n keys in the run) of N blocks,
     and the pairs credited in each pass. The execution: x = (M, y_1 … y_P), M the memory, a K-bit word
     for each (block, key) pair of the run, of a family whole on every pass's credited pairs; y_p the
@@ -383,8 +221,8 @@ theorem headline_unbroken (family : List (Fin (N*n) → Fin Q))
     name; or a pass's seeds clash, repeat an earlier pass's, or are called, in the pass or an earlier
     one, before their read is named) are at most a share
     P·[(1 − (e+1)/R)^samples·(1 + R^samples/coins) + R/D + (R+1)·(Y+1)·2^-s + R·P·(2^a + R)/Z], Y at least
-    #opens of every pass, and κ executions more. On every
-    other execution an accepted run loads at least K·d − … bits in every pass.
+    #opens of every pass, the finder `findBreak` returning nothing. On every
+    other execution an accepted run loads at least K·d − … bits in every pass, or the finder returns a break.
     By kind. Hardware: the state outside the audited memory is `space` bits at each pass boundary; the
     device learns of the memory only by loads, decode calls and at most F forward calls a pass (`work`);
     it takes fewer than 2^a steps a pass. Idealized primitive, the codec's permutation: the family is
@@ -393,31 +231,29 @@ theorem headline_unbroken (family : List (Fin (N*n) → Fin Q))
     function: R/D for its digests and R·P·(2^a + R)/Z for its seeds, a pass; in a pass the device's
     calls at an earlier pass's seed are answered by H0, fixed outside the count (`headline_charged`: the
     count for a device answered there by the run's H, each such call a load).
-    No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. Break returned;
-    bounded by the finder's success κ (`succeeds`): the executions on which `findBreak` returns a
-    collision of the commitment opened. On the data, `fixed`: in each pass, what a decode
+    No assumption: the sample, error (1 − (e+1)/R)^samples·(1 + R^samples/coins) a pass. Break returned:
+    a collision of the commitment opened; `charge_short` adds the executions with one, at most κ. On the data, `fixed`: in each pass, what a decode
     of a credited pair of `opens` returns does not vary over the family; `under_rules` derives it, and
     `whole`, from both resealing rules. Of the writer, `timed`: whether a write is the writer's does not vary with the memory, which holds of the run's writer (`timed_of_run`). A write carries one block, a word below Q (`Device.dataWord`), so a decode of any pair returns a block (`decodes_lt`). Proof: a short run has a short pass (`run_short`, ONE execution); fix
     what came before a pass, count the pass (`pass`), sum (`passes_count`). -/
-theorem headline (family : List (Fin (N*n) → Fin Q))
+theorem headline_unbroken (family : List (Fin (N*n) → Fin Q))
     (whole : ∀ h, Whole (fun σ => credit h σ || decide (σ ∈ (dev h).opens)) family)
     (fixed : ∀ h, ∀ M ∈ family, ∀ M' ∈ family, ∀ sent σ, credit h σ = true →
       (dev h).decodes (upTo events h.length) M sent σ = (dev h).decodes (upTo events h.length) M' sent σ)
     (timed : ∀ h, (dev h).Timed)
-    (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
+    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
     (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
-    (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b)
-    (succeeds : hits (product family (seqs (passes R Z D coins) events.length))
-      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
-    (product family (seqs (passes R Z D coins) events.length)).countP (fun w =>
-        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2) * (D * 2^s * Z) ≤
+    (word : 2^K ≤ Q) (count : ∀ h, (dev h).steps+1 ≤ 2^a) (digests : 0 < D) (pos : 0 < b) :
+    hits (product family (seqs (passes R Z D coins) events.length)) (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots credit K F a e s w.1 w.2 = true ∧
+          ¬Finder.Finds (findBreak events dev H0 commit reveal C O slots) w) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) + κ * (D * 2^s * Z) :=
-  charge_short events dev H0 commit reveal samples coins C O slots credit K F a e s family
-    (headline_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family whole fixed timed Y
-      opened reads room work word count digests pos) succeeds
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * (family.length * D^R * Z^R) :=
+  headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s family Y (fun h =>
+    pass (dev h) H0 samples coins (upTo events h.length) slots family (credit h) (whole h) (fixed h) (timed h) (opened h) F e
+      (work h) word (count h) digests pos) reads room count
 
 end
 

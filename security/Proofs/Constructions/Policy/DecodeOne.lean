@@ -57,7 +57,7 @@ import all Init.Data.Array.Subarray
 /-!
 # A Program of one gate, decoded in the kernel
 
-`decode_one`: the decoder reads `programOne`'s bytes as `progOne`, a root that holds one constant bit. The walk is the
+`decodeOf_one`: the decoder reads a Program of one root that holds one constant bit. The walk is the
 one of `decode_empty`, a Definition at a time: each `walk_def` proves a call, and the lemma after it states the call's
 value as a rule for the next walk.
 -/
@@ -247,19 +247,5 @@ theorem keys_rule (ds : Array Defn) (hd : ds = #[constD, rootD]) (m : Std.HashMa
 
 set_option maxHeartbeats 4000000 in
 walk_def valueOne decodeOf_one : decodeOf (some (.ok jO)) with [keys_rule, forIn_defs, getDef_root, getDef_const]
-
-/-- The decoded Program: a constant bit, and the root that holds it. -/
-@[expose] public noncomputable def progOne : Prog where
-  defs := #[constD, rootD]
-  index := IX
-  root := 1
-  programFn := R
-  sha512 := valueOne.sha512
-  boolean := ∅
-
-/-- The walk starts after the parse: from the bytes, the kernel would compare the whole text's encodings. -/
-public theorem decode_one : decode programOne.toUTF8 = .ok progOne := by
-  rw [decode_eq_of, readJson, fromUTF8?_toUTF8, Option.map_some, parse_one]
-  exact decodeOf_one.trans (by kernel_rfl')
 
 end Flock.Program.Closed

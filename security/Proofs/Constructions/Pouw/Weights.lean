@@ -5,9 +5,8 @@ import Proofs.Constructions.Pouw.Declared
 /-!
 # PoUW, the fixed operand a declaration registers
 
-A run tied to a version-2 record, of one pass that commits one fixed operand, has that operand and its root registered
-by the record's declared part, and by no other entry of it (`declared_operand`). So two such runs on one declaration
-commit the same operand under the same root (`Declares.unique`).
+The operands a tied run's passes commit are those its version-2 record's declared part registers, each under its root
+(`declared_operands_passes`), and their root reads the stated roots as a set (`weightsRoot_perm`).
 -/
 
 set_option autoImplicit false
@@ -27,22 +26,6 @@ theorem not_call_of_operand {v : String} (h : v.startsWith "pearl-b/" = true) :
 
 /-- The declared part's tied entries, as `tieOf` reads them. -/
 def declaredTied (declared : Json) : List (String × Json) := (declaredEntries declared).toList.filterMap tieKey
-
-/-- **The declaration registers the fixed operand `a` under the root `x`, and no other operand.** -/
-def Declares (declared : Json) (a : ℕ) (x : ByteArray) : Prop :=
-  (∃ e, (declaredTied declared).lookup s!"pearl-b/{a}" = some e ∧ get? e "root" = some (.str (hex x))) ∧
-    ∀ kv ∈ declaredTied declared, kv.1.startsWith "pearl-b/" = true → kv.1 = s!"pearl-b/{a}"
-
-/-- A declaration registers one operand under one root. -/
-theorem Declares.unique {declared : Json} {a a' : ℕ} {x x' : ByteArray} (h : Declares declared a x)
-    (h' : Declares declared a' x') : a = a' ∧ x = x' := by
-  obtain ⟨⟨e, he, hr⟩, -⟩ := h
-  obtain ⟨⟨e', he', hr'⟩, hall'⟩ := h'
-  obtain rfl := operand_inj (hall' _ (mem_of_lookup he) (operand_named a))
-  cases he.symm.trans he'
-  have := hr.symm.trans hr'
-  simp only [Option.some.injEq, Json.str.injEq] at this
-  exact ⟨rfl, hex_inj this⟩
 
 theorem go_length : ∀ (ss : List ℕ) (ps : List (Json × Pass)) (r : List (String × TieEntry)),
     tieEntries.go ss ps = .ok r → ss.length = ps.length
@@ -128,37 +111,6 @@ theorem declared_operands_passes {i : Input} {pl : Plan} {declared : Json}
     · rw [not_call_of_operand hsw] at hc
       cases hc
 
-/-- **A one-pass run tied to a version-2 record: its operands are the declaration's.** -/
-theorem declared_operands {i : Input} {pl : Plan} {declared : Json} {p : Pass}
-    (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
-    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p]) :
-    (∀ u ∈ p.records, ∃ e, (declaredTied declared).lookup s!"pearl-b/{u.matmul.weight}" = some e ∧
-      get? e "root" = some (.str (hex (rootB p u.matmul.weight)))) ∧
-    ∀ kv ∈ declaredTied declared, kv.1.startsWith "pearl-b/" = true →
-      ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
-  obtain ⟨h1, h2⟩ := declared_operands_passes hpl htie version
-  refine ⟨h1 p (by rw [one]; exact List.mem_singleton_self p), fun kv hkv hsw => ?_⟩
-  obtain ⟨q, hq, r, hr, e⟩ := h2 kv hkv hsw
-  rw [one] at hq
-  obtain rfl := List.mem_singleton.1 hq
-  exact ⟨r, hr, e⟩
-
-/-- **A one-pass, one-operand run tied to a version-2 record: its operand is the declaration's.** The pass's every
-record reads the operand `a`, which the pass commits under the root `x` and no other. -/
-theorem declared_operand {i : Input} {pl : Plan} {declared : Json} {p : Pass} {a : ℕ} {x : ByteArray}
-    (hpl : plan i = .ok pl) (htie : i.tie = some (windowOf declared i.coins i.manifests i.rounds))
-    (version : wVersion declared = .ok W_VERSION) (one : pl.passes = [p])
-    (reads : ∀ u ∈ p.records, u.matmul.weight = a) (called : p.records ≠ []) (root : p.weightRoots = [(a, x)]) :
-    Declares declared a x := by
-  obtain ⟨h1, h2⟩ := declared_operands hpl htie version one
-  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ called
-  obtain ⟨e, he, hr⟩ := h1 u hu
-  rw [reads u hu] at he hr
-  have hrb : rootB p a = x := by simp [rootB, root]
-  rw [hrb] at hr
-  refine ⟨⟨e, he, hr⟩, fun kv hkv hsw => ?_⟩
-  obtain ⟨r, hr', e'⟩ := h2 kv hkv hsw
-  rw [e', reads r hr']
 /-! ## Several operands -/
 
 theorem lookup_of_mem {β : Type} : ∀ {l : List (ℕ × β)} {k : ℕ} {v : β}, (k, v) ∈ l → (l.map (·.1)).Nodup →

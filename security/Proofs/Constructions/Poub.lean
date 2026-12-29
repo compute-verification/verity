@@ -20,4 +20,11 @@ reads the deployed check (`P2Protocol.check`):
 * `Compose`: the credited units' presence (`present_bound`). `Witness`: its premises hold together.
 * When the check accepts: `Complete`, `AcceptSession`, `AcceptLog` (`accept_ok`). `Rank`: the proof of the deployed premise
   `SketchRank` at `2^-95`.
+
+What the deployed check does not establish:
+
+* `credit_uncharged`: the published credit is before every charge.
+* `published_lt_sketch`: the published error leaves out the sketch term, which alone is over `2^23` times larger at the
+  code's own budget.
+* `same_bytes_two_ops`: a line's bytes alone do not name the request; two values that decode to equal bytes can differ in it.
 -/
