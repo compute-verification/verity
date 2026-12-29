@@ -70,7 +70,6 @@ LINES, ALIKE, RUN = 8, 0.8, 5
 KEYWORDS = set("by have let show from exact rw simp simpa intro obtain rcases refine cases induction with at fun match if then "
                "else do return pure unfold only using constructor rfl omega ext apply where for in throw case split".split())
 # Our theorems a deployed one gives, under `--restated`, that stay, and why. A row that matches none fails.
-IMPORTED = "the deployed one is already imported: open"
 SHORT = "the proof is a line or two, and the deployed file is an import more"
 RESTATED = {
     "pair_lt": MATHLIB,
@@ -82,8 +81,6 @@ RESTATED = {
     "Verity.Constructions.Network.esc_len": OTHERS + "`esc`",
     "Verity.Constructions.Poub.field_size": OTHERS + "`field`",
     "Verity.Constructions.Poub.domain_size": SHORT,
-    "Verity.Constructions.Pous.honest_storage": IMPORTED,
-    "Verity.Constructions.Pous.verdict_complete": IMPORTED,
     "Verity.Constructions.Pouw.lookup_append_some": SHORT,
     "Verity.Constructions.Pouw.toOption_eq_some": SHORT,
     "FlockArgument.Direct.map_bang": HEAVY + "masked Flock's completeness, eight hundred modules",

@@ -7,7 +7,7 @@ import Proofs.Properties.Certifier.Records.Program
 /-!
 # Network accounting: what an accepted records check establishes
 
-`sound` is the relation, with error 0 and an explicit SHA-512 collision as its alternative. `traffic` reads it as what
+`sound` is the relation, with error 0 and an explicit break as its alternative: a SHA-512 collision or a forged certificate. `traffic` reads it as what
 crossed each link. `content_free` and `unsigned_any_key` say what it leaves open.
 -/
 
@@ -58,14 +58,15 @@ theorem Attester.signed {D : Attester p} {X : ByteArray → Prop} (cf : CF X) (h
 
 /-- A verified certificate's head is the head of a record in the attester's log, for the same link and window. -/
 theorem logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray}
-    (cf : CF (D.Hashed (certifiedOf c) a eg)) (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String}
-    {w : ℕ} {r : Certified} {dg : ByteArray} (hr : NetworkVerifier.Records.Published.certified r ∈ c.records)
+    (cf : CF (D.Hashed (certifiedOf c) a eg)) (honest : D.Honest)
+    (unforged : ¬ D.Forged (Shown (certifiedOf c))) {d : Direction} {l : String} {w : ℕ} {r : Certified} {dg : ByteArray}
+    (hr : NetworkVerifier.Records.Published.certified r ∈ c.records)
     (hl : r.head.link = l) (hv : Properties.NetworkRecords.CertificateVerifies p d l w r dg) :
     ∃ e ∈ D.log, e.session = p.session ∧ e.direction = d ∧ e.link = l ∧ e.window = (w : Int) ∧ e.head = r.head := by
   have hmem := mem_certifiedOf hr
   obtain ⟨hdg, hcd, -, hcl, hcdir, hcw, -⟩ := id hv
   obtain ⟨e, he, h1, h2, h3, h4, dg', hdg', h6⟩ := D.signed cf honest (authentic_of_verifies hv)
-    (unforged r (Array.mem_toList_iff.mp hmem)) (by rw [hcl, ← hl]; exact link_short hdg)
+    (Attester.not_forged.1 unforged _ ⟨r, Array.mem_toList_iff.mp hmem, rfl⟩) (by rw [hcl, ← hl]; exact link_short hdg)
     (fun x hx => .inl (.inl ⟨r, hmem, .inr (.inr hx)⟩)) (fun e he dg x hd hx => .inr (.inl ⟨e, he, .inr (.inr ⟨dg, hd, hx⟩)⟩))
   have hd := certificateDigest_inj cf (fun x hx => .inl (.inl ⟨r, hmem, .inr (.inl hx)⟩))
     (fun x hx => .inr (.inl ⟨e, he, .inr (.inl hx)⟩)) hdg hdg' (hcd.symm.trans h6)
@@ -77,8 +78,8 @@ theorem logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : B
 is that grid's. Both checks' soundness goes through this. -/
 theorem Certifies.logged {D : Attester p} {c : NetworkVerifier.Records.Commitment} {eg : ByteArray} {X : ByteArray → Prop}
     (cf : CF X) (sub : ∀ x, D.Hashed (certifiedOf c) a eg x → X x) (honest : D.Honest)
-    (unforged : D.Unforged (certifiedOf c)) {d : Direction} {l : String} {w : ℕ} {g : NetworkVerifier.Check.Grid}
-    {par : ByteArray} {grid : NetworkVerifier.Records.RawGrid} {st : Option String} {r : Certified}
+    (unforged : ¬ D.Forged (Shown (certifiedOf c))) {d : Direction} {l : String} {w : ℕ}
+    {g : NetworkVerifier.Check.Grid} {par : ByteArray} {grid : NetworkVerifier.Records.RawGrid} {st : Option String} {r : Certified}
     (hr : NetworkVerifier.Records.Published.certified r ∈ c.records) (hl : r.head.link = l)
     (h : Certifies p d l w g par grid st r)
     (heads : ∀ H, recordHead l d w grid st g par true = .ok H → ∀ x, HeadString H x → X x) :
@@ -111,16 +112,19 @@ theorem declared_length (fit : EvidenceFits p a) (ℓ : Fin p.egress.size) :
     ∀ f ∈ (declaredLink p a ℓ).frames, f.payload.length = 8 * p.grid.frameBytes :=
   fit.2.2 _ (Array.mem_toList_iff.mpr (Array.mem_of_getElem? (declaredLink_getElem? fit ℓ)))
 
-/-- **The records check is sound**: an accepted signed unit's traffic is the declared program's, at an honest attester with
-unforged signatures; error 0, or a named collision. -/
+/-- **The records check is sound**: an accepted signed unit's traffic is the declared program's, at an honest attester;
+error 0, or this run's break: two strings it hashed that collide, or a published certificate the attester never signed. -/
 theorem sound {c : NetworkVerifier.Records.Commitment} {e : NetworkVerifier.Records.ByteEvidence}
     {pub : Unit} {prof : NetworkVerifier.Check.Profile} (ok : recordsCheck p c e = .accept pub prof)
-    (signed : AllCertified c) {D : Attester p} (honest : D.Honest) (unforged : D.Unforged (certifiedOf c)) :
-    Relation p e.toEvidence D.seen ∨ ∃ eg ig, ParamsDigests p eg ig ∧
-      Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg) := by
+    (signed : AllCertified c) {D : Attester p} (honest : D.Honest) :
+    Relation p e.toEvidence D.seen ∨ (∃ eg ig, ParamsDigests p eg ig ∧
+      Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg)) ∨
+      D.Forged (Shown (certifiedOf c)) := by
   obtain ⟨fit, eg, ig, hpd, hE, hI⟩ := records_accepts_iff.mp ⟨pub, prof, ok⟩
   by_cases hc : Collides (D.Hashed (certifiedOf c) e.toEvidence eg) (D.Hashed (certifiedOf c) e.toEvidence eg)
-  · exact .inr ⟨eg, ig, hpd, hc⟩
+  · exact .inr (.inl ⟨eg, ig, hpd, hc⟩)
+  by_cases unforged : D.Forged (Shown (certifiedOf c))
+  · exact .inr (.inr unforged)
   have cf : CF (D.Hashed (certifiedOf c) e.toEvidence eg) := collisionFree hc
   refine .inl fun t ht => ?_
   obtain ⟨w, hw, i, hi, rfl⟩ := bucket_at ht

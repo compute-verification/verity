@@ -397,8 +397,8 @@ theorem eventOn_ok {ev : Event} {coin : Option ByteArray} {r : Session.Result}
       pure (res, Verifier.kept s res s₂)) = Except.ok (r, s') → ∃ s₁ s₂, w = .ok s₁ ∧
         Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
     intro w hw
-    obtain ⟨s₁, h₁, hw⟩ := bind_ok.1 hw
-    obtain ⟨⟨r', s₂⟩, h₂, hw⟩ := bind_ok.1 hw
+    obtain ⟨s₁, h₁, hw⟩ := bind_eq_ok_iff.1 hw
+    obtain ⟨⟨r', s₂⟩, h₂, hw⟩ := bind_eq_ok_iff.1 hw
     dsimp only at hw
     split at hw <;> cases hw
     exact ⟨s₁, s₂, h₁, h₂, Option.eq_none_iff_forall_ne_some.2 ‹_›, rfl⟩
@@ -445,7 +445,7 @@ theorem step_event {ev : Event} {co : Option ByteArray} (h : P2Protocol.step hel
       ∃ r s₁ s₂, (match co with | some c => Verifier.withCoin 1 s ev c | none => pure s) = .ok s₁ ∧
         Session.step s₁ ev = .ok (r, s₂) ∧ Verifier.unset 1 s₂ ev (some r) = none ∧ s' = Verifier.kept s r s₂ := by
     intro co hk
-    obtain ⟨q, h₁, hk⟩ := bind_ok.1 hk
+    obtain ⟨q, h₁, hk⟩ := bind_eq_ok_iff.1 hk
     cases hk
     exact ⟨q.1, eventOn_ok h₁⟩
   unfold P2Protocol.step at h
@@ -567,7 +567,7 @@ theorem step_passes {op : P2Protocol.Op} (h : P2Protocol.step held s op = .ok s'
 
 theorem foldlM_cons_ok {α σ : Type} {f : σ → α → V σ} {a : α} {l : List α} {s s' : σ} :
     (a :: l).foldlM f s = .ok s' ↔ ∃ s₁, f s a = .ok s₁ ∧ l.foldlM f s₁ = .ok s' := by
-  rw [List.foldlM_cons, bind_ok]
+  rw [List.foldlM_cons, bind_eq_ok_iff]
 
 /-- A fold keeps what each step keeps, and each step it took shows `Q` of its element. -/
 theorem foldlM_keeps {α σ : Type} (I : σ → Prop) (Q : α → Prop) {f : σ → α → V σ} : ∀ {l : List α} {s s' : σ},
