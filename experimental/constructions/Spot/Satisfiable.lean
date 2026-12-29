@@ -7,7 +7,7 @@ import constructions.Spot.Instance
     drawn, 7 of 8 sequences of challenges, and the bound is 7. -/
 set_option autoImplicit false
 namespace Constructions.Spot.Tree
-open Verity Verity.Security
+open Verity Verity.Security Common
 
 /-- With input gates alone every block is locally correct, whatever is committed: at `Tree` the
     conclusion's first branch, that the start is not harmful, always holds. -/
@@ -18,7 +18,7 @@ theorem never_harmful (ref : List Bool → List (List Bool) → Entry D.Gate 1 �
 end Constructions.Spot.Tree
 
 namespace Constructions.Spot.Marked
-open Verity Verity.Security
+open Verity Verity.Security Common
 
 /-- Eight gates, each computing the constant true, all of them outputs. -/
 def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .apply (arity := 0) () Fin.elim0, 8, id, .empty⟩
@@ -125,21 +125,7 @@ theorem harmful : ∃ c, bad table ref Tree.coins blocks eval [] [c] := by
 end Constructions.Spot.Marked
 
 namespace Constructions.Spot
-open Verity Verity.Security Marked
-
-private theorem marked_once (rs : List (List Bool)) (event : List Bool × Unit → Prop) (test : List Bool → Bool)
-    (same : ∀ r ∈ rs, event (r, ()) ↔ test r = true) :
-    hits (rs.flatMap fun t => [()].map (Prod.mk ([] ++ t))) event = rs.countP test := by
-  induction rs with
-  | nil => simp [hits]
-  | cons r rs ih =>
-    have ih := ih fun x m => same x (List.mem_cons_of_mem _ m)
-    have head := same r List.mem_cons_self
-    unfold hits at ih ⊢
-    rw [List.flatMap_cons, List.countP_append, ih, List.countP_cons, Nat.add_comm]
-    congr 1
-    simp only [List.map_cons, List.map_nil, List.nil_append, List.countP_cons, List.countP_nil, Nat.zero_add,
-      decide_eq_true_eq, head]
+open Verity Verity.Security Common Marked
 
 /-- **The hypotheses of `headline` hold together from a harmful start.** Three stages, coverage 1/8. The
     prover commits one incorrect gate and is accepted on 7 of the 8 runs; the bound,
@@ -155,7 +141,9 @@ theorem satisfiable :
       hits (joint Tree.coins [()]) (Strays table (extracted.value Tree.design) ref Tree.coins []) = 7 ∧
     (joint Tree.coins [()]).length = 8 := by
   refine ⟨⟨Tree.coverage, Tree.refined, tables, ported, few⟩, harmful, ?_, ?_, rfl⟩
-  · exact (marked_once (runs Tree.coins) accepted (fun r => decide (r ≠ marked)) fun r _ => by simp [accepted]).trans (by decide)
+  · refine (hits.columns (vectors Tree.coins) [()] accepted).trans ?_
+    rw [List.map_singleton, List.sum_singleton, hits.count _ (fun r => decide (r ≠ marked)) fun r => by simp [accepted]]
+    decide
   · rw [hits.zero _ (event := fun u => accepted u ∧ extracted.lost Tree.design u) fun u mem ⟨yes, gone⟩ => ?_,
       hits.zero _ (event := extracted.twofold Tree.design table) fun u _ ⟨e, _, v, v', hv, hv', differ⟩ =>
         differ ((value_trace hv).trans (value_trace hv').symm),
@@ -166,7 +154,7 @@ theorem satisfiable :
       obtain ⟨b, hb, none⟩ := gone _ rfl
       rw [List.mem_singleton.mp hb] at none
       simp only [extracted] at none
-      rw [ite_eq_left ⟨length_of_runs ht, yes⟩] at none
+      rw [ite_eq_left ⟨length_of_mem_vectors ht, yes⟩] at none
       cases none
 
 end Constructions.Spot
