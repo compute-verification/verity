@@ -31,8 +31,12 @@ flowchart TD
   G --> A
   Gx["Gate lower bound at each task input"] --> A2["Count actual gates that become constant"]
   R --> A2
-  D2["Task input distribution"] --> A2
-  A2 --> E
+  A2 --> A3["Identify the gates receiving a zero task bit"]
+  A3 --> A4["Cover inputs with several comparisons"]
+  A4 --> J
+  A2 --> A5["Count exposed task bits"]
+  D2["Task input distribution"] --> A5
+  A5 --> E
   M --> B["Remove checked sources"]
   S --> B
   M --> L["Split joint computation"]
@@ -183,6 +187,19 @@ The same [local tests](../Examples/Transfer/LongTests.lean) can make distinct sl
 [`of_hardness`](FixedInputs.lean) uses `ComputationalHardness` for exact answers. [`of_check`](FixedInputs.lean) uses `Task.Hard` with a gate budget for a general check. The second use of `Task.Hard` in the security argument is for the private task under the transferred input bound.
 
 **Example.** For the ordinary products [above](#a-finite-experiment), [apply only the per-input gate bound](../Examples/Transfer/FixedProducts.lean) with $\alpha=\delta=2^{-65}$, $d=194$ and $\lambda=3$. The same mask source suffices. Tolerating $2^{24}-1$ errors gives $L=541{,}050{,}577{,}408$ and at most 27,726,322,370 external inputs. [`positive_inputs`](../Examples/Transfer/SampledExample.lean) reaches the same joint bound with 1,048,576 samples, a quarter of the small-block guarantee.
+
+### Arbitrary task inputs
+
+Can we drop step 3? Yes, if we allow several comparison circuits and count how many we need. Keep steps 1 and 2. On each task input where the prover passes more often than $\alpha$, at most $s$ of its $G$ NANDs **receive a zero directly from a task input**. Each such gate is constant one as the challenge varies.
+
+* **Zero incoming bits.** [Those positions determine every computed gate](Blocked.lean) at each challenge. Elsewhere every direct task input is one. A comparison can return those computed values as literals and forward raw inputs unchanged. If the private task has success at most $\delta$ for such a comparison, joint success is at most $\alpha+\delta\sum_{i=0}^{s}\binom{G}{i}$. We pay for guessing the positions only in the second term.
+* **More incoming bits.** [Guess $k$ gates that receive no zero task bit](Tradeoff.lean), with $k\le G-s$. [Replace their direct task inputs by ones](Constants.lean). A single block then reproduces the trace on those inputs with $G$ gates and at most $2(G-k)$ incoming bits. Every good input has at least $\binom{G-s}{k}$ valid guesses. For task success at most $\delta$ at this larger budget, joint success is at most
+  $$
+  \alpha+\delta\,\frac{\binom{G}{k}}{\binom{G-s}{k}}.
+  $$
+  For example, leave $d$ of the guaranteed $G-s$ gates unspecified, with $G-s\le t d$. The factor is at most $t^s$ for $t\ge1$, at a cost of $2(s+d)$ incoming bits.
+
+The comparison never learns which guess worked. The bound counts successes across guesses. Even a single gate position can convey $\log_2 G$ bits, which matters in the next example.
 
 ### Why the task distribution matters
 
