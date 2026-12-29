@@ -118,12 +118,10 @@ theorem early_rare (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n) (held 
     (fun i => fiber (t := t) _ i fun u => ?_) (List.finRange R)
   · simpa [early,Nat.mul_assoc] using this
   refine ⟨((endState pos slot held tells dec u H0 ask t x).words.filter fun w => w.1.isNone).map (·.2.1),?_,fun w pw off => ?_⟩
-  · obtain ⟨_,h,_,_,eq,len,_⟩ := grows (fun g => ask (held x.1) g (seen pos u g.sent.length)) (tells x.1)
-      (hashAt pos slot x u H0) (dec x.1) t {}
-    rw [List.length_map]
+  · rw [List.length_map]
     refine Nat.le_trans (List.length_filter_le _ _) ?_
-    unfold endState Had.words
-    rw [eq]; simpa using len
+    rw [Had.words,List.length_map]
+    exact (endState_lengths pos slot held tells dec u H0 ask t x).1
   · obtain ⟨⟨o,s,c⟩,mem,ok⟩ := List.any_eq_true.mp pw
     simp only [Bool.and_eq_true,Option.isNone_iff_eq_none,beq_iff_eq] at ok
     obtain ⟨rfl,rfl⟩ := ok

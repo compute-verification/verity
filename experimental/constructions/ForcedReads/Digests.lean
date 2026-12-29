@@ -115,15 +115,10 @@ theorem digests_need_encodings (family : List (Fin n → Fin q)) (credit live yo
         simp only [bad,Bool.and_eq_true,Bool.not_eq_true'] at pw pv
         simp [guessed pos slot held tells dec z H0 ask t M i w v pw.1 pw.2 pv.2 fun j ne => (offw j ne).symm.trans (off j ne)]
       · exact ⟨[],Nat.zero_le _,fun v pv off => absurd ⟨v,pv,off⟩ ex⟩
-  have lens : ∀ x, ((F x).hashed.map Prod.fst).length ≤ t ∧ ((F x).decoded.map Prod.fst).length ≤ t := fun x => by
-    obtain ⟨a,h,s,d,eq,len,dl⟩ := grows (fun g => ask (held x.1) g (seen pos z g.sent.length)) (tells x.1)
-      (hashAt pos slot x z H0) (dec x.1) t {}
-    show ((endState pos slot held tells dec z H0 ask t x).hashed.map Prod.fst).length ≤ t ∧
-      ((endState pos slot held tells dec z H0 ask t x).decoded.map Prod.fst).length ≤ t
-    unfold endState; rw [eq]; simpa using ⟨len,dl⟩
-  have short : ∀ x i, place pos slot z x.1 (F x) i ≤ t := fun x i => Nat.le_trans List.idxOf_le_length (lens x).1
-  have dshort : ∀ x σ k, dhit x.1 (F x) σ = some k → k < t := fun x σ k h =>
-    Nat.lt_of_lt_of_le (dhit_lt h) (by have := (lens x).2; simpa using this)
+  have lens := endState_lengths pos slot held tells dec z H0 ask t
+  have short : ∀ x i, place pos slot z x.1 (F x) i ≤ t := fun x i =>
+    Nat.le_trans List.idxOf_le_length (by rw [Had.words,List.length_map]; exact (lens x).1)
+  have dshort : ∀ x σ k, dhit x.1 (F x) σ = some k → k < t := fun x σ k h => Nat.lt_of_lt_of_le (dhit_lt h) (lens x).2
   have encodings : (product family (tables R D)).countP enc * c ≤
       (R+1) * (Y+1) * (family.length * D^R) := by
     have each : ∀ (v : Fin R → Fin D) (d y : Nat),
