@@ -59,8 +59,9 @@ theorem windowOf_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (c
 
 /-- A window's roots are the same whatever its closing coin is. -/
 theorem roots_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (c : Nat) {s t : Nat} (le : s ≤ t) :
-    (windowOf S D σ (v.set (2*t+2) c) s).roots = (windowOf S D σ v s).roots :=
-  words_set S D σ v _ c (4 * s + 1) (by omega)
+    (windowOf S D σ (v.set (2*t+2) c) s).roots = (windowOf S D σ v s).roots := by
+  simp only [windowOf,window,rootsIx]
+  exact words_set S D σ v _ c (4 * s + 1) (by omega)
 
 theorem shown_set (S : Scheme) (D : Params) (σ : Strategy) (C : List Nat) (v : List Nat) (c : Nat) {s t : Nat}
     (le : s ≤ t) (u : Nat) : Shown S D σ C (v.set (2*t+2) c) s u = Shown S D σ C v s u := by
