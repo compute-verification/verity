@@ -10,8 +10,7 @@ what reads the deployed check (`InferenceOnlyVerifier.Protocol.check`):
 * `Refines.lean` (a root of its own): the deployed check accepts exactly when the library's does (`refines_iff`), and an
   accepted run of the graph on the deployed bytes gives the library's check (`play_refines`).
 * What it reads: `Relation`, `Verifier`, `Sound` and `Complete`, the deployed accept as a statement on a registered
-  circuit; `Graph`, the deployed check as Core's `Rounds.policyCheck`; `DecodeOne`, a Program of one gate decoded in the
-  kernel, which `Graph`'s runs by evaluation read.
+  circuit; `Graph`, the deployed check as Core's `Rounds.policyCheck`.
 
 What the deployed check does not establish:
 
