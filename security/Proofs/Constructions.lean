@@ -12,7 +12,7 @@ which ties that check to the library's, the files `Refines.lean` reads, and chec
 
 | Library, `experimental/constructions/` | Implements | Headline | Refinement, in this directory |
 |---|---|---|---|
-| `PearlPlus.lean` | proof of useful work | `headline` | `refines_declared`, `Pouw/Refines.lean`; `refines_excluded`, `Pouw/RefinesForced.lean`; `converse_tile`, `Pouw/RefinesConverse.lean`; `deployed_sound`, `Pouw/RefinesSound.lean`; `deployed_count`, `Pouw/RefinesProver.lean`; `deployed_unservable`, `Pouw/RefinesHonest.lean` |
+| `PearlPlus.lean` | proof of useful work | `headline` | `refines_declared`, `Pouw/Refines.lean`; `refines_excluded` and `converse_tile`, `Pouw/Refines.lean`; `deployed_sound` and `deployed_count`, `Pouw/RefinesProver.lean`; `salt_of_declaration`, `Pouw/Passes.lean`; `sound_play_joint_declared`, `Pouw/General.lean`; open: `AdmissibleForms`, `HonestRunAccepted`, `Pouw/Open.lean`; `deployed_unservable`, `Pouw/RefinesHonest.lean` |
 | `PoUS.lean` | proof of useful space | `headline` | `refines`, `Pous/Refines.lean` |
 | `PoUB.lean` | proof of useful bandwidth, by sketch receipts | `headline` | `refines`, `Poub/RefinesSession.lean`; `refines_decoded`, `Poub/RefinesDecoded.lean`; `samplerFair`, `deployed_headline`, `Poub/RefinesSampler.lean`; `bridge`, `Poub/RefinesProver.lean`; `deployed_point`, `Poub/RefinesPooled.lean`; `pooled_count`, `credited_point`, `Poub/RefinesPooled.lean` |
 | `Network.lean` | network accounting, by attested records | `headline` | `refines`, `Network/Refines.lean` |

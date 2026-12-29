@@ -20,6 +20,7 @@ DEPLOYED = {
     "Verity.Flock.Argument.Prover.coinOf": MATHLIB,
     "Verity.Flock.Argument.bind_ok": MATHLIB,
     "Verity.Local.ok_bind": "`Flow.lean` reads Core alone",
+    "Verity.Local.bind_eq_ok": "`Flow.lean` reads Core alone",
     "Verity.Local.error_bind": MATHLIB,
     "Verity.Flock.Argument.Verifier.lm_throw": MATHLIB,
     "Verity.Flock.Argument.Verifier.openingInit": MATHLIB,
