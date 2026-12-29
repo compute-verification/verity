@@ -34,7 +34,8 @@ import Mathlib.Tactic.NormNum.Parity
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.NormNum.RealSqrt
 import Mathlib.Topology.Sheaves.Init
-import Mathlib.Util.TermReduce
+meta import Lean.Elab.SyntheticMVars
+meta import Lean.Meta.Tactic.Delta
 
 /-!
 # The deployed masked session's round plan
@@ -46,7 +47,7 @@ The coin plan, the round encodings and the last message of `flock-circuit --zk` 
   from `repBase x q`, its Ligerito and inner rounds from `repSlot x q`, the link points at round `0`); `czExe` is
   `withPoints czRaw`, so `ZKR1`'s `OuterReads`, `CoinReads` and `PointReads` hold at it.
 * `restOf`, `treeAt`, `repSrcOf`, `tabSrcOpen`: one table's coins and source, at any table and coin reader; the session's
-  are these at `zkTab x j` and `slotAt c`, some by their bodies (`beta% delta%`), which readers unfold.
+  are these at `zkTab x j` and `slotAt c`, by their bodies (`body%`), which readers unfold.
 * `repSrcCut`, `tabSrcCut`: what `FlockComplete.sessionCut` reads from a cut: each rep's masked values by pad index, its
   switched vectors (`ŝ` of `ab`, `c`, then the region claims'), `y₁'`, `ȳ`, levels ≥ 1's salts read back from the
   rep's levels ≥ 1 value (`blobSalt`), the triple's openings, `τ`'s commitment, `Y` in the pads layout's order, and
@@ -69,6 +70,14 @@ local notation "𝔽" => FlockLevel3.GF128
 local notation "𝕂" => FlockLevel3.GF256
 
 namespace Masked
+
+open Lean Elab Term Meta in
+/-- `body% t`: the body of the definition heading `t` at `t`'s arguments, beta reduced. A definition given by it is an
+instance of a general one that its readers unfold as if written out. -/
+local elab "body% " t:term : term <= ty => do
+  let e ← withSynthesize (elabTermEnsuringType t ty)
+  let some b ← withoutExporting (delta? (← instantiateMVars e)) | throwError "not a definition's application: {e}"
+  Core.betaReduce b
 
 /-! ## The coins -/
 
@@ -140,10 +149,10 @@ def restOf {mPts : ℕ} (Tz : ZkSession.TabZK 𝔽 mPts) (st : _root_.Flock.Stmt
   gammas r g := lig r (innerOff 1) g.val
   qP r e := lig r (innerOff 3) e.val
 
-/-- **Table `j`'s other coins at the opened coins `c`**, each at the session's round for it (`restOf`). -/
+/-- **Table `j`'s other coins at the opened coins `c`**, each at the session's round for it (`restOf`'s body). -/
 noncomputable def restAt (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (j : Fin (jOf x)) :
     Composed.RestOf (zkTab x j).table (stAt x j) :=
-  restOf (zkTab x j).table (stAt x j) (slotAt c) (mPtsOf x) (fun r => repBase x (2 * j.val + r.val))
+  body% restOf (zkTab x j).table (stAt x j) (slotAt c) (mPtsOf x) (fun r => repBase x (2 * j.val + r.val))
     (fun r => repSlot x (2 * j.val + r.val) (fun _ => 0) - 1) (fun r => outerAt c j.val r.val)
     (fun r => ligAt c (2 * j.val + r.val)) (fun r f => kAt c (repSlot x (2 * j.val + r.val) f)) (q0At c j)
 
@@ -183,10 +192,25 @@ def treeAt {n m : ℕ} (e : Fin n ⊕ Fin m ≃ Fin (n + m)) {α : Type} (d : α
   else d
 
 /-- **Table `j`'s rep `r` pads leaf at tree position `q`** of a cut at the coins `cz`: the cut's opened or hidden pads
-leaf the coins' tree places at `q` (`Coined.sP`), and the empty string past the tree (`treeAt`'s body). -/
+leaf the coins' tree places at `q` (`Coined.sP`), and the empty string past the tree. -/
 noncomputable def padLeafCut (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
     (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) (r : Fin 2) (q : ℕ) : ByteArray :=
-  beta% delta% treeAt (((tabC P x j).T (cz j)).sP r) ByteArray.empty ((cut j).leavesP r).1 ((cut j).leavesP r).2 q
+  if hq : q < (tabC P x j).z.nQ + (tabC P x j).z.nPU then
+    match (((tabC P x j).T (cz j)).sP r).symm ⟨q, hq⟩ with
+    | .inl a => ((cut j).leavesP r).1 a
+    | .inr u => ((cut j).leavesP r).2 u
+  else ByteArray.empty
+
+/-- `padLeafCut` is `treeAt`; its own `match` is the one readers restate. -/
+theorem padLeafCut_eq (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
+    (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) (r : Fin 2) : padLeafCut P x cz cut j r =
+      treeAt (((tabC P x j).T (cz j)).sP r) ByteArray.empty ((cut j).leavesP r).1 ((cut j).leavesP r).2 := by
+  funext q
+  unfold padLeafCut treeAt
+  split
+  · rename_i hq
+    rcases (((tabC P x j).T (cz j)).sP r).symm ⟨q, hq⟩ with a | u <;> rfl
+  · rfl
 
 /-- **What rep `r`'s messages read from one table's cut**: claim `k`'s switched vector is masked claim `2r + k`'s `ŝ` for
 `k < 2` and region claim `k − 2`'s after; `hi` is levels ≥ 1's salts and `leaf` the pads' leaves by tree position; a guarded
@@ -226,7 +250,7 @@ noncomputable def repSrcOf {C : Composed.CoinedSetup} {c : Composed.CoinsZK C.Re
 levels ≥ 1 value. -/
 noncomputable def repSrcCut (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
     (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) (r : Fin 2) : FlockComplete.RepSrc :=
-  beta% delta% repSrcOf (cut j) r
+  body% repSrcOf (cut j) r
     (blobSalt (zkTab x j).table.sch.levels
       ((((cut j).lig r : Option Composed.VLOf)).map Prod.snd |>.getD ByteArray.empty))
     (padLeafCut P x cz cut j r)
@@ -261,12 +285,12 @@ def viewCut {F K W Salt Seed D Hi VL : Type} [Field F] [Field K] {T : Table F K 
 /-- **A value of level 0's opened positions at tree position `q`**, `d` elsewhere (`Coined.s0`; `treeAt`'s body). -/
 noncomputable def at0 (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
     (j : Fin (jOf x)) {α : Type} (d : α) (f : Fin (tabC P x j).z.nS → α) (q : ℕ) : α :=
-  beta% delta% treeAt ((tabC P x j).T (cz j)).s0 d f (fun _ => d) q
+  body% treeAt ((tabC P x j).T (cz j)).s0 d f (fun _ => d) q
 
 /-- **A value of rep `r`'s opened pads positions at tree position `q`**, `d` elsewhere (`Coined.sP`; `treeAt`'s body). -/
 noncomputable def atP (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
     (j : Fin (jOf x)) (r : Fin 2) {α : Type} (d : α) (f : Fin (tabC P x j).z.nQ → α) (q : ℕ) : α :=
-  beta% delta% treeAt (((tabC P x j).T (cz j)).sP r) d f (fun _ => d) q
+  body% treeAt (((tabC P x j).T (cz j)).sP r) d f (fun _ => d) q
 
 /-- **What a table's messages read from its view `v`**: `src`, the source of the view as a cut, with level 0's opened rows
 and salts, and each rep's `τ`, its salt and the pads' opened columns and salts, placed by tree position (`a0`, `aP`). -/
@@ -290,7 +314,7 @@ what the last message opens; empty at the positions nobody opens. -/
 noncomputable def tabSrcView (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
     (v : ∀ j, ((tabC P x j).T (cz j)).tab.View) (i : ℕ) : FlockComplete.TabSrc :=
   if h : i < jOf x then
-    beta% delta% tabSrcOpen (v ⟨i, h⟩) (tabSrcCut P x cz (fun j => viewCut (v j)) i) (@at0 P x cz ⟨i, h⟩)
+    body% tabSrcOpen (v ⟨i, h⟩) (tabSrcCut P x cz (fun j => viewCut (v j)) i) (@at0 P x cz ⟨i, h⟩)
       (@atP P x cz ⟨i, h⟩)
   else default
 
