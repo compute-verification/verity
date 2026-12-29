@@ -21,14 +21,13 @@ def opening (first : Nat) : Opening := ⟨[([first], leaves), ([2], leaves)], [(
 /-- **Two copies of one opening return no pair.** -/
 theorem same_none : bindPair scheme roots 0 ticket 0 (opening 1) (opening 1) = none := by decide
 
-/-- **Openings that differ return a collision**: both open the call's root at every row, and the pair
-    `bindPair` returns, 1 and 5 at row 0, collides. -/
+/-- **Openings that differ return a collision**: both open the call's root at every row, and `bindPair`
+    returns the collision of 1 and 5 at row 0. -/
 theorem differ_collides :
     opensAll scheme (domainA 0 call) call.rootA [0, 1] (opening 1).a = true ∧
     opensAll scheme (domainA 0 call) call.rootA [0, 1] (opening 5).a = true ∧
     bindPair scheme roots 0 ticket 0 (opening 1) (opening 5) =
-      some ⟨domainA 0 call, call.rootA, 0, [1], leaves, [5], leaves⟩ ∧
-    Pair.Collides scheme ⟨domainA 0 call, call.rootA, 0, [1], leaves, [5], leaves⟩ := by
-  decide +kernel
+      some ⟨(domainA 0 call, call.rootA, 0), [1], [5], leaves, leaves, by decide, by decide +kernel, by decide +kernel⟩ := by
+  refine ⟨by decide +kernel, by decide +kernel, by rfl⟩
 
 end Constructions.PearlPlus.Collide

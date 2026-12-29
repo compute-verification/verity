@@ -34,9 +34,10 @@ after the second, the openings of the drawn tiles, rows and blinds.
 
 * `verdict_eq`, `accepted`. ONE execution, any prover, no assumption: each drawn tile satisfies its
   `Equation` on an opening the prover sent. Nothing is said of a tile not drawn.
-* `equation_binds`. ONE pair of openings. Break returned: they show the same rows, or `bindPair`, the
-  first row they open differently, is a collision of the commitment (`Pair.Collides`). `Breaks.lean`,
-  by evaluation: one opening twice returns none; 1 against 5 returns a collision.
+* `equation_binds`. ONE pair of openings. Break returned: they show the same rows, or the finder
+  `bindPair` returns the first row they open differently, a collision of the commitment
+  (`Common.Opened`; `bindPair_mem`: of these openings). `Breaks.lean`, by evaluation: one opening twice
+  returns none; 1 against 5 returns a collision.
 * `headline`. COUNT, any ONE prover, over every listed first challenge and sample source. A
   tile is wrong when the prover opens it correctly at no source; x is the run's draws over the
   inert-work bound. The runs accepted while the wrong tiles hold at least `num x / den` of the tickets
@@ -49,7 +50,8 @@ after the second, the openings of the drawn tiles, rows and blinds.
 
 Not established: a bound on η for SHA-512 (η = 0 against every prover is false of every scheme,
 `sample_not_uniform`; η = the number of sources says nothing, `within_all`); that a break is a
-collision of the hash (`BreakCollides`, `SaltCollides`: proved of the toy scheme); that the salted
+collision of the hash (`BreakCollides`, `SaltCollides`: reductions, proved of the toy scheme; under the
+first, `equation_binds_hash` returns the hash's); that the salted
 products are jointly hard, or that the opened values were computed before the sample (Core's).
 
 ## (iii) How Verity uses it

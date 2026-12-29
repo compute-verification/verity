@@ -3,7 +3,7 @@ import constructions.PearlPlus.Headline
 /-! What is open, each item as a `Prop`, with what is proved toward it. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
-open Rounds Rounds.Execution Verity
+open Common Rounds Rounds.Execution Verity
 
 /-- The only η at which every sample is within its sources of uniform, whatever the scheme:
     η = `sources.length`, at which the headline says nothing. η = 0 fails for every scheme once the
@@ -13,45 +13,67 @@ theorem within_all {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : L
     Within draw t sources W sources.length := fun _ =>
   Nat.le_trans (Nat.mul_le_mul_right _ List.countP_le_length) (Nat.le_add_left _ _)
 
-/-- Two distinct inputs on which a hash agrees. -/
-def Collision (hash : List Nat → Nat) (x y : List Nat) : Prop := x ≠ y ∧ hash x = hash y
+/-- **Open: a collision of the commitment gives one of its hash**, by the reduction `f`: it returns a
+    collision of the hash for every collision of the commitment. The library returns the commitment's
+    (`bindPair`); the reduction is of the deployed functions, to SHA-512. -/
+def BreakCollides (S : Scheme) (hash : List Nat → Nat) (f : Common.Opened S.opens → Option (HashCollision hash)) :
+    Prop := ∀ c, (f c).isSome = true
 
-/-- **Open: a collision of the commitment gives one of its hash**, by the extractor `f`, and so does
-    one salt for two sequences of declared roots, by `g`. The library returns the commitment's pair
-    (`equation_binds`: `bindPair`) and computes the salt from the declaration; the reductions are of
-    the deployed functions, to SHA-512. -/
-def BreakCollides (S : Scheme) (hash : List Nat → Nat) (f : Pair → List Nat × List Nat) : Prop :=
-  ∀ p : Pair, p.Collides S → Collision hash (f p).1 (f p).2
+/-- **Open: two sequences of declared roots with one salt give a collision of the hash**, by the reduction
+    `g`. The library computes the salt from the declaration. -/
+def SaltCollides (S : Scheme) (hash : List Nat → Nat)
+    (g : (coin : Nat) → HashCollision (S.salt coin) → Option (HashCollision hash)) : Prop :=
+  ∀ coin c, (g coin c).isSome = true
 
-def SaltCollides (S : Scheme) (hash : List Nat → Nat) (g : Nat → List Nat → List Nat → List Nat × List Nat) :
-    Prop :=
-  ∀ coin roots roots', roots ≠ roots' → S.salt coin roots = S.salt coin roots' →
-    Collision hash (g coin roots roots').1 (g coin roots roots').2
+/-- The finder of the hash's break on two openings of tile u: `bindPair` through the reduction `f`. -/
+def hashPair (S : Scheme) {hash : List Nat → Nat} (f : Common.Opened S.opens → Option (HashCollision hash))
+    (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) : Finder (Opening × Opening) (HashCollision hash) :=
+  Finder.map (fun w => bindPair S roots salt T u w.1 w.2) f
 
-/-- The toy scheme's extractor: the two values when the paths agree, else the two paths. -/
-def Toy.breakPair (p : Pair) : List Nat × List Nat :=
-  if p.path = p.path' then (p.value, p.value') else (p.path, p.path')
+/-- **`equation_binds`, down to the hash.** ONE pair of openings, under `BreakCollides`: they show the same
+    rows, or `hashPair` returns a collision of the hash. -/
+theorem equation_binds_hash {S : Scheme} {hash : List Nat → Nat}
+    {f : Common.Opened S.opens → Option (HashCollision hash)} (reduces : BreakCollides S hash f)
+    {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : Opening} {b b' : Bool}
+    (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
+    (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
+      Finder.Finds (hashPair S f roots salt T u) (o, o') :=
+  (equation_binds h h').imp id fun found => by
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp found
+    simp only [Finder.Finds, hashPair, Finder.map, hc, Option.bind_some]
+    exact reduces c
+
+/-- The toy scheme's reduction: the two values when their hashes agree, else the two paths. -/
+def Toy.breakPair (c : Common.Opened Toy.scheme.opens) : Option (HashCollision Toy.mix) :=
+  if h : c.left ≠ c.right ∧ Toy.mix c.left = Toy.mix c.right then some (.mk _ _ h.1 h.2)
+  else if h : c.leftOpening ≠ c.rightOpening ∧ Toy.mix c.leftOpening = Toy.mix c.rightOpening then
+    some (.mk _ _ h.1 h.2)
+  else none
 
 attribute [local irreducible] Toy.mix in
 /-- Toward them: both hold of the toy scheme and its hash. -/
 theorem Toy.breakCollides : BreakCollides Toy.scheme Toy.mix Toy.breakPair := by
-  rintro ⟨_, root, i, v, π, v', π'⟩ ⟨differ, h, h'⟩
+  rintro ⟨⟨_, root, i⟩, v, v', π, π', differ, h, h'⟩
   change (Toy.mix π == root && π[i]? == some (Toy.mix v)) = true at h
   change (Toy.mix π' == root && π'[i]? == some (Toy.mix v')) = true at h'
   simp only [Bool.and_eq_true, beq_iff_eq] at h h'
   unfold Toy.breakPair
-  by_cases same : π = π'
-  · subst same
-    simp only [ite_true]
-    exact ⟨differ, Option.some.inj (h.2.symm.trans h'.2)⟩
-  · simp only [same, ite_false]
-    exact ⟨same, h.1.trans h'.1.symm⟩
+  split
+  · rfl
+  · next no =>
+    have ne : π ≠ π' := by
+      rintro rfl
+      exact no ⟨differ, Option.some.inj (h.2.symm.trans h'.2)⟩
+    rw [dite_eq_left_of_eq_true (eq_true ⟨ne, h.1.trans h'.1.symm⟩)]
+    rfl
 
 attribute [local irreducible] Toy.mix in
-theorem Toy.saltCollides : SaltCollides Toy.scheme Toy.mix fun coin roots roots' => (coin :: roots, coin :: roots') := by
-  intro coin roots roots' differ same
-  refine ⟨fun e => differ ?_, same⟩
-  injection e
+/-- The toy salt's reduction: the coin before each sequence of roots. -/
+def Toy.saltPair (coin : Nat) (c : HashCollision (Toy.scheme.salt coin)) : Option (HashCollision Toy.mix) :=
+  some ⟨Toy.mix (coin :: c.right), coin :: c.left, coin :: c.right, (), (), fun e => c.differ (List.cons.inj e).2,
+    c.same, rfl⟩
+
+theorem Toy.saltCollides : SaltCollides Toy.scheme Toy.mix Toy.saltPair := fun _ _ => rfl
 
 /-- What an honest prover's work must satisfy to be served: its messages survive the wire, its operands
     are declared, the commitment opens what it commits, every tile's product is defined and keeps the

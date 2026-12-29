@@ -1,4 +1,5 @@
 import constructions.PearlPlus.Honest
+import constructions.Common.Break
 import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout; no
@@ -161,98 +162,98 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
       · simp [h1, e1, h2] at ok
   · simp [h1] at ok
 
-/-- Two openings of one root in one domain at one position: a value and its path each. -/
-structure Pair where
-  domain : List Nat
-  root : Nat
-  position : Nat
-  value : List Nat
-  path : List Nat
-  value' : List Nat
-  path' : List Nat
-  deriving DecidableEq, Repr
-
-/-- **A collision of the commitment**: the pair's two values differ and both open its root at its
-    position in its domain. -/
-def Pair.Collides (S : Scheme) (p : Pair) : Prop :=
-  p.value ≠ p.value' ∧ S.opens p.domain p.root p.position p.value p.path = true ∧
-    S.opens p.domain p.root p.position p.value' p.path' = true
-
-instance (S : Scheme) (p : Pair) : Decidable (p.Collides S) := by
-  unfold Pair.Collides; infer_instance
-
-/-- The first position at which two sequences of openings of one root give different values. -/
-def firstPair (domain : List Nat) (root : Nat) :
-    List Nat → List (List Nat × List Nat) → List (List Nat × List Nat) → Option Pair
+/-- **The finder of a tree's break**, on two sequences of openings of one root: the first position at which
+    the two values differ and both open, as a collision of the commitment, or none. -/
+def firstPair (S : Scheme) (domain : List Nat) (root : Nat) :
+    List Nat → List (List Nat × List Nat) → List (List Nat × List Nat) → Option (Common.Opened S.opens)
   | i :: is, (v, π) :: os, (v', π') :: os' =>
-    if v = v' then firstPair domain root is os os' else some ⟨domain, root, i, v, π, v', π'⟩
+    if h : v ≠ v' ∧ S.opens domain root i v π = true ∧ S.opens domain root i v' π' = true then
+      some ⟨(domain, root, i), v, v', π, π', h.1, h.2.1, h.2.2⟩
+    else firstPair S domain root is os os'
   | _, _, _ => none
 
-/-- The pair two openings of tile u give: the first row of A they open differently, else the first
-    of B. -/
+/-- **The finder of a tile's break**, on two openings of tile u: the first row of A they open differently,
+    else the first of B, as a collision of the commitment, or none. -/
 def bindPair (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o o' : Opening) :
-    Option Pair := do
+    Option (Common.Opened S.opens) := do
   let (c, g) ← (tiles S T)[u]?
   let rootB ← roots[c.operand]?
-  (firstPair (domainA salt c) c.rootA g.rows o.a o'.a).or (firstPair (domainB c) rootB g.cols o.b o'.b)
+  (firstPair S (domainA salt c) c.rootA g.rows o.a o'.a).or (firstPair S (domainB c) rootB g.cols o.b o'.b)
 
-private theorem firstPair_none (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
+/-- Two sequences of openings that both open and do not show the same values make the finder return a break. -/
+theorem firstPair_isSome (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
     (os os' : List (List Nat × List Nat)),
     opensAll S domain root is os = true → opensAll S domain root is os' = true →
-    firstPair domain root is os os' = none → os.map (·.1) = os'.map (·.1)
-  | [], [], [], _, _, _ => rfl
-  | i :: is, (v, π) :: os, (v', π') :: os', h, h', e => by
+    os.map (·.1) ≠ os'.map (·.1) → (firstPair S domain root is os os').isSome = true
+  | [], [], [], _, _, ne => absurd rfl ne
+  | i :: is, (v, π) :: os, (v', π') :: os', h, h', ne => by
     simp only [opensAll, Bool.and_eq_true] at h h'
-    simp only [firstPair] at e
-    split at e
-    · simp [*, firstPair_none domain root is os os' h.2 h'.2 e]
-    · cases e
+    unfold firstPair
+    split
+    · rfl
+    · next no =>
+      have same : v = v' := Classical.byContradiction fun d => no ⟨d, h.1, h'.1⟩
+      exact firstPair_isSome domain root is os os' h.2 h'.2 fun e => ne (by simp [same, e])
   | [], _ :: _, _, h, _, _ => by simp [opensAll] at h
   | [], [], _ :: _, _, h, _ => by simp [opensAll] at h
   | _ :: _, [], _, h, _, _ => by simp [opensAll] at h
   | _ :: _, _ :: _, [], _, h, _ => by simp [opensAll] at h
 
-private theorem firstPair_collides (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
-    (os os' : List (List Nat × List Nat)) (p : Pair),
-    opensAll S domain root is os = true → opensAll S domain root is os' = true →
-    firstPair domain root is os os' = some p → p.Collides S
-  | i :: is, (v, π) :: os, (v', π') :: os', p, h, h', e => by
-    simp only [opensAll, Bool.and_eq_true] at h h'
-    simp only [firstPair] at e
+/-- The break the finder returns is of an opening of each sequence, at the root and in the domain given. -/
+theorem firstPair_mem (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
+    (os os' : List (List Nat × List Nat)) {c : Common.Opened S.opens},
+    firstPair S domain root is os os' = some c →
+    (∃ i ∈ is, c.commitment = (domain, root, i)) ∧ (c.left, c.leftOpening) ∈ os ∧ (c.right, c.rightOpening) ∈ os'
+  | i :: is, (v, π) :: os, (v', π') :: os', c, e => by
+    unfold firstPair at e
     split at e
-    · exact firstPair_collides domain root is os os' p h.2 h'.2 e
     · cases e
-      exact ⟨by assumption, h.1, h'.1⟩
-  | [], _, _, _, _, _, e => by simp [firstPair] at e
-  | _ :: _, [], _, _, _, _, e => by simp [firstPair] at e
-  | _ :: _, _ :: _, [], _, _, _, e => by simp [firstPair] at e
+      exact ⟨⟨i, List.mem_cons_self, rfl⟩, List.mem_cons_self, List.mem_cons_self⟩
+    · obtain ⟨⟨j, mj, eq⟩, l, r⟩ := firstPair_mem domain root is os os' e
+      exact ⟨⟨j, List.mem_cons_of_mem _ mj, eq⟩, List.mem_cons_of_mem _ l, List.mem_cons_of_mem _ r⟩
+  | [], _, _, _, e => by simp [firstPair] at e
+  | _ :: _, [], _, _, e => by simp [firstPair] at e
+  | _ :: _, _ :: _, [], _, e => by simp [firstPair] at e
+
+/-- The break `bindPair` returns is of a row of each opening, under the root and in the domain of tile u's
+    call: of A, or of B. -/
+theorem bindPair_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : Opening}
+    {x : Common.Opened S.opens} (h : bindPair S roots salt T u o o' = some x) :
+    ∃ c g rootB, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧
+      (((∃ i ∈ g.rows, x.commitment = (domainA salt c, c.rootA, i)) ∧
+          (x.left, x.leftOpening) ∈ o.a ∧ (x.right, x.rightOpening) ∈ o'.a) ∨
+        ((∃ i ∈ g.cols, x.commitment = (domainB c, rootB, i)) ∧
+          (x.left, x.leftOpening) ∈ o.b ∧ (x.right, x.rightOpening) ∈ o'.b)) := by
+  obtain ⟨⟨c, g⟩, ht, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨rootB, hr, h⟩ := Option.bind_eq_some_iff.mp h
+  refine ⟨c, g, rootB, ht, hr, ?_⟩
+  rcases Option.or_eq_some_iff.mp h with a | ⟨-, b⟩
+  · exact .inl (firstPair_mem _ _ _ _ _ a)
+  · exact .inr (firstPair_mem _ _ _ _ _ b)
 
 /-- **Two openings of one tile show the same rows, or return a collision.** ONE pair of openings
     under one ticket. Either they open the same rows of A and of B, and then the same words and the
-    same verdict on the bound, or `bindPair` of the two, the first row they open differently, is a
+    same verdict on the bound, or the finder `bindPair` returns the first row they open differently, a
     collision of the commitment. -/
 theorem equation_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : Opening}
     {b b' : Bool} (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
-      ∃ p, bindPair S roots salt T u o o' = some p ∧ p.Collides S := by
+      (bindPair S roots salt T u o o').isSome = true := by
   obtain ⟨c, g, rootB, words, ht, hr, ha, hb, hp, -, -, hw⟩ := h
   obtain ⟨c', g', rootB', words', ht', hr', ha', hb', hp', -, -, hw'⟩ := h'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (ht.symm.trans ht'))
   cases Option.some.inj (hr.symm.trans hr')
   have pair : bindPair S roots salt T u o o' =
-      (firstPair (domainA salt c) c.rootA g.rows o.a o'.a).or (firstPair (domainB c) rootB g.cols o.b o'.b) := by
+      (firstPair S (domainA salt c) c.rootA g.rows o.a o'.a).or (firstPair S (domainB c) rootB g.cols o.b o'.b) := by
     simp [bindPair, ht, hr]
-  cases ea : firstPair (domainA salt c) c.rootA g.rows o.a o'.a with
-  | some p => exact .inr ⟨p, by simp [pair, ea], firstPair_collides _ _ _ _ _ p ha ha' ea⟩
-  | none =>
-    cases eb : firstPair (domainB c) rootB g.cols o.b o'.b with
-    | some p => exact .inr ⟨p, by simp [pair, ea, eb], firstPair_collides _ _ _ _ _ p hb hb' eb⟩
-    | none =>
-      have ea' := firstPair_none _ _ _ _ _ ha ha' ea
-      have eb' := firstPair_none _ _ _ _ _ hb hb' eb
-      refine .inl ⟨ea', eb', ?_⟩
-      rw [ea', eb'] at hp
+  rw [pair, Option.isSome_or, Bool.or_eq_true]
+  by_cases ea : o.a.map (·.1) = o'.a.map (·.1)
+  · by_cases eb : o.b.map (·.1) = o'.b.map (·.1)
+    · refine .inl ⟨ea, eb, ?_⟩
+      rw [ea, eb] at hp
       cases Option.some.inj (hp.symm.trans hp')
       exact hw.symm.trans hw'
+    · exact .inr (.inr (firstPair_isSome _ _ _ _ _ hb hb' eb))
+  · exact .inr (.inl (firstPair_isSome _ _ _ _ _ ha ha' ea))
 
 end Constructions.PearlPlus
