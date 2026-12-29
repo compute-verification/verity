@@ -243,7 +243,8 @@ theorem honest_opened (h : Held) (v : View) (ra : ReadsAgree S h v) :
     obtain ⟨en,ec,ed⟩ := ra.2 t v.reads[t] h.reads[t] (List.getElem?_eq_getElem vi) (List.getElem?_eq_getElem ti)
     refine ⟨[h.reads[t].1,h.reads[t].2.1,h.reads[t].2.2] ++ os.flatten,?_,?_⟩
     · simp [List.mapM_cons,eo,List.getElem?_eq_getElem ti]
-    · simp only [List.cons_append,List.nil_append,opened,List.getElem?_eq_getElem vi,Option.any_some,op,Bool.and_true]
+    · show (Option.any _ v.reads[t]? && opened S v.reads ts os.flatten) = true
+      simp only [List.getElem?_eq_getElem vi,Option.any_some,op,Bool.and_true]
       rw [Read.checks_iff]
       exact ⟨⟨ec,by rw [← en]; exact ed⟩,en⟩
 

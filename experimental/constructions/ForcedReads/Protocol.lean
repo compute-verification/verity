@@ -140,10 +140,8 @@ theorem Read.checks_iff (S : Scheme) (r : Read) (B salt E : Nat) :
     exact ⟨⟨c,e ▸ h⟩,by rw [e,S.codec.decode_encode]⟩
 
 /-- The openings of the sampled reads, in the sample's order: a data word, a salt and the encoding each. -/
-def opened (S : Scheme) (reads : List Read) : List Nat → List Nat → Bool
-  | [], [] => true
-  | t :: ts, B :: salt :: E :: ws => (reads[t]?.any fun r => r.checks S B salt E) && opened S reads ts ws
-  | _, _ => false
+def opened (S : Scheme) (reads : List Read) : List Nat → List Nat → Bool :=
+  eachOpened fun t B salt E => reads[t]?.any fun r => r.checks S B salt E
 
 /-- The verifier's check, on the words of every message in order. -/
 def accepts (S : Scheme) (events : List Event) (ms : List (List Nat)) : Bool :=

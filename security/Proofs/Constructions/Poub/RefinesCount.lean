@@ -148,7 +148,7 @@ theorem coins_set {v : List ℕ} {t w : ℕ} (ht : 2 * t + 2 < v.length) :
 theorem opened_nil {S : PoUB.Scheme} {D : PoUB.Params} {at_ : ℕ → Option PoUB.Receipt} :
     ∀ {us : List ℕ}, PoUB.opened S D at_ us [] = true → us = []
   | [], _ => rfl
-  | _ :: _, h => by simp [PoUB.opened] at h
+  | _ :: _, h => by simp [PoUB.opened, Common.eachOpened] at h
 
 /-- **A receipt the induced prover shows is one the deployed prover answers.** -/
 theorem answered_of_shown {b : ByteArray} {p : P2Protocol.Params} {q : Session.Params}
