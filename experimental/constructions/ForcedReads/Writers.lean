@@ -124,6 +124,18 @@ def RunWriter : Prop :=
     st.dev.prior M u = if u < keyCount (passes.take p).flatten ∧ writeKey passes.flatten u = true then
       some (dataRun M H0 passes sts slots u,saltRun M H0 passes sts slots u) else none
 
+/-- The writer of a pass writes the same on two memories when the run does at the earlier passes' writes. -/
+private theorem prior_fixed {H0 : Fin Z × Fin Q → Fin D} {passes : List (List Event)} {sts : List (Stage N n R Z Q D k Load space b)}
+    {slots : 0 < N*n} (writer : RunWriter H0 passes sts slots) {p : Nat} {st : Stage N n R Z Q D k Load space b}
+    (at_ : sts[p]? = some st) {M M' : Fin (N*n) → Fin Q} {u : Nat}
+    (same : u < keyCount (passes.take p).flatten → writeKey passes.flatten u = true →
+      dataRun M H0 passes sts slots u = dataRun M' H0 passes sts slots u ∧ saltRun M H0 passes sts slots u = saltRun M' H0 passes sts slots u) :
+    st.dev.prior M u = st.dev.prior M' u := by
+  rw [writer p st at_ M u,writer p st at_ M' u]
+  split
+  · next c => rw [(same c.1 c.2).1,(same c.1 c.2).2]
+  · rfl
+
 /-- **In a run, data is fixed before its key.** The data and salt committed at any write of the run do
     not vary with the words under the write's own key or any key drawn after it, whatever each pass's
     device carried in of the words under the keys drawn before its pass. ONE pair of executions, the
@@ -150,13 +162,8 @@ theorem run_data_before_key
     | some st =>
       have inPass : u < keyCount (upTo passes (passOf passes u)) := by rw [keyCount_upTo_eq]; exact drawn
       have causal : st.dev.Causal (upTo passes (passOf passes u)) (keyCount (passes.take (passOf passes u)).flatten) :=
-        ⟨hard _ st hs,fun A A' u' sm => by
-          rw [writer _ st hs A u',writer _ st hs A' u']
-          split
-          · next c =>
-            have := ih u' (by omega) (Nat.lt_of_lt_of_le c.1 (keyCount_take_le passes _)) c.2 A A' sm
-            rw [this.1,this.2]
-          · rfl⟩
+        ⟨hard _ st hs,fun A A' u' sm => prior_fixed writer hs fun lt' wk' =>
+          ih u' (by omega) (Nat.lt_of_lt_of_le lt' (keyCount_take_le passes _)) wk' A A' sm⟩
       exact data_before_key st.dev st.z H0 (upTo passes (passOf passes u)) slots causal
         ((count_upTo passes small).trans (reads _ (List.getElem_mem small)))
         (Nat.le_trans (keyCount_upTo passes _) room) (starts _)
@@ -170,14 +177,8 @@ theorem run_causal
     (room : keyCount passes.flatten ≤ n) (starts : ∀ p, (upTo passes p).head? ≠ some .read)
     {p : Nat} {st : Stage N n R Z Q D k Load space b} (at_ : sts[p]? = some st) :
     st.dev.Causal (upTo passes p) (keyCount (passes.take p).flatten) :=
-  ⟨hard p st at_,fun M M' u same => by
-    rw [writer p st at_ M u,writer p st at_ M' u]
-    split
-    · next c =>
-      have := run_data_before_key H0 passes sts slots hard writer reads room starts u
-        (Nat.lt_of_lt_of_le c.1 (keyCount_take_le passes _)) c.2 M M' same
-      rw [this.1,this.2]
-    · rfl⟩
+  ⟨hard p st at_,fun M M' u same => prior_fixed writer at_ fun lt wk =>
+    run_data_before_key H0 passes sts slots hard writer reads room starts u (Nat.lt_of_lt_of_le lt (keyCount_take_le passes _)) wk M M' same⟩
 
 /-- A write's data in a run is a block: a word below Q, read modulo Q. -/
 theorem dataRun_mod (M : Fin (N*n) → Fin Q) (u : Nat) :

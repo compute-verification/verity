@@ -100,21 +100,16 @@ private theorem given_seeds (family : List (Fin (N*n) → Fin Q)) (credit : Fin 
       refine (Nat.le_div_iff_mul_le pos).mpr ?_
       rw [calls,kinds,Nat.mul_comm,Nat.mul_add]
       omega
-    let bad (j : Nat) : Bool := if h : j < R then !dev.right z H0 events slots w ⟨j,h⟩ else false
-    have many : e < (List.range R).countP bad := by
-      have total := count_not (dev.right z H0 events slots w) (List.finRange R)
-      have fits : fit (pn w) = true := by simp only [fit,decide_eq_true_eq]; omega
-      have : high e (dev.right z H0 events slots w) = false := by simpa [low,len,fits] using no
-      rw [range_fin,List.length_finRange] at *
-      simp only [high,decide_eq_false_iff_not] at this
-      simp only [bad,Fin.is_lt,↓reduceDIte,Fin.eta]
-      omega
-    refine Nat.le_trans (List.countP_mono_left fun coin below ok => ?_) (sampled_any R bad e many samples coins)
-    simp only [Bool.and_eq_true] at ok
-    refine List.all_eq_true.mpr fun j mem => ?_
-    by_cases h : j < R
-    · simpa [bad,h] using List.all_eq_true.mp ok.1 j mem
-    · simp [bad,h]
+    have many := count_not (dev.right z H0 events slots w) (List.finRange R)
+    have fits : fit (pn w) = true := by simp only [fit,decide_eq_true_eq]; omega
+    have : high e (dev.right z H0 events slots w) = false := by simpa [low,len,fits] using no
+    simp only [high,decide_eq_false_iff_not] at this
+    rw [List.length_finRange] at many
+    refine Nat.le_trans (List.countP_mono_left fun coin _ ok => (Bool.and_eq_true _ _ ▸ ok).1) (sampled_any R
+      (fun j => if h : j < R then dev.right z H0 events slots w ⟨j,h⟩ else true) e ?_ samples coins)
+    rw [range_fin]
+    simp only [Fin.is_lt,↓reduceDIte,Fin.eta]
+    omega
   have first := count_split Prod.mk (fun x : Oracles (N*n) Q R D × Nat =>
     sampledRight dev z H0 samples events slots x && loadsFew dev z H0 events slots credit K F a e s x.1)
     low (List.range coins) _ (product family (tables R D)) fun a _ => rare a
