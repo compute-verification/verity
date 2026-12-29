@@ -13,6 +13,12 @@ The construction is the check of one period, the one network check a deployed co
 check (no configuration runs it, nothing reads it), the rows audit (only the relay launches it), the
 span check (a development composite reads it for the wipe's count; the period does not).
 
+In Core's design. Computation: none: this is a check on an attester's report. Construction: none: `attest` is
+the attester's report, and there is no y and no T of the prover's. Response: a digest of the link's rows,
+the root the attester signs, with no opening the check verifies. Handoff: not applicable: `payloads` supplies
+the `payload` premise of Core's `Verity.Pebbling.coverage`. Program form: plain Lean functions called from
+the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
@@ -26,9 +32,6 @@ Fixed before each challenge:
 Still the prover's choice:
 * After the report: which roots each registration names, and the compute audits it registers.
 * After the coins: every answer.
-
-`graph` (`Protocol.lean`) is these turns, from Core's actions. Core's `Rounds.network` has the declaration
-first, which cannot name roots the attester has yet to sign.
 
 ## (ii) What acceptance establishes
 
@@ -83,10 +86,10 @@ audits', which come after the report and which `Attester.broken` does not read. 
 ## (iii) How Verity uses it
 
 `headline` is for an audit whose extractor gives the rows its registration's root opens to: they are the
-link's bits, or the run gives a break. No theorem reads it yet. `payloads` gives the `payload` premise of
-`Verity.Pebbling.coverage`, the ingress roots as `net`, only on a family with no break and no two
-executions in collision: at most one payload a sequence of roots. The first missing hypothesis is
-`Attester.Observes` for a real attester: a deployed row is a bucket's cells, not one tick's bits.
+link's bits, or the run gives a break. No theorem reads it yet. `payloads` gives the
+`payload` premise, the ingress roots as `net`, only on a family with no break and no two executions in
+collision: at most one payload a sequence of roots. The first missing hypothesis is `Attester.Observes`
+for a real attester: a deployed row is a bucket's cells, not one tick's bits.
 
 The deployed check refines this one (`security/Proofs/Constructions/Network/Refines.lean`, `refines`),
 and the K it publishes is this one's (`published_K`). The converse fails by the clauses on the

@@ -8,13 +8,21 @@ it held before cannot hold them all. ONE graph of Core's (`graph`): the prover, 
 memory attester, a trusted device; the network attester too when the wipe is counted
 (`Params.counted`). Each turn reads only the wires it names.
 
+In Core's design. Computation: none: this is a test that memory was erased. Construction: none: the prover
+(`honest`) keeps the fill and answers from it, and there is no y; the nearest to additional values T are the
+labels (`Scheme.table`). Response: the labels read, themselves, to the memory attester; the verifier reads
+its signed record. Handoff: not applicable: `headline` supplies a bound on the prior content that survives,
+which no theorem of Core's reads yet. Program form: plain Lean functions called from the graph's rounds;
+none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
 * Before any message: the session id, the graph's input; the parameters (`Params`) and the primitives
   (`Scheme`), Lean parameters no message carries.
-* Before the coins that name the reads: everything the prover holds when the fill ends. That is fixed by the attester's secret and the start mark, not by the coins
-  (`kept_fixed`: the runs of ONE prover as the devices' inputs vary, no assumption).
+* Before the coins that name the reads: everything the prover holds when the fill ends. That is fixed by the
+  attester's secret and the start mark, not by the coins (`kept_fixed`: the runs of ONE prover as the
+  devices' inputs vary, no assumption).
 * Before read j: the replies to the earlier reads, by the graph's order; no theorem here states it.
 
 Still the prover's choice:
@@ -75,7 +83,7 @@ bit (`uncounted_certifies_nothing`), since no attester counts the bits out. It c
 ## (iii) How Verity uses it
 
 A later protocol (proof of useful space, forced reads) would start from memory that holds at most f
-bits of what was there before. No theorem of Core's reads it yet. First missing hypothesis: a bound on
+bits of what was there before. First missing hypothesis: a bound on
 the bits out; the deployed list measures none. Where the count reaches the verifier through the prover
 instead, its own signature must be checked, and a forgery of it returned: this graph has neither.
 

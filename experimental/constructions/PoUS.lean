@@ -8,6 +8,14 @@ against the declaration. Then k probes, one after another: the memory attester d
 prover replies with a word, and the attester reads its clock and tests the reply. The graph (`graph`)
 is one chain of turns. Core's `Rounds.pous` is the probes without the setup (`coreProbes`).
 
+In Core's design. Computation: the payload W itself, which `payload` reads back from the memory.
+Construction: `Encoder.memory`, whose additional values T are the encoded memory; its c is the prover's own
+salt, not a challenge; `y = f x` is `Encoder.correct`, where every encoding decodes, which is proved of the
+toy codec alone. Response: T itself, the whole memory at setup and then one word a probe. Handoff: no
+`Matches` theorem; missing is that each reply's bits sit on fixed wires over a family of runs; the consumer
+here, Core's `Verity.Storage.space`, reads the replies and not a `Matches`. Program form: plain Lean
+functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
