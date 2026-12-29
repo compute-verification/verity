@@ -18,8 +18,8 @@ the openings; the memory attester's close; the verdict. The attester draws every
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
-* Before the first: the declaration (`Params`: the windows, samples a window, fewest passes, most
-  receipts, units of each pass, store's root, first root), the primitives (`Scheme`), the prover.
+* Before the first: the declaration (`Params`, a Lean parameter no message carries: the windows, samples a
+  window, fewest passes, most receipts, units of each pass, store's root, first root), the primitives (`Scheme`, another), the prover.
 * Before a window's closing coin: the window's pass roots (`messages_fixed`, `words_fixed`: any prover,
   as the coins vary, no assumption).
 
