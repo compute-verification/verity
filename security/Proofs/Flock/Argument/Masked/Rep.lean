@@ -1,13 +1,14 @@
 import Proofs.Flock.Argument.Complete.Conditions
+import Proofs.Flock.Argument.Direct.SettlesMaskedRun
 import Proofs.Flock.Recursive.Witness
 import evidence.Reference.Flock.Session
-import Proofs.Flock.Claims.Complete.ZkTables.Accepts
 
 /-!
 # The masked verifier accepts a returned honest repetition
 
 `rep_accepts`: `Zk.verifyRepWith` accepts the file of a proof the honest repetition returned at good coins, on any
-recorded session that holds its rounds, the link points and the committed root. `file_size_le`: that file fits the frame
+recorded session that holds its rounds, the link points and the committed root: the verifier's program mirrors the
+prover's (`Direct.masked_rep_mirrors`). `file_size_le`: that file fits the frame
 the executable computes.
 -/
 
@@ -16,6 +17,8 @@ namespace FlockArgument.Masked
 open _root_.Flock Transcript FlockComplete FlockDeploy FlockComplete.ZkTables FlockComplete.JsonRT FlockComplete.Replay
 open FlockSoundness.Refine FlockSoundness.Discharge.ZkExec
 open FlockSoundness.Discharge (ZkView.encZk ZkView.Shaped)
+open Verity.Flock.Argument (Verifier.masked Verifier.masked_rep Verifier.masked_decode Verifier.repCheck
+  Verifier.streamOf Verifier.repName Verifier.shapeOf Verifier.startOf Verifier.consumed Verifier.rootOk)
 
 /-- A masked statement and a satisfying witness's trace are a table of the deployed completeness, for sizes from 25 to
 35. -/
@@ -76,96 +79,73 @@ theorem rep_fields (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st 
   exact ⟨h1, h2, h3, h4, bs, hl, hR ▸ hrec⟩
 
 /-- `Zk.verifyRepWith` accepts a returned masked repetition's file: at good coins, on any recorded session whose stream
-of this repetition is the prover's rounds, whose link points are `pts` and whose root is the committed one. -/
-theorem rep_accepts (h64 : Claims.Out64 H) (hT : TableT st tr) (hin : RepIn H st tr ω 0 v cm pts e rep ic)
-    (hx : e.size ≤ 2048) (hrep : rep < 2) (hl : 0 < l.size) (hco : CoinsT st v e r l.size)
+of this repetition is the prover's rounds, whose link points are `pts` and whose root is the committed one. The
+verifier's repetition mirrors the prover's (`masked_rep_mirrors`), so it reads the record's stream to its end. -/
+theorem rep_accepts (hT : TableT st tr) (hin : RepIn sha512 st tr ω 0 v cm pts e rep ic)
+    (hx : e.size ≤ 2048) (hrep : rep < 2) (hco : CoinsT st v e r l.size)
     {spec : SessionSpec} (hd : d = (spec.domain spec.tables[0]! rep).toUTF8)
-    (hgo : (repT H r st tr ω 0 d v cm e rep ic prior ws).go l = (.ok (p, t'), l'))
+    (hgo : (repT sha512 r st tr ω 0 d v cm e rep ic prior ws).go l = (.ok (p, t'), l'))
     {sess : RunRecord} {stream : StreamRec}
     (hfind : sess.streams.find? (·.name == s!"{spec.tables[0]!}/rep{rep}") = some stream)
-    (hrounds : stream.rounds = t'.rounds.map (roundRec spec (Claims.hOf H))) (hpts : sess.points = pts)
+    (hrounds : stream.rounds = t'.rounds.map (roundRec spec (Claims.hOf sha512))) (hpts : sess.points = pts)
     (hroot : sess.rootB[0]! = flat cm.cap) :
-    Zk.verifyRepWith (Hashes.ofSha512 (Claims.hOf H) : Hashes V) spec (Setup.ofCircuit st) v.1 v.2 sess 0 rep
+    Zk.verifyRepWith (Hashes.ofSha512 (Claims.hOf sha512) : Hashes V) spec (Setup.ofCircuit st) v.1 v.2 sess 0 rep
       (ZkView.encZk (shapeZk (Setup.ofCircuit st) v.1 e.size) p) = .ok (flat cm.cap) := by
-  obtain ⟨hcap, hpar, hir, hsize, bs, -, hrec⟩ := rep_fields h64 hT hin hrep hgo
-  have hS := rep_shaped h64 hT hin hx hgo
-  have hdec := FlockSoundness.Discharge.ZkView.decode_encode _ _ hS
-  obtain ⟨w, hwf, hrw, hmat, hsat, htr, -, -⟩ := hT.model
-  have hm : 14 ≤ (Setup.ofCircuit st).m := by have := hT.1; show 14 ≤ st.m; omega
-  have hbytes : ∀ j (hj : j < t'.rounds.size), ∃ c, t'.rounds[j].bytes = some c := fun j hj => by
+  obtain ⟨hcap, hpar, hir, -, bs, -, hrec⟩ := rep_fields out64_sha512 hT hin hrep hgo
+  have hdec := FlockSoundness.Discharge.ZkView.decode_encode _ _ (rep_shaped out64_sha512 hT hin hx hgo)
+  have hreads : Direct.Reads t'.rounds stream.rounds := by
+    intro j ρ h
+    obtain ⟨hj, rfl⟩ := Array.getElem?_eq_some_iff.1 h
     obtain ⟨b, -, c, hc, -⟩ := recs_get hrec j (by simpa using hj)
-    exact ⟨c, by simpa using hc⟩
-  have hcar : ∀ j (hj : j < t'.rounds.size), Carries stream.rounds j t'.rounds[j] := fun j hj => by
-    obtain ⟨c, hc⟩ := hbytes j hj
-    refine ⟨roundRec spec (Claims.hOf H) t'.rounds[j], ?_, rfl, rfl, by simp [roundRec, hc]⟩
+    have hc' : t'.rounds[j].bytes = some c := by simpa using hc
+    refine ⟨roundRec spec (Claims.hOf sha512) t'.rounds[j], ?_, rfl, rfl, by simp [roundRec, hc']⟩
     rw [hrounds]
     simp [hj]
-  have hAg : Agrees stream.rounds t'.rounds 0 := fun j hj _ => hcar j hj
-  have hgo' := hgo
-  unfold repT at hgo'
-  obtain ⟨R, rp₀, t₁₀, hre, C, hC⟩ := Ret.go (repPZk_replay _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) hgo'
-  rw [← With.zk_replayWith_std] at hre
-  have hcarry : Carry (Transcript.init R d) (Transcript.init stream.rounds d) := by
-    refine ⟨rfl, rfl, fun j hj => ?_⟩
-    change j < R.size at hj
-    have hj' : j < t'.rounds.size := by rw [hC, Array.size_append]; omega
-    have hRj : R[j] = t'.rounds[j] := by
-      have h1 : t'.rounds[j]? = R[j]? := by rw [hC, Array.getElem?_append_left hj]
-      rw [Array.getElem?_eq_getElem hj', Array.getElem?_eq_getElem hj] at h1
-      exact (Option.some.inj h1).symm
-    obtain ⟨c, hc⟩ := hbytes j hj'
-    change R[j].bytes.isSome = true ∧ Carries stream.rounds j R[j]
-    rw [hRj]
-    exact ⟨by rw [hc]; rfl, hcar j hj'⟩
-  obtain ⟨u₁, hY, -⟩ := replayWith_xfer With.std (Hashes.ofSha512 (Claims.hOf H) : Hashes V) _ _ _ _ _ _ _ _ hcarry hre
-  rw [← hir] at hY
-  obtain ⟨ht₁, hcl⟩ := replayWith_ret (Hashes.ofSha512 (Claims.hOf H) : Hashes V) (Setup.ofCircuit st) hm
-    (Zk.PadLayout.new (Setup.ofCircuit st).m (Setup.ofCircuit st).kLog v.1.k0) p.proof p.inner.root stream.rounds 0 _
-    _ _ hY
-  obtain ⟨full, hsw, hpre⟩ := repPZk_rs (hm := hm) (h := hgo')
-  have hex : val (st.extraClaims pts) = e := by
-    have h : st.extraClaims pts = .ok e := hin.extra
-    rw [h]
+  obtain ⟨-, hsync, hrun⟩ := Direct.masked_rep_mirrors hT hin hx hrep hco hgo rfl
+  replace hrun := hrun _ hreads
+  obtain ⟨red, u₁, h₁, hrun⟩ := Direct.run_bind_ok hrun
+  obtain ⟨sw, u₂, h₂, hrun⟩ := Direct.run_bind_ok hrun
+  obtain ⟨op, u₃, h₃, h₄⟩ := Direct.run_bind_ok hrun
+  set file := ZkView.encZk (shapeZk (Setup.ofCircuit st) v.1 e.size) p with hfile
+  have hget : (Array.replicate (rep + 1) file)[rep]! = file := by simp
+  have hms : (Setup.ofCircuit st).merkle = MerkleScheme.hm96Sha512 := hT.2.2.1
+  rw [Direct.std_sha512, With.zk_verifyRepWith_std _ _ (by rw [hms]; exact named_hm96), ← hget,
+    Verifier.masked_rep]
+  unfold Verifier.repCheck
+  have e₁ : Verifier.streamOf spec rep sess = .ok stream := by
+    unfold Verifier.streamOf Verifier.repName
+    rw [hfind]
     rfl
-  have hX : ∀ j < e.size, dot (wOf e[j]!) (switchVec tr e[j]!) = e[j]!.value := by
-    intro j hj
-    have key := claims_switch st hwf hrw (by have := hT.1; omega) _ hsat tr (by rw [htr]; exact (trace_bits st hwf hmat w).1)
-      (Zc.coinsAt (fun j => (Claims.coinSeq r j).bytes) 0) (Lc.coinsAt (fun j => (Claims.coinSeq r j).bytes) 0 0) pts
-      (fun a ha => hin.points a (Array.mem_toList_iff.1 ha))
-    rw [hex] at key
-    rw [getElem!_pos _ j hj]
-    exact key _ (Array.mem_append.2 (Or.inr (Array.getElem_mem hj)))
-  obtain ⟨sw, hW⟩ := rs_of (hs := (Hashes.ofSha512 (Claims.hOf H) : Hashes V)) (st := Setup.ofCircuit st) (hk := rfl)
-    (h₀ := rfl) (hs₀ := rfl) (hR := hAg.of_prefix hpre) (hcl := hcl) (hsw := hsw) (hX := hX)
-  rw [← ht₁] at hW
-  obtain ⟨lg, hG⟩ := ligeritoRest H L0.verifier h64 st tr hT ω 0 d r v cm pts e rep ic hin hrep prior ws l p t' l' hl
-    hco hgo _ hAg _ hY _ hW
-  obtain ⟨ho, hch⟩ := zkLigeritoWith_rec _ _ _ _ _ _ _ _ (t' := lg.2) (rc := lg.1) hG
-  have hmsg := (zk_decode_sizes _ _ _ hdec).1.messages
-  obtain ⟨lanes, hL⟩ := ligeritoConstraints_ok
-    (lay := Zk.PadLayout.new (Setup.ofCircuit st).m (Setup.ofCircuit st).kLog v.1.k0) (lg := p.proof.ligerito)
-    (msgs := p.level0) ho hch (by simp only [Zk.PadLayout.new, shapeZk] at hmsg ⊢; omega)
-  obtain ⟨u, hN⟩ := innerRest H L0.verifier h64 st tr hT ω 0 d r v cm pts e rep ic hin hrep prior ws l p t' l' hl
-    hco hgo _ hAg _ hY _ hW _ hG _ hL
-  have hK : (u.2.k != stream.rounds.size) = false := by
-    obtain ⟨h25, -, hsm, hk0, -, hdim, hlv, -, -⟩ := zk_schedule_seams _ st.m v.1 v.2 hin.schedule
-    obtain ⟨hn7, h2, -⟩ := hdim
-    obtain ⟨-, hk₁⟩ := replayWith_rounds _ hm hY
-    obtain ⟨-, hk₂⟩ := ringSwitchWith_rounds _ (t' := sw.2) (out := sw.1) (by simp [ringClaimsZk]) hW
-    obtain ⟨-, hk₃⟩ := zkLigeritoWith_rounds _ _ v.1 _ _ _ _ _ (t' := lg.2) (rc := lg.1)
-      (by omega) hk0 h2 (fun i hi => (hlv i hi).q_ne_zero) hG
-    obtain ⟨-, hk₄⟩ := verifyInnerWith_rounds _ (t' := u.2) (u := u.1) hN
-    rw [bne_eq_false_iff_eq, hk₄, hk₃, hk₂, hk₁, hrounds, Array.size_map, hsize]
-    simp [ringClaimsZk, Transcript.init, Setup.ofCircuit, repRoundsT]
+  have e₂ : (Setup.ofCircuit st).extra sess.points = .ok e := by rw [hpts]; exact hin.extra
+  have e₃ : Verifier.masked.decode (Verifier.shapeOf
+      Verifier.masked (Setup.ofCircuit st) v.1 e.size) file = .ok p := by
+    rw [Verifier.masked_decode]
+    exact hdec
+  have e₄ : Verifier.masked.admit (Setup.ofCircuit st) v.1 p = .ok () := by
+    have hroot : (p.inner.root.size != 64) = false := by
+      rw [hir, innerCommitP_root (hOf_size out64_sha512) _ _ hin.innerCommit]
+      rfl
+    have hparams : (p.proof.params != pcsParams (Setup.ofCircuit st).merkle v.1) = false := by
+      rw [hpar]
+      exact FlockVBridge.Family.pcs_bne_self _
+    simp only [hroot, hparams]
+    rfl
+  have hstart : Verifier.startOf spec rep stream = Direct.view stream.rounds
+      (Transcript.init #[] d) := by rw [hd]; rfl
+  have hk : (t'.k != stream.rounds.size) = false := by
+    rw [hsync, hrounds, Array.size_map]
+    simp
+  have hcapped : (p.proof.cap.foldl (· ++ ·) ByteArray.empty != sess.rootB[0]!) = false := by
+    rw [hroot, hcap, bne]
+    exact congrArg not (bytes_beq_self _)
+  rw [e₁, FlockComplete.ok_bind, e₂, FlockComplete.ok_bind, hget, e₃, FlockComplete.ok_bind, e₄, FlockComplete.ok_bind, hstart]
+  simp only [StateT.run]
+  rw [h₁, FlockComplete.ok_bind, h₂, FlockComplete.ok_bind, h₃, FlockComplete.ok_bind, h₄]
+  change (Verifier.consumed spec rep stream (Direct.view stream.rounds t') >>= fun _ =>
+    Verifier.rootOk Verifier.masked spec rep p sess) = _
+  simp only [Verifier.consumed, Verifier.rootOk, Direct.view, hk, hcapped]
   rw [← hcap]
-  refine zk_verifyRepWith_ok _ spec (Setup.ofCircuit st) v.1 v.2 sess 0 rep _ hfind (by rw [hpts]; exact hin.extra)
-    hdec ?_ ?_ (by rw [← hd]; exact hY) hW hG hL hN hK ?_
-  · rw [hpar]
-    exact FlockVBridge.Family.pcs_bne_self _
-  · rw [hir, innerCommitP_root (hOf_size h64) _ _ hin.innerCommit]
-    rfl
-  · rw [hroot, hcap, bne, bytes_beq_self]
-    rfl
+  rfl
 
 /-- The inner proof takes at most the bytes the executable counts. -/
 theorem inner_size_le (h64 : ∀ b, (Claims.hOf H b).size = 64) (lay : Zk.PadLayout) {ic : InnerCommit}
