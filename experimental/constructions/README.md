@@ -164,6 +164,13 @@ constructions/check.sh Name
 It refuses duplicates and second names, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.
 
+`constructions/duplicates.py` reads the sources alone. Without a flag, as `check.sh` runs it, it refuses one definition or
+theorem in two of our files, in a few seconds. Three flags look further, each in under a minute, and `check.sh` runs none
+of them: `--deployed` refuses our copies of the other Lean of `security/`; `--near` lists the families of declarations of
+eight lines or more that are nearly alike, whatever their names; `--restated` lists our theorems whose conclusion a
+deployed one gives with no premise ours lacks, comparing names without their namespaces, so read a hit before acting on
+it. Each has a table in the file of what stays and why, and fails on a find with no row and on a row that finds nothing.
+
 `constructions/unread.py [PREFIX...]` lists every declaration of the libraries, of their proofs, of Flock's argument and
 of its graphs that nothing reads, and fails if there is one (`PREFIX`: a module's, such as `constructions.Wipe` or
 `Proofs.Constructions.Pouw`). It reads the compiled files, so first run `lake build` in `security/Proofs`, on the
