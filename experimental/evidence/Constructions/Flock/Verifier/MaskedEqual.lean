@@ -87,9 +87,6 @@ theorem masked_decide (s : Setting) (messages : List Rounds.Message) :
     (check_eq_deployed masked Masked.ops _root_.Flock.Zk.verify rfl masked_one s messages)
 
 theorem masked_graph (s : Setting) : graphWith Masked.ops s (decide masked) = graphWith Masked.ops s := by
-  have same : decide masked = decisionWith Masked.ops := by
-    funext s messages
-    exact masked_decide s messages
-  rw [same]
+  rw [show decide masked = decisionWith Masked.ops from funext fun s => funext (masked_decide s)]
 
 end Verity.Flock.Argument.Verifier

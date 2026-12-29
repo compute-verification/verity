@@ -1,5 +1,4 @@
 import evidence.Constructions.Flock.Verifier.Inner
-import evidence.Constructions.Flock.Verifier.LanePhase
 import evidence.Constructions.Flock.Verifier.MerkleCheck
 import evidence.Constructions.Flock.Verifier.SumcheckGraph
 import evidence.Constructions.Flows.Loops

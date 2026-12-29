@@ -49,9 +49,6 @@ theorem plain_decide (comm : Comm) (assoc : Assoc) (s : Setting) (messages : Lis
 /-- The graph Core runs with the decision's dataflow in place of the
     black box is the graph every theorem about plain Flock is stated for. -/
 theorem plain_graph (comm : Comm) (assoc : Assoc) (s : Setting) : graphWith Plain.ops s (decide plain) = graphWith Plain.ops s := by
-  have same : decide plain = decisionWith Plain.ops := by
-    funext s messages
-    exact plain_decide comm assoc s messages
-  rw [same]
+  rw [show decide plain = decisionWith Plain.ops from funext fun s => funext (plain_decide comm assoc s)]
 
 end Verity.Flock.Argument.Verifier

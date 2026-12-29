@@ -42,6 +42,17 @@ theorem one_byte (b : ByteArray) (o : Nat) (h : o + 1 ≤ b.size) : (⟨#[b.get!
     obtain rfl : i = 0 := Nat.lt_one_iff.mp lt
     rfl
 
+/-- The bytes of a word are those it was read from. -/
+macro "same_bytes " h:ident : tactic => `(tactic| (
+  apply ByteArray.ext_getElem
+  · rw [ByteArray.size_extract]; simp only [ByteArray.size,List.size_toArray,List.length_cons,List.length_nil] at *; omega
+  · intro i lt lt'
+    rw [get_extract _ _ _ i $h lt']
+    simp only [ByteArray.getElem_eq_getElem_data]
+    simp only [ByteArray.size,List.size_toArray,List.length_cons,List.length_nil] at lt
+    repeat' first | (exfalso; omega) | (rcases i with _ | i)
+    all_goals simp only [List.getElem_toArray,List.getElem_cons_zero,List.getElem_cons_succ,Nat.add_zero] <;> same_bits))
+
 theorem le64_read (b : ByteArray) (o : Nat) (h : o + 8 ≤ b.size) : le64 (u64OfLE b o) = b.extract o (o+8) := by
   have word : u64OfLE b o = (b.get! o).toUInt64 ||| (b.get! (o+1)).toUInt64 <<< 8 ||| (b.get! (o+2)).toUInt64 <<< 16 |||
       (b.get! (o+3)).toUInt64 <<< 24 ||| (b.get! (o+4)).toUInt64 <<< 32 ||| (b.get! (o+5)).toUInt64 <<< 40 |||
@@ -49,14 +60,7 @@ theorem le64_read (b : ByteArray) (o : Nat) (h : o + 8 ≤ b.size) : le64 (u64Of
     simp [u64OfLE,Std.Legacy.Range.forIn_eq_forIn_range',List.range',Id.run]
     rfl
   rw [word,le64_bytes]
-  apply ByteArray.ext_getElem
-  · rw [ByteArray.size_extract]; show 8 = _; omega
-  · intro i lt lt'
-    rw [get_extract b o 8 i h lt']
-    have : i < 8 := lt
-    have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
-    rcases this with h|h|h|h|h|h|h|h <;> subst h <;> simp only [ByteArray.getElem_eq_getElem_data] <;>
-      simp only [List.getElem_toArray,List.getElem_cons_zero,List.getElem_cons_succ,Nat.add_zero] <;> same_bits
+  same_bytes h
 
 theorem le32_read (b : ByteArray) (o : Nat) (h : o + 4 ≤ b.size) : le32 (u32OfLE b o) = b.extract o (o+4) := by
   have word : u32OfLE b o = (b.get! o).toUInt32 ||| (b.get! (o+1)).toUInt32 <<< 8 ||| (b.get! (o+2)).toUInt32 <<< 16 |||
@@ -64,14 +68,7 @@ theorem le32_read (b : ByteArray) (o : Nat) (h : o + 4 ≤ b.size) : le32 (u32Of
     simp [u32OfLE,Std.Legacy.Range.forIn_eq_forIn_range',List.range',Id.run]
     rfl
   rw [word,le32_bytes]
-  apply ByteArray.ext_getElem
-  · rw [ByteArray.size_extract]; show 4 = _; omega
-  · intro i lt lt'
-    rw [get_extract b o 4 i h lt']
-    have : i < 4 := lt
-    have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
-    rcases this with h|h|h|h <;> subst h <;> simp only [ByteArray.getElem_eq_getElem_data] <;>
-      simp only [List.getElem_toArray,List.getElem_cons_zero,List.getElem_cons_succ,Nat.add_zero] <;> same_bits
+  same_bytes h
 
 theorem f128_bytes (lo hi : UInt64) : F128.toBytes ⟨lo,hi⟩ = le64 lo ++ le64 hi := by
   rw [le64_bytes,le64_bytes]
