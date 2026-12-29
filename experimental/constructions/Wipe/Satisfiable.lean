@@ -77,9 +77,9 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
 
 /-- The keeper's run is one `headline` counts, its guess right, at prior content 0 and every count e that leaves
     the bound published within the prior content's size. -/
-theorem keeper_kept (P : Params) (ok : Certifies P) (e size : Nat) (small : e < 2^64) (large : 2^(threshold P + e) ≤ size)
+theorem keeper_failure (P : Params) (ok : Certifies P) (e size : Nat) (small : e < 2^64) (large : 2^(threshold P + e) ≤ size)
     {L : List Message} (mL : L ∈ labelings P.labels P.bits) {c : List Nat} (mc : c ∈ seqs (List.range P.labels) P.reads) :
-    (keeper P).Kept (Toy.scheme.drawn P) P Toy.session size 0
+    (keeper P).Failure (Toy.scheme.drawn P) P Toy.session size 0
       ((onTimeAttesters P e).drawn L.flatten (c.flatMap (word 64))) := by
   have done := keeper_run P ok e 0 small mL mc
   exact ⟨done.1,⟨_,by rw [done.2.1 ok.counted]; exact counted_certifies P ok.counted ok.ratio ok.reads ok.sampled e,large⟩,rfl⟩
@@ -97,7 +97,7 @@ def Satisfied (P : Params) (e : Nat) : Prop :=
     (∀ den, LabelsWithin V S P zs secrets coins 0 den ∧ ReadsWithin V S P zs coins 0 den) ∧
     hits (product (product zs secrets) coins) (Finder.Finds (V.findBreak S P session d)) = 0 ∧
     ∃ w ∈ product (product zs secrets) coins, (d w).egress = e ∧
-      V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)
+      V.Failure S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)
 
 /-- They do, at any parameters whose accept certifies and any count below 2^64. -/
 theorem satisfiable_at (P : Params) (ok : Certifies P) (e : Nat) (small : e < 2^64) : Satisfied P e := by
@@ -109,7 +109,7 @@ theorem satisfiable_at (P : Params) (ok : Certifies P) (e : Nat) (small : e < 2^
     fun _ => onTimeAttesters P e,List.nodup_range,drawn_shaped _ _ ok.labels ok.addressed _ _,keeper_fits P,
     fun _ _ => ⟨Nat.zero_le _,small⟩,drawn_errors _ _ _ ok.addressed _,hits.zero _ ?_,
     ((0,(List.replicate P.labels (word P.bits 0)).flatten),(List.replicate P.reads 0).flatMap (word 64)),?_,rfl,
-    keeper_kept P ok e _ small (Nat.le_of_eq List.length_range.symm) mL mc⟩
+    keeper_failure P ok e _ small (Nat.le_of_eq List.length_range.symm) mL mc⟩
   · rintro ⟨⟨z,s⟩,r⟩ mem found
     obtain ⟨⟨-,ms⟩,mr⟩ : (z < 2^(threshold P + e) ∧ s ∈ drawnSecrets P) ∧ r ∈ drawnCoins P := by simpa [product] using mem
     obtain ⟨L,mL,rfl⟩ := List.mem_map.mp ms

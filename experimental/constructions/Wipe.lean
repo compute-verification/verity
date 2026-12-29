@@ -47,7 +47,7 @@ Still the prover's choice:
 * `headline`, COUNT over runs of the graph, one for each (prior content, secret, coins), each
   uniform on its list. A run's accept publishes f = `threshold` + e bits, e that run's own count. For any
   server: the runs accepted whose f is at most the bits of the prior content, and after which the server
-  recovers that content (`Kept`), are at most the share 2^-128 + (ε_labels + ε_reads)/den of the runs, and κ.
+  recovers that content (`Failure`), are at most the share 2^-128 + (ε_labels + ε_reads)/den of the runs, and κ.
   `headline_unbroken` is the count with no κ, on the runs that hold no forgery. Its hypotheses, by kind:
   - break returned; bounded by the finder's success κ: `Device.findBreak` returns one on at most κ
     of these runs. What bounds κ is the signature's unforgeability, not here;

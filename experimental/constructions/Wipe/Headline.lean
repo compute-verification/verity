@@ -236,7 +236,7 @@ def Attesters.drawn (d : Attesters) (secret coins : Message) : Attesters := {d w
     d against the server with prior content z, one of `size`: the run is accepted; with the count its
     verifier read (`reported`), the accept publishes a certified bound of at most log2 `size` bits; and
     after its reads the server recovers z. -/
-def Device.Kept (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : Z) (d : Attesters) : Prop :=
+def Device.Failure (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : Z) (d : Attesters) : Prop :=
   let σ := V.strategy P z
   verdict S P σ PROVER d session = some [true] ∧
     (∃ f, published P (reported σ S P d session) = ⟨true, f⟩ ∧ 2^f ≤ size) ∧
@@ -253,7 +253,7 @@ def Device.findBreak (S : Scheme) (P : Params) (session : Message) (d : (Z × Me
     content, secret, coins), each uniform on its list; any other device inputs in each (`d`), any signature
     scheme and commitment. The prover is any server within the hardware bound (`Fits`). The runs in which the
     wipe is accepted, publishes by that run's own count no more bits than the prior content has, and yet the
-    prior content is recovered (`Kept`), and on which the finder returns nothing, are at most the share
+    prior content is recovered (`Failure`), and on which the finder returns nothing, are at most the share
     2^-128 + (ε_labels + ε_reads)/den of the runs. `count` is the trust in the network attester's device: in each
     run it reports at least the bits the server had sent out when the fill ended, below 2^64. -/
 theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : List Z) (unique : zs.Nodup)
@@ -264,7 +264,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     (ε_labels ε_reads den : Nat) (labels : LabelsWithin V S P zs secrets coins ε_labels den)
     (reads : ReadsWithin V S P zs coins ε_reads den) :
     hits (product (product zs secrets) coins) (fun w =>
-        V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2) ∧ ¬Finder.Finds (V.findBreak S P session d) w) *
+        V.Failure S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2) ∧ ¬Finder.Finds (V.findBreak S P session d) w) *
         (2^128 * den) ≤
       (den + 2^128 * (ε_labels + ε_reads)) * (product (product zs secrets) coins).length := by
   refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem _ (c := fun w =>
@@ -319,7 +319,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
   exact hybrids some_ labels reads ideal
 
 /-- **The headline: a wipe erases.** COUNT, over the same runs and under the same hypotheses as
-    `headline_unbroken`: the runs in which the wipe is accepted and yet the prior content is kept (`Kept`) are at
+    `headline_unbroken`: the runs in which the wipe is accepted and yet the prior content is kept (`Failure`) are at
     most its share of the runs, and κ. Break returned, bounded by the finder's success κ (`succeeds`, on the
     forgeries of these runs). -/
 theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (unique : zs.Nodup)
@@ -331,7 +331,7 @@ theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (un
     (reads : ReadsWithin V S P zs coins ε_reads den)
     (κ : Nat) (succeeds : hits (product (product zs secrets) coins) (Finder.Finds (V.findBreak S P session d)) ≤ κ) :
     hits (product (product zs secrets) coins)
-        (fun w => V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)) * (2^128 * den) ≤
+        (fun w => V.Failure S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)) * (2^128 * den) ≤
       (den + 2^128 * (ε_labels + ε_reads)) * (product (product zs secrets) coins).length + κ * (2^128 * den) := by
   rw [Nat.mul_comm κ,Nat.mul_comm (hits _ _)]
   refine Nat.le_trans (Nat.mul_le_mul_left _ (Finder.charge (V.findBreak S P session d) _ _ (Nat.le_refl _) succeeds)) ?_
