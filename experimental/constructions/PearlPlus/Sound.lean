@@ -102,7 +102,7 @@ theorem tileCheck_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat
     cases hr : roots[c.operand]? with
     | none => simp [ht, hr] at h
     | some rootB =>
-      cases ho : readOpening g.rows.length g.cols.length ws with
+      cases ho : readTileOpening g.rows.length g.cols.length ws with
       | none => simp [ht, hr, ho] at h
       | some o =>
         cases hp : S.product salt rootB c.shape g (o.a.map (·.1)) (o.b.map (·.1)) with
@@ -162,7 +162,7 @@ def firstPair (S : Scheme) (domain : List Nat) (root : Nat) :
 
 /-- **The finder of a tile's break**, on two openings of tile u: the first row of A they open differently,
     else the first of B, as a collision of the commitment, or none. -/
-def bindPair (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o o' : Opening) :
+def bindPair (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o o' : TileOpening) :
     Option (Common.Opened S.opens) := do
   let (c, g) ← (tiles S T)[u]?
   let rootB ← roots[c.operand]?
@@ -205,7 +205,7 @@ theorem firstPair_mem (domain : List Nat) (root : Nat) : ∀ (is : List Nat)
 
 /-- The break `bindPair` returns is of a row of each opening, under the root and in the domain of tile u's
     call: of A, or of B. -/
-theorem bindPair_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : Opening}
+theorem bindPair_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
     {x : Common.Opened S.opens} (h : bindPair S roots salt T u o o' = some x) :
     ∃ c g rootB, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧
       (((∃ i ∈ g.rows, x.commitment = (domainA salt c, c.rootA, i)) ∧
@@ -223,7 +223,7 @@ theorem bindPair_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o
     under one ticket. Either they open the same rows of A and of B, and then the same words and the
     same verdict on the bound, or the finder `bindPair` returns the first row they open differently, a
     collision of the commitment. -/
-theorem equation_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : Opening}
+theorem equation_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
     {b b' : Bool} (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
       (bindPair S roots salt T u o o').isSome = true := by

@@ -15,7 +15,7 @@ variable {S : Scheme} {W : Type}
 /-- **The answers are the audits' verdicts, to prove.** ONE execution. The check reads each answer's
     verdict and verifies nothing: `audited` is acceptance by the audit's own verifier. Its caller is every
     use of a window's terms in K. -/
-def Audited (audited : S.Reg → Prop) (p : Params S) (d : Declaration S) (r : List (Phase S)) (a : Answers S) : Prop :=
+def Audited (audited : S.Reg → Prop) (p : Params S) (d : Declaration S) (r : List (ExecutionPhase S)) (a : Answers S) : Prop :=
   accepts p d r a = true → ∀ reg, reg ∈ d.windows ++ d.audits → audited reg
 
 /-- **The secret is fixed by what K counts, to prove.** Over a family E of executions with one covert
