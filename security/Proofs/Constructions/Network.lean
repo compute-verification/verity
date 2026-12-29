@@ -12,8 +12,12 @@ holds what reads the deployed checks:
 * Checks of other deployed executables, which the library does not state: `Relation`, `Sound` (the records check),
   `Rows`, `RowsComplete` (the rows check, which the relay launches), `Span`, `SpanRows`, `SpanSound` (the span check,
   whose count the counted wipe reads: `Wipe/Counted.lean`, `Wipe/CountedComplete.lean`). `sound`, `rows_sound` and
-  `span_sound` take trust in the attester, that it signs what it saw, and return the break: a SHA-512 collision among
-  the run's strings, or a certificate the run shows that verifies and the attester did not sign (`Attester.Forged`).
+  `span_sound` take trust in the attester, that it signs what it saw. Otherwise the run holds a break: two of its strings
+  collide under SHA-512 (`Collides`), or a certificate it shows verifies on that certificate's own message, which the
+  attester did not sign (`Attester.Forged`). Each break is a proposition that one exists among this run's own strings or
+  certificates, not a finder's output as in the libraries, so nothing here counts how often one occurs. `sound` also takes
+  every published record certified (`AllCertified`); `span_sound`, two size bounds: the commitment's fields (`Sized`), and
+  a span and tail within the windows the attester saw.
 
 What the deployed check does not establish:
 
