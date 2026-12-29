@@ -24,19 +24,21 @@ theorem feasible :
       Uniform xs ∧ Uniform rs ∧ 0 < (pairs (pairs xs rs) (samples (rate*64))).length :=
   ⟨Raw.packed _ _ _,nonempty_draws _ (by decide)⟩
 
+theorem unmasked (key : Key) :
+    (@X V inputBits) ⟶[BitOp.eval,fun _ => True,extra] (fun w => Raw.target key w.1) := by
+  have start : (@X V inputBits) ⟶[BitOp.eval,fun _ => True,0] (fun w => raw w.1) :=
+    wires _ Sum.inl
+  obtain ⟨C,le,f,r,ok⟩ := Raw.alone key
+  have work : (fun w : EdgeProducts.Draw V inputBits => raw w.1)
+      ⟶[BitOp.eval,fun _ => True,extra] (fun w => Raw.target key w.1) :=
+    ⟨C,le,f,r,fun w _ => ok w.1 trivial⟩
+  have all := Complexity.compose_direct BitOp.eval _ start work
+  rwa [Nat.zero_add] at all
+
 theorem both (key : Key) :
     (@X V inputBits) ⟶[BitOp.eval,fun _ => True,cap+extra]
       Complexity.joint (answer (label grid) (Raw.port key)) (fun w => Raw.target key w.1) := by
-  have start : (@X V inputBits) ⟶[BitOp.eval,fun _ => True,0] (fun w => raw w.1) :=
-    wires _ Sum.inl
-  have plain : (@X V inputBits) ⟶[BitOp.eval,fun _ => True,extra] (fun w => Raw.target key w.1) := by
-    obtain ⟨C,le,f,r,ok⟩ := Raw.alone key
-    have work : (fun w : EdgeProducts.Draw V inputBits => raw w.1)
-        ⟶[BitOp.eval,fun _ => True,extra] (fun w => Raw.target key w.1) :=
-      ⟨C,le,f,r,fun w _ => ok w.1 trivial⟩
-    have all := Complexity.compose_direct BitOp.eval _ start work
-    rwa [Nat.zero_add] at all
-  exact Complexity.together BitOp.eval _ (honest _ _) plain
+  exact Complexity.together BitOp.eval _ (honest _ _) (unmasked key)
 
 /-- Relative to the cost of the checked product alone, 15% extra
     budget still gives joint success at most 2^(-63), and 20% suffices

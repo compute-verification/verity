@@ -254,6 +254,14 @@ Above the error allowance, a batch contains an incorrect row with probability at
 
 Counts assume explicit 49-bit indices. They exclude the initial matrix challenges, the work of evaluating the checks and any mechanism to bind the report. Both results assume answers **about the same table chosen before sampling**. Sending an arbitrary bit after seeing the mask does not establish that premise.
 
+### What if the inspection is known when wiring the circuit?
+
+For **each** possible sequence of probes, [one circuit](../Examples/Transfer/AfterSampling.lean) works perfectly for **all** operands and masking coins. [Compute only the requested cells](../Examples/Transfer/OnDemand.lean). Each cell needs $2n+1$ masked bits, each obtained by XORing at most four inputs, then $5n$ NANDs for the entire dot product. For $r$ cells in one batch, the two parity reductions cost at most $4(r+1)5n$ further gates.
+
+With these parameters, all 333 answers cost at most 137,009,562,624 NANDs, less than one five-millionth of the reference budget. Adding **every** private scalar NAND still costs less than 20% of the budget. The earlier lower bound at 115% therefore depends critically on what is fixed before inspection.
+
+Here the wiring selects the requested inputs and no full report is required. A single circuit receiving arbitrary requests as data would also have to implement that selection. This example gives no bound on its routing cost.
+
 ### When external inputs suffice
 
 Fix one task input $x$ and vary only the challenges. Suppose $L$ report wires compute distinct functions even up to negation, and none is a function of a single primary input. For each function, find the first gate that supplies it in either polarity. Both its parents must vary. Otherwise it would be a constant or a negation of an earlier wire.
