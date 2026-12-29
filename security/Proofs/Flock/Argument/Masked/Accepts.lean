@@ -19,11 +19,6 @@ open Rounds (Message)
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- The masked tags are of the circuit profile's class, and name the profile's table. -/
-theorem masked_tags (hT : PlainTags s.profile.files.tags) :
-    PlainTags (Verity.Flock.Masked.tags s.profile.files) :=
-  ⟨hT.hidden, hT.hm96, hT.leaf, hT.untyped, hT.flat, hT.retain⟩
-
 /-- A masked setting's statement, in the form the record's lemmas read. -/
 theorem stated_of_masked {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
@@ -114,7 +109,7 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
       rw [B.spec_eq]
       rfl, he, (innerCommitP_ok _ _ _).choose_spec⟩
   have hplan' : s.schedule.plan = planZk t sch (2 + e.size) := by rw [hx]; exact hplan
-  have hlen := plan_length hs hk6 hplan'
+  have hlen := plan_length hs hplan' hx
   have hco : ∀ q < 2, CoinsT t (sch, tPad) e (coinsR s ω) (repAt s q) := fun q hq =>
     coinsT_live hs hk6 hplan' hx hG hω hq
   obtain ⟨hr1, hr0⟩ := maskRankT_live hG.1 hω
@@ -256,7 +251,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (ht'.symm.trans ht))).2
   have B := stated_of_masked hset hT hc hV.written.sample.good ht
   obtain ⟨hp, hmw⟩ := settingWith_points Verity.Flock.Masked.ops hset B.spec_eq
-  obtain ⟨sch, tPad, hs, h1, h2, hplan, -⟩ := plan_of_setting hset ht
+  obtain ⟨sch, tPad, hs, h1, h2, hplan⟩ := plan_of_setting hset ht
   obtain ⟨rb, R, b, HA⟩ := honest_masked B (masked_pinned hT hc ht) hG hs hplan hw' ρ.2 hω
   have hcausal := causal_masked sha512 s t' w' ρ.2
   obtain ⟨sess, hsess⟩ : ∃ sess, (fun A => sessionSZk sha512 A s.spec #[t'] w' ρ.2) = sess := ⟨_, rfl⟩
@@ -350,15 +345,12 @@ theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
 
 /-- Completeness of masked Flock at Core's run, within `δZk t` over the live coins, on every witness that satisfies the
 statement and at every tape. A run where the prover stops is not accepted. -/
-def CompleteOfMaskedFitted : Prop :=
-  ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
-    PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
+theorem complete_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ first : Message, first.length = 8 * 320 - 1 →
-        RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZkR sha512 s t) first (δZk t)
-
-theorem complete_of_masked_fitted : CompleteOfMaskedFitted := by
-  intro p sample s h hT hc hV
+        RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZkR sha512 s t) first (δZk t) := by
   obtain ⟨t, hs⟩ := setup_of_fitted h
   exact ⟨t, hs, fun first hfirst => RunCompleteWith.of_refused (RefusedZk s t)
     (pr_refusedZk_le (refusedZk_guards h hT hc hs)) fun w hw ρ ω hω => accepts_off h hT hc hV hs hw ρ hfirst hω⟩

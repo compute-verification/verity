@@ -17,14 +17,6 @@ open FlockSoundness.Discharge.ZkSession FlockSoundness.Discharge.Composed Verity
 open _root_.Flock (SessionSpec Stmt V Setup Tags)
 open Rounds (Message)
 
-/-- An event of the first of two independent uniform draws has the first's probability. -/
-theorem Pr_fst {Ω Ω' : Type} [Fintype Ω] [Fintype Ω'] [Nonempty Ω'] (q : Ω → Prop) :
-    Claims.Pr (fun r : Ω × Ω' => q r.1) = Claims.Pr q := by
-  classical
-  rw [Claims.ZKMal.Pr_prod_left]
-  simp only [Claims.ZKMal.Pr_const]
-  exact Claims.Ex_ind q
-
 /-- Masked setup's statement and `table`'s accept on it are `TableAccepted` at the `--zk` tags. -/
 theorem maskedAccepted {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt}
     (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1) (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
@@ -114,7 +106,7 @@ theorem sound_of_masked_setting_numbered (h : Verity.Flock.Masked.setting p samp
     (simulatesZk h hT hc hgood hsu y hy (planAgreesZ h hT hc hsu y hy hS) first) K hK
   have hb := hE prover ()
   refine le_trans (le_of_eq ?_) hb
-  rw [← Pr_fst (Ω' := Fin K → Live s)]
+  rw [← Claims.Pr_fst (α := Live s) (β := Fin K → Live s)]
   congr 1
   funext r
   exact propext ⟨fun ha => ⟨ha, fun ⟨w, _, hw⟩ => hno ⟨w, hw⟩⟩, fun ha => ha.1⟩

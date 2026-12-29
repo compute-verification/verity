@@ -289,43 +289,35 @@ theorem pr_outer_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin =>
   · simp [L, List.length_flatMap]
     ring
 
-theorem pr_beta_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => BetaZeroZk s t (toLive s r)) ≤ 2 / 2 ^ 128 := by
-  cases hb : betaOff s t with
-  | none =>
-    refine le_trans (le_of_eq (Claims.Pr_congr (q := fun _ => False) fun r => ?_)) (by rw [Claims.Pr_false]; positivity)
-    simp [BetaZeroZk, hb]
-  | some b =>
-    let L := (List.range 2).map fun q => repAt s q + b
-    have h := FlockComplete.pr_list_le (fun (j : ℕ) (r : Fin (answerCounts s).length → Coin) => j < (answerCounts s).length ∧ (Claims.coinSeq r j).at 0 = 0) L
-      (1 / 2 ^ 128) fun j _ => FlockComplete.pr_slot_eq_le j (by norm_num) 0
-    refine le_trans (Claims.Pr_mono fun r hr => ?_) (le_of_le_of_eq h ?_)
-    · obtain ⟨q, hq, b', hb', hk, hc, h0⟩ := hr
-      obtain rfl : b' = b := Option.some.inj (hb'.symm.trans hb)
-      refine ⟨repAt s q + b', List.mem_map.2 ⟨q, List.mem_range.2 hq, rfl⟩, hk, ?_⟩
-      rw [← liveCoin_toLive s r hk hc]
-      exact h0
-    · simp [L]
-      ring
-
-theorem pr_rho_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => RhoDepZk s t (toLive s r)) ≤ 2 * (2 / 2 ^ 128) := by
-  cases ha : rhoOff s t with
-  | none =>
-    refine le_trans (le_of_eq (Claims.Pr_congr (q := fun _ => False) fun r => ?_)) (by rw [Claims.Pr_false]; positivity)
-    simp [RhoDepZk, ha]
+/-- An event at one round of either repetition has at most twice the chance `c` bounds at any round. -/
+theorem pr_rep_le (off : Option ℕ) (E : ℕ → (Fin (answerCounts s).length → Coin) → Prop) {c : ℝ} (hc : 0 ≤ c)
+    (h : ∀ j, Claims.Pr (E j) ≤ c) :
+    Claims.Pr (fun r => ∃ q < 2, ∃ a, off = some a ∧ E (repAt s q + a) r) ≤ 2 * c := by
+  cases off with
+  | none => simpa [Claims.Pr_false] using hc
   | some a =>
-    let L := (List.range 2).map fun q => repAt s q + a
-    have h := FlockComplete.pr_list_le (fun (j : ℕ) (r : Fin (answerCounts s).length → Coin) => FlockComplete.rhoDep r j) L
-      (2 / 2 ^ 128) fun j _ => FlockComplete.pr_rho_le j
-    refine le_trans (Claims.Pr_mono fun r hr => ?_) (le_of_le_of_eq h ?_)
-    · obtain ⟨q, hq, a', ha', hk, hc0, hc1, hd⟩ := hr
-      obtain rfl : a' = a := Option.some.inj (ha'.symm.trans ha)
-      refine ⟨repAt s q + a', List.mem_map.2 ⟨q, List.mem_range.2 hq, rfl⟩, hk, ?_⟩
-      rw [liveCoin_toLive s r (by omega) (by omega : 0 < countAt s (repAt s q + a')),
-        liveCoin_toLive s r (by omega) (by omega : 1 < countAt s (repAt s q + a')),
-        liveCoin_toLive s r hk (by omega : 0 < countAt s (repAt s q + a' + 1)),
-        liveCoin_toLive s r hk hc1] at hd
-      exact hd
-    · simp [L]
+    refine le_trans (Claims.Pr_mono fun r hr => ?_)
+      (FlockComplete.pr_list_le E ((List.range 2).map fun q => repAt s q + a) c fun j _ => h j)
+    obtain ⟨q, hq, b, hb, hE⟩ := hr
+    obtain rfl := Option.some.inj hb
+    exact ⟨_, List.mem_map.2 ⟨q, List.mem_range.2 hq, rfl⟩, hE⟩
+
+theorem pr_beta_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => BetaZeroZk s t (toLive s r)) ≤
+    2 * (1 / 2 ^ 128) := by
+  refine le_trans (Claims.Pr_mono fun r hr => ?_) (pr_rep_le (betaOff s t) _ (by positivity)
+    fun j => FlockComplete.pr_slot_eq_le j (by norm_num : 0 < 65536) 0)
+  obtain ⟨q, hq, b, hb, hk, hc, h0⟩ := hr
+  exact ⟨q, hq, b, hb, hk, by rw [← liveCoin_toLive s r hk hc]; exact h0⟩
+
+theorem pr_rho_le : Claims.Pr (fun r : Fin (answerCounts s).length → Coin => RhoDepZk s t (toLive s r)) ≤
+    2 * (2 / 2 ^ 128) := by
+  refine le_trans (Claims.Pr_mono fun r hr => ?_) (pr_rep_le (rhoOff s t) (fun j r => FlockComplete.rhoDep r j)
+    (by positivity) FlockComplete.pr_rho_le)
+  obtain ⟨q, hq, a, ha, hk, hc0, hc1, hd⟩ := hr
+  refine ⟨q, hq, a, ha, hk, ?_⟩
+  rwa [liveCoin_toLive s r (by omega) (by omega : 0 < countAt s (repAt s q + a)),
+    liveCoin_toLive s r (by omega) hc0, liveCoin_toLive s r hk (by omega : 0 < countAt s (repAt s q + a + 1)),
+    liveCoin_toLive s r hk hc1] at hd
 
 /-- The claim points read only the second round's first `m − 13` elements and the first element of each round from the
 fourth to the `m + k_log − 6`-th. -/
@@ -391,20 +383,32 @@ open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
+/-- A decidable property of a schedule holds at every schedule `Zk.schedule` returns, by computation at the sizes it
+accepts. -/
+theorem of_schedules (P : _root_.Flock.Schedule → Prop) [DecidablePred P]
+    (h : ∀ (w : Bool) (k : Fin 11), (match _root_.Flock.Zk.schedule w (k.val + 25) with
+      | .ok (sch, _) => decide (P sch)
+      | .error _ => true) = true) {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) : P sch := by
+  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
+  have := h wide ⟨m - 25, by omega⟩
+  simpa only [show m - 25 + 25 = m by omega, hs, decide_eq_true_eq] using this
+
 /-- The rounds of a masked repetition after its claims' ring switches: Ligerito's and the inner proof's. -/
 def tailCoins (sch : _root_.Flock.Schedule) : Array ℕ :=
   _root_.Flock.ZkServer.Session.ligeritoCoins sch ++ #[1, _root_.Flock.ZkServer.Session.INNER_CONS, 1, _root_.Flock.Zk.Q]
 
-/-- The tail's rounds each draw between one and `65536` elements, and there are at least six. -/
-def tailOk (wide : Bool) (m : ℕ) : Bool :=
-  match _root_.Flock.Zk.schedule wide m with
-  | .ok (sch, _) => (tailCoins sch).all (fun c => decide (1 ≤ c ∧ c ≤ 65536)) && decide (6 ≤ (tailCoins sch).size)
-  | .error _ => true
-
 set_option maxRecDepth 100000 in
-theorem tailOk_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → tailOk wide m = true := by
-  intro m h1 h2
-  cases wide <;> interval_cases m <;> decide +kernel
+/-- The tail's rounds each draw between one and `65536` elements; its length, and level 0's pair at its rounds `k₀ + 2`
+and `k₀ + 3`. -/
+theorem tail_ok {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
+    (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧
+      (tailCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1) + 4 ∧
+      (tailCoins sch).getD (sch.k0 + 2) 0 = 2 ∧ (tailCoins sch).getD (sch.k0 + 3) 0 = 2 :=
+  of_schedules (fun sch => (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧
+    (tailCoins sch).size = sch.k0 + 7 + 11 * (sch.levels.size - 1) + 4 ∧
+    (tailCoins sch).getD (sch.k0 + 2) 0 = 2 ∧ (tailCoins sch).getD (sch.k0 + 3) 0 = 2) (by decide +kernel) hs
 
 /-- The plan of a masked repetition, no round dropped: the replay's rounds, seven coins a claim, the claims' batching
 and the tail. -/
@@ -415,13 +419,16 @@ theorem replayCoins_toList (m kLog : ℕ) : (_root_.Flock.ZkServer.Session.repla
     [6, m - 13, 1] ++ (List.replicate (m - 6) 1 ++ ([1, 1] ++ (List.replicate (kLog - 6) 1 ++ [1]))) := by
   simp [_root_.Flock.ZkServer.Session.replayCoins]
 
-/-- The tail of a schedule `Zk.schedule` returns has at least six rounds, each of between one and `65536` elements. -/
-theorem tail_ok {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
-    (hs : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) :
-    (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
-  obtain ⟨h1, h2⟩ := ZkHidden.schedule_range hs
-  have hT := tailOk_all wide m h1 h2
-  simpa only [tailOk, hs, Bool.and_eq_true, decide_eq_true_eq, Array.all_eq_true_iff_forall_mem] using hT
+/-- A repetition's deployed rounds are the plan's. -/
+theorem repRounds_eq {sch : _root_.Flock.Schedule} {tPad : ℕ}
+    (hs : _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad))
+    (hplan : s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size)) :
+    FlockDeploy.repRounds true s.spec t = s.schedule.plan.length := by
+  obtain ⟨h1, -⟩ := ZkHidden.schedule_range hs
+  rw [hplan]
+  simp only [FlockDeploy.repRounds, hs, ↓reduceIte, planZk, replayCoins_toList, List.length_append, List.length_cons,
+    List.length_nil, List.length_replicate, Array.length_toList, (tail_ok hs).2.1]
+  omega
 
 /-- No round of the masked plan draws no coins. -/
 theorem planZk_ne_zero {t : _root_.Flock.Stmt} {sch : _root_.Flock.Schedule} {tPad claims : ℕ}
@@ -456,8 +463,7 @@ theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {b
     (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     ∃ sch tPad, _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (sch, tPad) ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
-      s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size) ∧
-      (∀ c ∈ tailCoins sch, 1 ≤ c ∧ c ≤ 65536) ∧ 6 ≤ (tailCoins sch).size := by
+      s.schedule.plan = planZk t sch (2 + s.spec.points * t.regions.size) := by
   obtain ⟨t', rounds, hs, -, -, hr, hp, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (hs.symm.trans ht))).2
   change Verity.Flock.Masked.repRounds t' _ = _ at hr
@@ -469,7 +475,7 @@ theorem plan_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {b
     obtain rfl := Option.some.inj hr
     obtain ⟨sch, tPad, h1, h4⟩ := repCoins_ok (by omega) hc
     obtain ⟨h2, h3⟩ := ZkHidden.schedule_range h1
-    refine ⟨sch, tPad, h1, h2, h3, ?_, tail_ok h1⟩
+    refine ⟨sch, tPad, h1, h2, h3, ?_⟩
     rw [hp, Array.map_map, Array.toList_filter, Array.toList_map]
     show List.filter _ (plan.toList.map id) = _
     rw [List.map_id, h4, List.filter_eq_self]
@@ -497,7 +503,8 @@ theorem refusedZk_guards {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
     (hc : s.profile.files.count ≤ 1) (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     CountsFit s ∧ RankReads s t := by
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨sch, tPad, -, h1, h2, hp, h5, h6⟩ := plan_of_setting hset ht
+  obtain ⟨sch, tPad, hs, h1, h2, hp⟩ := plan_of_setting hset ht
+  obtain ⟨h5, h6, -⟩ := tail_ok hs
   obtain ⟨hst, hspec, hz⟩ := masked_setupHidden hT hc ht
   have S := Hidden.setupHidden_spec' hst
   obtain ⟨hk, hR, hm⟩ := (_root_.Flock.checkInRange_ok _ _ _).1 S.inRange
