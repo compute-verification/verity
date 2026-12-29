@@ -87,39 +87,14 @@ theorem lanePads_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCel
       (readZ z cell).1.2.1.2.1 r i col = fOf ((maskTape cell).extra 0 (2 * r.val + i.val) col.val)) ∧
     (∀ (r i : Fin 2) (k : Fin (tabZk z.table t).z.tpad),
       (readZ z cell).1.2.1.2.2 r i k =
-        fOf ((maskTape cell).lanePad 0 (2 ^ (lv0Z z).lanes + (2 * r.val + i.val)) k.val)) := by
-  have hc : 0 < Claims.Flock.zkTableCap := by decide
-  have hz := Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z
-  refine ⟨fun l k => ?_, fun r i col => ?_, fun r i k => ?_⟩
-  · change cell.1.2.1.1 (Claims.ZKMal.Masked.laneEmb hz l) (Fin.castLE hz.tpad k) =
-      Claims.ZKMal.Masked.fAt (0 : _root_.Flock.F128) (fun l' => Claims.ZKMal.Masked.fAt (0 : _root_.Flock.F128)
-        ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.1.1 l') k.val) l.val
-    exact Claims.ZKMal.Masked.lanePad_at (fun _ => cell) hc _ rfl _
-  · change cell.1.2.1.2 r i (Fin.castLE hz.L col) =
-      Claims.ZKMal.Masked.ext4 (fun r i' => Claims.ZKMal.Masked.fAt (0 : _root_.Flock.F128)
-        ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.1.2 r i') col.val) (0 : _root_.Flock.F128)
-        (2 * r.val + i.val)
-    exact Claims.ZKMal.Masked.extra_at (fun _ => cell) hc r i _
-  · change cell.1.2.1.1 (Claims.ZKMal.Masked.extEmb hz (r, i)) (Fin.castLE hz.tpad k) =
-      Claims.ZKMal.Masked.fAt (0 : _root_.Flock.F128) (fun l' => Claims.ZKMal.Masked.fAt (0 : _root_.Flock.F128)
-        ((Claims.ZKMal.Masked.cellAt (fun _ => cell) 0).1.2.1.1 l') k.val) (2 ^ (lv0Z z).lanes + (2 * r.val + i.val))
-    exact Claims.ZKMal.Masked.lanePad_at (fun _ => cell) hc _ (congrArg (· + (2 * r.val + i.val)) (tabZ_z z).1) _
+        fOf ((maskTape cell).lanePad 0 (2 ^ (lv0Z z).lanes + (2 * r.val + i.val)) k.val)) :=
+  Claims.ZKMal.Masked.lanePads_any _ z _ (fun _ => cell) ⟨0, by decide⟩
 
 /-- The cell's level-0 salt at tree position `p` is `maskTape cell`'s. -/
 theorem salt0_readZ (z : ZkHidden.ZkTab t) (cell : Claims.ZKMal.Masked.ExeCell)
     (p : Fin ((tabZk z.table t).z.nS + (tabZk z.table t).z.nU)) :
-    ZkView.saltBytes ((readZ z cell).2.1 (.inl p)) = FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 p.val) := by
-  have hc : 0 < Claims.Flock.zkTableCap := by decide
-  have hz := Claims.ZKMal.Masked.fits_zkTab Claims.ZKMal.Masked.PE z
-  have hp : p.val < Claims.ZKMal.Masked.schMax + Claims.ZKMal.Masked.schMax :=
-    lt_of_lt_of_le p.isLt (Nat.add_le_add hz.nS hz.nU)
-  change ZkView.saltBytes (cell.2.1.1 (Fin.castLE (Nat.add_le_add hz.nS hz.nU) p)) =
-    FlockComplete.fitBytes 192 (Claims.ZKMal.Masked.saltAt (Claims.ZKMal.Masked.cellAt (fun _ => cell) 0) 0 0 p.val)
-  rw [Claims.ZKMal.Masked.cellAt_lt (fun _ => cell) hc]
-  unfold Claims.ZKMal.Masked.saltAt
-  rw [ite_eq_left rfl, ite_eq_left rfl, Claims.ZKMal.Masked.fAt_lt _ _ hp,
-    Claims.ZKMal.Masked.fitBytes_of_size (Claims.ZKMal.Masked.saltBytes_size _)]
-  rfl
+    ZkView.saltBytes ((readZ z cell).2.1 (.inl p)) = FlockComplete.fitBytes 192 ((maskTape cell).salt 0 0 0 p.val) :=
+  Claims.ZKMal.Masked.salt0_any _ z _ (fun _ => cell) ⟨0, by decide⟩ p
 
 open Claims.ZKMal.Masked in
 /-- The cell's salts of levels ≥ 1 are `maskTape cell`'s. -/

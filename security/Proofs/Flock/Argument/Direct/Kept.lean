@@ -100,11 +100,6 @@ theorem keeps_demand (x : V α) : Keeps (demand x) := by
   | error e => exact keeps_throw e
   | ok a => exact keeps_pure a
 
-theorem keeps_ite (c : Prop) [Decidable c] {x y : LM α} (hx : Keeps x) (hy : Keeps y) : Keeps (if c then x else y) := by
-  split
-  · exact hx
-  · exact hy
-
 theorem keeps_forIn {γ δ : Type} (l : List γ) (b : δ) (f : γ → δ → LM (ForInStep δ)) (hf : ∀ a b, Keeps (f a b)) :
     Keeps (forIn l b f) := by
   induction l generalizing b with
@@ -119,12 +114,6 @@ theorem keeps_forIn {γ δ : Type} (l : List γ) (b : δ) (f : γ → δ → LM 
 section Steps
 
 variable (p : LigeritoProof)
-
-theorem keeps_nonceFrom (xs : Array UInt64) (i : Nat) (what : String) : Keeps (nonceFrom xs i what) := by
-  unfold nonceFrom
-  split
-  · exact keeps_throw _
-  · exact keeps_pure _
 
 theorem keeps_nextMsg : Keeps (nextMsg p) := by
   unfold nextMsg

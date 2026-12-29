@@ -451,43 +451,46 @@ theorem extra_at (t : Fin Claims.Flock.zkTableCap → ExeCell) {j : ℕ} (hc : j
   rw [ext4_eq]
   simp only [fAt, cellAt, hc, b.isLt, ↓reduceDIte]
 
+/-- **A `--zk` table's lane paddings, extra lanes and their paddings read from cell `j` are the tape's**: lane `l`'s
+padding, extra lane `2r + i` and its padding at lane `2^lanes + 2r + i`. -/
+theorem lanePads_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) {h : ℕ}
+    (ιH : Fin h ↪ (Fin (schMax + 1) × Fin schMax) ⊕ Fin schMax) (t : Fin Claims.Flock.zkTableCap → ExeCell)
+    (j : Fin Claims.Flock.zkTableCap) :
+    let B := (exeRead (fits_zkTab P z) ιH (t j)).1
+    (∀ (l : Fin (tabOf P z).z.nL) (k : Fin (tabOf P z).z.tpad),
+      B.2.1.1 l k = FlockSoundness.Refine.fOf ((exeTape t).lanePad j.val l.val k.val)) ∧
+    (∀ (r i : Fin 2) (col : Fin (tabOf P z).z.L),
+      B.2.1.2.1 r i col = FlockSoundness.Refine.fOf ((exeTape t).extra j.val (2 * r.val + i.val) col.val)) ∧
+    (∀ (r i : Fin 2) (k : Fin (tabOf P z).z.tpad),
+      B.2.1.2.2 r i k = FlockSoundness.Refine.fOf ((exeTape t).lanePad j.val (2 ^ (lv0Of z).lanes + (2 * r.val + i.val)) k.val)) :=
+  have hz := fits_zkTab P z
+  ⟨fun l k => lanePad_at t j.isLt (laneEmb hz l) rfl (Fin.castLE hz.tpad k),
+    fun r i col => extra_at t j.isLt r i (Fin.castLE hz.L col),
+    fun r i k => lanePad_at t j.isLt (extEmb hz (r, i)) (congrArg (· + (2 * r.val + i.val)) (tabC_z_any P z).1)
+      (Fin.castLE hz.tpad k)⟩
+
+/-- **A `--zk` table's level-0 salt at tree position `p`**, read from cell `j`, is the tape's, fitted to 192 bytes. -/
+theorem salt0_any (P : Composed.LigProver) {st : _root_.Flock.Stmt} (z : ZkHidden.ZkTab st) {h : ℕ}
+    (ιH : Fin h ↪ (Fin (schMax + 1) × Fin schMax) ⊕ Fin schMax) (t : Fin Claims.Flock.zkTableCap → ExeCell)
+    (j : Fin Claims.Flock.zkTableCap) (p : Fin ((tabOf P z).z.nS + (tabOf P z).z.nU)) :
+    ZkView.saltBytes ((exeRead (fits_zkTab P z) ιH (t j)).2.1 (.inl p)) =
+      FlockComplete.fitBytes 192 ((exeTape t).salt j.val 0 0 p.val) := by
+  have hz := fits_zkTab P z
+  have hp : p.val < schMax + schMax := lt_of_lt_of_le p.isLt (Nat.add_le_add hz.nS hz.nU)
+  change ZkView.saltBytes ((t j).2.1.1 (Fin.castLE (Nat.add_le_add hz.nS hz.nU) p)) =
+    FlockComplete.fitBytes 192 (saltAt (cellAt t j.val) 0 0 p.val)
+  rw [cellAt_lt t j.isLt]
+  unfold saltAt
+  rw [ite_eq_left rfl, ite_eq_left rfl, fAt_lt _ _ hp, fitBytes_of_size (saltBytes_size _)]
+  rfl
+
 /-- **The executable's layout agrees with the executable at round `0`**: lane `l`'s padding, extra lane `2r + i` and its
 padding at lane `2^lanes + 2r + i`, and level 0's salt at each tree position are the tape's at their indices. -/
 theorem agrees0_exe (P : Composed.LigProver) : Agrees0 P (TapeLayout.exe P) exeTape where
-  pad x t j l k := by
-    obtain ⟨t, rfl⟩ : ∃ t' : Fin Claims.Flock.zkTableCap → ExeCell, t' = t := ⟨t, rfl⟩
-    have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
-    have hz := fits_zkTab P (zkTab x j)
-    change (t ⟨j.val, hc⟩).1.2.1.1 (laneEmb hz l) (Fin.castLE hz.tpad k) =
-      fAt (0 : _root_.Flock.F128) (fun l' => fAt (0 : _root_.Flock.F128) ((cellAt t j.val).1.2.1.1 l') k.val) l.val
-    exact lanePad_at t hc _ rfl _
-  ext x t j r i c := by
-    obtain ⟨t, rfl⟩ : ∃ t' : Fin Claims.Flock.zkTableCap → ExeCell, t' = t := ⟨t, rfl⟩
-    have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
-    have hz := fits_zkTab P (zkTab x j)
-    change (t ⟨j.val, hc⟩).1.2.1.2 r i (Fin.castLE hz.L c) =
-      ext4 (fun r i' => fAt (0 : _root_.Flock.F128) ((cellAt t j.val).1.2.1.2 r i') c.val) (0 : _root_.Flock.F128)
-        (2 * r.val + i.val)
-    exact extra_at t hc r i _
-  extPad x t j r i k := by
-    obtain ⟨t, rfl⟩ : ∃ t' : Fin Claims.Flock.zkTableCap → ExeCell, t' = t := ⟨t, rfl⟩
-    have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
-    have hz := fits_zkTab P (zkTab x j)
-    change (t ⟨j.val, hc⟩).1.2.1.1 (extEmb hz (r, i)) (Fin.castLE hz.tpad k) =
-      fAt (0 : _root_.Flock.F128) (fun l' => fAt (0 : _root_.Flock.F128) ((cellAt t j.val).1.2.1.1 l') k.val)
-        (2 ^ (lv0 x j).lanes + (2 * r.val + i.val))
-    exact lanePad_at t hc _ (congrArg (· + (2 * r.val + i.val)) (tabC_z P x j).1) _
-  salt x t j p := by
-    obtain ⟨t, rfl⟩ : ∃ t' : Fin Claims.Flock.zkTableCap → ExeCell, t' = t := ⟨t, rfl⟩
-    have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
-    have hz := fits_zkTab P (zkTab x j)
-    have hp : p.val < schMax + schMax := lt_of_lt_of_le p.isLt (Nat.add_le_add hz.nS hz.nU)
-    change ZkView.saltBytes ((t (Fin.castLE (jOf_le_cap x) j)).2.1.1 (Fin.castLE (Nat.add_le_add hz.nS hz.nU) p)) =
-      FlockComplete.fitBytes 192 (saltAt (cellAt t j.val) 0 0 p.val)
-    rw [cellAt_lt t hc]
-    unfold saltAt
-    rw [ite_eq_left rfl, ite_eq_left rfl, fAt_lt _ _ hp, fitBytes_of_size (saltBytes_size _)]
-    rfl
+  pad x t j := (lanePads_any P (zkTab x j) (hiEmb x j) t (Fin.castLE (jOf_le_cap x) j)).1
+  ext x t j := (lanePads_any P (zkTab x j) (hiEmb x j) t (Fin.castLE (jOf_le_cap x) j)).2.1
+  extPad x t j := (lanePads_any P (zkTab x j) (hiEmb x j) t (Fin.castLE (jOf_le_cap x) j)).2.2
+  salt x t j := salt0_any P (zkTab x j) (hiEmb x j) t (Fin.castLE (jOf_le_cap x) j)
 
 open Classical in
 /-- **Round `0`'s honest message is `enc0`'s at the executable's layout** (`honest_round0` at `agrees0_exe`). -/
