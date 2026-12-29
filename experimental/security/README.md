@@ -335,6 +335,15 @@ Lean counts finite draws with multiplicity and cross-multiplies the bounds. The 
 
 **Dynamic programs.** [`Dataflow.across`](Proofs/Transfer/Dataflow.lean) applies the fixed-circuit proof separately to each of at most $N$ realized wirings, using the original input distribution. After averaging and adding the error, the bound is $\varepsilon+N\max(\alpha,\delta)$. [`by_unrolling`](Proofs/Transfer/Dataflow.lean) uses $N=2^s$ for at most $s$ binary decisions. [One branch](Proofs/Examples/Transfer/Choice.lean) can double success.
 
+**Sampling.** Suppose at least $\ell$ of $N$ reports are correct outside an accepted error of probability $\varepsilon$. The correct positions may depend on the draw. If the transfer works for every fixed set of $k$ positions, $k\le\ell$, [double counting](Proofs/Transfer/Sampling.lean) gives
+
+$$
+\Pr[\langle P,V\rangle=1 \land Q(x,y)] \le \varepsilon +
+\frac{\binom{N}{k}}{\binom{\ell}{k}}\max(\alpha,\delta).
+$$
+
+Every such draw belongs to at least $\binom{\ell}{k}$ cases. These subsets are used only in the proof. The verifier can run a different sampling design. A larger $k$ tightens the gate bound but increases the multiplier when $\ell<N$.
+
 **Other security proofs.** [`Task.of_comparison`](Proofs/Task.lean) compares success rates directly. [`Task.of_enforcement`](Proofs/Task.lean) bounds acceptance outside an enforced set and success inside it. Both can avoid recovering the private answer. For [fixed programs](#from-forced-work-to-an-input-bound), [`hard_iff_profile`](Proofs/Transfer/Profile.lean) identifies the calibration bound with `Task.Hard` for that evaluator. Using it for static circuits still requires `hard_of_profile`'s representation and budget hypothesis.
 
 #### Examples and limits
@@ -343,7 +352,7 @@ Lean counts finite draws with multiplicity and cross-multiplies the bounds. The 
 - [Masked binary products](Proofs/Examples/Transfer/EdgeProducts.lean) need only the positive products checked. For $N$ distinct pairs of operands, each operand used at most $\Delta$ times, agreement above $(31/32)^{d+1}$ forces at least $2\max(0,N-5d\Delta)$ actual NANDs. [Density](Proofs/Transfer/Density.lean) finds a subset of successful draws for the structural tests. [Projection](Proofs/Transfer/Structural.lean) reproduces selected wires on **all** successful draws. The [worked example](Proofs/Examples/Transfer/EdgeExample.lean) excludes a private parity task under one ideal query, even though each computation fits alone.
 - [Five of six NANDs per cell](Proofs/Examples/Transfer/DotTests.lean) suffice for a structural bound on length-two binary dot products. [Square matrices](Proofs/Examples/Transfer/DotCircuit.lean) use perfect agreement. For [salted rows](Proofs/Examples/Transfer/Five.lean), agreement above $(1023/1024)^{d+1}$ forces six gates per cell in all but $10d$ tiles. [A parity example](Proofs/Examples/Transfer/FiveExample.lean) gives joint success at most $2^{-64}+2^{-128}$ under one ideal query.
 - [Interactive checks](Proofs/Examples/Transfer/OuterExample.lean) and [salted products](Proofs/Examples/Transfer/SaltedExample.lean) each prove a joint bound of $2^{-64}+2^{-128}$ for a parity task under ideal checks. [Honest strategies fit](Proofs/Examples/Transfer/PopulatedCases.lean). The salted proof uses `SourceBound.residual` directly. The eight initial NANDs per tile already count in $G$, so recovery needs no further eight-gate allowance.
-- A SPOT bound on the harm from incorrect positions still needs an argument connecting it to the actual wires, or a proof tolerating those errors. The examples establish no such result for production Pearl+ or training.
+- [Sampled products](Proofs/Examples/Transfer/SampledProducts.lean) use SPOT coverage. The prover must supply the reported vector on fixed wires before the samples. The proof assumes a wrong parent forces a wrong child and bounds local verification errors separately. No example instantiates production Pearl+ or proves a training lower bound.
 
 ### What else can a prover do while answering the verifier?
 

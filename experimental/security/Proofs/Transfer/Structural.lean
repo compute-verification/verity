@@ -93,7 +93,7 @@ theorem Probes.transfer [Nonempty I] {F : W → Prop} (tests : Probes X T F)
 theorem Probes.subset_transfer [Nonempty I] {F : W → Prop} {js : List J}
     (tests : Probes X (fun w (j : {j // j ∈ js}) => T w j.val) F)
     (sub : ∀ w, F w → E w) (nd : js.Nodup)
-    (agree : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
+    (agree : Matches E (trace C feed X) T (fun _ => True) (fun j => j ∈ js))
     (cap : C.computedGates.length ≤ 2*js.length+s)
     (simple : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩
       (fun _ => True) (Complexity.joint X T))
@@ -108,7 +108,7 @@ theorem Probes.subset_transfer [Nonempty I] {F : W → Prop} {js : List J}
     funext w i
     cases i <;> rfl
   rw [eq] at cheap
-  exact tests.transfer (C := C) (feed := feed) (s := s) sub (fun j _ => agree j.val trivial)
+  exact tests.transfer (C := C) (feed := feed) (s := s) sub (fun j _ => agree j.val j.property)
     js.attach (attach_nd nd) (List.mem_attach js) (by simpa using cap) cheap hc hk work bits read
 
 end Verity.Transfer.Parents

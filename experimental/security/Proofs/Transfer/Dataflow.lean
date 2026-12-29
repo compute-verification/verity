@@ -1,5 +1,5 @@
 import security.Proofs.Correspondence
-import security.Proofs.Transfer.Bound
+import security.Proofs.Transfer.Cover
 import security.Proofs.Transfer.Splice
 import security.Proofs.Accounting.Capacity
 
@@ -122,18 +122,11 @@ theorem across {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
         exact propext ⟨fun hit => live ⟨w,hit.1⟩,False.elim⟩
       simp [no,hits]
   obtain ⟨ds,len,mem⟩ := cover
-  have union (l : List Net) : den * hits ws (fun w => ∃ d ∈ l, win d w) ≤ l.length*num*ws.length := by
-    induction l with
-    | nil => simp [hits]
-    | cons d ds ih =>
-      have split := hits.split ws (a := fun w => ∃ i ∈ d::ds, win i w)
-        (b := win d) (c := fun w => ∃ i ∈ ds, win i w) (fun w hit => by simpa using hit)
-      refine Nat.le_trans (Nat.mul_le_mul_left _ split) ?_
-      rw [Nat.mul_add,List.length_cons,Nat.succ_mul,Nat.add_mul,Nat.add_comm _ (num * ws.length)]
-      exact Nat.add_le_add (each d) ih
-  exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws
-    (fun w hit => ⟨_,mem w hit.1,⟨hit.1,rfl⟩,hit.2⟩)))
-    (Nat.le_trans (union ds) (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ len)))
+  have bound := bound_by_cover (ws := ws) (h := 1) (num := num) (den := den)
+    ds (fun w => E w ∧ Q (task w) (y w)) win
+    (fun w hit => hits_of_witness (mem w hit.1) ⟨⟨hit.1,rfl⟩,hit.2⟩) (fun d _ => each d)
+  rw [Nat.one_mul] at bound
+  exact Nat.le_trans bound (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ len))
 
 /-- Closed Core programs. For each visible tape choose one program and
 one layout of the input word including the two initial constants. The

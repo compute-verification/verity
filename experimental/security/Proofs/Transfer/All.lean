@@ -2,6 +2,7 @@ import security.Proofs.Task
 import security.Proofs.Transfer.Profile
 import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
+import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
@@ -31,5 +32,6 @@ linking it to the prover to establish a property of the actual computation.
 
 Security corollaries apply task hardness after the transfer.
 `Correspondence.joint` handles a fixed circuit. `Dataflow.by_unrolling`
-applies the argument per wiring. Both conclude `Verity.Task.Joint`.
+applies the argument per wiring. `joint_from_survivors` covers varying
+sets of correct positions. All conclude `Verity.Task.Joint`.
 -/
