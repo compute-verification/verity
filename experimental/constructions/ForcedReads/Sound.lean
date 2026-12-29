@@ -5,8 +5,8 @@ import security.Proofs.Finite
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
-    ONE execution: openings that pass, and two of one read. Over the executions of one prover as the coins vary: which messages are fixed
-    before which coin. No assumption anywhere. -/
+    ONE execution: openings that pass, and two of one read. Over the executions of one prover as the
+    coins vary: which messages are fixed before which coin. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
