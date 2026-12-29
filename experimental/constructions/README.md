@@ -43,8 +43,16 @@ In reading order, each with one job and a header of two to five lines saying wha
 - `Name/Device.lean`: the device, and `Name/Join.lean`: the devices of a run as one `Strategy` on Core's
   graph, and the join of its run to the count (`ForcedReads/Scripted.lean` holds the scripted prover
   and its messages, which the devices' run is).
-- `Name/Headline.lean`: the one headline, a COUNT over runs of Core's graph, stated once for the
-  general declaration (special cases are its values, not theorems of their own), and its parameter point.
+- `Name/Headline.lean`: the one headline, stated once for the general declaration (special cases are its
+  values, not theorems of their own), and its parameter point. What each is over:
+  - `PearlPlus`, `PoUB`: a COUNT over runs of Core's graph, any ONE prover.
+  - `ForcedReads`, `Wipe`: a COUNT over runs of Core's graph, the prover the one that devices induce.
+  - `PoUS`: a COUNT over memories and addresses, of a device; no theorem joins it to runs of the graph.
+  - `Spot`: a COUNT over challenges and trials, of any functions of them; `stage_calls` joins the
+    selection to a run of the graph, and nothing here joins the tables.
+  - `Network`: no COUNT; ONE accepted period, which `accepted` ties to a run of the graph.
+  - `Registration`: no COUNT; ONE pair of logs, which `accepted` ties to a run of the graph.
+  - `Policy`: no COUNT; ONE declared circuit, which `accepted` ties to a run of the graph.
 - `Name/Numbers.lean`: the cost model as a bound and its values. `Name/Instance.lean`: runs by
   evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
   toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`
@@ -91,6 +99,8 @@ At most about 80 lines: a title, two to six lines on what the parties do and the
 under the same headings in every library.
 
 1. `(i) What the prover has to solve`. "Fixed before each challenge", then "Still the prover's choice".
+   What is fixed before any message is "the graph's input" or "a Lean parameter no message carries"; say
+   which.
 2. `(ii) What acceptance establishes`. One item a theorem: its name, ONE execution or COUNT, for which
    prover, what a COUNT is counted over, its statement and error, its hypotheses by kind. The check
    passed, the bound holds with a primitive idealized, and the bound applies to this implementation are

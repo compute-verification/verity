@@ -36,8 +36,8 @@ variable (table : List C → List E) (value : E → List C × Q → Option V) (t
 
 /-- **SPOT over a sequence of stages.** COUNT over the runs: every sequence of challenges under every
     trial. Fix a design with coverage n, the sets of incorrect blocks `bad` (each fixed by the
-    challenges before it, with `Forced`), the entries each reply commits and a reference for each that
-    few runs depart from (`reference_few`: the runs fix one). Suppose that on ONE run that is
+    challenges before it, with `Forced`), the entries `table` lists after each challenge, any function of the
+    challenges so far, and a reference for each that few runs depart from (`reference_few`: the runs fix one). Suppose that on ONE run that is
     accepted, is outside `exception`, and exhibits for each entry along its challenges the entry's
     reference or nothing, the last selection holds no incorrect block (`explains`). Let β count the
     runs that stray from a reference. Then β² is at most the number of entries times the pairs of runs
