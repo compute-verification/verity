@@ -15,15 +15,8 @@ PROOFS = (PACKAGES, ARGUMENT, MASKED, VEIL)
 EVERYWHERE = (LIBRARIES, *PROOFS)
 
 # prose is a pattern for comments, outside backticks; code, one for everything else; trees, where the row holds.
-# exceptions: a path, and why the pattern means something else there. since: a path not yet ported, and since when.
-# A port removes its line; nothing adds one.
-Row = collections.namedtuple("Row", "concept name prose code trees exceptions since", defaults=(None, None, EVERYWHERE, {}, {}))
-START = "2026-12-29"
-
-
-def since(*paths):
-    return dict.fromkeys(paths, START)
-
+# exceptions: a path, and why the pattern means something else there.
+Row = collections.namedtuple("Row", "concept name prose code trees exceptions", defaults=(None, None, EVERYWHERE, {}))
 
 GLOSSARY = [
     Row("the chance of an event, in the proofs", "Claims.Pr as a real number, Game.prCoin as a measure",
@@ -50,8 +43,7 @@ GLOSSARY = [
         exceptions={ARGUMENT: "the table game's strategy that a prover gives",
                     MASKED: "the table game's strategy that a prover gives"}),
     Row("who an accept is against, beside a game's strategies", "any prover",
-        prose=r"\b(?:any|every|all|cheating|adversarial) strateg(?:y|ies)\b", trees=(ARGUMENT, MASKED),
-        since=since(MASKED)),
+        prose=r"\b(?:any|every|all|cheating|adversarial) strateg(?:y|ies)\b", trees=(ARGUMENT, MASKED)),
     Row("a hypothesis",
         "its kind: no assumption, break returned, primitive idealized (named), trust in a named device, hardware bound, "
         "enforced by the protocol, still to be proved",
@@ -112,9 +104,7 @@ def sources():
 
 def main():
     files, errors = list(sources()), []
-    waiting = 0
     for row in GLOSSARY:
-        used = set()
         for path, prose, code in files:
             if not any(under(path, tree) for tree in row.trees) or any(under(path, e) for e in row.exceptions):
                 continue
@@ -122,17 +112,9 @@ def main():
             for text, pattern in ((prose, (row.prose or "").replace(" ", r"\s+")), (code, row.code)):
                 flags = re.MULTILINE | (re.IGNORECASE if text is prose else 0)
                 for m in re.finditer(pattern, text, flags) if pattern else ():
-                    held = next((e for e in row.since if under(path, e)), None)
-                    if held:
-                        used.add(held)
-                        waiting += 1
-                    else:
-                        errors.append(f"{path}:{text.count(chr(10), 0, m.start()) + 1} \"{' '.join(m[0].split())}\": "
-                                      f"the name of {row.concept} is {row.name}.")
-        errors += [f"vocabulary.py: \"{row.concept}\" waits for {e}, which has none left. Remove its line."
-                   for e in row.since if e not in used]
-    print("\n".join(errors) if errors else
-          f"One name for each of {len(GLOSSARY)} concepts; {waiting} uses of another name wait for a port")
+                    errors.append(f"{path}:{text.count(chr(10), 0, m.start()) + 1} \"{' '.join(m[0].split())}\": "
+                                  f"the name of {row.concept} is {row.name}.")
+    print("\n".join(errors) if errors else f"One name for each of {len(GLOSSARY)} concepts")
     return bool(errors)
 
 
