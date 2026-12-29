@@ -13,7 +13,9 @@ inverse of its miss share; a window's coin comes after its roots, so on average 
 `credited_point` reads the deployed credit through it (`P2Session.credit`, which subtracts the pooled bound at `2^-40`):
 over the attester's coins, for any deployed prover, the runs the deployed check accepts while it credits more than 8,224
 bytes for each answered receipt are at most `2^-40` of all. `exceeds_point` is the count it rests on, of the runs with more
-receipts unanswered than that pooled bound; at six windows of one size it is 0.4502511% of them (`deployed_point_even`).
+receipts unanswered than that pooled bound: at most 2.71% of the session's at any sizes (`deployed_point`), and 0.4502511% at
+six windows of one size (`deployed_point_even`). `relayed_point`, `relayed_credited_point`: the same for evidence the prover
+relays, but where the close is broken: a forged signature, or a returned SHA-512 collision (`CloseBreak`).
 -/
 
 set_option autoImplicit false
@@ -329,7 +331,7 @@ theorem deployed_point_even {b : ByteArray} (decoded : P2Protocol.decodeCommitme
   rintro ⟨x, acc, even, many⟩
   refine ⟨x, acc, lt_of_le_of_lt ?_ many⟩
   simp only [even, min_eq_left hU, deltaR]
-  simpa using Numbers.pooled_even_deployed hU
+  simpa using Numbers.pooled_even_deployed U
 
 open Classical in
 /-- **The deployed point, for any deployed prover.** COUNT over the attester's coins, every string of six 64-byte

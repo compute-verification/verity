@@ -40,14 +40,9 @@ theorem live_sound {A : Arith 𝔽 K} (hA : A.Correct) (H : List UInt8 → D) (E
     (prob pL (liveTable dg I.mPts N) Pr).toReal ≤
       I.soundError H E Lf ((simTable (tableOut H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N _
         (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec).strategy Pr) := by
-  have hle := live_le (tableOut H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N _
-    (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec Pr
-  generalize hσ : ((simTable (tableOut H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N _
-    (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec).strategy Pr : Strategy (I.game H E Lf)) = σ at hle ⊢
-  have hfin : prob (fun o : OutCL 𝔽 D Sl => o.accepted = true) (I.game H E Lf) σ ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (prob_le_one _ _ _)
-  refine (ENNReal.toReal_mono hfin hle).trans ?_
-  refine le_of_eq_of_le (Verity.Game.prob_toReal _ _ σ) ?_
-  exact (sound hA H E Lf I σ).expect_le hno
+  exact (ENNReal.toReal_mono (ne_top_of_le_ne_top ENNReal.one_ne_top (prob_le_one _ _ _))
+    (live_le (tableOut H E Lf) pL (·.accepted = true) opn dg dec one fin capOf N _
+      (fun _ _ => allInh_repC A _ I.S _ I.hm _) hdec Pr)).trans
+    ((Verity.Game.prob_toReal _ _ _).trans_le ((sound hA H E Lf I _).expect_le hno))
 
 end FlockArgument

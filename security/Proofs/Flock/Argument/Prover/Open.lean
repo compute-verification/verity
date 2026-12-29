@@ -40,12 +40,15 @@ theorem openings_eq (cm : Commit) (lv : Level) (pos : Array Nat) :
   congr 1
   all_goals first | rfl | (apply Array.ext'; simp; done) | (by_cases h : ms.saltBytes = 0 <;> simp only [h,↓reduceIte] <;> first | rfl | (apply Array.ext'; simp; done))
 
-/-- The model's layer above, which counts its nodes by the layer's size. -/
-theorem layers_model (d : Nat) (bottom : Array ByteArray) (size : bottom.size = 2 ^ d) (w : Nat) (fits : w ≤ d) :
-    (List.range' 0 w).foldl (fun (s : Array (Array ByteArray) × Array ByteArray) _ =>
+/-- The model's loop to `w` layers above the bottom one, which counts a layer's nodes by the size of the one below. -/
+theorem layers_model {M : Type → Type} [Monad M] [LawfulMonad M] (d : Nat) (bottom : Array ByteArray)
+    (size : bottom.size = 2 ^ d) (w : Nat) (fits : w ≤ d) :
+    (forIn [0:w] (#[bottom],bottom) fun _ (s : Array (Array ByteArray) × Array ByteArray) => pure (ForInStep.yield
       (s.1.push ((Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!),
-       (Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!)) (#[bottom],bottom) =
-      (layersTo ms d bottom w,layerAt ms d bottom w) := by
+       (Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!)) : M _) =
+      pure (layersTo ms d bottom w,layerAt ms d bottom w) := by
+  rw [Verity.Local.forIn_steps (m := M) _ _ _ _ (fun _ _ => (map_pure _ _).symm),Verity.Local.steps_pure]
+  congr 1
   induction w with
   | zero => simp [layersTo,show Array.range 1 = #[0] from rfl,layerAt]
   | succ w ih =>
@@ -65,14 +68,7 @@ theorem commitRowsP_eq {M : Type → Type} [Monad M] [LawfulMonad M] [MonadExcep
       ((Array.range (2 ^ lv.d)).map fun q => FlockComplete.fitBytes ms.saltBytes (salt q))) := by
   unfold FlockComplete.commitRowsP
   simp only [leaf,node,Array.mapM_pure,pure_bind]
-  rw [Verity.Local.forIn_steps (m := M) (lv.d - lv.cap) _
-      (fun _ (s : Array (Array ByteArray) × Array ByteArray) => pure (ForInStep.yield
-        (s.1.push ((Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!),
-        (Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!)))
-      (fun _ (s : Array (Array ByteArray) × Array ByteArray) =>
-        pure (s.1.push ((Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!),
-        (Array.range (s.2.size / 2)).map fun i => ms.node s.2[2 * i]! s.2[2 * i + 1]!)) (fun _ _ => (map_pure _ _).symm),
-    Verity.Local.steps_pure,layers_model ms lv.d _ (by simp) _ (Nat.sub_le _ _),pure_bind]
+  rw [layers_model ms lv.d _ (by simp) _ (Nat.sub_le _ _),pure_bind]
   rfl
 
 /-- **A level's commitment** is the model's. -/

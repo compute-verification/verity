@@ -58,6 +58,32 @@ theorem stZ_setup (t : _root_.Flock.Stmt) : stZ t = _root_.Flock.Setup.ofCircuit
 
 theorem stZ_m (t : _root_.Flock.Stmt) : (stZ t).m = t.m := by rw [stZ_setup]; rfl
 
+/-- The table commits with `hm96-sha512/v1`. -/
+theorem merkleZ (hc : CtxZ s t) : t.merkle = _root_.Flock.MerkleScheme.hm96Sha512 :=
+  HiddenExec.setupHidden_hm96 hc.tags.leaf hc.hidden
+
+/-- The extra claims at the link's points are one per region and link point. -/
+theorem extras_size {ω : Live s} {extras : Array _root_.Flock.Claim} (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
+    extras.size = s.spec.points * t.regions.size := by
+  rw [stZ_setup] at he
+  rw [FlockDeploy.extraClaims_size he, Nat.mul_comm]
+  simp [ptsLZ]
+
+/-- A repetition's PIOP takes `piopRoundsZk` rounds at the statement's extra claims. -/
+theorem piopZk_roundsZ (z : ZkHidden.ZkTab t) {ω : Live s} {extras : Array _root_.Flock.Claim}
+    (he : (stZ t).extra (ptsLZ s ω) = .ok extras) :
+    FlockComplete.piopZk (stZ t) extras = FlockComplete.piopRoundsZk s.spec t := by
+  obtain ⟨h25, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
+  have hk6 := z.wf.1.hk6
+  rw [stZ_setup]
+  exact FlockComplete.ZkTables.piopZk_ofCircuit (by omega) (by omega) (extras_size he)
+
+/-- A context's satisfying witness satisfies the statement with its mask slot set from the cell. -/
+theorem traced_ctx (hc : CtxZ s t) {w : Claims.Flock.Wit} (hw : Traced t w) (cell : Claims.ZKMal.Masked.ExeCell) :
+    Traced t (maskWZ t w cell) :=
+  let ⟨_, _, _, hT, hcnt, hs⟩ := hc
+  traced_maskW hT hcnt hs hw (maskTape cell).mask
+
 /-- Table bit `a` of a one-table witness is its trace's. -/
 theorem zOf_tracesOf (w : Claims.Flock.Wit) (a : Fin (2 ^ t.m)) :
     _root_.Flock.Readable.zOf 1 w 0 t.m a =

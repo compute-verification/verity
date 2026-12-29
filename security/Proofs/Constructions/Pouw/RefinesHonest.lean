@@ -23,12 +23,12 @@ set_option autoImplicit false
 namespace Verity.Constructions.Pouw.Refines
 
 open Properties.Pouw.PearlPlus
-open _root_.Constructions.PearlPlus (SampleBelow Complete Servable)
+open _root_.Constructions
 
 variable (width t : ℕ)
 
 /-- **The deployed sample draws below the total**, at every total above 0. -/
-theorem deployed_sampleBelow : SampleBelow (deployed width t) := by
+theorem deployed_sampleBelow : PearlPlus.SampleBelow (deployed width t) := by
   intro source words W hW n hn
   change n ∈ drawSample t source words W at hn
   unfold drawSample at hn
@@ -46,15 +46,15 @@ theorem deployed_sampleBelow : SampleBelow (deployed width t) := by
 them, every servable work's honest run is accepted at both challenges' widths. ONE execution of the honest prover. -/
 theorem deployed_complete (commit : List (List ℕ) → ℕ) (path : List (List ℕ) → ℕ → List ℕ)
     (saltBits sampleBits : ℕ) :
-    Complete { deployed width t with commit := commit, path := path } saltBits sampleBits :=
-  _root_.Constructions.PearlPlus.complete (S := { deployed width t with commit := commit, path := path })
+    PearlPlus.Complete { deployed width t with commit := commit, path := path } saltBits sampleBits :=
+  PearlPlus.complete (S := { deployed width t with commit := commit, path := path })
     (fun source words W hW n hn => deployed_sampleBelow width t source words W hW n hn) saltBits sampleBits
 
 /-- **No work is servable at the deployed scheme**, whatever its `commit` and `path`: the deployed opening check
 refuses the empty domain, under which `Servable.opens` asks every commitment to open. -/
 theorem deployed_unservable (commit : List (List ℕ) → ℕ) (path : List (List ℕ) → ℕ → List ℕ)
-    (w : _root_.Constructions.PearlPlus.Witness) (c1 : Rounds.Message) :
-    ¬ Servable { deployed width t with commit := commit, path := path } w c1 := fun sv => by
+    (w : PearlPlus.Witness) (c1 : Rounds.Message) :
+    ¬ PearlPlus.Servable { deployed width t with commit := commit, path := path } w c1 := fun sv => by
   have h := sv.opens [] [[]] 0 [] rfl
   change opensWord [] (commit [[]]) 0 [] (path [[]] 0) = true at h
   cases h

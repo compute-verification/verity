@@ -141,11 +141,22 @@ theorem Boundary.decoded {B : Boundary} {P : Params} {s : Declaration} {salt tic
 
 /-! ## The messages as the real prover's bytes -/
 
+/-- The openings' bytes: the deployed evidence (`Protocol.evidenceOf`) followed by the blobs it names
+(`Protocol.opener`). -/
+def openerOf (openings : ByteArray) : Option Opener := do
+  match ← frames? openings with
+  | [] => none
+  | e :: blobs =>
+    let e ← (Protocol.evidenceOf e).toOption
+    some fun manifests pl => Protocol.opener
+      { manifests, record := .empty, window := .null, windowDigest := .empty, rounds := none, dropped := [],
+        bytes := .empty } e (Core.Blobs.ofArray blobs.toArray) pl
+
 /-- **The deployed boundary.** The first challenge is the verifier's 224 uniform bytes for epoch 0's salt coin and its
 hiding bytes (`Coins.ofChallenge?`), from which the boundary derives the coin commitment the deployed check reads; the
 prover, holding the challenge, forms the salt coin's opening its manifests carry (`Coins.opening`). The ticket is the
-canonical JSON list of the retained passes' manifests, the sample the source of the sample's key, and the openings the
-deployed evidence (`Protocol.evidenceOf`) followed by the blobs it names (`Protocol.opener`).
+canonical JSON list of the retained passes' manifests, the sample the source of the sample's key, and the openings
+`openerOf`'s.
 
 **A change to the protocol's boundary, by name: the challenge reveals the salt coin.** The deployed challenger
 publishes the commitment and opens the salt coin after the fixed operands' root; here the prover reads the salt coin at
@@ -160,14 +171,7 @@ def Boundary.bytes : Boundary where
     | .arr ms => if ms.isEmpty then none else some ms.toList
     | _ => none
   source := bytes?
-  opener m := do
-    match ← frames? (← bytes? m) with
-    | [] => none
-    | e :: blobs =>
-      let e ← (Protocol.evidenceOf e).toOption
-      some fun manifests pl => Protocol.opener
-        { manifests, record := .empty, window := .null, windowDigest := .empty, rounds := none, dropped := [],
-          bytes := .empty } e (Core.Blobs.ofArray blobs.toArray) pl
+  opener m := do openerOf (← bytes? m)
 
 variable {I : Inputs} {X : Type}
 

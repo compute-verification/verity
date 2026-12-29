@@ -15,6 +15,14 @@ open Verity.Local
 theorem go_demand {α : Type} (x : V α) (s : LState × Transcript) : go (demand x) s = x >>= fun a => pure ((a,s.1),s.2) := by
   cases x <;> rfl
 
+/-- A level's queries are as many as its strata say. -/
+theorem drawn_count (p : LigeritoProof) (lv : Level) (s : LState × Transcript) (d : (Queries × LState) × Transcript)
+    (h : go (drawQueries p lv) s = .ok d) : d.1.1.1.size = queryCount lv := by
+  rw [drawQueries,go_bind,bind_eq_ok] at h
+  obtain ⟨c,_,h⟩ := h
+  cases h
+  exact positions_size lv _
+
 variable (v : Variant)
 
 /-- The wires of the opening, of a level and of its queries. -/
@@ -167,17 +175,11 @@ theorem queries_eval (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Arr
       queried v <$> go (queries ms (ligeritoOf v p) lv cap o lanes width l.1) s := by
   unfold queries
   evaluate [queriesFlow,Flow.eval_bind2,Flow.eval_sub,hp,hs,ho,go_bind,go_pure,go_demand]
-  have count : ∀ d, go (drawQueries (ligeritoOf v p) lv) s = .ok d → d.1.1.1.size = queryCount lv := by
-    intro d h
-    rw [drawQueries,go_bind] at h
-    obtain ⟨c,_,h⟩ := bind_ok h
-    cases h
-    exact positions_size lv _
   cases h : go (drawQueries (ligeritoOf v p) lv) s with
   | error e => rfl
   | ok d =>
     simp only [ok_bind]
-    rw [merkle_eval v ms cap lv.cap lv.d lanes (queryCount lv) d.1.1.1 o.rows o.siblings o.salts (count d h) _ hc rfl rfl rfl rfl]
+    rw [merkle_eval v ms cap lv.cap lv.d lanes (queryCount lv) d.1.1.1 o.rows o.siblings o.salts (drawn_count _ _ _ _ h) _ hc rfl rfl rfl rfl]
     evaluate [ho,hl]
     refine bind_congr fun _ => ?_
     rw [Flow.eval_fold (truth v) OpeningWire.sum .sum (fun j e => pure (e + (foldedRow width (eqTableK l.1) o.rows[j]!).smul

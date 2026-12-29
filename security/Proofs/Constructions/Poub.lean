@@ -14,9 +14,13 @@ reads the deployed check (`P2Protocol.check`):
 * `RefinesCount`, `RefinesPooled` (roots of their own): the counts over the attester's coins for any deployed prover, no
   hash assumed: the receipts left unanswered (`deployed_point`, `relayed_point`), and the credit, by the pooled count
   (`pooled_count`, `exceeds_point`, `credited_point`, `relayed_credited_point`; at equal windows, `deployed_point_even`).
-* On Core's graph (`Graph`), for any prover: the bound on receipts whose row does not carry the store's block (`Strategy`),
-  and its binding term, a pass's collision across continuations, bounded on `cr/sha-512` (`Binding`). `Lines`: the
-  attester's log is decoded. `Numbers`: the pooled bound at concrete parameters.
+* `layout_eq` (`RefinesDriver`): the order those counts are over is the deployed one. `decoded_of_evidence` (`Decode`):
+  evidence read by the deployed decoder meets the premise that its lines are decoded, whatever its bytes.
+* For any prover in the message order of Core's `Rounds.poub`, not the deployed one (`Graph`, `ReceiptProver`): the bound on
+  receipts whose row does not carry the store's block (`sampling_graph_point`); at most 8,224 bytes are credited for each
+  receipt that does (`credited_graph`); and the binding term of both, a pass's collision across continuations, bounded on
+  `cr/sha-512` (`binding_graph`, `Binding`). `Lines`: the attester's log is decoded. `Numbers`: the pooled bound at concrete
+  parameters.
 * `Compose`: the credited units' presence (`present_bound`). `Witness`: its premises hold together.
 * When the check accepts: `Complete`, `AcceptSession`, `AcceptLog` (`accept_ok`). `Rank`: the proof of the deployed premise
   `SketchRank` at `2^-95`.
@@ -24,7 +28,7 @@ reads the deployed check (`P2Protocol.check`):
 What the deployed check does not establish:
 
 * `credit_uncharged`: the published credit is before every charge.
-* `published_lt_sketch`: the published error leaves out the sketch term, which alone is over `2^23` times larger at the
-  code's own budget.
+* `published`, `published_lt_sketch`: the published error, `2^-40` and `2^-64` a sample, leaves out the
+  sketch term, which alone is over `2^23` times larger at the code's own budget.
 * `same_bytes_two_ops`: a line's bytes alone do not name the request; two values that decode to equal bytes can differ in it.
 -/

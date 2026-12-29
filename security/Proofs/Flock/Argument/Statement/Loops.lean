@@ -1,5 +1,6 @@
 import Proofs.Flock.Claims.Complete.Json.Canon
 import Proofs.Flock.Soundness.ExecCheck
+import evidence.Constructions.Flock.Statement
 
 /-!
 # Loops and traversals of the executable's monad, read back
@@ -29,41 +30,17 @@ theorem forIn_list_fold {α β ε : Type} {l : List α} {b v : β} {f : α → �
 
 /-- A fold of steps that keep an array's size keeps it. -/
 theorem foldl_size {α γ : Type} {g : α → Array γ → Array γ} (hg : ∀ a s, (g a s).size = s.size) (l : List α)
-    (b : Array γ) : (l.foldl (fun s a => g a s) b).size = b.size := by
-  induction l generalizing b with
-  | nil => rfl
-  | cons a l ih => rw [List.foldl_cons, ih, hg]
+    (b : Array γ) : (l.foldl (fun s a => g a s) b).size = b.size :=
+  List.foldlRecOn (motive := fun s => s.size = b.size) l _ rfl fun s hs a _ => (hg a s).trans hs
 
-/-- The options a list of options holds, when it holds no `none`, are as many as the list. -/
-theorem mapM_id_length {α : Type} : ∀ {l : List (Option α)} {r : List α}, l.mapM id = some r → r.length = l.length
+/-- A list of options that holds no `none` is its options' values. -/
+theorem mapM_id_map {α : Type} : ∀ {l : List (Option α)} {r : List α}, l.mapM id = some r → l = r.map some
   | [], r, h => by cases h; rfl
   | none :: l, r, h => by simp [List.mapM_cons] at h
   | some a :: l, r, h => by
       rw [List.mapM_cons] at h
-      rcases hl : l.mapM id with _ | r' <;> rw [hl] at h
-      · cases h
-      · cases h
-        exact congrArg (· + 1) (mapM_id_length hl)
-
-theorem foldl_inv {α β : Type} {g : α → β → β} (Q : β → Prop) :
-    ∀ (l : List α) (b : β), Q b → (∀ a ∈ l, ∀ s, Q s → Q (g a s)) → Q (l.foldl (fun s a => g a s) b)
-  | [], _, hb, _ => hb
-  | a :: l, b, hb, h =>
-    foldl_inv Q l (g a b) (h a List.mem_cons_self b hb) fun a' ha' => h a' (List.mem_cons_of_mem _ ha')
-
-/-- The options a list of options holds, when it holds no `none`, are its entries. -/
-theorem mapM_id_get {α : Type} : ∀ {l : List (Option α)} {r : List α}, l.mapM id = some r →
-    ∀ i (h : i < r.length), l[i]? = some (some r[i])
-  | [], r, h, i, hi => by cases h; cases hi
-  | none :: l, r, h, i, hi => by simp [List.mapM_cons] at h
-  | some a :: l, r, h, i, hi => by
-      rw [List.mapM_cons] at h
-      rcases hl : l.mapM id with _ | r' <;> rw [hl] at h
-      · cases h
-      · cases h
-        cases i with
-        | zero => rfl
-        | succ i => exact mapM_id_get hl i (Nat.lt_of_succ_lt_succ hi)
+      rcases hl : l.mapM id with _ | r' <;> rw [hl] at h <;> cases h
+      exact congrArg (some a :: ·) (mapM_id_map hl)
 
 /-- Bit `b` of word `w` of sixteen positions a column. -/
 theorem flatMap_get16 : ∀ (cols : List ℕ) (w b : ℕ) (hw : w < cols.length), b < 16 →
@@ -90,10 +67,16 @@ theorem ite_else_throw {γ β : Type} {c : Prop} [Decidable c] {e : String} {f :
 /-- A refusal that throws where it holds did not hold. -/
 theorem ite_then_throw {γ β : Type} {c : Prop} [Decidable c] {e : String} {f : γ → Except String β}
     {x : Except String β} {v : β} (h : (if c then ((throw e : Except String γ) >>= f) else x) = .ok v) :
-    ¬c ∧ x = .ok v := by
-  by_cases hc : c
-  · rw [ite_eq_left hc] at h; cases h
-  · rw [ite_eq_right hc] at h; exact ⟨hc, h⟩
+    ¬c ∧ x = .ok v :=
+  ite_else_throw (c := ¬c) (by rwa [ite_not])
+
+theorem read_of_table {st : _root_.Flock.Stmt} {t : Verity.Flock.Argument.Table}
+    (h : Verity.Flock.Argument.table st = .ok t) : Verity.Flock.Argument.Table.read st = .ok t := by
+  unfold Verity.Flock.Argument.table at h
+  obtain ⟨r, hr, h⟩ := except_bind_ok h
+  split at h
+  · cases h; exact hr
+  · cases h
 
 /-- Writing a run of `n` cells from `c`: the cells in the array hold the run, the others what they held. -/
 theorem fold_set {α : Type} (v : ℕ → α) (c n : ℕ) (s : Array α) :

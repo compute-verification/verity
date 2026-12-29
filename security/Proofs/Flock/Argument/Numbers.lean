@@ -15,7 +15,7 @@ import Proofs.Flock.Argument.Table.Numbers
 * At a setting, on the numbered run, soundness with that number (`Premises.sound_25`), under `At25` of the statement the
   setup returns, a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
   is not a consequence of `PlanAgrees`, which holds at other sizes too.
-* A design that selects one child for each pair of challenges: the last section.
+* `Instance.error_le_25`: the knowledge error at an instance, for every prover, which is the bound `e` of `spot_flock`.
 -/
 
 namespace FlockArgument
@@ -47,17 +47,15 @@ theorem rewinding_le_kappa (h : I.FindersBelow H E Lf σ κ) :
         Real.sqrt (2 ^ (lvOf I.sch ℓ).logLen * (lvOf I.sch ℓ).queries *
           found H (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ)) ≤
       Real.sqrt κ * (2 * rewindSum I.sch) := by
-  have step : ∀ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,
+  have step (r : ℕ) : ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,
         Real.sqrt (2 ^ (lvOf I.sch ℓ).logLen * (lvOf I.sch ℓ).queries *
           found H (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ)) ≤
       Real.sqrt κ * rewindSum I.sch := by
-    intro r _
-    unfold rewindSum
-    rw [Finset.mul_sum]
+    rw [rewindSum, Finset.mul_sum]
     refine Finset.sum_le_sum fun ℓ _ => ?_
     rw [mul_comm (Real.sqrt κ), ← Real.sqrt_mul (by positivity)]
     exact Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (h.levels r ℓ) (by positivity))
-  refine (Finset.sum_le_sum step).trans (le_of_eq ?_)
+  refine (Finset.sum_le_sum fun r _ => step r).trans (le_of_eq ?_)
   simp
   ring
 
@@ -77,11 +75,8 @@ theorem soundError_le_kappa (h : I.FindersBelow H E Lf σ κ) :
       found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ)) ≤
       Real.sqrt κ * Real.sqrt (2 ^ (I.l₀.logLen + 1) * I.l₀.queries) := by
     rw [mul_comm (Real.sqrt κ), ← Real.sqrt_mul (by positivity)]
-    refine Real.sqrt_le_sqrt ?_
-    calc (2 : ℝ) ^ I.l₀.logLen * (2 * I.l₀.queries) *
-          found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ)
-        ≤ 2 ^ I.l₀.logLen * (2 * I.l₀.queries) * κ := mul_le_mul_of_nonneg_left h.level0 (by positivity)
-      _ = 2 ^ (I.l₀.logLen + 1) * I.l₀.queries * κ := by ring
+    have := mul_le_mul_of_nonneg_left h.level0 (show (0 : ℝ) ≤ 2 ^ I.l₀.logLen * (2 * I.l₀.queries) by positivity)
+    exact Real.sqrt_le_sqrt (this.trans_eq (by ring))
   have := soundError_le_found H E Lf I σ
   have := rewinding_le_kappa H E Lf I σ h
   have := h.self
@@ -93,19 +88,13 @@ omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] [Inhabited D] [Inha
 /-- **The rewinding coefficient at `m = 25`** is at most `738.98`: levels 1 to 3 have `2^11`, `2^9`, `2^7`
 symbols and `106`, `71`, `53` queries. -/
 theorem rewindSum_25 {sch : Schedule} (h : fast100 25 = some sch) : rewindSum sch ≤ 73898 / 100 := by
-  obtain rfl : Accounting.mk 25 6 [12, 9, 6, 3] 3 = sch := Option.some.inj h
-  have hlen : (Accounting.mk 25 6 [12, 9, 6, 3] 3).levels.length = 4 := by decide
-  have l1 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 1).logLen = 11 := by decide
-  have q1 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 1).queries = 106 := by decide
-  have l2 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 2).logLen = 9 := by decide
-  have q2 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 2).queries = 71 := by decide
-  have l3 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 3).logLen = 7 := by decide
-  have q3 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 3).queries = 53 := by decide
-  have q4 : (lvOf (Accounting.mk 25 6 [12, 9, 6, 3] 3) 4).queries = 0 := by decide
-  have hI : Finset.Icc 1 4 = ({1, 2, 3, 4} : Finset ℕ) := by decide
-  unfold rewindSum
-  rw [hlen, hI, Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_insert (by decide),
-    Finset.sum_singleton, l1, q1, l2, q2, l3, q3, q4]
+  obtain ⟨hlen, l1, q1, l2, q2, l3, q3, q4⟩ : sch.levels.length = 4 ∧ (lvOf sch 1).logLen = 11 ∧
+      (lvOf sch 1).queries = 106 ∧ (lvOf sch 2).logLen = 9 ∧ (lvOf sch 2).queries = 71 ∧ (lvOf sch 3).logLen = 7 ∧
+      (lvOf sch 3).queries = 53 ∧ (lvOf sch 4).queries = 0 := by
+    obtain rfl : Accounting.mk 25 6 [12, 9, 6, 3] 3 = sch := Option.some.inj h
+    decide
+  rw [rewindSum, hlen, show Finset.Icc 1 4 = ({1, 2, 3, 4} : Finset ℕ) by decide, Finset.sum_insert (by decide),
+    Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton, l1, q1, l2, q2, l3, q3, q4]
   have a1 : Real.sqrt (2 ^ 11 * ((106 : ℕ) : ℝ)) ≤ 46594 / 100 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
   have a2 : Real.sqrt (2 ^ 9 * ((71 : ℕ) : ℝ)) ≤ 19067 / 100 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
   have a3 : Real.sqrt (2 ^ 7 * ((53 : ℕ) : ℝ)) ≤ 8237 / 100 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
@@ -183,40 +172,19 @@ theorem Premises.sound_25 (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (pr
 
 end Setting
 
-/-! ## A design that selects one child
-
-A layout's pairs of challenges each select one child (`design_single`). `Instance.error_le_25` bounds Flock's
-knowledge error at an instance for every prover, which is the bound `e` of `spot_flock`.
-
-`Extracted.pairs` counts ordered pairs of runs of the joint experiment that read one entry two ways.
-`Extracted.unbound_collides` makes each a collision of `rowCommitment`. No theorem bounds the count.
--/
-
-section Single
+section Spot
 
 open Verity.Security Verity.Security.Sampled Verity.SPOT Verity.Flock.Argument
-
-variable {A' R' B' Q' Blind : Type} {Op' : ℕ → Type} {width : ℕ} {s : SPOT.Table A' R' B'}
-  {D' : CircuitDescription Op'} {assign : D'.Gate → Option s.Child}
-  {commit : Commitment Blind width} {eval : ∀ {n}, Op' n → Bits n → Bool}
-
-/-- A layout's design selects one child. -/
-theorem design_single (L : PortLayout D') (w : Fin L.blocks × Fin L.children) :
-    (L.design.selected w).length ≤ 1 := by
-  simp [SPOT.Table.selected, PortLayout.design]
-
-
-section AtBound
-
-open Rounds (Message History)
 open FlockSoundness.Refine (H512 enc512 leaf512)
 
-variable {c : Chain} {blocks : ℕ} {r₁ : List ℕ} {Q : Type} {F : Q → Argued}
-  {key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q}
+/-- A layout's design selects one child. -/
+theorem design_single {Op' : ℕ → Type} {D' : CircuitDescription Op'} (L : PortLayout D')
+    (w : Fin L.blocks × Fin L.children) : (L.design.selected w).length ≤ 1 := by
+  simp [SPOT.Table.selected, PortLayout.design]
 
 /-- **A child's knowledge error at `m = 25` and `2^(13+b)` reruns**, for a statement in range and finders
 below `κ` at the strategy the instance's simulation gives the prover. -/
-theorem Instance.error_le_25 {G : Q → Instance} (q : Q) (prover : Rounds.Reply Ask) (h25 : At25 (G q).stmt)
+theorem Instance.error_le_25 {Q : Type} {G : Q → Instance} (q : Q) (prover : Rounds.Reply Ask) (h25 : At25 (G q).stmt)
     {κ : ℝ} (hκ : (G q).scope.table.FindersBelow H512 enc512 leaf512 ((G q).simulates.strategy prover) κ) (b : ℕ)
     {reruns : ℕ} (hre : reruns = 2 ^ (13 + b)) :
     Argued.error (fun q => (G q).argued) reruns q prover ≤
@@ -225,8 +193,6 @@ theorem Instance.error_le_25 {G : Q → Instance} (q : Q) (prover : Rounds.Reply
   exact knowledgeError_le_25 H512 enc512 leaf512 (G q).scope.table _ ((G q).scope.at25 h25).1
     ((G q).scope.at25 h25).2 hκ b
 
-end AtBound
-
-end Single
+end Spot
 
 end FlockArgument

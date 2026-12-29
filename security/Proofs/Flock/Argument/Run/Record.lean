@@ -72,13 +72,6 @@ private def blocks (n : ℕ) : (Fin (128 * n) → Bool) ≃ (Fin n → Fin 128 �
   (Equiv.arrowCongr ((finProdFinEquiv (m := n) (n := 128)).trans (finCongr (Nat.mul_comm n 128))).symm
     (Equiv.refl Bool)).trans (Equiv.curry (Fin n) (Fin 128) Bool)
 
-theorem blocks_apply (n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) (j : Fin 128) :
-    blocks n c i j = c ⟨128 * i.val + j.val, by omega⟩ := by
-  show c _ = c _
-  congr 1
-  apply Fin.ext
-  simp [finProdFinEquiv, Nat.add_comm]
-
 theorem point_bound {mPts k t j : ℕ} (hk : k < 2) (ht : t < mPts) (hj : j < 128) :
     128 * (mPts * k + t) + j < 128 * (2 * mPts) := by
   have : mPts * k + t < 2 * mPts := by interval_cases k <;> omega
@@ -90,10 +83,8 @@ noncomputable def elements (n : ℕ) : (Fin (128 * n) → Bool) ≃ (Fin n → �
 
 theorem elements_apply (n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
     elements n c i = elementOf fun j => c ⟨128 * i.val + j.val, by omega⟩ := by
-  show elementOf (blocks n c i) = _
-  congr 1
-  funext j
-  exact blocks_apply n c i j
+  show elementOf (fun j => c _) = _
+  simp [finProdFinEquiv, Nat.add_comm]
 
 /-- The record's wire: element `i` of a round's coins is bits `128 i` to `128 i + 127`, and coordinate `t` of link point
 `k` is element `mPts k + t` of the link coin. -/
@@ -112,10 +103,6 @@ theorem wire_point (mPts : ℕ) (c : Fin (128 * (2 * mPts)) → Bool) (k : Fin 2
       elementOf fun j => c ⟨128 * (mPts * k.val + t.val) + j.val, point_bound k.isLt t.isLt j.isLt⟩ := by
   show elements (2 * mPts) c (finProdFinEquiv (k, t)) = _
   rw [elements_apply]
-  congr 1
-  funext j
-  congr 1
-  apply Fin.ext
   simp [finProdFinEquiv, Nat.add_comm]
 
 /-- Bit `j` of byte `p` of a bit string's bytes is its bit `8 p + j`. -/
@@ -256,32 +243,25 @@ theorem good_one (k : String) {v : Json} (h : Good v) : Good (.mkObj [(k, v)]) :
   good_mkObj (by simp) (good_cons h good_nil)
 
 theorem good_roundL (r k n : ℕ) : Good (.mkObj (roundL s m r k n)) :=
-  good_mkObj (roundL_distinct s m r k n) (good_cons (good_toJson _) (good_cons (good_toJson _) (good_cons (.str _)
-    (good_cons (good_toJson _) (good_cons (.str _) (good_cons (good_elementsJ _) good_nil))))))
+  good_mkObj (roundL_distinct s m r k n) (by simp [roundL, hexJ, Good.str, good_toJson, good_elementsJ])
 
 theorem good_streamL (r : ℕ) : Good (.mkObj (streamL s m r)) :=
-  good_mkObj (streamL_distinct s m r) (good_cons (.str _) (good_cons (.str _) (good_cons (.str _)
-    (good_cons (good_toJson 0) (good_cons (.str _)
-      (good_cons (good_arr_mapIdx _ _ fun k n => good_roundL s m r k n) good_nil))))))
+  good_mkObj (streamL_distinct s m r) (by
+    simp [streamL, hexJ, Good.str, good_toJson 0, good_arr_mapIdx, good_roundL, -List.mapIdx_toArray])
 
 theorem good_linkL : Good (.mkObj (linkL s m)) :=
-  good_mkObj (linkL_distinct s m) (good_cons (.str _) (good_cons (.str _) (good_cons (good_one _ (.str _))
-    (good_cons (good_one _ (.str _)) (good_cons (.str _) (good_cons (.str _) (good_cons (good_mkObj (by simp) good_nil)
-      (good_cons (good_mkObj (by simp) good_nil) (good_cons (.arr (by simp [good_elementsJ]))
-        (good_cons (good_elementsJ _) good_nil))))))))))
+  good_mkObj (linkL_distinct s m) (by
+    simp [linkL, hexJ, Good.str, good_one, good_elementsJ, good_mkObj .nil good_nil, good_arr_of])
 
 theorem good_coinSpec (c : _root_.Flock.CoinTree.Spec) : Good c.toJson :=
-  good_mkObj (by simp) (good_cons (good_toJson _) (good_cons (good_toJson _) (good_cons (.str _)
-    (good_cons (good_arr_strs _) good_nil))))
+  good_mkObj (by simp) (by simp [Good.str, good_toJson, good_arr_strs])
 
 theorem good_recordL (proofs : Array ByteArray) (hello : String) (hgood : Good s.sample) :
     Good (.mkObj (recordL s m proofs hello)) :=
   good_mkObj (recordL_distinct s m proofs hello) (good_cons (.str _) (good_cons .null (good_cons (.str _)
-    (good_cons (good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _) (good_cons (.str _)
-      (good_cons (good_coinSpec _) good_nil)))))
+    (good_cons (good_mkObj (by simp) (by simp [hexJ, Good.str, good_coinSpec]))
     (good_cons (good_one _ (.bool true)) (good_cons (.str _) (good_cons (good_linkL s m) (good_cons (.str _)
-      (good_cons (good_arr_mapIdx _ _ fun r b => good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _)
-          good_nil)))
+      (good_cons (good_arr_mapIdx _ _ fun r b => good_mkObj (by simp) (by simp [hexJ, Good.str]))
         (good_cons (.arr (by simp [good_streamL])) (good_cons hgood good_nil)))))))))))
 
 /-- The elements a byte string holds, sixteen bytes each. -/
@@ -326,11 +306,6 @@ section Rounds
 
 variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (get : ℕ → Option Message)
 
-/-- The rounds of one repetition read off the messages from position `p` on. -/
-def repRounds : List ℕ → ℕ → List Flock.Round
-  | [], _ => []
-  | n :: L, p => roundOf dg (bytesOf (get p)) n (w.coins n (bitsOf (get (p + 1)))) :: repRounds L (p + 2)
-
 theorem repRounds_length : ∀ (L : List ℕ) (p : ℕ), (repRounds dg w get L p).length = L.length
   | [], _ => rfl
   | _ :: L, p => by simp [repRounds, repRounds_length L (p + 2)]
@@ -343,25 +318,6 @@ theorem repRounds_getElem : ∀ (L : List ℕ) (p k : ℕ) (hk : k < L.length) (
       have ih := repRounds_getElem L (p + 2) k (by simpa using hk) (by simpa [repRounds] using h)
       simp only [repRounds, List.getElem_cons_succ, ih]
       rw [show p + 2 + 2 * k = p + 2 * (k + 1) by omega]
-
-theorem readRounds_rep (r : Fin 2) : ∀ (L : List ℕ) (M : List (Fin 2 × ℕ)) (p : ℕ)
-    (acc : List Flock.Round × List Flock.Round),
-    readRounds dg w get (L.map (r, ·) ++ M) p acc =
-      readRounds dg w get M (p + 2 * L.length)
-        (if r = 0 then (acc.1 ++ repRounds dg w get L p, acc.2) else (acc.1, acc.2 ++ repRounds dg w get L p))
-  | [], M, p, acc => by simp [repRounds]
-  | n :: L, M, p, acc => by
-      show readRounds dg w get (L.map (r, ·) ++ M) (p + 2) _ = _
-      rw [readRounds_rep r L M (p + 2), show p + 2 + 2 * L.length = p + 2 * (n :: L).length by simp; omega]
-      congr 1
-      by_cases h : r = 0 <;> simp [addRound, repRounds, h]
-
-theorem readRounds_session (s : Setting) (w : Wire s.spec.mPts) :
-    readRounds dg w get (rounds s) 5 ([], []) =
-      (repRounds dg w get s.schedule.plan 5, repRounds dg w get s.schedule.plan (5 + 2 * s.schedule.plan.length)) := by
-  unfold rounds
-  rw [readRounds_rep dg w get 0, ← List.append_nil (s.schedule.plan.map ((1 : Fin 2), ·)), readRounds_rep dg w get 1]
-  simp [readRounds]
 
 end Rounds
 
@@ -378,18 +334,15 @@ theorem read_fields {m : Array ByteArray} {proofs : Array ByteArray} {text : Str
   obtain ⟨hello, -, written⟩ := ebind_ok written
   obtain ⟨j', hparse, hsame⟩ := parse_canon _ _ (good_recordL s m proofs hello hgood) written
   obtain ⟨j, l, recs, hp, hl, hrecs, hroot, ⟨ps, hps, hpts⟩, hstr⟩ := decode_ok decoded
-  rw [hparse] at hp
-  cases hp
+  obtain rfl := Except.ok.inj (hparse.symm.trans hp)
   have gR : ∀ {k v}, (k, v) ∈ recordL s m proofs hello →
       (Json.mkObj (recordL s m proofs hello)).getObjVal? k = .ok v :=
     fun hm => getObjVal?_mkObj (recordL_distinct s m proofs hello) hm
   obtain ⟨l', hl', hls⟩ := fld_same hsame (gR (k := "link") (v := .mkObj (linkL s m)) (by simp [recordL]))
-  rw [hl] at hl'
-  cases hl'
+  obtain rfl := Except.ok.inj (hl.symm.trans hl')
   obtain ⟨recs', hrecs', hsz, hse⟩ := arr_same hsame
     (gR (k := "streams") (v := .arr (#[0, 1].map fun r => Json.mkObj (streamL s m r))) (by simp [recordL]))
-  rw [hrecs] at hrecs'
-  cases hrecs'
+  obtain rfl := Except.ok.inj (hrecs.symm.trans hrecs')
   refine ⟨l, recs, ps, hls, hroot, hps, hpts, by simpa using hsz.symm, fun r h h' => ?_, hstr⟩
   have := hse r (by simpa using h) h'
   interval_cases r <;> simpa using this
@@ -402,14 +355,11 @@ theorem read_root {m : Array ByteArray} {l : Json} {sess : RunRecord}
   obtain ⟨rb, rest, ⟨v, sx, hv, hsx, hun⟩, -, hrb⟩ := List.forall₂_cons_left_iff.1 hroot
   obtain ⟨v', hv', hvs⟩ := fld_same hls (getObjVal?_mkObj (linkL_distinct s m) (k := "root_b")
     (v := .mkObj [(s.profile.files.tags.table, hexJ (m.getD 2 .empty))]) (by simp [linkL]))
-  rw [hv] at hv'
-  cases hv'
+  obtain rfl := Except.ok.inj (hv.symm.trans hv')
   have hstr := str_same hvs (getObjVal?_mkObj (l := [(s.profile.files.tags.table, hexJ (m.getD 2 .empty))])
     (by simp) (List.mem_singleton.2 rfl))
-  rw [hsx] at hstr
-  obtain rfl := Except.ok.inj hstr
-  rw [unhex_hexOf] at hun
-  obtain rfl := Except.ok.inj hun
+  obtain rfl := Except.ok.inj (hsx.symm.trans hstr)
+  obtain rfl := Except.ok.inj ((unhex_hexOf _).symm.trans hun)
   have e : sess.rootB = (m.getD 2 .empty :: rest).toArray := Array.ext' hrb
   rw [e]
   rfl
@@ -417,8 +367,7 @@ theorem read_root {m : Array ByteArray} {l : Json} {sess : RunRecord}
 theorem pointField_elementsJ {b : ByteArray} {pt : Array F128} (h : PointField (elementsJ b) pt) : pt = elems b := by
   obtain ⟨a, ha, hf⟩ := h
   obtain rfl : (Array.range (b.size / 16)).map (fun i => hexJ (chunk b i)) = a := Except.ok.inj ha
-  rw [f128s_elementsJ] at hf
-  exact (Except.ok.inj hf).symm
+  exact Except.ok.inj (hf.symm.trans (f128s_elementsJ b))
 
 theorem read_points {m : Array ByteArray} {l : Json} {ps : Array Json} {sess : RunRecord}
     (hls : Same (.mkObj (linkL s m)) l) (hps : Record.arr l "points" = .ok ps)
@@ -429,8 +378,7 @@ theorem read_points {m : Array ByteArray} {l : Json} {ps : Array Json} {sess : R
     (v := .arr #[elementsJ ((m.getD 3 .empty).extract 0 (16 * s.spec.mPts)),
       elementsJ ((m.getD 3 .empty).extract (16 * s.spec.mPts) (2 * (16 * s.spec.mPts)))]) (by simp [linkL]))
     (.arr (by simp [plain_elementsJ]))
-  rw [hps] at hp
-  obtain rfl := Except.ok.inj hp
+  obtain rfl := Except.ok.inj (hps.symm.trans hp)
   obtain ⟨p0, r0, h0, hr0, e0⟩ := List.forall₂_cons_left_iff.1 hpts
   obtain ⟨p1, r1, h1, hr1, rfl⟩ := List.forall₂_cons_left_iff.1 hr0
   obtain rfl := List.forall₂_nil_left_iff.1 hr1
@@ -450,14 +398,10 @@ theorem read_pts {get : ℕ → Option Message} {msg : Message} {B : ByteArray} 
   funext k t
   have ht := t.isLt
   rw [wire_point]
-  have hbits : (fun j : Fin 128 => bitsOf (get 3) ⟨128 * (s.spec.mPts * k.val + t.val) + j.val,
-      point_bound k.isLt t.isLt j.isLt⟩) =
-      fun j : Fin 128 => msg.getD (128 * (s.spec.mPts * k.val + t.val) + j.val) false := by
-    funext j
-    simp [bitsOf, hg]
-  rw [hbits, elementOf_bits hB (by
+  rw [hg]
+  refine Eq.trans ?_ (elementOf_bits hB (i := s.spec.mPts * k.val + t.val) (by
     obtain ⟨k, hk⟩ := k
-    interval_cases k <;> simp <;> omega)]
+    interval_cases k <;> simp <;> omega)).symm
   show fOf (sess.points[k.val]!)[t.val]! = _
   rw [hpoints]
   obtain ⟨k, hk⟩ := k
@@ -485,26 +429,22 @@ theorem read_round {get : ℕ → Option Message} {messages : List Message} {m :
       (Json.mkObj (roundL s m.toArray q k n)).getObjVal? key = .ok v :=
     fun hm => getObjVal?_mkObj (roundL_distinct s m.toArray q k n) hm
   have hn' := nat_same hr (gK (key := "n") (v := Lean.toJson n) (by simp [roundL]))
-  rw [hn] at hn'
-  have hnn : rd.n = n := Except.ok.inj hn'
+  have hnn : rd.n = n := Except.ok.inj (hn.symm.trans hn')
   have hck : (Json.mkObj (roundL s m.toArray q k n)).getObjVal? "coins" =
       .ok (.arr ((Array.range ((m.toArray.getD (s.schedule.place q k + 1) .empty).size / 16)).map fun i =>
         hexJ (chunk (m.toArray.getD (s.schedule.place q k + 1) .empty) i))) :=
     gK (key := "coins") (v := elementsJ (m.toArray.getD (s.schedule.place q k + 1) .empty)) (by simp [roundL])
   have hc := arr_plain hr hck (plain_elementsJ _)
-  rw [hcs] at hc
-  obtain rfl := Except.ok.inj hc
-  rw [f128s_elementsJ] at hcoins
-  have hco : rd.coins = elems (m.toArray.getD (s.schedule.place q k + 1) .empty) := (Except.ok.inj hcoins).symm
+  obtain rfl := Except.ok.inj (hcs.symm.trans hc)
+  have hco : rd.coins = elems (m.toArray.getD (s.schedule.place q k + 1) .empty) :=
+    Except.ok.inj (hcoins.symm.trans (f128s_elementsJ _))
   have hmk : (Json.mkObj (roundL s m.toArray q k n)).getObjVal? "msg" =
       .ok (.str (hexOf (m.toArray.getD (s.schedule.place q k) .empty))) :=
     gK (key := "msg") (v := hexJ (m.toArray.getD (s.schedule.place q k) .empty)) (by simp [roundL])
   obtain ⟨sx, b, hsx, hun, hb⟩ := hmsg (isNull_str hr hmk)
   have hs' := str_same hr hmk
-  rw [hsx] at hs'
-  obtain rfl := Except.ok.inj hs'
-  rw [unhex_hexOf] at hun
-  obtain rfl := Except.ok.inj hun
+  obtain rfl := Except.ok.inj (hsx.symm.trans hs')
+  obtain rfl := Except.ok.inj ((unhex_hexOf _).symm.trans hun)
   have hshaeq := hsha _ hb
   have hBm := bytesOf_get arrived whole (i := s.schedule.place q k) (by omega)
     (by simp only [Schedule.place]; omega)
@@ -520,10 +460,9 @@ theorem read_round {get : ℕ → Option Message} {messages : List Message} {m :
   have hi : i < rn := by simpa using h2
   rw [elems_getElem h1, Array.getElem_ofFn, wire_coins]
   have hbits : (fun j : Fin 128 => bitsOf (get (s.schedule.place q k + 1))
-      (⟨128 * i + j.val, by omega⟩ : Fin (128 * rn))) =
-      fun j : Fin 128 => msg.getD (128 * i + j.val) false := by
-    funext j
-    simp [bitsOf, hg]
+      (⟨128 * i + j.val, by omega⟩ : Fin (128 * rn))) = fun j : Fin 128 => msg.getD (128 * i + j.val) false := by
+    rw [hg]
+    rfl
   rw [hbits, elementOf_bits hB (by omega)]
   rfl
 
@@ -546,13 +485,11 @@ theorem read_stream {get : ℕ → Option Message} {messages : List Message} {m 
     fun hm => getObjVal?_mkObj (streamL_distinct s m.toArray q) hm
   have hn := str_same hx (gS (key := "stream")
     (v := .str (toString s.profile.files.tags.table ++ toString "/rep" ++ toString q)) (by simp [streamL]))
-  rw [hname] at hn
-  refine ⟨Except.ok.inj hn, ?_⟩
+  refine ⟨Except.ok.inj (hname.symm.trans hn), ?_⟩
   obtain ⟨rs', hrs', hsz, hse⟩ := arr_same hx (gS (key := "rounds")
     (v := .arr (s.schedule.plan.toArray.mapIdx fun k n => Json.mkObj (roundL s m.toArray q k n)))
     (by simp [streamL]))
-  rw [hrs] at hrs'
-  obtain rfl := Except.ok.inj hrs'
+  obtain rfl := Except.ok.inj (hrs.symm.trans hrs')
   have hlen := hrd.length_eq
   simp only [Array.size_mapIdx, List.size_toArray, Array.length_toList] at hsz hlen
   apply List.ext_getElem (by rw [repRounds_length, Array.length_toList]; omega)
@@ -606,12 +543,9 @@ theorem recordReads (hgood : Good s.sample) (htab : s.spec.tables = #[s.profile.
     have hrounds := (hst i (by omega)).2
     rw [getElem!_pos sess.streams i hi] at hrounds
     rw [hrounds]
-    show _ = pick ((readRounds s.spec.dg (recordWire s.spec.mPts) get (rounds s) 5 ([], [])).1,
-      (readRounds s.spec.dg (recordWire s.spec.mPts) get (rounds s) 5 ([], [])).2) r
-    rw [readRounds_session]
     obtain ⟨r, hr⟩ := r
     subst hir
-    interval_cases i <;> simp [pick]
+    interval_cases i <;> simp [pick, sessionOut]
 
 end Read
 

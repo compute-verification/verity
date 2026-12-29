@@ -32,16 +32,6 @@ def ReceiptProver.caseOf (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Par
 
 /-! ## What the closing coins can't change -/
 
-/-- What a window's record and lengths read of the session, an audit leaves. -/
-theorem _root_.Verity.Constructions.Poub.Kept.window {s s' : State} (h : Kept s s') (t : Nat) :
-    s'.record t = s.record t ∧ lengths s' t = lengths s t := by
-  have read := h.read (fun w => (w.challenge, w.roots, w.plans, w.heads)) fun _ => rfl
-  have ht := read t
-  have ht1 := read (t - 1)
-  simp only [Prod.mk.injEq] at ht ht1
-  obtain ⟨a1, a2, a3, a4⟩ := ht
-  exact ⟨by simp only [State.record, a1, a2, a3, a4, ht1.2.1, h.1], by simp only [lengths, a3]⟩
-
 /-- A prover's log is the part before any close, then the closes and openings. -/
 theorem caseOf_ops (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seed coins : Message) : ∃ aud, (∀ op ∈ aud, Audit op) ∧ (σ.caseOf B p c z seed coins).log.toList.map (·.op) =
@@ -112,5 +102,19 @@ theorem sampling_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Pr
       δ + ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
         (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal :=
   sampling hs (liveRun σ B p c z seedOf coinMsg blocks) decoded faithful hδ
+
+/-- **The credited bytes for every prover on the graph**: at most 8,224 for each correct receipt, but for `2^-40` plus the
+binding term. `credited_bound` with `LiveRun` discharged. -/
+theorem credited_graph [Fintype X] (σ : ReceiptProver) (B : Boundary) {p : P2Protocol.Params} {c : P2Protocol.Commitment}
+    (z : Measurement) (seedOf : X → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) {blocks : Nat → ByteArray}
+    {Ch : SampleCoins 6 κ X → Closes} (hs : Stored c.held.reg blocks)
+    (decoded : ∀ ω, Decoded (σ.evidence B p c z seedOf coinMsg ω).log) (faithful : Faithful Ch coinsAt) :
+    Claims.Pr (fun ω => ¬ StoreBreak c.held.reg blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
+      ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω) ∧
+      ∃ out prof, verify p c (σ.evidence B p c z seedOf coinMsg ω) = .accept out prof ∧
+        P2.UNIT_BYTES * ∑ t, (run p c blocks (σ.evidence B p c z seedOf coinMsg)).good t ω < out.qBytes) ≤
+      1 / 2 ^ 40 + ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal :=
+  credited_bound hs (liveRun σ B p c z seedOf coinMsg blocks) decoded faithful
 
 end Verity.Constructions.Poub.InGraph
