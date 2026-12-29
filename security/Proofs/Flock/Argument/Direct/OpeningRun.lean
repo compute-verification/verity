@@ -453,6 +453,11 @@ open Verity.Flock.Argument.Verifier (queries nextLevel batch Queries lvl remaini
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
 
+theorem steps_of_eq {m : Type → Type} [Monad m] [LawfulMonad m] {σ : Type} (step : Nat → σ → m σ) {k n : Nat}
+    (h : k = n + 1) (a : σ) : steps step k a = steps step n a >>= step n := by
+  subst h
+  exact steps_succ step n a
+
 theorem steps_two {m : Type → Type} [Monad m] [LawfulMonad m] {σ : Type} (step : Nat → σ → m σ) (a : σ) :
     steps step 2 a = step 0 a >>= step 1 := by
   simp only [steps, show List.range' 0 2 = [0, 1] from rfl, List.foldlM_cons, List.foldlM_nil, bind_pure]
@@ -1165,6 +1170,101 @@ theorem blind_paired (mk : Masking) (zl : Zk.Level0) (L : Nat) (now : Lanes) (sd
   refine (message_paired (p := p) K _ e₁₁).1.then ?_
   exact ⟨_, (Paired.modify _ _ _ fun _ h => h).bind (Paired.pure _ _ _)⟩
 
+/-- **Masked level 0's lane rounds before its last.** -/
+theorem maskedLanes_paired (mk : Masking) (zl : Zk.Level0) (L k0 : Nat) (K : Array (Array ByteArray) × Array LevelProof) :
+    ∀ (n : Nat), n + 1 ≤ k0 → ∀ (sd sd' : Started) (s s' : Sent) (c c' : C) (st : LState),
+      Prover.go (steps (fun j => maskedLane mk ch L (j + 1 == k0) j) n sd) (s, c) = .ok ((sd', s'), c') →
+      sd'.rho = sd.rho ∧ ∃ st', Paired (steps (fun j => laneRound (some zl) p (j + 1 == k0)) n (sd.coins, sd.rho)) p
+        (s, K) st (sd'.coins, sd'.rho) (s', K) st'
+  | 0, _, sd, sd', s, s', c, c', st, h => by
+    obtain ⟨rfl, rfl, -⟩ := go_pure_ok' h
+    exact ⟨rfl, _, Paired.pure _ _ _⟩
+  | n + 1, hn, sd, sd', s, s', c, c', st, h => by
+    rw [steps_succ] at h
+    obtain ⟨⟨⟨sd₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+    clear h
+    obtain ⟨hr₁, st₁, hp₁⟩ := maskedLanes_paired mk zl L k0 K n (by omega) sd sd₁ s s₁ c c₁ st h₁
+    have hf : (n + 1 == k0) = false := by simp; omega
+    unfold maskedLane at k₁
+    obtain ⟨⟨⟨w, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+    simp only [hf, Bool.false_eq_true, ite_false] at k₂
+    obtain ⟨⟨⟨f, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+    obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₃
+    obtain ⟨st₂, hp₂⟩ := lane_paired ch (p := p) (some zl) false (Or.inr rfl) (maskMsg mk (n + 1)) false sd₁.front f
+      (sd₁.coins, sd₁.rho) K st₁ h₂ h₃
+    refine ⟨hr₁, st₂, ?_⟩
+    rw [steps_succ]
+    simp only [hf]
+    exact hp₁.bind hp₂
+
 end Masked
+
+section MaskedWhole
+
+open Verity.Flock.Argument.Prover (Masking maskedLane maskedStart maskedOpening recordOf Committed Started)
+open Verity.Flock.Argument.Verifier (opening openingInit laneRound lvl remaining extraLanes settle firstSample)
+
+variable {C : Type} (ch : Prover.Channel C)
+
+/-- **Masked Flock's opening accepts on what the honest prover sent**, wherever its final check accepts at the state its
+run reaches: `opening_mirror` from masked level 0's start, whose verifier reads the prover's hiding messages (`hzl`) in
+their shape (`hshape`). Its lane rounds' coins are the prover's record's. -/
+theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
+    (salts : Array (Array ByteArray)) (T : F128) (cm : Committed) (g basis : Array F128)
+    (basisAt : Array F256 → Nat → Array F256) {s s' : Sent} {c c' : C} {P : LigeritoProof} {msgs : Zk.Level0Msgs}
+    {rec₀ : Zk.L0Rec}
+    (h : Prover.go (maskedOpening mk ch sch ms salts T cm g basis) (s, c) = .ok (((P, msgs, rec₀), s'), c'))
+    (hzl : zl.msgs = msgs) (hshape : (zl.msgs.ybar.size == zl.tPad && decide (zl.rep < Zk.EXTRA_LANES / 2)) = true)
+    (hempty : Counted (openingInit T) s) (hk0 : 1 ≤ sch.k0)
+    (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
+    (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
+    (hM0 : ∀ coins, merkleCheck ms cm.cap (lvl sch 0).cap (lvl sch 0).d (positions (lvl sch 0) coins)
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).rows
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).siblings
+      (Prover.openings ms cm ((lvl sch 0).d - (lvl sch 0).cap) (Verifier.queryCount (lvl sch 0))
+        (positions (lvl sch 0) coins)).salts (2 ^ (lvl sch 0).lanes + Zk.EXTRA_LANES) = .ok ())
+    (hyr : P.finalProof.yr.size = 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) :
+    ∃ ta lanes levels stF, Mirrors ((openingPre (some zl) ms sch cm.cap P).run (openingInit T)) ta
+        ((lanes, levels), stF) s'.transcript ∧ lanes = (rec₀.challenges, rec₀.rho) ∧
+      ∀ rec, (settle sch T P basisAt lanes levels).run stF = pure (rec, stF) →
+        Mirrors (opening (some zl) ms sch T cm.cap P basisAt) s.transcript rec s'.transcript := by
+  unfold maskedOpening at h
+  obtain ⟨⟨⟨st0, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨⟨⟨P, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨he, rfl, rfl⟩ := go_pure_ok' k₂
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl, rfl⟩ := he
+  unfold maskedStart at h₁
+  obtain ⟨⟨⟨r, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' h₁
+  obtain ⟨⟨⟨sd, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  obtain ⟨sa, hhead, hsa, st₁, hfs⟩ := begin_paired ch (p := P) (some zl) mk.cover rfl sch T cm.cap g basis (#[], #[]) h₃
+  have hk : sch.k0 = sch.k0 - 1 + 1 := by omega
+  rw [steps_of_eq _ hk] at h₄
+  obtain ⟨⟨⟨sd₁, s₅⟩, c₅⟩, h₅, k₅⟩ := go_bind_ok' h₄
+  obtain ⟨hr₁, st₂, hp₁⟩ := maskedLanes_paired ch (p := P) mk zl _ sch.k0 (#[], #[]) (sch.k0 - 1) (by omega) _ _ _ _ _ _
+    st₁ h₅
+  have ht : (sch.k0 - 1 + 1 == sch.k0) = true := by simp; omega
+  unfold maskedLane at k₅
+  obtain ⟨⟨⟨w, s₆⟩, c₆⟩, h₆, k₆⟩ := go_bind_ok' k₅
+  simp only [ht, ite_true] at k₆
+  obtain ⟨hcoins, st₃, hp₂⟩ := blind_paired ch (p := P) mk zl _ (sd₁.coins, sd₁.rho) sd₁ sd (#[], #[]) st₂ h₆ k₆ hzl
+  rw [← hcoins] at hp₂
+  have hv : Paired (steps (fun j => laneRound (some zl) P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0))) P (s₃, #[], #[]) st₁
+      (sd.coins, sd.rho) (s₁, #[], #[]) st₃ := by
+    rw [steps_of_eq _ hk]
+    refine hp₁.bind ?_
+    simp only [ht]
+    exact hp₂
+  have hl := Paired.bind (g := fun _ => steps (fun j => laneRound (some zl) P (j + 1 == sch.k0)) sch.k0 (#[], (0, 0)))
+    hfs hv
+  obtain ⟨levels, stF, hm, hacc⟩ := opening_mirror ch (some zl) ms sch salts T cm basisAt _ hhead hl
+    (by rw [hsa]; exact hempty) h₂ (fun z e => by cases e; exact hshape) hL hr hr' hopens hM0 hyr
+  exact ⟨_, _, levels, stF, hm, rfl, hacc⟩
+
+end MaskedWhole
 
 end FlockArgument.Direct
