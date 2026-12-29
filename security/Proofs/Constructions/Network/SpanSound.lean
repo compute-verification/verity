@@ -5,9 +5,9 @@ import Proofs.Constructions.Network.Span
 # Network accounting: what the span check's phase certificates give
 
 `span_sound`: over the span and its tail, every bucket of both egress records was recorded complete (`Complete`).
-`span_bits` turns that into a bound on what left, for a device whose complete records hold everything that left (`Carries`).
+`span_bits` turns that into a bound on what left, for an attester whose complete records hold everything that left (`Carries`).
 `complete_weaker` compares the relation with the other two checks', `span_witness` is a span the check accepts, and
-`count_is_capacity` says what the count is without a device's word for what it sent.
+`count_is_capacity` says what the count is without an attester's word for what it sent.
 -/
 
 set_option autoImplicit false
@@ -28,29 +28,29 @@ def Complete {q : Params} (seen : List (Seen q)) (first last : ℕ) : Prop :=
 variable {p : NetworkVerifier.Span.Params} {c : NetworkVerifier.Span.Commitment} {e : NetworkVerifier.Span.Evidence} {W : ℕ}
 
 /-- The attester of the span's link over `W` execution phases: its responses' strand and its fails', under one log. -/
-structure SpanDevice (p : NetworkVerifier.Span.Params) (W : ℕ) where
-  out : Device (strand p W false)
-  fails : Device (strand p W true)
+structure SpanAttester (p : NetworkVerifier.Span.Params) (W : ℕ) where
+  out : Attester (strand p W false)
+  fails : Attester (strand p W true)
   log : out.log = fails.log
 
-/-- **Assumption**: `Device.Honest` on both strands, and it certifies only complete records (`trusted-device`). -/
-structure SpanDevice.Honest (D : SpanDevice p W) : Prop where
+/-- **Assumption**: `Attester.Honest` on both strands, and it certifies only complete records (`trusted-device`). -/
+structure SpanAttester.Honest (D : SpanAttester p W) : Prop where
   out : D.out.Honest
   fails : D.fails.Honest
   complete : ∀ x ∈ D.out.log, x.head.status = none
 
-/-- **Assumption**: no certificate the evidence shows is a forgery (`Device.Owns`). -/
-def SpanDevice.Unforged (D : SpanDevice p W) (e : NetworkVerifier.Span.Evidence) : Prop :=
+/-- **Assumption**: no certificate the evidence shows is a forgery (`Attester.Owns`). -/
+def SpanAttester.Unforged (D : SpanAttester p W) (e : NetworkVerifier.Span.Evidence) : Prop :=
   ∀ x ∈ e, ∀ k ∈ x.certificates, D.out.Owns k
 
 /-- The strings the span's phase certificates and the attester's log hash. -/
-def SpanDevice.Hashed (D : SpanDevice p W) (e : NetworkVerifier.Span.Evidence) (x : ByteArray) : Prop :=
+def SpanAttester.Hashed (D : SpanAttester p W) (e : NetworkVerifier.Span.Evidence) (x : ByteArray) : Prop :=
   (∃ y ∈ e, ∃ k ∈ y.certificates, messageInput k.keyId p.session k.link k.direction k.window k.digest = .ok x) ∨
     ∃ y ∈ D.out.log, ∃ dg, y.head.digest = .ok dg ∧
       messageInput y.keyId y.session y.link y.direction y.window (certificateDigest y.salt dg) = .ok x
 
 /-- One strand at one execution phase: its certificate says the attester saw it complete. -/
-theorem strand_complete {k : Bool} {D : Device (strand p W k)} {Q : ByteArray → Prop} (cf : CF Q) (honest : D.Honest)
+theorem strand_complete {k : Bool} {D : Attester (strand p W k)} {Q : ByteArray → Prop} (cf : CF Q) (honest : D.Honest)
     (complete : ∀ x ∈ D.log, x.head.status = none) {w : ℕ} (hw : w < W) {l : String}
     (name : (if k then failsLink p.link else p.link) = l) {x : Certificate} (cert : CertAt p l w x) (own : D.Owns x)
     (short : l.toUTF8.size < 2 ^ 16)
@@ -81,7 +81,7 @@ theorem strand_complete {k : Bool} {D : Device (strand p W k)} {Q : ByteArray �
 /-- **The span check is sound**: an accepted span's phases, its tail's included, were recorded complete on both strands, at an
 honest attester with unforged signatures; error 0, or a named collision. -/
 theorem span_sound {n : NetworkVerifier.Span.Count} {prof : NetworkVerifier.Span.Profile} (ok : spanCheck p c e = .accept n prof)
-    {D : SpanDevice p W} (inside : n.endPhase + n.tail < W) (honest : D.Honest) (unforged : D.Unforged e) (sized : Sized c) :
+    {D : SpanAttester p W} (inside : n.endPhase + n.tail < W) (honest : D.Honest) (unforged : D.Unforged e) (sized : Sized c) :
     (Complete D.out.seen n.startPhase (n.endPhase + n.tail) ∧ Complete D.fails.seen n.startPhase (n.endPhase + n.tail)) ∨
       Collides (D.Hashed e) (D.Hashed e) := by
   obtain ⟨held, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
@@ -117,7 +117,7 @@ def Carries {q : Params} (seen : List (Seen q)) (ℓ : Fin q.egress.size) (sent 
     sent t ≤ (NetTiming.rowFrames (seen[t].rows ℓ)).flatten.length
 
 /-- A row of an honest attester holds at most the grid's bits. -/
-theorem row_bits {q : Params} {D : Device q} (honest : D.Honest) {t : ℕ} (h : t < D.seen.length) (ℓ : Fin q.egress.size) :
+theorem row_bits {q : Params} {D : Attester q} (honest : D.Honest) {t : ℕ} (h : t < D.seen.length) (ℓ : Fin q.egress.size) :
     (NetTiming.rowFrames (D.seen[t].rows ℓ)).flatten.length ≤ q.grid.allocation * (8 * q.grid.frameBytes) := by
   rw [List.length_flatten]
   refine (List.sum_le_length_nsmul _ (8 * q.grid.frameBytes) ?_).trans ?_
@@ -130,7 +130,7 @@ theorem row_bits {q : Params} {D : Device q} (honest : D.Honest) {t : ℕ} (h : 
     exact Nat.mul_le_mul_right _ ((List.length_filterMap_le _ _).trans (by simp))
 
 /-- **The published count bounds the bits that left** over the span and its tail, on both strands. -/
-theorem span_bits {D : SpanDevice p W} (honest : D.Honest) {sent sentFails : ℕ → ℕ}
+theorem span_bits {D : SpanAttester p W} (honest : D.Honest) {sent sentFails : ℕ → ℕ}
     (cover : Complete D.out.seen (countOf p c).startPhase ((countOf p c).endPhase + (countOf p c).tail) ∧
       Complete D.fails.seen (countOf p c).startPhase ((countOf p c).endPhase + (countOf p c).tail))
     (carries : Carries D.out.seen ⟨0, Nat.one_pos⟩ sent ∧ Carries D.fails.seen ⟨0, Nat.one_pos⟩ sentFails)
@@ -158,10 +158,10 @@ not the empty opening, for it reads no row. -/
 theorem complete_weaker :
     (∀ {q : Params} {a : NetworkVerifier.Check.Evidence} {seen : List (Seen q)} {first last : ℕ}, last < q.windows →
       Relation q a seen → Complete seen first last) ∧
-    (∀ {r : NetworkVerifier.RowsAudit.Params} {D : RowsDevice r} {first last : ℕ}, last < r.windows →
+    (∀ {r : NetworkVerifier.RowsAudit.Params} {D : RowsAttester r} {first last : ℕ}, last < r.windows →
       RowsRelation r D → Complete D.seen first last) ∧
-    Complete Runs.noCellDevice.seen 0 0 ∧ ¬ RowsRelation (Runs.params .empty) Runs.noCellDevice ∧
-      ¬ Relation (wire (Runs.params .empty)) ⟨#[]⟩ Runs.noCellDevice.seen := by
+    Complete Runs.noCellAttester.seen 0 0 ∧ ¬ RowsRelation (Runs.params .empty) Runs.noCellAttester ∧
+      ¬ Relation (wire (Runs.params .empty)) ⟨#[]⟩ Runs.noCellAttester.seen := by
   have inside : ∀ {q : Params} {w last i : ℕ}, last < q.windows → w ≤ last → i < q.grid.buckets →
       w * q.grid.buckets + i < buckets q := fun {q w last i} h1 h2 hi => by
     calc w * q.grid.buckets + i < (w + 1) * q.grid.buckets := by rw [Nat.add_mul]; omega
@@ -174,8 +174,8 @@ theorem complete_weaker :
     exact ⟨h1, h2⟩
   · obtain rfl : w = 0 := by omega
     have hi : i < 2 := hi
-    exact ⟨by simpa [Runs.noCellDevice, wire, Runs.params, NetworkVerifier.RowsAudit.gridOf, Runs.sched] using hi,
-      fun κ => by simp [Runs.noCellDevice]⟩
+    exact ⟨by simpa [Runs.noCellAttester, wire, Runs.params, NetworkVerifier.RowsAudit.gridOf, Runs.sched] using hi,
+      fun κ => by simp [Runs.noCellAttester]⟩
   · obtain ⟨_, h, -⟩ := h 0 (show 0 < 2 by decide)
     have h := congrFun (h (out _)) ⟨0, show 0 < 1 by decide⟩
     have a : declaredRow (wire (Runs.params .empty)) ⟨#[]⟩ (out _) 0 ⟨0, show 0 < 1 by decide⟩ = none := by decide +kernel
@@ -206,12 +206,12 @@ theorem idleHeads : ∀ k : Bool, ∀ w : Fin 2, ((NetworkVerifier.recordHead (i
 
 /-- The grid of an idle strand's phase is the empty one. -/
 theorem idle_grid {key : ByteArray} {k : Bool} {log : List Entry} (ℓ : Fin (strand (spanParams key) 2 k).egress.size) {w : ℕ}
-    (hw : w < 2) : (⟨idle key k, log⟩ : Device (strand (spanParams key) 2 k)).grid ℓ w = faGrid := by
-  have row : ∀ t < 4, (⟨idle key k, log⟩ : Device (strand (spanParams key) 2 k)).row ℓ t = fun _ => none := fun t ht =>
-    Device.row_seen _ (x := ⟨fun _ _ => none, 0, fun _ => .complete⟩) (by
+    (hw : w < 2) : (⟨idle key k, log⟩ : Attester (strand (spanParams key) 2 k)).grid ℓ w = faGrid := by
+  have row : ∀ t < 4, (⟨idle key k, log⟩ : Attester (strand (spanParams key) 2 k)).row ℓ t = fun _ => none := fun t ht =>
+    Attester.row_seen _ (x := ⟨fun _ _ => none, 0, fun _ => .complete⟩) (by
       change (List.replicate 4 _)[t]? = _
       rw [List.getElem?_replicate, ite_eq_left ht]) ℓ
-  unfold Device.grid bytesGrid
+  unfold Attester.grid bytesGrid
   rw [show (strand (spanParams key) 2 k).grid.buckets = 2 from rfl]
   simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.map_toArray, List.map_cons, List.map_nil]
   rw [row _ (by omega), row _ (by omega)]
@@ -232,7 +232,7 @@ theorem headDigest_size {l : String} {d : Direction} {w : ℕ} {sd wiring dom ro
 open Runs in
 /-- **The span check accepts a span of an attester that meets `span_sound`'s premises**: an idle link, both marks in execution phase 0, and one execution phase of tail. -/
 theorem span_witness :
-    ∃ key c e, ∃ D : SpanDevice (spanParams key) 2, (∃ n prof, spanCheck (spanParams key) c e = .accept n prof ∧ n.endPhase + n.tail < 2) ∧
+    ∃ key c e, ∃ D : SpanAttester (spanParams key) 2, (∃ n prof, spanCheck (spanParams key) c e = .accept n prof ∧ n.endPhase + n.tail < 2) ∧
       Sized c ∧ D.Honest ∧ D.Unforged e ∧
       ∀ x ∈ [c.startMark, c.endMark], x.certificate.window = 0 ∧ x.salt = dig ∧ x.mark = dig := by
   have hI : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16 := rfl
@@ -281,7 +281,7 @@ theorem span_witness :
       ⟨rfl, rfl, (by decide : (5 : ℕ) = sched.allocation * 10 / 2), rfl, rfl, rfl, rfl, rfl, rfl⟩,
       dom w, h1 w, rfl, h2 w, h3 w⟩
   have mark : MarkHeld (spanParams K.publicKey) m := ⟨rfl, rfl, rfl, hσ⟩
-  have honest : ∀ k, (⟨idle K.publicKey k, log⟩ : Device (strand (spanParams K.publicKey) 2 k)).Honest := fun k =>
+  have honest : ∀ k, (⟨idle K.publicKey k, log⟩ : Attester (strand (spanParams K.publicKey) 2 k)).Honest := fun k =>
     { length := rfl
       padded := fun x hx ℓ s f hf => by rw [List.eq_of_mem_replicate hx] at hf; cases hf
       names := fun y hy => by
@@ -337,8 +337,8 @@ open MemoryAttester.Properties (MarkDevice SpanCount SentWithinCapacity MarksOnc
 
 namespace Runs
 
-/-- A device that made one mark, over `dig` in bucket 0, on the two runs' schedule, and sent `sent φ` bits in phase `φ`. -/
-def markDevice (key : ByteArray) (sent : ℕ → ℕ) : MarkDevice Unit where
+/-- An attester that made one mark, over `dig` in bucket 0, on the two runs' schedule, and sent `sent φ` bits in phase `φ`. -/
+def markAttester (key : ByteArray) (sent : ℕ → ℕ) : MarkDevice Unit where
   key := key
   session := ⟨Array.replicate 32 0⟩
   link := "warden"
@@ -351,7 +351,7 @@ def markDevice (key : ByteArray) (sent : ℕ → ℕ) : MarkDevice Unit where
   sentBits := sent
 
 /-- What `wipe_of_span` asks of the count's side but for the capacity: the parameters agree, no mark is forged, a message is
-marked once and the stamp is the device's code. -/
+marked once and the stamp is the attester's code. -/
 def Meets {κ : Type} (p : NetworkVerifier.Span.Params) (d : MarkDevice κ) (c : NetworkVerifier.Span.Commitment) : Prop :=
   Agrees p d (fun _ => dig) ∧ ¬ Forged p d (fun _ => dig) c ∧ MarksOnce d ∧
     NetTiming.DeviceIntact d.stamp (NetTiming.markPhase d.phaseBuckets)
@@ -360,17 +360,17 @@ end Runs
 
 open Runs in
 /-- **The published count is a capacity, not a measure of traffic, and `SentWithinCapacity` can't be dropped.** One accepted span,
-with an honest attester's certificates, stands beside three devices that meet the wipe theorem's other premises on the count:
+with an honest attester's certificates, stands beside three attesters that meet the wipe theorem's other premises on the count:
 within the capacity, one that sent nothing and one that sent the whole count; and one past it, that sent more. -/
 theorem count_is_capacity :
     ∃ key, ∃ c : {c // Sized c}, ∃ e n prof, spanCount (spanParams key) c e = .accept n prof ∧
-      (∃ D : SpanDevice (spanParams key) 2, D.Honest ∧ D.Unforged e) ∧
+      (∃ D : SpanAttester (spanParams key) 2, D.Honest ∧ D.Unforged e) ∧
       (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = 0) ∧
       (∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ SentWithinCapacity d ∧ n.sentBits d = n.egressBits ∧ 0 < n.egressBits) ∧
       ∃ d : MarkDevice Unit, Meets (spanParams key) d c.1 ∧ n.egressBits < n.sentBits d := by
   obtain ⟨key, c, e, D, ⟨n, prof, ok, -⟩, sized, honest, unforged, marks⟩ := span_witness
   obtain ⟨held, rfl⟩ := span_accepts_iff.mp ⟨prof, ok⟩
-  have sound : ∀ sent, Meets (spanParams key) (markDevice key sent) c := fun sent => by
+  have sound : ∀ sent, Meets (spanParams key) (markAttester key sent) c := fun sent => by
     refine ⟨⟨⟨rfl, rfl, rfl, rfl⟩, rfl, fun a ha => ?_⟩, ?_, fun a ha b hb _ => ?_, fun _ => rfl⟩
     · obtain rfl := List.mem_singleton.mp ha
       exact ⟨rfl, rfl⟩
@@ -387,11 +387,11 @@ theorem count_is_capacity :
       exact ⟨rfl, rfl⟩
   have hs := (marks _ List.mem_cons_self).1
   have he := (marks _ (.tail _ List.mem_cons_self)).1
-  refine ⟨key, ⟨c, sized⟩, e, _, prof, by unfold spanCount; rw [ok], ⟨D, honest, unforged⟩, ⟨markDevice key fun _ => 0, sound _,
-    fun _ => Nat.zero_le _, ?_⟩, ⟨markDevice key fun _ => capacityBits sched, sound _, fun _ => le_rfl, ?_, ?_⟩,
-    markDevice key fun _ => capacityBits sched + 1, sound _, ?_⟩
+  refine ⟨key, ⟨c, sized⟩, e, _, prof, by unfold spanCount; rw [ok], ⟨D, honest, unforged⟩, ⟨markAttester key fun _ => 0, sound _,
+    fun _ => Nat.zero_le _, ?_⟩, ⟨markAttester key fun _ => capacityBits sched, sound _, fun _ => le_rfl, ?_, ?_⟩,
+    markAttester key fun _ => capacityBits sched + 1, sound _, ?_⟩
   all_goals
-    simp only [SpanCount.sentBits, SpanCount.egressBits, markDevice, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_zero,
+    simp only [SpanCount.sentBits, SpanCount.egressBits, markAttester, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_zero,
       countOf, hs, he, spanParams]
     try decide
 

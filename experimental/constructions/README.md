@@ -103,6 +103,8 @@ all the random bits of a run; a reply, an opening where it opens a commitment; a
 wrong, since incorrect is said of proof blocks; a
 stage only for one of SPOT's sampling levels, and a phase for a piece of Flock; a set for membership, a sequence for order, a
 distribution for probabilities. Parameters stay out of a construction's name.
+`vocabulary.py`, which `check.sh` runs, holds the table of names and what may not stand for each, here and in the
+proofs about the constructions; a path in its `since` still waits for a port.
 
 ## Building and auditing
 
@@ -113,5 +115,5 @@ Add one `[[lean_lib]]` named `Name` to `lakefile.toml` (globs `constructions.Nam
 constructions/check.sh Name
 ~~~
 
-It refuses duplicates, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
+It refuses duplicates and second names, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.

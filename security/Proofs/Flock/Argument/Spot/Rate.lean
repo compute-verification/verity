@@ -1,3 +1,4 @@
+import Proofs.Constructions.Chance
 import Proofs.Flock.Argument.Spot.Sixteen
 import Proofs.Flock.Argument.Numbers
 
@@ -69,7 +70,8 @@ def TableRate [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
     hits runs (x.twofold dz table) = 0 ∧
     (¬harmful (fun b => decide (Constructions.Spot.bad table ref coins (Constructions.Spot.coreBlocks s assign) eval []
         (.inl b))) ∨
-      (hits runs accepted : ℝ) / runs.length ≤ (δ.numerator : ℝ) / δ.denominator + κ + (β : ℝ) / runs.length)
+      Claims.Pr (fun i : Fin runs.length => accepted runs[i]) ≤ (δ.numerator : ℝ) / δ.denominator + κ +
+        Claims.Pr fun i : Fin runs.length => Constructions.Spot.Strays table (x.value dz) ref coins [] runs[i])
 
 /-- A sum over a list of lists of at most one element each, every term `k`, is at most the length times `k`. -/
 theorem sum_le_length {α γ : Type} (l : List α) (sel : α → List γ) (k : ℕ) (short : ∀ x ∈ l, (sel x).length ≤ 1) :
@@ -143,6 +145,8 @@ theorem TableCount.rate [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
       have := this.trans (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right joint _) _) _)
       exact_mod_cast (by omega : hits runs accepted ≤ δ.allowance n + s.pairs.length * ⌊κ * c⌋₊ + β)
     linarith
+  rw [← Constructions.Chance.share_eq_pr, ← Constructions.Chance.share_eq_pr]
+  change (hits runs accepted : ℝ) / n ≤ (δ.numerator : ℝ) / δ.denominator + κ + (β : ℝ) / n
   rcases Nat.eq_zero_or_pos n with zero | pos
   · rw [zero, Nat.cast_zero, div_zero, div_zero]
     have : (0 : ℝ) ≤ (δ.numerator : ℝ) / δ.denominator := by positivity
@@ -154,7 +158,7 @@ theorem TableCount.rate [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
 /-! ## Sixteen blocks of two at `m = 25` -/
 
 open Classical in
-/-- **SPOT over plain Flock at sixteen registered blocks of two and `m = 25`**: with a parent incorrect, accepted runs
+/-- **SPOT over Flock at sixteen registered blocks of two and `m = 25`**: with a parent incorrect, accepted runs
 are at most `31/32 + knowledge25 κ b + β / runs` of the runs if `τ`'s finders find SHA-512 collisions below `κ`. -/
 theorem rate_registered_25 (C : Q → Child) (R : Child)
     {L : PortLayout (R.table.chain.circuit (2 * (R.table.population / 2)))}

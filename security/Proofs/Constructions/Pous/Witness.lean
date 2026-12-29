@@ -1,5 +1,6 @@
 import Proofs.Constructions.Pous.Sound
 import Proofs.Constructions.Pous.Complete
+import Proofs.Pouw.Prob
 
 /-!
 # PoUS: which hypotheses hold together with an accept
@@ -30,7 +31,6 @@ open Pous.Period.SecurityProofs (certifiedAudit certifiedPublic certifiedCommitm
   certifiedSalt certifiedPrivateKey PlayCollision playStrings certified_setup_accepts certified_run_accepts
   certified_not_break certified_of)
 open PousVerifier.Properties.SecurityProofs.Accepts (keyPrefix keysOk_or_collision pad128_size setupDigests KeysOk)
-open scoped ENNReal
 
 /-! ## An accept -/
 
@@ -181,15 +181,13 @@ the state bound `⌊ρ · 9 · 16,448⌋`, answers by lookup every challenge but
 indices miss that block with probability `(8/9)^8`. -/
 theorem list_drop_one :
     8 * 16448 ≤ 9 * 16448 * 18 / 19 ∧
-      pr (fun I : Fin 8 → Fin 9 => ∀ j, I j ≠ 8) = (8 ^ 8 : ℝ≥0∞) / 9 ^ 8 ∧ 38 * 9 ^ 8 < 100 * 8 ^ 8 := by
+      Claims.Pr (fun I : Fin 8 → Fin 9 => ∀ j, I j ≠ 8) = 8 ^ 8 / 9 ^ 8 ∧ 38 * 9 ^ 8 < 100 * 8 ^ 8 := by
   refine ⟨by norm_num, ?_, by norm_num⟩
   classical
-  have hfil : (Finset.univ.filter fun I : Fin 8 → Fin 9 => ∀ j, I j ≠ 8) =
-      Fintype.piFinset fun _ => Finset.univ.filter fun i : Fin 9 => i ≠ 8 := by
-    ext I
-    simp [Fintype.mem_piFinset]
-  have hcard : (Finset.univ.filter fun i : Fin 9 => i ≠ 8).card = 8 := by decide
-  rw [pr_def, hfil, Fintype.card_piFinset, hcard]
-  simp only [Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_fun, Nat.cast_pow, Nat.cast_ofNat]
+  have kept : (Finset.univ.filter fun i : Fin 9 => i ≠ 8).card = 8 := by decide
+  refine (_root_.Pouw.pr_eq_card _ (Fintype.piFinset fun _ => Finset.univ.filter fun i : Fin 9 => i ≠ 8)
+    (by simp [Fintype.mem_piFinset])).trans ?_
+  rw [Fintype.card_piFinset, kept]
+  simp
 
 end Verity.Constructions.Pous

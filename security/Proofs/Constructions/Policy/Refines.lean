@@ -119,7 +119,7 @@ theorem refines_iff (formed : Formed p c e) (fixed : l.FixedIn p) (decl : Declar
     accepts p c e = true ↔ _root_.Constructions.Policy.accepts (limits l) (decoded d) = true :=
   ⟨fun ok => refines ok fixed decl, fun h => complete formed fixed decl (check_iff_complies.1 h).2⟩
 
-/-- **An accepted execution of the deployed graph**, against any strategy, read a declaration whose case declares a
+/-- **An accepted execution of the deployed graph**, against any prover, read a declaration whose case declares a
 registered circuit, and the library's check accepts every circuit it declares. -/
 theorem play_refines (σ : Rounds.Execution.Strategy) {I : Rounds.Inputs} {B : Boundary} {alpha gamma : Lean.Json}
     (fixed : l.FixedIn ⟨alpha, gamma, #[], .null, ""⟩) {prover v : Rounds.Party} (hv : v ≠ prover)

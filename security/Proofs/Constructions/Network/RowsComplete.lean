@@ -67,7 +67,7 @@ def entryOf (p : NetworkVerifier.RowsAudit.Params) (r : Certified) : Entry :=
 
 /-- An attester that saw `seen` and `arrived` and signed the records `cert`. -/
 def attester (p : NetworkVerifier.RowsAudit.Params) (seen : List (Seen (wire p))) (arrived : ℕ → RawGrid)
-    (cert : ℕ → Fin 3 → Certified) : RowsDevice p where
+    (cert : ℕ → Fin 3 → Certified) : RowsAttester p where
   seen := seen
   log := (List.range p.windows).flatMap fun w => (List.finRange 3).map fun k => entryOf p (cert w k)
   arrived := arrived
@@ -116,10 +116,10 @@ theorem rows_complete {seen : List (Seen (wire p))} {arrived fa : ℕ → RawGri
       obtain rfl : w' = w := by have := h1.names.2.2.2.2; simp only [entryOf, this] at hw'; exact_mod_cast hw'
       exact .inr ⟨h1.names.2.2.1, rfl⟩
     | 2 => exact (fails_ne (h2.names.2.2.2.1.symm.trans hl)).elim
-  refine ⟨c, rows_accepts_iff.mpr ⟨D.ingress, _, _, ⟨by simp [c, published], ⟨by simp [RowsDevice.ingress], fun w hw => ?_⟩,
+  refine ⟨c, rows_accepts_iff.mpr ⟨D.ingress, _, _, ⟨by simp [c, published], ⟨by simp [RowsAttester.ingress], fun w hw => ?_⟩,
     ⟨by simp, fun w hw => ?_⟩, ⟨by simp, fun w hw => ?_⟩⟩, sm, audit⟩, ⟨⟨length, padded, ?_, ?_⟩, ?_⟩, ?_⟩
   · obtain ⟨h1, h2⟩ := published_get (raw := _) (cert := cert) hw 0
-    simp only [RowsDevice.ingress, Array.getElem_map, Array.getElem_range]
+    simp only [RowsAttester.ingress, Array.getElem_map, Array.getElem_range]
     exact (show c.records[6 * w]? = _ from h1) ▸ (show c.records[6 * w + 1]? = _ from h2) ▸
       Signed.bound (role := ("requests", p.link, .ingress)) (signed w hw).1
   · obtain ⟨h1, h2⟩ := published_get (raw := _) (cert := cert) hw 1
@@ -288,7 +288,7 @@ end Runs
 open Runs
 
 /-- **Two accepted honest runs under one key and schedule**, with different response bytes. -/
-theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsDevice (params key),
+theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsAttester (params key),
     (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ D.Unforged (certifiedOf c) ∧
       D.seen = seenOf key b.toUInt8 := by
   have hI : (⟨Array.replicate 16 0⟩ : ByteArray).size = 16 := rfl
@@ -302,7 +302,7 @@ theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsDevice (params key)
   obtain ⟨r2, s2⟩ := signed_exists (p := params k.publicKey) (q := 2) hk (by decide) rfl rfl rfl (by decide : 0 < 2 ^ 64) h2 dig
   have grid : (attester (params k.publicKey) (seenOf k.publicKey b.toUInt8) (fun _ => inGrid) fun _ => ![r0, r1, r2]).grid
       (out _) 0 = egGrid b.toUInt8 := by
-    unfold Device.grid egGrid bytesGrid
+    unfold Attester.grid egGrid bytesGrid
     refine Array.map_congr_left fun i hi => ?_
     have hi : i < (wire (params k.publicKey)).grid.buckets := by simpa using hi
     have hi : i < 2 := hi
@@ -312,7 +312,7 @@ theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsDevice (params key)
           some ⟨fun _ _ => some (bitsOfBytes ((cell b.toUInt8 (0 * 2 + i)).encode 10)), 0, fun _ => .complete⟩ := by
         rw [seenOf, List.getElem?_map, List.getElem?_range (by omega)]; rfl
       exact (attester (params k.publicKey) (seenOf k.publicKey b.toUInt8) (fun _ => inGrid)
-        fun _ => ![r0, r1, r2]).toDevice.row_seen this _
+        fun _ => ![r0, r1, r2]).toAttester.row_seen this _
     exact congrArg (fun r => (List.ofFn r).toArray.map (·.map NetworkVerifier.Check.bytesOfBits)) this
   obtain ⟨sm, hsm⟩ : ∃ sm, NetworkAttester.Rows.audit (rowsParams sched) #[⟨none, inGrid⟩] #[⟨none, egGrid b.toUInt8⟩]
       #[⟨none, faGrid⟩] = .ok sm := by
@@ -334,14 +334,14 @@ theorem two_runs : ∃ key, ∀ b : Bool, ∃ c, ∃ D : RowsDevice (params key)
     obtain rfl : w = 0 := Nat.lt_one_iff.mp hw
     rw [grid]
     exact ⟨s0, s1, s2⟩
-  · simp only [RowsDevice.ingress]
+  · simp only [RowsAttester.ingress]
     rw [show (Array.range (params k.publicKey).windows) = #[0] from rfl]
     simp only [List.map_toArray, List.map_cons, List.map_nil]
     rw [grid]
     exact hsm
 
 /-- **No opening named beforehand gives `Relation` on every accept.** -/
-theorem rows_not_relation : ∃ key, ∀ a, ∃ c, ∃ D : RowsDevice (params key),
+theorem rows_not_relation : ∃ key, ∀ a, ∃ c, ∃ D : RowsAttester (params key),
     (∃ pub prof, rowsCheck (params key) c () = .accept pub prof) ∧ D.Honest ∧ D.Unforged (certifiedOf c) ∧
       ¬ Relation (wire (params key)) a D.seen := by
   obtain ⟨key, runs⟩ := two_runs
@@ -373,7 +373,7 @@ theorem noCell_eq : noCell.toEvidence = ⟨#[noCellLink]⟩ := by
     NetworkVerifier.Records.ByteFrame.toLogical, noCell, noCellLink, h]
 
 /-- The declared traffic of `noCell`, as an attester with an empty log saw it. -/
-def noCellDevice : RowsDevice (params .empty) where
+def noCellAttester : RowsAttester (params .empty) where
   seen := (List.range 2).map fun t => ⟨fun ℓ => declaredRow _ ⟨#[noCellLink]⟩ ℓ t, 0, fun _ => .complete⟩
   log := []
   arrived := fun _ => inGrid
@@ -400,7 +400,7 @@ theorem noCell_fits : EvidenceFits (wire (params .empty)) ⟨#[noCellLink]⟩ :=
     exact List.length_replicate
 
 /-- That unit's traffic is no lane schedule's: its frame is no cell. -/
-theorem noCell_unscheduled : ¬ RowsRelation (params .empty) noCellDevice := by
+theorem noCell_unscheduled : ¬ RowsRelation (params .empty) noCellAttester := by
   rintro ⟨s, data, -, hrow, -⟩
   obtain ⟨-, hl, hr, -⟩ := hrow 0 (show 0 < 2 by decide)
   have h := congrFun (hr (out _)) ⟨0, show 0 < 1 by decide⟩
@@ -418,13 +418,13 @@ theorem noCell_unscheduled : ¬ RowsRelation (params .empty) noCellDevice := by
 
 /-- **`Relation` does not give `RowsRelation`**: the records check accepts a unit whose frame is no cell. Its record is raw. -/
 theorem relation_not_rows {eg ig : ByteArray} (digests : ParamsDigests (wire (params .empty)) eg ig) :
-    (∃ pub prof, recordsCheck (wire (params .empty)) noCellRecords noCell = .accept pub prof) ∧ noCellDevice.Honest ∧
-      noCellDevice.Unforged (certifiedOf noCellRecords) ∧ Relation (wire (params .empty)) noCell.toEvidence noCellDevice.seen ∧
-      ¬ RowsRelation (params .empty) noCellDevice := by
+    (∃ pub prof, recordsCheck (wire (params .empty)) noCellRecords noCell = .accept pub prof) ∧ noCellAttester.Honest ∧
+      noCellAttester.Unforged (certifiedOf noCellRecords) ∧ Relation (wire (params .empty)) noCell.toEvidence noCellAttester.seen ∧
+      ¬ RowsRelation (params .empty) noCellAttester := by
   rw [noCell_eq]
-  have rel : Relation (wire (params .empty)) ⟨#[noCellLink]⟩ noCellDevice.seen := fun t ht => by
+  have rel : Relation (wire (params .empty)) ⟨#[noCellLink]⟩ noCellAttester.seen := fun t ht => by
     have ht : t < 2 := ht
-    exact ⟨by simpa [noCellDevice] using ht, by simp [noCellDevice], by simp [noCellDevice]⟩
+    exact ⟨by simpa [noCellAttester] using ht, by simp [noCellAttester], by simp [noCellAttester]⟩
   refine ⟨records_accepts_iff.mpr ⟨noCell_eq ▸ noCell_fits, eg, ig, digests, fun l link hm w hw => ?_, fun l hl w hw => ?_⟩,
     ⟨⟨rfl, fun x hx ℓ s f hf => ?_, fun _ h => (nomatch h), fun _ h => (nomatch h)⟩, fun _ h => (nomatch h)⟩,
     fun r hr => ?_, rel, ?_⟩
