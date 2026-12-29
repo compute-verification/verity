@@ -75,27 +75,27 @@ theorem params_registered {j : Lean.Json} {q : NetworkVerifier.Span.Params} {r :
       Flock.J.get j "site" "the object" = .ok sj ∧ NetworkVerifier.Registered.siteOf sj = .ok S ∧
         NetworkVerifier.Registered.registered S head q.link key = .ok r := by
   unfold NetworkVerifier.Span.paramsOf at h
-  obtain ⟨site, -, h⟩ := bind_iff.1 h
-  obtain ⟨l, -, h⟩ := bind_iff.1 h
+  obtain ⟨site, -, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨l, -, h⟩ := bind_eq_ok_iff.1 h
   replace h := guard_ok h
-  iterate 7 obtain ⟨_, -, h⟩ := bind_iff.1 h
-  obtain ⟨key, -, h⟩ := bind_iff.1 h
-  obtain ⟨_, -, h⟩ := bind_iff.1 h
+  iterate 7 obtain ⟨_, -, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨key, -, h⟩ := bind_eq_ok_iff.1 h
+  obtain ⟨_, -, h⟩ := bind_eq_ok_iff.1 h
   replace h := guard_ok h
-  iterate 2 obtain ⟨_, -, h⟩ := bind_iff.1 h
+  iterate 2 obtain ⟨_, -, h⟩ := bind_eq_ok_iff.1 h
   replace h := guard_ok h
-  iterate 2 obtain ⟨_, -, h⟩ := bind_iff.1 h
+  iterate 2 obtain ⟨_, -, h⟩ := bind_eq_ok_iff.1 h
   cases site with
   | false =>
-    obtain ⟨_, h₀, h⟩ := bind_iff.1 h
-    obtain ⟨_, -, h⟩ := bind_iff.1 h
+    obtain ⟨_, h₀, h⟩ := bind_eq_ok_iff.1 h
+    obtain ⟨_, -, h⟩ := bind_eq_ok_iff.1 h
     cases h₀; cases h; cases hr
   | true =>
-    obtain ⟨head, -, h⟩ := bind_iff.1 h
-    obtain ⟨sj, hj, h⟩ := bind_iff.1 h
-    obtain ⟨S, hS, h⟩ := bind_iff.1 h
-    obtain ⟨o, ho, h⟩ := bind_iff.1 h
-    obtain ⟨_, -, h⟩ := bind_iff.1 h
+    obtain ⟨head, -, h⟩ := bind_eq_ok_iff.1 h
+    obtain ⟨sj, hj, h⟩ := bind_eq_ok_iff.1 h
+    obtain ⟨S, hS, h⟩ := bind_eq_ok_iff.1 h
+    obtain ⟨o, ho, h⟩ := bind_eq_ok_iff.1 h
+    obtain ⟨_, -, h⟩ := bind_eq_ok_iff.1 h
     cases h
     cases e : NetworkVerifier.Registered.registered S head l key with
     | error _ => rw [e] at ho; cases ho
@@ -109,14 +109,14 @@ theorem params_registered {j : Lean.Json} {q : NetworkVerifier.Span.Params} {r :
 theorem spanParams_one {j : Lean.Json} {q : NetworkVerifier.Span.Params} (h : Onsite.spanParams j = .ok q) :
     NetworkVerifier.Span.paramsOf j = .ok q ∧ ∃ S r, q.registered = some r ∧ OneLink S r.host q.link := by
   unfold Onsite.spanParams at h
-  obtain ⟨p, hp, h⟩ := bind_iff.1 h
+  obtain ⟨p, hp, h⟩ := bind_eq_ok_iff.1 h
   cases hr : p.registered with
   | none => simp [hr, throw, throwThe, MonadExceptOf.throw] at h
   | some r =>
     simp only [hr] at h
-    obtain ⟨sj, hj, h⟩ := bind_iff.1 h
-    obtain ⟨S, hS, h⟩ := bind_iff.1 h
-    obtain ⟨l, hl, h⟩ := bind_iff.1 h
+    obtain ⟨sj, hj, h⟩ := bind_eq_ok_iff.1 h
+    obtain ⟨S, hS, h⟩ := bind_eq_ok_iff.1 h
+    obtain ⟨l, hl, h⟩ := bind_eq_ok_iff.1 h
     cases h
     have one := wipeLink_one hl
     have own : ∃ k ∈ S.links, k.id = q.link ∧ (k.ends.1 = r.host ∨ k.ends.2 = r.host) ∧ ¬ S.Joins k .challenger .host := by
@@ -250,7 +250,7 @@ theorem cases_tied {ev : List Case} (held : ∀ t ∈ Onsite.countedTies, _root_
   obtain ⟨s, i, checked, signed, given, -, rfl, rfl⟩ := counted_accepts_iff.1 okw
   obtain ⟨s', hs', ⟨-, -, -, m, hm, -⟩, -⟩ := SecurityProofs.Wipe.accepted_of checked
   obtain rfl : s = s' := Option.some.inj (signed.symm.trans hs')
-  obtain ⟨j, hj, hq⟩ := bind_iff.1 hq
+  obtain ⟨j, hj, hq⟩ := bind_eq_ok_iff.1 hq
   obtain ⟨hq', S, r, registered, one⟩ := spanParams_one hq
   obtain ⟨last, -, hlast⟩ := endMessage_ok hm
   have nw := wipe_names hcw hew signed given hlast
