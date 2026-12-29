@@ -7,7 +7,7 @@ import evidence.Reference.Flock.Session
 # The statements of the masked chain
 
 What masked Flock is proved to satisfy at Core's run, each as a `Prop`: the deployed masked table of masked setup, the
-decision as `Zk.verify`, the plan's agreement with the game, and the two headlines. They differ from Flock's in `Ops`
+decision as `Zk.verify`, the plan's agreement with the game, and soundness and knowledge soundness at the numbered run. They differ from Flock's in `Ops`
 alone.
 -/
 
@@ -51,7 +51,7 @@ def PlanAgreesZ (s : Setting) (Tz : TabZK 𝔽 s.spec.mPts) : Prop :=
   ∀ (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2),
     Nonempty (Shape (Coding.Std (recordWire s.spec.mPts).coins) s.schedule.plan (repZCAt execArith hs512 Tz pts r))
 
-/-- Soundness of masked Flock at Core's run: on a statement no witness satisfies, any prover is accepted with
+/-- Soundness of masked Flock at the numbered run: on a statement no witness satisfies, any prover is accepted with
 probability at most the masked knowledge error at `K` reruns, for every `K ≥ 1`, over the live coins. -/
 def SoundOfMaskedSetting : Prop :=
   ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
@@ -67,9 +67,7 @@ def SoundOfMaskedSetting : Prop :=
                 Claims.Pr (fun ω : Live s => Accepted s (runAtWith Verity.Flock.Masked.ops s first prover ω)) ≤
                   knowledgeError execArith hs512 y.table K (strategy prover first)
 
-open Classical in
-/-- Knowledge soundness of masked Flock at Core's run, one extractor for every first message: a probability over the
-live coins and the reruns', at most the masked knowledge error. -/
+/-- Knowledge soundness of masked Flock at the numbered run, with the masked knowledge error. -/
 def KnowledgeSoundOfMaskedSetting : Prop :=
   ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting},
     Verity.Flock.Masked.setting p sample bound = .ok s → PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 →
@@ -80,15 +78,7 @@ def KnowledgeSoundOfMaskedSetting : Prop :=
         ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
           ∃ strategy : Rounds.Reply Ask → Message → Strategy (maskedTable execArith hs512 y.table),
           ∀ reruns : ℕ, 1 ≤ reruns →
-            Security.KnowledgeSound (Statement := Message) (Prover := Message → Rounds.Reply Ask)
-              (Seed := Message → Fin reruns → Live s) (fun _ wit => (tb.statement l).Holds Op.eval wit) id
-              (fun Pv (c : Message → Live s) first => runAtWith Verity.Flock.Masked.ops s first (Pv first) (c first))
-              (fun _ run => Accepted s run)
-              (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-              (fun Pv first ev => ∀ (c₀ : Message → Live s) (s₀ : Message → Fin reruns → Live s),
-                Claims.Pr (fun r : Live s × (Fin reruns → Live s) =>
-                    ev (@Function.update _ _ (Classical.decEq _) c₀ first r.1,
-                      @Function.update _ _ (Classical.decEq _) s₀ first r.2)) ≤
-                  knowledgeError execArith hs512 y.table reruns (strategy (Pv first) first))
+            RerunKnowledge (runAtWith Verity.Flock.Masked.ops s) (Accepted s) ((tb.statement l).Holds Op.eval) reruns
+              fun Pv first => knowledgeError execArith hs512 y.table reruns (strategy (Pv first) first)
 
 end FlockArgument.Masked.Plan

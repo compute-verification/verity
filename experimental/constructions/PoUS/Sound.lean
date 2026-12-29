@@ -12,27 +12,6 @@ open Common Verity Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
 
-/-- Each message of a chain's run is its turn's: the prover's reply to all it was delivered, or the
-    action's on the messages before. ONE execution, any prover, any inputs. -/
-theorem message_at (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message) {as : List (∀ n, Action I n)}
-    {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Action I n)
-    (at_ : as[t]? = some a) : ∃ g : Log, g.length = t ∧
-      ms[t]? = if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
-        else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t) := by
-  obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
-  have get := said_at σ p input d as lt
-  have before := said_take σ p input d as t
-  have len := length_turns σ p input d (as.take t) []
-  rw [List.length_nil,Nat.zero_add,List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at len
-  generalize (as.take t).foldl (turn σ p input d) [] = g at get before len
-  have args : (some d :: said g).mapM id = some (d :: ms.take t) := by
-    rw [← before,all,← List.map_take]; exact mapM_map_some (d :: ms.take t)
-  rw [all,List.getElem?_map,reply,StateT.run,record_fst,args,len] at get
-  refine ⟨g,len,?_⟩
-  cases m : ms[t]? with
-  | none => rw [m] at get; cases get
-  | some x => rw [m] at get; exact Option.some.inj get
-
 /-! The run of the protocol. -/
 
 theorem triple_at {α : Type 1} (x y z : α) : ∀ (k j : Nat), j < k →
@@ -72,7 +51,7 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
         ∃ seen r, σ (seen ++ [d :: ms.take (3+3*j)]) = some r ∧ dec S.width r = [ps[j].reply] := by
   obtain ⟨ms,all,chk⟩ := chain_accepted (v := "verifier") (by decide)
     (turns S "prover" "attester" "verifier") (fun xs => allTimely S (xs.map (dec S.width))) ok
-  have each := message_at σ "prover" input d all
+  have each := message_at all
   have len := length_said_turns σ "prover" input d (turns S "prover" "attester" "verifier")
   rw [all,List.length_map] at len
   have tlen : (turns S "prover" "attester" "verifier").length = 2 + 3 * S.probes := by

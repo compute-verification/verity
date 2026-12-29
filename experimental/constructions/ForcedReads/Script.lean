@@ -100,12 +100,12 @@ theorem length_script (d blk sd : Nat → Nat) : ∀ (es : List Event) (st : Key
 /-- The passes' script follows in the run of a prover that sends `passAnswer`, under the coins
     `passCoins`, when the wire carries every word. -/
 theorem follows_passes {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
-    (wc : ∀ j, Wire W.commitment [c j]) (wk : ∀ j k, Wire W.key [κ j k]) :
+    (wc : ∀ j, InWidth W.commitment [c j]) (wk : ∀ j k, InWidth W.key [κ j k]) :
     ∀ (ps : List (List Event × Words)) (ks : List (Nat × Nat)) (pre : List (List Nat)) (k : Nat),
       (∀ x, f (pre ++ x) = passAnswer c ps ks.length x) →
       (∀ i w, (passCoins κ ps ks)[i]? = some w → ω (k+i) = w) →
-      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → Wire W.index [p.2.blk r]) ∧ (∀ r, r < R → Wire W.seed [p.2.sd r]) ∧
-        (∀ r, Wire W.digest [p.2.d r]) ∧ Wire W.coin [p.2.coin] ∧ Wire W.opening (p.2.reveal p.2.coin)) →
+      (∀ p ∈ ps, p.1.count .read ≤ R ∧ (∀ r, r < R → InWidth W.index [p.2.blk r]) ∧ (∀ r, r < R → InWidth W.seed [p.2.sd r]) ∧
+        (∀ r, InWidth W.digest [p.2.d r]) ∧ InWidth W.coin [p.2.coin] ∧ InWidth W.opening (p.2.reveal p.2.coin)) →
       Follows f ω pre k (ps.flatMap fun p => wturns W p.1) (passScript c κ ps ks)
   | [], _, _, _, _, _, _ => trivial
   | (es,w) :: ps, ks, pre, k, next, coins, fit => by

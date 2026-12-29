@@ -5,7 +5,7 @@ import Proofs.Flock.Claims.ZK.Rewind
 /-!
 # Soundness and knowledge soundness of masked Flock at Core's run
 
-`knowledge_sound_of_masked_setting` and `sound_of_masked_setting`, probabilities over the live coins. Soundness is the
+`knowledge_sound_of_masked_setting_numbered` and `sound_of_masked_setting_numbered`, probabilities over the live coins. Soundness is the
 knowledge bound at a statement no witness satisfies, so it has the same error at every number of reruns.
 -/
 
@@ -65,7 +65,7 @@ theorem masked_knowledge_sound_at {mPts : ℕ} (Tz : TabZK FlockLevel3.GF128 mPt
 
 open Classical in
 /-- Knowledge soundness of masked Flock at Core's run. -/
-theorem knowledge_sound_of_masked_setting : Plan.KnowledgeSoundOfMaskedSetting := by
+theorem knowledge_sound_of_masked_setting_numbered : Plan.KnowledgeSoundOfMaskedSetting := by
   intro n p sample bound s h hT hc hgood
   obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
@@ -81,7 +81,7 @@ theorem knowledge_sound_of_masked_setting : Plan.KnowledgeSoundOfMaskedSetting :
     fun first => masked_knowledge_sound_at y.table _ f hf first (sim first) reruns hK
 
 /-- Soundness of masked Flock at Core's run. -/
-theorem sound_of_masked_setting : Plan.SoundOfMaskedSetting := by
+theorem sound_of_masked_setting_numbered : Plan.SoundOfMaskedSetting := by
   intro n p sample bound s h hT hc hgood
   obtain ⟨t, -, hsu, -⟩ := settingWith_ok Verity.Flock.Masked.ops h
   obtain ⟨-, -, y, hy, hM, hM1, hS⟩ := maskedTable_of_setup (n := n) hT hc hsu
