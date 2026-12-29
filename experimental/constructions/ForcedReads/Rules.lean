@@ -34,20 +34,10 @@ theorem same_prefix {n q r D R Z : Nat} {Call : Type} (pos : Fin R → Nat) (slo
   | succ t ih =>
     intro g
     by_cases lt : g.sent.length < p
-    · have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells' (hashAt pos slot (M',v) z H0) Dec' g := by
-        cases hk : ask g with
-        | inl x => simp [step,hk,calls g x lt hk,decodes g x lt]
-        | inr y =>
-          cases y with
-          | inr w => simp [step,hk]
-          | inl c =>
-            have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M',v) z H0 g.sent c := by
-              obtain ⟨c1,c2⟩ := c
-              unfold hashAt
-              cases hr : resolve pos z g.sent c1 with
-              | none => rfl
-              | some i => simp [named i _ (by have := (resolve_some hr).1; omega)]
-            simp [step,hk,this]
+    · have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells' (hashAt pos slot (M',v) z H0) Dec' g :=
+        step_congr rfl (fun x hk => ⟨decodes g x lt,fun _ => calls g x lt hk⟩) fun c _ => hashAt_congr fun i hr => by
+          have := (resolve_some hr).1
+          simp [named i _ (by omega)]
       rw [play,play,same]
       exact ih _
     · obtain ⟨_,_,s,_,eq,_⟩ := grows ask tells (hashAt pos slot (M,v) z H0) Dec (t+1) g

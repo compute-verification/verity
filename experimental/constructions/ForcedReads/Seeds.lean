@@ -53,11 +53,6 @@ theorem resolve_congr (pos : Fin R → Nat) (u w : Fin R → Fin Z) (i : Fin R) 
   · subst ji; simp [not]
   · rw [off j ji]
 
-private theorem step_congr (ask ask' : Had r R Z q D → Step Call Z q) (tells : Call → Fin r)
-    (H H' : List Nat → Fin Z × Fin q → Hashed R Z q × Fin D) (Dec : List Nat → Call → Option ((Nat × Fin q) × Nat)) (g : Had r R Z q D)
-    (a : ask g = ask' g) (h : H g.sent = H' g.sent) : step ask tells H Dec g = step ask' tells H' Dec g := by
-  unfold step; rw [a,h]
-
 /-- Until read i is named the device takes the same steps whatever read i's seed is; afterwards no
     call at that seed is at a seed of no named read. So a call counted as early for read i under the
     seeds w is one the device makes under the seeds u, which differ from w at i alone. -/
@@ -75,11 +70,8 @@ private theorem early_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n
     intro gu gw rel m
     rw [play] at m ⊢
     by_cases named : pos i < gw.sent.length
-    · have keeps : pos i < (step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gw).sent.length := by
-        obtain ⟨_,_,s,_,eq,_⟩ := grows (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec 1 gw
-        rw [show step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gw =
-          play (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec 1 gw from rfl,eq]
-        simp; omega
+    · have keeps := Nat.lt_of_lt_of_le named (step_sent (fun g => ask g (seen pos w g.sent.length)) tells
+        (hashAt pos slot x w H0) Dec gw).length_le
       rcases ih _ _ (.inr keeps) m with m | m
       · refine .inl ?_
         unfold step at m
@@ -102,10 +94,9 @@ private theorem early_same (pos : Fin R → Nat) (slot : Fin R → Nat → Fin n
     · have same : gu = gw := rel.resolve_right named
       subst same
       have step_ : step (fun g => ask g (seen pos u g.sent.length)) tells (hashAt pos slot x u H0) Dec gu =
-          step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gu := by
-        refine step_congr _ _ tells _ _ Dec gu (by simp only [seen_congr pos u w i off named]) ?_
-        funext c'
-        simp only [hashAt,resolve_congr pos u w i off named]
+          step (fun g => ask g (seen pos w g.sent.length)) tells (hashAt pos slot x w H0) Dec gu :=
+        step_congr (by simp only [seen_congr pos u w i off named]) (fun _ _ => ⟨rfl,fun _ => rfl⟩) fun c' _ => by
+          simp only [hashAt,resolve_congr pos u w i off named]
       rw [step_]
       rcases ih _ _ (.inl rfl) m with m | m
       · obtain ⟨_,h,_,_,eq,_⟩ := grows (fun g => ask g (seen pos u g.sent.length)) tells (hashAt pos slot x u H0) Dec t
