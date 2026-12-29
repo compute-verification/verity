@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.LincheckPhase
+import Proofs.Constructions.FlockTyped.ZerocheckPhase
 import Batteries.Data.Fin.Fold
 
 /-! The zerocheck's other coins for any prover, each counted for messages fixed before it: the outer coins, at which a
@@ -85,27 +86,55 @@ theorem hits_eqTable (elements : List F) (nodup : elements.Nodup) (n : ℕ) (d :
     · exact ⟨j, low, .inl rfl⟩
     · exact ⟨j - 2 ^ n, by rw [pow_succ] at h; omega, .inr (by omega)⟩
 
+omit [Field F] in
+/-- **Coordinates of a draw.** An event that reads only the k coordinates of the draw from a on holds on as many of
+the draws of n coins as it does of the draws of k, times |elements|^(n−k) for the coordinates it does not read. -/
+theorem hits_block (elements : List F) : ∀ (n a k : ℕ) (h : a + k ≤ n) (P : (Fin k → F) → Prop),
+    hits (draws elements n) (fun r => P fun j => r ⟨a + j.val, by omega⟩) ≤
+      hits (draws elements k) P * elements.length ^ (n - k)
+  | 0, a, k, h, P => by
+    obtain ⟨rfl, rfl⟩ : a = 0 ∧ k = 0 := by omega
+    exact Nat.le_of_eq (by rw [Nat.pow_zero, Nat.mul_one]; congr 1; funext r; exact congrArg P (funext fun j => j.elim0))
+  | n + 1, a + 1, k, h, P => by
+    have shift : ∀ (e : F) (t : Fin n → F), (fun j : Fin k => (Fin.cons e t : Fin (n + 1) → F) ⟨a + 1 + j.val, by omega⟩) =
+        fun j => t ⟨a + j.val, by omega⟩ := fun e t => funext fun j => by
+      rw [show (⟨a + 1 + j.val, _⟩ : Fin (n + 1)) = Fin.succ ⟨a + j.val, by omega⟩ from Fin.ext (by simp; omega),
+        Fin.cons_succ]
+    rw [draws, hits.flatMap]
+    refine Nat.le_trans (sum_le (g := fun _ => hits (draws elements k) P * elements.length ^ (n - k)) _
+      fun e _ => ?_) (Nat.le_of_eq ?_)
+    swap
+    · rw [Verity.sum_const, show n + 1 - k = n - k + 1 by omega, pow_succ]; ring
+    rw [hits_map']
+    simp only [shift]
+    exact hits_block elements n a k (by omega) P
+  | n + 1, 0, 0, h, P => by
+    have one : ∀ r : Fin (n + 1) → F, (fun j : Fin 0 => r ⟨0 + j.val, by omega⟩) = Fin.elim0 := fun r =>
+      funext fun j => j.elim0
+    simp only [one]
+    by_cases p : P Fin.elim0
+    · rw [hits.all _ fun _ _ => p, length_draws]; simp [draws, hits, p]
+    · rw [hits.zero _ fun _ _ => p]; exact Nat.zero_le _
+  | n + 1, 0, k + 1, h, P => by
+    have head : ∀ (e : F) (t : Fin n → F), (fun j : Fin (k + 1) => (Fin.cons e t : Fin (n + 1) → F) ⟨0 + j.val, by omega⟩) =
+        Fin.cons e fun j : Fin k => t ⟨0 + j.val, by omega⟩ := fun e t => funext fun j => by
+      cases j using Fin.cases with
+      | zero => rfl
+      | succ j =>
+        rw [Fin.cons_succ, show (⟨0 + (j.succ : Fin (k + 1)).val, _⟩ : Fin (n + 1)) = Fin.succ ⟨0 + j.val, by omega⟩ from
+          Fin.ext (by simp), Fin.cons_succ]
+    rw [draws, hits.flatMap, draws, hits.flatMap, ← List.sum_map_mul_right]
+    refine sum_le _ fun e _ => ?_
+    rw [hits_map', hits_map']
+    simp only [head, show n + 1 - (k + 1) = n - k by omega]
+    exact hits_block elements n 0 k (by omega) fun s => P (Fin.cons e s)
+
 /-! ## The outer point -/
 
 omit [Field F] in
 /-- The fixed coordinates' 128 equality weights, the first coordinate the top bit, are independent over GF(2). -/
 def PinnedIndependent [Add F] [Mul F] [Zero F] [OfNat F 1] (pinned : Fin 7 → F) : Prop :=
   ∀ c : Fin 128 → Bool, (∑ b : Fin 128, (if c b then (1 : F) else 0) * eqTable 7 pinned b.val) = 0 → ∀ b, c b = false
-
-theorem eqTable_eqAt : ∀ (n : ℕ) (x : Fin n → F) (j : ℕ), j < 2 ^ n → eqTable n x j = eqAt (fun i => x i.rev) j
-  | 0, x, j, _ => by simp [eqTable, eqAt]
-  | n + 1, x, j, h => by
-    have rest : (fun i : Fin n => (fun i : Fin (n + 1) => x i.rev) i.castSucc) = fun i => x i.rev.succ :=
-      funext fun i => by show x i.castSucc.rev = _; rw [Fin.rev_castSucc]
-    have top : x (Fin.last n).rev = x 0 := by rw [Fin.rev_last]
-    simp only [eqTable]
-    split_ifs with low
-    · rw [(eqAt_top (fun i => x i.rev) low).1, rest, top, eqTable_eqAt n _ j low]
-      ring
-    · obtain ⟨u, rfl⟩ : ∃ u, j = 2 ^ n + u := ⟨j - 2 ^ n, by omega⟩
-      have hu : u < 2 ^ n := by rw [pow_succ] at h; omega
-      rw [(eqAt_top (fun i => x i.rev) hu).2, rest, top, Nat.add_sub_cancel_left, eqTable_eqAt n _ u hu]
-      ring
 
 /-- At the outer point, the weight of the entry hi·2^(m−13) + lo is the fixed coordinates' at hi times the coins' at
 lo. -/
@@ -115,7 +144,7 @@ theorem eqTable_outer {m : ℕ} (hm : 13 ≤ m) (pinned : Fin 7 → F) (coins : 
       eqTable 7 pinned hi * eqTable (m - 13) coins lo := by
   have lt : hi * 2 ^ (m - 13) + lo < 2 ^ (m - 6) := by
     rw [show m - 6 = (m - 13) + 7 by omega, pow_add]; nlinarith
-  rw [eqTable_eqAt _ _ _ lt, eqTable_eqAt _ _ _ hhi, eqTable_eqAt _ _ _ hlo,
+  rw [eqTable_eq _ _ _ lt, eqTable_eq _ _ _ hhi, eqTable_eq _ _ _ hlo,
     show hi * 2 ^ (m - 13) + lo = lo + 2 ^ (m - 13) * hi by ring,
     eqAt_add (show m - 6 = (m - 13) + 7 by omega) _ hlo hi, mul_comm]
   congr 2 <;> funext j <;> simp only [outerPoint]

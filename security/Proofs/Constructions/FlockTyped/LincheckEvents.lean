@@ -116,6 +116,22 @@ theorem pin_apart [CharP F 2] (elements : List F) (nodup : elements.Nodup) (S : 
   simp only [d, Fin.is_lt, ↓reduceDIte, Fin.eta]
   simp only [sub_mul, one_mul, Finset.sum_sub_distrib, mul_comm (eqAt p _), h, total, sub_self]
 
+/-- **The pin, over zerocheck's round coins.** If the pin is 0 in some block, the pin's extension at ρ's block
+coordinates is 1 on at most blocksLog·|elements|^(blocksLog−1)·|elements|^(kLog−6) of the |elements|^(m−6) draws of
+ρ, a share blocksLog/|elements|. -/
+theorem pin_point [CharP F 2] (elements : List F) (nodup : elements.Nodup) (S : Constraints) (z : Table S)
+    (fails : ∃ o, z o S.pin = false) :
+    hits (draws elements (S.m - 6)) (fun ρ => lincheckWitness S ρ z S.pin = 1) ≤
+      S.blocksLog * elements.length ^ (S.blocksLog - 1) * elements.length ^ (S.kLog - 6) := by
+  have fit : S.kLog - 6 + S.blocksLog ≤ S.m - 6 := by have := S.six; unfold Constraints.m; omega
+  have block := hits_block elements (S.m - 6) (S.kLog - 6) S.blocksLog fit fun p =>
+    (∑ o : Fin (2 ^ S.blocksLog), (if z o S.pin then (1 : F) else 0) * eqAt p o) = 1
+  rw [show S.m - 6 - S.blocksLog = S.kLog - 6 by have := S.six; unfold Constraints.m; omega] at block
+  refine Nat.le_trans (hits.mono _ fun ρ h => ?_)
+    (block.trans (Nat.mul_le_mul_right _ (pin_apart elements nodup S z fails)))
+  rw [witness_at S ρ z S.pin] at h
+  exact h
+
 /-! ## The last coin -/
 
 /-- **The last coin.** The skip weights are polynomials W of degree at most 63, the indicators of 64 points d. If the
@@ -139,14 +155,14 @@ theorem last_apart (elements : List F) (nodup : elements.Nodup) (lagrange : F �
   refine hits_roots elements nodup q (fun h => hs₀ ?_) 63
     (natDegree_fin_sum_le _ _ fun s => le_trans (natDegree_C_mul_le _ _) (hW s)) _ fun last h => ?_
   · have := congrArg (eval (d s₀)) h
-    simp only [q, eval_finsetSum, eval_mul, eval_C, hWd, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
-      Finset.mem_univ, ↓reduceIte, eval_zero] at this
+    simp only [q, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C, hWd, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
+      Finset.mem_univ, ↓reduceIte, Polynomial.eval_zero] at this
     exact sub_eq_zero.mp this
   · have honest := lincheck_holds lagrange S z ⟨0, ρ, ρ, 0, 0, 0⟩ ⟨0, 0, last, r⟩
     simp only [Claim.Holds, lincheck, lincheckTables] at honest h
     have : dot row (skipWeights lagrange last) = dot true (skipWeights lagrange last) := h.symm.trans honest
     rw [weights, weights] at this
-    simp only [q, eval_finsetSum, eval_mul, eval_C, sub_mul, Finset.sum_sub_distrib, this, sub_self]
+    simp only [q, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C, sub_mul, Finset.sum_sub_distrib, this, sub_self]
 
 /-- **The companion**, a plain implication, no event: if the rounds' last claim is false and the folded circuit's
 equation holds, the row is not the witness folded at the round coins. -/
