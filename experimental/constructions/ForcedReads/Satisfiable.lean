@@ -154,12 +154,12 @@ theorem cut_commit {B s B' s' : Nat} (h : B < 2^64) (h' : B' < 2^64) (e : cut 96
 
 /-- The toy commitment has no collision among 64-bit words, so the finder returns nothing: κ = 0. -/
 theorem clean (l : List ((Fin (1*2) → Fin (2^64)) × List (Pass 1 (2^20) 65521))) :
-    hits l (Finder.Finds (runCollision resealed keepers HWide commit reveals 96 64 slots)) ≤ 0 :=
+    hits l (Finder.Finds (findBreak resealed keepers HWide commit reveals 96 64 slots)) ≤ 0 :=
   Nat.le_of_eq (hits.zero l fun w _ found => by
     obtain ⟨c,h⟩ := Option.isSome_iff_exists.mp found
     obtain ⟨p,_,h⟩ := List.exists_of_findSome?_eq_some h
     obtain ⟨st,_,h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨hl,_,i,_,hr,_⟩ := openedCollision_mem h
+    obtain ⟨hl,_,i,_,hr,_⟩ := findOpenedBreak_mem h
     obtain ⟨x,_,hl⟩ := List.mem_map.mp hl
     refine c.differ (cut_commit (hl ▸ Nat.mod_lt _ (by decide)) ?_ (c.opensLeft.trans c.opensRight.symm))
     rw [hr]

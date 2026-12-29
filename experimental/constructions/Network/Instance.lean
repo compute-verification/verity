@@ -61,7 +61,7 @@ def attesterRun (σ : Strategy) : Option Message × Option (List Bool) :=
   (out.1 (), match out.2 with
     | .turn _ _ _ (some report) :: _ => (reader.report report).map fun r => r.flatMap fun x =>
         (x.rows.zip [.ingress, .egress]).map fun (ρ, d) =>
-          (attester.broken params key 4 d ρ).isSome
+          (attester.findBreak params key 4 d ρ).isSome
     | _ => none)
 
 -- The attester's own report is accepted and gives no break.

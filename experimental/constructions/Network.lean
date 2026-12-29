@@ -47,25 +47,25 @@ What limits any claim today (`NetworkVerifier/Period.lean`):
   its result says the Lean check accepted. Nothing in a run marks when the traffic happened.
 
 Each line is ONE execution unless marked. A break is data of the run, returned by a finder:
-* `Attester.broken`, on the report's own rows and what the attester signed (`broken_mem`): a `Forgery`, a rows
+* `Attester.findBreak`, on the report's own rows and what the attester signed (`findBreak_mem`): a `Forgery`, a rows
   head it signed as a record's digest (`crossed`), or a `HashCollision` of the rows head.
 * `HashCollision.between`, on rows opened and rows seen (`between_mem`): a `HashCollision` of the rows' commitment.
 * `accepted`. Any prover, playing any party but the verifier: an accepted run is the five
   deliveries in the order of (i), and `accepts` holds of its three messages. No assumption.
 * `accepts_holds`. For each window and for ingress and egress: the attester signed, under the picked
   entry's key and session and the window's number, rows whose commitment is the root the report signs and
-  the registration names for that window; or `Attester.broken` returns a break. Error 0; no trust taken.
+  the registration names for that window; or `Attester.findBreak` returns a break. Error 0; no trust taken.
 * `headline`, any prover. One accepted period, each window: any rows that open the ingress
   root the report signs are, tick by tick, the bits that entered the devices behind the link; or
-  `HashCollision.between` returns them beside the rows the device saw; or `Attester.broken` returns a break of the
+  `HashCollision.between` returns them beside the rows the device saw; or `Attester.findBreak` returns a break of the
   report's ingress rows. Error 0. Its hypotheses, by kind:
-  - breaks returned: by `Attester.broken`, the attester's signature and the rows head; by `HashCollision.between`, the
+  - breaks returned: by `Attester.findBreak`, the attester's signature and the rows head; by `HashCollision.between`, the
     rows' commitment. Neither finder's success is bounded (Not established);
   - trust in the attester's device (`Attester.Honest`: the rows it signs are the rows it saw);
   - hardware: `Attester.Observes` (row j is the link's bits at that row's tick), Core's `Mediated`, `Fits`.
   `ingress`, under the same: that root commits the rows the device saw. Egress has `accepts_holds` alone.
 * `payloads`, a PAIR of executions: with one ingress root in a window, both received the same bits there;
-  or `Attester.broken` returns a break of either, or `HashCollision.between` the two devices' rows. With two roots
+  or `Attester.findBreak` returns a break of either, or `HashCollision.between` the two devices' rows. With two roots
   nothing follows.
 * `Satisfiable.lean`, at two-bit digests: the hypotheses hold with no break (`satisfiable`, `distinct`); the
   conclusion fails of a refused report (`refused`); each cheat's break is its own (`cheats`, `opened`).
@@ -76,7 +76,7 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
 * `Honest.lean`, `Instance.lean`: honest, rejected and forged runs, and K at 9,600 connections, evaluated.
 
 Not established: how often a finder succeeds, so `headline` has no COUNT. The only coins of `graph` are the
-audits', which come after the report and which `Attester.broken` does not read. A bound κ for
+audits', which come after the report and which `Attester.findBreak` does not read. A bound κ for
 `Common.Finder.charge` needs a set of runs over which the attester's key and the hash vary; `Scheme` fixes both.
 
 ## (iii) How Verity uses it

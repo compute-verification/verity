@@ -47,16 +47,16 @@ instance (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits co
 
 /-- **The finder of a commitment's break**, from two openings: a collision where the data differ and the
     two commitments are one. -/
-def openings (commit : Nat → Nat → Nat) (B salt B' salt' : Nat) : Option (Collision (Commits commit)) :=
+def findOpeningBreak (commit : Nat → Nat → Nat) (B salt B' salt' : Nat) : Option (Collision (Commits commit)) :=
   Collision.between (Commits commit) (commit B' salt') B salt B' salt'
 
-theorem openings_isSome {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} (ne : B ≠ B')
-    (eq : commit B salt = commit B' salt') : (openings commit B salt B' salt').isSome = true :=
+theorem findOpeningBreak_isSome {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} (ne : B ≠ B')
+    (eq : commit B salt = commit B' salt') : (findOpeningBreak commit B salt B' salt').isSome = true :=
   Collision.between_isSome ne eq rfl
 
 /-- The break the finder returns is the two openings. -/
-theorem openings_mem {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} {c : Collision (Commits commit)}
-    (h : openings commit B salt B' salt' = some c) :
+theorem findOpeningBreak_mem {commit : Nat → Nat → Nat} {B salt B' salt' : Nat} {c : Collision (Commits commit)}
+    (h : findOpeningBreak commit B salt B' salt' = some c) :
     c.left = B ∧ c.leftOpening = salt ∧ c.right = B' ∧ c.rightOpening = salt' :=
   (Collision.between_mem h).2
 

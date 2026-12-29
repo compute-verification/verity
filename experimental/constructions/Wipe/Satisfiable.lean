@@ -49,7 +49,7 @@ theorem keeper_run (P : Params) (ok : Certifies P) (e z : Nat) (small : e < 2^64
     let σ := (keeper P).strategy P z
     verdict (Toy.scheme.drawn P) P σ PROVER d Toy.session = some [true] ∧
       (P.counted = true → reported σ (Toy.scheme.drawn P) P d Toy.session = some e) ∧
-      forgery σ (Toy.scheme.drawn P) P d Toy.session = none := by
+      findBreak σ (Toy.scheme.drawn P) P d Toy.session = none := by
   have shaped := drawn_shaped Toy.scheme P ok.labels ok.addressed [L.flatten] [c.flatMap (word 64)]
   have table := drawn_table Toy.scheme P mL
   have right : (keeper P).Accepted z ((Toy.scheme.drawn P).table P L.flatten)
@@ -95,7 +95,7 @@ def Satisfied (P : Params) (e : Nat) : Prop :=
     (∀ w ∈ product (product zs secrets) coins,
       V.sent (V.fill w.1.1 (S.table P w.1.2)) ≤ (d w).egress ∧ (d w).egress < 2^64) ∧
     (∀ den, LabelsWithin V S P zs secrets coins 0 den ∧ ReadsWithin V S P zs coins 0 den) ∧
-    hits (product (product zs secrets) coins) (Finder.Finds (V.forgeries S P session d)) = 0 ∧
+    hits (product (product zs secrets) coins) (Finder.Finds (V.findBreak S P session d)) = 0 ∧
     ∃ w ∈ product (product zs secrets) coins, (d w).egress = e ∧
       V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)
 
@@ -114,7 +114,7 @@ theorem satisfiable_at (P : Params) (ok : Certifies P) (e : Nat) (small : e < 2^
     obtain ⟨⟨-,ms⟩,mr⟩ : (z < 2^(threshold P + e) ∧ s ∈ drawnSecrets P) ∧ r ∈ drawnCoins P := by simpa [product] using mem
     obtain ⟨L,mL,rfl⟩ := List.mem_map.mp ms
     obtain ⟨c,mc,rfl⟩ := List.mem_map.mp mr
-    simp [Finder.Finds,Device.forgeries,(keeper_run P ok e z small mL mc).2.2] at found
+    simp [Finder.Finds,Device.findBreak,(keeper_run P ok e z small mL mc).2.2] at found
   exact List.mem_flatMap.mpr ⟨_,List.mem_flatMap.mpr ⟨0,List.mem_range.mpr (Nat.two_pow_pos _),
     List.mem_map_of_mem (List.mem_map_of_mem mL)⟩,List.mem_map_of_mem (List.mem_map_of_mem mc)⟩
 

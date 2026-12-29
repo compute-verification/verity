@@ -40,7 +40,7 @@ Kept apart: the check passed; the bound holds with the codec idealized; the boun
 * The check passed: `accepted`, `accepts_holds`. ONE execution, any prover. The first message is a
   salt and n words that decode to a payload the declaration opens to, and each probe's reply came within
   `limit` on the attester's clock and is that memory's word at the address; or, break returned, the finder
-  `collision` returns the two words, of one digest. Trust in a device, the memory attester: fresh
+  `findProbeBreak` returns the two words, of one digest. Trust in a device, the memory attester: fresh
   addresses and a right clock, whose first reading was taken when the address was sent: the graph gives
   both readings after the reply.
 * The bound holds with the codec idealized: `headline_runs`, the headline. COUNT over runs of `graph` against
@@ -55,7 +55,7 @@ Kept apart: the check passed; the bound holds with the codec idealized; the boun
   - Hardware bound: the device retains S bits before each probe, and between an address and the
     deadline obtains at most g bits that vary with the memory: bits received, and decode tests at one
     bit each. This excludes running the encoder in that interval. Derived from no machine.
-  - Break returned; bounded by the finder's success κ: the runs on which `auditCollision`, `collision` at
+  - Break returned; bounded by the finder's success κ: the runs on which `findBreak`, `findProbeBreak` at
     each probe of the audit, returns one. Nothing bounds κ yet for the deployed digest. `headline_unbroken`:
     the device-level count off those runs, with no κ.
   - Two steps. `headline`, about the devices alone: a COUNT over the pairs of a memory and k addresses on

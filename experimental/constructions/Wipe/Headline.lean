@@ -243,11 +243,11 @@ def Device.Kept (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : 
     V.Keeps z (S.table P d.secret) (S.addresses P d.coins)
 
 /-- **The finder over the runs counted**: on the run of a prior content, a secret and coins, the forgery
-    the server relays in it (`forgery`), with that run; or none. -/
-def Device.forgeries (S : Scheme) (P : Params) (session : Message) (d : (Z × Message) × Message → Attesters) :
+    the server relays in it (`findBreak`), with that run; or none. -/
+def Device.findBreak (S : Scheme) (P : Params) (session : Message) (d : (Z × Message) × Message → Attesters) :
     Finder ((Z × Message) × Message)
       ((w : (Z × Message) × Message) × RecordForgery (V.strategy P w.1.1) S P ((d w).drawn w.1.2 w.2) session) :=
-  fun w => (forgery (V.strategy P w.1.1) S P ((d w).drawn w.1.2 w.2) session).map (Sigma.mk w)
+  fun w => (Wipe.findBreak (V.strategy P w.1.1) S P ((d w).drawn w.1.2 w.2) session).map (Sigma.mk w)
 
 /-- **The headline on the runs that hold no forgery.** COUNT over runs of Core's graph, one for each (prior
     content, secret, coins), each uniform on its list; any other device inputs in each (`d`), any signature
@@ -264,7 +264,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     (ε_labels ε_reads den : Nat) (labels : LabelsWithin V S P zs secrets coins ε_labels den)
     (reads : ReadsWithin V S P zs coins ε_reads den) :
     hits (product (product zs secrets) coins) (fun w =>
-        V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2) ∧ ¬Finder.Finds (V.forgeries S P session d) w) *
+        V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2) ∧ ¬Finder.Finds (V.findBreak S P session d) w) *
         (2^128 * den) ≤
       (den + 2^128 * (ε_labels + ε_reads)) * (product (product zs secrets) coins).length := by
   refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem _ (c := fun w =>
@@ -277,7 +277,7 @@ theorem headline_unbroken (S : Scheme) (P : Params) (session : Message) (zs : Li
     cases hn
     refine ⟨⟨_,counted_certifies P counted ratio k sampled _,Nat.le_trans (Nat.pow_le_pow_right (by decide) ?_) large⟩,
       (joins V S P _ session z (shaped.width s ms) (shaped.inside r mr) ok).resolve_right fun found =>
-        honest (by simpa [Finder.Finds,Device.forgeries] using found),keeps⟩
+        honest (by simpa [Finder.Finds,Device.findBreak] using found),keeps⟩
     exact Nat.add_le_add_left sees.1 _
   have ideal : hits (product (product zs (labelings P.labels P.bits)) (seqs (List.range P.labels) P.reads))
       (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) * 2^128 ≤
@@ -329,12 +329,12 @@ theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (un
       V.sent (V.fill w.1.1 (S.table P w.1.2)) ≤ (d w).egress ∧ (d w).egress < 2^64)
     (ε_labels ε_reads den : Nat) (labels : LabelsWithin V S P zs secrets coins ε_labels den)
     (reads : ReadsWithin V S P zs coins ε_reads den)
-    (κ : Nat) (succeeds : hits (product (product zs secrets) coins) (Finder.Finds (V.forgeries S P session d)) ≤ κ) :
+    (κ : Nat) (succeeds : hits (product (product zs secrets) coins) (Finder.Finds (V.findBreak S P session d)) ≤ κ) :
     hits (product (product zs secrets) coins)
         (fun w => V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)) * (2^128 * den) ≤
       (den + 2^128 * (ε_labels + ε_reads)) * (product (product zs secrets) coins).length + κ * (2^128 * den) := by
   rw [Nat.mul_comm κ,Nat.mul_comm (hits _ _)]
-  refine Nat.le_trans (Nat.mul_le_mul_left _ (Finder.charge (V.forgeries S P session d) _ _ (Nat.le_refl _) succeeds)) ?_
+  refine Nat.le_trans (Nat.mul_le_mul_left _ (Finder.charge (V.findBreak S P session d) _ _ (Nat.le_refl _) succeeds)) ?_
   rw [Nat.mul_add,Nat.mul_comm _ (hits _ _)]
   exact Nat.add_le_add_right
     (headline_unbroken V S P session zs unique secrets coins shaped d fits count ε_labels ε_reads den labels reads) _

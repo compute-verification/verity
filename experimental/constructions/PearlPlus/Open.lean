@@ -15,7 +15,7 @@ theorem within_all {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : L
 
 /-- **Open: a collision of the commitment gives one of its hash**, by the reduction `f`: it returns a
     collision of the hash for every collision of the commitment. The library returns the commitment's
-    (`bindPair`); the reduction is of the deployed functions, to SHA-512. -/
+    (`findBreak`); the reduction is of the deployed functions, to SHA-512. -/
 def BreakCollides (S : Scheme) (hash : List Nat → Nat) (f : Common.Opened S.opens → Option (HashCollision hash)) :
     Prop := ∀ c, (f c).isSome = true
 
@@ -25,22 +25,22 @@ def SaltCollides (S : Scheme) (hash : List Nat → Nat)
     (g : (coin : Nat) → HashCollision (S.salt coin) → Option (HashCollision hash)) : Prop :=
   ∀ coin c, (g coin c).isSome = true
 
-/-- The finder of the hash's break on two openings of tile u: `bindPair` through the reduction `f`. -/
-def hashPair (S : Scheme) {hash : List Nat → Nat} (f : Common.Opened S.opens → Option (HashCollision hash))
+/-- The finder of the hash's break on two openings of tile u: `findBreak` through the reduction `f`. -/
+def findHashBreak (S : Scheme) {hash : List Nat → Nat} (f : Common.Opened S.opens → Option (HashCollision hash))
     (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) : Finder (TileOpening × TileOpening) (HashCollision hash) :=
-  Finder.map (fun w => bindPair S roots salt T u w.1 w.2) f
+  Finder.map (fun w => findBreak S roots salt T u w.1 w.2) f
 
 /-- **`holds_binds`, down to the hash.** ONE pair of openings, under `BreakCollides`: they show the same
-    rows, or `hashPair` returns a collision of the hash. -/
+    rows, or `findHashBreak` returns a collision of the hash. -/
 theorem holds_binds_hash {S : Scheme} {hash : List Nat → Nat}
     {f : Common.Opened S.opens → Option (HashCollision hash)} (reduces : BreakCollides S hash f)
     {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening} {b b' : Bool}
     (h : Tile.Holds S roots salt T u o b) (h' : Tile.Holds S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
-      Finder.Finds (hashPair S f roots salt T u) (o, o') :=
+      Finder.Finds (findHashBreak S f roots salt T u) (o, o') :=
   (holds_binds h h').imp id fun found => by
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp found
-    simp only [Finder.Finds, hashPair, Finder.map, hc, Option.bind_some]
+    simp only [Finder.Finds, findHashBreak, Finder.map, hc, Option.bind_some]
     exact reduces c
 
 /-- The toy scheme's reduction: the two values when their hashes agree, else the two paths. -/

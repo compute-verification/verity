@@ -34,22 +34,22 @@ Still the prover's choice:
 
 * `accepts_holds`, ONE execution, any prover, any inputs of the devices. Accepted, no read was late
   on the attester's clock and every read was answered with its label (`Record.Holds`), or the finder
-  `forgery` returns the record and signature the prover relayed in this run, which verify under a trusted
-  key and which the attester did not sign (`forgery_mem`). No assumption; break returned: this forgery.
+  `findBreak` returns the record and signature the prover relayed in this run, which verify under a trusted
+  key and which the attester did not sign (`findBreak_mem`). No assumption; break returned: this forgery.
   The clock is an input of the attester's, the same whole sequence of times at every turn: that each
   time was read when its message passed is trust in its device, not enforced by the graph.
 * `joins`, ONE execution, the prover any server (`Device.strategy`): accepted, it is accepted in the
-  count on the attester's labels and reads, or `forgery` returns one. No assumption; form: as `Shaped`.
+  count on the attester's labels and reads, or `findBreak` returns one. No assumption; form: as `Shaped`.
 * `reported_count`, ONE execution, any prover: in an accepted counted run the count e the verifier reads
   is the one the network attester's device reported, below 2^64.
 * `complete`, `honest_accepted`, ONE execution, every size: a prover that answers each read with its label
-  in time is accepted, its count read, and `forgery` returns none.
+  in time is accepted, its count read, and `findBreak` returns none.
 * `headline`, COUNT over runs of the graph, one for each (prior content, secret, coins), each
   uniform on its list. A run's accept publishes f = `threshold` + e bits, e that run's own count. For any
   server: the runs accepted whose f is at most the bits of the prior content, and after which the server
   recovers that content (`Kept`), are at most the share 2^-128 + (ε_labels + ε_reads)/den of the runs, and κ.
   `headline_unbroken` is the count with no κ, on the runs that hold no forgery. Its hypotheses, by kind:
-  - break returned; bounded by the finder's success κ: `forgeries` returns one on at most κ
+  - break returned; bounded by the finder's success κ: `Device.findBreak` returns one on at most κ
     of these runs. What bounds κ is the signature's unforgeability, not here;
   - idealized primitive, the labels' function as a uniform table: error ε_labels/den (`LabelsWithin`), the
     advantage of ONE test, which runs this server and passes when the wipe fails (`Survives`);

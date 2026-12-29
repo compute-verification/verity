@@ -50,7 +50,7 @@ after the second, the openings of the drawn tiles, rows and blinds.
 * `verdict_eq`, `accepted`. ONE execution, any prover, no assumption: each drawn tile satisfies its
   `Tile.Holds` on an opening the prover sent. Nothing is said of a tile not drawn.
 * `holds_binds`. ONE pair of openings. Break returned: they show the same rows, or the finder
-  `bindPair` returns a collision of the commitment, of these openings (`bindPair_mem`; `Breaks.lean`).
+  `findBreak` returns a collision of the commitment, of these openings (`findBreak_mem`; `Breaks.lean`).
 * `headline`. COUNT, any ONE prover, over every listed first challenge and sample source. A
   tile is wrong when the prover opens it correctly at no source; x is the run's draws over the
   inert-work bound. The runs accepted while the wrong tiles hold at least `num x / den` of the tickets

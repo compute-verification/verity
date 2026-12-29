@@ -87,6 +87,10 @@ GLOSSARY = [
     Row("that the check passing gives that relation", "accepts_holds",
         code=r"\btheorem (?:accepts_sound|attested|held_attested|tileCheck_equation|window_holds|accepted_holds)\b",
         trees=(LIBRARIES,), since=since(f"{LIBRARIES}/PoUB")),
+    Row("the finder of a run's break", "findBreak, with what is broken where a library has several",
+        code=r"\bdef (?:[A-Z]\w*\.)?(?:collision|broken|forgery|forgeries|twofold\?|across|reread|openings(?= \(commit)"
+             r"|(?:bind|first|hash|store|pass|continuation)Pair|(?:audit|opened|opens|run)Collision)(?!\w)",
+        trees=(LIBRARIES,), since=since(f"{LIBRARIES}/PoUB")),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]
