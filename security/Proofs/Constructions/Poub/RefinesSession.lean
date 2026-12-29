@@ -352,7 +352,7 @@ end Record
 
 /-- The library's session for a deployed commitment: the pinned session, at most `2^64 − 1` receipts a window, every pass
 the held plan's units, and the registration's digest before the first pass. -/
-noncomputable def session (c : P2Protocol.Commitment) : PoUB.Session where
+noncomputable def session (c : P2Protocol.Commitment) : PoUB.Params where
   windows := P2Session.SESSION.windows
   samples := P2Session.SESSION.samples
   minPasses := P2Session.SESSION.passes
@@ -375,7 +375,7 @@ def Decoded (e : P2Protocol.Evidence) (s : Session.State) (ms : List (List ℕ))
       ms.getD (PoUB.closingIx t) [] = [coinWord coin] ∧ ms.getD (PoUB.openingsIx t) [] = os.toList.flatMap wordsOf
 
 /-- The library's openings check, from each opening's check in order. -/
-theorem opened_of {S : PoUB.Scheme} {D : PoUB.Session} {at_ : ℕ → Option PoUB.Receipt} :
+theorem opened_of {S : PoUB.Scheme} {D : PoUB.Params} {at_ : ℕ → Option PoUB.Receipt} :
     ∀ (us : List ℕ) (os : List P2.Opening), us.length = os.length →
       (∀ k (hu : k < us.length) (ho : k < os.length), ∃ r, at_ us[k] = some r ∧
         r.checks S D (code os[k].blocks.toList) (code (os[k].paths.toList.map Array.toList))

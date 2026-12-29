@@ -91,40 +91,40 @@ theorem lincheckPZk_eq (st : Reducing) (lay : Zk.PadLayout) (h : Array F128) (tr
   reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
 
 /-- The deployed model's plain reduce phase, as `repP` runs it. -/
-def plainStage (st : Reducing) (cap : ByteArray) (tr : FlockComplete.Trace) : PM C Reduced := do
+def plainPhase (st : Reducing) (cap : ByteArray) (tr : FlockComplete.Trace) : PM C Reduced := do
   let (zp, zc) ← FlockComplete.zerocheckP (asksOf ch) st.m st.digest cap tr
   let (lp, lc) ← FlockComplete.lincheckP (asksOf ch) st.fold st.m tr zc
   return ⟨zp, lp, zc, lc⟩
 
 /-- The deployed model's masked reduce phase, as `repPZk` runs it. -/
-def maskedStage (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
+def maskedPhase (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
     (tr : FlockComplete.Trace) : PM C Reduced := do
   let (zp, zc) ← FlockComplete.zerocheckPZk (asksOf ch) st.m st.digest cap root lay h tr
   let (lp, lc) ← FlockComplete.lincheckPZk (asksOf ch) st.fold st.m lay h tr zc
   return ⟨zp, lp, zc, lc⟩
 
-theorem plainStage_eq (st : Reducing) (cap : ByteArray) (tr : FlockComplete.Trace) :
-    plainStage ch st cap tr = reduce ch clear st none cap (tableOf tr) := by
-  simp only [plainStage, reduce, zerocheckP_eq, lincheckP_eq]
+theorem plainPhase_eq (st : Reducing) (cap : ByteArray) (tr : FlockComplete.Trace) :
+    plainPhase ch st cap tr = reduce ch clear st none cap (tableOf tr) := by
+  simp only [plainPhase, reduce, zerocheckP_eq, lincheckP_eq]
 
-theorem maskedStage_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
+theorem maskedPhase_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
     (tr : FlockComplete.Trace) :
-    maskedStage ch st cap root lay h tr = reduce ch (behind lay h) st (some root) cap (tableOf tr) := by
-  simp only [maskedStage, reduce, zerocheckPZk_eq, lincheckPZk_eq]
+    maskedPhase ch st cap root lay h tr = reduce ch (behind lay h) st (some root) cap (tableOf tr) := by
+  simp only [maskedPhase, reduce, zerocheckPZk_eq, lincheckPZk_eq]
 
 /-- **Plain Flock's honest reduce phase is the graph at `clear`.** -/
 theorem plain_reduceFlow (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (cap : ByteArray)
     (tr : FlockComplete.Trace) (s : Talk C) (x : ReduceWire → Verity.Local.Val (Kind.type C))
     (hr : x .table = ⟨.table, tableOf tr⟩) (hs : x .talk = ⟨.talk, s⟩) :
-    Verity.Local.Flow.eval truth (reduceFlow ch clear st none cap) x = settled <$> go (plainStage ch st cap tr) s := by
-  rw [plainStage_eq, reduceFlow_eval ch clear truth st none cap (tableOf tr) s x hr hs]
+    Verity.Local.Flow.eval truth (reduceFlow ch clear st none cap) x = settled <$> go (plainPhase ch st cap tr) s := by
+  rw [plainPhase_eq, reduceFlow_eval ch clear truth st none cap (tableOf tr) s x hr hs]
 
 /-- **Masked Flock's honest reduce phase is the same graph at `behind lay h`.** -/
 theorem masked_reduceFlow (truth : Verity.Local.Val (Kind.type C) → Option Bool) (st : Reducing) (cap root : ByteArray)
     (lay : Zk.PadLayout) (h : Array F128) (tr : FlockComplete.Trace) (s : Talk C)
     (x : ReduceWire → Verity.Local.Val (Kind.type C)) (hr : x .table = ⟨.table, tableOf tr⟩) (hs : x .talk = ⟨.talk, s⟩) :
     Verity.Local.Flow.eval truth (reduceFlow ch (behind lay h) st (some root) cap) x =
-      settled <$> go (maskedStage ch st cap root lay h tr) s := by
-  rw [maskedStage_eq, reduceFlow_eval ch (behind lay h) truth st (some root) cap (tableOf tr) s x hr hs]
+      settled <$> go (maskedPhase ch st cap root lay h tr) s := by
+  rw [maskedPhase_eq, reduceFlow_eval ch (behind lay h) truth st (some root) cap (tableOf tr) s x hr hs]
 
 end FlockArgument.Prover

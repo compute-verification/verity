@@ -145,7 +145,7 @@ theorem coins_set {v : List ℕ} {t w : ℕ} (ht : 2 * t + 2 < v.length) :
       simp [PoUB.coinsOf, List.getD_eq_getElem?_getD, ht]
     · rw [PoUB.coinsOf_set_ne v w (by omega)]
 
-theorem opened_nil {S : PoUB.Scheme} {D : PoUB.Session} {at_ : ℕ → Option PoUB.Receipt} :
+theorem opened_nil {S : PoUB.Scheme} {D : PoUB.Params} {at_ : ℕ → Option PoUB.Receipt} :
     ∀ {us : List ℕ}, PoUB.opened S D at_ us [] = true → us = []
   | [], _ => rfl
   | _ :: _, h => by simp [PoUB.opened] at h

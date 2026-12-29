@@ -34,6 +34,8 @@ inductive Kind where
   | rows | files | bytes | layers | index | indices | committed | openings
   -- the opening's: what it has sent beside the channel's state, and a draw of it
   | live | drawnCoins | words | wordMessage | proofs | final | opening
+  -- the ring switch's
+  | unit | points | claims | claim | switches | switched
   deriving DecidableEq
 
 /-- The type of the values on a wire of each kind. -/
@@ -68,5 +70,11 @@ inductive Kind where
   | .proofs => Array LevelProof
   | .final => FinalProof
   | .opening => LigeritoProof
+  | .unit => Unit
+  | .points => Array (List F128)
+  | .claims => Array Claim
+  | .claim => Claim
+  | .switches => Array (Array F128 × Array F128)
+  | .switched => Array (Array F128) × F128 × Array Switched
 
 end Verity.Flock.Argument.Prover

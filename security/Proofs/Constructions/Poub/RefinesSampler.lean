@@ -73,7 +73,7 @@ theorem hits_words (P : ByteArray → Prop) :
 
 /-- **The sampler's miss share on the coins `C`**: a set of `w` of a window's `U` receipts, and every number from `U` on,
 is missed at no more than `μ U w` of them. -/
-def Misses (S : PoUB.Scheme) (D : PoUB.Session) (μ : ℕ → ℕ → ℝ) (C : List ℕ) : Prop :=
+def Misses (S : PoUB.Scheme) (D : PoUB.Params) (μ : ℕ → ℕ → ℝ) (C : List ℕ) : Prop :=
   ∀ U ≤ D.cap, ∀ bad : ℕ → Prop, (∀ u, U ≤ u → bad u) →
     (Verity.hits C (fun c => ∀ u ∈ S.sample (PoUB.read S c) U D.samples, ¬ bad u) : ℝ) ≤
       μ U (Verity.hits (List.range U) bad) * C.length
@@ -119,7 +119,8 @@ theorem missShare_le {U w : ℕ} (many : 271 * U < 10000 * w) (le : w ≤ U) : m
 
 /-- **The deployed draw misses a set at no more than its miss share.** COUNT over the closing words, each the bytes of one
 close; no assumption. -/
-theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Session) (samples : D.samples = 1024) :
+theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Params)
+    (samples : D.samples = 1024) :
     Misses (scheme reg plan width) D missShare closingWords := by
   classical
   intro U _ bad out
@@ -152,7 +153,7 @@ theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : 
   exact mul_le_mul_of_nonneg_right hp (Nat.cast_nonneg _)
 
 /-- **The deployed draw is fair**: `sampler_misses` at the point, where the miss share is at most `2^-40`. -/
-theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Session) (samples : D.samples = 1024) :
+theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoUB.Params) (samples : D.samples = 1024) :
     PoUB.Fair (scheme reg plan width) D closingWords 271 10000 1 (2 ^ 40) := by
   intro U cap bad out many
   have h := (sampler_misses reg plan width D samples U cap bad out).trans (mul_le_mul_of_nonneg_right
@@ -161,7 +162,8 @@ theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoU
   exact_mod_cast h
 
 /-- **The library's headline at the deployed scheme and session.** COUNT over the coins of the library's graph, for any one
-strategy of it: accepted with more than 2.71% of the receipts wrong in at most `2^-40` of the runs. No hypothesis. -/
+prover of it: the runs accepted with more than 2.71% of the receipts wrong are at most `2^-40` of all. No hypothesis.
+For any deployed prover: `deployed_point` (`RefinesCount.lean`). -/
 theorem deployed_headline (c : P2Protocol.Commitment) (width : ℕ) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ))
     (long : Cs.length = 2 * (session c).windows + 1)
     (closing : ∀ t < (session c).windows, Cs.getD (2 * t + 2) [] = closingWords) :

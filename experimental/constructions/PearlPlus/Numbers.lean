@@ -7,7 +7,7 @@ namespace Constructions.PearlPlus
 open Rounds Rounds.Execution Verity
 
 /-- 44 draws miss one tenth of the tickets on at most 1/100 of the sequences. -/
-theorem tenth : miss 10 1 44 0 * 100 ≤ 10 ^ 44 := by rw [miss_zero]; decide
+theorem point_error : miss 10 1 44 0 * 100 ≤ 10 ^ 44 := by rw [miss_zero]; decide
 
 /-- The least shares, in billionths, that 3, 44 and 90 draws miss on at most 1/100 of the sequences:
     78.4556531%, 9.9371980% and 4.9881493%; one billionth less is missed more often. -/
@@ -30,7 +30,7 @@ private theorem scale (P Q h L n η : Nat) (positive : 0 < P) (key : Q * 100 ≤
 /-- **The parameter point.** COUNT over both challenges, any ONE prover: the runs accepted with no draw
     over the bound while the wrong tiles hold at least a tenth of the tickets are at most 1/100 of the
     runs, and η sources for each first challenge. Primitive idealized: the sample, error η. -/
-theorem sound_tenth (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message)
+theorem point (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message)
     (C1 sources : List Message) (η : Nat)
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
       Within (fun c2 => S.sample (unword c2) T.words (total S T)) 44 sources (total S T) η) :
@@ -39,7 +39,7 @@ theorem sound_tenth (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d 
           Short S σ d sources (fun x => if x = 0 then 1 else 11) 10 ω.1 ω.2) * 100 ≤
       C1.length * (sources.length + 100 * η) := by
   refine scale (10 ^ 44) (9 ^ 44) _ _ _ _ (by decide) (by decide) ?_
-  refine sound saltBits sampleBits C1 44 η _ 10 (9 ^ 44) within fun x fits => ?_
+  refine headline saltBits sampleBits C1 44 η _ 10 (9 ^ 44) within fun x fits => ?_
   by_cases z : x = 0
   · subst z; simp [miss_zero]
   · simp only [z, ite_false] at fits; omega

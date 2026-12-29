@@ -101,7 +101,7 @@ theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
     prover, any declaration: the runs accepted while the wrong tiles hold at least `num x / den` of the
     tickets, x the run's draws over the bound, are at most `cap`/den^t of the runs and η sources for
     each first challenge. Primitive idealized: `S.sample`, within η of uniform (`Within`). -/
-theorem sound (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap : Nat)
+theorem headline (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap : Nat)
     (within : ∀ c1 ∈ C1, ∀ ticket T, σ [[c1]] = some ticket → readTicket (dec S.width ticket) = some T →
       Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η)
     (small : ∀ x, num x ≤ den → miss den (num x) t x ≤ cap) :

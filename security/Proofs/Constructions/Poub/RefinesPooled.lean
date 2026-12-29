@@ -80,7 +80,7 @@ theorem total_slice : ∀ (Cs : List (List ℕ)) (i : ℕ) (f g : List ℕ → �
 
 section
 
-variable (S : PoUB.Scheme) (D : PoUB.Session) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ)) (μ : ℕ → ℕ → ℝ)
+variable (S : PoUB.Scheme) (D : PoUB.Params) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ)) (μ : ℕ → ℕ → ℝ)
 
 /-- Window `t` of a run passes, on the coin the attester drew. -/
 def Passes (v : List ℕ) (t : ℕ) : Prop :=
