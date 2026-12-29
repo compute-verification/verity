@@ -46,7 +46,7 @@ theorem maskedSession_single (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F m
 
 open Classical in
 /-- **Knowledge soundness of a compiled masked table in a session, joint form.** For an event `Acc` of the session's
-outputs that implies the table and every table before it accept, and every strategy after `Commit`: the probability
+outputs that implies the table and every table before it accept, and any prover after `Commit`: the probability
 that a fresh run has `Acc` while the table extracted from `K ≥ 1` independent reruns is uncommitted is at most
 `ε_c⁻ + K·adv₀ + N₀/(e·K)`. -/
 theorem maskedSession_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)
@@ -94,7 +94,7 @@ theorem maskedSession_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs
   rfl
 
 open Classical in
-/-- **Knowledge soundness of one compiled masked table, joint form.** For every strategy of `maskedTable` after its witness
+/-- **Knowledge soundness of one compiled masked table, joint form.** For any prover of `maskedTable` after its witness
 cap: a fresh run accepts while the table extracted from `K ≥ 1` reruns is uncommitted with probability at most
 `ε_c⁻ + K·adv₀ + N₀/(e·K)`. -/
 theorem maskedTable_knowledge_sound_joint (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl)

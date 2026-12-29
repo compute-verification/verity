@@ -147,7 +147,7 @@ wrong, since incorrect is said of proof blocks; a
 stage only for one of SPOT's sampling levels, and a phase for a piece of Flock; a set for membership, a sequence for order, a
 distribution for probabilities. Parameters stay out of a construction's name.
 `vocabulary.py`, which `check.sh` runs, holds the table of names and what may not stand for each, here and in the
-proofs about the constructions; a path in its `since` still waits for a port.
+proofs about the constructions; any other name fails the check.
 
 ## Building and auditing
 
