@@ -210,6 +210,13 @@ constructions/check.sh Name
 It refuses duplicates, second names and names that point at nothing, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction.
 
+`constructions/duplicates.py` reads the sources alone. Without a flag, as `check.sh` runs it, it refuses one definition or
+theorem in two of our files, in a few seconds. Three flags look further, each in under a minute, and `check.sh` runs none
+of them: `--deployed` refuses our copies of the other Lean of `security/`; `--near` lists the families of declarations of
+eight lines or more that are nearly alike, whatever their names; `--restated` lists our theorems whose conclusion a
+deployed one gives with no premise ours lacks, comparing names without their namespaces, so read a hit before acting on
+it. Each has a table in the file of what stays and why, and fails on a find with no row and on a row that finds nothing.
+
 `names.py`, which `check.sh` runs, refuses a file or a declaration in backticks that does not exist, in the entries, this
 file, the umbrellas of `security/Proofs/` and the map of Flock's argument. A bare name must be declared near: in the
 library, or the proofs about it, that the text is about, in `Common/` or in Core. A name with its file beside it in

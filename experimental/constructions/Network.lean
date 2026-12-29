@@ -44,7 +44,9 @@ What limits any claim today (`NetworkVerifier/Period.lean`):
 * Its verdict does not read the jitter bound (`check`; the bound enters `Scan.terms` alone).
 * It accepts at most one window a period (`scanStartChecks`).
 * Only this check is run by a configuration. A relay run is covered by the rows audit only where
-  its result says the Lean check accepted. Nothing in a run marks when the traffic happened.
+  its result says the Lean check accepted.
+* Its only time is the attester's: each session signs its start, in milliseconds of its key's life on the attester's
+  clock (`NetworkVerifier.Period.startCheck`), a clause not carried here. Nothing in a run ties that life to a time outside it.
 
 Each line is ONE execution unless marked. A break is data of the run, returned by a finder:
 * `Attester.findBreak`, on the report's own rows and what the attester signed (`findBreak_mem`): a `Forgery`, a rows
