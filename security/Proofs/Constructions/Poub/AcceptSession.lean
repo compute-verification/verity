@@ -481,19 +481,6 @@ structure Ended (reg : P2.Registration) (blocks : ℕ → ByteArray) (t : ℕ) (
   honest : ∀ k < 4, s.windows[t]!.roots[k]! = rootAt reg blocks (s.record t) k
   next : t < 5 → ∃ c b, s.windows[t + 1]! = { challenge := c, releasedNs := b }
 
-/-- A window's record reads its challenge, its passes and the root before them. -/
-theorem record_congr {s s' : State} {t : ℕ} (h0 : s'.digest = s.digest) (h1 : s'.windows[t]!.challenge = s.windows[t]!.challenge)
-    (h2 : s'.windows[t]!.roots = s.windows[t]!.roots) (h3 : s'.windows[t]!.plans = s.windows[t]!.plans)
-    (h4 : s'.windows[t]!.heads = s.windows[t]!.heads) (h5 : 0 < t → s'.windows[t - 1]!.roots = s.windows[t - 1]!.roots) :
-    s'.record t = s.record t := by
-  unfold State.record
-  dsimp only
-  rw [h0, h1, h2, h3, h4]
-  congr 1
-  split
-  · rw [h5 ‹_›]
-  · rfl
-
 theorem ended_of {t b : ℕ} {s : State} {W : Array Win} {C : Array ByteArray} (h : Open (rootAt reg blocks) reg t 4 s)
     (hs : W.size = if t < 5 then t + 2 else t + 1) (hj : ∀ j < t, W[j]! = s.windows[j]!)
     (hW : W[t]! = { s.windows[t]! with boundaryNs := some b })
@@ -608,10 +595,7 @@ theorem sampled_ok {held : P2Session.Held} {t : ℕ} {s : State} {c : ByteArray}
   have hr : s2.record t = s.record t := record_congr rfl (by simp only [hs2, hWt]) (by simp only [hs2, hWt])
     (by simp only [hs2, hWt]) (by simp only [hs2, hWt]) fun _ => by simp only [hs2, hWj (t - 1) (by omega)]
   have hpass : ∀ k < 4, (s2.record t).passes[k]! = ⟨rootAt held.reg blocks (s2.record t) k, plan, none⟩ := fun k hk => by
-    rw [hr, ← hh k hk]
-    unfold State.record
-    simp only [p1, p2, p3]
-    rw [getElem!_pos _ k (by simpa using hk)]
+    rw [hr, ← hh k hk, record_pass (by omega), p1, p3]
     simp [hk]
   obtain ⟨line, v, hv, hos⟩ := hline (Array.ofFn fun k : Fin 4 => openAt held.reg blocks paths (s2.record t) k)
   have hver : P2Session.verify P2Protocol.CHUNK held s2 t line =
