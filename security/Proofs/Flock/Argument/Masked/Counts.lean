@@ -153,14 +153,8 @@ theorem sqs_tail (sch : _root_.Flock.Schedule) (T : _root_.Flock.F128) (cap : Ar
 
 set_option maxRecDepth 100000 in
 theorem tailSq_eq {wide : Bool} {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
-    (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) : tailSq sch = (tailCoins sch).toList := by
-  obtain ⟨h1, h2⟩ := FlockSoundness.Discharge.ZkHidden.schedule_range h
-  have key : ∀ (w : Bool) (k : Fin 11), (match _root_.Flock.Zk.schedule w (k.val + 25) with
-      | .ok (sch, _) => decide (tailSq sch = (tailCoins sch).toList)
-      | .error _ => true) = true := by decide +kernel
-  have := key wide ⟨m - 25, by omega⟩
-  simp only [show m - 25 + 25 = m by omega, h, decide_eq_true_eq] at this
-  exact this
+    (h : _root_.Flock.Zk.schedule wide m = .ok (sch, tPad)) : tailSq sch = (tailCoins sch).toList :=
+  of_schedules (fun sch => tailSq sch = (tailCoins sch).toList) (by decide +kernel) h
 
 theorem flatMap_const {α β : Type} (x : β) : ∀ l : List α, l.flatMap (fun _ => [x]) = List.replicate l.length x
   | [] => rfl

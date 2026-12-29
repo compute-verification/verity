@@ -103,7 +103,7 @@ accepts concrete files.
     coins: one simulator, given these and no witness, is close to it on every satisfying witness. `masked_shvzk_at`
     (`Witness/Hypotheses`) is its value at one accept of setup.
 (b) → `ShvzkWithin.play`, `shvzk_of_masked_fitted` (`Masked/Shvzk`) → `shvzk_masked_fitted_at` (`Masked/Reading`) →
-    `shvzk_of_reading_at` (`Masked/Zk`) → `coin_close_at`, with `lawZk_of_parts` (`Masked/Point`) at `partsZ`: the
+    `shvzk_of_reading_at` (`Masked/Zk`) → `coin_close_at`, with `lawZk` (`Masked/Shvzk`): the
     honest run is the table model's. The view's last entry is `Masked.verify`'s verdict.
 (c) Checks on the files: `Masked.fitted`'s accept (with the frame's size bound), the profile checks. A primitive
     idealized: `Claims.Hm96Hiding … δ`, hm96 leaves hide under the pinned key.
@@ -111,13 +111,13 @@ accepts concrete files.
     `2^-128` under `HashDerivedKeyHm96`, which is `δ = 2^-193` (`shvzk_of_masked_fitted_key_play`).
 (e) Zero knowledge against a verifier that departs from the protocol; the simulator's efficiency; `δ` at the pinned key.
 
-### SPOT over Flock: `spot_flock_registered` (`Spot/Sixteen.lean`)
+### SPOT over Flock: `spot_flock_registered` (`Spot/Rate.lean`)
 (a) A count, so a PROBABILITY, over SPOT's challenges, every block's live coins and the extractor's seeds, for any
     prover of the composed graph, at sixteen registered blocks of two: no parent block is incorrect at a reference
     trace, or it is accepted at most this often. `rate_registered_25` (`Spot/Rate`) is its share of the runs.
-(b) `rate_registered_25` → `TableCount.rate`, `spot_flock_registered` → `spot_flock_table` → `spot_flock_core`
-    (`Spot/CoreStages`) → `spot_flock` (`Spot/Leaves`, any stages) → `leaves` → `accepted_of_replay` (`Spot/Accepted`),
-    and `spot_flock_count` (`Spot/Leaf`) → `lost_count` → `leaf_count` → `Argued.extractor_sound`. SPOT reads Flock only
+(b) `rate_registered_25` → `TableCount.rate`, `spot_flock_registered` → `spot_flock_table`
+    (`Spot/CoreStages`) → `spot_flock` (`Spot/Leaves`, any stages) → `leaves` → `session_accepts` (`Spot/Written`),
+    and the library's `headline` with `lost_count` (`Spot/Leaf`) → `leaf_count` → `Argued.extractor_sound`. SPOT reads Flock only
     through the base-argument interface: `Argued` (`Spot/Argued`: a run, an error, knowledge soundness), filled by
     `Instance.argued` from `session_knowledge_sound`, and `Reads` (its check accepts only where `decisionWith` does).
 (c) Checks on the files: each `Child`'s fields, the layout's accept and check, `At25`. A size bound: sixteen blocks. A

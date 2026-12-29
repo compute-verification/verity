@@ -52,20 +52,12 @@ theorem kinds_loop {S X Y : Type} {n : Nat} (body : Fin n → Interaction I p v 
 
 end Kinds
 
-/-- The turns of Flock's session from position `i`: a reply, or coins with their request and width. -/
-def kindsOf : Nat → List Turn → List (Kind Ask "verifier")
-  | _, [] => []
-  | i, .reply :: ts => none :: kindsOf (i + 1) ts
-  | i, .coins bits :: ts => some (.coins i, bits) :: kindsOf (i + 1) ts
-
 theorem kinds_movesWired (widths : Nat → Nat) (check : List Message → Bool) :
     ∀ (turns : List Turn) (i : Nat) {S : Type} (w : Fin (1 + i) → S),
       kinds (movesWired widths check i w turns) = kindsOf i turns
   | [], i, S, w => by simp [movesWired, kinds_compute, kinds_ret, kindsOf]
-  | .reply :: turns, i, S, w => by
-    simp [movesWired, kinds_reply, kindsOf, kinds_movesWired widths check turns]
-  | .coins bits :: turns, i, S, w => by
-    simp [movesWired, kinds_challenge, kindsOf, kinds_movesWired widths check turns]
+  | t :: turns, i, S, w => by
+    cases t <;> simp [movesWired, kinds_reply, kinds_challenge, kindsOf, turnKind, kinds_movesWired widths check turns]
 
 variable {X A R B : Type}
 

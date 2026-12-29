@@ -110,17 +110,18 @@ theorem act_sampleK : act (FlockComplete.sampleKP ch) = draw ch 2 2 >>= fun c =>
   simp only [FlockComplete.sampleKP, act_bind, act_pure]; rfl
 theorem act_put (x : TM Unit) : act (liftTM x : PM C Unit) = put x := rfl
 
-/-- **A loop** through the states `φ i s` and the fronts `ψ s`, up to a last part of its own. -/
-theorem within_loop (body : Nat → β → LP (StateT C V) (ForInStep β)) (φ : Nat → σ → β) (ψ : σ → Front)
-    (step : Nat → σ → OM C σ) (tail : List Nat) {n : Nat} {a : β} {f : Front} {s : σ} (start : a = φ 0 s) (front : f = ψ s)
-    (each : ∀ i s, i < n → within (body i (φ i s)) (ψ s) = step i s >>= fun s => pure (.yield (φ (i + 1) s), ψ s)) :
-    within (forIn (List.range' 0 n ++ tail) a body) f =
-      steps step n s >>= fun s => within (forIn tail (φ n s) body) (ψ s) := by
-  subst start front
+/-- **A loop** through the states `φ i s` and the fronts `ψ s`, up to a last part of its own, then what follows it. -/
+theorem loop_bind {γ : Type} {body : Nat → β → LP (StateT C V) (ForInStep β)} (φ : Nat → σ → β) (ψ : σ → Front)
+    (step : Nat → σ → OM C σ) {tail : List Nat} {n : Nat} {a : β} {f : Front} {s : σ} {K : β × Front → OM C γ} {x : OM C γ}
+    (start : a = φ 0 s) (front : f = ψ s)
+    (each : ∀ i s, i < n → within (body i (φ i s)) (ψ s) = step i s >>= fun s => pure (.yield (φ (i + 1) s), ψ s))
+    (rest : (steps step n s >>= fun s => within (forIn tail (φ n s) body) (ψ s) >>= K) = x) :
+    within (forIn (List.range' 0 n ++ tail) a body) f >>= K = x := by
+  subst start front rest
   unfold steps
   suffices h : ∀ k i s, i + k = n → within (forIn (List.range' i k ++ tail) (φ i s) body) (ψ s) =
-      (List.range' i k).foldlM (fun s i => step i s) s >>= fun s => within (forIn tail (φ n s) body) (ψ s) from
-    h n 0 s (by omega)
+      (List.range' i k).foldlM (fun s i => step i s) s >>= fun s => within (forIn tail (φ n s) body) (ψ s) by
+    rw [h n 0 s (by omega), bind_assoc]
   intro k
   induction k with
   | zero => rintro i s rfl; simp
@@ -129,15 +130,6 @@ theorem within_loop (body : Nat → β → LP (StateT C V) (ForInStep β)) (φ :
     simp only [List.range'_succ, List.cons_append, List.forIn_cons, List.foldlM_cons, within_bind, each i s (by omega),
       bind_assoc, pure_bind]
     exact bind_congr fun s => ih (i + 1) s (by omega)
-
-/-- The loop, then what follows it. -/
-theorem loop_bind {γ : Type} {body : Nat → β → LP (StateT C V) (ForInStep β)} (φ : Nat → σ → β) (ψ : σ → Front)
-    (step : Nat → σ → OM C σ) {tail : List Nat} {n : Nat} {a : β} {f : Front} {s : σ} {K : β × Front → OM C γ} {x : OM C γ}
-    (start : a = φ 0 s) (front : f = ψ s)
-    (each : ∀ i s, i < n → within (body i (φ i s)) (ψ s) = step i s >>= fun s => pure (.yield (φ (i + 1) s), ψ s))
-    (rest : (steps step n s >>= fun s => within (forIn tail (φ n s) body) (ψ s) >>= K) = x) :
-    within (forIn (List.range' 0 n ++ tail) a body) f >>= K = x := by
-  rw [within_loop body φ ψ step tail start front each, bind_assoc, rest]
 
 theorem range_forIn (n : Nat) (a : β) (body : Nat → β → LP (StateT C V) (ForInStep β)) :
     forIn [0:n] a body = forIn (List.range' 0 n ++ []) a body := by

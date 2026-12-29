@@ -127,10 +127,7 @@ theorem pass_eq (hc : Canonical c.held) (h : P2Protocol.replay p c e = .ok s) {t
     simp only [hw]
     rw [hh, h0]
     simp [chainOf]
-  unfold State.record
-  dsimp only
-  rw [getElem!_pos _ i (by simpa using hi)]
-  simp only [Array.getElem_map, Array.getElem_range, hplan, hhead]
+  rw [record_pass hi, hplan, hhead]
 
 /-- A replayed window's passes all have the held plan's length. -/
 theorem lengths_eq (hc : Canonical c.held) (h : P2Protocol.replay p c e = .ok s) {t : ℕ} (ht : t < s.windows.size) :

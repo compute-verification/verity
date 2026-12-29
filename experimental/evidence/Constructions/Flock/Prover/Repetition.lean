@@ -1,7 +1,7 @@
 import evidence.Constructions.Flock.Prover.RingSwitch
 import evidence.Constructions.Flock.Prover.OpenMasked
 import evidence.Constructions.Flock.Prover.Inner
-import evidence.Constructions.Flock.Verifier.MaskedSumchecks
+import evidence.Constructions.Flock.Verifier.SumchecksEqual
 import Flock.Verify
 
 /-! One repetition of the honest prover, one program for plain and masked

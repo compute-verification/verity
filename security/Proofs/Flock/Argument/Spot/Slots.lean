@@ -220,21 +220,14 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
         (.letOp (.action (n := 0) (.compute fun _ => idle)) Fin.elim0 <|
           .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ())))
         (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
-    (args := id) (rest := .ret Sum.inr)
-    (x := x ∘ Sum.elim initial
-      (fun ((i, j) : Fin capacity × (Unit ⊕ J)) => Sum.elim (fun _ => use (some i)) (items i) j))
+    (args := id) (rest := .ret Sum.inr) (x := x ∘ wires)
     (fun i => E i fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) (e := [])
     (fun i c k => by
-      obtain ⟨o, h⟩ := copy i c k
-      refine ⟨o, ?_⟩
-      have same : (Sum.elim c fun a : Unit ⊕ J =>
-          (x ∘ Sum.elim initial (fun ((i, j) : Fin capacity × (Unit ⊕ J)) =>
-            Sum.elim (fun _ => use (some i)) (items i) j)) (id (.inr (i, a)))) =
-          Sum.elim c fun a : Unit ⊕ J => Sum.elim (fun _ => x (use (some i))) (fun j => x (items i j)) a := by
-        funext z
-        rcases z with z | z | z <;> rfl
-      rw [same]
-      exact h)
+      obtain ⟨o, h⟩ := each i ((Sum.elim c fun a => x (wires (.inr (i, a)))) ∘ Sum.map id Sum.inr)
+        (fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) k
+      exact ⟨_, Reserves.of_eq (reserves_cond input (reserves_rewire input h)
+        (reserves_apply input (reserves_compute input _ _) (reserves_ret input _ _)) (reserves_ret input _ _))
+        (by simp)⟩)
     (fun value k => ⟨_, reserves_ret input _ _⟩) k
   rw [List.append_nil] at h
   exact ⟨_, Reserves.of_eq (reserves_cond input (b := use none) (x := x)

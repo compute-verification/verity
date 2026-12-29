@@ -54,15 +54,9 @@ def fronted (r : (Front × Sent) × C) : FrontWire → Val (Kind.type C)
   | .live => ⟨.live,after_ r⟩
 
 def frontCarry : FrontWire → OpenWire
-  | .word => .word
-  | .weight => .weight
-  | .live => .live
+  | .word => .word | .weight => .weight | .live => .live
 
-def frontLeaves : OpenWire → Option FrontWire
-  | .word => some .word
-  | .weight => some .weight
-  | .live => some .live
-  | _ => none
+def frontLeaves (w : OpenWire) : Option FrontWire := home frontCarry [.word,.weight,.live] w
 
 /-- Fold at the round's coin, and send the next round polynomial, covered. -/
 def foldLaneFlow {O : Type} (cover : F256 × F256 → F256 × F256) (last : Bool) (rest : Flow (Kind.type C) OpenWire O) :
@@ -104,11 +98,6 @@ def sampleFlow (dim : Nat) : Flow (Kind.type C) OpenWire FrontWire :=
 def samplesFlow (n dim : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.rounds (n := n) (fun _ => sampleFlow ch dim) (fed frontLeaves) frontCarry frontLeaves (.ret id)
 
-def openReads : PathWire → OpenWire
-  | .committed => .held
-  | .positions => .positions
-  | _ => .unit
-
 /-- A level's queries: their coins, the openings of the committed level, and
     the weight of the sum they enforce. -/
 def askFlow (lv : Level) : Flow (Kind.type C) OpenWire OpenWire :=
@@ -117,26 +106,18 @@ def askFlow (lv : Level) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .positions (.unary "positions" .elements .indices fun c => pure (positions lv c)) #v[.coin] <|
   tellFlow "consistency nonce" consistencyNonce <|
   drawFlow ch "consistency coins" 2 (Nat.log2 (lv.q - 1) + 1) .alpha <|
-  Flow.sub (openFlow ms (lv.d - lv.cap) (Verifier.queryCount lv)) openReads (onto .opened) <|
+  Flow.sub (openFlow ms (lv.d - lv.cap) (Verifier.queryCount lv))
+    (fun | .committed => .held | .positions => .positions | _ => .unit) (onto .opened) <|
   Flow.bind .rowWeight (.binary "row weight" .indices .elements .elements fun ps a => pure (consW lv.cols ps a))
     #v[.positions,.alpha] <|
   .ret id
 
-def codeWires : CodeWire → OpenWire
-  | .table => .table
-  | _ => .unit
-
-def treeWires : TreeWire → OpenWire
-  | .rows => .codeRows
-  | .salts => .salt
-  | _ => .unit
-
 /-- Commit to level a's table, and send its cap. -/
 def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .table (.unary "table" .words .elements fun w => pure (tableOf w)) #v[.word] <|
-  Flow.sub (codeFlow lv (codeRow lv)) codeWires (onto .codeRows) <|
-  Flow.bind .salt (.unary "level salts" .layers .files fun (ss : Array (Array ByteArray)) => pure ss[a]!) #v[.salts] <|
-  Flow.sub (treeFlow ms lv.cap lv.d) treeWires (onto .next) <|
+  Flow.sub (codeFlow lv (codeRow lv)) (fun | .table => .table | _ => .unit) (onto .codeRows) <|
+  Flow.bind .salt (.unary "level salts" .layers .files fun ss => pure ss[a]!) #v[.salts] <|
+  Flow.sub (treeFlow ms lv.cap lv.d) (fun | .rows => .codeRows | .salts => .salt | _ => .unit) (onto .next) <|
   sendFlow "send cap" .committed .next (fun cm => sendCap cm.cap) <|
   .ret id
 
@@ -145,10 +126,8 @@ def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
 def keepFlow : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .more (.unary "lifted weight" .elements .words fun v => pure (liftU (embedF v))) #v[.rowWeight] <|
   joinFlow ch <|
-  Flow.bind .caps (.binary "add cap" .layers .committed .layers fun (cs : Array (Array ByteArray)) (cm : Commit) =>
-    pure (cs.push cm.cap)) #v[.caps,.next] <|
-  Flow.bind .proofs (.binary "add proof" .proofs .openings .proofs fun (ps : Array LevelProof) (o : LevelProof) =>
-    pure (ps.push o)) #v[.proofs,.opened] <|
+  Flow.bind .caps (.binary "add cap" .layers .committed .layers fun cs cm => pure (cs.push cm.cap)) #v[.caps,.next] <|
+  Flow.bind .proofs (.binary "add proof" .proofs .openings .proofs fun ps o => pure (ps.push o)) #v[.proofs,.opened] <|
   Flow.bind .held (.unary "held" .committed .committed pure) #v[.next] <|
   .ret id
 
@@ -175,21 +154,9 @@ def standing (r : (Standing × Sent) × C) : LevelWire → Val (Kind.type C)
   | .proofs => ⟨.proofs,r.1.1.proofs⟩
 
 def levelCarry : LevelWire → OpenWire
-  | .word => .word
-  | .weight => .weight
-  | .live => .live
-  | .held => .held
-  | .caps => .caps
-  | .proofs => .proofs
+  | .word => .word | .weight => .weight | .live => .live | .held => .held | .caps => .caps | .proofs => .proofs
 
-def levelLeaves : OpenWire → Option LevelWire
-  | .word => some .word
-  | .weight => some .weight
-  | .live => some .live
-  | .held => some .held
-  | .caps => some .caps
-  | .proofs => some .proofs
-  | _ => none
+def levelLeaves (w : OpenWire) : Option LevelWire := home levelCarry [.word,.weight,.live,.held,.caps,.proofs] w
 
 /-- **One level of the prover**, below the last: fold the word at the
     level's four coins, commit to what it leaves, and answer the queries.
@@ -234,14 +201,14 @@ def plainStart (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenW
 def holdFlow : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.bind .caps (.const "no caps" .layers (pure #[])) #v[] <|
   Flow.bind .proofs (.const "no proofs" .proofs (pure #[])) #v[] <|
-  Flow.bind .cap (.unary "level 0's cap" .committed .files fun (cm : Commit) => pure cm.cap) #v[.held] <|
+  Flow.bind .cap (.unary "level 0's cap" .committed .files fun cm => pure cm.cap) #v[.held] <|
   .ret id
 
 /-- The proof, from what every phase left. -/
 def proofFlow : Flow (Kind.type C) OpenWire OpenWire :=
   tellFlow "claim nonce" claimNonce <|
   drawFlow ch "claim coin" 1 1 .b <|
-  Flow.bind .final (.binary "final proof" .elements .openings .final fun (yr : Array F128) (o : LevelProof) =>
+  Flow.bind .final (.binary "final proof" .elements .openings .final fun yr o =>
     pure (⟨yr,o.rows,o.siblings,o.salts⟩ : FinalProof)) #v[.yr,.opened] <|
   Flow.bind .proof (.quinary "proof" .files .layers .proofs .final .live .opening
     fun cap caps ps fin (s : Sent × C) => pure (proofOf cap caps ps fin s.1)) #v[.cap,.caps,.proofs,.final,.live] <|
@@ -265,14 +232,10 @@ inductive Opened where
   | proof | live
   deriving DecidableEq
 
-def openedWire : Opened → OpenWire
-  | .proof => .proof
-  | .live => .live
-
 /-- **Plain Flock's opening** of the table on `.table`, committed as `.held`,
     from what it holds on `.live`. -/
 def openingFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire Opened :=
-  openingFlowFrom ch ms sch (plainStart ch sch) openedWire
+  openingFlowFrom ch ms sch (plainStart ch sch) (fun | .proof => .proof | .live => .live)
 end Whole
 
 end Verity.Flock.Argument.Prover

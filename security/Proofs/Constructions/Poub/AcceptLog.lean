@@ -181,7 +181,7 @@ theorem accept_ok {blocks : ℕ → ByteArray} {held : P2Session.Held} {C b : By
         fun y hy => (List.mem_cons.1 hy).elim (· ▸ hj) (h2 y)⟩
   let p0 : P2Protocol.Params := ⟨0, request, zeros 64, held.reg.root, #[]⟩
   let chain := P2Close.chainOf (#[P2Protocol.headOf p0 ⟨held, b⟩] ++ log.toArray.map (·.bytes))
-  obtain ⟨pk, σ, -, hσ⟩ := signed (zeros 16) (zeros 64) (P2Close.closeRecord log.toArray.size chain) (zeros_size 16)
+  obtain ⟨pk, σ, hσ⟩ := signed (zeros 64) (P2Close.closeRecord log.toArray.size chain)
   have hf : ∀ l ∈ log.toArray, Fine blocks C l.op := fun l hl => hall _ (hlog ▸ List.mem_map.2 ⟨l, by simpa using hl, rfl⟩)
   obtain ⟨sm, hsm, hdr⟩ := accepted_of_done (by simpa using hbase) fun j hj => hdone j (by omega)
   have hrep : P2Protocol.replay { p0 with trusted := #[pk] } ⟨held, b⟩ ⟨log.toArray, ⟨pk, log.toArray.size, chain, σ⟩⟩ = .ok s := by

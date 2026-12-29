@@ -1,5 +1,4 @@
 import evidence.Constructions.Flock.Verifier.Inner
-import evidence.Constructions.Flock.Verifier.LanePhase
 import evidence.Constructions.Flock.Verifier.MerkleCheck
 import evidence.Constructions.Flock.Verifier.SumcheckGraph
 import evidence.Constructions.Flows.Loops
@@ -90,13 +89,7 @@ def closeFlow (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Flock.Sch
   .ret fun _ => .transcript
 
 theorem list_of_path (path : Array ByteArray) (n : Nat) (size : path.size = n) :
-    ((List.range' 0 n).map fun i => path[0+i]!) = path.toList := by
-  subst size
-  apply List.ext_getElem
-  · simp
-  · intro i a b
-    simp at a
-    simp [a]
+    ((List.range' 0 n).map fun i => path[0+i]!) = path.toList := by simp [places path,size]
 
 theorem column_eval (lay : PadLayout) (pr : InnerProof) (beta : F128) (qs : Array Nat) (k : Nat)
     (x : QueryWire → Val (Kind.type v)) (hi : x .inner = ⟨.inner,pr⟩) (hc : x .coin = ⟨.element,beta⟩)

@@ -1,8 +1,6 @@
 module
 
-public import Proofs.Constructions.Pouw.Complete
-public import Proofs.Constructions.Pouw.Tied
-public import Proofs.Constructions.Pouw.Published
+public import Proofs.Constructions.Pouw.Sound
 public import Proofs.Properties.Remote.WorkRemote
 public import Proofs.Properties.Onsite.Shared
 
@@ -68,6 +66,30 @@ def Checked (pp : RunSpec.After) (x : Json) (run : Run) : Prop :=
       ("public", Protocol.publicJson w)]) = .ok s ∧ Flock.canon x = .ok s
 
 /-! ## The bridge -/
+
+/-- **A planned run is accepted when each requested tile passes**, or is over its inert-work bound where the run's rule
+leaves such a tile uncredited. -/
+theorem accept_of_tiles {i : Input} {opener : ℕ → ℕ → Except String TileOpening} {pl : Plan} (hpl : plan i = .ok pl)
+    (h : ∀ pi tid, (pi, tid) ∈ pl.todo → ∃ p o, pl.passes[pi]? = some p ∧ opener pi tid = .ok o ∧
+      (checkTile p (noiseOf p tid) tid o = .pass ∨
+        i.overInertBound = .uncredited ∧ ∃ why, checkTile p (noiseOf p tid) tid o = .overInertBound why)) :
+    (check i opener).accept = true := by
+  have hv : ∀ v ∈ replay pl opener, v.ok i.overInertBound = true := by
+    intro v hv
+    rw [replay_eq pl opener (passes_kconsistent hpl)] at hv
+    obtain ⟨⟨pi, tid⟩, hm, rfl⟩ := List.mem_map.1 hv
+    obtain ⟨p, o, hp, ho, hpass⟩ := h pi tid hm
+    rw [verdictOf_at hp ho (hpass.imp_right And.right)]
+    rcases hpass with h | ⟨hr, why, h⟩
+    · simp only [TileVerdict.ok, h]
+    · simp only [TileVerdict.ok, h, hr]
+      rfl
+  unfold check
+  rw [hpl]
+  dsimp only
+  rw [ite_eq_left]
+  rw [List.isEmpty_iff, List.filterMap_eq_nil_iff]
+  exact fun v hm => ite_eq_left (hv v hm)
 
 /-- The claim names tiles the plan opens. -/
 theorem claims_sub {pl : Plan} {b : ByteArray} {claims : List (ℕ × ℕ)} (h : RunSpec.claimsOf pl b = .ok claims) :
