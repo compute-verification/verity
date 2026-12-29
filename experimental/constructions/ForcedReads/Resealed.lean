@@ -189,7 +189,8 @@ variable {N n R Z Q D k Load space b : Nat}
     forward calls (`work`), fewer than 2^a steps a pass (`count`); each pass's writer is the run's
     (`writer`), which restricts no device. Idealized primitive, the codec: a uniform permutation per
     key, whose decode calls answered with a pair's data are of pairs in use (`decodable`), at most Y a
-    pass; any other decode call is answered by `away`. Idealized primitive, H: as in `headline`. -/
+    pass; any other decode call is answered by `away`. Idealized primitive, H: as in `headline`. Break
+    returned; bounded by the finder's success κ (`succeeds`). -/
 theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
     (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (samples coins C O : Nat) (slots : 0 < N*n)
@@ -204,17 +205,19 @@ theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) 
     (count : ∀ h, (dev h).steps+1 ≤ 2^a)
     (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots)
     (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
-    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
+    (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b) :
+    (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
+    (succeeds : hits ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
     ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots (fun h => credit h.length) K F a e s w.1 w.2) *
         (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) := by
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) + κ * (D * 2^s * Z) := by
   refine headline_of events dev H0 commit reveal samples coins C O slots (fun h => credit h.length) K F a e s
-    (tables (N*n) Q) Y (fun h => ?_) reads room count
+    (tables (N*n) Q) Y (fun h => ?_) reads room count succeeds
   have causal := history_causal events dev H0 reveal slots hard writer reads room starts seeds digests h
   rw [← scheduled] at causal
   let live : Fin (N*n) → Bool := fun σ => credit h.length σ || decide (σ ∈ (dev h).opens)
@@ -249,7 +252,8 @@ theorem headline_credited (events : List (List Event)) (dev : List (Pass R Z D) 
     writer is the run's (`writer`), which restricts no device. Idealized primitive, the codec: a
     uniform permutation per key, whose decode calls answered with a pair's data are of pairs in use
     (`decodable`), at most Y a pass; any other decode call is answered by `away`. Idealized primitive,
-    H: as in `headline`. COUNT. -/
+    H: as in `headline`. Break returned; bounded by the finder's success κ (`succeeds`): the executions on
+    which `runCollision` returns a collision of the commitment. COUNT. -/
 theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
     (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
     (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (samples coins C O : Nat) (slots : 0 < N*n)
@@ -262,18 +266,20 @@ theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) →
     (count : ∀ h, (dev h).steps+1 ≤ 2^a)
     (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots)
     (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
-    (Y : Nat) (opened : ∀ h, (dev h).opens.length ≤ Y)
+    (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b) :
+    (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
+    (succeeds : hits ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
     ((tables (N*n) Q).flatMap fun M => (seqs (passes R Z D coins) events.length).map (Prod.mk M)).countP (fun w =>
         runShort events dev H0 commit reveal samples coins C O slots (fun h => declaredCredit P n sched time h.length) K F a e s
           w.1 w.2) * (D * 2^s * Z) ≤
       events.length * ((Z^R * (D^R * coins))^(events.length-1) *
         (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
-          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) :=
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) + κ * (D * 2^s * Z) :=
   headline_credited events dev H0 commit reveal samples coins C O slots (fun p σ => declaredCredit P n sched time p σ) K F a e s sched
     scheduled sorted time horizon expire (fun p σ => declared_current sched time p σ) (fun p σ => declared_waits sched time p σ) hard work count writer
-    decodable Y opened reads room starts word seeds digests pos
+    decodable Y opened reads room starts word seeds digests pos succeeds
 
 end
 

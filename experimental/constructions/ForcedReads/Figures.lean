@@ -26,13 +26,14 @@ set_option maxRecDepth 100000 in
 /-- **3.05%: what an accepted pass loads, and how often it fails.** Memory of 96 GiB (3·2^20 blocks
     of 2^18 bits), at most 2^64 passes, 2^19 = 4096·128 reads sampled a pass, at most 2^19 pairs decoded
     a pass, digests and seeds of 256 bits, under 2^40 steps a pass. The executions on which the run is
-    short (`runShort`) are at most 2^-62 of all. On every other execution, in an accepted run that
-    opens no collision no pass is short (`loadsFew` false); in such a pass, with the forward calls' bits
+    short (`runShort`) are at most 2^-62 of all, and κ more, those on which the finder `runCollision`
+    returns a break. On every other execution, in an accepted run no pass is short (`loadsFew` false); in
+    such a pass, with the forward calls' bits
     at most 67/4500 of memory's (an encode of all memory 4.5 s, a pass 67 ms) and the young blocks at
     most 1/4 · 18/300 of memory (a re-key period of 18 s, a quarter of memory with lifetime 5 minutes),
     the bits of memory the device does not load are at most `space` and 3.05% of memory. Hypotheses
     as in `point`, by kind as in `headline_rules`. -/
-theorem figure_3_05 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
+theorem figure_3_05 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
     (few : events.length ≤ 2^64)
     (dev : List (Pass R (2^256) (2^256)) → Device (N*n) R (2^256) (2^(2^18)) (2^256) k Load space b)
     (H0 : Fin (2^256) × Fin (2^(2^18)) → Fin (2^256)) (commit : Nat → Nat → Nat)
@@ -49,23 +50,28 @@ theorem figure_3_05 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events :
     (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
     (opened : ∀ h, (dev h).opens.length ≤ 2^19)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
+    (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b)
+    (succeeds : hits ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
     let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
     runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
-        2^62 ≤ runs.length ∧
+        2^62 ≤ runs.length + κ * 2^62 ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
       pairsNamed (posOf es) (slotOf es slots) cr ((dev h).ends z H0 es slots x) + young = 3 * 2^20 →
       b * F * 4500 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 18000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 2000 ≤ 61 * (96 * 2^30 * 8) := by
   refine ⟨?_,fun h z es cr x young notFew blocks fw dyn => ?_⟩
   · have v := point le events few dev H0 commit reveal coins C O slots F sched scheduled sorted time horizon
-      expire hard work count writer decodable opened reads room starts (by simpa using wide) pos
+      expire hard work count writer decodable opened reads room starts (by simpa using wide) pos succeeds
     have len : ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)).length =
         (tables (N*n) (2^(2^18))).length * ((2^256)^R * ((2^256)^R * coins))^events.length := by
       simp only [length_product,length_seqs,passes,length_tables,List.length_range]
     simp only [show 4096*128 = 2^19 by decide] at v
     rw [len]
     generalize List.countP _ _ = G at v ⊢
+    replace v := less v
+    refine charge ?_
+    generalize G - κ = G at v ⊢
     generalize events.length = P at v few
     generalize (tables (N*n) (2^(2^18))).length * ((2^256)^R * ((2^256)^R * coins))^P = T at v ⊢
     have e : (2:Nat)^126 = 2^62 * 2^64 := by rw [← Nat.pow_add]
@@ -92,7 +98,7 @@ set_option maxRecDepth 100000 in
 /-- **11%: the same at the existing codec**, 32 s an encode, so a re-key period of 128 s: the forward
     calls' bits at most 67/32000 of memory's and the young blocks at most 1/4 · 128/300 of memory; the
     bits not loaded are at most `space` and 11% of memory. The error is `figure_3_05`'s. -/
-theorem figure_11 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
+theorem figure_11 {N n R k Load space b κ : Nat} (le : R ≤ 3 * 2^20) (events : List (List Event))
     (few : events.length ≤ 2^64)
     (dev : List (Pass R (2^256) (2^256)) → Device (N*n) R (2^256) (2^(2^18)) (2^256) k Load space b)
     (H0 : Fin (2^256) × Fin (2^(2^18)) → Fin (2^256)) (commit : Nat → Nat → Nat)
@@ -109,16 +115,18 @@ theorem figure_11 {N n R k Load space b : Nat} (le : R ≤ 3 * 2^20) (events : L
     (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
     (opened : ∀ h, (dev h).opens.length ≤ 2^19)
     (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
-    (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b) :
+    (starts : events.flatten.head? ≠ some .read) (wide : R^(2^19) ≤ coins) (pos : 0 < b)
+    (succeeds : hits ((tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M))
+      (Finder.Finds (runCollision events dev H0 commit reveal C O slots)) ≤ κ) :
     let runs := (tables (N*n) (2^(2^18))).flatMap fun M => (seqs (passes R (2^256) (2^256) coins) events.length).map (Prod.mk M)
     runs.countP (fun w => runShort events dev H0 commit reveal (2^19) coins C O slots (fun h => declaredCredit P n sched time h.length) (2^18) F 40 767 170 w.1 w.2) *
-        2^62 ≤ runs.length ∧
+        2^62 ≤ runs.length + κ * 2^62 ∧
     ∀ h z es cr x young, loadsFew (dev h) z H0 es slots cr (2^18) F 40 767 170 x = false →
       pairsNamed (posOf es) (slotOf es slots) cr ((dev h).ends z H0 es slots x) + young = 3 * 2^20 →
       b * F * 32000 ≤ 67 * (96 * 2^30 * 8) → young * 4 * 300000 ≤ 128000 * (3 * 2^20) →
       (96 * 2^30 * 8 - b * (deviceCalls (dev h) z H0 es slots x).countP isLoad - space) * 100 ≤ 11 * (96 * 2^30 * 8) := by
   refine ⟨(figure_3_05 le events few dev H0 commit reveal coins C O slots F sched scheduled sorted time horizon
-    expire hard work count writer decodable opened reads room starts wide pos).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
+    expire hard work count writer decodable opened reads room starts wide pos succeeds).1,fun h z es cr x young notFew blocks fw dyn => ?_⟩
   simp only [loadsFew,decide_eq_false_iff_not] at notFew
   have := unloaded le (opened h) notFew blocks (g := 32000) fw (by omega)
   omega
