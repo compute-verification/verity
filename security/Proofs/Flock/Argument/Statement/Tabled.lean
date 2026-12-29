@@ -15,103 +15,6 @@ open Verity.Flock.Argument (Table table)
 open Verity.Flock.Argument.Table (read)
 open FlockComplete (ok_bind)
 
-/-- `Table.read` accepts a statement of a circuit it accepted before, with the same wiring and rows, when the public
-file holds a sampled population, no closure or shared rows, and a digest per instance and port. -/
-theorem read_transfer {st st' : Stmt} (hc : st'.c = st.c) {t : Table} (h : read st = .ok t) {n : ℕ}
-    {a : Array ByteArray} {b : Array ℕ} {d : Lean.Json} {D : Draw.UnitSample}
-    (population : st'.pub.population = some (n, a, b))
-    (draw : J.get st'.pub.header "unit_draw" "public file" = .ok d) (sample : Draw.UnitSample.ofJson d = .ok D)
-    (closure : D.closure = #[]) (drawn : D.population = n) (units : D.units.size = st'.n)
-    (plain : st'.pub.tables = none) (digests : st'.pub.digests.size = st'.n * st'.c.ports.size) :
-    read st' = .ok ⟨t.wiring, t.rows, n, D.units.toList, st'.pub.digests.toList⟩ := by
-  rw [hc] at digests
-  unfold Verity.Flock.Argument.Table.read at h ⊢
-  dsimp only at h ⊢
-  rw [hc, population]
-  dsimp only
-  rw [draw, ok_bind, sample, ok_bind]
-  rcases hp : st.pub.population with _ | ⟨_, _, _⟩ <;> rw [hp] at h <;> dsimp only at h
-  · cases h
-  obtain ⟨_, -, h⟩ := except_bind_ok h
-  obtain ⟨_, -, h⟩ := except_bind_ok h
-  obtain ⟨-, h⟩ := ite_else_throw h
-  obtain ⟨h1, h⟩ := ite_else_throw h
-  obtain ⟨h2, h⟩ := ite_else_throw h
-  obtain ⟨h3, h⟩ := ite_then_throw h
-  obtain ⟨h4, h⟩ := ite_else_throw h
-  rw [ite_eq_left (by simp [closure, drawn, units]), ite_eq_left h1, ite_eq_left h2, ite_eq_right h3,
-    ite_eq_left (by simp only [Bool.and_eq_true] at h4 ⊢; exact ⟨h4.1, by rw [plain]; rfl⟩)]
-  rcases hback : st.c.ports.back? with _ | out <;> rw [hback] at h <;> dsimp only at h ⊢
-  · cases h
-  obtain ⟨h5, h⟩ := ite_else_throw h
-  rw [ite_eq_left (by simp only [Bool.and_eq_true] at h5 ⊢; exact ⟨h5.1, by simpa using digests⟩)]
-  obtain ⟨src, hsrc, h⟩ := except_bind_ok h
-  rw [hsrc, ok_bind]
-  obtain ⟨_, hzero, h⟩ := except_bind_ok h
-  rw [hzero, ok_bind]
-  obtain ⟨h6, h⟩ := ite_else_throw h
-  rw [ite_eq_left h6]
-  obtain ⟨found, hfound, h⟩ := except_bind_ok h
-  rw [hfound, ok_bind]
-  rcases hres : List.mapM id found.toList with _ | result <;> rw [hres] at h <;> dsimp only at h ⊢
-  · cases h
-  obtain ⟨ps, hps, h⟩ := except_bind_ok h
-  rw [hps, ok_bind]
-  obtain ⟨h7, h⟩ := ite_else_throw h
-  rw [ite_eq_left h7]
-  obtain rfl := Except.ok.inj h
-  rfl
-
-/-- The public file of a statement set up at the one-unit subset sample, with no shared rows, holds what `read_transfer`
-asks, the unit inside the population, and a 128-byte digest per port. -/
-theorem subset_public {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins} {tables : List (String × ByteArray)}
-    {partition : Option Lean.Json} {program : Option ByteArray} {st : Stmt} {n h : ℕ}
-    (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition
-      program = .ok st) (plain : st.pub.tables = none) :
-    ∃ a b D, st.pub.population = some (n, a, b) ∧
-      J.get st.pub.header "unit_draw" "public file" = .ok (norm (Verity.Flock.Plain.subset n #[h])) ∧
-      Draw.UnitSample.ofJson (norm (Verity.Flock.Plain.subset n #[h])) = .ok D ∧ D.closure = #[] ∧
-      D.population = n ∧ D.units = #[h] ∧ st.n = 1 ∧ h < n ∧ st.pub.digests.size = st.c.ports.size ∧
-      ∀ x ∈ st.pub.digests, x.size = 128 := by
-  obtain ⟨pop, hl, hd⟩ := HiddenExec.setupHidden_sampled hs
-  have hdr : HmRow.drawn { st.c with outPorts := #[] } pop (norm (Verity.Flock.Plain.subset n #[h])) = .ok st.pub := hd
-  obtain ⟨D, hof, drawnFrom, population, size, shared, digestsOf⟩ := drawn_spec hdr
-  obtain ⟨hn, closure, units, proved⟩ := subset_decoded hof
-  have hpn : pop.n = n := drawnFrom.symm.trans hn
-  have lt : h < n := by
-    rw [← hn]
-    exact (Layout.ofJson_lt hof).1 h (by rw [units]; simp)
-  have none := shared.1 plain
-  obtain ⟨nl, hnl, hdig⟩ := loadPublic_slices (FlockComplete.JsonRT.hmOut_loadPublic hl) none
-  have body := loadPublic_size (FlockComplete.JsonRT.hmOut_loadPublic hl) none hnl
-  have full : 128 * (pop.n * st.c.ports.size) ≤ (pf.extract (nl + 1) pf.size).size := by
-    rw [body]
-    exact Nat.le_add_right _ _
-  have digests := digestsOf none
-  rw [proved] at digests
-  simp only [List.foldl_toArray', List.foldl_cons, List.foldl_nil, Array.empty_append] at digests
-  have room : h * st.c.ports.size + st.c.ports.size ≤ pop.n * st.c.ports.size := by
-    rw [hpn, ← Nat.succ_mul]
-    exact Nat.mul_le_mul_right _ lt
-  have total : pop.digests.size = pop.n * st.c.ports.size := by rw [hdig]; simp
-  refine ⟨_, _, D, hpn ▸ population, ?_, hof, closure, hn, units, ?_, lt, ?_, fun x hx => ?_⟩
-  · simp only [J.get, FlockComplete.JsonRT.unitSample_of (FlockComplete.JsonRT.hmOut_loadPublic hl) hd]
-  · rw [(HiddenExec.setupHidden_n hs).1, size, proved]
-    rfl
-  · rw [digests, Array.size_extract, total]
-    show min (h * st.c.ports.size + st.c.ports.size) _ - h * st.c.ports.size = _
-    omega
-  · rw [digests] at hx
-    have mem : x ∈ pop.digests := by
-      obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hx
-      rw [Array.getElem_extract]
-      exact Array.getElem_mem _
-    rw [hdig] at mem
-    obtain ⟨i, hi, rfl⟩ := Array.mem_map.1 mem
-    have hi' : i < pop.n * st.c.ports.size := by simpa using hi
-    rw [ByteArray.size_extract]
-    omega
-
 /-- Every row position of a parsed table is inside its instance. -/
 theorem Parsed.small {t : Table} {st : Stmt} (P : Parsed t st) :
     ∀ r ∈ t.rows, ∀ g ∈ r.gates, g < t.wiring.stride := by
@@ -124,15 +27,7 @@ theorem Parsed.small {t : Table} {st : Stmt} (P : Parsed t st) :
     rw [gates] at hg
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hg
     have hx := List.mem_range.1 hx
-    have words : (Typed.starts st.c)[q]! + st.c.ports[q]!.words ≤
-        Array.foldl (fun a p => a + p.words) 0 st.c.ports.pop := by
-      rw [pop_words, Layout.starts_get st.c hq]
-      have take : ((st.c.ports.toList.take (q + 1)).map (·.words)).sum =
-          ((st.c.ports.toList.take q).map (·.words)).sum + st.c.ports[q]!.words := by
-        rw [List.take_succ_eq_append_getElem (by simpa using hq), getElem!_pos st.c.ports q hq]
-        simp
-      rw [← take]
-      exact List.Sublist.sum_le_sum ((List.take_sublist_take_left (by omega)).map _) fun _ _ => Nat.zero_le _
+    have words := starts_pop st.c last
     have := P.inputs
     unfold Verity.Flock.Argument.Wiring.stride
     omega
@@ -140,7 +35,7 @@ theorem Parsed.small {t : Table} {st : Stmt} (P : Parsed t st) :
     obtain rfl : q = st.c.ports.size - 1 := by omega
     obtain rfl := Option.some.inj ((List.getElem?_eq_getElem (by rw [P.rows.1]; exact hq)).symm.trans at_)
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hg
-    obtain ⟨u, i, hu, -, -, -, -, col, get⟩ := out (j / 16) (by omega)
+    obtain ⟨u, i, ⟨hu, -, -, -, -, col⟩, get⟩ := out (j / 16) (by omega)
     have at_ := get (j % 16) (Nat.mod_lt _ (by decide))
     rw [Nat.div_add_mod, List.getElem?_eq_getElem hj] at at_
     rw [Option.some.inj at_]
@@ -211,11 +106,18 @@ theorem table_of_circuit {tags : Tags} {cf pf : ByteArray} {coins : Flock.Coins}
     (hs : Stmt.setupHidden tags cf pf coins tables (some (norm (Verity.Flock.Plain.subset n #[h]))) partition
       program = .ok st') (plain : st'.pub.tables = none) :
     ∃ (tb : Table) (l : Verity.Security.Ports tb.circuit.Gate 1024), table st' = .ok tb ∧ tb.ports = .ok l := by
-  obtain ⟨a, b, D, population, draw, sample, closure, drawn, units, one, lt, digests, size⟩ := subset_public hs plain
-  have reads := read_transfer hc (read_of_table htab) population draw sample closure drawn
-    (by rw [units, one]; rfl) plain (by rw [digests, one, Nat.one_mul])
+  obtain ⟨D, nl, S, units, one, lt, -, body, slices⟩ := subset_public hs plain
+  have reads := read_transfer hc (read_of_table htab) S
+  have digests := S.digests
+  rw [one, Nat.one_mul] at digests
+  have size : ∀ x ∈ st'.pub.digests, x.size = 128 := fun x hx => by
+    rw [slices] at hx
+    obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hx
+    simp only [Array.getElem_extract, Array.getElem_map, Array.getElem_range, ByteArray.size_extract, body]
+    simp at hi
+    omega
   rw [units] at reads
-  have rows : t.rows.length = st'.c.ports.size := by rw [hc]; exact table_ports htab
+  have rows : t.rows.length = st'.c.ports.size := by rw [hc]; exact P.rows.1
   have pos : 0 < t.rows.length := by
     obtain ⟨r, at_, -⟩ := P.output
     exact Nat.lt_of_le_of_lt (Nat.zero_le _) (List.getElem?_eq_some_iff.1 at_).1

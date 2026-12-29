@@ -100,19 +100,6 @@ structure Instance where
   simulates : Simulates (runAt setting first) (Accepted setting) (scope.table.game H512 enc512 leaf512)
     (·.accepted = true) (scope.table.openings H512 enc512 leaf512)
 
-open FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity.Game in
-/-- The plain table game's knowledge error is no negative number. -/
-theorem PlainTable.knowledgeError_nonneg {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K]
-    [DecidableEq K] {D Sl : Type} [Inhabited D] [Inhabited Sl] {A : Arith F K} (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf))
-    (reruns : ℕ) : 0 ≤ I.knowledgeError H E Lf σ reruns := by
-  have h0 : 0 ≤ adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ := by
-    unfold adv₀L expect₂
-    exact expect_nonneg (fun _ => expect_nonneg (fun _ => ind_nonneg _ _) _ _) _ _
-  unfold PlainTable.knowledgeError
-  have := I.epsMinus_nonneg H E Lf σ
-  positivity
-
 /-- **Knowledge soundness of one statement at Core's run of `o`**: for every `R` that `f` carries the table's holding
 witnesses into, the run accepts with no witness in `R` extracted with probability at most `error reruns prover`. -/
 def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb : Table)
@@ -130,7 +117,6 @@ structure Argued where
   table : Table
   ports : Ports table.circuit.Gate 1024
   bound : ℕ → Rounds.Reply Ask → ℝ
-  nonneg : ∀ reruns prover, 0 ≤ bound reruns prover
   sound : KnowsAt ops setting first table ports bound
 
 /-- **The plain instance as SPOT reads it**: Core's run of `Plain.ops`, with the table game's knowledge error at the
@@ -142,7 +128,6 @@ noncomputable def Instance.argued (I : Instance) : Argued where
   table := I.table
   ports := I.ports
   bound reruns prover := I.scope.table.knowledgeError H512 enc512 leaf512 (I.simulates.strategy prover) reruns
-  nonneg _ _ := PlainTable.knowledgeError_nonneg _ _ _ _ _ _
   sound R f hf reruns positive := by
     rw [← runAt_eq]
     exact session_knowledge_sound I.scope I.first R (fun z => f (I.placed.witness I.ports I.salt z))
@@ -170,9 +155,6 @@ def run (prover : Rounds.Reply Ask) (ω : Coins F) (q : Q) : Except String Histo
 
 /-- Flock's knowledge error at a statement and a prover. -/
 noncomputable def error (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : ℝ := (F q).bound reruns prover
-
-theorem error_nonneg (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : 0 ≤ error F reruns q prover :=
-  (F q).nonneg reruns prover
 
 open Classical in
 /-- **Flock at Core's run is knowledge sound over the selected statements.** A statement is proved by the

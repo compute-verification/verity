@@ -1,10 +1,11 @@
 import Proofs.Flock.Argument.Spot.Argued
+import Proofs.Flock.Argument.Statement.Registered
 
 /-!
 # A chain's layout of sixteen pairs of instances, and Flock's tables for its children
 
-The layout of a chain of pairs (`layout`), a one-instance table read as a child (`child_of_table`), the instances as
-Flock's tables for the selected children (`Selects`, `reading`), and an accepted layout as a well-formed chain
+The layout of a chain of pairs (`layout`), a selected child's table read as the child (`Selected.holds`), the
+instances as Flock's tables for the selected children (`Selects`, `reading`), and an accepted layout as a well-formed chain
 (`chain_of_table`).
 -/
 
@@ -15,8 +16,6 @@ namespace FlockArgument
 open Verity Verity.Flock.Argument Verity.Security Verity.Security.Sampled FlockSoundness FlockSoundness.Model
 open Rounds (Message History)
 open FlockSoundness.Refine (H512 enc512 leaf512 Dig)
-
-variable {A R B X C₁ C₂ Blind S : Type} {Op' : ℕ → Type} {width : ℕ}
 
 /-! ## At a chain's layout -/
 
@@ -35,19 +34,38 @@ their output. -/
 abbrev layout : PortLayout (c.circuit (2 * blocks)) :=
   c.layout [(List.range c.first).map (· + 1), r₁, c.out.toList] blocks
 
-/-- **A table of one instance read as a child of the chain**: `Chain.child_holds` at a table of the chain's wiring and
-population that claims the child's instance alone, its three rows under the child's commitments. -/
-theorem child_of_table (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride) (i : Fin blocks)
-    (k : Fin 2) (one : Fin blocks → ℕ → Bits 1024) (two : ℕ → Bits 1024) (tb : Table)
-    (l : Ports tb.circuit.Gate 1024) (wiring : tb.wiring = c.wiring) (population : tb.population = 2 * blocks)
-    (ids : tb.ids = [2 * i.val + k.val])
-    (plain : l.map (fun e => (e.1.gates.map Fin.val, e.2)) =
-      (c.table r₁ i k one two).map fun e => (e.1.map (c.wiring.place (2 * i.val + k.val)), e.2))
+theorem table_gates (i : Fin blocks) (k : Fin 2) (one : Fin blocks → ℕ → Bits 1024) (two : ℕ → Bits 1024) :
+    (c.table r₁ i k one two).map (·.1) = [(List.range c.first).map (· + 1), r₁, c.out.toList] := by
+  unfold Chain.table
+  split <;> rfl
+
+/-- **A selected child's ports are the chain's three rows for it, placed**, under the child's commitments. -/
+theorem Selected.placed {i : Fin blocks} {k : Fin 2} {one : Fin blocks → ℕ → Bits 1024} {two : ℕ → Bits 1024}
+    {tb : Table} {l : Ports tb.circuit.Gate 1024} (S : Selected c r₁ i k one two tb l) :
+    l.map (fun e => (e.1.gates.map Fin.val, e.2)) =
+      (c.table r₁ i k one two).map fun e => (e.1.map (c.wiring.place (2 * i.val + k.val)), e.2) := by
+  rw [Table.ports_placed S.ids (by simpa using congrArg List.length S.rows) S.ports, S.wiring]
+  have rows := S.rows
+  have gates := table_gates (c := c) (r₁ := r₁) i k one two
+  have digests := S.commitments
+  generalize tb.rows = R at rows
+  generalize c.table r₁ i k one two = T at gates digests
+  rcases R with _ | ⟨x₀, _ | ⟨x₁, _ | ⟨x₂, _ | ⟨x₃, R⟩⟩⟩⟩ <;> simp at rows
+  rcases T with _ | ⟨t₀, _ | ⟨t₁, _ | ⟨t₂, _ | ⟨t₃, T⟩⟩⟩⟩ <;> simp at gates digests
+  simp [List.zipIdx, rows, gates, digests]
+
+/-- **A selected child's table read as the child**: `Chain.child_holds` at a table that claims the child's instance
+alone, its three rows under the child's commitments. -/
+theorem Selected.holds (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.stride) {i : Fin blocks}
+    {k : Fin 2} {one : Fin blocks → ℕ → Bits 1024} {two : ℕ → Bits 1024} {tb : Table}
+    {l : Ports tb.circuit.Gate 1024} (S : Selected c r₁ i k one two tb l)
     (a : (tb.statement l).Witness) (sound : (tb.statement l).Holds Op.eval a) :
     ((layout c blocks r₁).statement rowCommitment one two i k).Holds Op.eval
       ⟨c.lift (retrace a.trace) (2 * i.val + k.val),
         fun q => if lt : q.val < l.length then a.blind ⟨q.val, lt⟩ else fun _ => false⟩ := by
+  have plain := S.placed
   obtain ⟨wiring', rows, population', ids', commitments⟩ := tb
+  obtain ⟨wiring, population, ids, -⟩ := S
   simp only at wiring population ids
   subst wiring population ids
   obtain ⟨length, holds⟩ := Chain.child_holds wf small i k one two (Table.statement _ l) (fun g at_ => by
@@ -66,59 +84,16 @@ theorem child_of_table (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c
   rw [same, blinds]
   exact holds
 
-/-- **A table's ports are its three rows placed, under its three digests**: `Table.ports_placed` read
-against rows and digests given as one list. -/
-theorem plain_of_table {h : ℕ} {tb : Table} {l : Ports tb.circuit.Gate 1024} (wiring : tb.wiring = c.wiring)
-    (ids : tb.ids = [h]) (ports : tb.ports = .ok l) {r₀ r₂ : List ℕ}
-    (rows : tb.rows.map (·.gates) = [r₀, r₁, r₂]) {T : List (List ℕ × Bits 1024)}
-    (gates : T.map (·.1) = [r₀, r₁, r₂])
-    (digests : [rowBits 1024 (tb.commitments.getD 0 .empty), rowBits 1024 (tb.commitments.getD 1 .empty),
-      rowBits 1024 (tb.commitments.getD 2 .empty)] = T.map (·.2)) :
-    l.map (fun e => (e.1.gates.map Fin.val, e.2)) = T.map fun e => (e.1.map (c.wiring.place h), e.2) := by
-  rw [Table.ports_placed ids (by simpa using congrArg List.length rows) ports, wiring]
-  generalize tb.rows = R at rows
-  rcases R with _ | ⟨x₀, _ | ⟨x₁, _ | ⟨x₂, _ | ⟨x₃, R⟩⟩⟩⟩ <;> simp at rows
-  rcases T with _ | ⟨t₀, _ | ⟨t₁, _ | ⟨t₂, _ | ⟨t₃, T⟩⟩⟩⟩ <;> simp at gates digests
-  obtain ⟨g₀, g₁, g₂⟩ := rows
-  obtain ⟨e₀, e₁, e₂⟩ := gates
-  obtain ⟨d₀, d₁, d₂⟩ := digests
-  simp [List.zipIdx, g₀, g₁, g₂, e₀, e₁, e₂, d₀, d₁, d₂]
-
-theorem table_gates (i : Fin blocks) (k : Fin 2) (one : Fin blocks → ℕ → Bits 1024) (two : ℕ → Bits 1024) :
-    (c.table r₁ i k one two).map (·.1) = [(List.range c.first).map (· + 1), r₁, c.out.toList] := by
-  unfold Chain.table
-  split <;> rfl
-
 variable {Q : Type} (F : Q → Argued)
   (key : CircuitStatement (c.circuit (2 * blocks)) rowCommitment → Q)
 
 /-- **The instances are Flock's tables for the selected children**: the instance of child `k` of block `i` is a table of
 the chain claiming instance `2i + k` alone, with the verifier's ports and the selected digests. -/
-structure Selects (r₁ : List ℕ) (stageOne : ByteArray) (stageTwo : Fin blocks → ByteArray) : Prop where
-  /-- Executed by `sameStatement`: the table has the chain's wiring. -/
-  wiring : ∀ (a i : Fin blocks) (k : Fin 2),
-    (F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))).table.wiring = c.wiring
-  /-- Executed by `sameStatement`: the table has the chain's population. -/
-  population : ∀ (a i : Fin blocks) (k : Fin 2),
-    (F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))).table.population = 2 * blocks
-  /-- Executed by `sameStatement`: the table claims the child's instance alone. -/
-  ids : ∀ (a i : Fin blocks) (k : Fin 2),
-    (F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))).table.ids = [2 * i.val + k.val]
-  /-- Executed by `sameStatement`: the ports are the ones the verifier reads from the table. -/
-  ports : ∀ (a i : Fin blocks) (k : Fin 2),
-    (F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))).table.ports =
-      .ok (F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))).ports
-  /-- Executed by `sameStatement`: the table's rows are the chain's. -/
-  rows : ∀ (a i : Fin blocks) (k : Fin 2),
-    (F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))).table.rows.map (·.gates) =
-      [(List.range c.first).map (· + 1), r₁, c.out.toList]
-  /-- Executed by `sameStatement`: the table's three digests are the ones selected for the child. -/
-  commitments : ∀ (a i : Fin blocks) (k : Fin 2),
-    let tb := (F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))).table
-    [rowBits 1024 (tb.commitments.getD 0 .empty), rowBits 1024 (tb.commitments.getD 1 .empty),
-        rowBits 1024 (tb.commitments.getD 2 .empty)] =
-      (c.table r₁ i k (Verity.Flock.Argument.first (layout c blocks r₁) stageOne)
-        (second (layout c blocks r₁) stageTwo a)).map (·.2)
+def Selects (r₁ : List ℕ) (stageOne : ByteArray) (stageTwo : Fin blocks → ByteArray) : Prop :=
+  ∀ (a i : Fin blocks) (k : Fin 2),
+    let I := F (key (selected (layout c blocks r₁) stageOne (stageTwo a) i k))
+    Selected c r₁ i k (Verity.Flock.Argument.first (layout c blocks r₁) stageOne)
+      (second (layout c blocks r₁) stageTwo a) I.table I.ports
 
 variable {F key}
 
@@ -136,14 +111,7 @@ def reading (wf : c.wellFormed = true) (small : ∀ p ∈ r₁, p < c.wiring.str
     fun q => if lt : q.val < (F a.1).ports.length then a.2.blind ⟨q.val, lt⟩ else fun _ => false⟩
   holds w j a related := by
     obtain ⟨a, rfl, sound⟩ := related
-    exact child_of_table wf small j.1 j.2 _ _ _ _ (sel.wiring w.1 j.1 j.2) (sel.population w.1 j.1 j.2)
-      (sel.ids w.1 j.1 j.2)
-      (plain_of_table (sel.wiring w.1 j.1 j.2) (sel.ids w.1 j.1 j.2) (sel.ports w.1 j.1 j.2)
-        (sel.rows w.1 j.1 j.2) (table_gates j.1 j.2 _ _) (sel.commitments w.1 j.1 j.2))
-      a sound
-
-/-- The second row of a table: the input of an instance that is not its first port. -/
-def middle (t : Table) : List ℕ := (t.rows.map (·.gates)).getD 1 []
+    exact (sel w.1 j.1 j.2).holds wf small a sound
 
 /-- **A table whose layout the verifier accepts is a well-formed chain**, and the layout is the chain's. -/
 theorem chain_of_table {t : Table} {L : PortLayout (t.chain.circuit (2 * (t.population / 2)))}
