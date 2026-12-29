@@ -18,7 +18,7 @@ comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Concea
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion,Schedule,Slots})
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Leakage,Scripts,Adaptive,Routing,Scope,Interaction,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online,Sampling,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 transfer=(security/Proofs/Transfer/{Finite,Density,Cut,Profile,Simplicity,Bound,Cover,Sampling,Splice,LimitedReuse,Replay,Parents,Reuse,Sources,Reproduce,Links,MaskedReplay,Products,Projection,Structural,DenseProducts,Joint,Checkpoints,MaskedProjection})
 claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
@@ -35,7 +35,7 @@ accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Samplin
   security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory}
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
-examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Leakage,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving,Preservation}
+examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
   security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints,Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks,Honest,Correspondence,Support,OneBlock,ParityCircuit,Populated,Tiles,Salted,DotDensity,Five,FiveExample,DotCircuit,OuterExample,Positive,EdgeProducts,SampledProducts,EdgeExample,SaltedExample,DynamicHash,PopulatedCases})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
@@ -43,6 +43,9 @@ measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
 studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
   evidence/Proofs/Examples/{Declaration,Private,Recursion,Privacy,Hashing,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+# Adaptive recursion extends the protocol proofs and supplies two worked examples.
+claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Interaction,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
+examples+=(security/Proofs/Examples/{Leakage,Preservation})
 executable=()
 case "${1:-}" in
   --definitions)

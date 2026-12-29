@@ -17,7 +17,7 @@ variable {I : Inputs}
 
 theorem triple_at {α : Type 1} (l : List α) (three : l.length = 3) (i : Nat) (small : i < 3) (k j : Nat) (lt : j < k) :
     ((List.replicate k l).flatten)[3*j+i]? = l[i]? := by
-  induction k generalizing j <;> cases j <;> grind [List.replicate_succ]
+  induction k generalizing j <;> cases j <;> grind
 
 theorem dec_bit (w : Nat) (b : Bool) (h : dec w [b] = [1]) : b = true := by
   cases w <;> cases b <;> simp [dec,decN,unword] at h ⊢
