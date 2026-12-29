@@ -68,6 +68,10 @@ theorem bind_both {m : Type → Type u} [Bind m] {α β : Type} {x y : m α} {f 
     (k : ∀ a, f a = g a) : (x >>= f) = y >>= g := by
   rw [h,funext k]
 
+theorem ite_bind {m : Type → Type u} [Bind m] {α β : Type} (c : Prop) [Decidable c] (x y : m α) (f : α → m β) :
+    ((if c then x else y) >>= f) = if c then x >>= f else y >>= f := by
+  split <;> rfl
+
 /-- Both sides may use that the first step succeeded. -/
 theorem bind_congr_ok {ε α β : Type} {x : Except ε α} {f g : α → Except ε β} (h : ∀ a, x = .ok a → f a = g a) :
     (x >>= f) = x >>= g := by

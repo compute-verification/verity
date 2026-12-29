@@ -35,23 +35,8 @@ theorem mapIdx_steps [Inhabited α] (f : Nat → α → V β) (xs : Array α) :
 
 theorem map_steps [Inhabited α] (f : α → V β) (xs : Array α) :
     xs.mapM f = steps (nextItem (fun _ => f) Array.push xs) xs.size #[] := by
-  have go : ∀ (l : List α) (k : Nat) (ys : Array β), xs.toList.drop k = l →
-      l.foldlM (fun ys a => ys.push <$> f a) ys =
-        (List.range' k l.length).foldlM (fun s i => nextItem (fun _ => f) Array.push xs i s) ys := by
-    intro l
-    induction l with
-    | nil => intro k ys _; rfl
-    | cons a l ih =>
-      intro k ys h
-      have here : xs[k]! = a := by
-        have := congrArg List.head? h
-        simp only [List.head?_drop,List.head?_cons,Array.getElem?_toList] at this
-        simp [getElem!_def,this]
-      have next : xs.toList.drop (k+1) = l := by rw [← List.drop_drop,h]; rfl
-      simp only [List.length_cons,List.range'_succ,List.foldlM_cons,nextItem,here,map_eq_pure_bind,bind_assoc,pure_bind]
-      exact bind_congr fun b => ih (k+1) _ next
-  rw [Array.mapM_eq_foldlM,← Array.foldlM_toList]
-  exact go xs.toList 0 #[] rfl
+  rw [Array.mapM_eq_foldlM,← Array.foldlM_toList,places,List.foldlM_map]
+  simp [steps,nextItem]
 end Lists
 
 def parseRecord (text : String) : V Json :=
@@ -253,47 +238,6 @@ def decodeSteps (spec : SessionSpec) (text : String) : V RunRecord := do
   let proofSha ← (← arr j s!"proof_{spec.dk}").mapM (proofDigest spec)
   return { rootF, rootB, publics, points, y, streams, proofSha }
 
-theorem table_public (spec : SessionSpec) (t : String) (pubs shas : Json) : (do
-    let p ← if isNull pubs t then pure ByteArray.empty else unhex (← str pubs t)
-    if !(p.size == 0 && isNull shas t) then
-      check ((← str shas t) == hexOf (spec.dg p)) s!"S7: {t}: publics differ from publics_{spec.dk}"
-    pure p) = (do
-      let p ← publicOf t pubs
-      publicDigestOk spec t shas p
-      pure p : V ByteArray) := by
-  have test : ∀ (p : ByteArray), (do
-      if !(p.size == 0 && isNull shas t) then
-        check ((← str shas t) == hexOf (spec.dg p)) s!"S7: {t}: publics differ from publics_{spec.dk}"
-      pure p : V ByteArray) = (do publicDigestOk spec t shas p; pure p) := by
-    intro p
-    unfold publicDigestOk
-    split
-    · simp only [bind_assoc]
-    · rfl
-  unfold publicOf
-  split
-  · exact test _
-  · simp only [bind_assoc]
-    exact bind_congr fun _ => bind_congr fun p => test p
-
-theorem round_text (spec : SessionSpec) (name : String) (k : Nat) (r : Json) : (do
-    check ((← nat r "k") == k) s!"S12: {name}: rounds out of order"
-    let n ← nat r "n"
-    let sha ← unhex (← str r s!"msg_{spec.dk}")
-    let coins ← f128s (← arr r "coins")
-    check (1 ≤ n && n ≤ 65536 && coins.size == n && sha.size == (spec.dg ByteArray.empty).size) s!"S12: {name} round {k} is malformed"
-    check (!spec.retainRounds || !isNull r "msg") s!"S12: {name} round {k}: the statement retains round bytes and the record has none"
-    let bytes ← if isNull r "msg" then pure none else do
-      let b ← unhex (← str r "msg")
-      check (spec.dg b == sha && b.size == (← nat r "msg_len")) s!"S12: {name} round {k}: the retained bytes are not the recorded digest's"
-      pure (some b)
-    pure (⟨n, sha, coins, bytes⟩ : Round)) = roundOf spec name k r := by
-  unfold roundOf roundOrderOk roundDigest roundOk retained f128s element
-  simp only [bind_assoc]
-  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>
-    bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => ?_
-  split <;> simp only [bind_assoc]
-
 theorem point_text (p : Json) : (match p.getArr? with
     | .ok a => f128s a
     | .error _ => .error "record: a link point is not a list") = linkPoint p := by
@@ -316,32 +260,34 @@ theorem reps_text (spec : SessionSpec) (streams : Array StreamRec) (rootB : Arra
 
 /-- The deployed text against the steps, one at a time. -/
 macro "same_steps" : tactic => `(tactic| repeat' first
-  | with_reducible rfl
+  | with_reducible first
+    | rfl
+    | refine bind_congr fun _ => ?_
+    | refine bind_both (congrArg (fun f => Array.mapM f _) (funext fun _ => ?_)) fun _ => ?_
+    | refine bind_both (congrArg (fun f => Array.mapIdxM f _) (funext fun _ => funext fun _ => ?_)) fun _ => ?_
+    | refine ite_congr rfl (fun _ => ?_) fun _ => ?_
   | refine bind_congr fun _ => ?_
-  | refine bind_both (congrArg (fun f => Array.mapM f _) (funext fun _ => ?_)) fun _ => ?_
-  | refine bind_both (congrArg (fun f => Array.mapIdxM f _) (funext fun _ => funext fun _ => ?_)) fun _ => ?_
-  | exact table_public _ _ _ _
-  | exact round_text _ _ _ _
   | refine bind_both (reps_text _ _ _) fun _ => ?_
   | exact point_text _
   | rfl)
 
 theorem decode_steps (spec : SessionSpec) (text : String) : Record.decode spec text = decodeSteps spec text := by
   unfold Record.decode decodeSteps
-  unfold parseRecord kindOk helloOk exchangeOk linkOf drawOk rootOf rootDigestOk freeRoot freeRootOk
-    pointsOk valuesOk streamIn streamWith streamsOk exchanged exchangedOk proofDigest f128s element
+  unfold parseRecord kindOk helloOk exchangeOk linkOf drawOk rootOf rootDigestOk freeRoot freeRootOk publicOf publicDigestOk
+    pointsOk valuesOk streamIn roundOf roundOrderOk roundDigest roundOk retained streamWith streamsOk
+    exchanged exchangedOk proofDigest f128s element
   cases JsonParse.parse text with
   | error e => rfl
   | ok j =>
     cases spec.coinTree with
     | none =>
-      simp only [bind_assoc,pure_bind]
+      simp only [bind_assoc,pure_bind,ite_bind]
       same_steps
     | some ct =>
       cases (JsonParse.parse spec.hello).toOption with
       | none => simp only [bind_assoc,pure_bind,throw,throwThe,MonadExceptOf.throw,error_bind]
       | some own =>
-        simp only [bind_assoc,pure_bind]
+        simp only [bind_assoc,pure_bind,ite_bind]
         same_steps
 
 end Verity.Flock.Argument.Verifier
