@@ -1,5 +1,6 @@
 import constructions.Registration.Protocol
 import constructions.Common.Break
+import constructions.Common.Chain
 import security.Proofs.Protocols.Registration
 import security.Proofs.Protocols.Strategy
 
@@ -21,8 +22,7 @@ theorem fold_concat {p : List E} {e : E} {x : H × S} : fold R (p ++ [e]) = some
   | none => simp
   | some y =>
     obtain ⟨h, s⟩ := y
-    have one : ∀ z : Option (H × S), (z.bind fun y => pure y) = z := fun z => by cases z <;> rfl
-    simp only [List.foldlM_cons, List.foldlM_nil, Option.bind_eq_bind, Option.bind_some, one, step]
+    simp only [List.foldlM_cons, List.foldlM_nil, bind_pure, Option.bind_eq_bind, Option.bind_some, step]
     constructor
     · intro run
       split at run
@@ -62,9 +62,7 @@ theorem collision_mem {log log' : List E} {c : HashCollision R.hash} (h : collis
     c.left ∈ hashed R log ∧ c.right ∈ hashed R log' := HashCollision.find_mem h
 
 private theorem last (l : List E) : l = [] ∨ ∃ p e, l = p ++ [e] := by
-  cases l with
-  | nil => exact .inl rfl
-  | cons a t => exact .inr ⟨_, _, (List.dropLast_concat_getLast (List.cons_ne_nil a t)).symm⟩
+  simpa only [List.concat_eq_append] using List.eq_nil_or_concat l
 
 private theorem collision_grow {p p' : List E} (e e' : E) (h : (collision R p p').isSome = true) :
     (collision R (p ++ [e]) (p' ++ [e'])).isSome = true := by
@@ -115,12 +113,9 @@ theorem accepted (σ : Strategy) {prover v : Party} (hv : v ≠ prover) {input :
       some [true]) :
     ∃ es h s, R.read log = some es ∧ fold R es = some (h, s) ∧ R.complete s = true ∧
       view R log = some (h, s) ∧ R.cited s declaration = true := by
-  have hvb : (v == prover) = false := beq_eq_false_iff_ne.mpr hv
   have ran : ((σ.play prover input (graph R v) fun i => some (if i = 0 then log else declaration)).run []).1 () =
-      some [accepts R log declaration] := by
-    simp [Strategy.play, graph, interactFlow, Dataflow.foldM, Strategy.record, Action.test,
-      Action.respond, PrivateInput.respond, hvb, StateT.run, bind, StateT.bind, pure, StateT.pure,
-      List.ofFn, Fin.foldr_succ]
+      some [accepts R log declaration] :=
+    test_verdict hv _ _ fun i : Fin 2 => if i = 0 then log else declaration
   rw [ran] at yes
   have pass : accepts R log declaration = true := by simpa using yes
   obtain ⟨⟨h, s⟩, seen, cited⟩ := (Option.any_eq_true ..).mp pass
