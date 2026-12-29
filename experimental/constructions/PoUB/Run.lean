@@ -89,20 +89,20 @@ theorem said_turn (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (h
   simp [turn,reply,Strategy.record,StateT.run,said,List.filterMap_append]
 
 /-- The log after the first m messages of a prover's run. -/
-def logAt (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
+def logAt (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
   (moves S "prover" "attester" ((kinds D.windows).take m)).foldl (turn σ "prover" (coins ω)) []
 
 /-- The messages of a prover's run, before the verdict; none where a party aborted. -/
-def transcript (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
+def transcript (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
   said (logAt S D σ ω (kinds D.windows).length)
 
 /-- The words of every message of a prover's run, an aborted message's none. -/
-def words (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat) : List (List Nat) :=
+def words (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) : List (List Nat) :=
   decs S ((transcript S D σ ω).map fun m => m.getD [])
 
 /-- **An accepted run's messages pass the verifier's check.** ONE execution, any prover; no
     assumption. -/
-theorem accepted (S : Scheme) (D : Session) (σ : Strategy) (ω : Nat → Nat)
+theorem accepted (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
     (ok : verdict S D σ ω = some [true]) :
     (∃ ms, (transcript S D σ ω).mapM id = some ms) ∧ accepts S D (words S D σ ω) = true := by
   unfold verdict graph at ok

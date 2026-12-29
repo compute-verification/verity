@@ -58,7 +58,7 @@ theorem mapM_none {β : Type} : ∀ xs : List (Option β), none ∈ xs → xs.ma
 
 section
 
-variable (S : Scheme) (D : PoUB.Session) (f : List (List ℕ) → Option (List ℕ)) (ω : ℕ → ℕ) (E : ℕ → Option (List ℕ))
+variable (S : Scheme) (D : PoUB.Params) (f : List (List ℕ) → Option (List ℕ)) (ω : ℕ → ℕ) (E : ℕ → Option (List ℕ))
 
 /-- The words of the first `m` messages the table `E` gives. -/
 def firsts (m : ℕ) : List (List ℕ) := (List.range m).map fun i => (E i).getD []

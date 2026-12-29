@@ -160,9 +160,9 @@ section Accepts
 variable {ms}
 
 theorem layerAt_width (sized : Sized ms) (d : Nat) (rows : Array (Array F128)) (salts : Array ByteArray) (h : Nat) {i : Nat}
-    (below : i < 2 ^ (d - h)) : (layerAt ms d (leaves ms (2 ^ d) rows salts) h)[i]!.size = ms.digestLen := by
+    (below : i < 2 ^ (d - h)) : (layerAt ms d (leafLayer ms (2 ^ d) rows salts) h)[i]!.size = ms.digestLen := by
   cases h with
-  | zero => rw [layerAt,leaves,tabulated _ (by simpa using below)]; exact sized.leaf _ _
+  | zero => rw [layerAt,leafLayer,tabulated _ (by simpa using below)]; exact sized.leaf _ _
   | succ h => rw [layerAt,above_get ms _ _ (by simpa [Nat.sub_sub] using below)]; exact sized.node _ _
 
 theorem beside_lt {i k : Nat} (h : i < 2 ^ (k + 1)) : i ^^^ 1 < 2 ^ (k + 1) := by
@@ -178,7 +178,7 @@ theorem none_wrong (xs : Array ByteArray) (w : Nat) (h : ∀ i < xs.size, xs[i]!
   rw [getElem!_pos xs i below] at this
   simp [this]
 
-/-- **Completeness of the Merkle stage.** The verifier's check accepts the
+/-- **Completeness of the Merkle phase.** The verifier's check accepts the
     openings of a committed codeword, at any positions of it. -/
 theorem check_accepts (sized : Sized ms) {c d lanes n : Nat} (fits : c ≤ d) (rows : Array (Array F128))
     (salts : Array ByteArray) (positions : Array Nat) (count : positions.size = n)
@@ -190,7 +190,7 @@ theorem check_accepts (sized : Sized ms) {c d lanes n : Nat} (fits : c ≤ d) (r
   intro cm o
   subst count
   obtain ⟨sr,ss,st,each⟩ := openings_hold ms cm (d - c) positions positions.size
-  have bottom : (leaves ms (2 ^ d) rows salts).size = 2 ^ d := by simp [leaves]
+  have bottom : (leafLayer ms (2 ^ d) rows salts).size = 2 ^ d := by simp [leafLayer]
   have capSize : cm.cap.size = 2 ^ c := by
     simp only [cm,committed]
     rw [layerAt_size ms d _ bottom,Nat.sub_sub_self fits]
@@ -229,20 +229,20 @@ theorem check_accepts (sized : Sized ms) {c d lanes n : Nat} (fits : c ≤ d) (r
         rw [zero] at this
         exact (ByteArray.size_eq_zero_iff.mp this).symm
       · rfl
-    have climbTop := climbs ms d (leaves ms (2 ^ d) rows salts) here (d - c) 0 (by omega)
+    have climbTop := climbs ms d (leafLayer ms (2 ^ d) rows salts) here (d - c) 0 (by omega)
     simp only [Nat.zero_add,Nat.shiftRight_zero,layerAt] at climbTop
     have list : sibsOf o.siblings (d - c) j =
-        (List.range' 0 (d - c)).map fun i => (layerAt ms d (leaves ms (2 ^ d) rows salts) i)[(positions[j]! >>> i) ^^^ 1]! := by
+        (List.range' 0 (d - c)).map fun i => (layerAt ms d (leafLayer ms (2 ^ d) rows salts) i)[(positions[j]! >>> i) ^^^ 1]! := by
       rw [Verifier.siblings_of _ _ _ _ ss hj]
       refine List.map_congr_left fun i h => ?_
       have h : i < d - c := by simpa using h
       rw [path i h]
       simp only [siblingAt,cm,committed]
       rw [layersTo_get ms d _ (by omega)]
-    have leafIs : ms.leaf rows[positions[j]!]! salts[positions[j]!]! = (leaves ms (2 ^ d) rows salts)[positions[j]!]! := by
-      rw [leaves,tabulated _ here]
+    have leafIs : ms.leaf rows[positions[j]!]! salts[positions[j]!]! = (leafLayer ms (2 ^ d) rows salts)[positions[j]!]! := by
+      rw [leafLayer,tabulated _ here]
     have entry : cm.cap.getD (positions[j]! >>> (d - c)) ByteArray.empty =
-        (layerAt ms d (leaves ms (2 ^ d) rows salts) (d - c))[positions[j]! >>> (d - c)]! := by
+        (layerAt ms d (leafLayer ms (2 ^ d) rows salts) (d - c))[positions[j]! >>> (d - c)]! := by
       have below : positions[j]! >>> (d - c) < cm.cap.size := by
         have := shifted here (show d - c ≤ d by omega)
         rwa [Nat.sub_sub_self fits,← capSize] at this

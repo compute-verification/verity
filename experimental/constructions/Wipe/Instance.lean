@@ -27,7 +27,7 @@ def h200 : Params :=
     verifier read. A server had one of at least 2^(39,068,035,213 + e) prior contents (the first term is
     3.2% of its 1.2 terabits): the runs accepted with no forgery that keep it are a share at most
     2^-128 + ε_labels + ε_reads. -/
-theorem h200_erasure {Z K : Type} (V : Server Z K) (S : Scheme) (session : Message) (zs : List Z) (unique : zs.Nodup)
+theorem h200_point {Z K : Type} (V : Server Z K) (S : Scheme) (session : Message) (zs : List Z) (unique : zs.Nodup)
     (secrets coins : List Message) (shaped : S.Shaped h200 secrets coins) (d : (Z × Message) × Message → Device)
     (fits : V.Fits h200)
     (count : ∀ w ∈ product (product zs secrets) coins,
@@ -42,7 +42,7 @@ theorem h200_erasure {Z K : Type} (V : Server Z K) (S : Scheme) (session : Messa
         ¬Forged σ S h200 d session ∧ V.Keeps w.1.1 (S.table h200 w.1.2) (S.addresses h200 w.2)) ≤
       1 / (2^128 : Nat) + ε_labels + ε_reads := by
   refine Rat.le_trans (share_mono _ ?_)
-    (erasure V S h200 session zs unique secrets coins shaped d fits count ε_labels ε_reads labels reads)
+    (headline V S h200 session zs unique secrets coins shaped d fits count ε_labels ε_reads labels reads)
   intro w _ ⟨ok,⟨e,seen,large⟩,honest,keeps⟩
   exact ⟨ok,⟨_,by rw [seen]; exact counted_certifies h200 rfl (by decide) (by decide) (by decide +kernel) e,large⟩,honest,keeps⟩
 

@@ -108,14 +108,6 @@ def hiddenRow (msgs : v.Proof → Level0Msgs) (lv : Level) (r j : Nat) : Flow (K
     pure (e + a.smul weights[j]!)) #v[.extra,.value,.weights] <|
   .ret fun _ => .extra
 
-def extraReads : OpeningWire → Unit ⊕ OpeningWire
-  | .extra => .inl ()
-  | w => .inr w
-
-def extraLeaves : OpeningWire → Option Unit
-  | .extra => some ()
-  | _ => none
-
 /-- Add what a hidden level 0 owes to the enforced sum. -/
 def hiddenFlow {O : Type} (lv : Level) (r : Nat) (rest : Flow (Kind.type v) OpeningWire O) :
     Flow (Kind.type v) OpeningWire O :=
@@ -125,7 +117,7 @@ def hiddenFlow {O : Type} (lv : Level) (r : Nat) (rest : Flow (Kind.type v) Open
     Flow.bind .weights (.unary "row weights" .queries .elements fun (q : Queries) => pure (eqTable q.2)) #v[.queries] <|
     Flow.bind .normalisers (.const "normalisers" .elements (pure (svTable (lv.cols + 1)))) #v[] <|
     Flow.bind .extra (.const "no rows" .sum (pure 0)) #v[] <|
-    Flow.rounds (n := queryCount lv) (fun j => hiddenRow v msgs lv r j.val) extraReads (fun _ => .extra) extraLeaves <|
+    Flow.fold (n := queryCount lv) .extra (fun j => hiddenRow v msgs lv r j.val) <|
     Flow.bind .sum (.binary "hidden sum" .sum .sum .sum fun (e extra : F256) => pure (e + extra)) #v[.sum,.extra] rest
 
 /-- The rest may not tell the wires the hidden lanes used. -/
@@ -142,12 +134,12 @@ theorem hidden_eval {O : Type} (lv : Level) (tPad r : Nat) (rest : Flow (Kind.ty
     exact same x (by simp [he,withHidden,Variant.hide,none]) fun _ _ => rfl
   · rename_i msgs blinding
     evaluate [hq]
-    rw [Flow.eval_rounds (truth v) (summed v) (fun j e => pure (e + (pairOf lv r l.2 o.rows[j]! +
-      paddingAt lv (svTable (lv.cols + 1)) q (msgs p) j).smul (eqTable q.2)[j]!)) _ _ _ _ _ _ 0 (by funext w; rfl)
+    rw [Flow.eval_fold (truth v) OpeningWire.extra .sum (fun j e => pure (e + (pairOf lv r l.2 o.rows[j]! +
+      paddingAt lv (svTable (lv.cols + 1)) q (msgs p) j).smul (eqTable q.2)[j]!)) _ _ _ 0 (by rfl)
       (fun j e => by
-        evaluate [hiddenRow,extraReads,summed,Sum.elim_inl,Sum.elim_inr,hp,ho,hl,hq]
+        evaluate [hiddenRow,hp,ho,hl,hq]
         rfl),steps_pure]
-    evaluate [extraLeaves,summed,he]
+    evaluate [he]
     refine same _ ?_ ?_
     · simp only [bound_self,withHidden,Variant.hide,blinding,Option.map_some,hidden,size]
       rfl

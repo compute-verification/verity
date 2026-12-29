@@ -11,17 +11,17 @@ variable (v : Variant)
 
 /-- A round of either sumcheck. -/
 theorem round_work (s : Sumcheck v.Value) (i : Nat) : workOf (roundFlow v s i) = 6 := by
-  simp only [roundFlow,split,work_bind,work_ret]
+  simp only [roundFlow,Flow.bind2,work_bind,work_ret]
 
 theorem sumcheck_work (h : Held v.Value) (st : Reducing) :
     workOf (sumcheckFlow v h st) = 25 + 6*(st.m - 6) + 6*(st.kLog - 6) := by
-  simp only [sumcheckFlow,split,work_bind,work_ret,work_rounds,work_same _ _ fun _ => round_work v _ _]
+  simp only [sumcheckFlow,Flow.bind2,work_bind,work_ret,work_rounds,work_same _ _ fun _ => round_work v _ _]
   omega
 
 /-- The ring switch: 7 steps, and 10 a claim. -/
 theorem ringSwitch_work (n : Nat) : workOf (ringSwitchFlow v n) = 7 + 10*n := by
-  have claim : ∀ k, workOf (claimFlow v k) = 10 := fun k => by simp only [claimFlow,split,work_bind,work_ret]
-  simp only [ringSwitchFlow,split,work_bind,work_ret,work_rounds,work_same _ _ fun _ => claim _]
+  have claim : ∀ k, workOf (claimFlow v k) = 10 := fun k => by simp only [claimFlow,Flow.bind2,work_bind,work_ret]
+  simp only [ringSwitchFlow,Flow.bind2,work_bind,work_ret,work_rounds,work_same _ _ fun _ => claim _]
   omega
 
 /-- A Merkle level: the sibling, the side, one node, the index above. -/
@@ -40,7 +40,7 @@ theorem merkle_work (ms : MerkleScheme) (c d lanes n : Nat) :
 
 theorem lanes_work {O : Type} (hide : v.Proof → Option _root_.Flock.Zk.Level0) (n : Nat) (last : Nat → Bool)
     (rest : Flow (Kind.type v) OpeningWire O) : workOf (lanesFlow v hide n last rest) = 1 + 3*n + workOf rest := by
-  have lane : ∀ b, workOf (laneFlow v hide b) = 3 := fun b => by simp only [laneFlow,work_bind,work_ret]
+  have lane : ∀ b, workOf (laneFlow v hide b) = 3 := fun b => by simp only [laneFlow,Flow.bind2,work_bind,work_ret]
   simp only [lanesFlow,work_bind,work_rounds,work_same _ _ fun _ => lane _]
   omega
 
@@ -50,12 +50,12 @@ def levelQueries (lv : Level) : Nat := 12 + queryCount lv*(7 + 4*(lv.d - lv.cap)
 theorem queries_work (ms : MerkleScheme) (lv : Level) (lanes : Nat) (width : Array F128 → Nat) :
     workOf (queriesFlow v ms lv lanes width) = levelQueries lv := by
   have row : ∀ j, workOf (enforcedRow v width j) = 3 := fun j => by simp only [enforcedRow,work_bind,work_ret]
-  simp only [queriesFlow,work_bind,work_ret,work_sub,work_rounds,work_same _ _ fun _ => row _,merkle_work,levelQueries]
+  simp only [queriesFlow,Flow.fold,Flow.bind2,work_bind,work_ret,work_sub,work_rounds,work_same _ _ fun _ => row _,merkle_work,levelQueries]
   omega
 
 theorem advances_work {O : Type} (name : String) (n : Nat) (x : LigeritoProof → Nat → LM Unit)
     (rest : Flow (Kind.type v) OpeningWire O) : workOf (advances v name n x rest) = n + workOf rest := by
-  simp only [advances,advance,work_bind,work_ret,work_rounds,work_same _ _ fun _ => rfl]
+  simp only [advances,Flow.fold,advance,work_bind,work_ret,work_rounds,work_same _ _ fun _ => rfl]
   omega
 
 theorem next_work {O : Type} (cap : LigeritoProof → Array ByteArray) (dim level : Nat)
@@ -78,7 +78,7 @@ theorem hidden_work {O : Type} (lv : Level) (r : Nat) (rest : Flow (Kind.type v)
   cases v.blinding with
   | none => simp
   | some msgs =>
-    simp only [work_bind,work_rounds,work_same _ _ fun _ => row _ _,Option.isSome_some,↓reduceIte]
+    simp only [Flow.fold,work_bind,work_rounds,work_same _ _ fun _ => row _ _,Option.isSome_some,↓reduceIte]
     omega
 
 /-- Level i+1, whose last one absorbs the last word. -/
@@ -97,9 +97,9 @@ theorem settle_work (sch : _root_.Flock.Schedule) : workOf (settleFlow v sch) =
   have sample : ∀ ext i, workOf (sampleFlow v ext i) = 4 := fun ext i => by simp only [sampleFlow,work_bind,work_ret]
   have row : ∀ ext j, workOf (rowFlow v ext j) = 3 := fun ext j => by simp only [rowFlow,work_bind,work_ret]
   have rows : ∀ ext n c, workOf (rowsFlow v ext n c) = 6 + 3*n := fun ext n c => by
-    simp only [rowsFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => row _ _]
+    simp only [rowsFlow,Flow.fold,work_bind,work_ret,work_rounds,work_same _ _ fun _ => row _ _]
     omega
-  simp only [settleFlow,work_bind,work_ret,work_rounds,work_same _ _ fun _ => sample _ _,rows]
+  simp only [settleFlow,Flow.fold,work_bind,work_ret,work_rounds,work_same _ _ fun _ => sample _ _,rows]
   omega
 
 /-- The opening: level 0, then the levels above. -/
@@ -122,7 +122,7 @@ theorem close_work (c : Closing v.Proof v.Value) (st : Setup) (sch : _root_.Floc
     workOf (closeFlow v c st sch) =
       24 + (c.layout st sch).k0 + _root_.Flock.Zk.Q*(7 + 4*innerDepth (c.layout st sch)) := by
   have lane : ∀ lay j, workOf (maskedLaneFlow v lay j) = 1 := fun lay j => by simp only [maskedLaneFlow,work_bind,work_ret]
-  simp only [closeFlow,split,work_bind,work_ret,work_rounds,work_same _ _ fun _ => column_work v _ _,
+  simp only [closeFlow,Flow.fold,Flow.bind2,work_bind,work_ret,work_rounds,work_same _ _ fun _ => column_work v _ _,
     work_same _ _ fun _ => lane _ _]
   omega
 

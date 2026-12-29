@@ -125,24 +125,24 @@ def inputs (rows : List (List Bool) × List (List Bool)) (_ : Nat) : Provider As
 def traffic : List (List Bool) × List (List Bool) := ([[true, false], [], [true]], [[false], [true, true]])
 
 /-- The verdict of a prover's run. -/
-def run (σ : Strategy) : Option Message :=
+def verdict (σ : Strategy) : Option Message :=
   ((σ.play "prover" (inputs traffic) protocol nofun).run []).1 ()
 
 -- An honest run is accepted.
-#guard run honest = some [true]
+#guard verdict honest = some [true]
 
 -- A prover whose registration names another root is rejected.
-#guard run (fun d => match d with
+#guard verdict (fun d => match d with
   | [[report]] => (declare report).map fun m => enc ((dec m).set 1 0)
   | _ => honest d) = some [false]
 
 -- A prover whose answer is for another registration is rejected.
-#guard run (fun d => match d with
+#guard verdict (fun d => match d with
   | [_, ms] => (answer ms).map fun m => enc ((dec m).set 1 0)
   | _ => honest d) = some [false]
 
 -- A prover that sends no declaration is not accepted.
-#guard run (fun _ => none) = none
+#guard verdict (fun _ => none) = none
 
 end Toy
 end Constructions.Network

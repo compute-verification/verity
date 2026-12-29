@@ -110,7 +110,7 @@ def receiptOfPass (seed : ByteArray) (pass : PassRecord) (p : ℕ) : PoUB.Receip
 
 /-- **A receipt that opens passes the library's check**, at the deployed primitives. -/
 theorem opens_checks {reg : P2.Registration} {seed : ByteArray} {pass : PassRecord} {i p : ℕ} {o : P2.Opening}
-    (h : Opens reg seed pass i p o) (D : PoUB.Session) (hD : D.storeRoot = code reg.root) (width : ℕ) :
+    (h : Opens reg seed pass i p o) (D : PoUB.Params) (hD : D.storeRoot = code reg.root) (width : ℕ) :
     (receiptOfPass seed pass p).checks (scheme reg pass.plan width) D (code o.blocks.toList)
       (code (o.paths.toList.map Array.toList)) (code (o.leaf, o.leafSalt, o.receiptPath.toList)) = true := by
   have hb : blocksOf (code o.blocks.toList) = o.blocks := by simp [blocksOf]
@@ -127,13 +127,13 @@ theorem opens_checks {reg : P2.Registration} {seed : ByteArray} {pass : PassReco
 
 /-- **A receipt that opens holds in the library's sense.** -/
 theorem opens_holds {reg : P2.Registration} {seed : ByteArray} {pass : PassRecord} {i p : ℕ} {o : P2.Opening}
-    (h : Opens reg seed pass i p o) (D : PoUB.Session) (hD : D.storeRoot = code reg.root) (width : ℕ) :
+    (h : Opens reg seed pass i p o) (D : PoUB.Params) (hD : D.storeRoot = code reg.root) (width : ℕ) :
     (receiptOfPass seed pass p).Holds (scheme reg pass.plan width) D (code o.blocks.toList) :=
   PoUB.Receipt.holds_of_checks (opens_checks h D hD width)
 
 /-- **The converse: words that pass the library's check of a receipt are an opening of it.** For a receipt whose unit
 is the plan's at its position, the opening the three words code opens it under the pass's root, as any pass `i`. -/
-theorem checks_opens {reg : P2.Registration} {plan : Plan} (D : PoUB.Session) (hD : D.storeRoot = code reg.root)
+theorem checks_opens {reg : P2.Registration} {plan : Plan} (D : PoUB.Params) (hD : D.storeRoot = code reg.root)
     {width : ℕ} {r : PoUB.Receipt} {data sp pp : ℕ} (i : ℕ) (head : Option ByteArray)
     (hu : r.unit = plan.block r.position)
     (ok : r.checks (scheme reg plan width) D data sp pp = true) :
@@ -147,7 +147,7 @@ theorem checks_opens {reg : P2.Registration} {plan : Plan} (D : PoUB.Session) (h
 /-- **Where the deployed check accepts, every sampled receipt holds in the library's sense**: the log presents an opening for
 each receipt a close's coins draw, and it holds under its pass's seed, root and plan. -/
 theorem accept_holds {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : P2Protocol.Evidence}
-    {out : P2Protocol.Public} {prof : Lean.Json} (ok : verify p c e = .accept out prof) (D : PoUB.Session)
+    {out : P2Protocol.Public} {prof : Lean.Json} (ok : verify p c e = .accept out prof) (D : PoUB.Params)
     (hD : D.storeRoot = code c.held.reg.root) (width : ℕ) :
     ∃ s, P2Protocol.replay p c e = .ok s ∧ ∀ t < 6, ∃ coin ds os, Released e t coin ∧
       receiptSample s.params.samples coin (lengths s t) = some ds ∧ Presented e t os ∧ os.size = ds.size ∧

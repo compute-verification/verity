@@ -1,5 +1,5 @@
 import constructions.Wipe.Complete
-import constructions.Wipe.Erasure
+import constructions.Wipe.Count
 
 /-! The headline: over runs of Core's graph, the share in which the wipe is accepted and the server
     recovers a prior content of at least as many bits as that run's accept publishes. A COUNT. -/
@@ -253,7 +253,7 @@ theorem share_le {A : Type} (xs : List A) (E : A → Prop) (n : Nat) (pos : 0 < 
 theorem reported_count (σ : Strategy) (S : Scheme) (P : Params) (d : Device) (session : Message)
     (ok : verdict S P σ PROVER d session = some [true]) (counted : P.counted = true) (small : d.egress < 2^64) :
     reported σ S P d session = some d.egress := by
-  obtain ⟨xs,reads,-⟩ := accepted_checked _ _ _ _ _ ok
+  obtain ⟨xs,reads,-⟩ := accepted _ _ _ _ _ ok
   rw [reported,reads,Option.bind_some]
   unfold verdictReads at reads
   have eq := mapM_some _ _ reads
@@ -292,7 +292,7 @@ def Server.Kept (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : 
     prior content is recovered, with no forgery (`Kept`), are a share at most 2^-128 + ε_labels + ε_reads.
     `count` is the trust in the network attester's device: in each run it reports at least the bits the
     server had sent out when the fill ended, below 2^64. -/
-theorem erasure (S : Scheme) (P : Params) (session : Message) (zs : List Z) (unique : zs.Nodup)
+theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (unique : zs.Nodup)
     (secrets coins : List Message) (shaped : S.Shaped P secrets coins) (d : (Z × Message) × Message → Device)
     (fits : V.Fits P)
     (count : ∀ w ∈ product (product zs secrets) coins,

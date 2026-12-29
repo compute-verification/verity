@@ -1,5 +1,5 @@
 import constructions.Wipe.Sound
-import constructions.Wipe.Count
+import constructions.Wipe.Device
 import constructions.Wipe.Words
 
 /-! The server of the count as a prover on Core's graph, and the join: a run it is accepted in is one
@@ -202,7 +202,7 @@ theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
     (ok : verdict S P (V.strategy P z) PROVER d session = some [true]) :
     V.Accepted z ((List.range P.labels).map (S.label d.secret))
       ((List.range P.reads).map (S.index d.coins P.labels)) ∨ Forged (V.strategy P z) S P d session := by
-  obtain ⟨xs,reads,att⟩ := accepted_attested _ S P d session ok
+  obtain ⟨xs,reads,att⟩ := attested _ S P d session ok
   refine att.imp_left fun att => ?_
   have got := mapM_some _ _ reads
   -- the attester's secret and coins, and the answers its record turn read

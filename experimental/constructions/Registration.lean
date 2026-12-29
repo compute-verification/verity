@@ -44,7 +44,7 @@ hypothesis: `reads`, which is also the policy check's `pinned`. Core also lacks 
 `Rounds.period` hands each child the declaration alone, and this graph has two inputs.
 
 The deployed check (`security/Proofs/Constructions/Registration/Refines.lean`):
-* `refines_iff`. It accepts a log exactly when `accepts` does at the deployed primitives (`deployed`),
+* `refines_iff`. It accepts a log exactly when `folded` does at the deployed primitives (`deployed`),
   with the same state and head. It reads the log alone: `cited` has no deployed counterpart.
 * No deployed list runs it today: only tests call its executable.
 

@@ -1,7 +1,8 @@
 import evidence.Constructions.Flock.Verifier.Sumchecks
+import evidence.Constructions.Flows.Talk
 import Flock.With.Transcript
 
-/-! The honest prover's vocabulary, for every stage: its channel, its table,
+/-! The honest prover's vocabulary, for every phase: its channel, its table,
     and how a number it sends is sent. The prover computes on true values;
     plain Flock sends them as they are and masked Flock sends each plus its
     pad, at the slot the verifier's `Held` reads it from. -/
@@ -11,6 +12,7 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
 open Verity.Flock.Argument.Verifier (Slot)
+export Verity.Local (go after_ go_bind go_pure go_steps go_lift)
 
 /-- A table's trace: the bits of its addresses and of the products `A·z`, `B·z`. -/
 structure Table where
@@ -35,6 +37,8 @@ structure Sends where
   one : Slot → F128 → F128
   /-- 64 numbers sent together -/
   row : (Nat → Slot) → Array F128 → Array F128
+  /-- claim k's switched vector, which no pad covers: the mask slot's words hide it -/
+  vector : Nat → Array F128 → Array F128 := fun _ v => v
 
 @[reducible] def clear : Sends where
   one := fun _ x => x
@@ -77,24 +81,6 @@ def sample : PM C F128 := do
   return c.getD 0 0
 
 def sampleVec (n : Nat) : PM C (Array F128) := squeeze ch 2 n
-
-/-- Run a part of the prover on what it holds. -/
-def go {α : Type} (x : PM C α) (s : Talk C) : V ((α × Transcript) × C) := (x.run s.1).run s.2
-
-/-- What a part of the prover leaves for the next one. -/
-def after_ {α : Type} (r : (α × Transcript) × C) : Talk C := (r.1.2,r.2)
-
-variable {α β : Type} (s : Talk C)
-
-theorem go_bind (x : PM C α) (f : α → PM C β) : go (x >>= f) s = go x s >>= fun r => go (f r.1.1) (after_ r) := by
-  simp only [go,after_,StateT.run_bind]
-
-theorem go_pure (a : α) : go (pure a) s = pure ((a,s.1),s.2) := rfl
-
-theorem go_steps {σ : Type} (step : Nat → σ → PM C σ) (n : Nat) (a : σ) :
-    go (steps step n a) s = steps (fun i (r : (σ × Transcript) × C) => go (step i r.1.1) (after_ r)) n
-      ((a,s.1),s.2) := by
-  simp only [go,after_,steps_run]
 
 end Talking
 

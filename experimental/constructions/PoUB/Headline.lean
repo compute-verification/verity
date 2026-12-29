@@ -12,28 +12,28 @@ open Verity Verity.Security Rounds Rounds.Execution
 def coinsOf (v : List Nat) : Nat → Nat := fun j => v.getD j 0
 
 /-- Window t of a prover's run. -/
-def windowOf (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (t : Nat) : Window :=
+def windowOf (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (t : Nat) : Window :=
   window D (words S D σ (coinsOf v)) t
 
 /-- The receipts of window t of a run: those of the roots the prover sent. -/
-def receiptsOf (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (t : Nat) : Nat :=
+def receiptsOf (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (t : Nat) : Nat :=
   size D t (windowOf S D σ v t).roots.length
 
 /-- **Receipt u of window t is shown**: at some value of the window's closing coin (coin 2t + 2), the
     other coins as they are, the prover's window passes and its sample holds u. -/
-def Shown (S : Scheme) (D : Session) (σ : Strategy) (C : List Nat) (v : List Nat) (t u : Nat) : Prop :=
+def Shown (S : Scheme) (D : Params) (σ : Strategy) (C : List Nat) (v : List Nat) (t u : Nat) : Prop :=
   ∃ c ∈ C, windowOk S D t (windowOf S D σ (v.set (2*t+2) c) t) = true ∧
     u ∈ sampled S D t (windowOf S D σ (v.set (2*t+2) c) t)
 
 /-- The wrong receipts of window t of a run: those shown at no value of the closing coin. -/
-noncomputable def wrong (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)) (v : List Nat)
+noncomputable def wrong (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)) (v : List Nat)
     (t : Nat) : Nat :=
   hits (List.range (receiptsOf S D σ v t)) fun u => ¬Shown S D σ (Cs.getD (2*t+2) []) v t u
 
 /-- **The sampler is fair on the coins C**: whatever set holds more than a/b of a window's U receipts,
     the coins of C whose sample misses it are at most num/den of C. The set holds every number from U
     on, so a sampler that fails may answer one: such a sample opens nothing (`shown_lt`). -/
-def Fair (S : Scheme) (D : Session) (C : List Nat) (a b num den : Nat) : Prop :=
+def Fair (S : Scheme) (D : Params) (C : List Nat) (a b num den : Nat) : Prop :=
   ∀ U ≤ D.cap, ∀ bad : Nat → Prop, (∀ u, U ≤ u → bad u) → a * U < b * hits (List.range U) bad →
     hits C (fun c => ∀ u ∈ S.sample (read S c) U D.samples, ¬bad u) * den ≤ num * C.length
 
@@ -42,27 +42,27 @@ theorem coinsOf_set_ne (v : List Nat) {j k : Nat} (c : Nat) (ne : j ≠ k) :
   simp [coinsOf,List.getD_eq_getElem?_getD,List.getElem?_set_ne (Ne.symm ne)]
 
 /-- A message before coin k is the same whatever coin k is. -/
-theorem words_set (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (k c i : Nat) (lt : i + 1 < 2 * k) :
+theorem words_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (k c i : Nat) (lt : i + 1 < 2 * k) :
     (words S D σ (coinsOf (v.set k c))).getD i [] = (words S D σ (coinsOf v)).getD i [] :=
   words_fixed S D σ _ _ i fun j le => coinsOf_set_ne v c (by omega)
 
-theorem window_fixed (D : Session) (ms ms' : List (List Nat)) (t : Nat)
+theorem window_fixed (D : Params) (ms ms' : List (List Nat)) (t : Nat)
     (same : ∀ i, i ≤ 4 * t + 4 → ms.getD i [] = ms'.getD i []) : window D ms t = window D ms' t := by
   simp only [window,challengeIx,rootsIx,closingIx,openingsIx]
   rw [same _ (by omega),same (4 * (t-1) + 1) (by omega),same (4 * t + 1) (by omega),same (4 * t + 3) (by omega),
     same (4 * t + 4) (Nat.le_refl _)]
 
 /-- An earlier window is the same whatever a later window's closing coin is. -/
-theorem windowOf_set (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (c : Nat) {s t : Nat} (lt : s < t) :
+theorem windowOf_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (c : Nat) {s t : Nat} (lt : s < t) :
     windowOf S D σ (v.set (2*t+2) c) s = windowOf S D σ v s :=
   window_fixed D _ _ s fun i le => words_set S D σ v _ c i (by omega)
 
 /-- A window's roots are the same whatever its closing coin is. -/
-theorem roots_set (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (c : Nat) {s t : Nat} (le : s ≤ t) :
+theorem roots_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (c : Nat) {s t : Nat} (le : s ≤ t) :
     (windowOf S D σ (v.set (2*t+2) c) s).roots = (windowOf S D σ v s).roots :=
   words_set S D σ v _ c (4 * s + 1) (by omega)
 
-theorem shown_set (S : Scheme) (D : Session) (σ : Strategy) (C : List Nat) (v : List Nat) (c : Nat) {s t : Nat}
+theorem shown_set (S : Scheme) (D : Params) (σ : Strategy) (C : List Nat) (v : List Nat) (c : Nat) {s t : Nat}
     (le : s ≤ t) (u : Nat) : Shown S D σ C (v.set (2*t+2) c) s u = Shown S D σ C v s u := by
   have same : ∀ c', windowOf S D σ ((v.set (2*t+2) c).set (2*s+2) c') s = windowOf S D σ (v.set (2*s+2) c') s := by
     intro c'
@@ -74,7 +74,7 @@ theorem shown_set (S : Scheme) (D : Session) (σ : Strategy) (C : List Nat) (v :
   refine congrArg Exists (funext fun c' => ?_)
   rw [same c']
 
-theorem wrong_set (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)) (v : List Nat) (c : Nat)
+theorem wrong_set (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)) (v : List Nat) (c : Nat)
     {s t : Nat} (le : s ≤ t) : receiptsOf S D σ (v.set (2*t+2) c) s = receiptsOf S D σ v s ∧
       wrong S D σ Cs (v.set (2*t+2) c) s = wrong S D σ Cs v s := by
   have r : receiptsOf S D σ (v.set (2*t+2) c) s = receiptsOf S D σ v s := by
@@ -97,7 +97,7 @@ theorem place_lt : ∀ (ns : List Nat) (u : Nat) {x : Nat × Nat}, place ns u = 
       omega
 
 /-- A receipt that is shown is one of the window's. -/
-theorem shown_lt {S : Scheme} {D : Session} {σ : Strategy} {C : List Nat} {v : List Nat} {t u : Nat}
+theorem shown_lt {S : Scheme} {D : Params} {σ : Strategy} {C : List Nat} {v : List Nat} {t u : Nat}
     (h : Shown S D σ C v t u) : u < receiptsOf S D σ v t := by
   obtain ⟨c,-,ok,mem⟩ := h
   obtain ⟨r,-,eq,-⟩ := (window_holds ok).2.2 u mem
@@ -118,7 +118,7 @@ private theorem sums (a b : Nat) (f g : Nat → Nat) : ∀ l : List Nat, (∀ t 
 /-- **The headline.** COUNT over the attester's coins, any ONE prover, any window sizes up to the cap:
     the runs accepted while more than a/b of the session's receipts are wrong are at most num/den of the
     runs. Primitive idealized: the sampler, `Fair` on each window's closing coins. -/
-theorem headline (S : Scheme) (D : Session) (σ : Strategy) (Cs : List (List Nat)) (a b num den : Nat)
+theorem headline (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat)) (a b num den : Nat)
     (long : Cs.length = 2 * D.windows + 1)
     (fair : ∀ t < D.windows, Fair S D (Cs.getD (2*t+2) []) a b num den) :
     hits (vectors Cs) (fun v => verdict S D σ (coinsOf v) = some [true] ∧

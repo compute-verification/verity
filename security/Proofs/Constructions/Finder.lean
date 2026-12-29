@@ -1,10 +1,10 @@
 import Proofs.Core.Game.Flip
-import constructions.Break
+import constructions.Common.Break
 
 /-!
 # A construction's finder is the deployed tree's
 
-`constructions/Break` returns a break as data, from a finder over one sequence of runs, and counts how often
+`constructions/Common/Break.lean` returns a break as data, from a finder over one sequence of runs, and counts how often
 it succeeds. Here a finder whose breaks are collisions of a hash that SHA-512 factors through, played on a
 uniformly drawn run, is a `Claims.Finder` (`Finder.claims`), and its share of the runs is its `F.Pr H`
 (`pr_claims`). So a library's κ, a bound on `hits runs (Finder.Finds f)`, is `runs.length` times the quantity
@@ -13,7 +13,7 @@ uniformly drawn run, is a `Claims.Finder` (`Finder.claims`), and its share of th
 
 namespace Verity.Constructions
 
-open Constructions.Break
+open Constructions.Common
 
 variable {Run α β : Type}
 
