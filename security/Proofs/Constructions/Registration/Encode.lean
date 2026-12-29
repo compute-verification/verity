@@ -71,10 +71,10 @@ theorem not_null_nat (n : ℕ) : ¬ JsonEquiv .null (Lean.toJson n) := by
   simp [JsonEquiv, FlockDeploy.jsonForm, Lean.toJson]
 
 /-- The keys of a literal object are distinct, or in order. -/
-macro "keys" : tactic => `(tactic| (simp only [List.map_cons, List.map_nil]; decide))
+local macro "keys" : tactic => `(tactic| (simp only [List.map_cons, List.map_nil]; decide))
 
 /-- `x = y` from `h`, that their objects are equivalent, given for each key how its field's encoding is injective. -/
-macro "fields" h:ident x:ident y:ident "[" fs:(str " ↦ " term),* "]" : tactic => do
+local macro "fields" h:ident x:ident y:ident "[" fs:(str " ↦ " term),* "]" : tactic => do
   let ks := fs.getElems.map fun f => f.raw[0]
   let is := fs.getElems.map fun f => f.raw[2]
   let steps ← (ks.zip is).mapM fun (k, i) =>

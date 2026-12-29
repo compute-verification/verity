@@ -273,38 +273,38 @@ theorem levels_first (salts : Array (Array ByteArray)) (n : Nat) (f : Front) (he
   steps_map (withFirst o) n ⟨f, held, caps, #[]⟩ _ _ fun i s => by
     simp only [level, rise, withFirst, map_eq_pure_bind, bind_assoc, pure_bind, Array.append_push]
 
-set_option hygiene false in
 /-- What follows level 0's lane rounds is one text in `ligeritoP` and `ligeritoPZk`: it is `openFrom`. -/
-macro "opening_rest" : tactic => `(tactic| (
+macro "opening_rest " ch:ident ms:ident sch:ident salt:ident hashed:ident levels:ident : tactic => `(tactic| (
     simp only [openFrom, rise, join, bind_assoc, pure_bind, steps_two]
     refine bind_congr fun _ => bind_congr fun f => bind_congr fun f => bind_congr fun q => bind_congr fun _ =>
       bind_congr fun _ => bind_congr fun b => ?_
-    obtain ⟨n, hn⟩ : ∃ n, sch.levels.size = n + 2 := ⟨_, (Nat.sub_add_cancel levels).symm⟩
+    obtain ⟨n, hn⟩ : ∃ n, ($sch).levels.size = n + 2 := ⟨_, (Nat.sub_add_cancel $levels).symm⟩
     simp only [hn, show n + 2 - 1 = n + 1 from rfl, Nat.add_sub_cancel]
     rw [range_forIn_last]
-    refine loop_bind (σ := Standing) (fun i s => (remaining sch i, s.held, s.caps, s.proofs, (default : FinalProof)))
-      (·.front) (level ch ms sch (fitted ms sch salt)) (s := ⟨_, commitTo ms (lvl sch 1) (fitted ms sch salt)[1]! _, _, #[]⟩)
+    refine loop_bind (σ := Standing) (fun i s => (remaining $sch i, s.held, s.caps, s.proofs, (default : FinalProof)))
+      (·.front) (level $ch $ms $sch (fitted $ms $sch $salt))
+      (s := ⟨_, commitTo $ms (lvl $sch 1) (fitted $ms $sch $salt)[1]! _, _, #[]⟩)
       rfl rfl (fun i s hi => ?_) ?_
     · have more : (i + 1 == n + 1) = false := by simp; omega
       rw [within_bind, range_forIn_last 3]
-      refine loop_bind (fun _ _ => #[]) id (fun _ => lane ch false) rfl rfl (fun j s hj => ?_) ?_
+      refine loop_bind (fun _ _ => #[]) id (fun _ => lane $ch false) rfl rfl (fun j s hj => ?_) ?_
       · rw [show (j + 1 == 4) = false by simp; omega]
         translate [challengeP_lane, lane, id, Bool.false_eq_true, ↓reduceIte]
-      · translate [level, lanes_four ch (fun j => j + 1 == 4) (by decide), within_one, ForInStep.value, more, id, lane, foldWord,
-          foldWeight, tableOf_embedded, rise, join, steps_two, oodIntroP_sampled, queryP_asked,
-          commitP_commitTo ms hashed sch salt (i + 2) (by omega), Bool.false_eq_true, ↓reduceIte, Nat.reduceAdd,
+      · translate [level, lanes_four $ch (fun j => j + 1 == 4) (by decide), within_one, ForInStep.value, more, id,
+          lane, foldWord, foldWeight, tableOf_embedded, rise, join, steps_two, oodIntroP_sampled, queryP_asked,
+          commitP_commitTo $ms $hashed $sch $salt (i + 2) (by omega), Bool.false_eq_true, ↓reduceIte, Nat.reduceAdd,
           Nat.reduceBEq, Bool.not_false]
         rfl
     · simp only [levels_first, map_eq_pure_bind, bind_assoc, pure_bind]
       refine bind_congr fun s => ?_
       rw [within_one, within_bind, range_forIn_last 3]
       simp only [bind_assoc]
-      refine loop_bind (fun _ _ => #[]) id (fun _ => lane ch false) rfl rfl (fun j s hj => ?_) ?_
+      refine loop_bind (fun _ _ => #[]) id (fun _ => lane $ch false) rfl rfl (fun j s hj => ?_) ?_
       · rw [show (j + 1 == 4) = false by simp; omega]
         translate [challengeP_lane, lane, id, Bool.false_eq_true, ↓reduceIte]
-      · translate [lastLevel, lanes_four ch (fun _ => false) (by decide), within_one, ForInStep.value, id, lane, foldWord,
-          foldWeight, withFirst, queryP_asked, within_absorbAll, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
-          Nat.reduceAdd, Bool.not_true, proofOf_first]
+      · translate [lastLevel, lanes_four $ch (fun _ => false) (by decide), within_one, ForInStep.value, id, lane,
+          foldWord, foldWeight, withFirst, queryP_asked, within_absorbAll, beq_self_eq_true,
+          Bool.false_eq_true, ↓reduceIte, Nat.reduceAdd, Bool.not_true, proofOf_first]
         rfl))
 
 /-- **The plain opening is the deployed prover model's**: from any transcript, the modelled Ligerito prover over the
@@ -324,7 +324,7 @@ theorem ligeritoP_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (le
   · translate [challengeP_lane, lane, id]
   translate [List.forIn_nil, id]
   refine bind_congr fun f => ?_
-  opening_rest
+  opening_rest ch ms sch salt hashed levels
 end Whole
 
 /-- **Every registered scheme is hashed through SHA-512.** -/

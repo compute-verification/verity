@@ -248,8 +248,12 @@ constructions/check.sh Name
 It refuses duplicates, second names and names that point at nothing, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction. `Flock` it builds from `security/Proofs`, which has the deployed verifier.
 
-`constructions/proofs.sh Name` builds the proofs about one construction and nothing else: the roots of
-`security/Proofs/lakefile.toml` under `Proofs.Constructions.Name`. With no name it lists the constructions.
+`constructions/proofs.sh Name` builds the proof modules for one construction. With no name it lists the constructions.
+In `security/Proofs/lakefile.toml`, list only the entry points needed to build each construction independently.
+Lean follows their imports. Keep the same entry points in `security/Proofs/lean-audit.json` so the audit reaches them.
+
+The audit also covers the Pearl+ executable and the closed Flock witness. The witness has a separate serial build
+because of its memory use. Run `bash security/Proofs/Constructions/Flock/Witness/instance.sh` from the repository root.
 
 `constructions/duplicates.py` reads the sources alone. Without a flag, as `check.sh` runs it, it refuses one definition or
 theorem in two of our files, in a few seconds. Three flags look further, each in under a minute, and `check.sh` runs none

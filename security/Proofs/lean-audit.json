@@ -84,10 +84,41 @@
   "Proofs.Properties.Pouw.PearlPlus.Open",
   "Proofs.Properties.Pouw.PearlPlus.Witnesses",
   "Proofs.Properties.Pouw.PearlPlus.Verdict",
-  "Proofs.Constructions.PearlPlus.Matmul",
+  "Proofs.Constructions",
+  "Proofs.Constructions.Finder",
+  "Proofs.Constructions.Flock",
+  "Proofs.Constructions.Flock.Prover.Session",
+  "Proofs.Constructions.Flock.Spot.NotBinding",
+  "Proofs.Constructions.Flock.Spot.Tree",
+  "Proofs.Constructions.Flock.Statement.Tabled",
+  "Proofs.Constructions.Flock.Witness.Instance",
+  "Proofs.Constructions.Network",
+  "Proofs.Constructions.Network.Refines",
+  "Proofs.Constructions.PearlPlus",
+  "Proofs.Constructions.PearlPlus.Correct",
   "Proofs.Constructions.PearlPlus.MatmulChecks",
   "Proofs.Constructions.PearlPlus.MatmulTransfer",
-  "Proofs.Constructions.PearlPlus.MatmulVerifier",
+  "Proofs.Constructions.PearlPlus.Prove.Main",
+  "Proofs.Constructions.PearlPlus.Prove.Play",
+  "Proofs.Constructions.PearlPlus.Prove.Recorded",
+  "Proofs.Constructions.PearlPlus.Reference",
+  "Proofs.Constructions.PearlPlus.RefinesHonest",
+  "Proofs.Constructions.PearlPlus.RefinesProver",
+  "Proofs.Constructions.PearlPlus.Runs",
+  "Proofs.Constructions.PoUB",
+  "Proofs.Constructions.PoUB.RefinesPooled",
+  "Proofs.Constructions.PoUS",
+  "Proofs.Constructions.PoUS.Decoder",
+  "Proofs.Constructions.PoUS.Refines",
+  "Proofs.Constructions.Policy",
+  "Proofs.Constructions.Policy.Refines",
+  "Proofs.Constructions.Registration",
+  "Proofs.Constructions.Registration.Refines",
+  "Proofs.Constructions.Wipe",
+  "Proofs.Constructions.Wipe.Composite",
+  "Proofs.Constructions.Wipe.CountedComplete",
+  "Proofs.Constructions.Wipe.Refines",
+  "Proofs.Veil",
   "Proofs.Pouw.PearlPlus.Numerics",
   "Proofs.Pouw.PearlPlus.Assembly",
   "Proofs.Pouw.PearlPlus.Sample",
@@ -457,6 +488,42 @@
   "FlockSoundness.Refine.retWalkAux": "partial def of ret_walk_aux (Proofs.Flock.Soundness.Refine.Walk, under `compile_time`): elaborator code that walks a computation to its returns and proves each join point's body as an auxiliary theorem; no statement reads it, and the kernel checks every proof it adds"
  },
  "compile_time": {
+  "Proofs.Constructions.Flock.Direct.Kept": {
+   "why": "keeps_step proves that each verifier step preserves the transcript prefix. It expands to Keeps.bind, the primitive preservation lemmas and case splits, with no IO.",
+   "digest": "12949627356da631eb36f1519d20eda982c3300c6dad6a0043e9481b1757aae3"
+  },
+  "Proofs.Constructions.Flock.Prover.Ligerito": {
+   "why": "translate rewrites the model into the opening operations. opening_rest proves the common tail of the plain and masked openings from six explicit arguments. Both expand to tactics checked by Lean and perform no IO.",
+   "digest": "d0896c66946df19359c80713dd70cad98e66a1c92641790bc7e498eba64dd077"
+  },
+  "Proofs.Constructions.Flock.Prover.Reduce": {
+   "why": "The local reduce_rounds tactic aligns the same loop state in the four zerocheck and lincheck proofs. It only rewrites and applies steps_as and bind_congr, with no IO.",
+   "digest": "49793925299c4e096615ad828cf2082be676037d2676a0ccb64d35d10f84cc6f"
+  },
+  "Proofs.Constructions.Flock.Run.TableCoins": {
+   "why": "read_coins composes Exact proofs for messages, draws and previously proved subcomputations in the plain and masked runs. It generates applications of the supplied lemmas with no IO.",
+   "digest": "cef30a48e3c5380a54f69a5396d6ee1830e76c55e3bd9ba273d774e22980574b"
+  },
+  "Proofs.Constructions.Flock.Witness.CircuitFile": {
+   "why": "hex%, chars% and nat% turn closed byte, character and word expressions into literals for the large copy16 instance. They use Kernel.whnf in the current environment, do no IO and add no axioms. Lean checks the equalities used by the parser proofs.",
+   "digest": "2920a7caccc665050d0dea226f912c5579c971d5ad58924b3433fdf702a83969"
+  },
+  "Proofs.Constructions.Flock.Witness.PublicFile": {
+   "why": "plit proves that the copy16 public file literals contain printable characters. It expands to simplification and decide with no IO.",
+   "digest": "e25eba06f01f8452963f989e80ce75311efbfc37e2f90a4a17844221920288e7"
+  },
+  "Proofs.Constructions.Json": {
+   "why": "distinct and printable discharge key distinctness and per-field printability for literal JSON objects. They expand to distinct_of, good_mkObj, simplification and decide with no IO.",
+   "digest": "f9d966f8532fe1e65792bc05fe5ce0ab5184c82ab50ea66364e1764a5ace4f8a"
+  },
+  "Proofs.Constructions.Printed": {
+   "why": "printed builds the canonical printing proof of a literal JSON object from printed_obj and the proofs for its values. It generates tactics only and performs no IO.",
+   "digest": "19f33f57185bca9e80fc7e258f63cf91bae3d292a3f38b3ccb2e34a9e3bba143"
+  },
+  "Proofs.Constructions.Registration.Encode": {
+   "why": "The local keys and fields tactics check literal key lists and apply the given injectivity proof for each field of a registration entry. They generate proof terms with no IO.",
+   "digest": "5d3c7fd9816b81913f1fe33fecaa52c84e5555514881a240064e0ea6f8b99593"
+  },
   "Proofs.Flock.Claims.Complete.CostWalk": {
    "why": "cost_walk, the tactic that bounds a computation's sends by its head (Flock/Claims/Complete/Count.lean's proof of the goal SendCount), a macro that expands to repeated apply of the module's Cost lemmas, extract_lets, intro and split. It runs only inside the elaborator and does no IO, and the kernel replays every proof it builds.",
    "digest": "15bff7ad7abcb073f216afebe2d2a28fcb992672acf3ffac5b6ca6cf8734ae94"
@@ -480,6 +547,10 @@
   "Proofs.Flock.Claims.Recursion.LogWalk": {
    "why": "retl_walk, the tactic (an elab) that walks RetL goals at elaboration, step by step on the logged computation's head (retlStep, in Recursion/DecodeLog.lean's proofs and the module's own). It reads no files and does no IO, and the kernel replays every proof it builds.",
    "digest": "7576ea7e0346460f3d1f421b726125ff639f4fc0f5ad1636ea68d7f3f681dd30"
+  },
+  "Proofs.Flock.Claims.ZK.ExePlan": {
+   "why": "The local body% elaborator specializes shared definitions for the zero-knowledge execution plan. It elaborates the given term, unfolds its head with delta? and beta-reduces the result with no IO. Lean checks the resulting term against the expected type.",
+   "digest": "625568477e4c147f3d16406a1221c602b03edbb6b54dfbe6929f6a8d3e9d28d5"
   },
   "Proofs.Flock.Claims.ZK.FinishLigEnd": {
    "why": "end_l and keep_l, local tactics (two macro_rules) that walk a Ligerito step by its head to its last squeeze (EndL) or through steps that only update its state (KeepL), trying the module's endL_*/keepL_* lemmas with refine, exact and split, in ligeritoCut_end's proof. They run only inside the elaborator and do no IO, and the kernel replays every proof they build.",
