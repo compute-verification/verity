@@ -94,4 +94,28 @@ theorem innerP_inner {L : ℕ} (resp : ℕ → Hash.Msg) (lay : Zk.PadLayout) (p
   refine (RunsT.absorb _ (fun t => ⟨_, Flock.RecAlgebra.absorbSlice_eq _ t⟩) _).bind ((RunsT.squeeze resp 2 _ _).bind ?_)
   exact RunsT.pure _ _
 
+theorem columns_pow (p : Pads) : columns p = 2 ^ Nat.log2 (columns p) := by
+  obtain ⟨k, hk⟩ := Nat.isPowerOfTwo_nextPowerOfTwo (p.h ++ p.padH).size
+  have e : columns p = 2 ^ (k + Zk.INNER_LOG_INV_RATE) := by rw [columns, hk, Nat.pow_add]
+  rw [e, Nat.log2_two_pow]
+
+/-- **The pads' commitment is the model's**, through SHA-512. -/
+theorem innerCommitP_eq (p : Pads) (salt : ℕ → ByteArray) :
+    FlockComplete.innerCommitP (Hashes.ofSha512 Sha512.hash : Hashes V) p.model salt = .ok (padsCommitted p salt).model := by
+  unfold FlockComplete.innerCommitP
+  simp only [Pads.model, Hm96.Default512.leafWith, Hashes.ofSha512, MerkleOps.hm96With, pure_bind]
+  simp only [Array.mapM_pure, pure_bind]
+  have hp := columns_pow p
+  unfold columns at hp
+  rw [Verity.Local.forIn_steps (m := Except String) _ _
+      (fun _ (s : Array (Array ByteArray) × Array ByteArray) => pure (ForInStep.yield
+        (s.1.push ((Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!)),
+        (Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!))))
+      (fun _ (s : Array (Array ByteArray) × Array ByteArray) =>
+        pure (s.1.push ((Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!)),
+        (Array.range (s.2.size / 2)).map fun i => Sha512.hash (s.2[2 * i]! ++ s.2[2 * i + 1]!))) (fun _ _ => rfl),
+    Verity.Local.steps_pure]
+  erw [layers_model .hm96Sha512 _ _ (by simp only [Array.size_map, Array.size_range]; exact hp) _ le_rfl]
+  rfl
+
 end FlockArgument.Prover
