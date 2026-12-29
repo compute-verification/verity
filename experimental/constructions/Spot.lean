@@ -13,6 +13,13 @@ import constructions.Spot.Satisfiable
 
 One function and one theorem for every number of stages, in namespace `Constructions.Spot`.
 
+In Core's design. Computation: none: this is a sampling layer over a base argument; the declared computation is a
+`CircuitDescription` with its `eval`, a parameter. Construction: none of its own, and no y; the values are the base
+argument's witnesses. Response: commitments to the blocks' boundary values, stage by stage, then the base argument on
+the selected blocks. Handoff: not applicable: `Explained.correct` supplies that a selected, explained block of the
+DECLARED trace is locally correct, which a construction needs beside its own `Matches`. Program form: plain Lean
+functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 A stage is the verifier's challenge, then the prover's reply. `spot witness stages select capacity argument`

@@ -17,6 +17,13 @@ E = Encode(σ, B). A read names a block, gets a fresh seed s and answers h = H(s
 The run is P declared passes of Core's graph (`passGraph`), each closed by its own sample coin, which
 opens t of its R reads. A write carries one block: a word below Q, the codec's domain.
 
+In Core's design. Computation: a block's data B (`Plan.data`). Construction: `Codec.encode`, whose additional
+values T are the encodings E; `y = f x` is the codec's law `Codec.decode_encode`, that E decodes to B, proved
+of the toy codec. Response: a digest of T, H(s, E) a read, with openings of the sampled reads' data, salt and
+encoding. Handoff: no `Matches` theorem; missing is that a right digest puts E's bits on the prover's wires,
+for a concrete codec and H (toward it, `Region`; with both idealized, `digests_need_encodings` counts it).
+Program form: plain Lean functions called from the graph's rounds; none is in Core's Dataflow yet.
+
 ## (i) What the prover has to solve
 
 Fixed before each challenge:

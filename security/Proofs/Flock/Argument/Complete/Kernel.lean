@@ -53,10 +53,6 @@ def FramesFit (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   ∀ w, Traced t w → ∀ (ρ : ByteArray × Tape) (ω : Live s), ∀ r < 2,
     ((honestSession sha512 s t w ρ ω).frame s r).isSome = true
 
-/-- The setting's circuit, as the refusals after `Flock.verify` parse it. -/
-def parsedOf (p : Plain.Profile) : V _root_.Flock.Circuit :=
-  _root_.Flock.ProvedScope.circuitOf p.files.tags p.files.circuitFile p.files.tables
-
 /-- Every character of a string is printable ASCII. -/
 def Printable (x : String) : Prop := ∀ c ∈ x.toList, 0x20 ≤ c.toNat ∧ c.toNat < 0x7f
 
@@ -73,33 +69,36 @@ inductive PrintableJson : Lean.Json → Prop
 instance (x : String) : Decidable (Printable x) :=
   decidable_of_iff ((x.toList.all fun c => decide (0x20 ≤ c.toNat ∧ c.toNat < 0x7f)) = true) (by simp [Printable])
 
-/-- What `Plain.verify` checks of a setting that `Plain.setup` does not: a setting that fails one is built, and refused
-at every record. The canonical-text check is why three fields ask for printable ASCII. -/
-structure Served (s : Setting) : Prop where
+/-- What a record writes of a setting is printable ASCII, at the tags a mode sets up with: the record's canonical-text
+check refuses anything else. -/
+structure Written (tags : _root_.Flock.Tags) (s : Setting) : Prop where
+  /-- The table's name. -/
+  table : Printable s.profile.files.tags.table
+  /-- The rounds' domain prefix. -/
+  domain : Printable tags.domainPrefix
+  /-- The sample, a JSON value. -/
+  sample : PrintableJson s.sample
+
+/-- What a mode's verifier checks of a setting that its setup does not, at the tags `tags` the mode sets up with and
+its flag `zk`: a setting that fails one is built, and refused at every record. -/
+structure ServedAt (tags : _root_.Flock.Tags) (zk : Bool) (s : Setting) : Prop where
   /-- The statement's form is one a claim covers. -/
-  scope : _root_.Flock.ProvedScope.checkOf (parsedOf s.profile) s.profile.files.tags false s.profile.files.publicFile
-    s.profile.files.count false false = .ok ()
+  scope : _root_.Flock.ProvedScope.checkOf
+    (_root_.Flock.ProvedScope.circuitOf tags s.profile.files.circuitFile s.profile.files.tables) tags zk
+    s.profile.files.publicFile s.profile.files.count false false = .ok ()
   /-- The verifier holds a program. -/
   held : _root_.Flock.ProvedScope.programHeld s.profile.files.program = .ok ()
   /-- The program is the one the circuit file names. -/
-  bound : _root_.Flock.ProvedScope.programBound (parsedOf s.profile)
+  bound : _root_.Flock.ProvedScope.programBound
+    (_root_.Flock.ProvedScope.circuitOf tags s.profile.files.circuitFile s.profile.files.tables)
     (s.profile.files.program.map _root_.Flock.ProvedScope.programDigest) = .ok ()
   /-- The statement's version is served. -/
-  version : _root_.Flock.ProvedScope.versionWhy s.profile.files.tags = none
-  /-- The table's name is printable ASCII. -/
-  table : Printable s.profile.files.tags.table
-  /-- The rounds' domain prefix is printable ASCII. -/
-  domain : Printable s.profile.files.tags.domainPrefix
-  /-- The sample is a JSON value of printable ASCII. -/
-  sample : PrintableJson s.sample
+  version : _root_.Flock.ProvedScope.versionWhy tags = none
+  /-- What the record writes is printable ASCII. -/
+  written : Written tags s
 
-/-- What a record writes of a setting is printable ASCII, at the tags a mode sets up with. -/
-structure Written (tags : _root_.Flock.Tags) (s : Setting) : Prop where
-  table : Printable s.profile.files.tags.table
-  domain : Printable tags.domainPrefix
-  sample : PrintableJson s.sample
-
-theorem Served.written {s : Setting} (V : Served s) : Written s.profile.files.tags s := ⟨V.table, V.domain, V.sample⟩
+/-- What `Plain.verify` checks of a setting that `Plain.setup` does not: `ServedAt` at the profile's own tags. -/
+abbrev Served (s : Setting) : Prop := ServedAt s.profile.files.tags false s
 
 /-- The statement's `fast100` schedule. -/
 def levelsOf (t : _root_.Flock.Stmt) : _root_.Flock.Schedule := (_root_.Flock.fast100 t.m).getD default

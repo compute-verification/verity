@@ -1,9 +1,12 @@
 import constructions.PearlPlus.Sound
 import security.Proofs.Complexity.Subtract
 
-/-! The handoff to Core in its form: over a family of runs of one prover, the bits the verifier reads as the
-    opened rows of a tile sit on fixed wires of the prover's trace, for each tile drawn first at one same draw
-    in every run (`matches_operands`), and Core's `Complexity.subtract` takes that match (`saving_operands`). -/
+/-! The handoff to Core in its form. First, ONE execution: the input bits acceptance checks are the opened rows
+    of each drawn tile, on which the tile's equation holds (`tileCheck_opening`, `opened_equation`). Then, over a
+    family of accepted runs of one prover, those bits sit on fixed wires of the prover's trace, for each tile
+    first drawn at one same draw in every run (`matches_operands`), and Core's `Complexity.subtract` takes that
+    match (`saving_operands`). The tile's own words are not covered: a recomputed product or an authenticated
+    digest alone gives no fixed product wire. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity
@@ -41,8 +44,10 @@ def openingsMsg (σ : Strategy) (c1 c2 : Message) : Message := (σ [[c1], [c1, c
 
 variable {S : Scheme}
 
-/-- A tile's check passes on the opening the verifier reads from the words sent, and that opening
-    satisfies the tile's equation. ONE execution; no assumption. -/
+/-- **The input bits acceptance checks, for one tile.** ONE execution; no assumption. A tile's check passes
+    on the opening the verifier reads from the words sent (the rows of A and of B, their paths, the leaf's
+    blind and path), and that opening satisfies the tile's equation. The tile's words are recomputed from
+    those rows and the salt, never read. -/
 theorem tileCheck_opening {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
     {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
     ∃ c g o, (tiles S T)[u]? = some (c, g) ∧ readTileOpening g.rows.length g.cols.length ws = some o ∧
@@ -69,8 +74,8 @@ theorem tileCheck_opening {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat}
               c, g, rootB, words, ht, hr, ok.1.1.1, ok.1.1.2, hp, ok.1.2, ok.2, Option.some.inj h⟩
           · cases h
 
-/-- **Every drawn tile's opening, as `operands` reads it, satisfies its equation.** ONE execution, any
-    prover; no assumption. The opening at the tile's first draw is the one the verifier read, and the tile's
+/-- **The input bits acceptance checks: every drawn tile's opening, as `operands` reads it, satisfies its
+    equation.** ONE execution, any prover; no assumption. The opening at the tile's first draw is the one the verifier read, and the tile's
     equation holds on it at the run's salt and declared roots. -/
 theorem opened_equation {saltBits sampleBits : Nat} {σ : Strategy} {d c1 c2 : Message}
     (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
@@ -100,17 +105,24 @@ theorem opened_equation {saltBits sampleBits : Nat} {σ : Strategy} {d c1 c2 : M
     List.getElem?_eq_getElem (len ▸ lt : _ < fs.length), ho]
 
 /-- The tiles whose operand bits are matched: bit p.2 of tile p.1, where some slot of the wire is draw j at
-    p.2 and, in every run of E, tile p.1 is drawn and first drawn at j. -/
+    p.2 and, in every run of E, tile p.1 is drawn and first drawn at j. The sample may vary across E; what is
+    fixed is the slot mapping, tile p.1 to draw j. A fixed sample is one way to fix it. -/
 def Selected {W I : Type} (E : W → Prop) (draw : W → List Nat) (slot : I → Nat × Position)
     (p : Nat × Position) : Prop :=
   ∃ i j, slot i = (j, p.2) ∧ ∀ w, E w → p.1 ∈ draw w ∧ (draw w).idxOf p.1 = j
 
-/-- **The handoff in Core's form.** A FAMILY of executions E of one prover σ, the declaration and the two
-    challenges varying with the run. Two hypotheses, separately:
-    * `passes`: the check accepts every run of E. Kind: no assumption; it selects the runs considered.
-    * `wire`: each slot the theorem uses, a bit the verifier reads at a draw and a position, is read from
-      one fixed gate of the prover's trace τ throughout E (Core's `Materialized`, in the shape of
-      `match_inputs`). Kind: restriction on what the prover computes.
+/-- **The handoff in Core's form.** A FAMILY of executions E of one prover σ; Core's `Matches` fixes one
+    source per selected bit across the whole of E.
+    * What varies across E: the first challenge and with it the salt; the declaration; the second challenge
+      and the sample, subject to `Selected` (each selected tile first drawn at one same draw in every run).
+    * Which runs are in E: accepted ones (`passes`; kind: no assumption, it chooses the runs). Refused and
+      failed runs are outside E, and the theorem makes no probability claim: the runs left out are counted
+      by `headline`, not here.
+    * Why the source is fixed: `wire`, each slot used (a bit the verifier reads at a draw and a position)
+      read from one gate of the prover's trace τ throughout E (Core's `Materialized`, in the shape of
+      `match_inputs`). Kind: restriction on what the prover computes. Open check: it fails for a prover
+      whose wiring depends on the execution path, for instance on the salt or the sample; nothing here
+      establishes it of any prover.
     Conclusion: Core's `Matches` for the bits of each tile's opened rows, for every `Selected` bit; and at
     every run of E, those bits are the rows of an opening of the tile on which its equation holds. -/
 theorem matches_operands {W G I : Type} {E : W → Prop} {τ : W → G → Bool} {eligible : G → Prop}
@@ -134,7 +146,8 @@ theorem matches_operands {W G I : Type} {E : W → Prop} {τ : W → G → Bool}
 
 /-- **The handoff, applied**: the matched operand bits fed to Core's `Complexity.subtract`, whose other
     hypotheses (`run`, `different`, `novel`) are taken verbatim. A FAMILY of executions E. The trace is the
-    run's outputs Z, and every gate is eligible. -/
+    run's outputs Z, and every gate is eligible. The saving holds for this one family: savings for different
+    families must not be added. -/
 theorem saving_operands {Op : Nat → Type} {eval : ∀ {n}, Op n → Bits n → Bool} {W I K O : Type}
     {E : W → Prop} {X : W → K → Bool} {Z : W → O → Bool} {g k saltBits sampleBits : Nat}
     (σ : Strategy) (d c1 c2 : W → Message)

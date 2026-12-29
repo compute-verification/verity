@@ -233,16 +233,6 @@ theorem pointAns_of_full (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.
     {Tz : TabZK 𝔽 mPts} (h : PointFull s t Tz) : PointAns s t Tz :=
   h.imp (pointAnsAt_of_full hp hw hfit)
 
-/-- The masked schedule's Ligerito coins are the deployed verifier's `k₀ + 7 + 11R` rounds. -/
-def ligCoinsSeam (wide : Bool) (m : ℕ) : Bool :=
-  match _root_.Flock.Zk.schedule wide m with
-  | .ok (sch, _) => (_root_.Flock.ZkServer.Session.ligeritoCoins sch).size == sch.k0 + 7 + 11 * (sch.levels.size - 1)
-  | .error _ => true
-
-/-- Every size the masked setup takes meets `ligCoinsSeam`. -/
-theorem ligCoinsSeam_all (wide : Bool) : ∀ m, 25 ≤ m → m ≤ 35 → ligCoinsSeam wide m = true := by
-  intro m h1 h2; cases wide <;> interval_cases m <;> decide +kernel
-
 /-- At a fitted masked setting the session sends at most one body per Core round. -/
 theorem sendsFitZk_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
@@ -254,10 +244,7 @@ theorem sendsFitZk_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setti
   obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
   have hk6 := hwf.hk6
   have hsz : s.spec.tables.size = 1 := by rw [hspec]; rfl
-  have hL := ligCoinsSeam_all t.wideLeaf t.m h1 h2
-  unfold ligCoinsSeam at hL
-  rw [hz] at hL
-  simp only [beq_iff_eq] at hL
+  obtain ⟨-, -, -, -, hL⟩ := level0_of_schedule hz
   intro A w ω
   have hP : FlockComplete.sendsC.P (FlockComplete.sessionPZk (FlockComplete.asksS A)
       (_root_.Flock.Hashes.ofSha512 (Claims.hOf sha512)) s.spec (FlockDeploy.tabsOf #[t])
