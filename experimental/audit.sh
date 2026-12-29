@@ -17,7 +17,7 @@ run_elab do
   for (n,c) in env.constants do
     unless c.isTheorem || c.isAxiom do continue
     let some i := env.getModuleIdxFor? n | continue
-    unless modules.contains env.header.moduleNames[i.toNat]! do continue
+    unless modules.contains env.header.modules[i.toNat]!.module do continue
     if c.isAxiom then throwError "Unexpected assumption {n}"
     proofs := proofs.push n
   if proofs.isEmpty then throwError "No proofs found"
