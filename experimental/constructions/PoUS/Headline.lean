@@ -31,11 +31,6 @@ theorem tested_sound (Sch : Scheme Nat) (D : Device n q S Γ) (clock : Memory n 
   exact findProbeBreak_isSome (x := (M i).val) (by simp [Memory.words,probe])
     (fun e => ne (Fin.ext e.symm)) ok.1.1
 
-/-- The probes at the addresses to come after `pre`: each with the addresses before it. -/
-def steps : List (Fin n) → List (Fin n) → List (List (Fin n) × Fin n)
-  | _, [] => []
-  | pre, i :: l => (pre,i) :: steps (pre ++ [i]) l
-
 theorem length_steps (l pre : List (Fin n)) : (steps pre l).length = l.length := by
   induction l generalizing pre <;> simp_all [steps]
 
@@ -48,25 +43,6 @@ def findBreak (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
 /-- The runs counted: every memory of the family with every sequence of k addresses. -/
 def runs (worlds : List (Memory n q)) (k : Nat) : List (Memory n q × List (Fin n)) :=
   product worlds (seqs (List.finRange n) k)
-
-/-- Every probe at the addresses to come after `pre` passes. -/
-def Passes (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) (pre l : List (Fin n)) : Prop :=
-  ∀ x ∈ steps pre l, pass M x.1 x.2 = true
-
-theorem passes_cons {pass : Memory n q → List (Fin n) → Fin n → Bool} {M : Memory n q} {pre l : List (Fin n)} {i : Fin n} :
-    Passes pass M pre (i :: l) ↔ pass M pre i = true ∧ Passes pass M (pre ++ [i]) l := List.forall_mem_cons
-
-theorem audits_eq (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : ∀ (k : Nat) (pre : List (Fin n)),
-    audits pass M k pre = hits (seqs (List.finRange n) k) (Passes pass M pre)
-  | 0, _ => (hits.all [[]] fun l m => by rw [List.mem_singleton.mp m]; exact fun _ => nofun).symm
-  | k+1, pre => by
-    rw [audits,seqs_succ,hits.flatMap]
-    refine congrArg List.sum (List.map_congr_left fun i _ => ?_)
-    rw [hits_map,audits_eq pass M k]
-    simp only [passes_cons]
-    by_cases yes : pass M pre i = true
-    · simp [yes]
-    · rw [ite_eq_right yes,hits.zero _ fun l _ all => yes all.1]
 
 /-- The count over an audit is a count over its runs. -/
 theorem sum_audits (pass : Memory n q → List (Fin n) → Fin n → Bool) (worlds : List (Memory n q)) (k : Nat) :

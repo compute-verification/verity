@@ -57,6 +57,30 @@ def audits (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n
   | 0, _ => 1
   | k+1, pre => ((List.finRange n).map fun i => if pass M pre i then audits pass M k (pre ++ [i]) else 0).sum
 
+/-- The probes at the addresses to come after `pre`: each with the addresses before it. -/
+def steps : List (Fin n) → List (Fin n) → List (List (Fin n) × Fin n)
+  | _, [] => []
+  | pre, i :: l => (pre,i) :: steps (pre ++ [i]) l
+
+/-- Every probe at the addresses to come after `pre` passes. -/
+def Passes (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) (pre l : List (Fin n)) : Prop :=
+  ∀ x ∈ steps pre l, pass M x.1 x.2 = true
+
+theorem passes_cons {pass : Memory n q → List (Fin n) → Fin n → Bool} {M : Memory n q} {pre l : List (Fin n)} {i : Fin n} :
+    Passes pass M pre (i :: l) ↔ pass M pre i = true ∧ Passes pass M (pre ++ [i]) l := List.forall_mem_cons
+
+theorem audits_eq (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : ∀ (k : Nat) (pre : List (Fin n)),
+    audits pass M k pre = hits (seqs (List.finRange n) k) (Passes pass M pre)
+  | 0, _ => (hits.all [[]] fun l m => by rw [List.mem_singleton.mp m]; exact fun _ => nofun).symm
+  | k+1, pre => by
+    rw [audits,seqs_succ,hits.flatMap]
+    refine congrArg List.sum (List.map_congr_left fun i _ => ?_)
+    rw [hits_map,audits_eq pass M k]
+    simp only [passes_cons]
+    by_cases yes : pass M pre i = true
+    · simp [yes]
+    · rw [ite_eq_right yes,hits.zero _ fun l _ all => yes all.1]
+
 /-- The address sequences within k probes after `pre` after which the memory is high. -/
 def highs (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) : Nat → List (Fin n) → Nat
   | 0, _ => 0
@@ -68,16 +92,12 @@ def geom (n : Nat) : Nat → Nat
   | 0 => 0
   | k+1 => 1 + n * geom n k
 
-theorem audits_le (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) :
-    ∀ (k : Nat) (pre : List (Fin n)), audits pass M k pre ≤ n^k
-  | 0, _ => Nat.le_refl 1
-  | k+1, pre => by
-    rw [audits]
-    refine Nat.le_trans (sum_le _ (g := fun _ => n^k) fun i _ => ?_) ?_
-    · split
-      · exact audits_le pass M k _
-      · exact Nat.zero_le _
-    · rw [sum_const,List.length_finRange,Nat.pow_succ,Nat.mul_comm]; exact Nat.le_refl _
+theorem audits_le (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q)
+    (k : Nat) (pre : List (Fin n)) : audits pass M k pre ≤ n^k := by
+  have size := length_seqs (List.finRange n) k
+  rw [List.length_finRange] at size
+  rw [audits_eq,← size]
+  exact List.countP_le_length
 
 theorem audits_split (e : Nat) (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q) :
     ∀ (k : Nat) (pre : List (Fin n)), audits pass M k pre ≤ (n - (e+1))^k + n^k * highs e pass M k pre

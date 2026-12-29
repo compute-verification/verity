@@ -42,12 +42,8 @@ private theorem number_zero (w : Nat) (bit : Nat → Bool) (none : ∀ j, bit j 
   simp only [number,zero,unword_mod,Nat.zero_mod]
 
 theorem audits_all {n q : Nat} (pass : Memory n q → List (Fin n) → Fin n → Bool) (M : Memory n q)
-    (all : ∀ pre i, pass M pre i = true) : ∀ (k : Nat) (pre : List (Fin n)), audits pass M k pre = n^k
-  | 0, _ => rfl
-  | k+1, pre => by
-    have each : ((List.finRange n).map fun i => if pass M pre i then audits pass M k (pre ++ [i]) else 0) =
-        (List.finRange n).map fun _ => n^k := List.map_congr_left fun i _ => by simp [all pre i,audits_all pass M all k]
-    rw [audits,each,sum_const,List.length_finRange,Nat.pow_succ,Nat.mul_comm]
+    (all : ∀ pre i, pass M pre i = true) (k : Nat) (pre : List (Fin n)) : audits pass M k pre = n^k := by
+  rw [audits_eq,hits.all _ fun _ _ _ _ => all _ _,length_seqs,List.length_finRange]
 
 private theorem cutter_zero (n w S g : Nat) (i : Fin n) :
     (cutter n w S g).reply (fun _ => ⟨0,Nat.two_pow_pos w⟩) i = ⟨0,Nat.two_pow_pos w⟩ :=

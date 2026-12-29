@@ -95,13 +95,10 @@ theorem erasure_share (P : Params) (zs : List Z) (unique : zs.Nodup) (fits : V.F
   have count := erasure_count V zs unique kept P.labels P.reads P.bits (P.labels - (P.labels + P.ratio - 1) / P.ratio)
   have share := sampled_share (N := P.labels) pos sampled
   have ceil : 1 ≤ (P.labels + P.ratio - 1) / P.ratio ∧ (P.labels + P.ratio - 1) / P.ratio ≤ P.labels := by
-    refine ⟨(Nat.le_div_iff_mul_le pos).mpr (by omega),(Nat.div_le_iff_le_mul_add_pred pos).mpr ?_⟩
-    have := Nat.mul_le_mul_left P.ratio labels
-    have : (P.labels - 1) * (P.ratio - 1) + P.labels + P.ratio = P.ratio * P.labels + 1 := by
-      obtain ⟨a,ea⟩ : ∃ a, P.labels = a+1 := ⟨P.labels - 1,by omega⟩
-      obtain ⟨c,ec⟩ : ∃ c, P.ratio = c+1 := ⟨P.ratio - 1,by omega⟩
-      rw [ea,ec]; simp only [Nat.add_sub_cancel]; grind
-    omega
+    refine ⟨(Nat.le_div_iff_mul_le pos).mpr (by omega),Nat.div_le_of_le_mul ?_⟩
+    obtain ⟨a,ea⟩ := Nat.exists_eq_add_of_le labels
+    obtain ⟨c,ec⟩ := Nat.exists_eq_add_of_le pos
+    rw [ea,ec]; grind
   have left : P.labels - (P.labels - (P.labels + P.ratio - 1) / P.ratio + 1) = (P.labels + P.ratio - 1) / P.ratio - 1 := by
     omega
   rw [left] at count
