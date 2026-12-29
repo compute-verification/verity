@@ -158,17 +158,6 @@ variable (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Message × Live s)
   (w : Claims.Flock.Wit) (cell : Claims.ZKMal.Masked.ExeCell) (r : Fin 2)
 
 include hc in
-/-- The model's honest zerocheck is the executable's on the honest trace's bits, at Core's coins. -/
-theorem zcH_zk :
-    Composed.zcH z.table t (czZk s t z.table c) r (zwZ s t z c w cell) =
-      Composed.Zerocheck.honest (z.table.S.m - 6)
-        (FlockComplete.Replay.Zc.bitF (trZ t w cell).az) (FlockComplete.Replay.Zc.bitF (trZ t w cell).bz)
-        (FlockComplete.Replay.Zc.bitF (trZ t w cell).z) ((zcZ s c r).r z.table.S.m)
-        (Composed.rhoF z.table t (czZk s t z.table c) r) (Composed.zcF z.table t (czZk s t z.table c) r) := by
-  rw [← rF_czZk z c r]
-  exact Claims.ZKMal.Masked.zcH_any (trZ_bits hc z c w cell)
-
-include hc in
 /-- The honest trace's `z` bits are the view's table's. -/
 theorem bitsZ_z : ∀ a : Fin (2 ^ z.table.S.m),
     FlockComplete.Replay.Zc.bitF (trZ t w cell).z a.val = ((zwZ s t z c w cell a).val : 𝔽) :=
