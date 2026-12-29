@@ -83,14 +83,15 @@ open Verity.Flock.Argument.Prover
 variable {C : Type} (ch : Channel C) {α β : Type}
 
 /-- A peeled bind of the prover. -/
-theorem go_bind_ok {x : PM C α} {f : α → PM C β} {s : Talk C} {out : (β × Transcript) × C}
+theorem go_bind_ok {σ : Type} {x : StateT σ (StateT C V) α} {f : α → StateT σ (StateT C V) β} {s : σ × C} {out : (β × σ) × C}
     (h : go (x >>= f) s = .ok out) : ∃ r, go x s = .ok r ∧ go (f r.1.1) (after_ r) = .ok out := by
   rw [go_bind] at h
   cases e : go x s with
   | error _ => rw [e] at h; cases h
   | ok r => rw [e] at h; exact ⟨r, rfl, h⟩
 
-theorem go_pure_ok {a a' : α} {s : Talk C} {t : Transcript} {c : C} (h : go (pure a : PM C α) s = .ok ((a', t), c)) :
+theorem go_pure_ok {σ : Type} {a a' : α} {s : σ × C} {t : σ} {c : C}
+    (h : go (pure a : StateT σ (StateT C V) α) s = .ok ((a', t), c)) :
     a' = a ∧ t = s.1 ∧ c = s.2 := by
   cases h
   exact ⟨rfl, rfl, rfl⟩

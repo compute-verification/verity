@@ -152,29 +152,41 @@ theorem queryP_state (nonce : ℕ → ℕ → UInt64) (ms : MerkleScheme) (lv : 
   unfold queryP sampleVecP
   sim_walk [liftT_state, squeezeP_state resp, powP_state]
 
+/-- **A level's openings open under fitted salts**, at a scheme's sizes, where its cap and positions fit its codeword. -/
+theorem levelOpens_committed {ms : MerkleScheme} (sized : Prover.Sized ms) {lv : Level} (fits : lv.cap ≤ lv.d)
+    (inside : ∀ coins, ∀ q ∈ positions lv coins, q < 2 ^ lv.d) {rows : Array (Array F128)} {lanes : ℕ}
+    (wide : ∀ q < 2 ^ lv.d, rows[q]!.size = lanes) (salt : ℕ → ByteArray) :
+    let cm := Prover.committed ms lv.cap lv.d rows ((Array.range (2 ^ lv.d)).map fun q => fitBytes ms.saltBytes (salt q))
+    LevelOpens ms cm.cap cm lv lanes := by
+  intro cm coins
+  refine Prover.check_accepts sized fits _ _ _ (Verifier.positions_size _ coins) (fun j hj => ?_) wide fun q hq => ?_
+  · have hj' : j < (positions lv coins).size := by rw [Verifier.positions_size]; exact hj
+    rw [getElem!_pos _ j hj']
+    exact inside coins _ (Array.getElem_mem hj')
+  · rw [getElem!_pos _ q (by simpa using hq)]
+    simp only [Array.getElem_map, Array.getElem_range]
+    exact Replay.Lg.fitBytes_size' _ _
+
 /-- **Every level above 0 opens under fitted salts**, at a scheme's sizes, where each level's cap and positions fit its
 codeword. A level past the schedule's has no query. -/
 theorem opens_fitted (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (sized : Prover.Sized ms)
     (fits : ∀ b < sch.levels.size, (lvl sch b).cap ≤ (lvl sch b).d)
     (inside : ∀ b < sch.levels.size, ∀ coins, ∀ q ∈ positions (lvl sch b) coins, q < 2 ^ (lvl sch b).d)
     (salt : ℕ → ℕ → ByteArray) : Opens ms sch (Prover.fitted ms sch salt) := by
-  intro b _ g coins
+  intro b _ g
+  show LevelOpens ms (Prover.commitTo ms (lvl sch b) (Prover.fitted ms sch salt)[b]! g).cap _ _ _
   by_cases hb : b < sch.levels.size
-  · refine Prover.check_accepts sized (fits b hb) _ _ _ (Verifier.positions_size _ coins) (fun j hj => ?_)
-      (Prover.codeword_wide (lvl sch b) g) fun q hq => ?_
-    · have hj' : j < (positions (lvl sch b) coins).size := by rw [Verifier.positions_size]; exact hj
-      rw [getElem!_pos _ j hj']
-      exact inside b hb coins _ (Array.getElem_mem hj')
-    · unfold Prover.fitted
-      rw [getElem!_pos _ b (by simpa using hb)]
-      simp only [Array.getElem_map, Array.getElem_range]
-      rw [getElem!_pos _ q (by simpa using hq)]
-      simp only [Array.getElem_map, Array.getElem_range]
-      exact Replay.Lg.fitBytes_size' _ _
+  · have e : (Prover.fitted ms sch salt)[b]! =
+        (Array.range (2 ^ (lvl sch b).d)).map fun q => fitBytes ms.saltBytes (salt b q) := by
+      rw [getElem!_pos _ b (by simpa [Prover.fitted] using hb)]
+      simp [Prover.fitted]
+    rw [e]
+    exact levelOpens_committed sized (fits b hb) (inside b hb) (Prover.codeword_wide (lvl sch b) g) (salt b)
   · have e : lvl sch b = default := by
       unfold lvl
       simp [Array.getD, hb]
     rw [e]
+    intro coins
     have hp : positions (default : Level) coins = #[] := by
       apply Array.eq_empty_of_size_eq_zero
       rw [Verifier.positions_size]

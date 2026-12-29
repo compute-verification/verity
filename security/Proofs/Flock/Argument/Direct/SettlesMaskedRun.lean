@@ -209,16 +209,10 @@ theorem masked_rep_mirrors (hT : TableT st tr) (hin : RepIn sha512 st tr ω 0 v 
     (stmtOf_fold st hwf _) (fun α β lw ρ ts v h => ⟨_, FlockLevel3.folded_ok st α β lw ρ ts v h⟩) rfl
     (Readable.zOf 1 w 0 st.m) hsat.2.1 hzb hab hbb hk0 hL (fun i hi => by rw [hrem i hi]; omega)
     (fun i hi => by rw [hrem i (by omega)]; omega) (opens_fitted _ _ (by rw [hms]; exact Prover.sized_hm96) hcapd
-      hinside _) (fun coins => ?_) rfl hrun (fun red u c₀ hred => ?_) ?_ ?_ hsettles
+      hinside _) ?_ rfl hrun (fun red u c₀ hred => ?_) ?_ ?_ hsettles
   · rw [hcm, hms]
-    refine Prover.check_accepts Prover.sized_hm96 (hcapd 0 (by omega)) _ _ _ (Verifier.positions_size _ coins)
-      (fun j hj => ?_) (fun q hq => encodeRowsZk_size _ _ _ _ _ hq) fun q hq => ?_
-    · have hj' : j < (positions (lvl v.1 0) coins).size := by rw [Verifier.positions_size]; exact hj
-      rw [getElem!_pos _ j hj']
-      exact hinside 0 (by omega) coins _ (Array.getElem_mem hj')
-    · rw [getElem!_pos _ q (by rw [Array.size_map, Array.size_range]; exact hq)]
-      simp only [Array.getElem_map, Array.getElem_range]
-      exact Replay.Lg.fitBytes_size' _ _
+    exact levelOpens_committed Prover.sized_hm96 (hcapd 0 (by omega)) (hinside 0 (by omega))
+      (fun q hq => encodeRowsZk_size _ _ _ _ _ hq) _
   · obtain ⟨hzc, hlc⟩ := reduce_closed resp (Setup.ofCircuit st) hm14 lay _ _ _ tr _ l hfold hred
     constructor
     · intro k _

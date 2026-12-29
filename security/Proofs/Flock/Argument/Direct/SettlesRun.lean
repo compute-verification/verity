@@ -193,17 +193,10 @@ theorem plain_rep_mirrors (B : Built s t) {w : Claims.Flock.Wit} (hw : Traced t 
     (stmtOf t wf (regionsOf t)) (stmtOf_fold t wf _) (fun α β lw ρ ts v h => ⟨_, FlockLevel3.folded_ok t α β lw ρ ts v h⟩)
     rfl (Readable.zOf 1 w 0 t.m) hsat.2.1 hzb hab hbb hL (fun i hi => by rw [hrem i hi]; omega)
     (fun i hi => by rw [hrem i (by omega)]; omega)
-    (opens_fitted _ _ (by rw [hms]; exact Prover.sized_hm96) hfits hinside _) (fun coins => ?_) rfl hrun
+    (opens_fitted _ _ (by rw [hms]; exact Prover.sized_hm96) hfits hinside _) ?_ rfl hrun
     (fun red u c₀ hred => ?_) ?_ (plain_settles B ⟨wf, hsat⟩ ρ hω hr hrr)
   · rw [hcm, hms]
-    refine Prover.check_accepts Prover.sized_hm96 (hfits 0 (by omega)) _ _ _ (Verifier.positions_size _ coins)
-      (fun j hj => ?_) (fun q hq => Prover.codeword_wide _ _ q hq) fun q hq => ?_
-    · have hj' : j < (positions (lvl (levelsOf t) 0) coins).size := by rw [Verifier.positions_size]; exact hj
-      rw [getElem!_pos _ j hj']
-      exact hinside 0 (by omega) coins _ (Array.getElem_mem hj')
-    · rw [getElem!_pos _ q (by rw [Array.size_map, Array.size_range]; exact hq)]
-      simp only [Array.getElem_map, Array.getElem_range]
-      exact Replay.Lg.fitBytes_size' _ _
+    exact levelOpens_committed Prover.sized_hm96 (hfits 0 (by omega)) (hinside 0 (by omega)) (Prover.codeword_wide _ _) _
   · obtain ⟨hzc, hlc⟩ := plain_reduce_closed resp (_root_.Flock.Setup.ofCircuit t) hm14 _ (honestTrace t w) _ _
       (fold_eq B w ρ ω r) hred
     constructor
