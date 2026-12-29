@@ -1,3 +1,4 @@
+import Proofs.Constructions.ByteEq
 import Proofs.Flock.Argument.Direct.Kept
 import evidence.Constructions.Flock.Prover.OpenAccepts
 import evidence.Constructions.Flock.Prover.OpenMasked
@@ -894,12 +895,9 @@ section Start
 open Verity.Flock.Argument.Prover (begin_ put draw sendCap sendValue claimNonce sendMessage mleF embedF addScaled
   roundPoly)
 open Verity.Flock.Argument.Verifier (openingStart firstSample openingInit)
+open scoped Verity.Constructions.ByteEq
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
-
-local instance lawfulBEqByteArrayOpening : LawfulBEq ByteArray where
-  eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
-  rfl {a} := by show (a.data == a.data) = true; exact beq_self_eq_true _
 
 /-- What ends the statement: masked Flock's level 0 opens its hiding. -/
 def opensOf : Option Zk.Level0 → TM Unit

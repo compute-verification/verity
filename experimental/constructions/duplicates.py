@@ -38,7 +38,6 @@ DEPLOYED = {
     "FlockArgument.Direct.run_bind": OPEN,
     "FlockArgument.Direct.push_get_eq": OPEN,
     "FlockArgument.Direct.array_ext!": OPEN,
-    "FlockArgument.Direct.bytes_beq": OPEN,
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
 }
 # A statement or body shorter than this many tokens is too small to call a copy.

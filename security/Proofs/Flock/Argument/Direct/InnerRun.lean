@@ -1,3 +1,4 @@
+import Proofs.Constructions.ByteEq
 import Proofs.Flock.Argument.Direct.Mirror
 import Proofs.Flock.Argument.Prover.Inner
 import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
@@ -20,6 +21,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open scoped Verity.Constructions.ByteEq
 open Verity.Flock.Argument
 open Verity.Flock.Argument.Prover (Channel Talk go innerOf epsilon batching betaAfter tripleOpened withTriple
   batchedForm nonzero combined openColumns innerSent padsCommitted padLeaf columns columns_pow)
@@ -87,10 +89,6 @@ theorem pads_climb (p : FlockComplete.PadsZk) (salt : Nat → ByteArray) {j : Na
     rw [hb, Verity.Flock.Argument.Prover.tabulated _ hj]
   rw [hleaf, top]
   rfl
-
-theorem bytes_beq (b : ByteArray) : (b == b) = true := by
-  show (b.data == b.data) = true
-  simp
 
 /-- **The verifier's inner check mirrors the honest prover's inner proof** on the pads' commitment. -/
 theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadShape lay p) (salt : Nat → ByteArray)
@@ -173,7 +171,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   refine Mirrors.lift (a := ()) (by simp [tauCoinOk, Verity.Flock.Argument.Verifier.unlessRefused, hbz]; rfl) ?_
   refine m₈.bind (m₉.bind ?_)
   refine Mirrors.lift (a := ()) (by
-    simp [tauOk, Verity.Flock.Argument.Verifier.unlessRefused, hpr, openColumns, innerSent, bytes_beq]; rfl) ?_
+    simp [tauOk, Verity.Flock.Argument.Verifier.unlessRefused, hpr, openColumns, innerSent]; rfl) ?_
   refine Mirrors.lift (a := ()) ?batch ?_
   case batch =>
     have key := FlockComplete.innerY_batched (Zk.Lin.combo gammas (all.map (·.2)) lay.len) p.h p.mu p.padH p.padMu
@@ -206,7 +204,7 @@ theorem inner_mirror (lay : Zk.PadLayout) (p : FlockComplete.PadsZk) (hp : PadSh
   unfold columnCheck columnOk pathDepthOk columnRootOk
   rw [hleaf]
   simp only [Verity.Flock.Argument.Verifier.unlessRefused, hq, hop, hpa, hroot, Array.size_map,
-    Array.size_range, innerDepth, ← hN, hc, hcol', bytes_beq, beq_self_eq_true, ↓reduceIte]
+    Array.size_range, innerDepth, ← hN, hc, hcol', beq_self_eq_true, ↓reduceIte]
   rfl
 
 end FlockArgument.Direct
