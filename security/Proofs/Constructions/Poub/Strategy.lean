@@ -261,20 +261,4 @@ theorem credited_graph [Fintype X] (σ : Prover) (B : Boundary) {p : P2Protocol.
         (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg)))).toReal :=
   credited_bound hs (liveRun σ B p c z seedOf coinMsg blocks) decoded faithful
 
-/-! ## What the receipts bind, and what the transcript tells apart -/
-
-/-- **A receipt binds its unit only through the sketch**: two units with one sketch under a pass's seed have one receipt
-at every place. The sketch is `rows` int32 sums, 512 bits at 16 rows. -/
-theorem receipt_of_sketch {reg : P2.Registration} {seed u u' : ByteArray} (g : Nat)
-    (h : P2.unitSketch (P2.unitSigns seed reg.rows) u = P2.unitSketch (P2.unitSigns seed reg.rows) u') :
-    receiptOf reg seed g u = receiptOf reg seed g u' := by
-  simp only [receiptOf, h]
-
-/-- **The check reads the prover only through its two messages**: two provers that send the same ones have the same case.
-On which device the sketches were computed is in neither. -/
-theorem caseOf_eq {σ τ : Prover} (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
-    {seed coins : Message} (h1 : σ.roots seed = τ.roots seed) (h2 : σ.openings seed coins = τ.openings seed coins) :
-    σ.caseOf B p c z seed coins = τ.caseOf B p c z seed coins := by
-  simp only [Prover.caseOf, h1, h2]
-
 end Verity.Constructions.Poub.InGraph
