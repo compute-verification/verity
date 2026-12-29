@@ -8,6 +8,7 @@ import security.Proofs.Transfer.Offsets
 import security.Proofs.Transfer.Choices
 import security.Proofs.Transfer.Rates
 import security.Proofs.Transfer.Survivors
+import security.Proofs.Transfer.Inspections
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.Imports
@@ -86,6 +87,9 @@ linking it to the prover to establish a property of the actual computation.
   obtains those requirements by testing one pivotal bit at a time.
 * `joint_choices` separates the possible report values for each draw
   from the possible circuit layouts for each inspection.
+* `Inspections.necessary` lower bounds cell reads for any perfectly
+  complete inspection satisfying the stated visibility condition.
+  `Inspections.optimal` gives equality for a uniform subset.
 * `Batch.audit` turns random parities of a fixed table into a bound
   on accepted reports with too many erroneous rows. `Offsets.coverage`
   provides the required sample from an origin and random shifts.

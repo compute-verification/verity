@@ -301,6 +301,18 @@ Let $N=tm^2n$ be the number of unmasked scalar products. Allow $f$ wrong answer 
 
 For the right column, compute the honest report and matrix product. Omit $4f$ private NANDs and guess 1 on those positions. Consider flipping every left operand, every right operand, both or neither. Each omitted position is wrong on exactly one of these four inputs. At least one input has at most $f$ errors. Since each flip preserves the uniform input distribution, the success probability is at least $1/4$, even when many products share operands. At tolerance $N/4$ the private answer can be entirely constant.
 
+### How few cells can an audit read?
+
+For the original matrix dimensions, [Lean brackets the optimal worst-case number of reads](../Examples/Transfer/RowInspections.lean) between **1,453,569 and 1,453,632**. This requires a test for every pattern with $k=e+1$ wrong cells, error at most $2^{-64}$, and perfect acceptance of the correct table. It covers adaptive tests whenever changing uninspected cells cannot affect the verdict. Extra evidence about unread cells can invalidate this premise.
+
+**Lower bound.** For each random tape, run the verifier on the correct table and record the at most $q$ cells it reads. Among the $k$-subsets of $N$ cells, at least $\binom{N-q}{k}$ avoid all those reads. Averaging over tapes gives a fixed set of errors with acceptance probability at least
+
+$$
+\frac{\binom{N-q}{k}}{\binom{N}{k}}.
+$$
+
+**Upper bound.** [A uniform subset of size $q$ with exact checks attains this bound](Inspections.lean) for every $k$-subset. Even independent draws with replacement suffice here. With $N=2^{49}$ and $k=2^{34}+1$, each group of 22,713 independent draws avoids the errors with probability at most $1/2$. Repeat 64 times. This gives the same joint security bound as the earlier $2^{21}$ inspections.
+
 ### Can one answer bit check a batch?
 
 [Yes, for a fixed table](Batch.lean). In the same matrix experiment replace the exact cell inspections by the following test.
@@ -315,11 +327,12 @@ In a column with an error, the row parity then differs with probability $1/2$. I
 
 | Audit | Cell selections | Answer bits | Total query and answer bits |
 | --- | ---: | ---: | ---: |
-| Exact cells | 2,097,152 | 2,684,354,560 | 2,787,115,008 |
+| Exact cells, original bound | 2,097,152 | 2,684,354,560 | 2,787,115,008 |
+| Exact cells, tighter bound | 1,453,632 | 1,860,648,960 | 1,931,876,928 |
 | Batch parities, explicit addresses | 10,911,744 | 333 | 546,013,773 |
 | Batch parities, XOR offsets | 10,911,744 | 333 | 11,599,389 |
 
-Counts include both masks. With offsets the cost per probe is $16\cdot49+32768+1280+1$ bits. Compared with exact cell inspections, this cuts traffic by a factor of 240 while selecting 5.2 times as many cells. The counts cover the audit only. They exclude the initial matrix challenges, the work of evaluating the checks and any mechanism to bind the report. Both results assume answers **about the same table chosen before sampling**. Sending an arbitrary bit after seeing the mask does not establish that premise.
+Counts include both masks. With offsets the cost per probe is $16\cdot49+32768+1280+1$ bits. Compared with the tighter exact inspection bound, this cuts traffic by a factor of 166 while selecting 7.5 times as many cells. The counts cover the audit only. They exclude the initial matrix challenges, the work of evaluating the checks and any mechanism to bind the report. Both results assume answers **about the same table chosen before sampling**. Sending an arbitrary bit after seeing the mask does not establish that premise.
 
 ### What if the inspection is known when wiring the circuit?
 

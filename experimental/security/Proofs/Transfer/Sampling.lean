@@ -87,19 +87,27 @@ theorem joint_from_survivors {accept : W → H → Prop} {view : W → H → Z}
 
 /-- Acceptance with more than e incorrect positions is rare, regardless
     of whether task hardness applies to all inputs or only on agreement. -/
-theorem audit_error {e r h : Nat} (ids : List B)
-    (pos : 0 < ids.length) (enough : ids.length ≤ r*(e+1)) (security : 0 < h)
+theorem audit_from_coverage {e h : Nat} {ids : List B} {zs : List (List B)}
+    (coverage : Coverage (allChildren (fun _ : B => 1)) zs [()]
+      (fun M => e < ids.countP M) ⟨1,2^h⟩)
     (wrong : W → B → Bool) :
-    AcceptedOutside ws (pairs (draws ids (r*h)) [()])
+    AcceptedOutside ws (pairs zs [()])
       (fun w z => ∀ j ∈ z.1, wrong w j ≠ true) (fun _ => id)
       (fun _ w => ¬e < ids.countP (wrong w)) 1 (2^h) := by
-  have coverage := coverage_repeated (fun _ => 1) ids pos e r h enough security
   let bad (w : W) (_ : List B) (j : B) (_ : Fin 1) := wrong w j = true
   let accept (w : W) (z : List B × Unit) := ∀ j ∈ z.1, wrong w j ≠ true
   have outside := sampled (ws := ws) (accept := accept) (scale := 1) (err := 0)
     coverage wrong bad (fun _ _ _ _ _ h => ⟨0,h⟩) (fun _ _ => False)
     (fun w z ok _ => selected_all.mpr (fun j hj _ => ok j hj)) (by simp [hits])
   simpa [accept] using outside
+
+theorem audit_error {e r h : Nat} (ids : List B)
+    (pos : 0 < ids.length) (enough : ids.length ≤ r*(e+1)) (security : 0 < h)
+    (wrong : W → B → Bool) :
+    AcceptedOutside ws (pairs (draws ids (r*h)) [()])
+      (fun w z => ∀ j ∈ z.1, wrong w j ≠ true) (fun _ => id)
+      (fun _ w => ¬e < ids.countP (wrong w)) 1 (2^h) :=
+  audit_from_coverage (coverage_repeated (fun _ => 1) ids pos e r h enough security) wrong
 
 /-- Sample r*h positions of a fixed report, with replacement. Every
     selected position is checked exactly. Either acceptance is rare

@@ -29,7 +29,7 @@ private theorem marked (n k : Nat) :
       rw [Nat.succ_mul (k+1),ih,choose,Nat.mul_add]
       omega
 
-private theorem next_choose (n k : Nat) :
+theorem next_choose (n k : Nat) :
     (n+1-k)*choose (n+1) k = (n+1)*choose n k := by
   cases k with
   | zero => simp [choose]
