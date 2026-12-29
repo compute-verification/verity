@@ -215,17 +215,11 @@ theorem mem_readings {u : List C × Q} {e : Entry D.Gate width} {r : List Bool} 
     r ∈ x.readings d u e ↔ ∃ b ∈ (d.selected u.1).getD [], ∃ a, x.witness u b = some a ∧
       e ∈ x.ports u.1 b ∧ r = e.1.gates.map a.trace := by
   unfold readings
-  simp only [List.mem_flatMap]
-  constructor
-  · rintro ⟨b, hb, mem⟩
-    split at mem
-    · next a ha =>
-      split at mem
-      · exact ⟨b, hb, a, ha, by assumption, List.mem_singleton.mp mem⟩
-      · simp at mem
-    · simp at mem
-  · rintro ⟨b, hb, a, ha, he, rfl⟩
-    exact ⟨b, hb, by rw [ha]; simp [he]⟩
+  rw [List.mem_flatMap]
+  refine exists_congr fun b => and_congr_right fun _ => ?_
+  cases x.witness u b with
+  | none => simp
+  | some a => split <;> simp [*]
 
 open Classical in
 /-- **The collision two extracted witnesses hold**: those of block b in run u and of block b' in run u',
@@ -244,19 +238,8 @@ theorem findEntryBreak_isSome {u u' : List C × Q} {e : Entry D.Gate width} {b b
       e ∈ x.ports u.1 b ∧ e ∈ x.ports u'.1 b' ∧ e.1.gates.map a.trace ≠ e.1.gates.map a'.trace := by
   unfold findEntryBreak
   split
-  · next a a' h h' =>
-    constructor
-    · intro some_
-      split at some_
-      · next two => exact ⟨a, a', h, h', two⟩
-      · cases some_
-    · rintro ⟨w, w', hw, hw', two⟩
-      cases h.symm.trans hw
-      cases h'.symm.trans hw'
-      rw [dite_eq_left two]
-      rfl
-  · next none_ =>
-    exact ⟨fun f => (by cases f), fun ⟨a, a', h, h', _⟩ => (none_ a a' h h').elim⟩
+  · next a a' h h' => simp [h, h']
+  · next none_ => exact ⟨fun f => (by cases f), fun ⟨a, a', h, h', _⟩ => (none_ a a' h h').elim⟩
 
 /-- **The finder inside one run**: the first entry committed along the run's challenges that two of its
     own extracted witnesses read two ways, as a collision of the commitment. -/

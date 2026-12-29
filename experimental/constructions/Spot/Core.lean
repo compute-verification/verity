@@ -60,16 +60,8 @@ def coreExtracted : Extracted Q (coreBlocks s assign) commit eval (A ⊕ R) wher
   witness u b := match u, b with
     | ([.inl a, .inr r], q), .inr j => x.witness (a, r) q j
     | _, _ => none
-  holds u b := match u, b with
-    | ([.inl a, .inr r], q), .inr j => fun w h => x.holds (a, r) q j w h
-    | ([.inl _, .inr _], _), .inl _ => fun _ h => nomatch h
-    | ([], _), _ => fun _ h => nomatch h
-    | ([.inl _], _), _ => fun _ h => nomatch h
-    | ([.inr _], _), _ => fun _ h => nomatch h
-    | (.inr _ :: _ :: _, _), _ => fun _ h => nomatch h
-    | (.inl _ :: .inl _ :: _, _), _ => fun _ h => nomatch h
-    | (.inl _ :: .inr _ :: _ :: _, _), .inl _ => fun _ h => nomatch h
-    | (.inl _ :: .inr _ :: _ :: _, _), .inr _ => fun _ h => nomatch h
+  holds u b w found := by
+    rcases u with ⟨_ | ⟨_ | _, _ | ⟨_ | _, _ | _⟩⟩, _⟩ <;> cases b <;> first | exact x.holds _ _ _ w found | cases found
 
 /-- Core's two tables as the tables of the stages. -/
 def coreTable (one : List (Entry D.Gate width)) (two : A → List (Entry D.Gate width)) :
@@ -115,6 +107,14 @@ theorem collide_core (l : List ((A × R) × Q)) (e : Entry D.Gate width) :
   rw [twice_map, hits_map]
   simp only [collide, value_core]
   rfl
+
+/-- Few runs depart from the reference that Core's runs fix. -/
+theorem mode_core (l : List ((A × R) × Q)) (e : Entry D.Gate width) :
+    hits (l.map lift) (departs ((coreExtracted x).value (ofCore s.design) e) (mode (x.value e) l)) *
+        hits (l.map lift) (departs ((coreExtracted x).value (ofCore s.design) e) (mode (x.value e) l)) ≤
+      hits (twice (l.map lift)) (collide ((coreExtracted x).value (ofCore s.design) e)) := by
+  rw [departs_core, collide_core]
+  exact mode_departs _ _
 
 theorem mem_runs_core {cs : List (A ⊕ R)} (mem : cs ∈ vectors (coreCoins s)) : ∃ a r, cs = [.inl a, .inr r] := by
   rw [runs_core] at mem
@@ -185,23 +185,12 @@ theorem few_core (trials : List Q) (one : List (Entry D.Gate width)) (two : A �
   rw [slots_core] at mem
   rcases List.mem_append.mp mem with mem | mem
   · obtain ⟨e, -, rfl⟩ := List.mem_map.mp mem
-    show hits (joint (coreCoins s) trials) (departs ((coreExtracted x).value (ofCore s.design) e)
-        (mode (x.value e) (s.joint trials))) *
-      hits (joint (coreCoins s) trials) (departs ((coreExtracted x).value (ofCore s.design) e)
-        (mode (x.value e) (s.joint trials))) ≤
-      hits (twice (joint (coreCoins s) trials)) (collide ((coreExtracted x).value (ofCore s.design) e))
-    rw [joint_core, departs_core, collide_core]
-    exact mode_departs _ _
+    have := mode_core x (s.joint trials) e
+    rwa [← joint_core] at this
   · obtain ⟨a, -, mem⟩ := List.mem_flatMap.mp mem
     obtain ⟨e, -, rfl⟩ := List.mem_map.mp mem
-    show hits (extend [Sum.inl a] [s.second.map Sum.inr] trials)
-        (departs ((coreExtracted x).value (ofCore s.design) e) (mode (x.value e) (s.under trials a))) *
-      hits (extend [Sum.inl a] [s.second.map Sum.inr] trials)
-        (departs ((coreExtracted x).value (ofCore s.design) e) (mode (x.value e) (s.under trials a))) ≤
-      hits (twice (extend [Sum.inl a] [s.second.map Sum.inr] trials))
-        (collide ((coreExtracted x).value (ofCore s.design) e))
-    rw [under_core, departs_core, collide_core]
-    exact mode_departs _ _
+    have := mode_core x (s.under trials a) e
+    rwa [← under_core] at this
 
 /-- Core's acceptance as an event of the runs of the stages. -/
 def coreAccepted (accepted : (A × R) × Q → Prop) : List (A ⊕ R) × Q → Prop
