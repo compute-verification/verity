@@ -79,6 +79,14 @@ private theorem taken (tag : Option (Ask "verifier" Rounds.Message × Nat)) (wid
         cases same
         exact absurd ⟨rfl, len⟩ h
 
+/-- A read behind a guard: the read where the guard holds, and nothing where it does not. -/
+private theorem guarded (c : Prop) [Decidable c] {β γ : Type} (y : β) (f : β → Option γ) :
+    ((guard c : Option Unit) >>= fun _ => (pure y : Option β)) >>= f = if c then f y else none := by
+  by_cases h : c
+  · simp [guard, h]
+  · simp only [guard, h, ite_false]
+    rfl
+
 theorem replay_reply (width : Nat) (request : Ask "prover" α)
     (f : α → (Fin k → Rounds.Message) → Option Rounds.Message) (args : Fin k → S)
     (rest : Interaction Ask "prover" "verifier" (S ⊕ Unit) (Fin 1)) (x : S → Rounds.Message)
@@ -87,13 +95,7 @@ theorem replay_reply (width : Nat) (request : Ask "prover" α)
       ∃ m es, ts = (none, m) :: es ∧ m.length = width ∧
         (replay rest (Sum.elim x fun _ => m)).run es = some (out, left) :=
   taken none width _ (fun m => replay rest (Sum.elim x fun _ => m)) rfl
-    (fun sender msg es => by
-      show (Bind.bind (m := Option) (@guard Option _ (sender = none ∧ msg.length = width) _ >>= fun _ => pure (msg, es))
-        fun p : Rounds.Message × Transcript Ask "verifier" => (replay rest (Sum.elim x fun _ => p.1)).run p.2) = _
-      by_cases h : sender = none ∧ msg.length = width
-      · simp [guard, h]
-      · simp only [guard, h, ite_false]
-        rfl) ts left out
+    (fun _ _ _ => guarded ..) ts left out
 
 open Classical in
 theorem replay_challenge (slot : Ask "verifier" Rounds.Message × Nat) (args : Fin 0 → S)
@@ -103,13 +105,7 @@ theorem replay_challenge (slot : Ask "verifier" Rounds.Message × Nat) (args : F
       ∃ m es, ts = (some slot, m) :: es ∧ m.length = slot.2 ∧
         (replay rest (Sum.elim x fun _ => m)).run es = some (out, left) :=
   taken (some slot) slot.2 _ (fun m => replay rest (Sum.elim x fun _ => m)) rfl
-    (fun sender msg es => by
-      show (Bind.bind (m := Option) (@guard Option _ (sender = some slot ∧ msg.length = slot.2) _ >>= fun _ => pure (msg, es))
-        fun p : Rounds.Message × Transcript Ask "verifier" => (replay rest (Sum.elim x fun _ => p.1)).run p.2) = _
-      by_cases h : sender = some slot ∧ msg.length = slot.2
-      · simp [guard, h]
-      · simp only [guard, h, ite_false]
-        rfl) ts left out
+    (fun _ _ _ => guarded ..) ts left out
 
 theorem replay_compute (f : (Fin k → Rounds.Message) → Rounds.Message) (args : Fin k → S)
     (x : S → Rounds.Message) :

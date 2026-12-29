@@ -62,24 +62,27 @@ noncomputable section
 
 variable (vec : Coding F)
 
+/-- A round: a message, a coin of one element, the rounds after it, and what is returned of them. -/
+def exactRound {M α β : Type} {n : ℕ} {g : M → F → Game β} {k : M → F → β → α}
+    (h : ∀ m ρ, Exact vec.Std (List.replicate n 1) (g m ρ)) :
+    Exact vec.Std (List.replicate (n + 1) 1)
+      (Game.recv M >>= fun m => Game.draw F >>= fun ρ => g m ρ >>= fun x => pure (k m ρ x)) :=
+  Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ])
+    (Exact.bind (Exact.recv _) fun _ => Exact.bind (Exact.draw vec.one vec.std_one) fun _ =>
+      Exact.bind (h _ _) fun _ => Exact.pure _)
+
 def exactResidualRounds : ∀ (n : ℕ) (req : Fin n → F) (claim : F),
     Exact vec.Std (List.replicate n 1) (residualRounds n req claim)
   | 0, _, _ => Exact.pure _
   | n + 1, req, claim => by
       simp only [residualRounds]
-      refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.recv _) fun g => Exact.bind (Exact.draw vec.one vec.std_one) fun ρ =>
-        Exact.bind (exactResidualRounds n _ _) fun x => ?_
-      exact Exact.pure _
+      exact exactRound vec fun _ _ => exactResidualRounds n _ _
 
 def exactLincheckRounds : ∀ (n : ℕ) (claim : F), Exact vec.Std (List.replicate n 1) (lincheckRounds n claim)
   | 0, _ => Exact.pure _
   | n + 1, claim => by
       simp only [lincheckRounds]
-      refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.recv _) fun q => Exact.bind (Exact.draw vec.one vec.std_one) fun t =>
-        Exact.bind (exactLincheckRounds n _) fun x => ?_
-      exact Exact.pure _
+      exact exactRound vec fun _ _ => exactLincheckRounds n _
 
 /-- The zerocheck's coins: the six skipped, the outer point, one, and one per residual round. -/
 def zerocheckCoins (m : ℕ) : List ℕ := [6] ++ ([m - 13] ++ ([] ++ ([1] ++ (List.replicate (m - 6) 1 ++ ([] ++ [])))))

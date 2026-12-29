@@ -62,20 +62,14 @@ def exactResidualRoundsZK {np : ℕ} (P : PadsA np) : ∀ (n j : ℕ) (req : Fin
   | 0, _, _, _ => Exact.pure _
   | n + 1, j, req, claim => by
       simp only [residualRoundsZK]
-      refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.recv _) fun g => Exact.bind (Exact.draw vec.one vec.std_one) fun ρ =>
-        Exact.bind (exactResidualRoundsZK P n _ _ _) fun x => ?_
-      exact Exact.pure _
+      exact exactRound vec fun _ _ => exactResidualRoundsZK P n _ _ _
 
 def exactLincheckRoundsZK {np : ℕ} (P : PadsA np) : ∀ (n j : ℕ) (claim : LinF F np),
     Exact vec.Std (List.replicate n 1) (lincheckRoundsZK P n j claim)
   | 0, _, _ => Exact.pure _
   | n + 1, j, claim => by
       simp only [lincheckRoundsZK]
-      refine Exact.cast (L := [] ++ ([1] ++ (List.replicate n 1 ++ []))) (by simp [List.replicate_succ]) ?_
-      refine Exact.bind (Exact.recv _) fun q => Exact.bind (Exact.draw vec.one vec.std_one) fun t =>
-        Exact.bind (exactLincheckRoundsZK P n _ _) fun x => ?_
-      exact Exact.pure _
+      exact exactRound vec fun _ _ => exactLincheckRoundsZK P n _ _
 
 def exactZerocheckZK (A : Arith F K) (m : ℕ) {np : ℕ} (P : PadsA np) (tr : Triple np) :
     Exact vec.Std (zerocheckCoins m) (zerocheckZK A m P tr) := by
