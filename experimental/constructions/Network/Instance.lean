@@ -49,7 +49,7 @@ def answers (d : Declaration scheme) : Answers scheme :=
 def key : Entry scheme := ⟨5, 2, 3⟩
 
 /-- The device of the graph's honest run: it saw `traffic` and signed the report's rows and records. -/
-def device : Device scheme where
+def attester : Attester scheme where
   issued _ := [.rows (key.stamp .ingress 4) 0 traffic.1, .rows (key.stamp .egress 4) 0 traffic.2] ++
     [.ingress, .egress, .fails].map fun d => .record (key.stamp d 4) 8
   seen st := if st.end = .ingress then traffic.1 else traffic.2
@@ -59,9 +59,9 @@ def device : Device scheme where
 def attesterRun (σ : Strategy) : Option Message × Option (List (Option Bool)) :=
   let out := (σ.play "attester" (inputs traffic) protocol nofun).run []
   (out.1 (), match out.2 with
-    | .turn _ _ _ (some report) :: _ => (wire.report report).map fun r => r.flatMap fun x =>
+    | .turn _ _ _ (some report) :: _ => (reader.report report).map fun r => r.flatMap fun x =>
         (x.rows.zip [.ingress, .egress]).map fun (ρ, d) =>
-          (device.broken params key 4 d ρ).map (·.holds device params)
+          (attester.broken params key 4 d ρ).map (·.holds attester params)
     | _ => none)
 
 -- The attester's own report is accepted and gives no break.

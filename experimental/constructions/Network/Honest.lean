@@ -66,7 +66,7 @@ def pairs : List Nat → List (List Nat)
 
 /-- The toy wire. A declaration is the number of windows, two numbers a window, then one a compute
     audit; the answers are the number of windows, then three numbers an answer. -/
-def wire : Wire scheme where
+def reader : Reader scheme where
   declaration m := match dec m with
     | n :: ws => some ⟨pairs (ws.take (2 * n)), (ws.drop (2 * n)).map ([·])⟩
     | [] => none
@@ -93,7 +93,7 @@ def observe (rows : List (List Bool) × List (List Bool)) : Message :=
 /-- The honest prover's declaration: the window's registration names the report's two roots under
     their domains, and one compute audit is registered. -/
 def declare (report : Message) : Option Message := do
-  let [x] ← wire.report report | none
+  let [x] ← reader.report report | none
   let [i, o] := x.rows | none
   let e ← entryAt params 4
   some (enc [1, i.root * 1000 + scheme.domain (e.stamp .ingress 4) params.schedule,
@@ -102,12 +102,12 @@ def declare (report : Message) : Option Message := do
 /-- The honest prover's answers: each audit accepted for its registration. -/
 def answer (ms : List Message) : Option Message := do
   let [_, d, _] := ms | none
-  let d ← wire.declaration d
+  let d ← reader.declaration d
   some (enc (1 :: (d.windows.flatMap fun reg => [scheme.id reg, 1, 9]) ++
     d.audits.flatMap fun reg => [scheme.id reg, 1, 0]))
 
 def protocol : Graph Ask 0 :=
-  graph wire params "attester" "prover" "verifier" Ask.seen observe Ask.work (fun _ => declare) (Ask.coin, 8)
+  graph reader params "attester" "prover" "verifier" Ask.seen observe Ask.work (fun _ => declare) (Ask.coin, 8)
     fun _ => answer
 
 /-- The honest prover: its first turn declares, its second answers. -/

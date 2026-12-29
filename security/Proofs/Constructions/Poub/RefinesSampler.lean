@@ -103,9 +103,9 @@ theorem samplerFair (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : PoU
       Verity.hits (List.range (256 ^ COIN)) fun n => P (coinOf n) := by
     unfold closingWords
     rw [hword]
-    refine PoUB.hits_mem _ _ _ fun n hn h => ?_
+    refine Verity.hits.mono_mem _ fun n hn h => ?_
     have hr : PoUB.read (scheme reg plan width) n = n :=
-      PoUB.unword_word (8 * COIN) n (hword ▸ List.mem_range.1 hn)
+      Common.unword_word (hword ▸ List.mem_range.1 hn)
     rw [hr, scheme_sample, samples] at h
     cases hd : Spot.Draw.sampleUnits (.subset (min 1024 U)) U (coinOf n) with
     | error w =>
@@ -138,13 +138,13 @@ For any deployed prover: `deployed_point` (`RefinesCount.lean`). -/
 theorem deployed_headline (c : P2Protocol.Commitment) (width : ℕ) (σ : Rounds.Execution.Strategy) (Cs : List (List ℕ))
     (long : Cs.length = 2 * (session c).windows + 1)
     (closing : ∀ t < (session c).windows, Cs.getD (2 * t + 2) [] = closingWords) :
-    Verity.hits (PoUB.vectors Cs) (fun v =>
+    Verity.hits (Common.vectors Cs) (fun v =>
         PoUB.verdict (scheme c.held.reg c.held.plan width) (session c) σ (PoUB.coinsOf v) = some [true] ∧
       271 * ((List.range (session c).windows).map
           (PoUB.receiptsOf (scheme c.held.reg c.held.plan width) (session c) σ v)).sum <
         10000 * ((List.range (session c).windows).map
           (PoUB.wrong (scheme c.held.reg c.held.plan width) (session c) σ Cs v)).sum) * 2 ^ 40 ≤
-      (PoUB.vectors Cs).length := by
+      (Common.vectors Cs).length := by
   have := PoUB.headline (scheme c.held.reg c.held.plan width) (session c) σ Cs 271 10000 1 (2 ^ 40) long
     fun t lt => by rw [closing t lt]; exact samplerFair _ _ _ _ rfl
   rwa [one_mul] at this

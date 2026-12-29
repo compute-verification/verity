@@ -157,7 +157,7 @@ theorem sampling (xs : List Nat) (nodup : xs.Nodup) (g : Nat) : ∀ (k : Nat) (H
     · rw [Nat.pow_succ,Nat.mul_comm (g^k)]
       exact Nat.mul_le_mul_right _ (few [])
 
-variable {Z K : Type} (V : Server Z K)
+variable {Z K : Type} (V : Device Z K)
 
 open Classical in
 /-- The indices the server answers with their labels after the history h. -/

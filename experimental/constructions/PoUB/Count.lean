@@ -1,63 +1,15 @@
-import security.Proofs.Finite
+import constructions.Common.Count
 
 /-! The counting: the family of coin sequences, a count along one coin, and a count at the first
     window that is bad. Every theorem is a COUNT over a family; no assumption. It reads neither the
     protocol nor a primitive. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity
-
-/-- Every sequence whose i-th entry is from the i-th set. -/
-def vectors : List (List Nat) → List (List Nat)
-  | [] => [[]]
-  | C :: Cs => C.flatMap fun c => (vectors Cs).map (c :: ·)
-
-theorem mem_vectors_cons {C : List Nat} {Cs : List (List Nat)} {c : Nat} {w : List Nat} (hc : c ∈ C)
-    (hw : w ∈ vectors Cs) : c :: w ∈ vectors (C :: Cs) :=
-  List.mem_flatMap.mpr ⟨c,hc,List.mem_map.mpr ⟨w,hw,rfl⟩⟩
-
-theorem length_of_mem_vectors : ∀ (Cs : List (List Nat)) (v : List Nat), v ∈ vectors Cs → v.length = Cs.length
-  | [], v, mem => by simp [vectors] at mem; simp [mem]
-  | C :: Cs, v, mem => by
-    obtain ⟨c,-,m⟩ := List.mem_flatMap.mp mem
-    obtain ⟨w,hw,rfl⟩ := List.mem_map.mp m
-    simp [length_of_mem_vectors Cs w hw]
+open Verity Common
 
 variable {A B : Type}
 
-theorem hits_append (xs ys : List A) (P : A → Prop) : hits (xs ++ ys) P = hits xs P + hits ys P :=
-  List.countP_append
-
-theorem hits_map (f : A → B) (xs : List A) (P : B → Prop) : hits (xs.map f) P = hits xs fun x => P (f x) := by
-  unfold hits; rw [List.countP_map]; rfl
-
-theorem hits_cons (x : A) (xs : List A) (P : A → Prop) :
-    hits (x :: xs) P = hits xs P + (open Classical in if P x then 1 else 0) := by
-  unfold hits; rw [List.countP_cons]; congr 1; by_cases p : P x <;> simp [p]
-
-theorem hits_le_length (xs : List A) (P : A → Prop) : hits xs P ≤ xs.length := List.countP_le_length
-
-theorem hits_all (xs : List A) (P : A → Prop) (all : ∀ x ∈ xs, P x) : hits xs P = xs.length := by
-  unfold hits; exact List.countP_eq_length.mpr fun x m => by simpa using all x m
-
-theorem hits_none (xs : List A) (P : A → Prop) (no : ∀ x ∈ xs, ¬P x) : hits xs P = 0 := by
-  unfold hits; exact List.countP_eq_zero.mpr fun x m => by simpa using no x m
-
-theorem hits_mem (xs : List A) (P Q : A → Prop) (sub : ∀ x ∈ xs, P x → Q x) : hits xs P ≤ hits xs Q := by
-  rw [hits.restrict xs P,hits.restrict xs Q]
-  exact hits.mono xs fun x ⟨m,p⟩ => ⟨m,sub x m p⟩
-
-/-- Two events of which no run is in both: the runs in either are those in one and those in the other. -/
-theorem hits_exclusive (xs : List A) (P Q : A → Prop) (apart : ∀ x, ¬(P x ∧ Q x)) :
-    hits xs P + hits xs Q ≤ hits xs fun x => P x ∨ Q x := by
-  induction xs with
-  | nil => simp [hits]
-  | cons x xs ih =>
-    rw [hits_cons,hits_cons,hits_cons]
-    have := apart x
-    by_cases p : P x <;> by_cases q : Q x <;> simp [p,q] at this ⊢ <;> omega
-
-theorem hits_flatMap (C : List A) (f : A → List B) (P Q : B → Prop) (num den : Nat)
+theorem hits_share (C : List A) (f : A → List B) (P Q : B → Prop) (num den : Nat)
     (each : ∀ c ∈ C, hits (f c) P * den ≤ num * hits (f c) Q) :
     hits (C.flatMap f) P * den ≤ num * hits (C.flatMap f) Q := by
   induction C with
@@ -74,7 +26,8 @@ private theorem hits_column (C : List Nat) (w : List Nat) (W : List (List Nat)) 
   induction C with
   | nil => simp [hits]
   | cons c C ih =>
-    rw [List.flatMap_cons,List.flatMap_cons,hits_append,hits_append,ih,List.map_cons,hits_cons,hits_cons]
+    rw [List.flatMap_cons,List.flatMap_cons,hits_append,hits_append,ih,List.map_cons,hits.cons (c :: w),hits.cons c C]
+    simp only [hits,List.countP_singleton]
     omega
 
 private theorem hits_columns (C : List Nat) (P Q : List Nat → Prop) (num den : Nat) : ∀ W : List (List Nat),
@@ -103,17 +56,17 @@ theorem slice (num den : Nat) : ∀ (Cs : List (List Nat)) (i : Nat) (event duri
     by_cases some : ∃ c ∈ C, during (c :: w)
     · obtain ⟨c₀,m₀,d₀⟩ := some
       have all : ∀ c, during (c :: w) := fun c => (blind (c₀ :: w) c).mpr d₀
-      rw [hits_all C _ fun c _ => all c]
+      rw [hits.all C fun c _ => all c]
       refine Nat.le_trans (Nat.mul_le_mul_right den (hits.mono C fun c h => ?_))
-        (few (c₀ :: w) (mem_vectors_cons m₀ hw) d₀)
+        (few (c₀ :: w) (mem_vectors_cons.mpr ⟨m₀,hw⟩) d₀)
       exact h.1
-    · rw [hits_none C _ fun c m h => some ⟨c,m,h.2⟩]
+    · rw [hits.zero C fun c m h => some ⟨c,m,h.2⟩]
       simp
   | C :: Cs, j+1, event, during, lt, blind, few => by
-    refine hits_flatMap C _ _ _ num den fun c hc => ?_
+    refine hits_share C _ _ _ num den fun c hc => ?_
     rw [hits_map,hits_map]
     exact slice num den Cs j (fun w => event (c :: w)) (fun w => during (c :: w)) (by simpa using lt)
-      (fun w x => blind (c :: w) x) fun w hw d => few (c :: w) (mem_vectors_cons hc hw) d
+      (fun w x => blind (c :: w) x) fun w hw d => few (c :: w) (mem_vectors_cons.mpr ⟨hc,hw⟩) d
 
 /-- **A count at the first bad index.** COUNT over any family of runs. If for each index t the runs
     in `event` among those whose first bad index is t are at most num/den of those, then the runs in
@@ -123,7 +76,7 @@ theorem first_bad {R : Type} (runs : List R) (event : R → Prop) (bad : Nat →
       num * hits runs (fun r => bad t r ∧ ∀ s < t, ¬bad s r)) :
     hits runs (fun r => event r ∧ ∃ t < n, bad t r) * den ≤ num * runs.length := by
   suffices h : hits runs (fun r => event r ∧ ∃ t < n, bad t r) * den ≤ num * hits runs (fun r => ∃ t < n, bad t r) from
-    Nat.le_trans h (Nat.mul_le_mul_left num (hits_le_length _ _))
+    Nat.le_trans h (Nat.mul_le_mul_left num List.countP_le_length)
   induction n with
   | zero => simp [hits]
   | succ n ih =>
@@ -141,7 +94,7 @@ theorem first_bad {R : Type} (runs : List R) (event : R → Prop) (bad : Nat →
           exact .inr ⟨e,this ▸ bt,fun s lt bs => earlier ⟨s,lt,bs⟩⟩
     have apart : hits runs (fun r => ∃ t < n, bad t r) + hits runs (fun r => bad n r ∧ ∀ s < n, ¬bad s r) ≤
         hits runs (fun r => ∃ t < n+1, bad t r) :=
-      Nat.le_trans (hits_exclusive runs _ _ fun r ⟨⟨s,lt,bs⟩,_,no⟩ => no s lt bs)
+      Nat.le_trans (Nat.le_of_eq (hits_disjoint runs _ _ fun r _ ⟨s,lt,bs⟩ ⟨_,no⟩ => no s lt bs).symm)
         (hits.mono runs fun r h => by
           rcases h with ⟨t,lt,bt⟩ | ⟨bn,_⟩
           · exact ⟨t,Nat.lt_succ_of_lt lt,bt⟩
