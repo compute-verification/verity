@@ -47,6 +47,16 @@ theorem relation_or_break {p : RunProtocol.Params} {pub : SetupProtocol.Public} 
   let ⟨_, hs, ha⟩ := sound h dev
   ha.imp (⟨hs, ·⟩) id
 
+/-- **At the deployed point an accept is `Pous.EndToEnd.Accepted`**, the decision `Audits.Accepts` reads and
+`storage` bounds. -/
+theorem accepted_of_verify {p : RunProtocol.Params} {pub : SetupProtocol.Public} {e : RunProtocol.Evidence}
+    {out : RunProtocol.Public} {prof : Run.Point} (hp : p.point = Run.DEPLOYED)
+    (h : verify p pub e = .accept out prof) :
+    Accepted p.trusted.toList e.setup.commitment e.setup.store pub e.digests e.session p.sessionId := by
+  have ha := ((verify_iff p pub e out prof).1 h).1
+  rw [hp] at ha
+  exact (RunProtocol.accepts_deployed _ _ _ _ _ _ _).1 ((RunProtocol.accepts_iff _ _ _ _ _ _ _ _ _).2 ha)
+
 /-! ## (b) Conditional: the storage bound -/
 
 /-- **The storage bound, at the deployed point (`2^19` blocks of 16,448 bits, `k = 105`, deadline 854 µs).**
@@ -120,5 +130,25 @@ is the instantiation proper, which no theorem gives. -/
 def AnswersAreCode {ΩW ΩQ : Type} (P : Audits ΩW ΩQ) (τ : Strategy ΩW ΩQ) : Prop :=
   ∀ (o : ΩW × ΩQ) x I v, Drawn P.sid x I v → P.Certified (o.1, o.2, x) →
     P.answers τ o x I = List.ofFn fun j => (sch.enc (P.W o) x.1 ()).2 (I j)
+
+/-- A coin draws one sample. -/
+theorem drawn_unique {sid : ByteArray} {x : (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams}
+    {I I' : Fin 105 → Fin (2 ^ 19)} {v v' : ByteArray × ByteArray} (h : Drawn sid x I v) (h' : Drawn sid x I' v') :
+    I = I' :=
+  funext fun j => Fin.ext (Option.some.inj ((h.1 j).symm.trans (h'.1 j)))
+
+/-- **`Instantiates` is `AnswersAreCode`** at a 32-byte session id: every coin draws exactly one sample
+(`coinView_some`, `uniformOn_split`). -/
+theorem instantiates_iff {ΩW ΩQ : Type} {P : Audits ΩW ΩQ} {τ : Strategy ΩW ΩQ} (hsid : P.sid.size = 32) :
+    Instantiates P τ ↔ AnswersAreCode P τ := by
+  constructor
+  · intro h o x I v hD hc
+    obtain ⟨I', v', hD', ha⟩ := h o x hc
+    rw [drawn_unique hD hD']
+    exact ha
+  · intro answers o x hc
+    obtain ⟨v, hv⟩ := EndToEnd.SecurityProofs.coinView_some P.sid hsid x.2.1 (EndToEnd.SecurityProofs.splitAll x.2.2).1
+    exact ⟨_, v, ⟨fun j => EndToEnd.SecurityProofs.uniformOn_split (x.2.2 j), hv⟩, answers o x _ v
+      ⟨fun j => EndToEnd.SecurityProofs.uniformOn_split (x.2.2 j), hv⟩ hc⟩
 
 end Verity.Constructions.Pous
