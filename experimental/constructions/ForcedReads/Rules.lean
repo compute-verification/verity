@@ -205,7 +205,7 @@ theorem data_before_key {before : Nat} (causal : dev.Causal events before) (read
   | some pr => simp only [dataAt,saltAt,Device.dataWord,Device.saltWord,← writer,hp,and_self]
   | none =>
   have le := own hp
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
+  have pn : 0 < n := Nat.pos_of_mul_pos_left slots
   have held : dev.held M = dev.held M' := causal.1.1 M M' fun σ lt => same σ (Nat.lt_of_lt_of_le lt le)
   have pre := same_prefix (posOf events) (slotOf events slots)
     (fun g => dev.next (dev.held M) g (seen (posOf events) z g.sent.length)) (dev.tells M) (dev.tells M')
@@ -219,10 +219,8 @@ theorem data_before_key {before : Nat} (causal : dev.Causal events before) (read
         have : readAt events i.val + 1 < writeAt events u + 2 := lt
         omega
       have under := keyUnder_before starts (fun _ => j % N) (by rw [reads]; exact i.is_lt) wk before
-      have small := keyUnder_lt events (fun _ => j % N) i.val pn room
       show slotWord N n j (keyUnder events (fun _ => j % N) i.val) % n < u
-      unfold slotWord
-      rwa [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt small]))
+      rwa [slotWord_mod (keyUnder_lt events (fun _ => j % N) i.val pn room)]))
     dev.steps {}
   have at_ : ∀ k, k < writeAt events u + 2 → (dev.ends z H0 events slots (M,v)).sent.getD k 0 =
       (dev.ends z H0 events slots (M',v)).sent.getD k 0 := fun k lt => by

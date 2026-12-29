@@ -55,13 +55,17 @@ theorem keyUnder_congr (events : List Event) (blk blk' : Nat → Nat) (r : Nat) 
 def slotWord (N n j k : Nat) : Nat := j % N * n + k % n
 
 theorem slotWord_lt {N n : Nat} (slots : 0 < N*n) (j k : Nat) : slotWord N n j k < N*n := by
-  have pN : 0 < N := Nat.pos_of_ne_zero fun h => by simp [h] at slots
-  have pn : 0 < n := Nat.pos_of_ne_zero fun h => by simp [h] at slots
+  have pN : 0 < N := Nat.pos_of_mul_pos_right slots
+  have pn : 0 < n := Nat.pos_of_mul_pos_left slots
   have a := Nat.mod_lt j pN
   have b := Nat.mod_lt k pn
   have : (j % N + 1) * n ≤ N * n := Nat.mul_le_mul_right n a
   rw [Nat.succ_mul] at this
   unfold slotWord; omega
+
+/-- The key number of a slot. -/
+theorem slotWord_mod {N n j k : Nat} (lt : k < n) : slotWord N n j k % n = k := by
+  unfold slotWord; rw [Nat.mul_add_mod_self_right,Nat.mod_mod,Nat.mod_eq_of_lt lt]
 
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
@@ -184,6 +188,10 @@ def nextMessage (reveal : Nat → List Nat) : List Event → Nat → Nat → Lis
   | .read :: es, k, r, _ :: _ :: _ :: ms => nextMessage reveal es k (r+1) ms
   | _, _, _, _ => []
 
+private theorem coins_tail {ω : Nat → Nat} {w k : Nat} {cs : List Nat} (coins : ∀ i v, (w :: cs)[i]? = some v → ω (k+i) = v) :
+    ω k = w ∧ ∀ i v, cs[i]? = some v → ω (k+1+i) = v :=
+  ⟨coins 0 w rfl,fun i v h => by rw [Nat.add_assoc,Nat.add_comm 1]; exact coins (i+1) v h⟩
+
 /-- The script follows in the run of a prover that sends `nextMessage`, under the coins `coinWords`
     and then the sample coin, when the wire carries every word; then what follows the pass (`bs`, L). -/
 theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
@@ -203,55 +211,34 @@ theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
     simp [nextMessage] at n1
     exact ⟨by rw [← c0]; rfl,wn,congrArg some n1,wo,by simpa [script,coinWords] using cont⟩
   | .write j :: es, st, pre, k, next, coins, le, cont => by
-    have c0 := coins 0 (κ j st.1.length) (by simp [coinWords])
+    obtain ⟨c0,coins⟩ := coins_tail coins
     have n0 := next [] (by simp [turns,Event.turns] <;> omega)
     simp [nextMessage] at n0
-    refine ⟨congrArg some n0,wc _,by rw [← c0]; rfl,wk _ _,?_⟩
+    refine ⟨congrArg some n0,wc _,by rw [c0],wk _ _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st (.write j)) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([c st.1.length] :: [κ j st.1.length] :: x)
           (by simp [turns,Event.turns] at lt ⊢; omega))
-      (fun i w h => by
-        have := coins (i+1) w (by simpa [coinWords] using h)
-        rwa [Nat.add_assoc,Nat.add_comm 1])
-      (by simpa [track] using le)
-      (by
-        have e : k + 1 + ((coinWords κ blk sd es (track blk st (.write j))).length + 1) =
-            k + ((coinWords κ blk sd (.write j :: es) st).length + 1) := by simp [coinWords]; omega
-        rw [e]; simpa [script] using cont)
+      coins (by simpa [track] using le) (by simpa [script,coinWords,Nat.add_assoc,Nat.add_comm 1] using cont)
   | .rekey j :: es, st, pre, k, next, coins, le, cont => by
-    have c0 := coins 0 (κ j st.1.length) (by simp [coinWords])
-    refine ⟨by rw [← c0]; rfl,wk _ _,?_⟩
+    obtain ⟨c0,coins⟩ := coins_tail coins
+    refine ⟨by rw [c0],wk _ _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st (.rekey j)) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([κ j st.1.length] :: x) (by simp [turns,Event.turns] at lt ⊢; omega))
-      (fun i w h => by
-        have := coins (i+1) w (by simpa [coinWords] using h)
-        rwa [Nat.add_assoc,Nat.add_comm 1])
-      (by simpa [track] using le)
-      (by
-        have e : k + 1 + ((coinWords κ blk sd es (track blk st (.rekey j))).length + 1) =
-            k + ((coinWords κ blk sd (.rekey j :: es) st).length + 1) := by simp [coinWords]; omega
-        rw [e]; simpa [script] using cont)
+      coins (by simpa [track] using le) (by simpa [script,coinWords,Nat.add_assoc,Nat.add_comm 1] using cont)
   | .read :: es, st, pre, k, next, coins, le, cont => by
     have lt : st.2.length < R := by simp at le; omega
-    have c0 := coins 0 (sd st.2.length) (by simp [coinWords])
+    obtain ⟨c0,coins⟩ := coins_tail coins
     have n0 := next [] (by simp [turns,Event.turns] <;> omega)
     have n2 := next [[blk st.2.length],[sd st.2.length]] (by simp [turns,Event.turns] <;> omega)
     simp [nextMessage] at n0 n2
-    refine ⟨congrArg some n0,wi _ lt,by rw [← c0]; rfl,ws _ lt,by simpa using congrArg some n2,wd _,?_⟩
+    refine ⟨congrArg some n0,wi _ lt,by rw [c0],ws _ lt,by simpa using congrArg some n2,wd _,?_⟩
     exact follows_events f ω reveal coin wc wk wi ws wd wn wo bs L es (track blk st .read) _ (k+1)
       (fun x lt => by
         simpa [nextMessage,track] using next ([blk st.2.length] :: [sd st.2.length] :: [d st.2.length] :: x)
           (by simp [turns,Event.turns] at lt ⊢; omega))
-      (fun i w h => by
-        have := coins (i+1) w (by simpa [coinWords] using h)
-        rwa [Nat.add_assoc,Nat.add_comm 1])
-      (by simp [track] at le ⊢; omega)
-      (by
-        have e : k + 1 + ((coinWords κ blk sd es (track blk st .read)).length + 1) =
-            k + ((coinWords κ blk sd (.read :: es) st).length + 1) := by simp [coinWords]; omega
-        rw [e]; simpa [script] using cont)
+      coins (by simp [track] at le ⊢; omega) (by simpa [script,coinWords,Nat.add_assoc,Nat.add_comm 1] using cont)
 
 /-- The reads the verifier sees in the script: read r of block `blk r`, under the commitment of the
     write its key is a key of (`orig`) and the key it is under, with seed `sd r` and the digest `d r`. -/
