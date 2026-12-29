@@ -153,10 +153,17 @@ theorem Rich.preserve {s : List V} {E : W → Prop} {k : Nat}
   have ne : i ≠ v := fun eq => other (eq ▸ hi)
   simpa [ne] using val i (List.mem_cons_of_mem _ hi)
 
+private def Frequent (ws : List W) (u : W → V → Bool) (E : W → Prop) (k a b : Nat) :=
+  ∀ l : List V, l.length ≤ k → ∀ r : V → Bool, a * hits ws E <
+    b * hits ws (fun w => E w ∧ ∀ v ∈ l, u w v = r v)
+
 include change law in
-private theorem restrict_bits (k d : Nat) (E : W → Prop)
-    (large : (2^k-1)^d * ws.length < (2^k)^d * hits ws E) :
-    ∃ (s : List V) (f : W → W), s.length+k ≤ k*d ∧ Fixes u s f ∧ Rich u k (E ∘ f) := by
+/-- A rare pattern also gives a density gain. First omit the draws
+    realizing it. Apply the missing pattern argument to what remains. -/
+private theorem restrict_bits (k d a b : Nat) (E : W → Prop)
+    (large : ((2^k-1)*b)^d * ws.length < (2^k*(b-a))^d * hits ws E) :
+    ∃ (s : List V) (f : W → W), s.length+k ≤ k*d ∧ Fixes u s f ∧
+      0 < hits ws (E ∘ f) ∧ Frequent ws u (E ∘ f) k a b := by
   induction d generalizing E with
   | zero =>
     have upper : hits ws E ≤ ws.length := List.countP_le_length
@@ -164,22 +171,78 @@ private theorem restrict_bits (k d : Nat) (E : W → Prop)
     omega
   | succ d ih =>
     rw [Nat.mul_succ]
-    by_cases all : Rich u k E
-    · exact ⟨[],id,by simp,by simp [Fixes],all⟩
-    have missing : ∃ l : List V, l.length ≤ k ∧ ∃ r : V → Bool,
-        ¬∃ w, E w ∧ ∀ v ∈ l, u w v = r v :=
-      byContradiction fun no => all fun l len r => byContradiction fun hole => no ⟨l,len,r,hole⟩
-    obtain ⟨l,len,r,hole⟩ := missing
-    obtain ⟨s,f,sz,pin,h⟩ := increment flip law change l E r hole
+    by_cases all : Frequent ws u E k a b
+    · have pos := Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) large)
+      exact ⟨[],id,by simp,by simp [Fixes],pos,all⟩
+    obtain ⟨l,len,r,hole⟩ : ∃ l : List V, l.length ≤ k ∧ ∃ r : V → Bool,
+        b * hits ws (fun w => E w ∧ ∀ v ∈ l, u w v = r v) ≤ a * hits ws E :=
+      byContradiction fun no => all fun l len r => Nat.lt_of_not_ge fun h => no ⟨l,len,r,h⟩
+    let keep w := E w ∧ ¬∀ v ∈ l, u w v = r v
+    have split := hits.split ws (a := E) (b := keep)
+      (c := fun w => E w ∧ ∀ v ∈ l, u w v = r v)
+      (fun w hw => if h : ∀ v ∈ l, u w v = r v then .inr ⟨hw,h⟩ else .inl ⟨hw,h⟩)
+    have cost : (b-a)*hits ws E ≤ b*hits ws keep := by
+      have e := Nat.mul_le_mul_left b split
+      rw [Nat.mul_add] at e
+      rw [Nat.sub_mul]
+      omega
+    obtain ⟨s,f,sz,pin,h⟩ := increment flip law change l keep r
+      (fun ⟨_,hw,yes⟩ => hw.2 yes)
     have up := grow (Nat.pow_le_pow_right (by decide : 0 < 2) len) (Nat.pow_pos (by decide)) h
-    have more : (2^k-1)^d * ws.length < (2^k)^d * hits ws (E ∘ f) := by
-      rw [Nat.pow_succ,Nat.pow_succ,Nat.mul_right_comm _ (2^k-1),
-        Nat.mul_assoc ((2^k)^d)] at large
-      have next := Nat.lt_of_lt_of_le large (Nat.mul_le_mul_left _ up)
-      rw [Nat.mul_left_comm ((2^k)^d),Nat.mul_comm (2^k-1) ((2^k)^d * _)] at next
+    have eq : 2^k*(b-a)*hits ws E ≤ (2^k-1)*b*hits ws (E ∘ f) := by
+      rw [Nat.mul_assoc]
+      refine Nat.le_trans (Nat.mul_le_mul_left _ cost) ?_
+      rw [Nat.mul_left_comm, Nat.mul_comm (2^k-1) b, Nat.mul_assoc]
+      exact Nat.mul_le_mul_left _ (Nat.le_trans up (Nat.mul_le_mul_left _
+        (hits.mono ws (fun _ h => h.1))))
+    let A := (2^k-1)*b
+    let B := 2^k*(b-a)
+    have more : A^d * ws.length < B^d * hits ws (E ∘ f) := by
+      change A^(d+1) * ws.length < B^(d+1) * hits ws E at large
+      rw [Nat.pow_succ,Nat.pow_succ,Nat.mul_right_comm _ A,Nat.mul_assoc (B^d)] at large
+      have next := Nat.lt_of_lt_of_le large (Nat.mul_le_mul_left _ eq)
+      change A^d * ws.length * A < B^d * (A * hits ws (E ∘ f)) at next
+      rw [Nat.mul_left_comm (B^d),Nat.mul_comm A (B^d * _)] at next
       exact Nat.lt_of_mul_lt_mul_right next
     obtain ⟨t,g,ct,pg,rich⟩ := ih _ more
     exact ⟨s++t,f ∘ g,by rw [List.length_append]; omega,combine pin pg,rich⟩
+
+private theorem mapped_hits (ws : List W) (f : W → W) (P Q : W → Prop)
+    (eq : ∀ w, P (f w) ↔ Q w) : hits (ws.map f) P = hits ws Q := by
+  unfold hits
+  rw [List.countP_map]
+  exact List.countP_congr fun w _ => by simp [eq]
+
+include change law in
+/-- After fixing at most k*d coordinates, each pattern on k others
+    has conditional probability greater than a/b on the resulting
+    slice. The slice is used only to test the circuit's wiring. -/
+theorem frequent_slice {k d a b : Nat} {E : W → Prop}
+    (large : ((2^k-1)*b)^(d+1) * ws.length < (2^k*(b-a))^(d+1) * hits ws E) :
+    ∃ (s : List V) (zs : List W) (F : W → Prop), s.length ≤ k*d ∧ (∀ w, F w → E w) ∧
+      (∀ v ∈ s, ∀ w z, F w → F z → u w v = u z v) ∧ 0 < hits zs F ∧
+      ∀ l : List V, l.length ≤ k → (∀ v ∈ l, v ∉ s) → ∀ r : V → Bool,
+        a * hits zs F < b * hits zs (fun w => F w ∧ ∀ v ∈ l, u w v = r v) := by
+  obtain ⟨s,f,ct,pin,pos,rich⟩ := restrict_bits flip law change k (d+1) a b E large
+  let F := fun w => E w ∧ ∃ z, f z = w
+  have same (w) : F (f w) ↔ E (f w) := ⟨And.left,fun h => ⟨h,w,rfl⟩⟩
+  have eq := mapped_hits ws f F (E ∘ f) same
+  refine ⟨s,ws.map f,F,by rw [Nat.mul_succ] at ct; omega,
+    fun w h => h.1,?_,by rwa [eq],?_⟩
+  · rintro i mem _ _ ⟨_,z,rfl⟩ ⟨_,t,rfl⟩
+    exact pin.1 i mem z t
+  intro l len live r
+  rw [eq,mapped_hits _ _ _ (fun w => E (f w) ∧ ∀ v ∈ l, u w v = r v)]
+  · exact rich l len r
+  · intro w
+    rw [same]
+    refine and_congr_right fun _ => ?_
+    exact ⟨fun h v m => (pin.2 v (live v m) w).symm.trans (h v m),
+      fun h v m => (pin.2 v (live v m) w).trans (h v m)⟩
+
+private theorem witness {E : W → Prop} (h : 0 < hits ws E) : ∃ w, E w := by
+  obtain ⟨w,_,yes⟩ := List.countP_pos_iff.mp h
+  exact ⟨w,of_decide_eq_true yes⟩
 
 include change law in
 /-- Fix at most k*d bits of a large event to realize every pattern on up
@@ -189,14 +252,16 @@ theorem dense_slice {k d : Nat} {E : W → Prop}
     ∃ (s : List V) (F : W → Prop), s.length ≤ k*d ∧ (∀ w, F w → E w) ∧
       (∀ v ∈ s, ∀ w z, F w → F z → u w v = u z v) ∧
       Rich (fun w (v : {v // v ∉ s}) => u w v.val) k F := by
-  obtain ⟨s,f,ct,pin,rich⟩ := restrict_bits flip law change k (d+1) E large
+  obtain ⟨s,f,ct,pin,_,rich⟩ := restrict_bits flip law change k (d+1) 0 1 E (by simpa using large)
   refine ⟨s,fun w => E w ∧ ∃ z, f z = w,by rw [Nat.mul_succ] at ct; omega,
     fun w h => h.1,?_,?_⟩
   · rintro i mem _ _ ⟨_,z,rfl⟩ ⟨_,t,rfl⟩
     exact pin.1 i mem z t
   · intro l len r
     let a (v : V) := if h : v ∈ s then false else r ⟨v,h⟩
-    obtain ⟨w,yes,values⟩ := rich (l.map Subtype.val) (by simpa using len) a
+    have count := rich (l.map Subtype.val) (by simpa using len) a
+    rw [Nat.zero_mul,Nat.one_mul] at count
+    obtain ⟨w,yes,values⟩ := witness count
     refine ⟨f w,⟨yes,w,rfl⟩,?_⟩
     intro v hv
     change u (f w) v.val = r v

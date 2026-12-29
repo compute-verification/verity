@@ -87,7 +87,7 @@ variable {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop} {pulse :
   {feed : C.Gate → I} {pin : J → C.Gate}
   (a : Allocation X T E C feed pin pulse)
 
-private theorem extra_count (js : List J) (nd : js.Nodup)
+theorem extra_count (js : List J) (nd : js.Nodup)
     (cap : C.computedGates.length ≤ 2*js.length+s) :
     (C.computedGates.filter (fun u => decide (a.Spare u))).length ≤ s := by
   let extras := C.computedGates.filter (fun u => decide (a.Spare u))

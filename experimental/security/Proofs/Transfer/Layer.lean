@@ -27,6 +27,28 @@ theorem nand_separation {p u : C.Gate} {w : W}
     rw [h] at lo
     rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> simp [also] at lo
 
+theorem project_inputs [Nonempty I]
+    {ws : List W} {xs : List A} {task : W → A} {data : A → D → Bool} {b : Cost}
+    (inputs : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
+    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
+    (work : g+L ≤ b.cTot) (bits : K+2*L ≤ b.kTot)
+    (read : Fin q → C.Gate) (live : List C.Gate) (bound : live.length ≤ L)
+    (wanted : ∀ i, read i ∈ live)
+    (closed : ∀ p, p ∈ live → ¬ C.computed p = false → ∀ u ∈ C.sources p,
+      C.computed u = false ∨ u ∈ live) :
+    InformationalSimplicity ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
+  apply inputs.map
+  intro draw available
+  obtain ⟨u,v,wu,kv,low⟩ := available.everywhere
+  change u ≤ g at wu
+  change v ≤ K at kv
+  obtain ⟨answer,cost,eq⟩ := Parents.project (C := C) (X ∘ draw) feed low hc hk
+    (fun _ => True) read (fun p => C.computed p = false) (fun p h =>
+      ⟨feed p,fun x _ => (C.evaluate_input BitOp.eval (X (draw x) ∘ feed) p h).symm⟩)
+    live (fun i => .inr (wanted i))
+    closed (fun _ h => h)
+  exact ⟨answer,⟨_,_,by omega,by omega,cost⟩,eq⟩
+
 /-- The actual readout can be reproduced on every input, including runs
 where the prover reports incorrect values. There is no need to supply
 the checked vector to the comparison circuit. -/
@@ -76,66 +98,31 @@ theorem layer_transfer [Nonempty I]
       obtain ⟨_,a,b⟩ := zeros p h u hu
       exact nand_separation a b src
     · exact .inr (List.mem_flatMap.mpr ⟨p,outside p no h,src⟩)
-  apply inputs.map
-  intro draw available
-  obtain ⟨u,v,wu,kv,low⟩ := available.everywhere
-  change u ≤ g at wu
-  change v ≤ K at kv
-  obtain ⟨answer,cost,eq⟩ := Parents.project (C := C) (X ∘ draw) feed low hc hk
-    (fun _ => True) read base (fun p h =>
-      ⟨feed p,fun x _ => (C.evaluate_input BitOp.eval (X (draw x) ∘ feed) p h).symm⟩)
-    live (fun i => .inr (List.mem_append.mpr (.inr (List.mem_ofFn.mpr ⟨i,rfl⟩))))
-    closed (fun _ h => h)
-  exact ⟨answer,⟨_,_,by omega,by omega,cost⟩,eq⟩
-
+  exact project_inputs (C := C) (feed := feed) inputs hc hk work bits read live bound
+    (fun i => List.mem_append.mpr (.inr (List.mem_ofFn.mpr ⟨i,rfl⟩))) closed
 
 /-- Distinct reported functions with pairwise zeros identify an actual
-    layer, losing at most one position per possible raw input. -/
+    layer once each report is distinguished from every raw input. -/
 theorem layer_of_outputs {J : Type} (js : List J) (nd : js.Nodup) (pin : J → C.Gate)
-    (raw : List I)
     (different : ∀ i ∈ js, ∀ j ∈ js, (∀ w, trace C feed X w (pin i) =
         trace C feed X w (pin j)) → i = j)
     (zeros : ∀ i ∈ js, ∀ j ∈ js, ∃ w, trace C feed X w (pin i) = false ∧
         trace C feed X w (pin j) = false)
-    (possible : ∀ i ∈ js, ∀ a, (∀ w, trace C feed X w (pin i) = X w a) → a ∈ raw) :
-    ∃ layer : List C.Gate, js.length ≤ layer.length+raw.length ∧ layer.Nodup ∧
-      (∀ p ∈ layer, C.computed p = true) ∧
-      ∀ p ∈ layer, ∀ u ∈ layer, ∃ w, trace C feed X w p = false ∧ trace C feed X w u = false := by
-  let test := C.computed ∘ pin
-  let direct := js.filter fun j => ¬test j
-  let keep := js.filter test
-  have lo (i) (hi : i ∈ direct) (w) : trace C feed X w (pin i) = X w (feed (pin i)) :=
-    C.evaluate_input BitOp.eval (X w ∘ feed) _ (by
-      have h := (List.mem_filter.mp hi).2
-      simpa [test] using h)
-  have rawCount : direct.length ≤ raw.length := by
-    have unique : (direct.map (feed ∘ pin)).Nodup := by
-      apply List.pairwise_map.mpr
-      apply List.Pairwise.imp_of_mem _ (show direct.Nodup from nd.filter _)
-      intro i j hi hj ne eq
-      apply ne
-      exact different i (List.mem_filter.mp hi).1 j (List.mem_filter.mp hj).1
-        fun w => (lo i hi w).trans ((congrArg (X w) eq).trans (lo j hj w).symm)
-    have sub : direct.map (feed ∘ pin) ⊆ raw := by
-      intro a ha
-      obtain ⟨i,hi,rfl⟩ := List.mem_map.mp ha
-      exact possible i (List.mem_filter.mp hi).1 _ (lo i hi)
-    simpa using unique.length_le_of_subset sub
-  refine ⟨keep.map pin,?_,?_,?_,?_⟩
-  · have h : js.length = keep.length + direct.length := by
-      simpa only [List.countP_eq_length_filter] using List.length_eq_countP_add_countP test (l := js)
-    rw [List.length_map]; omega
-  · apply List.pairwise_map.mpr
-    apply List.Pairwise.imp_of_mem _ (show keep.Nodup from nd.filter _)
-    intro i j hi hj ne eq
-    exact ne (different i (List.mem_filter.mp hi).1 j (List.mem_filter.mp hj).1
-      fun _ => congrArg _ eq)
+    (raw : ∀ i ∈ js, ∀ a, ¬∀ w, trace C feed X w (pin i) = X w a) :
+    (js.map pin).Nodup ∧ (∀ p ∈ js.map pin, C.computed p = true) ∧
+      ∀ p ∈ js.map pin, ∀ u ∈ js.map pin, ∃ w,
+        trace C feed X w p = false ∧ trace C feed X w u = false := by
+  refine ⟨List.pairwise_map.mpr (List.Pairwise.imp_of_mem ?_ nd),?_,?_⟩
+  · exact fun {i j} hi hj ne eq => ne (different i hi j hj fun _ => congrArg _ eq)
   · intro p hp
     obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hp
-    exact (List.mem_filter.mp hi).2
+    cases h : C.computed (pin i) with
+    | true => rfl
+    | false => exact False.elim (raw i hi (feed (pin i))
+        (fun w => C.evaluate_input BitOp.eval (X w ∘ feed) _ h))
   intro p hp u hu
   obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hp
   obtain ⟨j,hj,rfl⟩ := List.mem_map.mp hu
-  exact zeros i (List.mem_filter.mp hi).1 j (List.mem_filter.mp hj).1
+  exact zeros i hi j hj
 
 end Verity.Transfer

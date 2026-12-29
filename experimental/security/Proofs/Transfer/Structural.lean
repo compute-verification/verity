@@ -25,7 +25,7 @@ theorem hardness_of_tests (js : List J) (nd : js.Nodup)
   have lower := (a.count js nd).1
   omega
 
-private theorem attach_nd {js : List J} (nd : js.Nodup) : js.attach.Nodup := by
+theorem attach_nd {js : List J} (nd : js.Nodup) : js.attach.Nodup := by
   apply List.Pairwise.of_map (S := (· ≠ ·)) Subtype.val (fun _ _ ne eq => ne (congrArg _ eq))
   change js.attach.unattach.Nodup
   rwa [List.unattach_attach]
