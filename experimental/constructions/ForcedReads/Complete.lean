@@ -32,10 +32,6 @@ def Names (plan : Witness) : List (Option Event) → List Nat → Nat → Bool
 section
 variable (S : Scheme) (plan : Witness) (ω : Nat → Nat)
 
-/-- The openings the honest prover sends after sample coin c. -/
-def honestOpens (c : Nat) (h : Held) : Option (List Nat) :=
-  ((S.sample c h.reads.length).mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
-
 /-- One event of the honest run, under coin k: its messages and what the honest prover holds after. -/
 def honestStep : Option Event → Held → Nat → List (List Nat) × Held
   | some (.write j), h, k => ([[S.commit (plan.data h.writes) (plan.salt h.writes)],[ω k]],
@@ -47,7 +43,7 @@ def honestStep : Option Event → Held → Nat → List (List Nat) × Held
       | some (B,salt,σ) => ([[plan.index h.reads.length],[ω k],[S.hash (ω k) (S.codec.encode σ B)]],
           {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]})
       | none => ([],h)
-  | none, h, k => ([[ω k],(honestOpens S (ω k) h).getD []],{h with reads := []})
+  | none, h, k => ([[ω k],(h.openings (S.sample (ω k) h.reads.length)).getD []],{h with reads := []})
 
 /-- The honest run's messages, coin k first. -/
 def honestScript : List (Option Event) → Held → Nat → List (List Nat)
@@ -82,128 +78,75 @@ theorem closed_turns (W : Widths) (passes : List (List Event)) :
     rw [List.flatMap_append,ih,wturns,List.flatMap_append,List.flatMap_map]
     rfl
 
-/-! The honest prover's answers, event by event. -/
-
-section
-variable (S : Scheme) (plan : Witness) (es : List (Option Event)) (h : Held)
-
-theorem hp_write (j σ : Nat) (c : List Nat) (x : List (List Nat)) : honestReply S plan (some (.write j) :: es) (c :: [σ] :: x) h =
-    honestReply S plan es x {h with blocks := (j,plan.data h.writes,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1} := by
-  cases c <;> rfl
-
-theorem hp_rekey (j σ B salt σ0 : Nat) (x : List (List Nat)) (l : h.blocks.lookup j = some (B,salt,σ0)) :
-    honestReply S plan (some (.rekey j) :: es) ([σ] :: x) h = honestReply S plan es x {h with blocks := (j,B,salt,σ) :: h.blocks} := by
-  simp only [honestReply,l]; rfl
-
-theorem hp_digest (j s B salt σ : Nat) (l : h.blocks.lookup j = some (B,salt,σ)) :
-    honestReply S plan (some .read :: es) [[j],[s]] h = some [S.hash s (S.codec.encode σ B)] := by
-  simp only [honestReply,l]; rfl
-
-theorem hp_read (j s d B salt σ : Nat) (x : List (List Nat)) (l : h.blocks.lookup j = some (B,salt,σ)) :
-    honestReply S plan (some .read :: es) ([j] :: [s] :: [d] :: x) h =
-      honestReply S plan es x {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]} := by
-  simp only [honestReply,l]; rfl
-
-theorem hp_close (c : Nat) (o : List Nat) (x : List (List Nat)) :
-    honestReply S plan (none :: es) ([c] :: o :: x) h = honestReply S plan es x {h with reads := []} := by
-  cases o <;> rfl
-
-end
-
-theorem honest_opens {O : Nat} (h : Held) (small : ∀ e ∈ h.reads, e.1 < 2^O ∧ e.2.1 < 2^O ∧ e.2.2 < 2^O) :
-    ∀ ts : List Nat, (∀ t ∈ ts, t < h.reads.length) → ∃ o, ((ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map
-      List.flatten) = some o ∧ ∀ x ∈ o, x < 2^O
-  | [], _ => ⟨[],rfl,by simp⟩
+/-- The openings of reads that exist. -/
+theorem honest_opens (h : Held) : ∀ ts : List Nat, (∀ t ∈ ts, t < h.reads.length) →
+    h.openings ts = some (ts.flatMap fun t => let e := h.reads.getD t (0,0,0); [e.1,e.2.1,e.2.2])
+  | [], _ => rfl
   | t :: ts, lt => by
-    obtain ⟨o,e,sm⟩ := honest_opens h small ts fun u m => lt u (List.mem_cons_of_mem _ m)
-    have ti := lt t List.mem_cons_self
-    obtain ⟨os,eo,rfl⟩ : ∃ os, (ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]) = some os ∧ os.flatten = o := by
-      cases q : (ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]) with
-      | none => rw [q] at e; cases e
-      | some os => rw [q] at e; exact ⟨os,rfl,by simpa using e⟩
-    have r := small h.reads[t] (List.getElem_mem ti)
-    refine ⟨[h.reads[t].1,h.reads[t].2.1,h.reads[t].2.2] ++ os.flatten,?_,?_⟩
-    · simp [List.mapM_cons,eo,List.getElem?_eq_getElem ti]
-    · intro x m
-      simp only [List.mem_append,List.mem_cons,List.mem_nil_iff,or_false] at m
-      rcases m with (rfl|rfl|rfl) | m
-      · exact r.1
-      · exact r.2.1
-      · exact r.2.2
-      · exact sm x m
+    have ih := honest_opens h ts fun u m => lt u (List.mem_cons_of_mem _ m)
+    simp only [Held.openings,Option.map_eq_some_iff] at ih
+    obtain ⟨os,eo,eq⟩ := ih
+    simp [Held.openings,List.mapM_cons,eo,eq,List.getElem?_eq_getElem (lt t List.mem_cons_self)]
+
+/-- A block written stays written when another entry is put before its own. -/
+theorem written_cons {β : Type} {l : List (Nat × β)} {ws : List Nat} (blk : ∀ j ∈ ws, ∃ e, l.lookup j = some e) (j : Nat) (b : β) :
+    ∀ j' ∈ j :: ws, ∃ e, List.lookup j' ((j,b) :: l) = some e := fun j' m => by
+  rw [List.lookup_cons]
+  split
+  · exact ⟨b,rfl⟩
+  · next ne => exact blk j' ((List.mem_cons.mp m).resolve_left (by simpa using ne))
 
 /-- **The honest prover's messages follow in its run.** ONE execution. -/
 theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Sizes S plan ω) (all : List (Option Event)) :
     ∀ (es : List (Option Event)) (pre : List (List Nat)) (h : Held) (k : Nat) (ws : List Nat),
       (∀ x, honestReply S plan all (pre ++ x) {} = honestReply S plan es x h) →
-      Names plan es ws h.reads.length = true →
-      (∀ j ∈ ws, ∃ B salt σ, h.blocks.lookup j = some (B,salt,σ)) →
+      Names plan es ws h.reads.length = true → (∀ j ∈ ws, ∃ e, h.blocks.lookup j = some e) →
       (∀ e ∈ h.blocks, e.2.1 < 2^S.widths.opening ∧ e.2.2.1 < 2^S.widths.opening) →
       (∀ e ∈ h.reads, e.1 < 2^S.widths.opening ∧ e.2.1 < 2^S.widths.opening ∧ e.2.2 < 2^S.widths.opening) →
       Follows (fun ms => honestReply S plan all ms {}) ω pre k (es.flatMap (closedTurns S.widths)) (honestScript S plan ω es h k)
   | [], _, _, _, _, _, _, _, _, _ => trivial
   | some (.write j) :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     obtain ⟨_,wc,wk,_⟩ := sz.widths
-    simp only [List.flatMap_cons,honestScript,honestStep]
-    refine ⟨by have := inv []; rw [List.append_nil] at this; exact this.trans rfl,⟨wc,by simpa using sz.commit _ _⟩,rfl,⟨wk,by simpa using (sz.coins k).1⟩,?_⟩
-    refine honest_follows S plan ω sz all es _ _ (k+1) (j :: ws) (fun x => by
-        rw [List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,inv,hp_write])
-      (by simpa [Names] using nm) (fun j' m => ?_) (fun e m => ?_) rs
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨plan.data h.writes,plan.salt h.writes,ω k,by simp [List.lookup]⟩
-      · obtain ⟨B,salt,σ,l⟩ := blk j' (by simpa [e] using m)
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨B,salt,σ,by simp only [List.lookup,ne,l]⟩
-    · simp only [List.mem_cons] at m
-      rcases m with rfl | m
-      · exact sz.data _
-      · exact bs e m
+    refine ⟨by simpa [honestReply] using inv [],⟨wc,by simpa using sz.commit _ _⟩,rfl,⟨wk,by simpa using (sz.coins k).1⟩,?_⟩
+    exact honest_follows S plan ω sz all es _ _ (k+1) (j :: ws)
+      (fun x => by simp only [List.append_assoc,List.singleton_append,inv]; rfl)
+      nm (written_cons blk j _) (List.forall_mem_cons.mpr ⟨sz.data _,bs⟩) rs
   | some (.rekey j) :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     simp only [Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨B,salt,σ0,l⟩ := blk j nm.1
-    have wk := sz.widths.2.2.1
+    obtain ⟨⟨B,salt,σ0⟩,l⟩ := blk j nm.1
     simp only [List.flatMap_cons,honestScript,honestStep,l]
-    refine ⟨rfl,⟨wk,by simpa using (sz.coins k).1⟩,?_⟩
-    refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
-        rw [List.append_assoc,List.singleton_append,inv,hp_rekey S plan es h j _ B salt σ0 x l]) nm.2 (fun j' m => ?_)
-      (fun e m => ?_) rs
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨B,salt,ω k,by simp [List.lookup]⟩
-      · obtain ⟨B,salt,σ,l⟩ := blk j' m
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨B,salt,σ,by simp only [List.lookup,ne,l]⟩
-    · simp only [List.mem_cons] at m
-      rcases m with rfl | m
-      · exact bs (j,B,salt,σ0) (lookup_mem l)
-      · exact bs e m
+    refine ⟨rfl,⟨sz.widths.2.2.1,by simpa using (sz.coins k).1⟩,?_⟩
+    exact honest_follows S plan ω sz all es _ _ (k+1) ws
+      (fun x => by simp only [List.append_assoc,List.cons_append,List.nil_append,inv,honestReply,l]; rfl)
+      nm.2 (fun j' m => written_cons blk j _ j' (List.mem_cons_of_mem _ m))
+      (List.forall_mem_cons.mpr ⟨bs (j,B,salt,σ0) (lookup_mem l),bs⟩) rs
   | some .read :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     simp only [Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨B,salt,σ,l⟩ := blk _ nm.1
+    obtain ⟨⟨B,salt,σ⟩,l⟩ := blk _ nm.1
     obtain ⟨wi,_,_,ws',wd,_,_⟩ := sz.widths
     simp only [List.flatMap_cons,honestScript,honestStep,l]
-    refine ⟨by have := inv []; rw [List.append_nil] at this; exact this.trans rfl,⟨wi,by simpa using sz.index _⟩,rfl,⟨ws',by simpa using (sz.coins k).2.1⟩,?_,
-      ⟨wd,by simpa using sz.hash _ _⟩,?_⟩
-    · show honestReply S plan all _ {} = _
-      rw [List.append_assoc,List.singleton_append,inv,hp_digest S plan es h _ _ B salt σ l]
-    · refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
-        rw [List.append_assoc,List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,
-          List.singleton_append,inv,hp_read S plan es h _ _ _ B salt σ x l]) (by simpa using nm.2) blk bs (fun e m => ?_)
-      simp only [List.mem_append,List.mem_singleton] at m
-      rcases m with m | rfl
-      · exact rs e m
-      · have := bs _ (lookup_mem l)
-        exact ⟨this.1,this.2,sz.encode _ _⟩
+    refine ⟨by simpa [honestReply] using inv [],⟨wi,by simpa using sz.index _⟩,rfl,⟨ws',by simpa using (sz.coins k).2.1⟩,
+      by simp only [List.append_assoc,List.cons_append,List.nil_append,inv,honestReply,l]; rfl,⟨wd,by simpa using sz.hash _ _⟩,?_⟩
+    exact honest_follows S plan ω sz all es _ _ (k+1) ws
+      (fun x => by simp only [List.append_assoc,List.cons_append,List.nil_append,inv,honestReply,l]; rfl)
+      (by simpa using nm.2) blk bs (List.forall_mem_append.mpr ⟨rs,by
+        have := bs _ (lookup_mem l); simpa using ⟨this.1,this.2,sz.encode _ _⟩⟩)
   | none :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     obtain ⟨_,_,_,_,_,wn,wo⟩ := sz.widths
-    obtain ⟨o,e,sm⟩ := honest_opens h rs _ (sz.sample (ω k) h.reads.length)
-    have eo : honestOpens S (ω k) h = some o := e
-    simp only [List.flatMap_cons,honestScript,honestStep,eo,Option.getD_some]
-    refine ⟨rfl,⟨wn,by simpa using (sz.coins k).2.2⟩,?_,⟨wo,sm⟩,?_⟩
-    · show honestReply S plan all _ {} = _
-      rw [inv]; exact e
-    · refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
-        rw [List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,inv,hp_close])
-        (by simpa [Names] using nm) blk bs (by simp)
+    have within := sz.sample (ω k) h.reads.length
+    have e := honest_opens h _ within
+    simp only [List.flatMap_cons,honestScript,honestStep,e,Option.getD_some]
+    refine ⟨rfl,⟨wn,by simpa using (sz.coins k).2.2⟩,by simp only [inv]; exact e,⟨wo,fun x m => ?_⟩,?_⟩
+    · obtain ⟨t,mt,m⟩ := List.mem_flatMap.mp m
+      have r := rs _ (List.getElem_mem (within t mt))
+      simp only [List.getD_eq_getElem?_getD,List.getElem?_eq_getElem (within t mt),Option.getD_some,List.mem_cons,
+        List.mem_nil_iff,or_false] at m
+      rcases m with rfl | rfl | rfl
+      · exact r.1
+      · exact r.2.1
+      · exact r.2.2
+    · exact honest_follows S plan ω sz all es _ _ (k+1) ws
+        (fun x => by simp only [List.append_assoc,List.singleton_append,inv]; rfl) (by simpa [Names] using nm) blk bs (by simp)
 
 /-! What the verifier reads off the honest run. -/
 
@@ -220,71 +163,51 @@ def ReadsAgree (h : Held) (v : View) : Prop :=
   v.reads.length = h.reads.length ∧ ∀ (i : Nat) (r : Read) (e : Nat × Nat × Nat), v.reads[i]? = some r → h.reads[i]? = some e →
     e.2.2 = S.codec.encode r.key e.1 ∧ r.commitment = S.commit e.1 e.2.1 ∧ r.digest = S.hash r.seed e.2.2
 
-theorem honest_opened (h : Held) (v : View) (ra : ReadsAgree S h v) :
-    ∀ ts : List Nat, (∀ t ∈ ts, t < h.reads.length) → ∃ o, ((ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map
-      List.flatten) = some o ∧ opened S v.reads ts o = true
-  | [], _ => ⟨[],rfl,rfl⟩
+theorem honest_opened (h : Held) (v : View) (ra : ReadsAgree S h v) : ∀ ts : List Nat, (∀ t ∈ ts, t < h.reads.length) →
+    opened S v.reads ts (ts.flatMap fun t => let e := h.reads.getD t (0,0,0); [e.1,e.2.1,e.2.2]) = true
+  | [], _ => rfl
   | t :: ts, lt => by
-    obtain ⟨o,e,op⟩ := honest_opened h v ra ts fun u m => lt u (List.mem_cons_of_mem _ m)
     have ti := lt t List.mem_cons_self
-    obtain ⟨os,eo,rfl⟩ : ∃ os, (ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]) = some os ∧ os.flatten = o := by
-      cases q : (ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]) with
-      | none => rw [q] at e; cases e
-      | some os => rw [q] at e; exact ⟨os,rfl,by simpa using e⟩
     have vi : t < v.reads.length := ra.1 ▸ ti
     obtain ⟨en,ec,ed⟩ := ra.2 t v.reads[t] h.reads[t] (List.getElem?_eq_getElem vi) (List.getElem?_eq_getElem ti)
-    refine ⟨[h.reads[t].1,h.reads[t].2.1,h.reads[t].2.2] ++ os.flatten,?_,?_⟩
-    · simp [List.mapM_cons,eo,List.getElem?_eq_getElem ti]
-    · show (Option.any _ v.reads[t]? && opened S v.reads ts os.flatten) = true
-      simp only [List.getElem?_eq_getElem vi,Option.any_some,op,Bool.and_true]
-      rw [Read.checks_iff]
-      exact ⟨⟨ec,by rw [← en]; exact ed⟩,en⟩
+    have check := (Read.checks_iff S _ _ _ _).mpr ⟨⟨ec,by rw [← en]; exact ed⟩,en⟩
+    have := honest_opened h v ra ts fun u m => lt u (List.mem_cons_of_mem _ m)
+    unfold opened at this ⊢
+    simpa [eachOpened,List.getElem?_eq_getElem vi,List.getElem?_eq_getElem ti,check] using this
+
+/-- A block's entry put first, on both sides, keeps the view holding what the honest prover holds. -/
+theorem Agrees.cons {h h' : Held} {v v' : View} (ag : Agrees S h v) {j B salt σ : Nat}
+    (blocks : h'.blocks = (j,B,salt,σ) :: h.blocks) (keys : v'.keys = (j,σ) :: v.keys)
+    (own : v'.data.lookup j = some (S.commit B salt)) (rest : ∀ j', j' ≠ j → v'.data.lookup j' = v.data.lookup j') :
+    Agrees S h' v' := fun j' B' salt' σ' l => by
+  rw [blocks,List.lookup_cons] at l
+  rw [keys,List.lookup_cons]
+  split at l
+  · next e => cases l; rw [beq_iff_eq.mp e]; exact ⟨own,by simp⟩
+  · next ne => rw [rest j' (by simpa using ne)]; simpa [ne] using ag j' B' salt' σ' l
 
 /-- **The verifier reads the honest pass.** Its view of the honest messages of a pass's events holds the
     honest prover's blocks and reads. ONE execution. -/
 theorem honest_view (plan : Witness) (ω : Nat → Nat) : ∀ (es : List Event) (tail : List (Option Event)) (h : Held) (k : Nat)
     (v : View) (ws : List Nat) (x : List (List Nat)), Agrees S h v → ReadsAgree S h v →
-    (∀ j ∈ ws, ∃ B salt σ, h.blocks.lookup j = some (B,salt,σ)) → Names plan (es.map some ++ tail) ws h.reads.length = true →
+    (∀ j ∈ ws, ∃ e, h.blocks.lookup j = some e) → Names plan (es.map some ++ tail) ws h.reads.length = true →
     ∃ v' ws', view es (honestScript S plan ω (es.map some) h k ++ x) v = some (v',x) ∧
       Agrees S (honestHeld S plan ω (es.map some) h k) v' ∧ ReadsAgree S (honestHeld S plan ω (es.map some) h k) v' ∧
-      (∀ j ∈ ws', ∃ B salt σ, (honestHeld S plan ω (es.map some) h k).blocks.lookup j = some (B,salt,σ)) ∧
+      (∀ j ∈ ws', ∃ e, (honestHeld S plan ω (es.map some) h k).blocks.lookup j = some e) ∧
       Names plan tail ws' (honestHeld S plan ω (es.map some) h k).reads.length = true
   | [], _, _, _, v, ws, _, ag, ra, blk, nm => ⟨v,ws,rfl,ag,ra,blk,nm⟩
-  | .write j :: es, tail, h, k, v, ws, x, ag, ra, blk, nm => by
-    simp only [List.map_cons,honestScript,honestHeld,honestStep,List.cons_append,List.nil_append]
-    refine honest_view plan ω es tail _ (k+1) _ (j :: ws) x (fun j' B salt σ l => ?_) (by unfold ReadsAgree at ra ⊢; exact ra) (fun j' m => ?_) (by simpa [Names] using nm)
-    · by_cases e : j' = j
-      · rw [e] at l ⊢; simp [List.lookup] at l ⊢; obtain ⟨rfl,rfl,rfl⟩ := l; exact ⟨rfl,rfl⟩
-      · have ne : (j' == j) = false := by simp [e]
-        simp only [List.lookup,ne] at l ⊢
-        exact ag j' B salt σ l
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨plan.data h.writes,plan.salt h.writes,ω k,by simp [List.lookup]⟩
-      · obtain ⟨B,salt,σ,l⟩ := blk j' (by simpa [e] using m)
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨B,salt,σ,by simp only [List.lookup,ne,l]⟩
+  | .write j :: es, tail, h, k, v, ws, x, ag, ra, blk, nm =>
+    honest_view plan ω es tail _ (k+1) _ (j :: ws) x (ag.cons S rfl rfl (by simp) fun j' ne => by simp [List.lookup_cons,beq_eq_false_iff_ne.mpr ne]) ra
+      (written_cons blk j _) nm
   | .rekey j :: es, tail, h, k, v, ws, x, ag, ra, blk, nm => by
     simp only [List.map_cons,List.cons_append,Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨B0,salt0,σ0,l0⟩ := blk j nm.1
+    obtain ⟨⟨B0,salt0,σ0⟩,l0⟩ := blk j nm.1
     simp only [List.map_cons,honestScript,honestHeld,honestStep,l0,List.cons_append,List.nil_append]
-    refine honest_view plan ω es tail _ (k+1) _ ws x (fun j' B salt σ l => ?_) (by unfold ReadsAgree at ra ⊢; exact ra) (fun j' m => ?_) nm.2
-    · by_cases e : j' = j
-      · rw [e] at l ⊢
-        simp only [List.lookup,beq_self_eq_true,Option.some.injEq,Prod.mk.injEq] at l ⊢
-        obtain ⟨h1,h2,h3⟩ := l
-        subst h1 h2 h3
-        exact ⟨(ag j _ _ σ0 l0).1,rfl⟩
-      · have ne : (j' == j) = false := by simp [e]
-        simp only [List.lookup,ne] at l ⊢
-        exact ag j' B salt σ l
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨B0,salt0,ω k,by simp [List.lookup]⟩
-      · obtain ⟨B,salt,σ,l⟩ := blk j' m
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨B,salt,σ,by simp only [List.lookup,ne,l]⟩
+    exact honest_view plan ω es tail _ (k+1) _ ws x (ag.cons S rfl rfl (ag j _ _ σ0 l0).1 fun _ _ => rfl) ra
+      (fun j' m => written_cons blk j _ j' (List.mem_cons_of_mem _ m)) nm.2
   | .read :: es, tail, h, k, v, ws, x, ag, ra, blk, nm => by
     simp only [List.map_cons,List.cons_append,Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨B,salt,σ,l⟩ := blk _ nm.1
+    obtain ⟨⟨B,salt,σ⟩,l⟩ := blk _ nm.1
     obtain ⟨dc,dk⟩ := ag _ B salt σ l
     simp only [List.map_cons,honestScript,honestHeld,honestStep,l,List.cons_append,List.nil_append]
     have step : view (.read :: es) ([plan.index h.reads.length] :: [ω k] :: [S.hash (ω k) (S.codec.encode σ B)] ::
@@ -312,7 +235,7 @@ end
 /-- **The verifier's check passes on the honest messages.** ONE execution. -/
 theorem honest_accepts (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sample : ∀ c n, ∀ t ∈ S.sample c n, t < n) :
     ∀ (passes : List (List Event)) (h : Held) (k : Nat) (v : View) (ws : List Nat), h.reads = [] → Agrees S h v →
-      (∀ j ∈ ws, ∃ B salt σ, h.blocks.lookup j = some (B,salt,σ)) → Names plan (closed passes) ws 0 = true →
+      (∀ j ∈ ws, ∃ e, h.blocks.lookup j = some e) → Names plan (closed passes) ws 0 = true →
       acceptsPasses S passes (honestScript S plan ω (closed passes) h k) v = true
   | [], _, _, _, _, _, _, _, _ => rfl
   | es :: ps, h, k, v, ws, none_, ag, blk, nm => by
@@ -323,10 +246,11 @@ theorem honest_accepts (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sample 
       (honestScript S plan ω (none :: closed ps) (honestHeld S plan ω (es.map some) h k) (k + (es.map some).length)) ag
       ⟨by simp [none_],fun i r e vr => by simp at vr⟩ blk (by rw [none_]; exact nm)
     generalize honestHeld S plan ω (es.map some) h k = h' at e ag' ra' blk' nm' ⊢
-    obtain ⟨o,eo,op⟩ := honest_opened S h' v' ra' _ (sample (ω (k + (es.map some).length)) h'.reads.length)
-    have eo' : honestOpens S (ω (k + (es.map some).length)) h' = some o := eo
+    have within := sample (ω (k + (es.map some).length)) h'.reads.length
+    have eo := honest_opens h' _ within
+    have op := honest_opened S h' v' ra' _ within
     unfold acceptsPasses
-    simp only [honestScript,honestStep,eo',Option.getD_some,List.cons_append,List.nil_append] at e ⊢
+    simp only [honestScript,honestStep,eo,Option.getD_some,List.cons_append,List.nil_append] at e ⊢
     rw [e]
     simp only [Bool.and_eq_true]
     refine ⟨by rw [ra'.1]; exact op,?_⟩

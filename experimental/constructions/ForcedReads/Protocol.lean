@@ -160,6 +160,10 @@ structure Held where
   writes : Nat := 0
   reads : List (Nat × Nat × Nat) := []
 
+/-- The openings of the reads ts: each one's data, salt and encoding. -/
+def Held.openings (h : Held) (ts : List Nat) : Option (List Nat) :=
+  (ts.mapM fun t => h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
+
 /-- **The honest prover**: its next message after the messages so far, none when it is not its turn. It
     holds E = Encode(σ, B) for every block; `encode` below is that string. A pass's close (`none`) stands
     between the passes' events; after it the prover keeps its blocks and starts the reads anew. -/
@@ -177,8 +181,7 @@ def honestReply (S : Scheme) (plan : Witness) : List (Option Event) → List (Li
   | some .read :: es, [j] :: _ :: _ :: ms, h => do
     let (B,salt,σ) ← h.blocks.lookup j
     honestReply S plan es ms {h with reads := h.reads ++ [(B,salt,S.codec.encode σ B)]}
-  | none :: _, [[coin]], h => ((S.sample coin h.reads.length).mapM fun t =>
-      h.reads[t]?.map fun (B,salt,E) => [B,salt,E]).map List.flatten
+  | none :: _, [[coin]], h => h.openings (S.sample coin h.reads.length)
   | none :: es, _ :: _ :: ms, h => honestReply S plan es ms {h with reads := []}
   | _, _, _ => none
 
