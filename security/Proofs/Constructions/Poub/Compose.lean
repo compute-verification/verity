@@ -247,7 +247,8 @@ theorem good_le_reads
 
 end
 
-/-- **The credited bytes' units were present, for the run**, but for `error`. At 16 sign rows, so a registration of 64 meets `receipted` only vacuously. -/
+/-- **The credited bytes' units were present, for the run**, but for `error`. The sketch model `V` has 16 sign rows; no premise ties its keys, device or row count to the
+registration's, so at 64 rows the premises can be met only by a model that is not of the registered sketch. -/
 theorem present_bound [Fintype B] [Fintype Hs] {p : Data N 257 0 Sector → P2Protocol.Params}
     {c : Data N 257 0 Sector → P2Protocol.Commitment} {tail : Data N 257 0 Sector → ℕ → ByteArray}
     {A : Joint B Hs κ N → P2Protocol.Evidence} {M : Memory (Joint B Hs κ N) N} {bind ε : ℝ} {S L q Q : ℕ}
