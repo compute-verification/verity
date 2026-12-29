@@ -5,6 +5,7 @@ Start with [one period](verity/protocols/Verity.lean). The prover sends one mess
 | Directory | What to read |
 |---|---|
 | [verity/](verity/README.md) | [Shared circuit and protocol language](verity/README.md#what-circuits-and-protocols-share), [actions](verity/protocols/Dataflow.lean) and [party execution](verity/runtime/Runtime.lean) |
+| [constructions/](constructions/README.md) | [Read a block and multiply two matrices](constructions/examples/ReadAndMultiply.lean), then [run the same protocols under recursion](constructions/examples/Recursion.lean) |
 | [security/](security/README.md) | The [definitions](security/Definitions/README.md), statements about the implementation and general proofs |
 | [evidence/](evidence/README.md) | Executable examples, proofs about concrete inputs and integration checks |
 
@@ -70,4 +71,16 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 | `bash check.sh` | Full active audit, fixed memory checks and compiled Core periods via `leanc` |
 | `bash check.sh --legacy` | Archived [Exchange](evidence/legacy/README.md) proofs and reference periods |
 
-[Integration checks](evidence/README.md) use the surrounding repository. The optional `TRAINING_PAGE=1 bash check.sh` checks the [finite prediction calculator](security/Proofs/Training/Training.html) using Node.js and Python 3.10+. The [enwik8 calculator](evidence/enwik8.html) is a separate parameter explorer.
+Run `bash constructions/check.sh` separately to build and audit the construction libraries. The [recursion example](constructions/examples/Recursion.lean) checks how the verifier handles malformed messages and replies of different lengths.
+
+Two checks use the surrounding repository. From `experimental/`, with the [plain Flock fixture](evidence/README.md) and the verifier built, run
+
+```sh
+bash evidence/flock/argument.sh
+bash evidence/flock/normalize.sh
+(cd ../security/Proofs && lake build pearl-prove && .lake/build/bin/pearl-prove 256 1 graph record wrong)
+```
+
+The first two replay Flock and check refusals, including SPOT under transparent recursion. The last generates a Pearl+ ticket and openings, checks the graph verdict and tries incorrect products. These are separate runs.
+
+The optional `TRAINING_PAGE=1 bash check.sh` checks the [finite prediction calculator](security/Proofs/Training/Training.html) using Node.js and Python 3.10+. The [enwik8 calculator](evidence/enwik8.html) is a separate parameter explorer.
