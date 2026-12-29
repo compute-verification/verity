@@ -40,40 +40,17 @@ theorem roundScript_final : ∀ (L : List ℕ) (st : RoundState) (b : CoinBits L
   | [], _, _ => rfl
   | n :: L, st, b => roundScript_final L (roundNext prover st n b.1) b.2
 
-/-- The tape's coin is the game's coin wherever the game reads it the standard way through the wire. -/
-theorem roundScript_coin (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) (C : Type)
-    (e : (Fin (128 * n) → Bool) ≃ C) (h : Coding.Std w.coins n C e) (y : C)
-    (hy : ((roundScript dg w prover dec N).after st n bits).2.2 = ⟨C, y⟩) : y = e bits := by
-  have hy' : coinMsg true (roundOf dg (bytesOf (replyTo prover st.p st.earlier)) n (w.coins n bits)) = ⟨C, y⟩ := hy
-  rcases h with ⟨hn, hC, rfl⟩ | ⟨hC, rfl⟩
-  · subst hn hC
-    rw [coinMsg_one] at hy'
-    obtain rfl := eq_of_heq (Sigma.mk.inj hy').2
-    rfl
-  · subst hC
-    by_cases h1 : n = 1
-    · subst h1
-      rw [coinMsg_one] at hy'
-      obtain ⟨hF, hheq⟩ := Sigma.mk.inj hy'
-      show y = (Coding.at w.coins 1) bits
-      unfold Coding.at
-      rw [dite_eq_left ⟨rfl, hF⟩]
-      exact eq_of_heq (hheq.symm.trans (cast_heq hF _).symm)
-    · rw [coinMsg_vec dg _ n _ true (by simp [h1])] at hy'
-      obtain rfl := eq_of_heq (Sigma.mk.inj hy').2
-      show _ = (Coding.at w.coins n) bits
-      unfold Coding.at
-      rw [dite_eq_right fun h => h1 h.1]
-
-/-- Each tape coin is read the standard way through the wire: a coin of one element as that element, any other as its
-vector. -/
+/-- Each tape coin is the bits read the standard way through the wire: a coin of one element as that element, any other
+as its vector. -/
 theorem roundScript_std (st : RoundState) (n : ℕ) (bits : Fin (128 * n) → Bool) :
     ∃ (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), Coding.Std w.coins n C e ∧
-      ∃ y : C, ((roundScript dg w prover dec N).after st n bits).2.2 = ⟨C, y⟩ := by
+      ((roundScript dg w prover dec N).after st n bits).2.2 = ⟨C, e bits⟩ := by
   by_cases h1 : n = 1
   · subst h1
-    exact ⟨𝔽, Coding.one w.coins, Coding.std_one w.coins, _, coinMsg_one dg _ _⟩
-  · exact ⟨Fin n → 𝔽, Coding.at w.coins n, Coding.std_at w.coins n, _, coinMsg_vec dg _ n _ true (by simp [h1])⟩
+    exact ⟨𝔽, Coding.one w.coins, Coding.std_one w.coins, coinMsg_one dg _ _⟩
+  · refine ⟨Fin n → 𝔽, Coding.at w.coins n, Coding.std_at w.coins n, ?_⟩
+    rw [Coding.at, dite_eq_right fun h => h1 h.1]
+    exact coinMsg_vec dg _ n _ true (by simp [h1])
 
 /-- The script's tape is the deployed tape of the rounds the prover plays, for a repetition with as many rounds left as
 `L` has coins. -/
@@ -195,7 +172,7 @@ theorem walkAt_of_playsT (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2) 
     G.walkAt dg dec prover pts r st ok c = (a, repEnd prover s.schedule.plan st c, ok) := by
   rw [← hj, ← roundScript_tape dg w prover dec s.schedule.plan.length _ st c (by omega)] at h
   rw [← roundScript_final dg w prover dec s.schedule.plan.length]
-  exact playsT_walk _ (roundScript_coin dg w prover dec _) (roundScript_std dg w prover dec _) _ _ _ _ _ _ _ _ h
+  exact playsT_walk _ Coding.Std.unique (roundScript_std dg w prover dec _) _ _ _ _ _ _ _ _ h
 
 /-- A repetition begun at its first round that fitted ran on the prover's rounds. -/
 theorem playsT_of_walkAt (pts : Fin 2 → Fin s.spec.mPts → 𝔽) (r : Fin 2) (st : RoundState) (hj : st.j = 0) (ok : Bool)
@@ -375,8 +352,9 @@ theorem op₀L_noOpens (cap cap' : Cap Dig) (pend : PendL 𝔽 Dig × PendL 𝔽
     op₀L H512 enc512 leaf512 sc.table.sch cap' (tableOut H512 enc512 leaf512 cap pend noOpens) = fun _ => none := by
   funext p
   unfold op₀L opOfL
-  have hnil : ∀ x ∈ opens₀L sc.table.sch (tableOut H512 enc512 leaf512 cap pend noOpens), x.2.1 = [] := by
-    intro x hx
+  rw [List.filter_eq_nil_iff.2 fun x hx hd => ?_]
+  · rfl
+  have hnil : x.2.1 = [] := by
     unfold opens₀L at hx
     rcases List.mem_append.1 hx with hx | hx <;>
     · unfold slotOpensL at hx
@@ -384,15 +362,9 @@ theorem op₀L_noOpens (cap cap' : Cap Dig) (pend : PendL 𝔽 Dig × PendL 𝔽
       · simp at hx
       · obtain ⟨pj, -, rfl⟩ := List.mem_map.1 hx
         rfl
-  rw [List.filter_eq_nil_iff.2 fun x hx => by
-    have := hnil x hx
-    intro hd
-    have h' := (of_decide_eq_true hd).2
-    unfold VerifiedL at h'
-    have hlen := h'.1
-    rw [this] at hlen
-    exact absurd hlen (Nat.two_pow_pos _).ne]
-  rfl
+  have hlen := (of_decide_eq_true hd).2
+  unfold VerifiedL at hlen
+  exact absurd (hnil ▸ hlen.1) (Nat.two_pow_pos _).ne
 
 variable (hread : RecordReads dg s w) (hleaf : Hm96 t)
   (htape : TapesDecode sc dec (fun _ => true) (fun _ _ => []))

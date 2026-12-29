@@ -75,11 +75,8 @@ theorem soundError_le_kappa (h : I.FindersBelow H E Lf σ κ) :
       found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ)) ≤
       Real.sqrt κ * Real.sqrt (2 ^ (I.l₀.logLen + 1) * I.l₀.queries) := by
     rw [mul_comm (Real.sqrt κ), ← Real.sqrt_mul (by positivity)]
-    refine Real.sqrt_le_sqrt ?_
-    calc (2 : ℝ) ^ I.l₀.logLen * (2 * I.l₀.queries) *
-          found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ)
-        ≤ 2 ^ I.l₀.logLen * (2 * I.l₀.queries) * κ := mul_le_mul_of_nonneg_left h.level0 (by positivity)
-      _ = 2 ^ (I.l₀.logLen + 1) * I.l₀.queries * κ := by ring
+    have := mul_le_mul_of_nonneg_left h.level0 (show (0 : ℝ) ≤ 2 ^ I.l₀.logLen * (2 * I.l₀.queries) by positivity)
+    exact Real.sqrt_le_sqrt (this.trans_eq (by ring))
   have := soundError_le_found H E Lf I σ
   have := rewinding_le_kappa H E Lf I σ h
   have := h.self

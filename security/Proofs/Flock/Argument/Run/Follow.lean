@@ -248,10 +248,9 @@ open Classical in
 /-- A run on the script's tape is the walk, with the script in its final state, when the tape's coins are the ones the
 game reads from the bits. -/
 theorem playsT_walk (sc : Script St)
-    (hcm : ∀ (st : St) (n : ℕ) (bits : Fin (128 * n) → Bool) (C : Type) (e : (Fin (128 * n) → Bool) ≃ C), std n C e →
-      ∀ y : C, (sc.after st n bits).2.2 = ⟨C, y⟩ → y = e bits)
+    (hone : ∀ {n : ℕ} {C : Type} {e e' : (Fin (128 * n) → Bool) ≃ C}, std n C e → std n C e' → e = e')
     (hstd : ∀ (st : St) (n : ℕ) (bits : Fin (128 * n) → Bool), ∃ (C : Type) (e : (Fin (128 * n) → Bool) ≃ C),
-      std n C e ∧ ∃ y : C, (sc.after st n bits).2.2 = ⟨C, y⟩) :
+      std n C e ∧ (sc.after st n bits).2.2 = ⟨C, e bits⟩) :
     ∀ (g : Game α) {L : List ℕ} (x : Shape std L g) (hinh : AllInh g) (st : St) (cur : List Msg) (ok : Bool)
       (b : CoinBits L) (a : α), PlaysT g (sc.tape L st cur b) a →
         walk sc g x hinh st cur ok b = (a, sc.final L st b, ok)
@@ -277,7 +276,7 @@ theorem playsT_walk (sc : Script St)
         congrArg (fun r : M × List Msg × Bool => walk sc (k r.1) ((show ∀ m, Shape std L (k m) from x) r.1)
           (hinh.send_k r.1) st r.2.1 (ok && r.2.2) b) (fit_same M m q)
       rw [e, Bool.and_true]
-      exact playsT_walk sc hcm hstd (k m) (x _) (hinh.send_k _) st q ok b a hp
+      exact playsT_walk sc hone hstd (k m) (x _) (hinh.send_k _) st q ok b a hp
   | @Game.coin _ _ _ _ _, [], x, _, _, _, _, _, _, _ => nomatch x
   | @Game.coin _ C _ _ k, n :: L, .inr x, hinh, st, cur, ok, b, a, h => by
     cases cur with
@@ -286,7 +285,7 @@ theorem playsT_walk (sc : Script St)
       cases hy
     | nil =>
       obtain ⟨y, hy, -⟩ := PlaysT.coin_inv (show PlaysT (Game.coin C k) (.inr _ :: _) a from h)
-      obtain ⟨C', e', hs, y', hy'⟩ := hstd st n b.1
+      obtain ⟨C', e', hs, hy'⟩ := hstd st n b.1
       obtain ⟨rfl, -⟩ := Sigma.mk.inj ((Sum.inr.inj hy).symm.trans hy')
       exact absurd hs (x.1.down e')
   | @Game.coin _ C _ _ k, n :: L, .inl x, hinh, st, cur, ok, b, a, h => by
@@ -297,9 +296,12 @@ theorem playsT_walk (sc : Script St)
     | nil =>
       obtain ⟨y, hy, hp⟩ := PlaysT.coin_inv (show PlaysT (Game.coin C k) (.inr _ :: _) a from h)
       have hcy := Sum.inr.inj hy
-      obtain rfl := hcm st n b.1 C x.1.1 x.1.2 y hcy
+      obtain ⟨C', e', hs, hy'⟩ := hstd st n b.1
+      obtain ⟨rfl, hyy⟩ := Sigma.mk.inj (hcy.symm.trans hy')
+      obtain rfl := eq_of_heq hyy
+      obtain rfl := hone x.1.2 hs
       simp only [walk, List.isEmpty_nil, Bool.and_true, hcy, decide_true, Script.final]
-      exact playsT_walk sc hcm hstd (k _) (x.2 _) (hinh.coin_k _) _ _ ok b.2 a hp
+      exact playsT_walk sc hone hstd (k _) (x.2 _) (hinh.coin_k _) _ _ ok b.2 a hp
 
 /-- A game runs on a tape to one output. -/
 theorem PlaysT.unique : ∀ {g : Game α} {ts : List Step} {a a' : α}, PlaysT g ts a → PlaysT g ts a' → a = a'
