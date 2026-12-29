@@ -194,10 +194,10 @@ def decision (s : Setting) (messages : List Rounds.Message) : V Unit := inlined%
 
 /-- One statement's interaction, then a verdict, as a Core graph. -/
 def graphWith (o : Ops) (s : Setting) (decision : Setting → List Rounds.Message → V Unit := decisionWith o) :
-    Rounds.Graph Ask 0 := graphOf s.schedule.turns fun ms => (decision s ms).isOk
+    Rounds.Protocol Ask 0 := graphOf s.schedule.turns fun ms => (decision s ms).isOk
 
 /-- Flock for one statement as a Core graph. -/
-def graph (s : Setting) : Rounds.Graph Ask 0 := inlined% graphWith Plain.ops s decision
+def graph (s : Setting) : Rounds.Protocol Ask 0 := inlined% graphWith Plain.ops s decision
 
 section Laws
 variable {s : Setting}

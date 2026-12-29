@@ -74,7 +74,7 @@ theorem no_request :
   exact ⟨rfl,rfl,rfl⟩
 
 -- Sharing a result is a reference. Repeating the request is observable.
-private def fetch : Graph Input 0 :=
+private def fetch : Protocol Input 0 :=
   .atom (.action ⟨"P",.ask (.bit true),fun b _ => some [b]⟩)
 
 private def twice := (Dataflow.ret fun _ : Fin 2 => ()).comp fetch
@@ -87,11 +87,11 @@ theorem shared :
 -- The two parties must agree about which one acts. An independent
 -- attester runs even on failure and never receives their decision.
 private def withAttester : Dataflow (Instruction (Action Input) WireFn) Unit (Fin 2) :=
-  let arm (g : Graph Input 0) : Dataflow (Instruction (Action Input) WireFn) Unit (Fin 1) :=
+  let arm (g : Protocol Input 0) : Dataflow (Instruction (Action Input) WireFn) Unit (Fin 1) :=
     (Dataflow.ret fun _ => ()).comp (g.rewire Fin.elim0)
-  let no : Graph Input 0 := .atom (.action ⟨"V",.none,fun _ _ => some [false]⟩)
+  let no : Protocol Input 0 := .atom (.action ⟨"V",.none,fun _ _ => some [false]⟩)
   let choice := Dataflow.branch () (arm fetch) (arm no)
-  let clock : Graph Input 0 := .atom (.action ⟨"A",.ask .clock,fun t _ => some [t]⟩)
+  let clock : Protocol Input 0 := .atom (.action ⟨"A",.ask .clock,fun t _ => some [t]⟩)
   let pair : Dataflow (Instruction (Action Input) WireFn) (Fin 1 ⊕ Unit) (Fin 2) := .ret #v[.inl 0,.inr ()].get
   pair.comp ((clock.rewire Fin.elim0).withInput.comp choice)
 
@@ -162,8 +162,8 @@ def exercise : IO Unit := do
   let (out,log) := (runFlow (localOp := fun f => f.elim) many action supply record (fun (i,_) => some [i.val % 3 == 0])).run []
   unless log.length == 64 && (List.finRange 64).all (fun i => out (i,0) == some [i.val % 3 != 0]) do
     throw (IO.userError "long map changed an output or repeated a request")
-  let check : Graph Input 3 := .atom (.action (.all "V"))
-  let graph : Graph Input 0 :=
+  let check : Protocol Input 3 := .atom (.action (.all "V"))
+  let graph : Protocol Input 0 :=
     (check.rewire fun i => (i,())).comp ((fetch.map 3).rewire Prod.snd)
   let requests ← IO.mkRef ([] : List Event)
   let provider : Provider Input IO := fun {_ _} request => do

@@ -19,7 +19,7 @@ variable {X : Type} {n : Nat}
 def Action.all (v : Party) : Action I n :=
   ⟨v,.none,fun _ => andBits⟩
 
-def Graph.source (p : Party) (request : I p X) (f : X → Message) : Graph I 0 :=
+def Protocol.source (p : Party) (request : I p X) (f : X → Message) : Protocol I 0 :=
   .step (.source p request f) #v[] (.ret fun _ => 0)
 
 /-- Each sibling retains its own scope. A selected arm is one turn.
@@ -59,12 +59,12 @@ private def turns {X : Type} : Dataflow (Instruction (Action I) WireFn) X Unit �
 
 /-- Results are in completion order, for conjunction only. Each child
     has access to the same parent inputs and its own previous rounds. -/
-def parallelChecks (v : Party) (checks : List (Graph I n)) :
+def parallelChecks (v : Party) (checks : List (Protocol I n)) :
     Except String (Dataflow (Instruction (Action I) WireFn) (Fin n) (Fin checks.length)) := do
   let queue := checks.map Dataflow.unrollLoops
   weaveChecks v checks.length (fun _ => none) queue [] ((queue.map turns).sum + 1)
 
-def allChecks (v : Party) (checks : List (Graph I n)) : Except String (Graph I n) := do
+def allChecks (v : Party) (checks : List (Protocol I n)) : Except String (Protocol I n) := do
   unless !checks.isEmpty do throw "expected checks"
   let batch ← parallelChecks v checks
   return Verity.Dataflow.comp (.letOp (.action (n := checks.length) (.all v)) Sum.inr (.ret Sum.inr)) batch.withInput

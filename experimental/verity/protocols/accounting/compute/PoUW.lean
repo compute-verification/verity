@@ -49,7 +49,7 @@ def pouwMessages (p v : Party) (witness : I p X) (salt sample : I v Message × N
 def pouw (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message)
-    (check : List Message → Bool) : Graph I 1 :=
+    (check : List Message → Bool) : Protocol I 1 :=
   Interaction.live (pouwMessages p v witness salt sample form opening) check
 
 end Rounds

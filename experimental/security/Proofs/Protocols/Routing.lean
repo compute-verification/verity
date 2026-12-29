@@ -10,9 +10,9 @@ set_option backward.privateInPublic true
 set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
-open Verity Normalized Graph
+open Verity Normalized Protocol
 variable {I : Inputs} {p v : Party} {n s w k : Nat} {X Y : Type}
-    {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
+    {ss : Layout I p v} {a : Protocol.Concealed I p v n} {commit : Commit}
     {key : Nat → I p Message} {ports : Ports X}
     {randomness : List Message} {audit : Auditor} {supply : Supply I}
 
@@ -455,13 +455,13 @@ private theorem delivered {body : Body I X s w} {answers : Execution.Answers I}
       rw [append (env := env) (lift := Sum.inl) rfl]
       exact snoc _ _ _
 
-theorem statement_eq {b : Normalized I p v n} {outer : Graph.Outer I} {g : Graph I n}
+theorem statement_eq {b : Normalized I p v n} {outer : Protocol.Outer I} {g : Protocol I n}
     (concealed : b.conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (answers : Execution.Answers I) (inputs : Fin n → Message) :
     let log := ((Execution.play answers g (some ∘ inputs)).run []).2
     statement a answers inputs = (messages .sealed b.slots log).map (List.ofFn inputs ++ ·) := by
   have pipe : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
-    simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
+    simp only [Protocol.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
   let pre := (Execution.play answers a.body (some ∘ inputs)).run []

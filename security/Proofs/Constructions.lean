@@ -26,7 +26,7 @@ which ties that check to the library's, the files `Refines.lean` reads, and chec
 
 Flock's library is `Flock.lean`; its proofs are in `Proofs/Constructions/Flock/`:
 
-| Construction | Implements | Graph | What acceptance establishes, against any prover | Honest accepted run |
+| Construction | Implements | Protocol | What acceptance establishes, against any prover | Honest accepted run |
 |---|---|---|---|---|
 | Flock, `Proofs/Constructions/Flock.lean` | an argument that one circuit is locally correct against commitments to its inputs and outputs | `graphWith Plain.ops`, `Constructions/Flock/Play.lean` | `sound_of_setting_play`, `knowledge_sound_of_setting_play`; `complete_of_fitted_play` | the fixture run, `experimental/evidence/flock/argument.sh`, outside the kernel |
 | masked Flock, `Proofs/Constructions/Flock/Masked/Play.lean` | Flock with the verifier's view simulated for an honest verifier | `graphWith Masked.ops` | `sound_of_masked_setting_play`, `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play` (`Masked/PlayComplete.lean`); `shvzk_of_masked_fitted_play` | no fixture run: the masked schedule starts at 2^25 rows; `Witness/Instance.lean` proves completeness at one concrete profile and witness |

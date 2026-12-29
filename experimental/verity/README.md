@@ -1,6 +1,6 @@
 # Verity Core
 
-A protocol is a pure function that builds a [dataflow graph](Dataflow.lean). Start with [one period](protocols/Verity.lean). The prover supplies one declaration. The verifier checks a policy, a proof and a list of resource claims against that same message. It returns one bit.
+A [`Protocol I n`](protocols/Dataflow.lean) is a [dataflow graph](Dataflow.lean) with `n` message inputs and one result. `I` specifies which private inputs each party may request. Start with [one period](protocols/Verity.lean). The prover supplies one declaration. The verifier checks a policy, a proof and a list of resource claims against that same message. It returns one bit.
 
 Each check takes one message and returns one result. The declaration can feed six checks while the prover supplies it once.
 
@@ -67,7 +67,9 @@ The security model quantifies over [prover graphs](circuits/Program.lean) for a 
 
 ## How parties compose
 
-An [action](protocols/Dataflow.lean) specifies who acts, which private input they may request and a pure function that produces one message. The graph supplies the ordered arguments at `letOp` and chooses the outputs at `ret`. A party needs neither global message indices nor the history of the run.
+An [`Action`](protocols/Dataflow.lean) gives one party a turn. It specifies who acts, which private input they may request and how the honest party replies. The graph supplies the ordered arguments at `letOp` and chooses the outputs at `ret`.
+
+For example, a local `compute` that copies a bit always returns that bit when it is present. A prover asked to copy the bit receives it and decides what to send back. The [security model](../security/Properties/Execution.lean) allows either bit, a malformed message or an abort. This distinction applies even when the prover requests no private input.
 
 A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function forwards the supplied bits if their length matches the public width. A missing or malformed answer aborts the dependent rounds.
 
@@ -196,6 +198,8 @@ The first commitment precedes both challenges. If the operand came from a reques
 * **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision checks both the padding and the active computation.
 
 To compose a fixed schedule, take `(normalize proof).graph` and run the whole period with `runFlow`. Local computations stay in the graph. For example, when sixteen prover replies use the same list of statements, the graph prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh bits.
+
+Core runs `Protocol` directly. Some Flock proofs still refer to messages by number. For these proofs the [reference model](../evidence/Reference/Round.lean) represents a fixed sequence of turns as a `RoundList`. The [numbering function](../evidence/Reference/Schedule.lean) handles a subset of protocols. The [comparison theorem](../evidence/Proofs/Reference/Bridge.lean) identifies the runs when numbering succeeds.
 
 The [numbered interpreter](../evidence/Reference/Fixed.lean) and its [equivalence proofs](../evidence/Proofs/Reference/Fixed.lean) remain in evidence for comparison with earlier fixed transcripts.
 

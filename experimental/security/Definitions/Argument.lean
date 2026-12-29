@@ -5,7 +5,7 @@ public import security.Definitions.Goals
 /-! Properties of an argument for a relation between statements and witnesses.
     `run P V x` is the transcript when prover P meets verifier V on statement x,
     and `verifier c` is the honest verifier with public coins c. A construction
-    supplies `run` from the execution of its graph (`Rounds.Graph.interact`), so
+    supplies `run` from the execution of its graph (`Rounds.Protocol.interact`), so
     none of these properties names a construction. Each experiment
     supplies its own trials and bounds. As in Goals, soundness-type properties
     bound an event on a run, and privacy compares two distributions. -/

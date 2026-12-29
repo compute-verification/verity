@@ -8,7 +8,7 @@ namespace Rounds
 variable {I : Inputs} {X : Type}
 
 def network {S : Type} (attester v : Party) (input : I attester X) (observe : X → Message)
-    (select : Message → Option S) (check : S → Message → Bool) : Graph I 1 :=
+    (select : Message → Option S) (check : S → Message → Bool) : Protocol I 1 :=
   .step (.source attester input observe) #v[] <|
   .step (.test v (onStatement select fun s xs => match xs with
       | [r] => check s r
@@ -17,7 +17,7 @@ def network {S : Type} (attester v : Party) (input : I attester X) (observe : X 
 /-- Space and bandwidth see the attester's store. Only the verifier
     compares it with the declaration. -/
 def memoryAccounting (a v : Party) (input : I a X) (store : X → Message)
-    (space bandwidth : Graph I 1) (same : List Message → Bool) : Except String (Graph I 1) := do
+    (space bandwidth : Protocol I 1) (same : List Message → Bool) : Except String (Protocol I 1) := do
   let probes ← parallelChecks v [space,bandwidth]
   let tests : Verity.Dataflow (Verity.Instruction (Action I) WireFn) (Fin 2) (Fin 2) := probes.rewire fun _ => 1
   return .step (.source a input store) #v[] <|

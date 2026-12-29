@@ -12,8 +12,8 @@ variable {I : Inputs} {X : Type} {Y : Type}
 def pous (p a v : Party) (count : Nat) (witness : I p X)
     (address : Fin count → I a Message × Nat) (measurement : Fin count → I a Y)
     (read : X → Message → Option Message)
-    (timely : Fin count → Y → List Message → Bool) : Graph I 1 :=
-  let probe : Fin count → Graph I 1 := fun i =>
+    (timely : Fin count → Y → List Message → Bool) : Protocol I 1 :=
+  let probe : Fin count → Protocol I 1 := fun i =>
     .step (.challenge a (address i)) #v[0] <|
     .step (.reply p witness read) #v[1] <|
     .step ⟨a,.ask (measurement i),fun x xs => some [timely i x xs]⟩ #v[0,1,2]

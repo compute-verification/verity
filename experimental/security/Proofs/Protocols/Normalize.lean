@@ -469,7 +469,7 @@ def projected (a : Normalized I p v 1) (log : Log) : Option (Message × Transcri
 
 /-- The last action of a normalized graph consumes the original inputs
     followed by the scheduled messages. Missing inputs suppress the verdict. -/
-theorem finalCheck {a : Normalized I p v n} {proof : Graph I n} {answers : Execution.Answers I}
+theorem finalCheck {a : Normalized I p v n} {proof : Protocol I n} {answers : Execution.Answers I}
     {log : Log} {x : Fin n → Option Message} {out : Unit → Option Message}
     (prepared : a.graph = .ok proof) (diff : v ≠ answers.prover)
     (played : Execution.Played answers proof x log out) :
@@ -507,7 +507,7 @@ theorem finalCheck {a : Normalized I p v n} {proof : Graph I n} {answers : Execu
 /-- On an actual run, a positive graph verdict is equivalent to a complete,
     canonical transcript whose active projection the source argument accepts. -/
 theorem graph_iff (g : Interaction I p v (Fin n) Unit)
-    {proof : Graph I n} {answers : Execution.Answers I} {log : Log}
+    {proof : Protocol I n} {answers : Execution.Answers I} {log : Log}
     {x : Fin n → Option Message} {out : Unit → Option Message}
     (prepared : (normalize g).graph = .ok proof) (diff : v ≠ answers.prover)
     (played : Execution.Played answers proof x log out) :
@@ -527,7 +527,7 @@ theorem graph_iff (g : Interaction I p v (Fin n) Unit)
     have seen := (Delivery.turn.inj (Option.some.inj (last.symm.trans hit))).2.2.1
     rw [eq,seen,Option.map_some,(replay_iff g xs canonical).mpr ok]
 
-theorem checked {a : Normalized I p v 1} {proof : Graph I 1} {answers : Execution.Answers I}
+theorem checked {a : Normalized I p v 1} {proof : Protocol I 1} {answers : Execution.Answers I}
     {log : Log} {d : Message} (prepared : a.graph = .ok proof)
     (diff : v ≠ answers.prover)
     (played : Execution.Played answers proof (fun _ => some d) log (fun _ => some [true])) :
@@ -542,8 +542,8 @@ theorem checked {a : Normalized I p v 1} {proof : Graph I 1} {answers : Executio
     refine ⟨xs,?_,accepted⟩
     simp [projected,last,guard,Normalized.canonical,a.canonical_of_decide _ accepted]
 
-variable {g : Graph I 0} {decl : Graph I 0} {policy : Message → Bool}
-    {proof : Graph I 1} {accounts : List (Graph I 1)}
+variable {g : Protocol I 0} {decl : Protocol I 0} {policy : Message → Bool}
+    {proof : Protocol I 1} {accounts : List (Protocol I 1)}
     (src : Interaction I p v (Fin 1) Unit)
     (prepared : (normalize src).graph = .ok proof)
     (built : period v decl policy proof accounts = .ok g)
@@ -551,8 +551,8 @@ variable {g : Graph I 0} {decl : Graph I 0} {policy : Message → Bool}
 
 /-- Select the proof child from this run, even when siblings have
     different control flow. No addresses or reruns enter the claim. -/
-def Selected (t : RunInputs I n) (p v : Party) (g decl : Graph I 0)
-    (policy : Message → Bool) (proof : Graph I 1) (accounts : List (Graph I 1))
+def Selected (t : RunInputs I n) (p v : Party) (g decl : Protocol I 0)
+    (policy : Message → Bool) (proof : Protocol I 1) (accounts : List (Protocol I 1))
     (d : Message) (log : Log) : Prop :=
   ∃ first rest, Execution.Checked (t.answers p) decl (policyCheck v policy :: proof :: accounts)
     (t.run p g).2 d (first :: ⟨log,some [true]⟩ :: rest)

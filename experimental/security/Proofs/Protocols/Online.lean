@@ -136,7 +136,7 @@ theorem agrees_of_decoder
           exact ⟨correct _ _ _ _,ih rest⟩
 
 variable {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
-    {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : Graph I n}
+    {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I} {g : Protocol I n}
     {inputs : Fin n → Message} {answers : Execution.Answers I}
 
 /-- Ordinary soundness of the outer proof gives existence. Simultaneous

@@ -15,7 +15,7 @@ namespace Rounds.Recursion.Slots
 open Normalized (Slot)
 open Schedule Verity.Security Verity.Security.Leakage
 variable {I : Inputs} {p v : Party} {n k : Nat} {X R : Type}
-    {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
+    {ss : Layout I p v} {a : Protocol.Concealed I p v n} {commit : Commit}
     {randomness : List Message} {cs : Nat → Option Message} {supply : Supply I}
     {h : Channel} {xs ws : List Message} {real : Tape → Prefix a}
 
@@ -281,7 +281,7 @@ theorem total_stop {other : Supply I} {ys : List Message}
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
 theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Graph.Outer I} {g : Graph I n}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
     (concealed : (normalize source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)
@@ -334,7 +334,7 @@ theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) U
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
 theorem private_stopping_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Graph.Outer I} {g : Graph I n}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
     (concealed : (normalize source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)

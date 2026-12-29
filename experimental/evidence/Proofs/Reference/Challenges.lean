@@ -13,7 +13,7 @@ variable {I : Inputs} {p v : Party} {X : Type}
     The witness and the choice of intermediate commitments do not enter it. -/
 theorem spot_reference_schedule (separate : p ≠ v) (witness : I p X)
     (first second : I v Message × Nat) (commit : X → Message → Option Message)
-    (base : Protocol I)
+    (base : RoundList I)
     {schedule : List (I v Message × Nat)}
     (rest : VerifierRounds base v schedule) :
     VerifierRounds (spotPrefix p v witness first second commit ++ base) v (first :: second :: schedule) := by
@@ -33,7 +33,7 @@ theorem spot_reference_schedule (separate : p ≠ v) (witness : I p X)
 theorem pouw_reference_schedule (separate : p ≠ v) (witness : I p X)
     (salt sample : I v Message × Nat) (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool)
-    {g : Protocol I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
+    {g : RoundList I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
     VerifierRounds g v [salt,sample] := by
   rw [pouw_eq] at built
   change (Except.ok [challenge v [0] salt, reply p witness 1 form,

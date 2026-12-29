@@ -286,7 +286,7 @@ theorem emits_compile {A B : Type} (g : Interaction I p v A B) :
 
 /-- **ONE run of a normalized graph, turn by turn**: Core's run of `N.graph` against `a` on `x` is the turns of
 `N.source` in order, one result per slot, then the verdict on the inputs followed by those results. -/
-theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Graph I n} (prepared : N.graph = .ok g)
+theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Protocol I n} (prepared : N.graph = .ok g)
     (x : Fin n → Option Message) :
     ∃ seg : Log,
       Turns a p (kinds N.source) [] seg ∧

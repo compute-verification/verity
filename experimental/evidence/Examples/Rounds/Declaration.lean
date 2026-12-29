@@ -84,13 +84,13 @@ def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
 
 -- Delay both local checks until the final verdict. Each repetition
 -- shares only the declaration at position zero with the other.
-private def sample (extra : Bool) (reply := commit) : Protocol Input :=
+private def sample (extra : Bool) (reply := commit) : RoundList Input :=
   spotPrefix "P" "V" .witness (.first extra,2) (.second extra,3) reply
 
 private def declaration := (source "P" Input.witness Witness.declaration).unmark
 private def start := declaration ++ sample false
 
-private def finish (body : Protocol Input) (check : List Message → Bool) :=
+private def finish (body : RoundList Input) (check : List Message → Bool) :=
   body ++ [verdict "V" (List.range body.length) check]
 
 private def twice (reply : Witness → Message → Option Message) :=
@@ -104,7 +104,7 @@ def checkTwice (xs : List Message) : Bool :=
     verify false (d :: xs.drop 4)
 
 /-- Reference family. The declaration selects one member before sampling. -/
-def inner (d : Message) : Protocol Input :=
+def inner (d : Message) : RoundList Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
 -- One declared message drives both the choice of repetition and the check.
@@ -127,10 +127,10 @@ private def argument : Graph (Fin 0) Unit :=
     (fun i => match i.val with | 0 => .inl 0 | 1 => .inl 1 | _ => .inr 0) (.ret Sum.inr)
 
 private def fixed := normalize argument
-def padded : Protocol Input := fixed.protocol
+def padded : RoundList Input := fixed.protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped : Except String (Rounds.Graph Input 0) := do
+private def wrapped : Except String (Rounds.Protocol Input 0) := do
   let a ← fixed.conceal .blind (fun _ m _ => m)
   a.recurse (discloseGraph "P" "V")
 
@@ -145,22 +145,22 @@ private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))
 
-private def runGraph (g : Rounds.Graph Input 0) (x : Witness) (r s : Nat) : Bool :=
+private def runGraph (g : Rounds.Protocol Input 0) (x : Witness) (r s : Nat) : Bool :=
   let out := runFlow g (fun op => op) (supply x r s) (fun _ _ => pure ()) Fin.elim0
   out.toOption.any fun f => f () == some [true]
 
-private def run (g : Protocol Input) (x : Witness) (r s : Nat) : Bool :=
+private def run (g : RoundList Input) (x : Witness) (r s : Nat) : Bool :=
   (g.results (supply x r s)).toOption == some [some [true]]
 
 -- The common prefix ends before the short protocol combines its results.
 private def throughFirst := start.length
 
-private def prefixOf (g : Protocol Input) (x : Witness) (r s : Nat) :=
+private def prefixOf (g : RoundList Input) (x : Witness) (r s : Nat) :=
   (g.run (supply x r s)).toOption.map (·.extract 0 throughFirst)
 
 -- Select the first chain, then the last child of the last chain. Override
 -- only the prover's second reply. The verifier still uses the original d.
-private def overrideSecond (g : Protocol Input) (x : Witness) (reply : Option Message) :=
+private def overrideSecond (g : RoundList Input) (x : Witness) (reply : Option Message) :=
   let history := g.interact fun i round xs =>
     if round.party == "P" && i ≥ throughFirst then pure reply
     else round.respond (supply x 0 31) xs

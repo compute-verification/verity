@@ -263,7 +263,7 @@ def baseWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => r
     statement. The first challenge has the bytes that select one block; the
     second is one bit. -/
 def graphWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => r.decisionWith o ms) :
-    Rounds.Graph Ask 0 :=
+    Rounds.Protocol Ask 0 :=
   let w : Fin 0 → Fin 0 := fun j => j
   readWired [] (fun _ h => nomatch h) ⟨"prover",.ask (.reply 0),fun m _ => some m⟩ w <|
   readWired [0] (fun _ h => by simp at h; omega)
@@ -275,7 +275,7 @@ def graphWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => 
   turnsWired [0,1,2,3] 4 (fun a h => by simp at h; omega) (fun ms => (decision ms).isOk) 0
     (wired (wired (wired (wired w)))) r.schedule.turns
 
-def graph : Rounds.Graph Ask 0 := inlined% r.graphWith Plain.ops r.decision
+def graph : Rounds.Protocol Ask 0 := inlined% r.graphWith Plain.ops r.decision
 
 section Laws
 

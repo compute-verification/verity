@@ -156,13 +156,13 @@ def transcript (a : Normalized I p v n) :
 
 /-- Both arms reserve messages. The verifier checks the full transcript,
     including padding. -/
-def graph (a : Normalized I p v n) : Except String (Graph I n) := do
+def graph (a : Normalized I p v n) : Except String (Protocol I n) := do
   return Verity.Dataflow.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
     (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)) (← a.transcript).withInput
 
 end Normalized
 
-namespace Graph
+namespace Protocol
 
 /-- Only these outputs can become inputs of the outer argument. -/
 structure Concealed (I : Inputs) (p v : Party) (n : Nat) where
@@ -220,10 +220,10 @@ def routeSlots (blinding : Nat → I p Message) (commit : Recursion.Commit) (s w
       .letOp (.action sample) (fun _ => .inr ()) <|
         .letOp (.action bindReply) #v[Sum.inl (.inr ()), .inr ()].get next
 
-end Graph
+end Protocol
 
 namespace Normalized
-open Graph
+open Protocol
 
 /-- Every reply in a normalized transcript is read by the final verdict. -/
 def openTranscript (a : Normalized I p v n) (commit : Recursion.Commit)
@@ -234,7 +234,7 @@ def openTranscript (a : Normalized I p v n) (commit : Recursion.Commit)
   return statement.take n ++ body
 
 def conceal (a : Normalized I p v n) (blinding : Nat → I p Message)
-    (commit : Recursion.Commit) : Except String (Graph.Concealed I p v n) := do
+    (commit : Recursion.Commit) : Except String (Protocol.Concealed I p v n) := do
   unless p != v do throw "expected distinct prover and verifier"
   let inputs := List.finRange n
   let s := n + a.slots.length
@@ -244,7 +244,7 @@ def conceal (a : Normalized I p v n) (blinding : Nat → I p Message)
 
 end Normalized
 
-namespace Graph
+namespace Protocol
 
 /-- The outer construction receives the public and private input counts
     and the relation on those inputs. -/
@@ -294,11 +294,11 @@ end Scope
 
 /-- Every outer action waits for the statement or a previous outer message.
     Only the prover may read openings. The final verifier reads the statement. -/
-def Concealed.recurse (a : Concealed I p v n) (outer : Outer I) : Except String (Graph I n) := do
+def Concealed.recurse (a : Concealed I p v n) (outer : Outer I) : Except String (Protocol I n) := do
   let proof := outer a.publicSize a.privateSize a.check
   unless Scope.wellScoped p v a.publicSize proof do
     throw "expected a fixed outer argument with a scoped verifier verdict"
   return proof.comp a.body
 
-end Graph
+end Protocol
 end Rounds

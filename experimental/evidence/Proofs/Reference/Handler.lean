@@ -5,7 +5,7 @@ public import security.Proofs.Protocols.Strategy
 
 /-! A handler's run of a graph, read on Core's execution: against a
     prover that answers from its arguments, with every other party
-    following on pure inputs, `Graph.interact` returns the result of the
+    following on pure inputs, `Protocol.interact` returns the result of the
     strategy's run and the replies of its log. -/
 
 @[expose] public section
@@ -85,17 +85,17 @@ private theorem coupled_play
 /-- **A handler's run is the strategy's run on Core's execution.** The
     prover p answers each of its reached actions from the arguments
     delivered to it, by `f`; every other party follows the graph on the
-    pure inputs `input`. Then `Graph.interact` returns: its result is the
+    pure inputs `input`. Then `Protocol.interact` returns: its result is the
     result of the strategy's run, and its record is the graph's inputs
     followed by the results that run's log holds. -/
 theorem interact_play
     (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
-    {n : Nat} (g : Graph I n) (x : Fin n → Message) :
+    {n : Nat} (g : Protocol I n) (x : Fin n → Message) :
     g.interact reply x =
       .ok ((((Strategy.last f).play p (fun _ => input) g (some ∘ x)).run []).1 (),
         Array.ofFn (some ∘ x) ++ (results (((Strategy.last f).play p (fun _ => input) g (some ∘ x)).run []).2).toArray) := by
-  unfold Graph.interact
+  unfold Protocol.interact
   have ran := coupled_play (base := Array.ofFn (some ∘ x)) follows g (some ∘ x) (Array.ofFn (some ∘ x)) []
     (by simp [results])
   change (StateT.run _ _ >>= _) = _
@@ -107,7 +107,7 @@ theorem interact_play
 theorem accepted_iff_play
     (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
-    {n : Nat} (g : Graph I n) (x : Fin n → Message) :
+    {n : Nat} (g : Protocol I n) (x : Fin n → Message) :
     Accepted (g.interact reply x) ↔
       ((Execution.play ((Strategy.last f).answers p (fun _ => input) g (some ∘ x)) g (some ∘ x)).run []).1 () =
         some [true] := by

@@ -55,12 +55,12 @@ def run (v : Party) (g : Dataflow (Instruction (Action I) WireFn) X Y) (audit : 
     (fun ps b (i,log) => ((),i,if ps.contains v then .choice b :: log else log)) start.1).run start.2
 
 abbrev PrefixView := View × Option (List Message)
-abbrev Prefix (a : Graph.Concealed I p v n) := State (Fin a.publicSize ⊕ Fin a.privateSize)
+abbrev Prefix (a : Protocol.Concealed I p v n) := State (Fin a.publicSize ⊕ Fin a.privateSize)
 
-def prefixView (a : Graph.Concealed I p v n) (s : Prefix a) : PrefixView :=
+def prefixView (a : Protocol.Concealed I p v n) (s : Prefix a) : PrefixView :=
   (s.2.2,(List.ofFn (s.1 ∘ Sum.inl)).mapM id)
 
-def ready (a : Graph.Concealed I p v n) (state : Prefix a) : Prop :=
+def ready (a : Protocol.Concealed I p v n) (state : Prefix a) : Prop :=
   ∃ s w, (prefixView a state).2 = some s ∧
     (List.ofFn (state.1 ∘ Sum.inr)).mapM id = some w ∧ a.check s w = true
 
@@ -68,7 +68,7 @@ def start (inputs : Fin n → Message) : State (Fin n) := (some ∘ inputs,0,[])
 
 /-- One execution of the composed graph per sample. The caller supplies
     the joint distribution, including any correlation between phases. -/
-def views {R T : Type} (v : Party) (g : Graph I n) (audit : Auditor)
+def views {R T : Type} (v : Party) (g : Protocol I n) (audit : Auditor)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (supply : R → T → Supply I) : List View :=
   rs.flatMap fun r => ts.map fun t => (run v g audit (supply r t) (start inputs)).2.2
 
@@ -125,13 +125,13 @@ def Accepted (b : Normalized I p v n) (inputs : Fin n → Message) (log : Log) :
   ∃ ms, messages .raw b.slots log = some ms ∧ b.decide (List.ofFn inputs ++ ms) = true
 
 /-- The statement passed to the outer argument by Core. -/
-def statement (a : Graph.Concealed I p v n) (answers : Execution.Answers I)
+def statement (a : Protocol.Concealed I p v n) (answers : Execution.Answers I)
     (inputs : Fin n → Message) :=
   let boundary := ((Execution.play answers a.body (some ∘ inputs)).run []).1
   (List.ofFn (boundary ∘ Sum.inl)).mapM id
 
 /-- Outer soundness is needed on the statement produced in this run. -/
-def Opened (a : Graph.Concealed I p v n) (answers : Execution.Answers I)
+def Opened (a : Protocol.Concealed I p v n) (answers : Execution.Answers I)
     (inputs : Fin n → Message) :=
   ∃ s w, statement a answers inputs = some s ∧ a.check s w = true
 

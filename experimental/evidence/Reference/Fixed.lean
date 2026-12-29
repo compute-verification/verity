@@ -58,12 +58,12 @@ def schedule (g : Interaction I p v (Fin n) Unit) (send : Round I → Resume R �
 end Fixed
 
 /-- Run a bounded interaction on the fixed schedule with the same reply
-    interface as Protocol.interact. The runtime owns the evolving history. -/
+    interface as RoundList.interact. The runtime owns the evolving history. -/
 def interactFixed (g : Interaction I p v (Fin n) Unit) (input : Fin n → Message)
     (reply : Nat → Round I → List Message → m (Option Message)) : m History :=
   let resume := fun (k : Fixed.Resume (History → m History)) (h : History) =>
     k (Thunk.mk fun _ => h.toList.mapM id) h
-  let send := fun r k _ h => Protocol.step reply h r >>= resume k
+  let send := fun r k _ h => RoundList.step reply h r >>= resume k
   resume (Fixed.schedule g send (fun _ => pure)) (Array.ofFn (some ∘ input))
 
 def runFixed (g : Interaction I p v (Fin n) Unit) (provide : Provider I m) (input : Fin n → Message) :

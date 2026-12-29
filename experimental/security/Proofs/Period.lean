@@ -19,7 +19,7 @@ open Rounds.Execution
 
 /-- The gate values used in a period claim are exactly the trace of
     the same prover execution, in the order used for local complexity. -/
-theorem recorded {a : Rounds.Graph I 0} {p v : Party}
+theorem recorded {a : Rounds.Protocol I 0} {p v : Party}
     (P : Program Op n) (t : RunInputs I n) {C : Computation Op}
     (known : (observe eval a p v P t).actual = some C) :
     let log := (t.run p a).2
@@ -34,7 +34,7 @@ theorem recorded {a : Rounds.Graph I 0} {p v : Party}
 
 /-- The source of a published reply is fixed by earlier frame lengths
     in the actual run, including any aborts. -/
-theorem published {a : Rounds.Graph I 0} {p v : Party}
+theorem published {a : Rounds.Protocol I 0} {p v : Party}
     (P : Program Op n) (t : RunInputs I n) {c : Computation Op}
     (known : (observe eval a p v P t).actual = some c)
     {r i width : Nat} {x : Bits width} {xs : List Rounds.Message}
@@ -45,7 +45,7 @@ theorem published {a : Rounds.Graph I 0} {p v : Party}
   apply ok.materialized (List.getElem?_eq_some_iff.mp msg).choose
   simp [Program.turns,List.getElem?_map,msg,Program.turn]
 
-theorem positive {g : Rounds.Graph I 0} {p v : Party}
+theorem positive {g : Rounds.Protocol I 0} {p v : Party}
     (P : Program Op n) (t : RunInputs I n)
     (yes : (observe eval g p v P t).verdict = some true) :
     v ≠ p ∧ (t.run p g).1 () = some [true] := by
@@ -63,9 +63,9 @@ theorem positive {g : Rounds.Graph I 0} {p v : Party}
     Each child pays for its own positive verdict with a false claim, even
     when a sibling aborts. Policy must suffice for every d it permits. -/
 theorem period_sound {Seed : Type} (p v : Party)
-    (declaration : Rounds.Graph I 0) (policy : Rounds.Message → Bool)
-    (proof : Rounds.Graph I 1) (accounting : List (Rounds.Graph I 1))
-    {a : Rounds.Graph I 0}
+    (declaration : Rounds.Protocol I 0) (policy : Rounds.Message → Bool)
+    (proof : Rounds.Protocol I 1) (accounting : List (Rounds.Protocol I 1))
+    {a : Rounds.Protocol I 0}
     (built : (Rounds.period v declaration policy proof accounting) = .ok a)
     (P : Program Op n) (runs : List Seed) (inputs : Seed → RunInputs I n)
     (claim : Nat → Computation Op → Rounds.Message → Prop)
@@ -110,7 +110,7 @@ theorem period_sound {Seed : Type} (p v : Party)
     single positive verdict must supply one decoder on all of E.
     This cross-input step is an explicit obligation of the construction. -/
 theorem family_bound {W B : Type} {width : Nat}
-    (a : Rounds.Graph I 0) (p v : Party)
+    (a : Rounds.Protocol I 0) (p v : Party)
     (P : Program Op n) (inputs : W → RunInputs I n) (runs : List W)
     (E : W → Prop) (X : W → B → Bool)
     (target : (W → Option (Computation Op)) → W → Bits width)
@@ -132,7 +132,7 @@ theorem family_bound {W B : Type} {width : Nat}
 /-- Supply period_sound for each feasible prover and input. Usefulness
     and privacy must hold for the same honest implementation. -/
 theorem secure_at_period {Workload Auditor View : Type} {Dist : Type → Type}
-    (a : Rounds.Graph I 0) (p v : Party)
+    (a : Rounds.Protocol I 0) (p v : Party)
     (e : Experiment I Op n) (faithful : e.Faithful eval a p v)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (target prohibited : Computation Op → Prop) (efficientTest : (Computation Op → Bool) → Prop)

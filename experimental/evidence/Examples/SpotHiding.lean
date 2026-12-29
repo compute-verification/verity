@@ -282,7 +282,7 @@ def check : List Message → Bool
 
 /-- The base argument's message reads the two samples. The verdict reads
     the statement's four messages and that message. -/
-def graph : Graph Ask 0 :=
+def graph : Protocol Ask 0 :=
   .step ⟨"prover", .ask .secret, fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2]⟩ #v[] <|
   .step (Action.challenge "verifier" (.first, 0)) #v[0] <|
   .step (Action.reply "prover" .secret fun x _ => some [mask (!x.1) x.2.2]) #v[1] <|

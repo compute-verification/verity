@@ -59,11 +59,11 @@ end Matmul
 -- Transparent outer argument for testing. Send each witness field
 -- through a prover turn and have the verifier run Core's actual check.
 -- This deliberately reveals the entire witness.
-private def reveal {I : Inputs} : Graph.Outer I := fun s w check =>
-  let send : Graph I (s+1) :=
+private def reveal {I : Inputs} : Protocol.Outer I := fun s w check =>
+  let send : Protocol I (s+1) :=
     .atom (.action (.ofFn "prover" .none fun _ xs => some (xs (Fin.last s))))
   let fields := (send.map w).rewire fun (i,j) => Fin.addCases Sum.inl (fun _ => Sum.inr i) j
-  let verify : Graph I (s+w) := .atom (.action (.test "verifier" fun xs => check (xs.take s) (xs.drop s)))
+  let verify : Protocol I (s+w) := .atom (.action (.test "verifier" fun xs => check (xs.take s) (xs.drop s)))
   (verify.rewire (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,())))).comp fields.withInput
 
 -- The identity commitment is a test fixture. The verifier sees the

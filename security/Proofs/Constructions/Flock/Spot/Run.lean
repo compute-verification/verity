@@ -109,7 +109,7 @@ theorem prefix_of_at {L : Log} {m : Nat} {e : Delivery} (at_ : L[m]? = some e) :
 
 /-- Entry `k` of a run's log is the entry of the graph's turn `k`, from the log before it. -/
 theorem entry_at {a : Answers I} (prover : a.prover = p) (other : v ≠ p) {n : Nat} (N : Normalized I p v n)
-    {g : Graph I n} (prepared : N.graph = .ok g) (x : Fin n → Option Message) {k : Nat} {e : Delivery} {kind : Kind I v}
+    {g : Protocol I n} (prepared : N.graph = .ok g) (x : Fin n → Option Message) {k : Nat} {e : Delivery} {kind : Kind I v}
     (at_ : ((play a g x).run []).2[k]? = some e) (is_ : (kinds N.source)[k]? = some kind) :
     Entry a p (((play a g x).run []).2.take k) e kind := by
   obtain ⟨seg, turns, run⟩ := graph_turns a prover other N prepared x
@@ -122,7 +122,7 @@ theorem entry_at {a : Answers I} (prover : a.prover = p) (other : v ≠ p) {n : 
 
 /-- **One prover on two tapes gives the same reply while the coins agree.** If entry `m` of the first run's log is a
 reached prover turn and `input`, `input'` agree on every earlier challenge, `τ` replies `y` there on `input'`. -/
-theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I p v n) {g : Graph I n}
+theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I p v n) {g : Protocol I n}
     (prepared : N.graph = .ok g) (input input' : Nat → Provider I Id) (x : Fin n → Option Message)
     {m i : Nat} {xs : List Message} {y : Option Message} (is_ : (kinds N.source)[m]? = some none)
     (at_ : (((play (τ.answers p input g x) g x).run []).2)[m]? = some (.turn i p (some xs) y))
@@ -175,7 +175,7 @@ theorem sized_some' {c : Option Message} {w : Nat} {z : Message} (h : c.bind (Mo
   · cases sz
 
 /-- **ONE accepted run of a compiled graph, turn by turn.** -/
-theorem read_run {src : Interaction Ask "prover" "verifier" (Fin 1) Unit} {g : Graph Ask 1}
+theorem read_run {src : Interaction Ask "prover" "verifier" (Fin 1) Unit} {g : Protocol Ask 1}
     (prepared : (normalize src).graph = .ok g) (τ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
     (yes : ((play (τ.answers "prover" input g fun _ => some d) g fun _ => some d).run []).1 () = some [true]) :
     ∃ xs : List Message,

@@ -315,7 +315,7 @@ theorem graphOf_strategy (turns : List Turn) (check : List Rounds.Message → Bo
 
 /-- The graph of two stages around Flock's turns, each wire named once. -/
 def twoStage (a0 : Action Ask 0) (a1 a2 a3 : Action Ask 1) (turns : List Turn) (check : List Rounds.Message → Bool) :
-    Graph Ask 0 :=
+    Protocol Ask 0 :=
   let w : Fin 0 → Fin 0 := fun j => j
   readWired [] (fun _ h => nomatch h) a0 w <|
   readWired [0] (fun _ h => by simp at h; omega) a1 (wired w) <|

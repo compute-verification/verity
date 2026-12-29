@@ -31,8 +31,8 @@ def onStatement {S : Type} (select : Message → Option S)
 
 variable {I : Inputs} {X : Type} {n : Nat}
 
-/-- A round before wiring. The local computation cannot inspect the
-    addresses chosen by its parent. -/
+/-- An operation run by one party. The party receives its arguments,
+    can request a private input, and returns a message or aborts. -/
 structure Action (I : Inputs) (n : Nat) where
   party : Party
   {α : Type}
@@ -43,9 +43,9 @@ structure Action (I : Inputs) (n : Nat) where
     so consumers can read one result without receiving the rest. -/
 abbrev WireFn (n : Nat) (k : Type) := (Fin n → Message) → Thunk (k → Message)
 
-/-- In a protocol graph the inputs are numbered locally. There is one result,
-    which the parent can use without naming any of the child's rounds. -/
-abbrev Graph (I : Inputs) (n : Nat) := Dataflow (Instruction (Action I) WireFn) (Fin n) Unit
+/-- A Dataflow program with `n` message inputs and one result.
+    `I` specifies the private inputs each party can request. -/
+abbrev Protocol (I : Inputs) (n : Nat) := Dataflow (Instruction (Action I) WireFn) (Fin n) Unit
 
 def Action.ofFn (p : Party) (input : PrivateInput I p X)
     (f : X → (Fin n → Message) → Option Message) : Action I n :=
@@ -115,7 +115,7 @@ namespace Interaction
 variable {R : Type} {k : Nat}
 
 /-- Run a conversation and check its result in the original wire format. -/
-def live (g : Interaction I p v (Fin n) (Fin k) R) (check : List Message → Bool) : Graph I n :=
+def live (g : Interaction I p v (Fin n) (Fin k) R) (check : List Message → Bool) : Protocol I n :=
   Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Move.native)
 
 /-- The same check on the same wires, for replay with a fixed layout. -/

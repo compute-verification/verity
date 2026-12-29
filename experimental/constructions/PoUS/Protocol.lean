@@ -112,12 +112,12 @@ def turns (S : Scheme Nat) (p a v : Party) : List (∀ n, Action Ask n) :=
     (List.replicate S.probes [addressTurn S a,proverTurn S p,testTurn S a]).flatten
 
 /-- **The protocol as a graph**: setup, the probes one after another, the verdict. -/
-def graph (S : Scheme Nat) (p a v : Party) : Graph Ask 1 :=
+def graph (S : Scheme Nat) (p a v : Party) : Protocol Ask 1 :=
   chain 0 (turns S p a v ++ [fun _ => .test v fun xs => allTimely S (xs.map (dec S.width))])
 
 /-- Core's own graph of the probes (`Rounds.pous`) at this library's messages. It holds no setup: the
     memory's digests are its input, and each reply reads its address alone. -/
-def coreProbes (S : Scheme Nat) (p a v : Party) : Graph Ask 1 :=
+def coreProbes (S : Scheme Nat) (p a v : Party) : Protocol Ask 1 :=
   Rounds.pous p a v S.probes (.store p) (fun _ => (.address a,S.width)) (fun _ => .clock a)
     (fun st m => match dec S.width m with
       | [i] => st.2[i]?.map fun x => enc S.width [x]

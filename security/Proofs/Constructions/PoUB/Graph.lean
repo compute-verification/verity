@@ -116,7 +116,7 @@ variable {I : Inputs} {X : Type}
 check on the declaration `select` reads. -/
 def p2 (B : Boundary) (select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)) (p a v : Party)
     (witness : I p X) (seed : I a Message × Nat) (sample : I a Message) (measurement : I a Measurement)
-    (receipt : X → Message → Option Message) (opening : X → Message → Message → Option Message) : Graph I 1 :=
+    (receipt : X → Message → Option Message) (opening : X → Message → Message → Option Message) : Protocol I 1 :=
   Rounds.poub p a v witness seed sample measurement receipt (fun y _ _ => some y) opening
     (fun z => onStatement select (B.accepts z))
 

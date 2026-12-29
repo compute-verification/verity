@@ -252,7 +252,7 @@ def test (S : Scheme) (passes : List (List Event)) (xs : List Message) : Bool :=
   acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}
 
 /-- Every pass in order followed by the verifier's test. -/
-def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
+def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Protocol Ask 1 :=
   Interaction.live (messages S passes p v) (test S passes)
 
 end Constructions.ForcedReads

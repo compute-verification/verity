@@ -85,7 +85,7 @@ private theorem normalized_relation (a : Normalized I p v n) (c : Commit) (s w :
 /-- The outer proof checks exactly the same relation on all public statements
     and openings, including malformed ones. -/
 theorem compare_graph {a : Normalized I p v n} {coins : Nat → I p Message}
-    {b : Graph.Concealed I p v n} (built : a.conceal coins commit = .ok b) :
+    {b : Protocol.Concealed I p v n} (built : a.conceal coins commit = .ok b) :
     b.check = relation v a.protocol n commit := by
   simp only [Normalized.conceal,Bind.bind,Except.bind,pure,Except.pure,bne_iff_ne] at built
   split at built <;> try contradiction
@@ -95,7 +95,7 @@ theorem compare_graph {a : Normalized I p v n} {coins : Nat → I p Message}
   funext s w
   simp only [normalized_relation,open_graph a apart]
 
-theorem check_conceal {g : Protocol I} {schedule : List (I v Message × Nat)}
+theorem check_conceal {g : RoundList I} {schedule : List (I v Message × Nat)}
     {issued : VerifierRounds g v schedule} {coins : Nat → I p Message} {a : Concealed I p v n}
     (built : conceal p v g issued coins commit n = .ok a) :
     a.check = relation v g n commit := by

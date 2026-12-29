@@ -107,7 +107,7 @@ def answer (ms : List Message) : Option Message := do
   some (enc 32 (1 :: (d.windows.flatMap fun reg => [scheme.id reg, 1, 9]) ++
     d.audits.flatMap fun reg => [scheme.id reg, 1, 0]))
 
-def protocol : Graph Ask 0 :=
+def protocol : Protocol Ask 0 :=
   graph reader params "attester" "prover" "verifier" Ask.seen observe Ask.work (fun _ => declare) (Ask.coin, 8)
     fun _ => answer
 

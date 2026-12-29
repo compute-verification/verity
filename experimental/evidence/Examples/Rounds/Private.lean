@@ -41,7 +41,7 @@ inductive Input : Inputs where
 private def receipt (i : Nat) : Round Input :=
   ⟨"ideal", [i], .none, fun _ _ => some [], false⟩
 
-def protocol : Protocol Input :=
+def protocol : RoundList Input :=
   [⟨"P", [], .ask .declaration, fun x _ => some x, false⟩,
    receipt 0,
    challenge "V" [1] (.first,2),

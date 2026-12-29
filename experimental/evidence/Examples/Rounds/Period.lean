@@ -19,7 +19,7 @@ def checkRead (i : Fin 2) (elapsed : Nat) (rows : Store.Data) (xs : List Message
     let clock : Store.Clocks := ⟨fun _ => elapsed,0,0,0⟩
     return Store.checkRead (Store.audit rows) clock i (← unpack 3 q) (← unpack 8 r) : Option Bool).getD false
 
-def space : Graph Input 1 :=
+def space : Protocol Input 1 :=
   pous "P" "A" "V" 2 .witness (fun i => (.address i,3)) .read
     (fun x q => do return List.ofFn (x (Store.address (← unpack 3 q))))
     (fun i elapsed => onStatement readStore (checkRead i elapsed))
@@ -32,7 +32,7 @@ def checkPass (times : Nat × Nat × Nat) (rows : Store.Data) (xs : List Message
     return Store.checkPass (Store.audit rows) clock (← unpack 8 s) (← unpack 146 r)
       (← unpack 1 q) (← unpack 32 o) : Option Bool).getD false
 
-def bandwidth : Graph Input 1 :=
+def bandwidth : Protocol Input 1 :=
   poub "P" "A" "V" .witness (.seed,8) .position .pass
     (fun x s => do return List.ofFn (Store.receipts x (← unpack 8 s)).get)
     (fun q _ _ => some (List.ofFn q))
@@ -43,24 +43,24 @@ def bandwidth : Graph Input 1 :=
 
 /-- The attester supplies one public table before either challenge.
     Both checks use that table. Only the verifier compares it with the declaration. -/
-def memory : Except String (Graph Input 1) :=
+def memory : Except String (Protocol Input 1) :=
   memoryAccounting "A" "V" .stored store space bandwidth
     (onStatement readCommitments fun d xs => xs == [storeRoots d])
 
 def checkTraffic (d : Commitments) (msg : Message) :=
   (unpack (Link.slots.length * 13 + 1) msg).any (Link.check (k := 12) d)
 
-def traffic : Graph Input 1 :=
+def traffic : Protocol Input 1 :=
   network "N" "V" .traffic (fun obs => List.ofFn (Link.report obs).get) readCommitments
     checkTraffic
 
 -- These labels let the example's proofs locate each child under reordering.
 -- Only the protocols participate in execution.
-def audits : Except String (List (String × Graph Input 1)) := do
+def audits : Except String (List (String × Protocol Input 1)) := do
   return [("registration",registration), ("compute",← compute), ("memory",← memory), ("network",traffic)]
 
 def combinedGraph (argument := proofGraph) (publish := roots) := do
-  period (I := Input) "V" (Graph.source "P" .witness publish) permitted argument ((← audits).map Prod.snd)
+  period (I := Input) "V" (Protocol.source "P" .witness publish) permitted argument ((← audits).map Prod.snd)
 
 def combined (argument := proofGraph) (publish := roots) :=
   (combinedGraph argument publish).bind lower
@@ -81,7 +81,7 @@ example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.s
   have same := congrArg (fun rs => rs.head?.map asksRegistration) ok.2.1
   exact (by decide : some true ≠ some false) same
 
-def wrapped : Except String (Graph Input 1) := do
+def wrapped : Except String (Protocol Input 1) := do
   let check := fun xs => [onStatement readCommitments checkFrames (List.ofFn xs)]
   let inner := Verity.Dataflow.comp (.atom (.action (.compute check))) proofBody
   let hidden ← (normalize inner).conceal .blind (fun i m _ => (i == 0) :: m)

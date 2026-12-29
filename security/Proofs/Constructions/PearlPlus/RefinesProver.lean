@@ -155,7 +155,7 @@ theorem checks_wired (width t saltBits sampleBits : ℕ) (roots : List ℕ) (coi
 
 /-- **The deployed graph**: Core's `Rounds.pouw`, the challenges `saltBits` and `sampleBits` wide, its test the deployed
 check on the deployed boundary (`pearl Boundary.bytes`). The prover's two messages are any prover's. -/
-def deployedGraph (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) : Graph Ask 1 :=
+def deployedGraph (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) : Protocol Ask 1 :=
   pearl Boundary.bytes P select "prover" "verifier" (Ask.work "prover") (Ask.salt "verifier", saltBits)
     (Ask.sample "verifier", sampleBits) (fun _ _ => none) (fun _ _ _ => none)
 

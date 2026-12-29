@@ -37,15 +37,15 @@ noncomputable def honestReplyZkR (H : Hash.Msg → Hash.Msg) (s : Setting) (t : 
   if StopsAt s t (answers xs) p then .ok none else honestReplyZk H s t w ρ p a xs
 
 /-- Two reply functions whose steps agree on every history the second's run reaches give one fold. -/
-theorem fold_congr (P Q : Rounds.Reply Ask) : ∀ (g : Rounds.Protocol Ask) (h : History),
-    (∀ k (hk : k < g.length) (h' : History), (g.take k).foldlM (Rounds.Protocol.step Q) h = .ok h' →
-      Rounds.Protocol.step P h' g[k] = Rounds.Protocol.step Q h' g[k]) →
-    g.foldlM (Rounds.Protocol.step P) h = g.foldlM (Rounds.Protocol.step Q) h
+theorem fold_congr (P Q : Rounds.Reply Ask) : ∀ (g : Rounds.RoundList Ask) (h : History),
+    (∀ k (hk : k < g.length) (h' : History), (g.take k).foldlM (Rounds.RoundList.step Q) h = .ok h' →
+      Rounds.RoundList.step P h' g[k] = Rounds.RoundList.step Q h' g[k]) →
+    g.foldlM (Rounds.RoundList.step P) h = g.foldlM (Rounds.RoundList.step Q) h
   | [], _, _ => rfl
   | r :: g, h, hyp => by
-    have h0 : Rounds.Protocol.step P h r = Rounds.Protocol.step Q h r := hyp 0 (by simp) h rfl
+    have h0 : Rounds.RoundList.step P h r = Rounds.RoundList.step Q h r := hyp 0 (by simp) h rfl
     rw [List.foldlM_cons, List.foldlM_cons, h0]
-    cases hq : Rounds.Protocol.step Q h r with
+    cases hq : Rounds.RoundList.step Q h r with
     | error e => rfl
     | ok h1 =>
       refine fold_congr P Q g h1 fun k hk h' hf => ?_
@@ -64,7 +64,7 @@ turn at its position, the history has that many entries, and every answer before
 theorem reached_reply (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {P : Rounds.Reply Ask}
     (hP : ∀ i r xs, ∃ o, P i r xs = .ok o) {first : Message} {ω : Live s} {k : ℕ}
     (hk : k < (protocolWith Verity.Flock.Masked.ops s).length) {h' : History}
-    (hf : ((protocolWith Verity.Flock.Masked.ops s).take k).foldlM (Rounds.Protocol.step (live s P first ω)) #[] =
+    (hf : ((protocolWith Verity.Flock.Masked.ops s).take k).foldlM (Rounds.RoundList.step (live s P first ω)) #[] =
       .ok h')
     {xs : List Message}
     (hd : (protocolWith Verity.Flock.Masked.ops s)[k].dependencies.mapM (fun i => h'[i]?.join) = some xs)
@@ -105,9 +105,9 @@ theorem reached_reply (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spe
     · exact respond_ok first ω r xs
     · exact hP i r xs
   obtain ⟨m, hm⟩ := fold_ok hr G #[]
-  have hran : Rounds.Protocol.interact (argument s.schedule.turns fun ms => (Verity.Flock.Masked.decision s ms).isOk)
+  have hran : Rounds.RoundList.interact (argument s.schedule.turns fun ms => (Verity.Flock.Masked.decision s ms).isOk)
       (live s P first ω) = .ok m := by
-    unfold Rounds.Protocol.interact
+    unfold Rounds.RoundList.interact
     simp only [argument_valid, ↓reduceIte]
     exact hm
   have hpre : ∀ i, i < k → m[i]? = h'[i]? := by
@@ -162,7 +162,7 @@ at Core's answers. -/
 theorem stopsAt_reached (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {P : Rounds.Reply Ask}
     (hP : ∀ i r xs, ∃ o, P i r xs = .ok o) {first : Message} {ω : Live s} {k : ℕ}
     (hk : k < (protocolWith Verity.Flock.Masked.ops s).length) {h' : History}
-    (hf : ((protocolWith Verity.Flock.Masked.ops s).take k).foldlM (Rounds.Protocol.step (live s P first ω)) #[] =
+    (hf : ((protocolWith Verity.Flock.Masked.ops s).take k).foldlM (Rounds.RoundList.step (live s P first ω)) #[] =
       .ok h')
     {xs : List Message}
     (hd : (protocolWith Verity.Flock.Masked.ops s)[k].dependencies.mapM (fun i => h'[i]?.join) = some xs)
@@ -180,9 +180,9 @@ theorem runAt_honestReplyZkR (hp : s.schedule.points = 2) (hw : s.schedule.mPts 
   have hP : ∀ i r xs, ∃ o, honestReplyZk H s t w ρ i r xs = .ok o := fun _ _ _ => ⟨_, rfl⟩
   have e := fold_congr (live s (honestReplyZkR H s t w ρ) first ω) (live s (honestReplyZk H s t w ρ) first ω)
     (protocolWith Verity.Flock.Masked.ops s) #[] fun k hk h' hf => ?_
-  · unfold runAtWith Rounds.Protocol.interact
+  · unfold runAtWith Rounds.RoundList.interact
     rw [e]
-  unfold Rounds.Protocol.step Rounds.Round.dispatch
+  unfold Rounds.RoundList.step Rounds.Round.dispatch
   cases hd : (protocolWith Verity.Flock.Masked.ops s)[k].dependencies.mapM (fun i => h'[i]?.join) with
   | none => rfl
   | some xs =>

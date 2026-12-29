@@ -29,7 +29,7 @@ open Classical in
 block's entry (`laid`), left: `Requests`, `Total` and `knows`; error: 7 of 8 per trial, `lost`, `twofold`, `β`. -/
 theorem spot_flock_pair [Fintype Q] (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (three : ss.length = 3) (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
-    (check : List Message → Bool) (n : ℕ) {g : Graph Ask 1}
+    (check : List Message → Bool) (n : ℕ) {g : Protocol Ask 1}
     (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
     (τ : Strategy) (d : Message) (msg : Bool → Message)
     (S : Statements F Constructions.Spot.Tree.blocks commit eval Bool)

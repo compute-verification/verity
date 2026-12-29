@@ -52,7 +52,7 @@ def policy (B : Boundary) (alpha gamma : Json) (d : Message) : Bool :=
 variable {I : Inputs}
 
 /-- **The policy check as Core's graph.** -/
-def declaredPolicy (B : Boundary) (alpha gamma : Json) (v : Party) : Graph I 1 := policyCheck v (policy B alpha gamma)
+def declaredPolicy (B : Boundary) (alpha gamma : Json) (v : Party) : Protocol I 1 := policyCheck v (policy B alpha gamma)
 
 /-! ## An accepted run -/
 

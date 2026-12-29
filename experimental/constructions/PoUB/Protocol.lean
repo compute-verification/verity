@@ -168,7 +168,7 @@ def moves (S : Scheme) (p a : Party) (ks : List Kind) : List (∀ n, Action Ask 
   ks.map (Kind.action S p a)
 
 /-- **The protocol as a graph**: every message in order, then the verifier's verdict. -/
-def graph (S : Scheme) (D : Params) (p a v : Party) : Graph Ask 1 :=
+def graph (S : Scheme) (D : Params) (p a v : Party) : Protocol Ask 1 :=
   chain 0 (moves S p a (kinds D.windows) ++ [fun _ => .test v fun xs => accepts S D (decs (widthAt S) xs.tail)])
 
 end Constructions.PoUB

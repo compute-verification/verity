@@ -34,10 +34,10 @@ private def graph : Interaction Input "P" "V" (Fin 0) Unit :=
 
 private def mask : Commit := fun _ m r => List.zipWith Bool.xor m r
 
-private def a : Graph.Concealed Input "P" "V" 0 :=
+private def a : Protocol.Concealed Input "P" "V" 0 :=
   ((normalize graph).conceal .mask mask).toOption.get (by rfl)
 
-private def outer : Graph.Outer Input := fun s w check =>
+private def outer : Protocol.Outer Input := fun s w check =>
   .letOp (.action (n := s+w) ⟨"P",.none,fun _ xs => some [check (xs.take s) (xs.drop s)]⟩)
     (Fin.addCases Sum.inl Sum.inr) <|
   .letOp (.action (n := s+1) (.test "V" fun xs => xs.getLast? == some [true]))
@@ -329,7 +329,7 @@ theorem same_batch (x : Bool) (cs : Nat → Option Message) :
     by_cases ok : m.length = 1 <;> cases x <;>
       simp [Slots.stopAt,Slots.answer,Slots.skips,Normalized.Slot.challenge?,source,ok,Move.sized]
 
-private def hiddenBatch : Graph.Concealed Input "P" "V" 0 :=
+private def hiddenBatch : Protocol.Concealed Input "P" "V" 0 :=
   ((normalize batch).conceal .mask mask).toOption.get (by rfl)
 
 /-- Even without total replies, both secrets have the same actual prefix
@@ -569,7 +569,7 @@ private def inner : Interaction Input "P" "V" (Fin 0) Unit :=
 
 private def hidden := ((normalize inner).conceal .mask mask).toOption.get (by rfl)
 
-private def silent : Graph.Outer Input := fun s _ _ =>
+private def silent : Protocol.Outer Input := fun s _ _ =>
   .letOp (.action (n := s) ⟨"P",.none,fun _ _ => none⟩) Sum.inl <|
   .letOp (.action (n := s+1) (.test "V" fun _ => false))
     (Fin.addCases (Sum.inl ∘ Sum.inl) (fun _ => .inr ())) (.ret Sum.inr)

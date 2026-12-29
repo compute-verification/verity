@@ -77,8 +77,8 @@ private def proof : Argument (Fin 1) Unit :=
 private def graph : Argument (Fin 0) Unit :=
   .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] proof
 
-private def withReport (arg : Graph Input 1) : Except String (Graph Input 0) :=
-  period "V" (Graph.source "P" .start id) (· == [true]) arg
+private def withReport (arg : Protocol Input 1) : Except String (Protocol Input 0) :=
+  period "V" (Protocol.source "P" .start id) (· == [true]) arg
     [network "A" "V" .report id some (· == ·)]
 
 private def fixed := normalize graph
@@ -163,7 +163,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
       (build expected 2 1 (fun _ => argument 0)).toOption.isSome then
     throw "accepted a schedule too short for a possible sample"
   let .ok scheduled := (normalize proof).graph | throw "weighted proof"
-  let .ok fixed := period (I := Input) "V" (Graph.source "P" .start id) (· == [true]) scheduled [work]
+  let .ok fixed := period (I := Input) "V" (Protocol.source "P" .start id) (· == [true]) scheduled [work]
     | throw "weighted period"
   let mut accepted := 0
   for a in [false,true] do
@@ -212,7 +212,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
     (SPOT.batch 2 [[true],[false,true]]).isNone && (SPOT.batch 0 [[]]).isNone
 
 -- An outer verifier must not read an opening, even via a local expression.
-private def readOpening (indirect : Bool) : Graph.Outer Input := fun s w _ =>
+private def readOpening (indirect : Bool) : Protocol.Outer Input := fun s w _ =>
   if indirect then
     .letOp (.compute (n := w) (K := Fin w) (fun xs => .pure xs)) Sum.inr <|
       .letOp (.action (n := s+w) (.test "V" fun _ => true))
@@ -223,7 +223,7 @@ private def readOpening (indirect : Bool) : Graph.Outer Input := fun s w _ =>
 private def openings : Except String Unit := do
   let .ok a := fixed.conceal .blind (fun i m coins => (i == 0) :: (m ++ coins))
     | throw "concealing fixed argument"
-  let detached : Graph.Outer Input := fun _ _ _ =>
+  let detached : Protocol.Outer Input := fun _ _ _ =>
     .letOp (.action (n := 0) (.test "V" fun _ => true)) Fin.elim0 (.ret Sum.inr)
   for bad in [readOpening false, readOpening true, detached] do
     if (a.recurse bad).toOption.isSome then throw "unscoped outer verifier"
@@ -293,7 +293,7 @@ def exercise : IO Unit := do
     let actual ← IO.ofExcept ((interactFixed graph Fin.elim0 reply).run ([],[]))
     let expected ← IO.ofExcept ((wire.interact reply).run ([],[]))
     unless actual == expected do throw (IO.userError "overridden reply changed")
-  let forged : Protocol Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
+  let forged : RoundList Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
   unless ((forged.results (provider 1 none false)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
     throw (IO.userError "forged padding")
   IO.println "SPOT map and scan passed 20 cases inside live and fixed periods plus a forged inactive reply"

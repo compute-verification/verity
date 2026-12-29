@@ -258,7 +258,7 @@ def messages (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) :
     Interaction Ask p v (Fin 1) (Fin 5) PoUWReply :=
   pouwMessages p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Witness.form S) (Witness.openings S)
 
-def graph (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) : Graph Ask 1 :=
+def graph (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) : Protocol Ask 1 :=
   Interaction.live (messages S p v saltBits sampleBits) (test S)
 
 end Constructions.PearlPlus

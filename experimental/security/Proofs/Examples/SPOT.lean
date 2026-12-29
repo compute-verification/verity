@@ -381,8 +381,8 @@ theorem exact_bound : accepted testArg = 3 := by
 /-- When the period supplies the same declaration and the four possible
     challenge pairs after each prefix, other checks can only reduce the
     number of positive verdicts. The alignment premise is explicit. -/
-theorem period_upper {g : Graph Input 0} {decl : Graph Input 0} {policy : Message → Bool}
-    {child : Graph Input 1} {accounts : List (Graph Input 1)} {n : Nat}
+theorem period_upper {g : Protocol Input 0} {decl : Protocol Input 0} {policy : Message → Bool}
+    {child : Protocol Input 1} {accounts : List (Protocol Input 1)} {n : Nat}
     (ready : (normalize (proof testArg)).graph = .ok child)
     (built : (period "V" decl policy child accounts)= .ok g)
     {H : Type} (prefixes : List H) (prover : Program Op n)

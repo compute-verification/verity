@@ -24,7 +24,7 @@ def reply (p : Party) (request : I p X) (fromId : Nat)
     Results preserve order and aliases, even when a child returns one of
     its inputs. Choices and local bindings are outside this model. -/
 def scheduleFlat {X Y : Type} (p : Dataflow (Instruction Op W) X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
-    (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
+    (next : Nat) (inputs : X → Fin next) : Option (RoundList I × (Y → Nat)) :=
   match p with
   | .ret refs => some ([], Fin.val ∘ inputs ∘ refs)
   | .letOp (.action op) args rest => do
@@ -34,39 +34,39 @@ def scheduleFlat {X Y : Type} (p : Dataflow (Instruction Op W) X Y) (wire : ∀ 
   | .letOp (.compute _) _ _ | .cond .. | .loop .. => none
 
 def schedule (p : Dataflow (Instruction Op W) X Y) (action : ∀ {k}, Op k → Action I k)
-    (next : Nat) (inputs : X → Fin next) : Option (Protocol I × (Y → Nat)) :=
+    (next : Nat) (inputs : X → Fin next) : Option (RoundList I × (Y → Nat)) :=
   scheduleFlat p.unrollLoops (fun op => (action op).wire) next inputs
 
 /-- The three rounds before any base proofs in a fixed schedule.
     The declaration already occupies position zero. -/
 def spotPrefix (p v : Party) (witness : I p X) (first second : I v Message × Nat)
-    (commit : X → Message → Option Message) : Protocol I :=
+    (commit : X → Message → Option Message) : RoundList I :=
   let stages := spotStages (Op := fun n => (Fin n → Nat) → Round I)
     (fun ids => challenge v (List.ofFn ids) first)
     (fun ids => reply p witness (ids 1) commit)
     (fun ids => challenge v (List.ofFn ids) second)
   (scheduleFlat stages (fun op => op) 1 id).get (by rfl) |>.1
 
-namespace Protocol
+namespace RoundList
 
-def unmark (g : Protocol I) : Protocol I :=
+def unmark (g : RoundList I) : RoundList I :=
   g.map fun r => {r with output := false}
 
 /-- Insert n earlier rounds, keeping the shared parent inputs in place. -/
-def under (g : Protocol I) (n : Nat) (shared := 0) : Protocol I :=
+def under (g : RoundList I) (n : Nat) (shared := 0) : RoundList I :=
   g.map (·.reindex (fun i => if i < shared then i else i + n))
 
 /-- Run two protocols in order. Both retain their outputs. Only the
     shared parent inputs are available to both through dependencies. -/
-def followedBy (a b : Protocol I) (shared := 0) : Except String (Protocol I) := do
+def followedBy (a b : RoundList I) (shared := 0) : Except String (RoundList I) := do
   unless a.valid shared && b.valid shared do throw "invalid period"
   return a ++ b.under a.length shared
 
-end Protocol
+end RoundList
 
 /-- Number a graph for fixed-transcript proofs. A parent input
     cannot serve as a new verdict. -/
-def lower (g : Graph I n) : Except String (Protocol I) := do
+def lower (g : Protocol I n) : Except String (RoundList I) := do
   let some (rounds, out) := schedule g (fun op => op) n id
     | throw "unresolved branch"
   let i := out ()
@@ -74,7 +74,7 @@ def lower (g : Graph I n) : Except String (Protocol I) := do
   return rounds.zipIdx.map fun (r,j) => {r with output := n+j == i}
 
 -- The only place a previously scheduled proof supplies numeric addresses.
-def readRounds {k : Nat} (out : Nat) : Protocol I → Option (Graph I k)
+def readRounds {k : Nat} (out : Nat) : RoundList I → Option (Protocol I k)
   | [] => if h : out < k then some (.ret fun _ => ⟨out,h⟩) else none
   | r :: rs => do
     let some args := r.dependencies.mapM (fun i =>
@@ -83,7 +83,7 @@ def readRounds {k : Nat} (out : Nat) : Protocol I → Option (Graph I k)
       (← readRounds (k := k+1) out rs)
 
 /-- Import a scheduled argument, including the output of recursion. -/
-def Graph.ofRounds (inputs : Nat) (g : Protocol I) : Except String (Graph I inputs) := do
+def Protocol.ofRounds (inputs : Nat) (g : RoundList I) : Except String (Protocol I inputs) := do
   let [i] := g.outputs | throw "expected one result"
   let some body := readRounds (k := inputs) (inputs+i) g | throw "invalid dependency"
   return body

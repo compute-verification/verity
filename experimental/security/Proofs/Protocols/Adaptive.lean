@@ -59,7 +59,7 @@ end Schedule
 open Schedule
 variable {I : Inputs} {p v : Party} {n : Nat}
     {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
-    {commit : Commit} {a : Graph.Concealed I p v n}
+    {commit : Commit} {a : Protocol.Concealed I p v n}
 
 /-- A canonical opening of the delivered statement plus perfect source
     completeness suffices. The verifier may choose every challenge. -/
@@ -107,7 +107,7 @@ theorem resume_close {A T : Type} {ts : List T} {tests : (View → Bool) → Pro
     obligations concern individual runs, with no prefix-distribution
     hypothesis. ZK is needed only for well-formed, true statements and
     must preserve the auditor's prior state. -/
-theorem private_adaptive {A X T : Type} {outer : Graph.Outer I} {g : Graph I n}
+theorem private_adaptive {A X T : Type} {outer : Protocol.Outer I} {g : Protocol I n}
     (concealed : (normalize source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)

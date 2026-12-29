@@ -9,8 +9,8 @@ public import security.Proofs.Protocols.Slots
 set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity
-variable {I : Inputs} {p v : Party} {n : Nat} {a : Graph.Concealed I p v n}
-    {outer : Graph.Outer I} {g : Graph I n} {inputs : Fin n → Message}
+variable {I : Inputs} {p v : Party} {n : Nat} {a : Protocol.Concealed I p v n}
+    {outer : Protocol.Outer I} {g : Protocol I n} {inputs : Fin n → Message}
 
 /-- No validity or soundness assumption. Scope forces a missing statement
     to block the final verdict. On complete statements only the continuations
@@ -26,7 +26,7 @@ theorem perfect_iff {W : Type} (built : a.recurse outer = .ok g)
       (run v proof (verifier w) (supply w) (boundary w)).1 () = some [true]) := by
   intro boundary proof
   have pipe : g = proof.comp a.body := by
-    simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
+    simp only [Protocol.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
   simp only [pipe,run_comp]

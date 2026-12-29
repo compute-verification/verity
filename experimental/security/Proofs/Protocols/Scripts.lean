@@ -181,7 +181,7 @@ theorem scripts_iff (v : Party) (g : Dataflow (Instruction (Action I) WireFn) (F
       simp only [law,List.mem_map,fiber,bad,and_false,exists_false,not_false_eq_true]
   rw [count,count,(scripts cs x hx y hy).count_eq z]
 
-private theorem product (v : Party) (g : Graph I n) (audit : Auditor)
+private theorem product (v : Party) (g : Protocol I n) (audit : Auditor)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (supply : R → T → Supply I) :
     views v g audit inputs rs ts supply =
       (rs.flatMap fun r => ts.map fun t => (r,t)).map fun rt =>
@@ -191,7 +191,7 @@ private theorem product (v : Party) (g : Graph I n) (audit : Auditor)
 /-- Exact privacy on the actual graph, including both phases, for arbitrary
     adaptive auditors. The script test involves only nonadaptive runs.
     Sampling the common law must still be efficient for each auditor. -/
-theorem private_views_iff (v : Party) (g : Graph I n) (inputs : Fin n → Message)
+theorem private_views_iff (v : Party) (g : Protocol I n) (inputs : Fin n → Message)
     (rs : List R) (ts : List T) (supply : X → R → T → Supply I)
     (supported : X → Prop) (efficient : List View → Prop)
     (reference : X) (ok : supported reference) :
@@ -273,8 +273,8 @@ theorem continuation_iff {B : Type} (supported : X → Prop) (rs : List R) (ts :
 /-- Simulate from a rich boundary, but read back only a statistic whose
     equality in law suffices for equality of that boundary. Use the identity
     statistic when the whole boundary is visible. -/
-theorem private_prefix_iff {B : Type} {p : Party} {a : Graph.Concealed I p v n}
-    {outer : Graph.Outer I} {g : Graph I n} (built : a.recurse outer = .ok g)
+theorem private_prefix_iff {B : Type} {p : Party} {a : Protocol.Concealed I p v n}
+    {outer : Protocol.Outer I} {g : Protocol I n} (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (nonempty : ts ≠ [])
     (first : X → R → Supply I) (joint : X → R → T → Supply I)
     (supported : X → Prop) (efficient : List View → Prop)
@@ -307,7 +307,7 @@ theorem private_prefix_iff {B : Type} {p : Party} {a : Graph.Concealed I p v n}
       (fun x r => summary (see (pre cs x r))) (post cs) (read cs) (visible cs) inv),
       extend_invariant supported rs ts (fun x r => see (pre cs x r)) (post cs) (resume cs) (finish cs)⟩
   have pipe : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
-    simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
+    simp only [Protocol.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
   have eq (x : X) (hx : supported x) : real (script cs) x =

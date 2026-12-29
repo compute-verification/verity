@@ -19,7 +19,7 @@ private def supply (a : Audit) (kept : Data) : Provider Input (Except String) :=
 #eval show IO Unit from do
   let d := Verity.Store.data
   -- Hold the declaration fixed while varying only the prover's retained bytes.
-  let declaration : Graph Input 0 :=
+  let declaration : Protocol Input 0 :=
     .step ⟨"V",.none,fun _ _ => some (roots d)⟩ #v[] (.ret fun _ => 0)
   let .ok probes := memory | throw (IO.userError "memory composition")
   let .ok g := lower ((probes.rewire fun _ => .inr ()).comp declaration.withInput)

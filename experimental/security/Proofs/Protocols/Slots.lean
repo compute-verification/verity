@@ -14,7 +14,7 @@ set_option autoImplicit false
 namespace Rounds.Recursion.Slots
 open Normalized Verity.Security.Leakage
 variable {I : Inputs} {p v : Party} {n : Nat} {C X R : Type}
-    {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
+    {ss : Layout I p v} {a : Protocol.Concealed I p v n} {commit : Commit}
     {randomness : List Message} {audit : Auditor} {supply : Supply I} {k : Nat}
     {h : Channel} {xs w : List Message} {real : Schedule.Tape → Prefix a}
 
@@ -333,7 +333,7 @@ theorem ready_conceal {source : Interaction I p v (Fin n) Unit} {key : Nat → I
     replay on Generated transcripts. The latter quantifies over arbitrary
     well-sized challenge strings, including unused ones. -/
 theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Graph.Outer I} {g : Graph I n}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
     (concealed : (normalize source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)

@@ -138,13 +138,13 @@ structure Feeds (supply : Supply I) (key : Nat → I p Message)
   blindAt : ∀ rs j, j < d → ∀ r, rs[j]? = some r →
     first rs (3*(k+j)+1) (key (k+j)) = some r
 
-def witness (a : Graph.Concealed I p v n) (st : Prefix a) :=
+def witness (a : Protocol.Concealed I p v n) (st : Prefix a) :=
   (List.ofFn (st.1 ∘ Sum.inr)).mapM id
 
 /-- Check wiring and failures on the reached histories. A leaf compares
     actual graph outputs. The indexed tape is fixed only up to the current
     reply. Malformed strings still advance, while refusal blocks the suffix. -/
-def Routed (a : Graph.Concealed I p v n) (commit : Commit) (randomness : List Message)
+def Routed (a : Protocol.Concealed I p v n) (commit : Commit) (randomness : List Message)
     (audit : Auditor) (supply : Supply I) :
     Layout I p v → Nat → Channel → List Message → List Message → (Schedule.Tape → Prefix a) → Prop
   | [], _, h, _, w, real =>

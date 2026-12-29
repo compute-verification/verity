@@ -80,7 +80,7 @@ private theorem committed {d : Message}
     obtain ⟨_,⟨eq,_,rfl⟩,rfl⟩ := opened
     exact ⟨z,by rw [← checked (x := x) (expected := expected) valid]; exact eq⟩
 
-private theorem compiled (a : Graph.Concealed Input "P" "V" 0)
+private theorem compiled (a : Protocol.Concealed Input "P" "V" 0)
     (built : (normalize (node width expected)).conceal .mask commit = .ok a) :
     statement a (answers x r) Fin.elim0 =
       (List.mapM id [some (issue x), (r 0).bind fun _ => (r 1).bind fun _ => r 2]) := by
@@ -212,7 +212,7 @@ open Verity.Properties
     The experiment must separately enforce the one-query restriction. -/
 def experiment {n : Nat} (sem : H → ∀ {j}, Op j → Bits j → Bool)
     (P : Program Op n) (z : Program.Input n) (tape : Program.Coins)
-    (width : Nat) (commit : Commit) (outer : H → Graph.Outer Input)
+    (width : Nat) (commit : Commit) (outer : H → Protocol.Outer Input)
     (encode : Fin N → Message) (hash : H → Pair → Fin N) (target : Challenge → Pair)
     (reply : Challenge × H → Nat → Option Message) (w : Challenge × H) :
     Outcome (Option (Computation Op)) :=
@@ -242,7 +242,7 @@ def Present (sem : H → ∀ {j}, Op j → Bits j → Bool)
     decoder is priced separately from the oracle and the supplied bits. -/
 theorem recursed {n : Nat} (sem : H → ∀ {j}, Op j → Bits j → Bool)
     (P : Program Op n) (z : Program.Input n) (tape : Program.Coins)
-    (outer : H → Graph.Outer Input)
+    (outer : H → Protocol.Outer Input)
     {hash : H → Pair → Fin N} {query : Challenge → Option Pair}
     {pos : Bool → Nat} {eligible : Nat → Prop}
     (positive : 0 < N) (fresh : Fresh hs hash)
@@ -323,7 +323,7 @@ theorem binding : Commitment.Binding (fun d m => ∃ b, reveal 0 m b = d) := by
   rintro _ _ _ ⟨_,rfl⟩ ⟨_,rfl⟩
   rfl
 
-def verify : Graph.Outer Input := fun s _ check =>
+def verify : Protocol.Outer Input := fun s _ check =>
   .letOp (.action (n := s) (.test "V" fun xs => check xs [xs[1]?.getD [],[]]))
     Sum.inl (.ret Sum.inr)
 

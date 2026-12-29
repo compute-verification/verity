@@ -185,14 +185,14 @@ private theorem read_true {ids : List (Option Message)} {read : Option Message �
 
 /-- This is a fact about one execution, including its exact declaration
     prefix and the actual subsequence consumed by every child. -/
-def Checked (a : Answers I) (decl : Graph I 0) (parts : List (Graph I 1))
+def Checked (a : Answers I) (decl : Protocol I 0) (parts : List (Protocol I 1))
     (h : Log) (d : Message) (rs : List ChildRun) : Prop :=
   ∃ pre mid last, h = pre ++ mid ++ [last] ∧
     Played a decl Fin.elim0 pre (fun _ => some d) ∧
     Projects a (fun _ => some d) mid parts rs ∧ (rs.flatMap ChildRun.log).Perm mid
 
-theorem accepted {g : Graph I 0} {v : Party} {decl : Graph I 0}
-    {policy : Message → Bool} {proof : Graph I 1} {accounts : List (Graph I 1)}
+theorem accepted {g : Protocol I 0} {v : Party} {decl : Protocol I 0}
+    {policy : Message → Bool} {proof : Protocol I 1} {accounts : List (Protocol I 1)}
     (built : period v decl policy proof accounts = .ok g)
     {a : Answers I} (diff : v ≠ a.prover) {h : Log} {out : Unit → Option Message}
     (ran : Played a g Fin.elim0 h out) (yes : out () = some [true]) :

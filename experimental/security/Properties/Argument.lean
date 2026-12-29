@@ -33,7 +33,7 @@ def Handler.record (reply : Handler I m) {k : Nat} (a : Action I k) (xs : Option
 
 /-- Execute a graph against a handler. The result is the graph's own, with
     the record of the run. -/
-def Graph.interact {n : Nat} (g : Graph I n) (reply : Handler I m) (input : Fin n → Message) :
+def Protocol.interact {n : Nat} (g : Protocol I n) (reply : Handler I m) (input : Fin n → Message) :
     m (Option Message × Record) := do
   let (out,h) ← (interactFlow g (fun a => a) reply.record (fun _ _ => pure ()) (some ∘ input)).run
     (Array.ofFn (some ∘ input))

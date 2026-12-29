@@ -76,8 +76,8 @@ theorem run_comp {X Y Z : Type} (a : Verity.Dataflow (Verity.Instruction (Action
 
 /-- The simulator must handle incomplete statements too. In particular
     a skipped outer action is observable on the verifier's channel. -/
-theorem private_recurse {A X R T : Type} {a : Graph.Concealed I p v n}
-    {outer : Graph.Outer I} {g : Graph I n}
+theorem private_recurse {A X R T : Type} {a : Protocol.Concealed I p v n}
+    {outer : Protocol.Outer I} {g : Protocol I n}
     (built : a.recurse outer = .ok g) (auditor : A → Auditor) (supported : X → Prop)
     (inputs : Fin n → Message) (rs : List R) (ts : List T)
     (first : X → R → Supply I) (supply : X → R → T → Supply I)
@@ -112,7 +112,7 @@ theorem private_recurse {A X R T : Type} {a : Graph.Concealed I p v n}
   have right := Close.continueWith ts (simulate audit) (hidden audit x ok) (closed audit)
   rw [List.flatMap_map] at right
   have eq : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
-    unfold Graph.Concealed.recurse at built
+    unfold Protocol.Concealed.recurse at built
     simp only [Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl

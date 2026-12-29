@@ -5,7 +5,7 @@ public import evidence.Proofs.Reference.Bridge
 
 /-! Flock's interaction numbered, for the proofs. The graph of Rounds is
     scheduled to these rounds, so its execution against any handler is
-    `Protocol.interact` on them (`graph_interact`). No construction or
+    `RoundList.interact` on them (`graph_interact`). No construction or
     statement reads this file. -/
 
 @[expose] public section
@@ -49,7 +49,7 @@ theorem unroll_of_flat (p : Dataflow (Instruction Op W) X Y) (wire : ∀ {k}, Op
       | some r => simp only [Dataflow.unrollLoops]; rw [ih _ (by rw [h]; rfl)]
 
 theorem schedule_of_flat (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Action I k) {next : Nat}
-    (inputs : X → Fin next) {r : Protocol I × (Y → Nat)}
+    (inputs : X → Fin next) {r : RoundList I × (Y → Nat)}
     (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some r) : schedule p action next inputs = some r := by
   unfold schedule
   rw [unroll_of_flat p (fun op => (action op).wire) inputs (by rw [ok]; rfl)]
@@ -138,13 +138,13 @@ def Turn.round (seen : List Nat) (start i : Nat) : Turn → Round Ask
 
 /-- The turns at positions start, start+1, …. The first coins wait for the
     message just before start. -/
-def interactionFrom (seen : List Nat) (start : Nat) (turns : List Turn) : Protocol Ask :=
+def interactionFrom (seen : List Nat) (start : Nat) (turns : List Turn) : RoundList Ask :=
   turns.zipIdx.map fun (t,i) => t.round seen start i
 
-def interaction (turns : List Turn) : Protocol Ask := interactionFrom [] 0 turns
+def interaction (turns : List Turn) : RoundList Ask := interactionFrom [] 0 turns
 
 /-- The turns, then one verdict over all their messages. -/
-def argument (turns : List Turn) (check : List Rounds.Message → Bool) : Protocol Ask :=
+def argument (turns : List Turn) (check : List Rounds.Message → Bool) : RoundList Ask :=
   interaction turns ++ [verdict "verifier" (List.range turns.length) check]
 
 section Laws
@@ -174,7 +174,7 @@ theorem interaction_valid (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ s
     · exact decide_eq_true (by have := List.mem_range'_1.mp own; omega)
 
 theorem argument_valid : (argument turns check).valid = true := by
-  rw [argument, Protocol.valid_append, valid_verdict, interaction, interaction_valid [] 0 (by simp), interaction_length]
+  rw [argument, RoundList.valid_append, valid_verdict, interaction, interaction_valid [] 0 (by simp), interaction_length]
   simp
 
 end Laws
@@ -227,18 +227,18 @@ theorem graph_scheduled (turns : List Turn) (check : List Rounds.Message → Boo
     apply List.map_congr_left
     rintro ⟨t,j⟩ -
     cases t <;> rfl
-  simp only [argument,interaction,interactionFrom,Protocol.unmark,List.map_append,same]
+  simp only [argument,interaction,interactionFrom,RoundList.unmark,List.map_append,same]
   rfl
 
 /-- **Flock's graph at execution.** Against every handler its run is
-    `Protocol.interact` on `argument`: the verdict is the entry after the
+    `RoundList.interact` on `argument`: the verdict is the entry after the
     turns and the record is the history. -/
 theorem graph_interact {m : Type → Type} [Monad m] [LawfulMonad m] [MonadExceptOf String m]
     (turns : List Turn) (check : List Rounds.Message → Bool) (reply : Handler Ask m) :
     (graphOf turns check).interact reply Fin.elim0 =
       (do let h ← (argument turns check).interact (Handler.numbered reply)
           pure (h[turns.length]?.join,h)) :=
-  Graph.interact_closed _ (graph_scheduled turns check) reply
+  Protocol.interact_closed _ (graph_scheduled turns check) reply
 
 /-- A round of the numbered argument is the verifier's, or the prover's
     at a position that reads every earlier message. -/

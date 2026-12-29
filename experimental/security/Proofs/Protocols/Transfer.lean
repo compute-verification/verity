@@ -165,8 +165,8 @@ private theorem restore_raw {ds ws xs : List Message} {i : Nat}
       | .turn .. :: .choice .. :: _ | .turn .. :: .turn .. :: .choice .. :: _ => contradiction
 
 variable {source : Interaction I p v (Fin n) Unit} {inputs : Fin n → Message}
-    {a : Graph.Concealed I p v n} {key : Nat → I p Message}
-    {outer : Graph.Outer I} {g : Graph I n}
+    {a : Protocol.Concealed I p v n} {key : Nat → I p Message}
+    {outer : Protocol.Outer I} {g : Protocol I n}
 
 /-- What recursion always recovers on a sound run. There need be no
     physical wire holding ms. In particular a construction may reason
@@ -222,9 +222,9 @@ theorem Accepted.replay (ok : Accepted (normalize source) inputs log) :
     run, e.g. a fresh ideal oracle. A can include a surrounding verdict. -/
 theorem transfer_recurse {W : Type} {runs : List W} {δ ε : Nat} {A : W → Prop}
     {source : W → Interaction I p v (Fin n) Unit} {inputs : W → Fin n → Message}
-    {a : W → Graph.Concealed I p v n} {g : W → Graph I n}
+    {a : W → Protocol.Concealed I p v n} {g : W → Protocol I n}
     {answers : W → Execution.Answers I} {key : W → Nat → I p Message}
-    {commit : W → Commit} {outer : W → Graph.Outer I}
+    {commit : W → Commit} {outer : W → Protocol.Outer I}
     (concealed : ∀ w, (normalize (source w)).conceal (key w) (commit w) = .ok (a w))
     (built : ∀ w, (a w).recurse (outer w) = .ok (g w))
     (sound : Transfers runs δ A (fun w => Opened (a w) (answers w) (inputs w))) :
@@ -246,7 +246,7 @@ open Verity.Properties
 theorem sound_actual {W : Type} {runs : List W} {δ ε η : Nat}
     {Op : Nat → Type} {z : Nat} (eval : ∀ {m}, Op m → Bits m → Bool)
     (P : Program Op z) (trial : W → RunInputs I z) (target : Computation Op → Prop)
-    {source : Interaction I p v (Fin 0) Unit} {g : Graph I 0} {a : Graph.Concealed I p v 0}
+    {source : Interaction I p v (Fin 0) Unit} {g : Protocol I 0} {a : Protocol.Concealed I p v 0}
     (concealed : (normalize source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g) :
     let result := fun w => Verity.Properties.observe eval g p v P (trial w)

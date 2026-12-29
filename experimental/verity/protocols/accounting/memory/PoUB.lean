@@ -14,7 +14,7 @@ def poub (p a v : Party) (witness : I p X) (seed : I a Message × Nat)
     (receipt : X → Message → Option Message)
     (position : Y → Message → Message → Option Message)
     (opening : X → Message → Message → Option Message)
-    (pass : Z → List Message → Bool) : Graph I 1 :=
+    (pass : Z → List Message → Bool) : Protocol I 1 :=
   .step (.challenge a seed) #v[0] <|
   .step (.reply p witness receipt) #v[1] <|
   .step (.reply₂ a sample position) #v[1,2] <|

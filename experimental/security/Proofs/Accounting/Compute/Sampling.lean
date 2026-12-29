@@ -117,9 +117,9 @@ open Rounds in
 /-- The design in a successfully built compute check has coverage.
     Soundness still requires SPOT to check the selected children. -/
 theorem coverage_of_build {I : Inputs} [DecidableEq Pos]
-    (v : Party) (pouw : List Pos → Graph I 1)
+    (v : Party) (pouw : List Pos → Protocol I 1)
     (recognise : Rounds.Message → SPOT.Table Pos R Block → Bool)
-    (s : SPOT.Table Pos R Block) (t : Target) (p : Graph I 1)
+    (s : SPOT.Table Pos R Block) (t : Target) (p : Protocol I 1)
     (ok : computeAccounting v pouw recognise s t = .ok p) :
     Coverage s.design s.first s.second ((nominations s).harmful t) t.error := by
   apply sufficient_sound
@@ -135,12 +135,12 @@ open Rounds in
     repeated children, and the widths cover exactly the two tables. -/
 theorem coverage_with_spot {I : Inputs} {p v : Party} {X : Type} [DecidableEq Pos]
     {s : SPOT.Table Pos R Block} {t : Target}
-    {pouw : List Pos → Graph I 1} {recognise : Rounds.Message → SPOT.Table Pos R Block → Bool}
+    {pouw : List Pos → Protocol I 1} {recognise : Rounds.Message → SPOT.Table Pos R Block → Bool}
     {witness : I p X} {first second : I v Rounds.Message × Nat}
     {width capacity : Nat} {commit : X → Pos → List Block → Option Rounds.Message}
     {encode : Rounds.Message → Rounds.Message → Pos → Block → Nat → Option Rounds.Message}
     {argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)}
-    {proof : Interaction I p v (Fin 1) Unit} {work : Graph I 1}
+    {proof : Interaction I p v (Fin 1) Unit} {work : Protocol I 1}
     (built : computeWithSpot s t pouw recognise witness first second width commit encode capacity argument =
       .ok (proof,work)) :
     proof = spot witness first second width commit (fun _ => some s.sampler)

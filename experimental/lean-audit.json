@@ -72,7 +72,7 @@
   },
   "evidence.memory": {
    "why": "The standalone memory check evaluates the retained-byte experiment and checks each changed verdict.",
-   "digest": "b90c7ba7ccaf32db5a9f1c7288634b2700006ac841f371bddf889c491e5fdf94"
+   "digest": "02187662f1502a218f23a691cd401e9795cc19c510c150f2fbb614035d584a03"
   },
   "evidence.weights": {
    "why": "The training example prints the weight circuit as JSON for comparison with the checked-in example.",

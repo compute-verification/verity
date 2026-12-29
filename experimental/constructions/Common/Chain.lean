@@ -91,11 +91,11 @@ def NoInput : Inputs := fun _ _ => Empty
 
 /-- The verdict of a run on the graph's inputs xs: what the graph returns when party p replies by σ and
     every other party follows the graph. -/
-def outcomeOf {n : Nat} (xs : Fin n → Message) (g : Graph I n) : Option Message :=
+def outcomeOf {n : Nat} (xs : Fin n → Message) (g : Protocol I n) : Option Message :=
   ((σ.play p input g fun i => some (xs i)).run []).1 ()
 
 /-- The verdict of a run on a graph's one input d. -/
-def outcome (g : Graph I 1) : Option Message := outcomeOf σ p input (fun _ => d) g
+def outcome (g : Protocol I 1) : Option Message := outcomeOf σ p input (fun _ => d) g
 
 /-- The reply of a line's turn after the log h, and the log with it. -/
 def lineReply (h : Log) (t : Turn I) : Option Message :=

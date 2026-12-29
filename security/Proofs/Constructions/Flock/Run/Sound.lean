@@ -24,7 +24,7 @@ namespace FlockArgument
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
 open _root_.Flock (SessionSpec Setup RunRecord StreamRec Proof MerkleScheme decodeProof PT_LOCAL)
-open Rounds (Message History Protocol mapM_get)
+open Rounds (Message History mapM_get)
 open FlockSoundness.Discharge.Exec (capOfRoot verify_cap_hm96)
 
 local notation "𝔽" => FlockLevel3.GF128

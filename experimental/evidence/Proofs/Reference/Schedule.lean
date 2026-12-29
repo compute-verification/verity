@@ -30,7 +30,7 @@ open Verity
 universe u
 variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
   (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Action I k)
-  {next : Nat} (inputs : X → Fin next) {g : Protocol I} {outs : Y → Nat}
+  {next : Nat} (inputs : X → Fin next) {g : RoundList I} {outs : Y → Nat}
 
 /-- All dependencies and results are in scope, including aliases to inputs. -/
 private theorem scheduleFlat_valid (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some (g,outs)) :
@@ -51,7 +51,7 @@ private theorem scheduleFlat_valid (ok : scheduleFlat p (fun op => (action op).w
       obtain ⟨rfl,rfl⟩ := e
       obtain ⟨valid,bound⟩ := ih _ h
       refine ⟨?_,by simpa [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using bound⟩
-      simp only [Protocol.valid,List.zipIdx_cons,List.all_cons,List.zipIdx_succ,List.all_map] at valid ⊢
+      simp only [RoundList.valid,List.zipIdx_cons,List.all_cons,List.zipIdx_succ,List.all_map] at valid ⊢
       apply Bool.and_eq_true_iff.mpr
       constructor
       · apply List.all_eq_true.mpr
@@ -67,7 +67,7 @@ variable {m : Type → Type} [Monad m] [LawfulMonad m]
     runtime loop returns the same outputs with the same effects. -/
 private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some (g,outs))
     (h : History) (len : h.size = next) :
-    (do let hs ← g.foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) h
+    (do let hs ← g.foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) h
         pure fun i => hs[outs i]?.join) =
     runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
   induction p generalizing next g h with
@@ -85,7 +85,7 @@ private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wir
       obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
       simp at e
       obtain ⟨rfl,rfl⟩ := e
-      simp only [List.foldlM_cons,Protocol.step,bind_assoc,pure_bind,runFlow,interactFlow,Verity.Dataflow.foldActions_action]
+      simp only [List.foldlM_cons,RoundList.step,bind_assoc,pure_bind,runFlow,interactFlow,Verity.Dataflow.foldActions_action]
       congr 1
       · exact (action op).run_wire provide (Fin.val ∘ inputs ∘ args) (fun i => h[i]?.join)
       · funext msg
@@ -103,7 +103,7 @@ theorem schedule_valid (ok : schedule p action next inputs = some (g,outs)) :
 
 theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
     (h : History) (len : h.size = next) :
-    (do let hs ← g.foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) h
+    (do let hs ← g.foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) h
         pure fun i => hs[outs i]?.join) =
     runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
   rw [scheduleFlat_run p.unrollLoops action inputs provide deliver ok h len]
@@ -113,19 +113,19 @@ end Rounds
 namespace Rounds
 variable {I : Inputs} {m : Type → Type} [Monad m]
 
-def mark (g : Protocol I) (i : Nat) : Protocol I :=
+def mark (g : RoundList I) (i : Nat) : RoundList I :=
   g.zipIdx.map fun (r,j) => {r with output := 0+j == i}
 
-private theorem zipIdx_twice (g : Protocol I) :
+private theorem zipIdx_twice (g : RoundList I) :
     g.zipIdx.zipIdx = g.zipIdx.map (fun x => (x,x.2)) := by
   apply List.ext_getElem <;> simp
 
-theorem marked_output (g : Protocol I) (i : Nat) (lt : i < g.length) :
+theorem marked_output (g : RoundList I) (i : Nat) (lt : i < g.length) :
     (mark g i).outputs = [i] := by
-  simp only [Protocol.outputs,mark,List.zipIdx_map,List.filterMap_map,
+  simp only [RoundList.outputs,mark,List.zipIdx_map,List.filterMap_map,
     Function.comp_def,Prod.map, Nat.zero_add]
   rw [zipIdx_twice,List.filterMap_map]
-  suffices pick : ∀ (xs : Protocol I) (k : Nat),
+  suffices pick : ∀ (xs : RoundList I) (k : Nat),
       (xs.zipIdx k).filterMap (fun x => if x.2 == i then some x.2 else none) =
         if k ≤ i ∧ i < k + xs.length then [i] else [] by
     simpa [lt,Function.comp_def] using pick g 0
@@ -139,16 +139,16 @@ theorem marked_output (g : Protocol I) (i : Nat) (lt : i < g.length) :
     · simp only [beq_eq_false_iff_ne.mpr eq, Bool.false_eq_true, ↓reduceIte]
       congr 1; apply propext; omega
 
-private theorem valid_mark (g : Protocol I) (i : Nat) :
+private theorem valid_mark (g : RoundList I) (i : Nat) :
     (mark g i).valid = g.valid := by
-  simp only [Protocol.valid,mark,List.zipIdx_map,List.all_map,Function.comp_def,Prod.map]
+  simp only [RoundList.valid,mark,List.zipIdx_map,List.all_map,Function.comp_def,Prod.map]
   rw [zipIdx_twice,List.all_map]
   rfl
 
-private theorem mark_run (g : Protocol I) (i : Nat) (provide : Provider I m) :
-    (mark g i).foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) #[] =
-      g.foldlM (Protocol.step (fun _ r xs => r.respond provide xs)) #[] := by
-  let f := Protocol.step (fun _ (r : Round I) xs => r.respond provide xs)
+private theorem mark_run (g : RoundList I) (i : Nat) (provide : Provider I m) :
+    (mark g i).foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) #[] =
+      g.foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) #[] := by
+  let f := RoundList.step (fun _ (r : Round I) xs => r.respond provide xs)
   have same (xs : List (Round I × Nat)) (h : History) :
       (xs.map fun (r,j) => {r with output := 0+j == i}).foldlM f h =
       (xs.map Prod.fst).foldlM f h := by
@@ -163,7 +163,7 @@ private theorem mark_run (g : Protocol I) (i : Nat) (provide : Provider I m) :
 /-- Any closed graph that lowers successfully has one result. Runtime
     execution agrees with the graph, including aborts and provider effects. -/
 theorem lower_run [LawfulMonad m] [MonadExceptOf String m]
-    (p : Graph I 0) {g : Protocol I} (ok : lower p = .ok g)
+    (p : Protocol I 0) {g : RoundList I} (ok : lower p = .ok g)
     (provide : Provider I m) (deliver : List Party → Option Bool → m Unit) :
     g.results provide =
       (do let out ← runFlow p (fun op => op) provide deliver Fin.elim0
@@ -182,7 +182,7 @@ theorem lower_run [LawfulMonad m] [MonadExceptOf String m]
       funext fun i => Fin.elim0 i
     rw [inputs] at run
     have len : out () < rs.length := by simpa using lt ()
-    unfold Protocol.results Protocol.run Protocol.interact
+    unfold RoundList.results RoundList.run RoundList.interact
     rw [marked_output rs (out ()) len,valid_mark,valid,← run]
     simp only [↓reduceIte, pure_bind, mark_run, bind_assoc]
     rfl

@@ -11,7 +11,7 @@ public import verity.protocols.Encoding
     protocol or of a later turn. The verdict reads every message.
     The replies and the coins come from Core's provider, one request per
     position, so no answer is shared between two turns. Every run is the
-    execution of the graph (`Rounds.Graph.interact`). -/
+    execution of the graph (`Rounds.Protocol.interact`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -101,7 +101,7 @@ def turnsWired (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < st
       (turnsWired seen start earlier check (i+1) (wired w) ts)
 
 /-- The turns, then one verdict over all their messages. -/
-def graphOf (turns : List Turn) (check : List Rounds.Message → Bool) : Graph Ask 0 :=
+def graphOf (turns : List Turn) (check : List Rounds.Message → Bool) : Protocol Ask 0 :=
   turnsWired [] 0 (fun _ h => nomatch h) check 0 (fun j => j) turns
 
 /-- Byte strings travel least significant bit first, as Core encodes them. -/

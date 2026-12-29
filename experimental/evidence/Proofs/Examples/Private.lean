@@ -32,7 +32,7 @@ theorem capacity (x : Message) (a i : Nat) (r : Fin 4) :
 -- Expand the actual party loop up to the only discretionary reply.
 private def finish (x : Message) (reply : Message → Option Message) (w : Nat × Nat)
     (t : Option Message) :=
-  ((protocol.drop 4).foldlM (Protocol.step (fun _ r xs => r.respond (supply x reply w) xs))
+  ((protocol.drop 4).foldlM (RoundList.step (fun _ r xs => r.respond (supply x reply w) xs))
     #[some x, some [], some (bits 2 w.1), t]).toOption
 
 def positive (x : Message) (reply : Message → Option Message) (w : Nat × Nat) :=

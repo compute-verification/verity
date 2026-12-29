@@ -11,7 +11,7 @@ set_option backward.privateInPublic true
 set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion
-open Verity Graph.Scope
+open Verity Protocol.Scope
 variable {I : Inputs} {p v : Party} {s n i : Nat} {X Y S : Type}
     {audit : Auditor} {supply : Supply I}
 
@@ -193,7 +193,7 @@ private theorem blocked_flow (g : Dataflow (Instruction (Action I) WireFn) X Y)
 /-- Every outer action requires the statement or an earlier outer message.
     Thus a missing field gives one skip per verifier action, even in scans.
     No behavior of either party needs to be assumed on this path. -/
-theorem outer_blocked {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : Graph I n}
+theorem outer_blocked {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I} {g : Protocol I n}
     (built : a.recurse outer = .ok g) (audit : Auditor) (supply : Supply I)
     (st : Prefix a) (missing : (prefixView a st).2 = none) :
     let proof := outer a.publicSize a.privateSize a.check
@@ -202,7 +202,7 @@ theorem outer_blocked {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g :
       List.replicate (verifierTurns v proof.actions) .skip ++ st.2.2 := by
   intro proof
   have ok : wellScoped p v a.publicSize proof = true := by
-    simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
+    simp only [Protocol.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     split at built <;> first | contradiction | simp_all [proof]
   unfold wellScoped at ok
   split at ok <;> try contradiction
@@ -219,7 +219,7 @@ theorem outer_blocked {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g :
   have final := eq_of_beq ok
   simp [final,Origin.isMessage]
 
-theorem outer_skips {a : Graph.Concealed I p v n} {outer : Graph.Outer I} {g : Graph I n}
+theorem outer_skips {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I} {g : Protocol I n}
     (built : a.recurse outer = .ok g) (audit : Auditor) (supply : Supply I)
     (st : Prefix a) (missing : (prefixView a st).2 = none) :
     let proof := outer a.publicSize a.privateSize a.check

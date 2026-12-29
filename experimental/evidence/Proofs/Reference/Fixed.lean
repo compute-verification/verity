@@ -115,7 +115,7 @@ variable {I : Inputs} {p v : Party} {n : Nat} {m : Type → Type} [Monad m]
 theorem interactFixed_eq (g : Interaction I p v (Fin n) Unit) (input : Fin n → Message)
     (reply : Nat → Round I → List Message → m (Option Message)) :
     interactFixed g input reply =
-      (normalize g).protocol.foldlM (Protocol.step reply) (Array.ofFn (some ∘ input)) := by
+      (normalize g).protocol.foldlM (RoundList.step reply) (Array.ofFn (some ∘ input)) := by
   simp only [interactFixed]
   rw [Fixed.schedule_eq]
   generalize (normalize g).protocol = rs
@@ -124,7 +124,7 @@ theorem interactFixed_eq (g : Interaction I p v (Fin n) Unit) (input : Fin n →
   | nil => rfl
   | cons r rs ih =>
     simp only [List.foldr_cons,List.foldlM_cons]
-    exact congrArg (fun k => Protocol.step reply h r >>= k) (funext ih)
+    exact congrArg (fun k => RoundList.step reply h r >>= k) (funext ih)
 
 /-- Every scheduled message uses exactly the preceding positions. -/
 theorem Normalized.valid (a : Normalized I p v n) : a.protocol.valid n := by
@@ -151,5 +151,5 @@ theorem Normalized.valid (a : Normalized I p v n) : a.protocol.valid n := by
 theorem runFixed_eq [MonadExceptOf String m] [LawfulMonad m]
     (g : Interaction I p v (Fin 0) Unit) (provide : Provider I m) :
     runFixed g provide Fin.elim0 = (normalize g).protocol.run provide := by
-  simp [runFixed,interactFixed_eq,Protocol.run,Protocol.interact,Normalized.valid]
+  simp [runFixed,interactFixed_eq,RoundList.run,RoundList.interact,Normalized.valid]
 end Rounds

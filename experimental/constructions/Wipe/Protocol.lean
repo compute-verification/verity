@@ -294,6 +294,6 @@ def closing : List (Turn Ask) :=
 def turns : List (Turn Ask) := opening S P ++ recordTurn S P :: closing S P ++ [verdictTurn S P]
 
 /-- **The protocol as a graph.** -/
-def graph : Graph Ask 1 := line 0 (turns S P)
+def graph : Protocol Ask 1 := line 0 (turns S P)
 
 end Constructions.Wipe
