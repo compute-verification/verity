@@ -27,7 +27,7 @@ def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
     `runs`, number at most the fraction `bound space work` (numerator first) of them. A COUNT over
     executions when `runs` lists keys, seeds and indices uniformly. A `Prop` still to be proved: a
     bound below one at work below an encode's is a lower bound on circuits for an explicit function.
-    `headline` is this claim with the codec's permutation and H idealized, where work is counted in
+    `headline_unbroken` is this claim with the codec's permutation and H idealized, where work is counted in
     calls: Core's gates output one bit and include no such gate. Time is not in either. By kind: a
     property of a concrete primitive, no hypothesis of any theorem here; the headline takes in its place
     the two idealizations it names. A bound below one at work below an encode's is an explicit circuit
@@ -229,7 +229,7 @@ theorem decoded_true (family : List (Fin n → Fin q)) (unique : family.Nodup) (
     found · (q − t) ≤ t · (#reads · #rests): each call names the hidden word of its key with probability
     at most 1/(q − t), since the answers so far are values of ρ off it. By kind: an idealized
     primitive's error, the codec's permutation searched adaptively for a preimage, error t/(q − t) a
-    read; it is no hypothesis of `headline`, which answers a decode away from the pair's word by `away`,
+    read; it is no hypothesis of `headline_unbroken`, which answers a decode away from the pair's word by `away`,
     and `decoded_true` adds it to the count when the true inverse answers instead. Evaluated at q = 4
     (`Toy.perms4`); a proof for every q needs the list of the permutations of Fin q and a count of its
     fibers, which Core does not have. -/
