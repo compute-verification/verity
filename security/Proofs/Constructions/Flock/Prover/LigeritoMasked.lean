@@ -1,11 +1,11 @@
 import Proofs.Constructions.Flock.Prover.Ligerito
 import Proofs.Flock.Claims.Complete.Zk.Ligerito
-import evidence.Constructions.Flock.Prover.OpenMasked
+import constructions.Flock.Prover.OpenMasked
 
 /-!
 # The masked opening is the deployed prover model's
 
-`maskedOpening` (`evidence/Constructions/Flock/Prover/OpenMasked.lean`), the shared opening from masked level 0's start,
+`maskedOpening` (`constructions/Flock/Prover/OpenMasked.lean`), the shared opening from masked level 0's start,
 is the deployed model's masked Ligerito prover (`FlockComplete.ligeritoPZk`), with level 0's hiding messages and the lane
 phase's record. Both refuse dependent coins of the pair.
 -/

@@ -1,6 +1,6 @@
 import Proofs.Constructions.Flock.Direct.MaskedRun
 import Proofs.Constructions.Flock.Prover.RingSwitch
-import evidence.Constructions.Flock.Verifier.MaskedEqual
+import constructions.Flock.Verifier.MaskedEqual
 
 /-!
 # The verifier's ring switch accepts what the honest prover recorded

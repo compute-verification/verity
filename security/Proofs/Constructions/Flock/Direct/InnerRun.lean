@@ -2,8 +2,8 @@ import Proofs.Constructions.ByteEq
 import Proofs.Constructions.Flock.Direct.Mirror
 import Proofs.Constructions.Flock.Prover.Inner
 import Proofs.Flock.Claims.Complete.Zk.PadAlgebra
-import evidence.Constructions.Flock.Verifier.Inner
-import evidence.Constructions.Flock.Prover.Sized
+import constructions.Flock.Verifier.Inner
+import constructions.Flock.Prover.Sized
 
 /-!
 # The verifier's inner check reads the honest prover's inner proof

@@ -1,10 +1,10 @@
-import evidence.Constructions.Flock.Prover.ReduceGraph
+import constructions.Flock.Prover.ReduceGraph
 import Proofs.Flock.Claims.Complete.Zk.Piop
 
 /-!
 # The reduce phase is the deployed prover model's
 
-`reduce` (`evidence/Constructions/Flock/Prover/Reduce.lean`) at `clear` is Flock's honest zerocheck and lincheck
+`reduce` (`constructions/Flock/Prover/Reduce.lean`) at `clear` is Flock's honest zerocheck and lincheck
 (`FlockComplete.zerocheckP`, `lincheckP`), and at `behind lay h` masked Flock's (`zerocheckPZk`, `lincheckPZk`), each run
 on a channel, which is the model's `Asks`.
 -/

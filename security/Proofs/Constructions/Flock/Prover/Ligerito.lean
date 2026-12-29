@@ -6,7 +6,7 @@ import Flock.With.Eq
 # The plain opening is the deployed prover model's
 
 The deployed model's Ligerito prover (`FlockComplete.ligeritoP`) keeps the tables and the proof's lists in one state
-(`LigState`) over its transcript; `opening` (`evidence/Constructions/Flock/Prover/OpenSteps.lean`) passes the tables on as
+(`LigState`) over its transcript; `opening` (`constructions/Flock/Prover/OpenSteps.lean`) passes the tables on as
 a `Front` and holds the lists with the transcript (`Sent`). The two states are the same, so a model program from a front
 is an opening's program (`within`), and the model's text rewrites into `opening`.
 -/

@@ -1,7 +1,7 @@
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Fintype.BigOperators
 import security.Definitions.Protocols.Commitment
-import evidence.Constructions.Flock.Reading
+import constructions.Flock.Reading
 
 /-!
 # Why the binding route to Core's `Coverage.sound` is closed for Flock

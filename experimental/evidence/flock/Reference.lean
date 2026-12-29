@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Statement
+import constructions.Flock.Statement
 
 /-! A test reference. It reads the prover's private openings, evaluates the
     circuit and checks the pinned relation directly. No verifier calls it. -/

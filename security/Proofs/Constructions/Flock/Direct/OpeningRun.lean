@@ -1,8 +1,8 @@
 import Proofs.Constructions.ByteEq
 import Proofs.Constructions.Flock.Direct.Kept
-import evidence.Constructions.Flock.Prover.OpenSteps
-import evidence.Constructions.Flock.Prover.CommitAccepts
-import evidence.Constructions.Flock.Prover.OpenMasked
+import constructions.Flock.Prover.OpenSteps
+import constructions.Flock.Prover.CommitAccepts
+import constructions.Flock.Prover.OpenMasked
 
 /-!
 # The verifier's opening reads what the honest prover sent
