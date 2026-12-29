@@ -31,6 +31,10 @@ flowchart TD
   G --> A
   Gx["Gate lower bound at each task input"] --> A2["Count actual gates that become constant"]
   R --> A2
+  Gx --> P1["Bound actual sources predictable on successful challenges"]
+  R --> P1
+  P1 --> J2
+  P2["Private output needs many computed sources"] --> J2
   A2 --> A3["Identify the gates receiving a zero task bit"]
   A3 --> A4["Cover inputs with several comparisons"]
   A4 --> J
@@ -178,6 +182,29 @@ Can the prover obtain the ordinary product within the very budget that excludes 
 **How many matrices are needed?** [Each cell reads four vectors](../Examples/Transfer/RowLocality.lean). Each vector affects at most $bm$ cells, since the other label distinguishes rows sharing that vector. Thus the loss is $8dbm$ cells. At $m=2^{18}, b=512$ this reduces the sufficient batch size by a factor of 128 at the same fractional loss.
 
 For $t=2^{13}, m=2^{18}, b=512, n=256$, the verifier uses fewer than one mask bit per 130,000 cells. The lower bound exceeds **95% of this entire cap** if at most $tm^2/2^{15}$ cells are wrong with probability above $2^{-64}$. Checking $2^{21}$ whole cells with replacement gives joint success at most $2^{-63}$ for 128 disjoint parities of $2tm^2$ uniform task bits each. The task fits alone. This uses the external input bound below. This still needs a large batch, and each sampled cell reveals $5n$ bits.
+
+### When both tasks use exactly the same input
+
+What does the prover get beyond the ordinary product? Ask it to also return the unmasked **negated scalar products**, one for each term of each cell. A prover that implements the ordinary matrix product by the usual NANDs has these values available internally. They are not required by the definition of the matrix product.
+
+**A transfer for any challenge problem.** At each fixed task input $x$, suppose a circuit needs $L$ gates to satisfy the check on more than an $\alpha$ fraction of the challenges. Let $E$ be any such family of successful challenges. [At most $G-L$ distinct computed gates](FixedOutputs.lean) can have prescribed constant values throughout $E$. Replace every such gate by a literal. This leaves the check correct throughout $E$, even if the remaining gates used those values.
+
+**Security.** Suppose a deterministic private answer $Q(x)$ requires $K$ distinct computed sources for success above $\delta$. Fix the private output wires and let $D$ count their distinct computed sources. When $G<L+K$,
+
+- If $D\ge K$, fix $x$. On joint success those wires must carry $Q(x)$. The transfer bounds joint success by $\alpha$ over challenges.
+- If $D<K$, fix the challenge. Its bits are now literals. The task bound limits private success to $\delta$ over $x$.
+
+For independent draws this gives $\max(\alpha,\delta)$. Each source counts once, regardless of how often it is read. The argument uses a lower bound on the **number of computed outputs** of $Q$. A gate lower bound for producing a short answer would not justify this step.
+
+**Matrix result.** Use [the same parameters](../Examples/Transfer/RowJoint.lean) as above, with independent uniform bits in the operands and no other task data. The lower bound $L=5nM$ applies to the [approximate challenge problem](../Examples/Transfer/LongOutputs.lean) at each $x$. [The private task](../Examples/Transfer/RawProducts.lean) needs at least $K=tm^2n-4(11\cdot64-1)m$ computed sources for success above $2^{-64}$. A separate communication bound requires at least $2K$ incoming bits with at most two per block, even with unlimited gates.
+
+| Gates relative to the reference budget | What Lean proves |
+| ---: | --- |
+| 100% | The checked report and ordinary matrix product fit. All unmasked scalar NANDs also fit alone. |
+| 115% | Passing the sample and obtaining all unmasked scalar NANDs has probability at most $2^{-63}$. |
+| 120% | A circuit produces the correct report, product and every unmasked scalar NAND on every draw. |
+
+Sampling adds $2^{-64}$ for excess errors. The private output wires may depend on the sample. The lower bound for joint success above $2^{-63}$ is within 4% of the constructed joint circuit's budget. This example distinguishes two ways of obtaining the **same product**. Its conclusion concerns the specified intermediates. It cannot rule out computing the product by another procedure.
 
 ### When external inputs suffice
 

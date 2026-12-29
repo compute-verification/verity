@@ -16,6 +16,7 @@ import security.Proofs.Transfer.Groups
 import security.Proofs.Transfer.External
 import security.Proofs.Transfer.Varying
 import security.Proofs.Transfer.FixedInputs
+import security.Proofs.Transfer.FixedOutputs
 import security.Proofs.Transfer.ProbedGroups
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
@@ -63,6 +64,9 @@ linking it to the prover to establish a property of the actual computation.
 * `Allocation.stable_inputs` counts the inputs to gates outside the
   reported outputs that stay fixed on probes. `Allocation.input_bound`
   uses them to reproduce the whole trace on agreement in one block.
+* `predictable_outputs` bounds actual computed sources with constant
+  values on the successful challenges. `joint_by_outputs` applies this
+  to a private task with many prescribed outputs.
 * `varying.count` counts new functions up to negation when varying
   challenges. `varying.whole` bounds the external inputs to the
   entire actual computation when the challenges are held fixed.
