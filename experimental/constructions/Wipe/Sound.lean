@@ -1,14 +1,17 @@
 import constructions.Wipe.Honest
+import constructions.Common.Break
 import security.Proofs.Dataflow
 import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
     ONE execution: the run of the graph is its turns one after another, each delivered the wires it
-    reads; an accepted run's record is the attester's own, complete, or a forgery is returned. -/
+    reads; an accepted run's record is the attester's own, complete, or the finder `forgery`
+    returns the forgery this run holds. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Verity.Security
+open Constructions.Common (Forgery Finder)
 
 variable {I : Inputs}
 
@@ -156,13 +159,43 @@ def verdictReads : Option (List Message) :=
   args (some session) ((closing S P).foldl (step σ PROVER d.inputs (some session))
     (step σ PROVER d.inputs (some session) (before σ S P d session) (recordTurn S P))) (verdictTurn S P)
 
-/-- **A forgery, made in this run**: the record and signature the prover relayed to the verifier, on a
-    record of this session other than the one the attester signed, verify under a trusted key. -/
-def Forged : Prop :=
-  ∃ xs record s c relayed signature rest, recordReads σ S P d session = some xs ∧
-    recorded S P (d.fillEnd, d.times) xs = some record ∧
-    verdictReads σ S P d session = some (s :: c :: relayed :: signature :: rest) ∧
-    relayed ≠ record ∧ ∃ pk ∈ P.trusted, S.verify pk session relayed signature = true
+/-- The record the attester signs in this run: none if it aborts. -/
+def signedRecord : Option Message := (recordReads σ S P d session).bind (recorded S P (d.fillEnd, d.times))
+
+/-- **A forgery in a run**: a signature of the session that verifies under a key, on a message other than
+    the record the attester signed in that run. -/
+abbrev RecordForgery : Type :=
+  Forgery (fun pk m s => S.verify pk session m s = true) fun _ m => signedRecord σ S P d session = some m
+
+/-- **The finder of the forgery**: the record and signature the prover relayed to the verifier in this run,
+    under the first trusted key they verify under, when the attester signed another record; or none. -/
+def forgery : Option (RecordForgery σ S P d session) :=
+  match verdictReads σ S P d session with
+  | some (_ :: _ :: relayed :: signature :: _) => P.trusted.findSome? fun pk =>
+      if h : S.verify pk session relayed signature = true ∧ signedRecord σ S P d session ≠ some relayed then
+        some ⟨pk, relayed, signature, h.1, h.2⟩ else none
+  | _ => none
+
+/-- A relayed record the attester did not sign, which verifies under a trusted key, makes the finder return. -/
+theorem forgery_isSome {s c relayed signature pk : Message} {rest : List Message}
+    (reads : verdictReads σ S P d session = some (s :: c :: relayed :: signature :: rest)) (mem : pk ∈ P.trusted)
+    (verifies : S.verify pk session relayed signature = true) (other : signedRecord σ S P d session ≠ some relayed) :
+    (forgery σ S P d session).isSome = true := by
+  simp only [forgery,reads]
+  exact List.findSome?_isSome_iff.mpr ⟨pk,mem,by simp [verifies,other]⟩
+
+/-- What the finder returns is this run's: the record and signature relayed to the verifier, and a trusted key. -/
+theorem forgery_mem {b : RecordForgery σ S P d session} (found : forgery σ S P d session = some b) :
+    b.key ∈ P.trusted ∧ ∃ s c rest, verdictReads σ S P d session = some (s :: c :: b.message :: b.signature :: rest) := by
+  unfold forgery at found
+  split at found
+  · rename_i s c relayed signature rest reads
+    obtain ⟨pk,mem,at_⟩ := List.exists_of_findSome?_eq_some found
+    split at at_
+    · cases at_
+      exact ⟨mem,s,c,rest,reads⟩
+    · cases at_
+  · cases found
 
 theorem last_reply (ts : List (Turn I)) (t : Turn I) (h : Log) :
     (x :: said ((ts ++ [t]).foldl (step σ p input x) h)).getLast?.join = reply σ p input x (ts.foldl (step σ p input x) h) t := by
@@ -227,11 +260,11 @@ theorem singleton_some {α : Type} {a : Option α} : ∀ {zs : List α}, [a] = z
   | _ :: _ :: _, h => by simp at h
 
 /-- **An accepted wipe is the attester's, or a forgery.** ONE execution, any prover, any inputs of the
-    devices. No read was late and every read was answered with its label, or the prover relayed in this
-    run another record than the attester's under a signature that verifies; the break is returned. -/
+    devices. No read was late and every read was answered with its label, or the finder
+    `forgery` returns the record and signature the prover relayed in this run, which the attester did not sign. -/
 theorem attested (ok : verdict S P σ PROVER d session = some [true]) :
     ∃ xs, recordReads σ S P d session = some xs ∧
-      (Attested S P (d.fillEnd, d.times) xs ∨ Forged σ S P d session) := by
+      (Attested S P (d.fillEnd, d.times) xs ∨ (forgery σ S P d session).isSome = true) := by
   obtain ⟨ys,del,acc⟩ := accepted σ S P d session ok
   have eq := mapM_some _ _ del
   match ys, del, acc, eq with
@@ -282,7 +315,8 @@ theorem attested (ok : verdict S P σ PROVER d session = some [true]) :
     by_cases same : rr = record
     · subst same
       exact .inl (recorded_complete S P made read (by simp [Record.passes] at passes; exact passes.1.1.1))
-    · exact .inr ⟨xs,record,_,_,rr,rs,_,reads,made,del,same,pk,mem,signed⟩
+    · exact .inr (forgery_isSome σ S P d s' del mem signed (by
+        rw [signedRecord,recordReads,reads,Option.bind_some,made]; exact fun e => same (Option.some.inj e).symm))
 
 /-- **What the prover holds when the fill ends is fixed before the reads' coins.** Over the runs of one
     prover as the devices' inputs vary: the log through its acknowledgement is fixed by the attester's

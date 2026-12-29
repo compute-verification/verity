@@ -1,7 +1,7 @@
 import constructions.Wipe.Join
 
 /-! Completeness at every size: a prover that answers every read with its label in time is accepted, its
-    count is the network attester's, and it relays no forgery. ONE execution. -/
+    count is the network attester's, and the finder returns no forgery. ONE execution. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution
@@ -225,13 +225,13 @@ theorem verdict_reads (true_ : Truthful σ S P d session) (on : Punctual P d) :
     every read with its label and relays what it is sent; the attester's session is on time; its key's
     signature verifies under a trusted key and its opening under its commitment; when the wipe is
     counted, the start mark is not empty. Then the run is accepted, the count its accept reads is the
-    network attester's, and the prover relayed no forgery. -/
+    network attester's, and the finder returns no forgery. -/
 theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
     (signed : ∃ pk ∈ P.trusted, S.verify pk session (onTime P d).message (S.sign d.key session (onTime P d).message) = true)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
     (marked : P.counted = true → d.mark ≠ []) :
     verdict S P σ PROVER d session = some [true] ∧
-      (P.counted = true → reported σ S P d session = some d.egress) ∧ ¬Forged σ S P d session := by
+      (P.counted = true → reported σ S P d session = some d.egress) ∧ forgery σ S P d session = none := by
   have del := verdict_reads true_ on
   have read : Record.read (onTime P d).message = some (onTime P d) :=
     read_message _ on.fillEnd (by simpa [onTime,on.length] using on.reads) on.small
@@ -250,14 +250,14 @@ theorem complete (true_ : Truthful σ S P d session) (on : Punctual P d)
     simp only [List.cons_append,List.nil_append,accepts,read,Option.any_some,checks,trusted,passes,opens,count,Bool.and_self]
   · rw [reported,del]
     simp [counted,egress,take_word,unword_word 64 _ on.egress]
-  · rintro ⟨xs,record,s,c,relayed,signature,rest,h1,h2,h3,differ,-⟩
-    obtain ⟨ys,g1,g2⟩ := record_made true_ on
-    rw [h1] at g1
-    cases g1
-    rw [h2] at g2
-    rw [h3] at del
-    simp only [List.cons_append,Option.some.injEq,List.cons.injEq] at del g2
-    exact differ (del.2.2.1.trans g2.symm)
+  · obtain ⟨ys,reads,made⟩ := record_made true_ on
+    have signed : signedRecord σ S P d session = some (onTime P d).message := by
+      rw [signedRecord,reads,Option.bind_some,made]
+    refine Option.eq_none_iff_forall_ne_some.mpr fun b found => b.unsigned ?_
+    obtain ⟨-,s,c,rest,relayed⟩ := forgery_mem _ _ _ _ _ found
+    rw [del] at relayed
+    simp only [List.cons_append,Option.some.injEq,List.cons.injEq] at relayed
+    exact signed.trans (congrArg some relayed.2.2.1)
 
 /-- A server whose answers are its labels, on the table of the attester's, is such a prover. -/
 theorem Device.truthful {Z K : Type} (V : Device Z K) (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
@@ -308,7 +308,8 @@ theorem honest_accepted (width : ∀ i, (S.label d.secret i).length = P.bits)
     (opens : S.opens session (S.commit session d.coins) P.reads (S.opening d.coins P.reads) = true)
     (marked : P.counted = true → d.mark ≠ []) :
     verdict S P (honest P) PROVER d session = some [true] ∧
-      (P.counted = true → reported (honest P) S P d session = some d.egress) ∧ ¬Forged (honest P) S P d session :=
+      (P.counted = true → reported (honest P) S P d session = some d.egress) ∧
+      forgery (honest P) S P d session = none :=
   complete (honest_truthful width inside) on signed opens marked
 
 end Constructions.Wipe

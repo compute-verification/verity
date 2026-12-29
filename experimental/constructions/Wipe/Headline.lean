@@ -1,11 +1,13 @@
 import constructions.Wipe.Complete
 import constructions.Wipe.Count
+import security.Proofs.Counting
 
-/-! The headline: over runs of Core's graph, the share in which the wipe is accepted and the server
+/-! The headline: over runs of Core's graph, those in which the wipe is accepted and the server
     recovers a prior content of at least as many bits as that run's accept publishes. A COUNT. -/
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution
+open Constructions.Common (Finder)
 
 variable {Z K : Type} (V : Device Z K)
 
@@ -150,17 +152,16 @@ theorem erasure_share (P : Params) (zs : List Z) (unique : zs.Nodup) (fits : V.F
 /-- Every pair. -/
 def product {A B : Type} (xs : List A) (ys : List B) : List (A × B) := xs.flatMap fun x => ys.map (Prod.mk x)
 
-/-- The share of a list's members on which E holds: its probability when a member is drawn uniformly. -/
-noncomputable def share {A : Type} (xs : List A) (E : A → Prop) : Rat := (hits xs E : Rat) / (xs.length : Rat)
+/-- **One test tells `real` from `ideal` by at most num/den**, its other inputs uniform over `others`: the
+    pairs with a real one it passes are at most, as a share, those with an ideal one, and num/den. COUNT. -/
+def Within {A B : Type} (others : List B) (real ideal : List A) (test : B → A → Prop) (num den : Nat) : Prop :=
+  hits (product others real) (fun w => test w.1 w.2) * ideal.length * den ≤
+    hits (product others ideal) (fun w => test w.1 w.2) * real.length * den +
+      num * (others.length * real.length * ideal.length)
 
-/-- **The advantage of one test** in telling a uniform member of `real` from one of `ideal`, its other
-    inputs uniform over `others`: the share it passes on the real ones less the share on the ideal ones. -/
-noncomputable def advantage {A B : Type} (others : List B) (real ideal : List A) (test : B → A → Prop) : Rat :=
-  share (product others real) (fun w => test w.1 w.2) - share (product others ideal) (fun w => test w.1 w.2)
-
-/-- Real ones drawn as the ideal ones are: no test has an advantage. -/
-theorem advantage_drawn {A B : Type} (others : List B) (xs : List A) (test : B → A → Prop) :
-    advantage others xs xs test = 0 := Rat.sub_self
+/-- Real ones drawn as the ideal ones are: every test tells them by 0. -/
+theorem within_drawn {A B : Type} (others : List B) (xs : List A) (test : B → A → Prop) (den : Nat) :
+    Within others xs xs test 0 den := Nat.le_add_right _ _
 
 /-- The labels a secret names, and the reads the coins name. -/
 def Scheme.table (S : Scheme) (P : Params) (secret : Message) : List Message := (List.range P.labels).map (S.label secret)
@@ -169,18 +170,18 @@ def Scheme.addresses (S : Scheme) (P : Params) (coins : Message) : List Nat := (
 /-- Every table of labels. -/
 def tables (P : Params) : List (List Message) := seqs (seqs [false,true] P.bits) P.labels
 
-/-- **The labels' advantage**: of the test that runs this server on a prior content and coins of its own
-    and passes when the wipe fails, in telling the N labels of a secret of `secrets` from a uniform table. -/
-noncomputable def labelsAdvantage (S : Scheme) (P : Params) (zs : List Z) (secrets coins : List Message) : Rat :=
-  advantage (product zs coins) (secrets.map (S.table P)) (tables P) fun o L =>
-    V.Survives P zs.length o.1 L (S.addresses P o.2)
+/-- **The labels' error is at most num/den**: of the test that runs this server on a prior content and coins of
+    its own and passes when the wipe fails, in telling the N labels of a secret of `secrets` from a uniform table. -/
+def LabelsWithin (S : Scheme) (P : Params) (zs : List Z) (secrets coins : List Message) (num den : Nat) : Prop :=
+  Within (product zs coins) (secrets.map (S.table P)) (tables P)
+    (fun o L => V.Survives P zs.length o.1 L (S.addresses P o.2)) num den
 
-/-- **The reads' advantage**: of the test that runs this server on a prior content and a uniform table of
-    its own and passes when the wipe fails, in telling the k reads of coins of `coins` from uniform reads.
+/-- **The reads' error is at most num/den**: of the test that runs this server on a prior content and a uniform
+    table of its own and passes when the wipe fails, in telling the k reads of coins of `coins` from uniform reads.
     It is at most their statistical distance, and 0 when they are drawn. -/
-noncomputable def readsAdvantage (S : Scheme) (P : Params) (zs : List Z) (coins : List Message) : Rat :=
-  advantage (product zs (tables P)) (coins.map (S.addresses P)) (seqs (List.range P.labels) P.reads) fun o c =>
-    V.Survives P zs.length o.1 o.2 c
+def ReadsWithin (S : Scheme) (P : Params) (zs : List Z) (coins : List Message) (num den : Nat) : Prop :=
+  Within (product zs (tables P)) (coins.map (S.addresses P)) (seqs (List.range P.labels) P.reads)
+    (fun o c => V.Survives P zs.length o.1 o.2 c) num den
 
 /-- Labels of `bits` bits, and reads among the labels, below 2^64. -/
 structure Scheme.Shaped (S : Scheme) (P : Params) (secrets coins : List Message) : Prop where
@@ -213,39 +214,21 @@ theorem hits_third {A B C D : Type} (xs : List A) (ys : List B) (ws : List C) (f
       simp [product,List.map_flatMap,Function.comp_def]
     rw [mapped,hits_map]
 
-theorem share_third {A B C D : Type} (xs : List A) (ys : List B) (ws : List C) (f : B → D) (E : A → D → C → Prop) :
-    share (product (product xs ys) ws) (fun w => E w.1.1 (f w.1.2) w.2) =
-      share (product (product xs ws) (ys.map f)) (fun w => E w.1.1 w.2 w.1.2) := by
-  unfold share
-  rw [hits_third]
-  simp only [length_pairs,List.length_map,Nat.mul_right_comm]
-
-theorem share_mono {A : Type} (xs : List A) {E F : A → Prop} (sub : ∀ w ∈ xs, E w → F w) : share xs E ≤ share xs F := by
-  have le : hits xs E ≤ hits xs F := by
-    rw [hits.restrict]
-    exact hits.mono _ fun w e => sub w e.1 e.2
-  unfold share
-  rcases Nat.eq_zero_or_pos xs.length with none | pos
-  · simp only [none,Rat.div_def,show ((0:Nat):Rat)⁻¹ = 0 by decide +kernel,Rat.mul_zero]
-    exact Rat.le_refl
-  · have pos : (0:Rat) < xs.length := by exact_mod_cast pos
-    refine Rat.le_of_mul_le_mul_right ?_ pos
-    rw [Rat.div_mul_cancel (Rat.ne_of_gt pos),Rat.div_mul_cancel (Rat.ne_of_gt pos)]
-    exact_mod_cast le
-
-theorem share_le {A : Type} (xs : List A) (E : A → Prop) (n : Nat) (pos : 0 < n) (few : hits xs E * n ≤ xs.length) :
-    share xs E ≤ 1 / (n : Rat) := by
-  have pos : (0:Rat) < n := by exact_mod_cast pos
-  refine Rat.le_of_mul_le_mul_right ?_ pos
-  rw [Rat.div_mul_cancel (Rat.ne_of_gt pos)]
-  unfold share
-  rcases Nat.eq_zero_or_pos xs.length with none | long
-  · simp only [none,Rat.div_def,show ((0:Nat):Rat)⁻¹ = 0 by decide +kernel,Rat.mul_zero,Rat.zero_mul]
-    decide +kernel
-  · have long : (0:Rat) < xs.length := by exact_mod_cast long
-    refine Rat.le_of_mul_le_mul_right ?_ long
-    rw [Rat.mul_assoc,Rat.mul_comm (n:Rat),← Rat.mul_assoc,Rat.div_mul_cancel (Rat.ne_of_gt long),Rat.one_mul]
-    exact_mod_cast few
+/-- Two replacements one after the other, each at its error, and the count when both are made. -/
+private theorem hybrids {a b c z s r t q l m den u : Nat} (pos : 0 < t * q)
+    (one : a * t * den ≤ b * s * den + l * (z * r * s * t)) (two : b * q * den ≤ c * r * den + m * (z * t * r * q))
+    (ideal : c * u ≤ z * t * q) : a * (u * den) ≤ (den + u * (l + m)) * (z * s * r) := by
+  refine Nat.le_of_mul_le_mul_right ?_ pos
+  calc a * (u * den) * (t * q) = (a * t * den) * (u * q) := by ac_rfl
+    _ ≤ (b * s * den + l * (z * r * s * t)) * (u * q) := Nat.mul_le_mul_right _ one
+    _ = (b * q * den) * (s * u) + l * (z * r * s * t) * (u * q) := by rw [Nat.add_mul]; ac_rfl
+    _ ≤ (c * r * den + m * (z * t * r * q)) * (s * u) + l * (z * r * s * t) * (u * q) :=
+        Nat.add_le_add_right (Nat.mul_le_mul_right _ two) _
+    _ = (c * u) * (r * den * s) + (m * (z * t * r * q) * (s * u) + l * (z * r * s * t) * (u * q)) := by
+        rw [Nat.add_mul,Nat.add_assoc]; ac_rfl
+    _ ≤ (z * t * q) * (r * den * s) + (m * (z * t * r * q) * (s * u) + l * (z * r * s * t) * (u * q)) :=
+        Nat.add_le_add_right (Nat.mul_le_mul_right _ ideal) _
+    _ = (den + u * (l + m)) * (z * s * r) * (t * q) := by grind
 
 /-- **The count each run reads is the device's.** ONE execution, any prover: in an accepted counted run the
     count the verifier's check reads is the one the network attester reported, when it is below 2^64. It
@@ -277,19 +260,27 @@ def Attesters.drawn (d : Attesters) (secret coins : Message) : Attesters := {d w
 
 /-- **A wipe is accepted and yet the prior content is kept**, in the run of Core's graph with the devices
     d against the server with prior content z, one of `size`: the run is accepted; with the count its
-    verifier read (`reported`), the accept publishes a certified bound of at most log2 `size` bits; the
-    prover relayed no forgery in it; and after its reads the server recovers z. -/
+    verifier read (`reported`), the accept publishes a certified bound of at most log2 `size` bits; and
+    after its reads the server recovers z. -/
 def Device.Kept (S : Scheme) (P : Params) (session : Message) (size : Nat) (z : Z) (d : Attesters) : Prop :=
   let σ := V.strategy P z
   verdict S P σ PROVER d session = some [true] ∧
     (∃ f, published P (reported σ S P d session) = ⟨true, f⟩ ∧ 2^f ≤ size) ∧
-    ¬Forged σ S P d session ∧ V.Keeps z (S.table P d.secret) (S.addresses P d.coins)
+    V.Keeps z (S.table P d.secret) (S.addresses P d.coins)
+
+/-- **The finder over the runs counted**: on the run of a prior content, a secret and coins, the forgery
+    the server relays in it (`forgery`), with that run; or none. -/
+def Device.forgeries (S : Scheme) (P : Params) (session : Message) (d : (Z × Message) × Message → Attesters) :
+    Finder ((Z × Message) × Message)
+      ((w : (Z × Message) × Message) × RecordForgery (V.strategy P w.1.1) S P ((d w).drawn w.1.2 w.2) session) :=
+  fun w => (forgery (V.strategy P w.1.1) S P ((d w).drawn w.1.2 w.2) session).map (Sigma.mk w)
 
 /-- **The headline: a wipe erases.** COUNT over runs of Core's graph, one for each (prior content, secret,
     coins), each uniform on its list; any other device inputs in each (`d`), any signature scheme and
     commitment. The prover is any server within the hardware bound (`Fits`). The runs in which the wipe is
     accepted, publishes by that run's own count no more bits than the prior content has, and yet the
-    prior content is recovered, with no forgery (`Kept`), are a share at most 2^-128 + ε_labels + ε_reads.
+    prior content is recovered (`Kept`), are at most the share 2^-128 + (ε_labels + ε_reads)/den of the runs,
+    and κ: break returned, bounded by the finder's success κ (`succeeds`, on the forgeries of these runs).
     `count` is the trust in the network attester's device: in each run it reports at least the bits the
     server had sent out when the fill ended, below 2^64. -/
 theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (unique : zs.Nodup)
@@ -297,25 +288,31 @@ theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (un
     (fits : V.Fits P)
     (count : ∀ w ∈ product (product zs secrets) coins,
       V.sent (V.fill w.1.1 (S.table P w.1.2)) ≤ (d w).egress ∧ (d w).egress < 2^64)
-    (ε_labels ε_reads : Rat) (labels : labelsAdvantage V S P zs secrets coins ≤ ε_labels)
-    (reads : readsAdvantage V S P zs coins ≤ ε_reads) :
-    share (product (product zs secrets) coins)
-        (fun w => V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)) ≤
-      1 / (2^128 : Nat) + ε_labels + ε_reads := by
-  refine Rat.le_trans (share_mono _ (F := fun w =>
-    V.Survives P zs.length w.1.1 (S.table P w.1.2) (S.addresses P w.2)) ?_) ?_
-  · intro ⟨⟨z,s⟩,r⟩ mem ⟨ok,⟨f,pub,large⟩,honest,keeps⟩
+    (ε_labels ε_reads den : Nat) (labels : LabelsWithin V S P zs secrets coins ε_labels den)
+    (reads : ReadsWithin V S P zs coins ε_reads den)
+    (κ : Nat) (succeeds : hits (product (product zs secrets) coins) (Finder.Finds (V.forgeries S P session d)) ≤ κ) :
+    hits (product (product zs secrets) coins)
+        (fun w => V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)) * (2^128 * den) ≤
+      (den + 2^128 * (ε_labels + ε_reads)) * (product (product zs secrets) coins).length + κ * (2^128 * den) := by
+  have charged := Finder.charge (V.forgeries S P session d) (product (product zs secrets) coins)
+    (fun w => V.Kept S P session zs.length w.1.1 ((d w).drawn w.1.2 w.2)) (Nat.le_refl _) succeeds
+  refine Nat.le_trans (Nat.mul_le_mul_right _ charged) ?_
+  rw [Nat.add_mul]
+  refine Nat.add_le_add_right (Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem _ (c := fun w =>
+    V.Survives P zs.length w.1.1 (S.table P w.1.2) (S.addresses P w.2)) ?_)) ?_) _
+  · intro ⟨⟨z,s⟩,r⟩ mem ⟨⟨ok,⟨f,pub,large⟩,keeps⟩,honest⟩
     have sees := count _ mem
     obtain ⟨⟨-,ms⟩,mr⟩ : (z ∈ zs ∧ s ∈ secrets) ∧ r ∈ coins := by simpa [product] using mem
     obtain ⟨counted,ratio,k,sampled,n,hn,rfl⟩ := published_certified pub
     have hn := (reported_count _ _ _ _ _ ok counted sees.2).symm.trans hn
     cases hn
     refine ⟨⟨_,counted_certifies P counted ratio k sampled _,Nat.le_trans (Nat.pow_le_pow_right (by decide) ?_) large⟩,
-      (joins V S P _ session z (shaped.width s ms) (shaped.inside r mr) ok).resolve_right honest,keeps⟩
+      (joins V S P _ session z (shaped.width s ms) (shaped.inside r mr) ok).resolve_right fun found =>
+        honest (by simpa [Finder.Finds,Device.forgeries] using found),keeps⟩
     exact Nat.add_le_add_left sees.1 _
-  have ideal : share (product (product zs (tables P)) (seqs (List.range P.labels) P.reads))
-      (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) ≤ 1 / (2^128 : Nat) := by
-    refine share_le _ _ _ (Nat.two_pow_pos 128) ?_
+  have ideal : hits (product (product zs (tables P)) (seqs (List.range P.labels) P.reads))
+      (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) * 2^128 ≤
+        zs.length * (tables P).length * (seqs (List.range P.labels) P.reads).length := by
     have same := erasure_share V P zs unique fits
     have turned := hits_third zs (tables P) (seqs (List.range P.labels) P.reads) id
       (fun z L c => V.Survives P zs.length z L c)
@@ -326,20 +323,31 @@ theorem headline (S : Scheme) (P : Params) (session : Message) (zs : List Z) (un
     refine Nat.le_trans same (Nat.le_of_eq ?_)
     rw [← flat]
     simp only [length_pairs]; ac_rfl
-  have one := share_third zs secrets coins (S.table P) (fun z L r => V.Survives P zs.length z L (S.addresses P r))
-  have two := share_third zs (tables P) coins id (fun z L r => V.Survives P zs.length z L (S.addresses P r))
-  have three : share (product (product zs (tables P)) coins)
-      (fun w => V.Survives P zs.length w.1.1 w.1.2 (S.addresses P w.2)) =
-      share (product (product zs (tables P)) (coins.map (S.addresses P))) (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) := by
-    have mapped : product (product zs (tables P)) (coins.map (S.addresses P)) =
-        (product (product zs (tables P)) coins).map fun w => (w.1,S.addresses P w.2) := by
+  rcases coins with _ | ⟨r0,coins⟩
+  · rw [hits.zero _ fun w m _ => by simp [product] at m,Nat.zero_mul]; exact Nat.zero_le _
+  have some_ : 0 < (tables P).length * (seqs (List.range P.labels) P.reads).length := by
+    refine Nat.mul_pos ?_ (List.length_pos_of_mem (a := S.addresses P r0) ((mem_seqs _ _ _).mpr ⟨by simp [Scheme.addresses],?_⟩))
+    · rw [tables,length_tables]; exact Nat.pow_pos (Nat.two_pow_pos _)
+    · intro i m
+      obtain ⟨j,mj,rfl⟩ := List.mem_map.mp m
+      have := shaped.inside r0 List.mem_cons_self j (List.mem_range.mp mj)
+      exact List.mem_range.mpr (by omega)
+  have one := hits_third zs secrets (r0 :: coins) (S.table P) (fun z L r => V.Survives P zs.length z L (S.addresses P r))
+  have two := hits_third zs (tables P) (r0 :: coins) id (fun z L r => V.Survives P zs.length z L (S.addresses P r))
+  have three : hits (product (product zs (tables P)) ((r0 :: coins).map (S.addresses P)))
+      (fun w => V.Survives P zs.length w.1.1 w.1.2 w.2) =
+      hits (product (product zs (tables P)) (r0 :: coins)) (fun w => V.Survives P zs.length w.1.1 w.1.2 (S.addresses P w.2)) := by
+    have mapped : product (product zs (tables P)) ((r0 :: coins).map (S.addresses P)) =
+        (product (product zs (tables P)) (r0 :: coins)).map fun w => (w.1,S.addresses P w.2) := by
       simp [product,List.map_flatMap,Function.comp_def]
-    rw [mapped]; unfold share; rw [hits_map,List.length_map]
+    rw [mapped,hits_map]
   simp only [id,List.map_id] at two
-  unfold labelsAdvantage advantage at labels
-  unfold readsAdvantage advantage at reads
-  rw [← one,← two,three] at labels
-  grind
+  unfold LabelsWithin Within at labels
+  unfold ReadsWithin Within at reads
+  rw [← one,← two] at labels
+  rw [three] at reads
+  simp only [length_pairs,List.length_map] at labels reads ⊢
+  exact hybrids some_ labels reads ideal
 
 /-! The two primitives drawn: the secret is its table of labels and the coins are their reads, so each
     error is 0. A deployment's are derived from short keys instead. -/
@@ -393,16 +401,16 @@ theorem drawn_shaped (S : Scheme) (P : Params) (pos : 0 < P.labels) (addressed :
     have := Nat.mod_lt (unword ((‹Message›.drop (j * 64)).take 64)) pos
     simp only [Scheme.drawn]; omega
 
-/-- **Drawn, neither primitive has an error**, for any server. -/
-theorem drawn_errors (S : Scheme) (P : Params) (addressed : P.labels ≤ 2^64) (zs : List Z) :
-    labelsAdvantage V (S.drawn P) P zs (drawnSecrets P) (drawnCoins P) = 0 ∧
-      readsAdvantage V (S.drawn P) P zs (drawnCoins P) = 0 := by
+/-- **Drawn, neither primitive has an error**, for any server, over any denominator. -/
+theorem drawn_errors (S : Scheme) (P : Params) (addressed : P.labels ≤ 2^64) (zs : List Z) (den : Nat) :
+    LabelsWithin V (S.drawn P) P zs (drawnSecrets P) (drawnCoins P) 0 den ∧
+      ReadsWithin V (S.drawn P) P zs (drawnCoins P) 0 den := by
   have table : (drawnSecrets P).map ((S.drawn P).table P) = tables P := by
     rw [drawnSecrets,List.map_map]
     exact (List.map_congr_left fun L m => drawn_table S P m).trans (List.map_id _)
   have addresses : (drawnCoins P).map ((S.drawn P).addresses P) = seqs (List.range P.labels) P.reads := by
     rw [drawnCoins,List.map_map]
     exact (List.map_congr_left fun c m => drawn_addresses S P addressed m).trans (List.map_id _)
-  exact ⟨by rw [labelsAdvantage,table]; exact advantage_drawn ..,by rw [readsAdvantage,addresses]; exact advantage_drawn ..⟩
+  exact ⟨by rw [LabelsWithin,table]; exact within_drawn ..,by rw [ReadsWithin,addresses]; exact within_drawn ..⟩
 
 end Constructions.Wipe
