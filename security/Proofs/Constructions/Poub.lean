@@ -26,8 +26,9 @@ reads the deployed check (`P2Protocol.check`):
   receipt that does (`credited_graph`); and the binding term of both, a pass's collision across continuations, bounded on
   `cr/sha-512` (`binding_graph`, `Binding`). `Lines`: the attester's log is decoded. `Numbers`: the pooled bound at concrete
   parameters.
-* `Compose`: the credited units' presence (`present_bound`), at 16 sign rows; a registration of 64 meets its premise
-  `receipted` only vacuously. It takes SHA-512's keys as within an error of uniform (`SketchHashRandom`), which is false
+* `Compose`: the credited units' presence (`present_bound`), for a sketch model of 16 sign rows. No
+  premise ties the model's keys, device or row count to the registration's, so at a registration of 64 rows the premises
+  can still be met, by a model that is not of its sketch. It takes SHA-512's keys as within an error of uniform (`SketchHashRandom`), which is false
   of the fixed function at a small error. `Witness`: its premises hold together, on `Presentable`, a `Prop` still to be
   proved, at ideal keys.
 * When the check accepts: `Complete`, `AcceptSession`, `AcceptLog` (`accept_ok`, on `Presentable`). `Rank`: the proof of the deployed premise
