@@ -148,9 +148,12 @@ theorem padLeafC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
     padLeafC z.table t (czZk s t z.table c) (cutZk s t z c w cell) r q =
       ((tabZk z.table t).T (czZk s t z.table c)).exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, ⟨q, hq⟩)))
         ((readZ z cell).2.1 (.inr (.inl (r, ⟨q, hq⟩)))) := by
+  have e (cut : ((tabZk z.table t).T (czZk s t z.table c)).tab.Cut) : padLeafC z.table t _ cut r =
+      Claims.ZKMal.Masked.treeAt (((tabZk z.table t).T (czZk s t z.table c)).sP r) ByteArray.empty (cut.leavesP r).1
+        (cut.leavesP r).2 := rfl
   set T := (tabZk z.table t).T (czZk s t z.table c)
   have hL := congrFun ((cutZk_leaves z c w cell).2.trans (viewExe_leaves z c w cell).2) r
-  refine Claims.ZKMal.Masked.treeAt_eq (T.sP r)
+  refine (congrFun (e _) q).trans <| Claims.ZKMal.Masked.treeAt_eq (T.sP r)
       (F := fun p => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, p)))
         ((readZ z cell).2.1 (.inr (.inl (r, p))))) (fun a => ?_) (fun u => ?_) hq
   · exact (congrFun (congrArg Prod.fst hL) a).trans (by simp only [ZkView.Coined.preWith, T])
