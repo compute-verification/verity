@@ -29,6 +29,11 @@ instance : LawfulBEq Want where
   eq_of_beq {a b} h := by
     cases a <;> cases b <;> first | exact congrArg _ (beq_iff_eq.1 h) | cases h
 
+/-- `x` is the entry pass `p` wants for the fixed operand `w`: its root, and the `n` of a call of `p` that reads it. -/
+def Wants (p : Pass) (w : ℕ) (x : TieEntry) : Prop :=
+  x.lookup "root" = some (.str (hex (rootB p w))) ∧
+    ∃ u ∈ p.records.map (·.matmul), u.weight = w ∧ x.lookup "leaves" = some (.nat u.n)
+
 theorem forIn_ok_through {ε α σ : Type} (I : List α → σ → Prop) (f : α → σ → Except ε (ForInStep σ))
     (hf : ∀ L a g s, I L g → f a g = .ok s → ∃ g', s = .yield g' ∧ I (L ++ [a]) g') :
     ∀ (l L : List α) (g r : σ), forIn l g f = .ok r → I L g → I (L ++ l) r
@@ -48,14 +53,14 @@ theorem lookup_append_some {β : Type} {l l' : List (String × β)} {v : String}
 no entry of another name. -/
 theorem tieWeights_holds {ps : List (ℕ × Pass)} {out : List (String × TieEntry)} (h : tieWeights ps = .ok out) :
     (∀ sp ∈ ps, ∀ r ∈ sp.2.records, ∃ x, out.lookup s!"pearl-b/{r.matmul.weight}" = some x ∧
-      x.lookup "root" = some (.str (hex (rootB sp.2 r.matmul.weight)))) ∧
+      Wants sp.2 r.matmul.weight x) ∧
       ∀ kv ∈ out, ∃ sp ∈ ps, ∃ r ∈ sp.2.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
   unfold tieWeights at h
   obtain ⟨out', h, he⟩ := bind_ok h
   cases he
   refine forIn_ok_through (fun L (out : List (String × TieEntry)) =>
     (∀ sp ∈ L, ∀ r ∈ sp.2.records, ∃ x, out.lookup s!"pearl-b/{r.matmul.weight}" = some x ∧
-      x.lookup "root" = some (.str (hex (rootB sp.2 r.matmul.weight)))) ∧
+      Wants sp.2 r.matmul.weight x) ∧
       ∀ kv ∈ out, ∃ sp ∈ L, ∃ r ∈ sp.2.records, kv.1 = s!"pearl-b/{r.matmul.weight}") _ (by
       rintro L ⟨s, p⟩ g st ⟨hL, hN⟩ hst
       dsimp only at hst
@@ -64,7 +69,7 @@ theorem tieWeights_holds {ps : List (ℕ × Pass)} {out : List (String × TieEnt
       obtain ⟨keep, holds, named⟩ := forIn_ok_through (fun D (g' : List (String × TieEntry)) =>
         (∀ v x, g.lookup v = some x → g'.lookup v = some x) ∧
           (∀ w ∈ D, w ∈ p.records.map (·.matmul.weight) → ∃ x, g'.lookup s!"pearl-b/{w}" = some x ∧
-            x.lookup "root" = some (.str (hex (rootB p w)))) ∧
+            Wants p w x) ∧
           ∀ kv ∈ g', kv ∈ g ∨ ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}") _ (by
           rintro D w o st ⟨h1, h2, h3⟩ hst
           split at hst
@@ -77,23 +82,25 @@ theorem tieWeights_holds {ps : List (ℕ × Pass)} {out : List (String × TieEnt
             exact absurd hu (hn u)
           case h_1 u hu =>
           obtain ⟨d, -, hst⟩ := bind_ok hst
+          have hw : u.weight = w := by simpa using List.find?_some hu
           split at hst
           · rename_i hlk
             cases hst
             refine ⟨_, rfl, fun v x hv => lookup_append_some (h1 v x hv), List.forall_mem_append.2 ⟨fun w' hw' hr => ?_,
-              List.forall_mem_singleton.2 fun _ => ⟨_, by rw [List.lookup_append, hlk]; simp; rfl, rfl⟩⟩,
+              List.forall_mem_singleton.2 fun _ => ⟨_, by rw [List.lookup_append, hlk]; simp; rfl, rfl,
+                u, List.mem_of_find?_eq_some hu, hw, rfl⟩⟩,
               List.forall_mem_append.2 ⟨h3, List.forall_mem_singleton.2 (.inr ?_)⟩⟩
             · obtain ⟨x, hx, hx'⟩ := h2 w' hw' hr
               exact ⟨x, lookup_append_some hx, hx'⟩
             · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 (List.mem_of_find?_eq_some hu)
-              exact ⟨r, hr, by rw [show r.matmul.weight = w by simpa using List.find?_some hu]⟩
+              exact ⟨r, hr, by rw [show r.matmul.weight = w from hw]⟩
           · rename_i y hlk
             split at hst
             · cases hst
             rename_i hne
             cases hst
             exact ⟨_, rfl, h1, List.forall_mem_append.2 ⟨h2, List.forall_mem_singleton.2 fun _ =>
-              ⟨y, hlk, by rw [eq_of_not_bne hne]; rfl⟩⟩, h3⟩) _ [] g g' hin ⟨fun _ _ => id, by simp, fun _ => .inl⟩
+              ⟨y, hlk, by rw [eq_of_not_bne hne]; exact ⟨rfl, u, List.mem_of_find?_eq_some hu, hw, rfl⟩⟩⟩, h3⟩) _ [] g g' hin ⟨fun _ _ => id, by simp, fun _ => .inl⟩
       refine ⟨_, rfl, List.forall_mem_append.2 ⟨fun sp hsp r hr => ?_, List.forall_mem_singleton.2 fun r hr =>
         holds _ ?_ (List.mem_map_of_mem (f := (·.matmul.weight)) hr)⟩, fun kv hkv => ?_⟩
       · obtain ⟨x, hx, hx'⟩ := hL sp hsp r hr
@@ -164,7 +171,7 @@ theorem tieEntries_holds {passes : List (Json × Pass)} {rounds : Option (List �
     (h : tieEntries passes rounds true = .ok want) :
     ∃ calls out, want = calls ++ out ∧ (∀ kv ∈ calls, kv.1.startsWith "pearl-b/" = false) ∧
       (∀ p ∈ passes.map (·.2), ∀ r ∈ p.records, ∃ x, out.lookup s!"pearl-b/{r.matmul.weight}" = some x ∧
-        x.lookup "root" = some (.str (hex (rootB p r.matmul.weight)))) ∧
+        Wants p r.matmul.weight x) ∧
       ∀ kv ∈ out, ∃ p ∈ passes.map (·.2), ∃ r ∈ p.records, kv.1 = s!"pearl-b/{r.matmul.weight}" := by
   obtain ⟨calls, hcalls, h⟩ := bind_ok h
   obtain ⟨out, hout, h⟩ := bind_ok h
@@ -348,7 +355,7 @@ theorem declared_operands_passes {i : Input} {pl : Plan} {declared : Json}
   have hsnd : (i.manifests.zip pl.passes).map (·.2) = pl.passes :=
     List.map_snd_zip (mapM_ok_get (planMeans i pl hpl).2.1).1.le
   refine ⟨fun p hp u hu => ?_, fun kv hkv hsw => ?_⟩
-  · obtain ⟨x', hx', hroot⟩ := holds p (hsnd.symm ▸ hp) u hu
+  · obtain ⟨x', hx', hroot, -⟩ := holds p (hsnd.symm ▸ hp) u hu
     obtain ⟨e, hgot, hf⟩ := hW _ (List.mem_append_right _ (mem_of_lookup hx'))
     have hnone : ((windowCalls i.coins i.manifests i.rounds).filterMap tieKey).lookup
         s!"pearl-b/{u.matmul.weight}" = none := List.lookup_eq_none_iff.2 fun kv hkv => bne_iff_ne.2 fun e => by

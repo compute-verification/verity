@@ -31,7 +31,8 @@ after `runCommitment` of the passes; the prover's device claims the opened tiles
 run a matrix multiplication sends the prover's files, with no coin; the verifier's bit is `RunSpec.check`.
 
 What differs from the deployed graph, by name: the declaration is the root, sent after the salt coin's commitment and
-before its opening, so it may depend on the commitment, which `deployed_count` does not cover; and the operands under the
+before its opening, so it may depend on the commitment, which `deployed_count` covers one first challenge at a time
+(`C1` a single challenge, any prover and any declaration); and the operands under the
 root are the record's, tied to it up to a fold collision; the salt coin reaches the prover at its opening and its
 manifests relay it, where the deployed boundary hands the prover c1; the two runs are joined by the commitment the
 verifier's device keeps; the sample is the deployed `drawKey` of the fresh bytes on the run's commitment and its
@@ -266,6 +267,23 @@ theorem openingWords_run (r : AcceptedRun Boundary.bytes P select) {w : Lean.Jso
     r.decoded.openings_eq, r.decoded.planned, Option.bind_eq_bind, Option.bind_some, Except.toOption]
   rfl
 
+/-- **An accept of Core's graph is a run of its prover**: where the deployed graph's run against any prover τ of Core's
+execution accepts at two challenges, τ, as a Pearl+ prover (`TicketProver.ofGeneral`), has an accepted run on them, the
+runs `sound_play_joint`, `sound_play_joint_declared` and `sound_tied` speak of. ONE execution. -/
+theorem runs_of_verdict {saltBits sampleBits : ℕ} {τ : Rounds.Execution.Strategy} {d c1 c2 : Message}
+    (ok : deployedVerdict P select saltBits sampleBits τ d c1 c2 = some [true]) :
+    ∃ r : AcceptedRun Boundary.bytes P select, (TicketProver.ofGeneral τ).runs d c1 r ∧ r.transcript.sample = c2 ∧
+      c1.length = saltBits ∧ c2.length = sampleBits := by
+  rw [deployedVerdict_eq] at ok
+  split at ok <;> [rename_i h1; cases ok]
+  obtain ⟨tk, e1, ok⟩ := Option.bind_eq_some_iff.1 ok
+  split at ok <;> [rename_i h2; cases ok]
+  obtain ⟨os, e2, ok⟩ := Option.bind_eq_some_iff.1 ok
+  have ok : onStatement select (Boundary.bytes.accepts P) [d, c1, tk, c2, os] = true := by simpa using ok
+  obtain ⟨s, hs, acc⟩ := (Option.any_eq_true _ _).1 ok
+  obtain ⟨D⟩ := Boundary.decoded acc
+  exact ⟨⟨⟨d, c1, tk, c2, os⟩, s, hs, D⟩, ⟨rfl, rfl, e1, e2⟩, rfl, h1, h2⟩
+
 /-- **A deployed accept is a library accept of the induced prover.** ONE execution, for any prover τ of the deployed
 graph, any declaration d and any two challenges: if the deployed graph's run accepts, the declaration states a
 version-2 record and the ticket's retained passes have tickets with weight, and the library's words fit its width,
@@ -280,14 +298,9 @@ theorem lift_accepts (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Rounds.
     verdict (wired width P.draws saltBits sampleBits) saltBits sampleBits (lift width P.draws P select τ d)
         (liftDecl width select d) c1 c2 = some [true] ∨
       ∃ tk, τ [[c1]] = some tk ∧ Collides c1 tk := by
-  rw [deployedVerdict_eq] at ok
-  split at ok <;> [rename_i h1; cases ok]
-  obtain ⟨tk, e1, ok⟩ := Option.bind_eq_some_iff.1 ok
-  split at ok <;> [rename_i h2; cases ok]
-  obtain ⟨os, e2, ok⟩ := Option.bind_eq_some_iff.1 ok
-  have ok : onStatement select (Boundary.bytes.accepts P) [d, c1, tk, c2, os] = true := by simpa using ok
-  obtain ⟨s, hs, acc⟩ := (Option.any_eq_true _ _).1 ok
-  obtain ⟨D⟩ := Boundary.decoded acc
+  obtain ⟨⟨⟨d, c1, tk, c2, os⟩, s, hs, D⟩, ⟨ed, es, e1, e2⟩, ec, h1, h2⟩ := runs_of_verdict P select ok
+  dsimp only [TicketProver.ofGeneral] at ed es e1 e2 ec
+  subst ed es ec
   let r : AcceptedRun Boundary.bytes P select := ⟨⟨d, c1, tk, c2, os⟩, s, hs, D⟩
   obtain ⟨w, ps, hw, version, hpass, hW⟩ := scope tk e1
   have hw' : r.declared.window = some w := by simpa [windowAt, hs] using hw
