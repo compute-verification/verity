@@ -12,7 +12,7 @@ reaches the verifier's turns only, in both graphs.
 `wired width t saltBits sampleBits` is `deployed width t` reading the library's challenges as the deployed check reads
 its own: a challenge's word is turned back into its bits at its width and read as bytes (`wireBytes`), so the library's
 salt and sample at a challenge are the deployed ones at the same challenge (`checks_wired`, `wireBytes_unword`). Words
-on the library's wire are read back where each fits its width (`dec_enc`).
+on the library's wire are read back where each fits its width (Common's `dec_enc`).
 -/
 
 set_option autoImplicit false
@@ -22,26 +22,20 @@ namespace Verity.Constructions.Pouw.Refines
 open Rounds Rounds.Execution
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open Verity.Constructions.Pouw
-open _root_.Constructions.PearlPlus (Ask unword enc dec decN checks coins)
+open _root_.Constructions.Common (unword)
+open _root_.Constructions.PearlPlus (Ask checks coins)
 
-local notation "PPword" => _root_.Constructions.PearlPlus.word
+local notation "PPword" => _root_.Constructions.Common.word
 
 /-! ## Words on the library's wire -/
 
 theorem unword_cons (b : Bool) (bs : Message) : unword (b :: bs) = 2 * unword bs + b.toNat := rfl
 
 theorem word_succ (w n : ℕ) : PPword (w + 1) n = n.testBit 0 :: PPword w (n / 2) := by
-  simp only [_root_.Constructions.PearlPlus.word, List.range_succ_eq_map, List.map_cons, List.map_map]
+  simp only [_root_.Constructions.Common.word, List.range_succ_eq_map, List.map_cons, List.map_map]
   congr 1
   refine List.map_congr_left fun i _ => ?_
   simp [Nat.testBit_add_one]
-
-theorem unword_word : ∀ (w n : ℕ), n < 2 ^ w → unword (PPword w n) = n
-  | 0, n, h => by simp at h; subst h; rfl
-  | w + 1, n, h => by
-    rw [word_succ, unword_cons, unword_word w (n / 2) (by rw [Nat.pow_succ] at h; omega)]
-    have := Nat.div_add_mod n 2
-    rcases Nat.mod_two_eq_zero_or_one n with e | e <;> simp [Nat.testBit_zero, e] <;> omega
 
 /-- A challenge is its word's bits at its own width. -/
 theorem word_unword : ∀ m : Message, PPword m.length (unword m) = m
@@ -52,35 +46,6 @@ theorem word_unword : ∀ m : Message, PPword m.length (unword m) = m
       cases b <;> simp [Nat.testBit_zero, Nat.mul_mod_right, Nat.add_mod]
     have h1 : (2 * unword bs + b.toNat) / 2 = unword bs := by cases b <;> (simp; try omega)
     rw [h0, h1, word_unword bs]
-
-theorem word_length (w n : ℕ) : (PPword w n).length = w := by simp [_root_.Constructions.PearlPlus.word]
-
-private theorem decN_enc (w : ℕ) (pos : 0 < w) : ∀ (ws : List ℕ) (fuel : ℕ), (∀ x ∈ ws, x < 2 ^ w) →
-    (enc w ws).length ≤ fuel → decN w fuel (enc w ws) = ws
-  | [], fuel, _, _ => by cases fuel <;> rfl
-  | x :: xs, fuel, fit, len => by
-    obtain ⟨w', rfl⟩ : ∃ w', w = w' + 1 := ⟨w - 1, by omega⟩
-    have e : enc (w' + 1) (x :: xs) = x.testBit 0 :: (PPword w' (x / 2) ++ enc (w' + 1) xs) := by
-      simp [enc, List.flatMap_cons, word_succ]
-    have hl : (enc (w' + 1) (x :: xs)).length = w' + 1 + (enc (w' + 1) xs).length := by
-      simp [enc, List.flatMap_cons, word_length]
-    obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
-    rw [e, decN, ← e]
-    swap
-    · intro h
-      have := congrArg List.length h
-      simp only [List.length_cons, List.length_append, List.length_nil] at this
-      omega
-    have ht : (enc (w' + 1) (x :: xs)).take (w' + 1) = PPword (w' + 1) x := by
-      simp [enc, List.flatMap_cons, List.take_left' (word_length _ _)]
-    have hd : (enc (w' + 1) (x :: xs)).drop (w' + 1) = enc (w' + 1) xs := by
-      simp [enc, List.flatMap_cons, List.drop_left' (word_length _ _)]
-    rw [ht, hd, unword_word _ _ (fit x List.mem_cons_self),
-      decN_enc (w' + 1) pos xs f (fun y m => fit y (List.mem_cons_of_mem _ m)) (by omega)]
-
-/-- **Words that fit their width are read back.** -/
-theorem dec_enc {w : ℕ} (pos : 0 < w) {ws : List ℕ} (fit : ∀ x ∈ ws, x < 2 ^ w) : dec w (enc w ws) = ws :=
-  decN_enc w pos ws _ fit (Nat.le_refl _)
 
 /-! ## The deployed scheme on the library's challenges -/
 

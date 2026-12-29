@@ -13,13 +13,13 @@ open Rounds Rounds.Execution
 /-! The wire. -/
 
 /-- A message the wire carries at width w: w is positive and every word is below 2^w. -/
-def Wire (w : Nat) (m : List Nat) : Prop := 0 < w ∧ ∀ x ∈ m, x < 2^w
+def InWidth (w : Nat) (m : List Nat) : Prop := 0 < w ∧ ∀ x ∈ m, x < 2^w
 
 /-- The messages on the wire, each at its own width. -/
 def encs (wd : List Nat) (L : List (List Nat)) : List Message := L.mapIdx fun i m => enc (wd.getD i 0) m
 
 /-- Every message is one the wire carries at its width. -/
-def Fits (wd : List Nat) (L : List (List Nat)) : Prop := ∀ i m, L[i]? = some m → Wire (wd.getD i 0) m
+def Fits (wd : List Nat) (L : List (List Nat)) : Prop := ∀ i m, L[i]? = some m → InWidth (wd.getD i 0) m
 
 theorem length_encs (wd : List Nat) (L : List (List Nat)) : (encs wd L).length = L.length := by simp [encs]
 
@@ -36,7 +36,7 @@ theorem decs_encs {wd : List Nat} {L : List (List Nat)} (fits : Fits wd L) : dec
   | some m => simpa using dec_enc (fits i m h).1 (fits i m h).2
 
 theorem Fits.concat {wd : List Nat} {L : List (List Nat)} {m : List Nat} (fits : Fits wd L)
-    (fit : Wire (wd.getD L.length 0) m) : Fits wd (L ++ [m]) := fun i m' at_ => by
+    (fit : InWidth (wd.getD L.length 0) m) : Fits wd (L ++ [m]) := fun i m' at_ => by
   by_cases lt : i < L.length
   · exact fits i m' (by rwa [List.getElem?_append_left lt] at at_)
   · rw [List.getElem?_append_right (by omega)] at at_
@@ -53,22 +53,22 @@ def width (N : Nat) : Nat := (N-1).log2 + 1
 
 theorem le_width (N : Nat) : N ≤ 2^(width N) := le_two_pow_log2 N
 
-theorem fits_width {N x : Nat} (lt : x < N) : Wire (width N) [x] :=
+theorem fits_width {N x : Nat} (lt : x < N) : InWidth (width N) [x] :=
   ⟨Nat.succ_pos _,fun y mem => by
     rw [List.mem_singleton.mp mem]; exact Nat.lt_of_lt_of_le lt (le_width N)⟩
 
 /-- A commitment of C bits: any function, cut to C bits. -/
 def cut (C : Nat) (commit : Nat → Nat → Nat) (B salt : Nat) : Nat := commit B salt % 2^C
 
-theorem fits_cut (C : Nat) (ws : List Nat) : Wire (width (2^C)) (ws.map (· % 2^C)) :=
+theorem fits_cut (C : Nat) (ws : List Nat) : InWidth (width (2^C)) (ws.map (· % 2^C)) :=
   ⟨Nat.succ_pos _,fun y mem => by
     obtain ⟨x,_,rfl⟩ := List.mem_map.mp mem
     exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by decide))) (le_width _)⟩
 
-/-- **The widths**: the least that hold a block's index below N, a key below `keys`, a seed below Z,
+/-- **The least widths**: those that hold a block's index below N, a key below `keys`, a seed below Z,
     a digest below D and a sample coin below `coins` (a coin of w bits: 2^w), with commitments of C
     bits and words opened of O bits. -/
-def wire (N keys Z D C O coins : Nat) : Widths :=
+def Widths.least (N keys Z D C O coins : Nat) : Widths :=
   { index := width N, commitment := width (2^C), key := width keys, seed := width Z, digest := width D, coin := width coins,
     opening := width (2^O) }
 
@@ -84,16 +84,16 @@ def scripted (wd : List Nat) (answer : List (List Nat) → List Nat) : Strategy 
 def Follows (answer : List (List Nat) → List Nat) (ω : Nat → Nat) :
     List (List Nat) → Nat → List (Bool × Nat) → List (List Nat) → Prop
   | _, _, [], [] => True
-  | pre, k, (true,w) :: bs, m :: L => answer pre = m ∧ Wire w m ∧ Follows answer ω (pre ++ [m]) k bs L
-  | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ Wire w m ∧ Follows answer ω (pre ++ [m]) (k+1) bs L
+  | pre, k, (true,w) :: bs, m :: L => answer pre = m ∧ InWidth w m ∧ Follows answer ω (pre ++ [m]) k bs L
+  | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ InWidth w m ∧ Follows answer ω (pre ++ [m]) (k+1) bs L
   | _, _, _, _ => False
 
 /-- As `Follows`, for a prover whose answer may be none: each of its messages is some answer. -/
 def FollowsBy (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) :
     List (List Nat) → Nat → List (Bool × Nat) → List (List Nat) → Prop
   | _, _, [], [] => True
-  | pre, k, (true,w) :: bs, m :: L => answer pre = some m ∧ Wire w m ∧ FollowsBy answer ω (pre ++ [m]) k bs L
-  | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ Wire w m ∧ FollowsBy answer ω (pre ++ [m]) (k+1) bs L
+  | pre, k, (true,w) :: bs, m :: L => answer pre = some m ∧ InWidth w m ∧ FollowsBy answer ω (pre ++ [m]) k bs L
+  | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ InWidth w m ∧ FollowsBy answer ω (pre ++ [m]) (k+1) bs L
   | _, _, _, _ => False
 
 theorem Follows.by {answer : List (List Nat) → List Nat} {ω : Nat → Nat} : ∀ {pre : List (List Nat)} {k : Nat}

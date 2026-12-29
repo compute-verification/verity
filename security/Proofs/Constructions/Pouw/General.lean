@@ -340,8 +340,8 @@ challenge's bytes in place of the run's own: for one prover and one declaration 
 probability is at most `DELTA + η` that the prover has an accepted run `r` on the two challenges which leaves the
 tiles that are not good at `challengeSalt w` of the first challenge more than `epsilon` of the tickets, and which
 exhibits no collision: none among the prover's openings (`Rewound`), none in checking the salt coin's openings
-(`CoinBreak`), no two passes' different fixed operands' roots with one salt (`SaltCollision`), no two passes'
-different sets of roots with one fold (`FoldCollision`). The run's own conditions stay inside the event: its tickets are
+(`CoinBreak`), none of two passes' different fixed operands' roots with one salt (the finder `saltBreak`), none of
+two passes' different sets of roots with one fold (the finder `foldBreak`). The run's own conditions stay inside the event: its tickets are
 not all zero, and its sample is within `η` of uniform (`SampleWithin`). `OneOperand` is no longer a condition: the
 record gives it. -/
 theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message) (L : ℕ) {η : ℝ}
@@ -362,8 +362,8 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
         ¬ Rewound ((Strategy.ofGeneral σ).table d (challenge (Properties.Spot.bytesOf cs.1)) r) ∧
         (∀ k, Coins.ofChallenge? (Properties.Spot.bytesOf cs.1) = some k →
           ¬ r.CoinBreak k ∧
-            ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∧
-        ¬ ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots) ≤ (DELTA : ℝ) + η := by
+            saltBreak k r.passes = none) ∧
+        foldBreak r.passes = none) ≤ (DELTA : ℝ) + η := by
   refine le_trans (_root_.Pouw.pr_mono ?_) (sound_play_joint (select := select) σ d L hη served)
   rintro cs ⟨r, hr, hsrc, uni, tick, hbad, hrew, hcol, hfold⟩
   have hw' : r.declared.window = some w := by
@@ -378,7 +378,7 @@ theorem sound_play_joint_declared (σ : Rounds.Execution.Strategy) (d : Message)
   obtain ⟨c1, c2⟩ := hcol k hk'
   have all := (r.salt_declared hk hw' version).resolve_right (by
     rintro (h | h | h)
-    exacts [c1 h, c2 h, hfold h])
+    exacts [c1 h, by simp [c2] at h, by simp [hfold] at h])
   have h0 : r.passes[0]! ∈ r.passes := by
     cases hp : r.passes with
     | nil =>

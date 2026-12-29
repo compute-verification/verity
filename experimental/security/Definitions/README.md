@@ -25,6 +25,20 @@ For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses
 
 [Coverage](Protocols/SPOT.lean) bounds the probability that sampling succeeds and checks no incorrect child by $\epsilon$ whenever the set of incorrect stage-one blocks is harmful. This includes every possible choice of incorrect children made before the second challenge. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires a successful selection and the stated property at every selected index. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
 
+### How evaluating $F(x)$ induces $C$
+
+$U$ specifies the instructions and their costs. $F$ is the [application program](../../verity/circuits/ProgramCode.lean), including any embedded weights. Its binary description has length $|F|$. Write $F(x)$ for the emitted bits. [`F.unroll x`](Computation.lean) returns the computation $C$ from that same evaluation, or fails if evaluation fails.
+
+1. Start with wires 0 and 1 carrying zero and one. Each read adds one input gate for the next bit of $x$. [These are all the inputs, in order](../Proofs/Unroll.lean).
+2. Each executed NAND adds a gate with two earlier sources. A reference reuses a wire. A scan repeats its body with the updated carry.
+3. A conditional records the wire it tests and executes the chosen arm. An output records a wire to emit. Neither creates a gate.
+
+[Evaluating $C$](../Proofs/Unroll.lean) recovers the trace and the emitted bits. Work counts executed NANDs, tests and emitted bits once each. Read the tested wires from the trace in execution order to recover the branch decisions.
+
+**What determines the wiring?** For two successful runs of the same $F$, [equal decisions imply identical gates, sources, tested wires, output wires and work](../Proofs/Control.lean). The values can differ. No complete sequence of decisions is a proper prefix of another. Padding the decisions to $t$ bits therefore preserves their distinctness. [At most $t$ tests allow at most $2^t$ wirings](../Proofs/Accounting/Capacity.lean), regardless of how many wires each choice selects.
+
+For example, [`if b then 1 else 0`](../Proofs/Examples/Scan.lean) tests wire 2 and emits wire 1 or 0. It executes zero NANDs. Each branch emits a constant. Across runs the program outputs $b$. A block’s incoming data wires describe its inputs for the realized wiring. To compare different wirings we also need to account for the choices that distinguish them.
+
 ## Local complexity of one trace
 
 Fix a [NAND program](../../verity/circuits/ProgramCode.lean) $F$ before choosing $C$. It may include a baseline model. For a bit string $y$, define
@@ -44,23 +58,25 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 **What counts?** For each block, $F$ starts with the same two constants and consumes exactly its own $x$. It receives no position, block index or previous result. Repeated inputs count each time. The output for one block lists maximal consecutive spans in increasing order. Each span gives the absolute zero-based starting position, length and literal values. The integers use [self-delimiting binary](../../verity/circuits/ProgramCode.lean). There is no end-of-input test. Excess or missing input makes the run undefined.
 
-**Work.** Charge one unit per executed NAND, reached conditional and emitted bit. The trace contains input gates and computed gates. A test or output references an existing gate. [Lean proves](../Proofs/LocalComplexity.lean) that evaluating the recorded circuit recovers the trace and outputs, and that its computed gate count plus the number of tests and outputs gives exactly this work. The [binary description](../../verity/circuits/ProgramCode.lean) fixes wiring and control flow. Its length is separate from the varying input length $|x|$. [K_le_iff_U](../Proofs/LocalComplexity.lean) proves that a bound on $K$ is equivalent to running those program bits through $U$ and measuring work and outputs on the resulting computation.
+[K_le_iff_U](../Proofs/LocalComplexity.lean) proves that a bound on $K$ is equivalent to running the program bits through $U$ and measuring work and outputs on the resulting computation.
 
 ## Input complexity of a task
 
 Fix the following before sampling.
 
-1. A program $F = U(p,\cdot)$. The [description](../../verity/circuits/ProgramCode.lean) $p$ fixes code, wiring and constants shared by every copy. It may include baseline weights. Each copy pays for the work it executes. Holding $p$ fixed excludes its description length from the comparison. Choosing $p$ separately for each answer would allow hardcoding.
-2. A finite list of draws, with repetitions for weights. On draw $w$, the rule $x(w)$ supplies a string to each input port. Specify the layout as part of the experiment. Giving the ports a precomputed answer would change the problem.
+1. A program $F$ shared by every copy. Measure the input bits and work relative to this $F$. Choosing $F$ separately for each answer would allow hardcoding.
+2. A finite list of draws, with repetitions for weights. On draw $w$, the rule $x(w)$ supplies a string to each input port. Specify the layout as part of the experiment. Giving the ports a precomputed answer would change the problem. When comparing [two layouts](../README.md#how-do-copies-communicate), specify which permutations the prover can use and what they cost.
 3. A task $Q(w,y)$ and a required number $t$ of successes. The answer $y$ may include results kept private by the prover.
 
 **What can vary?** Choose one vector of advice strings before the draw, one string per port. It must work across draws. Extra code must reach copies as input to a program capable of interpreting it. Choices of wiring beyond those fixed in $F$ must be computed or supplied as bits. The execution has no other source of instructions.
 
-1. Each initial copy receives its advice length, its advice and its external bits. Additional copies can start from messages alone.
-2. Each copy reads its entire input and emits its contribution to $y$, followed by payloads for successive future copies. Each field starts with its [encoded length](../../verity/circuits/ProgramCode.lean). An empty payload skips a position. Later sends can fill it. Append payloads to inboxes and concatenate contributions to $y$ in sender order.
-3. Finish when no inboxes remain. A failed or unfinished execution earns no success.
+1. Number the input ports consecutively. Each starts a copy with the length of its advice, its advice and its external bits. To give a copy its position, supply it in those bits or in a message.
+2. Run the least remaining position $i$. The copy reads its accumulated input and emits its contribution to $y$, followed by zero or more pairs $(d,m)$. Append $m$ to the input at position $i+1+d$, creating the destination if necessary. Each offset is relative to the sender. Deliveries to the same position concatenate in emission order.
+3. Concatenate the answer contributions in execution order. Finish when no inboxes remain. A failed or unfinished execution earns no success.
 
-**What does it cost?** For copy $i$, let $c_i$ count executed NANDs, reached tests and emitted bits, including lengths. Let $k_i$ count every input bit, including advice frames, external inputs and deliveries. Multiple uses inside one copy add no input. Delivering the same string to two copies charges both.
+The [encoding](InputComplexity.lean) prefixes the answer and each payload with its length. Offsets and lengths use the same [binary code](../../verity/circuits/ProgramCode.lean). The [routing proof](../Proofs/InputComplexity/Delivery.lean) gives the contents of each inbox and the exact cost of each address. The receiving copy sees only the concatenated bits. A protocol that needs the sender, lengths or other metadata must put them in the payload.
+
+**What does it cost?** For copy $i$, let $c_i$ count executed NANDs, reached tests and emitted bits, including offsets and lengths. The queue implements the delivery rule. Its runtime and physical transmission costs are outside this measure. Let $k_i$ count every input bit, including advice frames, external inputs and deliveries. Multiple uses inside one copy add no input. Delivering the same string to two copies charges both.
 
 $$
 (c_{\mathrm{loc}}, k_{\mathrm{loc}}, c_{\mathrm{tot}}, k_{\mathrm{tot}})

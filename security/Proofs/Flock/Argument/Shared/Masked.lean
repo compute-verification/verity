@@ -7,6 +7,7 @@ import Proofs.Flock.Soundness.Discharge.Composed.Inner.ZerocheckReplay
 
 `replay_zerocheck`: the statement of `ZerocheckMasked.replay_zerocheck`, proved by `masked_sumchecks` and
 `sumchecks_ok` at `behind lay`, where every tie emits its constraint, so no step of `Zk.replay` is walked here.
+Soundness on the programs reads it: `masked_sumchecks_accepts` gives the other direction.
 -/
 
 set_option autoImplicit false

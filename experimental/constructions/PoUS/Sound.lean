@@ -1,4 +1,5 @@
 import constructions.PoUS.Honest
+import constructions.Common.Break
 import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout; no
@@ -11,27 +12,6 @@ namespace Constructions.PoUS
 open Common Verity Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
-
-/-- Each message of a chain's run is its turn's: the prover's reply to all it was delivered, or the
-    action's on the messages before. ONE execution, any prover, any inputs. -/
-theorem message_at (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message) {as : List (∀ n, Action I n)}
-    {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Action I n)
-    (at_ : as[t]? = some a) : ∃ g : Log, g.length = t ∧
-      ms[t]? = if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
-        else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t) := by
-  obtain ⟨lt,rfl⟩ := List.getElem?_eq_some_iff.mp at_
-  have get := said_at σ p input d as lt
-  have before := said_take σ p input d as t
-  have len := length_turns σ p input d (as.take t) []
-  rw [List.length_nil,Nat.zero_add,List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at len
-  generalize (as.take t).foldl (turn σ p input d) [] = g at get before len
-  have args : (some d :: said g).mapM id = some (d :: ms.take t) := by
-    rw [← before,all,← List.map_take]; exact mapM_map_some (d :: ms.take t)
-  rw [all,List.getElem?_map,reply,StateT.run,record_fst,args,len] at get
-  refine ⟨g,len,?_⟩
-  cases m : ms[t]? with
-  | none => rw [m] at get; cases get
-  | some x => rw [m] at get; exact Option.some.inj get
 
 /-! The run of the protocol. -/
 
@@ -72,7 +52,7 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
         ∃ seen r, σ (seen ++ [d :: ms.take (3+3*j)]) = some r ∧ dec S.width r = [ps[j].reply] := by
   obtain ⟨ms,all,chk⟩ := chain_accepted (v := "verifier") (by decide)
     (turns S "prover" "attester" "verifier") (fun xs => allTimely S (xs.map (dec S.width))) ok
-  have each := message_at σ "prover" input d all
+  have each := message_at all
   have len := length_said_turns σ "prover" input d (turns S "prover" "attester" "verifier")
   rw [all,List.length_map] at len
   have tlen : (turns S "prover" "attester" "verifier").length = 2 + 3 * S.probes := by
@@ -177,14 +157,35 @@ theorem accepted (S : Scheme Nat) (σ : Strategy) (d : Message) (input : Nat →
 
 /-! What the check establishes, and what is fixed before the addresses. -/
 
+/-- **The finder of a probe's break**: the memory's word at the address and the reply, where they differ
+    and have one digest. -/
+def collision {α : Type} [DecidableEq α] (S : Scheme α) (M : List α) (q : Probe α) : Option (HashCollision S.digest) :=
+  M[q.address]?.bind fun x =>
+    if h : x ≠ q.reply ∧ S.digest x = S.digest q.reply then some (HashCollision.mk x q.reply h.1 h.2) else none
+
+/-- A word and a reply that differ and have one digest make the finder return a break. -/
+theorem collision_isSome {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {x : α}
+    (at_ : M[q.address]? = some x) (ne : x ≠ q.reply) (eq : S.digest x = S.digest q.reply) :
+    (collision S M q).isSome = true := by
+  simp [collision,at_,ne,eq]
+
+/-- The break the finder returns is of the memory's word at the address and the reply. -/
+theorem collision_mem {α : Type} [DecidableEq α] {S : Scheme α} {M : List α} {q : Probe α} {b : HashCollision S.digest}
+    (h : collision S M q = some b) : M[q.address]? = some b.left ∧ b.right = q.reply := by
+  obtain ⟨x,at_,found⟩ := Option.bind_eq_some_iff.mp h
+  split at found
+  · cases found
+    exact ⟨at_,rfl⟩
+  · cases found
+
 /-- **What the check establishes.** ONE execution; no assumption. The memory decodes to a payload the
     declaration opens to; each reply came within the limit and is the memory's word at its address, or
-    a collision of the digest is returned. -/
+    the finder `collision` returns a collision of the digest at that probe. -/
 theorem accepts_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α) (M : List α) (ps : List (Probe α))
     (ok : accepts S c salt M ps = true) :
     M.length = S.blocks ∧ ps.length = S.probes ∧ (∃ W, payload S salt M = some W ∧ S.opens c W = true) ∧
     ∀ q ∈ ps, q.clock.1 ≤ q.clock.2 ∧ q.clock.2 ≤ q.clock.1 + S.limit ∧
-      ∃ x, M[q.address]? = some x ∧ (x = q.reply ∨ (x ≠ q.reply ∧ S.digest x = S.digest q.reply)) := by
+      (M[q.address]? = some q.reply ∨ (collision S M q).isSome = true) := by
   simp only [accepts,setupOk,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at ok
   obtain ⟨⟨⟨len,pay⟩,pl⟩,all⟩ := ok
   refine ⟨len,pl,?_,fun q mem => ?_⟩
@@ -198,7 +199,7 @@ theorem accepts_sound {α : Type} [DecidableEq α] (S : Scheme α) (c salt : α)
     | none => rw [mx] at dg; cases dg
     | some x =>
       rw [mx,Option.map_some,Option.some.injEq] at dg
-      exact ⟨a,b,x,rfl,Classical.byCases (fun e : x = q.reply => .inl e) fun e => .inr ⟨e,dg⟩⟩
+      exact ⟨a,b,Classical.byCases (fun e : x = q.reply => .inl (congrArg some e)) fun e => .inr (collision_isSome mx e dg)⟩
 
 /-- **A payload and a salt have ONE encoded memory**: a memory that decodes to the payload is its
     encoding. -/

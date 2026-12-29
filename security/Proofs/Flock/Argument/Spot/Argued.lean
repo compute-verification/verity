@@ -119,10 +119,7 @@ def KnowsAt (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (tb 
     (l : Ports tb.circuit.Gate 1024) (error : ℕ → Rounds.Reply Ask → ℝ) : Prop :=
   ∀ {W : Type} (R : W → Prop) (f : (tb.statement l).Witness → W),
     (∀ w, (tb.statement l).Holds Op.eval w → R (f w)) → ∀ reruns, 1 ≤ reruns →
-      KnowledgeSound (Statement := Unit) (Prover := Rounds.Reply Ask) (Seed := Fin reruns → Live s)
-        (fun _ wit => R wit) id (fun prover ω _ => runAtWith o s first prover ω) (fun _ run => Accepted s run)
-        (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = reruns)
-        (fun prover _ ev => Claims.Pr ev ≤ error reruns prover)
+      RerunKnowledgeAt (runAtWith o s first) (Accepted s) R reruns (error reruns)
 
 /-- **One selected statement as SPOT reads it**: the profile, setting and first message, the executable's table and
 ports, and Flock's knowledge error there (`bound`) with its knowledge soundness at Core's run. -/

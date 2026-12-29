@@ -52,7 +52,8 @@ namespace Verity.Constructions.Pouw.Refines
 open Rounds Rounds.Execution
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open Verity.Constructions.Pouw
-open _root_.Constructions.PearlPlus (Ask word unword enc dec checks verdict verdict_eq accepts verdicts Short Within
+open _root_.Constructions.Common (unword enc dec dec_enc)
+open _root_.Constructions.PearlPlus (Ask checks verdict verdict_eq accepts verdicts Short Within
   miss readTicket total picks unframes Opening)
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)
@@ -118,8 +119,8 @@ def Collides (c1 ticket : Message) : Prop :=
   ∃ c k ps, bytes? c1 = some c ∧ Coins.ofChallenge? c = some k ∧ passesAt c1 ticket = some ps ∧
     ((∃ coins ms, Boundary.bytes.coins c1 = some coins ∧ Boundary.bytes.manifests ticket = some ms ∧
         CoinBreak coins ms k) ∨
-      (∃ p ∈ ps, ∃ q ∈ ps, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-      ∃ p ∈ ps, ∃ q ∈ ps, FoldCollision p.weightRoots q.weightRoots)
+      (saltBreak k ps).isSome = true ∨
+      (foldBreak ps).isSome = true)
 
 /-! ## One execution -/
 

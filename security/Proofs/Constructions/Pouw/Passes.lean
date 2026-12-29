@@ -16,6 +16,7 @@ namespace Verity.Constructions.Pouw
 open Rounds
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 open Lean (Json)
+open _root_.Constructions.Common (HashCollision)
 
 /-! ## Reading the declared operands -/
 
@@ -127,6 +128,75 @@ def SaltCollision (k : Coins) (x y : ByteArray) : Prop :=
 output. -/
 def FoldCollision (l l' : List (ℕ × ByteArray)) : Prop :=
   ¬ l.Perm l' ∧ ∃ d, PouwCommit.weightsRoot l = .ok d ∧ PouwCommit.weightsRoot l' = .ok d
+
+/-- **The finder of the salt's break**: of the passes' fixed operands' roots, the first two that differ and at which the
+first challenge's coins give one salt (`SaltCollision`), as a collision of `saltAt`, or none. -/
+def saltBreak (k : Coins) (ps : List Pass) : Option (HashCollision fun x => (k.saltAt x).toOption) :=
+  (ps.map (·.weightsRoot)).findSome? fun x => (ps.map (·.weightsRoot)).findSome? fun y =>
+    if h : x ≠ y ∧ (k.saltAt x).toOption = (k.saltAt y).toOption ∧ (k.saltAt x).toOption.isSome then
+      some (HashCollision.mk x y h.1 h.2.1) else none
+
+/-- **The finder of the fold's break**: of the passes' lists of fixed operands' roots, the first two that are not the
+same roots and have one fold (`FoldCollision`), as a collision of `weightsRoot`, or none. -/
+def foldBreak (ps : List Pass) : Option (HashCollision fun l => (PouwCommit.weightsRoot l).toOption) :=
+  (ps.map (·.weightRoots)).findSome? fun x => (ps.map (·.weightRoots)).findSome? fun y =>
+    if h : ¬ x.Perm y ∧ (PouwCommit.weightsRoot x).toOption = (PouwCommit.weightsRoot y).toOption ∧
+        (PouwCommit.weightsRoot x).toOption.isSome then
+      some (HashCollision.mk x y (fun e => h.1 (e ▸ List.Perm.refl _)) h.2.1) else none
+
+private theorem ok_same {a b : Except String ByteArray} :
+    (∃ s, a = .ok s ∧ b = .ok s) ↔ a.toOption = b.toOption ∧ a.toOption.isSome = true := by
+  cases a <;> cases b <;> simp [Except.toOption, eq_comm]
+
+private theorem find_pairs {α γ : Type} {xs : List α} {P : α → α → Prop} [∀ x y, Decidable (P x y)]
+    (f : ∀ x y, P x y → γ) :
+    (xs.findSome? fun x => xs.findSome? fun y => if h : P x y then some (f x y h) else none).isSome = true ↔
+      ∃ x ∈ xs, ∃ y ∈ xs, P x y := by
+  simp only [List.findSome?_isSome_iff]
+  exact ⟨fun ⟨x, hx, y, hy, e⟩ => ⟨x, hx, y, hy, by split at e <;> simp_all⟩,
+    fun ⟨x, hx, y, hy, h⟩ => ⟨x, hx, y, hy, by simp [h]⟩⟩
+
+private theorem find_pairs_mem {α γ : Type} {xs : List α} {P : α → α → Prop} [∀ x y, Decidable (P x y)]
+    {f : ∀ x y, P x y → γ} {c : γ}
+    (e : (xs.findSome? fun x => xs.findSome? fun y => if h : P x y then some (f x y h) else none) = some c) :
+    ∃ x ∈ xs, ∃ y ∈ xs, ∃ h : P x y, f x y h = c := by
+  obtain ⟨x, hx, e⟩ := List.exists_of_findSome?_eq_some e
+  obtain ⟨y, hy, e⟩ := List.exists_of_findSome?_eq_some e
+  split at e
+  · exact ⟨x, hx, y, hy, by assumption, Option.some.inj e⟩
+  · cases e
+
+/-- The finder `saltBreak` returns a break exactly when two passes' roots make a `SaltCollision`. -/
+theorem saltBreak_isSome {k : Coins} {ps : List Pass} :
+    (saltBreak k ps).isSome = true ↔ ∃ p ∈ ps, ∃ q ∈ ps, SaltCollision k p.weightsRoot q.weightsRoot := by
+  unfold saltBreak
+  rw [find_pairs]
+  simp only [List.mem_map, SaltCollision, ok_same]
+  exact ⟨fun ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩ => ⟨p, hp, q, hq, h⟩,
+    fun ⟨p, hp, q, hq, h⟩ => ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩⟩
+
+/-- The break `saltBreak` returns is two passes' roots that make a `SaltCollision`. -/
+theorem saltBreak_mem {k : Coins} {ps : List Pass} {c : HashCollision fun x => (k.saltAt x).toOption}
+    (h : saltBreak k ps = some c) :
+    (∃ p ∈ ps, p.weightsRoot = c.left) ∧ (∃ q ∈ ps, q.weightsRoot = c.right) ∧ SaltCollision k c.left c.right := by
+  obtain ⟨x, hx, y, hy, hc, rfl⟩ := find_pairs_mem h
+  exact ⟨List.mem_map.mp hx, List.mem_map.mp hy, hc.1, ok_same.mpr hc.2⟩
+
+/-- The finder `foldBreak` returns a break exactly when two passes' roots make a `FoldCollision`. -/
+theorem foldBreak_isSome {ps : List Pass} :
+    (foldBreak ps).isSome = true ↔ ∃ p ∈ ps, ∃ q ∈ ps, FoldCollision p.weightRoots q.weightRoots := by
+  unfold foldBreak
+  rw [find_pairs]
+  simp only [List.mem_map, FoldCollision, ok_same]
+  exact ⟨fun ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩ => ⟨p, hp, q, hq, h⟩,
+    fun ⟨p, hp, q, hq, h⟩ => ⟨_, ⟨p, hp, rfl⟩, _, ⟨q, hq, rfl⟩, h⟩⟩
+
+/-- The break `foldBreak` returns is two passes' lists of roots that make a `FoldCollision`. -/
+theorem foldBreak_mem {ps : List Pass} {c : HashCollision fun l => (PouwCommit.weightsRoot l).toOption}
+    (h : foldBreak ps = some c) :
+    (∃ p ∈ ps, p.weightRoots = c.left) ∧ (∃ q ∈ ps, q.weightRoots = c.right) ∧ FoldCollision c.left c.right := by
+  obtain ⟨x, hx, y, hy, hc, rfl⟩ := find_pairs_mem h
+  exact ⟨List.mem_map.mp hx, List.mem_map.mp hy, hc.1, ok_same.mpr hc.2⟩
 
 theorem Ret.iteNeg {ε α : Type} {P : α → Prop} {c : Prop} [Decidable c] {x y : Except ε α} (hx : Ret P x)
     (hy : ¬ c → Ret P y) : Ret P (if c then x else y) := by
@@ -350,36 +420,36 @@ theorem AcceptedRun.stated {B : Boundary} (r : AcceptedRun B P select) : ∀ p �
 of passes whose declaration holds a version-2 record `w`, every pass commits exactly the fixed operands `w` registers,
 under the registered roots, and its salt is `declaredSalt` of the challenge's coins and `w`; or the run exhibits one
 of three collisions, each data of the run: the salt coin's opening a manifest of the run states colliding with the
-challenge's (`CoinBreak`, SHA-512); two passes' different fixed operands' roots with one salt (`SaltCollision`,
-`saltOf`); two passes' different sets of roots with one fold (`FoldCollision`, `weightsRoot`). One execution; nothing
+challenge's (`CoinBreak`, SHA-512); two passes' different fixed operands' roots with one salt (`saltBreak`, of
+`saltOf`); two passes' different sets of roots with one fold (`foldBreak`, of `weightsRoot`). One execution; nothing
 is assumed of the prover or the run. -/
 theorem AcceptedRun.salt_declared (r : AcceptedRun Boundary.bytes P select) {k : Coins}
     (hk : (bytes? r.transcript.salt).bind Coins.ofChallenge? = some k) {w : Json}
     (hw : r.declared.window = some w) (version : wVersion w = .ok W_VERSION) :
     (∀ p ∈ r.passes, p.weightRoots.Perm (declaredRoots w) ∧ declaredSalt k w = .ok p.salt) ∨
       r.CoinBreak k ∨
-      (∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-      ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots := by
+      (saltBreak k r.passes).isSome = true ∨
+      (foldBreak r.passes).isSome = true := by
   have stated := r.stated
   by_cases c1 : r.CoinBreak k
   · exact .inr (.inl c1)
-  by_cases c2 : ∃ p ∈ r.passes, ∃ q ∈ r.passes, SaltCollision k p.weightsRoot q.weightsRoot
+  by_cases c2 : (saltBreak k r.passes).isSome = true
   · exact .inr (.inr (.inl c2))
-  by_cases c3 : ∃ p ∈ r.passes, ∃ q ∈ r.passes, FoldCollision p.weightRoots q.weightRoots
+  by_cases c3 : (foldBreak r.passes).isSome = true
   · exact .inr (.inr (.inr c3))
   refine .inl ?_
   have tied := (r.salt_tied hk).resolve_right c1
   have salts : ∀ p ∈ r.passes, p.salt = r.passes[0]!.salt := (planMeans _ _ r.decoded.planned).2.2.1
   have roots : ∀ p ∈ r.passes, ∀ q ∈ r.passes, p.weightsRoot = q.weightsRoot := fun p hp q hq => by
     by_contra ne
-    exact c2 ⟨p, hp, q, hq, ne, p.salt, tied p hp,
+    exact c2 <| saltBreak_isSome.mpr ⟨p, hp, q, hq, ne, p.salt, tied p hp,
       (tied q hq).trans (congrArg Except.ok ((salts q hq).trans (salts p hp).symm))⟩
   have fold : ∀ p ∈ r.passes, PouwCommit.weightsRoot p.weightRoots = .ok p.weightsRoot := fun p hp => by
     obtain ⟨man, -, hman⟩ := mapM_ok_mem (planMeans _ _ r.decoded.planned).2.1 p hp
     exact (load_salt hman).2
   have perm : ∀ p ∈ r.passes, ∀ q ∈ r.passes, p.weightRoots.Perm q.weightRoots := fun p hp q hq => by
     by_contra np
-    exact c3 ⟨p, hp, q, hq, np, p.weightsRoot, fold p hp, (fold q hq).trans (congrArg Except.ok (roots q hq p hp))⟩
+    exact c3 <| foldBreak_isSome.mpr ⟨p, hp, q, hq, np, p.weightsRoot, fold p hp, (fold q hq).trans (congrArg Except.ok (roots q hq p hp))⟩
   obtain ⟨h1, h2⟩ := declared_operands_passes r.decoded.planned
     (show r.input.tie = some (windowOf w r.decoded.coins r.decoded.manifests r.declared.rounds) by
       simp [AcceptedRun.input, inputOf, hw]) version
@@ -424,8 +494,8 @@ theorem salt_of_declaration_passes {r r' : AcceptedRun Boundary.bytes P select} 
     (∀ p ∈ r.passes, ∀ p' ∈ r'.passes, p.salt = p'.salt) ∨
       ∃ ρ : AcceptedRun Boundary.bytes P select, (ρ = r ∨ ρ = r') ∧
         (ρ.CoinBreak k ∨
-          (∃ p ∈ ρ.passes, ∃ q ∈ ρ.passes, SaltCollision k p.weightsRoot q.weightsRoot) ∨
-          ∃ p ∈ ρ.passes, ∃ q ∈ ρ.passes, FoldCollision p.weightRoots q.weightRoots) := by
+          (saltBreak k ρ.passes).isSome = true ∨
+          (foldBreak ρ.passes).isSome = true) := by
   rcases r.salt_declared hk hw version with h | col
   · rcases r'.salt_declared hk' hw' version with h' | col'
     · exact .inl fun p hp p' hp' => Except.ok.inj ((h p hp).2.symm.trans (h' p' hp').2)

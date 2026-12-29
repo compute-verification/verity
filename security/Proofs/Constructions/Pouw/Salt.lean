@@ -1,5 +1,6 @@
 import Proofs.Constructions.Pouw.Strategy
 import Proofs.Constructions.Pouw.Weights
+import constructions.Common.Break
 
 /-!
 # PoUW, the salt is tied to the first challenge
@@ -17,6 +18,7 @@ namespace Verity.Constructions.Pouw
 
 open Rounds
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus Properties.Pouw.Commit
+open _root_.Constructions.Common (HashCollision)
 open _root_.Pouw.PearlPlus.Sample
 
 /-- The salt coin's opening a manifest states. -/
@@ -157,10 +159,10 @@ theorem load_salt {coins : EpochCoins} {man : Lean.Json} {p : Pass} (h : load co
   subst hp
   exact ⟨hsalt, hwr⟩
 
-/-- Two different messages with one SHA-512 digest, each hashed in checking an opening of an epoch's salt coin. -/
-def CoinCollision (epoch : ℕ) (o o' : CoinOpening) : Prop :=
-  ∃ x ∈ coinHashed epoch (LABELS.idxOf "salt") o, ∃ y ∈ coinHashed epoch (LABELS.idxOf "salt") o',
-    x ≠ y ∧ Flock.Sha512.hash x = Flock.Sha512.hash y
+/-- The finder of the salt coin's break on two openings of an epoch's salt coin: the first messages hashed in checking
+them, one of each, that differ and have one SHA-512 digest. -/
+def coinCollision (epoch : ℕ) (o o' : CoinOpening) : Option (HashCollision Flock.Sha512.hash) :=
+  HashCollision.find Flock.Sha512.hash (coinHashed epoch (LABELS.idxOf "salt") o) (coinHashed epoch (LABELS.idxOf "salt") o')
 
 theorem Coins.sizes {b : ByteArray} {k : Coins} (h : Coins.split? b = some k) :
     k.salt.size = 32 ∧ k.saltHiding.size = 192 := by
@@ -196,20 +198,32 @@ def Coins.saltAt (k : Coins) (weightsRoot : ByteArray) : Except String ByteArray
 
 theorem load_salt_tied {k : Coins} (h32 : k.salt.size = 32) (h192 : k.saltHiding.size = 192) {man : Lean.Json}
     {p : Pass} (h : load (.inproc (k.commitment 0)) man = .ok p) :
-    k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, saltOpening man = some o ∧ CoinCollision 0 o (k.opening 0 p.weightsRoot) := by
+    k.saltAt p.weightsRoot = .ok p.salt ∨ ∃ o, saltOpening man = some o ∧
+      (coinCollision 0 o (k.opening 0 p.weightsRoot)).isSome = true := by
   obtain ⟨o, hso, ho⟩ := (load_salt h).1 _ rfl
   obtain ⟨hopen, hs⟩ := epochSaltAccepts _ _ _ _ ho
   rcases coinBinding _ o (k.opening 0 p.weightsRoot) "salt" _ _ (coinAccepts_complete _ _ _ _ hopen)
     (k.opens 0 _ h32 h192) with e | col
   · exact .inl (by rw [Coins.saltAt, ← show o.coin = k.salt from e]; exact hs)
-  · exact .inr ⟨o, hso, (show CoinCollision 0 o _ from col)⟩
+  · obtain ⟨x, hx, y, hy, ne, eq⟩ := col
+    exact .inr ⟨o, hso, HashCollision.find_isSome hx hy ne eq⟩
 
-/-- **A break of the salt coin, data of the run**: a manifest of `ms` loads under `coins` to a pass, and the salt
-coin's opening that manifest states (`saltOpening`) and the challenge's opening of the coin after the pass's fixed
-operands' root hash two different messages to one SHA-512 digest (`CoinCollision`). The manifest, its pass and its
-opening are the run's: nothing in it is chosen. -/
-def CoinBreak (coins : EpochCoins) (ms : List Lean.Json) (k : Coins) : Prop :=
-  ∃ man ∈ ms, ∃ p o, load coins man = .ok p ∧ saltOpening man = some o ∧ CoinCollision 0 o (k.opening 0 p.weightsRoot)
+/-- **The finder of the salt coin's break**: of the manifests that load under `coins` to a pass, the first whose stated
+opening of the salt coin (`saltOpening`) collides (`coinCollision`) with the challenge's opening after that pass's fixed
+operands' root. -/
+def coinBreak (coins : EpochCoins) (ms : List Lean.Json) (k : Coins) : Option (HashCollision Flock.Sha512.hash) :=
+  ms.findSome? fun man => match load coins man, saltOpening man with
+    | .ok p, some o => coinCollision 0 o (k.opening 0 p.weightsRoot)
+    | _, _ => none
+
+/-- The finder `coinBreak` returns a break on these coins and manifests. -/
+def CoinBreak (coins : EpochCoins) (ms : List Lean.Json) (k : Coins) : Prop := (coinBreak coins ms k).isSome = true
+
+/-- A manifest that loads and states a colliding opening makes the finder return a break. -/
+theorem coinBreak_isSome {coins : EpochCoins} {ms : List Lean.Json} {k : Coins} {man : Lean.Json} {p : Pass}
+    {o : CoinOpening} (mem : man ∈ ms) (loaded : load coins man = .ok p) (stated : saltOpening man = some o)
+    (col : (coinCollision 0 o (k.opening 0 p.weightsRoot)).isSome = true) : CoinBreak coins ms k :=
+  List.findSome?_isSome_iff.mpr ⟨man, mem, by simpa only [loaded, stated] using col⟩
 
 variable {P : Params} {select : Message → Option Declaration}
 
@@ -247,7 +261,7 @@ theorem AcceptedRun.salt_tied (r : AcceptedRun Boundary.bytes P select) {k : Coi
   have hload := (planMeans _ _ r.decoded.planned).2.1
   obtain ⟨man, hm, hman₀⟩ := mapM_ok_mem hload p hp
   have hman : load (.inproc (k.commitment 0)) man = .ok p := hc ▸ hman₀
-  exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, hso, h⟩ => col ⟨man, hm, p, o, hman₀, hso, h⟩
+  exact (load_salt_tied h32 h192 hman).resolve_right fun ⟨o, hso, h⟩ => col (coinBreak_isSome hm hman₀ hso h)
 
 variable {Q R S : Type}
 
