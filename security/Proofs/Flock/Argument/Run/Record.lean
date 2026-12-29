@@ -256,32 +256,25 @@ theorem good_one (k : String) {v : Json} (h : Good v) : Good (.mkObj [(k, v)]) :
   good_mkObj (by simp) (good_cons h good_nil)
 
 theorem good_roundL (r k n : ℕ) : Good (.mkObj (roundL s m r k n)) :=
-  good_mkObj (roundL_distinct s m r k n) (good_cons (good_toJson _) (good_cons (good_toJson _) (good_cons (.str _)
-    (good_cons (good_toJson _) (good_cons (.str _) (good_cons (good_elementsJ _) good_nil))))))
+  good_mkObj (roundL_distinct s m r k n) (by simp [roundL, hexJ, Good.str, good_toJson, good_elementsJ])
 
 theorem good_streamL (r : ℕ) : Good (.mkObj (streamL s m r)) :=
-  good_mkObj (streamL_distinct s m r) (good_cons (.str _) (good_cons (.str _) (good_cons (.str _)
-    (good_cons (good_toJson 0) (good_cons (.str _)
-      (good_cons (good_arr_mapIdx _ _ fun k n => good_roundL s m r k n) good_nil))))))
+  good_mkObj (streamL_distinct s m r) (by
+    simp [streamL, hexJ, Good.str, good_toJson 0, good_arr_mapIdx, good_roundL, -List.mapIdx_toArray])
 
 theorem good_linkL : Good (.mkObj (linkL s m)) :=
-  good_mkObj (linkL_distinct s m) (good_cons (.str _) (good_cons (.str _) (good_cons (good_one _ (.str _))
-    (good_cons (good_one _ (.str _)) (good_cons (.str _) (good_cons (.str _) (good_cons (good_mkObj (by simp) good_nil)
-      (good_cons (good_mkObj (by simp) good_nil) (good_cons (.arr (by simp [good_elementsJ]))
-        (good_cons (good_elementsJ _) good_nil))))))))))
+  good_mkObj (linkL_distinct s m) (by
+    simp [linkL, hexJ, Good.str, good_one, good_elementsJ, good_mkObj .nil good_nil, good_arr_of])
 
 theorem good_coinSpec (c : _root_.Flock.CoinTree.Spec) : Good c.toJson :=
-  good_mkObj (by simp) (good_cons (good_toJson _) (good_cons (good_toJson _) (good_cons (.str _)
-    (good_cons (good_arr_strs _) good_nil))))
+  good_mkObj (by simp) (by simp [Good.str, good_toJson, good_arr_strs])
 
 theorem good_recordL (proofs : Array ByteArray) (hello : String) (hgood : Good s.sample) :
     Good (.mkObj (recordL s m proofs hello)) :=
   good_mkObj (recordL_distinct s m proofs hello) (good_cons (.str _) (good_cons .null (good_cons (.str _)
-    (good_cons (good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _) (good_cons (.str _)
-      (good_cons (good_coinSpec _) good_nil)))))
+    (good_cons (good_mkObj (by simp) (by simp [hexJ, Good.str, good_coinSpec]))
     (good_cons (good_one _ (.bool true)) (good_cons (.str _) (good_cons (good_linkL s m) (good_cons (.str _)
-      (good_cons (good_arr_mapIdx _ _ fun r b => good_mkObj (by simp) (good_cons (.str _) (good_cons (.str _)
-          good_nil)))
+      (good_cons (good_arr_mapIdx _ _ fun r b => good_mkObj (by simp) (by simp [hexJ, Good.str]))
         (good_cons (.arr (by simp [good_streamL])) (good_cons hgood good_nil)))))))))))
 
 /-- The elements a byte string holds, sixteen bytes each. -/
@@ -326,11 +319,6 @@ section Rounds
 
 variable (dg : ByteArray → ByteArray) {mPts : ℕ} (w : Wire mPts) (get : ℕ → Option Message)
 
-/-- The rounds of one repetition read off the messages from position `p` on. -/
-def repRounds : List ℕ → ℕ → List Flock.Round
-  | [], _ => []
-  | n :: L, p => roundOf dg (bytesOf (get p)) n (w.coins n (bitsOf (get (p + 1)))) :: repRounds L (p + 2)
-
 theorem repRounds_length : ∀ (L : List ℕ) (p : ℕ), (repRounds dg w get L p).length = L.length
   | [], _ => rfl
   | _ :: L, p => by simp [repRounds, repRounds_length L (p + 2)]
@@ -343,25 +331,6 @@ theorem repRounds_getElem : ∀ (L : List ℕ) (p k : ℕ) (hk : k < L.length) (
       have ih := repRounds_getElem L (p + 2) k (by simpa using hk) (by simpa [repRounds] using h)
       simp only [repRounds, List.getElem_cons_succ, ih]
       rw [show p + 2 + 2 * k = p + 2 * (k + 1) by omega]
-
-theorem readRounds_rep (r : Fin 2) : ∀ (L : List ℕ) (M : List (Fin 2 × ℕ)) (p : ℕ)
-    (acc : List Flock.Round × List Flock.Round),
-    readRounds dg w get (L.map (r, ·) ++ M) p acc =
-      readRounds dg w get M (p + 2 * L.length)
-        (if r = 0 then (acc.1 ++ repRounds dg w get L p, acc.2) else (acc.1, acc.2 ++ repRounds dg w get L p))
-  | [], M, p, acc => by simp [repRounds]
-  | n :: L, M, p, acc => by
-      show readRounds dg w get (L.map (r, ·) ++ M) (p + 2) _ = _
-      rw [readRounds_rep r L M (p + 2), show p + 2 + 2 * L.length = p + 2 * (n :: L).length by simp; omega]
-      congr 1
-      by_cases h : r = 0 <;> simp [addRound, repRounds, h]
-
-theorem readRounds_session (s : Setting) (w : Wire s.spec.mPts) :
-    readRounds dg w get (rounds s) 5 ([], []) =
-      (repRounds dg w get s.schedule.plan 5, repRounds dg w get s.schedule.plan (5 + 2 * s.schedule.plan.length)) := by
-  unfold rounds
-  rw [readRounds_rep dg w get 0, ← List.append_nil (s.schedule.plan.map ((1 : Fin 2), ·)), readRounds_rep dg w get 1]
-  simp [readRounds]
 
 end Rounds
 
@@ -606,12 +575,9 @@ theorem recordReads (hgood : Good s.sample) (htab : s.spec.tables = #[s.profile.
     have hrounds := (hst i (by omega)).2
     rw [getElem!_pos sess.streams i hi] at hrounds
     rw [hrounds]
-    show _ = pick ((readRounds s.spec.dg (recordWire s.spec.mPts) get (rounds s) 5 ([], [])).1,
-      (readRounds s.spec.dg (recordWire s.spec.mPts) get (rounds s) 5 ([], [])).2) r
-    rw [readRounds_session]
     obtain ⟨r, hr⟩ := r
     subst hir
-    interval_cases i <;> simp [pick]
+    interval_cases i <;> simp [pick, sessionOut]
 
 end Read
 
