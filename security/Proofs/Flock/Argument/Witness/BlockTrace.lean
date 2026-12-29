@@ -24,8 +24,6 @@ open Properties.Flock.Nets (FixedNetsBuild)
 
 /-- The pinned column: the first `hm96` slot's constant. -/
 abbrev PINH : ℕ := 246784
-/-- The unit slot's forced-zero row. -/
-abbrev ZEROH : ℕ := 786689
 
 /-- A constant bit's source: the pin for 1, the forced-zero row for 0. -/
 def cs (ws : Array ℕ) (t : ℕ) : ℕ := if wbit ws t then 246784 else 786689

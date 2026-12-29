@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build masked Flock's closed instance (`Instance.lean`), which no default root loads, and audit its axioms.
-# One module a call: several of these take 5 GB or more, and two side by side run a 15 GB machine out of memory.
+# One module a call: `CircuitFile` alone takes 11 GB, and two of these side by side run a 15 GB machine out of memory.
 # `Instance.lean` also loads close to Linux's default limit on a process's file mappings (65,255 of 65,530, measured);
 # past it Lean fails with "failed to read file". Narrowing `import Lean` in `SessionLoop/Concrete/Fwd.lean` frees it.
 set -euo pipefail
@@ -23,7 +23,8 @@ visit() {
 }
 visit "$top"
 
-# The peak resident memory of the process compiling the module, and the part of it that is not mapped files, in MB.
+# The peak resident memory of the process compiling the module, and the part of it that is not mapped files, in MB:
+# 0 where the module was already built.
 peak() {
   local file=${1//.//}.lean pid rss anon hwm=0 own=0
   while kill -0 "$2" 2>/dev/null; do
