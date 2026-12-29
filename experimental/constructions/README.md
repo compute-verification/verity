@@ -68,12 +68,17 @@ To port a library to `Common/`:
 
 1. Import the file of `Common/` you need, open `Common`, delete the library's copies, and rename its uses. A
    chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`.
-2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, and what
-   an accepted run's messages pass by `chain_accepted`.
+2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, what an
+   accepted run's messages pass by `chain_accepted`, and that an honest run is accepted by `chain_verdict`.
 3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.
 4. Print the headlines (`#check`) before and after: only the namespace of a shared name may differ. Then fix the
    modules of `security/Proofs/Constructions/` that import the library, and build them.
 5. Delete the library's line of `UNPORTED` and run `constructions/check.sh`.
+
+Traps: `mapM_some` has named two opposite statements; they are `eq_map_some` (from the messages read together
+back to each) and `mapM_map_some` (forward). `seqs` puts the first entry first; a proof that appends at the end
+goes through `count_seqs_concat`. The graph's input is an argument, `[]` where a library had none. A root of
+`security/Proofs/Constructions/` need not import every module beside it: build each module that names the library.
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads

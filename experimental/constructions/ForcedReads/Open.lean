@@ -11,7 +11,7 @@ import verity.circuits.Evaluation
     proved (`decoded_true`). The other open items are prose in the entry. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.Security Verity.Accounting Verity.PoUS
 
 /-! A concrete codec and H. -/
@@ -88,7 +88,7 @@ theorem listed (family : List (Fin n → Fin q)) (unique : family.Nodup)
       match l[i.val]? with
       | some a => (cand k i)[a.val]?.getD (E0 i)
       | none => E0 i
-    have := (advised (E0 :: rest) unique held (fun E => List.ofFn (pick E)) (lists (m+1) n)
+    have := (advised (E0 :: rest) unique held (fun E => List.ofFn (pick E)) (seqs (List.finRange (m+1)) n)
       (fun _ => mem_lists _ (by simp)) predict e).2
     rw [length_lists] at this
     refine Nat.le_trans (List.countP_mono_left fun t _ ok => ?_) this
@@ -121,7 +121,7 @@ theorem called {Call : Type} (family : List (Fin n → Fin q)) (unique : family.
         (fun t => out (held t.1) t.2 (adaptive (ask (held t.1) t.2) (tells t.1) T) == t.1 t.2) ≤
       (n-(e+1)) * family.length + (e+1) * (N * (r^T)^n * (n*q+1)^e) := by
   refine Nat.le_trans (List.countP_mono_left fun t _ ok => ?_)
-    (listed family unique held (fun k i => (lists r T).map (out k i)) (r^T)
+    (listed family unique held (fun k i => (seqs (List.finRange r) T).map (out k i)) (r^T)
       (fun _ _ => by simp [length_lists]) e)
   simp only [List.contains_eq_mem,List.mem_map,decide_eq_true_eq]
   exact ⟨_,mem_lists _ (length_adaptive ..),by simpa using ok⟩
@@ -245,7 +245,7 @@ def Search (family : List (Fin n → Fin q)) (held : (Fin n → Fin q) → Fin N
     names the hidden word, where `away` and the true inverse answer differently. -/
 namespace Toy
 
-def perms4 : List (Fin 1 → Fin 4 → Fin 4) := ((lists 4 4).filter (·.Nodup)).map fun l _ c => l.getD c.val 0
+def perms4 : List (Fin 1 → Fin 4 → Fin 4) := ((seqs (List.finRange 4) 4).filter (·.Nodup)).map fun l _ c => l.getD c.val 0
 def d4 : Fin 1 → Fin 4 := fun _ => 2
 def hidden4 (ρ : Fin 1 → Fin 4 → Fin 4) (j : Fin 1) : Fin 4 := ((List.finRange 4).find? fun w => ρ j w == d4 j).getD 0
 def family4 : List (Fin 1 → Fin 4) := (List.finRange 4).map fun w _ => w

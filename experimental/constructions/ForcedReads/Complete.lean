@@ -4,7 +4,7 @@ import constructions.ForcedReads.Script
     accepted, at every size. ONE execution; no assumption beyond sizes and the codec being a codec. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds Rounds.Execution
 
 /-- **The sizes.** Every word the honest prover sends, and every coin, is one the wire carries at its
@@ -339,22 +339,6 @@ theorem honest_accepts (S : Scheme) (plan : Plan) (ω : Nat → Nat) (sample : �
     refine ⟨by rw [ra'.1]; exact op,?_⟩
     exact honest_accepts S plan ω sample ps _ _ v' ws' rfl ag' blk' (by simpa [Names] using nm')
 
-/-- A chain of turns closed by a test of the verifier gives the test's verdict on its turns' messages. -/
-theorem chain_verdict (σ : Strategy) (ω : Nat → Nat) (acts : List (∀ n, Action Ask n)) (check : List Message → Bool)
-    (ms : List Message) (said_ : (said (acts.foldl (turn σ "prover" (coins ω)) [])).mapM id = some ms) :
-    ((σ.play "prover" (coins ω) (chain 0 (acts ++ [fun _ => .test "verifier" fun xs => check xs.tail]))
-      (fun _ => some [])).run []).1 () = some [check ms] := by
-  have run := (play_eq_turns σ "prover" (coins ω) (acts ++ [fun _ => .test "verifier" fun xs => check xs.tail])).2
-  rw [run,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn]
-  have len' : (said (acts.foldl (turn σ "prover" (coins ω)) [])).length = acts.length := by
-    simpa [said] using length_said_turns σ "prover" (coins ω) acts []
-  rw [List.length_append,List.length_singleton,List.getElem?_cons_succ,
-    List.getElem?_append_right (by rw [len']; exact Nat.le_refl _),len',Nat.sub_self]
-  simp only [List.getElem?_cons_zero,Option.join_some,reply]
-  generalize acts.foldl (turn σ "prover" (coins ω)) [] = L at said_ ⊢
-  simp [StateT.run,said_,record_fst,Action.test,Action.respond,PrivateInput.respond]
-  rfl
-
 /-- **Completeness: the honest prover is accepted**, at every size. The honest device loads each block
     it is asked to write, keeps its data, salt and key, and answers each read with H of the read's
     seed and the block's encoding under its key in use; after each pass's sample coin it opens the
@@ -368,7 +352,7 @@ theorem honest_accepted (S : Scheme) (passes : List (List Event)) (plan : Plan) 
     passVerdict S passes (honestPasses S passes plan) ω = some [true] := by
   let wd := passWidths S.widths passes
   let A : ∀ n, Action Ask n := fun n => ⟨"prover",.ask (.plan "prover"),fun plan xs => (honestPassesReply S plan (closed passes)
-    (decs wd xs.tail) {}).map (encAt wd xs.tail)⟩
+    (decs (widthAt wd) xs.tail) {}).map (encAt wd xs.tail)⟩
   let L := honestScript S plan ω (closed passes) {} 0
   have f := honest_follows S plan ω sizes (closed passes) (closed passes) [] {} 0 [] (fun _ => rfl) names
     (fun j m => by simp at m) (by simp) (by simp)
@@ -380,7 +364,7 @@ theorem honest_accepted (S : Scheme) (passes : List (List Event)) (plan : Plan) 
       simp only [honestPasses,List.getLast?_append,List.getLast?_singleton,Option.some_or,Option.bind_some,
         List.tail_cons]
       show Option.map (encAt (passWidths S.widths passes) (encs (passWidths S.widths passes) pre))
-          (honestPassesReply S plan (closed passes) (decs (passWidths S.widths passes) (encs (passWidths S.widths passes) pre)) {}) =
+          (honestPassesReply S plan (closed passes) (decs (widthAt (passWidths S.widths passes)) (encs (passWidths S.widths passes) pre)) {}) =
         some (enc ((passWidths S.widths passes).getD pre.length 0) m)
       rw [decs_encs fits,e]
       simp [encAt,length_encs])
@@ -392,10 +376,10 @@ theorem honest_accepted (S : Scheme) (passes : List (List Event)) (plan : Plan) 
       movesOf wd A (passTurns passes) := rfl
   unfold passVerdict passGraph
   rw [moves]
-  have v := chain_verdict (honestPasses S passes plan) ω (movesOf wd A (passTurns passes))
-    (fun ms => acceptsPasses S passes (decs wd ms) {}) (encs wd L) (by rw [run]; exact mapM_some _)
+  have v := chain_verdict (v := "verifier") (by decide) (movesOf wd A (passTurns passes))
+    (fun xs => acceptsPasses S passes (decs (widthAt wd) xs.tail) {}) run
   refine v.trans ?_
-  simp only [decs_encs fits]
+  simp only [List.tail_cons,decs_encs fits]
   congr 2
   exact honest_accepts S plan ω sizes.sample passes {} 0 {} [] rfl (fun j B salt σ l => by simp [List.lookup] at l)
     (fun j m => by simp at m) names
