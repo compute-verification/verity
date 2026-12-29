@@ -38,9 +38,9 @@ def phasesFlow (send : Sends) (masked : Bool) (test : RankTest) (links : Nat) :
     Flow (Kind.type C) RepWire RepWire :=
   Flow.sub (reduceFlow ch send (maskedReducing st) masked) reduceReads reduceOut <|
   Flow.sub (switchFlow ch send (maskedReducing st) test links) switchReads switchOut <|
-  Flow.bind .statement (.unary "batched claim" .switched .element fun (s : Batched) => pure s.2.1) #v[.switched] <|
-  Flow.bind .basis (.unary "basis" .switched .elements fun (s : Batched) => pure (basisVals s.2.2 (st.m - 7))) #v[.switched] <|
-  Flow.bind .live (.unary "nothing sent" .talk .live fun (a : Talk C) => pure (({ transcript := a.1 } : Sent),a.2)) #v[.talk] <|
+  Flow.bind .statement (.unary "batched claim" .switched .element fun s => pure s.2.1) #v[.switched] <|
+  Flow.bind .basis (.unary "basis" .switched .elements fun s => pure (basisVals s.2.2 (st.m - 7))) #v[.switched] <|
+  Flow.bind .live (.unary "nothing sent" .talk .live fun a => pure (({ transcript := a.1 } : Sent),a.2)) #v[.talk] <|
   .ret id
 
 def openingReads : OpenWire → RepWire
@@ -49,13 +49,13 @@ def openingReads : OpenWire → RepWire
 
 /-- What the reduce phase binds of the table's commitment. -/
 def capFlow {O : Type} (rest : Flow (Kind.type C) RepWire O) : Flow (Kind.type C) RepWire O :=
-  Flow.bind .cap (.unary "cap" .committed .bytes fun (cm : Commit) => pure (flat cm.cap)) #v[.held] rest
+  Flow.bind .cap (.unary "cap" .committed .bytes fun cm => pure (flat cm.cap)) #v[.held] rest
 
 /-- The proof both variants send, from what the phases left. -/
 def assembleFlow {O : Type} (rest : Flow (Kind.type C) RepWire O) : Flow (Kind.type C) RepWire O :=
-  Flow.bind .talk (.unary "transcript" .live .talk fun (s : Sent × C) => pure (s.1.transcript,s.2)) #v[.live] <|
+  Flow.bind .talk (.unary "transcript" .live .talk fun s => pure (s.1.transcript,s.2)) #v[.live] <|
   Flow.bind .proof (.quaternary "proof" .committed .reduced .switched .opening .proof
-    fun (cm : Commit) (r : Reduced) (s : Batched) (lg : LigeritoProof) => pure (proofFrom st.merkle sch cm r s lg))
+    fun cm r s lg => pure (proofFrom st.merkle sch cm r s lg))
     #v[.held,.reduced,.switched,.opening] rest
 end Parts
 
@@ -83,18 +83,17 @@ def innerOut : RepWire → Option Proved := home (fun | .proof => .inner | .talk
 def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (links : Nat) :
     Flow (Kind.type C) RepWire Proved :=
   capFlow <|
-  Flow.bind .root (.unary "pads' root" .padded .bytes fun (ic : InnerCommit) => pure ic.root) #v[.padded] <|
+  Flow.bind .root (.unary "pads' root" .padded .bytes fun ic => pure ic.root) #v[.padded] <|
   (phasesFlow ch st (behind mk.lay mk.h) true (some words) links).pipe <|
   Flow.sub (maskedOpeningFlow mk ch st.merkle sch) openingReads maskedHome <|
   assembleFlow st sch <|
   Flow.bind .constraints (.quinary "constraints" .bytes .talk .proof .hidden .laneRecord .constraints
-    fun (root : ByteArray) (a : Talk C) (p : _root_.Flock.Proof) (zl : Level0Msgs) (rec : L0Rec) =>
+    fun root a p zl rec =>
       constraintsOf st mk.lay root dom a.1.rounds p zl rec) #v[.root,.talk,.proof,.hidden,.laneRecord] <|
-  Flow.bind .finalC (.unary "masked final value" .proof .element fun (p : _root_.Flock.Proof) => pure p.zerocheck.finalC)
-    #v[.proof] <|
+  Flow.bind .finalC (.unary "masked final value" .proof .element fun p => pure p.zerocheck.finalC) #v[.proof] <|
   Flow.sub (innerFlow ch mk.lay) innerReads innerOut <|
   Flow.bind .maskedProof (.ternary "masked proof" .proof .hidden .innerProof .maskedProof
-    fun (p : _root_.Flock.Proof) (zl : Level0Msgs) (inner : InnerProof) => pure (⟨p,zl,inner⟩ : ZkProof))
+    fun p zl inner => pure (⟨p,zl,inner⟩ : ZkProof))
     #v[.proof,.hidden,.inner] <|
   .ret fun | .proof => .maskedProof | .talk => .talk
 end Variants

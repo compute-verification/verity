@@ -50,10 +50,9 @@ def codeFlow (lv : Level) (row : Array F128 → Array F128 → Nat → Array F12
   Flow.bind .normalisers (.const "normalisers" .elements (pure (svTable (lv.cols + 1)))) #v[] <|
   Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
   Flow.fold (n := 2 ^ lv.d) .rows (fun q =>
-    Flow.bind .row (.binary "codeword row" .elements .elements .elements fun (sv g : Array F128) =>
+    Flow.bind .row (.binary "codeword row" .elements .elements .elements fun sv g =>
       pure (row sv g q.val)) #v[.normalisers,.table] <|
-    Flow.bind .rows (.binary "add row" .rows .elements .rows fun (rows : Array (Array F128)) (row : Array F128) =>
-      pure (rows.push row)) #v[.rows,.row] <|
+    Flow.bind .rows (.binary "add row" .rows .elements .rows fun rows row => pure (rows.push row)) #v[.rows,.row] <|
     .ret fun _ => .rows) <|
   .ret fun _ => .rows
 
@@ -106,20 +105,19 @@ inductive Grown where
 
 /-- Leaf q. -/
 def leafFlow (q : Nat) : Flow (Kind.type C) TreeWire Unit :=
-  Flow.bind .row (.unary "row" .rows .elements fun (rows : Array (Array F128)) => pure rows[q]!) #v[.rows] <|
-  Flow.bind .salt (.unary "salt" .files .bytes fun (salts : Array ByteArray) => pure salts[q]!) #v[.salts] <|
-  Flow.bind .digest (.binary "leaf" .elements .bytes .bytes fun (row : Array F128) (salt : ByteArray) =>
-    pure (ms.leaf row salt)) #v[.row,.salt] <|
-  Flow.bind .layer (.binary "add digest" .files .bytes .files fun (layer : Array ByteArray) (digest : ByteArray) =>
+  Flow.bind .row (.unary "row" .rows .elements fun rows => pure rows[q]!) #v[.rows] <|
+  Flow.bind .salt (.unary "salt" .files .bytes fun salts => pure salts[q]!) #v[.salts] <|
+  Flow.bind .digest (.binary "leaf" .elements .bytes .bytes fun row salt => pure (ms.leaf row salt)) #v[.row,.salt] <|
+  Flow.bind .layer (.binary "add digest" .files .bytes .files fun layer digest =>
     pure (layer.push digest)) #v[.layer,.digest] <|
   .ret fun _ => .layer
 
 /-- Node i of the next layer. -/
 def nodeFlow (i : Nat) : Flow (Kind.type C) TreeWire Unit :=
-  Flow.bind .left (.unary "left" .files .bytes fun (layer : Array ByteArray) => pure layer[2 * i]!) #v[.layer] <|
-  Flow.bind .right (.unary "right" .files .bytes fun (layer : Array ByteArray) => pure layer[2 * i + 1]!) #v[.layer] <|
-  Flow.bind .digest (.binary "node" .bytes .bytes .bytes fun (l r : ByteArray) => pure (ms.node l r)) #v[.left,.right] <|
-  Flow.bind .next (.binary "add digest" .files .bytes .files fun (layer : Array ByteArray) (digest : ByteArray) =>
+  Flow.bind .left (.unary "left" .files .bytes fun layer => pure layer[2 * i]!) #v[.layer] <|
+  Flow.bind .right (.unary "right" .files .bytes fun layer => pure layer[2 * i + 1]!) #v[.layer] <|
+  Flow.bind .digest (.binary "node" .bytes .bytes .bytes fun l r => pure (ms.node l r)) #v[.left,.right] <|
+  Flow.bind .next (.binary "add digest" .files .bytes .files fun layer digest =>
     pure (layer.push digest)) #v[.next,.digest] <|
   .ret fun _ => .next
 
@@ -127,7 +125,7 @@ def nodeFlow (i : Nat) : Flow (Kind.type C) TreeWire Unit :=
 def layerFlow (n : Nat) : Flow (Kind.type C) TreeWire Grown :=
   Flow.bind .next (.const "no nodes" .files (pure #[])) #v[] <|
   Flow.fold (n := n) .next (fun i => nodeFlow ms i.val) <|
-  Flow.bind .layers (.binary "add layer" .layers .files .layers fun (layers : Array (Array ByteArray)) (next : Array ByteArray) =>
+  Flow.bind .layers (.binary "add layer" .layers .files .layers fun layers next =>
     pure (layers.push next)) #v[.layers,.next] <|
   .ret fun | .layers => .layers | .layer => .next
 
@@ -145,10 +143,9 @@ def grown (s : Array (Array ByteArray) × Array ByteArray) : Grown → Val (Kind
 def treeFlow (c d : Nat) : Flow (Kind.type C) TreeWire Unit :=
   Flow.bind .layer (.const "no leaves" .files (pure #[])) #v[] <|
   Flow.fold (n := 2 ^ d) .layer (fun q => leafFlow ms q.val) <|
-  Flow.bind .layers (.unary "leaf layer" .files .layers fun (layer : Array ByteArray) => pure #[layer]) #v[.layer] <|
+  Flow.bind .layers (.unary "leaf layer" .files .layers fun layer => pure #[layer]) #v[.layer] <|
   Flow.rounds (n := d - c) (fun h => layerFlow ms (2 ^ (d - h.val - 1))) (fed layerLeaves) layerCarry layerLeaves <|
-  Flow.bind .rows (.quaternary "committed" .rows .files .layers .files .committed
-    fun (rows : Array (Array F128)) (salts : Array ByteArray) (layers : Array (Array ByteArray)) (cap : Array ByteArray) =>
+  Flow.bind .rows (.quaternary "committed" .rows .files .layers .files .committed fun rows salts layers cap =>
       pure (⟨rows,salts,layers,cap⟩ : Commit)) #v[.rows,.salts,.layers,.layer] <|
   .ret fun _ => .rows
 
@@ -208,11 +205,11 @@ def pathLeaves : PathWire → Option Walked := home pathCarry [.siblings,.index]
 /-- One level of the path: the digest beside the climb's, and the index of
     the level above. -/
 def siblingFlow (h : Nat) : Flow (Kind.type C) PathWire Walked :=
-  Flow.bind .sibling (.binary "sibling" .committed .index .bytes fun (cm : Commit) (i : Nat) =>
+  Flow.bind .sibling (.binary "sibling" .committed .index .bytes fun cm i =>
     pure (cm.layers[h]!)[i ^^^ 1]!) #v[.committed,.position] <|
-  Flow.bind .siblings (.binary "add sibling" .files .bytes .files fun (all : Array ByteArray) (one : ByteArray) =>
+  Flow.bind .siblings (.binary "add sibling" .files .bytes .files fun all one =>
     pure (all.push one)) #v[.siblings,.sibling] <|
-  Flow.bind .position (.unary "half" .index .index fun (i : Nat) => pure (i / 2)) #v[.position] <|
+  Flow.bind .position (.unary "half" .index .index fun i => pure (i / 2)) #v[.position] <|
   .ret pathCarry
 
 /-- Add the w siblings of the position's path. -/
@@ -264,12 +261,10 @@ def answerLeaves : PathWire → Option Answered := home answerCarry [.rows,.sibl
 
 /-- Query j: its row, its path's w siblings, and its salt. -/
 def answerFlow (w j : Nat) : Flow (Kind.type C) PathWire Answered :=
-  Flow.bind .position (.unary "position" .indices .index fun (ps : Array Nat) => pure ps[j]!) #v[.positions] <|
-  Flow.bind .rows (.ternary "add row" .rows .committed .index .rows
-    fun (rows : Array (Array F128)) (cm : Commit) (p : Nat) => pure (rows.push cm.rows[p]!))
+  Flow.bind .position (.unary "position" .indices .index fun ps => pure ps[j]!) #v[.positions] <|
+  Flow.bind .rows (.ternary "add row" .rows .committed .index .rows fun rows cm p => pure (rows.push cm.rows[p]!))
     #v[.rows,.committed,.position] <|
-  Flow.bind .salts (.ternary "add salt" .files .committed .index .files
-    fun (salts : Array ByteArray) (cm : Commit) (p : Nat) =>
+  Flow.bind .salts (.ternary "add salt" .files .committed .index .files fun salts cm p =>
       pure (if ms.saltBytes = 0 then salts else salts.push cm.salts[p]!)) #v[.salts,.committed,.position] <|
   pathP w <|
   .ret answerCarry
@@ -281,7 +276,7 @@ def openFlow (w n : Nat) : Flow (Kind.type C) PathWire Unit :=
   Flow.bind .salts (.const "no salts" .files (pure #[])) #v[] <|
   Flow.rounds (n := n) (fun j => answerFlow ms w j.val) (fed answerLeaves) answerCarry answerLeaves <|
   Flow.bind .opened (.ternary "opened" .rows .files .files .openings
-    fun (rows : Array (Array F128)) (siblings salts : Array ByteArray) => pure (⟨rows,siblings,salts⟩ : LevelProof))
+    fun rows siblings salts => pure (⟨rows,siblings,salts⟩ : LevelProof))
     #v[.rows,.siblings,.salts] <|
   .ret fun _ => .opened
 

@@ -30,13 +30,12 @@ def padTree : TreeWire → PadWire
 def padsFlow (n d : Nat) (salt : Nat → ByteArray) : Flow (Kind.type C) PadWire Unit :=
   Flow.bind .rows (.const "no rows" .rows (pure #[])) #v[] <|
   Flow.fold (n := n) .rows (fun j =>
-    Flow.bind .row (.unary "pad column" .pads .elements fun (p : PadsZk) => pure (padColumn p j.val)) #v[.pads] <|
-    Flow.bind .rows (.binary "add row" .rows .elements .rows fun (rows : Array (Array F128)) (row : Array F128) =>
-      pure (rows.push row)) #v[.rows,.row] <|
+    Flow.bind .row (.unary "pad column" .pads .elements fun p => pure (padColumn p j.val)) #v[.pads] <|
+    Flow.bind .rows (.binary "add row" .rows .elements .rows fun rows row => pure (rows.push row)) #v[.rows,.row] <|
     .ret fun _ => .rows) <|
   Flow.bind .salts (.const "pad salts" .files (pure ((Array.range n).map fun j => fitBytes 192 (salt j)))) #v[] <|
   Flow.sub (treeFlow .hm96Sha512 0 d) padTree (onto .tree) <|
-  Flow.bind .padded (.unary "padded" .committed .padded fun (cm : Commit) => pure (paddedOf cm)) #v[.tree] <|
+  Flow.bind .padded (.unary "padded" .committed .padded fun cm => pure (paddedOf cm)) #v[.tree] <|
   .ret fun _ => .padded
 
 theorem padsFlow_eval (p : PadsZk) (salt : Nat → ByteArray) (x : PadWire → Val (Kind.type C)) (hp : x .pads = ⟨.pads,p⟩) :
@@ -62,31 +61,31 @@ def proved (k : Kind) (r : (k.type C × Transcript) × C) : Proved → Val (Kind
     on `.pads` committed as `.padded`. -/
 def innerFlow (lay : PadLayout) : Flow (Kind.type C) InnerWire Proved :=
   Flow.bind2 oneDrawn .eps .talk "epsilon" (.binary "sacrifice coin" .element .talk .drawnElement
-    fun (finalC : F128) (a : Talk C) => go (epsilon ch finalC) a) #v[.finalC,.talk] <|
-  Flow.bind .triple (.binary "triple openings" .pads .element .message fun (p : PadsZk) (eps : F128) =>
+    fun finalC a => go (epsilon ch finalC) a) #v[.finalC,.talk] <|
+  Flow.bind .triple (.binary "triple openings" .pads .element .message fun p eps =>
     pure (tripleOpened lay p eps)) #v[.pads,.eps] <|
   Flow.bind .constraints (.ternary "with the triple" .constraints .element .message .constraints
-    fun (cons : Array (String × Lin)) (eps : F128) (r : F128 × F128) => pure (withTriple lay cons eps r))
+    fun cons eps r => pure (withTriple lay cons eps r))
     #v[.constraints,.eps,.triple] <|
   Flow.bind2 manyDrawn .gammas .talk "gammas" (.ternary "batching coins" .message .constraints .talk .drawnElements
-    fun (r : F128 × F128) (all : Array (String × Lin)) (a : Talk C) => go (batching ch r all.size) a)
+    fun r all a => go (batching ch r all.size) a)
     #v[.triple,.constraints,.talk] <|
   Flow.bind .form (.ternary "batched constraint" .constraints .elements .pads .form (batchedForm lay))
     #v[.constraints,.gammas,.pads] <|
-  Flow.bind .tau (.binary "tau" .form .pads .element fun (l : Lin) (p : PadsZk) => pure (dot l.a p.mu)) #v[.form,.pads] <|
-  Flow.bind .commit (.binary "tau's commitment" .element .pads .bytes fun (tau : F128) (p : PadsZk) =>
+  Flow.bind .tau (.binary "tau" .form .pads .element fun l p => pure (dot l.a p.mu)) #v[.form,.pads] <|
+  Flow.bind .commit (.binary "tau's commitment" .element .pads .bytes fun tau p =>
     pure (tauCommitment tau p.tauSalt)) #v[.tau,.pads] <|
   Flow.bind2 oneDrawn .beta .talk "beta" (.binary "beta coin" .bytes .talk .drawnElement
-    fun (commit : ByteArray) (a : Talk C) => go (betaAfter ch commit) a) #v[.commit,.talk] <|
+    fun commit a => go (betaAfter ch commit) a) #v[.commit,.talk] <|
   Flow.bind .beta (.unary "beta is nonzero" .element .element nonzero) #v[.beta] <|
-  Flow.bind .y (.binary "rows combined" .pads .element .elements fun (p : PadsZk) (beta : F128) => pure (combined p beta))
+  Flow.bind .y (.binary "rows combined" .pads .element .elements fun p beta => pure (combined p beta))
     #v[.pads,.beta] <|
   Flow.bind2 manyDrawn .coins .talk "column coins" (.binary "draw columns" .elements .talk .drawnElements
-    fun (y : Array F128) (a : Talk C) => go (columnCoins ch y) a) #v[.y,.talk] <|
+    fun y a => go (columnCoins ch y) a) #v[.y,.talk] <|
   Flow.bind .proof (.quaternary "sent so far" .pads .message .element .elements .innerProof
-    fun (p : PadsZk) (r : F128 × F128) (tau : F128) (y : Array F128) => pure (innerSent p r tau y)) #v[.pads,.triple,.tau,.y] <|
+    fun p r tau y => pure (innerSent p r tau y)) #v[.pads,.triple,.tau,.y] <|
   Flow.bind .proof (.ternary "open columns" .padded .elements .innerProof .innerProof
-    fun (ic : InnerCommit) (coins : Array F128) (pr : InnerProof) => pure (openColumns ic coins pr)) #v[.padded,.coins,.proof] <|
+    fun ic coins pr => pure (openColumns ic coins pr)) #v[.padded,.coins,.proof] <|
   .ret fun | .proof => .proof | .talk => .talk
 
 /-- **The inner proof's graph is its program**, for every layout and every list of constraints. -/

@@ -48,12 +48,12 @@ def tableTree : TreeWire → SessionWire
 
 /-- Commit to table i. -/
 def tableFlow (i : Nat) : Flow (Kind.type C) SessionWire Unit :=
-  Flow.bind .table (.unary "table" .rows .elements fun (gs : Array (Array F128)) => pure gs[i]!) #v[.tables] <|
+  Flow.bind .table (.unary "table" .rows .elements fun gs => pure gs[i]!) #v[.tables] <|
   Flow.sub (codeFlow (lvl (sch i) 0) (row i)) tableReads (onto .codeRows) <|
   Flow.bind .leafSalts (.const "leaf salts" .files
     (pure ((Array.range (2 ^ (lvl (sch i) 0).d)).map fun q => fitBytes tabs[i]!.merkle.saltBytes (salt i 0 0 q)))) #v[] <|
   Flow.sub (treeFlow tabs[i]!.merkle (lvl (sch i) 0).cap (lvl (sch i) 0).d) tableTree (onto .next) <|
-  Flow.bind .commits (.binary "add commitment" .commits .committed .commits fun (cms : Array Commit) (cm : Commit) =>
+  Flow.bind .commits (.binary "add commitment" .commits .committed .commits fun cms cm =>
     pure (cms.push cm)) #v[.commits,.next] <|
   .ret fun _ => .commits
 end Tables
@@ -88,22 +88,20 @@ def kept (s : Kept (kind.one.type C) × C) : TurnWire → Val (Kind.type C)
 def turnFlow (k : Nat) : Flow (Kind.type C) SessionWire TurnWire :=
   let i := spec.repStreams[k]!.1
   let r := spec.repStreams[k]!.2.1
-  Flow.bind .extras (.unary "statement's claims" .rows .claims fun (points : Array (Array F128)) => tabs[i]!.extra points)
-    #v[.points] <|
-  Flow.bind .prior (.unary "earlier points" .streams .points fun (ss : Array (Array Round)) =>
-    pure (priorPoints tabs[i]! ss r)) #v[.streams] <|
-  Flow.bind .trace (.unary "trace" .traces .table fun (trs : Array Trace) => pure trs[i]!) #v[.traces] <|
-  Flow.bind .packed (.unary "table" .rows .elements fun (gs : Array (Array F128)) => pure gs[i]!) #v[.tables] <|
-  Flow.bind .held (.unary "commitment" .commits .committed fun (cms : Array Commit) => pure cms[i]!) #v[.commits] <|
+  Flow.bind .extras (.unary "statement's claims" .rows .claims fun points => tabs[i]!.extra points) #v[.points] <|
+  Flow.bind .prior (.unary "earlier points" .streams .points fun ss => pure (priorPoints tabs[i]! ss r)) #v[.streams] <|
+  Flow.bind .trace (.unary "trace" .traces .table fun trs => pure trs[i]!) #v[.traces] <|
+  Flow.bind .packed (.unary "table" .rows .elements fun gs => pure gs[i]!) #v[.tables] <|
+  Flow.bind .held (.unary "commitment" .commits .committed fun cms => pure cms[i]!) #v[.commits] <|
   Flow.bind .salts (.const "level salts" .layers (pure (salts i r))) #v[] <|
-  Flow.bind .talk (.unary "start transcript" .channel .talk fun (c : C) =>
+  Flow.bind .talk (.unary "start transcript" .channel .talk fun c =>
     pure (Transcript.init #[] (domainOf spec i r),c)) #v[.channel] <|
   Flow.sub (rep i r) repReads repHome <|
-  Flow.bind .streams (.binary "add rounds" .streams .talk .streams fun (ss : Array (Array Round)) (a : Talk C) =>
+  Flow.bind .streams (.binary "add rounds" .streams .talk .streams fun ss a =>
     pure (ss.push a.1.rounds)) #v[.streams,.talk] <|
   Flow.bind .proofs (.ternary "add proof" kind.many .claims kind.one kind.many
     fun ps (extras : Array Claim) p => pure (kind.pack ((kind.list ps).push (i,extras.size,p)))) #v[.proofs,.extras,.proof] <|
-  Flow.bind .channel (.unary "channel" .talk .channel fun (a : Talk C) => pure a.2) #v[.talk] <|
+  Flow.bind .channel (.unary "channel" .talk .channel fun a => pure a.2) #v[.talk] <|
   .ret turnCarry
 end Streams
 
@@ -135,13 +133,12 @@ def levelSalts (i r : Nat) : Array (Array ByteArray) := fitted tabs[i]!.merkle (
 
 /-- **The session**, from the traces and the channel's state. -/
 def sessionFlow : Flow (Kind.type C) SessionWire PlayedWire :=
-  Flow.bind .tables (.unary "packed tables" .traces .rows fun (trs : Array Trace) => pure (packs tabs trs)) #v[.traces] <|
+  Flow.bind .tables (.unary "packed tables" .traces .rows fun trs => pure (packs tabs trs)) #v[.traces] <|
   Flow.bind .commits (.const "no commitments" .commits (pure #[])) #v[] <|
   Flow.fold (n := tabs.size) .commits (fun i => tableFlow tabs sch row salt i.val) <|
-  Flow.bind .roots (.unary "roots" .commits .files fun (cms : Array Commit) => pure (cms.map fun cm => flat cm.cap))
-    #v[.commits] <|
+  Flow.bind .roots (.unary "roots" .commits .files fun cms => pure (cms.map fun cm => flat cm.cap)) #v[.commits] <|
   Flow.bind2 pointsDrawn .points .channel "points" (.binary "link" .files .channel .drawnPoints
-    fun (roots : Array ByteArray) (c : C) => (linked ch spec tabs roots).run c) #v[.roots,.channel] <|
+    fun roots c => (linked ch spec tabs roots).run c) #v[.roots,.channel] <|
   Flow.bind .streams (.const "no rounds" .streams (pure #[])) #v[] <|
   Flow.bind .proofs (.const "no proofs" kind.many (pure (kind.pack #[]))) #v[] <|
   Flow.rounds (n := spec.repStreams.size) (fun k => turnFlow spec tabs kind rep (levelSalts tabs sch salt) k.val)

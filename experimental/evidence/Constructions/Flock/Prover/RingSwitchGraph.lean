@@ -25,21 +25,18 @@ inductive Switching where
 
 /-- Claim k: compute its vector, send it, draw its coins, extend what follows from them. -/
 def claimFlow (k : Nat) : Flow (Kind.type C) SwitchWire Switching :=
-  Flow.bind .claim (.unary "claim" .claims .claim fun (cs : Array Claim) => pure cs[k]!) #v[.claims] <|
-  Flow.bind .vector (.binary "switched vector" .table .claim .elements fun (tr : Trace) (c : Claim) =>
+  Flow.bind .claim (.unary "claim" .claims .claim fun cs => pure cs[k]!) #v[.claims] <|
+  Flow.bind .vector (.binary "switched vector" .table .claim .elements fun tr c =>
     pure (switchVec tr c)) #v[.table,.claim] <|
-  Flow.bind .sent (.unary "send vector" .elements .elements fun (s : Array F128) => pure (send.vector k s)) #v[.vector] <|
-  Flow.bind2 manyDrawn .coins .talk "coins"
-    (.binary "switch coins" .elements .talk .drawnElements fun (s : Array F128) (a : Talk C) =>
+  Flow.bind .sent (.unary "send vector" .elements .elements fun s => pure (send.vector k s)) #v[.vector] <|
+  Flow.bind2 manyDrawn .coins .talk "coins" (.binary "switch coins" .elements .talk .drawnElements fun s a =>
     go (switchCoins ch s) a) #v[.sent,.talk] <|
-  Flow.bind .beta (.binary "transposed value" .elements .elements .element fun (coins s : Array F128) =>
+  Flow.bind .beta (.binary "transposed value" .elements .elements .element fun coins s =>
     pure (transposed coins s)) #v[.coins,.sent] <|
-  Flow.bind .vectors (.binary "record vector" .rows .elements .rows fun (ss : Array (Array F128))
-    (s : Array F128) => pure (ss.push s)) #v[.vectors,.sent] <|
-  Flow.bind .betas (.binary "extend values" .elements .element .elements fun (bs : Array F128) (b : F128) =>
+  Flow.bind .vectors (.binary "record vector" .rows .elements .rows fun ss s => pure (ss.push s)) #v[.vectors,.sent] <|
+  Flow.bind .betas (.binary "extend values" .elements .element .elements fun bs b =>
     pure (bs.push b)) #v[.betas,.beta] <|
-  Flow.bind .points (.ternary "extend points" .switches .elements .claim .switches
-    fun (ps : Array (Array F128 × Array F128)) (coins : Array F128) (c : Claim) =>
+  Flow.bind .points (.ternary "extend points" .switches .elements .claim .switches fun ps coins c =>
       pure (ps.push (coins,c.x.extract 1 c.x.size))) #v[.points,.coins,.claim] <|
   .ret fun | .vectors => .vectors | .betas => .betas | .points => .points | .talk => .talk
 
@@ -77,21 +74,20 @@ def switchedOut (r : ((Array (Array F128) × F128 × Array Switched) × Transcri
     the reduce phase left, the trace, and the points of the table's earlier
     repetition. -/
 def switchFlow (st : Reducing) (full : RankTest) (links : Nat) : Flow (Kind.type C) SwitchWire SwitchedWire :=
-  Flow.bind .own (.unary "claim points" .talk .points fun (a : Talk C) => pure (roundPoints st.m st.kLog a.1.rounds))
-    #v[.talk] <|
+  Flow.bind .own (.unary "claim points" .talk .points fun a => pure (roundPoints st.m st.kLog a.1.rounds)) #v[.talk] <|
   Flow.bind .unit (.binary "rank check" .points .points .unit (rankCheck full)) #v[.prior,.own] <|
-  Flow.bind .claims (.binary "claims" .reduced .claims .claims fun (r : Reduced) (extras : Array Claim) =>
+  Flow.bind .claims (.binary "claims" .reduced .claims .claims fun r extras =>
     pure (claimsOf st r extras)) #v[.reduced,.extras] <|
-  Flow.bind .talk (.unary "batch label" .talk .talk fun (a : Talk C) =>
+  Flow.bind .talk (.unary "batch label" .talk .talk fun a =>
     after_ <$> go (liftTM (label "flock-pcs-open-batch-v0")) a) #v[.talk] <|
   Flow.bind .vectors (.const "no vectors" .rows (pure #[])) #v[] <|
   Flow.bind .betas (.const "no values" .elements (pure #[])) #v[] <|
   Flow.bind .points (.const "no points" .switches (pure #[])) #v[] <|
   Flow.rounds (n := 2 + links) (fun k => claimFlow ch send k.val) (fed switchLeaves) switchCarry switchLeaves <|
   Flow.bind2 manyDrawn .gamma .talk "gamma"
-    (.unary "batching coins" .talk .drawnElements fun (a : Talk C) => go (sampleVecP ch (2 + links)) a) #v[.talk] <|
+    (.unary "batching coins" .talk .drawnElements fun a => go (sampleVecP ch (2 + links)) a) #v[.talk] <|
   Flow.bind .switched (.quaternary "batched claim" .rows .elements .elements .switches .switched
-    fun (ss : Array (Array F128)) (gamma betas : Array F128) (ps : Array (Array F128 × Array F128)) =>
+    fun ss gamma betas ps =>
       pure (ss,switchedBy (2 + links) gamma betas ps)) #v[.vectors,.gamma,.betas,.points] <|
   .ret fun | .switched => .switched | .talk => .talk
 

@@ -30,19 +30,15 @@ inductive RoundWire where
 
 /-- Round i: compute its message, send it, draw the coin, fold. -/
 def roundFlow (s : Sumcheck (Array F128 × Array F128)) (i : Nat) : Flow (Kind.type C) RoundWire Running :=
-  Flow.bind .message (.binary "round message" .pair .elements .message fun (t : Array F128 × Array F128)
-    (r : Array F128) => pure (s.message i r t)) #v[.tables,.coordinates] <|
-  Flow.bind .sent (.unary "send" .message .message fun (g : F128 × F128) =>
+  Flow.bind .message (.binary "round message" .pair .elements .message fun t r => pure (s.message i r t)) #v[.tables,.coordinates] <|
+  Flow.bind .sent (.unary "send" .message .message fun g =>
     pure (send.one (s.slot i 0) g.1,send.one (s.slot i 1) g.2)) #v[.message] <|
-  Flow.bind2 oneDrawn .coin .talk "coin"
-    (.binary "round coin" .message .talk .drawnElement fun (g : F128 × F128) (a : Talk C) =>
+  Flow.bind2 oneDrawn .coin .talk "coin" (.binary "round coin" .message .talk .drawnElement fun g a =>
     go (challenge ch g) a) #v[.sent,.talk] <|
-  Flow.bind .tables (.binary "fold" .pair .element .pair fun (t : Array F128 × Array F128) (r : F128) =>
-    pure (s.fold r t)) #v[.tables,.coin] <|
-  Flow.bind .coins (.binary "extend point" .elements .element .elements fun (rs : Array F128) (r : F128) =>
+  Flow.bind .tables (.binary "fold" .pair .element .pair fun t r => pure (s.fold r t)) #v[.tables,.coin] <|
+  Flow.bind .coins (.binary "extend point" .elements .element .elements fun rs r =>
     pure (rs.push r)) #v[.coins,.coin] <|
-  Flow.bind .messages (.binary "record message" .messages .message .messages fun (gs : Array (F128 × F128))
-    (g : F128 × F128) => pure (gs.push g)) #v[.messages,.sent] <|
+  Flow.bind .messages (.binary "record message" .messages .message .messages fun gs g => pure (gs.push g)) #v[.messages,.sent] <|
   .ret fun | .tables => .tables | .coins => .coins | .messages => .messages | .talk => .talk
 
 def running (r : (Rounds (Array F128 × Array F128) × Transcript) × C) : Running → Val (Kind.type C)
@@ -92,10 +88,10 @@ def settled (r : (Reduced × Transcript) × C) : Settled → Val (Kind.type C)
 def bindFlow {O : Type} (st : Reducing) (masked : Bool) (rest : Flow (Kind.type C) ReduceWire O) :
     Flow (Kind.type C) ReduceWire O :=
   if masked then
-    Flow.bind .talk (.ternary "bind statement" .talk .bytes .bytes .talk fun (a : Talk C) (cap root : ByteArray) =>
+    Flow.bind .talk (.ternary "bind statement" .talk .bytes .bytes .talk fun a cap root =>
       after_ <$> go (bindStatement st (some root) cap) a) #v[.talk,.cap,.root] rest
   else
-    Flow.bind .talk (.binary "bind statement" .talk .bytes .talk fun (a : Talk C) (cap : ByteArray) =>
+    Flow.bind .talk (.binary "bind statement" .talk .bytes .talk fun a cap =>
       after_ <$> go (bindStatement st none cap) a) #v[.talk,.cap] rest
 
 /-- **The reduce phase**, from what the prover holds, the trace, its cap and,
@@ -103,53 +99,47 @@ def bindFlow {O : Type} (st : Reducing) (masked : Bool) (rest : Flow (Kind.type 
 def reduceFlow (st : Reducing) (masked : Bool) : Flow (Kind.type C) ReduceWire Settled :=
   bindFlow st masked <|
   Flow.bind2 manyDrawn .coordinates .talk "coordinates"
-    (.unary "outer point" .talk .drawnElements fun (a : Talk C) => go (outerPoint ch st) a) #v[.talk] <|
-  Flow.bind .rows (.binary "first rows" .table .elements .pair fun (tr : Trace) (r : Array F128) =>
+    (.unary "outer point" .talk .drawnElements fun a => go (outerPoint ch st) a) #v[.talk] <|
+  Flow.bind .rows (.binary "first rows" .table .elements .pair fun tr r =>
     pure (firstRows st tr r)) #v[.table,.coordinates] <|
-  Flow.bind .sent (.unary "send rows" .pair .pair fun (rows : Array F128 × Array F128) =>
+  Flow.bind .sent (.unary "send rows" .pair .pair fun rows =>
     pure (send.row .ab rows.1,send.row .c rows.2)) #v[.rows] <|
-  Flow.bind2 oneDrawn .z .talk "z"
-    (.binary "first coin" .pair .talk .drawnElement fun (rows : Array F128 × Array F128) (a : Talk C) =>
+  Flow.bind2 oneDrawn .z .talk "z" (.binary "first coin" .pair .talk .drawnElement fun rows a =>
     go (firstCoin ch rows) a) #v[.sent,.talk] <|
-  Flow.bind .pc (.binary "c at z" .pair .element .element fun (rows : Array F128 × Array F128) (z : F128) =>
+  Flow.bind .pc (.binary "c at z" .pair .element .element fun rows z =>
     pure (dot (lagrange nodesL den6Inv z) rows.2)) #v[.rows,.z] <|
-  Flow.bind .tables (.binary "tables at z" .table .element .pair fun (tr : Trace) (z : F128) =>
+  Flow.bind .tables (.binary "tables at z" .table .element .pair fun tr z =>
     pure (zerocheckTables st tr z)) #v[.table,.z] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
   Flow.rounds (n := st.m - 6) (fun i => roundFlow ch send (zerocheckRounds st.m) i.val) roundReads carry leaves <|
-  Flow.bind .finals (.unary "finals" .pair .message fun (t : Array F128 × Array F128) =>
-    pure (t.1[0]!,t.2[0]!)) #v[.tables] <|
-  Flow.bind .sentFinals (.unary "send finals" .message .message fun (fs : F128 × F128) =>
+  Flow.bind .finals (.unary "finals" .pair .message fun t => pure (t.1[0]!,t.2[0]!)) #v[.tables] <|
+  Flow.bind .sentFinals (.unary "send finals" .message .message fun fs =>
     pure (send.one .finalA fs.1,send.one .finalB fs.2)) #v[.finals] <|
-  Flow.bind .talk (.binary "absorb finals" .message .talk .talk fun (fs : F128 × F128) (a : Talk C) =>
+  Flow.bind .talk (.binary "absorb finals" .message .talk .talk fun fs a =>
     after_ <$> go (finals fs) a) #v[.sentFinals,.talk] <|
-  Flow.bind .zerocheck (.quaternary "zerocheck proof" .pair .messages .message .element .zerocheck
-    fun (rows : Array F128 × Array F128) (gs : Array (F128 × F128)) (fs : F128 × F128) (pc : F128) =>
+  Flow.bind .zerocheck (.quaternary "zerocheck proof" .pair .messages .message .element .zerocheck fun rows gs fs pc =>
       pure ⟨rows.1,rows.2,gs,fs.1,fs.2,send.one .finalC pc⟩) #v[.sent,.messages,.sentFinals,.pc] <|
   Flow.bind .zerocheckOut (.quinary "zerocheck point" .element .elements .elements .message .element .zerocheckOut
-    fun (z : F128) (rho r : Array F128) (fs : F128 × F128) (pc : F128) =>
+    fun z rho r fs pc =>
       pure { z, rho, rRest := r, vA := fs.1, vB := fs.2, vC := pc }) #v[.z,.coins,.coordinates,.finals,.pc] <|
   Flow.bind2 pairDrawn .alphaBeta .talk "alpha, beta"
-    (.unary "lincheck coins" .talk .drawnMessage fun (a : Talk C) => go (lincheckCoins ch) a) #v[.talk] <|
+    (.unary "lincheck coins" .talk .drawnMessage fun a => go (lincheckCoins ch) a) #v[.talk] <|
   Flow.bind .tables (.ternary "circuit fold" .table .zerocheckOut .message .pair
-    fun (tr : Trace) (zc : ZcOut) (coins : F128 × F128) => lincheckTables st tr zc coins)
+    fun tr zc coins => lincheckTables st tr zc coins)
     #v[.table,.zerocheckOut,.alphaBeta] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
   Flow.rounds (n := st.fold.kLog - 6) (fun i => roundFlow ch send lincheckRounds i.val) roundReads carry leaves <|
-  Flow.bind .partials (.unary "send partials" .pair .elements fun (t : Array F128 × Array F128) =>
-    pure (send.row .zPartial t.2)) #v[.tables] <|
-  Flow.bind2 oneDrawn .rPrime .talk "r'"
-    (.binary "last coin" .elements .talk .drawnElement fun (zp : Array F128) (a : Talk C) =>
+  Flow.bind .partials (.unary "send partials" .pair .elements fun t => pure (send.row .zPartial t.2)) #v[.tables] <|
+  Flow.bind2 oneDrawn .rPrime .talk "r'" (.binary "last coin" .elements .talk .drawnElement fun zp a =>
     go (lastCoin ch zp) a) #v[.partials,.talk] <|
   Flow.bind .lincheck (.binary "lincheck proof" .messages .elements .lincheck
-    fun (gs : Array (F128 × F128)) (zp : Array F128) => pure ⟨gs,zp⟩) #v[.messages,.partials] <|
-  Flow.bind .lincheckOut (.ternary "lincheck point" .element .pair .elements .lincheckOut
-    fun (r : F128) (t : Array F128 × Array F128) (ts : Array F128) =>
+    fun gs zp => pure ⟨gs,zp⟩) #v[.messages,.partials] <|
+  Flow.bind .lincheckOut (.ternary "lincheck point" .element .pair .elements .lincheckOut fun r t ts =>
       pure { w := dot (skipWeights r) t.2, rPrime := r, rIn := ts.reverse }) #v[.rPrime,.tables,.coins] <|
   Flow.bind .reduced (.quaternary "reduced" .zerocheck .lincheck .zerocheckOut .lincheckOut .reduced
-    fun (zp : ZerocheckProof) (lp : LincheckProof) (zc : ZcOut) (lc : LcOut) => pure ⟨zp,lp,zc,lc⟩)
+    fun zp lp zc lc => pure ⟨zp,lp,zc,lc⟩)
     #v[.zerocheck,.lincheck,.zerocheckOut,.lincheckOut] <|
   .ret fun | .reduced => .reduced | .talk => .talk
 
