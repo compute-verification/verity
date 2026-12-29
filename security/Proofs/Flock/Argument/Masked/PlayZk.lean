@@ -97,6 +97,16 @@ theorem viewPlay_honest (H : Hash.Msg → Hash.Msg) (w : Claims.Flock.Wit) (ρ :
     simp only [run, recorded, Except.map, Except.ok.injEq, Prod.mk.injEq] at written
     simp [messagesOf, ← written.2]
 
+/-- Special honest-verifier zero knowledge of the numbered run is Core's execution's, the simulator read through
+`messagesOf`. -/
+theorem ShvzkWithin.play {W : TapeWindow} {H : Hash.Msg → Hash.Msg}
+    {sim : Unit × (Message × Live s) → PMF (Except String History)} {ε : ℝ≥0∞}
+    (h : ShvzkWithin t W (honestReplyZkR H s t) (viewZk s) sim ε) :
+    ShvzkWithin t W (fun w ρ => Rounds.Execution.Strategy.last (honestArgsZk H s t w ρ)) (viewPlay s)
+      (fun u => messagesOf <$> sim u) ε :=
+  Security.SHVZK.execution messagesOf (fun _ w x c => viewPlay_honest H w (W.tape x) c.1 c.2)
+    (fun _ _ close => close.map messagesOf) (fun _ eq => by subst eq; rfl) h
+
 /-- Special honest-verifier zero knowledge of masked Flock on Core's execution: at each fixed first message and coins,
 the view's distribution over the honest prover's tape is within `2·nPreZk t·δ` of one simulator's. -/
 theorem shvzk_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
@@ -106,19 +116,10 @@ theorem shvzk_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} {s 
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧
         ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : Witness (tabZk y.table t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w (windowZk.tape x)))
-          (fun c : Message × Live s => c)
-          (fun σ c _ => viewPlay s σ c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u)
-          (StatClose (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
+        ShvzkWithin t windowZk (fun w ρ => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) (viewPlay s)
+          (fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u) (2 * (nPreZk t : ℝ≥0∞) * δ) := by
   obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted h hT hc
-  refine ⟨t, hs, y, hy, fun hδ w0 => ?_⟩
-  exact Security.SHVZK.execution messagesOf
-    (fun _ w x c => viewPlay_honest sha512 w (windowZk.tape x) c.1 c.2)
-    (fun a b close => close.map messagesOf)
-    (fun sim eq => by subst eq; rfl)
-    (hK hδ w0)
+  exact ⟨t, hs, y, hy, fun hδ w0 => (hK hδ w0).play⟩
 
 /-- The same within `2^-128`, under the named assumption `hash-derived-key`. -/
 theorem shvzk_of_masked_fitted_key_play (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96)
@@ -128,18 +129,9 @@ theorem shvzk_of_masked_fitted_key_play (hKey : FlockSoundness.Assumptions.Zk.Ha
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧
         ∀ w0 : Witness (tabZk y.table t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w (windowZk.tape x)))
-          (fun c : Message × Live s => c)
-          (fun σ c _ => viewPlay s σ c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u)
-          (StatClose ((2 : ℝ≥0∞) ^ (-128 : ℤ))) := by
+        ShvzkWithin t windowZk (fun w ρ => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) (viewPlay s)
+          (fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u) ((2 : ℝ≥0∞) ^ (-128 : ℤ)) := by
   obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted_key hKey h hT hc
-  refine ⟨t, hs, y, hy, fun w0 => ?_⟩
-  exact Security.SHVZK.execution messagesOf
-    (fun _ w x c => viewPlay_honest sha512 w (windowZk.tape x) c.1 c.2)
-    (fun a b close => close.map messagesOf)
-    (fun sim eq => by subst eq; rfl)
-    (hK w0)
+  exact ⟨t, hs, y, hy, fun w0 => (hK w0).play⟩
 
 end FlockArgument.Masked

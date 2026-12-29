@@ -287,10 +287,8 @@ theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Set
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧ (LawZk s t y.table →
         ∀ {δ : ℝ≥0∞}, Claims.Hm96Hiding ZkView.My ZkView.saltHash δ → ∀ w0 : Witness (tabZk y.table t).S.m,
-        Security.SHVZK (Dist := PMF) (fun (_ : Unit) w => Traced t w)
-          (fun _ w x => honestReplyZkR sha512 s t w (windowZk.tape x)) (fun c : Message × Live s => c)
-          (fun prover c _ => viewZk s prover c.1 c.2) (PMF.uniformOfFintype windowZk.Tp)
-          (· = simZk (readingZk s t y.table) w0) (StatClose (2 * (nPreZk t : ℝ≥0∞) * δ))) := by
+        ShvzkWithin t windowZk (honestReplyZkR sha512 s t) (viewZk s) (simZk (readingZk s t y.table) w0)
+          (2 * (nPreZk t : ℝ≥0∞) * δ)) := by
   obtain ⟨t, hs⟩ := setup_of_fitted h
   obtain ⟨-, -, y, hy, hM, -, hwf, hS⟩ := maskedTable_of_setup (n := 0) hT hc hs
   refine ⟨t, hs, y, hy, fun hL δ hT1 w0 => ?_⟩
@@ -304,26 +302,14 @@ theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Set
   rw [hcard] at this
   exact this
 
-/-- At `δ = 2^-193`, the gap `hash-derived-key` gives, the error is at most `2^-128` for a table of at most `2^64`
-pre-final leaves. -/
-theorem εKey_le {t : _root_.Flock.Stmt} (hn : nPreZk t ≤ 2 ^ 64) :
-    2 * (nPreZk t : ℝ≥0∞) * (2 : ℝ≥0∞) ^ (-193 : ℤ) ≤ (2 : ℝ≥0∞) ^ (-128 : ℤ) := by
-  have hn' : (nPreZk t : ℝ≥0∞) ≤ (2 : ℝ≥0∞) ^ (64 : ℕ) := by exact_mod_cast hn
-  calc 2 * (nPreZk t : ℝ≥0∞) * (2 : ℝ≥0∞) ^ (-193 : ℤ) ≤ 2 * (2 : ℝ≥0∞) ^ (64 : ℕ) * (2 : ℝ≥0∞) ^ (-193 : ℤ) := by
-        gcongr
-    _ = (2 : ℝ≥0∞) ^ ((65 : ℕ) : ℤ) * (2 : ℝ≥0∞) ^ (-193 : ℤ) := by rw [zpow_natCast]; ring
-    _ = (2 : ℝ≥0∞) ^ (-128 : ℤ) := by
-        rw [← ENNReal.zpow_add (by norm_num) (by norm_num)]
-        norm_num
-
 /-- A fitted masked session's table has at most `2^64` pre-final leaves. -/
 theorem nPreZk_le_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting} {t : _root_.Flock.Stmt}
     (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     nPreZk t ≤ 2 ^ 64 := by
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨-, -, -, h1, h2, -⟩ := plan_of_setting hset hs
+  obtain ⟨-, -, -, -, h2, -⟩ := plan_of_setting hset hs
   obtain ⟨-, -, -, -, -, -, hwf, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
-  exact nPreZk_le h1 h2 hwf.hk
+  exact nPreZk_le h2 hwf.hk
 
 end FlockArgument.Masked

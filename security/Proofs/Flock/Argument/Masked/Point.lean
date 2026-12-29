@@ -305,7 +305,7 @@ theorem pointFull_of_parts (hc : CtxZ s t) (hp : s.schedule.points = 2) (hw : s.
     (hL : 2 ≤ s.schedule.plan.length) (z : ZkHidden.ZkTab t) (hB : BodiesZ s t z) (hF : FinalZ s t z) :
     PointFull s t z.table := by
   refine ⟨cellRandZk z, fibersEq_cellRandZk z, fun w hwt c x k hk => ?_⟩
-  unfold honestMsgA msgsZkR msgsZk
+  unfold honestMsgA readMsgs msgsZkR msgsZk
   by_cases hs : StopsAt s t (liveAnswers s c.2) k
   · rw [ite_eq_left hs, ite_eq_left hs]
   rw [ite_eq_right hs, ite_eq_right hs]

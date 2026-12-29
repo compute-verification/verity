@@ -147,6 +147,25 @@ theorem writer (ys : List (Pass 1 (2^20) 65521)) : RunWriter HWide resealed (sta
       · have kc : keyCount resealed.flatten = 2 := by decide
         rw [if_neg c,if_neg (by rw [kc]; exact c)]
 
+/-- The toy commitment, cut to 96 bits, holds a 64-bit data word whole. -/
+theorem cut_commit {B s B' s' : Nat} (h : B < 2^64) (h' : B' < 2^64) (e : cut 96 commit B s = cut 96 commit B' s') :
+    B = B' := by
+  unfold cut commit at e; omega
+
+/-- The toy commitment has no collision among 64-bit words, so the finder returns nothing: κ = 0. -/
+theorem clean (l : List ((Fin (1*2) → Fin (2^64)) × List (Pass 1 (2^20) 65521))) :
+    hits l (Finder.Finds (runCollision resealed keepers HWide commit reveals 96 64 slots)) ≤ 0 :=
+  Nat.le_of_eq (hits.zero l fun w _ found => by
+    obtain ⟨c,h⟩ := Option.isSome_iff_exists.mp found
+    obtain ⟨p,_,h⟩ := List.exists_of_findSome?_eq_some h
+    obtain ⟨st,_,h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hl,_,i,_,hr,_⟩ := openedCollision_mem h
+    obtain ⟨x,_,hl⟩ := List.mem_map.mp hl
+    refine c.differ (cut_commit (hl ▸ Nat.mod_lt _ (by decide)) ?_ (c.opensLeft.trans c.opensRight.symm))
+    rw [hr]
+    rw [← dataRun_mod]
+    exact Nat.mod_lt _ (by decide))
+
 end Toy
 
 namespace Toy
@@ -176,7 +195,7 @@ open Toy in
     one hypothesis, by its kind. Sizes: `reads`, `room`, `starts`, `word`, `seeds`, `digests`, `pos`.
     Enforced by the protocol: the declared schedule (`scheduled`, `sorted`, `horizon`), R1 (`expire`);
     the credit is the verifier's from the schedule (`declaredCredit`), which credits pair 1 (`credit_one`). Hardware bound: `hard`, `work` (no forward
-    call), `count` (7 ≤ 2^3 steps). No assumption: `writer`. Primitive idealized, the codec: no
+    call), `count` (7 ≤ 2^3 steps). Break returned: the finder returns none (`clean`), κ = 0. No assumption: `writer`. Primitive idealized, the codec: no
     decode call (`decodable`, `opened` at Y = 0). COUNT. -/
 theorem rules_hold :
     ((tables (1*2) (2^64)).flatMap fun M => (seqs (passes 1 (2^20) 65521 2) resealed.length).map (Prod.mk M)).countP (fun w =>
@@ -185,12 +204,12 @@ theorem rules_hold :
       resealed.length * (((2^20)^1 * ((65521)^1 * 2))^(resealed.length-1) *
         (((2 / 1^1 + 1) * (1-(0+1))^1 * (65521 * 2^0) + ((1+1) * (0+1) * 65521 + 1 * 2^0) * 2) * 2^20 +
           (1 * 2^3 * resealed.length + 1 * 1 * resealed.length) * (65521 * 2^0) * 2)) *
-        ((tables (1*2) (2^64)).length * 65521^1 * (2^20)^1) :=
+        ((tables (1*2) (2^64)).length * 65521^1 * (2^20)^1) + 0 * (65521 * 2^0 * 2^20) :=
   headline_rules resealed keepers HWide commit reveals 1 2 96 64 slots 64 0 3 0 0 sched scheduled sorted
     (P := 2) (T := 2) (fun _ => 2) (fun _ => Nat.le_refl _) expire hard work
     (fun h => by rw [keepers_steps]; decide) writer (fun h σ m => by rw [keepers_opens] at m; cases m) 0
     (fun h => by rw [keepers_opens]; exact Nat.le_refl _) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide)
+    (by decide) (by decide) (clean _)
 
 open Toy in
 /-- **An accepted run of the honest device**, at the instance of `rules_hold`: on a memory of two words

@@ -64,18 +64,27 @@ theorem holds (n w S g k : Nat) :
       all_goals rfl
   simp [tested,reply,probeOk,Memory.words,plain]
 
+/-- The plain digest, the word itself, has no collision, so the finder returns nothing: κ = 0. -/
+theorem plain_clean {n q S : Nat} {Γ : Type} (m k : Nat) (D : List (Fin n) → Device n q S Γ)
+    (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat) (l : List (Memory n q × List (Fin n))) :
+    hits l (Finder.Finds (auditCollision (plain m k) D clock)) ≤ 0 :=
+  Nat.le_of_eq (hits.zero l fun w _ found => by
+    obtain ⟨c,-⟩ := Option.isSome_iff_exists.mp found
+    exact c.differ c.same)
+
 /-- **The hypotheses of `headline` hold together**: eight words of 16 bits and two probes, a device that
     retains 64 of the 128 bits and obtains one bit after each address, every memory in the family. The device
-    passes the audit on some pairs, and the bound, (3/4)^2 + 2^-10/64, is below one. -/
+    passes the audit on some pairs, and the bound, (3/4)^2 + 2^-10/64, is below one. The finder returns nothing: κ = 0. -/
 theorem satisfiable : ∃ (n q S : Nat) (Γ : Type) (Sch : Scheme Nat) (D : List (Fin n) → Device n q S Γ)
     (g c a e s k : Nat) (worlds : List (Memory n q)) (clock : Memory n q → List (Fin n) → Fin n → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory n q => True) (fun M => (D pre).got M i) (2^g)) ∧ n*q+1 ≤ 2^c ∧ n+1 ≤ 2^a ∧
-      worlds.Nodup ∧ 2^(S + n*g + e*c + (a*k + a*k) + s) ≤ worlds.length) ∧
+      worlds.Nodup ∧ 2^(S + n*g + e*c + (a*k + a*k) + s) ≤ worlds.length ∧
+      hits (runs worlds k) (Finder.Finds (auditCollision Sch D clock)) ≤ 0) ∧
     (∃ M ∈ worlds, 0 < audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M k []) ∧
     (0 < S ∧ 0 < g ∧ 0 < e ∧ 1 < k) ∧ 2^s * (n - (e+1))^k + 1 < 2^s * n^k := by
   obtain ⟨limit,unique,whole,M,mem,passes⟩ := holds 8 16 64 1 2
   exact ⟨8,2^16,64,_,plain 8 2,fun _ => cutter 8 16 64 1,1,20,4,1,10,2,tables 8 (2^16),fun _ _ _ => (0,0),
-    ⟨limit,by decide,by decide,unique,Nat.le_trans (Nat.pow_le_pow_right (by decide) (by decide)) whole⟩,
+    ⟨limit,by decide,by decide,unique,Nat.le_trans (Nat.pow_le_pow_right (by decide) (by decide)) whole,plain_clean _ _ _ _ _⟩,
     ⟨M,mem,by rw [passes]; decide⟩,by decide,by decide⟩
 
 /-- **The hypotheses of `point` hold together**, and its bound is below one. -/
@@ -83,25 +92,27 @@ theorem point_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat)
     (D : List (Fin (2^19)) → Device (2^19) (2^16448) 8101957840 Γ) (worlds : List (Memory (2^19) (2^16448)))
     (clock : Memory (2^19) (2^16448) → List (Fin (2^19)) → Fin (2^19) → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory (2^19) (2^16448) => True) (fun M => (D pre).got M i) (2^128)) ∧
-      worlds.Nodup ∧ 2^(2^19 * 16448) ≤ worlds.length) ∧
+      worlds.Nodup ∧ 2^(2^19 * 16448) ≤ worlds.length ∧
+      hits (runs worlds 105) (Finder.Finds (auditCollision Sch D clock)) ≤ 0) ∧
     (∃ M ∈ worlds, 0 < audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M 105 []) ∧
     2^128 * (2^19 - (27594+1))^105 + 1 < 2^128 * (2^19)^105 := by
   generalize e : 16448 = w
   obtain ⟨limit,unique,whole,M,mem,passes⟩ := holds (2^19) w 8101957840 128 105
   exact ⟨_,plain (2^19) 105,fun _ => cutter (2^19) w 8101957840 128,tables (2^19) (2^w),fun _ _ _ => (0,0),
-    ⟨limit,unique,whole⟩,⟨M,mem,by rw [passes]; exact Nat.pow_pos (Nat.two_pow_pos 19)⟩,by decide⟩
+    ⟨limit,unique,whole,plain_clean _ _ _ _ _⟩,⟨M,mem,by rw [passes]; exact Nat.pow_pos (Nat.two_pow_pos 19)⟩,by decide⟩
 
 /-- **The hypotheses of `point_listed` hold together**, and its bound is below one. -/
 theorem point_listed_satisfiable : ∃ (Γ : Type) (Sch : Scheme Nat) (D : List (Fin 9) → Device 9 (2^16448) 146688 Γ)
     (worlds : List (Memory 9 (2^16448))) (clock : Memory 9 (2^16448) → List (Fin 9) → Fin 9 → Nat × Nat),
     ((∀ pre i, possibilities (fun _ : Memory 9 (2^16448) => True) (fun M => (D pre).got M i) (2^128)) ∧
-      worlds.Nodup ∧ 2^(9 * 16448) ≤ worlds.length) ∧
+      worlds.Nodup ∧ 2^(9 * 16448) ≤ worlds.length ∧
+      hits (runs worlds 8) (Finder.Finds (auditCollision Sch D clock)) ≤ 0) ∧
     (∃ M ∈ worlds, 0 < audits (fun M pre => tested Sch (D pre) (fun M i => clock M pre i) M) M 8 []) ∧
     2^128 * (9 - (0+1))^8 + 1 < 2^128 * 9^8 := by
   generalize e : 16448 = w
   obtain ⟨limit,unique,whole,M,mem,passes⟩ := holds 9 w 146688 128 8
   exact ⟨_,plain 9 8,fun _ => cutter 9 w 146688 128,tables 9 (2^w),fun _ _ _ => (0,0),
-    ⟨limit,unique,whole⟩,⟨M,mem,by rw [passes]; decide⟩,by decide⟩
+    ⟨limit,unique,whole,plain_clean _ _ _ _ _⟩,⟨M,mem,by rw [passes]; decide⟩,by decide⟩
 
 /-- A run of the graph by the honest prover, which holds the whole memory, is accepted. The count reads the
     attester's test and not the graph; no theorem of this library joins the two. -/

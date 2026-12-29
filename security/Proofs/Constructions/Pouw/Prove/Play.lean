@@ -26,7 +26,8 @@ inductive Ask : Party → Type → Type
   | sample : Ask "verifier" Message
   | held : Ask "prover" Held
 
-def bits (b : ByteArray) : Message := List.ofFn (Verity.bitsOfBytes b)
+/-- A byte string as a message. -/
+abbrev bits : ByteArray → Message := bitsOf
 
 /-- What the check reads in the declaration's message: nothing in an empty one, else the window record's declared part as
 canonical JSON. -/

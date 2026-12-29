@@ -31,10 +31,7 @@ theorem knowledge_sound_masked_code (A : Arith F K) (hA : A.Correct) (Hs : Hashe
     {Ω Tr : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → Tr) (accepts : Tr → Prop)
     (sim : Simulates run accepts (maskedTable A Hs T) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
       (openings Hs T)) (runs : ℕ) (hK : 1 ≤ runs) :
-    Security.KnowledgeSound (Statement := Unit) (Prover := Prover) (Seed := Fin runs → Ω)
-      (fun _ w => R w) id (fun P ω _ => run P ω) (fun _ t => accepts t)
-      (fun Ex => ∀ x seed oracle, (Ex x seed).reruns oracle = runs)
-      (fun P _ ev => Claims.Pr ev ≤ knowledgeError A Hs T runs (sim.strategy P)) := by
+    RerunKnowledgeAt run accepts R runs fun P => knowledgeError A Hs T runs (sim.strategy P) := by
   let table : List (Fin (2 ^ (lvOf T.sch 0).logLen) → Option (Fin (width₀ T) → F)) → Oracle F :=
     fun vs => tabOfW (width₀ T) (lvOf T.sch 0).logLen (Extract.firstTable (fun v => v) (fun _ _ => 0) vs)
   refine knowledge_sound_sim R (fun vs => (decodeWitness A T.S T.sch (listPadded A T (table vs))).map f)
