@@ -55,6 +55,8 @@ linking it to the prover to establish a property of the actual computation.
 * `completion_iff` also identifies h with the smallest number of
   additional outputs needed for zero loss at the same gate budget.
   `LimitedReuse.prefix_bound` describes every intermediate choice.
+  `joint_completion_iff` characterizes feasible second answers as
+  projections of inputs and a completion within the gate budget.
 * `SourceBound.residual` and `LimitedReuse.residual` bound the cost of
   recovering the actual trace given the checked values. Combine either
   with `InformationalSimplicity.recover`, then select any private readout.

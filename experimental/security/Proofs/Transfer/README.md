@@ -37,12 +37,33 @@ Here is what $h$ buys. Take **any** actual circuit of $G$ gates supplying $T$ on
 
 This counts coordinates whose values are established, even if one message checks many of them. It gives no efficient procedure for finding an optimal circuit. And a zero loss still lets the prover use the checked values elsewhere. The split bounds the work needed to reproduce the rest **given those values**.
 
+### Which second answers fit?
+
+Fix a private answer $Y$ consisting of finitely many bits. Require exact answers on the given domain. A **completion** adds coordinates $U$ so that checking $(T,U)$ gives zero loss.
+
+[`joint_completion_iff`](Completion.lean) characterizes exactly when a circuit with at most $G$ gates can produce **both** $T$ and $Y$.
+
+1. Some completion $(T,U)$ fits in $G$ gates, with $k+|U|\le G$.
+2. One fixed choice of wires from $(X,T,U)$ gives $Y$ on every input.
+
+To see necessity, take the circuit that solves both. Include in $U$ every computed gate that does not already supply $T$. This exposes the full trace. For sufficiency, route the selected wires directly. At $G=g$ this asks whether **any shortest completion within budget** contains the desired answer. For correctness on a smaller domain, apply the result on that domain and recompute $k$ there.
+
+**Example.** Take $m\ge 2$ independent uniform bit pairs $(a_i,b_i)$. The required bit is $T_i=a_i\lor\neg b_i$. The private task asks for all the NANDs $Y_i=\neg(a_i\land b_i)$. Both choices below use $T_i=\mathrm{NAND}(U_i,b_i)$. The base problem needs exactly $2m$ gates and has $h=m$. Each choice adds the fewest possible checked bits to achieve zero loss.
+
+| Extra bit checked per pair | Joint success for $m=2^{20}$ |
+| --- | --- |
+| $U_i=\neg(a_i\land b_i)$ | Perfect at $2m$ gates. The private answer is present already. |
+| $U_i=\neg a_i$ | At most $2^{-64}$ even with 49% extra gates. Perfect with 50% extra. |
+
+[The proof](../Examples/Transfer/Completions.lean) counts three distinct new functions per pair in the second case. If joint success exceeds $(15/16)^{d+1}$, fixing at most $4d$ input bits leaves a family of successful inputs exhibiting every pattern on any four remaining bits. Those tests distinguish the functions even between different pairs, forcing at least $3m-12d$ gates. Take $d=703$. These are fixed circuits with fixed answer wires. The example isolates how much work the second answer shares with the first. It makes no assumption about the communication complexity of that answer.
+
 ## What changes joint success?
 
 **A prover can spend its entire budget on checked work and still get a useful second result.** The choice of checked function matters, even when we keep the operands, challenge distribution, gate budget and private task unchanged.
 
 | What changes? | What Lean proves in the NAND model |
 | --- | --- |
+| [Which intermediate bit to check](#which-second-answers-fit) | Two shortest completions of the same function both give zero loss. One supplies the private answer immediately. The other requires almost 50% extra work for appreciable joint success. |
 | [Implication versus AND](#same-inputs-and-budget-different-functions) | With $2m$ gates, one implementation of the implications passes and identifies a hidden zero in an $m$-bit input via a pair of output bits per position with probability $1/4$. For AND, **every** fixed circuit has joint probability at most $243/m$. |
 | [Which inputs the verifier supplies](#same-circuit-different-input-distributions) | For the same chains, tests on inputs differing in one pivotal bit force over 99% of the gates. Uniform inputs allow a circuit using less than a third of the budget to answer every chain and compute the private parities. |
 | [Adding work on exactly the same matrix operands](#when-both-tasks-use-exactly-the-same-input) | For a masked binary product, 15% extra gates give joint probability at most $2^{-63}$ of passing and obtaining every unmasked scalar NAND. With 20% extra, a circuit does both perfectly. |
