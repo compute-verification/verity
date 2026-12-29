@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.SessionCheck
 open _root_.Flock
 open _root_.Flock.Transcript
-open OpenCheck (sch saltOf)
+open OpenCheck (sch saltOf value)
 open Check (coins)
 
 def st : Setup where
@@ -33,8 +33,6 @@ def spec : SessionSpec :=
   { (default : SessionSpec) with tables := #["check"], domain := fun t r => s!"{t}/rep{r}", mPts := 3 }
 
 def salt (_ r l q : Nat) : ByteArray := saltOf (r + 3 * l) q
-
-def value (a b i : Nat) : F128 := ⟨(a * i + b).toUInt64,(i * i + a).toUInt64⟩
 
 def tape : TapeZk :=
   { (default : TapeZk) with

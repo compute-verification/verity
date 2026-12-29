@@ -45,10 +45,12 @@ def dom : ByteArray := "flock/check/rep0".toUTF8
 
 def lay : _root_.Flock.Zk.PadLayout := .new st.m kLog 0
 
-/-- Pads, with `h_ab = h_a·h_b` as the masked product reads. -/
-def pads : Array F128 :=
+/-- Pads of a layout, with `h_ab = h_a·h_b` as the masked product reads. -/
+def padsOf (lay : _root_.Flock.Zk.PadLayout) : Array F128 :=
   let h := (Array.range lay.len).map fun i => (⟨0x51afd7ed558ccd * (i.toUInt64 + 1),0x4cf5ad432745937f + i.toUInt64⟩ : F128)
   h.set! lay.hab (h[lay.fa]! * h[lay.fb]!)
+
+def pads : Array F128 := padsOf lay
 
 def root : ByteArray := ByteArray.mk #[9,9]
 
