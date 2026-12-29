@@ -36,7 +36,7 @@ accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Samplin
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
 examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
-  security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints,Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks,Honest,Correspondence,Support,OneBlock,PairTask,XorBlocks,ParityCircuit,Populated,Tiles,Salted,DotDensity,Five,FiveExample,DotCircuit,OuterExample,Positive,EdgeProducts,RobustProducts,Negative,SampledProducts,EdgeExample,SameInputs,SampledExample,SaltedExample,DynamicHash,PopulatedCases})
+  security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints,Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks,Honest,Correspondence,Support,OneBlock,PairTask,ConditionalPairs,XorBlocks,ParityCircuit,Populated,Tiles,Salted,DotDensity,Five,FiveExample,DotCircuit,OuterExample,Positive,EdgeProducts,RobustProducts,Negative,SampledProducts,EdgeExample,SameInputs,SharedGates,SampledExample,SaltedExample,DynamicHash,PopulatedCases})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)

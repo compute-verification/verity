@@ -47,7 +47,10 @@ linking it to the prover to establish a property of the actual computation.
   a task using the number of output patterns each block must distinguish.
 
 Security corollaries apply task hardness after the transfer.
-`Correspondence.joint` handles a fixed circuit. `Dataflow.by_unrolling`
+`Correspondence.joint` uses simplicity of the actual readout.
+`Correspondence.conditional` applies a task bound given the checked
+values. `InformationalSimplicity.conditional` derives such a bound
+from a communication budget. `Dataflow.by_unrolling`
 applies the argument per wiring. `joint_from_survivors` covers varying
 sets of correct positions. All conclude `Verity.Task.Joint`.
 -/

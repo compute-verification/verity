@@ -105,6 +105,56 @@ theorem Correspondence.joint {accept : W → H → Prop} {view : W → H → Z}
     (fun z => on_matches hard (simple z (corr.matched z)))
 
 
+/-- A gate lower bound on a function is a task bound for returning it.
+    X can include auxiliary values, in particular the checked values. -/
+theorem ComputationalHardness.task_bound {I : Type} {X : W → I → Bool} {L B : Nat}
+    (hard : ComputationalHardness ws X T L δ den) (small : B < L) :
+    Task.Hard ws (fun y => X ⟶[BitOp.eval,fun _ => True,B] y)
+      (fun w y => y = T w) δ den := by
+  rintro y ⟨D,g,f,p,ok⟩
+  exact hard _ _ ⟨D,g,f,p,fun w good => (ok w trivial).trans good⟩ small
+
+/-- A communication bound implies a conditional gate bound whenever
+    the supplied values can be reproduced at the indicated prices.
+    This argument also works for auxiliary values other than T. -/
+theorem InformationalSimplicity.conditional {B g K : Nat}
+    (simple : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) T)
+    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc) (work : g+B ≤ b.cTot) (bits : K+2*B ≤ b.kTot)
+    (hard : Task.Hard xs (Within data · b) Q δ den) :
+    Task.Hard ws (fun y => T ⟶[BitOp.eval,fun _ => True,B] y)
+      (fun w => Q (task w)) δ den := by
+  intro y run
+  have low := simple.recover (b := b) (fun _ _ => trivial) run hc hk work bits
+  simpa only [true_and] using low.bound hard
+
+/-- After transferring a bound on the residual circuit, a task bound
+    given the checked values suffices. No communication bound is needed. -/
+theorem Correspondence.conditional {I : Type} {X : W → I → Bool} {B : Nat}
+    {accept : W → H → Prop} {view : W → H → Z} {Q : W → (Y → Bool) → Prop}
+    {E : Z → W → Prop} {tr : Z → W → C.Trace}
+    (corr : Correspondence (C := C) ws hs accept view E tr T err scale)
+    (read : Z → Y → C.Gate)
+    (hard : Task.Hard ws (fun y => Complexity.joint X T ⟶[BitOp.eval,fun _ => True,B] y)
+      Q δ den)
+    (residual : ∀ z, Matches (E z) (tr z) T (fun _ => True) (fun _ => True) →
+      α * ws.length < den * hits ws (E z) →
+      Complexity.joint X T ⟶[BitOp.eval,E z,B] tr z) :
+    Task.Joint (pairs ws hs) Prod.fst (fun p => accept p.1 p.2)
+      (fun p => tr (view p.1 p.2) p.1 ∘ read (view p.1 p.2))
+      Q (max α δ * scale + err*den) (den*scale) := by
+  apply lift_bound (win := fun z w => Q w (tr z w ∘ read z)) corr.independent corr.error
+  intro z
+  by_cases large : α * ws.length < den * hits ws (E z)
+  · obtain ⟨D,c,f,p,ok⟩ := residual z (corr.matched z) large
+    have bound := hard (fun w => trace D f (Complexity.joint X T) w ∘ (p ∘ read z))
+      ⟨D,c,f,p ∘ read z,fun _ _ => rfl⟩
+    refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono _ ?_))
+      (Nat.le_trans bound (Nat.mul_le_mul_right _ (Nat.le_max_right _ _)))
+    rintro w ⟨hw,win⟩
+    exact (congrArg (fun t => Q w (t ∘ read z)) (ok w hw)).mpr win
+  exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws (fun _ h => h.1)))
+    (Nat.le_trans (Nat.le_of_not_gt large) (Nat.mul_le_mul_right _ (Nat.le_max_left _ _)))
+
 /-- If sufficiently frequent agreement makes the entire readout simple,
     one of the two marginal probabilities must be small. E is fixed
     before the final draw. The readout can depend on that draw. -/

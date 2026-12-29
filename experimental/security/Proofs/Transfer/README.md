@@ -34,8 +34,11 @@ flowchart TD
   M --> L["Split joint computation"]
   G --> L
   U["Limited reuse"] --> L
-  B --> P["Recover actual trace on agreement"]
-  L --> P
+  B --> C1["Recover actual trace given checked values"]
+  L --> C1
+  C1 --> P["Recover actual trace on agreement"]
+  C1 --> J2["Bound joint success directly"]
+  C2["Private task hard given checked values"] --> J2
   T --> P
   P --> Y["Recover private answer on agreement"]
   M --> F["Restrict actual wiring"]
@@ -50,6 +53,8 @@ flowchart TD
   N["Number of distinct inputs needed"] --> Q["Private task bound at the resulting budget"]
   I2["Number of output tuples per block"] --> Q
   Q --> J
+  Q --> C2
+  T --> C2
 ```
 
 For the bottom arrow also bound acceptance outside the agreement event. The [sampling argument](#when-the-incorrect-positions-change) uses the all-inputs conclusion directly.
@@ -145,3 +150,12 @@ Take $t$ groups of six independent uniform bits. Within each group, match three 
 At $t=65536$ and $s=60000$, the prover has 846,432 gates. Reproduction uses at most 535,712 incoming bits. Private success above the threshold requires at least 538,002, even though there are only 393,216 input bits. With [one ideal 128-bit vector query](../Examples/Transfer/Correspondence.lean), joint success is at most $2^{-64}+2^{-128}$.
 
 Here the workload itself supplies the input variation. No salt is needed under that hypothesis. The prover must use the same wiring across those inputs for each fixed query answer. The local limit of two bits matters. A block receiving all six bits can compute all nine private outputs.
+
+## What if we supply all the checked values?
+
+The six-bit example starts by recovering actual wires from $(X,T)$ with a residual budget $B$. At this point we can [bound joint success directly](Bound.lean). It suffices that no circuit with $B$ gates can often solve the private task given $(X,T)$.
+
+- **Reusable argument.** If $(X,T)$ is reproducible everywhere at cost $(g,K)$, a task bound at $(g+B,K+2B)$ implies the required conditional hardness. This is `InformationalSimplicity.conditional`. The same task bound works for many different choices of $T$.
+- **Specific argument.** In the six-bit groups, every supplied wire depends on at most a single matched pair. [Every other pair](../Examples/Transfer/ConditionalPairs.lean) has an endpoint missing from that wire. Varying this endpoint can change the requested product while leaving the supplied wire unchanged. For success above $2^{-64}$, all but at most 8,436 of these $6t$ additional products need distinct new gates.
+
+[Lean checks the same experiment both ways](../Examples/Transfer/SharedGates.lean). With room for the declared work, the direct proof gives joint success at most $2^{-64}+2^{-128}$ whenever $G+11248+8436<18t$. A circuit with $18t$ gates computes both vectors exactly. Summing their separate costs would give $21t$ because it would count the $3t$ shared NANDs twice. These counts exclude the ideal query. The upper bound constructs the two vectors alone.

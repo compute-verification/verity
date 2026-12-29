@@ -163,25 +163,12 @@ theorem sources {d num den : Nat}
   obtain ⟨l,uniq,_,count,good⟩ := Parents.remove_incident ids nd s incident one
   have stays (i) (h : i ∈ l) : left i ∉ s ∧ right i ∉ s :=
     ⟨fun m => good i h _ m (covers i _ (.inl rfl)),fun m => good i h _ m (covers i _ (.inr rfl))⟩
-  let js := pairs l (List.finRange 4)
-  have ok (w) (hw : F w) (i) :
-      values left right w i = trace C feed id w (pin i) :=
-    (congrFun (match' _ (sub _ hw)) i).symm
-  have distinct : (js.map pin).Nodup := List.pairwise_map.mpr
-    ((pairs_unique uniq (List.nodup_finRange 4)).imp_of_mem (fun hi hj ne eq =>
-      ne (different left right apart disjoint rich l stays _ _ (pairs_mem.mp hi).1
-        (pairs_mem.mp hj).1 (fun w hw => by rw [ok w hw,ok w hw,eq]))))
-  have paid : js.map pin ⊆ used C pin := by
-    intro p hp
-    obtain ⟨i,mem,rfl⟩ := List.mem_map.mp hp
-    refine List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨List.mem_finRange _,?_⟩,
-      decide_eq_true ⟨i,rfl⟩⟩
-    apply Bool.eq_true_of_ne_false
-    intro raw
-    exact fresh left right apart rich l stays fixed i (pairs_mem.mp mem).1 (feed (pin i))
-      (fun w hw => (ok w hw i).trans (C.evaluate_input _ _ _ raw))
-  have all := distinct.length_le_of_subset paid
-  rw [List.length_map,pairs_length,List.length_finRange] at all
+  have all := count_sources (C := C) (feed := feed) (X := id) match' sub
+    (pairs l (List.finRange 4)) (pairs_unique uniq (List.nodup_finRange 4))
+    (fun i hi j hj => different left right apart disjoint rich l stays i j
+      (pairs_mem.mp hi).1 (pairs_mem.mp hj).1)
+    (fun i hi => fresh left right apart rich l stays fixed i (pairs_mem.mp hi).1)
+  rw [pairs_length,List.length_finRange] at all
   omega
 
 end XorBlocks
