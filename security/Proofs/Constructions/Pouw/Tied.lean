@@ -6,7 +6,7 @@ public import Proofs.Constructions.Pouw.Extract
 # PoUW, the window record's tie makes each fixed operand one
 
 `plan` with a window record W at version 2 holds every pass's fixed operands to W's one entry for each (`tieWeights`):
-its root and its `n`. So `OneOperand` holds of the plan's passes (`oneOperand_of_tie`). A W that states no version ties the
+its root and its `n`. A W that states no version ties the
 calls alone, and nothing here holds of its fixed operands.
 -/
 
@@ -16,82 +16,7 @@ namespace Verity.Constructions.Pouw
 
 open Lean PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus
 
-/-! ## One shape a fixed operand, within a pass -/
-
-theorem workloadReason_none {us : List Matmul} (h : workloadReason us = none) :
-    ∀ u ∈ us, ∀ v ∈ us, u.weight = v.weight → u.n = v.n := by
-  unfold workloadReason at h
-  dsimp only [bind, Id.run] at h
-  split at h
-  · cases h
-  generalize hres : forIn (m := Id) us _ _ = res at h
-  rcases forIn_through (fun L (dims : List (ℕ × ℕ × ℕ)) => ∀ x ∈ L, dims.lookup x.weight = some (x.n, x.k)) _ (by
-      intro L u dims hL
-      dsimp only
-      split
-      · rename_i d hd
-        split
-        · exact .inr ⟨_, _, rfl⟩
-        · rename_i hne
-          refine .inl ⟨_, rfl, fun x hx => ?_⟩
-          rcases List.mem_append.1 hx with hx | hx
-          · exact hL x hx
-          · obtain rfl := List.mem_singleton.1 hx
-            rw [hd, eq_of_not_bne hne]
-      · rename_i hd
-        refine .inl ⟨_, rfl, fun x hx => ?_⟩
-        rw [List.lookup_cons]
-        rcases List.mem_append.1 hx with hx | hx
-        · have h := hL x hx
-          split
-          · rename_i he
-            rw [beq_iff_eq.1 he, hd] at h
-            cases h
-          · exact h
-        · obtain rfl := List.mem_singleton.1 hx
-          simp) us [] [] res hres (by simp) with ⟨v, hv⟩ | ⟨-, dims, hall⟩
-  · rw [hv] at h; cases h
-  intro u hu v hv he
-  have h1 := hall u (by simpa using hu)
-  rw [he, hall v (by simpa using hv)] at h1
-  exact (congrArg Prod.fst (Option.some.inj h1)).symm
-
 /-! ## `tieWeights` -/
-
-theorem digit_inj : ∀ a < 16, ∀ b < 16, Nat.digitChar a = Nat.digitChar b → a = b := by
-  intro a _ b hb h
-  interval_cases b <;> simpa only [
-    Nat.digitChar_eq_zero.2 rfl, Nat.digitChar_eq_one.2 rfl, Nat.digitChar_eq_two.2 rfl, Nat.digitChar_eq_three.2
-    rfl, Nat.digitChar_eq_four.2 rfl, Nat.digitChar_eq_five.2 rfl, Nat.digitChar_eq_six.2 rfl,
-    Nat.digitChar_eq_seven.2 rfl, Nat.digitChar_eq_eight.2 rfl, Nat.digitChar_eq_nine.2 rfl, Nat.digitChar_eq_a.2
-    rfl, Nat.digitChar_eq_b.2 rfl, Nat.digitChar_eq_c.2 rfl, Nat.digitChar_eq_d.2 rfl, Nat.digitChar_eq_e.2 rfl,
-    Nat.digitChar_eq_f.2 rfl, Nat.digitChar_eq_zero, Nat.digitChar_eq_one, Nat.digitChar_eq_two,
-    Nat.digitChar_eq_three, Nat.digitChar_eq_four, Nat.digitChar_eq_five, Nat.digitChar_eq_six,
-    Nat.digitChar_eq_seven, Nat.digitChar_eq_eight, Nat.digitChar_eq_nine, Nat.digitChar_eq_a, Nat.digitChar_eq_b,
-    Nat.digitChar_eq_c, Nat.digitChar_eq_d, Nat.digitChar_eq_e, Nat.digitChar_eq_f] using h
-
-theorem hex_inj {a b : ByteArray} (h : hex a = hex b) : a = b := by
-  have key : ∀ l l' : List UInt8,
-      (l.flatMap fun x => [Nat.digitChar (x.toNat / 16), Nat.digitChar (x.toNat % 16)]) =
-        (l'.flatMap fun x => [Nat.digitChar (x.toNat / 16), Nat.digitChar (x.toNat % 16)]) → l = l' := by
-    intro l
-    induction l with
-    | nil => intro l' h; cases l' <;> simp_all
-    | cons x l ih =>
-      intro l' h
-      cases l' with
-      | nil => simp at h
-      | cons y l' =>
-        simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.cons.injEq] at h
-        obtain ⟨h1, h2, h3⟩ := h
-        have hx := x.toNat_lt
-        have hy := y.toNat_lt
-        have e1 := digit_inj _ (by omega) _ (by omega) h1
-        have e2 := digit_inj _ (by omega) _ (by omega) h2
-        rw [ih l' h3, UInt8.toNat_inj.1 (show x.toNat = y.toNat by omega)]
-  have h := key _ _ (String.ofList_injective h)
-  rw [_root_.Pouw.PearlPlus.Bridge.NoiseProofs.toList_eq, _root_.Pouw.PearlPlus.Bridge.NoiseProofs.toList_eq] at h
-  exact ByteArray.ext (Array.toList_inj.1 h)
 
 instance : LawfulBEq Want where
   rfl {a} := by cases a with
@@ -187,79 +112,9 @@ theorem tieWeights_holds {ps : List (ℕ × Pass)} {out : List (String × TieEnt
 
 /-! ## The tie of a plan -/
 
-theorem tieOf_weights {w : Json} {passes : List (Json × Pass)} {rounds : Option (List ℕ)} {dropped : List ℕ}
-    (hv : wVersion w = .ok W_VERSION) :
-    Ret (fun _ => ∃ want, tieEntries passes rounds true = .ok want) (tieOf w passes rounds dropped) := by
-  unfold tieOf
-  rw [hv]
-  split
-  case h_2 => exact .error
-  split
-  case isFalse => exact .error
-  refine .bind fun regs _ => .bind fun v hv' => ?_
-  cases hv'
-  refine .bind fun got _ => ?_
-  dsimp (config := { zeta := false }) only
-  extract_lets got' jp
-  intro a ha
-  rw [ite_eq_right (by decide)] at ha
-  obtain ⟨want, h, -⟩ := bind_ok ha
-  exact ⟨want, h⟩
-
 /-- A plan's passes were tied to the W its input carries. -/
 theorem plan_tied {i : Input} {pl : Plan} {w : Json} (h : plan i = .ok pl) (hw : i.tie = some w) :
     ∃ t, tieAt i.load w (i.manifests.zip pl.passes) i.rounds i.dropped = .ok t :=
   (plan_ok h).2.2.2.2.1 w hw
-
-/-- **A window record at version 2 makes each fixed operand one**: the passes of a plan tied to it hold one root and one `n`
-for each. -/
-theorem oneOperand_of_tie {i : Input} {pl : Plan} {w : Json} (h : plan i = .ok pl) (hw : i.tie = some w)
-    (hv : wVersion w = .ok W_VERSION) : OneOperand pl.passes := by
-  obtain ⟨t, ht⟩ := plan_tied h hw
-  obtain ⟨t', ht, -⟩ := bind_ok ht
-  obtain ⟨want, hwant⟩ := tieOf_weights hv t' ht
-  obtain ⟨calls, hcalls, hwant⟩ := bind_ok hwant
-  obtain ⟨out, hout, -⟩ := bind_ok hwant
-  have hload := (planMeans i pl h).2.1
-  have hlen := (mapM_ok_get hload).1
-  have hsnd : (i.manifests.zip pl.passes).map (·.2) = pl.passes := List.map_snd_zip hlen.le
-  have hgo : ∀ (ss : List ℕ) (ps : List (Json × Pass)) (r : List (String × TieEntry)),
-      tieEntries.go ss ps = .ok r → ss.length = ps.length := by
-    intro ss
-    induction ss with
-    | nil => intro ps r h; cases ps with
-      | nil => rfl
-      | cons => cases h
-    | cons s ss ih => intro ps r h; cases ps with
-      | nil => cases h
-      | cons q ps =>
-        obtain ⟨man, p⟩ := q
-        obtain ⟨_, -, h⟩ := bind_ok h
-        obtain ⟨r', h', -⟩ := bind_ok h
-        exact congrArg (· + 1) (ih ps r' h')
-  rw [hsnd] at hout
-  have hss := (hgo _ _ _ hcalls).trans ((List.length_map _).symm.trans (congrArg List.length hsnd))
-  have key : ∀ p ∈ pl.passes, ∀ r ∈ p.records, ∃ x, out.lookup s!"pearl-b/{r.matmul.weight}" = some x ∧
-      Wants p r.matmul.weight r.matmul x := fun p hp r hr => by
-    obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hp
-    have hm := List.mem_of_getElem? (List.getElem?_zip_eq_some (z := (_, pl.passes[a])).2
-      ⟨List.getElem?_eq_getElem (hss ▸ ha), List.getElem?_eq_getElem ha⟩)
-    have hmem := List.mem_map_of_mem (f := (·.matmul)) hr
-    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (·.weight == r.matmul.weight))).2
-      ⟨_, hmem, beq_self_eq_true _⟩)
-    obtain ⟨x, hx, h1, h2⟩ := tieWeights_holds hout _ hm r hr u hu
-    obtain ⟨man, -, hman⟩ := mapM_ok_mem hload _ hp
-    refine ⟨x, hx, h1, ?_⟩
-    rw [h2, workloadReason_none (load_shaped _ man _ hman).2 u (List.mem_of_find?_eq_some hu) _ hmem
-      (by simpa using List.find?_some hu)]
-  intro p hp p' hp' r hr r' hr' he
-  obtain ⟨x, hx, h1, h2⟩ := key p hp r hr
-  obtain ⟨x', hx', h1', h2'⟩ := key p' hp' r' hr'
-  rw [← he] at hx' h1'
-  cases hx.symm.trans hx'
-  rw [h1] at h1'
-  rw [h2] at h2'
-  simp only [Option.some.injEq, Want.str.injEq, Want.nat.injEq] at h1' h2'
-  exact ⟨h2', hex_inj h1'⟩
 
 end Verity.Constructions.Pouw
