@@ -324,18 +324,17 @@ theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {
     (decoded : ∀ σ ∈ dev.opens, credit σ = true → Waited P es t n σ)
     (young : ∀ σ ∈ dev.opens, credit σ = false → inuse σ = true) :
     Whole (fun σ => credit σ || decide (σ ∈ dev.opens))
-      ((tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M) ∧
-    ∀ M ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
-      ∀ M' ∈ (tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M,
+      (classOf inuse ω) ∧
+    ∀ M ∈ classOf inuse ω,
+      ∀ M' ∈ classOf inuse ω,
         ∀ sent σ, credit σ = true → dev.decodes (es.map (·.2)) M sent σ = dev.decodes (es.map (·.2)) M' sent σ := by
   refine ⟨(whole_fixed (N*n) Q inuse ω).mono fun σ h => ?_,fun M mem M' mem' => ?_⟩
   · cases hc : credit σ
     · simp only [hc,Bool.false_or,decide_eq_true_eq] at h; exact young σ h hc
     · exact sub σ hc
-  have old : ∀ (A : Fin (N*n) → Fin Q), A ∈ (tables (N*n) Q).filter (fun M =>
-      agrees (fun s => if inuse s then none else some (ω s)) M) → ∀ σ, inuse σ = false → A σ = ω σ := fun A m σ no => by
+  have old : ∀ (A : Fin (N*n) → Fin Q), A ∈ classOf inuse ω → ∀ σ, inuse σ = false → A σ = ω σ := fun A m σ no => by
     have := List.all_eq_true.mp (List.mem_filter.mp m).2 σ (List.mem_finRange σ)
-    simp only [no] at this
+    simp only [offLive,no] at this
     exact (beq_iff_eq.mp this).symm
   have differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → Current es t n σ := fun σ ne => used σ (by
     cases h : inuse σ

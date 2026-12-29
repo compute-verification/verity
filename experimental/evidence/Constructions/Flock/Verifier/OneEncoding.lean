@@ -316,9 +316,6 @@ theorem opened_spells (l : Level) (width : Nat) : Spells (openedLayout sh l widt
 theorem cap_spells (i : Nat) (what : String) : Spells (capLayout sh i what).run (Wire.wVec id) :=
   spells_exactly _ _ (digest_spells sh)
 
-theorem pair_spells {a : Item} {x : Layout a} {f : a.type → ByteArray} (n : Nat) (what : String) (h : Spells x.run f) :
-    Spells (exactly n what (x ⋆ x)).run (Wire.wVec fun p => f p.1 ++ f p.2) := spells_exactly n what (spells_both h h)
-
 /-- What a plain file holds before its last byte is the proof's encoding. -/
 theorem proof_spells : Spells (proofLayout sh 0).run (Wire.wProof sh) := by
   have params : Spells paramsLayout.run Wire.wParams :=

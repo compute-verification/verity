@@ -98,8 +98,6 @@ def fittedWith (o : Ops) (p : Plain.Profile) (sample : Json)
 
 def fitted (p : Plain.Profile) (sample : Json) : V Setting := inlined% fittedWith Plain.ops p sample setting
 
-theorem fitted_eq (p : Plain.Profile) (sample : Json) : fitted p sample = fittedWith Plain.ops p sample := rfl
-
 /-- Positions 0 to 4 are the nonce, the coin tree's root and key, the
     commitment root_B, the link points and the link values. The verifier
     refuses a key whose last bit is set, so position 1 draws every bit but
@@ -128,12 +126,6 @@ abbrev Coins (s : Schedule) := (k : Fin s.coinTurns.length) → Bits (s.coinTurn
 def Coins.at {s : Schedule} (c : Coins s) (position : Nat) : Option Rounds.Message :=
   (List.finRange s.coinTurns.length).findSome? fun k =>
     if (s.coinTurns.get k).1 = position then some (List.ofFn (c k)) else none
-
-/-- The verifier's answers in a run with these coins, when the
-    interaction starts at `start`. The prover's requests get none. -/
-def Coins.provide {s : Schedule} (c : Coins s) (start : Nat := 0) {p : Rounds.Party} {α : Type} : Ask p α → Option α
-  | .coins i => if start ≤ i then c.at (i - start) else none
-  | .reply _ => none
 
 def hex (b : ByteArray) : Json := .str (hexOf b)
 def digest (b : ByteArray) : Json := hex (Sha512.hash b)
@@ -196,16 +188,12 @@ def decisionWith (o : Ops) (s : Setting) (messages : List Rounds.Message) : V Un
 /-- Continues as Plain.check does. See `checked`. -/
 def decision (s : Setting) (messages : List Rounds.Message) : V Unit := inlined% decisionWith Plain.ops s messages
 
-theorem decision_eq : decision = decisionWith Plain.ops := rfl
-
 /-- One statement's interaction, then a verdict, as a Core graph. -/
 def graphWith (o : Ops) (s : Setting) (decision : Setting → List Rounds.Message → V Unit := decisionWith o) :
     Rounds.Graph Ask 0 := graphOf s.schedule.turns fun ms => (decision s ms).isOk
 
 /-- Flock for one statement as a Core graph. -/
 def graph (s : Setting) : Rounds.Graph Ask 0 := inlined% graphWith Plain.ops s decision
-
-theorem graph_eq (s : Setting) : graph s = graphWith Plain.ops s := rfl
 
 section Laws
 variable {s : Setting}
