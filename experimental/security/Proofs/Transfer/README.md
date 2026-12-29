@@ -247,6 +247,17 @@ The lower bound spends one extra NAND to negate each of the first $s$ task bits 
 
 There is a modeling lesson here. Complementing one input and the output turns implication into AND. Gate costs, access to the two polarities of a wire and the choice of which value is checked matter in this model. The result alone gives no separation for real hardware.
 
+### What if we check fewer products?
+
+Keep the independent ANDs, private task and cap of $2m$ NANDs. The prover fixes its entire report before sampling. Let $p$ be the probability that a particular position is **omitted**, the same for every position. [The best joint success probability satisfies](../Examples/Transfer/ProductCoverage.lean)
+
+$$\frac34p\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ p+\frac{243}{m}.$$
+
+* [One fixed circuit](../Examples/Transfer/HiddenProduct.lean) computes $a_i=\neg(r_i\land s_i)$, reports $b_i=\neg(a_i\land u_i)$ and privately returns $(a_i,b_i)$. The two bits are complements everywhere except possibly at $x$. With probability $3/4$, $a_x=1$. This solves the task and makes $x$ the only incorrect product. Checking even the entire first layer would leave this strategy unchanged.
+* Conversely, a completely correct report contributes at most $243/m$ by the full check. Otherwise pick one incorrect position before sampling. Acceptance requires omitting it. This upper bound allows the choice of private output wires to depend on the sample.
+
+For $k$ uniform checks, $p=(1-1/m)^k$ with replacement and $p=1-k/m$ without replacement. Even a checker that chooses positions using the challenge and correct answers has joint success at least $3/4-k/m$ against this strategy if fixing those $k$ answers guarantees acceptance. This includes adaptive queries along the honest path. A check of an aggregate over the whole report requires its own analysis.
+
 ## Two computations on the same inputs
 
 Is there still a separation if the private task uses exactly the inputs of the checked computation? [Yes, in a model with two incoming bits per block](../Examples/Transfer/SameInputs.lean).

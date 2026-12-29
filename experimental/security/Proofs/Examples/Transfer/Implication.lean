@@ -99,7 +99,7 @@ theorem succeeds (w : W m) :
 
 /-- The two selected bits give four equiprobable patterns, even after
     taking one fixed task input. -/
-private theorem four (coins : Uniform rs) (x : Fin m) (a b : Bool) :
+theorem four (coins : Uniform rs) (x : Fin m) (a b : Bool) :
     4 * hits rs (fun r => r (x,false) = a ∧ r (x,true) = b) = rs.length := by
   let change (c d : Bool) (r : R m) (p : Fin m × Bool) :=
     if p.1 = x then r p ^^ (if p.2 then d else c) else r p
