@@ -1,5 +1,6 @@
 import constructions.ForcedReads.Join
 import constructions.ForcedReads.Passes
+import constructions.ForcedReads.Sample
 
 /-! One pass, counted (`pass`): any events and a staged device with its writer; the count over encoded
     memories (`Encoding`), the reads' seeds (`Seeds`) and the sample coin. COUNT over executions. -/
@@ -30,15 +31,8 @@ private theorem reorder {S A V : Type} (zs : List S) (fam : List A) (vs : List V
     (p : S → A → V → Nat → Bool) :
     (product fam (product zs (product vs (List.range coins)))).countP (fun w => p w.2.1 w.1 w.2.2.1 w.2.2.2) =
       (product zs (product (product fam vs) (List.range coins))).countP (fun x => p x.1 x.2.1.1 x.2.1.2 x.2.2) := by
-  let F (M : A) (z : S) : List (S × A × V × Nat) := vs.flatMap fun v => (List.range coins).map fun c => (z,M,v,c)
-  have left : product fam (product zs (product vs (List.range coins))) =
-      (fam.flatMap fun M => zs.flatMap (F M)).map fun t => (t.2.1,t.1,t.2.2) := by
-    simp only [F,product,List.map_flatMap,List.map_map,Function.comp_def]
-  have right : product zs (product (product fam vs) (List.range coins)) =
-      (zs.flatMap fun z => fam.flatMap fun M => F M z).map fun t => (t.1,(t.2.1,t.2.2.1),t.2.2.2) := by
-    simp only [F,product,List.map_flatMap,List.map_map,List.flatMap_assoc,List.flatMap_map,Function.comp_def]
-  rw [left,right,List.countP_map,List.countP_map,count_swap]
-  rfl
+  simp only [product,List.countP_flatMap,List.countP_map,Function.comp_def,sum_flatMap,List.map_map]
+  exact sum_swap fam zs fun M z => _
 
 section
 variable {N n R Z Q D k Load space b : Nat}
