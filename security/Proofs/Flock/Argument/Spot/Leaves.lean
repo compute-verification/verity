@@ -46,8 +46,8 @@ design's `Coverage`, `Refined`, `Tables` and `Ported`, `Few` (`reference_few` at
 * `spot_flock_table` (`CoreStages.lean`) discharges `Refined`, `Tables`, `Ported`, `Requests`, `Total` and `Few` at
   Core's stages from Core's checks of a table, and `spot_flock_registered` (`Rate.lean`) holds at a registered
   table of sixteen blocks of two at the rate 31 of 32, with `knows` taken only at the session provers the prover
-  gives. Left: `Reads`, the decoders (`fixed`, `read₁`, `read₂`) and `knows`. The conclusion is not Core's
-  `Extracted.Bounded`: `Statements.extracted` is not identified with `coreExtracted` of a Core `Extracted`.
+  gives. Left: `Reads`, the decoders (`fixed`, `read₁`, `read₂`) and `knows`. `spot_flock_bounded` (`CoreStages.lean`)
+  concludes Core's `Extracted.Bounded` from the same hypotheses.
 * `rate_registered_25` (`Rate.lean`): there, the share of accepted runs at `m = 25` is at most
   `31/32 + knowledge25 κ b + β/runs`, with `twofold` zero, under `finders` (a restriction on the prover's
   computation): the finders built from each session prover find a SHA-512 collision with probability at most `κ`.
