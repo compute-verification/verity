@@ -52,32 +52,21 @@ private theorem consumed {α : Type} (tag tag' : Option (I v Message × Nat)) (w
   · exact (Option.some.inj h).symm
   · contradiction
 
-/-- One challenge consumes the next message of the transcript. -/
-private theorem challenged {i : Nat} (c : I v Message × Nat) (latest : Fin i)
+/-- One challenge, or one reply whatever the prover sent, consumes the next message of the transcript. -/
+private theorem consumes {i k : Nat} (op : Move I p v k) (args : Vector (Fin i) k)
     (rest : Interaction I p v (Fin (i + 1)) Y) (x : Fin i → Message)
     (tag : Option (I v Message × Nat)) (m : Message) (ts : Transcript I v)
     {out : Y → Message} {left : Transcript I v}
-    (run : (replay (.step (.challenge c) #v[latest] rest) x).run ((tag, m) :: ts) = some (out, left)) :
+    (run : (replay (.step op args rest) x).run ((tag, m) :: ts) = some (out, left))
+    (talks : ∀ f, op ≠ .compute f := by intro _ same; cases same) :
     ∃ y, List.ofFn y = List.ofFn x ++ [m] ∧ (replay rest y).run ts = some (out, left) := by
   simp only [step, replay, foldM, foldM_rewire, StateT.run_bind,
     Option.bind_eq_bind, Option.bind_eq_some_iff] at run
   obtain ⟨a, read, run⟩ := run
-  have := consumed (some c) tag c.2 m ts a read
-  subst this
-  exact ⟨snoc x m, ofFn_snoc x m, elim_snoc x id m ▸ run⟩
-
-/-- One reply consumes the next message of the transcript, whatever the prover sent. -/
-private theorem replied {i k : Nat} {α : Type} (width : Nat) (witness : I p α)
-    (f : α → (Fin k → Message) → Option Message) (args : Vector (Fin i) k)
-    (rest : Interaction I p v (Fin (i + 1)) Y) (x : Fin i → Message)
-    (tag : Option (I v Message × Nat)) (m : Message) (ts : Transcript I v)
-    {out : Y → Message} {left : Transcript I v}
-    (run : (replay (.step (.reply width witness f) args rest) x).run ((tag, m) :: ts) = some (out, left)) :
-    ∃ y, List.ofFn y = List.ofFn x ++ [m] ∧ (replay rest y).run ts = some (out, left) := by
-  simp only [step, replay, foldM, foldM_rewire, StateT.run_bind,
-    Option.bind_eq_bind, Option.bind_eq_some_iff] at run
-  obtain ⟨a, read, run⟩ := run
-  have := consumed none tag width m ts a read
+  have : a = (m, ts) := by
+    cases op with
+    | compute f => exact absurd rfl (talks f)
+    | reply width | challenge c => exact consumed _ tag _ m ts a read
   subst this
   exact ⟨snoc x m, ofFn_snoc x m, elim_snoc x id m ▸ run⟩
 
@@ -112,14 +101,14 @@ theorem staged (witness : I p X) (ss : List (Stage I v X)) (i : Nat) (latest : F
     | ⟨c, none⟩, m :: ms, made =>
       obtain ⟨st, inner, rfl⟩ := Option.map_eq_some_iff.mp made
       rw [stages] at run
-      obtain ⟨y, scope, run⟩ := challenged c latest _ x _ m _ run
+      obtain ⟨y, scope, run⟩ := consumes _ _ _ x _ m _ run
       obtain ⟨same, all⟩ := ih (i + 1) (Fin.last i) y ms st inner run
       exact ⟨same, all.trans (by rw [scope, List.append_assoc]; rfl)⟩
     | ⟨c, some r⟩, m :: t :: ms, made =>
       obtain ⟨st, inner, rfl⟩ := Option.map_eq_some_iff.mp made
       rw [stages] at run
-      obtain ⟨y, first, run⟩ := challenged c latest _ x _ m _ run
-      obtain ⟨z, second, run⟩ := replied _ _ _ _ _ _ _ t _ run
+      obtain ⟨y, first, run⟩ := consumes _ _ _ x _ m _ run
+      obtain ⟨z, second, run⟩ := consumes _ _ _ _ _ t _ run
       obtain ⟨same, all⟩ := ih (i + 1 + 1) (Fin.last (i + 1)) z ms st inner run
       exact ⟨same, all.trans (by rw [second, first, List.append_assoc, List.append_assoc]; rfl)⟩
 
