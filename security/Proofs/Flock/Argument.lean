@@ -133,7 +133,9 @@ accepts concrete files.
     `Prop` still to be proved at a deployed table: `registered`, `same`, `fixed`, `read₁`, `read₂`, `reads`.
 (d) `31/32 + knowledge25 κ b + β / runs`: the challenges that miss an incorrect block; Flock's knowledge error at
     `m = 25`; the runs that depart from the reference, `β²` at most the entries times the colliding pairs of runs.
-    Beside the path: `Argued.knowledge_sound` (`Spot/Argued`): Flock at Core's run is knowledge sound over all the
+    Beside the path: `spot_flock_bounded` (`Spot/CoreStages`): Core's `Extracted.Bounded` for SPOT over Flock at Core's two
+    stages, from the hypotheses of `spot_flock_table`, by Core's `two_stage_extracted` (as the library proves it) and
+    `lost_count`; `extracted_core` identifies the two extractors. `Argued.knowledge_sound` (`Spot/Argued`): Flock at Core's run is knowledge sound over all the
     selected statements, one extractor for them all, in the form Core's `two_stage_sound` takes its base argument.
     `table_of_circuit` (`Statement/Tabled`): where the executable reads a table of one statement of a circuit, any other
     statement of it set up at a one-unit sample, with no shared rows, has a table and ports. That a first one exists is
