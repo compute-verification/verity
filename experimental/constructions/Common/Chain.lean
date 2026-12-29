@@ -188,33 +188,33 @@ theorem length_turns (as : List (∀ n, Action I n)) : ∀ h : Log,
   | nil => intro h; rfl
   | cons a as ih => intro h; rw [List.foldl_cons,ih,length_turn,List.length_cons]; omega
 
-/-- A chain's turns only add their replies, one each. -/
-theorem said_turns (as : List (∀ n, Action I n)) : ∀ h : Log,
-    ∃ l, said (as.foldl (turn σ p input d) h) = said h ++ l ∧ l.length = as.length := by
+/-- A chain's turns only add to the log, one reply each. -/
+theorem turns_append (as : List (∀ n, Action I n)) : ∀ h : Log,
+    ∃ t, as.foldl (turn σ p input d) h = h ++ t ∧ (said t).length = as.length := by
   induction as with
-  | nil => intro h; exact ⟨[],by simp,rfl⟩
+  | nil => intro h; exact ⟨[],(List.append_nil h).symm,rfl⟩
   | cons a as ih =>
     intro h
-    obtain ⟨l,eq,len⟩ := ih (turn σ p input d h a)
-    exact ⟨reply σ p input d h a :: l,by rw [List.foldl_cons,eq,said_turn,List.append_assoc]; rfl,by simp [len]⟩
+    obtain ⟨t,eq,len⟩ := ih (turn σ p input d h a)
+    exact ⟨_ :: t,by rw [List.foldl_cons,eq,turn_eq,List.append_assoc]; rfl,congrArg (· + 1) len⟩
 
 theorem length_said_turns (as : List (∀ n, Action I n)) :
     (said (as.foldl (turn σ p input d) [])).length = as.length := by
-  obtain ⟨l,eq,len⟩ := said_turns σ p input d as []
-  rw [eq]; simpa [said] using len
+  obtain ⟨t,eq,len⟩ := turns_append σ p input d as []
+  rw [eq]; exact len
 
 /-- The first m messages of a run are those of its first m turns. -/
 theorem said_take (as : List (∀ n, Action I n)) (m : Nat) :
     (said (as.foldl (turn σ p input d) [])).take m = said ((as.take m).foldl (turn σ p input d) []) := by
   conv => lhs; rw [← List.take_append_drop m as,List.foldl_append]
-  obtain ⟨l,eq,len⟩ := said_turns σ p input d (as.drop m) ((as.take m).foldl (turn σ p input d) [])
+  obtain ⟨t,eq,len⟩ := turns_append σ p input d (as.drop m) ((as.take m).foldl (turn σ p input d) [])
   have first := length_said_turns σ p input d (as.take m)
-  rw [eq]
+  rw [eq,said_append]
   rw [List.length_take] at first
   rw [List.length_drop] at len
   by_cases le : m ≤ as.length
   · rw [List.take_append_of_le_length (by omega),List.take_of_length_le (by omega)]
-  · rw [List.eq_nil_of_length_eq_zero (l := l) (by omega),List.append_nil,List.take_of_length_le (by omega)]
+  · rw [List.eq_nil_of_length_eq_zero (l := said t) (by omega),List.append_nil,List.take_of_length_le (by omega)]
 
 /-- Message t of a run is the reply of turn t to the messages before it. -/
 theorem said_at (as : List (∀ n, Action I n)) {t : Nat} (lt : t < as.length) :

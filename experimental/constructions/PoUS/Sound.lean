@@ -209,16 +209,6 @@ theorem one_memory {α : Type} {S : Scheme α} (E : Encoder S) (salt : α) (M W 
   cases m : M[i]? <;> cases w : W[i]? <;> simp [m,w] at at_ ⊢
   exact (E.encode_decode salt i _ _ at_).symm
 
-/-- A chain's turns only add to the log. -/
-theorem turns_append (σ : Strategy) (p : Party) (input : Nat → Provider I Id) (d : Message)
-    (as : List (∀ n, Action I n)) : ∀ h : Log, ∃ t, as.foldl (turn σ p input d) h = h ++ t := by
-  induction as with
-  | nil => intro h; exact ⟨[],(List.append_nil h).symm⟩
-  | cons a as ih =>
-    intro h
-    obtain ⟨t,eq⟩ := ih (turn σ p input d h a)
-    exact ⟨_ :: t,by rw [List.foldl_cons,eq,turn_eq,List.append_assoc]; rfl⟩
-
 /-- **The salt and the memory are fixed before every address and clock reading.** Over the executions
     of one prover as the attester's inputs vary; no assumption. -/
 theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : Scheme Nat) (σ : Strategy) (d : Message) :
@@ -228,7 +218,7 @@ theorem setup_fixed {Ω : Type} (inputs : Ω → Nat → Provider Ask Id) (S : S
       (delivered "prover" ((σ.play "prover" input (graph S "prover" "attester" "verifier") fun _ => some d).run []).2).take 1 =
         [[d]] := by
     intro input
-    obtain ⟨t,eq⟩ := turns_append σ "prover" input d (admitTurn S "verifier" :: (List.replicate S.probes
+    obtain ⟨t,eq,_⟩ := turns_append σ "prover" input d (admitTurn S "verifier" :: (List.replicate S.probes
       [addressTurn S "attester",proverTurn S "prover",testTurn S "attester"]).flatten ++
         [fun _ => .test "verifier" fun xs => allTimely S (xs.map (dec S.width))])
       (turn σ "prover" input d [] (proverTurn S "prover"))
