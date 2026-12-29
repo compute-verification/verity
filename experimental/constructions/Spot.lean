@@ -71,7 +71,7 @@ any bound when the incorrect blocks are not harmful.
 
 ## (iii) How Verity uses it
 
-Flock is the base argument in `security/Proofs/Flock/Argument/Spot/`: `spot_flock` (any stages, any prover) bounds
+Flock is the base argument in `security/Proofs/Constructions/Flock/Spot/`: `spot_flock` (any stages, any prover) bounds
 `lost` by Flock's knowledge count over every selected block; `spot_flock_registered` is its value at Core's two
 stages and a registered table of sixteen blocks of two; `spot_flock_pair` at `Tree.pair`'s three stages, two leaves
 a run. Core's two-stage statements are values word for word (`Core.lean`, `Calls.lean`).

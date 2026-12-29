@@ -1,0 +1,62 @@
+import Proofs.Constructions.Flock.Prover.Reduce
+import Proofs.Flock.Claims.ZK.CutSession
+import Flock.ZkServer.Finish
+
+/-!
+# The cut prover's reduce phase is the same program
+
+The simulator's cut prover (`FlockComplete.zerocheckCut`, `lincheckCut`) sends given masked values `mk` at their pad
+indices and holds no trace, and so does the ZK server's copy (`Flock.ZkServer.Finish.zerocheckFw`,
+`lincheckFw`). Each is `reduce` at `cutOf lay mk`, a way of sending that ignores the value computed, on any
+trace, but for the true values it does not compute: its `ZcOut` has `vA = vB = vC = 0` and its `LcOut` has `w = 0`.
+Zero knowledge on the programs reads it: the simulator's prover is the honest program at another way of sending.
+-/
+
+set_option autoImplicit false
+
+namespace FlockArgument.Prover
+
+open Flock Transcript
+open Verity.Flock.Argument.Prover
+open Verity.Flock.Argument.Verifier (Reducing)
+
+variable {C : Type} (ch : Channel C)
+
+/-- Send the given masked value at each slot's pad index, whatever was computed. -/
+@[reducible] def cutOf (lay : Zk.PadLayout) (mk : Nat → F128) : Sends where
+  one := fun s _ => mk (s.pad lay)
+  row := fun s _ => (Array.range 64).map fun i => mk ((s i).pad lay)
+
+/-- What the cut prover keeps of the zerocheck's results. -/
+def cutOut (zc : ZcOut) : ZcOut := { zc with vA := 0, vB := 0, vC := 0 }
+
+theorem zerocheckCut_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) :
+    FlockComplete.zerocheckCut ch st.m st.digest cap root lay mk =
+      (fun r => (r.1, cutOut r.2)) <$> zerocheck ch (cutOf lay mk) st (some root) cap tr := by
+  unfold FlockComplete.zerocheckCut
+  reads_as (fun s => (s.2.2,s.2.1))
+
+theorem lincheckCut_eq (st : Reducing) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) (zc : ZcOut) :
+    FlockComplete.lincheckCut ch st.fold st.m lay mk zc =
+      (fun r => (r.1, { r.2 with w := 0 })) <$> Verity.Flock.Argument.Prover.lincheck ch (cutOf lay mk) st tr zc := by
+  unfold FlockComplete.lincheckCut
+  reads_as (fun s => (s.2.2,s.2.1))
+
+/-! The ZK server's own copy (`Flock.ZkServer.Finish`), the same text over its own sends. -/
+
+/-- The server's sends, answered by the channel. -/
+def serverAsks : _root_.Flock.ZkServer.Finish.Asks (StateT C V) := ⟨ch.link, ch.round⟩
+
+theorem serverSampleP_eq : _root_.Flock.ZkServer.Finish.sampleP (serverAsks ch) = sampleP ch := rfl
+
+theorem zerocheckFw_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) :
+    _root_.Flock.ZkServer.Finish.zerocheckFw (serverAsks ch) st.m st.digest cap root lay mk =
+      (fun r => (r.1, cutOut r.2)) <$> zerocheck ch (cutOf lay mk) st (some root) cap tr :=
+  zerocheckCut_eq ch st cap root lay mk tr
+
+theorem lincheckFw_eq (st : Reducing) (lay : Zk.PadLayout) (mk : Nat → F128) (tr : Trace) (zc : ZcOut) :
+    _root_.Flock.ZkServer.Finish.lincheckFw (serverAsks ch) st.fold lay mk zc =
+      (fun r => (r.1, { r.2 with w := 0 })) <$> Verity.Flock.Argument.Prover.lincheck ch (cutOf lay mk) st tr zc :=
+  lincheckCut_eq ch st lay mk tr zc
+
+end FlockArgument.Prover

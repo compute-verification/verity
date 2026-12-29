@@ -136,7 +136,7 @@ def read(deployed):
     places += [("Core", files(ROOT / "evidence" / area)) for area in ("legacy", "Examples", "Proofs")]
     places += [(library, files(HERE / library)) for library in libraries]
     places += [("evidence", files(ROOT / "evidence", ("legacy", "Examples", "Proofs")))]
-    places += [("proofs", files(PROOFS / area)) for area in ("Constructions", "Flock/Argument")]
+    places += [("proofs", files(PROOFS / "Constructions"))]
     if deployed:
         ours = {p for place, paths in places if place == "proofs" for p in paths}
         places += [("deployed", [p for p in files(PROOFS.parent) if p not in ours])]

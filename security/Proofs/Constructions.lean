@@ -22,16 +22,16 @@ which ties that check to the library's, the files `Refines.lean` reads, and chec
 | `ForcedReads.lean` | memory traffic forced by keyed reads | `headline` | none: it has no deployed check |
 | `Spot.lean` | SPOT over any number of stages | `headline` | none: it is a proposal for Core |
 
-Flock's argument has no library. Its files are in `Proofs/Flock/Argument/`:
+Flock's proofs are in `Proofs/Constructions/Flock/`:
 
 | Construction | Implements | Graph | What acceptance establishes, against any prover | Honest accepted run |
 |---|---|---|---|---|
-| Flock, `Proofs/Flock/Argument.lean` | an argument that one circuit is locally correct against commitments to its inputs and outputs | `graphWith Plain.ops`, `Flock/Argument/Run/Graph.lean` | `sound_of_setting_play`, `knowledge_sound_of_setting_play`; `complete_of_fitted_play` | the fixture run, `experimental/evidence/flock/argument.sh`, outside the kernel |
-| masked Flock, `Proofs/Flock/Argument/Masked/Play.lean` | Flock with the verifier's view simulated for an honest verifier | `graphWith Masked.ops` | `sound_of_masked_setting_play`, `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play`; `shvzk_of_masked_fitted_play` | none: the masked schedule starts at 2^25 rows |
-| SPOT over Flock, `Proofs/Flock/Argument/Spot/Leaves.lean` | SPOT over any sequence of stages with Flock as its argument | `Constructions.Spot.spot` with `moves` (`Spot/Interaction.lean`) for every request; Core's `Rounds.spot` at `Constructions.Spot.coreStages` | `spot_flock` (a count over every sequence of challenges, the coins and the extractor's seed, against any prover): one minus the design's coverage, Flock's knowledge count, and collisions returned; `spot_flock_registered`: 31/32 at sixteen blocks of two; `Reads` of Core's request still to be proved | none on Core's graph; `argument.sh` runs the registered session |
+| Flock, `Proofs/Constructions/Flock.lean` | an argument that one circuit is locally correct against commitments to its inputs and outputs | `graphWith Plain.ops`, `Constructions/Flock/Run/Graph.lean` | `sound_of_setting_play`, `knowledge_sound_of_setting_play`; `complete_of_fitted_play` | the fixture run, `experimental/evidence/flock/argument.sh`, outside the kernel |
+| masked Flock, `Proofs/Constructions/Flock/Masked/Play.lean` | Flock with the verifier's view simulated for an honest verifier | `graphWith Masked.ops` | `sound_of_masked_setting_play`, `knowledge_sound_of_masked_setting_play`, `complete_of_masked_fitted_play`; `shvzk_of_masked_fitted_play` | none: the masked schedule starts at 2^25 rows |
+| SPOT over Flock, `Proofs/Constructions/Flock/Spot/Leaves.lean` | SPOT over any sequence of stages with Flock as its argument | `Constructions.Spot.spot` with `moves` (`Spot/Interaction.lean`) for every request; Core's `Rounds.spot` at `Constructions.Spot.coreStages` | `spot_flock` (a count over every sequence of challenges, the coins and the extractor's seed, against any prover): one minus the design's coverage, Flock's knowledge count, and collisions returned; `spot_flock_registered`: 31/32 at sixteen blocks of two; `Reads` of Core's request still to be proved | none on Core's graph; `argument.sh` runs the registered session |
 
 Composition is function application: SPOT takes an argument and a sampling design, and knows nothing of Flock.
-`Constructions.Spot.spot` takes Flock's session as its argument in `Flock/Argument/Spot/`: `spot_flock` bounds the runs Core's
+`Constructions.Spot.spot` takes Flock's session as its argument in `Constructions/Flock/Spot/`: `spot_flock` bounds the runs Core's
 `play` of the composed graph accepts, in extraction form. Core's `Coverage.sound` does not apply as stated: it
 assumes the opening relation binding, which is false of all openings of a hash commitment (`Spot/NotBinding.lean`,
 `not_binding`).
