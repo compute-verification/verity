@@ -107,7 +107,7 @@ theorem go_bare_ok {α : Type} {x : OM C α} {t t' : Transcript} {c c' : C} {a :
 /-- The verifier's run of a pairing, on the rounds the prover recorded. -/
 theorem Mirrors.run {α : Type} {y : TM α} {s t : Transcript} {v : α} (h : Mirrors y s v t) (hs : Synced s) :
     y (view t.rounds s) = .ok (v, view t.rounds t) :=
-  (h hs).2.2 t.rounds (List.prefix_refl _)
+  (h hs).2.2 t.rounds (Reads.refl _)
 
 open Verity.Flock.Argument.Prover (plainSide repetition) in
 /-- **The verifier's repetition reads the honest prover's**, for Flock: wherever the honest repetition returns from a
@@ -296,12 +296,12 @@ theorem masked_repetition_mirror (st : Setup) (sch : _root_.Flock.Schedule) (sal
     refine ⟨view s'.transcript.rounds t₁, ?_⟩
     rw [Verifier.masked_sumchecks, ← hlay]
     have hpre : t₁.rounds.toList <+: s'.transcript.rounds.toList := (m₂ hsy₁).1.trans (m₃ hsy₂).1
-    have e := ((m₁.map (f := Verifier.Reduced.replayed st.m st.kLog)) hsy).2.2 s'.transcript.rounds hpre
+    have e := ((m₁.map (f := Verifier.Reduced.replayed st.m st.kLog)) hsy).2.2 s'.transcript.rounds ((Reads.refl _).of_prefix hpre)
     rw [hs] at e
     exact e
   have mc := hclose hred
   have hsy₃ := (m₃ hsy₂).2.1
-  obtain ⟨rec, hset⟩ := hfin _ _ ((hto hsy).2.2 t.rounds (mc hsy₃).1)
+  obtain ⟨rec, hset⟩ := hfin _ _ ((hto hsy).2.2 t.rounds ((Reads.refl _).of_prefix (mc hsy₃).1))
   have hre : rec = rec₀ := (settle_record hset).trans (hrec hsy₂).symm
   subst hre
   exact m₁'.bind (m₂.bind ((hacc rec hset).bind mc))
