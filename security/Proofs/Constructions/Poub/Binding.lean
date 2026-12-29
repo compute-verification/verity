@@ -6,7 +6,7 @@ import Proofs.Poub.RemoteHeld.Binding
 /-!
 # PoUB: the receipts' binding term, bounded, for any prover on the graph
 
-A receipt accepted at two values of the closing coins has one verifier, root and rank (`shown_fixed`): the graph delivers the
+A receipt accepted at two values of the closing coins has one verifier, root and rank (`splitShown_graph`): the graph delivers the
 coins after every root, so the deployed session's order is not covered. `binding_graph`: so the binding term is at most
 `Σ_t √(U_t·1,024)·q_t/2^256.5`, on `cr/sha-512` at each window's fork finder. `sampling_graph_point`: with it, the bound on
 receipts whose row does not carry the store's block; `RefinesCount.lean` and `RefinesPooled.lean` count the unanswered ones,

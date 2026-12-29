@@ -18,10 +18,6 @@ namespace Verity.Constructions.Poub
 open _root_.Poub _root_.Poub.Session Properties.Poub
 open Flock (V)
 
-/-- A step that succeeds is its first part's result, passed on. -/
-theorem bind_ok {α β : Type} {x : V α} {f : α → V β} {b : β} : x >>= f = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
-  cases x <;> simp [bind, Except.bind]
-
 /-! ## The windows as an array -/
 
 theorem get!_modify (ws : Array Win) (u t : Nat) (f : Win → Win) :
