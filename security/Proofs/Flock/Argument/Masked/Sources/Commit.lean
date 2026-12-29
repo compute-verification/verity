@@ -97,28 +97,6 @@ theorem viewExe_leaves (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
     (readZ z cell).1 (readZ z cell).2.1 (readZ z cell).2.2
   exact ⟨congrArg (·.leaves0) h, congrArg (·.leavesP) h⟩
 
-theorem leafAtC_eq {z : ZkHidden.ZkTab t} {cz : CoinsZK (tabZk z.table t).Rest}
-    (cut : ((tabZk z.table t).T cz).tab.Cut) :
-    leafAtC z.table t cz cut = Claims.ZKMal.Masked.leafAtOf (tabZk z.table t) cz cut := by
-  funext q
-  unfold leafAtC Claims.ZKMal.Masked.leafAtOf
-  split
-  · next hq =>
-    generalize ((tabZk z.table t).T cz).s0.symm ⟨q, hq⟩ = y
-    cases y <;> rfl
-  · rfl
-
-theorem padLeafC_eq {z : ZkHidden.ZkTab t} {cz : CoinsZK (tabZk z.table t).Rest}
-    (cut : ((tabZk z.table t).T cz).tab.Cut) :
-    padLeafC z.table t cz cut = Claims.ZKMal.Masked.leafAtPOf (tabZk z.table t) cz cut := by
-  funext r q
-  unfold padLeafC Claims.ZKMal.Masked.leafAtPOf
-  split
-  · next hq =>
-    generalize (((tabZk z.table t).T cz).sP r).symm ⟨q, hq⟩ = y
-    cases y <;> rfl
-  · rfl
-
 /-- The model's level-0 leaf at tree position `q` is the executable's leaf of the model's column there, under the cell's
 salt there. -/
 theorem leafAtC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims.Flock.Wit)
@@ -133,8 +111,8 @@ theorem leafAtC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claims
         fun u => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inl (T.s0 (.inr u)))
           ((readZ z cell).2.1 (.inl (T.s0 (.inr u))))) :=
     (cutZk_leaves z c w cell).1.trans (viewExe_leaves z c w cell).1
-  exact (congrFun (leafAtC_eq _) q).trans <| Claims.ZKMal.Masked.leafAtOf_eq _ (czZk s t z.table c) (cutZk s t z c w cell)
-    (f := fun p => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inl p) ((readZ z cell).2.1 (.inl p)))
+  exact Claims.ZKMal.Masked.treeAt_eq T.s0
+    (F := fun p => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inl p) ((readZ z cell).2.1 (.inl p)))
     (fun a => congrFun (congrArg Prod.fst hL) a) (fun u => congrFun (congrArg Prod.snd hL) u) hq
 
 /-- The model's level-0 column at tree position `q`, as a row, is the honest prover's row. -/
@@ -172,9 +150,8 @@ theorem padLeafC_cutZk (z : ZkHidden.ZkTab t) (c : Message × Live s) (w : Claim
         ((readZ z cell).2.1 (.inr (.inl (r, ⟨q, hq⟩)))) := by
   set T := (tabZk z.table t).T (czZk s t z.table c)
   have hL := congrFun ((cutZk_leaves z c w cell).2.trans (viewExe_leaves z c w cell).2) r
-  refine (congrFun (congrFun (padLeafC_eq _) r) q).trans <|
-    Claims.ZKMal.Masked.leafAtPOf_eq _ (czZk s t z.table c) (cutZk s t z c w cell) r
-      (f := fun p => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, p)))
+  refine Claims.ZKMal.Masked.treeAt_eq (T.sP r)
+      (F := fun p => T.exeLeaf (witZk z.table t w) (readZ z cell).1 (.inr (.inl (r, p)))
         ((readZ z cell).2.1 (.inr (.inl (r, p))))) (fun a => ?_) (fun u => ?_) hq
   · exact (congrFun (congrArg Prod.fst hL) a).trans (by simp only [ZkView.Coined.preWith, T])
   · exact (congrFun (congrArg Prod.snd hL) u).trans (by simp only [ZkView.Coined.preWith, T])

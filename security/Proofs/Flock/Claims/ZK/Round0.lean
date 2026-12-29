@@ -488,25 +488,23 @@ theorem tabC_z (P : Composed.LigProver) (x : Msg) (j : Fin (jOf x)) :
       (lv0 x j).lanes + (lv0 x j).cols + 7 = (tabC P x j).S.m :=
   tabC_z_any P (zkTab x j)
 
-/-- **Level 0's leaf at tree position `q`** of one table's cut at the coins `cz`: the cut's opened or hidden leaf the
-coins' tree places at `q` (`Coined.s0`), and the empty string past the tree. -/
-noncomputable def leafAtOf (C : Composed.CoinedSetup) (cz : Composed.CoinsZK C.Rest) (cut : (C.T cz).tab.Cut) (q : ℕ) :
-    ByteArray :=
-  if hq : q < C.z.nS + C.z.nU then
-    match (C.T cz).s0.symm ⟨q, hq⟩ with
-    | .inl a => cut.leaves0.1 a
-    | .inr u => cut.leaves0.2 u
-  else ByteArray.empty
+/-- **The value at tree position `q`** of a tree with its opened and hidden leaves placed by `e`: `f` at an opened leaf,
+`g` at a hidden one, `d` past the tree. -/
+def treeAt {n m : ℕ} (e : Fin n ⊕ Fin m ≃ Fin (n + m)) {α : Type} (d : α) (f : Fin n → α) (g : Fin m → α) (q : ℕ) :
+    α :=
+  if hq : q < n + m then
+    match e.symm ⟨q, hq⟩ with
+    | .inl a => f a
+    | .inr u => g u
+  else d
 
-/-- **Where a cut's level-0 leaves are `f` at their tree positions, its leaf at `q` is `f q`**, whatever the coins'
-tree. -/
-theorem leafAtOf_eq (C : Composed.CoinedSetup) (cz : Composed.CoinsZK C.Rest) (cut : (C.T cz).tab.Cut)
-    {f : Fin (C.z.nS + C.z.nU) → ByteArray} (h1 : ∀ a, cut.leaves0.1 a = f ((C.T cz).s0 (.inl a)))
-    (h2 : ∀ u, cut.leaves0.2 u = f ((C.T cz).s0 (.inr u))) {q : ℕ} (hq : q < C.z.nS + C.z.nU) :
-    leafAtOf C cz cut q = f ⟨q, hq⟩ := by
-  unfold leafAtOf
-  rw [dite_eq_left_of_eq_true (eq_true hq)]
-  rcases h : (C.T cz).s0.symm ⟨q, hq⟩ with a | u
+/-- **A tree whose opened and hidden leaves are `F` at their positions is `F q` at position `q`**, whatever `e`. -/
+theorem treeAt_eq {n m : ℕ} (e : Fin n ⊕ Fin m ≃ Fin (n + m)) {α : Type} {d : α} {f : Fin n → α} {g : Fin m → α}
+    {F : Fin (n + m) → α} (h1 : ∀ a, f a = F (e (.inl a))) (h2 : ∀ u, g u = F (e (.inr u))) {q : ℕ} (hq : q < n + m) :
+    treeAt e d f g q = F ⟨q, hq⟩ := by
+  unfold treeAt
+  rw [dite_eq_left hq]
+  rcases h : e.symm ⟨q, hq⟩ with a | u
   · exact (h1 a).trans (by rw [← h, Equiv.apply_symm_apply])
   · exact (h2 u).trans (by rw [← h, Equiv.apply_symm_apply])
 
@@ -522,9 +520,10 @@ noncomputable def leafAt (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Compose
 
 theorem leafAt_eq (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
     (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) :
-    leafAt P x cz cut j = leafAtOf (tabC P x j) (cz j) (cut j) := by
+    leafAt P x cz cut j =
+      treeAt ((tabC P x j).T (cz j)).s0 ByteArray.empty (cut j).leaves0.1 (cut j).leaves0.2 := by
   funext q
-  unfold leafAt leafAtOf
+  unfold leafAt treeAt
   split
   · next hq =>
     generalize ((tabC P x j).T (cz j)).s0.symm ⟨q, hq⟩ = y
@@ -548,7 +547,8 @@ theorem leafAt_cutAt (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.Co
     (lv : ZkView.Leaves (fun j => (tabC P x j).z) → ByteArray) (j : Fin (jOf x)) {q : ℕ}
     (hq : q < (tabC P x j).z.nS + (tabC P x j).z.nU) :
     leafAt P x cz (cutAt (tabC P x) cz wt ω lv) j q = lv ⟨j, .inl ⟨q, hq⟩⟩ :=
-  (congrFun (leafAt_eq P x cz _ j) q).trans <| leafAtOf_eq (tabC P x j) (cz j) (cutAt (tabC P x) cz wt ω lv j) (f := fun p => lv ⟨j, .inl p⟩) (fun _ => rfl)
+  (congrFun (leafAt_eq P x cz _ j) q).trans <|
+    treeAt_eq ((tabC P x j).T (cz j)).s0 (F := fun p => lv ⟨j, .inl p⟩) (fun _ => rfl)
     (fun _ => rfl) hq
 
 /-- **A level-0 leaf's digest is the same at every coin vector** (`col0At_tabC`). -/

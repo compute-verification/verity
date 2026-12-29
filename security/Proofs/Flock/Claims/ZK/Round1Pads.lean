@@ -240,28 +240,6 @@ theorem colPAt_tabC (P : Composed.LigProver) (x : Msg) (j : Fin (jOf x)) (c : Co
         (Composed.padLenOf (zkTab x j).table (stAt x j)) b r p.val :=
   colPAt_any P (zkTab x j) c w b r p
 
-/-- **Rep `r`'s pads leaf at tree position `q`** of one table's cut at the coins `cz`: the cut's opened or hidden pads
-leaf the coins' tree places at `q` (`Coined.sP`), and the empty string past the tree. -/
-noncomputable def leafAtPOf (C : Composed.CoinedSetup) (cz : Composed.CoinsZK C.Rest) (cut : (C.T cz).tab.Cut)
-    (r : Fin 2) (q : ℕ) : ByteArray :=
-  if hq : q < C.z.nQ + C.z.nPU then
-    match ((C.T cz).sP r).symm ⟨q, hq⟩ with
-    | .inl a => (cut.leavesP r).1 a
-    | .inr u => (cut.leavesP r).2 u
-  else ByteArray.empty
-
-/-- **Where a cut's rep `r` pads leaves are `f` at their tree positions, its leaf at `q` is `f q`**, whatever the coins'
-tree. -/
-theorem leafAtPOf_eq (C : Composed.CoinedSetup) (cz : Composed.CoinsZK C.Rest) (cut : (C.T cz).tab.Cut) (r : Fin 2)
-    {f : Fin (C.z.nQ + C.z.nPU) → ByteArray} (h1 : ∀ a, (cut.leavesP r).1 a = f ((C.T cz).sP r (.inl a)))
-    (h2 : ∀ u, (cut.leavesP r).2 u = f ((C.T cz).sP r (.inr u))) {q : ℕ} (hq : q < C.z.nQ + C.z.nPU) :
-    leafAtPOf C cz cut r q = f ⟨q, hq⟩ := by
-  unfold leafAtPOf
-  rw [dite_eq_left_of_eq_true (eq_true hq)]
-  rcases h : ((C.T cz).sP r).symm ⟨q, hq⟩ with a | u
-  · exact (h1 a).trans (by rw [← h, Equiv.apply_symm_apply])
-  · exact (h2 u).trans (by rw [← h, Equiv.apply_symm_apply])
-
 /-- **Table `j`'s rep `r` pads leaf at tree position `q`** of a cut at the coins `cz`: the cut's opened or hidden pads
 leaf the coins' tree places at `q` (`Coined.sP`), and the empty string past the tree. -/
 noncomputable def leafAtP (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
@@ -273,10 +251,11 @@ noncomputable def leafAtP (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Compos
   else ByteArray.empty
 
 theorem leafAtP_eq (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.CoinsZK (tabC P x j).Rest)
-    (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) :
-    leafAtP P x cz cut j = leafAtPOf (tabC P x j) (cz j) (cut j) := by
-  funext r q
-  unfold leafAtP leafAtPOf
+    (cut : ∀ j, ((tabC P x j).T (cz j)).tab.Cut) (j : Fin (jOf x)) (r : Fin 2) :
+    leafAtP P x cz cut j r =
+      treeAt (((tabC P x j).T (cz j)).sP r) ByteArray.empty ((cut j).leavesP r).1 ((cut j).leavesP r).2 := by
+  funext q
+  unfold leafAtP treeAt
   split
   · next hq =>
     generalize (((tabC P x j).T (cz j)).sP r).symm ⟨q, hq⟩ = y
@@ -289,7 +268,8 @@ theorem leafAtP_cutAt (P : Composed.LigProver) (x : Msg) (cz : ∀ j, Composed.C
     (lv : ZkView.Leaves (fun j => (tabC P x j).z) → ByteArray) (j : Fin (jOf x)) (r : Fin 2) {q : ℕ}
     (hq : q < (tabC P x j).z.nQ + (tabC P x j).z.nPU) :
     leafAtP P x cz (cutAt (tabC P x) cz wt ω lv) j r q = lv ⟨j, .inr (.inl (r, ⟨q, hq⟩))⟩ :=
-  (congrFun (congrFun (leafAtP_eq P x cz _ j) r) q).trans <| leafAtPOf_eq (tabC P x j) (cz j) (cutAt (tabC P x) cz wt ω lv j) r (f := fun p => lv ⟨j, .inr (.inl (r, p))⟩)
+  (congrFun (leafAtP_eq P x cz _ j r) q).trans <|
+    treeAt_eq (((tabC P x j).T (cz j)).sP r) (F := fun p => lv ⟨j, .inr (.inl (r, p))⟩)
     (fun _ => rfl) (fun _ => rfl) hq
 
 /-- **A pads leaf's digest is the same at every coin vector** (`colPAt_tabC`). -/
