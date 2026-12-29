@@ -205,6 +205,36 @@ theorem extraClaims_ok (st : Flock.Stmt) (h : RegionsFit st) (pts : Array (Array
   refine ok_bind (g := ForInStep.yield) (forIn_array_ok _ _ _ fun r _ out => ?_) fun _ => ⟨_, rfl⟩
   exact ok_bind (g := ForInStep.yield) (regionValue_ok st reg (h reg hreg) r) fun _ => ⟨_, rfl⟩
 
+/-! ## The record returns -/
+
+/-- The record's printing, after its `hello` is read, is a pure function of it. -/
+theorem recordJson_bind (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
+    (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray) :
+    ∃ F : String × List (String × Lean.Json) → String,
+      recordJson (Hashes.ofSha512 h : Hashes PS) spec rootB points streams proofs =
+        (monadLift (helloOf spec) : PS _) >>= fun hc => pure (F hc) := by
+  unfold recordJson roundJ
+  simp only [dgWith_pure, pure_bind, List.mapM_pure, Array.mapM_pure, Array.forIn_pure_yield_eq_foldl, foldl_push_map]
+  exact ⟨_, rfl⟩
+
+/-- Printing the record sends nothing. -/
+theorem recordJson_still (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
+    (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray) :
+    Still (recordJson (Hashes.ofSha512 h : Hashes PS) spec rootB points streams proofs) := by
+  obtain ⟨F, e⟩ := recordJson_bind h spec rootB points streams proofs
+  rw [e]
+  exact Still.bind (fun l => by rw [monadLift_go]) fun _ => Still.pure _
+
+/-- Printing the record returns where its `hello` is written. -/
+theorem recordJson_returns (h : ByteArray → ByteArray) (spec : SessionSpec) (rootB : Array ByteArray)
+    (points : Array (Array F128)) (streams : Array (Array Round)) (proofs : Array ByteArray)
+    {hc : String × List (String × Lean.Json)} (hh : helloOf spec = .ok hc) (l : Array Hash.Msg) :
+    ∃ record, (recordJson (Hashes.ofSha512 h : Hashes PS) spec rootB points streams proofs).go l = (.ok record, l) := by
+  obtain ⟨F, e⟩ := recordJson_bind h spec rootB points streams proofs
+  refine ⟨F hc, ?_⟩
+  rw [e, hh]
+  rfl
+
 variable {H : Hash.Msg → Hash.Msg} {rel : Readable.Parsed → Readable.Relation}
 
 /-- **The prover's reps return**, at every good case's table with its schedule: each rep returns on the level-0
