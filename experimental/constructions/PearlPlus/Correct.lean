@@ -61,7 +61,7 @@ def noiseB (salt rootB j l : Nat) : Nat := mix [salt, rootB, j, l] % 4
 
 /-- The cells of a tile, in the order of its words: a row of A, a position in B and the row there. -/
 def cells (x : Operands) : List (List Nat × Nat × List Nat) :=
-  x.a.flatMap fun ra => (x.tile.cols.zip x.b).map (Prod.mk ra)
+  Common.product x.a (x.tile.cols.zip x.b)
 
 /-- A cell of the plain product: the inner product of the rows' entries. -/
 def plainCell (c : List Nat × Nat × List Nat) : Nat :=
@@ -95,7 +95,7 @@ theorem denoises : useful.Denoises fun _ _ _ => Eq := by
   have words : T = (cells x).map fun c => (((entries c.1).zip (entries c.2.2)).mapIdx fun l p =>
       (p.1 + noiseA salt x.rootB c.1 l) * (p.2 + noiseB salt x.rootB c.2.1 l)).sum % 65536 := by
     rw [← Option.some.inj e]
-    simp only [cells, List.map_flatMap, List.map_map]
+    simp only [cells, Common.product, List.map_flatMap, List.map_map]
     rfl
   subst words
   simp only [useful, List.zipWith_map_left, List.zipWith_self]
