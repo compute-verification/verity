@@ -10,7 +10,7 @@ repetition's encoded proof decodes to it.
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument
-open FlockDeploy (sha512 out64_sha512 hOf_sha512)
+open FlockDeploy (sha512 hOf_sha512)
 open FlockComplete (Tape packed)
 open FlockComplete.JsonRT
 open Rounds (Message)

@@ -60,8 +60,8 @@ theorem laidRows_of {l : Laid} {nRows b : ℕ} {net : Net} {name : String} {v : 
     fun cs hcs => FlockDeploy.Concrete.Trace.xorRow_congr fun j hj =>
       hv j (lt_of_lt_of_eq (hcs j hj) (by rw [hw]; norm_num))
   refine ⟨(hv _ hc).trans h1, fun i _ hi => ?_⟩
-  rw [hx _ (ofRows_cols_lt ha _), hx _ (ofRows_cols_lt hb _), hv i (lt_trans hi hc)]
-  exact hh i
+  rw [hx _ (ofRows_cols_lt ha _), hx _ (ofRows_cols_lt hb _)]
+  exact (hh i).trans (hv i (lt_trans hi hc)).symm
 
 /-- **Row `p`'s `b ‖ c` at the trace** is the zero row's commitment under a zero salt. -/
 theorem wH_bc {c : Circuit} {pub : Public} (P : PortsH c pub) (hn : FixedNetsBuild) (hck : HmNets.check c = .ok ())
@@ -109,14 +109,14 @@ theorem wH_bc {c : Circuit} {pub : Public} (P : PortsH c pub) (hn : FixedNetsBui
       rw [P.hmSlot p hp, hh1, pad_bit t ht, Nat.add_assoc, hm _ (by omega), vHm_in (by omega)]
       unfold inH
       rw [ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left])
-  have hmsg : bytesOf wH (2 * 64) (Typed.msgCol c 0 p) = List.replicate 128 0 := by
+  have hmsg : Discharge.Hm.bytesOf wH (2 * 64) (Typed.msgCol c 0 p) = List.replicate 128 0 := by
     refine bytesOf_false fun j hj t ht => ?_
     have e := msgCol_eq c 0 p 0 (P.segs p hp) (by rw [P.slots p hp]; omega) (show j < 128 by omega) ht
     rw [show 128 * 0 + j = j by omega, P.base p hp, hin1] at e
     have hwb : HmNets.wordBit (8 * j + t) < 1024 := by unfold HmNets.wordBit; omega
     rw [e, Nat.add_assoc 524288, hs _ (by omega), vSha_in (by omega)]
     exact inS_msg (by rcases (show p = 0 ∨ p = 1 by omega) with rfl | rfl <;> omega)
-  have hsalt : bytesOf wH 192 (saltCol c 0 p) = List.replicate 192 0 := by
+  have hsalt : Discharge.Hm.bytesOf wH 192 (saltCol c 0 p) = List.replicate 192 0 := by
     refine bytesOf_false fun j hj t ht => ?_
     unfold saltCol
     rw [P.hmSlot p hp, hh2, show 262144 * p + 1536 + 8 * j + t = 262144 * p + (1536 + 8 * j + t) by omega,
@@ -174,7 +174,11 @@ theorem traced_of_shape (ht : tags.typed = false)
   have R : RowRanges st.c := RowRanges.ofL L F.parse F.check
   obtain ⟨hwf, -⟩ := Discharge.Hidden.setupHidden_wf hset
   refine ⟨hwf, ?_⟩
-  rw [zOf_witH, ← Discharge.Integrate.model_eqW hW hK L s.leaf hwf]
+  have he := Discharge.Integrate.model_eqW hW hK L s.leaf hwf (Refine.regionsOf st)
+  suffices h : (L.model (Refine.regionsOf st)).Satisfies (zW wH (L.model (Refine.regionsOf st)).m) by
+    rw [he] at h
+    rw [zOf_witH]
+    exact h
   have h0 := satisfies_block L S hn R
   refine ⟨h0.1, h0.2.1, ?_⟩
   obtain ⟨-, hrs, hreg⟩ := Discharge.Hidden.public_exposes hset

@@ -1,4 +1,5 @@
-import Proofs.Flock.Argument.Witness.SetupAccepts
+import Proofs.Flock.Argument.Witness.PublicFile
+import evidence.Constructions.Flock.Zk
 import Proofs.Flock.SessionLoop.Concrete.Stmt
 
 /-!
@@ -19,6 +20,37 @@ open _root_.Flock _root_.Flock.ZkServer RecDeploy.VStarNets FlockVBridge.Names
 open FlockDeploy.Concrete hiding lines bytesOf metaText metaChars wC rC insC
 open Properties.Flock.Nets (sparseOf FixedNetsBuild)
 open Lean (Json)
+
+/-- The units entry the verifier computes, at class `k`. -/
+def unitsE (k : String) : Json := Json.mkObj ([("vus_per_block", Lean.toJson (1 : Nat)),
+  ("units_per_vu", Lean.toJson (1 : Nat)), ("indices", Json.arr #[Lean.toJson (0 : Nat)]),
+  ("blocks", Json.arr #[Json.arr #[Lean.toJson (0 : Nat)]])] ++ [("classes", Json.arr #[.str k])])
+
+/-- The drawn statement's header: the population's, with the sample, its counts and the drawn unit's entry. -/
+def hdrD (s k : String) : Json :=
+  (((hdrH s k).setObjVal! "unit_draw" (_root_.Flock.norm sampleH)).setObjVal! "instances" (Lean.toJson (1 : Nat))
+    |>.setObjVal! "population" (Lean.toJson (1 : Nat))).setObjVal! "units" (unitsE k)
+
+/-- The files' common variables, with what the parse asks of them. -/
+structure Files (ls lh : HmNets.Laid) (H K : ByteArray) (A B A' B' : Sparse) (s1 s3 s4 s5 s6 : String)
+    (hello : ByteArray → Nat → String) : Prop where
+  hH : Sha512.hash (bytesH ls lh) = H
+  hK : HmRow.classOf (bytesH ls lh) "flock-circuit copy16" mjH = .ok K
+  hKe : K.isEmpty = false
+  hls : VStar.netLines ls = 256002
+  hlh : VStar.netLines lh = 246786
+  hps : Net.parse (netLs "sha512x3" ls).toArray = .ok (shaB A B)
+  hph : Net.parse (netLs "hm96" lh).toArray = .ok (hmB A' B')
+  hc1 : canon lsH = .ok s1
+  hc2 : canon pinH = .ok s1
+  hck : ∀ c : Circuit, (c.nets.getD c.shaNet default).2 = shaB A B → (c.nets.getD c.hmNet default).2 = hmB A' B' →
+    HmNets.check c = .ok ()
+  hu1 : canon (unitsH (hexOf K)) = .ok s3
+  hu2 : canon (HmRow.unitsEntry (circ0 ls lh H K A B A' B' s1) #[0]) = .ok s3
+  hd : canonUtf8 (hdrH (hexOf H) (hexOf K)) = .ok s4
+  hdD : canonUtf8 (hdrD (hexOf H) (hexOf K)) = .ok s5
+  hid : canonUtf8 tM.identity = .ok s6
+  hhello : ∀ σ m, helloOf tM σ m coinsH = .ok (hello σ m)
 
 /-! ## The circuit file's first two lines -/
 
@@ -71,17 +103,12 @@ theorem classOf_bytesH (ls lh : HmNets.Laid) :
       List.drop_left' (by rw [List.length_append, Array.length_toList]; rfl)]
     exact metaH_noTen
   have hm : canonUtf8 metaBare = .ok ((canonUtf8 metaBare).toOption.getD "") := canonUtf8_eq (by decide +kernel)
-  have hb : (match mjH with
-      | .obj kvs => Json.mkObj (kvs.toArray.filter (fun kv => !HmRow.BINDING_KEYS.contains kv.1)).toList
-      | j => j) = metaBare := rfl
-  refine ⟨_, ?_⟩
   unfold HmRow.classOf
   rw [h1]
   dsimp only
   rw [h2]
   dsimp only
-  rw [hb, hm]
-  rfl
+  exact ⟨_, (congrArg (· >>= _) hm).trans rfl⟩
 
 /-! ## Canonical forms -/
 
@@ -107,11 +134,6 @@ theorem leafScheme_canon : canon lsH = .ok s1H := by
   have h3 : (objM lsH).toArray = (objM pinH).toArray := by rw [scheme_lit]; kernel_rfl'
   rw [h1, canon_obj_congr h3, ← h2]
   exact hc2H
-
-/-- The units entry the verifier computes, at class `k`. -/
-def unitsE (k : String) : Json := Json.mkObj ([("vus_per_block", Lean.toJson (1 : Nat)),
-  ("units_per_vu", Lean.toJson (1 : Nat)), ("indices", Json.arr #[Lean.toJson (0 : Nat)]),
-  ("blocks", Json.arr #[Json.arr #[Lean.toJson (0 : Nat)]])] ++ [("classes", Json.arr #[.str k])])
 
 theorem unitsEntry_circ (ls lh : HmNets.Laid) (H K : ByteArray) (A B A' B' : Sparse) (s1 : String)
     (hK : K.isEmpty = false) : HmRow.unitsEntry (circ0 ls lh H K A B A' B' s1) #[0] = unitsE (hexOf K) := by
@@ -180,5 +202,62 @@ theorem files_of (hn : FixedNetsBuild) :
     hdD := canonUtf8_eq (intJ_hdrD _ _)
     hid := canonUtf8_eq (by decide +kernel)
     hhello := hello_ok }
+
+/-! ## One constant for the files' data
+
+The kernel reduces `Nat` arithmetic on numerals only in a term with no free variable, so a check that computes columns is
+stated at closed data. `argsO` is `argsC` behind a constant the kernel can't unfold, so that no check builds a net or
+hashes the file; what holds at `argsO` holds at `argsC` by `argsO.2`. -/
+
+/-- The data the setup's theorems read. -/
+structure Args where
+  ls : HmNets.Laid
+  lh : HmNets.Laid
+  H : ByteArray
+  K : ByteArray
+  A : Sparse
+  B : Sparse
+  A' : Sparse
+  B' : Sparse
+  s1 : String
+  s3 : String
+  s4 : String
+  s5 : String
+  s6 : String
+  hello : ByteArray → Nat → String
+
+/-- The data at the verifier's two nets. -/
+noncomputable def argsC : Args :=
+  ⟨HmNets.shaLaid (), HmNets.hmLaid (), digestC, classC, sparseOf (HmNets.shaLaid ()).ra, sparseOf (HmNets.shaLaid ()).rb,
+    sparseOf (HmNets.hmLaid ()).ra, sparseOf (HmNets.hmLaid ()).rb, s1H, s3H classC, s4H digestC classC,
+    s5H digestC classC, s6H, helloH⟩
+
+noncomputable opaque argsO : {a : Args // a = argsC} := ⟨argsC, rfl⟩
+
+/-- `Files` at the data `a`. -/
+abbrev FilesAt (a : Args) : Prop :=
+  Files a.ls a.lh a.H a.K a.A a.B a.A' a.B' a.s1 a.s3 a.s4 a.s5 a.s6 a.hello
+
+theorem filesO (hn : FixedNetsBuild) : FilesAt argsO.1 := argsO.2.symm ▸ (files_of hn : FilesAt argsC)
+
+noncomputable abbrev lsO := argsO.1.ls
+noncomputable abbrev lhO := argsO.1.lh
+noncomputable abbrev HO := argsO.1.H
+noncomputable abbrev KO := argsO.1.K
+noncomputable abbrev AO := argsO.1.A
+noncomputable abbrev BO := argsO.1.B
+noncomputable abbrev AO' := argsO.1.A'
+noncomputable abbrev BO' := argsO.1.B'
+noncomputable abbrev s1O := argsO.1.s1
+noncomputable abbrev s3O := argsO.1.s3
+noncomputable abbrev s4O := argsO.1.s4
+noncomputable abbrev s5O := argsO.1.s5
+noncomputable abbrev s6O := argsO.1.s6
+noncomputable abbrev helloO := argsO.1.hello
+
+/-- The parsed circuit, the public file and its population at `argsO`. -/
+scoped notation "cirO" => circ lsO lhO HO KO AO BO AO' BO' s1O
+scoped notation "pubO" => pubH (hexOf HO) (hexOf KO)
+scoped notation "popO" => pop lsO lhO HO KO AO BO AO' BO' s1O s3O s4O
 
 end FlockArgument.Witness.Copy16

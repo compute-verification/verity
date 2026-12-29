@@ -1,6 +1,5 @@
 import Proofs.Flock.Argument.Complete.Built
 import Proofs.Flock.Claims.Complete.Files
-import Proofs.Flock.Claims.DeployReads
 import Proofs.Flock.Claims.Complete.Replay
 
 /-!
@@ -12,6 +11,16 @@ whether or not it satisfies the statement.
 -/
 
 namespace FlockArgument
+
+/-- SHA-512's outputs are 64 bytes. -/
+theorem out64_sha512 : Claims.Out64 FlockDeploy.sha512 := fun m => by
+  show (Claims.toMsg (_root_.Flock.Sha512.hash (Claims.ofMsg m))).length = 64
+  have h := _root_.Flock.Sha512.hash_size (Claims.ofMsg m)
+  generalize _root_.Flock.Sha512.hash (Claims.ofMsg m) = b at h ⊢
+  cases b
+  unfold Claims.toMsg
+  rw [Array.length_toList]
+  exact h
 
 open Verity Verity.Flock Verity.Flock.Argument FlockSoundness
 open FlockDeploy (sha512 linkOf linkBody)
@@ -228,7 +237,7 @@ theorem root_size : 0 < (honestRoot t w ρ).size ∧ (honestRoot t w ρ).size < 
   have h := honestCommit_ok (t := t) w ρ
   unfold _root_.Flock.With.std at h
   rw [← FlockDeploy.hOf_sha512] at h
-  exact FlockComplete.Replay.commitP_cap FlockDeploy.out64_sha512 B.stated.registered B.levels h
+  exact FlockComplete.Replay.commitP_cap out64_sha512 B.stated.registered B.levels h
 
 theorem session_root_eq : (honestSession sha512 s t w ρ ω).root = some (honestRoot t w ρ) := by
   unfold Session.root

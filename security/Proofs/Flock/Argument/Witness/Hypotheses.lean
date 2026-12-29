@@ -1,4 +1,4 @@
-import Proofs.Flock.Argument.Witness.Reduce
+import Proofs.Flock.Argument.Witness.Complete
 import Proofs.Flock.Argument.Masked.PlayZk
 import Proofs.Flock.Argument.Complete.Play
 
@@ -33,14 +33,6 @@ open scoped ENNReal
 
 variable {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec} {t : _root_.Flock.Stmt}
 
-/-- **A setup's accept returns one statement**: what holds of some statement the setup returns holds of `t`, the one
-it returned. The headlines name their statement under `∃`; this reads it as the `t` at hand. -/
-theorem at_statement {P : _root_.Flock.Stmt → Prop} (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
-    (hP : ∃ t', Verity.Flock.Masked.setup p sample = .ok (spec, t') ∧ P t') : P t := by
-  obtain ⟨t', h', hP⟩ := hP
-  obtain rfl : t' = t := (Prod.mk.inj (Except.ok.inj (h'.symm.trans h))).2
-  exact hP
-
 /-- **The masked soundness and knowledge-soundness headlines' hypotheses hold at every frame length**, at the setting
 `Masked.setup`'s accept builds, and its setup returns `t` there. -/
 theorem masked_hypotheses (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
@@ -51,21 +43,6 @@ theorem masked_hypotheses (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 
   obtain ⟨s, hs, hp, hsa, hsp, -⟩ := masked_setting_of_setup hT hc h bound
   subst hp hsa hsp
   exact ⟨s, hs, hT, hc, hg, rfl, h⟩
-
-/-- **Masked completeness at one setup accept and one witness of its statement.** `hV` asks `ServedZk` of the one
-setting `Masked.fitted` builds at this profile and sample, whose sample is this `sample`. -/
-theorem masked_complete_at (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
-    (h : Verity.Flock.Masked.setup p sample = .ok (spec, t))
-    (hf : Verity.Flock.Masked.frameBytes p spec t < 2 ^ 32)
-    (hV : ∀ s, Verity.Flock.Masked.fitted p sample = .ok s → ServedZk s) {w : Claims.Flock.Wit} (hw : Traced t w) :
-    ∃ s, Verity.Flock.Masked.fitted p sample = .ok s ∧ s.spec = spec ∧
-      ∀ first : Message, first.length = 8 * 320 - 1 → ∀ ρ : ByteArray × FlockComplete.TapeZk,
-        1 - δZk t ≤ Claims.Pr (fun ω : Live s =>
-          (playAtWith Verity.Flock.Masked.ops s first
-            (Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) ω).1 () = some [true]) := by
-  obtain ⟨s, hs, rfl, rfl, rfl⟩ := masked_fitted_of_setup hT hc h hf
-  have hC := at_statement h (complete_of_masked_fitted_play hs hT hc (hV s hs))
-  exact ⟨s, hs, rfl, fun first hfirst ρ => hC first hfirst w hw ρ⟩
 
 /-- **Masked SHVZK at one setup accept**: the setting `Masked.fitted` builds there, at the statement `t` the setup
 returned, over the witnesses `Traced t` admits. -/

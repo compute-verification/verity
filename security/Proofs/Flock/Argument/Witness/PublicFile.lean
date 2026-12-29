@@ -8,8 +8,8 @@ units entry), printed by `printJson`, then a newline and the two rows' digests `
 salt. It holds no output word: the output is the second row's commitment. The circuit's digest and class are parameters,
 so no term here hashes the circuit file.
 
-`load_pop` is `HmRow.loadPublic` on it, the population, and `drawn_pop` is the one drawn unit's statement at the sample
-`sampleH`. `checkPublic_pub` holds the two roots and the pinned dummy rows to the rows.
+`load_pop` is `HmRow.loadPublic` on it, the population. The drawn unit's statement at the sample `sampleH` is
+`SetupPublic.lean`'s.
 -/
 
 set_option autoImplicit false
@@ -138,11 +138,6 @@ theorem any_bne_self (s : String) : (#[s] : Array String).any (· != s) = false 
 
 /-- The sample: the one unit of a population of one, drawn as a subset. -/
 def sampleH : Json := Json.mkObj [("k", jn 1), ("law", .str "subset"), ("population", jn 1), ("units", .arr #[jn 0])]
-
-/-- The drawn statement's header: the population's, with the sample and its counts. -/
-def hdrD (s k : String) : Json :=
-  (((hdrH s k).setObjVal! "unit_draw" (_root_.Flock.norm sampleH)).setObjVal! "instances" (jn 1)
-    |>.setObjVal! "population" (jn 1)).setObjVal! "units" (unitsH k)
 
 /-- The circuit without output words, on which a hidden-output statement's public file is read. -/
 noncomputable abbrev circ0 (ls lh : HmNets.Laid) (H K : ByteArray) (A B A' B' : Sparse) (s1 : String) : Circuit :=
