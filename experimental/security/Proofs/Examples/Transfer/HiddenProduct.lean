@@ -4,16 +4,18 @@ import security.Proofs.Examples.Transfer.InputScaling
     It changes at most one reported product. The changed position
     can depend on the private input even with fixed output wires. -/
 set_option autoImplicit false
-namespace Verity.Transfer.OneCold.Hidden
+namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash
 variable {m k : Nat} {rs : List (R m)}
 
-def step (r : R m) (i : Fin m) := nand (r (i,false)) (r (i,true))
+def negated (r : R m) (i : Fin m) := nand (r (i,false)) (r (i,true))
 
-def bits (w : W m) (i : Fin m) := nand (step w.2 i) (u w.1 i)
+namespace Hidden
+
+def bits (w : W m) (i : Fin m) := nand (negated w.2 i) (u w.1 i)
 
 def value (w : W m) (p : Cell m 2) : Bool :=
-  if p.2 = 0 then step w.2 p.1 else bits w p.1
+  if p.2 = 0 then negated w.2 p.1 else bits w p.1
 
 /-- In the second NAND, replace one copy of the first gate by the
     task bit. Both private outputs are already computed gates. -/
@@ -38,15 +40,15 @@ theorem circuit : (@X m) ⟶[BitOp.eval,fun _ => True,2*m] Complexity.joint bits
   · by_cases h : p.2 = 0 <;> simp [read,h,Complexity.joint,value] <;> rfl
 
 theorem outside (w : W m) {i : Fin m} (ne : i ≠ w.1) :
-    bits w i = product w i := by simp [bits,step,u,nand,ne,product]
+    bits w i = product w i := by simp [bits,negated,u,nand,ne,product]
 
-theorem locate (w : W m) : Q w.1 (value w) ↔ step w.2 w.1 = true := by
+theorem locate (w : W m) : Q w.1 (value w) ↔ negated w.2 w.1 = true := by
   constructor
   · exact fun h => (h _).mpr rfl 0
   intro yes i
   constructor
   · intro both
-    have a : step w.2 i = true := both 0
+    have a : negated w.2 i = true := both 0
     have b : bits w i = true := both 1
     by_cases eq : i = w.1
     · exact eq
@@ -69,9 +71,9 @@ theorem rate (coins : Uniform rs) :
       induction l with
       | nil => rfl
       | cons r l ih =>
-        have rule (y : R m) : Q x (value (x,y)) ↔ step y x = true := locate (x,y)
+        have rule (y : R m) : Q x (value (x,y)) ↔ negated y x = true := locate (x,y)
         cases e : r (x,false) <;> cases f : r (x,true) <;>
-          simp [hits,rule,step,nand,e,f] at ih ⊢ <;> omega
+          simp [hits,rule,negated,nand,e,f] at ih ⊢ <;> omega
     have := total rs
     omega
   rw [count_rows,pairs_length]
@@ -112,4 +114,5 @@ theorem sparse {S : Type} (coins : Uniform rs)
   refine Nat.le_trans ?_ (Nat.add_le_add_left bound _)
   exact hits.split _ (fun w h => if e : check w.2 z (bits w) then .inl ⟨e,h⟩ else .inr e)
 
-end Verity.Transfer.OneCold.Hidden
+end Hidden
+end Verity.Transfer.OneCold

@@ -65,6 +65,55 @@ private theorem peak (d : Nat) : d * 31^d ≤ 12 * 32^d := by
     rw [Nat.mul_right_comm _ 31, Nat.mul_right_comm d 32] at b
     exact Nat.le_trans b h
 
+/-- Count the positions that use the gates of the circuit at the
+    maximum conditional pass rate. The others can only differ on raw
+    readouts, which account for at most three extra positions. -/
+theorem positions {Z : Type} {zs : List Z} {a b n : Nat} {E : Fin m × Z → Prop}
+    (pos : 0 < b) (maxRow : ∀ x, b * hits zs (fun z => E (x,z)) ≤ a * zs.length)
+    (bad : List (Fin m)) (price : bad.length*a ≤ b*n)
+    (output : Fin m × Z → Cell m 2 → Bool)
+    (cheap : ∀ r, Reproducible (FixedGates.data u) ⟨0,0,0,0⟩
+      (fun y => E (y,r) ∧ y ∉ bad) (fun y => output (y,r))) :
+    hits (pairs (List.finRange m) zs) (fun w => E w ∧ Q w.1 (output w)) ≤
+      (n+3)*zs.length := by
+  let inside (w : Fin m × Z) := E w ∧ w.1 ∈ bad
+  let outside (w : Fin m × Z) := (E w ∧ w.1 ∉ bad) ∧ Q w.1 (output w)
+  have count : hits (List.finRange m) (· ∈ bad) ≤ bad.length := by
+    rw [hits,List.countP_eq_length_filter]
+    have nd : ((List.finRange m).filter (fun i => @decide (i ∈ bad) (Classical.propDecidable _))).Nodup :=
+      (List.nodup_finRange _).filter _
+    apply nd.length_le_of_subset
+    intro i h
+    simpa using (List.mem_filter.mp h).2
+  have i := bound_rows (List.finRange m) zs inside (· ∈ bad) (b) (a*zs.length) (by
+    intro x _
+    by_cases e : x ∈ bad
+    · simpa [inside,e] using maxRow x
+    · simp [inside,e,hits])
+  have small : hits (pairs (List.finRange m) zs) inside ≤ n*zs.length := by
+    apply Nat.le_of_mul_le_mul_left (c := b) _ pos
+    refine Nat.le_trans i ?_
+    rw [← Nat.mul_assoc,← Nat.mul_assoc]
+    apply Nat.mul_le_mul_right
+    exact Nat.le_trans (Nat.mul_le_mul_right _ count) price
+  have ext : hits (pairs (List.finRange m) zs) outside ≤ 3*zs.length := by
+    by_cases positive : 0 < m
+    · have each (r) : hits (List.finRange m) (fun x => outside (x,r)) ≤ 3 := by
+        have h := (cheap r).bound low
+        rw [List.length_finRange,Nat.mul_comm _ m] at h
+        exact Nat.le_of_mul_le_mul_left h positive
+      rw [swap]
+      have bound := bound_rows zs (List.finRange m) (fun p => outside p.swap) (fun _ => True)
+        1 3 (by intro r _; simpa using each r)
+      simpa [hits,Nat.mul_comm] using bound
+    · have : m = 0 := by omega
+      subst m; simp [pairs,hits]
+  have split := hits.split (pairs (List.finRange m) zs)
+    (a := fun w => E w ∧ Q w.1 (output w)) (b := inside) (c := outside)
+    (fun w h => if e : w.1 ∈ bad then .inl ⟨h.1,e⟩ else .inr ⟨⟨h.1,e⟩,h.2⟩)
+  rw [Nat.add_mul]
+  exact Nat.le_trans split (Nat.add_le_add small ext)
+
 private theorem combine {E : W m → Prop}
     (maxRow : ∀ x, 32^d*hits rs (fun r => E (x,r)) ≤ 31^d*rs.length)
     (bad : List (Fin m)) (len : bad.length ≤ 2*s+20*d)
@@ -73,49 +122,14 @@ private theorem combine {E : W m → Prop}
       (fun y => E (y,r) ∧ y ∉ bad) (fun y => output (y,r))) :
     hits (pairs (List.finRange m) rs) (fun w => E w ∧ Q w.1 (output w)) ≤
       (2*s+243)*rs.length := by
-  let inside (w : W m) := E w ∧ w.1 ∈ bad
-  let outside (w : W m) := (E w ∧ w.1 ∉ bad) ∧ Q w.1 (output w)
-  have n : hits (List.finRange m) (· ∈ bad) ≤ bad.length := by
-    rw [hits,List.countP_eq_length_filter]
-    have nd : ((List.finRange m).filter (fun i => @decide (i ∈ bad) (Classical.propDecidable _))).Nodup :=
-      (List.nodup_finRange _).filter _
-    apply nd.length_le_of_subset
-    intro i h
-    simpa using (List.mem_filter.mp h).2
-  have i := bound_rows (List.finRange m) rs inside (· ∈ bad) (32^d) (31^d*rs.length) (by
-    intro x _
-    by_cases e : x ∈ bad
-    · simpa [inside,e] using maxRow x
-    · simp [inside,e,hits])
-  have small : hits (pairs (List.finRange m) rs) inside ≤ (2*s+240)*rs.length := by
-    apply Nat.le_of_mul_le_mul_left (c := 32^d) _ (Nat.pow_pos (by decide : 0 < 32))
-    refine Nat.le_trans i ?_
-    rw [← Nat.mul_assoc,← Nat.mul_assoc]
-    apply Nat.mul_le_mul_right
-    apply Nat.le_trans (Nat.mul_le_mul_right _ (Nat.le_trans n len))
-    rw [Nat.add_mul,Nat.mul_assoc 20,Nat.mul_add]
-    apply Nat.add_le_add
-    · rw [Nat.mul_comm]
-      exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by decide) _)
-    · rw [Nat.mul_comm (32^d)]
-      simpa [← Nat.mul_assoc] using Nat.mul_le_mul_left 20 (peak d)
-  have ext : hits (pairs (List.finRange m) rs) outside ≤ 3*rs.length := by
-    by_cases positive : 0 < m
-    · have each (r) : hits (List.finRange m) (fun x => outside (x,r)) ≤ 3 := by
-        have h := (cheap r).bound low
-        rw [List.length_finRange,Nat.mul_comm _ m] at h
-        exact Nat.le_of_mul_le_mul_left h positive
-      rw [swap]
-      have bound := bound_rows rs (List.finRange m) (fun p => outside p.swap) (fun _ => True)
-        1 3 (by intro r _; simpa using each r)
-      simpa [hits,Nat.mul_comm] using bound
-    · have : m = 0 := by omega
-      subst m; simp [pairs,hits]
-  have split := hits.split (pairs (List.finRange m) rs)
-    (a := fun w => E w ∧ Q w.1 (output w)) (b := inside) (c := outside)
-    (fun w h => if e : w.1 ∈ bad then .inl ⟨h.1,e⟩ else .inr ⟨⟨h.1,e⟩,h.2⟩)
-  rw [show 2*s+243 = 2*s+240+3 by omega,Nat.add_mul]
-  exact Nat.le_trans split (Nat.add_le_add small ext)
+  refine positions (Nat.pow_pos (by decide)) maxRow bad (n := 2*s+240) ?_ output cheap
+  apply Nat.le_trans (Nat.mul_le_mul_right _ len)
+  rw [Nat.add_mul,Nat.mul_assoc 20,Nat.mul_add]
+  apply Nat.add_le_add
+  · rw [Nat.mul_comm]
+    exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by decide) _)
+  · rw [Nat.mul_comm (32^d)]
+    simpa [← Nat.mul_assoc] using Nat.mul_le_mul_left 20 (peak d)
 
 /-- An upper bound valid for any number of positions and any slack. -/
 theorem scaling (coins : Uniform rs) (cap : C.computedGates.length ≤ 2*m+s)
@@ -156,63 +170,5 @@ theorem scaling (coins : Uniform rs) (cap : C.computedGates.length ≤ 2*m+s)
   change m*hits (pairs (List.finRange m) rs) win ≤ _
   rw [pairs_length,List.length_finRange,Nat.mul_left_comm (2*s+243)]
   exact Nat.mul_le_mul_left _ h
-
-/-- Spend one extra NAND to mark each of the first s possible
-    positions. The remaining rows are zero. -/
-def marks (s : Nat) (w : W m) (p : Cell m 2) := decide (p.1.val < s ∧ p.1 = w.1)
-
-theorem attainable (le : s ≤ m) :
-    (@X m) ⟶[BitOp.eval,fun _ => True,2*m+s] Complexity.joint product (marks s) := by
-  let a (i : Fin m) : Port m := .inr (i,false)
-  let b (i : Fin m) : Port m := .inr (i,true)
-  let c (i : Fin s) : Fin m ⊕ (Fin m ⊕ Port m) := .inr (.inr (.inl (.inl (i.castLE le))))
-  let pick (p : Cell m 2) : Fin s ⊕ (Fin m ⊕ (Fin m ⊕ Port m)) :=
-    if h : p.1.val < s then .inl ⟨p.1.val,h⟩ else .inr (.inr (.inr (.inl (.inr false))))
-  have first := Complexity.compose_direct BitOp.eval _ (parallel X a b)
-    (parallel _ Sum.inl Sum.inl)
-  have all := Complexity.compose_direct BitOp.eval _ first (parallel _ c c)
-  have len (n : Nat) : width (Fin n) = n := List.length_finRange
-  rw [len,len,← Nat.two_mul] at all
-  obtain ⟨C,size,f,r,ok⟩ := select all (Sum.elim (Sum.inr ∘ Sum.inl) pick)
-  refine ⟨C,size,f,r,?_⟩
-  intro w _
-  rw [ok w trivial]
-  funext p
-  rcases p with i|p
-  · simp [appendNand,X,FixedGates.inputs,nand,product,Complexity.joint,a,b]
-  · by_cases h : p.1.val < s
-    · simp [pick,h,Complexity.joint,appendNand,X,FixedGates.inputs,FixedGates.data,c,nand,u,marks]
-    · simp [pick,h,Complexity.joint,appendNand,X,FixedGates.inputs,FixedGates.data,marks]
-
-theorem attained (le : s ≤ m) (rs : List (R m)) :
-    hits (pairs (List.finRange m) rs) (fun w => Q w.1 (marks s w)) = s * rs.length := by
-  have eq (w : W m) : Q w.1 (marks s w) ↔ w.1.val < s := by
-    constructor
-    · intro h
-      simpa [marks] using (h w.1).mpr rfl 0
-    intro hit i
-    constructor
-    · exact fun h => (of_decide_eq_true (h 0)).2
-    · intro yes j
-      simp [marks,yes,hit]
-  simp only [eq]
-  rw [swap,count_rows]
-  have num : hits (List.finRange m) (fun i => i.val < s) = s := by
-    let small := (List.finRange m).filter (fun i => @decide (i.val < s) (Classical.propDecidable _))
-    have nd : small.Nodup := (List.nodup_finRange _).filter _
-    have uniq : ((List.finRange s).map (Fin.castLE le)).Nodup :=
-      List.pairwise_map.mpr ((List.nodup_finRange s).imp (fun ne e =>
-        ne (Fin.ext (congrArg (@Fin.val m) e))))
-    have same (i) : i ∈ small ↔ i ∈ (List.finRange s).map (Fin.castLE le) := by
-      simp [small]
-      constructor
-      · exact fun h => ⟨⟨i.val,h⟩,rfl⟩
-      · rintro ⟨j,rfl⟩; exact j.isLt
-    rw [hits,List.countP_eq_length_filter]
-    change small.length = _
-    have len := Nat.le_antisymm (nd.length_le_of_subset (fun i => (same i).mp))
-      (uniq.length_le_of_subset (fun i => (same i).mpr))
-    simpa using len
-  simp only [Prod.swap,num,List.map_const',List.sum_replicate_nat,Nat.mul_comm]
 
 end Verity.Transfer.OneCold
