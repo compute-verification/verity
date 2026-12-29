@@ -35,7 +35,7 @@ def load (path : System.FilePath) : IO (Setting × Array (Option Message) × Byt
     (← IO.FS.readBinFile (stage / "partition.json")) (← IO.FS.readBinFile (stage / "program.json")))
   let profile ← IO.ofExcept (Verity.Flock.Plain.prepare files 16)
   -- Derive the dimensions on the public representative used by Plain.prepare.
-  let s ← IO.ofExcept (setting profile (Verity.Flock.Plain.subset 32 (Array.range 16)))
+  let s ← IO.ofExcept (fitted profile (Verity.Flock.Plain.subset 32 (Array.range 16)))
   let table := files.tags.table
   let json ← IO.ofExcept (Json.parse (← IO.FS.readFile (session / "session.json")))
   let proofs ← #["rep0","rep1"].mapM fun r => IO.FS.readBinFile (session / s!"{table}.{r}.bin")
@@ -65,7 +65,7 @@ private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : 
   let some chosen := toBytes statement | return false
   unless chosen.size == 16 do return false
   let some ms := decode schedule.turns.toArray replies | return false
-  let .ok s := setting profile (Plain.subset profile.population (chosen.data.map UInt8.toNat))
+  let .ok s := fitted profile (Plain.subset profile.population (chosen.data.map UInt8.toNat))
     | return false
   return s.schedule == schedule && (decision s ms).isOk
 
