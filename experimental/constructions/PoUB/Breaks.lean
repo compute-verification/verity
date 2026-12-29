@@ -7,11 +7,11 @@ import constructions.PoUB.Headline
     accepted run that opens other data returns one. -/
 set_option autoImplicit false
 namespace Constructions.PoUB
-open Verity Rounds Rounds.Execution
+open Verity Rounds Rounds.Execution Common
 
 /-- Window t's receipts are the same whatever its closing coin is: they read only its challenge, the
     root before it and its roots. -/
-theorem receiptAt_set (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (c t u : Nat) :
+theorem receiptAt_set (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (c t u : Nat) :
     receiptAt S D t (windowOf S D σ (v.set (2*t+2) c) t) u = receiptAt S D t (windowOf S D σ v t) u := by
   have ch : (windowOf S D σ (v.set (2*t+2) c) t).challenge = (windowOf S D σ v t).challenge := by
     simp only [windowOf,window,challengeIx]
@@ -26,7 +26,7 @@ theorem receiptAt_set (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) 
 
 /-- The pair two continuations of a strategy's run give at receipt u of window t: the run at closing
     coin c and the run at c', the other coins those of v. -/
-def continuationPair (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (t u c c' : Nat) :
+def continuationPair (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) (t u c c' : Nat) :
     Option PassPair := do
   let w := windowOf S D σ (v.set (2*t+2) c) t
   let w' := windowOf S D σ (v.set (2*t+2) c') t
@@ -40,7 +40,7 @@ def continuationPair (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) (
     no assumption. Where both windows pass and both samples hold u, the receipt is one, and the
     openings the two runs' messages give it have one receipt value, or `continuationPair` is a
     collision of its pass's commitment. -/
-theorem continuations_or_break (S : Scheme) (D : Session) (σ : Strategy) (v : List Nat) {t u c c' : Nat}
+theorem continuations_or_break (S : Scheme) (D : Params) (σ : Strategy) (v : List Nat) {t u c c' : Nat}
     (ok : windowOk S D t (windowOf S D σ (v.set (2*t+2) c) t) = true)
     (ok' : windowOk S D t (windowOf S D σ (v.set (2*t+2) c') t) = true)
     (mem : u ∈ sampled S D t (windowOf S D σ (v.set (2*t+2) c) t))
@@ -73,14 +73,14 @@ theorem stored (g : Nat) : scheme.inStore Toy.session.storeRoot g (store g) (sto
   simp [scheme,store]
 
 /-- A prover that holds 1007 for unit 2, whose receipts it commits. -/
-def cheat : Strategy := honestStrategy scheme Toy.session {Toy.holder with unit := fun g => if g = 2 then 1007 else Toy.holder.unit g}
+def cheat : Strategy := honest scheme Toy.session {Toy.holder with unit := fun g => if g = 2 then 1007 else Toy.holder.unit g}
 
 /-- **An honest run returns no collision**: every receipt the closing coins sample is opened to the
     store's datum. By evaluation. -/
-theorem honest_none : verdict scheme Toy.session (honestStrategy scheme Toy.session Toy.holder) Toy.coin = some [true] ∧
+theorem honest_none : verdict scheme Toy.session (honest scheme Toy.session Toy.holder) Toy.coin = some [true] ∧
     ∀ t < 2, ∀ u ∈ sampled scheme Toy.session t
-        (window Toy.session (words scheme Toy.session (honestStrategy scheme Toy.session Toy.holder) Toy.coin) t),
-      ∃ b, storePair scheme Toy.session store storePath (honestStrategy scheme Toy.session Toy.holder) Toy.coin t u =
+        (window Toy.session (words scheme Toy.session (honest scheme Toy.session Toy.holder) Toy.coin) t),
+      ∃ b, storePair scheme Toy.session store storePath (honest scheme Toy.session Toy.holder) Toy.coin t u =
         some b ∧ b.data = b.data' := by
   decide +kernel
 

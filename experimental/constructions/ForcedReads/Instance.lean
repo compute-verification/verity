@@ -8,7 +8,7 @@ import constructions.ForcedReads.Rules
     that miss what they lack. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads.Toy
-open Verity
+open Verity Common
 open Rounds.Execution
 
 def data (j : Nat) : Nat := 100 + 7 * j
@@ -30,7 +30,7 @@ def execution (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) : Orac
 /-- The openings of the two sampled reads, from the whole memory: what the audit's prover sends. -/
 def reveal (slots : 0 < N*n) (events : List Event) (blk : Nat → Nat) (w : Oracles (N*n) 256 R 65521) (coin : Nat) :
     List Nat :=
-  (uniform 2 coin R).flatMap fun r => [data (blk r),salt (blk r),(w.1 (slotAt slots events blk r)).val]
+  (baseDigits R 2 coin).flatMap fun r => [data (blk r),salt (blk r),(w.1 (slotAt slots events blk r)).val]
 
 abbrev Has (R : Nat) := Had (2^8) R R 256 65521
 
@@ -209,7 +209,7 @@ def stackDecoder : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 := stackDecoderOn 
 
 /-- The openings: read 0's data, salt and encoding, and read 1's, whose data is block 0's encoding. -/
 def stackedReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
-  (uniform 2 coin 2).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [(x.1 0).val,salt 1,(x.1 3).val]
+  (baseDigits 2 2 coin).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [(x.1 0).val,salt 1,(x.1 3).val]
 
 -- Accepted on every sample coin, on each of these executions, with one load (64 bits) for two pairs
 -- named: fewer than the 2·64 − (4·(2+1) + 40) = 76 bits of the headline at K = b = 64, space = F = e = 0,
@@ -296,7 +296,7 @@ def youngHonest : Device (2*2) 2 2 (2^64) 65521 1 (2*2) 0 64 where
   opens := [3]
 
 def honestReveal (x : Oracles (2*2) (2^64) 2 65521) (coin : Nat) : List Nat :=
-  (uniform 2 coin 2).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 3).val]
+  (baseDigits 2 2 coin).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 3).val]
 
 #guard [(0,1),(1,0),(12345678901234567890,7),(2^64-1,2^63)].all fun w => (List.range 4).all fun coin =>
   let x := stacked (Fin.ofNat _ w.1) (Fin.ofNat _ w.2)
@@ -341,7 +341,7 @@ def wideDecoder : Device (3*3) 2 2 (2^64) 65521 1 (3*3) 0 64 where
   opens := [8]
 
 def wideReveal (x : Oracles (3*3) (2^64) 2 65521) (coin : Nat) : List Nat :=
-  (uniform 2 coin 2).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 4).val]
+  (baseDigits 2 2 coin).flatMap fun r => if r = 0 then [data 0,salt 0,(x.1 0).val] else [data 1,salt 1,(x.1 4).val]
 
 def notEight (σ : Fin (3*3)) : Bool := σ.val != 8
 

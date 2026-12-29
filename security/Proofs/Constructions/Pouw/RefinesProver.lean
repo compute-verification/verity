@@ -10,8 +10,8 @@ deployed boundary) induces a library strategy (`lift`) at each declaration: deli
 library's words of the tiles the sample draws (`openingWords`). `lift_accepts` (ONE execution): at the same two
 challenges, a deployed accept in scope is a library accept of `lift τ d` at `wired`, the deployed scheme reading the
 library's challenges as the deployed boundary reads its own, or one of three collisions is returned. `deployed_count`
-(COUNT): `sound`'s bound on the counted runs of any prover τ. `deployed_count_each` (COUNT): the same where the
-declaration and the prover depend on the first challenge, since `sound` bounds each first challenge on its own.
+(COUNT): `headline`'s bound on the counted runs of any prover τ. `deployed_count_each` (COUNT): the same where the
+declaration and the prover depend on the first challenge, since `headline` bounds each first challenge on its own.
 
 ## The orders
 
@@ -243,7 +243,7 @@ theorem deployed_count (saltBits sampleBits : ℕ) (pos : 0 < width) (τ : Round
         (Counted width P select saltBits sampleBits sources num den τ d) * den ^ P.draws ≤
       C1.length * (cap * sources.length + η * den ^ P.draws) := by
   refine Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono_mem _ fun ω _ h => ?_))
-    (_root_.Constructions.PearlPlus.sound (S := wired width P.draws saltBits sampleBits)
+    (_root_.Constructions.PearlPlus.headline (S := wired width P.draws saltBits sampleBits)
       (σ := lift width P.draws P select τ d) (d := liftDecl width select d) (sources := sources) saltBits sampleBits C1
       P.draws η num den cap within small)
   obtain ⟨ok, scope, fd, ft, fo, short⟩ := h

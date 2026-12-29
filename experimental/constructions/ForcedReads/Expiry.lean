@@ -11,7 +11,7 @@ import constructions.ForcedReads.Honest
     read's three messages are consecutive. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Rounds.Execution
 
 /-- **A read answers under the commitment and key in use when its index was sent**, whatever its seed
@@ -145,9 +145,9 @@ def stacker : Strategy := fun d => d.getLast?.bind fun xs =>
   let ms := xs.tail.map (dec 64)
   let σ₀ := (ms[1]?.bind List.head?).getD 0
   let stack : Plan := {plan with data := fun k => if k = 1 then scheme.codec.encode σ₀ (plan.data 0) else plan.data k}
-  (honest scheme stack [.write 0,.write 1,.read,.read] ms {}).map (enc 64)
+  (honestReply scheme stack [.write 0,.write 1,.read,.read] ms {}).map (enc 64)
 
-#guard verdict scheme [.write 0,.write 1,.read,.read] stacker coin = some [true]
+#guard verdict scheme [.write 0,.write 1,.read,.read] stacker Toy.coin = some [true]
 
 end Toy
 

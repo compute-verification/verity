@@ -33,7 +33,7 @@ def entries (row : List Nat) : List Nat := row.dropLast
 /-- A tile's words: for each row of A and each row of B, the inner product of the noised rows. The
     noise of a row of B is keyed by the salt, the operand's root and the row's position; that of a row of
     A by the salt, the row's own digest and the operand's root. -/
-def product (salt rootB : Nat) (g : Tile) (a b : List (List Nat)) : Option (List Nat) :=
+def tileWords (salt rootB : Nat) (g : Tile) (a b : List (List Nat)) : Option (List Nat) :=
   some <| a.flatMap fun ra => (g.cols.zip b).map fun (j, rb) =>
     (((entries ra).zip (entries rb)).mapIdx fun l (x, y) =>
       (x + mix [salt, mix ra, rootB, l] % 4) * (y + mix [salt, rootB, j, l] % 4)).sum % 65536
@@ -55,7 +55,7 @@ def scheme : Scheme where
   opens _ root i v π := mix π == root && π[i]? == some (mix v)
   digest := mix
   layout := layout
-  product salt rootB _ g a b := product salt rootB g a b
+  product salt rootB _ g a b := tileWords salt rootB g a b
   rule _ _ ws := ws.all (· < 65536)
   within _ _ ws := decide (ws.count 0 * 4 ≤ ws.length)
   sample source _ tickets := (List.range 3).map fun j => mix [source, j] % tickets

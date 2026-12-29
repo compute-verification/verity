@@ -13,17 +13,15 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
-| `Spot` | SPOT, any number of stages, over any base argument | `sound_circuit` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
-| `PearlPlus` | proof of useful work | `sound` (COUNT over both challenges); `sound_tenth` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesSound.lean` `deployed_sound`, `Pouw/RefinesProver.lean` `deployed_count` (any prover of the deployed graph) |
-| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline` |
+| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | none beyond the leaf interface `Extracted` and the design's `Coverage` | joined to Flock in `security/Proofs/Flock/Argument/Spot/` |
+| `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `Pouw/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `Pouw/RefinesSound.lean` `deployed_sound`, `Pouw/RefinesProver.lean` `deployed_count` (any prover of the deployed graph) |
+| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `Poub/RefinesDecoded.lean` `refines_decoded`, `Poub/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `Poub/RefinesProver.lean` `bridge`, `Poub/RefinesCount.lean` `deployed_point` (any prover of the deployed session); `Poub/RefinesPooled.lean` `pooled_count`, `credited_point` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `honest_accepted` (ONE, completeness at every size); `rules_hold` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; no assumption: `writer` | none: a new construction |
-| `PoUS` | proof of useful space | `headline` (COUNT over memories and addresses); `valley` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); collision returned. Not established for the deployed codec: see the entry | `Pous/Refines.lean` `refines` |
-| `Wipe` | the memory attester's wipe | `erasure` (COUNT over prior content, secret and coins) | primitives idealized: the labels and the reads' derivation, errors `ε_labels`, `ε_reads`; trust in both attesters (the count read is the device's); hardware bound; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
-| `Network` | network accounting, the period check | `payload` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Device.Honest`); hardware bound (`Device.Observes`, `Fits`, `Mediated`); break returned: the forgery or collision this run's report exhibits (`Broken`) | `Network/Refines.lean` `refines` (rows form; converse false), `published_K` |
+| `PoUS` | proof of useful space | `headline` (COUNT over memories and addresses); `point` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); collision returned. Not established for the deployed codec: see the entry | `Pous/Refines.lean` `refines` |
+| `Wipe` | the memory attester's wipe | `headline` (COUNT over prior content, secret and coins) | primitives idealized: the labels and the reads' derivation, errors `ε_labels`, `ε_reads`; trust in both attesters (the count read is the device's); hardware bound; forgery returned | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
+| `Network` | network accounting, the period check | `headline` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Attester.Honest`); hardware bound (`Attester.Observes`, `Fits`, `Mediated`); break returned: the forgery or collision this run's report exhibits (`Broken`) | `Network/Refines.lean` `refines` (rows form; converse false), `published_K` |
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
-| `Policy` | the policy check | `check_iff` (ONE); `core` | none (`check_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
-
-For `PoUB` no theorem yet makes a deployed prover a prover of the library's graph.
+| `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Flock/Argument/`
 and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.
@@ -70,12 +68,17 @@ To port a library to `Common/`:
 
 1. Import the file of `Common/` you need, open `Common`, delete the library's copies, and rename its uses. A
    chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`.
-2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, and what
-   an accepted run's messages pass by `chain_accepted`.
+2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, what an
+   accepted run's messages pass by `chain_accepted`, and that an honest run is accepted by `chain_verdict`.
 3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.
 4. Print the headlines (`#check`) before and after: only the namespace of a shared name may differ. Then fix the
    modules of `security/Proofs/Constructions/` that import the library, and build them.
 5. Delete the library's line of `UNPORTED` and run `constructions/check.sh`.
+
+Traps: `mapM_some` has named two opposite statements; they are `eq_map_some` (from the messages read together
+back to each) and `mapM_map_some` (forward). `seqs` puts the first entry first; a proof that appends at the end
+goes through `count_seqs_concat`. The graph's input is an argument, `[]` where a library had none. A root of
+`security/Proofs/Constructions/` need not import every module beside it: build each module that names the library.
 
 Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
 namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
@@ -99,10 +102,12 @@ primitive idealized (named, with its error); trust in a device (named); hardware
 restriction on what the prover computes (never in a headline); `Prop` still to be proved.
 
 The same word for the same thing: any prover, or any ONE prover where its coins vary (`Strategy` is only
-an identifier); the verifier, and the check it computes; the memory or network attester; the declaration;
+an identifier); the verifier, and the check it computes; the memory or network attester;
+`Device`, the prover's hardware, and `Attester`, an attester's device; the declaration;
 a commitment, a root only where it is a Merkle tree's; a challenge, one message of fresh bits, and coins,
 all the random bits of a run; a reply, an opening where it opens a commitment; a share of the runs;
-wrong, since incorrect is said of proof blocks; a set for membership, a sequence for order, a
+wrong, since incorrect is said of proof blocks; a
+stage only for one of SPOT's sampling levels, and a phase for a piece of Flock; a set for membership, a sequence for order, a
 distribution for probabilities. Parameters stay out of a construction's name.
 
 ## Building and auditing

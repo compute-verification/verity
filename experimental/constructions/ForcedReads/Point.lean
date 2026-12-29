@@ -1,9 +1,9 @@
 import constructions.ForcedReads.Resealed
 
-/-! The parameter point: `headline_rules`' value at the 5-minute valley's sizes. -/
+/-! The parameter point: `headline_rules`' value at the 5-minute point's sizes. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity
+open Verity Common
 open Verity.PoUS
 
 private theorem errors {G c S P W D Zc T m1 m p p' : Nat}
@@ -53,7 +53,7 @@ private theorem total {A c f p Y : Nat} (y : Y = A * (A * c)) :
     c * ((p+1) * Y^p * f * A * A) = (p+1) * (f * Y^(p+1)) := by
   rw [Nat.pow_succ,y]; ac_rfl
 
-/-- **The parameter point**, `headline_rules`' value at the 5-minute valley's sizes, over every memory,
+/-- **The parameter point**, `headline_rules`' value at the 5-minute point's sizes, over every memory,
     with nothing evaluated: P passes, each of any declared events with at most 3·2^20 reads of K-bit
     blocks (96 GiB is 3·2^20 blocks of K = 2^18 bits), 256-bit digests and seeds, 4096·128 reads opened
     by the pass's sample coin of any range that holds R^(4096·128), any device of fewer than 2^40 steps
