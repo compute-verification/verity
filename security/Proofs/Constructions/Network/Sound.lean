@@ -7,9 +7,8 @@ import Proofs.Properties.Certifier.Records.Program
 /-!
 # Network accounting: what an accepted records check establishes
 
-`sound` is the link to the leak theorems' `NetTiming.Accepted` (through `relation_iff_accepted`), with error 0 and an
-explicit SHA-512 collision as its alternative. `traffic` and `bits_out` read the relation as bits per link and unit.
-`patterns_le`, `content_free` and `unsigned_any_key` say what it leaves open.
+`sound` is the relation, with error 0 and an explicit SHA-512 collision as its alternative. `traffic` reads it as what
+crossed each link. `content_free` and `unsigned_any_key` say what it leaves open.
 -/
 
 set_option autoImplicit false
@@ -249,38 +248,6 @@ theorem traffic {seen : List (Seen p)} (h : Relation p a seen) (ℓ : Fin p.egre
     rw [NetTiming.linkFrames_take_succ _ _ hl, traffic h ℓ t (by omega), hr, rowFrames_declared, List.range_succ,
       List.map_append, List.sum_append, List.take_add]
     simp
-
-/-- **Bits out, per link and unit**: the attester saw at most `8B` bits for each declared frame and for each of the
-`W·T·r` slots. -/
-theorem bits_out (fit : EvidenceFits p a) {seen : List (Seen p)} (h : Relation p a seen) (ℓ : Fin p.egress.size) :
-    (NetTiming.linkFrames (seen.take (buckets p)) ℓ).flatten.length ≤
-      min (declaredLink p a ℓ).frames.length (buckets p * p.grid.allocation) * (8 * p.grid.frameBytes) := by
-  have hsum : ((List.range (buckets p)).map (releases p a ℓ)).sum ≤ buckets p * p.grid.allocation := by
-    have := List.sum_le_length_nsmul ((List.range (buckets p)).map (releases p a ℓ)) p.grid.allocation (by
-      simp only [List.mem_map]; rintro _ ⟨u, -, rfl⟩; exact releases_le ℓ u)
-    simpa using this
-  rw [traffic h ℓ _ le_rfl, List.length_flatten]
-  refine (List.sum_le_length_nsmul _ (8 * p.grid.frameBytes) ?_).trans ?_
-  · simp only [List.mem_map]
-    rintro _ ⟨f, hf, rfl⟩
-    obtain ⟨f', hf', rfl⟩ := List.mem_map.mp (List.mem_of_mem_take hf)
-    exact (declared_length fit ℓ _ hf').le
-  · have := sum_releases_le (a := a) ℓ (buckets p)
-    rw [smul_eq_mul]
-    refine Nat.mul_le_mul_right _ ?_
-    simp only [List.length_map, List.length_take]
-    omega
-
-/-- From a finite set of openings with jitter below `J`, accepted runs show at most `#A · J^(W·T)` traffic patterns. The
-advice is the whole opening, so this bounds no leak (`content_free`). -/
-theorem patterns_le (A : Finset Evidence) (J : ℕ) :
-    {seen : List (Seen p) | seen.length = buckets p ∧ (∀ x ∈ seen, x.jitter < J) ∧ ∃ a ∈ A, Relation p a seen}.encard ≤
-      ((A.card * J ^ buckets p : ℕ) : ℕ∞) := by
-  let P : NetTiming.EgressPrediction p.egress.size p.grid.allocation Unit A := ⟨fun t _ a ℓ => declaredRow p a.1 ℓ t⟩
-  refine (Set.encard_le_encard ?_).trans ((NetTiming.encard_accSeqs_le_advice P (fun _ _ => ()) (buckets p) J).trans
-    (by simp))
-  rintro seen ⟨hl, hj, a, ha, h⟩
-  exact ⟨hl, hj, ⟨a, ha⟩, relation_iff_accepted.mp h⟩
 
 /-! ## What the relation does not bound -/
 

@@ -26,7 +26,6 @@ DEPLOYED = {
     "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
     "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
-    "Verity.Constructions.Network.getElem?_flatMap_range": "the deployed one is private",
     "Verity.Constructions.Poub.Accept.push_get!": HEAVY + "all of Mathlib",
     "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
     "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
@@ -50,7 +49,6 @@ NEAR = {
     "FlockArgument.Masked.shvzk_of_masked_fitted FlockArgument.Masked.shvzk_of_masked_fitted_key_play "
     "FlockArgument.Masked.shvzk_of_masked_fitted_play": PINNED,
     "FlockArgument.Spot.spot_flock FlockArgument.Spot.spot_flock_pair": PINNED,
-    "figure_11 figure_3_05": PINNED,
     "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
     "Verity.Flock.Argument.Prover.merkle_accepts Verity.Flock.Argument.Prover.merkle_accepts_hm96": UNREAD,
     "FlockArgument.Spot.TableCount FlockArgument.Spot.TableRate": "a count and a share, of one setting",

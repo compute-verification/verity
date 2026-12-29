@@ -4,8 +4,7 @@ import constructions.ForcedReads.Honest
     the theorem that under both a credited block's data is older than every key in use, a sequence
     violating it when either rule is dropped, and the stacking run that is accepted without them.
 
-    A read in flight. A read is checked under the key its block had when its index was sent
-    (`read_under_key_at_index`), so a re-key between a read's index and its digest would not change
+    A read in flight. A read is checked under the key its block had when its index was sent, so a re-key between a read's index and its digest would not change
     what the read must answer, and the prover, which starts both, keeps the old encoding until its read
     is done. The read is credited by the block's state at the moment its index was sent. In the graph a
     read's three messages are consecutive. -/
@@ -13,13 +12,6 @@ set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
 open Rounds.Execution
-
-/-- **A read answers under the commitment and key in use when its index was sent**, whatever its seed
-    and digest. ONE execution; no assumption. -/
-theorem read_under_key_at_index (v : View) (j s h c σ : Nat) (data : v.data.lookup j = some c)
-    (key : v.keys.lookup j = some σ) :
-    view [.read] [[j],[s],[h]] v = some ({v with reads := v.reads ++ [⟨j,c,σ,s,h⟩]},[]) := by
-  simp [view,data,key]
 
 /-- A sequence of events, each with its time. -/
 abbrev Timed := List (Nat × Event)
@@ -119,9 +111,9 @@ namespace Toy
 def stacker : Strategy := answering (fun _ => 64) fun ms =>
   let σ₀ := (ms[1]?.bind List.head?).getD 0
   let stack : Witness := {plan with data := fun k => if k = 1 then scheme.codec.encode σ₀ (plan.data 0) else plan.data k}
-  honestPassesReply scheme stack (closed [[.write 0,.write 1,.read,.read]]) ms {}
+  honestReply scheme stack (closed [[.write 0,.write 1,.read,.read]]) ms {}
 
-#guard verdict scheme [.write 0,.write 1,.read,.read] stacker Toy.coin = some [true]
+#guard passVerdict scheme [[.write 0,.write 1,.read,.read]] stacker Toy.coin = some [true]
 
 end Toy
 

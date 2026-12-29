@@ -210,6 +210,17 @@ theorem held_of_rowsCheck {w : ℕ} {dir : End} (hdir : dir = .ingress ∨ dir =
   rw [head, signed, named]
   rfl
 
+theorem answered_digest {what : String} {reg : Lean.Json} {a : Core.Answer} {y : Core.Integrity × Lean.Json}
+    (h : NetworkVerifier.Period.answered what reg a = .ok y) : a.digest = (Flock.WindowRecord.digest reg).toOption := by
+  unfold NetworkVerifier.Period.answered at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  · rename_i hne
+    simp at hne
+    exact hne.2
+
 /-- **The answer clause.** An answer the deployed check reads as accepted for a registration passes the library's
 `answered`, with the units the deployed check reads where the library asks for them. -/
 theorem answered_of {what : String} {reg : Lean.Json} {a : Core.Answer} {prof : Core.Integrity} {pub : Lean.Json}
@@ -217,7 +228,8 @@ theorem answered_of {what : String} {reg : Lean.Json} {a : Core.Answer} {prof : 
     (hfacts : factsOf what reg prof pub = .ok f) :
     _root_.Constructions.Network.answered reg (some f.units) (answerOf commit p s what reg a) = true ∧
       _root_.Constructions.Network.answered reg none (answerOf commit p s what reg a) = true := by
-  obtain ⟨acc, dg⟩ := answered_ok hans
+  have dg := answered_digest hans
+  have acc := answered_accept hans
   simp [_root_.Constructions.Network.answered, answerOf, hans, hfacts, dg, acc]
 
 theorem window_of_facts {w : ℕ} {reg : Lean.Json} {x : ExecutionPhase} (F : WindowFacts p s sd w reg x) :

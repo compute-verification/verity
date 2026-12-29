@@ -34,20 +34,10 @@ theorem same_prefix {n q r D R Z : Nat} {Call : Type} (pos : Fin R → Nat) (slo
   | succ t ih =>
     intro g
     by_cases lt : g.sent.length < p
-    · have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells' (hashAt pos slot (M',v) z H0) Dec' g := by
-        cases hk : ask g with
-        | inl x => simp [step,hk,calls g x lt hk,decodes g x lt]
-        | inr y =>
-          cases y with
-          | inr w => simp [step,hk]
-          | inl c =>
-            have : hashAt pos slot (M,v) z H0 g.sent c = hashAt pos slot (M',v) z H0 g.sent c := by
-              obtain ⟨c1,c2⟩ := c
-              unfold hashAt
-              cases hr : resolve pos z g.sent c1 with
-              | none => rfl
-              | some i => simp [named i _ (by have := (resolve_some hr).1; omega)]
-            simp [step,hk,this]
+    · have same : step ask tells (hashAt pos slot (M,v) z H0) Dec g = step ask tells' (hashAt pos slot (M',v) z H0) Dec' g :=
+        step_congr rfl (fun x hk => ⟨decodes g x lt,fun _ => calls g x lt hk⟩) fun c _ => hashAt_congr fun i hr => by
+          have := (resolve_some hr).1
+          simp [named i _ (by omega)]
       rw [play,play,same]
       exact ih _
     · obtain ⟨_,_,s,_,eq,_⟩ := grows ask tells (hashAt pos slot (M,v) z H0) Dec (t+1) g
@@ -83,49 +73,23 @@ theorem keysBy_write : ∀ (es : List Event) (u ℓ : Nat), writeKey es u = true
 private theorem tracked_keeps (blk : Nat → Nat) : ∀ (es : List Event) (st : Keys) (k : Nat), k < st.2.length →
     (es.foldl (track blk) st).2[k]? = st.2[k]?
   | [], _, _, _ => rfl
-  | .write j :: es, st, k, lt => tracked_keeps blk es _ k (by simpa [track] using lt)
-  | .rekey j :: es, st, k, lt => tracked_keeps blk es _ k (by simpa [track] using lt)
+  | .write j :: es, st, k, lt | .rekey j :: es, st, k, lt => tracked_keeps blk es _ k (by simpa [track] using lt)
   | .read :: es, st, k, lt => by
     rw [List.foldl_cons,tracked_keeps blk es _ k (by simp [track]; omega)]
     simp [track,List.getElem?_append_left lt]
-
-private theorem lookup_lt {l : List (Nat × Nat)} {j u B : Nat} (all : ∀ p ∈ l, p.2 < B) (h : l.lookup j = some u) :
-    u < B := by
-  induction l with
-  | nil => cases h
-  | cons p l ih =>
-    obtain ⟨a,b⟩ := p
-    simp only [List.lookup_cons] at h
-    split at h
-    · cases h; exact all (a,_) List.mem_cons_self
-    · exact ih (fun p m => all p (List.mem_cons_of_mem _ m)) h
 
 private theorem under_lt (blk : Nat → Nat) : ∀ (es : List Event) (st : Keys) (i u : Nat),
     (∀ p ∈ st.1, p.2 < st.1.length) → 0 < st.1.length + u → writeKey es u = true → readAt es i ≤ writeAt es u →
     ∀ x, (es.foldl (track blk) st).2[st.2.length + i]? = some x → x < st.1.length + u
   | [], _, _, _, _, _, wk, _, _, _ => by cases wk
   | .write j :: es, st, i, 0, _, _, _, le, _, _ => by simp [readAt,writeAt] at le
-  | .write j :: es, st, i, u+1, keys, _, wk, le, x, at_ => by
-    have := under_lt blk es (track blk st (.write j)) i u (fun p m => by
-      have m' : p = (j,st.1.length) ∨ p ∈ st.1 := by simpa [track] using m
-      show p.2 < (track blk st (.write j)).1.length
-      simp only [track,List.length_cons]
-      rcases m' with rfl | m'
-      · exact Nat.lt_succ_self _
-      · exact Nat.lt_succ_of_lt (keys p m')) (by simp only [track,List.length_cons]; omega) wk
-      (by simpa [readAt,writeAt] using le) x at_
-    simp only [track,List.length_cons] at this; omega
   | .rekey j :: es, st, i, 0, _, _, wk, _, _, _ => by cases wk
-  | .rekey j :: es, st, i, u+1, keys, _, wk, le, x, at_ => by
-    have := under_lt blk es (track blk st (.rekey j)) i u (fun p m => by
-      have m' : p = (j,st.1.length) ∨ p ∈ st.1 := by simpa [track] using m
-      show p.2 < (track blk st (.rekey j)).1.length
-      simp only [track,List.length_cons]
-      rcases m' with rfl | m'
+  | .write j :: es, st, i, u+1, keys, _, wk, le, x, at_ | .rekey j :: es, st, i, u+1, keys, _, wk, le, x, at_ => by
+    have := under_lt blk es ((j,st.1.length) :: st.1,st.2) i u (fun p m => by
+      rcases List.mem_cons.mp m with rfl | m
       · exact Nat.lt_succ_self _
-      · exact Nat.lt_succ_of_lt (keys p m')) (by simp only [track,List.length_cons]; omega) wk
-      (by simpa [readAt,writeAt] using le) x at_
-    simp only [track,List.length_cons] at this; omega
+      · exact Nat.lt_succ_of_lt (keys p m)) (by simp only [List.length_cons]; omega) wk (by simpa [readAt,writeAt] using le) x at_
+    simp only [List.length_cons] at this; omega
   | .read :: es, st, 0, u, keys, pos, _, _, x, at_ => by
     rw [List.foldl_cons,Nat.add_zero,tracked_keeps blk es _ _ (by simp [track])] at at_
     simp only [track,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self,List.getElem?_cons_zero,
@@ -133,7 +97,7 @@ private theorem under_lt (blk : Nat → Nat) : ∀ (es : List Event) (st : Keys)
     subst at_
     cases h : st.1.lookup (blk st.2.length) with
     | none => exact pos
-    | some u' => have := lookup_lt keys h; simp; omega
+    | some u' => have := keys _ (lookup_mem h); simp at this ⊢; omega
   | .read :: es, st, i+1, u, keys, pos, wk, le, x, at_ =>
     under_lt blk es (track blk st .read) i u keys pos wk (by simpa [readAt,writeAt] using le) x
       (by rw [List.foldl_cons] at at_; rw [← at_]; congr 1; simp [track]; omega)
@@ -148,20 +112,12 @@ theorem keyUnder_before {events : List Event} (starts : events.head? ≠ some .r
   cases h : (events.foldl (track blk) ([],[])).2[i]? with
   | none => rw [List.getElem?_eq_none_iff] at h; omega
   | some x =>
-    show x < u
-    match events, u with
-    | [], _ => cases wk
-    | .read :: _, _ => exact absurd rfl starts
-    | .write j :: es, 0 => simp [readAt,writeAt] at le
-    | .rekey j :: es, 0 => cases wk
-    | .write j :: es, u+1 =>
-      have := under_lt blk es (track blk ([],[]) (.write j)) i u (by simp [track]) (by simp [track]; omega) wk
-        (by simpa [readAt,writeAt] using le) x (by simpa [track] using h)
-      simp only [track,List.length_cons,List.length_nil] at this; omega
-    | .rekey j :: es, u+1 =>
-      have := under_lt blk es (track blk ([],[]) (.rekey j)) i u (by simp [track]) (by simp [track]; omega) wk
-        (by simpa [readAt,writeAt] using le) x (by simpa [track] using h)
-      simp only [track,List.length_cons,List.length_nil] at this; omega
+    rcases Nat.eq_zero_or_pos u with rfl | pos
+    · match events with
+      | [] | .rekey _ :: _ => cases wk
+      | .read :: _ => exact absurd rfl starts
+      | .write _ :: _ => simp [readAt,writeAt] at le
+    · simpa using under_lt blk events ([],[]) i u (by simp) (by simpa using pos) wk le x (by simpa using h)
 
 section
 variable {N n R Z Q D k Load space b : Nat}
@@ -185,36 +141,28 @@ def Device.Causal (before : Nat) : Prop :=
   dev.Hardware events before ∧
   ∀ M M' u, (∀ σ : Fin (N*n), σ.val % n < u → M σ = M' σ) → dev.prior M u = dev.prior M' u
 
+private theorem getD_snoc_le {o : List Nat} {x : Nat} (le : ∀ i, o.getD i 0 ≤ i) (small : x ≤ o.length) (i : Nat) :
+    (o ++ [x]).getD i 0 ≤ i := by
+  rcases Nat.lt_trichotomy i o.length with lt | rfl | gt
+  · simpa [List.getD_eq_getElem?_getD,List.getElem?_append_left lt] using le i
+  · simpa [List.getD_eq_getElem?_getD] using small
+  · simp [List.getD_eq_getElem?_getD,List.getElem?_eq_none (show (o ++ [x]).length ≤ i by simp; omega)]
+
 private theorem origins_le : ∀ (es : List Event) (ks : List (Nat × Nat)) (o : List Nat),
     (∀ p ∈ ks, p.2 < o.length) → (∀ i, o.getD i 0 ≤ i) → ∀ i, (origins es ks o).getD i 0 ≤ i
   | [], _, _, _, le => le
-  | .write j :: es, ks, o, small, le => origins_le es _ _
+  | .write j :: es, ks, o, small, le | .rekey j :: es, ks, o, small, le => origins_le es _ _
       (fun p m => by
         rcases List.mem_cons.mp m with rfl | m
         · simp
         · have := small p m; simp; omega)
-      (fun i => by
-        rcases Nat.lt_trichotomy i o.length with lt | rfl | gt
-        · simpa [List.getD_eq_getElem?_getD,List.getElem?_append_left lt] using le i
-        · simp [List.getD_eq_getElem?_getD]
-        · simp [List.getD_eq_getElem?_getD,List.getElem?_eq_none (show (o ++ [o.length]).length ≤ i by simp; omega)])
-  | .rekey j :: es, ks, o, small, le => origins_le es _ _
-      (fun p m => by
-        rcases List.mem_cons.mp m with rfl | m
-        · simp
-        · have := small p m; simp; omega)
-      (fun i => by
-        rcases Nat.lt_trichotomy i o.length with lt | rfl | gt
-        · simpa [List.getD_eq_getElem?_getD,List.getElem?_append_left lt] using le i
-        · have prev : (ks.lookup j).getD 0 ≤ o.length := by
+      (getD_snoc_le le (by
+        first
+        | exact Nat.le_refl _
+        | exact Nat.le_trans (le _) (by
             cases h : ks.lookup j with
             | none => exact Nat.zero_le _
-            | some u => exact Nat.le_of_lt (small _ (lookup_mem h))
-          have := le ((ks.lookup j).getD 0)
-          simp [List.getD_eq_getElem?_getD] at this ⊢; omega
-        · have none : (o ++ [o.getD ((ks.lookup j).getD 0) 0])[i]? = none :=
-            List.getElem?_eq_none (by simp; omega)
-          rw [List.getD_eq_getElem?_getD,none]; exact Nat.zero_le _)
+            | some u => exact Nat.le_of_lt (small _ (lookup_mem h)))))
   | .read :: es, ks, o, small, le => origins_le es ks o small le
 
 /-- The write whose data a key is a key of drew a key no later than it. -/
@@ -302,13 +250,23 @@ private theorem keyCount_take : ∀ (es : List Event) (a b x : Nat), a < b → e
     simp only [keyCount,List.take_succ_cons,List.countP_cons] at this ⊢
     omega
 
+/-- Pair σ is under the key in use of a block at time t: the key of the block's latest write or
+    re-key at or before t. -/
+def Current (es : Timed) (t : Nat) {m : Nat} (n : Nat) (σ : Fin m) : Prop :=
+  ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
+    (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧ σ.val % n = keyCount ((es.map (·.2)).take b)
+
+/-- **R2, as the verifier credits**: pair σ's key is a key of the write that committed the data a
+    block holds at t, and that data has been committed for P (`Credited`). -/
+def Waited (P : Nat) (es : Timed) (t : Nat) {m : Nat} (n : Nat) (σ : Fin m) : Prop :=
+  ∃ x d a, Credited P es x t ∧ dataTime es x t = some d ∧ es[a]? = some (d,Event.write x) ∧
+    origin (es.map (·.2)) (σ.val % n) = keyCount ((es.map (·.2)).take a)
+
 /-- Under both rules, memories that differ only at pairs under keys in use at a time t hold the same
     words under every key drawn before the write of a block credited at t. -/
 private theorem agree_before_credit (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
     (r1 : KeysExpire es P T) (le : t ≤ T) (M M' : Fin (N*n) → Fin Q)
-    (differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
-      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
-      σ.val % n = keyCount ((es.map (·.2)).take b))
+    (differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → Current es t n σ)
     {x d a : Nat} (credited : Credited P es x t) (dx : dataTime es x t = some d) (at_ : es[a]? = some (d,Event.write x))
     (σ : Fin (N*n)) (lt : σ.val % n < keyCount ((es.map (·.2)).take a)) : M σ = M' σ := by
   have wr : (es.map (·.2))[a]? = some (Event.write x) := by simp [at_]
@@ -374,11 +332,8 @@ theorem Whole.mono {m q : Nat} {live credit : Fin m → Bool} {family : List (Fi
 theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {P T t : Nat}
     (r1 : KeysExpire es P T) (le : t ≤ T) {before : Nat} (causal : dev.Causal (es.map (·.2)) before)
     (inuse credit : Fin (N*n) → Bool) (ω : Fin (N*n) → Fin Q) (sub : ∀ s, credit s = true → inuse s = true)
-    (used : ∀ σ : Fin (N*n), inuse σ = true → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
-      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
-      σ.val % n = keyCount ((es.map (·.2)).take b))
-    (decoded : ∀ σ ∈ dev.opens, credit σ = true → ∃ x d a, Credited P es x t ∧ dataTime es x t = some d ∧
-      es[a]? = some (d,Event.write x) ∧ origin (es.map (·.2)) (σ.val % n) = keyCount ((es.map (·.2)).take a))
+    (used : ∀ σ : Fin (N*n), inuse σ = true → Current es t n σ)
+    (decoded : ∀ σ ∈ dev.opens, credit σ = true → Waited P es t n σ)
     (young : ∀ σ ∈ dev.opens, credit σ = false → inuse σ = true) :
     Whole (fun σ => credit σ || decide (σ ∈ dev.opens))
       ((tables (N*n) Q).filter fun M => agrees (fun s => if inuse s then none else some (ω s)) M) ∧
@@ -394,9 +349,7 @@ theorem under_rules (es : Timed) (sorted : es.Pairwise fun a b => a.1 ≤ b.1) {
     have := List.all_eq_true.mp (List.mem_filter.mp m).2 σ (List.mem_finRange σ)
     simp only [no] at this
     exact (beq_iff_eq.mp this).symm
-  have differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → ∃ y ∈ blocks es, ∃ k b, keyTime es y t = some k ∧
-      (es[b]? = some (k,Event.write y) ∨ es[b]? = some (k,Event.rekey y)) ∧
-      σ.val % n = keyCount ((es.map (·.2)).take b) := fun σ ne => used σ (by
+  have differ : ∀ σ : Fin (N*n), M σ ≠ M' σ → Current es t n σ := fun σ ne => used σ (by
     cases h : inuse σ
     · exact absurd ((old M mem σ h).trans (old M' mem' σ h).symm) ne
     · rfl)

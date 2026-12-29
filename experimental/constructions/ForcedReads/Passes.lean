@@ -14,24 +14,21 @@ def somePass {A Y : Type} (bad : List Y → A → Y → Bool) (a : A) (l : List 
     | some y => bad (l.take p) a y
     | none => false
 
+theorem somePass_iff {A Y : Type} {bad : List Y → A → Y → Bool} {a : A} {l : List Y} :
+    somePass bad a l = true ↔ ∃ p, ∃ lt : p < l.length, bad (l.take p) a l[p] = true := by
+  simp only [somePass,List.any_eq_true,List.mem_range]
+  exact exists_congr fun p => ⟨fun ⟨lt,h⟩ => ⟨lt,by simpa [lt] using h⟩,fun ⟨lt,h⟩ => ⟨lt,by simpa [lt] using h⟩⟩
+
 theorem somePass_snoc {A Y : Type} (bad : List Y → A → Y → Bool) (a : A) (l : List Y) (y : Y) :
     somePass bad a (l ++ [y]) = (somePass bad a l || bad l a y) := by
-  have same : ∀ p, p < l.length → (match (l ++ [y])[p]? with
-      | some y' => bad ((l ++ [y]).take p) a y'
-      | none => false) = (match l[p]? with
-      | some y' => bad (l.take p) a y'
-      | none => false) := fun p lt => by
-    rw [List.getElem?_append_left lt,List.take_append_of_le_length (Nat.le_of_lt lt)]
-  have inner : ((List.range l.length).any fun p => match (l ++ [y])[p]? with
-      | some y' => bad ((l ++ [y]).take p) a y'
-      | none => false) = somePass bad a l := by
-    unfold somePass
-    rw [Bool.eq_iff_iff]
+  unfold somePass
+  rw [List.length_append,List.length_singleton,List.range_succ,List.any_append]
+  congr 1
+  · rw [Bool.eq_iff_iff]
     simp only [List.any_eq_true,List.mem_range]
-    exact ⟨fun ⟨p,lt,h⟩ => ⟨p,lt,(same p lt) ▸ h⟩,fun ⟨p,lt,h⟩ => ⟨p,lt,(same p lt).symm ▸ h⟩⟩
-  unfold somePass at inner ⊢
-  rw [List.length_append,List.length_singleton,List.range_succ,List.any_append,inner]
-  simp
+    exact exists_congr fun p => and_congr_right fun lt => by
+      rw [List.getElem?_append_left lt,List.take_append_of_le_length (Nat.le_of_lt lt)]
+  · simp
 
 /-- **Passes, counted.** If, whatever fewer than P passes h came before, the event `bad h` holds on at
     most a share c/D of the (memory, pass) pairs, then it holds in some pass on at most P·#passes^(P−1)·c/D
@@ -85,7 +82,9 @@ def reused {R Z D : Nat} (h : List (Pass R Z D)) (y : Pass R Z D) : Bool :=
 
 /-- **Seeds among given ones are few**: at most a share R·#T/Z of the sequences of seeds. A COUNT. -/
 theorem reused_rare {R Z : Nat} (T : List (Fin Z)) :
-    (tables R Z).countP (fun z => (List.finRange R).any fun i => T.contains (z i)) * Z ≤ R * T.length * (tables R Z).length :=
-  fiber_any (fun i z => T.contains (z i)) T.length fun _ _ => ⟨T,Nat.le_refl _,fun v pv _ => by simpa using pv⟩
+    (tables R Z).countP (fun z => (List.finRange R).any fun i => T.contains (z i)) * Z ≤ R * T.length * (tables R Z).length := by
+  have := count_any (fun i z => T.contains (z i)) (tables R Z) (D := Z)
+    (fun i => fiber _ i fun _ => ⟨T,Nat.le_refl _,fun v pv _ => by simpa using pv⟩) (List.finRange R)
+  simpa [Nat.mul_assoc] using this
 
 end Constructions.ForcedReads

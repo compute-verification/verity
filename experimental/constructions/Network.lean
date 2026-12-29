@@ -73,6 +73,7 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
   lengths, the starting state and each window's observation (`Explained`), each within its term's
   count (`Counted`), the secret takes at most 2^K values. Both are a `Prop` still to be proved, as is a
   window's error, a count over the audit's coins (`WindowError`).
+  `secrets_satisfiable`: the hypotheses of `secrets` hold together.
 * `Honest.lean`, `Instance.lean`: honest, rejected and forged runs, and K at 9,600 connections, evaluated.
 
 Not established: how often a finder succeeds, so `headline` has no COUNT. The only coins of `graph` are the

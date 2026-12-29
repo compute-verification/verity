@@ -15,18 +15,11 @@ def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
 
 /-- The honest prover: it answers from the messages of its latest turn. -/
 def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Witness) : Strategy :=
-  answering (widthAt (passWidths S.widths passes)) (honestPassesReply S plan (closed passes) · {})
+  answering (widthAt (passWidths S.widths passes)) (honestReply S plan (closed passes) · {})
 
 /-- The verdict of a prover's run of passes under the given coins. -/
 def passVerdict (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   outcome σ "prover" (coins ω) [] (passGraph S passes "prover" "verifier")
-
-/-- The honest prover of one pass. -/
-def honest (S : Scheme) (events : List Event) (plan : Witness) : Strategy := honestPasses S [events] plan
-
-/-- The verdict of a prover's run of one pass under the given coins. -/
-def verdict (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
-  outcome σ "prover" (coins ω) [] (graph S events "prover" "verifier")
 
 namespace Toy
 
@@ -39,14 +32,14 @@ def events : List Event := [.write 0,.write 1,.read,.rekey 0,.read,.read]
 def plan : Witness := ⟨fun k => 1000 + 77 * k,fun k => 5 + k,fun t => t % 2⟩
 
 -- An honest run is accepted.
-#guard verdict scheme events (honest scheme events plan) Toy.coin = some [true]
+#guard passVerdict scheme [events] (honestPasses scheme [events] plan) Toy.coin = some [true]
 
 -- A prover that sends a fixed digest at each read is rejected.
-#guard verdict scheme events (fun d => (honest scheme events plan d).map fun m =>
+#guard passVerdict scheme [events] (fun d => (honestPasses scheme [events] plan d).map fun m =>
     if d.length = 4 ∨ d.length = 6 ∨ d.length = 8 then word 64 0 else m) Toy.coin = some [false]
 
 -- A run that names a block never written is not accepted: the honest prover has nothing to send and aborts.
-#guard verdict scheme events (honest scheme events {plan with index := fun _ => 9}) Toy.coin = none
+#guard passVerdict scheme [events] (honestPasses scheme [events] {plan with index := fun _ => 9}) Toy.coin = none
 
 /-- Two passes: the second writes nothing; it re-keys block 1 and reads the blocks of the first. -/
 def twoPasses : List (List Event) := [events,[.rekey 1,.read,.read]]

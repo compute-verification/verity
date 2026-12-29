@@ -5,8 +5,7 @@ import security.Proofs.Finite
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
-    ONE execution: the run of the graph is its turns one after another, and an accepted run's messages
-    pass the check. Over the executions of one prover as the coins vary: which messages are fixed
+    ONE execution: openings that pass, and two of one read. Over the executions of one prover as the coins vary: which messages are fixed
     before which coin. No assumption anywhere. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
@@ -15,34 +14,9 @@ open Rounds Rounds.Execution Verity.Security
 
 variable {I : Inputs}
 
-/-- The protocol's turns before the verdict, for a sequence of senders. -/
-def moves (S : Scheme) (passes : List (List Event)) (senders : List Bool) : List (∀ n, Action Ask n) :=
-  movesOf (passWidths S.widths passes) (proverTurn S passes "prover") senders
-
-/-- The log of a prover's run of passes after its first m messages. -/
-def passLogAt (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
-  (moves S passes ((passTurns passes).take m)).foldl (turn σ "prover" (coins ω) []) []
-
-/-- The messages of a prover's run of passes, before the verdict. -/
-def passTranscript (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
-  said (passLogAt S passes σ ω (passTurns passes).length)
-
 /-- The log of a prover's run of one pass after its first m messages. -/
-def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log := passLogAt S [events] σ ω m
-
-/-- The messages of a prover's run of one pass, before the verdict. -/
-def transcript (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : List (Option Message) :=
-  passTranscript S [events] σ ω
-
-/-- **An accepted run's messages pass the verifier's check.** ONE execution, any prover; no
-    assumption. -/
-theorem accepted (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat)
-    (ok : passVerdict S passes σ ω = some [true]) : ∃ ms, (passTranscript S passes σ ω).mapM id = some ms ∧
-      acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) ms) {} = true := by
-  obtain ⟨ms,all,pass⟩ := chain_accepted (by decide) (moves S passes (passTurns passes)) _ ok
-  refine ⟨ms,?_,pass⟩
-  rw [passTranscript,passLogAt,List.take_length,all]
-  exact mapM_map_some ms
+def logAt (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
+  (movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" ((turns events).take m)).foldl (turn σ "prover" (coins ω) []) []
 
 /-- Openings that pass: every sampled read is checked against a data word, a salt and an encoding
     among the words opened. -/
@@ -64,20 +38,20 @@ theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 
 /-- The verifier has at most one turn for each coin among the senders. -/
-private theorem nextTurn_moves (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : ∀ (bs : List Bool) (h : Log),
-    nextTurn ((moves S passes bs).foldl (turn σ "prover" (coins ω) []) h) "verifier" ≤ nextTurn h "verifier" + bs.count false
+private theorem nextTurn_moves (S : Scheme) (events : List Event) (σ : Strategy) (ω : Nat → Nat) : ∀ (bs : List Bool) (h : Log),
+    nextTurn ((movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" bs).foldl (turn σ "prover" (coins ω) []) h) "verifier" ≤ nextTurn h "verifier" + bs.count false
   | [], _ => Nat.le_refl _
   | b :: bs, h => by
-    refine Nat.le_trans (nextTurn_moves S passes σ ω bs _) ?_
+    refine Nat.le_trans (nextTurn_moves S events σ ω bs _) ?_
     rw [turn_eq]
     cases b <;> cases (some [] :: said h).mapM id <;>
       simp [nextTurn,List.countP_append,proverTurn,coinTurn] <;> omega
 
 /-- **The first m messages are fixed by the coins of the verifier's turns among them.** Over the
     executions of one prover as the coins vary; derived from the run of the graph; no assumption. -/
-theorem pass_messages_fixed (S : Scheme) (passes : List (List Event)) (σ : Strategy) (m N : Nat)
-    (le : ((passTurns passes).take m).count false ≤ N) :
-    (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => passLogAt S passes σ ω m) := by
+theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
+    (le : ((turns events).take m).count false ≤ N) :
+    (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => logAt S events σ ω m) := by
   intro u w same
   refine turns_fixed _ fun pre a ⟨rest,sub⟩ other xs => ?_
   obtain ⟨bs,_,split,first,_⟩ := List.map_eq_append_iff.mp sub.symm
@@ -86,21 +60,15 @@ theorem pass_messages_fixed (S : Scheme) (passes : List (List Event)) (σ : Stra
   cases b with
   | true => exact absurd rfl other
   | false =>
-    have few := nextTurn_moves S passes σ u before []
-    have lt : nextTurn ((moves S passes before).foldl (turn σ "prover" (coins u) []) []) "verifier" < N := by
+    have few := nextTurn_moves S events σ u before []
+    have lt : nextTurn ((movesOf (passWidths S.widths [events]) (proverTurn S [events] "prover") "verifier" before).foldl (turn σ "prover" (coins u) []) []) "verifier" < N := by
       rw [split] at le
       simp only [List.count_append,List.count_cons_self] at le
       simp only [nextTurn,List.countP_nil,Nat.zero_add] at few ⊢
       omega
     have := congrFun same ⟨_,lt⟩
-    simp only [moves,movesOf] at this
+    simp only [movesOf] at this
     simp [coinTurn,Action.respond,PrivateInput.respond,coins,this]
-
-/-- `pass_messages_fixed` for one pass. -/
-theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
-    (le : ((turns events).take m).count false ≤ N) :
-    (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => logAt S events σ ω m) :=
-  pass_messages_fixed S [events] σ m N (by rwa [passTurns_one])
 
 /-- The messages before event a. -/
 def before (events : List Event) (a : Nat) : List Bool := (events.take a).flatMap Event.turns

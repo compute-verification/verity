@@ -116,13 +116,6 @@ theorem fiber {t : Nat} : ∀ {n : Nat} (P : (Fin n → Fin D) → Bool) (i : Fi
         | zero => rfl
         | succ j => exact off j fun eq => ne (congrArg Fin.succ eq)
 
-/-- **Some coordinate, few values.** `fiber_many` for an event of any of the n coordinates: at most n times the share. -/
-theorem fiber_any {n : Nat} (P : Fin n → (Fin n → Fin D) → Bool) (t : Nat)
-    (few : ∀ i (u : Fin n → Fin D), ∃ C : List (Fin D), C.length ≤ t ∧
-      ∀ v, P i v = true → (∀ j, j ≠ i → u j = v j) → v i ∈ C) :
-    (tables n D).countP (fun v => (List.finRange n).any fun i => P i v) * D ≤ n * t * (tables n D).length := by
-  simpa [Nat.mul_assoc] using count_any P (tables n D) (fun i => fiber (P i) i (few i)) (List.finRange n)
-
 /-! The family of memories, and Core's count of the memories a held value predicts. -/
 
 /-- Every read: a memory of the family and an address. -/
@@ -181,7 +174,7 @@ def defined (known : Fin n → Option (Fin q)) : Nat := (List.finRange n).countP
 /-- **A family whole on some slots** (`credit`): the memories that agree with words fixed at m of
     those slots are at most a share q^-m of the family. The idealized codec: under each of those keys
     the encoding of a block's data is a uniform word, independent of the other slots' words
-    (`whole_tables`, `whole_fixed`). -/
+    (`whole_fixed`). -/
 def Whole (credit : Fin n → Bool) (family : List (Fin n → Fin q)) : Prop :=
   ∀ known, (∀ s, credit s = false → known s = none) → family.countP (agrees known) * q^(defined known) ≤ family.length
 
@@ -222,10 +215,6 @@ theorem count_agrees : ∀ (n q : Nat) (known : Fin n → Option (Fin q)),
           (List.countP_pos_iff.mpr ⟨w,List.mem_finRange w,by simp⟩)
       simp only [Option.isSome_some,↓reduceIte,Nat.pow_add,Nat.pow_one,one]
       rw [Nat.mul_one,← ih]; ac_rfl
-
-/-- **Every sequence of n words is a family whole on every slot.** -/
-theorem whole_tables (n q : Nat) (credit : Fin n → Bool) : Whole credit (tables n q) := fun known _ => by
-  rw [count_agrees,length_tables]; exact Nat.le_refl _
 
 /-- **The words off some slots fixed, the family is whole on those slots.** The sequences of n words
     that hold the words ω at the slots not credited are a family whole on the credited slots: the
