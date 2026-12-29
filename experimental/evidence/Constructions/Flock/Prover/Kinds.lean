@@ -34,6 +34,8 @@ inductive Kind where
   | rows | files | bytes | layers | index | indices | committed | openings
   -- the opening's: what it has sent beside the channel's state, and a draw of it
   | live | drawnCoins | words | wordMessage | proofs | final | opening
+  -- masked level 0's: its hiding messages, and the lane phase's record
+  | hidden | laneRecord
   -- the ring switch's
   | unit | points | claims | claim | switches | switched
   deriving DecidableEq
@@ -70,6 +72,8 @@ inductive Kind where
   | .proofs => Array LevelProof
   | .final => FinalProof
   | .opening => LigeritoProof
+  | .hidden => Zk.Level0Msgs
+  | .laneRecord => Zk.L0Rec
   | .unit => Unit
   | .points => Array (List F128)
   | .claims => Array Claim

@@ -195,9 +195,9 @@ def nextMessage (reveal : Nat → List Nat) : List Event → Nat → Nat → Lis
 /-- The script follows in the run of a prover that sends `nextMessage`, under the coins `coinWords`
     and then the sample coin, when the wire carries every word; then what follows the pass (`bs`, L). -/
 theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat) (ω : Nat → Nat)
-    (reveal : Nat → List Nat) (coin : Nat) (wc : ∀ j, Wire W.commitment [c j]) (wk : ∀ j k, Wire W.key [κ j k])
-    (wi : ∀ r, r < R → Wire W.index [blk r]) (ws : ∀ r, r < R → Wire W.seed [sd r]) (wd : ∀ r, Wire W.digest [d r])
-    (wn : Wire W.coin [coin]) (wo : Wire W.opening (reveal coin)) (bs : List (Bool × Nat)) (L : List (List Nat)) :
+    (reveal : Nat → List Nat) (coin : Nat) (wc : ∀ j, InWidth W.commitment [c j]) (wk : ∀ j k, InWidth W.key [κ j k])
+    (wi : ∀ r, r < R → InWidth W.index [blk r]) (ws : ∀ r, r < R → InWidth W.seed [sd r]) (wd : ∀ r, InWidth W.digest [d r])
+    (wn : InWidth W.coin [coin]) (wo : InWidth W.opening (reveal coin)) (bs : List (Bool × Nat)) (L : List (List Nat)) :
     ∀ (es : List Event) (st : Keys) (pre : List (List Nat)) (k : Nat),
       (∀ x, x.length < (turns es).length → f (pre ++ x) = nextMessage c d blk reveal es st.1.length st.2.length x) →
       (∀ i w, (coinWords κ blk sd es st ++ [coin])[i]? = some w → ω (k+i) = w) →
