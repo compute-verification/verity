@@ -48,6 +48,8 @@ session's pads.
 * `Replay.Lc.combT_lcU`, `zrT_lcV`: the prover's halved circuit and witness columns after `j` rounds are the model's
   `lcU`, `lcV` folded at the first `j` round coins (`foldl_halve`, `FoldRealizes.fold`, `zr0_hcol`), so its round-`j`
   message is the model's (`msg_lcMsg`).
+* `Masked.LcReads`, `lcReads_any`, `lcH_any`, `lcH_msg_any`, `PiopRead.lc`, `PiopRead.zp`: the lincheck's values at any
+  `--zk` table, coin reader and trace; the deployed session's are their instances.
 * `Masked.rhoF_out`, `tsF_lc`, `lcH_exe`: the sample's residual and round coins are the zerocheck's output `ρ` and the
   `lcCoins` round coins, so the cut's honest lincheck message is `lcMsg` at the executable's coins.
 * `Masked.src_lc0`, `src_lc1`, `src_zp`: `PiopSrc`'s lincheck fields at the deployed source.
@@ -192,24 +194,150 @@ theorem arr_eq_pushes {α : Type} [Inhabited α] {a : Array α} {f : ℕ → α}
   rw [← getElem!_pos a k h1, ← getElem!_pos (FlockComplete.Replay.pushes f n) k h2, h k (lt_of_lt_of_eq h1 hs),
     FlockComplete.Replay.pushes_get f n k (lt_of_lt_of_eq h1 hs)]
 
+/-- Every lincheck message index is below `h_ab`. -/
+theorem lc_lt_hab (L : _root_.Flock.Zk.PadLayout) {i t : ℕ} (hi : i < L.nLc) (ht : t < 2) : L.lc i t < L.hab := by
+  simp only [_root_.Flock.Zk.PadLayout.hab, _root_.Flock.Zk.PadLayout.zp, _root_.Flock.Zk.PadLayout.lc]
+  omega
+
+/-- Every `z_partial` index is below `h_ab`. -/
+theorem zp_lt_hab (L : _root_.Flock.Zk.PadLayout) {i : ℕ} (hi : i < 64) : L.zp i < L.hab := by
+  simp only [_root_.Flock.Zk.PadLayout.hab, _root_.Flock.Zk.PadLayout.zp]
+  omega
+
+/-! ## At any table and coin reader -/
+
+section AnyTable
+variable {t : _root_.Flock.Stmt} {z : ZkHidden.ZkTab t} {cz : Composed.CoinsZK (Composed.RestOf z.table t)} {r : Fin 2}
+
+/-- **A table's residual coins are the zerocheck's output `ρ`** at coins `cs` it reads them from. -/
+theorem rhoF_out_any {cs : FlockComplete.Replay.Zc.Challenges}
+    (h : ∀ k < z.table.S.m - 6, (Composed.rhoF z.table t cz r)[k]! = cs.ρ k) (tr : FlockComplete.Trace) :
+    Composed.rhoF z.table t cz r = (FlockComplete.Replay.Zc.out z.table.S.m cs tr).rho :=
+  arr_eq_pushes (by unfold Composed.rhoF; exact Array.size_ofFn) h
+
+/-- **A table's lincheck coins are `ls`**: `α`, `β` and the round coins. -/
+structure LcReads (z : ZkHidden.ZkTab t) (cz : Composed.CoinsZK (Composed.RestOf z.table t)) (r : Fin 2)
+    (ls : FlockComplete.Replay.Lc.Challenges) : Prop where
+  α : cz.rest.lcAlpha r = ls.ca 0
+  β : cz.rest.lcBeta r = ls.cb 0
+  τ : Composed.tsF z.table t cz r = FlockComplete.Replay.pushes ls.τ (z.table.S.kLog - 6)
+
+/-- **A table's lincheck coins are `coin`'s** (`lcCoins`) where it reads each at its round after the rep's first, `b`. -/
+theorem lcReads_any (coin : ℕ → ℕ → _root_.Flock.F128) (b : ℕ)
+    (hα : cz.rest.lcAlpha r = coin (b + (3 + (t.m - 6))) 0) (hβ : cz.rest.lcBeta r = coin (b + (4 + (t.m - 6))) 0)
+    (hτ : ∀ i, cz.rest.ts r i = coin (b + (5 + (t.m - 6) + i.val)) 0) :
+    LcReads z cz r (FlockComplete.lcCoins coin (b + 3 + (z.table.S.m - 6)) (z.table.S.kLog - 6)) where
+  α := hα.trans (congrArg (fun q => coin q 0) (Nat.add_assoc _ _ _).symm)
+  β := hβ.trans (show coin (b + (4 + (t.m - 6))) 0 = coin (b + 3 + (t.m - 6) + 1) 0 from
+    congrArg (fun q => coin q 0) (by omega))
+  τ := by
+    refine arr_eq_pushes (by unfold Composed.tsF; exact Array.size_ofFn) fun k hk => ?_
+    unfold Composed.tsF
+    rw [getElem!_pos _ k (by rw [Array.size_ofFn]; exact hk), Array.getElem_ofFn, hτ]
+    show coin (b + (5 + (t.m - 6) + k)) 0 = coin (b + 3 + (t.m - 6) + 2 + k) 0
+    exact congrArg (fun q => coin q 0) (by omega)
+
+variable {cs : FlockComplete.Replay.Zc.Challenges} {ls : FlockComplete.Replay.Lc.Challenges}
+
+/-- **A table's honest lincheck message is `lcMsg`** at the coins it reads. -/
+theorem lcH_any (hρ : ∀ k < z.table.S.m - 6, (Composed.rhoF z.table t cz r)[k]! = cs.ρ k)
+    (hz : Composed.zcF z.table t cz r = cs.z) (hl : LcReads z cz r ls)
+    (zw : FlockSoundness.Model.Witness z.table.S.m) (tr : FlockComplete.Trace) (i : ℕ) :
+    Composed.lcH z.table t cz r zw i =
+      Composed.Lincheck.lcMsg (2 ^ z.table.S.kLog)
+        (Composed.Lincheck.lcU z.table.S (FlockComplete.Replay.Zc.out z.table.S.m cs tr).z (ls.ca 0) (ls.cb 0)
+          (FlockComplete.Replay.Zc.out z.table.S.m cs tr).rho)
+        (Composed.Lincheck.lcV z.table.S (FlockComplete.Replay.Zc.out z.table.S.m cs tr).rho zw)
+        ((FlockComplete.Replay.pushes ls.τ (z.table.S.kLog - 6)).toList.map FlockSoundness.Refine.fOf) i := by
+  unfold Composed.lcH
+  rw [show Composed.zcF z.table t cz r = (FlockComplete.Replay.Zc.out z.table.S.m cs tr).z from hz, hl.α, hl.β,
+    rhoF_out_any hρ tr, hl.τ]
+
+/-- A trace with a table's bits has its `z` bits. -/
+theorem BitsOf.z_eq {tr : FlockComplete.Trace} {zw : FlockSoundness.Model.Witness z.table.S.m} (h : BitsOf z tr zw) :
+    ∀ a : Fin (2 ^ z.table.S.m), FlockComplete.Replay.Zc.bitF tr.z a.val = ((zw a).val : 𝔽) := fun a => by
+  rw [h.2.2]
+  unfold Composed.cT
+  exact dite_eq_left a.isLt
+
+/-- **A table's honest lincheck message is the prover's** at the coins it reads, wherever the circuit fold returns
+`full`. -/
+theorem lcH_msg_any {zw : FlockSoundness.Model.Witness z.table.S.m} {tr : FlockComplete.Trace}
+    (hρ : ∀ k < z.table.S.m - 6, (Composed.rhoF z.table t cz r)[k]! = cs.ρ k)
+    (hz : Composed.zcF z.table t cz r = cs.z) (hl : LcReads z cz r ls) (hb : BitsOf z tr zw)
+    {full : Array _root_.Flock.F128}
+    (hfold : t.circuitFold.fold (ls.ca 0)
+      (_root_.Flock.skipWeights (FlockComplete.Replay.Zc.out z.table.S.m cs tr).z)
+      ((FlockComplete.Replay.Zc.out z.table.S.m cs tr).rho.extract 0 (t.circuitFold.kLog - 6)) = .ok full)
+    {i : ℕ} (hi : i < t.c.kLog - 6) :
+    Composed.lcH z.table t cz r zw i =
+      (FlockLevel3.GF128.of (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m tr
+          (FlockComplete.Replay.Zc.out z.table.S.m cs tr) full ls i).1,
+        FlockLevel3.GF128.of (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m tr
+          (FlockComplete.Replay.Zc.out z.table.S.m cs tr) full ls i).2) :=
+  (lcH_any hρ hz hl zw tr i).trans (FlockComplete.Replay.Lc.msg_lcMsg z.table.S t.circuitFold
+    (FlockSoundness.Refine.stmtOf_fold t z.wf.1 (FlockSoundness.Refine.regionsOf t)) tr
+    (FlockComplete.Replay.Zc.out z.table.S.m cs tr) (FlockComplete.Replay.pushes_size _ _) zw hb.z_eq ls full
+    (FlockLevel3.fold_size t _ _ _ full hfold) hfold hi).symm
+
+namespace PiopRead
+variable {zw : FlockSoundness.Model.Witness z.table.S.m} {tr : FlockComplete.Trace}
+  {mk : ℕ → _root_.Flock.F128} {h : Array _root_.Flock.F128} {L : ℕ}
+  {R : Fin 2 → Fin L → 𝔽} (H : PiopRead z cz r mk h tr cs zw R) (hl : LcReads z cz r ls)
+include H hl
+local notation "lay" => Composed.layOf z.table t
+
+theorem lc {full : Array _root_.Flock.F128}
+    (hfold : t.circuitFold.fold (ls.ca 0)
+      (_root_.Flock.skipWeights (FlockComplete.Replay.Zc.out z.table.S.m cs tr).z)
+      ((FlockComplete.Replay.Zc.out z.table.S.m cs tr).rho.extract 0 (t.circuitFold.kLog - 6)) = .ok full)
+    {i k : ℕ} (hi : i < t.c.kLog - 6) (hk : k < 2) :
+    mk ((lay).lc i k) =
+      (if k = 0 then (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m tr
+          (FlockComplete.Replay.Zc.out z.table.S.m cs tr) full ls i).1
+        else (FlockComplete.Replay.Lc.msg t.circuitFold z.table.S.m tr
+          (FlockComplete.Replay.Zc.out z.table.S.m cs tr) full ls i).2) + h[(lay).lc i k]! := by
+  refine H.of_clear (lc_lt_hab _ hi hk) ?_
+  rw [Composed.honestAt_lc z.table t cz r zw R i k hi hk, lcH_msg_any H.rho H.zc hl H.bits hfold hi]
+  split <;> rfl
+
+theorem zp {i : ℕ} (hi : i < 64) :
+    mk ((lay).zp i) =
+      (FlockComplete.Replay.Lc.zrT t.circuitFold z.table.S.m tr (FlockComplete.Replay.Zc.out z.table.S.m cs tr) ls
+        (z.table.S.kLog - 6))[i]! + h[(lay).zp i]! := by
+  refine H.of_clear (zp_lt_hab _ hi) ?_
+  have h6 := z.table.S.hk6
+  have h64 : 2 ^ z.table.S.kLog / 2 ^ (z.table.S.kLog - 6) = 64 := by
+    rw [Nat.pow_div (by omega) (by norm_num), show z.table.S.kLog - (z.table.S.kLog - 6) = 6 by omega]
+  rw [Composed.honestAt_zp z.table t cz r zw R i hi]
+  unfold Composed.zpH
+  rw [rhoF_out_any H.rho tr, hl.τ]
+  exact (FlockComplete.Replay.Lc.zrT_lcV z.table.S t.circuitFold rfl tr
+    (FlockComplete.Replay.Zc.out z.table.S.m cs tr) (FlockComplete.Replay.pushes_size _ _) zw H.bits.z_eq ls
+    (z.table.S.kLog - 6) (k := i) (by rw [h64]; exact hi)).symm
+
+end PiopRead
+end AnyTable
+
+/-! ## At the deployed session -/
+
 /-- **The sample's residual coins are the zerocheck's output `ρ`** at the opened coins. -/
 theorem rhoF_out {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (j : Fin (jOf x)) (r : Fin 2)
     (tr : FlockComplete.Trace) :
     Composed.rhoF (zkTab x j).table (stAt x j) (czExe PE x c j) r =
-      (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) tr).rho := by
-  show _ = FlockComplete.Replay.pushes (zcE c j r).ρ ((zkTab x j).table.S.m - 6)
-  exact arr_eq_pushes (by unfold Composed.rhoF; exact Array.size_ofFn) (rhoF_czExe c j r)
+      (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) tr).rho :=
+  rhoF_out_any (rhoF_czExe c j r) tr
+
+/-- **The sample's lincheck coins are `lcCoins`** at the opened coins. -/
+theorem lcReadsE {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (j : Fin (jOf x)) (r : Fin 2) :
+    LcReads (zkTab x j) (czExe PE x c j) r (lcE c j r) :=
+  lcReads_any (slotAt c) _ rfl rfl fun _ => rfl
 
 /-- **The sample's round coins are the lincheck's** (`lcCoins`) at the opened coins. -/
 theorem tsF_lc {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (j : Fin (jOf x)) (r : Fin 2) :
     Composed.tsF (zkTab x j).table (stAt x j) (czExe PE x c j) r =
-      FlockComplete.Replay.pushes (lcE c j r).τ ((zkTab x j).table.S.kLog - 6) := by
-  refine arr_eq_pushes (by unfold Composed.tsF; exact Array.size_ofFn) fun k hk => ?_
-  unfold Composed.tsF
-  rw [getElem!_pos _ k (by rw [Array.size_ofFn]; exact hk), Array.getElem_ofFn]
-  show slotAt c (repBase x (2 * j.val + r.val) + (5 + ((stAt x j).m - 6) + k)) 0 =
-    slotAt c (repBase x (2 * j.val + r.val) + 3 + ((stAt x j).m - 6) + 2 + k) 0
-  exact congrArg (fun q => slotAt c q 0) (by omega)
+      FlockComplete.Replay.pushes (lcE c j r).τ ((zkTab x j).table.S.kLog - 6) :=
+  (lcReadsE c j r).τ
 
 /-- **The cut's honest lincheck message is `lcMsg` at the executable's coins**: the zerocheck's output `ζ` and `ρ`,
 and `lcCoins`' `α`, `β` and round coins. -/
@@ -223,38 +351,14 @@ theorem lcH_exe {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Fl
         (Composed.Lincheck.lcV (zkTab x j).table.S
           (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) tr).rho (zwE x w τ j))
         ((FlockComplete.Replay.pushes (lcE c j r).τ ((zkTab x j).table.S.kLog - 6)).toList.map
-          FlockSoundness.Refine.fOf) i := by
-  have hz : Composed.zcF (zkTab x j).table (stAt x j) (czExe PE x c j) r =
-      (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) tr).z := rfl
-  have hα : (czExe PE x c j).rest.lcAlpha r = (lcE c j r).ca 0 :=
-    show slotAt c (repBase x (2 * j.val + r.val) + (3 + ((stAt x j).m - 6))) 0 =
-      slotAt c (repBase x (2 * j.val + r.val) + 3 + ((stAt x j).m - 6)) 0 from
-    congrArg (fun q => slotAt c q 0) (Nat.add_assoc _ _ _).symm
-  have hβ : (czExe PE x c j).rest.lcBeta r = (lcE c j r).cb 0 :=
-    show slotAt c (repBase x (2 * j.val + r.val) + (4 + ((stAt x j).m - 6))) 0 =
-      slotAt c (repBase x (2 * j.val + r.val) + 3 + ((stAt x j).m - 6) + 1) 0 from
-    congrArg (fun q => slotAt c q 0) (by omega)
-  unfold Composed.lcH
-  rw [hz, hα, hβ, rhoF_out c j r tr, tsF_lc c j r]
-
-/-- Every lincheck message index is below `h_ab`. -/
-theorem lc_lt_hab (L : _root_.Flock.Zk.PadLayout) {i t : ℕ} (hi : i < L.nLc) (ht : t < 2) : L.lc i t < L.hab := by
-  simp only [_root_.Flock.Zk.PadLayout.hab, _root_.Flock.Zk.PadLayout.zp, _root_.Flock.Zk.PadLayout.lc]
-  omega
-
-/-- Every `z_partial` index is below `h_ab`. -/
-theorem zp_lt_hab (L : _root_.Flock.Zk.PadLayout) {i : ℕ} (hi : i < 64) : L.zp i < L.hab := by
-  simp only [_root_.Flock.Zk.PadLayout.hab, _root_.Flock.Zk.PadLayout.zp]
-  omega
+          FlockSoundness.Refine.fOf) i :=
+  lcH_any (rhoF_czExe c j r) rfl (lcReadsE c j r) _ tr i
 
 /-- The session's trace's `z` bits are `w`'s share with the tape's mask words (`trsE_bits`). -/
 theorem bits_z {x : Msg} {w : Claims.Flock.Wit} (hw : RZk x w) (τ : UE.Tape) (j : Fin (jOf x)) :
     ∀ a : Fin (2 ^ (zkTab x j).table.S.m),
       FlockComplete.Replay.Zc.bitF ((trsE x w (UE.tapeZk τ))[j.val]!).z a.val = ((zwE x w τ j a).val : 𝔽) :=
-  fun a => by
-    rw [(trsE_bits hw τ j).2.2]
-    unfold Composed.cT
-    exact dite_eq_left a.isLt
+  BitsOf.z_eq (trsE_bits hw τ j)
 
 /-! ## `PiopSrc`'s lincheck fields at the deployed source -/
 
@@ -282,14 +386,8 @@ theorem lcH_msg {full : Array _root_.Flock.F128}
         FlockLevel3.GF128.of (FlockComplete.Replay.Lc.msg (stAt x j).circuitFold (zkTab x j).table.S.m
           ((trsE x w (UE.tapeZk τ))[j.val]!)
           (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) ((trsE x w (UE.tapeZk τ))[j.val]!)) full
-          (lcE c j r) i).2) := by
-  have hm := FlockComplete.Replay.Lc.msg_lcMsg (zkTab x j).table.S (stAt x j).circuitFold
-    (FlockSoundness.Refine.stmtOf_fold (stAt x j) (zkTab x j).wf.1 (FlockSoundness.Refine.regionsOf (stAt x j)))
-    ((trsE x w (UE.tapeZk τ))[j.val]!)
-    (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) ((trsE x w (UE.tapeZk τ))[j.val]!))
-    (FlockComplete.Replay.pushes_size _ _) (zwE x w τ j) (bits_z hw τ j) (lcE c j r) full
-    (FlockLevel3.fold_size (stAt x j) _ _ _ full hfold) hfold hi
-  exact (lcH_exe c w τ j r ((trsE x w (UE.tapeZk τ))[j.val]!) i).trans hm.symm
+          (lcE c j r) i).2) :=
+  lcH_msg_any (rhoF_czExe c j r) rfl (lcReadsE c j r) (trsE_bits hw τ j) hfold hi
 
 theorem src_lc0 {full : Array _root_.Flock.F128}
     (hfold : (stAt x j).circuitFold.fold ((lcE c j r).ca 0)
@@ -302,12 +400,8 @@ theorem src_lc0 {full : Array _root_.Flock.F128}
       (FlockComplete.Replay.Lc.msg (stAt x j).circuitFold (zkTab x j).table.S.m ((trsE x w (UE.tapeZk τ))[j.val]!)
         (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) ((trsE x w (UE.tapeZk τ))[j.val]!)) full
         (lcE c j r) i).1 +
-      (FlockComplete.padsOf (UE.tapeZk τ) j.val r.val (layE x j)).h[(layE x j).lc i 0]! := by
-  refine (srcE_masked_pad x c w τ j r (lc_lt_hab (layE x j) hi (by decide))).trans (congrArg (· + _) ?_)
-  have e := Composed.honestAt_lc (zkTab x j).table (stAt x j) (czExe PE x c j) r (zwE x w τ j)
-    (((UE.tape x τ).1 j).2.1.2.1 r) i 0 hi (by decide)
-  rw [ite_eq_left rfl, lcH_msg c hw τ j r hfold hi] at e
-  exact congrArg FlockLevel3.GF128.val e
+      (FlockComplete.padsOf (UE.tapeZk τ) j.val r.val (layE x j)).h[(layE x j).lc i 0]! :=
+  (piopReadE c hw τ j r).lc (lcReadsE c j r) hfold hi Nat.zero_lt_two
 
 theorem src_lc1 {full : Array _root_.Flock.F128}
     (hfold : (stAt x j).circuitFold.fold ((lcE c j r).ca 0)
@@ -320,41 +414,16 @@ theorem src_lc1 {full : Array _root_.Flock.F128}
       (FlockComplete.Replay.Lc.msg (stAt x j).circuitFold (zkTab x j).table.S.m ((trsE x w (UE.tapeZk τ))[j.val]!)
         (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) ((trsE x w (UE.tapeZk τ))[j.val]!)) full
         (lcE c j r) i).2 +
-      (FlockComplete.padsOf (UE.tapeZk τ) j.val r.val (layE x j)).h[(layE x j).lc i 1]! := by
-  refine (srcE_masked_pad x c w τ j r (lc_lt_hab (layE x j) hi (by decide))).trans (congrArg (· + _) ?_)
-  have e := Composed.honestAt_lc (zkTab x j).table (stAt x j) (czExe PE x c j) r (zwE x w τ j)
-    (((UE.tape x τ).1 j).2.1.2.1 r) i 1 hi (by decide)
-  rw [ite_eq_right (show ¬ (1 : ℕ) = 0 by decide), lcH_msg c hw τ j r hfold hi] at e
-  exact congrArg FlockLevel3.GF128.val e
+      (FlockComplete.padsOf (UE.tapeZk τ) j.val r.val (layE x j)).h[(layE x j).lc i 1]! :=
+  (piopReadE c hw τ j r).lc (lcReadsE c j r) hfold hi Nat.one_lt_two
 
 theorem src_zp {i : ℕ} (hi : i < 64) :
     ((srcE x c w τ j.val).rep r.val).masked ((layE x j).zp i) =
       (FlockComplete.Replay.Lc.zrT (stAt x j).circuitFold (zkTab x j).table.S.m ((trsE x w (UE.tapeZk τ))[j.val]!)
         (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) ((trsE x w (UE.tapeZk τ))[j.val]!))
         (lcE c j r) ((zkTab x j).table.S.kLog - 6))[i]! +
-      (FlockComplete.padsOf (UE.tapeZk τ) j.val r.val (layE x j)).h[(layE x j).zp i]! := by
-  refine (srcE_masked_pad x c w τ j r (zp_lt_hab (layE x j) hi)).trans (congrArg (· + _) ?_)
-  have e := Composed.honestAt_zp (zkTab x j).table (stAt x j) (czExe PE x c j) r (zwE x w τ j)
-    (((UE.tape x τ).1 j).2.1.2.1 r) i hi
-  have hz : Composed.zpH (zkTab x j).table (stAt x j) (czExe PE x c j) r (zwE x w τ j) i =
-      FlockSoundness.Model.foldAll
-        ((FlockComplete.Replay.pushes (lcE c j r).τ ((zkTab x j).table.S.kLog - 6)).toList.map
-          FlockSoundness.Refine.fOf) (2 ^ (zkTab x j).table.S.kLog)
-        (Composed.Lincheck.lcV (zkTab x j).table.S
-          (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) ((trsE x w (UE.tapeZk τ))[j.val]!)).rho
-          (zwE x w τ j)) i := by
-    unfold Composed.zpH
-    rw [rhoF_out c j r ((trsE x w (UE.tapeZk τ))[j.val]!), tsF_lc c j r]
-  have h6 := (zkTab x j).table.S.hk6
-  have h64 : 2 ^ (zkTab x j).table.S.kLog / 2 ^ ((zkTab x j).table.S.kLog - 6) = 64 := by
-    rw [Nat.pow_div (by omega) (by norm_num),
-      show (zkTab x j).table.S.kLog - ((zkTab x j).table.S.kLog - 6) = 6 by omega]
-  have hv := FlockComplete.Replay.Lc.zrT_lcV (zkTab x j).table.S (stAt x j).circuitFold rfl
-    ((trsE x w (UE.tapeZk τ))[j.val]!)
-    (FlockComplete.Replay.Zc.out (zkTab x j).table.S.m (zcE c j r) ((trsE x w (UE.tapeZk τ))[j.val]!))
-    (FlockComplete.Replay.pushes_size _ _) (zwE x w τ j) (bits_z hw τ j) (lcE c j r)
-    ((zkTab x j).table.S.kLog - 6) (k := i) (by rw [h64]; exact hi)
-  exact congrArg FlockLevel3.GF128.val ((e.trans hz).trans hv.symm)
+      (FlockComplete.padsOf (UE.tapeZk τ) j.val r.val (layE x j)).h[(layE x j).zp i]! :=
+  (piopReadE c hw τ j r).zp (lcReadsE c j r) hi
 
 end Lincheck
 

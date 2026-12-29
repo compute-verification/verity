@@ -10,7 +10,7 @@ open Common Rounds Rounds.Execution Verity
     prover may pick a total above the number of sources (`sample_not_uniform`, `Satisfiable.lean`);
     what η a concrete hash meets at the totals a prover lays out is not bounded here. -/
 theorem within_all {Src : Type} (draw : Src → List Nat) (t : Nat) (sources : List Src) (W : Nat) :
-    Within draw t sources W sources.length := fun _ =>
+    Within draw t sources W sources.length := within_iff.mpr fun _ =>
   Nat.le_trans (Nat.mul_le_mul_right _ List.countP_le_length) (Nat.le_add_left _ _)
 
 /-- **Open: a collision of the commitment gives one of its hash**, by the reduction `f`: it returns a
