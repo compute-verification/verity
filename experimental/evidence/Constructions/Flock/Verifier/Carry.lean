@@ -11,6 +11,12 @@ variable {m : Type → Type} [Monad m] [LawfulMonad m] {σ τ : Type}
 def steps (step : Nat → σ → m σ) (n : Nat) (s : σ) : m σ :=
   (List.range' 0 n).foldlM (fun s i => step i s) s
 
+omit [LawfulMonad m] in
+theorem steps_succ (step : Nat → σ → m σ) (n : Nat) (s : σ) :
+    steps step (n+1) s = step 0 s >>= steps (fun i => step (i+1)) n := by
+  simp only [steps,List.range'_succ,List.foldlM_cons,List.range'_succ_left,List.foldlM_map]
+  rfl
+
 /-- A `for` over a range that never leaves early is the fold of its body. -/
 theorem forIn_steps (n : Nat) (s : σ) (body : Nat → σ → m (ForInStep σ)) (step : Nat → σ → m σ)
     (each : ∀ i s, body i s = ForInStep.yield <$> step i s) :
@@ -56,17 +62,16 @@ theorem forIn_follow {ρ : Type} (f : Nat → σ → ρ) (n : Nat) (s : σ) (bod
     (step : Nat → σ → m σ)
     (each : ∀ i s, i < n → body i (f i s) = (fun s => ForInStep.yield (f (i+1) s)) <$> step i s) :
     forIn [0:n] (f 0 s) body = f n <$> steps step n s := by
-  rw [Std.Legacy.Range.forIn_eq_forIn_range',steps]
+  rw [Std.Legacy.Range.forIn_eq_forIn_range']
   simp only [Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
-  suffices ∀ j k s, k + j = n → forIn (List.range' k j) (f k s) body =
-      f n <$> (List.range' k j).foldlM (fun s i => step i s) s from this n 0 s (by omega)
-  intro j
-  induction j with
-  | zero => intro k s e; simp at e; simp [e]
-  | succ j ih =>
-    intro k s e
-    simp only [List.range'_succ,List.forIn_cons,List.foldlM_cons,each k s (by omega),map_eq_pure_bind,bind_assoc,pure_bind]
-    exact bind_congr fun s => by rw [ih (k+1) s (by omega),map_eq_pure_bind]
+  induction n generalizing f s body step with
+  | zero => simp [steps]
+  | succ n ih =>
+    rw [List.range'_succ,List.forIn_cons,each 0 s (by omega),steps_succ]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind]
+    refine bind_congr fun s => ?_
+    rw [List.range'_succ_left,List.forIn_map]
+    simpa using ih (fun i => f (i+1)) s (fun i => body (i+1)) (fun i => step (i+1)) fun i s h => each (i+1) s (by omega)
 
 /-- A fold of pure steps is a value. -/
 theorem steps_pure (g : Nat → σ → σ) (n : Nat) (s : σ) :
@@ -83,40 +88,18 @@ theorem iterate_steps (wires : σ → S → V) (n : Nat) (step : Nat → σ → 
     (each : ∀ i s, body i (Sum.elim (wires s) fun a => x (.inr (i,a))) =
       (fun s => Sum.elim (wires s) Empty.elim) <$> step i.val s) :
     Dataflow.iterateM body x = (fun s => Sum.elim (wires s) fun z => z.2.elim) <$> steps step n s := by
-  have ends : ∀ {n : Nat} (s : σ) (y : Dataflow.Batch S n Empty → V), y ∘ Sum.inl = wires s →
-      y = Sum.elim (wires s) fun z => z.2.elim := by
-    intro n s y h
-    funext i
-    cases i with
-    | inl i => exact congrFun h i
-    | inr z => exact z.2.elim
-  suffices h : ∀ (k n : Nat) (body : Fin n → (S ⊕ X → V) → m (S ⊕ Empty → V)) (x : Dataflow.Batch S n X → V)
-      (s : σ), x ∘ Sum.inl = wires s →
-      (∀ i s, body i (Sum.elim (wires s) fun a => x (.inr (i,a))) =
-        (fun s => Sum.elim (wires s) Empty.elim) <$> step (k + i.val) s) →
-      Dataflow.iterateM body x = (fun s => Sum.elim (wires s) fun z => z.2.elim) <$>
-        (List.range' k n).foldlM (fun s i => step i s) s from
-    h 0 n body x s start (by simpa using each)
-  clear each start s x body n
-  intro k n
-  induction n generalizing k with
+  induction n generalizing step s with
   | zero =>
-    intro body x s start _
-    simp only [Dataflow.iterateM,List.range'_zero,List.foldlM_nil,map_pure]
-    exact congrArg pure (ends s _ start)
+    simp only [Dataflow.iterateM,steps,List.range'_zero,List.foldlM_nil,map_pure,← start]
+    exact congrArg pure (funext fun | .inl _ => rfl | .inr z => z.2.elim)
   | succ n ih =>
-    intro body x s start each
     have first : (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a))) =
-        Sum.elim (wires s) fun a => x (.inr (0,a)) := by
-      rw [← start]; rfl
-    simp only [Dataflow.iterateM,first,each,List.range'_succ,List.foldlM_cons,Fin.val_zero,Nat.add_zero,
-      map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inl]
+        Sum.elim (wires s) fun a => x (.inr (0,a)) := by rw [← start]; rfl
+    simp only [Dataflow.iterateM,first,each,steps_succ,Fin.val_zero,map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inl]
     refine bind_congr fun s' => ?_
-    rw [ih (k+1) (fun i => body i.succ) _ s' rfl (fun i s => by
-      have := each i.succ s
-      simpa [Nat.add_assoc,Nat.add_comm 1] using this)]
+    rw [ih (fun i => step (i+1)) (fun i => body i.succ) _ s' rfl fun i s => each i.succ s]
     simp only [map_eq_pure_bind,bind_assoc,pure_bind]
-    exact bind_congr fun e => congrArg pure (ends e _ rfl)
+    exact bind_congr fun e => congrArg pure (funext fun | .inl _ => rfl | .inr z => z.2.elim)
 
 section Rounds
 variable {K : Type} {ty : K → Type} {I J O : Type}
