@@ -132,7 +132,7 @@ theorem shvzk_of_masked_fitted_key_play (hKey : FlockSoundness.Assumptions.Zk.Ha
         ∀ w0 : Witness (tabZk y.table t).S.m,
         ShvzkWithin t windowZk (fun w ρ => Rounds.Execution.Strategy.last (honestArgsZk sha512 s t w ρ)) (viewPlay s)
           (fun u => messagesOf <$> simZk (readingZk s t y.table) w0 u) ((2 : ℝ≥0∞) ^ (-128 : ℤ)) := by
-  obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted_key hKey h hT hc
-  exact ⟨t, hs, y, hy, fun w0 => (hK w0).play⟩
+  obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted_play h hT hc
+  exact ⟨t, hs, y, hy, fun w0 => (hK hKey w0).mono (two_nPreZk_mul_le (nPreZk_le_of_fitted h hT hc hs) le_rfl)⟩
 
 end FlockArgument.Masked

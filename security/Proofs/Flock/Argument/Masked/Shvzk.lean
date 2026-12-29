@@ -6,8 +6,8 @@ import Proofs.Flock.Argument.Masked.Final.Pads
 # Special honest-verifier zero knowledge of masked Flock at Core's run
 
 `shvzk_of_masked_fitted`, about the distribution of the whole history over the honest prover's tape at each fixed first
-message and coins: within `2·nPreZk t·δ` where hm96 hides at `δ`. `shvzk_of_masked_fitted_key`: within `2^-128` under
-`hash-derived-key`. No theorem equates the deployed prover's frames with this honest prover.
+message and coins: within `2·nPreZk t·δ` where hm96 hides at `δ`. No theorem equates the deployed prover's
+frames with this honest prover.
 -/
 
 namespace FlockArgument.Masked
@@ -51,18 +51,5 @@ theorem shvzk_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Set
   obtain ⟨t, hs, y, hy, hK⟩ := shvzk_masked_fitted_at h hT hc
   obtain ⟨-, -, -, -, hM, -⟩ := maskedTable_of_setup (n := 0) hT hc hs
   exact ⟨t, hs, y, hy, fun hδ w0 => hK (lawZk_of_parts h hT hc hs y hy hM partsZ) hδ w0⟩
-
-/-- The same within `2^-128`, under the named assumption `hash-derived-key`. -/
-theorem shvzk_of_masked_fitted_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
-    {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
-    ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
-      ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
-        (_root_.Flock.norm s.sample), y.x.st = t ∧
-        ∀ w0 : Witness (tabZk y.table t).S.m,
-        ShvzkWithin t windowZk (honestReplyZkR sha512 s t) (viewZk s) (simZk (readingZk s t y.table) w0)
-          ((2 : ℝ≥0∞) ^ (-128 : ℤ)) := by
-  obtain ⟨t, hs, y, hy, hK⟩ := shvzk_of_masked_fitted h hT hc
-  exact ⟨t, hs, y, hy, fun w0 => (hK hKey w0).mono (two_nPreZk_mul_le (nPreZk_le_of_fitted h hT hc hs) le_rfl)⟩
 
 end FlockArgument.Masked
