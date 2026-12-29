@@ -20,7 +20,7 @@ structure Tile where
     * `salt coin roots`: the salt, from the first challenge and the declared roots of the fixed operands.
     * `commit`, `path`, `opens domain root position value path`: the Merkle commitment to a sequence of
       values; the check names each tree's domain (`domainA`, `domainB`, `domainT`).
-    * `Words`: a tile's words, which are never sent. `digest`: their hash, the tile's leaf.
+    * `Product`: a tile's words, which are never sent. `digest`: their hash, the tile's leaf.
     * `layout shape`: the tiles of a call of that shape.
     * `product salt rootB shape tile a b`: the tile's words, the salted and noised product of the opened
       rows over the scheme's ring; none when the rows are inadmissible.
@@ -31,16 +31,16 @@ structure Tile where
     No law is assumed of any of them. -/
 structure Scheme where
   width : Nat
-  Words : Type
+  Product : Type
   salt : Nat → List Nat → Nat
   commit : List (List Nat) → Nat
   path : List (List Nat) → Nat → List Nat
   opens : List Nat → Nat → Nat → List Nat → List Nat → Bool
-  digest : Words → Nat
+  digest : Product → Nat
   layout : List Nat → List Tile
-  product : Nat → Nat → List Nat → Tile → List (List Nat) → List (List Nat) → Option Words
-  rule : List Nat → Tile → Words → Bool
-  within : List Nat → Tile → Words → Bool
+  product : Nat → Nat → List Nat → Tile → List (List Nat) → List (List Nat) → Option Product
+  rule : List Nat → Tile → Product → Bool
+  within : List Nat → Tile → Product → Bool
   sample : Nat → List Nat → Nat → List Nat
 
 /-- One matrix product of the ticket: which fixed operand it reads, by its place in the declaration, the

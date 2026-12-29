@@ -155,7 +155,7 @@ theorem opensWord_transcript (salt tiles : ℕ) (roots : List ℕ) {root i : ℕ
 function; `commit` and `path`, the prover's, are not read by the check. -/
 noncomputable def deployed (width t : ℕ) : _root_.Constructions.PearlPlus.Scheme where
   width := width
-  Words := Ops × Checked
+  Product := Ops × Checked
   salt coin roots := code (((PouwCommit.weightsRoot (operandsOf roots)).bind fun fold =>
     match Coins.ofChallenge? (uncode coin) with
     | some k => k.saltAt fold
