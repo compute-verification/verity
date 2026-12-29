@@ -76,7 +76,7 @@ inductive TurnWire where
 def turnCarry : TurnWire → SessionWire
   | .streams => .streams | .proofs => .proofs | .channel => .channel
 
-def turnLeaves : SessionWire → Option TurnWire := home turnCarry [.streams,.proofs,.channel]
+def turnLeaves (w : SessionWire) : Option TurnWire := home turnCarry [.streams,.proofs,.channel] w
 
 def kept (s : Kept (kind.one.type C) × C) : TurnWire → Val (Kind.type C)
   | .streams => ⟨.streams,s.1.1⟩

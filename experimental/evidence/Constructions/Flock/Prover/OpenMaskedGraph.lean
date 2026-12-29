@@ -30,7 +30,7 @@ def started (r : (Started × Sent) × C) : StartedWire → Val (Kind.type C)
 def startedCarry : StartedWire → OpenWire
   | .word => .word | .weight => .weight | .live => .live | .coins => .laneCoins | .rho => .rho | .hidden => .hidden
 
-def startedLeaves : OpenWire → Option StartedWire := home startedCarry [.word,.weight,.live,.coins,.rho,.hidden]
+def startedLeaves (w : OpenWire) : Option StartedWire := home startedCarry [.word,.weight,.live,.coins,.rho,.hidden] w
 
 /-- The end of level 0's last lane round. Dependent coins of the pair are refused. -/
 def blindFlow {O : Type} (lanes : Nat) (rest : Flow (Kind.type C) OpenWire O) : Flow (Kind.type C) OpenWire O :=

@@ -132,7 +132,7 @@ def layerFlow (n : Nat) : Flow (Kind.type C) TreeWire Grown :=
 def layerCarry : Grown → TreeWire
   | .layers => .layers | .layer => .layer
 
-def layerLeaves : TreeWire → Option Grown := home layerCarry [.layers,.layer]
+def layerLeaves (w : TreeWire) : Option Grown := home layerCarry [.layers,.layer] w
 
 def grown (s : Array (Array ByteArray) × Array ByteArray) : Grown → Val (Kind.type C)
   | .layers => ⟨.layers,s.1⟩
@@ -200,7 +200,7 @@ inductive Walked where
 def pathCarry : Walked → PathWire
   | .siblings => .siblings | .index => .position
 
-def pathLeaves : PathWire → Option Walked := home pathCarry [.siblings,.index]
+def pathLeaves (w : PathWire) : Option Walked := home pathCarry [.siblings,.index] w
 
 /-- One level of the path: the digest beside the climb's, and the index of
     the level above. -/
@@ -257,7 +257,7 @@ inductive Answered where
 def answerCarry : Answered → PathWire
   | .rows => .rows | .siblings => .siblings | .salts => .salts
 
-def answerLeaves : PathWire → Option Answered := home answerCarry [.rows,.siblings,.salts]
+def answerLeaves (w : PathWire) : Option Answered := home answerCarry [.rows,.siblings,.salts] w
 
 /-- Query j: its row, its path's w siblings, and its salt. -/
 def answerFlow (w j : Nat) : Flow (Kind.type C) PathWire Answered :=

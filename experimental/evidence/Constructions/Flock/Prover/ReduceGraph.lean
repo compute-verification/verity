@@ -1,4 +1,5 @@
 import evidence.Constructions.Flock.Prover.Kinds
+import evidence.Constructions.Flows.Loops
 
 /-! The reduce phase as a Core dataflow, one graph for plain and masked
     Flock. The zerocheck and the lincheck are one round body at two
@@ -24,12 +25,21 @@ inductive Running where
   | tables | coins | messages | talk
   deriving DecidableEq
 
-inductive RoundWire where
-  | tables | coins | messages | talk | coordinates | message | sent | coin
+inductive ReduceWire where
+  | talk | table | cap | root | coordinates | rows | sent | z | pc | tables | coins | messages | finals | sentFinals
+  | zerocheck | zerocheckOut | alphaBeta | partials | rPrime | lincheck | lincheckOut | reduced
+  -- a round's
+  | message | coin
   deriving DecidableEq
 
+/-- Where a sumcheck's carry is read and left in the outer graph. -/
+def carry : Running → ReduceWire
+  | .tables => .tables | .coins => .coins | .messages => .messages | .talk => .talk
+
+def leaves (w : ReduceWire) : Option Running := home carry [.tables,.coins,.messages,.talk] w
+
 /-- Round i: compute its message, send it, draw the coin, fold. -/
-def roundFlow (s : Sumcheck (Array F128 × Array F128)) (i : Nat) : Flow (Kind.type C) RoundWire Running :=
+def roundFlow (s : Sumcheck (Array F128 × Array F128)) (i : Nat) : Flow (Kind.type C) ReduceWire Running :=
   Flow.bind .message (.binary "round message" .pair .elements .message fun t r => pure (s.message i r t)) #v[.tables,.coordinates] <|
   Flow.bind .sent (.unary "send" .message .message fun g =>
     pure (send.one (s.slot i 0) g.1,send.one (s.slot i 1) g.2)) #v[.message] <|
@@ -39,7 +49,7 @@ def roundFlow (s : Sumcheck (Array F128 × Array F128)) (i : Nat) : Flow (Kind.t
   Flow.bind .coins (.binary "extend point" .elements .element .elements fun rs r =>
     pure (rs.push r)) #v[.coins,.coin] <|
   Flow.bind .messages (.binary "record message" .messages .message .messages fun gs g => pure (gs.push g)) #v[.messages,.sent] <|
-  .ret fun | .tables => .tables | .coins => .coins | .messages => .messages | .talk => .talk
+  .ret carry
 
 def running (r : (Rounds (Array F128 × Array F128) × Transcript) × C) : Running → Val (Kind.type C)
   | .tables => ⟨.pair,r.1.1.1⟩
@@ -47,34 +57,15 @@ def running (r : (Rounds (Array F128 × Array F128) × Transcript) × C) : Runni
   | .messages => ⟨.messages,r.1.1.2.2⟩
   | .talk => ⟨.talk,after_ r⟩
 
-inductive ReduceWire where
-  | talk | table | cap | root | coordinates | rows | sent | z | pc | tables | coins | messages | finals | sentFinals
-  | zerocheck | zerocheckOut | alphaBeta | partials | rPrime | lincheck | lincheckOut | reduced
-  deriving DecidableEq
-
-/-- The wires a round reads: its carry, and the outer graph's coordinates. -/
-def roundReads : RoundWire → Running ⊕ ReduceWire
-  | .tables => .inl .tables
-  | .coins => .inl .coins
-  | .messages => .inl .messages
-  | .talk => .inl .talk
-  | _ => .inr .coordinates
-
 theorem round_eval (truth : Val (Kind.type C) → Option Bool) (s : Sumcheck (Array F128 × Array F128)) (i : Nat)
     (coordinates : Array F128) (now : (Rounds (Array F128 × Array F128) × Transcript) × C)
     (x : ReduceWire → Val (Kind.type C)) (hc : x .coordinates = ⟨.elements,coordinates⟩) :
-    Flow.eval truth (roundFlow ch send s i) (Sum.elim (running now) x ∘ roundReads) =
+    Flow.eval truth (roundFlow ch send s i) (Sum.elim (running now) x ∘ fed leaves) =
       running <$> go (s.round ch send coordinates i now.1.1) (after_ now) := by
-  evaluate [roundFlow,Flow.eval_bind2,roundReads,running,Sum.elim_inl,Sum.elim_inr,hc,Sumcheck.round,go_bind,go_pure]
+  evaluate [roundFlow,Flow.eval_bind2,fed,leaves,home,carry,running,Sum.elim_inl,Sum.elim_inr,hc,Sumcheck.round,go_bind,go_pure]
   refine bind_congr fun d => congrArg Except.ok ?_
   funext w
   cases w <;> rfl
-
-/-- Where a sumcheck's carry is read and left in the outer graph. -/
-def carry : Running → ReduceWire
-  | .tables => .tables | .coins => .coins | .messages => .messages | .talk => .talk
-
-def leaves : ReduceWire → Option Running := home carry [.tables,.coins,.messages,.talk]
 
 inductive Settled where
   | reduced | talk
@@ -112,7 +103,7 @@ def reduceFlow (st : Reducing) (masked : Bool) : Flow (Kind.type C) ReduceWire S
     pure (zerocheckTables st tr z)) #v[.table,.z] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
-  Flow.rounds (n := st.m - 6) (fun i => roundFlow ch send (zerocheckRounds st.m) i.val) roundReads carry leaves <|
+  Flow.rounds (n := st.m - 6) (fun i => roundFlow ch send (zerocheckRounds st.m) i.val) (fed leaves) carry leaves <|
   Flow.bind .finals (.unary "finals" .pair .message fun t => pure (t.1[0]!,t.2[0]!)) #v[.tables] <|
   Flow.bind .sentFinals (.unary "send finals" .message .message fun fs =>
     pure (send.one .finalA fs.1,send.one .finalB fs.2)) #v[.finals] <|
@@ -130,7 +121,7 @@ def reduceFlow (st : Reducing) (masked : Bool) : Flow (Kind.type C) ReduceWire S
     #v[.table,.zerocheckOut,.alphaBeta] <|
   Flow.bind .coins (.const "no coins" .elements (pure #[])) #v[] <|
   Flow.bind .messages (.const "no messages" .messages (pure #[])) #v[] <|
-  Flow.rounds (n := st.fold.kLog - 6) (fun i => roundFlow ch send lincheckRounds i.val) roundReads carry leaves <|
+  Flow.rounds (n := st.fold.kLog - 6) (fun i => roundFlow ch send lincheckRounds i.val) (fed leaves) carry leaves <|
   Flow.bind .partials (.unary "send partials" .pair .elements fun t => pure (send.row .zPartial t.2)) #v[.tables] <|
   Flow.bind2 oneDrawn .rPrime .talk "r'" (.binary "last coin" .elements .talk .drawnElement fun zp a =>
     go (lastCoin ch zp) a) #v[.partials,.talk] <|

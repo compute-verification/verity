@@ -56,7 +56,7 @@ def fronted (r : (Front × Sent) × C) : FrontWire → Val (Kind.type C)
 def frontCarry : FrontWire → OpenWire
   | .word => .word | .weight => .weight | .live => .live
 
-def frontLeaves : OpenWire → Option FrontWire := home frontCarry [.word,.weight,.live]
+def frontLeaves (w : OpenWire) : Option FrontWire := home frontCarry [.word,.weight,.live] w
 
 /-- Fold at the round's coin, and send the next round polynomial, covered. -/
 def foldLaneFlow {O : Type} (cover : F256 × F256 → F256 × F256) (last : Bool) (rest : Flow (Kind.type C) OpenWire O) :
@@ -165,7 +165,7 @@ def standing (r : (Standing × Sent) × C) : LevelWire → Val (Kind.type C)
 def levelCarry : LevelWire → OpenWire
   | .word => .word | .weight => .weight | .live => .live | .held => .held | .caps => .caps | .proofs => .proofs
 
-def levelLeaves : OpenWire → Option LevelWire := home levelCarry [.word,.weight,.live,.held,.caps,.proofs]
+def levelLeaves (w : OpenWire) : Option LevelWire := home levelCarry [.word,.weight,.live,.held,.caps,.proofs] w
 
 /-- **One level of the prover**, below the last: fold the word at the
     level's four coins, commit to what it leaves, and answer the queries.

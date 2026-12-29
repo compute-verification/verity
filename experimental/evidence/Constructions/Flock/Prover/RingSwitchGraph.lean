@@ -49,7 +49,7 @@ def switching (r : (Switches × Transcript) × C) : Switching → Val (Kind.type
 def switchCarry : Switching → SwitchWire
   | .vectors => .vectors | .betas => .betas | .points => .points | .talk => .talk
 
-def switchLeaves : SwitchWire → Option Switching := home switchCarry [.vectors,.betas,.points,.talk]
+def switchLeaves (w : SwitchWire) : Option Switching := home switchCarry [.vectors,.betas,.points,.talk] w
 
 theorem claim_eval (truth : Val (Kind.type C) → Option Bool) (k : Nat) (tr : Trace) (claims : Array Claim)
     (now : (Switches × Transcript) × C) (x : SwitchWire → Val (Kind.type C)) (hr : x .table = ⟨.table,tr⟩)
