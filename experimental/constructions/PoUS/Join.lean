@@ -289,7 +289,7 @@ theorem accepted_le (Sch : Scheme Nat) (decode : Memory n q → Nat → Nat → 
   rw [sum_audits]
   refine hits.mono_mem _ fun w mem ok => ?_
   obtain ⟨M,_,l,ml,rfl⟩ : ∃ M ∈ worlds, ∃ l ∈ seqs (List.finRange n) Sch.probes, (M,l) = w := by
-    simpa [runs] using mem
+    simpa [runs, product] using mem
   have ok := (joins { Sch with decode := decode M } D salt clock M pos addresses wordsFit saltFits c l declared
     ((mem_seqs _).mp ml).1).mp ok
   simp only [accepts,Bool.and_eq_true] at ok
