@@ -158,10 +158,6 @@ theorem levels_agree (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArr
   rw [go_steps]
   exact .rounds hx (fun i r => level_eval ch ms x sch salts i hs r) (by intro w; cases w <;> rfl)
 
-theorem _root_.Verity.Local.Agree.mono {R E : Type} {post post' : R → E → Prop} {m : Except String R} {n : Except String E}
-    (h : Agree post m n) (weaker : ∀ r y, post r y → post' r y) : Agree post' m n := by
-  cases m <;> cases n <;> first | exact h | exact weaker _ _ h
-
 theorem begin_agree (sch : _root_.Flock.Schedule) (cover : Cover) (T : F128) (cm : Committed) (g basis : Array F128)
     (hT : x .statement = ⟨.element,T⟩) (hh : x .held = ⟨.committed,cm⟩) (hg : x .table = ⟨.elements,g⟩)
     (hb : x .basis = ⟨.elements,basis⟩) (hl : x .live = ⟨.live,s⟩) :

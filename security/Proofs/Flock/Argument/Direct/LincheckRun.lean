@@ -149,7 +149,8 @@ theorem lincheck_claimAt (coordinates : Array F128) (P : _root_.Flock.Proof) (ρ
 /-- **The verifier's sumchecks accept the honest prover's**, for every way of sending that holding undoes: on the trace
 of a witness of a statement its circuit fold realizes, satisfying `a·b = c` bitwise, where no coordinate of the
 zerocheck's point is `1`, the whole `sumchecks`, on any proof carrying the prover's reduce parts, run on the rounds the
-prover recorded, returns, every round read, and the constraints it leaves hold. -/
+prover recorded, returns, every round read, and the constraints it leaves hold; its points are the prover's, and the
+two claims' values it holds read as the prover's true ones. -/
 theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send : Prover.Sends}
     {R : A → F128 → Prop} {Q : Array (String × A) → Prop} (st : Verifier.Reducing)
     (U : Undoes h send (st.m - 6) (st.kLog - 6) R Q) (pads : Option ByteArray) (cap : ByteArray)
@@ -166,7 +167,9 @@ theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send 
     (hr : ∀ k < r.zc.rRest.size, r.zc.rRest[k]! ≠ 1) (P : _root_.Flock.Proof)
     (hcap : P.cap.foldl (· ++ ·) ByteArray.empty = cap) (hPz : P.zerocheck = r.zerocheck)
     (hPl : P.lincheck = r.lincheck) :
-    ∃ red, Mirrors (Verifier.sumchecks h st pads P) s.1 red t ∧ Q red.constraints := by
+    ∃ red, Mirrors (Verifier.sumchecks h st pads P) s.1 red t ∧ Q red.constraints ∧
+      red.zerocheck = ⟨r.zc.z, r.zc.rho, r.zc.rRest⟩ ∧ red.lincheck = ⟨r.lc.rPrime, r.lc.rIn⟩ ∧ R red.w r.lc.w ∧
+      R red.c r.zc.vC := by
   unfold Prover.reduce at hrun
   obtain ⟨⟨⟨zo, t₁⟩, c₁⟩, hz₁, hrun⟩ := go_bind_ok hrun
   obtain ⟨⟨⟨lo, t₂⟩, c₂⟩, hl₂, hrun⟩ := go_bind_ok hrun
@@ -235,7 +238,16 @@ theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send 
   obtain ⟨third, e₃, q₃⟩ := U.tie .lincheckFinal
     (hclaim ▸ U.lincheckClaimAt hs zc.rRest (fun i => res'.2.1[i]!) hx) (U.partials hs hsz)
   rw [sumchecks_split]
-  exact ⟨_, mz.bind (hmir P hPl _ comb third hfc e₃), U.append hq q₃⟩
+  refine ⟨_, mz.bind (hmir P hPl _ comb third hfc e₃), U.append hq q₃, rfl, rfl, ?_, ?_⟩
+  · have hzp : P₀.lincheck.zPartial = res'.1.2 := by
+      simp only [P₀, Lc.proof]
+      rw [htb', htrk, lincheck_track]
+    have hw := U.partials hs (FlockSoundness.Refine.skipWeights_size rPrime)
+    rwa [hzp] at hw
+  · show R (Verifier.finalC h P) _
+    unfold Verifier.finalC
+    rw [hPz]
+    exact U.one _ _ trivial
 
 /-- **The clear sumchecks accept the honest prover's**: `sumchecks_complete` where numbers are sent as they are. -/
 theorem sumchecks_accepts (st : Verifier.Reducing) (cap : ByteArray) (tr : Prover.Table) (hm : 14 ≤ st.m)
