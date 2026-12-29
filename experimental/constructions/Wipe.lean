@@ -32,8 +32,8 @@ Still the prover's choice:
 
 ## (ii) What acceptance establishes
 
-* `attested`, ONE execution, any prover, any inputs of the devices. Accepted, no read was late
-  on the attester's clock and every read was answered with its label (`Attested`), or the finder
+* `accepts_holds`, ONE execution, any prover, any inputs of the devices. Accepted, no read was late
+  on the attester's clock and every read was answered with its label (`Record.Holds`), or the finder
   `forgery` returns the record and signature the prover relayed in this run, which verify under a trusted
   key and which the attester did not sign (`forgery_mem`). No assumption; break returned: this forgery.
   The clock is an input of the attester's, the same whole sequence of times at every turn: that each
@@ -71,7 +71,7 @@ Still the prover's choice:
 * `Honest.lean`, `Instance.lean`, by evaluation: honest runs, refused ones, and the finder on a forging run.
 
 The deployed accept (`counted := false`) certifies no bound on what survives: it publishes every declared
-bit (`uncounted_certifies_nothing`). It certifies the session: `attested`. Only the counted wipe publishes
+bit (`uncounted_certifies_nothing`). It certifies the session: `accepts_holds`. Only the counted wipe publishes
 a certified bound (`counted_certifies`).
 
 ## (iii) How Verity uses it

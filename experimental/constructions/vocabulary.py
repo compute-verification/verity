@@ -82,6 +82,11 @@ GLOSSARY = [
     Row("the honest prover's next message from what it has seen, as one function", "honestReply",
         code=r"\bdef answer\b", trees=(LIBRARIES,),
         exceptions={f"{LIBRARIES}/Network": "its graph takes the declaration and the answers as two functions"}),
+    Row("what an accept says of the opened values", "Holds, in the namespace of what is opened",
+        code=r"\bdef (?:Equation|Attested)\b", trees=(LIBRARIES,)),
+    Row("that the check passing gives that relation", "accepts_holds",
+        code=r"\btheorem (?:accepts_sound|attested|held_attested|tileCheck_equation|window_holds|accepted_holds)\b",
+        trees=(LIBRARIES,), since=since(f"{LIBRARIES}/PoUB")),
     Row("the outcomes, messages or challenges of a run", "set, sequence, distribution",
         prose=r"\blists? of (?:challenges|messages|blocks|stages|provers|runs)\b"),
 ]

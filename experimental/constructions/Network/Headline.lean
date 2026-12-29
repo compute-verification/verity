@@ -44,7 +44,7 @@ theorem ingress (D : Attester S) {p : Params S} {d : Declaration S} {r : List (E
   have size := ok
   simp only [accepts, Bool.and_eq_true, beq_iff_eq] at size
   have at_ := List.getElem?_eq_getElem (l := d.windows) (i := i) (by rw [size.1.1]; exact lt)
-  obtain ⟨e, y, ρ, _, he, hy, rows, signed, -⟩ := attested D ok at_
+  obtain ⟨e, y, ρ, _, he, hy, rows, signed, -⟩ := accepts_holds D ok at_
   refine ⟨e, _, ρ, he, at_, by simp [ingressRows, hy, rows], signed.imp_right ?_⟩
   rintro ⟨rs, issued, commits, named⟩
   obtain rfl := honest _ _ _ _ issued

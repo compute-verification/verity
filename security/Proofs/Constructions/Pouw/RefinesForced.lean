@@ -5,15 +5,15 @@ import Proofs.Constructions.Pouw.Refines
 
 The deployed plan opens each pass's exclusion tiles beside the sampled ones (`todo`), and where a call commits its
 outputs y it opens the tile's y rows and checks them (`TileEquation`'s last clause). The library's check opens the
-sampled tiles only (`checks` reads `picks`), and its `Equation` reads no y: an `TileOpening` is the A rows, the B rows and
+sampled tiles only (`checks` reads `picks`), and its `Tile.Holds` reads no y: an `TileOpening` is the A rows, the B rows and
 the leaf, and `product`, `rule` and `within` read the opened A and B rows and the shape. So neither has room in
 `checks`, and `refines` holds with them present: it assumes no exclusion tile and no y, and drops what the library
 does not read.
 
 What the library has room for is the equation of a tile: `refines_excluded` gives, at every exclusion tile of every
-pass, the library's `Equation` at the ticket's tile `slot` places there, on the opening the run sent for it. A library
+pass, the library's `Tile.Holds` at the ticket's tile `slot` places there, on the opening the run sent for it. A library
 reading of a run with its forced tiles would take that list of places as a parameter beside the sample's; the y rows
-would need a fourth tree in `Equation` and a field of `TileOpening`.
+would need a fourth tree in `Tile.Holds` and a field of `TileOpening`.
 -/
 
 set_option autoImplicit false
@@ -48,7 +48,7 @@ variable (width t : ℕ) {B : Boundary} {P : Params} {select : Rounds.Message �
 
 /-- **The exclusion tiles refine the library's equation.** In an accepted run, under what `refines` takes of the
 deployed code, every exclusion tile `tid` of every pass `j` has a place `u` among the ticket's tiles (`slot`), and the
-library's `Equation` holds there on the opening the run sent for it, at the declaration's roots and the salt of any
+library's `Tile.Holds` holds there on the opening the run sent for it, at the declaration's roots and the salt of any
 coin whose salt is every pass's. ONE execution; any prover. -/
 theorem refines_excluded (r : AcceptedRun B P select) (declared : List (ℕ × ByteArray)) (coin : ℕ)
     (salted : ∀ p ∈ r.passes, (deployed width t).salt coin (rootsOf declared) = code p.salt)
@@ -57,7 +57,7 @@ theorem refines_excluded (r : AcceptedRun B P select) (declared : List (ℕ × B
     (folded : ∀ p ∈ r.passes, PouwCommit.weightsRoot declared = .ok p.weightsRoot)
     (counted : ∀ p ∈ r.passes, (cellsOf p).length = p.count) :
     ∀ j p, r.passes[j]? = some p → ∀ tid ∈ p.exclusionTiles, ∃ u, slot r.passes u = some (j, tid) ∧
-      ∃ b, _root_.Constructions.PearlPlus.Equation (deployed width t) (rootsOf declared)
+      ∃ b, _root_.Constructions.PearlPlus.Tile.Holds (deployed width t) (rootsOf declared)
         ((deployed width t).salt coin (rootsOf declared)) (ticketOf declared r.passes) u (openingOf (openingAt r u)) b := by
   intro j p hp tid mem
   obtain ⟨-, -, -, -, -, -, -, key, drawn, -, -, htodo, -, -⟩ := planMeans r.input r.decoded.plan r.decoded.planned
@@ -78,7 +78,7 @@ theorem refines_excluded (r : AcceptedRun B P select) (declared : List (ℕ × B
   exact refines_tile width t hq hu tile (registered q mq tid) (folded q mq) counted
 
 /-- **The refinement on a declared version-2 record, with the exclusion tiles.** `refines_declared`'s accept, and
-beside it the library's `Equation` at every exclusion tile of every pass (`refines_excluded`); or one of its three
+beside it the library's `Tile.Holds` at every exclusion tile of every pass (`refines_excluded`); or one of its three
 collisions. ONE execution; any prover. -/
 theorem refines_declared_excluded (r : AcceptedRun Boundary.bytes P select) {c : ByteArray} {k : Coins}
     (hc : bytes? r.transcript.salt = some c) (hk : Coins.ofChallenge? c = some k) {w : Lean.Json}
@@ -88,7 +88,7 @@ theorem refines_declared_excluded (r : AcceptedRun Boundary.bytes P select) {c :
       (ticketOf (declaredRoots w) r.passes).words (code r.decoded.source)
       (openingsOf width P.draws r (declaredRoots w) (code r.decoded.source))).isSome ∧
       ∀ j p, r.passes[j]? = some p → ∀ tid ∈ p.exclusionTiles, ∃ u, slot r.passes u = some (j, tid) ∧
-        ∃ b, _root_.Constructions.PearlPlus.Equation (deployed width P.draws) (rootsOf (declaredRoots w))
+        ∃ b, _root_.Constructions.PearlPlus.Tile.Holds (deployed width P.draws) (rootsOf (declaredRoots w))
           ((deployed width P.draws).salt (code c) (rootsOf (declaredRoots w))) (ticketOf (declaredRoots w) r.passes) u
           (openingOf (openingAt r u)) b) ∨
       r.CoinBreak k ∨

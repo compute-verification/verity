@@ -128,7 +128,7 @@ def opensAll (S : Scheme) (domain : List Nat) (root : Nat) : List Nat → List (
 /-- **The equation of a tile.** The opened rows of A and of B open at tile u's positions under the call's
     root and the declared root; the digest of their salted product opens at u under the transcript's
     root; the words keep the per-row rules; `inBound` says whether the inert work is within its bound. -/
-def Equation (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o : TileOpening)
+def Tile.Holds (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o : TileOpening)
     (inBound : Bool) : Prop :=
   ∃ c g rootB words, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧
     opensAll S (domainA salt c) c.rootA g.rows o.a = true ∧ opensAll S (domainB c) rootB g.cols o.b = true ∧

@@ -84,7 +84,7 @@ def recordReads : Option (List Message) := (recordTurn S P).args session (before
 
 /-- **The attester attests**: on what its record turn read and its clock, no read was late and every
     read was answered with its label. -/
-def Attested (clock : Nat × List (Nat × Nat)) : List Message → Prop
+def Record.Holds (clock : Nat × List (Nat × Nat)) : List Message → Prop
   | secret :: coins :: rest =>
     lateRead P clock.2 = none ∧ answered S P secret coins (if P.counted then rest.tail else rest) = true
   | _ => False
@@ -161,7 +161,7 @@ theorem pick_suffix (a : Option Message) (pre suf : List (Option Message)) (d : 
 /-- A complete record the attester made: no read was late and every read was answered with its label. -/
 theorem recorded_complete {clock : Nat × List (Nat × Nat)} {xs : List Message} {record : Message} {r : Record}
     (made : recorded S P clock xs = some record) (read : Record.read record = some r) (complete : r.late = false) :
-    Attested S P clock xs := by
+    Record.Holds S P clock xs := by
   have head : ∀ q : Record, Record.read q.message = some r → q.late = false := by
     intro q h
     simp only [Record.message,Record.read,Option.some.injEq] at h
@@ -181,7 +181,7 @@ theorem recorded_complete {clock : Nat × List (Nat × Nat)} {xs : List Message}
   match xs, made with
   | secret :: coins :: rest, made =>
     unfold recorded at made
-    unfold Attested
+    unfold Record.Holds
     cases c : P.counted
     · simp only [c,Bool.false_eq_true,↓reduceIte] at made ⊢
       exact core _ _ _ _ made
@@ -198,9 +198,9 @@ theorem singleton_some {α : Type} {a : Option α} : ∀ {zs : List α}, [a] = z
 /-- **An accepted wipe is the attester's, or a forgery.** ONE execution, any prover, any inputs of the
     devices. No read was late and every read was answered with its label, or the finder
     `forgery` returns the record and signature the prover relayed in this run, which the attester did not sign. -/
-theorem attested (ok : verdict S P σ PROVER d session = some [true]) :
+theorem accepts_holds (ok : verdict S P σ PROVER d session = some [true]) :
     ∃ xs, recordReads σ S P d session = some xs ∧
-      (Attested S P (d.fillEnd, d.times) xs ∨ (forgery σ S P d session).isSome = true) := by
+      (Record.Holds S P (d.fillEnd, d.times) xs ∨ (forgery σ S P d session).isSome = true) := by
   obtain ⟨ys,del,acc⟩ := accepted σ S P d session ok
   have signed_ := ((before_says σ S P d session).self σ PROVER d.inputs session (recordTurn S P)).self σ PROVER d.inputs session (signatureTurn S)
   have eq := verdict_wires σ S P d session del

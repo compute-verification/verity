@@ -3,7 +3,7 @@ import constructions.PearlPlus.Open
 
 /-! An honest run is accepted (`honestRunAccepted`), at every scheme whose sample draws below the total
     (`SampleBelow`) and every work it serves (`Servable`): each drawn tile's honest opening satisfies its
-    equation, and `checks_of_equations` gives the check. ONE execution of the honest prover; no assumption. -/
+    equation, and `checks_of_holds` gives the check. ONE execution of the honest prover; no assumption. -/
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution
@@ -49,9 +49,9 @@ private theorem opensAll_rows (opens : ∀ domain vs i v, vs[i]? = some v → S.
     rfl
 
 /-- **The honest opening satisfies its tile's equation**, at every tile of a servable work. -/
-theorem honest_equation {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u < (w.laid S).length) :
+theorem honest_holds {c1 : Message} (sv : Servable S w c1) {u : Nat} (lt : u < (w.laid S).length) :
     ∃ o inBound, w.opening S (S.salt (unword c1) (w.operands.map S.commit)) u = some o ∧
-      Equation S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit))
+      Tile.Holds S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit))
         (w.ticket S (S.salt (unword c1) (w.operands.map S.commit))) u o inBound := by
   obtain ⟨⟨c, g, a, b⟩, hu⟩ : ∃ x, (w.laid S)[u]? = some x := ⟨_, List.getElem?_eq_getElem lt⟩
   have mem : (c, g, a, b) ∈ w.laid S := List.mem_of_getElem? hu
@@ -93,7 +93,7 @@ theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
     obtain ⟨n, hn, rfl⟩ := List.mem_map.1 mu
     have lt := owner_lt (weights S _) n (below _ _ _ sv.ticketed n hn)
     simpa [weights, tiles_ticket] using lt
-  have each := fun u mu => honest_equation sv (small u mu)
+  have each := fun u mu => honest_holds sv (small u mu)
   generalize hsalt : S.salt (unword c1) (w.operands.map S.commit) = salt at small each
   have hg : ∀ u ∈ picks S (w.ticket S salt) (unword c2), w.opening S salt u = some ((w.opening S salt u).getD blank) :=
     fun u mu => by
@@ -117,14 +117,14 @@ theorem honestRunAccepted (below : SampleBelow S) (saltBits sampleBits : Nat) :
   rw [sv.declaration, ht, sv.openings c2 _ _ hopen rfl]
   have hold : ∀ x ∈ (picks S (w.ticket S salt) (unword c2)).zip
       ((picks S (w.ticket S salt) (unword c2)).map fun u => (w.opening S salt u).getD blank),
-      ∃ b, Equation S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit)) (w.ticket S salt)
+      ∃ b, Tile.Holds S (w.operands.map S.commit) (S.salt (unword c1) (w.operands.map S.commit)) (w.ticket S salt)
         x.1 x.2 b := fun x mx => by
     obtain ⟨mu, e⟩ := mem_zip_map _ _ x mx
     obtain ⟨o, b, ho, eq⟩ := each x.1 mu
     refine ⟨b, ?_⟩
     rw [hsalt, e, ho]
     exact eq
-  rw [checks_of_equations (w.operands.map S.commit) (unword c1) (unword c2) (w.ticket S salt) _
+  rw [checks_of_holds (w.operands.map S.commit) (unword c1) (unword c2) (w.ticket S salt) _
     (hsalt ▸ sv.ticketed) (by simp) hold]
 
 /-- The toy sample draws below the total. -/

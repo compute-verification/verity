@@ -91,9 +91,9 @@ theorem verdicts_some {ticket openings : Message} {vs : List Bool}
       · cases h
 
 /-- **A tile's check is its equation**, of the opening read from the words sent. -/
-theorem tileCheck_equation {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
+theorem Tile.accepts_holds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {ws : List Nat}
     {inBound : Bool} (h : tileCheck S roots salt T u ws = some inBound) :
-    ∃ o, Equation S roots salt T u o inBound := by
+    ∃ o, Tile.Holds S roots salt T u o inBound := by
   unfold tileCheck at h
   cases ht : (tiles S T)[u]? with
   | none => simp [ht] at h
@@ -124,7 +124,7 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
       readTicket (dec S.width ticket) = some T ∧ 0 < total S T ∧
       accepts S d c1 ticket c2 openings = true ∧
       ∀ u ∈ picks S T (unword c2), ∃ o inBound,
-        Equation S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
+        Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o inBound := by
   rw [verdict_eq] at ok
   by_cases h1 : c1.length = saltBits
   · cases e1 : σ [[c1]] with
@@ -145,7 +145,7 @@ theorem accepted (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
             refine List.mem_iff_getElem.mpr ⟨j, by simp [len, lt], ?_⟩
             simp
           obtain ⟨b, -, hb⟩ := List.mem_map.mp (mapM_eq_some.mp all ▸ List.mem_map_of_mem at_)
-          obtain ⟨o, eq⟩ := tileCheck_equation hb.symm
+          obtain ⟨o, eq⟩ := Tile.accepts_holds hb.symm
           exact ⟨o, b, eq⟩
       · simp [h1, e1, h2] at ok
   · simp [h1] at ok
@@ -218,8 +218,8 @@ theorem bindPair_mem {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o
     under one ticket. Either they open the same rows of A and of B, and then the same words and the
     same verdict on the bound, or the finder `bindPair` returns the first row they open differently, a
     collision of the commitment. -/
-theorem equation_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
-    {b b' : Bool} (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
+theorem holds_binds {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening}
+    {b b' : Bool} (h : Tile.Holds S roots salt T u o b) (h' : Tile.Holds S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
       (bindPair S roots salt T u o o').isSome = true := by
   obtain ⟨c, g, rootB, words, ht, hr, ha, hb, hp, -, -, hw⟩ := h

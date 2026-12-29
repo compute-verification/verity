@@ -238,7 +238,7 @@ theorem joins (z : Z) (width : ∀ i, (S.label d.secret i).length = P.bits)
     V.Accepted z ((List.range P.labels).map (S.label d.secret))
       ((List.range P.reads).map (S.index d.coins P.labels)) ∨
       (forgery (V.strategy P z) S P d session).isSome = true := by
-  obtain ⟨xs,reads,att⟩ := attested _ S P d session ok
+  obtain ⟨xs,reads,att⟩ := accepts_holds _ S P d session ok
   refine att.imp_left fun att => ?_
   have got := eq_map_some ((Says.args _ (before_says (V.strategy P z) S P d session) _ _).symm.trans reads)
   -- the attester's secret and coins, and the answers its record turn read

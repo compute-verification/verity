@@ -52,7 +52,7 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
 * `HashCollision.between`, on rows opened and rows seen (`between_mem`): a `HashCollision` of the rows' commitment.
 * `accepted`. Any prover, playing any party but the verifier: an accepted run is the five
   deliveries in the order of (i), and `accepts` holds of its three messages. No assumption.
-* `attested`. For each window and for ingress and egress: the attester signed, under the picked
+* `accepts_holds`. For each window and for ingress and egress: the attester signed, under the picked
   entry's key and session and the window's number, rows whose commitment is the root the report signs and
   the registration names for that window; or `Attester.broken` returns a break. Error 0; no trust taken.
 * `headline`, any prover. One accepted period, each window: any rows that open the ingress
@@ -63,7 +63,7 @@ Each line is ONE execution unless marked. A break is data of the run, returned b
     rows' commitment. Neither finder's success is bounded (Not established);
   - trust in the attester's device (`Attester.Honest`: the rows it signs are the rows it saw);
   - hardware: `Attester.Observes` (row j is the link's bits at that row's tick), Core's `Mediated`, `Fits`.
-  `ingress`, under the same: that root commits the rows the device saw. Egress has `attested` alone.
+  `ingress`, under the same: that root commits the rows the device saw. Egress has `accepts_holds` alone.
 * `payloads`, a PAIR of executions: with one ingress root in a window, both received the same bits there;
   or `Attester.broken` returns a break of either, or `HashCollision.between` the two devices' rows. With two roots
   nothing follows.

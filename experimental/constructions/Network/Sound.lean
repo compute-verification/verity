@@ -240,14 +240,14 @@ theorem Attester.broken_mem (D : Attester S) {p : Params S} {e : Entry S} {w : N
 
 /-- The attester signed rows of this direction and window whose commitment is the root the
     registration names under that window's domain. -/
-def Attested (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Reg) (d : End) (ρ : Rows S) : Prop :=
+def Rows.Holds (D : Attester S) (p : Params S) (e : Entry S) (w : Nat) (reg : S.Reg) (d : End) (ρ : Rows S) : Prop :=
   ∃ rows, .rows (e.stamp d w) ρ.wiring rows ∈ D.issued e.key ∧ S.commit rows = ρ.root ∧
     S.names reg ρ.root (S.domain (e.stamp d w) p.schedule) = true
 
 /-- **The rows clause is the attester's signature of rows the registration names**, or the finder returns
     the break these rows give. -/
-theorem held_attested (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
-    (ok : held p e w reg d ρ = true) : (D.broken p e w d ρ).isSome = true ∨ Attested D p e w reg d ρ := by
+theorem Rows.accepts_holds (D : Attester S) {p : Params S} {e : Entry S} {w : Nat} {reg : S.Reg} {d : End} {ρ : Rows S}
+    (ok : held p e w reg d ρ = true) : (D.broken p e w d ρ).isSome = true ∨ Rows.Holds D p e w reg d ρ := by
   simp only [held, Bool.and_eq_true] at ok
   by_cases signed : (D.issued e.key).any (·.commits (e.stamp d w) ρ) = true
   · obtain ⟨x, mem, is⟩ := List.any_eq_true.mp signed
@@ -283,11 +283,11 @@ theorem windowsFrom_at {p : Params S} (regs : List S.Reg) : ∀ (w : Nat) (xs : 
     window picks an entry, the report has rows for ingress and for egress, and for each the attester
     signed, under that entry's key and session and that window, rows whose commitment the registration
     names under the window's domain; or the finder returns the break the report's rows give. ONE execution; error 0. -/
-theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (ExecutionPhase S)} {a : Answers S}
+theorem accepts_holds (D : Attester S) {p : Params S} {d : Declaration S} {r : List (ExecutionPhase S)} {a : Answers S}
     (ok : accepts p d r a = true) {i : Nat} {reg : S.Reg} (at_ : d.windows[i]? = some reg) :
     ∃ e x ri ro, entryAt p (p.first + i) = some e ∧ r[i]? = some x ∧ x.rows = [ri, ro] ∧
-      ((D.broken p e (p.first + i) .ingress ri).isSome = true ∨ Attested D p e (p.first + i) reg .ingress ri) ∧
-      ((D.broken p e (p.first + i) .egress ro).isSome = true ∨ Attested D p e (p.first + i) reg .egress ro) := by
+      ((D.broken p e (p.first + i) .ingress ri).isSome = true ∨ Rows.Holds D p e (p.first + i) reg .ingress ri) ∧
+      ((D.broken p e (p.first + i) .egress ro).isSome = true ∨ Rows.Holds D p e (p.first + i) reg .egress ro) := by
   simp only [accepts, Bool.and_eq_true] at ok
   obtain ⟨x, _, hx, _, win⟩ := windowsFrom_at _ _ _ _ ok.1.2 i reg at_
   simp only [window, Option.any_eq_true, Bool.and_eq_true] at win
@@ -295,7 +295,7 @@ theorem attested (D : Attester S) {p : Params S} {d : Declaration S} {r : List (
   split at rows
   · rename_i ri ro eq
     simp only [Bool.and_eq_true] at rows
-    exact ⟨e, x, ri, ro, he, hx, eq, held_attested D rows.1, held_attested D rows.2⟩
+    exact ⟨e, x, ri, ro, he, hx, eq, Rows.accepts_holds D rows.1, Rows.accepts_holds D rows.2⟩
   · cases rows
 
 end Constructions.Network

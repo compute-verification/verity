@@ -30,15 +30,15 @@ def hashPair (S : Scheme) {hash : List Nat → Nat} (f : Common.Opened S.opens �
     (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) : Finder (TileOpening × TileOpening) (HashCollision hash) :=
   Finder.map (fun w => bindPair S roots salt T u w.1 w.2) f
 
-/-- **`equation_binds`, down to the hash.** ONE pair of openings, under `BreakCollides`: they show the same
+/-- **`holds_binds`, down to the hash.** ONE pair of openings, under `BreakCollides`: they show the same
     rows, or `hashPair` returns a collision of the hash. -/
-theorem equation_binds_hash {S : Scheme} {hash : List Nat → Nat}
+theorem holds_binds_hash {S : Scheme} {hash : List Nat → Nat}
     {f : Common.Opened S.opens → Option (HashCollision hash)} (reduces : BreakCollides S hash f)
     {roots : List Nat} {salt : Nat} {T : Ticket} {u : Nat} {o o' : TileOpening} {b b' : Bool}
-    (h : Equation S roots salt T u o b) (h' : Equation S roots salt T u o' b') :
+    (h : Tile.Holds S roots salt T u o b) (h' : Tile.Holds S roots salt T u o' b') :
     (o.a.map (·.1) = o'.a.map (·.1) ∧ o.b.map (·.1) = o'.b.map (·.1) ∧ b = b') ∨
       Finder.Finds (hashPair S f roots salt T u) (o, o') :=
-  (equation_binds h h').imp id fun found => by
+  (holds_binds h h').imp id fun found => by
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp found
     simp only [Finder.Finds, hashPair, Finder.map, hc, Option.bind_some]
     exact reduces c

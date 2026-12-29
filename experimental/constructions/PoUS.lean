@@ -37,7 +37,7 @@ Still the prover's choice:
 
 Kept apart: the check passed; the bound holds with the codec idealized; the bound applies here.
 
-* The check passed: `accepted`, `accepts_sound`. ONE execution, any prover. The first message is a
+* The check passed: `accepted`, `accepts_holds`. ONE execution, any prover. The first message is a
   salt and n words that decode to a payload the declaration opens to, and each probe's reply came within
   `limit` on the attester's clock and is that memory's word at the address; or, break returned, the finder
   `collision` returns the two words, of one digest. Trust in a device, the memory attester: fresh
