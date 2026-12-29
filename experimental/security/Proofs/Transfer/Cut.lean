@@ -8,13 +8,13 @@ namespace Verity.Transfer
 open Verity Verity.Program Verity.CircuitDescription
 variable {W I O : Type} (C : CircuitDescription BitOp)
 
-private abbrev cut (keep : C.Gate → Bool) : CircuitDescription BitOp where
+abbrev cut (keep : C.Gate → Bool) : CircuitDescription BitOp where
   size := C.size
   gate g := if keep g then C.gate g else .input
   outputCount := C.outputCount
   output := C.output
 
-private theorem size (keep : C.Gate → Bool) :
+theorem cut_gates (keep : C.Gate → Bool) :
     (cut C keep).computedGates = C.computedGates.filter keep := by
   unfold computedGates
   rw [List.filter_filter]
@@ -22,6 +22,19 @@ private theorem size (keep : C.Gate → Bool) :
   intro g _
   change C.Gate at g
   cases e : C.gate g <;> cases h : keep g <;> simp [computed,h,e]
+
+theorem cut_eval (keep : C.Gate → Bool) (τ : C.Trace)
+    (valid : ∀ g, C.correctAt BitOp.eval τ g) (supply : C.Trace)
+    (same : ∀ g, (cut C keep).computed g = false → supply g = τ g) :
+    (cut C keep).evaluate BitOp.eval supply = τ := by
+  refine evaluate_eq _ _ _ _ ?_ same
+  intro g
+  change C.Gate at g
+  cases h : keep g
+  · simp [correctAt,h]
+  · cases e : C.gate g with
+    | input => simp [correctAt,h,e]
+    | apply _ _ => simpa only [correctAt,cut,h,ite_true,e] using valid g
 
 theorem substitute [Nonempty I] (E : W → Prop) (X : W → I → Bool)
     (tr : W → C.Trace) (valid : ∀ w g, C.correctAt BitOp.eval (tr w) g)
@@ -38,22 +51,15 @@ theorem substitute [Nonempty I] (E : W → Prop) (X : W → I → Bool)
     exact give g ok
   let feed (g : C.Gate) := if h : (cut C keep).computed g = false then
     (found g h).choose else Classical.ofNonempty
-  refine ⟨cut C keep,by rw [size]; exact Nat.le_refl _,feed,read,?_⟩
+  refine ⟨cut C keep,by rw [cut_gates]; exact Nat.le_refl _,feed,read,?_⟩
   intro w hw
   have eq : (cut C keep).evaluate BitOp.eval (X w ∘ feed) = tr w := by
-    apply evaluate_eq
-    · intro g
-      change C.Gate at g
-      cases h : keep g
-      · simp [correctAt,h]
-      · cases e : C.gate g with
-        | input => simp [correctAt,h,e]
-        | apply _ _ => simpa only [correctAt,cut,h,ite_true,e] using valid w g
-    · intro g h
-      change X w (feed g) = tr w g
-      dsimp only [feed]
-      rw [dite_eq_left h]
-      exact ((found g h).choose_spec w hw).symm
+    apply cut_eval C keep (tr w) (valid w)
+    intro g h
+    change X w (feed g) = tr w g
+    dsimp only [feed]
+    rw [dite_eq_left h]
+    exact ((found g h).choose_spec w hw).symm
   rw [eq]
 
 end Verity.Transfer

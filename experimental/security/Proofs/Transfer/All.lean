@@ -18,6 +18,7 @@ import security.Proofs.Transfer.FixedInputs
 import security.Proofs.Transfer.ProbedGroups
 import security.Proofs.Transfer.LocalTests
 import security.Proofs.Transfer.AllInputs
+import security.Proofs.Transfer.ProductInputs
 import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.DenseProducts
 import security.Proofs.Transfer.MaskedReplay
@@ -51,6 +52,9 @@ linking it to the prover to establish a property of the actual computation.
 * `FixedGates.of_check` and `FixedGates.of_hardness` use a gate bound
   on the challenge problem at each task input and a distributional
   bound on those inputs. Both bound external inputs to the whole trace.
+* `Allocation.stable_inputs` counts the inputs to gates outside the
+  reported outputs that stay fixed on probes. `Allocation.input_bound`
+  uses them to reproduce the whole trace on agreement in one block.
 * `varying.count` counts new functions up to negation when varying
   challenges. `varying.whole` bounds the external inputs to the
   entire actual computation when the challenges are held fixed.

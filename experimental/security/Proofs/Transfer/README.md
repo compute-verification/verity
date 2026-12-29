@@ -199,7 +199,24 @@ At $m=2^{22}$, ignoring the task distribution in the preceding argument would gi
 
 [The loss in the trace split is exactly $h=m$](../Examples/Transfer/ImplicationLoss.lean) for $m\ge3$. Even on the agreement event the forced answers require $2m$ gates. Set every $r_i=1$ and $s_i=0$. Agreement holds for every $x$, all checked bits are constant, and the first gates supply $m$ distinct complements of the task inputs. Reproducing them still takes $m$ gates. Conversely, supplying all reference inverters costs at most $m$.
 
-This is an example about a particular task and the NAND model. The same numerical conclusion for products needs its own proof.
+This is an example about a particular task and the NAND model. A controlled comparison with products follows.
+
+### Same inputs and budget, different functions
+
+[Change each implication to AND](../Examples/Transfer/PlainProducts.lean). Keep the input distribution, challenge distribution, cap of $2m$ NANDs, check of every output, and private task above. In both cases an honest prover computes the declared bits within the cap.
+
+| Checked function | Joint probability of passing and solving the private task |
+|---|---|
+| $r_i\lor\neg s_i$ | Exactly $1/4$ for the implementation above |
+| $r_i\land s_i$ | At most $1/256$ for **every** fixed circuit when $m\ge896{,}768$ |
+
+**Which property makes the difference?** Fix a task input on which the report is often correct. Vary the challenges and use the product probes. For each of the $M$ retained outputs we can identify a distinct parent gate. Call the other $s=G-2M$ gates spare.
+
+- [Count inputs](ParentInputs.lean). If a parent reads a task bit directly, that bit must be one on the probes. The other input to the parent must be a spare gate. In particular, it cannot be a challenge bit, since the product can vanish while that bit is high. Two parents cannot use the same spare this way. The spare must vary with the challenges, so at most one of its own inputs is fixed. Each spare thus accounts for at most two fixed inputs, including any such use by a parent.
+- [Supply the reported values](ProductInputs.lean). Hold the challenges fixed and vary the task input. Replace the retained output gates by the declared answers. The resulting circuit recovers the entire actual trace on agreement. Its remaining gates use at most $2s$ task bits in a single block. This step needs no regularity of the task input distribution. For implication the high-bit test fails. Setting $r_i=1$ precludes a zero output.
+- [For masked products on a graph](../Examples/Transfer/EdgeInputs.lean), choose the effective masks independently. For $v$ operands and $N$ products the comparison reconstructs the original challenges and the whole trace with at most $v+N+s$ gates and $3v+2s$ incoming bits. Allow $N+s$ gates and $v+2s$ inputs in one block. No term depends on the length of the private answer.
+
+For the independent ANDs, joint success above $1/256$ would retain at least $m-875$ pairs, leaving at most $1{,}750$ spare gates. The input bound of $3{,}500$ would allow success at only $3{,}503$ positions at each fixed challenge.
 
 ## Two computations on the same inputs
 
