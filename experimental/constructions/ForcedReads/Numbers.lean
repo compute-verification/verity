@@ -45,7 +45,6 @@ theorem least_5_minutes : Rounds 1000 30 read 4500 (minutes 5) ∧ period 4500 =
     OnGrid read (minutes 5) 4500 := by unfold OnGrid; decide
 
 set_option maxRecDepth 100000 in
-/-- The period is 3.2 s, which the note gives as 3 s. -/
 theorem least_10_seconds : Rounds 100 16 read 800 10000 ∧ period 800 = 3200 ∧
     OnGrid read 10000 800 := by unfold OnGrid; decide
 
@@ -105,7 +104,7 @@ theorem period_at_least (n rekeys work E P a b : Nat) (pos : 0 < n) (all : n ≤
 
 namespace Numbers
 
-/-- **The note's formula is the bound's value**: with β = 1, s = 1/4, exact lifetime L (so y is
+/-- **The cost model is the bound's value**: with β = 1, s = 1/4, exact lifetime L (so y is
     min(L, P)/L by `young_ages`) and P = 4E (the least `period_at_least` allows at g = 1/4), the encoded
     and young blocks are at most the share `num / den` of memory. -/
 theorem free_bounds (n encodes young T E L : Nat) (first : encodes * E * 1 ≤ 1 * T * n)

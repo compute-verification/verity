@@ -166,10 +166,6 @@ theorem clean (l : List ((Fin (1*2) → Fin (2^64)) × List (Pass 1 (2^20) 65521
     rw [← dataRun_mod]
     exact Nat.mod_lt _ (by decide))
 
-end Toy
-
-namespace Toy
-
 /-- A device that keeps nothing and loads nothing: it answers the read with H at the read's seed and
     the word 0. -/
 def forgetter : Device (1*2) 1 (2^20) (2^64) 65521 1 (1*2) 0 64 where
