@@ -4,6 +4,7 @@ import security.Proofs.Transfer.Dataflow
 import security.Proofs.Transfer.Joint
 import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.Batch
+import security.Proofs.Transfer.Choices
 import security.Proofs.Transfer.Rates
 import security.Proofs.Transfer.Survivors
 import security.Proofs.Transfer.ShortMasks
@@ -78,6 +79,8 @@ linking it to the prover to establish a property of the actual computation.
 * `varying.count` counts new functions up to negation when varying
   challenges. `varying.whole` bounds the external inputs to the
   entire actual computation when the challenges are held fixed.
+* `joint_choices` separates the possible report values for each draw
+  from the possible circuit layouts for each inspection.
 * `Batch.audit` turns random parities of a fixed table into a bound
   on accepted reports with too many erroneous rows.
 * `many_accurate` bounds the number of errors from the inspection rate.

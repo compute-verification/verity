@@ -262,6 +262,17 @@ With these parameters, all 333 answers cost at most 137,009,562,624 NANDs, less 
 
 Here the wiring selects the requested inputs and no full report is required. A single circuit receiving arbitrary requests as data would also have to implement that selection. This example gives no bound on its routing cost.
 
+### How much variation can the argument tolerate?
+
+[Count two things](Choices.lean). Let $w$ contain the operands and masking coins, and let $z$ be the independent inspection.
+
+1. At each $w$, as $z$ varies, suppose at most $m_R$ different full reports occur on accepting runs. For each possible report with too many errors, bound its acceptance probability over $z$ by $\varepsilon$. The union costs $m_R\varepsilon$.
+2. At each $z$, as $w$ varies, suppose at most $m_C$ circuits supply the report and private answer on accepting runs, including all input and output wiring. For each circuit, bound the probability over $w$ of a sufficiently accurate report and a successful private answer by $\delta$. The union costs $m_C\delta$.
+
+The joint probability is at most $m_R\varepsilon+m_C\delta$. Both bounds use the original distributions. The choice may depend arbitrarily on both inputs. A circuit can vary with every inspection at no loss in the second term if its wiring is then independent of $w$.
+
+[For the 333 batch inspections](../Examples/Transfer/RowChoices.lean), at 115% of the gate budget with exact private products, each error is $2^{-64}$. Up to $2^{23}$ choices on each axis therefore give joint probability at most $2^{-40}$. The theorem needs a full report supplied by the circuit even for a one-bit inspection. A protocol must justify this premise.
+
 ### When external inputs suffice
 
 Fix one task input $x$ and vary only the challenges. Suppose $L$ report wires compute distinct functions even up to negation, and none is a function of a single primary input. For each function, find the first gate that supplies it in either polarity. Both its parents must vary. Otherwise it would be a constant or a negation of an earlier wire.
