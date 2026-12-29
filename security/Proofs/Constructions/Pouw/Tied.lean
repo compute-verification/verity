@@ -211,6 +211,39 @@ theorem plan_tied {i : Input} {pl : Plan} {w : Json} (h : plan i = .ok pl) (hw :
     ∃ t, tieAt i.load w (i.manifests.zip pl.passes) i.rounds i.dropped = .ok t :=
   (plan_ok h).2.2.2.2.1 w hw
 
+theorem go_length : ∀ (ss : List ℕ) (ps : List (Json × Pass)) (r : List (String × TieEntry)),
+    tieEntries.go ss ps = .ok r → ss.length = ps.length
+  | [], [], _, _ => rfl
+  | [], _ :: _, _, h => by cases h
+  | _ :: _, [], _, h => by cases h
+  | _ :: ss, (_, _) :: ps, _, h => by
+    obtain ⟨_, -, h⟩ := bind_ok h
+    obtain ⟨r', h', -⟩ := bind_ok h
+    exact congrArg (· + 1) (go_length ss ps r' h')
+
+/-- **The operands a tied plan's passes read**: each is an entry of the operands' part, with that pass's root for it and
+its shape. -/
+theorem operands_tied {i : Input} {pl : Plan} (h : plan i = .ok pl) {ss : List ℕ} {calls out : List (String × TieEntry)}
+    (hcalls : tieEntries.go ss (i.manifests.zip pl.passes) = .ok calls)
+    (hout : tieWeights (ss.zip ((i.manifests.zip pl.passes).map (·.2))) = .ok out) :
+    ∀ p ∈ pl.passes, ∀ r ∈ p.records, ∃ x, out.lookup s!"pearl-b/{r.matmul.weight}" = some x ∧
+      Wants p r.matmul.weight r.matmul x := fun p hp r hr => by
+  have hload := (planMeans i pl h).2.1
+  have hsnd : (i.manifests.zip pl.passes).map (·.2) = pl.passes := List.map_snd_zip (mapM_ok_get hload).1.le
+  have hss := (go_length _ _ _ hcalls).trans ((List.length_map _).symm.trans (congrArg List.length hsnd))
+  rw [hsnd] at hout
+  obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hp
+  have hm := List.mem_of_getElem? (List.getElem?_zip_eq_some (z := (_, pl.passes[a])).2
+    ⟨List.getElem?_eq_getElem (hss ▸ ha), List.getElem?_eq_getElem ha⟩)
+  have hmem := List.mem_map_of_mem (f := (·.matmul)) hr
+  obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (·.weight == r.matmul.weight))).2
+    ⟨_, hmem, beq_self_eq_true _⟩)
+  obtain ⟨x, hx, h1, h2⟩ := tieWeights_holds hout _ hm r hr u hu
+  obtain ⟨man, -, hman⟩ := mapM_ok_mem hload _ hp
+  refine ⟨x, hx, h1, ?_⟩
+  rw [h2, workloadReason_none (load_shaped _ man _ hman).2 u (List.mem_of_find?_eq_some hu) _ hmem
+    (by simpa using List.find?_some hu)]
+
 /-- **A window record at version 2 makes each fixed operand one**: the passes of a plan tied to it hold one root and one `n`
 for each. -/
 theorem oneOperand_of_tie {i : Input} {pl : Plan} {w : Json} (h : plan i = .ok pl) (hw : i.tie = some w)
@@ -220,38 +253,7 @@ theorem oneOperand_of_tie {i : Input} {pl : Plan} {w : Json} (h : plan i = .ok p
   obtain ⟨want, hwant⟩ := tieOf_weights hv t' ht
   obtain ⟨calls, hcalls, hwant⟩ := bind_ok hwant
   obtain ⟨out, hout, -⟩ := bind_ok hwant
-  have hload := (planMeans i pl h).2.1
-  have hlen := (mapM_ok_get hload).1
-  have hsnd : (i.manifests.zip pl.passes).map (·.2) = pl.passes := List.map_snd_zip hlen.le
-  have hgo : ∀ (ss : List ℕ) (ps : List (Json × Pass)) (r : List (String × TieEntry)),
-      tieEntries.go ss ps = .ok r → ss.length = ps.length := by
-    intro ss
-    induction ss with
-    | nil => intro ps r h; cases ps with
-      | nil => rfl
-      | cons => cases h
-    | cons s ss ih => intro ps r h; cases ps with
-      | nil => cases h
-      | cons q ps =>
-        obtain ⟨man, p⟩ := q
-        obtain ⟨_, -, h⟩ := bind_ok h
-        obtain ⟨r', h', -⟩ := bind_ok h
-        exact congrArg (· + 1) (ih ps r' h')
-  rw [hsnd] at hout
-  have hss := (hgo _ _ _ hcalls).trans ((List.length_map _).symm.trans (congrArg List.length hsnd))
-  have key : ∀ p ∈ pl.passes, ∀ r ∈ p.records, ∃ x, out.lookup s!"pearl-b/{r.matmul.weight}" = some x ∧
-      Wants p r.matmul.weight r.matmul x := fun p hp r hr => by
-    obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hp
-    have hm := List.mem_of_getElem? (List.getElem?_zip_eq_some (z := (_, pl.passes[a])).2
-      ⟨List.getElem?_eq_getElem (hss ▸ ha), List.getElem?_eq_getElem ha⟩)
-    have hmem := List.mem_map_of_mem (f := (·.matmul)) hr
-    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (·.weight == r.matmul.weight))).2
-      ⟨_, hmem, beq_self_eq_true _⟩)
-    obtain ⟨x, hx, h1, h2⟩ := tieWeights_holds hout _ hm r hr u hu
-    obtain ⟨man, -, hman⟩ := mapM_ok_mem hload _ hp
-    refine ⟨x, hx, h1, ?_⟩
-    rw [h2, workloadReason_none (load_shaped _ man _ hman).2 u (List.mem_of_find?_eq_some hu) _ hmem
-      (by simpa using List.find?_some hu)]
+  have key := operands_tied h hcalls hout
   intro p hp p' hp' r hr r' hr' he
   obtain ⟨x, hx, h1, h2⟩ := key p hp r hr
   obtain ⟨x', hx', h1', h2'⟩ := key p' hp' r' hr'

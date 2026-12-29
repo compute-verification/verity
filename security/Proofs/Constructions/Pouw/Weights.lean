@@ -44,16 +44,6 @@ theorem Declares.unique {declared : Json} {a a' : ℕ} {x x' : ByteArray} (h : D
   simp only [Option.some.injEq, Json.str.injEq] at this
   exact ⟨rfl, hex_inj this⟩
 
-theorem go_length : ∀ (ss : List ℕ) (ps : List (Json × Pass)) (r : List (String × TieEntry)),
-    tieEntries.go ss ps = .ok r → ss.length = ps.length
-  | [], [], _, _ => rfl
-  | [], _ :: _, _, h => by cases h
-  | _ :: _, [], _, h => by cases h
-  | _ :: ss, (_, _) :: ps, _, h => by
-    obtain ⟨_, -, h⟩ := bind_ok h
-    obtain ⟨r', h', -⟩ := bind_ok h
-    exact congrArg (· + 1) (go_length ss ps r' h')
-
 theorem registered_windowOf (declared : Json) (coins : EpochCoins) (manifests : List Json) (rounds : Option (List ℕ)) :
     get? (windowOf declared coins manifests rounds) "registered" =
       some (.arr ((windowCalls coins manifests rounds).toArray ++ declaredEntries declared)) := by
@@ -86,19 +76,8 @@ theorem declared_operands_passes {i : Input} {pl : Plan} {declared : Json}
   obtain ⟨calls, hcalls, hwant⟩ := bind_ok hwant
   obtain ⟨out, hout, hw⟩ := bind_ok hwant
   cases hw
-  have hload := (planMeans i pl hpl).2.1
-  have hlen := (mapM_ok_get hload).1
-  have hsnd : (i.manifests.zip pl.passes).map (·.2) = pl.passes := List.map_snd_zip hlen.le
-  rw [hsnd] at hout
-  have hss := (go_length _ _ _ hcalls).trans ((List.length_map _).symm.trans (congrArg List.length hsnd))
   refine ⟨fun p hp u hu => ?_, fun kv hkv hsw => ?_⟩
-  · obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hp
-    have hm := List.mem_of_getElem? (List.getElem?_zip_eq_some (z := (_, pl.passes[a])).2
-      ⟨List.getElem?_eq_getElem (hss ▸ ha), List.getElem?_eq_getElem ha⟩)
-    have hmem := List.mem_map_of_mem (f := (·.matmul)) hu
-    obtain ⟨u', hu'⟩ := Option.isSome_iff_exists.1 ((List.find?_isSome (p := (·.weight == u.matmul.weight))).2
-      ⟨_, hmem, beq_self_eq_true _⟩)
-    obtain ⟨x', hx', hroot, -⟩ := tieWeights_holds hout _ hm u hu u' hu'
+  · obtain ⟨x', hx', hroot, -⟩ := operands_tied hpl hcalls hout p hp u hu
     obtain ⟨e, hgot, hf⟩ := hW _ (List.mem_append_right _ (mem_of_lookup hx'))
     have hnone : ((windowCalls i.coins i.manifests i.rounds).filterMap tieKey).lookup
         s!"pearl-b/{u.matmul.weight}" = none := by
@@ -124,7 +103,8 @@ theorem declared_operands_passes {i : Input} {pl : Plan} {declared : Json}
         rw [hsw] at this
         cases this
       · obtain ⟨sp, hsp, r, hr, e⟩ := tieWeights_named hout _ hin
-        exact ⟨sp.2, (List.of_mem_zip hsp).2, r, hr, e⟩
+        obtain ⟨mp, hmp, h⟩ := List.mem_map.1 (List.of_mem_zip hsp).2
+        exact ⟨sp.2, h ▸ (List.of_mem_zip hmp).2, r, hr, e⟩
     · rw [not_call_of_operand hsw] at hc
       cases hc
 
