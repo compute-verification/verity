@@ -12,12 +12,11 @@ import collections, json, pathlib, re, subprocess, sys, tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 PROOFS = REPO / "security/Proofs"
-TREES = {"constructions.Flock": "experimental", "constructions": "experimental",
-         "Proofs.Constructions.Flock": "security", "Proofs.Constructions": "security",
-         "evidence.Constructions.Flock": "experimental"}  # the first that holds a module is its tree
-FLOCK = "constructions.Flock", "Proofs.Constructions.Flock", "evidence.Constructions.Flock"
+TREES = {"constructions": "experimental", "Proofs.Constructions": "security", "Proofs.Flock.Argument": "security",
+         "evidence.Constructions.Flock": "experimental"}
+FLOCK = "Proofs.Flock.Argument", "evidence.Constructions.Flock"
 # A library and the proofs about its deployed check: a bare name in either's entry is looked up in both.
-PAIRS = {"PearlPlus": "PearlPlus", "PoUS": "PoUS", "PoUB": "PoUB", "Network": "Network", "Wipe": "Wipe",
+PAIRS = {"PearlPlus": "Pouw", "PoUS": "Pous", "PoUB": "Poub", "Network": "Network", "Wipe": "Wipe",
          "Registration": "Registration", "Policy": "Policy", "Spot": None, "ForcedReads": None, "Common": None}
 
 # One line a constant: module, name, the constants its type and value use. Each .olean is read on its own.
@@ -245,8 +244,7 @@ class Graph:
                 row = re.match(r"\| `(\w+)(?:\.lean)?`", line)
                 k = row and (row[1] if row[1] in PAIRS else back.get(row[1]))
                 self.entry(line, both(k) if k else None, p.name)
-        self.entry((HERE / "Flock.lean").read_text(), None, "Flock.lean")
-        self.entry((PROOFS / "Constructions/Flock.lean").read_text(), None, "Constructions/Flock.lean")
+        self.entry((PROOFS / "Flock/Argument.lean").read_text(), None, "Flock/Argument.lean")
         for m, units in self.units.items():
             _, clean = self.texts[m]
             for u in units if tree(m) else ():

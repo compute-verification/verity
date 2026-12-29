@@ -1,6 +1,6 @@
 import Proofs.Flock.Masked.Honest
 import Proofs.Flock.Masked.RepetitionAtTable
-import Proofs.Constructions.Flock.Headline
+import Proofs.Flock.Argument.Headline
 
 /-!
 # VEIL applied to Flock: the reader's map
@@ -11,7 +11,7 @@ with no Flock in it. The modules below are where it meets Flock. `Proofs/Flock/M
 
 These are statements about the game and the table model. For masked Flock at Core's run, against the executable verifier
 (completeness, soundness, knowledge soundness, special honest-verifier zero knowledge, and what each assumes), read
-`Proofs/Constructions/Flock.lean`.
+`Proofs/Flock/Argument.lean`.
 
 ## The object
 
@@ -133,9 +133,9 @@ is the circuit file's; nothing in a setting says it does. "Masked Flock at the e
 the executable's statement where its circuit carries a mask range the R1CS, the deltas and the regions avoid.
 
 Both are properties of the table model and of the masked table game, at a statement the plain executable sets up.
-Nothing here says a verifier that runs has them; the masked executable's own chain is `Proofs/Constructions/Flock/Masked/`. -/
+Nothing here says a verifier that runs has them; the masked executable's own chain is `Argument/Masked/`. -/
 theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
         ∃ Pr : FlockArgument.Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,

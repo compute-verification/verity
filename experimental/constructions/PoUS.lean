@@ -68,7 +68,9 @@ Kept apart: the check passed; the bound holds with the codec idealized; the boun
     and the address is some device's reply (`Device.any`), if what it obtains is not bounded.
 
 * `satisfiable`, `runs_satisfiable`, `point_satisfiable`, `point_listed_satisfiable` (`Satisfiable.lean`): the hypotheses
-  of `headline`, `headline_runs`, `point` and `point_listed` hold together.
+  of `headline`, `headline_runs`, `point` and `point_listed` hold together, each at a bound below one, with a device
+  that passes on some pair (`runs_satisfiable`: some run of the graph accepted), at toy primitives whose digest is the
+  word itself, so κ = 0.
 
 Not established:
 * That the bound applies to this implementation, at any parameters. With the deployed codec a
@@ -83,8 +85,9 @@ First missing hypothesis: `Verity.Storage.space`, Core's storage theorem, takes 
 family of memories on which the prover's replies are a function of what it retains and obtains.
 Acceptance gives the replies. The family exists only with the codec idealized.
 
-The deployed check (`Verity.Constructions.PoUS.refines`): ONE execution. Where it accepts, `accepts`
-accepts the run's values at the deployed primitives, or a break is returned. The converse is open.
+The deployed check (`Verity.Constructions.Pous.refines`): ONE execution. Where it accepts, `accepts`
+accepts the run's values at the deployed primitives, or a break is returned: a SHA-512 collision or an LMS
+forgery in the run's data. The converse is open.
 There the prover relays the attester's signed record, the memory's commitment is a Merkle root, and the
 attester commits to all the addresses at once.
 

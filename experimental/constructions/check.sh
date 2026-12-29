@@ -8,17 +8,8 @@ python3 constructions/duplicates.py
 python3 constructions/vocabulary.py
 python3 constructions/names.py
 [ $# -gt 0 ] || set -- $(ls constructions/*.lean | xargs -n1 basename | sed 's/\.lean$//')
-# Flock calls the deployed verifier, so it builds from the package that requires both. Its prover's evaluated checks
-# (`*Check.lean`) are evidence/flock/verifier.sh's, which runs them compiled.
-beside=()
-for name in "$@"; do [ "$name" = Flock ] || beside+=("$name"); done
-[ ${#beside[@]} = 0 ] || lake build "${beside[@]}"
-if [ ${#beside[@]} -lt $# ]; then
-  modules=$(find constructions/Flock constructions/Flock.lean -name '*.lean' ! -name '*Check.lean' | sort | sed 's|/|.|g; s|\.lean$||')
-  (cd ../security/Proofs && lake build $(sed 's/^/+/' <<< "$modules"))
-  LEAN_PATH=$(cd ../security/Proofs && lake env sh -c 'echo "$LEAN_PATH"') ./audit.sh $modules
-fi
-for name in ${beside[@]+"${beside[@]}"}; do
+lake build "$@"
+for name in "$@"; do
   grep -qE "^(private )?(theorem|lemma) " "constructions/$name"/*.lean || { echo "$name: no theorem yet"; continue; }
   LEAN_PATH=.lake/build/lib/lean ./audit.sh "constructions.$name" \
     $(ls "constructions/$name"/*.lean | sed 's|/|.|g; s|\.lean$||')

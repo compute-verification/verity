@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Flock.Soundness.Discharge.ZkLink.SessionZ
-public import Proofs.Constructions.Flock.Table.Extract
+public import Proofs.Flock.Argument.Table.Extract
 
 /-!
 # Knowledge soundness of one compiled masked Flock table, joint form with plain reruns

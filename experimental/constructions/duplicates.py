@@ -29,8 +29,8 @@ DEPLOYED = {
     "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
     "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
-    "Verity.Constructions.PoUB.get!_modify": HEAVY + "Flock's proofs",
-    "Verity.Constructions.PearlPlus.Refines.locate": HEAVY + "Flock's recursion",
+    "Verity.Constructions.Poub.get!_modify": HEAVY + "Flock's proofs",
+    "Verity.Constructions.Pouw.Refines.locate": HEAVY + "Flock's recursion",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
@@ -47,12 +47,12 @@ NEAR = {
     "FlockArgument.Masked.srcZk_hiSalt FlockArgument.Masked.srcZk_y1": OPEN,
     "FlockArgument.Masked.lanePads_readZ FlockArgument.Masked.lanes_cellZ": OPEN,
     "FlockArgument.exactLincheckRoundsZK FlockArgument.exactResidualRoundsZK": OPEN,
-    "Verity.Constructions.PoUB.InGraph.credited_graph Verity.Constructions.PoUB.InGraph.sampling_graph":
+    "Verity.Constructions.Poub.InGraph.credited_graph Verity.Constructions.Poub.InGraph.sampling_graph":
         "two bounds at one run, each under the premises of that run",
     "Verity.Flock.Argument.Prover.claim_eval Verity.Flock.Argument.Prover.round_eval": GRAPHS,
     "FlockArgument.knowledge_sound_of_setting_numbered FlockArgument.knowledge_sound_of_setting_play "
     "FlockArgument.sound_of_setting_numbered": PINNED,
-    "Verity.Constructions.PoUB.Library.relayed_credited_point Verity.Constructions.PoUB.Library.relayed_point": PINNED,
+    "Verity.Constructions.Poub.Library.relayed_credited_point Verity.Constructions.Poub.Library.relayed_point": PINNED,
     "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
     "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
     "Verity.Constructions.Network.Entry Verity.Flock.Argument.Registered": "two structures of unrelated fields",
@@ -70,7 +70,6 @@ LINES, ALIKE, RUN = 8, 0.8, 5
 KEYWORDS = set("by have let show from exact rw simp simpa intro obtain rcases refine cases induction with at fun match if then "
                "else do return pure unfold only using constructor rfl omega ext apply where for in throw case split".split())
 # Our theorems a deployed one gives, under `--restated`, that stay, and why. A row that matches none fails.
-IMPORTED = "the deployed one is already imported: open"
 SHORT = "the proof is a line or two, and the deployed file is an import more"
 RESTATED = {
     "pair_lt": MATHLIB,
@@ -80,12 +79,10 @@ RESTATED = {
     "Verity.Flock.Argument.Prover.shifted": MATHLIB,
     "Verity.Rows.lengthHM": "the programs that read a row are built without the proofs",
     "Verity.Constructions.Network.esc_len": OTHERS + "`esc`",
-    "Verity.Constructions.PoUB.field_size": OTHERS + "`field`",
-    "Verity.Constructions.PoUB.domain_size": SHORT,
-    "Verity.Constructions.PoUS.honest_storage": IMPORTED,
-    "Verity.Constructions.PoUS.verdict_complete": IMPORTED,
-    "Verity.Constructions.PearlPlus.lookup_append_some": SHORT,
-    "Verity.Constructions.PearlPlus.toOption_eq_some": SHORT,
+    "Verity.Constructions.Poub.field_size": OTHERS + "`field`",
+    "Verity.Constructions.Poub.domain_size": SHORT,
+    "Verity.Constructions.Pouw.lookup_append_some": SHORT,
+    "Verity.Constructions.Pouw.toOption_eq_some": SHORT,
     "FlockArgument.Direct.map_bang": HEAVY + "masked Flock's completeness, eight hundred modules",
     "FlockArgument.mapM_some": HEAVY + "Flock's recursion",
     "FlockArgument.Spot.bind_ok": SHORT,
@@ -192,7 +189,7 @@ def read(deployed):
     places += [("Core", files(ROOT / "evidence" / area)) for area in ("legacy", "Examples", "Proofs")]
     places += [(library, files(HERE / library)) for library in libraries]
     places += [("evidence", files(ROOT / "evidence", ("legacy", "Examples", "Proofs")))]
-    places += [("proofs", files(PROOFS / "Constructions"))]
+    places += [("proofs", files(PROOFS / area)) for area in ("Constructions", "Flock/Argument")]
     if deployed:
         ours = {p for place, paths in places if place == "proofs" for p in paths}
         places += [("deployed", [p for p in files(PROOFS.parent) if p not in ours])]

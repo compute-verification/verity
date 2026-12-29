@@ -1,7 +1,7 @@
 import Proofs.Flock.Masked.KnowledgeSound
 import Proofs.Flock.Masked.Repetition
 import Proofs.Flock.Masked.HashedLeaves
-import Proofs.Constructions.Flock.Table.Path
+import Proofs.Flock.Argument.Table.Path
 import Proofs.Core.Game.StatCloseness
 
 /-!

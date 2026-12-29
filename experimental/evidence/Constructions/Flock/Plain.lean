@@ -2,7 +2,7 @@ import Flock.Refusals
 import Flock.WitnessZk
 import Flock.ZkServer.Coins
 import evidence.Constructions.Flock.Frames
-import constructions.Flock.Inlined
+import evidence.Constructions.Flock.Inlined
 import verity.protocols.Message
 
 /- One plain circuit table, using the reference verifier's setup and

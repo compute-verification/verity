@@ -48,7 +48,8 @@ session and an extractor's seed), each point once.
 * `Coverage`, `Coverage.cons`, `coverage_core`. COUNT over the sequences of challenges, a property of the design:
   from a harmful start at most `n` end with no incorrect block selected; it composes over the stages; Core's
   `Coverage` is its value at two.
-* `headline`. COUNT, any prover (`accepted` and the extractor's output `x` are any functions of the run): either
+* `headline`. COUNT, any prover (`accepted` is any event of the run, and the extractor's output `x` any function of it
+  whose every witness holds, `Extracted`): either
   the blocks incorrect at the reference trace are not harmful, or accepted ≤ n·trials + lost + twofold + β; and the
   runs accepted with a selected block unexplained ≤ lost + twofold + β (`sound_rate`: as a share of the runs).
   Hypotheses by kind. Checks on the layout, which say nothing of the prover: `Refined` (a block selected before the
@@ -72,14 +73,17 @@ any bound when the incorrect blocks are not harmful.
 
 ## (iii) How Verity uses it
 
-Flock is the base argument in `security/Proofs/Constructions/Flock/Spot/`: `spot_flock` (any stages, any prover) bounds
-`lost` by Flock's knowledge count over every selected block; `spot_flock_registered` is its value at Core's two
+Flock is the base argument in `security/Proofs/Flock/Argument/Spot/`: `spot_flock` (any stages, any prover) bounds
+`lost` by Flock's knowledge count over every selected block, on a bound of that error (`knows`), the layout checks
+above, and that each request is of the statement its challenges select (`Requests`, `Total`); `spot_flock_registered` is its value at Core's two
 stages and a registered table of sixteen blocks of two; `spot_flock_pair` at `Tree.pair`'s three stages, two leaves
 a run. Core's two-stage statements are values word for word (`two_stage_extracted`,
 `two_stage_sound`, `Core.lean`; `spot_calls`, `Calls.lean`).
 
-Parameter point: sixteen blocks of two, m = 25 (`rate_registered_25`): accepted ≤ 31/32 + knowledge25 κ b + β/runs
-of the runs, with `twofold` zero, under finders below `κ` at each session prover.
+Parameter point: sixteen blocks of two, m = 25 (`rate_registered_25`): either no parent block is incorrect at the
+reference trace, or accepted ≤ 31/32 + knowledge25 κ b + β/runs of the runs, with `twofold` zero. Primitive idealized:
+finders below `κ` at each session prover. That the graph decodes the registered table and its requests (`reads` and
+five more, in Flock's map) are `Prop`s still to be proved at a deployed table.
 
 Do not conclude: a bound of one as security; soundness without bounding `β` (a collision of the row commitment); any
 bound at `Tree`, where nothing is incorrect. -/

@@ -1,4 +1,4 @@
-import Proofs.Constructions.Flock.Complete.Run
+import Proofs.Flock.Argument.Complete.Run
 import Proofs.Flock.Masked.Properties
 import Proofs.Core.Game.StatCloseness
 import Proofs.Flock.Soundness.Discharge.ZkLink.One
