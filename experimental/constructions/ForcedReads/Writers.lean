@@ -25,37 +25,17 @@ theorem writeKey_append : ∀ (a b : List Event) (u : Nat), u < keyCount a → w
   | .write _ :: _, _, 0, _ | .rekey _ :: _, _, 0, _ => rfl
   | .write _ :: a, b, u+1, lt | .rekey _ :: a, b, u+1, lt | .read :: a, b, u, lt => by simpa [writeKey] using writeKey_append a b u (by simpa [keyCount] using lt)
 
-theorem origins_filter : ∀ (a b : List Event) (ks : List (Nat × Nat)) (o : List Nat),
-    origins (a.filter (· != .read) ++ b) ks o = origins (a ++ b) ks o
-  | [], _, _, _ => rfl
-  | .write _ :: a, b, _, _ | .rekey _ :: a, b, _, _ | .read :: a, b, _, _ => by simpa [origins] using origins_filter a b _ _
-
-theorem length_origins : ∀ (es : List Event) (ks : List (Nat × Nat)) (o : List Nat),
-    (origins es ks o).length = o.length + keyCount es
-  | [], _, _ => rfl
-  | .write _ :: es, _, o | .rekey _ :: es, _, o => by rw [origins,length_origins es]; simp [keyCount]; omega
-  | .read :: es, ks, o => by rw [origins,length_origins es]; simp [keyCount]
-
-theorem origin_append (a b : List Event) {u : Nat} (lt : u < keyCount a) : origin (a ++ b) u = origin a u := by
-  unfold origin
-  rw [origins_append a b [] [] rfl]
-  obtain ⟨r,h⟩ := origins_prefix b (drawn a []) (origins a [] [])
-  have len := length_origins a [] []
-  rw [h,List.getD_eq_getElem?_getD,List.getElem?_append_left (by rw [len]; simpa using lt),
-    ← List.getD_eq_getElem?_getD]
-
 section
 variable (passes : List (List Event))
 
-/-- A key drawn by the end of a pass is, in the pass's events as the count takes them, a key of the
-    write it is a key of in the run's, and drawn by a write there if it is in the run. -/
-theorem origin_upTo {p u : Nat} (lt : u < keyCount (upTo passes p)) :
-    origin (upTo passes p) u = origin passes.flatten u ∧ writeKey (upTo passes p) u = writeKey passes.flatten u := by
+/-- A key drawn by the end of a pass is drawn by a write in the pass's events, as the count takes them, if
+    it is in the run's. -/
+theorem writeKey_upTo {p u : Nat} (lt : u < keyCount (upTo passes p)) :
+    writeKey (upTo passes p) u = writeKey passes.flatten u := by
   have lt' : u < keyCount ((passes.take p).flatten ++ passes.getD p []) := by
     rw [keyCount_upTo_eq,keyCount_take_succ] at lt
     simpa [keyCount,List.countP_append] using lt
-  rw [flatten_at passes p,← List.append_assoc,origin_append _ _ lt',writeKey_append _ _ _ lt']
-  exact ⟨by unfold origin upTo; rw [origins_filter],writeKey_filter _ _ _⟩
+  rw [flatten_at passes p,← List.append_assoc,writeKey_append _ _ _ lt',upTo,writeKey_filter]
 
 /-- The pass of a key: the keys drawn before it are at most the key's number, and a key of the run
     is drawn by its end. -/
@@ -144,7 +124,7 @@ theorem run_data_before_key
       exact data_before_key st.dev st.z H0 (upTo passes (passOf passes u)) slots causal
         ((count_upTo passes small).trans (reads _ (List.getElem_mem small)))
         (Nat.le_trans (keyCount_upTo passes _) room) (starts _)
-        ((origin_upTo passes inPass).2.trans wk) M M' (fun _ => ge) st.v same
+        ((writeKey_upTo passes inPass).trans wk) M M' (fun _ => ge) st.v same
 
 /-- **In a run every pass's device is `Causal`**, given `Hardware` of each: its writer, the run's,
     writes data fixed before its key. -/

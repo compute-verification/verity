@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Sample
+import constructions.ForcedReads.Sound
 
 /-! A prover that answers from the messages so far, on Core's graph, and its run.
 
