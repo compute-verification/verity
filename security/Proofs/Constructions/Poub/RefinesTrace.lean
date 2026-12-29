@@ -17,7 +17,7 @@ open _root_.Poub _root_.Poub.P2 _root_.Poub.Session Properties.Poub
 open _root_.Constructions
 open Flock (V)
 
-variable {held : P2Session.Held} {n : ℕ} {P : Prover} {κ : Coins}
+variable {held : P2Session.Held} {n : ℕ} {P : LineProver} {κ : Coins}
 
 /-- The request a place logs. -/
 def Belongs (κ : Coins) : P2RunSpec.Kind → P2Protocol.Op → Prop

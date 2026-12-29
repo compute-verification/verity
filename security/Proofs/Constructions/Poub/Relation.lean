@@ -41,7 +41,7 @@ def AllOpen (reg : P2.Registration) (w : WindowRecord) (ds : Array (Nat × Nat))
 /-- The case's signed log holds the request `op`. -/
 def Logged (e : P2Protocol.Evidence) (op : P2Protocol.Op) : Prop := ∃ l ∈ e.log, l.op = op
 
-/-- `coin` is in the log as the coins the memory challenger released at window `t`'s close. -/
+/-- `coin` is in the log as the coins the memory attester released at window `t`'s close. -/
 def Released (e : P2Protocol.Evidence) (t : Nat) (coin : ByteArray) : Prop :=
   ∃ now, Logged e (.event (.close t now) (some coin))
 
@@ -60,7 +60,7 @@ def Audited (reg : P2.Registration) (e : P2Protocol.Evidence) (s : Session.State
       s.windows[t]!.drawn = some ds ∧ ds.size = min s.params.samples (lengths s t).toList.sum ∧ ds.size ≠ 0 ∧
       Presented e t os ∧ AllOpen reg (s.record t) ds os
 
-/-- **The relation**: PoUS's root; a case a trusted challenger signed; a log that replays, on the auditor's parameters, to six
+/-- **The relation**: PoUS's root; a case a trusted attester signed; a log that replays, on the auditor's parameters, to six
 `Audited` windows; and an output that is `certify` of the session's summary. -/
 def Relation (p : P2Protocol.Params) (c : P2Protocol.Commitment) (e : P2Protocol.Evidence)
     (out : P2Protocol.Public) (s : Session.State) : Prop :=

@@ -18,9 +18,8 @@ set_option exponentiation.threshold 600
 
 namespace Verity.Constructions.Poub.Binding
 
-open Finset ResourceAccounting.TS ResourceAccounting.Remote.Sample Pouw.RelativeSecurity
-open ResourceAccounting.SecurityProofs.Remote.Binding (SplitShown splitShown_le_split window_le_draw fork_le_finder_draw
-  toReal_pr claims_pr)
+open Finset ResourceAccounting.TS ResourceAccounting.Remote.Sample
+open ResourceAccounting.SecurityProofs.Remote.Binding (SplitShown splitShown_le_split window_le_draw fork_le_finder_draw)
 
 variable {n κ : ℕ} {X : Type}
 
@@ -31,9 +30,9 @@ where window `t`'s opened sets lie in `L_t` and hold at most `k_t` receipts. No 
 theorem binding_le [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (L : Fin n → Finset ℕ)
     (k : Fin n → ℕ) (hL : ∀ t ω, O t ω ⊆ L t) (hk : ∀ t ω, (O t ω).card ≤ k t) :
     (R.binding O).toReal ≤ ∑ t, √((L t).card * k t * ((R.fork O t).toReal +
-      prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
-  rw [Receipts.binding, toReal_pr]
-  refine (prob_mono fun ω hω => ?_).trans ((prob_exists_le Finset.univ fun t ω =>
+      Claims.Pr (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
+  rw [Receipts.binding, ← Game.pr_eq_toReal_prCoin]
+  refine (Pouw.pr_mono fun ω hω => ?_).trans ((Pouw.Proofs.pr_exists_le_sum Finset.univ fun t ω =>
     ∃ p ∈ O t ω, R.Moved O t ω p).trans
       (Finset.sum_le_sum fun t _ => window_le_draw R O t (L t) (k t) (hL t) (hk t)))
   obtain ⟨t, h⟩ := hω
@@ -44,21 +43,17 @@ theorem binding_le_cr [Fintype X] [Nonempty X] (R : Receipts n κ X) (O : Fin n 
     (L : Fin n → Finset ℕ) (k q : Fin n → ℕ) (hL : ∀ t ω, O t ω ⊆ L t) (hk : ∀ t ω, (O t ω).card ≤ k t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (R.hash u).bytes) (R.finder O t (q t))) :
     (R.binding O).toReal ≤ ∑ t, √((L t).card * k t * ((q t : ℝ) ^ 2 / 2 ^ (513 : ℝ) +
-      prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
+      Claims.Pr (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2))) := by
   refine (binding_le R O L k hL hk).trans (Finset.sum_le_sum fun t _ => Real.sqrt_le_sqrt ?_)
   refine mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) (by positivity)
   exact (fork_le_finder_draw R O t (q t)).trans (hq t (q t) fun _ => le_rfl)
 
 /-- Where a receipt accepted at `ω` and at a continuation from window `t`'s cut has one verifier, root and rank, no
 window's roots split under two accepted openings. -/
-theorem prob_splitShown [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n)
+theorem pr_splitShown [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleCoins n κ X → Finset ℕ) (t : Fin n)
     (hF : ∀ ω ζ, ¬ SplitShown R O t ω ζ) :
-    prob (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) = 0 := by
-  have : (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) = fun _ => False :=
-    funext fun y => propext ⟨hF y.1 y.2, False.elim⟩
-  rw [this]
-  unfold prob Claims.prUniform
-  simp
+    Claims.Pr (fun y : SampleCoins n κ X × SampleCoins n κ X => SplitShown R O t y.1 y.2) = 0 :=
+  Pouw.pr_eq_zero fun y => hF y.1 y.2
 
 /-- **Fixed roots, in the fork form, at any draw**: at most `Σ_t √(|L_t|·k_t·fork_t)`, `fork_t` the chance that two runs from
 window `t`'s cut hash a SHA-512 collision between one receipt's two openings. No hash is assumed. -/
@@ -67,7 +62,7 @@ theorem binding_le_fork [Fintype X] (R : Receipts n κ X) (O : Fin n → SampleC
     (hF : ∀ t ω ζ, ¬ SplitShown R O t ω ζ) :
     (R.binding O).toReal ≤ ∑ t, √((L t).card * k t * (R.fork O t).toReal) := by
   refine (binding_le R O L k hL hk).trans (le_of_eq (Finset.sum_congr rfl fun t _ => ?_))
-  rw [prob_splitShown R O t (hF t), add_zero]
+  rw [pr_splitShown R O t (hF t), add_zero]
 
 /-- **Fixed roots, under `cr/sha-512`, at any draw**: with no split under two accepted openings the binding term is at
 most `Σ_t √(|L_t|·k_t)·q_t/2^256.5`. -/
@@ -80,7 +75,7 @@ theorem binding_le_fixed [Fintype X] [Nonempty X] (R : Receipts n κ X) (O : Fin
   have h2 : √((2 : ℝ) ^ (513 : ℝ)) = 2 ^ (256.5 : ℝ) := by
     rw [Real.sqrt_eq_rpow, ← Real.rpow_mul (by norm_num)]
     norm_num
-  rw [prob_splitShown R O t (hF t), add_zero, Real.sqrt_mul (by positivity), Real.sqrt_div (by positivity),
+  rw [pr_splitShown R O t (hF t), add_zero, Real.sqrt_mul (by positivity), Real.sqrt_div (by positivity),
     Real.sqrt_sq (by positivity), h2, mul_div_assoc]
 
 /-- **The claim fails only on an exhibited collision**: where no two runs from window `t`'s cut find one, the window's fork
@@ -90,9 +85,8 @@ theorem strictBirthday_of_no_find [Fintype X] [Nonempty X] (R : Receipts n κ X)
     Claims.StrictBirthday (fun u => (R.hash u).bytes) (R.finder O t q) := by
   intro q' _
   have h0 : (R.finder O t q).Pr (fun u => (R.hash u).bytes) ≤ 0 := by
-    rw [Claims.Finder.Pr, claims_pr]
-    refine (prob_mono (Ω := SampleCoins n κ X × SampleCoins n κ X) (q := fun _ => False) fun y hy => ?_).trans
-      (by unfold prob Claims.prUniform; simp)
+    rw [Claims.Finder.Pr]
+    refine (Pouw.pr_eq_zero fun y hy => ?_).le
     obtain ⟨u, v, ho, -⟩ := hy
     have hn : ¬ ∃ uv, R.Finds O t y.1 y.2 uv := fun ⟨uv, hf⟩ => h _ _ _ hf
     simp [Receipts.finder, hn] at ho
@@ -148,7 +142,7 @@ variable {κ : ℕ} {X' : Type}
 /-! ## No split on the graph -/
 
 /-- A receipt whose opening is accepted is of a log that replays: where the replay fails no opening is presented. -/
-theorem replay_of_accepts {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : Strategy κ X'} {t : Fin 6}
+theorem replay_of_accepts {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : EvidenceOf κ X'} {t : Fin 6}
     {ω : SampleCoins 6 κ X'} {u : ℕ}
     (h : Hash.RowLeaf.accepts (receipts p c A).hash (receipts p c A).hash ((receipts p c A).verifier t ω u)
       ((receipts p c A).root t ω u) ((receipts p c A).rank t ω u) ((receipts p c A).opened t ω u)) :
@@ -161,13 +155,13 @@ theorem replay_of_accepts {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A
     rw [this] at hs
     exact absurd hs (by decide)
 
-theorem receipts_hash (p : P2Protocol.Params) (c : P2Protocol.Commitment) (A : Strategy κ X') :
+theorem receipts_hash (p : P2Protocol.Params) (c : P2Protocol.Commitment) (A : EvidenceOf κ X') :
     (receipts p c A).hash = Verity.sha512 := by
   simp only [receipts]
 
 /-- A receipt's verifier, root and rank read its log only through its window's record and lengths, in the session the
 log replays to. -/
-theorem fields_congr {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : Strategy κ X'} {t : Fin 6}
+theorem fields_congr {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : EvidenceOf κ X'} {t : Fin 6}
     {ω ω' : SampleCoins 6 κ X'} {s s' : State} (hs : P2Protocol.replay p c (A ω) = .ok s)
     (hs' : P2Protocol.replay p c (A ω') = .ok s') (e1 : s.record t = s'.record t) (e2 : lengths s t = lengths s' t)
     (u : ℕ) :
@@ -178,26 +172,26 @@ theorem fields_congr {p : P2Protocol.Params} {c : P2Protocol.Commitment} {A : St
 
 /-- **A receipt accepted at two values of the closing coins has one verifier, root and rank**, for every prover on the
 graph: its window's record is fixed by the seed (`window_fixed`), which is all the prover's first turn is delivered. -/
-theorem shown_fixed (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
+theorem shown_fixed (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment) (z : Measurement)
     (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message) (t : Fin 6) (ω ζ : SampleCoins 6 κ X') (u : ℕ)
-    (h : Hash.RowLeaf.accepts (receipts p c (σ.strategy B p c z seedOf coinMsg)).hash
-      (receipts p c (σ.strategy B p c z seedOf coinMsg)).hash
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).verifier t ω u)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).root t ω u)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).rank t ω u)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).opened t ω u))
-    (h' : Hash.RowLeaf.accepts (receipts p c (σ.strategy B p c z seedOf coinMsg)).hash
-      (receipts p c (σ.strategy B p c z seedOf coinMsg)).hash
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).verifier t (cont t ω ζ) u)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).root t (cont t ω ζ) u)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).rank t (cont t ω ζ) u)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).opened t (cont t ω ζ) u)) :
-    (receipts p c (σ.strategy B p c z seedOf coinMsg)).verifier t (cont t ω ζ) u =
-        (receipts p c (σ.strategy B p c z seedOf coinMsg)).verifier t ω u ∧
-      (receipts p c (σ.strategy B p c z seedOf coinMsg)).root t (cont t ω ζ) u =
-        (receipts p c (σ.strategy B p c z seedOf coinMsg)).root t ω u ∧
-      (receipts p c (σ.strategy B p c z seedOf coinMsg)).rank t (cont t ω ζ) u =
-        (receipts p c (σ.strategy B p c z seedOf coinMsg)).rank t ω u := by
+    (h : Hash.RowLeaf.accepts (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
+      (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t ω u)
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).root t ω u)
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t ω u)
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).opened t ω u))
+    (h' : Hash.RowLeaf.accepts (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
+      (receipts p c (σ.evidence B p c z seedOf coinMsg)).hash
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t (cont t ω ζ) u)
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).root t (cont t ω ζ) u)
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t (cont t ω ζ) u)
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).opened t (cont t ω ζ) u)) :
+    (receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t (cont t ω ζ) u =
+        (receipts p c (σ.evidence B p c z seedOf coinMsg)).verifier t ω u ∧
+      (receipts p c (σ.evidence B p c z seedOf coinMsg)).root t (cont t ω ζ) u =
+        (receipts p c (σ.evidence B p c z seedOf coinMsg)).root t ω u ∧
+      (receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t (cont t ω ζ) u =
+        (receipts p c (σ.evidence B p c z seedOf coinMsg)).rank t ω u := by
   obtain ⟨s, hs⟩ := replay_of_accepts h
   obtain ⟨s', hs'⟩ := replay_of_accepts h'
   obtain ⟨e1, e2⟩ := window_fixed σ B p c z (seedOf ω.1) (coins := coinMsg ω.2) (coins' := coinMsg (cont t ω ζ).2)
@@ -205,57 +199,57 @@ theorem shown_fixed (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2
   exact fields_congr hs hs' e1 e2 u
 
 /-- **No split on the graph**: for every prover, no window's roots split under two accepted openings. -/
-theorem splitShown_graph (σ : Prover) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment)
+theorem splitShown_graph (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params) (c : P2Protocol.Commitment)
     (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (O : Fin 6 → SampleCoins 6 κ X' → Finset ℕ) (t : Fin 6) (ω ζ : SampleCoins 6 κ X') :
-    ¬ ResourceAccounting.SecurityProofs.Remote.Binding.SplitShown (receipts p c (σ.strategy B p c z seedOf coinMsg)) O t ω ζ :=
+    ¬ ResourceAccounting.SecurityProofs.Remote.Binding.SplitShown (receipts p c (σ.evidence B p c z seedOf coinMsg)) O t ω ζ :=
   fun ⟨u, _, _, h, h', hne⟩ => hne (shown_fixed σ B p c z seedOf coinMsg t ω ζ u h h')
 
 /-! ## The binding term, bounded -/
 
 /-- **The binding term of every prover on the graph** is at most `Σ_t √(U_t·1,024)·q_t/2^256.5`: `U_t` bounds window `t`'s
 receipts, and its fork finder, at `q_t` SHA-512 calls, meets claim `cr/sha-512`. -/
-theorem binding_graph [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) (p : P2Protocol.Params)
+theorem binding_graph [Fintype X'] [Nonempty X'] (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params)
     (c : P2Protocol.Commitment) (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (blocks : Nat → ByteArray) (U q : Fin 6 → ℕ)
-    (hU : ∀ t ω, ((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
+    (hU : ∀ t ω, ((run p c blocks (σ.evidence B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).finder
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg))) t (q t))) :
-    ((receipts p c (σ.strategy B p c z seedOf coinMsg)).binding
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg)))).toReal ≤
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).finder
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg))) t (q t))) :
+    ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal ≤
       ∑ t, √((U t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ) := by
-  have hq' : ∀ t, Claims.StrictBirthday (fun u => ((receipts p c (σ.strategy B p c z seedOf coinMsg)).hash u).bytes)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).finder
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg))) t (q t)) := fun t => by
+  have hq' : ∀ t, Claims.StrictBirthday (fun u => ((receipts p c (σ.evidence B p c z seedOf coinMsg)).hash u).bytes)
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).finder
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg))) t (q t)) := fun t => by
     rw [receipts_hash]; exact hq t
-  have h := Binding.binding_le_fixed (receipts p c (σ.strategy B p c z seedOf coinMsg))
-    (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg))) (fun t => Finset.range (U t)) (fun _ => 1024) q
+  have h := Binding.binding_le_fixed (receipts p c (σ.evidence B p c z seedOf coinMsg))
+    (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg))) (fun t => Finset.range (U t)) (fun _ => 1024) q
     (fun t ω => Binding.openings_subset _ t ω (hU t ω))
-    (Binding.openings_card_le (run p c blocks (σ.strategy B p c z seedOf coinMsg))) hq'
+    (Binding.openings_card_le (run p c blocks (σ.evidence B p c z seedOf coinMsg))) hq'
     (fun t ω ζ => splitShown_graph σ B p c z seedOf coinMsg _ t ω ζ)
   simpa using h
 
 /-- **The same with no hypothesis on SHA-512**: at most `Σ_t √(U_t·1,024·fork_t)`, `fork_t` the chance that two runs from
 window `t`'s cut hash a collision between one receipt's two openings. -/
-theorem binding_graph_fork [Fintype X'] (σ : Prover) (B : Boundary) (p : P2Protocol.Params)
+theorem binding_graph_fork [Fintype X'] (σ : ReceiptProver) (B : Boundary) (p : P2Protocol.Params)
     (c : P2Protocol.Commitment) (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     (blocks : Nat → ByteArray) (U : Fin 6 → ℕ)
-    (hU : ∀ t ω, ((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t) :
-    ((receipts p c (σ.strategy B p c z seedOf coinMsg)).binding
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg)))).toReal ≤
-      ∑ t, √((U t : ℝ) * 1024 * ((receipts p c (σ.strategy B p c z seedOf coinMsg)).fork
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg))) t).toReal) := by
-  have h := Binding.binding_le_fork (receipts p c (σ.strategy B p c z seedOf coinMsg))
-    (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg))) (fun t => Finset.range (U t)) (fun _ => 1024)
+    (hU : ∀ t ω, ((run p c blocks (σ.evidence B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t) :
+    ((receipts p c (σ.evidence B p c z seedOf coinMsg)).binding
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg)))).toReal ≤
+      ∑ t, √((U t : ℝ) * 1024 * ((receipts p c (σ.evidence B p c z seedOf coinMsg)).fork
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg))) t).toReal) := by
+  have h := Binding.binding_le_fork (receipts p c (σ.evidence B p c z seedOf coinMsg))
+    (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg))) (fun t => Finset.range (U t)) (fun _ => 1024)
     (fun t ω => Binding.openings_subset _ t ω (hU t ω))
-    (Binding.openings_card_le (run p c blocks (σ.strategy B p c z seedOf coinMsg)))
+    (Binding.openings_card_le (run p c blocks (σ.evidence B p c z seedOf coinMsg)))
     (fun t ω ζ => splitShown_graph σ B p c z seedOf coinMsg _ t ω ζ)
   simpa using h
 
 /-- A window holds at most `2^64 − 1` receipts, the most the check admits. -/
 theorem size_le_most [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
-    (A : Strategy κ X') (t : Fin 6) (ω : SampleCoins 6 κ X') : ((run p c blocks A).size t ω : ℕ) ≤ MOST :=
+    (A : EvidenceOf κ X') (t : Fin 6) (ω : SampleCoins 6 κ X') : ((run p c blocks A).size t ω : ℕ) ≤ MOST :=
   Nat.lt_succ_iff.1 ((run p c blocks A).size t ω).isLt
 
 /-! ## Numbers -/
@@ -312,7 +306,7 @@ theorem error_most (q : Fin 6 → ℕ) (hq : ∀ t, q t ≤ 2 ^ 100) :
 
 /-- On every outcome, the run's pooled bound at `2^-40` is at most 2.71% of its receipts, whatever sizes the prover picks. -/
 theorem pooled_point [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
-    (A : Strategy κ X') (ω : SampleCoins 6 κ X') :
+    (A : EvidenceOf κ X') (ω : SampleCoins 6 κ X') :
     (run p c blocks A).pooled Numbers.DELTA ω ≤ 271 / 10000 * ∑ t, (((run p c blocks A).size t ω : ℕ) : ℝ) :=
   (Numbers.pooled_le_log 6 1024 (fun t => ((run p c blocks A).size t ω : ℕ)) (by norm_num) Numbers.delta_pos
     Numbers.delta_le_one).trans
@@ -321,7 +315,7 @@ theorem pooled_point [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.Commit
 /-- On an outcome whose six windows hold one number `U ≥ 1,024` of receipts each, the run's pooled bound at `2^-40` is
 at most 0.4502511% of them. -/
 theorem pooled_point_even [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
-    (A : Strategy κ X') (ω : SampleCoins 6 κ X') {U : ℕ} (hU : 1024 ≤ U)
+    (A : EvidenceOf κ X') (ω : SampleCoins 6 κ X') {U : ℕ} (hU : 1024 ≤ U)
     (even : ∀ t, ((run p c blocks A).size t ω : ℕ) = U) :
     (run p c blocks A).pooled Numbers.DELTA ω ≤ 4502511 / 1000000000 * ∑ t, (((run p c blocks A).size t ω : ℕ) : ℝ) := by
   have e1 : (fun t => ((run p c blocks A).size t ω : ℕ)) = fun _ => U := funext even
@@ -334,21 +328,21 @@ theorem pooled_point_even [Fintype X'] (p : P2Protocol.Params) (c : P2Protocol.C
 /-- **For every prover on the graph: an accepted run with no break has at most 2.71% of its receipts' rows not carrying the
 store's block, but for `2^-40 + Σ_t √(U_t·1,024)·q_t/2^256.5`**, over the attester's coins. `stored`: PoUS's setup;
 `faithful`: trust in the attester's device; `hq`: `cr/sha-512` at each window's fork finder. -/
-theorem sampling_graph_point [Fintype X'] [Nonempty X'] (σ : Prover) (B : Boundary) {p : P2Protocol.Params}
+theorem sampling_graph_point [Fintype X'] [Nonempty X'] (σ : ReceiptProver) (B : Boundary) {p : P2Protocol.Params}
     {c : P2Protocol.Commitment} (z : Measurement) (seedOf : X' → Message) (coinMsg : (Fin 6 → Pous.Bits κ) → Message)
     {blocks : Nat → ByteArray} {Ch : SampleCoins 6 κ X' → Closes} (stored : Stored c.held.reg blocks)
     (faithful : Faithful Ch coinsAt) (U q : Fin 6 → ℕ)
-    (hU : ∀ t ω, ((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
+    (hU : ∀ t ω, ((run p c blocks (σ.evidence B p c z seedOf coinMsg)).size t ω : ℕ) ≤ U t)
     (hq : ∀ t, Claims.StrictBirthday (fun u => (Verity.sha512 u).bytes)
-      ((receipts p c (σ.strategy B p c z seedOf coinMsg)).finder
-        (openings (run p c blocks (σ.strategy B p c z seedOf coinMsg))) t (q t))) :
-    Pouw.pr (fun ω => (Accepted p c blocks (σ.strategy B p c z seedOf coinMsg ω) ∧
-        ¬ CloseBreak p c (Ch ω) (σ.strategy B p c z seedOf coinMsg ω)) ∧
-        271 / 10000 * ∑ t, (((run p c blocks (σ.strategy B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
-          (run p c blocks (σ.strategy B p c z seedOf coinMsg)).incorrect ω) ≤
+      ((receipts p c (σ.evidence B p c z seedOf coinMsg)).finder
+        (openings (run p c blocks (σ.evidence B p c z seedOf coinMsg))) t (q t))) :
+    Claims.Pr (fun ω => (Accepted p c blocks (σ.evidence B p c z seedOf coinMsg ω) ∧
+        ¬ CloseBreak p c (Ch ω) (σ.evidence B p c z seedOf coinMsg ω)) ∧
+        271 / 10000 * ∑ t, (((run p c blocks (σ.evidence B p c z seedOf coinMsg)).size t ω : ℕ) : ℝ) <
+          (run p c blocks (σ.evidence B p c z seedOf coinMsg)).incorrect ω) ≤
       1 / 2 ^ 40 + ∑ t, √((U t : ℝ) * 1024) * q t / 2 ^ (256.5 : ℝ) :=
   (Pouw.pr_mono fun ω h => ⟨h.1, (pooled_point p c blocks _ ω).trans_lt h.2⟩).trans
-    ((sampling_graph σ B z seedOf coinMsg stored (decoded_strategy σ B p c z seedOf coinMsg) faithful
+    ((sampling_graph σ B z seedOf coinMsg stored (decoded_evidence σ B p c z seedOf coinMsg) faithful
       Numbers.delta_pos.le).trans
       (add_le_add le_rfl (binding_graph σ B p c z seedOf coinMsg blocks U q hU hq)))
 

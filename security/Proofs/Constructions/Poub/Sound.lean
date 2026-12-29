@@ -255,15 +255,15 @@ def Shown (reg : P2.Registration) (e : P2Protocol.Evidence) (s : Session.State) 
   (∃ os, Presented e t os ∧ o ∈ os) ∧ Opens reg ((s.record t).seedOf (place (lengths s t) u).1)
     (s.record t).passes[(place (lengths s t) u).1]! (place (lengths s t) u).1 (place (lengths s t) u).2 o
 
-/-- A prover's strategy: the signed log it leaves at each value of the coins. Not Core's `Strategy`, which answers messages:
-this is what any play leaves, so the sampling bound needs no message order beyond `LiveRun`. -/
-abbrev Strategy (κ : Nat) (X : Type) := SampleCoins 6 κ X → P2Protocol.Evidence
+/-- The signed log a run leaves at each value of the coins. Not a prover: it reads all the coins at once, and `LiveRun` is
+the only message order the sampling bound needs. -/
+abbrev EvidenceOf (κ : Nat) (X : Type) := SampleCoins 6 κ X → P2Protocol.Evidence
 
 variable {κ m : Nat} {X : Type} {p : P2Protocol.Params} {c : P2Protocol.Commitment} {blocks : Nat → ByteArray}
 
 /-- **The run's receipts as its roots hold them**: for receipt `u` of window `t`, the tree of its pass in the session
 the log replays to, and an opening the log presents that the check accepts there, if there is one. -/
-noncomputable def receipts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (A : Strategy κ X) :
+noncomputable def receipts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (A : EvidenceOf κ X) :
     Receipts 6 κ X :=
   let at_ {β : Type} (none : β) (f : Session.State → β) (ω) : β :=
     match P2Protocol.replay p c (A ω) with | .ok s => f s | .error _ => none
@@ -276,25 +276,25 @@ noncomputable def receipts (p : P2Protocol.Params) (c : P2Protocol.Commitment) (
     opened := fun t ω u => at_ ⟨[], [], []⟩ (fun s => open Classical in
       if h : ∃ o, Shown c.held.reg (A ω) s t u o then rowOpening h.choose else ⟨[], [], []⟩) ω }
 
-/-- The coins the memory challenger releases at an outcome: window `t`'s closing coins are the uniform `ω.2 t`. -/
+/-- The coins the memory attester releases at an outcome: window `t`'s closing coins are the uniform `ω.2 t`. -/
 def coinsAt (ω : SampleCoins 6 κ X) (t : Fin 6) : ByteArray := Properties.Spot.bytesOf (coinBytes (ω.2 t))
 
-/-- **The coins are the challenger's**: in a log that is accepted with no break of its close, the coins at window
-`t`'s close are the challenger's uniform coins `ω.2 t`. `coinsReleased` proves it from `Faithful` and `Decoded`. -/
+/-- **The coins are the attester's**: in a log that is accepted with no break of its close, the coins at window
+`t`'s close are the attester's uniform coins `ω.2 t`. `coinsReleased` proves it from `Faithful` and `Decoded`. -/
 def CoinsReleased (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
-    (Ch : SampleCoins 6 κ X → Closes) (A : Strategy κ X) : Prop :=
+    (Ch : SampleCoins 6 κ X → Closes) (A : EvidenceOf κ X) : Prop :=
   ∀ ω, Accepted p c blocks (A ω) → ¬ CloseBreak p c (Ch ω) (A ω) → ∀ (t : Fin 6) coin, Released (A ω) t coin →
     coin = coinsAt ω t
 
 theorem coinsReleased {p : P2Protocol.Params} {c : P2Protocol.Commitment} {blocks : Nat → ByteArray}
-    {Ch : SampleCoins 6 κ X → Closes} {A : Strategy κ X} (decoded : ∀ ω, Decoded (A ω).log)
+    {Ch : SampleCoins 6 κ X → Closes} {A : EvidenceOf κ X} (decoded : ∀ ω, Decoded (A ω).log)
     (faithful : Faithful Ch coinsAt) : CoinsReleased p c blocks Ch A := fun ω ha hb =>
   have hr := ((verify_iff p c _ _ _).1 ha.1.choose_spec.choose_spec).2.1
   coin_of_close (decoded ω) (fun x hx => faithful ω _ x hx) hr hb
 
 /-- **Live coins (model assumption)**: two accepted outcomes that agree on the other coins and on the closing coins of the windows
 before `t` have the same window `t`. The prover sends its roots before its closing coins are released. -/
-def LiveRun (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray) (A : Strategy κ X) : Prop :=
+def LiveRun (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray) (A : EvidenceOf κ X) : Prop :=
   ∀ (t : Fin 6) (ω ω' : SampleCoins 6 κ X), ω.1 = ω'.1 → (∀ j < t, ω.2 j = ω'.2 j) →
     Accepted p c blocks (A ω) → Accepted p c blocks (A ω') → ∀ s s', P2Protocol.replay p c (A ω) = .ok s →
       P2Protocol.replay p c (A ω') = .ok s' → s.record t = s'.record t ∧ lengths s t = lengths s' t
@@ -311,7 +311,7 @@ open Classical in
 /-- Window `t` as every accepted continuation of `ω` from its closing coins on has it (`LiveRun`): one such
 continuation's record and lengths, none when none is accepted. It reads `ω` only up to window `t`'s closing coins. -/
 noncomputable def windowAt (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
-    (A : Strategy κ X) (t : Fin 6) (ω : SampleCoins 6 κ X) : Option (WindowRecord × Array Nat) :=
+    (A : EvidenceOf κ X) (t : Fin 6) (ω : SampleCoins 6 κ X) : Option (WindowRecord × Array Nat) :=
   if h : ∃ x : SampleCoins 6 κ X × Session.State, Accepted p c blocks (A (cont t ω x.1)) ∧
       P2Protocol.replay p c (A (cont t ω x.1)) = .ok x.2 then
     some (h.choose.2.record t, lengths h.choose.2 t)
@@ -322,14 +322,14 @@ abbrev MOST : Nat := 2 ^ 64 - 1
 
 /-- Window `t`'s receipts, counted. -/
 noncomputable def sizes (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
-    (A : Strategy κ X) (t : Fin 6) (ω : SampleCoins 6 κ X) : Fin (MOST + 1) :=
+    (A : EvidenceOf κ X) (t : Fin 6) (ω : SampleCoins 6 κ X) : Fin (MOST + 1) :=
   ⟨min (((windowAt p c blocks A t ω).map (·.2.toList.sum)).getD 0) MOST, by omega⟩
 
 open Classical in
-/-- **The run as the sampling model reads it**, from the strategy alone: a window's size is its receipts' count, and its correct
+/-- **The run as the sampling model reads it**, from the evidence alone: a window's size is its receipts' count, and its correct
 receipts are those whose row, as the pass's root holds it, carries the store's unit's receipt. -/
 noncomputable def run [Fintype X] (p : P2Protocol.Params) (c : P2Protocol.Commitment) (blocks : Nat → ByteArray)
-    (A : Strategy κ X) : Run 6 MOST (fun _ => 1024) κ X where
+    (A : EvidenceOf κ X) : Run 6 MOST (fun _ => 1024) κ X where
   size := sizes p c blocks A
   correct t ω := match windowAt p c blocks A t ω with
     | none => ∅
@@ -345,7 +345,7 @@ theorem cont_congr {t : Fin 6} {ω ω' : SampleCoins 6 κ X} (h : ω.1 = ω'.1) 
   · simp only [cont, hlt, ite_false]
 
 /-- `Live`, of the model: by definition it reads a window off the coins before its own. -/
-theorem run_live [Fintype X] (A : Strategy κ X) : Live (run p c blocks A) := by
+theorem run_live [Fintype X] (A : EvidenceOf κ X) : Live (run p c blocks A) := by
   intro t ω ω' h hj
   have hc := cont_congr h hj
   have hw : windowAt p c blocks A t ω = windowAt p c blocks A t ω' := by unfold windowAt; rw [hc]
@@ -358,7 +358,7 @@ theorem run_live [Fintype X] (A : Strategy κ X) : Live (run p c blocks A) := by
     · ext u; simp only [Finset.mem_filter, hh]⟩
 
 /-- On an accepted outcome the model's window is the replayed session's. -/
-theorem windowAt_run {A : Strategy κ X} (hl : LiveRun p c blocks A) {ω : SampleCoins 6 κ X}
+theorem windowAt_run {A : EvidenceOf κ X} (hl : LiveRun p c blocks A) {ω : SampleCoins 6 κ X}
     (ha : Accepted p c blocks (A ω)) {s : Session.State} (hs : P2Protocol.replay p c (A ω) = .ok s) (t : Fin 6) :
     windowAt p c blocks A t ω = some (s.record t, lengths s t) := by
   have hself : cont t ω ω = ω := by unfold cont; simp
@@ -370,7 +370,7 @@ theorem windowAt_run {A : Strategy κ X} (hl : LiveRun p c blocks A) {ω : Sampl
   rw [dite_eq_left h, e1, e2]
 
 /-- On an accepted outcome the model's sizes are the replayed session's. -/
-theorem run_size [Fintype X] {A : Strategy κ X} (hl : LiveRun p c blocks A) {ω : SampleCoins 6 κ X}
+theorem run_size [Fintype X] {A : EvidenceOf κ X} (hl : LiveRun p c blocks A) {ω : SampleCoins 6 κ X}
     (ha : Accepted p c blocks (A ω)) {s : Session.State} (hs : P2Protocol.replay p c (A ω) = .ok s) (t : Fin 6) :
     ((run p c blocks A).size t ω : Nat) = (lengths s t).toList.sum := by
   have hlt : (lengths s t).toList.sum ≤ MOST := by
@@ -465,7 +465,7 @@ theorem wrongTrace_incorrect (D : Run 6 m (fun _ => 1024) κ X) (acc : SampleCoi
 
 /-- **`RefusedRaw`, proved of the run**: on an accepted outcome with no break, every window's draw ended, and each
 receipt it opened is the store's unit's, or was presented with a row other than the one its root holds. -/
-theorem refused [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : Strategy κ X} (hs : Stored c.held.reg blocks)
+theorem refused [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : EvidenceOf κ X} (hs : Stored c.held.reg blocks)
     (hl : LiveRun p c blocks A) (hc : CoinsReleased p c blocks Ch A) :
     RefusedRaw (run p c blocks A)
       (wrongTrace (run p c blocks A) fun ω => Accepted p c blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω))
@@ -505,10 +505,10 @@ theorem refused [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : Strategy �
 
 /-- **The sampling bound for the run**: the log is accepted, with no break of the store's root or of the close, and has more wrong
 receipts than the pooled bound at `δ`, with probability at most `δ` plus the receipts' binding term. -/
-theorem sampling [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : Strategy κ X} (hs : Stored c.held.reg blocks)
+theorem sampling [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : EvidenceOf κ X} (hs : Stored c.held.reg blocks)
     (hl : LiveRun p c blocks A) (decoded : ∀ ω, Decoded (A ω).log) (faithful : Faithful Ch coinsAt)
     {δ : ℝ} (hδ : 0 ≤ δ) :
-    Pouw.pr (fun ω => (Accepted p c blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω)) ∧
+    Claims.Pr (fun ω => (Accepted p c blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω)) ∧
         (run p c blocks A).pooled δ ω < (run p c blocks A).incorrect ω) ≤
       δ + ((receipts p c A).binding (openings (run p c blocks A))).toReal := by
   have h := pooledSampleRaw 6 MOST (fun _ => 1024) κ X (run p c blocks A)
@@ -580,10 +580,10 @@ theorem credited {e : P2Protocol.Evidence} {out : P2Protocol.Public} {prof : Lea
 
 /-- **The credited bytes, for the run**, on `sampling`'s premises: at most 8,224 for each correct receipt, but for `2^-40` plus the
 binding term. The credit is before any charge (`credit_uncharged`). -/
-theorem credited_bound [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : Strategy κ X}
+theorem credited_bound [Fintype X] {Ch : SampleCoins 6 κ X → Closes} {A : EvidenceOf κ X}
     (hs : Stored c.held.reg blocks) (hl : LiveRun p c blocks A) (decoded : ∀ ω, Decoded (A ω).log)
     (faithful : Faithful Ch coinsAt) :
-    Pouw.pr (fun ω => ¬ StoreBreak c.held.reg blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω) ∧
+    Claims.Pr (fun ω => ¬ StoreBreak c.held.reg blocks (A ω) ∧ ¬ CloseBreak p c (Ch ω) (A ω) ∧
       ∃ out prof, verify p c (A ω) = .accept out prof ∧
         P2.UNIT_BYTES * ∑ t, (run p c blocks A).good t ω < out.qBytes) ≤
       1 / 2 ^ 40 + ((receipts p c A).binding (openings (run p c blocks A))).toReal := by

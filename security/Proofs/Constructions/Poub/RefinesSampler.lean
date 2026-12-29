@@ -1,5 +1,5 @@
+import Proofs.Constructions.Chance
 import Proofs.Constructions.Poub.RefinesSession
-import Proofs.Core.Game.Trials
 import Proofs.Flock.Claims.Sampling.Select.Bounds
 import Proofs.Spot.Sampling.Work
 
@@ -28,12 +28,6 @@ def closingWords : List ℕ := List.range (2 ^ (8 * COIN))
 theorem closingWords_eq : closingWords = List.range (256 ^ COIN) := by
   unfold closingWords; rw [pow_mul]; norm_num
 
-open Classical in
-theorem hits_range (n : ℕ) (P : ℕ → Prop) : Verity.hits (List.range n) P = ((Finset.range n).filter P).card := by
-  unfold Verity.hits
-  rw [List.countP_eq_length_filter]
-  simp only [Finset.card, Finset.filter_val, Finset.range_val, Multiset.range, Multiset.filter_coe, Multiset.coe_card]
-
 /-- The closing word whose bytes are `src`. -/
 theorem coinOf_equiv (src : Fin COIN → Fin 256) : coinOf (finFunctionFinEquiv src).val = Properties.Spot.bytesOf src := by
   unfold coinOf
@@ -42,21 +36,6 @@ theorem coinOf_equiv (src : Fin COIN → Fin 256) : coinOf (finFunctionFinEquiv 
   have := congrFun (finFunctionFinEquiv.symm_apply_apply src) i
   rw [← this]
   exact Fin.ext (finFunctionFinEquiv_symm_apply_val _ _).symm
-
-/-- The count of closing words with a property of their bytes, as the claims' probability over the bytes. -/
-theorem hits_words (P : ByteArray → Prop) :
-    (Verity.hits closingWords fun n => P (coinOf n) : ℝ) =
-      Claims.Pr (fun src : Fin COIN → Fin 256 => P (Properties.Spot.bytesOf src)) * closingWords.length := by
-  classical
-  have card : Fintype.card (Fin COIN → Fin 256) = 256 ^ COIN := by
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
-  have hpos : ((256 ^ COIN : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (pow_ne_zero _ (by norm_num))
-  rw [closingWords_eq, List.length_range, Verity.hits_eq_card (e := fun src : Fin COIN → Fin 256 => (finFunctionFinEquiv src).val)
-    (fun a b h => finFunctionFinEquiv.injective (Fin.ext h)) (fun src => List.mem_range.2 (finFunctionFinEquiv src).isLt)
-    (by rw [List.length_range, card])]
-  simp only [coinOf_equiv]
-  unfold Claims.Pr Claims.prUniform
-  rw [card, div_mul_cancel₀ _ hpos]
 
 /-- **The sampler's miss share on the coins `C`**: a set of `w` of a window's `U` receipts, and every number from `U` on,
 is missed at no more than `μ U w` of them. -/
@@ -112,7 +91,7 @@ theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : 
   classical
   intro U _ bad out
   set W := (Finset.range U).filter bad with hW
-  rw [hits_range U, ← hW]
+  rw [Constructions.Chance.hits_range U, ← hW]
   have hsub : W ⊆ Finset.range U := Finset.filter_subset _ _
   have hle : W.card ≤ U := by simpa using Finset.card_le_card hsub
   let Q : ByteArray → Prop := fun b => ∃ us read,
@@ -136,7 +115,8 @@ theorem sampler_misses (reg : P2.Registration) (plan : Plan) (width : ℕ) (D : 
   have hp : Claims.Pr (fun src : Fin COIN → Fin 256 => Q (Properties.Spot.bytesOf src)) ≤ missShare U W.card :=
     ((Properties.Spot.SecurityProofs.one_bound U W hsub COIN).1 _ (min_le_right _ _)).trans (choose_le_share hle)
   refine (Nat.cast_le.2 hmiss).trans ?_
-  rw [hits_words]
+  rw [closingWords_eq, Constructions.Chance.hits_digits, List.length_range]
+  simp only [coinOf_equiv]
   exact mul_le_mul_of_nonneg_right hp (Nat.cast_nonneg _)
 
 /-- **The deployed draw is fair**: `sampler_misses` at the point, where the miss share is at most `2^-40`. -/
