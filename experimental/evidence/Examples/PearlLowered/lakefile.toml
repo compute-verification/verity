@@ -1,0 +1,28 @@
+name = "pearlLowered"
+defaultTargets = ["PearlLowered"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "verity"
+srcDir = "../../.."
+
+[[lean_lib]]
+name = "security"
+srcDir = "../../.."
+
+[[lean_lib]]
+name = "constructions"
+srcDir = "../../.."
+
+[[lean_lib]]
+name = "TwoProducts"
+srcDir = "../../.."
+roots = ["evidence.Examples.TwoProducts"]
+
+[[lean_lib]]
+name = "PearlLowered"
+srcDir = "../../.."
+roots = ["evidence.Examples.PearlLowered"]
+globs = ["evidence.Examples.PearlLowered.+"]
