@@ -23,6 +23,21 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
 | `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 
+Where each stands in Core's design (The entry, below, says what the columns are). In all nine, f, g and the check
+are plain Lean functions called from the graph's rounds, and none is in Core's Dataflow yet.
+
+| Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
+|---|---|---|---|---|
+| `PearlPlus` | not named yet | `Work.form`, `Work.openings`; a tile's salted product; not stated | a digest of T, openings of the input rows | no `Matches` yet: the product's words are on no message |
+| `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
+| `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
+| `ForcedReads` | a block's data | `Codec.encode`; the encodings; the law `Codec.decode_encode` | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
+| `Wipe` | none: a test that memory was erased | none; nearest to T, the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
+| `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |
+| `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
+| `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
+
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Flock/Argument/`
 and their verifier as one dataflow for both is `evidence/Constructions/Flock/Verifier/`.
 
@@ -95,8 +110,19 @@ it. A docstring says what the statement means in one or two lines, in the presen
 
 ## The entry
 
-At most about 80 lines: a title, two to six lines on what the parties do and the graph, then three parts
-under the same headings in every library.
+At most about 80 lines: a title, two to six lines on
+what the parties do and the graph, one paragraph that places the construction in Core's design, then three
+parts under the same headings in every library.
+
+The paragraph starts "In Core's design." and has five items, in this order and under these words. Core's shape
+is a function f, and a construction g(x, c) = (y, T) with y = f x:
+
+- Computation: f by name, or "none:" and what the library is instead.
+- Construction: g and its additional values T; the theorem or law that is `y = f x`, or what is missing for it.
+- Response: T itself, a sketch of T, or a digest of T, with openings of what.
+- Handoff: the theorem that concludes Core's `Matches` and its consumer, or the missing argument in one
+  sentence, or "not applicable:" and what the library supplies instead.
+- Program form: how f, g and the check are written, plain Lean functions or Core's Dataflow.
 
 1. `(i) What the prover has to solve`. "Fixed before each challenge", then "Still the prover's choice".
    What is fixed before any message is "the graph's input" or "a Lean parameter no message carries"; say
