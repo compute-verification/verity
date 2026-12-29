@@ -67,10 +67,8 @@ theorem ite_else_throw {γ β : Type} {c : Prop} [Decidable c] {e : String} {f :
 /-- A refusal that throws where it holds did not hold. -/
 theorem ite_then_throw {γ β : Type} {c : Prop} [Decidable c] {e : String} {f : γ → Except String β}
     {x : Except String β} {v : β} (h : (if c then ((throw e : Except String γ) >>= f) else x) = .ok v) :
-    ¬c ∧ x = .ok v := by
-  by_cases hc : c
-  · rw [ite_eq_left hc] at h; cases h
-  · rw [ite_eq_right hc] at h; exact ⟨hc, h⟩
+    ¬c ∧ x = .ok v :=
+  ite_else_throw (c := ¬c) (by rwa [ite_not])
 
 theorem read_of_table {st : _root_.Flock.Stmt} {t : Verity.Flock.Argument.Table}
     (h : Verity.Flock.Argument.table st = .ok t) : Verity.Flock.Argument.Table.read st = .ok t := by
