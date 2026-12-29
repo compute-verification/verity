@@ -124,9 +124,7 @@ theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bo
   unfold Flow.rounds
   rw [Flow.eval_loop,iterate_steps wires n step _ _ s start]
   · simp only [map_eq_pure_bind,bind_assoc,pure_bind]
-    refine bind_congr fun s => ?_
-    congr 1
-    funext i
+    refine bind_congr fun s => congrArg _ (funext fun i => ?_)
     cases back i <;> rfl
   · intro i s
     have h := each i s

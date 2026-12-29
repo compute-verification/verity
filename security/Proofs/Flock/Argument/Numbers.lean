@@ -1,5 +1,7 @@
 import Proofs.Constructions.Chance
-import Proofs.Flock.Argument.Headline
+import Proofs.Flock.Argument.Play
+import Proofs.Flock.Argument.Masked.Play
+import Proofs.Flock.Argument.Masked.Collisions
 import Proofs.Flock.Argument.Spot.Chain
 import Proofs.Flock.Argument.Table.Collisions
 import Proofs.Flock.Argument.Table.Numbers
@@ -12,9 +14,14 @@ import Proofs.Flock.Argument.Table.Numbers
   of the schedule alone (`soundError_le_kappa`, `epsMinus_le_kappa`).
 * At `m = 25` and a shape in range: `2^-205 + κ + 3368·√κ`, and at `2^(13+b)` reruns
   `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b` (`soundError_le_of_25`, `knowledgeError_le_25`).
-* At a setting, on the numbered run, soundness with that number (`Premises.sound_25`), under `At25` of the statement the
-  setup returns, a decidable condition on its `m`, its circuit's `kLog`, its number of regions and its `mPts`. That `m = 25`
-  is not a consequence of `PlanAgrees`, which holds at other sizes too.
+* On Core's execution, the two headlines with those numbers (`sound_of_setting_play_25`,
+  `knowledge_sound_of_setting_play_25`), under `At25` of the statement the setup returns, a decidable condition on its
+  `m`, its circuit's `kLog`, its number of regions and its `mPts`; on the numbered run, `Premises.sound_25`. That
+  `m = 25` is not a consequence of `PlanAgrees`, which holds at other sizes too.
+* Masked Flock at `m = 25`, at Flock ZK's parameters (`TabZK.M1`, which setup's accept gives): the knowledge error is at
+  most `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` at `2^(13+b)` reruns (`Masked.knowledgeError_le_25`), and so are both
+  masked headlines' errors on Core's execution (`Masked.sound_of_masked_setting_play_25`,
+  `Masked.knowledge_sound_of_masked_setting_play_25`).
 * `Instance.error_le_25`: the knowledge error at an instance, for every prover, which is the bound `e` of `spot_flock`.
 -/
 
@@ -41,20 +48,18 @@ structure PlainTable.FindersBelow (I : PlainTable A) (H : List UInt8 → D) (E :
 variable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
   (σ : Strategy (I.game H E Lf)) {κ : ℝ}
 
-/-- The rewinding terms of every repetition and level are at most `√κ·2·rewindSum`. -/
-theorem rewinding_le_kappa (h : I.FindersBelow H E Lf σ κ) :
-    ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,
-        Real.sqrt (2 ^ (lvOf I.sch ℓ).logLen * (lvOf I.sch ℓ).queries *
-          found H (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ)) ≤
-      Real.sqrt κ * (2 * rewindSum I.sch) := by
-  have step (r : ℕ) : ∑ ℓ ∈ Finset.Icc 1 (I.l₀ :: I.l₁ :: I.rest).length,
-        Real.sqrt (2 ^ (lvOf I.sch ℓ).logLen * (lvOf I.sch ℓ).queries *
-          found H (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ)) ≤
-      Real.sqrt κ * rewindSum I.sch := by
+omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] [Inhabited D] [Inhabited Sl] in
+/-- The rewinding terms of every repetition and level of a schedule, each prover term at most `κ`, are at most
+`√κ·2·rewindSum`. -/
+theorem rewinding_le_kappa (sch : Schedule) (f : ℕ → ℕ → ℝ) (h : ∀ r ℓ, f r ℓ ≤ κ) :
+    ∑ r ∈ Finset.range 2, ∑ ℓ ∈ Finset.Icc 1 sch.levels.length,
+        Real.sqrt (2 ^ (lvOf sch ℓ).logLen * (lvOf sch ℓ).queries * f r ℓ) ≤ Real.sqrt κ * (2 * rewindSum sch) := by
+  have step (r : ℕ) : ∑ ℓ ∈ Finset.Icc 1 sch.levels.length,
+      Real.sqrt (2 ^ (lvOf sch ℓ).logLen * (lvOf sch ℓ).queries * f r ℓ) ≤ Real.sqrt κ * rewindSum sch := by
     rw [rewindSum, Finset.mul_sum]
     refine Finset.sum_le_sum fun ℓ _ => ?_
     rw [mul_comm (Real.sqrt κ), ← Real.sqrt_mul (by positivity)]
-    exact Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (h.levels r ℓ) (by positivity))
+    exact Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (h r ℓ) (by positivity))
   refine (Finset.sum_le_sum fun r _ => step r).trans (le_of_eq ?_)
   simp
   ring
@@ -62,7 +67,7 @@ theorem rewinding_le_kappa (h : I.FindersBelow H E Lf σ κ) :
 /-- `ε_c⁻` under `κ`: at most the oracle term, plus `κ`, plus `√κ·2·rewindSum`. -/
 theorem epsMinus_le_kappa (h : I.FindersBelow H E Lf σ κ) :
     I.epsMinus H E Lf σ ≤ tableError I.sch (I.S.shape I.mPts) + κ + Real.sqrt κ * (2 * rewindSum I.sch) :=
-  (add_le_add (add_le_add le_rfl ((rewinding_le_found H E Lf I σ).trans (rewinding_le_kappa H E Lf I σ h)))
+  (add_le_add (add_le_add le_rfl ((rewinding_le_found H E Lf I σ).trans (rewinding_le_kappa I.sch _ h.levels)))
     ((selfClash_le_found A H E Lf I.S _ I.hm I.ptLocal I.mPts σ).trans h.self)).trans_eq (add_right_comm _ _ _)
 
 /-- **The soundness error under `κ`**: at most the oracle term, plus `κ`, plus `√κ` times
@@ -78,21 +83,25 @@ theorem soundError_le_kappa (h : I.FindersBelow H E Lf σ κ) :
     have := mul_le_mul_of_nonneg_left h.level0 (show (0 : ℝ) ≤ 2 ^ I.l₀.logLen * (2 * I.l₀.queries) by positivity)
     exact Real.sqrt_le_sqrt (this.trans_eq (by ring))
   have := soundError_le_found H E Lf I σ
-  have := rewinding_le_kappa H E Lf I σ h
+  have := rewinding_le_kappa I.sch _ h.levels
   have := h.self
   linarith
 
 /-! ## At `m = 25` -/
 
-omit [Fintype F] [DecidableEq F] [Fintype K] [DecidableEq K] [Inhabited D] [Inhabited Sl] in
-/-- **The rewinding coefficient at `m = 25`** is at most `738.98`: levels 1 to 3 have `2^11`, `2^9`, `2^7`
-symbols and `106`, `71`, `53` queries. -/
-theorem rewindSum_25 {sch : Schedule} (h : fast100 25 = some sch) : rewindSum sch ≤ 73898 / 100 := by
-  obtain ⟨hlen, l1, q1, l2, q2, l3, q3, q4⟩ : sch.levels.length = 4 ∧ (lvOf sch 1).logLen = 11 ∧
-      (lvOf sch 1).queries = 106 ∧ (lvOf sch 2).logLen = 9 ∧ (lvOf sch 2).queries = 71 ∧ (lvOf sch 3).logLen = 7 ∧
-      (lvOf sch 3).queries = 53 ∧ (lvOf sch 4).queries = 0 := by
-    obtain rfl : Accounting.mk 25 6 [12, 9, 6, 3] 3 = sch := Option.some.inj h
-    decide
+/-- The levels after the first at `m = 25`: `2^11`, `2^9`, `2^7` symbols and `106`, `71`, `53` queries, and no fifth. -/
+def Levels25 (sch : Schedule) : Prop :=
+  sch.levels.length = 4 ∧ (lvOf sch 1).logLen = 11 ∧ (lvOf sch 1).queries = 106 ∧ (lvOf sch 2).logLen = 9 ∧
+    (lvOf sch 2).queries = 71 ∧ (lvOf sch 3).logLen = 7 ∧ (lvOf sch 3).queries = 53 ∧ (lvOf sch 4).queries = 0
+
+theorem levels25_fast100 {sch : Schedule} (h : fast100 25 = some sch) : Levels25 sch := by
+  obtain rfl : Accounting.mk 25 6 [12, 9, 6, 3] 3 = sch := Option.some.inj h
+  unfold Levels25
+  decide
+
+/-- **The rewinding coefficient at `m = 25`** is at most `738.98`. -/
+theorem rewindSum_25 {sch : Schedule} (h : Levels25 sch) : rewindSum sch ≤ 73898 / 100 := by
+  obtain ⟨hlen, l1, q1, l2, q2, l3, q3, q4⟩ := h
   rw [rewindSum, hlen, show Finset.Icc 1 4 = ({1, 2, 3, 4} : Finset ℕ) by decide, Finset.sum_insert (by decide),
     Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton, l1, q1, l2, q2, l3, q3, q4]
   have a1 : Real.sqrt (2 ^ 11 * ((106 : ℕ) : ℝ)) ≤ 46594 / 100 := Real.sqrt_le_iff.2 ⟨by norm_num, by norm_num⟩
@@ -108,7 +117,7 @@ theorem soundError_le_of_25 (h25 : I.S.m = 25) (hst : (I.S.shape I.mPts).InRange
     I.soundError H E Lf σ ≤ (2 : ℝ) ^ (-(205 : ℝ)) + κ + 3368 * Real.sqrt κ := by
   have hs := I.hsch
   rw [h25] at hs
-  have hr := rewindSum_25 hs
+  have hr := rewindSum_25 (levels25_fast100 hs)
   obtain ⟨hL, hQ⟩ := level0_of_25 I h25
   have h0 : Real.sqrt (2 ^ (I.l₀.logLen + 1) * (I.l₀.queries : ℝ)) ≤ 18899 / 10 := by
     rw [hL, hQ]
@@ -128,7 +137,7 @@ theorem knowledgeError_le_25 (h25 : I.S.m = 25) (hst : (I.S.shape I.mPts).InRang
       (2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
   have hs := I.hsch
   rw [h25] at hs
-  have hr := rewindSum_25 hs
+  have hr := rewindSum_25 (levels25_fast100 hs)
   have ht := tableError_le I.S I.hsch I.mPts hst
   have := mul_le_mul_of_nonneg_left (show 2 * rewindSum I.sch ≤ 1478 by linarith) (Real.sqrt_nonneg κ)
   refine (knowledgeError_le_of_25 H E Lf I h25 σ b).trans (add_le_add ?_ (add_le_add (mul_le_mul_of_nonneg_left
@@ -170,6 +179,49 @@ theorem Premises.sound_25 (hgood : Claims.Json.Good s.sample) (h25 : At25 t) (pr
   (P.sound hgood prover first hno).trans
     (soundError_le_of_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ)
 
+/-- **`sound_of_setting_play` at `m = 25`, as a number**: on a statement with no witness, Core's execution against any
+prover returns the verdict one with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on the collision
+probability of the named finders at the strategy the prover gives. -/
+theorem sound_of_setting_play_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          At25 t → ∀ (σ : Rounds.Execution.Strategy) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+            ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
+              (P.strategy (numbered (remembered s.schedule.turns σ)) first) κ →
+            Claims.Pr (fun ω : Live s => (playAt s first σ ω).1 () = some [true]) ≤
+              (2 : ℝ) ^ (-(205 : ℝ)) + κ + 3368 * Real.sqrt κ := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := sound_of_setting_play h hT hc hgood
+  refine ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ?_⟩
+  obtain ⟨P, sound⟩ := hP tb l htab hl
+  exact ⟨P, fun h25 σ first hno κ hκ => (sound σ first hno).trans
+    (soundError_le_of_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ)⟩
+
+/-- **`knowledge_sound_of_setting_play` at `m = 25` and `2^(13+b)` reruns, as a number**: the bound
+`2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named finders at
+the strategy the prover gives. -/
+theorem knowledge_sound_of_setting_play_25 {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ P : Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext, At25 t →
+          ∀ (ha : PlanAgrees P.scope.table.S.m P.scope.table.S.kLog (2 * P.scope.table.S.regions.length + 2)) (b : ℕ),
+            RerunKnowledgeWithin (playAt s) (fun run => run.1 () = some [true]) ((tb.statement l).Holds Op.eval)
+              (2 ^ (13 + b)) fun Pv first bounded => ∀ κ : ℝ, P.scope.table.FindersBelow H512 enc512 leaf512
+                (tablePlay s.spec.dg (recordWire s.spec.mPts) P.scope P.scope.roundMsgs
+                  (numbered (remembered s.schedule.turns (Pv first))) first (P.scope.plan_of_setting h ha)).strategy κ →
+                bounded ((2 : ℝ) ^ (-(205 : ℝ)) + κ + 1478 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := knowledge_sound_of_setting_play h hT hc hgood
+  refine ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ?_⟩
+  obtain ⟨P, ks⟩ := hP tb l htab hl
+  refine ⟨P, fun h25 ha b => ?_⟩
+  obtain ⟨Ex, hEx, bounded⟩ := ks ha (2 ^ (13 + b)) Nat.one_le_two_pow
+  exact ⟨Ex, hEx, fun Pv x κ hκ c₀ s₀ => (bounded Pv x c₀ s₀).trans
+    (knowledgeError_le_25 H512 enc512 leaf512 P.scope.table _ (P.scope.at25 h25).1 (P.scope.at25 h25).2 hκ b)⟩
+
 end Setting
 
 section Spot
@@ -194,5 +246,115 @@ theorem Instance.error_le_25 {Q : Type} {G : Q → Instance} (q : Q) (prover : R
     ((G q).scope.at25 h25).2 hκ b
 
 end Spot
+
+namespace Masked
+
+open Verity.Flock.Argument FlockSoundness.Refine FlockSoundness.Discharge FlockSoundness.Discharge.ZkSession
+open FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkHidden FlockSoundness.Discharge.ZkExec
+open _root_.Flock (Stmt)
+open Rounds (Message)
+
+variable {mPts : ℕ}
+
+/-- **`κ` bounds the collision probability of every finder `Masked.knowledgeError_le_found` names** at the prover
+`σ`. The finders' hash budgets are not modelled. -/
+structure FindersBelow (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts) (σ : Strategy (maskedTable A Hs T))
+    (κ : ℝ) : Prop where
+  level0 : found Hs.H (adv₀SFinderZ A Hs T [] [] (σ.1 0) σ.2) ≤ κ
+  self : found Hs.H (selfSFinderZ A Hs T [] [] (σ.1 0) σ.2) ≤ κ
+  levels : ∀ r ℓ, found Hs.H (advRSFinderZ A Hs T [] [] (σ.1 0) r ℓ σ.2) ≤ κ
+  pads : ∀ r, found Hs.H (advPadsSFinderZ A Hs T [] [] (σ.1 0) r σ.2) ≤ κ
+  tau : ∀ r, found Hs.H (advTauSFinderZ A Hs T [] [] (σ.1 0) r σ.2) ≤ κ
+
+omit [DecidableEq F] in
+theorem m1Schedule_m (w : Bool) {m : ℕ} (h1 : 25 ≤ m) (h2 : m ≤ 35) : (m1Schedule w m).m = m := by
+  interval_cases m <;> cases w <;> decide
+
+/-- **The masked knowledge error at `m = 25` and `2^(13+b)` reruns**, at Flock ZK's parameters and under `κ`: at most
+`2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b`. -/
+theorem knowledgeError_le_25 (A : Arith F K) (Hs : Hashes F D Sl) (T : TabZK F mPts)
+    (hF : Fintype.card F = 2 ^ 128) (hT : T.M1) (h25 : T.S.m = 25) {σ : Strategy (maskedTable A Hs T)} {κ : ℝ}
+    (h : FindersBelow A Hs T σ κ) (b : ℕ) :
+    knowledgeError A Hs T (2 ^ (13 + b)) σ ≤
+      (2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
+  have hB := ENNReal.toReal_le_of_le_ofReal (by positivity) (T.bound_le_m1 hF hT)
+  obtain ⟨w, m, h1, h2, hsch, -, -, -, hN, -, -⟩ := hT
+  obtain rfl : m = 25 := by rw [← m1Schedule_m w h1 h2, ← hsch, T.hmsch, h25]
+  have hL : Levels25 T.sch ∧ (lvOf T.sch 0).logLen = 13 := by
+    rw [hsch]
+    unfold Levels25
+    cases w <;> decide
+  have hr := mul_le_mul_of_nonneg_left (show 2 * rewindSum T.sch ≤ 1478 by linarith [rewindSum_25 hL.1])
+    (Real.sqrt_nonneg κ)
+  have hR := rewinding_le_kappa T.sch _ h.levels
+  have hN' : (T.N : ℝ) ≤ 2 ^ 13 := by exact_mod_cast hN
+  have hP : ∑ r ∈ Finset.range 2, Real.sqrt (T.N * T.N * found Hs.H (advPadsSFinderZ A Hs T [] [] (σ.1 0) r σ.2)) ≤
+      2 ^ 14 * Real.sqrt κ := by
+    refine (Finset.sum_le_sum fun r _ => (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (h.pads r)
+      (by positivity))).trans_eq (Real.sqrt_mul (by positivity) κ)).trans ?_
+    rw [Real.sqrt_mul_self (by positivity)]
+    simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Nat.cast_ofNat]
+    nlinarith [Real.sqrt_nonneg κ]
+  have hτ : ∑ r ∈ Finset.range 2, Real.sqrt (found Hs.H (advTauSFinderZ A Hs T [] [] (σ.1 0) r σ.2)) ≤
+      2 * Real.sqrt κ := by
+    refine (Finset.sum_le_sum fun r _ => Real.sqrt_le_sqrt (h.tau r)).trans_eq ?_
+    simp
+  have he : (2 : ℝ) ^ 13 / (Real.exp 1 * 2 ^ (13 + b)) ≤ (1 / 2) ^ b := by
+    rw [div_le_iff₀ (by positivity), pow_add, one_div, inv_pow]
+    have : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp (by norm_num)
+    calc (2 : ℝ) ^ 13 = (2 ^ b)⁻¹ * (1 * (2 ^ 13 * 2 ^ b)) := by field_simp
+      _ ≤ (2 ^ b)⁻¹ * (Real.exp 1 * (2 ^ 13 * 2 ^ b)) := by gcongr
+  have hk := knowledgeError_le_found A Hs T (2 ^ (13 + b)) σ
+  rw [hL.2] at hk
+  push_cast at hk
+  refine hk.trans ((add_le_add (add_le_add (add_le_add (add_le_add (add_le_add hB (hR.trans hr)) hP) hτ) h.self)
+    (add_le_add (mul_le_mul_of_nonneg_left h.level0 (by positivity)) he)).trans_eq ?_)
+  ring
+
+variable {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+
+/-- **`sound_of_masked_setting_play` at `m = 25`, as a number**: on a statement with no witness, Core's masked
+execution against any prover returns the verdict one with probability at most
+`2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` at every `b`, for every bound `κ` on the collision probability of the named
+finders at `strategyZk`. -/
+theorem sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
+      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
+        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
+          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l → t.m = 25 →
+            ∀ (σ : Rounds.Execution.Strategy) (first : Message), (¬∃ wit, (tb.statement l).Holds Op.eval wit) →
+              ∀ (b : ℕ) (κ : ℝ), FindersBelow execArith hs512 y.table
+                (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns σ)) first) κ →
+              Claims.Pr (fun ω : Live s => (playAtWith Verity.Flock.Masked.ops s first σ ω).1 () = some [true]) ≤
+                (2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b) := by
+  obtain ⟨t, hs, y, hy, hM, hM1, hS, sound⟩ := sound_of_masked_setting_play (n := n) h hT hc hgood
+  refine ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl h25 σ first hno b κ hκ => ?_⟩
+  obtain ⟨_, e⟩ := hS
+  exact (sound tb l htab hl σ first hno _ Nat.one_le_two_pow).trans
+    (knowledgeError_le_25 execArith hs512 y.table FlockLevel3.card_F hM1 (by rw [e]; exact h25) hκ b)
+
+/-- **`knowledge_sound_of_masked_setting_play` at `m = 25` and `2^(13+b)` reruns, as a number**: the bound
+`2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named finders at
+`strategyZk`. -/
+theorem knowledge_sound_of_masked_setting_play_25 (h : Verity.Flock.Masked.setting p sample bound = .ok s)
+    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
+    ∃ t, ∃ hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t),
+      ∃ y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample),
+        ∃ hy : y.x.st = t, MaskSlot t ∧ y.table.M1 ∧ ∃ hS : (∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)),
+          ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l → t.m = 25 →
+            ∀ b : ℕ, RerunKnowledgeWithin (playAtWith Verity.Flock.Masked.ops s) (fun run => run.1 () = some [true])
+              ((tb.statement l).Holds Op.eval) (2 ^ (13 + b)) fun Pv first bounded => ∀ κ : ℝ,
+                FindersBelow execArith hs512 y.table
+                  (strategyZk h hT hc hgood hsu y hy hS (numbered (remembered s.schedule.turns (Pv first))) first) κ →
+                bounded ((2 : ℝ) ^ (-(203 : ℝ)) + κ + 17864 * Real.sqrt κ + (2 ^ (13 + b) * κ + (1 / 2) ^ b)) := by
+  obtain ⟨t, hs, y, hy, hM, hM1, hS, know⟩ := knowledge_sound_of_masked_setting_play (n := n) h hT hc hgood
+  refine ⟨t, hs, y, hy, hM, hM1, hS, fun tb l htab hl h25 b => ?_⟩
+  obtain ⟨Ex, hEx, bounded⟩ := know tb l htab hl (2 ^ (13 + b)) Nat.one_le_two_pow
+  obtain ⟨_, e⟩ := hS
+  exact ⟨Ex, hEx, fun Pv x κ hκ c₀ s₀ => (bounded Pv x c₀ s₀).trans
+    (knowledgeError_le_25 execArith hs512 y.table FlockLevel3.card_F hM1 (by rw [e]; exact h25) hκ b)⟩
+
+end Masked
 
 end FlockArgument

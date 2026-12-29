@@ -46,9 +46,7 @@ theorem ending_eval {O : Type} (st : Setup) (sch : _root_.Flock.Schedule) (rest 
     rw [Flow.eval_sub,closeFlow_eval v c closing st sch p red op t _ (by exact hp) (by exact hr) (by exact ho) (by exact ht)]
     simp only [map_eq_pure_bind,bind_assoc,pure_bind]
     refine bind_congr fun d => ?_
-    congr 1
-    funext i
-    cases i <;> rfl
+    exact congrArg _ (funext fun i => by cases i <;> rfl)
 
 theorem rep_eval (links : Nat) (spec : SessionSpec) (st : Setup)
     (sch : _root_.Flock.Schedule × Nat) (r : Nat) (sess : RunRecord) (files : Array ByteArray)
@@ -97,19 +95,16 @@ theorem session_eval {O : Type} (plan : List Nat) (links : Nat) (spec : SessionS
     (after : ∀ y, y .record = ⟨.text,record⟩ → Flow.eval (truth v) rest y = k) :
     Flow.eval (truth v) (session v plan links spec st rest) x = sessionCheck v spec st record proofs >>= fun _ => k := by
   unfold session sessionCheck
-  cases h : v.schedule st with
-  | error e =>
-    evaluate []
-    refine bind_congr fun _ => bind_congr fun _ => ?_
-    rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
-    evaluate [onto,error_bind]
+  evaluate []
+  refine bind_congr fun _ => bind_congr fun _ => ?_
+  rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
+  evaluate [onto]
+  refine bind_congr_ok fun sess read => bind_congr fun _ => ?_
+  cases v.schedule st with
+  | error e => evaluate [error_bind]
   | ok sch =>
-    evaluate []
-    refine bind_congr fun _ => bind_congr fun _ => ?_
-    rw [Flow.eval_sub,record_flow v spec plan record _ (by exact hr)]
-    evaluate [onto,Flow.eval_loop,hr,hp,ok_bind]
-    refine bind_congr_ok fun sess read => bind_congr fun _ => bind_congr fun _ =>
-      bind_congr fun _ => bind_congr fun _ => ?_
+    evaluate [Flow.eval_loop,hr,hp,ok_bind]
+    refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => ?_
     simp only [Dataflow.iterateM,Flow.eval_item,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
     rw [rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read),
       rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read)]

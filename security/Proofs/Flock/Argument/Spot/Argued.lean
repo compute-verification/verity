@@ -125,6 +125,23 @@ def run (prover : Rounds.Reply Ask) (ω : Coins F) (q : Q) : Except String Histo
 /-- Flock's knowledge error at a statement and a prover. -/
 noncomputable def error (reruns : ℕ) (q : Q) (prover : Rounds.Reply Ask) : ℝ := (F q).bound reruns prover
 
+open Classical in
+/-- **Flock at Core's run is knowledge sound over the selected statements**, as Core's SPOT asks of its base argument:
+ONE extractor for them all, over coins drawn apart. A statement is proved by the instance at its `key`, on that
+instance's own coins. -/
+theorem knowledge_sound [Fintype Q] (key : S → Q) (reruns : ℕ) (positive : 1 ≤ reruns) :
+    KnowledgeSound (Seed := Seed F reruns) (fun st => Related F (key st)) id
+      (fun prover ω st => run F prover ω (key st)) (fun st out => Accepted (F (key st)).setting out)
+      (fun Ex => ∀ st seed oracle, (Ex st seed).reruns oracle = reruns)
+      (fun prover st event => Claims.Pr event ≤ error F reruns (key st) prover) := by
+  obtain ⟨E, exact, sound⟩ := KnowledgeSound.family (Pv := fun _ => Rounds.Reply Ask) (Related F)
+    (fun q prover ω => runAtWith (F q).ops (F q).setting (F q).first prover ω)
+    (fun q out => Accepted (F q).setting out) reruns
+    (fun q prover event => Claims.Pr event ≤ error F reruns q prover) fun q =>
+    (F q).sound (fun a => Related F q a) (fun w => ⟨q, w⟩) (fun _ hw => ⟨_, rfl, hw⟩) reruns positive
+  exact ⟨fun st => E (key st), fun st => exact (key st), fun prover st =>
+    Pr_le_of_update (key st) _ (sound (fun _ => prover) (key st))⟩
+
 end Argued
 
 end FlockArgument

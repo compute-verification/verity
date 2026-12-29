@@ -119,16 +119,13 @@ alias mapM_mem := FlockComplete.JsonRT.Ascii.mem_of_mapM_ok
 
 /-- A traversal that finished, read through a view `g` its function fixes, is a map. -/
 theorem mapM_map {α β γ ε : Type} {f : α → Except ε β} {g : β → γ} {f' : α → γ}
-    (hf : ∀ x y, f x = .ok y → g y = f' x) :
-    ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' → l'.map g = l.map f'
-  | [], l', h => by
-      simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
-      subst h; rfl
-  | a :: l, l', h => by
-      rw [List.mapM_cons] at h
-      obtain ⟨b, hb, h⟩ := except_bind_ok h
-      obtain ⟨bs, hbs, h⟩ := except_bind_ok h
-      obtain rfl := Except.ok.inj h
-      rw [List.map_cons, List.map_cons, hf a b hb, mapM_map hf hbs]
+    (hf : ∀ x y, f x = .ok y → g y = f' x) {l : List α} {l' : List β} (h : l.mapM f = .ok l') :
+    l'.map g = l.map f' := by
+  induction l generalizing l' with
+  | nil => cases h; rfl
+  | cons a l ih =>
+    rw [List.mapM_cons] at h
+    cases ha : f a <;> cases hl : l.mapM f <;> simp_all [bind, Except.bind, pure, Except.pure]
+    simp [← h, ih, hf a _ ha]
 
 end FlockArgument

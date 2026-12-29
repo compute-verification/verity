@@ -101,9 +101,7 @@ theorem claim_eval (t : Val (Kind.type v) → Option Bool) (k : Nat) (claims : A
       switchWires v <$> (switchStep claims (v.inner p).ringSwitches k s.1).run s.2 := by
   evaluate [claimFlow,Flow.eval_bind2,fed,switchLeaves,switchWires,Sum.elim_inl,Sum.elim_inr,hc,hp,switchStep,StateT.run_bind,
     StateT.run_pure,lift_run]
-  refine bind_congr fun _ => bind_congr fun _ => bind_congr fun coins => congrArg Except.ok ?_
-  funext w
-  cases w <;> rfl
+  exact bind_congr fun _ => bind_congr fun _ => bind_congr fun coins => congrArg Except.ok (funext fun w => by cases w <;> rfl)
 
 /-- The ring switch of n claims. -/
 def ringSwitchFlow (n : Nat) : Flow (Kind.type v) SwitchWire Unit :=
