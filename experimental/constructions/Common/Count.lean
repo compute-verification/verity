@@ -80,6 +80,19 @@ theorem count_rows (f : A → B → C) (p : C → Bool) (ys : List B) (c : Nat) 
     (xs.flatMap fun a => ys.map (f a)).countP p ≤ xs.length * c :=
   count_flatMap _ p c xs fun a m => by rw [List.countP_map]; exact each a m
 
+/-- **A few rows count in full**: the rows in q at most their whole length, each other row at most c. -/
+theorem count_split (f : A → B → C) (p : C → Bool) (q : A → Bool) (ys : List B) (c : Nat) : ∀ xs : List A,
+    (∀ a ∈ xs, q a = false → ys.countP (fun b => p (f a b)) ≤ c) →
+    (xs.flatMap fun a => ys.map (f a)).countP p ≤ xs.countP q * ys.length + xs.length * c
+  | [], _ => by simp
+  | a :: xs, rare => by
+    have ih := count_split f p q ys c xs fun a m => rare a (List.mem_cons_of_mem _ m)
+    have all := List.countP_le_length (l := ys) (p := fun b => p (f a b))
+    have few := rare a List.mem_cons_self
+    simp only [List.flatMap_cons,List.countP_append,List.countP_map,List.countP_cons,List.length_cons,
+      Nat.succ_mul,Nat.add_mul,Function.comp_def] at ih ⊢
+    cases h : q a <;> simp [h] at few ⊢ <;> omega
+
 /-- A count over a product does not depend on which factor is the outer one. -/
 theorem count_swap (f : A → B → List C) (p : C → Bool) (xs : List A) (ys : List B) :
     (xs.flatMap fun a => ys.flatMap (f a)).countP p = (ys.flatMap fun b => xs.flatMap fun a => f a b).countP p := by

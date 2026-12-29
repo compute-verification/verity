@@ -55,7 +55,7 @@ In reading order, each with one job and a header of two to five lines saying wha
   `Point.lean`, the parameter point; `Complete.lean`, the honest device accepted at every size; `Satisfiable.lean`, the hypotheses holding together; `Figures.lean`, its figures in a reader's units).
 
 `Common/` is no construction: it holds what two or more of them need and Core lacks, each stated once.
-`Words.lean` is numbers on the wire and what is read back; `Chain.lean` turns one after another as a graph
+`Words.lean` is numbers on the wire, what is read back, and a family with one more after it; `Chain.lean` turns one after another as a graph
 of Core's, and its run against any prover; `Count.lean` counts over products, sequences and functions, and
 the digits of a number as a uniform sample; `Commit.lean` a commitment opened at a position and an
 attester's signature. **A library defines only what is specific to its construction.** What Core or
@@ -67,7 +67,8 @@ name of `Common/`'s defined again. Its `UNPORTED` lists the libraries still to b
 To port a library to `Common/`:
 
 1. Import the file of `Common/` you need, open `Common`, delete the library's copies, and rename its uses. A
-   chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`.
+   chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`,
+   and `outcomeOf σ p input xs g` where the graph has several inputs.
 2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, what an
    accepted run's messages pass by `chain_accepted`, and that an honest run is accepted by `chain_verdict`.
 3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.

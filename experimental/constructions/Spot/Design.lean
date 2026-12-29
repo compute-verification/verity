@@ -67,24 +67,19 @@ theorem Coverage.cons {d : Design C B} {kid : B → B → Prop} {cs : List C} {r
   have head : hits cs (fun c => Clean d bad [c]) ≤ n₁ := by
     have := first bad harm fun h c S short => absurd short (by simp)
     rwa [hits_single] at this
-  refine Nat.le_trans (hits.split _ (b := fun t => Clean d bad (t.take 1))
-    (c := fun t => Clean d bad t ∧ ¬Clean d bad (t.take 1)) fun t clean =>
-      (Classical.em (Clean d bad (t.take 1))).imp id fun dirty => ⟨clean, dirty⟩) (Nat.add_le_add ?_ ?_)
-  · rw [Nat.mul_comm]
-    exact count_cols (· :: ·) _ cs n₁ _ fun _ _ => head
-  refine count_rows (· :: ·) _ (vectors rest) n₂ cs fun c mem => ?_
-  show hits (vectors rest) (fun t => Clean d bad (c :: t) ∧ ¬Clean d bad [c]) ≤ n₂
-  by_cases dirty : Clean d bad [c]
-  · exact Nat.le_trans (Nat.le_of_eq (hits.zero _ fun _ _ h => h.2 dirty)) (Nat.zero_le _)
+  refine Nat.le_trans (count_split (· :: ·) _ (fun c => @decide (Clean d bad [c]) (Classical.propDecidable _))
+    (vectors rest) n₂ cs fun c mem dirty => ?_) (Nat.add_le_add_right (Nat.mul_le_mul_right _ head) _)
+  have dirty : ¬Clean d bad [c] := by simpa using dirty
+  show hits (vectors rest) (fun t => Clean d bad (c :: t)) ≤ n₂
   cases sel : d.selected [c] with
   | none =>
-    exact Nat.le_trans (Nat.le_of_eq (hits.zero _ fun t _ ⟨⟨S, found, _⟩, _⟩ => by
+    exact Nat.le_trans (Nat.le_of_eq (hits.zero _ fun t _ ⟨S, found, _⟩ => by
       rw [refuses c mem sel t] at found; cases found)) (Nat.zero_le _)
   | some S =>
     have ⟨b, hb, isBad⟩ : ∃ b ∈ S, bad [] b := Classical.byContradiction fun none =>
       dirty ⟨S, sel, fun b hb yes => none ⟨b, hb, yes⟩⟩
     obtain ⟨b', child, bad'⟩ := forced [] c S long sel b hb isBad
-    refine Nat.le_trans (hits.mono_mem _ fun t ht ⟨clean, _⟩ => ?_)
+    refine Nat.le_trans (hits.mono_mem _ fun t ht clean => ?_)
       (later c mem S sel (fun h => bad (c :: h)) ⟨b, hb, b', child, bad'⟩
         fun h c' S' short sel' => forced (c :: h) c' S' (by simpa using short) sel')
     obtain ⟨S', sel', none⟩ := clean
