@@ -27,22 +27,9 @@ theorem shifted {p d h : Nat} (hp : p < 2 ^ d) (hh : h ≤ d) : p >>> h < 2 ^ (d
   exact hp
 
 theorem beside (i : Nat) : i ^^^ 1 = if i % 2 = 0 then i + 1 else i - 1 := by
-  apply Nat.eq_of_testBit_eq
-  intro k
-  cases k with
-  | zero =>
-    rw [Nat.testBit_xor]
-    split
-    · rename_i h
-      simp [Nat.testBit_zero,h,show (i + 1) % 2 = 1 by omega]
-    · rename_i h
-      simp [Nat.testBit_zero,show i % 2 = 1 by omega,show (i - 1) % 2 = 0 by omega]
-  | succ k =>
-    rw [Nat.testBit_xor]
-    simp only [Nat.testBit_succ]
-    split
-    · simp [show (i + 1) / 2 = i / 2 by omega]
-    · simp [show (i - 1) / 2 = i / 2 by omega]
+  have half : (i ^^^ 1) / 2 = i / 2 := by simp [Nat.xor_div_two]
+  have odd : (i ^^^ 1) % 2 = 1 ↔ ¬i % 2 = 1 := by simp [Nat.xor_mod_two_eq_one]
+  split <;> omega
 
 /-- The digests a position passes, joined with those beside them, are the
     tree's: from height h, k siblings climb to height h + k. -/
@@ -92,19 +79,32 @@ end OnePath
 section Openings
 variable (cm : Commit) (w : Nat) (positions : Array Nat)
 
-theorem openings_succ (n : Nat) :
-    openings ms cm w (n + 1) positions = answer ms cm w positions n (openings ms cm w n positions) := by
-  simp [openings,List.range'_concat]
+theorem openings_are (n : Nat) : openings ms cm w n positions =
+    ⟨(Array.range n).map fun j => cm.rows[positions[j]!]!,
+      (Array.range n).flatMap fun j => (Array.range w).map (siblingAt cm.layers positions[j]!),
+      if ms.saltBytes = 0 then #[] else (Array.range n).map fun j => cm.salts[positions[j]!]!⟩ := by
+  unfold openings
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [List.range'_concat,List.foldl_append,ih]
+    by_cases plain : ms.saltBytes = 0 <;> simp [answer,Array.range_succ,plain]
 
-theorem get_append {α : Type} [Inhabited α] (a b : Array α) (i : Nat) :
-    (a ++ b)[i]! = if i < a.size then a[i]! else b[i - a.size]! := by
-  simp only [getElem!_def,Array.getElem?_append]
-  by_cases h : i < a.size <;> simp only [h,↓reduceIte]
+theorem rows_size {α : Type} (f : Nat → Nat → α) (n w : Nat) :
+    ((Array.range n).flatMap fun j => (Array.range w).map (f j)).size = n * w := by
+  simp [Array.size_flatMap,Array.map_const']
 
-theorem get_push {α : Type} [Inhabited α] (a : Array α) (b : α) (i : Nat) :
-    (a.push b)[i]! = if i = a.size then b else a[i]! := by
-  simp only [getElem!_def,Array.getElem?_push]
-  by_cases h : i = a.size <;> simp only [h,↓reduceIte]
+/-- `tabulated` for n rows of w values, end to end. -/
+theorem rows_get {α : Type} [Inhabited α] (f : Nat → Nat → α) {n w j i : Nat} (hj : j < n) (hi : i < w) :
+    ((Array.range n).flatMap fun j => (Array.range w).map (f j))[j * w + i]! = f j i := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    rw [Array.range_succ,Array.flatMap_append,getElem!_def,Array.getElem?_append,rows_size]
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with h | rfl
+    · have : j * w + i < n * w := Nat.lt_of_lt_of_le (by rw [Nat.succ_mul]; omega) (Nat.mul_le_mul_right w h)
+      rw [ite_eq_left this,← getElem!_def,ih h]
+    · simp [hi,show ¬j * w + i < j * w by omega]
 
 /-- What the openings hold for each query. -/
 theorem openings_hold (n : Nat) :
@@ -113,42 +113,10 @@ theorem openings_hold (n : Nat) :
       ∀ j < n, (openings ms cm w n positions).rows[j]! = cm.rows[positions[j]!]! ∧
         (∀ i < w, (openings ms cm w n positions).siblings[j * w + i]! = siblingAt cm.layers positions[j]! i) ∧
         (openings ms cm w n positions).salts.getD j .empty = if ms.saltBytes = 0 then .empty else cm.salts[positions[j]!]! := by
-  induction n with
-  | zero => simp [openings,saltCount]
-  | succ n ih =>
-    obtain ⟨rows,siblings,salts,each⟩ := ih
-    rw [openings_succ]
-    refine ⟨by simp [answer,rows],by simp [answer,siblings,Nat.succ_mul],?_,?_⟩
-    · simp only [answer,saltCount] at salts ⊢
-      split <;> simp_all
-    · intro j below
-      refine ⟨?_,?_,?_⟩
-      · simp only [answer,get_push,rows]
-        split
-        · subst_vars; rfl
-        · exact (each j (by omega)).1
-      · intro i inside
-        simp only [answer,get_append,siblings]
-        split
-        · rename_i h
-          exact (each j (Nat.lt_of_mul_lt_mul_right (Nat.lt_of_le_of_lt (Nat.le_add_right _ i) h))).2.1 i inside
-        · rename_i h
-          have last : j = n := by
-            refine Nat.le_antisymm (by omega) (Nat.le_of_not_lt fun less => h ?_)
-            calc j * w + i < j * w + w := by omega
-              _ = (j + 1) * w := (Nat.succ_mul j w).symm
-              _ ≤ n * w := Nat.mul_le_mul_right w less
-          subst last
-          rw [Nat.add_sub_cancel_left,tabulated _ inside]
-      · by_cases plain : ms.saltBytes = 0
-        · simp only [saltCount,plain,↓reduceIte] at salts
-          simp [answer,plain,Array.getD,salts]
-        · simp only [saltCount,plain,↓reduceIte] at salts
-          simp only [answer,plain,↓reduceIte,Array.getD_eq_getD_getElem?,Array.getElem?_push,salts]
-          split
-          · subst_vars; rfl
-          · have := (each j (by omega)).2.2
-            simpa only [plain,↓reduceIte,Array.getD_eq_getD_getElem?] using this
+  rw [openings_are]
+  refine ⟨by simp,rows_size ..,by simp only [saltCount]; split <;> simp,fun j below =>
+    ⟨tabulated _ below,fun i inside => rows_get _ below inside,?_⟩⟩
+  split <;> simp [below]
 end Openings
 
 /-- A scheme's digests have its width. -/
