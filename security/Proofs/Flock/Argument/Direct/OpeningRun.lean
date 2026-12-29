@@ -397,7 +397,7 @@ theorem asked_paired (ms : MerkleScheme) (lv : Level) (cm : Committed) {s s' : S
     (lanes : Nat) (width : Array F128 → Nat) (fold : Array F256)
     (h : Prover.go (asked ch ms lv cm) (s, c) = .ok ((o, s'), c'))
     (hop : Ahead p (s', K') → opened = o.1)
-    (hM : ∀ coins, merkleCheck ms cap lv.cap lv.d (positions lv coins)
+    (hM : Ahead p (s', K') → ∀ coins, merkleCheck ms cap lv.cap lv.d (positions lv coins)
       (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).rows
       (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).siblings
       (openings ms cm (lv.d - lv.cap) (queryCount lv) (positions lv coins)).salts lanes = .ok ()) :
@@ -434,7 +434,7 @@ theorem asked_paired (ms : MerkleScheme) (lv : Level) (cm : Committed) {s s' : S
   apply Exists.intro
   unfold queries drawQueries
   rw [bind_assoc]
-  exact hd.bind ((Paired.pure _ _ _).bind ((Paired.demand fun ha => by rw [hop ha]; exact hM coins).bind
+  exact hd.bind ((Paired.pure _ _ _).bind ((Paired.demand fun ha => by rw [hop ha]; exact hM ha coins).bind
     (Paired.pure _ _ _)))
 
 end Queries
@@ -473,7 +473,7 @@ theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
     (h : Prover.go (rise ch ms sch salts a sd) (s, c) = .ok ((sd', s'), c'))
     (hcap : sd'.caps.toList <+: p.recursiveCaps.toList → cap' = sd'.held.cap)
     (hop : sd'.proofs.toList <+: p.initialProof :: p.recursiveProofs.toList → opened = sd'.proofs.back!)
-    (hM : ∀ coins, merkleCheck ms capQ (lvl sch a).cap (lvl sch a).d (positions (lvl sch a) coins)
+    (hM : sd.caps.toList <+: p.recursiveCaps.toList → ∀ coins, merkleCheck ms capQ (lvl sch a).cap (lvl sch a).d (positions (lvl sch a) coins)
       (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
         (positions (lvl sch a) coins)).rows
       (Prover.openings ms sd.held ((lvl sch a).d - (lvl sch a).cap) (Verifier.queryCount (lvl sch a))
@@ -505,7 +505,7 @@ theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
   obtain ⟨st₅, hs₅⟩ := sampled_paired ch (p := p) _ (remaining sch a) split _ _ Kf st h₅
   obtain ⟨st₆, hs₆⟩ := sampled_paired ch (p := p) _ (remaining sch a) split _ _ Kf st₅ k₅
   obtain ⟨v, st₃, hq⟩ := asked_paired ch (p := p) ms (lvl sch a) sd.held Kf Kf hKr st₆ capQ opened lanes width fold h₃
-    (fun ha => by rw [hop ha.2.2.2.2.2.2]; simp [Kf]) hM
+    (fun ha => by rw [hop ha.2.2.2.2.2.2]; simp [Kf]) (fun ha => hM ((prefix_push _ _).trans ha.2.2.2.2.2.1))
   obtain ⟨st₄, hj⟩ := join_paired ch (p := p)
     (fun m b st => { st with
       q := st.q.addScaled (Poly.ofMsg m (E v)) b, s := st.s + (E v).smul b,
@@ -515,6 +515,106 @@ theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
   simp only [bind_assoc]
   exact hc₁.bind (hs₅.bind (hs₆.bind (hq.bind hj)))
 
+/-- What a rise leaves: the next level's commitment, its cap and this level's opening added. -/
+theorem rise_shape (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (a : Nat)
+    (sd sd' : Standing) {s s' : Sent} {c c' : C} (h : Prover.go (rise ch ms sch salts a sd) (s, c) = .ok ((sd', s'), c')) :
+    sd'.held = commitTo ms (lvl sch (a + 1)) salts[a + 1]! (tableOf sd.front.word) ∧
+      sd'.caps = sd.caps.push sd'.held.cap ∧ ∃ o, sd'.proofs = sd.proofs.push o := by
+  unfold rise at h
+  obtain ⟨⟨⟨u₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨⟨⟨f₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
+  obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
+  obtain ⟨⟨⟨f₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
+  obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₄
+  exact ⟨rfl, rfl, _, rfl⟩
+
 end Rise
+
+section Level
+
+open Verity.Flock.Argument.Prover (lanes level rise tableOf commitTo Committed)
+open Verity.Flock.Argument.Verifier (levelRound fourLanes lvl remaining queryCount)
+
+variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
+
+theorem prefix_bang {γ : Type} [Inhabited γ] {a : Array γ} {l : List γ} (h : a.toList <+: l) {i : Nat} (hi : i < a.size) :
+    l[i]?.getD default = a[i]! := by
+  obtain ⟨t, rfl⟩ := h
+  rw [List.getElem?_append_left (by simpa using hi)]
+  simp [getElem!_def, hi]
+
+theorem array_bang {γ : Type} [Inhabited γ] (a : Array γ) (i : Nat) : a[i]! = a.toList[i]?.getD default := by
+  rw [getElem!_def, Array.getElem?_toList]
+  cases a[i]? <;> rfl
+
+/-- What every level's commitment meets: its openings open against its cap at any coins. -/
+def Opens (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) : Prop :=
+  ∀ a g coins, let cm := commitTo ms (lvl sch (a + 1)) salts[a + 1]! g
+    let o := Prover.openings ms cm ((lvl sch (a + 1)).d - (lvl sch (a + 1)).cap) (queryCount (lvl sch (a + 1)))
+      (positions (lvl sch (a + 1)) coins)
+    merkleCheck ms cm.cap (lvl sch (a + 1)).cap (lvl sch (a + 1)).d (positions (lvl sch (a + 1)) coins) o.rows o.siblings
+      o.salts (2 ^ (lvl sch (a + 1)).lanes) = .ok ()
+
+/-- What the prover's levels hold after level `i`: one cap and one opening a level, the last cap the commitment's. -/
+def Held (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (i : Nat) (sd : Standing) :
+    Prop :=
+  sd.caps.size = i + 1 ∧ sd.caps.back! = sd.held.cap ∧ sd.proofs.size = i + 1 ∧
+    ∃ g, sd.held = commitTo ms (lvl sch (i + 1)) salts[i + 1]! g
+
+theorem back_push {γ : Type} [Inhabited γ] (a : Array γ) (x : γ) : (a.push x).back! = x := by
+  simp [Array.back!, getElem!_def]
+
+/-- **A level below the last**: its four lane rounds, then its rise. -/
+theorem level_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (i : Nat)
+    (sd sd' : Standing) {s s' : Sent} {c c' : C} (st : LState) (levels : Array (Array F256))
+    (h : Prover.go (level ch ms sch salts i sd) (s, c) = .ok ((sd', s'), c'))
+    (hi : i + 1 < sch.levels.size - 1) (hr : ¬ remaining sch i < 4) (hr' : ¬ remaining sch i - 4 + 1 < 4)
+    (hopens : Opens ms sch salts) (hheld : Held ms sch salts i sd) :
+    (∃ v st', Paired (levelRound ms sch p i levels) p (s, (sd.caps, sd.proofs)) st v (s', (sd'.caps, sd'.proofs)) st') ∧
+      Held ms sch salts (i + 1) sd' := by
+  unfold level at h
+  obtain ⟨⟨⟨f₁, s₁⟩, c₁⟩, h₁, k₁⟩ := go_bind_ok' h
+  clear h
+  obtain ⟨v₁, st₁, hl⟩ := lanes_paired ch (p := p) none (fun _ => false) (fun _ => Or.inl rfl) _ (sd.caps, sd.proofs)
+    (#[], (0, 0)) 4 _ _ _ _ _ _ st h₁
+  obtain ⟨hc, hcm, hcs, hcp⟩ := hheld
+  obtain ⟨hheld', hcaps', o, hproofs'⟩ := rise_shape ch ms sch salts (i + 1) _ _ k₁
+  obtain ⟨hrise, -⟩ := rise_paired ch (p := p) ms sch salts (i + 1) { sd with front := f₁ } sd'
+    st₁ p.recursiveCaps[i + 1]! p.recursiveCaps[i]! (i + 1) p.recursiveProofs[i]! (2 ^ (lvl sch (i + 1)).lanes) Array.size
+    v₁.1 (fun r => r.2) (remaining sch i - 4) (i + 1) k₁
+    (fun hp => by
+      rw [array_bang, prefix_bang hp (by rw [hcaps']; simp [hc]), hcaps']
+      simp [getElem!_def, Array.getElem?_push, hc]
+      simp [← hc])
+    (fun hp => by
+      have := prefix_bang hp (i := i + 1) (by rw [hproofs']; simp [hcs])
+      simp only [List.getElem?_cons_succ] at this
+      rw [array_bang, this, hproofs', back_push, getElem!_def]
+      simp [hcs]
+      simp [← hcs])
+    (fun hp coins => by
+      obtain ⟨g, hg⟩ := hcp
+      have e : p.recursiveCaps[i]! = sd.held.cap := by
+        rw [array_bang, prefix_bang hp (by simp [hc]), ← hcm, Array.back!, getElem!_def, getElem!_def]
+        simp [hc]
+      simp only [e]
+      rw [hg]
+      exact hopens i g coins)
+  obtain ⟨st₂, hrise⟩ := hrise
+  refine ⟨?_, ⟨by rw [hcaps']; simp [hc], by rw [hcaps', back_push], by rw [hproofs']; simp [hcs], _, hheld'⟩⟩
+  apply Exists.intro
+  apply Exists.intro
+  unfold levelRound
+  simp only [hr, hr', hi, if_false, if_true, bind_assoc]
+  have hD : Paired (Verifier.demand (pure ()) >>= fun _ => (Pure.pure (levels.push v₁.1) : LM (Array (Array F256)))) p
+      (s', sd'.caps, sd'.proofs) st₂ (levels.push v₁.1) (s', sd'.caps, sd'.proofs) st₂ :=
+    (Paired.demand fun _ => rfl).bind (Paired.pure _ _ _)
+  have H := Paired.bind (g := fun _ => Verifier.demand (pure ()) >>= fun _ =>
+    (Pure.pure (levels.push v₁.1) : LM (Array (Array F256)))) hrise hD
+  simp only [bind_assoc] at H
+  exact (Paired.demand fun _ => rfl).bind (hl.bind H)
+
+end Level
 
 end FlockArgument.Direct
