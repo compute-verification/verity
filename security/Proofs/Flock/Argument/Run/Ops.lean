@@ -39,6 +39,13 @@ theorem settingWith_ok (o : Verity.Flock.Argument.Ops) {p : Verity.Flock.Plain.P
     exact ⟨t, rounds, hs, rfl, rfl, hr, rfl, rfl, rfl, rfl⟩
   · cases h
 
+/-- A setting's schedule has two link points, each of its session's width. -/
+theorem settingWith_points (o : Verity.Flock.Argument.Ops) {p : Verity.Flock.Plain.Profile} {sample : Lean.Json}
+    {bound : ℕ} {s : Setting} (h : settingWith o p sample bound = .ok s) {t : Stmt} (hspec : s.spec = t.spec) :
+    s.schedule.points = 2 ∧ s.schedule.mPts = s.spec.mPts := by
+  obtain ⟨-, -, -, -, -, -, -, hp, hw, -⟩ := settingWith_ok o h
+  exact ⟨hp.trans (congrArg (·.points) hspec), hw⟩
+
 /-- The decision accepts only if the profile's verifier accepts the record written from the messages' bytes, with the
 proof files the two frames decode to. -/
 theorem decisionWith_verify (o : Verity.Flock.Argument.Ops) {s : Setting} {messages : List Message}

@@ -222,15 +222,8 @@ noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample
     (hplan : Plan.PlanAgreesZ s y.table) (first : Message) :
     Simulates (runAtWith Verity.Flock.Masked.ops s first) (Accepted s) (maskedTable execArith hs512 y.table)
       (fun outs => (outs.getD 0 dfltOutZC).accepted = true) (openings hs512 y.table) :=
-  have hset := settingWith_ok Verity.Flock.Masked.ops h
   have hspec := (masked_setupHidden hT hc hsu).2.1
-  have hp : s.schedule.points = 2 := by
-    obtain ⟨-, -, -, -, -, -, -, hpts, -, -⟩ := hset
-    rw [hpts, hspec]
-    rfl
-  have hmw : s.schedule.mPts = s.spec.mPts := by
-    obtain ⟨-, -, -, -, -, -, -, -, hmw, -⟩ := hset
-    exact hmw
+  have hp := settingWith_points Verity.Flock.Masked.ops h hspec
   have htab : s.spec.tables = #[s.profile.files.tags.table] := by
     rw [hspec, setupHidden_tables (masked_setupHidden hT hc hsu).1]
     rfl
@@ -241,9 +234,9 @@ noncomputable def simulatesZk {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample
     (fun caps => (maskedTable_send y hplan caps).symm)
     (rd := fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC))
     (G.simulates Verity.Flock.Masked.ops s.spec.dg (decM y) first
-      (fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC)) (fun _ => none) hp hmw
+      (fun caps outs => op₀Z hs512.H hs512.E hs512.Lf y.table (caps 0) (outs.getD 0 dfltOutZC)) (fun _ => none) hp.1 hp.2
       (fun cap cap' pend => op₀Z_none y (cap 0) (cap' 0) pend)
-      (fun P ω hacc => accepted_verifiedZ hsu s.spec.dg (recordWire s.spec.mPts) (recordReads hgood htab) hp hmw
+      (fun P ω hacc => accepted_verifiedZ hsu s.spec.dg (recordWire s.spec.mPts) (recordReads hgood htab) hp.1 hp.2
         P first ω hacc)
       (decodesZ y hplan hT hc hsu hy))
 
