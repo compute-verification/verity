@@ -16,6 +16,7 @@ namespace Verity.Constructions.Pouw.Refines
 
 open PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus Properties.Pouw.Commit
 open Verity.Constructions.Pouw
+open _root_.Pouw.PearlPlus.Sample (cells)
 
 /-- The pass's tiles in the order of its records, each with its record and the record's place. -/
 def cellsOf (p : Pass) : List ((UnitRecord × ℕ) × (List ℕ × List ℕ)) :=
@@ -175,29 +176,6 @@ def slot (ps : List Pass) (u : ℕ) : Option (ℕ × ℕ) := locate (ps.map fun 
 
 /-! ## The run's tickets -/
 
-/-- Pass `i`'s tiles as `tickets` lists them before scaling: id and weight. -/
-def wsAt (p : Pass) (i : ℕ) : List ((ℕ × ℕ) × (ℕ × ℕ)) :=
-  p.records.zipIdx.flatMap fun rp => (p.scheme.tiles rp.1.matmul.m rp.1.matmul.n).zipIdx.map fun cx =>
-    ((i, p.offsets[rp.2]! + cx.2), ticketWeight rp.1 cx.1.1 cx.1.2)
-
-/-- Every pass's tiles, unscaled, in the run's order. -/
-def wsAll (ps : List Pass) : List ((ℕ × ℕ) × (ℕ × ℕ)) := ps.zipIdx.flatMap fun x => wsAt x.1 x.2
-
-/-- The denominator the deployed `tickets` scales the run's tiles by: the lcm of their weights' denominators. -/
-def denOf (ps : List Pass) : ℕ := (wsAll ps).foldl (fun l e => Nat.lcm l e.2.2) 1
-
-theorem tickets_eq (ps : List Pass) :
-    tickets ps = (wsAll ps).map fun e => (e.1, e.2.1 * (denOf ps / e.2.2)) := by
-  simp [tickets, wsAll, wsAt, denOf]
-
-theorem wsAt_snd (p : Pass) (i : ℕ) :
-    (wsAt p i).map (·.2) = (cellsOf p).map fun x => ticketWeight x.1.1 x.2.1 x.2.2 := by
-  simp only [wsAt, cellsOf, List.map_flatMap, List.map_map]
-  refine List.flatMap_congr fun a _ => ?_
-  show List.map ((fun rc : List ℕ × List ℕ => ticketWeight a.1 rc.1 rc.2) ∘ Prod.fst) _ =
-    List.map (fun rc : List ℕ × List ℕ => ticketWeight a.1 rc.1 rc.2) _
-  rw [← List.map_map, List.zipIdx_map_fst]
-
 /-- The running sums from `s` before each entry. -/
 def sumsFrom {α : Type} (len : α → ℕ) : List α → ℕ → List ℕ
   | [], _ => []
@@ -226,19 +204,17 @@ theorem sum_lengths (p : Pass) :
     (p.records.map fun r => (p.scheme.tiles r.matmul.m r.matmul.n).length).sum = (cellsOf p).length := by
   rw [tileCount_cells, Pass.tileCount, _root_.Pouw.PearlPlus.Bridge.NoiseProofs.foldl_add, Nat.zero_add]
 
-theorem wsAt_fst (p : Pass) (i : ℕ) :
-    (wsAt p i).map (·.1) = (List.range (cellsOf p).length).map (Prod.mk i) := by
-  have ids := ids_range (fun r : UnitRecord => p.scheme.tiles r.matmul.m r.matmul.n) p.offsets p.records [] 0
-    (by rw [Pass.offsets, foldl_offsets])
-  rw [List.range_eq_range', ← sum_lengths, ← ids]
-  simp only [wsAt, List.map_flatMap, List.map_map, List.length_nil]
-  rfl
-
 /-- **The run's tickets name its tiles in order**: pass by pass, each pass's tiles by their ids. -/
 theorem tickets_fst (ps : List Pass) :
     (tickets ps).map (·.1) = ps.zipIdx.flatMap fun x => (List.range (cellsOf x.1).length).map (Prod.mk x.2) := by
-  rw [tickets_eq, List.map_map, wsAll, List.map_flatMap]
-  exact List.flatMap_congr fun x _ => wsAt_fst x.1 x.2
+  rw [tickets_eq', cells]
+  simp only [List.map_flatMap, List.map_map]
+  refine List.flatMap_congr fun x _ => ?_
+  have ids := ids_range (fun r : UnitRecord => x.1.scheme.tiles r.matmul.m r.matmul.n) x.1.offsets x.1.records [] 0
+    (by rw [Pass.offsets, foldl_offsets])
+  rw [List.range_eq_range', ← sum_lengths, ← ids]
+  simp only [List.map_flatMap, List.map_map, List.length_nil]
+  rfl
 
 /-- **Ticket `u` of the run names the tile at `slot u`.** -/
 theorem tickets_ids (ps : List Pass) (u : ℕ) (h : u < (tickets ps).length) :
@@ -254,11 +230,12 @@ private theorem flatMap_zipIdx_fst {β : Type} (ps : List Pass) (f : Pass → Li
 
 /-- **The run's tickets are its tiles' `tileTickets`** at the run's denominator, in order. -/
 theorem tickets_weights (ps : List Pass) :
-    (tickets ps).map (·.2) = ps.flatMap fun p => (cellsOf p).map fun x => tileTickets x.1.1 (denOf ps) x.2.1 x.2.2 := by
-  rw [tickets_eq, List.map_map, wsAll, List.map_flatMap, ← flatMap_zipIdx_fst]
-  refine List.flatMap_congr fun x _ => ?_
-  have e := congrArg (List.map fun y : ℕ × ℕ => y.1 * (denOf ps / y.2)) (wsAt_snd x.1 x.2)
-  simp only [List.map_map] at e
-  exact e
+    (tickets ps).map (·.2) = ps.flatMap fun p => (cellsOf p).map fun x => tileTickets x.1.1 (ticketDen ps) x.2.1 x.2.2 := by
+  rw [tickets_eq', cells, ← flatMap_zipIdx_fst]
+  simp only [List.map_flatMap, List.map_map, cellsOf]
+  refine List.flatMap_congr fun x _ => List.flatMap_congr fun a _ => ?_
+  show List.map ((fun rc : List ℕ × List ℕ => tileTickets a.1 (ticketDen ps) rc.1 rc.2) ∘ Prod.fst) _ =
+    List.map (fun rc : List ℕ × List ℕ => tileTickets a.1 (ticketDen ps) rc.1 rc.2) _
+  rw [← List.map_map, List.zipIdx_map_fst]
 
 end Verity.Constructions.Pouw.Refines
