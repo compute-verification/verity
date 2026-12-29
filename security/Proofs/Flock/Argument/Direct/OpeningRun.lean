@@ -6,10 +6,15 @@ import evidence.Constructions.Flock.Prover.OpenMasked
 # The verifier's opening reads what the honest prover sent
 
 `Paired y p s st v s' st'`: the prover went from `s` to `s'` only adding to what it sends, and wherever the proof `p`
-holds what it sent, the verifier's opening step `y`, from a state `st` whose counters are `s`'s lists' lengths, mirrors
-the prover's transcript and returns `v` at `st'`, whose counters are `s'`'s. Each step of the prover's opening is
-paired with the verifier's: a lane round (`lane_paired`), an out-of-domain sample (`sampled_paired`), a level's
-queries and their batch, and so each level (`level_paired`), and the opening from level 0's front (`openFrom_paired`).
+carries what it sent, the verifier's opening step `y`, from a state `st` whose counters are `s`'s lists' lengths, mirrors
+the prover's transcript and returns `v` at `st'`, whose counters are `s'`'s. Each step of the prover's opening is paired
+with the verifier's: a lane round (`lane_paired`), an out-of-domain sample (`sampled_paired`), a level's queries
+(`asked_paired`), each level (`level_paired`, `last_paired`), the opening from level 0's front (`openFrom_paired`) and level
+0's start (`begin_paired`; masked Flock's blinded last lane round, `blind_paired`).
+
+`opening_mirror`: for any start of level 0, the verifier's opening (`Verifier.opening`), run on the prover's rounds, reaches
+the state its final check reads, and accepts wherever that check accepts there. `plain_opening_mirror` and
+`masked_opening_mirror` are its instances on the prover's `opening` and `maskedOpening`.
 -/
 
 set_option autoImplicit false
@@ -566,6 +571,14 @@ def Opens (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Arra
     let o := Prover.openings ms cm ((lvl sch b).d - (lvl sch b).cap) (queryCount (lvl sch b)) (positions (lvl sch b) coins)
     merkleCheck ms cm.cap (lvl sch b).cap (lvl sch b).d (positions (lvl sch b) coins) o.rows o.siblings o.salts
       (2 ^ (lvl sch b).lanes) = .ok ()
+
+/-- Every level's commitment opens, from the scheme's sizes, the schedule's levels and the salts' widths
+(`Prover.asked_opens`). -/
+theorem opens_of (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
+    (sized : Prover.Sized ms) (fits : ∀ b, (lvl sch b).cap ≤ (lvl sch b).d)
+    (strata : ∀ b, ∀ c ∈ (lvl sch b).strata, c ≤ (lvl sch b).d)
+    (salted : ∀ b, ∀ q < 2 ^ (lvl sch b).d, salts[b]![q]!.size = ms.saltBytes) : Opens ms sch salts :=
+  fun b _ g coins => Prover.asked_opens sized (lvl sch b) (fits b) (strata b) g salts[b]! (salted b) coins
 
 /-- What the prover's levels hold after level `i`: one cap and one opening a level, the last cap the commitment's. -/
 def Held (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (i : Nat) (sd : Standing) :
