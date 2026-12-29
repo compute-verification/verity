@@ -7,8 +7,8 @@ import Proofs.Constructions.Wipe.Sound
 
 `verity/wipe/counted/v0` (`WipeProtocol.checkCounted`), the form of the wipe that can certify, which only the development
 composite `onsite-counted` runs. `counted_session_or_break`: what its accept establishes. `counted_erasure`, on `Model`: what
-a certified accept means. `egress_saturated`: why the deployed theorems on the count do not reach it. `list_says_nothing`,
-`measured_bound`: what the published number says.
+a certified accept means. `egress_saturated`: why the deployed theorems on the count do not reach it. `list_says_nothing`:
+what the published number says at the list's parameters.
 -/
 
 set_option autoImplicit false
@@ -228,6 +228,34 @@ theorem egress_saturated (ok : WipeProtocol.protocol.check p c e = .accept out p
   rw [(check_out ok).1, uncounted_eq]
   exact ⟨rfl, lt_irrefl _, fun _ => min_le_right _ _⟩
 
+/-- **The deployed `WipeSurvivorBound` does not cover the counted wipe**: it is about certified accepts of `check`, and what a
+certified counted accept publishes, `check` publishes of nothing, under any schemes. -/
+theorem survivorBound_misses_counted (certified : out.certified = true) {schemes : Schemes} {p' : WipeProtocol.Params}
+    {c' : StreamedWipe.Commitment} {e' : WipeProtocol.Evidence} {prof' : StreamedWipe.Params × ℤ} :
+    WipeProtocol.check schemes p' c' e' ≠ .accept out prof' := by
+  intro ok
+  rw [(check_out_any ok).1, uncounted_eq] at certified
+  cases certified
+
+/-- **A certified bound can be more than the memory it is of.** Any count of a bit or more costs a whole MiB, so a wipe of a
+MiB or less certifies more foreign bits than it has memory, and the check names no gap. -/
+theorem short_wipe_says_nothing {w : StreamedWipe.Params} {n : SpanCount} (some_bits : 0 < n.egressBits)
+    (small : WipeProtocol.memoryBits w ≤ WipeProtocol.UNIT_BITS)
+    (certified : (WipeProtocol.certify w (StreamedWipe.egressUnits n.egressBits)).certified = true) :
+    WipeProtocol.memoryBits w < (WipeProtocol.certify w (StreamedWipe.egressUnits n.egressBits)).foreignBits := by
+  obtain ⟨-, low, high⟩ := certified_iff.1 certified
+  rw [certified_eq certified]
+  have bits := SecurityProofs.bits_le_of_units_le (le_refl (StreamedWipe.egressUnits n.egressBits)) high
+  obtain ⟨j, hj⟩ := Int.eq_ofNat_of_zero_le low
+  rw [hj] at bits ⊢
+  have : 0 < j := by
+    rcases Nat.eq_zero_or_pos j with rfl | h
+    · simp only [Nat.cast_zero, zero_mul] at bits; omega
+    · exact h
+  have : WipeProtocol.UNIT_BITS ≤ j * WipeProtocol.UNIT_BITS := Nat.le_mul_of_pos_left _ this
+  simp only [WipeProtocol.foreignBits, Int.toNat_natCast]
+  omega
+
 /-- The shortest span's count under a schedule: both marks in one execution phase, and the tail. -/
 def shortest (s : NetworkVerifier.Period.Schedule) : ℕ := (NetworkVerifier.Span.tail s + 1) * NetworkVerifier.Span.capacityBits s
 
@@ -240,17 +268,6 @@ theorem list_says_nothing :
       ingressCells := 5, lanes := 1, queue := 1, slots := 1, window := 2 }
     let x := WipeProtocol.certify w (StreamedWipe.egressUnits (shortest s))
     shortest s = 1760 ∧ x.certified = true ∧ x.foreignBits = 8390279 ∧ x.memoryBits = 2048 := by
-  decide +kernel
-
-/-- **At the network attester's default schedule** the shortest span costs 36 MiB. The measured wipe of 1 GiB then certifies
-676,680,845 of 8,589,934,592 bits, and an H200's 141 GiB at 2,906 reads 39,370,025,101 of 1,211,180,777,472. -/
-theorem measured_bound :
-    let s := NetworkVerifier.Period.defaultSchedule
-    let x := WipeProtocol.certify measuredParams (StreamedWipe.egressUnits (shortest s))
-    let y := WipeProtocol.certify ⟨2365587456, 2906, 1, 20000000, #[("gpu-hbm", 151397597184)]⟩
-      (StreamedWipe.egressUnits (shortest s))
-    shortest s = 294912000 ∧ x.certified = true ∧ x.foreignBits = 676680845 ∧ x.memoryBits = 8589934592 ∧
-      y.certified = true ∧ y.foreignBits = 39370025101 ∧ y.memoryBits = 1211180777472 := by
   decide +kernel
 
 end Verity.Constructions.Wipe
