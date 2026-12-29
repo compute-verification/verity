@@ -24,21 +24,12 @@ inductive RepWire where
 
 section Parts
 def reduceReads : ReduceWire → RepWire
-  | .talk => .talk
-  | .table => .table
-  | .cap => .cap
-  | .root => .root
-  | _ => .unit
+  | .talk => .talk | .table => .table | .cap => .cap | .root => .root | _ => .unit
 
 def reduceOut : RepWire → Option Settled := home (fun | .reduced => .reduced | .talk => .talk) [.reduced,.talk]
 
 def switchReads : SwitchWire → RepWire
-  | .talk => .talk
-  | .table => .table
-  | .reduced => .reduced
-  | .extras => .extras
-  | .prior => .prior
-  | _ => .unit
+  | .talk => .talk | .table => .table | .reduced => .reduced | .extras => .extras | .prior => .prior | _ => .unit
 
 def switchOut : RepWire → Option SwitchedWire := home (fun | .switched => .switched | .talk => .talk) [.switched,.talk]
 
@@ -53,12 +44,7 @@ def phasesFlow (send : Sends) (masked : Bool) (test : RankTest) (links : Nat) :
   .ret id
 
 def openingReads : OpenWire → RepWire
-  | .live => .live
-  | .table => .packed
-  | .basis => .basis
-  | .held => .held
-  | .salts => .salts
-  | .statement => .statement
+  | .live => .live | .table => .packed | .basis => .basis | .held => .held | .salts => .salts | .statement => .statement
   | _ => .unit
 
 /-- What the reduce phase binds of the table's commitment. -/
@@ -74,14 +60,10 @@ def assembleFlow {O : Type} (rest : Flow (Kind.type C) RepWire O) : Flow (Kind.t
 end Parts
 
 section Variants
-inductive RepOut where
-  | proof | talk
-  deriving DecidableEq
-
 def openedHome : RepWire → Option Opened := home (fun | .proof => .opening | .live => .live) [.proof,.live]
 
 /-- **Flock's repetition.** -/
-def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire RepOut :=
+def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire Proved :=
   capFlow <|
   (phasesFlow ch st clear false none links).pipe <|
   Flow.sub (openingFlow ch st.merkle sch) openingReads openedHome <|
@@ -93,18 +75,13 @@ def maskedHome : RepWire → Option MaskedOpened :=
     [.proof,.hidden,.laneRecord,.live]
 
 def innerReads : InnerWire → RepWire
-  | .talk => .talk
-  | .pads => .pads
-  | .padded => .padded
-  | .finalC => .finalC
-  | .constraints => .constraints
-  | _ => .unit
+  | .talk => .talk | .pads => .pads | .padded => .padded | .finalC => .finalC | .constraints => .constraints | _ => .unit
 
 def innerOut : RepWire → Option Proved := home (fun | .proof => .inner | .talk => .talk) [.proof,.talk]
 
 /-- **Masked Flock's repetition**: the constraints on the pads and the inner proof come after. -/
 def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (links : Nat) :
-    Flow (Kind.type C) RepWire RepOut :=
+    Flow (Kind.type C) RepWire Proved :=
   capFlow <|
   Flow.bind .root (.unary "pads' root" .padded .bytes fun (ic : InnerCommit) => pure ic.root) #v[.padded] <|
   (phasesFlow ch st (behind mk.lay mk.h) true (some words) links).pipe <|
@@ -174,15 +151,10 @@ theorem phases_keeps (send : Sends) (masked : Bool) (test : RankTest) (links : N
     Flow.source (phasesFlow ch st send masked test links) w = some w := by
   cases w <;> first | exact absurd kept (by decide) | kept [phasesFlow,reduceOut,home,switchOut]
 
-/-- What a repetition leaves: its proof, and what the prover holds after it. -/
-def repeated (k : Kind) (r : (k.type C × Transcript) × C) : RepOut → Val (Kind.type C)
-  | .proof => ⟨k,r.1.1⟩
-  | .talk => ⟨.talk,after_ r⟩
-
 /-- **Plain Flock's repetition's graph is its program**, for every statement. -/
 theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
     Flow.eval truth (plainRepetition ch st sch extras.size) x =
-      repeated .proof <$> go (repetition ch st sch (plainSide ch st sch salts) tr g cm prior extras) s := by
+      proved .proof <$> go (repetition ch st sch (plainSide ch st sch salts) tr g cm prior extras) s := by
   refine Agree.eq ?_
   rw [repetition,go_bind,plainRepetition,capFlow,Flow.eval_bind]
   evaluate [given.held]
@@ -203,7 +175,7 @@ theorem plainRepetition_eval (given : Given x s tr g cm prior extras salts) :
 theorem maskedRepetition_eval (mk : Masking) (words : Array (List F128) → Bool) (dom : ByteArray) (pads : PadsZk) (ic : InnerCommit)
     (given : Given x s tr g cm prior extras salts) (hp : x .pads = ⟨.pads,pads⟩) (hi : x .padded = ⟨.padded,ic⟩) :
     Flow.eval truth (maskedRepetition ch st sch mk words dom extras.size) x =
-      repeated .maskedProof <$>
+      proved .maskedProof <$>
         go (repetition ch st sch (maskedSide ch st sch salts mk words dom pads ic) tr g cm prior extras) s := by
   refine Agree.eq ?_
   rw [repetition,go_bind,maskedRepetition,capFlow,Flow.eval_bind]

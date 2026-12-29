@@ -14,12 +14,6 @@ open Verity.Flock.Argument.Verifier (Slot Reducing)
 
 variable {C : Type} (ch : Channel C) (send : Sends)
 
-/-- Take a drawn result apart: its value on w, what the prover holds after it on t. -/
-def split {I O : Type} [DecidableEq I] (name : String) (d k : Kind) (value : d.type C → k.type C)
-    (after : d.type C → Talk C) (drawn w t : I) (rest : Flow (Kind.type C) I O) : Flow (Kind.type C) I O :=
-  Flow.bind w (.unary name d k fun x => pure (value x)) #v[drawn] <|
-  Flow.bind t (.unary "talk" d .talk fun x => pure (after x)) #v[drawn] rest
-
 /-- What a draw leaves: its value, and what the prover holds after it. -/
 @[reducible] def oneDrawn : Drawn (Kind.type C) := ⟨.drawnElement,.element,.talk,fun r => r.1.1,after_,"talk"⟩
 @[reducible] def manyDrawn : Drawn (Kind.type C) := ⟨.drawnElements,.elements,.talk,fun r => r.1.1,after_,"talk"⟩

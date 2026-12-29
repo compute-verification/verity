@@ -49,10 +49,14 @@ theorem padsFlow_eval (p : PadsZk) (salt : Nat → ByteArray) (x : PadWire → V
   evaluate [ok_bind,onto,padsCommitted_tree]
 end Commit
 
-/-- What the inner proof leaves: itself, and what the prover holds after it. -/
+/-- What a phase that ends in a proof leaves: the proof, and what the prover holds after it. -/
 inductive Proved where
   | proof | talk
   deriving DecidableEq
+
+def proved (k : Kind) (r : (k.type C × Transcript) × C) : Proved → Val (Kind.type C)
+  | .proof => ⟨k,r.1.1⟩
+  | .talk => ⟨.talk,after_ r⟩
 
 /-- **The inner proof** of the constraints on `.constraints`, for the pads
     on `.pads` committed as `.padded`. -/
@@ -85,16 +89,12 @@ def innerFlow (lay : PadLayout) : Flow (Kind.type C) InnerWire Proved :=
     fun (ic : InnerCommit) (coins : Array F128) (pr : InnerProof) => pure (openColumns ic coins pr)) #v[.padded,.coins,.proof] <|
   .ret fun | .proof => .proof | .talk => .talk
 
-def proved (r : (InnerProof × Transcript) × C) : Proved → Val (Kind.type C)
-  | .proof => ⟨.innerProof,r.1.1⟩
-  | .talk => ⟨.talk,after_ r⟩
-
 /-- **The inner proof's graph is its program**, for every layout and every list of constraints. -/
 theorem innerFlow_eval (truth : Val (Kind.type C) → Option Bool) (lay : PadLayout) (p : PadsZk) (ic : InnerCommit) (finalC : F128)
     (cons : Array (String × Lin)) (s : Talk C) (x : InnerWire → Val (Kind.type C)) (hp : x .pads = ⟨.pads,p⟩)
     (hi : x .padded = ⟨.padded,ic⟩) (hf : x .finalC = ⟨.element,finalC⟩) (hc : x .constraints = ⟨.constraints,cons⟩)
     (hs : x .talk = ⟨.talk,s⟩) :
-    Flow.eval truth (innerFlow ch lay) x = proved <$> go (innerOf ch lay p ic finalC cons) s := by
+    Flow.eval truth (innerFlow ch lay) x = proved .innerProof <$> go (innerOf ch lay p ic finalC cons) s := by
   unfold innerFlow innerOf
   evaluate [Flow.eval_bind2,hp,hi,hf,hc,hs,go_bind,go_pure,go_lift]
   refine bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ => bind_congr fun _ =>

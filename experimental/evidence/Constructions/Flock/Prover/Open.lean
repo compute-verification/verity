@@ -99,9 +99,7 @@ def samplesFlow (n dim : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.rounds (n := n) (fun _ => sampleFlow ch dim) (fed frontLeaves) frontCarry frontLeaves (.ret id)
 
 def openReads : PathWire → OpenWire
-  | .committed => .held
-  | .positions => .positions
-  | _ => .unit
+  | .committed => .held | .positions => .positions | _ => .unit
 
 /-- A level's queries: their coins, the openings of the committed level, and
     the weight of the sum they enforce. -/
@@ -117,13 +115,10 @@ def askFlow (lv : Level) : Flow (Kind.type C) OpenWire OpenWire :=
   .ret id
 
 def codeWires : CodeWire → OpenWire
-  | .table => .table
-  | _ => .unit
+  | .table => .table | _ => .unit
 
 def treeWires : TreeWire → OpenWire
-  | .rows => .codeRows
-  | .salts => .salt
-  | _ => .unit
+  | .rows => .codeRows | .salts => .salt | _ => .unit
 
 /-- Commit to level a's table, and send its cap. -/
 def commitFlow (lv : Level) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=

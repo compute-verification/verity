@@ -44,9 +44,7 @@ def tableReads : CodeWire → SessionWire
   | _ => .unit
 
 def tableTree : TreeWire → SessionWire
-  | .rows => .codeRows
-  | .salts => .leafSalts
-  | _ => .unit
+  | .rows => .codeRows | .salts => .leafSalts | _ => .unit
 
 /-- Commit to table i. -/
 def tableFlow (i : Nat) : Flow (Kind.type C) SessionWire Unit :=
@@ -61,20 +59,14 @@ def tableFlow (i : Nat) : Flow (Kind.type C) SessionWire Unit :=
 end Tables
 
 section Streams
-variable (spec : SessionSpec) (tabs : Array Setup) (kind : Gathered C) (rep : Nat → Nat → Flow (Kind.type C) RepWire RepOut)
+variable (spec : SessionSpec) (tabs : Array Setup) (kind : Gathered C) (rep : Nat → Nat → Flow (Kind.type C) RepWire Proved)
   (salts : Nat → Nat → Array (Array ByteArray))
 
 def repReads : RepWire → SessionWire
-  | .talk => .talk
-  | .table => .trace
-  | .packed => .packed
-  | .held => .held
-  | .prior => .prior
-  | .extras => .extras
-  | .salts => .salts
-  | _ => .unit
+  | .talk => .talk | .table => .trace | .packed => .packed | .held => .held | .prior => .prior | .extras => .extras
+  | .salts => .salts | _ => .unit
 
-def repHome : SessionWire → Option RepOut := home (fun | .proof => .proof | .talk => .talk) [.proof,.talk]
+def repHome : SessionWire → Option Proved := home (fun | .proof => .proof | .talk => .talk) [.proof,.talk]
 
 /-- What a stream passes on. -/
 inductive TurnWire where
@@ -118,7 +110,7 @@ end Streams
 section Whole
 variable (ch : Channel C) (spec : SessionSpec) (tabs : Array Setup) (kind : Gathered C) (sch : Nat → _root_.Flock.Schedule)
   (row : Nat → Array F128 → Array F128 → Nat → Array F128) (salt : Nat → Nat → Nat → Nat → ByteArray)
-  (rep : Nat → Nat → Flow (Kind.type C) RepWire RepOut)
+  (rep : Nat → Nat → Flow (Kind.type C) RepWire Proved)
 
 @[reducible] def pointsDrawn : Drawn (Kind.type C) :=
   ⟨.drawnPoints,.rows,.channel,fun r => r.1,fun r => r.2,"channel"⟩
@@ -176,7 +168,7 @@ def Repeats : Prop :=
   ∀ (i r : Nat) (s : Talk C) (tr : Trace) (g : Array F128) (cm : Commit) (prior : Array (List F128)) (extras : Array Claim)
     (x : RepWire → Val (Kind.type C)), Given x s tr g cm prior extras (levelSalts tabs party.sch salt i r) →
       extras.size = links i → Flow.eval truth (rep i r) x =
-        repeated kind.one <$> go (repetition ch tabs[i]! (party.sch i) (party.side i r) tr g cm prior extras) s
+        proved kind.one <$> go (repetition ch tabs[i]! (party.sch i) (party.side i r) tr g cm prior extras) s
 
 /-- How many claims each table's statement adds at the link's points. -/
 def Counted : Prop :=
@@ -207,7 +199,7 @@ theorem turn_eval (trs : Array Trace) (tables : Array (Array F128)) (cms : Array
   refine bind_congr_ok fun extras he => ?_
   rw [Flow.eval_sub,same _ _ (Transcript.init #[] _,s.2) trs[_]! tables[_]! cms[_]! _ extras _
     ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩ (counted _ _ _ sized he)]
-  evaluate [repHome,home,repeated,kept,Sum.elim_inl,StateT.run_bind,StateT.run_pure,go]
+  evaluate [repHome,home,proved,kept,Sum.elim_inl,StateT.run_bind,StateT.run_pure,go]
   refine bind_congr fun d => congrArg Except.ok ?_
   funext w
   cases w <;> simp [turnCarry,kept,kind.same,after_]
@@ -309,7 +301,7 @@ def padReads : PadWire → RepWire
   | _ => .unit
 
 /-- A repetition of masked Flock, its pads committed first. -/
-def paddedRepetition (i r : Nat) : Flow (Kind.type C) RepWire RepOut :=
+def paddedRepetition (i r : Nat) : Flow (Kind.type C) RepWire Proved :=
   let pads := padsAt tabs tape schs i r
   Flow.bind .pads (.const "pads" .pads (pure pads)) #v[] <|
   Flow.sub (padsFlow (columns pads) (Nat.log2 (columns pads)) (tape.innerSalt i r)) padReads (onto .padded) <|
