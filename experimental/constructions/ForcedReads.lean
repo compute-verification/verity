@@ -50,7 +50,8 @@ Still the prover's choice: every word it sends, and what it computes; the events
   - primitive idealized, H: a random function; error R/D + R·P·(2^a + R)/Z a pass;
   - break returned; bounded by the finder's success κ: the executions on which `runCollision` returns a
     collision of the commitment opened (`opensCollision` at a pass, `openings` at two openings of a read,
-    `same_data_or_collision`), as a `Common.Collision`.
+    `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
+    `headline_unbroken` is the count on the other executions, with no κ.
 - COMPLETENESS (`honest_accepted`), ONE execution, every size: the honest prover, which loads each block
   it writes and answers each read from memory, is accepted by `passGraph` on every coin. Hypotheses:
   sizes (`Sizes`); the codec is a codec; the plan names written blocks (`Names`).
