@@ -97,7 +97,7 @@ class Unit:
         words = re.sub(r"@\[[^\]]*\]", "", text).split()
         while words and words[0] in MODIFIER:
             words = words[1:]
-        self.kind = words[0] if words else "?"
+        self.kind = words[0].split(":")[0] if words else "?"
 
 
 def modules():
@@ -250,7 +250,7 @@ class Graph:
             for u in units if tree(m) else ():
                 if re.fullmatch(r"constructions\.\w+\.Open", m):
                     self.why[u].add("an open item")
-                if u.kind in SYNTAX | {"example"} or u.name.split(".")[-1] == "main":
+                if u.kind in SYNTAX or u.name.split(".")[-1] in ("main", "_example"):
                     self.why[u].add(u.kind)
                 if u.kind == "instance":
                     self.why[u].add("an instance")
