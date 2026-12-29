@@ -1,5 +1,6 @@
 import Proofs.Constructions.Poub.Verifier
 import Proofs.Constructions.Poub.Close
+import Proofs.Flock.Claims.Sampling.Select.Below
 import Proofs.Poub.RemoteHeld.RawSample
 import Proofs.Poub.RemoteHeld.SketchP2
 import Proofs.Properties.Poub.Remote.Bisect
@@ -420,26 +421,8 @@ theorem leaf_small {leaf y : ByteArray} {q n : Nat} (h : leafReceipt leaf q n = 
 
 /-- The draw's units are of its population. -/
 theorem sample_lt {k n : Nat} {src : ByteArray} {us : Array Nat} {read u : Nat}
-    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n := by
-  unfold Spot.Draw.sampleUnits at h
-  cases hw : (Flock.Draw.drawWith (fun _ need => Spot.Draw.take src need) (.subset k) n).run 0 with
-  | error w => rw [hw] at h; cases h
-  | ok x =>
-    obtain ⟨_ | d, r⟩ := x <;> rw [hw] at h <;> cases h
-    unfold Flock.Draw.drawWith at hw
-    dsimp only at hw
-    rw [StateT.run_bind] at hw
-    cases ho : (Flock.Draw.onWith (fun need => Spot.Draw.take src need) (2 * k * Flock.Draw.width n + 64)
-        (Flock.Draw.subset k n)).run 0 with
-    | error w => rw [ho] at hw; cases hw
-    | ok y =>
-      obtain ⟨v, r'⟩ := y
-      obtain ⟨_, D, rfl, -, -, -, hD, -⟩ := Properties.Spot.SecurityProofs.onWith_take src _ (by omega) _ 0 _ _ ho
-      rw [ho] at hw
-      cases hw
-      obtain ⟨π, hk, hπ, hm⟩ := FlockSoundness.Discharge.Exec.subset_spec hD
-      obtain ⟨i, hi, rfl⟩ := (hm u).1 hu
-      exact hπ i (by omega)
+    (h : Spot.Draw.sampleUnits (.subset k) n src = .ok (us, read)) (hu : u ∈ us) : u < n :=
+  _root_.Flock.Bridge.sampleUnits_subset_lt h u hu
 
 /-- **An audited window's draw opens**: the coins its close released draw its receipts, one or more, each `Shown`. -/
 theorem Audited.shown {e : P2Protocol.Evidence} {s : Session.State} {t : Nat} (h : Audited c.held.reg e s t) :

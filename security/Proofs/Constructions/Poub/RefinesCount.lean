@@ -586,7 +586,7 @@ theorem count_strings (Q : Coins → Prop) (congr : ∀ κ κ' : Coins, κ.Agree
     rw [← length_coinLists]
     refine le_trans (Nat.mul_le_mul_right _ ?_)
       (words fun t => if h : t < 6 then Properties.Spot.bytesOf (z ⟨t, h⟩) else .empty)
-    have hle := (hits_eq_card wordsOfRead_inj wordsOfRead_mem length_coinLists.le fun v =>
+    have hle := (Verity.hits_eq_card wordsOfRead_inj wordsOfRead_mem length_coinLists.le fun v =>
       Q (coinsOfWords (fun t => if h : t < 6 then Properties.Spot.bytesOf (z ⟨t, h⟩) else .empty) (PoUB.coinsOf v))).ge
     have sub : (Finset.univ.filter fun y : Read => Q (split.symm (z, y)).coins) ⊆
         Finset.univ.filter fun y : Read => Q (coinsOfWords (fun t => if h : t < 6 then Properties.Spot.bytesOf (z ⟨t, h⟩)
