@@ -198,7 +198,7 @@ theorem realizes_of_law {s : Setting} {Tz : TabZK 𝔽 mPts} {t : _root_.Flock.S
 
 /-- The model's region values are public at a fitted masked session's table. -/
 theorem publicRegions_of_setup {p : Plain.Profile} {sample : Lean.Json} {spec : _root_.Flock.SessionSpec}
-    {t : _root_.Flock.Stmt} {mPts : ℕ} (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+    {t : _root_.Flock.Stmt} {mPts : ℕ} (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (hs : Verity.Flock.Masked.setup p sample = .ok (spec, t)) (Tz : TabZK 𝔽 mPts) (hwf : StmtWF t)
     (hS : Tz.S = stmtOf t hwf (regionsOf t)) : PublicRegions Claims.ZKMal.Masked.PE Tz t := by
   obtain ⟨hst, -, -⟩ := masked_setupHidden hT hc hs
@@ -208,7 +208,7 @@ theorem publicRegions_of_setup {p : Plain.Profile} {sample : Lean.Json} {spec : 
 /-- Special honest-verifier zero knowledge of masked Flock at Core's run and the concrete reading, within `2·nPreZk t·δ`
 where hm96 hides at `δ` and `LawZk` holds. The simulator reads no witness. -/
 theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
@@ -231,7 +231,7 @@ theorem shvzk_masked_fitted_at {p : Plain.Profile} {sample : Lean.Json} {s : Set
 
 /-- A fitted masked session's table has at most `2^64` pre-final leaves. -/
 theorem nPreZk_le_of_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting} {t : _root_.Flock.Stmt}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     nPreZk t ≤ 2 ^ 64 := by
   obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h

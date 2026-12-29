@@ -322,7 +322,7 @@ theorem plan_eq (h : Verity.Flock.Masked.setting p sample bound = .ok s) {t : _r
 open FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkExec in
 /-- Every masked repetition draws the plan's coins at a setting `Masked.setting` builds. -/
 theorem planAgreesZ {n : ℕ} (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : _root_.Flock.Stmt}
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) {t : _root_.Flock.Stmt}
     (hsu : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
     (y : SampleSetupZKH (Plan.zkIn s) s.spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm s.sample))
     (hy : y.x.st = t) (hS : ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)) :

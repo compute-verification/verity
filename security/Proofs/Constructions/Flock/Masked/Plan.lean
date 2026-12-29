@@ -27,7 +27,7 @@ abbrev zkIn (s : Setting) : Exec.Inputs := Recursion.Witness.toExec s.profile.fi
 chain reads, with a mask slot and at Flock ZK's parameters. -/
 def MaskedTableOfSetup : Prop :=
   ∀ {n : ℕ} {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {spec : SessionSpec} {t : Stmt},
-    PlainTags p.files.tags → p.files.count ≤ 1 → Verity.Flock.Masked.setup p sample = .ok (spec, t) →
+    FlockTags p.files.tags → p.files.count ≤ 1 → Verity.Flock.Masked.setup p sample = .ok (spec, t) →
     spec = t.spec ∧ _root_.Flock.Zk.shapeOk t = .ok () ∧
       ∃ y : SampleSetupZKH (Recursion.Witness.toExec p.files) spec.mPts (∅ : Finset (Fin n)) (_root_.Flock.norm sample),
         y.x.st = t ∧ MaskSlot t ∧ y.table.M1 ∧ ∃ hwf : StmtWF t, y.table.S = stmtOf t hwf (regionsOf t)

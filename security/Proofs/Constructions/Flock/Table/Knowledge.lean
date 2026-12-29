@@ -7,7 +7,7 @@ import Proofs.Core.Game.Rerun
 
 The extractor fills a level-0 table from the openings of `K` reruns, lists the messages near it and returns the first
 that satisfies the statement (`answer`). `rerun_sound` and `knowledge_sound` bound its failure by
-`PlainTable.knowledgeError`, a probability over the coins of the run and the reruns. No assumption on the hash or the
+`FlockTable.knowledgeError`, a probability over the coins of the run and the reruns. No assumption on the hash or the
 leaf scheme: their collisions are terms of the error.
 -/
 
@@ -107,7 +107,7 @@ open Classical in
 /-- For any prover, a fresh run accepts while the table that `reruns` independent reruns after the level-0 cap fill is
 uncommitted with probability at most the knowledge error. -/
 theorem knowledge_sound_joint {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf)) (reruns : ℕ)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A) (σ : Strategy (I.game H E Lf)) (reruns : ℕ)
     (hK : 1 ≤ reruns) :
     expectN (tableCmpL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ.1) σ.2 reruns
         (fun bs => expect (ind fun out : OutCL F D Sl => out.accepted = true ∧
@@ -134,13 +134,13 @@ theorem knowledge_sound_joint {A : Arith F K} (hA : A.Correct) (H : List UInt8 �
     reruns hK
   rw [Fintype.card_fin] at h
   refine h.trans (le_of_eq ?_)
-  unfold PlainTable.knowledgeError adv₀L
+  unfold FlockTable.knowledgeError adv₀L
   simp only [lvOf, List.getD_cons_zero, Nat.cast_pow, Nat.cast_ofNat]
 
 /-- For any prover, over a fresh run and `runs` reruns, the verifier accepts while `answer` is no witness in `R` with
 probability at most the knowledge error. -/
 theorem rerun_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A)
     (dec : Oracle F → List (Message F I.sch.k0 I.sch.level₀.logCols)) (hdec : DecodesWithin A I.sch dec) {W : Type}
     (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z)) (runs : ℕ) (hK : 1 ≤ runs) :
     RerunSound (I.game H E Lf) (fun out => out.accepted = true) R (answer A H E Lf I.S I.sch dec f) runs
@@ -161,7 +161,7 @@ open Classical in
 /-- Knowledge soundness of one Flock table at a fixed statement, for the extractor that reruns `runs` times and returns
 `answer`: a probability over the coins of the run and the reruns. -/
 theorem knowledge_sound {A : Arith F K} (hA : A.Correct) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
-    (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
+    (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A)
     (dec : Oracle F → List (Message F I.sch.k0 I.sch.level₀.logCols)) (hdec : DecodesWithin A I.sch dec) {W : Type}
     (R : W → Prop) (f : Witness I.S.m → W) (hf : ∀ z, I.S.Satisfies z → R (f z)) (runs : ℕ) (hK : 1 ≤ runs) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (I.game H E Lf))

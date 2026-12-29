@@ -1,6 +1,6 @@
 import constructions.Flock.Rounds
 import constructions.Flock.Session
-import constructions.Flock.Zk
+import constructions.Flock.Masked
 import constructions.Flock.Statement
 import constructions.Flock.Spot
 import constructions.Flock.Binding

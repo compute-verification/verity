@@ -28,7 +28,7 @@ theorem zkCoins_toExec (hc : p.files.count ≤ 1) :
 
 /-- Masked setup's statement is `Stmt.setupHidden`'s at the `--zk` inputs and passes `Zk.shapeOk`, for a profile of the
 circuit profile's tag class with one table; its session is its statement's. -/
-theorem masked_setupHidden (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem masked_setupHidden (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) :
     Stmt.setupHidden (zkTags (Recursion.Witness.toExec p.files)) p.files.circuitFile p.files.publicFile
         (zkCoins (Recursion.Witness.toExec p.files)) p.files.tables (some (_root_.Flock.norm sample)) p.files.partition

@@ -21,7 +21,7 @@ open Rounds (Message)
 /-- What a completeness proof reads of a setting: the profile's tag class, the setup's accept, the verifier's `Hello`,
 the plan and its agreement with the game's coins, and a printable sample. -/
 structure Built (s : Setting) (t : _root_.Flock.Stmt) : Prop where
-  tags : PlainTags s.profile.files.tags
+  tags : FlockTags s.profile.files.tags
   count : s.profile.files.count ≤ 1
   setup : Plain.setup s.profile s.sample = .ok (s.spec, t)
   sch : (_root_.Flock.fast100 t.m).isSome = true
@@ -34,7 +34,7 @@ structure Built (s : Setting) (t : _root_.Flock.Stmt) : Prop where
 /-- What a completeness proof reads of a setting's statement, in either mode: at the tags `tg` the mode sets up with,
 `t` is `Stmt.setupHidden`'s statement on the profile's files and the rebuilt sample. -/
 structure Stated (tg : _root_.Flock.Tags) (s : Setting) (t : _root_.Flock.Stmt) : Prop where
-  tags : PlainTags tg
+  tags : FlockTags tg
   name : tg.table = s.profile.files.tags.table
   hidden : _root_.Flock.Stmt.setupHidden tg s.profile.files.circuitFile s.profile.files.publicFile
     (.tree (_root_.Flock.Zk.coinSpec #[s.profile.files.tags.table])) s.profile.files.tables

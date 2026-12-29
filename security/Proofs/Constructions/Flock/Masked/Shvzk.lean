@@ -40,7 +40,7 @@ theorem partsZ (z : ZkHidden.ZkTab t) : SessionZ s t z ∧ PrefixZ s t z ∧ Sto
 /-- Special honest-verifier zero knowledge of masked Flock at Core's run, within `2·nPreZk t·δ` where hm96 hides at `δ`,
 for the honest prover that refuses an outer coin `1` and one simulator that reads no witness. -/
 theorem shvzk_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
@@ -55,7 +55,7 @@ theorem shvzk_of_masked_fitted {p : Plain.Profile} {sample : Lean.Json} {s : Set
 /-- The same within `2^-128`, under the named assumption `hash-derived-key`. -/
 theorem shvzk_of_masked_fitted_key (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96) {p : Plain.Profile}
     {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧

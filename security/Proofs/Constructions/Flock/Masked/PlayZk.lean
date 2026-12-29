@@ -16,7 +16,7 @@ verifier's first message `first` is a parameter and its live coins `ω : Live s`
 
 ## What acceptance establishes
 
-Each statement takes `PlainTags` and one table (`count ≤ 1`): no assumption. `τ` is the masked table game's strategy
+Each statement takes `FlockTags` and one table (`count ≤ 1`): no assumption. `τ` is the masked table game's strategy
 that `σ` gives.
 
 * **Soundness**, `sound_of_masked_setting_play` (`Masked/Play.lean`), for any prover, a probability over `ω`: on a
@@ -111,7 +111,7 @@ theorem ShvzkWithin.play {W : TapeWindow} {H : Hash.Msg → Hash.Msg}
 /-- Special honest-verifier zero knowledge of masked Flock on Core's execution: at each fixed first message and coins,
 the view's distribution over the honest prover's tape is within `2·nPreZk t·δ` of one simulator's. -/
 theorem shvzk_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
@@ -125,7 +125,7 @@ theorem shvzk_of_masked_fitted_play {p : Plain.Profile} {sample : Lean.Json} {s 
 /-- The same within `2^-128`, under the named assumption `hash-derived-key`. -/
 theorem shvzk_of_masked_fitted_key_play (hKey : FlockSoundness.Assumptions.Zk.HashDerivedKeyHm96)
     {p : Plain.Profile} {sample : Lean.Json} {s : Setting} (h : Verity.Flock.Masked.fitted p sample = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∃ y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin 0))
         (_root_.Flock.norm s.sample), y.x.st = t ∧

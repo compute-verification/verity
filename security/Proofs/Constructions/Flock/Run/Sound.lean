@@ -84,7 +84,7 @@ theorem Scope.fast100 (sc : Scope s t sch m k0 l₀ l₁ rest ext) :
   exact congrArg (Option.map schedOf) sc.schedule
 
 /-- The setting's table, whose game the code's run is compared with. -/
-def Scope.table (sc : Scope s t sch m k0 l₀ l₁ rest ext) : PlainTable execArith where
+def Scope.table (sc : Scope s t sch m k0 l₀ l₁ rest ext) : FlockTable execArith where
   S := sc.statement
   m := m
   k0 := k0

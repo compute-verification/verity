@@ -1,7 +1,7 @@
 import constructions.Flock.Session
-import constructions.Flock.Verifier.PlainSumchecks
+import constructions.Flock.Verifier.FlockSumchecks
 import constructions.Flock.Verifier.MaskedSumchecks
-import constructions.Flock.Verifier.PlainOpening
+import constructions.Flock.Verifier.FlockOpening
 import constructions.Flock.Verifier.MaskedOpening
 import constructions.Flock.Verifier.OneEncoding
 

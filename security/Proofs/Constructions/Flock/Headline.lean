@@ -1,6 +1,6 @@
 import Proofs.Constructions.Flock.Run.AtSetting
 import Proofs.Constructions.Flock.Statement.Output
-import Proofs.Constructions.Flock.Statement.Plain
+import Proofs.Constructions.Flock.Statement.Flock
 import Proofs.Constructions.Flock.Statement.Premises
 import Proofs.Flock.Claims.JsonNorm
 
@@ -129,7 +129,7 @@ end Premises
 /-- The accepts of a setting `Session.setting` builds, at the circuit profile's tag class, give `Premises` for every
 table and ports the executable accepts of its statement. -/
 theorem premises_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -155,7 +155,7 @@ theorem good_subset (n : ℕ) (ids : Array ℕ) : Claims.Json.Good (Verity.Flock
 /-- Soundness of Flock at the numbered run: if no witness satisfies the executable's statement, any prover's run is accepted
 with probability at most the table game's soundness error at the strategy it gives, over the live coins. -/
 theorem sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -169,7 +169,7 @@ theorem sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lea
 
 /-- Knowledge soundness of Flock at the numbered run, with the table game's knowledge error. -/
 theorem knowledge_sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -187,7 +187,7 @@ theorem knowledge_sound_of_setting_numbered {p : Verity.Flock.Plain.Profile} {sa
 /-- The scope, placed table, open rows and simulation a selected statement needs as the base argument of SPOT, for a
 setting `Session.setting` builds. -/
 theorem instance_of_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →

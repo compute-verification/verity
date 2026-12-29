@@ -32,14 +32,14 @@ noncomputable def rewindSum (sch : Schedule) : ℝ :=
 
 /-- **`κ` bounds the collision probability of every finder `soundError_le_found` names** at the prover `σ`:
 level 0's, the self-clash's, and every repetition and level's. The finders' hash budgets are not modelled. -/
-structure PlainTable.FindersBelow (I : PlainTable A) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
+structure FlockTable.FindersBelow (I : FlockTable A) (H : List UInt8 → D) (E : Merkle.Enc (List F) D)
     (Lf : Merkle.Leaf (List F) Sl D H) (σ : Strategy (I.game H E Lf)) (κ : ℝ) : Prop where
   level0 : found H (adv₀FinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ) ≤ κ
   self : found H (selfFinderL A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ) ≤ κ
   levels : ∀ r ℓ,
     found H (advRFinderL A H E Lf I.S I.m I.k0 I.l₀ I.l₁ I.rest I.ext I.hk0 I.hm I.ptLocal I.mPts r ℓ σ) ≤ κ
 
-variable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A)
+variable (H : List UInt8 → D) (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A)
   (σ : Strategy (I.game H E Lf)) {κ : ℝ}
 
 /-- The rewinding terms of every repetition and level are at most `√κ·2·rewindSum`. -/
@@ -203,7 +203,7 @@ with probability at most `2^-205 + κ + 3368·√κ`, for every bound `κ` on th
 named finders at the strategy the prover gives. The finders' hash budgets are not modelled, so no value of `κ`
 is derived here from an assumption on SHA-512. Stated on the numbered run only. -/
 theorem sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
-    (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
@@ -221,7 +221,7 @@ game's coins (`PlanAgrees`), at `2^(13+b)` reruns: `RerunKnowledgeWithin` with t
 `2^-205 + κ + 1478·√κ + 2^(13+b)·κ + 2^-b`, for every bound `κ` on the collision probability of the named
 finders at the strategy that follows the prover. Stated on the numbered run only. -/
 theorem knowledge_sound_of_setting_25_numbered {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    {s : Setting} (h : setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    {s : Setting} (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :
     ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →

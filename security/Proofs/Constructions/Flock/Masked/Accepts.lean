@@ -20,13 +20,13 @@ open Rounds (Message)
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
 /-- The masked tags are of the circuit profile's class, and name the profile's table. -/
-theorem masked_tags (hT : PlainTags s.profile.files.tags) :
-    PlainTags (Verity.Flock.Masked.tags s.profile.files) :=
+theorem masked_tags (hT : FlockTags s.profile.files.tags) :
+    FlockTags (Verity.Flock.Masked.tags s.profile.files) :=
   ⟨hT.hidden, hT.hm96, hT.leaf, hT.untyped, hT.flat, hT.retain⟩
 
 /-- A masked setting's statement, in the form the record's lemmas read. -/
 theorem stated_of_masked {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ}
-    (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hg : Claims.Json.Good s.sample)
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     Stated (Verity.Flock.Masked.tags s.profile.files) s t := by
@@ -43,7 +43,7 @@ theorem stated_of_masked {p : Plain.Profile} {sample : Lean.Json} {bound : ℕ}
   · cases h
 
 /-- A masked statement pins no outputs. -/
-theorem masked_pinned (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
+theorem masked_pinned (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1)
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) :
     _root_.Flock.HmRow.pinnedCount t.c.metaJ = 0 := by
   have ok := setupWith_ok (masked_tags hT).hidden (masked_tags hT).hm96 hc ht
@@ -242,7 +242,7 @@ theorem honest_masked {tg : _root_.Flock.Tags} (B : Stated tg s t)
 /-- Outside `RefusedZk`, Core's run against the pure masked session's replies is accepted, on every witness satisfying
 the statement, at every nonce, masked tape and first message of its turn's length. -/
 theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {w : Claims.Flock.Wit} (hw : Traced t w)
     (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
@@ -337,7 +337,7 @@ theorem accepts_off_pure {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
 
 /-- Outside `RefusedZk`, Core's run against the honest masked prover, which refuses an outer coin `1`, is accepted. -/
 theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hV : ServedZk s) {t : _root_.Flock.Stmt}
     (ht : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)) {w : Claims.Flock.Wit} (hw : Traced t w)
     (ρ : ByteArray × TapeZk) {first : Message} (hfirst : first.length = 8 * 320 - 1) {ω : Live s}
@@ -352,7 +352,7 @@ theorem accepts_off {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
 statement and at every tape. A run where the prover stops is not accepted. -/
 def CompleteOfMaskedFitted : Prop :=
   ∀ {p : Plain.Profile} {sample : Lean.Json} {s : Setting}, Verity.Flock.Masked.fitted p sample = .ok s →
-    PlainTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
+    FlockTags s.profile.files.tags → s.profile.files.count ≤ 1 → ServedZk s →
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
       ∀ first : Message, first.length = 8 * 320 - 1 →
         RunCompleteWith Verity.Flock.Masked.ops s (Traced t) (honestReplyZkR sha512 s t) first (δZk t)

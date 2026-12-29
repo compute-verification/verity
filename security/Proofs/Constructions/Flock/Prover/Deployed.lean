@@ -39,13 +39,13 @@ theorem deployed_of_hidden {tg : Tags} (leaf : tg.merkleLeaf = "hm96-sha512/v1")
   exact named_hm96
 
 /-- **Every plain setup is.** -/
-theorem deployed_plain (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem deployed_plain (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Plain.setup p sample = .ok (spec, t)) : Deployed spec t :=
   have ok := setupWith_ok (tg := fun i => i.tags) hT.hidden hT.hm96 hc h
   deployed_of_hidden hT.leaf ok.2.1 ok.2.2
 
 /-- **Every masked setup is.** -/
-theorem deployed_masked (hT : PlainTags p.files.tags) (hc : p.files.count ≤ 1)
+theorem deployed_masked (hT : FlockTags p.files.tags) (hc : p.files.count ≤ 1)
     (h : Verity.Flock.Masked.setup p sample = .ok (spec, t)) : Deployed spec t :=
   have leaf : (Verity.Flock.Masked.tags p.files).merkleLeaf = "hm96-sha512/v1" := hT.leaf
   have ok := Masked.masked_setupHidden hT hc h
@@ -62,7 +62,7 @@ theorem Deployed.each (d : Deployed spec t) : ∀ i < (#[Setup.ofCircuit t] : Ar
 
 /-- **At every setting `Session.setting` returns, Flock's honest session is its graph evaluated, then printed.** -/
 theorem setting_sessionP {bound : ℕ} {s : Setting} (h : Verity.Flock.Argument.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧ ∀ (tape : FlockComplete.Tape),
       FlockComplete.sessionP ch (Hashes.ofSha512 Sha512.hash) s.spec #[Setup.ofCircuit t] trs tape =
         graphSession plainProofs #[Setup.ofCircuit t] plainSchedule (fun schs =>
@@ -77,7 +77,7 @@ theorem setting_sessionP {bound : ℕ} {s : Setting} (h : Verity.Flock.Argument.
 /-- **At every setting `Masked.setting` returns, masked Flock's honest session is the same graph's evaluation at the masked
 party, then printed**, for every mask-slot word list. -/
 theorem setting_sessionPZk {bound : ℕ} {s : Setting} (h : Verity.Flock.Masked.setting p sample bound = .ok s)
-    (hT : PlainTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧ ∀ (words : Array (List ℕ)) (tape : TapeZk),
       FlockComplete.sessionPZk ch (Hashes.ofSha512 Sha512.hash) s.spec #[Setup.ofCircuit t] words trs tape =
         graphSession maskedProofs #[Setup.ofCircuit t] maskedSchedule (maskedSession ch s.spec #[Setup.ofCircuit t]
@@ -90,12 +90,12 @@ theorem setting_sessionPZk {bound : ℕ} {s : Setting} (h : Verity.Flock.Masked.
 
 /-- **The deployed profile's files satisfy what the headlines ask of a profile.** -/
 theorem inputs_circuit {circuit publicFile partition program : ByteArray} {i : Witness.Inputs}
-    (h : Verity.Flock.Plain.inputs circuit publicFile partition program = .ok i) : PlainTags i.tags ∧ i.count ≤ 1 := by
+    (h : Verity.Flock.Plain.inputs circuit publicFile partition program = .ok i) : FlockTags i.tags ∧ i.count ≤ 1 := by
   unfold Verity.Flock.Plain.inputs at h
   rw [show Tags.byName? "verity/flock-circuit" = some Tags.circuit from rfl] at h
   dsimp only at h
   have done : ∀ {x : V Lean.Json}, (x >>= fun j => (pure ⟨Tags.circuit, circuit, publicFile, 1, [], some j, some program⟩ :
-      V Witness.Inputs)) = .ok i → PlainTags i.tags ∧ i.count ≤ 1 := fun h => by
+      V Witness.Inputs)) = .ok i → FlockTags i.tags ∧ i.count ≤ 1 := fun h => by
     obtain ⟨j, -, h⟩ := except_bind_ok h
     cases h
     exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, le_rfl⟩

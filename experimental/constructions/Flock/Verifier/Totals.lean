@@ -1,4 +1,4 @@
-import constructions.Flock.Zk
+import constructions.Flock.Masked
 import constructions.Flock.Verifier.Work
 
 /-! The steps of one accepted decision, in the setting's parameters. -/

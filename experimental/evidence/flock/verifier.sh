@@ -35,9 +35,9 @@ rule() {
 }
 declare -A seen
 modules=(evidence.Constructions.Flows.{Talk,Loops,Frame} \
-constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,PlainSumchecks,MaskedSumchecks,Variant,Steps,\
-SumcheckGraph,Decision,Equal,PlainEqual,MaskedEqual,MerklePath,\
-Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,Levels,PlainOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,LanePhase,InnerGraph,\
+constructions.Flock.Verifier.{Flow,Carry,Held,Sumchecks,FlockSumchecks,MaskedSumchecks,Variant,Steps,\
+SumcheckGraph,Decision,Equal,FlockEqual,MaskedEqual,MerklePath,\
+Layout,ProofLayout,OneEncoding,UpTo,LayoutGraph,RecordSteps,RecordGraph,MerkleCheck,Opening,Levels,FlockOpening,MaskedOpening,Positions,QueriesGraph,Settle,Recorded,SettleGraph,LevelEnds,OpeningGraph,Inner,LanePhase,InnerGraph,\
 LinkClaims,RingSwitchGraph,FramesGraph,Runs,Work,Totals,Surplus} \
 constructions.Flock.Prover.{Phases,Reduce,Kinds,ReduceGraph,ReduceCheck,RingSwitch,RingSwitchGraph,RingSwitchCheck,Commit,CommitCheck,CommitAccepts,Open,OpenCheck,OpenSteps,OpenEval,OpenAccepts,Sized,OpenMasked,OpenMaskedGraph,OpenMaskedCheck,Inner,InnerGraph,InnerCheck,Repetition,RepetitionGraph,Session,SessionGraph,SessionCheck})
 for m in "${modules[@]}"; do rule "$m"; done

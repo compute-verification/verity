@@ -102,14 +102,14 @@ structure Instance where
 
 open FlockSoundness.Accounting FlockSoundness.Discharge.Exec Verity.Game in
 /-- The plain table game's knowledge error is no negative number. -/
-theorem PlainTable.knowledgeError_nonneg {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K]
+theorem FlockTable.knowledgeError_nonneg {F K : Type} [Field F] [Fintype F] [DecidableEq F] [Field K] [Fintype K]
     [DecidableEq K] {D Sl : Type} [Inhabited D] [Inhabited Sl] {A : Arith F K} (H : List UInt8 → D)
-    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : PlainTable A) (σ : Strategy (I.game H E Lf))
+    (E : Merkle.Enc (List F) D) (Lf : Merkle.Leaf (List F) Sl D H) (I : FlockTable A) (σ : Strategy (I.game H E Lf))
     (reruns : ℕ) : 0 ≤ I.knowledgeError H E Lf σ reruns := by
   have h0 : 0 ≤ adv₀L A H E Lf I.S I.sch I.hm I.ptLocal I.mPts σ := by
     unfold adv₀L expect₂
     exact expect_nonneg (fun _ => expect_nonneg (fun _ => ind_nonneg _ _) _ _) _ _
-  unfold PlainTable.knowledgeError
+  unfold FlockTable.knowledgeError
   have := I.epsMinus_nonneg H E Lf σ
   positivity
 
@@ -142,7 +142,7 @@ noncomputable def Instance.argued (I : Instance) : Argued where
   table := I.table
   ports := I.ports
   bound reruns prover := I.scope.table.knowledgeError H512 enc512 leaf512 (I.simulates.strategy prover) reruns
-  nonneg _ _ := PlainTable.knowledgeError_nonneg _ _ _ _ _ _
+  nonneg _ _ := FlockTable.knowledgeError_nonneg _ _ _ _ _ _
   sound R f hf reruns positive := by
     rw [← runAt_eq]
     exact session_knowledge_sound I.scope I.first R (fun z => f (I.placed.witness I.ports I.salt z))

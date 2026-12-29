@@ -1,5 +1,5 @@
 import Proofs.Constructions.Flock.Statement.Tabled
-import Proofs.Constructions.Flock.Statement.Plain
+import Proofs.Constructions.Flock.Statement.Flock
 
 /-!
 # The proof's size, from the circuit

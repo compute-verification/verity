@@ -94,7 +94,7 @@ def RefBeforeZ (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) (n : ℕ) : P
 /-- A fitted masked setting at the circuit profile's tag class and one table, `t` its statement. -/
 def CtxZ (s : Setting) (t : _root_.Flock.Stmt) : Prop :=
   ∃ (p : Plain.Profile) (sample : Lean.Json), Verity.Flock.Masked.fitted p sample = .ok s ∧
-    PlainTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
+    FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1 ∧
     Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t)
 
 /-- If some witness satisfies `t`, the masked table `Tz` is a `ZkTab`'s. -/
@@ -349,7 +349,7 @@ theorem tableIdZ_of_sample {I : FlockSoundness.Discharge.Exec.Inputs} {n mPts : 
 
 /-- `LawZk` at a fitted masked setting's table, where every `ZkTab` of `t` meets the four parts. -/
 theorem lawZk_of_parts {p : Plain.Profile} {sample : Lean.Json} {s : Setting}
-    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : PlainTags s.profile.files.tags)
+    (h : Verity.Flock.Masked.fitted p sample = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hs : Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t))
     {n : ℕ} (y : ZkHidden.SampleSetupZKH (Recursion.Witness.toExec s.profile.files) s.spec.mPts (∅ : Finset (Fin n))
       (_root_.Flock.norm s.sample)) (hy : y.x.st = t) (hM : MaskSlot t)
