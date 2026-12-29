@@ -1,5 +1,4 @@
 import evidence.Constructions.Flows.Loops
-import evidence.Constructions.Flows.Talk
 
 /-! What a graph leaves alone. A graph whose outputs are its own wires is a
     fragment, followed by another with `Dataflow.pipe`. `source` reads off it

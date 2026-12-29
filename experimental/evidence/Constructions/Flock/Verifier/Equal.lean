@@ -110,7 +110,7 @@ theorem session_eval {O : Type} (plan : List Nat) (links : Nat) (spec : SessionS
     evaluate [onto,Flow.eval_loop,hr,hp,ok_bind]
     refine bind_congr_ok fun sess read => bind_congr fun _ => bind_congr fun _ =>
       bind_congr fun _ => bind_congr fun _ => ?_
-    simp only [Dataflow.iterateM,item_eval,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
+    simp only [Dataflow.iterateM,Flow.eval_item,Function.comp_def,Sum.elim_inr,bind_assoc,pure_bind]
     rw [rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read),
       rep_eval v links spec st sch _ sess proofs _ (by simp [repReads]) (by simp [repReads,hp]) (count sess read)]
     simp only [repRoots,map_eq_pure_bind,bind_assoc,pure_bind,Sum.elim_inr,Val.as_mk,id,Fin.val_zero,Fin.val_succ,

@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Verifier.Runs
+import evidence.Constructions.Flows.Runs
 import evidence.Constructions.Flows.Talk
 
 /-! Loops over named wires: a body that reads the wires it is run among, a
@@ -126,7 +126,7 @@ theorem Flow.idle_eval (truth : Val ty → Option Bool) (s : ty k) (n : Nat) (x 
 /-- Count a graph's steps, and that its conditionals are even, from the definitions it is made of. -/
 macro "counts" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| (simp only [Flow.bind2,Flow.fold,work_bind,work_ret,work_sub,work_rounds,work_choose,work_loop,even_bind,even_ret,
-    even_sub,even_rounds,even_loop,even_choose,implies_true,and_self,and_true,true_and,Nat.max_self,Nat.add_zero,$args,*] <;>
+    even_sub,even_rounds,even_loop,even_choose,work_item,even_item,implies_true,and_self,and_true,true_and,Nat.max_self,Nat.add_zero,$args,*] <;>
     try omega))
 
 theorem Flow.idle_work (n : Nat) : workOf (Flow.idle (ty := ty) k w n) = n ∧ Even (Flow.idle (ty := ty) k w n) := by

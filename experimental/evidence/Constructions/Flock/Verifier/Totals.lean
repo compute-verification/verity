@@ -46,15 +46,12 @@ theorem rep_even (links : Nat) (spec : SessionSpec) (st : Setup) (sch : _root_.F
     Even (rep v links spec st sch r) := by
   counts [rep,(decode_work v _).2,ending_even,opening_even,ringSwitchFlow,claimFlow,sumcheckFlow,roundFlow]
 
-theorem item_even {X Y : Type} (p : Flow (Kind.type v) X Y) : Even (item v p) ↔ Even p := by
-  simp only [item,even_pipe,even_rewire,even_ret,and_true]
-
 theorem decision_even (s : Setting) : Even (decision v s) := by
-  counts [decision,framesFlow,frameFlow,item_even]
+  counts [decision,framesFlow,frameFlow]
   split
   · counts []
   · unfold session
-    cases v.schedule _ <;> counts [item_even,rep_even,recordFlow_work]
+    cases v.schedule _ <;> counts [rep_even,recordFlow_work]
 end Even
 
 /-- What the steps of a decision depend on. -/
@@ -130,9 +127,7 @@ theorem decision_work (s : Setting) (spec : SessionSpec) (t : Stmt) (sch : _root
     (schedule : v.schedule (Setup.ofCircuit t) = .ok sch) :
     workOf (decision v s) = (sizeOf v (Setup.ofCircuit t) (t.regions.size*spec.points) sch.1
       (recordWork spec.tables.size spec.points spec.mPts spec.repStreams.size s.schedule.plan)).decision := by
-  have item_work : ∀ {X Y : Type} (p : Flow (Kind.type v) X Y), workOf (item v p) = workOf p := fun p => by
-    simp only [item,work_pipe,work_rewire,work_ret,Nat.add_zero]
-  counts [decision,setup,session,schedule,framesFlow,frameFlow,work_loop,item_work,recordFlow_work,
+  counts [decision,setup,session,schedule,framesFlow,frameFlow,recordFlow_work,
     work_same _ _ fun _ => repetition_work v _ _ _ _ _ 0,work_same _ _ fun _ => rfl,Size.decision,Size.repetition,sizeOf]
 
 /-- An accepted decision runs exactly this many steps. -/

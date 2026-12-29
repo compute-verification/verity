@@ -180,6 +180,15 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
   simp only [Function.comp_apply]
   split <;> rfl
 
+/-- A body of a loop with no carry: it reads its own inputs alone. -/
+def Flow.item (p : Flow ty X Y) : Flow ty (Empty ⊕ X) (Empty ⊕ Y) :=
+  (p.rewire Sum.inr).pipe (.ret (Sum.elim Empty.elim id))
+
+theorem Flow.eval_item (truth : Val ty → Option Bool) (p : Flow ty X Y) (y : Empty ⊕ X → Val ty) :
+    Flow.eval truth (Flow.item p) y = Flow.eval truth p (y ∘ Sum.inr) >>= fun z => pure (z ∘ Sum.elim Empty.elim id) := by
+  simp only [Flow.item,Flow.eval,Dataflow.foldM_pipe,Dataflow.foldM_rewire]
+  rfl
+
 /-- Run a graph on the wires `reads` names and bind its results where `out`
     says. The graph's own wires stay inside it. -/
 def Flow.sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R)
