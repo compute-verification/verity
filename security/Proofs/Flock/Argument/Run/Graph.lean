@@ -29,11 +29,6 @@ def graphRunAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Messag
     (prover : Handler Ask (Except String)) (ω : Live s) : Except String (Option Message × Rounds.Record) :=
   (graphWith o s).interact (liveG s prover first ω) Fin.elim0
 
-/-- The run of Flock's graph at given coins. -/
-def graphRunAt (s : Setting) (first : Message) (prover : Handler Ask (Except String)) (ω : Live s) :
-    Except String (Option Message × Rounds.Record) :=
-  graphRunAtWith Verity.Flock.Plain.ops s first prover ω
-
 /-- The graph's run is the numbered run against the numbered reply the handler is, with the verdict read off the
 history. -/
 theorem graphRunAtWith_eq (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message)
@@ -66,15 +61,5 @@ theorem accepted_graph (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Me
       exact ⟨_, rfl, one⟩
     · rintro ⟨_, rfl, one⟩
       exact ⟨_, one, rfl⟩
-
-/-- The graph's run ends with the verdict one, as an event over the live coins. -/
-abbrev acceptsG (o : Verity.Flock.Argument.Ops) (s : Setting) (prover : Handler Ask (Except String))
-    (first : Message) (ω : Live s) : Prop :=
-  Rounds.Accepted (graphRunAtWith o s first prover ω)
-
-theorem acceptsG_eq (o : Verity.Flock.Argument.Ops) (s : Setting) (prover : Handler Ask (Except String))
-    (first : Message) :
-    acceptsG o s prover first = acceptsWith o s (Handler.numbered prover) first :=
-  funext fun ω => propext (accepted_graph o s first prover ω)
 
 end FlockArgument

@@ -98,6 +98,15 @@ def sloth (r : Nat) : Codec Nat Nat Nat where
     rw [q, m, back]
     unfold p; omega
 
+/-- The toy Sloth separates keys below p: under two of them a block has two encodings. -/
+theorem sloth_separates (r B : Nat) {σ τ : Nat} (lσ : σ < p) (lτ : τ < p) (eq : (sloth r).encode σ B = (sloth r).encode τ B) :
+    σ = τ := by
+  have lt : ∀ ρ, (B % p + ρ) % p < p := fun ρ => Nat.mod_lt _ (by decide)
+  have a := iter_undo root_lt square_root r _ (lt σ)
+  have b := iter_undo root_lt square_root r _ (lt τ)
+  rw [show iter root r ((B % p + σ) % p) = iter root r ((B % p + τ) % p) from Nat.add_left_cancel eq,b] at a
+  unfold p at *; omega
+
 /-- A stand-in for H in runs. It is no hash. -/
 def hash (s E : Nat) : Nat := (s + E * 40503 + 1) % 65521
 
@@ -105,5 +114,18 @@ def hash (s E : Nat) : Nat := (s + E * 40503 + 1) % 65521
 def commit (B salt : Nat) : Nat := B * 65536 + salt % 65536
 
 end Toy
+
+/-- A codec whose seed enters last: any codec at one fixed seed, then the seed as a mask. -/
+def late (c : Codec Nat Nat Nat) : Codec Nat Nat Nat where
+  encode σ B := c.encode 0 B ^^^ σ
+  decode σ E := c.decode 0 (E ^^^ σ)
+  decode_encode σ B := by rw [Nat.xor_assoc,Nat.xor_self,Nat.xor_zero,c.decode_encode]
+  encode_decode σ E := by rw [c.encode_decode,Nat.xor_assoc,Nat.xor_self,Nat.xor_zero]
+
+/-- **Why the seed must enter first.** `late` meets the codec's law, yet the work of an encode is on a word
+    that does not depend on the key: a prover does it once, holds the one word, and has the block's
+    encoding under every key by one mask: a re-key costs it no encode. ONE execution; no assumption. -/
+theorem late_shares_work (c : Codec Nat Nat Nat) (B : Nat) : ∃ word, ∀ σ, (late c).encode σ B = word ^^^ σ :=
+  ⟨c.encode 0 B,fun _ => rfl⟩
 
 end Constructions.ForcedReads

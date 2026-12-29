@@ -134,9 +134,6 @@ theorem records_value : Records s (nextOod p) 0 [] := by
 theorem records_claim : Records s (claimPow p) 0 [] :=
   records_get <| records_nonce fun _ => quiet (records_set (.none _ _ rfl rfl)) fun _ _ => records_lift _
 
-theorem more_sample (s : LState) (o : OodCtx) (c : F256) : More 1 [] s { s with s := c, oods := s.oods.push o } :=
-  ⟨Array.size_push _,(List.append_nil _).symm⟩
-
 theorem records_first (n : Nat) : Records s (firstSample p n) 1 [] :=
   quiet (records_lift _) fun _ _ => quiet (records_value p _) fun _ _ => quiet (records_lift _) fun _ _ =>
     quiet (records_claim p _) fun _ _ => quiet (records_lift _) fun _ _ =>

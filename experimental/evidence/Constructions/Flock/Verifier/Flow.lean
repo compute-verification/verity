@@ -216,19 +216,4 @@ macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
     get_five_first,get_five_second,get_five_third,get_five_fourth,get_five_fifth,reduceCtorEq,↓reduceIte,
     bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
 
-/-- The names of the steps, in the order the graph lists them. -/
-def Flow.names (p : Flow ty I O) : List String := p.actions.map fun s => s.2.name
-
-section Names
-theorem names_ret (refs : O → I) : Flow.names (Dataflow.ret refs : Flow ty I O) = [] := rfl
-
-theorem names_bind [DecidableEq I] {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : Flow ty I O) :
-    Flow.names (Flow.bind w s args rest) = s.name :: Flow.names rest := by
-  simp [Flow.names,Flow.bind,Dataflow.actions_action,Dataflow.actions_rewire]
-
-theorem names_sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
-    Flow.names (Flow.sub p reads out rest) = Flow.names p ++ Flow.names rest := by
-  simp [Flow.names,Flow.sub,Dataflow.actions_comp,Dataflow.actions_withInput,Dataflow.actions_rewire]
-end Names
-
 end Verity.Local

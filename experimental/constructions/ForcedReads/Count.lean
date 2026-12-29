@@ -23,9 +23,6 @@ theorem length_lists (r T : Nat) : (seqs (List.finRange r) T).length = r^T := by
 theorem mem_lists {T : Nat} (l : List (Fin r)) (len : l.length = T) : l ∈ seqs (List.finRange r) T :=
   (mem_seqs _).mpr ⟨len,fun a _ => List.mem_finRange a⟩
 
-theorem mem_pairs {A B : Type} {xs : List A} {ys : List B} {w : A × B} : w ∈ product xs ys ↔ w.1 ∈ xs ∧ w.2 ∈ ys := by
-  obtain ⟨a,b⟩ := w; simp [product]
-
 theorem count_le_one {A : Type} (p : A → Bool) (l : List A) (nodup : l.Nodup)
     (same : ∀ a ∈ l, ∀ b ∈ l, p a = true → p b = true → a = b) : l.countP p ≤ 1 := by
   rw [List.countP_eq_length_filter]
@@ -36,6 +33,16 @@ theorem count_le_one {A : Type} (p : A → Bool) (l : List A) (nodup : l.Nodup)
     have mb := List.mem_filter.mp (h ▸ List.mem_cons_of_mem _ List.mem_cons_self : b ∈ l.filter p)
     have := h ▸ nodup.filter p
     simp [same a ma.1 b mb.1 ma.2 mb.2] at this
+
+/-- **Data fixed before a key is that key's encoding of a fixed block for at most one key.** For data D and a
+    block B that do not vary with the key, at most one of the keys has Encode(σ, B) = D: a prover that must
+    commit before the key is drawn (`credited_commitment_before_key`) stacks on a share one over the number of
+    keys. A COUNT over executions that differ in one key. Hypothesis: the codec separates the keys, which the
+    toy Sloth does (`Toy.sloth_separates`). -/
+theorem carries_at_most_once {Block Enc : Type} [DecidableEq Enc] (c : Codec Nat Block Enc) (keys : List Nat)
+    (nodup : keys.Nodup) (D : Enc) (B : Block)
+    (sep : ∀ σ ∈ keys, ∀ τ ∈ keys, c.encode σ B = c.encode τ B → σ = τ) : keys.countP (fun σ => c.encode σ B = D) ≤ 1 :=
+  count_le_one _ keys nodup fun σ mσ τ mτ a b => sep σ mσ τ mτ ((of_decide_eq_true a).trans (of_decide_eq_true b).symm)
 
 /-- Core's `hits.split`, of a Bool test. -/
 theorem count_or {A : Type} (p p' : A → Bool) (l : List A) :
@@ -66,14 +73,6 @@ theorem count_any {A I : Type} (bad : I → A → Bool) (runs : List A) {c D : N
     have := each i
     simp only [List.any_cons,List.length_cons,Nat.succ_mul,Nat.add_mul] at *; omega
 
-theorem share_flatMap {A C : Type} (f : A → List C) (p : C → Bool) {c D : Nat} : ∀ xs : List A,
-    (∀ a ∈ xs, (f a).countP p * D ≤ c) → (xs.flatMap f).countP p * D ≤ xs.length * c
-  | [], _ => by simp
-  | a :: xs, each => by
-    have := each a List.mem_cons_self
-    have := share_flatMap f p xs fun a m => each a (List.mem_cons_of_mem _ m)
-    simp only [List.flatMap_cons,List.countP_append,List.length_cons,Nat.succ_mul,Nat.add_mul]; omega
-
 theorem share_rows {A B C : Type} (f : A → B → C) (p : C → Bool) (ys : List B) {c D : Nat} (xs : List A)
     (each : ∀ a ∈ xs, ys.countP (fun b => p (f a b)) * D ≤ c) : (xs.flatMap fun a => ys.map (f a)).countP p * D ≤ xs.length * c :=
   share_flatMap _ p xs fun a m => by rw [List.countP_map]; exact each a m
@@ -91,12 +90,6 @@ theorem share_or {G G1 G2 D D' a a' W : Nat} (total : G ≤ G1 + G2) (one : G1 *
     _ = G2 * D' * D + G1 * D * D' := by rw [Nat.add_mul,Nat.add_comm]; congr 1 <;> ac_rfl
     _ ≤ a' * W * D + a * W * D' := Nat.add_le_add (Nat.mul_le_mul_right _ two) (Nat.mul_le_mul_right _ one)
     _ = _ := by rw [Nat.add_mul]; congr 1 <;> ac_rfl
-
-/-- The members of a sequence, counted once each, are at most its length. -/
-theorem count_mem_le {A : Type} [DecidableEq A] (l : List A) (nodup : l.Nodup) (C : List A) :
-    l.countP (fun a => decide (a ∈ C)) ≤ C.length := by
-  rw [List.countP_eq_length_filter]
-  exact List.Nodup.length_le_of_subset (nodup.filter _) fun a h => by simpa using (List.mem_filter.mp h).2
 
 /-- **One coordinate.** An event that, the other coordinates fixed, holds for at most t values of
     coordinate i holds for at most a share t/D of the sequences. -/
@@ -182,13 +175,21 @@ theorem count_agrees : ∀ (n q : Nat) (known : Fin n → Option (Fin q)),
       simp only [Option.isSome_some,↓reduceIte,Nat.pow_add,Nat.pow_one,one]
       rw [Nat.mul_one,← ih]; ac_rfl
 
+/-- The words a memory ω fixes off the live slots. -/
+def offLive (live : Fin n → Bool) (ω : Fin n → Fin q) : Fin n → Option (Fin q) :=
+  fun s => if live s then none else some (ω s)
+
+/-- The class of ω: the memories that hold ω's words off the live slots. -/
+def classOf (live : Fin n → Bool) (ω : Fin n → Fin q) : List (Fin n → Fin q) :=
+  (tables n q).filter (agrees (offLive live ω))
+
 /-- **The words off some slots fixed, the family is whole on those slots.** The sequences of n words
     that hold the words ω at the slots not credited are a family whole on the credited slots: the
     count given every word that is not credited. -/
 theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q) :
-    Whole credit ((tables n q).filter fun M => agrees (fun s => if credit s then none else some (ω s)) M) := by
+    Whole credit (classOf credit ω) := by
   intro known off
-  let fixed : Fin n → Option (Fin q) := fun s => if credit s then none else some (ω s)
+  let fixed := offLive credit ω
   let both : Fin n → Option (Fin q) := fun s => if credit s then known s else some (ω s)
   have sub : ((tables n q).filter (agrees fixed)).countP (agrees known) ≤ (tables n q).countP (agrees both) := by
     rw [List.countP_filter]
@@ -197,14 +198,14 @@ theorem whole_fixed (n q : Nat) (credit : Fin n → Bool) (ω : Fin n → Fin q)
     intro s ms
     have a := ok.1 s ms
     have b := ok.2 s ms
-    simp only [both,fixed] at b ⊢
+    simp only [both,fixed,offLive] at b ⊢
     cases hc : credit s
     · simpa [hc] using b
     · simpa [hc] using a
   have sum : defined both = defined known + defined fixed := by
     refine Eq.trans (List.countP_congr fun s _ => ?_) (count_or_disj _ _ _ fun s h => ?_)
-    · simp only [both,fixed]; cases hc : credit s <;> simp [off s,hc]
-    · simp only [fixed]; cases hc : credit s
+    · simp only [both,fixed,offLive]; cases hc : credit s <;> simp [off s,hc]
+    · simp only [fixed,offLive]; cases hc : credit s
       · rw [off s hc] at h; cases h
       · simp
   have qpos : 0 < q^(defined fixed) := by

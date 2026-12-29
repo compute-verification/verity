@@ -45,18 +45,20 @@ theorem satisfiable : ∃ (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (
   · revert c; decide
 
 /-- The run of a session of one window, where the prover replies at both its turns. -/
-theorem verdict_one (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (one : D.windows = 1) {r o : Message}
-    (h1 : σ [[[], word S.width (ω 0)]] = some r)
-    (h2 : σ [[[], word S.width (ω 0)], [[], word S.width (ω 0), r, word S.width (ω 1), word S.coinWidth (ω 2)]] = some o) :
-    verdict S D σ ω = some [accepts S D (decs (widthAt S) [word S.width (ω 0), r, word S.width (ω 1), word S.coinWidth (ω 2), o,
-      enc S.width [S.close (decs (widthAt S) [word S.width (ω 0), r, word S.width (ω 1), word S.coinWidth (ω 2), o])]])] := by
-  have len : ∀ w n, (word w n).length = w := by simp [word]
+theorem verdict_one (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (one : D.windows = 1) {m0 r m2 m3 o : Message}
+    (e0 : word S.width (ω 0) = m0) (e2 : word S.width (ω 1) = m2) (e3 : word S.coinWidth (ω 2) = m3)
+    (h1 : σ [[[], m0]] = some r) (h2 : σ [[[], m0], [[], m0, r, m2, m3]] = some o) :
+    verdict S D σ ω = some [accepts S D (decs (widthAt S) [m0, r, m2, m3, o,
+      enc S.width [S.close (decs (widthAt S) [m0, r, m2, m3, o])]])] := by
+  subst e0 e2 e3
+  have len : ∀ w n, (word w n).length = w := length_word
   have ks : kinds 1 = [.coin, .prover, .coin, .coin, .prover, .close] := by decide
   simp only [verdict, outcome, outcomeOf, graph, one, ks, moves, List.map_cons, List.map_nil, List.cons_append, List.nil_append, chain,
     Strategy.play, interactFlow, Verity.Dataflow.step, Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Kind.action, Action.test, Action.respond, widthAt, coinNo,
     PrivateInput.respond, coins, delivered, nextTurn, Vector.get, len, h1, h2]
+
 namespace Deployed
 
 /-- The toy primitives with the deployed sampler's sizes: 1,024 digits of 64 bits. -/
@@ -71,54 +73,33 @@ def ms : List (List Nat) :=
   let o := (honestReply scheme session Toy.holder [[7],r,[4660],[51966]]).getD []
   [[7],r,[4660],[51966],o,[scheme.close [[7],r,[4660],[51966],o]]]
 
-theorem c0 : dec 64 (word 64 7) = [7] := dec_word (by decide) (by decide)
-theorem c1 : dec 64 (word 64 4660) = [4660] := dec_word (by decide) (by decide)
+/-- Message i of that run. -/
+def m (i : Nat) : Message := enc (widthAt scheme i) (ms.getD i [])
+
 set_option exponentiation.threshold 70000 in
-theorem c2 : dec 65536 (word 65536 51966) = [51966] :=
-  dec_word (by decide) (Nat.lt_of_lt_of_le (by decide : 51966 < 2 ^ 16) (Nat.pow_le_pow_right (by decide) (by decide)))
-
-def r : Message := enc 64 (ms.getD 1 [])
-def o : Message := enc 64 (ms.getD 4 [])
-def c : Message := enc 64 (ms.getD 5 [])
-theorem dr : dec 64 r = ms.getD 1 [] := by decide +kernel
-theorem dO : dec 64 o = ms.getD 4 [] := by decide +kernel
-theorem dc : dec 64 c = ms.getD 5 [] := by decide +kernel
-
-theorem p1 : decs (widthAt scheme) [word 64 7] = [[7]] := congrArg (fun x => [x]) c0
-theorem p4 : decs (widthAt scheme) [word 64 7,r,word 64 4660,word 65536 51966] = [[7],ms.getD 1 [],[4660],[51966]] := by
-  have := c0; have := c1; have := c2; have := dr
-  simp only [decs,List.mapIdx_cons,List.mapIdx_nil,widthAt]
-  simp only [scheme,Toy.scheme]
-  simp_all
-theorem p5 : decs (widthAt scheme) [word 64 7,r,word 64 4660,word 65536 51966,o] = [[7],ms.getD 1 [],[4660],[51966],ms.getD 4 []] := by
-  have := c0; have := c1; have := c2; have := dr; have := dO
-  simp only [decs,List.mapIdx_cons,List.mapIdx_nil,widthAt]
-  simp only [scheme,Toy.scheme]
-  simp_all
-theorem p6 : decs (widthAt scheme) [word 64 7,r,word 64 4660,word 65536 51966,o,c] =
-    [[7],ms.getD 1 [],[4660],[51966],ms.getD 4 [],ms.getD 5 []] := by
-  have := c0; have := c1; have := c2; have := dr; have := dO; have := dc
-  simp only [decs,List.mapIdx_cons,List.mapIdx_nil,widthAt]
-  simp only [scheme,Toy.scheme]
-  simp_all
-
-theorem strategy_last (d : List (List Message)) (xs : List Message) (last : d.getLast? = some xs) {ws : List (List Nat)}
-    (read : decs (widthAt scheme) xs.tail = ws) (w : widthAt scheme xs.tail.length = 64) :
-    honest scheme session Toy.holder d = (honestReply scheme session Toy.holder ws).map (enc 64) := by
-  rw [honest,answering_last last,inWords,read,w]
+/-- Its first k messages are read back as their words. -/
+theorem read (k : Nat) (le : k ≤ 6) : decs (widthAt scheme) ((List.range k).map m) = ms.take k := by
+  have fits : ∀ i < 6, 0 < widthAt scheme i ∧ ∀ x ∈ ms.getD i [], x < 2 ^ widthAt scheme i := by decide +kernel
+  have six : ms.length = 6 := rfl
+  refine List.ext_getElem (by simp [decs,six,le]) fun i h h' => ?_
+  have lt : i < 6 := by simp [decs] at h; omega
+  simp only [decs,List.getElem_mapIdx,List.getElem_map,List.getElem_range,List.getElem_take,m]
+  rw [dec_enc (fits i lt).1 (fits i lt).2]
+  simp [six,lt]
 
 theorem run : verdict scheme session (honest scheme session Toy.holder) (coinsOf [7,4660,51966]) = some [true] := by
-  have h1 : honest scheme session Toy.holder [[[],word 64 7]] = some r :=
-    (strategy_last [[[],word 64 7]] [[],word 64 7] rfl p1 rfl).trans (by decide +kernel)
-  have h2 : honest scheme session Toy.holder [[[],word 64 7],[[],word 64 7,r,word 64 4660,word 65536 51966]] =
-      some o := (strategy_last [[[],word 64 7],[[],word 64 7,r,word 64 4660,word 65536 51966]]
-        [[],word 64 7,r,word 64 4660,word 65536 51966] rfl p4 rfl).trans (by decide +kernel)
-  have close : enc 64 [scheme.close (decs (widthAt scheme) [word 64 7,r,word 64 4660,word 65536 51966,o])] = c := by
-    rw [p5]; decide +kernel
-  have all : accepts scheme session (decs (widthAt scheme) [word 64 7,r,word 64 4660,word 65536 51966,o,
-      enc 64 [scheme.close (decs (widthAt scheme) [word 64 7,r,word 64 4660,word 65536 51966,o])]]) = true := by
-    rw [close,p6]; decide +kernel
-  exact (verdict_one scheme session _ (coinsOf [7,4660,51966]) rfl h1 h2).trans (congrArg (fun b => some [b]) all)
+  have reply : ∀ (d : List (List Message)) (k : Nat), d.getLast? = some ([] :: (List.range k).map m) → k ≤ 6 →
+      honest scheme session Toy.holder d = (honestReply scheme session Toy.holder (ms.take k)).map (enc (widthAt scheme k)) :=
+    fun d k last le => by
+      rw [honest,answering_last last,inWords,List.tail_cons,read k le,List.length_map,List.length_range]
+  have one : ∀ {w n i}, w = widthAt scheme i → [n] = ms.getD i [] → word w n = m i := fun ew en => by
+    rw [m,← ew,← en]; exact (List.append_nil _).symm
+  rw [verdict_one scheme session _ _ rfl (m0 := m 0) (r := m 1) (m2 := m 2) (m3 := m 3) (o := m 4) (one rfl rfl) (one rfl rfl) (one rfl rfl)
+      ((reply _ 1 rfl (by decide)).trans (by decide +kernel)) ((reply _ 4 rfl (by decide)).trans (by decide +kernel)),
+    show decs (widthAt scheme) [m 0,m 1,m 2,m 3,m 4] = ms.take 5 from read 5 (by decide),
+    show enc scheme.width [scheme.close (ms.take 5)] = m 5 by decide +kernel,
+    show decs (widthAt scheme) [m 0,m 1,m 2,m 3,m 4,m 5] = ms.take 6 from read 6 (by decide)]
+  decide +kernel
 
 end Deployed
 
@@ -135,9 +116,7 @@ private theorem point_of (N : Nat) (big : 2 ^ 16 ≤ N) : ∃ (S : Scheme) (D : 
   · revert c; decide
 
 set_option exponentiation.threshold 2000 in
-private theorem coins_many : 2 ^ 16 ≤ (2 ^ 64) ^ 1024 := by
-  refine Nat.le_trans ?_ (Nat.pow_le_pow_right (by decide) (by decide : 1 ≤ 1024))
-  decide
+private theorem coins_many : 2 ^ 16 ≤ (2 ^ 64) ^ 1024 := by grind
 
 /-- **The hypotheses of `point` hold together** with an accepted honest run, at one window. The honest
     prover sends eight receipts, all of them opened; how many it sends is the prover's choice, up to the cap. -/

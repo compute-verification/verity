@@ -134,7 +134,7 @@ theorem deployedVerdict_eq (P : Params) (select : Message → Option Declaration
         if c2.length = sampleBits then (τ [[c1], [c1, c2]]).bind fun openings =>
           some [Rounds.onStatement select (Boundary.bytes.accepts P) [d, c1, ticket, c2, openings]] else none
       else none := by
-  exact _root_.Constructions.PearlPlus.run_pouw saltBits sampleBits τ d c1 c2
-    (fun _ _ => none) (fun _ _ _ => none) (onStatement select (Boundary.bytes.accepts P))
+  exact (_root_.Constructions.PearlPlus.run_pouw saltBits sampleBits τ d c1 c2
+    (fun _ _ => none) (fun _ _ _ => none) (onStatement select (Boundary.bytes.accepts P))).1
 
 end Verity.Constructions.Pouw.Refines

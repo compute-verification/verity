@@ -1,4 +1,4 @@
-import constructions.ForcedReads.Sample
+import constructions.ForcedReads.Sound
 
 /-! A prover that answers from the messages so far, on Core's graph, and its run.
 
@@ -94,17 +94,11 @@ def wturns (W : Widths) (events : List Event) : List (Bool × Nat) :=
 
 theorem wturns_fst (W : Widths) (events : List Event) : (wturns W events).map Prod.fst = turns events := by
   simp only [wturns,turns,List.map_append,List.map_flatMap]
-  congr 1
-  induction events with
-  | nil => rfl
-  | cons e es ih => rw [List.flatMap_cons,List.flatMap_cons,ih]; cases e <;> rfl
+  rw [show (fun e : Event => (e.turns.zip (e.widths W)).map Prod.fst) = Event.turns from funext fun e => by cases e <;> rfl]; rfl
 
 theorem wturns_snd (W : Widths) (events : List Event) : (wturns W events).map Prod.snd = widths W events := by
   simp only [wturns,widths,List.map_append,List.map_flatMap]
-  congr 1
-  induction events with
-  | nil => rfl
-  | cons e es ih => rw [List.flatMap_cons,List.flatMap_cons,ih]; cases e <;> rfl
+  rw [show (fun e : Event => (e.turns.zip (e.widths W)).map Prod.snd) = Event.widths W from funext fun e => by cases e <;> rfl]; rfl
 
 /-- **The run of a prover that answers from the messages so far.** If L follows, the log's messages
     are L, as sent, and the wire carries each. ONE execution. -/

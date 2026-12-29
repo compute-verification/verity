@@ -52,11 +52,6 @@ theorem level_eval (at_ : Nat) (s : ByteArray × Nat) (siblings : Array ByteArra
     funext w
     cases w <;> simp [climbing,climbStep,h]
 
-/-- Both arms of the conditional are listed. An evaluation runs one. -/
-theorem level_names (at_ : Nat) : Flow.names (levelFlow v ms at_) = ["sibling","even","node","node","half"] := by
-  simp [Flow.names,levelFlow,nodeFlow,Flow.bind,Flow.choose,Dataflow.actions_action,Dataflow.actions_cond,Dataflow.actions_ret,Dataflow.actions_rewire,
-    Dataflow.actions_comp,Step.unary,Step.binary]
-
 theorem climb_steps (siblings : Nat → ByteArray) (n k : Nat) (s : ByteArray × Nat) :
     ∃ i, (List.range' k n).foldlM (fun s i => (Except.ok (climbStep ms (siblings i) s) : V _)) s =
       .ok (climb ms s.1 s.2 ((List.range' k n).map siblings),i) := by

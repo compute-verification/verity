@@ -134,14 +134,6 @@ def selected {D : CircuitDescription Op} (L : Sampled.PortLayout D) (stageOne st
   L.statement rowCommitment (fun j q => rowBits 1024 (entry stageOne (L.ones*j.val+q)))
     (fun q => rowBits 1024 (entry stageTwo q)) i k
 
-/-- Its commitments, in order, are the ones the shape selects from the
-    two messages: what the verifier writes into Flock's public file. -/
-theorem selected_commitments {D : CircuitDescription Op} (L : Sampled.PortLayout D) (ok : L.sized = true)
-    (stageOne stageTwo : ByteArray) (i : Fin L.blocks) (k : Fin L.children) :
-    (selected L stageOne stageTwo i k).ports.map (·.2) =
-      (L.select (entry stageOne) (entry stageTwo) i k).map (rowBits 1024) :=
-  L.commitments ok (rowBits 1024) (entry stageOne) (entry stageTwo) i k
-
 /-! ## The protocol -/
 
 /-- A Flock public file: its header line and one 128-byte commitment per
@@ -238,18 +230,6 @@ def settingWith (o : Ops) (stageOne stageTwo : ByteArray) (i : Fin r.shape.block
 def setting (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) : V Setting :=
   inlined% r.settingWith Plain.ops stageOne stageTwo i k Argument.setting
 
-theorem setting_with (stageOne stageTwo : ByteArray) (i : Fin r.shape.blocks) (k : Fin r.shape.children) :
-    r.setting stageOne stageTwo i k = r.settingWith Plain.ops stageOne stageTwo i k := rfl
-
-/-- The coins of one run: the first challenge, the second, then Flock's. -/
-abbrev Coins := Bits (8*SPOT.challengeBytes r.blocks 1) × Bool × _root_.Verity.Flock.Argument.Coins r.schedule
-
-/-- The verifier's answers in a run with these coins. -/
-def provide (c : r.Coins) {p : Rounds.Party} {α : Type} : Ask p α → Option α
-  | .coins 1 => some (List.ofFn c.1)
-  | .coins 3 => some [c.2.1]
-  | request => c.2.2.provide 4 request
-
 /-- Positions 0 to 3 of the parent, then Flock's messages in order. -/
 def decisionWith (o : Ops) (messages : List Rounds.Message)
     (setting : ByteArray → ByteArray → Fin r.shape.blocks → Fin r.shape.children → V Setting :=
@@ -264,9 +244,6 @@ def decisionWith (o : Ops) (messages : List Rounds.Message)
 
 def decision (messages : List Rounds.Message) : V Unit :=
   inlined% r.decisionWith Plain.ops messages r.setting Argument.decision
-
-theorem decision_with (messages : List Rounds.Message) :
-    r.decision messages = r.decisionWith Plain.ops messages := rfl
 
 /-- Flock's turns at position 4 onward, then the verdict over the parent's
     four messages and every one of those turns. The prover's replies read
@@ -295,8 +272,6 @@ def graphWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => 
     (wired (wired (wired (wired w)))) r.schedule.turns
 
 def graph : Rounds.Graph Ask 0 := inlined% r.graphWith Plain.ops r.decision
-
-theorem graph_with : r.graph = r.graphWith Plain.ops := rfl
 
 section Laws
 

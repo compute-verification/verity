@@ -35,8 +35,12 @@ prover models values, with no bound on the cost of replay.
   for a pass's device, hardware bound `Causal` (`credited_data_before_keys`).
 - Over the passes, for the prover that devices induce, hardware bound `hard`: the data of every write before
   that write's key (`run_data_before_key`).
-Without either rule a stacker is accepted (`without_keys_expire`, `without_new_data_waits`,
-`Toy.stackedPasses`). Still the prover's choice: every word it sends, and what it computes.
+
+The examples `without_keys_expire`, `without_new_data_waits` and `Toy.stackedPasses`
+show why both resealing rules matter. For a codec that separates keys, a word fixed
+before the write challenge can encode a given block under at most one key
+(`carries_at_most_once`, `Toy.sloth_separates`). If the codec uses the challenge
+only at the last step, one intermediate word can serve every key (`late_shares_work`).
 
 ## (ii) What acceptance establishes
 
@@ -68,10 +72,14 @@ particular wires remains open. The count below uses idealized primitives and a d
     collision of the commitment opened (`findPassBreak` at a pass, `findOpeningBreak` at two openings of a read,
     `same_data_or_collision`), as a `Common.Collision`. Nothing bounds κ yet for a concrete commitment.
     `headline_unbroken` is the count on the other executions, with no κ.
+- `headline_charged` also covers devices that query H at an earlier pass's challenge.
+  The model charges each such query as a load. `charged_answers` identifies the reply.
+- `writers_agree` relates decoded data to the data written, assuming the same writer
+  in each pass and no rekey before a block is written.
 - COMPLETENESS (`complete`). The honest prover passes for every sequence of challenges
   when the values fit their declared widths (`Sizes`) and the plan names written blocks (`Names`).
   The two inverse laws are part of `Codec`.
-- SATISFIABLE (`rules_hold`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
+- SATISFIABLE (`satisfiable`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
   its error exceeds one, so no security is read from it. ONE execution by kernel evaluation: the honest
   device's run is accepted and not short (`honest_run`); one that loads nothing is refused (`short_refused`).
 - Not established: a bound for a concrete codec or H (`Region`, `Search` in `Open.lean`).
@@ -84,7 +92,11 @@ steps and at most 2^19 pairs in `opens` a pass, e = 767, s = 170: a share at mos
 executions, and κ more. `point_bits`, ONE execution off that share: the bits a pass does not load are at most
 `space` + 3.05% of memory, at an encode of 4.5 s, a pass of 67 ms and a re-key period of 18 s (11% at
 32 s, `codec_32_seconds_bits`); `figure_3_05`, `figure_11` say it in a reader's units, each a value of
-`point`. Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at 32 s (`not_3_05_at_32_seconds`).
+`point`. The re-key period P is at least E/g, E an encode of all memory at full compute and g the share of compute that
+re-keys (`keys_expire_needs_period`). At g = 1/4, a pass of 67 ms and a quarter of memory rewritten every L, the memory
+encoded again or not yet credited is under 1.35% (E = 10 s, L = 25 minutes), 3.05% (4.5 s, 5 minutes) and 16.5% (0.8 s,
+10 s), each E the best on a grid to 30 s (`Numbers.best_encode_time`); at the existing codecs under 11.5% (32 s) and
+25.5% (121 s) at 5 minutes, 2.35% and 8.15% at 25 (`Numbers.points_bounds`). Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at 32 s (`not_3_05_at_32_seconds`).
 Verity's memory accounting would take it as its bandwidth probe, the premise `hard` of Core's
 `Verity.PoUB.traffic`: A ↛[eval, E, c, k] Z, no circuit of c gates reading A and k bits of any function
 of the execution computes Z on every execution of E. The first missing hypothesis: for the concrete

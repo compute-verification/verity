@@ -37,9 +37,6 @@ def maskedRow (tPad : Nat) (extra lanePad : Nat → Nat → F128) (lv : Level) (
     sumF (2 ^ lv.cols) (fun c => v c * xh[c]!) +
       padF ws lv.cols ((Array.range (lanes + EXTRA_LANES)).map fun l => (Array.range tPad).map (lanePad l))[l]!
 
-theorem rowsOf_masked (tPad : Nat) (extra lanePad : Nat → Nat → F128) (lv : Level) (g : Array F128) :
-    rowsOf lv (maskedRow tPad extra lanePad lv) g = encodeRowsZk lv tPad g extra lanePad := rfl
-
 def Masking.cover : Cover where
   opens := label LABEL_OPEN
   value := fun y => y + mk.h[mk.lay.lgOod 0]!

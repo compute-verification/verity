@@ -29,15 +29,6 @@ def Fits (widths : Nat → Nat) : Nat → List Turn → List Rounds.Message → 
   | i, .coins bits :: ts, m :: ms => m.length = bits ∧ Fits widths (i + 1) ts ms
   | _, _, _ => False
 
-theorem Fits.length {widths : Nat → Nat} : ∀ {i : Nat} {turns : List Turn} {ms : List Rounds.Message},
-    Fits widths i turns ms → ms.length = turns.length
-  | _, [], [], _ => rfl
-  | _, [], _ :: _, h => nomatch h
-  | _, .reply :: _, [], h => nomatch h
-  | _, .coins _ :: _, [], h => nomatch h
-  | _, .reply :: _, _ :: _, h => congrArg (· + 1) h.2.length
-  | _, .coins _ :: _, _ :: _, h => congrArg (· + 1) h.2.length
-
 theorem entries_length {widths : Nat → Nat} : ∀ {i : Nat} {turns : List Turn} {ms : List Rounds.Message},
     Fits widths i turns ms → (entries i turns ms).length = turns.length
   | _, [], [], _ => rfl
