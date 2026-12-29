@@ -38,20 +38,23 @@ theorem couple_eq_of_size {α : Type} {n : ℕ} {a b : Except String α × Array
     simp only [Array.size_append] at this
     omega
 
+/-- What holds of `t` as table `0` holds of every table of the session. -/
+theorem one_table (P : ℕ → _root_.Flock.Stmt → Prop) (h : P 0 t) (j : ℕ)
+    (hj : j < (#[t] : Array _root_.Flock.Stmt).size) : P j (#[t] : Array _root_.Flock.Stmt)[j] := by
+  obtain rfl : j = 0 := by simpa using hj
+  exact h
+
 /-- What a fitted masked setting gives the sessions: one table of `25 ≤ m ≤ 35`, `6 ≤ k_log` and at most 1,024 regions,
 two link points of at most 64 coordinates, and the honest session's send count. -/
 theorem ctx_facts (hc : CtxZ s t) :
     s.spec.tables.size = 1 ∧ s.spec.points = 2 ∧ s.spec.mPts ≤ 64 ∧ 25 ≤ t.m ∧ t.m ≤ 35 ∧
       t.regions.size ≤ 1024 ∧ 6 ≤ t.c.kLog ∧ SendsFitZk s t := by
-  obtain ⟨p, sample, h, hT, hcnt, ht⟩ := hc
-  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨sch, tPad, -, h1, h2, -⟩ := plan_of_setting hset ht
-  have hc : CtxZ s t := ⟨p, sample, h, hT, hcnt, ht⟩
+  obtain ⟨sch, tPad, -, h1, h2, -⟩ := hc.plan
   have S := FlockSoundness.Discharge.Hidden.setupHidden_spec' hc.hidden
   have hspec := hc.spec_eq
   obtain ⟨-, -, hm⟩ := (_root_.Flock.checkInRange_ok _ _ _).1 S.inRange
   refine ⟨by rw [hspec]; rfl, by rw [hspec]; rfl, ?_, h1, h2, FlockVBridge.Family.spec_regions_le S, hc.wf.1.hk6,
-    sendsFitZk_of_fitted h hT hcnt ht⟩
+    hc.sendsFit⟩
   rw [hspec]
   show t.mPts ≤ 64
   rw [S.mPts]
@@ -72,10 +75,7 @@ theorem honest_couple (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims
   rw [honRun_go]
   exact FlockComplete.PrefixAgree.sessionPZk_agree (liveAnswers s c.2) (liveCoin s c.2) (fun _ _ _ _ => rfl)
     _root_.Flock.Sha512.hash s.spec #[t] _ _ _ hn (by simpa using htab) hp hmp
-    (fun j hj => by obtain rfl : j = 0 := by simpa using hj
-                    exact ⟨h1, h2⟩)
-    (fun j hj => by obtain rfl : j = 0 := by simpa using hj
-                    exact hreg)
+    (one_table (fun _ t => 25 ≤ t.m ∧ t.m ≤ 35) ⟨h1, h2⟩) (one_table (fun _ t => t.regions.size ≤ 1024) hreg)
 
 section CutWalk
 
@@ -131,25 +131,11 @@ theorem honest_zero (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.F
   | error e => rfl
   | ok schs =>
     dsimp only
-    have htabs : (FlockDeploy.tabsOf #[t]).size = 1 := FlockComplete.ZkTables.tabsOf_size #[t]
-    obtain ⟨hssz, hsf⟩ : schs.size = (FlockDeploy.tabsOf #[t]).size ∧
-        ∀ i (h₁ : i < (FlockDeploy.tabsOf #[t]).size) (h₂ : i < schs.size),
-          _root_.Flock.Zk.schedule (FlockDeploy.tabsOf #[t])[i].wideLeaf (FlockDeploy.tabsOf #[t])[i].m =
-            .ok schs[i] := by
-      have hA : (FlockComplete.schedsPZk (FlockDeploy.tabsOf #[t]) : FlockComplete.PS _).go #[] = (.ok schs, #[]) := by
-        rw [FlockComplete.schedsPZk_quiet, hs]
-      exact FlockComplete.JsonRT.Ret.go (FlockComplete.JsonRT.Ret.mapM_array _
-        (fun st' v => _root_.Flock.Zk.schedule st'.wideLeaf st'.m = .ok v) _ fun a _ =>
-          FlockComplete.JsonRT.Ret.monadLift (_root_.Flock.Zk.schedule a.wideLeaf a.m)) hA
-    have hschs : ∀ i (hi : i < (#[t] : Array _root_.Flock.Stmt).size),
-        _root_.Flock.Zk.schedule (#[t] : Array _root_.Flock.Stmt)[i].wideLeaf (#[t] : Array _root_.Flock.Stmt)[i].m =
-          .ok schs[i]! := fun i hi => by
-      have := hsf i (by simp at hi ⊢; omega) (by simp at hi; omega)
-      rw [← getElem!_pos schs i (by simp at hi; omega)] at this
-      simp only [FlockDeploy.tabsOf, Array.getElem_map] at this
-      exact this
+    obtain ⟨v, hv, rfl⟩ := FlockComplete.schedsPZk_one (st := t) (by
+      rw [← hs]
+      simp [FlockDeploy.tabsOf])
     rw [FlockComplete.go_bind, FlockComplete.go_bind, FlockComplete.commitsPZk_quiet]
-    cases hc' : (FlockComplete.commitsPZk (Hashes.ofSha512 _root_.Flock.Sha512.hash) (FlockDeploy.tabsOf #[t]) schs
+    cases hc' : (FlockComplete.commitsPZk (Hashes.ofSha512 _root_.Flock.Sha512.hash) (FlockDeploy.tabsOf #[t]) #[v]
         (FlockComplete.tablesP (FlockDeploy.tabsOf #[t]) (FlockComplete.tracesOf #[t] (maskWZ t w cell))) (maskTape cell) :
         _root_.Flock.V _) with
     | error e => rfl
@@ -158,12 +144,10 @@ theorem honest_zero (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.F
       rw [FlockComplete.go_bind, FlockComplete.go_bind, FlockComplete.JsonRT.link_go, FlockComplete.PrefixAgree.cut_link_go]
       simp only [Array.size_empty, Nat.le_refl, ↓reduceIte]
       obtain ⟨bs, hbs⟩ := (FlockComplete.PrefixAgree.afterLinkPZk_agree (n := 1) (liveAnswers s c.2) (liveCoin s c.2)
-        (fun _ _ _ _ => rfl) _root_.Flock.Sha512.hash s.spec #[t] (FlockComplete.MaskRank.masksOf #[t]) schs
+        (fun _ _ _ _ => rfl) _root_.Flock.Sha512.hash s.spec #[t] (FlockComplete.MaskRank.masksOf #[t]) #[v]
         (FlockComplete.tracesOf #[t] (maskWZ t w cell)) (maskTape cell) _ cms _ (by simpa using htab) hp
-        (fun j hj => by obtain rfl : j = 0 := by simpa using hj
-                        exact ⟨h1, h2⟩)
-        (fun j hj => by obtain rfl : j = 0 := by simpa using hj
-                        exact hreg) hschs).1 _
+        (one_table (fun _ t => 25 ≤ t.m ∧ t.m ≤ 35) ⟨h1, h2⟩) (one_table (fun _ t => t.regions.size ≤ 1024) hreg)
+        (one_table (fun j t => _root_.Flock.Zk.schedule t.wideLeaf t.m = .ok (#[v] : Array _)[j]!) hv)).1 _
       rw [hbs]
       simp
 
@@ -182,11 +166,10 @@ theorem honRun_eq_runZ (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claim
 rounds, of the honest one at every `n`. -/
 theorem prefixZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) (n : ℕ) :
-    (n ≤ (answerCounts s).length → (cutRun s t z c w cell).2[n]? = (cutZ s t z c w cell n).2[n]?) ∧
+    (n ≤ (answerCounts s).length → (cutZ s t z c w cell (answerCounts s).length).2[n]? = (cutZ s t z c w cell n).2[n]?) ∧
       (honRun s t c w cell).2[n]? = (runZ s t c w cell n).2[n]? := by
   refine ⟨fun hnN => ?_, ?_⟩
-  · rw [cutRun_eq]
-    have hA := sessionCut_cut_agree (liveCoin s c.2) hnN s.spec (FlockDeploy.tabsOf #[t])
+  · have hA := sessionCut_cut_agree (liveCoin s c.2) hnN s.spec (FlockDeploy.tabsOf #[t])
       (FlockComplete.MaskRank.masksOf #[t]) (srcZk s t z c w cell)
     exact couple_getElem? (hA.2 #[] (by simp)) le_rfl
   · rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -195,9 +178,7 @@ theorem prefixZ (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Rounds.Message × Li
 
 /-- A repetition's deployed rounds are the plan's. -/
 theorem repRounds_ctx (hc : CtxZ s t) : FlockDeploy.repRounds true s.spec t = s.schedule.plan.length := by
-  obtain ⟨p, sample, h, -, -, ht⟩ := hc
-  obtain ⟨b, hset, -⟩ := settingWith_of_fitted Verity.Flock.Masked.ops h
-  obtain ⟨sch, tPad, hz, -, -, hplan⟩ := plan_of_setting hset ht
+  obtain ⟨sch, tPad, hz, -, -, hplan⟩ := hc.plan
   exact repRounds_eq hz hplan
 
 /-- Repetition `q`'s first answer is the deployed repetition `q`'s first coin. -/
@@ -220,102 +201,72 @@ theorem masksOf_one : (FlockComplete.MaskRank.masksOf #[t])[0]! = Composed.maskW
 Core's coins before round `i` show a throw, having sent at most `i` bodies. -/
 theorem stop_of_checks (hc : CtxZ s t) (ω : Live s) {R : Except String (String × Array ByteArray)}
     {L : Array Hash.Msg}
-    (hrank : ∀ q < 2, FlockComplete.MaskRank.maskRankOk
-      ((if q % 2 = 1 then FlockComplete.ZkTables.ptsAt (liveAnswers s ω) s.spec #[t] (q / 2) (q - 1) else #[]) ++
-        FlockComplete.ZkTables.ptsAt (liveAnswers s ω) s.spec #[t] (q / 2) q)
-        (FlockComplete.MaskRank.masksOf #[t])[q / 2]! = false →
-      (∃ e, R = .error e) ∧ L.size ≤ FlockComplete.repStartZk s.spec #[t] q +
-        ((#[t] : Array _root_.Flock.Stmt)[q / 2]!.m + (#[t] : Array _root_.Flock.Stmt)[q / 2]!.c.kLog - 6))
-    (hrho : ∀ q < 2, ∀ {v : _root_.Flock.Schedule × ℕ},
+    (stops : ∀ q < 2, ∀ {v : _root_.Flock.Schedule × ℕ},
       _root_.Flock.Zk.schedule (#[t] : Array _root_.Flock.Stmt)[q / 2]!.wideLeaf
         (#[t] : Array _root_.Flock.Stmt)[q / 2]!.m = .ok v →
-      _root_.Flock.Zk.rhoIndependent
+      (FlockComplete.MaskRank.maskRankOk
+        ((if q % 2 = 1 then FlockComplete.ZkTables.ptsAt (liveAnswers s ω) s.spec #[t] (q / 2) (q - 1) else #[]) ++
+          FlockComplete.ZkTables.ptsAt (liveAnswers s ω) s.spec #[t] (q / 2) q)
+          (FlockComplete.MaskRank.masksOf #[t])[q / 2]! = false →
+        (∃ e, R = .error e) ∧ L.size ≤ FlockComplete.repStartZk s.spec #[t] q +
+          ((#[t] : Array _root_.Flock.Stmt)[q / 2]!.m + (#[t] : Array _root_.Flock.Stmt)[q / 2]!.c.kLog - 6)) ∧
+      (_root_.Flock.Zk.rhoIndependent
         (FlockComplete.coinKOf (liveAnswers s ω (FlockComplete.repStartZk s.spec #[t] q +
           FlockComplete.piopRoundsZk s.spec (#[t] : Array _root_.Flock.Stmt)[q / 2]! + (v.1.k0 + 2))),
         FlockComplete.coinKOf (liveAnswers s ω (FlockComplete.repStartZk s.spec #[t] q +
           FlockComplete.piopRoundsZk s.spec (#[t] : Array _root_.Flock.Stmt)[q / 2]! + (v.1.k0 + 2) + 1))) = false →
-      (∃ e, R = .error e) ∧ L.size ≤ FlockComplete.repStartZk s.spec #[t] q +
-        (FlockComplete.piopRoundsZk s.spec (#[t] : Array _root_.Flock.Stmt)[q / 2]! + (v.1.k0 + 4)))
-    (hbeta : ∀ q < 2, ∀ {v : _root_.Flock.Schedule × ℕ},
-      _root_.Flock.Zk.schedule (#[t] : Array _root_.Flock.Stmt)[q / 2]!.wideLeaf
-        (#[t] : Array _root_.Flock.Stmt)[q / 2]!.m = .ok v →
-      (FlockComplete.coinOf (liveAnswers s ω (FlockComplete.repStartZk s.spec #[t] q +
+        (∃ e, R = .error e) ∧ L.size ≤ FlockComplete.repStartZk s.spec #[t] q +
+          (FlockComplete.piopRoundsZk s.spec (#[t] : Array _root_.Flock.Stmt)[q / 2]! + (v.1.k0 + 4))) ∧
+      ((FlockComplete.coinOf (liveAnswers s ω (FlockComplete.repStartZk s.spec #[t] q +
         FlockComplete.piopRoundsZk s.spec (#[t] : Array _root_.Flock.Stmt)[q / 2]! +
           (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 2)) 0).isZero = true →
-      (∃ e, R = .error e) ∧ L.size ≤ FlockComplete.repStartZk s.spec #[t] q +
-        (FlockComplete.piopRoundsZk s.spec (#[t] : Array _root_.Flock.Stmt)[q / 2]! +
-          (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3))
+        (∃ e, R = .error e) ∧ L.size ≤ FlockComplete.repStartZk s.spec #[t] q +
+          (FlockComplete.piopRoundsZk s.spec (#[t] : Array _root_.Flock.Stmt)[q / 2]! +
+            (v.1.k0 + 7 + 11 * (v.1.levels.size - 1)) + 3)))
     {i : ℕ} (hT : ThrownZ s t ω i) : (∃ e, R = .error e) ∧ L.size ≤ i := by
-  have h0 : (#[t] : Array _root_.Flock.Stmt)[0]! = t := rfl
-  obtain ⟨q, hq, hA | ⟨a, ha, hi, hbad⟩ | ⟨b, hb, hi, hbad⟩⟩ := hT
-  · obtain ⟨-, hi, hbad⟩ := hA
-    have hst := repStart_eq hc hq
-    obtain ⟨he, hL⟩ := hrank q hq (by
-        interval_cases q
-        · simp only [Nat.reduceMod, Nat.reduceDiv, zero_ne_one, ↓reduceIte] at hbad ⊢
-          rw [ptsAt_eq hc ω (by decide), masksOf_one]
-          exact hbad
-        · simp only [Nat.reduceMod, Nat.reduceDiv, Nat.reduceSub, ↓reduceIte] at hbad ⊢
-          rw [ptsAt_eq hc ω (by decide), ptsAt_eq hc ω (by decide), masksOf_one]
-          exact hbad)
-    refine ⟨he, le_trans hL ?_⟩
-    interval_cases q <;> simp [rankSlotZ, hst] at hi ⊢ <;> omega
-  · unfold rhoOff at ha
-    rcases hz : _root_.Flock.Zk.schedule t.wideLeaf t.m with _ | v
-    · rw [hz] at ha; cases ha
-    · rw [hz] at ha
-      obtain ⟨sch, tp⟩ := v
-      obtain rfl := Option.some.inj ha
-      have hst := repStart_eq hc hq
-      obtain ⟨he, hL⟩ := hrho q hq (v := (sch, tp))
-        (by interval_cases q <;> simpa [h0] using hz)
-        (by interval_cases q <;> simpa [hst, h0, coreK, liveCoin, FlockComplete.coinKOf, Nat.add_assoc] using hbad)
-      refine ⟨he, le_trans hL ?_⟩
-      interval_cases q <;> simp [hst] at hi ⊢ <;> omega
-  · unfold betaOff at hb
-    rcases hz : _root_.Flock.Zk.schedule t.wideLeaf t.m with _ | v
-    · rw [hz] at hb; cases hb
-    · rw [hz] at hb
-      obtain ⟨sch, tp⟩ := v
-      obtain rfl := Option.some.inj hb
-      have hst := repStart_eq hc hq
-      obtain ⟨he, hL⟩ := hbeta q hq (v := (sch, tp))
-        (by interval_cases q <;> simpa [h0] using hz)
-        (by interval_cases q <;> simpa [hst, h0, liveCoin, Nat.add_assoc] using hbad)
-      refine ⟨he, le_trans hL ?_⟩
-      interval_cases q <;> simp [hst] at hi ⊢ <;> omega
+  obtain ⟨sch, tPad, hz, -⟩ := hc.plan
+  obtain ⟨q, hq, hbad⟩ := hT
+  have hst := repStart_eq hc hq
+  have hz' : _root_.Flock.Zk.schedule (#[t] : Array _root_.Flock.Stmt)[q / 2]!.wideLeaf
+      (#[t] : Array _root_.Flock.Stmt)[q / 2]!.m = .ok (sch, tPad) := by interval_cases q <;> exact hz
+  have h0 : (#[t] : Array _root_.Flock.Stmt)[q / 2]! = t := by interval_cases q <;> rfl
+  obtain ⟨hrank, hrho, hbeta⟩ := stops q hq hz'
+  rw [h0, hst] at hrank hrho hbeta
+  rw [rhoOff, betaOff, ligOff_eq hz, ligOff_eq hz] at hbad
+  rcases hbad with ⟨-, hi, hbad⟩ | ⟨hi, hbad⟩ | ⟨hi, hbad⟩
+  · obtain ⟨he, hL⟩ := hrank (by
+      interval_cases q
+      · simp only [Nat.reduceMod, Nat.reduceDiv, zero_ne_one, ↓reduceIte] at hbad ⊢
+        rwa [ptsAt_eq hc ω (by decide), masksOf_one]
+      · simp only [Nat.reduceMod, Nat.reduceDiv, Nat.reduceSub, ↓reduceIte] at hbad ⊢
+        rwa [ptsAt_eq hc ω (by decide), ptsAt_eq hc ω (by decide), masksOf_one])
+    exact ⟨he, le_trans hL hi⟩
+  · obtain ⟨he, hL⟩ := hrho (by simpa [coreK, liveCoin, FlockComplete.coinKOf, Nat.add_assoc] using hbad)
+    dsimp only at hL
+    exact ⟨he, by omega⟩
+  · obtain ⟨he, hL⟩ := hbeta (by simpa [liveCoin, Nat.add_assoc] using hbad)
+    dsimp only at hL
+    exact ⟨he, by omega⟩
 
 /-- The honest session throws where Core's coins before round `i` show a throw, having sent no body `i`. -/
 theorem hon_stop (hc : CtxZ s t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {i : ℕ} (hT : ThrownZ s t c.2 i) :
     (honRun s t c w cell).2[i]? = none ∧ (honRun s t c w cell).1.toOption = none := by
   obtain ⟨htab, -, -, h1, -, -, hk6, -⟩ := ctx_facts hc
-  have hsts : ∀ j (hj : j < (#[t] : Array _root_.Flock.Stmt).size),
-      14 ≤ (#[t] : Array _root_.Flock.Stmt)[j].m ∧ 6 ≤ (#[t] : Array _root_.Flock.Stmt)[j].c.kLog := fun j hj => by
-    obtain rfl : j = 0 := by simpa using hj
-    exact ⟨by simp; omega, by simpa using hk6⟩
+  have hsts := one_table (fun _ t => 14 ≤ t.m ∧ 6 ≤ t.c.kLog) ⟨le_trans (by decide) h1, hk6⟩
   have hspec : s.spec.tables.size = (#[t] : Array _root_.Flock.Stmt).size := by simpa using htab
   rw [honRun_go]
   rcases e : (FlockComplete.sessionPZk (FlockComplete.asksS (liveAnswers s c.2)) Claims.ZKMal.Masked.hsE s.spec
     (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t]) (FlockComplete.tracesOf #[t] (maskWZ t w cell))
     (maskTape cell)).go #[] with ⟨R, L⟩
   obtain ⟨⟨er, rfl⟩, hL⟩ := stop_of_checks hc c.2
-    (fun q hq hbad => FlockComplete.ZkTables.sessionPZk_rank_stop (liveAnswers s c.2) _root_.Flock.Sha512.hash s.spec
-      #[t] _ _ _ hspec hsts (q := q) (by simpa using hq) hbad e)
-    (fun q hq _ hz hbad => FlockComplete.ZkTables.sessionPZk_rho_stop (liveAnswers s c.2) _root_.Flock.Sha512.hash
-      s.spec #[t] _ _ _ hspec hsts (q := q) (by simpa using hq) hz hbad e)
-    (fun q hq _ hz hbad => FlockComplete.ZkTables.sessionPZk_beta_stop (liveAnswers s c.2) _root_.Flock.Sha512.hash
-      s.spec #[t] _ _ _ hspec hsts (q := q) (by simpa using hq) hz hbad e) hT
+    (fun q hq _ hz => ⟨fun hbad => FlockComplete.ZkTables.sessionPZk_rank_stop (liveAnswers s c.2)
+        _root_.Flock.Sha512.hash s.spec #[t] _ _ _ hspec hsts (q := q) (by simpa using hq) hbad e,
+      fun hbad => FlockComplete.ZkTables.sessionPZk_rho_stop (liveAnswers s c.2) _root_.Flock.Sha512.hash s.spec
+        #[t] _ _ _ hspec hsts (q := q) (by simpa using hq) hz hbad e,
+      fun hbad => FlockComplete.ZkTables.sessionPZk_beta_stop (liveAnswers s c.2) _root_.Flock.Sha512.hash s.spec
+        #[t] _ _ _ hspec hsts (q := q) (by simpa using hq) hz hbad e⟩) hT
   exact ⟨Array.getElem?_eq_none (by omega), rfl⟩
-
-/-- The statement is well formed and its slots fold. -/
-theorem stmt_ctx (hc : CtxZ s t) : ∀ j (hj : j < (#[t] : Array _root_.Flock.Stmt).size),
-    FlockSoundness.Refine.StmtWF (#[t] : Array _root_.Flock.Stmt)[j] ∧
-      ∀ r ∈ (#[t] : Array _root_.Flock.Stmt)[j].c.ranges.toList,
-        FlockComplete.JsonRT.SlotOk (#[t] : Array _root_.Flock.Stmt)[j].c r := by
-  intro j hj
-  obtain rfl : j = 0 := by simpa using hj
-  exact ⟨hc.wf.1, slots_ctx hc⟩
 
 /-- Core's rounds leave room for both repetitions' sends. -/
 theorem repStart_room (hc : CtxZ s t) :
@@ -330,23 +281,19 @@ theorem repStart_room (hc : CtxZ s t) :
 /-- The reading's session throws where Core's coins before round `i` show a throw, having sent no body `i`. -/
 theorem cut_stop (hc : CtxZ s t) (z : ZkHidden.ZkTab t) (c : Rounds.Message × Live s) (w : Claims.Flock.Wit)
     (cell : Claims.ZKMal.Masked.ExeCell) {i : ℕ} (hT : ThrownZ s t c.2 i) :
-    (cutRun s t z c w cell).2[i]? = none ∧ (cutRun s t z c w cell).1.toOption = none := by
+    (cutZ s t z c w cell (answerCounts s).length).2[i]? = none ∧ (cutZ s t z c w cell (answerCounts s).length).1.toOption = none := by
   obtain ⟨htab, -, -, -, -, -, -, -⟩ := ctx_facts hc
   have hspec : s.spec.tables.size = (#[t] : Array _root_.Flock.Stmt).size := by simpa using htab
-  have hsts := stmt_ctx hc
+  have hsts := one_table (fun _ t => FlockSoundness.Refine.StmtWF t ∧ ∀ r ∈ t.c.ranges.toList, FlockComplete.JsonRT.SlotOk t.c r)
+    ⟨hc.wf.1, slots_ctx hc⟩
   have hroom := repStart_room hc
-  rw [cutRun_eq]
   unfold cutZ
   rcases e : (FlockComplete.sessionCut (FlockComplete.asksCut (liveCoin s c.2) (answerCounts s).length)
     Claims.ZKMal.Masked.hsE s.spec (FlockDeploy.tabsOf #[t]) (FlockComplete.MaskRank.masksOf #[t])
     (srcZk s t z c w cell)).go #[] with ⟨R, L⟩
   obtain ⟨⟨er, rfl⟩, hL⟩ := stop_of_checks hc c.2
-    (fun q hq hbad => FlockComplete.CutThrow.sessionCut_rank_stop (liveCoin s c.2) (answerCounts s).length
-      (resp := liveAnswers s c.2) (fun _ => rfl) s.spec #[t] _ hsts hroom (by simpa using hq) _ hspec e hbad)
-    (fun q hq _ hz hbad => FlockComplete.CutThrow.sessionCut_rho_stop (liveCoin s c.2) (answerCounts s).length
-      (resp := liveAnswers s c.2) (fun _ => rfl) s.spec #[t] _ hsts hroom (by simpa using hq) _ hspec e hz hbad)
-    (fun q hq _ hz hbad => FlockComplete.CutThrow.sessionCut_beta_stop (liveCoin s c.2) (answerCounts s).length
-      (resp := liveAnswers s c.2) (fun _ => rfl) s.spec #[t] _ hsts hroom (by simpa using hq) _ hspec e hz hbad) hT
+    (fun q hq _ hz => FlockComplete.CutThrow.sessionCut_check_stop (liveCoin s c.2) (answerCounts s).length
+      (resp := liveAnswers s c.2) (fun _ => rfl) s.spec #[t] _ hsts hroom (by simpa using hq) _ hspec e hz) hT
   exact ⟨Array.getElem?_eq_none (by omega), rfl⟩
 
 end FlockArgument.Masked
