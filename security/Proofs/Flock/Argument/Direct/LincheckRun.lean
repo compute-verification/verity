@@ -18,6 +18,7 @@ namespace FlockArgument.Direct
 
 open Flock Transcript
 open Verity.Local (steps)
+open FlockSoundness.Discharge.Exec (array_ext_getElem!)
 open Verity.Flock.Argument
 
 section Program
@@ -132,7 +133,7 @@ theorem lincheck_track (c : CircuitFold) (m : Nat) (trc : FlockComplete.Trace) (
 
 theorem pushes_self {α : Type} [Inhabited α] (a : Array α) {n : Nat} (hn : a.size = n) :
     pushes (fun i => a[i]!) n = a :=
-  array_ext! (by rw [pushes_size, hn]) fun i hi => by rw [pushes_get _ _ i (by rw [pushes_size] at hi; exact hi)]
+  array_ext_getElem! (by rw [pushes_size, hn]) fun i hi => by rw [pushes_get _ _ i (by rw [pushes_size] at hi; exact hi)]
 
 /-- The verifier's lincheck fold in the clear is `Refine.lStep`'s. -/
 theorem lincheck_claimAt (coordinates : Array F128) (P : _root_.Flock.Proof) (ρ : Nat → F128) (x : F128) :
@@ -207,7 +208,7 @@ theorem sumchecks_complete {A : Type} [Inhabited A] {h : Verifier.Held A} {send 
     unfold sentLincheck
     simp only [P₀, Lc.proof]
     rw [htb', htrk, lincheck_track]
-    refine congrArg (fun x => (⟨x, _⟩ : LincheckProof)) (array_ext! (by simp [hm', sentRounds, hk]) fun i hi => ?_)
+    refine congrArg (fun x => (⟨x, _⟩ : LincheckProof)) (array_ext_getElem! (by simp [hm', sentRounds, hk]) fun i hi => ?_)
     rw [sentRounds_get _ _ _ (by omega), pushes_get _ _ i (by omega), hmsg' i (by omega), htrk, lincheck_track]
     rfl
   have hts : pushes cs.τ (st.fold.kLog - 6) = res'.2.1 := pushes_self _ hc'
