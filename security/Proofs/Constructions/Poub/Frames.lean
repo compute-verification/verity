@@ -14,65 +14,6 @@ namespace Verity.Constructions.Poub.InGraph
 
 open _root_.Poub
 
-/-! ## Bits -/
-
-/-- A byte's eight bits, least significant first, as `bitsOf` writes them. -/
-def byteBits (x : UInt8) : List Bool := List.ofFn fun j : Fin 8 => x.toBitVec.getLsbD j
-
-theorem ofNat_bits_lt : ∀ n < 256, UInt8.ofNat
-    ((if n.toUInt8.toBitVec.getLsbD 0 then 2 ^ 0 else 0) + (if n.toUInt8.toBitVec.getLsbD 1 then 2 ^ 1 else 0) +
-     (if n.toUInt8.toBitVec.getLsbD 2 then 2 ^ 2 else 0) + (if n.toUInt8.toBitVec.getLsbD 3 then 2 ^ 3 else 0) +
-     (if n.toUInt8.toBitVec.getLsbD 4 then 2 ^ 4 else 0) + (if n.toUInt8.toBitVec.getLsbD 5 then 2 ^ 5 else 0) +
-     (if n.toUInt8.toBitVec.getLsbD 6 then 2 ^ 6 else 0) + (if n.toUInt8.toBitVec.getLsbD 7 then 2 ^ 7 else 0)) =
-      n.toUInt8 := by
-  decide +kernel
-
-theorem ofNat_bits (x : UInt8) : UInt8.ofNat
-    ((if x.toBitVec.getLsbD 0 then 2 ^ 0 else 0) + (if x.toBitVec.getLsbD 1 then 2 ^ 1 else 0) +
-     (if x.toBitVec.getLsbD 2 then 2 ^ 2 else 0) + (if x.toBitVec.getLsbD 3 then 2 ^ 3 else 0) +
-     (if x.toBitVec.getLsbD 4 then 2 ^ 4 else 0) + (if x.toBitVec.getLsbD 5 then 2 ^ 5 else 0) +
-     (if x.toBitVec.getLsbD 6 then 2 ^ 6 else 0) + (if x.toBitVec.getLsbD 7 then 2 ^ 7 else 0)) = x := by
-  have h := ofNat_bits_lt x.toNat x.toNat_lt
-  simpa using h
-
-theorem byteBits_eq (x : UInt8) : byteBits x = [x.toBitVec.getLsbD 0, x.toBitVec.getLsbD 1, x.toBitVec.getLsbD 2,
-    x.toBitVec.getLsbD 3, x.toBitVec.getLsbD 4, x.toBitVec.getLsbD 5, x.toBitVec.getLsbD 6, x.toBitVec.getLsbD 7] := rfl
-
-theorem go_ofFn : ∀ (n : Nat) (f : Fin n → UInt8) (acc : ByteArray),
-    bytes?.go (fun b i => if b then 2 ^ i else 0) (List.ofFn fun i => byteBits (f i)).flatten acc =
-      some ⟨acc.data ++ Array.ofFn f⟩
-  | 0, f, acc => by simp [bytes?.go]
-  | n + 1, f, acc => by
-    rw [List.ofFn_succ, List.flatten_cons, byteBits_eq (f 0)]
-    simp only [List.cons_append, List.nil_append]
-    rw [bytes?.go, ofNat_bits, go_ofFn n]
-    congr 2
-    rw [Array.ofFn_succ', ByteArray.data_push, ← Array.append_assoc]
-    rfl
-
-theorem bitsOf_eq (b : ByteArray) :
-    bitsOf b = (List.ofFn fun i : Fin b.size => byteBits b[i]).flatten := by
-  unfold bitsOf
-  rw [List.ofFn_mul']
-  congr 1
-  refine congrArg _ (funext fun i => ?_)
-  unfold byteBits Verity.bitsOfBytes
-  refine congrArg _ (funext fun j => ?_)
-  simp only [show (8 * i.val + j.val) / 8 = i.val by omega, show (8 * i.val + j.val) % 8 = j.val by omega]
-  rfl
-
-/-- **`bytes?` reads back what `bitsOf` writes.** -/
-theorem bytes?_bitsOf (b : ByteArray) : bytes? (bitsOf b) = some b := by
-  rw [bitsOf_eq]
-  unfold bytes?
-  rw [go_ofFn]
-  congr 1
-  refine ByteArray.ext ?_
-  simp only [ByteArray.emptyWithCapacity]
-  refine Array.ext (by simp; rfl) fun i h1 h2 => ?_
-  simp [Array.getElem_append]
-  rfl
-
 /-! ## Frames -/
 
 theorem be_size (n x : Nat) : (be n x).size = n := by simp [be, ← ByteArray.size_data]
