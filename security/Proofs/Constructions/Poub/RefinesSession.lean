@@ -68,7 +68,7 @@ theorem fixed_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : bou
   all_goals first
     | exact .refl _
     | exact ⟨rfl, fun u => read_modify (·.plans) _ _ _ _ fun _ => rfl⟩
-    | exact ⟨rfl, fun u => (read_push (·.plans) _ _ rfl u).trans (read_modify (·.plans) _ _ _ _ fun _ => rfl)⟩
+    | exact ⟨rfl, fun u => (read_push (·.plans) _ _ (by rfl) u).trans (read_modify (·.plans) _ _ _ _ fun _ => rfl)⟩
 
 theorem fixed_close {s s' : State} {t : ℤ} {now : ℕ} {r : Session.Result} (he : Session.close s t now = .ok (r, s')) :
     Fixed s s' := by

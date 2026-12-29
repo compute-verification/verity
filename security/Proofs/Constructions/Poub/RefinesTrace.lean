@@ -169,7 +169,7 @@ theorem roots_start {s s' : State} {now : ℕ} {r : Session.Result} (he : start 
   all_goals cases he
   all_goals first
     | rfl
-    | exact read_push (·.roots) _ _ rfl _
+    | exact read_push (·.roots) _ _ (by rfl) _
 
 theorem roots_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : boundary s now = (r, s')) (u : ℕ) :
     s'.windows[u]!.roots = s.windows[u]!.roots := by
@@ -180,7 +180,7 @@ theorem roots_boundary {s s' : State} {now : ℕ} {r : Session.Result} (he : bou
   all_goals first
     | rfl
     | exact read_modify (·.roots) _ _ _ _ fun _ => rfl
-    | exact (read_push (·.roots) _ _ rfl u).trans (read_modify (·.roots) _ _ _ _ fun _ => rfl)
+    | exact (read_push (·.roots) _ _ (by rfl) u).trans (read_modify (·.roots) _ _ _ _ fun _ => rfl)
 
 theorem roots_receive {s s' : State} {t : ℕ} {i : ℤ} {root : ByteArray} {runs : Option (Array (ℤ × ℤ))} {st : Option ℤ}
     {now : ℕ} {r : Session.Result} (he : receive s t i root runs none st now = (r, s')) : RootsBut t s s' := by

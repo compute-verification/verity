@@ -41,7 +41,7 @@ theorem hits_eq_card {Ω C : Type} [Fintype Ω] {e : Ω → C} {l : List C} (inj
     Verity.hits l P = (Finset.univ.filter fun ω => P (e ω)).card := by
   have perm : (Verity.trials e).Perm l :=
     (List.subperm_of_subset ((Finset.nodup_toList _).map inj) fun v m => by
-      obtain ⟨ω, -, rfl⟩ := List.mem_map.1 m; exact mem ω).perm_of_length_le (by rwa [Verity.trials_length])
+      obtain ⟨ω, -, rfl⟩ := List.mem_map.1 m; exact mem ω).perm_of_length_le (len.trans_eq (Verity.trials_length e).symm)
   have h := Verity.hits_trials e P
   rw [← Finset.natCast_card_filter] at h
   rw [← Nat.cast_injective h]
