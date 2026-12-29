@@ -19,7 +19,7 @@ properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Comput
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
-transfer=(security/Proofs/Transfer/{Finite,Density,Imports,Cut,Profile,Simplicity,Bound,Cover,ShortMasks,Robust,Sampling,Splice,LimitedReuse,Replay,Parents,Reuse,Sources,Reproduce,Links,MaskedReplay,Products,Projection,Layer,AllInputs,Structural,DenseProducts,Joint,Checkpoints,MaskedProjection})
+transfer=(security/Proofs/Transfer/{Finite,Density,Imports,TwoBits,Cut,Profile,Simplicity,Bound,Cover,ShortMasks,Robust,Sampling,Splice,LimitedReuse,Replay,Parents,Reuse,Sources,Reproduce,Links,MaskedReplay,Products,Projection,Layer,AllInputs,Structural,DenseProducts,Joint,Checkpoints,MaskedProjection})
 claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.

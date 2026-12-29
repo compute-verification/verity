@@ -32,23 +32,20 @@ def jobs (t : Nat) := pairs (List.finRange t) (List.finRange 3)
 theorem job_count : (jobs t).length = t * 3 := by simp [jobs]
 
 abbrev loss := 16*(11*64-1)
-abbrev spill := 6*(45*64-1)*3
+abbrev discount := 4*(11*64-1)*3
 def budget (t s : Nat) : Cost := ⟨4,2,12*t+(s+loss),6*t+2*(s+loss)⟩
 
-private theorem power {a b m : Nat} (base : 2*a^m ≤ 1*b^m) :
-    2^64*a^(m*64) ≤ 1*b^(m*64) := by
+theorem tail4 {h : Nat} (pos : 0 < h) : 2^h * 15^(11*h-1+1) ≤ 1 * 16^(11*h-1+1) := by
+  rw [show 11*h-1+1 = 11*h by omega]
   rw [Nat.pow_mul,Nat.pow_mul,← Nat.mul_pow,Nat.one_mul]
-  rw [Nat.one_mul] at base
-  exact Nat.pow_le_pow_left base _
+  exact Nat.pow_le_pow_left (by decide) _
 
-set_option exponentiation.threshold 3000 in
 theorem checked_sources (u : Uniform xs) : SourceBound xs id T (12*t-loss) 1 (2^64) := by
-  have tail := power (a := 15) (b := 16) (m := 11) (by decide)
   have h := XorBlocks.sources (d := 11*64-1) row col
     (fun _ => by simp [row,col]) (by
       rintro ⟨a,b⟩ ⟨c,d⟩ ne
       simp [row,col] at *
-      grind) (jobs t) (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _)) u tail
+      grind) (jobs t) (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _)) u (tail4 (by decide))
   rw [job_count,show t*3*4 = 12*t by omega] at h
   exact h
 
@@ -80,13 +77,27 @@ theorem private_fits (t : Nat) :
   rw [edges] at g
   exact ⟨C,by omega,f,p,ok⟩
 
-set_option exponentiation.threshold 3000 in
+/-- With two bits per block the exact communication cost is 18t,
+    even when the comparison can use arbitrarily many gates. -/
+theorem private_exact (t : Nat) (c : Nat) (hc : 1 ≤ c) :
+    Low c 2 (id : Data t → Data t) (PairTask.values left right) (9*t) (18*t) ∧
+    ∀ g K, Low c 2 (id : Data t → Data t) (PairTask.values left right) g K → 18*t ≤ K := by
+  constructor
+  · rw [show 18*t = 2*(9*t) by omega]
+    exact Low.of_gates hc (by decide) (private_fits t)
+  intro g K cheap
+  have h := PairTask.imports (s := []) (F := fun _ => True) left right apart distinct
+    (ids t 3) distinct_ids (by simp) (by simp)
+    (fun _ _ r => ⟨fun v => r ⟨v,by simp⟩,trivial,fun _ _ => rfl⟩) (by decide) cheap
+    (fun _ _ => rfl)
+  rw [length_ids] at h
+  omega
+
 /-- The lower bound holds at every computational budget. -/
 theorem private_hard {b : Cost} (u : Uniform xs) (small : b.kLoc ≤ 2)
-    (room : b.kTot + spill < 9*t) : Task.Hard xs (Within id · b) Q 1 (2^64) := by
-  have tail := power (a := 63) (b := 64) (m := 45) (by decide)
-  apply PairTask.hard (d := 45*64-1) left right distinct incident degree covers
-    (ids t 3) distinct_ids u tail small
+    (room : b.kTot + 2*discount < 18*t) : Task.Hard xs (Within id · b) Q 1 (2^64) := by
+  apply PairTask.hard (d := 11*64-1) left right apart distinct incident degree covers
+    (ids t 3) distinct_ids u (tail4 (by decide)) small
   rw [length_ids]
   exact Nat.lt_of_lt_of_eq room (by omega)
 
@@ -112,7 +123,7 @@ theorem transfer {E : Data t → Prop} {feed : C.Gate → V t}
 theorem security {hs : List ((Checked t → Bool) → Bits 128)}
     (pos : 0 < t) (u : Uniform xs) (tables : Uniform hs)
     (fits : C.computedGates.length ≤ 12*t+s)
-    (room : (budget t s).kTot + spill < 9*t)
+    (room : (budget t s).kTot + 2*discount < 18*t)
     (feed : Bits 128 → C.Gate → V t) (pin : Bits 128 → Checked t → C.Gate)
     (out : Bits 128 → Private t → C.Gate) (query : Data t → Checked t → Bool)
     (before : ∀ z w, trace C (feed z) id w ∘ pin z = query w)
@@ -128,6 +139,6 @@ theorem security {hs : List ((Checked t → Bool) → Bits 128)}
   rw [Nat.max_self,Nat.one_mul] at h
   exact h
 
-theorem example_budget : (budget 65536 60000).kTot + spill < 9*65536 := by decide
+theorem example_budget : (budget 65536 373531).kTot + 2*discount < 18*65536 := by decide
 
 end Verity.Transfer.SameInputs

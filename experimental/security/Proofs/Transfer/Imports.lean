@@ -15,10 +15,9 @@ variable {W I O J : Type} {X : W → I → Bool} {Y : W → O → Bool}
     import wires from one another at different points in the circuit. -/
 theorem Blocks.local_values {C : CircuitDescription BitOp} {feed : C.Gate → I}
     {bs : List (Block C)} (blocks : Blocks C bs c k K X feed)
-    {b : Block C} (mem : b ∈ bs) (x y : W)
-    (same : ∀ p ∈ b.2, C.evaluate BitOp.eval (X x ∘ feed) p = C.evaluate BitOp.eval (X y ∘ feed) p) :
-    ∀ i ∈ b.1, C.evaluate BitOp.eval (X x ∘ feed) i = C.evaluate BitOp.eval (X y ∘ feed) i := by
-  intro i inside
+    {b : Block C} (mem : b ∈ bs) (x y : W) (i : C.Gate) (inside : i ∈ b.1)
+    (same : ∀ p ∈ b.2, p.val < i.val → C.evaluate BitOp.eval (X x ∘ feed) p = C.evaluate BitOp.eval (X y ∘ feed) p) :
+    C.evaluate BitOp.eval (X x ∘ feed) i = C.evaluate BitOp.eval (X y ∘ feed) i := by
   induction i using (measure (fun g : C.Gate => g.val)).wf.induction with
   | h i ih =>
     rw [CircuitDescription.evaluate,CircuitDescription.evaluate]
@@ -35,10 +34,105 @@ theorem Blocks.local_values {C : CircuitDescription BitOp} {feed : C.Gate → I}
         rw [CircuitDescription.sources,h]
         exact List.mem_ofFn.mpr ⟨p,rfl⟩
       rcases (blocks.2.2 b mem).2.2 i inside a src with old|arg|base
-      · exact ih _ (args p).isLt old
-      · exact same a arg
+      · exact ih _ (args p).isLt old (fun g h lt => same g h (Nat.lt_trans lt (args p).isLt))
+      · exact same a arg (args p).isLt
       exact (C.evaluate_input BitOp.eval (X x ∘ feed) a base.1).trans
         ((base.2 x y).trans (C.evaluate_input BitOp.eval (X y ∘ feed) a base.1).symm)
+
+private theorem first {α : Type} (f : α → Nat) (P : α → Prop) (a : α) (ha : P a) :
+    ∃ i, P i ∧ ∀ j, f j < f i → ¬P j := by
+  induction a using (measure f).wf.induction with
+  | h a ih =>
+    by_cases earlier : ∃ j, f j < f a ∧ P j
+    · obtain ⟨j,lt,hj⟩ := earlier
+      exact ih j lt hj
+    exact ⟨a,ha,fun j lt hj => earlier ⟨j,lt,hj⟩⟩
+
+/-- Assign each requested property of a bit to its first appearance.
+    The imports available before that gate do not have the property.
+    A local lower bound for any such block then adds across the circuit
+    and across sequential composition. -/
+theorem Low.first_imports (cheap : Low c k X Y g K)
+    (ids : List J) (nd : ids.Nodup) (has : J → (W → Bool) → Prop)
+    (given : ∀ j ∈ ids, ∃ p, has j (fun w => Y w p))
+    (new : ∀ j ∈ ids, ∀ p, ¬has j (fun w => X w p))
+    (price : Nat)
+    (localBound : ∀ js : List J, js.Nodup → js ⊆ ids →
+      ∀ imports : List (W → Bool), imports.length ≤ k →
+      (∀ j ∈ js, ∃ l : List (W → Bool), l.Sublist imports ∧ (∀ f ∈ l, ¬has j f) ∧
+        ∃ bit, has j bit ∧ ∀ x y, (∀ f ∈ l, f x = f y) → bit x = bit y) →
+      price*js.length ≤ imports.length) :
+    price*ids.length ≤ K := by
+  induction cheap generalizing ids with
+  | @circuit I O X Y g K C bs size feed blocks read ok =>
+    let v (p : C.Gate) w := C.evaluate BitOp.eval (X w ∘ feed) p
+    let owns (b : Block C) (j : J) := ∃ i ∈ b.1, has j (v i) ∧
+      ∀ p : C.Gate, p.val < i.val → ¬has j (v p)
+    have covers (j) (hj : j ∈ ids) : ∃ b ∈ bs, owns b j := by
+      obtain ⟨p,eq⟩ := given _ hj
+      have hit : has j (v (read p)) := by
+        rw [show v (read p) = fun w => Y w p from funext fun w => congrFun (ok w) p]
+        exact eq
+      obtain ⟨i,h,minimal⟩ := first Fin.val (fun i => has j (v i)) _ hit
+      have live : C.computed i = true := by
+        apply Bool.eq_true_of_ne_false
+        intro raw
+        apply new j hj (feed i)
+        rw [show (fun w => X w (feed i)) = v i from
+          funext fun w => (C.evaluate_input BitOp.eval (X w ∘ feed) i raw).symm]
+        exact h
+      have inside := blocks.1.mem_iff.mpr
+        (List.mem_filter.mpr ⟨List.mem_finRange i,live⟩)
+      obtain ⟨b,mem,inside⟩ := List.mem_flatMap.mp inside
+      exact ⟨b,mem,i,inside,h,minimal⟩
+    have each (b) (mem : b ∈ bs) : price*hits ids (owns b) ≤ b.2.length := by
+      let js := ids.filter (fun j => decide (owns b j))
+      have info (j) (hj : j ∈ js) := of_decide_eq_true (List.mem_filter.mp hj).2
+      have le := localBound js (nd.filter _) (fun _ h => (List.mem_filter.mp h).1)
+        (b.2.map v) (by rw [List.length_map]; exact (blocks.2.2 b mem).2.1) (by
+          intro j hj
+          obtain ⟨i,inside,h,before⟩ := info _ hj
+          let earlier := b.2.filter fun p => decide (p.val < i.val)
+          refine ⟨earlier.map v,List.Sublist.map v List.filter_sublist,?_,v i,h,?_⟩
+          · intro f hf
+            obtain ⟨p,hp,rfl⟩ := List.mem_map.mp hf
+            exact before p (of_decide_eq_true (List.mem_filter.mp hp).2)
+          intro x y same
+          exact blocks.local_values mem x y i inside (fun p hp lt =>
+            same _ (List.mem_map_of_mem (show p ∈ earlier from
+              List.mem_filter.mpr ⟨hp,decide_eq_true lt⟩))))
+      rw [List.length_map] at le
+      rw [hits.count ids (fun j => decide (owns b j)) (by simp),List.countP_eq_length_filter]
+      exact le
+    have upper := hits.union ids bs owns (fun b => hits ids (owns b)) (fun _ _ => Nat.le_refl _)
+    have count : hits ids (fun j => ∃ b ∈ bs, owns b j) = ids.length :=
+      List.countP_eq_length.mpr (fun j h => by simp [covers j h])
+    rw [count] at upper
+    refine Nat.le_trans (Nat.mul_le_mul_left _ upper) (Nat.le_trans ?_ blocks.2.1)
+    clear upper covers blocks count
+    induction bs with
+    | nil => simp
+    | cons b bs ih =>
+      rw [List.map_cons,List.map_cons,List.sum_cons,List.sum_cons,Nat.mul_add]
+      exact Nat.add_le_add (each b (by simp)) (ih (fun a ha => each a (List.mem_cons_of_mem _ ha)))
+  | @seq I M O X Z Y g G u U _ _ lhs rhs =>
+    let known (j : J) := decide (∃ p, has j (fun w => Z w p))
+    have a := lhs (ids.filter known) (nd.filter _)
+      (fun _ h => of_decide_eq_true (List.mem_filter.mp h).2)
+      (fun j h => new j (List.mem_filter.mp h).1)
+      (fun js uniq sub => localBound js uniq (fun _ h => (List.mem_filter.mp (sub h)).1))
+    have b := rhs (ids.filter (fun i => ¬ known i)) (nd.filter _)
+      (fun j h => given j (List.mem_filter.mp h).1)
+      (by
+        intro j hj p h
+        have hit : known j = true := decide_eq_true ⟨p,h⟩
+        have miss := (List.mem_filter.mp hj).2
+        simp [hit] at miss)
+      (fun js uniq sub => localBound js uniq (fun _ h => (List.mem_filter.mp (sub h)).1))
+    have len := List.length_eq_countP_add_countP known (l := ids)
+    simp only [List.countP_eq_length_filter] at len
+    rw [len,Nat.mul_add]
+    exact Nat.add_le_add a b
 
 /-- Suppose any subcollection of the requested outputs computed from
     at most k bits needs at least one bit per output in aggregate.
@@ -54,64 +148,18 @@ theorem Low.imports (cheap : Low c k X Y g K)
       (∀ x y, E x → E y → (∀ f ∈ imports, f x = f y) → ∀ j ∈ js, T x j = T y j) →
       js.length ≤ imports.length) :
     ids.length ≤ K := by
-  induction cheap generalizing ids with
-  | @circuit I O X Y g K C bs size feed blocks read ok =>
-    let v (p : C.Gate) w := C.evaluate BitOp.eval (X w ∘ feed) p
-    let owns (b : Block C) (j : J) := ∃ i ∈ b.1, ∀ w, E w → v i w = T w j
-    have covers (j) (hj : j ∈ ids) : ∃ b ∈ bs, owns b j := by
-      obtain ⟨p,eq⟩ := given _ hj
-      have hit (w) (h : E w) : v (read p) w = T w j := by
-        rw [← eq w h,← ok w]
-        rfl
-      have live : C.computed (read p) = true := by
-        cases e : C.computed (read p) with
-        | true => rfl
-        | false =>
-          obtain ⟨w,hw,ne⟩ := new j hj (feed (read p))
-          exact False.elim (ne ((C.evaluate_input _ _ _ e).symm.trans (hit w hw)))
-      have inside := blocks.1.mem_iff.mpr
-        (List.mem_filter.mpr ⟨List.mem_finRange (read p),live⟩)
-      obtain ⟨b,mem,has⟩ := List.mem_flatMap.mp inside
-      exact ⟨b,mem,_,has,hit⟩
-    have each (b) (mem : b ∈ bs) : hits ids (owns b) ≤ b.2.length := by
-      let js := ids.filter (fun j => decide (owns b j))
-      have info (j) (hj : j ∈ js) := of_decide_eq_true (List.mem_filter.mp hj).2
-      have le := localBound js (nd.filter _) (fun _ h => (List.mem_filter.mp h).1)
-        (b.2.map v) (by rw [List.length_map]; exact (blocks.2.2 b mem).2.1) (by
-          intro x y hx hy same j hj
-          obtain ⟨i,inside,eq⟩ := info _ hj
-          rw [← eq _ hx,← eq _ hy]
-          exact blocks.local_values mem x y (fun _ hp => same _ (List.mem_map_of_mem hp))
-            i inside)
-      rw [List.length_map] at le
-      rw [hits.count ids (fun j => decide (owns b j)) (by simp),List.countP_eq_length_filter]
-      exact le
-    have upper := hits.union ids bs owns (fun b => b.2.length) each
-    have count : hits ids (fun j => ∃ b ∈ bs, owns b j) = ids.length :=
-      List.countP_eq_length.mpr (fun j h => by simp [covers j h])
-    rw [count] at upper
-    exact Nat.le_trans upper blocks.2.1
-  | @seq I M O X Z Y g G u U _ _ first last =>
-    let known (j : J) := decide (∃ p, ∀ w, E w → Z w p = T w j)
-    have a := first (ids.filter known) (nd.filter _)
-      (fun _ h => of_decide_eq_true (List.mem_filter.mp h).2)
-      (fun j h => new j (List.mem_filter.mp h).1)
-      (fun js uniq sub => localBound js uniq (fun _ h => (List.mem_filter.mp (sub h)).1))
-    have b := last (ids.filter (fun i => ¬ known i)) (nd.filter _)
-      (fun j h => given j (List.mem_filter.mp h).1)
-      (by
-        intro j hj p
-        apply byContradiction
-        intro no
-        have hit : known j = true := decide_eq_true
-          ⟨p,fun w hw => byContradiction fun ne => no ⟨w,hw,ne⟩⟩
-        have miss := (List.mem_filter.mp hj).2
-        simp [hit] at miss)
-      (fun js uniq sub => localBound js uniq (fun _ h => (List.mem_filter.mp (sub h)).1))
-    have len := List.length_eq_countP_add_countP known (l := ids)
-    simp only [List.countP_eq_length_filter] at len
-    omega
-
+  rw [← Nat.one_mul ids.length]
+  apply cheap.first_imports ids nd (fun j b => ∀ w, E w → b w = T w j) given
+  · intro j hj p eq
+    obtain ⟨w,hw,ne⟩ := new j hj p
+    exact ne (eq _ hw)
+  intro js uniq sub l le each
+  rw [Nat.one_mul]
+  apply localBound js uniq sub l le
+  intro x y hx hy same j hj
+  obtain ⟨_,part,_,_,eq,determined⟩ := each j hj
+  rw [← eq x hx,← eq y hy]
+  exact determined x y (fun _ h => same _ (part.subset h))
 
 /-- A sufficient range test. If every j+1 requested coordinates attain
     more than 2^j different tuples on E for j ≤ k, no j incoming bits

@@ -6,6 +6,7 @@ import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.ShortMasks
 import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.Imports
+import security.Proofs.Transfer.TwoBits
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
 import security.Proofs.Transfer.Layer
@@ -45,6 +46,8 @@ linking it to the prover to establish a property of the actual computation.
 
 * `Low.imports_of_range` lower bounds the total incoming bits for
   a task using the number of output patterns each block must distinguish.
+  `Low.two_imports` gives a sharp bound at width two by counting the
+  first appearance of each output in either polarity.
 
 Security corollaries apply task hardness after the transfer.
 `Correspondence.joint` uses simplicity of the actual readout.

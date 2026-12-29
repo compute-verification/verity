@@ -23,19 +23,13 @@ theorem mem (i : Private t) : i ∈ extra t ↔ i.2.1 ≠ i.2.2 := by
   rw [extra,pairs_mem,off]
   simp
 
-abbrev discount := 4*(11*64-1)*3
-
-set_option exponentiation.threshold 1000 in
 /-- Conditional hardness counts only the six additional outputs. -/
 theorem conditional (u : Uniform xs) :
     SourceBound xs (Complexity.joint id T) (PairTask.values left right)
       (6*t-discount) 1 (2^64) := by
-  have tail : 2^64 * 15^(11*64) ≤ 1 * 16^(11*64) := by
-    rw [Nat.pow_mul,Nat.pow_mul,← Nat.mul_pow,Nat.one_mul]
-    exact Nat.pow_le_pow_left (by decide) _
   rw [← count]
   apply PairTask.conditional_sources (d := 11*64-1) left right _ distinct incident
-    degree covers (extra t) (pairs_unique (List.nodup_finRange _) (by decide)) _ u.patterns tail
+    degree covers (extra t) (pairs_unique (List.nodup_finRange _) (by decide)) _ u.patterns (tail4 (by decide))
   intro i hi p
   have diff := (mem i).mp hi
   rcases p with v|⟨j,k⟩
@@ -86,8 +80,8 @@ theorem together (pos : 0 < t) :
   rw [dite_eq_right h,eq]
   rfl
 
-/-- Same experiment as SameInputs.security. A larger gate cap suffices
-    under the direct conditional lower bound. -/
+/-- Same experiment as SameInputs.security. The direct argument
+    and the two-bit communication argument give the same gate cap. -/
 theorem by_additional_gates {hs : List ((Checked t → Bool) → Bits 128)}
     (pos : 0 < t) (u : Uniform xs) (tables : Uniform hs)
     (room : max (12*t) C.computedGates.length + loss + discount < 18*t)
