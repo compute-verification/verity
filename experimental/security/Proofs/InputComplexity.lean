@@ -1,6 +1,6 @@
 import security.Definitions.Goals
 import security.Definitions.InputComplexity
-import security.Proofs.Finite
+import security.Proofs.Task
 
 set_option autoImplicit false
 namespace Verity.InputComplexity
@@ -266,7 +266,7 @@ theorem Solves.all_iff :
   simp
 
 /-- If the task fixes the answer on every draw, the total input cap
-    also bounds the initial inputs in a representation for transfer. -/
+    also bounds the initial inputs in the joint computation. -/
 theorem profile.realizes {b : Cost}
     (all : profile F runs x (fun w y => y = out w) runs.length b) :
     Realizes F b.cLoc x (fun w => w ∈ runs) out (b.cTot + b.kTot) := by
@@ -319,7 +319,9 @@ theorem profile.excludes {H : A → Prop} {b : Cost}
     (model : ∃ z, ∀ w, one w → H (actual w) → target (actual w) → Q w (out w) →
       ∃ r, Run F z (x w) r ∧ r.cost.fits b ∧ R w r.output ∧ Q w r.output)
     (hard : ¬profile F runs x (fun w y => R w y ∧ Q w y) (η+1) b) :
-    hits runs (fun w => one w ∧ Q w (out w)) ≤ δ + η := by
+    Task.Joint runs id one out Q (δ + η) runs.length := by
+  apply Task.joint_count.mpr
+  simp only [id_eq]
   obtain ⟨z,rep⟩ := model
   apply Nat.le_of_not_lt
   intro many
@@ -345,7 +347,7 @@ theorem Solves.split
 
 /-- Specialize to a bound on total work plus initial delivery. Subtract only
     NANDs and tests. Subtracting emissions too would charge a payload twice. -/
-theorem transfer
+theorem input_bound_of_joint
     (account : Security.Sound one actual (fun a => ¬target a) (fun ev => hits runs ev ≤ δ))
     (model : Realizes F c x (fun w => one w ∧ target (actual w)) out T)
     (correct : ∀ w, one w → target (actual w) → R w (out w))
@@ -371,8 +373,10 @@ theorem excludes
     (correct : ∀ w, one w → target (actual w) → R w (out w))
     (forced : ¬Solves F runs x R (ε+1) (fun r => r.cost.cLoc ≤ c ∧ r.compute < N))
     (hard : ¬IC_le F c runs x Q (η+1) (T-N)) :
-    hits runs (fun w => one w ∧ Q w (out w)) ≤ δ + ε + η := by
+    Task.Joint runs id one out Q (δ + ε + η) runs.length := by
+  apply Task.joint_count.mpr
+  simp only [id_eq]
   exact Nat.le_of_not_lt fun many =>
-    hard (transfer account model correct forced (by omega))
+    hard (input_bound_of_joint account model correct forced (by omega))
 
 end Verity.InputComplexity

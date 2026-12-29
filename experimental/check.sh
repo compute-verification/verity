@@ -9,16 +9,27 @@ lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
 basis=(verity/Dataflow verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
-definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity}
+definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity,Task,Communication,Transfer}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
-  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
+  security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
+transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
+  security/Proofs/Transfer/{Cut,Profile,Simplicity,Bound,Cover,Choices}
+  security/Proofs/Transfer/{ShortMasks,Robust,Sampling,Offsets,Batch,Rates,Survivors,Inspections}
+  security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal}
+  security/Proofs/Transfer/{Subsets,FixedOutputs,FixedGates,FixedInputs,Replay}
+  security/Proofs/Transfer/{Parents,Reproduce,Links,MaskedReplay,Products,Projection}
+  security/Proofs/Transfer/{Cone,Sensitivity,LeafTests,Layer,Groups,AllInputs}
+  security/Proofs/Transfer/{ParentInputs,ProductInputs,Literals,Blocked,Constants,Tradeoff}
+  security/Proofs/Transfer/{Structural,Varying,DenseProducts,SmallFunctions}
+  security/Proofs/Transfer/{ProbedGroups,Overlap,Joint,Checkpoints,MaskedProjection})
+claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
@@ -30,9 +41,27 @@ matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
 roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composition,Disclosure,Batch,Matrix,Period,Declaration,Private,Run})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Sampling}
-  security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory})
-training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8})
-examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving})
+  security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory}
+  security/Proofs/Transfer/{Dataflow,All})
+training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
+examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
+  security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints}
+  security/Proofs/Examples/Transfer/{Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks}
+  security/Proofs/Examples/Transfer/{Honest,Wires,Correspondence,Support,OneBlock}
+  security/Proofs/Examples/Transfer/{PairTask,ApproximatePairs,ConditionalPairs,XorBlocks,ParityCircuit,Populated}
+  security/Proofs/Examples/Transfer/{OneCold,Implication,ImplicationLoss,Completions,PlainProducts,InputScaling}
+  security/Proofs/Examples/Transfer/{PairedMarks,HiddenProduct,ProductCoverage,SampledNand,Skip}
+  security/Proofs/Examples/Transfer/{Tiles,Salted,DotDensity,Five,FiveExample,DotCircuit}
+  security/Proofs/Examples/Transfer/{OuterExample,Positive,EdgeProducts,EdgeInputs,RobustProducts,Negative}
+  security/Proofs/Examples/Transfer/{SampledProducts,EdgeExample,SameInputs,GroupSizes}
+  security/Proofs/Examples/Transfer/{SharedGates,FixedProducts,SampledXor,SampledExample}
+  security/Proofs/Examples/Transfer/{LongDot,LongPair,LongTests,LongCircuit,LongCorrect,LongLaws}
+  security/Proofs/Examples/Transfer/{RowMasks,RowLocality,Steer,RowTests,RowCorrect,RowCircuit,RowCost,RowScale}
+  security/Proofs/Examples/Transfer/{VaryingInputs,LongTransfer,LongOutputs,LongExample,RowExample}
+  security/Proofs/Examples/Transfer/{RawProducts,RowJoint,RowInspections,RowBatch}
+  security/Proofs/Examples/Transfer/{LongErrors,RowErrors,SkipProducts,OnDemand,AfterSampling,RowChoices}
+  security/Proofs/Examples/Transfer/{NandChain,OneBit,UniformChain,ChainExample,PackedChain}
+  security/Proofs/Examples/Transfer/{SaltedExample,DynamicHash,PopulatedCases})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)
@@ -57,7 +86,7 @@ case "${1:-}" in
   --review|--security)
     modules=("${implementation[@]}" "${claims[@]}" "${workloads[@]}")
     files=(verity/**/*.lean security/Definitions/**/*.lean security/Properties/**/*.lean
-      security/Proofs/*.lean security/Proofs/{Models,Protocols,Complexity,InputComplexity}/*.lean)
+      security/Proofs/*.lean security/Proofs/{Models,Protocols,Complexity,InputComplexity}/*.lean "${transfer[@]/%/.lean}")
     if [[ "$1" == --security ]]; then
       modules+=("${accounting[@]}" "${training[@]}" "${examples[@]}")
       files=(verity/**/*.lean security/**/*.lean)
@@ -68,7 +97,7 @@ case "${1:-}" in
       evidence/Constructions/Subset "${measurements[@]}")
     files=(verity/**/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/**/*.lean security/Proofs/*.lean
-      security/Proofs/Models/Hardware.lean security/Proofs/{Protocols,Complexity,InputComplexity}/*.lean security/Proofs/Accounting/**/*.lean
+      security/Proofs/Models/Hardware.lean security/Proofs/{Protocols,Complexity,InputComplexity}/*.lean security/Proofs/Accounting/**/*.lean security/Proofs/Transfer/*.lean
       evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
       evidence/Reference/*.lean evidence/Proofs/Reference/*.lean evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
     if [[ "${1:-}" != --accounting ]]; then

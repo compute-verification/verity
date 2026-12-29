@@ -78,7 +78,7 @@ $$
 
 Apply the packing and recovery arguments to the tensor circuit. If their bounds depend on size, they must hold through $\gamma G_{\max}$ to exclude arbitrary circuits of size at most $G_{\max}$. Universality alone supplies no relation between a declaration and the actual computation.
 
-The existing [enwik8 proof](Enwik8.lean) takes a separate, direct route from the checked declaration $\hat C$ to a comparison learner. It assumes the following **protocol transfer**.
+The existing [enwik8 proof](Enwik8.lean) uses a **comparison learner**. It assumes the following property of the actual learner.
 
 > For every feasible learner within budget $G_{\max}$ satisfying all protocol relations together, there exists a learner in the same study that returns the same predictor on every scored start and satisfies the block, import and packing bounds above.
 

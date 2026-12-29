@@ -2,6 +2,8 @@
 
 Fix a family $\Omega$ of inputs. In a salt experiment, hold the data, initial state and wiring fixed and vary the salt. For each run $w$, let $Z(w)$ be an ordered tuple of actual values and $\hat Z(w)$ the corresponding bits of the declared circuit $\hat C$. The [compute accounting theorem](../README.md#compute-accounting-with-spot) uses agreement on a subset of these positions and a separate bound on the cost of recovering the actual trace.
 
+The first two questions below concern agreement with actual wires. The third concerns the work those wires require. To bound private task success, the [transfer theorems](../README.md#properties-and-transfer-theorems) also use a low-communication way to produce the checked values and a bound on the cost of recovering the actual answer.
+
 ## 1. Did the bits occur where required?
 
 For each required position i, the actual source at that position must exist and carry $\hat Z_i(w)$. [Materialized](../Definitions/Correspondence.lean) expresses this for a single run. The construction must identify the positions independently of the bit values. Choosing between a constant zero and a constant one after seeing the answer would be vacuous.

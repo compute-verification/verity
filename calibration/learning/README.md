@@ -9,6 +9,8 @@
 
 Fix the program $F$ and work limit $c$ before each comparison. Each executed NAND, conditional and emitted bit costs one unit. Repeat the measurement for other choices of $F,c$. A small value exhibits a cheap way to solve that problem. A large value for one $F$ does not rule out a different program.
 
+[Lean proves](../../experimental/security/Proofs/Transfer/Profile.lean) that bounding every attainable success count in the `task` profile is exactly `Task.Hard` for the bounded evaluator with one advice vector. To use that result for [static circuits](../../experimental/security/README.md#properties-and-transfer-theorems), `hard_of_profile` requires a representation of each circuit strategy in the evaluator within the stated budgets.
+
 Run commands from the repository root. Neither CPU experiment requires a dataset, Python packages or a GPU. The [enwik8 experiments](#matrix-experiments) study a separate conjecture about recovering operands across starting checkpoints.
 
 ## Input complexity of a task

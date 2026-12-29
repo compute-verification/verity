@@ -219,4 +219,31 @@ theorem compose_direct {u : Nat}
   (no_message eval E).mp (compose eval E
     ((no_message eval E).mpr first) ((no_message eval E).mpr second))
 
+/-- Two circuits on the same inputs can run together. Repeated uses
+    of a wire in either circuit still refer to the same gate. -/
+theorem together {u : Nat}
+    (first : X ⟶[eval, E, c] Y) (second : X ⟶[eval, E, u] Z) :
+    X ⟶[eval, E, c+u] joint Y Z := by
+  obtain ⟨d,hd,f,r,h⟩ := first
+  obtain ⟨e,he,g,o,l⟩ := second
+  let pin : e.Gate → Option d.Gate := fun _ => none
+  refine ⟨splice d e pin,Nat.le_trans (cost d e pin) (Nat.add_le_add hd he),
+    Fin.addCases f g,Sum.elim (Fin.castAdd e.size ∘ r) (wire d e pin ∘ o),?_⟩
+  intro w hw
+  have feeds : X w ∘ Fin.addCases f g =
+      (Fin.addCases (X w ∘ f) (X w ∘ g) : Fin (d.size+e.size) → Bool) := by
+    funext i
+    induction i using Fin.addCases with
+    | left i => simp
+    | right j => simp
+  erw [feeds]
+  funext i
+  cases i with
+  | inl i =>
+    exact (congrFun (left_eval eval d e pin (X w ∘ f) (X w ∘ g)) (r i)).trans
+      (congrFun (h w hw) i)
+  | inr j =>
+    exact (congrFun (right_eval eval d e pin (X w ∘ f) (X w ∘ g) (X w ∘ g)
+      (fun _ => rfl)) (o j)).trans (congrFun (l w hw) j)
+
 end Verity.Complexity

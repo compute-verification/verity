@@ -93,7 +93,7 @@ private theorem earliest (g : C.Gate) :
 
 /-- Retain the earliest copy, redirect each wire to that copy and
     turn all other gates into unpriced inputs. -/
-private def compact (keep : List C.Gate) (rep : C.Gate → C.Gate)
+def compact (keep : List C.Gate) (rep : C.Gate → C.Gate)
     (earlier : ∀ g, (rep g).val ≤ g.val) : CircuitDescription Op where
   size := C.size
   gate g := if g ∈ keep then
@@ -119,6 +119,54 @@ private theorem missing_distinct :
     Classical.byContradiction fun diff => identical ⟨w,hw,diff⟩
   exact ne (Fin.ext (Nat.le_antisymm (((info a).mp ha).1 b same)
     (((info b).mp hb).1 a (fun w hw => (same w hw).symm))))
+
+/-- The same representatives work for all projections of this trace.
+    Each selected representative needs its own gate or extra bit. -/
+theorem missing_lower {J : Type} {k : Nat}
+    (eval : ∀ {a}, Op a → (Fin a → Bool) → Bool) (read : J → C.Gate)
+    (small : available ⟶[eval,E,u,k] (fun w => τ w ∘ read)) :
+    open Classical in
+    ((missing C E available τ).filter fun i => decide (∃ j, read j = i)).length ≤ u+k := by
+  classical
+  let S := (missing C E available τ).filter fun i => decide (∃ j, read j = i)
+  by_cases full : Nonempty J
+  · let pick i := if h : ∃ j, read j = i then h.choose else Classical.choice full
+    have agrees (i) (hi : i ∈ S) : read (pick i) = i := by
+      have e := of_decide_eq_true (List.mem_filter.mp hi).2
+      unfold pick
+      rw [dite_eq_left e]
+      exact e.choose_spec
+    obtain ⟨msg,recover⟩ := project eval E small pick
+    have distinct : DistinctOn E (fun w => (τ w ∘ read) ∘ pick) S := by
+      apply List.Pairwise.imp_of_mem _ (List.Pairwise.filter _ (missing_distinct C E available τ))
+      intro i j hi hj sep
+      simpa only [Function.comp_apply,agrees i hi,agrees j hj] using sep
+    have lower := recover.lower_except _ distinct ((List.finRange k).map Sum.inr) (by
+      intro i hi j same
+      cases j with
+      | inr j => exact List.mem_map_of_mem (List.mem_finRange j)
+      | inl j =>
+        apply False.elim
+        apply ((mem_missing C E available τ i).mp (List.mem_filter.mp hi).1).2
+        exact ⟨j,fun w hw => by simpa only [Function.comp_apply,agrees i hi, joint,
+          Sum.elim_inl] using same w hw⟩)
+    simpa [S] using lower
+  have no (g) : ¬∃ j, read j = g := fun ⟨i,_⟩ => full ⟨i⟩
+  suffices S = [] from by change S.length ≤ _; simp [this]
+  exact List.filter_eq_nil_iff.mpr (by simp [no])
+
+/-- When every input is available, only computed gates can represent
+    a function still needed for replay. -/
+theorem missing_sublist
+    (raw : ∀ g, C.computed g = false → ∃ i, ∀ w, E w → available w i = τ w g) :
+    (missing C E available τ).Sublist C.computedGates := by
+  classical
+  have same : (missing C E available τ).filter C.computed = missing C E available τ := by
+    rw [List.filter_eq_self]
+    exact fun g h => Bool.eq_true_of_ne_false fun hg =>
+      ((mem_missing C E available τ g).mp h).2 (raw g hg)
+  rw [← same]
+  exact List.Sublist.filter _ (List.filter_sublist)
 
 /-- Available includes the raw inputs. Constants can be included by
     the caller. Each operation produces one bit at unit cost. The wire
