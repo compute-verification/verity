@@ -35,21 +35,30 @@ variable [Listed V] [Listed J]
 
 /-- Cost of the checked computation alone. This omits de-masking and
     any separate work by the verifier or the commitment scheme. -/
-theorem honest : (@X V n) ⟶[BitOp.eval,fun _ => True,4*width V+2*width J] T port left right := by
+theorem negative : (@X V n) ⟶[BitOp.eval,fun _ => True,4*width V+width J]
+      (fun w j => !(T port left right w j)) := by
   let a (v : V) : Ports V n := .inl (port v)
   let b (v : V) : Ports V n := .inr v
   let ix (v : V) : (V × Fin 4) ⊕ Ports V n := .inl (v,3)
   have operands := xorLayer X a b
   have first := Complexity.compose_direct BitOp.eval _ operands
     (parallel _ (ix ∘ left) (ix ∘ right))
-  let neg (j : J) : J ⊕ (V × Fin 4) ⊕ Ports V n := .inl j
-  have last := Complexity.compose_direct BitOp.eval _ first (parallel _ neg neg)
+  obtain ⟨C,size,f,r,ok⟩ := select first Sum.inl
+  refine ⟨C,size,f,r,?_⟩
+  intro w _
+  rw [ok w trivial]
+  funext j
+  simp [appendNand,ix,stages,xor_last,a,b,X,T,nand,mask]
+
+theorem honest : (@X V n) ⟶[BitOp.eval,fun _ => True,4*width V+2*width J] T port left right := by
+  have last := Complexity.compose_direct BitOp.eval _ (negative port left right)
+    (parallel _ (id : J → J) id)
   obtain ⟨C,size,f,r,ok⟩ := select last Sum.inl
   refine ⟨C,by omega,f,r,?_⟩
   intro w _
   rw [ok w trivial]
   funext j
-  simp [appendNand,neg,ix,stages,xor_last,a,b,X,T,nand,mask]
+  simp [appendNand,nand]
 
 variable {xs : List (Bits n)} {rs : List (V → Bool)} {b : Cost}
 
@@ -86,6 +95,41 @@ theorem simple {c k : Nat} (data : 0 < xs.length) (coins : Uniform rs)
 
 private noncomputable def toggle (v : V) (r : V → Bool) (i : V) := if i = v then !(r i) else r i
 
+omit [Listed V] [Listed J] in
+theorem flips (x : Bits n) (coins : Uniform rs) :
+    ∃ flip : V → Draw V n → Draw V n,
+      (∀ v, ((rs.map (Prod.mk x)).map (flip v)).Perm (rs.map (Prod.mk x))) ∧
+      ∀ v w i, mask port (flip v w).1 (flip v w).2 i =
+        if i = v then !(mask port w.1 w.2 i) else mask port w.1 w.2 i := by
+  refine ⟨fun v w => (w.1,toggle v w.2),?_,?_⟩
+  · intro v
+    have h := coins.perm (toggle v)
+      (fun r => funext fun i => by by_cases e : i=v <;> simp [toggle,e])
+    simpa [Function.comp_def] using h.map (Prod.mk x)
+  · intro v w i
+    by_cases e : i = v <;> simp [mask,toggle,e]
+
+omit [Listed J] [Listed V] in
+/-- When no checked value is needed, the original challenge serves
+    as seed. At each seed all the inputs are projections or constants. -/
+theorem inputs {c k : Nat} (data : 0 < xs.length) (coins : 0 < rs.length)
+    (hc : 1 ≤ c) (hk : 2 ≤ k) :
+    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,0,0⟩ (fun _ => True) X := by
+  refine ⟨_,rs,fun r x => (x,r),by rw [pairs_length]; exact Nat.mul_pos coins data,?_,?_⟩
+  · intro E
+    rw [swap rs xs _]
+    simp [Nat.mul_comm]
+  · intro r
+    have h := make (n := 0) Fin.elim0 Fin.elim0 (@raw n) Listed.items Listed.all
+    let pick : Ports V n → Fin 0 ⊕ (Fin n ⊕ Bool) := Sum.elim Sum.inr (fun v => .inr (.inr (r v)))
+    have eq : (fun x => layer Fin.elim0 Fin.elim0 (@raw n) x ∘ pick) =
+        (X ∘ fun x => (x,r)) := by
+      funext x i
+      cases i <;> rfl
+    have chosen := select h pick
+    rw [eq] at chosen
+    exact ⟨fun _ => rfl,(Low.of_gates hc hk chosen).reproducible _⟩
+
 variable (apart : ∀ i, left i ≠ right i)
   (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
@@ -104,16 +148,8 @@ theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
       (∀ w, F w → E w) ∧ Probes X (fun w (j : {j // j ∈ l}) => T port left right w j.val) F := by
   obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
   let restrict (w : Draw V n) := E w ∧ w.1 = x
-  let ws := rs.map (Prod.mk x)
-  let flip (v : V) (w : Draw V n) : Draw V n := (w.1,toggle v w.2)
-  have law (v) : (ws.map (flip v)).Perm ws := by
-    have h := coins.perm (toggle v)
-      (fun r => funext fun i => by by_cases e : i=v <;> simp [toggle,e])
-    simpa [ws,flip,Function.comp_def] using h.map (Prod.mk x)
+  obtain ⟨flip,law,change⟩ := flips port x coins
   let u (w : Draw V n) := mask port w.1 w.2
-  have change (v : V) (w : Draw V n) (i : V) :
-      u (flip v w) i = if i = v then !(u w i) else u w i := by
-    by_cases e : i = v <;> simp [u,mask,flip,toggle,e]
   have dep : ∀ _i : J, ∀ k, ∃ v, ∀ w z, restrict w → restrict z → u w v = u z v → X w k = X z k := by
     rintro i (a|v)
     · exact ⟨left i, fun w z hw hz _ => by simp [X,hw.2,hz.2]⟩

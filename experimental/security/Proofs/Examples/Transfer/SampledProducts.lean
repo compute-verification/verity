@@ -1,3 +1,4 @@
+import security.Proofs.Examples.Transfer.Negative
 import security.Proofs.Transfer.Sampling
 import security.Proofs.Examples.Transfer.EdgeProducts
 
@@ -65,5 +66,49 @@ theorem sampled_security (port : V → Fin n ⊕ Bool) (left right : J → V)
       exact (congrFun (before z w) j).trans (by simpa [wrong] using hw j hj))
   rw [Nat.max_self] at h
   exact h
+
+
+omit [Listed V] in
+/-- For negated products, a frequent approximate report bounds the actual
+    readout even outside the successful event. Thus at least one of the
+    two marginal probabilities is small. Only the verifier bound includes
+    sampling and proof error. -/
+theorem sampled_negative {e : Nat} (port : V → Fin n ⊕ Bool) (left right : J → V)
+    (apart : ∀ i, left i ≠ right i)
+    (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
+      (right j = left i ∨ right j = right i) → j = i)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
+    (ids : List J) (nd : ids.Nodup) (coins : Uniform rs) (data : 0 < xs.length)
+    (tail : den * (2^e * 31^(d+1)) ≤ num * 32^(d+1))
+    (room : C.computedGates.length ≤ (ids.length-4*d*(Δ+1))+s)
+    (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
+    (work : 3*s+q ≤ b.cTot) (bits : 2*(3*s+q) ≤ b.kTot)
+    {Q : Bits n → Bits q → Prop} (ban : Task.Hard xs (Within raw · b) Q num den)
+    (feed : A × R → C.Gate → Ports V n) (pin : A × R → J → C.Gate)
+    (output : A × R → Fin q → C.Gate) (report : Draw V n → J → Bool)
+    (before : ∀ z w, trace C (feed z) X w ∘ pin z = report w)
+    (coverage : Coverage sampler first second (fun M => e < ids.countP M) ε)
+    (bad : Draw V n → A → (j : J) → Fin (children j) → Prop)
+    (forced : ∀ w, ∀ a ∈ first, ∀ j ∈ sampler.stageOne a,
+      wrong port left right report w j = true → ∃ u, bad w a j u)
+    (accept exception : Draw V n → A × R → Prop)
+    (checked : ∀ w z, accept w z → ¬exception w z →
+      Selected sampler z (fun j u => ¬bad w z.1 j u))
+    (error : scale * hits (pairs (pairs xs rs) (pairs first second)) (fun p => exception p.1 p.2)
+      ≤ err * (pairs (pairs xs rs) (pairs first second)).length) :
+    let runs := pairs (pairs xs rs) (pairs first second)
+    (den*(ε.denominator*scale)) * hits runs (fun p => accept p.1 p.2) ≤
+        (num*(ε.denominator*scale)+(ε.numerator*scale+err*ε.denominator)*den)*runs.length ∨
+    den * hits runs (fun p => Q p.1.1 (trace C (feed p.2) X p.1 ∘ output p.2)) ≤
+        num * runs.length := by
+  have outside := sampled coverage (wrong port left right report) bad forced exception checked error
+  let y (z : A × R) (w : Draw V n) := trace C (feed z) X w ∘ output z
+  apply either_rare (out := y) (task := Prod.fst) (α := num) outside ban
+  intro large z
+  exact negative_transfer port left right apart distinct incident degree covers ids nd coins tail
+    (C := C) (feed := feed z) (s := s) (pin z) report (before z)
+    (Nat.lt_of_lt_of_le large (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => Nat.le_of_not_gt h))))
+    data room hc hk work bits (output z)
 
 end Verity.Transfer.EdgeProducts

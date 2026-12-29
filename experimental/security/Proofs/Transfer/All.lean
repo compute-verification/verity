@@ -6,6 +6,8 @@ import security.Proofs.Transfer.Sampling
 import security.Proofs.Transfer.Sources
 import security.Proofs.Transfer.Checkpoints
 import security.Proofs.Transfer.Products
+import security.Proofs.Transfer.Layer
+import security.Proofs.Transfer.Robust
 import security.Proofs.Transfer.DenseProducts
 import security.Proofs.Transfer.MaskedReplay
 import security.Proofs.Transfer.MaskedProjection
@@ -29,6 +31,9 @@ linking it to the prover to establish a property of the actual computation.
 * `Parents.dense_products` supplies probes after discarding a bounded
   number of checked coordinates. `Probes.subset_transfer` uses them
   to reproduce private wires on the original matching family.
+* `layer_transfer` uses pairwise zero witnesses to recover q private
+  wires on every draw. `robust_patterns` finds clean local witnesses
+  even if the reported errors move between draws.
 
 Security corollaries apply task hardness after the transfer.
 `Correspondence.joint` handles a fixed circuit. `Dataflow.by_unrolling`

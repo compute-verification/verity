@@ -104,4 +104,40 @@ theorem Correspondence.joint {accept : W → H → Prop} {view : W → H → Z}
   lift_bound (win := fun z w => Q (task w) (tr z w ∘ read z)) corr.independent corr.error
     (fun z => on_matches hard (simple z (corr.matched z)))
 
+
+/-- If sufficiently frequent agreement makes the entire readout simple,
+    one of the two marginal probabilities must be small. E is fixed
+    before the final draw. The readout can depend on that draw. -/
+theorem either_rare {E : W → Prop} {accept : W → H → Prop} {out : H → W → Y → Bool}
+    (error : AcceptedOutside ws hs accept (fun _ => id) (fun _ => E) err scale)
+    (hard : Task.Hard xs (Within data · b) Q δ den)
+    (simple : α * ws.length < den * hits ws E → ∀ h,
+      InformationalSimplicity ws task xs data b (fun _ => True) (out h)) :
+    (den*scale) * hits (pairs ws hs) (fun p => accept p.1 p.2) ≤
+        (α*scale + err*den) * (pairs ws hs).length ∨
+    den * hits (pairs ws hs) (fun p => Q (task p.1) (out p.2 p.1)) ≤
+        δ * (pairs ws hs).length := by
+  by_cases large : α * ws.length < den * hits ws E
+  · right
+    rw [swap]
+    have avg := bound_rows hs ws (fun p => Q (task p.2) (out p.1 p.2)) (fun _ => True)
+      den (δ * ws.length) (fun i _ => by simpa using (simple large i).bound hard)
+    simpa [hits,Nat.mul_left_comm,Nat.mul_comm,Nat.mul_assoc] using avg
+  · left
+    have h := lift_bound (win := fun _ _ => True) (hs := hs) (den := den) (num := α)
+      ⟨id,fun _ _ => rfl⟩ error (fun _ => by simpa using Nat.le_of_not_gt large)
+    simpa using h
+
+/-- Either marginal bound also bounds joint success. -/
+theorem joint_of_either {R P Y : Type} {runs : List R} {task : R → P} {accept : R → Prop}
+    {out : R → Y} {Q : P → Y → Prop} {a b den : Nat}
+    (h : den * hits runs accept ≤ a * runs.length ∨
+         den * hits runs (fun r => Q (task r) (out r)) ≤ b * runs.length) :
+    Task.Joint runs task accept out Q (max a b) den := by
+  rcases h with h|h
+  · exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => h.1)))
+      (Nat.le_trans h (Nat.mul_le_mul_right _ (Nat.le_max_left _ _)))
+  · exact Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono _ (fun _ h => h.2)))
+      (Nat.le_trans h (Nat.mul_le_mul_right _ (Nat.le_max_right _ _)))
+
 end Verity.Transfer

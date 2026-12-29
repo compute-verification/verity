@@ -70,6 +70,18 @@ theorem project [Nonempty B] (X : A → I → Bool) (feed : C.Gate → I)
         exact ⟨i,rfl⟩
   exact funext fun i => same _ (want i)
 
+theorem source_count (gs : List C.Gate) : (gs.flatMap C.sources).length ≤ 2*gs.length := by
+  induction gs with
+  | nil => simp
+  | cons i is ih =>
+    have two : (C.sources i).length ≤ 2 := by
+      unfold CircuitDescription.sources
+      cases C.gate i with
+      | input => simp
+      | apply op _ => cases op; simp
+    rw [List.flatMap_cons,List.length_append,List.length_cons]
+    omega
+
 namespace Allocation
 variable {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop} {pulse : J → W → Prop}
   {feed : C.Gate → I} {pin : J → C.Gate}
@@ -111,18 +123,6 @@ private theorem extra_count (js : List J) (nd : js.Nodup)
   simp only [paid,List.length_append,List.length_map] at sz
   change extras.length ≤ s
   omega
-
-private theorem source_count (gs : List C.Gate) : (gs.flatMap C.sources).length ≤ 2*gs.length := by
-  induction gs with
-  | nil => simp
-  | cons i is ih =>
-    have two : (C.sources i).length ≤ 2 := by
-      unfold CircuitDescription.sources
-      cases C.gate i with
-      | input => simp
-      | apply op _ => cases op; simp
-    rw [List.flatMap_cons,List.length_append,List.length_cons]
-    omega
 
 /-- Only this set of parent positions can affect the chosen private outputs
 once all public answers have been supplied. The choices depend on the
