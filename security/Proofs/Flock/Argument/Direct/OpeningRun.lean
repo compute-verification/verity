@@ -311,7 +311,7 @@ theorem lane_paired (hide : Option Zk.Level0) (b : Bool) (hb : hide = none ∨ b
     · cases hide <;> rfl
   apply Exists.intro
   rw [hlr]
-  let m := cover (Prover.roundMessage (Prover.foldWord last v f.word) (Prover.foldWeight last v f.weight))
+  let m := cover (Prover.roundPoly (Prover.foldWord last v f.word) (Prover.foldWeight last v f.weight))
   exact (drawK_paired ch K st h₁).bind ((Paired.modify (fun st => { st with s := st.q.eval (coinOf v) }) _ _
     fun _ h => counted_s _ h).bind (hm.bind ((Paired.modify (fun st => { st with q := Poly.ofMsg m st.s }) _ _
       fun _ h => counted_q _ h).bind (Paired.pure _ _ _))))
@@ -339,11 +339,11 @@ end Lanes
 
 section Samples
 
-open Verity.Flock.Argument.Prover (draw join sampled sendValue valueAt embedded)
+open Verity.Flock.Argument.Prover (draw join sampled sendValue mleF embedF)
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
 
-/-- **A claim batched behind its message**: the message, the claim's nonce and its coin, then what the verifier keeps. -/
+/-- **A claim addScaled behind its message**: the message, the claim's nonce and its coin, then what the verifier keeps. -/
 theorem join_paired (F : F256 × F256 → F128 → LState → LState)
     (hF : ∀ m b st (s : Sent), Counted st s → Counted (F m b st) s) (g : Array F128) (more : Array F256)
     (f f' : Front) {s s' : Sent} {c c' : C} (K : Array (Array ByteArray) × Array LevelProof) (st : LState)
@@ -369,15 +369,15 @@ theorem sampled_paired (g : Array F128) (dim split : Nat) (f f' : Front) {s s' :
   obtain ⟨⟨⟨u, s₂⟩, c₂⟩, h₂, h⟩ := go_bind_ok' h
   obtain ⟨t₂, rfl, hy, rfl⟩ := value_mirror h₂
   obtain ⟨st', hj⟩ := join_paired ch (p := p) (fun m b st => { st with
-      q := st.q.addScaled (Poly.ofMsg m (F256.ofF (valueAt g z))) b, s := st.s + (F256.ofF (valueAt g z)).smul b,
+      q := st.q.addScaled (Poly.ofMsg m (F256.ofF (mleF g z))) b, s := st.s + (F256.ofF (mleF g z)).smul b,
       oods := st.oods.push ⟨z, b, some split⟩ }) (fun _ _ _ _ h => h) g _ f f' K { st with ood := st.ood + 1 } h
-  exact ⟨st', hz.bind ((ood_paired (valueAt g z) s₁ K st).bind ((Paired.lift hy).bind hj))⟩
+  exact ⟨st', hz.bind ((ood_paired (mleF g z) s₁ K st).bind ((Paired.lift hy).bind hj))⟩
 
 end Samples
 
 section Queries
 
-open Verity.Flock.Argument.Prover (draw asked queryNonce consistencyNonce openings rowWeight put Committed)
+open Verity.Flock.Argument.Prover (draw asked queryNonce consistencyNonce openings consW put Commit)
 open Verity.Flock.Argument.Verifier (queries drawQueries drawCoins demand enforced queryCount)
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
@@ -398,7 +398,7 @@ theorem nonce_put {s s' : Sent} {c c' : C} {v : Unit} {f : Sent → Sent} (hf : 
 
 /-- **A level's queries**: their nonces and coins, then the check of the openings the prover answers with, wherever they
 are the ones the verifier reads (`hop`) and open against its cap at any coins (`hM`). -/
-theorem asked_paired (ms : MerkleScheme) (lv : Level) (cm : Committed) {s s' : Sent} {c c' : C}
+theorem asked_paired (ms : MerkleScheme) (lv : Level) (cm : Commit) {s s' : Sent} {c c' : C}
     {o : LevelProof × Array F128} (K : Array (Array ByteArray) × Array LevelProof) (K' : Array (Array ByteArray) × Array LevelProof)
     (hK : K.1.toList <+: K'.1.toList ∧ K.2.toList <+: K'.2.toList) (st : LState) (cap : Array ByteArray) (opened : LevelProof)
     (lanes : Nat) (width : Array F128 → Nat) (fold : Array F256)
@@ -448,7 +448,7 @@ end Queries
 
 section Rise
 
-open Verity.Flock.Argument.Prover (draw asked join sampled sendCap put rise tableOf commitTo lifted embedded Committed)
+open Verity.Flock.Argument.Prover (draw asked join sampled sendCap put rise tableOf commitTo liftU embedF Commit)
 open Verity.Flock.Argument.Verifier (queries nextLevel batch Queries lvl remaining)
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
@@ -477,7 +477,7 @@ theorem cap_paired {cap cap' : Array ByteArray} {s s' : Sent} {c c' : C} {v : Un
   rfl
 
 /-- **A level's rise**: the next level's cap and its two out-of-domain samples, then this level's queries and their
-batched sum, where the proof carries the cap (`hcap`) and the openings (`hop`) the verifier reads, and they open at any
+addScaled sum, where the proof carries the cap (`hcap`) and the openings (`hop`) the verifier reads, and they open at any
 coins (`hM`). -/
 theorem rise_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray)) (a : Nat) (sd sd' : Standing)
     {s s' : Sent} {c c' : C} (st : LState) (cap' capQ : Array ByteArray) (split : Nat) (opened : LevelProof)
@@ -545,7 +545,7 @@ end Rise
 
 section Level
 
-open Verity.Flock.Argument.Prover (lanes level rise tableOf commitTo Committed)
+open Verity.Flock.Argument.Prover (lanes level rise tableOf commitTo Commit)
 open Verity.Flock.Argument.Verifier (levelRound fourLanes lvl remaining queryCount)
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
@@ -657,12 +657,12 @@ end Word
 
 section Last
 
-open Verity.Flock.Argument.Prover (lanes lastLevel asked halves put draw claimNonce Committed)
+open Verity.Flock.Argument.Prover (lanes lastLevel asked splitK put draw claimNonce Commit)
 open Verity.Flock.Argument.Verifier (levelRound fourLanes lvl remaining finalWord finalOpenings batchLast)
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
 
-theorem asked_shape (ms : MerkleScheme) (lv : Level) (cm : Committed) {s s' : Sent} {c c' : C}
+theorem asked_shape (ms : MerkleScheme) (lv : Level) (cm : Commit) {s s' : Sent} {c c' : C}
     {o : LevelProof × Array F128} (h : Prover.go (asked ch ms lv cm) (s, c) = .ok ((o, s'), c')) :
     s'.messages = s.messages ∧ s'.oods = s.oods ∧ s'.claimNonces = s.claimNonces := by
   unfold Prover.asked at h
@@ -704,8 +704,8 @@ theorem last_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
     (#[], (0, 0)) 4 _ _ _ _ _ _ st h₁
   obtain ⟨⟨⟨u₂, s₂⟩, c₂⟩, h₂, k₂⟩ := go_bind_ok' k₁
   obtain ⟨t₂, rfl, m₂, rfl⟩ := put_mirror
-    (fun q => (halves f₁.word).toList.foldl (fun q w => F128.pushBytes (q ++ header 3 1 1) w) q)
-    (forM_pending (halves f₁.word)) h₂
+    (fun q => (splitK f₁.word).toList.foldl (fun q w => F128.pushBytes (q ++ header 3 1 1) w) q)
+    (forM_pending (splitK f₁.word)) h₂
   obtain ⟨⟨⟨q, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
   have hsh := asked_shape ch ms _ _ h₃
   obtain ⟨⟨⟨u₄, s₄⟩, c₄⟩, h₄, k₄⟩ := go_bind_ok' k₃
@@ -729,7 +729,7 @@ theorem last_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
     show s₄.messages = _
     rw [hs₄]
     exact hsh.1
-  have hm₂ : Mirrors ((halves f₁.word).toList.foldlM (fun _ => absorbF) ⟨⟩ : TM PUnit) s₁.transcript () t₂ := by
+  have hm₂ : Mirrors ((splitK f₁.word).toList.foldlM (fun _ => absorbF) ⟨⟩ : TM PUnit) s₁.transcript () t₂ := by
     rw [Array.foldlM_toList]
     exact m₂
   have hw : Paired (finalWord p (remaining sch (sch.levels.size - 2) - 4)) p (s₁, (sd.caps, sd.proofs)) st₁ ()
@@ -738,8 +738,8 @@ theorem last_paired (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : A
     have h1 : (st₁.msg != p.messages.size) = false := by
       rw [hmsg, hms, hc.1]
       simp
-    have hy : p.finalProof.yr = halves f₁.word := by rw [hfin, hf₅]
-    have h2 : ((halves f₁.word).size != 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) = false := by
+    have hy : p.finalProof.yr = splitK f₁.word := by rw [hfin, hf₅]
+    have h2 : ((splitK f₁.word).size != 2 ^ (remaining sch (sch.levels.size - 2) - 4 + 1)) = false := by
       rw [← hy, hyr]
       simp
     simp only [finalWord, StateT.run_bind, StateT.run_get, pure_bind, h1, h2, Bool.false_eq_true, ite_false, hy]
@@ -770,7 +770,7 @@ end Last
 
 section From
 
-open Verity.Flock.Argument.Prover (level lastLevel openFrom proofOf rise Committed)
+open Verity.Flock.Argument.Prover (level lastLevel openFrom proofOf rise Commit)
 open Verity.Flock.Argument.Verifier (levelRound lvl remaining queries nextLevel batch withHidden extraLanes foldedLanes
   Lanes)
 
@@ -805,7 +805,7 @@ theorem head_extract {γ : Type} [Inhabited γ] (a : Array γ) (h : 0 < a.size) 
 /-- **The opening from level 0's front**: level 0's rise, the levels below the last and the last, for any start whose
 lane rounds left the coins `lanes`; the proof the prover returns carries what it sent (`Ahead`). -/
 theorem openFrom_paired (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
-    (salts : Array (Array ByteArray)) (cm : Committed) (f : Front) {s s' : Sent} {c c' : C} {P : LigeritoProof}
+    (salts : Array (Array ByteArray)) (cm : Commit) (f : Front) {s s' : Sent} {c c' : C} {P : LigeritoProof}
     (st : LState) (lanes : Lanes) (h : Prover.go (openFrom ch ms sch salts cm f) (s, c) = .ok ((P, s'), c'))
     (hL : 2 ≤ sch.levels.size) (hr : ∀ i < sch.levels.size - 1, ¬ remaining sch i < 4)
     (hr' : ∀ i, i + 1 < sch.levels.size - 1 → ¬ remaining sch i - 4 + 1 < 4) (hopens : Opens ms sch salts)
@@ -869,8 +869,8 @@ end From
 
 section Start
 
-open Verity.Flock.Argument.Prover (begin_ put draw sendCap sendValue claimNonce sendMessage valueAt embedded batched
-  roundMessage)
+open Verity.Flock.Argument.Prover (begin_ put draw sendCap sendValue claimNonce sendMessage mleF embedF addScaled
+  roundPoly)
 open Verity.Flock.Argument.Verifier (openingStart firstSample openingInit)
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
@@ -944,7 +944,7 @@ theorem begin_paired (hide : Option Zk.Level0) (cover : Prover.Cover) (hco : cov
   refine ⟨{ s with transcript := t₄ }, m₁.bind (m₂.bind (m₃.bind m₄)), rfl, ?_⟩
   unfold firstSample
   refine hz.then ?_
-  refine (ood_paired (cover.value (valueAt g z)) _ K _).then ?_
+  refine (ood_paired (cover.value (mleF g z)) _ K _).then ?_
   refine (Paired.lift hy).then ?_
   refine (hcl.then ?_)
   refine (hb.then ?_)
@@ -956,7 +956,7 @@ end Start
 
 section Whole
 
-open Verity.Flock.Argument.Prover (openFrom Committed)
+open Verity.Flock.Argument.Prover (openFrom Commit)
 open Verity.Flock.Argument.Verifier (opening openingBody openingStart openingInit firstSample laneRound levelRound lvl
   remaining queries nextLevel batch withHidden extraLanes foldedLanes settle Lanes)
 
@@ -989,7 +989,7 @@ statement and the cap (`hhead`), and its first sample and lane rounds pair with 
 from the front it left (`hrun`) then pairs with the rest. The verifier's run, up to its final check, reaches the state
 `stF` on the prover's rounds; wherever its final check accepts there, it accepts the whole opening. -/
 theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
-    (salts : Array (Array ByteArray)) (T : F128) (cm : Committed) (basisAt : Array F256 → Nat → Array F256) (f : Front)
+    (salts : Array (Array ByteArray)) (T : F128) (cm : Commit) (basisAt : Array F256 → Nat → Array F256) (f : Front)
     {s sa sf s' : Sent} {c c' : C} {P : LigeritoProof} {lanes : Lanes} {st₀ : LState}
     (hhead : Mirrors (do
         label "flock-ligerito-basis-f256-split-v0"
@@ -1044,7 +1044,7 @@ theorem opening_mirror (hide : Option Zk.Level0) (ms : MerkleScheme) (sch : _roo
 /-- **Plain Flock's opening accepts on what the honest prover sent**, wherever its final check accepts at the state its
 run reaches: `opening_mirror` from plain level 0's start, the statement, the cap, the first sample and the lane rounds. -/
 theorem plain_opening_mirror (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (salts : Array (Array ByteArray))
-    (T : F128) (cm : Committed) (g basis : Array F128) (basisAt : Array F256 → Nat → Array F256) {s s' : Sent}
+    (T : F128) (cm : Commit) (g basis : Array F128) (basisAt : Array F256 → Nat → Array F256) {s s' : Sent}
     {c c' : C} {P : LigeritoProof}
     (h : Prover.go (Prover.opening ch ms sch salts T cm g basis) (s, c) = .ok ((P, s'), c'))
     (hempty : Counted (openingInit T) s)
@@ -1079,7 +1079,7 @@ end Whole
 section Masked
 
 open Verity.Flock.Argument.Prover (Masking maskedLane maskedStart maskedOpening blind sendSums sendHiding pairCoins
-  pairSums hidingMsgs blinded put draw sendMessage foldLane lifted embedded halves fold coinOf maskMsg Started)
+  pairSums hidingMsgs blinded put draw sendMessage foldLane liftU embedF splitK foldK coinOf maskMsg Started)
 open Verity.Flock.Argument.Verifier (laneRound Lanes)
 
 variable {C : Type} (ch : Prover.Channel C) {p : LigeritoProof}
@@ -1101,8 +1101,8 @@ claim's message, where the verifier's hiding messages are the prover's (`hzl`). 
 theorem blind_paired (mk : Masking) (zl : Zk.Level0) (L : Nat) (now : Lanes) (sd sd' : Started) {s s₁ s' : Sent}
     {c c₁ c' : C} {v : Array F128} (K : Array (Array ByteArray) × Array LevelProof) (st : LState)
     (h₁ : Prover.go (draw ch 2 2) (s, c) = .ok ((v, s₁), c₁))
-    (h₂ : Prover.go (blind mk ch L (sd.coins.push (coinOf v)) (fold (coinOf v) sd.front.word)
-      (fold (coinOf v) sd.front.weight)) (s₁, c₁) = .ok ((sd', s'), c'))
+    (h₂ : Prover.go (blind mk ch L (sd.coins.push (coinOf v)) (foldK (coinOf v) sd.front.word)
+      (foldK (coinOf v) sd.front.weight)) (s₁, c₁) = .ok ((sd', s'), c'))
     (hzl : zl.msgs = sd'.msgs) :
     sd'.coins = sd.coins.push (coinOf v) ∧
       ∃ st', Paired (laneRound (some zl) p true now) p (s, K) st (now.1.push (coinOf v), sd'.rho) (s', K) st' := by
@@ -1124,15 +1124,15 @@ theorem blind_paired (mk : Masking) (zl : Zk.Level0) (L : Nat) (now : Lanes) (sd
     (fun q => q ++ header 2 0 Zk.LABEL_CLOSE.toUTF8.size ++ padded Zk.LABEL_CLOSE.toUTF8) (fun _ => rfl) e₈
   obtain ⟨⟨⟨u₉, s₉⟩, c₉⟩, e₉, k₉⟩ := go_bind_ok' k₈
   obtain ⟨t₉, rfl, m₉, rfl⟩ := absorbK_mirror e₉
-  obtain ⟨t₁₀, rfl, m₁₀, rfl⟩ := put_mirror (x := absorbSlice (halves (hidingMsgs mk L (sd.coins.push (coinOf v))
-    (pairSums mk (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)) rho
-    (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)).ybar))
-    (fun q => (halves (hidingMsgs mk L (sd.coins.push (coinOf v))
-      (pairSums mk (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)) rho
-      (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)).ybar).foldl F128.pushBytes
-      (q ++ header 3 2 (halves (hidingMsgs mk L (sd.coins.push (coinOf v))
-        (pairSums mk (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)) rho
-        (fold (coinOf v) sd.front.word) (fold (coinOf v) sd.front.weight)).ybar).size)) (fun _ => rfl) k₉
+  obtain ⟨t₁₀, rfl, m₁₀, rfl⟩ := put_mirror (x := absorbSlice (splitK (hidingMsgs mk L (sd.coins.push (coinOf v))
+    (pairSums mk (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)) rho
+    (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)).ybar))
+    (fun q => (splitK (hidingMsgs mk L (sd.coins.push (coinOf v))
+      (pairSums mk (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)) rho
+      (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)).ybar).foldl F128.pushBytes
+      (q ++ header 3 2 (splitK (hidingMsgs mk L (sd.coins.push (coinOf v))
+        (pairSums mk (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)) rho
+        (foldK (coinOf v) sd.front.word) (foldK (coinOf v) sd.front.weight)).ybar).size)) (fun _ => rfl) k₉
   obtain ⟨⟨⟨u₁₁, s₁₁⟩, c₁₁⟩, e₁₁, k₁₁⟩ := go_bind_ok' k₇
   obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₁₁
   have hind : Zk.rhoIndependent (coinOf a, coinOf b) = true ∧ rho = (coinOf a, coinOf b) := by
@@ -1190,7 +1190,7 @@ theorem maskedLanes_paired (mk : Masking) (zl : Zk.Level0) (L k0 : Nat) (K : Arr
     simp only [hf, Bool.false_eq_true, ite_false] at k₂
     obtain ⟨⟨⟨f, s₃⟩, c₃⟩, h₃, k₃⟩ := go_bind_ok' k₂
     obtain ⟨rfl, rfl, rfl⟩ := go_pure_ok' k₃
-    obtain ⟨st₂, hp₂⟩ := lane_paired ch (p := p) (some zl) false (Or.inr rfl) (maskMsg mk (n + 1)) false sd₁.front f
+    obtain ⟨st₂, hp₂⟩ := lane_paired ch (p := p) (some zl) false (Or.inr rfl) (maskMsg mk.lay mk.h (n + 1)) false sd₁.front f
       (sd₁.coins, sd₁.rho) K st₁ h₂ h₃
     refine ⟨hr₁, st₂, ?_⟩
     rw [steps_succ]
@@ -1201,7 +1201,7 @@ end Masked
 
 section MaskedWhole
 
-open Verity.Flock.Argument.Prover (Masking maskedLane maskedStart maskedOpening recordOf Committed Started)
+open Verity.Flock.Argument.Prover (Masking maskedLane maskedStart maskedOpening recordOf Commit Started)
 open Verity.Flock.Argument.Verifier (opening openingInit laneRound lvl remaining extraLanes settle firstSample)
 
 variable {C : Type} (ch : Prover.Channel C)
@@ -1210,7 +1210,7 @@ variable {C : Type} (ch : Prover.Channel C)
 run reaches: `opening_mirror` from masked level 0's start, whose verifier reads the prover's hiding messages (`hzl`) in
 their shape (`hshape`). Its lane rounds' coins are the prover's record's. -/
 theorem masked_opening_mirror (mk : Masking) (zl : Zk.Level0) (ms : MerkleScheme) (sch : _root_.Flock.Schedule)
-    (salts : Array (Array ByteArray)) (T : F128) (cm : Committed) (g basis : Array F128)
+    (salts : Array (Array ByteArray)) (T : F128) (cm : Commit) (g basis : Array F128)
     (basisAt : Array F256 → Nat → Array F256) {s s' : Sent} {c c' : C} {P : LigeritoProof} {msgs : Zk.Level0Msgs}
     {rec₀ : Zk.L0Rec}
     (h : Prover.go (maskedOpening mk ch sch ms salts T cm g basis) (s, c) = .ok (((P, msgs, rec₀), s'), c'))
