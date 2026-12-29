@@ -28,12 +28,12 @@ theorem plain_sumchecks (comm : Comm) (assoc : Assoc) (st : Setup) (p : _root_.F
   repeat' same_step
   refine bind_congr fun _ => ?_
   refine bind_both (forIn_steps _ _ _ _ fun i s => by
-    simp only [Sumcheck.round,zerocheckRounds,challenge,bind_assoc,pure_bind,map_eq_pure_bind,
+    simp only [Sumcheck.round,zerocheckRounds,nextZerocheckClaim,heldMessage,challenge,bind_assoc,pure_bind,map_eq_pure_bind,
       comm (p.zerocheck.rounds[i]!).1 _,← assoc (p.zerocheck.rounds[i]!).2]) fun first => bind_congr fun _ => ?_
   repeat' same_step
   rw [comm p.zerocheck.finalA]
   refine bind_both (forIn_steps _ _ _ _ fun i s => by
-    simp only [Sumcheck.round,lincheckRounds,challenge,bind_assoc,pure_bind,map_eq_pure_bind,
+    simp only [Sumcheck.round,lincheckRounds,nextLincheckClaim,heldMessage,challenge,bind_assoc,pure_bind,map_eq_pure_bind,
       ← assoc (p.lincheck.rounds[i]!).2]) fun second => ?_
   cases st.fold.folded _ _ _ (first.2.extract 0 (st.fold.kLog - 6)) second.2 with
   | error e => rfl
@@ -69,10 +69,10 @@ theorem masked_sumchecks (st : Setup) (lay : PadLayout) (p : _root_.Flock.Proof)
   simp only [bind_assoc,pure_bind,map_eq_pure_bind,liftM_pure,lift_fold,maskedReducing]
   repeat' same_step
   refine bind_both (forIn_steps _ _ _ _ fun i s => by
-    simp only [Sumcheck.round,zerocheckRounds,challenge,bind_assoc,pure_bind,map_eq_pure_bind,Slot.pad]) fun first => ?_
+    simp only [Sumcheck.round,zerocheckRounds,nextZerocheckClaim,heldMessage,challenge,bind_assoc,pure_bind,map_eq_pure_bind,Slot.pad]) fun first => ?_
   repeat' same_step
   refine bind_both (forIn_steps _ _ _ _ fun i s => by
-    simp only [Sumcheck.round,lincheckRounds,challenge,bind_assoc,pure_bind,map_eq_pure_bind,Slot.pad]) fun second => ?_
+    simp only [Sumcheck.round,lincheckRounds,nextLincheckClaim,heldMessage,challenge,bind_assoc,pure_bind,map_eq_pure_bind,Slot.pad]) fun second => ?_
   cases st.fold.folded _ _ _ (first.2.extract 0 (st.kLog - 6)) second.2 with
   | error e => rfl
   | ok comb => simp only [pure_bind]; rfl

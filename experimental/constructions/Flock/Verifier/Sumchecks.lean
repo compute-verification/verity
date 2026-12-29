@@ -9,7 +9,7 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
 
-variable {A : Type} [Inhabited A] (h : Held A)
+variable {A : Type} (h : Held A)
 
 /-- What the sumchecks read of a statement and of the variant. -/
 structure Reducing where
@@ -38,6 +38,25 @@ structure Reduced (A : Type) where
   c : A
   constraints : Array (String × A)
 
+/-- The claim after a zerocheck round at its coordinate z: the prover sends
+    (g(1), g(∞)) of the round's quadratic g, g(0) is derived from the claim,
+    and the claim becomes g(r). -/
+def nextZerocheckClaim (z : F128) (claim : A) (g : A × A) (r : F128) : A :=
+  let g₀ := h.times (h.add claim (h.times g.1 z)) (1 + z).inv
+  h.add (h.add (h.times g₀ (1 + r)) (h.times g.1 r)) (h.times g.2 (r * (1 + r)))
+
+/-- The claim after a lincheck round: the prover sends (q(1), q(∞)) of the
+    round's quadratic q, q(0) is the claim plus q(1), and the claim becomes q(r). -/
+def nextLincheckClaim (claim : A) (q : A × A) (r : F128) : A :=
+  let e₀ := h.add claim q.1
+  let e₁ := h.add (h.add e₀ q.1) q.2
+  h.add (h.add (h.times q.2 (r * r)) (h.times e₁ r)) e₀
+
+/-- A round's message as held: each of its two numbers at its slot. -/
+def heldMessage (slot : Nat → Slot) (g : F128 × F128) : A × A := (h.one g.1 (slot 0),h.one g.2 (slot 1))
+
+variable [Inhabited A]
+
 /-- One sumcheck: which messages it reads, and how a round moves the claim. -/
 structure Sumcheck (A : Type) where
   message : _root_.Flock.Proof → Nat → F128 × F128
@@ -49,7 +68,8 @@ def challenge (g : F128 × F128) : TM F128 := do
   absorbF g.2
   sample
 
-/-- One round on the claim, the coins so far and the transcript. -/
+/-- One round on the claim, the coins so far and the transcript: the message
+    as sent goes to the transcript, and the claim moves on it as held. -/
 def Sumcheck.round (s : Sumcheck A) (coordinates : Array F128) (p : _root_.Flock.Proof) (i : Nat)
     (now : A × Array F128) : TM (A × Array F128) := do
   let r ← challenge (s.message p i)
@@ -57,18 +77,11 @@ def Sumcheck.round (s : Sumcheck A) (coordinates : Array F128) (p : _root_.Flock
 
 def zerocheckRounds : Sumcheck A where
   message := fun p i => p.zerocheck.rounds[i]!
-  next := fun i coordinates claim g r =>
-    let g1 := h.one g.1 (.zerocheck i 0)
-    let g0 := h.times (h.add claim (h.times g1 coordinates[i]!)) (1 + coordinates[i]!).inv
-    h.add (h.add (h.times g0 (1 + r)) (h.times g1 r)) (h.times (h.one g.2 (.zerocheck i 1)) (r * (1 + r)))
+  next := fun i coordinates claim g => nextZerocheckClaim h coordinates[i]! claim (heldMessage h (.zerocheck i) g)
 
 def lincheckRounds : Sumcheck A where
   message := fun p i => p.lincheck.rounds[i]!
-  next := fun i _ claim q r =>
-    let q1 := h.one q.1 (.lincheck i 0)
-    let qinf := h.one q.2 (.lincheck i 1)
-    let e0 := h.add claim q1
-    h.add (h.add (h.times qinf (r * r)) (h.times (h.add (h.add e0 q1) qinf) r)) e0
+  next := fun i _ claim q => nextLincheckClaim h claim (heldMessage h (.lincheck i) q)
 
 /-- Bind the statement, and the pads' root when there is one. -/
 def bindStatement (st : Reducing) (pads : Option ByteArray) (p : _root_.Flock.Proof) : TM Unit := do
