@@ -101,10 +101,16 @@ theorem length_sessionMessages (long : ∀ e, (coin.encode e).length = numberBit
     r₂]
   simp [sendCount_send, sendCount_draw, show sendCount [] = 0 from rfl]
 
-/-- **The honest run** (`HonestLaw`). -/
-theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing
-    ω node leaf saltBits low := by
-  intro s a tape c codecs fit
+/-- **The honest run's messages**: against coins of the schedule's lengths, the honest session's messages and the draws,
+woven in the moves' order; they split back. -/
+theorem honest_messages (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+    (c : SessionCoins E (constraints s)) (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
+    let ms := sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c)
+    let all := weave (sessionTurns (constraints s) numberBits) ms (sessionDraws coin numberBits c)
+    chainMessages (sessionTurns (constraints s) numberBits)
+      (honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
+        saltBits low s a tape) (sessionDraws coin numberBits c) = all.map some ∧
+      split (sessionTurns (constraints s) numberBits) all = (ms, sessionDraws coin numberBits c) := by
   have long := codecs.long
   have back := codecs.back
   have hm := length_sessionMessages coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
@@ -136,15 +142,17 @@ theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constr
       exact List.take_left' (List.length_take_of_le j))
     (fun a' b' bits e => widths_at widths a' b' bits e) (sessionTurns (constraints s) numberBits) [] [] rfl
     (by simp [said, weave]) (by simp [delivered]; rfl)
-  have run' : chainMessages (sessionTurns (constraints s) numberBits)
-      (honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
-        saltBits low s a tape) (sessionDraws coin numberBits c) =
-      (weave (sessionTurns (constraints s) numberBits)
-        (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
-        (sessionDraws coin numberBits c)).map some := run.1
+  exact ⟨run.1, split_weave _ _ _ hm hd⟩
+
+/-- **The honest run** (`HonestLaw`). -/
+theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing
+    ω node leaf saltBits low := by
+  intro s a tape c codecs fit
+  obtain ⟨run, parts⟩ := honest_messages coin numberBits digest digestBits D commit constraints encode lagrange skip
+    pinned packing ω node leaf saltBits low s a tape c codecs fit
   unfold response
-  rw [run', mapM_map_some, Option.bind_some, split_weave _ _ _ hm hd]
-  exact readSession_back coin numberBits digest digestBits long back codecs.longDigest codecs.backDigest _ _
+  rw [run, mapM_map_some, Option.bind_some, parts]
+  exact readSession_back coin numberBits digest digestBits codecs.long codecs.back codecs.longDigest codecs.backDigest _ _
     (opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.1)
     (opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.2)
 
