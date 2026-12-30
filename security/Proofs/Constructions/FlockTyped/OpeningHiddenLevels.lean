@@ -24,13 +24,13 @@ theorem join_shift (x δ : Wide F) (m : Said F) (y : Wide F) (n : Said F) (β : 
 theorem hidden_level0_tracks (sch : List Level) (tape : List Bool) (bl : Blinds F) (rep : ℕ) (g : ℕ → F)
     (f : Front F) (rounds : List (Wide F)) (z₁ z₂ : List F) (β₁ β₂ : F) (q : QueryCoins F) (ρ : Wide F × Wide F)
     (s : Carried F F)
-    (hw : f.word = Wide.ofE ∘ splitOf (blindedWord (sch.getD 0 ⟨0, 0, 0, 0⟩) bl rep g rounds ρ))
-    (hsize : f.size = 2 ^ ((sch.getD 0 ⟨0, 0, 0, 0⟩).cols + 1)) (hr : rounds.length = (sch.getD 0 ⟨0, 0, 0, 0⟩).lanes)
-    (hz₁ : z₁.length = (sch.getD 0 ⟨0, 0, 0, 0⟩).cols + 1) (hz₂ : z₂.length = (sch.getD 0 ⟨0, 0, 0, 0⟩).cols + 1)
-    (hcap : (sch.getD 0 ⟨0, 0, 0, 0⟩).cap ≤ (sch.getD 0 ⟨0, 0, 0, 0⟩).d)
-    (hss : (saltsAt saltBits sch tape 0).length = 2 ^ (sch.getD 0 ⟨0, 0, 0, 0⟩).d)
+    (hw : f.word = Wide.ofE ∘ splitOf (blindedWord (sch.getD 0 noLevel) bl rep g rounds ρ))
+    (hsize : f.size = 2 ^ ((sch.getD 0 noLevel).cols + 1)) (hr : rounds.length = (sch.getD 0 noLevel).lanes)
+    (hz₁ : z₁.length = (sch.getD 0 noLevel).cols + 1) (hz₂ : z₂.length = (sch.getD 0 noLevel).cols + 1)
+    (hcap : (sch.getD 0 noLevel).cap ≤ (sch.getD 0 noLevel).d)
+    (hss : (saltsAt saltBits sch tape 0).length = 2 ^ (sch.getD 0 noLevel).d)
     (hsalt : ∀ t ∈ saltsAt saltBits sch tape 0, t.length = saltBits) (hpack : ∀ e, pack (unpack e) = e) (hrep : rep < 2) :
-    let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
+    let lv := sch.getD 0 noLevel
     let cm := commitRows node leaf lv (hiddenRow ω c unpack lv bl g) (saltsAt saltBits sch tape 0)
     let res := foldLevel ω node leaf low saltBits unpack sch 0 tape cm.1 f ⟨[], [(z₁, β₁), (z₂, β₂)], q⟩
     let o := res.2.2

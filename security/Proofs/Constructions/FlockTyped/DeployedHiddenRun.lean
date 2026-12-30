@@ -118,7 +118,7 @@ theorem hidden_check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes �
     simp only [List.getElem_zipIdx, List.getElem_zip, Nat.zero_add]
     have ec : (A.2.1)[j]'(by rw [hcaps]; simpa using hjL) = (capOf cap p j).toList := by
       simp only [hcaps, List.getElem_map, List.getElem_range]
-    rw [ec, ← List.getD_eq_getElem _ ⟨0, 0, 0, 0⟩, ← List.getD_eq_getElem _ [],
+    rw [ec, ← List.getD_eq_getElem _ noLevel, ← List.getD_eq_getElem _ [],
       hiddenSchedule_getD S.m j hjL, hpos]
     rcases j with _ | j
     · simp only [↓reduceIte, List.getD_cons_zero, capOf]

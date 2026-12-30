@@ -106,7 +106,7 @@ theorem hiddenCommitment_repetition (pack : Word → F) (unpack : F → Word) (S
     hiddenCommitment ω padding node leaf saltBits pack unpack S (w.repetition saltBits r) bl =
       hiddenCommitment ω padding node leaf saltBits pack unpack S w bl := by
   have plain : ∀ tape, saltsAt saltBits (hiddenSchedule S.m) tape 0 = saltsAt saltBits (schedule S.m) tape 0 := fun tape => by
-    have d : ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d = ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d := by
+    have d : ((hiddenSchedule S.m).getD 0 noLevel).d = ((schedule S.m).getD 0 noLevel).d := by
       unfold hiddenSchedule
       cases schedule S.m <;> rfl
     simp only [saltsAt_eq, d, List.take_zero]

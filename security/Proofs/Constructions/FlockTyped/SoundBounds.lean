@@ -82,7 +82,7 @@ def Extraction [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Pro
   ∀ P : Prover,
     (hits (seededDraws points coins (seqs (sessions points coins) reruns))
         (fun d => Lost lagrange skip pinned packing ω node leaf saltBits low S (d.2.map fun c => (c, run P c)) (d.1, run P d.1)) : ℝ) ≤
-      (2 : ℝ) ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d / (Real.exp 1 * reruns) *
+      (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) *
         (seededDraws points coins (seqs (sessions points coins) reruns)).length
 
 /-- **(f) Unbound**, at the words `words P` (each level's the plurality of its verifying rows over the runs of P on
@@ -159,7 +159,7 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Decide
           (hits (Transfer.pairs (sessions points coins) (sessions points coins))
             (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1)
               (w.2, run P w.2)).isSome) : ℝ) +
-        (2 : ℝ) ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d / (Real.exp 1 * reruns) * draws.length +
+        (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
         c * Real.sqrt ((hits forks fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S true
           (w.1, run P w.1) (w.2, run P w.2)).isSome : ℝ) / forks.length) * draws.length) := by
   dsimp only

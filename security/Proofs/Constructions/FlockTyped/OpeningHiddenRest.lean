@@ -15,11 +15,11 @@ def hiddenRest (S : Constraints) (rep : ℕ) (b : Batched F F S) (r : HiddenResp
     (o : Openings Digest) (st : Carried F F × List (List Digest) × List (List ℕ)) : List (Equation F) × Bool :=
   let sch := hiddenSchedule S.m
   let R := sch.length - 1
-  let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
+  let lv := sch.getD 0 noLevel
   let o' := cutRows (2 ^ lv.lanes) o
   let folds := r.folds.modifyHead fun f => { f with rounds := [] }
   let s := { st.1 with claim := lanes st.1.claim r.last k.opening.rounds, levels := st.1.levels ++ [k.opening.rounds] }
-  let qp := query pack low R (sch.getD R ⟨0, 0, 0, 0⟩) k.opening.rounds (o'.getD R ⟨[], [], []⟩) k.opening.query none s
+  let qp := query pack low R (sch.getD R noLevel) k.opening.rounds (o'.getD R ⟨[], [], []⟩) k.opening.query none s
   let weight := residual ω (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
     (k.opening.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds qp.1.levels qp.1.samples qp.1.cons
   let shapes := folds.length == R && k.opening.folds.length == R && o'.length == R + 1 && r.last.length == 4 &&
@@ -35,7 +35,7 @@ omit [CharP F 2] [Inhabited Digest] in
 theorem checkHidden_eq (S : Constraints) (rep : ℕ) (cap : List Digest) (b : Batched F F S)
     (r : HiddenResponse Digest F F) (k : HiddenCoins F) (o : Openings Digest) :
     let sch := hiddenSchedule S.m
-    let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
+    let lv := sch.getD 0 noLevel
     let q := (k.opening.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).query
     let start : Carried F F := ⟨(r.handOver.blinded + blindSum ω pack c lv rep k.pair r.handOver.padding
       (positions low lv q.queries) q.alpha (o.headD ⟨[], [], []⟩).rows * q.batch, r.after), [],

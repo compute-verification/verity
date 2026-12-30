@@ -145,7 +145,7 @@ omit [CharP F 2] in
 theorem chStep_fst {Digest : Type} (sch : List Level) (o : Openings Digest) :
     ∀ (xs : List (ℕ × Fold Digest F × FoldCoins F)) (st : Carried F F × List (List Digest) × List (List ℕ)),
       (xs.foldl (chStep low packing.pack sch o) st).1 = xs.foldl (fun s (l, f, fc) =>
-        (level packing.pack low l (sch.getD l ⟨0, 0, 0, 0⟩) f fc (o.getD l ⟨[], [], []⟩) s).1) st.1
+        (level packing.pack low l (sch.getD l noLevel) f fc (o.getD l ⟨[], [], []⟩) s).1) st.1
   | [], _ => rfl
   | ⟨_, _, _⟩ :: xs, _ => chStep_fst sch o xs _
 

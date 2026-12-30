@@ -174,7 +174,7 @@ theorem reads_opening (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
   obtain ⟨fp, ff, each, fr, fq⟩ := fit
   rw [length_schedule] at ff
   have R3 := levelsAt_ge S.m
-  have last : (schedule S.m).getD ((schedule S.m).length - 1) ⟨0, 0, 0, 0⟩ = levelAt S.m (levelsAt S.m - 1) := by
+  have last : (schedule S.m).getD ((schedule S.m).length - 1) noLevel = levelAt S.m (levelsAt S.m - 1) := by
     rw [length_schedule]; exact schedule_getD S.m _ (by omega)
   rw [last] at fq
   have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
