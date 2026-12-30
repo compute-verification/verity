@@ -15,44 +15,58 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
   (low : E → Nat)
 
-/-- **(a) Any prover's run** (`RunLaw`). -/
-theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
-    saltBits low := by
-  intro s σ c codecs fit
-  have coins := readSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit
-  -- where every message comes, the draws are the coins drawn
-  have drawn : ∀ ms, chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c) =
-      ms.map some → (split (sessionTurns (constraints s) numberBits) ms).2 = sessionDraws coin numberBits c := by
+/-- **A verdict that reads the coins and the response**: against draws as many as the moves draw that read back as the
+coins c, the run is accepted exactly where its response reads and `accept` takes it at c. -/
+theorem accepted_iff {C R : Type} (ts : List Move) (readC : Draws C) (readR : Replies R) (accept : R → C → Bool)
+    (σ : Strategy) (c : C) (draws : List Message) (count : drawsIn ts ts.length = draws.length)
+    (back : readC.all draws.flatten = some c) :
+    verdictRun ts (decideBy readC readR accept) σ draws = some [true] ↔
+      (((chainMessages ts σ draws).mapM id).bind fun ms => readR.all (split ts ms).1).any fun r => accept r c := by
+  have drawn : ∀ ms, chainMessages ts σ draws = ms.map some → (split ts ms).2 = draws := by
     intro ms sent
-    have := (split_draws σ (sessionDraws coin numberBits c) (sessionTurns (constraints s) numberBits) 0 0 [] [] ms rfl
-      (by simpa [chainMessages] using sent)).1
-    rw [this, draws_back coin numberBits (constraints s) numberBits c fit, List.drop_zero, List.take_length]
-  unfold verdictAt response
+    have := (split_draws σ draws ts 0 0 [] [] ms rfl (by simpa [chainMessages] using sent)).1
+    rw [this, count, List.drop_zero, List.take_length]
   rw [verdict_true]
   constructor
   · rintro ⟨ms, sent, ok⟩
     rw [sent, mapM_map_some, Option.bind_some]
-    unfold decideSession at ok
-    rw [drawn ms sent, coins] at ok
+    unfold decideBy at ok
+    rw [drawn ms sent, back] at ok
     revert ok
-    cases (readSession coin numberBits digest digestBits (constraints s)).all
-      (split (sessionTurns (constraints s) numberBits) ms).1 with
+    cases readR.all (split ts ms).1 with
     | none => simp
     | some r => simp
   · intro ok
-    cases all : (chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).mapM id with
+    cases all : (chainMessages ts σ draws).mapM id with
     | none => simp [all] at ok
     | some ms =>
       have sent := eq_map_some all
       refine ⟨ms, sent, ?_⟩
       rw [all, Option.bind_some] at ok
-      unfold decideSession
-      rw [drawn ms sent, coins]
+      unfold decideBy
+      rw [drawn ms sent, back]
       revert ok
-      cases (readSession coin numberBits digest digestBits (constraints s)).all
-        (split (sessionTurns (constraints s) numberBits) ms).1 with
+      cases readR.all (split ts ms).1 with
       | none => simp
       | some r => simp
+
+/-- **The order on a prefix of the moves**: two draw lists that agree on the prefix's draws give the same messages
+over it. -/
+theorem prefix_order (a b : List Move) (σ : Strategy) (d d' : List Message) (same : d.take (drawCount a) = d'.take (drawCount a)) :
+    (chainMessages (a ++ b) σ d).take a.length = (chainMessages (a ++ b) σ d').take a.length := by
+  cases a with
+  | nil => simp
+  | cons t a =>
+    have := order_law (t :: a ++ b) σ d d' a.length (by
+      rw [show a.length + 1 = (t :: a).length from rfl, drawsIn_prefix]; exact same)
+    simpa using this
+
+/-- **(a) Any prover's run** (`RunLaw`). -/
+theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
+    saltBits low := by
+  intro s σ c codecs fit
+  exact accepted_iff _ _ _ _ σ c _ (draws_back coin numberBits (constraints s) numberBits c fit)
+    (readSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **(b) at Flock** (`SessionOrder`). -/
@@ -69,16 +83,10 @@ theorem session_order : SessionOrder (E := E) coin numberBits := by
     have len : 2 + (repetitionTurns S numberBits).length =
         ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits).length := by
       simp; omega
-    have count : drawsIn (sessionTurns S numberBits) (1 + (repetitionTurns S numberBits).length + 1) =
-        1 + (repetitionDraws coin numberBits c.first).length := by
-      rw [show 1 + (repetitionTurns S numberBits).length + 1 = 2 + (repetitionTurns S numberBits).length by omega,
-        len, shape, drawsIn_prefix, drawCount_append,
-        drawCount_repetition coin numberBits S numberBits c.first fc.1]
-      simp [drawCount, Move.isDraw]
-    rw [show 2 + (repetitionTurns S numberBits).length = 1 + (repetitionTurns S numberBits).length + 1 by omega]
-    refine order_law _ σ _ _ _ ?_
-    rw [count]
-    simp only [sessionDraws, ← hp, ← hf, List.cons_append]
+    rw [len, shape]
+    refine prefix_order _ _ σ _ _ ?_
+    rw [drawCount_append, drawCount_repetition coin numberBits S numberBits c.first fc.1]
+    simp only [drawCount, Move.isDraw, List.countP_cons, List.countP_nil, sessionDraws, ← hp, ← hf]
     rw [Nat.add_comm]
     simp [List.take_succ_cons]
 

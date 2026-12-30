@@ -293,6 +293,25 @@ theorem drawCount_opening (m bits : Nat) : drawCount (openingTurns m bits) =
 
 variable {E : Type} (coin : Codec E) (numberBits : Nat)
 
+theorem length_tailDraws (ss : List (List E × E)) (q : QueryCoins E) :
+    (tailDraws coin numberBits ss q).length = 2 * ss.length + 3 := by
+  have samples : ∀ ss : List (List E × E), (ss.flatMap fun (z, β) =>
+      [(Format.count (Format.number coin numberBits) z.length).write z, (Format.number coin numberBits).write β]).length =
+      2 * ss.length := fun ss => by
+    induction ss with
+    | nil => rfl
+    | cons s ss ih' => simp [List.flatMap_cons, ih']; omega
+  simp only [tailDraws, List.length_append, samples, queryDraws, List.length_cons, List.length_nil]
+
+theorem length_foldsDraws (fs : List (FoldCoins E)) : (fs.flatMap (foldDraws coin numberBits)).length =
+    (fs.map fun f => f.rounds.length + 2 * f.samples.length + 3).sum := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [List.flatMap_cons, List.length_append, ih, List.map_cons, List.sum_cons]
+    simp only [foldDraws, List.length_append, List.length_map, length_tailDraws]
+    omega
+
 theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
     (openingDraws coin numberBits c).length =
       2 + ((List.range (levelsAt S.m - 1)).map fun l => lanesAt S.m l + 7).sum + lanesAt S.m (levelsAt S.m - 1) + 3 := by
@@ -312,21 +331,7 @@ theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit 
     simp only [List.get_eq_getElem] at g₁ g₂
     rw [g₁, g₂]
     rfl
-  have len : ∀ fs : List (FoldCoins E), (fs.flatMap (foldDraws coin numberBits)).length =
-      (fs.map fun f => f.rounds.length + 2 * f.samples.length + 3).sum := by
-    intro fs
-    induction fs with
-    | nil => rfl
-    | cons f fs ih =>
-      have samples : ∀ ss : List (List E × E), (ss.flatMap fun (z, β) =>
-          [(Format.count (Format.number coin numberBits) z.length).write z, (Format.number coin numberBits).write β]).length =
-          2 * ss.length := fun ss => by
-        induction ss with
-        | nil => rfl
-        | cons s ss ih' => simp [List.flatMap_cons, ih']; omega
-      rw [List.flatMap_cons, List.length_append, ih, List.map_cons, List.sum_cons]
-      simp only [foldDraws, tailDraws, List.length_append, List.length_map, samples, queryDraws, List.length_cons, List.length_nil]
-      omega
+  have len := length_foldsDraws coin numberBits
   simp only [openingDraws, List.length_append, List.length_cons, List.length_nil, len, folds, List.length_map, fr,
     queryDraws, lanesLast]
 

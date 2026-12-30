@@ -10,6 +10,7 @@ import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
 import constructions.FlockTyped.Conversation
+import constructions.FlockTyped.MaskedConversation
 
 /-! # Flock, its top layer
 

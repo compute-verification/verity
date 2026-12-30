@@ -179,4 +179,12 @@ def Draws.all {X : Type} (r : Draws X) (m : Message) : Option X :=
   | some (x, []) => some x
   | _ => none
 
+/-- **A verdict on coins and a response**: `accept` on what the draws and the messages read back as; one that does not
+read is refused. -/
+def decideBy {C R : Type} (readC : Draws C) (readR : Replies R) (accept : R → C → Bool) (drawn : Message)
+    (ms : List Message) : Bool :=
+  match readC.all drawn, readR.all ms with
+  | some c, some r => accept r c
+  | _, _ => false
+
 end Constructions.FlockTyped

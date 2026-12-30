@@ -269,12 +269,9 @@ local notation "flockAt" => flock (lagrange := lagrange) (skip := skip) (pinned 
 
 /-- **The verdict**: `flock` on the response read from the messages and the coins read from the draws; a message or a
 draw that does not read is refused. -/
-def decideSession (s : CircuitStatement D commit) (drawn : Message)
-    (ms : List Message) : Bool :=
-  match (readSessionCoins coin numberBits (constraints s)).all drawn,
-      (readSession coin numberBits digest digestBits (constraints s)).all ms with
-  | some c, some r => flockAt s r c
-  | _, _ => false
+def decideSession (s : CircuitStatement D commit) : Message → List Message → Bool :=
+  decideBy (readSessionCoins coin numberBits (constraints s)) (readSession coin numberBits digest digestBits (constraints s))
+    fun r c => flockAt s r c
 
 /-- **Flock's conversation** at a statement. -/
 def conversation (s : CircuitStatement D commit) : Protocol (Local Ask) (Fin 1) Unit :=
