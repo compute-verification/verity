@@ -78,7 +78,7 @@ theorem maskedRepetition_answers
   simp only [MaskedCoins.degenerate, Bool.or_eq_false_iff, List.any_eq_false, List.mem_finRange, decide_eq_true_eq,
     forall_true_left, Bool.not_eq_false'] at hd'
   obtain ⟨hout, hpair⟩ := hd'
-  simp only [maskedRepetition, maskedRepetitionResponse, MaskedCoins.stops, hd, Bool.false_or]
+  simp only [maskedRepetition, maskedRepetitionResponse, Wide.tabulate_id, MaskedCoins.stops, hd, Bool.false_or]
   obtain ⟨claim, equations, product, holds, sent⟩ :=
     honestFront_correct lagrange skip pinned facts fixed packing pf S w.table points c.plain hz hout
   set hf := honestFront lagrange skip pinned packing S w.table (link S points) c.plain with hfdef

@@ -106,25 +106,34 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   deciding, on that library's graph, at profiles with narrow leaves. The first three: PROBABILITY over the verifier's
   live coins. The last, for an honest verifier: at any fixed coins, PROBABILITY over the prover's tape; primitive
   idealized: hm96's leaves hide (`Hm96Hiding`, error δ). Errors and other hypotheses are that entry's.
+* `conversation_sound_exhaustive_run`, `Deployed.conversation_sound_exhaustive_deployed`. COUNT over the link points,
+  both repetitions' coins and the extractor's seeds (`seededDraws`), any prover of `conversation`, at the deployed
+  field and a table of 2^22 to 2^35 bits: the draws on which `flock` accepts and the extractor, which searches every
+  table (`searchDecoder`), finds no opening of the circuit statement are at most `Errors.bound` at the deployed counts
+  (`Deployed.errors`: the link's, the front's and the opening's, `openingBound` at the radius `Deployed.radAt` and the
+  list size `Deployed.listAt`), plus the draws on which the run is broken, unbound or lost (`Broken`, `Unbound`,
+  `Lost`). A check on the statement: its block has at most 2^35 bits; the number of tables near a word is
+  `Deployed.listSize`'s. No assumption. Of the three events, the broken draws are bounded by colliding pairs of runs
+  (`broken_pairs`) and the lost ones by a share (`extraction`); no bound on the unbound draws is proved
+  (`UnboundShare`), nor that `Errors.bound` is small against the number of draws (`Numbers`). The extractor's time is
+  not bounded.
 * `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
   rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most b·n of
   every |E| coin tuples, |E| the number of elements drawn from and b the coins at which one round moves two different
   claims to the same one. b = 2 for the lincheck and, where no outer coordinate is 1, for the zerocheck, in
   characteristic 2. No assumption.
 
-Not established: knowledge soundness of `flock`. `conversation_knowledge_sound` composes `KnowledgeSoundness` on the
-run of any prover of `conversation` from counts. Proved of them: the front's at the run of any prover (`front_sound`,
-from checks on the parameters and distinct elements to draw from; `conversation_knowledge_sound_front` is the
-composition with it discharged), the link points' (`link_sound`), the extractor's reruns (`extraction`), the tree's
-binding as broken pairs (`merkle_binding`, `broken_pairs`). A decoder that searches every table lists every table
-within the radius (`searchDecoder`, `searchDecoder_complete`), and `conversation_sound_exhaustive` is the composition
-at it: its extractor's time is not bounded, so it is not knowledge soundness with an efficient extractor, which needs
-an efficient list decoder for the code. `Prop`s still to be proved: the opening's count (`OpeningSound`, which
-`opening_sound` composes from six counts: the last level's is proved, `lastLevel_zero`; at any prover's run, of the
-folds' count the part where a table near the word, folded, is on the claim after the lanes, `lanesSum`, from
-`ListSize`, a response the check accepts sending every lane message, `lanes_sent`, and the queries' below the last
-level, `queries_sound`, from `ListSize` and `QueryOrder`, both still to be proved) and the number of tables near a
-word (`ListSize`, of each level's code; `conversation_sound_exhaustive` takes it of level 0's tables). Zero knowledge
+Not established: knowledge soundness of `flock` with an efficient extractor. `conversation_knowledge_sound` composes
+`KnowledgeSoundness` on the run of any prover of `conversation` from counts, each proved for any prover: the front's
+(`front_sound`, from checks on the parameters and distinct elements to draw from; `conversation_knowledge_sound_front`
+is the composition with it discharged), the link points' (`link_sound`), the opening's (`opening_sound_run`: the six
+counts `opening_sound` composes, at any prover's run, from the number of tables near a word, `ListSize`, and the lane
+coins' fold, `LanesFold`, both proved at the deployed code, `Deployed.listSize` and `Deployed.lanesFold_deployed`),
+the extractor's reruns (`extraction`), the tree's binding as broken pairs (`merkle_binding`, `broken_pairs`). A
+decoder that searches every table lists every table within the radius (`searchDecoder`, `searchDecoder_complete`), and
+`conversation_sound_exhaustive` is the composition at it: its extractor's time is not bounded, so it is not knowledge
+soundness with an efficient extractor, which needs an efficient list decoder for the code. `Prop`s still to be proved:
+a bound on the unbound draws (`UnboundShare`); that the error is small against the draws (`Numbers`). Zero knowledge
 of `maskedFlock`: `Simulation`, stated of `maskedSession`, is proved of nothing; knowledge soundness of `maskedFlock`
 is not stated. Nor: more for a prover that deviates in `maskedConversation` than `masked_run_law` and
 `masked_session_order`; codecs at the deployed verifier's own digests; a `CommitmentCircuit` for the deployed
@@ -134,10 +143,9 @@ prover's or the verifier's time.
 
 ## (iii) How Verity uses it
 
-Nothing of Verity's reads this library yet: SPOT's base argument is `constructions/Flock`. The first missing
-hypotheses are those `conversation_knowledge_sound_front` still takes: the opening's count (`OpeningSound`) and an
-efficient list decoder (`ListComplete` at a decoder with a bound on its lists and on its cost); with them `flock` has
-an extractor that returns an `Opening` of the circuit statement.
+Nothing of Verity's reads this library yet: SPOT's base argument is `constructions/Flock`. The first missing piece is
+an efficient list decoder (`ListComplete` at a decoder with a bound on its lists and on its cost); with it `flock` has
+an efficient extractor that returns an `Opening` of the circuit statement.
 
 The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, which
 `maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).

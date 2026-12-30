@@ -143,6 +143,7 @@ import Proofs.Constructions.FlockTyped.StatementLaw
 import Proofs.Constructions.FlockTyped.StatementMask
 import Proofs.Constructions.FlockTyped.Example.Run
 import Proofs.Constructions.FlockTyped.Example.Converse
+import Proofs.Constructions.FlockTyped.Example.Masked
 import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
@@ -360,6 +361,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `Example/Run`: a seven-gate statement run through `session` and `flock` (`Example.run`, `Example.session_block`).
 * `Example/Converse`: its honest session's messages replayed through `conversation`, which is the honest prover's run
   (`Example.replay_honest`).
+* `Example/Masked`: the statement run through `maskedSession` and `maskedFlock` (`Example.runMasked`,
+  `Example.maskedSession_block`), at a tape that holds the salts (`Example.maskedTape_salted`).
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).
