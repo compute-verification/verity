@@ -216,6 +216,8 @@ import Proofs.Constructions.FlockTyped.DeployedListSize
 import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 import Proofs.Constructions.FlockTyped.DeployedErrors
 import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
+import Proofs.Constructions.FlockTyped.StatementOut
+import Proofs.Constructions.FlockTyped.BytesKnowledgeSound
 
 /-!
 # The proofs about Flock and masked Flock
@@ -370,6 +372,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   (`Deployed.close_of_near`, `Deployed.listSize`).
 * `DeployedKnowledgeSound`: the knowledge soundness in shares there, for any prover, the unbound and the reruns' counts
   proved (`Deployed.knowledge_sound_deployed`).
+* `StatementOut`, `BytesKnowledgeSound`: a circuit statement's constraints as a deployed statement that no circuit file
+  sets up (`stmtOut`, `constraintsOf_stmtOut`), and the knowledge soundness in shares with the deployed bytes verifier
+  accepting (`Deployed.bytes_knowledge_sound`).
 * `DeployedSkip`: the skip domain's polynomials from interpolation at its nodes, at the deployed skip domain
   (`skipPolynomials_of_nodes`, `Deployed.skipPolynomials` at `skipPoints`, `skipW`, `skipO`, `skipV`).
 
