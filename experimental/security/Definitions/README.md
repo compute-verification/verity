@@ -124,6 +124,18 @@ Wire the outputs of the first circuit into the second and concatenate their extr
 
 In Lean, `inputs ⟶[eval, E, c, k] f` specifies the gate basis, comparison family, gate budget and extra bits, in that order. The decoder gets the specified input wires and the $k$ extra bits. Write `withConstants inputs` when both Boolean constants are free. The extra bits may be arbitrary functions of the run. Only the decoder has a gate budget. The wiring, output selection and decoder must stay fixed across $E$.
 
+When the extra bits must be chosen earlier, use [Complexity.Prepared](Complexity.lean). The map $h$ specifies exactly what is known then. Given free inputs $X$ and required outputs $f$, [Prepared.iff_function](../Proofs/Complexity/Prepared.lean) gives the equivalent condition
+
+$$
+\exists f'\ \text{of circuit size at most }w,\quad
+\forall a\;\exists z\in\{0,1\}^b\;\forall u\in E,\quad
+h(u)=a \;\Longrightarrow\; f'(z,X(u))=f(u).
+$$
+
+Choosing $z$ costs no gates. One string must work for all continuations of the same history. Revealing more information before the choice can only help. Taking $h$ to be the whole run recovers the unrestricted arrow. See [stacked reads](../README.md#stacked-reads) for a case where the timing changes the exact cost.
+
+For the same public inputs at each challenge, $b$ bits can select at most $2^b$ different response functions ([profiles](../Proofs/Complexity/Prepared.lean)). For exact agreement, a surjective change of variables in the history preserves both budgets when the public inputs and answers are transported along it ([reindex](../Proofs/Complexity/Prepared.lean)). For example, once the seeds are known, a seed-dependent bijection can replace unrestricted plaintexts by encodings. Stacked encodings need not range over all bit strings at a fixed seed.
+
 Write `inputs ⟶[eval, E, c] f` when no extra bits are supplied. The equivalence with the explicit zero budget is `no_message`. Write `inputs ↛[eval, E, c, k] f` for the negation.
 
 Restricting $E$ preserves a decoder. With free constants, [a singleton](../Proofs/Complexity.lean) always admits a zero-gate decoder with no extra input. The decoder can wire each output to a constant. In $K_F^c(y)$ the program is fixed before choosing $y$, so that shortcut is unavailable in general.

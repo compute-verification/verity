@@ -1,6 +1,7 @@
 module
 
 public import security.Proofs.Complexity.Subtract
+public import security.Proofs.Complexity.Prepared
 public import security.Proofs.Training.Labels
 public import security.Proofs.Complexity.Layer
 public import security.Proofs.Transfer.Finite
@@ -27,6 +28,8 @@ def response (d : Bits n) (addr : Fin m → Fin n) (x : Draw n m) : Bits m :=
 
 abbrev Port (s m : Nat) := Fin s ⊕ Fin m ⊕ Fin m
 
+def challenge (x : Draw n m) := Sum.elim x.2 (fun _ : Fin m => false)
+
 def inputs (m : Nat) (hold : Bits n → Bits s) (x : Draw n m) : Port s m → Bool :=
   Sum.elim (hold x.1) (Sum.elim x.2 (fun _ => false))
 
@@ -45,19 +48,20 @@ private theorem uniform (n m : Nat) : Uniform (draws n m) :=
     fun x => pairs_mem.mpr ⟨Learning.complete x.1,Learning.complete x.2⟩⟩
 
 /-- Any set containing more than half the draws contains both ends of
-    some pair for each involution, even if success depends on both coins. -/
-private theorem overlap (many : (draws n m).length < 2 * hits (draws n m) E)
-    (f : Draw n m → Draw n m) (inv : ∀ x, f (f x) = x) : ∃ x, E x ∧ E (f x) := by
+    some pair for each involution, even if success depends on the entire draw. -/
+theorem overlap {A : Type} {xs : List A} {E : A → Prop} (u : Uniform xs)
+    (many : xs.length < 2 * hits xs E)
+    (f : A → A) (inv : ∀ x, f (f x) = x) : ∃ x, E x ∧ E (f x) := by
   apply Classical.byContradiction
   intro no
   classical
-  have bound : hits (draws n m) (fun x => E (f x)) ≤
-      (draws n m).countP (fun x => ¬decide (E x)) := by
+  have bound : hits xs (fun x => E (f x)) ≤
+      xs.countP (fun x => ¬decide (E x)) := by
     apply List.countP_mono_left
-    simpa using fun x (_ : x ∈ draws n m) (h : E (f x)) (hx : E x) => no ⟨x,hx,h⟩
-  rw [permute ((uniform n m).perm f inv)] at bound
-  have h := List.length_eq_countP_add_countP (fun x => decide (E x)) (l := draws n m)
-  change (draws n m).length = hits (draws n m) E + _ at h
+    simpa using fun x (_ : x ∈ xs) (h : E (f x)) (hx : E x) => no ⟨x,hx,h⟩
+  rw [permute (u.perm f inv)] at bound
+  have h := List.length_eq_countP_add_countP (fun x => decide (E x)) (l := xs)
+  change xs.length = hits xs E + _ at h
   omega
 
 private theorem apart (d : Bits n) (addr : Fin m → Fin n) (many : (draws n m).length < 2 * hits (draws n m) E)
@@ -65,7 +69,7 @@ private theorem apart (d : Bits n) (addr : Fin m → Fin n) (many : (draws n m).
     (inv : ∀ x, f (f x) = x) (same : ∀ x, a (f x) = a x)
     (diff : ∀ x, response d addr (f x) i ≠ response d addr x i) :
     ¬∀ x, E x → a x = response d addr x i := by
-  obtain ⟨x,h,k⟩ := overlap many f inv
+  obtain ⟨x,h,k⟩ := overlap (uniform n m) many f inv
   exact fun eq => diff x ((eq _ k).symm.trans ((same x).trans (eq x h)))
 
 private theorem early (d : Bits n) (addr : Fin m → Fin n) (many : (draws n m).length < 2 * hits (draws n m) E)
@@ -86,7 +90,7 @@ theorem fresh (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
       intro x
       refine Prod.ext rfl (funext fun k => ?_)
       by_cases h : k = i <;> simp [f,h]
-    obtain ⟨x,h,k⟩ := overlap many f inv
+    obtain ⟨x,h,k⟩ := overlap (uniform n m) many f inv
     by_cases eq : response d addr x i = response d addr x j
     · refine ⟨_,k,?_⟩
       simp [response,f,Ne.symm ne] at eq ⊢
@@ -153,11 +157,11 @@ theorem necessary (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits 
 /-! Attainment in the receiver model. Late arrivals may depend on both
 coins. This does not assert that passive memory can send computed answers. -/
 
-def inputPorts (s m : Nat) : List (Port s m) :=
+def inputPorts (s m : Nat) (t : Nat := m) : List (Fin s ⊕ Fin m ⊕ Fin t) :=
   (List.finRange s).map Sum.inl ++
-    ((List.finRange m).map Sum.inl ++ (List.finRange m).map Sum.inr).map Sum.inr
+    ((List.finRange m).map Sum.inl ++ (List.finRange t).map Sum.inr).map Sum.inr
 
-theorem inputCover (i : Port s m) : i ∈ inputPorts s m := by
+theorem inputCover {t : Nat} (i : Fin s ⊕ Fin m ⊕ Fin t) : i ∈ inputPorts s m t := by
   rcases i with i | (i | i) <;> simp [inputPorts]
 
 /-- Any split of the same bits between retention and passive delivery is
@@ -165,7 +169,7 @@ theorem inputCover (i : Port s m) : i ∈ inputPorts s m := by
 theorem split {J : Type} (s r : Nat) (Y : Draw n m → J → Bool) :
     (∃ (hold : Bits n → Bits s) (load : Bits n → Bits r),
       Complexity.joint (inputs m hold) (fun x => load x.1) ⟶[eval,E,w] Y) ↔
-    (∃ save : Bits n → Bits (s+r), inputs m save ⟶[eval,E,w] Y) := by
+    Complexity.Prepared eval E Prod.fst challenge Y w (s+r) := by
   constructor
   · rintro ⟨hold,load,run⟩
     let save (x : Bits n) : Bits (s+r) := Fin.addCases (hold x) (load x)
@@ -174,7 +178,7 @@ theorem split {J : Type} (s r : Nat) (Y : Draw n m → J → Bool) :
     refine ⟨save, Complexity.route eval E run wire ?_⟩
     intro x _
     funext i
-    rcases i with (i | i) | i <;> simp [wire,inputs,Complexity.joint,save]
+    rcases i with (i | i) | i <;> simp [wire,inputs,Complexity.joint,save,challenge]
   · rintro ⟨save,run⟩
     let wire : Port (s+r) m → Port s m ⊕ Fin r :=
       Sum.elim (Fin.addCases (Sum.inl ∘ Sum.inl) Sum.inr) (Sum.inl ∘ Sum.inr)
@@ -208,12 +212,10 @@ theorem passiveAttainable (d : Bits n) (addr : Fin m → Fin n) (add : Op 2)
   let save := prefixBits (s+r) d
   let a (i : Fin m) : Port (s+r) m := .inr (.inl i)
   let b (i : Fin m) : Port (s+r) m := .inl ((addr i).castLE space)
-  obtain ⟨C,cost,feed,read,ok⟩ := Complexity.binaryLayer eval add a b
+  have layer := Complexity.binaryLayer eval add a b
     (inputs m save) (inputPorts _ _) inputCover
-  refine ⟨save,C,Nat.le_trans cost work,feed,read ∘ Sum.inl,?_⟩
-  intro x hx
-  change (C.evaluate _ _ ∘ read) ∘ Sum.inl = _
-  rw [ok x hx]
+  refine ⟨save,layer.readout Sum.inl work ?_⟩
+  intro x _
   funext i
   simp [law,a,b,inputs,save,prefixBits,response]
 
@@ -251,14 +253,12 @@ private theorem attainable (d : Bits n) (add : Op 2)
     if h : k+j.val < n then response d id x ⟨k+j.val,h⟩ else false
   let a (i : Fin k) : Ports s n r := .inl (.inr (.inl (i.castLE kn)))
   let b (i : Fin k) : Ports s n r := .inl (.inl (i.castLE ks))
-  obtain ⟨C,cost,feed,read,ok⟩ := Complexity.binaryLayer eval add a b
+  have layer := Complexity.binaryLayer eval add a b
     (Complexity.joint (inputs n hold) msg) (ports s n r) cover
   let pick (i : Fin n) : Fin k ⊕ Ports s n r :=
     if h : i.val < k then .inl ⟨i,h⟩ else .inr (.inr ⟨i.val-k,by omega⟩)
-  refine ⟨msg,C,Nat.le_trans cost (by omega),feed,read ∘ pick,?_⟩
-  intro x hx
-  change (C.evaluate eval (Complexity.joint (inputs n hold) msg x ∘ feed) ∘ read) ∘ pick = _
-  rw [ok x hx]
+  refine ⟨msg,layer.readout pick (by omega) ?_⟩
+  intro x _
   funext i
   by_cases h : i.val < k
   · simp [pick,h,law,a,b,inputs,Complexity.joint,hold,prefixBits,response,i.isLt]

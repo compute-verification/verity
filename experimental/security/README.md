@@ -479,6 +479,7 @@ For exact NAND costs, see [joint circuit cost](Proofs/Transfer/README.md#joint-c
 [`TwoMul`](Proofs/Examples/Transfer/TwoMul.lean) fixes one weight bit, two input bits $x$ and three independent uniform challenge bits $\sigma$. The declared function $f$ returns the two products sharing the masked weight.
 
 * Fix $x$. Correctness on at least seven of the eight challenges forces four NANDs (`hardness`), including two distinct gates that directly supply the products (`sources`). At zero operands `tight` attains four gates on all challenges, so $\beta=1$ for that declaration.
+* [TwoMul.prepared](Proofs/Examples/Transfer/TwoMul.lean) allows any number of extra bits chosen from $x$ before the challenges. For fixed $x$ these are constants, which the circuit already has. The same four-gate lower bound holds.
 * Fix $\sigma$. Each product is zero, an input bit or its negation. Two one-input blocks suffice to supply the products and original inputs together (`simplicity`).
 
 [`TwoRows.bounds`](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) gives these properties for bit zero of the D1 accumulators in a 2×1 integer example. A larger shape or different noise distribution needs its own proof.
@@ -490,6 +491,56 @@ For larger binary products [`LongDot.sources`](Proofs/Examples/Transfer/LongHard
 [`Reads.passiveFrontier`](Proofs/Examples/Transfer/Reads.lean) covers a fixed sequence of $m$ requests for $n$ distinct encoded bits. For uniform independent key bits and read challenges, success above one half requires $s+r\ge n$ and $w\ge m$. The receiver gets $s$ saved bits and $r$ delivered bits fixed before the read challenges. A unit-cost XOR attains both bounds. This is one window, with all inputs available and free fan-out.
 
 [`TwoReads.alone`](Proofs/Examples/Transfer/TwoReads.lean) gives the exact two-request case for AND and XOR. Repeating an address needs one saved or delivered bit. Reading different addresses needs two. In either case, `TwoReads.optimal` proves that an exact circuit with two gates uses both for the responses and must receive each requested bit directly.
+
+#### Stacked reads
+
+How many gates are needed to compute all the receipts together if we can save $b$ arbitrary bits before the read challenges arrive?
+
+[Stacking](Proofs/Examples/Transfer/Stacking.lean) models one encoding cycle with $n$ one-bit blocks. The first $r$ plaintexts are independent bits $B$, called roots. Each later plaintext is the encoding of an earlier block $p(i)$. This allows chains and branches. Fix $m$ addresses $a_j$ that cover every block, with repeats allowed. Each block has a public seed $\sigma_i$ and each read has its own challenge $s_j$.
+
+$$
+e_i =
+\begin{cases}
+ B_i\oplus\sigma_i & i\le r,\\
+ e_{p(i)}\oplus\sigma_i & i>r,
+\end{cases}
+\qquad
+f(B,\sigma,s)_j = s_j \oplus e_{a_j}.
+$$
+
+Count one gate per binary AND or XOR, with free fan-out. The circuit sees the seeds and all challenges together. Its only other input is an arbitrary string $z$ chosen at no gate cost. [Stacking.strings](Proofs/Examples/Transfer/Stacking.lean) specializes [Prepared](Definitions/README.md#recovery-across-a-family-of-runs) to this question.
+
+$$
+\exists f'\ \text{of circuit size at most }w,\quad
+\forall B,\sigma\;\exists z\in\{0,1\}^b\;\forall s,\quad
+f'(z,\sigma,s)=f(B,\sigma,s).
+$$
+
+[Stacking.frontier](Proofs/Examples/Transfer/Stacking.lean) gives the exact conditions on the two budgets.
+
+$$
+b\ge r,\qquad w\ge m,\qquad b+w\ge n+m.
+$$
+
+| Two reads | Minimal pairs $(b,w)$ |
+|---|---|
+| Two independent blocks | $(2,2)$ |
+| One block read twice | $(1,2)$ |
+| Two blocks with the first encoding as the second plaintext | $(1,3)$ or $(2,2)$ |
+
+To attain the bound, save the first $\min(b,n)$ encodings, including all roots. Reconstruct each missing encoding once from its parent and seed. Spend one more XOR per receipt.
+
+For a fixed budget $b\ge r$, the minimum gate count is $m+\max(0,n-b)$. Repeating a read costs one more gate. At fixed $m$, each additional block beyond $b$ adds one gate to the minimum. The depth of the stack makes no difference here.
+
+[Stacking.necessary](Proofs/Examples/Transfer/Stacking.lean) gives the same lower bounds for any circuit correct on **more than half** of uniform draws of $(B,\sigma,s)$. Success means getting the entire vector right. The threshold matters. For a single root and one read, returning $s_1$ directly succeeds exactly half the time with no saved bits or gates.
+
+1. On successful draws, $z,\sigma,s$ determine the receipts and hence every root. Distinguishing more than half the draws requires $b\ge r$.
+2. Flipping all roots changes every receipt. Some such pair of draws must both succeed. Thus each output can vary at fixed public inputs. For binary gates, [publicInputs](Proofs/Complexity/Cone.lean) gives a fixed list of at most $w$ public bits that suffice alongside $z$. Flipping any one challenge also gives a successful pair, so all $m$ challenges must be on the list.
+3. The roots, $z$ and the list determine every successful draw. The challenges and receipts recover every encoding by coverage. Each encoding and its plaintext recover its seed. Counting gives $r+b+w\ge r+n+m$.
+
+If $z$ is chosen before the seeds, the roots already determine it. The last count gives $w\ge n+m$ regardless of $b$. Saving the roots and computing every encoding attains this bound ([beforeSeeds](Proofs/Examples/Transfer/Stacking.lean)). If $z$ is chosen after the challenges, $m$ bits can supply all receipts with zero gates ([afterChallenges](Proofs/Examples/Transfer/Stacking.lean)).
+
+The complexity bound assumes fixed addresses and the stated timing. The [interactive protocol](../constructions/ForcedReads/Protocol.lean) lets the prover choose addresses. Connecting its transcript to the receipts the actual prover produced and when remains open. Interleaved deadlines and traffic on a physical memory link require separate arguments.
 
 #### Four quantities for joint computation
 

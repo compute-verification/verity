@@ -21,10 +21,18 @@ theorem route (h : X ⟶[eval, E, c] Y) (f : I → L)
   rw [wiring w hw]
   exact h w hw
 
+/-- Select outputs, allowing repetition and unused gate budget. -/
+theorem _root_.Verity.fits.readout {eval : ∀ {n}, Op n → Bits n → Bool} {E : Run → Prop}
+    (run : X ⟶[eval,E,c] Y) (pin : L → J) (budget : c ≤ r)
+    (ok : ∀ x, E x → Y x ∘ pin = Z x) : X ⟶[eval,E,r] Z := by
+  obtain ⟨C,size,feed,read,law⟩ := run
+  exact ⟨C,Nat.le_trans size budget,feed,read ∘ pin,fun x h =>
+    (congrArg (· ∘ pin) (law x h)).trans (ok x h)⟩
+
 theorem project (h : X ⟶[eval, E, c, k] Y) (f : L → J) :
     X ⟶[eval, E, c, k] (fun w => Y w ∘ f) := by
-  obtain ⟨μ,d,b,g,o,h⟩ := h
-  exact ⟨μ,d,b,g,o ∘ f,fun w hw => congrArg (· ∘ f) (h w hw)⟩
+  obtain ⟨μ,run⟩ := h
+  exact ⟨μ,run.readout f (Nat.le_refl _) (fun _ _ => rfl)⟩
 
 theorem relax (h : X ⟶[eval, E, c, k] Y) (hc : c ≤ r) (hk : k ≤ a) :
     X ⟶[eval, E, r, a] Y := by
