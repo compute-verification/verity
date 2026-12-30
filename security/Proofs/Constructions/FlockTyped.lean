@@ -60,6 +60,7 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLoop
 import Proofs.Constructions.FlockTyped.DeployedHiddenLevel
 import Proofs.Constructions.FlockTyped.DeployedHiddenPad
 import Proofs.Constructions.FlockTyped.DeployedHiddenLanes
+import Proofs.Constructions.FlockTyped.DeployedHiddenStart
 import Proofs.Constructions.FlockTyped.DeployedHiddenForward
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
