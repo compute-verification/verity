@@ -7,6 +7,8 @@ import constructions.FlockTyped.OpeningHiddenProver
 import constructions.FlockTyped.Pads
 import constructions.FlockTyped.Inner
 import constructions.FlockTyped.MaskedFront
+import constructions.FlockTyped.MaskedRepetition
+import constructions.FlockTyped.MaskedSession
 
 /-! # Flock, its top layer
 
@@ -19,8 +21,9 @@ The prover commits a table of bits; the verifier draws two link points; then two
 the one root, and after the last coin the openings of both. Each phase is an argument (`Session.lean`): one computation
 from the table, the claim in and the coins to (what the next phase needs, the response) (`zerocheck`, …), and one
 pure check of a response to (the claim out, the equations that must hold) (`checkZerocheck`, …), at any sent
-numbers A over the coins E. `session` and `equations` compose them; `flock` decides every equation, and
-`maskedFlock` runs the same checks at the pads' forms and gives the equations to the inner proof (`Masked`).
+numbers A over the coins E. `session` and `equations` compose them; `flock` decides every equation. Masked Flock's
+`maskedSession` and `maskedFlock` (`MaskedSession.lean`) run the same first three phases behind pads, a masked opening,
+and an inner argument for the equations the pads hide.
 
 | phase | the prover sends | the verifier's coins | the equations | the claim after | error term |
 |---|---|---|---|---|---|
@@ -31,7 +34,8 @@ numbers A over the coins E. `session` and `equations` compose them; `flock` deci
 | opening | per level: quadratics, a root, samples; the word | per level: folding, samples, queries | on the openings, and the paths | none | `opening` |
 
 The phases' two sumchecks run on tables (`Lincheck.lean`, `Zerocheck.lean`): `lincheckTables` and `zerocheckTables`
-are the honest computations, `check`, `update`, `zerocheckRound` and `zerocheckCheck` the verifier's. `Sumcheck.lean`
+are the honest computations, `check`, `update` and `zerocheckRound` the verifier's. Both are one list of rounds on two
+tables (`TableRounds.lean`), each with its own halving, message and move of the claim. `Sumcheck.lean`
 is their loop as one graph of Core's (`round`, `sumcheck`), `Masked.lean` the same loop behind pads, and `Loop.lean`
 its run against any prover; their laws are under `security/Proofs/Constructions/FlockTyped/`. The lincheck phase is
 defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`); so is the zerocheck phase (`zerocheck`, `checkZerocheck`, on the
@@ -52,7 +56,12 @@ its response (`cover`), the verifier holds the covered numbers as forms in them 
 becomes a row (`Product.row`) and the repeated c a number the c rows run through (`through`). The inner argument
 (`Inner.lean`: `innerProof`, `checkInner`, over the pads' root `padsRoot`, at any digest) proves the rows and
 the triple's (`tripleRows`) at once. `maskedFront` runs a repetition's first three checks on the read response and
-returns the plain front's results with the five rows it owes, by position.
+returns the plain front's results with the five rows it owes, by position. `maskedRepetition` and
+`checkMaskedRepetition` (`MaskedRepetition.lean`) join the front, the masked opening (`hiddenOpening`, `checkHidden`) and
+the inner argument, whose rows are the front's five, the hand-over's two and the triple's three. The masked session is
+two such repetitions on one hidden commitment of the table, its mask slot filled, each with its own pads, pads' root and
+inner proof; `maskedFlock` accepts every session the honest prover sends (`MaskedSessionCorrect`, proved as
+`masked_session_correct`).
 
 zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every
 coin, so the opening's check is owed until then (`checkRepetition`).
@@ -65,7 +74,7 @@ parameter no message carries and fixes every size.
 
 ## (ii) What acceptance establishes
 
-Statements only. `Completeness` and `Simulation` (masked) on the ordinary functions; `KnowledgeSoundness`, any
+Statements only. `Completeness` and, for masked Flock, `Simulation` on the ordinary functions; `KnowledgeSoundness`, any
 prover, on the protocol taken as an argument, within `Errors.bound`: link + repetition × repetition + the
 commitment's break + the extractor's failures; each phase's law `…Correct`. Per-phase soundness lives with each phase.
 

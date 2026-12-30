@@ -1,11 +1,14 @@
+import Proofs.Constructions.FlockTyped.Algebra.Lists
+import Proofs.Constructions.FlockTyped.Algebra.Sums
+import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
+import Proofs.Constructions.FlockTyped.Counts.Draws
+import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.TableRoundsLaw
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import Proofs.Constructions.FlockTyped.LoopLaw
 import Proofs.Constructions.FlockTyped.LoopSound
 import Proofs.Constructions.FlockTyped.MaskedLaw
-import Proofs.Constructions.FlockTyped.Game
-import Proofs.Constructions.FlockTyped.Sound
-import Proofs.Constructions.FlockTyped.Clear
 import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.ZerocheckEvents
@@ -16,7 +19,6 @@ import Proofs.Constructions.FlockTyped.DeployedZerocheck
 import Proofs.Constructions.FlockTyped.DeployedFold
 import Proofs.Constructions.FlockTyped.DeployedLincheck
 import Proofs.Constructions.FlockTyped.Deployed
-import Proofs.Constructions.FlockTyped.DeployedOpening
 import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
 import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
@@ -60,6 +62,12 @@ import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Constructions.FlockTyped.DeployedSessionSound
+import Proofs.Constructions.FlockTyped.Verify
+import Proofs.Constructions.FlockTyped.VerifyForward
+import Proofs.Constructions.FlockTyped.VerifyConverse
+import Proofs.Constructions.FlockTyped.VerifyEqual
+import Proofs.Constructions.FlockTyped.VerifyPlain
+import Proofs.Constructions.FlockTyped.VerifyHeadlines
 import Proofs.Constructions.FlockTyped.Hidden
 import Proofs.Constructions.FlockTyped.OpeningHiddenMasked
 import Proofs.Constructions.FlockTyped.OpeningHiddenLaw
@@ -71,32 +79,39 @@ import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
+import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
+import Proofs.Constructions.FlockTyped.MaskedSessionLaw
+import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedInner
 
 /-!
 # Flock's two sumchecks: their laws and ties
 
-The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. At a field of characteristic 2:
+The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. Every phase reads folds as sums
+(`Algebra/Lists.lean`), the library's sums (`Algebra/Sums.lean`), the equality weights (`Algebra/EqualityWeights.lean`),
+the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`). `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
+`rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
-`zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`lincheckLoop_honest`,
+`zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
 `zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`
 (`lincheck_phase_correct`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
 (`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`, `masked_checkLincheck`); `LoopSound.lean`, soundness of the loop for
-any prover over the draws of its coins (`loop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`). `Game.lean` and
-`Sound.lean` tie the rounds and the zerocheck to the game and its phase lemma; `Clear.lean`, at `F128`, ties `update`
-and `zerocheckRound` to the dataflow program's rounds for any way of holding a number.
-`SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`hits_roots`, `skip_apart`).
-`ZerocheckEvents.lean`, the zerocheck's outer coins and its cover (`outer_apart`, `outer_one`, `product_false`, `zerocheck_cover`).
-`LincheckEvents.lean`, the lincheck's batching, pin and last coins and its cover (`batch_apart`, `pin_apart`, `last_apart`, `lincheck_cover`).
-`ZerocheckPhase.lean`, the zerocheck phase's law, the top's `ZerocheckCorrect` (`zerocheck_phase_correct`).
+any prover over the draws of its coins (`loop_sound`, `tableLoop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`), beside the
+library's `loop_refused`, that a malformed reply ends it without a claim.
+`SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`skip_apart`).
+`ZerocheckEvents.lean`, the zerocheck's outer coins and its cover (`outer_apart`, `outer_one`,
+`product_false`, `zerocheckRound_event`, `zerocheck_cover`).
+`LincheckEvents.lean`, the lincheck's batching, pin and last coins and its cover (`batch_apart`,
+`pin_apart`, `pin_point`, `lincheckRound_event`, `last_apart`, `lincheck_cover`).
+`ZerocheckPhase.lean`, the zerocheck phase's law, the top's `ZerocheckCorrect` (`zerocheck_phase_correct`), and its check
+behind the pads (`masked_checkZerocheck`).
 `DeployedField.lean`, the zerocheck's law at the deployed field, skip domain and fixed coordinates
 (`zerocheck_deployed_correct`).
 `DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_accepts_iff`).
 `DeployedFold.lean`, the circuit the deployed lincheck folds is the typed one (`folded_eq`).
 `DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
-(`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
-`DeployedOpening.lean`, the deployed opening's schedule is the typed one (`schedule_deployed`).
+(`phases_run`, `claim_rel`, `claim_holds_iff`, `claim_packed`, `pinned_independent`, `outer_deployed_apart`).
 `DeployedOpeningConverse*.lean`, the deployed opening runs where the typed check accepts (`ligerito_of_typed`).
 `DeployedOpeningPaths.lean`, the query positions and the paths are the deployed ones (`positions_deployed`,
 `opens_deployed`, `merkleCheck_iff`).
@@ -109,7 +124,7 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedOpeningBasis.lean`, the deployed basis at the original point is the typed batched basis's (`basis_bridge`,
 `basis_residual`).
 `DeployedOpeningHashes.lean`, the words under the deployed packing and the hashes of `hm96-sha512/v1` (`pack_word`,
-`enforced_packed`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
+`saltOf_bits`, `hm96_hashes`).
 `DeployedOpeningRun.lean`, the typed response, coins and openings read from a deployed proof and record, the refusals
 the typed check cannot see (`Shape`), and the schedule's facts (`matches_of`); `DeployedOpeningLoop.lean`, the deployed
 lane rounds (`challenges_run`), a level's claim, queries and paths (`level_tracks`, `merkle_level`, `enforced_level`)
@@ -136,10 +151,10 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `DeployedConstraints.lean`, the constraints a deployed statement stands for, realized by its circuit fold and with its
 regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`
-(`statement_lincheck_iff`, `repetition_run`, `verify_run`, `setup_wf`).
+(`statement_lincheck_iff`, `repetition_run`, `setup_wf`).
 `DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
 `DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
-answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`).
+answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`, `decoded_slices`).
 `RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
@@ -153,4 +168,16 @@ lincheck's and ring switch's checks on it are the checks in the clear (`Slot.ind
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
 sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`,
 `padsRoot_climb`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean`, the coin counts
+an accepted run's rounds have (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
+(`verify_one_iff`); `VerifyForward.lean`, `VerifyConverse.lean` and `VerifyEqual.lean`, the two verifiers accept the same
+bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `verifyBytes_iff_setup`,
+`verifyBytes_refines_hm96`); `VerifyPlain.lean`, the profile's entry point (`verify`, `verify_isOk`);
+`VerifyHeadlines.lean`, the plain headlines with that verifier deciding (`typed_complete_of_fitted_play`,
+`typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`).
+`Hidden.lean`, a mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_correct`,
+`hiddenRow_unpadded`); `OpeningHidden*.lean`, the masked opening's law (`hidden_holds`) and its check behind the pads
+(`masked_checkHidden`).
+`MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
+session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 -/

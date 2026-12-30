@@ -1,4 +1,5 @@
 import constructions.FlockTyped.OpeningProver
+import Proofs.Constructions.FlockTyped.Algebra.Lists
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.LinearCombination
@@ -93,21 +94,6 @@ end ring
 theorem ofE_add (a b : F) : Wide.ofE (a + b) = Wide.ofE a + Wide.ofE b := by ext <;> simp
 
 /-! ## Sums of the opening's functions as sums of the ring -/
-
-theorem foldl_sum {R α : Type} [AddCommMonoid R] (g : α → R) : ∀ (l : List α) (acc : R),
-    l.foldl (fun acc j => acc + g j) acc = acc + (l.map g).sum
-  | [], acc => by simp
-  | j :: l, acc => by simp [foldl_sum g l, add_assoc]
-
-theorem range_sum {R : Type} [AddCommMonoid R] (f : ℕ → R) (N : ℕ) :
-    ((List.range N).map f).sum = ∑ i ∈ range N, f i := by
-  induction N with
-  | zero => rfl
-  | succ N ih => rw [List.range_succ, List.map_append, List.sum_append, ih, Finset.sum_range_succ]; simp
-
-theorem foldl_range {R : Type} [AddCommMonoid R] (f : ℕ → R) (N : ℕ) :
-    (List.range N).foldl (fun acc j => acc + f j) 0 = ∑ i ∈ range N, f i := by
-  rw [foldl_sum, range_sum, zero_add]
 
 variable [CharP F 2] [Extension F]
 

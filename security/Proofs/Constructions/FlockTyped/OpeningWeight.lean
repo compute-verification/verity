@@ -105,10 +105,7 @@ theorem foldl_cat {α : Type} (L₀ : List α) (h : L₀ ≠ []) (rest : List (L
       simp
   simpa using this rest L₀ h
 
-theorem range_prod {R : Type} [CommMonoid R] (g : ℕ → R) (N : ℕ) : ((List.range N).map g).prod = ∏ i ∈ range N, g i := by
-  induction N with
-  | zero => rfl
-  | succ N ih => rw [List.range_succ, List.map_append, List.prod_append, ih, prod_range_succ]; simp
+theorem range_prod {R : Type} [CommMonoid R] (g : ℕ → R) (N : ℕ) : ((List.range N).map g).prod = ∏ i ∈ range N, g i := rfl
 
 theorem foldl_range_mul {R : Type} [CommRing R] (g : ℕ → R) (N : ℕ) :
     (List.range N).foldl (fun acc t => acc * g t) 1 = ∏ t ∈ range N, g t := by

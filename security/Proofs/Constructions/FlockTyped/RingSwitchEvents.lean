@@ -19,7 +19,7 @@ def beta (p : Packing F) (s : Fin 128 → F) (r : Fin 7 → F) : F :=
 
 theorem total_eq (p : Packing F) (S : Constraints) (m : RingSwitchResponse F S) (c : RingSwitchCoins F S) :
     switchTotal p S m c = ∑ k, beta p (m.slices k) (c.points k) * c.batch k := by
-  simp only [switchTotal, finRange_foldl, sent_zero, zero_add, beta]
+  simp only [switchTotal, finRange_foldl, zero_add, beta]
 
 /-! ## The seven coins -/
 
@@ -72,55 +72,26 @@ theorem point_apart [CharP F 2] (p : Packing F) (facts : PackingFacts p) (elemen
 
 /-! ## The batch coins -/
 
-/-- **A linear form in the coins.** If a has a nonzero entry, Σ_k a_k·γ_k = c holds on at most |elements|^(n−1) of the
-    |elements|^n draws of γ. -/
-theorem hits_linear (elements : List F) (nodup : elements.Nodup) (n : ℕ) (a : Fin n → F) (nz : ∃ k, a k ≠ 0) (c : F) :
-    hits (draws elements n) (fun γ => ∑ k, a k * γ k = c) ≤ elements.length ^ (n - 1) := by
-  classical
-  let nonzero := Finset.univ.filter fun k => a k ≠ 0
-  have hne : nonzero.Nonempty := by obtain ⟨k, hk⟩ := nz; exact ⟨k, by simp [nonzero, hk]⟩
-  let k₀ := nonzero.max' hne
-  have hk₀ : a k₀ ≠ 0 := by have := nonzero.max'_mem hne; simpa [nonzero] using this
-  have after : ∀ k, k₀ < k → a k = 0 := fun k hk => by
-    by_contra h
-    exact absurd (nonzero.le_max' k (by simp [nonzero, h])) (not_le.mpr hk)
-  let Q : (Fin n → F) → F → Prop := fun γ e =>
-    a k₀ * e + ((∑ k, if k < k₀ then a k * γ k else 0) - c) = 0
-  have key := hits_coin elements 1 n k₀ Q (fun γ γ' agree => by
-      simp only [Q]
-      congr 3
-      refine funext fun e => ?_
-      congr 3
-      exact Finset.sum_congr rfl fun k _ => by split <;> simp_all)
-    fun γ => hits_affine elements nodup _ _ fun h => hk₀ h.1
-  refine Nat.le_trans (hits.mono _ fun γ h => ?_) (by simpa using key)
-  simp only [Q]
-  rw [← h]
-  have : ∑ k, a k * γ k = (∑ k, if k < k₀ then a k * γ k else 0) + a k₀ * γ k₀ := by
-    have single : a k₀ * γ k₀ = ∑ k, if k = k₀ then a k * γ k else 0 := by simp
-    rw [single, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rcases lt_trichotomy k k₀ with lt | rfl | gt
-    · simp [lt, ne_of_lt lt]
-    · simp
-    · simp [not_lt.mpr gt.le, ne_of_gt gt, after k gt]
-  rw [this]
-  ring
-
 /-! ## The cover -/
 
+/-- **The ring switch's events**, for a table z, any slices and any coins: some claim's slices are not the honest ones
+and their β is the honest one (`point_apart`), or the β's are not all the honest ones and they batch to the honest total
+(`hits_linear`, a = β − β*). -/
+def RingSwitchEvent (p : Packing F) (S : Constraints) (z : Table S) (cs : Fin S.claims → Claim F F S)
+    (m : RingSwitchResponse F S) (c : RingSwitchCoins F S) : Prop :=
+  let honest := (ringSwitch p S z cs c).2.slices
+  (∃ k, m.slices k ≠ honest k ∧ beta p (m.slices k) (c.points k) = beta p (honest k) (c.points k)) ∨
+    ((∃ k, beta p (m.slices k) (c.points k) ≠ beta p (honest k) (c.points k)) ∧
+      ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k = 0)
+
 /-- **The ring switch's cover**, for a fixed table and any slices at any coins. If a claim in is false of the table,
-    every claim's equation holds and the batched claim out is true of the table, then one of the events happened: some
-    claim's slices are not the honest ones and their β is the honest one (`point_apart`), or the β's are not all the
-    honest ones and they batch to the honest total (`hits_linear`, a = β − β*). -/
+    every claim's equation holds and the batched claim out is true of the table, then one of the events happened. -/
 theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S : Constraints) (z : Table S)
     (cs : Fin S.claims → Claim F F S) (m : RingSwitchResponse F S) (c : RingSwitchCoins F S)
     (wrong : ∃ k, ¬ (cs k).Holds z) (holds : Hold (checkRingSwitch p S cs m c).2)
     (out : (checkRingSwitch p S cs m c).1.Holds p.pack z) :
-    let honest := (ringSwitch p S z cs c).2.slices
-    (∃ k, m.slices k ≠ honest k ∧ beta p (m.slices k) (c.points k) = beta p (honest k) (c.points k)) ∨
-      ((∃ k, beta p (m.slices k) (c.points k) ≠ beta p (honest k) (c.points k)) ∧
-        ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k = 0) := by
+    RingSwitchEvent p S z cs m c := by
+  unfold RingSwitchEvent
   intro honest
   obtain ⟨k, hk⟩ := wrong
   have differ : m.slices k ≠ honest k := by

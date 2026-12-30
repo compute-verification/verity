@@ -6,28 +6,12 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Polynomial Verity
 
-variable {F : Type} [Field F] [CharP F 2]
+variable {F : Type} [Field F]
 
-omit [CharP F 2] in
-/-- A nonzero polynomial of degree at most d vanishes at no more than d distinct coins. -/
-theorem hits_roots (elements : List F) (nodup : elements.Nodup) (q : F[X]) (nz : q ≠ 0) (d : ℕ)
-    (deg : q.natDegree ≤ d) (P : F → Prop) (root : ∀ e, P e → q.eval e = 0) : hits elements P ≤ d := by
-  classical
-  unfold hits
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (nodup.filter _)]
-  calc _ ≤ q.roots.toFinset.card := Finset.card_le_card fun e he => by
-          rw [Multiset.mem_toFinset, mem_roots nz]
-          exact root e (by simpa using (List.mem_filter.mp (List.mem_toFinset.mp he)).2)
-    _ ≤ q.roots.card := Multiset.toFinset_card_le _
-    _ ≤ q.natDegree := card_roots' _
-    _ ≤ d := deg
-
-omit [CharP F 2] in
 theorem natDegree_fin_sum_le (f : Fin 64 → F[X]) (d : ℕ) (h : ∀ i, (f i).natDegree ≤ d) :
     (∑ i, f i).natDegree ≤ d :=
   natDegree_sum_le_of_forall_le _ _ fun i _ => h i
 
-omit [CharP F 2] in
 /-- **The skip domain's polynomials.** The skip weights `lagrange e` are the polynomials W of degree at most 63 at e,
 the indicators of the 64 skip points d; `skip.other e` is the polynomials O of degree at most 63 at e, and
 `skip.vanishing e` the polynomials V of degree at most 127 that vanish on d. -/
@@ -41,6 +25,8 @@ structure SkipPolynomials (lagrange : F → Fin 64 → F) (skip : SkipDomain F) 
   vanishing : ∀ i, (V i).natDegree ≤ 127
   vanishing_reads : ∀ e i, skip.vanishing e i = (V i).eval e
   vanishes : ∀ i k, (V i).eval (d k) = 0
+
+variable [CharP F 2]
 
 /-- **The skip round is sound.** On the skip domain's polynomials (`SkipPolynomials`), if the constraints' claim is
 false at some skip index k, then for any rows ab, c the prover sends before z, the claim the skip round reads and the
@@ -74,21 +60,13 @@ theorem skip_apart {n : ℕ} (elements : List F) (nodup : elements.Nodup) (lagra
   let Pc : F[X] := ∑ i, Polynomial.C (ab i + c i) * V i
   have evP : ∀ z, (sum (2 ^ n) fun j => eqAt x j *
       ((dot (fun s => (W s).eval z) fun s => az (s + 64 * j)) * dot (fun s => (W s).eval z) fun s => bz (s + 64 * j))) =
-        Pp.eval z := by
-    intro z
-    simp only [Pp, eval_finsetSum, eval_mul, eval_C, sum_eq, dot_fin, A, Finset.sum_mul, Finset.mul_sum]
-    conv_rhs => rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => ?_
-    ring
+        Pp.eval z := fun z => by
+    simp only [Pp, eval_finsetSum, eval_mul, eval_C]
+    exact sum_dot_mul _ _ _ az bz
   have evC : ∀ z, (sum (2 ^ n) fun j => eqAt x j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) =
-      Cp.eval z := by
-    intro z
-    simp only [Cp, eval_finsetSum, eval_mul, eval_C, sum_eq, dot_fin, Cs, Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => by ring
+      Cp.eval z := fun z => by
+    simp only [Cp, eval_finsetSum, eval_mul, eval_C]
+    exact sum_dot _ _ _ cz
   have evL : ∀ z, (∑ i, (O i).eval z * c i) = Lc.eval z := fun z => by
     simp only [Lc, eval_finsetSum, eval_mul, eval_C]
     exact Finset.sum_congr rfl fun i _ => by ring

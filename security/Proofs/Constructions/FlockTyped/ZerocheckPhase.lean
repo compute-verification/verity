@@ -9,19 +9,14 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
-variable {F : Type} [Field F] [CharP F 2]
-
-omit [CharP F 2] in
-theorem rowDot_eq (u v : Fin 64 → F) : rowDot u v = ∑ i, u i * v i := by
-  rw [rowDot, dot_fin]
-  exact Finset.sum_congr rfl fun s _ => by simp [s.isLt, mul_comm]
+variable {F : Type} [Field F]
 
 /-- Folded at n coins, the lowest bit first, a table's entry i is its entries u + 2^n·i weighted at the coins. -/
 theorem foldLow_eq {R : Type} [CommRing R] : ∀ (n : ℕ) (r : Fin n → R) (v : ℕ → R) (i : ℕ),
     foldLow n r v i = ∑ u ∈ range (2 ^ n), eqAt r u * v (u + 2 ^ n * i)
-  | 0, r, v, i => by simp [foldLow, eqAt_prod]
+  | 0, r, v, i => by simp [foldLow, foldRounds, eqAt_prod]
   | n + 1, r, v, i => by
-    simp only [foldLow]
+    change foldLow n _ (halveLow (r 0) v) i = _
     rw [foldLow_eq n, pow_succ', sum_pairs]
     refine Finset.sum_congr rfl fun u _ => ?_
     rw [(eqAt_low r u).1, (eqAt_low r u).2, halveLow, show 2 * (u + 2 ^ n * i) = 2 * u + 2 * 2 ^ n * i by ring,
@@ -32,16 +27,11 @@ theorem Constraints.cells (S : Constraints) : 2 ^ S.m = 2 ^ (S.m - 6) * 64 := by
   rw [show (64 : ℕ) = 2 ^ 6 from rfl, ← pow_add,
     Nat.sub_add_cancel (by have := S.six; unfold Constraints.m; omega)]
 
-omit [CharP F 2] in
 /-- A claim's extension, over the addresses s + 64·j. -/
 theorem extension_skip (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6) → F) (x : ℕ → Bool) :
     extension (m := S.m) w p x =
       ∑ j ∈ range (2 ^ (S.m - 6)), eqAt p j * ∑ s : Fin 64, w s * ones x (s.val + 64 * j) := by
-  have step : ∀ (acc : F) (a : ℕ), (if x a then acc + w ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt p (a / 64) else acc) =
-      acc + if x a then w ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt p (a / 64) else 0 := fun acc a => by
-    split <;> simp
-  simp only [extension, step]
-  rw [foldl_add_eq, zero_add, list_sum_range, S.cells, sum_range_mul]
+  rw [extension_sum, S.cells, sum_range_mul]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [Finset.mul_sum, ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun s _ => ?_
@@ -51,7 +41,6 @@ theorem extension_skip (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6) �
   simp only [at64, div, ones, show s.val + 64 * j = j * 64 + s.val by ring]
   split <;> ring
 
-omit [CharP F 2] in
 /-- On a table that satisfies its constraints, A·z times B·z is z, address by address. -/
 theorem ones_holds (S : Constraints) (z : Table S) (hz : Satisfies S z) :
     ∀ i < 64 * 2 ^ (S.m - 6), ones (E := F) (bit (S := S) fun o => apply S.A (z o)) i *
@@ -63,59 +52,25 @@ theorem ones_holds (S : Constraints) (z : Table S) (hz : Satisfies S z) :
   simp only [ones, bit, ho, ↓reduceDIte, ← key]
   cases apply S.A _ _ <;> cases apply S.B _ _ <;> simp
 
-/-- **The zerocheck phase's law**: on the skip domain's facts at every coin z and fixed coordinates that are not 1,
-    the check of the phase's own response returns its evaluations, its product holds, and the evaluations are true of
-    a table that satisfies its constraints, wherever no drawn outer coordinate is 1. -/
-theorem zerocheck_phase_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
-    (facts : ∀ z, SkipFacts lagrange skip.nodes z (skip.vanishing z) (skip.other z)) (fixed : ∀ i, pinned i ≠ 1) :
-    ZerocheckCorrect lagrange skip pinned := by
-  intro S z c hz hc
-  have key := zerocheck_correct pinned (skip.vanishing c.z) (skip.other c.z) c.outer lagrange skip.nodes c.z c.ρ
-    _ _ _ (facts c.z) (ones_holds S z hz) (outerPoint_ne_one pinned c.outer fixed hc)
-  simp only [zerocheckCheck] at key
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-  · simp only [checkZerocheck, zerocheck, Product.Holds]
-    convert congrArg Prod.fst key using 3
-    funext u v
-    exact rowDot_eq u v
-  · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
-  · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
-  · simp only [Evaluations.cClaim, Claim.Holds, zerocheck, zerocheckTables, extension_skip, rowDot_eq, sum_eq, dot_fin]
-    simp only [Finset.mul_sum]
-    symm
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    rw [← (facts c.z).other_reads s, Finset.sum_mul, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun i _ => by ring
-
 /-! ## The zerocheck's check behind the pads -/
 
 section masked
 variable {k n : ℕ}
 
-omit [CharP F 2] in
 theorem eval_zerocheckRounds (x : Fin n → F) (g : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k)
     (h : Fin k → F) :
-    (zerocheckRounds x c g r).eval h = zerocheckRounds x (c.eval h) (fun i => ((g i).1.eval h, (g i).2.eval h)) r := by
-  induction n generalizing c with
-  | zero => rfl
-  | succ n ih =>
-    rw [zerocheckRounds_succ, zerocheckRounds_succ]
-    exact (ih (fun i => x i.succ) (fun i => g i.succ) (fun i => r i.succ) _).trans (by rw [eval_zerocheckRound])
+    (zerocheckRounds x c g r).eval h = zerocheckRounds x (c.eval h) (fun i => ((g i).1.eval h, (g i).2.eval h)) r :=
+  eval_foldl h _ (fun c i => zerocheckRound (x i) c ((g i).1.eval h, (g i).2.eval h) (r i))
+    (fun c i => eval_zerocheckRound (x i) c (g i) (r i) h) c
 
-omit [CharP F 2] in
 theorem eval_rowDot (u : Fin 64 → F) (v : Fin 64 → Affine F k) (h : Fin k → F) :
     (rowDot u v).eval h = rowDot u fun s => (v s).eval h := eval_dot _ _ h
 
-omit [CharP F 2] in
 theorem eval_skipRound (vanishing other : Fin 64 → F) (ab c : Fin 64 → Affine F k) (h : Fin k → F) :
     (skipRound rowDot vanishing other ab c).eval h =
       skipRound rowDot vanishing other (fun s => (ab s).eval h) (fun s => (c s).eval h) := by
   simp only [skipRound, eval_add, eval_rowDot]
 
-omit [CharP F 2] in
 /-- **The zerocheck's check behind the pads.** Run on the forms in the pads, its evaluations and its product's three
     numbers, at the pads, are those of the same check run on the numbers they stand for. The division by 1 + x is by a
     coin, so the claim stays affine in the pads; the product a·b is not, and stays a `Product` for the inner proof. -/
@@ -131,5 +86,30 @@ theorem masked_checkZerocheck (skip : SkipDomain F) (pinned : Fin 7 → F) (S : 
     rfl, rfl⟩
 
 end masked
+
+/-! ## The law -/
+
+variable [CharP F 2]
+
+/-- **The zerocheck phase's law**: on the skip domain's facts at every coin z and fixed coordinates that are not 1,
+    the check of the phase's own response returns its evaluations, its product holds, and the evaluations are true of
+    a table that satisfies its constraints, wherever no drawn outer coordinate is 1. -/
+theorem zerocheck_phase_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
+    (facts : ∀ z, SkipFacts lagrange skip.nodes z (skip.vanishing z) (skip.other z)) (fixed : ∀ i, pinned i ≠ 1) :
+    ZerocheckCorrect lagrange skip pinned := by
+  intro S z c hz hc
+  refine ⟨rfl, zerocheck_correct lagrange skip pinned S c _ _ _ (facts c.z) (ones_holds S z hz)
+    (outerPoint_ne_one pinned c.outer fixed hc), ?_, ?_, ?_⟩
+  · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
+  · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
+  · simp only [Evaluations.cClaim, Claim.Holds, zerocheck, zerocheckTables, extension_skip, rowDot_eq, sum_eq, dot_fin]
+    simp only [Finset.mul_sum]
+    symm
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun s _ => ?_
+    rw [← (facts c.z).other_reads s, Finset.sum_mul, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun i _ => by ring
 
 end Constructions.FlockTyped

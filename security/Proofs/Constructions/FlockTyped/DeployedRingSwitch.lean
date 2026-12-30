@@ -284,7 +284,7 @@ theorem basis_at (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : Fin
       basisAt (S.m - 7) (fun w => if h : w < 2 ^ (S.m - 7) then
           (switchBasis packing S cs (ringSwitchCoins S rounds k₀))[w] else 0)
         (q.toList.map gOf ++ Model.bitsK e y) := by
-  rw [basis_eq_typed S claims cs same rounds k₀ seven q e hqe y hy, basisAt, foldl_add_eq, zero_add, list_sum_range]
+  rw [basis_eq_typed S claims cs same rounds k₀ seven q e hqe y hy, basisAt, foldl_sum, zero_add, range_sum]
   unfold Model.bHat
   refine Finset.sum_congr rfl fun w _ => ?_
   rw [mul_comm]
