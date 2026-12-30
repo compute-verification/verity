@@ -1,6 +1,7 @@
 module
 
 public import security.Proofs.Transfer.Declared
+public import security.Proofs.Complexity.Prepared
 public import security.Proofs.Finite
 meta import security.Proofs.Transfer.Declared
 meta import security.Proofs.Finite
@@ -267,6 +268,18 @@ theorem hardness (distinct : Function.Injective J) (x : Input) :
       · exact hp
     have two : 2 ≤ C.computedGates.length := nd.length_le_of_subset sub
     omega
+
+/-- Even unlimited bits prepared from the operands cannot improve
+    the NAND lower bound on any fixed operand row. -/
+theorem prepared (distinct : Function.Injective J) {E : Input × Challenge → Prop}
+    {cost b : Nat} (run : Complexity.Prepared BitOp.eval E Prod.fst inputs
+      (fun t => (forcedMul w t.1 t.2).2 ∘ J) cost b)
+    (small : cost < 2*n) (x : Input) :
+    4 * hits challenges (fun r => E (x,r)) ≤ 3 * challenges.length := by
+  have row := run.pullback (early := fun _ => x) (F := fun r => E (x,r))
+    (fun r => (x,r)) id (fun _ h => h) (fun _ _ => rfl)
+  exact hardness w J distinct x _ cost
+    (row.fixed x (fun _ _ => rfl) (fun v => .inl (.inr v)) (fun _ _ => rfl)) small
 
 section Column
 

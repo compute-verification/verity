@@ -36,6 +36,12 @@ variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop)
   {X : Run → I → Bool} {Y : Run → J → Bool} {Z : Run → L → Bool}
 
+/-- One auxiliary string per value of `prior`, shared by all continuations.
+    Only the circuit receiving that string and X is charged for gates. -/
+def Prepared {H : Type} (prior : Run → H) (X : Run → I → Bool)
+    (Y : Run → J → Bool) (work bits : Nat) : Prop :=
+  ∃ z : H → Bits bits, fits eval E (joint (z ∘ prior) X) Y work
+
 /-- Extra bits can be arbitrary functions of the run. Only the decoder
     gets a gate budget here. The block theorem charges actual imports. -/
 def Possible (X : Run → I → Bool) (Y : Run → J → Bool) (work bits : Nat) : Prop :=
