@@ -112,9 +112,10 @@ abbrev runCoins (elements : List E) : List (RepetitionCoins E (constraints s)) :
 
 /-- **The opening's count at any prover's run of the conversation**, its coins `runCoins`: at radii `rad`, the
     accepted openings off the list number at most `openingBound`. Hypotheses by kind. Of the parameters: `h1`, `h2`,
-    `facts`, and the instance `IsDomain (Wide E)`. Of the draws: `nodup`. Of the verifier: `sent` (`LanesSent`).
-    `Prop`s still to be proved: `size` (`ListSize`), `lanesFold` (`LanesFold`, proved at the deployed field),
-    `queries` (`Queries`) and `lastQueries` (`LastQueries`). No assumption on the prover. -/
+    `facts`, the instance `IsDomain (Wide E)`, and `lanesFold` (`LanesFold`, proved at the deployed field,
+    `Deployed.lanesFold_deployed`). Of the draws: `nodup`. Of the verifier: `sent` (`LanesSent`). `Prop`s still to be
+    proved: `size` (`ListSize`), `queries` (`Queries`) and `lastQueries` (`LastQueries`). No assumption on the
+    prover. -/
 theorem opening_sound_run (rad L eLanes eQueries : Nat → Nat) (eLastQueries : Nat) (elements : List E)
     (nodup : elements.Nodup) (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35)
     (facts : PackingFacts packing) (size : ListSize packing ω (constraints s) rad L)
@@ -184,11 +185,11 @@ theorem openingSound_mono (S : Constraints) {Bf : Type} (run : Run (E := E) (Dig
     opening counted**: `conversation_sound_exhaustive_listSize` at the opening's product of blocks from `elements`
     (`openingProduct`), its opening's count `opening_sound_run`'s. It is NOT knowledge soundness with an efficient
     extractor: the witness is extracted by a search over every table, whose time is not bounded. Hypotheses by kind.
-    Of the statement: `decodes`. Of the parameters: `h1`, `h2`, `none`, `indep`, `P`, `facts`, and the instance
-    `IsDomain (Wide E)`. Of the draws: `nodup`, and `front`, `link`, `opening` (the error's parts at least the
-    front's, the link's and the opening's counts). Of the verifier: `sent` (`LanesSent`). `Prop`s still to be proved:
-    `size` (`ListSize`), `lanesFold` (`LanesFold`, proved at the deployed field), and `queries` (`Queries`) and
-    `lastQueries` (`LastQueries`) at the run of every prover σ. -/
+    Of the statement: `decodes`. Of the parameters: `h1`, `h2`, `none`, `indep`, `P`, `facts`, the instance
+    `IsDomain (Wide E)`, and `lanesFold` (`LanesFold`, proved at the deployed field, `Deployed.lanesFold_deployed`).
+    Of the draws: `nodup`, and `front`, `link`, `opening` (the error's parts at least the front's, the link's and the
+    opening's counts). Of the verifier: `sent` (`LanesSent`). `Prop`s still to be proved: `size` (`ListSize`), and
+    `queries` (`Queries`) and `lastQueries` (`LastQueries`) at the run of every prover σ. -/
 theorem conversation_sound_exhaustive_run (s : DecidedStatement D commit) (rad L eLanes eQueries : Nat → Nat)
     (eLastQueries : Nat) (elements : List E) (seeds : List (List (SessionCoins E (constraints s)))) (e : Errors)
     (decodes : DecodeCorrect D eval commit constraints decode)

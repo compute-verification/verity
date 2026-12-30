@@ -333,8 +333,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   hypotheses, and the exhaustive soundness at it (`openingBound`, `opening_sound_run`,
   `conversation_sound_exhaustive_run`).
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
-  discharged (`levels_good`, `m_range`, `Deployed.opening_sound_deployed`,
-  `Deployed.conversation_sound_exhaustive_deployed`).
+  discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
+  `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
