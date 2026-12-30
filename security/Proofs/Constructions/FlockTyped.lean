@@ -84,6 +84,8 @@ import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
+import Proofs.Constructions.FlockTyped.Counts.Reruns
+import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
@@ -209,6 +211,8 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 `Hidden.lean`, a mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_correct`,
 `hiddenRow_unpadded`); `OpeningHidden*.lean`, the masked opening's law (`hidden_holds`) and its check behind the pads
 (`masked_checkHidden`).
+`ExtractionSound.lean`, the extraction count for any prover (`extraction`), from a fresh draw alone in an event among
+reruns (`Counts/Reruns.lean`, `fresh_alone_any`).
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
