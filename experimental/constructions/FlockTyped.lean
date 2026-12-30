@@ -9,6 +9,7 @@ import constructions.FlockTyped.Inner
 import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
+import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
 
 /-! # Flock and masked Flock, as ordinary functions

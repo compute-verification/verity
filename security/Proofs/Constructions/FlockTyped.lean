@@ -106,6 +106,7 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyCounts
 import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
 import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
+import Proofs.Constructions.FlockTyped.MaskedVerifyTables
 import Proofs.Constructions.FlockTyped.MaskedVerifyHeadlines
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
@@ -264,6 +265,7 @@ typed one accepts (`maskedVerifyBytes_of_verify`); `MaskedVerifyConverse.lean` a
 opening's converse (`MaskedPieces`, a hypothesis here and below), they accept the same bytes (`maskedVerifyBytes_iff`);
 `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
 `MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
+`MaskedVerifyTables.lean`, that entry point computed from tables, the one to run (`maskedVerifyTables_eq`);
 `MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis
 (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 -/
