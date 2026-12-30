@@ -1,10 +1,11 @@
 import constructions.FlockTyped.LoopBehaviour
-import Proofs.Constructions.FlockTyped.Counts.Draws
+import Proofs.Constructions.FlockTyped.Counts.Rounds
 
 /-! The laws of a sumcheck's rounds on two tables, from the one step the lincheck and the zerocheck each prove
 (`Moves`): the honest messages end at the claim about the folded tables (`Moves.rounds`), the true claim after any coins
 moves as the verifier's does (`Moves.trueClaim`), and a false claim in with a true claim out turns true at some round
-(`rounds_flip`), which it does at few of the round's coins (`Moves.few`). -/
+(`rounds_flip`), which it does at few of the round's coins (`Moves.few`); so messages that read only earlier coins turn a
+false claim true on few draws (`Moves.sound`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
@@ -114,6 +115,32 @@ theorem Moves.few [Zero E] (moves : Moves half message move claim good) {element
   subst hl
   refine Nat.le_trans (hits.mono _ fun e h => ?_) (apart (x ⟨l.length, hi⟩) (ok _) c _ g ((replyRounds half message n x l a b).getD (0, 0)) ne)
   rwa [moves.trueClaim n x ok l e a b hi] at h
+
+/-- **The rounds are sound for any messages that read only the coins before them** (`causal`): over the draws of n coins,
+a false claim ends at the claim about the folded tables on at most n·k·|elements|^(n−1). -/
+theorem Moves.sound [Zero E] (moves : Moves half message move claim good) {elements : List E} {k : ℕ}
+    (apart : Apart move good elements k) {n : ℕ} (x : Fin n → X) (ok : ∀ i, good (x i)) (a b : ℕ → E) (c : E)
+    (m : (Fin n → E) → Fin n → E × E)
+    (causal : ∀ (i : Fin n) r r', (∀ j : Fin n, j.val < i.val → r j = r' j) → m r i = m r' i)
+    (wrong : c ≠ claim n x a b) :
+    hits (draws elements n) (fun r => moveRounds move x c (m r) r =
+      claim 0 (fun i => i.elim0) (foldRounds half n r a) (foldRounds half n r b)) ≤ n * (k * elements.length ^ (n - 1)) := by
+  have count := rounds_sound elements k (fun r i => some (claims (fun i => move (x i)) (m r) r c i))
+    (fun r i => FlockTyped.trueClaim half claim n x (before r i) a b) (fun r i => some (m r i))
+    (fun r i => (replyRounds half message n x (before r i) a b).getD (0, 0)) (fun i => move (x i))
+    (fun r i => congrArg some (claims_succ _ _ _ _ i.isLt))
+    (fun r i => by
+      have h := moves.trueClaim n x ok (before r i) (r i) a b (by rw [length_before r (Nat.le_of_lt i.isLt)]; exact i.isLt)
+      simp only [length_before r (Nat.le_of_lt i.isLt)] at h
+      rw [before_succ, h])
+    (fun i r r' agree => ⟨congrArg some (claims_congr _ c i fun j hj =>
+        ⟨causal j r r' fun l hl => agree l (hl.trans hj), agree j hj⟩), congrArg some (causal i r r' agree),
+      by rw [before_congr agree], by rw [before_congr agree]⟩)
+    fun i => apart (x i) (ok i)
+  rw [sum_const, List.length_finRange] at count
+  refine Nat.le_trans (hits.mono _ fun r h => ⟨fun e => wrong ?_, congrArg some ?_⟩) count
+  · exact (Option.some.inj e).trans (trueClaim_nil half claim n x a b)
+  · exact ((claims_all _ _ _ _).trans h).trans (trueClaim_before half claim n x r a b).symm
 
 variable (half claim) in
 /-- **A false claim in and a true claim out turn true at some round**, whatever the messages. -/
