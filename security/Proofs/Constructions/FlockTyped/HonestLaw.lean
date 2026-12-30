@@ -50,7 +50,7 @@ theorem opening_shaped (S : Constraints) (w : Witness S) (b : Batched E E S) (c 
   simp only [levelsFrom_eq, length_schedule]
   obtain ⟨fs, e, len, each⟩ := levelStep_shape ω node leaf low saltBits unpack (schedule S.m) w.tape
     ((List.range (levelsAt S.m - 1)).zip c.folds) (firstFront S (packed pack w) b c).1
-    (commitLevel ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
+    (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) (packed pack w)
       (saltsAt saltBits (schedule S.m) w.tape 0)).1 [] [] (fun k h => by
         simp only [List.length_zip, List.length_range] at h
         simpa using (fits k (by omega)).2.1)

@@ -81,14 +81,14 @@ theorem sample_tracks (f : Front F) (z : List F) (hw : f.word = Wide.ofE ∘ f.t
     front's after, the front is again its table, of the next level's size, and its queries' paths open to its cap. -/
 theorem level_tracks [DecidableEq Digest] (sch : List Level) (l : ℕ) (tape : List Bool) (g : ℕ → F) (f : Front F)
     (rounds : List (Wide F)) (z₁ z₂ : List F) (β₁ β₂ : F) (q : QueryCoins F) (s : Carried F F)
-    (hw : f.word = Wide.ofE ∘ g) (hsize : f.size = 2 ^ ((sch.getD l ⟨0, 0, 0, 0⟩).cols + (sch.getD l ⟨0, 0, 0, 0⟩).lanes))
-    (hr : rounds.length = (sch.getD l ⟨0, 0, 0, 0⟩).lanes) (hr0 : rounds ≠ [])
-    (hz₁ : z₁.length = (sch.getD l ⟨0, 0, 0, 0⟩).cols + 1) (hz₂ : z₂.length = (sch.getD l ⟨0, 0, 0, 0⟩).cols + 1)
-    (hcap : (sch.getD l ⟨0, 0, 0, 0⟩).cap ≤ (sch.getD l ⟨0, 0, 0, 0⟩).d)
-    (hss : (saltsAt saltBits sch tape l).length = 2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d)
+    (hw : f.word = Wide.ofE ∘ g) (hsize : f.size = 2 ^ ((sch.getD l noLevel).cols + (sch.getD l noLevel).lanes))
+    (hr : rounds.length = (sch.getD l noLevel).lanes) (hr0 : rounds ≠ [])
+    (hz₁ : z₁.length = (sch.getD l noLevel).cols + 1) (hz₂ : z₂.length = (sch.getD l noLevel).cols + 1)
+    (hcap : (sch.getD l noLevel).cap ≤ (sch.getD l noLevel).d)
+    (hss : (saltsAt saltBits sch tape l).length = 2 ^ (sch.getD l noLevel).d)
     (hsalt : ∀ t ∈ saltsAt saltBits sch tape l, t.length = saltBits) (hpack : ∀ e, pack (unpack e) = e)
     (hs : s.claim = (f.inner, f.message)) :
-    let lv := sch.getD l ⟨0, 0, 0, 0⟩
+    let lv := sch.getD l noLevel
     let cm := commitLevel ω node leaf unpack lv g (saltsAt saltBits sch tape l)
     let c : FoldCoins F := ⟨rounds, [(z₁, β₁), (z₂, β₂)], q⟩
     let res := foldLevel ω node leaf low saltBits unpack sch l tape cm.1 f c

@@ -45,10 +45,10 @@ theorem opened_of (node : ByteArray → ByteArray → ByteArray) (leaf : List Wo
     (width : ℕ → Level → ℕ) (sch : List Level) (n : ℕ) (hs : sch.length = n) (f : ℕ → List ByteArray)
     (g : ℕ → List ℕ) (o : Openings ByteArray)
     (h : opened node leaf sb width (sch.zip (((List.range n).map f).zip ((List.range n).map g))) o = true) :
-    ∀ l < n, pathsAt node leaf sb (width l (sch.getD l ⟨0, 0, 0, 0⟩)) (sch.getD l ⟨0, 0, 0, 0⟩) (f l) (g l)
+    ∀ l < n, pathsAt node leaf sb (width l (sch.getD l noLevel)) (sch.getD l noLevel) (f l) (g l)
       (o.getD l ⟨[], [], []⟩) = true := by
   have hz : sch.zip (((List.range n).map f).zip ((List.range n).map g)) =
-      (List.range n).map fun l => (sch.getD l ⟨0, 0, 0, 0⟩, f l, g l) := by
+      (List.range n).map fun l => (sch.getD l noLevel, f l, g l) := by
     refine List.ext_getElem (by simp [hs]) fun i h1 h2 => ?_
     simp only [List.length_zip, List.length_map, List.length_range, hs] at h1
     simp only [List.getElem_zip, List.getElem_map, List.getElem_range]

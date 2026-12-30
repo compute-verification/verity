@@ -1,7 +1,7 @@
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
 import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
 import Proofs.Constructions.FlockTyped.DeployedRepetition
-import constructions.FlockTyped.MaskedFront
+import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 
 /-! The deployed ring switch on the two masked claims (`switchSpan`) against the typed one: the deployed program sets
 each masked claim's value to its slices' weighted sum, so those two claims' checks always pass (`span_holds_iff`), and

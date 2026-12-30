@@ -11,7 +11,7 @@ open Verity Rounds
 theorem length_hiddenSchedule (m : Nat) : (hiddenSchedule m).length = levelsAt m := by
   simp [hiddenSchedule, length_schedule]
 
-theorem hiddenSchedule_zero (m : Nat) : (hiddenSchedule m).getD 0 ⟨0, 0, 0, 0⟩ = hiddenLevel m := by
+theorem hiddenSchedule_zero (m : Nat) : (hiddenSchedule m).getD 0 noLevel = hiddenLevel m := by
   have := levelsAt_ge m
   simp only [hiddenSchedule, schedule, hiddenLevel]
   obtain ⟨k, hk⟩ : ∃ k, levelsAt m = k + 1 := ⟨levelsAt m - 1, by omega⟩
@@ -19,7 +19,7 @@ theorem hiddenSchedule_zero (m : Nat) : (hiddenSchedule m).getD 0 ⟨0, 0, 0, 0�
   rfl
 
 theorem hiddenSchedule_succ (m l : Nat) (h : l + 1 < levelsAt m) :
-    (hiddenSchedule m).getD (l + 1) ⟨0, 0, 0, 0⟩ = levelAt m (l + 1) := by
+    (hiddenSchedule m).getD (l + 1) noLevel = levelAt m (l + 1) := by
   have := levelsAt_ge m
   obtain ⟨k, hk⟩ : ∃ k, levelsAt m = k + 1 := ⟨levelsAt m - 1, by omega⟩
   have e := schedule_getD m (l + 1) h
@@ -41,7 +41,7 @@ theorem reads_hiddenOpening (S : Constraints) (c : HiddenCoins E) (fit : c.openi
   simp only at fp ff each fr fq
   rw [length_hiddenSchedule] at ff
   have R3 := levelsAt_ge S.m
-  have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) ⟨0, 0, 0, 0⟩ =
+  have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) noLevel =
       levelAt S.m (levelsAt S.m - 1) := by
     rw [length_hiddenSchedule, show levelsAt S.m - 1 = (levelsAt S.m - 2) + 1 by omega]
     exact hiddenSchedule_succ S.m _ (by omega)

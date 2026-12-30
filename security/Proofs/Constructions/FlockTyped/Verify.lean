@@ -154,11 +154,14 @@ def capCommitted (sess : RunRecord) (p : Proof) : Bool := p.cap.foldl (· ++ ·)
 /-- The two repetitions' proofs carry one cap. -/
 def sameCap (p₀ p₁ : Proof) : Bool := decide (p₁.cap = p₀.cap)
 
+/-- How the checks compute their costly parts at each deployed statement. -/
+abbrev StatementParts := ∀ (st : Stmt) (h : StmtWF st) (wf : RegionsWF st), CheckParts F128 (constraintsOf st h wf)
+
 /-- The typed session's check: every equation, both products and every path, on the response read from the two
-    proofs and the coins read from the record. -/
-def typedAccepts (S : Constraints) (d : Decoded) : Bool :=
+    proofs and the coins read from the record. `parts` is `equations`'s. -/
+def typedAccepts (S : Constraints) (d : Decoded) (parts : CheckParts F128 S := plainParts lagrange packing S) : Bool :=
   let r := equations lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (sessionResponse S d.p₀ d.p₁)
-    (sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds)
+    (sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds) parts
   decide (Hold r.1 ∧ (∀ q ∈ r.2.1, q.Holds) ∧ r.2.2 = true)
 
 /-- **The typed Flock verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed check

@@ -33,11 +33,13 @@ def maskedOpenings (S : Constraints) (zp : ZkProof) : MaskedOpenings ByteArray F
 
 /-- **The typed check of repetition r**, at the deployed data and the statement's link claims, against a cap. The pads'
     tree is hashed as the table's is: the deployed one is always `hm96-sha512/v1`, and the statements covered here
-    commit their tables so. -/
+    commit their tables so. `parts` and `keep` are `checkMaskedRepetition`'s. -/
 def maskedCheckAt (S : Constraints) (points : Array (Array F128)) (cap : Array ByteArray) (zp : ZkProof) (r : ℕ)
-    (rounds : Array Round) : List (Equation F128) × Bool :=
+    (rounds : Array Round) (parts : CheckParts F128 S := plainParts lagrange packing S)
+    (keep : Wide (Affine F128 (padCount S)) → Wide (Affine F128 (padCount S)) := id) : List (Equation F128) × Bool :=
   checkMaskedRepetition lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C hmNode hmLeaf hmTau 1536 innerPoint low S r
     cap.toList (link S (linkPoints S points)) (maskedResponse S zp) (maskedCoins S rounds) (maskedOpenings S zp)
+    parts keep
 
 /-! ## The decode -/
 
@@ -101,8 +103,9 @@ def maskedRepetitionPasses (st : Stmt) (sch : Schedule) (S : Constraints) (cap :
 
 /-- The typed check of one repetition: every equation holds, and every length, path and commitment is right. -/
 def maskedAccepts (S : Constraints) (points : Array (Array F128)) (cap : Array ByteArray) (zp : ZkProof) (r : ℕ)
-    (s : StreamRec) : Bool :=
-  let v := maskedCheckAt S points cap zp r s.rounds
+    (s : StreamRec) (parts : CheckParts F128 S := plainParts lagrange packing S)
+    (keep : Wide (Affine F128 (padCount S)) → Wide (Affine F128 (padCount S)) := id) : Bool :=
+  let v := maskedCheckAt S points cap zp r s.rounds parts keep
   v.2 && decide (Hold v.1)
 
 /-- **The typed masked verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed

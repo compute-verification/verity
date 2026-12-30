@@ -42,7 +42,7 @@ theorem length_openingMessages (S : Constraints) (w : Witness S) (b : Batched E 
   have fr : c.rounds.length = 4 := fit.2.2.2.1
   have lv := (levels_agree ω node leaf low saltBits unpack coin numberBits digest digestBits long back S.m numberBits
     (schedule S.m) w.tape (levelsAt S.m - 1) c.folds c.folds 0 (firstFront S (packed pack w) b c).1
-    (commitLevel ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
+    (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) (packed pack w)
       (saltsAt saltBits (schedule S.m) w.tape 0)).1 nf nf fits fits).2.2
   rw [opening_view]
   simp only [openingMessages, openingTurns, levelsFrom_eq, length_schedule, List.range_eq_range', List.length_append,
@@ -70,10 +70,8 @@ local notation "rep" => repetition lagrange skip pinned packing ω node leaf sal
 theorem repetition_view (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) :
     (rep S w links c).2 =
-      let ev := zerocheck lagrange skip pinned S w.table c.zerocheck
-      let ab := lincheck lagrange S w.table ev.1 c.lincheck
-      let sw := ringSwitch packing S w.table (gather ab.1 (ev.1.cClaim lagrange) links) c.ringSwitch
-      ⟨ev.2, ab.2, sw.2, (opening ω node leaf low saltBits packing.pack packing.bit S w sw.1 c.opening).2⟩ :=
+      let f := honestFront lagrange skip pinned packing S w.table links c
+      ⟨f.2.1, f.2.2.1, f.2.2.2, (opening ω node leaf low saltBits packing.pack packing.bit S w f.1.1 c.opening).2⟩ :=
   rfl
 
 include long back

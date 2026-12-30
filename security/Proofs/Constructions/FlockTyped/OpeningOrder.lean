@@ -220,7 +220,7 @@ theorem front_congr {S : Constraints} (links : Fin (2 * S.regions.length) → Cl
     (hl : m.lincheck = m'.lincheck) (hr : m.ringSwitch = m'.ringSwitch) (cz : c.zerocheck = c'.zerocheck)
     (cl : c.lincheck = c'.lincheck) (cr : c.ringSwitch = c'.ringSwitch) :
     front lagrange skip pinned packing S links m c = front lagrange skip pinned packing S links m' c' := by
-  unfold front
+  unfold front checkFront
   rw [hz, hl, hr, cz, cl, cr]
 
 end weight

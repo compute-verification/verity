@@ -1,9 +1,28 @@
 import constructions.FlockTyped.Values
-/-! The rounds of a sumcheck on two tables, which Flock's lincheck and zerocheck instantiate. Round i has a public
-coordinate x i. With n rounds left after it, a round sends `message n` of the coordinates after its own and the two
-tables, and its coin halves both tables by `half n`; the verifier's claim moves by `move` at the round's coordinate. -/
+/-! The rounds of a sumcheck on two tables, which Flock's lincheck and zerocheck instantiate, with the sums both take.
+Round i has a public coordinate x i. With n rounds left after it, a round sends `message n` of the coordinates after its
+own and the two tables, and its coin halves both tables by `half n`; the verifier's claim moves by `move` at the round's
+coordinate. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
+
+section numbers
+variable {E A : Type} [Add E] [Mul E] [Zero E] [Add A] [HMul A E A] [Zero A]
+
+/-- The sum of f below h. -/
+def sum (h : Nat) (f : Nat → E) : E := (List.range h).foldr (fun i s => f i + s) 0
+
+/-- A row of 64 against the first 64 entries of a table. -/
+def dot (u : Fin 64 → A) (v : Nat → E) : A := (List.finRange 64).foldr (fun s acc => u s * v s.val + acc) 0
+
+/-- The claim after a round whose message q is the round polynomial at 1 and at infinity, at the coin r. In
+characteristic 2, q(0) = claim + q(1). -/
+def update (claim : A) (q : A × A) (r : E) : A :=
+  let e₀ := claim + q.1
+  let e₁ := e₀ + q.1 + q.2
+  q.2 * (r * r) + e₁ * r + e₀
+
+end numbers
 
 variable {X E A : Type}
 

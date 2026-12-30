@@ -154,9 +154,8 @@ theorem repetition_read (hms : st.merkle = MerkleScheme.hm96Sha512)
         let links := fun j => (link S (linkPoints S sess.points) j).lift
         let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S root₀ links
           (repetitionResponse S p (openingResponse S.m p.ligerito))
-          (repetitionCoins S stream.rounds (openingCoins S.m stream.rounds (openingStart S)))
-        Hold check.2.1 ∧ check.2.2.Holds ∧ Hold (check.1 (openingsOf S.m word p.ligerito)).1 ∧
-          (check.1 (openingsOf S.m word p.ligerito)).2 = true) := by
+          (repetitionCoins S stream.rounds (openingCoins S.m stream.rounds (openingStart S))) (openingsOf S.m word p.ligerito)
+        Hold check.1 ∧ check.2.1.Holds ∧ check.2.2 = true) := by
   intro S
   have m : S.m = st.m := constraintsOf_m st h wf
   have hm : 14 ≤ st.m := by have := exec_fast100_ge fast; omega
@@ -167,9 +166,8 @@ theorem repetition_read (hms : st.merkle = MerkleScheme.hm96Sha512)
   rw [count] at decoded'
   have e : p' = p := Except.ok.inj (decoded'.symm.trans decoded)
   subst e
-  obtain ⟨hq, hz, ho, deployed, t, t', same, rounds, k, run⟩ :=
-    rest omega hmNode hmLeaf 1536 low p'.cap.toList (openingResponse S.m p'.ligerito)
-      (openingCoins S.m stream.rounds (openingStart S))
+  obtain ⟨hq, hz, deployed, t, t', same, rounds, k, run⟩ :=
+    rest (openingResponse S.m p'.ligerito) (openingCoins S.m stream.rounds (openingStart S))
   obtain ⟨tr, tk, tp⟩ := t
   dsimp only at rounds k
   subst rounds k
@@ -190,10 +188,10 @@ theorem repetition_read (hms : st.merkle = MerkleScheme.hm96Sha512)
   refine ⟨stream, p', found, decoded, hcap, csize, cwidth, shape, fun root₀ hroot => ?_⟩
   subst hroot
   intro links check
-  have ho' : check.1 = _ := ho
-  rw [checkRingSwitch_eq] at ho' holds paths
-  rw [ho']
-  exact ⟨hq, hz, holds, paths⟩
+  have split : check = _ := checkRepetition_eq ..
+  rw [split]
+  simp only [front, checkFront, checkRingSwitch_eq] at hq hz holds paths ⊢
+  exact ⟨List.forall_mem_append.mpr ⟨hq, holds⟩, hz, paths⟩
 
 /-- **An accepted deployed session, read by the typed session's check.** Where `Flock.verify` accepts a one-table
     session of a deployed statement under `hm96-sha512/v1`, the record decodes, both repetitions' streams are in it and
@@ -229,16 +227,10 @@ theorem session_run (hms : st.merkle = MerkleScheme.hm96Sha512) (text : String)
     have e := congrArg (fun b : ByteArray => b.data.toList) (c₁.symm.trans c₀)
     simp only [← Array.foldl_toList, flat_data] at e
     simpa using e
-  obtain ⟨q₀, z₀, o₀, b₀⟩ := read₀ _ rfl
-  obtain ⟨q₁, z₁, o₁, b₁⟩ := read₁ p₀.cap.toList (by rw [same])
+  obtain ⟨q₀, z₀, b₀⟩ := read₀ _ rfl
+  obtain ⟨q₁, z₁, b₁⟩ := read₁ p₀.cap.toList (by rw [same])
   refine ⟨sess, sch, s₀, s₁, p₀, p₁, decoded, fast, f₀, f₁, d₀, d₁, same, shape₀, same ▸ shape₁, ?_, ?_, ?_⟩
-  · intro e he
-    simp only [equations, sessionResponse, sessionCoins, List.mem_append] at he
-    rcases he with ((he | he) | he) | he
-    · exact q₀ e he
-    · exact q₁ e he
-    · exact o₀ e he
-    · exact o₁ e he
+  · exact List.forall_mem_append.mpr ⟨q₀, q₁⟩
   · intro q hq
     simp only [equations, sessionResponse, sessionCoins, List.mem_cons, List.not_mem_nil, or_false] at hq
     rcases hq with rfl | rfl
