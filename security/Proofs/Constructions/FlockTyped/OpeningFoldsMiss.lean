@@ -60,7 +60,7 @@ variable {E Digest : Type} [Field E] [Extension E] [DecidableEq Digest]
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
   (low : E → Nat)
 
-/-- **(c2a) FoldsMiss at any prover's run of the conversation**, its words the coins' before each level's cap: where
+/-- **FoldsMiss at any prover's run of the conversation**, its words the coins' before each level's cap: where
     the coins are, up to order, each choice of the rest joined to each of level l's lane coins (`split`), at most
     `bound l` lane coins failing to fold any word and weight (`few`, `LanesFold`) fail on at most that many times the
     choices of the rest. Hypotheses by kind. Checks on the draws: `fit`, `split`. A `Prop` still to be proved, or
