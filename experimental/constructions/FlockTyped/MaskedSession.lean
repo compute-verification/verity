@@ -181,6 +181,12 @@ def window {S : Constraints} {sl : MaskSlot} {saltBits : Nat} (t : Window E S sl
     ⟨fun e c => extendFin 0 (fun e => extendFin 0 (t.extra e) c) e, fun l i => extendFin 0 (fun l => extendFin 0 (t.pad l) i) l⟩,
     fun r => (t.pads r).pads⟩
 
+omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
+/-- A window's pads hold their salts. -/
+theorem window_pads_salted {S : Constraints} {sl : MaskSlot} {saltBits : Nat} (t : Window E S sl saltBits) (r : Fin 2) :
+    ((window t).pads r).Salted saltBits :=
+  ⟨List.length_ofFn, fun j hj => by simp [window, PadsWindow.pads, extendFin, hj]⟩
+
 /-- **Simulation**, a statement that nothing yet proves: given the statement and coins of the deployed lengths, one
     named simulator `sim` gives, within `close`, what the masked session sends, or its stop, for every opening the
     relation holds of, the tape drawn from `tape`. The simulator is named (`efficient := (· = sim)`): with any simulator

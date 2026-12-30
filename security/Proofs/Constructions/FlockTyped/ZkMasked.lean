@@ -83,10 +83,11 @@ theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
           saltBits point low s a (window t) c).1 := fun t => by
       have h := masked_session_answers lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf saltBits
         point low D commit constraints encode slot s a (window t) c hz cov.2.2.1 cov.2.2.2.1 cov.2.2.2.2 hc.1 hc.2
-        (fun r hr => window_salted saltBits D commit constraints encode slot s a t r hr) hst
+        (fun r hr => window_salted saltBits D commit constraints encode slot s a t r hr) (window_pads_salted t) hst
       revert h
       unfold maskedSession
-      split <;> simp
+      simp only [hst, Bool.false_eq_true, ite_false]
+      split <;> simp_all
     have hS : ∀ t : SimWindow F (constraints s) (slot s) saltBits,
         simulate lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints slot s
           (simWindow saltBits t) c =
@@ -144,7 +145,7 @@ theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
   · have hH : ∀ t : Window F (constraints s) (slot s) saltBits,
         maskedSession (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
           tauLeaf saltBits point low s a (window t) c = none := fun t => by
-      simp [maskedSession, maskedStops, hst]
+      simp [maskedSession, hst]
     have hS : ∀ t : SimWindow F (constraints s) (slot s) saltBits,
         simulate (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit
           constraints slot s (simWindow saltBits t) c = none := fun t => by
