@@ -23,13 +23,6 @@ def saltBits (b : ByteArray) : List Bool := (List.range (8 * b.size)).map fun i 
 
 theorem saltBits_length (b : ByteArray) : (saltBits b).length = 8 * b.size := by simp [saltBits]
 
-theorem byte_eq {a b : UInt8} (h : ∀ k < 8, a.toNat.testBit k = b.toNat.testBit k) : a = b := by
-  refine UInt8.toNat_inj.mp (Nat.eq_of_testBit_eq fun k => ?_)
-  by_cases hk : k < 8
-  · exact h k hk
-  · rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le a.toNat_lt (Nat.pow_le_pow_right (by norm_num) (by omega))),
-      Nat.testBit_lt_two_pow (lt_of_lt_of_le b.toNat_lt (Nat.pow_le_pow_right (by norm_num) (by omega)))]
-
 /-- **The typed leaf is the scheme's**: the leaf of a row's words and a salt's bits is the scheme's; the scheme's digests
 have 64 bytes. -/
 structure Hashes (ms : MerkleScheme) (word : F128 → Word) (leaf : List Word → List Bool → ByteArray) : Prop where
