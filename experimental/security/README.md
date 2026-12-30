@@ -492,11 +492,37 @@ For larger binary products [`LongDot.sources`](Proofs/Examples/Transfer/LongHard
 
 [`TwoReads.alone`](Proofs/Examples/Transfer/TwoReads.lean) gives the exact two-request case for AND and XOR. Repeating an address needs one saved or delivered bit. Reading different addresses needs two. In either case, `TwoReads.optimal` proves that an exact circuit with two gates uses both for the responses and must receive each requested bit directly.
 
+#### Read-only snapshots
+
+Freeze $n$ one-bit blocks for one encoding cycle. The verifier supplies a shared bit $\sigma$ after the commitments. At read $j$ the prover names a slot $a_j$, receives a fresh bit $s_j$ and sends
+
+$$
+f_j = s_j \oplus (B_{a_j} \oplus \sigma).
+$$
+
+[Snapshot](../constructions/ForcedReads/Snapshot.lean) uses the synchronous verifier with the same key in every slot, transparent commitments and every read opened. Credit counts each distinct slot once. The [live demo](../evidence/ForcedReads.lean) still draws a separate key for each slot and permits writes. This example fixes the slot keys to a common value and considers just one cycle.
+
+Consider one circuit that emits both the address bits and the receipts for all $m$ reads. It sees $b$ arbitrary bits saved after encoding, both constants and the entire challenge vector. Charge its $w$ gates. Commitments, preprocessing and openings are outside this cost. [Snapshot.bounds](../constructions/ForcedReads/Snapshot.lean) assumes these outputs match the addresses and digests parsed from the accepted transcripts. It derives the receipt equations and the credit count from the verifier.
+
+Fix the shared key and draw the snapshot and challenges independently and uniformly. Let $p$ be the fraction of draws accepted with at least $k$ credits. Refusals count as failures. The [circuit bounds](Proofs/Examples/Transfer/Chosen.lean) for $1\le k\le n$ are
+
+| Condition | Necessary budget |
+|---|---|
+| The circuit chooses addresses | $p\le 2^{b-k}$, hence $b\ge k$ if $p>1/2$ |
+| One fixed address sequence across successes | $w\ge m$ if $p>1/2$ |
+| Any address policy | $w\ge m$ if $p>1-2^{-n}$ |
+
+The addresses tell us which bits the receipts reveal. Given the saved bits and challenges, we can replay the circuit and fill in the rest of the snapshot with at most $n-k$ bits. For the gate bound, restrict to the all-zero and all-one **encoded** stores. Every choice then reads the same bit. Fewer than $2^m$ failures force majority success on these two stores combined.
+
+The gate threshold is sharp for one credit. Save the address of a zero encoding if there is one. Repeat that address and return each challenge unchanged. This costs zero gates for the address and receipt wires and succeeds except on the all-one encoding. [Chosen.zeroGates](Proofs/Examples/Transfer/Chosen.lean) uses enough saved bits to name one slot.
+
+**What if only the key varies?** For any fixed key vector, XOR permutes the set of all plaintext snapshots ([Snapshot.plaintexts](../constructions/ForcedReads/Snapshot.lean)). This counting argument needs the variation in the data. With the single frozen snapshot $(0,1)$, the slot whose index equals $\sigma$ always encodes to zero. Sending $\sigma$ as the address and $s$ as the receipt earns one credit for every shared key and challenge ([Snapshot.twoSlots](../constructions/ForcedReads/Snapshot.lean)). This is a property of the toy XOR scheme. A claim about a fixed cache cannot rely on averaging over cache contents.
+
 #### Stacked reads
 
 How many gates are needed to compute all the receipts together if we can save $b$ arbitrary bits before the read challenges arrive?
 
-[Stacking](Proofs/Examples/Transfer/Stacking.lean) models one encoding cycle with $n$ one-bit blocks. The first $r$ plaintexts are independent bits $B$, called roots. Each later plaintext is the encoding of an earlier block $p(i)$. This allows chains and branches. Fix $m$ addresses $a_j$ that cover every block, with repeats allowed. Each block has a public seed $\sigma_i$ and each read has its own challenge $s_j$.
+[Stacking](Proofs/Examples/Transfer/Stacking.lean) models one encoding cycle with $n$ one-bit blocks. The first $r$ plaintexts are independent bits $B$, called roots. Each later plaintext is the encoding of an earlier block $p(i)$. This allows chains and branches. A plaintext that depends on a current encoding can be chosen after the seed arrives, so this family differs from a snapshot frozen before that seed. Fix $m$ addresses $a_j$ that cover every block, with repeats allowed. Each block has a public seed $\sigma_i$ and each read has its own challenge $s_j$.
 
 $$
 e_i =
