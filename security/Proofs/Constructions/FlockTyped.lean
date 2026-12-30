@@ -174,9 +174,14 @@ import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.OpeningLanesFold
+import Proofs.Constructions.FlockTyped.OpeningQueryBlock
+import Proofs.Constructions.FlockTyped.OpeningQueryWeight
 import Proofs.Constructions.FlockTyped.OpeningQueries
+import Proofs.Constructions.FlockTyped.OpeningRows
 import Proofs.Constructions.FlockTyped.OpeningOrder
 import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
+import Proofs.Constructions.FlockTyped.OpeningQueriesRun
+import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -274,12 +279,16 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
-* `Counts/Strata`, `Counts/Fibers`, `OpeningQueries`: the queries' count at a level, at fixed coins before them
-  (`queries_block`, `hits_far`, `queries_prefix`, `hits_strata_miss`, `hits_fiber`).
+* `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
+  level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
+  `hits_fiber`).
+* `OpeningRows`: an accepted opening's rows are its words at the queries' positions (`rows_words`).
 * `OpeningOrder`: the coins before a move of the opening fix any prover's message there, level l's word and the
   weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`,
   `weight_fixed`).
 * `OpeningFoldsMiss`: `FoldsMiss` at any prover's run, from the lane coins' count (`foldsMiss`).
+* `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
+* `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
