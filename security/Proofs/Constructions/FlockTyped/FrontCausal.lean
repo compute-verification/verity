@@ -51,6 +51,31 @@ include long back
 
 local notation "num" => Format.number coin numberBits
 
+omit long back in
+/-- The zerocheck's round messages are its rounds' at its round coins, on tables its other coins fix. -/
+theorem zerocheck_rounds_sent (S : Constraints) (z : Table S)
+    (outer : Fin (S.m - 13) → E) (zc : E) : ∃ (x : Fin (S.m - 6) → E) (a b : Nat → E), ∀ ρ,
+      (zerocheck lagrange skip pinned S z ⟨outer, zc, ρ⟩).2.rounds =
+        sentRounds (fun _ => halveLow) zerocheckMessageAt (S.m - 6) x ρ a b := by
+  refine ⟨?x, ?a, ?b, fun ρ => ?main⟩
+  case main =>
+    simp only [zerocheck, zerocheckFrom]
+    rw [(runRounds_eq _ _ _ _ _ _ _ _).1]
+    simp only [entry_ofFn]
+    exact rfl
+
+omit long back in
+/-- The lincheck's round messages are its rounds' at its round coins, on tables α and β fix. -/
+theorem lincheck_rounds_sent (S : Constraints) (z : Table S) (ev : Evaluations E E S) (α β : E) :
+    ∃ a b : Nat → E, ∀ last lr, (lincheck lagrange S z ev ⟨α, β, last, lr⟩).2.rounds =
+      sentRounds lincheckHalve lincheckMessage (S.kLog - 6) (fun _ => ()) lr a b := by
+  refine ⟨?a, ?b, fun last lr => ?main⟩
+  case main =>
+    simp only [lincheck, lincheckTables]
+    rw [(runRounds_eq _ _ _ _ _ _ _ _).1]
+    simp only [entry_ofFn]
+    exact rfl
+
 /-- **The first three phases agree**, on any table and link claims. -/
 theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c c' : RepetitionCoins E S) :
@@ -74,8 +99,10 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
   obtain rfl := number_inj coin numberBits long back e₂
   refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
     (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
-      ρ ρ' _ _ fun i h => congrArg ((num).pair num).write
-        (sentRounds_before (fun _ => halveLow) zerocheckMessageAt _ _ ρ ρ' _ _ i h)) fun e => ?_
+      ρ ρ' _ _ fun i h => congrArg ((num).pair num).write (by
+        obtain ⟨xz, za, zb, hz⟩ := zerocheck_rounds_sent lagrange skip pinned S z outer zc
+        rw [hz ρ, hz ρ']
+        exact sentRounds_before (fun _ => halveLow) zerocheckMessageAt _ _ ρ ρ' _ _ i h)) fun e => ?_
   obtain rfl := numbers_inj coin numberBits long back e
   refine agrees_append rfl rfl rfl rfl
     (agrees_send rfl (agrees_draw fun _ => agrees_draw fun _ => agrees_nil _ _ _)) fun e => ?_
@@ -85,8 +112,11 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
   obtain rfl := number_inj coin numberBits long back e₂
   refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
     (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
-      lr lr' _ _ fun i h => congrArg ((num).pair num).write
-        (sentRounds_before lincheckHalve lincheckMessage _ _ lr lr' _ _ i h)) fun e => ?_
+      lr lr' _ _ fun i h => congrArg ((num).pair num).write (by
+        obtain ⟨la, lb, hl⟩ := lincheck_rounds_sent lagrange S z
+          (zerocheck lagrange skip pinned S z ⟨outer, zc, ρ⟩).1 α β
+        rw [hl last lr, hl last' lr']
+        exact sentRounds_before lincheckHalve lincheckMessage _ _ lr lr' _ _ i h)) fun e => ?_
   obtain rfl := numbers_inj coin numberBits long back e
   refine agrees_append rfl rfl rfl rfl (agrees_send rfl (agrees_draw fun _ => agrees_nil _ _ _)) fun e => ?_
   simp only [List.cons.injEq] at e

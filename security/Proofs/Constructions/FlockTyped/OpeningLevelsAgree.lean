@@ -36,11 +36,6 @@ end
 section lanes
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Extension E]
 
-theorem Front.rounds_cons (split : Bool) (f : Front E) (r : Wide E) (rs : List (Wide E)) :
-    f.rounds split (r :: rs) =
-      let g := if split && rs.isEmpty then (f.halve r).split else f.halve r
-      ((g.rounds split rs).1, g.message :: (g.rounds split rs).2) := rfl
-
 theorem Front.length_rounds (split : Bool) : ∀ (f : Front E) (rs : List (Wide E)), (f.rounds split rs).2.length = rs.length
   | _, [] => rfl
   | f, r :: rs => by
@@ -95,8 +90,8 @@ theorem foldLevel_two (sch : List Level) (l : Nat) (tape : List Bool) (cm : Comm
       let f₂ := f₁.join s₁.1 β₁
       let a := ask ω low (sch.getD l ⟨0, 0, 0, 0⟩) cm q
       ((f₂.join a.1 q.batch, cm'.1), (⟨ra.2, cm'.2, [(s₀.2, ({ ra.1 with weight := s₀.1 } : Front E).message),
-        (s₁.2, ({ f₁ with weight := s₁.1 } : Front E).message)], ({ f₂ with weight := a.1 } : Front E).message⟩, a.2)) :=
-  rfl
+        (s₁.2, ({ f₁ with weight := s₁.1 } : Front E).message)], ({ f₂ with weight := a.1 } : Front E).message⟩, a.2)) := by
+  simp only [foldLevel, Front.tabled_eq, List.foldl_cons, List.foldl_nil, List.nil_append, List.cons_append]
 
 /-- One level of `levelsFrom`'s fold. -/
 def levelStep (sch : List Level) (tape : List Bool)
