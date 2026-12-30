@@ -40,38 +40,17 @@ theorem front_agrees_over (S : Constraints) (z : Table S) (links : Fin (2 * S.re
       let m := (⟨ev.2, ab.2, sw.2, o⟩ : MaskedMessages Digest E E S).over f id
       frontMessages coin numberBits S m.zerocheck m.lincheck m.ringSwitch
     Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs o c)
-      (msgs o' c') := by
-  intro msgs
-  obtain ⟨⟨outer, zc, ρ⟩, ⟨α, β, last, lr⟩, rc, op⟩ := c
-  obtain ⟨⟨outer', zc', ρ'⟩, ⟨α', β', last', lr'⟩, rc', op'⟩ := c'
-  simp only [msgs, frontTurns, frontDraws, frontMessages, frontPhase, MaskedMessages.over, phase]
-  refine agrees_draw fun e => ?_
-  obtain rfl := vector_inj coin numberBits long back e
-  refine agrees_send rfl (agrees_draw fun e => ?_)
-  obtain rfl := number_inj coin numberBits long back e
-  refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
-    (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
-      ρ ρ' _ _ fun i h => by
-        have r : (zerocheck lagrange skip pinned S z ⟨outer, zc, ρ⟩).2.rounds i =
-            (zerocheck lagrange skip pinned S z ⟨outer, zc, ρ'⟩).2.rounds i := by
-          simp only [zerocheck]; exact zerocheckFrom_before _ _ _ _ ρ ρ' i h
-        simp only [r]) fun e => ?_
-  obtain rfl := numbers_inj coin numberBits long back e
-  refine agrees_send rfl (agrees_draw fun e => ?_)
-  obtain rfl := number_inj coin numberBits long back e
-  refine agrees_draw fun e => ?_
-  obtain rfl := number_inj coin numberBits long back e
-  refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
-    (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
-      lr lr' _ _ fun i h => by
-        have r : (lincheck lagrange S z (zerocheck lagrange skip pinned S z ⟨outer, zc, ρ⟩).1 ⟨α, β, last, lr⟩).2.rounds i =
-            (lincheck lagrange S z (zerocheck lagrange skip pinned S z ⟨outer, zc, ρ⟩).1 ⟨α, β, last', lr'⟩).2.rounds i := by
-          simp only [lincheck]; exact lincheckTables_before lr lr' _ _ i h
-        simp only [r]) fun e => ?_
-  obtain rfl := numbers_inj coin numberBits long back e
-  refine agrees_send rfl (agrees_draw fun e => ?_)
-  obtain rfl := number_inj coin numberBits long back e
-  exact agrees_rfl _ _ _ _
+      (msgs o' c') :=
+  let ev := zerocheck lagrange skip pinned S z
+  let ab := fun c => lincheck lagrange S z (ev c).1
+  let sw := fun c c' => ringSwitch packing S z (gather (ab c c').1 ((ev c).1.cClaim lagrange) links)
+  let m := fun c c' r => (⟨(ev c).2, (ab c c').2, (sw c c' r).2, o⟩ : MaskedMessages Digest E E S).over f id
+  front_agrees_of coin numberBits long back S (fun c => (m c ⟨0, 0, 0, fun _ => 0⟩ ⟨fun _ _ => 0, fun _ => 0⟩).zerocheck)
+    (fun c c' => (m c c' ⟨fun _ _ => 0, fun _ => 0⟩).lincheck) (fun c c' r => (m c c' r).ringSwitch)
+    (fun _ _ _ _ _ => rfl)
+    (fun _ _ _ _ i h => by simp only [m, ev, MaskedMessages.over, zerocheck_before lagrange skip pinned S z _ _ _ _ i h])
+    (fun _ _ _ t t' _ _ i h => by simp only [m, ab, MaskedMessages.over, lincheck_before lagrange S z _ _ _ t t' _ _ i h])
+    (fun _ _ _ _ _ _ => rfl) (fun _ _ _ _ => rfl) c c'
 
 end front
 

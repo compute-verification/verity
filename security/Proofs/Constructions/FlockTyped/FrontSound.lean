@@ -195,11 +195,11 @@ theorem readFront_reads (S : Constraints) (ms rest : List Message)
     (ms[2 + (S.m - 6) + (S.kLog - 6)]?).bind (Format.vector num 64).codec.decode = some r.2.1.row ∧
     (∀ k : Fin S.claims, (ms[3 + (S.m - 6) + (S.kLog - 6) + k.val]?).bind (Format.vector num 128).codec.decode =
       some (r.2.2.slices k)) := by
-  obtain ⟨⟨-, rows, -, zr, ab, -, -, lr, row, -, slices, -⟩, rfl, h⟩ := Phase.via_reads h
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨⟨_, rows, _, zr, ab, _, _, lr, row, _, slices, _⟩, rfl, h'⟩ := Phase.via_reads h
+  obtain ⟨_, e, h⟩ := Phase.append_reads h'
   obtain ⟨-, rfl⟩ := pure_reads e
   obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨rfl, d₀⟩ := next_drop (p := 0) (by simpa using e)
+  obtain ⟨rfl, d₀⟩ := next_drop (p := 0) (by simpa [Phase.send] using e)
   obtain ⟨_, e, h⟩ := Phase.append_reads h
   obtain ⟨-, rfl⟩ := pure_reads e
   obtain ⟨_, e, h⟩ := Phase.append_reads h
@@ -334,7 +334,7 @@ theorem shape_zerocheck (i : Nat) (hi : i ≤ S.m - 6) : ∃ Y, frontTurns S bit
   · apply Exists.intro
     simp only [frontTurns, frontPhase, phase]
     rw [zerocheckBefore]
-    simp only [List.append_assoc, List.cons_append, List.nil_append]
+    simp only [List.cons_append, List.nil_append]
     rfl
 
 theorem shape_lincheck (i : Nat) (hi : i ≤ S.kLog - 6) : ∃ Y, frontTurns S bits = lincheckBefore S bits i ++ .send :: Y := by
