@@ -54,7 +54,8 @@ def maskedRepetitionResponse [Inhabited Digest] (S : Constraints) (w : Witness S
   let p := { drawn with h := closePads S drawn.h }
   let m := cover p.h ⟨zr, lr, sr, r⟩
   let (b, _, rows) := maskedFront lagrange skip pinned packing S links m (repeated + p.h (Slot.c : Slot S).index) c.plain
-  let hand := handOver (laneClaim b.total (read m).opening c.plain.opening) (read m).opening.handOver c.pair
+  let claim := laneClaim b.total (read m).opening c.plain.opening Wide.tabulate
+  let hand := handOver claim (read m).opening.handOver c.pair
   let (oi, ri) := innerResponse node leaf tauLeaf packing.bit point low p repeated (rows ++ hand) c.inner
   ((⟨o, oi⟩, ⟨padsRoot node leaf packing.bit point p, m, ri⟩), innerFails p (rows ++ hand) c.inner)
 
