@@ -142,6 +142,32 @@ theorem sendCount_flatMap {X : Type} (xs : List X) (g : X → List Move) :
   | nil => rfl
   | cons x xs ih => simp [List.flatMap_cons, sendCount_append, ih]
 
+/-- The move of the prover's k-th message. -/
+def sendAt : List Move → Nat → Nat
+  | [], _ => 0
+  | .send :: _, 0 => 0
+  | .send :: ts, k + 1 => sendAt ts k + 1
+  | .draw _ :: ts, k => sendAt ts k + 1
+
+/-- **The prover's k-th message**, of any moves: the moves before it hold k messages and the draws before it. -/
+theorem send_shape : ∀ (ts : List Move) (k : Nat), k < sendCount ts →
+    ts = ts.take (sendAt ts k) ++ .send :: ts.drop (sendAt ts k + 1) ∧ sendCount (ts.take (sendAt ts k)) = k ∧
+      drawCount (ts.take (sendAt ts k)) = drawsBeforeSend ts k ∧ sendAt ts k < ts.length
+  | [], _, h => by simp [sendCount] at h
+  | .send :: _, 0, _ => by simp [sendAt, sendCount, drawCount, drawsBeforeSend]
+  | .send :: ts, k + 1, h => by
+    rw [sendCount_send] at h
+    obtain ⟨e, s, d, l⟩ := send_shape ts k (by omega)
+    refine ⟨congrArg (.send :: ·) e, ?_, ?_, by simp [sendAt, l]⟩
+    · rw [sendAt, List.take_succ_cons, sendCount_send, s]
+    · rw [sendAt, List.take_succ_cons, drawCount_send, d]; rfl
+  | .draw b :: ts, k, h => by
+    rw [sendCount_draw] at h
+    obtain ⟨e, s, d, l⟩ := send_shape ts k h
+    refine ⟨congrArg (.draw b :: ·) e, ?_, ?_, by simp [sendAt, l]⟩
+    · rw [sendAt, List.take_succ_cons, sendCount_draw, s]
+    · rw [sendAt, List.take_succ_cons, drawCount_draw, d, drawsBeforeSend, Nat.add_comm]
+
 /-! ## A phase's messages agree, proved once for every phase -/
 
 namespace Phase
@@ -175,6 +201,121 @@ theorem agrees {R C : Type} (p : Phase R C) (b : p.Backs) {c c' : C} (f : p.Fits
       rw [Fin.val_succ, before_cons, before_cons, s,
         Reads.inj (p.drawn b _ (f 0)) (p.drawn b _ (f' 0)) (congrArg _ e)]
   | via _ _ _ _ _ _ _ h' => exact h' b f.1 f'.1 h
+
+/-- The response whose message k is read from `get k`, d's where that does not read. -/
+def fill {R C : Type} : Phase R C → R → (Nat → Option Message) → R
+  | .send f, d, get => ((get 0).bind f.codec.decode).getD d
+  | .draw .., d, _ => d
+  | .append p q, d, get => (p.fill d.1 get, q.fill d.2 fun k => get (sendCount p.turns + k))
+  | .each _ p, d, get => fun i => p.fill (d i) fun k => get (i.val * sendCount p.turns + k)
+  | .via p r r' .., d, get => r (p.fill (r' d) get)
+
+/-- **What a phase's reader reads is the response its messages fill.** -/
+theorem fill_reads {R C : Type} (p : Phase R C) : ∀ {ms rest : List Message} {x : R} (d : R)
+    (get : Nat → Option Message), p.reply ms = some (x, rest) → (∀ k < sendCount p.turns, get k = ms[k]?) →
+    p.fill d get = x := by
+  induction p with
+  | send f =>
+    intro ms rest x d get h g
+    obtain ⟨m, rfl, e⟩ := next_reads h
+    have g0 := g 0 (by simp [turns, onto, sendCount, Move.isDraw])
+    simp [fill, g0, e]
+  | draw => intro ms rest x d get h _; exact (pure_reads h).1
+  | append p q hp hq =>
+    intro ms rest x d get h g
+    obtain ⟨_, _, e, h⟩ := bind_reads h
+    obtain ⟨_, _, e', h⟩ := bind_reads h
+    obtain ⟨rfl, rfl⟩ := pure_reads h
+    obtain ⟨-, rfl⟩ := p.takes _ _ _ e
+    rw [turns_append, sendCount_append] at g
+    exact Prod.ext (hp d.1 get e fun k lt => g k (by omega)) (hq d.2 _ e' fun k lt => by
+      rw [g _ (by omega), List.getElem?_drop])
+  | each n p hp =>
+    induction n with
+    | zero => intro _ _ _ _ _ _ _; funext i; exact i.elim0
+    | succ n ih =>
+      intro ms rest x d get h g
+      obtain ⟨_, _, e, h⟩ := bind_reads h
+      obtain ⟨_, _, e', h⟩ := bind_reads h
+      obtain ⟨rfl, rfl⟩ := pure_reads h
+      obtain ⟨-, rfl⟩ := p.takes _ _ _ e
+      rw [turns_each, List.replicate_succ, List.flatten_cons, sendCount_append] at g
+      have tail := ih (fun i => d i.succ) (fun k => get (sendCount p.turns + k)) e' fun k lt => by
+        rw [g _ (by rw [turns_each] at lt; omega), List.getElem?_drop]
+      funext i
+      cases i using Fin.cases with
+      | zero => exact hp (d 0) _ e fun k lt => by simpa using g k (by omega)
+      | succ i =>
+        have := congrFun tail i
+        simp only [fill, Fin.val_succ] at this ⊢
+        refine (congrArg (p.fill (d i.succ)) (funext fun k => ?_)).trans this
+        rw [Nat.succ_mul]; congr 1; omega
+  | via p r r' c c' rr cc hp =>
+    intro ms rest x d get h g
+    obtain ⟨_, _, e, h⟩ := bind_reads h
+    obtain ⟨rfl, rfl⟩ := pure_reads h
+    exact congrArg r (hp _ get e g)
+
+/-- **A response filled from messages that follow the coins follows them**: where message k is the same whenever the
+draws before it are. -/
+theorem fill_follows {R C : Type} (p : Phase R C) : ∀ {c c' : C} (d : R) (get get' : Nat → Option Message),
+    (∀ k < sendCount p.turns, (p.draws c).take (drawsBeforeSend p.turns k) =
+      (p.draws c').take (drawsBeforeSend p.turns k) → get k = get' k) →
+    p.Follows c c' (p.fill d get) (p.fill d get') := by
+  induction p with
+  | send f =>
+    intro c c' d get get' h
+    simp only [Follows, fill, h 0 (by simp [turns, onto, sendCount, Move.isDraw]) rfl]
+  | draw => intro _ _ _ _ _ _; trivial
+  | append p q hp hq =>
+    intro c c' d get get' h
+    rw [turns_append, sendCount_append] at h
+    refine ⟨hp d.1 get get' fun k lt same => h k (by omega) ?_,
+      fun e => hq d.2 _ _ fun k lt same => h _ (by omega) ?_⟩
+    · have le := drawsBeforeSend_le p.turns k
+      rw [drawsBeforeSend_append_lt _ _ k lt]
+      simp only [draws]
+      rw [List.take_append_of_le_length (by rw [length_draws]; omega),
+        List.take_append_of_le_length (by rw [length_draws]; omega), same]
+    · rw [drawsBeforeSend_append_ge]
+      simp only [draws]
+      rw [e, ← length_draws p c'.1, List.take_length_add_append, List.take_length_add_append, same]
+  | each n p hp =>
+    induction n with
+    | zero => intro _ _ _ _ _ _ i; exact i.elim0
+    | succ n ih =>
+      intro c c' d get get' h
+      have split : ∀ c : Fin (n + 1) → _,
+          (each (n + 1) p).draws c = p.draws (c 0) ++ (each n p).draws fun i => c i.succ :=
+        fun c => by simp only [draws, List.ofFn_succ, List.flatten_cons]
+      rw [split, split, turns_each, List.replicate_succ, List.flatten_cons, sendCount_append] at h
+      intro i
+      cases i using Fin.cases with
+      | zero =>
+        intro _
+        refine hp (d 0) _ _ fun k lt same => ?_
+        have le := drawsBeforeSend_le p.turns k
+        simpa using h k (by omega) (by
+          rw [drawsBeforeSend_append_lt _ _ k lt, List.take_append_of_le_length (by rw [length_draws]; omega),
+            List.take_append_of_le_length (by rw [length_draws]; omega), same])
+      | succ i =>
+        intro same
+        rw [Fin.val_succ, before_cons, before_cons, List.cons.injEq] at same
+        have tail := ih (c := fun i => c i.succ) (c' := fun i => c' i.succ) (fun i => d i.succ)
+          (fun k => get (sendCount p.turns + k)) (fun k => get' (sendCount p.turns + k)) (fun k lt s => h _ (by
+            rw [turns_each] at lt; omega) (by
+            rw [drawsBeforeSend_append_ge, same.1, ← length_draws p (c' 0), List.take_length_add_append,
+              List.take_length_add_append, ← turns_each, s])) i same.2
+        have shift : ∀ g : Nat → Option Message,
+            (fun k => g ((i.val + 1) * sendCount p.turns + k)) =
+              fun k => g (sendCount p.turns + (i.val * sendCount p.turns + k)) :=
+          fun g => funext fun k => by rw [Nat.succ_mul]; congr 1; omega
+        simp only [fill, Fin.val_succ, shift]
+        exact tail
+  | via p r r' c c' rr cc hp =>
+    intro x x' d get get' h
+    simp only [Follows, fill, rr]
+    exact hp _ get get' h
 
 end Phase
 

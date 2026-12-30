@@ -3,8 +3,8 @@ import Proofs.Constructions.FlockTyped.PhaseLists
 import Proofs.Constructions.FlockTyped.TurnsLaw
 
 /-! **A phase's laws**, each proved once for every phase, by the ways a phase is made: as many messages and draws as its
-turns say; the draws of two coins mix; the readers read back what is written, where the formats do (`Phase.Backs`); and
-what a reader read, of any messages, is each message's value. -/
+turns say; the draws of two coins mix; and the readers read back what is written, where the formats do (`Phase.Backs`).
+-/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
@@ -233,69 +233,7 @@ theorem widths (p : Phase R C) (b : p.Backs) (c : C) : (p.draws c).map List.leng
     | succ n ih => simp only [List.replicate_succ, List.flatten_cons, drawWidths_append, ih b fun i => c i.succ]
   | via _ _ _ _ _ _ _ h => exact h b _
 
-/-- A message's value, and the format it is written by. -/
-structure Part where
-  {X : Type}
-  format : Format X
-  value : X
-
-/-- The response's values, one a message. -/
-def parts {R C : Type} : Phase R C → R → List Part
-  | .send f, r => [⟨f, r⟩]
-  | .draw .., _ => []
-  | .append p q, r => p.parts r.1 ++ q.parts r.2
-  | .each _ p, r => (List.ofFn fun i => p.parts (r i)).flatten
-  | .via p _ r' .., r => p.parts (r' r)
-
-/-- A message that reads as the value. -/
-def Part.Of (x : Part) (m : Message) : Prop := x.format.codec.decode m = some x.value
-
-/-- **What a phase's reader reads**, of any messages: the values of the first of them, one each. -/
-theorem reads (p : Phase R C) : ∀ {ms rest : List Message} {r : R}, p.reply ms = some (r, rest) →
-    ∃ ms', ms = ms' ++ rest ∧ List.Forall₂ Part.Of (p.parts r) ms' := by
-  induction p with
-  | send f =>
-    intro ms rest r h
-    obtain ⟨m, rfl, d⟩ := next_reads h
-    exact ⟨[m], rfl, .cons d .nil⟩
-  | draw => exact fun h => ⟨[], (pure_reads h).2, .nil⟩
-  | append p q hp hq =>
-    intro ms rest r h
-    obtain ⟨_, _, e, h⟩ := bind_reads h
-    obtain ⟨_, _, e', h⟩ := bind_reads h
-    obtain ⟨rfl, rfl⟩ := pure_reads h
-    obtain ⟨a, rfl, ha⟩ := hp e
-    obtain ⟨b, rfl, hb⟩ := hq e'
-    exact ⟨a ++ b, by simp, List.rel_append ha hb⟩
-  | each n p hp =>
-    induction n with
-    | zero => exact fun h => ⟨[], (pure_reads h).2, .nil⟩
-    | succ n ih =>
-      intro ms rest r h
-      obtain ⟨_, _, e, h⟩ := bind_reads h
-      obtain ⟨_, _, e', h⟩ := bind_reads h
-      obtain ⟨rfl, rfl⟩ := pure_reads h
-      obtain ⟨a, rfl, ha⟩ := hp e
-      obtain ⟨b, rfl, hb⟩ := ih e'
-      exact ⟨a ++ b, by simp, by
-        rw [parts, List.ofFn_succ, List.flatten_cons]
-        exact List.rel_append ha hb⟩
-  | via p _ _ _ _ same _ hp =>
-    intro ms rest r h
-    obtain ⟨_, _, e, h⟩ := bind_reads h
-    obtain ⟨rfl, rfl⟩ := pure_reads h
-    simpa only [parts, same] using hp e
-
-/-- Message k reads as the response's k-th value. -/
-theorem reads_at (p : Phase R C) {ms rest : List Message} {r : R} (h : p.reply ms = some (r, rest)) (k : Nat) (x : Part)
-    (here : (p.parts r)[k]? = some x) : (ms[k]?).bind x.format.codec.decode = some x.value := by
-  obtain ⟨ms', rfl, all⟩ := p.reads h
-  obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp here
-  have := all.get lt (all.length_eq ▸ lt)
-  rw [List.getElem?_append_left (all.length_eq ▸ lt), List.getElem?_eq_getElem (all.length_eq ▸ lt)]
-  exact this
-
-attribute [phase] zerocheckPhase lincheckPhase ringSwitchPhase frontPhase rounds turns onto messages draws parts Backs
+attribute [phase] zerocheckPhase lincheckPhase ringSwitchPhase frontPhase rounds turns onto messages draws Backs
   Shaped Fits List.cons_append List.nil_append List.append_nil List.append_assoc
 
 end Phase

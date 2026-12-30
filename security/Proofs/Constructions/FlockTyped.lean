@@ -244,9 +244,10 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `TurnsLaw`, `DrawsBack`, `ConversationLaw`: the run against any prover: accepted exactly where its response reads and
   `flock` accepts it (`run_law`), its messages in the order of the draws (`order_law`, `session_order`).
 * `FormatLaw`, `PhaseLaw`, `FrontOrder`: every phase's messages and draws counted and read back (`Phase.replied`,
-  `Phase.drawn`, `Phase.reads`), where its formats read back what they write: the front's do (`front_backs`).
+  `Phase.drawn`), where its formats read back what they write: the front's do (`front_backs`).
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
-  coins before it (`front_causal`, `opening_causal`, `session_causal`).
+  coins before it (`front_causal`, `opening_causal`, `session_causal`); any prover's response, filled from its moves'
+  messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).
 * `MessagesBack`, `SessionBack`, `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session
   (`readSession_back`, `honest_law`); a run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,

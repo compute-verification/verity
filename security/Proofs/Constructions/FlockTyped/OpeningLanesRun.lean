@@ -200,17 +200,8 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] (coin : Codec E) (numberBits : N
 omit [Add E] [Mul E] [OfNat E 0] in
 theorem takes_readFront (S : Constraints) :
     Takes (readFront coin numberBits S : Replies (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S))
-      (sendsIn (frontTurns S numberBits) (frontTurns S numberBits).length) := by
-  have h : Takes (readFront coin numberBits S : Replies (ZerocheckResponse E S × LincheckResponse E S ×
-      RingSwitchResponse E S)) (1 + ((S.m - 6) * 1 + (1 + ((S.kLog - 6) * 1 + (1 + (S.claims * 1 + 0)))))) := by
-    unfold readFront
-    repeat takes_step
-  have sr := fun n bits => sendCount_rounds n bits
-  simp only [sendCount] at sr
-  convert h using 1
-  simp only [frontTurns, sendsIn, List.take_length, List.countP_append, sr]
-  simp [Move.isDraw]
-  omega
+      (sendsIn (frontTurns S numberBits) (frontTurns S numberBits).length) :=
+  by rw [sendsIn, List.take_length]; exact (frontPhase coin numberBits S).takes
 
 omit [Add E] [Mul E] [OfNat E 0] in
 /-- **Where repetition w's opening is read**: past the cap, the repetitions before and its front. -/
