@@ -19,50 +19,75 @@ namespace Constructions.Matmul
 open Common Pouw.Fp8Atom Pouw.PearlC
 open PouwVerifier.PearlPlus.Rule (yOf H200_Y)
 
--- The fixed workload supplies B. Commit to the activation before allowing
--- the challenge to depend on it. Each instantiation retains its own result type.
+-- Resolve the declared instance here. Only the activation varies in this protocol.
 section
 variable {Q R S D : Type} (oracle : Q → R) (W : Pouw.Workload) (u : Nat)
     (commit : Pouw.Mat → D) (issue : S → D → S) (A : Pouw.Mat) (r : S)
 
 example (P : Pouw.D1.Params Q R S) :
     let sh := W.layout.shape u
-    (run commit issue (INT.forcedMatmul P oracle W u) A r).2.map Prod.fst =
+    let w := W.layout.fixedId u
+    let compute := fun c a => d1 P oracle u w c (m := sh.m) (k := sh.k) (n := sh.n) ⟨a⟩ ⟨W.fixed w⟩
+    (runExchange commit issue compute A r).2.map Prod.fst =
       some (INT.restrict sh.m sh.n (P.refOut oracle (issue r (commit A)) W u A)) := by
-  intro sh
-  rw [result, Option.map_some]
-  exact congrArg some (INT.reference ..).1
+  intro sh w compute
+  rw [runExchange_result, Option.map_some]
+  exact congrArg some (d1_reference P oracle (issue r (commit A)) W u A).1
 
 example (P : Pouw.NCP.Params Q R S) :
     let sh := W.layout.shape u
-    (run commit issue (NCP.forcedMatmul P oracle W u) A r).2.map Prod.snd =
+    let w := W.layout.fixedId u
+    let compute := fun c a => ncp P oracle u w c (m := sh.m) (k := sh.k) (n := sh.n) ⟨a⟩ ⟨W.fixed w⟩
+    (runExchange commit issue compute A r).2.map Prod.snd =
       some (fun t : Fin (Pouw.D1.nSegments P.d (3 * sh.k)) =>
         INT.restrict sh.m sh.n (P.YU 128 oracle (issue r (commit A)) W u A t)) := by
-  intro sh
-  rw [result, Option.map_some]
-  exact congrArg some (funext (NCP.reference ..).2)
+  intro sh w compute
+  rw [runExchange_result, Option.map_some]
+  exact congrArg some (funext (ncp_reference P oracle (issue r (commit A)) W u A).2)
 end
 
-section
-variable {D : Type} (W : Workload) (u : Nat) (A : Codes) (rootB : Nat → List Nat)
-    (commit : Codes → D) (issue : List Nat → D → List Nat) (r : List Nat)
+-- Hold the activation, weight and challenge fixed. D1 may vary the weight
+-- noise by instance. Route U reuses it until the weight ID changes.
+#guard
+  let A : Operand ℤ 1 1 := ⟨fun _ _ => 2⟩
+  let B : Operand ℤ 1 1 := ⟨fun _ _ => 3⟩
+  let p : Pouw.D1.Params Nat Nat Nat :=
+    { r := 1, d := 1, qAct := fun _ _ _ _ => [], qWt := fun _ i w => [i+w]
+      expAct := fun _ _ _ => (fun _ _ => 0, fun _ _ => 0)
+      expWt := fun _ xs => (fun _ _ => Int.ofNat (xs.headD 0), fun _ _ => 1)
+      Wref := fun _ _ => 0 }
+  let q : Pouw.NCP.Params Nat Nat Nat :=
+    { d := 1, qAct := p.qAct, qWt := fun _ w => [w], expAct := fun _ _ _ _ => 0
+      expWt := p.expWt, Wref := p.Wref }
+  let first i := d1 p id i 7 0 A B
+  let second i w := ncp q id i w 0 A B
+  let values {d : Nat} (z : Matrix ℤ 1 1 × (Fin d → Matrix ℤ 1 1)) :=
+    (z.1 0 0, List.ofFn fun t => z.2 t 0 0)
+  values (first 0) == (6, [20]) && values (first 1) == (6, [22]) &&
+    values (second 0 7) == (6, [148, -372, 6]) && values (second 0 7) == values (second 1 7) &&
+    values (second 0 8) == (6, [278, -372, 6])
 
-example (sum : FP8.GroupSum) :
-    let compute := fun c x => FP8.forcedMatmul sum rootB W u c x |> mapResponse checkedWords
-    (run commit issue compute A r).2.bind Prod.snd =
-      checkedWords (FP8.forcedMatmul sum rootB W u (issue r (commit A)) A).2 := by
-  intro compute
-  rw [result]
+section
+variable {D : Type} {m k n : Nat} (instanceId : Nat) (rootB : List Nat)
+    (A : Operand Nat m k) (B : Operand Nat k n)
+    (commit : Operand Nat m k → D) (issue : List Nat → D → List Nat) (r : List Nat)
+
+example (params : FP8.GroupSum) :
+    let forcedMatmul := pearlFP8 params instanceId rootB
+    let compute := fun c x => forcedMatmul c x B |> mapResponse checkedWords
+    (runExchange commit issue compute A r).2.bind Prod.snd =
+      checkedWords (forcedMatmul (issue r (commit A)) A B).2 := by
+  intro forcedMatmul compute
+  rw [runExchange_result]
   rfl
 
-example (unscale : Nat → Nat → Nat → Option Nat) (rootA : List Nat → Nat → Codes → List Nat) :
-    let replies := fun convert =>
-      (run commit issue (FP4.forcedMatmul convert rootA rootB W u) A r).2.map Prod.snd
-    replies yOf = replies unscale := by
+example (params : FP4.Params) :
+    let replies := fun p => (runExchange commit issue (fun c a => pearlFP4 p instanceId rootB c a B) A r).2.map Prod.snd
+    replies params = replies {params with unscale := yOf} := by
   intro replies
   unfold replies
-  rw [result, result, Option.map_some, Option.map_some]
-  exact congrArg some (FP4.response_eq ..)
+  rw [runExchange_result, runExchange_result, Option.map_some, Option.map_some]
+  exact congrArg some (pearlFP4_response_eq params yOf instanceId rootB (issue r (commit A)) A B)
 end
 
 namespace INT
@@ -162,24 +187,4 @@ private def E : FP4.Block := ⟨List.replicate 16 1, 56, by simp⟩
 #guard FP4.dot 65 (fun _ => some E) (fun _ => some E) == none
 #guard FP8.dot (k := 33) hopper (fun _ => 0) (fun _ => 0) == none
 
--- The concrete constructors derive exactly the factors in the protocol definitions.
-section
-variable {Q R : Type} (H : Q → R) (W : Workload) (unit : Nat) (challenge : List Nat)
-  (A : Codes) (rootA : List Nat → Nat → Codes → List Nat) (rootB : Nat → List Nat)
-
-example (base : PearlCSem Q R (List Nat)) :
-    let sh := W.layout.shape unit
-    let B := W.fixed (W.layout.fixedId unit)
-    let factors := (sha512Sem base id rootB).noise H challenge W unit A
-    FP8.forcedMatmul hopper rootB W unit challenge A =
-      FP8.noisyMatmul hopper factors (wordsVal sh.m sh.k A) (flip (wordsVal sh.n sh.k B)) := rfl
-
-example (base : Fp4Sem Q R (List Nat)) :
-    let sh := W.layout.shape unit
-    let B := W.fixed (W.layout.fixedId unit)
-    let factors := (sha512Fp4Sem base id rootA rootB).lines H challenge W unit A
-    FP4.forcedMatmul yOf rootA rootB W unit challenge A =
-      FP4.noisyMatmul yOf factors (wordsVal sh.m sh.k A) (flip (wordsVal sh.n sh.k B)) := rfl
-
-end
 end Constructions.Matmul

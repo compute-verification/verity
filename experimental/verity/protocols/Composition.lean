@@ -1,6 +1,7 @@
 module
 
 public import verity.protocols.Dataflow
+public import verity.Projection
 
 @[expose] public section
 set_option backward.privateInPublic true
@@ -68,5 +69,24 @@ def allChecks (v : Party) (checks : List (Protocol I n)) : Except String (Protoc
   unless !checks.isEmpty do throw "expected checks"
   let batch ← parallelChecks v checks
   return Verity.Dataflow.comp (.letOp (.action (n := checks.length) (.all v)) Sum.inr (.ret Sum.inr)) batch.withInput
+
+open Verity.Dataflow
+universe u
+
+/-- A local operation on wires carrying values of type V. -/
+abbrev LocalFn (V A B : Type) := (A → V) → B → V
+
+/-- The prover keeps B and the verifier keeps R. Before issuing a challenge,
+    the verifier receives the commitment D, even if it ignores the value.
+    The caller assigns a destination to each output of the response. -/
+def commitChallengeRespond {L B R D C T : Type} {Op : Type → Type → Type u}
+    [Numbering B] [Numbering R] [Numbering D] [Numbering C]
+    (p v : L) (commit : Dataflow Op B D)
+    (issue : Dataflow Op (R ⊕ D) C) (respond : Dataflow Op (B ⊕ C) T) :
+    Dataflow (Placed L Op) (B ⊕ R) T :=
+  let request := (place p commit).rewire (@Sum.inl B R)
+  let challenge := (place v issue).rewire (Sum.map Sum.inr id)
+  (request.withInput ≫ challenge).withInput ≫
+    (place p respond).rewire (Sum.map Sum.inl id)
 
 end Rounds

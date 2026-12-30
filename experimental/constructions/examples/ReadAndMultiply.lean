@@ -39,9 +39,9 @@ theorem respond_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
     (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
     let L := rowNoise c rootB A blindA
     let R : Matrix UInt16 k n := columnNoise c rootB
-    (scheme.forcedMatmul removeNoise c (packTile I J A B rootB blindA blindB)).map (mapResponse scheme.digest) =
+    (scheme.decodedProduct removeNoise c (packTile I J A B rootB blindA blindB)).map (mapResponse scheme.digest) =
       some (Prod.map words id (respond (rows I L) (cols J R) (rows I A) (cols J B))) := by
-  rw [forcedMatmul_words]
+  rw [modular_words]
   rfl
 
 -- Bind both operands before releasing the challenge. Keep Y local and send a digest.
@@ -49,12 +49,12 @@ example {D : Type} (commit : Matrix UInt16 m k × Matrix UInt16 k n → D)
     (issue : Nat → D → Nat) (r rootB : Nat) (blind : Fin m → Nat)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
     let compute := fun c (x : Matrix UInt16 m k × Matrix UInt16 k n) =>
-      Toy.forcedMatmul c rootB blind x.1 x.2 |> mapResponse (scheme.digest ∘ words)
+      modular rootB blind c x.1 x.2 |> mapResponse (scheme.digest ∘ words)
     let c := issue r (commit (A,B))
-    (Constructions.Matmul.run commit issue compute (A,B) r).2 =
+    (Common.runExchange commit issue compute (A,B) r).2 =
       some (matmul dot A B, (compute c (A,B)).2) := by
   intro compute c
-  rw [Constructions.Matmul.result]
+  rw [Common.runExchange_result]
   exact congrArg some (Prod.ext (noisyMatmul_correct ..) rfl)
 
 -- An arbitrary prover supplies lists. The check alone does not certify their dimensions.
@@ -63,13 +63,13 @@ theorem accepted {challengeBits sampleBits : Nat}
     (ok : verdict scheme challengeBits sampleBits P d challenge sample = some [true]) :
     EverySampledProduct scheme P d challenge sample fun
       c x committed withinBound =>
-        ∃ T, scheme.forcedMatmul removeNoise c x = some (plain x, T) ∧
+        ∃ T, scheme.decodedProduct removeNoise c x = some (plain x, T) ∧
           committed (scheme.digest T) ∧
           scheme.within x.shape x.tile T = withinBound := by
   apply EverySampledProduct.of_verdict ok
   intro c x T committed product digest _
   refine ⟨T, ?_, digest, rfl⟩
-  unfold Scheme.forcedMatmul
+  unfold Scheme.decodedProduct
   rw [product, Option.map_some, Toy.denoises c x T product]
 
 -- Acceptance requires valid evidence. Each draw has its own work bound.
@@ -120,8 +120,8 @@ def results :=
   let issue := fun r root => scheme.salt r [root]
   calls.mapM fun (A, blind) =>
     let compute := fun c (x : Matrix UInt16 2 2 × Matrix UInt16 2 2) =>
-      Toy.forcedMatmul c (register x) blind x.1 x.2 |> mapResponse (scheme.digest ∘ words)
-    (Constructions.Matmul.run register issue compute (A,B) (unword Toy.c1)).2
+      modular (register x) blind c x.1 x.2 |> mapResponse (scheme.digest ∘ words)
+    (Common.runExchange register issue compute (A,B) (unword Toy.c1)).2
 
 def run (sample : Message) :=
   verdict scheme 32 32 (honest scheme w) (w.declaration scheme) Toy.c1 sample

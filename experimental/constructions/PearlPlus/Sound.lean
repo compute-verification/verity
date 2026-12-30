@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity.Security
 
-namespace Exchange
+section
 open Verity Verity.Dataflow
 variable (a b : Nat) (σ : Strategy) (check : List Message → Bool) (d c s : Message)
 open Projection Endpoint
@@ -64,13 +64,13 @@ theorem run_eq : (run a b σ check d c s).2 =
   · rw [schedule]
     simp
 
-end Exchange
+end
 
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message)
 
 /-- The ticket of the run: the prover's first reply in the log. -/
 def ticketOf : Option Message :=
-  (Exchange.run saltBits sampleBits σ (test S) d c1 c2).1[1]?.bind Prod.snd
+  (run saltBits sampleBits σ (test S) d c1 c2).1[1]?.bind Prod.snd
 
 /-- The verifier's two challenges. The honest work is absent: the prover is a `Strategy`. -/
 def coins (c1 c2 : Message) (_ : Nat) : Provider Ask Id := fun
@@ -84,12 +84,12 @@ theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Messa
     (open_ : X → Message → Message → Option Message) (check : List Message → Bool) :
     let g := Rounds.pouw "prover" "verifier" witness (.salt "verifier", saltBits) (.sample "verifier", sampleBits)
       commit open_ check
-    let projected := Exchange.run saltBits sampleBits σ check d c1 c2
+    let projected := run saltBits sampleBits σ check d c1 c2
     outcome σ "prover" (coins c1 c2) d g = projected.2 ∧
       (σ.answers "prover" (coins c1 c2) g fun _ => some d).reply 0 =
         (projected.1[1]?.bind Prod.snd) := by
   dsimp only
-  have h := Exchange.run_eq saltBits sampleBits σ check d c1 c2
+  have h := run_eq saltBits sampleBits σ check d c1 c2
   rw [h.1,h.2]
   simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Rounds.pouw_eq, Strategy.play, interactFlow, Verity.Dataflow.step,
     Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
@@ -104,10 +104,10 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
         some [accepts S d c1 ticket c2 openings] else none
-    else none := (Exchange.run_eq saltBits sampleBits σ (test S) d c1 c2).1
+    else none := (run_eq saltBits sampleBits σ (test S) d c1 c2).1
 
 theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
-    if c1.length = saltBits then σ [[c1]] else none := (Exchange.run_eq saltBits sampleBits σ (test S) d c1 c2).2
+    if c1.length = saltBits then σ [[c1]] else none := (run_eq saltBits sampleBits σ (test S) d c1 c2).2
 
 /-- For any prover, the first challenge fixes the ticket. -/
 theorem ticket_fixed : FixedBy (fun ω : Message × Message => ω.1)

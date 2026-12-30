@@ -75,6 +75,12 @@ def placed {L B C R T : Type} [Numbering B] [Numbering C] [Numbering R]
   (place p commit ≫ place v challenge).withInput ≫ place p respond
 ```
 
+When the verifier also has a private input, use
+[`commitChallengeRespond`](protocols/Composition.lean). The verifier receives
+the commitment before issuing its challenge, even when the challenge depends
+only on private coins. The [arithmetic example](../constructions/Common/Exchange.lean)
+keeps the useful output on the prover and delivers the response to the verifier.
+
 1. Compile with `g |> project? inputs outputs`. Each endpoint receives only its own initial wires. Every declared remote argument crosses on entry, even when ignored. Use a saved local value for reuse. Remote outputs cross on return.
 2. Run each local graph with `Endpoint.handle` and a local evaluator. The [synchronous runtime](runtime/Endpoint.lean) resumes a receive only when its peer sends. For a late input, put its producer at a separate location and make the request a dependency. The [adaptive example](../evidence/Examples/Rounds/Dataflow.lean) proves the service waits even if the worker is replaced.
 3. [Projection correctness](../security/Proofs/Projection.lean) gives the deliveries and results at each endpoint. [Completion](../security/Proofs/Rendezvous.lean) holds for any order of enabled rendezvous with honest, total operations. A fixed endpoint must make the same next send after identical local histories.

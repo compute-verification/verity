@@ -22,7 +22,7 @@ def honest (S : Scheme) (w : Witness) : Strategy
 
 /-- The verdict of a prover's run on a declaration under the two challenges. -/
 def verdict (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message) : Option Message :=
-  (Exchange.run saltBits sampleBits σ (test S) d c1 c2).2
+  (run saltBits sampleBits σ (test S) d c1 c2).2
 
 namespace Toy
 

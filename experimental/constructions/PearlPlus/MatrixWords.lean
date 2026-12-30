@@ -31,9 +31,9 @@ def columnNoise (c rootB : Nat) : Matrix UInt16 k n :=
   fun l j => UInt16.ofNat (noiseB c rootB j l)
 
 /-- Use the full operand identity and row blinds before selecting a tile. -/
-def forcedMatmul (c rootB : Nat) (blind : Fin m → Nat)
+def modular (rootB : Nat) (blind : Fin m → Nat) (challenge : Nat) {k n : Nat}
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :=
-  noisyMatmul (rowNoise c rootB A blind) (columnNoise c rootB) A B
+  noisyMatmul (rowNoise challenge rootB A blind) (columnNoise challenge rootB) A B
 
 /-- This is the only conversion from a rectangular selection to the protocol's operands.
     The caller supplies the root of the full right operand. -/
@@ -85,7 +85,7 @@ private theorem noisy_words (I : Fin r → Fin m) (J : Fin s → Fin n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
     (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
     let x := packTile I J A B rootB blindA blindB
-    let T := (forcedMatmul c rootB blindA A B).2
+    let T := (modular rootB blindA c A B).2
     tileWords c x = some (words (tile I J T)) := by
   simp only [packTile, rowsAt_packRows]
   simp only [tileWords, packRows, words, List.flatMap_map,
@@ -95,12 +95,12 @@ private theorem noisy_words (I : Fin r → Fin m) (J : Fin s → Fin n)
   rfl
 
 /-- Both outputs agree with the scheme at the original row and column indices. -/
-theorem forcedMatmul_words (I : Fin r → Fin m) (J : Fin s → Fin n)
+theorem modular_words (I : Fin r → Fin m) (J : Fin s → Fin n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
     (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
     let L := rowNoise c rootB A blindA
     let R : Matrix UInt16 k n := columnNoise c rootB
-    scheme.forcedMatmul removeNoise c (packTile I J A B rootB blindA blindB) =
+    scheme.decodedProduct removeNoise c (packTile I J A B rootB blindA blindB) =
       some (Prod.map words words
         (noisyMatmul (rows I L) (cols J R) (rows I A) (cols J B))) := by
   intro L R
@@ -109,8 +109,8 @@ theorem forcedMatmul_words (I : Fin r → Fin m) (J : Fin s → Fin n)
   let T : scheme.Product := words (tile I J (noisyMatmul L R A B).2)
   have h : scheme.product c x = some T :=
     noisy_words I J A B c rootB blindA blindB
-  change scheme.forcedMatmul removeNoise c x = _
-  unfold Scheme.forcedMatmul
+  change scheme.decodedProduct removeNoise c x = _
+  unfold Scheme.decodedProduct
   rw [h, Option.map_some, denoises c x T h]
   unfold x
   rw [plain_words]

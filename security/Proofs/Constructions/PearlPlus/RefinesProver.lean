@@ -173,7 +173,7 @@ theorem deployedVerdict_eq (P : Params) (select : Message → Option Declaration
           some [Rounds.onStatement select (Boundary.bytes.accepts P) [d, c1, ticket, c2, openings]] else none
       else none := by
   refine Eq.trans (_root_.Constructions.PearlPlus.projected_eq saltBits sampleBits τ d c1 c2 ..).1 ?_
-  exact (_root_.Constructions.PearlPlus.Exchange.run_eq saltBits sampleBits τ _ d c1 c2).1
+  exact (_root_.Constructions.PearlPlus.run_eq saltBits sampleBits τ _ d c1 c2).1
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)
 

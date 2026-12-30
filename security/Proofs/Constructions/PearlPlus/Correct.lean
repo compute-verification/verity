@@ -347,7 +347,7 @@ theorem opened_product (width : ℕ) {P : Params} {select : Rounds.Message → O
     ∃ flag call g root y, ∃ T : Prove.Product,
       (PearlPlus.tiles S ticket)[u]? = some (call, g) ∧ roots[call.operand]? = some root ∧
       let x : Operands := ⟨root, call.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
-      S.forcedMatmul unscale challenge x = some (y, T) ∧ Near challenge x T y (plain x) ∧
+      S.decodedProduct unscale challenge x = some (y, T) ∧ Near challenge x T y (plain x) ∧
       S.opens (PearlPlus.domainT challenge (PearlPlus.tiles S ticket).length roots) ticket.root u
         (code (leaf T.2) :: o.blind) o.path = true ∧ S.within call.shape g T = flag := by
   obtain ⟨salted, registered, folded, counted⟩ := premises_declared width P.draws r hk ok

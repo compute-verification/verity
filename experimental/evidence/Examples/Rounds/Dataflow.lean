@@ -261,11 +261,7 @@ inductive Op : Type → Type → Type where
 -- The worker has x and the service has r. The service can adapt its answer
 -- to the request. Even a constant challenge must wait for the commitment.
 def exchange : Dataflow (Placed Site Op) (Unit ⊕ Unit) Unit :=
-  let request := (place worker (.atom Op.commit)).rewire (@Sum.inl Unit Unit)
-  let issue := (place service (.atom Op.issue)).rewire
-    (Sum.elim (fun _ => .inl (.inr ())) Sum.inr)
-  (request.withInput ≫ issue).withInput ≫
-    (place worker (.atom Op.respond)).rewire (Sum.elim (fun _ => .inl (.inl ())) Sum.inr)
+  commitChallengeRespond worker service (.atom Op.commit) (.atom Op.issue) (.atom Op.respond)
 
 variable {V : Type}
 

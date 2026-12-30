@@ -181,7 +181,7 @@ private def trial (i length : Nat) : Option Message := do
 -- A refusal stops the exchange immediately. In particular, a missing ticket
 -- blocks the second challenge, whereas a missing opening preserves the ticket.
 private def prefixOf (P : Execution.Strategy) (c s : Message) :=
-  (PearlPlus.Exchange.run 32 32 P (test Toy.scheme) Toy.d c s).1.map Prod.fst
+  (PearlPlus.run 32 32 P (test Toy.scheme) Toy.d c s).1.map Prod.fst
 
 private def stopAfterTicket : Execution.Strategy
   | [[_]] => some []

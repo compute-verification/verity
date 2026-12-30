@@ -18,7 +18,7 @@ variable (S : Scheme) (decode : Nat → Operands → S.Product → Y)
 
 /-- Keep the words the verifier checks alongside the result computed from them.
     If the product fails, there is no pair. -/
-def forcedMatmul (challenge : Nat) (x : Operands) : Option (Y × S.Product) :=
+def decodedProduct (challenge : Nat) (x : Operands) : Option (Y × S.Product) :=
   (S.product challenge x).map fun T => (decode challenge x T, T)
 
 /-- A local arithmetic law. The relation can express equality or a rounding bound. -/
@@ -29,8 +29,8 @@ def Denoises (R : Nat → Operands → S.Product → Y → Prop) : Prop :=
     A failed product keeps the wire format's zero placeholder. -/
 theorem leaves (w : Witness) (c : Nat) :
     w.leaves S c = (w.inputs S).mapIdx fun u x =>
-      ((S.forcedMatmul decode c x).map fun (_, T) => S.digest T).getD 0 :: w.blind u := by
-  simp only [Witness.leaves, forcedMatmul, Option.map_map, Function.comp_def]
+      ((S.decodedProduct decode c x).map fun (_, T) => S.digest T).getD 0 :: w.blind u := by
+  simp only [Witness.leaves, decodedProduct, Option.map_map, Function.comp_def]
 
 end Scheme
 
@@ -41,13 +41,13 @@ theorem Tile.Holds.result {S : Scheme} {roots : List Nat} {σ : Nat} {t : Ticket
     {decode : Nat → Operands → S.Product → Y} {R} (law : S.Denoises decode R) :
     ∃ c g root y T, (tiles S t)[u]? = some (c, g) ∧ roots[c.operand]? = some root ∧
       let x : Operands := ⟨root, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
-      S.forcedMatmul decode σ x = some (y, T) ∧ R σ x T y ∧
+      S.decodedProduct decode σ x = some (y, T) ∧ R σ x T y ∧
       S.opens (domainT σ (tiles S t).length roots) t.root u (S.digest T :: o.blind) o.path = true ∧
       S.within c.shape g T = inBound := by
   obtain ⟨c,g,root,T,atTile,atRoot,_,_,prod,digest,_,bound⟩ := eq
   let x : Operands := ⟨root, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
   refine ⟨c,g,root,decode σ x T,T,atTile,atRoot,?_,law σ x T prod,digest,bound⟩
-  simp only [Scheme.forcedMatmul,prod,Option.map_some]
+  simp only [Scheme.decodedProduct,prod,Option.map_some]
   rfl
 
 namespace Toy
@@ -99,8 +99,8 @@ def operands : Operands := (work.inputs scheme)[0]'(by decide)
 
 -- At two salts the useful output is the same and the additional values differ.
 #guard plain operands = [17, 41, 38, 83]
-#guard (scheme.forcedMatmul removeNoise 5 operands).map (·.1) = (scheme.forcedMatmul removeNoise 6 operands).map (·.1)
-#guard ((scheme.forcedMatmul removeNoise 5 operands).map Prod.snd : Option (List Nat)) != (scheme.forcedMatmul removeNoise 6 operands).map Prod.snd
+#guard (scheme.decodedProduct removeNoise 5 operands).map (·.1) = (scheme.decodedProduct removeNoise 6 operands).map (·.1)
+#guard ((scheme.decodedProduct removeNoise 5 operands).map Prod.snd : Option (List Nat)) != (scheme.decodedProduct removeNoise 6 operands).map Prod.snd
 
 end Toy
 

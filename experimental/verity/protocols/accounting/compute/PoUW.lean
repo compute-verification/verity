@@ -42,7 +42,7 @@ open Verity Verity.Dataflow
 
 /-- Both challenges are local to the verifier. Retain the first challenge on
     the prover and the ticket on the verifier so each crosses exactly once. -/
-def matmulExchange {L D : Type} {Op : Type → Type → Type u} [Numbering D]
+def ticketAndOpening {L D : Type} {Op : Type → Type → Type u} [Numbering D]
     (p v : L) (statement : D)
     (challenge : Dataflow Op D Unit) (ticket : Dataflow Op (Fin 1) Unit)
     (sample : Dataflow Op (D ⊕ Unit) Unit) (opening : Dataflow Op (Fin 2) Unit) :
@@ -61,7 +61,7 @@ def pouwMessages (p v : Party) (witness : I p X) (salt sample : I v Message × N
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) :
     Interaction I p v (Fin 1) (Fin 5) PoUWReply :=
-  (matmulExchange (Op := Instruction (Move I p v PoUWReply) WireFn) p v (0 : Fin 1)
+  (ticketAndOpening (Op := Instruction (Move I p v PoUWReply) WireFn) p v (0 : Fin 1)
     (.atom (.action (.challenge salt)))
     (.atom (.action (.reply .ticket witness fun x args => form x (args 0))))
     ((atom (.action (.challenge (n := 1) sample))).rewire (fun _ => .inr ()))
@@ -77,7 +77,7 @@ theorem pouwMessages_eq (p v : Party) (witness : I p X) (salt sample : I v Messa
       .step (.challenge sample) #v[2] (
       .step (.reply .opening witness fun x args => opening x (args 0) (args 1)) #v[1,3] (
       .ret id)))) := by
-  simp only [pouwMessages, matmulExchange, step, expand, atom, withInput,
+  simp only [pouwMessages, ticketAndOpening, step, expand, atom, withInput,
     Internal.splice, rewire, comp, letOp.injEq, heq_eq_eq, true_and, ret.injEq]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   all_goals

@@ -18,17 +18,34 @@ columns of B together with their original noise factors. It keeps the full inner
 | Pearl-C FP8 | Checked BF16 word before bias | Noisy product C and corrected word U |
 | Pearl-C4 NVFP4 | Application conversion of U with both scales | The same pair C and U |
 
-[The shared exchange](Common/Exchange.lean) takes three functions. `commit` specifies
-which inputs are bound. `issue` receives the verifier's private coins and that commitment.
-The calculation receives the challenge and the prover's input. For example, with
-`Constructions.Matmul` open, an integer call has the following form.
+Choose the arithmetic once and pass both operands explicitly. With
+`Constructions.Matmul` open, a Pearl FP8 call reads
 
-    run commit issue (INT.forcedMatmul scheme oracle workload unit) A coins
+    let forcedMatmul := pearlFP8 params instanceId rootB
+    let (Y, T) := forcedMatmul challenge A B
 
-`run_eq` specifies the three messages and both local results. Use `mapResponse` inside
-the calculation to send a digest. Only the chosen response crosses to the verifier.
-The exchange neither selects tiles nor measures work. A commitment that ignores part
-of its input leaves that part unrestricted.
+The corresponding functions for NVFP4, D1, Route U and the modular example
+take their own parameters. Each accepts the challenge, A and B in that order.
+
+    pearlFP4 params instanceId rootB
+    d1 params oracle instanceId weightId
+    ncp params oracle instanceId weightId
+    Toy.modular rootB blind
+
+A is m × k and B is k × n. The caller resolves the operands and IDs. A caller
+reading Pearl weights stored by column transposes them here. Two instances can
+share B. D1 can use both IDs for weight noise. NCP uses just the weight ID.
+The caller must bind the root to B when a claim depends on that commitment.
+
+[The shared graph](../verity/protocols/Composition.lean) places the commitment,
+challenge and response. [The typed example](Common/Exchange.lean) runs it with
+Core's endpoint runtime. If B is already registered, the prover can commit to A.
+
+    runExchange commit issue (fun c a => forcedMatmul c a B) A coins
+
+`runExchange_eq` gives the three messages and both local results. The prover
+keeps Y. Use `mapResponse` inside the calculation to send a digest of T.
+Sampling and work bounds are separate.
 
 FP8 takes nonempty groups totaling 32 pairs. SM120 NVFP4 takes four blocks of
 16 codes with one scale per block. Both use the same calculation after forming
@@ -60,7 +77,7 @@ statement about the values, then show which instances the verifier actually chec
 |---|---|---|
 | What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
 | What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
-| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.forcedMatmul` returns the output and the checked product, or fails |
+| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.decodedProduct` returns the output and the checked product, or fails |
 | What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
@@ -127,7 +144,7 @@ The following table locates the computation and the resource claim in each libra
 
 | Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
 |---|---|---|---|---|
-| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.forcedMatmul`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
+| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.decodedProduct`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
 | `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
 | `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
 | `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
