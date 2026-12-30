@@ -95,7 +95,7 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
         s.levels ++ [(openingCoins S.m t.rounds t.k).rounds], s.samples, s.cons⟩ = lastT S.m word p t.rounds t.k s :=
     fun _ => rfl
   rw [hq, hpos, hcaps, hinit]
-  refine ⟨by convert hold using 2; rfl, ?_⟩
+  refine ⟨hold, ?_⟩
   simp only [schedule, zip_map_map, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
   refine ⟨⟨⟨⟨⟨⟨by simp [openingResponse], by simp [openingCoins]⟩, by simp [openingsOf]; omega⟩,
     by simp [openingResponse]⟩, by simp [openingResponse, hyr]⟩, by simp [openingResponse, foldAt]⟩, ?_⟩
