@@ -23,8 +23,8 @@ def visible (x : Draw n m) := withConstants Prod.snd x
 def receipt (a : Draw n m → Fin m → Fin n) (x : Draw n m) : Bits m :=
   fun j => x.2 j ^^ x.1 (a x j)
 
-def outputs (name : Fin n → Bits d) (a : Draw n m → Fin m → Fin n)
-    (digest : Draw n m → Bits m) :=
+def outputs {R : Type} (name : Fin n → Bits d) (a : R → Fin m → Fin n)
+    (digest : R → Bits m) :=
   Complexity.joint (fun x (p : Fin m × Fin d) => name (a x p.1) p.2) digest
 
 def answers (name : Fin n → Bits d) (a : Draw n m → Fin m → Fin n) :=
@@ -77,9 +77,9 @@ theorem count (inj : Function.Injective code)
 theorem saved (inj : Function.Injective code)
     (credit : ∀ x, E x → k ≤ distinct (addr x))
     (run : Complexity.Prepared eval E Prod.fst visible (answers code addr) w b)
-    (many : (draws n m).length < 2 * hits (draws n m) E) : k ≤ b := by
+    (many : Majority E) : k ≤ b := by
   have bound := count inj credit run
-  rw [population,← Nat.pow_add] at many
+  rw [Majority,population,← Nat.pow_add] at many
   have le : 2^(n+m) < 2^(b+m+(n-k)+1) := by rw [Nat.pow_succ]; omega
   have cap := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp le
   have existsGood : ∃ x, E x := by
@@ -131,7 +131,7 @@ private theorem constant_majority (pos : 0 < n)
     original majority threshold, with public literals available. -/
 theorem fixed (a : Fin m → Fin n) (same : ∀ x, E x → addr x = a)
     (run : Complexity.Prepared eval E Prod.fst visible (receipt addr) w b)
-    (many : (draws n m).length < 2 * hits (draws n m) E) : m ≤ w := by
+    (many : Majority E) : m ≤ w := by
   obtain ⟨save,fit⟩ := run
   let hold (u : Bits n) : Bits (b+2) := Fin.cases false (Fin.cases true (save u))
   let wire : Fin b ⊕ Bool ⊕ Fin m → Port (b+2) m :=

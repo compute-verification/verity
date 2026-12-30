@@ -209,6 +209,16 @@ open ForcedReads Common Rounds Rounds.Execution
 section
 variable (S : Scheme)
 
+-- The same exchange as matmul. Send the index, keep the encoding private,
+-- and let the fresh challenge enter only through the digest.
+example (issue : Nat → Nat → Nat) (j key B r : Nat) :
+    let E := S.codec.encode key B
+    let compute := fun s (x : Nat × Nat) => S.codec.respond S.hash key x.2 s
+    (runExchange Prod.fst issue compute (j,E) r).2 = some (B, S.hash (issue r j) E) := by
+  intro E compute
+  rw [runExchange_result]
+  exact congrArg some (S.codec.respond_encode ..)
+
 -- This is the graph for any number of passes. A reply sees the earlier messages.
 theorem order (p v : Party) (passes : List (List Event)) :
     let send (r : Reply) (n : Nat) : Send Ask p v Reply n :=
