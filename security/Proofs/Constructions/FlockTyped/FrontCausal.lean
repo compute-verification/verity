@@ -27,6 +27,7 @@ theorem zerocheckFrom_before {n : Nat} (hats : E → Memo E × Memo E × Memo E)
   rw [run ρ, run ρ']
   exact sentRounds_before (fun _ => halveLow) zerocheckMessageAt n x ρ ρ' _ _ i h
 
+omit [OfNat E 1] in
 /-- The lincheck's, from its tables. -/
 theorem lincheckTables_before {n : Nat} (r r' : Fin n → E) (c z : Nat → E) (i : Fin n) (h : before r i = before r' i) :
     (lincheckTables r c z).2.1 i = (lincheckTables r' c z).2.1 i := by
