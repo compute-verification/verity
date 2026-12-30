@@ -13,6 +13,12 @@ structure Codec (X : Type) where
   encode : X → Message
   decode : Message → Option X
 
+/-- x, then the values of v. A plain match: compiled, `Fin.cases` at an index evaluates its values at every index below, so
+a nest of them doubles its time at each value. -/
+def prepend {X : Type} {n : Nat} (x : X) (v : Fin n → X) : Fin (n + 1) → X
+  | ⟨0, _⟩ => x
+  | ⟨i + 1, h⟩ => v ⟨i, Nat.lt_of_succ_lt_succ h⟩
+
 /-! ## Formats: how a value is written on a wire, and read back from the front of one -/
 
 /-- A value written as bits, and read from the front of a message, with what is left. -/
@@ -49,7 +55,7 @@ def writeVector (f : Format X) : (n : Nat) → (Fin n → X) → Message
 
 def readVector (f : Format X) : (n : Nat) → Message → Option ((Fin n → X) × Message)
   | 0, m => some (Fin.elim0, m)
-  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (Fin.cases x v, m)
+  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (prepend x v, m)
 
 /-- n values, one after another. -/
 def vector (f : Format X) (n : Nat) : Format (Fin n → X) := ⟨writeVector f n, readVector f n⟩
@@ -164,7 +170,7 @@ def vectorM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m
   | n + 1 => do
     let x ← r
     let v ← vectorM r n
-    pure (Fin.cases x v)
+    pure (prepend x v)
 
 def listM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m (List X)
   | 0 => pure []
