@@ -51,11 +51,11 @@ variable {E Digest : Type} [Field E] [Extension E] [DecidableEq Digest]
   (low : E → Nat)
 
 /-- The bound `outOfDomain` gives at level l, at the list sizes L and |elements| = e: per choice of the other coins,
-    L l·2·e^(2n+1) + L (l+1)²·(e^(2n+1) + e·(e^n + e·n·e^(n−1))·n·e^(n−1)), n the next table's point's length. -/
+    (L l + L (l+1))·2·e^(2n+1) + L (l+1)²·(n·e^(n−1)·e)², n the next table's point's length. -/
 def samplesBound (m : Nat) (L : Nat → Nat) (e l : Nat) : Nat :=
   let n := (levelOf m (l + 1)).cols + 4
-  L l * (2 * e ^ (2 * n + 1)) + L (l + 1) * L (l + 1) * (e ^ (2 * n + 1) + e * ((e ^ n + e * (n * e ^ (n - 1))) *
-    (n * e ^ (n - 1))))
+  (L l + L (l + 1)) * (2 * e ^ (2 * n + 1)) +
+    L (l + 1) * L (l + 1) * (n * e ^ (n - 1) * (e * (n * e ^ (n - 1) * e)))
 
 /-- **OutOfDomain at any prover's run of the conversation**, its words the coins' before each level's cap: where the
     coins are, up to order, each choice of the rest joined to each draw of level l's sample coins from `elements`
@@ -255,12 +255,11 @@ theorem outOfDomain [CharP E 2] (rad L : Nat → Nat) (elements : List E) (nodup
       obtain ⟨h', hh', ah'⟩ := coverH u' nu'
       have hs : ∀ j, j < ((W.rounds true q).1.sampled (pk z₀ β₀ z₁ β₁)).size → j < 2 ^ n := fun j hj => by
         rwa [sampled_size, hV] at hj
-      refine ⟨h, hh, h', hh', ⟨i, hi, fun eq => ne ?_⟩, ?_⟩
-      · rw [ah' i (hs i hi), ah i (hs i hi), eq]
-      · rw [← withTable_inner _ u h fun j hj => ah j (hs j hj), ← withTable_inner _ u' h' fun j hj => ah' j (hs j hj),
-          ← cu, ← cu']
+      refine ⟨h, hh, h', hh', ⟨i, hi, fun eq => ne ?_⟩, cu.trans (withTable_inner _ u h fun j hj => ah j (hs j hj)),
+        cu'.trans (withTable_inner _ u' h' fun j hj => ah' j (hs j hj))⟩
+      rw [ah' i (hs i hi), ah i (hs i hi), eq]
   · simp only [samplesBound, hn, List.length_map]
-    exact Nat.add_le_add (Nat.mul_le_mul_right _ hG) (Nat.mul_le_mul_right _ (Nat.mul_le_mul hH hH))
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.add_le_add hG hH)) (Nat.mul_le_mul_right _ (Nat.mul_le_mul hH hH))
 
 end run
 
