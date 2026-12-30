@@ -71,6 +71,8 @@ import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
+import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
+import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -152,4 +154,6 @@ lincheck's and ring switch's checks on it are the checks in the clear (`Slot.ind
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
 sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`,
 `padsRoot_climb`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
+session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 -/

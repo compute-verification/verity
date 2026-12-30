@@ -48,11 +48,10 @@ theorem take_drop_append (t x : List Bool) {n k b : ℕ} (hk : k + b ≤ n) (hn 
   rw [List.drop_append_of_le_length (by simp; omega), List.take_append_of_le_length (by simp; omega), List.drop_take,
     List.take_take, Nat.min_eq_left (by omega)]
 
-omit [CharP F 2] [Extension F] in
-/-- A repetition's tape keeps level 0's salts, so its commitment is the table's. -/
-theorem commitment_repetition (pack : Word → F) (unpack : F → Word) (S : Constraints) (w : Witness S) (r : ℕ)
-    (hs : (w.repetition saltBits r).Salted saltBits) :
-    commitment ω node leaf saltBits pack unpack S (w.repetition saltBits r) = commitment ω node leaf saltBits pack unpack S w := by
+omit [Field F] [CharP F 2] [Extension F] in
+/-- A repetition's tape keeps level 0's salts. -/
+theorem saltsAt_repetition (S : Constraints) (w : Witness S) (r : ℕ) (hs : (w.repetition saltBits r).Salted saltBits) :
+    saltsAt saltBits (schedule S.m) (w.repetition saltBits r).tape 0 = saltsAt saltBits (schedule S.m) w.tape 0 := by
   obtain ⟨n, hn⟩ : ∃ n, levelsAt S.m = n + 1 := ⟨levelsAt S.m - 1, by unfold levelsAt; split_ifs <;> omega⟩
   have hsch : schedule S.m = levelAt S.m 0 :: (List.range n).map fun l => levelAt S.m (l + 1) := by
     rw [schedule, hn, List.range_succ_eq_map, List.map_cons, List.map_map]; rfl
@@ -65,14 +64,19 @@ theorem commitment_repetition (pack : Word → F) (unpack : F → Word) (S : Con
     unfold Witness.Salted at hs
     rw [ht, hsch, List.map_cons, List.sum_cons] at hs
     omega
-  have key : saltsAt saltBits (schedule S.m) (w.repetition saltBits r).tape 0 = saltsAt saltBits (schedule S.m) w.tape 0 := by
-    simp only [saltsAt, List.take_zero, List.map_nil, List.sum_nil, Nat.zero_add]
-    refine List.map_congr_left fun p hp => ?_
-    rw [List.mem_range, hsch] at hp
-    simp only [List.getD_cons_zero] at hp
-    simp only [Witness.repetition, hsch, List.map_cons, List.headD_cons]
-    exact take_drop_append _ _ (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hp) hfirst
-  simp only [commitment, key]
+  simp only [saltsAt, List.take_zero, List.map_nil, List.sum_nil, Nat.zero_add]
+  refine List.map_congr_left fun p hp => ?_
+  rw [List.mem_range, hsch] at hp
+  simp only [List.getD_cons_zero] at hp
+  simp only [Witness.repetition, hsch, List.map_cons, List.headD_cons]
+  exact take_drop_append _ _ (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hp) hfirst
+
+omit [CharP F 2] [Extension F] in
+/-- A repetition's tape keeps level 0's salts, so its commitment is the table's. -/
+theorem commitment_repetition (pack : Word → F) (unpack : F → Word) (S : Constraints) (w : Witness S) (r : ℕ)
+    (hs : (w.repetition saltBits r).Salted saltBits) :
+    commitment ω node leaf saltBits pack unpack S (w.repetition saltBits r) = commitment ω node leaf saltBits pack unpack S w := by
+  simp only [commitment, saltsAt_repetition saltBits S w r hs]
   rfl
 
 section session
