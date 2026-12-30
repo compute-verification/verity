@@ -69,17 +69,19 @@ variable (f : Nat → List Message → Option Message) (ts₀ : List Move) (ms d
 
 /-- **The run of a prover that answers by its turn**: where, at each send, it answers the messages before it with the
 next of ms, and each draw of ds has its move's width, the run's messages are ms and ds woven. -/
-theorem chain_weave (hm : ms.length = sendCount ts₀) (hd : ds.length = drawCount ts₀)
+theorem chain_weave (hm : sendCount ts₀ ≤ ms.length) (hd : drawCount ts₀ ≤ ds.length)
     (answer : ∀ a b, ts₀ = a ++ .send :: b → f (sendCount a) ([] :: weave a ms ds) = ms[sendCount a]?)
     (sized : ∀ a b bits, ts₀ = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) :
     ∀ (b a : List Move) (h : Log), ts₀ = a ++ b → said h = (weave a ms ds).map some →
       (delivered prover h).length = sendCount a →
       said ((actions (sendCount a) (drawCount a) b).foldl (turn (Strategy.turns f) prover (coinInput ds) []) h) =
-        (weave ts₀ ms ds).map some
-  | [], a, h, e, s, _ => by rw [List.append_nil] at e; subst e; exact s
+        (weave ts₀ ms ds).map some ∧
+      (delivered prover ((actions (sendCount a) (drawCount a) b).foldl
+        (turn (Strategy.turns f) prover (coinInput ds) []) h)).length = sendCount ts₀
+  | [], a, h, e, s, del => by rw [List.append_nil] at e; subst e; exact ⟨s, del⟩
   | .send :: b, a, h, e, s, del => by
     have lt : sendCount a < ms.length := by
-      rw [hm, e, sendCount_append, sendCount_send]; omega
+      have := hm; rw [e, sendCount_append, sendCount_send] at this; omega
     obtain ⟨y, hy⟩ : ∃ y, ms[sendCount a]? = some y := ⟨_, List.getElem?_eq_getElem lt⟩
     have made := answer a b e
     rw [hy] at made
@@ -94,7 +96,7 @@ theorem chain_weave (hm : ms.length = sendCount ts₀) (hd : ds.length = drawCou
         mapM_map_some]
       simp [delivered, List.filterMap_append, sendCount_append, sendCount_send, ← del, show sendCount [] = 0 from rfl]
     have w : weave a ms ds ++ [y] = weave (a ++ [.send]) ms ds := by
-      rw [weave_append a [.send] ms ds (by omega) (by rw [hd, e, drawCount_append]; omega),
+      rw [weave_append a [.send] ms ds (by omega) (by have := hd; rw [e, drawCount_append] at this; omega),
         List.drop_eq_getElem_cons lt, (List.getElem?_eq_some_iff.mp hy).2]
       simp [weave]
     have := chain_weave hm hd answer sized b (a ++ [.send]) _ (by simp [e]) (by rw [s', w]) del'
@@ -102,7 +104,7 @@ theorem chain_weave (hm : ms.length = sendCount ts₀) (hd : ds.length = drawCou
       show sendCount [] = 0 from rfl, show drawCount [] = 0 from rfl] using this
   | .draw bits :: b, a, h, e, s, del => by
     have lt : drawCount a < ds.length := by
-      rw [hd, e, drawCount_append, drawCount_draw]; omega
+      have := hd; rw [e, drawCount_append, drawCount_draw] at this; omega
     obtain ⟨x, hx⟩ : ∃ x, ds[drawCount a]? = some x := ⟨_, List.getElem?_eq_getElem lt⟩
     have size := sized a b bits e
     rw [hx] at size
@@ -119,7 +121,7 @@ theorem chain_weave (hm : ms.length = sendCount ts₀) (hd : ds.length = drawCou
       simp [delivered, List.filterMap_append, sendCount_append, sendCount_draw, ← del, show sendCount [] = 0 from rfl,
         Local.issue, verifier_ne_prover]
     have w : weave a ms ds ++ [x] = weave (a ++ [.draw bits]) ms ds := by
-      rw [weave_append a [.draw bits] ms ds (by rw [hm, e, sendCount_append]; omega) (by omega),
+      rw [weave_append a [.draw bits] ms ds (by have := hm; rw [e, sendCount_append] at this; omega) (by omega),
         List.drop_eq_getElem_cons lt, (List.getElem?_eq_some_iff.mp hx).2]
       simp [weave]
     have := chain_weave hm hd answer sized b (a ++ [.draw bits]) _ (by simp [e]) (by rw [s', w]) del'
