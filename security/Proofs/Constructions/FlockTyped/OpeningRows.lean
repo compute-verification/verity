@@ -69,7 +69,7 @@ theorem bit_folds (S : Constraints) (cap : List Digest) (b : Batched F F S) (r :
     r.folds.length = lastIndex S.m := by
   rw [checkOpening_eq] at bit
   simp only [checkRest, Bool.and_eq_true, beq_iff_eq] at bit
-  exact bit.1.1.1.1.1.1.1
+  exact bit.1.1.1.1.1.1.1.1
 
 omit [CharP F 2] in
 /-- **Level l's rows are its word's**: where the check's bit holds on messages and coins of the schedule's many levels
