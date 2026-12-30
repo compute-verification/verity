@@ -1,0 +1,57 @@
+import Proofs.Constructions.FlockTyped.Completeness
+import Proofs.Constructions.FlockTyped.MaskedCompleteness
+import Proofs.Constructions.FlockTyped.DeployedPacking
+import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
+
+/-! Flock's and masked Flock's completeness at the deployed field F128 and m = 25: the honest session is rejected on at
+most 24 in 2^128 of the uniform draws (`completeness_at`), the honest masked session, or its stop, on at most
+28·2^128 + 2 in 2^256 (`masked_completeness_at`). -/
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Deployed
+open Verity Verity.Security
+open _root_.Flock (F128)
+
+noncomputable instance numbers : Fintype F128 := Fintype.ofEquiv _ read.toEquiv.symm
+
+/-- Every number of F128, once each. -/
+noncomputable def everyNumber : List F128 := (Finset.univ : Finset F128).toList
+
+theorem length_everyNumber : everyNumber.length = 2 ^ 128 := by
+  rw [everyNumber, Finset.length_toList, Finset.card_univ, Fintype.card_congr read.toEquiv, FlockLevel3.card_F]
+
+theorem everyNumber_ne_nil : everyNumber ≠ [] := fun h => by simpa [h] using length_everyNumber
+
+variable (ω : ℕ → F128) {Digest : Type} [Inhabited Digest] [DecidableEq Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F128 → ℕ)
+  {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
+  (commit : Commitment Blind width) (constraints : CircuitStatement D commit → Constraints)
+  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+
+/-- **Flock at the deployed sizes**: at F128 and m = 25, the honest session is rejected on at most 24·N/2^128 of the
+    N uniform draws. -/
+theorem completeness_at (correct : EncodeCorrect D eval commit constraints encode) (s : CircuitStatement D commit)
+    (m25 : (constraints s).m = 25) :
+    Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s
+      (uniformDraws everyNumber saltBits (constraints s))
+      (24 * (uniformDraws everyNumber saltBits (constraints s)).length / 2 ^ 128) := by
+  have h := completeness lagrange skip pinned facts fixed packing packing_facts ω node leaf saltBits low D eval commit
+    constraints encode everyNumber (Finset.nodup_toList _) everyNumber_ne_nil correct s (by omega) (by omega)
+  rwa [m25, length_everyNumber] at h
+
+/-- **Masked Flock at the deployed sizes**: at F128 and m = 25, with any tapes whose salts hold `tapeBits` bits, the
+    honest masked session is rejected, or not sent, on at most (28·2^128 + 2)·N/2^256 of the N uniform draws. -/
+theorem masked_completeness_at (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
+    (slot : CircuitStatement D commit → MaskSlot) (correct : EncodeCorrect D eval commit constraints encode)
+    (s : CircuitStatement D commit) (unread : (slot s).Unread (constraints s)) (m25 : (constraints s).m = 25)
+    (tapes : List (MaskedTape F128 (constraints s)))
+    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints s) ≤ t.salts.length) :
+    MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low s (maskedUniformDraws everyNumber tapes)
+      ((28 * 2 ^ 128 + 2) * (maskedUniformDraws everyNumber tapes).length / 2 ^ 256) := by
+  have h := masked_completeness lagrange skip pinned facts fixed packing packing_facts ω padding node leaf tauLeaf saltBits
+    point low D eval commit constraints encode slot everyNumber (Finset.nodup_toList _) everyNumber_ne_nil correct s unread
+    (by omega) (by omega) tapes long
+  rw [m25, length_everyNumber] at h
+  convert h using 2
+
+end Constructions.FlockTyped.Deployed
