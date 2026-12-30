@@ -19,6 +19,7 @@ import Proofs.Constructions.FlockTyped.RingSwitchPhase
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.DeployedLink
+import Proofs.Constructions.FlockTyped.DeployedChain
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -48,4 +49,6 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `basis_eq_typed`, `basis_at`, `packing_facts`).
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
+`DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
+(`phases_ringSwitch`).
 -/
