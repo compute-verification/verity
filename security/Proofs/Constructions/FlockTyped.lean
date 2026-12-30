@@ -94,6 +94,9 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontZerocheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontLincheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
+import Proofs.Constructions.FlockTyped.StatementRows
+import Proofs.Constructions.FlockTyped.StatementLayout
+import Proofs.Constructions.FlockTyped.StatementLaw
 
 /-!
 # Flock's two sumchecks: their laws and ties
