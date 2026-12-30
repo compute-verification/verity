@@ -80,14 +80,15 @@ variable {Digest : Type} (coin : Codec F128) (numberBits : Nat) (digest : Codec 
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F128 → ℕ)
 
 /-- **The masked conversation is complete for circuit statements**: on codecs that write numbers and digests of their
-widths and read them back, over any tapes that hold the salts, the masked honest prover's run of masked Flock's
-conversation at a circuit statement, through its constraints, is accepted on all but 2^-122 of the uniform draws and
-those where the mask slot's rank test fails. -/
+widths and read them back, over any tapes that hold the salts and whose pads' salts have `saltBits` bits, the masked
+honest prover's run of masked Flock's conversation at a circuit statement, through its constraints, is accepted on all
+but 2^-122 of the uniform draws and those where the mask slot's rank test fails. -/
 theorem masked_conversation_statement_complete (codecs : Codecs coin numberBits digest digestBits) (least : ℕ)
     (large : 25 ≤ least) (small : least ≤ 35) (fits : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35)
     (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
     (tapes : List (MaskedTape F128 (constraints C s least)))
-    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints C s least) ≤ t.salts.length) :
+    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints C s least) ≤ t.salts.length)
+    (padded : ∀ t ∈ tapes, ∀ r, (t.pads r).Salted saltBits) :
     MaskedConversationCompleteness coin numberBits digest digestBits D RowOp.eval commit (constraints C · least)
       (encode C · least) (maskSlot C) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s
       (maskedUniformDraws everyNumber tapes)
@@ -95,8 +96,10 @@ theorem masked_conversation_statement_complete (codecs : Codecs coin numberBits 
         hits (maskedUniformDraws everyNumber tapes) (RankFails packing pinned (maskSlot C s))) :=
   masked_conversation_complete coin numberBits digest digestBits D RowOp.eval commit (constraints C · least)
     (encode C · least) (maskSlot C) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low codecs s _
-    (fun d mem => ⟨(drawn_maskedUniform saltBits tapes long d mem).1, (drawn_maskedUniform saltBits tapes long d mem).2.1⟩)
-    _ (masked_statement_complete C s ω node leaf saltBits low least large small fits padding tauLeaf point tapes long)
+    (fun d mem => ⟨(drawn_maskedUniform saltBits tapes long padded d mem).1,
+      (drawn_maskedUniform saltBits tapes long padded d mem).2.1⟩)
+    _ (masked_statement_complete C s ω node leaf saltBits low least large small fits padding tauLeaf point tapes long
+      padded)
 
 end Deployed
 

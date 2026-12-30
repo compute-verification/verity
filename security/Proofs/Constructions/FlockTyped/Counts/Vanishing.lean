@@ -12,7 +12,7 @@ open Polynomial Verity Finset
 variable {F : Type} [Field F]
 
 /-- A nonzero polynomial of degree at most d vanishes at no more than d distinct coins. -/
-theorem hits_roots (elements : List F) (nodup : elements.Nodup) (q : F[X]) (nz : q ≠ 0) (d : ℕ)
+theorem hits_roots {F : Type} [CommRing F] [IsDomain F] (elements : List F) (nodup : elements.Nodup) (q : F[X]) (nz : q ≠ 0) (d : ℕ)
     (deg : q.natDegree ≤ d) (P : F → Prop) (root : ∀ e, P e → q.eval e = 0) : hits elements P ≤ d := by
   classical
   unfold hits
@@ -35,7 +35,7 @@ theorem hits_affine (elements : List F) (nodup : elements.Nodup) (u w : F) (nz :
   exact ⟨c1, c0⟩
 
 /-- A nonzero polynomial of degree at most 2 vanishes at no more than 2 distinct coins. -/
-theorem hits_quadratic (elements : List F) (nodup : elements.Nodup) (α β γ : F) (nz : ¬ (α = 0 ∧ β = 0 ∧ γ = 0)) :
+theorem hits_quadratic {F : Type} [CommRing F] [IsDomain F] (elements : List F) (nodup : elements.Nodup) (α β γ : F) (nz : ¬ (α = 0 ∧ β = 0 ∧ γ = 0)) :
     hits elements (fun e => α * e ^ 2 + β * e + γ = 0) ≤ 2 := by
   refine hits_roots elements nodup (C α * X ^ 2 + C β * X + C γ) (fun h => nz ?_) 2 natDegree_quadratic_le _
     fun e h => by simpa using h
