@@ -56,6 +56,7 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverse
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFold
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseCheck
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLevel
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLoop
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
