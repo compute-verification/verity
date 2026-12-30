@@ -189,6 +189,10 @@ import Proofs.Constructions.FlockTyped.OpeningReads
 import Proofs.Constructions.FlockTyped.OpeningLanesRun
 import Proofs.Constructions.FlockTyped.OpeningCarried
 import Proofs.Constructions.FlockTyped.OpeningLanesSum
+import Proofs.Constructions.FlockTyped.OpeningSamplesCount
+import Proofs.Constructions.FlockTyped.OpeningSamplesRun
+import Proofs.Constructions.FlockTyped.OpeningOutOfDomain
+import Proofs.Constructions.FlockTyped.OpeningFirstSample
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
 import Proofs.Constructions.FlockTyped.OpeningQueryOrder
 import Proofs.Constructions.FlockTyped.DeployedCoins
@@ -304,6 +308,11 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   before them (`readOpening_head`, `readOpening_lanes`, `laneMsg_causal`, `laneMsg_response`, `head_fixed`,
   `rows_pinned`, `carriedAt_congr`).
 * `OpeningLanesSum`: `LanesSum` at any prover's run (`lanesSum`).
+* `OpeningSamplesCount`, `OpeningSamplesRun`, `OpeningOutOfDomain`: a level's two samples counted over their coins,
+  any prover's sample values as functions of the sample coins before them, and `OutOfDomain` at any prover's run
+  (`samples_count`, `sampleMsg_order`, `sampleMsg_response`, `lanes_fixed`, `outOfDomain`).
+* `OpeningFirstSample`: a table of elements as a packed table, level 0's value fixed by the coins before its batching
+  coin, and `FirstSample` at any prover's run (`packed_unpackTable`, `value_fixed`, `firstSample`).
 * `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
 * `OpeningQueryOrder`: the order instances at any prover's run of the conversation (`query_order`), so the queries'
   count there (`queries_sound_conversation`).

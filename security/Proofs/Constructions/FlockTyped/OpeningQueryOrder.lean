@@ -1,67 +1,21 @@
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
-import Proofs.Constructions.FlockTyped.OpeningLanesSum
+import Proofs.Constructions.FlockTyped.OpeningSamplesRun
 
 /-! The opening's order at the query block (`query_order`, the `QueryOrder` of `queries_sound`): level l's rounds and
-samples are read from its messages before its queries (`readSampled`, `fixed_readSampled`), so at any prover's run
-they are fixed by the coins before the queries (`sampled_fixed`, `query_coinsBefore`), as the opening's head is
+samples are read from its messages before its queries (`readLanes`, `readFold_lanes`), so at any prover's run they
+are fixed by the coins before the queries (`sampled_fixed`, `query_coinsBefore`), as the opening's head is
 (`head_fixed`); the claim after level l's samples reads only those messages, the coins below the queries and the rows
 below l (`carriedAt_congr`, `claimSampled_congr`), which are the words at fixed positions (`rows_words`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
 
-section sampled
-variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
-local notation "num" => Format.number coin numberBits
-
-/-- A level's lane messages, its close's and its two samples, read as its rounds and samples. -/
-def readSampled (m l : Nat) : Replies (List (Said E) × List (E × Said E)) := do
-  let head ← listM (Replies.next (num).said) (lanesAt m l - 1)
-  let (tail, _) ← Replies.next ((Format.list (num).said).pair (Format.list (Format.fixed digest digestBits)))
-  let s₀ ← Replies.next ((num).pair (num).said)
-  let s₁ ← Replies.next ((num).pair (num).said)
-  pure (head ++ tail, [s₀, s₁])
-
-theorem fixed_readSampled (m l : Nat) :
-    Fixed (readSampled coin numberBits digest digestBits m l : Replies (List (Said E) × List (E × Said E)))
-      (lanesAt m l + 2) := by
-  have h : Fixed (readSampled coin numberBits digest digestBits m l : Replies (List (Said E) × List (E × Said E)))
-      ((lanesAt m l - 1) * 1 + (1 + (1 + (1 + 0)))) := by
-    unfold readSampled
-    refine fixed_bind (fixed_listM (fixed_next _) _) fun head => ?_
-    refine fixed_bind (fixed_next _) fun tc => ?_
-    rcases tc with ⟨tail, cap⟩
-    exact fixed_bind (fixed_next _) fun _ => fixed_bind (fixed_next _) fun _ => fixed_pure _
-  have := lanesAt_pos m l
-  rwa [show (lanesAt m l - 1) * 1 + (1 + (1 + (1 + 0))) = lanesAt m l + 2 by omega] at h
-
-/-- **A level's rounds and samples, read** from its messages before its batch's. -/
-theorem readFold_sampled (m l : Nat) (ms rest : List Message) (f : Fold Digest E)
-    (h : readFold coin numberBits digest digestBits m l ms = some (f, rest)) :
-    ∃ rest', readSampled coin numberBits digest digestBits m l ms = some ((f.rounds, f.samples), rest') := by
-  unfold readFold at h
-  obtain ⟨head, ms₁, e₁, h₁⟩ := bind_reads h
-  obtain ⟨⟨tail, cap⟩, ms₂, e₂, h₂⟩ := bind_reads h₁
-  obtain ⟨s₀, ms₃, e₃, h₃⟩ := bind_reads h₂
-  obtain ⟨s₁, ms₄, e₄, h₄⟩ := bind_reads h₃
-  obtain ⟨_, ms₅, -, h₅⟩ := bind_reads h₄
-  obtain ⟨rfl, -⟩ := pure_reads h₅
-  refine ⟨ms₄, ?_⟩
-  unfold readSampled
-  rw [bind_of_reads e₁, bind_of_reads e₂]
-  dsimp only
-  rw [bind_of_reads e₃, bind_of_reads e₄]
-  rfl
-
-end sampled
-
 section moves
 variable (numberBits : Nat)
 
 /-- The opening's moves before level l's queries: before its lanes, its lanes, and its close's message with the next
     cap and each sample's point, value and coin. -/
-def queryBefore (m bits l : Nat) : List Move :=
-  lanesBefore m bits l ++ (laneTurns m l bits ++ (foldTurns m l bits).take 7)
+def queryBefore (m bits l : Nat) : List Move := closeBefore bits m l ++ (foldTurns m l bits).take 7
 
 /-- **The move of repetition w's level-l queries**: its query coins are the draws there. -/
 def queryMove (S : Constraints) (bits w l : Nat) : Nat :=
@@ -69,11 +23,9 @@ def queryMove (S : Constraints) (bits w l : Nat) : Nat :=
 
 theorem shape_query (m bits l : Nat) (hl : l < levelsAt m - 1) :
     ∃ Ys, openingTurns m bits = queryBefore m bits l ++ Ys := by
-  obtain ⟨Ys, h⟩ := shape_lanes m bits (l + 1) (by omega)
-  refine ⟨(foldTurns m l bits).drop 7 ++ (laneTurns m (l + 1) bits ++ Ys), ?_⟩
-  rw [h, queryBefore, lanesBefore, lanesBefore, List.range_succ, List.flatMap_append]
-  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
-  rw [← List.append_assoc ((foldTurns m l bits).take 7), List.take_append_drop]
+  obtain ⟨β, h⟩ := shape_close bits m l hl
+  exact ⟨(foldTurns m l bits).drop 7 ++ β, by rw [h, queryBefore, List.append_assoc, ← List.append_assoc
+    ((foldTurns m l bits).take 7), List.take_append_drop]⟩
 
 /-- The opening's messages before level l's queries: before its lanes, its lane messages, its close's and its two
     samples. -/
@@ -86,14 +38,14 @@ theorem sends_queryBefore (m l : Nat) :
   have := lanesAt_pos m l
   simp only [sendsIn, List.take_length] at lb ⊢
   simp only [sendCount] at ln seven
-  rw [queryBefore, List.countP_append, List.countP_append, lb, ln, seven]
+  rw [queryBefore, closeBefore, List.countP_append, List.countP_append, lb, ln, seven]
   omega
 
 /-- Level j's close, at most l, comes before level l's queries. -/
 theorem closeMove_le (S : Constraints) (w : Fin 2) (j l : Nat) (hj : j ≤ l) :
     closeMove S numberBits w j ≤ queryMove S numberBits w l := by
   have q : lanesMove S numberBits w l + (laneTurns S.m l numberBits).length ≤ queryMove S numberBits w l := by
-    simp only [lanesMove, queryMove, queryBefore, List.length_append]; omega
+    simp only [lanesMove, queryMove, queryBefore, closeBefore, List.length_append]; omega
   rcases Nat.eq_or_lt_of_le hj with rfl | lt
   · refine le_trans (le_of_eq ?_) q
     simp only [closeMove, lanesMove, closeInOpening, lanesBefore, List.length_append, List.length_flatMap,
@@ -127,7 +79,7 @@ theorem drawCount_query (m l : Nat) :
     simp [drawCount, Move.isDraw]; omega
   have seven : drawCount ((foldTurns m l numberBits).take 7) = 4 := by
     simp [drawCount, foldTurns, closeTurns, Move.isDraw, List.countP_cons]
-  rw [queryBefore, drawCount_append, drawCount_append, lane, seven]; omega
+  rw [queryBefore, closeBefore, drawCount_append, drawCount_append, lane, seven]
 
 /-- **The coins before level l's queries**: two coins that agree on the link points, the repetitions' before, and on
     repetition w's front coins, its opening's point and batch, its levels below l and level l's lane and sample coins,
@@ -228,16 +180,27 @@ theorem sampled_fixed (w : Fin 2) (l : Nat) (hl : l < lastIndex (constraints s).
       (frontTurns (constraints s) numberBits).length = P at pre e e'
   obtain ⟨_, f⟩ := (readOpening_lanes coin numberBits digest digestBits _ _ _ _ e).1 l hl'
   obtain ⟨_, f'⟩ := (readOpening_lanes coin numberBits digest digestBits _ _ _ _ e').1 l hl'
-  obtain ⟨_, r⟩ := readFold_sampled coin numberBits digest digestBits _ l _ _ _ f
-  obtain ⟨_, r'⟩ := readFold_sampled coin numberBits digest digestBits _ l _ _ _ f'
-  have eq := (fixed_readSampled coin numberBits digest digestBits _ l).2 _ _ _ _ _ _ r r' (by
+  obtain ⟨⟨_, r⟩, s₀, s₁, hs₀, d₀, d₁⟩ := readFold_lanes coin numberBits digest digestBits _ l _ _ _ f
+  obtain ⟨⟨_, r'⟩, s₀', s₁', hs₀', d₀', d₁'⟩ := readFold_lanes coin numberBits digest digestBits _ l _ _ _ f'
+  have pre' : ((sends.drop P).drop (foldAt (constraints s).m l)).take (lanesAt (constraints s).m l + 2) =
+      ((sends'.drop P).drop (foldAt (constraints s).m l)).take (lanesAt (constraints s).m l + 2) := by
     have := congrArg (List.drop (P + foldAt (constraints s).m l)) pre
     rw [List.drop_take, List.drop_take,
       show P + (foldAt (constraints s).m l + (lanesAt (constraints s).m l + 2)) - (P + foldAt (constraints s).m l) =
         lanesAt (constraints s).m l + 2 by omega] at this
-    simpa only [List.drop_drop] using this)
-  simp only [Prod.mk.injEq] at eq
-  exact eq
+    simpa only [List.drop_drop] using this
+  have at_ : ∀ i < lanesAt (constraints s).m l + 2, ((sends.drop P).drop (foldAt (constraints s).m l))[i]? =
+      ((sends'.drop P).drop (foldAt (constraints s).m l))[i]? := fun i hi => by
+    have := congrArg (·[i]?) pre'
+    simpa only [List.getElem?_take_of_lt hi] using this
+  refine ⟨(fixed_readLanes coin numberBits digest digestBits _ l).2 _ _ _ _ _ _ r r' ?_, ?_⟩
+  · have := congrArg (List.take (lanesAt (constraints s).m l)) pre'
+    simpa only [List.take_take, Nat.min_eq_left (Nat.le_add_right _ 2)] using this
+  · simp only [foldMessagesAt] at hs₀ hs₀' ⊢
+    rw [at_ _ (by omega)] at d₀ d₁
+    rw [d₀] at d₀'
+    rw [d₁] at d₁'
+    rw [hs₀, hs₀', Option.some.inj d₀', Option.some.inj d₁']
 
 end run
 
