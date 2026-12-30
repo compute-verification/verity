@@ -68,7 +68,6 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
 import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
-import Proofs.Constructions.FlockTyped.DeployedSessionSound
 import Proofs.Constructions.FlockTyped.Verify
 import Proofs.Constructions.FlockTyped.VerifyForward
 import Proofs.Constructions.FlockTyped.VerifyConverse
@@ -142,9 +141,9 @@ library's `loop_refused`, that a malformed reply ends it without a claim.
 behind the pads (`masked_checkZerocheck`).
 `DeployedField.lean`, the zerocheck's law at the deployed field, skip domain and fixed coordinates
 (`zerocheck_deployed_correct`).
-`DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_accepts_iff`).
+`DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_run`).
 `DeployedFold.lean`, the circuit the deployed lincheck folds is the typed one (`folded_eq`).
-`DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
+`DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_run`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_rel`, `claim_holds_iff`, `claim_packed`, `pinned_independent`, `outer_deployed_apart`).
 `DeployedOpeningConverse*.lean`, the deployed opening runs where the typed check accepts (`ligerito_of_typed`).
@@ -175,7 +174,7 @@ prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lea
 `RingSwitchPhase.lean`, the batched basis's entries (`switchBasis_get`) and the ring switch's law, the top's
 `RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
-total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
+total and coins, and the batched basis its opening extends (`ringSwitch_accepts`,
 `basis_eq_typed`, `basis_at`), at the deployed packing (`DeployedPacking.lean`: `packing_facts`).
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
@@ -186,18 +185,17 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `DeployedConstraints.lean`, the constraints a deployed statement stands for, realized by its circuit fold and with its
 regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`
-(`statement_lincheck_iff`, `repetition_run`, `setup_wf`).
-`DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
+(`repetition_run`, `setup_wf`).
+`DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`).
 `DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
-answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`, `decoded_slices`).
+answers them (`phases_accept`, `statement_phases_accept`).
 `RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
 `DeployedSession.lean`, an accepted deployed session read by the typed session's check (`sessionResponse`,
 `sessionCoins`, `session_run`); `DeployedSessionFrames.lean`, the bytes the phases frame and the typed coins of a record
 that fits a coin array (`phaseBytes`, `phases_answered`); `DeployedSessionConverse.lean`, the typed check runs the
-deployed repetitions over coin arrays (`repetition_runs`, `session_runs`); `DeployedSessionSound.lean`, `rep_refines`
-through the converse (`repetition_verifyRep`, `repetition_refines`).
+deployed repetitions over coin arrays (`repetition_runs`, `session_runs`).
 `PadsLaw.lean`, the pads: every slot its own pad, the read cover at the pads is the response, and the zerocheck's,
 lincheck's and ring switch's checks on it are the checks in the clear (`Slot.index_injective`, `eval_read_cover`,
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a

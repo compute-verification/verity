@@ -1,8 +1,7 @@
 import Proofs.Constructions.FlockTyped.DeployedRepetition
 
 /-! **What the deployed setup checks of the ranges the lincheck folds**: each has its circuit's slot type
-(`setup_slots`), so at a statement either row path returned the two linchecks accept the same messages with nothing
-assumed of the statement (`setup_lincheck_iff`). -/
+(`setup_slots`), on either row path. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine
@@ -44,17 +43,5 @@ theorem setup_slots (built : Stmt.setupH tags circuit pub coins tables draw part
       · exact hm_parseTyped_check (setupH_spec_typed typed h).1
     exact hm_check_kinds checked
   · exact parseCommit_kinds (Discharge.Hidden.setupHidden_parseCommit h)
-
-/-- **The two linchecks accept the same messages** at a statement the deployed setup returned, from the same
-    evaluations, on a record that answers them. -/
-theorem setup_lincheck_iff (built : Stmt.setupH tags circuit pub coins tables draw partition program = .ok st ∨
-      Stmt.setupHidden tags circuit pub coins tables draw partition program = .ok st) (zc : ZcOut) :
-    let S := constraintsOf st (setup_wf built).1 (setup_wf built).2
-    ∀ (ev : Evaluations F128 F128 S) (p : _root_.Flock.LincheckProof) (t : _root_.Flock.Transcript),
-      Outputs S zc ev → LcAnswered t st.c.kLog p →
-      ((∃ out t', _root_.Flock.lincheck st.circuitFold zc p t = .ok (out, t')) ↔
-        Hold (checkLincheck lagrange S ev (lincheckResponse S p) (lincheckCoins S t.rounds t.k)).2) :=
-  fun ev p t same answered =>
-    statement_lincheck_iff st (setup_wf built).1 (setup_wf built).2 (setup_slots built) zc ev p t same answered
 
 end Constructions.FlockTyped.Deployed

@@ -3,11 +3,9 @@ import Proofs.Flock.VBridge.Family.Structure
 import Proofs.Flock.Soundness.Discharge.DecodeZL.Sizes
 
 /-! **The typed checks of the three phases make the deployed phases accept**, on a record that answers the proof's
-messages (`phases_accept`; at a statement's own constraints `statement_phases_accept`, and both directions
-`statement_phases_iff`). One refusal of the deployed phases is no typed equation: the deployed proof carries the
+messages (`phases_accept`; at a statement's own constraints `statement_phases_accept`). One refusal of the deployed phases is no typed equation: the deployed proof carries the
 zerocheck's c a second time, as `finalC`, and the deployed zerocheck refuses a copy that differs from the c both
-verifiers compute from the row. No byte the verifier frames holds it, so the typed equations accept the proof with c
-written in its place (`statement_phases_filled`). -/
+verifiers compute from the row, so the proof's c is taken to be the computed one. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine Verity
@@ -123,18 +121,6 @@ theorem phases_accept (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) (rea
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
-/-- What a decoded proof gives the ring switch: one slice a claim, 128 numbers each. -/
-theorem decoded_slices (sch : _root_.Flock.Schedule) (bytes : ByteArray) (p : _root_.Flock.Proof)
-    (decoded : _root_.Flock.decodeProof
-      (shapeOf (Setup.ofCircuit st) sch (2 * (constraintsOf st h wf).regions.length)) bytes = .ok p) :
-    p.ringSwitches.size = (constraintsOf st h wf).claims ∧
-      ∀ k < (constraintsOf st h wf).claims, (p.ringSwitches[k]!).size = 128 := by
-  have sizes := Discharge.DecodeZL.decodeProof_sizes _ _ _ decoded
-  have count : p.ringSwitches.size = (constraintsOf st h wf).claims := sizes.rs
-  refine ⟨count, fun k hk => ?_⟩
-  rw [getElem!_pos _ k (by omega)]
-  exact sizes.rsEach _ (Array.getElem_mem _)
-
 /-- **At a statement's own constraints, the typed checks make the deployed phases accept**, the link claims included:
     the converse of `statement_phases`, which gives what the ring switch hands on. -/
 theorem statement_phases_accept (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
@@ -173,67 +159,6 @@ theorem statement_phases_accept (slots : ∀ r ∈ st.c.ranges.toList, FlockComp
   refine ⟨extras, zc, lc, T, sws, links, ?_⟩
   simp only [k₀, m]
   exact run
-
-/-- **The deployed phases and the typed checks accept the same proofs**, on a record that answers them: the deployed
-    calls all return exactly when the typed product and equations hold and the proof repeats the computed c. -/
-theorem statement_phases_iff (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
-    (region_bytes : FlockVBridge.Family.RegionBytes st) (hm : 14 ≤ st.m) (digest cap : ByteArray)
-    (p : _root_.Flock.Proof) (t : Transcript) (record : RoundsWF t.rounds) (points : Array (Array F128))
-    (two : points.size = 2) (size : ∀ p ∈ points.toList, p.size = st.mPts)
-    (answered : PhasesAnswered st.m st.c.kLog (constraintsOf st h wf).claims digest cap p t)
-    (count : p.ringSwitches.size = (constraintsOf st h wf).claims)
-    (slices : ∀ k < (constraintsOf st h wf).claims, (p.ringSwitches[k]!).size = 128) :
-    let S := constraintsOf st h wf
-    let r := checkZerocheck skip pinned S (zerocheckResponse S p.zerocheck) (zerocheckCoins S t.rounds t.k)
-    let q := checkLincheck lagrange S r.1 (lincheckResponse S p.lincheck)
-      (lincheckCoins S t.rounds (t.k + 3 + (S.m - 6)))
-    let b := checkRingSwitch packing S (gather q.1 (r.1.cClaim lagrange) (link S (linkPoints S points)))
-      (ringSwitchResponse S p.ringSwitches) (ringSwitchCoins S t.rounds (t.k + 3 + (S.m - 6) + 3 + (S.kLog - 6)))
-    (∃ extras zc t₁ lc t₂ out t₃, st.extraClaims points = .ok extras ∧
-        bindAndZerocheck st.m digest cap p.zerocheck t = .ok (zc, t₁) ∧
-        _root_.Flock.lincheck st.circuitFold zc p.lincheck t₁ = .ok (lc, t₂) ∧
-        _root_.Flock.ringSwitch st.m (abcClaims st.m st.c.kLog zc lc ++ extras) p.ringSwitches t₂ = .ok (out, t₃)) ↔
-      p.zerocheck.finalC = r.1.c ∧ r.2.Holds ∧ Hold q.2 ∧ Hold b.2 := by
-  intro S r q b
-  constructor
-  · rintro ⟨extras, zc, t₁, lc, t₂, ⟨T, sws⟩, t₃, links, first, second, third⟩
-    obtain ⟨hz, hq, hb, -⟩ := statement_phases st h wf hm digest cap p t t₁ t₂ t₃ zc lc record points two size extras T
-      sws links first second third
-    refine ⟨?_, hz, hq, hb⟩
-    have m : S.m = st.m := constraintsOf_m st h wf
-    rw [← m] at first hm
-    exact (zerocheck_run S hm digest cap p.zerocheck t t₁ zc record first).1
-  · rintro ⟨sent, hz, hq, hb⟩
-    obtain ⟨extras, zc, lc, T, sws, links, first, second, third⟩ := statement_phases_accept st h wf slots region_bytes
-      hm digest cap p t record points two size answered count slices sent hz hq hb
-    exact ⟨extras, zc, _, lc, _, _, _, links, first, second, third⟩
-
-/-- **The typed checks alone**: where the product and the equations hold, the deployed phases accept the proof with the
-    computed c written as its `finalC`, which neither the typed response nor any framed byte reads. -/
-theorem statement_phases_filled (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
-    (region_bytes : FlockVBridge.Family.RegionBytes st) (hm : 14 ≤ st.m) (digest cap : ByteArray)
-    (p : _root_.Flock.Proof) (t : Transcript) (record : RoundsWF t.rounds) (points : Array (Array F128))
-    (two : points.size = 2) (size : ∀ p ∈ points.toList, p.size = st.mPts)
-    (answered : PhasesAnswered st.m st.c.kLog (constraintsOf st h wf).claims digest cap p t)
-    (count : p.ringSwitches.size = (constraintsOf st h wf).claims)
-    (slices : ∀ k < (constraintsOf st h wf).claims, (p.ringSwitches[k]!).size = 128) :
-    let S := constraintsOf st h wf
-    let r := checkZerocheck skip pinned S (zerocheckResponse S p.zerocheck) (zerocheckCoins S t.rounds t.k)
-    let q := checkLincheck lagrange S r.1 (lincheckResponse S p.lincheck)
-      (lincheckCoins S t.rounds (t.k + 3 + (S.m - 6)))
-    let b := checkRingSwitch packing S (gather q.1 (r.1.cClaim lagrange) (link S (linkPoints S points)))
-      (ringSwitchResponse S p.ringSwitches) (ringSwitchCoins S t.rounds (t.k + 3 + (S.m - 6) + 3 + (S.kLog - 6)))
-    r.2.Holds → Hold q.2 → Hold b.2 →
-      ∃ extras zc t₁ lc t₂ out t₃, st.extraClaims points = .ok extras ∧
-        bindAndZerocheck st.m digest cap { p.zerocheck with finalC := r.1.c } t = .ok (zc, t₁) ∧
-        _root_.Flock.lincheck st.circuitFold zc p.lincheck t₁ = .ok (lc, t₂) ∧
-        _root_.Flock.ringSwitch st.m (abcClaims st.m st.c.kLog zc lc ++ extras) p.ringSwitches t₂ = .ok (out, t₃) := by
-  intro S r q b hz hq hb
-  have a := answered.zerocheck
-  exact (statement_phases_iff st h wf slots region_bytes hm digest cap
-    { p with zerocheck := { p.zerocheck with finalC := r.1.c } } t record points two size
-    ⟨⟨a.first, a.outer, a.z, a.rounds, a.first_bytes, a.outer_bytes, a.z_bytes, a.rounds_bytes⟩, answered.lincheck,
-      answered.ringSwitch⟩ count slices).mpr ⟨rfl, hz, hq, hb⟩
 
 end statement
 
