@@ -81,23 +81,11 @@ theorem zerocheck_skip {n : ℕ} (weights : F → Fin 64 → F) (nodes : Fin 64 
   let A : Fin 64 → Fin 64 → F := fun s t => ∑ j ∈ range (2 ^ n), eqAt x j * (az (s + 64 * j) * bz (t + 64 * j))
   have hP : ∀ y, (sum (2 ^ n) fun j => eqAt x j *
       ((dot (weights y) fun s => az (s + 64 * j)) * dot (weights y) fun s => bz (s + 64 * j))) =
-        ∑ s, ∑ t, A s t * (weights y s * weights y t) := by
-    intro y
-    simp only [sum_eq, dot_fin, A, Finset.sum_mul, Finset.mul_sum]
-    conv_rhs => rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => ?_
-    ring
+        ∑ s, ∑ t, A s t * (weights y s * weights y t) := fun y => sum_dot_mul _ _ _ az bz
   have hC : ∀ y, (sum (2 ^ n) fun j => eqAt x j * dot (weights y) fun s => cz (s + 64 * j)) =
-      ∑ s, A s s * weights y s := by
-    intro y
-    simp only [sum_eq, dot_fin, A, Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j hj => ?_
-    rw [holds (s + 64 * j) (by have := Finset.mem_range.mp hj; omega)]
-    ring
+      ∑ s, A s s * weights y s := fun y => (sum_dot _ _ _ cz).trans <| Finset.sum_congr rfl fun s _ =>
+    congrArg (· * _) <| Finset.sum_congr rfl fun j hj => by
+      rw [holds (s + 64 * j) (by have := Finset.mem_range.mp hj; omega)]
   have hPC : ∀ y, (∑ s, ∑ t, A s t * (weights y s * weights y t)) + ∑ s, A s s * weights y s =
       ∑ s, ∑ t, A s t * (weights y s * weights y t + if s = t then weights y s else 0) := by
     intro y

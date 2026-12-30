@@ -60,21 +60,13 @@ theorem skip_apart {n : ℕ} (elements : List F) (nodup : elements.Nodup) (lagra
   let Pc : F[X] := ∑ i, Polynomial.C (ab i + c i) * V i
   have evP : ∀ z, (sum (2 ^ n) fun j => eqAt x j *
       ((dot (fun s => (W s).eval z) fun s => az (s + 64 * j)) * dot (fun s => (W s).eval z) fun s => bz (s + 64 * j))) =
-        Pp.eval z := by
-    intro z
-    simp only [Pp, eval_finsetSum, eval_mul, eval_C, sum_eq, dot_fin, A, Finset.sum_mul, Finset.mul_sum]
-    conv_rhs => rw [Finset.sum_comm]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => ?_
-    ring
+        Pp.eval z := fun z => by
+    simp only [Pp, eval_finsetSum, eval_mul, eval_C]
+    exact sum_dot_mul _ _ _ az bz
   have evC : ∀ z, (sum (2 ^ n) fun j => eqAt x j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) =
-      Cp.eval z := by
-    intro z
-    simp only [Cp, eval_finsetSum, eval_mul, eval_C, sum_eq, dot_fin, Cs, Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => by ring
+      Cp.eval z := fun z => by
+    simp only [Cp, eval_finsetSum, eval_mul, eval_C]
+    exact sum_dot _ _ _ cz
   have evL : ∀ z, (∑ i, (O i).eval z * c i) = Lc.eval z := fun z => by
     simp only [Lc, eval_finsetSum, eval_mul, eval_C]
     exact Finset.sum_congr rfl fun i _ => by ring

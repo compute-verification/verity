@@ -48,4 +48,26 @@ theorem extension_sum {m : ℕ} (w : Fin 64 → F) (p : Fin (m - 6) → F) (x : 
       ∑ a ∈ range (2 ^ m), if x a then w ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt p (a / 64) else 0 := by
   rw [extension, foldl_sum_ite, zero_add, range_sum]
 
+/-! ## Tables extended over the skip index -/
+
+/-- A weighted sum of the products of two tables, each extended over the skip index at the weights u, by pairs of skip
+indices. -/
+theorem sum_dot_mul (N : ℕ) (e : ℕ → F) (u : Fin 64 → F) (a b : ℕ → F) :
+    (sum N fun j => e j * ((dot u fun s => a (s + 64 * j)) * dot u fun s => b (s + 64 * j))) =
+      ∑ s : Fin 64, ∑ t : Fin 64, (∑ j ∈ range N, e j * (a (s + 64 * j) * b (t + 64 * j))) * (u s * u t) := by
+  simp only [sum_eq, dot_fin, Finset.sum_mul, Finset.mul_sum]
+  conv_rhs => rw [Finset.sum_comm]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => by ring
+
+/-- A weighted sum of a table extended over the skip index at the weights u, by skip index. -/
+theorem sum_dot (N : ℕ) (e : ℕ → F) (u : Fin 64 → F) (c : ℕ → F) :
+    (sum N fun j => e j * dot u fun s => c (s + 64 * j)) =
+      ∑ s : Fin 64, (∑ j ∈ range N, e j * c (s + 64 * j)) * u s := by
+  simp only [sum_eq, dot_fin, Finset.sum_mul, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => by ring
+
 end Constructions.FlockTyped

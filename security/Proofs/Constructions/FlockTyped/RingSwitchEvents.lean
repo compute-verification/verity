@@ -74,18 +74,24 @@ theorem point_apart [CharP F 2] (p : Packing F) (facts : PackingFacts p) (elemen
 
 /-! ## The cover -/
 
+/-- **The ring switch's events**, for a table z, any slices and any coins: some claim's slices are not the honest ones
+and their β is the honest one (`point_apart`), or the β's are not all the honest ones and they batch to the honest total
+(`hits_linear`, a = β − β*). -/
+def RingSwitchEvent (p : Packing F) (S : Constraints) (z : Table S) (cs : Fin S.claims → Claim F F S)
+    (m : RingSwitchResponse F S) (c : RingSwitchCoins F S) : Prop :=
+  let honest := (ringSwitch p S z cs c).2.slices
+  (∃ k, m.slices k ≠ honest k ∧ beta p (m.slices k) (c.points k) = beta p (honest k) (c.points k)) ∨
+    ((∃ k, beta p (m.slices k) (c.points k) ≠ beta p (honest k) (c.points k)) ∧
+      ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k = 0)
+
 /-- **The ring switch's cover**, for a fixed table and any slices at any coins. If a claim in is false of the table,
-    every claim's equation holds and the batched claim out is true of the table, then one of the events happened: some
-    claim's slices are not the honest ones and their β is the honest one (`point_apart`), or the β's are not all the
-    honest ones and they batch to the honest total (`hits_linear`, a = β − β*). -/
+    every claim's equation holds and the batched claim out is true of the table, then one of the events happened. -/
 theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S : Constraints) (z : Table S)
     (cs : Fin S.claims → Claim F F S) (m : RingSwitchResponse F S) (c : RingSwitchCoins F S)
     (wrong : ∃ k, ¬ (cs k).Holds z) (holds : Hold (checkRingSwitch p S cs m c).2)
     (out : (checkRingSwitch p S cs m c).1.Holds p.pack z) :
-    let honest := (ringSwitch p S z cs c).2.slices
-    (∃ k, m.slices k ≠ honest k ∧ beta p (m.slices k) (c.points k) = beta p (honest k) (c.points k)) ∨
-      ((∃ k, beta p (m.slices k) (c.points k) ≠ beta p (honest k) (c.points k)) ∧
-        ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k = 0) := by
+    RingSwitchEvent p S z cs m c := by
+  unfold RingSwitchEvent
   intro honest
   obtain ⟨k, hk⟩ := wrong
   have differ : m.slices k ≠ honest k := by

@@ -124,28 +124,35 @@ theorem lincheckRound_event [CharP F 2] (elements : List F) (nodup : elements.No
   Nat.le_trans (hits.mono _ fun e h => by rwa [lincheckTruth_law n l e c w hl] at h)
     (update_apart elements nodup claim _ g ((lincheckReply n l c w).getD (0, 0)) ne)
 
+/-- **The lincheck's events**, for a table z, the claims in and any messages at any coins: the batched claim is true
+though a claim in is false (`batch_apart`), some round turns a false claim true (`lincheckRound_event`), or the row is
+wrong and the claim out true (`last_apart`). -/
+def LincheckEvent (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
+    (msg : LincheckResponse F S) (c : LincheckCoins F S) : Prop :=
+  let circuit := lincheckCircuit lagrange S ev.z ev.ρ c.α c.β
+  let witness := lincheckWitness S ev.ρ z
+  let start := ev.a * c.α + ev.b + c.β
+  let next := fun (_ : Fin (S.kLog - 6)) claim (g : F × F) r => update claim g r
+  ((ev.a ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) ∨
+    ev.b ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) ∨
+    lincheckWitness S ev.ρ z S.pin ≠ 1) ∧ start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i) ∨
+  (∃ i : Fin (S.kLog - 6), claims next msg.rounds c.rounds start i ≠
+      lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness ∧
+    claims next msg.rounds c.rounds start (i + 1) = lincheckTruth (S.kLog - 6) (before c.rounds (i + 1)) circuit witness) ∨
+  (msg.row ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) c.rounds witness s.val) ∧
+    (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z)
+
 /-- **The lincheck's cover**, for a fixed table and any messages at any coins. If a claim in is false (a on A·z, b on
 B·z, or the pin's extension 1), the folded circuit's equation holds and the claim out is true of the table, then one
-of the events happened: the batched claim is true (`batch_apart`), some round turns a false claim true
-(`lincheckRound_event`), or the row is wrong and the claim out true (`last_apart`). -/
+of the events happened. -/
 theorem lincheck_cover [CharP F 2] (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
     (ev : Evaluations F F S) (msg : LincheckResponse F S) (c : LincheckCoins F S)
     (wrong : ev.a ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) ∨
       ev.b ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) ∨
       lincheckWitness S ev.ρ z S.pin ≠ 1)
     (holds : Hold (checkLincheck lagrange S ev msg c).2) (out : (checkLincheck lagrange S ev msg c).1.Holds z) :
-    let circuit := lincheckCircuit lagrange S ev.z ev.ρ c.α c.β
-    let witness := lincheckWitness S ev.ρ z
-    let start := ev.a * c.α + ev.b + c.β
-    let next := fun (_ : Fin (S.kLog - 6)) claim (g : F × F) r => update claim g r
-    ((ev.a ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) ∨
-      ev.b ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) ∨
-      lincheckWitness S ev.ρ z S.pin ≠ 1) ∧ start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i) ∨
-    (∃ i : Fin (S.kLog - 6), claims next msg.rounds c.rounds start i ≠
-        lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness ∧
-      claims next msg.rounds c.rounds start (i + 1) = lincheckTruth (S.kLog - 6) (before c.rounds (i + 1)) circuit witness) ∨
-    (msg.row ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) c.rounds witness s.val) ∧
-      (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z) := by
+    LincheckEvent lagrange S z ev msg c := by
+  unfold LincheckEvent
   intro circuit witness start next
   rw [checkLincheck_eq] at holds
   have equation : dot msg.row (fold 64 (S.kLog - 6) c.rounds circuit) =

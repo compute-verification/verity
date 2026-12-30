@@ -135,11 +135,27 @@ theorem zerocheckRound_event [CharP F 2] (elements : List F) (nodup : elements.N
       ((zerocheckReply n x l A B).getD (0, 0)) ne)
   rwa [zerocheckTruth_law n x one l e A B hi] at h
 
+/-- **The zerocheck's events**, for the trace's tables az, bz, cz at the outer point x, the skip weights w and the skip
+round's rows vn and ot at the coin z, and any messages: an outer coordinate is 1 (`outer_one`), every weighted sum
+vanishes though some entry has az·bz ≠ cz (`outer_apart`), both skip claims are true (`skip_apart`), or, with no outer
+coordinate 1, some round turns a false claim true (`zerocheckRound_event`). -/
+def ZerocheckEvent {n : ℕ} (w vn ot : Fin 64 → F) (x : Fin n → F) (az bz cz : ℕ → F) (ab c : Fin 64 → F)
+    (g : Fin n → F × F) (ρ : Fin n → F) : Prop :=
+  let hat := fun (t : ℕ → F) (j : ℕ) => dot w fun s => t (s + 64 * j)
+  let start := skipRound rowDot vn ot ab c
+  let next := fun (i : Fin n) claim (g : F × F) r => zerocheckRound (x i) claim g r
+  (∃ i, x i = 1) ∨
+  (∃ (k : Fin 64) (j : ℕ), j < 2 ^ n ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j)) ∧
+    (∀ k : Fin 64, (sum (2 ^ n) fun j => eqAt x j * (az (k + 64 * j) * bz (k + 64 * j))) =
+      sum (2 ^ n) fun j => eqAt x j * cz (k + 64 * j)) ∨
+  (start = (sum (2 ^ n) fun j => eqAt x j * (hat az j * hat bz j)) ∧
+    rowDot ot c = sum (2 ^ n) fun j => eqAt x j * hat cz j) ∨
+  (∀ i, x i ≠ 1) ∧ ∃ i : Fin n, claims next g ρ start i ≠ zerocheckTruth n x (before ρ i) (hat az) (hat bz) ∧
+    claims next g ρ start (i + 1) = zerocheckTruth n x (before ρ (i + 1)) (hat az) (hat bz)
+
 /-- The zerocheck's cover on fixed tables, for any messages at any coins, with the skip weights w and the skip round's
 rows vn and ot at the coin z. If some entry of the trace's tables has az·bz ≠ cz, the round equation holds, and the
-claims out (a, b at (z, ρ) and the claim on c at (z, outer)) are true of the tables, then one of the events happened:
-an outer coordinate is 1 (`outer_one`), every weighted sum vanishes (`outer_apart`), both skip claims are true
-(`skip_apart`), or, with no outer coordinate 1, some round turns a false claim true (`zerocheckRound_event`). -/
+claims out (a, b at (z, ρ) and the claim on c at (z, outer)) are true of the tables, then one of the events happened. -/
 theorem zerocheck_cover_tables [CharP F 2] {m : ℕ} (w vn ot : Fin 64 → F) (pinned : Fin 7 → F)
     (coins : Fin (m - 13) → F) (az bz cz : ℕ → F) (ab c : Fin 64 → F) (g : Fin (m - 6) → F × F)
     (ρ : Fin (m - 6) → F) (a b : F)
@@ -150,18 +166,10 @@ theorem zerocheck_cover_tables [CharP F 2] {m : ℕ} (w vn ot : Fin 64 → F) (p
     (outB : b = foldLow (m - 6) ρ (fun j => dot w fun s => bz (s + 64 * j)) 0)
     (outC : rowDot ot c = sum (2 ^ (m - 6)) fun j =>
       eqAt (outerPoint pinned coins) j * dot w fun s => cz (s + 64 * j)) :
-    let x := outerPoint pinned coins
-    let hat := fun (t : ℕ → F) (j : ℕ) => dot w fun s => t (s + 64 * j)
-    let start := skipRound rowDot vn ot ab c
-    let next := fun (i : Fin (m - 6)) claim (g : F × F) r => zerocheckRound (x i) claim g r
-    (∃ i, x i = 1) ∨
-    (∃ (k : Fin 64) (j : ℕ), j < 2 ^ (m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j)) ∧ (∀ k : Fin 64, (sum (2 ^ (m - 6)) fun j => eqAt x j * (az (k + 64 * j) * bz (k + 64 * j))) =
-      sum (2 ^ (m - 6)) fun j => eqAt x j * cz (k + 64 * j)) ∨
-    (start = (sum (2 ^ (m - 6)) fun j => eqAt x j * (hat az j * hat bz j)) ∧
-      rowDot ot c = sum (2 ^ (m - 6)) fun j => eqAt x j * hat cz j) ∨
-    (∀ i, x i ≠ 1) ∧ ∃ i : Fin (m - 6), claims next g ρ start i ≠ zerocheckTruth (m - 6) x (before ρ i) (hat az) (hat bz) ∧
-      claims next g ρ start (i + 1) = zerocheckTruth (m - 6) x (before ρ (i + 1)) (hat az) (hat bz) := by
-  intro x hat start next
+    ZerocheckEvent w vn ot (outerPoint pinned coins) az bz cz ab c g ρ := by
+  unfold ZerocheckEvent
+  intro hat start next
+  let x := outerPoint pinned coins
   have empty : before ρ 0 = [] := by simp [before]
   have truth : ∀ (n : ℕ) (y : Fin n → F) (A B : ℕ → F),
       zerocheckTruth n y [] A B = sum (2 ^ n) fun j => eqAt y j * (A j * B j) := by
@@ -184,30 +192,17 @@ theorem zerocheck_cover_tables [CharP F 2] {m : ℕ} (w vn ot : Fin 64 → F) (p
   exact ⟨⟨i, hi⟩, f, t⟩
 
 /-- **The zerocheck's cover.** For a table whose products fail somewhere, any response and any coins: if the check's
-product holds and the claims out are true of the table, then one of the events happened: an outer coordinate is 1
-(`outer_one`), every weighted sum vanishes (`outer_apart`), both skip claims are true (`skip_apart`), or, with no outer
-coordinate 1, some round turns a false claim true (`zerocheckRound_event`). -/
+product holds and the claims out are true of the table, then one of the events happened. -/
 theorem zerocheck_cover [CharP F 2] (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
     (S : Constraints) (z : Table S) (fails : ∃ o i, (apply S.A (z o) i && apply S.B (z o) i) ≠ z o i)
     (m : ZerocheckResponse F S) (c : ZerocheckCoins F S) (holds : (checkZerocheck skip pinned S m c).2.Holds)
     (out : (checkZerocheck skip pinned S m c).1.Holds lagrange z) :
-    let x := outerPoint pinned c.outer
-    let az : ℕ → F := ones (bit (S := S) fun o => apply S.A (z o))
-    let bz : ℕ → F := ones (bit (S := S) fun o => apply S.B (z o))
-    let cz : ℕ → F := ones (bit z)
-    let hat := fun (t : ℕ → F) (j : ℕ) => dot (lagrange c.z) fun s => t (s + 64 * j)
-    let start := skipRound rowDot (skip.vanishing c.z) (skip.other c.z) m.rowAB m.rowC
-    let next := fun (i : Fin (S.m - 6)) claim (g : F × F) r => zerocheckRound (x i) claim g r
-    (∃ i, x i = 1) ∨
-    (∃ (k : Fin 64) (j : ℕ), j < 2 ^ (S.m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j)) ∧
-      (∀ k : Fin 64, (sum (2 ^ (S.m - 6)) fun j => eqAt x j * (az (k + 64 * j) * bz (k + 64 * j))) =
-        sum (2 ^ (S.m - 6)) fun j => eqAt x j * cz (k + 64 * j)) ∨
-    (start = (sum (2 ^ (S.m - 6)) fun j => eqAt x j * (hat az j * hat bz j)) ∧
-      rowDot (skip.other c.z) m.rowC = sum (2 ^ (S.m - 6)) fun j => eqAt x j * hat cz j) ∨
-    (∀ i, x i ≠ 1) ∧ ∃ i : Fin (S.m - 6),
-      claims next m.rounds c.ρ start i ≠ zerocheckTruth (S.m - 6) x (before c.ρ i) (hat az) (hat bz) ∧
-      claims next m.rounds c.ρ start (i + 1) = zerocheckTruth (S.m - 6) x (before c.ρ (i + 1)) (hat az) (hat bz) := by
-  intro x az bz cz hat start next
+    ZerocheckEvent (lagrange c.z) (skip.vanishing c.z) (skip.other c.z) (outerPoint pinned c.outer)
+      (ones (bit (S := S) fun o => apply S.A (z o))) (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
+      m.rowAB m.rowC m.rounds c.ρ := by
+  let az : ℕ → F := ones (bit (S := S) fun o => apply S.A (z o))
+  let bz : ℕ → F := ones (bit (S := S) fun o => apply S.B (z o))
+  let cz : ℕ → F := ones (bit z)
   have wrong : ∃ (k : Fin 64) (j : ℕ), j < 2 ^ (S.m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j) := by
     obtain ⟨o, i, h⟩ := fails
     have at_ : ∀ y : Table S, bit y (o.val * 2 ^ S.kLog + i.val) = y o i := fun y => bit_at S y o.isLt i.isLt
