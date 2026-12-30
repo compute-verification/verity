@@ -65,27 +65,33 @@ def blindSum (lv : Level) (rep : Nat) (ρ : Wide E × Wide E) (ybar : List (Wide
 def cutRows (lanes : Nat) (o : Openings Digest) : Openings Digest :=
   o.modifyHead fun q => { q with rows := q.rows.map (·.take lanes) }
 
-/-- **Masked Flock's opening check** of repetition `rep`: the hand-over's equations, as forms; the last equation, in
+/-- **Masked Flock's opening check** of repetition `rep`, from its lane claim and the basis's sums: the hand-over's equations, as forms; the last equation, in
     the clear; and the bit, that the lists have the masked schedule's lengths, the pair's coins are independent and
     every path verifies. -/
-def checkHidden [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)
+def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)
     (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints) (rep : Nat) (cap : List Digest)
-    (b : Batched E A S) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest) :
+    (claim : Wide A) (basis : BasisSums E) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest) :
     List (Equation A) × List (Equation E) × Bool :=
   let sch := hiddenSchedule S.m
-  let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
+  let lv := sch.getD 0 noLevel
   let q := (k.opening.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).query
   let more := blindSum ω pack c lv rep k.pair r.handOver.padding (positions low lv q.queries) q.alpha
     (o.headD ⟨[], [], []⟩).rows
   let start : Carried E E :=
     ⟨(r.handOver.blinded + more * q.batch, r.after), [], [⟨k.opening.point, k.opening.batch, none⟩], []⟩
-  let clear : OpeningResponse Digest E :=
-    ⟨0, r.after, r.folds.modifyHead fun f => { f with rounds := [] }, r.last, r.word⟩
-  let (eqs, shapes, levels) := checkFrom ω pack low sch S cap ⟨0, b.basis⟩ clear k.opening (cutRows (2 ^ lv.lanes) o) start
-  (handOver (laneClaim b.total r k.opening) r.handOver k.pair, eqs,
+  let (eqs, shapes, levels) := checkFrom ω pack low sch S cap basis (r.folds.modifyHead fun f => { f with rounds := [] })
+    r.last r.word k.opening (cutRows (2 ^ lv.lanes) o) start
+  (handOver claim r.handOver k.pair, eqs,
     shapes && rep < 2 && r.lanes.length + 1 == k.opening.lanes0.length && r.handOver.padding.length == lv.tPad &&
       independent k.pair &&
       opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o)
+
+/-- Masked Flock's opening check of a batched claim. -/
+def checkHidden [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)
+    (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints) (rep : Nat) (cap : List Digest)
+    (b : Batched E A S) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest) :
+    List (Equation A) × List (Equation E) × Bool :=
+  checkHiddenOn ω pack low c node leaf saltBits S rep cap (laneClaim b.total r k.opening) b.sums r k o
 
 end check
 

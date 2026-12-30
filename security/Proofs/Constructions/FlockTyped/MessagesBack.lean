@@ -69,12 +69,10 @@ theorem replied_vectorM (r : Replies X) (w : X → Message) (each : ∀ x, Repli
   | n + 1, v => fun rest => by
     have tail := replied_vectorM r w each n (fun i => v i.succ) rest
     have first := each (v 0) ((List.ofFn fun i => w (v i.succ)) ++ rest)
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v :=
-      funext fun i => by cases i using Fin.cases <;> rfl
     simp only [vectorM, StateT.run_bind, List.ofFn_succ, List.cons_append, StateT.run_pure, Option.bind_eq_bind]
     simp only [List.singleton_append] at first
     rw [first]
-    simp [tail, e]
+    simp [tail, prepend_succ]
 
 theorem replied_listM (r : Replies X) (w : X → Message) (each : ∀ x, Replied r [w x] x) :
     ∀ (xs : List X), Replied (listM r xs.length) (xs.map w) xs

@@ -59,33 +59,34 @@ section check
 variable (pack : Word → E)
 
 /-- **The check's lists have the schedule's lengths** where its bit holds. -/
-theorem checkFrom_shapes (sch : List Level) (S : Constraints) (cap : List Digest) (b : Batched E E S)
-    (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E E)
-    (h : (checkFrom ω pack low sch S cap b r c o start).2.1 = true) :
-    r.folds.length = sch.length - 1 ∧ c.folds.length = sch.length - 1 ∧ o.length = sch.length - 1 + 1 ∧
-      r.last.length = 4 := by
+theorem checkFrom_shapes (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest E)) (last : List (Said E)) (word : List E) (c : OpeningCoins E) (o : Openings Digest)
+    (start : Carried E E) (h : (checkFrom ω pack low sch S cap basis folds last word c o start).2.1 = true) :
+    folds.length = sch.length - 1 ∧ c.folds.length = sch.length - 1 ∧ o.length = sch.length - 1 + 1 ∧
+      last.length = 4 := by
   unfold checkFrom at h
   dsimp only at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   exact ⟨h.1.1.1.1.1, h.1.1.1.1.2, h.1.1.1.2, h.1.1.2⟩
 
 /-- **The check's levels below the last**: level j's entry is the schedule's, a cap and its queries' positions. -/
-theorem checkFrom_level (sch : List Level) (S : Constraints) (cap : List Digest) (b : Batched E E S)
-    (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E E) (j : Nat)
-    (hj : j < sch.length - 1) (rf : r.folds.length = sch.length - 1) (cf : c.folds.length = sch.length - 1) :
-    ∃ cp, (checkFrom ω pack low sch S cap b r c o start).2.2[j]? =
-      some (sch.getD j ⟨0, 0, 0, 0⟩, cp, positions low (sch.getD j ⟨0, 0, 0, 0⟩)
+theorem checkFrom_level (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest E)) (last : List (Said E)) (word : List E) (c : OpeningCoins E) (o : Openings Digest)
+    (start : Carried E E) (j : Nat) (hj : j < sch.length - 1) (rf : folds.length = sch.length - 1)
+    (cf : c.folds.length = sch.length - 1) :
+    ∃ cp, (checkFrom ω pack low sch S cap basis folds last word c o start).2.2[j]? =
+      some (sch.getD j noLevel, cp, positions low (sch.getD j noLevel)
         (c.folds.getD j ⟨[], [], ⟨[], [], 0⟩⟩).query.queries) := by
   unfold checkFrom
   dsimp only
-  rw [(foldl_tails_eq _ (fun x => x.2.1.cap) (fun x => positions low (sch.getD x.1 ⟨0, 0, 0, 0⟩) x.2.2.query.queries)
+  rw [(foldl_tails_eq _ (fun x => x.2.1.cap) (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries)
     (fun acc a => ⟨rfl, rfl⟩) _ _).1, (foldl_tails_eq _ (fun x => x.2.1.cap)
-      (fun x => positions low (sch.getD x.1 ⟨0, 0, 0, 0⟩) x.2.2.query.queries) (fun acc a => ⟨rfl, rfl⟩) _ _).2]
-  have lz : ((List.range (sch.length - 1)).zip (r.folds.zip c.folds)).length = sch.length - 1 := by simp [rf, cf]
-  have hz : ((List.range (sch.length - 1)).zip (r.folds.zip c.folds))[j]? =
-      some (j, r.folds.getD j ⟨[], [], [], (0, 0)⟩, c.folds.getD j ⟨[], [], ⟨[], [], 0⟩⟩) := by
+      (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries) (fun acc a => ⟨rfl, rfl⟩) _ _).2]
+  have lz : ((List.range (sch.length - 1)).zip (folds.zip c.folds)).length = sch.length - 1 := by simp [rf, cf]
+  have hz : ((List.range (sch.length - 1)).zip (folds.zip c.folds))[j]? =
+      some (j, folds.getD j ⟨[], [], [], (0, 0)⟩, c.folds.getD j ⟨[], [], ⟨[], [], 0⟩⟩) := by
     simp [List.getD_eq_getElem?_getD, hj, rf, cf]
-  refine ⟨([cap] ++ ((List.range (sch.length - 1)).zip (r.folds.zip c.folds)).map fun x => x.2.1.cap)[j]'(by
+  refine ⟨([cap] ++ ((List.range (sch.length - 1)).zip (folds.zip c.folds)).map fun x => x.2.1.cap)[j]'(by
     simp only [List.length_append, List.length_singleton, List.length_map, lz]; omega), ?_⟩
   rw [List.getElem?_zip_eq_some, List.getElem?_zip_eq_some]
   refine ⟨by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : j < sch.length)],
@@ -105,8 +106,8 @@ theorem rows_pinned [DecidableEq Digest] (S : Constraints) (cap : List Digest) (
       (positions low (levelOf S.m j) (foldCoinsAt c j).query.queries).map (wordAt w₀ ws j) := by
   rw [checkOpening_levels, Bool.and_eq_true] at bit
   obtain ⟨sh, op⟩ := bit
-  obtain ⟨rf, -, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ sh
-  obtain ⟨cp, hl⟩ := checkFrom_level ω low packing.pack (schedule S.m) S cap b r c o _ j hj rf cf
+  obtain ⟨rf, -, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh
+  obtain ⟨cp, hl⟩ := checkFrom_level ω low packing.pack (schedule S.m) S cap b.sums r.folds r.last r.word c o _ j hj rf cf
   have mem : ((levelOf S.m j, cp, positions low (levelOf S.m j) (foldCoinsAt c j).query.queries), j) ∈
       (levelsOf packing ω low S cap b r c o).zipIdx := List.mem_zipIdx_iff_getElem?.mpr hl
   generalize positions low (levelOf S.m j) (foldCoinsAt c j).query.queries = pos at mem ⊢

@@ -33,7 +33,7 @@ def Near (lv : Level) (rad : Nat) (word : Nat → List Word) (g : Nat → E) : P
 
 /-- **ListSize**, a `Prop` still to be proved: at each level l up to the last, the tables near any word within
     `rad l`, distinct on the level's entries, number at most `L l` (the list-decoding bound of the level's code at its
-    radius; the old `ListSize`). -/
+    radius). -/
 def ListSize (S : Constraints) (rad L : Nat → Nat) : Prop :=
   ∀ l ≤ lastIndex S.m, ∀ (word : Nat → List Word) (gs : List (Nat → E)),
     gs.Pairwise (fun g g' => ∃ i < 2 ^ ((levelOf S.m l).cols + (levelOf S.m l).lanes), g i ≠ g' i) →
@@ -198,7 +198,7 @@ def OpeningCount [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E
           (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
           (m.rep w).opening (c.rep w).opening o) ≤ bound
 
-/-- **(c1) FirstSample**, a `Prop` still to be proved: level 0's sample. For a list decoder complete within `rad 0`,
+/-- **FirstSample**, a `Prop` still to be proved: level 0's sample. For a list decoder complete within `rad 0`,
     the coins on which no listed table satisfies the batched claim but some table near level 0's word is on the
     check's start (`begin`: the claim with level 0's value batched at its coin) number at most `bound`. Rests on: every
     such table is listed (where `pack` is onto, so every table is a packed one), so off the batched claim, and the start's difference from its sum is affine in the batching
@@ -212,7 +212,7 @@ def FirstSample [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E 
       fun _ list w₀ ws b r c o => (∀ z ∈ list, ¬ b.Holds packing.pack z) ∧
         ¬ Entered packing ω low S rad w₀ ws b r c o 0
 
-/-- **(c2) FoldProximity**, a `Prop` still to be proved, at each level l up to the last: its lanes. The coins on which
+/-- **FoldProximity**, a `Prop` still to be proved, at each level l up to the last: its lanes. The coins on which
     level l is entered doomed but its lanes leave it not (`LanesDoomed`) number at most `bound l`. Rests on: the lane
     rounds' counting core (`rounds_sound`: a table's sum off the claim stays off but at two values of a round's coin),
     for each table near the word; mutual correlated agreement of the fold at the level's radius
@@ -225,7 +225,7 @@ def FoldProximity [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (
     (fun _ => []) fun _ _ w₀ ws b r c o => Entered packing ω low S rad w₀ ws b r c o l ∧
       ¬ LanesDoomed packing ω low S rad w₀ ws b r c o l
 
-/-- **(c3) OutOfDomain**, a `Prop` still to be proved, at each level l below the last: the next table's two samples.
+/-- **OutOfDomain**, a `Prop` still to be proved, at each level l below the last: the next table's two samples.
     The coins on which level l's lanes leave it doomed but its samples leave not `Sampled` number at most `bound l`.
     Rests on: the next level's word is fixed by the coins before its cap, so before the points; two distinct tables
     near it agree at both points on few points (LigeritoOOD, `avg_avg_collide_le`); a table off the samples'
@@ -238,7 +238,7 @@ def OutOfDomain [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E 
     (fun _ => []) fun _ _ w₀ ws b r c o => LanesDoomed packing ω low S rad w₀ ws b r c o l ∧
       ¬ Sampled packing ω low S rad w₀ ws b r c o l
 
-/-- **(c4) Queries**, a `Prop` still to be proved, at each level l below the last: its queries and their batch. The
+/-- **Queries**, a `Prop` still to be proved, at each level l below the last: its queries and their batch. The
     coins on which level l's samples leave it `Sampled` but level l + 1 is not entered doomed number at most
     `bound l`. Rests on: the one table on the claim, no fold, has its codeword far from the folded rows (`Folds`), so
     every query misses the far positions on few query coins (LigeritoQueries), and the rows opened are the
@@ -252,7 +252,7 @@ def Queries [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := E
     (fun _ => []) fun _ _ w₀ ws b r c o => Sampled packing ω low S rad w₀ ws b r c o l ∧
       ¬ Entered packing ω low S rad w₀ ws b r c o (l + 1)
 
-/-- **(c5) LastQueries**, a `Prop` still to be proved: the last level's queries. The coins on which the last level's
+/-- **LastQueries**, a `Prop` still to be proved: the last level's queries. The coins on which the last level's
     lanes leave it doomed but the last word is not (`LastDoomed`) number at most `bound`. Rests on what `Queries` rests
     on, the last word in place of the next table: it is sent before the queries, so it is one table, a fold or far. -/
 def LastQueries [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := E) (Digest := Digest) S)
@@ -262,7 +262,7 @@ def LastQueries [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E 
     fun _ _ w₀ ws b r c o => LanesDoomed packing ω low S rad w₀ ws b r c o (lastIndex S.m) ∧
       ¬ LastDoomed packing ω low S b r c o
 
-/-- **(c6) LastLevel**, a `Prop` still to be proved: the last equation. The coins on which the last word is doomed
+/-- **LastLevel**, a `Prop` still to be proved: the last equation. The coins on which the last word is doomed
     but the check's equations hold number at most `bound`. Rests on the last weight's law (`residual_correct`): the
     check's `residual` is the weight `LastDoomed` reads, so the last equation says the word is on the claim, and the
     count is zero at coins of the schedule's lengths. Strictly smaller than `OpeningSound`: no coin is counted. -/

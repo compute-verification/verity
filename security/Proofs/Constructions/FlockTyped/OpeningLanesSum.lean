@@ -168,7 +168,7 @@ def LanesSent (S : Constraints) : Prop :=
     c.Fit S → (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true →
       ∀ l ≤ lastIndex S.m, (laneCoins S c l).length ≤ (laneMessages S r l).length
 
-/-- **(c2b) LanesSum at any prover's run of the conversation**, its words the coins' before each level's cap: where
+/-- **LanesSum at any prover's run of the conversation**, its words the coins' before each level's cap: where
     the coins are, up to order, each choice of the rest joined to each draw of level l's lane coins from `elements`
     (`split`), the coins on which level l is entered doomed and a near table is on the claim after the lanes number at
     most `L l`·lanes·2·|elements|^(lanes − 1) times the choices of the rest. Hypotheses by kind. Checks on the
