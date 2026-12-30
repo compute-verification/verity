@@ -39,7 +39,7 @@ omit [DecidableEq Digest] in
 /-- **The masked honest run** (`MaskedHonestLaw`). -/
 theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D commit constraints encode slot lagrange skip
     pinned packing ω padding node leaf tauLeaf saltBits point low := by
-  intro s a tape c codecs _ _ fit
+  intro s a tape c codecs fit
   have long := codecs.long
   have back := codecs.back
   set ts := maskedSessionTurns (constraints s) numberBits
