@@ -23,9 +23,8 @@ def wideCoins (tag n : ℕ) : List (Wide F128) := (List.range n).map fun i => �
 def queryCoins (tag : ℕ) (lv : Level) : QueryCoins F128 :=
   ⟨coins tag lv.queries, coins (tag + 1) (Nat.log2 (lv.queries - 1) + 1), coin (tag + 2) 0⟩
 
-/-- An opening's coins, of the schedule's lengths. -/
-def openingCoins (S : Constraints) (tag : ℕ) : OpeningCoins F128 :=
-  let levels := schedule S.m
+/-- An opening's coins, of the lengths of the schedule `levels`. -/
+def openingCoins (S : Constraints) (tag : ℕ) (levels : List Level := schedule S.m) : OpeningCoins F128 :=
   let level (l : ℕ) : Level := levels.getD l noLevel
   let last := levels.length - 1
   { point := coins tag (S.m - 7)
