@@ -1,5 +1,5 @@
 import constructions.FlockTyped.RingSwitch
-import constructions.FlockTyped.OpeningTables
+import constructions.FlockTyped.Opening
 
 /-! The ring switch's basis, read by its sums alone. The opening reads the basis at a point of K whose last coordinates
 are the bits of an entry y: Σ_u eq(point, u)·basis(u + 2^k·y). Claim by claim the basis at an index is a sum over bits i of

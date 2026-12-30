@@ -123,24 +123,24 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
     simp [List.getD_eq_getElem?_getD]
   have hcutR : (cutRows (2 ^ lv0.lanes) r.1).getD R ⟨[], [], []⟩ = (ask ω low lvR (P R).2.1 k.opening.query).2 := by
     rw [cutRows_getD]; simp only [hR0, ↓reduceIte]; exact hoR
-  have hcmtR : cmt R = commit ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R) := by
+  have hcmtR : cmt R = commitLevel ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R) := by
     simp only [cmt, hCmtAt, hR0, ↓reduceIte]; rfl
   have hsalt' : (sch.map fun lv => 2 ^ lv.d * saltBits).sum ≤ w.tape.length := by
     rw [hsch, hiddenSchedule_sizes]; exact hsalted
   have hask := ask_correct ω node leaf saltBits low pack unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)
     k.opening.rounds k.opening.query (Level.cap_le _) (saltsAt_length _ _ _ _)
     (saltsAt_bits saltBits sch w.tape R (by omega) hsalt') (by rw [hrl, hlanes]) hpack
-  have hpathR : paths node leaf saltBits lvR (commit ω node leaf unpack lvR (P R).1.table
+  have hpathR : paths node leaf saltBits lvR (commitLevel ω node leaf unpack lvR (P R).1.table
       (saltsAt saltBits sch w.tape R)).2 (positions low lvR k.opening.query.queries)
       (ask ω low lvR (P R).2.1 k.opening.query).2 = true := by
-    rw [show (P R).2.1 = (commit ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
+    rw [show (P R).2.1 = (commitLevel ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
       rw [tC]; exact congrArg Prod.fst hcmtR]
     exact hask.1
   have henf : (enforced pack k.opening.rounds k.opening.query.alpha
       (ask ω low lvR (P R).2.1 k.opening.query).2.rows).lift (A := F) =
       (⟨2 ^ (lvR.cols + 1), Wide.ofE ∘ splitOf fl.1.word, consistency ω lvR (positions low lvR k.opening.query.queries)
         k.opening.query.alpha⟩ : Front F).inner := by
-    rw [show (P R).2.1 = (commit ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
+    rw [show (P R).2.1 = (commitLevel ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
       rw [tC]; exact congrArg Prod.fst hcmtR, hflword]
     exact hask.2.2.trans (congrArg (fun more => (⟨_, _, more⟩ : Front F).inner) hask.2.1)
   have hdiv : 2 ^ k.opening.rounds.length ∣ (P R).1.size := by

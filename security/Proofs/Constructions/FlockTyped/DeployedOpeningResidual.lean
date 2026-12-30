@@ -86,8 +86,7 @@ theorem residual_eq (b : ℕ → F128) (initial : List (Wide F128)) (samples : L
             | none => headT o (origT initial levels) * prodFromT levels 0 * o.β * tailT ext y o (origT initial levels)
             | some s => headT o (splitT levels s) * prodFromT levels (s + 1) * o.β * tailT ext y o (splitT levels s)))
           (basisAt n b (origT initial levels ++ bitsT ext y) * prodFromT levels 0)) := by
-  unfold residual
-  dsimp only
+  simp only [residual, ResidualParts.at, residualParts, List.foldl_map]
   refine congrArg₂ (List.foldl · · cons) rfl ?_
   refine congrArg₂ (List.foldl · · samples) ?_ rfl
   funext r o

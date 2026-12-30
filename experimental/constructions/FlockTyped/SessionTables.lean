@@ -3,7 +3,7 @@ import constructions.FlockTyped.RingSwitchTables
 
 /-! A repetition's check and the session's equations computed from tables: the circuit's folded row from a function given
 as an argument, for a caller that holds the constraints' blocks; the ring switch's basis as its sums
-(`checkRingSwitchTables`); and the opening's last weight from its parts (`checkOpeningTables`). At `foldedRow` they are `checkRepetition` and `equations`. -/
+(`checkRingSwitchTables`); and the opening's last weight from its parts (`checkOpeningOn`). At `foldedRow` they are `checkRepetition` and `equations`. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
@@ -36,7 +36,7 @@ def checkRepetitionTables [DecidableEq Digest] {A : Type} [Sent E A] (S : Constr
   let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
   let (ab, e₂) := checkLincheckTables lagrange S row ev m.lincheck c.lincheck
   let (total, basis, e₃) := checkRingSwitchTables packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
-  let (opens, paths) := checkOpeningTables ω packing.pack low node leaf saltBits S r total basis m.opening c.opening o
+  let (opens, paths) := checkOpeningOn ω packing.pack low node leaf saltBits S r total basis m.opening c.opening o
   (e₂ ++ e₃ ++ opens, p, paths)
 
 /-- `equations`, from the tables. -/

@@ -42,7 +42,7 @@ theorem length_openingMessages (S : Constraints) (w : Witness S) (b : Batched E 
   have fr : c.rounds.length = 4 := fit.2.2.2.1
   have lv := (levels_agree ω node leaf low saltBits unpack coin numberBits digest digestBits long back S.m numberBits
     (schedule S.m) w.tape (levelsAt S.m - 1) c.folds c.folds 0 (firstFront S (packed pack w) b c).1
-    (commit ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
+    (commitLevel ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
       (saltsAt saltBits (schedule S.m) w.tape 0)).1 nf nf fits fits).2.2
   rw [opening_view]
   simp only [openingMessages, openingTurns, levelsFrom_eq, length_schedule, List.range_eq_range', List.length_append,
