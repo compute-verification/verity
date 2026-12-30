@@ -86,6 +86,7 @@ import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
 import Proofs.Constructions.FlockTyped.DeployedInnerFrames
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontZerocheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontLincheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
 
