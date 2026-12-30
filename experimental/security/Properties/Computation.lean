@@ -58,15 +58,15 @@ variable {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool
 
 /-- At a decision P may be waiting to send or receive. A complete replay
     additionally requires P to halt. A send never supplies the answer. -/
-def replay (before : Option Nat := none) : Option (Σ k, History Op k) :=
+def replay (before : Option Nat := none) : Option (Snapshot Op) :=
   let cut := before.getD rs.length
   if cut ≤ rs.length then
     let rs := rs.take cut
-    (execute eval before.isNone P z.initial (events rs z.external coins)).filter fun h =>
+    (executeEvents eval before.isNone P z.initial (events rs z.external coins)).filter fun h =>
       h.2.sent == rs.flatMap Turn.outgoing
   else none
 
-def Realizes (cut : Nat) (h : Σ k, History Op k) : Prop :=
+def Realizes (cut : Nat) (h : Snapshot Op) : Prop :=
   replay eval P z coins rs (some cut) = some h
 
 end Verity.Program

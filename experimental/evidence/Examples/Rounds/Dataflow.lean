@@ -116,7 +116,7 @@ private def agrees : Bool := Id.run do
         -- Use exactly the same graph as a program and as the protocol.
         let p : Program BitOp 3 :=
           Dataflow.Program.seq (Program.recordAnnotations Empty.elim pick) (Program.output 0 Program.done)
-        let some h := Program.execute BitOp.eval true p (fun j => (.privateInput,input j)) [.transmit]
+        let some h := Program.executeEvents BitOp.eval true p (fun j => (.privateInput,input j)) [.transmit]
           | return false
         if h.1 != 4 || h.2.work != 3 || h.2.sent != [z] ||
             run (some [b]) (some [x]) (some [y]) != (some [z],[.decision ["P"] (some b),.request]) then

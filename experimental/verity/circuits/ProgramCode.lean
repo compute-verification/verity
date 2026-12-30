@@ -10,8 +10,6 @@ set_option autoImplicit false
 namespace Verity.Program
 private abbrev Graph := Code BitOp
 
-abbrev Word := List Bool
-
 /-! A program is a finite sequence of definitions and a main expression.
 Each definition can use only earlier ones. Definition 0 is the nearest.
 Within a definition, number wires from zero starting with the parameters.
@@ -142,67 +140,15 @@ def Description.link (p : Description) : Option (Program BitOp 2) := do
 def Description.run (p : Description) (x : List Bool) :=
   match p.link with
   | none => none
-  | some g => closed g x
+  | some g => closed BitOp.eval g (fun i => i == 1) x
 
 def Description.execute (p : Description) (x : List Bool) : Option (Computation BitOp) :=
   (p.run x).map fun h => h.2.assigned
 
-namespace Unroll
-
-abbrev Result := Word → Option (CircuitDescription BitOp × Word)
-abbrev M := Fold BitOp Result
-
-/-- The history supplies only wire positions. No gate is evaluated. -/
-def step {a : Nat} (op : Node BitOp a) (w : Fin a → Nat) : M Nat :=
-  fun k ⟨n,h⟩ =>
-    match op with
-    | .input .external => k n ⟨_,h.input .external false⟩
-    | .input _ => fun _ => none
-    | .gate g =>
-      if ok : ∀ i, w i < n then k n ⟨_,h.apply g (fun i => ⟨_,ok i⟩) false⟩
-      else fun _ => none
-    | .output =>
-      if ok : w 0 < n then k (w 0) ⟨_,h.emit ⟨_,ok⟩⟩
-      else fun _ => none
-
-def branch {O : Type} (i : Nat) (yes no : Unit → M (O → Nat)) : M (O → Nat) :=
-  fun k ⟨n,h⟩ advice => do
-    let b :: rest := advice | none
-    if ok : i < n then
-      (if b then yes () else no ()) k ⟨_,h.test ⟨_,ok⟩⟩ rest
-    else none
-
-def read (p : Program BitOp 2) : Result :=
-  p.foldActions step record (fun _ => branch) Fin.val
-    (fun _ h a => some (h.2.circuit,a))
-    ⟨_,.start (fun i : Fin 2 => (.constant,i == 1))⟩
-
-/-- Decode one bit per test into an assignment on the tested wires.
-    A repeated test must have the same answer. -/
-def assign {n : Nat} : List (Fin n) → Word → Option (Fin n → Option Bool)
-  | [], [] => some fun _ => none
-  | i :: is, b :: bs => (assign is bs).bind fun rest =>
-    if rest i = some (!b) then none
-    else some fun j => if j = i then some b else rest j
-  | _, _ => none
-
-/-- Traversal consumes exactly the supplied word. Consistency of repeated
-    tests is checked on the resulting circuit by `assign`. -/
-def path (p : Description) (advice : Word) : Option (CircuitDescription BitOp) :=
-  match p.link with
-  | none => none
-  | some g => match read g advice with
-    | some (c, []) => some c
-    | _ => none
-
-end Unroll
-
-/-- Recover the circuit and exactly the tested part of its trace.
-    The remaining gate equations are checked on a full trace. -/
+/-- Interpret the closed binary format using the same circuit interpreter. -/
 def Description.unroll (p : Description) (advice : Word) :
     Option (Σ d : CircuitDescription BitOp, d.PartialTrace) :=
-  (Unroll.path p advice).bind fun d =>
-    (Unroll.assign d.tests advice).bind fun f => some ⟨d,f⟩
+  p.link.bind fun g => Program.unroll g advice
 
 /-- Self-delimiting base two. Zero ends the word. For n+1, emit the
     low bit of n after a continuation bit and recurse on n / 2. -/

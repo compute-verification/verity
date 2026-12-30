@@ -78,11 +78,11 @@ variable {Op : Nat → Type} {n : Nat}
     {eval : ∀ {k}, Op k → Bits k → Bool}
     {P : Program Op n} {z : Input n} {coins : Coins}
     {rs : List Turn} {cut : Nat}
-    {h : Σ k, History Op k}
+    {h : Snapshot Op}
 
 theorem Realizes.path (ok : Realizes eval P z coins rs cut h) :
     (∃ q : State Op, run (start eval P z.initial) (events (rs.take cut) z.external coins) = some q ∧
-      (⟨_,q.history⟩ : Σ k, History Op k) = h) ∧
+      (⟨_,q.history⟩ : Snapshot Op) = h) ∧
     h.2.sent = (rs.take cut).flatMap Turn.outgoing := by
   have played := ok
   unfold Realizes at played
@@ -164,7 +164,7 @@ theorem events_prefix {rs ts : List Turn} (sub : rs <+: ts)
 
 /-- Replaying two decisions of the same protocol can only extend the
     earlier circuit. Its gates, values and sends survive unchanged. -/
-theorem Realizes.grows {stop : Nat} {later : Σ k, History Op k}
+theorem Realizes.grows {stop : Nat} {later : Snapshot Op}
     (l : Realizes eval P z coins rs cut h)
     (r : Realizes eval P z coins rs stop later) (order : cut ≤ stop) :
     h.2.Extends later.2 := by
@@ -178,7 +178,7 @@ theorem Realizes.grows {stop : Nat} {later : Σ k, History Op k}
 
 /-- Compare two transcripts of the same program. All transmissions up
     to a shared local input prefix agree, regardless of future traffic. -/
-theorem Realizes.before {other : List Turn} {cut' : Nat} {later : Σ k, History Op k}
+theorem Realizes.before {other : List Turn} {cut' : Nat} {later : Snapshot Op}
     {z' : Input n} {coins' : Coins}
     (l : Realizes eval P z coins rs cut h)
     (r : Realizes eval P z' coins' other cut' later)
@@ -203,11 +203,11 @@ namespace Verity.Program
 
 private theorem sent_at_least (rs : List Turn) (external : Nat → List Bool) (coins : Coins) :
     (rs.flatMap Turn.outgoing).length ≤ sends (events rs external coins) := by
-  have add (xs ys) : sends (xs ++ ys) = sends xs + sends ys := by
+  have add (xs ys : List Event) : sends (xs ++ ys) = sends xs + sends ys := by
     induction xs with
     | nil => simp [sends]
     | cons x xs ih => cases x <;> simp [sends,ih,Nat.add_right_comm]
-  have many (k) : sends (List.replicate k .transmit) = k := by
+  have many (k) : sends (List.replicate k (Event.transmit (V := Bool))) = k := by
     induction k <;> simp_all [List.replicate_succ,sends]
   have bound (i : Nat) : (rs.flatMap Turn.outgoing).length ≤ sends (turnEvents external coins i rs) := by
     induction rs generalizing i with
@@ -238,7 +238,7 @@ private theorem take_sent {rs : List Turn} (external : Nat → List Bool) (coins
 variable {Op : Nat → Type} {n : Nat}
     {eval : ∀ {k}, Op k → Bits k → Bool} {P : Program Op n}
     {z z' : Input n} {coins coins' : Coins}
-    {rs other : List Turn} {cut cut' : Nat} {h later : Σ k, History Op k}
+    {rs other : List Turn} {cut cut' : Nat} {h later : Snapshot Op}
 
 /-- Compare successful fixed-width replies after the same local events.
     The event list includes the lengths of earlier replies, never their

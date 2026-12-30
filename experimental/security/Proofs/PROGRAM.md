@@ -2,7 +2,7 @@
 
 Fix $P$ and $z$ before the random draws. Write $\langle P(z),V(r)\rangle=1$ for acceptance. Let $C$ be the actual circuit through that decision. The verifier sees the declaration message $d$, which may hide $\hat C$.
 
-[Program](../../verity/circuits/Program.lean) is a dataflow graph with Boolean wires and a supplied gate basis. A prover can read and emit bits during a scan. A conditional chooses one arm using a bit already available. The [closed reference program](../../verity/circuits/ProgramCode.lean) uses the same executor with NAND as its only gate. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
+The accounting model specializes [Program](../../verity/circuits/Program.lean) to Boolean wires and a supplied gate basis. A prover can read and emit bits during a scan. A conditional chooses one arm using a bit already available. The [closed reference program](../../verity/circuits/ProgramCode.lean) uses the same executor with NAND as its only gate. The price of interpreting code on hardware remains a separate question. No reference prover function is imposed on P.
 
 ## What P gets and when
 
@@ -23,7 +23,7 @@ Two facts connect those messages to accounting. [`published`](Period.lean) locat
 
 [Execution](Program.lean) adds one gate per initial or delivered bit and one per executed primitive. Even unused computations remain. Sending records a gate as an output, including repeated uses. A conditional records its controlling wire. Each reached conditional and each transmission contributes one unit of work in addition to the computed gate count. Lean proves that evaluating $C$ gives every recorded gate value and reproduces the sends. A shared prefix fixes the earlier gates, their values, the tested wires and the sends up to that cut, even when later paths have different lengths. Continue from the earlier state to model another period.
 
-For closed programs, [unrolling](Unroll.lean) reconstructs the circuit, including its reached annotations, and fixes exactly the tested part of the trace. `Description.agrees_iff` equates agreement with reproducing the advice in order. `Description.execute_of_unroll` recovers the execution from any agreeing completion that satisfies the gate equations and has the correct inputs.
+For any single-output gate basis with Boolean branch conditions, [unrolling](Unroll.lean) reconstructs the circuit, including its reached annotations, and fixes exactly the tested part of the trace. `Program.agrees_iff` equates agreement with reproducing the advice in order. `Program.execute_of_unroll` recovers the execution from any agreeing completion that satisfies the gate equations and has the correct inputs.
 
 **Randomness.** The experiment pairs every prover tape with every joint verifier and attester tape. Repeated entries count with multiplicity. A fresh challenge must also have its claimed distribution conditional on the information already available to $P$. The [examples](Examples/Program.lean) compare guessing with echoing a delivered challenge. Inserting a private attester action leaves the fixed guess experiment unchanged. Timing in physical clock ticks requires a separate argument.
 

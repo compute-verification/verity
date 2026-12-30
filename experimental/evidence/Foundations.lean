@@ -597,7 +597,7 @@ private def checkCalls (n : Nat) : Bool := Id.run do
     ⟨tag c.name,c.path,2+c.start,2+c.start+c.size,c.inputs.map wire,c.outputs.map wire⟩
   let body := Verity.Program.recordAnnotations tag (network n)
   let p : Verity.Program Verity.Program.BitOp 2 := .let body input (.ret Fin.elim0)
-  let some h := Verity.Program.closed p [] | return false
+  let some h := Verity.Program.closed Verity.Program.BitOp.eval p (fun i => i == 1) [] | return false
   let some (d,[]) := Verity.Program.Unroll.read p [] | return false
   return h.2.circuit.calls == expected && d.calls == expected && d.unitWork == layout.gates.count
 
