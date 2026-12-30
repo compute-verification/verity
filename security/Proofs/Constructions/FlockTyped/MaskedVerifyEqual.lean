@@ -109,7 +109,10 @@ theorem verify_of_maskedVerifyBytes (pieces : MaskedPieces st h wf)
   exact (zk_verify_one_iff _ _ _ _).2 ⟨by simpa [oneTable] using one, tree, d.sess, d.sch, d.tPad, _, hdec, hsch,
     publics_forIn pub, hn, hs, ha, hh, v₀, v₁⟩
 
-/-- **The new masked verifier accepts exactly what the deployed one accepts.** -/
+/-- **The new masked verifier accepts exactly what the deployed one accepts**, on every text and proof files.
+On the statement: `h`, `wf` (well formed, as are its regions), `narrow` (not wide-leaf). Of the deployed setup, which
+checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Comparisons with the deployed code: the four of
+`pieces`. Nothing cryptographic. -/
 theorem maskedVerifyBytes_iff (pieces : MaskedPieces st h wf)
     (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray) :

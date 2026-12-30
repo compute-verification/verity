@@ -5,8 +5,8 @@ import Proofs.Constructions.Flock.Masked.PlayZk
 /-! **The masked headlines with the new masked verifier deciding** (`masked_play`): the masked profile's operations with
 the new entry point as their verifier (`maskedOps`) play every interaction as the deployed ones at a covered profile, so
 completeness, soundness, knowledge soundness and special honest-verifier zero knowledge of the masked session hold of its
-runs. Each statement is its original's with that verifier, and narrower by one hypothesis: the statement is not
-wide-leaf. -/
+runs. Each statement is its original's with that verifier, and takes two hypotheses more: the profile is not wide-leaf
+(`hn`), and `pieces`, the four comparisons of the deployed front and opening with the typed ones (`MaskedPieces`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open FlockArgument FlockArgument.Masked Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine
@@ -31,7 +31,10 @@ variable (pieces : ∀ st h wf, Deployed.MaskedPieces st h wf) {n : ℕ} {p : Ve
   {bound : ℕ} {s : Setting}
 include pieces
 
-/-- **Completeness of masked Flock with the new verifier deciding** (`complete_of_masked_fitted_play`). -/
+/-- **Completeness of masked Flock with the new verifier deciding** (`complete_of_masked_fitted_play`).
+On the setting: `h` (it is built, its proof frames of the circuit's length) and `hV` (the verifier's checks past setup
+pass). On the profile: `hT`, `hc`, `hn` (`MaskedCovered`). Comparisons with the deployed code: `pieces`. Nothing
+cryptographic. -/
 theorem masked_complete_of_fitted_play (h : Verity.Flock.Masked.fitted p sample = .ok s)
     (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hn : s.profile.files.tags.wideLeaf = false)
     (hV : ServedZk s) :
@@ -43,7 +46,10 @@ theorem masked_complete_of_fitted_play (h : Verity.Flock.Masked.fitted p sample 
   rw [masked_play pieces s ⟨hT, hc, hn⟩]
   exact complete_of_masked_fitted_play h hT hc hV
 
-/-- **Soundness of masked Flock with the new verifier deciding** (`sound_of_masked_setting_play`). -/
+/-- **Soundness of masked Flock with the new verifier deciding** (`sound_of_masked_setting_play`).
+On the setting: `h` (it is built) and `hgood` (the sample is a printable JSON value, its numbers integers). On the
+profile: `hT`, `hc`, `hn` (`MaskedCovered`). Comparisons with the deployed code: `pieces`. No cryptographic hypothesis:
+the hash's collisions are a term of the bound, the probability that finders built from the prover find one. -/
 theorem masked_sound_of_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hn : s.profile.files.tags.wideLeaf = false)
     (hgood : Claims.Json.Good s.sample) :
@@ -60,7 +66,8 @@ theorem masked_sound_of_setting_play (h : Verity.Flock.Masked.setting p sample b
   rw [masked_play pieces s ⟨hT, hc, hn⟩]
   exact sound_of_masked_setting_play h hT hc hgood
 
-/-- **Knowledge soundness of masked Flock with the new verifier deciding** (`knowledge_sound_of_masked_setting_play`). -/
+/-- **Knowledge soundness of masked Flock with the new verifier deciding** (`knowledge_sound_of_masked_setting_play`).
+Its hypotheses, by kind, are soundness's, and the hash's collisions are again a term of the bound. -/
 theorem masked_knowledge_sound_of_setting_play (h : Verity.Flock.Masked.setting p sample bound = .ok s)
     (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hn : s.profile.files.tags.wideLeaf = false)
     (hgood : Claims.Json.Good s.sample) :
@@ -76,7 +83,9 @@ theorem masked_knowledge_sound_of_setting_play (h : Verity.Flock.Masked.setting 
   exact knowledge_sound_of_masked_setting_play h hT hc hgood
 
 /-- **Special honest-verifier zero knowledge of masked Flock with the new verifier deciding**
-    (`shvzk_of_masked_fitted_play`): the view is every turn's result of the run with the new decision. -/
+    (`shvzk_of_masked_fitted_play`): the view is every turn's result of the run with the new decision.
+On the setting: `h` (it is built, its proof frames of the circuit's length). On the profile: `hT`, `hc`, `hn`
+(`MaskedCovered`). Comparisons with the deployed code: `pieces`. Cryptographic, in the conclusion: `Hm96Hiding`, that an hm96 leaf hides up to δ. -/
 theorem masked_shvzk_of_fitted_play (h : Verity.Flock.Masked.fitted p sample = .ok s)
     (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hn : s.profile.files.tags.wideLeaf = false) :
     ∃ t, Verity.Flock.Masked.setup s.profile s.sample = .ok (s.spec, t) ∧
