@@ -106,6 +106,7 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
 import Proofs.Constructions.FlockTyped.MaskedVerifyTables
 import Proofs.Constructions.FlockTyped.OpeningTablesLaw
+import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 import Proofs.Constructions.FlockTyped.SessionTablesLaw
 import Proofs.Constructions.FlockTyped.FoldedSides
 import Proofs.Constructions.FlockTyped.VerifyTables
@@ -215,8 +216,9 @@ its headline theorems.
   (`maskedVerifyBytes_of_verify`); under `MaskedPieces`, the opening's converse, the equality (`maskedVerifyBytes_iff`)
   and the masked headlines (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`,
   `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
-* `FoldedSides`, `OpeningTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both verifiers computed
-  from tables, the ones to run, are the same functions (`foldedRowSides_eq`, `verifyTables_eq`, `maskedVerifyTables_eq`).
+* `FoldedSides`, `RingSwitchTablesLaw`, `OpeningTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
+  verifiers computed from tables, the ones to run, are the same functions (`foldedRowSides_eq`, `switchedBasis_eq`,
+  `verifyTables_eq`, `maskedVerifyTables_eq`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement

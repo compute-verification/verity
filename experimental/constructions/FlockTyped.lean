@@ -10,6 +10,7 @@ import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
 import constructions.FlockTyped.OpeningTables
+import constructions.FlockTyped.RingSwitchTables
 import constructions.FlockTyped.SessionTables
 import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
