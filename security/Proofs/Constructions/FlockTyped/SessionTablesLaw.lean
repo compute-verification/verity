@@ -31,7 +31,7 @@ theorem equationsTables_eq {A : Type} [Sent F A] (S : Constraints) (row : RowFol
       checkOpening ω packing.pack low node leaf saltBits S cap (checkRingSwitch packing S cs s k).1 r l o :=
     fun cap cs s k r l o => checkOpeningTables_eq ω packing.pack low node leaf saltBits S cap _ _
       (checkRingSwitchTables_sums packing facts S cs s k) r l o
-  simp only [equationsTables, equations, checkRepetitionTables, checkRepetition, checkLincheckTables_eq, opening]
+  simp only [equationsTables, equations, checkRepetitionTables, checkRepetition, front, checkLincheckTables_eq, opening]
   rfl
 
 variable [DecidableEq F]

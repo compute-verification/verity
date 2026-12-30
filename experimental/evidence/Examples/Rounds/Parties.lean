@@ -51,7 +51,8 @@ def separate {I : Inputs} {X Y : Type} (g : Protocol (Local I) X Y)
       return msg
     let choose := fun ps b => do
       for p in ps do (← lookup p).input.send (some (.inl b))
-    route g turn choose x
+    -- A skip sends a marker and consumes no reply.
+    interactFlow g (fun a => a) (fun a => turn a.party) choose x
   finally
     for (_,link,_) in peers do link.input.send none
     for (_,link,task) in peers do

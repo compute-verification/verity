@@ -81,7 +81,7 @@ def openingsOf (m : ℕ) (word : F128 → Word) (p : LigeritoProof) : Openings B
 /-! ## The schedule's facts the run reads -/
 
 open FlockSoundness.Refine (DimSeam LevelSeam) in
-/-- A deployed schedule at m is the typed one, field by field, with the old proofs' seams. -/
+/-- A deployed schedule at m is the typed one, field by field, with `FlockSoundness`'s seams. -/
 def Matches (m : ℕ) (sch : _root_.Flock.Schedule) : Prop :=
   sch.n = m - 7 ∧ sch.k0 = firstLanes m ∧ sch.ext = lastCols m ∧ sch.levels.size = levelsAt m ∧ DimSeam sch ∧
     3 ≤ levelsAt m ∧ ∀ l < levelsAt m, LevelSeam (sch.levels.getD l default) ∧

@@ -4,9 +4,9 @@ import Proofs.Flock.Soundness.Discharge.Exec.Retained
 import Proofs.Flock.Soundness.Discharge.DecodeZL.Sizes
 import Proofs.Flock.Soundness.Refine.LincheckConverse
 
-/-! **What the deployed verifier accepts, the new one accepts** (`verifyBytes_of_verify`): an accepted one-table session
-of a statement that retains its rounds' bytes, under `hm96-sha512/v1`, decodes, passes every test of `verifyBytes`, and
-the typed session's check holds on it (`session_run`). -/
+/-! **What the deployed verifier accepts, the typed one accepts** (`verifyBytes_of_verify`): an accepted one-table
+session of a statement that retains its rounds' bytes, under `hm96-sha512/v1`, decodes, passes every test of
+`verifyBytes`, and the typed session's check holds on it (`session_run`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec Verity
@@ -93,7 +93,7 @@ theorem repetition_tests (retain : st.tags.retainRounds = true)
     rw [em, List.nil_append] at this
     exact decide_eq_true (answers_of_retains this)
 
-/-- **The new verifier accepts what the deployed one accepts**: a one-table session of a statement that retains its
+/-- **The typed verifier accepts what the deployed one accepts**: a one-table session of a statement that retains its
     rounds' bytes, under `hm96-sha512/v1`. -/
 theorem verifyBytes_of_verify (hms : st.merkle = MerkleScheme.hm96Sha512) (retain : st.tags.retainRounds = true)
     (text : String) (proofs : Array ByteArray)
