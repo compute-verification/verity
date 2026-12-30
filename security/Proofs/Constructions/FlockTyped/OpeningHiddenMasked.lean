@@ -101,5 +101,6 @@ theorem masked_checkHidden (S : Constraints) (rep : ℕ) (cap : List Digest) (b 
         ((Wide.lift r.handOver.blinded : Wide (Affine F k)).eval h).c1 from rfl, e, l]
     rfl
   · simp only [checkHidden, checkHiddenOn, HiddenResponse.eval, List.length_map]
+    rfl
 
 end Constructions.FlockTyped

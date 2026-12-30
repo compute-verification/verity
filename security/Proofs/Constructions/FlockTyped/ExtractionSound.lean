@@ -83,7 +83,7 @@ theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : RunTrans
     split at hw
     · simp at hw
     · obtain ⟨L, hL, hp⟩ := entries_pos _ _ e hw
-      exact checkFrom_positions ω packing.pack low _ S _ _ _ _ _ _ _ (schedule_le S.m from15) L hL e.pos hp
+      exact checkFrom_positions ω packing.pack low _ S _ _ _ _ _ _ _ _ _ (schedule_le S.m from15) L hL e.pos hp
   rcases List.mem_append.mp he with h | h
   · exact rep 0 h
   · exact rep 1 h
