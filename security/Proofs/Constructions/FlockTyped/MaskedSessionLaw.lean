@@ -232,6 +232,25 @@ theorem masked_session_answers :
     simp only [maskedStops, maskedResponse, hst, g run₁, g run₂, Bool.or_false]]
   rfl
 
+include facts fixed pf in
+/-- **The masked session is sent exactly where the coins do not stop it**, under `MaskedSessionAnswers`' hypotheses:
+    a satisfying table, an unread slot, the deployed sizes and lengths and the salts. -/
+theorem maskedSession_isSome_iff (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape F (constraints s)) (c : MaskedSessionCoins F (constraints s))
+    (hz : Satisfies (constraints s) (encode s a)) (hu : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m)
+    (h2 : (constraints s).m ≤ 35) (hc₁ : c.first.Fit) (hc₂ : c.second.Fit)
+    (hs : ∀ r < 2, ((maskedWitness D commit constraints encode slot s a tape).repetition saltBits r).Salted saltBits) :
+    (maskedSession (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
+      tauLeaf saltBits point low s a tape c).isSome = true ↔ c.stops packing pinned (slot s) = false := by
+  refine ⟨fun h => ?_, masked_session_answers lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf
+    saltBits point low D commit constraints encode slot s a tape c hz hu h1 h2 hc₁ hc₂ hs⟩
+  unfold maskedSession at h
+  split at h
+  · cases h
+  next free =>
+    simp only [maskedStops, Bool.or_eq_true, not_or, Bool.not_eq_true] at free
+    exact free.1
+
 end session
 
 end Constructions.FlockTyped
