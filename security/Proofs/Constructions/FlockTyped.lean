@@ -55,6 +55,10 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLevel
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
+import Proofs.Constructions.FlockTyped.DeployedSession
+import Proofs.Constructions.FlockTyped.DeployedSessionFrames
+import Proofs.Constructions.FlockTyped.DeployedSessionConverse
+import Proofs.Constructions.FlockTyped.DeployedSessionSound
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -123,4 +127,9 @@ answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`
 `RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
+`DeployedSession.lean`, an accepted deployed session read by the typed session's check (`sessionResponse`,
+`sessionCoins`, `session_run`); `DeployedSessionFrames.lean`, the bytes the phases frame and the typed coins of a record
+that fits a coin array (`phaseBytes`, `phases_answered`); `DeployedSessionConverse.lean`, the typed check runs the
+deployed repetitions over coin arrays (`repetition_runs`, `session_runs`); `DeployedSessionSound.lean`, `rep_refines`
+through the converse (`repetition_verifyRep`, `repetition_refines`).
 -/
