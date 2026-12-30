@@ -21,7 +21,7 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 
 [Bit programs](verity/README.md#bit-programs) specialize the [hierarchical program](verity/Program.lean). Start with [NAND, branches and scans](security/Proofs/Examples/Scan.lean) for small programs. The [program executor](verity/circuits/Program.lean) records the gates that actually run. [Lowering to a fixed circuit](verity/circuits/Dataflow.lean) includes both arms of a conditional.
 
-1. [Security goals](security/Definitions/Goals.lean) and [computation](security/Definitions/Computation.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
+1. [Security goals](security/Definitions/Goals.lean) and [computation](verity/circuits/Description.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
 2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
 3. [Protocol composition](verity/protocols/Verity.lean) and [the relations each protocol contributes](security/Definitions/README.md). Composition rewrites references to earlier messages. Each round keeps its own private input request.
 

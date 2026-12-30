@@ -1,6 +1,6 @@
 module
 
-public import security.Definitions.Computation
+public import verity.circuits.ProgramCode
 public import verity.circuits.ProgramCode
 
 @[expose] public section

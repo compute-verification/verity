@@ -24,13 +24,13 @@ theorem recorded {a : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit} {p v : Part
     (known : (observe eval a p v P t).actual = some C) :
     let log := (t.run p a).2
     ∃ h, Program.Realizes eval P t.z t.coins (Program.turns p log) log.length h ∧
-      C = h.2.assigned ∧ List.ofFn (C.trace eval) = h.2.trace := by
+      C = h.2.assigned ∧ C.Valid eval := by
   obtain ⟨h,played,rfl⟩ := Option.map_eq_some_iff.mp known
   have ok : Program.Realizes eval P t.z t.coins (Program.turns p (t.run p a).2)
       (t.run p a).2.length h := played
   refine ⟨h,ok,rfl,?_⟩
   obtain ⟨q,ran,rfl⟩ := ok.path.1
-  exact congrArg List.ofFn (q.history.evaluates eval ((Program.start_safe P t.z.initial).run ran).1.valid)
+  exact ((Program.start_safe P t.z.initial).run ran).1.valid
 
 /-- The source of a published reply is fixed by earlier frame lengths
     in the actual run, including any aborts. -/
@@ -39,7 +39,7 @@ theorem published {a : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit} {p v : Par
     (known : (observe eval a p v P t).actual = some c)
     {r i width : Nat} {x : Bits width} {xs : List Rounds.Message}
     (msg : (t.run p a).2[r]? = some (.turn i p (some xs) (some (List.ofFn x)))) :
-    Materialized (c.trace eval) x (Program.replySource c.circuit
+    Materialized c.trace x (Program.replySource c.circuit
       (((Program.turns p (t.run p a).2).take r).flatMap Program.Turn.outgoing).length) := by
   obtain ⟨h,ok,rfl,_⟩ := recorded eval P t known
   apply ok.materialized (List.getElem?_eq_some_iff.mp msg).choose

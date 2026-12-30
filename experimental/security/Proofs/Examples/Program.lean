@@ -69,9 +69,7 @@ theorem timing (b : Bool) :
   let some C := (Properties.observe eval (guessing true b) "P" "V" echo t).actual
     | return false
   let some g := Program.replySource C.circuit 0 (0 : Fin 1) | return false
-  if hg : C.circuit.computed g = false then
-    return g.val == 6 && C.input ⟨g,hg⟩ == b && C.trace eval g == b
-  return false
+  return g.val == 6 && !C.circuit.computed g && C.trace g == b
 
 -- A fixed external bit and an independent prover coin determine the guess.
 -- Inserting a private attester action must not advance either party's tape.
@@ -212,7 +210,7 @@ def path (b : Bool) := start eval chooseOp (given b)
 def result (b : Bool) :=
   (run (path b) [.transmit]).map (fun q => q.history.sent)
 
-def operands (b : Bool) := ((unroll (path b)).circuit.sources ⟨2,by cases b <;> decide⟩).map (path b).history.value
+def operands (b : Bool) := ((path b).history.circuit.sources ⟨2,by cases b <;> decide⟩).map (path b).history.value
 
 theorem same_resources (b : Bool) :
     (path b).history.operations = 1 ∧ operands b = [true,true] ∧

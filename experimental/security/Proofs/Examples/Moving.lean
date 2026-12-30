@@ -3,7 +3,7 @@ module
 public import security.Proofs.Accounting.Compute.Conditional
 public import security.Proofs.Complexity.Trace
 public import security.Proofs.Examples.Boolean
-public import security.Proofs.Unroll
+public import security.Proofs.Program
 
 /-! This example isolates an input-dependent choice of source.
     The private input x is fixed before two fresh bits s and t.

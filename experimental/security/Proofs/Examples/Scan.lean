@@ -1,7 +1,8 @@
 module
 
-public import security.Proofs.Control
-meta import security.Proofs.Control
+public import security.Proofs.Unroll
+meta import security.Proofs.Unroll
+meta import verity.circuits.Codec
 
 /-! Compare the binary interpreter's outputs and work with the circuit
     and branch decisions recorded by the same graph executor. -/
@@ -69,9 +70,9 @@ private def selectConstant : Description :=
     .input (.cond 2 0 1 [0,1] (.output 3 exitCode))⟩
 
 private def selected (F : Description) (x : Word) := do
-  let C ← F.unroll x
-  return (C.inputBits, C.choices.map Fin.val, C.decisions BitOp.eval,
-    C.circuit.computedGates.length, List.ofFn (Fin.val ∘ C.circuit.output), C.work)
+  let C ← F.execute x
+  return (C.inputBits, C.circuit.tests.map Fin.val, C.decisions,
+    C.circuit.computedGates.length, List.ofFn (Fin.val ∘ C.circuit.output), C.circuit.unitWork)
 
 #guard selected selectConstant [false] == some ([false,true,false],[2],[false],0,[0],2)
 #guard selected selectConstant [true] == some ([false,true,true],[2],[true],0,[1],2)
@@ -85,7 +86,7 @@ private def nested : Description :=
 #guard selected nested [true] == some ([false,true,true],[3],[false],1,[0],3)
 #guard [false,true].all fun b =>
   selected nested [false,b] == some ([false,true,false,b],[3,4],[true,b],1,[b.toNat],4)
-#guard (nested.unroll [false]).isNone && (nested.unroll [true,false]).isNone
+#guard (nested.execute [false]).isNone && (nested.execute [true,false]).isNone
 
 -- Share the inverted selector across all three-NAND muxes.
 def muxMany (n : Nat) : Description :=
@@ -99,6 +100,61 @@ def muxMany (n : Nat) : Description :=
 private def words : Nat → List Word
   | 0 => [[]]
   | n+1 => (words n).flatMap fun x => [true :: x,false :: x]
+
+-- Changing just the source of a test changes the possible wirings.
+private def selectBits (shared : Bool) (n : Nat) : Description :=
+  let test := if shared then 0 else 3
+  let step := Body.input (.cond test 0 1 [1,2] (.output 4 (.result [0,1,2])))
+  ⟨[(2, .result [0]), (2, .result [1]), (3, step)],
+   .input (.scan n 0 [2,0,1] 0 (.result []))⟩
+
+private def circuits (shared : Bool) :=
+  let runs := (words 9).filterMap (selectBits shared 8).execute
+  let signatures := runs.map fun c =>
+    (c.circuit.tests.map Fin.val, List.ofFn (Fin.val ∘ c.circuit.output))
+  let ok := runs.all fun c => c.circuit.size == 11 &&
+    c.circuit.computedGates.isEmpty && c.circuit.tests.length == 8 &&
+    c.circuit.outputCount == 8 && c.circuit.unitWork == 16
+  (runs.length, ok, signatures.eraseDups.length)
+
+#guard circuits true == (512, true, 2)
+#guard circuits false == (512, true, 256)
+#guard (nested.unroll []).isNone && (nested.unroll [true]).isNone &&
+  (nested.unroll [false,true]).isNone && (nested.unroll [true,false]).isSome
+#guard ((looped 0).unroll []).isSome && ((looped 0).unroll [false]).isNone
+#guard (Description.unroll ⟨[],.output 2 exitCode⟩ []).isNone
+
+-- Both branches return zero on [true,false]. Only one computes the second NAND.
+private def sameOutput : Description :=
+  ⟨[(2,.result [1]), (2,.nand 0 0 (.result [2]))],
+   .input (.input (.nand 2 3 (.cond 4 0 1 [2,3] (.output 5 exitCode))))⟩
+
+#guard selected sameOutput [true,false] == some ([false,true,true,false],[4],[true],2,[5],4)
+#guard Id.run do
+  let some d := sameOutput.unroll [false] | return false
+  let τ := d.evaluate BitOp.eval fun i => i.val == 1 || i.val == 2
+  return d.unitWork == 3 && List.ofFn (τ ∘ d.output) == [false] && d.decisions τ == [true]
+
+-- One tested wire cannot consistently take two different values.
+#guard Id.run do
+  let some d := (selectBits true 2).unroll [true,false] | return false
+  return d.tests.map Fin.val == [2,2] && d.decisions (fun _ => true) != [true,false]
+
+-- Circuits without tests retain their encoding. Repeated tests round trip.
+#guard Id.run do
+  let op : ∀ k, Nat → Option (BitOp k)
+    | 2, 0 => some .nand
+    | _, _ => none
+  let tag : ∀ {k}, BitOp k → Nat := fun _ => 0
+  let decode := CircuitDescription.decode op tag
+  let some d := sameOutput.unroll [true] | return false
+  let repeated := { d with tests := d.tests ++ d.tests }
+  let .ok t := decode (repeated.encode tag) | return false
+  let .ok plain := decode "[1,[null],[0],null]" | return false
+  return t.tests.map Fin.val == [4,4] && t.unitWork == 5 &&
+    plain.tests.isEmpty && plain.encode tag == "[1,[null],[0],null]" &&
+    (decode "[2,[null],[0],null,[1]]").toOption.isNone &&
+    (decode "[2,[null],[0],null,[]]").toOption.isNone
 
 private def checkStreams (n : Nat) (w : Bool) (xs : Word) : Bool :=
   let y := xs.map fun x => !(w && x)

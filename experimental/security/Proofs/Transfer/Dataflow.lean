@@ -35,18 +35,18 @@ private noncomputable def feed (d : Net) (zero : I) (ports : List I) (g : d.Gate
 /-- The same input wiring works on every run of the same shape, even
 when the program reads inputs between gates. -/
 private theorem replay (d : Net) (x : I → Bool) (zero : I) (ports : List I)
-    (values : d.InputGate → Bool) (choices : List d.Gate)
-    (same : (Computation.mk d values choices).inputBits = ports.map x) :
-    d.evaluate BitOp.eval (x ∘ feed d zero ports) =
-      (Computation.mk d values choices).trace BitOp.eval := by
+    (τ : d.Trace) (valid : (Computation.mk d τ).Valid BitOp.eval)
+    (same : (Computation.mk d τ).inputBits = ports.map x) :
+    d.evaluate BitOp.eval (x ∘ feed d zero ports) = τ := by
+  let values (g : d.InputGate) := τ g.val
   have e : (inputs d).map values = ports.map x := by
     rw [← same]
     unfold inputs Computation.inputBits
     rw [List.map_filterMap]
     apply congrArg (fun f => (List.finRange d.size).filterMap f)
     funext i
-    split <;> rfl
-  apply d.evaluate_congr
+    by_cases h : d.computed i = false <;> simp [h,values]
+  apply d.evaluate_eq _ _ _ valid
   intro i hi
   let j : d.InputGate := ⟨i,hi⟩
   have pos : (inputs d)[offset d j]? = some j :=
@@ -63,13 +63,14 @@ None permits programs with a different output shape off the good event. -/
 abbrev Read (O : Type) := (d : Net) → O → Option d.Gate
 
 abbrev observed (p : Read O) (c : Run) (v : O → Bool) :=
-  Materialized (c.trace BitOp.eval) v (p c.circuit)
+  Materialized c.trace v (p c.circuit)
 
 /-- Once the shape and input layout agree, a readout selects the same
     sources throughout the family. Apply this to both T and the private answer. -/
 private theorem on_shape {E : W → Prop} {d : Net} {C : W → Run} {X : W → I → Bool}
     {p : Read O} {v : W → O → Bool} {ports : List I}
     (zero : I) (live : ∃ w, E w)
+    (valid : ∀ w, E w → (C w).Valid BitOp.eval)
     (shape : ∀ w, E w → (C w).circuit = d)
     (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
     (seen : ∀ w, E w → observed p (C w) (v w)) :
@@ -80,10 +81,11 @@ private theorem on_shape {E : W → Prop} {d : Net} {C : W → Run} {X : W → I
   have yes := seen w hw
   have inputs := layout w hw
   subst d
-  generalize C w = c at inputs yes ⊢
-  obtain ⟨d,values,choices⟩ := c
+  have ok := valid w hw
+  generalize C w = c at inputs yes ok ⊢
+  obtain ⟨d,τ⟩ := c
   unfold trace
-  rw [replay d (X w) zero ports values choices inputs]
+  rw [replay d (X w) zero ports τ ok inputs]
   exact yes
 
 variable {ws : List W} {hs : List H} {xs : List A} {X : W → I → Bool} {T : W → J → Bool}
@@ -94,6 +96,7 @@ variable {ws : List W} {hs : List H} {xs : List A} {X : W → I → Bool} {T : W
     compute both the report and the actual output on all draws selecting it. -/
 theorem joint_on_wiring {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     (zero : I) (ports : List I) (pin : Read J) (answer : Read Y)
+    (valid : ∀ w, E w → (C w).Valid BitOp.eval)
     (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
     (checked : ∀ w, E w → observed pin (C w) (T w))
     (output : ∀ w, E w → observed answer (C w) (y w))
@@ -104,8 +107,8 @@ theorem joint_on_wiring {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
   have shape : ∀ w, part w → (C w).circuit = d := fun _ h => h.2
   have inputs : ∀ w, part w → (C w).inputBits = ports.map (X w) :=
     fun w h => layout w h.1
-  have declared := on_shape zero live shape inputs (p := pin) (v := T) (fun w h => checked w h.1)
-  have actual := on_shape zero live shape inputs (p := answer) (v := y) (fun w h => output w h.1)
+  have declared := on_shape zero live (fun w h => valid w h.1) shape inputs (p := pin) (v := T) (fun w h => checked w h.1)
+  have actual := on_shape zero live (fun w h => valid w h.1) shape inputs (p := answer) (v := y) (fun w h => output w h.1)
   obtain ⟨v,hv,eq⟩ := live
   have size := cap v hv
   rw [eq] at size
@@ -115,6 +118,7 @@ theorem joint_on_wiring {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
 the number of branch strings can be supplied when paths reconverge. -/
 theorem across {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     (zero : I) (ports : List I) (pin : Read J) (answer : Read Y)
+    (valid : ∀ w, E w → (C w).Valid BitOp.eval)
     (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
     (checked : ∀ w, E w → observed pin (C w) (T w))
     (output : ∀ w, E w → observed answer (C w) (y w))
@@ -125,7 +129,7 @@ theorem across {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     (ban : Task.Hard xs (Comm data · b) Q δ den) :
     den * hits ws (fun w => E w ∧ Q (task w) (y w)) ≤ N * max α δ * ws.length := by
   exact on_wirings (task := task) (g := y) cover
-    (joint_on_wiring zero ports pin answer layout checked output cap) transfer ban
+    (joint_on_wiring zero ports pin answer valid layout checked output cap) transfer ban
 
 /-- Closed Core programs. For each visible tape choose one program and
 one layout of the input word including the two initial constants. The
@@ -136,8 +140,8 @@ theorem by_unrolling {accept : W → H → Prop} {view : W → H → Z} {E : Z �
     (P : Z → Description) (input : Z → W → Word)
     (zero : I) (ports : Z → List I) (pin : Z → Read J) (answer : Z → Read Y)
     (layout : ∀ z w, (ports z).map (X w) = false :: true :: input z w)
-    (ran : ∀ z w, E z w → (P z).unroll (input z w) = some (C z w))
-    (tests : ∀ z w, E z w → (C z w).choices.length ≤ s)
+    (ran : ∀ z w, E z w → (P z).execute (input z w) = some (C z w))
+    (tests : ∀ z w, E z w → (C z w).circuit.tests.length ≤ s)
     (checked : ∀ z w, E z w → observed (pin z) (C z w) (T w))
     (output : ∀ z w, E z w → observed (answer z) (C z w) (y z w))
     (independent : IndependentView hs view)
@@ -153,15 +157,16 @@ theorem by_unrolling {accept : W → H → Prop} {view : W → H → Z} {E : Z �
   have shapes := Verity.Accounting.wiring_bound (P z) (C z)
     (fun w h => ⟨_,ran z w h⟩) (tests z)
   exact across zero (ports z) (pin z) (answer z)
+    (fun w ok => Description.valid (ran z w ok))
     (fun w ok => (Description.inputs (ran z w ok)).trans (layout z w).symm)
-    (checked z) (output z) (shapes.map Prod.fst (fun _ _ => rfl))
+    (checked z) (output z) shapes
     (cap z) transfer ban
 
 /-- Core charges each reached test and each emitted bit as work.
 A budget on total work is a conservative bound on NANDs. -/
-theorem gate_budget (c : Run) {G : Nat} (bound : c.work ≤ G) :
+theorem gate_budget (c : Run) {G : Nat} (bound : c.circuit.unitWork ≤ G) :
     c.circuit.computedGates.length ≤ G := by
-  unfold Computation.work at bound
+  unfold CircuitDescription.unitWork at bound
   omega
 
 end Verity.Transfer.Dataflow

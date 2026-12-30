@@ -59,7 +59,7 @@ theorem region_floor {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bo
     (region : Region eval S n width runs bound) (data : Fin n → Nat) {w : ReadRun n} (mem : w ∈ runs) :
     (bound width 0).2 ≤ (bound width 0).1 * runs.length := by
   let dig (r : ReadRun n) := bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))
-  let q : CircuitDescription Op := ⟨width,fun _ => .input,width,id,.empty⟩
+  let q : CircuitDescription Op := ⟨width,fun _ => .input,width,id,.empty,[]⟩
   have empty : q.computedGates = [] :=
     List.eq_nil_iff_forall_not_mem.mpr fun g h => Bool.false_ne_true (List.mem_filter.mp h).2
   have := region width 0 data (fun _ => dig w) (· = w) ⟨q,by simp [empty],Sum.inl,id,fun u eq => by

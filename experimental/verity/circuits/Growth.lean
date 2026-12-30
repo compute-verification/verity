@@ -13,9 +13,12 @@ variable {Op : Nat → Type} (d e : CircuitDescription Op)
 
 theorem grows.trans {a b c : CircuitDescription Op} (ab : a.grows b) (bc : b.grows c) :
     a.grows c := by
-  obtain ⟨i,gi,j,oj⟩ := ab
-  obtain ⟨k,gk,l,ol⟩ := bc
-  refine ⟨Nat.le_trans i k,fun x => (gi x).trans (gk _),Nat.le_trans j l,fun x => ?_⟩
+  obtain ⟨i,gi,ti,j,oj⟩ := ab
+  obtain ⟨k,gk,tk,l,ol⟩ := bc
+  refine ⟨Nat.le_trans i k,fun x => (gi x).trans (gk _),?_,Nat.le_trans j l,fun x => ?_⟩
+  · have mapped := (ti.map (Fin.castLE k)).trans tk
+    rw [List.map_map] at mapped
+    exact mapped
   exact (congrArg (Fin.castLE k) (oj x)).trans (ol _)
 
 def earlier (m : Nat) (i : d.Gate) : Fin (d.size + (e.size - m)) :=
@@ -81,6 +84,7 @@ def append (h : m ≤ e.size) (_valid : ∀ j : Fin m, e.gate (j.castLE h) = .in
   output j :=
     if old : j.val < d.outputCount then d.earlier e m (d.output ⟨j.val,old⟩)
     else d.later e pins (e.output ⟨j.val - d.outputCount,by omega⟩)
+  tests := d.tests.map (d.earlier e m) ++ e.tests.map (d.later e pins)
   parts := .group fun side : Fin 2 =>
     if side == 0 then rewire (d.earlier e m) (fun _ => true) d.parts
     else rewire (d.later e pins) (fun j => m ≤ j.val) e.parts
@@ -93,7 +97,7 @@ private theorem gate_earlier (i : d.Gate) :
 
 theorem grows_append : d.grows (d.append e pins h valid) := by
   refine ⟨Nat.le_add_right _ _, fun i => (d.gate_earlier e pins h valid i).symm,
-    Nat.le_add_right _ _, ?_⟩
+    List.prefix_append _ _, Nat.le_add_right _ _, ?_⟩
   intro j
   simp [append,earlier,j.isLt]
 

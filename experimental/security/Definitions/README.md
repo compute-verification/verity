@@ -17,7 +17,7 @@ In Lean, `one i r C d` means that child $i$ returned one in run $r$ with computa
 
 ## What ran?
 
-[Computation](Computation.lean) records the unrolled circuit, the bit at each input gate and the ordered references tested by conditionals. Inputs include bits delivered during the interaction. Output references identify the bits sent, in order. Two input gates carrying the same bit remain distinct. Claims about where a bit came from require the corresponding program history or protocol evidence. Given the gate semantics, [trace_eq](../Proofs/Program.lean) characterizes $\tau_C$ as the unique assignment that agrees on the inputs and satisfies every gate equation.
+A [computation](../../verity/circuits/Description.lean) pairs a circuit $C$ with a trace $\tau$ assigning one bit to each gate. The circuit lists the wires tested and the wires emitted, in order and with repetitions. A valid trace satisfies each gate equation. [Evaluation](../../verity/circuits/Evaluation.lean) then determines the trace from its inputs. The program history records where delivered inputs came from.
 
 [Period](../Properties/Period.lean) obtains $C$ by replaying $P$ on its inputs, coins and local deliveries. A positive verdict without a matching replay consumes soundness error. [The full claim](../Proofs/Period.lean) also requires that the experiment reproduce every realizable outcome.
 
@@ -27,15 +27,23 @@ For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses
 
 ### How evaluating $F(x)$ induces $C$
 
-$U$ specifies the instructions and their costs. $F$ is the [application program](../../verity/circuits/ProgramCode.lean), including any embedded weights. Its binary description has length $|F|$. Write $F(x)$ for the emitted bits. [`F.unroll x`](Computation.lean) returns the computation $C$ from that same evaluation, or fails if evaluation fails.
+$U$ specifies the instructions and their costs. $F$ is the [application program](../../verity/circuits/ProgramCode.lean), including any embedded weights. Its binary description has length $|F|$. Write $F(x)$ for the emitted bits. [`F.execute x`](../../verity/circuits/ProgramCode.lean) returns the circuit and trace on success.
 
 1. Start with wires 0 and 1 carrying zero and one. Each read adds one input gate for the next bit of $x$. [These are all the inputs, in order](../Proofs/Unroll.lean).
 2. Each executed NAND adds a gate with two earlier sources. A reference reuses a wire. A scan repeats its body with the updated carry.
 3. A conditional records the wire it tests and executes the chosen arm. An output records a wire to emit. Neither creates a gate.
 
-[Evaluating $C$](../Proofs/Unroll.lean) recovers the trace and the emitted bits. Work counts executed NANDs, tests and emitted bits once each. Read the tested wires from the trace in execution order to recover the branch decisions.
+[`F.unroll a`](../../verity/circuits/ProgramCode.lean) builds the circuit using one bit of advice per reached conditional. A fixed scan consumes only the bits required by its iterations. Missing or leftover bits cause failure. Conflicting outcomes for repeated tests of one wire can produce a circuit, but no trace can justify those outcomes.
 
-**What determines the wiring?** For two successful runs of the same $F$, [equal decisions imply identical gates, sources, tested wires, output wires and work](../Proofs/Control.lean). The values can differ. No complete sequence of decisions is a proper prefix of another. Padding the decisions to $t$ bits therefore preserves their distinctness. [At most $t$ tests allow at most $2^t$ wirings](../Proofs/Accounting/Capacity.lean), regardless of how many wires each choice selects.
+[The correspondence theorem](../Proofs/Unroll.lean) characterizes the result of `F.execute x`. A pair $(C,\tau)$ is that result exactly when
+
+1. $\tau$ satisfies every gate equation in $C$.
+2. Its input bits in circuit order are zero, one and the bits of $x$.
+3. Reading the tested wires from $\tau$ gives advice $a$ for which `F.unroll a` returns $C$.
+
+[Work](../Proofs/Program.lean) counts every reached NAND, test and emitted bit once.
+
+**What determines the wiring?** For two successful runs of the same $F$, [equal decisions imply identical gates, sources, tested wires, output wires and work](../Proofs/Unroll.lean). The values can differ. No complete sequence of decisions is a proper prefix of another. Padding the decisions to $t$ bits therefore preserves their distinctness. [At most $t$ tests allow at most $2^t$ wirings](../Proofs/Accounting/Capacity.lean), regardless of how many wires each choice selects.
 
 For example, [`if b then 1 else 0`](../Proofs/Examples/Scan.lean) tests wire 2 and emits wire 1 or 0. It executes zero NANDs. Each branch emits a constant. Across runs the program outputs $b$. A block’s incoming data wires describe its inputs for the realized wiring. To compare different wirings we also need to account for the choices that distinguish them.
 

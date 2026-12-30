@@ -211,4 +211,25 @@ theorem bits (E : W → Prop) (v : W → Bits m) : possibilities E v (2^m) := by
   intro i
   exact ⟨[false,true],by decide,fun w _ => by cases h : v w i <;> simp [h]⟩
 
+/-- Any target can be recovered from b bits exactly when at most 2^b
+    distinct targets occur. The same decoder must work across all runs.
+    The witness bits may vary. Unused codes may fail. -/
+theorem recovery_iff {W A : Type} (E : W → Prop) (target : W → A) (b : Nat) :
+    (∃ decode : BitVec b → Option A, ∀ w, E w → ∃ a, decode a = some (target w)) ↔
+      possibilities E target (2 ^ b) := by
+  constructor
+  · rintro ⟨decode, covers⟩
+    let codes := List.finRange (2 ^ b)
+    refine ⟨codes.filterMap (fun i => decode (BitVec.ofFin i)), ?_, ?_⟩
+    · exact Nat.le_trans (List.length_filterMap_le _ _) (by simp [codes])
+    · intro w hw
+      obtain ⟨a, ha⟩ := covers w hw
+      exact List.mem_filterMap.mpr ⟨a.toFin, by simp [codes], by simpa using ha⟩
+  · rintro ⟨xs, bound, covers⟩
+    refine ⟨fun a => xs[a.toNat]?, ?_⟩
+    intro w hw
+    obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp (covers w hw)
+    refine ⟨BitVec.ofFin ⟨i, Nat.lt_of_lt_of_le hi bound⟩, ?_⟩
+    simpa [List.getElem?_eq_getElem hi] using eq
+
 end Verity.Accounting

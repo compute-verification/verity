@@ -24,7 +24,7 @@ In that same run, unroll the operations performed by $P$ through the decision an
 | $P,V$ | The developer’s entire program and the verifier |
 | $z$ | Initial values and a fixed sequence of external inputs, delivered in order |
 | $b$ | The verdict $\langle P(z),V(r)\rangle$. One means acceptance, zero means rejection. A run can end without a verdict. |
-| $C$ | The [actual computation](Definitions/Computation.lean) through the decision, including its input values, control choices and unused results |
+| $C$ | The [circuit and trace](../verity/circuits/Description.lean) through the decision, including the tested wires and unused results |
 | $\tau_C$ | The unique evaluation of $C$, abbreviated $\tau$ when $C$ is clear |
 | $\hat C,\hat\tau$ | The declared circuit (`D` in Lean) and the partial assignment of gate values fixed at this stage |
 | $\theta$ | Values designated at registration |

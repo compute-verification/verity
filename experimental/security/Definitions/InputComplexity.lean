@@ -68,7 +68,7 @@ def Result.empty : Result := ⟨[], ⟨0,0,0,0⟩, 0⟩
 
 def Result.prepend (rest : Result) (x out : Word) (h : Snapshot BitOp) : Result :=
   ⟨out ++ rest.output, rest.cost.prepend h.2.work x.length,
-   h.2.operations + h.2.choices.length + rest.compute⟩
+   h.2.operations + h.2.tests.length + rest.compute⟩
 
 /-- A copy sees only its accumulated input. Its emitted bits specify
     its answer contribution and every outgoing address and payload.

@@ -25,7 +25,7 @@ namespace Constructions.Spot.Marked
 open Verity Verity.Security Common
 
 /-- Eight gates, each computing the constant true, all of them outputs. -/
-def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .apply (arity := 0) () Fin.elim0, 8, id, .empty⟩
+def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .apply (arity := 0) () Fin.elim0, 8, id, .empty,[]⟩
 
 def eval : ∀ {n}, Unit → Bits n → Bool := fun _ _ => true
 

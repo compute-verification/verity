@@ -30,6 +30,8 @@ structure CircuitDescription (Op : Nat → Type) where
   outputCount : Nat
   output : Fin outputCount → Fin size
   parts : Subcircuits (Fin size) := .empty
+  /-- One wire per reached branch, in order and with repetitions. -/
+  tests : List (Fin size) := []
 
 variable {Op : Nat → Type}
 namespace CircuitDescription
@@ -39,11 +41,18 @@ abbrev Gate := Fin d.size
 abbrev Trace := d.Gate → Bool
 abbrev PartialTrace := d.Gate → Option Bool
 
+def decisions (τ : d.Trace) := d.tests.map τ
+
 def computed (g : d.Gate) : Bool :=
   match d.gate g with | .input => false | .apply .. => true
 
 /-- Gates that perform operations, in circuit order. Input gates are free. -/
 def computedGates : List d.Gate := (List.finRange d.size).filter d.computed
+
+abbrev InputGate := {g : d.Gate // d.computed g = false}
+
+/-- Unit cost of each operation, reached conditional and emitted bit. -/
+def unitWork : Nat := d.computedGates.length + d.tests.length + d.outputCount
 
 def sources (g : d.Gate) : List d.Gate :=
   match d.gate g with
@@ -76,6 +85,7 @@ def correctAt {V : Type} (eval : ∀ {n}, Op n → (Fin n → V) → V)
     agreement on the old sources it reads. Query paths can change. -/
 def grows (next : CircuitDescription Op) : Prop :=
   ∃ h : d.size ≤ next.size, (∀ i : d.Gate, d.gate i = next.gate (i.castLE h)) ∧
+    d.tests.map (Fin.castLE h) <+: next.tests ∧
     ∃ e : d.outputCount ≤ next.outputCount, ∀ j, (d.output j).castLE h = next.output (j.castLE e)
 
 section
@@ -92,4 +102,23 @@ decreasing_by exact (src i).isLt
 
 end
 end CircuitDescription
+
+/-- Validity relates a circuit and its trace to the chosen gate semantics. -/
+structure Computation (Op : Nat → Type) where
+  circuit : CircuitDescription Op
+  trace : circuit.Trace
+
+namespace Computation
+variable {Op : Nat → Type} (C : Computation Op)
+
+def inputBits : List Bool :=
+  (List.finRange C.circuit.size).filterMap fun i =>
+    if C.circuit.computed i then none else some (C.trace i)
+
+def decisions := C.circuit.decisions C.trace
+
+def Valid (eval : ∀ {k}, Op k → (Fin k → Bool) → Bool) : Prop :=
+  ∀ i, C.circuit.correctAt eval C.trace i
+
+end Computation
 end Verity

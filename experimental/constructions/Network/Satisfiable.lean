@@ -55,7 +55,7 @@ def declaration (r : List (ExecutionPhase scheme)) : Declaration scheme :=
 def answers : Answers scheme := ⟨[⟨2, true, 9⟩], []⟩
 
 /-- The two input bits, each delivered at its tick over the one link into the device `true`. -/
-def circuit : CircuitDescription fun _ => Unit := ⟨2, fun _ => .input, 0, Fin.elim0, .empty⟩
+def circuit : CircuitDescription fun _ => Unit := ⟨2, fun _ => .input, 0, Fin.elim0, .empty,[]⟩
 def placement : Placement circuit Bool := ⟨fun _ => false, fun _ => 0, fun m => nomatch m⟩
 def run : Pebbling placement where
   held _ := []

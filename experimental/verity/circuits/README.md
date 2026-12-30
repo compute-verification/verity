@@ -2,9 +2,9 @@
 
 A [circuit description](Description.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate. [Evaluation](Evaluation.lean) proves that the input bits fix the correct trace for a given gate evaluator.
 
-[Program](../README.md#writing-a-program) builds finite graphs from scoped references. There are two ways to obtain a circuit.
+[Programs](../README.md#writing-a-program) describe computation before the inputs are known. For a closed bit program `F`, `F.execute x` returns a circuit and its trace. The circuit records the tested wires and the output wires, preserving order and repetition. The trace assigns their values.
 
-* [Execute a program](Program.lean) with its inputs. The history contains only reached operations. A conditional records a reference to the tested bit and executes one arm. See [how a run determines the wiring](../../security/Definitions/README.md#how-evaluating-fx-induces-c).
+* [Unroll one path](ProgramCode.lean) with `F.unroll a`. Supply a bit for each reached test. Both execution and unrolling use `runWith` and retain the gates computing each condition. [The correspondence theorem](../../security/Proofs/Unroll.lean) specifies exactly when a candidate pair represents execution on a given input.
 * [Compile a fixed circuit](Dataflow.lean) for all inputs of a graph without interactive ports. A conditional emits both arms. One inverted selector serves every output, each of which costs three additional NANDs.
 
 [Program descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They name wires and reusable bodies. The [circuit codec](Codec.lean) below encodes the resulting gates explicitly.
@@ -31,11 +31,11 @@ For consecutive groups of $w$ operations, child $k$ of parent $b$ is exactly ope
 
 ## Moving a declaration between languages
 
-[CircuitCodec](Codec.lean) writes a description directly as compact UTF-8 JSON with no whitespace. Version 1 is the array `[1,gates,outputs,parts]`. Positions start at zero. An input gate is `null`. An operation is `[code,sources]`, with each source strictly earlier than the gate. The construction fixes the numeric codes and valid arities. Renaming Lean declarations leaves the encoding unchanged.
+[CircuitCodec](Codec.lean) writes a description directly as compact UTF-8 JSON with no whitespace. A circuit without branch tests uses `[1,gates,outputs,parts]`. A circuit with tests uses `[2,gates,outputs,parts,tests]`, where `tests` is a nonempty list of wire indices in test order. Positions start at zero. An input gate is `null`. An operation is `[code,sources]`, with each source strictly earlier than the gate. The construction fixes the numeric codes and valid arities. Renaming Lean declarations leaves the encoding unchanged.
 
 The parts tree uses `null` for an empty position, `[operations,outputs]` for a leaf and `[children]` for a group. Each list contains gate IDs. The decoder checks addresses and canonical bytes. The protocol must still check which operations and wires those addresses name.
 
-Version 1 expands every gate and leaf. A compiled graph now includes its operation paths, so its bytes and digest can differ from a previously compiled description with empty parts. Old descriptions keep the paths recorded in their bytes. Regenerate dependent commitments when changing a declaration.
+Both encodings expand every gate and leaf. A compiled graph now includes its operation paths, so its bytes and digest can differ from a previously compiled description with empty parts. Old descriptions keep the paths recorded in their bytes. Regenerate dependent commitments when changing a declaration.
 
 The [simulated vLLM example](../../evidence/vllm/epoch.py) exports four steps of the toy attention computation. The operation codes are 1 for a rotation table read, 2 for a cache copy and 3 for the toy attention sum. The latter takes a query and one or two cache words and adds the query to the first cache word modulo 65536. Each root call retains its node position. Lean [derives the replay requests](../../evidence/vllm/Run.lean) from this declaration before reading values. The example covers the declared slice only. It supplies no evidence about unrelated kernels or the origin of the input table.
 
