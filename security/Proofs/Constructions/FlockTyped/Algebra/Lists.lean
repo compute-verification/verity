@@ -1,7 +1,8 @@
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 
-/-! Folds that add or multiply, as sums and products; and lists zipped with their images and indices. -/
+/-! Folds that add or multiply, as sums and products; lists zipped with their images and indices; and lists' first
+entries. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
@@ -57,5 +58,20 @@ theorem take_zipIdx {α : Type} (d : α) (row : List α) (L : ℕ) (hL : L ≤ r
   intro i h₁ h₂
   simp at h₂
   simp [List.getElem_zipIdx, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < row.length by omega)]
+
+/-- Two vectors agreeing below i list the same first i entries. -/
+theorem take_ofFn_congr {α : Type} {n : Nat} (f g : Fin n → α) (i : Nat) (h : ∀ j : Fin n, j.val < i → f j = g j) :
+    (List.ofFn f).take i = (List.ofFn g).take i := by
+  apply List.ext_getElem (by simp)
+  intro k h₁ h₂
+  simp only [List.length_take, List.length_ofFn] at h₁
+  simp only [List.getElem_take, List.getElem_ofFn]
+  exact h ⟨k, by omega⟩ (show k < i by omega)
+
+/-- A block's first i entries after a prefix: the prefix and the block's first i. -/
+theorem take_block {α : Type} (A F T F' T' : List α) (i : Nat) (hi : i ≤ F.length) (hi' : i ≤ F'.length)
+    (hF : F.take i = F'.take i) : (A ++ (F ++ T)).take (A.length + i) = (A ++ (F' ++ T')).take (A.length + i) := by
+  rw [List.take_length_add_append, List.take_length_add_append, List.take_append_of_le_length hi,
+    List.take_append_of_le_length hi', hF]
 
 end Constructions.FlockTyped

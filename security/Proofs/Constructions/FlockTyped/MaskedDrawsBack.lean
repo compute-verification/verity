@@ -106,6 +106,7 @@ theorem reads_maskedRepetition (S : Constraints) (c : MaskedCoins E S) (fit : c.
     fr, op, inn, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
   rfl
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **The masked coins read back from their draws.** -/
 theorem readMaskedSessionCoins_back (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
     (readMaskedSessionCoins coin numberBits S).all (maskedSessionDraws coin numberBits c).flatten = some c := by
@@ -188,6 +189,7 @@ theorem drawCount_maskedRepetition (S : Constraints) (bits : Nat) (r : MaskedCoi
     length_hiddenOpeningDraws coin numberBits S r.opening fit, innerTurns, innerDraws]
   simp [drawCount, Move.isDraw, List.countP_cons]
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 theorem masked_draws_back (S : Constraints) (bits : Nat) (c : MaskedSessionCoins E S) (fit : c.Fit) :
     drawsIn (maskedSessionTurns S bits) (maskedSessionTurns S bits).length =
       (maskedSessionDraws coin numberBits c).length := by

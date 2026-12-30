@@ -23,7 +23,8 @@ theorem masked_run_law : MaskedRunLaw coin numberBits digest digestBits D commit
   exact accepted_iff _ _ _ _ σ c _ (masked_draws_back coin numberBits (constraints s) numberBits c fit)
     (readMaskedSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
-omit [Inhabited Digest] [DecidableEq Digest] in
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
+  [Inhabited Digest] [DecidableEq Digest] in
 /-- **The masked session's order** (`MaskedSessionOrder`). -/
 theorem masked_session_order : MaskedSessionOrder (E := E) coin numberBits := by
   intro S σ c c' fc fc'

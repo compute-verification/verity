@@ -110,9 +110,13 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
     have := zero; rw [eval_sum] at this; linear_combination this - l.const * two
   have zm : ∀ {β : Type} (f : ℕ → β) (l : List ℕ), l.zip (l.map f) = l.map fun a => (a, f a) := fun f l => by
     simpa using List.zip_map' (f := id) (g := f) (l := l)
+  have fails : innerFails p rows coins = false := by
+    simp only [innerFails, Bool.not_eq_false', decide_eq_true_eq]
+    exact zero
   refine ⟨_, _, by
-    rw [innerProof_eq]
-    rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [not_or, not_not]; exact ⟨zero, β⟩))], ?_, ?_⟩
+    unfold innerProof
+    rw [fails, Bool.false_or, decide_eq_false β]
+    rfl, ?_, ?_⟩
   · unfold checkInner
     dsimp only
     intro e he

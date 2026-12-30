@@ -150,6 +150,11 @@ import Proofs.Constructions.FlockTyped.StatementCompleteness
 import Proofs.Constructions.FlockTyped.HonestCoins
 import Proofs.Constructions.FlockTyped.HonestLaw
 import Proofs.Constructions.FlockTyped.ConversationCompleteness
+import Proofs.Constructions.FlockTyped.StopRun
+import Proofs.Constructions.FlockTyped.MaskedBack
+import Proofs.Constructions.FlockTyped.MaskedCoins
+import Proofs.Constructions.FlockTyped.MaskedCausal
+import Proofs.Constructions.FlockTyped.MaskedStops
 import Proofs.Constructions.FlockTyped.DeployedCodecs
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
@@ -161,6 +166,7 @@ import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
 import Proofs.Constructions.FlockTyped.FrontCover
 import Proofs.Constructions.FlockTyped.FrontCount
+import Proofs.Constructions.FlockTyped.FrontSound
 import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
@@ -173,7 +179,8 @@ import Proofs.Constructions.FlockTyped.ConversationSound
 # The proofs about Flock and masked Flock
 
 What `experimental/constructions/FlockTyped.lean` states is proved here, except `KnowledgeSoundness`, which follows from
-named counts not all proved, and `Simulation`. A line is a group of files, what it proves, and its headline theorems.
+named counts not all proved, and `Simulation`, `MaskedHonestLaw` and `MaskedConversationCompleteness`. A line is a group
+of files, what it proves, and its headline theorems.
 
 ## The kit
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
@@ -217,6 +224,11 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   (`readSession_back`, `honest_law`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,
   `masked_run_law`, `masked_session_order`).
+* `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
+* `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
+* `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
+* `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
+* `MaskedStops`: the draws by each of a masked repetition's stops (`drawsIn_rank`, `rank_coins_fixed`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
@@ -248,6 +260,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `SoundSkeleton`, `SoundBounds`: the headline from named counts, and in shares (`knowledge_sound`,
   `knowledge_sound_bounded`).
 * `FrontCover`, `FrontCount`: the front's cover and its events counted over its coins (`front_cover`, `front_count`).
+* `FrontSound`: the skeleton's `FrontSound` at any prover's run of the conversation, its front messages functions of
+  the coins before them (`front_sound`).
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
@@ -262,8 +276,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).
-* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts
-  (`masked_completeness`).
+* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts, the
+  draws where the mask slot's rank test fails counted apart (`masked_completeness`).
 * `CompletenessAt`: both at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
 * `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
