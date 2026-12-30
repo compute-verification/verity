@@ -85,6 +85,17 @@ import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
+import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
+import Proofs.Constructions.FlockTyped.MaskedVerify
+import Proofs.Constructions.FlockTyped.MaskedVerifySession
+import Proofs.Constructions.FlockTyped.MaskedVerifyRounds
+import Proofs.Constructions.FlockTyped.MaskedVerifyForward
+import Proofs.Constructions.FlockTyped.MaskedVerifyConverse
+import Proofs.Constructions.FlockTyped.MaskedVerifyCounts
+import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
+import Proofs.Constructions.FlockTyped.MaskedVerifyReport
+import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
+import Proofs.Constructions.FlockTyped.MaskedVerifyHeadlines
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
@@ -193,4 +204,14 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
+`DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`).
+`MaskedVerify.lean`, the typed masked check as a verifier of the deployed bytes (`maskedVerifyBytes`);
+`MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
+and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
+(`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, `MaskedVerifyConverse.lean` and
+`MaskedVerifyEqual.lean`, from the front and the opening the two masked verifiers accept the same bytes
+(`maskedVerifyBytes_iff`); `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
+`MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
+`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding (`masked_complete_of_fitted_play`,
+`masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 -/
