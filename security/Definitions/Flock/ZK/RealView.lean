@@ -26,7 +26,7 @@ open Finset
 
 namespace Table
 
-variable {F K W Salt B D Hi VL : Type} [Field F] [Field K] [AddCommGroup B]
+variable {F K W Salt B D Hi VL : Type} [Field F] [CommRing K] [AddCommGroup B]
   (T : Table F K W Salt (B × Salt) D Hi VL)
 
 /-- The leaves nobody opens: level 0's other positions, and each rep's other pads positions. Its size is at most the

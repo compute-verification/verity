@@ -120,7 +120,7 @@ theorem real_leaves_swap_fintype {Y B C D ι : Type} [Fintype Y] [Nonempty Y] [A
 
 namespace Table
 
-variable {F K W Salt B D Hi VL : Type} [Field F] [Field K] [AddCommGroup B]
+variable {F K W Salt B D Hi VL : Type} [Field F] [CommRing K] [AddCommGroup B]
   (T : Table F K W Salt (B × Salt) D Hi VL)
 
 /-- The hidden leaves' seeds in the prover's randomness. -/
