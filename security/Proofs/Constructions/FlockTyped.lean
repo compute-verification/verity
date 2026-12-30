@@ -22,6 +22,8 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
 import Proofs.Constructions.FlockTyped.DeployedOpeningResidual
 import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
 import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
+import Proofs.Constructions.FlockTyped.DeployedOpeningRun
+import Proofs.Constructions.FlockTyped.DeployedOpeningLoop
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
@@ -71,6 +73,10 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `basis_residual`).
 `DeployedOpeningHashes.lean`, the words under the deployed packing and the hashes of `hm96-sha512/v1` (`pack_word`,
 `enforced_packed`, `bytes_root`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
+`DeployedOpeningRun.lean`, the typed response, coins and openings read from a deployed proof and record, the refusals
+the typed check cannot see (`Shape`), and the schedule's facts (`matches_of`); `DeployedOpeningLoop.lean`, the deployed
+lane rounds (`challenges_run`), a level's claim, queries and paths (`level_tracks`, `merkle_level`, `enforced_level`)
+and the level loop beside the typed fold (`loop_run`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
 queries' law (`ask_correct`); `OpeningFold.lean`, `OpeningWeight.lean` and `OpeningPieces.lean`, the honest weight
