@@ -19,6 +19,11 @@ def lincheckForms (S : Constraints) (p : _root_.Flock.LincheckProof) :
     .received p.rounds[j.val]!.2 (Slot.lincheckRound j 1 : Slot S).index)
   row i := .received p.zPartial[i.val]! (Slot.row i : Slot S).index
 
+/-- They are the lincheck part of the verifier's reading of the proof, whatever its other parts. -/
+theorem lincheckForms_read {Digest : Type} (S : Constraints) (p : _root_.Flock.LincheckProof)
+    (z : ZerocheckResponse F128 S) (s : RingSwitchResponse F128 S) (o : HiddenResponse Digest F128 F128) :
+    (Constructions.FlockTyped.read ⟨z, lincheckResponse S p, s, o⟩).lincheck = lincheckForms S p := rfl
+
 /-- One round of the deployed lincheck on forms: the claim's form and the challenges. -/
 def formStep (S : Constraints) (p : _root_.Flock.LincheckProof) (j : ℕ) (s : Lin × Array F128) (c : Array F128) :
     Lin × Array F128 :=
