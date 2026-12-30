@@ -35,6 +35,7 @@ def hiddenRounds (lv : Level) (bl : Blinds E) (rep : Nat) (f : Front E) (coins :
   let blinded := blinded.tabled
   (blinded.split.tabled, ms, ⟨sum (2 * rep), sum (2 * rep + 1), blinded.inner, bl.padding lv rep coins ρ⟩)
 
+omit [Inv E] in
 theorem hiddenRounds_eq (lv : Level) (bl : Blinds E) (rep : Nat) (f : Front E) (coins : List (Wide E))
     (ρ : Wide E × Wide E) : hiddenRounds lv bl rep f coins ρ =
       let r := f.rounds false coins.dropLast
