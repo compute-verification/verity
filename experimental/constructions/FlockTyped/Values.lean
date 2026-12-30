@@ -39,6 +39,10 @@ def Constraints.claims (S : Constraints) : Nat := 2 + 2 * S.regions.length
 /-- The table the prover commits: block o, bit i. -/
 abbrev Table (S : Constraints) := Fin (2^S.blocksLog) → Fin (2^S.kLog) → Bool
 
+/-- The prover's private input at the constraints: the table, and its random bits (the leaves' salts; masked, the
+    pads). -/
+structure Witness (S : Constraints) where (table : Table S) (tape : List Bool)
+
 /-- M·x over GF(2). -/
 def apply {k : Nat} (M : Fin (2^k) → Fin (2^k) → Bool) (x : Fin (2^k) → Bool) (i : Fin (2^k)) : Bool :=
   (List.finRange (2^k)).foldl (fun acc j => acc ^^ (M i j && x j)) false
