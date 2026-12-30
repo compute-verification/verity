@@ -1,7 +1,7 @@
 module
 
 public import security.Properties.Computation
-public import security.Proofs.Unroll
+public import security.Proofs.Program
 public import security.Definitions.Correspondence
 
 @[expose] public section
@@ -98,10 +98,10 @@ theorem Realizes.path (ok : Realizes eval P z coins rs cut h) :
   · contradiction
 
 theorem Realizes.outputs (ok : Realizes eval P z coins rs cut h) :
-    List.ofFn (h.2.assigned.trace eval ∘ h.2.assigned.circuit.output) =
+    List.ofFn (h.2.assigned.trace ∘ h.2.assigned.circuit.output) =
       (rs.take cut).flatMap Turn.outgoing := by
-  obtain ⟨⟨q,ran,rfl⟩,same⟩ := ok.path
-  exact (q.history.execution eval ((start_safe P z.initial).run ran).1.valid).trans same
+  obtain ⟨⟨q,_,rfl⟩,same⟩ := ok.path
+  exact q.history.execution.trans same
 
 /-- A data bit in a framed reply selects an output of the actual circuit.
     The offset counts all earlier transmissions, including aborts. -/
@@ -132,7 +132,7 @@ private theorem split_turn {α : Type} {xs : List α} {j : Nat} {x : α}
 theorem Realizes.materialized (ok : Realizes eval P z coins rs cut h)
     {j width : Nat} {x : Bits width} (lt : j < cut)
     (sent : ((rs)[j]?).map Turn.outgoing = some (frame (some (List.ofFn x)))) :
-    Materialized (h.2.assigned.trace eval) x
+    Materialized (h.2.assigned.trace) x
       (replySource h.2.assigned.circuit ((rs.take j).flatMap Turn.outgoing).length) := by
   obtain ⟨r,atIndex,out⟩ := Option.map_eq_some_iff.mp sent
   have stream := ok.outputs

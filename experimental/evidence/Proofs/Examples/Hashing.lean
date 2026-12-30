@@ -225,17 +225,17 @@ def experiment {n : Nat} (sem : H → ∀ {j}, Op j → Bits j → Bool)
 
 /-- Index the actual unrolled circuit by gate number. Padding cannot
     witness materialization because Present requires every index to exist. -/
-def trace (sem : H → ∀ {j}, Op j → Bits j → Bool)
+def trace
     (out : Challenge × H → Outcome (Option (Computation Op))) (w : Challenge × H) (i : Nat) :=
   match (out w).actual with
   | none => false
-  | some C => if h : i < C.circuit.size then C.trace (sem w.2) ⟨i,h⟩ else false
+  | some C => if h : i < C.circuit.size then C.trace ⟨i,h⟩ else false
 
-def Present (sem : H → ∀ {j}, Op j → Bits j → Bool)
+def Present
     (out : Challenge × H → Outcome (Option (Computation Op)))
     (pos : Bool → Nat) (q : Challenge → Option Pair) (w : Challenge × H) :=
   ∃ C, (out w).actual = some C ∧ ∀ y, q w.1 = some y → ∀ i,
-    ∃ h : pos i < C.circuit.size, C.trace (sem w.2) ⟨pos i,h⟩ = bits y i
+    ∃ h : pos i < C.circuit.size, C.trace ⟨pos i,h⟩ = bits y i
 
 /-- End to end. All error counts refer to the full product experiment.
     Charge every false outer acceptance or missing query evidence. The
@@ -254,8 +254,8 @@ theorem recursed {n : Nat} (sem : H → ∀ {j}, Op j → Bits j → Bool)
     let out := experiment sem P z tape width commit outer encode hash (products a b d) reply
     let pass := fun w => (out w).verdict = some true
     let good := fun w => hasOpening width commit encode hash (products a b d) reply w ∧
-      Present sem out pos query w
-    let actual := trace sem out
+      Present out pos query w
+    let actual := trace out
     Transfers (trials challenges hs) δ pass good →
     N * δ + (8 + (N-1) * 6) * hs.length < N * hits (trials challenges hs) pass →
     ∃ E : Challenge × H → Prop,

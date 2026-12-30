@@ -82,7 +82,7 @@ def program : Description :=
       (.output 4 (.output 5 (.output 6 (.result [])))))))⟩
 
 def run (x : Pair) := (program.run [x.1,x.2]).map fun h =>
-  (h.2.sent,h.2.operations,h.2.choices.length,h.2.work)
+  (h.2.sent,h.2.operations,h.2.tests.length,h.2.work)
 
 theorem all_inputs : ∀ a b : Bool,
     run (a,b) = some ([T (a,b) (), goal (a,b) second, goal (a,b) third],1,1,5) := by decide

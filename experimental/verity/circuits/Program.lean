@@ -105,11 +105,23 @@ def sent : {k : Nat} → History Op k → List Bool
   | _, .emit h i => h.sent ++ [h.value i]
   | _, .input h _ _ | _, .apply h _ _ _ => h.sent
 
+def tests : {k : Nat} → History Op k → List (Fin k)
+  | _, .start _ => []
+  | _, .input h _ _ | _, .apply h _ _ _ => h.tests.map Fin.castSucc
+  | _, .test h i => h.tests ++ [i]
+  | _, .emit h _ => h.tests
+
 def circuit (h : History Op n) : CircuitDescription Op where
   size := n
   gate := h.gate
   outputCount := h.outputs.length
   output := h.outputs.get
+  tests := h.tests
+
+def assigned (h : History Op n) : Computation Op := ⟨h.circuit,h.value⟩
+
+abbrev Valid (eval : ∀ {k}, Op k → Bits k → Bool) (h : History Op n) :=
+  ∀ i, h.circuit.correctAt eval h.value i
 
 /-- Only arithmetic gates contribute to circuit size. -/
 def operations : {k : Nat} → History Op k → Nat
@@ -120,14 +132,8 @@ def operations : {k : Nat} → History Op k → Nat
 /-- One bit per gate, including inputs, in execution order. -/
 def trace (h : History Op n) : List Bool := List.ofFn h.value
 
-def choices : {k : Nat} → History Op k → List (Fin k)
-  | _, .start _ => []
-  | _, .input h _ _ | _, .apply h _ _ _ => h.choices.map Fin.castSucc
-  | _, .test h i => h.choices ++ [i]
-  | _, .emit h _ => h.choices
-
 /-- Unit work per gate, reached conditional and external output. -/
-def work (h : History Op n) := h.operations + h.choices.length + h.sent.length
+def work (h : History Op n) := h.operations + h.tests.length + h.sent.length
 
 end History
 
@@ -175,12 +181,14 @@ end State
 
 /-- A fold pauses at a port. Its continuation contains the rest of
     the graph with the wires already bound. -/
-def Build (Op : Nat → Type) (α : Type) :=
-  (α → Snapshot Op → State Op) → Snapshot Op → State Op
+def Fold (Op : Nat → Type) (R α : Type) :=
+  (α → Snapshot Op → R) → Snapshot Op → R
 
-instance instMonadBuild : Monad (Build Op) where
+instance {R : Type} : Monad (Fold Op R) where
   pure x := fun k => k x
   bind p f := fun k => p fun x => f x k
+
+abbrev Build (Op : Nat → Type) := Fold Op (State Op)
 
 section
 variable (eval : ∀ {k}, Op k → Bits k → Bool)
@@ -208,14 +216,8 @@ def recordBranch {O : Type} (i : Nat)
       next rest ⟨_,now.2.test j⟩
     else .invalid now
 
-def evaluateNode : ∀ {A B}, Instruction (Node Op) GatesOnly A B → (A → Nat) → Build Op (B → Nat)
-  | _, _, .action op, w => do
-    let v ← perform eval op w
-    pure fun _ => v
-  | _, _, .compute f, _ => nomatch f
-
 def start (p : Program Op n) (x : Fin n → Initial × Bool) : State Op :=
-  p.runWith (evaluateNode eval) (fun _ => recordBranch) Fin.val
+  p.foldActions (perform eval) (fun f _ => nomatch f) (fun _ => recordBranch) Fin.val
     (fun _ => .done) ⟨_,.start x⟩
 
 def run (q : State Op) (es : List Event) := es.foldlM State.advance q
