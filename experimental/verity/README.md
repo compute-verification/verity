@@ -50,7 +50,7 @@ The response gets the initial input and the challenge. `Sum.inl b` selects an in
 
 Use `runWith` to give gates and branches a meaning. A branch handler can inspect the operations in both arms. The message runtime uses this to determine who receives a decision. The [instruction helpers](Instruction.lean) specialize `expand`, `operations` and `runWith` to `mapActions`, `actions` and `foldActions`. The [composition laws](../security/Proofs/Dataflow.lean) cover both the graph structure and the order of effects.
 
-A consumer that enumerates wires, such as projection or circuit compilation, needs an invertible [numbering](Wires.lean) at the relevant boundaries. Standard bundles supply this automatically. The [named branch example](../evidence/Examples/Rounds/Dataflow.lean) uses `useful` and `response` as its two output names. Evaluation and normalization can use those names directly.
+Projection and call indexing use an invertible [numbering](Wires.lean) to enumerate wires at a boundary. Standard bundles supply this automatically. The [named branch example](../evidence/Examples/Rounds/Dataflow.lean) uses `useful` and `response` as its two output names. Evaluation and normalization can use those names directly.
 
 ### Bit programs
 
@@ -58,9 +58,11 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 
 1. **Describe.** A compact [description](circuits/ProgramCode.lean) names wires by index. Definitions can use earlier definitions, with index zero naming the most recent. A scan names its body once, supplies initial carry wires, and reads consecutive groups of items. The first results update the carry. Remaining results are collected in order. Empty carry gives a map.
 2. **Link.** `Description.link` checks wire indices, branch results, arities and scan ranges, then returns a graph. The main body starts with the constants zero and one and emits its outputs explicitly. `U F.encode x` takes the binary description of $F$ and the input $x$ separately. `U_encode` proves that encoding a description and passing it to `U` gives exactly `Description.run`, including failures.
-3. **Run.** `start` folds the graph, pausing at each input or output. An interactive run resumes on a matching event. A closed run supplies only external input and consumes it exactly. Both record the same kind of history. [`F.unroll x`](../security/Definitions/README.md#how-evaluating-fx-induces-c) reads the circuit, its input bits and its tested wires from a successful closed run. [Lean proves](../security/Proofs/Unroll.lean) that earlier gates, choices and messages survive resumption.
+3. **Run.** `start` folds the graph, pausing at each input or output. An interactive run resumes on a matching event. A closed run supplies only external input and consumes it exactly. Both record the same kind of history. [Earlier gates, tests and messages survive resumption](../security/Proofs/Program.lean).
 
-For static Boolean programs, [`inspect_correct`](../evidence/Foundations.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. A data-dependent branch needs a run to determine which arm executes.
+A closed description has two ways to obtain the circuit of a run. `F.execute x` returns the circuit and trace on input `x`. `F.unroll a` returns the circuit alone, taking the branch outcomes `a` in order. [Unrolling the decisions read from a successful trace recovers the exact circuit](../security/Proofs/Unroll.lean), including repeated tests and every output wire.
+
+For static Boolean programs, [`inspect_correct`](../evidence/Foundations.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. The compact index currently rejects data-dependent branches. Unrolling with advice produces the expanded circuit.
 
 The program bits include constants specified by the program, wiring and loop counts. For [local complexity](../security/Definitions/README.md#local-complexity-of-one-trace), fix the description before measuring any input. Each NAND, reached conditional and output bit costs one unit. Parsing, linking and traversing static wiring have no separate charge. This is a logical work model. Estimating interpreter or hardware overhead requires calibration.
 
@@ -69,7 +71,6 @@ The program bits include constants specified by the program, wiring and loop cou
 Consider [choosing between two computations](../evidence/Examples/Rounds/Dataflow.lean) when one private input is unavailable. The interpreters handle the same choice differently.
 
 * [Program](circuits/Program.lean). Execute only the chosen arm. Record which wire controlled the choice. Returning a wire twice reuses its value.
-* [Fixed circuit](circuits/Dataflow.lean). Emit both arms. Selecting $m>0$ wires uses $1+3m$ additional NANDs, sharing the inverted selector. An empty result needs no selection gates.
 * [Protocol](runtime/Runtime.lean). Deliver the one-bit decision to the parties in either arm. Only the chosen arm makes requests. A missing or malformed selector disables both arms. Independent work continues. The caller supplies the delivery callback. It sees the decision and must respect its recipient list.
 
 For a loop of at most $n$ iterations, `repeatWhen` takes one enable bit per position. If the intended count is $k$, the caller checks $k \le n$ and derives each bit as $i < k$. The [composition laws](../security/Proofs/Dataflow.lean) prove the resulting Boolean state equals $k$ iterations. If the prover supplies the bits, the verifier still needs to check their relationship to the claimed count. In a protocol, observing these decisions can reveal $k$.

@@ -1,7 +1,7 @@
 module
 
 public import security.Definitions.LocalComplexity
-public import security.Proofs.Unroll
+public import security.Proofs.Program
 
 @[expose] public section
 
@@ -75,16 +75,14 @@ variable {F : Description} {τ y : List Bool} {c k n b m : Nat} {S T : List Nat}
     computation recorded by the executor must meet the work bound c. -/
 theorem K_le_iff_U : K_le F c y k ↔
     ∃ x : List Bool, x.length ≤ k ∧ ∃ h, U F.encode x = some h ∧
-      h.2.assigned.work ≤ c ∧
-      List.ofFn (h.2.assigned.trace BitOp.eval ∘ h.2.circuit.output) = y := by
+      h.2.circuit.unitWork ≤ c ∧
+      List.ofFn (h.2.assigned.trace ∘ h.2.circuit.output) = y := by
   simp only [U_encode]
   constructor
   · rintro ⟨x,bits,h,ok,cost,out⟩
-    obtain ⟨_,sent,work⟩ := Description.circuit ok
-    exact ⟨x,bits,h,ok,work ▸ cost,sent.symm.trans out⟩
+    exact ⟨x,bits,h,ok,h.2.work_eq ▸ cost,h.2.execution.trans out⟩
   · rintro ⟨x,bits,h,ok,cost,out⟩
-    obtain ⟨_,sent,work⟩ := Description.circuit ok
-    exact ⟨x,bits,h,ok,work.symm ▸ cost,sent.trans out⟩
+    exact ⟨x,bits,h,ok,h.2.work_eq.symm ▸ cost,h.2.execution.symm.trans out⟩
 
 theorem K_le.output (h : K_le F c y k) : y.length ≤ c := by
   obtain ⟨_,_,⟨_,_⟩,_,work,rfl⟩ := h
@@ -190,10 +188,10 @@ theorem N_le.bounds (h : N_le F c k τ n) :
 /-- The exclusion premise of Security.Sound.excludes. The per-run cover
     and the conjectured lower bound must concern the same actual trace.
     Neither the transfer from protocol checks nor hardness is assumed globally. -/
-theorem excludes {Op : Nat → Type} (eval : ∀ {a}, Op a → Bits a → Bool)
+theorem excludes {Op : Nat → Type}
     {feasible enforced prohibited : Computation Op → Prop}
-    (cover : ∀ C, feasible C → enforced C → N_le F c k (List.ofFn (C.trace eval)) n)
-    (hard : ∀ C, feasible C → prohibited C → ¬ sumK_le F c (List.ofFn (C.trace eval)) (n*k)) :
+    (cover : ∀ C, feasible C → enforced C → N_le F c k (List.ofFn C.trace) n)
+    (hard : ∀ C, feasible C → prohibited C → ¬ sumK_le F c (List.ofFn C.trace) (n*k)) :
     ∀ C, feasible C → enforced C → ¬ prohibited C :=
   fun C fits ok bad => hard C fits bad (cover C fits ok).bounds.1
 

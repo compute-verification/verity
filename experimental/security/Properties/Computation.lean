@@ -1,6 +1,6 @@
 module
 
-public import security.Definitions.Computation
+public import verity.circuits.ProgramCode
 public import security.Properties.Execution
 
 /-! Reconstruct the unrolled prover circuit at a decision. The runtime

@@ -83,7 +83,7 @@ end Constructions.Spot.Toy
 namespace Constructions.Spot.Tree
 open Verity Verity.Security Common
 
-def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .input, 0, Fin.elim0, .empty⟩
+def D : CircuitDescription fun _ => Unit := ⟨8, fun _ => .input, 0, Fin.elim0, .empty,[]⟩
 
 /-- The bits of a gate's index, the most significant first. -/
 def bits (g : Fin 8) : List Bool := [g.val / 4 % 2 == 1, g.val / 2 % 2 == 1, g.val % 2 == 1]
