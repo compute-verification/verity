@@ -71,7 +71,8 @@ def InnerAt : Prop := ∀ (M : Hm96Leaf leaf saltBits) s a (c : MaskedSessionCoi
     M).InnerHolds (encode s a)
 
 /-- **Link 6: the rank test gives the core's rank** (`Table.Rank`): where the mask slot's rank test passes at a
-    covered statement, the masked claims' weights on the slot reach every vector of their values. -/
+    covered statement, the masked claims' weights on the slot reach every vector of their values. Proved as `rank_at`
+    (`ZkRank.lean`). -/
 def RankAt : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSessionCoins F (constraints s)),
   Covered D commit constraints slot s → c.Fit → maskRanked packing pinned (constraints s) (slot s) [c.first, c.second] →
   (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M).Rank

@@ -119,6 +119,7 @@ import Proofs.Constructions.FlockTyped.ZkWindowSplits
 import Proofs.Constructions.FlockTyped.ZkSimPointwise
 import Proofs.Constructions.FlockTyped.ZkSimSplit
 import Proofs.Constructions.FlockTyped.ZkPadding
+import Proofs.Constructions.FlockTyped.ZkRank
 import Proofs.Constructions.FlockTyped.DeployedCodes
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
