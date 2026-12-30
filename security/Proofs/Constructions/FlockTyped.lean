@@ -325,6 +325,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
 * `OpeningQueryOrder`: the order instances at any prover's run of the conversation (`query_order`), so the queries'
   count there (`queries_sound_conversation`).
+* `OpeningLastQueries`: the last level's queries' order at any prover's run of the conversation (`last_order`), so
+  their count there (`lastQueries_sound`, `lastQueries_conversation`).
 * `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
@@ -337,9 +339,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningCoinBlocks`: the opening's coins as one product of blocks, each block splitting the repetitions' coins, and
   every coins of it of the schedule's lengths (`splits_blocksProduct`, `splits_slot`, `splits_batch`, `splits_lanes`,
   `splits_samples`, `splits_query`, `fit_repetitionProduct`).
-* `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts its
-  hypotheses, and the exhaustive soundness at it (`openingBound`, `opening_sound_run`,
-  `conversation_sound_exhaustive_run`).
+* `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts
+  `queries_sound_conversation`'s and `lastQueries_conversation`'s, and the exhaustive soundness at it
+  (`openingBound`, `splits_lastQuery`, `opening_sound_run`, `conversation_sound_exhaustive_run`).
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
