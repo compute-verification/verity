@@ -9,14 +9,14 @@ open Verity Rounds Rounds.Execution
 
 variable {I : Inputs} {p v : Party} {T : Type} {n : Nat}
 
-theorem record_own (σ : Strategy) (input : Nat → Provider I Id) {k : Nat} (op : Action I k) (own : op.party = p)
+theorem record_own (σ : Strategy) (input : Nat → Provider I Id) {k : Nat} (op : Local I k) (own : op.party = p)
     (args : Option (List Message)) (h : Log) :
     (σ.record p input op args).run h =
       (args.bind fun xs => σ (delivered p h ++ [xs]), h ++ [.turn (nextTurn h p) p args
         (args.bind fun xs => σ (delivered p h ++ [xs]))]) := by
   simp [Strategy.record, own, StateT.run]
 
-theorem record_other (σ : Strategy) (input : Nat → Provider I Id) {k : Nat} (op : Action I k) (other : op.party ≠ p)
+theorem record_other (σ : Strategy) (input : Nat → Provider I Id) {k : Nat} (op : Local I k) (other : op.party ≠ p)
     (args : Option (List Message)) (h : Log) :
     (σ.record p input op args).run h =
       (args.bind (op.respond (m := Id) (input (nextTurn h op.party))), h ++ [.turn (nextTurn h op.party) op.party args
@@ -43,7 +43,7 @@ theorem round_run (σ : Strategy) (input : Nat → Provider I Id) (hv : v ≠ p)
       let ((q, c, y), h') := roundRun σ p v input coins width check (x (.inl .question)) (x (.inl .claim)) h
       (Sum.elim (fun | .question => q | .claim => c) (fun _ => y), h') := by
   simp only [round, Dataflow.foldActions_action, Dataflow.foldActions_ret, StateT.run_bind, StateT.run_pure]
-  simp only [record_own (p := p) σ input (Action.reply p request reply) rfl,
+  simp only [record_own (p := p) σ input (Local.read p request reply) rfl,
     record_other σ input (coinAction v coins width) hv, record_other σ input (checkAction v check) hv]
   refine Prod.ext (funext fun s => ?_) rfl
   rcases s with (_ | _) | _ <;> rfl
@@ -147,7 +147,7 @@ theorem missing_loop : ∀ (n : Nat) (coins : Fin n → I v Message)
 theorem respond_coin (coins : I v Message) (k : Nat) (same : input k coins = input' k coins) :
     (coinAction v coins width).respond (m := Id) (input k) = (coinAction v coins width).respond (input' k) := by
   funext xs
-  simp only [Action.respond, coinAction, Action.ofFn, PrivateInput.respond]
+  simp only [Local.respond, coinAction, Local.ofFn, PrivateInput.respond]
   rw [same]
 
 /-- The check reads no input. -/
@@ -248,7 +248,7 @@ theorem roundRun_some {q c y bits z : Message} {coins : I v Message} {check : Me
     {h : Log} (hy : σ (delivered p h ++ [[q]]) = some y) (hcoin : ∀ k, input k coins = some bits)
     (hlen : bits.length = width) (hz : check c y (q ++ bits) = some z) :
     (roundRun σ p v input coins width check (some q) (some c) h).1 = (some (q ++ bits), some z, some y) := by
-  simp [roundRun, hy, coinAction, Action.respond, Action.ofFn, PrivateInput.respond, hcoin, hlen, checkAction, hz, Functor.map,
+  simp [roundRun, hy, coinAction, Local.respond, Local.ofFn, PrivateInput.respond, hcoin, hlen, checkAction, hz, Functor.map,
     List.mapM_cons]
   rfl
 
