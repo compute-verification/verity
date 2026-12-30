@@ -20,7 +20,8 @@ variable {E : Type} (coin : Codec E) (numberBits : Nat)
   (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back
 
-theorem reads_number (e : E) : Reads (Draws.next (Format.number coin numberBits)) ((Format.number coin numberBits).write e) e :=
+theorem reads_number (e : E) :
+    Reads (Draws.next (Format.number coin numberBits)) ((Format.number coin numberBits).write e) e :=
   fun rest => by
     simp [Draws.next, Format.number, Format.fixed, long, back, StateT.run, List.take_left' (long e),
       List.drop_left' (long e)]
@@ -59,7 +60,8 @@ theorem reads_wide (w : Wide E) : Reads (Draws.next (Format.number coin numberBi
   simp [Format.wide, Format.map, Format.pair, List.append_assoc, a, b]
 
 theorem reads_number' (e : E) (rest : Message) :
-    (Draws.next (Format.number coin numberBits)).run ((Format.number coin numberBits).write e ++ rest) = some (e, rest) :=
+    (Draws.next (Format.number coin numberBits)).run ((Format.number coin numberBits).write e ++ rest) =
+      some (e, rest) :=
   reads_number coin numberBits long back e rest
 
 theorem reads_count (xs : List E) (n : Nat) (len : xs.length = n) (rest : Message) :
@@ -86,7 +88,8 @@ theorem reads_pair {f : Format X} {g : Format Y} {x : X} {y : Y} (a : Reads (Dra
     simp [Format.pair, List.append_assoc, a', b']
 
 theorem reads_map {f : Format X} (into : X → Y) (back : Y → X) {y : Y} (e : into (back y) = y)
-    (a : Reads (Draws.next f) (f.write (back y)) (back y)) : Reads (Draws.next (f.map into back)) ((f.map into back).write y) y :=
+    (a : Reads (Draws.next f) (f.write (back y)) (back y)) :
+    Reads (Draws.next (f.map into back)) ((f.map into back).write y) y :=
   fun rest => by
     have a' := a rest
     simp only [Draws.next, StateT.run] at a' ⊢
@@ -130,12 +133,13 @@ theorem length_number (e : E) : ((num).write e).length = numberBits := long e
 theorem length_vector (n : Nat) (v : Fin n → E) : ((Format.vector num n).write v).length = n * numberBits :=
   length_writeVector _ _ (length_number coin numberBits long) n v
 
-theorem length_countWrite (n : Nat) (xs : List E) : ((Format.count num n).write xs).length = xs.length * numberBits := by
+theorem length_countWrite (n : Nat) (xs : List E) :
+    ((Format.count num n).write xs).length = xs.length * numberBits := by
   show (xs.map (num).write).flatten.length = _
   induction xs with
   | nil => simp
-  | cons x xs ih => simp only [List.map_cons, List.flatten_cons, List.length_append, ih, length_number coin numberBits long,
-      List.length_cons, Nat.succ_mul]; omega
+  | cons x xs ih => simp only [List.map_cons, List.flatten_cons, List.length_append, ih,
+      length_number coin numberBits long, List.length_cons, Nat.succ_mul]; omega
 
 theorem length_wide (w : Wide E) : ((num).wide.write w).length = 2 * numberBits := by
   show ((num).write w.c0 ++ (num).write w.c1).length = _

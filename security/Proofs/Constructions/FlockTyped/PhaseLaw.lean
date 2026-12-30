@@ -2,9 +2,9 @@ import Proofs.Constructions.FlockTyped.FormatLaw
 import Proofs.Constructions.FlockTyped.PhaseLists
 import Proofs.Constructions.FlockTyped.TurnsLaw
 
-/-! **A phase's messages and draws are read back**, proved once for each way a phase is made: the prover's message, the
-verifier's draw, one phase after another, a phase n times over, and a phase under other fields (`Phase.InOrder`,
-`Phase.ReadsBack`). A phase built from them has both by the same steps. -/
+/-! **A phase's laws**, each proved once for every phase, by the ways a phase is made: as many messages and draws as its
+turns say; the draws of two coins mix; the readers read back what is written, where the formats do (`Phase.Backs`); and
+what a reader read, of any messages, is each message's value. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
@@ -43,6 +43,11 @@ theorem reads_pure (x : X) : Reads (pure x : StateT (List B) Option X) [] x := f
 theorem reads_pairM {r : StateT (List B) Option X} {q : StateT (List B) Option Y} {m n : List B} {x : X} {y : Y}
     (a : Reads r m x) (b : Reads q n y) : Reads (do let x ← r; let y ← q; pure (x, y)) (m ++ n) (x, y) := fun rest => by
   simp [a _, b _]
+
+theorem reads_via {r : StateT (List B) Option X} {m : List B} {x : X} {f : X → Y} {y : Y} (a : Reads r m x)
+    (e : f x = y) :
+    Reads (do pure (f (← r))) m y := fun rest => by
+  simp [a _, e]
 
 theorem reads_vectorM {r : StateT (List B) Option X} {w : X → List B} {ok : X → Prop}
     (each : ∀ x, ok x → Reads r (w x) x) : ∀ (n : Nat) (v : Fin n → X), (∀ i, ok (v i)) →
@@ -126,124 +131,9 @@ end mixes
 /-! ## The laws of a phase -/
 
 namespace Phase
-variable {R C R' C' : Type}
+variable {R C : Type}
 
-/-- **A phase in order**, whatever its formats: as many messages as sends, read one a send; as many draws as its moves
-draw; and the draws of two coins mix. -/
-structure InOrder (p : Phase R C) : Prop where
-  sent : ∀ r, p.shaped r → (p.messages r).length = sendCount p.turns
-  drawn : ∀ c, p.fits c → (p.draws c).length = drawCount p.turns
-  takes : Takes p.reply (sendCount p.turns)
-  mixes : Mixes p.draws p.fits
-
-/-- **A phase read back**: its messages and its draws, in front of anything, and each draw of its move's width. -/
-structure ReadsBack (p : Phase R C) : Prop where
-  reply : ∀ r, p.shaped r → Replied p.reply (p.messages r) r
-  coins : ∀ c, p.fits c → Reads p.coins (p.draws c).flatten c
-  widths : ∀ c, p.fits c → (p.draws c).map List.length = drawWidths p.turns
-
-theorem InOrder.send (f : Format R) : (send f).InOrder :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl, takes_next f, fun _ _ _ _ => rfl, fun x _ _ _ _ => ⟨x, trivial, by simp [Phase.send]⟩⟩
-
-theorem InOrder.draw (bits : Nat) (f : Format C) : (draw bits f).InOrder :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl, takes_pure _, mixes_single _ _⟩
-
-theorem InOrder.append {p : Phase R C} {q : Phase R' C'} (a : p.InOrder) (b : q.InOrder) : (p.append q).InOrder where
-  sent r h := by simp only [Phase.append, List.length_append, sendCount_append, a.sent _ h.1, b.sent _ h.2]
-  drawn c h := by simp only [Phase.append, List.length_append, drawCount_append, a.drawn _ h.1, b.drawn _ h.2]
-  takes := by
-    rw [show sendCount (p.append q).turns = sendCount p.turns + (sendCount q.turns + 0) from sendCount_append ..]
-    exact takes_bind a.takes fun _ => takes_bind b.takes fun _ => takes_pure _
-  mixes := mixes_prod a.mixes b.mixes
-
-theorem InOrder.each {p : Phase R C} (a : p.InOrder) (n : Nat) : (p.each n).InOrder where
-  sent r h := by
-    simp [Phase.each, sendCount, List.length_flatten, List.map_ofFn, Function.comp_def, a.sent _ (h _), List.countP_flatten,
-      List.sum_ofFn]
-  drawn c h := by
-    simp [Phase.each, drawCount, List.length_flatten, List.map_ofFn, Function.comp_def, a.drawn _ (h _), List.countP_flatten,
-      List.sum_ofFn]
-  takes := by
-    rw [show sendCount (p.each n).turns = n * sendCount p.turns by simp [Phase.each, sendCount, List.countP_flatten]]
-    exact takes_vectorM a.takes n
-  mixes := mixes_each a.mixes n
-
-/-- Under other fields, where they hold no more than the pairs. -/
-theorem InOrder.via {p : Phase R C} (a : p.InOrder) (r : R → R') (r' : R' → R) {c : C → C'} {c' : C' → C}
-    (same : ∀ x, c' (c x) = x) : (p.via r r' c c').InOrder where
-  sent x h := a.sent _ h.1
-  drawn x h := a.drawn _ h.1
-  takes := takes_bind a.takes fun _ => takes_pure _
-  mixes := mixes_of a.mixes _ _ (fun x h => ⟨c' x, h.1, rfl⟩) fun x h =>
-    ⟨c x, ⟨by rwa [same], by rw [same]⟩, by simp only [Phase.via, same]⟩
-
-theorem InOrder.rounds (n : Nat) (f : Format R) (bits : Nat) (g : Format C) : (rounds n f bits g).InOrder :=
-  (((InOrder.send f).append (.draw bits g)).via _ _ fun _ => rfl).each n
-
-theorem ReadsBack.send {f : Format R} (back : ∀ r, Reads (Draws.next f) (f.write r) r) : (send f).ReadsBack :=
-  ⟨fun r _ => replied_next (back r), fun _ _ => reads_pure _, fun _ _ => rfl⟩
-
-theorem ReadsBack.draw {bits : Nat} {f : Format C} (back : ∀ c, Reads (Draws.next f) (f.write c) c)
-    (long : ∀ c, (f.write c).length = bits) : (draw bits f).ReadsBack :=
-  ⟨fun _ _ => reads_pure _, fun c _ => by simpa [Phase.draw] using back c, fun c _ => by simp [Phase.draw, long, drawWidths]⟩
-
-theorem ReadsBack.append {p : Phase R C} {q : Phase R' C'} (a : p.ReadsBack) (b : q.ReadsBack) :
-    (p.append q).ReadsBack where
-  reply r h := reads_pairM (a.reply _ h.1) (b.reply _ h.2)
-  coins c h := by
-    simp only [Phase.append, List.flatten_append]
-    exact reads_pairM (a.coins _ h.1) (b.coins _ h.2)
-  widths c h := by simp only [Phase.append, List.map_append, drawWidths_append, a.widths _ h.1, b.widths _ h.2]
-
-theorem ReadsBack.each {p : Phase R C} (a : p.ReadsBack) (n : Nat) : (p.each n).ReadsBack where
-  reply r h := reads_vectorM a.reply n r h
-  coins c h := by
-    have := reads_vectorM (w := fun c => (p.draws c).flatten) a.coins n c h
-    simpa [Phase.each, List.flatten_flatten, List.map_ofFn, Function.comp_def] using this
-  widths c h := by
-    have w : ∀ n, drawWidths (List.replicate n p.turns).flatten = (List.replicate n (drawWidths p.turns)).flatten := by
-      intro n
-      induction n with
-      | zero => rfl
-      | succ n ih => simp only [List.replicate_succ, List.flatten_cons, drawWidths_append, ih]
-    simp only [Phase.each, List.map_flatten, List.map_ofFn, Function.comp_def, a.widths _ (h _), w, List.ofFn_const]
-
-theorem ReadsBack.via {p : Phase R C} (a : p.ReadsBack) (r : R → R') (r' : R' → R) (c : C → C') (c' : C' → C) :
-    (p.via r r' c c').ReadsBack where
-  reply x h rest := by
-    have := a.reply _ h.1 rest
-    simp only [Phase.via, StateT.run_bind, this, Option.bind_eq_bind, Option.bind_some, h.2]; rfl
-  coins x h rest := by
-    have := a.coins _ h.1 rest
-    simp only [Phase.via, StateT.run_bind, this, Option.bind_eq_bind, Option.bind_some, h.2]; rfl
-  widths x h := a.widths _ h.1
-
-theorem ReadsBack.rounds (n : Nat) {f : Format R} {bits : Nat} {g : Format C}
-    (backR : ∀ r, Reads (Draws.next f) (f.write r) r) (backC : ∀ c, Reads (Draws.next g) (g.write c) c)
-    (long : ∀ c, (g.write c).length = bits) : (rounds n f bits g).ReadsBack :=
-  (((ReadsBack.send backR).append (.draw backC long)).via _ _ _ _).each n
-
-/-! What a phase's reader read, of any messages. -/
-
-theorem via_reads {p : Phase R C} {r : R → R'} {r' : R' → R} {c : C → C'} {c' : C' → C} {ms rest : List Message} {x : R'}
-    (h : (p.via r r' c c').reply ms = some (x, rest)) : ∃ y, r y = x ∧ p.reply ms = some (y, rest) := by
-  obtain ⟨y, ms', e, h⟩ := bind_reads h
-  obtain ⟨rfl, rfl⟩ := pure_reads h
-  exact ⟨y, rfl, e⟩
-
-theorem append_reads {p : Phase R C} {q : Phase R' C'} {ms rest : List Message} {x : R × R'}
-    (h : (p.append q).reply ms = some (x, rest)) :
-    ∃ ms', p.reply ms = some (x.1, ms') ∧ q.reply ms' = some (x.2, rest) := by
-  obtain ⟨y, ms', e, h⟩ := bind_reads h
-  obtain ⟨z, ms'', e', h⟩ := bind_reads h
-  obtain ⟨rfl, rfl⟩ := pure_reads h
-  exact ⟨ms', e, e'⟩
-
-theorem rounds_reply (n : Nat) (f : Format R) (bits : Nat) (g : Format C) :
-    (rounds n f bits g).reply = vectorM (Replies.next f) n := by
-  simp [Phase.rounds, Phase.each, Phase.via, Phase.append, Phase.send, Phase.draw]
-
-@[phase] theorem flatten_ofFn_single {X : Type} {n : Nat} (f : Fin n → X) :
+@[phase] theorem flatten_ofFn_single {X : Type*} {n : Nat} (f : Fin n → X) :
     (List.ofFn fun i => [f i]).flatten = List.ofFn f := by
   induction n with
   | zero => rfl
@@ -252,8 +142,161 @@ theorem rounds_reply (n : Nat) (f : Format R) (bits : Nat) (g : Format C) :
 @[phase] theorem flatten_rounds (n bits : Nat) :
     (List.replicate n [Move.send, .draw bits]).flatten = FlockTyped.rounds n bits := rfl
 
-attribute [phase] Phase.append Phase.via Phase.each Phase.send Phase.draw Phase.rounds List.cons_append List.nil_append
-  List.append_assoc
+theorem onto_eq (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
+  induction p with
+  | send | draw => exact fun _ => rfl
+  | append p q hp hq => intro ts; simp only [turns, onto]; rw [hp, hp (q.onto []), hq, List.append_assoc]; rfl
+  | each => exact fun _ => by simp [turns, onto]
+  | via _ _ _ _ _ _ _ h => exact h
+
+theorem turns_append {R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append p q).turns = p.turns ++ q.turns :=
+  p.onto_eq _
+
+theorem turns_each (n : Nat) (p : Phase R C) : (each n p).turns = (List.replicate n p.turns).flatten :=
+  List.append_nil _
+
+/-- As many messages as sends. -/
+theorem length_messages (p : Phase R C) (r : R) : (p.messages r).length = sendCount p.turns := by
+  induction p with
+  | send | draw => rfl
+  | append p q hp hq => simp [messages, turns_append, sendCount_append, hp, hq]
+  | each n p h => simp [messages, turns_each, sendCount, List.length_flatten, List.countP_flatten, Function.comp_def, h]
+  | via _ _ _ _ _ _ _ h => exact h _
+
+/-- As many draws as its turns draw. -/
+theorem length_draws (p : Phase R C) (c : C) : (p.draws c).length = drawCount p.turns := by
+  induction p with
+  | send | draw => rfl
+  | append p q hp hq => simp [draws, turns_append, drawCount_append, hp, hq]
+  | each n p h => simp [draws, turns_each, drawCount, List.length_flatten, List.countP_flatten, Function.comp_def, h]
+  | via _ _ _ _ _ _ _ h => exact h _
+
+/-- One message read a send. -/
+theorem takes (p : Phase R C) : Takes p.reply (sendCount p.turns) := by
+  induction p with
+  | send f => exact takes_next f
+  | draw => exact takes_pure _
+  | append p q hp hq =>
+    rw [turns_append, sendCount_append]
+    exact takes_bind hp fun _ => takes_bind (b := 0) hq fun _ => takes_pure _
+  | each n p h => simpa [reply, turns_each, sendCount, List.countP_flatten] using takes_vectorM h n
+  | via _ _ _ _ _ _ _ h => exact takes_bind (b := 0) h fun _ => takes_pure _
+
+/-- The draws of two coins mix. -/
+theorem mixes (p : Phase R C) : Mixes p.draws p.Fits := by
+  induction p with
+  | send => exact ⟨fun _ _ _ _ => rfl, fun x _ _ _ _ => ⟨x, trivial, by simp [draws]⟩⟩
+  | draw => exact mixes_single _ _
+  | append p q hp hq => exact mixes_prod hp hq
+  | each n p h => exact mixes_each h n
+  | via p _ _ c c' _ same h =>
+    exact mixes_of h _ _ (fun x f => ⟨c' x, f.1, rfl⟩) fun x f =>
+      ⟨c x, ⟨by rwa [same], by rw [same]⟩, by simp only [draws, same]⟩
+
+/-- Its formats read back what they write, and each draw's writes its turn's bits. -/
+def Backs {R C : Type} : Phase R C → Prop
+  | .send f => ∀ r, Reads (Draws.next f) (f.write r) r
+  | .draw bits f => ∀ c, Reads (Draws.next f) (f.write c) c ∧ (f.write c).length = bits
+  | .append p q => p.Backs ∧ q.Backs
+  | .each _ p | .via p .. => p.Backs
+
+/-- **The response read back from its messages**, in front of anything. -/
+theorem replied (p : Phase R C) (b : p.Backs) (r : R) (s : p.Shaped r) : Replied p.reply (p.messages r) r := by
+  induction p with
+  | send => exact replied_next (b r)
+  | draw => exact reads_pure _
+  | append p q hp hq => exact reads_pairM (hp b.1 _ s.1) (hq b.2 _ s.2)
+  | each n p h => exact reads_vectorM (h b) n r s
+  | via p _ _ _ _ _ _ h => exact reads_via (h b _ s.1) s.2
+
+/-- **The coins read back from their draws**, in front of anything. -/
+theorem drawn (p : Phase R C) (b : p.Backs) (c : C) (f : p.Fits c) : Reads p.coins (p.draws c).flatten c := by
+  induction p with
+  | send => exact reads_pure _
+  | draw => simpa [coins, draws] using (b c).1
+  | append p q hp hq => simpa [coins, draws] using reads_pairM (hp b.1 _ f.1) (hq b.2 _ f.2)
+  | each n p h =>
+    simpa [coins, draws, List.flatten_flatten, List.map_ofFn, Function.comp_def] using
+      reads_vectorM (w := fun c => (p.draws c).flatten) (h b) n c f
+  | via p _ _ _ _ _ _ h => exact reads_via (h b _ f.1) f.2
+
+/-- Each draw is of its turn's width. -/
+theorem widths (p : Phase R C) (b : p.Backs) (c : C) : (p.draws c).map List.length = drawWidths p.turns := by
+  induction p with
+  | send => rfl
+  | draw => simp [draws, turns, onto, drawWidths, (b c).2]
+  | append p q hp hq => simp [draws, turns_append, drawWidths_append, hp b.1, hq b.2]
+  | each n p h =>
+    simp only [draws, turns_each, List.map_flatten, List.map_ofFn, Function.comp_def, h b, List.ofFn_const]
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate_succ, List.flatten_cons, drawWidths_append, ih b fun i => c i.succ]
+  | via _ _ _ _ _ _ _ h => exact h b _
+
+/-- A message's value, and the format it is written by. -/
+structure Part where
+  {X : Type}
+  format : Format X
+  value : X
+
+/-- The response's values, one a message. -/
+def parts {R C : Type} : Phase R C → R → List Part
+  | .send f, r => [⟨f, r⟩]
+  | .draw .., _ => []
+  | .append p q, r => p.parts r.1 ++ q.parts r.2
+  | .each _ p, r => (List.ofFn fun i => p.parts (r i)).flatten
+  | .via p _ r' .., r => p.parts (r' r)
+
+/-- A message that reads as the value. -/
+def Part.Of (x : Part) (m : Message) : Prop := x.format.codec.decode m = some x.value
+
+/-- **What a phase's reader reads**, of any messages: the values of the first of them, one each. -/
+theorem reads (p : Phase R C) : ∀ {ms rest : List Message} {r : R}, p.reply ms = some (r, rest) →
+    ∃ ms', ms = ms' ++ rest ∧ List.Forall₂ Part.Of (p.parts r) ms' := by
+  induction p with
+  | send f =>
+    intro ms rest r h
+    obtain ⟨m, rfl, d⟩ := next_reads h
+    exact ⟨[m], rfl, .cons d .nil⟩
+  | draw => exact fun h => ⟨[], (pure_reads h).2, .nil⟩
+  | append p q hp hq =>
+    intro ms rest r h
+    obtain ⟨_, _, e, h⟩ := bind_reads h
+    obtain ⟨_, _, e', h⟩ := bind_reads h
+    obtain ⟨rfl, rfl⟩ := pure_reads h
+    obtain ⟨a, rfl, ha⟩ := hp e
+    obtain ⟨b, rfl, hb⟩ := hq e'
+    exact ⟨a ++ b, by simp, List.rel_append ha hb⟩
+  | each n p hp =>
+    induction n with
+    | zero => exact fun h => ⟨[], (pure_reads h).2, .nil⟩
+    | succ n ih =>
+      intro ms rest r h
+      obtain ⟨_, _, e, h⟩ := bind_reads h
+      obtain ⟨_, _, e', h⟩ := bind_reads h
+      obtain ⟨rfl, rfl⟩ := pure_reads h
+      obtain ⟨a, rfl, ha⟩ := hp e
+      obtain ⟨b, rfl, hb⟩ := ih e'
+      exact ⟨a ++ b, by simp, by
+        rw [parts, List.ofFn_succ, List.flatten_cons]
+        exact List.rel_append ha hb⟩
+  | via p _ _ _ _ same _ hp =>
+    intro ms rest r h
+    obtain ⟨_, _, e, h⟩ := bind_reads h
+    obtain ⟨rfl, rfl⟩ := pure_reads h
+    simpa only [parts, same] using hp e
+
+/-- Message k reads as the response's k-th value. -/
+theorem reads_at (p : Phase R C) {ms rest : List Message} {r : R} (h : p.reply ms = some (r, rest)) (k : Nat) (x : Part)
+    (here : (p.parts r)[k]? = some x) : (ms[k]?).bind x.format.codec.decode = some x.value := by
+  obtain ⟨ms', rfl, all⟩ := p.reads h
+  obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp here
+  have := all.get lt (all.length_eq ▸ lt)
+  rw [List.getElem?_append_left (all.length_eq ▸ lt), List.getElem?_eq_getElem (all.length_eq ▸ lt)]
+  exact this
+
+attribute [phase] zerocheckPhase lincheckPhase ringSwitchPhase frontPhase rounds turns onto messages draws parts Backs
+  Shaped Fits List.cons_append List.nil_append List.append_nil List.append_assoc
 
 end Phase
 

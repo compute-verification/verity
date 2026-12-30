@@ -38,20 +38,13 @@ theorem front_agrees_over (S : Constraints) (z : Table S) (links : Fin (2 * S.re
       let m := (⟨r.2.1, r.2.2.1, r.2.2.2, o⟩ : MaskedMessages Digest E E S).over f id
       frontMessages coin numberBits S m.zerocheck m.lincheck m.ringSwitch
     Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs o c)
-      (msgs o' c') :=
-  let ev := zerocheck lagrange skip pinned S z
-  let ab := fun c => lincheck lagrange S z (ev c).1
-  let sw := fun c c' => ringSwitch packing S z (gather (ab c c').1 ((ev c).1.cClaim lagrange) links)
-  let m := fun c c' r => (⟨(ev c).2, (ab c c').2, (sw c c' r).2, o⟩ : MaskedMessages Digest E E S).over f id
-  front_agrees_of coin numberBits long back S (fun c => (m c ⟨0, 0, 0, fun _ => 0⟩ ⟨fun _ _ => 0, fun _ => 0⟩).zerocheck)
-    (fun c c' => (m c c' ⟨fun _ _ => 0, fun _ => 0⟩).lincheck) (fun c c' r => (m c c' r).ringSwitch)
-    (fun _ _ _ _ _ => rfl)
-    (fun _ _ _ _ i h => by simp only [m, ev, MaskedMessages.over, zerocheck_before lagrange skip pinned S z _ _ _ _ i h])
-    (fun _ _ _ t t' _ _ i h => by simp only [m, ab, MaskedMessages.over, lincheck_before lagrange S z _ _ _ t t' _ _ i h])
-    (fun _ _ _ _ _ _ => rfl) (fun _ _ _ _ => rfl) c c'
+      (msgs o' c') := by
+  refine Phase.agrees _ (front_backs coin numberBits long back S) (front_fits ..) (front_fits ..) ?_
+  have h := front_follows coin numberBits lagrange skip pinned packing S z links c c'
+  simp only [phase, MaskedMessages.over] at h ⊢
+  grind
 
 end front
-
 
 /-! ## The masked opening -/
 

@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DrawsBack
+import Proofs.Constructions.FlockTyped.PhaseLaw
 
 /-! `Causal` piece by piece: two runs' draws and messages agree at the moves (`Agrees`) where each message is the same
 once the draws before it are; agreement of the moves' pieces gives the whole's (`agrees_append`), a move at a time
@@ -118,6 +118,11 @@ theorem sendCount_rounds (n bits : Nat) : sendCount (rounds n bits) = n := by
   | zero => rfl
   | succ n ih => rw [rounds_succ, sendCount_send, sendCount_draw, ih]
 
+theorem drawCount_rounds (n bits : Nat) : drawCount (rounds n bits) = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [rounds_succ, drawCount_send, drawCount_draw, ih]
+
 /-- Round i of n rounds, with the rounds before it and after it. -/
 theorem rounds_split (bits : Nat) : ∀ (n i : Nat), i < n →
     rounds n bits = rounds i bits ++ .send :: .draw bits :: rounds (n - i - 1) bits
@@ -137,64 +142,39 @@ theorem sendCount_flatMap {X : Type} (xs : List X) (g : X → List Move) :
   | nil => rfl
   | cons x xs ih => simp [List.flatMap_cons, sendCount_append, ih]
 
-theorem drawsBeforeSend_rounds (bits : Nat) : ∀ n k, k < n → drawsBeforeSend (rounds n bits) k = k
-  | _ + 1, 0, _ => rfl
-  | n + 1, k + 1, h => by
-    rw [rounds_succ]
-    simp only [drawsBeforeSend]
-    rw [drawsBeforeSend_rounds bits n k (by omega)]
-    omega
-
-theorem ofFn_eq_map_finRange {X : Type} {n : Nat} (f : Fin n → X) : List.ofFn f = (List.finRange n).map f :=
-  List.ext_getElem (by simp) fun i _ _ => by simp
-
-theorem take_ofFn_before {X : Type} {n : Nat} (w : X → Message) (r : Fin n → X) (k : Nat) :
-    (List.ofFn fun i => w (r i)).take k = (before r k).map w := by
-  simp only [before, ofFn_eq_map_finRange, List.map_take, List.map_map, Function.comp_def]
-
-/-- **A sumcheck's rounds**: message i is the same where the coins before round i are. -/
-theorem agrees_rounds {X : Type} (w : X → Message) (inj : ∀ x y, w x = w y → x = y) {n : Nat} (bits : Nat)
-    (r r' : Fin n → X) (msg msg' : Fin n → Message) (h : ∀ i : Fin n, before r i = before r' i → msg i = msg' i) :
-    Agrees (rounds n bits) (List.ofFn fun i => w (r i)) (List.ofFn fun i => w (r' i)) (List.ofFn msg)
-      (List.ofFn msg') := by
-  intro k same
-  by_cases hk : k < n
-  · rw [drawsBeforeSend_rounds bits n k hk, take_ofFn_before, take_ofFn_before] at same
-    have e := (List.map_inj_right inj).mp same
-    rw [List.getElem?_ofFn, List.getElem?_ofFn]
-    simp only [hk, dite_true]
-    rw [h ⟨k, hk⟩ e]
-  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
-
-/-! ## A phase's messages agree, proved once for each way a phase is made -/
+/-! ## A phase's messages agree, proved once for every phase -/
 
 namespace Phase
-variable {R C R' C' : Type}
 
-/-- **A phase's messages are fixed by the coins before them**: of its responses `resp` at its coins, two coins that fit
-give messages that agree. -/
-def Agrees (p : Phase R C) (resp : C → R) : Prop :=
-  ∀ c c', p.fits c → p.fits c' →
-    FlockTyped.Agrees p.turns (p.draws c) (p.draws c') (p.messages (resp c)) (p.messages (resp c'))
+/-- **Of two responses against two coins, each message is the same where the coins before it are.** -/
+@[phase] def Follows {R C : Type} : Phase R C → C → C → R → R → Prop
+  | .send _, _, _, r, r' => r = r'
+  | .draw .., _, _, _, _ => True
+  | .append p q, c, c', r, r' => p.Follows c.1 c'.1 r.1 r'.1 ∧ (c.1 = c'.1 → q.Follows c.2 c'.2 r.2 r'.2)
+  | .each _ p, c, c', r, r' => ∀ i : Fin _, before c i = before c' i → p.Follows (c i) (c' i) (r i) (r' i)
+  | .via p _ r₀ _ c₀ .., c, c', r, r' => p.Follows (c₀ c) (c₀ c') (r₀ r) (r₀ r')
 
-/-- The prover's message: it draws no coins. -/
-theorem Agrees.send (f : Format R) (resp : Unit → R) : (send f).Agrees resp :=
-  fun () () _ _ => agrees_rfl _ _ _ _
-
-/-- One phase, then one whose responses may read the first's coins: the first's agreement, and the second's at each of
-the first's coins. -/
-theorem Agrees.append {p : Phase R C} {q : Phase R' C'} (o : p.InOrder) (b : p.ReadsBack) (r₁ : C → R)
-    (r₂ : C → C' → R') (shaped : ∀ c, p.shaped (r₁ c)) (first : p.Agrees r₁) (second : ∀ c, q.Agrees (r₂ c)) :
-    (p.append q).Agrees fun c => (r₁ c.1, r₂ c.1 c.2) := fun ⟨c₁, c₂⟩ ⟨c₁', c₂'⟩ f f' =>
-  agrees_append (o.drawn _ f.1) (o.drawn _ f'.1) (o.sent _ (shaped _)) (o.sent _ (shaped _)) (first _ _ f.1 f'.1)
-    fun e => by
-      obtain rfl := Reads.inj (b.coins _ f.1) (b.coins _ f'.1) (congrArg List.flatten e)
-      exact second _ _ _ f.2 f'.2
-
-/-- What the prover's message's reader read, of any messages: one message, its value. -/
-theorem send_reads {f : Format R} {ms rest : List Message} {x : R} (h : (send f).reply ms = some (x, rest)) :
-    ∃ m, ms = m :: rest ∧ f.codec.decode m = some x :=
-  next_reads h
+/-- **The phase's messages agree** where they follow the coins. -/
+theorem agrees {R C : Type} (p : Phase R C) (b : p.Backs) {c c' : C} (f : p.Fits c) (f' : p.Fits c') {r r' : R}
+    (h : p.Follows c c' r r') : Agrees p.turns (p.draws c) (p.draws c') (p.messages r) (p.messages r') := by
+  induction p with
+  | send => exact agrees_send (congrArg _ h) (agrees_nil _ _ _)
+  | draw => exact agrees_nil _ _ _
+  | append p q hp hq =>
+    rw [turns_append]
+    exact agrees_append (length_draws ..) (length_draws ..) (length_messages ..) (length_messages ..)
+      (hp b.1 f.1 f'.1 h.1) fun e =>
+        hq b.2 f.2 f'.2 (h.2 (Reads.inj (p.drawn b.1 _ f.1) (p.drawn b.1 _ f'.1) (congrArg _ e)))
+  | each n p hp =>
+    induction n with
+    | zero => exact agrees_nil _ _ _
+    | succ n ih =>
+      simp only [turns_each, draws, messages, List.replicate_succ, List.ofFn_succ, List.flatten_cons] at ih ⊢
+      refine agrees_append (length_draws ..) (length_draws ..) (length_messages ..) (length_messages ..)
+        (hp b (f 0) (f' 0) (h 0 rfl)) fun e => ih b (fun i => f i.succ) (fun i => f' i.succ) fun i s => h i.succ ?_
+      rw [Fin.val_succ, before_cons, before_cons, s,
+        Reads.inj (p.drawn b _ (f 0)) (p.drawn b _ (f' 0)) (congrArg _ e)]
+  | via _ _ _ _ _ _ _ h' => exact h' b f.1 f'.1 h
 
 end Phase
 

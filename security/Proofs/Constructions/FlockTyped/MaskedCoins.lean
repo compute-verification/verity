@@ -81,7 +81,8 @@ theorem hiddenOpeningDraws_widths (S : Constraints) (k : HiddenCoins E) (fit : k
     length_wide coin numberBits long, fp, z₀l, z₁l, g₄, g₅]
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
-theorem maskedRepetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e) (S : Constraints) (c : MaskedCoins E S) (fit : c.Fit) :
+theorem maskedRepetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
+    (S : Constraints) (c : MaskedCoins E S) (fit : c.Fit) :
     (maskedRepetitionDraws coin numberBits c).map List.length = drawWidths (maskedRepetitionTurns S numberBits) := by
   obtain ⟨fo, fb, fc⟩ := fit
   rw [maskedRepetitionDraws, maskedRepetitionTurns, List.map_append, List.map_append, drawWidths_append,
@@ -92,7 +93,8 @@ theorem maskedRepetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) 
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **Every masked draw has its move's width**, for coins of the deployed lengths. -/
-theorem maskedSessionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e) (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
+theorem maskedSessionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
+    (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
     (maskedSessionDraws coin numberBits c).map List.length = drawWidths (maskedSessionTurns S numberBits) := by
   have points : ((Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points).length =
       2 * (24 + S.blocksLog) * numberBits := by
@@ -161,10 +163,10 @@ theorem mixes_maskedRepetition (S : Constraints) :
     (mixes_prod (mixes_single (fun xs : List E => (Format.count num xs.length).write xs) fun xs => xs.length = 10)
     (mixes_prod (mixes_single (num).write fun _ => True)
       (mixes_single (fun xs : List E => (Format.count num xs.length).write xs) fun xs => xs.length = innerQueries)))
-  exact mixes_of (mixes_prod (front_inOrder coin numberBits S).mixes
+  exact mixes_of (mixes_prod (frontPhase coin numberBits S).mixes
       (mixes_prod (mixes_hiddenOpening coin numberBits S) inner)) _ _
-    (fun c h => ⟨((c.plain.zerocheck, c.plain.lincheck, c.plain.ringSwitch), c.opening, c.inner.sacrifice, c.inner.batch,
-        c.inner.β, c.inner.columns), ⟨front_fits .., h.1, trivial, h.2.1, trivial, h.2.2⟩,
+    (fun c h => ⟨((c.plain.zerocheck, c.plain.lincheck, c.plain.ringSwitch), c.opening, c.inner.sacrifice,
+        c.inner.batch, c.inner.β, c.inner.columns), ⟨front_fits .., h.1, trivial, h.2.1, trivial, h.2.2⟩,
       by simp [maskedRepetitionDraws, frontDraws, innerDraws]⟩)
     fun p h => ⟨⟨⟨p.1.1, p.1.2.1, p.1.2.2, p.2.1.opening⟩, p.2.1.pair, ⟨p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩,
       ⟨h.2.1, h.2.2.2.1, h.2.2.2.2.2⟩, by simp [maskedRepetitionDraws, frontDraws, innerDraws, MaskedCoins.opening]⟩

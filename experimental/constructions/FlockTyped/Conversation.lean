@@ -66,25 +66,40 @@ def openingTurns (m bits : Nat) : List Move :=
     ((List.range (levelsAt m - 1)).flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
     laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits
 
-/-- **A repetition's first three phases**: the zerocheck's outer coins; its rows and z; its rounds; a and b, then α and β;
-the lincheck's rounds; its row and last coin; each claim's slices and its seven coins; the batch. -/
-def frontPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
-    Phase (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S)
-      (ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S) :=
+/-- **The zerocheck**: its outer coins; its rows; z; its rounds; a and b. -/
+def zerocheckPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
+    Phase (ZerocheckResponse E S) (ZerocheckCoins E S) :=
   let n := Format.number coin bits
   .via (.append (.draw ((S.m - 13) * bits) (.vector n (S.m - 13))) <|
       .append (.send ((Format.vector n 64).pair (.vector n 64))) <| .append (.draw bits n) <|
-      .append (.rounds (S.m - 6) (n.pair n) bits n) <|
-      .append (.send (n.pair n)) <| .append (.draw bits n) <| .append (.draw bits n) <|
-      .append (.rounds (S.kLog - 6) (n.pair n) bits n) <|
-      .append (.send (.vector n 64)) <| .append (.draw bits n) <|
-      .append (.rounds S.claims (.vector n 128) (7 * bits) (.vector n 7)) <|
+      .append (.rounds (S.m - 6) (n.pair n) bits n) <| .send (n.pair n))
+    (fun (_, (rowAB, rowC), _, rounds, (a, b)) => ⟨rowAB, rowC, rounds, a, b⟩)
+    (fun r => ((), (r.rowAB, r.rowC), (), r.rounds, (r.a, r.b)))
+    (fun (outer, _, z, ρ, _) => ⟨outer, z, ρ⟩) (fun c => (c.outer, (), c.z, c.ρ, ()))
+
+/-- **The lincheck**: α, then β; its rounds; its row; its last coin. -/
+def lincheckPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
+    Phase (LincheckResponse E S) (LincheckCoins E S) :=
+  let n := Format.number coin bits
+  .via (.append (.draw bits n) <| .append (.draw bits n) <| .append (.rounds (S.kLog - 6) (n.pair n) bits n) <|
+      .append (.send (.vector n 64)) <| .draw bits n)
+    (fun (_, _, rounds, row, _) => ⟨rounds, row⟩) (fun r => ((), (), r.rounds, r.row, ()))
+    (fun (α, β, rounds, _, last) => ⟨α, β, last, rounds⟩) (fun c => (c.α, c.β, c.rounds, (), c.last))
+
+/-- **The ring switch**: each claim's slices and its seven coins; the batch. -/
+def ringSwitchPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
+    Phase (RingSwitchResponse E S) (RingSwitchCoins E S) :=
+  let n := Format.number coin bits
+  .via (.append (.rounds S.claims (.vector n 128) (7 * bits) (.vector n 7)) <|
       .draw (S.claims * bits) (.vector n S.claims))
-    (fun ((), (rowAB, rowC), (), zr, (a, b), (), (), lr, row, (), slices, ()) =>
-      (⟨rowAB, rowC, zr, a, b⟩, ⟨lr, row⟩, ⟨slices⟩))
-    (fun (z, l, r) => ((), (z.rowAB, z.rowC), (), z.rounds, (z.a, z.b), (), (), l.rounds, l.row, (), r.slices, ()))
-    (fun (outer, (), z, ρ, (), α, β, lr, (), last, points, batch) => (⟨outer, z, ρ⟩, ⟨α, β, last, lr⟩, ⟨points, batch⟩))
-    (fun (z, l, r) => (z.outer, (), z.z, z.ρ, (), l.α, l.β, l.rounds, (), l.last, r.points, r.batch))
+    (fun (slices, _) => ⟨slices⟩) (fun r => (r.slices, ())) (fun (points, batch) => ⟨points, batch⟩)
+    (fun c => (c.points, c.batch))
+
+/-- A repetition's first three phases. -/
+def frontPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
+    Phase (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S)
+      (ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S) :=
+  (zerocheckPhase coin bits S).append ((lincheckPhase coin bits S).append (ringSwitchPhase coin bits S))
 
 /-- The codec that writes nothing: the turns of a phase do not depend on the codec. -/
 def Codec.nothing : Codec Unit := ⟨fun _ => [], fun _ => some ()⟩

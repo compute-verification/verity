@@ -158,15 +158,6 @@ end formats
 theorem drawsIn_length (ts : List Move) : drawsIn ts ts.length = drawCount ts := by
   simp only [drawsIn, drawCount, List.take_length]
 
-theorem drawCount_rounds (n bits : Nat) : drawCount (rounds n bits) = n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    simp only [rounds, List.replicate_succ, List.flatten_cons] at ih ⊢
-    rw [drawCount_append, ih]
-    simp [drawCount, Move.isDraw, List.countP_cons]
-    omega
-
 theorem lanesAt_pos (m l : Nat) : 1 ≤ lanesAt m l := by
   simp only [lanesAt, levelAt, firstLanes]
   repeat (first | omega | split)

@@ -195,35 +195,19 @@ theorem readFront_reads (S : Constraints) (ms rest : List Message)
     (ms[2 + (S.m - 6) + (S.kLog - 6)]?).bind (Format.vector num 64).codec.decode = some r.2.1.row ∧
     (∀ k : Fin S.claims, (ms[3 + (S.m - 6) + (S.kLog - 6) + k.val]?).bind (Format.vector num 128).codec.decode =
       some (r.2.2.slices k)) := by
-  obtain ⟨⟨_, rows, _, zr, ab, _, _, lr, row, _, slices, _⟩, rfl, h'⟩ := Phase.via_reads h
-  obtain ⟨_, e, h⟩ := Phase.append_reads h'
-  obtain ⟨-, rfl⟩ := pure_reads e
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨rfl, d₀⟩ := next_drop (p := 0) (by simpa [Phase.send] using e)
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨-, rfl⟩ := pure_reads e
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨rfl, v₁⟩ := vectorM_drop _ _ _ _ _ _ (Phase.rounds_reply .. ▸ e)
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨rfl, d₁⟩ := next_drop e
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨-, rfl⟩ := pure_reads e
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨-, rfl⟩ := pure_reads e
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨rfl, v₂⟩ := vectorM_drop _ _ _ _ _ _ (Phase.rounds_reply .. ▸ e)
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨rfl, d₂⟩ := next_drop e
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨-, rfl⟩ := pure_reads e
-  obtain ⟨_, e, h⟩ := Phase.append_reads h
-  obtain ⟨-, v₃⟩ := vectorM_drop _ _ _ _ _ _ (Phase.rounds_reply .. ▸ e)
-  refine ⟨d₀, v₁, d₁, fun i => ?_, ?_, fun k => ?_⟩
-  · rw [show 2 + (S.m - 6) + i.val = 0 + 1 + (S.m - 6) + 1 + i.val by omega]; exact v₂ i
-  · rw [show 2 + (S.m - 6) + (S.kLog - 6) = 0 + 1 + (S.m - 6) + 1 + (S.kLog - 6) by omega]; exact d₂
-  · rw [show 3 + (S.m - 6) + (S.kLog - 6) + k.val = 0 + 1 + (S.m - 6) + 1 + (S.kLog - 6) + 1 + k.val by omega]
-    exact v₃ k
-
+  have after : ∀ {X : Type 1} {n : Nat} (f : Fin n → X) (t : List X) k, (List.ofFn f ++ t)[n + k]? = t[k]? :=
+    fun f t k => by simp [List.getElem?_append_right]
+  have at_ := fun k {X : Type} (f : Format X) x => (frontPhase coin numberBits S).reads_at h k ⟨f, x⟩
+  simp only [phase] at at_
+  refine ⟨at_ _ _ _ rfl, fun i => ?_, ?_, fun i => ?_, ?_, fun k => ?_⟩
+  · rw [Nat.add_comm]; exact at_ _ ((num).pair num) _ (by simp [List.getElem?_append])
+  · rw [Nat.add_comm]; exact at_ _ ((num).pair num) _ (after _ _ 0)
+  · rw [show 2 + (S.m - 6) + i.val = S.m - 6 + (i + 1) + 1 by omega]
+    exact at_ _ ((num).pair num) _ ((after ..).trans (by simp [List.getElem?_append]))
+  · rw [show 2 + (S.m - 6) + (S.kLog - 6) = S.m - 6 + (S.kLog - 6 + 0 + 1) + 1 by omega]
+    exact at_ _ (Format.vector num 64) _ ((after ..).trans (List.getElem?_cons_succ.trans (after _ _ 0)))
+  · rw [show 3 + (S.m - 6) + (S.kLog - 6) + k.val = S.m - 6 + (S.kLog - 6 + (k + 1) + 1) + 1 by omega]
+    exact at_ _ (Format.vector num 128) _ ((after ..).trans ((after ..).trans (by simp)))
 
 theorem takes_readOpening (m : Nat) :
     ∃ N, Takes (readOpening coin numberBits digest digestBits m : Replies (OpeningResponse Digest E)) N := by
@@ -240,7 +224,7 @@ theorem takes_readRepetition (S : Constraints) :
   obtain ⟨K, hK⟩ := takes_readOpening coin numberBits digest digestBits (Digest := Digest) S.m
   apply Exists.intro
   unfold readRepetition
-  apply takes_bind (takes_readFront coin numberBits S)
+  apply takes_bind (frontPhase coin numberBits S).takes
   · intro x
     rcases x with ⟨_, _, _⟩
     exact takes_bind hK fun _ => takes_pure _

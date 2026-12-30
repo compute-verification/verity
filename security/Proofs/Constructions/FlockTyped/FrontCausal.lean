@@ -52,69 +52,36 @@ theorem numbers_inj {n : Nat} {v v' : Fin n → E}
     (h : List.ofFn (fun i => (num).write (v i)) = List.ofFn fun i => (num).write (v' i)) : v = v' :=
   funext fun i => number_inj coin numberBits long back (by simpa using congrArg (fun l => l[i.val]?) h)
 
-/-- **The first three phases agree**, whatever writes them, where each message reads only the coins before it: the rows
-the outer coins, a round the coins before it, the lincheck's row every coin but its last, the slices none of their own. -/
-theorem front_agrees_of (S : Constraints) (z : ZerocheckCoins E S → ZerocheckResponse E S)
-    (l : ZerocheckCoins E S → LincheckCoins E S → LincheckResponse E S)
-    (s : ZerocheckCoins E S → LincheckCoins E S → RingSwitchCoins E S → RingSwitchResponse E S)
-    (rows : ∀ o x x' ρ ρ', ((z ⟨o, x, ρ⟩).rowAB, (z ⟨o, x, ρ⟩).rowC) = ((z ⟨o, x', ρ'⟩).rowAB, (z ⟨o, x', ρ'⟩).rowC))
-    (rounds : ∀ o x ρ ρ' (i : Fin (S.m - 6)), before ρ i = before ρ' i → (z ⟨o, x, ρ⟩).rounds i = (z ⟨o, x, ρ'⟩).rounds i)
-    (folds : ∀ c α β t t' r r' (i : Fin (S.kLog - 6)), before r i = before r' i → (l c ⟨α, β, t, r⟩).rounds i = (l c ⟨α, β, t', r'⟩).rounds i)
-    (row : ∀ c α β t t' r, (l c ⟨α, β, t, r⟩).row = (l c ⟨α, β, t', r⟩).row)
-    (slices : ∀ c c' r r', (s c c' r).slices = (s c c' r').slices) (c c' : RepetitionCoins E S) :
-    let msgs := fun c : RepetitionCoins E S => frontMessages coin numberBits S (z c.zerocheck)
-      (l c.zerocheck c.lincheck) (s c.zerocheck c.lincheck c.ringSwitch)
-    Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs c) (msgs c') := by
-  intro msgs
-  obtain ⟨⟨outer, zc, ρ⟩, ⟨α, β, last, lr⟩, rc, op⟩ := c
-  obtain ⟨⟨outer', zc', ρ'⟩, ⟨α', β', last', lr'⟩, rc', op'⟩ := c'
-  dsimp only [msgs, frontTurns, frontDraws, frontMessages, frontPhase, phase]
-  simp only [Phase.flatten_ofFn_single]
-  refine agrees_draw fun e => ?_
-  obtain rfl := vector_inj coin numberBits long back e
-  refine agrees_send (congrArg _ (rows ..)) (agrees_draw fun e => ?_)
-  obtain rfl := number_inj coin numberBits long back e
-  refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
-    (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
-      ρ ρ' _ _ fun i h => congrArg ((num).pair num).write (rounds _ _ _ _ i h)) fun e => ?_
-  obtain rfl := numbers_inj coin numberBits long back e
-  refine agrees_send rfl (agrees_draw fun e => ?_)
-  obtain rfl := number_inj coin numberBits long back e
-  refine agrees_draw fun e => ?_
-  obtain rfl := number_inj coin numberBits long back e
-  refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
-    (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
-      lr lr' _ _ fun i h => congrArg ((num).pair num).write (folds _ _ _ _ _ _ _ i h)) fun e => ?_
-  obtain rfl := numbers_inj coin numberBits long back e
-  refine agrees_send (congrArg _ (row ..)) (agrees_draw fun e => ?_)
-  obtain rfl := number_inj coin numberBits long back e
-  rw [slices _ _ rc rc']
-  exact agrees_rfl _ _ _ _
-
-end
-
-section
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (lagrange : E → Fin 64 → E) (skip : SkipDomain E)
-  (pinned : Fin 7 → E) (S : Constraints) (z : Table S)
-
-/-- The honest zerocheck's round reads only the coins before it. -/
-theorem zerocheck_before (o : Fin (S.m - 13) → E) (x : E) (ρ ρ' : Fin (S.m - 6) → E) (i : Fin (S.m - 6))
-    (h : before ρ i = before ρ' i) : (zerocheck lagrange skip pinned S z ⟨o, x, ρ⟩).2.rounds i =
-      (zerocheck lagrange skip pinned S z ⟨o, x, ρ'⟩).2.rounds i := by
-  simp only [zerocheck]; exact zerocheckFrom_before _ _ _ _ ρ ρ' i h
-
-/-- The honest lincheck's. -/
-theorem lincheck_before (ev : Evaluations E E S) (α β t t' : E) (r r' : Fin (S.kLog - 6) → E) (i : Fin (S.kLog - 6))
-    (h : before r i = before r' i) : (lincheck lagrange S z ev ⟨α, β, t, r⟩).2.rounds i =
-      (lincheck lagrange S z ev ⟨α, β, t', r'⟩).2.rounds i := by
-  simp only [lincheck]; exact lincheckTables_before r r' _ _ i h
-
 end
 
 section
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (coin : Codec E) (numberBits : Nat)
   (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
+
+/-- **The honest front follows the coins**, on any table and link claims. -/
+theorem front_follows (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S)
+    (c c' : RepetitionCoins E S) :
+    (frontPhase coin numberBits S).Follows (c.zerocheck, c.lincheck, c.ringSwitch)
+      (c'.zerocheck, c'.lincheck, c'.ringSwitch) (honestFront lagrange skip pinned packing S z links c).2
+      (honestFront lagrange skip pinned packing S z links c').2 := by
+  obtain ⟨⟨o, x, ρ⟩, ⟨α, β, t, r⟩, s, _⟩ := c
+  obtain ⟨⟨o', x', ρ'⟩, ⟨α', β', t', r'⟩, s', _⟩ := c'
+  simp only [phase, true_and, and_true, true_implies, implies_true]
+  refine ⟨?_, fun e => ⟨?_, fun e' _ _ => ?_⟩⟩
+  · rintro rfl
+    refine ⟨rfl, ?_⟩
+    rintro rfl
+    refine ⟨fun i h => ?_, ?_⟩
+    · simp only [honestFront, zerocheck]; exact zerocheckFrom_before _ _ _ _ ρ ρ' i h
+    · rintro rfl; rfl
+  · obtain ⟨⟩ := e
+    rintro rfl rfl
+    refine ⟨fun i h => ?_, ?_⟩
+    · simp only [honestFront, lincheck]; exact lincheckTables_before r r' _ _ i h
+    · rintro rfl; rfl
+  · obtain ⟨⟩ := e; obtain ⟨⟩ := e'; rfl
+
 include long back
 
 /-- **The first three phases agree**, on any table and link claims. -/
@@ -124,12 +91,8 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
       let f := honestFront lagrange skip pinned packing S z links c
       frontMessages coin numberBits S f.2.1 f.2.2.1 f.2.2.2
     Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs c) (msgs c') :=
-  front_agrees_of coin numberBits long back S (fun c => (zerocheck lagrange skip pinned S z c).2)
-    (fun c c' => (lincheck lagrange S z (zerocheck lagrange skip pinned S z c).1 c').2)
-    (fun c c' r => (ringSwitch packing S z (gather (lincheck lagrange S z (zerocheck lagrange skip pinned S z c).1 c').1
-      ((zerocheck lagrange skip pinned S z c).1.cClaim lagrange) links) r).2)
-    (fun _ _ _ _ _ => rfl) (zerocheck_before lagrange skip pinned S z)
-    (fun _ => lincheck_before lagrange S z _) (fun _ _ _ _ _ _ => rfl) (fun _ _ _ _ => rfl) c c'
+  Phase.agrees _ (front_backs coin numberBits long back S) (front_fits ..) (front_fits ..)
+    (front_follows coin numberBits lagrange skip pinned packing S z links c c')
 
 omit long back in
 /-- **`FrontCausal`**, on codecs that write numbers of their width and read them back. -/

@@ -93,20 +93,23 @@ theorem openingDraws_widths (S : Constraints) (c : OpeningCoins E) (fit : c.Fit 
     map_length_const _ _ (length_wide coin numberBits long), fr, lanesLast, queryDraws_widths coin numberBits long, fq, fa]
   simp [drawWidths, lastTurns, length_countWrite coin numberBits long, length_number coin numberBits long, fp]
 
-theorem repetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e) (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
+theorem repetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
+    (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
     (repetitionDraws coin numberBits c).map List.length = drawWidths (repetitionTurns S numberBits) := by
   rw [repetitionDraws, repetitionTurns, List.map_append, drawWidths_append, frontDraws_widths coin numberBits long back,
     openingDraws_widths coin numberBits long S _ fit]
 
 /-- **Every draw has its move's width**, for coins of the schedule's lengths. -/
-theorem sessionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e) (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
+theorem sessionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
+    (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
     (sessionDraws coin numberBits c).map List.length = drawWidths (sessionTurns S numberBits) := by
   have points : ((Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points).length =
       2 * (24 + S.blocksLog) * numberBits := by
     rw [Nat.mul_assoc]
     exact length_writeVector _ _ (length_vector coin numberBits long _) 2 c.points
   rw [sessionDraws, sessionTurns, List.map_append, List.map_append, List.map_cons, List.map_nil, points,
-    repetitionDraws_widths coin numberBits long back S _ fit.1, repetitionDraws_widths coin numberBits long back S _ fit.2]
+    repetitionDraws_widths coin numberBits long back S _ fit.1,
+    repetitionDraws_widths coin numberBits long back S _ fit.2]
   simp [drawWidths_append, drawWidths]
 
 end widths
@@ -210,7 +213,7 @@ theorem mixes_opening (S : Constraints) : Mixes (openingDraws coin numberBits) (
 
 theorem mixes_repetition (S : Constraints) :
     Mixes (repetitionDraws coin numberBits) fun c : RepetitionCoins E S => c.opening.Fit S :=
-  mixes_of (mixes_prod (front_inOrder coin numberBits S).mixes (mixes_opening coin numberBits S)) _ _
+  mixes_of (mixes_prod (frontPhase coin numberBits S).mixes (mixes_opening coin numberBits S)) _ _
     (fun c h => ⟨((c.zerocheck, c.lincheck, c.ringSwitch), c.opening), ⟨front_fits .., h⟩, rfl⟩)
     (fun p h => ⟨⟨p.1.1, p.1.2.1, p.1.2.2, p.2⟩, h.2, rfl⟩)
 
