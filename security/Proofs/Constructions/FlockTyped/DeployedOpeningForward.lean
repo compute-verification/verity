@@ -26,8 +26,8 @@ structure At (m : ℕ) (p : LigeritoProof) (rs : Array Round) (k l : ℕ) (st : 
 
 /-- The typed level l of the forward fold, on the deployed proof, the record's rounds from round k and the openings. -/
 def stepT (m : ℕ) (word : F128 → Word) (p : LigeritoProof) (rs : Array Round) (k : ℕ)
-    (a : Carried F128 F128 × List (List Root) × List (List ℕ)) (l : ℕ) :
-    Carried F128 F128 × List (List Root) × List (List ℕ) :=
+    (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (l : ℕ) :
+    Carried F128 F128 × List (List ByteArray) × List (List ℕ) :=
   let x := level packing.pack (fun c : F128 => c.lo.toNat) l (levelAt m l) (foldAt m p l)
     (foldCoinsAt rs (levelAt m l).lanes (startAt m k l)) ((openingsOf m word p).getD l ⟨[], [], []⟩) a.1
   (x.1, a.2.1 ++ [(foldAt m p l).cap], a.2.2 ++ [x.2])

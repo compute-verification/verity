@@ -8,20 +8,20 @@ open _root_.Flock (F128 F256 LigeritoProof Round LState Transcript Poly MerkleSc
 open FlockSoundness.Refine
 
 section run
-variable {ms : MerkleScheme} {word : F128 → Word} {node : Root → Root → Root}
-  {leaf : List Word → List Bool → Root}
+variable {ms : MerkleScheme} {word : F128 → Word}
+  {leaf : List Word → List Bool → ByteArray}
 
-theorem run_forward (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+theorem run_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (low : 22 ≤ m) (high : m ≤ 35) (sch : _root_.Flock.Schedule)
     (hM : Matches m sch)
     (T : F128) (cap : Array ByteArray) (p : LigeritoProof) (basisAtD : Array F256 → ℕ → Array F256)
     {t t' : Transcript} (hwf : RoundsWF t.rounds)
     (h : _root_.Flock.ligerito ms sch T cap p basisAtD t = .ok ((), t')) :
     (p.initialCap == cap) = true ∧ ∃ (out : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st st' : LState)
-      (tr tr' : Transcript), LastInv m node leaf (8 * ms.saltBytes) word cap p t.rounds t.k out st tr
+      (tr tr' : Transcript), LastInv m ms.node leaf (8 * ms.saltBytes) word cap p t.rounds t.k out st tr
         ((List.range' 1 (levelsAt m - 2)).foldl (stepT m word p t.rounds t.k)
           (stepT m word p t.rounds t.k (begin T p.oodValues[0]! (unsaid p.messages[0]!)
-            (coinsAt t.rounds t.k).toList (oneAt t.rounds (t.k + 1)), [cap.toList.map root], []) 0)) ∧
+            (coinsAt t.rounds t.k).toList (oneAt t.rounds (t.k + 1)), [cap.toList], []) 0)) ∧
       finalProg p basisAtD (m - 7) (wides (widesFrom t.rounds (t.k + 2) (firstLanes m))) out.2.2.1 out.2.2.2 st tr =
         .ok (((), st'), tr') := by
   have hM' := hM
@@ -121,10 +121,10 @@ theorem run_forward (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0
     (by subst hstL hst0; rfl) (by subst hstL hst0; rfl) (by subst hstL; rfl)
     (by subst hstL; dsimp only; rw [hcn0, ← hP0])
   obtain ⟨-, -, -, -, -, -, -, -, -, hcr0, -⟩ := hlv 0 (by omega)
-  have hI0 : LoopInv m node leaf (8 * ms.saltBytes) word cap p t.rounds t.k 0
+  have hI0 : LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p t.rounds t.k 0
       (sch.n - sch.k0 + 1, p.recursiveCaps[0]!, #[], 0) stL t₁₇
       (stepT m word p t.rounds t.k (begin T p.oodValues[0]! (unsaid p.messages[0]!)
-        (coinsAt t.rounds t.k).toList (oneAt t.rounds (t.k + 1)), [cap.toList.map root], []) 0) := by
+        (coinsAt t.rounds t.k).toList (oneAt t.rounds (t.k + 1)), [cap.toList], []) 0) := by
     refine ⟨hA1.sim ?_ rfl ?_ rfl (by simp), ?_, ?_, ?_, ?_⟩
     · have := hcr0 (by omega); rw [hcn0]; simp only at this ⊢; omega
     · rw [level_eq packing.pack _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]; rfl

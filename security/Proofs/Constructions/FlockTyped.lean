@@ -42,6 +42,7 @@ import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
+import Proofs.Constructions.FlockTyped.DeployedRows
 import Proofs.Constructions.FlockTyped.DeployedConstraints
 import Proofs.Constructions.FlockTyped.DeployedRepetition
 import Proofs.Constructions.FlockTyped.DeployedSetup
@@ -98,7 +99,7 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedOpeningBasis.lean`, the deployed basis at the original point is the typed batched basis's (`basis_bridge`,
 `basis_residual`).
 `DeployedOpeningHashes.lean`, the words under the deployed packing and the hashes of `hm96-sha512/v1` (`pack_word`,
-`enforced_packed`, `bytes_root`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
+`enforced_packed`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
 `DeployedOpeningRun.lean`, the typed response, coins and openings read from a deployed proof and record, the refusals
 the typed check cannot see (`Shape`), and the schedule's facts (`matches_of`); `DeployedOpeningLoop.lean`, the deployed
 lane rounds (`challenges_run`), a level's claim, queries and paths (`level_tracks`, `merkle_level`, `enforced_level`)
@@ -111,7 +112,8 @@ through the levels and `residual`'s pieces; `OpeningResidual.lean`, the last wei
 prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lean`, the opening's law (`opening_holds`);
 `SessionLaw.lean`, the composed laws: the honest repetition passes its check and Flock accepts the honest session
 (`repetition_correct`, `session_correct`).
-`RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
+`RingSwitchPhase.lean`, the batched basis's entries (`switchBasis_get`) and the ring switch's law, the top's
+`RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
 `basis_eq_typed`, `basis_at`), at the deployed packing (`DeployedPacking.lean`: `packing_facts`).
@@ -119,6 +121,8 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
 `DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
 (`phases_ringSwitch`).
+`DeployedRows.lean`, the rows of a deployed statement's matrices as lists of columns, counted as its layout counts them
+(`statementRow`, `statementRow_count`).
 `DeployedConstraints.lean`, the constraints a deployed statement stands for, realized by its circuit fold and with its
 regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`

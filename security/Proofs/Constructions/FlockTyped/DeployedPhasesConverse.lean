@@ -114,7 +114,7 @@ theorem phases_accept (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) (rea
       exact ⟨slices k (by omega), h.skip_size, h.size⟩)
     (fun k hk => by
       refine (equation_iff S (by omega) (claims ⟨k, by omega⟩) p.ringSwitches[k]!).mp (hb _ ?_)
-      simp only [b, checkRingSwitch, List.mem_map, List.mem_finRange, true_and]
+      simp only [b, checkRingSwitch_eq, List.mem_map, List.mem_finRange, true_and]
       exact ⟨⟨k, by omega⟩, rfl⟩)
     (by rw [size]; exact answered.ringSwitch)
   rw [size] at third

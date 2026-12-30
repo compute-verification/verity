@@ -154,6 +154,6 @@ theorem masked_checkLincheck (lagrange : F → Fin 64 → F) (S : Constraints) (
     r.1.value.eval h = r'.1.value ∧ r.1.skip = r'.1.skip ∧ r.1.point = r'.1.point ∧
       r.2.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2 := by
   refine ⟨eval_dot _ _ h, rfl, rfl, ?_⟩
-  simp only [checkLincheck, check, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
+  simp only [checkLincheck, claimAfter, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
 
 end Constructions.FlockTyped

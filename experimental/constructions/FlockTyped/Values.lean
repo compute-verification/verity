@@ -24,13 +24,21 @@ def Region.At {kLog blocksLog : Nat} (R : Region kLog blocksLog) (c : Fin (2^kLo
   ∀ j : Fin kLog, c.val.testBit j.val = R.bitAt i.val j
 
 /-- A block-diagonal R1CS over GF(2): 2^blocksLog blocks of 2^kLog bits, each with the same A and B and a
-    pinned one, and the public regions. A block holds at least the 64 bits of the skip index. -/
+    pinned one, and the public regions. A block holds at least the 64 bits of the skip index. A row of A or B is the
+    list of its columns; a column listed twice cancels. -/
 structure Constraints where
   (kLog blocksLog : Nat)
   (six : 6 ≤ kLog)
-  (A B : Fin (2^kLog) → Fin (2^kLog) → Bool)
+  (rowsA rowsB : Fin (2^kLog) → List (Fin (2^kLog)))
   (pin : Fin (2^kLog))
   (regions : List (Region kLog blocksLog))
+
+/-- The bit a row has at column j: whether it lists j an odd number of times. -/
+def rowBit {n : Nat} (row : List (Fin n)) (j : Fin n) : Bool := row.count j % 2 == 1
+
+/-- The matrices A and B, entry by entry. -/
+def Constraints.A (S : Constraints) (i j : Fin (2^S.kLog)) : Bool := rowBit (S.rowsA i) j
+def Constraints.B (S : Constraints) (i j : Fin (2^S.kLog)) : Bool := rowBit (S.rowsB i) j
 
 /-- log₂ of the table's bits, and the claims a repetition opens: lincheck's, zerocheck's c, two per region. -/
 def Constraints.m (S : Constraints) : Nat := S.blocksLog + S.kLog
@@ -52,9 +60,6 @@ def Satisfies (S : Constraints) (z : Table S) : Prop :=
   (∀ o i, (apply S.A (z o) i && apply S.B (z o) i) = z o i) ∧ (∀ o, z o S.pin = true) ∧
     ∀ R ∈ S.regions, ∀ o c i, R.At c i → z o c = R.bits o i
 
-/-- A Merkle root: a SHA-512 digest. -/
-abbrev Root := Bits 512
-
 /-- The numbers a phase sends, over the coins E: E itself in Flock, affine forms in the pads when masked. -/
 class Sent (E A : Type) extends Add A, HAdd A E A, HMul A E A where
   zero : A
@@ -72,7 +77,8 @@ structure Product (A : Type) where (claim a b : A)
 
 def Product.Holds {A : Type} [Mul A] (p : Product A) : Prop := p.claim = p.a * p.b
 
-variable (E A : Type)
+-- Digest: the commitment's digests, which a check hashes and compares and never reads the bits of.
+variable (Digest E A : Type)
 /-- A claim on the table: its extension, with weights `skip` on the six low address bits and multilinear in
     the others, is `value` at `point`. -/
 structure Claim (S : Constraints) where (value : A) (skip : Fin 64 → E) (point : Fin (S.m - 6) → E)
@@ -81,7 +87,7 @@ structure Claim (S : Constraints) where (value : A) (skip : Fin 64 → E) (point
 structure Evaluations (S : Constraints) where (z : E) (ρ outer : Fin (S.m - 6) → E) (a b c : A)
 
 /-- What the ring switch leaves for the opening: Σ_y f(y)·basis(y) = total, f the packed table. -/
-structure Batched (S : Constraints) where (total : A) (basis : Fin (2^(S.m - 7)) → E)
+structure Batched (S : Constraints) where (total : A) (basis : Vector E (2^(S.m - 7)))
 
 /-- A sumcheck round's quadratic, at one and at infinity; its value at zero follows from the claim. -/
 abbrev Quadratic := A × A
@@ -118,7 +124,7 @@ abbrev Said := Wide A × Wide A
     two out-of-domain values, each with its message; and the message of its queries' sum. -/
 structure Fold where
   (rounds : List (Said A))
-  (cap : List Root)
+  (cap : List Digest)
   (samples : List (A × Said A))
   (batch : Said A)
 
@@ -127,7 +133,7 @@ structure Fold where
 structure OpeningResponse where
   (value : A)
   (first : Said A)
-  (folds : List (Fold A))
+  (folds : List (Fold Digest A))
   (last : List (Said A))
   (word : List A)
 
@@ -153,10 +159,10 @@ structure OpeningCoins where
 abbrev Word := Bits 128
 
 /-- The answers to one level's queries, each its row, its leaf's salt and its Merkle path. -/
-structure Queried where (rows : List (List Word)) (salts : List (List Bool)) (paths : List (List Root))
+structure Queried where (rows : List (List Word)) (salts : List (List Bool)) (paths : List (List Digest))
 
 /-- The openings, level 0 first. Rows are sent as words, in the clear and masked alike. -/
-abbrev Openings (_ : Type) := List Queried
+abbrev Openings := List (Queried Digest)
 
 /-- The two link points: a region's free bits read coordinates 0 to 23, the block bits 24 on. -/
 abbrev LinkPoints (S : Constraints) := Fin 2 → Fin (24 + S.blocksLog) → E
@@ -166,7 +172,7 @@ structure RepetitionResponse (S : Constraints) where
   (zerocheck : ZerocheckResponse A S)
   (lincheck : LincheckResponse A S)
   (ringSwitch : RingSwitchResponse E S)
-  (opening : OpeningResponse A)
+  (opening : OpeningResponse Digest A)
 
 structure RepetitionCoins (S : Constraints) where
   (zerocheck : ZerocheckCoins E S)
@@ -177,15 +183,15 @@ structure RepetitionCoins (S : Constraints) where
 /-- A session's messages: the cap (the table's Merkle tree cut at a level, its digests in order), both repetitions',
     then, after the last coin, both openings. -/
 structure SessionResponse (S : Constraints) where
-  (root : List Root)
-  (first second : RepetitionResponse E A S)
-  (openings : Openings A × Openings A)
+  (root : List Digest)
+  (first second : RepetitionResponse Digest E A S)
+  (openings : Openings Digest × Openings Digest)
 
 structure SessionCoins (S : Constraints) where
   (points : LinkPoints E S)
   (first second : RepetitionCoins E S)
 
-variable {E A}
+variable {Digest E A}
 /-- A public claim as one about sent numbers. -/
 def Claim.lift [Sent E A] {S : Constraints} (c : Claim E E S) : Claim E A S := ⟨(Sent.zero E : A) + c.value, c.skip, c.point⟩
 
@@ -203,6 +209,47 @@ def bit {S : Constraints} (z : Table S) (a : Nat) : Bool :=
 def eqAt {n : Nat} (point : Fin n → F) (u : Nat) : F :=
   (List.finRange n).foldl (fun acc j => acc * if u.testBit j.val then point j else 1 + point j) 1
 
+/-- eq(point, u) at every u below 2^n (`eqTable_get`): each coordinate doubles the table, its bit 0's half first. -/
+def eqTable : {n : Nat} → (Fin n → F) → Vector F (2^n)
+  | 0, _ => #v[1]
+  | n + 1, point =>
+    let table := eqTable fun j => point j.castSucc
+    let one := point (Fin.last n)
+    let zero := 1 + one
+    (table.map (· * zero) ++ table.map (· * one)).cast (by rw [Nat.pow_succ, Nat.mul_two])
+
+theorem eqAt_succ {n : Nat} (point : Fin (n + 1) → F) (u : Nat) : eqAt point u =
+    eqAt (fun j => point j.castSucc) u * if u.testBit n then point (Fin.last n) else 1 + point (Fin.last n) := by
+  simp [eqAt, List.finRange_succ_last, List.foldl_append, List.foldl_map]
+
+/-- eq reads its point's bits of u only. -/
+theorem eqAt_congr {n : Nat} (point : Fin n → F) {u v : Nat} (same : ∀ j < n, u.testBit j = v.testBit j) :
+    eqAt point u = eqAt point v := by
+  unfold eqAt
+  congr 1
+  funext acc j
+  rw [same j.val j.isLt]
+
+theorem eqTable_get : ∀ {n : Nat} (point : Fin n → F) (u : Nat) (hu : u < 2^n), (eqTable point)[u] = eqAt point u
+  | 0, _, u, hu => by simp [eqTable, eqAt]
+  | n + 1, point, u, hu => by
+    rw [eqAt_succ]
+    simp only [eqTable, Vector.getElem_cast, Vector.getElem_append, Vector.getElem_map, eqTable_get]
+    split
+    · next h => rw [Nat.testBit_lt_two_pow h]; rfl
+    · next h =>
+      obtain ⟨v, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt h)
+      have low : v < 2^n := by rw [Nat.pow_succ] at hu; omega
+      rw [Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow low]
+      exact congrArg (· * _) (eqAt_congr _ fun j hj => by
+        rw [Nat.add_sub_cancel_left, Nat.testBit_two_pow_add_gt hj])
+
+/-- eq at any u, from the table. -/
+theorem eqTable_mod {n : Nat} (point : Fin n → F) (u : Nat) :
+    (eqTable point)[u % 2^n]'(Nat.mod_lt _ (Nat.two_pow_pos n)) = eqAt point u := by
+  rw [eqTable_get]
+  exact eqAt_congr point fun j hj => by simp [Nat.testBit_mod_two_pow, hj]
+
 /-- The extension of a sequence of 2^m bits at a claim's weights and point. -/
 def extension {m : Nat} (skip : Fin 64 → F) (point : Fin (m - 6) → F) (x : Nat → Bool) : F :=
   (List.range (2^m)).foldl (fun acc a =>
@@ -217,7 +264,7 @@ def Evaluations.Holds {S : Constraints} (lagrange : F → Fin 64 → F) (e : Eva
 
 /-- `pack` takes 128 bits to one value of F. -/
 def Batched.Holds {S : Constraints} (pack : (Fin 128 → Bool) → F) (c : Batched F F S) (z : Table S) : Prop :=
-  (List.finRange (2^(S.m - 7))).foldl (fun acc y => acc + pack (fun v => bit z (128 * y.val + v.val)) * c.basis y) 0
+  (List.finRange (2^(S.m - 7))).foldl (fun acc y => acc + pack (fun v => bit z (128 * y.val + v.val)) * c.basis[y]) 0
     = c.total
 
 end Constructions.FlockTyped

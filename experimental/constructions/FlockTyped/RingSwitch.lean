@@ -44,12 +44,18 @@ def Claim.tail {A : Type} {S : Constraints} (c : Claim E A S) : Fin (S.m - 7) �
 def switchWeight {A : Type} {S : Constraints} (c : Claim E A S) (v : Fin 128) : E :=
   c.skip ⟨v.val % 64, Nat.mod_lt _ (by decide)⟩ * if v.val / 64 = 1 then c.low else 1 + c.low
 
-/-- The batched basis: Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. It reads the claims' points and the coins only. -/
+/-- Σ_u w(u)·(bit u of e). -/
+def Packing.weigh (p : Packing E) (w : Vector E 128) (e : E) : E :=
+  Fin.foldl 128 (fun acc u => if p.bit e u then acc + w[u] else acc) 0
+
+/-- The batched basis: at y, Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. It reads the claims' points and the coins
+    only, one claim's two tables of eq at a time. -/
 def switchBasis (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S)
-    (c : RingSwitchCoins E S) (y : Fin (2^(S.m - 7))) : E :=
-  (List.finRange S.claims).foldl (fun (acc : E) k => acc +
-    (List.finRange 128).foldl (fun acc u => acc + eqAt (c.points k) u.val * p.coordinate u (eqAt (cs k).tail y.val)) 0 *
-      c.batch k) 0
+    (c : RingSwitchCoins E S) : Vector E (2^(S.m - 7)) :=
+  Fin.foldl S.claims (fun (table : Vector E (2^(S.m - 7))) k =>
+    let weights := eqTable (c.points k)
+    let γ := c.batch k
+    table.zipWith (fun acc e => acc + p.weigh weights e * γ) (eqTable (cs k).tail)) (Vector.replicate _ 0)
 
 variable {A : Type} [Sent E A]
 
@@ -70,8 +76,16 @@ def switchEquation {S : Constraints} (cl : Claim E A S) (s : Fin 128 → E) : Eq
     business, not this check's; masked, only the claims' values are forms. -/
 def checkRingSwitch (p : Packing E) (S : Constraints) (cs : Fin S.claims → Claim E A S) (m : RingSwitchResponse E S)
     (c : RingSwitchCoins E S) : Batched E A S × List (Equation A) :=
+  let claims := Vector.ofFn cs
+  let cs := fun k : Fin S.claims => claims[k]
   (⟨(Sent.zero E : A) + switchTotal p S m c, switchBasis p S cs c⟩,
     (List.finRange S.claims).map fun k => switchEquation (cs k) (m.slices k))
+
+theorem checkRingSwitch_eq (p : Packing E) (S : Constraints) (cs : Fin S.claims → Claim E A S)
+    (m : RingSwitchResponse E S) (c : RingSwitchCoins E S) : checkRingSwitch p S cs m c =
+      (⟨(Sent.zero E : A) + switchTotal p S m c, switchBasis p S cs c⟩,
+        (List.finRange S.claims).map fun k => switchEquation (cs k) (m.slices k)) := by
+  simp [checkRingSwitch]
 
 end phase
 

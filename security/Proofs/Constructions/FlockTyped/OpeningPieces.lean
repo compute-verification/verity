@@ -171,7 +171,7 @@ theorem tails_length {α : Type} (L : List (List α)) (h : ∀ l ∈ L, l.length
 
 theorem basisAt_eq (n : ℕ) (b : ℕ → F) (p : List (Wide F)) (hp : p.length = n) :
     basisAt n b p = foldList p (fun x => Wide.ofE (b x)) 0 := by
-  rw [basisAt, foldl_range, foldList_eq, foldLow_eq, hp]
+  rw [basisAt_sum, foldl_range, foldList_eq, foldLow_eq, hp]
   refine sum_congr rfl fun u _ => ?_
   rw [eqList_getD p hp, smul_ofE, mul_zero, add_zero]
 

@@ -99,7 +99,7 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
     (answered : Converse.Answered (constraintsOf st h wf).m c (openingStart (constraintsOf st h wf))) :
     let S := constraintsOf st h wf
     let links := fun j => (link S (linkPoints S points) j).lift
-    let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
+    let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S (Converse.roundsOf c) (openingCoins S.m (Converse.roundsOf c) (openingStart S)))
     p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c → Hold check.2.1 → check.2.2.Holds →
@@ -111,22 +111,22 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
   have hm : 14 ≤ st.m := by have := Refine.exec_fast100_ge fast; omega
   have unlift : links = fun j => link S (linkPoints S points) j := funext fun j => lift_self _
   set R := Converse.roundsOf c with hR
-  have hq₀ : Hold (checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
+  have hq₀ : Hold (checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S R (openingCoins S.m R (openingStart S)))).2.1 := hq
-  have ho₀ : Hold ((checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
+  have ho₀ : Hold ((checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S R (openingCoins S.m R (openingStart S)))).1 (openingsOf S.m word p.ligerito)).1 := ho
-  have hb₀ : ((checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
+  have hb₀ : ((checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S R (openingCoins S.m R (openingStart S)))).1 (openingsOf S.m word p.ligerito)).2 = true := hb
   rw [unlift] at hq₀ ho₀ hb₀
   have hqb : Hold ((lcAt S p R).2 ++ (rsAt S p points R).2) := hq₀
   have hzR : (zcAt S p R).2.Holds := hz
-  have hoR : Hold (checkOpening omega packing.pack low hmNode hmLeaf 1536 S (p.cap.toList.map root) (rsAt S p points R).1
+  have hoR : Hold (checkOpening omega packing.pack low hmNode hmLeaf 1536 S p.cap.toList (rsAt S p points R).1
       (openingResponse S.m p.ligerito) (openingCoins S.m R (switchStart S + S.claims + 1))
       (openingsOf S.m word p.ligerito)).1 := ho₀
-  have hbR : (checkOpening omega packing.pack low hmNode hmLeaf 1536 S (p.cap.toList.map root) (rsAt S p points R).1
+  have hbR : (checkOpening omega packing.pack low hmNode hmLeaf 1536 S p.cap.toList (rsAt S p points R).1
       (openingResponse S.m p.ligerito) (openingCoins S.m R (switchStart S + S.claims + 1))
       (openingsOf S.m word p.ligerito)).2 = true := hb₀
   obtain ⟨extras, hx⟩ := FlockVBridge.Family.extraClaims_exists st points region_bytes
@@ -144,6 +144,10 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
   obtain ⟨width, basis⟩ := basis_residual S (claimsOf (claimsAt S p points R)) (claimsAt S p points R)
     (claimsOf_isClaim _) R (switchStart S) seven _ _ (lastCols S.m)
     (origT_lanes S.m low high R (switchStart S + S.claims + 1))
+  have table : basisTable S (claimsAt S p points R) R (switchStart S) =
+      fun y => if h : y < 2 ^ (S.m - 7) then (rsAt S p points R).1.basis[y] else 0 := by
+    unfold rsAt basisTable; rw [checkRingSwitch_eq]
+  rw [table] at basis
   obtain ⟨hle, hrun⟩ := Converse.ligerito_of_typed_hm96 S low high sch (by rw [m]; exact fast) p.cap p.ligerito
     (_root_.Flock.basis (switched S (claimsOf (claimsAt S p points R)) R (switchStart S))) (rsAt S p points R).1 c
     (switchStart S + S.claims + 1) answered shape width basis hoR hbR

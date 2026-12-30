@@ -34,7 +34,7 @@ theorem repetition_verifyRep (slots : ∀ r ∈ st.c.ranges.toList, FlockComplet
     (spec : SessionSpec) (i r : ℕ) :
     let S := constraintsOf st h wf
     let links := fun j => (link S (linkPoints S points) j).lift
-    let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
+    let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S (Converse.roundsOf c) (openingCoins S.m (Converse.roundsOf c) (openingStart S)))
     p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c → Hold check.2.1 → check.2.2.Holds →
@@ -76,7 +76,7 @@ theorem repetition_refines (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.
     (spec : SessionSpec) (i r : ℕ) (hm : 13 ≤ st.m) {D : Type} :
     let S := constraintsOf st h wf
     let links := fun j => (link S (linkPoints S points) j).lift
-    let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
+    let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S (Converse.roundsOf c) (openingCoins S.m (Converse.roundsOf c) (openingStart S)))
     let S₀ := stmtOf st h (regionsOf st)

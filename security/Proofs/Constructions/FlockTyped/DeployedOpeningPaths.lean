@@ -2,13 +2,13 @@ import Proofs.Constructions.FlockTyped.DeployedOpening
 import Proofs.Flock.Soundness.Refine.Ligerito
 
 /-! The typed opening's query positions and paths against the deployed verifier's (`Flock.positions`,
-`Flock.climb`, `Flock.opens`, `Flock.merkleCheck`), under the obvious maps: a digest of 64 bytes is the `Root` of its
-bits (`root`), a salt the list of its bits (`saltBits`), a word of F128 a `Word` by any `word` that `pack` undoes.
+`Flock.climb`, `Flock.opens`, `Flock.merkleCheck`): a digest is its bytes in both, a salt the list of its bits
+(`saltBits`), a word of F128 a `Word` by any `word` that `pack` undoes.
 
 `merkleCheck_iff` says which of the deployed refusals the typed `paths` reproduces: the cap's size, the rows', salts'
-and paths' counts, a row's width, a salt's width and a path's length. Two it cannot: a digest of the wrong width (a
-`Root` has 512 bits) and siblings beyond the queries' paths (a typed path is a query's own list). Both are its other
-conjunct. The typed opening is salted; an unsalted scheme sends no salts, which `paths` refuses. -/
+and paths' counts, a row's width, a salt's width and a path's length. Two it does not: a digest of the wrong width (the
+typed check only compares digests) and siblings beyond the queries' paths (a typed path is a query's own list). Both are
+its other conjunct. The typed opening is salted; an unsalted scheme sends no salts, which `paths` refuses. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open _root_.Flock (F128 MerkleScheme)
@@ -16,10 +16,7 @@ open FlockSoundness.Refine (slotsOf posAt positions_foldl)
 
 /-! ## The maps -/
 
-/-- A digest's bits, byte i's bit k at 8i + k. -/
-def root (d : ByteArray) : Root := fun i => (d[i.val / 8]!).toNat.testBit (i.val % 8)
-
-/-- A salt's bits, in the same order. -/
+/-- A salt's bits, byte i's bit k at 8i + k. -/
 def saltBits (b : ByteArray) : List Bool := (List.range (8 * b.size)).map fun i => (b[i / 8]!).toNat.testBit (i % 8)
 
 theorem saltBits_length (b : ByteArray) : (saltBits b).length = 8 * b.size := by simp [saltBits]
@@ -31,31 +28,10 @@ theorem byte_eq {a b : UInt8} (h : ∀ k < 8, a.toNat.testBit k = b.toNat.testBi
   · rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le a.toNat_lt (Nat.pow_le_pow_right (by norm_num) (by omega))),
       Nat.testBit_lt_two_pow (lt_of_lt_of_le b.toNat_lt (Nat.pow_le_pow_right (by norm_num) (by omega)))]
 
-/-- Two digests of 64 bytes with the same bits are the same. -/
-theorem root_inj {a b : ByteArray} (ha : a.size = 64) (hb : b.size = 64) (h : root a = root b) : a = b := by
-  obtain ⟨a⟩ := a
-  obtain ⟨b⟩ := b
-  simp only [ByteArray.size] at ha hb
-  congr 1
-  refine Array.ext (ha.trans hb.symm) fun j h1 h2 => byte_eq fun k hk => ?_
-  have e := congrFun h ⟨8 * j + k, by omega⟩
-  simp only [root, show (8 * j + k) / 8 = j by omega, show (8 * j + k) % 8 = k by omega] at e
-  have ga : (ByteArray.mk a)[j]! = a[j] := by
-    rw [getElem!_pos (ByteArray.mk a) j (by simp [ByteArray.size]; omega)]; rfl
-  have gb : (ByteArray.mk b)[j]! = b[j] := by
-    rw [getElem!_pos (ByteArray.mk b) j (by simp [ByteArray.size]; omega)]; rfl
-  rwa [ga, gb] at e
-
-theorem agree_iff (a b : Root) : agree a b = true ↔ a = b := by
-  simp only [agree, List.all_eq_true, List.mem_finRange, true_implies, beq_iff_eq]
-  exact ⟨fun h => funext h, fun h i => h ▸ rfl⟩
-
-/-- **The typed hashes are the scheme's**: on digests of 64 bytes, the node of their roots is the root of their node;
-the leaf of a row's words and a salt's bits is the root of their leaf; the scheme's digests have 64 bytes. -/
-structure Hashes (ms : MerkleScheme) (word : F128 → Word) (node : Root → Root → Root)
-    (leaf : List Word → List Bool → Root) : Prop where
-  node_root : ∀ a b : ByteArray, a.size = 64 → b.size = 64 → node (root a) (root b) = root (ms.node a b)
-  leaf_root : ∀ (row : Array F128) (salt : ByteArray), leaf (row.toList.map word) (saltBits salt) = root (ms.leaf row salt)
+/-- **The typed leaf is the scheme's**: the leaf of a row's words and a salt's bits is the scheme's; the scheme's digests
+have 64 bytes. -/
+structure Hashes (ms : MerkleScheme) (word : F128 → Word) (leaf : List Word → List Bool → ByteArray) : Prop where
+  leaf_eq : ∀ (row : Array F128) (salt : ByteArray), leaf (row.toList.map word) (saltBits salt) = ms.leaf row salt
   node_size : ∀ a b, (ms.node a b).size = 64
   leaf_size : ∀ row salt, (ms.leaf row salt).size = 64
   width : ms.digestLen = 64
@@ -129,9 +105,15 @@ theorem all_zip4 {α β γ δ : Type} [Inhabited α] [Inhabited β] [Inhabited �
   rw [getElem!_pos xs j hj, getElem!_pos ys j (by omega), getElem!_pos zs j (by omega), getElem!_pos ws j (by omega)]
 
 
+/-- A path climbs as the deployed one does. -/
+theorem climb_deployed (ms : MerkleScheme) : ∀ (acc : ByteArray) (idx : ℕ) (sibs : List ByteArray),
+    climb ms.node acc idx sibs = _root_.Flock.climb ms acc idx sibs
+  | _, _, [] => rfl
+  | acc, idx, s :: rest => by simp only [climb, _root_.Flock.climb, climb_deployed ms _ _ rest]
+
 section paths
-variable {ms : MerkleScheme} {word : F128 → Word} {node : Root → Root → Root} {leaf : List Word → List Bool → Root}
-  (h : Hashes ms word node leaf)
+variable {ms : MerkleScheme} {word : F128 → Word} {leaf : List Word → List Bool → ByteArray}
+  (h : Hashes ms word leaf)
 include h
 
 theorem climb_size (acc : ByteArray) (hacc : acc.size = 64) : ∀ (idx : ℕ) (sibs : List ByteArray),
@@ -141,42 +123,14 @@ theorem climb_size (acc : ByteArray) (hacc : acc.size = 64) : ∀ (idx : ℕ) (s
     unfold _root_.Flock.climb
     split_ifs <;> exact climb_size _ (h.node_size _ _) _ rest
 
-/-- A path climbs to the root of the deployed climb, on digests of 64 bytes. -/
-theorem climb_root : ∀ (acc : ByteArray) (idx : ℕ) (sibs : List ByteArray), acc.size = 64 → (∀ s ∈ sibs, s.size = 64) →
-    climb node (root acc) idx (sibs.map root) = root (_root_.Flock.climb ms acc idx sibs)
-  | _, _, [], _, _ => rfl
-  | acc, idx, s :: rest, ha, hs => by
-    have hs1 := hs s (List.mem_cons_self ..)
-    have hr := fun x hx => hs x (List.mem_cons_of_mem s hx)
-    simp only [List.map_cons, climb, _root_.Flock.climb]
-    split_ifs
-    · rw [h.node_root _ _ ha hs1]; exact climb_root _ _ rest (h.node_size _ _) hr
-    · rw [h.node_root _ _ hs1 ha]; exact climb_root _ _ rest (h.node_size _ _) hr
-
-/-- **A query opens as the deployed one does**, on a cap and siblings of 64-byte digests. -/
-theorem opens_deployed (cap : Array ByteArray) (hcap : ∀ e ∈ cap, e.size = 64) (c d lanes pos : ℕ) (row : Array F128)
-    (salt : ByteArray) (sibs : List ByteArray) (hsibs : ∀ s ∈ sibs, s.size = 64) :
-    opens node leaf (8 * ms.saltBytes) (cap.toList.map root) c d lanes pos (row.toList.map word) (saltBits salt)
-        (sibs.map root) = _root_.Flock.opens ms cap c d lanes pos row salt sibs := by
+/-- **A query opens as the deployed one does.** -/
+theorem opens_deployed (cap : Array ByteArray) (c d lanes pos : ℕ) (row : Array F128) (salt : ByteArray)
+    (sibs : List ByteArray) :
+    opens ms.node leaf (8 * ms.saltBytes) cap.toList c d lanes pos (row.toList.map word) (saltBits salt) sibs =
+      _root_.Flock.opens ms cap c d lanes pos row salt sibs := by
   unfold opens _root_.Flock.opens
-  rw [h.leaf_root, climb_root h _ _ _ (h.leaf_size _ _) hsibs]
+  rw [h.leaf_eq, climb_deployed]
   have hclimb := climb_size h _ (h.leaf_size row salt) pos sibs
-  have hm : (match (cap.toList.map root)[pos >>> (d - c)]? with
-      | some e => agree (root (_root_.Flock.climb ms (ms.leaf row salt) pos sibs)) e
-      | none => false) =
-      decide (_root_.Flock.climb ms (ms.leaf row salt) pos sibs = cap.getD (pos >>> (d - c)) ByteArray.empty) := by
-    rw [List.getElem?_map, Array.getElem?_toList, Array.getD_eq_getD_getElem?]
-    cases hg : cap[pos >>> (d - c)]? with
-    | none =>
-      refine (decide_eq_false fun e => ?_).symm
-      rw [Option.getD_none] at e
-      rw [e] at hclimb
-      exact absurd hclimb (by decide)
-    | some e =>
-      have he := hcap e (Array.mem_of_getElem? hg)
-      simp only [Option.map_some, Option.getD_some]
-      rw [Bool.eq_iff_iff, agree_iff, decide_eq_true_iff]
-      exact ⟨root_inj hclimb he, fun e => e ▸ rfl⟩
   congr 1
   · rw [saltBits_length]
     simp only [List.length_map, Array.length_toList]
@@ -184,21 +138,29 @@ theorem opens_deployed (cap : Array ByteArray) (hcap : ∀ e ∈ cap, e.size = 6
       rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]; omega
     rw [hs]
     rfl
+  · rw [Array.getElem?_toList, Array.getD_eq_getD_getElem?]
+    cases cap[pos >>> (d - c)]? with
+    | none =>
+      refine (decide_eq_false fun e => ?_).symm
+      rw [Option.getD_none] at e
+      rw [e] at hclimb
+      exact absurd hclimb (by decide)
+    | some e => exact decide_eq_decide.mpr Iff.rfl
 
 /-- A level's deployed answers as the typed ones: each row's words, each salt's bits, and query j's path its `w`
 siblings of the flat list. -/
-def queried (word : F128 → Word) (rows : Array (Array F128)) (sibs salts : Array ByteArray) (w n : ℕ) : Queried :=
+def queried (word : F128 → Word) (rows : Array (Array F128)) (sibs salts : Array ByteArray) (w n : ℕ) : Queried ByteArray :=
   ⟨rows.toList.map (·.toList.map word), salts.toList.map saltBits,
-    (List.range n).map fun j => (_root_.Flock.sibsOf sibs w j).map root⟩
+    (List.range n).map fun j => _root_.Flock.sibsOf sibs w j⟩
 
 /-- **A level's paths verify exactly when the deployed Merkle check passes**, for a salted scheme, on the deployed
-answers read as the typed ones, less two refusals the typed types make impossible: the digests' width and siblings
+answers read as the typed ones, less two refusals the typed check does not make: the digests' width and siblings
 beyond the paths. -/
 theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array ByteArray) (pos : Array ℕ)
     (rows : Array (Array F128)) (sibs salts : Array ByteArray) :
     _root_.Flock.merkleCheck ms cap lv.cap lv.d pos rows sibs salts (2 ^ lv.lanes) = .ok () ↔
       ((∀ e ∈ cap, e.size = 64) ∧ (∀ s ∈ sibs, s.size = 64) ∧ sibs.size = pos.size * (lv.d - lv.cap)) ∧
-        paths node leaf (8 * ms.saltBytes) lv (cap.toList.map root) pos.toList
+        paths ms.node leaf (8 * ms.saltBytes) lv cap.toList pos.toList
           (queried word rows sibs salts (lv.d - lv.cap) pos.size) = true := by
   unfold _root_.Flock.merkleCheck
   simp only [_root_.Flock.saltCount, salted, ↓reduceIte, h.width]
@@ -211,7 +173,7 @@ theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array 
         rw [Bool.or_eq_true, any_size, any_size]; exact fun hh => hh.elim (· hw.1) (· hw.2))]
       have key : (∀ j < pos.size, _root_.Flock.opens ms cap lv.cap lv.d (2 ^ lv.lanes) pos[j]! rows[j]!
           (salts.getD j ByteArray.empty) (_root_.Flock.sibsOf sibs (lv.d - lv.cap) j) = true) ↔
-          paths node leaf (8 * ms.saltBytes) lv (cap.toList.map root) pos.toList
+          paths ms.node leaf (8 * ms.saltBytes) lv cap.toList pos.toList
             (queried word rows sibs salts (lv.d - lv.cap) pos.size) = true := by
         unfold paths
         simp only [queried, List.length_map, Array.length_toList, List.length_range, h1, h2, h4, beq_self_eq_true,
@@ -219,11 +181,7 @@ theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array 
         rw [all_zip4 _ _ _ _ _ (by simp [h2]) (by simp [h4]) (by simp)]
         simp only [Array.length_toList]
         refine forall_congr' fun j => forall_congr' fun hj => ?_
-        have hsib : ∀ s ∈ _root_.Flock.sibsOf sibs (lv.d - lv.cap) j, s.size = 64 := fun s hm =>
-          hw.2 s (by
-            obtain ⟨k, hk, e⟩ := Array.mem_extract_iff_getElem.mp (Array.mem_toList_iff.mp hm)
-            exact e ▸ Array.getElem_mem _)
-        rw [← opens_deployed h cap hw.1 _ _ _ _ _ _ _ hsib]
+        rw [← opens_deployed h cap]
         rw [getElem!_pos (pos.toList) j (by simpa using hj), getElem!_pos pos j hj,
           getElem!_pos (rows.toList.map _) j (by simp; omega), getElem!_pos rows j (by omega),
           getElem!_pos (salts.toList.map _) j (by simp; omega),

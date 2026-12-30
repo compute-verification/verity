@@ -19,8 +19,8 @@ open _root_.Flock (F128 Stmt Setup ZcOut LcOut Switched Round RunRecord SessionS
 def linkPoints (S : Constraints) (points : Array (Array F128)) : LinkPoints F128 S := fun k t => (points[k.val]!)[t.val]!
 
 /-- A decoded proof, as the typed response; its opening is given. -/
-def repetitionResponse (S : Constraints) (p : _root_.Flock.Proof) (opening : OpeningResponse F128) :
-    RepetitionResponse F128 F128 S :=
+def repetitionResponse {Digest : Type} (S : Constraints) (p : _root_.Flock.Proof) (opening : OpeningResponse Digest F128) :
+    RepetitionResponse Digest F128 F128 S :=
   ⟨zerocheckResponse S p.zerocheck, lincheckResponse S p.lincheck, ringSwitchResponse S p.ringSwitches, opening⟩
 
 /-- The coins a repetition reads from its stream's rounds, from the first; the opening's are given. -/
@@ -108,8 +108,9 @@ theorem repetition_run (spec : SessionSpec) (sch : _root_.Flock.Schedule) (sess 
     ∃ (stream : _root_.Flock.StreamRec) (p : _root_.Flock.Proof),
       sess.streams.find? (fun x => x.name == toString spec.tables[i]! ++ toString "/rep" ++ toString r) = some stream ∧
       _root_.Flock.decodeProof (shapeOf (Setup.ofCircuit st) sch (2 * S.regions.length)) bytes = .ok p ∧
-      ∀ (ω : ℕ → F128) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ)
-        (low : F128 → ℕ) (root : List Root) (opening : OpeningResponse F128) (coins : OpeningCoins F128),
+      ∀ {Digest : Type} [DecidableEq Digest] (ω : ℕ → F128) (node : Digest → Digest → Digest)
+        (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F128 → ℕ) (root : List Digest)
+        (opening : OpeningResponse Digest F128) (coins : OpeningCoins F128),
         let links := fun j => (link S (linkPoints S sess.points) j).lift
         let m := repetitionResponse S p opening
         let c := repetitionCoins S stream.rounds coins
