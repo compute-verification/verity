@@ -3,6 +3,7 @@ import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.Counts.Draws
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.Counts.Apart
 import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
 import Proofs.Constructions.FlockTyped.LincheckLaw
@@ -44,6 +45,7 @@ import Proofs.Constructions.FlockTyped.RingSwitchPhase
 import Proofs.Constructions.FlockTyped.DeployedPacking
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
+import Proofs.Constructions.FlockTyped.LinkSound
 import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
 import Proofs.Constructions.FlockTyped.DeployedRows
@@ -166,6 +168,8 @@ prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lea
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
 `basis_eq_typed`, `basis_at`), at the deployed packing (`DeployedPacking.lean`: `packing_facts`).
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
+`LinkSound.lean`, the link's count, the skeleton's `LinkSound`, over every pair of link points (`link_sound`,
+`link_sound_deployed`), from a form of two blocks of coordinates (`Counts/Apart.lean`: `hits_eqAt_apart`).
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
 `DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
 (`phases_ringSwitch`).
