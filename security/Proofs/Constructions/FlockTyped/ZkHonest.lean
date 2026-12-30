@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.ZkLevels
 import Proofs.Constructions.FlockTyped.OpeningHiddenAsk
+import Proofs.Constructions.FlockTyped.ZkPositions
 
 /-! The honest masked prover's answer against `assemble` of the core's real view: the inner argument's τ is the core's
 ⟨λ, μ⟩ (`padDot_core`) and its Y the core's Y₁ ‖ Y₂ (`zipWith_core`). -/
@@ -149,6 +150,26 @@ theorem hiddenRow_core (g : ℕ → F) (vis : VisAt (F := F) S) (p : ℕ) :
     rw [enc]
     simp only [pd]
     rcases (by omega : e = 0 ∨ e = 1 ∨ e = 2 ∨ e = 3) with rfl | rfl | rfl | rfl <;> rfl
+
+/-- **Level 0's leaves, rebuilt by position**: where the opened leaves and the others are the hidden rows' leaves
+    under the tape's salts, the leaves `assemble` lays out are the commitment's. -/
+theorem level0_leaves {Digest : Type} [Inhabited Digest] (leaf : List Word → List Bool → Digest) (g : ℕ → F)
+    (vis : VisAt (F := F) S) (opened : List ℕ) {n n' : ℕ} (hn : opened.length = n)
+    (hn' : (others (hiddenLevel S.m).d opened).length = n') (ss : List (List Bool)) (σ : ℕ → List Bool)
+    (hss : ∀ p < 2 ^ (hiddenLevel S.m).d, ss.getD p [] = σ p) (a : Fin n → Digest) (b : Fin n' → Digest)
+    (ha : ∀ k : Fin n, a k = leaf (column0 packing (rowValues ω padding S g vis (opened.getD k.val 0)))
+      (σ (opened.getD k.val 0)))
+    (hb : ∀ k : Fin n', b k = leaf (column0 packing (rowValues ω padding S g vis
+      ((others (hiddenLevel S.m).d opened).getD k.val 0))) (σ ((others (hiddenLevel S.m).d opened).getD k.val 0))) :
+    (List.range (2 ^ (hiddenLevel S.m).d)).map (fun p =>
+        leaf (((List.range (2 ^ (hiddenLevel S.m).d)).map
+          (hiddenRow ω padding packing.bit (hiddenLevel S.m) (blindsAt S vis) g)).getD p []) (ss.getD p [])) =
+      (List.range (2 ^ (hiddenLevel S.m).d)).map (byPosition opened (others (hiddenLevel S.m).d opened) a b) := by
+  refine List.map_congr_left fun p hp => ?_
+  have hp := List.mem_range.mp hp
+  rw [byPosition_eq _ opened hn hn' a b (fun p => leaf (column0 packing (rowValues ω padding S g vis p)) (σ p)) ha hb p hp,
+    hss p hp, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hp, Option.map_some,
+    Option.getD_some, hiddenRow_core]
 
 end rows
 
