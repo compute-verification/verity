@@ -39,24 +39,24 @@ inductive PoUWReply | ticket | opening
 
 open Verity Verity.Dataflow
 
-/-- The first verifier port holds the declaration, then the ticket. The
-    remaining ports, if any, are private to the verifier. Each prover reply
-    reads the challenges delivered so far, in order. -/
+/-- The declaration and two disjoint bundles of verifier wires. Each issue
+    reads its own bundle after the declaration or ticket. With a provider
+    the bundles are empty and the same ordering dependencies remain. -/
 def ticketAndOpening {k : Nat}
     (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) :
     Dataflow (Placed Party (Instruction (Move I p v PoUWReply) WireFn)) (Fin (k+1)) (Fin 5) :=
-  let issue (q : I v Message × Nat) : Interaction I p v (Fin (k+1)) Unit PoUWReply :=
+  let issue (q : I v Message × Nat) : Interaction I p v (Fin (k/2+1)) Unit PoUWReply :=
     .atom (.action (.challenge q))
   let ticket : Interaction I p v (Fin 1) Unit PoUWReply :=
     .atom (.action (.reply .ticket witness fun x args => form x (args 0)))
   let open_ : Interaction I p v (Fin 2) Unit PoUWReply :=
     .atom (.action (.reply .opening witness fun x args => opening x (args 0) (args 1)))
-  .letOp ⟨v,issue salt,inferInstance⟩ id <|
+  .letOp ⟨v,issue salt,inferInstance⟩ (Fin.cases 0 fun i => ⟨i.val + 1, by omega⟩) <|
   .letOp ⟨p,ticket.withInput,inferInstance⟩ (fun _ => .inr ()) <|
   .letOp ⟨v,(issue sample).withInput,inferInstance⟩
-    (Fin.cases (.inr (.inr ())) (fun i => .inl (.inl i.succ))) <|
+    (Fin.cases (.inr (.inr ())) (fun i => .inl (.inl ⟨k/2 + i.val + 1, by omega⟩))) <|
   .letOp ⟨p,open_,inferInstance⟩
     #v[.inl (.inr (.inl 0)), .inr (.inr ())].get <|
   .ret #v[.inl (.inl (.inl (.inl 0))), .inl (.inl (.inl (.inr ()))),

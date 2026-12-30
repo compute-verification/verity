@@ -83,7 +83,7 @@ keeps the useful output on the prover and delivers the response to the verifier.
 
 1. Compile with `g |> project? inputs outputs`. Each endpoint receives only its own initial wires. Every declared remote argument crosses on entry, even when ignored. Use a saved local value for reuse. Remote outputs cross on return.
 2. Run each local graph with `Endpoint.handle` and a local evaluator. The [synchronous runtime](runtime/Endpoint.lean) resumes a receive only when its peer sends. For a late input, put its producer at a separate location and make the request a dependency. The [adaptive example](../evidence/Examples/Rounds/Dataflow.lean) proves the service waits even if the worker is replaced.
-3. [Projection correctness](../security/Proofs/Projection.lean) gives the deliveries and results at each endpoint. [Completion](../security/Proofs/Rendezvous.lean) holds for any order of enabled rendezvous with honest, total operations. A fixed endpoint must make the same next send after identical local histories.
+3. [Projection correctness](../security/Proofs/Projection.lean) gives the deliveries and results at each endpoint. [Completion](../security/Proofs/Rendezvous.lean) holds for any order of enabled rendezvous with honest, total operations. `project_next_send` lets all inputs owned elsewhere vary. If the sender has the same local inputs and history, its next recipient and message agree whenever both runs reach that send. This allows later messages to reveal an input.
 
 Projection expands bounded loops. A branch is accepted only when its arms use operations, input wires and results local to the guard. To disclose a guard, explicitly deliver it. Buffering, message reuse and physical costs need separate arguments.
 

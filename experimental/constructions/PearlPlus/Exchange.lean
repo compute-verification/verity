@@ -14,11 +14,6 @@ open Verity Verity.Dataflow
 
 local notation "Op" => Instruction (Move Ask "prover" "verifier" PoUWReply) WireFn
 
-def verifierInputs (c s : Option Message) : Provider Ask Id := fun
-  | .salt _ => c
-  | .sample _ => s
-  | .work _ => none
-
 def respond (σ : Strategy) (args : List (Option Message)) : Option Message := do
   let cs ← args.mapM id
   σ ((List.range cs.length).map fun i => cs.take (i+1))
@@ -26,10 +21,8 @@ def respond (σ : Strategy) (args : List (Option Message)) : Option Message := d
 /-- The verifier reads its private wires. At each reply the prover has seen
     exactly the successive nonempty prefixes of the challenges it receives. -/
 def evaluate (σ : Strategy) : ∀ {A B}, Op A B → (A → Option Message) → B → Option Message
-  | _, _, .action (.challenge (request, width)), x, _ => do
-    let inputs := List.ofFn x
-    let coin ← verifierInputs inputs[1]?.join inputs[2]?.join request
-    Move.sized width coin
+  | _, _, .action (.challenge (_, width)), x, _ =>
+    ((List.ofFn x)[1]?.join).bind (Move.sized width)
   | _, _, .action (.reply ..), x, _ => respond σ (List.ofFn x)
   | _, _, .action (.compute f), x, _ =>
     (localResults (m := Id) (fun xs => .pure fun _ : Unit => f xs) x).get ()
@@ -62,6 +55,9 @@ def ticketOf (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 :
   (run (program S "prover" "verifier" saltBits sampleBits) σ (test S) d c1 c2).1[1]?.bind Prod.snd
 
 /-- The verifier's two challenges. The honest work is absent: the prover is a `Strategy`. -/
-def coins (c1 c2 : Message) (_ : Nat) : Provider Ask Id := verifierInputs (some c1) (some c2)
+def coins (c1 c2 : Message) (_ : Nat) : Provider Ask Id := fun
+  | .salt _ => some c1
+  | .sample _ => some c2
+  | .work _ => none
 
 end Constructions.PearlPlus

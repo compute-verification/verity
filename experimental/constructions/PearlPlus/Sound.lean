@@ -102,7 +102,7 @@ theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Messa
     Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [transcript, List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Move.sized, Action.test, Action.ofFn, Action.respond,
-    PrivateInput.respond, coins, verifierInputs, delivered, replies, nextTurn, Vector.get]
+    PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]
   by_cases h1 : c1.length = saltBits <;> cases e1 : σ [[c1]] <;> by_cases h2 : c2.length = sampleBits <;>
     simp [h1, e1, h2]
   cases e2 : σ [[c1], [c1, c2]] <;> simp

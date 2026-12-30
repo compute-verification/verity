@@ -71,11 +71,6 @@ theorem honestScript_append : ∀ (a b : List (Option Event)) (h : Held) (k : Na
 
 end
 
-/-- The turns of the events with their widths, a pass's close as its sample coin and openings. -/
-def closedTurns (W : Widths) : Option Event → List (Bool × Nat)
-  | some e => e.turns.zip (e.widths W)
-  | none => [(false,W.coin),(true,W.opening)]
-
 theorem closed_turns (W : Widths) (passes : List (List Event)) :
     (closed passes).flatMap (closedTurns W) = passes.flatMap (wturns W) := by
   induction passes with

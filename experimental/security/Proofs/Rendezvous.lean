@@ -264,6 +264,25 @@ theorem project_completes {I O L V : Type} {Op : Type → Type → Type u}
       (fun l => (net l).run (handle eval) test (localValues src x l)) :=
   completes (project_correct eval test h x)
 
+/-- Vary any inputs owned elsewhere. If the sender has the same local
+    history up to its next send, the recipient and message agree. -/
+theorem project_next_send {I O L V : Type} {Op : Type → Type → Type u}
+    [DecidableEq L] [Numbering O]
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
+    {src : I → L} {out : O → L} {g : Dataflow (Placed L Op) I O} {net : Network Op src out}
+    (h : project? src out g = some net) {x y : I → V} {l b c : L} {v w : V}
+    {s t u r : List (Delivery L V)}
+    (inputs : ∀ i, src i = l → x i = y i)
+    (left : plan eval test g.unrollLoops src x (some out) = s ++ ⟨l,b,v⟩ :: t)
+    (right : plan eval test g.unrollLoops src y (some out) = u ++ ⟨l,c,w⟩ :: r)
+    (same : history l s = history l u) : b = c ∧ v = w := by
+  have hx := project_correct eval test h x l
+  have hy := project_correct eval test h y l
+  have eq : localValues src x l = localValues src y l := funext fun i => inputs i.val i.property
+  rw [left, eq] at hx
+  rw [right] at hy
+  exact next_send hx hy same
+
 theorem runPair_eq {I O L V : Type} {Op : Type → Type → Type u}
     [DecidableEq L] [Numbering O] (a b : L) (src : I → L) (out : O → L)
     (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
