@@ -116,9 +116,10 @@ def HonestPointwise : Prop := ∀ (M : Hm96Leaf leaf saltBits) s a (c : MaskedSe
       ((hm96At lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c
         M).viewR (encode s a) κ ys)
 
-/-- **Link 1b: the window is the core's randomness, relabelled.** With what the prover does not read (J) and what the
-    core draws and the view does not read (J′), the prover's window is in bijection with the core's randomness and the
-    hidden leaves' salts, and its tape as the prover reads it (`MaskedTape.reading`) is the honest tape there. -/
+/-- **Link 1b: the window is the core's randomness, relabelled.** With a finite J beside the prover's window and J′
+    beside the core's randomness and the hidden leaves' salts, the two are in bijection, and on it the tape as the
+    prover reads it (`MaskedTape.reading`) is the honest tape. Proved as `window_splits` (`ZkWindowSplits.lean`), J
+    the core's ideal seeds, J′ each repetition's pads h_ab and h_w. -/
 def WindowSplits : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSessionCoins F (constraints s)),
   Covered D commit constraints slot s → c.Fit →
   ∃ (J J' : Type) (_ : Fintype J) (_ : Fintype J') (_ : Nonempty J) (_ : Nonempty J')
