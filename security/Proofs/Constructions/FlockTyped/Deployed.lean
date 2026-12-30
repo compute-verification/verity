@@ -16,7 +16,8 @@ open _root_.Flock (F128 ZcOut LcOut CircuitFold bindAndZerocheck abcClaims)
 /-! ## The two phases of one run -/
 
 /-- **The two phases of one accepting deployed run, read by the typed checks**: both checks hold on the proof's numbers
-and the record's coins, and the two claims the deployed verifier opens are the typed ones, in order. -/
+and the record's coins, the two claims the deployed verifier opens are the typed ones, in order, and the record has moved past both phases'
+rounds. -/
 theorem phases_run (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) (realizes : FoldRealizes c S.model)
     (digest cap : ByteArray) (p : _root_.Flock.Proof) (t t₁ t₂ : _root_.Flock.Transcript) (zc : ZcOut) (lc : LcOut)
     (wf : RoundsWF t.rounds) (first : bindAndZerocheck S.m digest cap p.zerocheck t = .ok (zc, t₁))
@@ -25,7 +26,8 @@ theorem phases_run (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) (realiz
     let q := checkLincheck lagrange S r.1 (lincheckResponse S p.lincheck)
       (lincheckCoins S t.rounds (t.k + 3 + (S.m - 6)))
     r.2.Holds ∧ Hold q.2 ∧ IsClaim S (abcClaims S.m S.kLog zc lc)[0]! q.1 ∧
-      IsClaim S (abcClaims S.m S.kLog zc lc)[1]! (r.1.cClaim lagrange) := by
+      IsClaim S (abcClaims S.m S.kLog zc lc)[1]! (r.1.cClaim lagrange) ∧
+      t₂.rounds = t.rounds ∧ t₂.k = t.k + 3 + (S.m - 6) + 3 + (S.kLog - 6) := by
   obtain ⟨-, product, same, rounds, k⟩ := zerocheck_run S hm digest cap p.zerocheck t t₁ zc wf first
   have run := lincheck_run S c zc _ p.lincheck t₁ realizes same t₂ lc second
   rw [rounds, k] at run

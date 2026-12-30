@@ -228,13 +228,14 @@ theorem claims_eq (same : Outputs S zc ev) :
 
 /-! ## The same verdict -/
 
-/-- **An accepting deployed lincheck, read by the typed check**, from the same evaluations: the typed equation holds, and
-the two claims handed to the opening are the typed ones. -/
+/-- **An accepting deployed lincheck, read by the typed check**, from the same evaluations: the typed equation holds,
+the two claims handed to the opening are the typed ones, and the record has moved past the lincheck's rounds. -/
 theorem lincheck_run (realizes : FoldRealizes c S.model) (same : Outputs S zc ev) (t' : _root_.Flock.Transcript)
     (out : LcOut) (h : _root_.Flock.lincheck c zc p t = .ok (out, t')) :
     let r := checkLincheck lagrange S ev (lincheckResponse S p) (lincheckCoins S t.rounds t.k)
     Hold r.2 ∧ IsClaim S (abcClaims S.m S.kLog zc out)[0]! r.1 ∧
-      IsClaim S (abcClaims S.m S.kLog zc out)[1]! (ev.cClaim lagrange) := by
+      IsClaim S (abcClaims S.m S.kLog zc out)[1]! (ev.cClaim lagrange) ∧
+      t'.rounds = t.rounds ∧ t'.k = t.k + 3 + (S.kLog - 6) := by
   intro r
   unfold _root_.Flock.lincheck at h
   obtain ⟨t₁, k₁, h⟩ := label_bind h
@@ -270,13 +271,13 @@ theorem lincheck_run (realizes : FoldRealizes c S.model) (same : Outputs S zc ev
     obtain ⟨-, h⟩ := check_bind h
     obtain ⟨t₆, k₆, h⟩ := absorbSlice_bind h
     obtain ⟨final, h⟩ := check_bind h
-    obtain ⟨-, -, t₇, -, -, h⟩ := sample_bind h
+    obtain ⟨-, -, t₇, r₇, kk₇, h⟩ := sample_bind h
     obtain ⟨rfl, rfl⟩ := pure_ok h
     have e₆ : t₆.rounds = t.rounds ∧ t₆.k = t.k + 2 + (S.kLog - 6) :=
       ⟨by rw [k₆.2, r₅, e₃.1], by rw [k₆.1, k₅, e₃.2, kLog]⟩
     rw [e₆.1, e₆.2]
     exact ⟨(lincheck_equation_iff S c zc ev p t realizes same hw).mp (eq_of_beq final),
-      (claims_eq S zc ev p t same).1, (claims_eq S zc ev p t same).2 _⟩
+      (claims_eq S zc ev p t same).1, (claims_eq S zc ev p t same).2 _, by rw [r₇, e₆.1], by rw [kk₇, e₆.2]; omega⟩
 
 /-- **The two linchecks accept the same messages.** From the same evaluations, on a record that answers them and where
 the circuit fold returns at the record's coins, the deployed lincheck accepts exactly when the typed equation holds. -/

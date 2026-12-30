@@ -115,21 +115,22 @@ theorem beta_eq (s r : Array F128) (hr : r.size = 7) :
 /-! ## The same verdict -/
 
 /-- The deployed ring switch's outputs from round `t.k`, on an accepting run: every claim's check, and the total and
-    switched claims at the record's coins. -/
+    switched claims at the record's coins, and the record moved past its rounds. -/
 theorem ringSwitch_out (m : ℕ) (claims : Array _root_.Flock.Claim) (rs : Array (Array F128)) {t t' : _root_.Flock.Transcript}
     {T : F128} {sws : Array Switched} (hn : 0 < claims.size) (h : _root_.Flock.ringSwitch m claims rs t = .ok ((T, sws), t')) :
     (∀ k < claims.size, RsCheck claims rs k ∧ (t.rounds[t.k + k]!).n = 7) ∧
       (t.rounds[t.k + claims.size]!).n = claims.size ∧
       T = _root_.Flock.dot (t.rounds[t.k + claims.size]!).coins
         ((List.range' 0 claims.size).map fun k => _root_.Flock.dot (_root_.Flock.eqTable (t.rounds[t.k + k]!).coins) (tOf rs[k]!)).toArray ∧
+      t'.rounds = t.rounds ∧ t'.k = t.k + claims.size + 1 ∧
       sws = (Array.range claims.size).map fun k =>
         ({ gamma := (t.rounds[t.k + claims.size]!).coins[k]!, rpp := (t.rounds[t.k + k]!).coins,
            z := claims[k]!.x.extract 1 claims[k]!.x.size } : Switched) := by
   unfold _root_.Flock.ringSwitch at h
   obtain ⟨t₁, k₁, h⟩ := label_bind h
   obtain ⟨s, t₂, hloop, h⟩ := bind_ok h
-  obtain ⟨-, hγ, t₃, -, -, h⟩ := sampleVec_bind (by omega) h
-  obtain ⟨hout, -⟩ := pure_ok h
+  obtain ⟨-, hγ, t₃, hr₃, hk₃, h⟩ := sampleVec_bind (by omega) h
+  obtain ⟨hout, ht⟩ := pure_ok h
   rw [forIn_range_eq] at hloop
   obtain ⟨hr₂, hk₂, checks, hs⟩ := forIn_roundsQ _ (oStep claims rs) 7 (RsCheck claims rs) (by
       intro k st tt b tt' hb
@@ -150,7 +151,7 @@ theorem ringSwitch_out (m : ℕ) (claims : Array _root_.Flock.Claim) (rs : Array
   rw [← hs] at hs1 hs2
   simp only [Prod.mk.injEq] at hout
   obtain ⟨rfl, rfl⟩ := hout
-  refine ⟨fun k hk => ?_, hγ, ?_, ?_⟩
+  refine ⟨fun k hk => ?_, hγ, ?_, by rw [ht, hr₃, hr₂, k₁.2], by rw [ht, hk₃, hk₂, k₁.1], ?_⟩
   · obtain ⟨a, b⟩ := checks k (List.mem_range'_1.mpr ⟨Nat.zero_le _, by omega⟩)
     exact ⟨b, a⟩
   · rw [hs1]; simp
@@ -188,7 +189,7 @@ theorem ringSwitch_accepts (S : Constraints) (hm : 7 ≤ S.m) (claims : Array _r
            z := claims[k]!.x.extract 1 claims[k]!.x.size } : Switched) := by
   intro r
   have pos : 0 < claims.size := by rw [size]; unfold Constraints.claims; omega
-  obtain ⟨checks, hγ, hT, hsws⟩ := ringSwitch_out S.m claims rs pos h
+  obtain ⟨checks, hγ, hT, -, -, hsws⟩ := ringSwitch_out S.m claims rs pos h
   rw [size] at checks hγ hT hsws
   refine ⟨?_, ?_, hsws⟩
   · intro e he
