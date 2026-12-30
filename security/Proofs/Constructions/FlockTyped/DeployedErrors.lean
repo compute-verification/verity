@@ -95,7 +95,7 @@ theorem sum4_le (a b c d R li : Nat) (ha : a * 2 ^ 120 ≤ R) (hb : b * 2 ^ 120 
 theorem opening_le (S : Constraints)
     (batch : listAt S 0 * 2 ^ 120 ≤ 2 ^ 128)
     (lanes : ∀ l ≤ lastIndex S.m, (lanesBound S l + listAt S l * ((levelOf S.m l).lanes *
-      (2 * (2 ^ 128 * 2 ^ 128) ^ ((levelOf S.m l).lanes - 1)))) * 2 ^ 180 ≤
+      (2 * (2 ^ 128 * 2 ^ 128) ^ ((levelOf S.m l).lanes - 1)))) * 2 ^ 150 ≤
         (2 ^ 128 * 2 ^ 128) ^ (levelOf S.m l).lanes)
     (samples : ∀ l < lastIndex S.m, samplesBound S.m (listAt S) (2 ^ 128) l * 2 ^ 111 ≤
       (2 ^ 128) ^ (2 * (levelOf S.m (l + 1)).cols + 10))
@@ -114,7 +114,7 @@ theorem opening_le (S : Constraints)
       outerCount S (2 ^ 128) (laneSlot S l) * (listAt S l * ((levelOf S.m l).lanes *
         (2 * (2 ^ 128 * 2 ^ 128) ^ ((levelOf S.m l).lanes - 1))))) fun l hl => by
     rw [← mul_add]
-    exact up _ 180 120 (block_le S _ _ (laneSlot_mem S l) _ _
+    exact up _ 150 120 (block_le S _ _ (laneSlot_mem S l) _ _
       ((drawnCount_laneSlot S _ l (by omega)).symm ▸ lanes l (by omega))) (by norm_num)
   have hC := sum_range_le (lastIndex S.m) ((2 ^ 9 + 2 ^ 17) * Rr) (2 ^ 120)
     (fun l => outerCount S (2 ^ 128) (.samples l) * samplesBound S.m (listAt S) (2 ^ 128) l +
@@ -192,13 +192,13 @@ theorem link_le (b : Nat) (hb : b ≤ 29) :
     `((2^128)^(24+b))^2` (`length_linkPoints`), the repetitions' coins `frontCount · Π drawnCount`
     (`length_runCoins`) and any number K of seeds, given the inequalities below, each still to be proved:
     `front`, the front's count at most a 2^-113 fraction of its draws; of the opening's blocks at a choice of the rest,
-    `batch` at most 2^-120 of its draws, `lanes` 2^-180, `samples` 2^-111, `queries` and `last` 2^-103.
+    `batch` at most 2^-120 of its draws, `lanes` 2^-150, `samples` 2^-111, `queries` and `last` 2^-103.
     The link's part is proved. -/
 theorem errors_small_of (S : Constraints) (small : S.m ≤ 35)
     (front : frontBound S (2 ^ 128) * 2 ^ 113 ≤ frontCount S (2 ^ 128))
     (batch : listAt S 0 * 2 ^ 120 ≤ 2 ^ 128)
     (lanes : ∀ l ≤ lastIndex S.m, (lanesBound S l + listAt S l * ((levelOf S.m l).lanes *
-      (2 * (2 ^ 128 * 2 ^ 128) ^ ((levelOf S.m l).lanes - 1)))) * 2 ^ 180 ≤
+      (2 * (2 ^ 128 * 2 ^ 128) ^ ((levelOf S.m l).lanes - 1)))) * 2 ^ 150 ≤
         (2 ^ 128 * 2 ^ 128) ^ (levelOf S.m l).lanes)
     (samples : ∀ l < lastIndex S.m, samplesBound S.m (listAt S) (2 ^ 128) l * 2 ^ 111 ≤
       (2 ^ 128) ^ (2 * (levelOf S.m (l + 1)).cols + 10))
@@ -228,5 +228,105 @@ theorem errors_small_of (S : Constraints) (small : S.m ≤ 35)
   unfold Numbers
   rw [show (2 : ℝ) ^ (-200 : ℤ) = 1 / 2 ^ 200 by norm_num, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
   exact_mod_cast nat
+
+/-! ## The blocks' shares -/
+
+theorem levelOf_prop (P : Level → Prop) (m l : Nat) (h0 : P noLevel) (h : ∀ j < levelsAt m, P (levelAt m j)) :
+    P (levelOf m l) := by
+  by_cases hl : l < levelsAt m
+  · rw [levelOf, schedule_getD m l hl]; exact h l hl
+  · rw [levelOf, List.getD_eq_default _ _ (by rw [length_schedule]; omega)]; exact h0
+
+theorem levelOf_rate_le (m l : Nat) : (levelOf m l).rate ≤ 7 :=
+  levelOf_prop (fun lv => lv.rate ≤ 7) m l (by simp) fun j hj => by
+    have := levelsAt_le m; simp only [levelAt]; split_ifs <;> omega
+
+theorem levelOf_cols_le (m l : Nat) : (levelOf m l).cols ≤ m :=
+  levelOf_prop (fun lv => lv.cols ≤ m) m l (by simp) fun j _ => by simp only [levelAt]; omega
+
+theorem listAt_le (S : Constraints) (l : Nat) : listAt S l ≤ 12800 := by
+  have := levelOf_rate_le S.m l
+  simp only [listAt, modelLevel, FlockSoundness.Accounting.Level.listBound]
+  calc 100 * 2 ^ (levelOf S.m l).rate ≤ 100 * 2 ^ 7 := by gcongr
+    _ = 12800 := by norm_num
+
+/-- **batch**: level 0's list against the batching coin's draws. -/
+theorem batch_share (S : Constraints) : listAt S 0 * 2 ^ 120 ≤ 2 ^ 128 := by
+  rw [listAt_zero]; norm_num
+
+theorem samples_ratio (e L L' q : Nat)
+    (h : ((L + L') * (2 * e) + L' * L' * ((q + 1) * (q + 1))) * 2 ^ 111 ≤ e * e) :
+    ((L + L') * (2 * e ^ (2 * (q + 1) + 1)) + L' * L' * ((q + 1) * e ^ q * (e * ((q + 1) * e ^ q * e)))) *
+      2 ^ 111 ≤ e ^ (2 * (q + 1) + 2) := by
+  have e1 : ((L + L') * (2 * e ^ (2 * (q + 1) + 1)) + L' * L' * ((q + 1) * e ^ q * (e * ((q + 1) * e ^ q * e)))) *
+      2 ^ 111 = (e ^ q * e ^ q * (e * e)) * (((L + L') * (2 * e) + L' * L' * ((q + 1) * (q + 1))) * 2 ^ 111) := by
+    ring
+  have e2 : e ^ (2 * (q + 1) + 2) = (e ^ q * e ^ q * (e * e)) * (e * e) := by ring
+  rw [e1, e2]
+  exact Nat.mul_le_mul_left _ h
+
+/-- **samples**: level l's samples count against their draws. -/
+theorem samples_share (S : Constraints) (small : S.m ≤ 35) (l : Nat) :
+    samplesBound S.m (listAt S) (2 ^ 128) l * 2 ^ 111 ≤ (2 ^ 128) ^ (2 * (levelOf S.m (l + 1)).cols + 10) := by
+  have hc := levelOf_cols_le S.m (l + 1)
+  have hL := listAt_le S l
+  have hL' := listAt_le S (l + 1)
+  unfold samplesBound
+  generalize (levelOf S.m (l + 1)).cols = c at hc ⊢
+  rw [show c + 4 = (c + 3) + 1 by omega, show 2 * c + 10 = 2 * ((c + 3) + 1) + 2 by omega]
+  dsimp only
+  rw [show c + 3 + 1 - 1 = c + 3 by omega]
+  refine samples_ratio _ _ _ _ ?_
+  have hq : (c + 3 + 1) * (c + 3 + 1) ≤ 39 * 39 := Nat.mul_le_mul (by omega) (by omega)
+  calc ((listAt S l + listAt S (l + 1)) * (2 * 2 ^ 128) + listAt S (l + 1) * listAt S (l + 1) *
+        ((c + 3 + 1) * (c + 3 + 1))) * 2 ^ 111
+      ≤ ((12800 + 12800) * (2 * 2 ^ 128) + 12800 * 12800 * (39 * 39)) * 2 ^ 111 := by gcongr
+    _ ≤ 2 ^ 128 * 2 ^ 128 := by norm_num
+
+theorem mcaUp_le (lv : FlockSoundness.Accounting.Level) (hr : lv.logInvRate ≤ 7) (hc : lv.logCols ≤ 35) :
+    FlockSoundness.Accounting.mcaUp lv ≤ 2 ^ 97 := by
+  unfold FlockSoundness.Accounting.mcaUp
+  have h1 : (2 : ℚ) ^ (3 * lv.logInvRate + 2 + lv.logCols) ≤ 2 ^ 58 :=
+    pow_le_pow_right₀ (by norm_num) (by omega)
+  have h2 : (2 : ℚ) ^ (lv.logInvRate + 1) ≤ 2 ^ 8 := pow_le_pow_right₀ (by norm_num) (by omega)
+  nlinarith
+
+/-- **lanes**: level l's lane coins' count against their draws. -/
+theorem lanes_share (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (l : Nat) (hl : l ≤ lastIndex S.m) :
+    (lanesBound S l + listAt S l * ((levelOf S.m l).lanes *
+      (2 * (2 ^ 128 * 2 ^ 128) ^ ((levelOf S.m l).lanes - 1)))) * 2 ^ 150 ≤
+        (2 ^ 128 * 2 ^ 128) ^ (levelOf S.m l).lanes := by
+  have ok := (levels_good S.m h1 h2 l hl).1
+  have hm := FlockSoundness.Accounting.mcaA_bounds _ ok.2.1 ok.2.2
+  have hu := mcaUp_le (modelLevel (levelOf S.m l)) ok.2.1 (by simp only [modelLevel]; have := levelOf_cols_le S.m l; omega)
+  have hF : ⌊(modelLevel (levelOf S.m l)).mcaA⌋₊ ≤ 2 ^ 97 := by
+    refine Nat.floor_le_of_le (hm.2.trans ?_)
+    exact_mod_cast hu
+  have hk : (levelOf S.m l).lanes ≤ 6 :=
+    levelOf_prop (fun lv => lv.lanes ≤ 6) S.m l (by simp) fun j _ => by
+      simp only [levelAt, firstLanes]; split_ifs <;> omega
+  have hk1 : 1 ≤ (levelOf S.m l).lanes := by
+    have h3 : 3 ≤ levelsAt S.m := by unfold levelsAt; split_ifs <;> omega
+    have hlt : l < levelsAt S.m := by
+      have := hl; rw [lastIndex, length_schedule] at this; omega
+    have := lanesAt_pos S.m l
+    rwa [levelOf, schedule_getD S.m l hlt]
+  have hL := listAt_le S l
+  unfold lanesBound
+  generalize (levelOf S.m l).lanes = k at hk hk1 ⊢
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+  rw [Nat.add_sub_cancel]
+  have h64 : 2 ^ (j + 1) - 1 ≤ 64 := by
+    have : 2 ^ (j + 1) ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hk
+    omega
+  have e : ((2 ^ (j + 1) - 1) * ⌊(modelLevel (levelOf S.m l)).mcaA⌋₊ * (2 ^ 128 * 2 ^ 128) ^ j +
+      listAt S l * ((j + 1) * (2 * (2 ^ 128 * 2 ^ 128) ^ j))) * 2 ^ 150 =
+      (2 ^ 128 * 2 ^ 128) ^ j * (((2 ^ (j + 1) - 1) * ⌊(modelLevel (levelOf S.m l)).mcaA⌋₊ +
+        listAt S l * ((j + 1) * 2)) * 2 ^ 150) := by ring
+  rw [e, pow_succ ((2 : Nat) ^ 128 * 2 ^ 128) j]
+  refine Nat.mul_le_mul_left _ ?_
+  calc ((2 ^ (j + 1) - 1) * ⌊(modelLevel (levelOf S.m l)).mcaA⌋₊ + listAt S l * ((j + 1) * 2)) * 2 ^ 150
+      ≤ (64 * 2 ^ 97 + 12800 * (7 * 2)) * 2 ^ 150 := by gcongr; omega
+    _ ≤ 2 ^ 128 * 2 ^ 128 := by norm_num
 
 end Constructions.FlockTyped.Deployed
