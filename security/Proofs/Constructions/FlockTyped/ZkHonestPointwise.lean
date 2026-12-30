@@ -486,7 +486,9 @@ theorem honest_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unr
       (c.shown low r).getD q.val 0 = j ∧ (c.shown low r).idxOf j = q.val := fun j hj =>
     ⟨⟨_, lt_of_lt_of_eq (List.idxOf_lt_length_iff.mpr (hjs j hj)) hn⟩, getD_idxOf _ j (hjs j hj), rfl⟩
   refine Prod.ext ?_ ?_
-  · show MaskedOpenings.mk _ _ = MaskedOpenings.mk _ _
+  · unfold repetitionResponse maskedRepetitionResponse
+    rw [Wide.tabulate_id]
+    show MaskedOpenings.mk _ _ = MaskedOpenings.mk _ _
     refine congr (congrArg MaskedOpenings.mk ?_) ?_
     · exact (openHidden_head packing ω padding node leaf saltBits low S _ (blindsAt S κ.2.1) r.val _ (c.rep r)
         hfit).trans
@@ -525,7 +527,10 @@ theorem honest_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unr
         let hand := handOver (laneClaim mf.1.total (read m).opening (c.rep r).plain.opening) (read m).opening.handOver
           (c.rep r).pair
         ⟨padsRoot node leaf packing.bit point p, m,
-          (innerResponse node leaf tauLeaf packing.bit point low p fr.1.1.c (mf.2.2 ++ hand) (c.rep r).inner).2⟩ := rfl
+          (innerResponse node leaf tauLeaf packing.bit point low p fr.1.1.c (mf.2.2 ++ hand) (c.rep r).inner).2⟩ := by
+      unfold repetitionResponse maskedRepetitionResponse
+      rw [Wide.tabulate_id]
+      rfl
     rw [hI]
     show MaskedResponse.mk _ _ _ = MaskedResponse.mk _ _ _
     refine congr (congr (congrArg MaskedResponse.mk ?_) ?_) ?_

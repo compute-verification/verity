@@ -518,7 +518,9 @@ theorem inner_holds_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S)
         !decide ((replayOf lagrange skip pinned packing S c (c.rep r) (cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2, o⟩)
           (fr.1.1.c + p (Slot.c : Slot S).index)
           ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index + p (Slot.x : Slot S).index,
-            p (Slot.b : Slot S).index + p (Slot.y : Slot S).index)).eval p = 0) := rfl
+            p (Slot.b : Slot S).index + p (Slot.y : Slot S).index)).eval p = 0) := by
+      simp only [repetitionResponse, maskedRepetitionResponse, Wide.tabulate_id]
+      rfl
     rw [e] at fails
     simpa using fails
   have rv := replay_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ t
