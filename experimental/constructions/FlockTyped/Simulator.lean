@@ -4,7 +4,7 @@ import constructions.FlockTyped.MaskedSession
 honest prover's phases on a dummy table, the public regions' bits with the mask slot filled, and keeps its hidden
 commitment, its level-0 openings, its blinded word and the levels after; it draws fresh the masked claims' slices, every
 covered number, ρ, σ, Y and the opened pads columns; it solves τ and the opened mask columns from the verifier's replay
-of the inner rows, and commits zero columns at the pads' positions nobody opens. -/
+of the inner rows, and commits zero columns at the pads' positions it does not show. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common
@@ -45,10 +45,17 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 def simWindow {S : Constraints} {sl : MaskSlot} (t : SimWindow E S sl saltBits) : SimTape E S saltBits :=
   ⟨window t.dummy, t.reps⟩
 
+/-- The pads columns a repetition shows as columns, `innerQueries` of them where the code has as many: the distinct
+    columns the column coins choose, then the first others. Both repetitions show as many. -/
+def padsShown (k : Nat) (low : E → Nat) (coins : List E) : List Nat :=
+  let js := (columnsAt (k := k) low coins).eraseDups
+  js ++ ((List.range (2 ^ innerDepth k)).filter fun j => !js.contains j).take (innerQueries - js.length)
+
 /-- **One simulated repetition** `rep` on the dummy witness `w`, at the fresh numbers `f`: the dummy run's first three
     phases and hidden opening; its messages with the masked claims' slices and every covered number fresh; the inner
     argument's τ and opened mask columns solved from the verifier's replay of the rows, and the pads' tree with the
-    opened columns and zero columns elsewhere. It reads β's inverse, so it is the prover's only where β is not zero. -/
+    simulated columns at the shown positions (`padsShown`) and zero columns elsewhere. It reads β's inverse, so it is
+    the prover's only where β is not zero. -/
 def simRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
     (links : Fin (2 * S.regions.length) → Claim E E S) (f : SimRepetition E S saltBits) (c : MaskedCoins E S) :
     MaskedOpenings Digest E × MaskedResponse Digest E S :=
@@ -68,7 +75,8 @@ def simRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Bli
   let ch := extendFin 0 f.columns
   let cm := fun j => (codeAt y (point j) + ch j) * c.inner.β⁻¹
   let salt := extendFin [] fun j => List.ofFn (f.salts j)
-  let leafAt := fun j => if js.contains j then leaf [packing.bit (ch j), packing.bit (cm j)] (salt j)
+  let shown := padsShown (padCount S) low c.inner.columns
+  let leafAt := fun j => if shown.contains j then leaf [packing.bit (ch j), packing.bit (cm j)] (salt j)
     else leaf [packing.bit 0, packing.bit 0] (salt j)
   let layers := layersUp node (innerDepth (padCount S)) ((List.range (2 ^ innerDepth (padCount S))).map leafAt)
   (⟨o, ⟨τ, List.ofFn f.tauSalt, js.map fun j => (ch j, cm j), js.map salt,
