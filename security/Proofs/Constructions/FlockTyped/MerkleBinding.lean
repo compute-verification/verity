@@ -2,7 +2,7 @@ import Proofs.Constructions.FlockTyped.SoundBounds
 
 /-! (d) proved: a collision of an entry's opening returns a collision of the leaf or the node hash
 (`merkle_binding`), and on a run whose root does not move with the coins every broken draw holds a colliding pair
-of the fresh run and one rerun, so the broken draws number at most `BrokenPairs`' count (`broken_pairs_of_rooted`). -/
+of the fresh run and one rerun, so the broken draws number at most `BrokenPairs`' count (`broken_pairs`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common
@@ -202,21 +202,20 @@ theorem broken_collide {S : Constraints} (run : Run (E := E) (Digest := Digest) 
   rw [cond.2.2.1, cond.2.2.2.1, cond.2.2.2.2]
   exact hsel.2
 
-/-- **(d) Broken, in pairs**, on every prover whose run's root does not move with the coins: each broken draw is
-    counted at a rerun whose pair with the fresh run collides (`broken_collide`), each such pair once per position of
-    the rerun among `reruns` and per choice of the other reruns. -/
-theorem broken_pairs_of_rooted (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
-    (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat)
-    (rooted : ∀ P c c' m m', run P c = some m → run P c' = some m' → m.root = m'.root) :
+/-- **(d) Broken, in pairs**: each broken draw is counted at a rerun whose pair with the fresh run collides
+    (`broken_collide`), each such pair once per position of the rerun among `reruns` and per choice of the other
+    reruns. -/
+theorem broken_pairs (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
+    (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat) :
     BrokenPairs lagrange skip pinned packing ω node leaf saltBits low S run points coins reruns := by
-  intro P
+  intro P rooted
   have draws : seededDraws points coins (seqs (sessions points coins) reruns) =
       Transfer.pairs (sessions points coins) (seqs (sessions points coins) reruns) := by
     unfold seededDraws sessions
     rw [← pairs_map]
   rw [draws]
   refine (hits.mono _ fun d h => broken_collide lagrange skip pinned packing ω node leaf saltBits low (run P)
-    (rooted P) d.1 d.2 h).trans ?_
+    rooted d.1 d.2 h).trans ?_
   unfold Transfer.pairs
   rw [hits.rows, hits.rows, ← sum_mul]
   exact sum_le _ fun x _ => hits_seqs_any (sessions points coins)

@@ -55,14 +55,15 @@ def MerkleBinding [DecidableEq Digest] : Prop :=
   Nonempty (Collision (entryOpens node leaf saltBits) →
     HashCollision (fun x : List Word × List Bool => leaf x.1 x.2) ⊕ HashCollision (fun x : Digest × Digest => node x.1 x.2))
 
-/-- **(d) Broken, in pairs**, a count: with seeds every `reruns` sessions' coins, the broken draws are at most `reruns`
-    times the other reruns' draws times the pairs of sessions whose runs break at level 0 (`collide`: a filled row
-    is some rerun's verifying entry, and the fresh run's verifying entry differs from it under the same cap). With
-    `MerkleBinding`, each such pair's break is a collision of the leaf or the node hash. Estimate: 80. Strictly
-    smaller than the headline: one event, no phase. -/
+/-- **(d) Broken, in pairs**, a count: on a prover whose root is one on every coins it answers (`rooted`: no
+    assumption for the conversation's run, by its order law; a hypothesis on an abstract `run`), with seeds every
+    `reruns` sessions' coins, the broken draws are at most `reruns` times the other reruns' draws times the pairs of
+    sessions whose runs break at level 0 (`collide`: a filled row is some rerun's verifying entry, and the fresh run's
+    verifying entry differs from it under the same cap). With `MerkleBinding`, each such pair's break is a collision
+    of the leaf or the node hash. -/
 def BrokenPairs [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat) : Prop :=
-  ∀ P : Prover,
+  ∀ P : Prover, (∀ c c' m m', run P c = some m → run P c' = some m' → m.root = m'.root) →
     hits (seededDraws points coins (seqs (sessions points coins) reruns))
         (fun d => Broken lagrange skip pinned packing ω node leaf saltBits low S (d.2.map fun c => (c, run P c))
           (d.1, run P d.1)) ≤
@@ -125,7 +126,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
 
 /-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with (d) to (g): the accepted draws with no
     extracted opening are at most 2^-205 of L·R²·K, plus `reruns` times the colliding level-0 pairs (each a collision
-    by `MerkleBinding`), plus a share 2^d₀/(e·reruns) and a share c·√κ of the draws. -/
+    by `MerkleBinding`; `rooted`, the run's root one on every coins, no assumption for the conversation's run), plus a share 2^d₀/(e·reruns) and a share c·√κ of the draws. -/
 theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) {Prover X : Type}
     (run : Prover → Run (E := E) (Digest := Digest) (constraints s))
     (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
@@ -135,6 +136,7 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Circui
     (e : Errors)
     (words : Prover → Fin 2 → Nat → X → Nat → List Word)
     (forks : List (SessionCoins E (constraints s) × SessionCoins E (constraints s))) (c : ℝ)
+    (rooted : ∀ P c c' m m', run P c = some m → run P c' = some m' → m.root = m'.root)
     (counts : KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits
       low s run before points coins (seqs (sessions points coins) reruns) efficient e list)
     (broken : BrokenPairs lagrange skip pinned packing ω node leaf saltBits low (constraints s) run points coins
@@ -163,7 +165,7 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Circui
   dsimp only
   refine KnowledgeSound.weaken counts fun P x ev h => ?_
   have h₁ := (Nat.cast_le (α := ℝ)).mpr (h (words P))
-  have b := (Nat.cast_le (α := ℝ)).mpr (broken P)
+  have b := (Nat.cast_le (α := ℝ)).mpr (broken P (rooted P))
   push_cast at h₁ b
   have l := lost P
   have u := unbound P

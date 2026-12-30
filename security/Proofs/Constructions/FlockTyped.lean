@@ -86,6 +86,7 @@ import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.MerkleBinding
+import Proofs.Constructions.FlockTyped.ConversationRoot
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
