@@ -11,13 +11,16 @@ open FlockSoundness FlockSoundness.Refine
 open _root_.Flock (Stmt Setup PT_LOCAL)
 
 /-- The constraints of a deployed statement, with the given regions: its block and block count, its pin, and the rows
-    of the two matrices its layout makes (`constraints_A`, `constraints_B`). -/
+    of the two matrices its layout makes (`constraints_A`, `constraints_B`), each side built once and only if a row is
+    read, which the checks from tables never do. -/
 def constraints (st : Stmt) (h : StmtWF st) (regions : List (Region st.c.kLog (st.m - st.c.kLog))) : Constraints where
   kLog := st.c.kLog
   blocksLog := st.m - st.c.kLog
   six := h.hk6
-  rowsA := statementRow st.c.kLog (sideOf st (slotRowA st) st.da)
-  rowsB := statementRow st.c.kLog (sideOf st (slotRowB st) st.db)
+  rowsA := let side := Thunk.mk fun _ => sideOf st (slotRowA st) st.da
+    fun i => statementRow st.c.kLog side.get i
+  rowsB := let side := Thunk.mk fun _ => sideOf st (slotRowB st) st.db
+    fun i => statementRow st.c.kLog side.get i
   pin := ⟨st.pin, h.pin⟩
   regions := regions
 

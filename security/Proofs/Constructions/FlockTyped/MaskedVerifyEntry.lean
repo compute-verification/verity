@@ -41,16 +41,22 @@ end setup
 
 /-- The table's check: `maskedVerifyBytes`, naming the test that refuses, at a covered profile; a refusal at any other. -/
 def maskedTableCheck (p : Verity.Flock.Plain.Profile) (sample : Json) (spec : SessionSpec) (t : Stmt)
-    (hs : Verity.Flock.Masked.setup p sample = .ok (spec, t)) (record : String) (proofs : Array ByteArray) :
+    (hs : Verity.Flock.Masked.setup p sample = .ok (spec, t)) (record : String) (proofs : Array ByteArray)
+    (parts : Deployed.StatementParts := fun _ _ _ => plainParts Deployed.lagrange Deployed.packing _)
+    (keep : ∀ {k}, Wide (Affine _root_.Flock.F128 k) → Wide (Affine _root_.Flock.F128 k) := id) :
     _root_.Flock.V Unit :=
   if hT : FlockTags p.files.tags ∧ p.files.count ≤ 1 ∧ p.files.tags.wideLeaf = false then
-    Deployed.maskedVerifyReport t (masked_wf hT hs).1 (masked_wf hT hs).2 record proofs
+    let wf := masked_wf hT hs
+    Deployed.maskedVerifyReport t wf.1 wf.2 record proofs (parts t wf.1 wf.2) keep
   else throw "a profile this verifier does not cover: its tags are not hidden-output hm96 rows and leaves, untyped, \
     flat and with retained rounds, or are wide-leaf, or it has more than one table"
 
 /-- **The typed masked verifier's entry point**: the deployed entry point's sample check, its setup, the table's check
-    and the deployed command's refusals after it, in that order. -/
-def maskedVerify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : String) (proofs : Array ByteArray) :
+    and the deployed command's refusals after it, in that order. `parts` and `keep` say how the check computes its
+    costly parts. -/
+def maskedVerify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : String) (proofs : Array ByteArray)
+    (parts : Deployed.StatementParts := fun _ _ _ => plainParts Deployed.lagrange Deployed.packing _)
+    (keep : ∀ {k}, Wide (Affine _root_.Flock.F128 k) → Wide (Affine _root_.Flock.F128 k) := id) :
     _root_.Flock.V Unit :=
   if !Verity.Flock.Plain.sameSample (_root_.Flock.Witness.recordDraw record) (some (_root_.Flock.norm sample)) then
     throw "different sample"
@@ -58,7 +64,7 @@ def maskedVerify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : Stri
     match hs : Verity.Flock.Masked.setup p sample with
     | .error e => throw e
     | .ok (spec, t) => do
-      maskedTableCheck p sample spec t hs record proofs
+      maskedTableCheck p sample spec t hs record proofs parts keep
       Verity.Flock.Plain.afterWith true Verity.Flock.Masked.tags
         (fun c i => _root_.Flock.PortRoots.checkOf c (Verity.Flock.Masked.tags i) i.publicFile) p sample t record
 

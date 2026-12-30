@@ -23,8 +23,9 @@ theorem maskedRepetitionReport_isOk (st : Stmt) (sch : Schedule) (S : Constraint
   simp only [maskedRepetitionReport, maskedRepetitionPasses, andThen_isOk, require_isOk, Bool.and_assoc]
 
 /-- `maskedVerifyBytes`, test by test. -/
-def maskedVerifyReport (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) :
-    V Unit :=
+def maskedVerifyReport (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray)
+    (parts : CheckParts F128 (constraintsOf st h wf) := plainParts lagrange packing _)
+    (keep : ∀ {k}, Wide (Affine F128 k) → Wide (Affine F128 k) := id) : V Unit :=
   let S := constraintsOf st h wf
   match maskedDecode st text proofs with
   | none => throw "refused by the decode"
@@ -38,8 +39,8 @@ def maskedVerifyReport (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : S
     require "capCommitted" (capCommitted d.sess d.p₀.proof)
     maskedRepetitionReport st d.sch S cap d.p₁ 1 d.s₁
     require "sameCap" (sameCap d.p₀.proof d.p₁.proof)
-    require "maskedAccepts of repetition 0" (maskedAccepts S d.sess.points cap d.p₀ 0 d.s₀)
-    require "maskedAccepts of repetition 1" (maskedAccepts S d.sess.points cap d.p₁ 1 d.s₁)
+    require "maskedAccepts of repetition 0" (maskedAccepts S d.sess.points cap d.p₀ 0 d.s₀ parts keep)
+    require "maskedAccepts of repetition 1" (maskedAccepts S d.sess.points cap d.p₁ 1 d.s₁ parts keep)
 
 /-- **The report returns exactly where `maskedVerifyBytes` accepts.** -/
 theorem maskedVerifyReport_isOk (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) :
