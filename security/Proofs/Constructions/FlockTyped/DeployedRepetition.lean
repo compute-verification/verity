@@ -110,21 +110,22 @@ theorem repetition_run (spec : SessionSpec) (sch : _root_.Flock.Schedule) (sess 
       ∀ (checkOpening : ∀ {A} [Sent F128 A] (S : Constraints), List Root → Batched F128 A S → OpeningResponse A →
           OpeningCoins F128 → Openings A → List (Equation A) × Bool)
         (root : List Root) (opening : OpeningResponse F128) (coins : OpeningCoins F128),
-        let check := checkRepetition lagrange skip pinned packing checkOpening S root
-          (fun j => (link S (linkPoints S sess.points) j).lift) (repetitionResponse S p opening)
-          (repetitionCoins S stream.rounds coins)
-        Hold check.2.1 ∧ check.2.2.Holds ∧
-          ∃ (batched : Batched F128 F128 S) (claims : Fin S.claims → Claim F128 F128 S)
-            (deployed : Array _root_.Flock.Claim) (t t' : _root_.Flock.Transcript),
-            let k₀ := 0 + 3 + (S.m - 6) + 3 + (S.kLog - 6)
-            check.1 = checkOpening S root batched opening coins ∧
-              batched.basis = switchBasis packing S claims (ringSwitchCoins S stream.rounds k₀) ∧
-              (∀ k : Fin S.claims, IsClaim S deployed[k.val]! (claims k)) ∧
-              t.rounds = stream.rounds ∧ t.k = k₀ + S.claims + 1 ∧
-              _root_.Flock.ligerito st.merkle sch batched.total p.cap p.ligerito
-                (_root_.Flock.basis ((Array.range S.claims).map fun k =>
-                  ({ gamma := (stream.rounds[k₀ + S.claims]!).coins[k]!, rpp := (stream.rounds[k₀ + k]!).coins,
-                     z := deployed[k]!.x.extract 1 deployed[k]!.x.size } : Switched))) t = .ok ((), t') := by
+        let links := fun j => (link S (linkPoints S sess.points) j).lift
+        let m := repetitionResponse S p opening
+        let c := repetitionCoins S stream.rounds coins
+        let check := checkRepetition lagrange skip pinned packing checkOpening S root links m c
+        let ev := (checkZerocheck skip pinned S m.zerocheck c.zerocheck).1
+        let claims := gather (checkLincheck lagrange S ev m.lincheck c.lincheck).1 (ev.cClaim lagrange) links
+        let batched := (checkRingSwitch packing S claims m.ringSwitch c.ringSwitch).1
+        let k₀ := 0 + 3 + (S.m - 6) + 3 + (S.kLog - 6)
+        Hold check.2.1 ∧ check.2.2.Holds ∧ check.1 = checkOpening S root batched opening coins ∧
+          ∃ (deployed : Array _root_.Flock.Claim) (t t' : _root_.Flock.Transcript),
+            (∀ k : Fin S.claims, IsClaim S deployed[k.val]! (claims k)) ∧
+            t.rounds = stream.rounds ∧ t.k = k₀ + S.claims + 1 ∧
+            _root_.Flock.ligerito st.merkle sch batched.total p.cap p.ligerito
+              (_root_.Flock.basis ((Array.range S.claims).map fun k =>
+                ({ gamma := (stream.rounds[k₀ + S.claims]!).coins[k]!, rpp := (stream.rounds[k₀ + k]!).coins,
+                   z := deployed[k]!.x.extract 1 deployed[k]!.x.size } : Switched))) t = .ok ((), t') := by
   intro S
   unfold _root_.Flock.verifyRep at accepts
   dsimp only at accepts
@@ -150,7 +151,7 @@ theorem repetition_run (spec : SessionSpec) (sch : _root_.Flock.Schedule) (sess 
     refine ⟨stream, p, rfl, ?_, fun checkOpening root opening coins => ?_⟩
     · rw [← count]; exact decoded
     · simp only [lift_self]
-      refine ⟨fun e he => ?_, hz, _, _, deployed, t₃, t₄, rfl, rfl, same, rounds, k, ?_⟩
+      refine ⟨fun e he => ?_, hz, rfl, deployed, t₃, t₄, same, rounds, k, ?_⟩
       · exact (List.mem_append.mp he).elim (hq e) (hb e)
       · rw [hT, hs] at last
         exact last
