@@ -75,18 +75,22 @@ the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form van
 `zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`
 (`lincheck_phase_correct`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
 (`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`, `masked_checkLincheck`); `LoopSound.lean`, soundness of the loop for
-any prover over the draws of its coins (`loop_sound`, `tableLoop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`).
+any prover over the draws of its coins (`loop_sound`, `tableLoop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`), beside the
+library's `loop_refused`, that a malformed reply ends it without a claim.
 `SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`skip_apart`).
-`ZerocheckEvents.lean`, the zerocheck's outer coins and its cover (`outer_apart`, `outer_one`, `product_false`, `zerocheck_cover`).
-`LincheckEvents.lean`, the lincheck's batching, pin and last coins and its cover (`batch_apart`, `pin_apart`, `last_apart`, `lincheck_cover`).
-`ZerocheckPhase.lean`, the zerocheck phase's law, the top's `ZerocheckCorrect` (`zerocheck_phase_correct`).
+`ZerocheckEvents.lean`, the zerocheck's outer coins and its cover (`outer_apart`, `outer_one`,
+`product_false`, `zerocheckRound_event`, `zerocheck_cover`).
+`LincheckEvents.lean`, the lincheck's batching, pin and last coins and its cover (`batch_apart`,
+`pin_apart`, `pin_point`, `lincheckRound_event`, `last_apart`, `lincheck_cover`).
+`ZerocheckPhase.lean`, the zerocheck phase's law, the top's `ZerocheckCorrect` (`zerocheck_phase_correct`), and its check
+behind the pads (`masked_checkZerocheck`).
 `DeployedField.lean`, the zerocheck's law at the deployed field, skip domain and fixed coordinates
 (`zerocheck_deployed_correct`).
 `DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_accepts_iff`).
 `DeployedFold.lean`, the circuit the deployed lincheck folds is the typed one (`folded_eq`).
 `DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
-(`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
+(`phases_run`, `claim_rel`, `claim_holds_iff`, `claim_packed`, `pinned_independent`, `outer_deployed_apart`).
 `DeployedOpeningConverse*.lean`, the deployed opening runs where the typed check accepts (`ligerito_of_typed`).
 `DeployedOpeningPaths.lean`, the query positions and the paths are the deployed ones (`positions_deployed`,
 `opens_deployed`, `merkleCheck_iff`).
@@ -129,8 +133,8 @@ regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 (`statement_lincheck_iff`, `repetition_run`, `setup_wf`).
 `DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
 `DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
-answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`).
-`RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`,
+answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`, `decoded_slices`).
+`RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
 `DeployedSession.lean`, an accepted deployed session read by the typed session's check (`sessionResponse`,
