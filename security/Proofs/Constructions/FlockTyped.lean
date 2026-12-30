@@ -100,6 +100,7 @@ import Proofs.Constructions.FlockTyped.FrontCausal
 import Proofs.Constructions.FlockTyped.SessionCausal
 import Proofs.Constructions.FlockTyped.HonestRun
 import Proofs.Constructions.FlockTyped.MessagesBack
+import Proofs.Constructions.FlockTyped.SessionBack
 import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam

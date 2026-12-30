@@ -106,6 +106,21 @@ theorem replied_mapM {F : Type} (body : Nat → Replies F) (w : F → List Messa
       List.append_assoc, first, tail, StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
     rfl
 
+/-- `replied_mapM` where each value's messages read its index. -/
+theorem replied_mapM_idx {F : Type} (body : Nat → Replies F) (w : Nat → F → List Message) :
+    ∀ (fs : List F) (k : Nat), (∀ i (h : i < fs.length), Replied (body (k + i)) (w (k + i) fs[i]) fs[i]) →
+      Replied ((List.range' k fs.length).mapM body) ((fs.zipIdx k).flatMap fun p => w p.2 p.1) fs
+  | [], _, _ => replied_pure _
+  | f :: fs, k, each => fun rest' => by
+    have first := each 0 (by simp) (((fs.zipIdx (k + 1)).flatMap fun p => w p.2 p.1) ++ rest')
+    simp only [Nat.add_zero, List.getElem_cons_zero] at first
+    have tail := replied_mapM_idx body w fs (k + 1) (fun i h => by
+      have := each (i + 1) (by simp; omega)
+      simpa [Nat.add_assoc, Nat.add_comm 1] using this) rest'
+    simp only [List.length_cons, List.range'_succ, List.mapM_cons, List.zipIdx_cons, List.flatMap_cons,
+      StateT.run_bind, List.append_assoc, first, tail, StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
+    rfl
+
 theorem Replied.all {r : Replies X} {ms : List Message} {x : X} (a : Replied r ms x) : r.all ms = some x := by
   have h := a []
   rw [List.append_nil] at h
