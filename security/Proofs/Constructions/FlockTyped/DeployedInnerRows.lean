@@ -21,8 +21,8 @@ variable {S : Constraints}
 theorem padDot_deployed {x : _root_.Flock.Zk.Lin} {a : Affine F128 (padCount S)} (h : FormIs x a) (y : Array F128) :
     padDot a.coeff y.toList = _root_.Flock.dot x.a y := by
   refine read.injective ?_
-  rw [show read (_root_.Flock.dot x.a y) = fOf (_root_.Flock.dot x.a y) from rfl, fOf_dot _ _ _ h.size, padDot_sum,
-    map_sum]
+  rw [show read (_root_.Flock.dot x.a y) = fOf (_root_.Flock.dot x.a y) from rfl, fOf_dot _ _ _ h.size, padDot,
+    foldr_finRange, map_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [map_mul, ← h.coeff, toList_getD]
   rfl
