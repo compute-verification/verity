@@ -55,6 +55,9 @@ theorem handOver_holds (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : 
     let r := hiddenOpening ω c node leaf low saltBits pack unpack S w bl rep b k
     Hold (handOver (laneClaim b.total r.2 k.opening) r.2.handOver k.pair) := by
   intro r
+  have hr : r = _ := hiddenOpening_eq ..
+  dsimp only at hr
+  rw [hiddenRounds_eq] at hr
   obtain ⟨hpt, hlen, hper, -, -⟩ := hfit
   obtain ⟨hL3, hfl, hsum⟩ := schedule_shape S.m (by omega) h2
   set coins := k.opening.lanes0
@@ -87,6 +90,7 @@ theorem handOver_holds (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : 
   have hlast := lane_halve f' (coins.getLastD 0) h2'
   -- the check's lane claim is the halved front's
   have hclaim : laneClaim b.total r.2 k.opening = (f'.halve (coins.getLastD 0)).inner := by
+    rw [hr]
     show lane (lanes (begin b.total (sample (packed pack w) k.opening.point).2 f₀.message k.opening.point
       k.opening.batch).claim (f₀.rounds false coins.dropLast).2 coins.dropLast).1
       (lanes (begin b.total (sample (packed pack w) k.opening.point).2 f₀.message k.opening.point
@@ -96,7 +100,8 @@ theorem handOver_holds (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : 
   have hh : r.2.handOver = ⟨({ g with word := bl.word (2 * rep) } : Front F).inner,
       ({ g with word := bl.word (2 * rep + 1) } : Front F).inner,
       ({ g with word := fun y => g.word y + bl.word (2 * rep) y * k.pair.1 + bl.word (2 * rep + 1) y * k.pair.2 } :
-        Front F).inner, bl.padding ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩) rep coins k.pair⟩ := rfl
+        Front F).inner, bl.padding ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩) rep coins k.pair⟩ := by
+    rw [hr]
   rw [hclaim, hh, inner_word_add]
   intro e he
   simp only [handOver, List.mem_cons, List.mem_nil_iff, or_false] at he

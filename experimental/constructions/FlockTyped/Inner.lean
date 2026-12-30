@@ -112,14 +112,33 @@ def innerProof (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine 
   let ρ := coins.sacrifice * p.h (Slot.a : Slot S).index + p.h (Slot.x : Slot S).index
   let σ := p.h (Slot.b : Slot S).index + p.h (Slot.y : Slot S).index
   let l := batchRows (rows ++ tripleRows (S := S) coins.sacrifice ρ σ) coins.batch
+  let l : Affine E (padCount S) := ⟨l.const, entry (Vector.ofFn l.coeff)⟩
   let τ := padDot l.coeff (List.ofFn p.μ)
-  let y := List.zipWith (fun u v => u + coins.β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
+  let row := withPadding p.h p.hPad
+  let mask := withPadding p.μ p.μPad
+  let layers := padsLayers node leaf unpack point p
+  let y := List.zipWith (fun u v => u + coins.β * v) row mask
   let js := columnsAt (k := padCount S) low coins.columns
   if l.eval p.h ≠ 0 ∨ coins.β = 0 then none else
   some (⟨τ, p.tauSalt,
-      js.map fun j => (codeAt (withPadding p.h p.hPad) (point j), codeAt (withPadding p.μ p.μPad) (point j)),
-      js.map p.salts, js.map (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S)))⟩,
+      js.map fun j => (codeAt row (point j), codeAt mask (point j)),
+      js.map p.salts, js.map (siblings layers (innerDepth (padCount S)))⟩,
     ⟨c + p.h (Slot.c : Slot S).index, ρ, σ, tauLeaf (unpack τ) p.tauSalt, y⟩)
+
+theorem innerProof_eq (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine E (padCount S))))
+    (coins : InnerCoins E) : innerProof node leaf tauLeaf unpack point low p c rows coins =
+      let ρ := coins.sacrifice * p.h (Slot.a : Slot S).index + p.h (Slot.x : Slot S).index
+      let σ := p.h (Slot.b : Slot S).index + p.h (Slot.y : Slot S).index
+      let l := batchRows (rows ++ tripleRows (S := S) coins.sacrifice ρ σ) coins.batch
+      let τ := padDot l.coeff (List.ofFn p.μ)
+      let y := List.zipWith (fun u v => u + coins.β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
+      let js := columnsAt (k := padCount S) low coins.columns
+      if l.eval p.h ≠ 0 ∨ coins.β = 0 then none else
+      some (⟨τ, p.tauSalt,
+          js.map fun j => (codeAt (withPadding p.h p.hPad) (point j), codeAt (withPadding p.μ p.μPad) (point j)),
+          js.map p.salts, js.map (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S)))⟩,
+        ⟨c + p.h (Slot.c : Slot S).index, ρ, σ, tauLeaf (unpack τ) p.tauSalt, y⟩) := by
+  simp only [innerProof, entry_ofFn]
 
 variable [DecidableEq Digest]
 
