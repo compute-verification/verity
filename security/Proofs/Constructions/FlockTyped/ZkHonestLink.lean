@@ -3,8 +3,8 @@ import Proofs.Constructions.FlockTyped.ZkHeadline
 
 /-! Link 1 in two parts: the honest prover's tape from the core's randomness (`honestTape`), on which the prover's
 answer is `assemble` of the core's real view (`HonestPointwise`); and the prover's window, with what neither reads, a
-relabelling of the core's randomness under which its tape is `honestTape` (`WindowSplits`). Link 1 follows
-(`honest_assembled`). -/
+relabelling of the core's randomness under which its tape, as the prover reads it (`MaskedTape.reading`), is
+`honestTape` (`WindowSplits`). Link 1 follows (`honest_assembled`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common Game
@@ -46,6 +46,29 @@ def honestTape (κ : (tableAt lagrange skip pinned packing ω padding node leaf 
 
 end tape
 
+section reading
+variable {E : Type} [Mul E] [OfNat E 0] {S : Constraints}
+
+/-- The pads at the triple's products h_ab and w zeroed, which the prover closes (`closePads`). -/
+def zeroProducts (h : Fin (padCount S) → E) : Fin (padCount S) → E := fun i =>
+  if i = (Slot.product : Slot S).index ∨ i = (Slot.w : Slot S).index then 0 else h i
+
+/-- **The tape as the prover reads it**: each repetition's pads zero at the triple's products. -/
+def MaskedTape.reading (t : MaskedTape E S) : MaskedTape E S :=
+  { t with pads := fun r => { t.pads r with h := zeroProducts (t.pads r).h } }
+
+/-- The closed pads read no product. -/
+theorem closePads_zeroProducts (h : Fin (padCount S) → E) : closePads S (zeroProducts h) = closePads S h := by
+  have ne : ∀ s : Slot S, s = .a ∨ s = .b ∨ s = .x ∨ s = .y →
+      ¬ (s.index = (Slot.product : Slot S).index ∨ s.index = (Slot.w : Slot S).index) := by
+    rintro s (rfl | rfl | rfl | rfl) <;> simp only [Slot.index, Fin.ext_iff] <;> omega
+  funext i
+  simp only [closePads, zeroProducts, ite_eq_right (ne _ (.inl rfl)), ite_eq_right (ne _ (.inr (.inl rfl))),
+    ite_eq_right (ne _ (.inr (.inr (.inl rfl)))), ite_eq_right (ne _ (.inr (.inr (.inr rfl))))]
+  split_ifs with h₁ h₂ h₃ <;> first | rfl | (exfalso; tauto)
+
+end reading
+
 section link
 variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Fintype F]
   (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (packing : Packing F) (ω : ℕ → F)
@@ -56,6 +79,29 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Fintype
   (constraints : CircuitStatement D commit → Constraints)
   (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
   (slot : CircuitStatement D commit → MaskSlot)
+
+omit [CharP F 2] [Fintype F] in
+/-- A repetition reads no product of its pads. -/
+theorem maskedRepetitionResponse_zeroProducts (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ)
+    (links : Fin (2 * S.regions.length) → Claim F F S) (drawn : Pads F (padCount S)) (k : MaskedCoins F S) :
+    maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
+        low S w bl rep links { drawn with h := zeroProducts drawn.h } k =
+      maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep
+        links drawn k := by
+  unfold maskedRepetitionResponse
+  simp only [closePads_zeroProducts]
+
+omit [CharP F 2] [Fintype F] in
+/-- **The masked prover reads its tape as `reading` gives it.** -/
+theorem maskedResponse_reading (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape F (constraints s)) (c : MaskedSessionCoins F (constraints s)) :
+    maskedResponse (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
+        tauLeaf saltBits point low s a tape.reading c =
+      maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
+        point low s a tape c := by
+  unfold maskedResponse
+  simp only [MaskedTape.reading, maskedRepetitionResponse_zeroProducts]
+  rfl
 
 /-- **Link 1a: on the honest tape, the honest answer is the core's real view, assembled.** At a covered statement, a
     satisfying encoded table and coins of the deployed lengths where the prover does not stop, for every core
@@ -72,7 +118,7 @@ def HonestPointwise : Prop := ∀ (M : Hm96Leaf leaf saltBits) s a (c : MaskedSe
 
 /-- **Link 1b: the window is the core's randomness, relabelled.** With what the prover does not read (J) and what the
     core draws and the view does not read (J′), the prover's window is in bijection with the core's randomness and the
-    hidden leaves' salts, and its tape is the honest tape there. -/
+    hidden leaves' salts, and its tape as the prover reads it (`MaskedTape.reading`) is the honest tape there. -/
 def WindowSplits : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSessionCoins F (constraints s)),
   Covered D commit constraints slot s → c.Fit →
   ∃ (J J' : Type) (_ : Fintype J) (_ : Fintype J') (_ : Nonempty J) (_ : Nonempty J')
@@ -80,7 +126,7 @@ def WindowSplits : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSession
       ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c
         M).Rand × ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
           (slot s) c M).Hid → SaltBits saltBits)) × J'),
-    ∀ x, window x.1 = honestTape lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
+    ∀ x, (window x.1).reading = honestTape lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
       (constraints s) (slot s) c M (Φ x).1.1 (Φ x).1.2
 
 /-- **Link 1 from its two parts.** -/
@@ -96,7 +142,7 @@ theorem honest_assembled
   have e1 := FlockSoundness.ZK.prCoin_congr_equiv Φ (fun y => Ev (maskedResponse D commit constraints encode slot
     lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a (honestTape lagrange skip pinned
       packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M y.1.1 y.1.2) c).1)
-  simp only [← hΦ] at e1
+  simp only [← hΦ, maskedResponse_reading] at e1
   have e2 := FlockSoundness.ZK.prCoin_fst (E := J) (fun t : Window F (constraints s) (slot s) saltBits =>
     Ev (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
       point low s a (window t) c).1)
