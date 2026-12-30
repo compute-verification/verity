@@ -21,6 +21,10 @@ def draws (n m : Nat) := pairs (Learning.vectors n) (Learning.vectors m)
 variable {n m s w r : Nat} {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k → Bool}
     {E : Draw n m → Prop}
 
+/-- Strict majority over all pairs of early inputs and read challenges.
+    Each pair has equal weight, including refusals. -/
+def Majority (E : Draw n m → Prop) := (draws n m).length < 2 * hits (draws n m) E
+
 /-- The fixed part of the encoding is d. The key enters before the
     challenge. Each address names a bit, possibly repeatedly. -/
 def response (d : Bits n) (addr : Fin m → Fin n) (x : Draw n m) : Bits m :=
@@ -64,7 +68,7 @@ theorem overlap {A : Type} {xs : List A} {E : A → Prop} (u : Uniform xs)
   change xs.length = hits xs E + _ at h
   omega
 
-private theorem apart (d : Bits n) (addr : Fin m → Fin n) (many : (draws n m).length < 2 * hits (draws n m) E)
+private theorem apart (d : Bits n) (addr : Fin m → Fin n) (many : Majority E)
     (i : Fin m) (a : Draw n m → Bool) (f : Draw n m → Draw n m)
     (inv : ∀ x, f (f x) = x) (same : ∀ x, a (f x) = a x)
     (diff : ∀ x, response d addr (f x) i ≠ response d addr x i) :
@@ -72,14 +76,14 @@ private theorem apart (d : Bits n) (addr : Fin m → Fin n) (many : (draws n m).
   obtain ⟨x,h,k⟩ := overlap (uniform n m) many f inv
   exact fun eq => diff x ((eq _ k).symm.trans ((same x).trans (eq x h)))
 
-private theorem early (d : Bits n) (addr : Fin m → Fin n) (many : (draws n m).length < 2 * hits (draws n m) E)
+private theorem early (d : Bits n) (addr : Fin m → Fin n) (many : Majority E)
     (j : Fin m) (a : Draw n m → Bool) (fixed : ∀ x y, x.1 = y.1 → a x = a y) :
     ¬∀ x, E x → a x = response d addr x j :=
   apart d addr many j a (fun x => (x.1,fun k => !x.2 k))
     (by intro x; simp) (fun _ => fixed _ _ rfl) (by intro x; simp [response])
 
 theorem fresh (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
-    (many : (draws n m).length < 2 * hits (draws n m) E) :
+    (many : Majority E) :
     DistinctOn E (response d addr) (List.finRange m) ∧
       ∀ j ∈ List.finRange m, ¬∃ i, ∀ x, E x → inputs m hold x i = response d addr x j := by
   constructor
@@ -105,7 +109,7 @@ theorem fresh (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     unlimited number of such bits cannot stand in for response gates. -/
 theorem passive (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s) (msg : Draw n m → Bits r)
     (fixed : ∀ x y, x.1 = y.1 → msg x = msg y)
-    (many : (draws n m).length < 2 * hits (draws n m) E)
+    (many : Majority E)
     (run : Complexity.joint (inputs m hold) msg ⟶[eval,E,w] response d addr) :
     m ≤ w := by
   obtain ⟨diff,new⟩ := fresh d addr hold many
@@ -140,7 +144,7 @@ theorem count (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
 /-- Every fixed receiver answering strictly more than half the draws
     needs both inequalities. A late bit may pay toward both. -/
 theorem necessary (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
-    (many : (draws n m).length < 2 * hits (draws n m) E)
+    (many : Majority E)
     (all : ∀ i, ∃ j, addr j = i)
     (run : inputs m hold ⟶[eval,E,w,r] response d addr) :
     n ≤ s + r ∧ m ≤ w + r := by
@@ -150,7 +154,7 @@ theorem necessary (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits 
   have le := Nat.mul_le_mul_left (2^m) (Nat.pow_le_pow_right (by decide : 0 < 2)
     (show s+r+1 ≤ n from small))
   rw [Nat.pow_succ,← Nat.mul_assoc] at le
-  rw [population,Nat.mul_comm] at many
+  rw [Majority,population,Nat.mul_comm] at many
   have := count d addr hold all run
   omega
 
@@ -226,7 +230,7 @@ theorem passiveAttainable (d : Bits n) (addr : Fin m → Fin n) (add : Op 2)
 theorem passiveFrontier (d : Bits n) (addr : Fin m → Fin n) (all : ∀ i, ∃ j, addr j = i)
     (s w r : Nat) (add : Op 2) (law : ∀ v, eval add v = (v 0 ^^ v 1)) :
     (∃ (hold : Bits n → Bits s) (load : Bits n → Bits r) (E : Draw n m → Prop),
-      (draws n m).length < 2 * hits (draws n m) E ∧
+      Majority E ∧
       (Complexity.joint (inputs m hold) (fun x => load x.1) ⟶[eval,E,w] response d addr)) ↔
     n ≤ s + r ∧ m ≤ w := by
   constructor

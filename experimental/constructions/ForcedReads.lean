@@ -61,6 +61,13 @@ one gate per receipt. With chosen addresses, `Snapshot.twoSlots`
 earns one credit on three quarters of draws by sending the challenge
 back unchanged. Preparation and openings are outside that gate count.
 
+`Snapshot.shared` fixes the plaintexts instead. Only the shared key
+and the challenges vary. Each address may depend on earlier challenges.
+For a cache containing both bits, let t count the less frequent bit.
+`SharedSeed.frontier` gives the minimum AND/XOR gate count for k credits
+as max(0,k−t) with one saved bit. For a constant cache it is the number
+of reads. The circuit can depend on the fixed cache.
+
 ## (i) What the prover has to solve
 
 - The declared events, their times and the scheme are parameters fixed before the run.
