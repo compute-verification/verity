@@ -23,6 +23,7 @@ inductive Body where
   | nand (i j : Nat) (k : Body)
   | cond (test yes no : Nat) (args : List Nat) (k : Body)
   | output (i : Nat) (k : Body)
+  | annotate (tag body : Nat) (args : List Nat) (k : Body)
   | scan (count body : Nat) (init : List Nat) (base : Nat) (k : Body)
   deriving Repr, DecidableEq
 
@@ -56,7 +57,7 @@ private def splitIndex {t b : Nat} (i : Fin (t*b)) : Fin t × Fin b :=
 /-- The first s operands are the carry. The other a operands come
     from consecutive groups beginning at base. The first s results
     form the next carry. Collect all b remaining results per iteration. -/
-private def uniform {n s a b : Nat} (t base : Nat) (init : Fin s → Fin n)
+private def uniform (tags : Bool) {n s a b : Nat} (t base : Nat) (init : Fin s → Fin n)
     (fits : base + t*a ≤ n) (body : Graph (Fin (s+a)) (Fin (s+b))) :
     Graph (Fin n) (Fin (s+t*b)) :=
   let step : Graph (Fin s ⊕ Fin a) (Fin s ⊕ Fin b) :=
@@ -66,10 +67,10 @@ private def uniform {n s a b : Nat} (t base : Nat) (init : Fin s → Fin n)
       have h := Nat.mul_le_mul_right a i.isLt
       rw [Nat.succ_mul] at h
       omega⟩
-  .let (.scan t step) (Sum.elim init item) <|
+  .let (if tags then Program.scan t step else .scan t step) (Sum.elim init item) <|
   .ret (Sum.inr ∘ Fin.addCases Sum.inl (fun j => .inr (splitIndex j)))
 
-private def loop (d : Table) (n t id : Nat) (args : List Nat) (base : Nat) :
+private def loop (tags : Bool) (d : Table) (n t id : Nat) (args : List Nat) (base : Nat) :
     Option (Fragment n) := do
   let ⟨a,r,body⟩ ← d[id]?
   let some init := refs n args | none
@@ -79,23 +80,29 @@ private def loop (d : Table) (n t id : Nat) (args : List Nat) (base : Nat) :
     have f : s + (r-s) = r := by omega
     let g : Graph (Fin (s+(a-s))) (Fin (s+(r-s))) :=
       .let body (Fin.cast e.symm) (.ret (Sum.inr ∘ Fin.cast f))
-    return ⟨_, uniform t base init fits.2.2 g⟩
+    return ⟨_, uniform tags t base init fits.2.2 g⟩
   else none
 
-private def Body.link (d : Table) : Body → (n : Nat) → Option (Fragment n)
+/-- A program without annotations needs no call stack, even in a loop. -/
+private def Body.tagged : Body → Bool
+  | .annotate .. => true
+  | .result _ => false
+  | .input k | .nand _ _ k | .cond _ _ _ _ k | .output _ k | .scan _ _ _ _ k => k.tagged
+
+private def Body.link (tags : Bool) (d : Table) : Body → (n : Nat) → Option (Fragment n)
   | .result xs, n => do
     let some w := refs n xs | none
     return ⟨_, .ret w⟩
   | .input k, n => do
-    let ⟨o,q⟩ ← k.link d (n+1)
+    let ⟨o,q⟩ ← k.link tags d (n+1)
     return ⟨o,Program.input .external q⟩
   | .nand i j k, n => do
-    let ⟨o,q⟩ ← k.link d (n+1)
+    let ⟨o,q⟩ ← k.link tags d (n+1)
     let some i := ref n i | none
     let some j := ref n j | none
     return ⟨o,.step (.gate .nand) #v[i,j] q⟩
   | .output i k, n => do
-    let ⟨o,q⟩ ← k.link d n
+    let ⟨o,q⟩ ← k.link tags d n
     let some a := ref n i | none
     return ⟨o,Program.output a q⟩
   | .cond i yes no args k, n => do
@@ -103,21 +110,32 @@ private def Body.link (d : Table) : Body → (n : Nat) → Option (Fragment n)
     let ⟨b,f⟩ ← getDef d no args.length
     let some w := refs n args | none
     let some j := ref n i | none
-    let ⟨o,q⟩ ← k.link d (n+a)
+    let ⟨o,q⟩ ← k.link tags d (n+a)
     if h : a = b then
       let other : Graph (Fin n) (Fin a) := .let f w (.ret (Sum.inr ∘ Fin.cast h))
-      return ⟨o,.let (.branch j (t.rewire w) other) id
-        (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
+      -- Both arms occupy one slot. A skipped call cannot renumber
+      -- later siblings, and a shared definition keeps two call sites.
+      let arm := fun i (p : Graph (Fin n) (Fin a)) =>
+        if tags then region none [] [] p (some [i]) else p
+      let choice := Dataflow.Program.branch j (arm 0 (t.rewire w)) (arm 1 other)
+      return ⟨o,.let (if tags then region none [] [] choice else choice) id (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
     else none
+  | .annotate tag body args k, n => do
+    let ⟨a,p⟩ ← getDef d body args.length
+    let some w := refs n args | none
+    let ⟨o,q⟩ ← k.link tags d (n+a)
+    let call := region (some tag) (List.finRange _) (List.finRange _) p
+    return ⟨o,.let call w (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
   | .scan count body init base k, n => do
-    let ⟨a,p⟩ ← loop d n count body init base
-    let ⟨o,q⟩ ← k.link d (n+a)
+    let ⟨a,p⟩ ← loop tags d n count body init base
+    let ⟨o,q⟩ ← k.link tags d (n+a)
     return ⟨o,.let p id (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
 
 def Description.link (p : Description) : Option (Program BitOp 2) := do
+  let tags := p.main.tagged || p.defs.any (fun d => d.2.tagged)
   let d ← p.defs.foldlM (init := ([] : Table)) fun table (n,code) => do
-    return ⟨n,← code.link table n⟩ :: table
-  let ⟨o,g⟩ ← p.main.link d 2
+    return ⟨n,← code.link tags table n⟩ :: table
+  let ⟨o,g⟩ ← p.main.link tags d 2
   if h : o = 0 then return .let g id (.ret (Sum.inr ∘ Fin.cast h.symm)) else none
 
 
@@ -155,20 +173,36 @@ def branch {O : Type} (i : Nat) (yes no : Unit → M (O → Nat)) : M (O → Nat
     else none
 
 def read (p : Program BitOp 2) : Result :=
-  p.foldActions step (fun f _ => nomatch f) (fun _ => branch) Fin.val
+  p.foldActions step record (fun _ => branch) Fin.val
     (fun _ h a => some (h.2.circuit,a))
     ⟨_,.start (fun i : Fin 2 => (.constant,i == 1))⟩
 
-end Unroll
+/-- Decode one bit per test into an assignment on the tested wires.
+    A repeated test must have the same answer. -/
+def assign {n : Nat} : List (Fin n) → Word → Option (Fin n → Option Bool)
+  | [], [] => some fun _ => none
+  | i :: is, b :: bs => (assign is bs).bind fun rest =>
+    if rest i = some (!b) then none
+    else some fun j => if j = i then some b else rest j
+  | _, _ => none
 
-/-- Consume one outcome per reached test. The returned circuit still
-    computes every tested wire. The advice can be inconsistent. -/
-def Description.unroll (p : Description) (advice : Word) : Option (CircuitDescription BitOp) :=
+/-- Traversal consumes exactly the supplied word. Consistency of repeated
+    tests is checked on the resulting circuit by `assign`. -/
+def path (p : Description) (advice : Word) : Option (CircuitDescription BitOp) :=
   match p.link with
   | none => none
-  | some g => match Unroll.read g advice with
+  | some g => match read g advice with
     | some (c, []) => some c
     | _ => none
+
+end Unroll
+
+/-- Recover the circuit and exactly the tested part of its trace.
+    The remaining gate equations are checked on a full trace. -/
+def Description.unroll (p : Description) (advice : Word) :
+    Option (Σ d : CircuitDescription BitOp, d.PartialTrace) :=
+  (Unroll.path p advice).bind fun d =>
+    (Unroll.assign d.tests advice).bind fun f => some ⟨d,f⟩
 
 /-- Self-delimiting base two. Zero ends the word. For n+1, emit the
     low bit of n after a continuation bit and recurse on n / 2. -/
@@ -191,6 +225,8 @@ def Body.bits : Body → Word
   | .cond i y z xs k => true :: false :: true ::
       (number i ++ number y ++ number z ++ numbers xs ++ k.bits)
   | .output i k => true :: true :: false :: (number i ++ k.bits)
+  | .annotate t b args k => false :: true :: false ::
+      (number t ++ number b ++ numbers args ++ k.bits)
   | .scan t b init base k => true :: true :: true ::
       (number t ++ number b ++ numbers init ++ number base ++ k.bits)
 
@@ -226,6 +262,12 @@ private def parseAux : Nat → Word → Option (Body × Word)
     | false :: false :: true :: s =>
       let (k,s) ← parseAux f s
       return (.input k,s)
+    | false :: true :: false :: s =>
+      let (t,s) ← parseNumber s
+      let (b,s) ← parseNumber s
+      let (args,s) ← nums s
+      let (k,s) ← parseAux f s
+      return (.annotate t b args k,s)
     | false :: true :: true :: s =>
       let (i,s) ← parseNumber s
       let (j,s) ← parseNumber s

@@ -60,14 +60,14 @@ theorem wiring_of_advice (F : Description) (C : W → Computation BitOp)
     (covers : ∀ w, E w → ∃ a, decode a = some (C w).decisions) :
     possibilities E (fun w => (C w).circuit) (2^s) := by
   apply (recovery_iff ..).mp
-  refine ⟨fun a => (decode a).bind F.unroll, ?_⟩
+  refine ⟨fun a => ((decode a).bind F.unroll).map Sigma.fst, ?_⟩
   intro w hw
   obtain ⟨_,ok⟩ := ran w hw
   obtain ⟨a,eq⟩ := covers w hw
   refine ⟨a, ?_⟩
-  change (decode a).bind F.unroll = _
-  rw [eq]
-  exact Description.unroll_execute ok
+  change ((decode a).bind F.unroll).map Sigma.fst = _
+  rw [eq,Option.bind,Description.unroll_execute ok]
+  rfl
 
 open Program in
 /-- Even if the number of tests varies, at most s decisions select at
@@ -80,7 +80,7 @@ theorem wiring_bound (F : Description) (C : W → Computation BitOp)
   let pad (w : W) := (C w).decisions ++ List.replicate (s - (C w).circuit.tests.length) false
   have size (w : W) (hw : E w) : (pad w).length = s := by
     simpa [pad,Computation.decisions,CircuitDescription.decisions] using Nat.add_sub_of_le (tests w hw)
-  letI : Nonempty (CircuitDescription BitOp) := ⟨⟨0,(fun i => Fin.elim0 i),0,Fin.elim0,.empty,[]⟩⟩
+  letI : Nonempty (CircuitDescription BitOp) := ⟨⟨0,(fun i => Fin.elim0 i),0,Fin.elim0,.empty,[],[]⟩⟩
   apply (fixed_width pad size).determines
   intro u v hu hv same
   obtain ⟨_,a⟩ := ran u hu

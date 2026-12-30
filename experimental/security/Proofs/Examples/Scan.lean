@@ -131,14 +131,61 @@ private def sameOutput : Description :=
 
 #guard selected sameOutput [true,false] == some ([false,true,true,false],[4],[true],2,[5],4)
 #guard Id.run do
-  let some d := sameOutput.unroll [false] | return false
+  let some ⟨d,f⟩ := sameOutput.unroll [false] | return false
   let τ := d.evaluate BitOp.eval fun i => i.val == 1 || i.val == 2
-  return d.unitWork == 3 && List.ofFn (τ ∘ d.output) == [false] && d.decisions τ == [true]
+  return d.unitWork == 3 && List.ofFn (τ ∘ d.output) == [false] && d.decisions τ == [true] && d.tests.map f == [some false]
 
 -- One tested wire cannot consistently take two different values.
 #guard Id.run do
-  let some d := (selectBits true 2).unroll [true,false] | return false
-  return d.tests.map Fin.val == [2,2] && d.decisions (fun _ => true) != [true,false]
+  let p := selectBits true 2
+  let some ⟨d,f⟩ := p.unroll [true,true] | return false
+  return (p.unroll [true,false]).isNone && (p.unroll [false,true]).isNone &&
+    d.tests.map Fin.val == [2,2] && d.tests.map f == [some true,some true] &&
+    ((List.finRange d.size).filterMap f) == [true]
+
+-- Both arms forward their first argument. Only one arm enters the
+-- inner region. Its three inputs include an alias and an unused wire.
+private def tagged : Description :=
+  ⟨[(3,.result [0,0]), (2,.annotate 7 0 [0,0,1] (.result [2])),
+    (2,.result [0]), (2,.cond 0 1 0 [0,1] (.result [2]))],
+    .input (.annotate 7 0 [2,1] (.output 3 exitCode))⟩
+
+#guard Id.run do
+  let outer : Call := ⟨7,[0],3,3,[2,1],[2]⟩
+  let inner : Call := ⟨7,[0,0,0,0],3,3,[2,2,1],[2,2]⟩
+  let some ⟨c,f⟩ := tagged.unroll [true] | return false
+  let some ⟨d,_⟩ := tagged.unroll [false] | return false
+  let some ran := tagged.execute [true] | return false
+  let some raw := U tagged.encode [true] | return false
+  let op : ∀ k, Nat → Option (BitOp k)
+    | 2, 0 => some .nand
+    | _, _ => none
+  let code : ∀ {k}, BitOp k → Nat := fun _ => 0
+  let .ok restored := CircuitDescription.decode op code (c.encode code) | return false
+  return c.calls == [outer,inner] && d.calls == [outer] && ran.circuit.calls == c.calls &&
+    raw.2.circuit.calls == c.calls && restored.calls == c.calls &&
+    (List.finRange c.size).map f == [none,none,some true] &&
+    c.unitWork == 2 && d.unitWork == 2
+
+-- Identical arms refer to the same definition. Their occurrences must
+-- remain distinct, and neither choice changes the subsequent path.
+#guard Id.run do
+  let p : Description := ⟨[(1,.result [0]), (1,.annotate 5 0 [0] (.result [1]))],
+    .input (.cond 2 0 0 [2] (.annotate 5 1 [3] exitCode))⟩
+  let some ⟨d,_⟩ := p.unroll [true] | return false
+  let some ⟨e,_⟩ := p.unroll [false] | return false
+  return d.calls.map Call.path == [[0,0,0],[1]] && e.calls.map Call.path == [[0,1,0],[1]]
+
+-- All three calls share a tag. The carry names the prior result.
+private def steps (n : Nat) : Description :=
+  ⟨[(1,invert),(1,.annotate 3 0 [0] (.result [1]))],
+    .input (.scan n 0 [2] 0 (.output 3 exitCode))⟩
+
+#guard Id.run do
+  let some ⟨d,f⟩ := (steps 3).unroll [] | return false
+  let some ⟨z,_⟩ := (steps 0).unroll [] | return false
+  return z.calls.isEmpty && d.calls == (List.range 3).map (fun i =>
+    ⟨3,[0,i,0],i+3,i+4,[i+2],[i+3]⟩) && ((List.finRange d.size).filterMap f).isEmpty
 
 -- Circuits without tests retain their encoding. Repeated tests round trip.
 #guard Id.run do
@@ -147,7 +194,7 @@ private def sameOutput : Description :=
     | _, _ => none
   let tag : ∀ {k}, BitOp k → Nat := fun _ => 0
   let decode := CircuitDescription.decode op tag
-  let some d := sameOutput.unroll [true] | return false
+  let some ⟨d,_⟩ := sameOutput.unroll [true] | return false
   let repeated := { d with tests := d.tests ++ d.tests }
   let .ok t := decode (repeated.encode tag) | return false
   let .ok plain := decode "[1,[null],[0],null]" | return false

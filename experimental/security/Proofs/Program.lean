@@ -23,6 +23,7 @@ theorem sends (h : History Op n) : h.outputs.map h.value = h.sent := by
   induction h with
   | start => rfl
   | test h i ih => exact ih
+  | mark h _ _ ih => exact ih
   | emit h i ih => simp [outputs,value,sent,ih]
   | input h _ _ ih | apply h _ _ _ ih =>
     rw [outputs,List.map_map,value,sent]
@@ -134,7 +135,7 @@ theorem count (h : History Op n) :
   change ((List.finRange n).filter (fun i : Fin n => isOperation (h.gate i))).length = h.operations
   induction h with
   | start => simp [gate,operations,isOperation,List.filter_eq_nil_iff]
-  | test h _ ih | emit h _ ih => simpa only [gate,operations] using ih
+  | test h _ ih | emit h _ ih | mark h _ _ ih => simpa only [gate,operations] using ih
   | input h _ _ ih | apply h _ _ _ ih =>
     rw [step]
     simp only [gate,Function.comp_def,snoc_old,
@@ -203,19 +204,20 @@ private theorem iterate_preserves {S X Y : Type} {t : Nat}
     intro _
     apply pure_preserves
 
-/-- Ports, gates and tests are the only steps to check. -/
+/-- Interface records consume no wires and preserve all existing values. -/
 theorem fold_preserves
     (step : ∀ {a} (op : Node Op a) src, Preserves R (perform eval op src))
+    (mark : ∀ {a K} (b : Binding a K) src, Preserves R (record b src))
     (branch : ∀ {O : Type} i (t f : Unit → Build Op (O → Nat)),
       Preserves R (t ()) → Preserves R (f ()) → Preserves R (recordBranch i t f))
     {I O : Type} (p : Code Op I O) (x : I → Nat) :
-    Preserves R (p.runWith (Dataflow.Program.dispatch (perform eval) (fun f _ => nomatch f)) (fun _ => recordBranch) x) := by
+    Preserves R (p.runWith (Dataflow.Program.dispatch (perform eval) record) (fun _ => recordBranch) x) := by
   induction p with
   | ret => exact pure_preserves _ _
   | prim instr =>
     cases instr with
     | action op => exact bind_preserves R (step op _) fun _ => pure_preserves R _
-    | compute f => exact f.elim
+    | compute f => exact bind_preserves R (mark f _) fun _ => pure_preserves R _
   | «let» _ _ _ left right =>
     rw [Dataflow.Program.runWith]
     exact bind_preserves R (left _) fun _ => right _
@@ -266,6 +268,22 @@ private theorem perform_good {a} (op : Node Op a) (src : Fin a → Nat) :
       simp [History.sent]
     · exact ⟨h.refl,rfl,valid⟩
 
+private theorem record_good {n K} (b : Binding n K) (w : Fin n → Nat) :
+    Good eval (record b w) := by
+  cases b with
+  | record kind =>
+    intro k hk h valid
+    let t := h.2.mark kind (List.ofFn w)
+    have ok : t.Valid eval := by
+      intro i
+      have v := valid i
+      simp only [CircuitDescription.correctAt,History.circuit,t,History.gate,History.value] at v ⊢
+      cases e : h.2.gate i <;> rw [e] at v <;> exact v
+    obtain ⟨more,same,safe⟩ := hk (Thunk.mk fun _ => Empty.elim) ⟨_,t⟩ ok
+    have ext : h.2.Extends t := ⟨Nat.le_refl _,fun _ => rfl,fun _ => rfl,
+      List.prefix_refl _, List.prefix_refl _⟩
+    exact ⟨ext.trans more,same,safe⟩
+
 private theorem choose_good {a : Type} (i : Nat)
     (t f : Unit → Build Op (a → Nat))
     (yes : Good eval (t ())) (no : Good eval (f ())) :
@@ -285,7 +303,7 @@ private theorem choose_good {a : Type} (i : Nat)
 
 private theorem initial (p : Program Op n) (x : Fin n → Initial × Bool) :
     Ready eval ⟨_, .start x⟩ (start eval p x) :=
-  fold_preserves eval _ (perform_good eval) (choose_good eval) p Fin.val (fun _ => .done)
+  fold_preserves eval _ (perform_good eval) (record_good eval) (choose_good eval) p Fin.val (fun _ => .done)
     (fun _ h v => ⟨h.2.refl,rfl,v⟩) _ (fun _ => trivial)
 
 variable {eval}

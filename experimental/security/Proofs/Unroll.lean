@@ -19,12 +19,13 @@ private structure Same (h t : H n) : Prop where
   gates : h.gate = t.gate
   outputs : h.outputs = t.outputs
   tests : h.tests = t.tests
+  scopes : h.scopes = t.scopes
 
 private theorem Same.eq {h t : H n} (e : Same h t) : h.circuit = t.circuit := by
   unfold History.circuit
-  rw [e.gates,e.tests]
+  rw [e.gates,e.tests,e.scopes]
   exact congrArg (fun out : List (Fin n) =>
-    (⟨n,t.gate,out.length,out.get,.empty,t.tests⟩ : CircuitDescription BitOp)) e.outputs
+    (⟨n,t.gate,out.length,out.get,.empty,t.tests,t.scopes.1.done.reverse⟩ : CircuitDescription BitOp)) e.outputs
 
 private def label (d : CircuitDescription BitOp) (v : Nat → Bool) : Computation BitOp :=
   ⟨d,fun i => v i.val⟩
@@ -122,7 +123,7 @@ private theorem input_step (w : Fin 0 → Nat) :
     rename_i b x
     obtain ⟨readIn,a,eq,keep⟩ := (next n).1 (h := h.input .external b) (t := t.input .external false)
       ⟨by simp [History.gate,e.gates],by simp [History.outputs,e.outputs],
-        by simp [History.tests,e.tests]⟩ r
+        by simp [History.tests,e.tests],e.scopes⟩ r
     refine ⟨?_,a,?_,keep⟩
     · simpa [input_bits,List.finRange_succ_last,History.gate,History.isOperation,
         History.value,Function.comp_def] using! readIn
@@ -136,7 +137,7 @@ private theorem input_step (w : Fin 0 → Nat) :
     · intro used h e hv
       exact back used (h.input .external (v n))
         ⟨by simp [History.gate,e.gates],by simp [History.outputs,e.outputs],
-          by simp [History.tests,e.tests]⟩
+          by simp [History.tests,e.tests],e.scopes⟩
         (extend (by simp [History.value]) (by simp [History.value]) hv)
 
 private theorem gate {a : Nat} (g : BitOp a) (w : Fin a → Nat) :
@@ -151,7 +152,7 @@ private theorem gate {a : Nat} (g : BitOp a) (w : Fin a → Nat) :
       obtain ⟨readIn,a,eq,keep⟩ := (next n).1 (h := h.apply g src (BitOp.eval g (h.value ∘ src)))
         (t := t.apply g src false)
         ⟨by simp [History.gate,e.gates],by simp [History.outputs,e.outputs],
-          by simp [History.tests,e.tests]⟩ r
+          by simp [History.tests,e.tests],e.scopes⟩ r
       refine ⟨?_,a,?_,?_⟩
       · simpa [input_bits,List.finRange_succ_last,History.gate,History.isOperation,
           History.value,Function.comp_def] using! readIn
@@ -172,13 +173,35 @@ private theorem gate {a : Nat} (g : BitOp a) (w : Fin a → Nat) :
         simp only [perform,dite_eq_left good]
         apply back used (h.apply g src (BitOp.eval g (h.value ∘ src)))
           ⟨by simp [History.gate,e.gates],by simp [History.outputs,e.outputs],
-            by simp [History.tests,e.tests]⟩
+            by simp [History.tests,e.tests],e.scopes⟩
         apply extend (by simp [History.value]) _ hv
         have last := valid (Fin.last n)
         simp only [History.gate,snoc_last] at last
         simp only [History.value,snoc_last]
         exact (congrArg (BitOp.eval g) (funext fun i => hv (src i))).trans last.symm
     · contradiction
+
+private theorem Same.mark {h t : H n} (e : Same h t) (b : Boundary) (w : List Nat) :
+    Same (h.mark b w) (t.mark b w) :=
+  ⟨e.gates,e.outputs,e.tests,by simp [History.scopes,e.scopes]⟩
+
+private theorem record_step {m K} (b : Binding m K) (w : Fin m → Nat) :
+    Related (record b w) (record b w) := by
+  cases b with
+  | record kind =>
+    intro k l next
+    have recurs := next (Thunk.mk fun _ => Empty.elim)
+    constructor
+    · intro n h t x u e r
+      have hit := recurs.1 (h := h.mark kind (List.ofFn w)) (t := t.mark kind (List.ofFn w))
+        (e.mark _ _) r
+      simp only [input_bits] at hit ⊢
+      simpa only [History.gate,History.value,Computation.decisions,CircuitDescription.decisions,
+        History.assigned,History.circuit,History.tests] using! hit
+    · intro n t a d rest run v ok
+      obtain ⟨valid,x,b,ins,tests,back⟩ := recurs.2 (t.mark kind (List.ofFn w)) run v ok
+      exact ⟨valid,x,b,ins,tests,fun used h e hv =>
+        back used (h.mark kind (List.ofFn w)) (e.mark _ _) hv⟩
 
 private theorem emit_step (w : Fin 1 → Nat) :
     Related (perform BitOp.eval .output w) (step .output w) := by
@@ -190,7 +213,7 @@ private theorem emit_step (w : Fin 1 → Nat) :
     · rename_i good
       simp only [State.feed] at r
       have recurs := (next (w 0)).1 (t := t.emit ⟨_,good⟩)
-        (h := h.emit ⟨_,good⟩) ⟨e.gates,by simp [History.outputs,e.outputs],e.tests⟩ r
+        (h := h.emit ⟨_,good⟩) ⟨e.gates,by simp [History.outputs,e.outputs],e.tests,e.scopes⟩ r
       simp only [input_bits] at recurs ⊢
       simpa only [step,dite_eq_left good,Computation.decisions,CircuitDescription.decisions,
         History.assigned,History.circuit,History.tests,History.gate,History.value] using! recurs
@@ -206,7 +229,7 @@ private theorem emit_step (w : Fin 1 → Nat) :
       · simpa only [outcomes,History.tests] using! tests
       · intro used h e hv
         simp only [perform,dite_eq_left good,State.feed]
-        exact back used (h.emit ⟨_,good⟩) ⟨e.gates,by simp [History.outputs,e.outputs],e.tests⟩ hv
+        exact back used (h.emit ⟨_,good⟩) ⟨e.gates,by simp [History.outputs,e.outputs],e.tests,e.scopes⟩ hv
     · contradiction
 
 private theorem test_step {O : Type} (i : Nat) {y z : Unit → Build BitOp (O → Nat)}
@@ -224,7 +247,7 @@ private theorem test_step {O : Type} (i : Nat) {y z : Unit → Build BitOp (O �
     · rename_i good
       let j : Fin n := ⟨i,good⟩
       obtain ⟨readIn,a,eq,keep⟩ := (arm (h.value j)).1 (t := t'.test j) (h := h.test j)
-        ⟨e.gates,e.outputs,by simp [History.tests,e.tests]⟩ r
+        ⟨e.gates,e.outputs,by simp [History.tests,e.tests],e.scopes⟩ r
       refine ⟨?_,h.value j :: a,?_,?_⟩
       · simpa only [input_bits,History.gate,History.value] using! readIn
       · simpa [Computation.decisions,CircuitDescription.decisions,History.assigned,
@@ -248,7 +271,7 @@ private theorem test_step {O : Type} (i : Nat) {y z : Unit → Build BitOp (O �
           obtain ⟨head,tail⟩ := List.cons.inj used
           subst bit
           simp only [recordBranch,dite_eq_left good,hv ⟨i,good⟩]
-          exact back tail (h.test j) ⟨e.gates,e.outputs,by simp [History.tests,e.tests]⟩ hv
+          exact back tail (h.test j) ⟨e.gates,e.outputs,by simp [History.tests,e.tests],e.scopes⟩ hv
 
 private theorem bind {A B : Type} {p : Build BitOp A} {q : M A}
     {f : A → Build BitOp B} {g : A → M B}
@@ -276,14 +299,16 @@ private theorem loop {S X Y : Type} {n : Nat}
     apply pure_rel
 
 private theorem graph {I O : Type} (p : Code BitOp I O) (x : I → Nat) :
-    Related (p.runWith (Dataflow.Program.dispatch (perform BitOp.eval) (fun f _ => nomatch f))
+    Related (p.runWith (Dataflow.Program.dispatch (perform BitOp.eval) record)
         (fun _ => recordBranch) x)
-      (p.runWith (Dataflow.Program.dispatch step (fun f _ => nomatch f)) (fun _ => branch) x) := by
+      (p.runWith (Dataflow.Program.dispatch step record) (fun _ => branch) x) := by
   induction p with
   | ret => exact pure_rel _
   | prim instr =>
     cases instr with
-    | compute f => exact f.elim
+    | compute f =>
+      rw [Dataflow.Program.runWith, Dataflow.Program.runWith, Dataflow.Program.dispatch, Dataflow.Program.dispatch]
+      exact bind (record_step f _) (fun _ => pure_rel _)
     | action op =>
       rw [Dataflow.Program.runWith, Dataflow.Program.runWith, Dataflow.Program.dispatch, Dataflow.Program.dispatch]
       apply bind _ (fun _ => pure_rel _)
@@ -318,7 +343,7 @@ private theorem closed_complete {p : Program BitOp 2} {x : Word} {u : Snapshot B
     u.2.assigned.inputBits = false :: true :: x ∧
     ∃ a, u.2.assigned.decisions = a ∧
       ∀ rest, read p (a ++ rest) = some (u.2.circuit,rest) :=
-  (graph p Fin.val _ _ (fun _ => finish)).1 (h := initial) (t := initial) ⟨rfl,rfl,rfl⟩ r
+  (graph p Fin.val _ _ (fun _ => finish)).1 (h := initial) (t := initial) ⟨rfl,rfl,rfl,rfl⟩ r
 
 theorem Description.inputs {p : Description} {x : Word} {c : Computation BitOp}
     (ran : p.execute x = some c) : c.inputBits = false :: true :: x := by
@@ -335,10 +360,10 @@ private theorem complete {p : Program BitOp 2} {x : Word} {u : Snapshot BitOp}
   rw [decisions]
   exact ok tail
 
-theorem Description.unroll_execute {p : Description} {x : Word} {c : Computation BitOp}
-    (r : p.execute x = some c) : p.unroll c.decisions = some c.circuit := by
+private theorem path_execute {p : Description} {x : Word} {c : Computation BitOp}
+    (r : p.execute x = some c) : path p c.decisions = some c.circuit := by
   unfold Description.execute Description.run at r
-  unfold Description.unroll
+  unfold path
   split at r
   · contradiction
   rename_i g linked
@@ -349,16 +374,16 @@ theorem Description.unroll_execute {p : Description} {x : Word} {c : Computation
 
 /-- Test the candidate's own trace against the advice. It must also
     satisfy every gate and carry exactly the input word with its constants. -/
-theorem Description.execute_iff {p : Description} {x : Word} {c : Computation BitOp} :
+private theorem path_iff {p : Description} {x : Word} {c : Computation BitOp} :
     p.execute x = some c ↔
-      p.unroll c.decisions = some c.circuit ∧ c.inputBits = false :: true :: x ∧
+      path p c.decisions = some c.circuit ∧ c.inputBits = false :: true :: x ∧
       c.Valid BitOp.eval := by
   constructor
   · intro ran
-    exact ⟨unroll_execute ran, inputs ran, valid ran⟩
+    exact ⟨path_execute ran, Description.inputs ran, Description.valid ran⟩
   rintro ⟨built,ins,valid⟩
   unfold Description.execute Description.run
-  unfold Description.unroll at built
+  unfold path at built
   cases linked : p.link with
   | none => simp [linked] at built
   | some g =>
@@ -384,11 +409,108 @@ theorem Description.execute_iff {p : Description} {x : Word} {c : Computation Bi
     obtain ⟨b',rfl⟩ := List.cons.inj t
     rw [eq] at readTests back
     change c.decisions = b at readTests
-    apply back (by rw [readTests,List.append_nil]) initial ⟨rfl,rfl,rfl⟩
+    apply back (by rw [readTests,List.append_nil]) initial ⟨rfl,rfl,rfl,rfl⟩
     intro i
     match i with
     | ⟨0,_⟩ => exact a
     | ⟨1,_⟩ => exact b'
+
+private def restrict (ws : List (Fin n)) (v : Bits n) (i : Fin n) :=
+  if i ∈ ws then some (v i) else none
+
+private theorem assign_map (ws : List (Fin n)) (v : Bits n) :
+    assign ws (ws.map v) = some (restrict ws v) := by
+  induction ws with
+  | nil => simp [assign,restrict,funext_iff]
+  | cons i ws ih =>
+    have ok : restrict ws v i ≠ some (!v i) := by
+      unfold restrict
+      split <;> simp
+    simp only [List.map_cons,assign,ih,Option.bind,ite_eq_right ok]
+    congr 1
+    funext j
+    by_cases e : j = i <;> simp [restrict,e]
+
+private theorem assign_iff {ws : List (Fin n)} {a : Word} {f : Fin n → Option Bool}
+    (ok : assign ws a = some f) (v : Bits n) :
+    (∀ i b, f i = some b → v i = b) ↔ ws.map v = a := by
+  induction ws generalizing a f with
+  | nil => cases a <;> simp [assign] at ok <;> subst f <;> simp
+  | cons i ws ih =>
+    cases a with
+    | nil => contradiction
+    | cons b a =>
+      simp only [assign,Option.bind_eq_some_iff] at ok
+      obtain ⟨r,tail,h⟩ := ok
+      split at h
+      · contradiction
+      rename_i ne
+      cases Option.some.inj h
+      rw [List.map_cons,List.cons.injEq,← ih tail]
+      constructor
+      · intro agree
+        have head := agree i b (by simp)
+        refine ⟨head,?_⟩
+        intro j c e
+        by_cases eq : j = i
+        · subst j
+          cases b <;> cases c <;> simp_all
+        exact agree j c (by simp [eq,e])
+      · rintro ⟨head,tail'⟩ j c val
+        dsimp only at val
+        split at val
+        · subst j
+          exact head.trans (Option.some.inj val)
+        exact tail' _ _ val
+
+theorem Description.unroll_execute {p : Description} {x : Word} {c : Computation BitOp}
+    (r : p.execute x = some c) : p.unroll c.decisions = some ⟨c.circuit,c.circuit.tested c.trace⟩ := by
+  unfold Description.unroll
+  rw [path_execute r]
+  simp [Computation.decisions,CircuitDescription.decisions,assign_map]
+  rfl
+
+private theorem decoded {p : Description} {a : Word} {d : CircuitDescription BitOp}
+    {f : d.PartialTrace} (h : p.unroll a = some ⟨d,f⟩) :
+    path p a = some d ∧ assign d.tests a = some f := by
+  simp only [Description.unroll,Option.bind_eq_some_iff,Option.some.injEq] at h
+  obtain ⟨_,r,_,s,e⟩ := h
+  cases e
+  exact ⟨r,s⟩
+
+/-- Checking the partial trace checks every decision, in order. -/
+theorem Description.agrees_iff {p : Description} {a : Word} {d : CircuitDescription BitOp}
+    {f : d.PartialTrace} (built : p.unroll a = some ⟨d,f⟩) (v : d.Trace) :
+    d.agrees f v ↔ d.decisions v = a :=
+  assign_iff (decoded built).2 v
+
+/-- No advice is attached to untested wires, even if their values
+    could be inferred from the gate equations. -/
+theorem Description.assigned_iff {p : Description} {a : Word} {d : CircuitDescription BitOp}
+    {f : d.PartialTrace} (built : p.unroll a = some ⟨d,f⟩) (i : d.Gate) :
+    (f i).isSome = true ↔ i ∈ d.tests := by
+  let v : d.Trace := fun j => (f j).getD false
+  have eq := (agrees_iff built v).mp (by intro j b h; simp [v,h])
+  have h := (decoded built).2
+  rw [← eq,CircuitDescription.decisions,assign_map] at h
+  rw [← Option.some.inj h]
+  simp [restrict]
+
+theorem Description.execute_iff {p : Description} {x : Word} {c : Computation BitOp} :
+    p.execute x = some c ↔
+      p.unroll c.decisions = some ⟨c.circuit,c.circuit.tested c.trace⟩ ∧
+      c.inputBits = false :: true :: x ∧ c.Valid BitOp.eval :=
+  ⟨fun r => ⟨unroll_execute r,(path_iff.mp r).2⟩,
+   fun ⟨h,t⟩ => path_iff.mpr ⟨(decoded h).1,t⟩⟩
+
+/-- Any valid completion agreeing with the advice is the actual execution. -/
+theorem Description.execute_of_unroll {p : Description} {a x : Word} {c : Computation BitOp}
+    {f : c.circuit.PartialTrace} (built : p.unroll a = some ⟨c.circuit,f⟩)
+    (ins : c.inputBits = false :: true :: x) (valid : c.Valid BitOp.eval)
+    (agree : c.circuit.agrees f c.trace) : p.execute x = some c := by
+  apply path_iff.mpr
+  have eq : c.decisions = a := (agrees_iff built _).mp agree
+  exact ⟨eq.symm ▸ (decoded built).1,ins,valid⟩
 
 /-- Complete decision words are prefix-free and identify the full circuit. -/
 theorem Description.wiring {p : Description} {x y : Word} {C D : Computation BitOp}
