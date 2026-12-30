@@ -185,6 +185,7 @@ import Proofs.Constructions.FlockTyped.OpeningLanesSum
 import Proofs.Constructions.FlockTyped.OpeningSamplesCount
 import Proofs.Constructions.FlockTyped.OpeningSamplesRun
 import Proofs.Constructions.FlockTyped.OpeningOutOfDomain
+import Proofs.Constructions.FlockTyped.OpeningFirstSample
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -297,6 +298,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningSamplesCount`, `OpeningSamplesRun`, `OpeningOutOfDomain`: a level's two samples counted over their coins,
   any prover's sample values as functions of the sample coins before them, and `OutOfDomain` at any prover's run
   (`samples_count`, `sampleMsg_order`, `sampleMsg_response`, `lanes_fixed`, `outOfDomain`).
+* `OpeningFirstSample`: a table of elements as a packed table, level 0's value fixed by the coins before its batching
+  coin, and `FirstSample` at any prover's run (`packed_unpackTable`, `value_fixed`, `firstSample`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
