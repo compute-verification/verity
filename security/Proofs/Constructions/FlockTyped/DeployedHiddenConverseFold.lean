@@ -1,18 +1,11 @@
 import Proofs.Constructions.FlockTyped.DeployedHiddenRuns
 
-/-! The converse's typed fold from the masked level 0: the forward fold's step and last level are the converse's
-(`stepT_forward`, `lastOf_forward`), and its samples and queries have the deployed final check's dimensions
-(`typedFrom_dims`, `lastOf_dims`). -/
+/-! The converse's typed fold from the masked level 0: its samples and queries have the deployed final check's
+dimensions (`typedFrom_dims`, `lastOf_dims`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed.Converse
 open Constructions.FlockTyped Constructions.FlockTyped.Deployed
 open _root_.Flock (F128 F256 LigeritoProof Round LState)
-
-theorem stepT_forward (m : ℕ) (p : LigeritoProof) (rs : Array Round) (k : ℕ) :
-    Converse.stepT packing.pack word m p rs k = Deployed.stepT m word p rs k := rfl
-
-theorem lastOf_forward (m : ℕ) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (s : Carried F128 F128) :
-    lastOf packing.pack word m p rs k s = Deployed.lastT m word p rs k s := rfl
 
 /-- **The fold's dimensions from any state after level 0**: `Dims` at level 1 carries through the levels above. -/
 theorem typedFrom_dims (pack : Word → F128) (word : F128 → Word) (m : ℕ) (p : LigeritoProof)

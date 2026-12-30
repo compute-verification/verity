@@ -3,7 +3,7 @@ import Proofs.Flock.Soundness.Discharge.ZkExec.VerdictReplay
 import Proofs.Flock.Soundness.Refine.LincheckConverse
 
 /-! **The circuit the deployed lincheck folds is the typed one** (`folded_eq`), where the deployed fold realizes the
-constraints' A, B and pin: `FoldRealizes c S.model`, with S read as the old model's statement (`Constraints.model`). -/
+constraints' A, B and pin: `FoldRealizes c S.model`, with S read as a statement of the model (`Constraints.model`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine

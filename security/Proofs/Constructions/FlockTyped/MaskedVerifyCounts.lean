@@ -1,9 +1,9 @@
 import Proofs.Constructions.FlockTyped.MaskedVerifyConverse
 import Proofs.Constructions.Flock.Masked.Counts
 
-/-! **The coin counts a masked repetition's frames ask for** (`maskedFrames_sizes`), and what the new masked verifier's
-framing test gives: the stream's coins have the three phases', the masked opening's and the inner argument's counts
-(`counts_of_framed`). -/
+/-! **The coin counts a masked repetition's frames ask for** (`maskedFrames_sizes`), and what the typed masked
+verifier's framing test gives: the stream's coins have the three phases', the masked opening's and the inner argument's
+counts (`counts_of_framed`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity

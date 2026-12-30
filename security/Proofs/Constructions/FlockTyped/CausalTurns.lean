@@ -1,5 +1,4 @@
 import Proofs.Constructions.FlockTyped.DrawsBack
-import Proofs.Constructions.FlockTyped.TurnsLaw
 
 /-! `Causal` piece by piece: two runs' draws and messages agree at the moves (`Agrees`) where each message is the same
 once the draws before it are; agreement of the moves' pieces gives the whole's (`agrees_append`), a move at a time
@@ -117,10 +116,25 @@ theorem Reads.inj {X : Type} {r : Draws X} {m m' : Message} {x x' : X} (a : Read
 
 theorem sendCount_append (a b : List Move) : sendCount (a ++ b) = sendCount a + sendCount b := List.countP_append ..
 
+theorem rounds_succ (n bits : Nat) : rounds (n + 1) bits = .send :: .draw bits :: rounds n bits := rfl
+
 theorem sendCount_rounds (n bits : Nat) : sendCount (rounds n bits) = n := by
   induction n with
   | zero => rfl
   | succ n ih => rw [rounds_succ, sendCount_send, sendCount_draw, ih]
+
+/-- Round i of n rounds, with the rounds before it and after it. -/
+theorem rounds_split (bits : Nat) : ∀ (n i : Nat), i < n →
+    rounds n bits = rounds i bits ++ .send :: .draw bits :: rounds (n - i - 1) bits
+  | n + 1, 0, _ => by simp [rounds_succ, show rounds 0 bits = [] from rfl]
+  | n + 1, i + 1, h => by
+    rw [rounds_succ, rounds_succ, rounds_split bits n i (by omega)]
+    simp
+
+theorem length_rounds (n bits : Nat) : (rounds n bits).length = 2 * n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [rounds_succ]; simp [ih]; omega
 
 theorem sendCount_flatMap {X : Type} (xs : List X) (g : X → List Move) :
     sendCount (xs.flatMap g) = (xs.map fun x => sendCount (g x)).sum := by

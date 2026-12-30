@@ -2,9 +2,9 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
 import Proofs.Constructions.FlockTyped.VerifyCounts
 import Proofs.Flock.Soundness.Discharge.ZkExec.RunsStatements
 
-/-! **The new masked verifier at the wire** (`maskedVerifyBytes`), as `verifyBytes` is the plain one: the record and the
-two proof files decoded by the deployed codec, the facts the typed check cannot see each by a decidable test, and the
-typed masked repetition's check on the response, coins and openings read from them. -/
+/-! **The typed masked verifier at the wire** (`maskedVerifyBytes`), as `verifyBytes` is the plain one: the record and
+the two proof files decoded by the deployed codec, the facts the typed check cannot see each by a decidable test, and
+the typed masked repetition's check on the response, coins and openings read from them. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity
@@ -105,9 +105,9 @@ def maskedAccepts (S : Constraints) (points : Array (Array F128)) (cap : Array B
   let v := maskedCheckAt S points cap zp r s.rounds
   v.2 && decide (Hold v.1)
 
-/-- **The new masked verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed check
-    cannot see, and both repetitions' typed checks. Beside the plain verifier's refusals (`verifyBytes`), whose tests it
-    shares, each refusal of the deployed `Zk.verify` is one of these:
+/-- **The typed masked verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed
+    check cannot see, and both repetitions' typed checks. Beside the plain verifier's refusals (`verifyBytes`), whose
+    tests it shares, each refusal of the deployed `Zk.verify` is one of these:
     - coins that are not the keyed tree's: `coinsKeyed`;
     - an m below 25, which the masked schedule does not serve: `maskedDecode`;
     - a proof file without level 0's hiding messages: `maskedDecode`, by the deployed `Zk.decode`;

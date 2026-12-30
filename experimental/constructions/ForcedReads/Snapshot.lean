@@ -2,7 +2,7 @@ module
 
 public import constructions.ForcedReads.Synchronous
 public import constructions.ForcedReads.Sound
-public import security.Proofs.Examples.Transfer.Chosen
+public import security.Proofs.Examples.Transfer.SharedSeed
 
 /-! A read-only cycle. The verifier opens every read. We count the
     circuit computing the address and digest messages, excluding the
@@ -127,6 +127,15 @@ theorem names_unique (room : n ≤ 2^d) : Function.Injective (name (n := n) d) :
   exact (unword_word (Nat.lt_of_lt_of_le i.isLt room)).symm.trans
     ((congrArg unword words).trans (unword_word (Nat.lt_of_lt_of_le j.isLt room)))
 
+private theorem credited {key : Bool} {x : Reads.Draw n m} {a : Fin m → Fin n} {y : Bits m}
+    (accepted : ∃ ms bits, Observed d key x a y ms ∧
+      verdict (scheme d) (schedule n m) (schedule n m).distinct ms = true :: bits ∧
+      k ≤ bits.countP id) :
+    k ≤ Chosen.distinct a ∧ ∀ j, y j = (x.2 j ^^ x.1 (a j)) := by
+  obtain ⟨ms,bits,seen,ok,enough⟩ := accepted
+  obtain ⟨num,digests⟩ := checked seen ok
+  exact ⟨num ▸ enough,digests⟩
+
 /-- Transfer a claim about the address and digest wires through the
     read-only verifier. Refusals stay in the denominator. For a fixed key
     we range over every encoded snapshot and challenge vector. -/
@@ -140,13 +149,12 @@ theorem bounds {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
     (run : Complexity.Prepared eval E Prod.fst Chosen.visible
       (Chosen.outputs (name d) addr sent) w b) :
     hits (Reads.draws n m) E ≤ 2^(b+m+(n-k)) ∧
-    ((Reads.draws n m).length < 2 * hits (Reads.draws n m) E →
+    (Reads.Majority E →
       k ≤ b ∧ (∀ a, (∀ x, E x → addr x = a) → m ≤ w)) ∧
     ((Reads.draws n m).length < hits (Reads.draws n m) E + 2^m → m ≤ w) := by
   have fact (x) (hx : E x) : k ≤ Chosen.distinct (addr x) ∧ sent x = Chosen.receipt addr x := by
-    obtain ⟨ms,bits,seen,ok,enough⟩ := accepted x hx
-    obtain ⟨num,digests⟩ := checked seen ok
-    exact ⟨num ▸ enough,funext digests⟩
+    obtain ⟨num,digests⟩ := credited (accepted x hx)
+    exact ⟨num,funext digests⟩
   have credit := fun x hx => (fact x hx).1
   obtain ⟨save,fit⟩ := run
   have joint : Complexity.Prepared eval E Prod.fst Chosen.visible
@@ -168,6 +176,30 @@ theorem plaintexts (keys : Bits n) (E : Reads.Draw n m → Prop) :
       hits (Reads.draws n m) E :=
   permute ((Reads.uniform n m).perm (fun x => (fun i => x.1 i ^^ keys i,x.2))
     (fun x => Prod.ext (funext fun i => by simp) rfl)) E
+
+/-- Keep the plaintexts fixed across all runs. Only the common cycle
+    key and the read challenges vary. The timing of the address choices
+    is a separate premise about the prover across successful runs. -/
+theorem shared {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
+    (B : Bits n) {E : Bits 1 × Bits m → Prop}
+    {addr : Bits 1 × Bits m → Fin m → Fin n} {sent : Bits 1 × Bits m → Bits m}
+    (accepted : ∀ x, E x → ∃ ms bits,
+      Observed d (x.1 0) (fun i => B i ^^ x.1 0,x.2) (addr x) (sent x) ms ∧
+      verdict (scheme d) (schedule n m) (schedule n m).distinct ms = true :: bits ∧
+      k ≤ bits.countP id)
+    (live : SharedSeed.Live E addr)
+    (run : Complexity.Prepared eval E Prod.fst SharedSeed.visible
+      (Chosen.outputs (name d) addr sent) w b)
+    (many : Reads.Majority E) :
+    (∀ σ, SharedSeed.cost B k m σ ≤ w) ∧
+    (∀ a, (∀ x, E x → addr x = a) → m ≤ w) := by
+  have fact := fun x hx => credited (accepted x hx)
+  obtain ⟨save,fit⟩ := run
+  have digests : Complexity.Prepared eval E Prod.fst SharedSeed.visible
+      (SharedSeed.receipt B addr) w b :=
+    ⟨save,fit.readout Sum.inr (Nat.le_refl _) (fun x hx => funext (fact x hx).2)⟩
+  exact ⟨SharedSeed.necessary live many digests (fun x hx => (fact x hx).1),
+    SharedSeed.fixed live many digests⟩
 
 /-- Two plaintexts are committed before the cycle key. The address of
     a zero encoding, if one exists, is sent before the read challenge s.

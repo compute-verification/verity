@@ -23,8 +23,7 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
 /-- **The honest prover's verdict**: against coins of the schedule's lengths, its run is accepted exactly where `flock`
 accepts the honest session. -/
 theorem honest_verdict (codecs : Codecs coin numberBits digest digestBits) (s : DecidedStatement D commit)
-    (lo : 22 ≤ (constraints s).m) (hi : (constraints s).m ≤ 35) (a : Opening D (Blind := Blind)) (tape : List Bool)
-    (c : SessionCoins E (constraints s)) (fit : c.Fit) :
+    (a : Opening D (Blind := Blind)) (tape : List Bool) (c : SessionCoins E (constraints s)) (fit : c.Fit) :
     verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits low
         s (honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node
           leaf saltBits low s a tape) c = some [true] ↔
@@ -36,13 +35,12 @@ theorem honest_verdict (codecs : Codecs coin numberBits digest digestBits) (s : 
   rw [run_law coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits low
       s _ c codecs fit,
     honest_law coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
-      saltBits low s a tape c codecs lo hi fit]
+      saltBits low s a tape c codecs fit]
   simp
 
 /-- **Completeness on the run, from Flock's**: over draws of coins of the schedule's lengths, the honest prover's run is
 complete within the error `flock` is complete within. -/
 theorem conversation_complete (codecs : Codecs coin numberBits digest digestBits) (s : DecidedStatement D commit)
-    (lo : 22 ≤ (constraints s).m) (hi : (constraints s).m ≤ 35)
     (draws : List (List Bool × SessionCoins E (constraints s))) (fits : ∀ d ∈ draws, d.2.Fit) (ε : Nat)
     (flockComplete : Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s
       draws ε) :
@@ -54,7 +52,7 @@ theorem conversation_complete (codecs : Codecs coin numberBits digest digestBits
   refine List.countP_congr fun d mem => ?_
   simp only [decide_eq_true_eq]
   exact not_congr (honest_verdict coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
-    packing ω node leaf saltBits low codecs s lo hi a d.1 d.2 (fits d mem))
+    packing ω node leaf saltBits low codecs s a d.1 d.2 (fits d mem))
 
 end run
 
@@ -77,8 +75,7 @@ theorem conversation_statement_complete (codecs : Codecs coin numberBits digest 
       (uniformDraws everyNumber saltBits (constraints C s least))
       ((uniformDraws everyNumber saltBits (constraints C s least)).length / 2 ^ 122) :=
   conversation_complete coin numberBits digest digestBits D RowOp.eval commit (constraints C · least) (encode C · least)
-    lagrange skip pinned packing ω node leaf saltBits low codecs s (le_constraints_m C s large)
-    ((constraints_m_le C s (by norm_num)).mpr ⟨small, fits⟩) _
+    lagrange skip pinned packing ω node leaf saltBits low codecs s _
     (fun d mem => ⟨(drawn_uniform saltBits _ d mem).1, (drawn_uniform saltBits _ d mem).2.1⟩) _
     (statement_complete C s ω node leaf saltBits low least large small fits)
 

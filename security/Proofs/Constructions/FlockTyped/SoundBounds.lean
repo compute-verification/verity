@@ -48,7 +48,7 @@ def collide [DecidableEq Digest] (S : Constraints) (above : Bool) (t t' : RunTra
 
 /-- **(d) Merkle binding**, a reduction: a collision of an entry's opening is a collision of the leaf hash or of the
     node hash. So `entryOpens` is binding (Core's `Binding`, refuted by any collision, `Collision.not_binding`) on
-    every run where neither hash collides. Rests on the pattern of old `openCollPair_spec` (security/Proofs/Flock/
+    every run where neither hash collides. Rests on the pattern of `openCollPair_spec` (security/Proofs/Flock/
     Soundness/MerklePair.lean:55) and `climb`'s paths of one length. Estimate: 250. Strictly smaller than the
     headline: one tree, no run. -/
 def MerkleBinding [DecidableEq Digest] : Prop :=
@@ -88,7 +88,7 @@ def Extraction [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Pro
 /-- **(f) Unbound**, at the words `words P` (each level's the plurality of its verifying rows over the runs of P on
     one prefix of coins `before w l`, up to the level's cap): the unbound draws are at most a share c·√κ, κ the share of colliding pairs among `forks`, the pairs of runs
     on one prefix up to a level's cap (the typed conversation's order law gives them), by Cauchy–Schwarz over the
-    prefixes. Rests on old Rewinding/RewindingCanon (security/Proofs/Core/Game/Rewinding.lean) and Expect. Estimate:
+    prefixes. Rests on Rewinding/RewindingCanon (security/Proofs/Core/Game/Rewinding.lean) and Expect. Estimate:
     600. The shape of `forks` and c are to be fixed against the conversation. -/
 def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type}
     (run : Prover → Run (E := E) (Digest := Digest) S) (before : Fin 2 → Nat → SessionCoins E S → X)
@@ -102,7 +102,7 @@ def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type}
       c * Real.sqrt ((hits forks fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S true
           (w.1, run P w.1) (w.2, run P w.2)).isSome : ℝ) / forks.length) * (seededDraws points coins seeds).length
 
-/-- **(g) Numbers**: the count bound is at most 2^-205 of the draws, at the schedule's m (old `fast100`'s levels,
+/-- **(g) Numbers**: the count bound is at most 2^-205 of the draws, at the schedule's m (`fast100`'s levels,
     security/Proofs/Flock/Soundness/Accounting/Fast100.lean, against E's `schedule m`). Estimate: 200. -/
 def Numbers (e : Errors) (L R K list : Nat) : Prop :=
   (e.bound L R K list : ℝ) ≤ (2 : ℝ) ^ (-205 : ℤ) * (L * R ^ 2 * K)

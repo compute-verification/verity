@@ -2,11 +2,11 @@ import Proofs.Constructions.FlockTyped.VerifyConverse
 import Proofs.Constructions.FlockTyped.DeployedSetup
 import Proofs.Flock.Soundness.Refine.Salted
 
-/-! **The new Flock verifier at the wire is the deployed one** (`verifyBytes_iff`): on every record text and proof
+/-! **The typed Flock verifier at the wire is the deployed one** (`verifyBytes_iff`): on every record text and proof
 files, at a statement under `hm96-sha512/v1` that retains its rounds' bytes and whose ranges have their circuit's slot
 types, `verifyBytes` accepts exactly when `Flock.verify` does; at a statement the deployed setup returned, only the two
-tag facts remain (`verifyBytes_iff_setup`). The old tree's refinement headline holds of every input `verifyBytes`
-accepts (`verifyBytes_refines_hm96`). -/
+tag facts remain (`verifyBytes_iff_setup`). The deployed verifier's refinement headline holds of every input
+`verifyBytes` accepts (`verifyBytes_refines_hm96`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine Verity
@@ -15,7 +15,7 @@ open _root_.Flock (Stmt Setup MerkleScheme)
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
-/-- **The new verifier accepts exactly what the deployed one accepts.** -/
+/-- **The typed verifier accepts exactly what the deployed one accepts.** -/
 theorem verifyBytes_iff (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (hms : st.merkle = MerkleScheme.hm96Sha512) (retain : st.tags.retainRounds = true) (text : String)
     (proofs : Array ByteArray) :
@@ -31,8 +31,8 @@ theorem verifyBytes_m {text : String} {proofs : Array ByteArray} (accepts : veri
   | some d => have := exec_fast100_ge (decode_some hd).2.1; omega
 
 open Game Model in
-/-- **The old tree's refinement headline, for an input `verifyBytes` accepts**: `verify_refines_ofCircuit_hm96`'s
-    conclusion, at m's bound read off the accepted input. -/
+/-- **The deployed verifier's refinement headline, for an input `verifyBytes` accepts**:
+    `verify_refines_ofCircuit_hm96`'s conclusion, at m's bound read off the accepted input. -/
 theorem verifyBytes_refines_hm96 (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (hms : st.merkle = MerkleScheme.hm96Sha512) (retain : st.tags.retainRounds = true) (record : String)
     (proofs : Array ByteArray) (accepts : verifyBytes st h wf record proofs = true) :

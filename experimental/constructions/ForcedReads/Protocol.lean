@@ -76,23 +76,29 @@ inductive Event where
 inductive Reply where
   | commitment | index | digest | opening
 
-/-- Each entry gives the reply, or a verifier challenge, and the width of a word.
-    The verifier and the honest device use the same order and encoding. -/
-def Event.pattern : Event → List (Option Reply × (Widths → Nat))
-  | .write _ => [(some .commitment, Widths.commitment), (none, Widths.key)]
-  | .rekey _ => [(none, Widths.key)]
-  | .read => [(some .index, Widths.index), (none, Widths.challenge), (some .digest, Widths.digest)]
+abbrev Reply.width : Reply → Widths → Nat
+  | .commitment => Widths.commitment
+  | .index => Widths.index
+  | .digest => Widths.digest
+  | .opening => Widths.opening
 
-def pattern (passes : List (List Event)) : List (Option Reply × (Widths → Nat)) :=
-  passes.flatMap fun es => es.flatMap Event.pattern ++ [(none, Widths.coin), (some .opening, Widths.opening)]
+abbrev Reply.withWidth (r : Reply) := (some r, r.width)
+
+/-- A reply selects its word width. A verifier challenge specifies its own. -/
+def Event.pattern : Event → List (Option Reply × (Widths → Nat))
+  | .write _ => [Reply.withWidth .commitment, (none, Widths.key)]
+  | .rekey _ => [(none, Widths.key)]
+  | .read => [Reply.withWidth .index, (none, Widths.challenge), Reply.withWidth .digest]
+
+def closing : List (Option Reply × (Widths → Nat)) :=
+  [(none, Widths.coin), Reply.withWidth .opening]
+
+def pattern (passes : List (List Event)) :=
+  passes.flatMap fun es => es.flatMap Event.pattern ++ closing
 
 def Event.turns (e : Event) := e.pattern.map fun t => t.1.isSome
 
-def turns (events : List Event) : List Bool := events.flatMap Event.turns ++ [false,true]
-
-def Event.widths (W : Widths) (e : Event) := e.pattern.map fun t => t.2 W
-
-def widths (W : Widths) (events : List Event) : List Nat := events.flatMap (Event.widths W) ++ [W.coin,W.opening]
+def turns (events : List Event) : List Bool := events.flatMap Event.turns ++ closing.map (·.1.isSome)
 
 /-- A read as the verifier sees it: the block named, that block's commitment and key in use when the
     index was sent, the read's challenge, and the digest sent. -/
@@ -218,10 +224,10 @@ inductive Ask : Inputs where
     blocks written and their keys carry over from pass to pass, the reads do not. Use `[events]` for one pass. -/
 
 /-- The messages of a run of passes in order: each pass's events', then its sample coin and openings. -/
-def passTurns (passes : List (List Event)) : List Bool := passes.flatMap turns
+def passTurns (passes : List (List Event)) : List Bool := (pattern passes).map (·.1.isSome)
 
 /-- The width of the words of each message of a run of passes. -/
-def passWidths (W : Widths) (passes : List (List Event)) : List Nat := passes.flatMap (widths W)
+def passWidths (W : Widths) (passes : List (List Event)) : List Nat := (pattern passes).map fun t => t.2 W
 
 /-- The verifier's check of a run of passes, on the words of every message in order: each pass's reads
     are read under the commitments and keys the view holds then, and opened by the pass's own coin. -/

@@ -4,9 +4,9 @@ import constructions.FlockTyped.MaskedSession
 /-! **Masked Flock's conversation**, the same chain of Common's as Flock's (`converse`): Flock's front, then level 0
 behind its pads (its lanes, the pair's sums and the pair's coins), then Flock's levels from level 1 on, then the inner
 argument; each repetition opens with its pads' root. The verdict is `maskedFlock` on the response and the coins read
-back. Where the masked prover stops, its message is missing, and the run is not accepted (`verdict_true`). A law of its honest
-run, as Flock's `HonestLaw`, needs a prover whose stops read only the coins drawn by then: `maskedSession` stops on coins
-drawn after messages it then withholds. -/
+back. A run with a message missing is not accepted (`verdict_true`). The honest prover sends the masked session's
+answer (`maskedResponse`) turn by turn, and stops at the first move whose drawn coin stops it
+(`MaskedSessionCoins.stopsAt`), which reads only the coins drawn by then. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
@@ -180,9 +180,6 @@ def readMaskedSessionCoins (S : Constraints) : Draws (MaskedSessionCoins E S) :=
   let second ← readMaskedRepetitionCoins coin numberBits S
   pure ⟨points, first, second⟩
 
-/-- Both repetitions' coins have the deployed lengths. -/
-def MaskedSessionCoins.Fit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] {S : Constraints}
-    (c : MaskedSessionCoins E S) : Prop := c.first.Fit ∧ c.second.Fit
 
 /-! ## The conversation at a statement -/
 
@@ -212,7 +209,7 @@ def maskedConversation (s : DecidedStatement D commit) : Protocol (Local Ask) (F
       node leaf tauLeaf saltBits point low s)
 
 /-- The masked response any prover σ sends against the coins c, read back from its messages. -/
-def maskedResponse (s : DecidedStatement D commit) (σ : Strategy) (c : MaskedSessionCoins E (constraints s)) :
+def maskedRunResponse (s : DecidedStatement D commit) (σ : Strategy) (c : MaskedSessionCoins E (constraints s)) :
     Option (MaskedSessionResponse Digest E (constraints s)) :=
   ((chainMessages (maskedSessionTurns (constraints s) numberBits) σ (maskedSessionDraws coin numberBits c)).mapM id).bind
     fun ms => (readMaskedSession coin numberBits digest digestBits (constraints s)).all
@@ -242,28 +239,64 @@ def completeMaskedCoins (S : Constraints) (q : Message) : MaskedSessionCoins E S
   ((readMaskedSessionCoins coin numberBits S).all
     (q ++ ((maskedSessionDraws coin numberBits (zeroMaskedCoins S)).flatten.drop q.length))).getD (zeroMaskedCoins S)
 
-/-- **The masked honest prover**: at its k-th turn, the k-th message of the masked session at the coins drawn so far,
-the rest zero; none where the masked session stops. -/
+/-! ## Where the masked prover stops -/
+
+section stops
+variable {S : Constraints}
+
+/-- The move, in a masked repetition's moves, of the lincheck's last coin: the rank test's points are drawn before it,
+and the ring switch's slices follow it. -/
+def rankMove (S : Constraints) : Nat := 1 + (2 * (S.m - 6) + 2 * (S.kLog - 6) + 7)
+
+/-- The move of the pair's second coin. -/
+def pairMove (S : Constraints) (bits : Nat) : Nat := 1 + (frontTurns S bits).length + (2 * lanesAt S.m 0 + 5)
+
+/-- The move of β. -/
+def betaMove (S : Constraints) (bits : Nat) : Nat :=
+  1 + (frontTurns S bits).length + (hiddenOpeningTurns S.m bits).length + 5
+
+/-- **Whether a masked repetition's prover stops at its move t**, `earlier` the earlier repetitions' coins: at the
+outer coins where one is 1, at the lincheck's last coin where the rank test fails, at the pair's second coin where
+the pair is dependent, at β where it is zero. Each reads only the coins drawn by move t. -/
+def MaskedCoins.stopsAt (sl : MaskSlot) (bits : Nat) (earlier : List (MaskedCoins E S)) (c : MaskedCoins E S)
+    (t : Nat) : Bool :=
+  (t == 1 && (List.finRange (S.m - 13)).any fun i => decide (c.plain.zerocheck.outer i = 1)) ||
+    (t == rankMove S && !maskRanked packing pinned S sl (earlier ++ [c])) ||
+    (t == pairMove S bits && !independent c.pair) || (t == betaMove S bits && decide (c.inner.β = 0))
+
+/-- **Whether the masked prover stops at move t** of the session: at its repetitions' stops. -/
+def MaskedSessionCoins.stopsAt (sl : MaskSlot) (bits : Nat) (c : MaskedSessionCoins E S) (t : Nat) : Bool :=
+  (decide (2 ≤ t) && c.first.stopsAt pinned packing sl bits [] (t - 2)) ||
+    (decide (2 + (maskedRepetitionTurns S bits).length ≤ t) &&
+      c.second.stopsAt pinned packing sl bits [c.first] (t - (2 + (maskedRepetitionTurns S bits).length)))
+
+end stops
+
+/-- **The masked honest prover**: at its k-th turn, at the coins drawn so far, the rest zero, the k-th message of the
+masked session's answer, where it has not stopped at a move before. -/
 def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
     Strategy :=
   Strategy.turns fun k xs =>
-    ((maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
-      point low s a tape (completeMaskedCoins coin numberBits (constraints s)
-        (split (maskedSessionTurns (constraints s) numberBits) xs.tail).2.flatten)).map
-      (maskedSessionMessages coin numberBits digest digestBits (constraints s))).bind (·[k]?)
+    let c := completeMaskedCoins coin numberBits (constraints s)
+      (split (maskedSessionTurns (constraints s) numberBits) xs.tail).2.flatten
+    if k < sentBefore (maskedSessionTurns (constraints s) numberBits) (c.stopsAt pinned packing (slot s) numberBits) then
+      (maskedSessionMessages coin numberBits digest digestBits (constraints s)
+        (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
+          point low s a tape c).1)[k]?
+    else none
 
 /-! ## The laws (`MaskedConversationLaw.lean`) -/
 
-/-- **(a) Any prover's run**: against coins of the deployed lengths, the run of any prover σ is accepted exactly where
+/-- **Any prover's run**: against coins of the deployed lengths, the run of any prover σ is accepted exactly where
 every message comes, the response reads and `maskedFlock` accepts it. -/
 def MaskedRunLaw : Prop := ∀ s (σ : Strategy) (c : MaskedSessionCoins E (constraints s)),
   Codecs coin numberBits digest digestBits → c.Fit →
   (maskedVerdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding node leaf
     tauLeaf saltBits point low s σ c = some [true] ↔
-    (maskedResponse coin numberBits digest digestBits D commit constraints s σ c).any fun r => maskedFlockAt s r c)
+    (maskedRunResponse coin numberBits digest digestBits D commit constraints s σ c).any fun r => maskedFlockAt s r c)
 
-/-- **(b) at masked Flock**: the cap is the same whatever the coins; and the first 2 + |repetition| messages are the
-same for two coins with the same link points and first repetition. -/
+/-- **The masked session's order**: the cap is the same whatever the coins; and the first 2 + |repetition| messages are
+the same for two coins with the same link points and first repetition. -/
 def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : MaskedSessionCoins E S), c.Fit → c'.Fit →
   (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c)).take 1 =
     (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take 1 ∧
@@ -272,5 +305,27 @@ def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : M
         (2 + (maskedRepetitionTurns S numberBits).length) =
       (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take
         (2 + (maskedRepetitionTurns S numberBits).length))
+
+/-- **The honest run**: against coins of the deployed lengths, the masked honest prover's response is the masked
+session's answer where the coins do not stop it (`MaskedSessionCoins.stops`), and none where they do. -/
+def MaskedHonestLaw : Prop := ∀ s a (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)),
+  Codecs coin numberBits digest digestBits → 25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →
+  maskedRunResponse coin numberBits digest digestBits D commit constraints s
+      (maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing ω
+        padding node leaf tauLeaf saltBits point low s a tape) c =
+    if c.stops packing pinned (slot s) then none
+    else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low s a tape c).1
+
+/-- **Completeness on the run**: for an opening that satisfies the relation, the masked honest prover's run is accepted
+on all but ε of the draws of its tape and the coins. -/
+def MaskedConversationCompleteness (s : DecidedStatement D commit)
+    (draws : List (MaskedTape E (constraints s) × MaskedSessionCoins E (constraints s))) (ε : Nat) : Prop :=
+  Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a)
+    (fun _ a t => maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned
+      packing ω padding node leaf tauLeaf saltBits point low s a t) id
+    (fun σ c _ => maskedVerdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω
+      padding node leaf tauLeaf saltBits point low s σ c)
+    (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ ε)
 
 end Constructions.FlockTyped

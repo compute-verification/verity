@@ -12,7 +12,7 @@ theorem length_pairs {X Y : Type} (xs : List X) (ys : List Y) :
     (Transfer.pairs xs ys).length = xs.length * ys.length := by
   unfold Transfer.pairs
   rw [List.length_flatMap]
-  simp [sum_const]
+  simp
 
 /-- An event of the first coordinate alone. -/
 theorem hits_pairs_left {X Y : Type} (xs : List X) (ys : List Y) (P : X × Y → Prop) (Q : X → Prop)
@@ -116,14 +116,6 @@ variable (elements : List F) (nodup : elements.Nodup) (lagrange : F → Fin 64 �
   (pinned : Fin 7 → F) (packing : Packing F) (S : Constraints) (z : Table S)
   (links : Fin (2 * S.regions.length) → Claim F F S) (f : FrontMoves F S)
 include nodup
-
-omit [CharP F 2] nodup in
-theorem length_frontRest (n : ℕ) :
-    (Transfer.pairs (draws elements (S.kLog - 6)) (Transfer.pairs elements
-      (Transfer.pairs (draws (draws elements 7) S.claims) (draws elements S.claims)))).length =
-      elements.length ^ (S.kLog - 6) * (elements.length * ((elements.length ^ 7) ^ S.claims *
-        elements.length ^ S.claims)) := by
-  simp only [length_pairs, length_draws]
 
 /-- The zerocheck's events whose coins are the outer ones: an outer coordinate is 1, or every weighted sum agrees. -/
 theorem count_outer (hm : 13 ≤ S.m) (none : ∀ i, pinned i ≠ 1) (indep : PinnedIndependent pinned)
@@ -311,6 +303,7 @@ theorem count_lincheckRounds (causal : f.Causal) :
       (f.lrounds o zc ρ ab) (fun i r r' agree => causal.2.1 o zc ρ ab r r' i agree) wr)
   · exact (hits.zero _ fun e _ h => wr h.1).le.trans (Nat.zero_le _)
 
+omit [CharP F 2] in
 theorem count_last (d : Fin 64 → F) (W O V : Fin 64 → Polynomial F) (P : SkipPolynomials lagrange skip d W O V) :
     hits (frontCoinDraws elements S) (fun t =>
       f.row t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1 ≠
@@ -367,6 +360,7 @@ theorem count_points (facts : PackingFacts packing) (causal : f.Causal) :
     · exact (hits.zero _ fun e _ hq => ne hq.1).le.trans (Nat.zero_le _)
   · rw [sum_const, List.length_finRange, length_draws]
 
+omit [CharP F 2] in
 theorem count_ringBatch :
     hits (frontCoinDraws elements S) (fun t =>
       (∃ k, beta packing (f.slices t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1 t.2.2.2.2.2.1 t.2.2.2.2.2.2.1 k)

@@ -14,6 +14,12 @@ structure MaskSlot where (start log : Nat)
 
 def MaskSlot.has (sl : MaskSlot) (c : Nat) : Bool := decide (sl.start ≤ c) && decide (c < sl.start + 2 ^ sl.log)
 
+/-- The slot's packed words, block by block: block o's words from `start / 128`, at the packed index
+    o·2^(kLog − 7) + word. -/
+def MaskSlot.words (S : Constraints) (sl : MaskSlot) : List Nat :=
+  (List.range (2 ^ S.blocksLog)).flatMap fun o =>
+    (List.range (2 ^ sl.log / 128)).map fun j => o * 2 ^ (S.kLog - 7) + sl.start / 128 + j
+
 /-- The constraints do not read the slot: each slot position's row is z_c = z_c·z_pin, no row outside the slot reads
     a slot position, and the pin and every region lie outside it. -/
 def MaskSlot.Unread (S : Constraints) (sl : MaskSlot) : Prop :=
@@ -63,20 +69,22 @@ def Blinds.lane (bl : Blinds E) (lv : Level) (l : Nat) : List E := (List.range l
 variable (c : E)
 
 /-- **Row p of level 0's hidden codeword**: the table's lanes, then the four extra lanes, each its lane's encoding plus
-    its padding's codeword, sent as `unpack` writes it. -/
+    its padding's codeword, sent as `unpack` writes it. The numbers come first and `unpack` after them: a
+    word is a function of its bit, which would compute its number again at every bit read. -/
 def hiddenRow (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) : List Word :=
   let wh := whats ω (svTable ω (lv.cols + 1)) p (lv.cols + 1)
   let basis := memo lv.tPad fun i =>
     (List.range (lv.cols + 1)).foldl (fun acc j => if i.testBit j then acc * wh.getD j 0 else acc) 1
   let last := c + wh.getD lv.cols 0
-  (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
-    unpack (x + (bl.lane lv l).zipIdx.foldl (fun acc (v, i) => acc + v * basis.fn i) 0 * last)
+  let row := (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
+    x + (bl.lane lv l).zipIdx.foldl (fun acc (v, i) => acc + v * basis.fn i) 0 * last
+  row.map unpack
 
 theorem hiddenRow_eq (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) :
     hiddenRow ω c unpack lv bl g p =
       (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
         unpack (x + padAt ω 0 c lv.cols (bl.lane lv l) p) := by
-  simp only [hiddenRow, memo_fn]
+  simp only [hiddenRow, memo_fn, List.map_map]
   rfl
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
