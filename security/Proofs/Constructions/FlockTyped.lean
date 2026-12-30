@@ -25,12 +25,17 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
 import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
 import Proofs.Constructions.FlockTyped.DeployedOpeningRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningLoop
+import Proofs.Constructions.FlockTyped.DeployedOpeningForward
+import Proofs.Constructions.FlockTyped.DeployedOpeningForwardLoop
+import Proofs.Constructions.FlockTyped.DeployedOpeningForwardRun
+import Proofs.Constructions.FlockTyped.DeployedOpeningForwardCheck
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
 import Proofs.Constructions.FlockTyped.OpeningAsk
 import Proofs.Constructions.FlockTyped.OpeningResidual
 import Proofs.Constructions.FlockTyped.OpeningLaw
+import Proofs.Constructions.FlockTyped.SessionLaw
 import Proofs.Constructions.FlockTyped.RingSwitchPhase
 import Proofs.Constructions.FlockTyped.DeployedPacking
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
@@ -43,6 +48,13 @@ import Proofs.Constructions.FlockTyped.DeployedSetup
 import Proofs.Constructions.FlockTyped.DeployedPhasesConverse
 import Proofs.Constructions.FlockTyped.RingSwitchEvents
 import Proofs.Constructions.FlockTyped.RingSwitchMasked
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse2
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse3
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse4
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse5
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse6
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse7
 import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
@@ -72,6 +84,7 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
 `DeployedOpening.lean`, the deployed opening's schedule is the typed one (`schedule_deployed`).
+`DeployedOpeningConverse*.lean`, the deployed opening runs where the typed check accepts (`ligerito_of_typed`).
 `DeployedOpeningPaths.lean`, the query positions and the paths are the deployed ones (`positions_deployed`,
 `opens_deployed`, `merkleCheck_iff`).
 `DeployedOpeningRounds.lean`, the lane rounds and batches are the deployed ones (`lane_deployed`, `lanes_tracks`,
@@ -93,7 +106,9 @@ and the level loop beside the typed fold (`loop_run`).
 queries' law (`ask_correct`); `OpeningFold.lean`, `OpeningWeight.lean` and `OpeningPieces.lean`, the honest weight
 through the levels and `residual`'s pieces; `OpeningResidual.lean`, the last weight's law (`residual_correct`);
 `OpeningJoin.lean`, `OpeningShape.lean` and `OpeningLevels.lean`, the check's claim, caps and paths beside the honest
-prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lean`, the opening's law (`opening_holds`).
+prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lean`, the opening's law (`opening_holds`);
+`SessionLaw.lean`, the composed laws: the honest repetition passes its check and Flock accepts the honest session
+(`repetition_correct`, `session_correct`).
 `RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,

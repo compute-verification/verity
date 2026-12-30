@@ -36,7 +36,9 @@ on the regions' free and fixed bits) are `RingSwitch.lean`'s and `Link.lean`'s; 
 `RingSwitchCorrect` is proved (`ringSwitch_correct`), and so is the link's, `LinkCorrect` (`link_correct`). The opening
 (`opening`, `checkOpening`, its cap `commitment`) is `Opening.lean`'s and `OpeningProver.lean`'s, on its domain,
 hashes, salts and position reading as data, and its packing the ring switch's; its law `OpeningHolds` is proved
-(`opening_holds`). The ring switch's slices are numbers of E in Flock and in
+(`opening_holds`). Composed, the honest repetition passes `checkRepetition` and Flock accepts the honest session
+(`RepetitionCorrect`, `SessionCorrect`, proved as `repetition_correct`, `session_correct`) on coins whose drawn outer
+coordinates are not 1 and whose opening's have the schedule's lengths. The ring switch's slices are numbers of E in Flock and in
 masked Flock alike, sent in the clear, so its check reads their bits from E; masked, only the claims' values are forms.
 
 zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every
