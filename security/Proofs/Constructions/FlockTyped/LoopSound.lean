@@ -1,10 +1,11 @@
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import constructions.FlockTyped.Loop
 
-/-! Soundness of the sumcheck loop for any prover, by Core's method: a false claim in and a true claim out means some
-round's event happened (coverage), each round's event is counted over the draws of the coins, and a union bound adds
-them (`loop_sound`). The lincheck's and the zerocheck's loops are two instances of the loop on two tables
+/-! Soundness of the sumcheck loop for any prover: the loop's run holds the claim moved over the messages as the
+verifier decodes them, each message reads only the coins before it, and the counting core (`rounds_sound`) counts the
+draws on which a false claim in ends true (`loop_sound`). The lincheck's and the zerocheck's loops are two instances of the loop on two tables
 (`tableLoop_sound`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -121,54 +122,21 @@ theorem loop_sound (σ : Strategy) (input : (Fin n → E) → ℕ → Provider I
     have := (sumcheck_fixed σ (input r) (input r') hv width request coins (loopReply coin width pair answer)
       (loopCheck coin width pair claim next) x i (fun k j hj => by rw [drawn, drawn, agree j hj])).1 j hj
     simp only [M, run, loop]; rw [this]
-  refine sound_of_cover (draws elements n) (List.finRange n) (fun s (_ : Unit) => s = truth []) (fun _ => a) _
-    (fun i r => ∃ b mm, claims (received next) (M r) r (some a) i = some b ∧ M r i = some mm ∧ b ≠ truth (before r i) ∧
-      next i b mm (r i) = next i (truth (before r i)) (honest (before r i)) (r i))
-    (fun _ => 2 * elements.length ^ (n - 1)) ?cover ?small
-  case cover =>
-    intro r acc wrong
-    have last : claims (received next) (M r) r (some a) n = some (truth (before r n)) := by
-      have e := (outcome r).symm.trans acc
-      rcases hc : claims (received next) (M r) r (some a) n with _ | b
-      · rw [hc] at e; cases e
-      · rw [hc] at e
-        have := congrArg claim.decode (Option.some.inj e)
-        rw [claimBack, claimBack] at this
-        exact this
-    apply Classical.byContradiction
-    intro none
-    have stays : ∀ i ≤ n, claims (received next) (M r) r (some a) i ≠ some (truth (before r i)) := by
-      intro i
-      induction i with
-      | zero => intro _ e; exact wrong ⟨(), by simpa [claims, before] using e⟩
-      | succ i ih =>
-        intro hi e
-        have lt : i < n := hi
-        rw [claims_succ (received next) _ r _ lt] at e
-        obtain ⟨b, hb, e⟩ := Option.bind_eq_some_iff.mp e
-        obtain ⟨mm, hm, e⟩ := Option.map_eq_some_iff.mp e
-        refine none ⟨⟨i, lt⟩, List.mem_finRange _, b, mm, hb, hm,
-          fun eq => ih (Nat.le_of_lt lt) (hb.trans (congrArg some eq)), ?_⟩
-        rw [e]
-        exact (congrArg truth (before_succ r ⟨i, lt⟩)).trans (law ⟨i, lt⟩ _ (length_before r (Nat.le_of_lt lt)) _)
-    exact stays n le_rfl last
-  case small =>
-    intro i _
-    refine hits_coin elements 2 n i (fun r e => ∃ b mm, claims (received next) (M r) r (some a) i = some b ∧ M r i = some mm ∧
-      b ≠ truth (before r i) ∧ next i b mm e = next i (truth (before r i)) (honest (before r i)) e) ?_ ?_
-    · intro r r' agree
-      have hc : claims (received next) (M r) r (some a) i = claims (received next) (M r') r' (some a) i :=
-        claims_congr (received next) (some a) i fun j hj => ⟨fixed i r r' agree j (Nat.le_of_lt hj), agree j hj⟩
-      rw [hc, fixed i r r' agree i le_rfl, before_congr agree]
-    · intro r
-      by_cases ok : ∃ b mm, claims (received next) (M r) r (some a) i = some b ∧ M r i = some mm ∧ b ≠ truth (before r i)
-      · obtain ⟨b, mm, hb, hm, ne⟩ := ok
-        refine Nat.le_trans (hits.mono elements fun e ⟨b', mm', hb', hm', _, eq⟩ => ?_)
-          (apart i b _ mm (honest (before r i)) ne)
-        rw [hb] at hb'; rw [hm] at hm'
-        cases hb'; cases hm'; exact eq
-      · rw [hits.zero elements fun e _ ⟨b, mm, hb, hm, ne, _⟩ => ok ⟨b, mm, hb, hm, ne⟩]
-        exact Nat.zero_le _
+  refine Nat.le_trans (hits.mono _ fun r ⟨acc, wrong⟩ => ⟨fun e => wrong ⟨(), ?_⟩, ?_⟩)
+    (rounds_sound elements 2 (fun r i => claims (received next) (M r) r (some a) i) (fun r i => truth (before r i)) M
+      (fun r i => honest (before r i)) next (fun r i => claims_succ (received next) _ r _ i.isLt)
+      (fun r i => (congrArg truth (before_succ r i)).trans (law i _ (length_before r (Nat.le_of_lt i.isLt)) _))
+      (fun i r r' agree => ⟨claims_congr (received next) (some a) i fun j hj =>
+          ⟨fixed i r r' agree j (Nat.le_of_lt hj), agree j hj⟩, fixed i r r' agree i le_rfl,
+        by rw [before_congr agree], by rw [before_congr agree]⟩) apart)
+  · simpa [claims, before] using e
+  · have e := (outcome r).symm.trans acc
+    rcases hc : claims (received next) (M r) r (some a) n with _ | b
+    · rw [hc] at e; cases e
+    · rw [hc] at e
+      have := congrArg claim.decode (Option.some.inj e)
+      rw [claimBack, claimBack] at this
+      exact this
 
 end loop
 

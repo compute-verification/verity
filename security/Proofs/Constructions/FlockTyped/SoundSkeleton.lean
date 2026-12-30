@@ -1,10 +1,10 @@
-import constructions.FlockTyped.Soundness
+import constructions.FlockTyped.Session
 import constructions.Common.Count
-import Proofs.Constructions.FlockTyped.Counts.Draws
+import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 
-/-! The layer below Flock's knowledge soundness (`Soundness.KnowledgeSoundness`), each link a named Prop, and the
+/-! The layer below Flock's knowledge soundness (`KnowledgeSoundness`), each link a named Prop, and the
 headline proved from them (`knowledge_sound`); then the three event counts' bounds and the numbers, which turn the
 headline's counts into shares (`knowledge_sound_bounded`). -/
 set_option autoImplicit false
@@ -25,7 +25,7 @@ def FalseIn (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) 
 /-- The front's checks hold and its batched claim out is true of z. -/
 def FrontHolds [DecidableEq Digest] (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) : Prop :=
-  let f := front lagrange skip pinned packing S links m c
+  let f := front lagrange skip pinned packing S (fun i => (links i).lift) m c
   Hold f.2.1 ∧ f.2.2.Holds ∧ f.1.Holds packing.pack z
 
 /-! ## The run of any prover, and the events a repetition's coins reach -/
@@ -56,9 +56,10 @@ def Reached {S : Constraints} (run : Run (E := E) (Digest := Digest) S) (w : Fin
     the coins before it. Rests on the covers `zerocheck_cover` (ZerocheckEvents.lean:168), `lincheck_cover`
     (LincheckEvents.lean:147), `ringSwitch_cover` (RingSwitchEvents.lean:89), chained (a false claim in passes
     false to the next phase or an event happens), and on each event's count over its phase's coins from the counting
-    core and the single-coin counts (`skip_apart`, `outer_apart`, `batch_apart`, `pin_point`, `last_apart`,
-    `point_apart`, `hits_coin`, `hits_block`). Estimate: 700 (counts) + 150 (chain) + 150 (the order law at the
-    front's messages). Strictly smaller than the headline: one repetition's front at one table, no opening, link or
+    core `rounds_sound` (Counts/Rounds.lean: held and true claims and the messages read only earlier coins, so a
+    false claim turns true at few values of some round's coin), with the single-coin counts (`skip_apart`,
+    `outer_apart`, `batch_apart`, `pin_point`, `last_apart`, `point_apart`, `hits_coin`, `hits_block`). Estimate: 700
+    (counts) + 150 (chain) + 150 (the order law at the front's messages). Strictly smaller than the headline: one repetition's front at one table, no opening, link or
     rerun. -/
 def FrontSound [DecidableEq Digest] (S : Constraints) (run : Run (E := E) (Digest := Digest) S)
     (coins : List (RepetitionCoins E S)) (bound : Nat) : Prop :=
@@ -90,7 +91,7 @@ def OpenBad [DecidableEq Digest] (S : Constraints) (cap : List Digest) (list : L
     (w₀ : Nat → List Word) (words : Nat → Nat → List Word)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) :
     Prop :=
-  let b := (front lagrange skip pinned packing S links m c).1
+  let b := (front lagrange skip pinned packing S (fun i => (links i).lift) m c).1
   let chk := checkOpening ω packing.pack low node leaf saltBits S cap b m.opening c.opening
   ∃ o, (chk o).2 = true ∧ Hold (chk o).1 ∧ RowsOn w₀ words (entries (levelsOf packing ω low S cap b m.opening c.opening o) o) ∧
     ∀ z ∈ list, ¬ b.Holds packing.pack z
@@ -175,7 +176,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
 def RepAccepts [DecidableEq Digest] (S : Constraints) (cap : List Digest)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S)
     (o : Openings Digest) : Prop :=
-  let f := front lagrange skip pinned packing S links m c
+  let f := front lagrange skip pinned packing S (fun i => (links i).lift) m c
   let chk := checkOpening ω packing.pack low node leaf saltBits S cap f.1 m.opening c.opening o
   Hold f.2.1 ∧ f.2.2.Holds ∧ Hold chk.1 ∧ chk.2 = true
 
@@ -190,7 +191,7 @@ theorem flock_accepts [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement
   rcases r with _ | m
   · simp at h
   refine ⟨m, rfl, ?_⟩
-  simp only [Option.any_some, flock, equations, check_front, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+  simp only [Option.any_some, flock, equations, checkRepetition, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
     List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h
   obtain ⟨⟨⟨p₁, p₂⟩, es⟩, ps⟩ := h
   intro w
@@ -215,12 +216,12 @@ theorem rep_cover [DecidableEq Digest] (S : Constraints) (cap : List Digest) (li
     (w₀ : Nat → List Word) (words : Nat → Nat → List Word)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S)
     (o : Openings Digest) (acc : RepAccepts lagrange skip pinned packing ω node leaf saltBits low S cap links m c o)
-    (rows : RowsOn w₀ words (entries (levelsOf packing ω low S cap (front lagrange skip pinned packing S links m c).1
+    (rows : RowsOn w₀ words (entries (levelsOf packing ω low S cap (front lagrange skip pinned packing S (fun i => (links i).lift) m c).1
       m.opening c.opening o) o))
     (none : ∀ z ∈ list, ¬ Satisfies S z) :
     Bad lagrange skip pinned packing ω node leaf saltBits low S cap list w₀ words links m c ∨ LinkAny S list links := by
   obtain ⟨eqs, prod, oeqs, bit⟩ := acc
-  by_cases hz : ∃ z ∈ list, (front lagrange skip pinned packing S links m c).1.Holds packing.pack z
+  by_cases hz : ∃ z ∈ list, (front lagrange skip pinned packing S (fun i => (links i).lift) m c).1.Holds packing.pack z
   · obtain ⟨z, zl, hb⟩ := hz
     by_cases fi : FalseIn S z links
     · exact .inl (.inr ⟨z, zl, fi, eqs, prod, hb⟩)
@@ -228,7 +229,7 @@ theorem rep_cover [DecidableEq Digest] (S : Constraints) (cap : List Digest) (li
       exact .inr ⟨z, zl, fun reg => none z zl ⟨t.1, t.2.1, reg⟩, t.2.2⟩
   · exact .inl (.inl ⟨o, bit, oeqs, rows, fun z zl hb => hz ⟨z, zl, hb⟩⟩)
 
-theorem mem_session (S : Constraints) (t : Transcript (E := E) (Digest := Digest) S) (w : Fin 2) (e : Entry Digest)
+theorem mem_session (S : Constraints) (t : RunTranscript (E := E) (Digest := Digest) S) (w : Fin 2) (e : Entry Digest)
     (he : e ∈ repEntries lagrange skip pinned packing ω low S t w) :
     e ∈ sessionEntries lagrange skip pinned packing ω low S t := by
   unfold sessionEntries
@@ -238,8 +239,8 @@ theorem mem_session (S : Constraints) (t : Transcript (E := E) (Digest := Digest
   · exact .inr he
 
 /-- Off the three events, every verifying entry of repetition w of the fresh run is on the filled word and the words. -/
-theorem rows_on [DecidableEq Digest] (S : Constraints) (ts : List (Transcript (E := E) (Digest := Digest) S))
-    (words : Fin 2 → Nat → Nat → List Word) (t : Transcript (E := E) (Digest := Digest) S) (w : Fin 2)
+theorem rows_on [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E := E) (Digest := Digest) S))
+    (words : Fin 2 → Nat → Nat → List Word) (t : RunTranscript (E := E) (Digest := Digest) S) (w : Fin 2)
     (es : List (Entry Digest)) (sub : ∀ e ∈ es, e ∈ repEntries lagrange skip pinned packing ω low S t w)
     (opens : ∀ e ∈ es, e.opens node leaf saltBits = true)
     (nb : ¬ Broken lagrange skip pinned packing ω node leaf saltBits low S ts t)
@@ -270,13 +271,13 @@ theorem opening_opens [DecidableEq Digest] (S : Constraints) (cap : List Digest)
 /-- **The cover of one draw**: an accepted response, with no listed table satisfying the constraints, is broken,
     unbound or lost, or a listed table's region fails while the link holds of it, or both repetitions are `Bad`. -/
 theorem session_cover [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit)
-    (ts : List (Transcript (E := E) (Digest := Digest) (constraints s)))
+    (ts : List (RunTranscript (E := E) (Digest := Digest) (constraints s)))
     (words : Fin 2 → Nat → Nat → List Word) (list : List (Table (constraints s)))
     (c : SessionCoins E (constraints s)) (m : SessionResponse Digest E E (constraints s))
     (acc : ∀ w : Fin 2, RepAccepts lagrange skip pinned packing ω node leaf saltBits low (constraints s)
       m.root (link _ c.points) (m.rep w) (c.rep w) (m.opened w))
     (none : ∀ z ∈ list, ¬ Satisfies (constraints s) z) :
-    let t : Transcript (E := E) (Digest := Digest) (constraints s) := (c, some m)
+    let t : RunTranscript (E := E) (Digest := Digest) (constraints s) := (c, some m)
     let w₀ := filled lagrange skip pinned packing ω node leaf saltBits low (constraints s) ts
     let links := link (constraints s) c.points
     Broken lagrange skip pinned packing ω node leaf saltBits low (constraints s) ts t ∨
@@ -313,22 +314,22 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : CircuitStateme
     (radius list : Nat) (points : List (LinkPoints E (constraints s)))
     (coins : List (RepetitionCoins E (constraints s))) (seeds : List (List (SessionCoins E (constraints s))))
     (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
-      (Transcript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind))) → Prop)
-    (e : Soundness.Errors)
+      (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind))) → Prop)
+    (e : Errors)
     (decodes : DecodeCorrect D eval commit constraints decode)
     (complete : ListComplete packing ω (constraints s) radius (decodeList s))
     (few : ∀ w, (decodeList s w).length ≤ list)
-    (cheap : efficient fun _ => extractor D commit constraints decode lagrange skip pinned packing ω node leaf saltBits
-      low decodeList s)
+    (cheap : efficient fun _ => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
+      (decodeList s) (decode s))
     (frontSound : ∀ P, FrontSound lagrange skip pinned packing (constraints s) (run P) coins
       (e.zerocheck + e.lincheck + e.ringSwitch))
     (linkSound : LinkSound (constraints s) points e.link)
     (openingSound : ∀ P, OpeningSound lagrange skip pinned packing ω node leaf saltBits low (constraints s) (run P)
       before radius coins e.opening) :
-    Soundness.KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits low s run
+    KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits low s run
       before points coins seeds efficient e list := by
-  refine ⟨fun _ seed => extractor D commit constraints decode lagrange skip pinned packing ω node leaf saltBits low
-    decodeList s seed, cheap, fun P _ => ?_⟩
+  refine ⟨fun _ seed => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
+    (decodeList s) (decode s) seed, cheap, fun P _ => ?_⟩
   intro words
   dsimp only
   let w₀ := fun k : List (SessionCoins E (constraints s)) =>
@@ -355,15 +356,15 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : CircuitStateme
       have none : ∀ z ∈ L d.2, ¬ Satisfies (constraints s) z := by
         intro z zl sat
         apply fails
-        show ∃ w', (extractor D commit constraints decode lagrange skip pinned packing ω node leaf saltBits low
-          decodeList s d.2).extract (fun c => (c, run P c)) = some w' ∧ _
+        show ∃ w', (extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
+          (decodeList s) (decode s) d.2).extract (fun c => (c, run P c)) = some w' ∧ _
         rw [extractor, extract_rerunAll]
         rcases hf : (L d.2).find? (fun z => decide (Satisfies (constraints s) z)) with _ | z'
         · exact absurd (decide_eq_true sat) (List.find?_eq_none.mp hf z zl)
         · have hs := List.find?_some hf
           exact ⟨decode s z', rfl, decodes s z' (by simpa using hs)⟩
       have hm' : run P d.1 = some m := hm
-      have hf : ((d.1, run P d.1) : Transcript (E := E) (Digest := Digest) (constraints s)) = (d.1, some m) := by rw [hm']
+      have hf : ((d.1, run P d.1) : RunTranscript (E := E) (Digest := Digest) (constraints s)) = (d.1, some m) := by rw [hm']
       have c := session_cover lagrange skip pinned packing ω node leaf saltBits low D commit constraints s
         (d.2.map fun c => (c, run P c)) (fun w l => words w l (before w l d.1)) (L d.2) d.1 m accs none
       rw [hf]
@@ -376,7 +377,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : CircuitStateme
   refine (hits_or _ _ _).trans ?_
   refine (Nat.add_le_add_left (hits_or _ _ _) _).trans ?_
   refine (Nat.add_le_add_left (Nat.add_le_add_left (hits_or _ _ _) _) _).trans ?_
-  suffices hR : hits (Soundness.sessionDraws points coins seeds) rest ≤
+  suffices hR : hits (seededDraws points coins seeds) rest ≤
       e.bound points.length coins.length seeds.length list by omega
   -- One repetition's bad coins, at fixed other coins.
   have one : ∀ k (w : Fin 2) (c₀ : SessionCoins E (constraints s)),
@@ -400,7 +401,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : CircuitStateme
       · exact (hits.zero _ fun c _ h => fi h.2).le.trans (Nat.zero_le _)
     · rw [sum_const]; exact Nat.mul_le_mul_right _ (few _)
   -- The rest, seed by seed.
-  unfold Soundness.sessionDraws
+  unfold seededDraws
   rw [hits_map]
   unfold Transfer.pairs
   rw [hits.columns]
@@ -429,7 +430,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : CircuitStateme
         (fun r₂ => one k 0 ⟨p, r₂, r₂⟩) (fun r₁ => one k 1 ⟨p, r₁, r₁⟩)
   refine (sum_le seeds perSeed).trans (Nat.le_of_eq ?_)
   rw [sum_const]
-  simp only [Soundness.Errors.bound, eRep]
+  simp only [Errors.bound, eRep]
   ring
 
 end headline
