@@ -19,9 +19,17 @@ def putCell (col : ℕ → F) (w : F) (out : Vector F 64) (c : ℕ) : Vector F 6
 
 /-- Rows 0 to n − 1, cell by cell: row i weighs skip(i mod 64)·row(i / 64). -/
 def putRows (skip : Vector F 64) (row col : ℕ → F) (n : ℕ) (cells : ℕ → List ℕ) (out : Vector F 64) : Vector F 64 :=
-  (List.range n).foldl (fun out i => match cells i with
+  Nat.fold n (fun i _ out => match cells i with
     | [] => out
     | c :: cs => (c :: cs).foldl (putCell col (skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64))) out) out
+
+/-- Rows 0 to n − 1 added up by column: row i's weight, skip(i mod 64)·row(i / 64), at each column its cells list. -/
+def columnSums (skip : Vector F 64) (row : ℕ → F) (n : ℕ) (cells : ℕ → List ℕ) : Vector F n :=
+  Nat.fold n (fun i _ out => match cells i with
+    | [] => out
+    | c :: cs =>
+      let w := skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64)
+      (c :: cs).foldl (fun out c => if h : c < n then out.set c (out[c] + w) else out) out) (Vector.replicate n 0)
 
 /-- log₂ of a slot's blocks of 64 columns. -/
 def Slots.log (s : Slots) : ℕ := Nat.log2 s.size - 6
@@ -35,11 +43,13 @@ theorem Slots.log_le {s : Slots} {kLog : ℕ} (h : s.whole kLog = true) : s.log 
   simp only [Slots.whole, Bool.and_eq_true, decide_eq_true_eq] at h
   exact h.1.1.1
 
-/-- A slot's own 64 entries, at the point's low coordinates. -/
+/-- A slot's own 64 entries, at the point's low coordinates: its columns' sums, then each column at its block's coin. -/
 def Slots.share (s : Slots) {k : ℕ} (le : s.log ≤ k) (skip : Vector F 64) (ρ r : Fin k → F) : Vector F 64 :=
   let row := eqTable fun j : Fin s.log => ρ ⟨j.val, by omega⟩
   let col := eqTable fun j : Fin s.log => r ⟨j.val, by omega⟩
-  putRows skip (entryMod row) (entryMod col) s.size (s.rows.getD · []) (Vector.replicate 64 0)
+  let sums := columnSums skip (entryMod row) s.size (s.rows.getD · [])
+  Vector.ofFn fun e : Fin 64 => (List.range (2 ^ s.log)).foldl (fun acc u =>
+    acc + entryOr 0 sums (u * 64 + e.val) * entryMod col u) 0
 
 /-- What the range's positions scale it by, at the high coordinates. -/
 def Slots.scale (s : Slots) {k : ℕ} (le : s.log ≤ k) (ρ r : Fin k → F) : F :=
@@ -82,6 +92,10 @@ theorem putCell_foldl (col : ℕ → F) (w : F) (e : ℕ) (he : e < 64) (l : Lis
 def cellSum (skip : Vector F 64) (row col : ℕ → F) (e i : ℕ) (cells : List ℕ) : F :=
   (cells.map fun c => if c % 64 = e then skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64) * col (c / 64) else 0).sum
 
+theorem nat_fold {α : Type} (f : α → ℕ → α) (a : α) : ∀ n : ℕ, Nat.fold n (fun i _ x => f x i) a = (List.range n).foldl f a
+  | 0 => rfl
+  | n + 1 => by rw [Nat.fold_succ, nat_fold f a n, List.range_succ, List.foldl_append]; rfl
+
 theorem putRows_get (skip : Vector F 64) (row col : ℕ → F) (n : ℕ) (cells : ℕ → List ℕ) (out : Vector F 64) (e : ℕ)
     (he : e < 64) : (putRows skip row col n cells out)[e] = out[e] + ∑ i ∈ range n, cellSum skip row col e i (cells i) := by
   have step : ∀ (out : Vector F 64) (i : ℕ), (match cells i with
@@ -96,8 +110,47 @@ theorem putRows_get (skip : Vector F 64) (row col : ℕ → F) (n : ℕ) (cells 
     induction l with
     | nil => simp
     | cons i l ih => intro out; rw [List.foldl_cons, ih, putCell_foldl _ _ _ he, List.map_cons, List.sum_cons, add_assoc]; rfl
-  simp only [putRows, step]
-  rw [go, range_sum]
+  have unfolded : putRows skip row col n cells out =
+      Nat.fold n (fun i _ out => (cells i).foldl (putCell col (skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64))) out) out := by
+    simp only [putRows, step]
+  rw [unfolded, nat_fold (fun out i => (cells i).foldl (putCell col (skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64))) out), go,
+    range_sum]
+
+/-- A column's sum: its rows' weights, each as often as the row lists it. -/
+theorem columnSums_get (skip : Vector F 64) (row : ℕ → F) (n : ℕ) (cells : ℕ → List ℕ) (d : ℕ) (hd : d < n) :
+    (columnSums skip row n cells)[d] = ∑ i ∈ range n,
+      ((cells i).map fun c => if c = d then skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64) else 0).sum := by
+  let w := fun i => skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64)
+  let put := fun (w : F) (out : Vector F n) (c : ℕ) => if h : c < n then out.set c (out[c] + w) else out
+  have cell : ∀ (w : F) (l : List ℕ) (out : Vector F n),
+      (l.foldl (put w) out)[d] = out[d] + (l.map fun c => if c = d then w else 0).sum := by
+    intro w l
+    induction l with
+    | nil => simp
+    | cons c l ih =>
+      intro out
+      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ← add_assoc]
+      congr 1
+      by_cases hc : c < n
+      · simp only [put, hc, ↓reduceDIte, Vector.getElem_set]
+        split
+        · next h => subst h; rfl
+        · rw [add_zero]
+      · simp only [put, hc, ↓reduceDIte]
+        rw [ite_eq_right (by omega), add_zero]
+  have step : ∀ (out : Vector F n) (i : ℕ), (match cells i with
+      | [] => out
+      | c :: cs => (c :: cs).foldl (put (w i)) out) = (cells i).foldl (put (w i)) out := fun out i => by cases cells i <;> rfl
+  have go : ∀ (l : List ℕ) (out : Vector F n), (l.foldl (fun out i => (cells i).foldl (put (w i)) out) out)[d] =
+      out[d] + (l.map fun i => ((cells i).map fun c => if c = d then w i else 0).sum).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons i l ih => intro out; rw [List.foldl_cons, ih, cell, List.map_cons, List.sum_cons, add_assoc]
+  have unfolded : columnSums skip row n cells =
+      Nat.fold n (fun i _ out => (cells i).foldl (put (w i)) out) (Vector.replicate n 0) := by
+    simp only [← step]; rfl
+  rw [unfolded, nat_fold (fun out i => (cells i).foldl (put (w i)) out), go, range_sum, Vector.getElem_replicate, zero_add]
 
 theorem cellSum_append (skip : Vector F 64) (row col : ℕ → F) (e i : ℕ) (l m : List ℕ) :
     cellSum skip row col e i (l ++ m) = cellSum skip row col e i l + cellSum skip row col e i m := by
@@ -126,6 +179,36 @@ theorem cells_append (s : Slots) {N : ℕ} (n : {n // n = N}) (i : ℕ) (rest : 
   split
   · exact place_append ..
   · rfl
+
+/-- A slot's entries are its rows' cells' sums, where its cells are its own columns. -/
+theorem Slots.share_get (s : Slots) {k : ℕ} (le : s.log ≤ k) (size : s.size = 2 ^ s.log * 64)
+    (small : ∀ t, ∀ c ∈ s.rows.getD t [], c < s.size) (skip : Vector F 64) (ρ r : Fin k → F) (e : ℕ) (he : e < 64) :
+    (s.share le skip ρ r)[e] = ∑ t ∈ range s.size, cellSum skip (eqAt fun j : Fin s.log => ρ ⟨j.val, by omega⟩)
+      (eqAt fun j : Fin s.log => r ⟨j.val, by omega⟩) e t (s.rows.getD t []) := by
+  simp only [Slots.share, entryMod_eqTable, Vector.getElem_ofFn]
+  rw [foldl_range]
+  have entry : ∀ u ∈ range (2 ^ s.log), entryOr 0 (columnSums skip (eqAt fun j : Fin s.log => ρ ⟨j.val, by omega⟩) s.size
+      (s.rows.getD · [])) (u * 64 + e) = ∑ t ∈ range s.size, ((s.rows.getD t []).map fun c => if c = u * 64 + e then
+        skip[t % 64]'(Nat.mod_lt _ (by decide)) * eqAt (fun j : Fin s.log => ρ ⟨j.val, by omega⟩) (t / 64) else 0).sum := fun u hu => by
+    have hd : u * 64 + e < s.size := by have := Finset.mem_range.mp hu; rw [size]; omega
+    rw [entryOr, dite_eq_left hd, columnSums_get _ _ _ _ _ hd]
+  rw [Finset.sum_congr rfl fun u hu => by rw [entry u hu, Finset.sum_mul], Finset.sum_comm]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  have inside := small t
+  revert inside
+  generalize s.rows.getD t [] = l
+  intro inside
+  induction l with
+  | nil => simp [cellSum]
+  | cons c l ih =>
+    have hc := inside c List.mem_cons_self
+    simp only [List.map_cons, List.sum_cons, add_mul, Finset.sum_add_distrib, cellSum]
+    refine congrArg₂ (· + ·) ?_ (ih fun d hd => inside d (List.mem_cons_of_mem _ hd))
+    by_cases m : c % 64 = e
+    · rw [ite_eq_left m, Finset.sum_eq_single_of_mem (c / 64) (Finset.mem_range.mpr (by rw [size] at hc; omega)) fun u _ ne => by
+        rw [ite_eq_right (by omega), zero_mul], ite_eq_left (by omega)]
+    · rw [ite_eq_right m]
+      exact Finset.sum_eq_zero fun u _ => by rw [ite_eq_right (by omega), zero_mul]
 
 /-- **A range of whole slots**: its cells' sum is its slot's, scaled by its positions'. -/
 theorem Slots.block_sum (s : Slots) {kLog : ℕ} (six : 6 ≤ kLog) (h : s.whole kLog = true) (skip : Vector F 64)
@@ -213,8 +296,7 @@ theorem Slots.block_sum (s : Slots) {kLog : ℕ} (six : 6 ≤ kLog) (h : s.whole
     omega
   rw [scale, Finset.sum_mul]
   refine Finset.sum_congr rfl fun q _ => ?_
-  simp only [Slots.share, entryMod_eqTable]
-  rw [putRows_get _ _ _ _ _ _ _ he, Vector.getElem_replicate, zero_add]
+  rw [s.share_get le size small skip ρ r e he]
   split
   · rw [← Finset.mul_sum]
   · simp

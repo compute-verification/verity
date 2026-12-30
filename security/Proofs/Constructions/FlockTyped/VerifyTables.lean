@@ -13,15 +13,27 @@ open FlockArgument FlockSoundness.Refine
 
 namespace Deployed
 
+/-- `constraintsOf`, its rows' sides built only where a row is read, which the checks from the tables never do. -/
+def constraintsLate (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) : Constraints where
+  kLog := st.c.kLog
+  blocksLog := st.m - st.c.kLog
+  six := h.hk6
+  rowsA := fun i => statementRow st.c.kLog (sideOf st (slotRowA st) st.da) i
+  rowsB := fun i => statementRow st.c.kLog (sideOf st (slotRowB st) st.db) i
+  pin := ⟨st.pin, h.pin⟩
+  regions := st.regions.toList.pmap (region st.c.kLog (st.m - st.c.kLog)) wf.regions
+
+theorem constraintsLate_eq (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) : constraintsLate st h wf = constraintsOf st h wf := rfl
+
 /-- `foldedRow` at a statement's constraints, from its two sides. -/
-def statementFold (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (a b : Side) : RowFold F128 (constraintsOf st h wf) :=
-  fun z ρ α β r => foldedRowSides lagrange st.c.kLog a b st.pin z ((constraintsOf st h wf).inner ρ) α β r
+def statementFold (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (a b : Side) : RowFold F128 (constraintsLate st h wf) :=
+  fun z ρ α β r => foldedRowSides lagrange st.c.kLog a b st.pin z ((constraintsLate st h wf).inner ρ) α β r
 
 theorem statementFold_eq (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) :
     statementFold st h wf (sideOf st (slotRowA st) st.da) (sideOf st (slotRowB st) st.db) =
-      foldedRow lagrange (constraintsOf st h wf) := by
+      foldedRow lagrange (constraintsLate st h wf) := by
   funext z ρ α β r
-  exact foldedRowSides_eq lagrange (constraintsOf st h wf) _ _ rfl rfl z ρ α β r
+  exact foldedRowSides_eq lagrange (constraintsLate st h wf) _ _ rfl rfl z ρ α β r
 
 /-- `typedAccepts`, from the tables. -/
 def typedAcceptsTables (S : Constraints) (row : RowFold F128 S) (d : Decoded) : Bool :=
@@ -36,7 +48,7 @@ theorem typedAcceptsTables_eq (S : Constraints) (row : RowFold F128 S) (is : row
 
 /-- `verifyReport`, from the tables. -/
 def verifyReportTables (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) : V Unit :=
-  let S := constraintsOf st h wf
+  let S := constraintsLate st h wf
   match decode st text proofs with
   | none => throw "refused by the decode"
   | some d => do
@@ -52,7 +64,9 @@ def verifyReportTables (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : S
 
 theorem verifyReportTables_eq (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) :
     verifyReportTables st h wf text proofs = verifyReport st h wf text proofs := by
-  simp only [verifyReportTables, verifyReport, typedAcceptsTables_eq _ _ (statementFold_eq st h wf)]
+  have accepts := typedAcceptsTables_eq _ _ (statementFold_eq st h wf)
+  simp only [verifyReportTables, accepts]
+  rw [constraintsLate_eq]
   rfl
 
 end Deployed

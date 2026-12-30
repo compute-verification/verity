@@ -30,7 +30,7 @@ theorem maskedAcceptsTables_eq (S : Constraints) (row : RowFold F128 S) (is : ro
 /-- `maskedVerifyReport`, from the tables. -/
 def maskedVerifyReportTables (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) :
     V Unit :=
-  let S := constraintsOf st h wf
+  let S := constraintsLate st h wf
   let row := statementFold st h wf (sideOf st (slotRowA st) st.da) (sideOf st (slotRowB st) st.db)
   match maskedDecode st text proofs with
   | none => throw "refused by the decode"
@@ -50,7 +50,9 @@ def maskedVerifyReportTables (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (te
 theorem maskedVerifyReportTables_eq (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String)
     (proofs : Array ByteArray) :
     maskedVerifyReportTables st h wf text proofs = maskedVerifyReport st h wf text proofs := by
-  simp only [maskedVerifyReportTables, maskedVerifyReport, maskedAcceptsTables_eq _ _ (statementFold_eq st h wf)]
+  have accepts := maskedAcceptsTables_eq _ _ (statementFold_eq st h wf)
+  simp only [maskedVerifyReportTables, accepts]
+  rw [constraintsLate_eq]
   rfl
 
 end Deployed
