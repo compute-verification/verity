@@ -73,7 +73,7 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
   (saltBits : Nat) (low : E → Nat)
 
 /-- From m = 15 on, every entry of a transcript is at a position below 2^d₀. -/
-theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : Transcript (E := E) (Digest := Digest) S) :
+theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : RunTranscript (E := E) (Digest := Digest) S) :
     ∀ e ∈ sessionEntries lagrange skip pinned packing ω low S t, e.pos < 2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d := by
   intro e he
   have rep : ∀ w, e ∈ repEntries lagrange skip pinned packing ω low S t w →
@@ -90,9 +90,9 @@ theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : Transcri
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
 /-- The draws are the sessions, each beside every seed. -/
-theorem sessionDraws_pairs {S : Constraints} (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S))
+theorem seededDraws_pairs {S : Constraints} (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S))
     (seeds : List (List (SessionCoins E S))) :
-    Soundness.sessionDraws points coins seeds = Transfer.pairs (sessions points coins) seeds := by
+    seededDraws points coins seeds = Transfer.pairs (sessions points coins) seeds := by
   have pairs_map : ∀ {X Y Z : Type} (f : X → Z) (xs : List X) (ys : List Y),
       (Transfer.pairs xs ys).map (fun w => (f w.1, w.2)) = Transfer.pairs (xs.map f) ys := by
     intro X Y Z f xs ys; induction xs <;> simp_all [Transfer.pairs]
@@ -100,8 +100,8 @@ theorem sessionDraws_pairs {S : Constraints} (points : List (LinkPoints E S)) (c
     (⟨x.1, x.2.1, x.2.2⟩ : SessionCoins E S)) _ seeds
 
 /-- A lost transcript opens a level-0 position that no rerun opens. -/
-theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (Transcript (E := E) (Digest := Digest) S))
-    (t : Transcript (E := E) (Digest := Digest) S)
+theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E := E) (Digest := Digest) S))
+    (t : RunTranscript (E := E) (Digest := Digest) S)
     (lost : Lost lagrange skip pinned packing ω node leaf saltBits low S ts t) :
     ∃ e ∈ sessionEntries lagrange skip pinned packing ω low S t, e.level = 0 ∧ e.opens node leaf saltBits = true ∧
       ∀ t' ∈ ts, ¬∃ e' ∈ sessionEntries lagrange skip pinned packing ω low S t', e'.level = 0 ∧
@@ -118,7 +118,7 @@ theorem extraction [DecidableEq Digest] (S : Constraints) {Prover : Type}
     (coins : List (RepetitionCoins E S)) (reruns : Nat) (some : 0 < reruns) (from15 : 15 ≤ S.m) :
     Extraction lagrange skip pinned packing ω node leaf saltBits low S run points coins reruns := by
   intro P
-  rw [sessionDraws_pairs]
+  rw [seededDraws_pairs]
   have := fresh_alone_any (sessions points coins) reruns (2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d) some
     (fun q c => ∃ e ∈ sessionEntries lagrange skip pinned packing ω low S (c, run P c), e.level = 0 ∧
       e.opens node leaf saltBits = true ∧ e.pos = q)
