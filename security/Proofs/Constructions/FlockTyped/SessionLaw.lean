@@ -81,8 +81,8 @@ theorem commitment_repetition (pack : Word → F) (unpack : F → Word) (S : Con
 
 section session
 variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
 
 include facts fixed pf in
 /-- **The session's law** (`SessionCorrect`). -/

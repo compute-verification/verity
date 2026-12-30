@@ -31,13 +31,13 @@ theorem hiddenCommitment_repetition (pack : Word → F) (unpack : F → Word) (S
 
 section session
 variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 include facts fixed pf in
 /-- Repetition r of the masked session, with its answer, at the session's cap. -/
-theorem masked_session_repetition (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape F (constraints s))
+theorem masked_session_repetition (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape F (constraints s))
     (points : LinkPoints F (constraints s)) (c : MaskedCoins F (constraints s)) (r : Fin 2)
     (hz : Satisfies (constraints s) (encode s a)) (hu : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m)
     (h2 : (constraints s).m ≤ 35) (hc : c.Fit)
