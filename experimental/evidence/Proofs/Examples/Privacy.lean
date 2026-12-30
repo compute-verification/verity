@@ -105,7 +105,7 @@ private theorem total (x : Bool) :
     Slots.Total (source x) (Normalize.schedule graph).slots 0 [] := by
   have localRule : Slots.TotalReplies (source x) graph := by
     simp [Slots.TotalReplies,graph,Dataflow.step,Dataflow.actions_action,Dataflow.actions_cond,
-      Dataflow.actions_ret,Dataflow.actions_rewire,Slots.TotalReply,source,Message.sized]
+      Dataflow.actions_ret,Dataflow.actions_rewire,Slots.TotalReply,Send.prover,Send.verifier,source,Message.sized]
     intro _ mem
     cases mem
   exact localRule.normalize Fin.elim0
@@ -464,7 +464,8 @@ theorem replay {X Y : Type} (g : Dataflow (Instruction Op WireFn) X Y) (args : X
 
 theorem total (x : Bool) : Slots.Total (source x) (Normalize.schedule inner).slots 0 [] := by
   have init : Slots.TotalReplies (source x) load := by
-    simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalReply,source,Message.sized]
+    simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalReply,
+      Send.prover,source,Message.sized]
   have last : Slots.TotalReplies (source x) done := by
     exact .compute _ _ (.ret _)
   have body : Slots.TotalReplies (source x) ((node.comp node).expand (Dataflow.implement rule)) := by
