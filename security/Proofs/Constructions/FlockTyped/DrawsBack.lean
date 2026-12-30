@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Conversation
+import Proofs.Constructions.FlockTyped.FrontOrder
 import Proofs.Constructions.FlockTyped.OpeningResidual
 
 /-! The coins read back from what is drawn: each reader of `Conversation.lean` reads the values its writer writes, in
@@ -8,28 +8,8 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
-/-- A reader that reads x from the front of m ++ rest and leaves rest. -/
-def Reads {X : Type} (r : Draws X) (m : Message) (x : X) : Prop := ∀ rest, r.run (m ++ rest) = some (x, rest)
-
 section reads
 variable {X Y : Type}
-
-theorem reads_pure (x : X) : Reads (pure x : Draws X) [] x := fun _ => rfl
-
-theorem reads_vectorM (r : Draws X) (w : X → Message) (back : ∀ x, Reads r (w x) x) :
-    ∀ (n : Nat) (v : Fin n → X), Reads (vectorM r n) (List.ofFn fun i => w (v i)).flatten v
-  | 0, v => fun rest => by
-    have : v = Fin.elim0 := funext fun i => i.elim0
-    subst this
-    rfl
-  | n + 1, v => fun rest => by
-    have tail := reads_vectorM r w back n (fun i => v i.succ) rest
-    have first := back (v 0) ((List.ofFn fun i => w (v i.succ)).flatten ++ rest)
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v :=
-      funext fun i => by cases i using Fin.cases <;> rfl
-    simp only [vectorM, StateT.run_bind, List.ofFn_succ, List.flatten_cons, List.append_assoc, first, tail,
-      StateT.run_pure, Option.bind_eq_bind, Option.bind_some, e]
-    rfl
 
 theorem reads_listM (r : Draws X) (w : X → Message) (back : ∀ x, Reads r (w x) x) :
     ∀ (xs : List X), Reads (listM r xs.length) (xs.map w).flatten xs
@@ -57,65 +37,10 @@ theorem reads_mapM {F : Type} (body : Nat → Draws F) (w : F → Message) :
 
 end reads
 
-/-! ## The formats read back what they write -/
-
 section formats
 variable {E : Type} (coin : Codec E) (numberBits : Nat)
   (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back
-
-theorem reads_number (e : E) : Reads (Draws.next (Format.number coin numberBits)) ((Format.number coin numberBits).write e) e :=
-  fun rest => by
-    simp [Draws.next, Format.number, Format.fixed, long, back, StateT.run, List.take_left' (long e),
-      List.drop_left' (long e)]
-
-omit long back in
-theorem reads_next_vector {X : Type} (f : Format X) (each : ∀ x, Reads (Draws.next f) (f.write x) x) :
-    ∀ (n : Nat) (v : Fin n → X), Reads (Draws.next (Format.vector f n)) ((Format.vector f n).write v) v
-  | 0, v => fun rest => by
-    have : v = Fin.elim0 := funext fun i => i.elim0
-    subst this; rfl
-  | n + 1, v => fun rest => by
-    have first := each (v 0) ((Format.writeVector f n fun i => v i.succ) ++ rest)
-    have tail := reads_next_vector f each n (fun i => v i.succ) rest
-    simp only [Draws.next, StateT.run] at first tail ⊢
-    simp only [Format.vector, Format.writeVector, Format.readVector, List.append_assoc, first, Option.bind_some]
-    simp only [Format.vector] at tail
-    rw [tail]
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v := funext fun i => by cases i using Fin.cases <;> rfl
-    simp [e]
-
-omit long back in
-theorem reads_next_count {X : Type} (f : Format X) (each : ∀ x, Reads (Draws.next f) (f.write x) x) :
-    ∀ (xs : List X), Reads (Draws.next (Format.count f xs.length)) ((Format.count f xs.length).write xs) xs
-  | [] => fun rest => rfl
-  | x :: xs => fun rest => by
-    have first := each x ((xs.map f.write).flatten ++ rest)
-    have tail := reads_next_count f each xs rest
-    simp only [Draws.next, StateT.run, Format.count] at first tail ⊢
-    simp only [List.length_cons, Format.readCount, List.map_cons, List.flatten_cons, List.append_assoc, first,
-      Option.bind_some, tail, Option.map_some]
-
-theorem reads_wide (w : Wide E) : Reads (Draws.next (Format.number coin numberBits).wide)
-    ((Format.number coin numberBits).wide.write w) w := fun rest => by
-  have a := reads_number coin numberBits long back w.c0 ((Format.number coin numberBits).write w.c1 ++ rest)
-  have b := reads_number coin numberBits long back w.c1 rest
-  simp only [Draws.next, StateT.run] at a b ⊢
-  simp [Format.wide, Format.map, Format.pair, List.append_assoc, a, b]
-
-theorem reads_number' (e : E) (rest : Message) :
-    (Draws.next (Format.number coin numberBits)).run ((Format.number coin numberBits).write e ++ rest) = some (e, rest) :=
-  reads_number coin numberBits long back e rest
-
-theorem reads_count (xs : List E) (n : Nat) (len : xs.length = n) (rest : Message) :
-    (Draws.next (Format.count (Format.number coin numberBits) n)).run
-      ((Format.count (Format.number coin numberBits) xs.length).write xs ++ rest) = some (xs, rest) := by
-  subst len; exact reads_next_count _ (reads_number coin numberBits long back) xs rest
-
-theorem reads_vector (n : Nat) (v : Fin n → E) (rest : Message) :
-    (Draws.next (Format.vector (Format.number coin numberBits) n)).run
-      ((Format.vector (Format.number coin numberBits) n).write v ++ rest) = some (v, rest) :=
-  reads_next_vector _ (reads_number coin numberBits long back) n v rest
 
 theorem reads_query (lv : Level) (q : QueryCoins E) (fq : q.queries.length = lv.queries)
     (fa : q.alpha.length = Nat.log2 (lv.queries - 1) + 1) :
@@ -198,19 +123,6 @@ theorem reads_opening (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
     Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
   rfl
 
-theorem reads_front (S : Constraints) (c : RepetitionCoins E S) :
-    Reads (readFrontCoins coin numberBits S) (frontDraws coin numberBits c).flatten
-      (c.zerocheck, c.lincheck, c.ringSwitch) := fun rest => by
-  have num := reads_number coin numberBits long back
-  have ρ := reads_vectorM _ _ num (S.m - 6) c.zerocheck.ρ
-  have lr := reads_vectorM _ _ num (S.kLog - 6) c.lincheck.rounds
-  have pts := reads_vectorM _ _ (reads_next_vector _ num 7) S.claims c.ringSwitch.points
-  simp only [Reads] at ρ lr pts
-  simp only [readFrontCoins, frontDraws, List.flatten_append, List.flatten_cons, List.flatten_nil,
-    List.append_nil, List.append_assoc, StateT.run_bind, reads_vector coin numberBits long back,
-    reads_number' coin numberBits long back, ρ, lr, pts, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
-  rfl
-
 theorem reads_repetition (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
     Reads (readRepetitionCoins coin numberBits S) (repetitionDraws coin numberBits c).flatten c := fun rest => by
   have fr := reads_front coin numberBits long back S c
@@ -243,13 +155,8 @@ end formats
 
 /-! ## As many draws as the moves draw -/
 
-/-- The moves' draws. -/
-def drawCount (ts : List Move) : Nat := ts.countP Move.isDraw
-
 theorem drawsIn_length (ts : List Move) : drawsIn ts ts.length = drawCount ts := by
   simp only [drawsIn, drawCount, List.take_length]
-
-theorem drawCount_append (a b : List Move) : drawCount (a ++ b) = drawCount a + drawCount b := List.countP_append ..
 
 theorem drawCount_rounds (n bits : Nat) : drawCount (rounds n bits) = n := by
   induction n with
@@ -327,9 +234,8 @@ theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit 
 
 theorem drawCount_repetition (S : Constraints) (bits : Nat) (r : RepetitionCoins E S) (fit : r.opening.Fit S) :
     drawCount (repetitionTurns S bits) = (repetitionDraws coin numberBits r).length := by
-  simp only [repetitionTurns, frontTurns, drawCount_append, drawCount_rounds, drawCount_opening, repetitionDraws,
-    frontDraws, List.length_append, List.length_ofFn, length_openingDraws coin numberBits S r.opening fit]
-  simp [drawCount, Move.isDraw, List.countP_cons]
+  simp only [repetitionTurns, drawCount_append, drawCount_opening, repetitionDraws, List.length_append,
+    length_frontDraws coin numberBits S r bits, length_openingDraws coin numberBits S r.opening fit]
 
 theorem draws_back (S : Constraints) (bits : Nat) (c : SessionCoins E S) (fit : c.Fit) :
     drawsIn (sessionTurns S bits) (sessionTurns S bits).length = (sessionDraws coin numberBits c).length := by

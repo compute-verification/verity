@@ -16,20 +16,6 @@ variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Exte
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (low : E → Nat)
   (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
 
-omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [Inhabited Digest] in
-theorem length_frontMessages (S : Constraints) (z : ZerocheckResponse E S) (l : LincheckResponse E S)
-    (rs : RingSwitchResponse E S) (bits : Nat) :
-    (frontMessages coin numberBits S z l rs).length = sendCount (frontTurns S bits) := by
-  simp only [frontMessages, frontTurns, List.length_append, List.length_cons, List.length_nil, List.length_ofFn,
-    sendCount_append, sendCount_rounds, sendCount_send, sendCount_draw, show sendCount [] = 0 from rfl]
-  omega
-
-omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [Inhabited Digest] in
-theorem length_frontDraws (S : Constraints) (c : RepetitionCoins E S) (bits : Nat) :
-    (frontDraws coin numberBits c).length = drawCount (frontTurns S bits) := by
-  simp only [frontDraws, frontTurns, List.length_append, List.length_cons, List.length_nil, List.length_ofFn,
-    drawCount_append, drawCount_rounds, drawCount_send, drawCount_draw, show drawCount [] = 0 from rfl]
-
 include long back in
 theorem length_openingMessages (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E)
     (fit : c.Fit S) :

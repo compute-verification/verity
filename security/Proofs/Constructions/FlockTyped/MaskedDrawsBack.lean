@@ -184,9 +184,9 @@ omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq 
 theorem drawCount_maskedRepetition (S : Constraints) (bits : Nat) (r : MaskedCoins E S)
     (fit : r.opening.opening.FitAt (hiddenSchedule S.m) S) :
     drawCount (maskedRepetitionTurns S bits) = (maskedRepetitionDraws coin numberBits r).length := by
-  simp only [maskedRepetitionTurns, frontTurns, drawCount_append, drawCount_rounds, drawCount_hiddenOpening,
-    maskedRepetitionDraws, frontDraws, List.length_append, List.length_ofFn,
-    length_hiddenOpeningDraws coin numberBits S r.opening fit, innerTurns, innerDraws]
+  simp only [maskedRepetitionTurns, drawCount_append, drawCount_hiddenOpening, maskedRepetitionDraws, List.length_append,
+    length_frontDraws coin numberBits S r.plain bits, length_hiddenOpeningDraws coin numberBits S r.opening fit, innerTurns,
+    innerDraws]
   simp [drawCount, Move.isDraw, List.countP_cons]
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in

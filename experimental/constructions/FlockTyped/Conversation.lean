@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Turns
+import constructions.FlockTyped.Phase
 import constructions.FlockTyped.Session
 
 /-! **Flock's conversation**, one graph of Core's (`converse`) at a statement: the turns in the deployed order, each
@@ -66,11 +66,30 @@ def openingTurns (m bits : Nat) : List Move :=
     ((List.range (levelsAt m - 1)).flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
     laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits
 
-/-- A repetition's first three phases: the zerocheck's outer coins; its rows and z; its rounds; a and b, then α and β;
+/-- **A repetition's first three phases**: the zerocheck's outer coins; its rows and z; its rounds; a and b, then α and β;
 the lincheck's rounds; its row and last coin; each claim's slices and its seven coins; the batch. -/
-def frontTurns (S : Constraints) (bits : Nat) : List Move :=
-  [.draw ((S.m - 13) * bits), .send, .draw bits] ++ rounds (S.m - 6) bits ++ [.send, .draw bits, .draw bits] ++
-    rounds (S.kLog - 6) bits ++ [.send, .draw bits] ++ rounds S.claims (7 * bits) ++ [.draw (S.claims * bits)]
+def frontPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
+    Phase (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S)
+      (ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S) :=
+  let n := Format.number coin bits
+  .via (.append (.draw ((S.m - 13) * bits) (.vector n (S.m - 13))) <|
+      .append (.send ((Format.vector n 64).pair (.vector n 64))) <| .append (.draw bits n) <|
+      .append (.rounds (S.m - 6) (n.pair n) bits n) <|
+      .append (.send (n.pair n)) <| .append (.draw bits n) <| .append (.draw bits n) <|
+      .append (.rounds (S.kLog - 6) (n.pair n) bits n) <|
+      .append (.send (.vector n 64)) <| .append (.draw bits n) <|
+      .append (.rounds S.claims (.vector n 128) (7 * bits) (.vector n 7)) <|
+      .draw (S.claims * bits) (.vector n S.claims))
+    (fun ((), (rowAB, rowC), (), zr, (a, b), (), (), lr, row, (), slices, ()) =>
+      (⟨rowAB, rowC, zr, a, b⟩, ⟨lr, row⟩, ⟨slices⟩))
+    (fun (z, l, r) => ((), (z.rowAB, z.rowC), (), z.rounds, (z.a, z.b), (), (), l.rounds, l.row, (), r.slices, ()))
+    (fun (outer, (), z, ρ, (), α, β, lr, (), last, points, batch) => (⟨outer, z, ρ⟩, ⟨α, β, last, lr⟩, ⟨points, batch⟩))
+    (fun (z, l, r) => (z.outer, (), z.z, z.ρ, (), l.α, l.β, l.rounds, (), l.last, r.points, r.batch))
+
+/-- The codec that writes nothing: the turns of a phase do not depend on the codec. -/
+def Codec.nothing : Codec Unit := ⟨fun _ => [], fun _ => some ()⟩
+
+def frontTurns (S : Constraints) (bits : Nat) : List Move := (frontPhase .nothing bits S).turns
 
 /-- A repetition: its first three phases, then the opening. -/
 def repetitionTurns (S : Constraints) (bits : Nat) : List Move := frontTurns S bits ++ openingTurns S.m bits
@@ -113,13 +132,7 @@ def openingMessages (m : Nat) (o : OpeningResponse Digest E) : List Message :=
 
 /-- The messages of a repetition's first three phases. -/
 def frontMessages (S : Constraints) (z : ZerocheckResponse E S) (l : LincheckResponse E S) (rs : RingSwitchResponse E S) :
-    List Message :=
-  [((Format.vector num 64).pair (Format.vector num 64)).write (z.rowAB, z.rowC)] ++
-    List.ofFn (fun i => ((num).pair num).write (z.rounds i)) ++
-    [((num).pair num).write (z.a, z.b)] ++
-    List.ofFn (fun i => ((num).pair num).write (l.rounds i)) ++
-    [(Format.vector num 64).write l.row] ++
-    List.ofFn (fun i => (Format.vector num 128).write (rs.slices i))
+    List Message := (frontPhase coin numberBits S).messages (z, l, rs)
 
 def repetitionMessages (S : Constraints) (r : RepetitionResponse Digest E E S) : List Message :=
   frontMessages coin numberBits S r.zerocheck r.lincheck r.ringSwitch ++
@@ -148,14 +161,8 @@ def readOpening (m : Nat) : Replies (OpeningResponse Digest E) := do
   pure ⟨value, first, folds, head ++ tail, word⟩
 
 /-- The messages of a repetition's first three phases, read back. -/
-def readFront (S : Constraints) : Replies (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) := do
-  let (rowAB, rowC) ← Replies.next ((Format.vector num 64).pair (Format.vector num 64))
-  let rounds ← vectorM (Replies.next ((num).pair num)) (S.m - 6)
-  let (a, b) ← Replies.next ((num).pair num)
-  let lrounds ← vectorM (Replies.next ((num).pair num)) (S.kLog - 6)
-  let row ← Replies.next (Format.vector num 64)
-  let slices ← vectorM (Replies.next (Format.vector num 128)) S.claims
-  pure (⟨rowAB, rowC, rounds, a, b⟩, ⟨lrounds, row⟩, ⟨slices⟩)
+def readFront (S : Constraints) : Replies (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) :=
+  (frontPhase coin numberBits S).reply
 
 def readRepetition (S : Constraints) : Replies (RepetitionResponse Digest E E S) := do
   let (z, l, rs) ← readFront coin numberBits S
@@ -195,11 +202,7 @@ def openingDraws (c : OpeningCoins E) : List Message :=
 
 /-- The draws of a repetition's first three phases. -/
 def frontDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
-  [(Format.vector num (S.m - 13)).write c.zerocheck.outer, (num).write c.zerocheck.z] ++
-    List.ofFn (fun i => (num).write (c.zerocheck.ρ i)) ++
-    [(num).write c.lincheck.α, (num).write c.lincheck.β] ++ List.ofFn (fun i => (num).write (c.lincheck.rounds i)) ++
-    [(num).write c.lincheck.last] ++ List.ofFn (fun i => (Format.vector num 7).write (c.ringSwitch.points i)) ++
-    [(Format.vector num S.claims).write c.ringSwitch.batch]
+  (frontPhase coin numberBits S).draws (c.zerocheck, c.lincheck, c.ringSwitch)
 
 def repetitionDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
   frontDraws coin numberBits c ++ openingDraws coin numberBits c.opening
@@ -240,17 +243,8 @@ def readOpeningCoins (m : Nat) : Draws (OpeningCoins E) := do
   pure ⟨point, batch, folds, rounds, query⟩
 
 /-- The coins of a repetition's first three phases. -/
-def readFrontCoins (S : Constraints) : Draws (ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S) := do
-  let outer ← Draws.next (Format.vector num (S.m - 13))
-  let z ← Draws.next num
-  let ρ ← vectorM (Draws.next num) (S.m - 6)
-  let α ← Draws.next num
-  let β ← Draws.next num
-  let rounds ← vectorM (Draws.next num) (S.kLog - 6)
-  let last ← Draws.next num
-  let points ← vectorM (Draws.next (Format.vector num 7)) S.claims
-  let batch ← Draws.next (Format.vector num S.claims)
-  pure (⟨outer, z, ρ⟩, ⟨α, β, last, rounds⟩, ⟨points, batch⟩)
+def readFrontCoins (S : Constraints) : Draws (ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S) :=
+  (frontPhase coin numberBits S).coins
 
 def readRepetitionCoins (S : Constraints) : Draws (RepetitionCoins E S) := do
   let (zc, lc, rc) ← readFrontCoins coin numberBits S

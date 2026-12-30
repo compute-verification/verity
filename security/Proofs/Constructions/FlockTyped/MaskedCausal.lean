@@ -44,15 +44,11 @@ theorem front_agrees_over (S : Constraints) (z : Table S) (links : Fin (2 * S.re
   intro msgs
   obtain ⟨⟨outer, zc, ρ⟩, ⟨α, β, last, lr⟩, rc, op⟩ := c
   obtain ⟨⟨outer', zc', ρ'⟩, ⟨α', β', last', lr'⟩, rc', op'⟩ := c'
-  simp only [msgs, frontTurns, frontDraws, frontMessages, MaskedMessages.over, List.append_assoc]
-  refine agrees_append rfl rfl rfl rfl ?_ fun e => ?_
-  · refine agrees_draw fun e => ?_
-    obtain rfl := vector_inj coin numberBits long back e
-    exact agrees_send rfl (agrees_draw fun _ => agrees_nil _ _ _)
-  simp only [List.cons.injEq] at e
-  obtain ⟨e₁, e₂, -⟩ := e
-  obtain rfl := vector_inj coin numberBits long back e₁
-  obtain rfl := number_inj coin numberBits long back e₂
+  simp only [msgs, frontTurns, frontDraws, frontMessages, frontPhase, MaskedMessages.over, phase]
+  refine agrees_draw fun e => ?_
+  obtain rfl := vector_inj coin numberBits long back e
+  refine agrees_send rfl (agrees_draw fun e => ?_)
+  obtain rfl := number_inj coin numberBits long back e
   refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
     (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
       ρ ρ' _ _ fun i h => by
@@ -61,12 +57,10 @@ theorem front_agrees_over (S : Constraints) (z : Table S) (links : Fin (2 * S.re
           simp only [zerocheck]; exact zerocheckFrom_before _ _ _ _ ρ ρ' i h
         simp only [r]) fun e => ?_
   obtain rfl := numbers_inj coin numberBits long back e
-  refine agrees_append rfl rfl rfl rfl
-    (agrees_send rfl (agrees_draw fun _ => agrees_draw fun _ => agrees_nil _ _ _)) fun e => ?_
-  simp only [List.cons.injEq] at e
-  obtain ⟨e₁, e₂, -⟩ := e
-  obtain rfl := number_inj coin numberBits long back e₁
-  obtain rfl := number_inj coin numberBits long back e₂
+  refine agrees_send rfl (agrees_draw fun e => ?_)
+  obtain rfl := number_inj coin numberBits long back e
+  refine agrees_draw fun e => ?_
+  obtain rfl := number_inj coin numberBits long back e
   refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
     (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
       lr lr' _ _ fun i h => by
@@ -75,9 +69,8 @@ theorem front_agrees_over (S : Constraints) (z : Table S) (links : Fin (2 * S.re
           simp only [lincheck]; exact lincheckTables_before lr lr' _ _ i h
         simp only [r]) fun e => ?_
   obtain rfl := numbers_inj coin numberBits long back e
-  refine agrees_append rfl rfl rfl rfl (agrees_send rfl (agrees_draw fun _ => agrees_nil _ _ _)) fun e => ?_
-  simp only [List.cons.injEq] at e
-  obtain rfl := number_inj coin numberBits long back e.1
+  refine agrees_send rfl (agrees_draw fun e => ?_)
+  obtain rfl := number_inj coin numberBits long back e
   exact agrees_rfl _ _ _ _
 
 end front

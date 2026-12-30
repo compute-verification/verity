@@ -109,7 +109,7 @@ theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constr
   have back := codecs.back
   have hm := length_sessionMessages coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
     packing ω node leaf saltBits low long back s a tape c fit
-  have widths := sessionDraws_widths coin numberBits long (constraints s) c fit
+  have widths := sessionDraws_widths coin numberBits long back (constraints s) c fit
   have hd : (sessionDraws coin numberBits c).length = drawCount (sessionTurns (constraints s) numberBits) := by
     rw [← length_drawWidths, ← widths, List.length_map]
   have run := chain_weave (fun k xs => (sessionMessages coin numberBits digest digestBits (constraints s)

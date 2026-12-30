@@ -7,9 +7,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
-/-- The moves' messages. -/
-def sendCount (ts : List Move) : Nat := ts.countP fun t => !t.isDraw
-
 /-- Two runs' messages agree wherever their draws before the message do. -/
 def Agrees (ts : List Move) (d d' ms ms' : List Message) : Prop :=
   ∀ k, d.take (drawsBeforeSend ts k) = d'.take (drawsBeforeSend ts k) → ms[k]? = ms'[k]?
@@ -113,8 +110,6 @@ theorem Reads.inj {X : Type} {r : Draws X} {m m' : Message} {x x' : X} (a : Read
   have h := a []
   rw [e, a' []] at h
   exact (Prod.mk.inj (Option.some.inj h)).1.symm
-
-theorem sendCount_append (a b : List Move) : sendCount (a ++ b) = sendCount a + sendCount b := List.countP_append ..
 
 theorem rounds_succ (n bits : Nat) : rounds (n + 1) bits = .send :: .draw bits :: rounds n bits := rfl
 

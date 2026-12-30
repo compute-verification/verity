@@ -43,7 +43,7 @@ theorem replied_fold (m l : Nat) (f : Fold Digest E) (hr : lanesAt m l - 1 ≤ f
   have close := replied_next (reads_pair (reads_list _ rs (rounds.drop (lanesAt m l - 1))) (reads_list _ rd cap))
   have sample := fun (s : E × Said E) => replied_next (reads_pair (reads_number coin numberBits long back s.1) (rs s.2))
   have bt := replied_next (rs batch)
-  simp only [Replied] at head close sample bt
+  simp only [Replied, Reads] at head close sample bt
   simp only [readFold, foldMessages, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
     List.nil_append, StateT.run_bind]
   rw [head]
@@ -88,7 +88,7 @@ theorem replied_opening (m : Nat) (o : OpeningResponse Digest E) (shape : o.Shap
   rw [List.length_take, Nat.min_eq_left hl] at head
   have close := replied_next (reads_pair (reads_list _ rs (last.drop (lanesAt m (levelsAt m - 1) - 1)))
     (reads_list _ rn word))
-  simp only [Replied] at vl fi fo head close
+  simp only [Replied, Reads] at vl fi fo head close
   rw [openingMessages_eq]
   simp only [readOpening, List.append_assoc, List.cons_append, List.nil_append, StateT.run_bind]
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, vl]
@@ -102,35 +102,6 @@ theorem replied_opening (m : Nat) (o : OpeningResponse Digest E) (shape : o.Shap
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, close]
   simp [List.take_append_drop]
 
-omit [Add E] [Mul E] [OfNat E 0] in
-theorem replied_front (S : Constraints) (z : ZerocheckResponse E S) (l : LincheckResponse E S)
-    (rs : RingSwitchResponse E S) :
-    Replied (readFront coin numberBits S) (frontMessages coin numberBits S z l rs) (z, l, rs) := by
-  intro rest
-  have rn := reads_number coin numberBits long back
-  have vec := fun n => reads_next_vector _ rn n
-  have rp := fun (p : E × E) => reads_pair (rn p.1) (rn p.2)
-  have rows := replied_next (reads_pair (vec 64 z.rowAB) (vec 64 z.rowC))
-  have zr := replied_vectorM _ _ (fun p => replied_next (rp p)) (S.m - 6) z.rounds
-  have ab := replied_next (rp (z.a, z.b))
-  have lr := replied_vectorM _ _ (fun p => replied_next (rp p)) (S.kLog - 6) l.rounds
-  have row := replied_next (vec 64 l.row)
-  have sl := replied_vectorM _ _ (fun v => replied_next (vec 128 v)) S.claims rs.slices
-  simp only [Replied] at rows zr ab lr row sl
-  simp only [readFront, frontMessages, List.append_assoc, List.cons_append, List.nil_append, StateT.run_bind]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, rows]
-  simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [zr]
-  simp only [Option.bind_some]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, ab]
-  simp only [Option.bind_some]
-  rw [lr]
-  simp only [Option.bind_some]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, row]
-  simp only [Option.bind_some]
-  rw [sl]
-  rfl
-
 include longDigest backDigest in
 omit [Add E] [Mul E] [OfNat E 0] in
 theorem replied_repetition (S : Constraints) (r : RepetitionResponse Digest E E S) (shape : r.opening.Shaped S.m) :
@@ -139,7 +110,7 @@ theorem replied_repetition (S : Constraints) (r : RepetitionResponse Digest E E 
   intro rest
   have fr := replied_front coin numberBits long back S r.zerocheck r.lincheck r.ringSwitch
   have op := replied_opening coin numberBits digest digestBits long back longDigest backDigest S.m r.opening shape
-  simp only [Replied] at fr op
+  simp only [Replied, Reads] at fr op
   simp only [readRepetition, repetitionMessages, List.append_assoc, StateT.run_bind, fr]
   simp only [Option.bind_eq_bind, Option.bind_some, op]
   rfl
@@ -164,7 +135,7 @@ theorem readSession_back (S : Constraints) (r : SessionResponse Digest E E S) (s
   have f₂ := replied_repetition coin numberBits digest digestBits long back longDigest backDigest S r.second s₂
   have o₁ := replied_next (reads_list _ rq r.openings.1)
   have o₂ := replied_next (reads_list _ rq r.openings.2)
-  simp only [Replied] at root f₁ f₂ o₁ o₂
+  simp only [Replied, Reads] at root f₁ f₂ o₁ o₂
   simp only [readSession, sessionMessages, List.append_assoc, List.cons_append, List.nil_append, StateT.run_bind]
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, root]
   simp only [Option.bind_eq_bind, Option.bind_some, f₁, f₂]

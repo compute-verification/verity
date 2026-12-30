@@ -118,7 +118,7 @@ variable {S : Constraints} (rc rc' : RepetitionCoins E S)
 
 theorem frontDraws_outer (h : rc.zerocheck.outer = rc'.zerocheck.outer) :
     (frontDraws coin numberBits rc).take 1 = (frontDraws coin numberBits rc').take 1 := by
-  simp [frontDraws, h]
+  simp [frontDraws, frontPhase, phase, h]
 
 /-- The front's draws before zerocheck round i (a and b at i = S.m - 6). -/
 theorem frontDraws_zerocheck (i : Nat) (hi : i ≤ S.m - 6) (ho : rc.zerocheck.outer = rc'.zerocheck.outer)
@@ -126,10 +126,10 @@ theorem frontDraws_zerocheck (i : Nat) (hi : i ≤ S.m - 6) (ho : rc.zerocheck.o
     (frontDraws coin numberBits rc).take (2 + i) = (frontDraws coin numberBits rc').take (2 + i) := by
   obtain ⟨T, hT⟩ : ∃ T, frontDraws coin numberBits rc = [(Format.vector num (S.m - 13)).write rc.zerocheck.outer,
       (num).write rc.zerocheck.z] ++ (List.ofFn (fun i => (num).write (rc.zerocheck.ρ i)) ++ T) :=
-    ⟨_, by simp only [frontDraws, List.append_assoc]; rfl⟩
+    ⟨_, by simp only [frontDraws, frontPhase, phase]; rfl⟩
   obtain ⟨T', hT'⟩ : ∃ T, frontDraws coin numberBits rc' = [(Format.vector num (S.m - 13)).write rc.zerocheck.outer,
       (num).write rc.zerocheck.z] ++ (List.ofFn (fun i => (num).write (rc'.zerocheck.ρ i)) ++ T) :=
-    ⟨_, by simp only [frontDraws, List.append_assoc, ho, hz]; rfl⟩
+    ⟨_, by simp only [frontDraws, frontPhase, phase, ho, hz]; rfl⟩
   rw [hT, hT']
   exact take_block [(Format.vector num (S.m - 13)).write rc.zerocheck.outer, (num).write rc.zerocheck.z] _ _ _ _ i
     (by simpa using hi) (by simpa using hi)
@@ -146,10 +146,10 @@ theorem frontDraws_lincheck (i : Nat) (hi : i ≤ S.kLog - 6) (hz : rc.zerocheck
     (List.ofFn (fun i => (num).write (rc.zerocheck.ρ i)) ++ [(num).write rc.lincheck.α, (num).write rc.lincheck.β])
   obtain ⟨T, hT⟩ : ∃ T, frontDraws coin numberBits rc = A ++
       (List.ofFn (fun i => (num).write (rc.lincheck.rounds i)) ++ T) :=
-    ⟨_, by simp only [frontDraws, List.append_assoc, A, List.cons_append, List.nil_append]; rfl⟩
+    ⟨_, by simp only [frontDraws, frontPhase, phase, A]; rfl⟩
   obtain ⟨T', hT'⟩ : ∃ T, frontDraws coin numberBits rc' = A ++
       (List.ofFn (fun i => (num).write (rc'.lincheck.rounds i)) ++ T) :=
-    ⟨_, by simp only [frontDraws, List.append_assoc, A, List.cons_append, List.nil_append, hz, hα, hβ]; rfl⟩
+    ⟨_, by simp only [frontDraws, frontPhase, phase, A, hz, hα, hβ]; rfl⟩
   rw [hT, hT', show 4 + (S.m - 6) + i = A.length + i by simp [A]; omega]
   exact take_block _ _ _ _ _ i (by simpa using hi) (by simpa using hi)
     (take_ofFn_congr (fun i => (num).write (rc.lincheck.rounds i)) (fun i => (num).write (rc'.lincheck.rounds i)) i
@@ -167,10 +167,10 @@ theorem frontDraws_ringSwitch (k : Nat) (hk : k ≤ S.claims) (hz : rc.zerocheck
       (List.ofFn (fun i => (num).write (rc.lincheck.rounds i)) ++ [(num).write rc.lincheck.last])))
   obtain ⟨T, hT⟩ : ∃ T, frontDraws coin numberBits rc = A ++
       (List.ofFn (fun i => (Format.vector num 7).write (rc.ringSwitch.points i)) ++ T) :=
-    ⟨_, by simp only [frontDraws, List.append_assoc, A, List.cons_append, List.nil_append]; rfl⟩
+    ⟨_, by simp only [frontDraws, frontPhase, phase, A]; rfl⟩
   obtain ⟨T', hT'⟩ : ∃ T, frontDraws coin numberBits rc' = A ++
       (List.ofFn (fun i => (Format.vector num 7).write (rc'.ringSwitch.points i)) ++ T) :=
-    ⟨_, by simp only [frontDraws, List.append_assoc, A, List.cons_append, List.nil_append, hz, hα, hβ, hr, hl]; rfl⟩
+    ⟨_, by simp only [frontDraws, frontPhase, phase, A, hz, hα, hβ, hr, hl]; rfl⟩
   rw [hT, hT', show 5 + (S.m - 6) + (S.kLog - 6) + k = A.length + k by simp [A]; omega]
   exact take_block _ _ _ _ _ k (by simpa using hk) (by simpa using hk)
     (take_ofFn_congr (fun i => (Format.vector num 7).write (rc.ringSwitch.points i))
@@ -195,23 +195,29 @@ theorem readFront_reads (S : Constraints) (ms rest : List Message)
     (ms[2 + (S.m - 6) + (S.kLog - 6)]?).bind (Format.vector num 64).codec.decode = some r.2.1.row ∧
     (∀ k : Fin S.claims, (ms[3 + (S.m - 6) + (S.kLog - 6) + k.val]?).bind (Format.vector num 128).codec.decode =
       some (r.2.2.slices k)) := by
-  unfold readFront at h
-  obtain ⟨⟨rowAB, rowC⟩, ms₁, e₁, h₁⟩ := bind_reads h
-  dsimp only at h₁
-  obtain ⟨rounds, ms₂, e₂, h₂⟩ := bind_reads h₁
-  obtain ⟨⟨a, b⟩, ms₃, e₃, h₃⟩ := bind_reads h₂
-  dsimp only at h₃
-  obtain ⟨lrounds, ms₄, e₄, h₄⟩ := bind_reads h₃
-  obtain ⟨row, ms₅, e₅, h₅⟩ := bind_reads h₄
-  obtain ⟨slices, ms₆, e₆, h₆⟩ := bind_reads h₅
-  obtain ⟨hr, -⟩ := pure_reads h₆
-  subst hr
-  obtain ⟨rfl, d₀⟩ := next_drop (p := 0) (by simpa using e₁)
-  obtain ⟨rfl, v₁⟩ := vectorM_drop _ _ _ _ _ _ e₂
-  obtain ⟨rfl, d₁⟩ := next_drop e₃
-  obtain ⟨rfl, v₂⟩ := vectorM_drop _ _ _ _ _ _ e₄
-  obtain ⟨rfl, d₂⟩ := next_drop e₅
-  obtain ⟨-, v₃⟩ := vectorM_drop _ _ _ _ _ _ e₆
+  obtain ⟨⟨-, rows, -, zr, ab, -, -, lr, row, -, slices, -⟩, rfl, h⟩ := Phase.via_reads h
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨-, rfl⟩ := pure_reads e
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨rfl, d₀⟩ := next_drop (p := 0) (by simpa using e)
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨-, rfl⟩ := pure_reads e
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨rfl, v₁⟩ := vectorM_drop _ _ _ _ _ _ (Phase.rounds_reply .. ▸ e)
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨rfl, d₁⟩ := next_drop e
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨-, rfl⟩ := pure_reads e
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨-, rfl⟩ := pure_reads e
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨rfl, v₂⟩ := vectorM_drop _ _ _ _ _ _ (Phase.rounds_reply .. ▸ e)
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨rfl, d₂⟩ := next_drop e
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨-, rfl⟩ := pure_reads e
+  obtain ⟨_, e, h⟩ := Phase.append_reads h
+  obtain ⟨-, v₃⟩ := vectorM_drop _ _ _ _ _ _ (Phase.rounds_reply .. ▸ e)
   refine ⟨d₀, v₁, d₁, fun i => ?_, ?_, fun k => ?_⟩
   · rw [show 2 + (S.m - 6) + i.val = 0 + 1 + (S.m - 6) + 1 + i.val by omega]; exact v₂ i
   · rw [show 2 + (S.m - 6) + (S.kLog - 6) = 0 + 1 + (S.m - 6) + 1 + (S.kLog - 6) by omega]; exact d₂
@@ -233,9 +239,8 @@ theorem takes_readRepetition (S : Constraints) :
     ∃ N, Takes (readRepetition coin numberBits digest digestBits S : Replies (RepetitionResponse Digest E E S)) N := by
   obtain ⟨K, hK⟩ := takes_readOpening coin numberBits digest digestBits (Digest := Digest) S.m
   apply Exists.intro
-  unfold readRepetition readFront
-  apply takes_bind
-  · repeat takes_step
+  unfold readRepetition
+  apply takes_bind (takes_readFront coin numberBits S)
   · intro x
     rcases x with ⟨_, _, _⟩
     exact takes_bind hK fun _ => takes_pure _
@@ -322,29 +327,34 @@ theorem shape_rows : ∃ Y, frontTurns S bits = rowsBefore S bits ++ .send :: Y 
 theorem shape_zerocheck (i : Nat) (hi : i ≤ S.m - 6) : ∃ Y, frontTurns S bits = zerocheckBefore S bits i ++ .send :: Y := by
   rcases Nat.lt_or_eq_of_le hi with h | rfl
   · apply Exists.intro
-    rw [frontTurns, rounds_split bits _ i h, zerocheckBefore]
+    simp only [frontTurns, frontPhase, phase]
+    rw [rounds_split bits _ i h, zerocheckBefore]
     simp only [List.append_assoc, List.cons_append, List.nil_append]
     rfl
   · apply Exists.intro
-    rw [frontTurns, zerocheckBefore]
+    simp only [frontTurns, frontPhase, phase]
+    rw [zerocheckBefore]
     simp only [List.append_assoc, List.cons_append, List.nil_append]
     rfl
 
 theorem shape_lincheck (i : Nat) (hi : i ≤ S.kLog - 6) : ∃ Y, frontTurns S bits = lincheckBefore S bits i ++ .send :: Y := by
   rcases Nat.lt_or_eq_of_le hi with h | rfl
   · apply Exists.intro
-    rw [frontTurns, rounds_split bits _ i h, lincheckBefore, zerocheckBefore]
+    simp only [frontTurns, frontPhase, phase]
+    rw [rounds_split bits _ i h, lincheckBefore, zerocheckBefore]
     simp only [List.append_assoc, List.cons_append, List.nil_append]
     rfl
   · apply Exists.intro
-    rw [frontTurns, lincheckBefore, zerocheckBefore]
+    simp only [frontTurns, frontPhase, phase]
+    rw [lincheckBefore, zerocheckBefore]
     simp only [List.append_assoc, List.cons_append, List.nil_append]
     rfl
 
 theorem shape_ringSwitch (k : Nat) (hk : k < S.claims) :
     ∃ Y, frontTurns S bits = ringSwitchBefore S bits k ++ .send :: Y := by
   apply Exists.intro
-  rw [frontTurns, rounds_split (7 * bits) _ k hk, ringSwitchBefore, lincheckBefore, zerocheckBefore]
+  simp only [frontTurns, frontPhase, phase]
+  rw [rounds_split (7 * bits) _ k hk, ringSwitchBefore, lincheckBefore, zerocheckBefore]
   simp only [List.append_assoc, List.cons_append, List.nil_append]
   rfl
 
