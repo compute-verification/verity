@@ -111,9 +111,9 @@ def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type} [Decid
       seeds.length * unboundBound lagrange skip pinned packing ω node leaf saltBits low S (run P) before
         (sessions points coins)
 
-/-- **Numbers**, still to be proved: the count bound is at most 2^-205 of the draws, at the schedule's m. -/
+/-- **Numbers**, still to be proved: the count bound is at most 2^-200 of the draws, at the schedule's m. -/
 def Numbers (e : Errors) (L R K list : Nat) : Prop :=
-  (e.bound L R K list : ℝ) ≤ (2 : ℝ) ^ (-205 : ℤ) * (L * R ^ 2 * K)
+  (e.bound L R K list : ℝ) ≤ (2 : ℝ) ^ (-200 : ℤ) * (L * R ^ 2 * K)
 
 /-- Knowledge soundness holds at any weaker error. -/
 theorem KnowledgeSound.weaken {Statement Witness Verifier Coins Seed RunTranscript Prover : Type}
@@ -132,10 +132,11 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
   (constraints : DecidedStatement D commit → Constraints)
 
-/-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with Merkle binding, extraction,
-    the unbound words and the numbers: the accepted draws with no
-    extracted opening are at most 2^-205 of L·R²·K, plus `reruns` times the colliding level-0 pairs (each a collision
-    by `MerkleBinding`; `rooted`, the run's root one on every coins, no assumption for the conversation's run), plus a share 2^d₀/(e·reruns) of the draws, plus the seeds' number times `unboundBound`. -/
+/-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with Merkle binding, extraction, the
+    unbound words and the numbers: the accepted draws with no extracted opening are at most 2^-200 of L·R²·K, plus
+    `reruns` times the colliding level-0 pairs (each a collision by `MerkleBinding`; `rooted`, the run's root one on
+    every coins, no assumption for the conversation's run), plus a share 2^d₀/(e·reruns) of the draws, plus the
+    seeds' number times `unboundBound`. -/
 theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}
     [DecidableEq X]
     (run : Prover → Run (E := E) (Digest := Digest) (constraints s))
@@ -163,7 +164,7 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Decide
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
         (constraints := constraints) s m t.1) efficient
       (fun P _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-205 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
+        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
         reruns * (sessions points coins).length ^ (reruns - 1) *
           (hits (Transfer.pairs (sessions points coins) (sessions points coins))
             (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1)

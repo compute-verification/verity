@@ -107,8 +107,7 @@ theorem conversation_sound_exhaustive_listSize (s : DecidedStatement D commit) (
     (facts : PackingFacts packing) (size : ListSize packing ω (constraints s) rad L)
     (nodup : elements.Nodup) (fit : ∀ oc ∈ openings, oc.Fit (constraints s))
     (front : frontBound (constraints s) elements.length * openings.length ≤ e.zerocheck + e.lincheck + e.ringSwitch)
-    (link : (24 + (constraints s).blocksLog) * elements.length ^ (23 + (constraints s).blocksLog) *
-      elements.length ^ (24 + (constraints s).blocksLog) ≤ e.link)
+    (link : ((24 + (constraints s).blocksLog) * elements.length ^ (23 + (constraints s).blocksLog)) ^ 2 ≤ e.link)
     (openingSound : ∀ σ, OpeningSound lagrange skip pinned packing ω node leaf saltBits low (constraints s)
       (response coin numberBits digest digestBits D commit constraints s σ)
       (fun w l c => coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))) (rad 0)

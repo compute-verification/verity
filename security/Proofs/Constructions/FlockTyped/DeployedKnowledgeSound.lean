@@ -19,16 +19,15 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commit
 
 /-- **Flock's knowledge soundness in shares at the deployed parameters, for any prover**, at circuit statements: on
     the deployed draws, with seeds every `reruns` sessions' coins, the accepted draws on which the extractor finds no
-    opening number at most the sum of four terms. The count bound's share: 2^-205 of the draws. Broken: `reruns` times
+    opening number at most the sum of four terms. The count bound's share: 2^-200 of the draws. Broken: `reruns` times
     the colliding pairs of sessions at level 0. Lost: a share 2^d₀/(e·reruns) of the draws, so the reruns must exceed
     level 0's domain 2^d₀ for it to be small. Unbound: the seeds' number times `unboundBound`, the roots of the pairs
     of sessions on one prefix colliding above level 0 under one cap. The extractor's running time is not bounded: it
     searches every table. Hypotheses by kind. Of the parameters: `large`, `small` (`least`). Of the statement:
-    `narrow`. Of the draws: `some`, at least one rerun. `Prop`s still to be proved: `size` (`ListSize` at the deployed
-    code, radius `radAt` and list `listAt`) and `numbers` (`Numbers` at the deployed errors). -/
+    `narrow`. Of the draws: `some`, at least one rerun. A `Prop` still to be proved: `numbers` (`Numbers` at the
+    deployed errors). -/
 theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
     (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (reruns : Nat) (some : 0 < reruns)
-    (size : ListSize packing omega (circuitOf C s least) (radAt (circuitOf C s least)) (listAt (circuitOf C s least)))
     (numbers : Numbers (errors (circuitOf C s least))
       (draws (draws coinList (24 + (circuitOf C s least).blocksLog)) 2).length
       (runCoins D commit (circuitOf C · least) s coinList).length
@@ -47,7 +46,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
         (packing := packing) (ω := omega) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D)
         (commit := commit) (constraints := (circuitOf C · least)) s m t.1) (fun _ => True)
       (fun σ _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-205 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
+        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
         reruns * (sessions points coins).length ^ (reruns - 1) *
           (hits (Transfer.pairs (sessions points coins) (sessions points coins))
             (fun w => (collide lagrange skip pinned packing omega node leaf saltBits low S false (w.1, respond σ w.1)
@@ -61,6 +60,6 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
     lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ (fun _ => True) _
     (fit_repetitionProduct _ _ _) some (by omega)
     (conversation_sound_exhaustive_deployed C coin numberBits digest digestBits node leaf saltBits s least large small
-      narrow _ size) numbers
+      narrow _) numbers
 
 end Constructions.FlockTyped.Deployed

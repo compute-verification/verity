@@ -217,8 +217,7 @@ theorem conversation_sound_exhaustive_run (s : DecidedStatement D commit) (rad L
     (front : frontBound (constraints s) elements.length *
       (openingProduct elements (constraints s) (zeroOpeningCoins (constraints s).m)).length ≤
         e.zerocheck + e.lincheck + e.ringSwitch)
-    (link : (24 + (constraints s).blocksLog) * elements.length ^ (23 + (constraints s).blocksLog) *
-      elements.length ^ (24 + (constraints s).blocksLog) ≤ e.link)
+    (link : ((24 + (constraints s).blocksLog) * elements.length ^ (23 + (constraints s).blocksLog)) ^ 2 ≤ e.link)
     (opening : openingBound (constraints s) elements.length rad L eLanes ≤ e.opening) :
     ConversationKnowledgeSoundness coin numberBits digest digestBits D eval commit constraints lagrange skip pinned
       packing ω node leaf saltBits low s (draws (draws elements (24 + (constraints s).blocksLog)) 2)

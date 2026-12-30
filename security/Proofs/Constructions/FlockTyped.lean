@@ -143,6 +143,7 @@ import Proofs.Constructions.FlockTyped.StatementLaw
 import Proofs.Constructions.FlockTyped.StatementMask
 import Proofs.Constructions.FlockTyped.Example.Run
 import Proofs.Constructions.FlockTyped.Example.Converse
+import Proofs.Constructions.FlockTyped.Example.Masked
 import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
@@ -210,6 +211,8 @@ import Proofs.Constructions.FlockTyped.ConversationListSize
 import Proofs.Constructions.FlockTyped.OpeningCoinBlocks
 import Proofs.Constructions.FlockTyped.OpeningSoundRun
 import Proofs.Constructions.FlockTyped.DeployedSkip
+import Proofs.Constructions.FlockTyped.DeployedLevels
+import Proofs.Constructions.FlockTyped.DeployedListSize
 import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
 
@@ -358,6 +361,10 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
+* `DeployedLevels`: the deployed levels good as the model's, the deployed radius within the model's and the lists
+  (`levels_good`, `radAt`, `within_radAt`, `listAt`).
+* `DeployedListSize`: `ListSize` at the deployed radius and lists, from the older tree's Johnson bound
+  (`Deployed.close_of_near`, `Deployed.listSize`).
 * `DeployedKnowledgeSound`: the knowledge soundness in shares there, for any prover, the unbound and the reruns' counts
   proved (`Deployed.knowledge_sound_deployed`).
 * `DeployedSkip`: the skip domain's polynomials from interpolation at its nodes, at the deployed skip domain
@@ -369,6 +376,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `Example/Run`: a seven-gate statement run through `session` and `flock` (`Example.run`, `Example.session_block`).
 * `Example/Converse`: its honest session's messages replayed through `conversation`, which is the honest prover's run
   (`Example.replay_honest`).
+* `Example/Masked`: the statement run through `maskedSession` and `maskedFlock` (`Example.runMasked`,
+  `Example.maskedSession_block`), at a tape that holds the salts (`Example.maskedTape_salted`).
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).

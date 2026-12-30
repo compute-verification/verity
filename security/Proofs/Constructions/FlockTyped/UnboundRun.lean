@@ -234,7 +234,7 @@ theorem conversation_knowledge_sound_bounded (points : List (LinkPoints E (const
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
         (constraints := constraints) s m t.1) efficient
       (fun σ _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-205 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
+        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
         reruns * (sessions points coins).length ^ (reruns - 1) *
           (hits (Transfer.pairs (sessions points coins) (sessions points coins))
             (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, respond σ w.1)

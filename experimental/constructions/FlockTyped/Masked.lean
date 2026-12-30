@@ -46,6 +46,8 @@ def Wide.tabulate (v : Wide (Affine E k)) : Wide (Affine E k) := ⟨v.c0.tabulat
 theorem Wide.tabulate_eq (v : Wide (Affine E k)) : v.tabulate = v := by
   simp only [Wide.tabulate, Affine.tabulate_eq]
 
+theorem Wide.tabulate_id : (Wide.tabulate : Wide (Affine E k) → Wide (Affine E k)) = id := funext Wide.tabulate_eq
+
 /-! ## Forms the masked checks add -/
 section forms
 variable [Add E] [Mul E] [Zero E] [OfNat E 1]

@@ -101,7 +101,8 @@ def maskedSession [Inhabited Digest] (s : DecidedStatement D commit) (a : Openin
     commitment opens. -/
 def maskedFlock [Inhabited Digest] [DecidableEq Digest] (s : DecidedStatement D commit)
     (m : MaskedSessionResponse Digest E (constraints s)) (c : MaskedSessionCoins E (constraints s)) : Bool :=
-  let check := checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
+  let check := fun rep cap links m c o => checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf
+    saltBits point low (constraints s) rep cap links m c o (keep := Wide.tabulate)
   let (es₁, ok₁) := check 0 m.root (link (constraints s) c.points) m.first c.first m.openings.1
   let (es₂, ok₂) := check 1 m.root (link (constraints s) c.points) m.second c.second m.openings.2
   ok₁ && ok₂ && (es₁ ++ es₂).all fun e => decide (e.1 = e.2)
