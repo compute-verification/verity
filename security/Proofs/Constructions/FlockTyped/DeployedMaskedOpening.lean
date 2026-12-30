@@ -1,11 +1,10 @@
 import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
-import Proofs.Constructions.FlockTyped.DeployedHidden
+import Proofs.Constructions.FlockTyped.DeployedHiddenOpening
 import Proofs.Flock.Soundness.Discharge.ZkExec.RunsSeams
 
 /-! **The masked opening's contract**: an accepting run of `Flock.Zk.ligerito` is the typed check (`opening_run`, from
-`hidden_run`); and where the typed check makes it run at any basis that is the typed one at the original point
-(`HiddenRuns`), it does at the ring switch's (`openingRuns_of`). -/
+`hidden_run`), and the typed check makes it run (`opening_runs`, from `hidden_runs`), at the ring switch's basis. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Constructions.FlockTyped FlockSoundness FlockSoundness.Refine Verity
@@ -14,26 +13,6 @@ open _root_.Flock.RecAlgebra (RunsT)
 
 /-- The masked opening's level 0 lane coins, from round k. -/
 def hiddenLanes (m : ℕ) (rs : Array Round) (k : ℕ) : List (Wide F128) := widesFrom rs (k + 2) (firstLanes m)
-
-/-- The typed masked opening's check makes the deployed one run, over a coin array, at any basis that is the typed one
-at the original point. -/
-def HiddenRuns (S : Constraints) : Prop := 25 ≤ S.m → S.m ≤ 35 → ∀ (sch : _root_.Flock.Schedule) (tPad : ℕ),
-  _root_.Flock.Zk.schedule false S.m = .ok (sch, tPad) →
-  ∀ (T : F128) (cap : Array ByteArray) (p : _root_.Flock.LigeritoProof) (z : _root_.Flock.Zk.Level0Msgs) (r : ℕ), r < 2 →
-  ∀ (basisAtD : Array F256 → ℕ → Array F256) (b : Batched F128 (Affine F128 (padCount S)) S) (C : Array (Array F128))
-    (k : ℕ), b.total = Affine.clear T → HiddenAnswered S.m C k → HiddenShape S.m cap p z →
-  let R := Converse.roundsOf C
-  let initial := hiddenLanes S.m R k
-  let levels := Converse.lanesAfter S.m R (k + 2)
-  (basisAtD (origE (wides initial) (levelArrays levels)) (lastCols S.m)).size = 2 ^ lastCols S.m →
-  (∀ y < 2 ^ lastCols S.m, (basisAtD (origE (wides initial) (levelArrays levels)) (lastCols S.m))[y]! =
-    wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
-      (origT initial levels ++ bitsT (lastCols S.m) y))) →
-  let v := hiddenAt S cap p z r b R k
-  Hold v.2.1 → v.2.2 = true →
-    RunsT C (_root_.Flock.Zk.ligerito _root_.Flock.MerkleScheme.hm96Sha512 sch T cap p basisAtD ⟨tPad, r, z⟩) k
-      (hiddenEnd S.m k) (hiddenRec S.m T p R k) ∧
-    ∃ lg, _root_.Flock.Zk.ligeritoConstraints (layoutOf S) (hiddenRec S.m T p R k) p z = .ok lg ∧ RowsAre lg v.1
 
 /-- An accepting run of the deployed masked opening gives the typed check's clear part and its rows. -/
 theorem opening_run (S : Constraints) : OpeningRun S := by
@@ -57,7 +36,8 @@ theorem hiddenLanes_dims (m : ℕ) (low : 22 ≤ m) (high : m ≤ 35) (rs : Arra
     show (Converse.lanesAfter m rs (k + 2)).length = levelsAt m - 1 by simp [Converse.lanesAfter]]
   exact dims_sum m low high
 
-theorem openingRuns_of (S : Constraints) (law : HiddenRuns S) : OpeningRuns S := by
+/-- The typed masked opening's check makes the deployed one run, over a coin array. -/
+theorem opening_runs (S : Constraints) : OpeningRuns S := by
   intro sch tPad T cap p z r cs b κ hs hr seven total basis answered shape v hold bit
   obtain ⟨low, high, -⟩ := Discharge.ZkExec.zk_schedule_seams _ _ _ _ hs
   have seven' : ∀ k : Fin S.claims, ((Converse.roundsOf κ)[switchStart S + k.val]!).coins.size = 7 := fun k => by
@@ -70,8 +50,8 @@ theorem openingRuns_of (S : Constraints) (law : HiddenRuns S) : OpeningRuns S :=
   have table : basisTable S cs (Converse.roundsOf κ) (switchStart S) =
       fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0 := by rw [basis]; rfl
   rw [table] at entries
-  obtain ⟨runs, lg, eq, rows⟩ := law low high sch tPad hs T cap p z r hr _ b κ (openingStart S) total answered shape
-    width entries hold bit
+  obtain ⟨runs, lg, eq, rows⟩ := hidden_runs S low high sch tPad hs cap p z r hr _ T b total κ (openingStart S) answered
+    shape width entries hold bit
   exact ⟨_, lg, runs, eq, rows⟩
 
 end Constructions.FlockTyped.Deployed

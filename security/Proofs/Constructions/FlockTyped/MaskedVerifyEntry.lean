@@ -63,7 +63,7 @@ def maskedVerify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : Stri
         (fun c i => _root_.Flock.PortRoots.checkOf c (Verity.Flock.Masked.tags i) i.publicFile) p sample t record
 
 /-- At a covered profile, the table's check and the deployed one return a verdict together. -/
-theorem maskedTableCheck_isOk (pieces : ∀ st h wf, Deployed.MaskedPieces st h wf) (p : Verity.Flock.Plain.Profile)
+theorem maskedTableCheck_isOk (p : Verity.Flock.Plain.Profile)
     (sample : Json) (spec : SessionSpec) (t : Stmt) (hs : Verity.Flock.Masked.setup p sample = .ok (spec, t))
     (record : String) (proofs : Array ByteArray) (covered : MaskedCovered p) :
     (maskedTableCheck p sample spec t hs record proofs).isOk =
@@ -74,7 +74,7 @@ theorem maskedTableCheck_isOk (pieces : ∀ st h wf, Deployed.MaskedPieces st h 
     rw [Deployed.maskedVerifyReport_isOk]
     obtain ⟨slots, hms, retain, narrow⟩ := masked_facts hT hs
     obtain rfl := (Masked.masked_setupHidden hT.1 hT.2.1 hs).2.1
-    have iff := Deployed.maskedVerifyBytes_iff t (masked_wf hT hs).1 (masked_wf hT hs).2 (pieces _ _ _) slots hms retain
+    have iff := Deployed.maskedVerifyBytes_iff t (masked_wf hT hs).1 (masked_wf hT hs).2 slots hms retain
       narrow record proofs
     cases hb : Deployed.maskedVerifyBytes t (masked_wf hT hs).1 (masked_wf hT hs).2 record proofs
     · cases hv : _root_.Flock.Zk.verify t.spec #[Setup.ofCircuit t] record proofs with
@@ -84,7 +84,7 @@ theorem maskedTableCheck_isOk (pieces : ∀ st h wf, Deployed.MaskedPieces st h 
   · contradiction
 
 /-- **The new masked entry point returns a verdict exactly when the deployed one does**, at a covered profile. -/
-theorem maskedVerify_isOk (pieces : ∀ st h wf, Deployed.MaskedPieces st h wf) (p : Verity.Flock.Plain.Profile)
+theorem maskedVerify_isOk (p : Verity.Flock.Plain.Profile)
     (sample : Json) (record : String) (proofs : Array ByteArray) (covered : MaskedCovered p) :
     (maskedVerify p sample record proofs).isOk = (Verity.Flock.Masked.verify p sample record proofs).isOk := by
   unfold maskedVerify Verity.Flock.Masked.verify Verity.Flock.Plain.verifyWith
@@ -98,6 +98,6 @@ theorem maskedVerify_isOk (pieces : ∀ st h wf, Deployed.MaskedPieces st h wf) 
       rw [(same _).2 hs]; rfl
     · rename_i spec t hs
       rw [(same _).2 hs]
-      exact isOk_bind_unit (maskedTableCheck_isOk pieces p sample spec t hs record proofs covered)
+      exact isOk_bind_unit (maskedTableCheck_isOk p sample spec t hs record proofs covered)
 
 end Constructions.FlockTyped

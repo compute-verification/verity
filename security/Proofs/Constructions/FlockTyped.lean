@@ -217,11 +217,11 @@ its headline theorems.
   (`inner_run_iff`, `inner_iff`, `inner_runs`).
 * `DeployedMaskedFront*`: the masked front, both ways (`front_run`, `front_runs`).
 * `DeployedHidden*`, `DeployedMaskedOpening*`: the masked opening, both ways (`hidden_run`, `hidden_runs`), and at the
-  ring switch's basis (`opening_run`, `openingRuns_of`).
-* `MaskedVerify*`: what the deployed masked verifier accepts, `maskedVerifyBytes` accepts
-  (`maskedVerifyBytes_of_verify`); under `MaskedPieces`, the opening's converse, the equality (`maskedVerifyBytes_iff`)
-  and the masked headlines (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`,
-  `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
+  ring switch's basis (`opening_run`, `opening_runs`).
+* `MaskedVerify*`: `maskedVerifyBytes` accepts exactly the bytes the deployed masked verifier does
+  (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`), and the masked headlines with it deciding
+  (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`,
+  `masked_shvzk_of_fitted_play`).
 * `FoldedSides`, `RingSwitchTablesLaw`, `OpeningTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
   verifiers computed from tables, the ones to run, are the same functions (`foldedRowSides_eq`, `switchedBasis_eq`,
   `verifyTables_eq`, `maskedVerifyTables_eq`).
