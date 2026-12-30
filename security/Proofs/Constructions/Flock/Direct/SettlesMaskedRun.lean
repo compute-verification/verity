@@ -1,5 +1,7 @@
 module
 
+import Proofs.Flock.Claims.Complete.ZkTables.View
+import Proofs.Flock.Claims.Complete.ZkTables.RunsGo
 public import Proofs.Constructions.Flock.Direct.Session
 public import Proofs.Constructions.Flock.Complete.Built
 public import Proofs.Flock.Claims.Complete.ZkTables.Accepts

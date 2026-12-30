@@ -1,5 +1,7 @@
 module
 
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
 public import Proofs.Constructions.Flock.Masked.Complete
 public import Proofs.Flock.Soundness.Discharge.ZkExec.RunsFrames
 public import Proofs.Flock.Soundness.Discharge.ZkExec.Verify

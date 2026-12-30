@@ -1,5 +1,6 @@
 module
 
+import all Lean.Data.Json.Basic
 public import Proofs.Constructions.Flock.Complete.Kernel
 public import Proofs.Flock.VBridge.Family.Structure
 public import Proofs.Flock.Soundness.Refine.Walk

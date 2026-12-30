@@ -1,5 +1,9 @@
 module
 
+import all Lean.Data.Json.Basic
+import all Init.Data.String.Defs
+import all Init.Data.Repr
+import all Init.Data.Int.Repr
 public import Proofs.Constructions.Flock.Complete.Built
 public import Proofs.Flock.Claims.CanonRead
 public import Proofs.Flock.Claims.Complete.Json.Text

@@ -1,5 +1,7 @@
 module
 
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
 public import Proofs.Constructions.Flock.Run.Follow
 public import Proofs.Constructions.Flock.Run.TableCoins
 public import Proofs.Constructions.Flock.Run.Ops

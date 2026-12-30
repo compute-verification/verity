@@ -1,5 +1,6 @@
 module
 
+import all Init.Data.Array.Basic
 public import Proofs.Constructions.Flock.Masked.LiveCoins
 public import Proofs.Constructions.Flock.Masked.Counts
 public import Proofs.Constructions.Flock.Masked.Rep

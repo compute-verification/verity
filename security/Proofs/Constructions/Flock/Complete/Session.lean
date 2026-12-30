@@ -1,5 +1,7 @@
 module
 
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
 public import Proofs.Constructions.Flock.Complete.Built
 public import Proofs.Constructions.Flock.Out64
 public import Proofs.Flock.Claims.Complete.Files

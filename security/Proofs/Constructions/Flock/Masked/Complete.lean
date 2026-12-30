@@ -1,5 +1,7 @@
 module
 
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
 public import Proofs.Constructions.Flock.Complete.Conditions
 public import Proofs.Flock.Claims.Complete.Zk.Sim
 public import Proofs.Flock.Claims.Complete.Zk.Coins

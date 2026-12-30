@@ -1,5 +1,12 @@
 module
 
+import all Init.Data.Array.DecidableEq
+import all Init.Data.ByteArray.Basic
+import all Init.Data.Ord.String
+import all Init.Data.String.Defs
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+import all Lean.Data.Json.Basic
 public import Proofs.Constructions.Flock.Complete.Rounds
 public import Proofs.Constructions.Flock.Complete.Text
 public import Proofs.Flock.Claims.Complete.Zk.Json.Decode
