@@ -177,7 +177,7 @@ def Entered (S : Constraints) (rad : Nat → Nat) (w₀ : Nat → List Word) (ws
 /-! ## The counts, one per step -/
 
 /-- **A count of an event of the opening**: for a run, repetition w, the other coins c₀ (at w = 1, its first
-    repetition's opening coins of the schedule's lengths), a level-0 word w₀ and the
+    repetition's opening coins of the schedule's lengths, else the draws shift against the turns), a level-0 word w₀ and the
     words above it (level l's a function of `before w l`), the coins of repetition w on which the run is reached
     with some openings the check's bit accepts on the words' rows, and the event `bad` holds of the cap, the list
     `list w₀`, the words, the batched claim, the opening's messages and coins, and the openings. -/

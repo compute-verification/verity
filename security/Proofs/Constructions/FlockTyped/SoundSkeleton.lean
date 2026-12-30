@@ -99,7 +99,7 @@ def OpenBad [DecidableEq Digest] (S : Constraints) (cap : List Digest) (list : L
 
 /-- **(c) OpeningSound**, per repetition, a count of the proximity argument. For a list decoder complete within
     `radius` (`ListComplete`), a run, repetition w, the other coins c₀ (at w = 1, its first repetition's opening coins of
-    the schedule's lengths), any level-0 word w₀ and any words above level 0,
+    the schedule's lengths, else the draws shift against the turns), any level-0 word w₀ and any words above level 0,
     each level's a function of `before w l`, the coins drawn before that level's cap is sent: the coins of repetition
     w on which the run is reached with the opening accepting on the words' rows and the batched claim holding of no
     table listed for w₀ number at most `bound`. The headline takes it at every prover's run of the conversation.
