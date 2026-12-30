@@ -1,6 +1,6 @@
 module
 
-public import security.Proofs.Transfer.Simplicity
+public import security.Proofs.Transfer.DistributionalComm
 public import security.Proofs.Transfer.Reuse
 public import security.Proofs.Examples.Transfer.Outer
 public import security.Proofs.Examples.Transfer.Honest
@@ -145,7 +145,7 @@ theorem outer_reuse (t m n : Nat) : LimitedReuse (@X t m n) T 0 :=
 
 theorem outer_simple {xs : List (Draw t m n)} (nonempty : 0 < xs.length)
     (hc : m*m ≤ c) (hk : 2*m ≤ k) :
-    InformationalSimplicity xs id xs X ⟨c,k,t*(m*m),t*(2*m)⟩
+    DistributionalComm xs id xs X ⟨c,k,t*(m*m),t*(2*m)⟩
       (fun _ => True) (Complexity.joint X T) :=
   .of_low nonempty (tiles hc hk)
 

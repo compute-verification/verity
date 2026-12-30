@@ -22,7 +22,7 @@ def checked(*modules):
 
         def lean(*args, source=None):
             subprocess.run(
-                ["lean", "-j1", "-DwarningAsError=true", *args],
+                ["lean", "-j1", "-DwarningAsError=true", "-Dbackward.proofsInPublic=true", *args],
                 check=True,
                 text=True,
                 input=source,
@@ -37,9 +37,16 @@ def checked(*modules):
                 return
             root = ROOT if path.parts[0] in ("verity", "security") else LEARNING
             src = root / path.with_suffix(".lean")
-            for line in src.read_text().splitlines():
-                if line.startswith(("import verity.", "import security.")):
-                    build(line.split()[1])
+            # Lean resolves ordinary, public and meta imports alike.
+            deps = subprocess.check_output(
+                ["lean", "--src-deps", str(src)],
+                env=dict(os.environ, LEAN_SRC_PATH=str(ROOT)),
+                cwd=ROOT,
+                text=True,
+            )
+            for dep in map(Path, deps.splitlines()):
+                if dep.is_relative_to(ROOT):
+                    build(".".join(dep.relative_to(ROOT).with_suffix("").parts))
             out.parent.mkdir(exist_ok=True, parents=True)
             lean("-R", str(root), "-o", str(out), str(src))
 

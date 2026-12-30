@@ -120,11 +120,11 @@ theorem replay_movesWired (widths : Nat → Nat) (check : List Rounds.Message �
         (replay (movesWired widths check (i + 1) (wired w) turns) (Sum.elim x fun _ => m)).run es = some (out, rest) := by
       cases t with
       | reply =>
-        simp only [movesWired, replay, Verity.Dataflow.foldActions_action] at h
+        simp only [movesWired, replay, Verity.Dataflow.Program.foldActions_action] at h
         exact taken (width := widths i) (next := fun m =>
           replay (movesWired widths check (i + 1) (wired w) turns) (Sum.elim x fun _ => m)) h
       | coins bits =>
-        simp only [movesWired, replay, Verity.Dataflow.foldActions_action] at h
+        simp only [movesWired, replay, Verity.Dataflow.Program.foldActions_action] at h
         exact taken (width := bits) (next := fun m =>
           replay (movesWired widths check (i + 1) (wired w) turns) (Sum.elim x fun _ => m)) h
     obtain ⟨ms, len, rfl, rfl⟩ := replay_movesWired widths check turns (i + 1) (wired w) _ _ _ _ ran

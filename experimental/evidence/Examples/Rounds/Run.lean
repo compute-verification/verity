@@ -161,7 +161,7 @@ def runChecks : IO Unit := do
 
   let .ok first := combinedGraph | throw (IO.userError "period one")
   let .ok second := combinedGraph recursive | throw (IO.userError "period two")
-  let both := (Verity.Dataflow.ret fun b : Bool => if b then .inr () else .inl (.inr ())).comp
+  let both := (Verity.Dataflow.Program.ret fun b : Bool => if b then .inr () else .inl (.inr ())).comp
     ((second.rewire Sum.inl).withInput.comp first.withInput)
   let run := runFlow both twoPeriods (fun _ _ => throw "unexpected choice") Fin.elim0
   let .ok (answers,true) := run.run false | throw (IO.userError "missing observation")

@@ -17,6 +17,13 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 /-- What the prover folds: a word and the weight its claim is about, of `size` entries each. -/
 structure Front (E : Type) where (size : Nat) (word weight : Nat → Wide E)
 
+/-- The same front, its entries tabulated. -/
+def Front.tabled (f : Front E) : Front E := ⟨f.size, (memo f.size f.word).fn, (memo f.size f.weight).fn⟩
+
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
+@[simp] theorem Front.tabled_eq (f : Front E) : f.tabled = f := by
+  simp only [Front.tabled, memo_fn]
+
 /-- Σ word·weight over the front: the claim it carries. -/
 def Front.inner (f : Front E) : Wide E := (List.range f.size).foldl (fun acc y => acc + f.word y * f.weight y) 0
 
@@ -48,14 +55,27 @@ def Front.table (f : Front E) : Nat → E := fun i => (f.word i).c0
 def Front.rounds (split : Bool) : Front E → List (Wide E) → Front E × List (Said E)
   | f, [] => (f, [])
   | f, r :: rs =>
-    let g := if split && rs.isEmpty then (f.halve r).split else f.halve r
+    let g := (if split && rs.isEmpty then (f.halve r).tabled.split else f.halve r).tabled
     let (h, ms) := Front.rounds split g rs
     (h, g.message :: ms)
+
+omit [Inv E] in
+theorem Front.rounds_cons (split : Bool) (f : Front E) (r : Wide E) (rs : List (Wide E)) : f.rounds split (r :: rs) =
+    let g := if split && rs.isEmpty then (f.halve r).split else f.halve r
+    ((g.rounds split rs).1, g.message :: (g.rounds split rs).2) := by
+  simp only [Front.rounds, Front.tabled_eq]
 
 /-- **An out-of-domain sample** of a table at a point: its weight, eq at the point, and its value, the table's sum
     against it. -/
 def sample (g : Nat → E) (z : List E) : (Nat → Wide E) × E :=
-  (fun y => Wide.ofE (eqList z y), (List.range (2 ^ z.length)).foldl (fun acc y => acc + g y * eqList z y) 0)
+  let eq := entryMod (eqTable z.get)
+  (Wide.ofE ∘ eq, (List.range (2 ^ z.length)).foldl (fun acc y => acc + g y * eq y) 0)
+
+omit [Inv E] [Extension E] in
+theorem sample_eq (g : Nat → E) (z : List E) : sample g z =
+    (fun y => Wide.ofE (eqList z y), (List.range (2 ^ z.length)).foldl (fun acc y => acc + g y * eqList z y) 0) := by
+  simp only [sample, entryMod_eqTable]
+  rfl
 
 variable (ω : Nat → E)
 
@@ -64,11 +84,35 @@ def xhat (sv : List E) (cols p c : Nat) : E :=
   let wh := whats ω sv p cols
   (List.range cols).foldl (fun acc i => if c.testBit i then acc * wh.getD i 0 else acc) 1
 
+/-- X̂_c(ω_p) at every c of `cols` bits, tabulated. -/
+def xhatTable (sv : List E) (cols p : Nat) : Memo E :=
+  let wh := whats ω sv p cols
+  memo (2 ^ cols) fun c => (List.range cols).foldl (fun acc i => if c.testBit i then acc * wh.getD i 0 else acc) 1
+
+omit [Extension E] in
+@[simp] theorem xhatTable_fn (sv : List E) (cols p : Nat) : (xhatTable ω sv cols p).fn = xhat ω sv cols p := by
+  simp only [xhatTable, memo_fn]
+  rfl
+
 /-- The weight a level's queries put on the next table: Σ_j eq(α, j)·X̂_c(ω_pos_j) at column c, times u on a split
     word's second word. -/
 def consistency (lv : Level) (pos : List Nat) (alpha : List E) (i : Nat) : Wide E :=
   let v := pos.zipIdx.foldl (fun acc (p, j) => acc + eqList alpha j * xhat ω (svTable ω (lv.cols + 1)) lv.cols p (i / 2)) 0
   if i % 2 = 0 then Wide.ofE v else Wide.u * Wide.ofE v
+
+/-- `consistency`, tabulated on the next table's entries. -/
+def consistencyTable (lv : Level) (pos : List Nat) (alpha : List E) : Memo (Wide E) :=
+  let sv := svTable ω (lv.cols + 1)
+  let queries := pos.zipIdx.map fun (p, j) => (eqList alpha j, xhatTable ω sv lv.cols p)
+  let column := memo (2 ^ lv.cols) fun c => queries.foldl (fun acc (a, x) => acc + a * x.fn c) 0
+  memo (2 ^ (lv.cols + 1)) fun i =>
+    let v := column.fn (i / 2)
+    if i % 2 = 0 then Wide.ofE v else Wide.u * Wide.ofE v
+
+theorem consistencyTable_fn (lv : Level) (pos : List Nat) (alpha : List E) :
+    (consistencyTable ω lv pos alpha).fn = consistency ω lv pos alpha := by
+  simp only [consistencyTable, memo_fn, List.foldl_map, xhatTable_fn]
+  rfl
 
 /-- What a level's commitment keeps to answer queries: its codeword's rows, their salts, and the tree's layers from
     the leaves to the cap. -/
@@ -88,8 +132,15 @@ def layersUp : Nat → List Digest → List (List Digest)
 /-- Row p of a level's codeword: lane l is column l of the table, entries c·2^lanes + l, encoded at the domain's
     point p, each word sent as `unpack` writes it. -/
 def codeRow {α : Type} (unpack : E → α) (lv : Level) (g : Nat → E) (p : Nat) : List α :=
+  let basis := xhatTable ω (svTable ω (lv.cols + 1)) lv.cols p
   (List.range (2 ^ lv.lanes)).map fun l => unpack <|
-    (List.range (2 ^ lv.cols)).foldl (fun acc c => acc + g (c * 2 ^ lv.lanes + l) * xhat ω (svTable ω (lv.cols + 1)) lv.cols p c) 0
+    (List.range (2 ^ lv.cols)).foldl (fun acc c => acc + g (c * 2 ^ lv.lanes + l) * basis.fn c) 0
+
+omit [Extension E] in
+theorem codeRow_eq {α : Type} (unpack : E → α) (lv : Level) (g : Nat → E) (p : Nat) : codeRow ω unpack lv g p =
+    (List.range (2 ^ lv.lanes)).map fun l => unpack <| (List.range (2 ^ lv.cols)).foldl
+      (fun acc c => acc + g (c * 2 ^ lv.lanes + l) * xhat ω (svTable ω (lv.cols + 1)) lv.cols p c) 0 := by
+  simp only [codeRow, xhatTable_fn]
 
 /-- **A level's commitment of its rows**: each row's leaf under its salt, and the tree down to the cap, its 2^cap
     digests. -/
@@ -113,15 +164,44 @@ variable (low : E → Nat)
 /-- **A level's queries**: the weight their sum puts on the next table, and each queried row, its salt and its path. -/
 def ask (lv : Level) (cm : Committed Digest) (c : QueryCoins E) : (Nat → Wide E) × Queried Digest :=
   let pos := positions low lv c.queries
-  (consistency ω lv pos c.alpha,
+  ((consistencyTable ω lv pos c.alpha).fn,
     ⟨pos.map (cm.rows.getD · []), pos.map (cm.salts.getD · []), pos.map (siblings cm.layers (lv.d - lv.cap))⟩)
 
+theorem ask_eq (lv : Level) (cm : Committed Digest) (c : QueryCoins E) : ask ω low lv cm c =
+    let pos := positions low lv c.queries
+    (consistency ω lv pos c.alpha,
+      ⟨pos.map (cm.rows.getD · []), pos.map (cm.salts.getD · []), pos.map (siblings cm.layers (lv.d - lv.cap))⟩) := by
+  simp only [ask, consistencyTable_fn]
+
 variable (saltBits : Nat)
+
+/-- The first n pieces of `width` bits of a tape, one after another. -/
+def pieces (width n : Nat) (tape : List Bool) : List (List Bool) :=
+  ((List.range n).foldl (fun (rest, out) _ => (rest.drop width, out.push (rest.take width)))
+    (tape, (#[] : Array (List Bool)))).2.toList
+
+theorem pieces_eq (width n : Nat) (tape : List Bool) :
+    pieces width n tape = (List.range n).map fun p => (tape.drop (p * width)).take width := by
+  have go : ∀ n, (List.range n).foldl (fun (rest, out) _ => (rest.drop width, out.push (rest.take width)))
+      (tape, (#[] : Array (List Bool))) =
+        (tape.drop (n * width), ((List.range n).map fun p => (tape.drop (p * width)).take width).toArray) := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      rw [List.range_succ, List.foldl_append, ih]
+      simp [List.drop_drop, Nat.succ_mul]
+  rw [pieces, go]
 
 /-- Level l's salts, its codeword's rows' many, read from the tape after the earlier levels'. -/
 def saltsAt (sch : List Level) (tape : List Bool) (l : Nat) : List (List Bool) :=
   let start := ((sch.take l).map fun lv => 2 ^ lv.d * saltBits).sum
-  (List.range (2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d)).map fun p => ((tape.drop (start + p * saltBits)).take saltBits)
+  pieces saltBits (2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d) (tape.drop start)
+
+theorem saltsAt_eq (sch : List Level) (tape : List Bool) (l : Nat) : saltsAt saltBits sch tape l =
+    let start := ((sch.take l).map fun lv => 2 ^ lv.d * saltBits).sum
+    (List.range (2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d)).map fun p => ((tape.drop (start + p * saltBits)).take saltBits) := by
+  simp only [saltsAt, pieces_eq, List.drop_drop]
 
 /-- Repetition r's tape: level 0's salts, which the one commitment fixes, then the repetition's own salts of the levels
     above, after the earlier repetitions'. -/
@@ -141,9 +221,9 @@ def foldLevel (sch : List Level) (l : Nat) (tape : List Bool) (cm : Committed Di
   let (cm', cap) := commit ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) f.table (saltsAt saltBits sch tape (l + 1))
   let (f, ys) := c.samples.foldl (fun (f, ys) (z, β) =>
     let (more, y) := sample f.table z
-    (f.join more β, ys ++ [(y, ({ f with weight := more } : Front E).message)])) (f, [])
+    ((f.join more β).tabled, ys ++ [(y, ({ f with weight := more } : Front E).message)])) (f, [])
   let (more, o) := ask ω low lv cm c.query
-  ((f.join more c.query.batch, cm'), (⟨ms, cap, ys, ({ f with weight := more } : Front E).message⟩, o))
+  (((f.join more c.query.batch).tabled, cm'), (⟨ms, cap, ys, ({ f with weight := more } : Front E).message⟩, o))
 
 /-- **The levels below the last**, at the schedule `sch`, from level 0's front `f` and commitment `cm`: each level's
     rounds and split, the next commitment, samples and queries. It leaves the front, the last level's commitment, and
@@ -162,7 +242,13 @@ def packed {S : Constraints} (w : Witness S) : Nat → E := fun y => pack fun v 
 def firstFront (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) : Front E × E :=
   let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
   let (more, value) := sample g c.point
-  (⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * c.batch⟩, value)
+  ((⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * c.batch⟩ : Front E).tabled, value)
+
+omit [Inv E] [Extension E] in
+theorem firstFront_eq (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) : firstFront S g b c =
+    (⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) +
+      (sample g c.point).1 y * c.batch⟩, (sample g c.point).2) := by
+  simp only [firstFront, Front.tabled_eq]
 
 /-- **The opening's levels below the last**: level 0's commitment and sample, then each level's rounds, commitment,
     samples and queries. It leaves the front, the last level's commitment, the levels' messages and answers, level 0's
@@ -170,7 +256,8 @@ def firstFront (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : Openin
 def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) :
     Front E × Committed Digest × List (Fold Digest E) × Openings Digest × E × Front E :=
   let sch := schedule S.m
-  let g := packed pack w
+  let table := memo (2 ^ (S.m - 7)) (packed pack w)
+  let g := table.fn
   let (cm, _) := commit ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) g (saltsAt saltBits sch w.tape 0)
   let (f₀, value) := firstFront S g b c
   let (f, cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f₀ cm c.folds
@@ -192,8 +279,15 @@ def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCo
 
 /-- **The commitment** of the table: level 0's cap. -/
 def commitment (S : Constraints) (w : Witness S) : List Digest :=
-  (commit ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
+  let table := memo (2 ^ (S.m - 7)) (packed pack w)
+  (commit ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) table.fn
     (saltsAt saltBits (schedule S.m) w.tape 0)).2
+
+omit [Extension E] in
+theorem commitment_eq (S : Constraints) (w : Witness S) : commitment ω node leaf saltBits pack unpack S w =
+    (commit ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
+      (saltsAt saltBits (schedule S.m) w.tape 0)).2 := by
+  simp only [commitment, memo_fn]
 
 end prover
 

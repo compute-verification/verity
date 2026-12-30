@@ -55,7 +55,7 @@ def hCheckAt (o : Openings Digest) (j : ℕ) : Carried F F × List (List Digest)
     (chStep low pack (hiddenSchedule S.m) (cutRows (2 ^ ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩).lanes) o))
     (hStart ω c low pack S w bl rep b k o, [(hiddenCommit ω c node leaf saltBits pack unpack S w bl).2], [])
 
-omit [CharP F 2] [Extension F] in
+omit [CharP F 2] [Extension F] [Inhabited Digest] [DecidableEq Digest] in
 theorem cutRows_getD (L : ℕ) (o : Openings Digest) (l : ℕ) :
     (cutRows L o).getD l ⟨[], [], []⟩ =
       if l = 0 then { o.getD 0 ⟨[], [], []⟩ with rows := (o.getD 0 ⟨[], [], []⟩).rows.map (·.take L) }
@@ -148,7 +148,7 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
       have hne : (fc 0).rounds ≠ [] := fun h => by
         rw [h] at hr; simp only [lvAt, sch] at hr hl0; rw [hl0] at hr; simp [levelAt] at hr; omega
       have HF := hiddenRounds_front (lvAt 0) bl rep (firstFront S (packed pack w) b k.opening).1 (packed pack w)
-        (fc 0).rounds k.pair rfl hr hne
+        (fc 0).rounds k.pair (by rw [firstFront_eq]) hr hne
       have hFr : hFront pack S w bl rep b k =
           (hiddenRounds (lvAt 0) bl rep (firstFront S (packed pack w) b k.opening).1 (fc 0).rounds k.pair).1 := by
         simp only [hFront, lanes0_eq]; rfl
@@ -166,7 +166,9 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
             (saltsAt saltBits sch w.tape 0)).1 (hFront pack S w bl rep b k)
           ⟨[], [(a₁.1, a₁.2), (a₂.1, a₂.2)], (fc 0).query⟩ := by
         show foldLevel ω node leaf low saltBits unpack sch 0 w.tape (P 0).2.1 (P 0).1 (spentAt k 0) = _
-        rw [spentAt_zero, show fcAt k.opening 0 = fc 0 from rfl, hfck]; rfl
+        rw [show (P 0).2.1 = (hiddenCommit ω c node leaf saltBits pack unpack S w bl).1 from rfl, hiddenCommit_eq,
+          spentAt_zero, show fcAt k.opening 0 = fc 0 from rfl, hfck]
+        rfl
       have hs : (hStart ω c low pack S w bl rep b k o).claim =
           ((hFront pack S w bl rep b k).inner + blindSum ω pack c (lvAt 0) rep k.pair
             (bl.padding (lvAt 0) rep (fc 0).rounds k.pair) (positions low (lvAt 0) (fc 0).query.queries)
@@ -219,7 +221,7 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
       · rw [hQ, Tpos]; rfl
       · intro i hi
         obtain rfl : i = 0 := by omega
-        simp only [↓reduceIte, hcmt0]
+        simp only [↓reduceIte, hcmt0, hiddenCommit_eq]
         exact Tpath
       · rw [hQ, Clev]; rfl
       · rw [hQ, Csam]; simp [hStart, hsm]
@@ -267,7 +269,7 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
       obtain ⟨Ncm, Ncap, y₁, y₂, Nsam⟩ := N
       rw [← hres] at Tcl Tpos Tpath Tw Ts Ncm Ncap Nsam
       have hok : (cutRows (2 ^ (lvAt 0).lanes) o).getD j ⟨[], [], []⟩ = (res j).2.2 := by
-        rw [cutRows_getD, if_neg hj0]; exact ho j hk'
+        rw [cutRows_getD, ite_eq_right hj0]; exact ho j hk'
       have hfck' : fc j = ⟨(fc j).rounds, [a₁, a₂], (fc j).query⟩ := by rw [← hsm]
       have C := level_carried pack low j (lvAt j) (res j).2.1 (fc j).rounds a₁ a₂ (fc j).query (res j).2.2 (Q j).1 y₁ y₂
         Nsam

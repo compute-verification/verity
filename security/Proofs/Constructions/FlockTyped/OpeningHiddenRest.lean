@@ -54,6 +54,7 @@ theorem zip_spent (k : HiddenCoins F) (R : ℕ) (h : k.opening.folds.length = R)
   simp only [List.getElem_zip, List.getElem_range, List.getElem_map, spentAt, List.getD_eq_getElem?_getD]
   rw [List.getElem?_eq_getElem (by simp at h₁ ⊢; omega), Option.getD_some]
 
+omit [CharP F 2] [DecidableEq F] [DecidableEq Digest] in
 /-- **The masked front's weight** is Flock's at the masked schedule: level 0's lane rounds fold and split it before
     the shared levels, which spend no lane coin at level 0. -/
 theorem hidden_weight (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S)
@@ -78,7 +79,7 @@ theorem hidden_weight (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : �
     List.map_map]
   have hfront : (hFront pack S w bl rep b k).weight = roundsW true k.opening.lanes0
       (firstFront S (packed pack w) b k.opening).1.weight := by
-    simp only [hFront, hiddenRounds]
+    simp only [hFront, hiddenRounds_eq]
     rw [show ((Front.rounds false (firstFront S (packed pack w) b k.opening).1 k.opening.lanes0.dropLast).1.halve
       (k.opening.lanes0.getLastD 0)) = halveAll k.opening.lanes0 (firstFront S (packed pack w) b k.opening).1 by
         rw [(rounds_halves _ _).1]
@@ -95,7 +96,7 @@ theorem hidden_weight (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : �
     rfl
   rw [hfront, lanes0_eq]
   congr 1
-  · rw [spentAt_zero]; rfl
+  · rw [spentAt_zero, firstFront_eq, sample_eq]; rfl
   · refine List.map_congr_left fun l _ => ?_
     rw [Function.comp_apply, Function.comp_apply, spentAt_succ]
 

@@ -89,18 +89,24 @@ theorem circuit_at (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ
     simp only [i.isLt, ↓reduceDIte, boole_mul]
   · simp [Fin.ext_iff]
 
-/-- Entry s after a list of updates, each adding x to one entry. -/
-theorem set_foldl {α : Type} (place : α → ℕ) (lt : ∀ a, place a < 64) (x : α → F) (s : ℕ) (hs : s < 64) :
-    ∀ (l : List α) (out : Vector F 64),
+/-- Entry s of n after a list of updates, each adding x to one entry. -/
+theorem set_foldl_of {α : Type} {n : ℕ} (place : α → ℕ) (lt : ∀ a, place a < n) (x : α → F) (s : ℕ) (hs : s < n) :
+    ∀ (l : List α) (out : Vector F n),
       (l.foldl (fun out a => out.set (place a) (out[place a]'(lt a) + x a) (lt a)) out)[s] =
         out[s] + (l.map fun a => if place a = s then x a else 0).sum
   | [], out => by simp
   | a :: l, out => by
-    rw [List.foldl_cons, set_foldl place lt x s hs l, List.map_cons, List.sum_cons, Vector.getElem_set, ← add_assoc]
+    rw [List.foldl_cons, set_foldl_of place lt x s hs l, List.map_cons, List.sum_cons, Vector.getElem_set, ← add_assoc]
     congr 1
     split
     · next h => subst h; rfl
     · simp
+
+/-- Entry s after a list of updates, each adding x to one entry. -/
+theorem set_foldl {α : Type} (place : α → ℕ) (lt : ∀ a, place a < 64) (x : α → F) (s : ℕ) (hs : s < 64) :
+    ∀ (l : List α) (out : Vector F 64),
+      (l.foldl (fun out a => out.set (place a) (out[place a]'(lt a) + x a) (lt a)) out)[s] =
+        out[s] + (l.map fun a => if place a = s then x a else 0).sum := set_foldl_of place lt x s hs
 
 variable [CharP F 2]
 
@@ -138,6 +144,61 @@ theorem rowBit_sum {n : ℕ} (row : List (Fin n)) (j : Fin n) :
   push_cast
   rw [two, zero_mul, zero_add]
   rcases Nat.mod_two_eq_zero_or_one (row.count j) with h | h <;> simp [h]
+
+/-- **The circuit's table from the rows is the circuit entry by entry.** -/
+theorem circuitTable_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ : Fin (S.m - 6) → F) (α β : F) :
+    entryOr 0 (circuitTable lagrange S z ρ α β) = lincheckCircuit lagrange S z ρ α β := by
+  funext s
+  by_cases hs : s < 2 ^ S.kLog
+  swap
+  · simp only [entryOr, lincheckCircuit, hs, ↓reduceDIte]
+  let j : Fin (2 ^ S.kLog) := ⟨s, hs⟩
+  let put := fun (x : F) (out : Vector F (2 ^ S.kLog)) (c : Fin (2 ^ S.kLog)) => out.set c.val (out[c.val] + x)
+  have putRow : ∀ (x : F) (row : List (Fin (2 ^ S.kLog))) (out : Vector F (2 ^ S.kLog)),
+      (row.foldl (put x) out)[s] = out[s] + x * if rowBit row j then 1 else 0 := fun x row out => by
+    rw [set_foldl_of (fun c : Fin (2 ^ S.kLog) => c.val) (fun c => c.isLt) (fun _ => x) s hs]
+    congr 1
+    rw [rowBit_sum]
+    induction row with
+    | nil => simp
+    | cons c row ih =>
+      rw [List.map_cons, List.sum_cons, ih, List.map_cons, List.sum_cons, mul_add]
+      congr 1
+      simp [j, Fin.ext_iff]
+  let e : Fin (2 ^ S.kLog) → F := fun i => lagrange z ⟨i.val % 64, Nat.mod_lt _ (by decide)⟩ * eqAt (S.inner ρ) (i.val / 64)
+  have steps : ∀ (l : List (Fin (2 ^ S.kLog))) (out : Vector F (2 ^ S.kLog)),
+      (l.foldl (fun out i => (S.rowsB i).foldl (put (e i)) ((S.rowsA i).foldl (put (e i * α)) out)) out)[s] =
+        out[s] + (l.map fun i => e i * ((if rowBit (S.rowsA i) j then (1 : F) else 0) * α +
+          if rowBit (S.rowsB i) j then 1 else 0)).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons i l ih =>
+      intro out
+      rw [List.foldl_cons, ih, putRow, putRow, List.map_cons, List.sum_cons]
+      ring
+  have unfolded : circuitTable lagrange S z ρ α β = [S.pin].foldl (put β) ((List.finRange (2 ^ S.kLog)).foldl
+      (fun out i => (S.rowsB i).foldl (put (e i)) ((S.rowsA i).foldl (put (e i * α)) out)) (Vector.replicate _ 0)) := by
+    simp only [circuitTable, Fin.foldl_eq_finRange_foldl, List.foldl_cons, List.foldl_nil, Vector.getElem_ofFn,
+      entryMod_eqTable, put, e]
+  have entry : entryOr 0 (circuitTable lagrange S z ρ α β) s = (circuitTable lagrange S z ρ α β)[s] := by
+    simp only [entryOr, hs, ↓reduceDIte]
+  rw [entry, unfolded, putRow, steps, Vector.getElem_replicate, zero_add, ← Fin.sum_univ_def]
+  refine Eq.trans ?_ (circuit_at lagrange S z ρ α β j).symm
+  congr 1
+  rw [rowBit_sum]
+  by_cases h : S.pin = j
+  · simp [h]
+  · simp [h, Ne.symm h]
+
+/-- **The lincheck phase on its tables' entries**: `lincheckCircuit` and `lincheckWitness`, folded. -/
+theorem lincheck_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
+    (c : LincheckCoins F S) : lincheck lagrange S z ev c =
+      let folded := fold 64 (S.kLog - 6) c.rounds (lincheckWitness S ev.ρ z)
+      let row := fun s : Fin 64 => folded s.val
+      (⟨dot row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩,
+        ⟨messages (S.kLog - 6) c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (lincheckWitness S ev.ρ z), row⟩) := by
+  simp only [lincheck, circuitTable_eq, witnessTable_fn, lincheckTables_eq]
 
 /-- **The folded row is the circuit's table folded** at the same coins: the sum over the dense matrices' entries. -/
 theorem foldedRow_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ : Fin (S.m - 6) → F) (α β : F)

@@ -336,6 +336,7 @@ def send (m d : Message) : Nat → Option Message
 def code (d : Fin 2) : Message := [d == 1]
 def digest (h : Challenge) := code ∘ affine h ∘ want
 
+set_option maxHeartbeats 650000 in
 def protocol (h : Challenge) :=
   ((hidden 1 (digest h) reveal).recurse verify).toOption.get (by rfl)
 

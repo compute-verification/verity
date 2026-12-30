@@ -1,12 +1,12 @@
-import Proofs.Constructions.FlockTyped.LoopLaw
+import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import constructions.FlockTyped.Masked
 
 /-! Behind the pads, at a field of characteristic 2: the updates are affine in the claim and the message, so the
-masked loop's claim, evaluated at the true pads, is the loop's claim on the messages in the clear, and so is the
-lincheck's check. -/
+claim a round leaves, evaluated at the true pads, is the round's on the messages in the clear, and so is the lincheck's
+check. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity Rounds Rounds.Execution
+open Verity
 
 variable {F : Type} [Field F] {k n : ℕ}
 
@@ -80,59 +80,5 @@ theorem masked_checkLincheck (lagrange : F → Fin 64 → F) (S : Constraints) (
       r.2.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2 := by
   refine ⟨eval_dot _ _ h, rfl, rfl, ?_⟩
   simp only [checkLincheck, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
-
-/-! ## The loops behind the pads -/
-
-variable [CharP F 2]
-
-/-- A number sent with its pad added, held at that pad, is the number at the true pads. -/
-theorem eval_held (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (i : Fin n) (m : F × F) :
-    ((held slot i (padded slot h i m)).1.eval h, (held slot i (padded slot h i m)).2.eval h) = m := by
-  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
-  simp only [held, padded, eval_received]
-  refine Prod.ext ?_ ?_ <;> linear_combination (h _) * two
-
-/-- **The masked lincheck's claim at the true pads** is the lincheck's claim on the numbers in the clear. -/
-theorem masked_rounds (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (m : Fin n → F × F) (r : Fin n → F)
-    (c : Affine F k) :
-    (claimAfter r c fun i => held slot i (padded slot h i (m i))).eval h = claimAfter r (c.eval h) m :=
-  eval_foldl h _ (fun c i => update c (m i) (r i)) (fun c i => by rw [eval_update, eval_held]) c
-
-/-- **The masked zerocheck's claim at the true pads** is the zerocheck's claim on the numbers in the clear. -/
-theorem masked_zerocheckRounds (x : Fin n → F) (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (m : Fin n → F × F)
-    (r : Fin n → F) (c : Affine F k) :
-    (zerocheckRounds x c (fun i => held slot i (padded slot h i (m i))) r).eval h =
-      zerocheckRounds x (c.eval h) m r :=
-  eval_foldl h _ (fun c i => zerocheckRound (x i) c (m i) (r i)) (fun c i => by rw [eval_zerocheckRound, eval_held]) c
-
-variable {I : Inputs} {p v : Party}
-
-/-- **The masked lincheck's graph, run honestly** on the tables c, z and the pads h, from a claim whose value at the
-pads is Σ c·z: the prover sends each round's message plus its pads, and the verifier's last claim, at the true pads,
-is the lincheck's claim Σ c'·z'. -/
-theorem maskedLincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p) (coin : Codec F) (width : ℕ)
-    (pair : Codec (F × F)) (request : Fin n → I p (((ℕ → F) × (ℕ → F)) × (Fin k → F))) (coins : Fin n → I v Message)
-    (slot : Fin n → Fin 2 → Fin k) (c z : ℕ → F) (h : Fin k → F) (r : Fin n → F) (a : Affine F k)
-    (x : Dataflow.Batch State n Empty → Option Message)
-    (long : ∀ e, (coin.encode e).length = width) (back : ∀ e, coin.decode (coin.encode e) = some e)
-    (pairBack : ∀ e, pair.decode (pair.encode e) = some e)
-    (drawn : ∀ k j, input k (coins j) = some (coin.encode (r j))) (start : x (.inl .question) = some [])
-    (held₀ : x (.inl .claim) = some ((Codec.affine coin width).encode a))
-    (value : a.eval h = sum (64 * 2 ^ n) fun i => c i * z i) :
-    let run := (((honest (loopReply (n := n) coin width pair fun i t rs =>
-        (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i)) ((c, z), h)).play p input
-      (maskedLincheckLoop coin width pair (Codec.affine coin width) request coins slot) x).run []).1
-    ∃ last : Affine F k, run (.inl .claim) = some ((Codec.affine coin width).encode last) ∧
-      last.eval h = (lincheckTables r c z).1.1 ∧
-      ∀ j, run (.inr (j, ())) = some (pair.encode (padded slot h j ((lincheckTables r c z).2.1 j))) := by
-  have run := loop_honest input hv coin width pair (Codec.affine coin width) request coins
-    (fun i t rs => (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i))
-    (fun i c m r => update c (held slot i m) r) ((c, z), h) r (fun j => padded slot h j (messages n r c z j)) a x
-    long back pairBack (Codec.affine_back coin width long back) drawn
-    (fun j => by simp only [lincheckReply, messages, replyRounds_before, Option.map_some]) start held₀
-  refine ⟨_, run.1, ?_, run.2⟩
-  refine (masked_rounds slot h _ r a).trans ?_
-  rw [value, rounds_claim]
-  simp only [lincheckTables, dot_eq]
 
 end Constructions.FlockTyped

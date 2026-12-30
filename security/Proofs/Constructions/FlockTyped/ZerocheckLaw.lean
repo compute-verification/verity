@@ -70,7 +70,9 @@ theorem zerocheck_step (n : ℕ) (x : Fin (n + 1) → F) (hx : x 0 ≠ 1) (r : F
 
 theorem zerocheck_moves :
     Moves (fun _ => halveLow) zerocheckMessageAt zerocheckRound (zerocheckClaim (F := F)) fun x => x ≠ 1 :=
-  fun n x hx e a b => zerocheck_step n x hx e a b
+  fun n x hx e a b => by
+    rw [zerocheckMessageAt, entryMod_eqTable]
+    exact zerocheck_step n x hx e a b
 
 /-- **The zerocheck's rounds**: on the honest messages, wherever no coordinate is 1, the claim Σ eq(x, j)·a(j)·b(j)
 ends at a·b, the tables folded at the coins. -/
@@ -102,7 +104,7 @@ theorem zerocheck_skip {n : ℕ} (weights : F → Fin 64 → F) (nodes : Fin 64 
       ∑ s, ∑ t, A s t * (weights y s * weights y t + if s = t then weights y s else 0) := by
     intro y
     simp only [mul_add, Finset.sum_add_distrib, mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  simp only [skipRound, rowDot_eq, zerocheckTables]
+  simp only [skipRound, rowDot_eq, zerocheckTables_eq]
   rw [hP z]
   simp only [hP, hC, hPC]
   have hv : (∑ i, vanishing i * ∑ s, ∑ t, A s t * (weights (nodes i) s * weights (nodes i) t +
@@ -185,6 +187,7 @@ theorem zerocheck_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) 
   intro out
   simp only [checkZerocheck, Product.Holds, out]
   rw [zerocheck_skip lagrange skip.nodes c.z _ _ facts _ c.ρ az bz cz holds]
+  rw [zerocheckTables_eq]
   exact zerocheck_rounds _ _ _ _ _ one
 
 end Constructions.FlockTyped

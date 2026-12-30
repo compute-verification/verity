@@ -114,7 +114,7 @@ theorem aborts_cannot_replace_replies :
     ¬ e.Faithful eval (hiddenCoin false) "P" "V" := by
   intro e faithful
   have eq := faithful maskedGuess (fixedInput false) (⟨0,by decide⟩,⟨0,by decide⟩)
-    (fun _ => some [false]) (by rfl)
+    (fun _ => some [false]) (by decide +kernel)
   have : (none : Option Bool) = some true := congrArg Security.Outcome.verdict eq
   contradiction
 
@@ -159,7 +159,7 @@ private def combined (report : Option Bool) : Except String (Rounds.Protocol (Ro
     let stages := Rounds.spotStages (Op := Rounds.Local Requests)
       (.issue "V" (some [true],1)) (.read₂ "P" (some ()) fun _ _ xs => some xs)
       (.issue "V" (some [false],1))
-    Verity.Dataflow.comp (.letOp (.action (n := 4) (.test "V" fun xs => xs == [[true],[true],[true],[false]])) Sum.inr (.ret Sum.inr)) stages.withInput
+    Verity.Dataflow.Program.comp (.letOp (.action (n := 4) (.test "V" fun xs => xs == [[true],[true],[true],[false]])) Sum.inr (.ret Sum.inr)) stages.withInput
   let memory : Rounds.Protocol (Rounds.Local Requests) (Fin 1) Unit :=
     .step (.atParty "A" (.ask report) (fun b _ => some [b])) #v[0] <|
     .step (.test "V" fun xs => xs == [[true]]) #v[1] (.ret fun _ => 2)
@@ -187,7 +187,7 @@ private def two : Program Op 3 :=
 /-- The two branches occupy different numbers of actual turns. Both can
     appear as checks in a period. No schedule is supplied by the caller. -/
 private def branchCheck : Rounds.Protocol (Rounds.Local Requests) (Fin 1) Unit :=
-  .cond (k := 1) 0 (.ret id)
+  .cond (K := Fin 1) 0 (.ret id)
     (.step (.test "A" fun _ => true) #v[] (.ret fun _ => 1))
     (.letOp (.action (n := 1) (.test "V" fun xs => xs == [[true]])) Sum.inr (.ret Sum.inr))
 
@@ -202,7 +202,7 @@ private def branchCheck : Rounds.Protocol (Rounds.Local Requests) (Fin 1) Unit :
 /-- One program, one constant operand used twice. The private selector
     chooses the operation. Neither instruction has the selector as a wire. -/
 def chooseOp : Program Op 2 :=
-  branch 0 (.step (.gate .mul) #v[1,1] (output 2 done))
+  .branch 0 (.step (.gate .mul) #v[1,1] (output 2 done))
             (.step (.gate .add) #v[1,1] (output 2 done))
 
 def given (b : Bool) : Fin 2 → Initial × Bool :=
@@ -231,7 +231,7 @@ theorem charge_control : (fun b => (operands b,b)) ⟶[∞,0] result :=
     varies with the input stream. The stream then determines the reply
     even though the final arithmetic operands alone do not. -/
 private def receiveOp : Program Op 1 :=
-  input .external (branch 1 (.step (.gate .mul) #v[0,0] (output 2 done))
+  input .external (.branch 1 (.step (.gate .mul) #v[0,0] (output 2 done))
                                  (.step (.gate .add) #v[0,0] (output 2 done)))
 
 theorem received (b : Bool) :

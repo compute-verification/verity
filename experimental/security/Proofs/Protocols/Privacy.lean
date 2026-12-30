@@ -71,7 +71,7 @@ variable {I : Inputs} {p v : Party} {n : Nat}
 theorem run_comp {X Y Z : Type} (a : Protocol (Local I) X Y)
     (b : Protocol (Local I) Y Z) (audit : Auditor) (f : Supply I) (s : State X) :
     run v (b.comp a) audit f s = run v b audit f (run v a audit f s) := by
-  simp only [run,interactFlow,Verity.Dataflow.foldActions_comp]
+  simp only [run,interactFlow,Verity.Dataflow.Program.foldActions_comp]
   rfl
 
 /-- The simulator must handle incomplete statements too. In particular

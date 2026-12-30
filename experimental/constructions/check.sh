@@ -21,11 +21,11 @@ fi
 for name in ${beside[@]+"${beside[@]}"}; do
   grep -qE "^(private )?(theorem|lemma) " "constructions/$name"/*.lean || { echo "$name: no theorem yet"; continue; }
   LEAN_PATH=.lake/build/lib/lean ./audit.sh "constructions.$name" \
-    $(ls "constructions/$name"/*.lean | sed 's|/|.|g; s|\.lean$||')
+    $(find "constructions/$name" -name '*.lean' | sort | sed 's|/|.|g; s|\.lean$||')
 done
 
 if [[ " $* " == *" ForcedReads "* && " $* " == *" PearlPlus "* ]]; then
-  lake build security.Proofs.Protocols.Transfer constructions.Spot.Instance
+  lake build constructions.examples.ReadAndMultiply constructions.examples.Recursion
   lake env lean -DwarningAsError=true constructions/examples/ReadAndMultiply.lean
   lake env lean -DwarningAsError=true constructions/examples/Recursion.lean
 fi
