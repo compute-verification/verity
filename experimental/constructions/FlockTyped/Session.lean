@@ -47,18 +47,31 @@ variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 �
 
 /-! ## One repetition, and the session -/
 
+/-- What a repetition's check computes at a cost, and how: the circuit's folded row, the ring switch's basis in some
+    form, and the sums the opening reads of the basis. -/
+structure CheckParts (E : Type) (S : Constraints) where
+  (fold : RowFold E S)
+  (form : BasisForm E S)
+  (sums : form.Basis → BasisSums E)
+
+/-- Each by its definition: `foldedRow`, and the basis as its table. -/
+abbrev plainParts (S : Constraints) : CheckParts E S :=
+  ⟨foldedRow lagrange S, basisTable packing S, fun basis => (⟨0, basis⟩ : Batched E E S).sums⟩
+
 def repetition [Inhabited Digest] (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) : Openings Digest × RepetitionResponse Digest E E S :=
   let ((b, _), zr, lr, sr) := honestFront lagrange skip pinned packing S w.table links c
   opening ω node leaf low saltBits packing.pack packing.bit S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
 /-- **Its check**, against the table's cap r: the front's, then the opening's on the batched claim it leaves. It returns
-    the equations, the product, and whether every length is the schedule's and every path verifies. -/
+    the equations, the product, and whether every length is the schedule's and every path verifies. `parts` says how the
+    costly parts are computed. -/
 def checkRepetition [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (r : List Digest) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) (o : Openings Digest) :
-    List (Equation A) × Product A × Bool :=
-  let (b, es, p) := front lagrange skip pinned packing S links m c
-  let (opens, paths) := checkOpening ω packing.pack low node leaf saltBits S r b m.opening c.opening o
+    (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) (o : Openings Digest)
+    (parts : CheckParts E S := plainParts lagrange packing S) : List (Equation A) × Product A × Bool :=
+  let (b, es, p) := checkFront lagrange skip pinned packing S links m.zerocheck m.lincheck m.ringSwitch c parts.fold parts.form
+  let (opens, paths) := checkOpeningOn ω packing.pack low node leaf saltBits S r b.total (parts.sums b.basis) m.opening
+    c.opening o
   (es ++ opens, p, paths)
 
 theorem checkRepetition_eq [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (r : List Digest)
@@ -82,11 +95,12 @@ def session [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (B
   ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩
 
 /-- Every equation of both repetitions, both products, and whether every path verifies. -/
-def equations [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse Digest E A S) (c : SessionCoins E S) :
-    List (Equation A) × List (Product A) × Bool :=
+def equations [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse Digest E A S) (c : SessionCoins E S)
+    (parts : CheckParts E S := plainParts lagrange packing S) : List (Equation A) × List (Product A) × Bool :=
   let links := fun i => (link S c.points i).lift
-  let (e₁, p₁, paths₁) := checkRep S m.root links m.first c.first m.openings.1
-  let (e₂, p₂, paths₂) := checkRep S m.root links m.second c.second m.openings.2
+  let check := fun r c o => checkRepetition lagrange skip pinned packing ω node leaf saltBits low S m.root links r c o parts
+  let (e₁, p₁, paths₁) := check m.first c.first m.openings.1
+  let (e₂, p₂, paths₂) := check m.second c.second m.openings.2
   (e₁ ++ e₂, [p₁, p₂], paths₁ && paths₂)
 local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
   (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)

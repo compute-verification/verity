@@ -27,13 +27,15 @@ def honestFront (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.leng
   ((b, ev.c), zr, lr, sr)
 
 /-- **The front's check** on the three responses at the link claims: the batched claim the opening takes; the equations,
-    the lincheck's and then one a claim in `gather`'s order; and the zerocheck's product. -/
+    the lincheck's and then one a claim in `gather`'s order; and the zerocheck's product. The folded circuit is `fold`'s
+    and the basis in the form `form`: a caller that has faster ways to both gives them here. -/
 def checkFront {A : Type} [Sent E A] (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (z : ZerocheckResponse A S) (l : LincheckResponse A S) (r : RingSwitchResponse E S) (c : RepetitionCoins E S) :
-    Batched E A S × List (Equation A) × Product A :=
+    (z : ZerocheckResponse A S) (l : LincheckResponse A S) (r : RingSwitchResponse E S) (c : RepetitionCoins E S)
+    (fold : RowFold E S := foldedRow lagrange S) (form : BasisForm E S := basisTable packing S) :
+    Batched E A S form.Basis × List (Equation A) × Product A :=
   let (ev, p) := checkZerocheck skip pinned S z c.zerocheck
-  let (ab, e₂) := checkLincheck lagrange S ev l c.lincheck
-  let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) r c.ringSwitch
+  let (ab, e₂) := checkLincheck lagrange S ev l c.lincheck fold
+  let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) r c.ringSwitch form
   (b, e₂ ++ e₃, p)
 
 /-- **The front** of a repetition: its front's check on its response. -/

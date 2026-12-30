@@ -1,8 +1,9 @@
+import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedTables
 import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 
 /-! **The checks from the tables are the checks**, where the folded row given is `foldedRow` and the packing's facts hold:
-the plain session's (`equationsTables_eq`) and the masked repetition's (`checkMaskedRepetitionTables_eq`). -/
+the plain session's (`equations_tables`) and the masked repetition's (`checkMaskedRepetition_tables`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
@@ -10,50 +11,52 @@ open Verity
 variable {F : Type} [Field F] [CharP F 2] [Extension F] {Digest : Type} [DecidableEq Digest]
   (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (packing : Packing F) (facts : PackingFacts packing)
   (ω : ℕ → F) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ)
+  (S : Constraints) (fold : RowFold F S) (is : fold = foldedRow lagrange S)
 
 include facts in
 omit [DecidableEq Digest] in
-/-- The sums the ring switch hands the opening are its batched basis's. -/
-theorem checkRingSwitchTables_sums {A : Type} [Sent F A] (S : Constraints) (cs : Fin S.claims → Claim F A S)
-    (m : RingSwitchResponse F S) (c : RingSwitchCoins F S) :
-    (checkRingSwitchTables packing S cs m c).2.1 = (checkRingSwitch packing S cs m c).1.sums :=
-  switchedBasis_eq packing facts S _ c _ _
+/-- The basis's sums are those of the front's basis. -/
+theorem checkFront_sums {A : Type} [Sent F A] (links : Fin (2 * S.regions.length) → Claim F A S)
+    (z : ZerocheckResponse A S) (l : LincheckResponse A S) (r : RingSwitchResponse F S) (c : RepetitionCoins F S) :
+    (checkFront lagrange skip pinned packing S links z l r c (foldedRow lagrange S) (basisSums packing S)).1.basis =
+      (checkFront lagrange skip pinned packing S links z l r c).1.sums :=
+  switchedBasis_eq packing facts S _ c.ringSwitch _ _
 
-include facts in
-theorem equationsTables_eq {A : Type} [Sent F A] (S : Constraints) (row : RowFold F S) (is : row = foldedRow lagrange S)
-    (m : SessionResponse Digest F A S) (c : SessionCoins F S) :
-    equationsTables lagrange skip pinned packing ω node leaf saltBits low S row m c =
-      equations lagrange skip pinned packing ω node leaf saltBits low S m c := by
+include facts is in
+theorem checkRepetition_tables {A : Type} [Sent F A] (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim F A S)
+    (m : RepetitionResponse Digest F A S) (c : RepetitionCoins F S) (o : Openings Digest) :
+    checkRepetition lagrange skip pinned packing ω node leaf saltBits low S cap links m c o (tableParts packing S fold) =
+      checkRepetition lagrange skip pinned packing ω node leaf saltBits low S cap links m c o := by
   subst is
-  have opening : ∀ cap (cs : Fin S.claims → Claim F A S) s k r l o,
-      checkOpeningOn ω packing.pack low node leaf saltBits S cap (checkRingSwitchTables packing S cs s k).1
-        (checkRingSwitchTables packing S cs s k).2.1 r l o =
-      checkOpening ω packing.pack low node leaf saltBits S cap (checkRingSwitch packing S cs s k).1 r l o :=
-    fun cap cs s k r l o => by rw [checkRingSwitchTables_sums packing facts S cs s k]; rfl
-  simp only [equationsTables, equations, checkRepetitionTables, checkRepetition, front, checkLincheckTables_eq, opening]
-  rfl
+  let f := front lagrange skip pinned packing S links m c
+  exact congrArg (fun sums =>
+    let v := checkOpeningOn ω packing.pack low node leaf saltBits S cap f.1.total sums m.opening c.opening o
+    (f.2.1 ++ v.1, f.2.2, v.2)) (checkFront_sums lagrange skip pinned packing facts S links m.zerocheck m.lincheck m.ringSwitch c)
+
+include facts is in
+theorem equations_tables {A : Type} [Sent F A] (m : SessionResponse Digest F A S) (c : SessionCoins F S) :
+    equations lagrange skip pinned packing ω node leaf saltBits low S m c (tableParts packing S fold) =
+      equations lagrange skip pinned packing ω node leaf saltBits low S m c := by
+  simp only [equations, checkRepetition_tables lagrange skip pinned packing facts ω node leaf saltBits low S fold is]
 
 variable [DecidableEq F]
 
-include facts in
-theorem checkMaskedRepetitionTables_eq [Inhabited Digest] (padding : F) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F)
-    (S : Constraints) (row : RowFold F S) (is : row = foldedRow lagrange S) (rep : ℕ) (cap : List Digest)
-    (links : Fin (2 * S.regions.length) → Claim F F S) (m : MaskedResponse Digest F S) (c : MaskedCoins F S)
-    (o : MaskedOpenings Digest F) :
-    checkMaskedRepetitionTables lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S row rep cap links m c o =
-      checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep cap links m c o := by
+include facts is in
+theorem checkMaskedRepetition_tables [Inhabited Digest] (padding : F) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F)
+    (rep : ℕ) (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim F F S) (m : MaskedResponse Digest F S)
+    (c : MaskedCoins F S) (o : MaskedOpenings Digest F) :
+    checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep cap links m c o
+        (tableParts packing S fold) laneClaimTables =
+      checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep cap links m c
+        o := by
   subst is
-  let front := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain
-  let tables := maskedFrontTables lagrange skip pinned packing S (foldedRow lagrange S) links m.covered m.inner.c c.plain
-  have sums : tables.1.2 = front.1.sums := checkRingSwitchTables_sums packing facts S _ _ _
-  have hidden : checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap
-      (laneClaimTables tables.1.1 (read m.covered).opening c.opening.opening) tables.1.2 (read m.covered).opening c.opening o.table =
-      checkHidden ω packing.pack low padding node leaf saltBits S rep cap front.1 (read m.covered).opening c.opening o.table := by
-    rw [laneClaimTables_eq, sums]; rfl
-  -- both checks end in the inner check on the front's rows and the hand-over's
-  let join := fun (h : List (Equation (Affine F (padCount S))) × List (Equation F) × Bool) =>
-    let inner := checkInner node leaf tauLeaf packing.bit point low m.pads (front.2.2 ++ h.1) m.inner c.inner o.inner
-    (front.2.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)
-  exact congrArg join hidden
+  let f := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain
+  let r := (read m.covered).opening
+  refine congrArg₂ (fun claim sums =>
+    let h := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap claim sums r c.opening o.table
+    let inner := checkInner node leaf tauLeaf packing.bit point low m.pads (f.2.2 ++ h.1) m.inner c.inner o.inner
+    (f.2.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)) (laneClaimTables_eq f.1.total r c.opening.opening) ?_
+  exact checkFront_sums lagrange skip pinned packing facts S (fun i => (links i).lift)
+    (read m.covered).zerocheck (read m.covered).lincheck (read m.covered).ringSwitch c.plain
 
 end Constructions.FlockTyped

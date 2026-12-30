@@ -7,6 +7,10 @@ it owes the inner argument holds at the closed pads. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
+/-- Claim k of the ring switch, past the two of the zerocheck and the lincheck: link claim k − 2. -/
+def linkClaim (S : Constraints) (i : Fin (2 * S.regions.length)) : Fin S.claims :=
+  ⟨i.val + 2, by have := i.isLt; unfold Constraints.claims; omega⟩
+
 section equations
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)

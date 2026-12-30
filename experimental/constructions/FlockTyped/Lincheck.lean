@@ -165,11 +165,17 @@ def lincheck (lagrange : E → Fin 64 → E) (S : Constraints) (z : Table S) (ev
   let (_, (rounds, row)) := lincheckTables c.rounds (entryOr 0 circuit) witness.fn
   (⟨dot row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, ⟨rounds, row⟩)
 
-/-- **The lincheck's check**: the claim the rounds and the row leave, and the one equation, the folded circuit's. -/
+/-- What `foldedRow` computes at given constraints: the circuit's 64 entries, from z, ρ, α, β and the rounds' coins. -/
+abbrev RowFold (E : Type) (S : Constraints) :=
+  E → (Fin (S.m - 6) → E) → E → E → (Fin (S.kLog - 6) → E) → Vector E 64
+
+/-- **The lincheck's check**: the claim the rounds and the row leave, and the one equation, the folded circuit's. The
+    folded circuit is `fold`'s, for a caller that computes `foldedRow` another way. -/
 def checkLincheck (lagrange : E → Fin 64 → E) {A : Type} [Sent E A] (S : Constraints) (ev : Evaluations E A S)
-    (m : LincheckResponse A S) (c : LincheckCoins E S) : Claim E A S × List (Equation A) :=
+    (m : LincheckResponse A S) (c : LincheckCoins E S) (fold : RowFold E S := foldedRow lagrange S) :
+    Claim E A S × List (Equation A) :=
   letI : Zero A := ⟨Sent.zero E⟩
-  let row := foldedRow lagrange S ev.z ev.ρ c.α c.β c.rounds
+  let row := fold ev.z ev.ρ c.α c.β c.rounds
   let equation := (dot m.row (row.toArray.getD · 0), claimAfter c.rounds (ev.a * c.α + ev.b + c.β) m.rounds)
   (⟨dot m.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, [equation])
 

@@ -3,7 +3,7 @@ import Proofs.Constructions.FlockTyped.SessionTablesLaw
 import Proofs.Constructions.FlockTyped.VerifyPlain
 
 /-! **The plain verifier to run** (`verifyTables`): `verify` with the typed check computed from tables
-(`equationsTables`), its folded row from the statement's slots (`statementFold`). It is the same function
+(`tableParts`), its folded row from the statement's slots (`statementFold`). It is the same function
 (`verifyTables_eq`), so what holds of `verify` holds of it. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -37,14 +37,14 @@ theorem statementFold_eq (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) :
 
 /-- `typedAccepts`, from the tables. -/
 def typedAcceptsTables (S : Constraints) (row : RowFold F128 S) (d : Decoded) : Bool :=
-  let r := equationsTables lagrange skip pinned packing omega hmNode hmLeaf 1536 low S row (sessionResponse S d.p₀ d.p₁)
-    (sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds)
+  let r := equations lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (sessionResponse S d.p₀ d.p₁)
+    (sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds) (tableParts packing S row)
   decide (Hold r.1 ∧ (∀ q ∈ r.2.1, q.Holds) ∧ r.2.2 = true)
 
 theorem typedAcceptsTables_eq (S : Constraints) (row : RowFold F128 S) (is : row = foldedRow lagrange S) (d : Decoded) :
     typedAcceptsTables S row d = typedAccepts S d := by
   unfold typedAcceptsTables typedAccepts
-  rw [equationsTables_eq lagrange skip pinned packing packing_facts omega hmNode hmLeaf 1536 low S row is]
+  rw [equations_tables lagrange skip pinned packing packing_facts omega hmNode hmLeaf 1536 low S row is]
 
 /-- `verifyReport`, from the tables. -/
 def verifyReportTables (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) : V Unit :=

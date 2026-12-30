@@ -90,8 +90,9 @@ structure Claim (S : Constraints) where (value : A) (skip : Fin 64 → E) (point
 /-- What zerocheck leaves: A·z and B·z are a and b at (z, ρ); z is c at (z, outer). -/
 structure Evaluations (S : Constraints) where (z : E) (ρ outer : Fin (S.m - 6) → E) (a b c : A)
 
-/-- What the ring switch leaves for the opening: Σ_y f(y)·basis(y) = total, f the packed table. -/
-structure Batched (S : Constraints) where (total : A) (basis : Vector E (2^(S.m - 7)))
+/-- What the ring switch leaves for the opening: Σ_y f(y)·basis(y) = total, f the packed table. The basis is a table, or
+    what a reader of it holds in its place. -/
+structure Batched (S : Constraints) (Basis : Type := Vector E (2^(S.m - 7))) where (total : A) (basis : Basis)
 
 /-- A sumcheck round's quadratic, at one and at infinity; its value at zero follows from the claim. -/
 abbrev Quadratic := A × A
