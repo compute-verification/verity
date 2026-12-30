@@ -1,4 +1,5 @@
 import constructions.FlockTyped.Session
+import constructions.FlockTyped.Soundness
 import constructions.FlockTyped.Masked
 import constructions.FlockTyped.OpeningProver
 import constructions.FlockTyped.Hidden
