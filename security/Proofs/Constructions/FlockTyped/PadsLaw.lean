@@ -50,19 +50,6 @@ theorem eval_read_cover (h : Fin (padCount S) → F) (m : MaskedMessages Digest 
   · funext x
     simp [eval_sum, Affine.clear]
 
-omit [CharP F 2] in
-/-- The reading leaves the ring switch's slices as they are. -/
-theorem read_ringSwitch (h : Fin (padCount S) → F) (m : MaskedMessages Digest F F S) :
-    (read (cover h m)).ringSwitch = m.ringSwitch := rfl
-
-omit [CharP F 2] in
-/-- The zerocheck's product, read: a and b received at their pads. -/
-theorem read_product (skip : SkipDomain F) (pinned : Fin 7 → F) (m : MaskedMessages Digest F F S)
-    (c : ZerocheckCoins F S) :
-    (checkZerocheck skip pinned S (read m).zerocheck c).2.a = Affine.received m.zerocheck.a (Slot.a : Slot S).index ∧
-      (checkZerocheck skip pinned S (read m).zerocheck c).2.b = Affine.received m.zerocheck.b (Slot.b : Slot S).index :=
-  ⟨rfl, rfl⟩
-
 /-- **The zerocheck's check on the read cover**, at the pads, is its check on the response in the clear. -/
 theorem read_checkZerocheck (skip : SkipDomain F) (pinned : Fin 7 → F) (h : Fin (padCount S) → F)
     (m : MaskedMessages Digest F F S) (c : ZerocheckCoins F S) :
