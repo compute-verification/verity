@@ -109,9 +109,15 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontZerocheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontLincheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
+import Proofs.Constructions.FlockTyped.StatementRows
+import Proofs.Constructions.FlockTyped.StatementLayout
+import Proofs.Constructions.FlockTyped.StatementLaw
+import Proofs.Constructions.FlockTyped.StatementMask
+import Proofs.Constructions.FlockTyped.Example.Run
 import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
+import Proofs.Constructions.FlockTyped.StatementCompleteness
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
@@ -229,8 +235,11 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 `Completeness.lean` and `MaskedCompleteness.lean`, how many uniform draws reject the honest session (`completeness`,
-`masked_completeness`); `CompletenessAt.lean`, both at the deployed field and m = 25 (`completeness_at`,
-`masked_completeness_at`), at most 2^-123 (`completeness_at_pow`, `masked_completeness_at_pow`).
+`masked_completeness`); `CompletenessAt.lean`, both at the deployed field (`completeness_at`,
+`masked_completeness_at`), at most 2^-122 (`completeness_at_pow`, `masked_completeness_at_pow`).
+`Statement*.lean`, the constraints of a circuit statement (`encode_correct`, `decode_correct`, `regions_whole`,
+`maskSlot_unread`), and completeness for it with no hypothesis but its size (`statement_complete`,
+`masked_statement_complete`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 `DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`);
 `DeployedMaskedOpening.lean`, both from the opening's two laws (`openingRun_of`, `openingRuns_of`).
