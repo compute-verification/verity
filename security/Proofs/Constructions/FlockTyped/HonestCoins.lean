@@ -233,16 +233,17 @@ end coins
 section complete
 variable {E : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat)
 
-theorem zeroCoins_fit (S : Constraints) : (zeroCoins (E := E) S).Fit := by
+theorem zeroOpeningCoins_fit (S : Constraints) : (zeroOpeningCoins (E := E) S.m).Fit S := by
   have R3 := levelsAt_ge S.m
   have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
     simp only [lanesAt, levelAt]; split <;> omega
-  have o : (zeroOpeningCoins (E := E) S.m).Fit S := by
-    refine fit_of_foldFits S _ (by simp [zeroOpeningCoins]) (by simp [zeroOpeningCoins]) (fun i h => ?_)
-      (by simp [zeroOpeningCoins, lanesLast]) (by simp [zeroOpeningCoins]) (by simp [zeroOpeningCoins])
-    simp only [zeroOpeningCoins, List.length_map, List.length_range] at h
-    simp [zeroOpeningCoins, FoldFits]
-  exact ⟨o, o⟩
+  refine fit_of_foldFits S _ (by simp [zeroOpeningCoins]) (by simp [zeroOpeningCoins]) (fun i h => ?_)
+    (by simp [zeroOpeningCoins, lanesLast]) (by simp [zeroOpeningCoins]) (by simp [zeroOpeningCoins])
+  simp only [zeroOpeningCoins, List.length_map, List.length_range] at h
+  simp [zeroOpeningCoins, FoldFits]
+
+theorem zeroCoins_fit (S : Constraints) : (zeroCoins (E := E) S).Fit :=
+  ⟨zeroOpeningCoins_fit S, zeroOpeningCoins_fit S⟩
 
 variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back

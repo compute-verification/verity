@@ -2,6 +2,7 @@ import Proofs.Constructions.FlockTyped.OpeningQueries
 import Proofs.Constructions.FlockTyped.OpeningRows
 import Proofs.Constructions.FlockTyped.Counts.Blocks
 import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
+import Proofs.Constructions.FlockTyped.OpeningLanesSum
 
 /-! The queries' count at a run of any prover (`queries_sound`, the skeleton's `Queries`): the coins split into level
 l's query block and the rest (`Splits`); at each choice of the rest, the claim, the weight and the words the event reads
@@ -26,11 +27,13 @@ abbrev alphaCount (S : Constraints) (l : ℕ) : ℕ := Nat.log2 ((levelOf S.m l)
 
 /-- A draw of the query block read as the level's query coins: the queries, the consistency coins, the batching coin. -/
 def toQueryCoins (Q K : ℕ) (r : Fin (Q + K + 1) → F) : QueryCoins F :=
-  ⟨List.ofFn fun i : Fin Q => r ⟨i.val, by omega⟩, List.ofFn fun j : Fin K => r ⟨Q + j.val, by omega⟩, r ⟨Q + K, by omega⟩⟩
+  ⟨List.ofFn fun i : Fin Q => r ⟨i.val, by omega⟩, List.ofFn fun j : Fin K => r ⟨Q + j.val, by omega⟩,
+    r ⟨Q + K, by omega⟩⟩
 
 /-- Repetition coins with level l's query coins replaced by q. -/
 def setQuery {S : Constraints} (l : ℕ) (rc : RepetitionCoins F S) (q : QueryCoins F) : RepetitionCoins F S :=
-  { rc with opening := { rc.opening with folds := rc.opening.folds.set l { foldCoinsAt rc.opening l with query := q } } }
+  { rc with opening :=
+    { rc.opening with folds := rc.opening.folds.set l { foldCoinsAt rc.opening l with query := q } } }
 
 omit [CharP F 2] [Extension F] in
 theorem foldCoinsAt_set {S : Constraints} (l : ℕ) (rc : RepetitionCoins F S) (q : QueryCoins F)
@@ -66,11 +69,9 @@ def QueriesEvent (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Di
         (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
         (m.rep w).opening (c.rep w).opening o (l + 1)
 
-/-- **QueryOrder**, a `Prop` still to be proved (the opening's order instances): at each choice p of the coins
-    besides level l's query block, every run reached with an accepted opening on the words' rows has the same claim
-    after level l's samples, weight before its lanes, level l's word and the next. Rests on the order law
-    (`part_of_coinsBefore`): the messages before the block and `before w l`, `before w (l + 1)` read only the coins
-    before it; and on `rows_words` at the levels below l. -/
+/-- **QueryOrder**, the opening's order instances, proved at any prover's run of the conversation (`query_order`): at
+    each choice p of the coins besides level l's query block, every run reached with an accepted opening on the words'
+    rows has the same claim after level l's samples, weight before its lanes, level l's word and the next. -/
 def QueryOrder (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Digest) S)
     (before : Fin 2 → ℕ → SessionCoins F S → Bf) (elements : List F) (l : ℕ) (w : Fin 2) (c₀ : SessionCoins F S)
     (w₀ : ℕ → List Word) (words : ℕ → Bf → ℕ → List Word) (p : RepetitionCoins F S) : Prop :=
@@ -95,47 +96,13 @@ def queriesBound (S : Constraints) (rad : ℕ → ℕ) (n L l : ℕ) : ℕ :=
       n ^ alphaCount S l + n ^ slotCount S l * (alphaCount S l * n ^ (alphaCount S l - 1))) * n +
     (1 + L) * n ^ (slotCount S l + alphaCount S l)
 
-omit [CharP F 2] [Extension F] in
-/-- **The near tables listed**: under `ListSize` at level l + 1, below the last, the tables near any word at level
-    l + 1 are, on the 2^(cols + 1) entries of level l's next table, among at most `L (l + 1)`. Checks on the
-    parameters: 22 ≤ m ≤ 35. -/
-theorem near_listed (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (rad L : ℕ → ℕ)
-    (size : ListSize packing ω S rad L) (l : ℕ) (hl : l < lastIndex S.m) (word : ℕ → List Word) :
-    ∃ Ls : List (ℕ → F), Ls.length ≤ L (l + 1) ∧ ∀ g, Near packing ω (levelOf S.m (l + 1)) (rad (l + 1)) word g →
-      ∃ g' ∈ Ls, ∀ i < 2 ^ ((levelOf S.m l).cols + 1), g i = g' i := by
-  classical
-  have hs := schedule_shape S.m h1 h2
-  have hR : lastIndex S.m = levelsAt S.m - 1 := by simp [lastIndex, schedule]
-  have hN : (levelOf S.m (l + 1)).cols + (levelOf S.m (l + 1)).lanes = (levelOf S.m l).cols + 1 := by
-    rw [show levelOf S.m (l + 1) = levelAt S.m (l + 1) from schedule_getD S.m (l + 1) (by omega),
-      show levelOf S.m l = levelAt S.m l from schedule_getD S.m l (by omega)]
-    simp only [levelAt, Nat.add_one_ne_zero, ↓reduceIte]
-    omega
-  have bound := size (l + 1) (by omega) word
-  rw [hN] at bound
-  by_contra none
-  push Not at none
-  have grow : ∀ n ≤ L (l + 1) + 1, ∃ gs : List (ℕ → F), gs.length = n ∧
-      gs.Pairwise (fun g g' => ∃ i < 2 ^ ((levelOf S.m l).cols + 1), g i ≠ g' i) ∧
-      ∀ g ∈ gs, Near packing ω (levelOf S.m (l + 1)) (rad (l + 1)) word g := by
-    intro n hn
-    induction n with
-    | zero => exact ⟨[], rfl, List.Pairwise.nil, by simp⟩
-    | succ n ih =>
-      obtain ⟨gs, hlen, hpw, hnear⟩ := ih (by omega)
-      obtain ⟨g, hg, hoff⟩ := none gs (by omega)
-      exact ⟨g :: gs, by simp [hlen], List.pairwise_cons.mpr ⟨hoff, hpw⟩,
-        fun g' hg' => (List.mem_cons.mp hg').elim (fun e => e ▸ hg) (hnear g')⟩
-  obtain ⟨gs, hlen, hpw, hnear⟩ := grow _ le_rfl
-  have := bound gs hpw hnear
-  omega
-
 /-- **The queries' count at a run of any prover.** Level l's query block of `elements`' draws beside the rest (`split`), the
     rest at most `outer l`; then at each level below the last the event `Queries` counts holds on at most
     |outer l|·`queriesBound` of the coins. Hypotheses by kind. No assumption on the prover. Checks on the parameters:
     22 ≤ m ≤ 35; `elements` without repeats, their low bits uniform below 2^d (`uniform`); the coins of the schedule's
     lengths (`fit`); `split`. `Prop`s still to be proved: the near tables of a word at each level at most L of it
-    (`size`, `ListSize`); `order`, the opening's order instances (`QueryOrder`). -/
+    (`size`, `ListSize`). Of the run: `order`, the opening's order instances (`QueryOrder`), which `query_order`
+    proves at any prover's run of the conversation (`queries_sound_conversation`). -/
 theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Digest) S)
     (before : Fin 2 → ℕ → SessionCoins F S → Bf) (rad : ℕ → ℕ) (coins : List (RepetitionCoins F S))
     (elements : List F) (nodup : elements.Nodup) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
@@ -145,17 +112,17 @@ theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest 
     (split : ∀ l < lastIndex S.m, Splits coins (outer l) (draws elements (slotCount S l + alphaCount S l + 1))
       fun p r => setQuery l p (toQueryCoins _ _ r))
     (L : ℕ → ℕ) (size : ListSize packing ω S rad L)
-    (order : ∀ l < lastIndex S.m, ∀ w c₀ w₀ words, ∀ p ∈ outer l,
+    (order : ∀ l < lastIndex S.m, ∀ w c₀, (w = 1 → c₀.first.opening.Fit S) → ∀ w₀ words, ∀ p ∈ outer l,
       QueryOrder lagrange skip pinned packing ω node leaf saltBits low S run before elements l w c₀ w₀ words p) :
     Queries lagrange skip pinned packing ω node leaf saltBits low S run before rad coins
       fun l => (outer l).length * queriesBound S rad elements.length (L (l + 1)) l := by
-  intro l hl w c₀ _ w₀ words
+  intro l hl w c₀ fit₀ w₀ words
   refine hits_splits coins (outer l) _ _ (split l hl) _ _ fun p hp => ?_
   let Q := slotCount S l
   let K := alphaCount S l
   have mem : ∀ r ∈ draws elements (Q + K + 1), setQuery l p (toQueryCoins Q K r) ∈ coins := fun r hr =>
     (split l hl).mem_iff.mpr (List.mem_map.mpr ⟨(p, r), by unfold Transfer.pairs; simpa [hp] using hr, rfl⟩)
-  obtain ⟨A, W, word, wordn, fixed⟩ := order l hl w c₀ w₀ words p hp
+  obtain ⟨A, W, word, wordn, fixed⟩ := order l hl w c₀ fit₀ w₀ words p hp
   have hlen : ∀ r ∈ draws elements (Q + K + 1), l < p.opening.folds.length := fun r hr => by
     have := (fit _ (mem r hr)).2.1
     simp only [setQuery, List.length_set] at this
@@ -182,7 +149,16 @@ theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest 
   rw [fA, fW, fword, fwordn] at honly
   rw [fW, fword] at hfold
   simp only [rep₁, fc₁] at hfold honly
-  obtain ⟨Ls, hLs, listed⟩ := near_listed packing ω S h1 h2 rad L size l hl wordn
+  have hN : (levelOf S.m (l + 1)).cols + (levelOf S.m (l + 1)).lanes = (levelOf S.m l).cols + 1 := by
+    have := schedule_shape S.m h1 h2
+    have hR : lastIndex S.m = levelsAt S.m - 1 := by simp [lastIndex, schedule]
+    rw [show levelOf S.m (l + 1) = levelAt S.m (l + 1) from schedule_getD S.m (l + 1) (by omega),
+      show levelOf S.m l = levelAt S.m l from schedule_getD S.m l (by omega)]
+    simp only [levelAt, Nat.add_one_ne_zero, ↓reduceIte]
+    omega
+  have bound := size (l + 1) (by omega) wordn
+  rw [hN] at bound
+  obtain ⟨Ls, hLs, -, listed⟩ := near_list packing ω (levelOf S.m (l + 1)) (rad (l + 1)) wordn (L (l + 1)) _ bound
   have main := queries_prefix packing ω low elements nodup S rad l word wordn W rounds samples A hsize hfold honly
     (L (l + 1)) Ls hLs (fun g hg => by rw [hsize]; exact listed g hg) (uniform l) K (slots_le S l)
   refine le_trans (hits.mono_mem _ fun r hr e => ?_) main
