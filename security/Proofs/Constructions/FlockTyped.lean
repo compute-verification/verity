@@ -3,6 +3,7 @@ import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.Counts.Draws
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
@@ -110,7 +111,7 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
 
 The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. Every phase reads folds as sums
 (`Algebra/Lists.lean`), the library's sums (`Algebra/Sums.lean`), the equality weights (`Algebra/EqualityWeights.lean`),
-the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`). `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
+the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`), and the counting core over rounds of coins (`Counts/Rounds.lean`, `rounds_sound`). `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
 `rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,

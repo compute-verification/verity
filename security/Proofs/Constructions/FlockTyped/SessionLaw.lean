@@ -35,7 +35,7 @@ theorem repetition_correct [DecidableEq Digest] : RepetitionCorrect lagrange ski
     pf.pack_bit s₃
   have hlift : (fun i => (link S points i).lift) = link S points := funext fun i => by
     simp only [Claim.lift, Sent.zero, zero_add]
-  simp only [r, chk, repetition, checkRepetition, Common.mapResponse, Prod.map_fst, Prod.map_snd, id, hlift]
+  simp only [r, chk, repetition, checkRepetition, front, Common.mapResponse, Prod.map_fst, Prod.map_snd, id, hlift]
   rw [z₁, l₁, s₁]
   refine ⟨fun e he => ?_, z₂, hO⟩
   rcases List.mem_append.mp he with he | he
