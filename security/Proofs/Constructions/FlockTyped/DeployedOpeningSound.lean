@@ -76,7 +76,7 @@ theorem opening_sound_deployed (σ : Strategy) (s : DecidedStatement D commit) (
 /-- **The deployed errors** at S: the link's, the front's and the opening's counts at the deployed draws. The front's
     count is not split by phase: it is all in `zerocheck`, with `lincheck` and `ringSwitch` zero. -/
 noncomputable def errors (S : Constraints) : Errors where
-  link := (24 + S.blocksLog) * coinList.length ^ (23 + S.blocksLog) * coinList.length ^ (24 + S.blocksLog)
+  link := ((24 + S.blocksLog) * coinList.length ^ (23 + S.blocksLog)) ^ 2
   zerocheck := frontBound S coinList.length * (openingProduct coinList S (zeroOpeningCoins S.m)).length
   lincheck := 0
   ringSwitch := 0
