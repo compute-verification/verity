@@ -5,7 +5,8 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 
 /-! Flock's and masked Flock's completeness at the deployed field F128 and m = 25: the honest session is rejected on at
 most 24 in 2^128 of the uniform draws (`completeness_at`), the honest masked session, or its stop, on at most
-28·2^128 + 2 in 2^256 (`masked_completeness_at`). -/
+28·2^128 + 2 in 2^256 (`masked_completeness_at`); both at most 2^-123 (`completeness_at_pow`,
+`masked_completeness_at_pow`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Verity Verity.Security
@@ -53,5 +54,27 @@ theorem masked_completeness_at (padding : F128) (tauLeaf : Word → List Bool �
     (by omega) (by omega) tapes long
   rw [m25, length_everyNumber] at h
   convert h using 2
+
+/-- **Flock at the deployed sizes, as a power of two**: 24/2^128 ≤ 2^-123 of the draws. -/
+theorem completeness_at_pow (correct : EncodeCorrect D eval commit constraints encode) (s : CircuitStatement D commit)
+    (m25 : (constraints s).m = 25) :
+    Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s
+      (uniformDraws everyNumber saltBits (constraints s)) ((uniformDraws everyNumber saltBits (constraints s)).length / 2 ^ 123) :=
+  fun x a rel => Nat.le_trans (completeness_at ω node leaf saltBits low D eval commit constraints encode correct s m25 x a rel)
+    (Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_right _ (show 24 ≤ 2 ^ 5 by norm_num)))
+      (by rw [show (2 : ℕ) ^ 128 = 2 ^ 5 * 2 ^ 123 by norm_num, Nat.mul_div_mul_left _ _ (by norm_num)]))
+
+/-- **Masked Flock at the deployed sizes, as a power of two**: (28·2^128 + 2)/2^256 ≤ 2^-123 of the draws. -/
+theorem masked_completeness_at_pow (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
+    (slot : CircuitStatement D commit → MaskSlot) (correct : EncodeCorrect D eval commit constraints encode)
+    (s : CircuitStatement D commit) (unread : (slot s).Unread (constraints s)) (m25 : (constraints s).m = 25)
+    (tapes : List (MaskedTape F128 (constraints s)))
+    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints s) ≤ t.salts.length) :
+    MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low s (maskedUniformDraws everyNumber tapes) ((maskedUniformDraws everyNumber tapes).length / 2 ^ 123) :=
+  fun x a rel => Nat.le_trans (masked_completeness_at ω node leaf saltBits low D eval commit constraints encode padding
+    tauLeaf point slot correct s unread m25 tapes long x a rel)
+    (Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_right _ (show 28 * 2 ^ 128 + 2 ≤ 2 ^ 133 by norm_num)))
+      (by rw [show (2 : ℕ) ^ 256 = 2 ^ 133 * 2 ^ 123 by norm_num, Nat.mul_div_mul_left _ _ (by norm_num)]))
 
 end Constructions.FlockTyped.Deployed
