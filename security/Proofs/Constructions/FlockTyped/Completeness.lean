@@ -206,12 +206,12 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] (lagrang
   {Digest : Type} [Inhabited Digest] [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ)
   {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
-  (commit : Commitment Blind width) (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
 
 include facts fixed pf in
 /-- **The reduction**: on well-formed draws, the honest session is rejected only where a drawn outer coordinate is 1. -/
-theorem completeness_of_drawn (correct : EncodeCorrect D eval commit constraints encode) (s : CircuitStatement D commit)
+theorem completeness_of_drawn (correct : EncodeCorrect D eval commit constraints encode) (s : DecidedStatement D commit)
     (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35)
     (draws : List (List Bool × SessionCoins F (constraints s))) (drawn : ∀ d ∈ draws, SessionDrawn saltBits _ d) :
     Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s draws
@@ -229,7 +229,7 @@ include facts fixed pf in
 /-- **Completeness**: over the uniform draws of a list `elements` of distinct numbers, the honest session is rejected on
     at most 2(m − 13)·N/|elements| of the N draws. -/
 theorem completeness (elements : List F) (nodup : elements.Nodup) (nonempty : elements ≠ [])
-    (correct : EncodeCorrect D eval commit constraints encode) (s : CircuitStatement D commit)
+    (correct : EncodeCorrect D eval commit constraints encode) (s : DecidedStatement D commit)
     (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35) :
     Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s
       (uniformDraws elements saltBits (constraints s))

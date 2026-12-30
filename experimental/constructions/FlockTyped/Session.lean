@@ -25,16 +25,21 @@ abbrev Opening := D.Trace × (Nat → Blind)
     trace's values at its port. -/
 def Relation (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) : Prop := s.Holds eval ⟨a.1, fun i => a.2 i⟩
 
+/-- Core's statement with a decision of which gates it claims, which the rows branch on. -/
+structure DecidedStatement {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) extends CircuitStatement D commit where
+  decides : DecidablePred inside
+
 -- What the verifier computes from the statement, the prover's table from an opening, and an opening from a table.
 -- In the constraints each port's leaf is computed from its wires and its blind, and pinned to the statement's
 -- commitment as a public region, so a satisfying table opens every commitment with no collision.
-variable (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (decode : (s : CircuitStatement D commit) → Table (constraints s) → Opening D (Blind := Blind))
+variable (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (decode : (s : DecidedStatement D commit) → Table (constraints s) → Opening D (Blind := Blind))
 
-def EncodeCorrect : Prop := ∀ s a, Relation D eval commit s a → Satisfies (constraints s) (encode s a)
+def EncodeCorrect : Prop := ∀ s a, Relation D eval commit s.toCircuitStatement a → Satisfies (constraints s) (encode s a)
 
-def DecodeCorrect : Prop := ∀ s z, Satisfies (constraints s) z → Relation D eval commit s (decode s z)
+def DecodeCorrect : Prop := ∀ s z, Satisfies (constraints s) z → Relation D eval commit s.toCircuitStatement (decode s z)
 
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
 
@@ -71,7 +76,7 @@ local notation "checkRep" => checkRepetition lagrange skip pinned packing ω nod
 
 /-- The table is sent as its cap; the openings of both repetitions come after every coin, each repetition's levels
     above level 0 salted from its own part of the tape. -/
-def session [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+def session [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) : SessionResponse Digest E E (constraints s) :=
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
   let (o₁, first) := rep (constraints s) (w.repetition saltBits 0) (link (constraints s) c.points) c.first
@@ -93,7 +98,7 @@ local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pin
 local notation "equationsOf" => equations lagrange skip pinned packing ω node leaf saltBits low
 
 /-- **Flock** accepts when every equation and every product holds and every path verifies. -/
-def flock [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) (m : SessionResponse Digest E E (constraints s))
+def flock [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) (m : SessionResponse Digest E E (constraints s))
     (c : SessionCoins E (constraints s)) : Bool :=
   let (es, ps, paths) := equationsOf (constraints s) m c
   paths && es.all (fun e => decide (e.1 = e.2)) && ps.all fun p => decide (p.claim = p.a * p.b)
@@ -103,9 +108,9 @@ def flock [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) (
 
 /-- **Completeness**: for an opening that satisfies the relation, Flock accepts the honest session on all but ε
     of the draws of the prover's tape and the coins. -/
-def Completeness [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] (s : CircuitStatement D commit) (draws : List (List Bool × SessionCoins E (constraints s)))
+def Completeness [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] (s : DecidedStatement D commit) (draws : List (List Bool × SessionCoins E (constraints s)))
     (ε : Nat) : Prop :=
-  Complete (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a (t : List Bool) => (a, t)) id
+  Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) (fun _ a (t : List Bool) => (a, t)) id
     (fun wt c _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
       (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints) s
       (sessionOf s wt.1 wt.2 c) c)
@@ -123,14 +128,14 @@ def Errors.bound (e : Errors) (L R K broken lost : Nat) : Nat :=
 /-- **Knowledge soundness** on the protocol `run`, the run of any prover against it on the verifier's coins:
     the draws on which it is accepted and the extractor finds no opening of the statement are within
     `Errors.bound`. -/
-def KnowledgeSoundness (s : CircuitStatement D commit) {Prover Transcript Seed : Type}
+def KnowledgeSoundness (s : DecidedStatement D commit) {Prover Transcript Seed : Type}
     (run : Prover → SessionCoins E (constraints s) → Transcript) (accepted : Transcript → Prop)
     (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s))) (seeds : List Seed)
     (efficient : (Unit → Seed → Extractor (SessionCoins E (constraints s)) Transcript (Opening D (Blind := Blind))) → Prop)
     (e : Errors) (broken lost : Prover → Nat) : Prop :=
   let draws := (Transfer.pairs (Transfer.pairs points (Transfer.pairs coins coins)) seeds).map
     fun ((p, r₁, r₂), k) => ((⟨p, r₁, r₂⟩ : SessionCoins E (constraints s)), k)
-  KnowledgeSound (Statement := Unit) (fun _ a => Relation D eval commit s a) id (fun P c _ => run P c)
+  KnowledgeSound (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) id (fun P c _ => run P c)
     (fun _ t => accepted t) efficient
     (fun P _ E => hits draws E ≤ e.bound points.length coins.length seeds.length (broken P) (lost P))
 
