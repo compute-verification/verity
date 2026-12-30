@@ -87,6 +87,7 @@ import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 import Proofs.Constructions.FlockTyped.ZkTable
 import Proofs.Constructions.FlockTyped.ZkSlicesAffine
+import Proofs.Constructions.FlockTyped.ZkLinkSlices
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
