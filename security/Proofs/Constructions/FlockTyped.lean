@@ -200,7 +200,7 @@ the typed rows accepts exactly where the typed one does (`triple_deployed`, `inn
 `lincheckSpan_run`, `lincheckSpan_runs`), and its ring switch span runs exactly where the
 link claims' equations hold (`switchSpan_run`, `switchSpan_runs`).
 `DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
-`hiddenOpenings`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`hiddenOpenings`), and the masked schedule's facts (`hiddenMatches_of`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 `Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean` and
 `VerifyCounts.lean`, the coins a run's frames ask for and the counts an accepted run's rounds have
 (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
@@ -221,9 +221,9 @@ session's (`masked_session_correct`) and where its prover answers (`masked_sessi
 `MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
 and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
 (`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, `MaskedVerifyConverse.lean` and
-`MaskedVerifyEqual.lean`, from the front and the opening the two masked verifiers accept the same bytes
-(`maskedVerifyBytes_iff`); `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
+`MaskedVerifyEqual.lean`, given the deployed masked front and opening (`MaskedPieces`, a hypothesis here and below), the
+two masked verifiers accept the same bytes (`maskedVerifyBytes_iff`); `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
 `MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
-`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding (`masked_complete_of_fitted_play`,
+`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis (`masked_complete_of_fitted_play`,
 `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 -/
