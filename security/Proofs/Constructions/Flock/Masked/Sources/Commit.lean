@@ -2,7 +2,6 @@ module
 
 public import Proofs.Constructions.Flock.Masked.Sources.Model
 public import Proofs.Flock.Claims.ZK.SimCommit
-import all Proofs.Flock.Claims.ZK.SimCommit
 
 /-!
 # The commitments from the source's leaves
