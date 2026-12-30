@@ -10,6 +10,9 @@ open Verity Rounds
 def Reads {B X : Type} (r : StateT (List B) Option X) (m : List B) (x : X) : Prop :=
   ∀ rest, r.run (m ++ rest) = some (x, rest)
 
+theorem prepend_succ {X : Type} {n : Nat} (v : Fin (n + 1) → X) : prepend (v 0) (fun i => v i.succ) = v :=
+  funext fun ⟨i, _⟩ => by cases i <;> rfl
+
 /-! ## The formats read back what they write -/
 
 section formats
@@ -35,8 +38,7 @@ theorem reads_next_vector {X : Type} (f : Format X) (each : ∀ x, Reads (Draws.
     simp only [Format.vector, Format.writeVector, Format.readVector, List.append_assoc, first, Option.bind_some]
     simp only [Format.vector] at tail
     rw [tail]
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v := funext fun i => by cases i using Fin.cases <;> rfl
-    simp [e]
+    simp [prepend_succ]
 
 omit long back in
 theorem reads_next_count {X : Type} (f : Format X) (each : ∀ x, Reads (Draws.next f) (f.write x) x) :

@@ -54,10 +54,8 @@ theorem reads_vectorM {r : StateT (List B) Option X} {w : X → List B} {ok : X 
   | n + 1, v, h => fun rest => by
     have tail := reads_vectorM each n (fun i => v i.succ) (fun i => h i.succ) rest
     have first := each (v 0) (h 0) ((List.ofFn fun i => w (v i.succ)).flatten ++ rest)
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v :=
-      funext fun i => by cases i using Fin.cases <;> rfl
     simp only [vectorM, StateT.run_bind, List.ofFn_succ, List.flatten_cons, List.append_assoc, first, tail,
-      StateT.run_pure, Option.bind_eq_bind, Option.bind_some, e]
+      StateT.run_pure, Option.bind_eq_bind, Option.bind_some, prepend_succ]
     rfl
 
 /-- A reader of the messages that reads x from the front of ms ++ rest and leaves rest. -/

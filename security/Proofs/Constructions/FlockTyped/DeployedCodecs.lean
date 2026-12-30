@@ -39,7 +39,9 @@ def numberCodec : Codec F128 := (Format.word.map packing.pack packing.bit).codec
 def digestCodec : Codec (ByteDigest 64) := (Format.bytes 64).codec
 
 /-- **The deployed codecs** write 128 and 512 bits and read back what they write; the laws that take `Codecs`
-(`run_law`, `honest_law`, `masked_run_law`) apply here. -/
+(`run_law`, `honest_law`, `masked_run_law`) apply here. The digest is `ByteDigest 64`, the byte strings of
+size 64, and not the deployed verifier's `ByteArray`, and `node` and `leaf` below are arbitrary functions into it:
+nothing here is stated of the deployed hash. -/
 theorem deployed_codecs : Codecs numberCodec 128 digestCodec 512 where
   long e := bits_length 128 (packing.bit e)
   back e := by

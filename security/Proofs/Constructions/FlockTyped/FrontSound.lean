@@ -598,7 +598,7 @@ theorem frontEvent_congr [DecidableEq Digest] (lagrange : E → Fin 64 → E) (s
   unfold FrontEvent
   rw [hz, hl, hr, cz, cl, cr]
 
-/-- **(a) FrontSound at any prover's run of the conversation.** Over the front's draws from `elements` paired with any
+/-- **FrontSound at any prover's run of the conversation.** Over the front's draws from `elements` paired with any
     opening coins, a run is reached with its front's checks holding and its claim out true of z on at most
     `frontBound` draws per opening coins. Hypotheses by kind. Of the parameters: `hm`, `none`, `indep`, `P` and `facts`,
     `front_count`'s. No assumption on the prover. -/

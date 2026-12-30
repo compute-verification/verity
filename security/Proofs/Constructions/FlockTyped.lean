@@ -121,6 +121,9 @@ import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
 import Proofs.Constructions.FlockTyped.DeployedInnerFrames
 import Proofs.Constructions.FlockTyped.TurnsLaw
+import Proofs.Constructions.FlockTyped.FormatLaw
+import Proofs.Constructions.FlockTyped.PhaseLaw
+import Proofs.Constructions.FlockTyped.FrontOrder
 import Proofs.Constructions.FlockTyped.DrawsBack
 import Proofs.Constructions.FlockTyped.ConversationLaw
 import Proofs.Constructions.FlockTyped.CausalTurns
@@ -162,6 +165,8 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
 import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.Counts.Blocks
+import Proofs.Constructions.FlockTyped.Counts.Fibers
+import Proofs.Constructions.FlockTyped.Counts.Strata
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
@@ -171,6 +176,10 @@ import Proofs.Constructions.FlockTyped.FrontSound
 import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
+import Proofs.Constructions.FlockTyped.OpeningLanesFold
+import Proofs.Constructions.FlockTyped.OpeningQueries
+import Proofs.Constructions.FlockTyped.OpeningOrder
+import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -218,6 +227,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 ## The conversation
 * `TurnsLaw`, `DrawsBack`, `ConversationLaw`: the run against any prover: accepted exactly where its response reads and
   `flock` accepts it (`run_law`), its messages in the order of the draws (`order_law`, `session_order`).
+* `FormatLaw`, `PhaseLaw`, `FrontOrder`: a phase's messages and draws read back by how the phase is made
+  (`Phase.InOrder`, `Phase.ReadsBack`), and the front's (`front_inOrder`, `front_readsBack`).
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`).
 * `MessagesBack`, `SessionBack`, `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session
@@ -267,10 +278,19 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   the coins before them (`front_sound`).
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
+* `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
+* `Counts/Strata`, `Counts/Fibers`, `OpeningQueries`: the queries' count at a level, at fixed coins before them
+  (`queries_block`, `hits_far`, `queries_prefix`, `hits_strata_miss`, `hits_fiber`).
+* `OpeningOrder`: the coins before a move of the opening fix any prover's message there, level l's word and the
+  weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`,
+  `weight_fixed`).
+* `OpeningFoldsMiss`: `FoldsMiss` at any prover's run, from the lane coins' count (`foldsMiss`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
-  (`response_rooted`, `conversation_knowledge_sound`).
+  (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
+  at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
+  its `size` is the list size on tables, not `ListSize` on level words).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement

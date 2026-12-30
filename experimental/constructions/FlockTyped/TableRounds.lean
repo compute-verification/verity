@@ -20,7 +20,7 @@ variable (message : (n : Nat) → (Fin n → X) → (Nat → E) → (Nat → E) 
 /-- The messages of n rounds at the coins r. -/
 def sentRounds : (n : Nat) → (Fin n → X) → (Fin n → E) → (Nat → E) → (Nat → E) → Fin n → E × E
   | 0, _, _, _, _ => Fin.elim0
-  | n + 1, x, r, a, b => Fin.cases (message n (fun i => x i.succ) a b)
+  | n + 1, x, r, a, b => prepend (message n (fun i => x i.succ) a b)
       (sentRounds n (fun i => x i.succ) (fun i => r i.succ) (half n (r 0) a) (half n (r 0) b))
 
 /-- **The rounds, run once** on tables a and b, the halves of a round with n left after it tabulated at their `size n`
@@ -46,8 +46,10 @@ theorem runRounds_eq (size : Nat → Nat) : ∀ (n : Nat) (x : Fin n → X) (r :
     rw [memo_fn, memo_fn] at sent
     refine ⟨funext fun i => ?_, left, right⟩
     refine Fin.cases ?_ (fun i => ?_) i
-    · simp [entry, runRounds, sentRounds]
-    · simpa [entry, runRounds, sentRounds, Vector.getElem_insertIdx] using congrFun sent i
+    · change _ = message n (fun i => x i.succ) a.fn b.fn
+      simp [entry, runRounds]
+    · change _ = sentRounds half message n _ _ _ _ i
+      simpa [entry, runRounds, Vector.getElem_insertIdx] using congrFun sent i
 
 /-- **The honest reply** of the round after the coins `rs`, with n rounds in all: the message on the tables halved at
 those coins. None once the rounds are over. -/

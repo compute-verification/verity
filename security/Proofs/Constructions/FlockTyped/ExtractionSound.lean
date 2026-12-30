@@ -2,7 +2,7 @@ import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.OpeningAsk
 
-/-! **(e) Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
+/-! **Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
 reruns opens, and every opened position is below 2^d₀, so `fresh_alone_any` bounds the lost draws by a share
 2^d₀/(e·reruns). -/
 set_option autoImplicit false
@@ -112,7 +112,7 @@ theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscr
   exact absurd (none e' (List.mem_flatMap.mpr ⟨t', ht', List.mem_filter.mpr ⟨he', by simp [l0', op']⟩⟩))
     (by simp [pos'])
 
-/-- **(e) Extraction**, for any prover, from m = 15 on and with at least one rerun. -/
+/-- **Extraction**, for any prover, from m = 15 on and with at least one rerun. -/
 theorem extraction [DecidableEq Digest] (S : Constraints) {Prover : Type}
     (run : Prover → Run (E := E) (Digest := Digest) S) (points : List (LinkPoints E S))
     (coins : List (RepetitionCoins E S)) (reruns : Nat) (some : 0 < reruns) (from15 : 15 ≤ S.m) :
