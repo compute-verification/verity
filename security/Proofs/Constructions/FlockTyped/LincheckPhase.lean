@@ -11,14 +11,12 @@ variable {F : Type} [Field F] [CharP F 2]
 
 /-! ## Sums and products over ranges -/
 
-omit [CharP F 2] in
-theorem foldl_mul_eq {α : Type} (g : α → F) : ∀ (l : List α) (acc : F),
+theorem foldl_mul_eq {R : Type} [CommRing R] {α : Type} (g : α → R) : ∀ (l : List α) (acc : R),
     l.foldl (fun acc j => acc * g j) acc = acc * (l.map g).prod
   | [], acc => by simp
   | j :: l, acc => by simp [foldl_mul_eq g l, mul_assoc]
 
-omit [CharP F 2] in
-theorem eqAt_prod {k : ℕ} (p : Fin k → F) (u : ℕ) :
+theorem eqAt_prod {R : Type} [CommRing R] {k : ℕ} (p : Fin k → R) (u : ℕ) :
     eqAt p u = ∏ j, (if u.testBit j.val then p j else 1 + p j) := by
   rw [eqAt, foldl_mul_eq, one_mul, Fin.prod_univ_def]
 
