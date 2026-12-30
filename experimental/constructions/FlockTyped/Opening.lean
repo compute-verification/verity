@@ -226,9 +226,15 @@ def level (l : Nat) (lv : Level) (f : Fold Digest A) (c : FoldCoins E) (o : Quer
     { s with claim := join s.claim ⟨y, Sent.zero E⟩ m β, samples := s.samples ++ [⟨z, β, some l⟩] }) s
   query pack low l lv c.rounds o c.query (some f.batch) s
 
+/-- **A fold sends its level's lane messages**: at level l of the schedule `sch`, its round messages number the level's
+    lanes, one for each lane coin. -/
+def Fold.Sends (sch : List Level) (f : Fold Digest A) (l : Nat) : Bool := f.rounds.length == (sch.getD l noLevel).lanes
+
 /-- **The opening's check from level 0's start**, at the schedule `sch`: the levels below the last, the last level's
-    messages and its word, the basis read by its sums. It gives the last equation; that the lists have the schedule's lengths; and each level with its cap
-    and its queries' positions, whose paths `opened` verifies. -/
+    messages and its word, the basis read by its sums. It gives the last equation; the shapes; and each level with its
+    cap and its queries' positions, whose paths `opened` verifies. The shapes test every list of the response whose
+    length a phase reads against the schedule: the folds, their samples and, from level 1 on, their round messages
+    (`Fold.Sends`), the last level's messages and the word; level 0's round messages are its caller's to test. -/
 def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
     (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) :
     List (Equation A) × Bool × List (Level × List Digest × List Nat) :=
@@ -244,18 +250,21 @@ def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : 
   let parts := residualParts ω n ext initial s.levels s.samples s.cons
   let weight := parts.at (basis parts.orig)
   let shapes := folds.length == R && c.folds.length == R && o.length == R + 1 && last.length == 4 &&
-    word.length == 2 ^ (ext + 1) && folds.all (·.samples.length == 2)
+    word.length == 2 ^ (ext + 1) && folds.all (·.samples.length == 2) &&
+    (folds.zipIdx.drop 1).all fun (f, l) => f.Sends sch l
   (lastEquation ext weight word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
 
 /-- **The opening's check** of a claim given by its total and its basis's sums: level 0's start, then `checkFrom` at the
-    schedule. Its equations are the last one's; its bit, that the lists have the schedule's lengths and every path
-    verifies, each row its level's lanes. -/
+    schedule. Its equations are the last one's; its bit, that every list of the response whose length a phase reads
+    has the schedule's length, level 0's round messages among them (`Fold.Sends`), and every path verifies, each row
+    its level's lanes. -/
 def checkOpeningOn [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
     (cap : List Digest) (total : A) (basis : BasisSums E) (r : OpeningResponse Digest A) (c : OpeningCoins E)
     (o : Openings Digest) : List (Equation A) × Bool :=
   let (eqs, shapes, levels) := checkFrom ω pack low (schedule S.m) S cap basis r.folds r.last r.word c o
     (begin total r.value r.first c.point c.batch)
-  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o)
+  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o &&
+    (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends (schedule S.m) l)
 
 /-- The opening's check of a batched claim. -/
 def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
