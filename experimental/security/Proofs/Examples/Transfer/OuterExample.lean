@@ -28,8 +28,8 @@ theorem hardness_at {ws : List (Draw t m n)} (u : Uniform ws)
   rw [← Nat.mul_assoc,← Nat.mul_assoc,Nat.mul_comm _ num]
   exact Nat.mul_le_mul_right _ tail
 
-/-- One proof for the actual function g. Both fixed and dynamic provers
-    supply the same joint size premise on each family of draws. -/
+/-- For any target function g, fixed and dynamic provers supply the same
+    joint size premise on each family of draws. -/
 theorem outer_transfer {ws : List (Draw t m n)} (u : Uniform ws)
     (tail : den * 15^(d+1) ≤ num * 16^(d+1))
     {G B : Nat} (room : G ≤ t*(m*m) - d*(m*m+2*m) + B)

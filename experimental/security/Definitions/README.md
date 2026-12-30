@@ -62,7 +62,7 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 ## Input complexity of a task
 
-For [properties and transfer theorems](../README.md#properties-and-transfer-theorems), import [`security.Definitions.Transfer`](Transfer.lean). It collects [task hardness and joint success](Task.lean), [static circuit budgets](Communication.lean) and properties of declared and actual functions. Use `Size` for circuit complexity and `Comm` for communication complexity. `DistributionalComm` allows an independent seed while preserving the task input and the joint distribution of draws. The [profile equivalence](../Proofs/Transfer/Profile.lean) specializes `Task.Hard` to the following fixed-program experiment.
+For [properties and transfer theorems](../README.md#properties-and-transfer-theorems), import [`security.Definitions.Transfer`](Transfer.lean). It collects [task hardness and joint success](Task.lean), [static circuit budgets](Communication.lean) and properties of the declared function $f$ and the target function $g$. Use `Size` for circuit complexity and `Comm` for communication complexity. `DistributionalComm` allows an independent seed while preserving the task input and the joint distribution of draws. The [profile equivalence](../Proofs/Transfer/Profile.lean) specializes `Task.Hard` to the following fixed-program experiment.
 
 Fix the following before sampling.
 
@@ -93,9 +93,15 @@ The [profile](InputComplexity.lean) contains a budget tuple if **one choice of a
 
 ## Recovery across a family of runs
 
-A draw $w$ specifies one run. The function `inputs` selects the bits available to the circuit on that run. The function $f$ specifies the required bits. For each draw in $E$, one fixed circuit must take $\mathrm{inputs}(w)$ to $f(w)$, possibly with extra bits as specified below. The enforced set $\mathcal E$ is a separate choice.
+A draw $w$ specifies one run. The function `inputs` selects the bits available to the circuit on that run. The declared function $f$ specifies the required bits. For each draw in $E$, one fixed circuit must take $\mathrm{inputs}(w)$ to $f(w)$, possibly with extra bits as specified below. The enforced set $\mathcal E$ is a separate choice.
 
-[Complexity](Complexity.lean) uses generic names `X` for the available inputs and `Y` for the target. Both are functions of the draw. In the [joint cost question](../README.md#functions-of-one-draw), the target is the pair $(f,g)$ of report and side output. When we supply the report to a second circuit, its inputs become $(\mathrm{inputs},f)$ and its target becomes $g$.
+In [Lean’s recovery notation](Complexity.lean), `X` and `Y` stand for the available bits and required bits respectively. Both are functions of the draw. Their roles depend on the [complexity question](../README.md#functions-of-one-draw).
+
+| Question | Available bits `X` | Required bits `Y` |
+|---|---|---|
+| Compute the declared function $f$ | `inputs` | `f` |
+| Compute $f$ and the target function $g$ jointly | `inputs` | `Complexity.joint f g` |
+| Compute $g$ given the values of $f$ | `Complexity.joint inputs f` | `g` |
 
 | Statement | Meaning |
 |---|---|

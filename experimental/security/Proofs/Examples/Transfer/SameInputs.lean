@@ -119,7 +119,7 @@ theorem private_hard {b : Cost} {h : Nat}
 
 variable {C : CircuitDescription BitOp}
 
-/-- Transfer to any actual function g computed alongside the checked XORs. -/
+/-- Transfer to any target function g computed alongside the checked XORs. -/
 theorem transfer {Y : Type} (pos : 0 < t) (u : Uniform xs)
     ⦃E : Data t → Prop⦄ ⦃g : Data t → Y → Bool⦄
     (run : Size id (Complexity.joint T g) (12*t+s) E)

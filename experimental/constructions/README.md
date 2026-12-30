@@ -94,17 +94,19 @@ does not locate its input on a prover's wires.
 ### Comparing circuit costs
 
 Use [the same functions of a draw](../security/README.md#functions-of-one-draw) for reads and products.
-The report $f$ lists the values whose computation the argument establishes.
-Choose the side function $g$ separately. For example, $g$ could select the ordinary product or a private result computed along the way.
+The **declared function** $f$ specifies the values the construction aims to force.
+The **target function** $g$ specifies what the developer wants to compute.
+For instance, $f$ can return masked products while $g$ returns the ordinary product.
+The verifier may receive only a digest of the masked products.
 
-| Example | Available inputs | Report $f$ |
+| Example | Available inputs | Declared function $f$ |
 |---|---|---|
 | [Masked read](ForcedReads/Frontier.lean) with no new deliveries | Retained bits, challenge bits and zero wires | One XOR of the addressed encoded bit and the fresh challenge bit per request |
 | [Two products](../security/Proofs/Examples/Transfer/TwoMul.lean) with a fixed weight | Two activation bits, three challenge bits and constants | Both masked products when we select both positions |
 
 For the read, let $z$ be the encoded word and $\sigma$ the challenge vector.
-For a fixed list of addresses $a$, the report is $f(z,\sigma)_i=z_{a_i}\oplus\sigma_i$.
-The circuit may receive only a summary of $z$. Writing $z$ as an argument of $f$ specifies the right answer without granting access to the whole word.
+For a fixed list of addresses $a$, the declared function satisfies $f(z,\sigma)_i=z_{a_i}\oplus\sigma_i$.
+The circuit may receive only a summary of $z$. Writing $z$ as an argument of $f$ specifies the right answer without granting access to the whole word. A possible target $g$ returns the parity of $z$.
 
 The read example bounds the cost of $f$ alone. A claim about $g$ must also account for work the two functions can share.
 

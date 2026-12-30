@@ -444,17 +444,19 @@ Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the prop
 
 #### Functions of one draw
 
-Fix the prover and the gate basis. For an ordinary circuit on a bit string $x$, ask how many gates it takes to produce the **report** $f(x)$ and the **side output** $g(x)$ together. Either answer can be a vector. The side output can include any selected wires of the prover, even its entire trace.
+A developer wants to compute a **target function** $g$. Verity requires the developer to compute a **declared function** $f$ as well. How much does it cost to compute both in one circuit, allowing arbitrary sharing?
 
-When the challenge matters, write $w=(x,\sigma)$ for one draw and $E$ for the draws on which we require agreement. Three functions of that same draw specify the comparison.
+The **declared circuit** $\hat C$ specifies $f$. The **actual circuit** $C$ may use a different algorithm. To apply a joint cost bound, we need evidence that $C$ computes $f$ on the same draws on which it computes $g$. The verifier may see only a digest or a sample of the declared values.
+
+Both functions take the same input $x$ and challenges $\sigma$. Write $w=(x,\sigma)$ for one draw and $E$ for the draws on which we require agreement. Fix the gate basis and which input bits the circuit receives. When these choices are clear, write simply $f$, $g$ and $\mathrm{Cost}(f,g)$.
 
 | Lean type | Value on draw $w$ |
 |---|---|
 | `inputs : W → I → Bool` | The bits available to the circuit, indexed by input wire |
-| `f : W → J → Bool` | The report required by the check |
-| `g : W → K → Bool` | The side output we want to account for |
+| `f : W → J → Bool` | The declared function’s output $f(w)$ |
+| `g : W → K → Bool` | The target function’s output $g(w)$ |
 
-For example, `f w` is the whole report and `f w j` is bit $j$. If $w$ is itself the vector of available bits, use `inputs = id`. Otherwise specify the available bits explicitly. In a [read](../constructions/README.md#comparing-circuit-costs), the draw can include the write key while the circuit sees only retained bits and a fresh challenge. If two draws in $E$ give the same input bits, one fixed circuit must give the same answers on both.
+For example, `f w` is the whole vector of declared values and `f w j` is bit $j$. If $w$ is itself the vector of available bits, use `inputs = id`. Otherwise specify the available bits explicitly. In a [read](../constructions/README.md#comparing-circuit-costs), the draw can include the write key while the circuit sees only retained bits and a fresh challenge. If two draws in $E$ give the same input bits, one fixed circuit must give the same answers on both.
 
 #### Three families of properties
 
@@ -480,11 +482,17 @@ Fix the input wires throughout. Write $\mathrm{Cost}_E(f)$ for the minimum gate 
 
 | Question | Lean statement for a budget of $c$ NANDs |
 |---|---|
-| Produce the report alone | `Size inputs f c E` |
-| Produce both answers in one circuit | `Size inputs (Complexity.joint f g) c E` |
-| Produce the side output with the report supplied for free | `Size (Complexity.joint inputs f) g c E` |
+| Compute $f$ alone | `Size inputs f c E` |
+| Compute $(f,g)$ jointly | `Size inputs (Complexity.joint f g) c E` |
+| Compute $g$ given the inputs and the values of $f$ | `Size (Complexity.joint inputs f) g c E` |
 
-The **marginal cost** is $\mathrm{Cost}_E(g\mid f)=\mathrm{Cost}_E(f,g)-\mathrm{Cost}_E(f)$ when both minima exist. It can be smaller than $\mathrm{Cost}_E(g\text{ given }f)$ because a joint circuit can reuse intermediate results. The [NAND chain](Proofs/Transfer/README.md#how-much-does-sharing-help-a-second-task) gives a strict example.
+How much does requiring $f$ increase the cost of computing $g$? For finite costs with $\mathrm{Cost}_E(g)>0$, the **cost multiplier** is
+
+$$
+\rho_E(f,g)=\frac{\mathrm{Cost}_E(f,g)}{\mathrm{Cost}_E(g)}.
+$$
+
+How much extra work does $g$ require alongside $f$? The **marginal cost** is $\mathrm{Cost}_E(g\mid f)=\mathrm{Cost}_E(f,g)-\mathrm{Cost}_E(f)$ when both minima exist. It can be smaller than $\mathrm{Cost}_E(g\text{ given }f)$ because a joint circuit can reuse intermediate results. The [NAND chain](Proofs/Transfer/README.md#how-much-does-sharing-help-a-second-task) gives a strict example.
 
 For the following argument the protocol must establish that **one circuit of at most $G$ gates supplies both $f$ and $g$ on $E$**. [`joint_size`](Proofs/Transfer/Splice.lean) derives this from agreement at fixed positions in the same circuit. Compute all sizes below from the available inputs on $E$.
 
@@ -504,7 +512,7 @@ Some proofs use the structure of a particular NAND circuit. [`Parents.Tests` and
 
 #### From the actual computation to security
 
-Let $Q(x,g(w))$ mean that the actual outputs solve a specified task. They can remain private. [`Task.Hard`](Definitions/Task.lean) assumes every circuit within the comparison budget solves it with probability at most $\delta$.
+A task may admit several correct answers. Let $Q(x,g(w))$ mean that the target function’s output solves the task on $x$. For an exact task, $Q$ requires equality with the prescribed answer. The output can remain private. [`Task.Hard`](Definitions/Task.lean) assumes every circuit within the comparison budget solves it with probability at most $\delta$.
 
 1. **Fixed circuit.** Hold any additional visible randomness fixed. Its law must be the same at every $w$. Let $E$ contain the draws on which the required agreement holds. If $\Pr[E]\le\alpha$, this already bounds joint success on $E$. Otherwise the transfer gives a strategy within budget agreeing with $g$ on $E$, so joint success there is at most $\delta$. Average over the visible randomness. If acceptance outside agreement has probability at most $\varepsilon$, [`Correspondence.by_size`](Proofs/Transfer/Joint.lean) gives
    $$\Pr[\langle P,V\rangle=1\land Q(x,g(w))]\le\varepsilon+\max(\alpha,\delta).$$
@@ -514,14 +522,14 @@ The [fixed](Proofs/Examples/Transfer/OuterExample.lean) and [dynamic](Proofs/Exa
 
 **Conditional task hardness.** [`Correspondence.conditional`](Proofs/Transfer/Bound.lean) can use a bound on task success for circuits given $(\mathrm{inputs},f)$ directly. [`DistributionalComm.conditional`](Proofs/Transfer/Bound.lean) derives it from a communication bound. When $f$ depends only on independent randomness, [`Size.standalone`](Proofs/Transfer/LimitedReuse.lean) can instead eliminate those extra inputs by choosing one draw and supplying its values as constants.
 
-**Sampling.** Suppose the prover fixes the report before inspection. It may make errors at different positions on different draws. If at least $\ell$ of $N$ reports are correct outside an accepted error of probability $\varepsilon$, and the transfer works for every fixed set of $k\le\ell$ positions, [double counting](Proofs/Transfer/Sampling.lean) gives
+**Sampling.** Suppose the prover fixes its claimed values before inspection. They may disagree with $f(w)$ at different positions on different draws. If at least $\ell$ of $N$ positions are correct outside an accepted error of probability $\varepsilon$, and the transfer works for every fixed set of $k\le\ell$ positions, [double counting](Proofs/Transfer/Sampling.lean) gives
 
 $$
 \Pr[\langle P,V\rangle=1 \land Q(x,g(w))] \le \varepsilon +
 \frac{\binom{N}{k}}{\binom{\ell}{k}}\max(\alpha,\delta).
 $$
 
-**Sampling with dynamic wiring.** If at most $2^d$ wirings occur per subset and inspection, multiply the second term by $2^d$. The same report must be fixed before inspection. The verifier error $\varepsilon$ still enters once. [The sampled XOR theorem](Proofs/Examples/Transfer/SampledXor.lean) uses [the same argument](Proofs/Transfer/Choices.lean) as the dynamic program above. A fixed circuit takes $d=0$. [Local tests](Proofs/Transfer/README.md#when-the-incorrect-positions-change) can avoid the multiplier by locating enough reliable wires in one fixed circuit.
+**Sampling with dynamic wiring.** If at most $2^d$ wirings occur per subset and inspection, multiply the second term by $2^d$. The prover must fix the same claimed values before inspection. The verifier error $\varepsilon$ still enters once. [The sampled XOR theorem](Proofs/Examples/Transfer/SampledXor.lean) uses [the same argument](Proofs/Transfer/Choices.lean) as the dynamic program above. A fixed circuit takes $d=0$. [Local tests](Proofs/Transfer/README.md#when-the-incorrect-positions-change) can avoid the multiplier by locating enough reliable wires in one fixed circuit.
 
 **Comparison with calibration.** [`hard_iff_profile`](Proofs/Transfer/Profile.lean) identifies the calibration bound with `Task.Hard` for a [fixed program](#from-forced-work-to-an-input-bound). To use the bound on arbitrary static circuits one must also justify their representation and cost in that evaluator. [`Task.of_comparison` and `Task.of_enforcement`](Proofs/Task.lean) can avoid reconstructing private outputs.
 
@@ -539,7 +547,7 @@ The examples use finite Boolean circuits. Applying them to a deployed constructi
 
 Forcing an expensive answer helps when that answer is **computationally expensive but informationally simple**. A price alone cannot distinguish a check that occupies a learner from one that gives it the weights it wanted.
 
-**A fixed receiver.** Use the [same report $f$ and side output $g$](#functions-of-one-draw). Allow $c$ one-bit gates and $k$ incoming bits. The sender can know the entire run. Suppose $s$ coordinates of $f$ are pairwise distinct as functions on $E$ and none equals an available input wire on $E$.
+**A fixed receiver.** Use the [same declared function $f$ and target function $g$](#functions-of-one-draw). Allow $c$ one-bit gates and $k$ incoming bits. The sender can know the entire run. Suppose $s$ coordinates of $f$ are pairwise distinct as functions on $E$ and none equals an available input wire on $E$.
 
 [Subtraction](Proofs/Complexity/Subtract.lean) then gives
 
@@ -550,7 +558,7 @@ $$
 u\le c,\quad b\le k,\quad u+b+s\le c+k.
 $$
 
-Each selected report bit occupies a different gate or incoming wire. Supply the report directly, redirect every use and keep the other results. This works even when the prover shares all intermediate work. If $(\mathrm{inputs},f)$ takes at most $M$ joint values, then $(f,g)$ takes at most $M\,2^{\min(k,c+k-s)}$ values. **The quantity $M$ matters.** A required bit can occupy a wire and still tell the receiver exactly what it wants to learn.
+Each selected bit of $f$ occupies a different gate or incoming wire. Supply the report directly, redirect every use and keep the other results. This works even when the prover shares all intermediate work. If $(\mathrm{inputs},f)$ takes at most $M$ joint values, then $(f,g)$ takes at most $M\,2^{\min(k,c+k-s)}$ values. **The quantity $M$ matters.** A required bit can occupy a wire and still tell the receiver exactly what it wants to learn.
 
 **An equal-cost comparison.** [Lean checks](Proofs/Examples/Forced.lean) a [prediction task](Proofs/Training/Prediction.lean) with two independent uniform $n$-bit label vectors $a,b$. The receiver starts with $a$ and the constants. Test the learned predictor on all binary queries $q$ against the parity of $(a\oplus b)\land q$. Error strictly below one quarter identifies $a\oplus b$. Allow arbitrary postprocessing of the receiver's results and $a$.
 

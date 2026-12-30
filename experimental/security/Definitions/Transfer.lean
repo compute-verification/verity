@@ -4,9 +4,8 @@ public import security.Definitions.Communication
 public import security.Definitions.Task
 public import security.Definitions.Correspondence
 
-/-! Work over functions of a draw w, typically (workload x, challenge r).
-    X w lists available input bits. The declared function f and any selected
-    actual outputs g can be computed jointly, with arbitrary sharing.
+/-! On a draw w = (input x, challenge σ), one circuit can share arbitrary work
+    between the declared function f and the target function g using the bits X w.
     Size and Comm state upper bounds so a nonexistent circuit never costs zero. -/
 
 @[expose] public section
@@ -113,7 +112,7 @@ end Parents
 
 /-- The advantage of computing f and g together over computing f first
     and then g given f is at most Δ gates. Use the same input domain
-    throughout. The actual function g may include f or even a full trace. -/
+    throughout. The target function g can return any selected wires, even the full trace. -/
 def LimitedReuse (X : W → I → Bool) (f : W → J → Bool) (Δ : Nat) : Prop :=
   ∀ ⦃K : Type⦄ ⦃g : W → K → Bool⦄ ⦃E : W → Prop⦄ ⦃c : Nat⦄,
     Size X (Complexity.joint f g) c E →

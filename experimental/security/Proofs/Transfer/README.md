@@ -2,11 +2,11 @@
 
 **What does checking a computation tell us about everything else the prover can do?**
 
-A **transfer theorem** uses properties of the declared function $f$ and evidence that the prover computed it to bound the cost of reproducing actual outputs $g$. A **security theorem** then bounds the chance of passing while solving a specified task $Q(x,g(w))$. Here $w$ includes the task input $x$ and any randomness that changes the work.
+A **transfer theorem** uses properties of the declared function $f$ and evidence that the prover computed it to bound the cost of computing the target function $g$ from specified inputs. A **security theorem** then bounds the chance of passing while solving a specified task $Q(x,g(w))$. Here $w$ includes the task input $x$ and any randomness that changes the work.
 
-[Notation for inputs, report and side output](../../README.md#functions-of-one-draw) · [Definitions](../../Definitions/Transfer.lean) · [Import the proofs](All.lean) · [Worked constructions](../Examples/Transfer/) · [Security goals](../../README.md#properties-and-transfer-theorems)
+[Notation for the declared and target functions](../../README.md#functions-of-one-draw) · [Definitions](../../Definitions/Transfer.lean) · [Import the proofs](All.lean) · [Worked constructions](../Examples/Transfer/) · [Security goals](../../README.md#properties-and-transfer-theorems)
 
-**Writing a transfer once.** For a proof that only uses a joint size bound, follow [`outer_transfer`](../Examples/Transfer/OuterExample.lean). For each sufficiently likely set $E$ of draws and **any** actual output function $g$, derive `DistributionalComm` for $g$ on $E$ from `Size inputs (Complexity.joint f g) G E` and properties of $f$. The hypothesis lets one circuit share arbitrary work between the answers.
+**Writing a transfer once.** For a proof that only uses a joint size bound, follow [`outer_transfer`](../Examples/Transfer/OuterExample.lean). For each sufficiently likely set $E$ of draws and **any** target function $g$, derive `DistributionalComm` for $g$ on $E$ from `Size inputs (Complexity.joint f g) G E` and properties of $f$. The actual circuit may share arbitrary work between the two functions.
 
 - [`Correspondence.by_size`](Joint.lean) supplies that hypothesis for a fixed circuit. [`Dataflow.by_unrolling`](Dataflow.lean) supplies it separately for each possible wiring of a [dynamic program](../Examples/Transfer/DynamicHash.lean). Each case uses the original draw distribution.
 - [`partial_transfer`](../Examples/Transfer/SampledXor.lean) applies the same argument to a restriction of $f$ when different positions can be correct on different draws.
@@ -16,13 +16,13 @@ A **transfer theorem** uses properties of the declared function $f$ and evidence
 
 1. **How much of the prover's work can we account for?** For the limited reuse argument, the answer is capped by the number of distinct new Boolean functions the check establishes. [The proof is tight](#how-much-does-sharing-help-a-second-task). A digest can stand for a much wider vector if the protocol establishes which actual wires supplied it.
 2. **Can a narrow check still force a lot of work?** Yes. [A one-bit answer can require a long chain](#can-final-answers-alone-force-nearly-all-the-work). Restricting which other inputs can reach the prover's outputs gives a different transfer. It can rule out a specified task even when the general argument gives almost nothing.
-3. **What happens for a useful calculation?** [Masked binary matrix products](#long-binary-matrix-products) give a finite example including the cost of obtaining the ordinary product. It relies on a very large report fixed before inspection. [The same inspection questions](#what-if-the-inspection-is-known-when-wiring-the-circuit) become cheap if the prover can choose wiring after seeing them.
+3. **What happens for a useful calculation?** [Masked binary matrix products](#long-binary-matrix-products) give a finite example including the cost of obtaining the ordinary product. It relies on a large table of claimed values fixed before inspection. [The same inspection questions](#what-if-the-inspection-is-known-when-wiring-the-circuit) become cheap if the prover can choose wiring after seeing them.
 
 [Property graph](#which-proofs-compose) · [Transfer bounds](#what-kind-of-transfer-is-available) · [What hashing buys](#what-does-hashing-every-value-buy) · [Sampling](#when-the-incorrect-positions-change) · [Design comparisons](#what-changes-joint-success)
 
 ## What limited reuse measures
 
-**The exact loss can be computed from the declared problem alone.** Assume a nonempty set of input wires and a report $f$ computable from them. Compare two minima over the full input domain.
+**The exact loss can be computed from the declared problem alone.** Assume a nonempty set of input wires and a declared function $f$ computable from them. Compare two minima over the full input domain.
 
 1. $\mathrm{Cost}(f)$ is the fewest NANDs needed to compute $f$ from the available inputs.
 2. $k$ is the fewest extra bits needed to supply $f$ from the available inputs using **zero gates**. The wiring is fixed. Each bit may be an arbitrary function of the draw. Thus $k$ counts distinct output functions absent from the input wires. Repetition costs nothing. A complement counts separately unless already available.
@@ -40,7 +40,7 @@ Take **any** actual circuit of $G$ gates supplying $f$ on a family $E$. We can c
 - **Lower bound.** Apply the split to an optimal $\mathrm{Cost}(f)$-gate circuit on the full domain. Its first part already needs $\mathrm{Cost}(f)$ gates. The second therefore recovers that circuit's trace in at most $\Delta$ gates given $f$. Supply $f$ using $k$ extra bits. [For a complete evaluated trace](../Complexity/Trace.lean), one extra bit can save at most one gate. Hence $\mathrm{Cost}(f)\le \Delta+k$.
 - **Upper bound.** In the same optimal circuit, at least $k$ distinct gates supply outputs. Remove them. Given $f$, the remaining $\mathrm{Cost}(f)-k$ gates suffice for this reference trace. Now take the arbitrary actual circuit on $E$ and let $j$ count its different computed gates supplying $f$. Provide their values as $j$ extra bits. The trace result again shows that $f$ can be computed in at most $j+\mathrm{Cost}(f)-k$ gates on $E$. Removing the $j$ gates from the actual circuit leaves at most $G-j$ for recovery. Add the two bounds.
 
-**Consequence.** If every circuit solving the declared problem on a sufficiently large family needs $L$ gates, at least $L-\Delta$ different computed gates must directly supply the answers there. [`LimitedReuse.sources`](Reuse.lean) proves this implication. Even the strongest full-domain lower bound $L=\mathrm{Cost}(f)$ gives credit for just $\mathrm{Cost}(f)-\Delta=k$ gates by this argument. If a billion-gate problem has a single new output bit, the bound credits **one gate**. This limitation applies to reproducing arbitrary private answers given $f$. [The report width bounds this credit](Reuse.lean) on every attainable agreement family above the probability threshold. The [masked product](#where-the-generic-bound-loses) shows how much a proof about a particular task can gain.
+**Consequence.** If every circuit solving the declared problem on a sufficiently large family needs $L$ gates, at least $L-\Delta$ different computed gates must directly supply the answers there. [`LimitedReuse.sources`](Reuse.lean) proves this implication. Even the strongest full-domain lower bound $L=\mathrm{Cost}(f)$ gives credit for just $\mathrm{Cost}(f)-\Delta=k$ gates by this argument. If a billion-gate problem has a single new output bit, the bound credits **one gate**. This limitation applies to reproducing arbitrary private answers given $f$. [The output width of $f$ bounds this credit](Reuse.lean) on every attainable agreement family above the probability threshold. The [masked product](#where-the-generic-bound-loses) shows how much a proof about a particular task can gain.
 
 ### How much does sharing help a second task?
 
@@ -59,7 +59,7 @@ The maximum is over computable finite output vectors on the full domain. The sam
 (reuse.residual hard run large room).standalone pos ports layout lit literal Q
 ```
 
-Here `pos` says the challenge set is nonempty. For each challenge, `ports` and `layout` specify how to obtain the original inputs from the task input, and `lit` and `literal` provide both Boolean constants. The theorem gives a circuit for the side task. Obtaining a solver that handles all matrix pairs from a guarantee about one pair would take a separate argument.
+Here `pos` says the challenge set is nonempty. For each challenge, `ports` and `layout` specify how to obtain the original inputs from the task input, and `lit` and `literal` provide both Boolean constants. The resulting circuit solves the task with at least the original joint success probability. Obtaining a solver that handles all matrix pairs from a guarantee about one pair would take a separate argument.
 
 With shared inputs, [`Choice.shared_answer`](../Examples/Transfer/Choice.lean) proves the obstruction. Let both answers be the negation of the same fair bit. One NAND supplies both, and $\Delta=0$. Given the first answer, the second costs zero gates. From the input alone, zero gates succeed at most half the time. This is why the general transfer accounts for the cost of reproducing the first answer.
 
@@ -143,7 +143,7 @@ This counts coordinates whose values are established, even if one message checks
 
 ### Which second answers fit?
 
-Fix a private answer $g$ consisting of finitely many bits. Require exact answers on the given domain. A **completion** adds coordinates $U$ so that checking $(f,U)$ gives zero loss.
+Fix a target function $g$ with finitely many output bits. Require exact answers on the given domain. A **completion** adds coordinates $U$ so that checking $(f,U)$ gives zero loss.
 
 [`joint_completion_iff`](Completion.lean) characterizes exactly when a circuit with at most $G$ gates can produce **both** $f$ and $g$.
 
@@ -177,7 +177,7 @@ The private tasks here are specified mathematical tests. The matrix example incl
 
 ## Which proofs compose?
 
-Fix the prover before drawing $w$, which contains the private task input $x$ and the challenges that change the work. Write $\mathrm{inputs}(w)$ for the available bits, $f(w)$ for the report and $g(w)$ for the $q$ selected side outputs. Let $G$ count the actual NANDs. Allow arbitrary sharing between the checked and private computations.
+Fix the prover before drawing $w$, which contains the private task input $x$ and the challenges that change the work. Write $\mathrm{inputs}(w)$ for the available bits, $f(w)$ for the declared values and $g(w)$ for the $q$ target bits. Let $G$ count the actual NANDs. The actual circuit may share work between $f$ and $g$.
 
 **Step 1. Establish agreement.** On a family $E$ of draws, the same actual wire must supply a given coordinate of $f$ throughout $E$. Different coordinates may use the same wire. Extra randomness visible to the prover must have the same distribution for each $w$ in [this formulation](../../Definitions/Transfer.lean). Fix it first and average afterward. [Dynamic programs](Dataflow.lean) can require a separate argument for each wiring.
 
@@ -263,7 +263,7 @@ Count additional gates beyond the specified starting values. Each additional gat
 - If $\Delta\le 10{,}000$, a circuit given $(\mathrm{inputs},f)$ can reproduce the actual trace on the agreement family with $B=G+\Delta-L\le 60{,}000$ gates. If $(\mathrm{inputs},f)$ can be reproduced using $c_0$ gates and $k_0$ incoming bits, [the comparison](LimitedReuse.lean) gets $c_0+60{,}000$ gates and $k_0+120{,}000$ incoming bits. The local limits must permit a NAND with two inputs. For a security result we still need a task bound **at those totals**.
 - If $f$ is just one new bit with exact gate cost $950{,}000$, the sharp loss is $949{,}999$. The same argument leaves $999{,}999$ gates for recovery. A useful bound here would need [another property](#can-final-answers-alone-force-nearly-all-the-work) of the function or the task.
 
-**Why groups work.** A NAND cannot be zero when any of its inputs is zero. If every pair of reported gates from different groups can be zero together, no gate can read directly from another group. Keep the $s$ gates outside the groups. Those gates and the $q$ private outputs can read from at most $2s+q$ groups, so keeping those groups too suffices on every input. The prover can still share arbitrary work through the $s$ gates.
+**Why groups work.** A NAND cannot be zero when any of its inputs is zero. If every pair of gates supplying declared values from different groups can be zero together, no gate can read directly from another group. Keep the $s$ gates outside the groups. Those gates and the $q$ private outputs can read from at most $2s+q$ groups, so keeping those groups too suffices on every input. The prover can still share arbitrary work through the $s$ gates.
 
 [`probed_groups`](ProbedGroups.lean) derives this structure even when errors move. A test can depend on a long history of coins. It suffices that changing $k$ specified coins can force it to hold starting from *any* history. [`LocalTest.frequent`](LocalTests.lean) makes these tests frequent together after discarding a few groups of coins. Each test can have its own witness.
 
@@ -287,16 +287,16 @@ Three choices have distinct effects.
 
 **Yes, for a computation that combines many distinct inputs.** A NAND circuit with $G$ gates and $p$ outputs can depend on at most $G+p$ input bits. [Count backwards from the outputs](Cone.lean). If $c$ gates are reachable, their $2c$ input slots and the $p$ output slots must name all $c$ gates at least once. At most $c+p$ slots remain for external inputs. This allows arbitrary sharing.
 
-**Transfer.** For one fixed prover, suppose that on successful draws at one task input $x$, distinguishing challenges that require incompatible replies takes at least $D$ challenge positions. Use $m$ fixed wires for the report and select any $q$ private wires. Then
+**Transfer.** For one fixed prover, suppose that on successful draws at one task input $x$, distinguishing challenges that require incompatible replies takes at least $D$ challenge positions. Fix $m$ wires that agree with $f$ on successful draws and select any $q$ wires for $g$. Then
 
 $$G\ge D-m,\qquad \text{task input bits needed by the private answer}\ \le G+m+q-D.$$
 
-Apply the count to the report alone, then to the report and private answer together. The second bound holds on **every** input for each fixed choice of private wires. [Fix a challenge and replace unused inputs by constants](LeafTests.lean) to obtain a comparison with one block, at most $G$ gates and that many incoming task bits.
+Apply the count first to the wires for $f$, then to the wires for $(f,g)$ together. The second bound holds on **every** input for each fixed choice of private wires. [Fix a challenge and replace unused inputs by constants](LeafTests.lean) to obtain a comparison with one block, at most $G$ gates and that many incoming task bits.
 
 **How to get $D$.** Repeat a Boolean function on $m$ disjoint groups of $d$ challenge bits. Each argument must affect the function on some pair of strings differing only there.
 
 1. For each group independently, choose one of the $d$ positions uniformly and one endpoint of its pair by a fair coin. Supply the resulting $d$ bits to the circuit.
-2. Independently inspect each final bit with probability $1/t$. A full report must exist on fixed wires. No computation inside a group is prescribed.
+2. Independently inspect each final bit with probability $1/t$. Fixed wires must supply all $m$ answers. No computation inside a group is prescribed.
 3. [If success exceeds $2^{-a}$](Sensitivity.lean), fewer than $2dta$ input positions can be missing. To see why, erase the endpoint choice whenever the chosen position is missing and inspection is active. On successful draws this is injective. Two draws that become equal agree on every input the circuit used, so their common answer must identify every erased endpoint. Each missing position eliminates one of $2dt$ symbols for its group. After $k$ omissions the surviving fraction is at most $(1-1/(2dt))^k$.
 
 Thus $D=md-2dta$ suffices. For $m$ read-once NAND trees the reference work is $m(d-1)$ gates. For a matrix multiplication the number of distinct inputs can be much smaller than the number of gates, so this argument alone says little.
@@ -315,6 +315,8 @@ In the first case, at most 524,416 task input bits can affect 128 private output
 **The input format matters as much as the distribution.** [Label each endpoint by its correct answer](../Examples/Transfer/PackedChain.lean). The expanded input distribution is unchanged, but a circuit given those labels can answer with zero gates. The transfer assumes access only to the expanded challenge bits, task data and literals. This is an example about combining inputs, with roughly one supplied bit per gate. It gives no evidence that a short seed, useful training work or a real commitment has this property.
 
 ## When the incorrect positions change
+
+In the sampling examples, the **report** is the prover’s table of claimed values. The prover fixes it before inspection. The verifier may check only a few entries against $f(w)$, so other entries can be wrong.
 
 A first approach is to [count subsets](Sampling.lean). If at least $\ell$ of $N$ values are correct, at least $\binom{\ell}{k}$ subsets of size $k$ are fully correct. Applying a bound per subset costs a factor $\binom{N}{k}/\binom{\ell}{k}$. This can overwhelm the bound when $k$ is close to $N$.
 
@@ -346,7 +348,7 @@ Here $\varepsilon$ bounds acceptance with fewer than $\ell$ correct positions. T
 | Upper bound on incoming bits to reproduce the private answer | 29,129,342,848 | 33,595,877,888 |
 | Positions sampled with replacement | 262,144 | 4,194,304 |
 
-The private task fits alone under the smaller cap. Each checked computation fits alone under its own cap. The cap covers producing the masked report. Recovering usable unmasked products, commitments and proof generation would need their own budget.
+The private task fits alone under the smaller cap. Each checked computation fits alone under its own cap. The cap covers the masked values specified by $f$. Recovering usable unmasked products, commitments and proof generation would need their own budget.
 
 **Security argument.** Set $\alpha=2^{-64}$. If the report is rarely within tolerance, [sampling at least $64N/(e+1)$ positions](../Protocols/Replacement.lean) bounds acceptance by $2^{-63}$. Otherwise the transfer applies to the private answer on *all* inputs. Even counting the 128 direct readout wires, the input budget falls below $65\cdot 2^{29}$. [At least 64 parities each have an unseen bit](../Examples/Transfer/Support.lean), so private success is at most $2^{-64}$. [Joint success](Sampling.lean) is therefore at most $2^{-63}$.
 
@@ -368,7 +370,7 @@ This saves random bits only. Storing the first table densely would take over 2 T
 
 ## Long binary matrix products
 
-Multiply $t$ pairs of binary matrices of shapes $m\times n$ and $n\times m$. Mask each operand bit independently with XOR. Start each cell with its own independent bias bit. For each term use one NAND for the negated product and four NANDs to XOR it into the accumulator. Report those five values for every term. A sample checks **one entire cell**, or $5n$ bits.
+Multiply $t$ pairs of binary matrices of shapes $m\times n$ and $n\times m$. Mask each operand bit independently with XOR. Start each cell with its own independent bias bit. For each term use one NAND for the negated product and four NANDs to XOR it into the accumulator. The declared function $f$ returns those five values for every term. A sample checks **one entire cell**, or $5n$ bits.
 
 [The reference circuit](../Examples/Transfer/LongCircuit.lean) uses at most $8tmn+5ntm^2$ NANDs. [Unmasking](../Examples/Transfer/LongCorrect.lean) recovers the intended product, but the correction contains cross products involving the masks. The cap here excludes that work.
 
@@ -388,7 +390,7 @@ Can the prover obtain the ordinary product within the very budget that excludes 
 
 1. **Why the transfer still applies.** [Each test](../Examples/Transfer/RowTests.lean) sees at most two rows and two columns. Two different labels differ on at least one bank. Vary that bank to steer the two operands independently. Use a row or column where the cells differ to set their starting bits independently. The other bank lets us test against a raw seed bit. Changing these bits can affect many other cells, which the test never reads.
 2. **Why recovery is cheap.** Write $A'=A+L$ and $B'=B+R$ over $\mathbb F_2$. Then $AB=A'B'+LB'+AR$. Each correction reuses two rectangular products of $b$ vectors with $m$ opposite operands. [The proof](../Examples/Transfer/RowCorrect.lean) handles the bias and all product negations, including for odd $n$.
-3. **What is counted.** The [joint circuit](../Examples/Transfer/RowCost.lean) uses at most $t(16mn+8m+4m^2+5nm^2+20bmn+20m^2)$ NANDs for masking the operands, forming the extra bits, initializing cells, producing the checked values, computing four rectangular products and removing the masks respectively. The verifier supplies $4tb(n+1)$ random input bits. Report pins are fixed before sampling. There is no cost here for a commitment, transmission or the verifier's work.
+3. **What is counted.** The [joint circuit](../Examples/Transfer/RowCost.lean) uses at most $t(16mn+8m+4m^2+5nm^2+20bmn+20m^2)$ NANDs for masking the operands, forming the extra bits, initializing cells, producing the checked values, computing four rectangular products and removing the masks respectively. The verifier supplies $4tb(n+1)$ random input bits. The prover fixes the output wires before sampling. There is no cost here for a commitment, transmission or the verifier's work.
 
 **How many matrices are needed?** [Each cell reads four vectors](../Examples/Transfer/RowLocality.lean). Each vector affects at most $bm$ cells, since the other label distinguishes rows sharing that vector. Thus the loss is $8dbm$ cells. At $m=2^{18}, b=512$ this reduces the sufficient batch size by a factor of 128 at the same fractional loss.
 
@@ -401,7 +403,7 @@ For $t=2^{13}, m=2^{18}, b=512, n=256$, the verifier uses fewer than one mask bi
 | 262,144 | 100% of the reference cost |
 | 2,097,152 | 105% of the reference cost |
 
-The earlier proof counted inputs to every gate and used 2,097,152 checks at 100%. At [the new gate limit](../Examples/Transfer/RowExample.lean) for that sample count (about 105.49%), the comparison needs at most 62% of the incoming bits in the generic $k_0+2B$ estimate, even setting $k_0=0$ and crediting every reported bit. The comparison uses one block for the entire circuit. It says nothing about communication between smaller blocks.
+The earlier proof counted inputs to every gate and used 2,097,152 checks at 100%. At [the new gate limit](../Examples/Transfer/RowExample.lean) for that sample count (about 105.49%), the comparison needs at most 62% of the incoming bits in the generic $k_0+2B$ estimate, even setting $k_0=0$ and crediting every output bit of $f$. The comparison uses one block for the entire circuit. It says nothing about communication between smaller blocks.
 
 ### Which cost should we try to reduce?
 
@@ -475,31 +477,31 @@ For independent draws this gives $\max(\alpha,\delta)$. Each source counts once,
 
 | Gates relative to the reference budget | What Lean proves |
 | ---: | --- |
-| 100% | The checked report and ordinary matrix product fit. All unmasked scalar NANDs also fit alone. |
+| 100% | The declared values and ordinary matrix product fit. All unmasked scalar NANDs also fit alone. |
 | 115% | Passing the sample and obtaining all unmasked scalar NANDs has probability at most $2^{-63}$. |
-| 120% | A circuit produces the correct report, product and every unmasked scalar NAND on every draw. |
+| 120% | A circuit produces the declared values, the product and every unmasked scalar NAND on every draw. |
 
 Sampling adds $2^{-64}$ for excess errors. The private output wires may depend on the sample. The lower bound for joint success above $2^{-63}$ is within 4% of the constructed joint circuit's budget. This example distinguishes two ways of obtaining the **same product**. Its conclusion concerns the specified intermediates. It cannot rule out computing the product by another procedure.
 
 ### Where the generic bound loses
 
-For the **same operands and unmasked scalar products**, [Lean proves a separation](../Examples/Transfer/RowJoint.lean) at two incoming bits per block. Once the gate budget reaches **104.2%**, every comparison budget supplied by the generic $\Delta$ argument for the full report already admits a perfect solver of the private task. The direct proof above still excludes joint success above $2^{-63}$ at **115%**.
+For the **same operands and unmasked scalar products**, [Lean proves a separation](../Examples/Transfer/RowJoint.lean) at two incoming bits per block. Once the gate budget reaches **104.2%**, every comparison budget supplied by the generic $\Delta$ argument for the full declared function already admits a perfect solver of the private task. The direct proof above still excludes joint success above $2^{-63}$ at **115%**.
 
 Write $N=tm^2$, $R=4tb(n+1)$ for the number of mask bits, and $D=4(11(R+1)-1)m$.
 
-1. **Reproducing the report already costs something.** With the all-zero mask, the first slot of every term is its unmasked scalar NAND. [Any exact reproduction](Bound.lean) therefore solves the private task with probability at least $2^{-R}$ by selecting those slots. This holds even when the sampler chooses masks as a function of the operands. Apply the [task bound](../Examples/Transfer/RawProducts.lean) at error $2^{-(R+1)}$. Reproduction needs $k_0\ge 2(nN-D)$ incoming bits. It also needs $c_0\ge nN-D$ gates, since one block per NAND would use at most $2c_0$ bits.
-2. **Recovering the rest adds enough for a perfect solver.** The [generic transfer](LimitedReuse.lean) budgets $c_0+B$ gates and $k_0+2B$ bits. On any sufficiently likely agreement family the report width implies $L-\Delta\le 5nN$, so $B\ge G-5nN$. At 104.2%, $B\ge D$. The budget now covers $nN$ gates and $2nN$ bits. One NAND per unmasked scalar product suffices.
+1. **Reproducing the values of $f$ already costs something.** With the all-zero mask, the first slot of every term is its unmasked scalar NAND. [Any exact reproduction](Bound.lean) therefore solves the private task with probability at least $2^{-R}$ by selecting those slots. This holds even when the sampler chooses masks as a function of the operands. Apply the [task bound](../Examples/Transfer/RawProducts.lean) at error $2^{-(R+1)}$. Reproduction needs $k_0\ge 2(nN-D)$ incoming bits. It also needs $c_0\ge nN-D$ gates, since one block per NAND would use at most $2c_0$ bits.
+2. **Recovering the rest adds enough for a perfect solver.** The [generic transfer](LimitedReuse.lean) budgets $c_0+B$ gates and $k_0+2B$ bits. On any sufficiently likely agreement family the output width of $f$ implies $L-\Delta\le 5nN$, so $B\ge G-5nN$. At 104.2%, $B\ge D$. The budget now covers $nN$ gates and $2nN$ bits. One NAND per unmasked scalar product suffices.
 3. **The direct proof skips reproduction.** Hold the operands constant. The private answer must stay constant on joint successes while the checked work needs many gates that vary with the masks. Hold the masks constant to count the distinct gates required by the private answer. Both counts refer to the same wiring.
 
 This limits one proof strategy. It gives no attack at 104.2%. The reproduction argument depends on exact preservation of a very rare event and on the two-bit block limit. The direct joint bound needs neither.
 
 ### What if the private task can also make mistakes?
 
-Let $N=tm^2n$ be the number of unmasked scalar products. Allow $f$ wrong answer bits and $e$ erroneous cells in the masked report. The two sets of errors can move together arbitrarily.
+Let $N=tm^2n$ be the number of unmasked scalar products. Allow up to $h$ wrong target bits and $e$ erroneous cells in the claimed masked product. The two sets of errors can move together arbitrarily.
 
-1. **Hold the masks constant.** [Two distinct scalar NANDs](../Examples/Transfer/ApproximatePairs.lean) can disagree in either direction by specifying at most three input bits per direction. On a suitable family of inputs each direction occurs more than $1/9$ of the time, apart from products involving a few restricted inputs. Two bits that are each wrong at most $1/9$ of the time cannot share a wire. This gives at least $N-3dm-9f$ computed sources, where $d=45\cdot64-1$.
+1. **Hold the masks constant.** [Two distinct scalar NANDs](../Examples/Transfer/ApproximatePairs.lean) can disagree in either direction by specifying at most three input bits per direction. On a suitable family of inputs each direction occurs more than $1/9$ of the time, apart from products involving a few restricted inputs. Two bits that are each wrong at most $1/9$ of the time cannot share a wire. This gives at least $N-3dm-9h$ computed sources, where $d=45\cdot64-1$.
 2. **Hold the operands constant.** The private answer is now prescribed. [A shared wire](Overlap.lean) would have to follow the masked value as it changes and stay near a constant. On a suitable family either value of the masked bit occurs more than $1/9$ of the time. Exclude report cells wrong more than $1/90$ of the time and private bits wrong more than $1/10$ of the time. The two remaining sets cannot share a wire.
-3. **Count the same private output wires in both arguments.** [The additional losses](../Examples/Transfer/LongErrors.lean) in step 2 are at most $(4dbm+90e)5n+10f$ gates. The two families used for counting can be disjoint. Their wiring must be the same.
+3. **Count the same private output wires in both arguments.** [The additional losses](../Examples/Transfer/LongErrors.lean) in step 2 are at most $(4dbm+90e)5n+10h$ gates. The two families used for counting can be disjoint. Their wiring must be the same.
 
 [Lower bounds](../Examples/Transfer/RowErrors.lean) and [explicit circuits](../Examples/Transfer/SkipProducts.lean) bracket the cost of doing both tasks. Each entry is the gate budget as a percentage of the reference computation. The gap between the columns remains open.
 
@@ -512,7 +514,7 @@ Let $N=tm^2n$ be the number of unmasked scalar products. Allow $f$ wrong answer 
 | 1/26 | 100% | 117% |
 | 1/4 | — | 100% |
 
-For the right column, compute the honest report and matrix product. Omit $4f$ private NANDs and guess 1 on those positions. Consider flipping every left operand, every right operand, both or neither. Each omitted position is wrong on exactly one of these four inputs. At least one input has at most $f$ errors. Since each flip preserves the uniform input distribution, the success probability is at least $1/4$, even when many products share operands. At tolerance $N/4$ the private answer can be entirely constant.
+For the right column, compute $f$ and the ordinary matrix product exactly. Omit $4h$ private NANDs and guess 1 on those positions. Consider flipping every left operand, every right operand, both or neither. Each omitted position is wrong on exactly one of these four inputs. At least one input has at most $h$ errors. Since each flip preserves the uniform input distribution, the success probability is at least $1/4$, even when many products share operands. At tolerance $N/4$ the private answer can be entirely constant.
 
 ### How few cells can an audit read?
 
@@ -570,7 +572,7 @@ The joint probability is at most $m_R\varepsilon+m_C\delta$. Both bounds use the
 
 ### When external inputs suffice
 
-Fix one task input $x$ and vary only the challenges. Suppose $L$ report wires compute distinct functions even up to negation, and none is a function of a single primary input. For each function, find the first gate that supplies it in either polarity. Both its parents must vary. Otherwise it would be a constant or a negation of an earlier wire.
+Fix one task input $x$ and vary only the challenges. Suppose $L$ wires supplying declared values compute distinct functions even up to negation, and none is a function of a single primary input. For each function, find the first gate that supplies it in either polarity. Both its parents must vary. Otherwise it would be a constant or a negation of an earlier wire.
 
 **Transfer.** [Those $L$ gates cannot read task bits directly](Varying.lean). In a circuit of $G=L+s$ gates, all direct uses of task bits by gates therefore fit into $2s$ input positions. This constrains the same wiring on every input. With the challenge held fixed instead, [one block containing the entire circuit](../Examples/Transfer/VaryingInputs.lean) reproduces its full trace for $G$ gates and at most $2s$ incoming bits. The $q$ output wires can also expose $q$ raw bits directly. The argument permits arbitrary communication inside the block.
 
@@ -672,7 +674,7 @@ $$\frac{s+t}{m}\ \le\ \sup \Pr[\text{pass and solve}]\ \le\ \min\left(1,\frac{2s
 
 For instance, with $m=2^{30}$, $k=2^{20}$ and no slack, the positive products admit joint success above $74\%$. For negated products the upper bound is below $0.05\%$. Both conclusions are about the same private task. The comparison **changes the budget** from two gates per output to one. The second gate in the positive implementation is exactly where the hidden input entered.
 
-**[What generalizes](SmallFunctions.lean).** Let each output depend on at most $b$ operands, each operand appear in at most $D_{\max}$ outputs and each direct input depend on at most one operand. Each declared function must depend on at least two operands and no two may be equal or complementary. For fair independent operands, suppose the probability of at most $e$ errors exceeds
+**[What generalizes](SmallFunctions.lean).** Let each output depend on at most $b$ operands, each operand appear in at most $D_{\max}$ outputs and each direct input depend on at most one operand. Each coordinate of $f$ must depend on at least two operands and no two may be equal or complementary. For fair independent operands, suppose the probability of at most $e$ errors exceeds
 
 $$\left(\frac{(2^{2b}-1)r}{2^{2b}(r-1)}\right)^{d+1},\qquad r>2^{2b}.$$
 
