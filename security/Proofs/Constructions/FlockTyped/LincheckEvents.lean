@@ -123,6 +123,16 @@ theorem lincheckRound_event [CharP F 2] (elements : List F) (nodup : elements.No
     hits elements (fun e => update claim g e = lincheckTruth n (l ++ [e]) c w) ≤ 2 :=
   lincheck_moves.few (fun _ _ => update_apart elements nodup) (fun _ => ()) (fun _ => trivial) c w l ⟨_, hl⟩ rfl claim g ne
 
+/-- **The lincheck's rounds are sound for any messages that read only the coins before them**: over the draws of n coins,
+a claim that is not Σ c·w ends at Σ c'·w' of the folded tables on at most n·2·|elements|^(n−1). -/
+theorem lincheck_rounds_sound [CharP F 2] (elements : List F) (nodup : elements.Nodup) {n : ℕ} (c w : ℕ → F) (claim : F)
+    (m : (Fin n → F) → Fin n → F × F)
+    (causal : ∀ (i : Fin n) r r', (∀ j : Fin n, j.val < i.val → r j = r' j) → m r i = m r' i)
+    (wrong : claim ≠ sum (64 * 2 ^ n) fun i => c i * w i) :
+    hits (draws elements n) (fun r => claimAfter r claim (m r) = sum 64 fun s => fold 64 n r c s * fold 64 n r w s) ≤
+      n * (2 * elements.length ^ (n - 1)) :=
+  lincheck_moves.sound (fun _ _ => update_apart elements nodup) (fun _ => ()) (fun _ => trivial) c w claim m causal wrong
+
 /-- **The lincheck's events**, for a table z, the claims in and any messages at any coins: the batched claim is true
 though a claim in is false (`batch_apart`), some round turns a false claim true (`lincheckRound_event`), or the row is
 wrong and the claim out true (`last_apart`). -/
