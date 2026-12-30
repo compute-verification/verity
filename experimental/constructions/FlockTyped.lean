@@ -9,6 +9,7 @@ import constructions.FlockTyped.Inner
 import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
+import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
 
 /-! # Flock, its top layer
@@ -60,7 +61,8 @@ becomes a row (`Product.row`) and the repeated c a number the c rows run through
 the triple's (`tripleRows`) at once. `maskedFront` runs a repetition's first three checks on the read response and
 returns the plain front's results with the five rows it owes, by position. `maskedRepetition` and
 `checkMaskedRepetition` (`MaskedRepetition.lean`) join the front, the masked opening (`hiddenOpening`, `checkHidden`) and
-the inner argument, whose rows are the front's five, the hand-over's two and the triple's three. The masked session is
+the inner argument, whose rows are the front's five, the hand-over's two and the triple's three;
+`checkMaskedRepetitionTables` (`MaskedTables.lean`) computes the same check from tables. The masked session is
 two such repetitions on one hidden commitment of the table, its mask slot filled, each with its own pads, pads' root and
 inner proof; `maskedFlock` accepts every session the honest prover sends (`MaskedSessionCorrect`, proved as
 `masked_session_correct`).
