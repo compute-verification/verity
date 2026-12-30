@@ -61,8 +61,9 @@ theorem apply_row {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k))) (x : Fin
 /-- That the row at column c holds on the bits x. -/
 def RowHolds (x : ℕ → Bool) (r : Row) (c : ℕ) : Prop := (parity (r.1.map x) && parity (r.2.map x)) = x c
 
-theorem rowHolds_self (x : ℕ → Bool) (c c' : ℕ) : RowHolds x ([c'], [c']) c ↔ x c' = x c := by
-  simp [RowHolds, parity]
+/-- The row of a copy, a free column's at its own. -/
+theorem rowHolds_copy (x : ℕ → Bool) (one : x 0 = true) (c c' : ℕ) : RowHolds x ([c'], [0]) c ↔ x c' = x c := by
+  simp [RowHolds, parity, one]
 
 theorem op_row {n : ℕ} (op : RowOp n) (x : ℕ → Bool) (one : x 0 = true) (column : Fin n → ℕ) :
     (parity ((op.row column).1.map x) && parity ((op.row column).2.map x)) = op.eval fun j => x (column j) := by
@@ -76,7 +77,7 @@ theorem gateRow_holds (d : CircuitDescription RowOp) (x : ℕ → Bool) (one : x
       d.correctAt RowOp.eval (fun g => x (column g)) g := by
   unfold CircuitDescription.correctAt
   cases d.gate g with
-  | input => simp [gateRow, rowHolds_self]
+  | input => simp [gateRow, rowHolds_copy x one]
   | apply op source => rw [gateRow, RowHolds, op_row _ _ one]; exact eq_comm
 
 theorem run_get (d : CircuitDescription RowOp) (x : ℕ → Bool) (g : d.Gate) :

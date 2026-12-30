@@ -1,10 +1,10 @@
-import constructions.FlockTyped.Values
+import constructions.FlockTyped.Hidden
 import security.Definitions.Protocols.Circuit
 
 /-! From a circuit statement to Flock's constraints. A gate is a product of two parities, one row of the constraints.
     A block of the table holds, by column: the pin and each port's digest, one power of two of columns each; the
-    circuit's gates; and for each port its blind and the gates of the circuit that computes its commitment. Every
-    other column is zero, and every block is the same. -/
+    circuit's gates; for each port its blind and the gates of the circuit that computes its commitment; and masked
+    Flock's mask slot. Every other column is zero, and every block is the same. A free column's row is z_c = z_c·1. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security
@@ -35,7 +35,7 @@ def RowOp.row : ∀ {n : Nat}, RowOp n → (Fin n → Nat) → Row
 /-- The row of a gate at column `self`, whose wires are at `column`; an input's leaves its bit free. -/
 def gateRow {i : Nat} (g : Gate RowOp i) (self : Nat) (column : Fin i → Nat) : Row :=
   match g with
-  | .input => ([self], [self])
+  | .input => ([self], [0])
   | .apply op source => op.row fun j => column (source j)
 
 /-- Gate g's value from the values before it, an input's from x. -/
@@ -58,7 +58,8 @@ structure DecidedStatement (D : CircuitDescription RowOp) (commit : Commitment (
   decides : DecidablePred inside
 
 /-- A circuit for `commit`, by slot and message length: its first gates are inputs, the message's bits then the
-    blind's, and on every trace that follows its wires `digest` is the commitment. -/
+    blind's, and on every trace that follows its wires `digest` is the commitment. `fits`, `inputs` and `narrow` are
+    conditions on the circuit's shape, `computes` is its correctness; none is cryptographic. -/
 structure CommitmentCircuit (commit : Commitment (Bits blindBits) width) where
   circuit : Nat → Nat → CircuitDescription RowOp
   fits : ∀ slot n, n + blindBits ≤ (circuit slot n).size
@@ -94,10 +95,20 @@ def portSizes : List Nat := s.ports.map fun e => (C.circuit e.1.slot e.1.gates.l
 def gatesAt : Nat := 2^digestLog width * (s.ports.length + 1)
 def portsAt : Nat := gatesAt s + D.size
 
+/-- log₂ of the mask slot: 64 words a block, the least the deployed masked Flock takes. The repetitions' claims read
+    the slot at four points of 128 bits each, so four words is the least that could hide them. -/
+def maskLog : Nat := 13
+
+/-- The mask slot: the first aligned 2^`maskLog` columns past every port's gates. -/
+def maskSlotAt (sizes : List Nat) : MaskSlot :=
+  ⟨2^maskLog * ((portsAt s + sizes.sum + (2^maskLog - 1)) / 2^maskLog), maskLog⟩
+def maskSlot : MaskSlot := maskSlotAt s (portSizes C s)
+
 /-- What a column holds. A port's gate is one past its message. -/
 inductive Place where
   | pin
   | zero
+  | mask
   | digest (p : Fin s.ports.length) (i : Fin width)
   | gate (g : D.Gate)
   | own (p : Fin s.ports.length) (g : (portCircuit C s p).Gate)
@@ -110,7 +121,7 @@ def place (sizes : List Nat) (c : Nat) : Place C s :=
       .digest ⟨_, h.2.1⟩ ⟨_, h.2.2⟩ else .zero
   else if h : c - gatesAt s < D.size then .gate ⟨_, h⟩
   else match locate sizes (c - portsAt s) with
-    | none => .zero
+    | none => if (maskSlotAt s sizes).has c then .mask else .zero
     | some (p, j) =>
       if h : p < s.ports.length then
         if h' : (s.ports.get ⟨p, h⟩).1.gates.length + j < (portCircuit C s ⟨p, h⟩).size then .own ⟨p, h⟩ ⟨_, h'⟩ else .zero
@@ -130,16 +141,17 @@ def row (sizes : List Nat) (c : Nat) : Row :=
   match place C s sizes c with
   | .pin => ([0], [0])
   | .zero => ([], [])
+  | .mask => ([c], [0])
   | .digest p i =>
     let source := portColumn s sizes p (C.digest (s.ports.get p).1.slot (s.ports.get p).1.gates.length i).val
-    ([source], [source])
+    ([source], [0])
   | .gate g => match s.decides g with
     | .isTrue _ => gateRow (D.gate g) c fun j => gateColumn s (j.castLE (Nat.le_of_lt g.isLt))
-    | .isFalse _ => ([c], [c])
+    | .isFalse _ => ([c], [0])
   | .own p g => gateRow ((portCircuit C s p).gate g) c fun j => portColumn s sizes p j.val
 
 /-- log₂ of a block's bits: the least that holds every column, and a digest. -/
-def blockLog : Nat := max (digestLog width) (logUp (portsAt s + (portSizes C s).sum))
+def blockLog : Nat := max (digestLog width) (logUp ((maskSlot C s).start + 2^maskLog))
 
 theorem digestLog_le : digestLog width ≤ blockLog C s := Nat.le_max_left _ _
 
@@ -179,6 +191,9 @@ theorem constraints_m (least : Nat) : (constraints C s least).m = max least (blo
   show least - blockLog C s + blockLog C s = _
   omega
 
+theorem le_constraints_m {least k : Nat} (h : k ≤ least) : k ≤ (constraints C s least).m := by
+  rw [constraints_m]; omega
+
 /-! ## The table of an opening, and the opening of a table -/
 
 /-- The values of port p's circuit on the opening. -/
@@ -192,6 +207,7 @@ def value (sizes : List Nat) (a : D.Trace × (Nat → Bits blindBits)) (values :
   match place C s sizes c with
   | .pin => true
   | .zero => false
+  | .mask => false
   | .digest p i => (s.ports.get p).2 i
   | .gate g => a.1 g
   | .own p g => (values.getD p #[]).getD g false
@@ -199,7 +215,7 @@ def value (sizes : List Nat) (a : D.Trace × (Nat → Bits blindBits)) (values :
 /-- A table whose blocks are all the given bits. -/
 @[noinline] def tableOf (S : Constraints) (bits : Array Bool) : Table S := fun _ c => bits.getD c false
 
-/-- **The prover's table** of an opening. -/
+/-- **The prover's table** of an opening, its mask slot zero: masked Flock's prover fills it. -/
 def encode (least : Nat) (a : D.Trace × (Nat → Bits blindBits)) : Table (constraints C s least) :=
   let sizes := portSizes C s
   let values := Array.ofFn (portValues C s a)

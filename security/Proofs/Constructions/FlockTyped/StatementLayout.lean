@@ -109,43 +109,88 @@ theorem place_own (p : Fin s.ports.length) (g : (portCircuit C s p).Gate) (own :
 theorem of_place_digest {sizes : List ℕ} {c : ℕ} {p : Fin s.ports.length} {i : Fin width}
     (h : place C s sizes c = .digest p i) : c = digestColumn width p i := by
   unfold place at h
-  split_ifs at h with _ _ into
-  · obtain ⟨rfl, rfl⟩ := Place.digest.inj h
-    have := Nat.div_add_mod c (2 ^ digestLog width)
-    simp only [digestColumn, Nat.sub_add_cancel into.1, this]
+  split at h
+  · cases h
+  split at h
+  · split at h
+    · next into =>
+      obtain ⟨rfl, rfl⟩ := Place.digest.inj h
+      have := Nat.div_add_mod c (2 ^ digestLog width)
+      simp only [digestColumn, Nat.sub_add_cancel into.1, this]
+    · cases h
+  split at h
+  · cases h
+  split at h
+  · split at h <;> cases h
+  split at h
   · split at h
     · cases h
-    · split_ifs at h
+    · cases h
+  · cases h
 
 theorem of_place_gate {sizes : List ℕ} {c : ℕ} {g : D.Gate} (h : place C s sizes c = .gate g) : c = gateColumn s g := by
   unfold place at h
-  split_ifs at h with _ _ into
-  · obtain rfl := Place.gate.inj h
-    simp only [gateColumn]; omega
+  split at h
+  · cases h
+  split at h
   · split at h
     · cases h
-    · split_ifs at h
+    · cases h
+  split at h
+  · obtain rfl := Place.gate.inj h
+    simp only [gateColumn]; omega
+  split at h
+  · split at h <;> cases h
+  split at h
+  · split at h
+    · cases h
+    · cases h
+  · cases h
 
 theorem of_place_own {sizes : List ℕ} {c : ℕ} {p : Fin s.ports.length} {g : (portCircuit C s p).Gate}
     (h : place C s sizes c = .own p g) : (s.ports.get p).1.gates.length ≤ g.val ∧ c = portColumn s sizes p g := by
   unfold place at h
-  split_ifs at h with _ _ into
   split at h
   · cases h
-  · next q j found =>
-    split_ifs at h with hq hj
-    obtain ⟨rfl, same⟩ := Place.own.inj h
-    obtain rfl := eq_of_heq same
-    have := locate_some _ _ _ _ found
-    refine ⟨Nat.le_add_right _ _, ?_⟩
-    simp only [portColumn, portsAt] at this ⊢
-    rw [dite_eq_right (by omega)]
-    omega
+  split at h
+  · split at h
+    · cases h
+    · cases h
+  split at h
+  · cases h
+  split at h
+  · split at h <;> cases h
+  split at h
+  · split at h
+    · next q j found _ _ =>
+      obtain ⟨rfl, same⟩ := Place.own.inj h
+      obtain rfl := eq_of_heq same
+      have := locate_some _ _ _ _ found
+      refine ⟨Nat.le_add_right _ _, ?_⟩
+      simp only [portColumn, portsAt] at this ⊢
+      rw [dite_eq_right (by omega)]
+      omega
+    · cases h
+  · cases h
 
 /-! ## Every column is in the block -/
 
-theorem columns_le : portsAt s + (portSizes C s).sum ≤ 2 ^ blockLog C s :=
+theorem columns_le_mask : portsAt s + (portSizes C s).sum ≤ (maskSlot C s).start := by
+  simp only [maskSlot, maskSlotAt, maskLog]; omega
+
+theorem mask_le : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ blockLog C s :=
   (le_logUp _).trans (Nat.pow_le_pow_right (by norm_num) (le_max_right _ _))
+
+theorem columns_le : portsAt s + (portSizes C s).sum ≤ 2 ^ blockLog C s :=
+  (columns_le_mask C s).trans ((Nat.le_add_right _ _).trans (mask_le C s))
+
+/-- **The constraints fit Flock** at m at most k, 24 or more, where the columns do and `least` is. -/
+theorem constraints_m_le {least k : ℕ} (hk : 24 ≤ k) : (constraints C s least).m ≤ k ↔
+    least ≤ k ∧ (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ k := by
+  have digest : digestLog width ≤ 24 := max_le (by norm_num) (logUp_le C.narrow)
+  rw [constraints_m, max_le_iff, blockLog, max_le_iff]
+  exact and_congr_right fun _ => ⟨fun h => (le_logUp _).trans (Nat.pow_le_pow_right (by norm_num) h.2),
+    fun h => ⟨digest.trans hk, logUp_le h⟩⟩
 
 theorem gateColumn_lt (g : D.Gate) : gateColumn s g < 2 ^ blockLog C s := by
   have := columns_le C s
@@ -158,18 +203,20 @@ theorem digestColumn_bound {p i : ℕ} (hp : p < s.ports.length) (hi : i < 2 ^ d
   have := digestColumn_lt s hp hi
   unfold portsAt at *; omega
 
-theorem portColumn_lt (p : Fin s.ports.length) (g : (portCircuit C s p).Gate) :
-    portColumn s (portSizes C s) p g < 2 ^ blockLog C s := by
+theorem portColumn_lt_ports (p : Fin s.ports.length) (g : (portCircuit C s p).Gate) :
+    portColumn s (portSizes C s) p g < portsAt s + (portSizes C s).sum := by
   unfold portColumn
   split
-  · exact gateColumn_lt C s _
-  · have := columns_le C s
-    have here : p.val < (portSizes C s).length := by simp [portSizes]
+  · next h => have := ((s.ports.get p).1.gates.get ⟨g, h⟩).isLt; unfold portsAt gateColumn; omega
+  · have here : p.val < (portSizes C s).length := by simp [portSizes]
     have size := portSizes_get C s p
     have total := List.sum_take_add_sum_drop (portSizes C s) p
     rw [List.drop_eq_getElem_cons here, List.sum_cons] at total
     have := g.isLt
     omega
+
+theorem portColumn_lt (p : Fin s.ports.length) (g : (portCircuit C s p).Gate) :
+    portColumn s (portSizes C s) p g < 2 ^ blockLog C s := (portColumn_lt_ports C s p g).trans_le (columns_le C s)
 
 /-! ## The regions -/
 

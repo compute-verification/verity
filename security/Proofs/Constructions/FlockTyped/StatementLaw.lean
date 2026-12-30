@@ -104,7 +104,7 @@ theorem decode_correct (least : ℕ) (z : Table (constraints C s least)) (holds 
       exact ((dite_eq_left p.isLt).trans (read _ this)).symm
     · have small := i.isLt.trans_le width_le
       have := rows _ (digestColumn_bound C s p.isLt small)
-      rw [row, place_digest, rowHolds_self] at this
+      rw [row, place_digest, rowHolds_copy x one] at this
       exact this.trans (digests p i)
 
 /-- **The table of an opening that satisfies the relation satisfies the constraints.** -/
@@ -148,12 +148,13 @@ theorem encode_correct (least : ℕ) (a : Opening D (Blind := Bits blindBits))
   cases at_ : place C s (portSizes C s) c with
   | pin =>
     have : x c = true := by rw [read c hc, hv, value, at_]
-    exact (rowHolds_self x c 0).mpr (one.trans this.symm)
+    exact (rowHolds_copy x one c 0).mpr (one.trans this.symm)
   | zero =>
     have : x c = false := by rw [read c hc, hv, value, at_]
     exact this.symm
+  | mask => exact (rowHolds_copy x one _ _).mpr rfl
   | digest p i =>
-    refine (rowHolds_self _ _ _).mpr ?_
+    refine (rowHolds_copy x one _ _).mpr ?_
     rw [of_place_digest C s at_, digest]
     exact (port p _).trans (commits p i)
   | gate g =>
@@ -164,7 +165,7 @@ theorem encode_correct (least : ℕ) (a : Opening D (Blind := Bits blindBits))
       refine (gateRow_holds D x one (gatesAt s + ·) g).mpr ?_
       rw [show (fun g : D.Gate => x (gatesAt s + g)) = a.1 from funext gate]
       exact gates g claimed
-    · exact (rowHolds_self _ _ _).mpr rfl
+    · exact (rowHolds_copy x one _ _).mpr rfl
   | own p g =>
     rw [(of_place_own C s at_).2]
     refine (gateRow_holds (portCircuit C s p) x one (portColumn s (portSizes C s) p) g).mpr ?_
@@ -174,14 +175,14 @@ theorem encode_correct (least : ℕ) (a : Opening D (Blind := Bits blindBits))
 /-! ## The two laws in the top screen's forms -/
 
 /-- Core's statement with the classical decision of its claims. -/
-noncomputable def decided (s : CircuitStatement D commit) : DecidedStatement D commit := ⟨s, Classical.decPred _⟩
+noncomputable def classical (s : CircuitStatement D commit) : DecidedStatement D commit := ⟨s, Classical.decPred _⟩
 
-/-- **`EncodeCorrect`** at the constraints, for every one of Core's statements. -/
-theorem encodeCorrect (least : ℕ) : EncodeCorrect D RowOp.eval commit (fun s => constraints C (decided s) least)
-    (fun s => encode C (decided s) least) := fun s => encode_correct C (decided s) least
+/-- `EncodeCorrect` for every one of Core's statements, at constraints no program computes. -/
+theorem encode_correct_classical (least : ℕ) : EncodeCorrect D RowOp.eval commit (fun s => constraints C (classical s) least)
+    (fun s => encode C (classical s) least) := fun s => encode_correct C (classical s) least
 
-/-- **`DecodeCorrect`** at the constraints, for every one of Core's statements. -/
-theorem decodeCorrect (least : ℕ) : DecodeCorrect D RowOp.eval commit (fun s => constraints C (decided s) least)
-    (fun s => decode C (decided s) least) := fun s => decode_correct C (decided s) least
+/-- `DecodeCorrect` for every one of Core's statements, at constraints no program computes. -/
+theorem decode_correct_classical (least : ℕ) : DecodeCorrect D RowOp.eval commit (fun s => constraints C (classical s) least)
+    (fun s => decode C (classical s) least) := fun s => decode_correct C (classical s) least
 
 end Constructions.FlockTyped
