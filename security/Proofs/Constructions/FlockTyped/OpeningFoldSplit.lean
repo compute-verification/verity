@@ -36,9 +36,9 @@ def LanesSum [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := 
       ∃ g, Near packing ω (levelOf S.m l) (rad l) (wordAt w₀ ws l) g ∧
         (claimLanes packing low S b r c o l).1 = (foldedAt (weightAt ω low S b c l) (laneCoins S c l) g).inner
 
-/-- **(c2c) LanesFold**, a `Prop` still to be proved, of the lane coins alone: at each level l up to the last, for any
-    word and weight, the choices of the level's lane coins in `lanes l` that fail to fold the word number at most
-    `bound l`. The mutual correlated agreement of the level's code at its radius (`prCoin_fold_mca_le`,
+/-- **(c2c) LanesFold**, of the lane coins alone, proved at the deployed field (`Deployed.lanesFold`): at each
+    level l up to the last, for any word and weight, the choices of the level's lane coins in `lanes l` that fail to
+    fold the word number at most `bound l`. The mutual correlated agreement of the level's code at its radius (`prCoin_fold_mca_le`,
     LigeritoMCA.lean:135; `mcaError_le_bchks25`, JohnsonMCA.lean:137). No run, no prover. -/
 def LanesFold (S : Constraints) (rad : Nat → Nat) (lanes : Nat → List (List (Wide E))) (bound : Nat → Nat) : Prop :=
   ∀ l ≤ lastIndex S.m, ∀ (word : Nat → List Word) (W : Front E),

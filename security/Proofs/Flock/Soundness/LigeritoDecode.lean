@@ -234,16 +234,17 @@ theorem encK_eq_zero (A : Arith F K) (hA : A.Correct) (l : Level) (hf : l.Fits) 
 
 /-! ## Decoding -/
 
-/-- **Decoding a fold.** If the folds of a level's table by `ch` were no MCA event and the fold
-agrees with the encoding of `G` on a set `T` of at least `(1 − δ)·2^d` positions, for a radius
-`δ` within the level's, then `G` is the fold of a message `δ`-close to the table. -/
-theorem decode (A : Arith F K) (hA : A.Correct) (l : Level) (hf : l.Fits) (lanes : ℕ)
+/-- **Decoding a fold, on its agreement set.** If the folds of a level's table by `ch` were no MCA
+event and the fold agrees with the encoding of `G` on a set `T` of at least `(1 − δ)·2^d`
+positions, for a radius `δ` within the level's, then `G` is the fold of a message whose encoding
+is the table, in every lane, on `T`. -/
+theorem decode_on (A : Arith F K) (hA : A.Correct) (l : Level) (hf : l.Fits) (lanes : ℕ)
     (C : Oracle F) (ch : List K) (hch : ch.length = lanes)
     (hgood : MCAGood (codeK A hA l hf) l.radius lanes ch (rowsK A lanes l.logLen C))
     (δ : ℝ) (hδ : δ ≤ l.radius) (G : ℕ → K) (T : Finset (Fin (2 ^ l.logLen)))
     (hT : (T.card : ℝ) ≥ Fintype.card (Fin (2 ^ l.logLen)) * (1 - δ))
     (hag : ∀ q ∈ T, foldColumn A ch (fun ℓ => C ℓ q.val) = encK A l.logCols G q.val) :
-    ∃ M ∈ closeL A δ lanes l.logCols l.logLen C,
+    ∃ M : Message F lanes l.logCols, (∀ ℓ, ∀ q ∈ T, A.encodeAt l.logCols (M ℓ) q.val = C ℓ q.val) ∧
       ∀ x < 2 ^ l.logCols, G x = foldMsg A ch M x := by
   classical
   haveI : CharP K 2 := hA.charTwoK
@@ -277,17 +278,7 @@ theorem decode (A : Arith F K) (hA : A.Correct) (l : Level) (hf : l.Fits) (lanes
     exact (ofLimbs_inj A hA h1).1
   choose m hm using hmsg
   let M : Message F lanes l.logCols := fun ℓ x => m ℓ x
-  have hclose : M ∈ closeL A δ lanes l.logCols l.logLen C := by
-    rw [closeL, Finset.mem_filter]
-    refine ⟨Finset.mem_univ _, ?_⟩
-    unfold Close
-    refine le_trans ?_ ((Nat.cast_le (α := ℝ)).2 (Finset.card_le_card (s := T) fun q hq => ?_))
-    · rw [Fintype.card_fin] at hT; push_cast at hT; linarith
-    · simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      intro ℓ
-      simp only [tbl, encode]
-      exact (hm ℓ q hq).symm
-  refine ⟨M, hclose, ?_⟩
+  refine ⟨M, hm, ?_⟩
   -- `G` and the fold of `M` have the same encoding on `T`
   have hdiff : ∀ q ∈ T, encK A l.logCols (fun x => G x - foldMsg A ch M x) q.val = 0 := by
     intro q hq
@@ -308,5 +299,29 @@ theorem decode (A : Arith F K) (hA : A.Correct) (l : Level) (hf : l.Fits) (lanes
     exact sub_self _
   intro x hx
   exact sub_eq_zero.1 (encK_eq_zero A hA l hf _ T (card_gt_of_agree l T hTJ).le hdiff x hx)
+
+/-- **Decoding a fold.** If the folds of a level's table by `ch` were no MCA event and the fold
+agrees with the encoding of `G` on a set `T` of at least `(1 − δ)·2^d` positions, for a radius
+`δ` within the level's, then `G` is the fold of a message `δ`-close to the table. -/
+theorem decode (A : Arith F K) (hA : A.Correct) (l : Level) (hf : l.Fits) (lanes : ℕ)
+    (C : Oracle F) (ch : List K) (hch : ch.length = lanes)
+    (hgood : MCAGood (codeK A hA l hf) l.radius lanes ch (rowsK A lanes l.logLen C))
+    (δ : ℝ) (hδ : δ ≤ l.radius) (G : ℕ → K) (T : Finset (Fin (2 ^ l.logLen)))
+    (hT : (T.card : ℝ) ≥ Fintype.card (Fin (2 ^ l.logLen)) * (1 - δ))
+    (hag : ∀ q ∈ T, foldColumn A ch (fun ℓ => C ℓ q.val) = encK A l.logCols G q.val) :
+    ∃ M ∈ closeL A δ lanes l.logCols l.logLen C,
+      ∀ x < 2 ^ l.logCols, G x = foldMsg A ch M x := by
+  classical
+  obtain ⟨M, hm, hG⟩ := decode_on A hA l hf lanes C ch hch hgood δ hδ G T hT hag
+  refine ⟨M, ?_, hG⟩
+  rw [closeL, Finset.mem_filter]
+  refine ⟨Finset.mem_univ _, ?_⟩
+  unfold Close
+  refine le_trans ?_ ((Nat.cast_le (α := ℝ)).2 (Finset.card_le_card (s := T) fun q hq => ?_))
+  · rw [Fintype.card_fin] at hT; push_cast at hT; linarith
+  · simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    intro ℓ
+    simp only [tbl, encode]
+    exact (hm ℓ q hq).symm
 
 end FlockSoundness
