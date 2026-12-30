@@ -27,10 +27,8 @@ open ForcedReads
 private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat) :
     Protocol (Send Ask "prover" "verifier") (Fin 1) Unit :=
   Protocol.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes) fun
-      | .commitment => S.widths.commitment
-      | .index => S.widths.index
-      | .digest => S.widths.digest
-      | .opening => openingWords * S.widths.opening
+    | .opening => openingWords * S.widths.opening
+    | r => r.width S.widths
 
 end Reads
 

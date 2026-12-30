@@ -69,10 +69,7 @@ def coreStages (first second : I v Message × Nat) (width : Nat)
     (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
     (readFirst : Message → Option A) : List (Stage I v X) :=
   [⟨first, some ⟨width, fun x xs => match xs with
-      | [d, a] => do
-        let ⟨_,s⟩ ← design d
-        let a ← readFirst a
-        commit x a (s.stageOne a)
+      | [d, a] => spotCommit design readFirst commit x d a
       | _ => none⟩⟩,
    ⟨second, none⟩]
 

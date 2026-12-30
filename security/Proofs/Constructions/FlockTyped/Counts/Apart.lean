@@ -32,7 +32,7 @@ theorem hits_eqAt_apart (elements : List F) (nodup : elements.Nodup) {a s b n : 
   let D : ℕ → F := fun u => if h : u % 2 ^ s < 2 ^ a ∧ u / 2 ^ s < 2 ^ b then d ⟨_, h.1⟩ ⟨_, h.2⟩ else 0
   have Dφ : ∀ x, D (φ x) = d x.1 x.2 := fun x => by
     have h : φ x % 2 ^ s < 2 ^ a ∧ φ x / 2 ^ s < 2 ^ b := by rw [mod, div]; exact ⟨x.1.isLt, x.2.isLt⟩
-    simp only [D, dif_pos h]
+    simp only [D, dite_eq_left h]
     congr 1 <;> exact Fin.ext (by simp [mod, div])
   have off : ∀ (r : Fin n → F), ∀ u ∈ range (2 ^ n), u ∉ univ.image φ → eqAt r u * D u = 0 := by
     intro r u _ hu

@@ -63,13 +63,9 @@ theorem passGraph_eq (S : Scheme) (passes : List (List Event)) (p v : Party)
     outcome σ q input d (passGraph S passes p v) =
     outcome σ q input d (chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p)
       (passTurns passes) v ++ [fun _ => .test v (test S passes)])) := by
-  have hs : (pattern passes).map (fun t => t.1.isSome) = passTurns passes := by
-    simp [pattern, passTurns, List.map_flatMap]
-    rfl
-  have hw : (passWidths S.widths passes).drop 0 = (pattern passes).map fun t => t.2 S.widths := by
-    simp [pattern, passWidths, List.map_flatMap]
-    rfl
-  rw [outcome, outcome, outcomeOf, outcomeOf, passGraph, messages, live_history, chain_pattern S passes p v 0 _ hw, hs]
+  rw [outcome, outcome, outcomeOf, outcomeOf, passGraph, messages, live_history,
+    chain_pattern S passes p v 0 _ (by simp [passWidths])]
+  rfl
 
 /-- Prefix of the same chain that passGraph executes, including prior passes' closes. -/
 def passLogAt (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
@@ -192,7 +188,7 @@ theorem pass_messages_fixed (S : Scheme) (passes : List (List Event)) (σ : Stra
 theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
     (le : ((turns events).take m).count false ≤ N) :
     (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => logAt S events σ ω m) :=
-  pass_messages_fixed S [events] σ m N (by simpa [passTurns] using le)
+  pass_messages_fixed S [events] σ m N (by simpa [passTurns, pattern, turns, List.map_flatMap] using! le)
 
 /-- The messages before event a. -/
 def before (events : List Event) (a : Nat) : List Bool := (events.take a).flatMap Event.turns
@@ -214,7 +210,7 @@ theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : S
   have first : turns events = before events a ++ (true :: false ::
       ((events.drop (a+1)).flatMap Event.turns ++ [false,true])) := by
     conv => lhs; rw [turns,split]
-    simp [before,Event.turns,Event.pattern]
+    simp [before,Event.turns,Event.pattern,closing,Reply.withWidth]
   have later : before events b = before events a ++ ((events.take b).drop a).flatMap Event.turns := by
     rw [before,before,← List.flatMap_append]
     congr 1

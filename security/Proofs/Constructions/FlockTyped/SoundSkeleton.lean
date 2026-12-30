@@ -53,7 +53,7 @@ def Reached {S : Constraints} (run : Run (E := E) (Digest := Digest) S) (w : Fin
     repetition's opening coins of the schedule's lengths, else the draws shift against the turns) and a fixed table z
     into which a claim at c₀'s link points is false, the coins of repetition w on which the run is reached with the
     front's checks holding and its batched claim out true of z number at most `bound`. The headline takes it at
-    every prover's run of the conversation, whose order law (`order_law`, `slotAt`) makes each message a function of
+    every prover's run of the conversation, whose order law (`order_law`) makes each message a function of
     the coins before it. Rests on the covers `zerocheck_cover` (ZerocheckEvents.lean:168), `lincheck_cover`
     (LincheckEvents.lean:147), `ringSwitch_cover` (RingSwitchEvents.lean:89), chained (a false claim in passes
     false to the next phase or an event happens), and on each event's count over its phase's coins from the counting
@@ -73,7 +73,7 @@ def RegionsFail (S : Constraints) (z : Table S) : Prop :=
   ¬ ∀ R ∈ S.regions, ∀ o c i, R.At c i → z o c = R.bits o i
 
 /-- **(b) LinkSound**, a count of the multilinear link. For a table z some region of which fails, the link points at which every link claim is true of z
-    number at most `bound`. Rests on old `link_sound_of_card` (security/Proofs/Flock/Soundness/BindSound.lean:567), the
+    number at most `bound`. Rests on `link_sound_of_card` (security/Proofs/Flock/Soundness/BindSound.lean:567), the
     multilinear count `hits_multilinear` (Counts/Vanishing.lean). Estimate: 350. Independent of every repetition, the
     prover and the reruns: the root fixes z before the points. Strictly smaller than the headline: one table, no run. -/
 def LinkSound (S : Constraints) (points : List (LinkPoints E S)) (bound : Nat) : Prop :=
@@ -102,7 +102,7 @@ def OpenBad [DecidableEq Digest] (S : Constraints) (cap : List Digest) (list : L
     each level's a function of `before w l`, the coins drawn before that level's cap is sent: the coins of repetition
     w on which the run is reached with the opening accepting on the words' rows and the batched claim holding of no
     table listed for w₀ number at most `bound`. The headline takes it at every prover's run of the conversation.
-    Rests on old `ligerito_sound` (security/Proofs/Flock/…/LigeritoPhase.lean:517, read), whose split one layer down
+    Rests on `ligerito_sound` (security/Proofs/Flock/…/LigeritoPhase.lean:517, read), whose split one layer down
     is: per level, fold/MCA (`prCoin_fold_mca_le`, LigeritoMCA.lean:135; `mcaError_le_bchks25`, JohnsonMCA.lean:137);
     the two out-of-domain samples (LigeritoOOD, ListSize); the queries (LigeritoQueries); the last level's equation
     (`lastEquation`); and an induction over the levels. Estimate: 2,800. Strictly smaller than the headline: one

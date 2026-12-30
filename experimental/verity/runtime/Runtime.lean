@@ -103,18 +103,6 @@ def interactFlow {W : Nat → Type → Type} (p : Dataflow.Program (Instruction 
   p.foldActions (fun op args => reply (action op) ((List.ofFn args).mapM id))
     (fun f => localResults (localOp f)) (branch action deliver) x
 
-/-- Connect party channels, including skips. Only an actual delivery may
-    yield a reply. The router supplies no private inputs. It evaluates
-    local bindings and sees their arguments, so its state is private
-    to the implementation. Do not expose it as a public transcript. -/
-def route (g : Protocol (Local I) X Y)
-    (turn : Party → Option (List Message) → m (Option Message))
-    (deliver : List Party → Option Bool → m Unit) (x : X → Option Message) :
-    m (Y → Option Message) :=
-  interactFlow g (fun a => a) (fun a xs => do
-    let answer ← turn a.party xs
-    return if xs.isSome then answer else none) deliver x
-
 def runFlow {W : Nat → Type → Type} (p : Dataflow.Program (Instruction Op W) Empty X Y)
     (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
     (x : X → Option Message)
