@@ -195,10 +195,8 @@ theorem mixes_maskedSession (S : Constraints) :
 end mixes
 
 section complete
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] (coin : Codec E)
-  (numberBits : Nat)
+variable {E : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat)
 
-omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 theorem zeroMaskedCoins_fit (S : Constraints) : (zeroMaskedCoins (E := E) S).Fit := by
   have R3 := levelsAt_ge S.m
   have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by

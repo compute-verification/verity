@@ -53,7 +53,7 @@ theorem drawsIn_rank (S : Constraints) (bits : Nat) :
     simp [maskedRepetitionTurns, frontTurns]
   rw [e, drawsIn_split _ _ _ (by simp [rankMove, rounds]; omega)]
   simp only [drawCount_append, drawCount_rounds]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil] <;> omega
+  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
 
 theorem drawsIn_pair (S : Constraints) (bits : Nat) :
     drawsIn (maskedRepetitionTurns S bits) (pairMove S bits + 1) = drawCount (frontTurns S bits) + (lanesAt S.m 0 + 4) := by
@@ -67,7 +67,8 @@ theorem drawsIn_pair (S : Constraints) (bits : Nat) :
   have := lanesAt_pos S.m 0
   rw [e, drawsIn_split _ _ _ (by simp [pairMove, length_laneTurns]; omega)]
   simp only [drawCount_append, drawCount_laneTurns]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil] <;> omega
+  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
+  omega
 
 theorem drawsIn_beta (S : Constraints) (bits : Nat) :
     drawsIn (maskedRepetitionTurns S bits) (betaMove S bits + 1) =
@@ -78,7 +79,7 @@ theorem drawsIn_beta (S : Constraints) (bits : Nat) :
     simp [maskedRepetitionTurns, innerTurns]
   rw [e, drawsIn_split _ _ _ (by simp [betaMove]; omega)]
   simp only [drawCount_append]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil] <;> omega
+  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
 
 include long back
 

@@ -360,7 +360,7 @@ theorem maskedRepetitionResponse_shaped (S : Constraints) (w : Witness S) (bl : 
       S w bl rep links drawn c).1.2.covered.opening.Shaped S.m :=
   (HiddenResponse.shaped_over _ _ _).mpr (hiddenOpening_shaped ω padding node leaf low saltBits _ _ S w bl rep _ _ fit.1)
 
-omit [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [Inhabited Digest] long back in
+omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [Inhabited Digest] long back in
 theorem length_maskedRepetitionMessages (S : Constraints) (r : MaskedResponse Digest E S)
     (shape : r.covered.opening.Shaped S.m) :
     (maskedRepetitionMessages coin numberBits digest digestBits S r).length = sendCount (maskedRepetitionTurns S numberBits) := by

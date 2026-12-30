@@ -24,7 +24,7 @@ theorem flatMap_zipIdx_succ {F : Type} (g : Nat → F → List Message) : ∀ (x
 
 section back
 variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
-  [Add E] [Mul E] [OfNat E 0]
+  [OfNat E 0]
   (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
   (longDigest : ∀ d, (digest.encode d).length = digestBits) (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
 
@@ -33,7 +33,6 @@ local notation "dig" => Format.fixed digest digestBits
 
 include long back longDigest backDigest
 
-omit [Add E] [Mul E] in
 theorem replied_hiddenOpening (m : Nat) (o : HiddenResponse Digest E E) (shape : o.Shaped m) :
     Replied (readHiddenOpening coin numberBits digest digestBits m)
       (hiddenOpeningMessages coin numberBits digest digestBits m o) o := by
