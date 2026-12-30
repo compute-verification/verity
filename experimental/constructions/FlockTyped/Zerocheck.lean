@@ -110,8 +110,9 @@ end Constructions.FlockTyped
 /-! ## The zerocheck phase
 
 The tables are A·z, B·z and z, as numbers, on the table's addresses s + 64·j, s the skip index. The outer point is the
-seven fixed coordinates, then the drawn ones; the rounds bind the top bit of j first, so the claims' points are the
-outer point and the round coins reversed. The check's last equation, claim = a·b, is a product of two sent numbers. -/
+seven fixed coordinates, then the drawn ones. Coordinate i of both points is address bit 6 + i, and the claims' points
+are the outer point and the round coins in order. The check's last equation, claim = a·b, is a product of two sent
+numbers. -/
 namespace Constructions.FlockTyped
 
 /-- The skip domain's data over E: the 64 nodes beside the 64 skip points, and the two rows the skip round reads at
@@ -130,15 +131,22 @@ def ones (x : Nat → Bool) : Nat → E := fun a => if x a then 1 else 0
 def rowDot {A : Type} [Add A] [HMul A E A] [Zero A] (u : Fin 64 → E) (v : Fin 64 → A) : A :=
   dot v fun s => if h : s < 64 then u ⟨s, h⟩ else 0
 
-/-- **The zerocheck phase.** Its useful value is A·z and B·z at (z, ρ) and z at (z, outer); its response is the skip
-round's two rows, the rounds' messages, and a and b. -/
+/-- The low n bits of j, reversed. -/
+def flipBits (n j : Nat) : Nat := Fin.foldr n (fun i v => 2 * v + (j.testBit i.rev).toNat) 0
+
+/-- The table's address with bits 6 to n + 5 reversed. -/
+def flipAddress (n a : Nat) : Nat := a % 64 + 64 * flipBits n (a / 64)
+
+/-- **The zerocheck phase.** It binds address bit 6 first, as the deployed verifier does: the rounds, which bind the
+top bit first, run on the tables with address bits 6 to m - 1 reversed. Its useful value is A·z and B·z at (z, ρ) and
+z at (z, outer); its response is the skip round's two rows, the rounds' messages, and a and b. -/
 def zerocheck (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (S : Constraints) (z : Table S)
     (c : ZerocheckCoins E S) : Evaluations E E S × ZerocheckResponse E S :=
   let x := outerPoint pinned c.outer
-  let t := zerocheckTables lagrange skip.nodes x c.z c.ρ (ones (bit (S := S) fun o => apply S.A (z o)))
-    (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
-  (⟨c.z, fun i => c.ρ i.rev, fun i => x i.rev, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩,
-    ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩)
+  let low (y : Nat → Bool) : Nat → E := ones fun a => y (flipAddress (S.m - 6) a)
+  let t := zerocheckTables lagrange skip.nodes x c.z c.ρ (low (bit (S := S) fun o => apply S.A (z o)))
+    (low (bit (S := S) fun o => apply S.B (z o))) (low (bit z))
+  (⟨c.z, c.ρ, x, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩, ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩)
 
 /-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b. The
 same steps as `zerocheckCheck`, whose last equation needs a product of sent numbers. -/
@@ -147,7 +155,7 @@ def checkZerocheck (skip : SkipDomain E) (pinned : Fin 7 → E) {A : Type} [Sent
   letI : Zero A := ⟨Sent.zero E⟩
   let x := outerPoint pinned c.outer
   let claim := zerocheckRounds x (skipRound rowDot (skip.vanishing c.z) (skip.other c.z) m.rowAB m.rowC) m.rounds c.ρ
-  (⟨c.z, fun i => c.ρ i.rev, fun i => x i.rev, m.a, m.b, rowDot (skip.other c.z) m.rowC⟩, ⟨claim, m.a, m.b⟩)
+  (⟨c.z, c.ρ, x, m.a, m.b, rowDot (skip.other c.z) m.rowC⟩, ⟨claim, m.a, m.b⟩)
 
 end phase
 

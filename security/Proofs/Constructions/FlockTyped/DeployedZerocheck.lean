@@ -1,10 +1,9 @@
 import Proofs.Constructions.FlockTyped.DeployedField
-import Proofs.Constructions.FlockTyped.DeployedOrder
 import Proofs.Flock.VBridge.Algebra.ZerocheckConverse
 
 /-! The deployed zerocheck (`Flock.bindAndZerocheck`) against the typed check on the same proof and the same recorded
 coins: it accepts exactly when the proof's `finalC` is the typed c and the typed product holds, and what it hands on is
-the typed evaluations with the points in the order of the coins (`checkZerocheckLow`). -/
+the typed evaluations, entry i of a point its coordinate i. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness.Refine
@@ -85,7 +84,7 @@ theorem outer_eq (S : Constraints) (coins : Array F128) (i : Fin (S.m - 6)) :
 theorem zerocheck_claim_eq (S : Constraints) (p : _root_.Flock.ZerocheckProof) (rounds : Array Round) (k : ℕ) :
     (zcFold (_root_.Flock.pinned ++ (rounds[k + 1]!).coins) p (fun i => (rounds[k + 3 + i]!).coins) (S.m - 6)
         (zcStart p ((rounds[k + 2]!).coins.getD 0 0))).1 =
-      (checkZerocheckLow skip pinned S (zerocheckResponse S p) (zerocheckCoins S rounds k)).2.claim := by
+      (checkZerocheck skip pinned S (zerocheckResponse S p) (zerocheckCoins S rounds k)).2.claim := by
   rw [zerocheck_rounds_eq, zerocheck_start_eq S]
   have outer := funext (outer_eq S (rounds[k + 1]!).coins)
   rw [outer]
@@ -95,17 +94,17 @@ theorem zerocheck_claim_eq (S : Constraints) (p : _root_.Flock.ZerocheckProof) (
 theorem zerocheck_c_eq (S : Constraints) (p : _root_.Flock.ZerocheckProof) (rounds : Array Round) (k : ℕ) :
     _root_.Flock.dot (_root_.Flock.lagrange _root_.Flock.nodesL _root_.Flock.den6Inv ((rounds[k + 2]!).coins.getD 0 0))
         p.round1c =
-      (checkZerocheckLow skip pinned S (zerocheckResponse S p) (zerocheckCoins S rounds k)).1.c :=
+      (checkZerocheck skip pinned S (zerocheckResponse S p) (zerocheckCoins S rounds k)).1.c :=
   dot_row _ _ (by rw [lagrange_size, nodesL_size])
 
 /-! ## The same verdict -/
 
 /-- **An accepting deployed zerocheck, read by the typed check.** On the record's coins, the typed product holds and the
-evaluations it leaves are the deployed output, word for word, at the points in the order of the coins. -/
+evaluations it leaves are the deployed output, word for word. -/
 theorem zerocheck_run (S : Constraints) (hm : 14 ≤ S.m) (digest cap : ByteArray) (p : _root_.Flock.ZerocheckProof)
     (t t' : _root_.Flock.Transcript) (out : ZcOut) (wf : RoundsWF t.rounds)
     (h : bindAndZerocheck S.m digest cap p t = .ok (out, t')) :
-    let r := checkZerocheckLow skip pinned S (zerocheckResponse S p) (zerocheckCoins S t.rounds t.k)
+    let r := checkZerocheck skip pinned S (zerocheckResponse S p) (zerocheckCoins S t.rounds t.k)
     p.finalC = r.1.c ∧ r.2.Holds ∧ Outputs S out r.1 ∧ t'.rounds = t.rounds ∧ t'.k = t.k + 3 + (S.m - 6) := by
   intro r
   unfold bindAndZerocheck at h
@@ -152,7 +151,8 @@ theorem zerocheck_run (S : Constraints) (hm : 14 ≤ S.m) (digest cap : ByteArra
       (S.m - 6) (zcStart p ((t.rounds[t.k + 2]!).coins.getD 0 0)) := hs
   have hρ : s.2 = (#[] : Array F128) ++ ((List.range' 0 (S.m - 6)).map fun i => (t.rounds[t.k + 3 + i]!).coins.getD 0 0).toArray := by
     rw [hs']; exact points
-  have order := checkZerocheckLow_points skip pinned (zerocheckResponse S p) (zerocheckCoins S t.rounds t.k)
+  have order : r.1.ρ = (zerocheckCoins S t.rounds t.k).ρ ∧
+      r.1.outer = outerPoint pinned (zerocheckCoins S t.rounds t.k).outer := ⟨rfl, rfl⟩
   have hc' := (eq_of_beq hc).symm.trans (zerocheck_c_eq S p t.rounds t.k)
   refine ⟨hc', ?_, ⟨rfl, rfl, rfl, hc', ?_, fun i => ?_, ?_, fun i => ?_⟩, ?_, ?_⟩
   · exact (zerocheck_claim_eq S p t.rounds t.k).symm.trans ((congrArg Prod.fst hs').symm.trans (eq_of_beq hab))
@@ -187,7 +187,7 @@ exactly when the proof's `finalC` is the typed c and the typed product holds. -/
 theorem zerocheck_accepts_iff (S : Constraints) (hm : 14 ≤ S.m) (digest cap : ByteArray)
     (p : _root_.Flock.ZerocheckProof) (t : _root_.Flock.Transcript) (wf : RoundsWF t.rounds)
     (answered : ZerocheckAnswered S.m digest cap p t) :
-    let r := checkZerocheckLow skip pinned S (zerocheckResponse S p) (zerocheckCoins S t.rounds t.k)
+    let r := checkZerocheck skip pinned S (zerocheckResponse S p) (zerocheckCoins S t.rounds t.k)
     (∃ out t', bindAndZerocheck S.m digest cap p t = .ok (out, t')) ↔ p.finalC = r.1.c ∧ r.2.Holds := by
   intro r
   constructor
