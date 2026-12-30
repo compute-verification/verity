@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.ZkLevels
+import Proofs.Constructions.FlockTyped.OpeningHiddenAsk
 
 /-! The honest masked prover's answer against `assemble` of the core's real view: the inner argument's τ is the core's
 ⟨λ, μ⟩ (`padDot_core`) and its Y the core's Y₁ ‖ Y₂ (`zipWith_core`). -/
@@ -70,5 +71,85 @@ theorem codeAt_core (h : Fin (padCount S) → F) (hPad : Fin innerPadding → F)
     ring
 
 end inner
+
+section rows
+variable {F : Type} [Field F] (ω : ℕ → F) (padding : F) (packing : Packing F) (S : Constraints)
+
+/-- Level 0's row p, value by value, in the core's form: each lane's message words at the code's coefficients plus
+    its padding's, the table's lanes then the pairs' extra lanes. -/
+def rowValues (g : ℕ → F) (vis : VisAt (F := F) S) (p : ℕ) :
+    (Fin (lanes0 S) → F) × (Fin 2 → Fin 2 → F) :=
+  (fun l => ∑ col : Fin (words0 S), g (col.val * lanes0 S + l.val) * code0 ω S p col.val +
+      ∑ j : Fin (pad0 S), vis.1 l j * padCode0 ω padding S p j.val,
+    fun r i => ∑ col : Fin (words0 S), vis.2.1 r i col * code0 ω S p col.val +
+      ∑ j : Fin (pad0 S), vis.2.2 r i j * padCode0 ω padding S p j.val)
+
+/-- **Level 0's hidden row p is the core's column**: each word the bits of its lane's value in the core's form. -/
+theorem hiddenRow_core (g : ℕ → F) (vis : VisAt (F := F) S) (p : ℕ) :
+    hiddenRow ω padding packing.bit (hiddenLevel S.m) (blindsAt S vis) g p =
+      column0 packing (rowValues ω padding S g vis p) := by
+  set lv := hiddenLevel S.m
+  have hlen : (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } (blindsAt S vis).table p).length =
+      lanes0 S + extraLanes := by simp [codeRow_length, extraLanes, lanes0, lv]
+  have padv : ∀ l, padAt ω (0 : F) padding lv.cols ((blindsAt S vis).lane lv l) p =
+      ∑ j : Fin (pad0 S), (blindsAt S vis).pad l j.val * padCode0 ω padding S p j.val := by
+    intro l
+    rw [Blinds.lane, padAt_range ω padding id (fun _ _ => rfl), Finset.sum_mul, ← Fin.sum_univ_eq_sum_range]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    simp only [id, padCode0, padBasis, padFactor, lv]
+    ring
+  apply List.ext_getElem
+  · simp [hiddenRow, hlen, column0, extraLanes]
+  intro l h₁ h₂
+  have hl : l < lanes0 S + extraLanes := by simpa [hiddenRow, hlen] using h₁
+  simp only [hiddenRow, column0, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
+  congr 1
+  rw [padv]
+  by_cases h : l < lanes0 S
+  · have := codeRow_getElem ω id lv g p (show l < 2 ^ lv.lanes from h)
+    rw [List.getElem_append_left (by rw [codeRow_length]; exact h)]
+    rw [List.getElem?_eq_getElem (show l < (codeRow ω id lv g p).length by rw [codeRow_length]; exact h)] at this
+    simp only [Option.some.injEq, id] at this
+    rw [this, List.getElem_append_left (by simpa using h), List.getElem_ofFn]
+    simp only [rowValues, encAt]
+    congr 1
+    · rw [← Fin.sum_univ_eq_sum_range (fun cc => g (cc * 2 ^ lv.lanes + l) * _)]
+      rfl
+    · refine Finset.sum_congr rfl fun j _ => ?_
+      have hb := blindsAt_pad_lane S vis ⟨l, h⟩ j
+      simp only at hb
+      rw [hb]
+  · obtain ⟨e, rfl⟩ : ∃ e, l = lanes0 S + e := ⟨l - lanes0 S, by omega⟩
+    have he : e < 4 := by simp only [extraLanes] at hl; omega
+    have := codeRow_getElem ω id { lv with lanes := 2 } (blindsAt S vis).table p
+      (Nat.lt_of_lt_of_eq he (rfl : 4 = 2 ^ ({ lv with lanes := 2 } : Level).lanes))
+    rw [List.getElem_append_right (by rw [codeRow_length]; simp [lanes0, lv])]
+    simp only [codeRow_length, show lanes0 S + e - 2 ^ lv.lanes = e by simp [lanes0, lv]] at this ⊢
+    rw [List.getElem?_eq_getElem (by rw [codeRow_length]; exact Nat.lt_of_lt_of_eq he rfl)] at this
+    simp only [Option.some.injEq, id] at this
+    rw [this, List.getElem_append_right (by simp)]
+    simp only [List.length_ofFn, Nat.add_sub_cancel_left]
+    have ex : ∀ cc : Fin (words0 S), (blindsAt S vis).table (cc.val * 2 ^ 2 + e) =
+        vis.2.1 ⟨e / 2, by omega⟩ ⟨e % 2, by omega⟩ cc := fun cc => by
+      have hc := cc.isLt
+      simp only [Blinds.table, blindsAt, extendFin, extraLanes,
+        show (cc.val * 2 ^ 2 + e) % 4 = e by omega, show (cc.val * 2 ^ 2 + e) / 4 = cc.val by omega, he, hc,
+        ↓reduceDIte]
+    have pd : ∀ j : Fin (pad0 S), (blindsAt S vis).pad (lanes0 S + e) j.val =
+        vis.2.2 ⟨e / 2, by omega⟩ ⟨e % 2, by omega⟩ j := fun j => by
+      simp only [blindsAt, extendFin, extraLanes, show lanes0 S + e < lanes0 S + 4 by omega, j.isLt, ↓reduceDIte,
+        show ¬ (lanes0 S + e < lanes0 S) by omega, Nat.add_sub_cancel_left]
+    have enc : encAt ω { lv with lanes := 2 } (fun cc => (blindsAt S vis).table (cc * 2 ^ 2 + e)) p =
+        ∑ col : Fin (words0 S), vis.2.1 ⟨e / 2, by omega⟩ ⟨e % 2, by omega⟩ col * code0 ω S p col.val := by
+      simp only [encAt]
+      rw [← Fin.sum_univ_eq_sum_range (fun cc => (blindsAt S vis).table (cc * 2 ^ 2 + e) * _)]
+      refine Finset.sum_congr rfl fun cc _ => ?_
+      rw [ex cc]
+      rfl
+    rw [enc]
+    simp only [pd]
+    rcases (by omega : e = 0 ∨ e = 1 ∨ e = 2 ∨ e = 3) with rfl | rfl | rfl | rfl <;> rfl
+
+end rows
 
 end Constructions.FlockTyped
