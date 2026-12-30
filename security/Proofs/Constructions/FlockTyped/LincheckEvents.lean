@@ -11,43 +11,6 @@ variable {F : Type} [Field F]
 
 /-! ## The batching coins -/
 
-/-- **The batch, for any table**: Σ_c circuit(c)·witness(c) is α times A·z's extension at zerocheck's point, plus B·z's,
-plus β times the pin's extension at the block coordinates. -/
-theorem batch_split [CharP F 2] (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
-    (α β : F) :
-    extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) * α +
-      extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) + β * lincheckWitness S ev.ρ z S.pin =
-    sum (64 * 2 ^ (S.kLog - 6)) fun c => lincheckCircuit lagrange S ev.z ev.ρ α β c * lincheckWitness S ev.ρ z c := by
-  have claim : ∀ M : Fin (2 ^ S.kLog) → Fin (2 ^ S.kLog) → Bool,
-      extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply M (z o)) =
-        ∑ o : Fin (2 ^ S.blocksLog), ∑ i : Fin (2 ^ S.kLog), ∑ c : Fin (2 ^ S.kLog),
-          lagrange ev.z ⟨i.val % 64, Nat.mod_lt _ (by decide)⟩ * eqAt (S.inner ev.ρ) (i.val / 64) *
-            eqAt (S.outer ev.ρ) o * ((if z o c then (1 : F) else 0) * if M i c then 1 else 0) := by
-    intro M
-    rw [extension_blocks, ← Fin.sum_univ_eq_sum_range]
-    refine Finset.sum_congr rfl fun o _ => ?_
-    rw [← Fin.sum_univ_eq_sum_range]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [bit_at S _ o.isLt i.isLt, ← boole_mul, apply_eq, Finset.sum_mul]
-    simp only [Fin.eta]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    ring
-  rw [claim, claim, sum_eq, ← S.blocks.trans (Nat.mul_comm _ _), ← Fin.sum_univ_eq_sum_range]
-  simp only [circuit_at, witness_at, add_mul, Finset.sum_add_distrib]
-  have pin : (∑ c : Fin (2 ^ S.kLog), (if c = S.pin then β else 0) *
-      ∑ o : Fin (2 ^ S.blocksLog), (if z o c then (1 : F) else 0) * eqAt (S.outer ev.ρ) o) =
-        β * ∑ o : Fin (2 ^ S.blocksLog), (if z o S.pin then (1 : F) else 0) * eqAt (S.outer ev.ρ) o := by
-    simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  rw [pin]
-  congr 1
-  symm
-  simp only [Finset.sum_mul, Finset.mul_sum]
-  refine (swap3 _).trans ?_
-  simp only [← Finset.sum_add_distrib]
-  refine Finset.sum_comm.trans (Finset.sum_congr rfl fun o _ => Finset.sum_congr rfl fun i _ =>
-    Finset.sum_congr rfl fun c _ => ?_)
-  ring
-
 /-- **The batching coins.** If zerocheck's claim a on A·z or b on B·z is false of the table, or the pin's extension is
 not 1, then over the pairs (α, β) of `elements`, the claim in, α·a + b + β, is the true batched sum on at most
 |elements| of the |elements|² pairs, a share 1/|elements|. -/

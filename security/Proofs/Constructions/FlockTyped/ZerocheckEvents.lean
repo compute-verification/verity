@@ -211,22 +211,14 @@ theorem zerocheck_cover [CharP F 2] (lagrange : F → Fin 64 → F) (skip : Skip
   intro x az bz cz hat start next
   have wrong : ∃ (k : Fin 64) (j : ℕ), j < 2 ^ (S.m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j) := by
     obtain ⟨o, i, h⟩ := fails
-    have at_ : ∀ y : Table S, bit y (2 ^ S.kLog * o.val + i.val) = y o i := fun y => by
-      have h1 : (2 ^ S.kLog * o.val + i.val) / 2 ^ S.kLog = o.val := by
-        rw [Nat.mul_add_div (Nat.two_pow_pos _), Nat.div_eq_of_lt i.isLt, Nat.add_zero]
-      have h2 : (2 ^ S.kLog * o.val + i.val) % 2 ^ S.kLog = i.val := by
-        rw [Nat.mul_add_mod, Nat.mod_eq_of_lt i.isLt]
-      unfold bit
-      rw [dite_eq_left_of_eq_true (eq_true (by rw [h1]; exact o.isLt))]
-      congr 1 <;> exact Fin.ext (by assumption)
-    have lt : 2 ^ S.kLog * o.val + i.val < 64 * 2 ^ (S.m - 6) := by
+    have at_ : ∀ y : Table S, bit y (o.val * 2 ^ S.kLog + i.val) = y o i := fun y => bit_at S y o.isLt i.isLt
+    have lt : o.val * 2 ^ S.kLog + i.val < 64 * 2 ^ (S.m - 6) := by
       rw [Nat.mul_comm 64, ← S.cells, Constraints.m, pow_add]
       have := o.isLt
       have := i.isLt
-      calc 2 ^ S.kLog * o.val + i.val < 2 ^ S.kLog * (o.val + 1) := by rw [Nat.mul_succ]; omega
-        _ ≤ 2 ^ S.kLog * 2 ^ S.blocksLog := Nat.mul_le_mul_left _ (by omega)
-        _ = _ := Nat.mul_comm _ _
-    refine ⟨⟨(2 ^ S.kLog * o.val + i.val) % 64, Nat.mod_lt _ (by decide)⟩, (2 ^ S.kLog * o.val + i.val) / 64,
+      calc o.val * 2 ^ S.kLog + i.val < (o.val + 1) * 2 ^ S.kLog := by rw [Nat.succ_mul]; omega
+        _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
+    refine ⟨⟨(o.val * 2 ^ S.kLog + i.val) % 64, Nat.mod_lt _ (by decide)⟩, (o.val * 2 ^ S.kLog + i.val) / 64,
       by omega, ?_⟩
     simp only [az, bz, cz, ones, Nat.mod_add_div, at_]
     revert h

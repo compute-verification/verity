@@ -201,14 +201,13 @@ theorem foldedRow_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (
     Finset.mem_univ, ite_true, mul_comm β]
   rfl
 
-/-- **The batch.** On a table that satisfies its constraints, where zerocheck's claims on A·z and B·z are true,
-    α·a + b + β is the circuit's table at zerocheck's point against the witness folded over the blocks. -/
-theorem batch_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S) (α β : F)
-    (hz : Satisfies S z) (he : ev.Holds lagrange z) :
-    ev.a * α + ev.b + β = sum (64 * 2 ^ (S.kLog - 6))
-      fun c => lincheckCircuit lagrange S ev.z ev.ρ α β c * lincheckWitness S ev.ρ z c := by
-  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
-  -- zerocheck's claims, block by block and column by column
+/-- **The batch, for any table**: Σ_c circuit(c)·witness(c) is α times A·z's extension at zerocheck's point, plus B·z's,
+plus β times the pin's extension at the block coordinates. -/
+theorem batch_split (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
+    (α β : F) :
+    extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) * α +
+      extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) + β * lincheckWitness S ev.ρ z S.pin =
+    sum (64 * 2 ^ (S.kLog - 6)) fun c => lincheckCircuit lagrange S ev.z ev.ρ α β c * lincheckWitness S ev.ρ z c := by
   have claim : ∀ M : Fin (2 ^ S.kLog) → Fin (2 ^ S.kLog) → Bool,
       extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply M (z o)) =
         ∑ o : Fin (2 ^ S.blocksLog), ∑ i : Fin (2 ^ S.kLog), ∑ c : Fin (2 ^ S.kLog),
@@ -223,13 +222,12 @@ theorem batch_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
     simp only [Fin.eta]
     refine Finset.sum_congr rfl fun c _ => ?_
     ring
-  obtain ⟨ha, hb, -⟩ := he
-  rw [← ha, ← hb, claim, claim, sum_eq, ← S.blocks.trans (Nat.mul_comm _ _), ← Fin.sum_univ_eq_sum_range]
+  rw [claim, claim, sum_eq, ← S.blocks.trans (Nat.mul_comm _ _), ← Fin.sum_univ_eq_sum_range]
   simp only [circuit_at, witness_at, add_mul, Finset.sum_add_distrib]
   have pin : (∑ c : Fin (2 ^ S.kLog), (if c = S.pin then β else 0) *
-      ∑ o : Fin (2 ^ S.blocksLog), (if z o c then (1 : F) else 0) * eqAt (S.outer ev.ρ) o) = β := by
-    simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true, hz.2.1, one_mul]
-    rw [Fin.sum_univ_eq_sum_range (fun o => eqAt (S.outer ev.ρ) o), eqAt_sum, mul_one]
+      ∑ o : Fin (2 ^ S.blocksLog), (if z o c then (1 : F) else 0) * eqAt (S.outer ev.ρ) o) =
+        β * ∑ o : Fin (2 ^ S.blocksLog), (if z o S.pin then (1 : F) else 0) * eqAt (S.outer ev.ρ) o := by
+    simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
   rw [pin]
   congr 1
   symm
@@ -239,6 +237,18 @@ theorem batch_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
   refine Finset.sum_comm.trans (Finset.sum_congr rfl fun o _ => Finset.sum_congr rfl fun i _ =>
     Finset.sum_congr rfl fun c _ => ?_)
   ring
+
+/-- **The batch.** On a table that satisfies its constraints, where zerocheck's claims on A·z and B·z are true,
+    α·a + b + β is the circuit's table at zerocheck's point against the witness folded over the blocks. -/
+theorem batch_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S) (α β : F)
+    (hz : Satisfies S z) (he : ev.Holds lagrange z) :
+    ev.a * α + ev.b + β = sum (64 * 2 ^ (S.kLog - 6))
+      fun c => lincheckCircuit lagrange S ev.z ev.ρ α β c * lincheckWitness S ev.ρ z c := by
+  obtain ⟨ha, hb, -⟩ := he
+  have pin : lincheckWitness S ev.ρ z S.pin = 1 := by
+    simp only [witness_at, hz.2.1, ite_true, one_mul]
+    rw [Fin.sum_univ_eq_sum_range (fun o => eqAt (S.outer ev.ρ) o), eqAt_sum]
+  rw [← batch_split, ha, hb, pin, mul_one]
 
 /-- **The check's equation is the folded table's**: the row's sum against `lincheckCircuit` folded is the claim the
     rounds leave. -/
