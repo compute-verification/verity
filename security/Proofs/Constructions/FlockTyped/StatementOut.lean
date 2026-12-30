@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.DeployedConstraints
+import verity.protocols.Encoding
 
 /-! **Constraints as a deployed statement** (`stmtOut`): one block with no range, every row a pair of Δ, the regions
 written as bytes. The constraints it stands for are the given ones (`constraintsOf_stmtOut`), so what `verifyBytes_iff`
@@ -68,7 +69,7 @@ theorem regionOut_wf {kLog blocksLog : ℕ} (R : Region kLog blocksLog) : Region
     exact j.isLt
   nodup := by
     simpa only [regionOut, List.toList_toArray] using R.distinct.map Fin.val_injective
-  free_size := by simpa [regionOut] using R.few
+  free_size := by simpa [regionOut, PT_LOCAL] using R.few
 
 theorem region_ext {kLog blocksLog : ℕ} {R T : Region kLog blocksLog} (free : R.free = T.free)
     (fixed : R.fixed = T.fixed) (bits : ∀ o i j, i.val = j.val → R.bits o i = T.bits o j) : R = T := by
@@ -139,8 +140,9 @@ theorem regions_regionOut {kLog blocksLog b : ℕ} (e : b = blocksLog) (l : List
     (h : ∀ reg ∈ l.map regionOut, RegionWF kLog reg) : HEq ((l.map regionOut).pmap (region kLog b) h) l := by
   subst e
   refine heq_of_eq ?_
-  rw [List.pmap_map]
-  exact (List.pmap_congr_left l fun R _ _ _ => region_regionOut R).trans (by simp)
+  induction l with
+  | nil => rfl
+  | cons R l ih => exact congrArg₂ List.cons (region_regionOut R) (ih _)
 
 /-- Constraints whose rows and regions are S's are S; b is S's blocks, computed another way. -/
 theorem constraints_ext {S : Constraints} {b : ℕ} (e : b = S.blocksLog)
