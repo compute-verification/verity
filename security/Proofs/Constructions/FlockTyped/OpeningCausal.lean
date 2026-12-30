@@ -116,11 +116,9 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   [Inhabited Digest]
 
 /-- **`OpeningCausal`**, on codecs that write numbers of their width and read them back. -/
-theorem opening_causal : ∀ (S : Constraints) (w : Witness S) (b : Batched E E S),
-    (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
-    Causal (openingTurns S.m numberBits) (fun c => c.Fit S) (openingDraws coin numberBits) fun c =>
-      openingMessages coin numberBits digest digestBits S.m
-        (opening ω node leaf low saltBits packing.pack packing.bit S w b c).2 :=
+theorem opening_causal : OpeningCausal (coin := coin) (numberBits := numberBits) (digest := digest)
+    (digestBits := digestBits) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
+    (packing := packing) :=
   fun S w b long back => causal_of_agrees fun c c' fit fit' =>
     opening_agrees ω node leaf low saltBits packing.pack packing.bit coin numberBits digest digestBits long back S w b c c'
       fit fit'

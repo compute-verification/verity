@@ -29,21 +29,21 @@ def MaskedUnlucky [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] {S : C
 section draws
 variable (elements : List E)
 
-def innerDraws : List (InnerCoins E) :=
+def everyInner : List (InnerCoins E) :=
   elements.flatMap fun ε => (seqs elements 10).flatMap fun b => elements.flatMap fun β =>
     (seqs elements innerQueries).map fun c => ⟨ε, b, β, c⟩
 
 def maskedDraws (S : Constraints) : List (MaskedCoins E S) :=
-  (repetitionDraws elements (hiddenSchedule S.m) S).flatMap fun p => (Transfer.pairs (wides elements) (wides elements)).flatMap
-    fun q => (innerDraws elements).map fun i => ⟨p, q, i⟩
+  (everyRepetition elements (hiddenSchedule S.m) S).flatMap fun p => (Transfer.pairs (wides elements) (wides elements)).flatMap
+    fun q => (everyInner elements).map fun i => ⟨p, q, i⟩
 
-def maskedSessionDraws (S : Constraints) : List (MaskedSessionCoins E S) :=
+def everyMaskedSession (S : Constraints) : List (MaskedSessionCoins E S) :=
   (draws (draws elements (24 + S.blocksLog)) 2).flatMap fun p => (maskedDraws elements S).flatMap fun r₁ =>
     (maskedDraws elements S).map fun r₂ => ⟨p, r₁, r₂⟩
 
 /-- **The uniform coins**, with each of `tapes`. -/
 def maskedUniformDraws {S : Constraints} (tapes : List (MaskedTape E S)) : List (MaskedTape E S × MaskedSessionCoins E S) :=
-  Transfer.pairs tapes (maskedSessionDraws elements S)
+  Transfer.pairs tapes (everyMaskedSession elements S)
 
 end draws
 
@@ -52,7 +52,7 @@ variable {elements : List E}
 
 theorem fit_maskedDraws [Add E] [Mul E] [OfNat E 0] [OfNat E 1] {S : Constraints} {c : MaskedCoins E S}
     (mem : c ∈ maskedDraws elements S) : c.Fit := by
-  simp only [maskedDraws, innerDraws, List.mem_flatMap, List.mem_map] at mem
+  simp only [maskedDraws, everyInner, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨p, hp, q, -, i, ⟨ε, -, b, hb, β, -, cs, hc, rfl⟩, rfl⟩ := mem
   exact ⟨fit_repetitionDraws hp, ((mem_seqs _).mp hb).1, ((mem_seqs _).mp hc).1⟩
 
@@ -60,7 +60,7 @@ theorem drawn_maskedUniform [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (saltBits : 
     (tapes : List (MaskedTape E S)) (long : ∀ t ∈ tapes, tapeBits saltBits S ≤ t.salts.length) :
     ∀ d ∈ maskedUniformDraws elements tapes, MaskedDrawn saltBits S d := by
   intro d mem
-  simp only [maskedUniformDraws, Transfer.pairs, maskedSessionDraws, List.mem_flatMap, List.mem_map] at mem
+  simp only [maskedUniformDraws, Transfer.pairs, everyMaskedSession, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨t, ht, c, ⟨p, -, r₁, h₁, r₂, h₂, rfl⟩, rfl⟩ := mem
   exact ⟨fit_maskedDraws h₁, fit_maskedDraws h₂, long t ht⟩
 
@@ -74,7 +74,7 @@ variable {F : Type} [Field F] [DecidableEq F] (elements : List F) (nodup : eleme
 omit [DecidableEq F] in
 include nodup in
 /-- **β**: zero on at most one in |elements| of the inner argument's coins. -/
-theorem hits_betaZero : hits (innerDraws elements) (fun i => i.β = 0) * elements.length ≤ (innerDraws elements).length := by
+theorem hits_betaZero : hits (everyInner elements) (fun i => i.β = 0) * elements.length ≤ (everyInner elements).length := by
   set L := (seqs elements innerQueries).length
   set B := (seqs elements 10).length
   have inner : ∀ b : List F, ∀ ε : F, hits (elements.flatMap fun β => (seqs elements innerQueries).map fun c =>
@@ -85,10 +85,10 @@ theorem hits_betaZero : hits (innerDraws elements) (fun i => i.β = 0) * element
         obtain ⟨_, -, rfl⟩ := mem
         rfl]
       simpa using Nat.mul_le_mul_right L (hits_value elements nodup 0)
-  have len : (innerDraws elements).length = elements.length * (B * (elements.length * L)) := by
-    rw [innerDraws, length_flatMap_const _ _ (B * (elements.length * L)) fun _ =>
+  have len : (everyInner elements).length = elements.length * (B * (elements.length * L)) := by
+    rw [everyInner, length_flatMap_const _ _ (B * (elements.length * L)) fun _ =>
       length_flatMap_const _ _ _ fun _ => length_flatMap_const _ _ _ fun _ => List.length_map _]
-  have count : hits (innerDraws elements) (fun i => i.β = 0) ≤ elements.length * (B * L) :=
+  have count : hits (everyInner elements) (fun i => i.β = 0) ≤ elements.length * (B * L) :=
     Common.hits_flatMap _ _ _ _ fun ε _ => Common.hits_flatMap _ _ _ _ fun b _ => inner b ε
   rw [len]
   calc _ ≤ elements.length * (B * L) * elements.length := Nat.mul_le_mul_right _ count
@@ -109,9 +109,9 @@ include nodup in
 theorem hits_stops (S : Constraints) :
     hits (maskedDraws elements S) Stops * elements.length ^ 2 ≤
       ((S.m - 13 + 2) * elements.length + 1) * (maskedDraws elements S).length := by
-  set reps := repetitionDraws elements (hiddenSchedule S.m) S
+  set reps := everyRepetition elements (hiddenSchedule S.m) S
   set pairs := Transfer.pairs (wides elements) (wides elements)
-  set inner := innerDraws elements
+  set inner := everyInner elements
   set q := elements.length
   have lp : ∀ p : RepetitionCoins F S, (pairs.flatMap fun x => inner.map fun i => (⟨p, x, i⟩ : MaskedCoins F S)).length =
       pairs.length * inner.length := fun p => length_flatMap_const _ _ _ fun _ => List.length_map _

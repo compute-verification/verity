@@ -56,8 +56,8 @@ end counts
 section session
 variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
   {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
   [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [Inhabited Digest]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
@@ -120,7 +120,7 @@ local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pin
   (constraints := constraints) (encode := encode)
 
 /-- **The session agrees.** -/
-theorem session_agrees (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+theorem session_agrees (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c c' : SessionCoins E (constraints s)) (fit : c.Fit) (fit' : c'.Fit) :
     Agrees (sessionTurns (constraints s) numberBits) (sessionDraws coin numberBits c) (sessionDraws coin numberBits c')
       (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
@@ -160,10 +160,10 @@ theorem session_agrees (s : CircuitStatement D commit) (a : Opening D (Blind := 
 
 omit long back in
 /-- **`SessionCausal`**, on codecs that write numbers of their width and read them back. -/
-theorem session_causal : ∀ (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool),
-    (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
-    Causal (sessionTurns (constraints s) numberBits) (fun c => c.Fit) (sessionDraws coin numberBits) fun c =>
-      sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c) :=
+theorem session_causal : SessionCausal (coin := coin) (numberBits := numberBits) (digest := digest)
+    (digestBits := digestBits) (D := D) (commit := commit) (constraints := constraints) (encode := encode)
+    (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node) (leaf := leaf)
+    (saltBits := saltBits) (low := low) :=
   fun s a tape long back => causal_of_agrees fun c c' fit fit' =>
     session_agrees coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
       saltBits low long back s a tape c c' fit fit'

@@ -95,13 +95,8 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
 
 omit long back in
 /-- **`FrontCausal`**, on codecs that write numbers of their width and read them back. -/
-theorem front_causal : ∀ (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S),
-    (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
-    Causal (frontTurns S numberBits) (fun _ => True) (frontDraws coin numberBits) fun c =>
-      let (ev, zr) := zerocheck lagrange skip pinned S z c.zerocheck
-      let (ab, lr) := lincheck lagrange S z ev c.lincheck
-      let (_, sr) := ringSwitch packing S z (gather ab (ev.cClaim lagrange) links) c.ringSwitch
-      frontMessages coin numberBits S zr lr sr :=
+theorem front_causal : FrontCausal (coin := coin) (numberBits := numberBits) (lagrange := lagrange) (skip := skip)
+    (pinned := pinned) (packing := packing) :=
   fun S z links long back => causal_of_agrees fun c c' _ _ =>
     front_agrees coin numberBits long back lagrange skip pinned packing S z links c c'
 

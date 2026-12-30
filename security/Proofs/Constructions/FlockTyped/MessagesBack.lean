@@ -18,8 +18,8 @@ theorem reads_pair {f : Format X} {g : Format Y} {x : X} {y : Y} (a : Reads (Dra
     simp only [Draws.next, StateT.run] at a' b' ⊢
     simp [Format.pair, List.append_assoc, a', b']
 
-theorem reads_map {f : Format X} (to : X → Y) (back : Y → X) {y : Y} (e : to (back y) = y)
-    (a : Reads (Draws.next f) (f.write (back y)) (back y)) : Reads (Draws.next (f.map to back)) ((f.map to back).write y) y :=
+theorem reads_map {f : Format X} (into : X → Y) (back : Y → X) {y : Y} (e : into (back y) = y)
+    (a : Reads (Draws.next f) (f.write (back y)) (back y)) : Reads (Draws.next (f.map into back)) ((f.map into back).write y) y :=
   fun rest => by
     have a' := a rest
     simp only [Draws.next, StateT.run] at a' ⊢

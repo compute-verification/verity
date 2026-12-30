@@ -132,6 +132,9 @@ import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
 import Proofs.Constructions.FlockTyped.StatementCompleteness
+import Proofs.Constructions.FlockTyped.HonestCoins
+import Proofs.Constructions.FlockTyped.HonestLaw
+import Proofs.Constructions.FlockTyped.ConversationCompleteness
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
@@ -267,4 +270,8 @@ two masked verifiers accept the same bytes (`maskedVerifyBytes_iff`); `MaskedVer
 `MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
 `MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis (`masked_complete_of_fitted_play`,
 `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
+`HonestCoins.lean`, every draw's width (`sessionDraws_widths`) and the coins the honest prover completes from the draws so
+far (`completeCoins_mixed`); `HonestLaw.lean`, the honest prover's run of the conversation (`honest_law`);
+`ConversationCompleteness.lean`, completeness of that run, at a circuit statement on all but 2^-122 of the uniform draws
+(`conversation_complete`, `conversation_statement_complete`).
 -/

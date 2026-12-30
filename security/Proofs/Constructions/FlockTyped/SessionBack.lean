@@ -49,7 +49,7 @@ theorem replied_fold (m l : Nat) (f : Fold Digest E) (hr : lanesAt m l - 1 ≤ f
   have bt := replied_next (rs batch)
   simp only [Replied] at head close sample bt
   simp only [readFold, foldMessages, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
-    List.singleton_append, List.nil_append, StateT.run_bind]
+    List.nil_append, StateT.run_bind]
   rw [head]
   simp only [Option.bind_eq_bind, Option.bind_some]
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, close]
