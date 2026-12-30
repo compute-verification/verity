@@ -38,12 +38,12 @@ Construction: none of its own and no useful output; its correctness laws are `se
 `masked_session_correct`, the check accepts the honest session. Response: the table's commitment, each phase's
 replies, the opening's with each next level's cap and samples, and after the last coin the opened rows with their
 salts and paths. Handoff: not applicable: what SPOT's interface to a base argument reads is knowledge soundness,
-stated here as `KnowledgeSoundness` and composed for any prover's run from counts some of which are still to be proved
-(`conversation_knowledge_sound`). Program form: every phase, `session` and `flock` are plain Lean functions, and where
-one runs from a table the table is proved equal to the function (`Memo.lean`; the verifiers' entries,
-`verifyTables_eq` and `maskedVerifyTables_eq`). The order of the turns is `conversation` (masked:
-`maskedConversation`), a chain of Common's turns on Core's execution: each message one value of the response, each
-draw one group of the coins, the verdict `flock` on what is read back.
+stated here as `KnowledgeSoundness` and composed for any prover's run from counts, each proved
+(`conversation_knowledge_sound`), with an extractor that searches every table. Program form: every phase, `session`
+and `flock` are plain Lean functions, and where one runs from a table the table is proved equal to the function
+(`Memo.lean`; the verifiers' entries, `verifyTables_eq` and `maskedVerifyTables_eq`). The order of the turns is
+`conversation` (masked: `maskedConversation`), a chain of Common's turns on Core's execution: each message one value
+of the response, each draw one group of the coins, the verdict `flock` on what is read back.
 
 ## (i) What the prover has to solve
 
@@ -106,21 +106,24 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   deciding, on that library's graph, at profiles with narrow leaves. The first three: PROBABILITY over the verifier's
   live coins. The last, for an honest verifier: at any fixed coins, PROBABILITY over the prover's tape; primitive
   idealized: hm96's leaves hide (`Hm96Hiding`, error δ). Errors and other hypotheses are that entry's.
-* `conversation_sound_exhaustive_run`, `Deployed.conversation_sound_exhaustive_deployed`. COUNT over the link points,
-  both repetitions' coins and the extractor's seeds (`seededDraws`), any prover of `conversation`, at the deployed
-  field and a table of 2^22 to 2^35 bits: the draws on which `flock` accepts and the extractor, which searches every
-  table (`searchDecoder`), finds no opening of the circuit statement are at most `Errors.bound` at the deployed counts
-  (`Deployed.errors`: the link's, the front's and the opening's, `openingBound` at the radius `Deployed.radAt` and the
-  list size `Deployed.listAt`), plus the draws on which the run is broken, unbound or lost (`Broken`, `Unbound`,
-  `Lost`). A check on the statement: its block has at most 2^35 bits; the number of tables near a word is
-  `Deployed.listSize`'s. No assumption. Each of the three events is bounded for any prover
-  (`conversation_knowledge_sound_bounded`, and at the deployed parameters `Deployed.knowledge_sound_deployed`): the
-  broken draws by the pairs of runs that collide at level 0 (`broken_pairs`), the lost ones by a share 2^d₀/(e·reruns)
-  (`extraction`), small only when the reruns outnumber level 0's positions, and the unbound ones by `unboundBound`
-  (`unbound_count`, `conversation_unbound_share`): at each level above 0, the square root of the product of the
-  prefixes' number, the positions, the queries and the pairs of runs on one prefix that collide. A `Prop` still to be
-  proved: `Numbers`, that `Errors.bound` at the deployed counts is at most 2^-200 of the draws. The extractor's time
-  is not bounded.
+* `conversation_sound_exhaustive_run`, `Deployed.conversation_sound_exhaustive_deployed`,
+  `Deployed.knowledge_sound_deployed`. COUNT over the link points, both repetitions' coins and the extractor's seeds
+  (`seededDraws`), any prover of `conversation`, at the deployed field and a table of 2^22 to 2^35 bits: the draws on
+  which `flock` accepts and the extractor, which searches every table (`searchDecoder`), finds no opening of the
+  circuit statement are at most `Errors.bound` at the deployed counts (`Deployed.errors`: the link's, the front's and
+  the opening's, `openingBound` at the radius `Deployed.radAt` and the list size `Deployed.listAt`), plus the draws on
+  which the run is broken, unbound or lost (`Broken`, `Unbound`, `Lost`). A check on the statement: its block has at
+  most 2^35 bits; the number of tables near a word is `Deployed.listSize`'s. No assumption. Each of the three events
+  is bounded for any prover (`conversation_knowledge_sound_bounded`, and at the deployed parameters
+  `Deployed.knowledge_sound_deployed`): the broken draws by the pairs of runs that collide at level 0
+  (`broken_pairs`), the lost ones by a share 2^d₀/(e·reruns) (`extraction`), small only when the reruns outnumber
+  level 0's positions, and the unbound ones by `unboundBound` (`unbound_count`, `conversation_unbound_share`): at each
+  level above 0, the square root of the product of the prefixes' number, the positions, the queries and the pairs of
+  runs on one prefix that collide. `Errors.bound` at the deployed counts is at most 2^-200 of the draws (`Numbers`,
+  proved: `Deployed.errors_small`) at a statement of at most 2^10 ports, a second check on the statement. So
+  `Deployed.knowledge_sound_deployed` has no hypothesis but the two checks and at least one rerun: the accepted draws
+  with no extracted opening are at most 2^-200 of the draws plus the three events' bounds. The extractor's time is not
+  bounded.
 * `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
   rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most b·n of
   every |E| coin tuples, |E| the number of elements drawn from and b the coins at which one round moves two different
@@ -136,13 +139,14 @@ coins' fold, `LanesFold`, both proved at the deployed code, `Deployed.listSize` 
 the extractor's reruns (`extraction`), the tree's binding as broken pairs (`merkle_binding`, `broken_pairs`). A
 decoder that searches every table lists every table within the radius (`searchDecoder`, `searchDecoder_complete`), and
 `conversation_sound_exhaustive` is the composition at it: its extractor's time is not bounded, so it is not knowledge
-soundness with an efficient extractor, which needs an efficient list decoder for the code. A `Prop` still to be
-proved: that the error is at most 2^-200 of the draws (`Numbers`). Zero knowledge of `maskedFlock`: `Simulation`,
-stated of `maskedSession`, is proved of nothing; knowledge soundness of `maskedFlock` is not stated. Nor: more for a
-prover that deviates in `maskedConversation` than `masked_run_law` and `masked_session_order`; codecs at the deployed
-verifier's own digests; a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a theorem
-joining a circuit statement's `constraints` to a deployed statement's, so the completeness above and `verifyBytes_iff`
-are about different constraints; any bound on the prover's or the verifier's time.
+soundness with an efficient extractor, which needs an efficient list decoder for the code. Nor a bound that is small
+without it: the lost draws' share is small only when the reruns outnumber level 0's positions, and the broken and
+unbound draws are bounded by counts of colliding pairs of runs, not by a number. Zero knowledge of `maskedFlock`:
+`Simulation`, stated of `maskedSession`, is proved of nothing; knowledge soundness of `maskedFlock` is not stated.
+Nor: more for a prover that deviates in `maskedConversation` than `masked_run_law` and `masked_session_order`; codecs
+at the deployed verifier's own digests; a `CommitmentCircuit` for the deployed commitment (the example's is of a toy);
+a theorem joining a circuit statement's `constraints` to a deployed statement's, so the completeness above and
+`verifyBytes_iff` are about different constraints; any bound on the prover's or the verifier's time.
 
 ## (iii) How Verity uses it
 
