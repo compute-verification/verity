@@ -25,6 +25,7 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
 import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
 import Proofs.Constructions.FlockTyped.DeployedOpeningRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningLoop
+import Proofs.Constructions.FlockTyped.DeployedOpeningForward
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
