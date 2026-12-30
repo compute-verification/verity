@@ -31,6 +31,14 @@ def wordAt (w₀ : Nat → List Word) (ws : Nat → Nat → List Word) (l : Nat)
 def Near (lv : Level) (rad : Nat) (word : Nat → List Word) (g : Nat → E) : Prop :=
   hits (List.range (2 ^ lv.d)) (fun p => word p ≠ codeRow ω packing.bit lv g p) ≤ rad
 
+/-- **ListSize**, a `Prop` still to be proved: at each level l up to the last, the tables near any word within
+    `rad l`, distinct on the level's entries, number at most `L l` (the list-decoding bound of the level's code at its
+    radius). -/
+def ListSize (S : Constraints) (rad L : Nat → Nat) : Prop :=
+  ∀ l ≤ lastIndex S.m, ∀ (word : Nat → List Word) (gs : List (Nat → E)),
+    gs.Pairwise (fun g g' => ∃ i < 2 ^ ((levelOf S.m l).cols + (levelOf S.m l).lanes), g i ≠ g' i) →
+    (∀ g ∈ gs, Near packing ω (levelOf S.m l) (rad l) word g) → gs.length ≤ L l
+
 /-- A row's lanes folded at the coins, one number of K: what the queries' sum reads of the row (`enforced`). -/
 def rowFold (rounds : List (Wide E)) (row : List Word) : Wide E :=
   row.zipIdx.foldl (fun acc (w, l) => acc + eqList rounds l * packing.pack w) (0 : Wide E)
