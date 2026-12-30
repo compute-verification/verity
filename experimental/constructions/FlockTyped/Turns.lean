@@ -205,4 +205,9 @@ def Causal {C : Type} (ts : List Move) (fit : C → Prop) (draws messages : C �
   ∀ c c' k, fit c → fit c' → (draws c).take (drawsBeforeSend ts k) = (draws c').take (drawsBeforeSend ts k) →
     (messages c)[k]? = (messages c')[k]?
 
+/-- The messages before the first move at which `stop` holds; all of them where it holds at none. -/
+def sentBefore : List Move → (Nat → Bool) → Nat
+  | [], _ => 0
+  | t :: ts, stop => if stop 0 then 0 else (if t.isDraw then 0 else 1) + sentBefore ts fun i => stop (i + 1)
+
 end Constructions.FlockTyped
