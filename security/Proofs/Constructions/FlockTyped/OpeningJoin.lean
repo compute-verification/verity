@@ -66,7 +66,8 @@ theorem halveAll_size (rs : List (Wide F)) (f : Front F) : (halveAll rs f).size 
     show (halveAll rs (f.halve r)).size = _
     rw [ih, Front.halve, List.length_cons, pow_succ', Nat.div_div_eq_div_mul]
 
-variable (ω : ℕ → F) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ) (low : F → ℕ)
+variable (ω : ℕ → F) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ)
   (pack : Word → F) (unpack : F → Word)
 
 /-- A sample's value as the check reads it: the front's sum against eq at its point. -/
@@ -81,7 +82,7 @@ theorem split_word (f : Front F) : f.split.word = Wide.ofE ∘ f.split.table := 
 
 /-- **A level tracks the front**: on the honest fold of a level whose front is its table, the check's claim is the
     front's after, the front is again its table, of the next level's size, and its queries' paths open to its cap. -/
-theorem level_tracks (sch : List Level) (l : ℕ) (tape : List Bool) (g : ℕ → F) (f : Front F)
+theorem level_tracks [DecidableEq Digest] (sch : List Level) (l : ℕ) (tape : List Bool) (g : ℕ → F) (f : Front F)
     (rounds : List (Wide F)) (z₁ z₂ : List F) (β₁ β₂ : F) (q : QueryCoins F) (s : Carried F F)
     (hw : f.word = Wide.ofE ∘ g) (hsize : f.size = 2 ^ ((sch.getD l ⟨0, 0, 0, 0⟩).cols + (sch.getD l ⟨0, 0, 0, 0⟩).lanes))
     (hr : rounds.length = (sch.getD l ⟨0, 0, 0, 0⟩).lanes) (hr0 : rounds ≠ [])

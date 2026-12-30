@@ -54,15 +54,15 @@ messages of the level before (level 0's after its k0 and three more). -/
 def msgAt (m l : ℕ) : ℕ := if l = 0 then 1 else firstLanes m + 4 + 7 * (l - 1)
 
 /-- A level's messages below the last. -/
-def foldAt (m : ℕ) (p : LigeritoProof) (l : ℕ) : Fold F128 :=
+def foldAt (m : ℕ) (p : LigeritoProof) (l : ℕ) : Fold ByteArray F128 :=
   ⟨(List.range (levelAt m l).lanes).map fun i => unsaid p.messages[msgAt m l + i]!,
-    (p.recursiveCaps[l]!).toList.map root,
+    (p.recursiveCaps[l]!).toList,
     [(p.oodValues[2 * l + 1]!, unsaid p.messages[msgAt m l + (levelAt m l).lanes]!),
       (p.oodValues[2 * l + 2]!, unsaid p.messages[msgAt m l + (levelAt m l).lanes + 1]!)],
     unsaid p.messages[msgAt m l + (levelAt m l).lanes + 2]!⟩
 
 /-- **The opening's response**, read from the deployed proof. -/
-def openingResponse (m : ℕ) (p : LigeritoProof) : OpeningResponse F128 :=
+def openingResponse (m : ℕ) (p : LigeritoProof) : OpeningResponse ByteArray F128 :=
   ⟨p.oodValues[0]!, unsaid p.messages[0]!, (List.range (levelsAt m - 1)).map (foldAt m p),
     (List.range 4).map (fun i => unsaid p.messages[msgAt m (levelsAt m - 1) + i]!), p.finalProof.yr.toList⟩
 
@@ -74,7 +74,7 @@ def openedAt (m : ℕ) (p : LigeritoProof) (l : ℕ) : Array (Array F128) × Arr
   else (p.finalProof.rows, p.finalProof.siblings, p.finalProof.salts)
 
 /-- **The opening's openings**, read from the deployed proof: a query's path is its d − c siblings. -/
-def openingsOf (m : ℕ) (word : F128 → Word) (p : LigeritoProof) : Openings F128 :=
+def openingsOf (m : ℕ) (word : F128 → Word) (p : LigeritoProof) : Openings ByteArray :=
   (List.range (levelsAt m)).map fun l =>
     queried word (openedAt m p l).1 (openedAt m p l).2.1 (openedAt m p l).2.2
       ((levelAt m l).d - (levelAt m l).cap) (levelAt m l).queries
@@ -116,9 +116,9 @@ def Widths (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) (l : ℕ) : Pro
     (openedAt m p l).2.1.size = (levelAt m l).queries * ((levelAt m l).d - (levelAt m l).cap)
 
 /-- Level l's paths, as the typed check reads them. -/
-def PathsAt (m : ℕ) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ)
+def PathsAt (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray) (saltBits : ℕ)
     (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k l : ℕ) : Prop :=
-  paths node leaf saltBits (levelAt m l) ((capOf cap p l).toList.map root) (posOf m rs k l)
+  paths node leaf saltBits (levelAt m l) ((capOf cap p l).toList) (posOf m rs k l)
     ((openingsOf m word p).getD l ⟨[], [], []⟩) = true
 
 /-- **What the deployed run carries into level l ≥ 1** and the typed state there: the record's cursor at level l's

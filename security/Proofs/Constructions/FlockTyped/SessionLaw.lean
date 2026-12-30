@@ -14,11 +14,11 @@ open Finset Verity Verity.Security
 variable {F : Type} [Field F] [CharP F 2] [Extension F] (lagrange : F → Fin 64 → F) (skip : SkipDomain F)
   (pinned : Fin 7 → F) (facts : ∀ z, SkipFacts lagrange skip.nodes z (skip.vanishing z) (skip.other z))
   (fixed : ∀ i, pinned i ≠ 1) (packing : Packing F) (pf : PackingFacts packing) (ω : ℕ → F)
-  (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ) (low : F → ℕ)
+  {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ)
 
 include facts fixed pf in
 /-- **A repetition's law** (`RepetitionCorrect`). -/
-theorem repetition_correct : RepetitionCorrect lagrange skip pinned packing ω node leaf saltBits low := by
+theorem repetition_correct [DecidableEq Digest] : RepetitionCorrect lagrange skip pinned packing ω node leaf saltBits low := by
   intro S w points c hz h1 h2 hout hfit hsalt r chk
   obtain ⟨z₁, z₂, z₃⟩ := zerocheck_phase_correct lagrange skip pinned facts fixed S w.table c.zerocheck hz hout
   obtain ⟨l₁, l₂, l₃⟩ := lincheck_phase_correct lagrange S w.table _ c.lincheck hz z₃
@@ -49,7 +49,7 @@ variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescriptio
 
 include facts fixed pf in
 /-- **The session's law** (`SessionCorrect`). -/
-theorem session_correct [DecidableEq F] :
+theorem session_correct [DecidableEq F] [DecidableEq Digest] :
     SessionCorrect D commit constraints encode lagrange skip pinned packing ω node leaf saltBits low := by
   intro s a tape c hz h1 h2 ho₁ ho₂ hf₁ hf₂ hs
   have R₁ := repetition_correct lagrange skip pinned facts fixed packing pf ω node leaf saltBits low (constraints s)

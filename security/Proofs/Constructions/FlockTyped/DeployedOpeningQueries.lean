@@ -6,7 +6,7 @@ weights `eqList` are the deployed tables `eqTable` and `eqTableK` entry by entry
 `eqList_tableK`), so the two sums are the same on rows of the level's width. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
-open _root_.Flock (F128 F256 eqTable eqTableK)
+open _root_.Flock (F128 F256 eqTableK)
 open FlockSoundness.Refine (gOf gOf_add gOf_mul gOf_one fOf fOf_add fOf_mul fOf_one fOf_injective consE)
 
 /-- eq at a point is the product of its coordinates' factors, through any map that respects + , · and 1. -/
@@ -32,7 +32,7 @@ theorem eqList_map {W R : Type} [Add W] [Mul W] [OfNat W 0] [OfNat W 1] [CommRin
 
 /-- The typed eq over F is the deployed table, below its size. -/
 theorem eqList_table (alpha : List F128) (j : ℕ) (hj : j < 2 ^ alpha.length) :
-    eqList alpha j = (eqTable alpha.toArray)[j]! := by
+    eqList alpha j = (_root_.Flock.eqTable alpha.toArray)[j]! := by
   apply fOf_injective
   rw [FlockSoundness.Refine.eqTable_eqList _ j (by simpa using hj), eqList_map fOf fOf_add fOf_mul fOf_one]
 

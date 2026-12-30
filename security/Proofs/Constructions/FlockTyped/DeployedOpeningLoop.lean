@@ -85,7 +85,7 @@ section level
 variable (pack : Word → F128) (low : F128 → ℕ)
 
 /-- A level below the last, its two samples written out. -/
-theorem level_eq (l : ℕ) (lv : Level) (f : Fold F128) (c : FoldCoins F128) (o : Queried) (s : Carried F128 F128)
+theorem level_eq (l : ℕ) (lv : Level) (f : Fold ByteArray F128) (c : FoldCoins F128) (o : Queried ByteArray) (s : Carried F128 F128)
     (y₁ y₂ : F128) (m₁ m₂ : Said F128) (z₁ z₂ : List F128) (β₁ β₂ : F128)
     (hf : f.samples = [(y₁, m₁), (y₂, m₂)]) (hc : c.samples = [(z₁, β₁), (z₂, β₂)]) :
     level pack low l lv f c o s =
@@ -147,8 +147,8 @@ theorem loop_run {σ α : Type} (body : ℕ → σ → LM (ForInStep σ)) (R : �
       rwa [show fuel + 1 - 1 = fuel by omega] at this
 
 section forward
-variable {ms : _root_.Flock.MerkleScheme} {word : F128 → Word} {node : Root → Root → Root}
-  {leaf : List Word → List Bool → Root} (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+variable {ms : _root_.Flock.MerkleScheme} {word : F128 → Word}
+  {leaf : List Word → List Bool → ByteArray} (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   (pack : Word → F128) (hpw : ∀ x, pack (word x) = x)
 
 /-! ## A level's queries -/
@@ -171,7 +171,7 @@ theorem merkle_level (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) (rs :
       if l + 1 < levelsAt m then 4 else 0)) (hn : coins.size = dl.q)
     (hmc : _root_.Flock.merkleCheck ms cap' dl.cap dl.d (_root_.Flock.positions dl coins) rows sibs salts
       (2 ^ dl.lanes) = .ok ()) :
-    Widths m cap p l ∧ PathsAt m node leaf (8 * ms.saltBytes) word cap p rs k l ∧
+    Widths m cap p l ∧ PathsAt m ms.node leaf (8 * ms.saltBytes) word cap p rs k l ∧
       (_root_.Flock.positions dl coins).toList = posOf m rs k l ∧ rows.size = dl.q ∧
       ∀ j < dl.q, rows[j]!.size = 2 ^ dl.lanes := by
   have hpos := positions_deployed (levelAt m l) dl (by rw [hs]) hd.symm coins.toList (by
@@ -205,11 +205,11 @@ theorem enforced_level (fold : List (Wide F128)) (alpha : List F128) (rows : Arr
 
 /-- What the loop carries before its iteration i, the typed fold having done levels 0, …, i: `Sim` at level i + 1,
 the caps and positions the typed fold has listed, and the levels whose paths have verified. -/
-def LoopInv (m : ℕ) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ)
+def LoopInv (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray) (saltBits : ℕ)
     (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k i : ℕ)
     (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : _root_.Flock.LState) (t : _root_.Flock.Transcript)
-    (a : Carried F128 F128 × List (List Root) × List (List ℕ)) : Prop :=
-  Sim m p rs k (i + 1) v st t a.1 ∧ a.2.1 = (List.range (i + 2)).map (fun l => (capOf cap p l).toList.map root) ∧
+    (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) : Prop :=
+  Sim m p rs k (i + 1) v st t a.1 ∧ a.2.1 = (List.range (i + 2)).map (fun l => (capOf cap p l).toList) ∧
     a.2.2 = (List.range (i + 1)).map (posOf m rs k) ∧
     (∀ l < i + 1, Widths m cap p l ∧ PathsAt m node leaf saltBits word cap p rs k l) ∧
     ∀ cs ∈ st.conss.toList, cs.pos.size ≤ 2 ^ cs.alpha.size

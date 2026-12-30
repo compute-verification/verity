@@ -41,7 +41,7 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 /-! ## The phases. Each is one computation, (what the next phase needs, the response), and one pure check of a
     response, (the claim after, the equations that must hold), at any numbers A the coins act on. -/
 variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
-  (ω : Nat → E) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : Nat) (low : E → Nat)
+  (ω : Nat → E) {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (low : E → Nat)
 
 /-! ## One repetition, and the session -/
 
@@ -51,17 +51,17 @@ def gather {A : Type} {S : Constraints} (ab c : Claim E A S) (links : Fin (2 * S
   if h : i.val < 2 then (if i.val = 0 then ab else c)
   else links ⟨i.val - 2, by have := i.isLt; unfold Constraints.claims at this; omega⟩
 
-def repetition (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
-    (c : RepetitionCoins E S) : Openings E × RepetitionResponse E E S :=
+def repetition [Inhabited Digest] (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
+    (c : RepetitionCoins E S) : Openings Digest × RepetitionResponse Digest E E S :=
   let (ev, zr) := zerocheck lagrange skip pinned S w.table c.zerocheck
   let (ab, lr) := lincheck lagrange S w.table ev c.lincheck
   let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
   opening ω node leaf low saltBits packing.pack packing.bit S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
 /-- Its equations, its product, and the check still owed on the openings. -/
-def checkRepetition {A : Type} [Sent E A] (S : Constraints) (r : List Root) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (m : RepetitionResponse E A S) (c : RepetitionCoins E S) :
-    (Openings A → List (Equation A) × Bool) × List (Equation A) × Product A :=
+def checkRepetition [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (r : List Digest) (links : Fin (2 * S.regions.length) → Claim E A S)
+    (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) :
+    (Openings Digest → List (Equation A) × Bool) × List (Equation A) × Product A :=
   let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
   let (ab, e₂) := checkLincheck lagrange S ev m.lincheck c.lincheck
   let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
@@ -70,8 +70,8 @@ local notation "rep" => repetition lagrange skip pinned packing ω node leaf sal
 local notation "checkRep" => checkRepetition lagrange skip pinned packing ω node leaf saltBits low
 
 /-- The table is sent as its cap; the openings of both repetitions come after every coin. -/
-def session (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
-    (c : SessionCoins E (constraints s)) : SessionResponse E E (constraints s) :=
+def session [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+    (c : SessionCoins E (constraints s)) : SessionResponse Digest E E (constraints s) :=
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
   let (o₁, first) := rep (constraints s) w (link (constraints s) c.points) c.first
   let (o₂, second) := rep (constraints s) w (link (constraints s) c.points) c.second
@@ -79,7 +79,7 @@ def session (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (ta
 
 /-- Every equation of both repetitions and of their owed checks, both repetitions' products, and whether every path
     verifies. -/
-def equations {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse E A S) (c : SessionCoins E S) :
+def equations [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse Digest E A S) (c : SessionCoins E S) :
     List (Equation A) × List (Product A) × Bool :=
   let links := fun i => (link S c.points i).lift
   let (owed₁, e₁, p₁) := checkRep S m.root links m.first c.first
@@ -92,36 +92,36 @@ local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pin
 local notation "equationsOf" => equations lagrange skip pinned packing ω node leaf saltBits low
 
 /-- **Flock** accepts when every equation and every product holds and every path verifies. -/
-def flock [DecidableEq E] (s : CircuitStatement D commit) (m : SessionResponse E E (constraints s))
+def flock [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) (m : SessionResponse Digest E E (constraints s))
     (c : SessionCoins E (constraints s)) : Bool :=
   let (es, ps, paths) := equationsOf (constraints s) m c
   paths && es.all (fun e => decide (e.1 = e.2)) && ps.all fun p => decide (p.claim = p.a * p.b)
 
 /-- What masked Flock sends: the pads' root before any coin, the masked session, and the inner proof last. -/
-structure Masked (E : Type) (S : Constraints) (Inner : Type) where
-  (pads : Root)
-  (session : SessionResponse E E S)
+structure Masked (Digest E : Type) (S : Constraints) (Inner : Type) where
+  (pads : Digest)
+  (session : SessionResponse Digest E E S)
   (inner : Inner)
 
 section Masked
 -- P: affine forms in the pads. `read` takes a sent number to its form; `mask` adds the pads, which the tape gives,
 -- and commits the padded table; `inner` makes the inner proof against the pads' root and `settle` checks it.
-variable {P Inner : Type} [Sent E P] (padsRoot : {S : Constraints} → Witness S → Root)
-  (read : (S : Constraints) → SessionResponse E E S → SessionResponse E P S)
-  (mask : (S : Constraints) → Witness S → SessionResponse E E S → SessionResponse E E S)
+variable {P Inner : Type} [Sent E P] (padsRoot : {S : Constraints} → Witness S → Digest)
+  (read : (S : Constraints) → SessionResponse Digest E E S → SessionResponse Digest E P S)
+  (mask : (S : Constraints) → Witness S → SessionResponse Digest E E S → SessionResponse Digest E E S)
   (inner : (S : Constraints) → Witness S → List (Equation P) → List (Product P) → Inner)
-  (settle : Root → Inner → List (Equation P) → List (Product P) → Bool)
+  (settle : Digest → Inner → List (Equation P) → List (Product P) → Bool)
 
 /-- **Masked Flock**: the same checks at the forms; the inner proof settles their equations and products. -/
-def maskedFlock (s : CircuitStatement D commit) (m : Masked E (constraints s) Inner) (c : SessionCoins E (constraints s)) :
+def maskedFlock [DecidableEq Digest] (s : CircuitStatement D commit) (m : Masked Digest E (constraints s) Inner) (c : SessionCoins E (constraints s)) :
     Bool :=
   let (es, ps, paths) := equationsOf (constraints s) (read (constraints s) m.session) c
   paths && settle m.pads m.inner es ps
 
 /-- The masked prover: the same session, masked, and the inner proof. On coins where the mask slot's weights lack
     full rank at the link and round points it refuses. -/
-def maskedSession (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
-    (c : SessionCoins E (constraints s)) : Masked E (constraints s) Inner :=
+def maskedSession [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+    (c : SessionCoins E (constraints s)) : Masked Digest E (constraints s) Inner :=
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
   let m := sessionOf s a tape c |> mask (constraints s) w
   let (es, ps, _) := equationsOf (constraints s) (read (constraints s) m) c
@@ -129,9 +129,9 @@ def maskedSession (s : CircuitStatement D commit) (a : Opening D (Blind := Blind
 
 /-- **Simulation**: given the statement and the coins, one simulator gives what masked Flock sends, whatever the
     opening. -/
-def Simulation (s : CircuitStatement D commit) {Dist : Type → Type} [Functor Dist] (tape : Dist (List Bool))
-    (efficient : (Unit × SessionCoins E (constraints s) → Dist (Masked E (constraints s) Inner)) → Prop)
-    (close : Dist (Masked E (constraints s) Inner) → Dist (Masked E (constraints s) Inner) → Prop) : Prop :=
+def Simulation [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit) {Dist : Type → Type} [Functor Dist] (tape : Dist (List Bool))
+    (efficient : (Unit × SessionCoins E (constraints s) → Dist (Masked Digest E (constraints s) Inner)) → Prop)
+    (close : Dist (Masked Digest E (constraints s) Inner) → Dist (Masked Digest E (constraints s) Inner) → Prop) : Prop :=
   SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, t)) id
     (fun wt c _ => maskedSession (lagrange := lagrange) (skip := skip) (pinned := pinned)
       (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
@@ -146,7 +146,7 @@ end Masked
 
 /-- **Completeness**: for an opening that satisfies the relation, Flock accepts the honest session on all but ε
     of the draws of the prover's tape and the coins. -/
-def Completeness [DecidableEq E] (s : CircuitStatement D commit) (draws : List (List Bool × SessionCoins E (constraints s)))
+def Completeness [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] (s : CircuitStatement D commit) (draws : List (List Bool × SessionCoins E (constraints s)))
     (ε : Nat) : Prop :=
   Complete (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a (t : List Bool) => (a, t)) id
     (fun wt c _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
@@ -203,7 +203,7 @@ def LinkCorrect : Prop := ∀ S (z : Table S) (points : LinkPoints E S) i, Satis
 /-- **A repetition's law**: on a satisfying table, coins whose drawn outer coordinates are not 1 and whose opening's
     have the schedule's lengths, and a tape that holds the salts, the honest repetition's equations and product hold,
     and so does its owed check on its openings at the table's cap. -/
-def RepetitionCorrect : Prop := ∀ S (w : Witness S) (points : LinkPoints E S) (c : RepetitionCoins E S),
+def RepetitionCorrect [DecidableEq Digest] [Inhabited Digest] : Prop := ∀ S (w : Witness S) (points : LinkPoints E S) (c : RepetitionCoins E S),
   Satisfies S w.table → 22 ≤ S.m → S.m ≤ 35 → (∀ i, c.zerocheck.outer i ≠ 1) → c.opening.Fit S →
   w.Salted saltBits →
   let r := rep S w (link S points) c
@@ -213,7 +213,7 @@ def RepetitionCorrect : Prop := ∀ S (w : Witness S) (points : LinkPoints E S) 
 
 /-- **The session's law**: where the encoded table satisfies the constraints, both repetitions' coins are as
     `RepetitionCorrect` asks and the tape holds the salts, Flock accepts the honest session. -/
-def SessionCorrect [DecidableEq E] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
+def SessionCorrect [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
   Satisfies (constraints s) (encode s a) → 22 ≤ (constraints s).m → (constraints s).m ≤ 35 →
   (∀ i, c.first.zerocheck.outer i ≠ 1) → (∀ i, c.second.zerocheck.outer i ≠ 1) →
   c.first.opening.Fit (constraints s) → c.second.opening.Fit (constraints s) →
