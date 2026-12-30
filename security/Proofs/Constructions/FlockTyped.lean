@@ -71,6 +71,7 @@ import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
+import Proofs.Constructions.FlockTyped.DeployedInner
 
 /-!
 # Flock's two sumchecks: their laws and ties
