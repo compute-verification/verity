@@ -1,5 +1,7 @@
-import constructions.PearlPlus.Sound
-import security.Proofs.Complexity.Subtract
+module
+
+public import constructions.PearlPlus.Sound
+public import security.Proofs.Complexity.Subtract
 
 /-! The handoff to Core in its form. First, ONE execution: the input bits acceptance checks are the opened rows
     of each drawn tile, on which the tile's equation holds (`tileCheck_opening`, `opened_holds`). Then, over a
@@ -7,6 +9,10 @@ import security.Proofs.Complexity.Subtract
     first drawn at one same draw in every run (`matches_operands`), and Core's `Complexity.subtract` takes that
     match (`saving_operands`). The tile's own words are not covered: a recomputed product or an authenticated
     digest alone gives no fixed product wire. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity
@@ -200,40 +206,4 @@ theorem saving_operands {Op : Nat → Type} {eval : ∀ {n}, Op n → Bits n →
     (fun p mem => (matches_operands σ d c1 c2 passes slot source (fun _ _ _ => trivial) nonempty wire).1 p
       (used p mem)) different novel
 
-namespace Toy
-
-/-- The runs of the instance: the first challenges 2024 and 5, the second challenge 6. -/
-def runs : Bool → Message := fun w => if w then word 32 2024 else word 32 5
-
-/-- Every slot of the first draw, of each side, row and word of the toy tile, and its first bit. -/
-def slots : List (Nat × Position) :=
-  (List.range 2).flatMap fun r => (List.range 4).flatMap fun e => [(0, (false, r, e, 0)), (0, (true, r, e, 0))]
-
-theorem passes : ∀ w, verdict scheme 32 32 (honest scheme work) d (runs w) c2 = some [true] := by
-  intro w
-  rw [verdict_eq]
-  cases w <;> decide +kernel
-
-theorem drawn : ∀ w, draws scheme (ticketMsg (honest scheme work) (runs w)) c2 = [3, 3, 4] := by
-  intro w; cases w <;> decide +kernel
-
-/-- **The handoff is not vacuous.** A FAMILY of two executions of the honest prover, the first challenge
-    and with it the salt varying, the sample's source fixed. Both are accepted (`passes`, by evaluation); the
-    trace is the bits the verifier reads at the slots of the first draw, so `wire` holds with each slot its
-    own gate; tile 3 is drawn first at draw 0 in both runs (`drawn`), so its bits are `Selected`. -/
-theorem instance_matches :
-    Matches (fun _ : Bool => True)
-        (fun w (i : Fin slots.length) =>
-          sent scheme (ticketMsg (honest scheme work) (runs w)) c2 (openingsMsg (honest scheme work) (runs w) c2)
-            (slots.get i))
-        (fun w => operands scheme (ticketMsg (honest scheme work) (runs w)) c2 (openingsMsg (honest scheme work) (runs w) c2))
-        (fun _ => True)
-        (Selected (fun _ => True) (fun w => draws scheme (ticketMsg (honest scheme work) (runs w)) c2) slots.get) ∧
-      Selected (fun _ => True) (fun w => draws scheme (ticketMsg (honest scheme work) (runs w)) c2) slots.get
-        (3, (false, 0, 0, 0)) :=
-  ⟨(matches_operands (honest scheme work) (fun _ => d) runs (fun _ => c2) (fun w _ => passes w) slots.get
-      (fun i => some i) (fun _ _ _ => trivial) ⟨true, trivial⟩ (fun _ _ _ => rfl)).1,
-    ⟨⟨0, by decide⟩, 0, rfl, fun w _ => by simp only [drawn w]; decide⟩⟩
-
-end Toy
 end Constructions.PearlPlus

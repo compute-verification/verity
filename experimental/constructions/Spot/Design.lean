@@ -1,10 +1,14 @@
-import security.Definitions.Protocols.SPOT
-import constructions.Common.Count
+module
+
+public import security.Definitions.Protocols.SPOT
+public import constructions.Common.Count
 
 /-! The sampling design of a sequence of stages, its coverage, and how coverage composes.
 
     One type of blocks serves every depth and one type of challenges every stage. The stages are the
     sequence of their sets of challenges, each a list whose repetitions are weights. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Common

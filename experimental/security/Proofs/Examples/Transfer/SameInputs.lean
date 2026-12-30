@@ -1,6 +1,9 @@
-import security.Proofs.Examples.Transfer.PairTask
-import security.Proofs.Examples.Transfer.XorBlocks
-import security.Proofs.Examples.Transfer.EdgeExample
+module
+
+public import security.Proofs.Transfer.Joint
+public import security.Proofs.Examples.Transfer.PairTask
+public import security.Proofs.Examples.Transfer.XorBlocks
+public import security.Proofs.Examples.Transfer.EdgeExample
 
 /-! Two computations on exactly the same bits. For each group of six
     bits check the four NANDs of each of three matched XORs. The private
@@ -9,6 +12,8 @@ import security.Proofs.Examples.Transfer.EdgeExample
 
     No salt. All six input bits per group are independently uniform.
     Only the digest check uses fresh verifier randomness. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SameInputs
 open Verity Program FullHash InputComplexity EdgeExample Classical
@@ -77,12 +82,12 @@ theorem populated (t : Nat) :
     (List.length_pos_of_mem (a.full (fun _ _ => false)))
 
 theorem checked_fits (pos : 0 < t) :
-    (id : Data t → Data t) ⟶[BitOp.eval,fun _ => True,12*t] T :=
+    Size (id : Data t → Data t) T (12*t) :=
   ((checked_simple pos).select Sum.inr).fits
 
 /-- The private task alone fits with fewer gates than the check. -/
 theorem private_fits (t : Nat) :
-    (id : Data t → Data t) ⟶[BitOp.eval,fun _ => True,9*t] PairTask.values left right := by
+    Size (id : Data t → Data t) (PairTask.values left right) (9*t) := by
   obtain ⟨C,g,f,p,ok⟩ := select (parallel (id : Data t → Data t) left right) Sum.inl
   rw [edges] at g
   exact ⟨C,by omega,f,p,ok⟩
@@ -106,7 +111,7 @@ theorem private_exact (t : Nat) (c : Nat) (hc : 1 ≤ c) :
 /-- The lower bound holds at every computational budget. -/
 theorem private_hard {b : Cost} {h : Nat}
     (u : Uniform xs) (high : 0 < h) (small : b.kLoc ≤ 2)
-    (room : b.kTot + 2*(4*(11*h-1)*3) < 18*t) : Task.Hard xs (Within id · b) Q 1 (2^h) := by
+    (room : b.kTot + 2*(4*(11*h-1)*3) < 18*t) : Task.Hard xs (Comm id · b) Q 1 (2^h) := by
   apply PairTask.hard (d := 11*h-1) left right apart distinct incident degree covers
     (ids t 3) distinct_ids u (tail4 high) small
   rw [length_ids]
@@ -114,20 +119,18 @@ theorem private_hard {b : Cost} {h : Nat}
 
 variable {C : CircuitDescription BitOp}
 
-/-- The transfer itself. Reproduce the actual trace across all draws
-    with agreement, even if it uses a different algorithm. -/
-theorem transfer {E : Data t → Prop} {feed : C.Gate → V t}
-    (pos : 0 < t) (u : Uniform xs) (fits : C.computedGates.length ≤ 12*t+s)
-    (agree : Matches E (trace C feed id) T (fun _ => True) (fun _ => True))
+/-- Transfer to any target function g computed alongside the checked XORs. -/
+theorem transfer {Y : Type} (pos : 0 < t) (u : Uniform xs)
+    ⦃E : Data t → Prop⦄ ⦃g : Data t → Y → Bool⦄
+    (run : Size id (Complexity.joint T g) (12*t+s) E)
     (large : 1 * xs.length < 2^64 * hits xs E) :
-    InformationalSimplicity xs id xs id (budget t s) E (trace C feed id) := by
+    DistributionalComm xs id xs id (budget t s) E g := by
   have : Nonempty (V t) := ⟨⟨0,pos⟩,false,0⟩
-  have low := InformationalSimplicity.of_low
+  have low := DistributionalComm.of_low
     (List.length_pos_of_mem (u.full (fun _ => false))) (checked_simple pos)
-  have residual := (checked_sources u).residual (C := C) (feed := feed) (B := s+loss)
-    agree large (by omega)
+  have residual := (checked_sources u).residual (B := s+loss) run large (by omega)
   exact low.recover (b := budget t s) (fun _ _ => trivial) residual
-    (by simp [budget]) (by simp [budget]) (Nat.le_refl _) (Nat.le_refl _)
+    (by simp [budget]) (by simp [budget]) (by simp [budget]) (by simp [budget])
 
 /-- One ideal query on all checked values. The compiled circuit may
     select its private readout using the answer to that query. -/
@@ -145,8 +148,8 @@ theorem security {hs : List ((Checked t → Bool) → Bits 128)}
                 trace C (feed z) id p.1 ∘ out z)
       Q (2^128+2^64) (2^64*2^128) := by
   have corr := vector_correspondence (C := C) xs id T tables query reply feed pin before
-  have h := corr.joint (α := 1) (task := id) out (private_hard u (show 0 < 64 by decide) (by simp [budget]) room)
-    (fun z agree large => (transfer (C := C) (feed := feed z) pos u fits agree large).select (out z))
+  have h := corr.by_size (α := 1) (task := id) out fits (transfer (s := s) pos u)
+    (private_hard u (show 0 < 64 by decide) (by simp [budget]) room)
   rw [Nat.max_self,Nat.one_mul] at h
   exact h
 

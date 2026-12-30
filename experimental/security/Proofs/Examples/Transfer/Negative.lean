@@ -1,14 +1,18 @@
-import security.Proofs.Transfer.Layer
-import security.Proofs.Examples.Transfer.RobustProducts
+module
+
+public import security.Proofs.Transfer.Layer
+public import security.Proofs.Examples.Transfer.RobustProducts
 
 /-! A report of negated binary products may contain different errors
 on every draw. Each local test uses at most four masked operands.
 The comparison circuit can recover any q private wires on all draws. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Classical
 
-variable {V J : Type} {n Δ d e rate q s num den factor : Nat}
+variable {V J : Type} {n maxDegree d e rate q s num den factor : Nat}
   {C : CircuitDescription BitOp} {feed : C.Gate → Ports V n}
   {xs : List (Bits n)} {rs : List (V → Bool)} {b : Cost}
   (port : V → Fin n ⊕ Bool) (left right : J → V)
@@ -19,7 +23,7 @@ def wrong (report : Draw V n → J → Bool) (w : Draw V n) (i : J) :=
 variable (apart : ∀ i, left i ≠ right i)
   (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
     (right j = left i ∨ right j = right i) → j = i)
-  (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+  (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
   (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
   (js : List J) (nd : js.Nodup)
   (coins : PatternBound rs id (4*(d+1)) factor)
@@ -32,10 +36,10 @@ variable (apart : ∀ i, left i ≠ right i)
 include apart distinct degree covers nd coins enough tail wired large
 
 /-- A gate lower bound and the structural fact needed for transfer.
-    Each discarded operand touches at most Δ products. Erroneous
-    products cost a separate 2*rate*e positions regardless of Δ. -/
+    Each discarded operand touches at most maxDegree products. Erroneous
+    products cost a separate 2*rate*e positions regardless of maxDegree. -/
 theorem negative_layer :
-    ∃ layer : List C.Gate, js.length - (4*d*Δ+2*rate*e) ≤ layer.length ∧ layer.Nodup ∧
+    ∃ layer : List C.Gate, js.length - (4*d*maxDegree+2*rate*e) ≤ layer.length ∧ layer.Nodup ∧
       (∀ p ∈ layer, C.computed p = true) ∧
       ∀ p ∈ layer, ∀ u ∈ layer, ∃ w, trace C feed X w p = false ∧ trace C feed X w u = false := by
   obtain ⟨bad,l,F,uniq,count,good,raw,rich⟩ :=
@@ -87,10 +91,10 @@ theorem negative_layer :
 /-- All private outputs on all inputs, with no matching assumption in
     the conclusion. It suffices that the report is often close. -/
 theorem negative_transfer
-    (room : C.computedGates.length ≤ (js.length-(4*d*Δ+2*rate*e))+s)
+    (room : C.computedGates.length ≤ (js.length-(4*d*maxDegree+2*rate*e))+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 3*s+q ≤ b.cTot) (bits : 2*(3*s+q) ≤ b.kTot) (read : Fin q → C.Gate) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw b (fun _ => True)
+    DistributionalComm (pairs xs rs) Prod.fst xs raw b (fun _ => True)
       (fun w => trace C feed X w ∘ read) := by
   obtain ⟨layer,sz,uniq,gates,zeros⟩ := negative_layer port left right apart distinct incident
     degree covers js nd coins enough tail pin report wired large

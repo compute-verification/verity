@@ -1,20 +1,24 @@
-import Proofs.Constructions.PearlPlus.Matmul
-import security.Proofs.Examples.Transfer.TwoMul
+module
+
+public import Proofs.Constructions.PearlPlus.Matmul
+public import security.Proofs.Examples.Transfer.TwoMulTransfer
 
 /-! A 2×1 integer activation times one fixed weight. Rank-one noise comes
 directly from three independent bits. We read bit zero of each accumulator.
 This exercises the D1 calculation outside the deployed size range. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
-namespace Constructions.Matmul.INT.TwoRows
+namespace Constructions.Matmul.TwoRows
 open Verity Verity.Transfer Verity.Transfer.TwoMul Pouw
 
-abbrev workload (w : Bool) : Workload where
-  layout := ⟨1, fun _ => ⟨2,1,1⟩, fun _ => 0⟩
-  fixed := fun _ _ _ => w.toNat
+def weight (w : Bool) : Operand ℤ 1 1 := ⟨fun _ _ => w.toNat⟩
 
-def activation (x : Input) : Mat := fun i _ => (bit x (i == 1)).toNat
+def activation (x : Input) : Operand ℤ 2 1 := ⟨fun i _ => (bit x (i == 1)).toNat⟩
 
-abbrev noise : D1.Params Bool Bool Challenge where
+abbrev params : D1.Params Bool Bool Challenge where
   r := 1
   d := 1
   qAct := fun r _ _ _ => [r.1.1, r.1.2]
@@ -31,62 +35,48 @@ variable (w : Bool)
 
 /-- D1 removes the noise before returning the useful product. -/
 theorem useful (x : Input) (r : Challenge) (i : Bool) :
-    (forcedMatmul noise id (workload w) 0 r (activation x)).1 (if i then 1 else 0) 0 =
+    (d1 params id 0 0 r (activation x) (weight w)).1 (if i then 1 else 0) 0 =
       ((forcedMul w x r).1 i).toNat := by
-  rw [TwoMul.correct, INT.correct]
-  · simp [mm, activation]
+  rw [TwoMul.correct, d1_correct]
+  · simp [mm, activation, weight]
     cases i <;> cases w <;> simp [bit]
   · exact (by decide : 1 ≤ 2 ^ 19 - 1)
   · intro l _
-    unfold activation
+    simp only [activation]
     cases bit x _ <;> unfold InInt7 <;> decide
   · intro l _
-    cases w <;> simp [InInt7]
+    cases w <;> simp [InInt7, weight]
 
 private def product (a b : ℤ) := wrap32 (0 + a * b)
 
 private def shifted (x y : Bool) := wrap32 ((x.toNat : ℤ) + product y.toNat 1)
 
-/-- Read a single term in a depth-one product. -/
-private theorem single (A B : Mat) (i j : Nat) :
-    mmW 1 A B i j = product (A i 0) (B 0 j) := rfl
+-- Expand one term before specializing the noise. This keeps the accumulator
+-- identity independent of the representation of the two challenge bits.
+private theorem one {m n : Nat} (A : Common.Matrix ℤ m 1) (B : Common.Matrix ℤ 1 n)
+    (i : Fin m) (j : Fin n) :
+    Common.matmul (INT.dot 1) A B i j = product (A i 0) (B 0 j) := rfl
 
-private theorem activation_eq (x : Input) (r : Challenge) (i : Bool) :
-    noise.refAct id r (workload w) 0 (activation x) (if i then 1 else 0 : Fin 2).val 0 =
-      shifted (bit x i) (bit r.1 i) := by
-  unfold D1.Params.refAct
-  refine congrArg wrap32 (congrArg₂ (· + ·) ?_ ?_)
-  · cases i <;> rfl
-  refine (single _ _ _ _).trans (congrArg₂ product ?_ ?_)
-  · cases i <;> rfl
-  · rfl
+private theorem noisy {m n : Nat} (L : Common.Matrix ℤ m 1) (R : Common.Matrix ℤ 1 n)
+    (A : Common.Matrix ℤ m n) (i : Fin m) (j : Fin n) :
+    INT.addNoise (L,R) A i j = wrap32 (A i j + product (L i 0) (R 0 j)) :=
+  congrArg (fun v => wrap32 (A i j + v)) (one L R i j)
 
-private theorem weight_eq (r : Challenge) :
-    noise.refWt id r (workload w) 0 0 0 = shifted w r.2 := by
-  unfold D1.Params.refWt
-  exact congrArg wrap32 (congrArg₂ (· + ·) rfl (single _ _ _ _))
-
-private theorem firstTerm {Q R S : Type} (P : D1.Params Q R S) (H : Q → R)
-    (W : Workload) (u : Nat) (r : S) (A : Mat)
-    (t : Fin (D1.nSegments P.d (W.layout.shape u).k))
-    (i : Fin (W.layout.shape u).m) (j : Fin (W.layout.shape u).n)
-    (one : D1.blockEnd P.d (W.layout.shape u).k t = 1) :
-    (forcedMatmul P H W u r A).2 t i j =
-      product (P.refAct H r W u A i 0) (P.refWt H r W u 0 j) := by
-  rw [(INT.reference P H r W u A).2]
-  unfold restrict D1.Params.refChecked
-  rw [one]
-  exact single _ _ _ _
+private theorem depthOne (E : Common.Matrix ℤ 2 1 × Common.Matrix ℤ 1 1)
+    (F : Common.Matrix ℤ 1 1 × Common.Matrix ℤ 1 1)
+    (A : Common.Matrix ℤ 2 1) (B : Common.Matrix ℤ 1 1) (i : Fin 2) :
+    (INT.noisyMatmul 1 E F A B).2 ⟨0,by decide⟩ i 0 =
+      product (wrap32 (A i 0 + product (E.1 i 0) (E.2 0 0)))
+        (wrap32 (B 0 0 + product (F.1 0 0) (F.2 0 0))) :=
+  (one (INT.addNoise E A) (INT.addNoise F B) i 0).trans
+    (congrArg₂ product (noisy E.1 E.2 A i 0) (noisy F.1 F.2 B 0 0))
 
 private theorem value (x : Input) (r : Challenge) (i : Bool) :
-    (forcedMatmul noise id (workload w) 0 r (activation x)).2 (⟨0,by decide⟩ : Fin (D1.nSegments 1 1))
+    (d1 params id 0 0 r (activation x) (weight w)).2 (⟨0,by decide⟩ : Fin (D1.nSegments 1 1))
       (if i then 1 else 0) 0 =
       product (shifted (bit x i) (bit r.1 i)) (shifted w r.2) := by
-  let row : Fin 2 := if i then 1 else 0
-  let t : Fin (D1.nSegments 1 1) := ⟨0, by decide⟩
-  let j : Fin 1 := 0
-  exact (firstTerm noise id (workload w) 0 r (activation x) t row j rfl).trans
-    (congrArg₂ product (activation_eq w x r i) (weight_eq w r))
+  simp only [d1, depthOne]
+  cases i <;> rfl
 
 private theorem parity (a b s t : Bool) :
     (BitVec.ofInt 32 (product (shifted a s) (shifted b t))).getLsb 0 =
@@ -96,7 +86,7 @@ private theorem parity (a b s t : Bool) :
 
 /-- Taking bit zero commutes with the integer multiplication and addition. -/
 theorem agrees (x : Input) (r : Challenge) :
-    lowBits (forcedMatmul noise id (workload w) 0 r (activation x)).2 =
+    lowBits (d1 params id 0 0 r (activation x) (weight w)).2 =
       (forcedMul w x r).2 := by
   funext i
   unfold lowBits
@@ -106,10 +96,10 @@ theorem agrees (x : Input) (r : Challenge) :
 /-- Select any distinct rows of this integer product. The statement
 concerns the actual low bits returned by the calculation. -/
 theorem bounds {n : Nat} (J : Fin n → Bool) (distinct : Function.Injective J) :
-    let f x r := lowBits (forcedMatmul noise id (workload w) 0 r (activation x)).2 ∘ J
-    (∀ x, ComputationalHardness challenges (fun r => inputs (x,r)) (f x) (2*n) 3 4) ∧
+    let f x r := lowBits (d1 params id 0 0 r (activation x) (weight w)).2 ∘ J
+    (∀ x, SizeLowerBound challenges (fun r => inputs (x,r)) (f x) (2*n) 3 4) ∧
     (∀ x, SourceBound challenges (fun r => inputs (x,r)) (f x) n 3 4) ∧
-    (∀ r, Within (FixedGates.data bit) (fun x => Sum.elim (inputs (x,r)) (f x r)) ⟨1,2,2,2⟩) := by
+    (∀ r, Comm (FixedGates.data bit) (fun x => Sum.elim (inputs (x,r)) (f x r)) ⟨1,2,2,2⟩) := by
   simp only [agrees]
   exact ⟨hardness w J distinct, sources w J distinct, fun r => simplicity w J r (by decide)⟩
 
@@ -117,16 +107,14 @@ theorem bounds {n : Nat} (J : Fin n → Bool) (distinct : Function.Injective J) 
 The reconstruction covers the whole trace wherever this readout is correct. -/
 theorem transfer (xs : List Input) (C : CircuitDescription Program.BitOp)
     (feed : C.Gate → Port) (pin : Fin 2 → C.Gate) :
-    let f x r := lowBits (forcedMatmul noise id (workload w) 0 r (activation x)).2 ∘ both
+    let f x r := lowBits (d1 params id 0 0 r (activation x) (weight w)).2 ∘ both
     let ok x r := trace C feed inputs (x,r) ∘ pin = f x r
     let B := C.computedGates.length - 2
     3 * (pairs xs challenges).length < 4 * hits (pairs xs challenges) (Function.uncurry ok) →
       4 ≤ C.computedGates.length ∧
-        ∀ r, Reproducible (FixedGates.data bit) ⟨1,2,2+B,2+2*B⟩
+        ∀ r, CommOn (FixedGates.data bit) ⟨1,2,2+B,2+2*B⟩
           (fun x => ok x r) (fun x => trace C feed inputs (x,r)) := by
-  intro f ok B often
-  obtain ⟨hard,source,simple⟩ := bounds w both both_distinct
-  exact by_columns (f := f) (X := inputs) (xs := xs) C feed pin hard source simple
-    (by decide) (by decide) (by decide) often
+  simp only [agrees]
+  exact TwoMul.transfer w both both_distinct xs C feed pin
 
-end Constructions.Matmul.INT.TwoRows
+end Constructions.Matmul.TwoRows

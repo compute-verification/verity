@@ -1,6 +1,8 @@
-import security.Proofs.Protocols.Sampling
-import security.Proofs.Protocols.Circuit
-import security.Proofs.Protocols.Reference
+module
+
+public import security.Proofs.Protocols.Sampling
+public import security.Proofs.Protocols.Circuit
+public import security.Proofs.Protocols.Reference
 
 /-! Two-stage SPOT over the circuit argument, for any `SPOT.Table` with
     Core's `Coverage`, counted over the joint experiment: both challenges
@@ -22,6 +24,8 @@ import security.Proofs.Protocols.Reference
 
     Which sets of incorrect blocks are harmful, and what surviving them is
     worth, belong to the caller of `Coverage`. -/
+
+@[expose] public section
 set_option autoImplicit false
 
 namespace Verity.SPOT.Table

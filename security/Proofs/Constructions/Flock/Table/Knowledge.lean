@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Table.Game
-import Proofs.Constructions.Flock.Table.Extract
-import Proofs.Core.Game.Rerun
+module
+
+public import Proofs.Constructions.Flock.Table.Game
+public import Proofs.Constructions.Flock.Table.Extract
+public import Proofs.Core.Game.Rerun
 
 /-!
 # Knowledge soundness of one Flock table
@@ -10,6 +12,8 @@ The extractor fills a level-0 table from the openings of `K` reruns and lists th
 `FlockTable.knowledgeError`, over the coins of the run and the reruns. No assumption on the hash or the leaf scheme:
 their collisions are terms of the error.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

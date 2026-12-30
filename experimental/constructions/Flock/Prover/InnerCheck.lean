@@ -1,9 +1,15 @@
-import constructions.Flock.Prover.InnerGraph
-import constructions.Flock.Prover.OpenMaskedCheck
+module
+
+public import constructions.Flock.Prover.InnerGraph
+public import constructions.Flock.Prover.OpenMaskedCheck
+meta import constructions.Flock.Prover.InnerGraph
+meta import constructions.Flock.Prover.OpenMaskedCheck
 
 /-! The inner proof run at the tiny schedule's layout: pads that satisfy one
     constraint and the triple's, the prover's graph answering live coins,
     and the verifier's inner check replaying the rounds it recorded. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.InnerCheck
 open _root_.Flock

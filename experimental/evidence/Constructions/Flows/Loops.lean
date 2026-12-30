@@ -1,11 +1,15 @@
-import evidence.Constructions.Flows.Runs
-import evidence.Constructions.Flows.Talk
+module
+
+public import evidence.Constructions.Flows.Runs
+public import evidence.Constructions.Flows.Talk
 
 /-! Loops over named wires: a body that reads the wires it is run among, a
     fold on one wire, and a body repeated as often as a wire says. Core fixes
     a loop's count when the graph is built, so the last repeats its body a
     usual number of times, each under a test, and one step takes what is
     left. At an honest message's count nothing is. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Local
 variable {K : Type} {ty : K → Type} {I O S : Type}

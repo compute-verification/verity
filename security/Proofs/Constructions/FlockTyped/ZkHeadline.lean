@@ -17,13 +17,13 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Fintype
   (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
   (low : F → ℕ)
   {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 /-- The statements the headline covers: constraints whose regions are of whole words, on a slot of whole words they do
     not read, at 25 ≤ m ≤ 35. -/
-def Covered (s : CircuitStatement D commit) : Prop :=
+def Covered (s : DecidedStatement D commit) : Prop :=
   (constraints s).WholeWords ∧ (slot s).Aligned (constraints s) ∧ (slot s).Unread (constraints s) ∧
     25 ≤ (constraints s).m ∧ (constraints s).m ≤ 35
 
@@ -108,7 +108,7 @@ theorem ringSwitch_slices_link (z : Table S) (ab cc ab' cc' : Claim F F S) (L : 
     (rc : RingSwitchCoins F S) (j : Fin (2 * S.regions.length)) :
     (ringSwitch packing S z (gather ab cc L) rc).2.slices (linkClaim S j) =
       (ringSwitch packing S z (gather ab' cc' L) rc).2.slices (linkClaim S j) := by
-  simp only [ringSwitch]
+  simp only [ringSwitch_eq]
   rw [gather_linkClaim, gather_linkClaim]
 
 /-- **The region claims send the public slices** (`hreg`): at a satisfying table whose regions are of whole words,
@@ -118,7 +118,7 @@ theorem sReg_eq (w : Table S) (whole : S.WholeWords) (unread : sl.Unread S) (hz 
       (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).pubReg := by
   funext i v
   show slicesAt lagrange skip pinned packing S sl c _ w _ v = slicesAt lagrange skip pinned packing S sl c _ (publicTable S) _ v
-  simp only [slicesAt, frontRun, regionClaim']
+  simp only [slicesAt, frontPhases, regionClaim']
   rw [link_slices_public packing S sl w (fun _ => false) (fun _ => false) c.points _ _ _ _ v whole unread hz,
     ringSwitch_slices_link]
 

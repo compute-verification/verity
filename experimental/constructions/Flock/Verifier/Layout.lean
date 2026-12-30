@@ -1,9 +1,13 @@
-import Flock.ZkProof
-import evidence.Constructions.Flows.Carry
+module
+
+public import Flock.ZkProof
+public import evidence.Constructions.Flows.Carry
 
 /-! A file's byte layout as data: reads of a fixed width, sequences, and
     lists whose length the file states and the layout fixes. `Layout.run`
     is the deployed reader it describes. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

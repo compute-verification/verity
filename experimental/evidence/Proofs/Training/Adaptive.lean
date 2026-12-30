@@ -1,5 +1,9 @@
-import evidence.Proofs.Accounting.Receiver
-import evidence.Proofs.Training.Joint
+module
+
+public import evidence.Proofs.Accounting.Receiver
+public import evidence.Proofs.Training.Joint
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Learning

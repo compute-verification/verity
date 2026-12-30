@@ -1,7 +1,9 @@
-import Proofs.Constructions.Chance
-import Proofs.Constructions.Wipe.Verifier
-import Proofs.Pous.StreamedWipe.Family
-import Proofs.Properties.Pous.Wipe
+module
+
+public import Proofs.Constructions.Chance
+public import Proofs.Constructions.Wipe.Verifier
+public import Proofs.Pous.StreamedWipe.Family
+public import Proofs.Properties.Pous.Wipe
 
 /-!
 # The wipe: soundness
@@ -10,6 +12,8 @@ import Proofs.Properties.Pous.Wipe
 `Faithful`: the server cannot pass and keep more than the published formula's bits; its PRF term cannot be dropped
 (`erasure_needs_prf`). `certifies_nothing`, `survivorBound_vacuous`: how little the list's accept says.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

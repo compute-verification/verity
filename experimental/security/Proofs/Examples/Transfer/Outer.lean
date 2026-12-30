@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Sources
-import security.Proofs.Examples.Transfer.Product
+module
+
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Examples.Transfer.Product
 
 /-! Unsalted example. Random data consist of two m-bit vectors in
 each tile plus n additional bits. The trace has one NAND for each
 pair of a row and a column bit in the same tile. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Outer
 open Verity FullHash Classical

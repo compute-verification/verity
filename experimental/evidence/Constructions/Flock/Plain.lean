@@ -1,9 +1,15 @@
-import Flock.Refusals
-import Flock.WitnessZk
-import Flock.ZkServer.Coins
-import evidence.Constructions.Flock.Frames
-import constructions.Flock.Inlined
-import verity.protocols.Message
+module
+
+public import Flock.Refusals
+public import Flock.WitnessZk
+public import Flock.ZkServer.Coins
+public import evidence.Constructions.Flock.Frames
+public import constructions.Flock.Inlined
+public import verity.protocols.Message
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- One plain circuit table, using the reference verifier's setup and
    refusals. The parent supplies the statement and the verifier's record.

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Witness.SetupStatement
-import Flock.KsScope
-import Flock.PortRoots
+module
+
+public import Proofs.Constructions.Flock.Witness.SetupStatement
+public import Flock.KsScope
+public import Flock.PortRoots
 
 /-!
 # The committed-output files are in the form the masked verifier serves
@@ -9,6 +11,8 @@ The refusals `verify` makes of the files after its setup, each at the parsed cir
 the statement's form (`scope_files`), the program's binding (`bound_files`), the published domains and roots
 (`ports_files`) and the unit's form (`form_files`). Each is a check on the files, evaluated by the kernel.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- each check is left whole to the kernel

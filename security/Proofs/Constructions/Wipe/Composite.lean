@@ -1,6 +1,8 @@
-import CoreOnsiteComposition
-import Proofs.Constructions.Wipe.Counted
-import Proofs.Properties.Composition
+module
+
+public import CoreOnsiteComposition
+public import Proofs.Constructions.Wipe.Counted
+public import Proofs.Properties.Composition
 
 /-!
 # The counted wipe inside `onsite-counted`
@@ -8,6 +10,8 @@ import Proofs.Properties.Composition
 `composite_accepts`: an accept of `Core.Onsite.counted` gives an accepted counted wipe, an accepted span and every tie
 `counted_span` takes, read off the composite's own code, with the link the count is on the host's one link (`OneLink`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

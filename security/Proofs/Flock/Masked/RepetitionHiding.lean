@@ -1,5 +1,7 @@
-import Proofs.Flock.Masked.IdealLeaves
-import Proofs.Veil.Hiding
+module
+
+public import Proofs.Flock.Masked.IdealLeaves
+public import Proofs.Veil.Hiding
 
 /-!
 # Flock's masked repetition as a VEIL masked run
@@ -31,6 +33,8 @@ A reading says nothing of the game: it neither proves nor reduces the two premis
 table model to the masked table game, `Premises.valid` and the honest prover's `realizes`. What it would replace is
 inside the model: the part of Lemma B that treats the pads and the inner proof.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

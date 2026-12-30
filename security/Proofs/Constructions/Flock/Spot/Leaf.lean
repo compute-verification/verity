@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Spot.Argued
-import constructions.Spot.Circuit
+module
+
+public import Proofs.Constructions.Flock.Spot.Argued
+public import constructions.Spot.Circuit
 
 /-!
 # Flock as the base argument of SPOT, for any sequence of stages: the count
@@ -8,6 +10,8 @@ import constructions.Spot.Circuit
 extracted: `Leaves` is ONE execution, and `leaf_count` and `lost_count` COUNT `lost` by Flock's knowledge count.
 `Counted` is the conclusion, with `lost` bounded.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

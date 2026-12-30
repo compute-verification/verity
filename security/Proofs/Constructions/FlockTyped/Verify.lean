@@ -1,7 +1,7 @@
-import Proofs.Constructions.FlockTyped.DeployedSessionSound
+import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Flock.Soundness.Discharge.Exec.FramesRep
 
-/-! **The new Flock verifier at the wire** (`verifyBytes`): the record and the two proof files decoded by the deployed
+/-! **The typed Flock verifier at the wire** (`verifyBytes`): the record and the two proof files decoded by the deployed
 codec, the facts the typed check cannot see each by a decidable test on the decoded data, and the typed session's
 check on the response and coins read from them. -/
 set_option autoImplicit false
@@ -129,7 +129,7 @@ theorem rsAt_total (S : Constraints) (p : Proof) (points : Array (Array F128)) (
   rw [checkRingSwitch_eq, sent_zero, zero_add]
 
 /-- Every round of the stream answers the bytes the verifier frames before its coins, and the stream has no round
-    left over. The frames are the old proof tree's list of a repetition's frames (`repFrames`, cut into rounds at its
+    left over. The frames are `FlockSoundness`'s list of a repetition's frames (`repFrames`, cut into rounds at its
     squeezes by `chunks`, written as bytes by `encs`), at the batched value of the typed ring switch. -/
 def framed (st : Stmt) (sch : Schedule) (S : Constraints) (p : Proof) (r : ℕ) (s : StreamRec) : Bool :=
   let fs := (chunks (repFrames (Setup.ofCircuit st) sch (st.spec.domain st.spec.tables[0]! r).toUTF8 S.claims p
@@ -161,7 +161,7 @@ def typedAccepts (S : Constraints) (d : Decoded) : Bool :=
     (sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds)
   decide (Hold r.1 ∧ (∀ q ∈ r.2.1, q.Holds) ∧ r.2.2 = true)
 
-/-- **The new Flock verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed check
+/-- **The typed Flock verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed check
     cannot see in the order the deployed verifier meets them, and the typed session's check. Each refusal of the
     deployed `Flock.verify` is one of these:
     - more or fewer statements than tables: `oneTable`;

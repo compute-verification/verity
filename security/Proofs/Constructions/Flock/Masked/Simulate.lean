@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Masked.Setup
-import Proofs.Constructions.Flock.Run.Simulate
-import Proofs.Constructions.Flock.Run.Record
-import Proofs.Flock.Soundness.Discharge.ZkHidden.SoundRuns
+module
+
+public import Proofs.Constructions.Flock.Masked.Setup
+public import Proofs.Constructions.Flock.Run.Simulate
+public import Proofs.Constructions.Flock.Run.Record
+public import Proofs.Flock.Soundness.Discharge.ZkHidden.SoundRuns
 
 /-!
 # Core's masked runs are plays of the masked table game
@@ -9,6 +11,8 @@ import Proofs.Flock.Soundness.Discharge.ZkHidden.SoundRuns
 `simulatesZk`: the masked instance of `Reps.simulates`, at every deployed masked table of masked setup's statement. An
 accepted masked run is one `Zk.verify` accepts (`accepted_verifiedZ`), and there the decoder is right (`decodesZ`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

@@ -1,12 +1,16 @@
-import constructions.Flock.Prover.RingSwitch
-import constructions.Flock.Prover.OpenMasked
-import constructions.Flock.Prover.Inner
-import constructions.Flock.Verifier.SumchecksEqual
-import Flock.Verify
+module
+
+public import constructions.Flock.Prover.RingSwitch
+public import constructions.Flock.Prover.OpenMasked
+public import constructions.Flock.Prover.Inner
+public import constructions.Flock.Verifier.SumchecksEqual
+public import Flock.Verify
 
 /-! One repetition of the honest prover, one program for plain and masked
     Flock: the reduce phase, the ring switch, the opening, and what masked
     Flock proves of its pads. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

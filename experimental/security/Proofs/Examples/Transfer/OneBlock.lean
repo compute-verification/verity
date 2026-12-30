@@ -1,8 +1,12 @@
-import security.Proofs.Communication
-import security.Proofs.Examples.Transfer.Honest
+module
+
+public import security.Proofs.Communication
+public import security.Proofs.Examples.Transfer.Honest
 
 /-! Build one Core block from a numbered list of NAND equations. Raw
 input ports that are merely passed through cost no block imports. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Classical

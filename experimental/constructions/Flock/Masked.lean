@@ -1,11 +1,15 @@
-import Flock.PortRoots
-import Flock.ZkServer.SessionPlan
-import constructions.Flock.Session
+module
+
+public import Flock.PortRoots
+public import Flock.ZkServer.SessionPlan
+public import constructions.Flock.Session
 
 /-! The masked profile: the deployed `--zk` verifier over the same circuit,
     files, record and rounds as the plain one. What differs is below: the
     session's tags, the verifier, the coins of a repetition and the size of
     a proof file. Nothing here says that a run hides its witness. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock
 open _root_.Flock
@@ -69,7 +73,7 @@ def fitted (p : Plain.Profile) (sample : Json) : V Setting := fittedWith ops p s
 def decision (s : Setting) (messages : List Rounds.Message) : V Unit := decisionWith ops s messages
 
 /-- Masked Flock for one statement as a Core graph. -/
-def graph (s : Setting) : Rounds.Graph Ask 0 := graphWith ops s
+def graph (s : Setting) : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit := graphWith ops s
 
 end Masked
 end Verity.Flock

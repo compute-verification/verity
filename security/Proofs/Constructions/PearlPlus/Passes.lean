@@ -1,4 +1,7 @@
-import Proofs.Constructions.PearlPlus.Salt
+module
+
+import all Init.Data.Repr
+public import Proofs.Constructions.PearlPlus.Salt
 
 /-!
 # PoUW, the salt of every retained pass
@@ -8,6 +11,8 @@ deployed `tieKey` and `pyFromHex`). In an accepted run of any number of passes, 
 the deployed `saltOf` of the first challenge's coins at the fold of the declared roots, or the run exhibits one of
 three collisions (`AcceptedRun.salt_declared`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,6 +1,10 @@
-import evidence.Examples.Matrix.Batch
-import evidence.Examples.Matrix.Memory
-import evidence.Constructions.Link
+module
+
+public import evidence.Examples.Matrix.Batch
+public import evidence.Examples.Matrix.Memory
+public import evidence.Constructions.Link
+
+@[expose] public section
 
 namespace Verity.Matrix
 abbrev Net := Link.Observation 16

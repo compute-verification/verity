@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Prover.Ligerito
-import Proofs.Flock.Claims.Complete.Zk.Ligerito
-import constructions.Flock.Prover.OpenMasked
+module
+
+public import Proofs.Constructions.Flock.Prover.Ligerito
+public import Proofs.Flock.Claims.Complete.Zk.Ligerito
+public import constructions.Flock.Prover.OpenMasked
 
 /-!
 # The masked opening is the deployed prover model's
@@ -9,6 +11,8 @@ import constructions.Flock.Prover.OpenMasked
 is the deployed model's masked Ligerito prover (`FlockComplete.ligeritoPZk`), with level 0's hiding messages and the lane
 phase's record. Both refuse dependent coins of the pair.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -56,6 +60,6 @@ theorem ligeritoPZk_opening {hs : Hashes (StateT C V)} (hashed : Hashed hs ms) (
         translate [within_blinded, hidingMsgs, pairSums, blinded, pairLane, padding, lvl, Nat.add_zero]
   translate [List.forIn_nil]
   refine bind_congr fun s => ?_
-  opening_rest
+  opening_rest ch ms sch salt hashed levels
 
 end FlockArgument.Prover

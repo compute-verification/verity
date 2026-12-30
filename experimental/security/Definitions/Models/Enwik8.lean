@@ -1,4 +1,8 @@
-import security.Definitions.Models.Training
+module
+
+public import security.Definitions.Models.Training
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Learning

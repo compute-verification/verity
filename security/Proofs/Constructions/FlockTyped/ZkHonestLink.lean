@@ -36,7 +36,7 @@ def honestTape (κ : (tableAt lagrange skip pinned packing ω padding node leaf 
       SaltBits saltBits) : MaskedTape F S :=
   let s := κ.2.2.2.2.2.2
   let above := honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ
-  ⟨(List.range (2 ^ (hiddenLevel S.m).d)).flatMap
+  ⟨(List.range (2 ^ (hiddenLevel0 S.m).d)).flatMap
       (honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys) ++
       above 0 ++ above 1, maskBits S sl κ.1, blindsAt S κ.2.1,
     fun r => { padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) with
@@ -76,9 +76,9 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Fintype
   (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
   (low : F → ℕ)
   {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 omit [CharP F 2] [Fintype F] in
 /-- A repetition reads no product of its pads. -/
@@ -93,7 +93,7 @@ theorem maskedRepetitionResponse_zeroProducts (S : Constraints) (w : Witness S) 
 
 omit [CharP F 2] [Fintype F] in
 /-- **The masked prover reads its tape as `reading` gives it.** -/
-theorem maskedResponse_reading (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+theorem maskedResponse_reading (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape F (constraints s)) (c : MaskedSessionCoins F (constraints s)) :
     maskedResponse (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
         tauLeaf saltBits point low s a tape.reading c =

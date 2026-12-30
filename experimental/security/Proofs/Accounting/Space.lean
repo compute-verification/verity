@@ -1,6 +1,12 @@
-import security.Proofs.Protocols.Memory
-import security.Proofs.Causality
-import security.Proofs.Accounting.Storage
+module
+
+public import security.Proofs.Protocols.Memory
+public import security.Proofs.Causality
+public import security.Proofs.Accounting.Storage
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Storage
 open Accounting PoUS

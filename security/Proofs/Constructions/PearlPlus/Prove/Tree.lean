@@ -1,4 +1,6 @@
-import PouwPearlPlus.Open
+module
+
+public import PouwPearlPlus.Open
 
 /-!
 # Salts and trees
@@ -6,6 +8,8 @@ import PouwPearlPlus.Open
 Every value the prover commits is a row or a tile's digest followed by a 192-byte hiding salt, a leaf of a deployed tree
 (`PouwCommit.RowsDomain`). `tree` builds one and keeps what an opening reads: the values, the salts, and every node.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

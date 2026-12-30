@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Choices
-import security.Proofs.Examples.Transfer.RowBatch
+module
+
+public import security.Proofs.Transfer.Choices
+public import security.Proofs.Examples.Transfer.RowBatch
 
 /-! Vary the prover circuit with the inspection and with the original
     input. Count distinct accepted tables on the first axis and
     distinct circuits on the second. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared.Example
 open Verity Program Classical SPOT Accounting

@@ -1,4 +1,8 @@
+module
+
 /-! A position earns credit only when all of its prerequisites hold. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.PoUW
 variable {W I B : Type}

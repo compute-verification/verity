@@ -1,4 +1,11 @@
-import verity.protocols.Encoding
+module
+
+public import verity.protocols.Encoding
+meta import verity.protocols.Encoding
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Store
 

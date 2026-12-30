@@ -1,5 +1,11 @@
-import evidence.Constructions.Traffic
-import verity.protocols.Encoding
+module
+
+public import evidence.Constructions.Traffic
+public import verity.protocols.Encoding
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Link
 variable {k n : Nat}

@@ -1,10 +1,14 @@
-import constructions.Common.Words
-import security.Proofs.Finite
-import security.Proofs.Causality
+module
+
+public import constructions.Common.Words
+public import security.Proofs.Finite
+public import security.Proofs.Causality
 
 /-! The count the period publishes, K, and what it bounds: the secrets a covert sender behind the
     attested link can make a client distinguish. A COUNT over executions, on Core's `possibilities`.
     It imports Core's counting, not the protocol. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Verity.Accounting Common

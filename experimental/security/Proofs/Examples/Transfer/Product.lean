@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Finite
-import verity.circuits.Program
+module
+
+public import security.Proofs.Transfer.Finite
+public import verity.circuits.Program
 
 /-! One independently salted tile computes a two-bit row times an
 arbitrary number of two-bit columns over the binary field. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity

@@ -1,7 +1,11 @@
-import security.Definitions.Causality
-import security.Definitions.Protocols.Commitment
-import security.Definitions.Goals
-import security.Proofs.Finite
+module
+
+public import security.Definitions.Causality
+public import security.Definitions.Protocols.Commitment
+public import security.Definitions.Goals
+public import security.Proofs.Finite
+
+@[expose] public section
 
 namespace Verity.Security
 variable {Ω H X Y : Type}

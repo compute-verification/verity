@@ -1,32 +1,26 @@
-import security.Proofs.Transfer.LocalTests
-import security.Proofs.Transfer.Robust
-import security.Proofs.Transfer.DenseProducts
+module
+
+public import security.Proofs.Transfer.LocalTests
+public import security.Proofs.Transfer.Robust
 
 /-! Turn local properties of a declared table into a bound on the actual
     circuit. A column of the table can be a function of arbitrarily many
     coins. Only the number needed to force a test enters the probability. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical
 
 variable {W I J R V : Type} {X : W → I → Bool} {C : CircuitDescription BitOp}
-  {feed : C.Gate → I} {n u Δ k r d e : Nat} {coins : List (V → Bool)}
-
-/-- Partition the coins into groups. A cell reads at most u groups.
-    Each group affects at most Δ cells. A cell may read an arbitrary
-    number of bits from each group. -/
-def Locality (T : (V → Bool) → J × R → Bool) (u Δ : Nat) :=
-  0 < u ∧ ∃ (G : Type) (group : V → G) (scope : J → List G) (incident : G → List J),
-    (∀ i, (scope i).length ≤ u) ∧ (∀ v, (incident v).length ≤ Δ) ∧
-    (∀ i v, v ∈ scope i → i ∈ incident v) ∧
-    ∀ i a z w, (∀ v, group v ∈ scope i → z v = w v) → T z (i,a) = T w (i,a)
+  {feed : C.Gate → I} {n u maxDegree k r d e : Nat} {coins : List (V → Bool)}
 
 /-- On a sufficiently large family of answers with few erroneous cells,
     recover distinct actual gates with the declared pairwise properties. -/
 theorem probed_groups (draw : (V → Bool) → W)
     (js : List J) (nd : js.Nodup)
     (pin : J × R → C.Gate) (T : (V → Bool) → J × R → Bool)
-    (locality : Locality T u Δ)
+    (locality : Locality T u maxDegree)
     (primary : ∀ p, (∃ b, ∀ z, X (draw z) p = b) ∨
       ∃ (v : V) (f : Bool → Bool), ∀ z, X (draw z) p = f (z v))
     (different : ∀ i j a b, (i,a) ≠ (j,b) → Forceable k
@@ -39,7 +33,7 @@ theorem probed_groups (draw : (V → Bool) → W)
     (ok : ∀ z i, wrong z i ≠ true → ∀ a, trace C feed X (draw z) (pin (i,a)) = T z (i,a))
     (high : ((2^k-1)*r)^(d+1) * coins.length < (2^k*(r-1))^(d+1) *
       hits coins (fun z => js.countP (wrong z) ≤ e))
-    (retain : n + 2*u*d*Δ + 2*r*e ≤ js.length) :
+    (retain : n + 2*u*d*maxDegree + 2*r*e ≤ js.length) :
     ∃ keep : List J, keep.Nodup ∧ n ≤ keep.length ∧
       (∀ i ∈ keep, ∀ j ∈ keep, ∀ a b, (∀ z, trace C feed X (draw z) (pin (i,a)) =
         trace C feed X (draw z) (pin (j,b))) → (i,a) = (j,b)) ∧
@@ -54,7 +48,7 @@ theorem probed_groups (draw : (V → Bool) → W)
   obtain ⟨good,hg,_,count,rate⟩ := reliable js nd wrong few (2*r) positive
   obtain ⟨keep,hk,sub,bound,away⟩ := Parents.remove_incident good hg tiles incident degree
   have enough : n ≤ keep.length := by
-    have := Nat.mul_le_mul_right Δ small
+    have := Nat.mul_le_mul_right maxDegree small
     omega
   have free i (hi : i ∈ keep) v (hv : v ∈ scope i) : v ∉ tiles :=
     fun h => away i hi _ h (covers i v hv)

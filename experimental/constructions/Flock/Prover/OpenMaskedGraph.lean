@@ -1,14 +1,19 @@
-import constructions.Flock.Prover.OpenEval
-import constructions.Flock.Prover.OpenMasked
+module
+
+public import constructions.Flock.Prover.OpenEval
+public import constructions.Flock.Prover.OpenMasked
 
 /-! Masked level 0's start as a Core dataflow, and the masked opening: the
     one opening graph (`openingFlowFrom`) from this start. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (Level0Msgs L0Rec)
 open Verity.Local
+open scoped Verity.Dataflow.Program
 open Verifier (lvl)
 
 variable (mk : Masking) {C : Type} (ch : Channel C)
@@ -73,7 +78,7 @@ def maskedLanesFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire 
 
 /-- **Masked level 0's start**: the sample, then the lane rounds. -/
 def maskedStartFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
-  (maskedLanesFlow mk ch sch).comp (beginFlow ch sch mk.cover)
+  beginFlow ch sch mk.cover ≫ maskedLanesFlow mk ch sch
 
 /-- What the masked opening leaves: the proof, level 0's hiding messages, the lane phase's record, and what was sent. -/
 inductive MaskedOpened where

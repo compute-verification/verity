@@ -1,9 +1,15 @@
-import evidence.Examples.Rounds.Private
-import evidence.Proofs.Examples.Declaration
-import security.Definitions.Goals
+module
+
+public import evidence.Examples.Rounds.Private
+public import evidence.Proofs.Examples.Declaration
+public import security.Definitions.Goals
 
 /-! A private layout and sampling rule. Prove what the verifier learns
     from the ideal checker, and what the checker actually enforces. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Private
 open Verity Verity.Security Declaration
@@ -26,7 +32,7 @@ theorem capacity (x : Message) (a i : Nat) (r : Fin 4) :
 -- Expand the actual party loop up to the only discretionary reply.
 private def finish (x : Message) (reply : Message → Option Message) (w : Nat × Nat)
     (t : Option Message) :=
-  ((protocol.drop 4).foldlM (Protocol.step (fun _ r xs => r.respond (supply x reply w) xs))
+  ((protocol.drop 4).foldlM (RoundList.step (fun _ r xs => r.respond (supply x reply w) xs))
     #[some x, some [], some (bits 2 w.1), t]).toOption
 
 def positive (x : Message) (reply : Message → Option Message) (w : Nat × Nat) :=

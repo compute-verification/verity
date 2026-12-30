@@ -87,9 +87,9 @@ def rowValues (g : ℕ → F) (vis : VisAt (F := F) S) (p : ℕ) :
 
 /-- **Level 0's hidden row p is the core's column**: each word the bits of its lane's value in the core's form. -/
 theorem hiddenRow_core (g : ℕ → F) (vis : VisAt (F := F) S) (p : ℕ) :
-    hiddenRow ω padding packing.bit (hiddenLevel S.m) (blindsAt S vis) g p =
+    hiddenRow ω padding packing.bit (hiddenLevel0 S.m) (blindsAt S vis) g p =
       column0 packing (rowValues ω padding S g vis p) := by
-  set lv := hiddenLevel S.m
+  set lv := hiddenLevel0 S.m
   have hlen : (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } (blindsAt S vis).table p).length =
       lanes0 S + extraLanes := by simp [codeRow_length, extraLanes, lanes0, lv]
   have padv : ∀ l, padAt ω (0 : F) padding lv.cols ((blindsAt S vis).lane lv l) p =
@@ -100,10 +100,10 @@ theorem hiddenRow_core (g : ℕ → F) (vis : VisAt (F := F) S) (p : ℕ) :
     simp only [id, padCode0, padBasis, padFactor, lv]
     ring
   apply List.ext_getElem
-  · simp [hiddenRow, hlen, column0, extraLanes]
+  · simp [hiddenRow_eq, hlen, column0, extraLanes]
   intro l h₁ h₂
-  have hl : l < lanes0 S + extraLanes := by simpa [hiddenRow, hlen] using h₁
-  simp only [hiddenRow, column0, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
+  have hl : l < lanes0 S + extraLanes := by simpa [hiddenRow_eq, hlen] using h₁
+  simp only [hiddenRow_eq, column0, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   congr 1
   rw [padv]
   by_cases h : l < lanes0 S
@@ -155,16 +155,16 @@ theorem hiddenRow_core (g : ℕ → F) (vis : VisAt (F := F) S) (p : ℕ) :
     under the tape's salts, the leaves `assemble` lays out are the commitment's. -/
 theorem level0_leaves {Digest : Type} [Inhabited Digest] (leaf : List Word → List Bool → Digest) (g : ℕ → F)
     (vis : VisAt (F := F) S) (opened : List ℕ) {n n' : ℕ} (hn : opened.length = n)
-    (hn' : (others (hiddenLevel S.m).d opened).length = n') (ss : List (List Bool)) (σ : ℕ → List Bool)
-    (hss : ∀ p < 2 ^ (hiddenLevel S.m).d, ss.getD p [] = σ p) (a : Fin n → Digest) (b : Fin n' → Digest)
+    (hn' : (others (hiddenLevel0 S.m).d opened).length = n') (ss : List (List Bool)) (σ : ℕ → List Bool)
+    (hss : ∀ p < 2 ^ (hiddenLevel0 S.m).d, ss.getD p [] = σ p) (a : Fin n → Digest) (b : Fin n' → Digest)
     (ha : ∀ k : Fin n, a k = leaf (column0 packing (rowValues ω padding S g vis (opened.getD k.val 0)))
       (σ (opened.getD k.val 0)))
     (hb : ∀ k : Fin n', b k = leaf (column0 packing (rowValues ω padding S g vis
-      ((others (hiddenLevel S.m).d opened).getD k.val 0))) (σ ((others (hiddenLevel S.m).d opened).getD k.val 0))) :
-    (List.range (2 ^ (hiddenLevel S.m).d)).map (fun p =>
-        leaf (((List.range (2 ^ (hiddenLevel S.m).d)).map
-          (hiddenRow ω padding packing.bit (hiddenLevel S.m) (blindsAt S vis) g)).getD p []) (ss.getD p [])) =
-      (List.range (2 ^ (hiddenLevel S.m).d)).map (byPosition opened (others (hiddenLevel S.m).d opened) a b) := by
+      ((others (hiddenLevel0 S.m).d opened).getD k.val 0))) (σ ((others (hiddenLevel0 S.m).d opened).getD k.val 0))) :
+    (List.range (2 ^ (hiddenLevel0 S.m).d)).map (fun p =>
+        leaf (((List.range (2 ^ (hiddenLevel0 S.m).d)).map
+          (hiddenRow ω padding packing.bit (hiddenLevel0 S.m) (blindsAt S vis) g)).getD p []) (ss.getD p [])) =
+      (List.range (2 ^ (hiddenLevel0 S.m).d)).map (byPosition opened (others (hiddenLevel0 S.m).d opened) a b) := by
   refine List.map_congr_left fun p hp => ?_
   have hp := List.mem_range.mp hp
   rw [byPosition_eq _ opened hn hn' a b (fun p => leaf (column0 packing (rowValues ω padding S g vis p)) (σ p)) ha hb p hp,

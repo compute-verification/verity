@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Statement.Placement
-import Proofs.Flock.Soundness.Discharge.Hidden.Theorems
-import Proofs.Flock.Soundness.Discharge.HiddenExec.CopiesP
-import Proofs.Flock.Soundness.Discharge.HiddenExec.Setup
-import Proofs.Flock.Soundness.Discharge.Layout.KeyProg
+module
+
+public import Proofs.Constructions.Flock.Statement.Placement
+public import Proofs.Flock.Soundness.Discharge.Hidden.Theorems
+public import Proofs.Flock.Soundness.Discharge.HiddenExec.CopiesP
+public import Proofs.Flock.Soundness.Discharge.HiddenExec.Setup
+public import Proofs.Flock.Soundness.Discharge.Layout.KeyProg
 
 /-!
 # The unit inputs of the statement `Stmt.setupHidden` accepts carry their sources
@@ -11,6 +13,8 @@ import Proofs.Flock.Soundness.Discharge.Layout.KeyProg
 executable parses: the unit has one input group, every leaf's word lies inside its row (`LeavesInRows`), and
 no input bit is free (`PaddingEmpty`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

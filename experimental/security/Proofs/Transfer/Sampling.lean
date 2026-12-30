@@ -1,8 +1,12 @@
-import security.Proofs.Protocols.Replacement
-import security.Proofs.Transfer.Cover
+module
+
+public import security.Proofs.Protocols.Replacement
+public import security.Proofs.Transfer.Cover
 
 /-! From two-stage coverage to a bound on accepted harmful error sets.
     A separate comparison handles the tolerable sets. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Security Classical
@@ -51,7 +55,7 @@ open SPOT InputComplexity
 
 variable {Z H J Y D P : Type} {xs : List P} {hs : List H} {data : P → D → Bool}
   {b : Cost} {Q : P → (Y → Bool) → Prop} {task : W → P}
-  {α δ den k ℓ : Nat}
+  {num den k ℓ : Nat}
 
 /-- If at least ℓ of N coordinates are correct, exactly k of them can
     be chosen in at least choose ℓ k ways. A transfer for any fixed
@@ -63,14 +67,12 @@ theorem joint_from_survivors {accept : W → H → Prop} {view : W → H → Z}
     (error : AcceptedOutside ws hs accept view M err scale)
     (ids : List J) (nd : ids.Nodup) (good : Z → W → J → Bool)
     (enough : ∀ z w, M z w → ℓ ≤ ids.countP (good z w))
-    (ban : Task.Hard xs (Within data · b) Q δ den)
-    (simple : ∀ z, ∀ js : List J, js.Nodup → js.length = k → js ⊆ ids →
+    (each : ∀ z, ∀ js : List J, js.Nodup → js.length = k → js ⊆ ids →
       let E := fun w => ∀ j ∈ js, good z w j = true
-      α * ws.length < den * hits ws E →
-      InformationalSimplicity ws task xs data b E (out z)) :
+      den * hits ws (fun w => E w ∧ Q (task w) (out z w)) ≤ num * ws.length) :
     Task.Joint (pairs ws hs) (fun p => task p.1) (fun p => accept p.1 p.2)
       (fun p => out (view p.1 p.2) p.1)
-      Q (choose ids.length k * max α δ * scale + err*(choose ℓ k*den))
+      Q (choose ids.length k * num * scale + err*(choose ℓ k*den))
         (choose ℓ k*den*scale) := by
   let part (z : Z) (js : List J) (w : W) := ∀ j ∈ js, good z w j = true
   have covers (z : Z) (w : W) (ok : M z w) : choose ℓ k ≤
@@ -78,10 +80,10 @@ theorem joint_from_survivors {accept : W → H → Prop} {view : W → H → Z}
     rw [hits.count _ (fun js => js.all (good z w)) (fun js => by simp [part,List.all_eq_true]),
       subsets_count]
     exact choose_mono (enough z w ok) k
-  have h := joint_by_cover (out := out) (task := task) (α := α) independent error
-    (subsets k ids) part covers ban (fun z js mem =>
+  have h := joint_by_cover (out := out) (task := task) (Q := Q) (num := num) (den := den) independent error
+    (subsets k ids) part covers (fun z js mem =>
       let info := subsets_spec nd mem
-      simple z js info.1 info.2.1 info.2.2)
+      each z js info.1 info.2.1 info.2.2)
   rwa [subsets_length] at h
 
 
@@ -116,9 +118,9 @@ theorem audit_error {e r h : Nat} (ids : List B)
 theorem audit {e r h : Nat} (ids : List B)
     (pos : 0 < ids.length) (enough : ids.length ≤ r*(e+1)) (security : 0 < h)
     (wrong : W → B → Bool) (out : List B × Unit → W → Y → Bool)
-    (ban : Task.Hard xs (Within data · b) Q 1 (2^h))
+    (ban : Task.Hard xs (Comm data · b) Q 1 (2^h))
     (transfer : ws.length < 2^h * hits ws (fun w => ids.countP (wrong w) ≤ e) →
-      ∀ z, InformationalSimplicity ws task xs data b (fun _ => True) (out z)) :
+      ∀ z, DistributionalComm ws task xs data b (fun _ => True) (out z)) :
     let runs := pairs ws (pairs (draws ids (r*h)) [()])
     2^h * hits runs (fun p => ∀ j ∈ p.2.1, wrong p.1 j ≠ true) ≤ 2 * runs.length ∨
     2^h * hits runs (fun p => Q (task p.1) (out p.2 p.1)) ≤ runs.length := by

@@ -1,11 +1,15 @@
-import constructions.Flock.Session
-import constructions.Flock.Verifier.SumchecksEqual
-import constructions.Flock.Verifier.OpeningEqual
-import constructions.Flock.Verifier.OneEncoding
+module
+
+public import constructions.Flock.Session
+public import constructions.Flock.Verifier.SumchecksEqual
+public import constructions.Flock.Verifier.OpeningEqual
+public import constructions.Flock.Verifier.OneEncoding
 
 /-! What the verifier's decision is made of: the kinds of its wires, and the
     places where plain and masked Flock differ, as one record of arguments.
     Everything else in the decision is one text for both. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

@@ -37,7 +37,7 @@ trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
 # What the executable links, in import order: Core's modules, then the lane's.
 lane=(constructions/Flock/{Rounds,Session,Statement,Spot,Masked})
-for m in verity/protocols/{Message,Encoding} verity/Dataflow verity/protocols/Dataflow verity/circuits/{Description,Partition} \
+for m in verity/protocols/{Message,Encoding} verity/{Wires,Program,Instruction} verity/protocols/Dataflow verity/circuits/{Description,Partition} \
     verity/runtime/Runtime security/Properties/Argument security/Definitions/Protocols/{Circuit,Layout} \
     verity/protocols/proof/{Sampling,SPOT} \
     evidence/Constructions/{Subset,Flock/Frames} constructions/Flock/Inlined evidence/Constructions/Flock/Plain "${lane[@]}"; do
@@ -47,11 +47,11 @@ done
 # The link to the sampling theorem and what it imports. Lean checks them, and the executable links none.
 check() {
   local m
-  for m in $(sed -n 's/^import \(\(verity\|security\|evidence\|constructions\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
+  for m in $(sed -nE 's/^(public )?import ((verity|security|evidence|constructions)\.[^ ]*).*/\2/p' "${1//.//}.lean"); do
     [[ -f "$work/${m//.//}.olean" ]] || check "$m"
   done
   mkdir -p "$work/$(dirname "${1//.//}")"
-  lean -j1 -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
+  lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
 }
 check constructions.Flock.Binding
 check constructions.Flock.Reading

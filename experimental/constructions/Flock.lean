@@ -1,16 +1,18 @@
-import constructions.Flock.Rounds
-import constructions.Flock.Session
-import constructions.Flock.Masked
-import constructions.Flock.Statement
-import constructions.Flock.Spot
-import constructions.Flock.Binding
-import constructions.Flock.Challenge
-import constructions.Flock.Reading
-import constructions.Flock.Verifier.Decision
-import constructions.Flock.Verifier.MaskedEqual
-import constructions.Flock.Verifier.Work
-import constructions.Flock.Verifier.Surplus
-import constructions.Flock.Prover.SessionGraph
+module
+
+public import constructions.Flock.Rounds
+public import constructions.Flock.Session
+public import constructions.Flock.Masked
+public import constructions.Flock.Statement
+public import constructions.Flock.Spot
+public import constructions.Flock.Binding
+public import constructions.Flock.Challenge
+public import constructions.Flock.Reading
+public import constructions.Flock.Verifier.Decision
+public import constructions.Flock.Verifier.MaskedEqual
+public import constructions.Flock.Verifier.Work
+public import constructions.Flock.Verifier.Surplus
+public import constructions.Flock.Prover.SessionGraph
 
 /-! # Flock and masked Flock
 
@@ -77,3 +79,5 @@ Parameter point: m = 25 (`rate_registered_25`): `31/32 + knowledge25 κ b + β /
 
 Do not conclude: that Flock hides its witness, which is claimed of masked Flock alone; or a bound of one as
 security, where the finders' chances are not bounded. -/
+
+@[expose] public section

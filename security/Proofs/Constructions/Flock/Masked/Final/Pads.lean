@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Final.L0
-import Proofs.Flock.Claims.ZK.FinPads
+module
+
+public import Proofs.Constructions.Flock.Masked.Final.L0
+public import Proofs.Flock.Claims.ZK.FinPads
 
 /-!
 # The final return's pads
@@ -7,6 +9,8 @@ import Proofs.Flock.Claims.ZK.FinPads
 `repPadsZ`: the pads' opened columns and salts read from the source are the honest repetition's. The source
 holds the honest values at the model's opened positions (`srcZk_pads`), and Core's coins query only those (`padsAt_any`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

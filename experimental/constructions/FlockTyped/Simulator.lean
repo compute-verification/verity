@@ -85,11 +85,11 @@ def simRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Bli
     ⟨(layers.getLastD []).getD 0 default, m, ⟨cin, f.ρ, f.σ, tauLeaf (packing.bit τ) (List.ofFn f.tauSalt), y⟩⟩)
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints) (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints) (slot : DecidedStatement D commit → MaskSlot)
 
 /-- **The simulator's answer at any coins**: the public table with the dummy tape's slot, committed hidden once under
     the dummy tape's salts and blinds, and both simulated repetitions on it. -/
-def simResponse [Inhabited Digest] (s : CircuitStatement D commit) (r : SimTape E (constraints s) saltBits)
+def simResponse [Inhabited Digest] (s : DecidedStatement D commit) (r : SimTape E (constraints s) saltBits)
     (c : MaskedSessionCoins E (constraints s)) : MaskedSessionResponse Digest E (constraints s) :=
   let w : Witness (constraints s) := ⟨fillSlot (slot s) r.dummy.slot (publicTable (constraints s)), r.dummy.salts⟩
   let run := fun (k : Fin 2) => simRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
@@ -100,7 +100,7 @@ def simResponse [Inhabited Digest] (s : CircuitStatement D commit) (r : SimTape 
 
 /-- **The simulator**: its answer, or none exactly where the masked prover stops at the coins alone
     (`MaskedSessionCoins.stops`). -/
-def simulate [Inhabited Digest] (s : CircuitStatement D commit) (r : SimTape E (constraints s) saltBits)
+def simulate [Inhabited Digest] (s : DecidedStatement D commit) (r : SimTape E (constraints s) saltBits)
     (c : MaskedSessionCoins E (constraints s)) : Option (MaskedSessionResponse Digest E (constraints s)) :=
   if c.stops packing pinned (slot s) then none
   else some (simResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints

@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Statement.Rows
-import Proofs.Flock.Soundness.Discharge.HiddenExec.SiteH
+module
+
+public import Proofs.Constructions.Flock.Statement.Rows
+public import Proofs.Flock.Soundness.Discharge.HiddenExec.SiteH
 
 /-!
 # The output port of the executable's statement reads its row
@@ -8,6 +10,8 @@ import Proofs.Flock.Soundness.Discharge.HiddenExec.SiteH
 rows open there. `outputRead` is the output port's part: the trace at a position of the last row is the block's bit at
 that row's message column.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

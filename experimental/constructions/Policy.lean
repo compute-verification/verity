@@ -1,6 +1,8 @@
-import constructions.Policy.Protocol
-import constructions.Policy.Honest
-import constructions.Policy.Sound
+module
+
+public import constructions.Policy.Protocol
+public import constructions.Policy.Honest
+public import constructions.Policy.Sound
 
 /-! # The inference-only policy check
 
@@ -63,3 +65,5 @@ operation.
 
 Do not conclude: that a small block does inference. The check limits sizes and fresh bits, and reads
 no meaning. -/
+
+@[expose] public section

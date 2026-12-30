@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Complete.Honest
-import constructions.Flock.Challenge
+module
+
+public import Proofs.Constructions.Flock.Complete.Honest
+public import constructions.Flock.Challenge
 
 /-!
 # The verdict on the honest run
@@ -8,6 +10,8 @@ import constructions.Flock.Challenge
 written from the messages' bytes and the profile's verifier accepts it with the session's two proof files.
 -/
 
+@[expose] public section
+
 namespace FlockArgument
 
 open Verity Verity.Flock Verity.Flock.Argument
@@ -15,7 +19,7 @@ open Rounds (Message)
 
 theorem toBytes_ofBytes (b : ByteArray) : toBytes (ofBytes b) = some b := by
   unfold ofBytes
-  rw [toBytes_ofFn _ (by omega), bytesOfBits_bitsOfBytes]
+  rw [toBytes_ofFn _ (by omega), Bits.toBytes_ofBytes]
 
 theorem toBytes_some {m : Message} (h : m.length % 8 = 0) : ∃ B, toBytes m = some B := by
   unfold toBytes
@@ -23,6 +27,12 @@ theorem toBytes_some {m : Message} (h : m.length % 8 = 0) : ∃ B, toBytes m = s
 
 theorem bytesOf_some {m : Message} {B : ByteArray} (h : toBytes m = some B) : bytesOf (some m) = B := by
   simp [bytesOf, h]
+
+theorem bytesOf_size {msg : Message} {n : ℕ} (h : msg.length = 8 * n) : (bytesOf (some msg)).size = n := by
+  obtain ⟨b, hb⟩ := toBytes_some (m := msg) (by omega)
+  obtain ⟨-, rfl⟩ := toBytes_eq hb
+  rw [bytesOf_some hb, Bits.toBytes_size]
+  omega
 
 theorem ofBytes_length (b : ByteArray) : (ofBytes b).length = 8 * b.size := by simp [ofBytes]
 
@@ -146,7 +156,7 @@ theorem bytes_run (hfirst : first.length = 8 * 320 - 1) (hran : Ran s run) :
     rw [hB, bytesOf_some hB]
 
 theorem decodeProof_congr (bound : ℕ) (table : String) (rep : ℕ) (m m' : Bits (8 * bound))
-    (h : bytesOfBits m = bytesOfBits m') : decodeProof bound table rep m = decodeProof bound table rep m' := by
+    (h : Bits.toBytes m = Bits.toBytes m') : decodeProof bound table rep m = decodeProof bound table rep m' := by
   unfold decodeProof
   rw [h]
 
@@ -155,8 +165,8 @@ theorem decisionWith_eq (o : Ops) {messages : List Message} {m : List ByteArray}
     {proofs : Array ByteArray}
     (hsz : 8 * (m.toArray.getD (s.schedule.place 2 0) .empty).size = 8 * s.schedule.bound ∧
       8 * (m.toArray.getD (s.schedule.place 2 0 + 1) .empty).size = 8 * s.schedule.bound)
-    (hdec : Plain.decode s.profile (bitsOfBytes (m.toArray.getD (s.schedule.place 2 0) .empty) ∘ Fin.cast hsz.1.symm,
-      bitsOfBytes (m.toArray.getD (s.schedule.place 2 0 + 1) .empty) ∘ Fin.cast hsz.2.symm) = .ok proofs) :
+    (hdec : Plain.decode s.profile (Bits.ofBytes (m.toArray.getD (s.schedule.place 2 0) .empty) ∘ Fin.cast hsz.1.symm,
+      Bits.ofBytes (m.toArray.getD (s.schedule.place 2 0 + 1) .empty) ∘ Fin.cast hsz.2.symm) = .ok proofs) :
     decisionWith o s messages =
       (record s m.toArray proofs >>= fun text => o.verify s.profile s.sample text proofs) := by
   unfold decisionWith
@@ -168,24 +178,24 @@ theorem decisionWith_eq (o : Ops) {messages : List Message} {m : List ByteArray}
 theorem frame_decodes (hran : Ran s run) {r : ℕ} (hr : r < 2)
     (h : 8 * (bytesOf (Session.frame s run r)).size = 8 * s.schedule.bound) :
     decodeProof s.schedule.bound s.profile.files.tags.table r
-      (bitsOfBytes (bytesOf (Session.frame s run r)) ∘ Fin.cast h.symm) =
+      (Bits.ofBytes (bytesOf (Session.frame s run r)) ∘ Fin.cast h.symm) =
         .ok (run.proofs.getD r .empty) := by
   obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (hran.frames r hr)
   obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.1 hf
-  have hb : bytesOf (Session.frame s run r) = bytesOfBits g := by
+  have hb : bytesOf (Session.frame s run r) = Bits.toBytes g := by
     rw [hf]
     exact bytesOf_some (toBytes_ofFn g (by omega))
   rw [decodeProof_congr _ _ _ _ g ?_]
   · exact decodeProof_frame _ _ _ _ g hg
-  · show bytesOfBits (fun i => bitsOfBytes (bytesOf (Session.frame s run r))
+  · show Bits.toBytes (fun i => Bits.ofBytes (bytesOf (Session.frame s run r))
       (Fin.cast h.symm i)) = _
-    rw [bytesOfBits_cast, bytesOfBits_bitsOfBytes, hb]
+    rw [bytesOfBits_cast, Bits.toBytes_ofBytes, hb]
 
 theorem frame_size (hran : Ran s run) {r : ℕ} (hr : r < 2) :
     8 * (bytesOf (Session.frame s run r)).size = 8 * s.schedule.bound := by
   obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 (hran.frames r hr)
   obtain ⟨g, -, rfl⟩ := Option.map_eq_some_iff.1 hf
-  rw [hf, bytesOf_some (toBytes_ofFn g (by omega)), bytesOfBits_size]
+  rw [hf, bytesOf_some (toBytes_ofFn g (by omega)), Bits.toBytes_size]
   omega
 
 theorem place_frames : s.schedule.place 2 0 = 5 + 2 * (rounds s).length := by
@@ -220,7 +230,7 @@ theorem decisionWith_run (o : Ops) (hfirst : first.length = 8 * 320 - 1) (hran :
     have key : ∀ (a b : ByteArray) (ea : a = bytesOf (Session.frame s run 0))
         (eb : b = bytesOf (Session.frame s run 1))
         (hs : 8 * a.size = 8 * s.schedule.bound ∧ 8 * b.size = 8 * s.schedule.bound),
-        Plain.decode s.profile (bitsOfBytes a ∘ Fin.cast hs.1.symm, bitsOfBytes b ∘ Fin.cast hs.2.symm) =
+        Plain.decode s.profile (Bits.ofBytes a ∘ Fin.cast hs.1.symm, Bits.ofBytes b ∘ Fin.cast hs.2.symm) =
           .ok run.files := by
       rintro a b rfl rfl hs
       unfold Plain.decode

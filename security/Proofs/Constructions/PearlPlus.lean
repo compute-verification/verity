@@ -1,5 +1,7 @@
-import Proofs.Constructions.PearlPlus.General
-import Proofs.Constructions.PearlPlus.Open
+module
+
+public import Proofs.Constructions.PearlPlus.General
+public import Proofs.Constructions.PearlPlus.Open
 
 /-!
 # PoUW: what ties the deployed Pearl+ check to its library
@@ -49,3 +51,5 @@ What the deployed check does not establish:
   open, which the library's words of the opening do not show (`openingOf_y`).
 * `epsilon_three`: at the lists' three samples the published ε is about 78.5%.
 -/
+
+@[expose] public section

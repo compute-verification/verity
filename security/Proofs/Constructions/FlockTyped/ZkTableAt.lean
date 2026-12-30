@@ -39,13 +39,13 @@ def MaskedCoins.query0 (c : MaskedCoins F S) : QueryCoins F := (c.plain.opening.
 variable (low : F → ℕ)
 
 /-- The rows of level 0 a repetition opens. -/
-def MaskedCoins.rows0 (c : MaskedCoins F S) : List ℕ := positions low (hiddenLevel S.m) c.query0.queries
+def MaskedCoins.rows0 (c : MaskedCoins F S) : List ℕ := positions low (hiddenLevel0 S.m) c.query0.queries
 
 /-- The rows of level 0 either repetition opens, each once. -/
 def MaskedSessionCoins.opened0 (c : MaskedSessionCoins F S) : List ℕ := (c.first.rows0 low ++ c.second.rows0 low).dedup
 
 /-- Level 0's other rows. -/
-def MaskedSessionCoins.hidden0 (c : MaskedSessionCoins F S) : List ℕ := others (hiddenLevel S.m).d (c.opened0 low)
+def MaskedSessionCoins.hidden0 (c : MaskedSessionCoins F S) : List ℕ := others (hiddenLevel0 S.m).d (c.opened0 low)
 
 /-- The pads columns repetition r shows (`padsShown`). -/
 def MaskedSessionCoins.shown (c : MaskedSessionCoins F S) (r : Fin 2) : List ℕ :=
@@ -75,7 +75,7 @@ def allSlots : List (Slot S) :=
     [.hiding 0 0, .hiding 0 1, .hiding 1 0, .hiding 1 1, .product, .x, .y, .w]
 
 /-- The slot whose pad is the i-th. -/
-def slotAt (i : ℕ) : Option (Slot S) := (allSlots S).find? fun s => s.index.val == i
+def padSlotAt (i : ℕ) : Option (Slot S) := (allSlots S).find? fun s => s.index.val == i
 
 /-- A pad of the core's order (`PadIdx`) at its position in the deployed order: the exposed ones in order, then
     h_x, h_y, h_ab, h_w at the triple's slots x, y, product and w. -/
@@ -126,7 +126,7 @@ def MaskedMessages.get (m : MaskedMessages Digest E E S) (c' : E) : Slot S → E
 
 /-- A repetition's covered numbers in the deployed order, zero at the triple's. -/
 def MaskedMessages.at (m : MaskedMessages Digest E E S) (c' : E) (i : ℕ) : E :=
-  match slotAt S i with
+  match padSlotAt S i with
   | some s => m.get c' s
   | none => 0
 
@@ -162,9 +162,9 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F]
 abbrev maskWords : ℕ := (sl.words S).length
 
 /-- Level 0's lanes, message words a lane, and padding coefficients a lane. -/
-abbrev lanes0 : ℕ := 2 ^ (hiddenLevel S.m).lanes
-abbrev words0 : ℕ := 2 ^ (hiddenLevel S.m).cols
-abbrev pad0 : ℕ := (hiddenLevel S.m).tPad
+abbrev lanes0 : ℕ := 2 ^ (hiddenLevel0 S.m).lanes
+abbrev words0 : ℕ := 2 ^ (hiddenLevel0 S.m).cols
+abbrev pad0 : ℕ := (hiddenLevel0 S.m).tPad
 
 /-- The core's mask slot, from the table's. -/
 abbrev MaskAt := Fin (maskWords S sl) → Fin 128 → ZMod 2
@@ -195,7 +195,7 @@ def blindsAt (vis : VisAt (F := F) S) : Blinds F :=
 
 /-- A repetition's first three phases on a table: the zerocheck's evaluations and response, the lincheck's claim and
     response, the ring switch's batched claim and response. -/
-def frontRun (r : Fin 2) (z : Table S) :
+def frontPhases (r : Fin 2) (z : Table S) :
     (Evaluations F F S × ZerocheckResponse F S) × (Claim F F S × LincheckResponse F S) ×
       (Batched F F S × RingSwitchResponse F S) :=
   let k := c.rep r
@@ -206,14 +206,14 @@ def frontRun (r : Fin 2) (z : Table S) :
 /-- **A repetition's messages before its pads**, on a table and blinds: the three phases' and the masked opening's;
     with the zerocheck's c, which the inner argument repeats. -/
 def clearRun (r : Fin 2) (z : Table S) (bl : Blinds F) : MaskedMessages Digest F F S × F :=
-  let ((ev, zr), (_, lr), (b, sr)) := frontRun lagrange skip pinned packing S c r z
+  let ((ev, zr), (_, lr), (b, sr)) := frontPhases lagrange skip pinned packing S c r z
   let (_, o) := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, []⟩ bl r.val b
     (c.rep r).opening
   (⟨zr, lr, sr, o⟩, ev.c)
 
 /-- The ring switch's slices of repetition r at a table with its slot zero. -/
 def slicesAt (r : Fin 2) (z : Table S) : Fin S.claims → Fin 128 → F :=
-  ((frontRun lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) z)).2.2.2).slices
+  ((frontPhases lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) z)).2.2.2).slices
 
 /-- A masked claim of the core, (r, k) at 2r + k: claim k < 2 of repetition r. -/
 def maskedClaim (i : Fin 4) : Fin 2 × Fin S.claims :=
@@ -230,14 +230,14 @@ def regionClaim' (i : Fin (2 * (2 * S.regions.length))) : Fin 2 × Fin S.claims 
 /-- The front a repetition's level 0 leaves after its lane rounds on a table: its weight is the coins' alone. -/
 def laneFrontAt (r : Fin 2) (z : Table S) : Front F :=
   let k := c.rep r
-  let b := (frontRun lagrange skip pinned packing S c r z).2.2.1
+  let b := (frontPhases lagrange skip pinned packing S c r z).2.2.1
   let (f₀, _) := firstFront S (packed packing.pack (⟨z, []⟩ : Witness S)) b k.plain.opening
   let coins := k.plain.opening.lanes0
   (f₀.rounds false coins.dropLast).1.halve (coins.getLastD 0)
 
 /-- A tape whose levels above level 0 carry the given salts. -/
 def aboveTape (hi : Fin (aboveTapeLength saltBits S.m) → ZMod 2) : List Bool :=
-  List.replicate (2 ^ (hiddenLevel S.m).d * saltBits) false ++ List.ofFn fun i => decide (hi i = 1)
+  List.replicate (2 ^ (hiddenLevel0 S.m).d * saltBits) false ++ List.ofFn fun i => decide (hi i = 1)
 
 /-- **The levels above level 0** of repetition r, at the restarted table `y` and the levels' salts: Flock's levels from
     the split blinded word, whose weight is that of the lane rounds at the public table, and its last level, level 0's
@@ -293,9 +293,9 @@ def replayAt (r : Fin 2) (pre : PreAt (F := F) (Digest := Digest) S) : Affine F 
 variable (M : Hm96Leaf leaf saltBits)
 
 /-- Level 0's code at row p: column c's coefficient, and padding coefficient j's. -/
-def code0 (p : ℕ) (col : ℕ) : F := xhat ω (svTable ω ((hiddenLevel S.m).cols + 1)) (hiddenLevel S.m).cols p col
+def code0 (p : ℕ) (col : ℕ) : F := xhat ω (svTable ω ((hiddenLevel0 S.m).cols + 1)) (hiddenLevel0 S.m).cols p col
 def padCode0 (p : ℕ) (j : ℕ) : F :=
-  let lv := hiddenLevel S.m
+  let lv := hiddenLevel0 S.m
   let sv := svTable ω (lv.cols + 1)
   xhat ω sv (lv.cols + 1) p j * (padding + (whats ω sv p (lv.cols + 1)).getD lv.cols 0)
 

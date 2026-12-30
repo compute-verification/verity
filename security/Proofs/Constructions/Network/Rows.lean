@@ -1,6 +1,8 @@
-import Proofs.Constructions.Lists
-import Proofs.Constructions.Network.Sound
-import Proofs.Properties.Hash.Lms
+module
+
+public import Proofs.Constructions.Lists
+public import Proofs.Constructions.Network.Sound
+public import Proofs.Properties.Hash.Lms
 
 /-!
 # Network accounting: the rows check, which the relay runs
@@ -8,6 +10,8 @@ import Proofs.Properties.Hash.Lms
 `rowsCheck` (`network-rows`, `verity/network-rows/v1`): its accept (`rows_accepts_iff`), what that means of the traffic
 (`RowsRelation`, `rows_sound`). `RowsComplete.lean` has what it leaves open.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

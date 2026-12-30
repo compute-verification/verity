@@ -1,8 +1,10 @@
-import Proofs.Flock.Masked.RepetitionHiding
-import Proofs.Flock.Soundness.Discharge.Composed.Setup
-import Proofs.Flock.Soundness.ZK.Abort
-import Proofs.Flock.Soundness.ZK.Complete
-import Proofs.Flock.Soundness.ZK.PadNonvanishing40
+module
+
+public import Proofs.Flock.Masked.RepetitionHiding
+public import Proofs.Flock.Soundness.Discharge.Composed.Setup
+public import Proofs.Flock.Soundness.ZK.Abort
+public import Proofs.Flock.Soundness.ZK.Complete
+public import Proofs.Flock.Soundness.ZK.PadNonvanishing40
 
 /-!
 # A reading of a table's repetition as a VEIL masked run
@@ -40,6 +42,8 @@ construction (`coinedReplay_rowsVanish`): at a setup's table whose statement has
 outer zerocheck coins aren't `1`, and a witness satisfying the statement whose registered values are the public ones.
 At an outer coin `1` the honest pads miss the constraint, and the honest prover refuses that coin vector.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Direct.Session
-import Proofs.Constructions.Flock.Complete.Replay
-import Proofs.Constructions.Flock.Verifier
+module
+
+public import Proofs.Constructions.Flock.Direct.Session
+public import Proofs.Constructions.Flock.Complete.Replay
+public import Proofs.Constructions.Flock.Verifier
 
 /-!
 # Flock's final check accepts, and so does its repetition
@@ -10,6 +12,8 @@ phases' accept on the rounds the prover recorded (`zc_run`, `lc_run`, `sw_run`, 
 honest repetition to the direct proof's channel, and `plain_rep_mirrors` is `plain_repetition_accepts` there with every
 premise discharged.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

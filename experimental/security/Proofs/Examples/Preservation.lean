@@ -1,8 +1,14 @@
-import security.Proofs.Protocols.Online
-import security.Proofs.Protocols.Stopping
+module
+
+public import security.Proofs.Protocols.Online
+public import security.Proofs.Protocols.Stopping
 
 /-! Why the three exact conditions live on the composition. Each example
     is a one-bit interface with two choices on either side. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Examples.Preservation
 open Security Rounds Rounds.Recursion

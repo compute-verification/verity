@@ -1,5 +1,7 @@
-import Proofs.Core.QSort
-import Proofs.Constructions.PoUB.RefinesSession
+module
+
+public import Proofs.Core.QSort
+public import Proofs.Constructions.PoUB.RefinesSession
 
 /-!
 # PoUB: a decoded commitment's plan is canonical
@@ -7,6 +9,8 @@ import Proofs.Constructions.PoUB.RefinesSession
 `canonical_of_decoded` discharges the hypothesis of `refines`: the verifier's decoder takes a commitment's plan from the
 runs its registration file states, through `Plan.make?`, or as every unit of the store.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

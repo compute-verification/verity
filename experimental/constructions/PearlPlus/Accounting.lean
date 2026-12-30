@@ -1,8 +1,12 @@
-import constructions.PearlPlus.Headline
-import security.Properties.Compute
+module
+
+public import constructions.PearlPlus.Headline
+public import security.Properties.Compute
 
 /-! How Verity uses Pearl+: the sampling hypothesis of Core's accounting theorem
     (`Verity.Compute.accounting`, `spot`), supplied at each first challenge. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity Verity.Compute

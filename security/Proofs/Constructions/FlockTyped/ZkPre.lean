@@ -31,7 +31,7 @@ theorem blindsAt_pad_pair (vis : VisAt (F := F) S) (r i : Fin 2) (j : Fin (pad0 
 
 /-- **The padding's combination is the core's ȳ**: coefficient j is Σ_l eq(coins, l)·μ_l,j plus the pair's. -/
 theorem padding_eq (vis : VisAt (F := F) S) (r : Fin 2) (coins : List (Wide F)) (ρ : Wide F × Wide F) :
-    (blindsAt S vis).padding (hiddenLevel S.m) r.val coins ρ = List.ofFn fun j : Fin (pad0 S) =>
+    (blindsAt S vis).padding (hiddenLevel0 S.m) r.val coins ρ = List.ofFn fun j : Fin (pad0 S) =>
       ∑ l : Fin (lanes0 S), eqList coins l.val * ofERing (vis.1 l j) +
         (ρ.1 * ofERing (vis.2.2 r 0 j) + ρ.2 * ofERing (vis.2.2 r 1 j)) := by
   apply List.ext_getElem (by simp [Blinds.padding])
@@ -65,15 +65,33 @@ theorem switchBasis_congr {A : Type} (cs cs' : Fin S.claims → Claim F A S) (rc
   simp only [switchBasis, h]
 
 omit [CharP F 2] [Extension F] [DecidableEq F] in
+theorem lincheck_point (z : Table S) (ev : Evaluations F F S) (k : LincheckCoins F S) :
+    (lincheck lagrange S z ev k).1.point = lincheckPoint S k.rounds ev.ρ := rfl
+
+omit [CharP F 2] [Extension F] [DecidableEq F] in
+theorem zerocheck_points (z : Table S) (k : ZerocheckCoins F S) :
+    (zerocheck lagrange skip pinned S z k).1.ρ = k.ρ ∧
+      (zerocheck lagrange skip pinned S z k).1.outer = outerPoint pinned k.outer := ⟨rfl, rfl⟩
+
+omit [CharP F 2] [Extension F] [DecidableEq F] in
 /-- A repetition's batched basis is the same on every table: the claims' points are the coins'. -/
-theorem frontRun_basis (r : Fin 2) (z z' : Table S) :
-    (frontRun lagrange skip pinned packing S c r z).2.2.1.basis =
-      (frontRun lagrange skip pinned packing S c r z').2.2.1.basis := by
-  simp only [frontRun, ringSwitch]
+theorem frontPhases_basis (r : Fin 2) (z z' : Table S) :
+    (frontPhases lagrange skip pinned packing S c r z).2.2.1.basis =
+      (frontPhases lagrange skip pinned packing S c r z').2.2.1.basis := by
+  unfold frontPhases
+  dsimp only
+  rw [ringSwitch_eq, ringSwitch_eq]
+  dsimp only
   apply switchBasis_congr
   intro k
   unfold gather
-  split_ifs <;> rfl
+  split_ifs
+  · unfold Claim.tail
+    rw [lincheck_point, lincheck_point, (zerocheck_points lagrange skip pinned S z _).1,
+      (zerocheck_points lagrange skip pinned S z' _).1]
+  · unfold Claim.tail Evaluations.cClaim
+    rw [(zerocheck_points lagrange skip pinned S z _).2, (zerocheck_points lagrange skip pinned S z' _).2]
+  · rfl
 
 omit [CharP F 2] [DecidableEq F] in
 theorem halveAll_weight (rs : List (Wide F)) (f : Front F) : (halveAll rs f).weight = foldList rs f.weight := by
@@ -87,9 +105,9 @@ theorem laneFrontAt_weight (r : Fin 2) (z z' : Table S) :
     (laneFrontAt lagrange skip pinned packing S c r z).size = (laneFrontAt lagrange skip pinned packing S c r z').size ∧
       (laneFrontAt lagrange skip pinned packing S c r z).weight =
         (laneFrontAt lagrange skip pinned packing S c r z').weight := by
-  simp only [laneFrontAt, firstFront, Front.halve]
+  simp only [laneFrontAt, firstFront_eq, Front.halve]
   rw [(rounds_halves _ _).1, (rounds_halves _ _).1, halveAll_weight, halveAll_weight, halveAll_size, halveAll_size,
-    frontRun_basis lagrange skip pinned packing S c r z z']
+    frontPhases_basis lagrange skip pinned packing S c r z z']
   exact ⟨rfl, rfl⟩
 
 omit [CharP F 2] [DecidableEq F] in
@@ -97,7 +115,7 @@ omit [CharP F 2] [DecidableEq F] in
 theorem laneFrontAt_word (r : Fin 2) (z : Table S) (hc : (c.rep r).plain.opening.lanes0 ≠ []) :
     (laneFrontAt lagrange skip pinned packing S c r z).word =
       foldList (c.rep r).plain.opening.lanes0 (Wide.ofE ∘ packed packing.pack (⟨z, []⟩ : Witness S)) := by
-  simp only [laneFrontAt, firstFront]
+  simp only [laneFrontAt, firstFront_eq]
   rw [(rounds_halves _ _).1]
   have last : ∀ f : Front F, (halveAll (c.rep r).plain.opening.lanes0.dropLast f).halve
       ((c.rep r).plain.opening.lanes0.getLastD 0) = halveAll (c.rep r).plain.opening.lanes0 f := fun f => by
@@ -110,9 +128,9 @@ end front
 /-! ## Level 0's shape at the deployed lengths -/
 
 theorem hiddenLevel_shape {m : ℕ} (h1 : 25 ≤ m) (h2 : m ≤ 35) :
-    (hiddenLevel m).lanes = firstLanes m ∧ (hiddenLevel m).cols = m - 7 - firstLanes m := by
+    (hiddenLevel0 m).lanes = firstLanes m ∧ (hiddenLevel0 m).cols = m - 7 - firstLanes m := by
   have hl : levelsAt m = (levelsAt m - 1) + 1 := by unfold levelsAt; split_ifs <;> omega
-  simp only [hiddenLevel, hiddenSchedule, schedule]
+  simp only [hiddenLevel0, hiddenSchedule, schedule]
   rw [hl, List.range_succ_eq_map]
   simp [levelAt]
 

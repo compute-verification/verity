@@ -1,9 +1,13 @@
-import Proofs.Constructions.Flock.Witness.FilesFacts
-import Proofs.Pouw.MonitoringPeriod.Sort
+module
+
+public import Proofs.Constructions.Flock.Witness.FilesFacts
+public import Proofs.Pouw.MonitoringPeriod.Sort
 
 /-!
 # The circuit and the public file, as a hidden-output statement reads them
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the walks below step through the setup and leave closed checks to the kernel

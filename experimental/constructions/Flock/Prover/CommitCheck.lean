@@ -1,8 +1,13 @@
-import constructions.Flock.Prover.Commit
+module
+
+public import constructions.Flock.Prover.Commit
+meta import constructions.Flock.Prover.Commit
 
 /-! The commitment phase run at a tiny size: a table of 32 elements in 4
     lanes, committed under the deployed salted scheme, opened at three
     positions, and checked by the verifier's graph. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.CommitCheck
 open _root_.Flock

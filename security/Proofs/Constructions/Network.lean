@@ -1,4 +1,6 @@
-import Proofs.Constructions.Network.SpanSound
+module
+
+public import Proofs.Constructions.Network.SpanSound
 
 /-!
 # Network accounting: what ties the deployed checks to the library
@@ -31,3 +33,5 @@ What the deployed check does not establish:
   holds only if no accepted period has an answer.
 * `long_link_refused`: a link whose marks name is too long for a certificate has no accepted span.
 -/
+
+@[expose] public section

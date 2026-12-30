@@ -1,5 +1,7 @@
-import constructions.Flock.Prover.ReduceGraph
-import Proofs.Flock.Claims.Complete.Zk.Piop
+module
+
+public import constructions.Flock.Prover.ReduceGraph
+public import Proofs.Flock.Claims.Complete.Zk.Piop
 
 /-!
 # The reduce phase is the deployed prover model's
@@ -8,6 +10,8 @@ import Proofs.Flock.Claims.Complete.Zk.Piop
 (`FlockComplete.zerocheckP`, `lincheckP`), and at `behind lay h` masked Flock's (`zerocheckPZk`, `lincheckPZk`), each run
 on a channel, which is the model's `Asks`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -43,8 +47,8 @@ theorem steps_as {T ρ β : Type} (f : Rounds T → ρ) {n : Nat} {s : Rounds T}
   exact bind_congr fun s => (last s).symm
 
 /-- **One proof for every deployed text of the reduce phase.** Step by step it is `zerocheck` or `lincheck` as `Sends`
-sends it, its loop's state `f` of the program's rounds. -/
-macro "reads_as " f:term : tactic => `(tactic| (
+sends it, with the same reordering of the four state components in every round. -/
+local macro "reduce_rounds" : tactic => `(tactic| (
   simp only [zerocheck, Verity.Flock.Argument.Prover.lincheck, bindStatement, outerPoint, firstCoin, finals, lincheckCoins,
     lincheckTables, lastCoin, lift_bind, map_eq_pure_bind,
     bind_assoc, pure_bind]
@@ -52,7 +56,8 @@ macro "reads_as " f:term : tactic => `(tactic| (
   -- a refused fold of the circuit ends both; past it, the loop
   try (split <;> rename_i fold <;> rw [fold]; rotate_left; rfl; rw [lift_ok])
   symm
-  refine steps_as (T := Array F128 × Array F128) $f (fun i s => ?_) fun s => ?_
+  refine steps_as (T := Array F128 × Array F128)
+    (fun s => (s.1.1, s.1.2, s.2.2, s.2.1)) (fun i s => ?_) fun s => ?_
   · simp only [Sumcheck.round, Verity.Flock.Argument.Prover.challenge, zerocheckRounds, lincheckRounds, map_eq_pure_bind,
       bind_assoc, pure_bind] <;> rfl
   · rfl))
@@ -60,24 +65,24 @@ macro "reads_as " f:term : tactic => `(tactic| (
 theorem zerocheckP_eq (st : Reducing) (cap : ByteArray) (tr : Trace) :
     FlockComplete.zerocheckP ch st.m st.digest cap tr = zerocheck ch clear st none cap tr := by
   unfold FlockComplete.zerocheckP
-  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
+  reduce_rounds
 
 theorem lincheckP_eq (st : Reducing) (tr : Trace) (zc : ZcOut) :
     FlockComplete.lincheckP ch st.fold st.m tr zc = Verity.Flock.Argument.Prover.lincheck ch clear st tr zc := by
   unfold FlockComplete.lincheckP
-  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
+  reduce_rounds
 
 theorem zerocheckPZk_eq (st : Reducing) (cap root : ByteArray) (lay : Zk.PadLayout) (h : Array F128)
     (tr : Trace) :
     FlockComplete.zerocheckPZk ch st.m st.digest cap root lay h tr =
       zerocheck ch (behind lay h) st (some root) cap tr := by
   unfold FlockComplete.zerocheckPZk
-  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
+  reduce_rounds
 
 theorem lincheckPZk_eq (st : Reducing) (lay : Zk.PadLayout) (h : Array F128) (tr : Trace) (zc : ZcOut) :
     FlockComplete.lincheckPZk ch st.fold st.m lay h tr zc = Verity.Flock.Argument.Prover.lincheck ch (behind lay h) st tr zc := by
   unfold FlockComplete.lincheckPZk
-  reads_as (fun s => (s.1.1,s.1.2,s.2.2,s.2.1))
+  reduce_rounds
 
 /-- The deployed model's plain reduce phase, as `repP` runs it. -/
 def plainPhase (st : Reducing) (cap : ByteArray) (tr : Trace) : PM C Reduced := do

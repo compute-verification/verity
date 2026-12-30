@@ -1,5 +1,7 @@
-import Proofs.Constructions.PearlPlus.Prove
-import Proofs.Constructions.PearlPlus.Graph
+module
+
+public import Proofs.Constructions.PearlPlus.Prove
+public import Proofs.Constructions.PearlPlus.Graph
 
 /-!
 # The window record, in two parts
@@ -9,6 +11,8 @@ entry names the salt and the ticket's roots, so it can't be stated before the ch
 and the operands' entries (`declaration`), the ticket the calls' entries beside the manifests (`commitRecorded`), and
 `assemble` joins them into the record the deployed check reads.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

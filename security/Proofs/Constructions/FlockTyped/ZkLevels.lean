@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.ZkInner
+import Proofs.Constructions.FlockTyped.OpeningLevelsAgree
 
 /-! The levels above level 0 against the core's `aboveAt`: level 0's commitment reaches only level 0's answers
 (`levelsFrom_cm`), and the tape only through the salts of the levels above level 0 (`levelsFrom_tape`). -/
@@ -9,19 +10,6 @@ section levels
 variable {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [Inv F] [Extension F] (ω : ℕ → F) {Digest : Type}
   [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (low : F → ℕ)
   (saltBits : ℕ) (unpack : F → Word) (sch : List Level)
-
-/-- One level's step of `levelsFrom`. -/
-def levelStep (tape : List Bool) :
-    Front F × Committed Digest × List (Fold Digest F) × Openings Digest → ℕ × FoldCoins F →
-      Front F × Committed Digest × List (Fold Digest F) × Openings Digest :=
-  fun (f, cm, folds, os) (l, fc) =>
-    let ((f, cm), (fd, o)) := foldLevel ω node leaf low saltBits unpack sch l tape cm f fc
-    (f, cm, folds ++ [fd], os ++ [o])
-
-theorem levelsFrom_eq (tape : List Bool) (f : Front F) (cm : Committed Digest) (folds : List (FoldCoins F)) :
-    levelsFrom ω node leaf low saltBits unpack sch tape f cm folds =
-      ((List.range (sch.length - 1)).zip folds).foldl (levelStep ω node leaf low saltBits unpack sch tape)
-        (f, cm, [], []) := rfl
 
 /-- The steps append to what they are given. -/
 theorem foldl_levelStep (tape : List Bool) : ∀ (xs : List (ℕ × FoldCoins F)) (f : Front F) (cm : Committed Digest)
@@ -90,7 +78,7 @@ theorem saltsAt_above (t₁ t₂ : List Bool)
       conv_lhs => rw [show l = 1 + (l - 1) by omega, List.take_add]
     simp only [start, this, List.map_append, List.sum_append]
     omega
-  simp only [saltsAt]
+  simp only [saltsAt_eq]
   refine List.map_congr_left fun p hp => ?_
   have hp := List.mem_range.mp hp
   have hpb : (p + 1) * saltBits ≤ g (sch.getD l ⟨0, 0, 0, 0⟩) := by
@@ -139,14 +127,14 @@ theorem levelsAt_succ (m : ℕ) : levelsAt m = (levelsAt m - 1) + 1 := by unfold
 
 /-- Level 0's salts: 2^d of them, d level 0's. -/
 theorem hiddenFirst (m : ℕ) :
-    (((hiddenSchedule m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum = 2 ^ (hiddenLevel m).d * saltBits := by
-  simp only [hiddenLevel, hiddenSchedule, schedule]
+    (((hiddenSchedule m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum = 2 ^ (hiddenLevel0 m).d * saltBits := by
+  simp only [hiddenLevel0, hiddenSchedule, schedule]
   rw [levelsAt_succ, List.range_succ_eq_map]
   simp [Level.d]
 
 theorem schedule_headD (m : ℕ) :
-    ((schedule m).map fun lv => 2 ^ lv.d * saltBits).headD 0 = 2 ^ (hiddenLevel m).d * saltBits := by
-  simp only [hiddenLevel, hiddenSchedule, schedule]
+    ((schedule m).map fun lv => 2 ^ lv.d * saltBits).headD 0 = 2 ^ (hiddenLevel0 m).d * saltBits := by
+  simp only [hiddenLevel0, hiddenSchedule, schedule]
   rw [levelsAt_succ, List.range_succ_eq_map]
   simp [Level.d]
 
@@ -179,11 +167,12 @@ theorem above_eq (r : Fin 2) (w : Table S) (u : MaskAt S sl) (vis : VisAt (F := 
     (hfit : (c.rep r).Fit) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35) :
     let z := filledAt S sl w u
     let o := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S vis) r.val
-      (frontRun lagrange skip pinned packing S c r z).2.2.1 (c.rep r).opening
+      (frontPhases lagrange skip pinned packing S c r z).2.2.1 (c.rep r).opening
     let A := aboveAt lagrange skip pinned packing ω node leaf saltBits low S c r
       ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).y1' w u vis.2.1 r) hi
     o.2.after = A.after ∧ o.2.folds = A.folds ∧ o.2.last = A.last ∧ o.2.word = A.word ∧ o.1.tail = A.openings := by
   intro z o A
+  simp only [o, hiddenOpening_eq, hiddenRounds_eq]
   have hc := lanes0_length _ hfit.1 h1 h2
   have hb := blindedFront_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w u vis
     hc h1 h2

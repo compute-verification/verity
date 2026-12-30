@@ -1,7 +1,11 @@
-import constructions.Common.Response
+module
+
+public import constructions.Common.Response
 
 /-! The write challenge selects a bijection for a block B. The encoding E stays
     fixed across reads until a write or a change of key. Only the digest is sent. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 

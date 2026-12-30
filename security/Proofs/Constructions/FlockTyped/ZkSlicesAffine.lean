@@ -85,7 +85,7 @@ theorem slices_affine [CharP F 2] [Extension F] [DecidableEq F] (packing : Packi
     · have : 2 ^ S.m = 128 * 2 ^ (S.m - 7) := by
         rw [show (128 : ℕ) = 2 ^ 7 by rfl, ← pow_add, Nat.add_sub_cancel' h]
       omega
-  simp only [ringSwitch]
+  simp only [ringSwitch_eq]
   rw [finRange_foldl_ite, finRange_foldl_ite, zero_add, zero_add,
     ← sum_slotWords S sl al v fun x => if slotBitAt S sl bits x v.val then eqAt (cs k).tail x else 0,
     ← Finset.sum_add_distrib]

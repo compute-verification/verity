@@ -1,10 +1,18 @@
-import evidence.Constructions.Flows.Carry
+module
+
+public import evidence.Constructions.Flows.Carry
 
 /-! How many steps an evaluation runs, read off the graph alone: at most
     `workOf` whatever the inputs, also when it is refused, and exactly that
     when it is accepted and both arms of each conditional have one length. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Local
+open Dataflow (Program)
+open scoped Dataflow.Program
 
 private def charge {Op : Nat → Type _} {W : Nat → Type → Type} {A B} :
     Instruction Op W A B → Nat
@@ -12,34 +20,37 @@ private def charge {Op : Nat → Type _} {W : Nat → Type → Type} {A B} :
   | .compute _ => 0
 
 /-- The steps of a graph, a conditional counted by its longer arm. -/
-def workOf {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Dataflow (Instruction Op W) I O → Nat
+def workOf {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Program (Instruction Op W) Empty I O → Nat
   | .ret _ => 0
-  | .letOp op _ rest => charge op + workOf rest
-  | .cond _ t e rest => max (workOf t) (workOf e) + workOf rest
-  | .loop (n := n) body _ rest => ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest
+  | .prim op => charge op
+  | .let p _ rest => workOf p + workOf rest
+  | .branch _ t e => max (workOf t) (workOf e)
+  | .scan n step => n * workOf step
+  | .annotate tag _ => nomatch tag
 
 /-- Both arms of every conditional have the same number of steps. -/
-def Even {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Dataflow (Instruction Op W) I O → Prop
+def Even {Op : Nat → Type _} {W : Nat → Type → Type} {I O : Type} : Program (Instruction Op W) Empty I O → Prop
   | .ret _ => True
-  | .letOp _ _ rest => Even rest
-  | .cond _ t e rest => (workOf t = workOf e ∧ Even t ∧ Even e) ∧ Even rest
-  | .loop body _ rest => (∀ i, Even (body i)) ∧ Even rest
+  | .prim _ => True
+  | .let p _ rest => Even p ∧ Even rest
+  | .branch _ t e => workOf t = workOf e ∧ Even t ∧ Even e
+  | .scan n step => ∀ _ : Fin n, Even step
+  | .annotate tag _ => nomatch tag
 
 /-! The laws state the count and the evenness together, so that `simp` reads both off a graph. -/
 section Laws
 variable {Op : Nat → Type _} {W : Nat → Type → Type} {I J O : Type}
 
-theorem work_rewire (p : Dataflow (Instruction Op W) I O) (f : I → J) : workOf (p.rewire f) = workOf p ∧ (Even (p.rewire f) ↔ Even p) := by
-  induction p generalizing J <;> simp_all [Dataflow.rewire,workOf,Even]
+theorem work_rewire (p : Program (Instruction Op W) Empty I O) (f : I → J) : workOf (p.rewire f) = workOf p ∧ (Even (p.rewire f) ↔ Even p) := by
+  simp [Program.rewire,workOf,Even]
 
-theorem work_comp (p : Dataflow (Instruction Op W) I J) (q : Dataflow (Instruction Op W) J O) :
-    workOf (q.comp p) = workOf p + workOf q ∧ (Even (q.comp p) ↔ Even p ∧ Even q) := by
-  induction p <;> simp_all [Dataflow.comp,workOf,Even,work_rewire,Nat.add_assoc,and_assoc]
+theorem work_comp (p : Program (Instruction Op W) Empty I J) (q : Program (Instruction Op W) Empty J O) :
+    workOf (p ≫ q) = workOf p + workOf q ∧ (Even (p ≫ q) ↔ Even p ∧ Even q) := by
+  simp [Program.seq,workOf,Even]
 
-theorem work_comp_withInput (p : Dataflow (Instruction Op W) I J) (q : Dataflow (Instruction Op W) (I ⊕ J) O) :
-    workOf (q.comp p.withInput) = workOf p + workOf q ∧ (Even (q.comp p.withInput) ↔ Even p ∧ Even q) := by
-  rw [Dataflow.comp_withInput]
-  induction p generalizing O <;> simp_all [Dataflow.Internal.splice,workOf,Even,work_rewire,Nat.add_assoc,and_assoc]
+theorem work_comp_withInput (p : Program (Instruction Op W) Empty I J) (q : Program (Instruction Op W) Empty (I ⊕ J) O) :
+    workOf (p.withInput ≫ q) = workOf p + workOf q ∧ (Even (p.withInput ≫ q) ↔ Even p ∧ Even q) := by
+  simp [Program.seq,Program.withInput,workOf,Even]
 
 variable {K S X Y R : Type} {ty : K → Type}
 
@@ -48,10 +59,25 @@ theorem work_ret (refs : O → I) : workOf (.ret refs : Flow ty I O) = 0 ∧ (Ev
 
 theorem work_sub (p : Flow ty J R) (reads : J → I) (out : I → Option R) (rest : Flow ty I O) :
     workOf (Flow.sub p reads out rest) = workOf p + workOf rest ∧ (Even (Flow.sub p reads out rest) ↔ Even p ∧ Even rest) := by
-  simp [Flow.sub,work_comp_withInput,work_rewire]
+  simp [Flow.sub,workOf,Even,work_rewire]
 
 theorem work_item (p : Flow ty X Y) : workOf (Flow.item p) = workOf p ∧ (Even (Flow.item p) ↔ Even p) := by
   simp [Flow.item,work_comp,work_rewire,work_ret]
+
+theorem work_unroll {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) :
+    workOf (Program.unroll body) = ((List.finRange n).map fun i => workOf (body i)).sum ∧
+      (Even (Program.unroll body) ↔ ∀ i, Even (body i)) := by
+  induction n with
+  | zero => simp [Program.unroll_zero,work_ret]
+  | succ n ih =>
+    simp [Program.unroll_succ,workOf,Even,ih,List.finRange_succ,Function.comp_def]
+    constructor
+    · rintro ⟨head,tail⟩ i
+      cases i using Fin.cases with
+      | zero => exact head
+      | succ j => exact tail j
+    · intro each
+      exact ⟨each 0,fun j => each j.succ⟩
 
 variable [DecidableEq I]
 
@@ -62,13 +88,13 @@ theorem work_bind {n : Nat} (w : I) (s : Step ty n) (args : Vector I n) (rest : 
 theorem work_choose (w test : I) (yes no : Flow ty I Unit) (rest : Flow ty I O) :
     workOf (Flow.choose w test yes no rest) = max (workOf yes) (workOf no) + workOf rest ∧
       (Even (Flow.choose w test yes no rest) ↔ (workOf yes = workOf no ∧ Even yes ∧ Even no) ∧ Even rest) := by
-  simp [Flow.choose,workOf,Even,work_comp,work_rewire]
+  simp [Flow.choose,workOf,Even,work_rewire]
 
 theorem work_loop {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args : Dataflow.Batch S n X → I)
     (out : I → Option (Dataflow.Batch S n Y)) (rest : Flow ty I O) :
     workOf (Flow.loop body args out rest) = ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest ∧
       (Even (Flow.loop body args out rest) ↔ (∀ i, Even (body i)) ∧ Even rest) := by
-  simp [Flow.loop,workOf,Even,work_rewire]
+  simp [Flow.loop,work_sub,work_unroll]
 
 theorem work_rounds {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
     (back : I → Option S) (rest : Flow ty I O) :
@@ -89,7 +115,9 @@ abbrev Tally := ExceptT String (StateM Nat)
 
 /-- `Flow.eval` with one tick a step run. -/
 def Flow.tally {I O : Type} (truth : Val ty → Option Bool) (p : Flow ty I O) (x : I → Val ty) : Tally (O → Val ty) :=
-  p.foldActions (m := Tally) (fun s a => fun n => (s.run a,n+1)) (fun h => h.elim)
+  p.runWith (m := Tally) (fun op a => match op with
+    | .action s => do let y ← (fun n => (s.run a,n+1) : Tally _); return fun _ => y
+    | .compute h => nomatch h)
     (fun _ b yes no => match truth b with
       | some true => yes ()
       | some false => no ()
@@ -157,23 +185,24 @@ theorem tally_costs {I O : Type} (truth : Val ty → Option Bool) (p : Flow ty I
   unfold Flow.tally Flow.eval
   induction p with
   | ret refs => exact Costs.pure _
-  | letOp op args rest ih =>
+  | prim op =>
     cases op with
     | compute h => exact h.elim
     | action s =>
-      simp only [Dataflow.foldActions_action,workOf,charge,Even]
-      have one : Costs (fun n => (s.run (x ∘ args),n+1) : Tally _) (s.run (x ∘ args)) 1 True :=
+      have one : Costs (fun n => (s.run x,n+1) : Tally _) (s.run x) 1 True :=
         fun _ => ⟨rfl,Nat.le_refl _,fun _ _ _ => rfl⟩
-      exact (one.bind fun _ => ih _).loosen (Nat.le_refl _) fun h => ⟨⟨trivial,h⟩,rfl⟩
-  | cond b t e rest iht ihe ih =>
-    simp only [Dataflow.foldActions_cond,workOf,Even]
-    refine Costs.bind (?_ : Costs _ _ _ (workOf t = workOf e ∧ Even t ∧ Even e)) fun _ => ih _
+      exact (one.bind fun y => Costs.pure (fun _ : Unit => y)).loosen (Nat.le_refl _) fun _ => ⟨⟨trivial,trivial⟩,rfl⟩
+  | «let» p args rest hp ih => exact (hp _).bind fun _ => ih _
+  | branch b t e iht ihe =>
+    simp only [Program.runWith,workOf,Even]
     rcases truth (x b) with _ | _ | _
     · exact fun _ => ⟨rfl,Nat.le_add_right _ _,fun _ _ h => nomatch h⟩
     · exact (ihe _).loosen (Nat.le_max_right _ _) fun h => ⟨h.2.2,by omega⟩
     · exact (iht _).loosen (Nat.le_max_left _ _) fun h => ⟨h.2.1,by omega⟩
-  | loop body args rest ihb ih =>
-    simp only [Dataflow.foldActions_loop,workOf,Even]
-    exact (iterate_costs _ _ _ _ (fun i x => ihb i x) _).bind fun _ => ih _
+  | scan n step ih =>
+    simp only [Program.runWith,workOf,Even]
+    rw [← work_same (fun _ : Fin n => workOf step) _ (fun _ => rfl)]
+    exact iterate_costs _ _ _ _ (fun _ z => ih z) x
+  | annotate tag _ _ => nomatch tag
 end Runs
 end Verity.Local

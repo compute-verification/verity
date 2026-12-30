@@ -94,7 +94,7 @@ omit [CharP F 2] [Extension F] [DecidableEq F] in
 theorem ringSwitch_slices_tail (z : Table S) (cs cs' : Fin S.claims → Claim F F S) (rc : RingSwitchCoins F S)
     (k : Fin S.claims) (h : (cs k).tail = (cs' k).tail) :
     (ringSwitch packing S z cs rc).2.slices k = (ringSwitch packing S z cs' rc).2.slices k := by
-  simp only [ringSwitch, h]
+  simp only [ringSwitch_eq, h]
 
 omit [Extension F] [DecidableEq F] in
 theorem ite_castF (b : ZMod 2) (e : F) :
@@ -106,29 +106,36 @@ theorem ite_castF (b : ZMod 2) (e : F) :
 
 omit [CharP F 2] [Extension F] [DecidableEq F] in
 /-- A repetition's ring switch on a table, with the claims of its run on another table: the same slices. -/
-theorem frontRun_slices (r : Fin 2) (z z' : Table S) (k : Fin S.claims) :
-    (frontRun lagrange skip pinned packing S c r z).2.2.2.slices k =
+theorem frontPhases_slices (r : Fin 2) (z z' : Table S) (k : Fin S.claims) :
+    (frontPhases lagrange skip pinned packing S c r z).2.2.2.slices k =
       (ringSwitch packing S z (gather (lincheck lagrange S z' (zerocheck lagrange skip pinned S z'
         (c.rep r).plain.zerocheck).1 (c.rep r).plain.lincheck).1
         ((zerocheck lagrange skip pinned S z' (c.rep r).plain.zerocheck).1.cClaim lagrange) (link S c.points))
         (c.rep r).plain.ringSwitch).2.slices k := by
-  simp only [frontRun]
+  unfold frontPhases
+  dsimp only
   apply ringSwitch_slices_tail
   unfold gather
-  split_ifs <;> rfl
+  split_ifs
+  · unfold Claim.tail
+    rw [lincheck_point, lincheck_point, (zerocheck_points lagrange skip pinned S z _).1,
+      (zerocheck_points lagrange skip pinned S z' _).1]
+  · unfold Claim.tail Evaluations.cClaim
+    rw [(zerocheck_points lagrange skip pinned S z _).2, (zerocheck_points lagrange skip pinned S z' _).2]
+  · rfl
 
 /-- **The masked claims' slices are the core's ν + Φ(u)**: on an aligned slot, the slices of a repetition's two masked
     claims at the table filled from the core's mask slot are those at the slot zero, plus Σ_x eq(p_k, x)·u[x][v]. -/
 theorem slices_masked (r : Fin 2) (k : Fin S.claims) (hk : k.val < 2) (z : Table S) (u : MaskAt S sl) (v : Fin 128)
     (al : sl.Aligned S) :
-    (frontRun lagrange skip pinned packing S c r (filledAt S sl z u)).2.2.2.slices k v =
+    (frontPhases lagrange skip pinned packing S c r (filledAt S sl z u)).2.2.2.slices k v =
       slicesAt lagrange skip pinned packing S sl c r z k v +
         ∑ x : Fin (maskWords S sl), eqAt (((c.rep r).maskPoints pinned).getD k.val fun _ => 0)
           ((sl.words S).getD x.val 0) * FlockSoundness.ZK.Table.castF (F := F) (u x v) := by
-  rw [frontRun_slices lagrange skip pinned packing S c r _ (fillSlot sl (fun _ => false) z), filledAt,
+  rw [frontPhases_slices lagrange skip pinned packing S c r _ (fillSlot sl (fun _ => false) z), filledAt,
     slices_affine packing S sl z _ _ _ k v al]
   simp only [slicesAt]
-  rw [frontRun_slices lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) z)
+  rw [frontPhases_slices lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) z)
     (fillSlot sl (fun _ => false) z), list_sum_fin]
   congr 1
   refine Finset.sum_congr rfl fun x _ => ?_

@@ -1,6 +1,10 @@
-import Proofs.Constructions.Flock.Masked.Complete
-import Proofs.Flock.Soundness.Discharge.ZkExec.RunsFrames
-import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
+module
+
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+public import Proofs.Constructions.Flock.Masked.Complete
+public import Proofs.Flock.Soundness.Discharge.ZkExec.RunsFrames
+public import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
 
 /-!
 # The coins of an accepted masked repetition's rounds
@@ -8,6 +12,8 @@ import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
 `rep_counts_of_accept`: where `Zk.verifyRep` accepts a repetition on rounds that kept their bytes, round `k` drew the
 `k`-th count of the masked plan.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

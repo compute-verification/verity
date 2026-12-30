@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Simplicity
-import security.Proofs.Transfer.Reuse
-import security.Proofs.Examples.Transfer.Outer
-import security.Proofs.Examples.Transfer.Honest
+module
+
+public import security.Proofs.Transfer.DistributionalComm
+public import security.Proofs.Transfer.Reuse
+public import security.Proofs.Examples.Transfer.Outer
+public import security.Proofs.Examples.Transfer.Honest
 
 /-! A concrete partition. Every tile uses m² gates and two m-bit input
 vectors. The output exposes all original wires as well as the products. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Outer Classical
@@ -141,7 +145,7 @@ theorem outer_reuse (t m n : Nat) : LimitedReuse (@X t m n) T 0 :=
 
 theorem outer_simple {xs : List (Draw t m n)} (nonempty : 0 < xs.length)
     (hc : m*m ≤ c) (hk : 2*m ≤ k) :
-    InformationalSimplicity xs id xs X ⟨c,k,t*(m*m),t*(2*m)⟩
+    DistributionalComm xs id xs X ⟨c,k,t*(m*m),t*(2*m)⟩
       (fun _ => True) (Complexity.joint X T) :=
   .of_low nonempty (tiles hc hk)
 

@@ -1,4 +1,6 @@
-import constructions.ForcedReads.Count
+module
+
+public import constructions.ForcedReads.Count
 
 /-! The staged device, with two primitives idealized: the codec's permutation and H.
 
@@ -11,6 +13,8 @@ import constructions.ForcedReads.Count
     read's digest at the encoding the read is of; a call at any other seed is answered by a function
     fixed outside the count (`Seeds` counts the executions on which that is not one function). Every
     theorem is a COUNT over executions: the memories of a family and the reads' digests. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

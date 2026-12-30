@@ -7,8 +7,8 @@ import Proofs.Flock.Soundness.Discharge.Hidden.Commit
 
 /-! **One accepting repetition of the deployed verifier, read by the typed `checkRepetition`** at the constraints its
 own statement stands for (`constraintsOf`): both equation lists and the product hold on the decoded proof's numbers and
-the record's coins (`repetition_run`), with nothing assumed of a statement the deployed setup built (`setup_wf`). What these leave is the deployed opening's own run, on the typed
-batched claim's total. The lincheck's two directions at a statement are `statement_lincheck_iff`. -/
+the record's coins (`repetition_run`), with nothing assumed of a statement the deployed setup built (`setup_wf`).
+What these leave is the deployed opening's own run, on the typed batched claim's total. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine Verity
@@ -45,23 +45,6 @@ theorem statement_link (points : Array (Array F128)) (two : points.size = 2)
       ∀ i : Fin (2 * S.regions.length), IsClaim S extras[i.val]! (link S (linkPoints S points) i) :=
   extraClaims_link _ st wf rfl (constraintsOf_blocksLog st h wf) (constraintsOf_regions st h wf) points two
     (fun p hp => by rw [size p hp, wf.mPts, ← constraintsOf_blocksLog]; rfl) extras accepts
-
-/-- **The two linchecks accept the same messages**, at the statement's own constraints, on a record that answers them:
-    the fold returns, since each range's slot type is its circuit's (`SlotOk`). -/
-theorem statement_lincheck_iff (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (zc : ZcOut)
-    (ev : Evaluations F128 F128 (constraintsOf st h wf)) (p : _root_.Flock.LincheckProof) (t : _root_.Flock.Transcript)
-    (same : Outputs (constraintsOf st h wf) zc ev) (answered : LcAnswered t st.c.kLog p) :
-    (∃ out t', _root_.Flock.lincheck st.circuitFold zc p t = .ok (out, t')) ↔
-      Hold (checkLincheck lagrange (constraintsOf st h wf) ev (lincheckResponse _ p) (lincheckCoins _ t.rounds t.k)).2 := by
-  refine lincheck_accepts_iff _ st.circuitFold zc ev p t (constraints_fold st h _) same answered ?_
-  obtain ⟨v, hv⟩ := FlockComplete.JsonRT.fold_ok st h.hk6 slots ((t.rounds[t.k]!).coins.getD 0 0)
-    (skipWeights_size zc.z) (ρ := zc.rho.extract 0 (st.c.kLog - 6)) (by
-      have := same.ρ_size
-      rw [constraintsOf_m] at this
-      have := h.hk
-      rw [Array.size_extract]
-      omega)
-  exact ⟨_, FlockLevel3.folded_ok st _ _ _ _ _ v hv⟩
 
 /-- **The three phases of an accepting deployed run**, at the statement's own constraints and link claims. -/
 theorem statement_phases (hm : 14 ≤ st.m) (digest cap : ByteArray) (p : _root_.Flock.Proof)

@@ -1,4 +1,5 @@
 import verity.protocols.Message
+import constructions.FlockTyped.Memo
 
 /-! Flock's constraints, the table, and the values Flock's phases pass to one another: claims, messages, coins. -/
 set_option autoImplicit false
@@ -54,8 +55,8 @@ def Constraints.claims (S : Constraints) : Nat := 2 + 2 * S.regions.length
 /-- The table the prover commits: block o, bit i. -/
 abbrev Table (S : Constraints) := Fin (2^S.blocksLog) → Fin (2^S.kLog) → Bool
 
-/-- The prover's private input at the constraints: the table, and its random bits (the leaves' salts; masked, the
-    pads). -/
+/-- The prover's private input at the constraints: the table, and its random bits, the leaves' salts. The pads are
+    `MaskedTape`'s. -/
 structure Witness (S : Constraints) where (table : Table S) (tape : List Bool)
 
 /-- M·x over GF(2). -/
@@ -263,6 +264,11 @@ theorem eqTable_mod {n : Nat} (point : Fin n → F) (u : Nat) :
     (eqTable point)[u % 2^n]'(Nat.mod_lt _ (Nat.two_pow_pos n)) = eqAt point u := by
   rw [eqTable_get]
   exact eqAt_congr point fun j hj => by simp [Nat.testBit_mod_two_pow, hj]
+
+omit [OfNat F 0] in
+/-- eq, read from its table. -/
+@[simp] theorem entryMod_eqTable {n : Nat} (point : Fin n → F) : entryMod (eqTable point) = eqAt point :=
+  funext (eqTable_mod point)
 
 /-- The extension of a sequence of 2^m bits at a claim's weights and point. -/
 def extension {m : Nat} (skip : Fin 64 → F) (point : Fin (m - 6) → F) (x : Nat → Bool) : F :=

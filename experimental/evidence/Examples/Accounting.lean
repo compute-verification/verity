@@ -1,10 +1,16 @@
-import evidence.Examples.Agreement
-import security.Proofs.Correspondence
-import security.Proofs.Period
-import evidence.Proofs.Accounting.Network
-import evidence.Proofs.Accounting.Bandwidth
+module
+
+public import evidence.Examples.Agreement
+public import security.Proofs.Correspondence
+public import security.Proofs.Period
+public import evidence.Proofs.Accounting.Network
+public import evidence.Proofs.Accounting.Bandwidth
 
 /-! What one direct matrix verdict entails for a prover program. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix Verity.Properties
 variable {n : Nat} {t : RunInputs Input n} {m : History} {d : Commitments}
@@ -112,6 +118,9 @@ theorem Checks.network (ok : Checks t m d)
   unfold arrived
   rw [funext every,eq]
   exact reassemble d
+
+-- The remaining proofs reduce the complete interleaved four-party fixture.
+set_option maxRecDepth 4096
 
 def offset (m : History) (j : Nat) :=
   (((Program.numberedTurns direct "P" m).take j).flatMap Program.Turn.outgoing).length

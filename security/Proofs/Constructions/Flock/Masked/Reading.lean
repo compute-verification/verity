@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Masked.Zk
-import Proofs.Constructions.Flock.Masked.Prover
-import Proofs.Flock.SessionLoop.FinPoints
-import Mathlib.Util.TermReduce
+module
+
+public import Proofs.Constructions.Flock.Masked.Zk
+public import Proofs.Constructions.Flock.Masked.Prover
+public import Proofs.Flock.SessionLoop.FinPoints
+public import Mathlib.Util.TermReduce
 
 /-!
 # The concrete reading of the masked table model at Core's coins
@@ -10,6 +12,8 @@ import Mathlib.Util.TermReduce
 (`msgsZkR`), refusing where the honest prover does. `shvzk_masked_fitted_at`: special honest-verifier zero knowledge at
 this reading, wherever its distribution is the honest run's (`LawZk`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

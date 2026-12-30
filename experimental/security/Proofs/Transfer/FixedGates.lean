@@ -1,11 +1,17 @@
-import security.Proofs.Transfer.FixedOutputs
-import security.Proofs.Transfer.LimitedReuse
-import security.Proofs.Transfer.Whole
-import security.Proofs.Transfer.Density
+module
+
+public import security.Proofs.Transfer.FixedOutputs
+public import security.Proofs.Transfer.LimitedReuse
+public import security.Proofs.Transfer.Whole
+public import security.Proofs.Transfer.Density
 
 /-! Remove gates that become constants when the task input is fixed.
     A challenge lower bound leaves little room for such gates. Bound
     external inputs by counting how often each direct use forces one. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.FixedGates
 open Verity Program Classical InputComplexity
@@ -14,11 +20,6 @@ variable {A V R I J : Type} {C : CircuitDescription BitOp}
   {s L num den a b d factor : Nat} {xs : List A} {rs : List R}
   {u : A → V → Bool} {coins : R → I → Bool}
   {feed : C.Gate → (V ⊕ Bool) ⊕ I}
-
-def data (u : A → V → Bool) (x : A) := Sum.elim (u x) (id : Bool → Bool)
-
-def inputs (u : A → V → Bool) (coins : R → I → Bool) (w : A × R) :=
-  Sum.elim (data u w.1) (coins w.2)
 
 def fixed (C : CircuitDescription BitOp) (feed : C.Gate → (V ⊕ Bool) ⊕ I)
     (u : A → V → Bool) (coins : R → I → Bool) (x : A) (i : C.Gate) :=

@@ -1,5 +1,9 @@
-import security.Proofs.Protocols.Network
-import security.Proofs.Accounting.Pebbling
+module
+
+public import security.Proofs.Protocols.Network
+public import security.Proofs.Accounting.Pebbling
+
+@[expose] public section
 
 namespace Verity
 open Accounting

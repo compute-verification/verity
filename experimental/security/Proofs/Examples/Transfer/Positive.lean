@@ -1,9 +1,16 @@
-import security.Proofs.Transfer.Products
-import security.Proofs.Transfer.Projection
-import security.Proofs.Examples.Transfer.Tiles
+module
+
+public import security.Proofs.Examples.Transfer.Matrix
+public import security.Proofs.Transfer.Products
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Examples.Transfer.Tiles
 
 /-! Positive binary outer products. The verifier checks only the products.
 The comparator can still recover every internal wire of any optimal solver. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Positive
 open Verity Program Outer FullHash Parents Classical
@@ -42,12 +49,6 @@ theorem probes (t m n : Nat) : Parents.Probes (@X t m n) prod (fun _ => True) :=
     let w : Draw t m n := (fun i => r (.inl i),fun i j => r (.inr (i,j)))
     have eq : u w = r := by funext i; cases i <;> rfl
     exact ⟨w,trivial,by simp [eq]⟩
-
-def ids (t m : Nat) := pairs (List.finRange t) (pairs (List.finRange m) (List.finRange m))
-
-theorem length_ids : (ids t m).length = t*(m*m) := by simp [ids]
-theorem distinct_ids : (ids t m).Nodup := pairs_unique (List.nodup_finRange _)
-  (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _))
 
 /-- Every tiled product and its complement. One block per tile. -/
 theorem build (hc : 2*(m*m) ≤ c) (hk : 2*m ≤ k) :
@@ -284,7 +285,7 @@ theorem loss {h : Nat} (limited : LimitedReuse (@X t m n) prod h) : t*(m*m) ≤ 
   let pin := fun i => read (.inr (.inl i))
   have ok (w) : trace C feed X w ∘ pin = prod w :=
     funext fun i => congrFun (eq w trivial) (.inr (.inl i))
-  obtain ⟨a,b,cap,left,right⟩ := limited C feed (fun _ => True)
+  obtain ⟨a,b,cap,left,right⟩ := limited_iff_trace.mp limited C feed (fun _ => True)
     (fun i _ => ⟨pin i,trivial,fun w _ => congrFun (ok w) i⟩)
   obtain ⟨D,dc,f,o,e⟩ := left
   obtain ⟨al⟩ := allocate (C := D) (pin := o) (feed := f) (probes t m n).toTests e

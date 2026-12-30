@@ -7,16 +7,17 @@ defaultTargets = ["ExperimentalDefinitions"]
 [leanOptions]
 autoImplicit = false
 relaxedAutoImplicit = false
+backward.proofsInPublic = true
 
 # Core and the mathematical statements: what a construction states its theorems with.
 [[lean_lib]]
 name = "ExperimentalDefinitions"
-globs = ["verity.+", "security.Definitions.+"]
+globs = ["verity", "verity.+", "security.Definitions.+"]
 
 # The standalone proofs and statements about code, built only when a module imports them.
 [[lean_lib]]
 name = "ExperimentalClaims"
-globs = ["security.Properties.+", "security.Proofs.+", "legacy.+"]
+globs = ["security", "security.Properties.+", "security.Proofs.+"]
 
 # What the constructions share: words, chains of turns, counting and commitments.
 [[lean_lib]]
@@ -31,6 +32,7 @@ globs = ["constructions.ForcedReads", "constructions.ForcedReads.+"]
 # SPOT over a sequence of stages, built on its own.
 [[lean_lib]]
 name = "Spot"
+roots = ["constructions.Spot"]
 globs = ["constructions.Spot", "constructions.Spot.+"]
 
 # Pearl+, which implements proof of useful work, built on its own.
@@ -79,3 +81,12 @@ globs = ["constructions.Flock", "constructions.Flock.+"]
 [[lean_lib]]
 name = "FlockTyped"
 globs = ["constructions.FlockTyped", "constructions.FlockTyped.+"]
+
+# Executable examples that compose several constructions.
+[[lean_lib]]
+name = "ConstructionExamples"
+globs = ["constructions.examples.+"]
+
+[[lean_exe]]
+name = "forced-reads"
+root = "evidence.ForcedReads"

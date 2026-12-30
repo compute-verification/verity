@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.Cover
+module
+
+public import security.Proofs.Transfer.Cover
 
 /-! An inspection can affect the report, and the original draw can
     affect the wiring. Count the two sets of alternatives separately. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical Accounting
@@ -20,6 +24,31 @@ theorem by_choice {event : W → Prop} {choice : W → I}
     (fun w ok => hits_of_witness (mem w ok) (covers w ok)) (fun i _ => each i)
   rw [Nat.one_mul] at h
   exact Nat.le_trans h (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ len))
+
+/-- Each realized wiring need only supply the joint function on the
+    draws that select it. The transfer and task bound always use the
+    original distribution, including when the wiring depends on the draw. -/
+theorem on_wirings {A D J K : Type} {xs : List A}
+    {X : W → K → Bool} {f : W → J → Bool} {g : W → Y → Bool}
+    {task : W → A} {data : A → D → Bool} {Q : A → (Y → Bool) → Prop}
+    {G α δ : Nat} {b : InputComplexity.Cost} {E : W → Prop} {choice : W → I}
+    (few : possibilities E choice n)
+    (run : ∀ i, (∃ w, E w ∧ choice w = i) →
+      Size X (Complexity.joint f g) G (fun w => E w ∧ choice w = i))
+    (transfer : ∀ ⦃F : W → Prop⦄ ⦃y : W → Y → Bool⦄, Size X (Complexity.joint f y) G F →
+      α * ws.length < den * hits ws F → DistributionalComm ws task xs data b F y)
+    (hard : Task.Hard xs (Comm data · b) Q δ den) :
+    den * hits ws (fun w => E w ∧ Q (task w) (g w)) ≤ n * max α δ * ws.length := by
+  let part (i : I) (w : W) := E w ∧ choice w = i
+  refine by_choice (choice := choice) (few.restrict (fun _ ok => ok.1))
+    (fun i w => part i w ∧ Q (task w) (g w)) (fun _ ok => ⟨⟨ok.1,rfl⟩,ok.2⟩) ?_
+  intro i
+  apply on_matches (task := task) (out := g) (E := part i) hard
+  intro large
+  have pos : 0 < hits ws (part i) :=
+    Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) large)
+  obtain ⟨w,_,ok⟩ := List.countP_pos_iff.mp pos
+  exact transfer (run i ⟨w,@of_decide_eq_true (part i w) (Classical.propDecidable _) ok⟩) large
 
 /-- For each w there are at most m different report values across
     accepted inspections. For each inspection, at most n fixed

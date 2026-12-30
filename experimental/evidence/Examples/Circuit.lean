@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.Circuit
+module
+
+public import security.Proofs.Protocols.Circuit
 
 /-! The circuit relation on x ↦ ¬x ↦ x with one-bit ports. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Examples.Circuit
 open Security

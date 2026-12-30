@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Masked.Sources.Model
-import Proofs.Constructions.Flock.Masked.Accepts
-import Proofs.Flock.Claims.ZK.PiopSrcSv
+module
+
+public import Proofs.Constructions.Flock.Masked.Sources.Model
+public import Proofs.Constructions.Flock.Masked.Accepts
+public import Proofs.Flock.Claims.ZK.PiopSrcSv
 
 /-!
 # The model's coins and tables read Core's coins and the honest trace
@@ -9,6 +11,8 @@ What the source-value statements read of the table model at Core's coins and the
 value is the clear value plus the honest pad (`srcZk_masked_pad`), the model's zerocheck and lincheck coins are Core's,
 and its tables are the honest trace's bits (`trZ_bits`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

@@ -1,8 +1,10 @@
-import PousVerifier.Merkle
-import Proofs.Constructions.Binding
-import Proofs.Constructions.ByteEq
-import Proofs.Flock.Bytes
-import Proofs.Properties.Pous.TimedAudit
+module
+
+public import PousVerifier.Merkle
+public import Proofs.Constructions.Binding
+public import Proofs.Constructions.ByteEq
+public import Proofs.Flock.Bytes
+public import Proofs.Properties.Pous.TimedAudit
 
 /-!
 # PoUS's tree path: `verifyPath` as a recursion, and that it binds its leaf digest
@@ -19,6 +21,8 @@ them, the last one carried up when `n` is odd (`mth_levAt`), and each pairing is
 level above (`stepOf_promote`). `nodeInputs` and the two unfoldings it reads (`mth_node`, `nodeInputs_eq`) are PoUS's timed
 audit's, the one place the tree's node strings are defined.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

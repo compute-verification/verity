@@ -1,9 +1,13 @@
-import security.Definitions.Computation
-import security.Properties.Execution
+module
+
+public import security.Definitions.Computation
+public import security.Properties.Execution
 
 /-! Reconstruct the unrolled prover circuit at a decision. The runtime
     executes the other parties. A single program must explain the prover's
     replies using only the inputs available when each one was due. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Program
 open Rounds (Party)

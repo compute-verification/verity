@@ -8,12 +8,17 @@ public import Definitions.Pouw.PearlC.Device
 public import Definitions.Pouw.PearlC.NoiseSha512
 public import PouwPearlPlus.Rule
 
-/-! D1, NCP and Pearl on the declared operands. The interaction supplies the challenge.
-    Derive noise for the full unit before selecting individual rows and columns. -/
+/-! D1, NCP and Pearl. Derive noise for the full operands before selecting rows or columns.
+    The caller supplies the challenge and resolves shared weights. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.Matmul
 open Common
+
+/-- Dimensions specify the rectangle used by the product. Keep the original
+    index function intact for parameterized queries and commitments. -/
+structure Operand (α : Type) (rows cols : Nat) where
+  data : Nat → Nat → α
 
 open Pouw.D1 (blockEnd nSegments)
 
@@ -61,35 +66,38 @@ def noisyMatmul (d : Nat)
 /-- Read only the declared rectangle of a D1 matrix. -/
 def restrict (m n : Nat) (A : Mat) : Matrix ℤ m n := fun i j => A i j
 
-/-- E = EL · ER depends on the activation. F = FL · FR is weight noise. -/
-def forcedMatmul {Q R S : Type} (scheme : Params Q R S) (oracle : Q → R) (workload : Workload) (unit : Nat)
-    (challenge : S) (A : Mat) :=
-  let sh := workload.layout.shape unit
-  let B := workload.fixed (workload.layout.fixedId unit)
-  let (EL, ER) := scheme.actF oracle challenge workload unit A
-  let (FL, FR) := scheme.wtF oracle challenge workload unit
-  noisyMatmul scheme.d
-    (restrict sh.m scheme.r EL, restrict scheme.r sh.k ER)
-    (restrict sh.k scheme.r FL, restrict scheme.r sh.n FR)
-    (restrict sh.m sh.k A) (restrict sh.k sh.n B)
-
 end INT
 
-namespace NCP
+section
 open Pouw
+variable {Q R S : Type}
 
-/-- Route U uses the same block schedule as D1 on a product of depth 3k.
-    The final accumulator already contains the useful result. -/
-def forcedMatmul {Q R S : Type} (scheme : Pouw.NCP.Params Q R S) (oracle : Q → R)
-    (workload : Workload) (unit : Nat) (challenge : S) (A : Mat) :=
-  let sh := workload.layout.shape unit
-  let B := workload.fixed (workload.layout.fixedId unit)
-  let E := scheme.e1 oracle challenge workload unit A
-  let (F, permutation) := scheme.wtNoise oracle challenge workload unit
-  let T l := INT.restrict sh.m sh.n (Pouw.NCP.mmWU 128 sh.k A B E F permutation l)
-  (T (3 * sh.k), blockEnds scheme.d (3 * sh.k) T)
+/-- D1 derives activation and weight factors using the same weight queries. -/
+def d1 (params : D1.Params Q R S) (oracle : Q → R) (instanceId weightId : Nat)
+    (challenge : S) {m k n : Nat} (A : Operand ℤ m k) (B : Operand ℤ k n) :=
+  let shape : Shape := {m, k, n}
+  let act := (params.qAct challenge instanceId A.data weightId).map oracle
+  let wt := (params.qWt challenge instanceId weightId).map oracle
+  let (EL, ER) := params.expAct shape act wt
+  let (FL, FR) := params.expWt shape wt
+  INT.noisyMatmul params.d
+    (INT.restrict m params.r EL, INT.restrict params.r k ER)
+    (INT.restrict k params.r FL, INT.restrict params.r n FR)
+    (INT.restrict m k A.data) (INT.restrict k n B.data)
 
-end NCP
+/-- Route U reuses weight queries across instances. The last accumulator
+    of the depth-3k product already contains the useful result. -/
+def ncp (params : NCP.Params Q R S) (oracle : Q → R) (instanceId weightId : Nat)
+    (challenge : S) {m k n : Nat} (A : Operand ℤ m k) (B : Operand ℤ k n) :=
+  let shape : Shape := {m, k, n}
+  let act := (params.qAct challenge instanceId A.data weightId).map oracle
+  let wt := (params.qWt challenge weightId).map oracle
+  let E := params.expAct shape act
+  let (F, permutation) := params.expWt shape wt
+  let T l := INT.restrict m n (NCP.mmWU 128 k A.data B.data E F permutation l)
+  (T (3 * k), blockEnds params.d (3 * k) T)
+
+end
 
 open Pouw.Fp8Atom Pouw.PearlC Pouw.PearlC.RowCircuit
 open Pouw.PearlC.PeelExact Pouw.PearlC.PeelExactP
@@ -165,15 +173,6 @@ def noisyMatmul (accumulation : GroupSum) (factors : Noise m n k 32)
   let b := addNoise accumulation factors.EB factors.FB (flip B)
   pearl yOf (dot accumulation) a b
 
-/-- The FP8 reference stores the columns of B as rows of words. -/
-def forcedMatmul (accumulation : GroupSum) (rootB : Nat → List Nat)
-    (workload : Workload) (unit : Nat) (challenge : List Nat) (A : Codes) :=
-  let sh := workload.layout.shape unit
-  let weight := workload.layout.fixedId unit
-  let B := workload.fixed weight
-  let factors := NoiseSha512.unitNoise challenge (rootB weight) sh unit A
-  noisyMatmul accumulation factors (wordsVal sh.m sh.k A) (flip (wordsVal sh.n sh.k B))
-
 end FP8
 
 namespace FP4
@@ -235,16 +234,25 @@ def noisyMatmul (unscale : Nat → Nat → Nat → Option Nat) (factors : Lines4
   let b := addNoise factors.EB factors.FB (flip B)
   pearl unscale (dot k) a b
 
-/-- FP4 h0 uses the commitment to the activation rows. The caller must provide
-    the actual commitment function and the root of each declared weight. -/
-def forcedMatmul (unscale : Nat → Nat → Nat → Option Nat)
-    (rootA : List Nat → Nat → Codes → List Nat) (rootB : Nat → List Nat)
-    (workload : Workload) (unit : Nat) (challenge : List Nat) (A : Codes) :=
-  let sh := workload.layout.shape unit
-  let weight := workload.layout.fixedId unit
-  let B := workload.fixed weight
-  let factors := NoiseSha512Fp4.unitNoise challenge (rootA challenge unit A) (rootB weight) sh unit
-  noisyMatmul unscale factors (wordsVal sh.m sh.k A) (flip (wordsVal sh.n sh.k B))
+/-- NVFP4 derives its noise from both commitments. Its application chooses
+    how to convert the corrected word and the two original scales. -/
+structure Params where
+  unscale : Nat → Nat → Nat → Option Nat
+  rootA : List Nat → Nat → Codes → List Nat
 
 end FP4
+
+/-- FP8 derives each activation row's noise from the row itself. -/
+def pearlFP8 (params : FP8.GroupSum) (instanceId : Nat) (rootB challenge : List Nat)
+    {m k n : Nat} (A : Operand Nat m k) (B : Operand Nat k n) :=
+  let factors := NoiseSha512.unitNoise challenge rootB {m, k, n} instanceId A.data
+  FP8.noisyMatmul params factors (wordsVal m k A.data) (wordsVal k n B.data)
+
+/-- FP4 uses a single commitment covering all activation rows. -/
+def pearlFP4 (params : FP4.Params) (instanceId : Nat) (rootB challenge : List Nat)
+    {m k n : Nat} (A : Operand Nat m k) (B : Operand Nat k n) :=
+  let rootA := params.rootA challenge instanceId A.data
+  let factors := NoiseSha512Fp4.unitNoise challenge rootA rootB {m, k, n} instanceId
+  FP4.noisyMatmul params.unscale factors (wordsVal m k A.data) (wordsVal k n B.data)
+
 end Constructions.Matmul

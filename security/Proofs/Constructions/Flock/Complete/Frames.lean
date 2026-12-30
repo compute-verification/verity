@@ -1,5 +1,7 @@
-import evidence.Constructions.Flock.Frames
-import Batteries.Tactic.OpenPrivate
+module
+
+public import evidence.Constructions.Flock.Frames
+public import Batteries.Tactic.OpenPrivate
 
 /-!
 # The frame round trip
@@ -7,6 +9,8 @@ import Batteries.Tactic.OpenPrivate
 `decodeProof_frame`: `decodeProof` returns the proof of every frame `encodeProof` builds, under the same bound, table
 and repetition.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -16,18 +20,18 @@ open private word header from evidence.Constructions.Flock.Frames
 
 /-- The bytes of a byte string's bits, zero past its end, are the string followed by zeros. -/
 theorem bytesOfBits_padded (bound : Nat) (p : ByteArray) (hp : p.size ≤ bound) :
-    bytesOfBits (fun i : Fin (8 * bound) => (p[i.val / 8]?.getD 0).toBitVec.getLsbD (i.val % 8)) =
+    Bits.toBytes (fun i : Fin (8 * bound) => (p[i.val / 8]?.getD 0).toBitVec.getLsbD (i.val % 8)) =
       p ++ ⟨Array.replicate (bound - p.size) 0⟩ := by
   have hz : (ByteArray.mk (Array.replicate (bound - p.size) 0)).size = bound - p.size := by
     exact Array.size_replicate ..
-  apply ByteArray.ext_getElem (by rw [bytesOfBits_size, ByteArray.size_append, hz]; omega)
+  apply ByteArray.ext_getElem (by rw [Bits.toBytes_size, ByteArray.size_append, hz]; omega)
   intro i hi h
-  have hib : i < bound := by rw [bytesOfBits_size] at hi; omega
+  have hib : i < bound := by rw [Bits.toBytes_size] at hi; omega
   apply UInt8.toBitVec_inj.mp
   apply BitVec.eq_of_getLsbD_eq
   intro j hj
   rw [ByteArray.getElem_eq_getElem_data]
-  simp only [bytesOfBits, Array.getElem_ofFn, UInt8.toBitVec_ofBitVec]
+  simp only [Bits.toBytes, Array.getElem_ofFn, UInt8.toBitVec_ofBitVec]
   rw [BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE]
   simp only [List.getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD,
     show i * 8 + j < 8 * bound by omega, show (i * 8 + j) / 8 = i by omega, show (i * 8 + j) % 8 = j by omega]

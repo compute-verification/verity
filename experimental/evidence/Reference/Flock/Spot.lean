@@ -1,8 +1,12 @@
-import constructions.Flock.Spot
-import evidence.Reference.Flock.Session
+module
+
+public import constructions.Flock.Spot
+public import evidence.Reference.Flock.Session
 
 /-! The registered two-stage run numbered, for the proofs, and its graph's
     execution read through it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock
@@ -17,25 +21,25 @@ variable (r : Registered)
     parent's statement, which it sent or was sent, and Flock's own earlier
     rounds. -/
 def baseRoundsWith (o : Ops) (next : Nat) (_samples statement : List Nat)
-    (decision : List Rounds.Message → V Unit := fun ms => r.decisionWith o ms) : Rounds.Protocol Ask :=
+    (decision : List Rounds.Message → V Unit := fun ms => r.decisionWith o ms) : Rounds.RoundList Ask :=
   let turns := r.schedule.turns
   interactionFrom statement next turns ++
     [Rounds.verdict "verifier" (statement ++ List.range' next turns.length) fun ms => (decision ms).isOk]
 
-def baseRounds (next : Nat) (samples statement : List Nat) : Rounds.Protocol Ask :=
+def baseRounds (next : Nat) (samples statement : List Nat) : Rounds.RoundList Ask :=
   inlined% r.baseRoundsWith Plain.ops next samples statement r.decision
 
 /-- The prover's stage-one commitment, then Core's SPOT. The prover's
     stage-two commitment is its reply at position 2. The first challenge
     has the bytes that select one block; the second is one bit. -/
 def protocolWith (o : Ops)
-    (base : Nat → List Nat → List Nat → Rounds.Protocol Ask := fun next samples statement =>
-      r.baseRoundsWith o next samples statement) : Rounds.Protocol Ask :=
+    (base : Nat → List Nat → List Nat → Rounds.RoundList Ask := fun next samples statement =>
+      r.baseRoundsWith o next samples statement) : Rounds.RoundList Ask :=
   ⟨"prover",[],.ask (.reply 0),fun m _ => some m,false⟩ ::
     Rounds.spotPrefix "prover" "verifier" (.reply 2) (.coins 1, 8 * SPOT.challengeBytes r.blocks 1) (.coins 3, 1)
       (fun x _ => some x) ++ base 4 [1,3] [0,1,2,3]
 
-def protocol : Rounds.Protocol Ask := inlined% r.protocolWith Plain.ops r.baseRounds
+def protocol : Rounds.RoundList Ask := inlined% r.protocolWith Plain.ops r.baseRounds
 
 section Laws
 
@@ -46,7 +50,7 @@ theorem spot_eq {I : Rounds.Inputs} {X : Type} {p v : Rounds.Party} (witness : I
       [Rounds.challenge v [0] first, Rounds.reply p witness 1 commit, Rounds.challenge v [2] second] := rfl
 
 /-- The protocol ends in its one verdict, at `last`. -/
-theorem protocol_eq : ∃ g : Rounds.Protocol Ask, g.length = r.last ∧
+theorem protocol_eq : ∃ g : Rounds.RoundList Ask, g.length = r.last ∧
     r.protocol = g ++ [Rounds.verdict "verifier" r.reads fun ms => (r.decision ms).isOk] := by
   refine ⟨r.protocol.dropLast,?_,?_⟩
   · simp [protocol, baseRounds, spot_eq, last, interaction_length]; omega
@@ -54,10 +58,12 @@ theorem protocol_eq : ∃ g : Rounds.Protocol Ask, g.length = r.last ∧
 
 theorem valid : r.protocol.valid = true := by
   have turns := interaction_valid (turns := r.schedule.turns) [0,1,2,3] 4 (by simp)
-  change Rounds.Protocol.valid ([_] ++ ([_,_,_] ++ (interactionFrom [0,1,2,3] 4 r.schedule.turns ++ [_]))) 0 = true
-  simp only [Rounds.Protocol.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
+  unfold protocol
+  rw [spot_eq]
+  change Rounds.RoundList.valid ([_] ++ ([_,_,_] ++ (interactionFrom [0,1,2,3] 4 r.schedule.turns ++ [_]))) 0 = true
+  simp only [Rounds.RoundList.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
     turns, interaction_length, Bool.and_eq_true, Bool.true_and]
-  refine ⟨by simp [Rounds.Protocol.valid],by simp [Rounds.Protocol.valid, Rounds.challenge, Rounds.reply, Rounds.Action.wire],?_⟩
+  refine ⟨by simp [Rounds.RoundList.valid],by simp [Rounds.RoundList.valid, Rounds.challenge, Rounds.reply, Rounds.Local.wire_dependencies],?_⟩
   simp
   omega
 
@@ -67,7 +73,7 @@ theorem valid : r.protocol.valid = true := by
     Flock's verifier accepted Flock's messages for the statement set up for
     that child alone: `setting` on the two commitments, i and k. -/
 theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact r.protocol reply = .ok h) (one : h[r.last]?.join = some [true]) :
+    (ran : Rounds.RoundList.interact r.protocol reply = .ok h) (one : h[r.last]?.join = some [true]) :
     ∃ d c m e rest stageOne first stageTwo i k s,
       r.reads.mapM (fun i => h[i]?.join) = some (d :: c :: m :: e :: rest) ∧
       toBytes d = some stageOne ∧ toBytes c = some first ∧ toBytes m = some stageTwo ∧
@@ -98,7 +104,7 @@ theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (hones
 
 /-- An omitted commitment, challenge or Flock message leaves no verdict. -/
 theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact r.protocol reply = .ok h)
+    (ran : Rounds.RoundList.interact r.protocol reply = .ok h)
     {i : Nat} (lt : i < r.last) (omitted : h[i]?.join = none) : h[r.last]?.join = none := by
   obtain ⟨g,length,shape⟩ := r.protocol_eq
   rw [shape] at ran
@@ -110,26 +116,33 @@ theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest 
   · left; simp; omega
   · right; omega
 
-/-- The registered run's graph is the chain of `step`s. -/
+/-- Numbering the four prefix actions in either representation gives the same schedule. -/
 theorem graphWith_steps (o : Ops) (decision : List Rounds.Message → V Unit) :
-    r.graphWith o decision =
-      (readAt [] (fun _ h => nomatch h) ⟨"prover",.ask (.reply 0),fun m _ => some m⟩ <|
+    Rounds.scheduleFlat (r.graphWith o decision) (fun a => a.wire) 0 id =
+      Rounds.scheduleFlat (readAt [] (fun _ h => nomatch h) (.atParty "prover" (.ask (.reply 0)) (fun m _ => some m)) <|
       readAt [0] (fun _ h => by simp at h; omega)
-        (Rounds.Action.challenge "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) <|
-      readAt [1] (fun _ h => by simp at h; omega) (Rounds.Action.reply "prover" (.reply 2) fun x _ => some x) <|
-      readAt [2] (fun _ h => by simp at h; omega) (Rounds.Action.challenge "verifier" (.coins 3, 1)) <|
-      r.baseWith o decision) := by
-  unfold graphWith Registered.baseWith
-  simp only [turnsWired_eq,readWired_eq]
-  exact Dataflow.rewire_id _
+        (Rounds.Local.issue "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) <|
+      readAt [1] (fun _ h => by simp at h; omega) (Rounds.Local.read "prover" (.reply 2) fun x _ => some x) <|
+      readAt [2] (fun _ h => by simp at h; omega) (Rounds.Local.issue "verifier" (.coins 3, 1)) <|
+      r.baseWith o decision) (fun a => a.wire) 0 id := by
+  dsimp only [graphWith, Registered.baseWith]
+  have h₀ : ∀ j : Fin 0, id ((fun x => x) j) = j := fun _ => rfl
+  have h₁ := wired_numbered h₀
+  have h₂ := wired_numbered h₁
+  have h₃ := wired_numbered h₂
+  have h₄ := wired_numbered h₃
+  rw [readWired_eq _ _ _ _ _ _ h₀,readWired_eq _ _ _ _ _ _ h₁,
+    readWired_eq _ _ _ _ _ _ h₂,readWired_eq _ _ _ _ _ _ h₃,
+    turnsWired_eq _ _ 4 _ 0 _ _ _ h₄,
+    scheduleFlat_readAt,scheduleFlat_readAt,scheduleFlat_readAt,scheduleFlat_readAt]
 
 /-- The graph of the registered run is scheduled to its numbered protocol. -/
 theorem graphWith_scheduled (o : Ops) (decision : List Rounds.Message → V Unit) :
     Rounds.schedule (r.graphWith o decision) (fun a => a) 0 id =
       some ((r.protocolWith o fun next samples statement => r.baseRoundsWith o next samples statement decision).unmark,
         fun _ => r.last) := by
+  unfold Rounds.schedule
   rw [graphWith_steps]
-  apply Rounds.schedule_of_flat
   unfold Registered.baseWith
   have turns := turnsFrom_scheduled (fun ms => (decision ms).isOk) [0,1,2,3] 4 (fun a h => by simp at h; omega) 0
     r.schedule.turns
@@ -146,19 +159,19 @@ theorem graphWith_scheduled (o : Ops) (decision : List Rounds.Message → V Unit
   have range : List.range (4 + 0 + r.schedule.turns.length) = [0,1,2,3] ++ List.range' 4 r.schedule.turns.length := by
     rw [List.range_eq_range',Nat.add_zero,← List.range'_append_1]
     rfl
-  simp only [protocolWith,spot_eq,baseRoundsWith,interactionFrom,Rounds.Protocol.unmark,List.map_append,List.map_cons,
+  simp only [protocolWith,spot_eq,baseRoundsWith,interactionFrom,Rounds.RoundList.unmark,List.map_append,List.map_cons,
     List.map_nil,same,Option.map_some,last,range]
   rfl
 
 /-- **The registered run's graph at execution.** Against every handler
-    its run is `Protocol.interact` on the numbered protocol: the verdict is
+    its run is `RoundList.interact` on the numbered protocol: the verdict is
     the entry at `last` and the record is the history. -/
 theorem graph_interact_protocol {m : Type → Type} [Monad m] [LawfulMonad m] [MonadExceptOf String m]
     (reply : Handler Ask m) :
     r.graph.interact reply Fin.elim0 =
       (do let h ← r.protocol.interact (Handler.numbered reply)
           pure (h[r.last]?.join,h)) :=
-  Rounds.Graph.interact_closed _ (r.graphWith_scheduled Plain.ops r.decision) reply
+  Rounds.Protocol.interact_closed _ (r.graphWith_scheduled Plain.ops r.decision) reply
 
 end Laws
 end Registered

@@ -1,9 +1,13 @@
-import constructions.Wipe.Complete
-import constructions.Wipe.Count
-import constructions.Common.Break
+module
+
+public import constructions.Wipe.Complete
+public import constructions.Wipe.Count
+public import constructions.Common.Break
 
 /-! The headline: over runs of Core's graph, those in which the wipe is accepted and the server
     recovers a prior content of at least as many bits as that run's accept publishes. A COUNT. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Constructions.Common

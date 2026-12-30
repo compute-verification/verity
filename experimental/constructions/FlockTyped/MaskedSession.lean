@@ -26,9 +26,9 @@ structure MaskedSessionCoins (E : Type) (S : Constraints) where
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
   {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E) (ω : Nat → E) (padding : E)
   {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
@@ -84,13 +84,13 @@ def MaskedSessionCoins.stops (packing : Packing E) (pinned : Fin 7 → E) {S : C
 end rank
 
 /-- The masked prover's table: the encoded opening, its mask slot filled from the tape; with the salts. -/
-def maskedWitness (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
+def maskedWitness (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
     Witness (constraints s) :=
   ⟨fillSlot (slot s) tape.slot (encode s a), tape.salts⟩
 
 /-- **The masked session's answer at any coins**: the filled table, committed hidden once, and both repetitions'
     answers on it, each at its own salts and pads; with whether either repetition's inner row fails on its pads. -/
-def maskedResponse [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+def maskedResponse [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) :
     MaskedSessionResponse Digest E (constraints s) × Bool :=
   let w := maskedWitness D commit constraints encode slot s a tape
@@ -103,14 +103,14 @@ def maskedResponse [Inhabited Digest] (s : CircuitStatement D commit) (a : Openi
 
 /-- **Where the masked prover stops**: at the coins alone (`MaskedSessionCoins.stops`), or where an inner row fails on
     its pads, which an honest prover's never does. -/
-def maskedStops [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+def maskedStops [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) : Bool :=
   c.stops packing pinned (slot s) ||
     (maskedResponse (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
       tauLeaf saltBits point low s a tape c).2
 
 /-- **The masked session**: its answer, or none where it stops. -/
-def maskedSession [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+def maskedSession [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) :
     Option (MaskedSessionResponse Digest E (constraints s)) :=
   if maskedStops (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
@@ -120,7 +120,7 @@ def maskedSession [Inhabited Digest] (s : CircuitStatement D commit) (a : Openin
 
 /-- **Masked Flock** accepts when every equation both repetitions check in the clear holds, and every path and
     commitment opens. -/
-def maskedFlock [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit)
+def maskedFlock [Inhabited Digest] [DecidableEq Digest] (s : DecidedStatement D commit)
     (m : MaskedSessionResponse Digest E (constraints s)) (c : MaskedSessionCoins E (constraints s)) : Bool :=
   let check := checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
   let (es₁, ok₁) := check 0 m.root (link (constraints s) c.points) m.first c.first m.openings.1
@@ -164,9 +164,6 @@ abbrev FitCoins (S : Constraints) := {c : MaskedSessionCoins E S // c.Fit}
 
 /-! ## The prover's window on its tape -/
 
-/-- Level 0 of the masked schedule. -/
-def hiddenLevel (m : Nat) : Level := (hiddenSchedule m).getD 0 ⟨0, 0, 0, 0⟩
-
 /-- The salt bits the masked session reads: level 0's, then each repetition's of the levels above. -/
 def maskedTapeLength (saltBits m : Nat) : Nat :=
   let sizes := (schedule m).map fun lv => 2 ^ lv.d * saltBits
@@ -187,8 +184,8 @@ structure PadsWindow (E : Type) (k saltBits : Nat) where
 structure Window (E : Type) (S : Constraints) (sl : MaskSlot) (saltBits : Nat) where
   (salts : Fin (maskedTapeLength saltBits S.m) → Bool)
   (slot : Fin (2 ^ S.blocksLog * 2 ^ sl.log) → Bool)
-  (extra : Fin extraLanes → Fin (2 ^ (hiddenLevel S.m).cols) → E)
-  (pad : Fin (2 ^ (hiddenLevel S.m).lanes + extraLanes) → Fin (hiddenLevel S.m).tPad → E)
+  (extra : Fin extraLanes → Fin (2 ^ (hiddenLevel0 S.m).cols) → E)
+  (pad : Fin (2 ^ (hiddenLevel0 S.m).lanes + extraLanes) → Fin (hiddenLevel0 S.m).tPad → E)
   (pads : Fin 2 → PadsWindow E (padCount S) saltBits)
 
 /-- A function on `Fin n` as one on Nat, `d` past n. -/
@@ -209,15 +206,25 @@ def window {S : Constraints} {sl : MaskSlot} {saltBits : Nat} (t : Window E S sl
     relation holds of, the tape drawn from `tape`. The simulator is named (`efficient := (· = sim)`): with any simulator
     allowed the statement would only say that two openings give close views. A stop shows here only as none; the prefix a
     real prover has sent before stopping is a later refinement. -/
-def Simulation [Inhabited Digest] (s : CircuitStatement D commit) {Dist : Type → Type} [Functor Dist]
+def Simulation [Inhabited Digest] (s : DecidedStatement D commit) {Dist : Type → Type} [Functor Dist]
     (tape : Dist (Window E (constraints s) (slot s) saltBits))
     (sim : Unit × FitCoins (E := E) (constraints s) → Dist (Option (MaskedSessionResponse Digest E (constraints s))))
     (close : Dist (Option (MaskedSessionResponse Digest E (constraints s))) →
       Dist (Option (MaskedSessionResponse Digest E (constraints s))) → Prop) : Prop :=
-  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, window t))
+  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) (fun _ a t => (a, window t))
     (fun c : FitCoins (E := E) (constraints s) => c.1)
     (fun wt c _ => maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low s wt.1 wt.2 c)
     tape (· = sim) close
+
+/-- **Completeness**: for an opening that satisfies the relation, masked Flock accepts the honest masked session on all
+    but ε of the draws of the prover's tape and the coins; a draw where the honest prover stops is not accepted. -/
+def MaskedCompleteness [Inhabited Digest] [DecidableEq Digest] (s : DecidedStatement D commit)
+    (draws : List (MaskedTape E (constraints s) × MaskedSessionCoins E (constraints s))) (ε : Nat) : Prop :=
+  Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) (fun _ a (t : MaskedTape E (constraints s)) => (a, t)) id
+    (fun wt c _ => (maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low s wt.1 wt.2 c).map fun m =>
+        maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s m c)
+    (fun _ accepted => accepted = some true) (fun _ _ E => hits draws E ≤ ε)
 
 end Constructions.FlockTyped

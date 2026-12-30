@@ -1,0 +1,89 @@
+{
+ "format": 2,
+ "roots": [
+  "verity",
+  "security",
+  "constructions.Common",
+  "constructions.ForcedReads",
+  "constructions.ForcedReads.SynchronousCheck",
+  "constructions.Network",
+  "constructions.Network.Satisfiable",
+  "constructions.PearlPlus",
+  "constructions.PoUB",
+  "constructions.PoUB.Satisfiable",
+  "constructions.PoUS",
+  "constructions.PoUS.Satisfiable",
+  "constructions.Policy",
+  "constructions.Policy.Satisfiable",
+  "constructions.Registration",
+  "constructions.Registration.Satisfiable",
+  "constructions.Spot",
+  "constructions.Wipe",
+  "constructions.examples.ReadAndMultiply",
+  "constructions.examples.Recursion"
+ ],
+ "exempt": {
+  "constructions.Flock": "Imports the deployed verifier. The security/Proofs audit builds constructions.Flock and its sized prover. The native prover checks run in evidence/flock/verifier.sh.",
+  "evidence": "The security/Proofs package builds and audits the evidence library with the deployed verifiers. The command-line fixtures run separately, including Exchange via check.sh --legacy."
+ },
+ "compile_time": {
+  "constructions.Flock.Inlined": {
+   "why": "inlined% unfolds a definition and its field projections during elaboration. Lean checks the resulting term.",
+   "digest": "01caa656370c871496cd54427255a2d6c4c917a688977650fdad1a35076e372e"
+  },
+  "constructions.Flock.Verifier.OneEncoding": {
+   "why": "Proof tactics only. same_bits and same_bytes compare verifier encodings. Lean checks the proof terms.",
+   "digest": "7a43b46eea9ea33a2cd817840d5acf62cc021a16270efb77f1a9731930f5a119"
+  },
+  "constructions.Flock.Verifier.OpeningEqual": {
+   "why": "Proof tactics only. final_parts and upper_levels compare the components of two openings. Lean checks the proof terms.",
+   "digest": "922647c5d09954c17debd034d7bf47af03e7525658c675c1571b750311500ac0"
+  },
+  "constructions.Flock.Verifier.ProofLayout": {
+   "why": "Proof tactics only. same_reads and each_read compare the reads used by the verifier. Lean checks the proof terms.",
+   "digest": "9002bec26b96dd74c11f51e395580a228652198197e7d88f34a9a50549c51f3a"
+  },
+  "constructions.Flock.Verifier.RecordSteps": {
+   "why": "Proof tactics only. same_steps compares the recorded verifier steps. Lean checks the proof terms.",
+   "digest": "56f1a6b2feecefb25c087aae877ad7a8a83790018097f82b2f557838ce2ea4e1"
+  },
+  "constructions.Flock.Verifier.Recorded": {
+   "why": "Proof tactics only. records reduces the verifier recording equations. Lean checks the proof terms.",
+   "digest": "38558ffccd21f5c2654f4394c5f9665dbcc492b8ad0cab75e8d82bedadc6f586"
+  },
+  "constructions.Flock.Verifier.Surplus": {
+   "why": "Proof tactics only. shown simplifies the surplus proof. Lean checks the proof terms.",
+   "digest": "f545e467965418b44d7c71d3644ba19c180171fb34020078e5323f2076b195ec"
+  },
+  "constructions.examples.ReadAndMultiply": {
+   "why": "#eval prints the matrix products and the two encoded read responses. #guard checks the example runs and transcripts.",
+   "digest": "cfd005eb502a7838c521f069ea2510557b13175c792086ed10b6a4a114bfc417"
+  },
+  "evidence.Constructions.Flows.Flow": {
+   "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
+   "digest": "d2951a12854462499c4a8b559d32ff8ecc72bc8c5241ee86c9acdaad6b4e53d1"
+  },
+  "evidence.Constructions.Flows.Frame": {
+   "why": "Proof tactics only. kept proves preservation of the frame. Lean checks the proof terms.",
+   "digest": "253685a231e023d7ae004c61f6a2273240ce77fd1079127a42801fd49585858e"
+  },
+  "evidence.Constructions.Flows.Loops": {
+   "why": "Proof tactics only. counts simplifies loop counts. Lean checks the proof terms.",
+   "digest": "27bc884537ca2db048fd87e4a6d0d7872d6b14af9ff62c2d6f3b6c194b6a460e"
+  },
+  "evidence.memory": {
+   "why": "The standalone memory check evaluates the retained-byte experiment and checks each changed verdict.",
+   "digest": "87b58548883668ee7669836da8708a86c4e9b9c4cf6957ef6e30e614adf24696"
+  },
+  "evidence.weights": {
+   "why": "The training example prints the weight circuit as JSON for comparison with the checked-in example.",
+   "digest": "d34ef7711fdf401c8ce1e9decf4ea979f9490d541c9bf0b8b1ea843cc1d9b0ce"
+  },
+  "verity.Program": {
+   "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",
+   "digest": "046d270b94bc2d3529611b7fb702f58bbf5a01a8d0012385ba99501752276733"
+  }
+ },
+ "guarantees": {},
+ "dependencies": {}
+}

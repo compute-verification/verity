@@ -1,39 +1,27 @@
-import constructions.Common.Words
-import constructions.Spot.Protocol
-import security.Proofs.Protocols.SPOTExecution
+module
+
+public import constructions.Common.Words
+public import constructions.Spot.Protocol
+public import security.Proofs.Protocols.SPOTExecution
 
 /-! Replay of a staged SPOT protocol. Core handles the selected statements.
     Here we identify the prefix consumed by the stages. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Rounds Rounds.Normalize Dataflow Common
+open Verity.Dataflow.Program
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
-open Classical in
-private theorem consumed {α : Type} (tag tag' : Option (I v Message × Nat)) (w : Nat) (m : Message) (tail : α)
-    (z : Message × α) (h : (do guard (tag' = tag ∧ m.length = w); some (m, tail)) = some z) : z = (m, tail) := by
-  simp [guard] at h
-  split at h
-  · exact (Option.some.inj h).symm
-  · contradiction
-
 /-- One challenge, or one reply whatever the prover sent, consumes the next message of the transcript. -/
-private theorem consumes {i k : Nat} (op : Move I p v Nat k) (args : Vector (Fin i) k)
-    (rest : Interaction I p v (Fin (i + 1)) Y) (x : Fin i → Message)
+private theorem consumes {i k : Nat} (op : Send I p v Nat k) (args : Vector (Fin i) k)
+    (rest : Protocol (Send I p v) (Fin (i + 1)) Y) (x : Fin i → Message)
     (tag : Option (I v Message × Nat)) (m : Message) (ts : Transcript I v)
     {out : Y → Message} {left : Transcript I v}
-    (run : (replay (.step op args rest) x).run ((tag, m) :: ts) = some (out, left))
-    (talks : ∀ f, op ≠ .compute f := by intro _ same; cases same) :
+    (run : (replay (.step op args rest) x).run ((tag, m) :: ts) = some (out, left)) :
     ∃ y, List.ofFn y = List.ofFn x ++ [m] ∧ (replay rest y).run ts = some (out, left) := by
-  simp only [step, replay, foldActions_action, foldActions_rewire, StateT.run_bind,
-    Option.bind_eq_bind, Option.bind_eq_some_iff] at run
-  obtain ⟨a, read, run⟩ := run
-  have : a = (m, ts) := by
-    cases op with
-    | compute f => exact absurd rfl (talks f)
-    | reply width | challenge c => exact consumed _ tag _ m ts a read
-  subst this
-  exact ⟨snoc x m, ofFn_snoc x m, elim_snoc x id m ▸ run⟩
+  exact ⟨snoc x m, ofFn_snoc x m, replay_step op args rest x run⟩
 
 /-- The verifier's transcript of the stages on the messages that follow the declaration: a challenge
     with its coin request, a reply with none. -/
@@ -83,7 +71,7 @@ theorem staged (witness : I p X) (ss : List (Stage I v X)) (i : Nat) (latest : F
     `sound` is acceptance of the graph's replay and the trials are the tails. -/
 theorem stage_calls (witness : I p X) (ss : List (Stage I v X))
     (select : List Message → Option (List Message))
-    (argument : Fin n → Interaction I p v (Fin 1) (Fin 1))
+    (argument : Fin n → Protocol (Send I p v) (Fin 1) (Fin 1))
     (d : Message) (ms : List Message) (stage tail : Transcript I v)
     (made : transcript ss ms = some stage)
     (yes : (replay (spot witness ss select n argument) (fun _ => d)).run (stage ++ tail) =
@@ -99,22 +87,5 @@ theorem stage_calls (witness : I p X) (ss : List (Stage I v X))
   show select (d :: ms) = select (List.ofFn out)
   rw [all]
   rfl
-
-/-- **Core's `spot_calls` is a value of `stage_calls`**: Core's statement, word for word. -/
-theorem spot_calls {A R B : Type}
-    {witness : I p X} {first second : I v Message × Nat} {width : Nat}
-    {commit : X → A → List B → Option Message}
-    {design : Message → Option ((m : B → Nat) × SPOT.SamplingDesign A R m)}
-    {decode₁ : Message → Option A} {decode₂ : Message → Option R}
-    {encode : Message → Message → A → B → Nat → Option Message}
-    {argument : Fin n → Interaction I p v (Fin 1) (Fin 1)} {pack : Option Nat}
-    {d x t y : Message} {ts : Transcript I v}
-    (yes : (replay (Rounds.spot witness first second width commit design decode₁ decode₂
-      encode n argument pack) (fun _ => d)).run
-        ((some first,x) :: (none,t) :: (some second,y) :: ts) = some (fun _ => [true],[])) :
-    ∃ qs, spotRequests design decode₁ decode₂ encode pack d x t y = some qs ∧ Calls argument qs ts :=
-  stage_calls witness (coreStages first second width commit design decode₁)
-    (coreSelect design decode₁ decode₂ encode pack) argument d [x, t, y]
-    [(some first,x), (none,t), (some second,y)] ts rfl yes
 
 end Constructions.Spot

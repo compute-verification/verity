@@ -1,7 +1,9 @@
-import Proofs.Constructions.Chance
-import Proofs.Constructions.PoUB.RefinesSession
-import Proofs.Flock.Claims.Sampling.Select.Bounds
-import Proofs.Spot.Sampling.Work
+module
+
+public import Proofs.Constructions.Chance
+public import Proofs.Constructions.PoUB.RefinesSession
+public import Proofs.Flock.Claims.Sampling.Select.Bounds
+public import Proofs.Spot.Sampling.Work
 
 /-!
 # PoUB: the deployed draw is fair, and the library's headline at the deployed scheme
@@ -9,6 +11,8 @@ import Proofs.Spot.Sampling.Work
 `sampler_misses`: over every value of the 32,832 bytes a close releases, the deployed draw misses a set of a window's
 receipts at no more than its miss share of them; `samplerFair`: at more than 2.71% of the receipts, at most `2^-40`. `deployed_headline`: the library's `headline` there, no hypothesis left.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

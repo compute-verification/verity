@@ -1,8 +1,14 @@
-import constructions.Spot.Instance
-import constructions.Common.Chain
+module
+
+public import constructions.Spot.Instance
+public import constructions.Common.Chain
+meta import constructions.Spot.Instance
+meta import constructions.Common.Chain
 
 /-! The honest prover of the stages as a function from what it has seen to its next message
     (`Rounds.Execution.Strategy`), on Core's execution, and accepted runs by evaluation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Rounds Rounds.Execution Common
@@ -25,7 +31,7 @@ def coins (ω : Nat → Bool) (i : Nat) : Provider Ask Id := fun
 
 /-- The verdict of a prover's run of the graph of the stages on a declaration. -/
 def verdict (ss : List (Stage Ask "V" Unit)) (σ : Strategy) (d : Message) (ω : Nat → Bool) : Option Message :=
-  outcome σ "P" (coins ω) d ((spot Ask.work ss select 8 fun _ => base).mapActions Move.action)
+  outcome σ "P" (coins ω) d ((spot Ask.work ss select 8 fun _ => base) |> Protocol.direct)
 
 /-- The honest prover of the instance: the base argument has no turn of the prover. -/
 def prover (ss : List (Stage Ask "V" Unit)) : Strategy := Spot.honest () ss fun _ => none

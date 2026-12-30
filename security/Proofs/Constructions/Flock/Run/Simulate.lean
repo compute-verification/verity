@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Run.Follow
-import Proofs.Constructions.Flock.Run.TableCoins
-import Proofs.Constructions.Flock.Run.Sound
+module
+
+public import Proofs.Constructions.Flock.Run.Follow
+public import Proofs.Constructions.Flock.Run.TableCoins
+public import Proofs.Constructions.Flock.Run.Sound
 
 /-!
 # The code's runs are plays of the table game
@@ -9,6 +11,8 @@ import Proofs.Constructions.Flock.Run.Sound
 the prover round by round on the live coins. `Reps.simulates`: this is a `Simulates`. `simulates` is its value at
 Flock's table; the masked table is the other instance.
 -/
+
+@[expose] public section
 
 universe u
 

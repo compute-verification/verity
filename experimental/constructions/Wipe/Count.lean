@@ -1,9 +1,13 @@
-import constructions.Wipe.Device
-import constructions.Common.Count
+module
+
+public import constructions.Wipe.Device
+public import constructions.Common.Count
 
 /-! The erasure count: over prior contents, reads and tables of labels, the executions in which a
     server answers every read and keeps its prior content. Each splits into sampling, reads that all
     land among few labels, and compression, many labels answered at one read. A COUNT. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Verity.Accounting Rounds Constructions.Common

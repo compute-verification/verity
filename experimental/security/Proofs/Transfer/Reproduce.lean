@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.Parents
+module
+
+public import security.Proofs.Transfer.Parents
 
 /-! A value can be read any number of times in the trace. A gate outside
 the supplied values is retained once, with at most two imports. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical

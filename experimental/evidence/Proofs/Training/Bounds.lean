@@ -1,10 +1,14 @@
-import security.Proofs.Training.Export
-import evidence.Proofs.Training.Shared
-import security.Proofs.Accounting.Capacity
+module
+
+public import security.Proofs.Training.Export
+public import evidence.Proofs.Training.Shared
+public import security.Proofs.Accounting.Capacity
 
 /-! The learner is fixed across the experiment. Its actual circuit may vary.
     Only the exported answer and the information needed to explain it cross
     this boundary. Theorems take protocol guarantees as hypotheses. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning
 open Accounting

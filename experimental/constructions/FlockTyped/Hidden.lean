@@ -47,6 +47,10 @@ def hiddenQueries (m : Nat) : Nat :=
 /-- **The masked schedule**: Flock's, with level 0's queries `hiddenQueries`. -/
 def hiddenSchedule (m : Nat) : List Level := (schedule m).modifyHead fun lv => { lv with queries := hiddenQueries m }
 
+/-- Level 0 of the masked schedule, as `checkHidden` reads it; its cap, the first stratum of its queries, can differ from
+the plain level 0's. -/
+def hiddenLevel0 (m : Nat) : Level := (hiddenSchedule m).getD 0 ⟨0, 0, 0, 0⟩
+
 /-- A padded lane's coefficients: twice level 0's queries. -/
 def Level.tPad (lv : Level) : Nat := 2 * lv.queries
 
@@ -75,10 +79,23 @@ def Blinds.lane (bl : Blinds E) (lv : Level) (l : Nat) : List E := (List.range l
 variable (c : E)
 
 /-- **Row p of level 0's hidden codeword**: the table's lanes, then the four extra lanes, each its lane's encoding plus
-    its padding's codeword, sent as `unpack` writes it. -/
+    its padding's codeword, sent as `unpack` writes it. The numbers come first and `unpack` after them: a
+    word is a function of its bit, which would compute its number again at every bit read. -/
 def hiddenRow (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) : List Word :=
-  (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
-    unpack (x + padAt ω 0 c lv.cols (bl.lane lv l) p)
+  let wh := whats ω (svTable ω (lv.cols + 1)) p (lv.cols + 1)
+  let basis := memo lv.tPad fun i =>
+    (List.range (lv.cols + 1)).foldl (fun acc j => if i.testBit j then acc * wh.getD j 0 else acc) 1
+  let last := c + wh.getD lv.cols 0
+  let row := (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
+    x + (bl.lane lv l).zipIdx.foldl (fun acc (v, i) => acc + v * basis.fn i) 0 * last
+  row.map unpack
+
+theorem hiddenRow_eq (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) :
+    hiddenRow ω c unpack lv bl g p =
+      (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
+        unpack (x + padAt ω 0 c lv.cols (bl.lane lv l) p) := by
+  simp only [hiddenRow, memo_fn, List.map_map]
+  rfl
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
@@ -86,7 +103,15 @@ variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest
 /-- **Level 0's hidden commitment** of the table: its rows hidden, at the masked schedule. -/
 def hiddenCommit (S : Constraints) (w : Witness S) (bl : Blinds E) : Committed Digest × List Digest :=
   let lv := (hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩
-  commitRows node leaf lv (hiddenRow ω c unpack lv bl (packed pack w)) (saltsAt saltBits (hiddenSchedule S.m) w.tape 0)
+  let table := memo (2 ^ (S.m - 7)) (packed pack w)
+  commitRows node leaf lv (hiddenRow ω c unpack lv bl table.fn) (saltsAt saltBits (hiddenSchedule S.m) w.tape 0)
+
+theorem hiddenCommit_eq (S : Constraints) (w : Witness S) (bl : Blinds E) :
+    hiddenCommit ω c node leaf saltBits pack unpack S w bl =
+      let lv := (hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩
+      commitRows node leaf lv (hiddenRow ω c unpack lv bl (packed pack w))
+        (saltsAt saltBits (hiddenSchedule S.m) w.tape 0) := by
+  simp only [hiddenCommit, memo_fn]
 
 /-- **The hidden commitment**: level 0's cap. -/
 def hiddenCommitment (S : Constraints) (w : Witness S) (bl : Blinds E) : List Digest :=

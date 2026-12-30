@@ -1,17 +1,22 @@
-import constructions.Flock.Prover.RingSwitchGraph
-import constructions.Flock.Prover.OpenMaskedGraph
-import constructions.Flock.Prover.InnerGraph
-import constructions.Flock.Prover.Repetition
+module
+
+public import constructions.Flock.Prover.RingSwitchGraph
+public import constructions.Flock.Prover.OpenMaskedGraph
+public import constructions.Flock.Prover.InnerGraph
+public import constructions.Flock.Prover.Repetition
 
 /-! One repetition of the prover as one Core dataflow: the graphs of its
     phases composed. Plain and masked Flock share the phases before the
     opening and the proof's assembly. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (Level0Msgs L0Rec PadLayout Lin ZkProof InnerProof)
 open Verity.Local
+open scoped Verity.Dataflow.Program
 open Verifier (maskedReducing)
 
 variable {C : Type} (ch : Channel C) (st : Setup) (sch : _root_.Flock.Schedule)
@@ -67,7 +72,7 @@ def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire Proved :=
     Flow.sub (openingFlow ch st.merkle sch) openingReads openedHome <|
     assembleFlow st sch <|
     .ret fun | .proof => .proof | .talk => .talk
-  finish.comp phases
+  phases ≫ finish
 
 def maskedHome : RepWire → Option MaskedOpened :=
   home (fun | .proof => .opening | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live)
@@ -95,7 +100,7 @@ def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (dom : 
       fun p zl inner => pure (⟨p,zl,inner⟩ : ZkProof))
       #v[.proof,.hidden,.inner] <|
     .ret fun | .proof => .maskedProof | .talk => .talk
-  finish.comp phases
+  phases ≫ finish
 end Variants
 
 section Evaluates

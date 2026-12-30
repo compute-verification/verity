@@ -1,8 +1,10 @@
-import Proofs.Constructions.ByteEq
-import Proofs.Constructions.Flock.Direct.Kept
-import constructions.Flock.Prover.OpenSteps
-import constructions.Flock.Prover.CommitAccepts
-import constructions.Flock.Prover.OpenMasked
+module
+
+public import Proofs.Constructions.ByteEq
+public import Proofs.Constructions.Flock.Direct.Kept
+public import constructions.Flock.Prover.OpenSteps
+public import constructions.Flock.Prover.CommitAccepts
+public import constructions.Flock.Prover.OpenMasked
 
 /-!
 # The verifier's opening reads what the honest prover sent
@@ -20,6 +22,8 @@ the state its final check reads (`openingTo`), and accepts wherever that check a
 first sample (`first_kept`, by `Kept`). `plain_opening_mirror` and
 `masked_opening_mirror` are its instances on the prover's `opening` and `maskedOpening`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,38 +1,110 @@
-import security.Proofs.Protocols.Recursion
-import constructions.PearlPlus.Honest
-import constructions.Common.Break
-import security.Definitions.Causality
+module
+
+public import security.Proofs.Protocols.Recursion
+public import security.Proofs.Rendezvous
+public import constructions.PearlPlus.Exchange
+public import constructions.Common.Break
+public import constructions.Common.Chain
+public import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution. ONE execution throughout; no
     assumption. The run in closed form, what is fixed before each challenge, the equations of the drawn
     tiles, and the one break returned, of the commitment. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity.Security
 
+section
+open Verity Verity.Dataflow
+variable (a b : Nat) (σ : Strategy) (check : List Message → Bool) (d c s : Message)
+variable {X : Type} (witness : Ask "prover" X) (form : X → Message → Option Message)
+    (opening : X → Message → Message → Option Message)
+local notation "exchange" => ticketAndOpening (k := 2) "prover" "verifier" witness
+    (Ask.salt "verifier", a) (Ask.sample "verifier", b) form opening
+
+open Projection Endpoint
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 900000 in
+theorem schedule : plan (evaluate σ) (fun _ => false) exchange
+    (fun _ => "verifier") (some ∘ #v[d,c,s].get) (some fun _ => "verifier") =
+    let first := Message.sized a c
+    let next := Message.sized b s
+    [⟨"verifier","prover",first⟩, ⟨"prover","verifier",respond σ [first]⟩,
+     ⟨"verifier","prover",next⟩, ⟨"prover","verifier",respond σ [first,next]⟩] := by
+  with_unfolding_all rfl
+
+set_option maxRecDepth 4096 in
+private theorem output :
+    (exchange).run (m := Id) (evaluate σ)
+      (fun _ => false) (some ∘ #v[d,c,s].get) =
+    let first := Message.sized a c
+    let next := Message.sized b s
+    let t := respond σ [first]
+    let o := respond σ [first,next]
+    #v[some d, first, t, next, o].get := by
+  funext i
+  repeat' first | rfl | exact Fin.elim0 i | (refine Fin.cases ?_ (fun i => ?_) i; · with_unfolding_all rfl)
+
+theorem run_eq : (run exchange σ check d c s).2 =
+    (if c.length = a then (σ [[c]]).bind fun t =>
+      if s.length = b then (σ [[c],[c,s]]).bind fun o =>
+        some [check [d,c,t,s,o]] else none
+    else none) ∧
+    (run exchange σ check d c s).1 =
+      [("verifier", Message.sized a c), ("prover", σ [[c]]),
+       ("verifier", Message.sized b s), ("prover", σ [[c],[c,s]])].takeWhile (·.2.isSome) := by
+  unfold run
+  erw [runPair_eq, schedule, output]
+  · have one (x : Option Message) : respond σ [x] = x.bind (fun u => σ [[u]]) := by
+      cases x <;> rfl
+    have two (x y : Option Message) :
+        respond σ [x,y] = (x.bind fun u => y.bind fun v => σ [[u],[u,v]]) := by
+      cases x <;> cases y <;> rfl
+    by_cases hc : c.length = a <;> cases ht : σ [[c]] <;> by_cases hs : s.length = b <;>
+      simp [Endpoint.delivered, Message.sized, one, two, hc, ht, hs]
+    rcases Option.eq_none_or_eq_some (σ [[c],[c,s]]) with h|⟨_,h⟩ <;> simp only [h] <;> exact ⟨rfl,rfl⟩
+  · with_unfolding_all rfl
+  · rw [schedule]
+    simp
+
+end
+
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message)
 
-/-- The ticket of the run: the prover's first reply in the log. -/
-def ticketOf : Option Message :=
-  (σ.answers "prover" (coins c1 c2) (graph S "prover" "verifier" saltBits sampleBits) fun _ => some d).reply 0
+/-- The final verifier turn is a local test. Only successfully sent messages
+    from the preceding turns cross the party boundary. -/
+def transcript (log : Log) : List (Party × Option Message) :=
+  log.dropLast.filterMap fun
+    | .turn _ q _ (some y) => some (q,some y)
+    | _ => none
 
-/-- **The run of any `Rounds.pouw` against any prover**, in closed form: the ticket replies to the first
-    challenge, the openings to both, and the verdict is the test of the five messages. A challenge of
-    the wrong width or a missing reply ends the run with no verdict. -/
-theorem run_pouw {X : Type} (witness : Ask "prover" X) (commit : X → Message → Option Message)
+/-- The deployed graph and the projected endpoints agree on the verdict,
+    first reply and entire delivered prefix, even when either side stops. -/
+theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Message → Option Message)
     (open_ : X → Message → Message → Option Message) (check : List Message → Bool) :
     let g := Rounds.pouw "prover" "verifier" witness (.salt "verifier", saltBits) (.sample "verifier", sampleBits)
       commit open_ check
-    outcome σ "prover" (coins c1 c2) d g = (if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
-      if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
-        some [check [d, c1, ticket, c2, openings]] else none
-    else none) ∧ (σ.answers "prover" (coins c1 c2) g fun _ => some d).reply 0 =
-      if c1.length = saltBits then σ [[c1]] else none := by
+    let projected := run (ticketAndOpening "prover" "verifier" witness
+      (.salt "verifier", saltBits) (.sample "verifier", sampleBits) commit open_) σ check d c1 c2
+    outcome σ "prover" (coins c1 c2) d g = projected.2 ∧
+      (σ.answers "prover" (coins c1 c2) g fun _ => some d).reply 0 =
+        (projected.1[1]?.bind Prod.snd) ∧
+      transcript ((σ.play "prover" (coins c1 c2) g fun _ => some d).run []).2 = projected.1 := by
   dsimp only
-  simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Rounds.pouw_eq, Strategy.play, interactFlow, Verity.Dataflow.step,
-    Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
-  simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
-    Action.challenge, Action.reply, Action.reply₂, Action.test, Action.ofFn, Action.respond,
+  have h := run_eq saltBits sampleBits σ check d c1 c2 witness commit open_
+  rw [h.1,h.2]
+  simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Strategy.play, interactFlow,
+    Rounds.pouw, Protocol.live, ticketAndOpening, Send.placed, Send.placedWithInput,
+    Verity.Dataflow.place, Verity.Dataflow.Program.filterMapAnnotations, Verity.Dataflow.Program.expand,
+    Verity.Dataflow.Program.withInput, Verity.Dataflow.Program.implement,
+    Verity.Dataflow.Program.mapActions, Send.prover, Send.verifier, Send.native, Send.lower, Local.issue,
+    Verity.Dataflow.Program.comp, Verity.Dataflow.Program.seq,
+    Verity.Dataflow.Program.foldActions, Verity.Dataflow.Program.runWith,
+    Verity.Dataflow.Program.dispatch]
+  simp +decide [transcript, List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
+    Message.sized, Local.test, Local.ofFn, Local.respond,
     PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]
   by_cases h1 : c1.length = saltBits <;> cases e1 : σ [[c1]] <;> by_cases h2 : c2.length = sampleBits <;>
     simp [h1, e1, h2]
@@ -42,10 +114,13 @@ theorem verdict_eq : verdict S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then (σ [[c1]]).bind fun ticket =>
       if c2.length = sampleBits then (σ [[c1], [c1, c2]]).bind fun openings =>
         some [accepts S d c1 ticket c2 openings] else none
-    else none := (run_pouw saltBits sampleBits σ d c1 c2 ..).1
+    else none := (run_eq saltBits sampleBits σ (test S) d c1 c2 (.work _) (Witness.form S) (Witness.openings S)).1
 
 theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
-    if c1.length = saltBits then σ [[c1]] else none := (run_pouw saltBits sampleBits σ d c1 c2 ..).2
+    if c1.length = saltBits then σ [[c1]] else none := by
+  unfold ticketOf program
+  rw [(run_eq saltBits sampleBits σ (test S) d c1 c2 (.work _) (Witness.form S) (Witness.openings S)).2]
+  by_cases h : c1.length = saltBits <;> cases σ [[c1]] <;> simp [Message.sized,h]
 
 /-- For any prover, the first challenge fixes the ticket. -/
 theorem ticket_fixed : FixedBy (fun ω : Message × Message => ω.1)

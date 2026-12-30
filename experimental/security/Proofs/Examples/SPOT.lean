@@ -1,9 +1,15 @@
-import security.Proofs.Accounting.Declared
-import security.Proofs.Accounting.Compute.Sampling
-import verity.protocols.Verity
-import security.Proofs.Protocols.SPOTSoundness
-import security.Proofs.Protocols.Subset
-import security.Proofs.Examples.Boolean
+module
+
+public import security.Proofs.Accounting.Declared
+public import security.Proofs.Accounting.Compute.Sampling
+public import verity.protocols.Verity
+public import security.Proofs.Protocols.SPOTSoundness
+public import security.Proofs.Protocols.Subset
+public import security.Proofs.Examples.Boolean
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Example.SPOT
 open Binary Security
@@ -246,7 +252,7 @@ inductive Input : Inputs where
   | first : Input "V" Message
   | second : Input "V" Message
 
-abbrev Arg := Fin 1 → Interaction Input "P" "V" (Fin 1) (Fin 1)
+abbrev Arg := Fin 1 → Protocol (Send Input "P" "V") (Fin 1) (Fin 1)
 private def target : Compute.Target := ⟨1,⟨3,4⟩⟩
 -- Isolate sampling. The work protocol has no effect on this test.
 private def work (_ : List Unit) := policyCheck (I := Input) "V" (fun _ => true)
@@ -355,7 +361,7 @@ theorem exact_bound : accepted testArg = 3 := by
   classical
   apply Nat.le_antisymm (upper testArg checked)
   let tape := fun w : (Message × Message) × Unit => [[],w.1.1,[],w.1.2]
-  let a := normalize (proof testArg)
+  let a := Normalize.schedule (proof testArg)
   let passes := fun w => a.decide (tape w)
   have lower : 3 = hits runs (fun w => passes w = true) := by
     rw [hits.count runs passes (fun _ => Iff.rfl)]
@@ -375,15 +381,15 @@ theorem exact_bound : accepted testArg = 3 := by
 /-- When the period supplies the same declaration and the four possible
     challenge pairs after each prefix, other checks can only reduce the
     number of positive verdicts. The alignment premise is explicit. -/
-theorem period_upper {g : Graph Input 0} {decl : Graph Input 0} {policy : Message → Bool}
-    {child : Graph Input 1} {accounts : List (Graph Input 1)} {n : Nat}
-    (ready : (normalize (proof testArg)).graph = .ok child)
+theorem period_upper {g : Protocol (Local Input) (Fin 0) Unit} {decl : Protocol (Local Input) (Fin 0) Unit} {policy : Message → Bool}
+    {child : Protocol (Local Input) (Fin 1) Unit} {accounts : List (Protocol (Local Input) (Fin 1) Unit)} {n : Nat}
+    (ready : normalize (proof testArg) = child)
     (built : (period "V" decl policy child accounts)= .ok g)
     {H : Type} (prefixes : List H) (prover : Program Op n)
     (input : H × ((Message × Message) × Unit) → RunInputs Input n)
     (aligned : ∀ h ∈ prefixes, ∀ w ∈ runs, ∀ x log,
       Selected (input (h,w)) "P" "V" g decl policy child accounts x log →
-      consistent (· = ([],messages w)) (projected (normalize (proof testArg)) log)) :
+      consistent (· = ([],messages w)) (projected (Normalize.schedule (proof testArg)) log)) :
     hits (prefixes.flatMap fun h => runs.map (Prod.mk h))
       (fun z => (observe eval g "P" "V" prover (input z)).verdict = some true) ≤
       prefixes.length * 3 := by

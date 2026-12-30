@@ -1,7 +1,9 @@
-import Proofs.Flock.Masked.JointExtraction
-import Proofs.Core.Game.Unambiguous
-import Proofs.Constructions.Flock.Table.Knowledge
-import security.Definitions.Argument
+module
+
+public import Proofs.Flock.Masked.JointExtraction
+public import Proofs.Core.Game.Unambiguous
+public import Proofs.Constructions.Flock.Table.Knowledge
+public import security.Definitions.Argument
 
 /-!
 # Knowledge soundness of one compiled masked Flock table
@@ -16,6 +18,8 @@ relation `R` is reached through a map `f` of the witnesses of `T.S`, as for the 
   (`epsSZ`, `adv₀SZ`, `N₀ = 2^{logLen₀}`), for `runs ≥ 1`. `knowledge_sound` is its `Security.KnowledgeSound`.
 * **Assumptions**: `A.Correct`; none on the hash, whose collisions enter through `adv₀` and `ε_c⁻`'s fork terms.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -18,6 +18,35 @@ columns of B together with their original noise factors. It keeps the full inner
 | Pearl-C FP8 | Checked BF16 word before bias | Noisy product C and corrected word U |
 | Pearl-C4 NVFP4 | Application conversion of U with both scales | The same pair C and U |
 
+Choose the arithmetic once and pass both operands explicitly. With
+`Constructions.Matmul` open, a Pearl FP8 call reads
+
+    let forcedMatmul := pearlFP8 params instanceId rootB
+    let (product, checkpoints) := forcedMatmul challenge A B
+
+The corresponding functions for NVFP4, D1, Route U and the modular example
+take their own parameters. Each accepts the challenge, A and B in that order.
+
+    pearlFP4 params instanceId rootB
+    d1 params oracle instanceId weightId
+    ncp params oracle instanceId weightId
+    Toy.modular rootB blind
+
+A is m × k and B is k × n. The caller resolves the operands and IDs. A caller
+reading Pearl weights stored by column transposes them here. Two instances can
+share B. D1 can use both IDs for weight noise. NCP uses just the weight ID.
+The caller must bind the root to B when a claim depends on that commitment.
+
+[The shared graph](../verity/protocols/Composition.lean) places the commitment,
+challenge and response. [The typed example](Common/Exchange.lean) runs it with
+Core's endpoint runtime. If B is already registered, the prover can commit to A.
+
+    runExchange commit issue (fun c a => forcedMatmul c a B) A coins
+
+`runExchange_eq` gives the three messages and both local results. The prover
+keeps the product. Use `mapResponse` inside the calculation to send a digest of the checkpoints.
+Sampling and work bounds are separate.
+
 FP8 takes nonempty groups totaling 32 pairs. SM120 NVFP4 takes four blocks of
 16 codes with one scale per block. Both use the same calculation after forming
 the operands. Output conversion can fail independently of the response.
@@ -48,12 +77,12 @@ statement about the values, then show which instances the verifier actually chec
 |---|---|---|
 | What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
 | What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
-| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.forcedMatmul` returns the output and the checked product, or fails |
-| What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
+| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.decodedProduct` returns the output and the checked product, or fails |
+| What is sent? | The digest, then selected openings | A commitment to digests of the checkpoints, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
 
-Core's Dataflow graphs describe the messages. Their rounds call ordinary Lean functions.
+Core’s `Program` describes the computation. The message operations call ordinary Lean functions.
 The honest prover may replay a prefix. Reusing an encoding in the mathematical description
 does not bound the cost of replay or determine what an arbitrary prover stored.
 
@@ -62,25 +91,53 @@ A sampling theorem bounds what the selection can miss. A resource theorem needs 
 of the actual computation, including shared work. In particular, verifying a digest alone
 does not locate its input on a prover's wires.
 
+### Comparing circuit costs
+
+For each construction, specify the declared function $f$, the inputs available to a circuit and the draws on which it must be correct. A lower bound applies to any implementation, including one that also computes other values. The [declared-function proofs](../security/Proofs/Examples/Transfer/Declared.lean) can be imported together or individually.
+
+| Calculation | Declared outputs | What Lean proves |
+|---|---|---|
+| [Masked reads](../security/Proofs/Examples/Transfer/Reads.lean) | One encoded bit XOR a fresh challenge bit per request | With passive delivery, $m$ requests covering $n$ distinct bits require $s+r\ge n$ and $w\ge m$. |
+| [Read-only snapshots](../security/README.md#read-only-snapshots) | The chosen addresses and all XOR receipts in one cycle with a shared key | Across uniform snapshots, majority success with $k$ credits requires $k$ saved bits. For one fixed snapshot, the [minimum gate count](../security/README.md#one-fixed-snapshot) depends on its contents and when addresses are chosen. |
+| [Logical NAND reads](../security/Proofs/Examples/Transfer/LogicalReads.lean) | One addressed bit NAND its own challenge bit | Exact computation requires one NAND per read even when addresses repeat. |
+| [Two masked products](../security/Proofs/Examples/Transfer/TwoMul.lean) | Selected products sharing a masked weight | At fixed operands each selected product requires two NANDs and a distinct output gate. Four NANDs suffice for both at zero operands. |
+| [Shared matrix masks](../security/Proofs/Examples/Transfer/RowScale.lean) | Masked checkpoints and the ordinary product | The checkpoint gates alone force at least 95% of the reference gate budget at the stated dimensions. |
+
+The masked read bound assumes one fixed address map and circuit, independent uniform key and challenge bits, and success above one half. The receiver has $s$ retained bits, $r$ delivered bits fixed before the challenges and $w$ one-bit gates. With unit-cost XOR both bounds are tight. Eight reads of one encoded bit can reuse one delivery. Eight distinct bits require eight deliveries with an empty cache. Both cases require eight gates. [Encoding cycles](ForcedReads/Synchronous.lean) determine when the protocol replaces encodings. Counting across cycles requires accounting for carried state.
+
+The two-product bound requires success on at least seven of eight challenges. The large matrix bound fixes the operands and requires agreement on more than a $2^{-64}$ fraction of uniform masks. The gate ratio $\beta$ compares the minimum gate count with a particular implementation of $f$. The [receiver tradeoffs](ForcedReads.lean) retain the separate resource coordinates.
+
+**Connecting the calculation to a run.** The matrix calculation requires fixed wires for the checkpoints. [`Masked.checked`](ForcedReads/Frontier.lean) identifies the full-width XOR response for a valid opening. A short digest gives a different function. The idealized memory theorem counts primitive calls and loaded bits. Converting those calls to gates and certifying physical traffic from synchronous credit remain open.
+
+The [read circuit](../security/Proofs/Examples/Transfer/Reads.lean) and [matrix builder](../security/Proofs/Examples/Transfer/Builder.lean) share the [binary layer](../security/Proofs/Complexity/Layer.lean). The [transfer proofs](../security/Proofs/Transfer/README.md) use properties of these circuits separately.
+
 ## Composing with recursion
 
-[Pearl+](PearlPlus/Protocol.lean) and [forced reads](ForcedReads/Protocol.lean) each give
-one graph of messages and one verifier function. `Interaction.live` runs them directly.
-`Interaction.fixed` uses the same wires and verifier with a public width for each kind of
-reply. The interaction decides when each challenge is available.
+[Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/PoUW.lean).
+The declaration registers B. The first challenge reaches the prover, who chooses
+the calls and commits their digests in a ticket. The verifier must receive the
+ticket before releasing the sampling challenge.
 
-[Run both graphs under recursion](examples/Recursion.lean). The read example opens one
-triple per pass. In Pearl+, two samples under the same ticket give valid openings of
+[Direct execution](PearlPlus/Exchange.lean) projects this graph with two private
+verifier inputs. Recursion supplies the same inputs through the verifier's provider.
+It removes placement with `expand Placed.body` and assigns widths by reply role.
+`projected_eq` identifies the verdict and the full sequence of deliveries, including
+where either party stopped, with the graph used in deployed refinement.
+[Forced reads](ForcedReads/Protocol.lean) uses `Protocol.live` for direct execution.
+
+[Compare direct, fixed and recursive execution](examples/Recursion.lean) for Pearl+, SPOT and forced reads.
+The read example opens one triple per pass. In Pearl+, two samples under the same ticket give valid openings of
 4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
 
-Use `interact Move.bounded` to fit variable replies into a fixed slot. A capacity of n bits
+Use `expand (implement Protocol.bounded)` to fit variable replies into a fixed slot. A capacity of n bits
 takes n + 1 bits on the wire. Prepend zeros, then a one, then the original message.
 Decode inside the interaction so later turns and the verifier receive the original bits.
 A missing delimiter fails and oversize replies abort. The bounds are public fixture
 parameters. Choosing them after seeing a private reply could reveal its length.
 
-The test runs `normalize`, `conceal` and `recurse` with a transparent commitment and an
-outer verifier that reads every opening. For the exact-width Pearl+ graph, the example
+The same graph feeds `normalize` and `recurse`. The recursive test supplies a transparent
+commitment and an outer verifier that reads every opening. The SPOT tests cover
+acceptance, rejection and a missing challenge. For the exact-width Pearl+ graph, the example
 derives the native check from Core's `Accepted` and the four messages in the same log.
 The bounded runs are executable tests. [Recursion's security conditions](../security/RECURSION.md)
 still apply, including alignment for a claim about actual replies. The test provides no privacy.
@@ -105,27 +162,30 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | `Network` | network accounting, the period check | `headline` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Attester.Honest`); hardware bound (`Attester.Observes`, `Fits`, `Mediated`); breaks returned by the finders `Attester.findBreak` (a forgery, a rows head signed as a record's digest, or a collision of the rows head) and `HashCollision.between` (the rows' commitment), their success not bounded | `Network/Refines.lean` `refines` (rows form, the rows' commitment any function; converse false), `published_K` |
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
 | `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
-| `FlockTyped` | Flock and masked Flock, each phase a function on the table and a check on the response | proved natively: completeness, `session_correct` and `masked_session_correct` (ONE); soundness phase by phase, `zerocheck_cover`, `lincheck_cover`, `ringSwitch_cover` (ONE, a false claim in reaches an event), each event a COUNT over the phase's coins (`outer_apart`, `skip_apart`, `batch_apart`, `last_apart`, `point_apart`). Carried over from `Flock` by the equality of the two verifiers: `typed_complete_of_fitted_play`, `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play` (probability over the verifier's coins), of `verify`, for plain Flock | native: facts of the field's data, `SkipFacts`, `PackingFacts` and `PinnedIndependent`, proved of the deployed data, and `SkipPolynomials`, not yet. Carried over: those of `Flock`'s theorems, at a profile with hidden outputs, salted hm96 rows and leaves, untyped, flat, with retained rounds and one table. Still to be proved natively: `KnowledgeSoundness`, whose soundness no theorem composes from the phases yet, and `Simulation` | `FlockTyped/VerifyPlain.lean` `verify`, `verify_isOk`; `FlockTyped/VerifyEqual.lean` `verifyBytes_iff` (from the bytes, accepts exactly when the deployed verifier does, at salted hm96 leaves, retained rounds and one table) |
 | `Flock` | Flock and masked Flock, an argument that one circuit is locally correct against commitments | in `Flock/`: `knowledge_sound_of_setting_play`, `knowledge_sound_of_masked_setting_play` (probability over the verifier's coins, any prover) | checks on the files (`PlanAgrees`, for Flock); break returned: a SHA-512 collision, bounded by the finders' success (`soundError_le_found`, `Masked.knowledgeError_le_found`) | `Flock/Verifier.lean` `plain_decide`; `masked_decide`, in the library |
+| `FlockTyped` | Flock and masked Flock again, as ordinary functions on Core's circuit statement | `statement_complete`, `masked_statement_complete` (COUNT over tapes and coins, the honest prover); `session_correct`, `masked_session_correct` (ONE) | checks on the table's size, the tape and the commitment's circuit (`CommitmentCircuit`); knowledge soundness is composed from counts some of which are still to be proved (`conversation_knowledge_sound`), and zero knowledge is stated (`Simulation`) and still to be proved | `FlockTyped/VerifyEqual.lean` `verifyBytes_iff`; masked, `FlockTyped/MaskedVerifyEqual.lean` `maskedVerifyBytes_iff` |
 
 The following table locates the computation and the resource claim in each library.
 
-| Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
+| Library | Ordinary computation | Construction and correctness | Response | Handoff |
 |---|---|---|---|---|
-| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.forcedMatmul`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
-| `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
-| `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
-| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.decodedProduct`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of the checked product, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
+| `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | the encoded memory | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
+| `PoUB` | none: reads units of the store | `receipts`; one sketch receipt per unit, no useful output | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
+| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of the encoding, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
 | `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
-| `Wipe` | none: a test that memory was erased | none; nearest to T, the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
+| `Wipe` | none: a test that memory was erased | the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
 | `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |
 | `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
 | `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
-| `FlockTyped` | none: a base argument about a declared circuit | none | a root, each phase's response, the openings | missing: SPOT's interface to a base argument |
 | `Flock` | none: a base argument about a declared circuit | none | a commitment, each round's reply, two proof frames | not applicable: fills SPOT's interface to a base argument (`Instance.argued`) |
+| `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads: the counts `FrontSound`, `OpeningSound` and a list decoder are still to be proved |
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
 and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
+`FlockTyped` is the same two arguments written again as ordinary functions on Core's circuit statement, with its
+proofs in `security/Proofs/Constructions/FlockTyped/`; it stands beside `Flock` until its knowledge soundness is
+proved and SPOT reads it, and then takes its name.
 
 ## The files
 
@@ -203,15 +263,14 @@ At most about 80 lines: a title, two to six lines on
 what the parties do and the graph, one paragraph that places the construction in Core's design, then three
 parts under the same headings in every library.
 
-The paragraph starts "In Core's design." and has five items, in this order and under these words. Core's shape
-is a function f, and a construction g(x, c) = (y, T) with y = f x:
+The paragraph starts "In Core's design." Keep these five items in order, using the labels below.
+For a successful call `forced x challenge = (useful, checked)`, state when `useful = plain x`.
 
-- Computation: f by name, or "none:" and what the library is instead.
-- Construction: g and its additional values T; the theorem or law that is `y = f x`, or what is missing for it.
-- Response: T itself, a sketch of T, or a digest of T, with openings of what.
-- Handoff: the theorem that concludes Core's `Matches` and its consumer, or the missing argument in one
-  sentence, or "not applicable:" and what the library supplies instead.
-- Program form: how f, g and the check are written, plain Lean functions or Core's Dataflow.
+- **Computation** names the ordinary function or explains what the library provides in its place.
+- **Construction** gives the construction by name, the additional checked values and the correctness law or remaining gap.
+- **Response** identifies which values, sketches, digests and openings the prover sends.
+- **Handoff** names the theorem establishing Core's `Matches` and its consumer, or explains the gap or why it does not apply in one sentence.
+- **Program form** says which parts use plain Lean functions and which use Core's `Program`.
 
 1. `(i) What the prover has to solve`. "Fixed before each challenge", then "Still the prover's choice".
    What is fixed before any message is "the graph's input" or "a Lean parameter no message carries"; say
@@ -250,8 +309,12 @@ constructions/check.sh Name
 It refuses duplicates, second names and names that point at nothing, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
 name it checks every construction. `Flock` it builds from `security/Proofs`, which has the deployed verifier.
 
-`constructions/proofs.sh Name` builds the proofs about one construction and nothing else: the roots of
-`security/Proofs/lakefile.toml` under `Proofs.Constructions.Name`. With no name it lists the constructions.
+`constructions/proofs.sh Name` builds the proof modules for one construction. With no name it lists the constructions.
+In `security/Proofs/lakefile.toml`, list only the entry points needed to build each construction independently.
+Lean follows their imports. Keep the same entry points in `security/Proofs/lean-audit.json` so the audit reaches them.
+
+The audit also covers the Pearl+ executable and the closed Flock witness. The witness has a separate serial build
+because of its memory use. Run `bash security/Proofs/Constructions/Flock/Witness/instance.sh` from the repository root.
 
 `constructions/duplicates.py` reads the sources alone. Without a flag, as `check.sh` runs it, it refuses one definition or
 theorem in two of our files, in a few seconds. Three flags look further, each in under a minute, and `check.sh` runs none

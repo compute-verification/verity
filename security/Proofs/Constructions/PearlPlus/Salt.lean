@@ -1,6 +1,8 @@
-import Proofs.Constructions.PearlPlus.TicketProver
-import Proofs.Constructions.PearlPlus.Declared
-import constructions.Common.Break
+module
+
+public import Proofs.Constructions.PearlPlus.TicketProver
+public import Proofs.Constructions.PearlPlus.Declared
+public import constructions.Common.Break
 
 /-!
 # PoUW, the salt is tied to the first challenge
@@ -11,6 +13,8 @@ stream of the salt coin its manifest opens against the commitment (`load_ok`), a
 commitment, the challenge's salt coin and the pass's fixed operands' root, or two messages hashed in checking the coin's
 openings collide (`AcceptedRun.salt_tied`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

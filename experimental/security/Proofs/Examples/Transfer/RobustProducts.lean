@@ -1,15 +1,19 @@
-import security.Proofs.Transfer.AllInputs
-import security.Proofs.Transfer.Robust
-import security.Proofs.Examples.Transfer.EdgeProducts
+module
+
+public import security.Proofs.Transfer.AllInputs
+public import security.Proofs.Transfer.Robust
+public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! The same local tests for reports of products and their complements.
     m is the number of positions to inspect together. k bounds the
     number of masked operands whose bits must be prescribed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program Classical
 
-variable {V J : Type} {n Δ d e k m rate num den factor : Nat}
+variable {V J : Type} {n maxDegree d e k m rate num den factor : Nat}
   {xs : List (Bits n)} {rs : List (V → Bool)}
 
 def mismatch (target report : Draw V n → J → Bool) (w : Draw V n) (j : J) :=
@@ -19,7 +23,7 @@ def mismatch (target report : Draw V n → J → Bool) (w : Draw V n) (j : J) :=
     operands. Every remaining local test has a correct witness, even if
     no draw gets all reports right. -/
 theorem local_tests (port : V → Fin n ⊕ Bool) (left right : J → V)
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (ids : List J) (nd : ids.Nodup) (coins : PatternBound rs id (k*(d+1)) factor)
     (pos : 0 < m) (rpos : 1 < rate)
@@ -29,7 +33,7 @@ theorem local_tests (port : V → Fin n ⊕ Bool) (left right : J → V)
       (fun w => ids.countP (mismatch target report w) ≤ e)) :
     let u := fun w : Draw V n => mask port w.1 w.2
     ∃ (bad : List V) (l : List J) (F : Draw V n → Prop), l.Nodup ∧
-      ids.length ≤ l.length + (k*d*Δ + m*rate*e) ∧
+      ids.length ≤ l.length + (k*d*maxDegree + m*rate*e) ∧
       (∀ i ∈ l, left i ∉ bad ∧ right i ∉ bad) ∧
       (∀ i ∈ l, ∀ a, ∃ v, v ∉ bad ∧ ∀ w z, F w → F z → u w v = u z v → X w a = X z a) ∧
       ∀ vs : List V, vs.length ≤ k → (∀ v ∈ vs, v ∉ bad) →
@@ -50,7 +54,7 @@ theorem local_tests (port : V → Fin n ⊕ Bool) (left right : J → V)
   have good (i) (hi : i ∈ l) : left i ∉ bad ∧ right i ∉ bad :=
     ⟨fun h => live i hi _ h (covers i _ (.inl rfl)),fun h => live i hi _ h (covers i _ (.inr rfl))⟩
   refine ⟨bad,l,F,uniq,?_,good,?_,?_⟩
-  · have := Nat.mul_le_mul_right Δ len
+  · have := Nat.mul_le_mul_right maxDegree len
     omega
   · rintro i hi (p|v)
     · exact ⟨_,(good i hi).1,fun w z hw hz _ => by simp [X,(sub w hw).2,(sub z hz).2]⟩
@@ -72,7 +76,7 @@ open Parents InputComplexity FullHash
 theorem inputs_of_large {E : Draw V n → Prop} {c k : Nat}
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E)
     (hc : 1 ≤ c) (hk : 2 ≤ k) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,0,0⟩ (fun _ => True) X := by
+    DistributionalComm (pairs xs rs) Prod.fst xs raw ⟨c,k,0,0⟩ (fun _ => True) X := by
   have h := Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) large)
   have pos := Nat.lt_of_lt_of_le h
     (show hits (pairs xs rs) E ≤ (pairs xs rs).length from List.countP_le_length)
@@ -85,7 +89,7 @@ theorem report_probes (port : V → Fin n ⊕ Bool) (left right : J → V)
     (apart : ∀ i, left i ≠ right i)
     (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (ids : List J) (nd : ids.Nodup) (coins : PatternBound rs id (5*(d+1)) factor) (rpos : 1 < rate)
     (tail : den * ((31*rate)^(d+1)*factor) ≤ num * (32*(rate-1))^(d+1))
@@ -93,7 +97,7 @@ theorem report_probes (port : V → Fin n ⊕ Bool) (left right : J → V)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => ids.countP (mismatch (T port left right) report w) ≤ e)) :
     ∃ (l : List J) (F : Draw V n → Prop), l.Nodup ∧
-      ids.length ≤ l.length + (5*d*Δ + 4*rate*e) ∧
+      ids.length ≤ l.length + (5*d*maxDegree + 4*rate*e) ∧
       Probes X (fun w (i : {i // i ∈ l}) => report w i.val) F := by
   obtain ⟨s,l,F,uniq,count,good,raw,rich⟩ := local_tests (d := d) (e := e)
     (k := 5) (m := 4) (rate := rate) port left right incident degree covers ids nd coins
@@ -135,7 +139,7 @@ theorem approximate_transfer {C : CircuitDescription BitOp} {feed : C.Gate → P
     (apart : ∀ i, left i ≠ right i)
     (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (ids : List J) (nd : ids.Nodup) (coins : PatternBound rs id (5*(d+1)) factor) (rpos : 1 < rate)
     (tail : den * ((31*rate)^(d+1)*factor) ≤ num * (32*(rate-1))^(d+1))
@@ -143,10 +147,10 @@ theorem approximate_transfer {C : CircuitDescription BitOp} {feed : C.Gate → P
     (wired : ∀ w, trace C feed X w ∘ pin = report w)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => ids.countP (mismatch (T port left right) report w) ≤ e))
-    (room : C.computedGates.length ≤ 2*(ids.length-(5*d*Δ+4*rate*e))+s)
+    (room : C.computedGates.length ≤ 2*(ids.length-(5*d*maxDegree+4*rate*e))+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 6*s+2*q ≤ b.cTot) (bits : 2*(6*s+2*q) ≤ b.kTot) (read : Fin q → C.Gate) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw b (fun _ => True)
+    DistributionalComm (pairs xs rs) Prod.fst xs raw b (fun _ => True)
       (fun w => trace C feed X w ∘ read) := by
   obtain ⟨l,F,uniq,count,tests⟩ := report_probes port left right apart distinct incident degree
     covers ids nd coins rpos tail report large

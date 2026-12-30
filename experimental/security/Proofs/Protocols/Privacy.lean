@@ -1,5 +1,9 @@
-import security.Proofs.Dataflow
-import security.Properties.Recursion
+module
+
+public import security.Proofs.Dataflow
+public import security.Properties.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -64,16 +68,16 @@ namespace Rounds.Recursion
 open Verity.Security
 variable {I : Inputs} {p v : Party} {n : Nat}
 
-theorem run_comp {X Y Z : Type} (a : Verity.Dataflow (Verity.Instruction (Action I) WireFn) X Y)
-    (b : Verity.Dataflow (Verity.Instruction (Action I) WireFn) Y Z) (audit : Auditor) (f : Supply I) (s : State X) :
+theorem run_comp {X Y Z : Type} (a : Protocol (Local I) X Y)
+    (b : Protocol (Local I) Y Z) (audit : Auditor) (f : Supply I) (s : State X) :
     run v (b.comp a) audit f s = run v b audit f (run v a audit f s) := by
-  simp only [run,interactFlow,Verity.Dataflow.foldActions_comp]
+  simp only [run,interactFlow,Verity.Dataflow.Program.foldActions_comp]
   rfl
 
 /-- The simulator must handle incomplete statements too. In particular
     a skipped outer action is observable on the verifier's channel. -/
-theorem private_recurse {A X R T : Type} {a : Graph.Concealed I p v n}
-    {outer : Graph.Outer I} {g : Graph I n}
+theorem private_recurse {A X R T : Type} {a : Protocol.Concealed I p v n}
+    {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
     (built : a.recurse outer = .ok g) (auditor : A → Auditor) (supported : X → Prop)
     (inputs : Fin n → Message) (rs : List R) (ts : List T)
     (first : X → R → Supply I) (supply : X → R → T → Supply I)
@@ -108,7 +112,7 @@ theorem private_recurse {A X R T : Type} {a : Graph.Concealed I p v n}
   have right := Close.continueWith ts (simulate audit) (hidden audit x ok) (closed audit)
   rw [List.flatMap_map] at right
   have eq : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
-    unfold Graph.Concealed.recurse at built
+    unfold Protocol.Concealed.recurse at built
     simp only [Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl

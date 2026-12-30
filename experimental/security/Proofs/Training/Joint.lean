@@ -1,5 +1,9 @@
-import security.Proofs.Training.Task
-import security.Definitions.Task
+module
+
+public import security.Proofs.Training.Task
+public import security.Definitions.Task
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Learning

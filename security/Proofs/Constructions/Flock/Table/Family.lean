@@ -1,4 +1,6 @@
-import Proofs.Core.Game.Rerun
+module
+
+public import Proofs.Core.Game.Rerun
 
 /-!
 # One extractor for every statement
@@ -6,6 +8,8 @@ import Proofs.Core.Game.Rerun
 A table game's strategies and coins depend on its statement. `KnowledgeSound.family` turns an extractor at each
 statement into one extractor for a prover that has a strategy, and coins, at every statement.
 -/
+
+@[expose] public section
 
 namespace Verity.Security
 

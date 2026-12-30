@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.Bound
+module
+
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.Bound
 
 /-! One gate lower bound restricts the conditional complexity of
     every selection of actual wires on the same successful draws. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

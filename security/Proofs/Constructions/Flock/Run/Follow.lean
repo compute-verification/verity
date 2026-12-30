@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Run.GameCoins
-import Proofs.Flock.Soundness.Refine.LiveSim
+module
+
+public import Proofs.Constructions.Flock.Run.GameCoins
+public import Proofs.Flock.Soundness.Refine.LiveSim
 
 /-!
 # A strategy that follows a script
@@ -8,6 +10,8 @@ The code's prover answers round by round. `follow` is the game strategy that sen
 while they fit the game, and `walk` says where its play ends. `walk_playsT` and `playsT_walk`: the play fits throughout
 exactly when the game runs on the script's tape.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

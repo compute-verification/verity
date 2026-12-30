@@ -1,11 +1,15 @@
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Coverage
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Coverage
 
 /-! Cost of answering different continuations of a common past.
     A legal schedule for a fixed placed circuit tells us *which sources*
     suffice. For a counting proof we can read those same gate addresses
     on every trace. These need not be the physical deliveries of other
     runs. Inferring values from one observed port still needs a layout. -/
+
+@[expose] public section
 namespace Verity.Pebbling
 open Accounting
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L W : Type}

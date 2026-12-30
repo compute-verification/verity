@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 namespace Verity
 
 abbrev Bits (n : Nat) := Fin n → Bool

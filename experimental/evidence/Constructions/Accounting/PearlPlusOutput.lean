@@ -1,7 +1,11 @@
-import Proofs.Properties.Pouw.PearlPlus.Verdict
+module
+
+public import Proofs.Properties.Pouw.PearlPlus.Verdict
 
 /-! The pass loader checks a condition that the standalone tile checker
 does not. Follow the same record index through the check and the decode. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.PearlPlus
 open Lean PouwCommit PouwVerifier.PearlPlus Properties.Pouw.PearlPlus

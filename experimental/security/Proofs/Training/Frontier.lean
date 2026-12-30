@@ -1,10 +1,14 @@
-import security.Definitions.Models.Enwik8
-import security.Proofs.Composition
-import security.Proofs.Training.Task
-import security.Proofs.Training.Reconstruction
+module
+
+public import security.Definitions.Models.Enwik8
+public import security.Proofs.Composition
+public import security.Proofs.Training.Task
+public import security.Proofs.Training.Reconstruction
 
 /-! The empirical claim concerns all candidate learners in a fixed
     experiment. It carries no verifier, salts or declared circuit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning
 variable {U W : Type} {task shape : U → Prop} {size : U → Nat} {G : Nat}

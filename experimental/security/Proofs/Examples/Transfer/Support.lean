@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.External
-import security.Definitions.Transfer
-import security.Proofs.Examples.Transfer.Parity
+module
+
+public import security.Proofs.Transfer.External
+public import security.Definitions.Transfer
+public import security.Proofs.Examples.Transfer.Parity
 
 /-! Low communication restricts how many external bits can influence the
 outputs even with unlimited total computation. Count free direct outputs too. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical FullHash
@@ -20,7 +24,7 @@ theorem parity_groups {h : Nat} (base : W → Bits (w*r))
     (change : ∀ i x, base (toggle i x) = flip i (base x))
     (stable : ∀ i x j, ix j ≠ some i → X (toggle i x) j = X x j)
     (u : Uniform xs) (many : h ≤ r) (wide : b.kTot + r < (r-h+1)*w) :
-    Task.Hard xs (Within X · b) (fun x y => y = parity w r (base x)) 1 (2^h) := by
+    Task.Hard xs (Comm X · b) (fun x y => y = parity w r (base x)) 1 (2^h) := by
   rintro A ⟨_,_,_,cost,cheap⟩
   obtain ⟨l,len,agree⟩ := cheap.support (List.finRange r)
   let known (i : Fin r) := ∀ j : Fin w, some (addr i j) ∈ l.map ix
@@ -80,12 +84,12 @@ theorem parity_prohibited (base : W → Bits (w*r))
     (change : ∀ i x, base (toggle i x) = flip i (base x))
     (stable : ∀ i x j, ix j ≠ some i → X (toggle i x) j = X x j)
     (u : Uniform xs) (wide : b.kTot + r < w) :
-    Task.Hard xs (Within X · b) (fun x y => y = parity w r (base x)) 1 (2^r) := by
+    Task.Hard xs (Comm X · b) (fun x y => y = parity w r (base x)) 1 (2^r) := by
   exact parity_groups base toggle ix inv change stable u (Nat.le_refl _) (by simpa using wide)
 
 theorem parity_partial {h : Nat} {ys : List (Bits (w*r))} (data : Uniform ys) (many : h ≤ r)
     (wide : b.kTot + r < (r-h+1)*w) :
-    Task.Hard ys (Within raw · b) (fun x y => y = parity w r x) 1 (2^h) := by
+    Task.Hard ys (Comm raw · b) (fun x y => y = parity w r x) 1 (2^h) := by
   refine parity_groups (w := w) (r := r) id FullHash.flip
     (Sum.elim some (fun _ => none)) (fun i => FullHash.twice i)
     (fun _ _ => rfl) ?_ data many wide
@@ -95,7 +99,7 @@ theorem parity_partial {h : Nat} {ys : List (Bits (w*r))} (data : Uniform ys) (m
   · rfl
 
 theorem parity_raw {ys : List (Bits (w*r))} (data : Uniform ys) (wide : b.kTot + r < w) :
-    Task.Hard ys (Within raw · b) (fun x y => y = parity w r x) 1 (2^r) := by
+    Task.Hard ys (Comm raw · b) (fun x y => y = parity w r x) 1 (2^r) := by
   exact parity_partial data (Nat.le_refl _) (by simpa using wide)
 
 set_option exponentiation.threshold 750 in

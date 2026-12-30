@@ -1,12 +1,18 @@
-import security.Proofs.Transfer.FixedGates
-import security.Proofs.Transfer.External
-import security.Proofs.Transfer.Bound
-import security.Proofs.Examples.Transfer.Honest
-import security.Proofs.Transfer.DenseProducts
+module
+
+public import security.Proofs.Transfer.FixedGates
+public import security.Proofs.Transfer.External
+public import security.Proofs.Transfer.Bound
+public import security.Proofs.Examples.Transfer.Honest
+public import security.Proofs.Transfer.DenseProducts
 
 /-! A test of the distribution assumption in FixedGates. The private
     input has exactly one zero. Locate it by returning a matrix with
     exactly one all-ones row. Direct outputs may expose raw input bits. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash
@@ -35,7 +41,7 @@ private theorem outside {x y : Fin m} {l : List (Fin m ⊕ Bool)}
 /-- K inputs used by gates can distinguish at most K positions.
     At most k further positions can be distinguished by raw outputs
     in the first successful row outside those K. -/
-theorem low : Task.Hard (List.finRange m) (Within (FixedGates.data u) · cost)
+theorem low : Task.Hard (List.finRange m) (Comm (FixedGates.data u) · cost)
     (@Q m k) (cost.kTot + k + 1) m := by
   rintro Y ⟨_,_,_,le,h⟩
   obtain ⟨base,length,direct⟩ := h.external
@@ -92,14 +98,14 @@ def X := FixedGates.inputs (@u m) (id : R m → _)
     on two independent challenge bits. Its result does not depend on x. -/
 theorem hard {d num den : Nat} {rs : List (R m)} (coins : Uniform rs)
     (tail : den * 63^(d+1) ≤ num * 64^(d+1)) (x : Fin m) :
-    ComputationalHardness rs (fun r => X (x,r)) T (2*(m-6*d)) num den := by
+    SizeLowerBound rs (fun r => X (x,r)) T (2*(m-6*d)) num den := by
   rintro E g ⟨C,size,feed,pin,correct⟩ small
   apply Nat.le_of_not_lt
   intro large
   obtain ⟨s,F,len,sub,fixed,rich⟩ :=
     rich_at (k := 6) (d := d) coins.patterns tail large
   obtain ⟨l,nd,_,count,free⟩ := Parents.remove_incident _ (List.nodup_finRange m)
-    s (fun v => [v.1]) (Δ := 1) (by simp)
+    s (fun v => [v.1]) (maxDegree := 1) (by simp)
   let J := {i // i ∈ l}
   have live (i : J) (b : Bool) : (i.val,b) ∉ s :=
     fun h => free i.val i.property _ h (by simp)

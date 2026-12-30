@@ -1,10 +1,14 @@
-import Proofs.Constructions.Flock.Run.Follow
-import Proofs.Constructions.Flock.Run.TableCoins
-import Proofs.Constructions.Flock.Run.Ops
-import Proofs.Constructions.Flock.Masked.Setup
-import Proofs.Constructions.Flock.Masked.Complete
-import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
-import Proofs.Flock.Soundness.Discharge.ZkLink.Sched
+module
+
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+public import Proofs.Constructions.Flock.Run.Follow
+public import Proofs.Constructions.Flock.Run.TableCoins
+public import Proofs.Constructions.Flock.Run.Ops
+public import Proofs.Constructions.Flock.Masked.Setup
+public import Proofs.Constructions.Flock.Masked.Complete
+public import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
+public import Proofs.Flock.Soundness.Discharge.ZkLink.Sched
 
 /-!
 # The coins the masked table game draws
@@ -13,6 +17,8 @@ import Proofs.Flock.Soundness.Discharge.ZkLink.Sched
 sent. `planAgreesZ`: at every setting `Masked.setting` builds these are the plan's coins, so masked Flock's headlines
 take no hypothesis on the plan.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

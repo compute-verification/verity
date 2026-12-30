@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Run.GameCoins
-import Proofs.Constructions.Flock.Table.Knowledge
+module
+
+public import Proofs.Constructions.Flock.Run.GameCoins
+public import Proofs.Constructions.Flock.Table.Knowledge
 
 /-!
 # Knowledge soundness of a code from its simulation as a game
@@ -8,6 +10,8 @@ import Proofs.Constructions.Flock.Table.Knowledge
 the code's transcript shows, on every run, accepted or not. `knowledge_sound_code` then carries the table's knowledge
 error to the code.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

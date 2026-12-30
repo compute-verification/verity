@@ -1,10 +1,14 @@
-import constructions.ForcedReads.Pass
+module
+
+public import constructions.ForcedReads.Pass
 
 /-! The headline: an accepted run of the passes forces every pass's memory traffic, off a stated share
     of executions. The headline is ONE run of Core's graph over the declared passes against the
     prover the devices induce (`Join`): a short run has a short pass (`run_short`), and the passes
     are counted one at a time (`Passes`), each by `pass` (`headline_unbroken`) or, under the resealing
     rules, by `pass` on each class of memories `under_rules` gives (`Resealed`). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

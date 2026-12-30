@@ -1,4 +1,6 @@
-import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
+module
+
+public import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 
 /-!
 # One compiled Flock table
@@ -7,6 +9,8 @@ import Proofs.Flock.Soundness.Discharge.Exec.CompiledTableL
 and `soundError` and `knowledgeError` are its two errors at a prover. `Lf` binds a row under any salts, and nothing here
 assumes that the salts hide.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

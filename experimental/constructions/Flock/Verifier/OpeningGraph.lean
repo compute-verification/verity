@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.LevelEnds
-import constructions.Flock.Verifier.SettleGraph
+module
+
+public import constructions.Flock.Verifier.LevelEnds
+public import constructions.Flock.Verifier.SettleGraph
 
 /-! The opening as a Core dataflow: level 0's lane rounds and queries, a loop
     over the levels above, then the final check. Plain and masked Flock run
     this graph; a hidden level 0 is `v.blinding`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

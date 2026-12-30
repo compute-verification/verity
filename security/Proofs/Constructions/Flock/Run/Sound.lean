@@ -1,12 +1,14 @@
-import Proofs.Constructions.Flock.Run.Session
-import Proofs.Constructions.Flock.Run.Ops
-import Proofs.Constructions.Flock.Run.Knowledge
-import Proofs.Constructions.Flock.Run.Live
-import Proofs.Constructions.Flock.Table.Family
-import Proofs.Flock.Soundness.Refine.Table
-import Proofs.Flock.Soundness.Refine.Salted
-import Proofs.Flock.Soundness.Discharge.Exec.Decode
-import Proofs.Flock.Soundness.Instance
+module
+
+public import Proofs.Constructions.Flock.Run.Session
+public import Proofs.Constructions.Flock.Run.Ops
+public import Proofs.Constructions.Flock.Run.Knowledge
+public import Proofs.Constructions.Flock.Run.Live
+public import Proofs.Constructions.Flock.Table.Family
+public import Proofs.Flock.Soundness.Refine.Table
+public import Proofs.Flock.Soundness.Refine.Salted
+public import Proofs.Flock.Soundness.Discharge.Exec.Decode
+public import Proofs.Flock.Soundness.Instance
 
 /-!
 # Soundness of the code at Core's run
@@ -16,11 +18,13 @@ message, which binds nothing because no check opens a coin against it. Both rest
 about codecs, `RecordReads` and `TapesDecode`, with no assumption on the hash.
 -/
 
+@[expose] public section
+
 namespace FlockArgument
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
 open _root_.Flock (SessionSpec Setup RunRecord StreamRec Proof MerkleScheme decodeProof PT_LOCAL)
-open Rounds (Message History Protocol mapM_get)
+open Rounds (Message History mapM_get)
 open FlockSoundness.Discharge.Exec (capOfRoot verify_cap_hm96)
 
 local notation "𝔽" => FlockLevel3.GF128

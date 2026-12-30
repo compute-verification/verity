@@ -1,5 +1,9 @@
-import security.Definitions.Correspondence
-import verity.circuits.Query
+module
+
+public import security.Definitions.Correspondence
+public import verity.circuits.Query
+
+@[expose] public section
 namespace Verity
 variable {W G I : Type}
 

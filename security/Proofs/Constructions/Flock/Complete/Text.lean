@@ -1,7 +1,13 @@
-import Proofs.Constructions.Flock.Complete.Built
-import Proofs.Flock.Claims.CanonRead
-import Proofs.Flock.Claims.Complete.Json.Text
-import Batteries.Tactic.OpenPrivate
+module
+
+import all Lean.Data.Json.Basic
+import all Init.Data.String.Defs
+import all Init.Data.Repr
+import all Init.Data.Int.Repr
+public import Proofs.Constructions.Flock.Complete.Built
+public import Proofs.Flock.Claims.CanonRead
+public import Proofs.Flock.Claims.Complete.Json.Text
+public import Batteries.Tactic.OpenPrivate
 
 /-!
 # The honest record is in its canonical text
@@ -9,6 +15,8 @@ import Batteries.Tactic.OpenPrivate
 `record_check`: every record Core's verifier writes passes the canonical-text check. `canon` and that check's printer
 differ on every character from `0x7f` on, so this rests on the setting's names and sample being printable ASCII.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

@@ -1,4 +1,6 @@
-import security.Definitions.Argument
+module
+
+public import security.Definitions.Argument
 
 /-! SPOT as a transformation of an argument. The prover sends stage-one
     commitments, receives the first sample, sends stage-two commitments
@@ -8,6 +10,8 @@ import security.Definitions.Argument
     base argument only through its `run` and `accepts`, and the base
     argument reads nothing of SPOT. What the selected statements say, and
     what surviving them is worth, belong to the callers. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Sampled
 universe u

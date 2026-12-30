@@ -1,17 +1,17 @@
-import constructions.FlockTyped.Loop
+import constructions.FlockTyped.Zerocheck
 
-/-! The loop behind pads. The verifier holds each number it received as an expression affine in the k pads; the prover
-sends each number of its honest reply with its pad added. -/
+/-! Numbers behind pads. The verifier holds each number it received as an expression affine in the k pads, and every check
+of the library runs on such forms as on numbers. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity Rounds Rounds.Execution
+open Verity
 
 /-- c + Σ_j a_j·h_j in the pads h. -/
 structure Affine (E : Type) (k : Nat) where
   const : E
   coeff : Fin k → E
 
-variable {E : Type} {k n : Nat}
+variable {E : Type} {k : Nat}
 
 instance instAddAffine [Add E] : Add (Affine E k) := ⟨fun a b => ⟨a.const + b.const, fun j => a.coeff j + b.coeff j⟩⟩
 instance instHMulAffineOfMul [Mul E] : HMul (Affine E k) E (Affine E k) := ⟨fun a e => ⟨a.const * e, fun j => a.coeff j * e⟩⟩
@@ -28,41 +28,6 @@ def Affine.eval [Add E] [Mul E] [Zero E] (a : Affine E k) (h : Fin k → E) : E 
 
 /-- A number y received at pad j, held as y + h_j: in characteristic 2, y less its pad. -/
 def Affine.received [Zero E] [OfNat E 1] (y : E) (j : Fin k) : Affine E k := ⟨y, fun i => if i = j then 1 else 0⟩
-
-/-- k + 1 numbers: the constant, then the coefficients. -/
-def Codec.affine (c : Codec E) (width : Nat) : Codec (Affine E k) where
-  encode a := (a.const :: List.ofFn a.coeff).flatMap c.encode
-  decode m := (decodeAll c.decode width (k + 1) m).bind fun
-    | x :: xs => if h : xs.length = k then some ⟨x, fun j => xs[j.val]'(by omega)⟩ else none
-    | [] => none
-
-theorem Codec.affine_back (c : Codec E) (width : Nat) (long : ∀ x, (c.encode x).length = width)
-    (back : ∀ x, c.decode (c.encode x) = some x) (a : Affine E k) :
-    (Codec.affine c width).decode ((Codec.affine c width).encode a) = some a := by
-  have all := decodeAll_flatMap c width long back (a.const :: List.ofFn a.coeff)
-  simp only [List.length_cons, List.length_ofFn] at all
-  simp only [Codec.affine, all, Option.bind_some, List.length_ofFn, ↓reduceDIte, List.getElem_ofFn]
-
-section masked
-variable {I : Inputs} {p v : Party} [Add E] [Mul E] [Zero E] [OfNat E 1]
-
-/-- The two numbers of round i's reply with their pads added. -/
-def padded (slot : Fin n → Fin 2 → Fin k) (h : Fin k → E) (i : Fin n) (m : E × E) : E × E :=
-  (m.1 + h (slot i 0), m.2 + h (slot i 1))
-
-/-- Round i's two numbers as the verifier holds them. -/
-def held (slot : Fin n → Fin 2 → Fin k) (i : Fin n) (m : E × E) : Affine E k × Affine E k :=
-  (.received m.1 (slot i 0), .received m.2 (slot i 1))
-
-/-- The lincheck's loop behind the pads: the prover's private input is its tables and its pads. -/
-def maskedLincheckLoop (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (claim : Codec (Affine E k))
-    (request : Fin n → I p (((Nat → E) × (Nat → E)) × (Fin k → E))) (coins : Fin n → I v Message)
-    (slot : Fin n → Fin 2 → Fin k) :=
-  loop coin width pair claim request coins
-    (fun i t rs => (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i))
-    fun i c m r => update c (held slot i m) r
-
-end masked
 
 /-! ## Forms the masked checks add -/
 section forms

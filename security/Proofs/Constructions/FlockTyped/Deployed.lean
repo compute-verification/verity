@@ -3,7 +3,7 @@ import Proofs.Flock.Soundness.OpeningPhase
 import Proofs.Constructions.FlockTyped.ZerocheckEvents
 
 /-! **The typed zerocheck and lincheck accept the deployed prover's bytes.** Both phases accept exactly what the
-deployed verifier accepts, with no relabelling (`zerocheck_accepts_iff`, `lincheck_accepts_iff`), and hand the opening
+deployed verifier accepts, with no relabelling (`zerocheck_run`, `zerocheck_accept`, `lincheck_run`, `lincheck_accept`), and hand the opening
 the deployed claims (`phases_run`), which denote the same evaluation of the table the deployed commitment packs
 (`claim_holds_iff`, `claim_packed`). The deployed fixed coordinates have independent weights (`pinned_independent`), so
 the outer coins' count holds there with no hypothesis (`outer_deployed_apart`). The lincheck's half takes one hypothesis, `FoldRealizes c S.model`: the deployed
@@ -35,7 +35,7 @@ theorem phases_run (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) (realiz
 
 /-! ## The fixed coordinates -/
 
-/-- The deployed fixed coordinates' equality weights, read as field elements, are the old model's. -/
+/-- The deployed fixed coordinates' equality weights, read as field elements, are `FlockLevel3`'s. -/
 theorem read_eqAt_pinned (b : ℕ) : read (eqAt pinned b) = FlockLevel3.eqAtPinned b := by
   rw [read_eqAt, Model.eqAt, FlockLevel3.eqAtPinned]
   rfl
@@ -75,15 +75,6 @@ def witness {S : Constraints} (z : Table S) : Model.Witness S.m := fun a => if b
 /-- A typed claim as the model's. -/
 noncomputable def modelClaim {S : Constraints} (c : Claim F128 F128 S) : Model.Claim FlockLevel3.GF128 S.m :=
   ⟨read c.value, fun s => read (c.skip s), fun i => read (c.point i)⟩
-
-/-- The deployed claim is the model's, in the form `opening_refines` takes of the deployed ring switch's claims. -/
-theorem claim_rel {S : Constraints} {out : _root_.Flock.Claim} {c : Claim F128 F128 S} (h : IsClaim S out c) :
-    ClaimRel S.m out (modelClaim c) where
-  value := congrArg read h.value.symm
-  skip_size := h.skip_size
-  skip s := congrArg read (h.skip s).symm
-  x_size := h.size
-  x i := congrArg read (h.point i).symm
 
 theorem read_extension {S : Constraints} (c : Claim F128 F128 S) (z : Table S) :
     read (extension (m := S.m) c.skip c.point (bit z)) = (modelClaim c).eval (witness z) := by

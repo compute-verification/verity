@@ -1,12 +1,17 @@
-import Proofs.Constructions.Flock.Masked.LiveCoins
-import Proofs.Constructions.Flock.Masked.Counts
-import Proofs.Constructions.Flock.Masked.Rep
+module
+
+import all Init.Data.Array.Basic
+public import Proofs.Constructions.Flock.Masked.LiveCoins
+public import Proofs.Constructions.Flock.Masked.Counts
+public import Proofs.Constructions.Flock.Masked.Rep
 
 /-!
 # The honest masked session is its two repetitions
 
 `session_run`: the pure masked session returns wherever each of its repetitions does.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 
@@ -89,7 +94,7 @@ theorem session_run (H : Hash.Msg → Hash.Msg) {spec : SessionSpec} {tb : Strin
         if a₂ = 1 then MaskRank.roundPoints st.m st.c.kLog (P 0).2.rounds else #[] := by
       interval_cases a₂
       · rfl
-      · simp [show Array.range 1 = #[0] from rfl, priorOf, Setup.ofCircuit]
+      · simp [Array.range_succ (n := 0), show Array.range 0 = #[] by simp, priorOf, Setup.ofCircuit]
     refine Runs.bind (Q := fun pt l => pt = P a₂ ∧ l = L (a₂ + 1)) ⟨_, _, ?_, rfl, rfl⟩ fun pt l hq => ?_
     · rw [h4, hwd, htr, hpr]
       exact hrep

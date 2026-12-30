@@ -1,5 +1,7 @@
-import security.Definitions.Protocols.Layout
-import security.Proofs.Protocols.SPOT.Extracted
+module
+
+public import security.Definitions.Protocols.Layout
+public import security.Proofs.Protocols.SPOT.Extracted
 
 /-! A checked two-stage layout meets the structural hypotheses of
     two-stage SPOT under the uniform design: its executable checks give
@@ -8,6 +10,8 @@ import security.Proofs.Protocols.SPOT.Extracted
     second one child of it. The
     prover's strategy fixes the stage-one commitments, and the stage-two
     commitments given the first sample. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Sampled
 variable {Op : Nat → Type} {D : CircuitDescription Op} (L : PortLayout D) {width : Nat}

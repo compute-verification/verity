@@ -1,9 +1,11 @@
-import Proofs.Constructions.ByteEq
-import Proofs.Constructions.Flock.Complete.Checks
-import Proofs.Constructions.Flock.Complete.Rounds
-import Proofs.Constructions.Flock.Statement.Flock
-import Proofs.Flock.Soundness.Discharge.HiddenExec.Accepts
-import Proofs.Flock.Claims.Complete.ZkTables.RunsGo
+module
+
+public import Proofs.Constructions.ByteEq
+public import Proofs.Constructions.Flock.Complete.Checks
+public import Proofs.Constructions.Flock.Complete.Rounds
+public import Proofs.Constructions.Flock.Statement.Flock
+public import Proofs.Flock.Soundness.Discharge.HiddenExec.Accepts
+public import Proofs.Flock.Claims.Complete.ZkTables.RunsGo
 
 /-!
 # Each repetition's check replays on the prover's rounds
@@ -12,6 +14,8 @@ On a witness that satisfies the statement, where no zerocheck outer coin is one,
 check of a repetition returns on any rounds that carry the prover's (`zc_run`, `lc_run`, `sw_run`, `lg_run`), from the
 transcript the phase before it left. `Direct.plain_settles` reads them for the final check.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

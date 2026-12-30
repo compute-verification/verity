@@ -1,14 +1,50 @@
-import security.Properties.Execution
-import security.Definitions.Goals
-import security.Definitions.Protocols.Recursion
-import verity.protocols.proof.Recursion
-import verity.runtime.Runtime
+module
+
+public import security.Properties.Execution
+public import security.Definitions.Goals
+public import security.Definitions.Protocols.Recursion
+public import verity.protocols.proof.Recursion
+public import verity.runtime.Runtime
 
 /-! Fix the auditor's auxiliary input and randomness in its algorithm. It sees
     the local channel, including skips and choices, with the newest event
     first. In this two-party experiment only reached prover actions
     advance the prover tape. -/
+
+@[expose] public section
 set_option autoImplicit false
+namespace Rounds
+variable {I : Inputs} {n : Nat}
+
+/-- Each send after the first depends on its predecessor. Transitivity
+    orders all sends without requiring each one to read the entire prefix.
+    The final index records whether the program includes the verdict. -/
+inductive NormalFrom (p v : Party) : {X Y : Type} → Option X →
+    Protocol (Local I) X Y → Bool → Prop where
+  | ret {X Y : Type} {prev : Option X} (out : Y → X) :
+      NormalFrom p v prev (.ret out) false
+  | verdict {X : Type} {prev : Option X} {k : Nat} (args : Fin k → X)
+      (check : List Message → Bool) :
+      NormalFrom p v prev (.letOp (.action (.test v check)) args (.ret Sum.inr)) true
+  | send {X Y : Type} {prev : Option X} {k : Nat} {op : Local I k}
+      {args : Fin k → X} {rest : Protocol (Local I) (X ⊕ Unit) Y} {decided : Bool}
+      (waits : ∀ x, prev = some x → ∃ i, args i = x)
+      (sender : op.party = p ∨ ∃ key width, op = .issue v (key,width))
+      (next : NormalFrom p v (some (.inr ())) rest decided) :
+      NormalFrom p v prev (.letOp (.action op) args rest) decided
+  | finish {X Y : Type} {prev : Option X} {k : Nat} {body : Protocol (Local I) X Y}
+      (args : Fin k → X ⊕ Y) (check : List Message → Bool)
+      (chain : NormalFrom p v prev body false) :
+      NormalFrom p v prev (Verity.Dataflow.Program.comp
+        (.letOp (.action (.test v check)) args (.ret Sum.inr)) body.withInput) true
+
+/-- A chain of prover messages and verifier challenges followed by a
+    verifier decision. Uniformity and cost are separate claims about runs. -/
+def Normal (p v : Party) (g : Protocol (Local I) (Fin n) Unit) : Prop :=
+  p ≠ v ∧ NormalFrom p v none g true
+
+end Rounds
+
 namespace Rounds.Recursion
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat} {X Y : Type}
@@ -35,7 +71,7 @@ abbrev Supply (I : Inputs) := Nat → Provider I Id
 abbrev State (X : Type) := (X → Option Message) × Nat × View
 
 def observe (v : Party) (audit : Auditor) (supply : Supply I)
-    (op : Action I n) (args : Option (List Message)) : StateM (Nat × View) (Option Message) :=
+    (op : Local I n) (args : Option (List Message)) : StateM (Nat × View) (Option Message) :=
   fun (i,log) =>
     if op.party == v then
       match args with
@@ -45,18 +81,18 @@ def observe (v : Party) (audit : Auditor) (supply : Supply I)
         (m,i,.action xs m :: log)
     else (args.bind fun xs => op.respond (supply i) xs, i + args.isSome.toNat, log)
 
-def run (v : Party) (g : Dataflow (Instruction (Action I) WireFn) X Y) (audit : Auditor) (supply : Supply I)
+def run (v : Party) (g : Protocol (Local I) X Y) (audit : Auditor) (supply : Supply I)
     (start : State X) : State Y :=
   (interactFlow g (fun op => op) (observe v audit supply)
     (fun ps b (i,log) => ((),i,if ps.contains v then .choice b :: log else log)) start.1).run start.2
 
 abbrev PrefixView := View × Option (List Message)
-abbrev Prefix (a : Graph.Concealed I p v n) := State (Fin a.publicSize ⊕ Fin a.privateSize)
+abbrev Prefix (a : Protocol.Concealed I p v n) := State (Fin a.publicSize ⊕ Fin a.privateSize)
 
-def prefixView (a : Graph.Concealed I p v n) (s : Prefix a) : PrefixView :=
+def prefixView (a : Protocol.Concealed I p v n) (s : Prefix a) : PrefixView :=
   (s.2.2,(List.ofFn (s.1 ∘ Sum.inl)).mapM id)
 
-def ready (a : Graph.Concealed I p v n) (state : Prefix a) : Prop :=
+def ready (a : Protocol.Concealed I p v n) (state : Prefix a) : Prop :=
   ∃ s w, (prefixView a state).2 = some s ∧
     (List.ofFn (state.1 ∘ Sum.inr)).mapM id = some w ∧ a.check s w = true
 
@@ -64,12 +100,12 @@ def start (inputs : Fin n → Message) : State (Fin n) := (some ∘ inputs,0,[])
 
 /-- One execution of the composed graph per sample. The caller supplies
     the joint distribution, including any correlation between phases. -/
-def views {R T : Type} (v : Party) (g : Graph I n) (audit : Auditor)
+def views {R T : Type} (v : Party) (g : Protocol (Local I) (Fin n) Unit) (audit : Auditor)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (supply : R → T → Supply I) : List View :=
   rs.flatMap fun r => ts.map fun t => (run v g audit (supply r t) (start inputs)).2.2
 
 /-- Count verifier actions in a fixed outer proof, including scan copies. -/
-def verifierTurns (v : Party) (ops : List (Σ n, Action I n)) :=
+def verifierTurns (v : Party) (ops : List (Σ n, Local I n)) :=
   ops.countP (fun op => op.2.party == v)
 
 
@@ -121,13 +157,13 @@ def Accepted (b : Normalized I p v n) (inputs : Fin n → Message) (log : Log) :
   ∃ ms, messages .raw b.slots log = some ms ∧ b.decide (List.ofFn inputs ++ ms) = true
 
 /-- The statement passed to the outer argument by Core. -/
-def statement (a : Graph.Concealed I p v n) (answers : Execution.Answers I)
+def statement (a : Protocol.Concealed I p v n) (answers : Execution.Answers I)
     (inputs : Fin n → Message) :=
   let boundary := ((Execution.play answers a.body (some ∘ inputs)).run []).1
   (List.ofFn (boundary ∘ Sum.inl)).mapM id
 
 /-- Outer soundness is needed on the statement produced in this run. -/
-def Opened (a : Graph.Concealed I p v n) (answers : Execution.Answers I)
+def Opened (a : Protocol.Concealed I p v n) (answers : Execution.Answers I)
     (inputs : Fin n → Message) :=
   ∃ s w, statement a answers inputs = some s ∧ a.check s w = true
 

@@ -91,11 +91,11 @@ omit [DecidableEq F] in
 theorem honestSalts0_length
     (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
     (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
-      SaltBits saltBits) (p : ℕ) (hp : p < 2 ^ (hiddenLevel S.m).d) :
+      SaltBits saltBits) (p : ℕ) (hp : p < 2 ^ (hiddenLevel0 S.m).d) :
     (honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys p).length =
       saltBits := by
   unfold honestSalts0
-  exact byPosition_prop (hiddenLevel S.m).d (c.opened0 low) _ _ rfl rfl (fun l : List Bool => l.length = saltBits)
+  exact byPosition_prop (hiddenLevel0 S.m).d (c.opened0 low) _ _ rfl rfl (fun l : List Bool => l.length = saltBits)
     (fun _ => List.length_ofFn) (fun _ => List.length_ofFn) p hp
 
 omit [DecidableEq F] in
@@ -103,18 +103,18 @@ omit [DecidableEq F] in
 theorem saltsAt_honest
     (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
     (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
-      SaltBits saltBits) (X : List Bool) (p : ℕ) (hp : p < 2 ^ (hiddenLevel S.m).d) :
-    (saltsAt saltBits (hiddenSchedule S.m) ((List.range (2 ^ (hiddenLevel S.m).d)).flatMap
+      SaltBits saltBits) (X : List Bool) (p : ℕ) (hp : p < 2 ^ (hiddenLevel0 S.m).d) :
+    (saltsAt saltBits (hiddenSchedule S.m) ((List.range (2 ^ (hiddenLevel0 S.m).d)).flatMap
         (honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys) ++ X)
         0).getD p [] =
       honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys p := by
   have hl := honestSalts0_length lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys
   have hA := length_flatMap_blocks _ saltBits _ hl
-  have le : (p + 1) * saltBits ≤ 2 ^ (hiddenLevel S.m).d * saltBits := Nat.mul_le_mul_right _ hp
+  have le : (p + 1) * saltBits ≤ 2 ^ (hiddenLevel0 S.m).d * saltBits := Nat.mul_le_mul_right _ hp
   have e : ∀ t : List Bool,
       (saltsAt saltBits (hiddenSchedule S.m) t 0).getD p [] = (t.drop (p * saltBits)).take saltBits :=
     fun t => by
-      unfold saltsAt
+      rw [saltsAt_eq]
       rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by exact hp)]
       simp
   rw [e, List.drop_append_of_le_length (by rw [hA, Nat.add_mul] at *; omega),
@@ -129,7 +129,7 @@ theorem honest_repetition (z : Table S)
       SaltBits saltBits) (r : Fin 2) :
     ((⟨z, (honestTape lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ
         ys).salts⟩ : Witness S).repetition saltBits r.val).tape =
-      (List.range (2 ^ (hiddenLevel S.m).d)).flatMap
+      (List.range (2 ^ (hiddenLevel0 S.m).d)).flatMap
           (honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys) ++
         (honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ r ++
           if r = 0 then
@@ -157,7 +157,7 @@ theorem layers0_honest (w : Table S)
     (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
       SaltBits saltBits) (X : List Bool) :
     (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S ⟨filledAt S sl w κ.1,
-        (List.range (2 ^ (hiddenLevel S.m).d)).flatMap
+        (List.range (2 ^ (hiddenLevel0 S.m).d)).flatMap
           (honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys) ++ X⟩
         (blindsAt S κ.2.1)).1.layers =
       assembleLayers0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
@@ -174,9 +174,10 @@ theorem layers0_honest (w : Table S)
       rfl)
     (fun k => by
       simp only [honestSalts0, MaskedSessionCoins.hidden0]
-      rw [byPosition_others (hiddenLevel S.m).d (c.opened0 low) (fun q => (κ.2.2.2.2.2.2.1 q).bits)
+      rw [byPosition_others (hiddenLevel0 S.m).d (c.opened0 low) (fun q => (κ.2.2.2.2.2.2.1 q).bits)
         (fun q => (ys (.inl q)).bits) rfl k, M.leaf_eq]
       rfl)
+  rw [hiddenCommit_eq]
   exact congrArg (layersUp node _) this
 
 /-! ### The openings -/
@@ -186,7 +187,7 @@ omit [CharP F 2] [DecidableEq F] in
 theorem hiddenOpening_head (W : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S) (k : MaskedCoins F S)
     (hfit : k.Fit) :
     (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b k.opening).1 =
-      (ask ω low (hiddenLevel S.m) (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S W bl).1
+      (ask ω low (hiddenLevel0 S.m) (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S W bl).1
         k.query0).2 ::
         (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b k.opening).1.tail := by
   obtain ⟨-, hlen, -⟩ := hfit.1
@@ -197,12 +198,13 @@ theorem hiddenOpening_head (W : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batc
     | cons f fs => exact ⟨_, _, rfl⟩
   have hn : (hiddenSchedule S.m).length - 1 = (levelsAt S.m - 2) + 1 := by
     rw [hl]; unfold levelsAt; split_ifs <;> omega
-  obtain ⟨f, hf⟩ : ∃ f, f = (hiddenRounds (hiddenLevel S.m) bl rep (firstFront S (packed packing.pack W) b
+  obtain ⟨f, hf⟩ : ∃ f, f = (hiddenRounds (hiddenLevel0 S.m) bl rep (firstFront S (packed packing.pack W) b
       k.plain.opening).1 k.plain.opening.lanes0 k.pair).1 := ⟨_, rfl⟩
   set cm := (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S W bl).1
   obtain ⟨o, ho⟩ : ∃ o, (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b
       k.opening).1 = (levelsFrom ω node leaf low saltBits packing.bit (hiddenSchedule S.m) W.tape f cm
-        (k.plain.opening.folds.modifyHead fun fc => { fc with rounds := [] })).2.2.2 ++ [o] := ⟨_, by rw [hf]; rfl⟩
+        (k.plain.opening.folds.modifyHead fun fc => { fc with rounds := [] })).2.2.2 ++ [o] :=
+    ⟨_, by rw [hiddenOpening_eq, hf]; rfl⟩
   rw [hfs, List.modifyHead_cons] at ho
   have e5 := (levelsFrom_cm ω node leaf low saltBits packing.bit (hiddenSchedule S.m) W.tape f cm cm
     { f0 with rounds := [] } fs _ hn).2.2.2.2
@@ -243,8 +245,8 @@ theorem query0_honest (w : Table S)
     (assembleRep lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
         ((hm96At lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).viewR w κ ys)
         r).1.table =
-      (ask ω low (hiddenLevel S.m) (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S
-        ⟨filledAt S sl w κ.1, (List.range (2 ^ (hiddenLevel S.m).d)).flatMap
+      (ask ω low (hiddenLevel0 S.m) (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S
+        ⟨filledAt S sl w κ.1, (List.range (2 ^ (hiddenLevel0 S.m).d)).flatMap
           (honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys) ++ X⟩
         (blindsAt S κ.2.1)).1 (c.rep r).query0).2 ::
         (((hm96At lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).viewR w κ
@@ -254,26 +256,27 @@ theorem query0_honest (w : Table S)
     fin_cases r
     · exact Or.inl hp
     · exact Or.inr hp
-  have lt : ∀ p ∈ (c.rep r).rows0 low, p < 2 ^ (hiddenLevel S.m).d := positions_lt low _ _
+  have lt : ∀ p ∈ (c.rep r).rows0 low, p < 2 ^ (hiddenLevel0 S.m).d := positions_lt low _ _
   have at0 : ∀ p ∈ (c.rep r).rows0 low, ∃ q : Fin
       (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).nS,
       (c.opened0 low).getD q.val 0 = p ∧
       (c.opened0 low).idxOf p = q.val := fun p hp =>
     ⟨⟨_, List.idxOf_lt_length_iff.mpr (mem p hp)⟩, getD_idxOf _ p (mem p hp), rfl⟩
+  rw [hiddenCommit_eq]
   show List.cons _ _ = List.cons _ _
   refine congrArg₂ List.cons ?_ rfl
   show Queried.mk _ _ _ = Queried.mk _ _ _
   refine congr (congr (congrArg Queried.mk ?_) ?_) ?_
   · refine List.map_congr_left fun p hp => ?_
     obtain ⟨q, hq, hi⟩ := at0 p hp
-    show _ = ((List.range (2 ^ (hiddenLevel S.m).d)).map (hiddenRow ω padding packing.bit (hiddenLevel S.m)
+    show _ = ((List.range (2 ^ (hiddenLevel0 S.m).d)).map (hiddenRow ω padding packing.bit (hiddenLevel0 S.m)
       (blindsAt S κ.2.1) (packed packing.pack (⟨filledAt S sl w κ.1, []⟩ : Witness S)))).getD p []
     beta_reduce
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (lt p hp), Option.map_some,
       Option.getD_some, hi, atD_val, atD_val]
     exact (congrArg (column0 packing) (row_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
       low S sl c M w κ ys q)).trans ((hiddenRow_core ω padding packing S _ κ.2.1 _).symm.trans
-        (congrArg (hiddenRow ω padding packing.bit (hiddenLevel S.m) (blindsAt S κ.2.1)
+        (congrArg (hiddenRow ω padding packing.bit (hiddenLevel0 S.m) (blindsAt S κ.2.1)
           (packed packing.pack (⟨filledAt S sl w κ.1, []⟩ : Witness S))) hq))
   · refine List.map_congr_left fun p hp => ?_
     obtain ⟨q, hq, hi⟩ := at0 p hp
@@ -283,7 +286,8 @@ theorem query0_honest (w : Table S)
       (lt p hp), hi, atD_val, ← hq]
     exact (byPosition_opened (c.opened0 low) (fun q => (κ.2.2.2.2.2.2.1 q).bits) (fun q => (ys (.inl q)).bits) rfl
       (List.nodup_dedup _) q _).symm
-  · rw [layers0_honest lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M w κ ys X]
+  · rw [← hiddenCommit_eq,
+      layers0_honest lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M w κ ys X]
     rfl
 
 /-! ### The pads -/
@@ -381,7 +385,7 @@ theorem messages_honest (r : Fin 2) (w : Table S)
     (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35)
     (hz : Satisfies S w) (hfit : (c.rep r).Fit) :
     let z := filledAt S sl w κ.1
-    let fr := frontRun lagrange skip pinned packing S c r z
+    let fr := frontPhases lagrange skip pinned packing S c r z
     let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
       fr.2.2.1 (c.rep r).opening).2
     let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
@@ -485,11 +489,27 @@ theorem honest_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unr
             q _)
       · exact congrArg (fun L => List.map (siblings L (innerDepth (padCount S)))
           (columnsAt (k := padCount S) low (c.rep r).inner.columns)) hP
-  · show MaskedResponse.mk _ _ _ = MaskedResponse.mk _ _ _
+  · have hI : (maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
+        ((⟨filledAt S sl w κ.1, tape.salts⟩ : Witness S).repetition saltBits r.val) tape.blinds r.val (link S c.points)
+        (tape.pads r) (c.rep r)).1.2 =
+        let W := (⟨filledAt S sl w κ.1, tape.salts⟩ : Witness S).repetition saltBits r.val
+        let fr := frontPhases lagrange skip pinned packing S c r (filledAt S sl w κ.1)
+        let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W tape.blinds r.val fr.2.2.1
+          (c.rep r).opening).2
+        let p : Pads F (padCount S) := { tape.pads r with h := closePads S (tape.pads r).h }
+        let m := cover p.h ⟨fr.1.2, fr.2.1.2, fr.2.2.2, o⟩
+        let mf := maskedFront lagrange skip pinned packing S (link S c.points) m (fr.1.1.c + p.h (Slot.c : Slot S).index)
+          (c.rep r).plain
+        let hand := handOver (laneClaim mf.1.total (read m).opening (c.rep r).plain.opening) (read m).opening.handOver
+          (c.rep r).pair
+        ⟨padsRoot node leaf packing.bit point p, m,
+          (innerResponse node leaf tauLeaf packing.bit point low p fr.1.1.c (mf.2.2 ++ hand) (c.rep r).inner).2⟩ := rfl
+    rw [hI]
+    show MaskedResponse.mk _ _ _ = MaskedResponse.mk _ _ _
     refine congr (congr (congrArg MaskedResponse.mk ?_) ?_) ?_
     · exact congrArg (fun L : List (List Digest) => (L.getLastD []).getD 0 default) hP
     · exact hm.symm
-    · show InnerResponse.mk _ _ _ _ _ = InnerResponse.mk _ _ _ _ _
+    · dsimp only [innerResponse, innerBatch, assembleRep]
       refine congr (congr (congr (congr (congrArg InnerResponse.mk ?_) ?_) ?_) ?_) ?_
       · exact hrep.symm
       · exact (congrArg Prod.fst hinn).symm
@@ -507,9 +527,9 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Fintype
   (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
   (low : F → ℕ)
   {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 omit [Fintype F] in
 /-- **Link 1a holds** (`HonestPointwise`). -/

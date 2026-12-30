@@ -1,5 +1,7 @@
 # Training calibration
 
+**Large models.** For the share of training gates spent on multiply-accumulates (MACs), start with the [full-sized FP32 circuits](learning/experiments/README.md#query-full-sized-training-algorithms). Report the model and routing choice. The CPU examples below measure different quantities.
+
 **How much information does a learner need to reach a fixed target, given a limit on local computation?** Start with a learner that fits one binary prediction to each group of three labels. The best prediction for each group is its majority. The two CPU experiments use the same learning rule and ask different questions.
 
 | Question | Command | What varies in the minimization? |

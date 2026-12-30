@@ -1,13 +1,17 @@
-import constructions.ForcedReads.Expiry
-import security.Proofs.Dataflow
-import security.Definitions.Causality
-import security.Proofs.Finite
+module
+
+public import constructions.ForcedReads.Expiry
+public import security.Proofs.Dataflow
+public import security.Definitions.Causality
+public import security.Proofs.Finite
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
     ONE execution: the run of the graph is its turns one after another, and an accepted run's messages
     pass the check. Over the executions of one prover as the coins vary: which messages are fixed
     before which coin. No assumption anywhere. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -17,15 +21,15 @@ open Rounds Rounds.Execution Verity.Security
 
 /-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
     n − 1 messages before it). -/
-def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Action Ask n :=
-  ⟨v,.ask (.coin v (wd.getD (n-1) 0)),fun bits _ => if bits.length = wd.getD (n-1) 0 then some bits else none⟩
+def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Local Ask n :=
+  (.atParty v (.ask (.coin v (wd.getD (n-1) 0))) (fun bits _ => if bits.length = wd.getD (n-1) 0 then some bits else none))
 
 /-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
     its message's width. -/
-def movesOf (wd : List Nat) (A : ∀ n, Action Ask n) (senders : List Bool) (v : Party := "verifier") : List (∀ n, Action Ask n) :=
+def movesOf (wd : List Nat) (A : ∀ n, Local Ask n) (senders : List Bool) (v : Party := "verifier") : List (∀ n, Local Ask n) :=
   senders.map fun prover => if prover then A else coinTurn wd v
 
-def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Action Ask n :=
+def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Local Ask n :=
   .ofFn p (.ask (.plan p)) (encodedReply S passes)
 
 theorem drop_cons {A : Type} {l : List A} {k : Nat} {a : A} {r : List A} (d : A) (h : l.drop k = a :: r) :
@@ -54,17 +58,14 @@ private theorem chain_pattern (S : Scheme) (passes : List (List Event)) (p v : P
       rfl
     · rfl
 
-theorem passGraph_eq (S : Scheme) (passes : List (List Event)) (p v : Party) :
-    passGraph S passes p v =
-    chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p)
-      (passTurns passes) v ++ [fun _ => .test v (test S passes)]) := by
-  have hs : (pattern passes).map (fun t => t.1.isSome) = passTurns passes := by
-    simp [pattern, passTurns, List.map_flatMap]
-    rfl
-  have hw : (passWidths S.widths passes).drop 0 = (pattern passes).map fun t => t.2 S.widths := by
-    simp [pattern, passWidths, List.map_flatMap]
-    rfl
-  rw [passGraph, messages, live_history, chain_pattern S passes p v 0 _ hw, hs]
+theorem passGraph_eq (S : Scheme) (passes : List (List Event)) (p v : Party)
+    (σ : Strategy) (q : Party) (input : Nat → Provider Ask Id) (d : Message) :
+    outcome σ q input d (passGraph S passes p v) =
+    outcome σ q input d (chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p)
+      (passTurns passes) v ++ [fun _ => .test v (test S passes)])) := by
+  rw [outcome, outcome, outcomeOf, outcomeOf, passGraph, messages, live_history,
+    chain_pattern S passes p v 0 _ (by simp [passWidths])]
+  rfl
 
 /-- Prefix of the same chain that passGraph executes, including prior passes' closes. -/
 def passLogAt (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=
@@ -139,7 +140,7 @@ theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 
 section
-variable (wd : List Nat) (A : ∀ n, Action Ask n) (party : ∀ n, (A n).party = "prover")
+variable (wd : List Nat) (A : ∀ n, Local Ask n) (party : ∀ n, (A n).party = "prover")
 include party
 
 /-- The verifier has at most one turn for each coin among the senders. -/
@@ -171,7 +172,7 @@ private theorem moves_fixed (σ : Strategy) (bs : List Bool) (N : Nat) (le : bs.
       omega
     have := congrFun same ⟨_,lt⟩
     simp only [movesOf] at this
-    simp [coinTurn,Action.respond,PrivateInput.respond,coins,this]
+    simp [coinTurn,Local.respond,PrivateInput.respond,coins,this]
 
 end
 
@@ -187,7 +188,7 @@ theorem pass_messages_fixed (S : Scheme) (passes : List (List Event)) (σ : Stra
 theorem messages_fixed (S : Scheme) (events : List Event) (σ : Strategy) (m N : Nat)
     (le : ((turns events).take m).count false ≤ N) :
     (fun (ω : Nat → Nat) (i : Fin N) => ω i) ⟶[∞,0] (fun ω => logAt S events σ ω m) :=
-  pass_messages_fixed S [events] σ m N (by simpa [passTurns] using le)
+  pass_messages_fixed S [events] σ m N (by simpa [passTurns, pattern, turns, List.map_flatMap] using! le)
 
 /-- The messages before event a. -/
 def before (events : List Event) (a : Nat) : List Bool := (events.take a).flatMap Event.turns
@@ -209,7 +210,7 @@ theorem commitment_before_later_coins (S : Scheme) (events : List Event) (σ : S
   have first : turns events = before events a ++ (true :: false ::
       ((events.drop (a+1)).flatMap Event.turns ++ [false,true])) := by
     conv => lhs; rw [turns,split]
-    simp [before,Event.turns,Event.pattern]
+    simp [before,Event.turns,Event.pattern,closing,Reply.withWidth]
   have later : before events b = before events a ++ ((events.take b).drop a).flatMap Event.turns := by
     rw [before,before,← List.flatMap_append]
     congr 1

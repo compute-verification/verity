@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Simplicity
-import security.Proofs.Transfer.Projection
+module
+
+public import security.Proofs.Transfer.DistributionalComm
+public import security.Proofs.Transfer.Projection
 
 /-! Two transfers for NAND circuits. The same tests that imply the gate
 lower bound also constrain how the prover could have used those gates.
 Neither proof requires a bound on LimitedReuse. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program InputComplexity
@@ -17,7 +21,7 @@ variable {W I J A D : Type} {C : CircuitDescription BitOp}
 distinct parent per coordinate, even if other gates can be shared. -/
 theorem hardness_of_tests (js : List J) (nd : js.Nodup)
     (tests : ∀ F, α * ws.length < den * hits ws F → Tests X T F) :
-    ComputationalHardness ws X T (2*js.length) α den := by
+    SizeLowerBound ws X T (2*js.length) α den := by
   rintro F n ⟨R,size,feed,pin,ok⟩ lt
   apply Nat.le_of_not_lt
   intro large
@@ -36,7 +40,7 @@ theorem hardness_of_subsets {L : Nat}
     (tests : ∀ E, α * ws.length < den * hits ws E →
       ∃ (js : List J) (F : W → Prop), js.Nodup ∧ L ≤ 2*js.length ∧
         (∀ w, F w → E w) ∧ Tests X (fun w (j : {j // j ∈ js}) => T w j.val) F) :
-    ComputationalHardness ws X T L α den := by
+    SizeLowerBound ws X T L α den := by
   rintro E n ⟨C,sz,feed,pin,ok⟩ small
   apply Nat.le_of_not_lt
   intro large
@@ -53,8 +57,8 @@ theorem hardness_of_subsets {L : Nat}
 theorem Tests.transfer (tests : Tests X T E)
     (agree : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
     (js : List J) (nd : js.Nodup) (cap : C.computedGates.length ≤ 2*js.length)
-    (simple : InformationalSimplicity ws task xs data b (fun _ => True) (both X T)) :
-    InformationalSimplicity ws task xs data b E (trace C feed X) := by
+    (simple : DistributionalComm ws task xs data b (fun _ => True) (both X T)) :
+    DistributionalComm ws task xs data b E (trace C feed X) := by
   obtain ⟨pin,ok⟩ := pins (C := C) (feed := feed) (X := X) agree
   obtain ⟨a⟩ := allocate (C := C) (feed := feed) (pin := pin) tests ok
   apply simple.map
@@ -70,12 +74,12 @@ theorem Probes.transfer [Nonempty I] {F : W → Prop} (tests : Probes X T F)
     (agree : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
     (js : List J) (nd : js.Nodup) (all : ∀ j, j ∈ js)
     (cap : C.computedGates.length ≤ 2*js.length+s)
-    (simple : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩
+    (simple : DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩
       (fun _ => True) (Complexity.joint X T))
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : g+(4*s+q) ≤ b.cTot) (bits : K+2*(4*s+q) ≤ b.kTot)
     (read : Fin q → C.Gate) :
-    InformationalSimplicity ws task xs data b E (fun w => trace C feed X w ∘ read) := by
+    DistributionalComm ws task xs data b E (fun w => trace C feed X w ∘ read) := by
   obtain ⟨pin,ok⟩ := pins (C := C) (feed := feed) (X := X) agree
   have probe := fun w h => ok w (sub w h)
   obtain ⟨a⟩ := allocate (C := C) (feed := feed) (pin := pin) tests.toTests probe
@@ -95,12 +99,12 @@ theorem Probes.subset_transfer [Nonempty I] {F : W → Prop} {js : List J}
     (sub : ∀ w, F w → E w) (nd : js.Nodup)
     (agree : Matches E (trace C feed X) T (fun _ => True) (fun j => j ∈ js))
     (cap : C.computedGates.length ≤ 2*js.length+s)
-    (simple : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩
+    (simple : DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩
       (fun _ => True) (Complexity.joint X T))
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : g+(4*s+q) ≤ b.cTot) (bits : K+2*(4*s+q) ≤ b.kTot)
     (read : Fin q → C.Gate) :
-    InformationalSimplicity ws task xs data b E (fun w => trace C feed X w ∘ read) := by
+    DistributionalComm ws task xs data b E (fun w => trace C feed X w ∘ read) := by
   let pick : I ⊕ {j // j ∈ js} → I ⊕ J := Sum.map id Subtype.val
   have cheap := simple.select pick
   have eq : (fun w => Complexity.joint X T w ∘ pick) =

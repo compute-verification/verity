@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Witness.PublicFile
-import constructions.Flock.Masked
-import Proofs.Flock.SessionLoop.Concrete.Stmt
+module
+
+public import Proofs.Constructions.Flock.Witness.PublicFile
+public import constructions.Flock.Masked
+public import Proofs.Flock.SessionLoop.Concrete.Stmt
 
 /-!
 # The setup's hypotheses hold at the verifier's own two nets
@@ -9,6 +11,8 @@ import Proofs.Flock.SessionLoop.Concrete.Stmt
 circuit's class is a SHA-512 digest (`classOf_bytesH`), each canonical form exists because each value holds only integers
 (`IntJ`), and the file's META states the served statement's leaf scheme (`leafScheme_canon`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the closed checks below are left to the kernel

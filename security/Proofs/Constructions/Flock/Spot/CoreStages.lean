@@ -1,6 +1,8 @@
-import Proofs.Constructions.Chance
-import Proofs.Constructions.Flock.Spot.Leaves
-import constructions.Spot.Core
+module
+
+public import Proofs.Constructions.Chance
+public import Proofs.Constructions.Flock.Spot.Leaves
+public import constructions.Spot.Core
 
 /-!
 # SPOT over Flock at Core's stages and a table
@@ -9,6 +11,8 @@ import constructions.Spot.Core
 whose pairs of challenges each select one child, with every layout check discharged: as a count (`spot_flock_table`),
 as a share of the runs (`TableCount.rate`) and as Core's `Extracted.Bounded` (`spot_flock_bounded`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -119,7 +123,7 @@ variable [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
   (harmful : (B → Bool) → Prop) (δ : ErrorRate) (T : Sampled.Tables s D assign ports)
   (first second : Ask "verifier" Message × ℕ) (wide : ℕ) (stage : Wit → A → List B → Option Message)
   (design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)) (decode₁ : Message → Option A)
-  (turns : List Turn) (g : Graph Ask 1) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
+  (turns : List Turn) (g : Protocol (Local Ask) (Fin 1) Unit) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
   (reruns : ℕ) (positive : 1 ≤ reruns)
 
 open Classical in
@@ -237,15 +241,15 @@ theorem requests_core (S : Statements F (coreBlocks s assign) commit eval (A ⊕
 
 variable [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
     ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a)}
-  {harmful : (B → Bool) → Prop} {δ : ErrorRate} {T : Sampled.Tables s D assign ports} {g : Graph Ask 1} {τ : Strategy}
+  {harmful : (B → Bool) → Prop} {δ : ErrorRate} {T : Sampled.Tables s D assign ports} {g : Protocol (Local Ask) (Fin 1) Unit} {τ : Strategy}
   {reruns : ℕ} {positive : 1 ≤ reruns}
 
 section Conclusions
 
 variable (coverage : Security.Coverage s.design s.first s.second harmful δ)
   (ported : Sampled.Ported s D assign ports) (witness : Ask "prover" Wit) (widths : ℕ → ℕ) (n : ℕ)
-  (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
-      (fun _ => moves widths turns check) none)).graph = .ok g)
+  (prepared : normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
+      (fun _ => moves widths turns check) none) = g)
   (fixed : design d = some s.sampler) (read₁ : ∀ a, decode₁ (msg₁ a) = some a)
   (read₂ : ∀ r, decode₂ (msg₂ r) = some r) (single : ∀ w, s.selected w = [child w])
   (reads : ∀ (a : A) (r : R) (q : Message),
@@ -263,6 +267,7 @@ open Classical in
 theorem spot_flock_table :
     TableCount q₀ sound harmful δ T first second wide stage design decode₁ turns g τ d msg₁ msg₂ reruns positive
       e := by
+  rw [Constructions.Spot.spot_core] at prepared
   unfold TableCount
   have t := Constructions.Spot.tables_core (portsOnly (assign := assign) (commit := commit) (eval := eval) ports) T
   exact spot_flock (harmful := fun bad => harmful fun b => decide (bad (.inl b)))
@@ -290,6 +295,7 @@ theorem spot_flock_bounded :
         (leafCoins S (ofCore s.design) [.inl u.1.1, .inr u.1.2] u.2.1))
       (s.pairs.map fun w => ((s.selected w).map fun j => ⌊e [.inl w.1, .inr w.2] (.inr j) *
         Fintype.card (Argued.Coins F × Argued.Seed F reruns)⌋₊).sum).sum := by
+  rw [Constructions.Spot.spot_core] at prepared
   intro S σ
   refine (Constructions.Spot.two_stage_extracted (flockExtracted (commit := commit) q₀ sound σ reruns positive)
     (T := T) (trials id) _ coverage ported).mono ?_

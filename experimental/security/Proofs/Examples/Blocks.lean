@@ -1,10 +1,16 @@
-import security.Proofs.Examples.SharedWork
-import security.Proofs.Accounting.Compute.Block
-import security.Proofs.Accounting.Hardware
+module
+
+public import security.Proofs.Examples.SharedWork
+public import security.Proofs.Accounting.Compute.Block
+public import security.Proofs.Accounting.Hardware
 
 /-! Place the two-period example once. Input 0 is a bit in memory.
 Inputs 1 and 3 are fresh salts at the chip. Gates 2 and 4 compute
 the two XORs. The two consumers of gate 0 see one distinct value. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Verity.Example.SharedWork
 open Binary Accounting Security
 

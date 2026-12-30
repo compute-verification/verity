@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUB.RefinesDriver
+module
+
+public import Proofs.Constructions.PoUB.RefinesDriver
 
 /-!
 # PoUB: what the deployed interaction leaves in its log and its session
@@ -8,6 +10,8 @@ the log's closing coins are the attester's (`drive_released`), each window's ope
 place (`drive_presented`), a window's roots are final at its last root's place (`roots_kept`), and its challenge is the
 attester's (`drive_challenge`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

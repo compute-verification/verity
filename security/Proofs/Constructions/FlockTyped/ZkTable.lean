@@ -77,8 +77,8 @@ instance instFintypePadsWindow {k : ℕ} : Fintype (PadsWindow E k saltBits) := 
 
 /-- The prover's window as a product. -/
 def Window.equiv : Window E S sl saltBits ≃ (Fin (maskedTapeLength saltBits S.m) → Bool) ×
-    (Fin (2 ^ S.blocksLog * 2 ^ sl.log) → Bool) × (Fin extraLanes → Fin (2 ^ (hiddenLevel S.m).cols) → E) ×
-    (Fin (2 ^ (hiddenLevel S.m).lanes + extraLanes) → Fin (hiddenLevel S.m).tPad → E) ×
+    (Fin (2 ^ S.blocksLog * 2 ^ sl.log) → Bool) × (Fin extraLanes → Fin (2 ^ (hiddenLevel0 S.m).cols) → E) ×
+    (Fin (2 ^ (hiddenLevel0 S.m).lanes + extraLanes) → Fin (hiddenLevel0 S.m).tPad → E) ×
     (Fin 2 → PadsWindow E (padCount S) saltBits) where
   toFun t := (t.salts, t.slot, t.extra, t.pad, t.pads)
   invFun t := ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2⟩
@@ -148,9 +148,9 @@ def LinkSlicesPublic : Prop := ∀ (S : Constraints) (sl : MaskSlot) (z : Table 
       (linkClaim S i) v
 
 variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 /-- **Link 13′: the simulator stops exactly where the honest prover does.** Under the session law's hypotheses, at
     coins of the deployed lengths, the simulator answers on every simulator tape exactly where the masked session

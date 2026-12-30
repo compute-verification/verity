@@ -1,5 +1,9 @@
-import evidence.Examples.RoPE
-import security.Definitions.Protocols.SPOT
+module
+
+public import evidence.Examples.RoPE
+public import security.Definitions.Protocols.SPOT
+
+@[expose] public section
 
 namespace Verity.Example.RoPE
 

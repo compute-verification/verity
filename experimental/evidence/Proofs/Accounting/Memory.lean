@@ -1,5 +1,11 @@
-import evidence.Proofs.Accounting.Window
-import security.Proofs.Accounting.Memory
+module
+
+public import evidence.Proofs.Accounting.Window
+public import security.Proofs.Accounting.Memory
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Store
 open Accounting

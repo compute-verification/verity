@@ -21,6 +21,7 @@ def HiddenResponse.eval (r : HiddenResponse Digest F (Affine F k)) (h : Fin k �
 
 variable (h : Fin k → F)
 
+omit [Extension F] in
 theorem weval_add (a b : Wide (Affine F k)) : (a + b).eval h = a.eval h + b.eval h := by
   show (⟨(a.c0 + b.c0).eval h, (a.c1 + b.c1).eval h⟩ : Wide F) = _
   rw [eval_add, eval_add]; rfl
@@ -30,10 +31,12 @@ theorem weval_times (a : Wide (Affine F k)) (r : Wide F) : (a * r).eval h = a.ev
     ((a.c0 + a.c1) * (r.c0 + r.c1) + a.c0 * r.c0).eval h⟩ : Wide F) = _
   simp only [eval_add, eval_mul]; rfl
 
+omit [Extension F] in
 theorem weval_smul (a : Wide (Affine F k)) (s : F) : (a * s).eval h = a.eval h * s := by
   show (⟨(a.c0 * s).eval h, (a.c1 * s).eval h⟩ : Wide F) = _
   rw [eval_mul, eval_mul]; rfl
 
+omit [Extension F] in
 theorem weval_lift (a : Wide F) : (Wide.lift a : Wide (Affine F k)).eval h = Wide.lift a := by
   show (⟨((0 : Affine F k) + a.c0).eval h, ((0 : Affine F k) + a.c1).eval h⟩ : Wide F) = _
   rw [eval_hadd, eval_hadd, eval_zero]; rfl

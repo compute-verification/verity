@@ -1,9 +1,13 @@
-import security.Definitions.Causality
-import verity.circuits.Description
-import verity.protocols.Message
+module
+
+public import security.Definitions.Causality
+public import verity.circuits.Description
+public import verity.protocols.Message
 
 /-! X ⟶[eval, E, c, k] Y recovers Y from X with at most c computed
     gates and k extra bits per run. One circuit serves the whole family E. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 open CircuitDescription
@@ -31,6 +35,12 @@ def joint {W I J : Type} (x : W → I → Bool) (r : W → J → Bool) (w : W) :
 variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop)
   {X : Run → I → Bool} {Y : Run → J → Bool} {Z : Run → L → Bool}
+
+/-- One auxiliary string per value of `prior`, shared by all continuations.
+    Only the circuit receiving that string and X is charged for gates. -/
+def Prepared {H : Type} (prior : Run → H) (X : Run → I → Bool)
+    (Y : Run → J → Bool) (work bits : Nat) : Prop :=
+  ∃ z : H → Bits bits, fits eval E (joint (z ∘ prior) X) Y work
 
 /-- Extra bits can be arbitrary functions of the run. Only the decoder
     gets a gate budget here. The block theorem charges actual imports. -/

@@ -1,8 +1,15 @@
-import constructions.ForcedReads.Protocol
-import constructions.Common.Commit
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.ForcedReads.Protocol
+public import constructions.Common.Commit
+public import security.Proofs.Protocols.Strategy
+meta import constructions.ForcedReads.Protocol
+meta import constructions.Common.Commit
+meta import security.Proofs.Protocols.Strategy
 
 /-! The honest prover (`Rounds.Execution.Strategy`) on Core's execution, and runs by evaluation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

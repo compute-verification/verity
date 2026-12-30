@@ -1,9 +1,14 @@
-import constructions.Wipe.Instance
+module
+
+public import constructions.Wipe.Instance
+meta import constructions.Wipe.Instance
 
 /-! The hypotheses of `headline` hold together with a run it counts, at every counted parameters whose accept
     certifies (`satisfiable_at`): both primitives drawn, so both errors 0, a server that holds the fill
     whole, and no forgery in any run, so κ = 0. By proof, at no size by evaluation: at ratio 2, where the bound published is below the declared
     memory (`satisfiable`), and at an H200 filled whole (`point_satisfiable`). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Constructions.Common

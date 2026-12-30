@@ -1,9 +1,13 @@
-import constructions.Flock.Prover.Repetition
-import Flock.Record
+module
+
+public import constructions.Flock.Prover.Repetition
+public import Flock.Record
 
 /-! A session of the honest prover, one program for plain and masked Flock:
     every table's schedule and commitment, the link, then the repetitions.
     What it leaves is printed as the proof files and the record. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

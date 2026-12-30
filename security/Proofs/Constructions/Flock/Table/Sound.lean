@@ -1,11 +1,15 @@
-import Proofs.Constructions.Flock.Table.Game
-import Proofs.Core.Game.Rerun
+module
+
+public import Proofs.Constructions.Flock.Table.Game
+public import Proofs.Core.Game.Rerun
 
 /-!
 # Soundness of one Flock table
 
 `sound`: a probability over the coins of one play, at a fixed statement.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

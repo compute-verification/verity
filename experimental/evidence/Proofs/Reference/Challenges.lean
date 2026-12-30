@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.Recursion
-import evidence.Reference.Recursion
-import verity.protocols.accounting.compute.PoUW
+module
+
+public import security.Proofs.Protocols.Recursion
+public import evidence.Reference.Recursion
+public import verity.protocols.accounting.compute.PoUW
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 variable {I : Inputs} {p v : Party} {X : Type}
@@ -9,7 +13,7 @@ variable {I : Inputs} {p v : Party} {X : Type}
     The witness and the choice of intermediate commitments do not enter it. -/
 theorem spot_reference_schedule (separate : p ≠ v) (witness : I p X)
     (first second : I v Message × Nat) (commit : X → Message → Option Message)
-    (base : Protocol I)
+    (base : RoundList I)
     {schedule : List (I v Message × Nat)}
     (rest : VerifierRounds base v schedule) :
     VerifierRounds (spotPrefix p v witness first second commit ++ base) v (first :: second :: schedule) := by
@@ -21,22 +25,22 @@ theorem spot_reference_schedule (separate : p ≠ v) (witness : I p X)
     simp [empty] at h
   obtain ⟨len,agree,args,f,last⟩ := rest
   refine ⟨?_,?_,args,f,?_⟩
-  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate,len]
-  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Action.reply,Action.ofFn,Action.wire,separate]
+  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Local.read,Local.ofFn,Local.wire,Local.number,separate,len]
+  · simp [List.dropLast_cons_of_ne_nil ne,challenge,reply,Local.read,Local.ofFn,Local.wire,Local.number,separate]
     exact agree
   · simp [List.getLast?_cons,last]
 
+open Verity.Dataflow in
 theorem pouw_reference_schedule (separate : p ≠ v) (witness : I p X)
     (salt sample : I v Message × Nat) (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool)
-    {g : Protocol I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
+    {g : RoundList I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
     VerifierRounds g v [salt,sample] := by
-  rw [pouw_eq] at built
   change (Except.ok [challenge v [0] salt, reply p witness 1 form,
-    challenge v [2] sample, (Action.reply₂ p witness opening).wire (fun i => if i.val == 0 then 1 else 3),
+    challenge v [2] sample, (Local.read₂ p witness opening).wire (fun i => if i.val == 0 then 1 else 3),
     verdict v [0,1,2,3,4] check] : Except String _) = Except.ok g at built
   cases built
   refine ⟨?_,?_,_,check,rfl⟩ <;>
-    simp [reply,Action.reply,Action.reply₂,Action.ofFn,Action.wire,challenge,separate,List.dropLast]
+    simp [reply,Local.read,Local.read₂,Local.ofFn,Local.wire,Local.number,challenge,separate,List.dropLast]
 
 end Rounds

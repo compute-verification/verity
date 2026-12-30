@@ -1,14 +1,18 @@
-import security.Proofs.Transfer.TwoBits
-import security.Proofs.Transfer.DenseProducts
+module
+
+public import security.Proofs.Transfer.TwoBits
+public import security.Proofs.Transfer.DenseProducts
 
 /-! Producing many pairwise NANDs with two incoming bits per block.
     The communication bound holds even with unlimited total computation.
     All the operands may be reused by the checked computation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.PairTask
 open Verity Program InputComplexity Classical
 variable {V J W : Type} {ws : List (V → Bool)} {s : List V}
-  {F : (V → Bool) → Prop} {d Δ : Nat}
+  {F : (V → Bool) → Prop} {d maxDegree : Nat}
 
 def values (left right : J → V) (w : V → Bool) (i : J) := !(w (left i) && w (right i))
 
@@ -69,12 +73,12 @@ theorem imports {c k g K : Nat} {Y : (V → Bool) → J → Bool}
 include distinct apart in
 /-- No upper bound on b.cTot or b.cLoc is required. -/
 theorem hard {b : Cost} {num den : Nat}
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (ids : List J) (nd : ids.Nodup) (unif : Uniform ws)
     (tail : den * 15^(d+1) ≤ num * 16^(d+1))
-    (localCap : b.kLoc ≤ 2) (total : b.kTot + 2*(4*d*Δ) < 2*ids.length) :
-    Task.Hard ws (Within id · b) (fun w y => y = values left right w) num den := by
+    (localCap : b.kLoc ≤ 2) (total : b.kTot + 2*(4*d*maxDegree) < 2*ids.length) :
+    Task.Hard ws (Comm id · b) (fun w y => y = values left right w) num den := by
   rintro Y ⟨g,K,_,le,cheap⟩
   apply Nat.le_of_not_gt
   intro high
@@ -83,7 +87,7 @@ theorem hard {b : Cost} {num den : Nat}
   have stays (i) (h : i ∈ l) : left i ∉ s ∧ right i ∉ s :=
     ⟨fun m => live i h _ m (covers i _ (.inl rfl)),fun m => live i h _ m (covers i _ (.inr rfl))⟩
   have need := imports left right apart distinct l uniq stays fixed rich localCap cheap sub
-  have := Nat.mul_le_mul_right Δ len
+  have := Nat.mul_le_mul_right maxDegree len
   omega
 
 end Verity.Transfer.PairTask

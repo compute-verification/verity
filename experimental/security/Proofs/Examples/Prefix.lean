@@ -1,5 +1,11 @@
-import verity.circuits.Growth
-import security.Proofs.Examples.Salted
+module
+
+public import verity.circuits.Growth
+public import security.Proofs.Examples.Salted
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Example.Chain
 open Salted

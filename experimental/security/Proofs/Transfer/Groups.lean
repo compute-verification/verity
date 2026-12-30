@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Layer
+module
+
+public import security.Proofs.Transfer.Layer
 
 /-! Tests of a report grouped by cell. Distinct values need distinct
     computed sources. Simultaneous zeros between cells rule out wires
     running directly between those sources in different cells. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical InputComplexity
@@ -21,11 +25,11 @@ theorem groups_of_outputs [Nonempty I] (js : List J) (nd : js.Nodup)
       trace C feed X w (pin (i,a)) = false ∧ trace C feed X w (pin (j,b)) = false) :
     js.length * rs.length ≤ C.computedGates.length ∧
     (C.computedGates.length ≤ js.length * rs.length+s →
-      InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X →
+      DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X →
       1 ≤ b.cLoc → 2 ≤ b.kLoc →
       g+(s+rs.length*(2*s+q)) ≤ b.cTot → K+2*(s+rs.length*(2*s+q)) ≤ b.kTot →
       ∀ read : Fin q → C.Gate,
-      InformationalSimplicity ws task xs data b (fun _ => True)
+      DistributionalComm ws task xs data b (fun _ => True)
         (fun w => trace C feed X w ∘ read)) := by
   let layer := (pairs js rs).map pin
   have inj (i j : J × R) (hi : i.1 ∈ js) (hj : j.1 ∈ js) (eq : pin i = pin j) : i = j :=

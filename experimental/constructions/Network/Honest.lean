@@ -1,10 +1,18 @@
-import constructions.Network.Protocol
-import constructions.Common.Words
-import constructions.Common.Commit
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.Network.Protocol
+public import constructions.Common.Words
+public import constructions.Common.Commit
+public import security.Proofs.Protocols.Strategy
+meta import constructions.Network.Protocol
+meta import constructions.Common.Words
+meta import constructions.Common.Commit
+meta import security.Proofs.Protocols.Strategy
 
 /-! The honest attester and the honest prover as functions of what they have seen, at a toy scheme,
     and runs of the graph by evaluation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Rounds Rounds.Execution Common
@@ -99,7 +107,7 @@ def answer (ms : List Message) : Option Message := do
   some (enc 32 (1 :: (d.windows.flatMap fun reg => [scheme.id reg, 1, 9]) ++
     d.audits.flatMap fun reg => [scheme.id reg, 1, 0]))
 
-def protocol : Graph Ask 0 :=
+def protocol : Protocol (Local Ask) (Fin 0) Unit :=
   graph reader params "attester" "prover" "verifier" Ask.seen observe Ask.work (fun _ => declare) (Ask.coin, 8)
     fun _ => answer
 

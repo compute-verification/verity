@@ -1,5 +1,7 @@
-import constructions.Spot.Design
-import security.Proofs.Protocols.Reference
+module
+
+public import constructions.Spot.Design
+public import security.Proofs.Protocols.Reference
 
 /-! The references the runs fix for the commitments of every stage, and the count of the runs that
     depart from one, by induction on the stages.
@@ -8,6 +10,8 @@ import security.Proofs.Protocols.Reference
     base argument's coins in every session, an extractor's seed. `table h` lists the entries committed
     once the challenges h are known (`table []` holds the declaration's), any function of h, and `value e u` is what
     run u exhibits for entry e, if anything. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Verity.Security Common

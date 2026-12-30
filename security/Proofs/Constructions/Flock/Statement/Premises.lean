@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Statement.Flock
-import constructions.Flock.Session
+module
+
+public import Proofs.Constructions.Flock.Statement.Flock
+public import constructions.Flock.Session
 
 /-!
 # What the executable accepted of a setting
@@ -7,6 +9,8 @@ import constructions.Flock.Session
 `Premises` holds the accepts every statement about a setting's run starts from: `Plain.setup`'s, `table`'s and
 `Table.ports`'.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -23,7 +27,7 @@ structure FlockTags (tags : Tags) : Prop where
   flat : tags.isTmpl = false
   retain : tags.retainRounds = true
 
-instance (tags : Tags) : Decidable (FlockTags tags) :=
+instance instDecidableFlockTags (tags : Tags) : Decidable (FlockTags tags) :=
   decidable_of_iff (_ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _) ⟨fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩,
     fun ⟨a, b, c, d, e, f⟩ => ⟨a, b, c, d, e, f⟩⟩
 

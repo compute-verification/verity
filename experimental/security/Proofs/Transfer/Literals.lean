@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.FixedGates
-import security.Proofs.Transfer.ParentInputs
+module
+
+public import security.Proofs.Transfer.FixedGates
+public import security.Proofs.Transfer.ParentInputs
 
 /-! Direct readouts cost no gates. On any event where the computed gates
     are fixed, returning the full trace only needs literals and raw inputs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical
@@ -17,7 +21,7 @@ namespace FixedGates
 theorem literals (feed : C.Gate → (V ⊕ Bool) ⊕ I) (r : R) (E : A → Prop)
     (same : ∀ x y, E x → E y → ∀ p ∈ C.computedGates,
       trace C feed (inputs u coins) (x,r) p = trace C feed (inputs u coins) (y,r) p) :
-    Reproducible (data u) ⟨0,0,0,0⟩ E (fun x => trace C feed (inputs u coins) (x,r)) := by
+    CommOn (data u) ⟨0,0,0,0⟩ E (fun x => trace C feed (inputs u coins) (x,r)) := by
   let D : CircuitDescription BitOp :=
     {size := C.size,gate := fun _ => .input,outputCount := 0,output := Fin.elim0}
   have wire (p : C.Gate) :

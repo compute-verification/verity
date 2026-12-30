@@ -1,7 +1,16 @@
-import Proofs.Constructions.Flock.Complete.Rounds
-import Proofs.Constructions.Flock.Complete.Text
-import Proofs.Flock.Claims.Complete.Zk.Json.Decode
-import Proofs.Flock.Claims.Recursion.DecodeSame
+module
+
+import all Init.Data.Array.DecidableEq
+import all Init.Data.ByteArray.Basic
+import all Init.Data.Ord.String
+import all Init.Data.String.Defs
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+import all Lean.Data.Json.Basic
+public import Proofs.Constructions.Flock.Complete.Rounds
+public import Proofs.Constructions.Flock.Complete.Text
+public import Proofs.Flock.Claims.Complete.Zk.Json.Decode
+public import Proofs.Flock.Claims.Recursion.DecodeSame
 
 /-!
 # The honest record decodes
@@ -9,6 +18,8 @@ import Proofs.Flock.Claims.Recursion.DecodeSame
 `record_decodes`: `Record.decode` reads the record Core's verifier writes of the honest run as the session its messages'
 bytes hold (`honestSess`), for a setting whose names and sample are printable ASCII.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -497,12 +508,6 @@ section Honest
 
 variable {s : Setting} {t : _root_.Flock.Stmt} {tg : _root_.Flock.Tags} (B : Stated tg s t) {n : ByteArray} {run : Session}
   {first : Message} (hfirst : first.length = 8 * 320 - 1) (ω : Live s)
-
-theorem bytesOf_size {msg : Message} {n : ℕ} (h : msg.length = 8 * n) : (bytesOf (some msg)).size = n := by
-  obtain ⟨b, hb⟩ := toBytes_some (m := msg) (by omega)
-  obtain ⟨-, rfl⟩ := toBytes_eq hb
-  rw [bytesOf_some hb, bytesOfBits_size]
-  omega
 
 theorem run_nonce : (runBytes s first ω n run).getD 0 .empty = n := by
   rw [runBytes_getD (by rw [turns_length]; omega)]

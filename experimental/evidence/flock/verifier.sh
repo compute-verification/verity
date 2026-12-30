@@ -31,7 +31,7 @@ rule() {
   done
   [[ $1 != *.Prover.*Check ]] || flags=$native
   mkdir -p "$work/$(dirname "${1//.//}")"
-  printf '%s:%s\n\tlean -R %s -DwarningAsError=true %s -o $@ %s\n' "$work/${1//.//}.olean" "$deps" "$root" "$flags" "$file" >> "$work/rules"
+  printf '%s:%s\n\tlean -R %s -DwarningAsError=true -Dbackward.proofsInPublic=true %s -o $@ %s\n' "$work/${1//.//}.olean" "$deps" "$root" "$flags" "$file" >> "$work/rules"
 }
 declare -A seen
 modules=(evidence.Constructions.Flows.{Flow,Carry,Runs,Talk,Loops,Frame} \

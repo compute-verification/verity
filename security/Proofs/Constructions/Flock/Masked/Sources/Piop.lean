@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Sources.Reads
-import Proofs.Constructions.Flock.Masked.Sources.Guards
+module
+
+public import Proofs.Constructions.Flock.Masked.Sources.Reads
+public import Proofs.Constructions.Flock.Masked.Sources.Guards
 
 /-!
 # The PIOP's values in the source
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Masked.Sources.Guards
 `srcPiopZ`: before a round with no refusal seen, the source's masked values are the honest zerocheck's and lincheck's
 messages plus the honest pads, and its switched vectors are the honest trace's.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

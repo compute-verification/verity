@@ -1,6 +1,8 @@
-import constructions.Flock.Prover.RingSwitchGraph
-import Proofs.Constructions.Flock.Prover.Reduce
-import Proofs.Flock.Claims.Complete.Zk.Session
+module
+
+public import constructions.Flock.Prover.RingSwitchGraph
+public import Proofs.Constructions.Flock.Prover.Reduce
+public import Proofs.Flock.Claims.Complete.Zk.Session
 
 /-!
 # The ring-switch phase is the deployed prover models'
@@ -9,6 +11,8 @@ import Proofs.Flock.Claims.Complete.Zk.Session
 (`FlockComplete.ringSwitchP`), and at `behind lay h` masked Flock's rank check then the same ring switch (`rankCheckP`,
 `ringSwitchP`), each run on a channel's answers.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

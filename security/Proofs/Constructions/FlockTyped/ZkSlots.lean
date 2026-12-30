@@ -16,8 +16,8 @@ theorem Slot.mem_allSlots (s : Slot S) : s ∈ allSlots S := by
   · rename_i i t
     fin_cases i <;> fin_cases t <;> simp
 
-theorem slotAt_index (s : Slot S) : slotAt S s.index.val = some s := by
-  unfold slotAt
+theorem padSlotAt_index (s : Slot S) : padSlotAt S s.index.val = some s := by
+  unfold padSlotAt
   cases h : (allSlots S).find? fun t => t.index.val == s.index.val with
   | none =>
     rw [List.find?_eq_none] at h
@@ -32,7 +32,7 @@ variable {Digest E : Type} [OfNat E 0]
 
 theorem MaskedMessages.at_index (m : MaskedMessages Digest E E S) (c' : E) (s : Slot S) :
     m.at c' s.index.val = m.get c' s := by
-  simp only [MaskedMessages.at, slotAt_index]
+  simp only [MaskedMessages.at, padSlotAt_index]
 
 /-- **A repetition's messages slot by slot, from their numbers**: two messages that agree on every number sent in the
     clear, with level 0's lane messages all covered, give the same messages through f₁ and f₂ wherever f₁ and f₂ agree

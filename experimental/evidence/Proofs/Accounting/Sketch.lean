@@ -1,4 +1,10 @@
-import evidence.Proofs.Accounting.Bandwidth
+module
+
+public import evidence.Proofs.Accounting.Bandwidth
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Store
 

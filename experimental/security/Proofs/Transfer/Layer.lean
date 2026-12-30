@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Projection
-import security.Proofs.Transfer.Simplicity
+module
+
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Transfer.DistributionalComm
 
 /-! A NAND and any of its inputs cannot both be zero. Thus a collection
 of distinct computed wires with pairwise zero witnesses contains no direct
 dependencies. To recover a private readout, keep just the members that
 feed the remaining gates or the readout. The witnesses can all differ. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical
@@ -29,14 +33,14 @@ theorem nand_separation {p u : C.Gate} {w : W}
 
 theorem project_inputs [Nonempty I]
     {ws : List W} {xs : List A} {task : W → A} {data : A → D → Bool} {b : Cost}
-    (inputs : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
+    (inputs : DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : g+L ≤ b.cTot) (bits : K+2*L ≤ b.kTot)
     (read : Fin q → C.Gate) (live : List C.Gate) (bound : live.length ≤ L)
     (wanted : ∀ i, read i ∈ live)
     (closed : ∀ p, p ∈ live → ¬ C.computed p = false → ∀ u ∈ C.sources p,
       C.computed u = false ∨ u ∈ live) :
-    InformationalSimplicity ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
+    DistributionalComm ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
   apply inputs.map
   intro draw available
   obtain ⟨u,v,wu,kv,low⟩ := available.everywhere
@@ -61,11 +65,11 @@ theorem group_transfer [Nonempty I] {d : Nat}
     (self : ∀ p, p ∈ group p) (size : ∀ p, (group p).length ≤ d)
     (inside : ∀ r, ∀ p ∈ group r, p ∈ layer → ∀ u ∈ C.sources p, u ∈ layer → u ∈ group r)
     (room : C.computedGates.length ≤ layer.length+s)
-    (inputs : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
+    (inputs : DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : g+(s+d*(2*s+q)) ≤ b.cTot) (bits : K+2*(s+d*(2*s+q)) ≤ b.kTot)
     (read : Fin q → C.Gate) :
-    InformationalSimplicity ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
+    DistributionalComm ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
   let extra := C.computedGates.filter fun u => decide (u ∉ layer)
   have disjoint : (extra ++ layer).Nodup := by
     refine List.nodup_append.mpr ⟨((List.nodup_finRange _).filter _).filter _,nd,?_⟩
@@ -125,11 +129,11 @@ theorem layer_transfer [Nonempty I]
     (gates : ∀ p ∈ layer, C.computed p = true)
     (zeros : ∀ p ∈ layer, ∀ u ∈ layer, ∃ w, trace C feed X w p = false ∧ trace C feed X w u = false)
     (room : C.computedGates.length ≤ layer.length+s)
-    (inputs : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
+    (inputs : DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : g+(3*s+q) ≤ b.cTot) (bits : K+2*(3*s+q) ≤ b.kTot)
     (read : Fin q → C.Gate) :
-    InformationalSimplicity ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
+    DistributionalComm ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
   rw [show 3*s+q = s+1*(2*s+q) by omega] at work bits
   apply group_transfer (C := C) (feed := feed) layer nd gates (fun p => [p])
     (by simp) (by simp) _ room inputs hc hk work bits read

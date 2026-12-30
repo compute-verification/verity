@@ -1,5 +1,7 @@
-import Proofs.Constructions.PearlPlus.Graph
-import Proofs.Constructions.PearlPlus.Prove.Runs
+module
+
+public import Proofs.Constructions.PearlPlus.Graph
+public import Proofs.Constructions.PearlPlus.Prove.Runs
 
 /-!
 # The honest prover in the graph
@@ -8,6 +10,8 @@ The prover's two functions as the replies of `pearl`, played by Core's `play` wi
 Both verifier messages are fresh bytes: the salt coin with its hiding salt, then the sample's source. The boundary is the
 deployed one with the coins' commitment derived from the first message (`epoch`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -32,7 +36,7 @@ def declared (m : Message) : Option Declaration :=
   if m.isEmpty then some {} else do some { window := some (← (Core.canonicalJson (← bytes? m)).toOption) }
 
 /-- Pearl+, the prover answering by `commit` and `open_`. -/
-def graph (d : Declared) (sampleBytes : Nat) : Graph Ask 1 :=
+def graph (d : Declared) (sampleBytes : Nat) : Protocol (Local Ask) (Fin 1) Unit :=
   pearl Boundary.bytes { draws := d.draws } declared "prover" "verifier" .held (.salt, 8 * CHALLENGE_BYTES)
     (.sample, 8 * sampleBytes)
     (fun x salt => do ((commit d x.workload x.tapes (← bytes? salt)).toOption).map bitsOf)

@@ -1,7 +1,13 @@
-import evidence.Reference.Schedule
-import verity.protocols.proof.Recursion
+module
+
+public import evidence.Reference.Schedule
+public import verity.protocols.proof.Recursion
 
 /-! Reference statement and opening positions on numbered transcripts. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds
@@ -10,7 +16,7 @@ variable {I : Inputs}
 /-- The verifier's intermediate rounds forward exactly these requests in
     this order, with these widths. Its final bit uses no private input.
     Routing and the number of prover rounds are local to g. -/
-def VerifierRounds (g : Protocol I) (v : Party) (schedule : List (I v Message × Nat)) : Prop :=
+def VerifierRounds (g : RoundList I) (v : Party) (schedule : List (I v Message × Nat)) : Prop :=
   let rounds := g.dropLast.filter (·.party == v)
   rounds.length = schedule.length ∧
   rounds = rounds.zipWith (fun r slot => challenge v r.dependencies slot) schedule ∧
@@ -19,39 +25,39 @@ def VerifierRounds (g : Protocol I) (v : Party) (schedule : List (I v Message ×
 /-- The outer argument proves check statement witness. Its prover can
     read both lists. Its verifier can read only the statement. -/
 structure Concealed (I : Inputs) (p v : Party) (n : Nat) where
-  rounds : Protocol I
+  rounds : RoundList I
   statement : List Nat
   witness : List Nat
   check : List Message → List Message → Bool
 
 namespace Recursion
 
-def reads (v : Party) (g : Protocol I) :=
+def reads (v : Party) (g : RoundList I) :=
   (g.filter (·.party == v)).flatMap (·.dependencies)
 
-def openTranscript (v : Party) (g : Protocol I) (n : Nat) (commit : Commit)
+def openTranscript (v : Party) (g : RoundList I) (n : Nat) (commit : Commit)
     (publicData witness : List Message) : Option (List Message) := do
   guard (n ≤ publicData.length)
   let body ← restore (fun r : Round I => r.party == v) (reads v g).contains commit
     g.dropLast n 0 (publicData.drop n) witness
   return publicData.take n ++ body
 
-def accepts (g : Protocol I) (xs : List Message) : Bool :=
+def accepts (g : RoundList I) (xs : List Message) : Bool :=
   match g.getLast? with
   | some ⟨_,args,.none,f,_⟩ => (args.mapM (xs[·]?)).any fun ms => f () ms == some [true]
   | _ => false
 
-def relation (v : Party) (g : Protocol I) (n : Nat) (commit : Commit)
+def relation (v : Party) (g : RoundList I) (n : Nat) (commit : Commit)
     (publicData witness : List Message) : Bool :=
   (openTranscript v g n commit publicData witness).any (accepts g)
 
-private def route (p v : Party) (body : Protocol I) (seen inputs : List Nat)
-    (coins : Nat → I p Message) (commit : Commit) : Protocol I × List Nat × List Nat := Id.run do
+private def route (p v : Party) (body : RoundList I) (seen inputs : List Nat)
+    (coins : Nat → I p Message) (commit : Commit) : RoundList I × List Nat × List Nat := Id.run do
   let mut actual := inputs.toArray
   let mut pending := inputs.reverse
   let mut witness : List Nat := []
   let mut statement := inputs.reverse
-  let mut steps : Protocol I := []
+  let mut steps : RoundList I := []
   let mut next := inputs.length
   for r in body do
     let exposed := r.party == p && seen.contains actual.size
@@ -81,7 +87,7 @@ end Recursion
 /-- Commit before releasing the next challenge. The randomness request
     is private to the prover, including for a padded reply. The n inputs
     are public. Put a private declaration in a prover reply instead. -/
-def conceal (p v : Party) (g : Protocol I) {schedule : List (I v Message × Nat)}
+def conceal (p v : Party) (g : RoundList I) {schedule : List (I v Message × Nat)}
     (_ : VerifierRounds g v schedule) (coins : Nat → I p Message)
     (commit : Recursion.Commit) (n := 0) : Except String (Concealed I p v n) := do
   unless p != v && g.valid n do throw "invalid inner protocol"
@@ -95,7 +101,7 @@ def conceal (p v : Party) (g : Protocol I) {schedule : List (I v Message × Nat)
   return ⟨routed.1,routed.2.1,routed.2.2,Recursion.relation v g n commit⟩
 
 abbrev Outer (I : Inputs) :=
-  Nat → List Nat → List Nat → (List Message → List Message → Bool) → Protocol I
+  Nat → List Nat → List Nat → (List Message → List Message → Bool) → RoundList I
 
 def Concealed.proof {p v : Party} {n : Nat} (a : Concealed I p v n) (outer : Outer I) :=
   outer (n + a.rounds.length) a.statement a.witness a.check
@@ -112,9 +118,9 @@ def Concealed.scoped {p v : Party} {n : Nat} (a : Concealed I p v n) (r : Round 
 /-- Give the outer proof the public relation, its inputs and the prover's
     openings. Require one final verifier verdict on this exact statement.
     The proof system still has to establish soundness and zero knowledge. -/
-def recurse {p v : Party} {n : Nat} (a : Concealed I p v n)
+def recurseList {p v : Party} {n : Nat} (a : Concealed I p v n)
     (argument : Outer I) :
-    Except String (Protocol I) := do
+    Except String (RoundList I) := do
   let next := n + a.rounds.length
   let tail := a.proof argument
   unless tail.valid next && tail.dropLast.all (fun r => !r.output) &&
@@ -131,12 +137,12 @@ def Slot.round (i : Nat) : Slot I p v → Round I
   | .challenge slot _ => Rounds.challenge v (List.range i) slot
   | .reply w req active f =>
     ⟨p,List.range i,.whenActive req active,fun x xs => match x with
-      | some a => (f a xs).bind (Move.sized w)
+      | some a => (f a xs).bind (Message.sized w)
       | none => some (List.replicate w false),false⟩
 
 variable (a : Normalized I p v n)
 
-def protocol : Protocol I :=
+def protocol : RoundList I :=
   (a.slots.zipIdx n).map (fun (s,i) => s.round i) ++
     [verdict v (List.range (n + a.slots.length)) a.decide]
 

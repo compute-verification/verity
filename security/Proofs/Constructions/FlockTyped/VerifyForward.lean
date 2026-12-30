@@ -1,54 +1,16 @@
-import Proofs.Constructions.FlockTyped.VerifyRounds
+import Proofs.Constructions.FlockTyped.VerifyCounts
 import Proofs.Constructions.FlockTyped.VerifySession
 import Proofs.Flock.Soundness.Discharge.Exec.Retained
 import Proofs.Flock.Soundness.Discharge.DecodeZL.Sizes
 import Proofs.Flock.Soundness.Refine.LincheckConverse
 
-/-! **What the deployed verifier accepts, the new one accepts** (`verifyBytes_of_verify`): an accepted one-table session
-of a statement that retains its rounds' bytes, under `hm96-sha512/v1`, decodes, passes every test of `verifyBytes`, and
-the typed session's check holds on it (`session_run`). -/
+/-! **What the deployed verifier accepts, the typed one accepts** (`verifyBytes_of_verify`): an accepted one-table
+session of a statement that retains its rounds' bytes, under `hm96-sha512/v1`, decodes, passes every test of
+`verifyBytes`, and the typed session's check holds on it (`session_run`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec Verity
 open _root_.Flock (F128 Stmt Setup RunRecord StreamRec Round SessionSpec MerkleScheme)
-
-/-- **An accepting `verifyRep`, step by step**: its stream, the extra claims, the decoded proof at the pinned
-    parameters, the rep's program run on the stream to its last round, and the cap the committed `root_B`. -/
-theorem verifyRep_parts (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule) (sess : RunRecord) (i r : ℕ)
-    (bytes cap : ByteArray) (h : _root_.Flock.verifyRep spec st sch sess i r bytes = .ok cap) :
-    ∃ (stream : StreamRec) (extras : Array _root_.Flock.Claim) (p : _root_.Flock.Proof) (t : _root_.Flock.Transcript),
-      sess.streams.find? (fun x => x.name == toString spec.tables[i]! ++ toString "/rep" ++ toString r) =
-        some stream ∧ st.extra sess.points = .ok extras ∧
-      _root_.Flock.decodeProof (shapeOf st sch extras.size) bytes = .ok p ∧
-      (p.params != _root_.Flock.pcsParams st.merkle sch) = false ∧
-      repProg st sch p extras (_root_.Flock.Transcript.init stream.rounds (spec.domain spec.tables[i]! r).toUTF8) =
-        .ok ((), t) ∧ t.k = stream.rounds.size ∧
-      (p.cap.foldl (· ++ ·) ByteArray.empty == sess.rootB[i]!) = true ∧ cap = p.cap.foldl (· ++ ·) ByteArray.empty := by
-  unfold _root_.Flock.verifyRep at h
-  dsimp only at h
-  cases hs : Array.find? (fun x => x.name == toString spec.tables[i]! ++ toString "/rep" ++ toString r)
-      sess.streams with
-  | none => rw [hs] at h; cases h
-  | some stream =>
-    rw [hs] at h
-    obtain ⟨extras, hex, h⟩ := ebind_ok h
-    obtain ⟨p, hp, h⟩ := ebind_ok h
-    by_cases c1 : (p.params != _root_.Flock.pcsParams st.merkle sch) = true
-    · rw [ite_eq_left c1] at h; obtain ⟨_, h0, _⟩ := ebind_ok h; cases h0
-    rw [ite_eq_right c1] at h
-    obtain ⟨⟨_, t⟩, run, h⟩ := ebind_ok h
-    change (if (t.k != stream.rounds.size) = true then _ else _) = _ at h
-    by_cases c2 : (t.k != stream.rounds.size) = true
-    · rw [ite_eq_left c2] at h; obtain ⟨_, h0, _⟩ := ebind_ok h; cases h0
-    rw [ite_eq_right c2] at h
-    by_cases c3 : (Array.foldl (fun x1 x2 => x1 ++ x2) ByteArray.empty p.cap != sess.rootB[i]!) = true
-    · rw [ite_eq_left c3] at h; obtain ⟨_, h0, _⟩ := ebind_ok h; cases h0
-    rw [ite_eq_right c3] at h
-    cases h
-    refine ⟨stream, extras, p, t, rfl, hex, hp, by simpa using c1, run, by simpa using c2, ?_, rfl⟩
-    cases hb : (Array.foldl (fun x1 x2 => x1 ++ x2) ByteArray.empty p.cap == sess.rootB[i]!)
-    · exact absurd (by simp [bne, hb]) c3
-    · rfl
 
 theorem coins_roundsOf (rs : Array Round) (j : ℕ) :
     (rs[j]!).coins = ((Converse.roundsOf (rs.map (·.coins)))[j]!).coins := by
@@ -131,7 +93,7 @@ theorem repetition_tests (retain : st.tags.retainRounds = true)
     rw [em, List.nil_append] at this
     exact decide_eq_true (answers_of_retains this)
 
-/-- **The new verifier accepts what the deployed one accepts**: a one-table session of a statement that retains its
+/-- **The typed verifier accepts what the deployed one accepts**: a one-table session of a statement that retains its
     rounds' bytes, under `hm96-sha512/v1`. -/
 theorem verifyBytes_of_verify (hms : st.merkle = MerkleScheme.hm96Sha512) (retain : st.tags.retainRounds = true)
     (text : String) (proofs : Array ByteArray)

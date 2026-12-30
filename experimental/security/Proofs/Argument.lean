@@ -1,4 +1,6 @@
-import security.Definitions.Argument
+module
+
+public import security.Definitions.Argument
 
 /-! Facts about the properties of an argument that hold for every
     construction. They read no protocol and no execution model.
@@ -9,6 +11,8 @@ import security.Definitions.Argument
     `KnowledgeSound.map`, within the same bound and with the same reruns.
     It also moves to any other execution whose transcripts read back as
     the first one's (`KnowledgeSound.execution`). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 

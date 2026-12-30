@@ -4,7 +4,7 @@ Start with [one period](verity/protocols/Verity.lean). The prover sends one mess
 
 | Directory | What to read |
 |---|---|
-| [verity/](verity/README.md) | [Shared circuit and protocol language](verity/README.md#what-circuits-and-protocols-share), [actions](verity/protocols/Dataflow.lean) and [party execution](verity/runtime/Runtime.lean) |
+| [verity/](verity/README.md) | [Programs](verity/README.md#writing-a-program), [projection](verity/Projection.lean) and [execution](verity/runtime/Endpoint.lean) |
 | [constructions/](constructions/README.md) | [Read a block and multiply two matrices](constructions/examples/ReadAndMultiply.lean), then [run the same protocols under recursion](constructions/examples/Recursion.lean) |
 | [security/](security/README.md) | The [definitions](security/Definitions/README.md), statements about the implementation and general proofs |
 | [evidence/](evidence/README.md) | Executable examples, proofs about concrete inputs and integration checks |
@@ -19,7 +19,7 @@ For [proof of useful space](security/README.md#5-pous) and [proof of useful band
 
 ## Architecture
 
-[Bit programs](verity/README.md#bit-programs) and protocols share the same graph operations. Start with [NAND, `cond` and `scan`](security/Proofs/Examples/Scan.lean) for small programs. The [program executor](verity/circuits/Program.lean) records the gates that actually run. [Lowering to a fixed circuit](verity/circuits/Dataflow.lean) includes both arms of a conditional.
+[Bit programs](verity/README.md#bit-programs) specialize the [hierarchical program](verity/Program.lean). Start with [NAND, branches and scans](security/Proofs/Examples/Scan.lean) for small programs. The [program executor](verity/circuits/Program.lean) records the gates that actually run. [Lowering to a fixed circuit](verity/circuits/Dataflow.lean) includes both arms of a conditional.
 
 1. [Security goals](security/Definitions/Goals.lean) and [computation](security/Definitions/Computation.lean). What must hold for every feasible prover? Which program inputs, messages and prior decisions can affect the circuit?
 2. [Circuit composition](verity/circuits/Composition.lean). Which checks can we express as one circuit with known outputs? A commitment circuit can expose commitments to the inputs and outputs of a sampled block.
@@ -40,6 +40,10 @@ For any resource claim, ask three questions.
 * **Materialization** — Which values appeared, where and by when?
 * **Causality** — Which inputs were available at that point?
 * **Complexity** — How many extra bits and gates suffice to reconstruct those values jointly?
+
+Start with the [complexity of the declared function](constructions/README.md#comparing-circuit-costs) $f$. A reference implementation determines relative complexity $\beta$. A gate budget determines the declared fraction $\alpha$. The [joint analysis](security/Proofs/Transfer/README.md) introduces a target function $g$ and studies shareability $\gamma$ and the cost multiplier $\rho$ for a circuit computing both.
+
+[Stacked reads](security/README.md#stacked-reads) give an exact tradeoff between saved bits and gates for one-bit XOR encodings. A single circuit produces every receipt. The tradeoff changes with what is known when the bits are saved.
 
 The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace-computation) shows why timing matters. A sender who knows both salts can supply both answers. A sender who commits before either salt arrives leaves the receiver two XORs to compute.
 
@@ -70,6 +74,10 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 | `bash check.sh --proofs` | All active proofs including the concrete examples |
 | `bash check.sh` | Full active audit, fixed memory checks and compiled Core periods via `leanc` |
 | `bash check.sh --legacy` | Archived [Exchange](evidence/legacy/README.md) proofs and reference periods |
+
+Lake builds the same sources. From `experimental/`, `lake build +verity +security` checks Core and the standalone security proofs. Use `lake build +security.Proofs.Examples.Transfer.Declared` for the read and matrix complexity proofs alone. Build an individual construction with `lake build PearlPlus`, for example. The [experimental audit](lean-audit.json) imports those libraries together.
+
+Flock and the evidence library also use deployed verifiers. Run `lake build +constructions.Flock +constructions.Flock.Prover.Sized +evidence` from `security/Proofs/`, which [audits these imports](../security/Proofs/lean-audit.json). The executable in `evidence/Examples/Rounds/Main.lean` runs via `bash check.sh --rounds`. The seven native prover checks run via `bash evidence/flock/verifier.sh`.
 
 Run `bash constructions/check.sh` separately to build and audit the construction libraries. The [recursion example](constructions/examples/Recursion.lean) checks how the verifier handles malformed messages and replies of different lengths.
 

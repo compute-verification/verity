@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Reproduce
+module
+
+public import security.Proofs.Transfer.Reproduce
 
 /-! Bound dependencies between the unchecked parents of required NANDs.
 All probes are on a single subset E of matching inputs. The resulting
 bound is structural, so it applies to the same wiring on every input. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical

@@ -1,10 +1,13 @@
-import constructions.PearlPlus.Correct
-import constructions.PearlPlus.Complete
-import constructions.PearlPlus.Numbers
+module
+
+public import constructions.PearlPlus.Instance
+public import constructions.PearlPlus.Numbers
 
 /-! The hypotheses of `headline` and `point` hold together, at error zero: the sample is the t digits of
     the source, uniform over the sequences of tickets where the sources are all numbers of t digits
     (Common's `baseDigits_uniform`), and the honest prover's ticket lays out exactly one digit's worth of tickets. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity

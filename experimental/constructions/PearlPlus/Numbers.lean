@@ -1,7 +1,11 @@
-import constructions.PearlPlus.Headline
+module
+
+public import constructions.PearlPlus.Headline
 
 /-! The parameter point: 44 tickets drawn. A set of one tenth of the tickets is missed by at most one
     sequence in a hundred, so the headline's bound there is 1/100 and η. By kernel evaluation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity

@@ -1,8 +1,12 @@
-import constructions.Flock.Prover.Reduce
-import Proofs.Flock.Claims.Complete.Zk.Inner
+module
+
+public import constructions.Flock.Prover.Reduce
+public import Proofs.Flock.Claims.Complete.Zk.Inner
 
 /-! The kinds of the prover's wires, one list for its phases, so that their
     graphs compose. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

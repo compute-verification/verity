@@ -1,7 +1,11 @@
-import security.Proofs.InputComplexity
+module
+
+public import security.Proofs.InputComplexity
 
 /-! Routing at the level of copy indices. The queue stores only active
     positions. An absent inbox and a present but empty one are distinct. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.InputComplexity
 open Program

@@ -1,9 +1,15 @@
-import constructions.Flock.Verifier.MaskedEqual
+module
+
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+public import constructions.Flock.Verifier.MaskedEqual
 
 /-! A bounded list's last step takes the items past its usual number. In an
     accepted decision there are none: the lists whose length a masked proof
     file states have the lengths the checks after its decoding ask for. A
     plain file has no such list. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

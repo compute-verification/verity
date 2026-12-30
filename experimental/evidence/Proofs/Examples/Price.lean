@@ -1,12 +1,18 @@
-import verity.circuits.Evaluation
-import evidence.Proofs.Training.Transfer
-import evidence.Proofs.Training.Joint
-import security.Proofs.Examples.Boolean
+module
+
+public import verity.circuits.Evaluation
+public import evidence.Proofs.Training.Transfer
+public import evidence.Proofs.Training.Joint
+public import security.Proofs.Examples.Boolean
 
 /-! Solve the relaxed compute problem for a 64-bit linear prediction task.
     One ordinary unit buys one XOR. Under the illustrative policy a 16-unit
     block can supply two useful bits. No method of realizing those blocks
     on a particular machine is assumed or inferred. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.Price
 open Learning Binary Accounting

@@ -3,8 +3,8 @@ import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 
 /-! **The inner check's rounds on a record that fits a coin array**: the bytes the deployed inner check frames depend on
 the inner proof and the pending bytes alone (`innerBytes`), so every record that fits the coin array with them answers
-the inner check (`inner_answered`), its coins are the coin array's (`innerCoins_agree`), and the deployed inner check runs on
-it where the typed one holds (`inner_runs`). -/
+the inner check (`innerBytes_answered`), its coins are the coin array's (`innerCoins_agree`), and the deployed inner
+check runs on it where the typed one holds (`inner_runs`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine
@@ -40,13 +40,6 @@ theorem innerBytes_answered (pr : _root_.Flock.Zk.InnerProof) (finalC : F128) (n
     Nat.reduceEqDiff, one_ne_zero] at b₀ b₁ b₂ b₃
   exact ⟨⟨n₀.trans counts.sacrifice, b₀⟩, ⟨n₁.trans counts.batch, answersL_of b₁⟩, ⟨n₂.trans counts.β, b₂⟩,
     ⟨n₃.trans counts.columns, answersL_of b₃⟩⟩
-
-/-- **The inner check's converse's record**: some bytes, the same for every record, at which each record that fits the
-    coin array answers the inner check. -/
-theorem inner_answered (pr : _root_.Flock.Zk.InnerProof) (finalC : F128) (n : ℕ) (κ : Array (Array F128)) (k : ℕ)
-    (counts : InnerCounts n κ k) : ∃ F : ℕ → ByteArray, ∀ rs, Fits κ F rs k (k + 4) → RoundsWF rs →
-      InnerAnswered pr finalC n ⟨rs, k, ByteArray.empty⟩ :=
-  ⟨_, fun rs fits _ => innerBytes_answered pr finalC n κ k _ _ rs counts le_rfl fits⟩
 
 /-- The inner coins depend on their four rounds' coins alone. -/
 theorem innerCoins_agree (rs rs' : Array Round) (k : ℕ)

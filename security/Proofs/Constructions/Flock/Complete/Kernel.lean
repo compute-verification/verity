@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Complete.Decision
-import Proofs.Constructions.Flock.Complete.Honest
-import Proofs.Flock.Claims.Complete.Walk
-import Proofs.Constructions.Flock.Headline
+module
+
+public import Proofs.Constructions.Flock.Complete.Decision
+public import Proofs.Constructions.Flock.Complete.Honest
+public import Proofs.Flock.Claims.Complete.Walk
+public import Proofs.Constructions.Flock.Headline
 
 /-!
 # The objects completeness at Core's run is about
@@ -10,6 +12,8 @@ import Proofs.Constructions.Flock.Headline
 `Record.decode` reads of the record (`recordSess`), by functions of the setting, the statement, the witness, the tape
 and the live coins.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -67,7 +71,7 @@ inductive PrintableJson : Lean.Json → Prop
   | obj {m : Std.TreeMap.Raw String Lean.Json} (hm : m.WF) (hk : ∀ k v, m.get? k = some v → Printable k)
       (h : ∀ k v, m.get? k = some v → PrintableJson v) : PrintableJson (.obj m)
 
-instance (x : String) : Decidable (Printable x) :=
+instance instDecidablePrintable (x : String) : Decidable (Printable x) :=
   decidable_of_iff ((x.toList.all fun c => decide (0x20 ≤ c.toNat ∧ c.toNat < 0x7f)) = true) (by simp [Printable])
 
 /-- What a record writes of a setting is printable ASCII, at the tags a mode sets up with: the record's canonical-text

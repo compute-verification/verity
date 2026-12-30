@@ -1,9 +1,13 @@
-import Proofs.Constructions.Flock.Verifier
-import Proofs.Constructions.Flock.Play
-import Proofs.Constructions.Flock.Complete.Play
-import Proofs.Constructions.Flock.Masked.PlayZk
-import Proofs.Constructions.Flock.Witness.Hypotheses
-import Proofs.Constructions.Flock.Spot.Rate
+module
+
+public import Proofs.Constructions.Flock.Verifier
+public import Proofs.Constructions.Flock.Play
+public import Proofs.Constructions.Flock.Complete.Play
+public import Proofs.Constructions.Flock.Masked.PlayZk
+public import Proofs.Constructions.Flock.Masked.Children
+public import Proofs.Constructions.Flock.Masked.Numbers
+public import Proofs.Constructions.Flock.Witness.Hypotheses
+public import Proofs.Constructions.Flock.Spot.Rate
 
 /-!
 # Flock and masked Flock: from each headline to the executable verifier
@@ -113,7 +117,7 @@ accepts concrete files; `masked_complete_instance` does, for the completeness of
 (e) A number for every prover: as for Flock, the terms are at the game's strategy this prover gives (`strategyZk`).
     At `m = 25` and a bound `κ` on the named finders (`Masked.FindersBelow`): at most
     `2^-203 + κ + 17864·√κ + 2^(13+b)·κ + 2^-b` for both (`Masked.sound_of_masked_setting_play_25`,
-    `Masked.knowledge_sound_of_masked_setting_play_25`, `Numbers.lean`).
+    `Masked.knowledge_sound_of_masked_setting_play_25`, `Masked/Numbers.lean`).
 
 ### SHVZK of masked Flock: `shvzk_of_masked_fitted_play` (`Masked/PlayZk.lean`)
 (a) ONE execution's view (every turn's result), its distribution over the honest prover's tape at each fixed `first` and
@@ -190,6 +194,8 @@ accepts concrete files; `masked_complete_instance` does, for the completeness of
   `Direct/`: a repetition's accept, on the dataflow programs run side by side: the one proof both completeness
   headlines read. `Shared/Reduce.lean`: a sumcheck's rounds as a fold, which it reads.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

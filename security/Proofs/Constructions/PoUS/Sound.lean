@@ -1,8 +1,10 @@
-import Proofs.Constructions.Chance
-import Proofs.Constructions.PoUS.Relation
-import Proofs.Constructions.PoUS.Verifier
-import Proofs.Pous.PeriodDeployed
-import Proofs.Pous
+module
+
+public import Proofs.Constructions.Chance
+public import Proofs.Constructions.PoUS.Relation
+public import Proofs.Constructions.PoUS.Verifier
+public import Proofs.Pous.PeriodDeployed
+public import Proofs.Pous
 
 /-!
 # PoUS: soundness
@@ -13,6 +15,8 @@ import Proofs.Pous
   argument.
 * Findings: `certify_deployed`, `certify_small`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 20000

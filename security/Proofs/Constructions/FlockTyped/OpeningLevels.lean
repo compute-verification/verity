@@ -58,7 +58,9 @@ theorem openingLevels_eq (S : Constraints) (w : Witness S) (b : Batched F F S) (
         Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
       let st := ((List.range (sch.length - 1)).zip c.folds).foldl (lvStep ω node leaf saltBits low unpack sch w.tape)
         (f₀, (commit ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) (packed pack w) (saltsAt saltBits sch w.tape 0)).1, [], [])
-      (st.1, st.2.1, st.2.2.1, st.2.2.2, (sample (packed pack w) c.point).2, f₀) := rfl
+      (st.1, st.2.1, st.2.2.1, st.2.2.2, (sample (packed pack w) c.point).2, f₀) := by
+  simp only [openingLevels, firstFront, memo_fn, Front.tabled_eq]
+  rfl
 
 /-- **Level 0's start tracks the front**: on a true batched claim, the check's first claim is the first front's. -/
 theorem begin_tracks (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningCoins F)
@@ -98,7 +100,9 @@ theorem foldLevel_next (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Com
     res.1.2 = (commit ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) res.1.1.table (saltsAt saltBits sch tape (l + 1))).1 ∧
       res.2.1.cap = (commit ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) res.1.1.table
         (saltsAt saltBits sch tape (l + 1))).2 ∧ ∃ y₁ y₂, res.2.1.samples = [y₁, y₂] :=
-  ⟨rfl, rfl, _, _, rfl⟩
+  by
+  simp only [foldLevel, Front.tabled_eq]
+  exact ⟨rfl, rfl, _, _, rfl⟩
 
 /-- The schedule's numbers at a level. -/
 theorem level_numbers (m l : ℕ) (h1 : 22 ≤ m) (h2 : m ≤ 35) :

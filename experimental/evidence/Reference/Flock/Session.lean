@@ -1,8 +1,12 @@
-import constructions.Flock.Masked
-import evidence.Reference.Flock.Rounds
+module
+
+public import constructions.Flock.Masked
+public import evidence.Reference.Flock.Rounds
 
 /-! The session numbered, for the proofs, and its graph's execution read
     through it. No construction or statement reads the numbered protocol. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock
@@ -18,15 +22,15 @@ theorem ok_of_bind {f : Rounds.History → Option Rounds.Message} {x : Except St
 
 /-- One statement's interaction, then a verdict, as a Core protocol. -/
 def protocolWith (o : Ops) (s : Setting) (decision : Setting → List Rounds.Message → V Unit := decisionWith o) :
-    Rounds.Protocol Ask := argument s.schedule.turns fun ms => (decision s ms).isOk
+    Rounds.RoundList Ask := argument s.schedule.turns fun ms => (decision s ms).isOk
 
 /-- Flock for one statement as a Core protocol. -/
-def protocol (s : Setting) : Rounds.Protocol Ask := inlined% protocolWith Plain.ops s decision
+def protocol (s : Setting) : Rounds.RoundList Ask := inlined% protocolWith Plain.ops s decision
 
 theorem protocol_eq (s : Setting) : protocol s = protocolWith Plain.ops s := rfl
 
 /-- **The session's graph at execution.** Against every handler its run is
-    `Protocol.interact` on the numbered session: the verdict is the entry
+    `RoundList.interact` on the numbered session: the verdict is the entry
     after the turns and the record is the history. -/
 theorem graphWith_interact {m : Type → Type} [Monad m] [LawfulMonad m] [MonadExceptOf String m] (o : Ops) (s : Setting)
     (decision : Setting → List Rounds.Message → V Unit) (reply : Handler Ask m) :
@@ -49,7 +53,7 @@ variable {s : Setting}
     protocol. A verdict of one means every message arrived and Flock's
     verifier accepted them. -/
 theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
+    (ran : Rounds.RoundList.interact (protocol s) reply = .ok h)
     (one : h[s.schedule.turns.length]?.join = some [true]) :
     ∃ messages, (List.range s.schedule.turns.length).mapM (fun i => h[i]?.join) = some messages ∧
       Accepts s messages := by
@@ -60,7 +64,7 @@ theorem protocol_accepted {reply : Rounds.Reply Ask} {h : Rounds.History} (hones
 
 /-- One omitted reply or one missing coin leaves the verdict absent. -/
 theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest : Rounds.Follows "verifier" reply)
-    (ran : Rounds.Protocol.interact (protocol s) reply = .ok h)
+    (ran : Rounds.RoundList.interact (protocol s) reply = .ok h)
     {i : Nat} (lt : i < s.schedule.turns.length) (omitted : h[i]?.join = none) :
     h[s.schedule.turns.length]?.join = none := by
   unfold protocol argument at ran
@@ -74,7 +78,7 @@ namespace Verity.Flock.Masked
 open Verity.Flock.Argument
 
 /-- Masked Flock for one statement, numbered. -/
-def protocol (s : Setting) : Rounds.Protocol Ask := protocolWith ops s
+def protocol (s : Setting) : Rounds.RoundList Ask := protocolWith ops s
 
 theorem graph_interact_protocol {m : Type → Type} [Monad m] [LawfulMonad m] [MonadExceptOf String m] (s : Setting)
     (reply : Rounds.Handler Ask m) :

@@ -1,7 +1,11 @@
-import constructions.ForcedReads.Scripted
+module
+
+public import constructions.ForcedReads.Scripted
 
 /-! The declared events and the keys they put each read under, and the messages of a scripted
     prover for any declared events. ONE execution throughout; no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity
@@ -213,7 +217,7 @@ theorem follows_events {W : Widths} {R : Nat} (f : List (List Nat) → List Nat)
       Follows (some ∘ f) ω pre k (wturns W es ++ bs) (script c κ d blk sd es st ++ [[coin],reveal coin] ++ L)
   | [], st, pre, k, next, coins, _, cont => by
     have c0 := coins 0 coin (by simp [coinWords])
-    have n1 := next [[coin]] (by simp [turns])
+    have n1 := next [[coin]] (by simp [turns,closing])
     simp [nextMessage] at n1
     exact ⟨by rw [← c0]; rfl,wn,congrArg some n1,wo,by simpa [script,coinWords] using cont⟩
   | .write j :: es, st, pre, k, next, coins, le, cont => by

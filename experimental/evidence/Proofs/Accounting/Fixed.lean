@@ -1,8 +1,12 @@
-import evidence.Proofs.Accounting.Consequences
+module
+
+public import evidence.Proofs.Accounting.Consequences
 
 /-! The executable reference uses two fixed read addresses and one
     predictable opening. Determine the joint information requirement
     through the last reply. No random challenge hypothesis here. -/
+
+@[expose] public section
 namespace Verity.Store
 open Accounting
 

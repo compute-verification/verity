@@ -1,10 +1,14 @@
-import Flock.Zk
-import constructions.Flock.Verifier.Settle
+module
+
+public import Flock.Zk
+public import constructions.Flock.Verifier.Settle
 
 /-! The Ligerito opening as one program for plain and masked Flock. Masked
     Flock's level 0 is hiding: the lane phase ends in blinded values, and
     its rows carry four more lanes. Those are the `some` arms. Every level
     above, and the final check, are the same for both. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

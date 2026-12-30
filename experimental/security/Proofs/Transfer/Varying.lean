@@ -1,10 +1,15 @@
-import security.Proofs.Transfer.Structural
+module
+
+public import security.Proofs.Transfer.Structural
+public import security.Proofs.Transfer.Cone
 
 /-! Fix the task input and vary only the challenges. A gate with
     a constant parent can only copy, negate or introduce a constant.
     Count the different new functions up to negation. Each one
     needs a gate with two varying parents. At a fixed challenge
     such a gate can never read a task bit directly. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical InputComplexity
@@ -149,5 +154,68 @@ theorem varying.whole (data : A → D → Bool) (layout : I → D)
   rcases split (feed u) with fixed|free
   · exact .inr (.inl (cover _ hp _ hu input fixed))
   exact .inr (.inr ⟨input,free⟩)
+
+/-- Hold the task input fixed for one test of the wiring. Mark every
+    wire that stays constant as the challenge varies. Both parents of
+    each counted gate are unmarked. Thus at most s gates in the cone
+    can introduce a marked input. The resulting support works for all
+    task inputs and all challenges, even outside the test. -/
+theorem varying.selected {V Y : Type} {layout : C.Gate → I ⊕ V}
+    (x : I → Bool) (coins : Z → V → Bool)
+    (room : C.computedGates.length ≤ (varying C layout (fun z => Sum.elim x (coins z))).length+s)
+    (out : Y → C.Gate) (ys : List Y) (all : ∀ y, y ∈ ys) :
+    ∃ bs : List I, bs.length ≤ s + ys.length ∧
+      ∀ (v : V → Bool) (a b : I → Bool), (∀ i ∈ bs, a i = b i) →
+        C.evaluate BitOp.eval (Sum.elim a v ∘ layout) ∘ out =
+        C.evaluate BitOp.eval (Sum.elim b v ∘ layout) ∘ out := by
+  let test := fun z => Sum.elim x (coins z)
+  let val := trace C layout test
+  let mark (p : C.Gate) := decide (∀ z w, val z p = val w p)
+  have closed (p) (hp : C.computed p = true) (src : ∀ u ∈ C.sources p, mark u = true) :
+      mark p = true := by
+    apply decide_eq_true
+    intro z w
+    unfold val trace
+    rw [CircuitDescription.evaluate,CircuitDescription.evaluate]
+    cases e : C.gate p with
+    | input => simp [CircuitDescription.computed,e] at hp
+    | apply op args =>
+      apply congrArg (BitOp.eval op)
+      funext j
+      exact of_decide_eq_true (src _ (by rw [CircuitDescription.sources,e]
+                                         exact List.mem_ofFn.mpr ⟨j,rfl⟩)) z w
+  let touches := fun p => (C.sources p).any mark
+  have complement : varying C layout test = C.computedGates.filter (fun p => decide (¬touches p = true)) := by
+    apply List.filter_congr
+    intro p _
+    rw [Bool.eq_iff_iff]
+    simp [touches,mark,val,List.any_eq_true]
+  have bound : (C.computedGates.filter touches).length ≤ s := by
+    have split := List.length_eq_countP_add_countP touches (l := C.computedGates)
+    simp only [List.countP_eq_length_filter] at split
+    rw [complement] at room
+    omega
+  obtain ⟨raw,len,agree⟩ := marked_cone mark closed layout (ys.map out)
+  let left : I ⊕ V → Option I := Sum.elim some (fun _ => none)
+  refine ⟨raw.filterMap left,Nat.le_trans (List.length_filterMap_le _ _) ?_,?_⟩
+  · rw [List.length_map] at len
+    exact Nat.le_trans len (Nat.add_le_add_right bound _)
+  intro v a b same
+  funext y
+  refine agree (Sum.elim a v) (Sum.elim b v) ?_ ?_ _ (List.mem_map_of_mem (all y))
+  · rintro (i|j) mem
+    · exact same i (List.mem_filterMap.mpr ⟨_,mem,rfl⟩)
+    · rfl
+  intro p input no
+  cases e : layout p with
+  | inr => rfl
+  | inl =>
+    have yes : mark p = true := by
+      apply decide_eq_true
+      intro z w
+      unfold val trace
+      rw [C.evaluate_input _ _ _ input,C.evaluate_input _ _ _ input]
+      simp [test,e]
+    exact (Bool.noConfusion (yes.symm.trans no))
 
 end Verity.Transfer

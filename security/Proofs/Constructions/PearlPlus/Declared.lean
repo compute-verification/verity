@@ -1,6 +1,11 @@
-import Proofs.Constructions.Lists
-import Proofs.Constructions.PearlPlus.Extract
-import Proofs.Constructions.PearlPlus.Graph
+module
+
+import all Lean.Data.Json.Basic
+import all Init.Data.Ord.String
+import all Init.Data.String.Defs
+public import Proofs.Constructions.Lists
+public import Proofs.Constructions.PearlPlus.Extract
+public import Proofs.Constructions.PearlPlus.Graph
 
 /-!
 # PoUW, what a version-2 window record holds a run to
@@ -13,6 +18,8 @@ the stated roots as a set (`weightsRoot_perm`). A W that states no version ties 
 of its fixed operands.
 -/
 
+@[expose] public section
+
 set_option autoImplicit false
 
 namespace Verity.Constructions.PearlPlus
@@ -22,7 +29,7 @@ open Lean (Json)
 
 /-! ## The wanted entries -/
 
-instance : LawfulBEq Want where
+instance instLawfulBEqWant_proofs : LawfulBEq Want where
   rfl {a} := by cases a with
     | str s => exact beq_self_eq_true s
     | nat n => exact beq_self_eq_true n

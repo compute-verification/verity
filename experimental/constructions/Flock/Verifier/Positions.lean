@@ -1,7 +1,11 @@
-import Flock.Ligerito
+module
+
+public import Flock.Ligerito
 
 /-! How many queries a level has: its strata fix it, and the coins do not
     change it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

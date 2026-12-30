@@ -1,4 +1,6 @@
-import Proofs.Properties.Pous.RunAt
+module
+
+public import Proofs.Properties.Pous.RunAt
 
 /-!
 # PoUS: what an accepted run establishes
@@ -7,6 +9,8 @@ The relation, read off `Pous.EndToEnd.RunCertifiesAt`'s conclusion and split in 
 establishes outright (`Setup`), and the part it establishes up to a break of the run's own data (`Answered`, else
 `Break`). Every conjunct is a deployed definition; nothing is restated.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

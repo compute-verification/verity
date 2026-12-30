@@ -1,5 +1,9 @@
-import security.Definitions.Goals
-import security.Definitions.Finite
+module
+
+public import security.Definitions.Goals
+public import security.Definitions.Finite
+
+@[expose] public section
 
 namespace Verity.Security
 

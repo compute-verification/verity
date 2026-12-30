@@ -1,5 +1,7 @@
-import verity.circuits.Partition
-import security.Definitions.Protocols.Circuit
+module
+
+public import verity.circuits.Partition
+public import security.Definitions.Protocols.Circuit
 
 /-! A two-stage layout of a circuit. Every stage-one block has the same
     number of children. A child owns its gates and lists its ports in the
@@ -8,6 +10,8 @@ import security.Definitions.Protocols.Circuit
     Two children that share a wire list the same port, so they read the
     same commitment. The checks are executable and take one pass over the
     circuit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Sampled
 

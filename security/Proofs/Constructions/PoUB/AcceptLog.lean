@@ -1,13 +1,17 @@
-import Proofs.Constructions.PoUB.AcceptSession
-import Proofs.Constructions.PoUB.Close
-import Proofs.Constructions.PoUB.Lines
-import Proofs.Flock.Bridge.QsRows.FirstReads
+module
+
+public import Proofs.Constructions.PoUB.AcceptSession
+public import Proofs.Constructions.PoUB.Close
+public import Proofs.Constructions.PoUB.Lines
+public import Proofs.Flock.Bridge.QsRows.FirstReads
 
 /-!
 # PoUB (P2): the check accepts an honest log
 
 `accept_ok`: some signed log is accepted by `verify`, on the one open premise `Presentable`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

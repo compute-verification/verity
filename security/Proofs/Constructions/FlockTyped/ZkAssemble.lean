@@ -17,7 +17,7 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F]
 /-- Level 0's tree from the core's view: its leaves in position order, up to the cap. -/
 def assembleLayers0 (v : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c
     M).View) : List (List Digest) :=
-  let lv := hiddenLevel S.m
+  let lv := hiddenLevel0 S.m
   layersUp node (lv.d - lv.cap)
     ((List.range (2 ^ lv.d)).map (byPosition (c.opened0 low) (c.hidden0 low) v.leaves0.1 v.leaves0.2))
 
@@ -26,7 +26,7 @@ def assembleLayers0 (v : (tableAt lagrange skip pinned packing ω padding node l
     rows, their salts and the tree, the others the levels'. -/
 def assembleRep (v : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).View)
     (r : Fin 2) : MaskedOpenings Digest F × MaskedResponse Digest F S :=
-  let lv := hiddenLevel S.m
+  let lv := hiddenLevel0 S.m
   let depth := innerDepth (padCount S)
   let k := c.rep r
   let at0 := fun p => (c.opened0 low).idxOf p

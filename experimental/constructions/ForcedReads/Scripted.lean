@@ -1,10 +1,14 @@
-import constructions.ForcedReads.Sound
+module
+
+public import constructions.ForcedReads.Sound
 
 /-! A prover that answers from the messages so far, on Core's graph, and its run.
 
     The wire carries each message at its width. The verifier's check on a scripted prover's messages
     is its check of the openings against the script's reads. ONE execution throughout; no
     assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -88,21 +92,16 @@ def Follows (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) 
   | pre, k, (false,w) :: bs, m :: L => m = [ω k] ∧ InWidth w m ∧ Follows answer ω (pre ++ [m]) (k+1) bs L
   | _, _, _, _ => False
 
-/-- The turns of a run with their widths. -/
+/-- The turns of the events with their widths, a pass's close as its sample coin and openings. -/
+def closedTurns (W : Widths) (event : Option Event) : List (Bool × Nat) :=
+  (event.elim closing Event.pattern).map fun t => (t.1.isSome, t.2 W)
+
 def wturns (W : Widths) (events : List Event) : List (Bool × Nat) :=
-  events.flatMap (fun e => e.turns.zip (e.widths W)) ++ [(false,W.coin),(true,W.opening)]
-
-theorem wturns_fst (W : Widths) (events : List Event) : (wturns W events).map Prod.fst = turns events := by
-  simp only [wturns,turns,List.map_append,List.map_flatMap]
-  rw [show (fun e : Event => (e.turns.zip (e.widths W)).map Prod.fst) = Event.turns from funext fun e => by cases e <;> rfl]; rfl
-
-theorem wturns_snd (W : Widths) (events : List Event) : (wturns W events).map Prod.snd = widths W events := by
-  simp only [wturns,widths,List.map_append,List.map_flatMap]
-  rw [show (fun e : Event => (e.turns.zip (e.widths W)).map Prod.snd) = Event.widths W from funext fun e => by cases e <;> rfl]; rfl
+  events.flatMap (fun e => closedTurns W (some e)) ++ closedTurns W none
 
 /-- **The run of a prover that answers from the messages so far.** If L follows, the log's messages
     are L, as sent, and the wire carries each. ONE execution. -/
-theorem follows_said (wd : List Nat) (A : ∀ n, Action Ask n) (party : ∀ n, (A n).party = "prover")
+theorem follows_said (wd : List Nat) (A : ∀ n, Local Ask n) (party : ∀ n, (A n).party = "prover")
     (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) :
     ∀ (bs : List (Bool × Nat)) (L pre : List (List Nat)) (h : Log), h.length = pre.length →
       wd.drop pre.length = bs.map Prod.snd → said h = (encs wd pre).map some → Fits wd pre →
@@ -122,7 +121,7 @@ theorem follows_said (wd : List Nat) (A : ∀ n, Action Ask n) (party : ∀ n, (
         InWidth w m ∧ Follows answer ω (pre ++ [m]) (nextTurn (turn (answering (widthAt wd) answer) "prover" (coins ω) [] h a) "verifier") bs L := by
       cases who
       · refine ⟨?_,f.2.1,by simpa [a,turn_eq,nextTurn,List.countP_append,args,coinTurn] using f.2.2⟩
-        simp [a,reply,StateT.run,record_fst,args,coinTurn,Action.respond,PrivateInput.respond,coins,f.1,enc,word,Functor.map,len]
+        simp [a,reply,StateT.run,record_fst,args,coinTurn,Local.respond,PrivateInput.respond,coins,f.1,enc,word,Functor.map,len]
       · refine ⟨?_,f.2.1,by simpa [a,turn_eq,nextTurn,List.countP_append,args,party] using f.2.2⟩
         simp only [a,reply,StateT.run,record_fst,args,party,Option.bind_some,beq_self_eq_true,↓reduceIte]
         rw [answering_last List.getLast?_concat,inWords,List.tail_cons,decs_encs fits,f.1,length_encs]; rfl

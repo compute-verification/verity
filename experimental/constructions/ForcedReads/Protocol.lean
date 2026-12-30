@@ -1,14 +1,18 @@
-import constructions.ForcedReads.Codec
-import constructions.Common.Break
-import constructions.Common.Chain
-import verity.protocols.Composition
+module
+
+public import constructions.ForcedReads.Codec
+public import constructions.Common.Break
+public import constructions.Common.Chain
+public import verity.protocols.Composition
 
 /-! Forced memory reads: the messages, the verifier's check, and the protocol as a graph of Core's.
 
     The prover chooses the interleaving. Core's graphs are static, so the sequence of events is a declared
     parameter here, and only the index a read names is the prover's message. Core can express a
-    prover-chosen kind per slot up to a declared capacity (`Dataflow.cond` on a bit the prover sends); what
+    prover-chosen kind per slot up to a declared capacity (`Dataflow.Program.cond` on a bit the prover sends); what
     it lacks is a loop whose length a party decides during the run. That graph is not built here. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -42,7 +46,7 @@ structure Scheme where
     words, each with a salt, under one commitment. -/
 def Commits (commit : Nat → Nat → Nat) (c B salt : Nat) : Prop := commit B salt = c
 
-instance (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits commit c B salt) :=
+instance instDecidableCommits (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits commit c B salt) :=
   inferInstanceAs (Decidable (commit B salt = c))
 
 /-- **The finder of a commitment's break**, from two openings: a collision where the data differ and the
@@ -72,23 +76,29 @@ inductive Event where
 inductive Reply where
   | commitment | index | digest | opening
 
-/-- Each entry gives the reply, or a verifier challenge, and the width of a word.
-    The verifier and the honest device use the same order and encoding. -/
-def Event.pattern : Event → List (Option Reply × (Widths → Nat))
-  | .write _ => [(some .commitment, Widths.commitment), (none, Widths.key)]
-  | .rekey _ => [(none, Widths.key)]
-  | .read => [(some .index, Widths.index), (none, Widths.challenge), (some .digest, Widths.digest)]
+abbrev Reply.width : Reply → Widths → Nat
+  | .commitment => Widths.commitment
+  | .index => Widths.index
+  | .digest => Widths.digest
+  | .opening => Widths.opening
 
-def pattern (passes : List (List Event)) : List (Option Reply × (Widths → Nat)) :=
-  passes.flatMap fun es => es.flatMap Event.pattern ++ [(none, Widths.coin), (some .opening, Widths.opening)]
+abbrev Reply.withWidth (r : Reply) := (some r, r.width)
+
+/-- A reply selects its word width. A verifier challenge specifies its own. -/
+def Event.pattern : Event → List (Option Reply × (Widths → Nat))
+  | .write _ => [Reply.withWidth .commitment, (none, Widths.key)]
+  | .rekey _ => [(none, Widths.key)]
+  | .read => [Reply.withWidth .index, (none, Widths.challenge), Reply.withWidth .digest]
+
+def closing : List (Option Reply × (Widths → Nat)) :=
+  [(none, Widths.coin), Reply.withWidth .opening]
+
+def pattern (passes : List (List Event)) :=
+  passes.flatMap fun es => es.flatMap Event.pattern ++ closing
 
 def Event.turns (e : Event) := e.pattern.map fun t => t.1.isSome
 
-def turns (events : List Event) : List Bool := events.flatMap Event.turns ++ [false,true]
-
-def Event.widths (W : Widths) (e : Event) := e.pattern.map fun t => t.2 W
-
-def widths (W : Widths) (events : List Event) : List Nat := events.flatMap (Event.widths W) ++ [W.coin,W.opening]
+def turns (events : List Event) : List Bool := events.flatMap Event.turns ++ closing.map (·.1.isSome)
 
 /-- A read as the verifier sees it: the block named, that block's commitment and key in use when the
     index was sent, the read's challenge, and the digest sent. -/
@@ -128,7 +138,7 @@ theorem Read.Holds.result {S : Scheme} {r : Read} {B salt : Nat} (h : r.Holds S 
     S.codec.respond S.hash r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
   rw [S.codec.respond_encode,h.2]
 
-instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
+instance instDecidableHolds (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
   unfold Read.Holds; infer_instance
 
 /-- What the verifier computes on an opened read: the commitment, H of the opened encoding, and one
@@ -214,10 +224,10 @@ inductive Ask : Inputs where
     blocks written and their keys carry over from pass to pass, the reads do not. Use `[events]` for one pass. -/
 
 /-- The messages of a run of passes in order: each pass's events', then its sample coin and openings. -/
-def passTurns (passes : List (List Event)) : List Bool := passes.flatMap turns
+def passTurns (passes : List (List Event)) : List Bool := (pattern passes).map (·.1.isSome)
 
 /-- The width of the words of each message of a run of passes. -/
-def passWidths (W : Widths) (passes : List (List Event)) : List Nat := passes.flatMap (widths W)
+def passWidths (W : Widths) (passes : List (List Event)) : List Nat := (pattern passes).map fun t => t.2 W
 
 /-- The verifier's check of a run of passes, on the words of every message in order: each pass's reads
     are read under the commitments and keys the view holds then, and opened by the pass's own coin. -/
@@ -235,20 +245,20 @@ def encodedReply (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Wit
     (List.ofFn args)
 
 def message (S : Scheme) (passes : List (List Event)) (p v : Party)
-    (t : Option Reply × (Widths → Nat)) (n : Nat) : Move Ask p v Reply n :=
+    (t : Option Reply × (Widths → Nat)) (n : Nat) : Send Ask p v Reply n :=
   match t.1 with
-  | some r => .reply r (.plan p) (encodedReply S passes)
-  | none => .challenge (.coin v (t.2 S.widths), t.2 S.widths)
+  | some r => .prover r (.plan p) (encodedReply S passes)
+  | none => .verifier (.coin v (t.2 S.widths), t.2 S.widths)
 
 def messages (S : Scheme) (passes : List (List Event)) (p v : Party) :
-    Interaction Ask p v (Fin 1) (Fin (1 + (pattern passes).length)) Reply :=
+    Protocol (Send Ask p v Reply) (Fin 1) (Fin (1 + (pattern passes).length)) :=
   history 0 ((pattern passes).map (message S passes p v)) (by simp)
 
 def test (S : Scheme) (passes : List (List Event)) (xs : List Message) : Bool :=
   acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}
 
 /-- Every pass in order followed by the verifier's test. -/
-def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
-  Interaction.live (messages S passes p v) (test S passes)
+def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Protocol (Local Ask) (Fin 1) Unit :=
+  Protocol.live (messages S passes p v) (test S passes)
 
 end Constructions.ForcedReads

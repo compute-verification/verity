@@ -1,8 +1,12 @@
-import constructions.Flock.Verifier.Decision
-import constructions.Flock.Verifier.LinkClaims
+module
+
+public import constructions.Flock.Verifier.Decision
+public import constructions.Flock.Verifier.LinkClaims
 
 /-! The decision's graph evaluates to the deployed decision, on every input:
     the same acceptance and the same refusal. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

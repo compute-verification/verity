@@ -1,0 +1,549 @@
+module
+
+public import security.Proofs.Projection
+
+/-! Every maximal sequence of synchronous rendezvous completes with the prescribed results. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Verity.Endpoint
+variable {L V : Type} {A : L → Type}
+
+/-- Exactly two endpoints advance. Each knows only its own continuation. -/
+structure Step (p q : (∀ l, Endpoint L V (A l))) (e : Delivery L V) : Prop where
+  ne : e.src ≠ e.dst
+  sender : p e.src = .send e.dst e.value (q e.src)
+  receiver : ∃ k, p e.dst = .recv e.src k ∧ k e.value = q e.dst
+  other : ∀ l, l ≠ e.src → l ≠ e.dst → p l = q l
+
+inductive Completes (y : ∀ l, A l) : Nat → ((∀ l, Endpoint L V (A l))) → Prop where
+  | done {p} : (∀ l, p l = .done (y l)) → Completes y 0 p
+  | more {p n} : (∃ e q, Step p q e) →
+      (∀ e q, Step p q e → Completes y n q) → Completes y (n+1) p
+
+/-- Keep all and only this endpoint's sends and receives, in order. -/
+def traffic [DecidableEq L] (l : L) (t : List (Delivery L V)) :=
+  t.filter fun e => decide (l = e.src ∨ l = e.dst)
+
+private theorem step?_iff [DecidableEq L] {p q : ∀ l, Endpoint L V (A l)} {e : Delivery L V}
+    {a : L} {allow : Delivery L V → Bool} :
+    step? p a allow = some (e, q) ↔ a = e.src ∧ allow e ∧ Step p q e := by
+  constructor
+  · intro r
+    simp only [step?] at r
+    split at r <;> try contradiction
+    split at r <;> try contradiction
+    split at r <;> try contradiction
+    rename_i hdst h
+    obtain ⟨neq,rfl,ok⟩ := h
+    cases r
+    refine ⟨rfl,ok,neq,?_,⟨_,hdst,?_⟩,?_⟩
+    · simp; assumption
+    · simp [Ne.symm neq]
+    · intro l ls ld
+      simp only at ls ld
+      simp [ls,ld]
+  · obtain ⟨s,d,v⟩ := e
+    rintro ⟨rfl,ok,ne,send,⟨k,recv,hk⟩,other⟩
+    simp only at *
+    simp [step?, send, recv, ne, ok]
+    funext l
+    split
+    · subst l; rfl
+    split
+    · subst l; exact hk
+    · exact other l (by assumption) (by assumption)
+
+private theorem start {a b : L} {v : V} {α} {p : Endpoint L V α} {z : α}
+    {t} (h : Follows a p (⟨a,b,v⟩ :: t) z) : a ≠ b ∧ ∃ k, p = .send b v k := by
+  cases h with
+  | send ne _ => exact ⟨ne,_,rfl⟩
+  | recv => contradiction
+  | skip => contradiction
+
+private theorem finish {a b : L} {v : V} {α} {p : Endpoint L V α} {z : α}
+    {t} (h : Follows b p (⟨a,b,v⟩ :: t) z) : ∃ k, p = .recv a k := by
+  cases h with
+  | send => contradiction
+  | recv => exact ⟨_,rfl⟩
+  | skip => contradiction
+
+section
+variable [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {y : ∀ l, A l}
+  {s t : List (Delivery L V)}
+
+private theorem local_traffic {l : L} {α} {a : Endpoint L V α} {x : α}
+    (h : Follows l a t x) : Follows l a (traffic l t) x := by
+  induction h with
+  | done => exact .done _
+  | send ne _ ih => simpa [traffic] using Follows.send ne ih
+  | recv ne _ ih => simpa [traffic] using Follows.recv ne ih
+  | skip ns nd _ ih => simpa [traffic,ns,nd] using ih
+
+private theorem restore_traffic {l : L} {α} {a : Endpoint L V α} {x : α}
+    (h : Follows l a (traffic l t) x) : Follows l a t x := by
+  induction t generalizing a with
+  | nil => exact h
+  | cons e t ih =>
+    simp only [traffic,List.filter_cons] at h
+    split at h
+    · cases h with
+      | send ne h => exact .send ne (ih h)
+      | recv ne h => exact .recv ne (ih h)
+      | skip ns nd _tail =>
+        rename_i seen
+        simp [ns,nd] at seen
+    · rename_i skipped
+      simp only [decide_eq_true_eq, not_or] at skipped
+      exact .skip skipped.1 skipped.2 (ih h)
+
+/-- A matching send and receive can pass exactly the unrelated deliveries
+    that precede them. Neither endpoint participates in those deliveries. -/
+private theorem move_first {a b : L} {α β} {v : V} {k : Endpoint L V α}
+    {j : V → Endpoint L V β} {x : α} {z : β}
+    (send : Follows a (.send b v k) t x) (recv : Follows b (.recv a j) t z) :
+    ∃ u, t.length = u.length + 1 ∧ ∀ l, traffic l t = traffic l (⟨a,b,v⟩ :: u) := by
+  induction t with
+  | nil => cases send
+  | cons f t ih =>
+    cases send with
+    | send => exact ⟨t,rfl,fun _ => rfl⟩
+    | @skip source dest value _ _ _ sa da next =>
+      cases recv with
+      | recv => contradiction
+      | skip sb db rest =>
+        obtain ⟨u,len,order⟩ := ih next rest
+        refine ⟨⟨source,dest,value⟩ :: u,by simp [len],fun l => ?_⟩
+        specialize order l
+        unfold traffic at *
+        rw [List.filter_cons,order,List.filter_cons,List.filter_cons,List.filter_cons]
+        by_cases ha : l = a
+        · simp [ha,sa,da]
+        by_cases hb : l = b
+        · simp [hb,sb,db]
+        simp [ha,hb]
+
+private theorem advance {q : ∀ l, Endpoint L V (A l)} {e : Delivery L V}
+    (h : ∀ l, Follows l (p l) t (y l)) (s : Step p q e) :
+    ∃ u, t.length = u.length + 1 ∧
+      (∀ l, traffic l t = traffic l (e :: u)) ∧ ∀ l, Follows l (q l) u (y l) := by
+  have a := h e.src
+  have b := h e.dst
+  obtain ⟨k,hk,eq⟩ := s.receiver
+  rw [s.sender] at a
+  rw [hk] at b
+  obtain ⟨u,len,order⟩ := move_first a b
+  refine ⟨u,len,order,fun l => ?_⟩
+  have seen := local_traffic (h l)
+  rw [order l] at seen
+  have old := restore_traffic seen
+  by_cases hs : l = e.src
+  · subst l
+    rw [s.sender] at old
+    cases old with
+    | send _ next => exact next
+    | skip => contradiction
+  by_cases hd : l = e.dst
+  · subst l
+    rw [hk] at old
+    cases old with
+    | recv _ next => rw [← eq]; exact next
+    | skip => contradiction
+  rw [← s.other l hs hd]
+  generalize p l = proc at old ⊢
+  cases old with
+  | send => contradiction
+  | recv => contradiction
+  | skip _ _ next => exact next
+
+private theorem ready {e : Delivery L V} (h : ∀ l, Follows l (p l) s (y l))
+    (order : ∀ l, traffic l (e :: t) <+: traffic l s) :
+    ∃ q, Step p q e := by
+  obtain ⟨a,b,v⟩ := e
+  have ha := local_traffic (h a)
+  have hb := local_traffic (h b)
+  obtain ⟨_,sa⟩ := order a
+  obtain ⟨_,sb⟩ := order b
+  rw [← sa] at ha
+  rw [← sb] at hb
+  simp only [traffic, List.filter_cons, true_or, or_true, decide_true, ↓reduceIte, List.cons_append] at ha hb
+  obtain ⟨neq,k,send⟩ := start ha
+  obtain ⟨j,recv⟩ := finish hb
+  let q := fun l => if i : l = a then i.symm ▸ k else if i : l = b then i.symm ▸ j v else p l
+  have seen : step? p a = some (⟨a,b,v⟩, q) := by simp [step?,send,recv,neq,q]
+  exact ⟨q,(step?_iff.mp seen).2.2⟩
+
+variable {r : ∀ l, Endpoint L V (A l)} {allow : Delivery L V → Bool}
+
+private theorem prefix_cons {a : L} {senders : List L} {e : Delivery L V} :
+    executePrefix p (a :: senders) allow = (e :: t,r) ↔
+      ∃ q, step? p a allow = some (e,q) ∧ executePrefix q senders allow = (t,r) := by
+  rw [executePrefix]
+  cases step? p a allow with
+  | none => simp
+  | some pair =>
+    obtain ⟨f,q⟩ := pair
+    simp [Prod.ext_iff, and_assoc]
+
+private theorem execute_cons {e : Delivery L V} :
+    execute p ((e :: t).map Delivery.src) = some (e :: t, r) ↔
+      ∃ q, Step p q e ∧ execute q (t.map Delivery.src) = some (t,r) := by
+  have exact_length (p : ∀ l, Endpoint L V (A l)) (t : List (Delivery L V)) :
+      execute p (t.map Delivery.src) = some (t,r) ↔ executePrefix p (t.map Delivery.src) = (t,r) := by
+    dsimp only [execute]
+    split
+    · simp
+    · rename_i h
+      constructor
+      · simp
+      · intro ok; simp [ok] at h
+  simp only [exact_length]
+  simp only [List.map_cons, prefix_cons, step?_iff, true_and]
+
+/-- An attempted run always returns an executable prefix. All its deliveries
+    are allowed. If choices remain, their first sender is blocked or refused. -/
+theorem executePrefix_iff {senders : List L} :
+    executePrefix p senders allow = (t,r) ↔
+      (∃ rest, senders = t.map Delivery.src ++ rest ∧
+        ∀ a tail, rest = a :: tail → step? r a allow = none) ∧
+      (∀ e ∈ t, allow e) ∧ execute p (t.map Delivery.src) = some (t,r) := by
+  induction t generalizing p senders with
+  | nil =>
+    cases senders with
+    | nil => simp [execute,executePrefix]
+    | cons a tail =>
+      simp [execute,executePrefix]
+      cases h : step? p a allow with
+      | none => simp [← eq_comm (a := r)]; rintro rfl; exact h
+      | some pair =>
+        obtain ⟨e,q⟩ := pair
+        simp only [Prod.mk.injEq,List.cons_ne_nil,false_and]
+        simp only [false_iff,not_and]
+        rintro blocked rfl
+        rw [h] at blocked; contradiction
+  | cons e t ih =>
+    rw [execute_cons]
+    cases senders with
+    | nil => simp [executePrefix]
+    | cons a senders =>
+      simp only [prefix_cons,step?_iff,ih,List.map_cons,List.cons_append,List.cons.injEq,List.forall_mem_cons]
+      constructor
+      · rintro ⟨q,⟨ha,ok,step⟩,⟨rest,h,stop⟩,permitted,ran⟩
+        exact ⟨⟨rest,⟨ha,h⟩,stop⟩,⟨ok,permitted⟩,q,step,ran⟩
+      · rintro ⟨⟨rest,⟨ha,h⟩,stop⟩,⟨ok,permitted⟩,q,step,ran⟩
+        exact ⟨q,⟨ha,ok,step⟩,⟨rest,h,stop⟩,permitted,ran⟩
+
+/-- On a possible run, the guard cuts the delivery list immediately before
+    the first refusal. It never filters a message out and continues. -/
+theorem executePrefix_takeWhile (ran : execute p (t.map Delivery.src) = some (t,r))
+    (allow : Delivery L V → Bool) :
+    (executePrefix p (t.map Delivery.src) allow).1 = t.takeWhile allow := by
+  induction t generalizing p with
+  | nil => rfl
+  | cons e t ih =>
+    obtain ⟨q,step,tail⟩ := execute_cons.mp ran
+    have guard : step? p e.src allow = (step? p e.src).filter (fun a => allow a.1) := by
+      apply Option.ext
+      rintro ⟨f,q⟩
+      simp [Option.filter_eq_some_iff,step?_iff,and_comm,and_left_comm]
+    have ok : step? p e.src = some (e,q) := step?_iff.mpr ⟨rfl,rfl,step⟩
+    rw [List.map_cons,executePrefix,guard,ok,List.takeWhile_cons]
+    cases accepted : allow e <;> simp [Option.filter,accepted,ih tail]
+
+/-- A finite prefix can be delivered exactly when every local history is
+    a prefix of that endpoint's schedule. Disjoint peers can stop at different
+    points in the global order. -/
+theorem prefix_iff (h : ∀ l, Follows l (p l) s (y l)) (t : List (Delivery L V)) :
+    (∃ q, execute p (t.map Delivery.src) = some (t,q)) ↔
+      ∀ l, traffic l t <+: traffic l s := by
+  induction t generalizing p s with
+  | nil => simp [execute,executePrefix,traffic]
+  | cons e t ih =>
+    have tail {q} (step : Step p q e) :
+        (∃ r, execute q (t.map Delivery.src) = some (t,r)) ↔
+          ∀ l, traffic l (e :: t) <+: traffic l s := by
+      obtain ⟨u,_,order,run⟩ := advance h step
+      rw [ih run]
+      apply forall_congr'
+      intro l
+      rw [order]
+      simp only [traffic,List.filter_cons]
+      split <;> simp
+    simp only [execute_cons]
+    constructor
+    · rintro ⟨r,q,step,exec⟩
+      exact (tail step).mp ⟨r,exec⟩
+    · intro ok
+      obtain ⟨q,step⟩ := ready h ok
+      obtain ⟨r,exec⟩ := (tail step).mpr ok
+      exact ⟨r,q,step,exec⟩
+
+/-- A complete execution exists exactly for the interleavings preserving
+    each endpoint's ordered deliveries. A sender choice cannot change the
+    recipient, payload, or result at any location. -/
+theorem execute_iff (h : ∀ l, Follows l (p l) s (y l)) (t : List (Delivery L V)) (z : ∀ l, A l) :
+    execute p (t.map Delivery.src) = some (t, fun l => .done (z l)) ↔
+      (∀ l, traffic l t = traffic l s) ∧ z = y := by
+  induction t generalizing p s with
+  | nil =>
+    cases s with
+    | nil =>
+      have endp : p = fun l => .done (y l) := by
+        funext l
+        specialize h l
+        generalize p l = a at h ⊢
+        cases h; rfl
+      simp [execute,executePrefix,endp,funext_iff,eq_comm]
+    | cons e s =>
+      obtain ⟨_,k,hk⟩ := start (h e.src)
+      constructor
+      · simp [execute,executePrefix]
+        rintro rfl
+        contradiction
+      · rintro ⟨same,_⟩
+        simpa [traffic] using same e.src
+  | cons e t ih =>
+    rw [execute_cons]
+    have tail {q} (step : Step p q e) :
+        execute q (t.map Delivery.src) = some (t, fun l => .done (z l)) ↔
+          (∀ l, traffic l (e :: t) = traffic l s) ∧ z = y := by
+      obtain ⟨u,_,order,run⟩ := advance h step
+      rw [ih run]
+      apply and_congr_left'
+      apply forall_congr'
+      intro l
+      rw [order]
+      simp only [traffic,List.filter_cons]
+      split <;> simp
+    exact ⟨fun ⟨_,step,exec⟩ => (tail step).mp exec,fun ok =>
+      let ⟨q,step⟩ := ready h (fun l => by rw [ok.1 l]; exact List.prefix_refl _)
+      ⟨q,step,(tail step).mpr ok⟩⟩
+
+end
+
+theorem completes [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {t : List (Delivery L V)}
+    {y : ∀ l, A l} (h : ∀ l, Follows l (p l) t (y l)) :
+    Completes y t.length p := by
+  generalize size : t.length = n
+  induction n generalizing t p with
+  | zero =>
+    have nil := List.eq_nil_of_length_eq_zero size
+    subst t
+    apply Completes.done
+    intro l
+    specialize h l
+    generalize p l = a at h ⊢
+    cases h; rfl
+  | succ n ih =>
+    cases t with
+    | nil => contradiction
+    | cons e t =>
+      apply Completes.more
+      · exact ⟨e, ready h (fun _ => List.prefix_refl _)⟩
+      · intro e q step
+        obtain ⟨u,len,_,tail⟩ := advance h step
+        exact ih tail (Nat.succ.inj (len.symm.trans size))
+
+section
+variable [DecidableEq L] {α : Type} {l : L} {p : Endpoint L V α}
+
+/-- A local history records received values and counts the endpoint's own sends.
+    No information about other peers' exchanges is needed. -/
+def history (l : L) (t : List (Delivery L V)) : List (Option V) :=
+  t.filterMap fun e =>
+    if l = e.src then some none else if l = e.dst then some (some e.value) else none
+
+private def resume : Endpoint L V α → List (Option V) → Option (Endpoint L V α)
+  | p, [] => some p
+  | .send _ _ k, none :: t => resume k t
+  | .recv _ k, some v :: t => resume (k v) t
+  | _, _ => none
+
+private theorem resume_execute {net r : ∀ l, Endpoint L V (A l)} {t : List (Delivery L V)}
+    (ran : execute net (t.map Delivery.src) = some (t,r)) (l : L) :
+    resume (net l) (history l t) = some (r l) := by
+  induction t generalizing net with
+  | nil =>
+    simp [execute,executePrefix] at ran
+    subst r; simp [history,resume]
+  | cons e t ih =>
+    obtain ⟨q,step,rest⟩ := execute_cons.mp ran
+    have after := ih rest
+    by_cases src : l = e.src
+    · subst l
+      simpa [history,resume,step.sender] using after
+    by_cases dst : l = e.dst
+    · subst l
+      obtain ⟨k,recv,eq⟩ := step.receiver
+      simp [history,resume,recv,src,eq]
+      exact after
+    simpa [history,src,dst,step.other _ src dst] using after
+
+/-- With one endpoint fixed, a local history determines its entire remaining
+    computation, even when its peers, scheduler and stopping policy change. -/
+theorem same_state {left right r s : ∀ l, Endpoint L V (A l)}
+    {as bs : List L} {f g : Delivery L V → Bool} {t u : List (Delivery L V)}
+    (a : executePrefix left as f = (t,r)) (b : executePrefix right bs g = (u,s))
+    (initial : left l = right l) (same : history l t = history l u) : r l = s l := by
+  have x := resume_execute (executePrefix_iff.mp a).2.2 l
+  have y := resume_execute (executePrefix_iff.mp b).2.2 l
+  rw [initial,same,y] at x
+  exact (Option.some.inj x).symm
+
+private theorem before_send {b : L} {v : V} {x : α} {s t : List (Delivery L V)}
+    (h : Follows l p (s ++ ⟨l,b,v⟩ :: t) x) :
+    ∃ k, resume p (history l s) = some (.send b v k) := by
+  induction s generalizing p with
+  | nil =>
+    obtain ⟨_,k,rfl⟩ := start h
+    exact ⟨k,rfl⟩
+  | cons e s ih =>
+    rw [List.cons_append] at h
+    cases h with
+    | send _ rest => simpa [history, resume] using ih rest
+    | recv ne rest => simpa [history, ne, resume] using ih rest
+    | skip a b rest => simpa [history, a, b] using ih rest
+
+/-- Fix any endpoint, including its private state and randomness. Identical local
+    histories force the same next destination and value, even against different peers. -/
+theorem next_send {b c : L} {v w : V} {x y : α} {s t u r : List (Delivery L V)}
+    (h : Follows l p (s ++ ⟨l,b,v⟩ :: t) x) (g : Follows l p (u ++ ⟨l,c,w⟩ :: r) y)
+    (same : history l s = history l u) : b = c ∧ v = w := by
+  obtain ⟨k,hk⟩ := before_send h
+  obtain ⟨j,hj⟩ := before_send g
+  rw [same,hj] at hk
+  cases hk
+  exact ⟨rfl,rfl⟩
+
+end
+
+/-- Read the delivered prefix of a schedule, stopping before the first refused value. -/
+def delivered {α β : Type} (allow : V → Bool) (x : α) (y : β) :
+    List (Delivery L V) → List (L × V) × Option (α × β)
+  | [] => ([], some (x,y))
+  | e :: t =>
+    if allow e.value then
+      let (ms, result) := delivered allow x y t
+      ((e.src,e.value) :: ms, result)
+    else ([], none)
+
+/-- A two-party driver implements exactly the declared schedule up to refusal. -/
+theorem connect_eq [DecidableEq L] {a b : L} {α β : Type}
+    {p : Endpoint L V α} {q : Endpoint L V β} {x : α} {y : β} {t : List (Delivery L V)}
+    (allow : V → Bool) (hp : Follows a p t x) (hq : Follows b q t y)
+    (pair : ∀ e ∈ t, (e.src = a ∧ e.dst = b) ∨ (e.src = b ∧ e.dst = a)) :
+    connect a b p q allow = delivered allow x y t := by
+  induction t generalizing p q with
+  | nil => cases hp; cases hq; rfl
+  | cons e t ih =>
+    obtain ⟨s,d,v⟩ := e
+    rw [List.forall_mem_cons] at pair
+    obtain ⟨h,rest⟩ := pair
+    simp only at h
+    rcases h with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
+    · cases hp with
+      | send ne hp =>
+        cases hq with
+        | recv _ hq => simp [connect, delivered, ne, ih hp hq rest]
+        | send => contradiction
+        | skip => contradiction
+      | recv => contradiction
+      | skip => contradiction
+    · cases hp with
+      | recv ne hp =>
+        cases hq with
+        | send _ hq => simp [connect, delivered, ne, ih hp hq rest]
+        | recv => contradiction
+        | skip => contradiction
+      | send => contradiction
+      | skip => contradiction
+
+end Verity.Endpoint
+
+namespace Verity.Dataflow
+open Projection Endpoint
+universe u
+
+section
+variable {I O L V : Type} {Op : Type → Type → Type u}
+    [DecidableEq L] [Numbering O]
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
+    {src : I → L} {out : O → L} {g : Program Op L I O} {orders : g.Orders} {net : Network Op src out}
+    (h : project? src out g orders = some net)
+include h
+
+/-- No schedule of enabled rendezvous can deadlock an honest projected network. -/
+theorem project_completes (x : I → V) :
+    Completes (localValues out (g.run (m := Id) eval test x))
+      (plan eval test g src x (some out) orders).length
+      (Projection.start net eval test x) :=
+  completes (project_correct eval test h x)
+
+/-- Exact execution law for honest endpoints. The order in the graph is
+    observable at each location. Disjoint deliveries can interleave freely. -/
+theorem project_execute_iff (x : I → V)
+    (t : List (Delivery L V)) (z : ∀ l, Here out l → V) :
+    execute (Projection.start net eval test x) (t.map Delivery.src) =
+      some (t, fun l => .done (z l)) ↔
+      (∀ l, traffic l t = traffic l (plan eval test g src x (some out) orders)) ∧
+      z = localValues out (g.run (m := Id) eval test x) :=
+  execute_iff (project_correct eval test h x) t z
+
+/-- A requested prefix occurs exactly when each endpoint sees an initial
+    segment of its own declared traffic and every delivery is permitted. -/
+theorem project_prefix_iff (x : I → V)
+    (t : List (Delivery L V)) (allow : Delivery L V → Bool) :
+    (executePrefix (Projection.start net eval test x) (t.map Delivery.src) allow).1 = t ↔
+      (∀ e ∈ t, allow e) ∧ (∀ l, traffic l t <+: traffic l (plan eval test g src x (some out) orders)) := by
+  rw [← prefix_iff (project_correct eval test h x) t]
+  constructor
+  · intro ok
+    obtain ⟨_,permitted,ran⟩ := executePrefix_iff.mp (Prod.ext ok rfl)
+    exact ⟨permitted,_,ran⟩
+  · rintro ⟨permitted,r,ran⟩
+    have ok := executePrefix_iff (allow := allow) (senders := t.map Delivery.src) |>.mpr
+      ⟨⟨[],by simp,by simp⟩,permitted,ran⟩
+    exact congrArg Prod.fst ok
+
+/-- For the graph's own order, the network stops at precisely the first
+    refused delivery. This also covers a refusal before any value arrives. -/
+theorem project_delivered (x : I → V) (allow : Delivery L V → Bool) :
+    let t := plan eval test g src x (some out) orders
+    (executePrefix (Projection.start net eval test x) (t.map Delivery.src) allow).1 =
+      t.takeWhile allow := by
+  apply executePrefix_takeWhile (r := fun l => .done (localValues out (g.run (m := Id) eval test x) l))
+  exact (project_execute_iff eval test h x _ _).mpr ⟨fun _ => rfl,rfl⟩
+
+/-- Vary any inputs owned elsewhere. If the sender has the same local
+    history up to its next send, the recipient and message agree. -/
+theorem project_next_send {x y : I → V} {l b c : L} {v w : V}
+    {s t u r : List (Delivery L V)}
+    (inputs : ∀ i, src i = l → x i = y i)
+    (left : plan eval test g src x (some out) orders = s ++ ⟨l,b,v⟩ :: t)
+    (right : plan eval test g src y (some out) orders = u ++ ⟨l,c,w⟩ :: r)
+    (same : history l s = history l u) : b = c ∧ v = w := by
+  have hx := project_correct eval test h x l
+  have hy := project_correct eval test h y l
+  have eq : localValues src x l = localValues src y l := funext fun i => inputs i.val i.property
+  rw [left, eq] at hx
+  rw [right] at hy
+  exact next_send hx hy same
+
+end
+
+theorem runPair_eq {I O L V : Type} {Op : Type → Type → Type u}
+    [DecidableEq L] [Numbering O] (a b : L) (src : I → L) (out : O → L)
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
+    (g : Program Op L I O) {orders : g.Orders} (x : I → V) (allow : V → Bool)
+    (ok : (project? src out g orders).isSome)
+    (pair : ∀ e ∈ plan eval test g src x (some out) orders,
+      (e.src = a ∧ e.dst = b) ∨ (e.src = b ∧ e.dst = a)) :
+    runPair a b src out eval test g x allow orders =
+      let y := g.run (m := Id) eval test x
+      delivered allow (localValues out y a) (localValues out y b)
+        (plan eval test g src x (some out) orders) := by
+  obtain ⟨net,h⟩ := Option.isSome_iff_exists.mp ok
+  unfold runPair
+  rw [h]
+  exact connect_eq allow (project_correct eval test h x a) (project_correct eval test h x b) pair
+
+end Verity.Dataflow

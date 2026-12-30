@@ -1,4 +1,6 @@
-import Proofs.Properties.Pouw.PearlPlus.Tie
+module
+
+public import Proofs.Properties.Pouw.PearlPlus.Tie
 
 /-!
 # PoUW, a run's tiles as one list
@@ -9,6 +11,8 @@ is read off one list, `cellsOf`: the tile at an id is the list's entry there (`e
 (`tileCount_cells`), and the run's tickets are its passes' lists in order, ticket `u` naming the tile at
 `slot u` (`tickets_ids`) with its `tileTickets` at the run's denominator (`tickets_weights`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

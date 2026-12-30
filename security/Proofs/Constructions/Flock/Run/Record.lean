@@ -1,9 +1,13 @@
-import Proofs.Constructions.Flock.Bytes
-import Proofs.Constructions.Flock.Run.Sound
-import Proofs.Flock.Claims.Complete.Json.Decode
-import Proofs.Flock.Claims.Complete.Json.Stmt
-import Proofs.Flock.Claims.Bridge.Custody
-import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
+module
+
+import all Lean.Data.Json.Basic
+import all Init.Data.Repr
+public import Proofs.Constructions.Flock.Bytes
+public import Proofs.Constructions.Flock.Run.Sound
+public import Proofs.Flock.Claims.Complete.Json.Decode
+public import Proofs.Flock.Claims.Complete.Json.Stmt
+public import Proofs.Flock.Claims.Bridge.Custody
+public import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
 
 /-!
 # The record reads back
@@ -11,6 +15,10 @@ import Proofs.Flock.Soundness.Discharge.Exec.VerifyK
 `recordReads`: the record `record s` writes from a session's messages decodes only to a session that holds them, for a
 setting of one table whose sample is a printable value. No assumption on the hash.
 -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace FlockArgument
 
@@ -44,10 +52,10 @@ theorem f128OfBytes_be8 (a : F128) : f128OfBytes ⟨(be8 a.hi ++ be8 a.lo).toArr
 attribute [irreducible] f128OfBytes
 
 /-- The field element 128 bits carry: sixteen bytes, least significant byte and bit first. -/
-def elementOf (c : Fin 128 → Bool) : 𝔽 := GF128.of (f128OfBytes ⟨(bytesOfBits c).data.reverse⟩)
+def elementOf (c : Fin 128 → Bool) : 𝔽 := GF128.of (f128OfBytes ⟨(Bits.toBytes c).data.reverse⟩)
 
 theorem bytesOfBits_cast {n n' : ℕ} (h : n = n') (b : Bits n') :
-    bytesOfBits (fun i : Fin n => b (Fin.cast h i)) = bytesOfBits b := by
+    Bits.toBytes (fun i : Fin n => b (Fin.cast h i)) = Bits.toBytes b := by
   subst h
   rfl
 
@@ -55,9 +63,9 @@ theorem elementOf_surjective : Function.Surjective elementOf := by
   intro a
   let le : ByteArray := ⟨(be8 (GF128.val a).hi ++ be8 (GF128.val a).lo).toArray.reverse⟩
   have hsz : 128 = 8 * le.size := by simp [le, be8, ByteArray.size]
-  refine ⟨fun i => bitsOfBytes le (Fin.cast hsz i), ?_⟩
+  refine ⟨fun i => Bits.ofBytes le (Fin.cast hsz i), ?_⟩
   unfold elementOf
-  rw [bytesOfBits_cast hsz, bytesOfBits_bitsOfBytes]
+  rw [bytesOfBits_cast hsz, Bits.toBytes_ofBytes]
   show GF128.of (f128OfBytes ⟨(be8 _ ++ be8 _).toArray.reverse.reverse⟩) = a
   rw [Array.reverse_reverse, f128OfBytes_be8]
   rfl
@@ -106,15 +114,15 @@ theorem wire_point (mPts : ℕ) (c : Fin (128 * (2 * mPts)) → Bool) (k : Fin 2
   simp [finProdFinEquiv, Nat.add_comm]
 
 /-- Bit `j` of byte `p` of a bit string's bytes is its bit `8 p + j`. -/
-theorem bytesOfBits_bit {n : ℕ} (b : Bits n) {p : ℕ} (hp : p < (bytesOfBits b).size) {j : ℕ} (hj : j < 8) :
-    (bytesOfBits b)[p].toBitVec.getLsbD j = if h : p * 8 + j < n then b ⟨_, h⟩ else false := by
+theorem bytesOfBits_bit {n : ℕ} (b : Bits n) {p : ℕ} (hp : p < (Bits.toBytes b).size) {j : ℕ} (hj : j < 8) :
+    (Bits.toBytes b)[p].toBitVec.getLsbD j = if h : p * 8 + j < n then b ⟨_, h⟩ else false := by
   rw [ByteArray.getElem_eq_getElem_data]
-  simp only [bytesOfBits, Array.getElem_ofFn, UInt8.toBitVec_ofBitVec]
+  simp only [Bits.toBytes, Array.getElem_ofFn, UInt8.toBitVec_ofBitVec]
   rw [BitVec.getLsbD_cast, BitVec.getLsbD_ofBoolListLE]
   simp only [List.getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD]
 
 theorem toBytes_eq {msg : Message} {B : ByteArray} (h : toBytes msg = some B) :
-    msg.length % 8 = 0 ∧ B = bytesOfBits (n := msg.length) fun i => msg[i] := by
+    msg.length % 8 = 0 ∧ B = Bits.toBytes (n := msg.length) fun i => msg[i] := by
   unfold toBytes at h
   dsimp only at h
   split at h
@@ -128,12 +136,12 @@ theorem elementOf_bits {msg : Message} {B : ByteArray} (hB : toBytes msg = some 
     elementOf (fun j : Fin 128 => msg.getD (128 * i + j.val) false) =
       GF128.of (f128OfBytes ⟨(B.extract (16 * i) (16 * i + 16)).data.reverse⟩) := by
   obtain ⟨hwhole, rfl⟩ := toBytes_eq hB
-  have hsize := bytesOfBits_size (n := msg.length) fun i => msg[i]
-  have key : bytesOfBits (fun j : Fin 128 => msg.getD (128 * i + j.val) false) =
-      (bytesOfBits (n := msg.length) fun i => msg[i]).extract (16 * i) (16 * i + 16) := by
-    apply ByteArray.ext_getElem (by rw [bytesOfBits_size, ByteArray.size_extract]; omega)
+  have hsize := Bits.toBytes_size (n := msg.length) fun i => msg[i]
+  have key : Bits.toBytes (fun j : Fin 128 => msg.getD (128 * i + j.val) false) =
+      (Bits.toBytes (n := msg.length) fun i => msg[i]).extract (16 * i) (16 * i + 16) := by
+    apply ByteArray.ext_getElem (by rw [Bits.toBytes_size, ByteArray.size_extract]; omega)
     intro p h1 h2
-    have hp : p < 16 := by rw [bytesOfBits_size] at h1; omega
+    have hp : p < 16 := by rw [Bits.toBytes_size] at h1; omega
     apply UInt8.toBitVec_inj.mp
     apply BitVec.eq_of_getLsbD_eq
     intro j hj

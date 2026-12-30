@@ -1,5 +1,7 @@
-import security.Proofs.Protocols.SPOT.Sound
-import evidence.Examples.Circuit
+module
+
+public import security.Proofs.Protocols.SPOT.Sound
+public import evidence.Examples.Circuit
 
 /-! Two-stage SPOT over a base argument on a chain of negations, with a
     commitment that binds one bit. The base argument sends its witness:
@@ -11,6 +13,8 @@ import evidence.Examples.Circuit
     since each alone can be met by changing the table. That the design
     selects exactly the plan's children has no example: it only says which
     protocol the theorem is about. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Examples.SpotArgument
 open Security Security.Sampled

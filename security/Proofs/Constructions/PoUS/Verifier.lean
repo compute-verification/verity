@@ -1,5 +1,7 @@
-import PousVerifier.RunProtocol
-import Properties.Pous.EndToEndAt
+module
+
+public import PousVerifier.RunProtocol
+public import Properties.Pous.EndToEndAt
 
 /-!
 # PoUS: the real verifier
@@ -11,6 +13,8 @@ the challenger's row-digest table, the signed session, and setup's commitment an
 setup accepts `C*` and publishes the commitment, and the composed check accepts the session
 (`verify_iff`); it then publishes `certify` of the point.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

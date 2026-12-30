@@ -1,9 +1,13 @@
-import constructions.Flock.Prover.Phases
+module
+
+public import constructions.Flock.Prover.Phases
 
 /-! The honest prover's reduce phase, the zerocheck then the lincheck, as one
     program for plain and masked Flock: the prover computes every message on
     the trace and sends it as `send` says. Its rounds are one body at two
     arguments, as the verifier's are (`Sumcheck`). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

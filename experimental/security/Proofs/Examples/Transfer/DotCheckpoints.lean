@@ -1,8 +1,14 @@
-import security.Proofs.Examples.Transfer.DotTests
+module
+
+public import security.Proofs.Examples.Transfer.DotTests
 
 /-! A product of shape (m,2) × (2,m) over the binary field.
 The prover may compute across the entire matrix and has n extra raw bits.
 Check p, q, h, u and y per cell. Leave the second XOR arm v unobserved. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.DotCheckpoints
 open Verity Program Parents

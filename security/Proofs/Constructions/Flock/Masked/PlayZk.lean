@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Shvzk
-import Proofs.Constructions.Flock.Masked.Play
+module
+
+public import Proofs.Constructions.Flock.Masked.Shvzk
+public import Proofs.Constructions.Flock.Masked.Play
 
 /-!
 # Special honest-verifier zero knowledge of masked Flock on Core's execution
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Masked.Play
 About the distribution of one execution's view over the honest prover's tape, at each fixed first message and coins. The
 map of every headline, with what it assumes and what it leaves open, is `Constructions/Flock.lean`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

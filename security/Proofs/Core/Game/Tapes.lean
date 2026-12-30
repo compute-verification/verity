@@ -1,8 +1,10 @@
-import Proofs.Core.Game.Runs
-import Proofs.Core.Game.Tape
-import Proofs.Core.Game.TwoRun
-import Proofs.Flock.Claims.Bridge.Coins
-import Proofs.Flock.Claims.KS.Fork
+module
+
+public import Proofs.Core.Game.Runs
+public import Proofs.Core.Game.Tape
+public import Proofs.Core.Game.TwoRun
+public import Proofs.Flock.Claims.Bridge.Coins
+public import Proofs.Flock.Claims.KS.Fork
 
 /-!
 # A game's coins as one type, the same for every strategy
@@ -20,6 +22,8 @@ extractor that reruns a prover on coins it chooses) needs coins fixed before the
   output is the game's (`prPlay_out`). `prRuns g s K ev`: the same over a fresh play and `K` more, all
   independent, which is `K` runs' expectation of the fresh play's (`prRuns_out`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

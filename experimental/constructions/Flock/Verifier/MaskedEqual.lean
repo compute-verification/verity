@@ -1,8 +1,12 @@
-import constructions.Flock.Masked
-import constructions.Flock.Verifier.FlockEqual
+module
+
+public import constructions.Flock.Masked
+public import constructions.Flock.Verifier.FlockEqual
 
 /-! Masked Flock on the same graph: the variant, and its deployed verifier,
     on one table, as the session's steps. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

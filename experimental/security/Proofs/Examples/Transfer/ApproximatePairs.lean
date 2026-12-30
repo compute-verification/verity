@@ -1,15 +1,19 @@
-import security.Proofs.Examples.Transfer.PairTask
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.Robust
+module
+
+public import security.Proofs.Examples.Transfer.PairTask
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.Robust
 
 /-! An approximate vector of binary products. Three input bits can
     force either direction of disagreement between two distinct
     products. Use both directions before discarding unreliable bits. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.PairTask
 open Verity Program Classical
 variable {V J I : Type} {ws : List (V → Bool)} {s : List V}
-  {F : (V → Bool) → Prop} {d Δ r f : Nat}
+  {F : (V → Bool) → Prop} {d maxDegree r f : Nat}
 
 private theorem opposite {A B : (V → Bool) → Bool}
     (left : hits ws F < r * hits ws (fun x => F x ∧ A x = false ∧ B x = true))
@@ -60,7 +64,7 @@ private theorem directed (i j) (hi : live i) (hj : live j) (ne : i ≠ j) :
 
 include distinct in
 theorem approximate_sources {X : (V → Bool) → I → Bool}
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ i v, left i = v ∨ right i = v → i ∈ incident v)
     (ids : List J) (nd : ids.Nodup)
     (raw : ∀ p, (∃ b, ∀ x, X x p = b) ∨ ∃ v, ∀ x, X x p = x v)
@@ -68,7 +72,7 @@ theorem approximate_sources {X : (V → Bool) → I → Bool}
     {C : CircuitDescription BitOp} (feed : C.Gate → I) (pin : J → C.Gate)
     (high : (7*r)^(d+1)*ws.length < (8*(r-1))^(d+1)*hits ws (fun x =>
       ids.countP (fun i => decide (trace C feed X x (pin i) ≠ values left right x i)) ≤ f)) :
-    ids.length ≤ (used C pin).length + 3*d*Δ + r*f := by
+    ids.length ≤ (used C pin).length + 3*d*maxDegree + r*f := by
   let T := values left right
   let y x i := trace C feed X x (pin i)
   let wrong x i := decide (y x i ≠ T x i)
@@ -84,7 +88,7 @@ theorem approximate_sources {X : (V → Bool) → I → Bool}
   have rate i (hi : i ∈ l) : r * hits ws (fun x => F x ∧ y x i ≠ T x i) ≤ hits ws F := by
     simpa [wrong] using ok i (remain hi)
   suffices cost : l.length ≤ (used C pin).length by
-    have := Nat.mul_le_mul_right Δ len
+    have := Nat.mul_le_mul_right maxDegree len
     omega
   refine count_sources (C := C) (feed := feed) (X := X) (T := y)
     (E := fun _ => True) (F := fun _ => True)

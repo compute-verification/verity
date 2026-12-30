@@ -1,6 +1,8 @@
-import Proofs.Constructions.Policy.Complete
-import Proofs.Constructions.Policy.Graph
-import constructions.Policy.Sound
+module
+
+public import Proofs.Constructions.Policy.Complete
+public import Proofs.Constructions.Policy.Graph
+public import constructions.Policy.Sound
 
 /-!
 # Policy: the deployed check refines the library's
@@ -8,6 +10,8 @@ import constructions.Policy.Sound
 `refines_iff`: on a case in the check's form, the deployed check accepts exactly when the library's check
 (`Constructions.Policy.accepts`) accepts the circuit the case declares, word by word, at the auditor's limits.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

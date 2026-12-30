@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Masked.Sources.Reads
-import Proofs.Constructions.Flock.Masked.Sources.Piop
-import Proofs.Flock.Claims.ZK.InnerBatched
-import Proofs.Flock.Claims.ZK.InnerLeaf
-import Proofs.Flock.Claims.ZK.InnerTauLig
+module
+
+public import Proofs.Constructions.Flock.Masked.Sources.Reads
+public import Proofs.Constructions.Flock.Masked.Sources.Piop
+public import Proofs.Flock.Claims.ZK.InnerBatched
+public import Proofs.Flock.Claims.ZK.InnerLeaf
+public import Proofs.Flock.Claims.ZK.InnerTauLig
 
 /-!
 # The inner proof's values in the source
@@ -10,6 +12,8 @@ import Proofs.Flock.Claims.ZK.InnerTauLig
 `srcInnerZ`: wherever a run reaches repetition `r`'s inner proof with no refusal seen, the source holds the honest inner
 proof's values: the triple's openings, the batched constraint, `τ` and its commitment, and `Y`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

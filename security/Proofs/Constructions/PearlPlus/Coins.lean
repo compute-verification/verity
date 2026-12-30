@@ -1,10 +1,14 @@
-import PouwPearlPlus.Load
+module
+
+public import PouwPearlPlus.Load
 
 /-!
 # PoUW, the epoch's coins from the first challenge
 
 One definition for the boundary and the honest prover: the coins, their commitment and the salt coin's opening.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,40 +1,37 @@
-import security.Proofs.Protocols.Normalize
-import security.Proofs.Protocols.SPOT
+module
+
+public import security.Proofs.Protocols.Normalize
+public import security.Proofs.Protocols.SPOT
 
 /-! Invert the actual SPOT verifier on arbitrary prover messages.
     A cut is the part of the transcript still unread at one index. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Normalize
-open Verity Dataflow
+open Verity Dataflow Verity.Dataflow.Program
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
-private theorem replay_comp (g : Interaction I p v X Y) (k : Interaction I p v Y Z)
+private theorem replay_comp (g : Protocol (Send I p v) X Y) (k : Protocol (Send I p v) Y Z)
     (x : X → Message) :
-    replay (k.comp g) x = (replay g x >>= fun y => replay k y) := by
+    replay (g ≫ k) x = (replay g x >>= fun y => replay k y) := by
   unfold replay
-  rw [foldActions_comp]
+  exact foldActions_comp _ _ _ k g x
 
-private theorem wired (g : Interaction I p v X Y) (f : X → Z) (x : Z → Message) :
+private theorem wired (g : Protocol (Send I p v) X Y) (f : X → Z) (x : Z → Message) :
     replay (g.rewire f) x = replay g (x ∘ f) := by
   unfold replay
   rw [foldActions_rewire]
-
-private theorem computed (f : (Fin n → Message) → Message) (args : Fin n → X)
-    (g : Interaction I p v (X ⊕ Unit) Y) (x : X → Message) :
-    replay (.letOp (.action (.compute f)) args g) x =
-      replay g (Sum.elim x (fun _ => f (x ∘ args))) := by
-  simp only [replay,foldActions_action]
-  rfl
 
 private theorem returned (f : Y → X) (x : X → Message) :
     replay (I := I) (p := p) (v := v) (.ret f) x = pure (x ∘ f) := by
   simp only [replay,foldActions_ret]
 
-private theorem iteration (g : Fin n → Interaction I p v (Fin 0 ⊕ X) (Fin 0 ⊕ Y))
+private theorem iteration (g : Fin n → Protocol (Send I p v) (Fin 0 ⊕ X) (Fin 0 ⊕ Y))
     (x : Batch (Fin 0) n X → Message) :
-    replay (scan g) x = iterateM (fun i => replay (g i)) x := by
+    replay (unroll g) x = iterateM (fun i => replay (g i)) x := by
   unfold replay
-  simp only [foldActions,foldM_scan]
+  rw [foldActions_unroll]
 
 private theorem noCarry (x : Fin 0 ⊕ X → Message) :
     Sum.elim Fin.elim0 (fun j => x (.inr j)) = x := by
@@ -74,8 +71,8 @@ private theorem cuts {σ : Type}
       simp only [Fin.castSucc_succ,Fin.cases_succ]
       exact steps i
 
-private theorem branch {k : Nat} (i : X) (yes no : Interaction I p v X (Fin k))
-    (rest : Interaction I p v (X ⊕ Fin k) Y) (x : X → Message) :
+private theorem branch {k : Nat} (i : X) (yes no : Protocol (Send I p v) X (Fin k))
+    (rest : Protocol (Send I p v) (X ⊕ Fin k) Y) (x : X → Message) :
     replay (.cond i yes no rest) x =
       ((match x i with
         | [true] => replay yes x
@@ -89,24 +86,27 @@ private theorem branch {k : Nat} (i : X) (yes no : Interaction I p v X (Fin k))
   | b :: c :: l => cases b <;> rfl
 
 private theorem prepared {K : Type} (f : WireFn n K) (args : Fin n → X)
-    (g : Interaction I p v (X ⊕ K) Y) (x : X → Message) :
+    (g : Protocol (Send I p v) (X ⊕ K) Y) (x : X → Message) :
     replay (.letOp (.compute f) args g) x = replay g (Sum.elim x (f (x ∘ args)).get) := by
   simp only [replay,foldActions_compute]
   rfl
 
+private theorem computed {K : Type} (f : WireFn n K) (x : Fin n → Message) :
+    replay (I := I) (p := p) (v := v) (.prim (.compute f)) x = pure (f x).get := rfl
+
 /-- The list supplied to map fixes the arguments in order. Invalid
     selection and overflow fail before any argument can consume a reply. -/
 private theorem mapped {k : Nat} (prepare : (Fin k → Message) → Option (List Message))
-    (body : Fin n → Interaction I p v (Fin 1) (Fin 1)) (x : Fin k → Message)
+    (body : Fin n → Protocol (Send I p v) (Fin 1) (Fin 1)) (x : Fin k → Message)
     {ts rest : Transcript I v} {y : Fin n → Message}
-    (run : (replay (Move.map n id prepare body [true]) x).run ts = some (y,rest)) :
+    (run : (replay (Protocol.mapActive n id prepare body [true]) x).run ts = some (y,rest)) :
     ∃ ms, prepare x = some ms ∧ ms.length ≤ n ∧
       ∃ t : Fin (n+1) → Transcript I v, t 0 = ts ∧ t (Fin.last n) = rest ∧
         ∀ i : Fin n, match ms[i.val]? with
         | none => t i.castSucc = t i.succ
         | some m => (replay (body i) (fun _ => m)).run (t i.castSucc) = some (fun _ => y i,t i.succ) := by
-  simp only [Move.map,Move.enabled,prepared,Thunk.get,Thunk.pure,replay_comp,branch,
-    Function.comp_id,Function.comp_apply,Sum.elim_inr,Move.inputs,Sum.elim_inl,Move.controls] at run
+  simp only [Protocol.mapActive,Protocol.enabled,prepared,Thunk.get,Thunk.pure,comp,replay_comp,branch,
+    Function.comp_id,Function.comp_apply,Sum.elim_inr,Protocol.inputs,Sum.elim_inl,Protocol.controls] at run
   cases h : prepare x with
   | none => simp only [h,Option.map_none,Option.any_none,Bool.false_eq_true,ite_false] at run; contradiction
   | some ms =>
@@ -120,7 +120,7 @@ private theorem mapped {k : Nat} (prepare : (Fin k → Message) → Option (List
       refine ⟨t,start,stop,?_⟩
       intro i
       specialize steps i
-      simp only [branch,Function.comp_def,Sum.elim_inl,Sum.elim_inr,Move.controls,
+      simp only [branch,Function.comp_def,Sum.elim_inl,Sum.elim_inr,Protocol.controls,
         Option.getD_some,List.getElem?_toArray] at steps
       by_cases hi : i.val < ms.length
       · rw [List.getElem?_eq_getElem hi]
@@ -137,7 +137,7 @@ private theorem mapped {k : Nat} (prepare : (Fin k → Message) → Option (List
         simp only [Function.comp_apply,Sum.elim_inr,Fin.addCases_right]
         exact act
       · rw [List.getElem?_eq_none (by omega)]
-        simp only [decide_eq_false hi,computed,returned,pure_bind,StateT.run_pure,
+        simp only [decide_eq_false hi,prepared,WireFn.single,Thunk.pure,Thunk.get,returned,pure_bind,StateT.run_pure,
           Option.pure_def,Option.some.injEq,Prod.mk.injEq] at steps
         exact steps.2
     · simp only [h,Option.map_some,Option.any_some,decide_eq_false fits,Bool.false_eq_true,ite_false] at run
@@ -145,7 +145,7 @@ private theorem mapped {k : Nat} (prepare : (Fin k → Message) → Option (List
 
 /-- The active arguments consume consecutive parts of this very transcript.
     An unused slot consumes nothing. -/
-def Calls (argument : Fin n → Interaction I p v (Fin 1) (Fin 1))
+def Calls (argument : Fin n → Protocol (Send I p v) (Fin 1) (Fin 1))
     (ms : List Message) (ts : Transcript I v) : Prop :=
   ms.length ≤ n ∧ ∃ t : Fin (n+1) → Transcript I v, t 0 = ts ∧ t (Fin.last n) = [] ∧
     ∀ i : Fin n, match ms[i.val]? with
@@ -156,12 +156,12 @@ def Calls (argument : Fin n → Interaction I p v (Fin 1) (Fin 1))
 /-- An accepting replay calls the base argument on the selected statements,
     for any number of preceding messages. -/
 theorem checkStatements_calls {k : Nat} (select : (Fin k → Message) → Option (List Message))
-    (argument : Fin n → Interaction I p v (Fin 1) (Fin 1))
+    (argument : Fin n → Protocol (Send I p v) (Fin 1) (Fin 1))
     (x : Fin k → Message) (ts : Transcript I v)
     (yes : (replay (checkStatements select n argument) x).run ts = some (fun _ => [true],[])) :
     ∃ ms, select x = some ms ∧ Calls argument ms ts := by
-  simp only [checkStatements,atom,replay_comp,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff,
-    computed,returned,StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at yes
+  simp only [checkStatements,computed,replay_comp,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff,
+    WireFn.single,Thunk.pure,Thunk.get,StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at yes
   obtain ⟨⟨ys,tail⟩,run,ok,rfl⟩ := yes
   have all := congrFun ok ()
   change [decide (0 < n) && (List.ofFn ys).all (· == [true])] = [true] at all
@@ -176,33 +176,48 @@ theorem checkStatements_calls {k : Nat} (select : (Fin k → Message) → Option
   exact steps
 
 open Classical in
+/-- Any successful replay of one send consumes exactly the next transcript entry.
+    Its tag and width have already been checked by replay. -/
+theorem replay_step {i k : Nat} (op : Send I p v Nat k) (args : Vector (Fin i) k)
+    (rest : Protocol (Send I p v) (Fin (i + 1)) Y) (x : Fin i → Message)
+    {tag : Option (I v Message × Nat)} {m : Message} {ts : Transcript I v}
+    {out : Y → Message} {left : Transcript I v}
+    (run : (replay (.step op args rest) x).run ((tag, m) :: ts) = some (out, left)) :
+    (replay rest (fun j => if h : j.val < i then x ⟨j.val,h⟩ else m)).run ts = some (out, left) := by
+  simp only [step, replay, foldActions_action, foldActions_rewire, StateT.run_bind,
+    Option.bind_eq_bind, Option.bind_eq_some_iff] at run
+  obtain ⟨a, read, run⟩ := run
+  have : a = (m, ts) := by
+    have consumed (t : Option (I v Message × Nat)) (w : Nat)
+        (h : (do guard (tag = t ∧ m.length = w); some (m, ts)) = some a) : a = (m, ts) := by
+      simp [guard] at h
+      split at h
+      · exact (Option.some.inj h).symm
+      · contradiction
+    cases op <;> exact consumed _ _ read
+  subst a
+  have eq : Sum.elim x (fun _ : Unit => m) ∘ (fun j : Fin (i+1) =>
+      if h : j.val < i then Sum.inl ⟨j.val,h⟩ else Sum.inr ()) =
+      (fun j => if h : j.val < i then x ⟨j.val,h⟩ else m) := by
+    funext j
+    simp only [Function.comp_apply]
+    split <;> rfl
+  rw [eq] at run
+  exact run
+
 private theorem stages {A : Type} (first second : I v Message × Nat)
     (width : Nat) (witness : I p A) (commit : A → (Fin 2 → Message) → Option Message)
     (d a t r : Message) (ts : Transcript I v)
     {out : Fin 4 → Message} {rest : Transcript I v}
-    (run : (replay (spotStages (Op := Move I p v Nat)
-      (.challenge first) (.reply width witness commit) (.challenge second)) (fun _ => d)).run
+    (run : (replay (spotStages (Op := Send I p v)
+      (.verifier first) (.prover width witness commit) (.verifier second)) (fun _ => d)).run
         ((some first,a) :: (none,t) :: (some second,r) :: ts) = some (out,rest)) :
     out = #v[d,a,t,r].get ∧ rest = ts := by
-  simp only [spotStages,step,replay,foldActions_action,foldActions_ret,foldActions_rewire,StateT.run_bind,
-    Option.bind_eq_bind,Option.bind_eq_some_iff,StateT.run_pure,Option.pure_def,
-    Option.some.injEq,Prod.mk.injEq] at run
-  have read (tag : Option (I v Message × Nat)) (w : Nat) (m : Message) (tail : Transcript I v)
-      (z : Message × Transcript I v)
-      (h : (do guard (tag = tag ∧ m.length = w); some (m,tail)) = some z) :
-      z = (m,tail) := by
-    simp [guard] at h
-    split at h
-    · exact (Option.some.inj h).symm
-    · contradiction
-  obtain ⟨x,hx,y,hy,z,hz,h,eq⟩ := run
-  have X := read (some first) first.2 a ((none,t) :: (some second,r) :: ts) x hx
-  subst x
-  have Y := read none width t ((some second,r) :: ts) y hy
-  subst y
-  have Z := read (some second) second.2 r ts z hz
-  subst z
-  refine ⟨h.symm.trans ?_,eq.symm⟩
+  unfold spotStages at run
+  have done := replay_step _ _ _ _ (replay_step _ _ _ _ (replay_step _ _ _ _ run))
+  rw [returned] at done
+  obtain ⟨h, eq⟩ := Prod.mk.inj (Option.some.inj done)
+  refine ⟨h.symm.trans ?_, eq.symm⟩
   funext i
   match i with
   | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ => rfl
@@ -215,7 +230,7 @@ theorem spot_calls {A R B : Type}
     {design : Message → Option ((m : B → Nat) × SPOT.SamplingDesign A R m)}
     {decode₁ : Message → Option A} {decode₂ : Message → Option R}
     {encode : Message → Message → A → B → Nat → Option Message}
-    {argument : Fin n → Interaction I p v (Fin 1) (Fin 1)} {pack : Option Nat}
+    {argument : Fin n → Protocol (Send I p v) (Fin 1) (Fin 1)} {pack : Option Nat}
     {d x t y : Message} {ts : Transcript I v}
     (yes : (replay (spot witness first second width commit design decode₁ decode₂
       encode n argument pack) (fun _ => d)).run

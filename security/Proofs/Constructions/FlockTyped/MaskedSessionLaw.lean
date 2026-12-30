@@ -109,19 +109,19 @@ theorem hiddenCommitment_repetition (pack : Word → F) (unpack : F → Word) (S
     have d : ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d = ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d := by
       unfold hiddenSchedule
       cases schedule S.m <;> rfl
-    simp only [saltsAt, d, List.take_zero]
-  simp only [hiddenCommitment, hiddenCommit, plain, saltsAt_repetition saltBits S w r hs]
+    simp only [saltsAt_eq, d, List.take_zero]
+  simp only [hiddenCommitment, hiddenCommit_eq, plain, saltsAt_repetition saltBits S w r hs]
   rfl
 
 section session
 variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 include facts fixed pf in
 /-- Repetition r of the masked session, with its answer, at the session's cap. -/
-theorem masked_session_repetition (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape F (constraints s))
+theorem masked_session_repetition (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape F (constraints s))
     (points : LinkPoints F (constraints s)) (c : MaskedCoins F (constraints s)) (r : Fin 2)
     (hz : Satisfies (constraints s) (encode s a)) (hu : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m)
     (h2 : (constraints s).m ≤ 35) (hc : c.Fit)
@@ -155,7 +155,7 @@ theorem maskedRepetition_of_stops (S : Constraints) (w : Witness S) (bl : Blinds
 omit [CharP F 2] [DecidableEq Digest] in
 /-- **The masked session from its repetitions**: where it answers, both repetitions answer, and it sends the hidden
     commitment and their answers. -/
-theorem maskedSession_some (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+theorem maskedSession_some (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape F (constraints s)) (c : MaskedSessionCoins F (constraints s))
     {m : MaskedSessionResponse Digest F (constraints s)}
     (sent : maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits

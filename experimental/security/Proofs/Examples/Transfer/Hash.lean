@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.Guess
+module
+
+public import security.Proofs.Examples.Transfer.Guess
 
 /-! One ideal query. The prover may choose its reply arbitrarily after
 seeing the digest. Its private computation may use the digest too.
 Only the query itself must be determined before seeing the digest. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Program Classical

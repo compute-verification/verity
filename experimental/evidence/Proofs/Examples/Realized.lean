@@ -1,5 +1,11 @@
-import evidence.Proofs.Examples.Separation
-import evidence.Examples.Matrix.Run
+module
+
+public import evidence.Proofs.Examples.Separation
+public import evidence.Examples.Matrix.Run
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Non-vacuity checks for both sets of constraints. -/
 set_option autoImplicit false

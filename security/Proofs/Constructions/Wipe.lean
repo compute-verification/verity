@@ -1,4 +1,6 @@
-import Proofs.Constructions.Wipe.Complete
+module
+
+public import Proofs.Constructions.Wipe.Complete
 
 /-!
 # The wipe: what ties the deployed checks to the library
@@ -27,3 +29,5 @@ What the deployed check does not establish:
 * `started_unchecked`: nothing checks `started`; an accepted counted wipe can name certificates the network attester
   never gave.
 -/
+
+@[expose] public section

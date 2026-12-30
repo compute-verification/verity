@@ -1,9 +1,11 @@
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.Floor.Semiring
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import security.Definitions.Finite
-import Definitions.Core.Uniform
+module
+
+public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Algebra.Order.Floor.Semiring
+public import Mathlib.Data.Fintype.BigOperators
+public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+public import security.Definitions.Finite
+public import Definitions.Core.Uniform
 
 /-!
 # A probability over a finite uniform space as a count over trials
@@ -17,6 +19,8 @@ type `Ω`, read through a map `e` into the trials' type, is that count over the 
 * `hits_eq_card`: the count over any list that holds each value of an injective `e` once is one over `Ω`.
 * `hits_le_of_pr`: a probability (`Claims.Pr`) of at most `ε` gives a count of at most `⌊ε · |Ω|⌋`.
 -/
+
+@[expose] public section
 
 namespace Verity
 

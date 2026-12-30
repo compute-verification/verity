@@ -1,12 +1,12 @@
 import Proofs.Constructions.FlockTyped.VerifyPlain
 import Proofs.Constructions.Flock.Complete.Play
 
-/-! **The plain headlines with the new verifier deciding** (`typed_graph`): the plain profile's operations with the new
-entry point as their verifier (`typedOps`) decide every interaction as the deployed one does at a profile whose tags
-are the covered form at one table (`typed_decide`), so the
-session's graph with the new decision (`decideTyped`) is the deployed graph, and completeness, soundness and knowledge
-soundness of the plain session hold of its runs (`typed_complete_of_fitted_play`, `typed_sound_of_setting_play`,
-`typed_knowledge_sound_of_setting_play`), statements otherwise verbatim. -/
+/-! **The plain headlines with the typed verifier deciding** (`typed_play`): two verifiers that return verdicts on the
+same sessions give the session's graph the same runs (`play_congr`), so at a profile whose tags are the covered form at
+one table the plain profile's operations with the typed entry point as their verifier (`typedOps`) play as the deployed
+ones, and completeness, soundness and knowledge soundness of the plain session hold of those runs
+(`typed_complete_of_fitted_play`, `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`), statements
+otherwise verbatim. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open FlockArgument Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model
@@ -54,33 +54,17 @@ theorem play_congr : playAtWith o' s = playAtWith o s := by
 
 end congr
 
-/-- The plain profile's operations, with the new entry point as the verifier. -/
+/-- The plain profile's operations, with the typed entry point as the verifier. -/
 def typedOps : Verity.Flock.Argument.Ops := { Verity.Flock.Plain.ops with verify := verify }
 
-/-- The verifier's decision on every message of the interaction, with the new entry point deciding. -/
-def decideTyped (s : Setting) (messages : List Rounds.Message) : _root_.Flock.V Unit := decisionWith typedOps s messages
-
-/-- **The new decision accepts exactly what the deployed one accepts**, at a setting whose profile's tags are the
-    covered form at one table. -/
-theorem typed_decide (s : Setting) (covered : FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1)
-    (messages : List Rounds.Message) :
-    (decideTyped s messages).isOk = (decisionWith Verity.Flock.Plain.ops s messages).isOk :=
-  decision_congr _ _ s (fun text proofs => verify_isOk s.profile s.sample text proofs covered) messages
-
-/-- **The session's graph with the new decision is the deployed graph**, at a setting whose profile's tags are the
-    covered form at one table. -/
-theorem typed_graph (s : Setting) (covered : FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1) :
-    graphWith Verity.Flock.Plain.ops s decideTyped = graphWith Verity.Flock.Plain.ops s :=
-  graph_congr _ typedOps s fun text proofs => verify_isOk s.profile s.sample text proofs covered
-
-/-- A run of the graph with the new decision is a run of Flock's graph, at such a setting. -/
+/-- A run of the graph with the typed decision is a run of Flock's graph, at such a setting. -/
 theorem typed_play (s : Setting) (covered : FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1) :
     playAtWith typedOps s = playAt s :=
   play_congr Verity.Flock.Plain.ops typedOps s fun text proofs => verify_isOk s.profile s.sample text proofs covered
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 
-/-- **Completeness of Flock with the new verifier deciding**: `complete_of_fitted_play` on the graph with the new
+/-- **Completeness of Flock with the typed verifier deciding**: `complete_of_fitted_play` on the graph with the typed
     decision. -/
 theorem typed_complete_of_fitted_play {p : Verity.Flock.Plain.Profile} {sample : Json} {s : Setting} (h : fitted p sample = .ok s)
     (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) (hserved : Served s) :
@@ -94,7 +78,7 @@ theorem typed_complete_of_fitted_play {p : Verity.Flock.Plain.Profile} {sample :
   rw [typed_play s ⟨hT, hc⟩]
   exact complete_of_fitted_play h hT hc hserved
 
-/-- **Soundness of Flock with the new verifier deciding**: `sound_of_setting_play` on the graph with the new
+/-- **Soundness of Flock with the typed verifier deciding**: `sound_of_setting_play` on the graph with the typed
     decision. -/
 theorem typed_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
     (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
@@ -110,8 +94,8 @@ theorem typed_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : L
   rw [typed_play s ⟨hT, hc⟩]
   exact sound_of_setting_play h hT hc hgood
 
-/-- **Knowledge soundness of Flock with the new verifier deciding**: `knowledge_sound_of_setting_play` on the graph with
-    the new decision. -/
+/-- **Knowledge soundness of Flock with the typed verifier deciding**: `knowledge_sound_of_setting_play` on the graph
+    with the typed decision. -/
 theorem typed_knowledge_sound_of_setting_play {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ}
     {s : Setting} (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags)
     (hc : s.profile.files.count ≤ 1) (hgood : Claims.Json.Good s.sample) :

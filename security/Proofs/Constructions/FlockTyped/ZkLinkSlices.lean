@@ -61,7 +61,7 @@ theorem link_slices_public [CharP F 2] [Extension F] [DecidableEq F] (packing : 
   have claim : gather ab cc (link S points) (linkClaim S i) =
       regionClaim S (S.regions.get ⟨i.val / 2, by omega⟩) (points ⟨i.val % 2, by omega⟩) := by
     simp only [gather, linkClaim, link, show ¬(i.val + 2 < 2) by omega, ↓reduceDIte, Nat.add_sub_cancel]
-  simp only [ringSwitch]
+  simp only [ringSwitch_eq]
   rw [claim]
   generalize S.regions.get ⟨i.val / 2, by omega⟩ = R at mem ⊢
   generalize points ⟨i.val % 2, by omega⟩ = r

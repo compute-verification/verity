@@ -1,6 +1,10 @@
+module
+
 /-! Commitments opened at a position, with a Merkle tree and a toy as instances, and an attester's
     signature. The law of each is completeness: what was committed opens, what was signed verifies.
     Binding and unforgeability are laws of neither: a theorem returns the break. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Common
 

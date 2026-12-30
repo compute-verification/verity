@@ -1,4 +1,5 @@
-import Proofs.Constructions.FlockTyped.LoopSound
+import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.ZerocheckLaw
 
 /-! Soundness of the zerocheck's skip round for any prover: from a false claim about the constraints on the skip
 nodes, whatever rows the prover sends before z, the two claims the skip round leaves are both true at few z. -/

@@ -1,4 +1,8 @@
-import verity.circuits.Description
+module
+
+public import verity.circuits.Description
+
+@[expose] public section
 
 namespace Verity
 def Subcircuits.find {G : Type} : Subcircuits G → List Nat → Option (List G × List G)

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Spot.Slots
-import Proofs.Constructions.Flock.Spot.Interaction
-import constructions.Spot.Protocol
+module
+
+public import Proofs.Constructions.Flock.Spot.Slots
+public import Proofs.Constructions.Flock.Spot.Protocol
+public import constructions.Spot.Protocol
 
 /-!
 # What the normalized SPOT projects, for any sequence of stages
@@ -9,6 +11,8 @@ Core's `normalize` of `Constructions.Spot.spot` over Flock's session, with no ru
 (`reserves_stages`), then each copy's, active by `leafActive` (`views_spot`), and the projection of a canonical padded
 transcript (`project_spot`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -58,28 +62,28 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
   | ⟨c, none⟩ :: rest, i, latest, x, hx => by
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1) (Fin.last i) _ (wire_snoc x hx)
     refine ⟨out, ?_, ho⟩
-    show Reserves (fold input (.step (.challenge c) #v[latest]
+    show Reserves (fold input (.step (.verifier c) #v[latest]
       (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) x) active i out _
-    unfold Dataflow.step
-    exact reserves_action input (reserves_challenge input c _) (reserves_rewire input h)
+    unfold Dataflow.Program.step
+    exact reserves_action input (reserves_challenge c _) (reserves_rewire input h)
   | ⟨c, some r⟩ :: rest, i, latest, x, hx => by
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1 + 1) (Fin.last (i + 1)) _
       (wire_snoc _ (wire_snoc x hx))
     refine ⟨out, ?_, ho⟩
-    show Reserves (fold input (.step (.challenge c) #v[latest] <|
-      .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
+    show Reserves (fold input (.step (.verifier c) #v[latest] <|
+      .step (.prover r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
         Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) x) active i out _
-    unfold Dataflow.step
-    exact reserves_action input (reserves_challenge input c _) (reserves_rewire input
-      (reserves_action input (reserves_reply input _ _ _ _) (reserves_rewire input h)))
+    unfold Dataflow.Program.step
+    exact reserves_action input (reserves_challenge c _) (reserves_rewire input
+      (reserves_action input (reserves_reply _ _ _ _) (reserves_rewire input h)))
 
 /-- When copy `i` of the base argument is active in the normalized SPOT: the requests the declaration and the head's
 `h` messages select fit the capacity, and `i` is below their number. -/
 def leafActive (h : Nat) (select : List Message → Option (List Message)) (capacity : Nat) (i : Fin capacity) :
     List Message → Bool := fun xs =>
-  (true && Move.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
+  (true && Protocol.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
       (xs.take (1 + h))[j.val]?.getD [])).map List.length) none == [true]) &&
-    Move.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
+    Protocol.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
       (xs.take (1 + h))[j.val]?.getD [])).map List.length) (some i) == [true]
 
 /-! ## The projection -/
@@ -150,19 +154,19 @@ theorem reserves_turns (input : Option (List Message)) (widths : Nat → Nat) (c
   | [], i, S, w, x, active, k =>
     ⟨_, by
       unfold movesWired
-      exact reserves_action input (reserves_compute input _ _) (reserves_ret input _ _)⟩
+      exact reserves_local input _ _ (reserves_ret input _ _)⟩
   | .reply :: ts, i, S, w, x, active, k => by
     obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
       (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
     refine ⟨o, ?_⟩
     unfold movesWired
-    exact reserves_action input (reserves_reply input _ _ _ _) h
+    exact reserves_action input (reserves_reply _ _ _ _) h
   | .coins bits :: ts, i, S, w, x, active, k => by
     obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
       (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
     refine ⟨o, ?_⟩
     unfold movesWired
-    exact reserves_action input (reserves_challenge input _ _) h
+    exact reserves_action input (reserves_challenge _ _) h
 
 variable {Wit : Type} (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
   (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
@@ -171,7 +175,7 @@ variable {Wit : Type} (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifi
 /-- **The slots of the normalized SPOT over Flock's session**, as `project` reads them: the stages', always active, then
 each copy's, active by `leafActive`. -/
 theorem views_spot :
-    (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map view =
+    (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map view =
       ((stageKinds ss).map fun c => (c, fun _ => true)) ++ (List.finRange n).flatMap fun i =>
         (kindsOf 0 turns).map fun c => (c, leafActive (stageKinds ss).length select n i) := by
   obtain ⟨wires, head, val⟩ := reserves_stages (p := "prover") none witness (fun _ => true) ss 1 0
@@ -182,7 +186,7 @@ theorem views_spot :
     (fun _ y act k => reserves_turns none widths check turns 0 (fun j => j) y act k)
     (fun j xs => xs[j.val]?.getD []) (fun _ => true) (1 + ((stageKinds ss).map fun c => (c, fun _ : List Message => true)).length)
   refine slots_view _ (Reserves.of_eq (reserves_comp none head
-    (reserves_comp none copies (reserves_action none (reserves_compute none _ _) (reserves_ret none _ _)))) ?_)
+    (reserves_comp none copies (Reserves.map (reserves_share none _ _) Thunk.get))) ?_)
   have scope := scope_stages ss 1
   simp only [List.append_nil, List.length_map]
   unfold leafActive
@@ -192,7 +196,7 @@ theorem views_spot :
 
 /-- The length of a canonical padded transcript: the declaration, the head's messages, and every copy's. -/
 theorem length_spot {d : Message} {xs : List Message}
-    (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
+    (canonical : (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true) :
     xs.length = (stageKinds ss).length + n * turns.length := by
   have len := length_of_canonical _ (views_spot witness ss select widths turns check n) canonical
@@ -203,9 +207,9 @@ theorem length_spot {d : Message} {xs : List Message}
 /-- **What the normalized SPOT over Flock's session projects**, for any stages, `select` and capacity: of a canonical
 padded transcript `d :: xs`, the head's messages with their turns, then each requested copy's entries. -/
 theorem project_spot {d : Message} {xs : List Message}
-    (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
+    (canonical : (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true) :
-    ∃ tail, (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
+    ∃ tail, (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
         (stageKinds ss).zip (xs.take (stageKinds ss).length) ++ tail ∧
       ∀ qs, select (d :: xs.take (stageKinds ss).length) = some qs → qs.length ≤ n →
         tail = leafEntries turns (d :: xs) (1 + (stageKinds ss).length) qs.length := by
@@ -218,6 +222,6 @@ theorem project_spot {d : Message} {xs : List Message}
     rw [List.take_take, Nat.min_eq_left hj, Nat.add_comm, List.take_succ_cons]
   unfold leafActive
   rw [ofFn_positions _ _ (by rw [head, List.length_cons, List.length_take]; omega), head, asked]
-  simp [Move.controls, fits]
+  simp [Protocol.controls, fits]
 
 end FlockArgument.Spot

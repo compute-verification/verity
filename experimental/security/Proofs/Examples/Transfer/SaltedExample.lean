@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.Support
-import security.Proofs.Examples.Transfer.ParityCircuit
-import security.Proofs.Examples.Transfer.Salted
+module
+
+public import security.Proofs.Examples.Transfer.Support
+public import security.Proofs.Examples.Transfer.ParityCircuit
+public import security.Proofs.Examples.Transfer.Salted
 
 /-! Full verification of salted binary products and a private parity task.
 The eight initial XOR gates per tile count once in the residual budget. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SaltedExample
 open Verity Program InputComplexity FullHash Classical Salted
@@ -21,7 +25,7 @@ abbrev Hash := (Target → Bool) → Bits 128
 def Q (x : Bits n) (y : Bits answers) := y = parity widthQ answers x
 
 theorem prohibited {xs : List (Bits n)} (data : Uniform xs) :
-    Task.Hard xs (Within raw · budget) Q 1 (2^64) := by
+    Task.Hard xs (Comm raw · budget) Q 1 (2^64) := by
   exact parity_raw (w := widthQ) (r := answers) data (by decide)
 
 theorem task_fits : raw ⟶[BitOp.eval,fun _ => True,cap] parity widthQ answers := by

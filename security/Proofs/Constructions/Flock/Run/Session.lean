@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Run.GameCoins
-import Proofs.Flock.Soundness.Refine.LiveSim
-import evidence.Reference.Flock.Session
-import evidence.Proofs.Reference.Interact
+module
+
+public import Proofs.Constructions.Flock.Run.GameCoins
+public import Proofs.Flock.Soundness.Refine.LiveSim
+public import evidence.Reference.Flock.Session
+public import evidence.Proofs.Reference.Interact
 
 /-!
 # Core's run of the Flock rounds is a play of the live table
@@ -11,10 +13,14 @@ play of the deployed game `liveTable` on them, `strategy` its strategy. `liveOut
 rounds, `ran_out` off the messages of a run, and `acceptsWith_out` says that an accepted run is that play.
 -/
 
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
+
 namespace FlockArgument
 
 open Verity Verity.Game Verity.Flock.Argument FlockSoundness.Refine
-open Rounds (Message History Protocol interact_entry mapM_get)
+open Rounds (Message History RoundList interact_entry mapM_get)
 
 local notation "𝔽" => FlockLevel3.GF128
 
@@ -68,12 +74,12 @@ theorem live_follows (s : Setting) (prover : Rounds.Reply Ask) (first : Message)
 
 /-- Core's run of one prover at given coins: the history, or the error. -/
 def runAt (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) : Except String History :=
-  Protocol.interact (protocol s) (live s prover first ω)
+  RoundList.interact (protocol s) (live s prover first ω)
 
 /-- Core's run of a profile's protocol at given coins. -/
 def runAtWith (o : Verity.Flock.Argument.Ops) (s : Setting) (first : Message) (prover : Rounds.Reply Ask) (ω : Live s) :
     Except String History :=
-  Protocol.interact (protocolWith o s) (live s prover first ω)
+  RoundList.interact (protocolWith o s) (live s prover first ω)
 
 theorem runAt_eq : runAt = runAtWith Verity.Flock.Plain.ops := rfl
 
@@ -131,7 +137,7 @@ theorem bitsOf_ofFn {n : ℕ} (c : Fin n → Bool) : bitsOf (some (List.ofFn c))
 /-- The proof files the two frames decode to, none when a frame has the wrong length or does not decode. -/
 def proofsOf (s : Setting) (a b : ByteArray) : Array ByteArray :=
   if h : 8 * a.size = 8 * s.schedule.bound ∧ 8 * b.size = 8 * s.schedule.bound then
-    match Verity.Flock.Plain.decode s.profile (bitsOfBytes a ∘ Fin.cast h.1.symm, bitsOfBytes b ∘ Fin.cast h.2.symm) with
+    match Verity.Flock.Plain.decode s.profile (Bits.ofBytes a ∘ Fin.cast h.1.symm, Bits.ofBytes b ∘ Fin.cast h.2.symm) with
     | .ok ps => ps
     | .error _ => #[]
   else #[]
@@ -315,7 +321,7 @@ theorem argument_getElem? {dec : List Message → Bool} {i : ℕ} {t : Turn} (ht
 variable {prover : Rounds.Reply Ask} {first : Message} {ω : Live s} {h : History} {dec : List Message → Bool}
 
 /-- A message that arrived is what its turn's round gives on the messages it reads. -/
-theorem entry_dispatch (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {k : ℕ}
+theorem entry_dispatch (ran : RoundList.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {k : ℕ}
     {t : Turn} (ht : s.schedule.turns[k]? = some t) {x : Message} (hx : h[k]?.join = some x) :
     ∃ xs, (t.round [] 0 k : Rounds.Round Ask).dependencies.mapM (fun i => if i < k then h[i]?.join else none) = some xs ∧
       live s prover first ω k (t.round [] 0 k) xs = .ok (some x) := by
@@ -328,7 +334,7 @@ theorem entry_dispatch (ran : Protocol.interact (argument s.schedule.turns dec) 
   · cases sent
 
 /-- A reply that arrived is the prover's answer to all the messages before it. -/
-theorem entry_reply (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {k : ℕ}
+theorem entry_reply (ran : RoundList.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {k : ℕ}
     (ht : s.schedule.turns[k]? = some .reply) {x : Message} (hx : h[k]?.join = some x) :
     h[k]?.join = replyTo prover k (before' (fun i => h[i]?.join) k) := by
   obtain ⟨xs, read, sent⟩ := entry_dispatch ran ht hx
@@ -343,7 +349,7 @@ theorem entry_reply (ran : Protocol.interact (argument s.schedule.turns dec) (li
   simp [hx, hread, replyTo, say, hs]
 
 /-- Coins that arrived are the provider's at that position. -/
-theorem entry_coins (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {i b : ℕ}
+theorem entry_coins (ran : RoundList.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h) {i b : ℕ}
     (ht : s.schedule.turns[i]? = some (.coins b)) {x : Message} (hx : h[i]?.join = some x) :
     coinAt s first ω i = some x := by
   obtain ⟨xs, -, sent⟩ := entry_dispatch ran ht hx
@@ -512,7 +518,7 @@ variable (dg : ByteArray → ByteArray) {s : Setting} (w : Wire s.spec.mPts) {pr
 /-- If Core's run ended and holds a message at every position, the outcome of the prover's play at the run's coins is
 the session those messages hold. -/
 theorem ran_out (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spec.mPts) {h : History}
-    (ran : Protocol.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h)
+    (ran : RoundList.interact (argument s.schedule.turns dec) (live s prover first ω) = .ok h)
     (some_ : ∀ i, i < s.schedule.turns.length → ∃ x, h[i]?.join = some x) :
     Draws.out _ _ (draws dg prover s w first) ω = sessionOut dg s w (fun i => h[i]?.join) := by
   let get : ℕ → Option Message := fun i => h[i]?.join

@@ -28,10 +28,6 @@ def hiddenCoins (m : ℕ) (rs : Array Round) (k : ℕ) : HiddenCoins F128 :=
       folds := (openingCoins m rs (k + 2)).folds.modifyHead fun f => { f with rounds := widesFrom rs (k + 2) (firstLanes m) } },
     (wideAt rs (k + 2 + firstLanes m), wideAt rs (k + 3 + firstLanes m))⟩
 
-/-- Level 0 of the masked schedule, as `checkHidden` reads it; its cap, the first stratum of its queries, can differ from
-the plain level 0's. -/
-def hiddenLevel0 (m : ℕ) : Level := (hiddenSchedule m).getD 0 ⟨0, 0, 0, 0⟩
-
 /-- **Masked Flock's openings**, read from the deployed proof: the plain opening's, level 0's at the masked schedule's
 queries. -/
 def hiddenOpenings (m : ℕ) (word : F128 → Word) (p : LigeritoProof) : Openings ByteArray :=
@@ -75,5 +71,32 @@ structure HiddenAnswered (m : ℕ) (C : Array (Array F128)) (k : ℕ) : Prop whe
   queries : (C[k + 8 + firstLanes m]!).size = hiddenQueries m ∧
     (C[k + 9 + firstLanes m]!).size = Nat.log2 (hiddenQueries m - 1) + 1 ∧ (C[k + 10 + firstLanes m]!).size = 1
   above : Converse.AnsweredAbove m C (k + 2)
+
+open FlockSoundness.Refine (DimSeam LevelSeam) in
+/-- **A deployed masked schedule at m is the typed masked one**: `MatchesAbove`, and its level 0 is the masked
+schedule's level 0 field by field, with its seam; the padding has two coefficients a query of level 0. -/
+def HiddenMatches (m : ℕ) (sch : _root_.Flock.Schedule) (tPad : ℕ) : Prop :=
+  MatchesAbove m sch ∧ LevelSeam (sch.levels.getD 0 default) ∧
+    (sch.levels.getD 0 default).q = (hiddenLevel0 m).queries ∧
+    (sch.levels.getD 0 default).cols = (hiddenLevel0 m).cols ∧
+    (sch.levels.getD 0 default).lanes = (hiddenLevel0 m).lanes ∧ (sch.levels.getD 0 default).d = (hiddenLevel0 m).d ∧
+    (sch.levels.getD 0 default).cap = (hiddenLevel0 m).cap ∧
+    (sch.levels.getD 0 default).strata.toList = (hiddenLevel0 m).strata ∧ 2 ≤ (hiddenLevel0 m).queries ∧
+    (hiddenLevel0 m).lanes = firstLanes m ∧ (hiddenLevel0 m).cols = (levelAt m 0).cols ∧
+    (levelAt m 1).cols + 3 = (levelAt m 0).cols ∧ 4 ≤ (levelAt m 0).cols + 1 ∧ tPad = 2 * hiddenQueries m
+
+instance instDecidableMatchesAbove (m : ℕ) (sch : _root_.Flock.Schedule) : Decidable (MatchesAbove m sch) := by
+  unfold MatchesAbove; infer_instance
+
+instance instDecidableHiddenMatches (m : ℕ) (sch : _root_.Flock.Schedule) (tPad : ℕ) :
+    Decidable (HiddenMatches m sch tPad) := by
+  unfold HiddenMatches; infer_instance
+
+/-- **The deployed masked schedule is the typed one** for 25 ≤ m ≤ 35. -/
+theorem hiddenMatches_of (m : ℕ) (low : 25 ≤ m) (high : m ≤ 35) (sch : _root_.Flock.Schedule) (tPad : ℕ)
+    (h : _root_.Flock.Zk.schedule false m = .ok (sch, tPad)) : HiddenMatches m sch tPad := by
+  have key : ∀ q ∈ (_root_.Flock.Zk.schedule false m).toOption, HiddenMatches m q.1 q.2 := by
+    interval_cases m <;> decide +kernel
+  exact key (sch, tPad) (by rw [h]; rfl)
 
 end Constructions.FlockTyped.Deployed

@@ -1,4 +1,6 @@
-import security.Proofs.Protocols.Policy
+module
+
+public import security.Proofs.Protocols.Policy
 
 /-!
 # What an accepted policy check establishes
@@ -6,6 +8,8 @@ import security.Proofs.Protocols.Policy
 Core's relation `Security.Within`, as a proposition on a statement (a described circuit, its registered gates and
 the two budgets) and a witness (the division into inference blocks).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

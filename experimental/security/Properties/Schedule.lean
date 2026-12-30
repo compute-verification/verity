@@ -1,9 +1,13 @@
-import security.Properties.Recursion
+module
+
+public import security.Properties.Recursion
 
 /-! A public strategy for the concealed phase. The auditor (including
     auxiliary input and private randomness) is fixed when constructing this tree.
     Challenge dispatches, refusals, skips and public control can be computed
     between sends. Leaves specify the entire Core prefix observation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Recursion
 

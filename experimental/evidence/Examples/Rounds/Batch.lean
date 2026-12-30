@@ -1,20 +1,36 @@
-import evidence.Examples.Rounds.Parties
-import evidence.Examples.Rounds.Disclosure
-import evidence.Examples.Rounds.Composition
-import verity.protocols.proof.SPOT
-import verity.circuits.Repeat
-import verity.protocols.accounting.compute.Compute
-import verity.protocols.proof.Normalize
-import verity.runtime.Runtime
-import evidence.Reference.Fixed
-import verity.protocols.accounting.Attestation
+module
+
+public import evidence.Examples.Rounds.Parties
+public import evidence.Examples.Rounds.Disclosure
+public import evidence.Examples.Rounds.Composition
+public import verity.protocols.proof.SPOT
+public import verity.circuits.Repeat
+public import verity.protocols.accounting.compute.Compute
+public import verity.protocols.proof.Normalize
+public import verity.runtime.Runtime
+public import evidence.Reference.Fixed
+public import verity.protocols.accounting.Attestation
+meta import evidence.Examples.Rounds.Parties
+meta import evidence.Examples.Rounds.Disclosure
+meta import evidence.Examples.Rounds.Composition
+meta import verity.protocols.proof.SPOT
+meta import verity.circuits.Repeat
+meta import verity.protocols.accounting.compute.Compute
+meta import verity.protocols.proof.Normalize
+meta import verity.runtime.Runtime
+meta import evidence.Reference.Fixed
+meta import verity.protocols.accounting.Attestation
 
 /-! Control-flow test. A second sample selects one or two statements.
     The first takes one step and the second two. Each step must flip its
     carry. This is a transparent argument for testing, with no Flock imports. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Batch
-open Verity
+open Verity Verity.Dataflow
 
 inductive Input : Inputs where
   | blind (i : Nat) : Input "P" Message
@@ -26,19 +42,19 @@ inductive Input : Inputs where
   | value (i j : Nat) : Input "P" Bool
   | coin (i j : Nat) : Input "V" Message
 
-private abbrev Argument (X Y : Type) := Interaction Input "P" "V" X Y
+private abbrev Argument (X Y : Type) := Protocol (Send Input "P" "V") X Y
 
 private def turn (i j : Nat) : Argument (Fin 1 ⊕ Empty) (Fin 2) :=
-  .letOp (.action (n := 1) (.reply 1 (.value i j) fun flip xs =>
+  .letOp (.action (n := 1) (.prover 1 (.value i j) fun flip xs =>
     some (if flip then (xs 0).map (!·) else xs 0))) (fun _ => .inl 0) <|
-  .letOp (.action (n := 1) (.challenge (.coin i j,1))) (fun _ => .inr ()) <|
+  .letOp (.action (n := 1) (.verifier (.coin i j,1))) (fun _ => .inr ()) <|
   .ret fun k => if k.val == 0 then .inl (.inr ()) else .inr ()
 
 private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
-  let steps := Move.scan 2 (fun _ : Fin 1 => (0 : Fin 1))
+  let steps := Protocol.scanActive 2 (fun _ : Fin 1 => (0 : Fin 1))
     (fun xs => some (if xs 0 == [true] then 2 else 1))
     (fun _ => 0) (fun _ => Empty.elim) (fun j => turn i j) []
-  Verity.Dataflow.comp (.letOp (.action (n := 1) (.compute fun xs => [xs 0 == [true]]))
+  Verity.Dataflow.Program.comp (.letOp (.compute (n := 1) (WireFn.single fun xs => [xs 0 == [true]]))
     (fun _ => .inr 0) (.ret fun _ => .inr ())) steps.withInput
 
 -- The four raw second challenges request 0, 1, 2 or 3 children.
@@ -59,13 +75,19 @@ private def proof : Argument (Fin 1) Unit :=
     (SPOT.Table.lookup design.first) (SPOT.Table.lookup design.second) encode 2 argument
 
 private def graph : Argument (Fin 0) Unit :=
-  .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] proof
+  .step (n := 0) (.prover 1 .start fun x _ => some x) #v[] proof
 
-private def withReport (arg : Graph Input 1) : Except String (Graph Input 0) :=
-  period "V" (Graph.source "P" .start id) (· == [true]) arg
+-- The period requires a decision from V. The inner check is a pure
+-- expression on the shared transcript, so give its result to V here.
+open scoped Verity.Dataflow.Program in
+private def liveProof : Protocol (Local Input) (Fin 1) Unit :=
+  Protocol.direct proof ≫ .letOp (.action (n := 1) (.all "V")) (fun _ => ()) (.ret Sum.inr)
+
+private def withReport (arg : Protocol (Local Input) (Fin 1) Unit) : Except String (Protocol (Local Input) (Fin 0) Unit) :=
+  period "V" (Protocol.source "P" .start id) (· == [true]) arg
     [network "A" "V" .report id some (· == ·)]
 
-private def fixed := normalize graph
+private def fixed := Normalize.schedule graph
 private abbrev Log := List (Nat × Nat)
 private abbrev Test := StateT (Log × Log) (Except String)
 
@@ -85,30 +107,29 @@ private def provider (size : Nat) (changed : Option (Nat × Nat)) (first := fals
 
 private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Unit := do
   let provide : Provider Input Test := provider size changed false
-  let (out, (direct,coins)) ← (runFlow graph Move.action provide (fun _ _ => pure ()) Fin.elim0).run ([],[])
+  let (out, (direct,coins)) ← (runFlow (Protocol.direct graph) provide (fun _ _ => pure ()) Fin.elim0).run ([],[])
   -- Embed the live argument in a multi-party graph. The attester
   -- never learns which arm ran. Only the argument needs normalization.
-  let .ok live := withReport (proof.mapActions Move.action) | throw "live period"
+  let .ok live := withReport liveProof | throw "live period"
   if (lower live).toOption.isSome then throw "scheduled an unresolved branch"
   let deliver := fun (parties : List Party) (_ : Option Bool) => (do
     if parties.contains "A" then throw "attester learned a sampling decision" : Test Unit)
-  let (answer,inputs) ← (runFlow live (fun op => op) provide deliver Fin.elim0).run ([],[])
+  let (answer,inputs) ← (runFlow live provide deliver Fin.elim0).run ([],[])
   unless answer () == out () && inputs == (direct,coins) do throw "live period disagreed"
-  let inner := normalize proof
-  let .ok prepared := inner.graph | throw "fixed argument"
-  let .ok hidden := inner.conceal .blind (fun i m _ => (i == 0) :: m) | throw "graph concealment"
-  let .ok outer := hidden.recurse (discloseGraph "P" "V") | throw "graph recursion"
+  let prepared := normalize proof
+  let .ok outer := proof |> recurse Input.blind (fun i m _ => (i == 0) :: m) (discloseGraph "P" "V")
+    | throw "graph recursion"
   let (hist, (replies,issued)) ← (runFixed graph provide Fin.elim0).run ([],[])
   let reference ← (fixed.protocol.run provide).run ([],[])
   unless reference == (hist,replies,issued) do throw "incremental history or request changed"
   let ys := fixed.protocol.outputs.map fun i => hist[i]?.join
   for child in [prepared,outer] do
     let .ok combined := withReport child | throw "fixed period"
-    let (actual,requests) ← (runFlow combined (fun op => op) provide
+    let (actual,requests) ← (runFlow combined provide
       (fun _ _ => throw "unresolved branch") Fin.elim0).run ([],[])
     unless [actual ()] == ys && requests == (replies,issued) do throw "fixed period disagreed"
   let .ok a := conceal "P" "V" fixed.protocol (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m) | throw "concealment"
-  let .ok wrapped := recurse a (disclose "P" "V") | throw "recursion"
+  let .ok wrapped := recurseList a (disclose "P" "V") | throw "recursion"
   let (recursive,log) ← (wrapped.results provide).run ([],[])
   unless recursive == ys && log == (replies,issued) do throw "recursive batch disagreed"
   let used := match size with
@@ -146,16 +167,16 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
   if (build expected 2 0 Fin.elim0).toOption.isSome ||
       (build expected 2 1 (fun _ => argument 0)).toOption.isSome then
     throw "accepted a schedule too short for a possible sample"
-  let .ok scheduled := (normalize proof).graph | throw "weighted proof"
-  let .ok fixed := period (I := Input) "V" (Graph.source "P" .start id) (· == [true]) scheduled [work]
+  let scheduled := normalize proof
+  let .ok fixed := period (I := Input) "V" (Protocol.source "P" .start id) (· == [true]) scheduled [work]
     | throw "weighted period"
   let mut accepted := 0
   for a in [false,true] do
     for r in [:4] do
       let provide : Provider Input Test := provider r (some (1,0)) a
-      let (out,_) ← (runFlow proof Move.action provide (fun _ _ => pure ())
+      let (out,_) ← (runFlow (Protocol.direct proof) provide (fun _ _ => pure ())
         (fun _ => some [true])).run ([],[])
-      let (result,_) ← (runFlow fixed (fun op => op) provide (fun _ _ => pure ())
+      let (result,_) ← (runFlow fixed provide (fun _ _ => pure ())
         Fin.elim0).run ([],[])
       unless result () == out () do throw "weighted replay"
       if result () == some [true] then accepted := accepted + 1
@@ -196,7 +217,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
     (SPOT.batch 2 [[true],[false,true]]).isNone && (SPOT.batch 0 [[]]).isNone
 
 -- An outer verifier must not read an opening, even via a local expression.
-private def readOpening (indirect : Bool) : Graph.Outer Input := fun s w _ =>
+private def readOpening (indirect : Bool) : Protocol.Outer Input := fun s w _ =>
   if indirect then
     .letOp (.compute (n := w) (K := Fin w) (fun xs => .pure xs)) Sum.inr <|
       .letOp (.action (n := s+w) (.test "V" fun _ => true))
@@ -207,11 +228,11 @@ private def readOpening (indirect : Bool) : Graph.Outer Input := fun s w _ =>
 private def openings : Except String Unit := do
   let .ok a := fixed.conceal .blind (fun i m coins => (i == 0) :: (m ++ coins))
     | throw "concealing fixed argument"
-  let detached : Graph.Outer Input := fun _ _ _ =>
+  let detached : Protocol.Outer Input := fun _ _ _ =>
     .letOp (.action (n := 0) (.test "V" fun _ => true)) Fin.elim0 (.ret Sum.inr)
   for bad in [readOpening false, readOpening true, detached] do
     if (a.recurse bad).toOption.isSome then throw "unscoped outer verifier"
-  let (out,_) ← (runFlow a.body (fun op => op) (provider 2 none false)
+  let (out,_) ← (runFlow a.body (provider 2 none false)
     (fun _ _ => throw "unresolved branch") Fin.elim0).run ([],[])
   let some s := (List.ofFn fun i => out (.inl i)).mapM id | throw "missing statement"
   let some w := (List.ofFn fun i => out (.inr i)).mapM id | throw "missing opening"
@@ -222,7 +243,7 @@ private def openings : Except String Unit := do
   -- The first active child aborts. Its commitment and the next challenge
   -- are unavailable, but a later independent report must still be requested.
   let .ok wrapped := a.recurse (discloseGraph "P" "V") | throw "outer argument"
-  let observed := Verity.Dataflow.comp (.letOp (.action (.source "A" .report id)) Fin.elim0
+  let observed := Verity.Dataflow.Program.comp (.letOp (.action (.source "A" .report id)) Fin.elim0
     (.ret (O := Bool) fun b => if b then .inr () else .inl (.inr ()))) wrapped.withInput
   let abort : Provider Input Test := fun {_ _} req => match req with
     | .value 0 0 => pure none
@@ -230,17 +251,16 @@ private def openings : Except String Unit := do
       if i ≥ 2 then throw "blinding after abort"
       return some []
     | other => provider 2 none false other
-  let (answers,(_,coins)) ← (runFlow observed (fun op => op) abort
+  let (answers,(_,coins)) ← (runFlow observed abort
     (fun _ _ => throw "unresolved branch") Fin.elim0).run ([],[])
   unless (answers false).isNone && answers true == some [true] && coins.isEmpty do
     throw "abort crossed graph scopes"
 
 -- The same actor code handles dynamic choices, padding and an outer map.
 private def projected : IO Unit := do
-  let a := normalize proof
-  let .ok hidden := a.conceal .blind (fun _ m _ => m) | throw (IO.userError "conceal")
-  let .ok outer := hidden.recurse (discloseGraph "P" "V") | throw (IO.userError "recurse")
-  for child in [proof.mapActions Move.action,outer] do
+  let .ok outer := proof |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
+    | throw (IO.userError "graph recursion")
+  for child in [liveProof,outer] do
     let .ok g := withReport child | throw (IO.userError "period")
     for size in [:4] do
       for changed in [none,some (0,0),some (1,1)] do
@@ -249,7 +269,7 @@ private def projected : IO Unit := do
           let (x,events) ← IO.ofExcept ((provider size changed false req).run (← log.get))
           log.set events
           return x
-        let (out,expected) ← IO.ofExcept ((runFlow g (fun op => op)
+        let (out,expected) ← IO.ofExcept ((runFlow g
           (provider size changed false) (fun _ _ => pure ()) Fin.elim0).run ([],[]))
         let actual ← separate g provide Fin.elim0
         unless actual () == out () && (← log.get) == expected do
@@ -277,7 +297,7 @@ def exercise : IO Unit := do
     let actual ← IO.ofExcept ((interactFixed graph Fin.elim0 reply).run ([],[]))
     let expected ← IO.ofExcept ((wire.interact reply).run ([],[]))
     unless actual == expected do throw (IO.userError "overridden reply changed")
-  let forged : Protocol Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
+  let forged : RoundList Input := wire.modify 6 (fun r => {r with function := fun _ _ => some [true]})
   unless ((forged.results (provider 1 none false)).run ([],[])).toOption.map Prod.fst == some [some [false]] do
     throw (IO.userError "forged padding")
   IO.println "SPOT map and scan passed 20 cases inside live and fixed periods plus a forged inactive reply"

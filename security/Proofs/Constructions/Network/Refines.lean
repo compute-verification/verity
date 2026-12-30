@@ -1,6 +1,8 @@
-import constructions.Network.Protocol
-import constructions.Network.Count
-import Proofs.Constructions.Network.Verifier
+module
+
+public import constructions.Network.Protocol
+public import constructions.Network.Count
+public import Proofs.Constructions.Network.Verifier
 
 /-!
 # Network accounting: the deployed period check refines the library's
@@ -17,6 +19,8 @@ identifiers, the scan's wiring to the compute audits (`wired`, `progTied`), its 
 circuit (`held`), the sessions' signed starts, each answer's protocol and profile, one δ a period, the frames' and the
 connection rows' findings.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

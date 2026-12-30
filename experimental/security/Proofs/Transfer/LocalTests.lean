@@ -1,13 +1,28 @@
-import security.Proofs.Transfer.Density
+module
+
+public import security.Proofs.Transfer.Density
 
 /-! Local tests may depend on many coins. Their cost in the density
     argument depends only on how many of those coins need to be changed
     to realize the test, and how many groups can be affected. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical
 variable {V G : Type} {ws : List (V → Bool)} {group : V → G}
   {D E P : (V → Bool) → Prop} {s : List G} {k r d m : Nat}
+
+/-- Partition the coins into groups. A cell reads at most u groups.
+    Each group affects at most maxDegree cells. A cell may read an arbitrary
+    number of bits from each group. -/
+def Locality {J R : Type} (T : (V → Bool) → J × R → Bool) (u maxDegree : Nat) :=
+  0 < u ∧ ∃ (G : Type) (group : V → G) (scope : J → List G) (incident : G → List J),
+    (∀ i, (scope i).length ≤ u) ∧ (∀ v, (incident v).length ≤ maxDegree) ∧
+    (∀ i v, v ∈ scope i → i ∈ incident v) ∧
+    ∀ i a z w, (∀ v, group v ∈ scope i → z v = w v) → T z (i,a) = T w (i,a)
 
 /-- Some fixed set of at most k coins can make the test true
     starting from any assignment of the other coins. -/

@@ -1,4 +1,6 @@
-import Proofs.Flock.SessionLoop.Concrete.Trace
+module
+
+public import Proofs.Flock.SessionLoop.Concrete.Trace
 
 /-!
 # A block's rows hold at given in-block values, slot by slot
@@ -9,6 +11,8 @@ the XORs over its local rows multiply to its value (`holds_free`); where Δ copi
 at the two agree (`holds_copy`). `sha_rows` and `hm_rows` are the first at every row of the verifier's two nets, for the
 forward evaluation (`Total.laidVal`) from any inputs that are 0 past the input bits.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUB.RefinesProver
-import Proofs.Constructions.PoUB.RefinesSampler
+module
+
+public import Proofs.Constructions.PoUB.RefinesProver
+public import Proofs.Constructions.PoUB.RefinesSampler
 
 /-!
 # PoUB: a deployed prover's unanswered receipts, and its coins counted
@@ -13,6 +15,8 @@ The coins here are uniform and independent. The deployed device expands them fro
 (`P2RunSpec.streamBase`, `P2RunSpec.coinAt`), so its own runs are these up to how far that stream is from uniform, which
 is stated nowhere in this package.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

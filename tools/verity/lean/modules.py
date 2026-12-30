@@ -203,29 +203,42 @@ def _lakefile(d: Path) -> dict | None:
     return tomllib.loads(f.read_text()) if f.is_file() else None
 
 
-def package_modules(pkg: Path, files: list[str], root: Path | None = None) -> list[str]:
-    """The tracked `.lean` files (``files``: paths from ``root``, default the repository's) of package ``pkg`` that are
-    modules of one of its `[[lean_lib]]`s (the library's name or under it) or a `[[lean_exe]]`'s root, those of packages
-    nested in it aside."""
-    root = ROOT if root is None else root
+def package_sources(pkg: Path, files: list[str], root: Path | None = None) -> dict[str, str]:
+    """Tracked file → Lean module, resolving each library's source directory, roots and globs as Lake does.
+    A library may live beside its package. A nested package still owns its own modules."""
+    root = (ROOT if root is None else root).resolve()
     cfg = _lakefile(root / pkg)
     if cfg is None:
         raise ValueError(f"{pkg}: no lakefile.toml")
-    src = (root / pkg / cfg.get("srcDir", ".")).resolve()
-    libs = [lib["name"] for lib in cfg.get("lean_lib", [])]
-    exes = {exe.get("root", exe["name"]) for exe in cfg.get("lean_exe", [])}
-    nested = {f.rsplit("/", 1)[0] + "/" for f in files if f.endswith("/lakefile.toml") and f.startswith(f"{pkg}/")
-              and f.rsplit("/", 1)[0] != pkg}
-    out = []
+    src = root / pkg / cfg.get("srcDir", ".")
+    exact, trees = {}, {}
+    for lib in cfg.get("lean_lib", []):
+        base = (src / lib.get("srcDir", ".")).resolve().relative_to(root)
+        roots = [name + ".*" for name in lib.get("roots", [lib["name"]])]
+        for glob in roots + lib.get("globs", []):
+            name = glob.removesuffix(".+").removesuffix(".*")
+            prefix = (base / name.replace(".", "/")).as_posix()
+            if name != glob:
+                trees[prefix + "/"] = name + "."
+            if not glob.endswith(".+"):
+                exact[prefix + ".lean"] = name
+    for exe in cfg.get("lean_exe", []):
+        base = (src / exe.get("srcDir", ".")).resolve().relative_to(root)
+        name = exe.get("root", exe["name"])
+        exact[(base / name.replace(".", "/")).as_posix() + ".lean"] = name
+    nested = tuple(f.removesuffix("lakefile.toml") for f in files if f.endswith("/lakefile.toml")
+                   and f.startswith(f"{pkg}/") and f != f"{pkg}/lakefile.toml")
+    out = {}
     for f in files:
-        if not f.endswith(".lean") or not f.startswith(f"{pkg}/") or any(f.startswith(n) for n in nested):
+        if not f.endswith(".lean") or f.startswith(nested):
             continue
-        path = (root / f).resolve()
-        if not path.is_relative_to(src):
-            continue
-        mod = path.relative_to(src).with_suffix("").as_posix().replace("/", ".")
-        if mod in exes or any(mod == lib or mod.startswith(lib + ".") for lib in libs):
-            out.append(f)
+        if f in exact:
+            out[f] = exact[f]
+        else:
+            for prefix, name in trees.items():
+                if f.startswith(prefix):
+                    out[f] = name + f[len(prefix):-5].replace("/", ".")
+                    break
     return out
 
 
@@ -242,7 +255,7 @@ def packages(files: list[str]) -> list[str]:
 
 def modules(paths: list[str], files: list[str]) -> list[str]:
     """Every package's modules that are, or are under, one of ``paths`` (all of them when there is none)."""
-    mods = sorted(f for p in packages(files) for f in package_modules(p, files))
+    mods = sorted(f for p in packages(files) for f in package_sources(p, files))
     return [f for f in mods if not paths or any(f == q or f.startswith(q.rstrip("/") + "/") for q in paths)]
 
 

@@ -1,9 +1,11 @@
-import constructions.Flock.Verifier.FramesGraph
-import constructions.Flock.Verifier.RingSwitchGraph
-import constructions.Flock.Verifier.OpeningGraph
-import constructions.Flock.Verifier.InnerGraph
-import constructions.Flock.Verifier.LayoutGraph
-import constructions.Flock.Verifier.RecordGraph
+module
+
+public import constructions.Flock.Verifier.FramesGraph
+public import constructions.Flock.Verifier.RingSwitchGraph
+public import constructions.Flock.Verifier.OpeningGraph
+public import constructions.Flock.Verifier.InnerGraph
+public import constructions.Flock.Verifier.LayoutGraph
+public import constructions.Flock.Verifier.RecordGraph
 
 /-! The verifier's decision as one Core dataflow, for plain and masked Flock:
     the frames, the record, the statement, the session's checks, one body
@@ -11,6 +13,8 @@ import constructions.Flock.Verifier.RecordGraph
     of the variant, the record's a step of RecordSteps, a proof file's a read.
     The statement and the schedule read no message, so they are known when
     the graph is built and fix its shape. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

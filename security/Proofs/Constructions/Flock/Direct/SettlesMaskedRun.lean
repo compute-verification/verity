@@ -1,7 +1,11 @@
-import Proofs.Constructions.Flock.Direct.Session
-import Proofs.Constructions.Flock.Complete.Built
-import Proofs.Flock.Claims.Complete.ZkTables.Accepts
-import Proofs.Flock.Claims.Complete.ZkTables.Round0
+module
+
+import Proofs.Flock.Claims.Complete.ZkTables.View
+import Proofs.Flock.Claims.Complete.ZkTables.RunsGo
+public import Proofs.Constructions.Flock.Direct.Session
+public import Proofs.Constructions.Flock.Complete.Built
+public import Proofs.Flock.Claims.Complete.ZkTables.Accepts
+public import Proofs.Flock.Claims.Complete.ZkTables.Round0
 
 /-!
 # Masked Flock's final check accepts, and so does its repetition
@@ -10,6 +14,8 @@ For masked Flock, at a table of the deployed completeness (`TableT`, `RepIn`): `
 the deployed opening's accept on the rounds the prover recorded (`ZkTables.view` at `L0.verifier`). `masked_rep_mirrors`
 is `masked_repetition_accepts` with every premise discharged.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

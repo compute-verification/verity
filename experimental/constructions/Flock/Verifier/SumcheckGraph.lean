@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.Variant
-import evidence.Constructions.Flows.Loops
+module
+
+public import constructions.Flock.Verifier.Variant
+public import evidence.Constructions.Flows.Loops
 
 /-! The sumchecks as a Core dataflow, one graph for both variants. The
     zerocheck and the lincheck are one round body at two arguments, run as
     loops whose carry is the claim, the coins so far and the transcript. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

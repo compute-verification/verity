@@ -67,12 +67,12 @@ def provider (sent : Sent) {p : Rounds.Party} {α : Type} : Ask p α → Except 
 
 /-- The graph's execution in which every party follows on the recorded
     answers: its result and the record of every message. -/
-def play (g : Rounds.Graph Ask 0) (sent : Sent) : V (Option Rounds.Message × Rounds.Record) :=
+def play (g : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit) (sent : Sent) : V (Option Rounds.Message × Rounds.Record) :=
   g.interact (fun _ a xs => a.respond (provider sent) xs) Fin.elim0
 
 /-- A graph whose result is one verdict, and the verifier's decision behind it. -/
 structure Checked where
-  graph : Rounds.Graph Ask 0
+  graph : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit
   /-- the position of the verdict in the record -/
   last : Nat
   decision : List Rounds.Message → V Unit
@@ -176,7 +176,7 @@ def statement (f : Files) (s : Setting) : IO Unit := do
   let expected := (t.ids.flatMap fun h => [3*h,3*h+1]) ++ t.ids.map (3*· + 2)
   for ((port,commitment),place) in list.zip expected do
     need (port.slot == place && port.gates.length == 1024) s!"port at row {place}"
-    need ((bytesOfBits commitment).data == (rows.row place).data) s!"the commitment at row {place}"
+    need ((Bits.toBytes commitment).data == (rows.row place).data) s!"the commitment at row {place}"
   IO.println s!"Statement: {t.circuit.size} gates in {t.population} instances, {t.ids.length} claimed, {list.length} ports of 1024 bits, inputs then outputs. The commitments are the rows of the public file."
 
 structure Session where
@@ -590,7 +590,7 @@ def stage (dir out : System.FilePath) : IO Unit := do
     let cs ← IO.getRandomBytes 128
     let cs' ← IO.getRandomBytes 128
     let values := evaluateBlock t x cs cs'
-    let output := fun (h : Nat) => bytesOfBits (n := 1024) fun i => values.getD (w.place h (w.out.getD i.val 0)) false
+    let output := fun (h : Nat) => Bits.toBytes (n := 1024) fun i => values.getD (w.place h (w.out.getD i.val 0)) false
     for value in [x,cs,cs',output 1,output 0] do
       data := data ++ value ++ (← IO.getRandomBytes 192)
   let chain : Openings := ⟨t.population/2,data⟩
@@ -686,7 +686,7 @@ def sameStatement (r : Registered) (t : Table) (L : Security.Sampled.PortLayout 
     "the child owns other gates"
   let theirs ← get flock.ports
   let mine := (selected L one two i k).ports
-  need (theirs.map (fun e => (bytesOfBits e.2).data) == mine.map fun e => (bytesOfBits e.2).data) "the commitments"
+  need (theirs.map (fun e => (Bits.toBytes e.2).data) == mine.map fun e => (Bits.toBytes e.2).data) "the commitments"
   -- Flock's port is positions of its own instance. The child's is the same
   -- positions of the chain, where a fed first port is the output before it.
   need (theirs.length == mine.length && (theirs.zip mine).all fun (theirs,mine) =>

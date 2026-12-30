@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.ZkInner
 import Proofs.Constructions.FlockTyped.ZkHonestPointwise
+import Proofs.Constructions.FlockTyped.Completeness
 
 /-! **Masked Flock is honest-verifier zero knowledge** on the ordinary functions (`masked_flock_zk`), from the
 zero-knowledge core's one table at `tableAt`, with the leaf hash's hiding (`LeafHides`, δ a leaf) the only idealized
@@ -11,9 +12,6 @@ open Verity Verity.Security Common Game
 open scoped ENNReal
 
 /-! ## The headline -/
-
-theorem headD_le_sum (l : List ℕ) : l.headD 0 ≤ l.sum := by
-  cases l <;> simp
 
 open Classical in
 /-- A constant event has its own probability over any finite nonempty type. -/
@@ -29,13 +27,13 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Fintype
   (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
   (low : F → ℕ)
   {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 omit [CharP F 2] [Extension F] [DecidableEq F] [Fintype F] [Inhabited Digest] [DecidableEq Digest] in
 /-- The prover's window holds both repetitions' salts. -/
-theorem window_salted (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+theorem window_salted (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (t : Window F (constraints s) (slot s) saltBits) (r : ℕ) (hr : r < 2) :
     ((maskedWitness D commit constraints encode slot s a (window t)).repetition saltBits r).Salted saltBits := by
   have h := headD_le_sum ((schedule (constraints s).m).map fun lv => 2 ^ lv.d * saltBits)
@@ -60,7 +58,7 @@ theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
     (rank : RankAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints slot)
     (pads : PaddingAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints
       slot)
-    (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (c : MaskedSessionCoins F (constraints s))
+    (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (c : MaskedSessionCoins F (constraints s))
     (cov : Covered D commit constraints slot s) (hz : Satisfies (constraints s) (encode s a)) (hc : c.Fit)
     (Ev : Option (MaskedSessionResponse Digest F (constraints s)) → Prop) :
     let ε : ℝ≥0∞ := 2 * ((c.hidden0 low).length + 2 * (2 ^ innerDepth (padCount (constraints s)) - innerQueries) : ℕ) * δ

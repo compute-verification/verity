@@ -1,10 +1,14 @@
-import security.Proofs.Counting
-import security.Proofs.Training.Labels
+module
+
+public import security.Proofs.Counting
+public import security.Proofs.Training.Labels
 
 /-! Counting over finite experiments, beside Core's `hits` and sums: products by rows and by columns, every
     sequence with entries from given sets, every function between finite sets, and the digits of a number
     as a uniform sample. Every theorem is a COUNT; no assumption. A count is stated of a Bool test
     (`countP`); at `hits`, which is one, it is the same lemma. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Common
 open Verity

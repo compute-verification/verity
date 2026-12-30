@@ -1,10 +1,14 @@
-import constructions.Flock.Prover.Reduce
-import constructions.Flock.Verifier.RingSwitchGraph
+module
+
+public import constructions.Flock.Prover.Reduce
+public import constructions.Flock.Verifier.RingSwitchGraph
 
 /-! The honest prover's ring switch, with the rank check before it, as one
     program for plain and masked Flock. A claim's vector is computed on the
     trace and sent as `send.vector` says; what follows from it is the
     verifier's own arithmetic (`transposed`, `switchedBy`). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

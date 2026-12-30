@@ -1,10 +1,14 @@
-import constructions.PoUB.Honest
-import constructions.Common.Break
-import security.Definitions.Causality
+module
+
+public import constructions.PoUB.Honest
+public import constructions.Common.Break
+public import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover. ONE execution: every sampled receipt is opened, to the
     store's data or a break of its commitment. Over the executions of one prover: each message is fixed
     by the attester's coins before it. No assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Verity.Security Rounds Rounds.Execution Common
@@ -144,7 +148,7 @@ theorem messages_fixed (S : Scheme) (D : Params) (σ : Strategy) (m : Nat) :
   | coin =>
     have := congrFun same ⟨coinNo pre.length,by unfold coinNo; omega⟩
     simp only at this
-    simp [Kind.action,Action.respond,PrivateInput.respond,coins,this]
+    simp [Kind.action,Local.respond,PrivateInput.respond,coins,this]
 
 /-- The first m messages of the run are the messages of the log after m. -/
 theorem transcript_take (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :

@@ -1,10 +1,16 @@
-import constructions.Flock.Prover.ReduceCheck
-import constructions.Flock.Prover.RingSwitchGraph
+module
+
+public import constructions.Flock.Prover.ReduceCheck
+public import constructions.Flock.Prover.RingSwitchGraph
+meta import constructions.Flock.Prover.ReduceCheck
+meta import constructions.Flock.Prover.RingSwitchGraph
 
 /-! The reduce phase's graph then the ring-switch phase's, against the
     verifier's. The size is m = 14, one up from the reduce phase's check: at
     13 the outer point has no coin of its own, so it is no round, and the
     rank check counts its rounds. The statement adds one claim of its own. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.SwitchCheck
 open _root_.Flock

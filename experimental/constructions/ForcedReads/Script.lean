@@ -1,8 +1,12 @@
-import constructions.ForcedReads.Seeds
+module
+
+public import constructions.ForcedReads.Seeds
 
 /-! The script of a scripted prover over the passes: its messages follow from the declared events,
     pass after pass, and the verifier's check on them is, in each pass, its check of the pass's
     openings against the pass's reads. ONE execution throughout. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -170,11 +174,11 @@ end
 
 theorem passTurns_wturns (W : Widths) (passes : List (List Event)) :
     (passes.flatMap (wturns W)).map Prod.fst = passTurns passes := by
-  simp [passTurns,List.map_flatMap,wturns_fst]
+  simp [passTurns,pattern,List.map_flatMap,wturns,closedTurns,Function.comp_def]
 
 theorem passWidths_wturns (W : Widths) (passes : List (List Event)) :
     (passes.flatMap (wturns W)).map Prod.snd = passWidths W passes := by
-  simp [passWidths,List.map_flatMap,wturns_snd]
+  simp [passWidths,pattern,List.map_flatMap,wturns,closedTurns,Function.comp_def]
 
 /-- **The verdict of a run whose messages follow is the check's on them.** ONE execution of Core's graph
     over the passes, any prover that answers from the messages so far. -/
