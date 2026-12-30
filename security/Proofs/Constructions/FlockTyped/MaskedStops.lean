@@ -119,7 +119,9 @@ theorem rank_coins_fixed {S : Constraints} (c c' : RepetitionCoins E S)
         List.ofFn (fun i => (num).write (c.zerocheck.ρ i)) ++ [(num).write c.lincheck.α, (num).write c.lincheck.β] ++
         List.ofFn (fun i => (num).write (c.lincheck.rounds i)) ++ [(num).write c.lincheck.last]) ++
       (List.ofFn (fun i => (Format.vector num 7).write (c.ringSwitch.points i)) ++
-        [(Format.vector num S.claims).write c.ringSwitch.batch]) := fun c => by simp [frontDraws, frontPhase, phase]
+        [(Format.vector num S.claims).write c.ringSwitch.batch]) := fun c => by
+        dsimp only [frontDraws, frontPhase, phase]
+        simp only [Phase.flatten_ofFn_single, List.append_assoc, List.cons_append, List.nil_append]
   rw [pieces, pieces, List.take_left' (by simp; omega), List.take_left' (by simp; omega)] at h
   obtain ⟨h, -⟩ := List.append_inj h (by simp)
   obtain ⟨h, e₃⟩ := List.append_inj h (by simp)
@@ -144,15 +146,16 @@ theorem MaskedCoins.stopsAt_fixed {S : Constraints} (earlier : List (MaskedCoins
   have lf : ∀ c : MaskedCoins E S, (frontDraws coin numberBits c.plain).length = drawCount (frontTurns S numberBits) :=
     fun c => length_frontDraws coin numberBits S c.plain numberBits
   have cf : drawCount (frontTurns S numberBits) = 2 + (S.m - 6) + 2 + (S.kLog - 6) + 1 + (S.claims + 1) := by
-    simp only [frontTurns, frontPhase, phase, drawCount_append, drawCount_rounds, drawCount_draw, drawCount_send,
-      show drawCount [] = 0 from rfl]
+    dsimp only [frontTurns, frontPhase, phase]
+    simp only [drawCount_append, drawCount_rounds, drawCount_draw, drawCount_send, show drawCount [] = 0 from rfl]
     omega
   have A : (u == 1 && (List.finRange (S.m - 13)).any fun i => decide (c.plain.zerocheck.outer i = 1)) =
       (u == 1 && (List.finRange (S.m - 13)).any fun i => decide (c'.plain.zerocheck.outer i = 1)) := by
     by_cases hu : u = 1
     · subst hu
       rw [drawsIn_outer, dr, dr] at h
-      simp only [frontDraws, frontPhase, phase, List.take_succ_cons, List.take_zero, List.cons.injEq, and_true] at h
+      dsimp only [frontDraws, frontPhase, phase] at h
+      simp only [List.take_succ_cons, List.take_zero, List.cons.injEq, and_true] at h
       rw [vector_inj coin numberBits long back h]
     · simp only [beq_false_of_ne hu, Bool.false_and]
   have B : (u == rankMove S && !maskRanked packing pinned S sl (earlier ++ [c])) =
@@ -298,7 +301,7 @@ theorem stopMoves_lt (S : Constraints) (bits : Nat) :
   have h : 4 + (2 * lanesAt S.m 0 - 1) + 3 + 11 ≤ (hiddenOpeningTurns S.m bits).length := by
     simp [hiddenOpeningTurns, length_laneTurns, closeTurns]; omega
   have f : 2 * (S.m - 6) + 2 * (S.kLog - 6) + 9 ≤ (frontTurns S bits).length := by
-    simp [frontTurns, frontPhase, phase, rounds]; omega
+    simp [frontTurns, frontPhase, phase, length_rounds]; omega
   have := lanesAt_pos S.m 0
   simp only [maskedRepetitionTurns, List.length_append, innerTurns, List.length_cons, List.length_nil,
     rankMove, pairMove, betaMove]
