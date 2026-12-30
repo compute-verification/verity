@@ -66,6 +66,8 @@ import Proofs.Constructions.FlockTyped.OpeningHiddenLaw
 import Proofs.Constructions.FlockTyped.OpeningHiddenAsk
 import Proofs.Constructions.FlockTyped.OpeningHiddenLevels
 import Proofs.Constructions.FlockTyped.OpeningHiddenTrack
+import Proofs.Constructions.FlockTyped.OpeningHiddenRest
+import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 
 /-!
 # Flock's two sumchecks: their laws and ties
