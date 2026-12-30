@@ -132,7 +132,7 @@ theorem sizes_map_one (l : List F128) : sizes (l.map Frame.one) = [] := by
 theorem sizes_chFr (p : _root_.Flock.LigeritoProof) : ∀ (msg k : ℕ), sizes (chFr p msg k) = List.replicate k 2
   | _, 0 => rfl
   | msg, k + 1 => by
-    rw [chFr, List.cons_append, sizes, if_pos (by decide), sizes_append, sizes_chFr p (msg + 1) k]
+    rw [chFr, List.cons_append, sizes, ite_eq_left (by decide), sizes_append, sizes_chFr p (msg + 1) k]
     simp [kFr, sizes, List.replicate_succ]
 
 /-- The three phases' squeeze sizes: the zerocheck's six and m − 13 coins, z and its m − 6 rounds; the lincheck's α,
@@ -181,8 +181,7 @@ theorem lig_sizes (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArra
   have hi : i < sch.levels.size - 1 := by simpa using hi
   have hq₁ := hq (i + 1) (by omega)
   simp only [Function.comp_apply, levelFr, levelSizes, queryFr, querySizes, introFr, kFr, capFr, sizes_append,
-    sizes_chFr, sizes_map_one, List.cons_append, List.nil_append, sizes, hL, hq₁, ne_eq, not_false_eq_true, ite_true,
-    Nat.add_one_ne_zero]
+    sizes_chFr, List.cons_append, List.nil_append]
   have g₁ : i + 1 < sch.levels.size := by omega
   have g₂ : sch.levels.size - 1 < sch.levels.size := by omega
   have e₁ : sch.levels.getD (i + 1) default = sch.levels[i + 1] := by simp [Array.getD, g₁]
@@ -190,8 +189,8 @@ theorem lig_sizes (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArra
   rw [e₁] at hq₁
   rw [e₂] at hL
   split
-  · simp [sizes, List.replicate_succ, Array.getElem?_eq_getElem g₁, hq₁]
-  · simp [sizes, sizes_append, sizes_map_one, List.replicate_succ, Array.getElem?_eq_getElem g₂, hL]
+  · simp [sizes, List.replicate_succ, hq₁]
+  · simp [sizes, sizes_append, sizes_map_one, List.replicate_succ, hL]
 
 theorem repFrames_sizes (st : Setup) (sch : _root_.Flock.Schedule) (domain : ByteArray) (n : ℕ) (p : _root_.Flock.Proof)
     (T : F128) (hm : 14 ≤ st.m) (hn : n ≠ 0) (hsn : sch.n ≠ 0)
@@ -221,7 +220,7 @@ theorem Sized.at {C : Array (Array F128)} {k : ℕ} {ns : List ℕ} (h : Sized C
 
 theorem Sized.rep {C : Array (Array F128)} {k n x : ℕ} (h : Sized C k (List.replicate n x)) {i : ℕ} (hi : i < n) :
     (C[k + i]!).size = x :=
-  h.at (by simpa using hi) (by simp [List.getElem!_eq_getElem?_getD, hi])
+  h.at (by simpa using hi) (by simp [hi])
 
 theorem Sized.flatMap {C : Array (Array F128)} {f : ℕ → List ℕ} {w : ℕ} :
     ∀ {k N : ℕ}, (∀ i < N, (f i).length = w) → Sized C k ((List.range' 0 N).flatMap f) → ∀ i < N, Sized C (k + w * i) (f i)
@@ -270,11 +269,11 @@ theorem phaseCoins_of_sized {C : Array (Array F128)} {m kLog n : ℕ} (h : Sized
 theorem levelSizes_below {sch : _root_.Flock.Schedule} {i : ℕ} (hi : i + 1 < sch.levels.size - 1) :
     levelSizes sch i = List.replicate 4 2 ++ ([(sch.levels.getD (i + 1) default).cols + 1, 1,
       (sch.levels.getD (i + 1) default).cols + 1, 1] ++ querySizes (sch.levels.getD (i + 1) default)) := by
-  rw [levelSizes, if_pos hi]
+  rw [levelSizes, ite_eq_left hi]
 
 theorem levelSizes_last {sch : _root_.Flock.Schedule} {i : ℕ} (hi : ¬ i + 1 < sch.levels.size - 1) :
     levelSizes sch i = List.replicate 4 2 ++ querySizes (sch.levels.getD (sch.levels.size - 1) default) := by
-  rw [levelSizes, if_neg hi]
+  rw [levelSizes, ite_eq_right hi]
 
 theorem size_at {C : Array (Array F128)} {a b v : ℕ} (h : (C[a]!).size = v) (e : a = b) : (C[b]!).size = v :=
   e ▸ h
@@ -306,20 +305,20 @@ theorem answered_of_sized {C : Array (Array F128)} {m k : ℕ} {sch : _root_.Flo
   · obtain ⟨-, -, -, -, -, -, -, -, hlanes, -⟩ := lv l hl
     by_cases l0 : l = 0
     · subst l0
-      rw [hlanes, if_pos rfl, ← hk0] at hi
-      exact size_at (p1.rep hi) (by simp [startAt] <;> omega)
-    · rw [hlanes, if_neg l0] at hi
+      rw [hlanes, ite_eq_left rfl, ← hk0] at hi
+      exact size_at (p1.rep hi) (by simp [startAt])
+    · rw [hlanes, ite_eq_right l0] at hi
       by_cases lL : l + 1 < levelsAt m
       · exact size_at ((below (l - 1) (by omega)).left.rep hi) (by simp [startAt, l0, hk0] <;> omega)
       · exact size_at (last.left.rep hi) (by simp [startAt, l0, hk0] <;> omega)
   · obtain ⟨-, -, hc, -, -, -, -, -, hlanes, -⟩ := lv l (by omega)
     by_cases l0 : l = 0
     · subst l0
-      rw [hlanes, if_pos rfl, ← hk0, ← hc, hc0]
+      rw [hlanes, ite_eq_left rfl, ← hk0, ← hc, hc0]
       refine ⟨size_at (p2.at (i := 0) (by simp) rfl) ?_, size_at (p2.at (i := 1) (by simp) rfl) ?_,
         size_at (p2.at (i := 2) (by simp) rfl) ?_, size_at (p2.at (i := 3) (by simp) rfl) ?_⟩ <;>
         simp [startAt] <;> omega
-    · rw [hlanes, if_neg l0, ← hc]
+    · rw [hlanes, ite_eq_right l0, ← hc]
       have b := below (l - 1) (by omega)
       rw [levelSizes_below (by omega), show l - 1 + 1 = l by omega] at b
       have b₁ := b.right.left

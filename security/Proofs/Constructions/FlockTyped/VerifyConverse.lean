@@ -161,7 +161,7 @@ theorem openingEnd_le (m k : ℕ) (low : 22 ≤ m) (high : m ≤ 35) (C : Array 
     interval_cases m <;> decide
   have := in_range q
   unfold Converse.queryAt at this
-  rw [lanes, if_neg (by omega)] at this
+  rw [lanes, ite_eq_right (by omega)] at this
   unfold openingEnd
   omega
 

@@ -74,7 +74,7 @@ variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
 /-- One accepted repetition, read by `verifyBytes`'s tests: its proof pinned and of the committed cap, its rounds of
     the schedule's counts, its proof repeating its c, and its rounds answering its frames. -/
-theorem repetition_tests (hms : st.merkle = MerkleScheme.hm96Sha512) (retain : st.tags.retainRounds = true)
+theorem repetition_tests (retain : st.tags.retainRounds = true)
     (text : String) (sess : RunRecord) (decoded : _root_.Flock.Record.decode st.spec text = .ok sess)
     (sch : _root_.Flock.Schedule) (fast : _root_.Flock.fast100 st.m = some sch) (r : ℕ) (bytes cap : ByteArray)
     (accepts : _root_.Flock.verifyRep st.spec (Setup.ofCircuit st) sch sess 0 r bytes = .ok cap) :
@@ -139,9 +139,9 @@ theorem verifyBytes_of_verify (hms : st.merkle = MerkleScheme.hm96Sha512) (retai
     verifyBytes st h wf text proofs = true := by
   obtain ⟨ht, sess, sch, c, hd, hf, hp, hn, hs, ha, hh, h0, h1⟩ := (verify_one_iff _ _ _ _).1 accepts
   obtain ⟨s₀, extras, p₀, f₀, hex, d₀, -, pin₀, cap₀, cnt₀, rep₀, fr₀⟩ :=
-    repetition_tests st h wf hms retain text sess hd sch hf 0 _ _ h0
+    repetition_tests st h wf retain text sess hd sch hf 0 _ _ h0
   obtain ⟨s₁, extras', p₁, f₁, hex', d₁, -, pin₁, -, cnt₁, rep₁, fr₁⟩ :=
-    repetition_tests st h wf hms retain text sess hd sch hf 1 _ _ h1
+    repetition_tests st h wf retain text sess hd sch hf 1 _ _ h1
   rw [show extras' = extras from Except.ok.inj (hex'.symm.trans hex)] at d₁
   obtain ⟨sess', sch', s₀', s₁', p₀', p₁', hd', hf', f₀', f₁', d₀', d₁', same', sh₀', sh₁', typed⟩ :=
     session_run st h wf hms text proofs accepts
