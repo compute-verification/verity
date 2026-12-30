@@ -13,6 +13,7 @@ import Proofs.Constructions.FlockTyped.LincheckEvents
 import Proofs.Constructions.FlockTyped.ZerocheckPhase
 import Proofs.Constructions.FlockTyped.DeployedField
 import Proofs.Constructions.FlockTyped.DeployedZerocheck
+import Proofs.Constructions.FlockTyped.DeployedFold
 import Proofs.Constructions.FlockTyped.DeployedLincheck
 import Proofs.Constructions.FlockTyped.Deployed
 import Proofs.Constructions.FlockTyped.DeployedOpening
@@ -24,16 +25,24 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
 import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
 import Proofs.Constructions.FlockTyped.DeployedOpeningRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningLoop
+import Proofs.Constructions.FlockTyped.DeployedOpeningForward
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
 import Proofs.Constructions.FlockTyped.OpeningAsk
 import Proofs.Constructions.FlockTyped.OpeningResidual
+import Proofs.Constructions.FlockTyped.OpeningLaw
+import Proofs.Constructions.FlockTyped.SessionLaw
 import Proofs.Constructions.FlockTyped.RingSwitchPhase
+import Proofs.Constructions.FlockTyped.DeployedPacking
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
+import Proofs.Constructions.FlockTyped.DeployedConstraints
+import Proofs.Constructions.FlockTyped.DeployedRepetition
+import Proofs.Constructions.FlockTyped.DeployedSetup
+import Proofs.Constructions.FlockTyped.DeployedPhasesConverse
 import Proofs.Constructions.FlockTyped.RingSwitchEvents
 import Proofs.Constructions.FlockTyped.RingSwitchMasked
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverse
@@ -62,6 +71,7 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedField.lean`, the zerocheck's law at the deployed field, skip domain and fixed coordinates
 (`zerocheck_deployed_correct`).
 `DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_accepts_iff`).
+`DeployedFold.lean`, the circuit the deployed lincheck folds is the typed one (`folded_eq`).
 `DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
@@ -86,15 +96,26 @@ and the level loop beside the typed fold (`loop_run`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
 queries' law (`ask_correct`); `OpeningFold.lean`, `OpeningWeight.lean` and `OpeningPieces.lean`, the honest weight
-through the levels and `residual`'s pieces; `OpeningResidual.lean`, the last weight's law (`residual_correct`).
+through the levels and `residual`'s pieces; `OpeningResidual.lean`, the last weight's law (`residual_correct`);
+`OpeningJoin.lean`, `OpeningShape.lean` and `OpeningLevels.lean`, the check's claim, caps and paths beside the honest
+prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lean`, the opening's law (`opening_holds`);
+`SessionLaw.lean`, the composed laws: the honest repetition passes its check and Flock accepts the honest session
+(`repetition_correct`, `session_correct`).
 `RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
-`basis_eq_typed`, `basis_at`, `packing_facts`).
+`basis_eq_typed`, `basis_at`), at the deployed packing (`DeployedPacking.lean`: `packing_facts`).
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
 `DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
 (`phases_ringSwitch`).
+`DeployedConstraints.lean`, the constraints a deployed statement stands for, realized by its circuit fold and with its
+regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
+`DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`
+(`statement_lincheck_iff`, `repetition_run`, `verify_run`, `setup_wf`).
+`DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
+`DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
+answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`).
 `RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).

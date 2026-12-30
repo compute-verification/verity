@@ -1,56 +1,12 @@
-import Proofs.Constructions.FlockTyped.Deployed
-import Proofs.Constructions.FlockTyped.RingSwitchPhase
-import Proofs.Flock.Soundness.Refine.OpeningConverse
+import Proofs.Constructions.FlockTyped.DeployedPacking
 
 /-! The deployed ring switch (`Flock.ringSwitch`) against the typed check on the same slices and the same recorded coins:
-the same equations decide acceptance (`ringSwitch_accepts`, `ringSwitch_of_checks`), and what it hands its opening, the
-total and the switched claims, is the typed batched claim's total and the typed coins and points. The deployed packing
-is the words' bits and monomials (`packing`), with the facts the law takes (`packing_facts`). -/
+the same equations decide acceptance (`ringSwitch_accepts`, `ringSwitch_accepts_iff`), and what it hands its opening, the
+total and the switched claims, is the typed batched claim's total and the typed coins and points. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine
 open _root_.Flock (F128 Round Switched)
-
-/-- **The deployed packing**: bit v of a word, and the monomial x^v. -/
-def packing : Packing F128 where
-  bit e v := e.bit v.val
-  basis v := F128.monomial v.val
-
-theorem unpack_bit (a : F128) (u : Fin 128) :
-    FlockLevel3.unpack (read a) u = if a.bit u.val then 1 else 0 := unpack_fOf a u
-
-theorem packing_facts : PackingFacts packing where
-  bit_add a b u := by
-    have h := congrFun (map_add FlockLevel3.unpackHom (read a) (read b)) u
-    rw [← map_add read] at h
-    change FlockLevel3.unpack (read (a + b)) u = FlockLevel3.unpack (read a) u + FlockLevel3.unpack (read b) u at h
-    rw [unpack_bit, unpack_bit, unpack_bit] at h
-    change (a + b).bit u.val = (a.bit u.val ^^ b.bit u.val)
-    generalize (a + b).bit u.val = x at h ⊢
-    generalize a.bit u.val = y at h ⊢
-    generalize b.bit u.val = w at h ⊢
-    revert h x y w
-    decide
-  bit_pack b u := by
-    have e : read (packing.pack b) = FlockLevel3.pack fun v => if b v then 1 else 0 := by
-      rw [pack_eq, map_sum, pack_eq_sum]
-      refine Finset.sum_congr rfl fun v _ => ?_
-      cases b v
-      · simp only [Bool.false_eq_true, ↓reduceIte]; exact map_zero read
-      · simp only [↓reduceIte, packing]; rfl
-    have h := congrFun (congrArg FlockLevel3.unpack e) u
-    rw [unpack_bit, FlockLevel3.unpack_pack] at h
-    change (packing.pack b).bit u.val = b u
-    cases hb : b u <;> cases hp : (packing.pack b).bit u.val <;> simp_all
-  pack_bit e := by
-    apply read.injective
-    rw [pack_eq, map_sum, ← FlockLevel3.pack_unpack (read e), pack_eq_sum]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [unpack_bit]
-    change read (if e.bit v.val then F128.monomial v.val else 0) = _
-    cases e.bit v.val
-    · simp only [Bool.false_eq_true, ↓reduceIte, zero_ne_one]; exact map_zero read
-    · simp only [↓reduceIte]; rfl
 
 /-- The proof's slices, as the typed response. -/
 def ringSwitchResponse (S : Constraints) (rs : Array (Array F128)) : RingSwitchResponse F128 S :=
@@ -115,21 +71,22 @@ theorem beta_eq (s r : Array F128) (hr : r.size = 7) :
 /-! ## The same verdict -/
 
 /-- The deployed ring switch's outputs from round `t.k`, on an accepting run: every claim's check, and the total and
-    switched claims at the record's coins. -/
+    switched claims at the record's coins, and the record moved past its rounds. -/
 theorem ringSwitch_out (m : ℕ) (claims : Array _root_.Flock.Claim) (rs : Array (Array F128)) {t t' : _root_.Flock.Transcript}
     {T : F128} {sws : Array Switched} (hn : 0 < claims.size) (h : _root_.Flock.ringSwitch m claims rs t = .ok ((T, sws), t')) :
     (∀ k < claims.size, RsCheck claims rs k ∧ (t.rounds[t.k + k]!).n = 7) ∧
       (t.rounds[t.k + claims.size]!).n = claims.size ∧
       T = _root_.Flock.dot (t.rounds[t.k + claims.size]!).coins
         ((List.range' 0 claims.size).map fun k => _root_.Flock.dot (_root_.Flock.eqTable (t.rounds[t.k + k]!).coins) (tOf rs[k]!)).toArray ∧
+      t'.rounds = t.rounds ∧ t'.k = t.k + claims.size + 1 ∧
       sws = (Array.range claims.size).map fun k =>
         ({ gamma := (t.rounds[t.k + claims.size]!).coins[k]!, rpp := (t.rounds[t.k + k]!).coins,
            z := claims[k]!.x.extract 1 claims[k]!.x.size } : Switched) := by
   unfold _root_.Flock.ringSwitch at h
   obtain ⟨t₁, k₁, h⟩ := label_bind h
   obtain ⟨s, t₂, hloop, h⟩ := bind_ok h
-  obtain ⟨-, hγ, t₃, -, -, h⟩ := sampleVec_bind (by omega) h
-  obtain ⟨hout, -⟩ := pure_ok h
+  obtain ⟨-, hγ, t₃, hr₃, hk₃, h⟩ := sampleVec_bind (by omega) h
+  obtain ⟨hout, ht⟩ := pure_ok h
   rw [forIn_range_eq] at hloop
   obtain ⟨hr₂, hk₂, checks, hs⟩ := forIn_roundsQ _ (oStep claims rs) 7 (RsCheck claims rs) (by
       intro k st tt b tt' hb
@@ -150,7 +107,7 @@ theorem ringSwitch_out (m : ℕ) (claims : Array _root_.Flock.Claim) (rs : Array
   rw [← hs] at hs1 hs2
   simp only [Prod.mk.injEq] at hout
   obtain ⟨rfl, rfl⟩ := hout
-  refine ⟨fun k hk => ?_, hγ, ?_, ?_⟩
+  refine ⟨fun k hk => ?_, hγ, ?_, by rw [ht, hr₃, hr₂, k₁.2], by rw [ht, hk₃, hk₂, k₁.1], ?_⟩
   · obtain ⟨a, b⟩ := checks k (List.mem_range'_1.mpr ⟨Nat.zero_le _, by omega⟩)
     exact ⟨b, a⟩
   · rw [hs1]; simp
@@ -188,7 +145,7 @@ theorem ringSwitch_accepts (S : Constraints) (hm : 7 ≤ S.m) (claims : Array _r
            z := claims[k]!.x.extract 1 claims[k]!.x.size } : Switched) := by
   intro r
   have pos : 0 < claims.size := by rw [size]; unfold Constraints.claims; omega
-  obtain ⟨checks, hγ, hT, hsws⟩ := ringSwitch_out S.m claims rs pos h
+  obtain ⟨checks, hγ, hT, -, -, hsws⟩ := ringSwitch_out S.m claims rs pos h
   rw [size] at checks hγ hT hsws
   refine ⟨?_, ?_, hsws⟩
   · intro e he

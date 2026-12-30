@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Session
+import constructions.FlockTyped.Zerocheck
 
 /-! Flock's opening. The ring switch leaves a claim Σ_y f(y)·b(y) = T on the packed table f, of 2^n words, n = m − 7.
 The opening proves it of the committed table in levels. A level is a table of 2^cols columns of 2^lanes words, encoded
