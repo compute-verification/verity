@@ -27,24 +27,41 @@ theorem natDegree_fin_sum_le (f : Fin 64 → F[X]) (d : ℕ) (h : ∀ i, (f i).n
     (∑ i, f i).natDegree ≤ d :=
   natDegree_sum_le_of_forall_le _ _ fun i _ => h i
 
-/-- **The skip round is sound.** The weights are polynomials W of degree at most 63, the indicators of 64 skip points
-d; `other` at z is the evaluation of polynomials O of degree at most 63, and `vanishing` of polynomials V of degree at
-most 127 that vanish on d. If the constraints' claim is false at some skip index k, then for any rows ab, c the
-prover sends before z, the claim the skip round reads and the claim `dot other c` about c are both true at no more
-than 127 values of z. -/
-theorem skip_apart {n : ℕ} (elements : List F) (nodup : elements.Nodup) (d : Fin 64 → F) (W O V : Fin 64 → F[X])
-    (hW : ∀ s, (W s).natDegree ≤ 63) (hWd : ∀ s k, (W s).eval (d k) = if k = s then 1 else 0)
-    (hO : ∀ i, (O i).natDegree ≤ 63) (hV : ∀ i, (V i).natDegree ≤ 127) (hVd : ∀ i k, (V i).eval (d k) = 0)
+omit [CharP F 2] in
+/-- **The skip domain's polynomials.** The skip weights `lagrange e` are the polynomials W of degree at most 63 at e,
+the indicators of the 64 skip points d; `skip.other e` is the polynomials O of degree at most 63 at e, and
+`skip.vanishing e` the polynomials V of degree at most 127 that vanish on d. -/
+structure SkipPolynomials (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (d : Fin 64 → F) (W O V : Fin 64 → F[X]) :
+    Prop where
+  weights : ∀ s, (W s).natDegree ≤ 63
+  indicators : ∀ s k, (W s).eval (d k) = if k = s then 1 else 0
+  reads : ∀ e s, lagrange e s = (W s).eval e
+  other : ∀ i, (O i).natDegree ≤ 63
+  other_reads : ∀ e i, skip.other e i = (O i).eval e
+  vanishing : ∀ i, (V i).natDegree ≤ 127
+  vanishing_reads : ∀ e i, skip.vanishing e i = (V i).eval e
+  vanishes : ∀ i k, (V i).eval (d k) = 0
+
+/-- **The skip round is sound.** On the skip domain's polynomials (`SkipPolynomials`), if the constraints' claim is
+false at some skip index k, then for any rows ab, c the prover sends before z, the claim the skip round reads and the
+claim `dot other c` about c are both true at no more than 127 values of z. -/
+theorem skip_apart {n : ℕ} (elements : List F) (nodup : elements.Nodup) (lagrange : F → Fin 64 → F)
+    (skip : SkipDomain F) (d : Fin 64 → F) (W O V : Fin 64 → F[X]) (P : SkipPolynomials lagrange skip d W O V)
     (x : Fin n → F) (az bz cz : ℕ → F)
     (false : ∃ k : Fin 64, (sum (2 ^ n) fun j => eqAt x j * (az (k + 64 * j) * bz (k + 64 * j))) ≠
       sum (2 ^ n) fun j => eqAt x j * cz (k + 64 * j))
     (ab c : Fin 64 → F) :
     hits elements (fun z =>
-      skipRound (fun u v => ∑ i, u i * v i) (fun i => (V i).eval z) (fun i => (O i).eval z) ab c =
+      skipRound (fun u v => ∑ i, u i * v i) (skip.vanishing z) (skip.other z) ab c =
         (sum (2 ^ n) fun j => eqAt x j *
-          ((dot (fun s => (W s).eval z) fun s => az (s + 64 * j)) * dot (fun s => (W s).eval z) fun s => bz (s + 64 * j))) ∧
-      (∑ i, (O i).eval z * c i) =
-        sum (2 ^ n) fun j => eqAt x j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) ≤ 127 := by
+          ((dot (lagrange z) fun s => az (s + 64 * j)) * dot (lagrange z) fun s => bz (s + 64 * j))) ∧
+      (∑ i, skip.other z i * c i) = sum (2 ^ n) fun j => eqAt x j * dot (lagrange z) fun s => cz (s + 64 * j)) ≤
+      127 := by
+  obtain ⟨hW, hWd, hL, hO, hOr, hV, hVr, hVd⟩ := P
+  have eL : ∀ z, lagrange z = fun s => (W s).eval z := fun z => funext (hL z)
+  have eO : ∀ z, skip.other z = fun i => (O i).eval z := fun z => funext (hOr z)
+  have eV : ∀ z, skip.vanishing z = fun i => (V i).eval z := fun z => funext (hVr z)
+  simp only [eL, eO, eV]
   classical
   have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
   obtain ⟨k, hk⟩ := false

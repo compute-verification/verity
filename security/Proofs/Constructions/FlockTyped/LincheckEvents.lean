@@ -112,17 +112,17 @@ theorem pin_point [CharP F 2] (elements : List F) (nodup : elements.Nodup) (S : 
 
 /-! ## The last coin -/
 
-/-- **The last coin.** The skip weights are polynomials W of degree at most 63, the indicators of 64 points d. If the
-row the prover sends before the last coin is not the witness folded at the round coins, the claim out is true of the
-table at no more than 63 values of the last coin. -/
-theorem last_apart (elements : List F) (nodup : elements.Nodup) (lagrange : F → Fin 64 → F) (d : Fin 64 → F)
-    (W : Fin 64 → F[X]) (hW : ∀ s, (W s).natDegree ≤ 63) (hWd : ∀ s k, (W s).eval (d k) = if k = s then 1 else 0)
-    (hL : ∀ e s, lagrange e s = (W s).eval e) (S : Constraints) (z : Table S) (ρ : Fin (S.m - 6) → F)
+/-- **The last coin.** On the skip domain's polynomials (`SkipPolynomials`), if the row the prover sends before the
+last coin is not the witness folded at the round coins, the claim out is true of the table at no more than 63 values of
+the last coin. -/
+theorem last_apart (elements : List F) (nodup : elements.Nodup) (lagrange : F → Fin 64 → F) (skip : SkipDomain F)
+    (d : Fin 64 → F) (W O V : Fin 64 → F[X]) (P : SkipPolynomials lagrange skip d W O V) (S : Constraints) (z : Table S) (ρ : Fin (S.m - 6) → F)
     (r : Fin (S.kLog - 6) → F) (row : Fin 64 → F)
     (ne : row ≠ fun s : Fin 64 => fold 64 (S.kLog - 6) r (lincheckWitness S ρ z) s.val) :
     hits elements (fun last =>
       (⟨dot row (skipWeights lagrange last), lagrange last, lincheckPoint S r ρ⟩ : Claim F F S).Holds z) ≤ 63 := by
   classical
+  obtain ⟨hW, hWd, hL, -, -, -, -, -⟩ := P
   let true : Fin 64 → F := fun s => fold 64 (S.kLog - 6) r (lincheckWitness S ρ z) s
   obtain ⟨s₀, hs₀⟩ := Function.ne_iff.mp ne
   let q : F[X] := ∑ s, Polynomial.C (row s - true s) * W s
