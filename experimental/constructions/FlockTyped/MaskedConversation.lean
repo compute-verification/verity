@@ -311,7 +311,7 @@ session's answer where the coins do not stop it (`MaskedSessionCoins.stops`), an
 coins alone: at an opening that does not satisfy the constraints it sends its answer, which the verifier refuses,
 where `maskedSession` is none. -/
 def MaskedHonestLaw : Prop := ∀ s a (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)),
-  Codecs coin numberBits digest digestBits → 25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →
+  Codecs coin numberBits digest digestBits → c.Fit →
   maskedRunResponse coin numberBits digest digestBits D commit constraints s
       (maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing ω
         padding node leaf tauLeaf saltBits point low s a tape) c =

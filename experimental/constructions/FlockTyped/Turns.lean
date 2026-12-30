@@ -49,7 +49,7 @@ def writeVector (f : Format X) : (n : Nat) → (Fin n → X) → Message
 
 def readVector (f : Format X) : (n : Nat) → Message → Option ((Fin n → X) × Message)
   | 0, m => some (Fin.elim0, m)
-  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (Fin.cases x v, m)
+  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (prepend x v, m)
 
 /-- n values, one after another. -/
 def vector (f : Format X) (n : Nat) : Format (Fin n → X) := ⟨writeVector f n, readVector f n⟩
@@ -164,7 +164,7 @@ def vectorM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m
   | n + 1 => do
     let x ← r
     let v ← vectorM r n
-    pure (Fin.cases x v)
+    pure (prepend x v)
 
 def listM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m (List X)
   | 0 => pure []
@@ -209,13 +209,5 @@ def Causal {C : Type} (ts : List Move) (fit : C → Prop) (draws messages : C �
 def sentBefore : List Move → (Nat → Bool) → Nat
   | [], _ => 0
   | t :: ts, stop => if stop 0 then 0 else (if t.isDraw then 0 else 1) + sentBefore ts fun i => stop (i + 1)
-
-/-- **What move t carries**: the prover's k-th message (`.inl k`) or the k-th draw (`.inr k`); none past the moves. -/
-def slotAt : List Move → Nat → Option (Nat ⊕ Nat)
-  | [], _ => none
-  | .send :: _, 0 => some (.inl 0)
-  | .draw _ :: _, 0 => some (.inr 0)
-  | .send :: ts, t + 1 => (slotAt ts t).map (Sum.map (· + 1) id)
-  | .draw _ :: ts, t + 1 => (slotAt ts t).map (Sum.map id (· + 1))
 
 end Constructions.FlockTyped

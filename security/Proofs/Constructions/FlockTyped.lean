@@ -111,7 +111,6 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
 import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
 import Proofs.Constructions.FlockTyped.MaskedVerifyTables
-import Proofs.Constructions.FlockTyped.OpeningTablesLaw
 import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 import Proofs.Constructions.FlockTyped.SessionTablesLaw
 import Proofs.Constructions.FlockTyped.FoldedSides
@@ -163,6 +162,8 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
 import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.Counts.Blocks
+import Proofs.Constructions.FlockTyped.Counts.Fibers
+import Proofs.Constructions.FlockTyped.Counts.Strata
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
@@ -172,6 +173,10 @@ import Proofs.Constructions.FlockTyped.FrontSound
 import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
+import Proofs.Constructions.FlockTyped.OpeningLanesFold
+import Proofs.Constructions.FlockTyped.OpeningQueries
+import Proofs.Constructions.FlockTyped.OpeningOrder
+import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -256,7 +261,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   the deployed masked verifier does (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`), and the masked headlines
   with it deciding (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`,
   `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
-* `FoldedSides`, `RingSwitchTablesLaw`, `OpeningTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
+* `FoldedSides`, `RingSwitchTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
   verifiers computed from tables, the ones to run, are the same functions (`foldedRowSides_eq`, `switchedBasis_eq`,
   `verifyTables_eq`, `maskedVerifyTables_eq`).
 
@@ -268,10 +273,19 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   the coins before them (`front_sound`).
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
+* `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
+* `Counts/Strata`, `Counts/Fibers`, `OpeningQueries`: the queries' count at a level, at fixed coins before them
+  (`queries_block`, `hits_far`, `queries_prefix`, `hits_strata_miss`, `hits_fiber`).
+* `OpeningOrder`: the coins before a move of the opening fix any prover's message there, level l's word and the
+  weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`,
+  `weight_fixed`).
+* `OpeningFoldsMiss`: `FoldsMiss` at any prover's run, from the lane coins' count (`foldsMiss`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
-  (`response_rooted`, `conversation_knowledge_sound`).
+  (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
+  at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
+  its `size` is the list size on tables, not `ListSize` on level words).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement

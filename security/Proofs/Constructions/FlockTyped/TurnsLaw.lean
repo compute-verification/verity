@@ -1,8 +1,9 @@
 import constructions.FlockTyped.Turns
 
 /-! A conversation's run against any prover, on Common's chain: its first t + 1 messages read only the draws among its
-first t + 1 moves (`order_law`); a prover's move carries its message after those before it (`slotAt_send`); and a
-reader of messages reads a fixed number of them (`Takes`), each value from its message (`vectorM_drop`). -/
+first t + 1 moves (`order_law`); a prover's move carries its message after those before it
+(`split_sendsIn`); and a reader of messages reads a fixed number of them (`Takes`), each value from its message
+(`vectorM_drop`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution Common
@@ -147,39 +148,6 @@ end run
 end Constructions.FlockTyped
 
 namespace Constructions.FlockTyped
-open Rounds
-
-/-- **The map is the split**: where move t carries the prover's k-th message, that message is message t; where it
-carries the k-th draw, that draw is message t. -/
-theorem split_slotAt : ∀ (ts : List Move) (ms : List Message) (t : Nat), ms.length = ts.length →
-    match slotAt ts t with
-    | some (.inl k) => (split ts ms).1[k]? = ms[t]?
-    | some (.inr k) => (split ts ms).2[k]? = ms[t]?
-    | none => True
-  | [], _, _, _ => by simp [slotAt]
-  | _ :: _, [], _, len => by simp at len
-  | .send :: ts, m :: ms, 0, _ => by simp [slotAt, split]
-  | .draw _ :: ts, m :: ms, 0, _ => by simp [slotAt, split]
-  | .send :: ts, m :: ms, t + 1, len => by
-    have ih := split_slotAt ts ms t (by simpa using len)
-    simp only [slotAt]
-    cases h : slotAt ts t with
-    | none => simp
-    | some x =>
-      rw [h] at ih
-      cases x <;> simpa [split] using ih
-  | .draw _ :: ts, m :: ms, t + 1, len => by
-    have ih := split_slotAt ts ms t (by simpa using len)
-    simp only [slotAt]
-    cases h : slotAt ts t with
-    | none => simp
-    | some x =>
-      rw [h] at ih
-      cases x <;> simpa [split] using ih
-
-end Constructions.FlockTyped
-
-namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution Common
 
 /-! ## The prover's messages among the moves -/
@@ -187,17 +155,20 @@ open Verity Rounds Rounds.Execution Common
 /-- The prover's messages among the first m moves. -/
 def sendsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP fun t => !t.isDraw
 
-/-- **Where move u is the prover's, it carries its message after those before it.** -/
-theorem slotAt_send : ∀ (ts : List Move) (u : Nat), ts[u]? = some .send → slotAt ts u = some (.inl (sendsIn ts u))
-  | [], _, h => by simp at h
-  | .send :: _, 0, _ => rfl
-  | .draw _ :: _, 0, h => by simp at h
-  | .send :: ts, u + 1, h => by
-    rw [slotAt, slotAt_send ts u (by simpa using h)]
-    simp [sendsIn, Move.isDraw]
-  | .draw _ :: ts, u + 1, h => by
-    rw [slotAt, slotAt_send ts u (by simpa using h)]
-    simp [sendsIn, Move.isDraw]
+/-- **A prover's move carries its message after those before it**: where move u is the prover's, its message is the
+    prover's message after the first u moves' among the split. -/
+theorem split_sendsIn : ∀ (ts : List Move) (ms : List Message) (u : Nat), ms.length = ts.length →
+    ts[u]? = some .send → (split ts ms).1[sendsIn ts u]? = ms[u]?
+  | [], _, _, _, h => by simp at h
+  | _ :: _, [], _, len, _ => by simp at len
+  | .send :: _, _ :: _, 0, _, _ => by simp [split, sendsIn]
+  | .draw _ :: _, _ :: _, 0, _, h => by simp at h
+  | .send :: ts, _ :: ms, u + 1, len, h => by
+    have ih := split_sendsIn ts ms u (by simpa using len) (by simpa using h)
+    simpa [split, sendsIn, Move.isDraw] using ih
+  | .draw _ :: ts, _ :: ms, u + 1, len, h => by
+    have ih := split_sendsIn ts ms u (by simpa using len) (by simpa using h)
+    simpa [split, sendsIn, Move.isDraw] using ih
 
 theorem length_split : ∀ (ts : List Move) (ms : List Message), ms.length = ts.length →
     (split ts ms).1.length = sendsIn ts ts.length
@@ -314,8 +285,12 @@ theorem vectorM_drop (f : Format X) (ms : List Message) : ∀ (n p : Nat) (v : F
     obtain ⟨rfl, ih⟩ := vectorM_drop f ms n (p + 1) xs ms'' e₃
     refine ⟨by rw [Nat.add_assoc, Nat.add_comm 1 n], fun i => ?_⟩
     cases i using Fin.cases with
-    | zero => simpa using d
-    | succ i => simpa [Nat.add_assoc, Nat.add_comm 1] using ih i
+    | zero =>
+      change _ = some x
+      simpa using d
+    | succ i =>
+      change _ = some (xs i)
+      simpa [Nat.add_assoc, Nat.add_comm 1] using ih i
 
 end readers
 

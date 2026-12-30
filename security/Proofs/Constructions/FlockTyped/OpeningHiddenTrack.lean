@@ -36,7 +36,7 @@ def hResAt (l : ℕ) : (Front F × Committed Digest) × Fold Digest F × Queried
 /-- Level l's commitment: level 0's hidden. -/
 def hCmtAt (l : ℕ) : Committed Digest × List Digest :=
   if l = 0 then hiddenCommit ω c node leaf saltBits pack unpack S w bl else
-    commit ω node leaf unpack ((hiddenSchedule S.m).getD l ⟨0, 0, 0, 0⟩)
+    commitLevel ω node leaf unpack ((hiddenSchedule S.m).getD l ⟨0, 0, 0, 0⟩)
       (hProverAt ω c node leaf saltBits low pack unpack S w bl rep b k l).1.table
       (saltsAt saltBits (hiddenSchedule S.m) w.tape l)
 
@@ -207,7 +207,7 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
           [(hiddenCommit ω c node leaf saltBits pack unpack S w bl).2], []) (0, (res 0).2.1, fc 0) = _
         rw [chStep, hok]; rfl
       have hP1 : (P 1).1 = (res 0).1.1 := rfl
-      have hcmt1 : cmt 1 = commit ω node leaf unpack (sch.getD 1 ⟨0, 0, 0, 0⟩) (P 1).1.table
+      have hcmt1 : cmt 1 = commitLevel ω node leaf unpack (sch.getD 1 ⟨0, 0, 0, 0⟩) (P 1).1.table
           (saltsAt saltBits sch w.tape 1) := by simp only [cmt, hCmtAt, Nat.one_ne_zero, ↓reduceIte]; rfl
       have hcmt0 : cmt 0 = hiddenCommit ω c node leaf saltBits pack unpack S w bl := by
         simp only [cmt, hCmtAt, ↓reduceIte]
@@ -246,12 +246,12 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
         a₂.1 a₁.2 a₂.2 (fc j).query (Q j).1 ihW ihS hr hr0 hz₁ hz₂ (Level.cap_le _) (saltsAt_length _ _ _ _)
         (saltsAt_bits saltBits sch w.tape j (by omega) hsalt') hpack ihCl
       have N := foldLevel_next ω node leaf saltBits low unpack sch j w.tape
-        (commit ω node leaf unpack (sch.getD j ⟨0, 0, 0, 0⟩) (P j).1.table (saltsAt saltBits sch w.tape j)).1 (P j).1
+        (commitLevel ω node leaf unpack (sch.getD j ⟨0, 0, 0, 0⟩) (P j).1.table (saltsAt saltBits sch w.tape j)).1 (P j).1
         (fc j).rounds (a₁.1, a₁.2) (a₂.1, a₂.2) (fc j).query
-      have hcmt : cmt j = commit ω node leaf unpack (sch.getD j ⟨0, 0, 0, 0⟩) (P j).1.table
+      have hcmt : cmt j = commitLevel ω node leaf unpack (sch.getD j ⟨0, 0, 0, 0⟩) (P j).1.table
           (saltsAt saltBits sch w.tape j) := by simp only [cmt, hCmtAt, hj0, ↓reduceIte]; rfl
       have hres : res j = foldLevel ω node leaf low saltBits unpack sch j w.tape
-          (commit ω node leaf unpack (sch.getD j ⟨0, 0, 0, 0⟩) (P j).1.table (saltsAt saltBits sch w.tape j)).1 (P j).1
+          (commitLevel ω node leaf unpack (sch.getD j ⟨0, 0, 0, 0⟩) (P j).1.table (saltsAt saltBits sch w.tape j)).1 (P j).1
           ⟨(fc j).rounds, [(a₁.1, a₁.2), (a₂.1, a₂.2)], (fc j).query⟩ := by
         show foldLevel ω node leaf low saltBits unpack sch j w.tape (P j).2.1 (P j).1 (spentAt k j) = _
         obtain ⟨j', rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
@@ -280,7 +280,7 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
       have hQ2 : (Q (j + 1)).2.1 = (Q j).2.1 ++ [(res j).2.1.cap] := by rw [hQ]; rfl
       have hQ3 : (Q (j + 1)).2.2 = (Q j).2.2 ++ [(level pack low j (lvAt j) (res j).2.1 (fc j) (res j).2.2 (Q j).1).2] := by
         rw [hQ, chStep, hok]
-      have hcmt' : cmt (j + 1) = commit ω node leaf unpack (sch.getD (j + 1) ⟨0, 0, 0, 0⟩) (P (j + 1)).1.table
+      have hcmt' : cmt (j + 1) = commitLevel ω node leaf unpack (sch.getD (j + 1) ⟨0, 0, 0, 0⟩) (P (j + 1)).1.table
           (saltsAt saltBits sch w.tape (j + 1)) := by simp only [cmt, hCmtAt, Nat.succ_ne_zero, ↓reduceIte]; rfl
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hP]; show (P j).2.2.1 ++ _ = _; rw [ihF, List.range_succ, List.map_append]; rfl
