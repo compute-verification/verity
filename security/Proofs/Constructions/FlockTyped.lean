@@ -22,6 +22,8 @@ import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
 import Proofs.Constructions.FlockTyped.DeployedConstraints
 import Proofs.Constructions.FlockTyped.DeployedRepetition
+import Proofs.Constructions.FlockTyped.DeployedSetup
+import Proofs.Constructions.FlockTyped.DeployedPhasesConverse
 import Proofs.Constructions.FlockTyped.RingSwitchEvents
 import Proofs.Constructions.FlockTyped.RingSwitchMasked
 
@@ -59,6 +61,9 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`
 (`statement_lincheck_iff`, `repetition_run`, `verify_run`, `setup_wf`).
+`DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
+`DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
+answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`).
 `RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
