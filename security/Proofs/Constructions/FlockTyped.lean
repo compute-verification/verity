@@ -142,6 +142,7 @@ import Proofs.Constructions.FlockTyped.StatementLayout
 import Proofs.Constructions.FlockTyped.StatementLaw
 import Proofs.Constructions.FlockTyped.StatementMask
 import Proofs.Constructions.FlockTyped.Example.Run
+import Proofs.Constructions.FlockTyped.Example.Converse
 import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
@@ -194,6 +195,8 @@ import Proofs.Constructions.FlockTyped.OpeningSamplesRun
 import Proofs.Constructions.FlockTyped.OpeningOutOfDomain
 import Proofs.Constructions.FlockTyped.OpeningFirstSample
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
+import Proofs.Constructions.FlockTyped.OpeningQueryOrder
+import Proofs.Constructions.FlockTyped.OpeningLastQueries
 import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
@@ -202,8 +205,10 @@ import Proofs.Constructions.FlockTyped.ConversationSound
 import Proofs.Constructions.FlockTyped.ConversationListSize
 import Proofs.Constructions.FlockTyped.OpeningCoinBlocks
 import Proofs.Constructions.FlockTyped.OpeningSoundRun
-import Proofs.Constructions.FlockTyped.DeployedOpeningSound
+import Proofs.Constructions.FlockTyped.DeployedSkip
+import Proofs.Constructions.FlockTyped.DeployedLevels
 import Proofs.Constructions.FlockTyped.DeployedListSize
+import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 
 /-!
 # The proofs about Flock and masked Flock
@@ -251,7 +256,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`).
 * `MessagesBack`, `SessionBack`, `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session
-  (`readSession_back`, `honest_law`).
+  (`readSession_back`, `honest_law`); a run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,
   `masked_run_law`, `masked_session_order`).
 * `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
@@ -309,15 +314,21 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningLanesCount`: a claim off a front's sum put on the halved front's by the lane rounds, counted (`lanes_count`).
 * `OpeningReads`, `OpeningLanesRun`, `OpeningCarried`: where the opening's messages are read, any prover's lane
   messages as functions of the lane coins before them, and the check's state before a level's lanes fixed by the coins
-  before them (`readOpening_head`, `readOpening_lanes`, `laneMsg_causal`, `laneMsg_response`, `head_fixed`,
-  `rows_pinned`, `carriedAt_congr`).
-* `OpeningLanesSum`: `LanesSum` at any prover's run (`lanesSum`).
+  before them, and each fold's round messages, where the bit holds, its level's lanes (`readOpening_head`,
+  `readOpening_lanes`, `laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_pinned`, `carriedAt_congr`,
+  `checkOpening_sends`).
+* `OpeningLanesSum`: the check's lane messages number its lane coins (`lanes_sent`), and `LanesSum` at any prover's run
+  (`lanesSum`).
 * `OpeningSamplesCount`, `OpeningSamplesRun`, `OpeningOutOfDomain`: a level's two samples counted over their coins,
   any prover's sample values as functions of the sample coins before them, and `OutOfDomain` at any prover's run
   (`samples_count`, `sampleMsg_order`, `sampleMsg_response`, `lanes_fixed`, `outOfDomain`).
 * `OpeningFirstSample`: a table of elements as a packed table, level 0's value fixed by the coins before its batching
   coin, and `FirstSample` at any prover's run (`packed_unpackTable`, `value_fixed`, `firstSample`).
 * `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
+* `OpeningQueryOrder`: the order instances at any prover's run of the conversation (`query_order`), so the queries'
+  count there (`queries_sound_conversation`).
+* `OpeningLastQueries`: the last level's queries' order at any prover's run of the conversation (`last_order`), so
+  their count there (`lastQueries_sound`, `lastQueries_conversation`).
 * `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
@@ -330,19 +341,25 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningCoinBlocks`: the opening's coins as one product of blocks, each block splitting the repetitions' coins, and
   every coins of it of the schedule's lengths (`splits_blocksProduct`, `splits_slot`, `splits_batch`, `splits_lanes`,
   `splits_samples`, `splits_query`, `fit_repetitionProduct`).
-* `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts its
-  hypotheses, and the exhaustive soundness at it (`openingBound`, `opening_sound_run`,
-  `conversation_sound_exhaustive_run`).
+* `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts
+  `queries_sound_conversation`'s and `lastQueries_conversation`'s, and the exhaustive soundness at it
+  (`openingBound`, `splits_lastQuery`, `opening_sound_run`, `conversation_sound_exhaustive_run`).
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
+* `DeployedLevels`: the deployed levels good as the model's, the deployed radius within the model's and the lists
+  (`levels_good`, `radAt`, `within_radAt`, `listAt`).
 * `DeployedListSize`: `ListSize` at the deployed radius and lists, from the older tree's Johnson bound
   (`Deployed.close_of_near`, `Deployed.listSize`).
+* `DeployedSkip`: the skip domain's polynomials from interpolation at its nodes, at the deployed skip domain
+  (`skipPolynomials_of_nodes`, `Deployed.skipPolynomials` at `skipPoints`, `skipW`, `skipO`, `skipV`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
   (`encode_correct`, `decode_correct`, `regions_whole`, `maskSlot_unread`).
 * `Example/Run`: a seven-gate statement run through `session` and `flock` (`Example.run`, `Example.session_block`).
+* `Example/Converse`: its honest session's messages replayed through `conversation`, which is the honest prover's run
+  (`Example.replay_honest`).
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).
@@ -355,7 +372,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
   `masked_conversation_statement_complete`).
 * `MaskRanked`: the rank test is the span of the claims' weights over the slot's words (`columnsIndependent_iff`,
-  `maskRanked_iff`), the old tree's rank check at the deployed field (`Deployed.maskRanked_iff_maskRankOk`).
+  `maskRanked_iff`), and at the deployed field it is `maskRankOk` (`Deployed.maskRanked_iff_maskRankOk`).
 * `RankCount`: the rank test's count at the deployed field (`Deployed.rankFails_count`).
 * `MaskedStatementClosed`: masked Flock's completeness for circuit statements with a closed error
   (`masked_statement_complete_closed`, `masked_conversation_statement_complete_closed`).

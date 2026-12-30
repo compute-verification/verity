@@ -19,8 +19,8 @@ properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Comput
 claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Dataflow,Projection,Rendezvous,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Layer,Trace,Subtract,Prepared,Cone}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
-transfer=(security/Proofs/Transfer/{Declared,Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
-  security/Proofs/Transfer/{Cut,Profile,DistributionalComm,Bound,Cover,Choices}
+transfer=(security/Proofs/Transfer/{Cut,Declared,Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
+  security/Proofs/Transfer/{Profile,DistributionalComm,Bound,Cover,Choices}
   security/Proofs/Transfer/{ShortMasks,Robust,Sampling,Offsets,Batch,Rates,Survivors,Inspections}
   security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal,Cost}
   security/Proofs/Transfer/{Subsets,FixedOutputs,FixedGates,FixedInputs,Replay}

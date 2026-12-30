@@ -70,7 +70,8 @@ theorem triple_holds {S : Constraints} (h : Fin (padCount S) → F) (ε : F)
 
 section law
 variable [DecidableEq F] {S : Constraints} {Digest : Type} [DecidableEq Digest] [Inhabited Digest] (node : Digest → Digest → Digest)
-  (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (unpack : F → Word) (point : ℕ → F) (low : F → ℕ)
+  (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (unpack : F → Word)
+  (point : ℕ → F) (low : F → ℕ)
 
 omit [CharP F 2] [DecidableEq F] [DecidableEq Digest] in
 /-- **A column's leaf and its path climb to the pads' root.** -/
@@ -84,17 +85,18 @@ theorem padsRoot_climb (p : Pads F k) {j : ℕ} (lt : j < 2 ^ innerDepth k) :
   rw [leafAt, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt lt] at up
   rw [padsRoot, padsLayers, up, layersUp_last]
 
-/-- **The inner argument's law.** On closed pads, rows that all hold at the pads, and coins of the deployed counts with
-    β not zero, the inner argument answers, and the inner check accepts its answer against the pads' root: every
-    equation holds and the bit is true. -/
+/-- **The inner argument's law.** On closed pads whose salts have `saltBits` bits, rows that all hold at the pads, and
+    coins of the deployed counts with β not zero, the inner argument answers, and the inner check accepts its answer
+    against the pads' root: every equation holds and the bit is true. -/
 theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (closed : p.h = closePads S g) (c : F)
     (rows : List (Equation (Affine F (padCount S)))) (hold : ∀ e ∈ rows, e.1.eval p.h = e.2.eval p.h)
     (coins : InnerCoins F) (batch : coins.batch.length = rows.length + 3)
-    (columns : coins.columns.length = innerQueries) (β : coins.β ≠ 0) :
+    (columns : coins.columns.length = innerQueries) (β : coins.β ≠ 0) (salted : p.Salted saltBits) :
     ∃ o r, innerProof (S := S) node leaf tauLeaf unpack point low p c rows coins = some (o, r) ∧
-      Hold (checkInner (S := S) node leaf tauLeaf unpack point low (padsRoot node leaf unpack point p) rows r coins o).1 ∧
-      (checkInner (S := S) node leaf tauLeaf unpack point low (padsRoot node leaf unpack point p) rows r coins o).2 =
-        true := by
+      Hold (checkInner (S := S) node leaf tauLeaf saltBits unpack point low (padsRoot node leaf unpack point p) rows r
+        coins o).1 ∧
+      (checkInner (S := S) node leaf tauLeaf saltBits unpack point low (padsRoot node leaf unpack point p) rows r
+        coins o).2 = true := by
   have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
   obtain ⟨hab, hw⟩ := closePads_closed (S := S) g
   rw [← closed] at hab hw
@@ -135,16 +137,19 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
         innerQueries := fun f => by simp [columnsAt, columns]
     rw [List.zip_map', List.zip_map', zm]
     simp only [len, List.length_append, batch, List.length_zipWith, withPadding_length, Nat.min_self, columns,
-      beq_self_eq_true, β, decide_false, Bool.not_false, Bool.and_true, Bool.true_and, List.all_map, List.all_eq_true,
-      tripleRows, List.length_cons, List.length_nil]
+      beq_self_eq_true, β, salted.1, decide_false, Bool.not_false, Bool.and_true, Bool.true_and, List.all_map,
+      List.all_eq_true, tripleRows, List.length_cons, List.length_nil]
     intro j hj
     obtain ⟨w, _, rfl⟩ := List.mem_map.mp hj
     have lt : low w % 2 ^ innerDepth (padCount S) < 2 ^ innerDepth (padCount S) := Nat.mod_lt _ (Nat.two_pow_pos _)
     have up := padsRoot_climb node leaf unpack point p lt
     have long : (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S))
         (low w % 2 ^ innerDepth (padCount S))).length = innerDepth (padCount S) := by simp [siblings]
-    simp only [Function.comp_apply, long, beq_self_eq_true, Bool.true_and]
-    exact (congrArg (· == padsRoot node leaf unpack point p) up).trans (beq_self_eq_true _)
+    have top : (low w % 2 ^ innerDepth (padCount S)) >>> innerDepth (padCount S) = 0 := by
+      rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt lt]
+    simp only [Function.comp_apply, opens, List.length_cons, List.length_nil, salted.2, long, Nat.sub_zero,
+      beq_self_eq_true, Bool.true_and, top, List.getElem?_cons_zero, decide_eq_true_eq]
+    exact up
 
 end law
 

@@ -29,6 +29,16 @@ def localValues {V : Type} (owner : I → L) (x : I → V) (l : L) : Here owner 
 abbrev Network (Op : Type → Type → Type u) (src : I → L) (dst : O → L) :=
   ∀ l, Program (LocalOp L Op) Empty (Here src l) (Here dst l)
 
+/-- Merge two projections after the caller has wired the choice.
+    A location without a selector must have a common continuation.
+    No communication is inserted here. -/
+def branch {src : I → L} {dst : O → L} (yes no : Network Op src dst)
+    (guard : ∀ l, Option (Here src l))
+    (_shared : ∀ l, guard l = none → yes l = no l) : Network Op src dst :=
+  fun l => match guard l with
+    | some i => .branch i (yes l) (no l)
+    | none => no l
+
 def both (f : Program Op Empty I A) (g : Program Op Empty I B) : Program Op Empty I (A ⊕ B) :=
   .let f id <| .let g Sum.inl <| .ret (Sum.map Sum.inr id)
 

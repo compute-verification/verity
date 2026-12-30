@@ -59,15 +59,17 @@ theorem innerProof_some {node : Digest → Digest → Digest} {leaf : List Word 
 
 include facts fixed pf in
 /-- **The masked repetition's law, with its answer**: on a satisfying table, coins of the deployed lengths that are not
-    degenerate, β not zero, and a tape that holds the salts, the honest masked repetition answers, and its check on the
-    answer, at the hidden commitment's cap, gives equations that hold and a true bit. -/
+    degenerate, β not zero, a tape that holds the salts and pads whose salts have `saltBits` bits, the honest masked
+    repetition answers, and its check on the answer, at the hidden commitment's cap, gives equations that hold and a
+    true bit. -/
 theorem maskedRepetition_answers
     (w : Witness S) (bl : Blinds F) (rep : ℕ) (hrep : rep < 2) (points : LinkPoints F S) (drawn : Pads F (padCount S))
     (c : MaskedCoins F S) (hz : Satisfies S w.table) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35)
     (hfit : c.plain.opening.FitAt (hiddenSchedule S.m) S) (hbatch : c.inner.batch.length = 10)
     (hcolumns : c.inner.columns.length = innerQueries) (hs : w.Salted saltBits) (hd : c.degenerate = false)
-    (hβ : c.inner.β ≠ 0) :
-    ∃ o m, maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep
+    (hβ : c.inner.β ≠ 0) (hpads : drawn.Salted saltBits) :
+    ∃ o m, maskedRepetition lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w
+        (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S w bl).1 bl rep
         (link S points) drawn c = some (o, m) ∧
       let v := checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep
         (hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit S w bl) (link S points) m c o
@@ -82,7 +84,8 @@ theorem maskedRepetition_answers
   set hf := honestFront lagrange skip pinned packing S w.table (link S points) c.plain with hfdef
   obtain ⟨oh, oe, ob⟩ := hidden_holds ω padding node leaf saltBits low packing.pack
     packing.bit S w bl rep hf.1.1 c.opening h1 h2 hfit hpair hrep hs pf.pack_bit holds
-  set r := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep hf.1.1 c.opening
+  set r := hiddenOpening ω node leaf low saltBits packing.pack packing.bit S w
+    (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S w bl).1 bl rep hf.1.1 c.opening
   clear_value r
   set p : Pads F (padCount S) := { drawn with h := closePads S drawn.h } with hp
   set m : MaskedMessages Digest F F S := ⟨hf.2.1, hf.2.2.1, hf.2.2.2, r.2⟩ with hm
@@ -109,8 +112,8 @@ theorem maskedRepetition_answers
     rcases List.mem_append.mp he with he | he
     · exact rowsHold e he
     · exact oh _ (e₁ ▸ List.mem_map_of_mem (f := fun e : Equation (Affine F (padCount S)) => (e.1.eval p.h, e.2.eval p.h)) he)
-  obtain ⟨oi, ri, i₁, i₂, i₃⟩ := inner_correct node leaf tauLeaf packing.bit point low drawn.h p rfl hf.1.2
-    (fr.2.2 ++ v.1) all c.inner (by rw [hbatch]; rfl) hcolumns hβ
+  obtain ⟨oi, ri, i₁, i₂, i₃⟩ := inner_correct node leaf tauLeaf saltBits packing.bit point low drawn.h p rfl
+    hf.1.2 (fr.2.2 ++ v.1) all c.inner (by rw [hbatch]; rfl) hcolumns hβ hpads
   have riC : ri.c = c' := (innerProof_some i₁).2
   refine ⟨⟨r.1, oi⟩, ⟨padsRoot node leaf packing.bit point p, cover p.h m, ri⟩, ?_, ?_⟩
   · have hand : v.1 = handOver (laneClaim fr.1.total (read (cover p.h m)).opening c.plain.opening)
@@ -136,9 +139,10 @@ theorem maskedRepetition_answers
 
 omit [CharP F 2] [DecidableEq Digest] in
 /-- The masked repetition answers only at coins that are not degenerate, β not zero. -/
-theorem maskedRepetition_some {w : Witness S} {bl : Blinds F} {rep : ℕ} {links : Fin (2 * S.regions.length) → Claim F F S}
+theorem maskedRepetition_some {w : Witness S} {cm : Committed Digest} {bl : Blinds F} {rep : ℕ}
+    {links : Fin (2 * S.regions.length) → Claim F F S}
     {drawn : Pads F (padCount S)} {c : MaskedCoins F S} {a : MaskedOpenings Digest F × MaskedResponse Digest F S}
-    (e : maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep links
+    (e : maskedRepetition lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w cm bl rep links
       drawn c = some a) : c.degenerate = false ∧ c.inner.β ≠ 0 := by
   unfold maskedRepetition at e
   dsimp only at e

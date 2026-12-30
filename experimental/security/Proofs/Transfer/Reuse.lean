@@ -3,6 +3,7 @@ module
 public import security.Definitions.Transfer
 public import security.Proofs.Communication
 public import security.Proofs.Transfer.Splice
+public import security.Proofs.Transfer.Declared
 public import security.Proofs.Complexity.Trace
 
 /-! Hardness and limited reuse use different facts. Covering the reference trace limits reuse,
@@ -15,74 +16,8 @@ open Verity Program Classical
 variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool}
     {ws : List W} {L num den : Nat}
 
-/-- Each distinct computed pin supplies one arbitrary bit. The choice of wires is fixed throughout E. -/
-theorem supply {C : CircuitDescription BitOp} {E : W → Prop}
-    (feed : C.Gate → I) (pin : J → C.Gate)
-    (ok : ∀ w, E w → trace C feed X w ∘ pin = T w) :
-    ∃ (msg : W → Bits (used C pin).length)
-      (route : I ⊕ J → I ⊕ Fin (used C pin).length),
-      ∀ w, E w → Complexity.joint X msg w ∘ route = Complexity.joint X T w := by
-  let gs := used C pin
-  have mem (p : J) (h : C.computed (pin p) = true) : pin p ∈ gs :=
-    List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨List.mem_finRange _,h⟩,
-      decide_eq_true (show ∃ q, pin q = pin p from ⟨p,rfl⟩)⟩
-  let pick (p : J) : I ⊕ Fin gs.length :=
-    if h : C.computed (pin p) then .inr (List.get_of_mem (mem p h)).choose else .inl (feed (pin p))
-  refine ⟨fun w => trace C feed X w ∘ gs.get,Sum.elim Sum.inl pick,?_⟩
-  intro w hw
-  funext i
-  rcases i with i|p
-  · rfl
-  · simp only [Function.comp_apply,Sum.elim_inr,pick,Complexity.joint]
-    split
-    · rename_i h
-      rw [← ok w hw]
-      exact congrArg (trace C feed X w) (List.get_of_mem (mem p h)).choose_spec
-    · rename_i h
-      rw [← ok w hw]
-      exact (C.evaluate_input BitOp.eval (X w ∘ feed) (pin p) (Bool.eq_false_iff.mpr h)).symm
-
 section
 variable {E : W → Prop} {g Δ k : Nat}
-
-private theorem route_zero (bits : X ⟶[BitOp.eval,E,0,k] T) :
-    ∃ (m : W → Bits k) (p : I ⊕ J → I ⊕ Fin k),
-      ∀ w, E w → Complexity.joint X m w ∘ p = Complexity.joint X T w := by
-  obtain ⟨m,C,size,feed,pin,ok⟩ := bits
-  have raw (i) : C.computed i = false := by
-    apply Bool.eq_false_iff.mpr
-    intro used
-    have mem : i ∈ C.computedGates :=
-      List.mem_filter.mpr ⟨List.mem_finRange _,used⟩
-    exact Nat.not_lt_of_ge size (List.length_pos_of_mem mem)
-  refine ⟨m,Sum.elim Sum.inl (feed ∘ pin),?_⟩
-  intro w hw
-  funext j
-  cases j with
-  | inl => rfl
-  | inr j =>
-    exact (C.evaluate_input BitOp.eval _ (pin j) (raw _)).symm.trans (congrFun (ok w hw) j)
-
-/-- A fixed pin assignment gives a decoder with no gates. Shared pins
-    and primary inputs are counted only by their contribution to used. -/
-theorem supply_zero {C : CircuitDescription BitOp} {feed : C.Gate → I}
-    {pin : J → C.Gate} (ok : ∀ w, E w → trace C feed X w ∘ pin = T w) :
-    X ⟶[BitOp.eval,E,0,(used C pin).length] T := by
-  obtain ⟨m,route,eq⟩ := supply feed pin ok
-  let A : CircuitDescription BitOp :=
-    {size := C.size, gate := fun _ => .input, outputCount := 0, output := Fin.elim0}
-  let p (i : C.Gate) := if h : ∃ j, pin j = i then route (.inr h.choose) else .inl (feed i)
-  refine ⟨m,A,by simp [A,CircuitDescription.computedGates,CircuitDescription.computed],p,pin,?_⟩
-  intro w hw
-  funext j
-  have mem : ∃ a, pin a = pin j := ⟨j,rfl⟩
-  rw [Function.comp_apply,A.evaluate_input _ _ _ rfl]
-  change Complexity.joint X m w (p (pin j)) = _
-  simp only [p,dite_eq_left mem]
-  have same : Complexity.joint X m w (route (.inr mem.choose)) = T w mem.choose :=
-    congrFun (eq w hw) (.inr mem.choose)
-  rw [same,← ok w hw,Function.comp_apply,mem.choose_spec]
-  rfl
 
 /-- If we could supply T using k bits, it takes at most k+Δ gates
     to compute T. Use the split on an optimal circuit for this family.

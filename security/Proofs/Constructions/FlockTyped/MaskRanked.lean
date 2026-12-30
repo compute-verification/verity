@@ -283,7 +283,7 @@ theorem maskRanked_iff [DecidableEq F] (pinned : Fin 7 → F) (S : Constraints) 
     maskRanked p pinned S sl cs = true ↔
       AddSubgroup.closure {v | ∃ x ∈ sl.words S, maskWeights pinned cs x = v} = ⊤ := by
   unfold maskRanked
-  simp only
+  simp only [independentColumns_eq]
   set pts := cs.flatMap (·.maskPoints pinned)
   rw [columnsIndependent_iff _ 0 _ (by
     intro r hr
@@ -319,7 +319,7 @@ open _root_.Flock (F128)
 open FlockLevel3 FlockComplete.MaskRank FlockSoundness FlockSoundness.Refine
 open FlockSoundness.Discharge.Composed (eqWord)
 
-/-- The claims' points of the coins `cs`, as the old tree's arrays. -/
+/-- The claims' points of the coins `cs`, as the arrays `maskRankOk` reads. -/
 def pointsArray {S : Constraints} (cs : List (MaskedCoins F128 S)) : Array (List F128) :=
   ((cs.flatMap (·.maskPoints pinned)).map List.ofFn).toArray
 
@@ -334,7 +334,7 @@ theorem eqWord_ofFn {n : ℕ} (q : Fin n → F128) (x : ℕ) : GF128.of (eqWord 
   rw [getElem!_pos (List.ofFn q) i.val (by simp), List.getElem_ofFn]
   rfl
 
-/-- **The rank test is the old tree's rank check** at the claims' points of `cs` (no assumption). -/
+/-- **The rank test is `maskRankOk`** at the claims' points of `cs` (no assumption). -/
 theorem maskRanked_iff_maskRankOk (S : Constraints) (sl : MaskSlot) (cs : List (MaskedCoins F128 S)) :
     maskRanked packing pinned S sl cs = true ↔ maskRankOk (pointsArray cs) (sl.words S) = true := by
   rw [maskRanked_iff packing packing_facts, maskRankOk_iff]

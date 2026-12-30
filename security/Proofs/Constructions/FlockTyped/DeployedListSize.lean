@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedOpeningSound
+import Proofs.Constructions.FlockTyped.DeployedLevels
 import Proofs.Flock.Soundness.ListSize
 
 /-! The list size at the deployed parameters (`listSize`): a table whose codeword is near a level's word at the deployed
