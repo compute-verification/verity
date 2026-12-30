@@ -78,19 +78,20 @@ filling of the mask slot (`MaskedTape`).
 * `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`, `typed_complete_of_fitted_play`.
   PROBABILITY over the verifier's live coins, any prover: the headlines of `constructions/Flock` with this library's
   `verify` deciding, on that library's graph. Errors, hypotheses and the break returned are that entry's.
-* `maskedVerifyBytes_of_verify`. ONE execution: what the deployed masked verifier `Flock.Zk.verify` accepts,
-  `maskedVerifyBytes` accepts, at such a statement with narrow leaves. No assumption. The converse, the equality
-  `maskedVerifyBytes_iff` and the masked headlines on it (`masked_sound_of_setting_play`,
-  `masked_knowledge_sound_of_setting_play`, `masked_complete_of_fitted_play`, `masked_shvzk_of_fitted_play`) take
-  `MaskedPieces`: a `Prop` still to be proved, the masked opening's converse.
+* `maskedVerifyBytes_iff`. ONE execution: `maskedVerifyBytes` accepts exactly the bytes the deployed masked verifier
+  `Flock.Zk.verify` accepts, at such a statement with narrow leaves. Checks on the statement; no assumption.
+* `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_complete_of_fitted_play`,
+  `masked_shvzk_of_fitted_play`. PROBABILITY over the verifier's live coins: the masked headlines of
+  `constructions/Flock` with this library's masked `verify` deciding, on that library's graph; the last is for an
+  honest verifier and assumes the leaf hash hides. Errors and hypotheses are that entry's.
 * `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
   rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most
   2n of every |E| coin tuples, |E| the field's size. No assumption.
 
 Not established: knowledge soundness of `flock` and zero knowledge of `maskedFlock`: `KnowledgeSoundness` and
-`Simulation` are statements, proved of no run here; that `maskedVerifyBytes` refuses what the deployed masked
-verifier refuses; a law for the honest run of `maskedConversation`, whose prover as defined here decides to stop
-from coins drawn after messages it has sent; any bound on the prover's time.
+`Simulation` are statements, proved of no run of this library's `conversation`; a law for the honest run of
+`maskedConversation`, whose prover as defined here decides to stop from coins drawn after messages it has sent; any
+bound on the prover's time.
 
 ## (iii) How Verity uses it
 
@@ -98,12 +99,13 @@ Nothing of Verity's reads this library yet: SPOT's base argument is `constructio
 hypothesis is `KnowledgeSoundness` of `flock` on the run of any prover, with an extractor that returns an `Opening`
 of the circuit statement.
 
-The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, one
-direction (`maskedVerifyBytes_of_verify`).
+The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, which
+`maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).
 
 Parameter point: tables of 2^22 to 2^35 bits; two repetitions; a field of 2^128 elements; leaves with 1536 salt bits
 under SHA-512. `Example/Toy.lean` is a seven-gate statement, and
 `security/Proofs/Constructions/FlockTyped/Example/run.sh` runs `session` and `flock` on it at 2^22 bits.
 
-Do not conclude: that masked Flock hides its opening, which is stated and not proved here; that the example's
-commitment binds, since it is a toy; or that this prover is fast: it is the definition of the honest messages. -/
+Do not conclude: that masked Flock hides its opening from a verifier that chooses its coins, which no theorem here
+says; that the example's commitment binds, since it is a toy; or that this prover is fast: it is the definition of
+the honest messages. -/
