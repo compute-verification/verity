@@ -46,7 +46,7 @@ masked Flock alike, sent in the clear, so its check reads their bits from E; mas
 Masked, each repetition has `padCount` pads, one a `Slot` in the deployed order (`Pads.lean`): the prover adds them to
 its response (`cover`), the verifier holds the covered numbers as forms in them (`read`), and the zerocheck's product
 becomes a row (`Product.row`) and the repeated c a number the c rows run through (`through`). The inner argument
-(`Inner.lean`: `innerProof`, `checkInner`, over the pads' root `padsRoot`, a `Tree` of any digest) proves the rows and
+(`Inner.lean`: `innerProof`, `checkInner`, over the pads' root `padsRoot`, at any digest) proves the rows and
 the triple's (`tripleRows`) at once.
 
 zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every

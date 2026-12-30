@@ -56,13 +56,13 @@ def closePads {E : Type} [Mul E] (S : Constraints) (h : Fin (padCount S) → E) 
   else h i
 
 section over
-variable {E A B : Type} {S : Constraints}
+variable {Digest E A B : Type} {S : Constraints}
 
 /-- A number of K word by word through g. -/
 def Wide.map (g : A → B) (v : Wide A) : Wide B := ⟨g v.c0, g v.c1⟩
 
 /-- A level's messages, every number through g. -/
-def Fold.map (g : A → B) (f : Fold A) : Fold B :=
+def Fold.map (g : A → B) (f : Fold Digest A) : Fold Digest B :=
   ⟨f.rounds.map fun s => (s.1.map g, s.2.map g), f.cap, f.samples.map fun (y, s) => (g y, s.1.map g, s.2.map g),
     (f.batch.1.map g, f.batch.2.map g)⟩
 
@@ -76,7 +76,7 @@ def laneOver (j : Nat) (s : Said A) : Said B :=
 
 /-- The opening's messages: the level-0 value and lane messages, which are `first` and level 0's rounds, through f at
     their slots, every other number through g. -/
-def OpeningResponse.over (r : OpeningResponse A) : OpeningResponse B :=
+def OpeningResponse.over (r : OpeningResponse Digest A) : OpeningResponse Digest B :=
   ⟨f .value r.value, laneOver f g 0 r.first,
     match r.folds with
     | [] => []
@@ -85,7 +85,7 @@ def OpeningResponse.over (r : OpeningResponse A) : OpeningResponse B :=
 
 /-- **A repetition's response, slot by slot**: each covered number through f at its slot, every other number through g;
     the ring switch's slices as they are. -/
-def RepetitionResponse.over (m : RepetitionResponse E A S) : RepetitionResponse E B S :=
+def RepetitionResponse.over (m : RepetitionResponse Digest E A S) : RepetitionResponse Digest E B S :=
   ⟨⟨fun i => f (.rowAB i) (m.zerocheck.rowAB i), fun i => f (.rowC i) (m.zerocheck.rowC i),
       fun j => (f (.round j 0) (m.zerocheck.rounds j).1, f (.round j 1) (m.zerocheck.rounds j).2),
       f .a m.zerocheck.a, f .b m.zerocheck.b⟩,
@@ -96,19 +96,19 @@ def RepetitionResponse.over (m : RepetitionResponse E A S) : RepetitionResponse 
 end over
 
 section read
-variable {E : Type} [Add E] [Mul E] [Zero E] [OfNat E 1] {S : Constraints}
+variable {Digest E : Type} [Add E] [Mul E] [Zero E] [OfNat E 1] {S : Constraints}
 
 /-- **The prover's cover**: every covered number of one repetition's response with its pad added. -/
-def cover (h : Fin (padCount S) → E) (m : RepetitionResponse E E S) : RepetitionResponse E E S :=
+def cover (h : Fin (padCount S) → E) (m : RepetitionResponse Digest E E S) : RepetitionResponse Digest E E S :=
   m.over (fun s x => x + h s.index) id
 
 /-- **The verifier's reading**: a covered number as its form, received at its pad; every other as a constant. -/
-def read (m : RepetitionResponse E E S) : RepetitionResponse E (Affine E (padCount S)) S :=
+def read (m : RepetitionResponse Digest E E S) : RepetitionResponse Digest E (Affine E (padCount S)) S :=
   m.over (fun s x => Affine.received x s.index) Affine.clear
 
 /-- A repetition's forms evaluated at the pads h. -/
-def RepetitionResponse.eval (h : Fin (padCount S) → E) (m : RepetitionResponse E (Affine E (padCount S)) S) :
-    RepetitionResponse E E S :=
+def RepetitionResponse.eval (h : Fin (padCount S) → E) (m : RepetitionResponse Digest E (Affine E (padCount S)) S) :
+    RepetitionResponse Digest E E S :=
   m.over (fun _ a => a.eval h) (Affine.eval · h)
 
 end read

@@ -1,5 +1,5 @@
 import constructions.FlockTyped.Pads
-import constructions.FlockTyped.Tree
+import constructions.FlockTyped.OpeningProver
 
 /-! Masked Flock's inner argument, one more phase and one more check. The prover has committed its pads h, beside a
 mask μ, each row padded by 192 symbols and encoded at rate 1/8, a column a leaf under its salt, as the pads' root. It
@@ -43,19 +43,19 @@ structure InnerCoins (E : Type) where
   (columns : List E)
 
 /-- What the inner argument sends before the session's last coin: the repeated c, padded; ρ and σ; τ's commitment; Y. -/
-structure InnerResponse (E D : Type) where
+structure InnerResponse (E Digest : Type) where
   (c : E)
   (ρ σ : E)
-  (sealed : D)
+  (sealed : Digest)
   (y : List E)
 
 /-- What it owes until after the session's last coin: τ and its salt, and each opened column, its salt and its path. -/
-structure InnerOpenings (E D : Type) where
+structure InnerOpenings (E Digest : Type) where
   (τ : E)
   (salt : List Bool)
   (columns : List (E × E))
   (salts : List (List Bool))
-  (paths : List (List D))
+  (paths : List (List Digest))
 
 section phase
 variable {E : Type} [Add E] [Mul E] [Zero E] [OfNat E 1] {k : Nat}
@@ -85,26 +85,30 @@ def tripleRows (ε ρ σ : E) : List (Equation (Affine E (padCount S))) :=
   [(pad .a * ε + pad .x, .clear ρ), (pad .b + pad .y, .clear σ),
     (pad .product * ε + pad .w + pad .x * σ + pad .y * ρ, .clear (ρ * σ))]
 
-variable {D : Type} (node : D → D → D) (leaf : List Word → List Bool → D) (tauLeaf : Word → List Bool → D)
+variable {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest)
   (unpack : E → Word) (point : Nat → E) (low : E → Nat)
 
 /-- The leaf of column j: the two rows' code values there, under its salt. -/
-def columnLeaf (p : Pads E k) (j : Nat) : D :=
+def columnLeaf (p : Pads E k) (j : Nat) : Digest :=
   leaf [unpack (codeAt (withPadding p.h p.hPad) (point j)), unpack (codeAt (withPadding p.μ p.μPad) (point j))] (p.salts j)
 
-/-- **The pads' root**: the tree over the columns' leaves. -/
-def padsRoot (p : Pads E k) : D := Tree.root node (innerDepth k) (columnLeaf leaf unpack point p)
+/-- The tree over the columns' leaves, from the leaves up. -/
+def padsLayers [Inhabited Digest] (p : Pads E k) : List (List Digest) :=
+  layersUp node (innerDepth k) ((List.range (2 ^ innerDepth k)).map (columnLeaf leaf unpack point p))
+
+/-- **The pads' root**: the top of the tree over the columns' leaves. -/
+def padsRoot [Inhabited Digest] (p : Pads E k) : Digest := ((padsLayers node leaf unpack point p).getLastD []).getD 0 default
 
 /-- The columns the column coins choose. -/
 def columnsAt (coins : List E) : List Nat := coins.map fun w => low w % 2 ^ innerDepth k
 
-variable [DecidableEq E]
+variable [DecidableEq E] [Inhabited Digest]
 
 /-- **The inner argument.** From the pads, the repeated c in the clear, the rows and the coins: the openings it owes
     until the session's last coin, and what it sends. It stops, none, where the batched row fails on the pads or β is
     zero, where Y would be the pads themselves. -/
 def innerProof (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine E (padCount S)))) (coins : InnerCoins E) :
-    Option (InnerOpenings E D × InnerResponse E D) :=
+    Option (InnerOpenings E Digest × InnerResponse E Digest) :=
   let ρ := coins.sacrifice * p.h (Slot.a : Slot S).index + p.h (Slot.x : Slot S).index
   let σ := p.h (Slot.b : Slot S).index + p.h (Slot.y : Slot S).index
   let l := batchRows (rows ++ tripleRows (S := S) coins.sacrifice ρ σ) coins.batch
@@ -114,16 +118,16 @@ def innerProof (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine 
   if l.eval p.h ≠ 0 ∨ coins.β = 0 then none else
   some (⟨τ, p.tauSalt,
       js.map fun j => (codeAt (withPadding p.h p.hPad) (point j), codeAt (withPadding p.μ p.μPad) (point j)),
-      js.map p.salts, js.map (Tree.path node (innerDepth (padCount S)) (columnLeaf leaf unpack point p))⟩,
+      js.map p.salts, js.map (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S)))⟩,
     ⟨c + p.h (Slot.c : Slot S).index, ρ, σ, tauLeaf (unpack τ) p.tauSalt, y⟩)
 
-variable [BEq D]
+variable [DecidableEq Digest]
 
 /-- **The inner check**: from the pads' root, the rows, the response, the coins and the openings, the equations over E
     that must hold, ⟨a, Y⟩ = t + β·τ and one a column, and whether the lengths are the deployed ones, β is not zero, τ
     opens its commitment and every column's path reaches the root. -/
-def checkInner (root : D) (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E D) (coins : InnerCoins E)
-    (o : InnerOpenings E D) : List (Equation E) × Bool :=
+def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E Digest) (coins : InnerCoins E)
+    (o : InnerOpenings E Digest) : List (Equation E) × Bool :=
   let all := rows ++ tripleRows (S := S) coins.sacrifice r.ρ r.σ
   let l := batchRows all coins.batch
   let js := columnsAt (k := padCount S) low coins.columns
@@ -133,7 +137,7 @@ def checkInner (root : D) (rows : List (Equation (Affine E (padCount S)))) (r : 
       coins.columns.length == innerQueries && o.columns.length == innerQueries && o.salts.length == innerQueries &&
       o.paths.length == innerQueries && !decide (coins.β = 0) && tauLeaf (unpack o.τ) o.salt == r.sealed &&
       ((js.zip (o.columns.zip (o.salts.zip o.paths))).all fun (j, (u, v), salt, path) =>
-        path.length == innerDepth (padCount S) && Tree.climb node j (leaf [unpack u, unpack v] salt) path == root))
+        path.length == innerDepth (padCount S) && climb node (leaf [unpack u, unpack v] salt) j path == root))
 
 end phase
 

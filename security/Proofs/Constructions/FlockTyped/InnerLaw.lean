@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.PadsLaw
+import Proofs.Constructions.FlockTyped.OpeningAsk
 import constructions.FlockTyped.Inner
 
 /-! The inner argument's law, at a field of characteristic 2: on closed pads, rows that hold and β not zero, the inner
@@ -76,8 +77,20 @@ theorem triple_holds {S : Constraints} (h : Fin (padCount S) → F) (ε : F)
   exact ⟨by ring, trivial, by linear_combination (h (Slot.x : Slot S).index * h (Slot.y : Slot S).index) * two⟩
 
 section law
-variable [DecidableEq F] {S : Constraints} {D : Type} [BEq D] [LawfulBEq D] (node : D → D → D)
-  (leaf : List Word → List Bool → D) (tauLeaf : Word → List Bool → D) (unpack : F → Word) (point : ℕ → F) (low : F → ℕ)
+variable [DecidableEq F] {S : Constraints} {Digest : Type} [DecidableEq Digest] [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (unpack : F → Word) (point : ℕ → F) (low : F → ℕ)
+
+omit [CharP F 2] [DecidableEq F] [DecidableEq Digest] in
+/-- **A column's leaf and its path climb to the pads' root.** -/
+theorem padsRoot_climb (p : Pads F k) {j : ℕ} (lt : j < 2 ^ innerDepth k) :
+    climb node (columnLeaf leaf unpack point p j) j (siblings (padsLayers node leaf unpack point p) (innerDepth k) j) =
+      padsRoot node leaf unpack point p := by
+  have hb : ((List.range (2 ^ innerDepth k)).map (columnLeaf leaf unpack point p)).length = 2 ^ innerDepth k := by simp
+  have up := climb_siblings node _ _ le_rfl _ hb lt _ le_rfl
+  have leafAt : ((List.range (2 ^ innerDepth k)).map (columnLeaf leaf unpack point p)).getD j default =
+      columnLeaf leaf unpack point p j := by simp [List.getD_eq_getElem?_getD, lt]
+  rw [leafAt, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt lt] at up
+  rw [padsRoot, padsLayers, up, layersUp_last]
 
 /-- **The inner argument's law.** On closed pads, rows that all hold at the pads, and coins of the deployed counts with
     β not zero, the inner argument answers, and the inner check accepts its answer against the pads' root: every
@@ -132,8 +145,10 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
     intro j hj
     obtain ⟨w, _, rfl⟩ := List.mem_map.mp hj
     have lt : low w % 2 ^ innerDepth (padCount S) < 2 ^ innerDepth (padCount S) := Nat.mod_lt _ (Nat.two_pow_pos _)
-    have up := Tree.climb_path node (innerDepth (padCount S)) (columnLeaf leaf unpack point p) _ lt
-    simp only [Function.comp_apply, Tree.length_path, beq_self_eq_true, Bool.true_and]
+    have up := padsRoot_climb node leaf unpack point p lt
+    have long : (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S))
+        (low w % 2 ^ innerDepth (padCount S))).length = innerDepth (padCount S) := by simp [siblings]
+    simp only [Function.comp_apply, long, beq_self_eq_true, Bool.true_and]
     exact (congrArg (· == padsRoot node leaf unpack point p) up).trans (beq_self_eq_true _)
 
 end law

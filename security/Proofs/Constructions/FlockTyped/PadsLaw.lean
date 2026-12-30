@@ -15,18 +15,18 @@ theorem Slot.index_injective {S : Constraints} : Function.Injective (Slot.index 
   cases s <;> cases s' <;> simp [Slot.index, Fin.ext_iff] at e ⊢ <;> omega
 
 section over
-variable {E A B C : Type} {S : Constraints}
+variable {Digest E A B C : Type} {S : Constraints}
 
 theorem laneOver_over (f₁ : Slot S → A → B) (g₁ : A → B) (f₂ : Slot S → B → C) (g₂ : B → C) (j : Nat) (s : Said A) :
     laneOver f₂ g₂ j (laneOver f₁ g₁ j s) = laneOver (fun t => f₂ t ∘ f₁ t) (g₂ ∘ g₁) j s := by
   by_cases h : j < firstLanes S.m <;> simp [laneOver, h, Wide.map]
 
-theorem Fold.map_map (g₁ : A → B) (g₂ : B → C) (f : Fold A) : (f.map g₁).map g₂ = f.map (g₂ ∘ g₁) := by
+theorem Fold.map_map (g₁ : A → B) (g₂ : B → C) (f : Fold Digest A) : (f.map g₁).map g₂ = f.map (g₂ ∘ g₁) := by
   simp [Fold.map, Wide.map, Function.comp_def]
 
 /-- Two passes slot by slot are one. -/
 theorem RepetitionResponse.over_over (f₁ : Slot S → A → B) (g₁ : A → B) (f₂ : Slot S → B → C) (g₂ : B → C)
-    (m : RepetitionResponse E A S) :
+    (m : RepetitionResponse Digest E A S) :
     (m.over f₁ g₁).over f₂ g₂ = m.over (fun t => f₂ t ∘ f₁ t) (g₂ ∘ g₁) := by
   obtain ⟨⟨_, _, _, _, _⟩, ⟨_, _⟩, _, ⟨_, _, folds, _, _⟩⟩ := m
   simp only [RepetitionResponse.over, OpeningResponse.over, laneOver_over, Function.comp_def]
@@ -44,7 +44,7 @@ theorem RepetitionResponse.over_over (f₁ : Slot S → A → B) (g₁ : A → B
   · simp
 
 /-- A pass that leaves every number is none. -/
-theorem RepetitionResponse.over_id (m : RepetitionResponse E A S) : m.over (fun _ x => x) id = m := by
+theorem RepetitionResponse.over_id (m : RepetitionResponse Digest E A S) : m.over (fun _ x => x) id = m := by
   obtain ⟨⟨_, _, _, _, _⟩, ⟨_, _⟩, _, ⟨_, _, folds, _, _⟩⟩ := m
   simp only [RepetitionResponse.over, OpeningResponse.over]
   congr 2
@@ -54,7 +54,7 @@ theorem RepetitionResponse.over_id (m : RepetitionResponse E A S) : m.over (fun 
     | cons f₀ rest =>
       have lane : ∀ j (s : Said A), laneOver (S := S) (fun _ x => x) id j s = s := fun j s => by
         by_cases h : j < firstLanes S.m <;> simp [laneOver, h, Wide.map]
-      have fold : ∀ f : Fold A, f.map id = f := fun f => by simp [Fold.map, Wide.map]
+      have fold : ∀ f : Fold Digest A, f.map id = f := fun f => by simp [Fold.map, Wide.map]
       have same : ∀ l : List (Said A), l.mapIdx (fun _ s => s) = l := fun l => List.ext_getElem (by simp) (by simp)
       have folds : List.map (Fold.map id) rest = rest := by
         conv_rhs => rw [← List.map_id rest]
@@ -66,10 +66,10 @@ theorem RepetitionResponse.over_id (m : RepetitionResponse E A S) : m.over (fun 
 end over
 
 section field
-variable {F : Type} [Field F] [CharP F 2] {S : Constraints}
+variable {Digest F : Type} [Field F] [CharP F 2] {S : Constraints}
 
 /-- **The reading of a covered response, at the pads, is the response**, number by number. -/
-theorem eval_read_cover (h : Fin (padCount S) → F) (m : RepetitionResponse F F S) :
+theorem eval_read_cover (h : Fin (padCount S) → F) (m : RepetitionResponse Digest F F S) :
     (read (cover h m)).eval h = m := by
   unfold RepetitionResponse.eval read cover
   rw [RepetitionResponse.over_over, RepetitionResponse.over_over]
@@ -81,12 +81,12 @@ theorem eval_read_cover (h : Fin (padCount S) → F) (m : RepetitionResponse F F
 
 omit [CharP F 2] in
 /-- The reading leaves the ring switch's slices as they are. -/
-theorem read_ringSwitch (h : Fin (padCount S) → F) (m : RepetitionResponse F F S) :
+theorem read_ringSwitch (h : Fin (padCount S) → F) (m : RepetitionResponse Digest F F S) :
     (read (cover h m)).ringSwitch = m.ringSwitch := rfl
 
 omit [CharP F 2] in
 /-- The zerocheck's product, read: a and b received at their pads. -/
-theorem read_product (skip : SkipDomain F) (pinned : Fin 7 → F) (m : RepetitionResponse F F S)
+theorem read_product (skip : SkipDomain F) (pinned : Fin 7 → F) (m : RepetitionResponse Digest F F S)
     (c : ZerocheckCoins F S) :
     (checkZerocheck skip pinned S (read m).zerocheck c).2.a = Affine.received m.zerocheck.a (Slot.a : Slot S).index ∧
       (checkZerocheck skip pinned S (read m).zerocheck c).2.b = Affine.received m.zerocheck.b (Slot.b : Slot S).index :=
@@ -94,7 +94,7 @@ theorem read_product (skip : SkipDomain F) (pinned : Fin 7 → F) (m : Repetitio
 
 /-- **The zerocheck's check on the read cover**, at the pads, is its check on the response in the clear. -/
 theorem read_checkZerocheck (skip : SkipDomain F) (pinned : Fin 7 → F) (h : Fin (padCount S) → F)
-    (m : RepetitionResponse F F S) (c : ZerocheckCoins F S) :
+    (m : RepetitionResponse Digest F F S) (c : ZerocheckCoins F S) :
     let r := checkZerocheck skip pinned S (read (cover h m)).zerocheck c
     let r' := checkZerocheck skip pinned S m.zerocheck c
     r.1.z = r'.1.z ∧ r.1.ρ = r'.1.ρ ∧ r.1.outer = r'.1.outer ∧ r.1.a.eval h = r'.1.a ∧ r.1.b.eval h = r'.1.b ∧
@@ -110,7 +110,7 @@ theorem read_checkZerocheck (skip : SkipDomain F) (pinned : Fin 7 → F) (h : Fi
 /-- **The lincheck's check on the read cover**, at the pads, is its check on the response in the clear, from the
     evaluations at the pads. -/
 theorem read_checkLincheck (lagrange : F → Fin 64 → F) (ev : Evaluations F (Affine F (padCount S)) S)
-    (h : Fin (padCount S) → F) (m : RepetitionResponse F F S) (c : LincheckCoins F S) :
+    (h : Fin (padCount S) → F) (m : RepetitionResponse Digest F F S) (c : LincheckCoins F S) :
     let r := checkLincheck lagrange S ev (read (cover h m)).lincheck c
     let r' := checkLincheck lagrange S ⟨ev.z, ev.ρ, ev.outer, ev.a.eval h, ev.b.eval h, ev.c.eval h⟩ m.lincheck c
     r.1.value.eval h = r'.1.value ∧ r.1.skip = r'.1.skip ∧ r.1.point = r'.1.point ∧
@@ -125,7 +125,7 @@ theorem read_checkLincheck (lagrange : F → Fin 64 → F) (ev : Evaluations F (
 omit [CharP F 2] in
 /-- **The ring switch's check on the read cover**, at the pads, is its check in the clear. -/
 theorem read_checkRingSwitch (p : Packing F) (cs : Fin S.claims → Claim F (Affine F (padCount S)) S)
-    (h : Fin (padCount S) → F) (m : RepetitionResponse F F S) (c : RingSwitchCoins F S) :
+    (h : Fin (padCount S) → F) (m : RepetitionResponse Digest F F S) (c : RingSwitchCoins F S) :
     let r := checkRingSwitch p S cs (read (cover h m)).ringSwitch c
     let r' := checkRingSwitch p S (fun i => (⟨(cs i).value.eval h, (cs i).skip, (cs i).point⟩ : Claim F F S))
       m.ringSwitch c
