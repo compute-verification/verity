@@ -51,7 +51,7 @@ variable {ms : MerkleScheme} {word : F128 → Word} {leaf : List Word → List B
 masked one, when the deployed `Flock.Zk.ligerito` accepts any prover's proof and level 0's hiding messages on a record
 whose rounds are well formed, with the deployed basis the typed one wherever the last weight reads it (`hbasis`), the
 proof has the masked shape, the typed `checkHidden` on the deployed readings holds its last equation and returns
-true, and the deployed record is `hiddenRec`. -/
+true, the deployed record is `hiddenRec`, and the run ends at `hiddenEnd` on the same rounds. -/
 theorem hidden_check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (hpw : ∀ x, packing.pack (word x) = x) (S : Constraints) (low : 25 ≤ S.m) (high : S.m ≤ 35)
     (sch : _root_.Flock.Schedule) (tPad : ℕ) (hH : HiddenMatches S.m sch tPad)
@@ -72,13 +72,15 @@ theorem hidden_check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes �
       (8 * ms.saltBytes) S zl.rep cap.toList b
       ((hiddenResponse S.m p zl.msgs).over (S := S) (fun s x => Affine.received x s.index) Affine.clear)
       (hiddenCoins S.m t.rounds t.k) (hiddenOpenings S.m word p)
-    HiddenShape S.m cap p zl.msgs ∧ Hold v.2.1 ∧ v.2.2 = true ∧ rec = hiddenRec S.m T p t.rounds t.k := by
+    HiddenShape S.m cap p zl.msgs ∧ Hold v.2.1 ∧ v.2.2 = true ∧ rec = hiddenRec S.m T p t.rounds t.k ∧
+      t'.rounds = t.rounds ∧ t'.k = hiddenEnd S.m t.k := by
   intro v
   have h3 := hH.1.2.2.2.2.2.1
   have htP := hH.2.2.2.2.2.2.2.2.2.2.2.2.2
-  obtain ⟨hcap, hzy, hzr, hind, out, st, st', tr, tr', hL, hfin⟩ :=
+  obtain ⟨hcap, hzy, hzr, hind, out, st, st', tr, hL, hfin⟩ :=
     hidden_run_forward hh salted hpw S.m low high sch tPad hH T cap p basisAtD zl htp hwf h
   obtain ⟨hsz, -, hlhs, hood', hqn', hcn', hcbn', hrec⟩ := finalProgZ_left hfin
+  obtain ⟨-, htr, -⟩ := FlockSoundness.Discharge.ZkExec.finalProgZ_facts hfin
   obtain ⟨hv1, hv2⟩ := checkHidden_deployed (ms := ms) (word := word) (leaf := leaf) S zl.rep cap b p zl.msgs t.rounds
     t.k h3
   obtain ⟨rest, hsam⟩ := samples_extend S.m word p t.rounds (t.k + 2) (List.range' 1 (levelsAt S.m - 2))
@@ -87,9 +89,11 @@ theorem hidden_check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes �
   generalize (List.range' 1 (levelsAt S.m - 2)).foldl (stepT S.m word p t.rounds (t.k + 2))
     ((hiddenLevel0T S.m word p zl.msgs t.rounds t.k zl.rep).1, [cap.toList, (foldAt S.m p 0).cap],
       [(hiddenLevel0T S.m word p zl.msgs t.rounds t.k zl.rep).2]) = A at hL hv1 hv2 hsam
-  obtain ⟨hs, hoods, hconss, hlev, hext, hcaps, hpos, hzero, hpaths, hbound, hmsg, hyr, hood, hcbn, hqn, hcn⟩ := hL
+  obtain ⟨hs, hoods, hconss, hlev, hext, hcaps, hpos, hzero, hpaths, hbound, hmsg, hyr, hood, hcbn, hqn, hcn, hrr,
+    hkk⟩ := hL
   refine ⟨⟨hcap, hmsg, hood ▸ hood'.symm, hcbn ▸ hcbn'.symm, hqn ▸ hqn'.symm, hcn ▸ hcn'.symm, hzero.1.1,
-    hzero.1.2.1, hzero.1.2.2, fun l hl h1 => (hpaths l hl h1).1, by rw [hzy, htP]⟩, ?_, ?_, ?_⟩
+    hzero.1.2.1, hzero.1.2.2, fun l hl h1 => (hpaths l hl h1).1, by rw [hzy, htP]⟩, ?_, ?_, ?_, htr ▸ hrr,
+    htr ▸ hkk⟩
   · rw [hv1]
     rw [hlev, hext] at hsz hlhs
     exact last_holds_of p basisAtD (S.m - 7) (lastCols S.m) _ hbasis (by omega) _ _ st hs hoods hconss

@@ -25,14 +25,14 @@ theorem hidden_run_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠
     let L0 := hiddenLevel0T m word p zl.msgs t.rounds t.k zl.rep
     (p.initialCap == cap) = true ∧ zl.msgs.ybar.size = tPad ∧ zl.rep < 2 ∧
       independent (hiddenCoins m t.rounds t.k).pair = true ∧
-      ∃ (out : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st st' : LState) (tr tr' : Transcript),
+      ∃ (out : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st st' : LState) (tr : Transcript),
         LastFrom m ms.node leaf (8 * ms.saltBytes) word cap p t.rounds (t.k + 2) out st tr
           ((List.range' 1 (levelsAt m - 2)).foldl (stepT m word p t.rounds (t.k + 2))
             (L0.1, [cap.toList, (foldAt m p 0).cap], [L0.2])) L0.2
           (Paths0 m ms.node leaf (8 * ms.saltBytes) word cap p L0.2) ∧
         finalProgZ p basisAtD (m - 7) T (wides (widesFrom t.rounds (t.k + 2) (firstLanes m)))
           (wide (hiddenCoins m t.rounds t.k).pair.1, wide (hiddenCoins m t.rounds t.k).pair.2) out.2.2.1 out.2.2.2
-          st tr = .ok ((rec, st'), tr') := by
+          st tr = .ok ((rec, st'), t') := by
   intro L0
   obtain ⟨hM, hseam0, hq0, hcols0, hla0, hd0, hc0, hs0, hq2, hfl, hcc, h13, h4c, htP⟩ := hH
   have hM' := hM
@@ -238,7 +238,7 @@ theorem hidden_run_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠
         rw [RoundsWF.get (er₁₃ ▸ hwf)]; exact hnQ'))
   have hL := loop_from hh salted hpw m sch hM' cap p t.rounds (t.k + 2) hwf L0.2 _ _ out stL st₁₈ t₁₇ t₁₈ _ hI0 hloop
   rw [show sch.levels.size - 1 - 1 = levelsAt m - 2 by omega] at hL
-  refine ⟨hcap, htp ▸ hzy, hzr, hindep, out, st₁₈, stF, t₁₈, t', hL, ?_⟩
+  refine ⟨hcap, htp ▸ hzy, hzr, hindep, out, st₁₈, stF, t₁₈, hL, ?_⟩
   rw [← hlane, ← hpair, show m - 7 = sch.n by omega]
   exact hfin
 
