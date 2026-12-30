@@ -1,5 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
-import Proofs.Flock.Soundness.Refine.Final
+import Proofs.Constructions.FlockTyped.DeployedOpeningResidual
 
 /-! The deployed opening (`Flock.ligerito`) against the typed `checkOpening`, on the same response numbers, coins and
 opened rows: the typed response, coins and openings are read from the deployed proof and the record's rounds
@@ -80,12 +79,6 @@ def openingsOf (m : ℕ) (word : F128 → Word) (p : LigeritoProof) : Openings F
     queried word (openedAt m p l).1 (openedAt m p l).2.1 (openedAt m p l).2.2
       ((levelAt m l).d - (levelAt m l).cap) (levelAt m l).queries
 
-/-- A deployed out-of-domain context as the typed sample. -/
-def sampleOfCtx (o : _root_.Flock.OodCtx) : Sample F128 := ⟨o.z.toList, o.beta, o.split⟩
-
-/-- A deployed consistency context as the typed one. -/
-def consOfCtx (c : _root_.Flock.ConsCtx) : Consistency F128 := ⟨c.cols, c.pos.toList, c.alpha.toList, c.beta, c.start⟩
-
 /-! ## The schedule's facts the run reads -/
 
 open FlockSoundness.Refine (DimSeam LevelSeam) in
@@ -142,15 +135,15 @@ structure Sim (m : ℕ) (p : LigeritoProof) (rs : Array Round) (k l : ℕ)
   cbn : st.cbn = 3 * l + 1
   qn : st.qn = l
   cn : st.cn = l
-  samples : st.oods.toList.map sampleOfCtx = s.samples
-  cons : st.conss.toList.map consOfCtx = s.cons
+  samples : st.oods = (s.samples.map oodCtx).toArray
+  cons : st.conss = (s.cons.map consCtx).toArray
   split : v.1 = (levelAt m l).cols + 4
   prev : v.2.1 = p.recursiveCaps[l - 1]!
-  levels : v.2.2.1.toList.map (fun l => l.toList.map unwide) = s.levels
+  levels : v.2.2.1 = levelArrays s.levels
   lsize : v.2.2.1.size = l - 1
   lanes : ∀ x ∈ v.2.2.1.toList, x.size = 4
 
-/-! ## What the typed check cannot see, and the other worker's facts -/
+/-! ## What the typed check cannot see -/
 
 /-- **The deployed refusals the typed check cannot see**: the initial cap is the commitment's; the proof's lists hold
 exactly the messages, out-of-domain values and nonces the run reads (none exhausted, none left over); every level's
@@ -159,28 +152,5 @@ def Shape (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) : Prop :=
   (p.initialCap == cap) = true ∧ p.messages.size = msgAt m (levelsAt m - 1) + 4 ∧
     p.oodValues.size = 2 * (levelsAt m - 1) + 1 ∧ p.claimNonces.size = 3 * (levelsAt m - 1) + 2 ∧
     p.queryNonces.size = levelsAt m ∧ p.consistencyNonces.size = levelsAt m ∧ ∀ l < levelsAt m, Widths m cap p l
-
-/-- The bits of y, the lowest first, as numbers of K. -/
-def bitsOf (ext y : ℕ) : List (Wide F128) := (List.range ext).map fun j => if (y >>> j) % 2 = 1 then 1 else 0
-
-open FlockSoundness.Refine (origE oodFixed consFixed resE) in
-/-- **The final equation's weights are the deployed ones** (to be `residual_deployed`): on the coins and contexts a
-run leaves, the deployed final check's weight at y < 2^ext is the typed residual. -/
-def ResidualHolds (basisAt : Array F256 → ℕ → Array F256) (ω : ℕ → F128) (n ext : ℕ) (b : ℕ → F128) : Prop :=
-  ∀ (initCh : Array F256) (levels : Array (Array F256)) (st : _root_.Flock.LState),
-    (origE initCh levels).size + ext = n → (∀ l ∈ levels.toList, l.size = 4) →
-    (∀ o ∈ st.oods.toList, o.z.size = (oodFixed levels (origE initCh levels) o).1.size + ext) →
-    (∀ cs ∈ st.conss.toList, (consFixed levels cs.start).size + ext = cs.cols) →
-    (∀ cs ∈ st.conss.toList, cs.pos.size ≤ 2 ^ cs.alpha.size) →
-    ∀ y < 2 ^ ext, (resE basisAt n initCh levels ext st)[y]! =
-      wide (residual ω n ext b (initCh.toList.map unwide) (levels.toList.map fun l => l.toList.map unwide)
-        (st.oods.toList.map sampleOfCtx) (st.conss.toList.map consOfCtx) y)
-
-/-- **The basis is the ring switch's** (to be the basis worker's): for orig with orig.length + ext = n, the deployed
-basis has 2^ext entries, entry y the typed basis at orig and the bits of y. -/
-def BasisHolds (basisAt : Array F256 → ℕ → Array F256) (n : ℕ) (b : ℕ → F128) : Prop :=
-  ∀ (orig : List (Wide F128)) (ext : ℕ), orig.length + ext = n →
-    (basisAt (orig.toArray.map wide) ext).size = 2 ^ ext ∧
-      ∀ y < 2 ^ ext, (basisAt (orig.toArray.map wide) ext)[y]! = wide (FlockTyped.basisAt n b (orig ++ bitsOf ext y))
 
 end Constructions.FlockTyped.Deployed

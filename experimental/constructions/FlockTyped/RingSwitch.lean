@@ -1,0 +1,91 @@
+import constructions.FlockTyped.Values
+
+/-! ## The ring switch
+
+The claims so far are about the table's bits; the commitment is to the table packed 128 bits to an element, element y
+holding addresses 128·y + v at its bits v. A claim's skip weights read address bits 0 to 5, and coordinate i of its
+point address bit 6 + i. So of a packed element's bit v, bits 0 to 5 are the skip index and bit 6 is the point's
+coordinate 0, and bit j of the element's index y is the point's coordinate 1 + j, lowest first: the claim's value is
+Σ_v w(v)·s(v), with w(v) = skip(v mod 64)·(x₀ if v ≥ 64 else 1 + x₀) and s(v) = Σ_y bit(128·y + v)·eq(x₁…, y), the
+claim's 128 slices.
+
+For each claim the prover sends its slices and the verifier checks that one equation; it then draws seven coins r and
+transposes the slices: column u is Σ_v bit u of s(v)·basis(v), and β = Σ_u column(u)·eq(r, u), coin j on bit j of u.
+Last the batch coins γ, one a claim: the total is Σ_k β_k·γ_k, and the basis at y is
+Σ_k Σ_u eq(r_k, u)·bit u of eq(x₁…, y)·γ_k. What is left is Σ_y f(y)·basis(y) = total, f the packed table. -/
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+
+/-- E as 128 bits: an element's bit v, and the element bit v stands for. `pack` reads 128 bits as an element. Its facts
+    are `PackingFacts`. -/
+structure Packing (E : Type) where
+  (bit : E → Fin 128 → Bool)
+  (basis : Fin 128 → E)
+
+section phase
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1]
+
+def Packing.pack (p : Packing E) (b : Fin 128 → Bool) : E :=
+  (List.finRange 128).foldl (fun acc v => if b v then acc + p.basis v else acc) 0
+
+/-- Bit u of an element, as an element. -/
+def Packing.coordinate (p : Packing E) (u : Fin 128) (e : E) : E := if p.bit e u then 1 else 0
+
+/-- A claim's point at address bit 6; zero when there is none, where the claim reads 64 bits and 64 to 127 are past
+    the table. -/
+def Claim.low {A : Type} {S : Constraints} (c : Claim E A S) : E :=
+  if h : 0 < S.m - 6 then c.point ⟨0, h⟩ else 0
+
+/-- A claim's point at address bits 7 on: the bits of a packed element's index, lowest first. -/
+def Claim.tail {A : Type} {S : Constraints} (c : Claim E A S) : Fin (S.m - 7) → E :=
+  fun j => c.point ⟨j.val + 1, by omega⟩
+
+/-- The weight of a packed element's bit v in a claim: skip(v mod 64)·(x₀ if v ≥ 64 else 1 + x₀). -/
+def switchWeight {A : Type} {S : Constraints} (c : Claim E A S) (v : Fin 128) : E :=
+  c.skip ⟨v.val % 64, Nat.mod_lt _ (by decide)⟩ * if v.val / 64 = 1 then c.low else 1 + c.low
+
+/-- The batched basis: Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. It reads the claims' points and the coins only. -/
+def switchBasis (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S)
+    (c : RingSwitchCoins E S) (y : Fin (2^(S.m - 7))) : E :=
+  (List.finRange S.claims).foldl (fun (acc : E) k => acc +
+    (List.finRange 128).foldl (fun acc u => acc + eqAt (c.points k) u.val * p.coordinate u (eqAt (cs k).tail y.val)) 0 *
+      c.batch k) 0
+
+variable {A : Type} [Sent E A]
+
+/-- The total: each claim's slices transposed, column u Σ_v (bit u of s(v))·basis(v), weighed by eq(r_k, u), and the
+    claims batched by γ. -/
+def switchTotal (p : Packing E) (S : Constraints) (m : RingSwitchResponse E S) (c : RingSwitchCoins E S) : E :=
+  (List.finRange S.claims).foldl (fun acc k => acc +
+    (List.finRange 128).foldl (fun acc u => acc +
+      (List.finRange 128).foldl (fun acc v => acc + p.coordinate u (m.slices k v) * p.basis v) 0 *
+        eqAt (c.points k) u.val) 0 * c.batch k) 0
+
+/-- Claim k's equation: its slices at its weights are its value. -/
+def switchEquation {S : Constraints} (cl : Claim E A S) (s : Fin 128 → E) : Equation A :=
+  ((Sent.zero E : A) + (List.finRange 128).foldl (fun acc v => acc + s v * switchWeight cl v) 0, cl.value)
+
+/-- **The ring switch's check**: the batched claim the slices leave, and one equation a claim. The slices are sent in
+    the clear in Flock and in masked Flock: what hides the table there is its mask slot, which is the privacy proof's
+    business, not this check's; masked, only the claims' values are forms. -/
+def checkRingSwitch (p : Packing E) (S : Constraints) (cs : Fin S.claims → Claim E A S) (m : RingSwitchResponse E S)
+    (c : RingSwitchCoins E S) : Batched E A S × List (Equation A) :=
+  (⟨(Sent.zero E : A) + switchTotal p S m c, switchBasis p S cs c⟩,
+    (List.finRange S.claims).map fun k => switchEquation (cs k) (m.slices k))
+
+end phase
+
+section honest
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1]
+
+/-- **The ring switch.** Its useful value is the batched claim; its response is each claim's 128 slices,
+    s(v) = Σ_y bit(128·y + v)·eq(x₁…, y). -/
+def ringSwitch (p : Packing E) (S : Constraints) (z : Table S) (cs : Fin S.claims → Claim E E S)
+    (c : RingSwitchCoins E S) : Batched E E S × RingSwitchResponse E S :=
+  let slices := fun k (v : Fin 128) => (List.finRange (2^(S.m - 7))).foldl (fun acc y =>
+    if bit z (128 * y.val + v.val) then acc + eqAt (cs k).tail y.val else acc) 0
+  (⟨switchTotal p S ⟨slices⟩ c, switchBasis p S cs c⟩, ⟨slices⟩)
+
+end honest
+
+end Constructions.FlockTyped
