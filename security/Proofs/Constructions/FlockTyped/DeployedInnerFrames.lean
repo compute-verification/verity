@@ -3,7 +3,8 @@ import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 
 /-! **The inner check's rounds on a record that fits a coin array**: the bytes the deployed inner check frames depend on
 the inner proof and the pending bytes alone (`innerBytes`), so every record that fits the coin array with them answers
-the inner check (`inner_answered`), and its coins are the coin array's (`innerCoins_agree`). -/
+the inner check (`inner_answered`), its coins are the coin array's (`innerCoins_agree`), and the deployed inner check runs on
+it where the typed one holds (`inner_runs`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine
@@ -53,5 +54,23 @@ theorem innerCoins_agree (rs rs' : Array Round) (k : ℕ)
   unfold innerCoins oneAt coinsAt
   rw [h k le_rfl (by omega), h (k + 1) (by omega) (by omega), h (k + 2) (by omega) (by omega),
     h (k + 3) (by omega) (by omega)]
+
+/-- **The deployed inner check runs where the typed one holds**: on coins of the inner check's counts from round k, with
+    τ's salt of its width and the typed equations and bit holding at them, some bytes, the same for every record and all
+    deployed constraints that are the typed rows, make every record that fits run it from round k to round k + 4, nothing
+    pending before or after. -/
+theorem inner_runs (S : Constraints) (pr : _root_.Flock.Zk.InnerProof) (finalC : F128)
+    (rows : List (Equation (Affine F128 (padCount S)))) (κ : Array (Array F128)) (k : ℕ)
+    (counts : InnerCounts rows.length κ k) (widths : InnerWidths pr)
+    (holds : Hold (innerCheck S pr finalC rows (Converse.roundsOf κ) k).1 ∧
+      (innerCheck S pr finalC rows (Converse.roundsOf κ) k).2 = true) :
+    ∃ F : ℕ → ByteArray, ∀ rs, Fits κ F rs k (k + 4) → RoundsWF rs → ∀ cons, RowsAre cons rows →
+      _root_.Flock.Zk.verifyInner (layoutOf S) pr finalC cons ⟨rs, k, ByteArray.empty⟩ =
+        .ok ((), ⟨rs, k + 4, ByteArray.empty⟩) := by
+  refine ⟨innerBytes pr finalC rows.length k ByteArray.empty, fun rs fits wf cons same => ?_⟩
+  have answered := innerBytes_answered pr finalC rows.length κ k _ ByteArray.empty rs counts le_rfl fits
+  refine (inner_run_iff S pr finalC cons rows same ⟨rs, k, ByteArray.empty⟩ _ wf).mpr ⟨rfl, answered, widths, ?_⟩
+  unfold innerCheck at holds ⊢
+  rwa [innerCoins_agree rs (Converse.roundsOf κ) k (fits_agree fits)]
 
 end Constructions.FlockTyped.Deployed
