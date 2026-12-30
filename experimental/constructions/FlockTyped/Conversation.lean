@@ -40,7 +40,7 @@ def lanesAt (m l : Nat) : Nat := (levelAt m l).lanes
 
 /-- A level's lanes: the first lane's coins; then, for each further lane, the message after the lane before and that
 lane's coins. The message after the last lane opens the level's close. -/
-def laneTurns (m l bits : Nat) : List Move := [.draw (2 * bits), .rounds (lanesAt m l - 1) (2 * bits)]
+def laneTurns (m l bits : Nat) : List Move := .draw (2 * bits) :: rounds (lanesAt m l - 1) (2 * bits)
 
 /-- The close of a level below the last: the last lane's message with the next table's cap; each of the next table's two
 out-of-domain points, its value and message, and its batching coin; the queries, their consistency coins, the
@@ -67,8 +67,8 @@ def openingTurns (m bits : Nat) : List Move :=
 /-- A repetition: the zerocheck's outer coins; its rows and z; its rounds; a and b, then α and β; the lincheck's rounds;
 its row and last coin; each claim's slices and its seven coins; the batch; the opening. -/
 def repetitionTurns (S : Constraints) (bits : Nat) : List Move :=
-  [.draw ((S.m - 13) * bits), .send, .draw bits, .rounds (S.m - 6) bits, .send, .draw bits, .draw bits,
-    .rounds (S.kLog - 6) bits, .send, .draw bits, .rounds S.claims (7 * bits), .draw (S.claims * bits)] ++
+  [.draw ((S.m - 13) * bits), .send, .draw bits] ++ rounds (S.m - 6) bits ++ [.send, .draw bits, .draw bits] ++
+    rounds (S.kLog - 6) bits ++ [.send, .draw bits] ++ rounds S.claims (7 * bits) ++ [.draw (S.claims * bits)] ++
     openingTurns S.m bits
 
 /-- **The session's turns**: the cap, the link points, both repetitions, then both openings. -/
@@ -233,14 +233,14 @@ local notation "flockAt" => flock (lagrange := lagrange) (skip := skip) (pinned 
 /-- **The verdict**: `flock` on the response read from the messages and the coins read from the draws; a message or a
 draw that does not read is refused. -/
 def decideSession (s : CircuitStatement D commit) (drawn : Message)
-    (ms : Fin (sends (sessionTurns (constraints s) numberBits)) → Message) : Bool :=
+    (ms : List Message) : Bool :=
   match (readSessionCoins coin numberBits (constraints s)).all drawn,
-      (readSession coin numberBits digest digestBits (constraints s)).all (List.ofFn ms) with
+      (readSession coin numberBits digest digestBits (constraints s)).all ms with
   | some c, some r => flockAt s r c
   | _, _ => false
 
 /-- **Flock's conversation** at a statement. -/
-def conversation (s : CircuitStatement D commit) : Protocol (Local Ask) Empty Unit :=
+def conversation (s : CircuitStatement D commit) : Protocol (Local Ask) (Fin 1) Unit :=
   converse (sessionTurns (constraints s) numberBits)
     (decideSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
       saltBits low s)
@@ -249,8 +249,8 @@ def conversation (s : CircuitStatement D commit) : Protocol (Local Ask) Empty Un
 or does not read. -/
 def response (s : CircuitStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) :
     Option (SessionResponse Digest E E (constraints s)) :=
-  ((List.ofFn (talkRun (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))).mapM id).bind
-    (readSession coin numberBits digest digestBits (constraints s)).all
+  ((chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).mapM id).bind fun ms =>
+    (readSession coin numberBits digest digestBits (constraints s)).all (split (sessionTurns (constraints s) numberBits) ms).1
 
 /-- The verdict of σ's run against the coins c. -/
 def verdictAt (s : CircuitStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) : Option Message :=
@@ -286,16 +286,16 @@ def completeCoins (S : Constraints) (q : Message) : SessionCoins E S :=
   ((readSessionCoins coin numberBits S).all
     (q ++ ((sessionDraws coin numberBits (zeroCoins S)).flatten.drop q.length))).getD (zeroCoins S)
 
-/-- **The honest prover**: at its k-th turn, on the coins drawn so far, the k-th message of the session at those coins,
-the rest zero. -/
+/-- **The honest prover**: at its k-th turn, on every message so far, the k-th message of the session at the coins
+drawn so far, the rest zero. -/
 def honestProver [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
     Strategy :=
-  Strategy.turns fun k xs => match xs with
-    | [q] => (sessionMessages coin numberBits digest digestBits (constraints s)
-        (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
-          (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
-          (encode := encode) s a tape (completeCoins coin numberBits (constraints s) q)))[k]?
-    | _ => none
+  Strategy.turns fun k xs =>
+    (sessionMessages coin numberBits digest digestBits (constraints s)
+      (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
+        (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
+        (encode := encode) s a tape (completeCoins coin numberBits (constraints s)
+          (split (sessionTurns (constraints s) numberBits) xs.tail).2.flatten)))[k]?
 
 /-! ## The three laws (`ConversationLaw.lean`) -/
 
@@ -307,18 +307,18 @@ structure Codecs : Prop where
   (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
 
 /-- **(a) Any prover's run**: against coins of the schedule's lengths, the run of any prover σ is accepted exactly
-where its response reads and `flock` accepts it; a refused or malformed message is not accepted. -/
+where every message comes, the response reads and `flock` accepts it. -/
 def RunLaw : Prop := ∀ s (σ : Strategy) (c : SessionCoins E (constraints s)), Codecs coin numberBits digest digestBits →
   c.Fit →
   (verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits low
     s σ c = some [true] ↔
     (response coin numberBits digest digestBits D commit constraints s σ c).any fun r => flockAt s r c)
 
-/-- **(b) at Flock**: the cap is sent before any coin, and every message of the first repetition before any coin of the
-second: its last message follows the link points and at most the first repetition's draws. -/
+/-- **(b) at Flock**: the cap, the first move, is sent before any coin; and the cap, the link points and the first
+repetition's moves read only the link points and the first repetition's coins. -/
 def SessionOrder : Prop := ∀ S : Constraints,
-  drawsBefore (sessionTurns S numberBits) 0 = 0 ∧
-  drawsBefore (sessionTurns S numberBits) (sends (repetitionTurns S numberBits)) ≤
+  drawsIn (sessionTurns S numberBits) 1 = 0 ∧
+  drawsIn (sessionTurns S numberBits) (2 + (repetitionTurns S numberBits).length) =
     1 + (repetitionDraws coin numberBits (zeroCoins (E := E) S).first).length
 
 /-- **(c) The honest run**: against coins of the schedule's lengths, the honest prover's response is the session. -/

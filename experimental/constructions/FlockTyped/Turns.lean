@@ -1,8 +1,9 @@
-import constructions.FlockTyped.Loop
+import constructions.FlockTyped.Sumcheck
+import constructions.Common.Chain
 
-/-! A conversation of the prover and the verifier as one graph of Core's: a list of turns, each the prover's message
-on the coins drawn so far, the verifier's coins appended to them, or n rounds of the sumcheck loop (`sumcheck`); then
-one verdict on the coins and every message. Each message and each draw is a value written by a `Format`. -/
+/-! A conversation of the prover and the verifier as a chain of Common's (`Common.chain`): its moves, each the
+prover's message or the verifier's coins, each turn delivered every message before it; then the verifier's test on
+the draws and the prover's messages. Each message and each draw is a value written by a `Format`. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
@@ -72,7 +73,7 @@ def word : Format Word := vector bit 128
 
 end Format
 
-/-! ## The turns -/
+/-! ## The moves, and the conversation as a chain of Common's -/
 
 /-- The two parties. -/
 abbrev prover : Party := "prover"
@@ -85,121 +86,54 @@ inductive Ask : Inputs where
   | reply (k : Nat) : Ask prover Message
   | coins (k : Nat) : Ask verifier Message
 
-/-- A turn: the prover's message, on the coins so far; the verifier's coins of this many bits, appended to them; or n
-rounds of the sumcheck loop, each a message and then coins of this many bits. -/
+/-- A move: the prover's message, or the verifier's coins of this many bits. -/
 inductive Move where
   | send
   | draw (bits : Nat)
-  | rounds (n bits : Nat)
 
-def Move.sends : Move → Nat
-  | .send => 1
-  | .draw _ => 0
-  | .rounds n _ => n
+/-- n rounds of a sumcheck: each the prover's message, then the verifier's coins. -/
+def rounds (n bits : Nat) : List Move := (List.replicate n [Move.send, .draw bits]).flatten
 
-def Move.draws : Move → Nat
-  | .send => 0
-  | .draw _ => 1
-  | .rounds n _ => n
+/-- The moves' actions on a chain, the prover's turns counted from r and the draws from k. Each turn is delivered
+every earlier message. -/
+def actions : Nat → Nat → List Move → List (∀ n, Local Ask n)
+  | _, _, [] => []
+  | r, k, .send :: ts => (fun _ => .atParty prover (.ask (.reply r)) fun m _ => some m) :: actions (r + 1) k ts
+  | r, k, .draw bits :: ts => (fun _ => .issue verifier (.coins k, bits)) :: actions r (k + 1) ts
 
-/-- The messages of a list of turns. -/
-def sends : List Move → Nat
-  | [] => 0
-  | t :: ts => t.sends + sends ts
+/-- The messages of the moves split into the prover's and the draws, in order. -/
+def split : List Move → List Message → List Message × List Message
+  | .send :: ts, m :: ms => let (rs, ds) := split ts ms; (m :: rs, ds)
+  | .draw _ :: ts, m :: ms => let (rs, ds) := split ts ms; (rs, m :: ds)
+  | _, _ => ([], [])
 
-/-- A piece of a conversation: from the coins so far (the loop's question) and the loop's claim, the same two after
-it and its k messages. -/
-abbrev Piece (k : Nat) := Protocol (Local Ask) (State ⊕ Empty) (State ⊕ Fin k)
-
-/-- The prover's message at its k-th turn, on the coins so far. -/
-def sendPiece (k : Nat) : Piece 1 :=
-  .letOp (.action (Local.read prover (.reply k) fun m _ => some m)) (fun _ => .inl .question) <|
-  .ret fun
-    | .inl s => .inl (.inl s)
-    | .inr _ => .inr ()
-
-/-- The verifier's k-th draw, of exactly `bits` bits, appended to the coins so far. -/
-def drawAction (k bits : Nat) : Local Ask 1 :=
-  .ofFn verifier (.ask (.coins k)) fun c xs => if c.length = bits then some (xs 0 ++ c) else none
-
-def drawPiece (k bits : Nat) : Piece 0 :=
-  .letOp (.action (drawAction k bits)) (fun _ => .inl .question) <|
-  .ret fun
-    | .inl .question => .inr ()
-    | .inl .claim => .inl (.inl .claim)
-    | .inr i => i.elim0
-
-/-- n rounds of the sumcheck loop from the prover's r-th turn and the verifier's c-th draw. The loop's check passes its
-claim on: the verdict decides every equation. -/
-def roundsPiece (r c n bits : Nat) : Piece n :=
-  (Dataflow.ret fun
-    | .inl s => .inl s
-    | .inr i => .inr (i, ())).comp
-  ((sumcheck (fun i => Ask.reply (r + i)) (fun i => Ask.coins (c + i)) bits (fun _ m _ => some m)
-    (fun _ claim _ _ => some claim)).rewire fun
-      | .inl s => .inl s
-      | .inr (_, e) => e.elim)
-
-/-- One piece, then another on the coins and the claim the first leaves; the first's messages, then the second's. -/
-def seqPiece {a b : Nat} (f : Piece a) (g : Piece b) : Piece (a + b) :=
-  let g' : Protocol (Local Ask) (State ⊕ Fin a) (State ⊕ Fin b) := g.rewire (Sum.elim Sum.inl Empty.elim)
-  (Dataflow.ret fun
-    | .inl s => .inr (.inl s)
-    | .inr i => Fin.addCases (fun j => .inl (.inr j)) (fun j => .inr (.inr j)) i).comp g'.withInput |>.comp f
-
-/-- A turn's piece, from the prover's r-th turn and the verifier's c-th draw. -/
-def Move.piece (r c : Nat) : (t : Move) → Piece t.sends
-  | .send => sendPiece r
-  | .draw bits => drawPiece c bits
-  | .rounds n bits => roundsPiece r c n bits
-
-/-- The turns in order, from the prover's r-th turn and the verifier's c-th draw. -/
-def talk (r c : Nat) : (ts : List Move) → Piece (sends ts)
-  | [] => .ret (Sum.elim Sum.inl Fin.elim0)
-  | t :: ts => seqPiece (t.piece r c) (talk (r + t.sends) (c + t.draws) ts)
-
-/-- No coins yet, and the loop's claim empty. -/
-def blank : Protocol (Local Ask) Empty (State ⊕ Empty) :=
-  .letOp (.compute (n := 0) (WireFn.single fun _ => [])) Fin.elim0 <|
-  .ret fun
-    | .inl _ => .inr ()
-    | .inr e => e.elim
-
-/-- The verdict, one bit, on every coin and every message. -/
-def verdict {N : Nat} (decide : Message → (Fin N → Message) → Bool) : Protocol (Local Ask) (State ⊕ Fin N) Unit :=
-  let decision : Local Ask (N + 1) := .ofFn verifier .none fun _ xs => some [decide (xs 0) fun i => xs i.succ]
-  .letOp (.action decision) (Fin.cases (.inl .question) .inr) <| .ret fun _ => .inr ()
-
-/-- **A conversation**: the turns, then the verdict. -/
-def converse (ts : List Move) (decide : Message → (Fin (sends ts) → Message) → Bool) : Protocol (Local Ask) Empty Unit :=
-  (verdict decide).comp ((talk 0 0 ts).comp blank)
-
-/-! ## A run against coins -/
+/-- **A conversation**: the moves, then the verifier's test, `decide` on all the draws, one after another, and the
+prover's messages. -/
+def converse (ts : List Move) (decide : Message → List Message → Bool) : Protocol (Local Ask) (Fin 1) Unit :=
+  Common.chain 0 (actions 0 0 ts ++ [fun _ => .test verifier fun xs => decide (split ts xs.tail).2.flatten (split ts xs.tail).1])
 
 /-- The verifier's inputs: its k-th draw is `drawn`'s k-th. -/
 def coinInput (drawn : List Message) : Nat → Provider Ask Id := fun _ {_ _} r => match r with
   | .reply _ => none
   | .coins k => drawn[k]?
 
-/-- The run of a conversation against any prover σ, the verifier drawing `drawn`: the verdict and the messages. -/
-def talkRun (ts : List Move) (σ : Execution.Strategy) (drawn : List Message) : Fin (sends ts) → Option Message :=
-  fun i => ((σ.play prover (coinInput drawn) ((talk 0 0 ts).comp blank) Empty.elim).run []).1 (.inr i)
+/-- The messages of the moves' run against any prover σ, the verifier drawing `drawn`, one a move. -/
+def chainMessages (ts : List Move) (σ : Execution.Strategy) (drawn : List Message) : List (Option Message) :=
+  Common.said ((actions 0 0 ts).foldl (Common.turn σ prover (coinInput drawn) []) [])
 
-def verdictRun (ts : List Move) (decide : Message → (Fin (sends ts) → Message) → Bool) (σ : Execution.Strategy)
+/-- The verdict of that run. -/
+def verdictRun (ts : List Move) (decide : Message → List Message → Bool) (σ : Execution.Strategy)
     (drawn : List Message) : Option Message :=
-  ((σ.play prover (coinInput drawn) (converse ts decide) Empty.elim).run []).1 ()
+  Common.outcome σ prover (coinInput drawn) [] (converse ts decide)
 
-/-- The draws before the prover's i-th turn. -/
-def drawsBefore : List Move → Nat → Nat
-  | [], _ => 0
-  | t :: ts, i => if i < t.sends then (match t with | .rounds _ _ => i | _ => 0)
-    else t.draws + drawsBefore ts (i - t.sends)
+/-- The draws among the first m moves. -/
+def drawsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP fun | .draw _ => true | .send => false
 
-/-- **(b) The order**, for any list of moves and any prover σ: two lists of draws that agree on the draws before the
-prover's i-th turn give the same messages at its turns up to the i-th. -/
-def OrderLaw : Prop := ∀ (ts : List Move) (σ : Execution.Strategy) (d d' : List Message) (i : Nat),
-  d.take (drawsBefore ts i) = d'.take (drawsBefore ts i) →
-  ∀ j : Fin (sends ts), j.val ≤ i → talkRun ts σ d j = talkRun ts σ d' j
+/-- **(b) The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
+moves give the same first t + 1 messages. A message of the prover's is its reply to every message before it. -/
+def OrderLaw : Prop := ∀ (ts : List Move) (σ : Execution.Strategy) (d d' : List Message) (t : Nat),
+  d.take (drawsIn ts (t + 1)) = d'.take (drawsIn ts (t + 1)) →
+  (chainMessages ts σ d).take (t + 1) = (chainMessages ts σ d').take (t + 1)
 
 /-! ## Reading the messages and the coins, in order -/
 
