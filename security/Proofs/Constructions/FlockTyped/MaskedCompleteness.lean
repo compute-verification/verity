@@ -24,6 +24,11 @@ def MaskedUnlucky [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] {S : C
     (d : MaskedTape E S × MaskedSessionCoins E S) : Prop :=
   Stops d.2.first ∨ Stops d.2.second
 
+/-- The mask slot's rank test fails at a draw's coins. -/
+def RankFails [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] (packing : Packing E) (pinned : Fin 7 → E)
+    {S : Constraints} (sl : MaskSlot) (d : MaskedTape E S × MaskedSessionCoins E S) : Prop :=
+  maskRanked packing pinned S sl [d.2.first, d.2.second] = false
+
 /-! ## The uniform coins -/
 
 section draws
@@ -179,23 +184,27 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] (lagrang
 
 include facts fixed pf in
 /-- **The reduction**: on well-formed draws, the honest masked session is rejected, or not sent, only where a
-    repetition's coins are degenerate or its β is zero. The constraints must not read the mask slot. -/
+    repetition's coins are degenerate or its β is zero, or the mask slot's rank test fails. The constraints must not
+    read the mask slot. -/
 theorem masked_completeness_of_drawn (correct : EncodeCorrect D eval commit constraints encode)
     (s : DecidedStatement D commit) (unread : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m)
     (h2 : (constraints s).m ≤ 35) (draws : List (MaskedTape F (constraints s) × MaskedSessionCoins F (constraints s)))
     (drawn : ∀ d ∈ draws, MaskedDrawn saltBits _ d) :
     MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
-      saltBits point low s draws (hits draws MaskedUnlucky) := by
+      saltBits point low s draws (hits draws fun d => MaskedUnlucky d ∨ RankFails packing pinned (slot s) d) := by
   intro _ a rel
   refine hits.mono_mem draws fun d mem rejected => ?_
   by_contra lucky
-  simp only [MaskedUnlucky, Stops, not_or, Bool.not_eq_true] at lucky
-  obtain ⟨⟨d₁, β₁⟩, d₂, β₂⟩ := lucky
+  simp only [MaskedUnlucky, Stops, RankFails, not_or, Bool.not_eq_true] at lucky
+  obtain ⟨⟨⟨d₁, β₁⟩, d₂, β₂⟩, ranked⟩ := lucky
+  have hst : d.2.stops packing pinned (slot s) = false := by
+    simp only [MaskedSessionCoins.stops, MaskedCoins.stops, ranked, d₁, d₂, Bool.not_true, Bool.false_or,
+      decide_eq_false β₁, decide_eq_false β₂, Bool.or_false]
   obtain ⟨f₁, f₂, long⟩ := drawn d mem
   have salted := salted_of_length saltBits (maskedWitness D commit constraints encode slot s a d.1) long
   obtain ⟨m, sent⟩ := Option.isSome_iff_exists.mp (masked_session_answers lagrange skip pinned facts fixed packing pf ω
     padding node leaf tauLeaf saltBits point low D commit constraints encode slot s a d.1 d.2 (correct s a rel) unread h1 h2
-    f₁ f₂ salted d₁ d₂ β₁ β₂)
+    f₁ f₂ salted hst)
   have accepted := masked_session_correct lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf saltBits
     point low D commit constraints encode slot s a d.1 d.2 m (correct s a rel) unread h1 h2 f₁ f₂ salted sent
   exact rejected (by dsimp only [id]; rw [sent, Option.map_some, accepted])
@@ -203,7 +212,7 @@ theorem masked_completeness_of_drawn (correct : EncodeCorrect D eval commit cons
 include facts fixed pf in
 /-- **Completeness**: over the uniform coins of a list `elements` of distinct numbers, with any tapes whose salts hold
     `tapeBits` bits, the honest masked session is rejected, or not sent, on at most 2((m − 11)·|elements| + 1)·N/|elements|²
-    of the N draws. -/
+    of the N draws, and those where the mask slot's rank test fails. -/
 theorem masked_completeness (elements : List F) (nodup : elements.Nodup) (nonempty : elements ≠ [])
     (correct : EncodeCorrect D eval commit constraints encode) (s : DecidedStatement D commit)
     (unread : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35)
@@ -211,11 +220,12 @@ theorem masked_completeness (elements : List F) (nodup : elements.Nodup) (nonemp
     MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low s (maskedUniformDraws elements tapes)
       (2 * (((constraints s).m - 13 + 2) * elements.length + 1) * (maskedUniformDraws elements tapes).length /
-        elements.length ^ 2) :=
+        elements.length ^ 2 + hits (maskedUniformDraws elements tapes) (RankFails packing pinned (slot s))) :=
   fun x a rel => Nat.le_trans (masked_completeness_of_drawn lagrange skip pinned facts fixed packing pf ω padding node leaf
     tauLeaf saltBits point low D eval commit constraints encode slot correct s unread h1 h2 _
     (drawn_maskedUniform saltBits tapes long) x a rel)
-    (hits.of_rate _ (Nat.pow_pos (List.length_pos_iff.mpr nonempty)) (hits_maskedUnlucky elements nodup tapes))
+    (Nat.le_trans (hits.split _ fun _ h => h) (Nat.add_le_add_right
+      (hits.of_rate _ (Nat.pow_pos (List.length_pos_iff.mpr nonempty)) (hits_maskedUnlucky elements nodup tapes)) _))
 
 end reduction
 
