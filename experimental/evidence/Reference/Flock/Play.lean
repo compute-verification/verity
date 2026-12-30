@@ -1,6 +1,6 @@
 module
 
-public import constructions.Flock.Rounds
+public import evidence.Reference.Flock.Rounds
 public import evidence.Proofs.Reference.Handler
 
 /-! Flock's session on Core's execution: each of the prover's turns is
@@ -250,7 +250,7 @@ theorem play_good (turns : List Turn) (check : List Rounds.Message → Bool) (a 
         have args : ((Turn.reads seen start i .reply).map (look (x ∘ w))).mapM id = some ms := by
           rw [reads]; exact mapM_id_some.mpr present
         rw [Strategy.delivered_append,args]
-        simp [delivered,own,Turn.action]
+        simp [delivered,own,Turn.action,Local.ofFn]
       | coins bits =>
         rw [Strategy.delivered_append]
         change _ ++ delivered "prover" [.turn _ "verifier" _ _] = _
@@ -263,7 +263,7 @@ theorem play_good (turns : List Turn) (check : List Rounds.Message → Bool) (a 
     any reply table. -/
 theorem graphOf_good (turns : List Turn) (check : List Rounds.Message → Bool) (a : Answers Ask)
     (x : Fin 0 → Option Rounds.Message) : Good (earlier turns) ((play a (graphOf turns check) x).run []).2 :=
-  play_good turns check a [] 0 (fun _ h => nomatch h) (fun i => by simp [Turn.reads,List.range_eq_range'])
+  graphOf_wired turns check ▸ play_good turns check a [] 0 (fun _ h => nomatch h) (fun i => by simp [Turn.reads,List.range_eq_range'])
     (fun pre post t ms mv split len => earlier_concat split (by simpa using len) mv)
     turns 0 (fun j => j) x [] [] rfl rfl
     (fun h' _ _ _ pre => by simp at pre)

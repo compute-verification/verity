@@ -18,7 +18,7 @@ public import constructions.Flock.Prover.SessionGraph
 
 An interactive argument that one circuit is locally correct against commitments to its inputs and outputs.
 Masked Flock is the same argument with its algebraic messages masked and the masks' consistency proved. The two
-parties alternate (`Rounds.lean`: `graphOf`), and the graph's last turn is the verifier's decision on every message
+parties alternate (`Rounds.lean`: `conversation`), and the graph's last turn is the verifier's decision on every message
 (`Session.lean`: `graphWith` at `Plain.ops` or `Masked.ops`). The programs are here, in namespace `Verity.Flock`.
 They read the deployed verifier, so unlike the other nine they build with the proof package. The headlines are in
 `security/Proofs/Constructions/Flock/`; the docstring of `security/Proofs/Constructions/Flock.lean` is the map: each
@@ -39,7 +39,7 @@ Fixed before each challenge (`Schedule.turns`):
   the schedule; and the prover's nonce, position 0.
 * Before the link points: the commitment, position 2. Position 1 is the coin tree's root and key, drawn by the
   verifier; no check opens the coins against it, so it binds no later coin.
-* Before each round's coins: every reply up to that round. A coin turn reads the turn before it (`Turn.reads`).
+* Before each round's coins: every reply up to that round. A coin turn reads every message before it (`conversation`).
 
 Still the prover's choice: each later reply, given all it has seen, and after the last coins the two proof frames.
 

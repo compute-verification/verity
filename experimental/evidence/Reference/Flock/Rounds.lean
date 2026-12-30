@@ -75,9 +75,7 @@ private theorem normalTurns (check : List Rounds.Message → Bool) (ts : List Tu
     · intro x hx
       obtain ⟨j,last,rfl⟩ := pred x hx
       have mem : j.val ∈ t.reads [] 0 i := by
-        cases t with
-        | reply => simp [Turn.reads, List.mem_range'] <;> omega
-        | coins => simp only [Turn.reads, ← last, before, List.mem_singleton]
+        simp [Turn.reads, List.mem_range'] <;> omega
       obtain ⟨k,hk⟩ := List.mem_iff_get.mp mem
       refine ⟨k, congrArg w (Fin.ext ?_)⟩
       simpa [Vector.get, List.get_eq_getElem] using hk
@@ -89,9 +87,44 @@ private theorem normalTurns (check : List Rounds.Message → Bool) (ts : List Tu
       cases hx
       exact ⟨Fin.last (0+i),rfl,by simp [wired]⟩
 
+/-- Reading the listed positions 0 to n-1 is reading the n wires themselves. -/
+theorem readWired_all {I : Inputs} {n : Nat} {S O : Type} {deps : List Nat} (all : deps = List.range n)
+    (early : ∀ j ∈ deps, j < n) (act : (k : Nat) → Local I k) (w : Fin n → S) (rest : Protocol (Local I) (S ⊕ Unit) O) :
+    readWired deps early (act deps.length) w rest = .letOp (.action (act n)) w rest := by
+  have same : ∀ {k : Nat} (size : k = n) (args : Fin k → S), (∀ j, args j = w (Fin.cast size j)) →
+      (.letOp (.action (act k)) args rest : Protocol (Local I) S O) = .letOp (.action (act n)) w rest := by
+    intro k size args eq
+    subst size
+    rw [show args = w from funext eq]
+  subst all
+  exact same List.length_range _ fun j => congrArg w (Fin.ext (by simp [Vector.get]))
+
+/-- The one definition's graph, closed by its verdict, is the turns with
+    their reads listed. -/
+theorem converse_wired (check : List Rounds.Message → Bool) (seen : List Nat) (start : Nat)
+    (all : seen = List.range start) (earlier : ∀ a ∈ seen, a < start) :
+    ∀ (ts : List Turn) (i : Nat) {k : Nat} {S : Type} (w : Fin (start+i) → S) (size : start+i+ts.length = k),
+      Dataflow.comp (.atom (.action (.test "verifier" check))) ((converse (start+i) w ts size).mapActions Send.native) =
+        turnsWired seen start earlier check i w ts
+  | [], i, k, S, w, size => by
+    subst size
+    exact (readWired_all rfl _ (fun _ => .test "verifier" check) w _).symm
+  | t :: ts, i, k, S, w, size => by
+    have rest := converse_wired check seen start all earlier ts (i+1) (k := k) (wired w)
+      (by simp only [List.length_cons] at size; omega)
+    have reads : t.reads seen start i = List.range (start+i) := by
+      rw [Turn.reads,all,List.range_eq_range',List.range_eq_range',← List.range'_append_1,Nat.zero_add]
+    unfold turnsWired
+    rw [readWired_all reads _ (fun _ => t.action start i),← rest]
+    cases t <;> rfl
+
+theorem graphOf_wired (turns : List Turn) (check : List Rounds.Message → Bool) :
+    graphOf turns check = turnsWired [] 0 (fun _ h => nomatch h) check 0 (fun j => j) turns :=
+  converse_wired check [] 0 rfl (fun _ h => nomatch h) turns 0 (k := 0 + turns.length) (fun j => j) rfl
+
 theorem graphOf_normal (ts : List Turn) (check : List Rounds.Message → Bool) :
     Normal "prover" "verifier" (graphOf ts check) :=
-  ⟨by decide,normalTurns check ts 0 id none (by intros; contradiction)⟩
+  ⟨by decide,graphOf_wired ts check ▸ normalTurns check ts 0 id none (by intros; contradiction)⟩
 
 /-- The graph with each wire named once is the chain of `step`s, renamed. -/
 theorem turnsWired_eq (check : List Rounds.Message → Bool) (seen : List Nat) (start : Nat)
@@ -129,8 +162,7 @@ theorem readWired_eq {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (earl
 /-- The graph of Rounds is the chain of `step`s. -/
 theorem graphOf_steps (turns : List Turn) (check : List Rounds.Message → Bool) :
     graphOf turns check = turnsFrom [] 0 (fun _ h => nomatch h) 0 turns (closing check) := by
-  unfold graphOf
-  rw [turnsWired_eq]
+  rw [graphOf_wired,turnsWired_eq]
   exact Dataflow.rewire_id _
 
 /-- One listed action is one round, then the rest. -/
@@ -165,12 +197,12 @@ theorem scheduleFlat_readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) 
 /-- Turn i of an interaction that starts at `start`. `seen` are the
     parent's messages the prover has observed. -/
 def Turn.round (seen : List Nat) (start i : Nat) : Turn → Round Ask
-  | .reply => ⟨"prover", seen ++ List.range' start i, .ask (.reply (start+i)), fun m _ => some m, false⟩
-  | .coins bits => ⟨"verifier", before (start+i), .ask (.coins (start+i)),
+  | .reply => ⟨"prover", seen ++ List.range' start i, .ask (.reply (start+i)),
+      fun m xs => if _ : xs.length = (seen ++ List.range' start i).length then some m else none, false⟩
+  | .coins bits => ⟨"verifier", seen ++ List.range' start i, .ask (.coins (start+i)),
       fun c _ => if c.length = bits then some c else none, false⟩
 
-/-- The turns at positions start, start+1, …. The first coins wait for the
-    message just before start. -/
+/-- The turns at positions start, start+1, …. -/
 def interactionFrom (seen : List Nat) (start : Nat) (turns : List Turn) : RoundList Ask :=
   turns.zipIdx.map fun (t,i) => t.round seen start i
 
@@ -199,12 +231,7 @@ theorem interaction_valid (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ s
     cases at_ : turns[i]? <;> simp_all
   apply List.all_eq_true.mpr
   intro j hj
-  cases t with
-  | coins => exact decide_eq_true (before_lt hj)
-  | reply =>
-    rcases List.mem_append.mp hj with old | own
-    · exact decide_eq_true (Nat.lt_of_lt_of_le (earlier j old) (Nat.le_add_right _ _))
-    · exact decide_eq_true (by have := List.mem_range'_1.mp own; omega)
+  exact decide_eq_true (Turn.reads_lt earlier _ t j (by cases t <;> exact hj))
 
 theorem argument_valid : (argument turns check).valid = true := by
   rw [argument, RoundList.valid_append, valid_verdict, interaction, interaction_valid [] 0 (by simp), interaction_length]

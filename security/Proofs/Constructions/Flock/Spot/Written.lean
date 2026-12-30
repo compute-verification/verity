@@ -112,7 +112,7 @@ theorem session_results (turns : List Turn) (check : List Message → Bool) (σ 
     · rw [results_concat, sofar, grow]; simp
     · rw [Strategy.delivered_append, sent, grow, earlier_concat split leni m]
       cases t with
-      | reply => rw [whole]; simp [delivered, own, Turn.action]
+      | reply => rw [whole]; simp [delivered, own, Turn.action, Local.ofFn]
       | coins bits =>
         change _ ++ delivered "prover" [.turn _ "verifier" _ _] = _
         rw [delivered_other (by decide)]
@@ -132,6 +132,7 @@ theorem session_accepts (o : Verity.Flock.Argument.Ops) (s : Setting) (φ : Mess
     (some ∘ Fin.elim0) [] [] rfl rfl (by simp) (by simp [results]) (by simp [delivered, earlier_nil])
   have run : playAtWith o s φ σ ω = (σ.play "prover" (fun _ => FlockArgument.coins s φ ω) (graphWith o s)
       (some ∘ Fin.elim0)).run [] := Strategy.play_answers σ "prover" _ _ _
+  rw [show graphWith o s = _ from graphOf_wired _ _] at run
   have arrived : (List.range s.schedule.turns.length).mapM
       (fun k => (results (playAtWith o s φ σ ω).2)[k]?.join) = some ms := by
     refine (mapM_some (fun k => ms[k]?.getD []) fun k mem => ?_).trans
