@@ -53,8 +53,8 @@ def run (d : CircuitDescription RowOp) (x : Nat → Bool) : Array Bool :=
 variable {D : CircuitDescription RowOp} {blindBits width : Nat} {commit : Commitment (Bits blindBits) width}
 
 /-- Core's statement with a decision of which gates it claims, which the rows branch on. -/
-structure DecidedStatement (D : CircuitDescription RowOp) (commit : Commitment (Bits blindBits) width) extends
-    CircuitStatement D commit where
+structure DecidedStatement {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) extends CircuitStatement D commit where
   decides : DecidablePred inside
 
 /-- A circuit for `commit`, by slot and message length: its first gates are inputs, the message's bits then the
@@ -213,13 +213,16 @@ def value (sizes : List Nat) (a : D.Trace × (Nat → Bits blindBits)) (values :
   | .own p g => (values.getD p #[]).getD g false
 
 /-- A table whose blocks are all the given bits. -/
-@[noinline] def tableOf (S : Constraints) (bits : Array Bool) : Table S := fun _ c => bits.getD c false
+def tableOf (S : Constraints) (bits : Array Bool) : Table S := fun _ c => bits.getD c false
 
-/-- **The prover's table** of an opening, its mask slot zero: masked Flock's prover fills it. -/
-def encode (least : Nat) (a : D.Trace × (Nat → Bits blindBits)) : Table (constraints C s least) :=
+/-- One block of the prover's table, its mask slot zero: masked Flock's prover fills it. -/
+def block (a : D.Trace × (Nat → Bits blindBits)) : Array Bool :=
   let sizes := portSizes C s
   let values := Array.ofFn (portValues C s a)
-  tableOf _ (Array.ofFn fun c : Fin (2^blockLog C s) => value C s sizes a values c)
+  Array.ofFn fun c : Fin (2^blockLog C s) => value C s sizes a values c
+
+/-- **The prover's table** of an opening. Compiled, a read of it computes `block` again: tabulate before reading. -/
+def encode (least : Nat) (a : D.Trace × (Nat → Bits blindBits)) : Table (constraints C s least) := tableOf _ (block C s a)
 
 /-- **The opening** a table holds, read off its first block. -/
 def decode (least : Nat) (z : Table (constraints C s least)) : D.Trace × (Nat → Bits blindBits) :=

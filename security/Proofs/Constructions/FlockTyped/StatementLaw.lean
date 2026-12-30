@@ -116,7 +116,7 @@ theorem encode_correct (least : ℕ) (a : Opening D (Blind := Bits blindBits))
   set x := blockBits C s (encode C s least a) o
   set v := value C s (portSizes C s) a (Array.ofFn (portValues C s a)) with hv
   have read (c : ℕ) (hc : c < 2 ^ blockLog C s) : x c = v c := by
-    simp [x, v, blockBits, encode, tableOf, Nat.mod_eq_of_lt hc, hc]
+    simp [x, v, blockBits, encode, block, tableOf, Nat.mod_eq_of_lt hc, hc]
   have gate (g : D.Gate) : x (gateColumn s g) = a.1 g := by
     rw [read _ (gateColumn_lt C s g), hv, value, place_gate]
   have digest (p : Fin s.ports.length) (i : Fin width) : x (digestColumn width p i) = (s.ports.get p).2 i := by
