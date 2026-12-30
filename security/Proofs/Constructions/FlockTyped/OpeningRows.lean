@@ -21,7 +21,7 @@ theorem chStep_lists (sch : List Level) (o : Openings Digest) :
     ∀ (xs : List (ℕ × Fold Digest F × FoldCoins F)) (st : Carried F F × List (List Digest) × List (List ℕ)),
       (xs.foldl (chStep low packing.pack sch o) st).2.1 = st.2.1 ++ xs.map (fun p => p.2.1.cap) ∧
         (xs.foldl (chStep low packing.pack sch o) st).2.2 =
-          st.2.2 ++ xs.map fun p => positions low (sch.getD p.1 ⟨0, 0, 0, 0⟩) p.2.2.query.queries
+          st.2.2 ++ xs.map fun p => positions low (sch.getD p.1 noLevel) p.2.2.query.queries
   | [], _ => by simp
   | ⟨l, f, fc⟩ :: xs, st => by
     obtain ⟨h1, h2⟩ := chStep_lists sch o xs (chStep low packing.pack sch o st (l, f, fc))

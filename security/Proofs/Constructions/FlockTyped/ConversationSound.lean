@@ -116,7 +116,7 @@ open Classical in
     `radius` of level 0's positions. It enumerates every table, so its running time is not bounded. -/
 noncomputable def searchDecoder (S : Constraints) (radius : Nat) (w : Nat → List Word) : List (Table S) :=
   (Finset.univ : Finset (Table S)).toList.filter fun z =>
-    decide (hits (List.range (2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d)) (fun q => w q ≠ codeword packing ω S z q) ≤
+    decide (hits (List.range (2 ^ ((schedule S.m).getD 0 noLevel).d)) (fun q => w q ≠ codeword packing ω S z q) ≤
       radius)
 
 omit [CharP E 2] [Extension E] [DecidableEq E] in
@@ -131,7 +131,7 @@ omit [CharP E 2] [Extension E] [DecidableEq E] in
     radius of a word number at most `list`. -/
 theorem searchDecoder_few (S : Constraints) (radius list : Nat)
     (size : ∀ (w : Nat → List Word) (zs : List (Table S)), zs.Nodup →
-      (∀ z ∈ zs, hits (List.range (2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d))
+      (∀ z ∈ zs, hits (List.range (2 ^ ((schedule S.m).getD 0 noLevel).d))
         (fun q => w q ≠ codeword packing ω S z q) ≤ radius) → zs.length ≤ list)
     (w : Nat → List Word) : (searchDecoder packing ω S radius w).length ≤ list := by
   refine size w _ ((Finset.nodup_toList _).filter _) fun z mem => ?_
@@ -156,7 +156,7 @@ theorem conversation_sound_exhaustive (s : DecidedStatement D commit) (radius li
     (d : Fin 64 → E) (W O V : Fin 64 → Polynomial E) (P : SkipPolynomials lagrange skip d W O V)
     (facts : PackingFacts packing)
     (size : ∀ (w : Nat → List Word) (zs : List (Table (constraints s))), zs.Nodup →
-      (∀ z ∈ zs, hits (List.range (2 ^ ((schedule (constraints s).m).getD 0 ⟨0, 0, 0, 0⟩).d))
+      (∀ z ∈ zs, hits (List.range (2 ^ ((schedule (constraints s).m).getD 0 noLevel).d))
         (fun q => w q ≠ codeword packing ω (constraints s) z q) ≤ radius) → zs.length ≤ list)
     (nodup : elements.Nodup) (fit : ∀ oc ∈ openings, oc.Fit (constraints s))
     (front : frontBound (constraints s) elements.length * openings.length ≤ e.zerocheck + e.lincheck + e.ringSwitch)
