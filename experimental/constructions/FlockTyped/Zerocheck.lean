@@ -84,26 +84,14 @@ theorem zerocheckFrom_eq (hats : E → Memo E × Memo E × Memo E) (a b c : E �
     right]
   rfl
 
-/-- The zerocheck of three tables az, bz, cz on the addresses s + 64·j, extended over the skip index at a point y by the
-weights `weights y`. -/
+/-- What the zerocheck of three tables az, bz, cz on the addresses s + 64·j is, extended over the skip index at a point y
+by the weights `weights y` (`zerocheck_eq`). -/
 def zerocheckTables (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E)
     (az bz cz : Nat → E) : (E × E) × (((Fin 64 → E) × (Fin 64 → E)) × (Fin n → E × E) × (E × E)) :=
-  let hat (t : Nat → E) (y : E) : Memo E := memo (2 ^ n) fun j => dot (weights y) fun s => t (s + 64 * j)
-  zerocheckFrom (fun y => (hat az y, hat bz y, hat cz y)) nodes x z ρ
-
-theorem zerocheckTables_eq (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E)
-    (az bz cz : Nat → E) : zerocheckTables weights nodes x z ρ az bz cz =
-      let hat (t : Nat → E) (y : E) (j : Nat) : E := dot (weights y) fun s => t (s + 64 * j)
-      let ends := (foldLow n ρ (hat az z) 0, foldLow n ρ (hat bz z) 0)
-      (ends, ((fun i => sum (2 ^ n) fun j => eqAt x j * (hat az (nodes i) j * hat bz (nodes i) j),
-        fun i => sum (2 ^ n) fun j => eqAt x j * hat cz (nodes i) j), zerocheckMessages n x ρ (hat az z) (hat bz z), ends)) := by
   let hat (t : Nat → E) (y : E) (j : Nat) : E := dot (weights y) fun s => t (s + 64 * j)
-  unfold zerocheckTables
-  dsimp only
-  rw [zerocheckFrom_eq _ (hat az) (hat bz) (hat cz) (fun y => ?_) (fun y => ?_) (fun y => ?_)]
-  · exact memo_fn _ (hat az y)
-  · exact memo_fn _ (hat bz y)
-  · exact memo_fn _ (hat cz y)
+  let ends := (foldLow n ρ (hat az z) 0, foldLow n ρ (hat bz z) 0)
+  (ends, ((fun i => sum (2 ^ n) fun j => eqAt x j * (hat az (nodes i) j * hat bz (nodes i) j),
+    fun i => sum (2 ^ n) fun j => eqAt x j * hat cz (nodes i) j), zerocheckMessages n x ρ (hat az z) (hat bz z), ends))
 
 end honest
 

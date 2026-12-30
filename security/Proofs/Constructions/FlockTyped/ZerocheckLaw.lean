@@ -104,7 +104,7 @@ theorem zerocheck_skip {n : ℕ} (weights : F → Fin 64 → F) (nodes : Fin 64 
       ∑ s, ∑ t, A s t * (weights y s * weights y t + if s = t then weights y s else 0) := by
     intro y
     simp only [mul_add, Finset.sum_add_distrib, mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  simp only [skipRound, rowDot_eq, zerocheckTables_eq]
+  simp only [skipRound, rowDot_eq, zerocheckTables]
   rw [hP z]
   simp only [hP, hC, hPC]
   have hv : (∑ i, vanishing i * ∑ s, ∑ t, A s t * (weights (nodes i) s * weights (nodes i) t +
@@ -187,7 +187,7 @@ theorem zerocheck_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) 
   intro out
   simp only [checkZerocheck, Product.Holds, out]
   rw [zerocheck_skip lagrange skip.nodes c.z _ _ facts _ c.ρ az bz cz holds]
-  rw [zerocheckTables_eq]
+  rw [zerocheckTables]
   exact zerocheck_rounds _ _ _ _ _ one
 
 end Constructions.FlockTyped

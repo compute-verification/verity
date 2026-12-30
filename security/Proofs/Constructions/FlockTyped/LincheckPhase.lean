@@ -13,7 +13,7 @@ variable {F : Type} [Field F]
 theorem lincheck_holds (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
     (c : LincheckCoins F S) : (lincheck lagrange S z ev c).1.Holds z := by
   have n64 : ∀ {u s : ℕ}, s < 64 → (u * 64 + s) % 64 = s ∧ (u * 64 + s) / 64 = u := fun h => by omega
-  simp only [Claim.Holds, lincheck, witnessTable_fn, lincheckTables_eq]
+  simp only [Claim.Holds, lincheck, memo_fn, entryMod_eqTable, lincheckTables_eq]
   rw [extension_blocks, inner_point, outer_point, dot_eq, sum_eq,
     show range (2 ^ S.kLog) = range (2 ^ (S.kLog - 6) * 64) by rw [S.blocks]]
   simp only [fold_eq, Finset.mul_sum, sum_range_mul]
@@ -27,12 +27,32 @@ theorem lincheck_holds (lagrange : F → Fin 64 → F) (S : Constraints) (z : Ta
     have hu := Finset.mem_range.mp hu
     have lt : u * 64 + s < 2 ^ S.kLog := by rw [S.blocks]; generalize 2 ^ (S.kLog - 6) = N at hu; omega
     have at64 : (⟨(u * 64 + s) % 64, Nat.mod_lt _ (by decide)⟩ : Fin 64) = ⟨s, hs⟩ := Fin.ext (n64 hs).1
-    simp only [lincheckWitness, lt, ↓reduceIte, sum_eq, Finset.mul_sum, skipWeights, hs, ↓reduceDIte, at64,
+    simp only [foldedWitness, lt, ↓reduceIte, sum_eq, Finset.mul_sum, skipWeights, hs, ↓reduceDIte, at64,
       (n64 hs).2]
     refine Finset.sum_congr rfl fun o _ => ?_
     split <;> ring
   symm
   rw [Finset.sum_congr rfl fun s hs => Finset.sum_congr rfl fun u hu => wit s hs u hu, swap3]
+
+/-- **The check's equation is the folded table's**: the row's sum against `lincheckCircuit` folded is the claim the
+    rounds leave. -/
+theorem checkLincheck_eq (lagrange : F → Fin 64 → F) {A : Type} [Sent F A] (S : Constraints) (ev : Evaluations F A S)
+    (m : LincheckResponse A S) (c : LincheckCoins F S) :
+    letI : Zero A := ⟨Sent.zero F⟩
+    checkLincheck lagrange S ev m c =
+      (⟨dot m.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩,
+        [(dot m.row (lincheckFold (S.kLog - 6) c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β)),
+          lincheckRounds c.rounds (ev.a * c.α + ev.b + c.β) m.rounds)]) := by
+  have row := foldedRow_eq lagrange S ev.z ev.ρ c.α c.β c.rounds
+  simp only [checkLincheck]
+  generalize foldedRow lagrange S ev.z ev.ρ c.α c.β c.rounds = w at row ⊢
+  generalize lincheckFold (S.kLog - 6) c.rounds _ = v at row ⊢
+  congr 3
+  unfold dot
+  congr 1
+  funext s acc
+  rw [← row s.val s.isLt]
+  simp [Array.getD_eq_getD_getElem?]
 
 variable [CharP F 2]
 
@@ -84,23 +104,6 @@ theorem batch_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
     simp only [witness_at, hz.2.1, ite_true, one_mul]
     rw [Fin.sum_univ_eq_sum_range (fun o => eqAt (S.outer ev.ρ) o), eqAt_sum]
   rw [← batch_split, ha, hb, pin, mul_one]
-
-/-- **The check's equation is the folded table's**: the row's sum against `lincheckCircuit` folded is the claim the
-    rounds leave. -/
-theorem checkLincheck_eq (lagrange : F → Fin 64 → F) {A : Type} [Sent F A] (S : Constraints) (ev : Evaluations F A S)
-    (m : LincheckResponse A S) (c : LincheckCoins F S) :
-    letI : Zero A := ⟨Sent.zero F⟩
-    checkLincheck lagrange S ev m c =
-      (⟨dot m.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩,
-        [(dot m.row (lincheckFold (S.kLog - 6) c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β)),
-          lincheckRounds c.rounds (ev.a * c.α + ev.b + c.β) m.rounds)]) := by
-  simp only [checkLincheck]
-  congr 3
-  unfold dot
-  congr 1
-  funext s acc
-  rw [← foldedRow_eq lagrange S ev.z ev.ρ c.α c.β c.rounds s.val s.isLt]
-  simp [Array.getD_eq_getD_getElem?]
 
 /-- **The lincheck phase's law**: the check of the phase's own response returns its claim, its one equation holds, and
     the claim is true of a table that satisfies its constraints and zerocheck's claims. -/

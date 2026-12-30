@@ -109,6 +109,7 @@ def LincheckEnds (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
   (msg.row ≠ (fun s : Fin 64 => lincheckFold (S.kLog - 6) c.rounds witness s.val) ∧
     (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z)
 
+omit [CharP F 2] in
 /-- **The lincheck's cover, ends form.** -/
 theorem lincheck_ends (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
     (ev : Evaluations F F S) (msg : LincheckResponse F S) (c : LincheckCoins F S)

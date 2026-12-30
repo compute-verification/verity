@@ -55,7 +55,8 @@ def Packing.weigh (p : Packing E) (tables : Vector E (16 * 256)) (e : E) : E :=
   Fin.foldl 16 (fun acc j => acc + tables[256 * j.val + (p.byte e j).val]) 0
 
 /-- The batched basis: at y, Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. It reads the claims' points and the coins
-    only, one claim's two tables of eq at a time. -/
+    only, one claim's two tables of eq at a time. The prover needs every entry; `switchedBasis` gives a verifier the sums
+    it reads without building them. -/
 def switchBasis (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S)
     (c : RingSwitchCoins E S) : Vector E (2^(S.m - 7)) :=
   Fin.foldl S.claims (fun (table : Vector E (2^(S.m - 7))) k =>

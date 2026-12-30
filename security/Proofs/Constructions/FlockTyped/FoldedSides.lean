@@ -71,7 +71,8 @@ def sideFold (kLog : ℕ) (side : Side) (skip : Vector F 64) (ρ r : Fin (kLog -
     else putRows skip (entryMod row) (entryMod col) n.val (fun i => (s.cells n i []).map Fin.val) out) (Vector.replicate 64 0)
   putRows skip (entryMod row) (entryMod col) n.val (fun i => (place n 0 (side.delta.getD i []) []).map Fin.val) out
 
-/-- **`foldedRow` of the constraints whose rows are the two sides'**, from their slots. -/
+/-- **`foldedRow` of the constraints whose rows are the two sides'**, from their slots. `foldedRow` reads the rows alone,
+which any constraints have; the slots are a deployed statement's, and a verifier folds each once. -/
 def foldedRowSides (lagrange : F → Fin 64 → F) (kLog : ℕ) (a b : Side) (pin : ℕ) (z : F) (ρ : Fin (kLog - 6) → F) (α β : F)
     (r : Fin (kLog - 6) → F) : Vector F 64 :=
   let skip := Vector.ofFn (lagrange z)
@@ -337,6 +338,8 @@ theorem sideFold_get {kLog : ℕ} (six : 6 ≤ kLog) (side : Side) (skip : Vecto
   rw [putRows_get _ _ _ _ _ _ _ he, ranges, Vector.getElem_replicate, zero_add, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun i _ => by rw [rest side.slots i (place _ _ _ _), List.map_append, cellSum_append]
 
+variable [CharP F 2]
+
 /-- `foldedRow`, entry by entry, as its rows' cells' sums. -/
 theorem foldedRow_get (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ : Fin (S.m - 6) → F) (α β : F)
     (r : Fin (S.kLog - 6) → F) (e : ℕ) (he : e < 64) :
@@ -344,33 +347,36 @@ theorem foldedRow_get (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) 
       (cellSum (Vector.ofFn (lagrange z)) (eqAt (S.inner ρ)) (eqAt fun j => r j.rev) e i ((S.rowsA i).map Fin.val) * α +
         cellSum (Vector.ofFn (lagrange z)) (eqAt (S.inner ρ)) (eqAt fun j => r j.rev) e i ((S.rowsB i).map Fin.val))) +
       if S.pin.val % 64 = e then β * eqAt (fun j => r j.rev) (S.pin.val / 64) else 0 := by
-  let col := eqAt fun j => r j.rev
-  let w : Fin (2 ^ S.kLog) → F := fun i => lagrange z ⟨i.val % 64, Nat.mod_lt _ (by decide)⟩ * eqAt (S.inner ρ) (i.val / 64)
-  let put := fun (x : F) (out : Vector F 64) (c : Fin (2 ^ S.kLog)) => putCell col x out c.val
-  have steps : ∀ (l : List (Fin (2 ^ S.kLog))) (out : Vector F 64),
-      (l.foldl (fun out i => (S.rowsB i).foldl (put (w i)) ((S.rowsA i).foldl (put (w i * α)) out)) out)[e] = out[e] + (l.map fun i : Fin (2 ^ S.kLog) =>
-        cellSum (Vector.ofFn (lagrange z)) (eqAt (S.inner ρ)) col e i ((S.rowsA i).map Fin.val) * α +
-          cellSum (Vector.ofFn (lagrange z)) (eqAt (S.inner ρ)) col e i ((S.rowsB i).map Fin.val)).sum := by
-    intro l
-    induction l with
+  -- a column's weight at entry e of the fold
+  let w : Fin (2 ^ S.kLog) → F := fun c => if c.val % 64 = e then eqAt (fun j => r j.rev) (c.val / 64) else 0
+  have cells : ∀ (i : Fin (2 ^ S.kLog)) (row : List (Fin (2 ^ S.kLog))),
+      cellSum (Vector.ofFn (lagrange z)) (eqAt (S.inner ρ)) (eqAt fun j => r j.rev) e i (row.map Fin.val) =
+        ∑ c, w c * (lagrange z ⟨i.val % 64, Nat.mod_lt _ (by decide)⟩ * eqAt (S.inner ρ) (i.val / 64) *
+          if rowBit row c then 1 else 0) := fun i row => by
+    simp only [rowBit_sum, cellSum, Vector.getElem_ofFn]
+    induction row with
     | nil => simp
-    | cons i l ih =>
-      intro out
-      have cells : ∀ (x : F) (row : List (Fin (2 ^ S.kLog))) (out : Vector F 64),
-          row.foldl (put x) out = (row.map Fin.val).foldl (putCell col x) out := fun x row out => by rw [List.foldl_map]
-      rw [List.foldl_cons, ih, cells, cells, putCell_foldl _ _ _ he, putCell_foldl _ _ _ he, List.map_cons, List.sum_cons, add_assoc out[e],
-        add_assoc]
-      congr 2
-      simp only [cellSum, ← List.sum_map_mul_right, Vector.getElem_ofFn]
-      congr 1
-      refine congrArg List.sum (List.map_congr_left fun c _ => ?_)
-      split
-      · simp only [w]; ring
-      · rw [zero_mul]
-  have unfolded : foldedRow lagrange S z ρ α β r = [S.pin.val].foldl (putCell col β) ((List.finRange (2 ^ S.kLog)).foldl
-      (fun out i => (S.rowsB i).foldl (put (w i)) ((S.rowsA i).foldl (put (w i * α)) out)) (Vector.replicate 64 0)) := by
-    simp only [foldedRow, Fin.foldl_eq_finRange_foldl, List.foldl_cons, List.foldl_nil, Vector.getElem_ofFn, eqTable_get, put, w, putCell, col]
-  rw [unfolded, putCell_foldl _ _ _ he, steps, Vector.getElem_replicate, zero_add, ← Fin.sum_univ_def, List.map_singleton, List.sum_singleton]
+    | cons c row ih =>
+      simp only [List.map_cons, List.sum_cons, ih, mul_add, Finset.sum_add_distrib, mul_ite, mul_one, mul_zero,
+        Finset.sum_ite_eq, Finset.mem_univ, ite_true, w, ite_mul, zero_mul, mul_comm (eqAt (fun j => r j.rev) _)]
+  rw [foldedRow_eq _ _ _ _ _ _ _ _ he, fold_eq]
+  refine Eq.trans (b := ∑ c, w c * lincheckCircuit lagrange S z ρ α β c) ?_ ?_
+  · rw [Fin.sum_univ_eq_sum_range fun c =>
+        (if c % 64 = e then eqAt (fun j => r j.rev) (c / 64) else 0) * lincheckCircuit lagrange S z ρ α β c,
+      S.blocks, sum_range_mul]
+    refine Finset.sum_congr rfl fun u _ => ?_
+    rw [Finset.sum_eq_single_of_mem e (Finset.mem_range.mpr he) fun j hj ne => ?_]
+    · rw [ite_eq_left (by omega), show (u * 64 + e) / 64 = u by omega]
+    · have := Finset.mem_range.mp hj
+      rw [ite_eq_right (by omega), zero_mul]
+  · simp only [circuit_at, cells, mul_add, Finset.sum_add_distrib, Finset.mul_sum, Finset.sum_mul, mul_ite, mul_zero,
+      Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+    refine congrArg₂ (· + ·) (congrArg₂ (· + ·) ?_ ?_) ?_
+    · rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun c _ => by
+        by_cases h : rowBit (S.rowsA i) c <;> simp [Constraints.A, h, mul_assoc]
+    · rw [Finset.sum_comm]; rfl
+    · simp only [w, ite_mul, zero_mul, mul_comm β]
 
 /-- **The folded row from the sides' slots is `foldedRow`**, of any constraints whose rows are the sides'. -/
 theorem foldedRowSides_eq (lagrange : F → Fin 64 → F) (S : Constraints) (a b : Side) (rowsA : S.rowsA = statementRow S.kLog a)
