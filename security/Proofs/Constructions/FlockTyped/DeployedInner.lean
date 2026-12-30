@@ -37,6 +37,9 @@ def innerOpenings (pr : _root_.Flock.Zk.InnerProof) : InnerOpenings F128 ByteArr
 /-- **The deployed refusal the typed check cannot see**: τ's salt has 192 bytes. -/
 def InnerWidths (pr : _root_.Flock.Zk.InnerProof) : Prop := pr.tauSalt.size = 192
 
+instance instDecidableInnerWidths (pr : _root_.Flock.Zk.InnerProof) : Decidable (InnerWidths pr) := by
+  unfold InnerWidths; infer_instance
+
 /-- **The record answers the inner check's messages**, for n rows: from round `t.k`, its four rounds issued the coins
     asked for, after the bytes the verifier frames from the proof. -/
 structure InnerAnswered (pr : _root_.Flock.Zk.InnerProof) (finalC : F128) (n : ℕ) (t : _root_.Flock.Transcript) :
