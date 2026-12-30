@@ -329,4 +329,55 @@ theorem lanes_share (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (l : N
       ≤ (64 * 2 ^ 97 + 12800 * (7 * 2)) * 2 ^ 150 := by gcongr; omega
     _ ≤ 2 ^ 128 * 2 ^ 128 := by norm_num
 
+/-- The front's count is its coefficients' sum times its draws, over q: each event's degree at one coin. -/
+theorem frontBound_mul (S : Constraints) (q : Nat) (h1 : 22 ≤ S.m) (hc : 1 ≤ S.claims) :
+    frontBound S q * q = (2 * (S.m - 13) + 127 + 2 * (S.m - 6) + S.blocksLog + 1 + 2 * (S.kLog - 6) + 63 +
+      7 * S.claims + 1) * frontCount S q := by
+  have six := S.six
+  have hm : S.m = S.blocksLog + S.kLog := rfl
+  have r1 : q ^ (S.m - 13) = q ^ (S.m - 14) * q := by rw [← pow_succ]; congr 1; omega
+  have r5 : (q ^ 7) ^ S.claims = (q ^ 7) ^ (S.claims - 1) * q ^ 7 := by rw [← pow_succ]; congr 1; omega
+  have r6 : q ^ S.claims = q ^ (S.claims - 1) * q := by rw [← pow_succ]; congr 1; omega
+  unfold frontBound frontCount
+  simp only [r1, r5, r6]
+  rcases Nat.eq_zero_or_pos S.blocksLog with hb | hb <;> rcases Nat.eq_zero_or_pos (S.kLog - 6) with hj | hj
+  · omega
+  · have r2 : q ^ (S.m - 6) = q ^ (S.kLog - 6 - 1) * q := by rw [← pow_succ]; congr 1; omega
+    have r3 : q ^ (S.m - 6 - 1) = q ^ (S.kLog - 6 - 1) := by congr 1; omega
+    have r7 : q ^ (S.kLog - 6) = q ^ (S.kLog - 6 - 1) * q := by rw [← pow_succ]; congr 1; omega
+    simp only [r2, r3, r7, hb]
+    ring
+  · have r2 : q ^ (S.m - 6) = q ^ (S.blocksLog - 1) * q := by rw [← pow_succ]; congr 1; omega
+    have r3 : q ^ (S.m - 6 - 1) = q ^ (S.blocksLog - 1) := by congr 1; omega
+    simp only [r2, r3, hj, pow_zero, zero_mul, Nat.zero_sub, mul_zero]
+    ring
+  · have r2 : q ^ (S.m - 6) = q ^ (S.blocksLog - 1) * q ^ (S.kLog - 6 - 1) * q * q := by
+      rw [← pow_add, ← pow_succ, ← pow_succ]; congr 1; omega
+    have r3 : q ^ (S.m - 6 - 1) = q ^ (S.blocksLog - 1) * q ^ (S.kLog - 6 - 1) * q := by
+      rw [← pow_add, ← pow_succ]; congr 1; omega
+    have r7 : q ^ (S.kLog - 6) = q ^ (S.kLog - 6 - 1) * q := by rw [← pow_succ]; congr 1; omega
+    simp only [r2, r3, r7]
+    ring
+
+/-- **front**: the front's count against its draws, at regions at most 2^10. -/
+theorem front_share (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (regions : S.regions.length ≤ 2 ^ 10) :
+    frontBound S (2 ^ 128) * 2 ^ 113 ≤ frontCount S (2 ^ 128) := by
+  have six := S.six
+  have hm : S.m = S.blocksLog + S.kLog := rfl
+  have hc : S.claims = 2 + 2 * S.regions.length := rfl
+  have e := frontBound_mul S (2 ^ 128) h1 (by omega)
+  have hC : (2 * (S.m - 13) + 127 + 2 * (S.m - 6) + S.blocksLog + 1 + 2 * (S.kLog - 6) + 63 + 7 * S.claims + 1) *
+      2 ^ 113 ≤ 2 ^ 128 := by
+    have : 2 * (S.m - 13) + 127 + 2 * (S.m - 6) + S.blocksLog + 1 + 2 * (S.kLog - 6) + 63 + 7 * S.claims + 1 ≤
+      2 ^ 15 := by omega
+    calc _ ≤ 2 ^ 15 * 2 ^ 113 := Nat.mul_le_mul_right _ this
+      _ = 2 ^ 128 := by norm_num
+  have key : frontBound S (2 ^ 128) * 2 ^ 113 * 2 ^ 128 ≤ frontCount S (2 ^ 128) * 2 ^ 128 := by
+    calc frontBound S (2 ^ 128) * 2 ^ 113 * 2 ^ 128 = frontBound S (2 ^ 128) * 2 ^ 128 * 2 ^ 113 := by ring
+      _ = (2 * (S.m - 13) + 127 + 2 * (S.m - 6) + S.blocksLog + 1 + 2 * (S.kLog - 6) + 63 + 7 * S.claims + 1) *
+          2 ^ 113 * frontCount S (2 ^ 128) := by rw [e]; ring
+      _ ≤ 2 ^ 128 * frontCount S (2 ^ 128) := Nat.mul_le_mul_right _ hC
+      _ = frontCount S (2 ^ 128) * 2 ^ 128 := by ring
+  exact Nat.le_of_mul_le_mul_right key (by positivity)
+
 end Constructions.FlockTyped.Deployed
