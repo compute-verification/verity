@@ -2,6 +2,7 @@ import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.Counts.Apart
 import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
+import Proofs.Constructions.FlockTyped.Counts.Strata
 
 /-! The link's count (`LinkSound`), at a field of characteristic 2: a region's claim at a link point is a multilinear
 form of the point's free and block coordinates, nonzero where the region fails, so few link points make it true. -/
@@ -116,35 +117,33 @@ theorem region_sound (elements : List F) (nodup : elements.Nodup) (S : Constrain
 
 /-- **The link's count**: over every pair of link points with coordinates from a duplicate-free list, on a table some
     region of which fails, the pairs at which every link claim is true of the table number at most
-    (24 + blocksLog)·|elements|^(23 + blocksLog) times the |elements|^(24 + blocksLog) of the other point: a share
-    (24 + blocksLog)/|elements|. -/
+    ((24 + blocksLog)·|elements|^(23 + blocksLog))²: the failing region's claim is put at both points, drawn
+    independently, so the share is ((24 + blocksLog)/|elements|)². -/
 theorem link_sound (elements : List F) (nodup : elements.Nodup) [Extension F] (S : Constraints) :
     LinkSound (E := F) S (draws (draws elements (24 + S.blocksLog)) 2)
-      ((24 + S.blocksLog) * elements.length ^ (23 + S.blocksLog) * elements.length ^ (24 + S.blocksLog)) := by
+      (((24 + S.blocksLog) * elements.length ^ (23 + S.blocksLog)) ^ 2) := by
   intro z fails
   simp only [RegionsFail, not_forall] at fails
   obtain ⟨R, mem, o₀, c₀, i₀, at₀, ne⟩ := fails
   obtain ⟨k, rfl⟩ := List.get_of_mem mem
   have kl := k.isLt
-  have hk : 2 * k.val < 2 * S.regions.length := by omega
-  refine (hits.mono _ (b := fun p => (regionClaim S (S.regions.get k) (p 0)).Holds z) fun p hp => ?_).trans ?_
-  · have h := hp ⟨2 * k.val, hk⟩
+  refine (hits.mono _ (b := fun p => ∀ j : Fin 2, (regionClaim S (S.regions.get k) (p j)).Holds z)
+    fun p hp j => ?_).trans ?_
+  · have h := hp ⟨2 * k.val + j.val, by omega⟩
     simp only [link] at h
-    have e₁ : (⟨2 * k.val / 2, by omega⟩ : Fin S.regions.length) = k :=
-      Fin.ext (Nat.mul_div_cancel_left _ (by norm_num))
-    have e₂ : (⟨2 * k.val % 2, by omega⟩ : Fin 2) = 0 := Fin.ext (Nat.mul_mod_right 2 _)
+    have e₁ : (⟨(2 * k.val + j.val) / 2, by omega⟩ : Fin S.regions.length) = k := Fin.ext (by simp only; omega)
+    have e₂ : (⟨(2 * k.val + j.val) % 2, by omega⟩ : Fin 2) = j := Fin.ext (by simp only; omega)
     rwa [e₁, e₂] at h
-  · have count := hits_coin (draws elements (24 + S.blocksLog)) ((24 + S.blocksLog) * elements.length ^ (23 + S.blocksLog))
-      2 0 (fun _ (r : Fin (24 + S.blocksLog) → F) => (regionClaim S (S.regions.get k) r).Holds z) (fun _ _ _ => rfl)
-      (fun _ => region_sound elements nodup S _ z o₀ c₀ i₀ at₀ ne)
-    rw [length_draws, show 2 - 1 = 1 from rfl, pow_one] at count
-    exact count
+  · rw [hits_draws_forall (draws elements (24 + S.blocksLog)) 2
+      (fun _ r => (regionClaim S (S.regions.get k) r).Holds z), Fin.prod_univ_two, sq]
+    exact Nat.mul_le_mul (region_sound elements nodup S _ z o₀ c₀ i₀ at₀ ne)
+      (region_sound elements nodup S _ z o₀ c₀ i₀ at₀ ne)
 
-/-- **The link's count at the deployed field**, F128 with its extension: a share (24 + blocksLog)/|elements| of the
-    pairs of link points, 2^-128·(24 + blocksLog) over every element. -/
+/-- **The link's count at the deployed field**, F128 with its extension: a share ((24 + blocksLog)/|elements|)² of
+    the pairs of link points, 2^-256·(24 + blocksLog)² over every element. -/
 theorem link_sound_deployed (elements : List _root_.Flock.F128) (nodup : elements.Nodup) (S : Constraints) :
     LinkSound (E := _root_.Flock.F128) S (draws (draws elements (24 + S.blocksLog)) 2)
-      ((24 + S.blocksLog) * elements.length ^ (23 + S.blocksLog) * elements.length ^ (24 + S.blocksLog)) :=
+      (((24 + S.blocksLog) * elements.length ^ (23 + S.blocksLog)) ^ 2) :=
   link_sound elements nodup S
 
 end Constructions.FlockTyped
