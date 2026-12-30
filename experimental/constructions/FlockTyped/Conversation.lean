@@ -1,0 +1,364 @@
+import constructions.FlockTyped.Turns
+import constructions.FlockTyped.Session
+
+/-! **Flock's conversation**, one graph of Core's (`converse`) at a statement: the turns in the deployed order, each
+message one value of the session's response and each draw one group of its coins, written by their formats; the
+verdict is `flock` on the response and the coins read back from them. The response is `SessionResponse`, cut by turn
+(`sessionMessages`, `readSession`); the coins are `SessionCoins`, in the order they are drawn (`sessionDraws`,
+`readSessionCoins`). -/
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity Verity.Security Rounds Rounds.Execution Common
+
+variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+
+/-! ## The formats of the messages and the draws -/
+
+section formats
+variable {E Digest : Type}
+
+def Format.number (coin : Codec E) (numberBits : Nat) : Format E := .fixed coin numberBits
+
+def Format.wide (f : Format E) : Format (Wide E) := (f.pair f).map (fun p => ⟨p.1, p.2⟩) fun w => (w.c0, w.c1)
+
+def Format.said (f : Format E) : Format (Said E) := f.wide.pair f.wide
+
+/-- A level's answers to its queries: the rows, the salts and the paths, each a list of lists. -/
+def Format.queried (d : Format Digest) : Format (Queried Digest) :=
+  ((Format.list (Format.list Format.word)).pair ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list d)))).map
+    (fun p => ⟨p.1, p.2.1, p.2.2⟩) fun q => (q.rows, q.salts, q.paths)
+
+end formats
+
+local notation "num" => Format.number coin numberBits
+local notation "dig" => Format.fixed digest digestBits
+
+/-! ## The turns, in the deployed order -/
+
+/-- Level l's lanes, the schedule's at m. -/
+def lanesAt (m l : Nat) : Nat := (levelAt m l).lanes
+
+/-- A level's lanes: the first lane's coins; then, for each further lane, the message after the lane before and that
+lane's coins. The message after the last lane opens the level's close. -/
+def laneTurns (m l bits : Nat) : List Move := [.draw (2 * bits), .rounds (lanesAt m l - 1) (2 * bits)]
+
+/-- The close of a level below the last: the last lane's message with the next table's cap; each of the next table's two
+out-of-domain points, its value and message, and its batching coin; the queries, their consistency coins, the
+batch's message and its coin. -/
+def foldTurns (m l bits : Nat) : List Move :=
+  let q := (levelAt m l).queries
+  let z := ((levelAt m (l + 1)).cols + 4) * bits
+  [.send, .draw z, .send, .draw bits, .draw z, .send, .draw bits, .draw (q * bits),
+    .draw ((Nat.log2 (q - 1) + 1) * bits), .send, .draw bits]
+
+/-- The last level's close: the last lane's message with the last word; the queries, their consistency coins and the
+batch's coin. -/
+def lastTurns (m bits : Nat) : List Move :=
+  let q := (levelAt m (levelsAt m - 1)).queries
+  [.send, .draw (q * bits), .draw ((Nat.log2 (q - 1) + 1) * bits), .draw bits]
+
+/-- The opening: its point; level 0's value and its batching coin; level 0's first message; each level's lanes and
+close. -/
+def openingTurns (m bits : Nat) : List Move :=
+  [.draw ((m - 7) * bits), .send, .draw bits, .send] ++
+    ((List.range (levelsAt m - 1)).flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
+    laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits
+
+/-- A repetition: the zerocheck's outer coins; its rows and z; its rounds; a and b, then α and β; the lincheck's rounds;
+its row and last coin; each claim's slices and its seven coins; the batch; the opening. -/
+def repetitionTurns (S : Constraints) (bits : Nat) : List Move :=
+  [.draw ((S.m - 13) * bits), .send, .draw bits, .rounds (S.m - 6) bits, .send, .draw bits, .draw bits,
+    .rounds (S.kLog - 6) bits, .send, .draw bits, .rounds S.claims (7 * bits), .draw (S.claims * bits)] ++
+    openingTurns S.m bits
+
+/-- **The session's turns**: the cap, the link points, both repetitions, then both openings. -/
+def sessionTurns (S : Constraints) (bits : Nat) : List Move :=
+  [.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ repetitionTurns S bits ++ repetitionTurns S bits ++ [.send, .send]
+
+/-! ## The messages: the response cut by turn, and read back -/
+
+section messages
+variable [Add E] [Mul E] [OfNat E 0]
+
+/-- Level l's lane messages, its close's and the samples', for a level below the last. -/
+def foldMessages (m l : Nat) (f : Fold Digest E) : List Message :=
+  (f.rounds.take (lanesAt m l - 1)).map (num).said.write ++
+    [((Format.list (num).said).pair (Format.list dig)).write (f.rounds.drop (lanesAt m l - 1), f.cap)] ++
+    f.samples.map ((num).pair (num).said).write ++ [(num).said.write f.batch]
+
+def openingMessages (m : Nat) (o : OpeningResponse Digest E) : List Message :=
+  [(num).write o.value, (num).said.write o.first] ++
+    (o.folds.zipIdx.flatMap fun (f, l) => foldMessages coin numberBits digest digestBits m l f) ++
+    (o.last.take (lanesAt m (levelsAt m - 1) - 1)).map (num).said.write ++
+    [((Format.list (num).said).pair (Format.list num)).write (o.last.drop (lanesAt m (levelsAt m - 1) - 1), o.word)]
+
+def repetitionMessages (S : Constraints) (r : RepetitionResponse Digest E E S) : List Message :=
+  [((Format.vector num 64).pair (Format.vector num 64)).write (r.zerocheck.rowAB, r.zerocheck.rowC)] ++
+    List.ofFn (fun i => ((num).pair num).write (r.zerocheck.rounds i)) ++
+    [((num).pair num).write (r.zerocheck.a, r.zerocheck.b)] ++
+    List.ofFn (fun i => ((num).pair num).write (r.lincheck.rounds i)) ++
+    [(Format.vector num 64).write r.lincheck.row] ++
+    List.ofFn (fun i => (Format.vector num 128).write (r.ringSwitch.slices i)) ++
+    openingMessages coin numberBits digest digestBits S.m r.opening
+
+/-- **The response, one message a turn.** -/
+def sessionMessages (S : Constraints) (r : SessionResponse Digest E E S) : List Message :=
+  [(Format.list dig).write r.root] ++ repetitionMessages coin numberBits digest digestBits S r.first ++
+    repetitionMessages coin numberBits digest digestBits S r.second ++
+    [(Format.list (Format.queried dig)).write r.openings.1, (Format.list (Format.queried dig)).write r.openings.2]
+
+def readFold (m l : Nat) : Replies (Fold Digest E) := do
+  let head ← listM (Replies.next (num).said) (lanesAt m l - 1)
+  let (tail, cap) ← Replies.next ((Format.list (num).said).pair (Format.list dig))
+  let s₀ ← Replies.next ((num).pair (num).said)
+  let s₁ ← Replies.next ((num).pair (num).said)
+  let batch ← Replies.next (num).said
+  pure ⟨head ++ tail, cap, [s₀, s₁], batch⟩
+
+def readOpening (m : Nat) : Replies (OpeningResponse Digest E) := do
+  let value ← Replies.next num
+  let first ← Replies.next (num).said
+  let folds ← (List.range (levelsAt m - 1)).mapM (readFold coin numberBits digest digestBits m)
+  let head ← listM (Replies.next (num).said) (lanesAt m (levelsAt m - 1) - 1)
+  let (tail, word) ← Replies.next ((Format.list (num).said).pair (Format.list num))
+  pure ⟨value, first, folds, head ++ tail, word⟩
+
+def readRepetition (S : Constraints) : Replies (RepetitionResponse Digest E E S) := do
+  let (rowAB, rowC) ← Replies.next ((Format.vector num 64).pair (Format.vector num 64))
+  let rounds ← vectorM (Replies.next ((num).pair num)) (S.m - 6)
+  let (a, b) ← Replies.next ((num).pair num)
+  let lrounds ← vectorM (Replies.next ((num).pair num)) (S.kLog - 6)
+  let row ← Replies.next (Format.vector num 64)
+  let slices ← vectorM (Replies.next (Format.vector num 128)) S.claims
+  let opening ← readOpening coin numberBits digest digestBits S.m
+  pure ⟨⟨rowAB, rowC, rounds, a, b⟩, ⟨lrounds, row⟩, ⟨slices⟩, opening⟩
+
+/-- **The response read back from the messages**, in the order `sessionMessages` writes them. -/
+def readSession (S : Constraints) : Replies (SessionResponse Digest E E S) := do
+  let root ← Replies.next (Format.list dig)
+  let first ← readRepetition coin numberBits digest digestBits S
+  let second ← readRepetition coin numberBits digest digestBits S
+  let o₁ ← Replies.next (Format.list (Format.queried dig))
+  let o₂ ← Replies.next (Format.list (Format.queried dig))
+  pure ⟨root, first, second, (o₁, o₂)⟩
+
+end messages
+
+/-! ## The draws: the coins in the order they are drawn, and read back -/
+
+/-- A level's queries, their consistency coins and the batch's coin. -/
+def queryDraws (q : QueryCoins E) : List Message :=
+  [(Format.count num q.queries.length).write q.queries, (Format.count num q.alpha.length).write q.alpha,
+    (num).write q.batch]
+
+def openingDraws (c : OpeningCoins E) : List Message :=
+  [(Format.count num c.point.length).write c.point, (num).write c.batch] ++
+    (c.folds.flatMap fun f => f.rounds.map (num).wide.write ++
+      (f.samples.flatMap fun (z, β) => [(Format.count num z.length).write z, (num).write β]) ++
+      queryDraws coin numberBits f.query) ++
+    c.rounds.map (num).wide.write ++ queryDraws coin numberBits c.query
+
+def repetitionDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
+  [(Format.vector num (S.m - 13)).write c.zerocheck.outer, (num).write c.zerocheck.z] ++
+    List.ofFn (fun i => (num).write (c.zerocheck.ρ i)) ++
+    [(num).write c.lincheck.α, (num).write c.lincheck.β] ++ List.ofFn (fun i => (num).write (c.lincheck.rounds i)) ++
+    [(num).write c.lincheck.last] ++ List.ofFn (fun i => (Format.vector num 7).write (c.ringSwitch.points i)) ++
+    [(Format.vector num S.claims).write c.ringSwitch.batch] ++ openingDraws coin numberBits c.opening
+
+/-- **The coins, one message a draw.** -/
+def sessionDraws {S : Constraints} (c : SessionCoins E S) : List Message :=
+  [(Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points] ++ repetitionDraws coin numberBits c.first ++
+    repetitionDraws coin numberBits c.second
+
+def readQuery (lv : Level) : Draws (QueryCoins E) := do
+  let queries ← Draws.next (Format.count num lv.queries)
+  let alpha ← Draws.next (Format.count num (Nat.log2 (lv.queries - 1) + 1))
+  let batch ← Draws.next num
+  pure ⟨queries, alpha, batch⟩
+
+def readOpeningCoins (m : Nat) : Draws (OpeningCoins E) := do
+  let point ← Draws.next (Format.count num (m - 7))
+  let batch ← Draws.next num
+  let folds ← (List.range (levelsAt m - 1)).mapM fun l => do
+    let rounds ← listM (Draws.next (num).wide) (lanesAt m l)
+    let z := (levelAt m (l + 1)).cols + 4
+    let z₀ ← Draws.next (Format.count num z)
+    let β₀ ← Draws.next num
+    let z₁ ← Draws.next (Format.count num z)
+    let β₁ ← Draws.next num
+    let query ← readQuery coin numberBits (levelAt m l)
+    pure (⟨rounds, [(z₀, β₀), (z₁, β₁)], query⟩ : FoldCoins E)
+  let rounds ← listM (Draws.next (num).wide) (lanesAt m (levelsAt m - 1))
+  let query ← readQuery coin numberBits (levelAt m (levelsAt m - 1))
+  pure ⟨point, batch, folds, rounds, query⟩
+
+def readRepetitionCoins (S : Constraints) : Draws (RepetitionCoins E S) := do
+  let outer ← Draws.next (Format.vector num (S.m - 13))
+  let z ← Draws.next num
+  let ρ ← vectorM (Draws.next num) (S.m - 6)
+  let α ← Draws.next num
+  let β ← Draws.next num
+  let rounds ← vectorM (Draws.next num) (S.kLog - 6)
+  let last ← Draws.next num
+  let points ← vectorM (Draws.next (Format.vector num 7)) S.claims
+  let batch ← Draws.next (Format.vector num S.claims)
+  let opening ← readOpeningCoins coin numberBits S.m
+  pure ⟨⟨outer, z, ρ⟩, ⟨α, β, last, rounds⟩, ⟨points, batch⟩, opening⟩
+
+/-- **The coins read back from everything drawn**, in the order `sessionDraws` writes them. -/
+def readSessionCoins (S : Constraints) : Draws (SessionCoins E S) := do
+  let points ← Draws.next (Format.vector (Format.vector num (24 + S.blocksLog)) 2)
+  let first ← readRepetitionCoins coin numberBits S
+  let second ← readRepetitionCoins coin numberBits S
+  pure ⟨points, first, second⟩
+
+/-- Both repetitions' opening coins have the schedule's lengths. -/
+def SessionCoins.Fit {S : Constraints} (c : SessionCoins E S) : Prop := c.first.opening.Fit S ∧ c.second.opening.Fit S
+
+/-! ## The conversation at a statement -/
+
+variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+  (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
+  (constraints : CircuitStatement D commit → Constraints)
+  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest]
+  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
+  (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
+  (low : E → Nat)
+
+local notation "flockAt" => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
+  (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
+  (constraints := constraints)
+
+/-- **The verdict**: `flock` on the response read from the messages and the coins read from the draws; a message or a
+draw that does not read is refused. -/
+def decideSession (s : CircuitStatement D commit) (drawn : Message)
+    (ms : Fin (sends (sessionTurns (constraints s) numberBits)) → Message) : Bool :=
+  match (readSessionCoins coin numberBits (constraints s)).all drawn,
+      (readSession coin numberBits digest digestBits (constraints s)).all (List.ofFn ms) with
+  | some c, some r => flockAt s r c
+  | _, _ => false
+
+/-- **Flock's conversation** at a statement. -/
+def conversation (s : CircuitStatement D commit) : Protocol (Local Ask) Empty Unit :=
+  converse (sessionTurns (constraints s) numberBits)
+    (decideSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
+      saltBits low s)
+
+/-- The response any prover σ sends against the coins c, read back from its messages; none where a message is missing
+or does not read. -/
+def response (s : CircuitStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) :
+    Option (SessionResponse Digest E E (constraints s)) :=
+  ((List.ofFn (talkRun (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))).mapM id).bind
+    (readSession coin numberBits digest digestBits (constraints s)).all
+
+/-- The verdict of σ's run against the coins c. -/
+def verdictAt (s : CircuitStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) : Option Message :=
+  verdictRun (sessionTurns (constraints s) numberBits)
+    (decideSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
+      saltBits low s) σ (sessionDraws coin numberBits c)
+
+/-- What the extractor reads of a run: the verdict, and the response. -/
+def transcript (s : CircuitStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) :
+    Option Message × Option (SessionResponse Digest E E (constraints s)) :=
+  (verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits
+    low s σ c, response coin numberBits digest digestBits D commit constraints s σ c)
+
+/-! ## The honest prover -/
+
+/-- Coins of the schedule's lengths, every one zero: what the honest prover reads where a coin is not drawn yet. -/
+def zeroOpeningCoins (m : Nat) : OpeningCoins E :=
+  let zeros := fun n => List.replicate n (0 : E)
+  let wides := fun n => List.replicate n (⟨0, 0⟩ : Wide E)
+  let query := fun (lv : Level) => (⟨zeros lv.queries, zeros (Nat.log2 (lv.queries - 1) + 1), 0⟩ : QueryCoins E)
+  ⟨zeros (m - 7), 0, (List.range (levelsAt m - 1)).map fun l =>
+      ⟨wides (lanesAt m l), [(zeros ((levelAt m (l + 1)).cols + 4), 0), (zeros ((levelAt m (l + 1)).cols + 4), 0)],
+        query (levelAt m l)⟩,
+    wides (lanesAt m (levelsAt m - 1)), query (levelAt m (levelsAt m - 1))⟩
+
+def zeroCoins (S : Constraints) : SessionCoins E S :=
+  let rep : RepetitionCoins E S := ⟨⟨fun _ => 0, 0, fun _ => 0⟩, ⟨0, 0, 0, fun _ => 0⟩, ⟨fun _ _ => 0, fun _ => 0⟩,
+    zeroOpeningCoins (E := E) S.m⟩
+  ⟨fun _ _ => 0, rep, rep⟩
+
+/-- The coins a prefix of the draws fixes, the rest zero. -/
+def completeCoins (S : Constraints) (q : Message) : SessionCoins E S :=
+  ((readSessionCoins coin numberBits S).all
+    (q ++ ((sessionDraws coin numberBits (zeroCoins S)).flatten.drop q.length))).getD (zeroCoins S)
+
+/-- **The honest prover**: at its k-th turn, on the coins drawn so far, the k-th message of the session at those coins,
+the rest zero. -/
+def honestProver [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
+    Strategy :=
+  Strategy.turns fun k xs => match xs with
+    | [q] => (sessionMessages coin numberBits digest digestBits (constraints s)
+        (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
+          (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
+          (encode := encode) s a tape (completeCoins coin numberBits (constraints s) q)))[k]?
+    | _ => none
+
+/-! ## The three laws (`ConversationLaw.lean`) -/
+
+/-- The codecs write numbers and digests of their widths and read back what they write. -/
+structure Codecs : Prop where
+  (long : ∀ e, (coin.encode e).length = numberBits)
+  (back : ∀ e, coin.decode (coin.encode e) = some e)
+  (longDigest : ∀ d, (digest.encode d).length = digestBits)
+  (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
+
+/-- **(a) Any prover's run**: against coins of the schedule's lengths, the run of any prover σ is accepted exactly
+where its response reads and `flock` accepts it; a refused or malformed message is not accepted. -/
+def RunLaw : Prop := ∀ s (σ : Strategy) (c : SessionCoins E (constraints s)), Codecs coin numberBits digest digestBits →
+  c.Fit →
+  (verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits low
+    s σ c = some [true] ↔
+    (response coin numberBits digest digestBits D commit constraints s σ c).any fun r => flockAt s r c)
+
+/-- **(b) The order**, for any list of turns and any prover σ: two lists of draws that agree on the draws before the
+prover's i-th turn give the same messages at its turns up to the i-th. -/
+def OrderLaw : Prop := ∀ (ts : List Move) (σ : Strategy) (d d' : List Message) (i : Nat),
+  d.take (drawsBefore ts i) = d'.take (drawsBefore ts i) →
+  ∀ j : Fin (sends ts), j.val ≤ i → talkRun ts σ d j = talkRun ts σ d' j
+
+/-- **(b) at Flock**: the cap is sent before any coin, and every message of the first repetition before any coin of the
+second: its last message follows the link points and at most the first repetition's draws. -/
+def SessionOrder : Prop := ∀ S : Constraints,
+  drawsBefore (sessionTurns S numberBits) 0 = 0 ∧
+  drawsBefore (sessionTurns S numberBits) (sends (repetitionTurns S numberBits)) ≤
+    1 + (repetitionDraws coin numberBits (zeroCoins (E := E) S).first).length
+
+/-- **(c) The honest run**: against coins of the schedule's lengths, the honest prover's response is the session. -/
+def HonestLaw [Inhabited Digest] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
+  Codecs coin numberBits digest digestBits → 22 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →
+  response coin numberBits digest digestBits D commit constraints s
+    (honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
+      saltBits low s a tape) c =
+    some (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω)
+      (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
+      (constraints := constraints) (encode := encode) s a tape c)
+
+/-! ## The headlines on the conversation's run -/
+
+/-- **Completeness on the run**: for an opening that satisfies the relation, the honest prover's run is accepted on all
+but ε of the draws of its tape and the coins. -/
+def ConversationCompleteness [Inhabited Digest] (s : CircuitStatement D commit)
+    (draws : List (List Bool × SessionCoins E (constraints s))) (ε : Nat) : Prop :=
+  Complete (Statement := Unit) (fun _ a => Relation D eval commit s a)
+    (fun _ a t => honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω
+      node leaf saltBits low s a t) id
+    (fun σ c _ => verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node
+      leaf saltBits low s σ c)
+    (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ ε)
+
+/-- **Knowledge soundness on the run**: `KnowledgeSoundness` at the run of any prover of the conversation, read as its
+verdict and its response. -/
+def ConversationKnowledgeSoundness (s : CircuitStatement D commit) {Seed : Type}
+    (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s))) (seeds : List Seed)
+    (efficient : (Unit → Seed → Extractor (SessionCoins E (constraints s))
+      (Option Message × Option (SessionResponse Digest E E (constraints s))) (Opening D (Blind := Blind))) → Prop)
+    (e : Errors) (broken lost : Strategy → Nat) : Prop :=
+  KnowledgeSoundness D eval commit constraints s
+    (transcript coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits
+      low s) (fun t => t.1 = some [true]) points coins seeds efficient e broken lost
+
+end Constructions.FlockTyped
