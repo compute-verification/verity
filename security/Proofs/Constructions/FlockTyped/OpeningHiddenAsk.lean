@@ -59,15 +59,11 @@ def padBasis (cols p i : ℕ) : F := xhat ω (svTable ω (cols + 1)) (cols + 1) 
 def padFactor (cols p : ℕ) : F := c + (whats ω (svTable ω (cols + 1)) p (cols + 1)).getD cols 0
 
 omit [CharP F 2] [Extension F] in
-theorem padAt_range (cols n : ℕ) (f : ℕ → F) (p : ℕ) :
-    padAt ω (0 : F) c cols ((List.range n).map f) p = (∑ i ∈ range n, f i * padBasis ω cols p i) * padFactor ω c cols p := by
-  simp only [padAt, range_zipIdx, List.foldl_map]
-  rw [foldl_range]; rfl
-
-theorem padAt_range_wide (cols n : ℕ) (f : ℕ → Wide F) (p : ℕ) :
-    padAt ω (0 : Wide F) c cols ((List.range n).map f) p =
-      (∑ i ∈ range n, f i * Wide.ofE (padBasis ω cols p i)) * Wide.ofE (padFactor ω c cols p) := by
-  simp only [padAt, range_zipIdx, List.foldl_map, smul_ofE]
+/-- A padding's codeword, its coefficients in any ring V that F multiplies through φ: F itself, or `Wide F`. -/
+theorem padAt_range {V : Type} [CommRing V] [HMul V F V] (φ : F → V) (through : ∀ (v : V) (e : F), v * e = v * φ e)
+    (cols n : ℕ) (f : ℕ → V) (p : ℕ) : padAt ω (0 : V) c cols ((List.range n).map f) p =
+      (∑ i ∈ range n, f i * φ (padBasis ω cols p i)) * φ (padFactor ω c cols p) := by
+  simp only [padAt, range_zipIdx, List.foldl_map, through]
   rw [foldl_range]; rfl
 
 /-- **The padding's combination encodes the lanes' paddings combined**: at the lanes' coins and the pair's. -/
@@ -76,8 +72,8 @@ theorem padding_padAt (lv : Level) (bl : Blinds F) (rep : ℕ) (fold : List (Wid
       ∑ l ∈ range (2 ^ lv.lanes), eqList fold l * Wide.ofE (padAt ω 0 c lv.cols (bl.lane lv l) p) +
         ρ.1 * Wide.ofE (padAt ω 0 c lv.cols (bl.lane lv (2 ^ lv.lanes + 2 * rep)) p) +
         ρ.2 * Wide.ofE (padAt ω 0 c lv.cols (bl.lane lv (2 ^ lv.lanes + 2 * rep + 1)) p) := by
-  simp only [Blinds.padding, Blinds.lane, padAt_range_wide, padAt_range, foldl_sum, range_sum, smul_ofE, ofE_mul,
-    ofE_sum]
+  simp only [Blinds.padding, Blinds.lane, padAt_range ω c Wide.ofE smul_ofE, padAt_range ω c id (fun _ _ => rfl),
+    id_eq, foldl_sum, range_sum, smul_ofE, ofE_mul, ofE_sum]
   simp only [add_mul, Finset.sum_add_distrib, Finset.sum_mul, Finset.mul_sum]
   rw [Finset.sum_comm (s := range lv.tPad)]
   have e : ∀ (a b x y : Wide F), a * b * x * y = a * (b * x * y) := fun _ _ _ _ => by ring
@@ -142,42 +138,6 @@ section queries
 variable {Digest : Type} [Inhabited Digest] [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ)
 
-omit [CharP F 2] in
-/-- **The answers open**: for rows of `width` words, every query of a level's commitment opens to its cap. -/
-theorem rows_paths (lv : Level) (row : ℕ → List Word) (ss : List (List Bool)) (q : QueryCoins F) (width : ℕ)
-    (hcap : lv.cap ≤ lv.d) (hss : ss.length = 2 ^ lv.d) (hsalt : ∀ s ∈ ss, s.length = saltBits)
-    (hrow : ∀ p < 2 ^ lv.d, (row p).length = width) :
-    pathsAt node leaf saltBits width lv (commitRows node leaf lv row ss).2 (positions low lv q.queries)
-      (ask ω low lv (commitRows node leaf lv row ss).1 q).2 = true := by
-  have pos_lt := positions_lt low lv q.queries
-  simp only [pathsAt, ask, commitRows, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
-    List.all_map, List.all_eq_true, Function.comp]
-  set rows := (List.range (2 ^ lv.d)).map row
-  set bottom := (List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p [])
-  have hb : bottom.length = 2 ^ lv.d := by simp [bottom]
-  have hrow' : ∀ p < 2 ^ lv.d, (rows.getD p []).length = width := fun p hp => by
-    simp [rows, List.getD_eq_getElem?_getD, hp, hrow p hp]
-  have hleaf : ∀ p < 2 ^ lv.d, bottom.getD p default = leaf (rows.getD p []) (ss.getD p []) := fun p hp => by
-    simp [bottom, List.getD_eq_getElem?_getD, hp]
-  refine ⟨⟨⟨⟨?_, trivial⟩, trivial⟩, trivial⟩, fun p hp => ?_⟩
-  · rw [iterate_length node lv.d bottom hb _ (by omega), show lv.d - (lv.d - lv.cap) = lv.cap by omega]
-  have hp' := pos_lt p hp
-  have hk : p >>> (lv.d - lv.cap) < ((above node)^[lv.d - lv.cap] bottom).length := by
-    rw [iterate_length node lv.d bottom hb _ (by omega), Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (by rw [← pow_add, show lv.d - lv.cap + (lv.d - (lv.d - lv.cap)) = lv.d by omega]; exact hp')
-  simp only [opens, Bool.and_eq_true, beq_iff_eq]
-  refine ⟨⟨⟨hrow' p hp', by simp [siblings]⟩, ?_⟩, ?_⟩
-  · refine hsalt _ ?_
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show p < ss.length by omega), Option.getD_some]
-    exact List.getElem_mem _
-  · have hc := climb_siblings node lv.d (lv.d - lv.cap) (by omega) bottom hb hp' _ le_rfl
-    have hget : ((above node)^[lv.d - lv.cap] bottom).getD (p >>> (lv.d - lv.cap)) default =
-        ((above node)^[lv.d - lv.cap] bottom)[p >>> (lv.d - lv.cap)] := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-    rw [hleaf p hp', hget] at hc
-    rw [List.getElem?_eq_getElem hk]
-    simp only [hc, decide_true]
-
 theorem enforced_sum (fold : List (Wide F)) (alpha : List F) (rows : List (List Word)) :
     enforced pack fold alpha rows = (rows.zipIdx.map fun x =>
       (x.1.zipIdx.map fun y => eqList fold y.2 * Wide.ofE (pack y.1)).sum * Wide.ofE (eqList alpha x.2)).sum := by
@@ -186,19 +146,6 @@ theorem enforced_sum (fold : List (Wide F)) (alpha : List F) (rows : List (List 
   congr 1
   refine List.map_congr_left fun x _ => ?_
   rw [foldl_sum, zero_add]
-
-omit [CharP F 2] [Extension F] in
-theorem take_zipIdx (row : List Word) (L : ℕ) (hL : L ≤ row.length) :
-    (row.take L).zipIdx = (List.range L).map fun l => (row.getD l fun _ => false, l) := by
-  apply List.ext_getElem (by simp; omega)
-  intro i h₁ h₂
-  simp at h₂
-  simp [List.getElem_zipIdx, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < row.length by omega)]
-
-omit [Field F] [CharP F 2] [Extension F] in
-theorem zip_map_self {α β : Type} (f : α → β) : ∀ l : List α, (l.map f).zip l = l.map fun a => (f a, a)
-  | [] => rfl
-  | a :: l => by simp [zip_map_self f l]
 
 /-- **Level 0's hidden queries' law**: on salts of the level's sizes, lane coins of its many and a repetition below two,
     where `pack` reads back what `unpack` writes, the answers open to the hidden cap at rows of `extraLanes` words more,
@@ -244,7 +191,7 @@ theorem hidden_ask (lv : Level) (bl : Blinds F) (rep : ℕ) (g : ℕ → F) (ss 
           padAt ω 0 c lv.cols (bl.padding lv rep fold ρ) x.1) * Wide.ofE (eqList q.alpha x.2) =
       (∑ cc ∈ range (2 ^ lv.cols), Wide.ofE (X x.1 cc) * blindedWord lv bl rep g fold ρ cc) *
         Wide.ofE (eqList q.alpha x.2) := fun x _ => by
-    rw [take_zipIdx _ _ (by rw [hlen]; omega), List.map_map, ← add_mul]
+    rw [take_zipIdx (fun _ => false) _ _ (by rw [hlen]; omega), List.map_map, ← add_mul]
     congr 1
     have := hidden_row_value ω c pack unpack lv bl rep g fold ρ x.1 hpack hrep hfold
     simp only at this

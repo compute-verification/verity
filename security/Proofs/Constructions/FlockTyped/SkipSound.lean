@@ -38,12 +38,13 @@ theorem skip_apart {n : ℕ} (elements : List F) (nodup : elements.Nodup) (lagra
       sum (2 ^ n) fun j => eqAt x j * cz (k + 64 * j))
     (ab c : Fin 64 → F) :
     hits elements (fun z =>
-      skipRound (fun u v => ∑ i, u i * v i) (skip.vanishing z) (skip.other z) ab c =
+      skipRound rowDot (skip.vanishing z) (skip.other z) ab c =
         (sum (2 ^ n) fun j => eqAt x j *
           ((dot (lagrange z) fun s => az (s + 64 * j)) * dot (lagrange z) fun s => bz (s + 64 * j))) ∧
-      (∑ i, skip.other z i * c i) = sum (2 ^ n) fun j => eqAt x j * dot (lagrange z) fun s => cz (s + 64 * j)) ≤
+      rowDot (skip.other z) c = sum (2 ^ n) fun j => eqAt x j * dot (lagrange z) fun s => cz (s + 64 * j)) ≤
       127 := by
   obtain ⟨hW, hWd, hL, hO, hOr, hV, hVr, hVd⟩ := P
+  rw [show (rowDot : (Fin 64 → F) → (Fin 64 → F) → F) = fun u v => ∑ i, u i * v i from funext₂ rowDot_eq]
   have eL : ∀ z, lagrange z = fun s => (W s).eval z := fun z => funext (hL z)
   have eO : ∀ z, skip.other z = fun i => (O i).eval z := fun z => funext (hOr z)
   have eV : ∀ z, skip.vanishing z = fun i => (V i).eval z := fun z => funext (hVr z)
