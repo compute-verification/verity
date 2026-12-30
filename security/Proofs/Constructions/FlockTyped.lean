@@ -13,9 +13,11 @@ import Proofs.Constructions.FlockTyped.LincheckEvents
 import Proofs.Constructions.FlockTyped.ZerocheckPhase
 import Proofs.Constructions.FlockTyped.DeployedField
 import Proofs.Constructions.FlockTyped.DeployedZerocheck
+import Proofs.Constructions.FlockTyped.DeployedFold
 import Proofs.Constructions.FlockTyped.DeployedLincheck
 import Proofs.Constructions.FlockTyped.Deployed
 import Proofs.Constructions.FlockTyped.RingSwitchPhase
+import Proofs.Constructions.FlockTyped.DeployedPacking
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.DeployedLink
@@ -46,13 +48,14 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedField.lean`, the zerocheck's law at the deployed field, skip domain and fixed coordinates
 (`zerocheck_deployed_correct`).
 `DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_accepts_iff`).
+`DeployedFold.lean`, the circuit the deployed lincheck folds is the typed one (`folded_eq`).
 `DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
 `RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
-`basis_eq_typed`, `basis_at`, `packing_facts`).
+`basis_eq_typed`, `basis_at`), at the deployed packing (`DeployedPacking.lean`: `packing_facts`).
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
 `DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
