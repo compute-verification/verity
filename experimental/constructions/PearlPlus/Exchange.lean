@@ -28,12 +28,12 @@ def evaluate (σ : Strategy) : ∀ {A B}, Op A B → (A → Option Message) → 
 
 /-- The verifier receives all five outputs. Only a missing remote input
     stops delivery. The check itself can reject a complete transcript. -/
-def run (g : Dataflow (Placed Party Op) (Fin 3) (Fin 5))
-    (σ : Strategy) (check : List Message → Bool) (d c s : Message) :
+def run (g : Dataflow.Program Op Party (Fin 3) (Fin 5))
+    (σ : Strategy) (check : List Message → Bool) (d c s : Message) (orders : g.Orders := by deriveOrders) :
     List (Party × Option Message) × Option Message :=
-  let (sent, result) := g.runPair "prover" "verifier"
+  let (sent, result) := runPair "prover" "verifier"
     (fun _ => "verifier") (fun _ => "verifier") (evaluate σ) (fun _ => false)
-    (some ∘ #v[d,c,s].get) Option.isSome
+    g (some ∘ #v[d,c,s].get) Option.isSome orders
   (sent, result.bind fun z => do
     let transcript ← (List.ofFn fun i => z.2 ⟨i,rfl⟩).mapM id
     return [check transcript])

@@ -30,9 +30,9 @@ determines the noise for the whole multiplication. Changing a draw never regener
 * `d1_reference` and `ncp_reference` compare both outputs with the integer protocols.
   `d1_correct` and `ncp_correct` give exactness on signed 7-bit inputs for k ≤ 2¹⁹ − 1.
 * `TwoRows.useful` and `TwoRows.agrees` compare a 2×1 integer example with
-  two binary products. `TwoRows.bounds` and `TwoRows.transfer` concern the low
-  bits of the two accumulators. The example uses three independent challenge bits
-  and lies outside the deployed shape range.
+  two binary products. `TwoRows.bounds` gives the gate, source and communication
+  bounds for the low bits of the two accumulators. The example uses three
+  independent challenge bits and lies outside the deployed shape range.
 * `pearlFP8_checkedTile` in `MatmulVerifier.lean` compares the verifier's product calculation
   with the full multiplication in `evidence/Constructions/Accounting/Matmul.lean`.
   For valid selected rows, a successful calculation returns exactly the selected

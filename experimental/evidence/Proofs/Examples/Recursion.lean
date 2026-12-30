@@ -170,7 +170,7 @@ namespace Selection
 open Verity Verity.Security
 
 private def src : Protocol (Send Data "P" "V") (Fin 1) Unit :=
-  .cond (k := 1) 0
+  .cond (K := Fin 1) 0
     (.letOp (.action (n := 0) (.verifier (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.letOp (.action (n := 0) (.verifier (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.ret fun _ => .inr 0)
@@ -187,7 +187,7 @@ example :
     ¬Normal "P" "V" g := by
   intro test g h
   obtain ⟨_,_,eq⟩ := (h.verifier (a := ⟨1,test⟩) (by
-    simp [g,Dataflow.actions_action,Dataflow.actions_ret])).mp rfl
+    simp [g,Dataflow.Program.actions_action,Dataflow.Program.actions_ret])).mp rfl
   let asks (op : Local Data 1) := match op with | .atParty _ .none _ => false | _ => true
   exact Bool.false_ne_true (congrArg asks eq)
 
@@ -271,7 +271,7 @@ theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
 -- On the false arm the first challenge is padding. A prover can
 -- still see it and abort when it is zero. Always substituting zero
 -- for unused challenges would lose every accepting transcript.
-private def withReply := Normalize.schedule (Verity.Dataflow.comp (.letOp (.action (n := 0) (.prover 1 .bit fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())) src.withInput)
+private def withReply := Normalize.schedule (Verity.Dataflow.Program.comp (.letOp (.action (n := 0) (.prover 1 .bit fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())) src.withInput)
 
 private def respond (xs : List Message) : Option Message :=
   if xs[1]? == some [true] then some [true] else none

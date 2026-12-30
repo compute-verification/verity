@@ -15,7 +15,7 @@ open Verity
 universe u
 variable {I : Inputs} {p v : Party} {X Y Z S O : Type} {n : Nat} {Op : Nat → Type u}
 
-open Dataflow in
+open Dataflow.Program in
 /-- Encoding replies preserves the order, arity and owner of the operations
     in the graph. Whether a particular execution reaches them can change. -/
 theorem Protocol.lower_turns {R : Type}
@@ -23,7 +23,10 @@ theorem Protocol.lower_turns {R : Type}
     (g.mapActions (Send.lower finish)).actions.map (fun a => (a.1, a.2.party)) =
     g.actions.map (fun a => (a.1, a.2.party)) := by
   rw [mapActions_eq_expand, actions_implement]
-  simp only [atom, actions_action, actions_ret]
+  have single {k} (op : Local I k) :
+      (Dataflow.Program.prim (Tag := Empty)
+        (.action op : Instruction (Local I) WireFn (Fin k) Unit)).actions = [⟨k,op⟩] := rfl
+  simp only [single]
   induction g.actions with
   | nil => rfl
   | cons a rest ih =>
@@ -35,13 +38,13 @@ open Normalized
 variable {supply : Supply I}
 
 theorem TotalReplies.ret (refs : Y → X) :
-    TotalReplies supply (Dataflow.ret (Op := Instruction (Send I p v) WireFn) refs) := by
-  simp [TotalReplies,Dataflow.actions,Dataflow.operations]
+    TotalReplies supply (Dataflow.Program.ret (G := Instruction (Send I p v) WireFn) refs) := by
+  simp [TotalReplies,Dataflow.Program.actions,Dataflow.Program.operations]
 
 theorem TotalReplies.action {op : Send I p v Nat n} {rest : Protocol (Send I p v) (X ⊕ Unit) Y}
     (args : Fin n → X) (reply : TotalReply supply op) (next : TotalReplies supply rest) :
     TotalReplies supply (.letOp (.action op) args rest) := by
-  simpa only [TotalReplies,Dataflow.actions_action,List.forall_mem_cons] using And.intro reply next
+  simpa only [TotalReplies,Dataflow.Program.actions_action,List.forall_mem_cons] using And.intro reply next
 
 theorem TotalReplies.compute {K : Type} (f : WireFn n K) (args : Fin n → X)
     {rest : Protocol (Send I p v) (X ⊕ K) Y} (next : TotalReplies supply rest) :
@@ -49,54 +52,47 @@ theorem TotalReplies.compute {K : Type} (f : WireFn n K) (args : Fin n → X)
 
 theorem TotalReplies.rewire {g : Protocol (Send I p v) X Y} (h : TotalReplies supply g) (f : X → Z) :
     TotalReplies supply (g.rewire f) := by
-  simpa only [TotalReplies,Dataflow.actions_rewire] using h
+  simpa only [TotalReplies,Dataflow.Program.actions_rewire] using h
 
 theorem TotalReplies.comp_withInput {g : Protocol (Send I p v) X Y} {h : Protocol (Send I p v) (X ⊕ Y) Z}
     (left : TotalReplies supply g) (right : TotalReplies supply h) :
     TotalReplies supply (h.comp g.withInput) := by
-  simpa only [TotalReplies,Dataflow.actions_comp,Dataflow.actions_withInput,List.forall_mem_append] using And.intro left right
+  simpa only [TotalReplies,Dataflow.Program.actions_comp,Dataflow.Program.actions_withInput,List.forall_mem_append] using And.intro left right
 
 theorem TotalReplies.comp {g : Protocol (Send I p v) X Y} {h : Protocol (Send I p v) Y Z}
     (left : TotalReplies supply g) (right : TotalReplies supply h) :
     TotalReplies supply (h.comp g) := by
-  simpa only [TotalReplies,Dataflow.actions_comp,List.forall_mem_append] using And.intro left right
+  simpa only [TotalReplies,Dataflow.Program.actions_comp,List.forall_mem_append] using And.intro left right
 
 theorem TotalReplies.cond {t e : Protocol (Send I p v) X (Fin n)}
     {rest : Protocol (Send I p v) (X ⊕ Fin n) Y} (b : X) (yes : TotalReplies supply t)
     (no : TotalReplies supply e) (next : TotalReplies supply rest) :
     TotalReplies supply (.cond b t e rest) := by
-  simpa only [TotalReplies,Dataflow.actions_cond,List.forall_mem_append] using And.intro (And.intro yes no) next
+  simpa only [TotalReplies,Dataflow.Program.actions_cond,List.forall_mem_append] using And.intro (And.intro yes no) next
 
-theorem TotalReplies.loop {body : Fin n → Protocol (Send I p v) (S ⊕ X) (S ⊕ Y)}
-    {rest : Protocol (Send I p v) (Z ⊕ Dataflow.Batch S n Y) O}
-    (args : Dataflow.Batch S n X → Z) (each : ∀ i, TotalReplies supply (body i))
-    (next : TotalReplies supply rest) : TotalReplies supply (.loop body args rest) := by
-  intro a ha
-  rw [Dataflow.actions_loop,List.mem_append,List.mem_flatMap] at ha
-  rcases ha with ⟨i,_,hi⟩ | last
-  · exact each i a hi
-  · exact next a last
-
-theorem TotalReplies.scan {body : Fin n → Protocol (Send I p v) (S ⊕ X) (S ⊕ Y)}
+theorem TotalReplies.unroll {body : Fin n → Protocol (Send I p v) (S ⊕ X) (S ⊕ Y)}
     (each : ∀ i, TotalReplies supply (body i)) :
-    TotalReplies supply (Dataflow.scan body) :=
-  .loop id each (by simp [TotalReplies,Dataflow.actions,Dataflow.operations])
+    TotalReplies supply (Dataflow.Program.unroll body) := by
+  intro a ha
+  rw [Dataflow.Program.actions_unroll, List.mem_flatMap] at ha
+  obtain ⟨i,_,ha⟩ := ha
+  exact each i a ha
 
 theorem TotalReplies.map {body : Fin n → Protocol (Send I p v) X Y}
     (each : ∀ i, TotalReplies supply (body i)) :
-    TotalReplies supply (Dataflow.mapIndexed body) := by
+    TotalReplies supply (Dataflow.Program.mapIndexed body) := by
   intro a ha
-  simp only [Dataflow.mapIndexed,Dataflow.scan,Dataflow.actions_comp,
-    Dataflow.actions_rewire,Dataflow.actions_loop,Dataflow.actions_ret,List.append_nil,List.mem_flatMap] at ha
+  simp only [Dataflow.Program.mapIndexed,Dataflow.Program.actions_comp,
+    Dataflow.Program.actions_rewire,Dataflow.Program.actions_unroll,Dataflow.Program.actions_ret,List.append_nil,List.mem_flatMap] at ha
   obtain ⟨i,_,hi⟩ := ha
   exact each i a hi
 
 theorem TotalReplies.expand (rule : ∀ {k}, Op k → Protocol (Send I p v) (Fin k) Unit)
-    (g : Dataflow (Instruction Op WireFn) X Y)
+    (g : Dataflow.Program (Instruction Op WireFn) Empty X Y)
     (localRule : ∀ a ∈ g.actions, TotalReplies supply (rule a.2)) :
-    TotalReplies supply (g.expand (Dataflow.implement rule)) := by
+    TotalReplies supply (g.expand (Dataflow.Program.implement rule)) := by
   intro a ha
-  rw [Dataflow.actions_implement,List.mem_flatMap] at ha
+  rw [Dataflow.Program.actions_implement,List.mem_flatMap] at ha
   obtain ⟨op,mem,h⟩ := ha
   exact localRule op mem a h
 
@@ -105,7 +101,7 @@ theorem TotalReplies.challenged (challenge : I v Message × Nat) (send : I p Uni
     (available : ∀ k, supply k send = some ()) :
     TotalReplies supply (Protocol.challenged challenge send width f) := by
   intro a ha
-  simp [Protocol.challenged,Dataflow.actions,Dataflow.operations,Dataflow.action?] at ha
+  simp [Protocol.challenged,Dataflow.Program.cond,Dataflow.Program.letOp,Dataflow.Program.actions,Dataflow.Program.operations,Dataflow.Program.action?] at ha
   rcases ha with rfl | rfl
   · trivial
   · intro k args
@@ -210,16 +206,6 @@ private theorem keep_bind {f : Build I p v X} {g : X → Build I p v Y}
     Preserves supply (f >>= g) :=
   fun active a h => post _ active _ (pre active a h)
 
-private theorem keep_loop {f : Fin n → (S ⊕ X → Wire) → Build I p v (S ⊕ Y → Wire)}
-    (each : ∀ i x, Preserves supply (f i x)) (x : Batch S n X → Wire) :
-    Preserves supply (iterateM f x) := by
-  induction n with
-  | zero => rw [iterateM]; exact fun _ _ h => h
-  | succ n ih =>
-    rw [iterateM]
-    exact keep_bind (each _ _) fun _ =>
-      keep_bind (ih (fun i => each i.succ) _) fun _ _ _ h => h
-
 private theorem keep_op {m : Nat} (op : Send I p v Nat m) (x : Fin m → Wire)
     (good : TotalReply supply op) : Preserves supply (perform op x) := by
   intro active a h
@@ -241,29 +227,27 @@ private theorem keep_op {m : Nat} (op : Send I p v Nat m) (x : Fin m → Wire)
 
 private theorem keep (g : Protocol (Send I p v) X Y) (all : TotalReplies supply g) (x : X → Wire) :
     Preserves supply (g.foldActions (m := Build I p v) perform (compute none) (fun _ => choose) x) := by
-  induction g with
-  | ret => rw [Verity.Dataflow.foldActions_ret]; exact fun _ _ h => h
-  | letOp instr args rest ih =>
-    cases instr with
+  induction g using Dataflow.Program.inductionUnroll with
+  | ret => exact fun _ _ h => h
+  | prim op =>
+    cases op with
     | action op =>
-      simp only [TotalReplies,Dataflow.actions_action,List.forall_mem_cons] at all
-      rw [Verity.Dataflow.foldActions_action]
-      exact keep_bind (keep_op op _ all.1) fun _ => ih all.2 _
-    | compute f =>
-      rw [Verity.Dataflow.foldActions_compute]
-      exact keep_bind (fun _ _ h => h) fun _ => ih all _
-  | cond b t e rest it ie ih =>
-    simp only [TotalReplies,Dataflow.actions_cond,List.forall_mem_append] at all
-    rw [Verity.Dataflow.foldActions_cond]
-    apply keep_bind _ (fun _ => ih all.2 _)
+      exact keep_bind (keep_op op _ (all ⟨_,op⟩ (by simp [Dataflow.Program.actions,
+        Dataflow.Program.operations,Dataflow.Program.action?]))) fun _ _ _ h => h
+    | compute f => exact fun _ _ h => h
+  | seq g a rest fst snd =>
+    simp only [TotalReplies,Dataflow.Program.actions_let,List.forall_mem_append] at all
+    rw [Dataflow.Program.foldActions_let]
+    exact keep_bind (fst all.1 _) fun _ => snd all.2 _
+  | branch b t e it ie =>
+    simp only [TotalReplies,Dataflow.Program.actions_branch,List.forall_mem_append] at all
+    rw [Dataflow.Program.foldActions_branch]
     intro active a h
     unfold choose
-    exact ie all.1.2 x _ _ (it all.1.1 x _ _ h)
-  | loop body args rest ib ih =>
-    simp only [TotalReplies,Dataflow.actions_loop,List.forall_mem_append] at all
-    rw [Verity.Dataflow.foldActions_loop]
-    refine keep_bind (keep_loop (fun i y => ib i ?_ y) _) (fun _ => ih all.2 _)
-    exact fun a h => all.1 a (List.mem_flatMap.mpr ⟨i,by simp,h⟩)
+    exact ie all.2 x _ _ (it all.1 x _ _ h)
+  | scan n p ih =>
+    rw [Dataflow.Program.foldActions_scan]
+    exact ih (by simpa only [TotalReplies, Dataflow.Program.actions_scan] using all) x
 
 private theorem good_total {ss : Layout I p v} (h : Good supply ss) (k : Nat) (xs : List Message) :
     Total supply ss k xs := by

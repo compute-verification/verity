@@ -20,11 +20,11 @@ theorem gather_isClaim (S : Constraints) (abc extras : Array _root_.Flock.Claim)
   rw [getElem!_pos _ k.val (by rw [Array.size_append, habc, hx]; exact hk)]
   unfold gather
   by_cases lt : k.val < 2
-  · rw [dif_pos lt, Array.getElem_append_left (by rw [habc]; exact lt)]
+  · rw [dite_eq_left lt, Array.getElem_append_left (by rw [habc]; exact lt)]
     by_cases z : k.val = 0
-    · rw [if_pos z, ← getElem!_pos abc k.val (by omega)]; simp only [z]; exact h₀
-    · rw [if_neg z, ← getElem!_pos abc k.val (by omega), show k.val = 1 by omega]; exact h₁
-  · rw [dif_neg lt, Array.getElem_append_right (by rw [habc]; omega)]
+    · rw [ite_eq_left z, ← getElem!_pos abc k.val (by omega)]; simp only [z]; exact h₀
+    · rw [ite_eq_right z, ← getElem!_pos abc k.val (by omega), show k.val = 1 by omega]; exact h₁
+  · rw [dite_eq_right lt, Array.getElem_append_right (by rw [habc]; omega)]
     have e := hl ⟨k.val - 2, by omega⟩
     rw [getElem!_pos extras _ (by rw [hx]; omega)] at e
     simpa [habc] using e

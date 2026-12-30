@@ -8,7 +8,7 @@ set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Program
-private abbrev Graph := Dataflow (Instruction (Node BitOp) GatesOnly)
+private abbrev Graph := Code BitOp
 
 /-! A program is a finite sequence of definitions and a main expression.
 Each definition can use only earlier ones. Definition 0 is the nearest.
@@ -58,13 +58,14 @@ private def uniform {n s a b : Nat} (t base : Nat) (init : Fin s → Fin n)
     (fits : base + t*a ≤ n) (body : Graph (Fin (s+a)) (Fin (s+b))) :
     Graph (Fin n) (Fin (s+t*b)) :=
   let step : Graph (Fin s ⊕ Fin a) (Fin s ⊕ Fin b) :=
-    (Verity.Dataflow.ret (Sum.elim (Fin.castAdd b) (Fin.natAdd s))).comp (body.rewire (Fin.addCases Sum.inl Sum.inr))
+    .let body (Fin.addCases Sum.inl Sum.inr) (.ret (Sum.inr ∘ Sum.elim (Fin.castAdd b) (Fin.natAdd s)))
   let item : Fin t × Fin a → Fin n := fun (i,j) =>
     ⟨base + (i.val*a + j.val), by
       have h := Nat.mul_le_mul_right a i.isLt
       rw [Nat.succ_mul] at h
       omega⟩
-  (Verity.Dataflow.ret (Fin.addCases Sum.inl (fun j => .inr (splitIndex j)))).comp ((Dataflow.scan (n := t) fun _ => step).rewire (Sum.elim init item))
+  .let (.scan t step) (Sum.elim init item) <|
+  .ret (Sum.inr ∘ Fin.addCases Sum.inl (fun j => .inr (splitIndex j)))
 
 private def loop (d : Table) (n t id : Nat) (args : List Nat) (base : Nat) :
     Option (Fragment n) := do
@@ -74,7 +75,8 @@ private def loop (d : Table) (n t id : Nat) (args : List Nat) (base : Nat) :
   if fits : s ≤ a ∧ s ≤ r ∧ base + t*(a-s) ≤ n then
     have e : s + (a-s) = a := by omega
     have f : s + (r-s) = r := by omega
-    let g := (Verity.Dataflow.ret (Fin.cast f)).comp (body.rewire (Fin.cast e.symm))
+    let g : Graph (Fin (s+(a-s))) (Fin (s+(r-s))) :=
+      .let body (Fin.cast e.symm) (.ret (Sum.inr ∘ Fin.cast f))
     return ⟨_, uniform t base init fits.2.2 g⟩
   else none
 
@@ -89,7 +91,7 @@ private def Body.link (d : Table) : Body → (n : Nat) → Option (Fragment n)
     let ⟨o,q⟩ ← k.link d (n+1)
     let some i := ref n i | none
     let some j := ref n j | none
-    return ⟨o,Dataflow.step (.gate .nand) #v[i,j] q⟩
+    return ⟨o,.step (.gate .nand) #v[i,j] q⟩
   | .output i k, n => do
     let ⟨o,q⟩ ← k.link d n
     let some a := ref n i | none
@@ -101,19 +103,20 @@ private def Body.link (d : Table) : Body → (n : Nat) → Option (Fragment n)
     let some j := ref n i | none
     let ⟨o,q⟩ ← k.link d (n+a)
     if h : a = b then
-      return ⟨o,.cond j (t.rewire w) ((Verity.Dataflow.ret (Fin.cast h)).comp (f.rewire w))
+      let other : Graph (Fin n) (Fin a) := .let f w (.ret (Sum.inr ∘ Fin.cast h))
+      return ⟨o,.let (.branch j (t.rewire w) other) id
         (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
     else none
   | .scan count body init base k, n => do
     let ⟨a,p⟩ ← loop d n count body init base
     let ⟨o,q⟩ ← k.link d (n+a)
-    return ⟨o,p.append q⟩
+    return ⟨o,.let p id (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
 
 def Description.link (p : Description) : Option (Program BitOp 2) := do
   let d ← p.defs.foldlM (init := ([] : Table)) fun table (n,code) => do
     return ⟨n,← code.link table n⟩ :: table
   let ⟨o,g⟩ ← p.main.link d 2
-  if h : o = 0 then return (Verity.Dataflow.ret (Fin.cast h.symm)).comp g else none
+  if h : o = 0 then return .let g id (.ret (Sum.inr ∘ Fin.cast h.symm)) else none
 
 
 def Description.run (p : Description) (x : List Bool) :=

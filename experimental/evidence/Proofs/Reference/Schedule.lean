@@ -1,6 +1,7 @@
 module
 
 public import evidence.Reference.Schedule
+public import evidence.Proofs.Reference.Interact
 public import verity.runtime.Runtime
 public import verity.protocols.Composition
 public import security.Proofs.Protocols.Dataflow
@@ -31,88 +32,144 @@ end Rounds.Local
 
 namespace Rounds
 open Verity
+open Dataflow.Program
 universe u
 variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
-  (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Local I k)
-  {next : Nat} (inputs : X → Fin next) {g : RoundList I} {outs : Y → Nat}
+  (p : Dataflow.Program (Instruction Op WireFn) Empty X Y) (action : ∀ {k}, Op k → Local I k)
+  {next : Nat} {g : RoundList I} {outs : Y → Nat}
+
+/-- The scheduled child runs first. The rest sees the original inputs and
+    the exact references returned by that child. -/
+theorem scheduleWires_let {A B : Type} {child : Protocol Op A B} {args : A → X}
+    {rest : Protocol Op (X ⊕ B) Y} {wire : ∀ {k}, Op k → (Fin k → Nat) → Round I}
+    {inputs : X → Nat}
+    (ok : scheduleWires (.let child args rest) wire next inputs = some (g,outs)) :
+    ∃ before mid after, scheduleWires child wire next (inputs ∘ args) = some (before,mid) ∧
+      scheduleWires rest wire (next + before.length) (Sum.elim inputs mid) = some (after,outs) ∧
+      g = before ++ after := by
+  simp only [scheduleWires,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
+  obtain ⟨⟨before,mid⟩,hp,⟨⟨after,outputs⟩,ht,e⟩⟩ := ok
+  cases e
+  exact ⟨before,mid,after,hp,ht,rfl⟩
 
 /-- All dependencies and results are in scope, including aliases to inputs. -/
-private theorem scheduleFlat_valid (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some (g,outs)) :
+theorem scheduleWires_valid (inputs : X → Nat) (early : ∀ i, inputs i < next)
+    (ok : scheduleWires p (fun op => (action op).wire) next inputs = some (g,outs)) :
     g.valid next ∧ ∀ i, outs i < next + g.length := by
   induction p generalizing next g with
   | ret refs =>
-    simp [scheduleFlat] at ok
+    simp [scheduleWires] at ok
     obtain ⟨rfl,rfl⟩ := ok
-    exact ⟨rfl,fun i => (inputs (refs i)).isLt⟩
-  | loop | cond => simp [scheduleFlat] at ok
-  | letOp instr args rest ih =>
+    exact ⟨rfl,fun i => early (refs i)⟩
+  | branch | scan => simp [scheduleWires] at ok
+  | annotate e _ _ => nomatch e
+  | prim instr =>
     cases instr with
-    | compute => simp [scheduleFlat] at ok
+    | compute => simp [scheduleWires] at ok
     | action op =>
-      simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
-      obtain ⟨⟨gs,ys⟩,h,e⟩ := ok
-      simp at e
-      obtain ⟨rfl,rfl⟩ := e
-      obtain ⟨valid,bound⟩ := ih _ h
-      refine ⟨?_,by simpa [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using bound⟩
-      simp only [RoundList.valid,List.zipIdx_cons,List.all_cons,List.zipIdx_succ,List.all_map] at valid ⊢
-      apply Bool.and_eq_true_iff.mpr
-      constructor
-      · apply List.all_eq_true.mpr
-        intro j hj
-        rw [Local.wire_dependencies] at hj
-        obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hj
-        exact decide_eq_true (inputs (args i)).isLt
-      · simpa [Function.comp_def,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using valid
+      simp [scheduleWires] at ok
+      obtain ⟨rfl,rfl⟩ := ok
+      refine ⟨?_,fun _ => Nat.lt_succ_self next⟩
+      simp [RoundList.valid,Local.wire_dependencies,List.all_eq_true,List.mem_ofFn]
+      exact early
+  | «let» child args rest ip it =>
+    obtain ⟨before,mid,after,hp,ht,rfl⟩ := scheduleWires_let ok
+    obtain ⟨vp,bp⟩ := ip _ (fun i => early (args i)) hp
+    have bound : ∀ i, Sum.elim inputs mid i < next + before.length := by
+      rintro (i|j)
+      · exact Nat.lt_add_right _ (early i)
+      · exact bp j
+    obtain ⟨vt,bt⟩ := it _ bound ht
+    rw [RoundList.valid_append,vp,vt]
+    exact ⟨rfl, by simpa only [List.length_append,Nat.add_assoc] using bt⟩
 
 variable {m : Type → Type} [Monad m] [LawfulMonad m]
-    (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
+
+/-- A completed prefix appends one entry per round and preserves the
+    original inputs. A refusal in the monad never reaches either continuation. -/
+theorem RoundList.fold_congr {α : Type}
+    (reply : Nat → Round I → List Message → m (Option Message))
+    (g : RoundList I) (h : History) {f f' : History → m α}
+    (same : ∀ hs : History, hs.size = h.size + g.length →
+      (∀ i, i < h.size → hs[i]? = h[i]?) → f hs = f' hs) :
+    (g.foldlM (RoundList.step reply) h >>= f) =
+      (g.foldlM (RoundList.step reply) h >>= f') := by
+  induction g generalizing h with
+  | nil => simpa only [List.foldlM_nil,pure_bind] using same h rfl (fun _ _ => rfl)
+  | cons r g ih =>
+    simp only [List.foldlM_cons,RoundList.step,bind_assoc,pure_bind]
+    apply bind_congr
+    intro msg
+    apply ih
+    intro hs len keep
+    refine same hs (by rw [Array.size_push] at len; simp; omega) ?_
+    intro i lt
+    rw [keep i (by simp; omega),Array.getElem?_push_lt lt,Array.getElem?_eq_getElem lt]
+
+variable (inputs : X → Fin next)
+variable (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
 
 /-- Starting after any prefix of the indicated length, the ordinary
     runtime loop returns the same outputs with the same effects. -/
-private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some (g,outs))
+private theorem scheduleWires_run (inputs : X → Nat) (early : ∀ i, inputs i < next)
+    (ok : scheduleWires p (fun op => (action op).wire) next inputs = some (g,outs))
     (h : History) (len : h.size = next) :
     (do let hs ← g.foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) h
         pure fun i => hs[outs i]?.join) =
-    runFlow (action := action) p provide deliver (fun i => h[(inputs i).val]?.join) := by
+    runFlow (action := action) p provide deliver (fun i => h[inputs i]?.join) := by
   induction p generalizing next g h with
   | ret refs =>
-    simp [scheduleFlat] at ok
+    simp [scheduleWires] at ok
     obtain ⟨rfl,rfl⟩ := ok
-    simp [runFlow,interactFlow,Verity.Dataflow.foldActions_ret,Function.comp_def]
-  | loop | cond => simp [scheduleFlat] at ok
-  | letOp instr args rest ih =>
+    simp [runFlow,interactFlow,foldActions_ret,Function.comp_def]
+  | branch | scan => simp [scheduleWires] at ok
+  | annotate e _ _ => nomatch e
+  | prim instr =>
     cases instr with
-    | compute => simp [scheduleFlat] at ok
+    | compute => simp [scheduleWires] at ok
     | action op =>
       subst next
-      simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
-      obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
-      simp at e
-      obtain ⟨rfl,rfl⟩ := e
-      simp only [List.foldlM_cons,RoundList.step,bind_assoc,pure_bind,runFlow,interactFlow,Verity.Dataflow.foldActions_action]
+      simp [scheduleWires] at ok
+      obtain ⟨rfl,rfl⟩ := ok
+      simp only [List.foldlM_cons,List.foldlM_nil,RoundList.step,bind_assoc,pure_bind,
+        runFlow,interactFlow,foldActions,runWith,dispatch]
       congr 1
-      · exact (action op).run_wire provide (Fin.val ∘ inputs ∘ args) (fun i => h[i]?.join)
-      · funext msg
-        rw [ih _ eq (h.push msg) (by simp)]
-        unfold runFlow interactFlow
-        congr 1
-        funext j
-        cases j with
-        | inl i => simp [Array.getElem?_push,Nat.ne_of_lt (inputs i).isLt]
-        | inr => simp
+      · exact (action op).run_wire provide inputs (fun i => h[i]?.join)
+      · funext msg; simp
+  | «let» child args rest ip it =>
+    subst next
+    obtain ⟨before,mid,after,hp,ht,rfl⟩ := scheduleWires_let ok
+    have e := fun i => early (args i)
+    have bound := (scheduleWires_valid child action _ e hp).2
+    have bound' : ∀ i, Sum.elim inputs mid i < h.size + before.length := by
+      rintro (i|j)
+      · exact Nat.lt_add_right _ (early i)
+      · exact bound j
+    have run := ip _ e hp h rfl
+    unfold runFlow interactFlow at run ⊢
+    erw [List.foldlM_append,foldActions_let,← run,bind_assoc,bind_assoc]
+    simp only [pure_bind]
+    apply RoundList.fold_congr
+    intro hs size keep
+    rw [it _ bound' ht hs size]
+    unfold runFlow interactFlow
+    congr 1
+    funext j
+    cases j with
+    | inl i => exact congrArg Option.join (keep _ (early i))
+    | inr i => rfl
+
 
 theorem schedule_valid (ok : schedule p action next inputs = some (g,outs)) :
     g.valid next ∧ ∀ i, outs i < next + g.length :=
-  scheduleFlat_valid p.unrollLoops action inputs ok
+  scheduleWires_valid p action _ (fun i => (inputs i).isLt) ok
 
 theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
     (h : History) (len : h.size = next) :
     (do let hs ← g.foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) h
         pure fun i => hs[outs i]?.join) =
-    runFlow (action := action) p provide deliver (fun i => h[(inputs i).val]?.join) := by
-  rw [scheduleFlat_run p.unrollLoops action inputs provide deliver ok h len]
-  simp only [runFlow, interactFlow, Dataflow.foldActions_unrollLoops]
+    runFlow (action := action) p provide deliver (fun i => h[(inputs i).val]?.join) :=
+  scheduleWires_run p action provide deliver _ (fun i => (inputs i).isLt) ok h len
 end Rounds
 
 namespace Rounds

@@ -44,13 +44,14 @@ theorem point_get (j : Fin S.m) : (st.regionPoint reg r)[j.val]! = regionPoint S
   rw [regionPoint_get st reg r hm hw j.val (by omega)]
   unfold regionPoint
   by_cases h : j.val < S.kLog
-  · rw [if_pos (by omega), dif_pos h, ← hR.free, idxOf?_val R.free ⟨j.val, h⟩]
+  · rw [ite_eq_left (by omega), dite_eq_left h, ← hR.free, idxOf?_val R.free ⟨j.val, h⟩]
     by_cases hf : (⟨j.val, h⟩ : Fin S.kLog) ∈ R.free
-    · rw [if_pos hf, dif_pos hf]
-    · rw [if_neg hf, dif_neg hf, hR.fixed ⟨j.val, h⟩ hf]
-  · rw [if_neg (by omega), dif_neg h]
+    · rw [ite_eq_left hf, dite_eq_left hf]
+    · rw [ite_eq_right hf, dite_eq_right hf, hR.fixed ⟨j.val, h⟩ hf]
+  · rw [ite_eq_right (by omega), dite_eq_right h]
     simp only [PT_LOCAL, hk]
 
+omit hm hk in
 /-- **The deployed region value is the typed one.** -/
 theorem value_eq (hr : r.size = 24 + S.blocksLog) (v : F128) (hv : st.regionValue reg r = .ok v) :
     v = regionValue S R (fun t => r[t.val]!) := by
@@ -90,7 +91,7 @@ theorem region_isClaim (hr : r.size = 24 + S.blocksLog) (v : F128) (hv : st.regi
   have hmS : st.m = S.m := by unfold Constraints.m; omega
   have six := S.six
   have hp : (st.regionPoint reg r).size = st.m := regionPoint_size st reg r
-  refine ⟨value_eq S st hm hk hb reg hw R hR r hr v hv, ?_, fun s => ?_, ?_, fun i => ?_⟩
+  refine ⟨value_eq S st hb reg hw R hR r hr v hv, ?_, fun s => ?_, ?_, fun i => ?_⟩
   · simp only [regionClaimOf, FlockLevel3.eqTable_size, Array.size_extract, hp]
     rw [show min 6 st.m - 0 = 6 by omega]; rfl
   · apply read.injective

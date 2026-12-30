@@ -46,6 +46,7 @@ def stepW (sch : List Level) (l : ℕ) (fc : FoldCoins F) (w : ℕ → Wide F) :
     consistency ω (sch.getD l ⟨0, 0, 0, 0⟩) (positions low (sch.getD l ⟨0, 0, 0, 0⟩) fc.query.queries) fc.query.alpha i *
       fc.query.batch
 
+omit [Extension F] in
 theorem foldl_weight {α β : Type} (s : Front F × β → α → Front F × β)
     (g : α → ℕ → Wide F) (hs : ∀ x a, (s x a).1.weight = fun i => x.1.weight i + g a i) :
     ∀ (L : List α) x, (L.foldl s x).1.weight = fun i => x.1.weight i + (L.map fun a => g a i).sum

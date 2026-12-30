@@ -1,6 +1,6 @@
 module
 
-public import security.Definitions.Transfer
+public import security.Definitions.Declared
 public import security.Proofs.Examples.Transfer.Product
 public import verity.circuits.Evaluation
 
