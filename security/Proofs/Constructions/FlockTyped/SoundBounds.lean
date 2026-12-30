@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.SoundSkeleton
+import Proofs.Constructions.FlockTyped.Plurality
 import constructions.Common.Break
 
 /-! The three event counts of Flock's knowledge soundness bounded apart (Merkle binding, extraction, the unbound
@@ -82,25 +83,37 @@ def Extraction [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Pro
       (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) *
         (seededDraws points coins (seqs (sessions points coins) reruns)).length
 
-/-- **Unbound**, still to be proved, at the words `words P` (each level's the plurality of its verifying rows over the
-    runs of P on one prefix of coins `before w l`, up to the level's cap): the unbound draws are at most a share c·√κ,
-    κ the share of colliding pairs among `forks`, the pairs of runs on one prefix up to a level's cap. The shape of
-    `forks` and c are to be fixed against the conversation. -/
-def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type}
+/-- **The unbound bound** of a run on `runs`: over each repetition w and level l above 0, the root of the prefixes'
+    number (the classes of `before w l` among `runs`), times 2^d_l, times level l's queries, times the ordered pairs of
+    runs on one prefix that collide above level 0 (`collide`). -/
+noncomputable def unboundBound [DecidableEq Digest] (S : Constraints) {X : Type} [DecidableEq X]
+    (run : Run (E := E) (Digest := Digest) S) (before : Fin 2 → Nat → SessionCoins E S → X)
+    (runs : List (SessionCoins E S)) : ℝ :=
+  ((Transfer.pairs (List.finRange 2) (List.range' 1 ((schedule S.m).length - 1))).map fun p =>
+    Real.sqrt ((classes (before p.1 p.2) runs).length * 2 ^ ((schedule S.m).getD p.2 noLevel).d *
+      ((schedule S.m).getD p.2 noLevel).queries * hits (Transfer.pairs runs runs) fun r =>
+        before p.1 p.2 r.1 = before p.1 p.2 r.2 ∧
+          (collide lagrange skip pinned packing ω node leaf saltBits low S true (r.1, run r.1) (r.2, run r.2)).isSome :
+        ℝ)).sum
+
+/-- **Unbound**, a count at the words `words P`, each a function of the coins `before w l`: the unbound draws are at
+    most the seeds' number times `unboundBound` of P's run on the sessions. A hypothesis at any words; proved at the
+    plurality words for any prover's run of the conversation on coins of the schedule's lengths
+    (`conversation_unbound_share`). -/
+def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type} [DecidableEq X]
     (run : Prover → Run (E := E) (Digest := Digest) S) (before : Fin 2 → Nat → SessionCoins E S → X)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (seeds : List (List (SessionCoins E S)))
-    (words : Prover → Fin 2 → Nat → X → Nat → List Word) (forks : List (SessionCoins E S × SessionCoins E S))
-    (c : ℝ) : Prop :=
+    (words : Prover → Fin 2 → Nat → X → Nat → List Word) : Prop :=
   ∀ P : Prover,
     (hits (seededDraws points coins seeds)
         (fun d => Unbound lagrange skip pinned packing ω node leaf saltBits low S
           (fun w l => words P w l (before w l d.1)) (d.1, run P d.1)) : ℝ) ≤
-      c * Real.sqrt ((hits forks fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S true
-          (w.1, run P w.1) (w.2, run P w.2)).isSome : ℝ) / forks.length) * (seededDraws points coins seeds).length
+      seeds.length * unboundBound lagrange skip pinned packing ω node leaf saltBits low S (run P) before
+        (sessions points coins)
 
-/-- **Numbers**, still to be proved: the count bound is at most 2^-205 of the draws, at the schedule's m. -/
+/-- **Numbers**, still to be proved: the count bound is at most 2^-200 of the draws, at the schedule's m. -/
 def Numbers (e : Errors) (L R K list : Nat) : Prop :=
-  (e.bound L R K list : ℝ) ≤ (2 : ℝ) ^ (-205 : ℤ) * (L * R ^ 2 * K)
+  (e.bound L R K list : ℝ) ≤ (2 : ℝ) ^ (-200 : ℤ) * (L * R ^ 2 * K)
 
 /-- Knowledge soundness holds at any weaker error. -/
 theorem KnowledgeSound.weaken {Statement Witness Verifier Coins Seed RunTranscript Prover : Type}
@@ -119,11 +132,13 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
   (constraints : DecidedStatement D commit → Constraints)
 
-/-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with Merkle binding, extraction,
-    the unbound words and the numbers: the accepted draws with no
-    extracted opening are at most 2^-205 of L·R²·K, plus `reruns` times the colliding level-0 pairs (each a collision
-    by `MerkleBinding`; `rooted`, the run's root one on every coins, no assumption for the conversation's run), plus a share 2^d₀/(e·reruns) and a share c·√κ of the draws. -/
+/-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with Merkle binding, extraction, the
+    unbound words and the numbers: the accepted draws with no extracted opening are at most 2^-200 of L·R²·K, plus
+    `reruns` times the colliding level-0 pairs (each a collision by `MerkleBinding`; `rooted`, the run's root one on
+    every coins, no assumption for the conversation's run), plus a share 2^d₀/(e·reruns) of the draws, plus the
+    seeds' number times `unboundBound`. -/
 theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}
+    [DecidableEq X]
     (run : Prover → Run (E := E) (Digest := Digest) (constraints s))
     (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
     (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s))) (reruns list : Nat)
@@ -131,7 +146,6 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Decide
       (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind))) → Prop)
     (e : Errors)
     (words : Prover → Fin 2 → Nat → X → Nat → List Word)
-    (forks : List (SessionCoins E (constraints s) × SessionCoins E (constraints s))) (c : ℝ)
     (rooted : ∀ P c c' m m', run P c = some m → run P c' = some m' → m.root = m'.root)
     (counts : KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits
       low s run before points coins (seqs (sessions points coins) reruns) efficient e list)
@@ -140,7 +154,7 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Decide
     (lost : Extraction lagrange skip pinned packing ω node leaf saltBits low (constraints s) run points coins
       reruns)
     (unbound : UnboundShare lagrange skip pinned packing ω node leaf saltBits low (constraints s) run before points
-      coins (seqs (sessions points coins) reruns) words forks c)
+      coins (seqs (sessions points coins) reruns) words)
     (numbers : Numbers e points.length coins.length (seqs (sessions points coins) reruns).length list) :
     let S := constraints s
     let draws := seededDraws points coins (seqs (sessions points coins) reruns)
@@ -150,14 +164,14 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Decide
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
         (constraints := constraints) s m t.1) efficient
       (fun P _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-205 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
+        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
         reruns * (sessions points coins).length ^ (reruns - 1) *
           (hits (Transfer.pairs (sessions points coins) (sessions points coins))
             (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1)
               (w.2, run P w.2)).isSome) : ℝ) +
         (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
-        c * Real.sqrt ((hits forks fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S true
-          (w.1, run P w.1) (w.2, run P w.2)).isSome : ℝ) / forks.length) * draws.length) := by
+        (seqs (sessions points coins) reruns).length *
+          unboundBound lagrange skip pinned packing ω node leaf saltBits low S (run P) before (sessions points coins)) := by
   dsimp only
   refine KnowledgeSound.weaken counts fun P x ev h => ?_
   have h₁ := (Nat.cast_le (α := ℝ)).mpr (h (words P))

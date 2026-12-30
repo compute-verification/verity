@@ -362,6 +362,125 @@ theorem front_congr {S : Constraints} (links : Fin (2 * S.regions.length) → Cl
 
 end weight
 
+/-! ## The opening of any prover's run -/
+
+section run
+variable {E Digest : Type} [OfNat E 0]
+  (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+  {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
+  (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
+
+/-- A response of the opening's shape, every number zero. -/
+def zeroOpening (m : Nat) : OpeningResponse Digest E :=
+  let z : Said E := (⟨0, 0⟩, ⟨0, 0⟩)
+  ⟨0, z, (List.range (levelsAt m - 1)).map fun l => ⟨List.replicate (lanesAt m l - 1) z, [], List.replicate 2 (0, z), z⟩,
+    List.replicate (lanesAt m (levelsAt m - 1) - 1) z, []⟩
+
+omit [OfNat E 0] in
+theorem repetitionPhase_turns (S : Constraints) : ((frontPhase coin numberBits S).append
+    (openingPhase coin numberBits digest digestBits S.m)).turns = repetitionTurns S numberBits :=
+  Phase.turns_append _ _
+
+/-- **The opening's messages of any prover σ** at repetition w and the coins c: each read from its move, zero where it
+    does not read. -/
+def openingAt (w : Fin 2) (c : SessionCoins E (constraints s)) : OpeningResponse Digest E :=
+  (sentAt coin numberBits D commit constraints s σ ((frontPhase coin numberBits (constraints s)).append
+    (openingPhase coin numberBits digest digestBits (constraints s).m))
+    ((⟨fun _ => 0, fun _ => 0, fun _ => (0, 0), 0, 0⟩, ⟨fun _ => (0, 0), fun _ => 0⟩, ⟨fun _ _ => 0⟩),
+      zeroOpening (constraints s).m) w c).2
+
+theorem zeroOpening_shaped (m : Nat) : (zeroOpening m : OpeningResponse Digest E).Shaped m :=
+  ⟨by simp [zeroOpening], fun l h => by simp [zeroOpening], by simp [zeroOpening]⟩
+
+theorem openingAt_shaped (w : Fin 2) (c : SessionCoins E (constraints s)) :
+    (openingAt coin numberBits digest digestBits D commit constraints s σ w c).Shaped (constraints s).m :=
+  (openingPhase_shaped coin numberBits digest digestBits _ _).mp (Phase.fill_shaped ((frontPhase coin numberBits
+    (constraints s)).append (openingPhase coin numberBits digest digestBits (constraints s).m)) _ _
+      ⟨front_shaped .., (openingPhase_shaped ..).mpr (zeroOpening_shaped _)⟩).2
+
+/-- **Any prover's opening follows the coins**: at two coins that agree on the link points, the repetitions' before
+    and repetition w's front coins. Of the draws: repetition w's opening coins, and at w = 1 the first repetition's, have
+    the schedule's lengths. -/
+theorem openingAt_follows (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
+    (fitW : (c.rep w).opening.Fit (constraints s)) (fitW' : (c'.rep w).opening.Fit (constraints s))
+    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
+    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) :
+    (openingPhase coin numberBits digest digestBits (constraints s).m).Follows (c.rep w).opening (c'.rep w).opening
+      (openingAt coin numberBits digest digestBits D commit constraints s σ w c)
+      (openingAt coin numberBits digest digestBits D commit constraints s σ w c') :=
+  (sentAt_follows coin numberBits D commit constraints s σ ((frontPhase coin numberBits (constraints s)).append
+    (openingPhase coin numberBits digest digestBits (constraints s).m)) _ w []
+    (by rw [repetitionPhase_turns, List.append_nil]) c c' pts first fit
+    (((c.rep w).zerocheck, (c.rep w).lincheck, (c.rep w).ringSwitch), (c.rep w).opening)
+    (((c'.rep w).zerocheck, (c'.rep w).lincheck, (c'.rep w).ringSwitch), (c'.rep w).opening)
+    ⟨front_fits .., (openingPhase_fits ..).mpr fitW⟩ ⟨front_fits .., (openingPhase_fits ..).mpr fitW'⟩ [] []
+    (List.append_nil _).symm (List.append_nil _).symm).2 (by simp only [hz, hl, hr])
+
+omit [OfNat E 0] in
+/-- A repetition's reader is its front's, then its opening's. -/
+theorem repetition_reads (S : Constraints) (r : RepetitionResponse Digest E E S) (ms rest : List Message)
+    (e : readRepetition coin numberBits digest digestBits S ms = some (r, rest)) :
+    ∃ rest', ((frontPhase coin numberBits S).append (openingPhase coin numberBits digest digestBits S.m)).reply ms =
+      some (((r.zerocheck, r.lincheck, r.ringSwitch), r.opening), rest') := by
+  unfold readRepetition at e
+  obtain ⟨⟨z, l, rs⟩, ms', e₁, h₁⟩ := bind_reads e
+  obtain ⟨op, ms'', e₂, h₂⟩ := bind_reads h₁
+  obtain ⟨rfl, -⟩ := pure_reads h₂
+  refine ⟨ms'', ?_⟩
+  simp only [readFront, readOpening] at e₁ e₂
+  simp [Phase.reply, bind, StateT.bind, pure, StateT.pure, e₁, e₂]
+
+/-- **The opening's message after the moves X** is the one at its move of the session: the opening filled from its own
+    messages, each at that move. -/
+theorem openingAt_fill (w : Fin 2) (c : SessionCoins E (constraints s)) :
+    ∃ get : Nat → Option Message, openingAt coin numberBits digest digestBits D commit constraints s σ w c =
+        (openingPhase coin numberBits digest digestBits (constraints s).m).fill (zeroOpening (constraints s).m) get ∧
+      ∀ X Y, openingTurns (constraints s).m numberBits = X ++ .send :: Y → get (sendCount X) =
+        ((chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))[repetitionMove
+          (constraints s) numberBits w + (frontTurns (constraints s) numberBits).length + X.length]?).join := by
+  refine ⟨fun k => ((chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))[
+    repetitionMove (constraints s) numberBits w + sendAt (repetitionTurns (constraints s) numberBits)
+      (sendCount (frontTurns (constraints s) numberBits) + k)]?).join, ?_, fun X Y shape => ?_⟩
+  · rw [openingAt, sentAt, repetitionPhase_turns coin numberBits digest digestBits (constraints s), Phase.fill]
+    rfl
+  · have at_ := sendAt_append (frontTurns (constraints s) numberBits ++ X) Y
+    rw [List.append_assoc, ← shape, sendCount_append, List.length_append] at at_
+    beta_reduce
+    rw [repetitionTurns, at_, Nat.add_assoc]
+
+/-- **Where the run reads, it is the response's.** -/
+theorem openingAt_reads (w : Fin 2) (c : SessionCoins E (constraints s)) (m : SessionResponse Digest E E (constraints s))
+    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
+    openingAt coin numberBits digest digestBits D commit constraints s σ w c = (m.rep w).opening := by
+  have := sentAt_reads coin numberBits digest digestBits D commit constraints s σ
+    ((frontPhase coin numberBits (constraints s)).append (openingPhase coin numberBits digest digestBits (constraints s).m))
+    ((⟨fun _ => 0, fun _ => 0, fun _ => (0, 0), 0, 0⟩, ⟨fun _ => (0, 0), fun _ => 0⟩, ⟨fun _ _ => 0⟩),
+      zeroOpening (constraints s).m) w []
+    (by rw [repetitionPhase_turns, List.append_nil])
+    ⟨front_shaped .., (openingPhase_shaped ..).mpr (zeroOpening_shaped _)⟩ c m hm
+    (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), (m.rep w).opening)
+    (repetition_reads coin numberBits digest digestBits _ _)
+  rw [openingAt, this]
+
+/-- **Any prover's responses follow the coins**, where they read, and have the schedule's shape. -/
+theorem responses_follow (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
+    (fitW : (c.rep w).opening.Fit (constraints s)) (fitW' : (c'.rep w).opening.Fit (constraints s))
+    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
+    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) (m m' : SessionResponse Digest E E (constraints s))
+    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m)
+    (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
+    (openingPhase coin numberBits digest digestBits (constraints s).m).Follows (c.rep w).opening (c'.rep w).opening
+        (m.rep w).opening (m'.rep w).opening ∧
+      (m.rep w).opening.Shaped (constraints s).m ∧ (m'.rep w).opening.Shaped (constraints s).m := by
+  rw [← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c m hm,
+    ← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c' m' hm']
+  exact ⟨openingAt_follows coin numberBits digest digestBits D commit constraints s σ w c c' pts first fit fitW fitW' hz
+    hl hr, openingAt_shaped .., openingAt_shaped ..⟩
+
+end run
+
 /-! ## The front of any prover's run -/
 
 section bridge
@@ -398,94 +517,6 @@ theorem front_fixed (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c
     (frontDrawOf (c.rep w)) (c'.rep w).opening c' pts.symm (fun h => (first h).symm)
     (by rw [← t', frontCoins_of]) m' hm' op
   exact ⟨a₁.trans b₁.symm, a₂.trans b₂.symm, a₃.trans b₃.symm⟩
-
-/-- A response of the opening's shape, every number zero. -/
-def zeroOpening (m : Nat) : OpeningResponse Digest E :=
-  ⟨0, (0, 0), (List.range (levelsAt m - 1)).map fun l => ⟨List.replicate (lanesAt m l - 1) (0, 0), [],
-    List.replicate 2 (0, (0, 0)), (0, 0)⟩, List.replicate (lanesAt m (levelsAt m - 1) - 1) (0, 0), []⟩
-
-omit [Field E] in
-theorem repetitionPhase_turns (S : Constraints) : ((frontPhase coin numberBits S).append
-    (openingPhase coin numberBits digest digestBits S.m)).turns = repetitionTurns S numberBits :=
-  Phase.turns_append _ _
-
-/-- **The opening's messages of any prover σ** at repetition w and the coins c: each read from its move, zero where it
-    does not read. -/
-def openingAt (w : Fin 2) (c : SessionCoins E (constraints s)) : OpeningResponse Digest E :=
-  (sentAt coin numberBits D commit constraints s σ ((frontPhase coin numberBits (constraints s)).append
-    (openingPhase coin numberBits digest digestBits (constraints s).m))
-    ((⟨0, 0, 0, 0, 0⟩, ⟨0, 0⟩, ⟨0⟩), zeroOpening (constraints s).m) w c).2
-
-theorem zeroOpening_shaped (m : Nat) : (zeroOpening m : OpeningResponse Digest E).Shaped m :=
-  ⟨by simp [zeroOpening], fun l h => by simp [zeroOpening], by simp [zeroOpening]⟩
-
-theorem openingAt_shaped (w : Fin 2) (c : SessionCoins E (constraints s)) :
-    (openingAt coin numberBits digest digestBits D commit constraints s σ w c).Shaped (constraints s).m :=
-  (openingPhase_shaped coin numberBits digest digestBits _ _).mp (Phase.fill_shaped ((frontPhase coin numberBits
-    (constraints s)).append (openingPhase coin numberBits digest digestBits (constraints s).m)) _ _
-      ⟨front_shaped .., (openingPhase_shaped ..).mpr (zeroOpening_shaped _)⟩).2
-
-/-- **Any prover's opening follows the coins**: at two coins that agree on the link points, the repetitions' before
-    and repetition w's front coins. Of the draws: repetition w's opening coins, and at w = 1 the first repetition's, have
-    the schedule's lengths. -/
-theorem openingAt_follows (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
-    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
-    (fitW : (c.rep w).opening.Fit (constraints s)) (fitW' : (c'.rep w).opening.Fit (constraints s))
-    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
-    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) :
-    (openingPhase coin numberBits digest digestBits (constraints s).m).Follows (c.rep w).opening (c'.rep w).opening
-      (openingAt coin numberBits digest digestBits D commit constraints s σ w c)
-      (openingAt coin numberBits digest digestBits D commit constraints s σ w c') :=
-  (sentAt_follows coin numberBits D commit constraints s σ ((frontPhase coin numberBits (constraints s)).append
-    (openingPhase coin numberBits digest digestBits (constraints s).m)) _ w []
-    (by rw [repetitionPhase_turns, List.append_nil]) c c' pts first fit
-    (((c.rep w).zerocheck, (c.rep w).lincheck, (c.rep w).ringSwitch), (c.rep w).opening)
-    (((c'.rep w).zerocheck, (c'.rep w).lincheck, (c'.rep w).ringSwitch), (c'.rep w).opening)
-    ⟨front_fits .., (openingPhase_fits ..).mpr fitW⟩ ⟨front_fits .., (openingPhase_fits ..).mpr fitW'⟩ [] []
-    (List.append_nil _).symm (List.append_nil _).symm).2 (by simp only [hz, hl, hr])
-
-omit [Field E] in
-/-- A repetition's reader is its front's, then its opening's. -/
-theorem repetition_reads (S : Constraints) (r : RepetitionResponse Digest E E S) (ms rest : List Message)
-    (e : readRepetition coin numberBits digest digestBits S ms = some (r, rest)) :
-    ∃ rest', ((frontPhase coin numberBits S).append (openingPhase coin numberBits digest digestBits S.m)).reply ms =
-      some (((r.zerocheck, r.lincheck, r.ringSwitch), r.opening), rest') := by
-  unfold readRepetition at e
-  obtain ⟨⟨z, l, rs⟩, ms', e₁, h₁⟩ := bind_reads e
-  obtain ⟨op, ms'', e₂, h₂⟩ := bind_reads h₁
-  obtain ⟨rfl, -⟩ := pure_reads h₂
-  refine ⟨ms'', ?_⟩
-  simp only [readFront, readOpening] at e₁ e₂
-  simp [Phase.reply, bind, StateT.bind, pure, StateT.pure, e₁, e₂]
-
-/-- **Where the run reads, it is the response's.** -/
-theorem openingAt_reads (w : Fin 2) (c : SessionCoins E (constraints s)) (m : SessionResponse Digest E E (constraints s))
-    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
-    openingAt coin numberBits digest digestBits D commit constraints s σ w c = (m.rep w).opening := by
-  have := sentAt_reads coin numberBits digest digestBits D commit constraints s σ
-    ((frontPhase coin numberBits (constraints s)).append (openingPhase coin numberBits digest digestBits (constraints s).m))
-    ((⟨0, 0, 0, 0, 0⟩, ⟨0, 0⟩, ⟨0⟩), zeroOpening (constraints s).m) w []
-    (by rw [repetitionPhase_turns, List.append_nil])
-    ⟨front_shaped .., (openingPhase_shaped ..).mpr (zeroOpening_shaped _)⟩ c m hm
-    (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), (m.rep w).opening)
-    (repetition_reads coin numberBits digest digestBits _ _)
-  rw [openingAt, this]
-
-/-- **Any prover's responses follow the coins**, where they read, and have the schedule's shape. -/
-theorem responses_follow (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
-    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
-    (fitW : (c.rep w).opening.Fit (constraints s)) (fitW' : (c'.rep w).opening.Fit (constraints s))
-    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
-    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) (m m' : SessionResponse Digest E E (constraints s))
-    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m)
-    (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
-    (openingPhase coin numberBits digest digestBits (constraints s).m).Follows (c.rep w).opening (c'.rep w).opening
-        (m.rep w).opening (m'.rep w).opening ∧
-      (m.rep w).opening.Shaped (constraints s).m ∧ (m'.rep w).opening.Shaped (constraints s).m := by
-  rw [← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c m hm,
-    ← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c' m' hm']
-  exact ⟨openingAt_follows coin numberBits digest digestBits D commit constraints s σ w c c' pts first fit fitW fitW' hz
-    hl hr, openingAt_shaped .., openingAt_shaped ..⟩
 
 /-- **The weight before level l's lanes is fixed by the coins before them**, for any prover: at two coins that agree
     on the link points, the repetitions' before, and on repetition w's front coins, its opening's point and batch and
