@@ -96,12 +96,12 @@ theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Messa
   have h := run_eq saltBits sampleBits σ check d c1 c2 witness commit open_
   rw [h.1,h.2]
   simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Strategy.play, interactFlow,
-    Rounds.pouw, Protocol.live, ticketAndOpening, Protocol.Op.placed, Verity.Dataflow.Placed.withInput, Verity.Dataflow.expand, Verity.Dataflow.atom,
+    Rounds.pouw, Protocol.live, ticketAndOpening, Port.placed, Verity.Dataflow.Placed.withInput, Verity.Dataflow.expand, Verity.Dataflow.atom,
     Verity.Dataflow.withInput, Verity.Dataflow.Internal.splice, Verity.Dataflow.comp,
-    Verity.Dataflow.mapActions, Protocol.Op.native, Protocol.Op.lower, Protocol.Op.issue,
+    Verity.Dataflow.mapActions, Port.native, Port.lower, Local.issue,
     Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [transcript, List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
-    Message.sized, Protocol.Op.test, Protocol.Op.ofFn, Protocol.Op.respond,
+    Message.sized, Local.test, Local.ofFn, Local.respond,
     PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]
   by_cases h1 : c1.length = saltBits <;> cases e1 : σ [[c1]] <;> by_cases h2 : c2.length = sampleBits <;>
     simp [h1, e1, h2]

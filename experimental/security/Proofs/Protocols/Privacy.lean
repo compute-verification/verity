@@ -68,8 +68,8 @@ namespace Rounds.Recursion
 open Verity.Security
 variable {I : Inputs} {p v : Party} {n : Nat}
 
-theorem run_comp {X Y Z : Type} (a : Protocol I X Y)
-    (b : Protocol I Y Z) (audit : Auditor) (f : Supply I) (s : State X) :
+theorem run_comp {X Y Z : Type} (a : Protocol (Local I) X Y)
+    (b : Protocol (Local I) Y Z) (audit : Auditor) (f : Supply I) (s : State X) :
     run v (b.comp a) audit f s = run v b audit f (run v a audit f s) := by
   simp only [run,interactFlow,Verity.Dataflow.foldActions_comp]
   rfl
@@ -77,7 +77,7 @@ theorem run_comp {X Y Z : Type} (a : Protocol I X Y)
 /-- The simulator must handle incomplete statements too. In particular
     a skipped outer action is observable on the verifier's channel. -/
 theorem private_recurse {A X R T : Type} {a : Protocol.Concealed I p v n}
-    {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
+    {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
     (built : a.recurse outer = .ok g) (auditor : A → Auditor) (supported : X → Prop)
     (inputs : Fin n → Message) (rs : List R) (ts : List T)
     (first : X → R → Supply I) (supply : X → R → T → Supply I)

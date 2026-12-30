@@ -65,7 +65,7 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
     show Reserves (fold input (.step (.challenge c) #v[latest]
       (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) x) active i out _
     unfold Dataflow.step
-    exact reserves_action input (reserves_challenge input c _) (reserves_rewire input h)
+    exact reserves_action input (reserves_challenge c _) (reserves_rewire input h)
   | ⟨c, some r⟩ :: rest, i, latest, x, hx => by
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1 + 1) (Fin.last (i + 1)) _
       (wire_snoc _ (wire_snoc x hx))
@@ -74,8 +74,8 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
       .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
         Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) x) active i out _
     unfold Dataflow.step
-    exact reserves_action input (reserves_challenge input c _) (reserves_rewire input
-      (reserves_action input (reserves_reply input _ _ _ _) (reserves_rewire input h)))
+    exact reserves_action input (reserves_challenge c _) (reserves_rewire input
+      (reserves_action input (reserves_reply _ _ _ _) (reserves_rewire input h)))
 
 /-- When copy `i` of the base argument is active in the normalized SPOT: the requests the declaration and the head's
 `h` messages select fit the capacity, and `i` is below their number. -/
@@ -154,19 +154,19 @@ theorem reserves_turns (input : Option (List Message)) (widths : Nat → Nat) (c
   | [], i, S, w, x, active, k =>
     ⟨_, by
       unfold movesWired
-      exact reserves_action input (reserves_compute input _ _) (reserves_ret input _ _)⟩
+      exact reserves_local input _ _ (reserves_ret input _ _)⟩
   | .reply :: ts, i, S, w, x, active, k => by
     obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
       (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
     refine ⟨o, ?_⟩
     unfold movesWired
-    exact reserves_action input (reserves_reply input _ _ _ _) h
+    exact reserves_action input (reserves_reply _ _ _ _) h
   | .coins bits :: ts, i, S, w, x, active, k => by
     obtain ⟨o, h⟩ := reserves_turns input widths check ts (i + 1) (wired w)
       (Sum.elim x fun _ => (fun xs : List Message => xs[k]?.getD [])) active (k + 1)
     refine ⟨o, ?_⟩
     unfold movesWired
-    exact reserves_action input (reserves_challenge input _ _) h
+    exact reserves_action input (reserves_challenge _ _) h
 
 variable {Wit : Type} (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
   (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
@@ -186,7 +186,7 @@ theorem views_spot :
     (fun _ y act k => reserves_turns none widths check turns 0 (fun j => j) y act k)
     (fun j xs => xs[j.val]?.getD []) (fun _ => true) (1 + ((stageKinds ss).map fun c => (c, fun _ : List Message => true)).length)
   refine slots_view _ (Reserves.of_eq (reserves_comp none head
-    (reserves_comp none copies (reserves_action none (reserves_compute none _ _) (reserves_ret none _ _)))) ?_)
+    (reserves_comp none copies (reserves_local none _ _ (reserves_ret none _ _)))) ?_)
   have scope := scope_stages ss 1
   simp only [List.append_nil, List.length_map]
   unfold leafActive

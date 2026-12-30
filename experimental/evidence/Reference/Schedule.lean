@@ -13,16 +13,16 @@ open Verity
 universe u
 variable {I : Inputs} {X Y : Type} {n : Nat} {Op : Nat → Type u} {W : Nat → Type → Type}
 
-def Protocol.Op.number (a : Protocol.Op I .any n) (deps : List Nat) : Round I :=
+def Local.number (a : Local I n) (deps : List Nat) : Round I :=
   match a with
   | .atParty p input f => ⟨p,deps,input,f,false⟩
 
-def Protocol.Op.wire (a : Protocol.Op I .any n) (args : Fin n → Nat) : Round I :=
+def Local.wire (a : Local I n) (args : Fin n → Nat) : Round I :=
   a.number (List.ofFn args)
 
 def reply (p : Party) (request : I p X) (fromId : Nat)
     (f : X → Message → Option Message) : Round I :=
-  (Protocol.Op.read p request f).wire fun _ => fromId
+  (Local.read p request f).wire fun _ => fromId
 
 /-- Emit a straight-line fragment. next is the first new message index.
     Results preserve order and aliases, even when a child returns one of
@@ -37,7 +37,7 @@ def scheduleFlat {X Y : Type} (p : Dataflow (Instruction Op W) X Y) (wire : ∀ 
     return (wire op (Fin.val ∘ inputs ∘ args) :: g, outputs)
   | .letOp (.compute _) _ _ | .cond .. | .loop .. => none
 
-def schedule (p : Dataflow (Instruction Op W) X Y) (action : ∀ {k}, Op k → Protocol.Op I .any k)
+def schedule (p : Dataflow (Instruction Op W) X Y) (action : ∀ {k}, Op k → Local I k)
     (next : Nat) (inputs : X → Fin next) : Option (RoundList I × (Y → Nat)) :=
   scheduleFlat p.unrollLoops (fun op => (action op).wire) next inputs
 
@@ -70,7 +70,7 @@ end RoundList
 
 /-- Number a graph for fixed-transcript proofs. A parent input
     cannot serve as a new verdict. -/
-def lower (g : Protocol I (Fin n) Unit) : Except String (RoundList I) := do
+def lower (g : Protocol (Local I) (Fin n) Unit) : Except String (RoundList I) := do
   let some (rounds, out) := schedule g (fun op => op) n id
     | throw "unresolved branch"
   let i := out ()
@@ -78,7 +78,7 @@ def lower (g : Protocol I (Fin n) Unit) : Except String (RoundList I) := do
   return rounds.zipIdx.map fun (r,j) => {r with output := n+j == i}
 
 -- The only place a previously scheduled proof supplies numeric addresses.
-def readRounds {k : Nat} (out : Nat) : RoundList I → Option (Protocol I (Fin k) Unit)
+def readRounds {k : Nat} (out : Nat) : RoundList I → Option (Protocol (Local I) (Fin k) Unit)
   | [] => if h : out < k then some (.ret fun _ => ⟨out,h⟩) else none
   | r :: rs => do
     let some args := r.dependencies.mapM (fun i =>
@@ -87,7 +87,7 @@ def readRounds {k : Nat} (out : Nat) : RoundList I → Option (Protocol I (Fin k
       (← readRounds (k := k+1) out rs)
 
 /-- Import a scheduled argument, including the output of recursion. -/
-def Protocol.ofRounds (inputs : Nat) (g : RoundList I) : Except String (Protocol I (Fin inputs) Unit) := do
+def Protocol.ofRounds (inputs : Nat) (g : RoundList I) : Except String (Protocol (Local I) (Fin inputs) Unit) := do
   let [i] := g.outputs | throw "expected one result"
   let some body := readRounds (k := inputs) (inputs+i) g | throw "invalid dependency"
   return body

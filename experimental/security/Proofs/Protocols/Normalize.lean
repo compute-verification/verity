@@ -44,9 +44,8 @@ private def read (tag : Option (I v Message × Nat)) (width : Nat) : Read I v Me
   guard (sender = tag ∧ msg.length = width)
   return (msg,rest)
 
-private def replayOp (op : Protocol.Op I (.publicCoin p v) n) (args : Fin n → Message) : Read I v Message :=
+private def replayOp (op : Port I p v Nat n) : Read I v Message :=
   match op with
-  | .compute f => pure (f args)
   | .reply w .. => read none w
   | .challenge slot => read (some slot) slot.2
 
@@ -66,13 +65,13 @@ def replayWith.{u} {Op : Nat → Type u}
 
 /-- Source semantics for a complete transcript. Every active reply and
     challenge consumes the next message, with the right sender and width. -/
-def replay (g : Protocol I X Y (.publicCoin p v)) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
-  g.foldActions replayOp (fun f args => pure (f args)) (fun _ => select) args
+def replay (g : Protocol (Port I p v) X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
+  g.foldActions (fun op _ => replayOp op) (fun f args => pure (f args)) (fun _ => select) args
 
 /-- One proof per operation suffices. The conclusion includes acceptance,
     useful outputs and the unconsumed suffix for all branches and loops. -/
 theorem replay_expand.{u} {Op : Nat → Type u}
-    (rule : ∀ {m}, Op m → Protocol I (Fin m) Unit (.publicCoin p v))
+    (rule : ∀ {m}, Op m → Protocol (Port I p v) (Fin m) Unit)
     (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
     (implements : ∀ {m} (op : Op m) args, replay (rule op) args =
       (do let value ← step op args; pure fun _ => value))
@@ -102,7 +101,7 @@ theorem replay_challenged_eq (challenge : I v Message × Nat) (send : I p Unit)
     (args : Fin n → Message) :
     replay (Protocol.challenged challenge send width f) args =
       (do let value ← challengedStep challenge width f args; pure fun _ => value) := by
-  simp only [replay,Protocol.challenged,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_compute,Verity.Dataflow.foldActions_cond,Verity.Dataflow.foldActions_ret,replayOp,pure_bind,
+  simp only [replay,Protocol.challenged,WireFn.single,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_compute,Verity.Dataflow.foldActions_cond,Verity.Dataflow.foldActions_ret,replayOp,pure_bind,
     challengedStep,bind_assoc]
   congr 1
   funext c
@@ -244,14 +243,11 @@ private theorem binding (args : X → Wire) (fixed : Stable xs n (atInput args))
   have same := (eq l.next xs).trans (congrArg eval (fixed l.next le))
   exact unit (value := value) (x := make l.next) known same active l size (Nat.le_refl _) on
 
-private theorem move
-    (op : Protocol.Op I (.publicCoin p v) k) (args : Fin k → Wire)
-    (fixed : Stable xs n (atInput args)) :
-    Related xs start n id (perform none op args)
-      (replayOp op fun i => args i xs) := by
+private theorem message
+    (op : Port I p v Nat k) (args : Fin k → Wire) :
+    Related xs start n id (perform op args)
+      (replayOp op) := by
   cases op with
-  | compute f =>
-    exact binding args fixed id (fun k ys => f (atInput args (ys.take k))) f (fun _ _ => rfl)
   | reply w req f =>
     apply emit xs start n (fun active => .reply w req active (fun x ys => f x fun i => args i ys))
       none w (fun _ => rfl) (fun _ => rfl)
@@ -379,9 +375,9 @@ private theorem iterations {f : Fin n → (S ⊕ X → Wire) → Build I p v (S 
       | inr z => obtain ⟨i,y⟩ := z; cases i using Fin.cases <;> rfl
 
 private theorem source (xs : List Message) (start : Nat)
-    (g : Protocol I X Y (.publicCoin p v)) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
+    (g : Protocol (Port I p v) X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
     Related xs start k atInput
-      (g.foldActions (m := Build I p v) (perform none) (compute none) (fun _ => choose) x)
+      (g.foldActions (m := Build I p v) perform (compute none) (fun _ => choose) x)
       (replay g (atInput x xs)) := by
   induction g generalizing k with
   | ret refs =>
@@ -390,9 +386,7 @@ private theorem source (xs : List Message) (start : Nat)
     cases instr with
     | action op =>
       simp only [replay,Verity.Dataflow.foldActions_action] at ih ⊢
-      have before : Stable xs k (atInput (x ∘ args)) :=
-        fun i hi => funext fun j => congrFun (fixed i hi) (args j)
-      refine bind (move op (x ∘ args) before) fun a j le known => ?_
+      refine bind (message op (x ∘ args)) fun a j le known => ?_
       have next := ih (Sum.elim x fun _ => a) j
         ((fixed.mono le).sum (fun i hi => funext fun _ => known i hi))
       rw [sum] at next
@@ -423,7 +417,7 @@ private theorem source (xs : List Message) (start : Nat)
 /-- For a complete canonical transcript, the padded decision and
     source replay agree in both directions. Even a malformed active
     selector is rejected by both. The first n messages are public inputs. -/
-theorem replay_iff (g : Protocol I (Fin n) Unit (.publicCoin p v)) (xs : List Message)
+theorem replay_iff (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
     (canonical : (Normalize.schedule g).canonical xs = true) :
     (Normalize.schedule g).decide xs = true ↔
     (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
@@ -440,9 +434,9 @@ theorem replay_iff (g : Protocol I (Fin n) Unit (.publicCoin p v)) (xs : List Me
   simp only [ite_true] at ok
   have eq := ok []
   rw [List.append_nil] at eq
-  let build := g.foldActions (m := Build I p v) (perform none) (compute none) (fun _ => choose) input (fun _ => true) {next := n}
+  let build := g.foldActions (m := Build I p v) perform (compute none) (fun _ => choose) input (fun _ => true) {next := n}
   unfold Normalize.schedule
-  simp only [perform_eq,compute_eq]
+  simp only [compute_eq]
   change (((Normalize.schedule g).canonical xs && (build.2.valid xs && (build.1 () xs == [true]))) = true ↔
     (replay g (atInput input xs)).run ((Normalize.schedule g).project xs) = _)
   rw [canonical,Bool.true_and,sub,eq]
@@ -451,7 +445,7 @@ theorem replay_iff (g : Protocol I (Fin n) Unit (.publicCoin p v)) (xs : List Me
   cases valid <;> simp [build,atInput,funext_iff]
   exact ⟨fun h _ => h, fun h => h ()⟩
 
-theorem erase (g : Protocol I (Fin n) Unit (.publicCoin p v)) (xs : List Message)
+theorem erase (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
     (canonical : (Normalize.schedule g).canonical xs = true)
     (accepted : (Normalize.schedule g).decide xs = true) :
     (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
@@ -469,7 +463,7 @@ def projected (a : Normalized I p v 1) (log : Log) : Option (Message × Transcri
 
 /-- The last action of a normalized graph consumes the original inputs
     followed by the scheduled messages. Missing inputs suppress the verdict. -/
-theorem finalCheck {a : Normalized I p v n} {proof : Protocol I (Fin n) Unit} {answers : Execution.Answers I}
+theorem finalCheck {a : Normalized I p v n} {proof : Protocol (Local I) (Fin n) Unit} {answers : Execution.Answers I}
     {log : Log} {x : Fin n → Option Message} {out : Unit → Option Message}
     (prepared : a.graph = proof) (diff : v ≠ answers.prover)
     (played : Execution.Played answers proof x log out) :
@@ -499,13 +493,13 @@ theorem finalCheck {a : Normalized I p v n} {proof : Protocol I (Fin n) Unit} {a
   cases (List.ofFn x ++ List.ofFn vals).mapM id with
   | none => rfl
   | some xs =>
-    simp only [Execution.answer,Protocol.Op.test,Protocol.Op.party_atParty,Option.bind_eq_bind,Option.bind_some,
+    simp only [Execution.answer,Local.test,Option.bind_eq_bind,Option.bind_some,
       beq_eq_false_iff_ne.mpr diff]
     rfl
 
 /-- On an actual run, a positive graph verdict is equivalent to a complete,
     canonical transcript whose active projection the source argument accepts. -/
-theorem graph_iff (g : Protocol I (Fin n) Unit (.publicCoin p v))
+theorem graph_iff (g : Protocol (Port I p v) (Fin n) Unit)
     {answers : Execution.Answers I} {log : Log}
     {x : Fin n → Option Message} {out : Unit → Option Message}
     (diff : v ≠ answers.prover)
@@ -526,7 +520,7 @@ theorem graph_iff (g : Protocol I (Fin n) Unit (.publicCoin p v))
     have seen := (Delivery.turn.inj (Option.some.inj (last.symm.trans hit))).2.2.1
     rw [eq,seen,Option.map_some,(replay_iff g xs canonical).mpr ok]
 
-theorem checked {a : Normalized I p v 1} {proof : Protocol I (Fin 1) Unit} {answers : Execution.Answers I}
+theorem checked {a : Normalized I p v 1} {proof : Protocol (Local I) (Fin 1) Unit} {answers : Execution.Answers I}
     {log : Log} {d : Message} (prepared : a.graph = proof)
     (diff : v ≠ answers.prover)
     (played : Execution.Played answers proof (fun _ => some d) log (fun _ => some [true])) :
@@ -541,17 +535,17 @@ theorem checked {a : Normalized I p v 1} {proof : Protocol I (Fin 1) Unit} {answ
     refine ⟨xs,?_,accepted⟩
     simp [projected,last,guard,Normalized.canonical,a.canonical_of_decide _ accepted]
 
-variable {g : Protocol I (Fin 0) Unit} {decl : Protocol I (Fin 0) Unit} {policy : Message → Bool}
-    {proof : Protocol I (Fin 1) Unit} {accounts : List (Protocol I (Fin 1) Unit)}
-    (src : Protocol I (Fin 1) Unit (.publicCoin p v))
+variable {g : Protocol (Local I) (Fin 0) Unit} {decl : Protocol (Local I) (Fin 0) Unit} {policy : Message → Bool}
+    {proof : Protocol (Local I) (Fin 1) Unit} {accounts : List (Protocol (Local I) (Fin 1) Unit)}
+    (src : Protocol (Port I p v) (Fin 1) Unit)
     (prepared : normalize src = proof)
     (built : period v decl policy proof accounts = .ok g)
     {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n)
 
 /-- Select the proof child from this run, even when siblings have
     different control flow. No addresses or reruns enter the claim. -/
-def Selected (t : RunInputs I n) (p v : Party) (g decl : Protocol I (Fin 0) Unit)
-    (policy : Message → Bool) (proof : Protocol I (Fin 1) Unit) (accounts : List (Protocol I (Fin 1) Unit))
+def Selected (t : RunInputs I n) (p v : Party) (g decl : Protocol (Local I) (Fin 0) Unit)
+    (policy : Message → Bool) (proof : Protocol (Local I) (Fin 1) Unit) (accounts : List (Protocol (Local I) (Fin 1) Unit))
     (d : Message) (log : Log) : Prop :=
   ∃ first rest, Execution.Checked (t.answers p) decl (policyCheck v policy :: proof :: accounts)
     (t.run p g).2 d (first :: ⟨log,some [true]⟩ :: rest)

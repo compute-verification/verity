@@ -21,8 +21,8 @@ open Verity Rounds Rounds.Execution Verity.Flock.Argument Verity.Security
 
 /-- One action of a graph with its wires named once, on a prover's run. -/
 theorem splay_readWired {I : Inputs} (σ : Strategy) (p : Party) (input : Nat → Provider I Id) {k : Nat}
-    {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k) (act : Protocol.Op I .any deps.length) (w : Fin k → S)
-    (rest : Protocol I (S ⊕ Unit) O) (x : S → Option Message) (h0 : Log) :
+    {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k) (act : Local I deps.length) (w : Fin k → S)
+    (rest : Protocol (Local I) (S ⊕ Unit) O) (x : S → Option Message) (h0 : Log) :
     (σ.play p input (readWired deps early act w rest) x).run h0 =
       (σ.play p input rest (Sum.elim x fun _ =>
           ((deps.map (look (x ∘ w))).mapM id).bind fun xs =>

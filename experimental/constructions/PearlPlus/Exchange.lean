@@ -12,7 +12,7 @@ open Rounds Rounds.Execution
 namespace Constructions.PearlPlus
 open Verity Verity.Dataflow
 
-local notation "Op" => Instruction (Protocol.Op Ask (Boundary.publicCoin "prover" "verifier" PoUWReply)) WireFn
+local notation "Op" => Instruction (Port Ask "prover" "verifier" PoUWReply) WireFn
 
 def respond (σ : Strategy) (args : List (Option Message)) : Option Message := do
   let cs ← args.mapM id
@@ -24,8 +24,6 @@ def evaluate (σ : Strategy) : ∀ {A B}, Op A B → (A → Option Message) → 
   | _, _, .action (.challenge (_, width)), x, _ =>
     ((List.ofFn x)[1]?.join).bind (Message.sized width)
   | _, _, .action (.reply ..), x, _ => respond σ (List.ofFn x)
-  | _, _, .action (.compute f), x, _ =>
-    (localResults (m := Id) (fun xs => .pure fun _ : Unit => f xs) x).get ()
   | _, _, .compute f, x, i => (localResults (m := Id) f x).get i
 
 /-- The verifier receives all five outputs. Only a missing remote input

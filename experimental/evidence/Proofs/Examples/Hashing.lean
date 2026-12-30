@@ -24,7 +24,7 @@ inductive Input : Inputs where
 
 def issue (x : Challenge) : Message := [x.1,x.2.1,x.2.2]
 
-def node (width : Nat) (expected : Challenge → Message) : Protocol Input (Fin 0) Unit (.publicCoin "P" "V") :=
+def node (width : Nat) (expected : Challenge → Message) : Protocol (Port Input "P" "V") (Fin 0) Unit :=
   Protocol.challenged (.challenge,3) .send width fun c _ =>
     ([true],match c with | [s,t,u] => expected (s,t,u) | _ => [])
 

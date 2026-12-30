@@ -58,7 +58,7 @@ end Schedule
 
 open Schedule
 variable {I : Inputs} {p v : Party} {n : Nat}
-    {source : Protocol I (Fin n) Unit (.publicCoin p v)} {key : Nat → I p Message}
+    {source : Protocol (Port I p v) (Fin n) Unit} {key : Nat → I p Message}
     {commit : Commit} {a : Protocol.Concealed I p v n}
 
 /-- A canonical opening of the delivered statement plus perfect source
@@ -107,7 +107,7 @@ theorem resume_close {A T : Type} {ts : List T} {tests : (View → Bool) → Pro
     obligations concern individual runs, with no prefix-distribution
     hypothesis. ZK is needed only for well-formed, true statements and
     must preserve the auditor's prior state. -/
-theorem private_adaptive {A X T : Type} {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
+theorem private_adaptive {A X T : Type} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)

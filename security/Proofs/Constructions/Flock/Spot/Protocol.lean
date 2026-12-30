@@ -27,8 +27,8 @@ open private read from security.Proofs.Protocols.Normalize
 /-- Flock's turns from position `i`, the wires `w` naming the request and the `i` earlier messages: a reply reads them
 all and is `widths i` bits, coins their turn's width, and the verdict is `check` on all of them. -/
 def movesWired (widths : Nat → Nat) (check : List Rounds.Message → Bool) :
-    (i : Nat) → {S : Type} → (Fin (1 + i) → S) → List Turn → Protocol Ask S (Fin 1) (.publicCoin "prover" "verifier")
-  | _, _, w, [] => .letOp (.action (.compute fun xs => [check (List.ofFn xs)])) w (.ret fun _ => .inr ())
+    (i : Nat) → {S : Type} → (Fin (1 + i) → S) → List Turn → Protocol (Port Ask "prover" "verifier") S (Fin 1)
+  | _, _, w, [] => .letOp (.compute (WireFn.single fun xs => [check (List.ofFn xs)])) w (.ret fun _ => .inr ())
   | i, _, w, .reply :: ts =>
     .letOp (.action (.reply (widths i) (.reply i) fun m _ => some m)) w (movesWired widths check (i + 1) (wired w) ts)
   | i, _, w, .coins bits :: ts =>
@@ -36,7 +36,7 @@ def movesWired (widths : Nat → Nat) (check : List Rounds.Message → Bool) :
 
 /-- **Flock's session as an interaction from one request to one verdict.** -/
 def moves (widths : Nat → Nat) (turns : List Turn) (check : List Rounds.Message → Bool) :
-    Protocol Ask (Fin 1) (Fin 1) (.publicCoin "prover" "verifier") :=
+    Protocol (Port Ask "prover" "verifier") (Fin 1) (Fin 1) :=
   movesWired widths check 0 (fun j => j) turns
 
 /-- What the transcript tags the turn at position `i` with: a reply nothing, coins their request and width. -/
@@ -97,7 +97,7 @@ private theorem taken {tag : Option (Ask "verifier" Rounds.Message × Nat)} {wid
 theorem replay_compute (f : (Fin k → Rounds.Message) → Rounds.Message) (args : Fin k → S)
     (x : S → Rounds.Message) :
     replay (I := Ask) (p := "prover") (v := "verifier") (Y := Fin 1)
-      (.letOp (.action (.compute f)) args (.ret fun _ => .inr ())) x = pure fun _ => f (x ∘ args) := rfl
+      (.letOp (.compute (WireFn.single f)) args (.ret fun _ => .inr ())) x = pure fun _ => f (x ∘ args) := rfl
 
 theorem ofFn_wired {i : Nat} (w : Fin (1 + i) → S) (x : S → Rounds.Message) (m : Rounds.Message) :
     List.ofFn ((Sum.elim x fun _ => m) ∘ wired w) = List.ofFn (x ∘ w) ++ [m] :=

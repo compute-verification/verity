@@ -25,7 +25,7 @@ namespace Reads
 open ForcedReads
 
 private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat) :
-    Protocol Ask (Fin 1) Unit (.publicCoin "prover" "verifier") :=
+    Protocol (Port Ask "prover" "verifier") (Fin 1) Unit :=
   Protocol.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes) fun
       | .commitment => S.widths.commitment
       | .index => S.widths.index
@@ -38,8 +38,8 @@ namespace Matmul
 open PearlPlus Verity.Dataflow
 
 private def layout (S : Scheme) (ticketBits openingBits : Nat)
-    (g : Protocol Ask (Fin 1) (Fin 5) (.publicCoin "prover" "verifier" PoUWReply)) :
-    Protocol Ask (Fin 1) Unit (.publicCoin "prover" "verifier") :=
+    (g : Protocol (Port Ask "prover" "verifier" PoUWReply) (Fin 1) (Fin 5)) :
+    Protocol (Port Ask "prover" "verifier") (Fin 1) Unit :=
   Protocol.fixed g (test S) fun
       | .ticket => ticketBits
       | .opening => openingBits
@@ -55,10 +55,10 @@ end Matmul
 -- through a prover turn and have the verifier run Core's actual check.
 -- This deliberately reveals the entire witness.
 private def reveal {I : Inputs} (p v : Party) : Protocol.Outer I := fun s w check =>
-  let send : Protocol I (Fin (s+1)) Unit :=
+  let send : Protocol (Local I) (Fin (s+1)) Unit :=
     .atom (.action (.ofFn p .none fun _ xs => some (xs (Fin.last s))))
   let fields := (send.map w).rewire fun (i,j) => Fin.addCases Sum.inl (fun _ => Sum.inr i) j
-  let verify : Protocol I (Fin (s+w)) Unit := .atom (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
+  let verify : Protocol (Local I) (Fin (s+w)) Unit := .atom (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
   (verify.rewire (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,())))).comp fields.withInput
 
 -- Only the recursive test needs blinding inputs. With the identity
@@ -68,16 +68,16 @@ private inductive Mask : Inputs where
 
 private abbrev Request (I : Inputs) : Inputs := fun q α => I q α ⊕ Mask q α
 
-private def agrees {I : Inputs} {p v : Party} (source : Protocol I (Fin 1) Unit (.publicCoin p v))
+private def agrees {I : Inputs} {p v : Party} (source : Protocol (Port I p v) (Fin 1) Unit)
     (give : Provider I Id) (d : Message) (expected : Option Message) : Bool := Id.run do
-  let inner : Protocol (Request I) (Fin 1) Unit (.publicCoin p v) :=
-    source.mapActions (Protocol.Op.layout (fun q => .inl q) id)
+  let inner : Protocol (Port (Request I) p v) (Fin 1) Unit :=
+    source.mapActions (Port.layout (fun q => .inl q) id)
   let .ok proof := inner |> recurse (fun i => .inr (.atReply i)) (fun _ m _ => m) (reveal p v)
     | return false
   let supply : Provider (Request I) Id := fun {_ _} req => match req with
     | .inl q => give q
     | .inr (.atReply _) => some []
-  let run := fun {J : Inputs} (g : Protocol J (Fin 1) Unit) (inputs : Provider J Id) =>
+  let run := fun {J : Inputs} (g : Protocol (Local J) (Fin 1) Unit) (inputs : Provider J Id) =>
     (runFlow (m := Id) g inputs (fun _ _ => ()) (fun _ => some d)) ()
   return run (Protocol.direct source) give == expected &&
     run (normalize source) give == expected && run proof supply == expected
@@ -133,8 +133,8 @@ open PearlPlus Verity.Dataflow
 
 -- Add a local input to the ticket. Both replies now read two wires, yet
 -- still use different widths. No new message or challenge is introduced.
-private def extraInput {n : Nat} (op : Protocol.Op Ask (.publicCoin "prover" "verifier" PoUWReply) n) :
-    Protocol Ask (Fin n) Unit (.publicCoin "prover" "verifier" PoUWReply) :=
+private def extraInput {n : Nat} (op : Port Ask "prover" "verifier" PoUWReply n) :
+    Protocol (Port Ask "prover" "verifier" PoUWReply) (Fin n) Unit :=
   match op with
   | .reply .ticket req f =>
     .letOp (.compute (n := 0) (K := Unit) fun _ => .pure fun _ => []) Fin.elim0 <|
@@ -159,7 +159,7 @@ example (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat)
   have eq : ms = [c,x,r,y] := Option.some.inj (raw.symm.trans read)
   subst ms
   dsimp only [replay,inner,PearlPlus.program,ticketAndOpening,layout,Protocol.fixed,expand,
-    Protocol.Op.placed,Placed.withInput,atom,withInput,Internal.splice,rewire,comp,mapActions] at yes
+    Port.placed,Placed.withInput,atom,withInput,Internal.splice,rewire,comp,mapActions] at yes
   change ((true && ((c.length == challengeBits) && (((x.length == ticketBits) && (true || _)) &&
     ((r.length == sampleBits) && (((y.length == openingBits) && (true || _)) && true))))) &&
       (true && ([accepts S d c x r y] == [true]))) = true at yes
@@ -226,8 +226,8 @@ end Matmul
 example {I : Inputs} {p v : Party} {α : Type} (req : I p α)
     (f : α → (Fin 0 → Message) → Option Message) (n : Nat) (x y : Message) :
     let send := bounded (v := v) (.reply n req f)
-    let check : Protocol I Unit Unit (.publicCoin p v) :=
-      .letOp (.action (n := 1) (.compute fun args => [args 0 == y])) (fun _ => ()) (.ret Sum.inr)
+    let check : Protocol (Port I p v) Unit Unit :=
+      .letOp (.compute (n := 1) (WireFn.single fun args => [args 0 == y])) (fun _ => ()) (.ret Sum.inr)
     (Normalize.schedule (check.comp send)).decide [x] = true ↔ x.length = n+1 ∧ unpad x = some y := by
   intro send check
   let flag : Message := if (unpad x).isSome then [true] else []

@@ -48,7 +48,7 @@ theorem unroll_of_flat (p : Dataflow (Instruction Op W) X Y) (wire : ∀ {k}, Op
       | none => simp [h] at ok
       | some r => simp only [Dataflow.unrollLoops]; rw [ih _ (by rw [h]; rfl)]
 
-theorem schedule_of_flat (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Protocol.Op I .any k) {next : Nat}
+theorem schedule_of_flat (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Local I k) {next : Nat}
     (inputs : X → Fin next) {r : RoundList I × (Y → Nat)}
     (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some r) : schedule p action next inputs = some r := by
   unfold schedule
@@ -84,7 +84,7 @@ theorem turnsWired_eq (check : List Rounds.Message → Bool) (seen : List Nat) (
 
 /-- One action with its wires named once is the `step`, renamed. -/
 theorem readWired_eq {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Protocol.Op I .any deps.length) (w : Fin k → S) (rest : Protocol I (Fin (k+1)) O) :
+    (a : Local I deps.length) (w : Fin k → S) (rest : Protocol (Local I) (Fin (k+1)) O) :
     readWired deps early a w (rest.rewire (wired w)) = (readAt deps early a rest).rewire w := by
   have next : (Sum.map w (id : Unit → Unit) ∘ fun j : Fin (k+1) => if h : j.val < k then Sum.inl ⟨j.val,h⟩ else Sum.inr ()) =
       wired w := by
@@ -102,7 +102,7 @@ theorem graphOf_steps (turns : List Turn) (check : List Rounds.Message → Bool)
 
 /-- One listed action is one round, then the rest. -/
 theorem scheduleFlat_readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Protocol.Op I .any deps.length) (rest : Protocol I (Fin (k+1)) O) :
+    (a : Local I deps.length) (rest : Protocol (Local I) (Fin (k+1)) O) :
     scheduleFlat (readAt deps early a rest) (fun a => a.wire) k id =
       (scheduleFlat rest (fun a => a.wire) (k+1) id).map fun r =>
         (a.number deps :: r.1,r.2) := by
@@ -125,7 +125,7 @@ theorem scheduleFlat_readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) 
   cases scheduleFlat rest (fun a => a.wire) (k+1) id with
   | none => rfl
   | some r =>
-    simp only [Option.bind_eq_bind,Option.bind_some,Option.map_some,Protocol.Op.wire]
+    simp only [Option.bind_eq_bind,Option.bind_some,Option.map_some,Local.wire]
     rw [args]
     rfl
 

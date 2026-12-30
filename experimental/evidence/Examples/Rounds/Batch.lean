@@ -30,7 +30,7 @@ set_option backward.privateInPublic true
 set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Batch
-open Verity
+open Verity Verity.Dataflow
 
 inductive Input : Inputs where
   | blind (i : Nat) : Input "P" Message
@@ -42,7 +42,7 @@ inductive Input : Inputs where
   | value (i j : Nat) : Input "P" Bool
   | coin (i j : Nat) : Input "V" Message
 
-private abbrev Argument (X Y : Type) := Protocol Input X Y (.publicCoin "P" "V")
+private abbrev Argument (X Y : Type) := Protocol (Port Input "P" "V") X Y
 
 private def turn (i j : Nat) : Argument (Fin 1 ⊕ Empty) (Fin 2) :=
   .letOp (.action (n := 1) (.reply 1 (.value i j) fun flip xs =>
@@ -54,7 +54,7 @@ private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
   let steps := Protocol.scanActive 2 (fun _ : Fin 1 => (0 : Fin 1))
     (fun xs => some (if xs 0 == [true] then 2 else 1))
     (fun _ => 0) (fun _ => Empty.elim) (fun j => turn i j) []
-  Verity.Dataflow.comp (.letOp (.action (n := 1) (.compute fun xs => [xs 0 == [true]]))
+  Verity.Dataflow.comp (.letOp (.compute (n := 1) (WireFn.single fun xs => [xs 0 == [true]]))
     (fun _ => .inr 0) (.ret fun _ => .inr ())) steps.withInput
 
 -- The four raw second challenges request 0, 1, 2 or 3 children.
@@ -77,7 +77,12 @@ private def proof : Argument (Fin 1) Unit :=
 private def graph : Argument (Fin 0) Unit :=
   .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] proof
 
-private def withReport (arg : Protocol Input (Fin 1) Unit) : Except String (Protocol Input (Fin 0) Unit) :=
+-- The period requires a decision from V. The inner check is a pure
+-- expression on the shared transcript, so give its result to V here.
+private def liveProof : Protocol (Local Input) (Fin 1) Unit :=
+  Protocol.direct proof ≫ .letOp (.action (n := 1) (.all "V")) (fun _ => ()) (.ret Sum.inr)
+
+private def withReport (arg : Protocol (Local Input) (Fin 1) Unit) : Except String (Protocol (Local Input) (Fin 0) Unit) :=
   period "V" (Protocol.source "P" .start id) (· == [true]) arg
     [network "A" "V" .report id some (· == ·)]
 
@@ -104,7 +109,7 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
   let (out, (direct,coins)) ← (runFlow (Protocol.direct graph) provide (fun _ _ => pure ()) Fin.elim0).run ([],[])
   -- Embed the live argument in a multi-party graph. The attester
   -- never learns which arm ran. Only the argument needs normalization.
-  let .ok live := withReport (Protocol.direct proof) | throw "live period"
+  let .ok live := withReport liveProof | throw "live period"
   if (lower live).toOption.isSome then throw "scheduled an unresolved branch"
   let deliver := fun (parties : List Party) (_ : Option Bool) => (do
     if parties.contains "A" then throw "attester learned a sampling decision" : Test Unit)
@@ -254,7 +259,7 @@ private def openings : Except String Unit := do
 private def projected : IO Unit := do
   let .ok outer := proof |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
     | throw (IO.userError "graph recursion")
-  for child in [Protocol.direct proof,outer] do
+  for child in [liveProof,outer] do
     let .ok g := withReport child | throw (IO.userError "period")
     for size in [:4] do
       for changed in [none,some (0,0),some (1,1)] do

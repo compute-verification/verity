@@ -33,7 +33,7 @@ theorem fixed_shape (ss : Layout I p v) (ws : List Nat) :
 
 /-- For every protocol, including both arms of conditionals and all
     scan copies. No claim here that the private requests will be answered. -/
-theorem fixed_normalize (g : Protocol I (Fin n) Unit (.publicCoin p v))
+theorem fixed_normalize (g : Protocol (Port I p v) (Fin n) Unit)
     (rs : List R) (supported : X → Prop) :
     ScriptPrivate (fun _ _ => shape (C := Option Message) (Normalize.schedule g).slots []) rs supported := by
   obtain ⟨t,eq⟩ := fixed_shape (C := Option Message) (Normalize.schedule g).slots []
@@ -308,7 +308,7 @@ theorem private_conceal {b : Normalized I p v n} {key : Nat → I p Message}
 
 /-- On a complete, well-formed history, honest source acceptance gives
     a true outer statement. This needs no hiding or totality. -/
-theorem ready_conceal {source : Protocol I (Fin n) Unit (.publicCoin p v)} {key : Nat → I p Message}
+theorem ready_conceal {source : Protocol (Port I p v) (Fin n) Unit} {key : Nat → I p Message}
     (built : (Normalize.schedule source).conceal key commit = .ok a) (inputs : Fin n → Message)
     (route : Routed a commit randomness audit supply (Normalize.schedule source).slots 0
       (initial (List.ofFn inputs)) (List.ofFn inputs) [] real)
@@ -332,8 +332,8 @@ theorem ready_conceal {source : Protocol I (Fin n) Unit (.publicCoin p v)} {key 
     total replies (including on malformed histories) and perfect
     replay on Generated transcripts. The latter quantifies over arbitrary
     well-sized challenge strings, including unused ones. -/
-theorem private_normalize {A T : Type} {source : Protocol I (Fin n) Unit (.publicCoin p v)}
-    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
+theorem private_normalize {A T : Type} {source : Protocol (Port I p v) (Fin n) Unit}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)

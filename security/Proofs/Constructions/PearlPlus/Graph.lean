@@ -182,7 +182,7 @@ variable {I : Inputs} {X : Type}
 /-- **Pearl+**: Core's five steps, the test the deployed check on what `select` reads in the declaration. -/
 def pearl (B : Boundary) (P : Params) (select : Message → Option Declaration) (p v : Party) (witness : I p X)
     (salt sample : I v Message × Nat) (commit : X → Message → Option Message)
-    (open_ : X → Message → Message → Option Message) : Protocol I (Fin 1) Unit :=
+    (open_ : X → Message → Message → Option Message) : Protocol (Local I) (Fin 1) Unit :=
   Rounds.pouw p v witness salt sample commit open_ (onStatement select (B.accepts P))
 
 /-- The five messages of a run, in the order sent. -/

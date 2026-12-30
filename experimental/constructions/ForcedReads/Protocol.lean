@@ -239,20 +239,20 @@ def encodedReply (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Wit
     (List.ofFn args)
 
 def message (S : Scheme) (passes : List (List Event)) (p v : Party)
-    (t : Option Reply × (Widths → Nat)) (n : Nat) : Protocol.Op Ask (.publicCoin p v Reply) n :=
+    (t : Option Reply × (Widths → Nat)) (n : Nat) : Port Ask p v Reply n :=
   match t.1 with
   | some r => .reply r (.plan p) (encodedReply S passes)
   | none => .challenge (.coin v (t.2 S.widths), t.2 S.widths)
 
 def messages (S : Scheme) (passes : List (List Event)) (p v : Party) :
-    Protocol Ask (Fin 1) (Fin (1 + (pattern passes).length)) (.publicCoin p v Reply) :=
+    Protocol (Port Ask p v Reply) (Fin 1) (Fin (1 + (pattern passes).length)) :=
   history 0 ((pattern passes).map (message S passes p v)) (by simp)
 
 def test (S : Scheme) (passes : List (List Event)) (xs : List Message) : Bool :=
   acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}
 
 /-- Every pass in order followed by the verifier's test. -/
-def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Protocol Ask (Fin 1) Unit :=
+def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Protocol (Local Ask) (Fin 1) Unit :=
   Protocol.live (messages S passes p v) (test S passes)
 
 end Constructions.ForcedReads

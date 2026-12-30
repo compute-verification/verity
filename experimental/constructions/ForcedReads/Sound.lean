@@ -21,15 +21,15 @@ open Rounds Rounds.Execution Verity.Security
 
 /-- A coin of the verifier: fresh bits, as many as the width of the message it is (the turn reads the
     n − 1 messages before it). -/
-def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Protocol.Op Ask .any n :=
+def coinTurn (wd : List Nat) (v : Party) (n : Nat) : Local Ask n :=
   (.atParty v (.ask (.coin v (wd.getD (n-1) 0))) (fun bits _ => if bits.length = wd.getD (n-1) 0 then some bits else none))
 
 /-- The turns of a chain for a sequence of senders: the prover's action, or a coin of the verifier at
     its message's width. -/
-def movesOf (wd : List Nat) (A : ∀ n, Protocol.Op Ask .any n) (senders : List Bool) (v : Party := "verifier") : List (∀ n, Protocol.Op Ask .any n) :=
+def movesOf (wd : List Nat) (A : ∀ n, Local Ask n) (senders : List Bool) (v : Party := "verifier") : List (∀ n, Local Ask n) :=
   senders.map fun prover => if prover then A else coinTurn wd v
 
-def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Protocol.Op Ask .any n :=
+def passProverTurn (S : Scheme) (passes : List (List Event)) (p : Party) (n : Nat) : Local Ask n :=
   .ofFn p (.ask (.plan p)) (encodedReply S passes)
 
 theorem drop_cons {A : Type} {l : List A} {k : Nat} {a : A} {r : List A} (d : A) (h : l.drop k = a :: r) :
@@ -143,7 +143,7 @@ theorem same_data_or_collision (S : Scheme) (r : Read) (B salt B' salt' : Nat) (
 /-! Fixed before. A message is a function of the coins of the verifier's turns before it. -/
 
 section
-variable (wd : List Nat) (A : ∀ n, Protocol.Op Ask .any n) (party : ∀ n, (A n).party = "prover")
+variable (wd : List Nat) (A : ∀ n, Local Ask n) (party : ∀ n, (A n).party = "prover")
 include party
 
 /-- The verifier has at most one turn for each coin among the senders. -/
@@ -175,7 +175,7 @@ private theorem moves_fixed (σ : Strategy) (bs : List Bool) (N : Nat) (le : bs.
       omega
     have := congrFun same ⟨_,lt⟩
     simp only [movesOf] at this
-    simp [coinTurn,Protocol.Op.respond,PrivateInput.respond,coins,this]
+    simp [coinTurn,Local.respond,PrivateInput.respond,coins,this]
 
 end
 

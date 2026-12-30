@@ -19,21 +19,21 @@ variable {X : Type} {n : Nat}
 
 /-- Placement follows the source of the input. There is no second
     party argument that could disagree with it. -/
-def Protocol.Op.placed {b : Boundary} (op : Protocol.Op I b n) :
-    Placed Party (Instruction (Protocol.Op I b) WireFn) (Fin n) Unit :=
+def Port.placed {p v : Party} {R : Type} (op : Port I p v R n) :
+    Placed Party (Instruction (Port I p v R) WireFn) (Fin n) Unit :=
   ⟨op.party, .atom (.action op), inferInstance⟩
 
-def Protocol.Op.all (v : Party) : Protocol.Op I .any n :=
+def Local.all (v : Party) : Local I n :=
   (.atParty v .none (fun _ => andBits))
 
-def Protocol.source (p : Party) (request : I p X) (f : X → Message) : Protocol I (Fin 0) Unit :=
+def Protocol.source (p : Party) (request : I p X) (f : X → Message) : Protocol (Local I) (Fin 0) Unit :=
   .step (.source p request f) #v[] (.ret fun _ => 0)
 
 /-- Each sibling retains its own scope. A selected arm is one turn.
     Only the party making the final decision can supply a result to it. -/
 def weaveChecks (v : Party) (count : Nat) {X : Type} (owner : X → Option Party)
-    (todo : List (Protocol I X Unit)) (done : List X) :
-    Nat → Except String (Protocol I X (Fin count))
+    (todo : List (Protocol (Local I) X Unit)) (done : List X) :
+    Nat → Except String (Protocol (Local I) X (Fin count))
   | 0 => throw "incomplete interleaving"
   | fuel+1 => do
     match todo with
@@ -59,19 +59,19 @@ def weaveChecks (v : Party) (count : Nat) {X : Type} (owner : X → Option Party
         (others ++ [rest]) (done.map Sum.inl) fuel)
     | .loop .. :: _ => throw "unexpanded loop"
 
-private def turns {X : Type} : Protocol I X Unit → Nat
+private def turns {X : Type} : Protocol (Local I) X Unit → Nat
   | .ret _ => 1
   | .letOp _ _ rest | .cond _ _ _ rest => 1 + turns rest
   | .loop .. => 0
 
 /-- Results are in completion order, for conjunction only. Each child
     has access to the same parent inputs and its own previous rounds. -/
-def parallelChecks (v : Party) (checks : List (Protocol I (Fin n) Unit)) :
-    Except String (Protocol I (Fin n) (Fin checks.length)) := do
+def parallelChecks (v : Party) (checks : List (Protocol (Local I) (Fin n) Unit)) :
+    Except String (Protocol (Local I) (Fin n) (Fin checks.length)) := do
   let queue := checks.map Dataflow.unrollLoops
   weaveChecks v checks.length (fun _ => none) queue [] ((queue.map turns).sum + 1)
 
-def allChecks (v : Party) (checks : List (Protocol I (Fin n) Unit)) : Except String (Protocol I (Fin n) Unit) := do
+def allChecks (v : Party) (checks : List (Protocol (Local I) (Fin n) Unit)) : Except String (Protocol (Local I) (Fin n) Unit) := do
   unless !checks.isEmpty do throw "expected checks"
   let batch ← parallelChecks v checks
   return Verity.Dataflow.comp (.letOp (.action (n := checks.length) (.all v)) Sum.inr (.ret Sum.inr)) batch.withInput

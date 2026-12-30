@@ -46,7 +46,7 @@ def load (path : System.FilePath) : IO (Setting × Array (Option Message) × Byt
 
 end Playback
 
-private abbrev Graph (X Y : Type) := Protocol Ask X Y (.publicCoin "prover" "verifier")
+private abbrev Graph (X Y : Type) := Protocol (Port Ask "prover" "verifier") X Y
 
 -- This test sets a public ceiling of 12 KiB for an intermediate reply.
 -- Use the same delimiter as the bounded replies in other interactions.
@@ -72,7 +72,7 @@ private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : 
 private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1) (Fin 1) :=
   let turns := schedule.turns.toArray
   let body := fun i : Fin turns.size =>
-    let op : Protocol.Op Ask (.publicCoin "prover" "verifier") 1 := match turns[i] with
+    let op : Port Ask "prover" "verifier" Nat 1 := match turns[i] with
       | .reply =>
         if i.val+2 < turns.size then .reply (limit+1) (.reply (4+i)) fun x _ => some (Protocol.pad limit x)
         else .reply (8*schedule.bound) (.reply (4+i)) fun x _ => some x
@@ -85,7 +85,7 @@ private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1
   let check := fun xs : Fin (turns.size+1) → Message =>
     [verify profile schedule (xs 0) (List.ofFn fun i => xs i.succ)]
   let finish : Graph (Fin (turns.size+1)) (Fin 1) :=
-    .letOp (.action (.compute check)) id (.ret fun _ => .inr ())
+    .letOp (.compute (WireFn.single check)) id (.ret fun _ => .inr ())
   (finish.rewire (Fin.cases (.inl 0) fun i => .inr (.inr (i,())))).comp run.withInput
 
 private def partition := SPOT.Partition.uniform 16 2

@@ -254,7 +254,7 @@ def decision (messages : List Rounds.Message) : V Unit :=
     the parent's messages, which it sent or was sent, and Flock's own earlier
     turns. `graphWith` holds the same turns with each wire named once. -/
 def baseWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => r.decisionWith o ms) :
-    Rounds.Protocol Ask (Fin 4) Unit :=
+    Rounds.Protocol (Rounds.Local Ask) (Fin 4) Unit :=
   turnsFrom [0,1,2,3] 4 (fun a h => by simp at h; omega) 0 r.schedule.turns
     (closing fun ms => (decision ms).isOk)
 
@@ -263,19 +263,19 @@ def baseWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => r
     statement. The first challenge has the bytes that select one block; the
     second is one bit. -/
 def graphWith (o : Ops) (decision : List Rounds.Message → V Unit := fun ms => r.decisionWith o ms) :
-    Rounds.Protocol Ask (Fin 0) Unit :=
+    Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit :=
   let w : Fin 0 → Fin 0 := fun j => j
   readWired [] (fun _ h => nomatch h) (.atParty "prover" (.ask (.reply 0)) (fun m _ => some m)) w <|
   readWired [0] (fun _ h => by simp at h; omega)
-    (Rounds.Protocol.Op.issue "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) (wired w) <|
-  readWired [1] (fun _ h => by simp at h; omega) (Rounds.Protocol.Op.read "prover" (.reply 2) fun x _ => some x)
+    (Rounds.Local.issue "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) (wired w) <|
+  readWired [1] (fun _ h => by simp at h; omega) (Rounds.Local.read "prover" (.reply 2) fun x _ => some x)
     (wired (wired w)) <|
-  readWired [2] (fun _ h => by simp at h; omega) (Rounds.Protocol.Op.issue "verifier" (.coins 3, 1))
+  readWired [2] (fun _ h => by simp at h; omega) (Rounds.Local.issue "verifier" (.coins 3, 1))
     (wired (wired (wired w))) <|
   turnsWired [0,1,2,3] 4 (fun a h => by simp at h; omega) (fun ms => (decision ms).isOk) 0
     (wired (wired (wired (wired w)))) r.schedule.turns
 
-def graph : Rounds.Protocol Ask (Fin 0) Unit := inlined% r.graphWith Plain.ops r.decision
+def graph : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit := inlined% r.graphWith Plain.ops r.decision
 
 section Laws
 

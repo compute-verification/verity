@@ -67,12 +67,12 @@ def provider (sent : Sent) {p : Rounds.Party} {α : Type} : Ask p α → Except 
 
 /-- The graph's execution in which every party follows on the recorded
     answers: its result and the record of every message. -/
-def play (g : Rounds.Protocol Ask (Fin 0) Unit) (sent : Sent) : V (Option Rounds.Message × Rounds.Record) :=
+def play (g : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit) (sent : Sent) : V (Option Rounds.Message × Rounds.Record) :=
   g.interact (fun _ a xs => a.respond (provider sent) xs) Fin.elim0
 
 /-- A graph whose result is one verdict, and the verifier's decision behind it. -/
 structure Checked where
-  graph : Rounds.Protocol Ask (Fin 0) Unit
+  graph : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit
   /-- the position of the verdict in the record -/
   last : Nat
   decision : List Rounds.Message → V Unit

@@ -108,28 +108,28 @@ def inner (d : Message) : RoundList Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
 -- One declared message drives both the choice of repetition and the check.
-private abbrev Graph (X Y : Type) := Protocol Input X Y (.publicCoin "P" "V")
+private abbrev Graph (X Y : Type) := Protocol (Port Input "P" "V") X Y
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
   let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
     (.reply 7 .witness fun x r => commit x (r 1)) (.challenge (.second extra,3))
   let check : Graph (Fin 4) (Fin 1) :=
-    .letOp (.action (.compute fun xs => [verify false (List.ofFn xs)])) id (.ret fun _ => .inr ())
+    .letOp (.compute (WireFn.single fun xs => [verify false (List.ofFn xs)])) id (.ret fun _ => .inr ())
   check.comp stages
 
 private def argument : Graph (Fin 0) Unit :=
   .step (.reply 12 .witness fun x _ => some x.declaration) #v[] <|
   (proof false).append <|
-  .step (.compute fun xs => [again (xs 0)]) #v[0] <|
-  .cond 2 ((proof true).rewire fun _ => 0) (.ret fun _ => 1) <|
-  .letOp (.action (n := 3) (.compute fun xs =>
+  .letOp (.compute (n := 1) (WireFn.single fun xs => [again (xs 0)])) (fun _ => 0) <|
+  .cond (.inr ()) ((proof true).rewire fun _ => .inl 0) (.ret fun _ => .inl 1) <|
+  .letOp (.compute (n := 3) (WireFn.single fun xs =>
       [policy (xs 0) && xs 1 == [true] && xs 2 == [true]]))
-    (fun i => match i.val with | 0 => .inl 0 | 1 => .inl 1 | _ => .inr 0) (.ret Sum.inr)
+    (fun i => match i.val with | 0 => .inl (.inl 0) | 1 => .inl (.inl 1) | _ => .inr 0) (.ret Sum.inr)
 
 def padded : RoundList Input := (Normalize.schedule argument).protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped : Except String (Rounds.Protocol Input (Fin 0) Unit) :=
+private def wrapped : Except String (Rounds.Protocol (Rounds.Local Input) (Fin 0) Unit) :=
   argument |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
 
 private def paired := finish start fun xs =>
@@ -143,7 +143,7 @@ private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))
 
-private def runGraph (g : Rounds.Protocol Input (Fin 0) Unit) (x : Witness) (r s : Nat) : Bool :=
+private def runGraph (g : Rounds.Protocol (Rounds.Local Input) (Fin 0) Unit) (x : Witness) (r s : Nat) : Bool :=
   let out := runFlow g (supply x r s) (fun _ _ => pure ()) Fin.elim0
   out.toOption.any fun f => f () == some [true]
 

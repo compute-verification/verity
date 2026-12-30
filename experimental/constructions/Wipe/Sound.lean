@@ -43,7 +43,7 @@ theorem says_turns (ts : List (Turn I)) : ∀ {h : Log} {ms : List (Option Messa
   | cons t ts ih => exact fun s => ih (s.next σ p input x t)
 
 /-- What a turn is delivered after a log that says ms: the messages on the wires it names, if every one is there. -/
-theorem Says.args {h : Log} {ms : List (Option Message)} (s : Says h ms) (reads : List Wire) (a : Protocol.Op I .any reads.length) :
+theorem Says.args {h : Log} {ms : List (Option Message)} (s : Says h ms) (reads : List Wire) (a : Local I reads.length) :
     (reading reads a).args x h = (reads.map (pick (some x :: ms))).mapM id := by
   obtain ⟨rfl,len⟩ := s
   unfold Turn.args
@@ -232,7 +232,7 @@ theorem kept_fixed :
   intro u v same
   obtain ⟨secret,mark⟩ := Prod.mk.inj same
   cases cnt : P.counted <;>
-    simp [early,fillTurn,ackTurn,cnt,lineTurn,Strategy.record,StateT.run,Turn.args,says,reading,Protocol.Op.respond,PrivateInput.respond,Attesters.inputs,
+    simp [early,fillTurn,ackTurn,cnt,lineTurn,Strategy.record,StateT.run,Turn.args,says,reading,Local.respond,PrivateInput.respond,Attesters.inputs,
       secret,mark,NETWORK,ATTESTER,PROVER]
 
 /-- **A wipe that is not counted certifies nothing**, whatever the run: it publishes every declared

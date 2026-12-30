@@ -79,7 +79,7 @@ theorem Turns.present {a : Answers I} (ne : p ≠ v) : ∀ {ks : List (Kind I v)
 /-- **A reached turn of the prover holds `τ`'s reply** to what the log delivered to it before, with this turn's
 arguments last, in Core's run of the table `τ` induces. -/
 theorem obeyed_prefix {X Y : Type} (τ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (g : Protocol I X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
+    (g : Protocol (Local I) X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
     {y : Option Message}
     (inside : h ++ [.turn i p (some xs) y] <+: ((play (τ.answers p input g x) g x).run []).2) :
     y = τ (delivered p h ++ [xs]) := by
@@ -110,7 +110,7 @@ theorem prefix_of_at {L : Log} {m : Nat} {e : Delivery} (at_ : L[m]? = some e) :
 
 /-- Entry `k` of a run's log is the entry of the graph's turn `k`, from the log before it. -/
 theorem entry_at {a : Answers I} (prover : a.prover = p) (other : v ≠ p) {n : Nat} (N : Normalized I p v n)
-    {g : Protocol I (Fin n) Unit} (prepared : N.graph = g) (x : Fin n → Option Message) {k : Nat} {e : Delivery} {kind : Kind I v}
+    {g : Protocol (Local I) (Fin n) Unit} (prepared : N.graph = g) (x : Fin n → Option Message) {k : Nat} {e : Delivery} {kind : Kind I v}
     (at_ : ((play a g x).run []).2[k]? = some e) (is_ : (N.slots.map Normalized.Slot.challenge?)[k]? = some kind) :
     Entry a p (((play a g x).run []).2.take k) e kind := by
   obtain ⟨seg, turns, run⟩ := graph_turns a prover other N prepared x
@@ -123,7 +123,7 @@ theorem entry_at {a : Answers I} (prover : a.prover = p) (other : v ≠ p) {n : 
 
 /-- **One prover on two tapes gives the same reply while the coins agree.** If entry `m` of the first run's log is a
 reached prover turn and `input`, `input'` agree on every earlier challenge, `τ` replies `y` there on `input'`. -/
-theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I p v n) {g : Protocol I (Fin n) Unit}
+theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I p v n) {g : Protocol (Local I) (Fin n) Unit}
     (prepared : N.graph = g) (input input' : Nat → Provider I Id) (x : Fin n → Option Message)
     {m i : Nat} {xs : List Message} {y : Option Message} (is_ : (N.slots.map Normalized.Slot.challenge?)[m]? = some none)
     (at_ : (((play (τ.answers p input g x) g x).run []).2)[m]? = some (.turn i p (some xs) y))
@@ -176,7 +176,7 @@ theorem sized_some' {c : Option Message} {w : Nat} {z : Message} (h : c.bind (Me
   · cases sz
 
 /-- **ONE accepted run of a compiled graph, turn by turn.** -/
-theorem read_run {src : Protocol Ask (Fin 1) Unit (.publicCoin "prover" "verifier")} {g : Protocol Ask (Fin 1) Unit}
+theorem read_run {src : Protocol (Port Ask "prover" "verifier") (Fin 1) Unit} {g : Protocol (Local Ask) (Fin 1) Unit}
     (prepared : normalize src = g) (τ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
     (yes : ((play (τ.answers "prover" input g fun _ => some d) g fun _ => some d).run []).1 () = some [true]) :
     ∃ xs : List Message,

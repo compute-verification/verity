@@ -39,7 +39,7 @@ abbrev Supply (I : Inputs) := Nat → Provider I Id
 abbrev State (X : Type) := (X → Option Message) × Nat × View
 
 def observe (v : Party) (audit : Auditor) (supply : Supply I)
-    (op : Protocol.Op I .any n) (args : Option (List Message)) : StateM (Nat × View) (Option Message) :=
+    (op : Local I n) (args : Option (List Message)) : StateM (Nat × View) (Option Message) :=
   fun (i,log) =>
     if op.party == v then
       match args with
@@ -49,7 +49,7 @@ def observe (v : Party) (audit : Auditor) (supply : Supply I)
         (m,i,.action xs m :: log)
     else (args.bind fun xs => op.respond (supply i) xs, i + args.isSome.toNat, log)
 
-def run (v : Party) (g : Protocol I X Y) (audit : Auditor) (supply : Supply I)
+def run (v : Party) (g : Protocol (Local I) X Y) (audit : Auditor) (supply : Supply I)
     (start : State X) : State Y :=
   (interactFlow g (fun op => op) (observe v audit supply)
     (fun ps b (i,log) => ((),i,if ps.contains v then .choice b :: log else log)) start.1).run start.2
@@ -68,12 +68,12 @@ def start (inputs : Fin n → Message) : State (Fin n) := (some ∘ inputs,0,[])
 
 /-- One execution of the composed graph per sample. The caller supplies
     the joint distribution, including any correlation between phases. -/
-def views {R T : Type} (v : Party) (g : Protocol I (Fin n) Unit) (audit : Auditor)
+def views {R T : Type} (v : Party) (g : Protocol (Local I) (Fin n) Unit) (audit : Auditor)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (supply : R → T → Supply I) : List View :=
   rs.flatMap fun r => ts.map fun t => (run v g audit (supply r t) (start inputs)).2.2
 
 /-- Count verifier actions in a fixed outer proof, including scan copies. -/
-def verifierTurns (v : Party) (ops : List (Σ n, Protocol.Op I .any n)) :=
+def verifierTurns (v : Party) (ops : List (Σ n, Local I n)) :=
   ops.countP (fun op => op.2.party == v)
 
 

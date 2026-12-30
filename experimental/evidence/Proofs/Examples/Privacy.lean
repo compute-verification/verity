@@ -22,14 +22,14 @@ inductive Input : Inputs where
   | mask (i : Nat) : Input "P" Message
   | challenge : Input "V" Message
 
-private def graph : Protocol Input (Fin 0) Unit (.publicCoin "P" "V") :=
+private def graph : Protocol (Port Input "P" "V") (Fin 0) Unit :=
   .step (.reply 1 .secret fun x _ => some x) #v[] <|
   .step (.challenge (.challenge,1)) #v[0] <|
   .cond (k := 1) 0
     (.step (.reply 1 .secret fun x _ => some x) #v[] <|
       .step (.challenge (.challenge,1)) #v[2] (.ret fun _ => 2))
     (.ret fun _ => 0)
-    (.letOp (.action (n := 2) (.compute fun xs => [xs 0 == xs 1]))
+    (.letOp (.compute (n := 2) (WireFn.single fun xs => [xs 0 == xs 1]))
       (fun i => if i == 0 then .inl 0 else .inr 0) (.ret Sum.inr))
 
 private def mask : Commit := fun _ m r => List.zipWith Bool.xor m r
@@ -104,9 +104,10 @@ private theorem composed : a.recurse outer = .ok protocol := by rfl
 private theorem total (x : Bool) :
     Slots.Total (source x) (Normalize.schedule graph).slots 0 [] := by
   have localRule : Slots.TotalReplies (source x) graph := by
-    intro op mem
-    simp [graph,Dataflow.step,Dataflow.actions_action,Dataflow.actions_cond,Dataflow.actions_ret,Dataflow.actions_rewire] at mem
-    rcases mem with rfl | rfl | rfl | rfl | rfl <;> simp [Slots.TotalReply,source,Message.sized]
+    simp [Slots.TotalReplies,graph,Dataflow.step,Dataflow.actions_action,Dataflow.actions_cond,
+      Dataflow.actions_ret,Dataflow.actions_rewire,Slots.TotalReply,source,Message.sized]
+    intro _ mem
+    cases mem
   exact localRule.normalize Fin.elim0
 
 private theorem routed (audit : Auditor) (x : Bool) :
@@ -304,13 +305,13 @@ theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : List View 
 -- A malformed first challenge causes the final batch to fail at reply
 -- one for false and reply two for true. Both replies are available for
 -- a well-sized challenge. No challenge follows this last batch.
-private def batch : Protocol Input (Fin 0) Unit (.publicCoin "P" "V") :=
+private def batch : Protocol (Port Input "P" "V") (Fin 0) Unit :=
   .step (.challenge (.challenge,1)) #v[] <|
   .step (.reply 1 .secret fun x xs =>
     if (xs 0).length == 1 || x == [true] then some x else none) #v[0] <|
   .step (.reply 1 .secret fun x xs =>
     if (xs 0).length == 1 then some x else none) #v[0] <|
-  .letOp (.action (n := 0) (.compute fun _ => [true])) Fin.elim0 (.ret Sum.inr)
+  .letOp (.compute (n := 0) (WireFn.single fun _ => [true])) Fin.elim0 (.ret Sum.inr)
 
 private def batchLayout : Slots.Layout Input "P" "V" :=
   [.challenge (.challenge,1) (fun _ => true),
@@ -437,17 +438,17 @@ inductive Op : Nat → Type where
 def echo (c : Message) (args : Fin 1 → Message) : Message × Message :=
   (args 0,List.zipWith Bool.xor (args 0) c)
 
-def rule : ∀ {k}, Op k → Protocol Input (Fin k) Unit (.publicCoin "P" "V")
+def rule : ∀ {k}, Op k → Protocol (Port Input "P" "V") (Fin k) Unit
   | _, .echo => Protocol.challenged (.challenge,1) .send 1 echo
 
 def node : Dataflow (Instruction Op WireFn) (Fin 1) (Fin 1) :=
   .letOp (.action .echo) id (.ret fun _ => .inr ())
 
-def load : Protocol Input (Fin 0) (Fin 1) (.publicCoin "P" "V") :=
+def load : Protocol (Port Input "P" "V") (Fin 0) (Fin 1) :=
   .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())
 
-def done : Protocol Input (Fin 1) Unit (.publicCoin "P" "V") :=
-  .letOp (.action (.compute fun _ => [true])) id (.ret Sum.inr)
+def done : Protocol (Port Input "P" "V") (Fin 1) Unit :=
+  .letOp (.compute (WireFn.single fun _ => [true])) id (.ret Sum.inr)
 
 def inner := done.comp (((node.comp node).expand (Dataflow.implement rule)).comp load)
 
@@ -465,7 +466,7 @@ theorem total (x : Bool) : Slots.Total (source x) (Normalize.schedule inner).slo
   have init : Slots.TotalReplies (source x) load := by
     simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalReply,source,Message.sized]
   have last : Slots.TotalReplies (source x) done := by
-    simp [Slots.TotalReplies,done,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalReply]
+    exact .compute _ _ (.ret _)
   have body : Slots.TotalReplies (source x) ((node.comp node).expand (Dataflow.implement rule)) := by
     apply Slots.TotalReplies.expand
     rintro ⟨k,op⟩ _
@@ -515,7 +516,7 @@ def compute (c : Message) (args : Fin 2 → Message) : Message × Message :=
     ([pair.1],[pair.2])
   | _, _, _ => ([],[])
 
-def node : Protocol Input (Fin 2) Unit (.publicCoin "P" "V") :=
+def node : Protocol (Port Input "P" "V") (Fin 2) Unit :=
   Protocol.challenged (.challenge,2) .send 1 compute
 
 theorem checked (a b s t r : Bool) :
@@ -564,7 +565,7 @@ namespace Opaque
 
 -- A scope-correct wrapper can suppress every delivery, even when the
 -- prefix completed. Thus the decoder really is a separate hypothesis.
-private def inner : Protocol Input (Fin 0) Unit (.publicCoin "P" "V") :=
+private def inner : Protocol (Port Input "P" "V") (Fin 0) Unit :=
   .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
 private def hidden := ((Normalize.schedule inner).conceal .mask mask).toOption.get (by rfl)

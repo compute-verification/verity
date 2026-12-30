@@ -72,9 +72,9 @@ open Verity Verity.Compute
 /-- Recognition ties the nominations and their prerequisites to the
     declaration. SPOT must run the same design with the stated challenges. -/
 def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
-    (v : Party) (pouw : List Pos → Protocol I (Fin 1) Unit)
+    (v : Party) (pouw : List Pos → Protocol (Local I) (Fin 1) Unit)
     (recognise : Message → SPOT.Table Pos R Block → Bool)
-    (s : SPOT.Table Pos R Block) (t : Target) : Except String (Protocol I (Fin 1) Unit) := do
+    (s : SPOT.Table Pos R Block) (t : Target) : Except String (Protocol (Local I) (Fin 1) Unit) := do
   unless sufficient s t do throw "insufficient compute coverage"
   let work ← parallelChecks v [pouw s.first]
   return work.append <|
@@ -86,13 +86,13 @@ def computeAccounting {I : Inputs} {Pos R Block : Type} [DecidableEq Pos]
     the proof see the same design, including both challenge tables. -/
 def computeWithSpot {I : Inputs} {p v : Party} {X Pos R Block : Type} [DecidableEq Pos]
     (s : SPOT.Table Pos R Block) (target : Target)
-    (pouw : List Pos → Protocol I (Fin 1) Unit)
+    (pouw : List Pos → Protocol (Local I) (Fin 1) Unit)
     (recognise : Message → SPOT.Table Pos R Block → Bool)
     (witness : I p X) (first second : I v Message × Nat)
     (width : Nat) (commit : X → Pos → List Block → Option Message)
     (encode : Message → Message → Pos → Block → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Protocol I (Fin 1) (Fin 1) (.publicCoin p v)) :
-    Except String (Protocol I (Fin 1) Unit (.publicCoin p v) × Protocol I (Fin 1) Unit) := do
+    (capacity : Nat) (argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1)) :
+    Except String (Protocol (Port I p v) (Fin 1) Unit × Protocol (Local I) (Fin 1) Unit) := do
   unless s.first.length == 2^first.2 && s.second.length == 2^second.2 do
     throw "SPOT challenge widths disagree with the sampling design"
   unless s.fits capacity do throw "SPOT sample exceeds proof capacity"

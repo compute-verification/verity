@@ -61,7 +61,7 @@ theorem valid : r.protocol.valid = true := by
   change Rounds.RoundList.valid ([_] ++ ([_,_,_] ++ (interactionFrom [0,1,2,3] 4 r.schedule.turns ++ [_]))) 0 = true
   simp only [Rounds.RoundList.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
     turns, interaction_length, Bool.and_eq_true, Bool.true_and]
-  refine ⟨by simp [Rounds.RoundList.valid],by simp [Rounds.RoundList.valid, Rounds.challenge, Rounds.reply, Rounds.Protocol.Op.wire_dependencies],?_⟩
+  refine ⟨by simp [Rounds.RoundList.valid],by simp [Rounds.RoundList.valid, Rounds.challenge, Rounds.reply, Rounds.Local.wire_dependencies],?_⟩
   simp
   omega
 
@@ -119,9 +119,9 @@ theorem graphWith_steps (o : Ops) (decision : List Rounds.Message → V Unit) :
     r.graphWith o decision =
       (readAt [] (fun _ h => nomatch h) (.atParty "prover" (.ask (.reply 0)) (fun m _ => some m)) <|
       readAt [0] (fun _ h => by simp at h; omega)
-        (Rounds.Protocol.Op.issue "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) <|
-      readAt [1] (fun _ h => by simp at h; omega) (Rounds.Protocol.Op.read "prover" (.reply 2) fun x _ => some x) <|
-      readAt [2] (fun _ h => by simp at h; omega) (Rounds.Protocol.Op.issue "verifier" (.coins 3, 1)) <|
+        (Rounds.Local.issue "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) <|
+      readAt [1] (fun _ h => by simp at h; omega) (Rounds.Local.read "prover" (.reply 2) fun x _ => some x) <|
+      readAt [2] (fun _ h => by simp at h; omega) (Rounds.Local.issue "verifier" (.coins 3, 1)) <|
       r.baseWith o decision) := by
   unfold graphWith Registered.baseWith
   simp only [turnsWired_eq,readWired_eq]

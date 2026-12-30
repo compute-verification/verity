@@ -123,7 +123,7 @@ variable [Fintype Q] (q₀ : Q) (sound : ∀ w j a,
   (harmful : (B → Bool) → Prop) (δ : ErrorRate) (T : Sampled.Tables s D assign ports)
   (first second : Ask "verifier" Message × ℕ) (wide : ℕ) (stage : Wit → A → List B → Option Message)
   (design : Message → Option ((m : B → ℕ) × SPOT.SamplingDesign A R m)) (decode₁ : Message → Option A)
-  (turns : List Turn) (g : Protocol Ask (Fin 1) Unit) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
+  (turns : List Turn) (g : Protocol (Local Ask) (Fin 1) Unit) (τ : Strategy) (d : Message) (msg₁ : A → Message) (msg₂ : R → Message)
   (reruns : ℕ) (positive : 1 ≤ reruns)
 
 open Classical in
@@ -241,7 +241,7 @@ theorem requests_core (S : Statements F (coreBlocks s assign) commit eval (A ⊕
 
 variable [Fintype Q] {q₀ : Q} {sound : ∀ w j a,
     ((F (kq w j)).table.statement (F (kq w j)).ports).Holds Op.eval a → CircuitStatement.Holds _ eval (wit w j a)}
-  {harmful : (B → Bool) → Prop} {δ : ErrorRate} {T : Sampled.Tables s D assign ports} {g : Protocol Ask (Fin 1) Unit} {τ : Strategy}
+  {harmful : (B → Bool) → Prop} {δ : ErrorRate} {T : Sampled.Tables s D assign ports} {g : Protocol (Local Ask) (Fin 1) Unit} {τ : Strategy}
   {reruns : ℕ} {positive : 1 ≤ reruns}
 
 section Conclusions

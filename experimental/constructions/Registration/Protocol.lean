@@ -55,7 +55,7 @@ def accepts (log declaration : Message) : Bool := (view R log).any fun x => R.ci
 
 /-- **The protocol**: one turn of the verifier's on the graph's two inputs, the log and a
     period's declaration. That the log is sent first, at setup, is the caller's to enforce. -/
-def graph {I : Inputs} (v : Party) : Protocol I (Fin 2) Unit :=
+def graph {I : Inputs} (v : Party) : Protocol (Local I) (Fin 2) Unit :=
   .letOp (.action (n := 2) (.test v fun xs => match xs with
     | [log, declaration] => accepts R log declaration
     | _ => false)) id (.ret Sum.inr)

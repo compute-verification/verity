@@ -78,14 +78,14 @@ variable {I : Inputs} {p v : Party} {A R B X K : Type} {n : Nat}
 
 /-- Accept through request i. Later replies are irrelevant. Earlier
     requests must consume their own transcript before i can start. -/
-def AcceptsThrough (arg : Fin n → Protocol I (Fin 1) (Fin 1) (.publicCoin p v))
+def AcceptsThrough (arg : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1))
     (qs : List Message) (i : Fin n) (ts : Transcript I v) : Prop :=
   ∃ t : Fin (n+1) → Transcript I v, t 0 = ts ∧ ∀ j ≤ i, ∃ q, qs[j.val]? = some q ∧
     (replay (arg j) (fun _ => q)).run (t j.castSucc) = some (fun _ => [true],t j.succ)
 
 /-- The base argument owes a bound for each fixed false request, including
     its actual prefix. There is no assumption on later requests. -/
-def BaseSound {T : Type} (arg : Fin n → Protocol I (Fin 1) (Fin 1) (.publicCoin p v))
+def BaseSound {T : Type} (arg : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1))
     (claim : Message → Prop) (qs : List Message) (coins : List T)
     (tail : T → Transcript I v) (δ : Nat) : Prop :=
   ∀ (i : Fin n) q, qs[i.val]? = some q → ¬claim q →
@@ -99,7 +99,7 @@ private theorem exists_hit {T : Type} {coins : List T} {event : T → Prop} {δ 
 
 /-- If each false request passes for at most δ choices of fresh coins,
     so does any list containing one. Fix one false index before the coins. -/
-private theorem true_requests {T : Type} {arg : Fin n → Protocol I (Fin 1) (Fin 1) (.publicCoin p v)}
+private theorem true_requests {T : Type} {arg : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1)}
     {qs : List Message} {coins : List T} {tail : T → Transcript I v} {δ : Nat}
     {claim : Message → Prop} {accepts : T → Prop}
     (base : BaseSound arg claim qs coins tail δ)
@@ -169,7 +169,7 @@ theorem Coverage.sound
     {design : Message → Option ((m : B → Nat) × SPOT.SamplingDesign A R m)}
     {decode₁ : Message → Option A} {decode₂ : Message → Option R}
     {encode : Message → Message → A → B → Nat → Option Message}
-    (argument : Fin n → Protocol I (Fin 1) (Fin 1) (.publicCoin p v)) (pack : Option Nat)
+    (argument : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1)) (pack : Option Nat)
     (d : Message) (fixed : design d = some ⟨part.children,s⟩)
     (raw : List (Message × Message))
     (law : raw.map (fun x => do return (← decode₁ x.1, ← decode₂ x.2)) =

@@ -56,7 +56,7 @@ def policy (read : Message → Option (Declared Op)) (l : Params) (d : Message) 
 
 /-- **The protocol**: Core's `Rounds.policyCheck` at the test. Its input is the declaration, and
     the verifier takes the one turn. -/
-def graph {I : Inputs} (read : Message → Option (Declared Op)) (l : Params) (v : Party) : Protocol I (Fin 1) Unit :=
+def graph {I : Inputs} (read : Message → Option (Declared Op)) (l : Params) (v : Party) : Protocol (Local I) (Fin 1) Unit :=
   policyCheck v (policy read l)
 
 end Constructions.Policy

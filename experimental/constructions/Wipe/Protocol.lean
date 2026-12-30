@@ -187,7 +187,7 @@ def Wire.fin (k : Nat) : Wire → Fin (k+1)
   | .back d => Fin.rev (Fin.ofNat (k+1) d)
 
 /-- The turn that reads the wires named, in order, and acts on their messages. -/
-def reading {I : Inputs} (reads : List Wire) (action : Protocol.Op I .any reads.length) : Turn I :=
+def reading {I : Inputs} (reads : List Wire) (action : Local I reads.length) : Turn I :=
   ⟨fun _ => reads.length, fun k => Vector.ofFn fun i => (reads[i]).fin k, fun _ => action⟩
 
 def says {α : Type} (p : Party) (input : PrivateInput Ask p α) (reads : List Wire)
@@ -294,6 +294,6 @@ def closing : List (Turn Ask) :=
 def turns : List (Turn Ask) := opening S P ++ recordTurn S P :: closing S P ++ [verdictTurn S P]
 
 /-- **The protocol as a graph.** -/
-def graph : Protocol Ask (Fin 1) Unit := line 0 (turns S P)
+def graph : Protocol (Local Ask) (Fin 1) Unit := line 0 (turns S P)
 
 end Constructions.Wipe

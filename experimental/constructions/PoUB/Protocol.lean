@@ -157,18 +157,18 @@ inductive Ask : Inputs where
 /-- One turn: a coin is fresh bits of its message's width; the prover's message is its program's; the
     close is the attester's device on the words of every message so far. The turn reads the graph's
     input and the n − 1 messages before it. -/
-def Kind.action (S : Scheme) (p a : Party) : Kind → (n : Nat) → Protocol.Op Ask .any n
+def Kind.action (S : Scheme) (p a : Party) : Kind → (n : Nat) → Local Ask n
   | .coin, n => (.atParty a (.ask (.coin a (coinNo (n-1)) (widthAt S (n-1)))) (fun bits _ =>
       if bits.length = widthAt S (n-1) then some bits else none))
   | .prover, _ => (.atParty p (.ask (.program p)) (inWords (widthAt S)))
   | .close, _ => (.atParty a .none (fun _ xs => some (enc S.width [S.close (decs (widthAt S) xs.tail)])))
 
 /-- The turns before the verdict. -/
-def moves (S : Scheme) (p a : Party) (ks : List Kind) : List (∀ n, Protocol.Op Ask .any n) :=
+def moves (S : Scheme) (p a : Party) (ks : List Kind) : List (∀ n, Local Ask n) :=
   ks.map (Kind.action S p a)
 
 /-- **The protocol as a graph**: every message in order, then the verifier's verdict. -/
-def graph (S : Scheme) (D : Params) (p a v : Party) : Protocol Ask (Fin 1) Unit :=
+def graph (S : Scheme) (D : Params) (p a v : Party) : Protocol (Local Ask) (Fin 1) Unit :=
   chain 0 (moves S p a (kinds D.windows) ++ [fun _ => .test v fun xs => accepts S D (decs (widthAt S) xs.tail)])
 
 end Constructions.PoUB

@@ -33,101 +33,101 @@ variable {I : Inputs} {X : Type} {n : Nat}
 def Message.sized (width : Nat) (m : Message) : Option Message :=
   if m.length = width then some m else none
 
-/-- Public-coin protocols restrict who can supply a value and distinguish
-    challenges from replies. Only recursion needs a width for each reply. -/
-inductive Boundary where
-  | any
-  | publicCoin (p v : Party) (label : Type := Nat)
-
-/-- One vocabulary for protocol graphs. An unrestricted operation can
-    request a private input at its location. On a public-coin boundary
-    every private input must be a prover reply or a verifier challenge.
-    The verifier can also compute a function of public wires. -/
-inductive Protocol.Op (I : Inputs) : Boundary → Nat → Type 1 where
-  | atParty {α : Type} {n : Nat} (party : Party) (input : PrivateInput I party α)
-      (f : α → List Message → Option Message) : Op I .any n
-  | reply {p v : Party} {R α : Type} {n : Nat} (label : R) (request : I p α)
-      (f : α → (Fin n → Message) → Option Message) : Op I (.publicCoin p v R) n
-  | challenge {p v : Party} {R : Type} {n : Nat} (slot : I v Message × Nat) :
-      Op I (.publicCoin p v R) n
-  | compute {p v : Party} {R : Type} {n : Nat} (f : (Fin n → Message) → Message) :
-      Op I (.publicCoin p v R) n
+/-- A local function can ask for a typed input at its location. -/
+structure Local (I : Inputs) (n : Nat) where
+  atParty ::
+  party : Party
+  {α : Type}
+  input : PrivateInput I party α
+  apply : α → List Message → Option Message
 
 abbrev WireFn (n : Nat) (k : Type) := (Fin n → Message) → Thunk (k → Message)
 
-/-- Message wires, ordered like every other Dataflow graph. -/
-abbrev Protocol (I : Inputs) (X Y : Type) (b : Boundary := .any) :=
-  Dataflow (Instruction (Protocol.Op I b) WireFn) X Y
+/-- A pure expression that returns one wire. -/
+def WireFn.single (f : (Fin n → Message) → Message) : WireFn n Unit := fun x =>
+  let y := f x
+  .pure fun _ => y
 
-namespace Protocol.Op
-variable {p v : Party} {R : Type}
+/-- A graph on message wires. The operation vocabulary is an ordinary
+    parameter, just as it is for Dataflow. -/
+abbrev Protocol.{u} (A : Nat → Type u) (X Y : Type) :=
+  Dataflow (Instruction A WireFn) X Y
 
-/-- The location is determined once, also for a challenge independent of its inputs. -/
-def party {b : Boundary} : Op I b n → Party
-  | .atParty l .. => l
-  | .reply (p := l) .. => l
-  | .challenge (v := l) .. | .compute (v := l) .. => l
-
-@[simp] theorem party_atParty (l : Party) (x : PrivateInput I l X)
-    (f : X → List Message → Option Message) :
-    (atParty (n := n) l x f).party = l := rfl
+namespace Local
 
 def ofFn (p : Party) (input : PrivateInput I p X)
-    (f : X → (Fin n → Message) → Option Message) : Op I .any n :=
+    (f : X → (Fin n → Message) → Option Message) : Local I n :=
   .atParty p input fun x xs =>
     if h : xs.length = n then f x fun i => xs[i.val]'(by omega) else none
 
-def source (p : Party) (request : I p X) (f : X → Message) : Op I .any 0 :=
+def source (p : Party) (request : I p X) (f : X → Message) : Local I 0 :=
   .atParty p (.ask request) fun x _ => some (f x)
 
-def issue (v : Party) (slot : I v Message × Nat) : Op I .any n :=
+def issue (v : Party) (slot : I v Message × Nat) : Local I n :=
   .atParty v (.ask slot.1) fun bits _ => Message.sized slot.2 bits
 
 def read (p : Party) (request : I p X)
-    (f : X → Message → Option Message) : Op I .any 1 :=
+    (f : X → Message → Option Message) : Local I 1 :=
   .ofFn p (.ask request) fun x xs => f x (xs 0)
 
 def read₂ (p : Party) (request : I p X)
-    (f : X → Message → Message → Option Message) : Op I .any 2 :=
+    (f : X → Message → Message → Option Message) : Local I 2 :=
   .ofFn p (.ask request) fun x xs => f x (xs 0) (xs 1)
 
-def test (v : Party) (f : List Message → Bool) : Op I .any n :=
+def test (v : Party) (f : List Message → Bool) : Local I n :=
   .atParty v .none fun _ xs => some [f xs]
+
+end Local
+
+/-- Two-party communication for transcript replay. A challenge forwards a
+    supplied message after checking its width. Its distribution is a property
+    of the supply and the preceding transcript. A reply uses a local input
+    and earlier wires. The label selects the reply format. -/
+inductive Port (I : Inputs) (p v : Party) (R : Type := Nat) : Nat → Type 1 where
+  | reply {α : Type} {n : Nat} (label : R) (request : I p α)
+      (f : α → (Fin n → Message) → Option Message) : Port I p v R n
+  | challenge {n : Nat} (slot : I v Message × Nat) : Port I p v R n
+
+namespace Port
+variable {p v : Party} {R : Type}
+
+def party : Port I p v R n → Party
+  | .reply .. => p
+  | .challenge .. => v
 
 /-- Interpret a reply label at the output of its producer. -/
 def lower (finish : R → Option Message → Option Message) :
-    Op I (.publicCoin p v R) n → Op I .any n
+    Port I p v R n → Local I n
   | .reply r req f => .ofFn p (.ask req) fun x args => finish r (f x args)
   | .challenge slot => .issue v slot
-  | .compute f => .ofFn v .none fun _ args => some (f args)
 
-def native : Op I (.publicCoin p v R) n → Op I .any n := lower fun _ => id
+def native : Port I p v R n → Local I n := lower fun _ => id
 
 def layout {J : Inputs} (includeReq : ∀ {q α}, I q α → J q α)
-    (width : R → Nat) : Op I (.publicCoin p v R) n → Op J (.publicCoin p v) n
+    (width : R → Nat) : Port I p v R n → Port J p v Nat n
   | .reply label req f => .reply (width label) (includeReq req) f
   | .challenge (req,w) => .challenge (includeReq req,w)
-  | .compute f => .compute f
 
-end Protocol.Op
+end Port
 
 variable {p v : Party} {s : Nat} {J : Type}
 namespace Protocol
 variable {R : Type} {k : Nat}
 
 /-- Execute the graph with the declared exact reply widths. -/
-def direct {Y : Type} (g : Protocol I X Y (.publicCoin p v)) : Protocol I X Y :=
-  g.mapActions (Op.lower fun w m => m.bind (Message.sized w))
+def direct {Y : Type} (g : Protocol (Port I p v) X Y) : Protocol (Local I) X Y :=
+  g.mapActions (Port.lower fun w m => m.bind (Message.sized w))
 
 /-- Run a conversation and check its result in the original wire format. -/
-def live (g : Protocol I (Fin n) (Fin k) (.publicCoin p v R)) (check : List Message → Bool) : Protocol I (Fin n) Unit :=
-  Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Protocol.Op.native)
+def live (g : Protocol (Port I p v R) (Fin n) (Fin k)) (check : List Message → Bool) :
+    Protocol (Local I) (Fin n) Unit :=
+  Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Port.native)
 
 /-- The same check on the same wires, for replay with a fixed layout. -/
-def fixed (g : Protocol I (Fin n) (Fin k) (.publicCoin p v R)) (check : List Message → Bool)
-    (width : R → Nat) : Protocol I (Fin n) Unit (.publicCoin p v) :=
-  Dataflow.comp (.atom (.action (.compute fun xs => [check (List.ofFn xs)])))
-    (g.mapActions (Protocol.Op.layout (fun q => q) width))
+def fixed (g : Protocol (Port I p v R) (Fin n) (Fin k)) (check : List Message → Bool)
+    (width : R → Nat) : Protocol (Port I p v) (Fin n) Unit :=
+  Dataflow.comp (.atom (.compute (WireFn.single fun xs => [check (List.ofFn xs)])))
+    (g.mapActions (Port.layout (fun q => q) width))
 
 end Protocol
 
@@ -140,7 +140,7 @@ end Protocol
     replies if they need to be bound before the challenge. -/
 def Protocol.challenged (challenge : I v Message × Nat) (send : I p Unit)
     (width : Nat) (f : Message → (Fin n → Message) → Message × Message) :
-    Protocol I (Fin n) Unit (.publicCoin p v) :=
+    Protocol (Port I p v) (Fin n) Unit :=
   .letOp (.action (.challenge challenge)) id <|
   .letOp (.compute (K := Bool) (n := n+1) (fun args =>
     let pair := f (args 0) (fun i => args i.succ)
@@ -148,7 +148,7 @@ def Protocol.challenged (challenge : I v Message × Nat) (send : I p Unit)
     (Fin.cases (.inr ()) Sum.inl) <|
   .letOp (.action (n := 1) (.reply width send fun _ args =>
     some (if (args 0).length = width then args 0 else List.replicate width false))) (fun _ => .inr true) <|
-  .letOp (.action (n := 2) (.compute fun args => if args 0 == args 1 then [true] else []))
+  .letOp (.compute (n := 2) (WireFn.single fun args => if args 0 == args 1 then [true] else []))
     #v[Sum.inl (.inr true),.inr ()].get <|
   .cond (k := 0) (.inr ()) (.ret Fin.elim0) (.ret Fin.elim0)
     (.ret fun _ => .inl (.inl (.inl (.inr false))))
@@ -161,14 +161,17 @@ def controls (capacity : Nat) (size : Option Nat) : Option (Fin capacity) → Me
   | none => if size.any (· ≤ capacity) then [true] else []
   | some i => [decide (i.val < size.getD 0)]
 
+universe u
+variable {A : Nat → Type u}
+
 /-- Only active iterations request private inputs. Inactive iterations
     preserve the carry and return the supplied neutral item. -/
 def enabled (capacity : Nat) (use : Option (Fin capacity) → X)
     (initial : Fin s → X) (items : Fin capacity → J → X)
-    (body : Fin capacity → Protocol I (Fin s ⊕ J) (Fin (s+1)) (.publicCoin p v))
-    (idle : Message) : Protocol I X (Fin (s+capacity)) (.publicCoin p v) :=
-  let empty : Protocol I (Fin s ⊕ (Unit ⊕ J)) (Fin (s+1)) (.publicCoin p v) :=
-    .letOp (.action (n := 0) (.compute fun _ => idle)) Fin.elim0 <|
+    (body : Fin capacity → Protocol A (Fin s ⊕ J) (Fin (s+1)))
+    (idle : Message) : Protocol A X (Fin (s+capacity)) :=
+  let empty : Protocol A (Fin s ⊕ (Unit ⊕ J)) (Fin (s+1)) :=
+    .letOp (.compute (n := 0) (WireFn.single fun _ => idle)) Fin.elim0 <|
       .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ()))
   let step := fun i : Fin capacity =>
     let active := (body i).rewire (Sum.map id Sum.inr)
@@ -182,8 +185,8 @@ def enabled (capacity : Nat) (use : Option (Fin capacity) → X)
 /-- Compute the active count once, before entering the scan. -/
 def scanActive {k : Nat} (capacity : Nat) (source : Fin k → X) (count : (Fin k → Message) → Option Nat)
     (initial : Fin s → X) (items : Fin capacity → J → X)
-    (body : Fin capacity → Protocol I (Fin s ⊕ J) (Fin (s+1)) (.publicCoin p v))
-    (idle : Message) : Protocol I X (Fin (s+capacity)) (.publicCoin p v) :=
+    (body : Fin capacity → Protocol A (Fin s ⊕ J) (Fin (s+1)))
+    (idle : Message) : Protocol A X (Fin (s+capacity)) :=
   .letOp (.compute (fun x => Thunk.pure (controls capacity (count x)))) source <|
     enabled capacity Sum.inr (Sum.inl ∘ initial) (fun i => Sum.inl ∘ items i) body idle
 
@@ -197,8 +200,8 @@ def inputs (capacity : Nat) (xs : Option (List Message)) :
 /-- Prepare the items once. Each body sees only its own input. -/
 def mapActive {k : Nat} (capacity : Nat) (source : Fin k → X)
     (prepare : (Fin k → Message) → Option (List Message))
-    (body : Fin capacity → Protocol I (Fin 1) (Fin 1) (.publicCoin p v))
-    (idle : Message) : Protocol I X (Fin capacity) (.publicCoin p v) :=
+    (body : Fin capacity → Protocol A (Fin 1) (Fin 1))
+    (idle : Message) : Protocol A X (Fin capacity) :=
   .letOp (.compute (fun x => inputs capacity (prepare x))) source <|
     (Dataflow.ret fun i => Fin.natAdd 0 i).comp
       (enabled capacity (Sum.inr ∘ Sum.inl) (s := 0) Fin.elim0

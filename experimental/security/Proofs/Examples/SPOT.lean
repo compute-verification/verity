@@ -252,7 +252,7 @@ inductive Input : Inputs where
   | first : Input "V" Message
   | second : Input "V" Message
 
-abbrev Arg := Fin 1 → Protocol Input (Fin 1) (Fin 1) (.publicCoin "P" "V")
+abbrev Arg := Fin 1 → Protocol (Port Input "P" "V") (Fin 1) (Fin 1)
 private def target : Compute.Target := ⟨1,⟨3,4⟩⟩
 -- Isolate sampling. The work protocol has no effect on this test.
 private def work (_ : List Unit) := policyCheck (I := Input) "V" (fun _ => true)
@@ -381,8 +381,8 @@ theorem exact_bound : accepted testArg = 3 := by
 /-- When the period supplies the same declaration and the four possible
     challenge pairs after each prefix, other checks can only reduce the
     number of positive verdicts. The alignment premise is explicit. -/
-theorem period_upper {g : Protocol Input (Fin 0) Unit} {decl : Protocol Input (Fin 0) Unit} {policy : Message → Bool}
-    {child : Protocol Input (Fin 1) Unit} {accounts : List (Protocol Input (Fin 1) Unit)} {n : Nat}
+theorem period_upper {g : Protocol (Local Input) (Fin 0) Unit} {decl : Protocol (Local Input) (Fin 0) Unit} {policy : Message → Bool}
+    {child : Protocol (Local Input) (Fin 1) Unit} {accounts : List (Protocol (Local Input) (Fin 1) Unit)} {n : Nat}
     (ready : normalize (proof testArg) = child)
     (built : (period "V" decl policy child accounts)= .ok g)
     {H : Type} (prefixes : List H) (prover : Program Op n)

@@ -29,7 +29,7 @@ theorem challenge_issued (key : I v Message) (args : Option (List Message))
   cases args with
   | none => simp [Rounds.Execution.answer]
   | some xs =>
-    simp only [Rounds.Execution.answer,Rounds.Protocol.Op.issue,Rounds.Protocol.Op.party_atParty,Option.bind_eq_bind,
+    simp only [Rounds.Execution.answer,Rounds.Local.issue,Option.bind_eq_bind,
       Option.bind_some,beq_eq_false_iff_ne.mpr diff]
     change (a.input i key : Option Message).bind (fun bits => if bits.length = n then some bits else none) =
       some (List.ofFn r) ↔ true = true ∧ (a.input i key : Option Message) = some (List.ofFn r)
@@ -122,7 +122,7 @@ variable {I : Inputs} {p v : Party} {X : Type}
     challenges. Local wiring introduces no further requests here. -/
 theorem spot_schedule (witness : I p X) (first second : I v Message × Nat)
     (commit : X → Message → Message → Option Message) :
-    (spotStages (.issue v first) (Protocol.Op.read₂ p witness commit) (.issue v second)).actions =
+    (spotStages (.issue v first) (Local.read₂ p witness commit) (.issue v second)).actions =
       [⟨1,.issue v first⟩,⟨2,.read₂ p witness commit⟩,⟨1,.issue v second⟩] := rfl
 
 open Verity.Dataflow in
@@ -132,8 +132,8 @@ theorem pouw_schedule (witness : I p X) (salt sample : I v Message × Nat)
     (pouw p v witness salt sample form opening check).actions =
       [⟨1,.issue v salt⟩,⟨1,.read p witness form⟩,⟨1,.issue v sample⟩,
        ⟨2,.read₂ p witness opening⟩,⟨5,.test v check⟩] := by
-  simp only [pouw, ticketAndOpening, Protocol.live, Protocol.Op.placed, Placed.withInput, expand, atom, withInput,
-    Internal.splice, rewire, comp, mapActions, Protocol.Op.native]
+  simp only [pouw, ticketAndOpening, Protocol.live, Port.placed, Placed.withInput, expand, atom, withInput,
+    Internal.splice, rewire, comp, mapActions, Port.native]
   rfl
 
 end Rounds

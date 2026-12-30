@@ -110,7 +110,7 @@ theorem wturns_snd (W : Widths) (events : List Event) : (wturns W events).map Pr
 
 /-- **The run of a prover that answers from the messages so far.** If L follows, the log's messages
     are L, as sent, and the wire carries each. ONE execution. -/
-theorem follows_said (wd : List Nat) (A : ∀ n, Protocol.Op Ask .any n) (party : ∀ n, (A n).party = "prover")
+theorem follows_said (wd : List Nat) (A : ∀ n, Local Ask n) (party : ∀ n, (A n).party = "prover")
     (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) :
     ∀ (bs : List (Bool × Nat)) (L pre : List (List Nat)) (h : Log), h.length = pre.length →
       wd.drop pre.length = bs.map Prod.snd → said h = (encs wd pre).map some → Fits wd pre →
@@ -130,7 +130,7 @@ theorem follows_said (wd : List Nat) (A : ∀ n, Protocol.Op Ask .any n) (party 
         InWidth w m ∧ Follows answer ω (pre ++ [m]) (nextTurn (turn (answering (widthAt wd) answer) "prover" (coins ω) [] h a) "verifier") bs L := by
       cases who
       · refine ⟨?_,f.2.1,by simpa [a,turn_eq,nextTurn,List.countP_append,args,coinTurn] using f.2.2⟩
-        simp [a,reply,StateT.run,record_fst,args,coinTurn,Protocol.Op.respond,PrivateInput.respond,coins,f.1,enc,word,Functor.map,len]
+        simp [a,reply,StateT.run,record_fst,args,coinTurn,Local.respond,PrivateInput.respond,coins,f.1,enc,word,Functor.map,len]
       · refine ⟨?_,f.2.1,by simpa [a,turn_eq,nextTurn,List.countP_append,args,party] using f.2.2⟩
         simp only [a,reply,StateT.run,record_fst,args,party,Option.bind_some,beq_self_eq_true,↓reduceIte]
         rw [answering_last List.getLast?_concat,inWords,List.tail_cons,decs_encs fits,f.1,length_encs]; rfl

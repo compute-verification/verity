@@ -73,7 +73,7 @@ def fitted (p : Plain.Profile) (sample : Json) : V Setting := fittedWith ops p s
 def decision (s : Setting) (messages : List Rounds.Message) : V Unit := decisionWith ops s messages
 
 /-- Masked Flock for one statement as a Core graph. -/
-def graph (s : Setting) : Rounds.Protocol Ask (Fin 0) Unit := graphWith ops s
+def graph (s : Setting) : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit := graphWith ops s
 
 end Masked
 end Verity.Flock

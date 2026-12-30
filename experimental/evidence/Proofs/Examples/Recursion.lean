@@ -147,7 +147,7 @@ open Verity.SPOT in
 namespace Rounds.Examples
 
 -- The first reply aborts. The second has no dependency on it.
-private def independent : Protocol Data (Fin 0) Unit (.publicCoin "P" "V") :=
+private def independent : Protocol (Port Data "P" "V") (Fin 0) Unit :=
   .letOp (.action (n := 0) (.reply 1 .bit fun _ _ => none)) Fin.elim0 <|
   .letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
@@ -169,12 +169,37 @@ theorem independent_abort :
 namespace Selection
 open Verity Verity.Security
 
-private def src : Protocol Data (Fin 1) Unit (.publicCoin "P" "V") :=
+private def src : Protocol (Port Data "P" "V") (Fin 1) Unit :=
   .cond (k := 1) 0
     (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.ret fun _ => .inr 0)
 private def a := Normalize.schedule src
+
+-- The graph forwards a bit. Its law depends on the supplied inputs.
+private def released (b : Bool) : Option Message :=
+  let supply : Provider Data Id := fun {_ _} req => match req with
+    | .bit => some [b]
+  let out := runFlow (Protocol.direct src) supply (fun _ _ => pure ()) (fun _ => some [true])
+  out.run ()
+
+theorem publicCoins_depends_on_supply :
+    PublicCoins [false,true] 1 (fun _ => some ()) released ∧
+    ¬PublicCoins [false,false] 1 (fun _ => some ()) released := by
+  have forwards : released = (fun b => some [b]) := by
+    funext b
+    with_unfolding_all rfl
+  rw [forwards]
+  constructor
+  · intro _ r
+    rw [hits.count _ (fun b => [b] == List.ofFn r) (by simp),
+        hits.count _ (fun _ => true) (by simp), show List.ofFn r = [r 0] by rfl]
+    cases r 0 <;> decide
+  · intro fair
+    have eq := fair () (fun _ => true)
+    rw [show List.ofFn (fun _ : Fin 1 => true) = [true] by rfl,
+        hits.count _ (fun b => b) (by simp), hits.count _ (fun _ => true) (by simp)] at eq
+    contradiction
 
 -- A malformed selector disables the live branch. Both padded
 -- challenges still run and the verifier explicitly rejects.

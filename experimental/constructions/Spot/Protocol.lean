@@ -41,7 +41,7 @@ def wires (i : Nat) : Vector (Fin i) i := Vector.ofFn id
 /-- The stages in order. Each challenge waits for the latest message, the commitment it samples, and
     each reply reads every message before it. -/
 def stages (witness : I p X) : (ss : List (Stage I v X)) → (i : Nat) → Fin i →
-    Protocol I (Fin i) (Fin (scope ss i)) (.publicCoin p v)
+    Protocol (Port I p v) (Fin i) (Fin (scope ss i))
   | [], _, _ => .ret id
   | ⟨c, none⟩ :: rest, i, latest =>
     .step (.challenge c) #v[latest] <| stages witness rest (i + 1) (Fin.last i)
@@ -55,8 +55,8 @@ def stages (witness : I p X) : (ss : List (Stage I v X)) → (i : Nat) → Fin i
     and reply. -/
 def spot (witness : I p X) (ss : List (Stage I v X))
     (select : List Message → Option (List Message))
-    (capacity : Nat) (argument : Fin capacity → Protocol I (Fin 1) (Fin 1) (.publicCoin p v)) :
-    Protocol I (Fin 1) Unit (.publicCoin p v) :=
+    (capacity : Nat) (argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1)) :
+    Protocol (Port I p v) (Fin 1) Unit :=
   (checkStatements (fun xs => select (List.ofFn xs)) capacity argument).comp (stages witness ss 1 0)
 
 section Core
@@ -91,7 +91,7 @@ theorem spot_core (witness : I p X) (first second : I v Message × Nat)
     (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
     (readFirst : Message → Option A) (readSecond : Message → Option R)
     (encode : Message → Message → A → B → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Protocol I (Fin 1) (Fin 1) (.publicCoin p v))
+    (capacity : Nat) (argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1))
     (batchWidth : Option Nat) :
     Rounds.spot witness first second width commit design readFirst readSecond encode capacity
         argument batchWidth =

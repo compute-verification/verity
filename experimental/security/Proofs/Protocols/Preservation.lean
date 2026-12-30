@@ -156,7 +156,7 @@ open Verity.Security Verity.Security.Leakage
     observable cut, e.g. the first k actions in time order, is read
     from the full log, never from private router state. -/
 theorem private_cut_iff {I : Inputs} {n : Nat} {R T X B : Type}
-    (v : Party) (g : Protocol I (Fin n) Unit) (inputs : Fin n → Message)
+    (v : Party) (g : Protocol (Local I) (Fin n) Unit) (inputs : Fin n → Message)
     (rs : List R) (ts : List T) (supply : X → R → T → Supply I)
     (supported : X → Prop) (efficient : List View → Prop)
     (reference : X) (ok : supported reference) (read : (Nat → Option Message) → View → B) :

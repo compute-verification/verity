@@ -19,7 +19,7 @@ structure ChildRun where
 /-- One projection per child, in input order. Every occurrence counts,
     including repeated uses of the same graph. -/
 def Projects (g : Answers I) (env : X → Option Message) (scope : Log) :
-    List (Protocol I X Unit) → List ChildRun → Prop
+    List (Protocol (Local I) X Unit) → List ChildRun → Prop
   | [], [] => True
   | child :: gs, r :: rs =>
     r.log.Sublist scope ∧ Played g child env r.log (fun _ => r.result) ∧
@@ -28,7 +28,7 @@ def Projects (g : Answers I) (env : X → Option Message) (scope : Log) :
 
 namespace Projects
 variable {g : Answers I} {env : X → Option Message} {ids : Log}
-    {gs : List (Protocol I X Unit)} {rs : List ChildRun}
+    {gs : List (Protocol (Local I) X Unit)} {rs : List ChildRun}
 
 theorem unroll (h : Projects g env ids (gs.map Dataflow.unrollLoops) rs) :
     Projects g env ids gs rs := by
@@ -49,7 +49,7 @@ private theorem others {K : Type} {values : K → Option Message}
     | nil => contradiction
     | cons s ss => exact ⟨h.1,by have t := Played.rewire.mp h.2.1; exact t,ih h.2.2⟩
 
-private theorem rotate {K : Type} {head : Log} {values : K → Option Message} {p : Protocol I (X ⊕ K) Unit}
+private theorem rotate {K : Type} {head : Log} {values : K → Option Message} {p : Protocol (Local I) (X ⊕ K) Unit}
     (h : Projects g (Sum.elim env values) ids
       (gs.map (fun q => q.rewire Sum.inl) ++ [p]) rs) :
     ∃ r others, rs = others ++ [r] ∧ r.log.Sublist ids ∧
@@ -74,7 +74,7 @@ private theorem rotate {K : Type} {head : Log} {values : K → Option Message} {
 /-- An interleaving consumes disjoint subsequences of the log.
     Its results are a permutation of the children's designated results. -/
 theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done : List X}
-    {batch : Protocol I X (Fin count)} {outs : Fin count → Option Message}
+    {batch : Protocol (Local I) X (Fin count)} {outs : Fin count → Option Message}
     (ok : weaveChecks v count owner gs done fuel = .ok batch)
     (placed : Played g batch env ids outs) :
     ∃ rs, Projects g env ids gs rs ∧
@@ -155,7 +155,7 @@ theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done 
 end Projects
 
 theorem Projects.length {g : Answers I} {env : X → Option Message} {ids : Log}
-    {gs : List (Protocol I X Unit)} {rs : List ChildRun}
+    {gs : List (Protocol (Local I) X Unit)} {rs : List ChildRun}
     (h : Projects g env ids gs rs) : rs.length = gs.length := by
   induction gs generalizing rs with
   | nil => cases rs <;> first | rfl | contradiction
@@ -185,14 +185,14 @@ private theorem read_true {ids : List (Option Message)} {read : Option Message �
 
 /-- This is a fact about one execution, including its exact declaration
     prefix and the actual subsequence consumed by every child. -/
-def Checked (a : Answers I) (decl : Protocol I (Fin 0) Unit) (parts : List (Protocol I (Fin 1) Unit))
+def Checked (a : Answers I) (decl : Protocol (Local I) (Fin 0) Unit) (parts : List (Protocol (Local I) (Fin 1) Unit))
     (h : Log) (d : Message) (rs : List ChildRun) : Prop :=
   ∃ pre mid last, h = pre ++ mid ++ [last] ∧
     Played a decl Fin.elim0 pre (fun _ => some d) ∧
     Projects a (fun _ => some d) mid parts rs ∧ (rs.flatMap ChildRun.log).Perm mid
 
-theorem accepted {g : Protocol I (Fin 0) Unit} {v : Party} {decl : Protocol I (Fin 0) Unit}
-    {policy : Message → Bool} {proof : Protocol I (Fin 1) Unit} {accounts : List (Protocol I (Fin 1) Unit)}
+theorem accepted {g : Protocol (Local I) (Fin 0) Unit} {v : Party} {decl : Protocol (Local I) (Fin 0) Unit}
+    {policy : Message → Bool} {proof : Protocol (Local I) (Fin 1) Unit} {accounts : List (Protocol (Local I) (Fin 1) Unit)}
     (built : period v decl policy proof accounts = .ok g)
     {a : Answers I} (diff : v ≠ a.prover) {h : Log} {out : Unit → Option Message}
     (ran : Played a g Fin.elim0 h out) (yes : out () = some [true]) :
@@ -207,13 +207,13 @@ theorem accepted {g : Protocol I (Fin 0) Unit} {v : Party} {decl : Protocol I (F
     obtain ⟨mid,last,outs,rfl,body,join⟩ := (Played.rewire.mp rest).comp_withInput
     obtain ⟨i,more,rfl,finish⟩ := Played.step.mp join
     obtain ⟨rfl,rfl⟩ := Played.ret.mp finish
-    change answer a i (Protocol.Op.all (n := (policyCheck (I := I) v policy :: proof :: accounts).length) v) ((List.ofFn outs).mapM id) = some [true] at yes
+    change answer a i (Local.all (n := (policyCheck (I := I) v policy :: proof :: accounts).length) v) ((List.ofFn outs).mapM id) = some [true] at yes
     have every : ∀ y ∈ List.ofFn outs, y = some [true] := by
       cases read : (List.ofFn outs).mapM id with
       | none => rw [read] at yes; contradiction
       | some xs =>
         rw [read] at yes
-        simp only [answer,Protocol.Op.all,Protocol.Op.party_atParty,Option.bind_eq_bind,Option.bind_some,beq_eq_false_iff_ne.mpr diff] at yes
+        simp only [answer,Local.all,Option.bind_eq_bind,Option.bind_some,beq_eq_false_iff_ne.mpr diff] at yes
         exact read_true read yes
     unfold parallelChecks at made
     obtain ⟨rs,all,disjoint,perm⟩ := Projects.weave made body
@@ -225,7 +225,7 @@ theorem accepted {g : Protocol I (Fin 0) Unit} {v : Party} {decl : Protocol I (F
     | cons r rs =>
       obtain ⟨j,_,_,done⟩ := Played.step.mp projected.2.1
       have ok := (congrFun (Played.ret.mp done).1 ()).trans (agree r (by simp))
-      change answer a j (Protocol.Op.test (n := 1) v fun xs => xs.head?.any policy)
+      change answer a j (Local.test (n := 1) v fun xs => xs.head?.any policy)
         ([env ()].mapM id) = some [true] at ok
       cases seen : env () with
       | none => rw [seen] at ok; contradiction
@@ -233,7 +233,7 @@ theorem accepted {g : Protocol I (Fin 0) Unit} {v : Party} {decl : Protocol I (F
         have eq : env = fun _ => some d := funext fun _ => seen
         subst env
         have pol : policy d = true := by
-          simp [answer,Protocol.Op.test,diff,Protocol.Op.respond,List.mapM_cons] at ok
+          simp [answer,Local.test,diff,Local.respond,List.mapM_cons] at ok
           exact (List.cons.inj (Option.some.inj ok)).1
         exact ⟨d,_,pol,⟨pre,mid,_,List.append_assoc .. |>.symm,start,projected,disjoint⟩,agree⟩
 

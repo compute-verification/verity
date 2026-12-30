@@ -81,17 +81,17 @@ namespace Strategy
 variable (σ : Strategy) (p : Party) (input : Nat → Provider I Id)
 
 /-- One action against the strategy. Every other party follows the graph. -/
-def record {n : Nat} (op : Protocol.Op I .any n) (args : Option (List Message)) : StateM Log (Option Message) := fun h =>
+def record {n : Nat} (op : Local I n) (args : Option (List Message)) : StateM Log (Option Message) := fun h =>
   let i := nextTurn h op.party
   let y := args.bind fun xs => if op.party == p then σ (delivered p h ++ [xs]) else op.respond (input i) xs
   (y,h ++ [.turn i op.party args y])
 
 /-- The run of a graph against the strategy. -/
-def play (g : Protocol I X Y) (x : X → Option Message) :=
+def play (g : Protocol (Local I) X Y) (x : X → Option Message) :=
   interactFlow g (fun op => op) (σ.record p input) select x
 
 /-- The reply table of the strategy's run. -/
-def answers (g : Protocol I X Y) (x : X → Option Message) : Answers I :=
+def answers (g : Protocol (Local I) X Y) (x : X → Option Message) : Answers I :=
   .ofLog p input ((σ.play p input g x).run []).2
 
 /-- Each reply of p in the log is the strategy's, on what the log
@@ -160,7 +160,7 @@ private theorem Same.bind {w w' : StateM Log X} {f f' : X → StateM Log Y} (a :
     (b : ∀ x, Same σ p L (f x) (f' x)) : Same σ p L (w >>= f) (w' >>= f') :=
   ⟨a.toAlong.bind fun x => (b x).toAlong,fun h ok => (b _).obeys _ (a.obeys h ok)⟩
 
-private theorem same_record {n : Nat} (op : Protocol.Op I .any n) (args : Option (List Message)) :
+private theorem same_record {n : Nat} (op : Local I n) (args : Option (List Message)) :
     Same σ p L (σ.record p input op args) (Execution.record (Answers.ofLog p input L) op args) where
   grows h := List.prefix_append _ _
   obeys h ok := ok.push _ fun i xs y eq => by
@@ -190,7 +190,7 @@ private theorem same_record {n : Nat} (op : Protocol.Op I .any n) (args : Option
     rw [key]
     rfl
 
-private theorem same_play (g : Protocol I X Y) (x : X → Option Message) :
+private theorem same_play (g : Protocol (Local I) X Y) (x : X → Option Message) :
     Same σ p L (σ.play p input g x) (Execution.play (Answers.ofLog p input L) g x) :=
   interactFlow_related (R := fun w w' => Same σ p L w w') Same.pure Same.bind same_record
     (fun ps b => ⟨.select ps b,fun _ ok => ok.push _ fun _ _ _ eq => by cases eq⟩) g x
@@ -199,14 +199,14 @@ variable (σ p input)
 
 /-- **Core's run of the induced table is the strategy's run**: the same
     result and the same log, for every graph. -/
-theorem play_answers (g : Protocol I X Y) (x : X → Option Message) :
+theorem play_answers (g : Protocol (Local I) X Y) (x : X → Option Message) :
     (Execution.play (σ.answers p input g x) g x).run [] = (σ.play p input g x).run [] :=
   (same_play g x).same [] (List.prefix_refl _)
 
 /-- **The reply at the prover's k-th reached turn is the strategy's**, on
     what was delivered to its reached turns up to that one, in Core's
     run of the induced table. -/
-theorem reply_at (g : Protocol I X Y) (x : X → Option Message) {k : Nat} {y : Option Message}
+theorem reply_at (g : Protocol (Local I) X Y) (x : X → Option Message) {k : Nat} {y : Option Message}
     (at_ : (replies p ((Execution.play (σ.answers p input g x) g x).run []).2)[k]? = some y) :
     y = σ ((delivered p ((Execution.play (σ.answers p input g x) g x).run []).2).take (k+1)) := by
   rw [play_answers] at at_ ⊢
@@ -215,7 +215,7 @@ theorem reply_at (g : Protocol I X Y) (x : X → Option Message) {k : Nat} {y : 
 /-- Entry k of the induced table: the strategy on the first k+1
     deliveries to the prover when its k-th turn is reached, absent
     otherwise. -/
-theorem answers_reply (g : Protocol I X Y) (x : X → Option Message) (k : Nat) :
+theorem answers_reply (g : Protocol (Local I) X Y) (x : X → Option Message) (k : Nat) :
     (σ.answers p input g x).reply k =
       let d := (delivered p ((σ.play p input g x).run []).2).take (k+1)
       if d.length = k+1 then σ d else none := by
@@ -234,7 +234,7 @@ theorem answers_reply (g : Protocol I X Y) (x : X → Option Message) (k : Nat) 
 
 /-- A prover that answers from its turn's index and arguments: its k-th
     reached turn holds its answer to the arguments delivered there. -/
-theorem turns_reply (f : Nat → List Message → Option Message) (g : Protocol I X Y)
+theorem turns_reply (f : Nat → List Message → Option Message) (g : Protocol (Local I) X Y)
     (x : X → Option Message) (k : Nat) :
     ((turns f).answers p input g x).reply k =
       (delivered p (((turns f).play p input g x).run []).2)[k]?.bind (f k) := by
@@ -254,7 +254,7 @@ theorem turns_reply (f : Nat → List Message → Option Message) (g : Protocol 
     one strategy (the other parties' inputs and the graph's inputs vary),
     entry k of the induced table is fixed by what was delivered to the
     prover at its reached turns up to the k-th. -/
-theorem fixed {Ω : Type} (inputs : Ω → Nat → Provider I Id) (g : Protocol I X Y)
+theorem fixed {Ω : Type} (inputs : Ω → Nat → Provider I Id) (g : Protocol (Local I) X Y)
     (x : Ω → X → Option Message) (k : Nat) :
     (fun ω => (delivered p ((σ.play p (inputs ω) g (x ω)).run []).2).take (k+1)) ⟶[∞,0]
       (fun ω => (σ.answers p (inputs ω) g (x ω)).reply k) := by
@@ -268,13 +268,13 @@ end Strategy
     strategy's run.** Wherever Core's run of the table `a` reaches a turn
     of the prover, the entry it reads is `σ` on what the log has delivered
     to the prover up to that turn. -/
-theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Protocol I X Y)
+theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Protocol (Local I) X Y)
     (x : X → Option Message)
     (table : ∀ (h : Log) (i : Nat) (xs : List Message) (y : Option Message),
       h ++ [.turn i a.prover (some xs) y] <+: ((play a g x).run []).2 →
         a.reply (nextTurn h a.prover) = σ (delivered a.prover h ++ [xs])) :
     (play a g x).run [] = (σ.play a.prover a.input g x).run [] := by
-  have step : ∀ {n : Nat} (op : Protocol.Op I .any n) (args : Option (List Message)),
+  have step : ∀ {n : Nat} (op : Local I n) (args : Option (List Message)),
       Along ((play a g x).run []).2 (record a op args) (σ.record a.prover a.input op args) := fun op args =>
     { grows := fun h => List.prefix_append _ _
       same := fun h inside => by
@@ -297,7 +297,7 @@ theorem play_eq_strategy (a : Answers I) (σ : Strategy) (g : Protocol I X Y)
     what its run delivered to the prover at its reached turns up to the
     k-th, then one strategy has every run of the family as its run. -/
 theorem exists_strategy {Ω : Type} (a : Ω → Answers I) (p : Party) (prover : ∀ ω, (a ω).prover = p)
-    (g : Protocol I X Y) (x : Ω → X → Option Message)
+    (g : Protocol (Local I) X Y) (x : Ω → X → Option Message)
     (causal : ∀ k, (fun ω => (delivered p ((play (a ω) g (x ω)).run []).2).take (k+1)) ⟶[∞,0]
       (fun ω => (a ω).reply k)) :
     ∃ σ : Strategy, ∀ ω, (play (a ω) g (x ω)).run [] = (σ.play p (a ω).input g (x ω)).run [] := by
@@ -323,7 +323,7 @@ theorem exists_strategy {Ω : Type} (a : Ω → Answers I) (p : Party) (prover :
 /-- `Played` holds a turn's reply to the table at the index the log
     carries, and that index to nothing: it admits a log no run produces.
     `Indexed` is the missing condition. -/
-theorem played_not_indexed (I : Inputs) : ∃ (a : Answers I) (g : Protocol I Empty Unit)
+theorem played_not_indexed (I : Inputs) : ∃ (a : Answers I) (g : Protocol (Local I) Empty Unit)
     (h : Log) (y : Unit → Option Message), Played a g nofun h y ∧ ¬ Indexed h := by
   refine ⟨⟨"p",fun _ {_ _} _ => (pure none : Id _),fun k => if k = 7 then some [true] else some []⟩,
     .letOp (.action (.atParty "p" .none (fun _ _ => some []))) (fun i => i.elim0) (.ret fun _ => .inr ()),

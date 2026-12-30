@@ -37,7 +37,7 @@ inductive Input : Inputs where
   | clock : Input "A" Bool
   | bit (b : Bool) : Input "P" Bool
 
-private def action : ∀ {k}, BitOp k → Protocol.Op Input .any k
+private def action : ∀ {k}, BitOp k → Local Input k
   | _, .nand => .ofFn "P" (.ask .token) fun _ xs => do
       let a ← selectorBit (some (xs 0))
       let b ← selectorBit (some (xs 1))
@@ -75,7 +75,7 @@ theorem no_request :
   exact ⟨rfl,rfl,rfl⟩
 
 -- Sharing a result is a reference. Repeating the request is observable.
-private def fetch : Protocol Input (Fin 0) Unit :=
+private def fetch : Protocol (Local Input) (Fin 0) Unit :=
   .atom (.action (.atParty "P" (.ask (.bit true)) (fun b _ => some [b])))
 
 private def twice := (Dataflow.ret fun _ : Fin 2 => ()).comp fetch
@@ -87,13 +87,13 @@ theorem shared :
 
 -- The two parties must agree about which one acts. An independent
 -- attester runs even on failure and never receives their decision.
-private def withAttester : Protocol Input Unit (Fin 2) :=
-  let arm (g : Protocol Input (Fin 0) Unit) : Protocol Input Unit (Fin 1) :=
+private def withAttester : Protocol (Local Input) Unit (Fin 2) :=
+  let arm (g : Protocol (Local Input) (Fin 0) Unit) : Protocol (Local Input) Unit (Fin 1) :=
     (Dataflow.ret fun _ => ()).comp (g.rewire Fin.elim0)
-  let no : Protocol Input (Fin 0) Unit := .atom (.action (.atParty "V" .none (fun _ _ => some [false])))
+  let no : Protocol (Local Input) (Fin 0) Unit := .atom (.action (.atParty "V" .none (fun _ _ => some [false])))
   let choice := Dataflow.branch () (arm fetch) (arm no)
-  let clock : Protocol Input (Fin 0) Unit := .atom (.action (.atParty "A" (.ask .clock) (fun t _ => some [t])))
-  let pair : Protocol Input (Fin 1 ⊕ Unit) (Fin 2) := .ret #v[.inl 0,.inr ()].get
+  let clock : Protocol (Local Input) (Fin 0) Unit := .atom (.action (.atParty "A" (.ask .clock) (fun t _ => some [t])))
+  let pair : Protocol (Local Input) (Fin 1 ⊕ Unit) (Fin 2) := .ret #v[.inl 0,.inr ()].get
   pair.comp ((clock.rewire Fin.elim0).withInput.comp choice)
 
 private def observe (b : Option Message) :=
@@ -163,8 +163,8 @@ def exercise : IO Unit := do
   let (out,log) := (runFlow (action := action) (localOp := fun f => f.elim) many supply record (fun (i,_) => some [i.val % 3 == 0])).run []
   unless log.length == 64 && (List.finRange 64).all (fun i => out (i,0) == some [i.val % 3 != 0]) do
     throw (IO.userError "long map changed an output or repeated a request")
-  let check : Protocol Input (Fin 3) Unit := .atom (.action (.all "V"))
-  let graph : Protocol Input (Fin 0) Unit :=
+  let check : Protocol (Local Input) (Fin 3) Unit := .atom (.action (.all "V"))
+  let graph : Protocol (Local Input) (Fin 0) Unit :=
     (check.rewire fun i => (i,())).comp ((fetch.map 3).rewire Prod.snd)
   let requests ← IO.mkRef ([] : List Event)
   let provider : Provider Input IO := fun {_ _} request => do
@@ -225,8 +225,8 @@ inductive Ask : Inputs where
   | reply : Ask "prover" Unit
 
 -- The shared suffix consumes both named wires exactly once.
-def body : Protocol Ask (Fin 3) Unit (.publicCoin "prover" "verifier") :=
-  let reply : Protocol Ask Output Unit (.publicCoin "prover" "verifier") :=
+def body : Protocol (Port Ask "prover" "verifier") (Fin 3) Unit :=
+  let reply : Protocol (Port Ask "prover" "verifier") Output Unit :=
     .letOp (.action (n := 2) (.reply 1 .reply fun _ xs =>
       some [xs 0 == [true] && xs 1 == [false]]))
       #v[Output.useful, Output.response].get (.ret Sum.inr)

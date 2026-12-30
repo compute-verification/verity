@@ -29,12 +29,12 @@ private theorem Handler.arity (reply : Handler I m) (i : Nat) {k k' : Nat} (e : 
 variable [LawfulMonad m]
 
 /-- One recorded action is one step of the numbered loop on its round. -/
-private theorem record_wire (reply : Handler I m) {k : Nat} (a : Protocol.Op I .any k) (args : Fin k → Nat) (h : History) :
+private theorem record_wire (reply : Handler I m) {k : Nat} (a : Local I k) (args : Fin k → Nat) (h : History) :
     (Handler.record reply) a ((List.ofFn fun i => h[args i]?.join).mapM id) h =
       (fun msg => (msg,h.push msg)) <$>
         (a.wire args).dispatch ((Handler.numbered reply) h.size (a.wire args)) (fun i => h[i]?.join) := by
   obtain ⟨p,x,f⟩ := a
-  let a : Protocol.Op I .any k := .atParty p x f
+  let a : Local I k := .atParty p x f
   have read : (List.ofFn fun i => h[args i]?.join).mapM id = (List.ofFn args).mapM fun i => h[i]?.join := by
     rw [show (fun i => h[args i]?.join) = (fun i => h[i]?.join) ∘ args from rfl, ← List.map_ofFn, List.mapM_map]
     rfl
@@ -55,7 +55,7 @@ variable {X Y : Type} {next : Nat} {g : RoundList I} {outs : Y → Nat}
 /-- Starting after any prefix of the indicated length, execution against
     a handler is the numbered loop: the same outputs, record and effects. -/
 private theorem scheduleFlat_interact (reply : Handler I m) (deliver : List Party → Option Bool → StateT Record m Unit)
-    (p : Protocol I X Y) (inputs : X → Fin next)
+    (p : Protocol (Local I) X Y) (inputs : X → Fin next)
     (ok : scheduleFlat p (fun a => a.wire) next inputs = some (g,outs)) (h : History) (len : h.size = next) :
     (interactFlow p (fun a => a) (Handler.record reply) deliver (fun i => h[(inputs i).val]?.join)).run h =
       (do let hs ← g.foldlM (RoundList.step (Handler.numbered reply)) h
@@ -108,7 +108,7 @@ private theorem fold_unmark (reply : Handler I m) (g : RoundList I) (h : History
     its loops are unrolled. Against every handler, in every lawful monad,
     its execution is the numbered loop on the scheduled rounds. Output
     marks play no part. -/
-theorem Protocol.interact_eq {n : Nat} (g : Protocol I (Fin n) Unit) {rs : RoundList I} {out : Unit → Nat}
+theorem Protocol.interact_eq {n : Nat} (g : Protocol (Local I) (Fin n) Unit) {rs : RoundList I} {out : Unit → Nat}
     (ok : schedule g (fun a => a) n id = some (rs.unmark,out)) (reply : Handler I m) (input : Fin n → Message) :
     g.interact reply input =
       (do let h ← rs.foldlM (RoundList.step (Handler.numbered reply)) (Array.ofFn (some ∘ input))
@@ -123,7 +123,7 @@ theorem Protocol.interact_eq {n : Nat} (g : Protocol I (Fin n) Unit) {rs : Round
   simp
 
 /-- A closed graph's execution is `RoundList.interact` on its rounds. -/
-theorem Protocol.interact_closed [MonadExceptOf String m] (g : Protocol I (Fin 0) Unit) {rs : RoundList I} {out : Unit → Nat}
+theorem Protocol.interact_closed [MonadExceptOf String m] (g : Protocol (Local I) (Fin 0) Unit) {rs : RoundList I} {out : Unit → Nat}
     (ok : schedule g (fun a => a) 0 id = some (rs.unmark,out)) (reply : Handler I m) :
     g.interact reply Fin.elim0 =
       (do let h ← rs.interact (Handler.numbered reply)

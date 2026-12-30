@@ -61,7 +61,7 @@ theorem verdict_one (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
   simp only [verdict, outcome, outcomeOf, graph, one, ks, moves, List.map_cons, List.map_nil, List.cons_append, List.nil_append, chain,
     Strategy.play, interactFlow, Verity.Dataflow.step, Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
-    Kind.action, Protocol.Op.test, Protocol.Op.respond, widthAt, coinNo,
+    Kind.action, Local.test, Local.respond, widthAt, coinNo,
     PrivateInput.respond, coins, delivered, nextTurn, Vector.get, len, h1, h2]
 
 namespace Deployed

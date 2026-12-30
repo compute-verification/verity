@@ -47,11 +47,11 @@ private def supply (x : Recording) : Provider Input (Except String) :=
 private def resultIs (g : RoundList Input) (x : Recording) (b : Bool) :=
   (g.results (supply x)).toOption == some [some [b]]
 
-private def evaluate (graph : Protocol Input (Fin 0) Unit) (x : Recording) :=
+private def evaluate (graph : Protocol (Local Input) (Fin 0) Unit) (x : Recording) :=
   (runFlow graph (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0).map (· ())
 
 -- The parties produce replies online. Neither path needs a history.
-private def projects (graph : Protocol Input (Fin 0) Unit) (x : Recording) : IO Bool := do
+private def projects (graph : Protocol (Local Input) (Fin 0) Unit) (x : Recording) : IO Bool := do
   let out ← separate graph (fun request => IO.ofExcept (supply x request)) Fin.elim0
   return (evaluate graph x).toOption == some (out ())
 
@@ -74,7 +74,7 @@ private def check (label : String) (ok : Bool) : IO Unit := do
 
 private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
 
-private def exercise (label : String) (argument : Protocol Input (Fin 1) Unit) : IO Unit := do
+private def exercise (label : String) (argument : Protocol (Local Input) (Fin 1) Unit) : IO Unit := do
   let .ok graph := combinedGraph argument | throw (IO.userError "period graph")
   for x in [{}, {clock := Store.lateRead}, {network := fun _ => []}] do
     check s!"{label} projection" (← projects graph x)

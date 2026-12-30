@@ -196,7 +196,7 @@ private theorem reference (slots : List (Slot I p v)) (h : History) :
     width checks and zero padding follow from the reference rounds.
     A missing reply can block this schedule despite live execution
     reaching an independent decision. -/
-theorem reference_iff (g : Protocol I (Fin n) Unit (.publicCoin p v))
+theorem reference_iff (g : Protocol (Port I p v) (Fin n) Unit)
     (input : List Message) (len : input.length = n) :
     let a := Normalize.schedule g
     let h := (input.map some).toArray

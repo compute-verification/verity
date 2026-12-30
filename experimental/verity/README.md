@@ -1,6 +1,6 @@
 # Verity Core
 
-A [`Protocol I X Y`](protocols/Dataflow.lean) is a [Dataflow graph](Dataflow.lean) from message wires `X` to message wires `Y`. The input family `I` describes the external values a party can supply. A [period](protocols/Verity.lean) checks the policy, proof and resource claims against one declaration and returns one bit.
+A [`Protocol A X Y`](protocols/Dataflow.lean) is a [Dataflow graph](Dataflow.lean) from message wires `X` to message wires `Y`. The parameter `A` names the operations the graph can call. A [period](protocols/Verity.lean) checks the policy, proof and resource claims against one declaration and returns one bit.
 
 Each check takes one message and returns one result. The declaration can feed six checks while the prover supplies it once.
 
@@ -89,20 +89,20 @@ Projection expands bounded loops. A branch is accepted only when its arms use op
 
 ## How parties compose
 
-A [`Protocol`](protocols/Dataflow.lean) is a Dataflow graph. Its input and output types name the wires. Each party operation declares its inputs once. The graph supplies ordered arguments at `letOp` and chooses the outputs at `ret`.
+A graph names the arguments of each operation at `letOp` and chooses its outputs at `ret`. Use `compute` for a pure function of earlier wires. For example, checking that two replies agree takes no input from either party and adds no message to the transcript.
 
-| Type | What the author specifies |
+| In `Protocol A X Y` | What a call to `A` does |
 | --- | --- |
-| `Protocol I X Y` | A party, the external input it may request and the function it runs. |
-| `Protocol I X Y (.publicCoin p v R)` | A reply from `p` labeled by `R`, a challenge from `v` or a verifier computation on public wires. |
+| `Local I` | Run a function at its assigned party. The function can request an input of type `I party α` and use the answer of type `α` with its earlier wires. |
+| `Port I p v R` | Exchange a message. Party `p` computes a reply labeled by `R` or party `v` forwards a challenge of the specified width. |
 
-The public-coin restriction lets recursion distinguish a challenge from a verifier calculation even when both return the same bits. The operation determines [placement](protocols/Composition.lean). [`Protocol.lower_turns`](../security/Proofs/Protocols/Replies.lean) proves that choosing a reply encoding preserves the order, input count and owner of every operation. A rejected encoding can still stop a run early.
+The operation determines [placement](protocols/Composition.lean). [`Protocol.lower_turns`](../security/Proofs/Protocols/Replies.lean) proves that choosing a reply encoding preserves the order, input count and owner of every operation. A rejected encoding can still stop a run early.
 
 For example, a local `compute` that copies a bit always returns that bit when it is present. A prover asked to copy the bit receives it and decides what to send back. The [security model](../security/Properties/Execution.lean) allows either bit, a malformed message or an abort. This distinction applies even when the prover requests no private input.
 
 A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function forwards the supplied bits if their length matches the public width. A missing or malformed answer aborts the dependent rounds.
 
-[Composition](protocols/Composition.lean) gives each child access to the parent inputs and its own earlier messages. `parallelChecks` takes one turn per unfinished child in order. A loop contributes its individual steps. A conditional takes one turn including the selected arm, so siblings stay outside its decision. Results arrive in completion order. `allChecks` requires each result to come from the verifier and combines them with AND. If a child ends on a branch result with no single known owner, give it an explicit verifier decision.
+[Composition](protocols/Composition.lean) gives each child access to the parent inputs and its own earlier messages. `parallelChecks` takes one turn per unfinished child in order. A loop contributes its individual steps. A conditional takes one turn including the selected arm, so siblings stay outside its decision. Results arrive in completion order. `allChecks` requires each result to come from the verifier and combines them with AND. If the result comes from a pure expression or has no single known owner, [pass it to the verifier](../evidence/Examples/Rounds/Batch.lean) for a decision.
 
 For a two-party exchange, name the messages consumed by the check and write the check once. [Pearl+](../constructions/PearlPlus/Protocol.lean) labels the prover's replies `ticket` and `opening`. [Forced reads](../constructions/ForcedReads/Protocol.lean) labels each commitment, index, digest and opening. Pearl+ [projects its placed graph](../constructions/PearlPlus/Exchange.lean) for direct execution. Erasing placement with `expand Placed.body` gives the operations used by the deployed check and recursion.
 
@@ -196,14 +196,16 @@ For a new base argument, show that its decoder identifies the [selected child an
 
 ### What can vary?
 
-`Protocol I X Y (.publicCoin p v R)` restricts the graph to prover replies labeled by `R`, verifier challenges and checks on public messages. Only replies and challenges enter the shared transcript. The label defaults to a bit width. The annotation identifies a challenge. Freshness and its distribution are separate hypotheses.
+Recursion needs to know which messages to replay and how many bits each can occupy. In `Protocol (Port I p v R) X Y`, the reply label defaults to a bit width. A challenge forwards the input supplied to `v` after its dependencies arrive. Both parties can recompute pure expressions on the public wires.
+
+[PublicCoins](../security/Definitions/Protocols/Recursion.lean) concerns the distribution of runs. [The same graph](../evidence/Proofs/Examples/Recursion.lean) forwards a uniform bit or a constant bit depending on its input supply. Only the uniform experiment satisfies the condition with an empty history.
 
 ### Implementing an operation
 
 Use `g.expand (implement rule)` to replace each operation by a graph with the same ports. The graph returns a wire to its caller. Its transcript records what the parties exchange.
 
 ```lean
-def rule : ∀ {k}, Op k → Protocol Input (Fin k) Unit (.publicCoin "P" "V")
+def rule : ∀ {k}, Op k → Protocol (Port Input "P" "V") (Fin k) Unit
   | _, .echo => Protocol.challenged (.challenge,1) .send 1 echo
 
 def inner := load ≫ (node ≫ node).expand (implement rule) ≫ done
@@ -234,7 +236,7 @@ let fixed  := inner |> normalize
 let proof  := inner |> recurse blinding commit outer
 ```
 
-`direct` follows the selected branch. `fixed` is a `Protocol` that runs every scheduled slot and checks the full transcript. `proof` is an `Except String (Protocol I (Fin n) Unit)`. Compilation rejects equal prover and verifier identities or an outer argument that fails the scope check. Run any resulting graph with `runFlow` or compose it into a period.
+`direct` follows the selected branch. `fixed` is a `Protocol` that runs every scheduled slot and checks the full transcript. `proof` is an `Except String (Protocol (Local I) (Fin n) Unit)`. Compilation rejects equal prover and verifier identities or an outer argument that fails the scope check. Run any resulting graph with `runFlow` or compose it into a period.
 
 Core runs `Protocol` directly. Some Flock proofs still refer to messages by number. For these proofs the [reference model](../evidence/Reference/Round.lean) represents a fixed sequence of turns as a `RoundList`. The [numbering function](../evidence/Reference/Schedule.lean) handles a subset of protocols. The [comparison theorem](../evidence/Proofs/Reference/Bridge.lean) identifies the runs when numbering succeeds.
 
