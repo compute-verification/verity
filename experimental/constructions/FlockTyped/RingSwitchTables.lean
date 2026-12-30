@@ -1,5 +1,4 @@
-import constructions.FlockTyped.RingSwitch
-import constructions.FlockTyped.Opening
+import constructions.FlockTyped.Session
 
 /-! The ring switch's basis, read by its sums alone. The opening reads the basis at a point of K whose last coordinates
 are the bits of an entry y: Σ_u eq(point, u)·basis(u + 2^k·y). Claim by claim the basis at an index is a sum over bits i of
@@ -49,13 +48,13 @@ def switchedBasis [Inv E] [Extension E] (p : Packing E) {A : Type} (S : Constrai
     let basis := switchBasis p S cs c
     basisAt n (entryOr 0 basis) (point ++ (List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide E) else 0)
 
-/-- `checkRingSwitch`, the batched basis as its sums: the total, the sums, and the claims' equations. -/
-def checkRingSwitchTables [Inv E] [Extension E] (p : Packing E) {A : Type} [Sent E A] (S : Constraints)
-    (cs : Fin S.claims → Claim E A S) (m : RingSwitchResponse E S) (c : RingSwitchCoins E S) :
-    A × BasisSums E × List (Equation A) :=
-  let claims := Vector.ofFn cs
-  let cs := fun k : Fin S.claims => claims[k]
-  ((Sent.zero E : A) + switchTotal p S m c, switchedBasis p S cs c (S.m - 7) (lastCols S.m),
-    (List.finRange S.claims).map fun k => switchEquation (cs k) (m.slices k))
+/-- The basis as the sums the opening reads of it, `switchedBasis`. -/
+abbrev basisSums [Inv E] [Extension E] (p : Packing E) (S : Constraints) : BasisForm E S :=
+  ⟨BasisSums E, fun cs c => switchedBasis p S cs c (S.m - 7) (lastCols S.m)⟩
+
+/-- **The parts from tables**: a given folded row, and the basis as its sums. At `foldedRow` the checks on them are the
+checks (`equations_tables`, `checkMaskedRepetition_tables`). -/
+def tableParts [Inv E] [Extension E] (p : Packing E) (S : Constraints) (fold : RowFold E S) : CheckParts E S :=
+  ⟨fold, basisSums p S, id⟩
 
 end Constructions.FlockTyped

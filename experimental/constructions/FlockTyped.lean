@@ -10,8 +10,6 @@ import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
 import constructions.FlockTyped.RingSwitchTables
-import constructions.FlockTyped.SessionTables
-import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
 import constructions.FlockTyped.Conversation
 import constructions.FlockTyped.Digests
@@ -80,8 +78,8 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
 * `run_law`, `honest_law`; masked, `masked_run_law`, `masked_honest_law`. ONE execution of `conversation` (masked:
   `maskedConversation`), on codecs that read back what they write (`Codecs`) and coins of the schedule's lengths: any
   prover's run is accepted exactly where every message comes, the response reads and `flock` (masked: `maskedFlock`)
-  accepts it; the honest prover's response is `session`'s; the masked honest prover's, for tables of 2^25 to 2^35
-  bits, is its answer (`maskedResponse`) where the coins do not stop it and none where they do. No assumption.
+  accepts it; the honest prover's response is `session`'s; the masked honest prover's is its answer (`maskedResponse`)
+  where the coins do not stop it and none where they do. No assumption.
 * `conversation_complete`, `Deployed.conversation_statement_complete`; masked, `masked_conversation_complete`,
   `Deployed.masked_conversation_statement_complete`. COUNT: the completeness of `flock` and of `maskedFlock` above, of
   the honest prover's run of the conversation on such codecs, over the same draws with the same errors.
@@ -111,10 +109,16 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
 
 Not established: knowledge soundness of `flock`. `conversation_knowledge_sound` composes `KnowledgeSoundness` on the
 run of any prover of `conversation` from counts. Proved of them: the front's at the run of any prover (`front_sound`,
-which is `FrontSound` from checks on the parameters and distinct elements to draw from), the link points'
-(`link_sound`), the extractor's reruns (`extraction`), the tree's binding as broken pairs (`merkle_binding`,
-`broken_pairs`). `Prop`s still to be proved: the opening's count (`OpeningSound`, which `opening_sound` composes from
-six counts, the last level's proved, `lastLevel_zero`) and a list decoder for the code (`ListComplete`). Zero
+from checks on the parameters and distinct elements to draw from; `conversation_knowledge_sound_front` is the
+composition with it discharged), the link points' (`link_sound`), the extractor's reruns (`extraction`), the tree's
+binding as broken pairs (`merkle_binding`, `broken_pairs`). A decoder that searches every table lists every table
+within the radius (`searchDecoder`, `searchDecoder_complete`), and `conversation_sound_exhaustive` is the composition
+at it: its extractor's time is not bounded, so it is not knowledge soundness with an efficient extractor, which needs
+an efficient list decoder for the code. `Prop`s still to be proved: the opening's count (`OpeningSound`, which
+`opening_sound` composes from six counts, the last level's proved, `lastLevel_zero`) and the number of tables near a
+word (`ListSize`, of each level's code; `conversation_sound_exhaustive` takes it of level 0's tables). Nor does the
+check test every length it reads: `flock` does not test the number of a fold's round messages, nor `maskedFlock` the
+lengths of the inner argument's salts, which a response read from the deployed format's bytes always has. Zero
 knowledge of `maskedFlock`: `Simulation`, stated of `maskedSession`, is proved of nothing; knowledge soundness of
 `maskedFlock` is not stated. Nor: a bound on the draws at which the mask slot's rank test fails, so masked
 completeness has no closed error; more for a prover that deviates in `maskedConversation` than `masked_run_law` and
@@ -126,9 +130,9 @@ prover's or the verifier's time.
 ## (iii) How Verity uses it
 
 Nothing of Verity's reads this library yet: SPOT's base argument is `constructions/Flock`. The first missing
-hypotheses are those `conversation_knowledge_sound` still takes: the opening's count (`OpeningSound`) and a list
-decoder (`ListComplete`, with its list size and its cost); with them `flock` has an extractor that returns an
-`Opening` of the circuit statement.
+hypotheses are those `conversation_knowledge_sound_front` still takes: the opening's count (`OpeningSound`) and an
+efficient list decoder (`ListComplete` at a decoder with a bound on its lists and on its cost); with them `flock` has
+an extractor that returns an `Opening` of the circuit statement.
 
 The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, which
 `maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).

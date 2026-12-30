@@ -17,6 +17,7 @@ variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
 theorem front_run : FrontRun st h wf := by
   intro p root P rs points extras o oc rp T sws t' S hm record two size links run f
+  simp only [f, frontAt, maskedFront_eq]
   have m : S.m = st.m := constraintsOf_m st h wf
   have ms : (Setup.ofCircuit st).m = S.m := m.symm
   have hm' : 14 ≤ S.m := by omega

@@ -34,17 +34,15 @@ openings' messages. -/
 theorem front_agrees_over (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (f : Slot S → E → E) (o o' : HiddenResponse Digest E E) (c c' : RepetitionCoins E S) :
     let msgs := fun (o : HiddenResponse Digest E E) (c : RepetitionCoins E S) =>
-      let ev := zerocheck lagrange skip pinned S z c.zerocheck
-      let ab := lincheck lagrange S z ev.1 c.lincheck
-      let sw := ringSwitch packing S z (gather ab.1 (ev.1.cClaim lagrange) links) c.ringSwitch
-      let m := (⟨ev.2, ab.2, sw.2, o⟩ : MaskedMessages Digest E E S).over f id
+      let r := honestFront lagrange skip pinned packing S z links c
+      let m := (⟨r.2.1, r.2.2.1, r.2.2.2, o⟩ : MaskedMessages Digest E E S).over f id
       frontMessages coin numberBits S m.zerocheck m.lincheck m.ringSwitch
     Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs o c)
       (msgs o' c') := by
   intro msgs
   obtain ⟨⟨outer, zc, ρ⟩, ⟨α, β, last, lr⟩, rc, op⟩ := c
   obtain ⟨⟨outer', zc', ρ'⟩, ⟨α', β', last', lr'⟩, rc', op'⟩ := c'
-  simp only [msgs, frontTurns, frontDraws, frontMessages, MaskedMessages.over, List.append_assoc]
+  simp only [msgs, honestFront, frontTurns, frontDraws, frontMessages, MaskedMessages.over, List.append_assoc]
   refine agrees_append rfl rfl rfl rfl ?_ fun e => ?_
   · refine agrees_draw fun e => ?_
     obtain rfl := vector_inj coin numberBits long back e

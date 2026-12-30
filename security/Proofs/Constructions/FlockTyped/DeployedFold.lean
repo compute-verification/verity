@@ -52,13 +52,13 @@ theorem read_circuit (S : Constraints) (z α β : F128) (ρ : Fin (S.m - 6) → 
 
 /-- The typed fold is the model's. -/
 theorem read_fold : ∀ (n : ℕ) (r : Fin n → F128) (v : ℕ → F128) (i : ℕ),
-    read (fold 64 n r v i) = Model.foldAll (List.ofFn fun j => read (r j)) (64 * 2 ^ n) (fun c => read (v c)) i
-  | 0, _, _, _ => by simp [fold, foldRounds, Model.foldAll]
+    read (lincheckFold n r v i) = Model.foldAll (List.ofFn fun j => read (r j)) (64 * 2 ^ n) (fun c => read (v c)) i
+  | 0, _, _, _ => by simp [lincheckFold, foldRounds, Model.foldAll]
   | n + 1, r, v, i => by
     have half : 64 * 2 ^ (n + 1) / 2 = 64 * 2 ^ n := by rw [pow_succ]; omega
     rw [List.ofFn_succ, Model.foldAll, half]
     refine (read_fold n (fun j => r j.succ) _ i).trans (congrArg (fun w => Model.foldAll _ _ w i) (funext fun c => ?_))
-    simp only [halve, Model.foldTop, map_add, map_mul]
+    simp only [halveHigh, Model.foldTop, map_add, map_mul]
 
 /-- **The deployed 64 entries are the typed folded circuit**, where the circuit fold realizes the constraints. -/
 theorem folded_eq (S : Constraints) (c : CircuitFold) (realizes : FoldRealizes c S.model) (α β z : F128)
@@ -66,7 +66,7 @@ theorem folded_eq (S : Constraints) (c : CircuitFold) (realizes : FoldRealizes c
     (hρ : ∀ i : Fin (S.m - 6), rho[i.val]! = ρ i) (hts : ts.size = S.kLog - 6)
     (hr : ∀ j : Fin (S.kLog - 6), ts[j.val]! = r j)
     (hw : c.folded α β (_root_.Flock.skipWeights z) (rho.extract 0 (S.kLog - 6)) ts = .ok w) :
-    ∀ i < 64, w[i]! = fold 64 (S.kLog - 6) r (lincheckCircuit lagrange S z ρ α β) i := by
+    ∀ i < 64, w[i]! = lincheckFold (S.kLog - 6) r (lincheckCircuit lagrange S z ρ α β) i := by
   intro i hi
   have key := _root_.FlockSoundness.Discharge.ZkExec.folded_rel S.model c realizes α β z rho ts w
     (show S.kLog - 6 ≤ rho.size by rw [hrho]; unfold Constraints.m; omega) hw (fun j => read (S.inner ρ j))
