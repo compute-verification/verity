@@ -68,6 +68,7 @@ import Proofs.Constructions.FlockTyped.DeployedHiddenRows
 import Proofs.Constructions.FlockTyped.DeployedHidden
 import Proofs.Constructions.FlockTyped.DeployedHiddenRuns
 import Proofs.Constructions.FlockTyped.DeployedHiddenConverseFold
+import Proofs.Constructions.FlockTyped.DeployedHiddenConversePaths
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
