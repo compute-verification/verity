@@ -53,7 +53,7 @@ theorem repetition_correct [DecidableEq Digest] : RepetitionCorrect lagrange ski
     honestFront_correct lagrange skip pinned facts fixed packing pf S w.table points c hz hout
   have opened := opening_holds ω node leaf saltBits low packing.pack packing.bit S w _ c.opening h1 h2 hfit hsalt
     pf.pack_bit holds
-  simp only [r, chk, repetition, checkRepetition, front, Common.mapResponse, Prod.map_fst, Prod.map_snd, id]
+  simp only [r, chk, repetition, checkRepetition, Common.mapResponse, Prod.map_fst, Prod.map_snd, id]
   rw [claim]
   exact ⟨List.forall_mem_append.mpr ⟨equations, opened.1⟩, product, opened.2⟩
 
