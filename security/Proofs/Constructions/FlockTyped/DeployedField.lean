@@ -12,41 +12,78 @@ open _root_.Flock (F128)
 
 instance inverse : Inv F128 := ⟨F128.inv⟩
 
-/-- A field structure with given operations, from an injection into a field of characteristic 2 that respects them. -/
-noncomputable abbrev transport {W K : Type} [Add W] [Mul W] [OfNat W 0] [OfNat W 1] [Inv W] [Field K] [CharP K 2]
-    (f : W → K) (inj : Function.Injective f) (add : ∀ a b, f (a + b) = f a + f b) (mul : ∀ a b, f (a * b) = f a * f b)
-    (zero : f 0 = 0) (one : f 1 = 1) (inv : ∀ a, f a⁻¹ = (f a)⁻¹) : Field W where
+/-- Given operations that some injection into a field of characteristic 2 respects. -/
+def Respected (W : Type) [Add W] [Mul W] [OfNat W 0] [OfNat W 1] [Inv W] : Prop :=
+  ∃ (K : Type) (_ : Field K) (_ : CharP K 2) (f : W → K), Function.Injective f ∧ (∀ a b, f (a + b) = f a + f b) ∧
+    (∀ a b, f (a * b) = f a * f b) ∧ f 0 = 0 ∧ f 1 = 1 ∧ ∀ a, f a⁻¹ = (f a)⁻¹
+
+/-- The field structure of given operations that such an injection respects. The injection and its field are only in a
+    proof, so the structure computes. -/
+abbrev transport {W : Type} [Add W] [Mul W] [OfNat W 0] [OfNat W 1] [Inv W] (respected : Respected W) : Field W where
   add := (· + ·)
   mul := (· * ·)
   zero := 0
   one := 1
   neg a := a
   inv a := a⁻¹
-  add_assoc a b c := inj (by simp only [add, add_assoc])
-  zero_add a := inj ((add 0 a).trans (by rw [zero, zero_add]))
-  add_zero a := inj ((add a 0).trans (by rw [zero, add_zero]))
-  add_comm a b := inj (by simp only [add, add_comm])
-  neg_add_cancel a := inj ((add a a).trans ((CharTwo.add_self_eq_zero _).trans zero.symm))
-  mul_assoc a b c := inj (by simp only [mul, mul_assoc])
-  one_mul a := inj ((mul 1 a).trans (by rw [one, one_mul]))
-  mul_one a := inj ((mul a 1).trans (by rw [one, mul_one]))
-  zero_mul a := inj ((mul 0 a).trans (by rw [zero, zero_mul]))
-  mul_zero a := inj ((mul a 0).trans (by rw [zero, mul_zero]))
-  mul_comm a b := inj (by simp only [mul, mul_comm])
-  left_distrib a b c := inj (by simp only [mul, add, mul_add])
-  right_distrib a b c := inj (by simp only [mul, add, add_mul])
-  exists_pair_ne := ⟨0, 1, fun h => zero_ne_one (α := K) (zero.symm.trans ((congrArg f h).trans one))⟩
-  mul_inv_cancel a ha := inj ((mul a a⁻¹).trans (by
+  add_assoc a b c := by
+    obtain ⟨K, _, _, f, inj, add, -⟩ := respected
+    exact inj (by simp only [add, add_assoc])
+  zero_add a := by
+    obtain ⟨K, _, _, f, inj, add, -, zero, -⟩ := respected
+    exact inj ((add 0 a).trans (by rw [zero, zero_add]))
+  add_zero a := by
+    obtain ⟨K, _, _, f, inj, add, -, zero, -⟩ := respected
+    exact inj ((add a 0).trans (by rw [zero, add_zero]))
+  add_comm a b := by
+    obtain ⟨K, _, _, f, inj, add, -⟩ := respected
+    exact inj (by simp only [add, add_comm])
+  neg_add_cancel a := by
+    obtain ⟨K, _, _, f, inj, add, -, zero, -⟩ := respected
+    exact inj ((add a a).trans ((CharTwo.add_self_eq_zero _).trans zero.symm))
+  mul_assoc a b c := by
+    obtain ⟨K, _, _, f, inj, -, mul, -⟩ := respected
+    exact inj (by simp only [mul, mul_assoc])
+  one_mul a := by
+    obtain ⟨K, _, _, f, inj, -, mul, -, one, -⟩ := respected
+    exact inj ((mul 1 a).trans (by rw [one, one_mul]))
+  mul_one a := by
+    obtain ⟨K, _, _, f, inj, -, mul, -, one, -⟩ := respected
+    exact inj ((mul a 1).trans (by rw [one, mul_one]))
+  zero_mul a := by
+    obtain ⟨K, _, _, f, inj, -, mul, zero, -⟩ := respected
+    exact inj ((mul 0 a).trans (by rw [zero, zero_mul]))
+  mul_zero a := by
+    obtain ⟨K, _, _, f, inj, -, mul, zero, -⟩ := respected
+    exact inj ((mul a 0).trans (by rw [zero, mul_zero]))
+  mul_comm a b := by
+    obtain ⟨K, _, _, f, inj, -, mul, -⟩ := respected
+    exact inj (by simp only [mul, mul_comm])
+  left_distrib a b c := by
+    obtain ⟨K, _, _, f, inj, add, mul, -⟩ := respected
+    exact inj (by simp only [mul, add, mul_add])
+  right_distrib a b c := by
+    obtain ⟨K, _, _, f, inj, add, mul, -⟩ := respected
+    exact inj (by simp only [mul, add, add_mul])
+  exists_pair_ne := by
+    obtain ⟨K, _, _, f, -, -, -, zero, one, -⟩ := respected
+    exact ⟨0, 1, fun h => zero_ne_one (α := K) (zero.symm.trans ((congrArg f h).trans one))⟩
+  mul_inv_cancel a ha := by
+    obtain ⟨K, _, _, f, inj, -, mul, zero, one, inv⟩ := respected
+    refine inj ((mul a a⁻¹).trans ?_)
     rw [inv, mul_inv_cancel₀ fun h => ha (inj (h.trans zero.symm))]
-    exact one.symm))
-  inv_zero := inj ((inv 0).trans (by rw [zero, inv_zero]))
+    exact one.symm
+  inv_zero := by
+    obtain ⟨K, _, _, f, inj, -, -, zero, -, inv⟩ := respected
+    exact inj ((inv 0).trans (by rw [zero, inv_zero]))
   nsmul := nsmulRec
   zsmul := letI : Neg W := ⟨fun a => a⟩; zsmulRec
   nnqsmul := _
   qsmul := _
 
 /-- **The field of the deployed verifier's words**: its operations are the ones the verifier runs. -/
-noncomputable instance field : Field F128 := transport fOf fOf_injective fOf_add fOf_mul fOf_zero fOf_one fOf_inv
+instance field : Field F128 :=
+  transport ⟨_, inferInstance, inferInstance, fOf, fOf_injective, fOf_add, fOf_mul, fOf_zero, fOf_one, fOf_inv⟩
 
 /-- A word as its field element. -/
 noncomputable def read : F128 ≃+* FlockLevel3.GF128 where
