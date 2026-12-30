@@ -1,6 +1,7 @@
 module
 
 public import constructions.PearlPlus.Protocol
+public import constructions.PearlPlus.Exchange
 public import constructions.PearlPlus.Honest
 public import constructions.PearlPlus.Count
 public import constructions.PearlPlus.Sound
@@ -47,11 +48,13 @@ determines the noise for the whole multiplication. Changing a draw never regener
 
 ## Interaction and accounting
 
-The declaration fixes the operand roots. `Rounds.pouw` issues a challenge, receives a
+The declaration fixes the roots of B. `Exchange.program` issues a challenge, receives a
 ticket committing the digests, issues the sample challenge and receives the selected rows
 and paths. `ticket_fixed` fixes the ticket before sampling. The prover chooses the calls
 and their sizes after the first challenge.
 
+* `projected_eq` identifies the verdict and first reply of the two projected programs
+  with those of the graph used for deployed refinement, even after an abort.
 * `verdict_eq`, `accepted` and `opened_holds` give `Tile.Holds` for each requested tile.
   `EverySampledProduct.of_verdict` keeps repeated draws and their separate work flags.
   `Tile.Holds.result` transports an arithmetic law to the opened inputs.

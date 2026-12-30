@@ -18,6 +18,18 @@ columns of B together with their original noise factors. It keeps the full inner
 | Pearl-C FP8 | Checked BF16 word before bias | Noisy product C and corrected word U |
 | Pearl-C4 NVFP4 | Application conversion of U with both scales | The same pair C and U |
 
+[The shared exchange](Common/Exchange.lean) takes three functions. `commit` specifies
+which inputs are bound. `issue` receives the verifier's private coins and that commitment.
+The calculation receives the challenge and the prover's input. For example, with
+`Constructions.Matmul` open, an integer call has the following form.
+
+    run commit issue (INT.forcedMatmul scheme oracle workload unit) A coins
+
+`run_eq` specifies the three messages and both local results. Use `mapResponse` inside
+the calculation to send a digest. Only the chosen response crosses to the verifier.
+The exchange neither selects tiles nor measures work. A commitment that ignores part
+of its input leaves that part unrestricted.
+
 FP8 takes nonempty groups totaling 32 pairs. SM120 NVFP4 takes four blocks of
 16 codes with one scale per block. Both use the same calculation after forming
 the operands. Output conversion can fail independently of the response.
@@ -64,10 +76,14 @@ does not locate its input on a prover's wires.
 
 ## Composing with recursion
 
-[Pearl+](PearlPlus/Protocol.lean) and [forced reads](ForcedReads/Protocol.lean) each give
-one graph of messages and one verifier function. `Interaction.live` runs them directly.
-`Interaction.fixed` uses the same wires and verifier with a public width for each kind of
-reply. The interaction decides when each challenge is available.
+[Pearl+](PearlPlus/Exchange.lean) batches products. Its declaration registers B.
+The prover chooses calls and commits their digests in a ticket after receiving the
+first challenge. The second challenge selects what to open. The direct run projects
+[one exchange](../verity/protocols/accounting/compute/PoUW.lean) into two endpoints.
+Erasing placement supplies its message order to `Interaction.fixed` for recursion.
+`projected_eq` proves agreement with the graph used for deployed refinement, including
+the first reply on a later abort. [Forced reads](ForcedReads/Protocol.lean) still
+uses `Interaction.live` for direct execution.
 
 [Run both graphs under recursion](examples/Recursion.lean). The read example opens one
 triple per pass. In Pearl+, two samples under the same ticket give valid openings of

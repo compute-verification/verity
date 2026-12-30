@@ -3,6 +3,7 @@ module
 public import Proofs.Constructions.PearlPlus.MatmulVerifier
 public import Definitions.Pouw.PearlC.Sm120
 public import constructions.Common.Response
+public import constructions.Common.Exchange
 meta import Proofs.Constructions.PearlPlus.MatmulVerifier
 meta import Definitions.Pouw.PearlC.Sm120
 meta import constructions.Common.Response
@@ -17,6 +18,52 @@ set_option autoImplicit false
 namespace Constructions.Matmul
 open Common Pouw.Fp8Atom Pouw.PearlC
 open PouwVerifier.PearlPlus.Rule (yOf H200_Y)
+
+-- The fixed workload supplies B. Commit to the activation before allowing
+-- the challenge to depend on it. Each instantiation retains its own result type.
+section
+variable {Q R S D : Type} (oracle : Q → R) (W : Pouw.Workload) (u : Nat)
+    (commit : Pouw.Mat → D) (issue : S → D → S) (A : Pouw.Mat) (r : S)
+
+example (P : Pouw.D1.Params Q R S) :
+    let sh := W.layout.shape u
+    (run commit issue (INT.forcedMatmul P oracle W u) A r).2.map Prod.fst =
+      some (INT.restrict sh.m sh.n (P.refOut oracle (issue r (commit A)) W u A)) := by
+  intro sh
+  rw [result, Option.map_some]
+  exact congrArg some (INT.reference ..).1
+
+example (P : Pouw.NCP.Params Q R S) :
+    let sh := W.layout.shape u
+    (run commit issue (NCP.forcedMatmul P oracle W u) A r).2.map Prod.snd =
+      some (fun t : Fin (Pouw.D1.nSegments P.d (3 * sh.k)) =>
+        INT.restrict sh.m sh.n (P.YU 128 oracle (issue r (commit A)) W u A t)) := by
+  intro sh
+  rw [result, Option.map_some]
+  exact congrArg some (funext (NCP.reference ..).2)
+end
+
+section
+variable {D : Type} (W : Workload) (u : Nat) (A : Codes) (rootB : Nat → List Nat)
+    (commit : Codes → D) (issue : List Nat → D → List Nat) (r : List Nat)
+
+example (sum : FP8.GroupSum) :
+    let compute := fun c x => FP8.forcedMatmul sum rootB W u c x |> mapResponse checkedWords
+    (run commit issue compute A r).2.bind Prod.snd =
+      checkedWords (FP8.forcedMatmul sum rootB W u (issue r (commit A)) A).2 := by
+  intro compute
+  rw [result]
+  rfl
+
+example (unscale : Nat → Nat → Nat → Option Nat) (rootA : List Nat → Nat → Codes → List Nat) :
+    let replies := fun convert =>
+      (run commit issue (FP4.forcedMatmul convert rootA rootB W u) A r).2.map Prod.snd
+    replies yOf = replies unscale := by
+  intro replies
+  unfold replies
+  rw [result, result, Option.map_some, Option.map_some]
+  exact congrArg some (FP4.response_eq ..)
+end
 
 namespace INT
 -- Three terms, d = 2. The second response includes the shorter last block.

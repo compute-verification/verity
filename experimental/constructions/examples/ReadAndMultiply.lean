@@ -1,5 +1,7 @@
 module
 
+public import constructions.Common.Exchange
+meta import constructions.Common.Exchange
 public import constructions.PearlPlus.MatrixWords
 public import constructions.PearlPlus.Matches
 public import constructions.PearlPlus.Complete
@@ -42,19 +44,18 @@ theorem respond_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
   rw [forcedMatmul_words]
   rfl
 
-theorem order (p v : Party) (challengeBits sampleBits : Nat) :
-    let challenge : Move Ask p v PoUWReply 1 := .challenge (.salt v, challengeBits)
-    let commit : Move Ask p v PoUWReply 1 := .reply .ticket (.work p) fun w xs =>
-      w.form scheme (xs 0)
-    let sample : Move Ask p v PoUWReply 1 := .challenge (.sample v, sampleBits)
-    let showRows : Move Ask p v PoUWReply 2 := .reply .opening (.work p) fun w xs =>
-      w.openings scheme (xs 0) (xs 1)
-    messages scheme p v challengeBits sampleBits =
-      (.step challenge #v[0] <|
-       .step commit    #v[1] <|
-       .step sample    #v[2] <|
-       .step showRows  #v[1,3] <|
-       .ret id) := rfl
+-- Bind both operands before releasing the challenge. Keep Y local and send a digest.
+example {D : Type} (commit : Matrix UInt16 m k × Matrix UInt16 k n → D)
+    (issue : Nat → D → Nat) (r rootB : Nat) (blind : Fin m → Nat)
+    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
+    let compute := fun c (x : Matrix UInt16 m k × Matrix UInt16 k n) =>
+      Toy.forcedMatmul c rootB blind x.1 x.2 |> mapResponse (scheme.digest ∘ words)
+    let c := issue r (commit (A,B))
+    (Constructions.Matmul.run commit issue compute (A,B) r).2 =
+      some (matmul dot A B, (compute c (A,B)).2) := by
+  intro compute c
+  rw [Constructions.Matmul.result]
+  exact congrArg some (Prod.ext (noisyMatmul_correct ..) rfl)
 
 -- An arbitrary prover supplies lists. The check alone does not certify their dimensions.
 theorem accepted {challengeBits sampleBits : Nat}
@@ -111,20 +112,24 @@ def calls : List (Matrix UInt16 2 2 × (Fin 2 → Nat)) :=
 def blindB (j : Fin 2) := 91 + j.val
 def w := witness B blindB calls
 
+-- For these calls only B is registered. The commitment function deliberately
+-- ignores A. The full protocol batches the two digests in one ticket.
 def results :=
-  let rootB := scheme.commit (packRows (flip B) blindB)
-  let c := scheme.salt (unword Toy.c1) [rootB]
-  let R : Matrix UInt16 2 2 := columnNoise c rootB
-  calls.map fun (A, blind) => respond (rowNoise c rootB A blind) R A B
+  let register := fun x : Matrix UInt16 2 2 × Matrix UInt16 2 2 =>
+    scheme.commit (packRows (flip x.2) blindB)
+  let issue := fun r root => scheme.salt r [root]
+  calls.mapM fun (A, blind) =>
+    let compute := fun c (x : Matrix UInt16 2 2 × Matrix UInt16 2 2) =>
+      Toy.forcedMatmul c (register x) blind x.1 x.2 |> mapResponse (scheme.digest ∘ words)
+    (Constructions.Matmul.run register issue compute (A,B) (unword Toy.c1)).2
 
 def run (sample : Message) :=
-  graph scheme "prover" "verifier" 32 32
-    |> outcome (honest scheme w) "prover" (coins Toy.c1 sample) (w.declaration scheme)
+  verdict scheme 32 32 (honest scheme w) (w.declaration scheme) Toy.c1 sample
 
-#eval results.map (words ∘ Prod.fst)
-#guard results.map (words ∘ Prod.fst) == [[3,1,1,5], [2,6,5,3]]
-#guard (results.mapIdx fun i p => p.2 :: w.blind i) ==
-  w.leaves scheme (scheme.salt (unword Toy.c1) (w.operands.map scheme.commit))
+#eval results.map (List.map (words ∘ Prod.fst))
+#guard results.map (List.map (words ∘ Prod.fst)) == some [[3,1,1,5], [2,6,5,3]]
+#guard (results.map fun xs => xs.mapIdx fun i p => p.2 :: w.blind i) ==
+  some (w.leaves scheme (scheme.salt (unword Toy.c1) (w.operands.map scheme.commit)))
 #guard run Toy.c2 == some [true]
 #guard run (word 31 6) == none
 

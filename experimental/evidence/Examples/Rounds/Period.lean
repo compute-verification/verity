@@ -66,9 +66,10 @@ def combined (argument := proofGraph) (publish := roots) :=
   (combinedGraph argument publish).bind lower
 
 theorem workIssued (tiles : List (Fin 4)) :
-    VerifierRounds ((lower (work tiles)).toOption.get (by rfl)) "V" [(.salt,8),(.tile,2)] :=
+    VerifierRounds ((lower (work tiles)).toOption.get (by
+      simp only [work, pouw, Interaction.live, pouwMessages_eq]; rfl)) "V" [(.salt,8),(.tile,2)] :=
   by
-    simp only [work, pouw, Interaction.live, pouwMessages, Dataflow.step, Dataflow.rewire,
+    simp only [work, pouw, Interaction.live, pouwMessages_eq, Dataflow.step, Dataflow.rewire,
       Dataflow.mapActions, Dataflow.comp, Dataflow.atom]
     exact ⟨rfl,rfl,_,_,rfl⟩
 

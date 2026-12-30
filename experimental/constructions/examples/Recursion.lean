@@ -132,6 +132,8 @@ example (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat)
     Accepted replay (fun _ => d) h →
     Recursion.Evidence.messages .raw replay.slots h = some [c,x,r,y] →
     accepts S d c x r y = true := by
+  unfold inner PearlPlus.messages
+  rw [pouwMessages_eq]
   intro replay ok read
   obtain ⟨ms,raw,yes⟩ := ok
   have eq : ms = [c,x,r,y] := Option.some.inj (raw.symm.trans read)
@@ -175,6 +177,22 @@ private def trial (i length : Nat) : Option Message := do
 
 #guard trial 0 (length := 4800) == some [true]
 #guard trial 2 (length := 5184) == some [true]
+
+-- A refusal stops the exchange immediately. In particular, a missing ticket
+-- blocks the second challenge, whereas a missing opening preserves the ticket.
+private def prefixOf (P : Execution.Strategy) (c s : Message) :=
+  (PearlPlus.Exchange.run 32 32 P (test Toy.scheme) Toy.d c s).1.map Prod.fst
+
+private def stopAfterTicket : Execution.Strategy
+  | [[_]] => some []
+  | _ => none
+
+#guard prefixOf stopAfterTicket [] Toy.c2 == []
+#guard prefixOf (fun _ => none) Toy.c1 Toy.c2 == ["verifier"]
+#guard prefixOf stopAfterTicket Toy.c1 [] == ["verifier","prover"]
+#guard prefixOf stopAfterTicket Toy.c1 Toy.c2 == ["verifier","prover","verifier"]
+#guard ticketOf Toy.scheme 32 32 stopAfterTicket Toy.d Toy.c1 [] == some []
+#guard verdict Toy.scheme 32 32 (fun _ => some []) Toy.d Toy.c1 Toy.c2 == some [false]
 end Matmul
 
 -- Check an arbitrary reply against y. The width must match and the

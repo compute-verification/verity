@@ -136,7 +136,7 @@ theorem pouw_eq (p v : Party) (witness : I p X) (salt sample : I v Message × Na
       .step (.challenge v sample) #v[2] (
       .step (.reply₂ p witness opening) #v[1,3] (
       .step (.test v check) #v[0,1,2,3,4] (.ret fun _ => 5))))) := by
-  simp only [pouw, Interaction.live, pouwMessages, mapActions_step, mapActions_ret, Move.native,
+  simp only [pouw, Interaction.live, pouwMessages_eq, mapActions_step, mapActions_ret, Move.native,
     comp_step, comp_id]
   have h : (#v[0,1,2,3,4] : Vector (Fin 5) 5).get = id := by
     funext i

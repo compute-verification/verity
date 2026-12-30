@@ -1,10 +1,10 @@
 module
 
 public import constructions.PearlPlus.Protocol
-public import constructions.Common.Chain
+public import constructions.PearlPlus.Exchange
 public import constructions.Common.Commit
 meta import constructions.PearlPlus.Protocol
-meta import constructions.Common.Chain
+meta import constructions.PearlPlus.Exchange
 meta import constructions.Common.Commit
 
 /-! The honest prover on Core's execution, and runs by evaluation at toy parameters. -/
@@ -14,12 +14,6 @@ set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution
 
-/-- The verifier's two challenges. The honest work is absent: the prover is a `Strategy`. -/
-def coins (c1 c2 : Message) (_ : Nat) : Provider Ask Id := fun
-  | .salt _ => some c1
-  | .sample _ => some c2
-  | .work _ => none
-
 /-- **The honest prover**: the ticket from the first challenge, the openings from both. -/
 def honest (S : Scheme) (w : Witness) : Strategy
   | [[c1]] => w.form S c1
@@ -28,7 +22,7 @@ def honest (S : Scheme) (w : Witness) : Strategy
 
 /-- The verdict of a prover's run on a declaration under the two challenges. -/
 def verdict (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d c1 c2 : Message) : Option Message :=
-  outcome σ "prover" (coins c1 c2) d (graph S "prover" "verifier" saltBits sampleBits)
+  (Exchange.run saltBits sampleBits σ (test S) d c1 c2).2
 
 namespace Toy
 

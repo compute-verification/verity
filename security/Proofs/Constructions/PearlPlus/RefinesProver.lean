@@ -171,7 +171,9 @@ theorem deployedVerdict_eq (P : Params) (select : Message → Option Declaration
       if c1.length = saltBits then (τ [[c1]]).bind fun ticket =>
         if c2.length = sampleBits then (τ [[c1], [c1, c2]]).bind fun openings =>
           some [Rounds.onStatement select (Boundary.bytes.accepts P) [d, c1, ticket, c2, openings]] else none
-      else none := (_root_.Constructions.PearlPlus.run_pouw saltBits sampleBits τ d c1 c2 ..).1
+      else none := by
+  refine Eq.trans (_root_.Constructions.PearlPlus.projected_eq saltBits sampleBits τ d c1 c2 ..).1 ?_
+  exact (_root_.Constructions.PearlPlus.Exchange.run_eq saltBits sampleBits τ _ d c1 c2).1
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)
 

@@ -6,6 +6,7 @@ public import constructions.Common.Count
 public import constructions.Common.Commit
 public import constructions.Common.Break
 public import constructions.Common.Matmul
+public import constructions.Common.Exchange
 public import constructions.Common.Response
 
 /-! # What the constructions share
@@ -15,6 +16,7 @@ each stated once. A library imports the file it needs, opens `Common`, and defin
 its construction.
 
 - `Response.lean` transforms only the response. `mapResponse_fst` and `mapResponse_comp` give the laws.
+- `Exchange.lean` projects the commitment, challenge and response for each numerical implementation.
 - `Matmul.lean` selects rows and columns and multiplies matrices using a supplied dot product.
   `matmul_tile` preserves the whole inner dimension and the order of accumulation.
 - `Words.lean`: numbers as words on the wire (`word`, `enc`, `dec`) and what is read back (`dec_enc`); sampled
