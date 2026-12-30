@@ -258,7 +258,7 @@ theorem zipIdx_sum {α R : Type} [AddCommMonoid R] (d : α) (row : List α) (f :
   rw [h, List.foldl_map, foldl_range]
 
 /-- **The queries' sum**: each opened row folded at the lane coins, at its consistency coins' weight. -/
-theorem enforced_sum (pack : Word → F) (fold : List (Wide F)) (alpha : List F) (rows : List (List Word)) :
+theorem enforced_range (pack : Word → F) (fold : List (Wide F)) (alpha : List F) (rows : List (List Word)) :
     enforced pack fold alpha rows = ∑ j ∈ range rows.length,
       (rows.getD j []).zipIdx.foldl (fun acc (p : Word × ℕ) => acc + eqList fold p.2 * pack p.1) 0 *
         Wide.ofE (eqList alpha j) := by
@@ -405,7 +405,7 @@ theorem kept_few (elements : List F) (nodup : elements.Nodup) (lv : Level) (radi
       have hQ : (pos x).length = Q := positions_length low lv x
       have he : e x α = ∑ j ∈ range Q, rowFold packing rounds (word ((pos x).getD j 0)) *
           Wide.ofE (eqList (List.ofFn α) j) := by
-        simp only [e, hlift, enforced_sum, List.length_map, hQ]
+        simp only [e, hlift, enforced_range, List.length_map, hQ]
         refine sum_congr rfl fun j hj => ?_
         have hj' : j < (pos x).length := by rw [hQ]; exact mem_range.mp hj
         rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hj',
