@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedOpeningConverse6
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Flock.Soundness.Refine.LigeritoRun
 
 /-! The converse at the deployed scheme (`ligerito_of_typed_hm96`), and what the deployed opening's soundness

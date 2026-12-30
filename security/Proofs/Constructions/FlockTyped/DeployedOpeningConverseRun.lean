@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedOpeningConverse5
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 
 /-! The deployed opening runs where the typed check accepts (`ligerito_of_typed`), its levels in order: level 0 before
 the loop, a level below the last and the last level as the loop's iterations, then the final check; at the deployed
