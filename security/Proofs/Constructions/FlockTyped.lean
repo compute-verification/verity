@@ -157,6 +157,10 @@ import Proofs.Constructions.FlockTyped.MaskedStops
 import Proofs.Constructions.FlockTyped.DeployedCodecs
 import Proofs.Constructions.FlockTyped.MaskedHonestLaw
 import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
+import Proofs.Constructions.FlockTyped.MaskRanked
+import Proofs.Constructions.FlockTyped.Counts.Spread
+import Proofs.Constructions.FlockTyped.RankCount
+import Proofs.Constructions.FlockTyped.MaskedStatementClosed
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
@@ -199,7 +203,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `Counts/*`: the draws of coins and how many of them an event takes (`hits_coin`, `hits_block`, `hits_linear`,
   `hits_dependent`); a false claim turned true over rounds (`rounds_sound`); a form of two blocks of coordinates
   (`hits_eqAt_apart`); a fresh draw alone in an event among reruns (`fresh_alone_any`); a block of coins beside the
-  rest (`hits_splits`).
+  rest (`hits_splits`); a map whose every value the draws take equally often (`Spread`, `spread_draws`,
+  `card_restricted`).
 
 ## Flock's phases
 * `LinkPhase`: the link's law (`link_correct`).
@@ -314,4 +319,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
 * `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
   `masked_conversation_statement_complete`).
+* `MaskRanked`: the rank test is the span of the claims' weights over the slot's words (`columnsIndependent_iff`,
+  `maskRanked_iff`), the old tree's rank check at the deployed field (`Deployed.maskRanked_iff_maskRankOk`).
+* `RankCount`: the rank test's count at the deployed field (`Deployed.rankFails_count`).
+* `MaskedStatementClosed`: masked Flock's completeness for circuit statements with a closed error
+  (`masked_statement_complete_closed`, `masked_conversation_statement_complete_closed`).
 -/

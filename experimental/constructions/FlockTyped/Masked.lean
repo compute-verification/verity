@@ -29,6 +29,23 @@ def Affine.eval [Add E] [Mul E] [Zero E] (a : Affine E k) (h : Fin k → E) : E 
 /-- A number y received at pad j, held as y + h_j: in characteristic 2, y less its pad. -/
 def Affine.received [Zero E] [OfNat E 1] (y : E) (j : Fin k) : Affine E k := ⟨y, fun i => if i = j then 1 else 0⟩
 
+/-- The form with its coefficients in a table. -/
+def Affine.tabulate (a : Affine E k) : Affine E k :=
+  let table := Vector.ofFn a.coeff
+  ⟨a.const, fun j => table[j]⟩
+
+theorem Affine.tabulate_eq (a : Affine E k) : a.tabulate = a := by
+  obtain ⟨c, f⟩ := a
+  simp only [Affine.tabulate, Affine.mk.injEq, true_and]
+  funext j
+  simp
+
+/-- Both words with their coefficients in tables: what the lane rounds on forms keep (`lanes`). -/
+def Wide.tabulate (v : Wide (Affine E k)) : Wide (Affine E k) := ⟨v.c0.tabulate, v.c1.tabulate⟩
+
+theorem Wide.tabulate_eq (v : Wide (Affine E k)) : v.tabulate = v := by
+  simp only [Wide.tabulate, Affine.tabulate_eq]
+
 /-! ## Forms the masked checks add -/
 section forms
 variable [Add E] [Mul E] [Zero E] [OfNat E 1]

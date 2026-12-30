@@ -30,7 +30,7 @@ def hiddenCoins (m : ℕ) (rs : Array Round) (k : ℕ) : HiddenCoins F128 :=
 
 /-- Level 0 of the masked schedule, as `checkHidden` reads it; its cap, the first stratum of its queries, can differ from
 the plain level 0's. -/
-def hiddenLevel0 (m : ℕ) : Level := (hiddenSchedule m).getD 0 ⟨0, 0, 0, 0⟩
+def hiddenLevel0 (m : ℕ) : Level := (hiddenSchedule m).getD 0 noLevel
 
 /-- **Masked Flock's openings**, read from the deployed proof: the plain opening's, level 0's at the masked schedule's
 queries. -/

@@ -69,7 +69,7 @@ theorem lanes_fold {E A : Type} [Sent E A] [Add E] [Mul E] [Extension E]
         ((List.range n).foldl (fun cl i => lane cl (msg (a + i)) (coin (a + i))) x, msg (a + n))
   | 0, a, x => rfl
   | n + 1, a, x => by
-    rw [List.range_succ_eq_map, List.map_cons, List.map_cons, lanes, List.map_map, List.map_map, List.foldl_cons,
+    rw [List.range_succ_eq_map, List.map_cons, List.map_cons, lanes, id, List.map_map, List.map_map, List.foldl_cons,
       List.foldl_map]
     have := lanes_fold msg coin n (a + 1) (lane x (msg (a + 0)) (coin (a + 0)))
     simp only [Function.comp_def, Nat.add_zero] at this ⊢

@@ -31,7 +31,8 @@ theorem repetitionReport_isOk (st : Stmt) (sch : Schedule) (S : Constraints) (ca
   simp only [repetitionReport, repetitionPasses, andThen_isOk, require_isOk, Bool.and_assoc]
 
 /-- `verifyBytes`, test by test. -/
-def verifyReport (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) : V Unit :=
+def verifyReport (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray)
+    (parts : CheckParts F128 (constraintsOf st h wf) := plainParts lagrange packing _) : V Unit :=
   let S := constraintsOf st h wf
   match decode st text proofs with
   | none => throw "refused by the decode"
@@ -43,7 +44,7 @@ def verifyReport (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String)
     require "capCommitted" (capCommitted d.sess d.p₀)
     repetitionReport st d.sch S d.p₀.cap d.p₁ 1 d.s₁
     require "sameCap" (sameCap d.p₀ d.p₁)
-    require "typedAccepts" (typedAccepts S d)
+    require "typedAccepts" (typedAccepts S d parts)
 
 /-- **The report returns exactly where `verifyBytes` accepts.** -/
 theorem verifyReport_isOk (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) :

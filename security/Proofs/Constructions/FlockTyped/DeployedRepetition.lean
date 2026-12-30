@@ -78,9 +78,8 @@ theorem statement_phases (hm : 14 ≤ st.m) (digest cap : ByteArray) (p : _root_
 
 /-- **One accepting deployed repetition, read by the typed check.** Where `Flock.verifyRep` accepts repetition r of
     table i, on a record whose rounds hold the coins they issued and whose two link points have the statement's
-    coordinates, the record has its stream and the proof decodes; then, whatever the typed opening's domain, hashes,
-    salts, position reading, root, response and coins, `checkRepetition`'s equations and its product hold on the
-    proof's numbers and the stream's coins, and the deployed opening accepted, from the next round, on the typed batched claim's total and the
+    coordinates, the record has its stream and the proof decodes; then, whatever the typed opening's response and coins,
+    the equations and the product of `front` hold on the proof's numbers and the stream's coins, and the deployed opening accepted, from the next round, on the typed batched claim's total and the
     switched claims at those coins. That last run is what this statement does not compare. -/
 theorem repetition_run (spec : SessionSpec) (sch : _root_.Flock.Schedule) (sess : RunRecord) (i r : ℕ)
     (bytes cap : ByteArray) (hm : 14 ≤ st.m) (record : ∀ s ∈ sess.streams.toList, RoundsWF s.rounds)
@@ -90,23 +89,19 @@ theorem repetition_run (spec : SessionSpec) (sch : _root_.Flock.Schedule) (sess 
     ∃ (stream : _root_.Flock.StreamRec) (p : _root_.Flock.Proof),
       sess.streams.find? (fun x => x.name == toString spec.tables[i]! ++ toString "/rep" ++ toString r) = some stream ∧
       _root_.Flock.decodeProof (shapeOf (Setup.ofCircuit st) sch (2 * S.regions.length)) bytes = .ok p ∧
-      ∀ {Digest : Type} [DecidableEq Digest] (ω : ℕ → F128) (node : Digest → Digest → Digest)
-        (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F128 → ℕ) (root : List Digest)
-        (opening : OpeningResponse Digest F128) (coins : OpeningCoins F128),
+      ∀ {Digest : Type} (opening : OpeningResponse Digest F128) (coins : OpeningCoins F128),
         let links := fun j => (link S (linkPoints S sess.points) j).lift
         let m := repetitionResponse S p opening
         let c := repetitionCoins S stream.rounds coins
-        let check := checkRepetition lagrange skip pinned packing ω node leaf saltBits low S root links m c
+        let f := front lagrange skip pinned packing S links m c
         let ev := (checkZerocheck skip pinned S m.zerocheck c.zerocheck).1
         let claims := gather (checkLincheck lagrange S ev m.lincheck c.lincheck).1 (ev.cClaim lagrange) links
-        let batched := (checkRingSwitch packing S claims m.ringSwitch c.ringSwitch).1
         let k₀ := 0 + 3 + (S.m - 6) + 3 + (S.kLog - 6)
-        Hold check.2.1 ∧ check.2.2.Holds ∧
-          check.1 = checkOpening ω packing.pack low node leaf saltBits S root batched opening coins ∧
+        Hold f.2.1 ∧ f.2.2.Holds ∧
           ∃ (deployed : Array _root_.Flock.Claim) (t t' : _root_.Flock.Transcript),
             (∀ k : Fin S.claims, IsClaim S deployed[k.val]! (claims k)) ∧
             t.rounds = stream.rounds ∧ t.k = k₀ + S.claims + 1 ∧
-            _root_.Flock.ligerito st.merkle sch batched.total p.cap p.ligerito
+            _root_.Flock.ligerito st.merkle sch f.1.total p.cap p.ligerito
               (_root_.Flock.basis ((Array.range S.claims).map fun k =>
                 ({ gamma := (stream.rounds[k₀ + S.claims]!).coins[k]!, rpp := (stream.rounds[k₀ + k]!).coins,
                    z := deployed[k]!.x.extract 1 deployed[k]!.x.size } : Switched))) t = .ok ((), t') := by
@@ -132,10 +127,10 @@ theorem repetition_run (spec : SessionSpec) (sch : _root_.Flock.Schedule) (sess 
     obtain ⟨hz, hq, hb, hT, rounds, k, deployed, same, hs⟩ := statement_phases st h wf hm _ _ p _ t₁ t₂ t₃ zc lc
       (record stream (Array.mem_toList_iff.2 (Array.mem_of_find?_eq_some found))) sess.points two size extras T sws
       links first second third
-    refine ⟨stream, p, rfl, ?_, fun ω node leaf saltBits low root opening coins => ?_⟩
+    refine ⟨stream, p, rfl, ?_, fun opening coins => ?_⟩
     · rw [← count]; exact decoded
     · simp only [lift_self]
-      refine ⟨fun e he => ?_, hz, rfl, deployed, t₃, t₄, same, rounds, k, ?_⟩
+      refine ⟨fun e he => ?_, hz, deployed, t₃, t₄, same, rounds, k, ?_⟩
       · exact (List.mem_append.mp he).elim (hq e) (hb e)
       · rw [hT, hs] at last
         exact last

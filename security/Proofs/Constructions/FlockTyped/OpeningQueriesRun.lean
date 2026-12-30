@@ -130,7 +130,7 @@ theorem near_listed (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (rad L
   have := bound gs hpw hnear
   omega
 
-/-- **(c4) Queries at a run of any prover.** Level l's query block of `elements`' draws beside the rest (`split`), the
+/-- **The queries' count at a run of any prover.** Level l's query block of `elements`' draws beside the rest (`split`), the
     rest at most `outer l`; then at each level below the last the event `Queries` counts holds on at most
     |outer l|·`queriesBound` of the coins. Hypotheses by kind. No assumption on the prover. Checks on the parameters:
     22 ≤ m ≤ 35; `elements` without repeats, their low bits uniform below 2^d (`uniform`); the coins of the schedule's

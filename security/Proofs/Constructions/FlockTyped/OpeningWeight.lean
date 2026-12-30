@@ -43,7 +43,7 @@ variable (ω : ℕ → F) {Digest : Type} [Inhabited Digest] (node : Digest → 
 /-- What a level below the last does to the weight: its rounds and split, its samples, its queries. -/
 def stepW (sch : List Level) (l : ℕ) (fc : FoldCoins F) (w : ℕ → Wide F) : ℕ → Wide F := fun i =>
   roundsW true fc.rounds w i + (fc.samples.map fun zb => Wide.ofE (eqList zb.1 i) * zb.2).sum +
-    consistency ω (sch.getD l ⟨0, 0, 0, 0⟩) (positions low (sch.getD l ⟨0, 0, 0, 0⟩) fc.query.queries) fc.query.alpha i *
+    consistency ω (sch.getD l noLevel) (positions low (sch.getD l noLevel) fc.query.queries) fc.query.alpha i *
       fc.query.batch
 
 omit [Extension F] in

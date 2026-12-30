@@ -10,65 +10,46 @@ namespace Constructions.FlockTyped
 section tables
 variable {E A : Type} [Add E] [Mul E] [Zero E] [Add A] [HMul A E A] [Zero A] {n : Nat}
 
-def sum (h : Nat) (f : Nat → E) : E := (List.range h).foldr (fun i s => f i + s) 0
-
 /-- Fold the top bit of a table of 2h entries at the coin r. -/
-def halve (h : Nat) (r : E) (v : Nat → E) : Nat → E := fun i =>
+def halveHigh (h : Nat) (r : E) (v : Nat → E) : Nat → E := fun i =>
   let low := v i
   low + r * (v (i + h) + low)
 
-/-- A table of b·2^n entries, folded at n coins, the top bit first. -/
-def fold (b n : Nat) (r : Fin n → E) (v : Nat → E) : Nat → E := foldRounds (fun n => halve (b * 2 ^ n)) n r v
-
 /-- A round's message on tables of 2h entries: the round polynomial at 1 and at infinity. -/
-def message (h : Nat) (c z : Nat → E) : E × E :=
+def lincheckMessage (h : Nat) (c z : Nat → E) : E × E :=
   (sum h fun i => c (i + h) * z (i + h), sum h fun i => (c i + c (i + h)) * (z i + z (i + h)))
 
 /-- The halving of the lincheck's tables with n rounds left after it. -/
-abbrev lincheckHalve (n : Nat) : E → (Nat → E) → Nat → E := halve (64 * 2 ^ n)
+abbrev lincheckHalve (n : Nat) : E → (Nat → E) → Nat → E := halveHigh (64 * 2 ^ n)
+
+/-- A table of 64·2^n entries, folded at n coins, the top bit first. -/
+def lincheckFold (n : Nat) (r : Fin n → E) (v : Nat → E) : Nat → E := foldRounds lincheckHalve n r v
 
 /-- The lincheck's message with n rounds left after it; its rounds have no public coordinate. -/
-abbrev lincheckMessage (n : Nat) (_ : Fin n → Unit) : (Nat → E) → (Nat → E) → E × E := message (64 * 2 ^ n)
+abbrev lincheckMessageAt (n : Nat) (_ : Fin n → Unit) : (Nat → E) → (Nat → E) → E × E := lincheckMessage (64 * 2 ^ n)
 
 /-- The messages of n rounds on tables of 64·2^n entries at the coins r. -/
-def messages (n : Nat) (r : Fin n → E) (c z : Nat → E) : Fin n → E × E :=
-  sentRounds lincheckHalve lincheckMessage n (fun _ => ()) r c z
+def lincheckMessages (n : Nat) (r : Fin n → E) (c z : Nat → E) : Fin n → E × E :=
+  sentRounds lincheckHalve lincheckMessageAt n (fun _ => ()) r c z
 
-/-- A row of 64 against the first 64 entries of a table. -/
-def dot (u : Fin 64 → A) (v : Nat → E) : A := (List.finRange 64).foldr (fun s acc => u s * v s.val + acc) 0
-
-/-- **The lincheck.** Its useful value is the folded claim and the folded witness; its response is the round
-messages and the folded witness's 64 entries. -/
-def lincheckTables (r : Fin n → E) (c z : Nat → E) : (E × (Nat → E)) × ((Fin n → E × E) × (Fin 64 → E)) :=
+/-- **The lincheck's response** on the tables c and z: the round messages, and the folded witness's 64 entries. -/
+def lincheckTables (r : Fin n → E) (c z : Nat → E) : (Fin n → E × E) × (Fin 64 → E) :=
   let r := entry (Vector.ofFn r)
-  let (sent, c, z) := runRounds lincheckHalve lincheckMessage (64 * 2 ^ ·) n (fun _ => ()) r (memo (64 * 2 ^ n) c)
+  let (sent, _, z) := runRounds lincheckHalve lincheckMessageAt (64 * 2 ^ ·) n (fun _ => ()) r (memo (64 * 2 ^ n) c)
     (memo (64 * 2 ^ n) z)
-  let row := entry (Vector.ofFn fun s : Fin 64 => z.fn s.val)
-  ((dot row c.fn, z.fn), (entry sent, row))
+  (entry sent, entry (Vector.ofFn fun s : Fin 64 => z.fn s.val))
 
-/-- The lincheck is `fold` and `messages`, its tables apart. -/
-theorem lincheckTables_eq (r : Fin n → E) (c z : Nat → E) : lincheckTables r c z =
-    ((dot (fun s => fold 64 n r z s.val) (fold 64 n r c), fold 64 n r z),
-      (messages n r c z, fun s => fold 64 n r z s.val)) := by
-  obtain ⟨sent, left, right⟩ := runRounds_eq lincheckHalve lincheckMessage (64 * 2 ^ ·) n (fun _ => ()) r
+/-- It is `lincheckMessages` and `lincheckFold`, its tables apart. -/
+theorem lincheckTables_eq (r : Fin n → E) (c z : Nat → E) :
+    lincheckTables r c z = (lincheckMessages n r c z, fun s => lincheckFold n r z s.val) := by
+  obtain ⟨sent, -, right⟩ := runRounds_eq lincheckHalve lincheckMessageAt (64 * 2 ^ ·) n (fun _ => ()) r
     (memo (64 * 2 ^ n) c) (memo (64 * 2 ^ n) z)
-  simp only [memo_fn] at sent left right
-  simp only [lincheckTables, entry_ofFn, sent, left, right]
+  simp only [memo_fn] at sent right
+  simp only [lincheckTables, entry_ofFn, sent, right]
   rfl
 
-/-- The claim after a round with message q at the coin r. In characteristic 2, q(0) = claim + q(1). -/
-def update (claim : A) (q : A × A) (r : E) : A :=
-  let e₀ := claim + q.1
-  let e₁ := e₀ + q.1 + q.2
-  q.2 * (r * r) + e₁ * r + e₀
-
 /-- The claim after the rounds with messages q at the coins r. -/
-def claimAfter (r : Fin n → E) (claim : A) (q : Fin n → A × A) : A := moveRounds (fun _ => update) (fun _ => ()) claim q r
-
-/-- The verifier: the claim through the rounds, and the equation that must hold, that the circuit table folded at
-the same coins gives it with the sent entries. Flock decides the equation; masked Flock hands it to the inner proof. -/
-def check (r : Fin n → E) (c : Nat → E) (claim : A) (response : (Fin n → A × A) × (Fin 64 → A)) : A × (A × A) :=
-  (claimAfter r claim response.1, (dot response.2 (fold 64 n r c), claimAfter r claim response.1))
+def lincheckRounds (r : Fin n → E) (claim : A) (q : Fin n → A × A) : A := moveRounds (fun _ => update) (fun _ => ()) claim q r
 
 end tables
 
@@ -162,15 +143,21 @@ def lincheck (lagrange : E → Fin 64 → E) (S : Constraints) (z : Table S) (ev
     (c : LincheckCoins E S) : Claim E E S × LincheckResponse E S :=
   let circuit := circuitTable lagrange S ev.z ev.ρ c.α c.β
   let witness := witnessTable S ev.ρ z
-  let (_, (rounds, row)) := lincheckTables c.rounds (entryOr 0 circuit) witness.fn
+  let (rounds, row) := lincheckTables c.rounds (entryOr 0 circuit) witness.fn
   (⟨dot row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, ⟨rounds, row⟩)
 
-/-- **The lincheck's check**: the claim the rounds and the row leave, and the one equation, the folded circuit's. -/
+/-- What `foldedRow` computes at given constraints: the circuit's 64 entries, from z, ρ, α, β and the rounds' coins. -/
+abbrev RowFold (E : Type) (S : Constraints) :=
+  E → (Fin (S.m - 6) → E) → E → E → (Fin (S.kLog - 6) → E) → Vector E 64
+
+/-- **The lincheck's check**: the claim the rounds and the row leave, and the one equation, the folded circuit's. The
+    folded circuit is `fold`'s, for a caller that computes `foldedRow` another way. -/
 def checkLincheck (lagrange : E → Fin 64 → E) {A : Type} [Sent E A] (S : Constraints) (ev : Evaluations E A S)
-    (m : LincheckResponse A S) (c : LincheckCoins E S) : Claim E A S × List (Equation A) :=
+    (m : LincheckResponse A S) (c : LincheckCoins E S) (fold : RowFold E S := foldedRow lagrange S) :
+    Claim E A S × List (Equation A) :=
   letI : Zero A := ⟨Sent.zero E⟩
-  let row := foldedRow lagrange S ev.z ev.ρ c.α c.β c.rounds
-  let equation := (dot m.row (row.toArray.getD · 0), claimAfter c.rounds (ev.a * c.α + ev.b + c.β) m.rounds)
+  let row := fold ev.z ev.ρ c.α c.β c.rounds
+  let equation := (dot m.row (row.toArray.getD · 0), lincheckRounds c.rounds (ev.a * c.α + ev.b + c.β) m.rounds)
   (⟨dot m.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, [equation])
 
 end phase

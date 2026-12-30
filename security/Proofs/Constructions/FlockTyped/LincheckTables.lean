@@ -42,15 +42,15 @@ theorem bit_at (S : Constraints) (y : Table S) {o i : ℕ} (ho : o < 2 ^ S.block
 
 /-- Folded at n coins, the top bit first, a table's entry s is its entries s + 64·u weighted at the coins reversed. -/
 theorem fold_eq : ∀ (n : ℕ) (r : Fin n → F) (v : ℕ → F) (s : ℕ),
-    fold 64 n r v s = ∑ u ∈ range (2 ^ n), eqAt (fun j => r j.rev) u * v (u * 64 + s)
-  | 0, r, v, s => by simp [fold, foldRounds, eqAt_prod]
+    lincheckFold n r v s = ∑ u ∈ range (2 ^ n), eqAt (fun j => r j.rev) u * v (u * 64 + s)
+  | 0, r, v, s => by simp [lincheckFold, foldRounds, eqAt_prod]
   | n + 1, r, v, s => by
-    change fold 64 n _ (halve (64 * 2 ^ n) (r 0) v) s = _
+    change lincheckFold n _ (halveHigh (64 * 2 ^ n) (r 0) v) s = _
     rw [fold_eq n, pow_succ, mul_two, Finset.sum_range_add, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun u hu => ?_
     obtain ⟨lo, hi⟩ := eqAt_top (fun j : Fin (n + 1) => r j.rev) (Finset.mem_range.mp hu)
     rw [lo, hi]
-    simp only [Fin.rev_castSucc, Fin.rev_last, halve]
+    simp only [Fin.rev_castSucc, Fin.rev_last, halveHigh]
     rw [show (2 ^ n + u) * 64 + s = u * 64 + s + 64 * 2 ^ n by ring]
     ring
 
@@ -194,19 +194,19 @@ theorem circuitTable_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : F
 /-- **The lincheck phase on its tables' entries**: `lincheckCircuit` and `lincheckWitness`, folded. -/
 theorem lincheck_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
     (c : LincheckCoins F S) : lincheck lagrange S z ev c =
-      let folded := fold 64 (S.kLog - 6) c.rounds (lincheckWitness S ev.ρ z)
+      let folded := lincheckFold (S.kLog - 6) c.rounds (lincheckWitness S ev.ρ z)
       let row := fun s : Fin 64 => folded s.val
       (⟨dot row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩,
-        ⟨messages (S.kLog - 6) c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (lincheckWitness S ev.ρ z), row⟩) := by
+        ⟨lincheckMessages (S.kLog - 6) c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (lincheckWitness S ev.ρ z), row⟩) := by
   simp only [lincheck, circuitTable_eq, witnessTable_fn, lincheckTables_eq]
 
 /-- **The folded row is the circuit's table folded** at the same coins: the sum over the dense matrices' entries. -/
 theorem foldedRow_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ : Fin (S.m - 6) → F) (α β : F)
     (r : Fin (S.kLog - 6) → F) (s : ℕ) (hs : s < 64) :
-    (foldedRow lagrange S z ρ α β r)[s] = fold 64 (S.kLog - 6) r (lincheckCircuit lagrange S z ρ α β) s := by
+    (foldedRow lagrange S z ρ α β r)[s] = lincheckFold (S.kLog - 6) r (lincheckCircuit lagrange S z ρ α β) s := by
   -- a column's weight at entry s of the fold
   let w : Fin (2 ^ S.kLog) → F := fun c => if c.val % 64 = s then eqAt (fun j => r j.rev) (c.val / 64) else 0
-  have folded : ∀ v : ℕ → F, fold 64 (S.kLog - 6) r v s = ∑ c : Fin (2 ^ S.kLog), w c * v c := fun v => by
+  have folded : ∀ v : ℕ → F, lincheckFold (S.kLog - 6) r v s = ∑ c : Fin (2 ^ S.kLog), w c * v c := fun v => by
     rw [fold_eq, Fin.sum_univ_eq_sum_range (fun c => (if c % 64 = s then eqAt (fun j => r j.rev) (c / 64) else 0) * v c),
       S.blocks, sum_range_mul]
     refine Finset.sum_congr rfl fun u _ => ?_

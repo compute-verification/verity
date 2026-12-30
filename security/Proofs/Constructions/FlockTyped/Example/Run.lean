@@ -26,7 +26,7 @@ def queryCoins (tag : ℕ) (lv : Level) : QueryCoins F128 :=
 /-- An opening's coins, of the schedule's lengths. -/
 def openingCoins (S : Constraints) (tag : ℕ) : OpeningCoins F128 :=
   let levels := schedule S.m
-  let level (l : ℕ) : Level := levels.getD l ⟨0, 0, 0, 0⟩
+  let level (l : ℕ) : Level := levels.getD l noLevel
   let last := levels.length - 1
   { point := coins tag (S.m - 7)
     batch := coin (tag + 1) 0

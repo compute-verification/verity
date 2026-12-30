@@ -48,15 +48,13 @@ def MaskedCoins.stops {S : Constraints} (c : MaskedCoins E S) : Bool := c.degene
 def maskedRepetitionResponse [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
     (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
     (MaskedOpenings Digest E × MaskedResponse Digest E S) × Bool :=
-  let (ev, zr) := zerocheck lagrange skip pinned S w.table c.plain.zerocheck
-  let (ab, lr) := lincheck lagrange S w.table ev c.plain.lincheck
-  let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.plain.ringSwitch
+  let ((b, repeated), zr, lr, sr) := honestFront lagrange skip pinned packing S w.table links c.plain
   let (o, r) := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep b c.opening
   let p := { drawn with h := closePads S drawn.h }
   let m := cover p.h ⟨zr, lr, sr, r⟩
-  let (b, _, rows) := maskedFront lagrange skip pinned packing S links m (ev.c + p.h (Slot.c : Slot S).index) c.plain
+  let (b, _, rows) := maskedFront lagrange skip pinned packing S links m (repeated + p.h (Slot.c : Slot S).index) c.plain
   let hand := handOver (laneClaim b.total (read m).opening c.plain.opening) (read m).opening.handOver c.pair
-  let (oi, ri) := innerResponse node leaf tauLeaf packing.bit point low p ev.c (rows ++ hand) c.inner
+  let (oi, ri) := innerResponse node leaf tauLeaf packing.bit point low p repeated (rows ++ hand) c.inner
   ((⟨o, oi⟩, ⟨padsRoot node leaf packing.bit point p, m, ri⟩), innerFails p (rows ++ hand) c.inner)
 
 /-- **Masked Flock's repetition**: its answer, or none at coins where it stops (`MaskedCoins.stops`) and where the
@@ -72,13 +70,16 @@ def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : 
 /-- **Its check**, against the table's cap: the masked front, the masked opening's check on the batched claim it leaves,
     and the inner check at the repetition's pads' root on the front's five rows, then the hand-over's two. It returns
     the equations checked in the clear, and whether every length is the deployed one and every path and commitment
-    opens. -/
+    opens. `parts` says how the front's costly parts are computed, and
+    `keep` is `laneClaim`'s. -/
 def checkMaskedRepetition [Inhabited Digest] [DecidableEq Digest] (S : Constraints) (rep : Nat) (cap : List Digest)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
-    (o : MaskedOpenings Digest E) : List (Equation E) × Bool :=
-  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain
-  let (hand, last, opens) := checkHidden ω packing.pack low padding node leaf saltBits S rep cap b (read m.covered).opening
-    c.opening o.table
+    (o : MaskedOpenings Digest E) (parts : CheckParts E S := plainParts lagrange packing S)
+    (keep : Wide (Affine E (padCount S)) → Wide (Affine E (padCount S)) := id) : List (Equation E) × Bool :=
+  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain parts.fold parts.form
+  let r := (read m.covered).opening
+  let (hand, last, opens) := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap
+    (laneClaim b.total r c.opening.opening keep) (parts.sums b.basis) r c.opening o.table
   let (es, proved) := checkInner node leaf tauLeaf packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
   (clear ++ last ++ es, opens && proved)
 
