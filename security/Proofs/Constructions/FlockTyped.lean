@@ -216,8 +216,8 @@ its headline theorems.
 * `DeployedForms`, `DeployedSteps`, `DeployedInner*`: the forms in the pads and the inner check, both ways
   (`inner_run_iff`, `inner_iff`, `inner_runs`).
 * `DeployedMaskedFront*`: the masked front, both ways (`front_run`, `front_runs`).
-* `DeployedHidden*`, `DeployedMaskedOpening*`: the masked opening, forward (`hidden_run`, `opening_run`), and
-  what its converse gives (`openingRuns_of`).
+* `DeployedHidden*`, `DeployedMaskedOpening*`: the masked opening, both ways (`hidden_run`, `hidden_runs`), and at the
+  ring switch's basis (`opening_run`, `openingRuns_of`).
 * `MaskedVerify*`: what the deployed masked verifier accepts, `maskedVerifyBytes` accepts
   (`maskedVerifyBytes_of_verify`); under `MaskedPieces`, the opening's converse, the equality (`maskedVerifyBytes_iff`)
   and the masked headlines (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`,
