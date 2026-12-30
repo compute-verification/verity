@@ -87,16 +87,20 @@ def layersUp : Nat → List Digest → List (List Digest)
 
 /-- Row p of a level's codeword: lane l is column l of the table, entries c·2^lanes + l, encoded at the domain's
     point p, each word sent as `unpack` writes it. -/
-def codeRow (unpack : E → Word) (lv : Level) (g : Nat → E) (p : Nat) : List Word :=
+def codeRow {α : Type} (unpack : E → α) (lv : Level) (g : Nat → E) (p : Nat) : List α :=
   (List.range (2 ^ lv.lanes)).map fun l => unpack <|
     (List.range (2 ^ lv.cols)).foldl (fun acc c => acc + g (c * 2 ^ lv.lanes + l) * xhat ω (svTable ω (lv.cols + 1)) lv.cols p c) 0
 
-/-- **A level's commitment**: its codeword's rows, each row's leaf under its salt, and the tree down to the cap,
-    its 2^cap digests. -/
-def commit (unpack : E → Word) (lv : Level) (g : Nat → E) (ss : List (List Bool)) : Committed Digest × List Digest :=
-  let rows := (List.range (2 ^ lv.d)).map (codeRow ω unpack lv g)
+/-- **A level's commitment of its rows**: each row's leaf under its salt, and the tree down to the cap, its 2^cap
+    digests. -/
+def commitRows (lv : Level) (row : Nat → List Word) (ss : List (List Bool)) : Committed Digest × List Digest :=
+  let rows := (List.range (2 ^ lv.d)).map row
   let layers := layersUp node (lv.d - lv.cap) ((List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p []))
   (⟨rows, ss, layers⟩, layers.getLastD [])
+
+/-- **A level's commitment**: its codeword's rows, committed. -/
+def commit (unpack : E → Word) (lv : Level) (g : Nat → E) (ss : List (List Bool)) : Committed Digest × List Digest :=
+  commitRows node leaf lv (codeRow ω unpack lv g) ss
 
 /-- The siblings of position p, from the leaves up, `k` of them. -/
 def siblings (layers : List (List Digest)) (k p : Nat) : List Digest :=
@@ -119,6 +123,13 @@ def saltsAt (sch : List Level) (tape : List Bool) (l : Nat) : List (List Bool) :
   let start := ((sch.take l).map fun lv => 2 ^ lv.d * saltBits).sum
   (List.range (2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d)).map fun p => ((tape.drop (start + p * saltBits)).take saltBits)
 
+/-- Repetition r's tape: level 0's salts, which the one commitment fixes, then the repetition's own salts of the levels
+    above, after the earlier repetitions'. -/
+def Witness.repetition {S : Constraints} (w : Witness S) (r : Nat) : Witness S :=
+  let sizes := (schedule S.m).map fun lv => 2 ^ lv.d * saltBits
+  let first := sizes.headD 0
+  ⟨w.table, w.tape.take first ++ w.tape.drop (first + r * (sizes.sum - first))⟩
+
 variable (pack : Word → E) (unpack : E → Word)
 
 /-- **A level below the last**: its lane rounds and split, the next table's commitment, its two samples, and this level's
@@ -134,8 +145,24 @@ def foldLevel (sch : List Level) (l : Nat) (tape : List Bool) (cm : Committed Di
   let (more, o) := ask ω low lv cm c.query
   ((f.join more c.query.batch, cm'), (⟨ms, cap, ys, ({ f with weight := more } : Front E).message⟩, o))
 
+/-- **The levels below the last**, at the schedule `sch`, from level 0's front `f` and commitment `cm`: each level's
+    rounds and split, the next commitment, samples and queries. It leaves the front, the last level's commitment, and
+    the levels' messages and answers. -/
+def levelsFrom (sch : List Level) (tape : List Bool) (f : Front E) (cm : Committed Digest) (folds : List (FoldCoins E)) :
+    Front E × Committed Digest × List (Fold Digest E) × Openings Digest :=
+  ((List.range (sch.length - 1)).zip folds).foldl (fun (f, cm, folds, os) (l, fc) =>
+    let ((f, cm), (fd, o)) := foldLevel ω node leaf low saltBits unpack sch l tape cm f fc
+    (f, cm, folds ++ [fd], os ++ [o])) (f, cm, [], [])
+
 /-- The table the opening commits: entry y is bits 128y to 128y + 127 of the table, packed. -/
 def packed {S : Constraints} (w : Witness S) : Nat → E := fun y => pack fun v => bit w.table (128 * y + v.val)
+
+/-- **Level 0's front**: the table, and the basis with level 0's out-of-domain sample batched in; and the sample's
+    value. -/
+def firstFront (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) : Front E × E :=
+  let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
+  let (more, value) := sample g c.point
+  (⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * c.batch⟩, value)
 
 /-- **The opening's levels below the last**: level 0's commitment and sample, then each level's rounds, commitment,
     samples and queries. It leaves the front, the last level's commitment, the levels' messages and answers, level 0's
@@ -144,23 +171,24 @@ def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : Ope
     Front E × Committed Digest × List (Fold Digest E) × Openings Digest × E × Front E :=
   let sch := schedule S.m
   let g := packed pack w
-  let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
   let (cm, _) := commit ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) g (saltsAt saltBits sch w.tape 0)
-  let (more, value) := sample g c.point
-  let f₀ : Front E := ⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * c.batch⟩
-  let (f, cm, folds, os) := ((List.range (sch.length - 1)).zip c.folds).foldl (fun (f, cm, folds, os) (l, fc) =>
-    let ((f, cm), (fd, o)) := foldLevel ω node leaf low saltBits unpack sch l w.tape cm f fc
-    (f, cm, folds ++ [fd], os ++ [o])) (f₀, cm, [], [])
+  let (f₀, value) := firstFront S g b c
+  let (f, cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f₀ cm c.folds
   (f, cm, folds, os, value, f₀)
 
-/-- **The opening**: the levels below the last, and the last level, whose word is sent. Its first component is the
-    openings, which are sent after every coin. -/
-def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) : Openings Digest × OpeningResponse Digest E :=
-  let sch := schedule S.m
-  let (f, cm, folds, os, value, f₀) := openingLevels ω node leaf low saltBits pack unpack S w b c
+/-- **The last level**: its lane rounds, its word, which is sent, and its queries' answers. -/
+def lastLevel (sch : List Level) (f : Front E) (cm : Committed Digest) (c : OpeningCoins E) :
+    List (Said E) × List E × Queried Digest :=
   let (f, last) := f.rounds false c.rounds
   let (_, o) := ask ω low (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩) cm c.query
-  (os ++ [o], ⟨value, f₀.message, folds, last, (List.range (2 * f.size)).map (splitOf f.word)⟩)
+  (last, (List.range (2 * f.size)).map (splitOf f.word), o)
+
+/-- **The opening**: the levels below the last, and the last level. Its first component is the openings, which are
+    sent after every coin. -/
+def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) : Openings Digest × OpeningResponse Digest E :=
+  let (f, cm, folds, os, value, f₀) := openingLevels ω node leaf low saltBits pack unpack S w b c
+  let (last, word, o) := lastLevel ω low (schedule S.m) f cm c
+  (os ++ [o], ⟨value, f₀.message, folds, last, word⟩)
 
 /-- **The commitment** of the table: level 0's cap. -/
 def commitment (S : Constraints) (w : Witness S) : List Digest :=
@@ -201,9 +229,8 @@ def AskCorrect [DecidableEq Digest] : Prop := ∀ (lv : Level) (g : Nat → E) (
     more = consistency ω lv (positions low lv c.queries) c.alpha ∧
     Wide.lift (A := E) (enforced pack fold c.alpha o.rows) = (⟨2 ^ (lv.cols + 1), Wide.ofE ∘ next, more⟩ : Front E).inner
 
-/-- The coins have the schedule's lengths. -/
-def OpeningCoins.Fit (S : Constraints) (c : OpeningCoins E) : Prop :=
-  let sch := schedule S.m
+/-- The coins have the lengths the schedule `sch` gives. -/
+def OpeningCoins.FitAt (sch : List Level) (S : Constraints) (c : OpeningCoins E) : Prop :=
   let fits := fun (lv : Level) (q : QueryCoins E) =>
     q.queries.length = lv.queries ∧ q.alpha.length = Nat.log2 (lv.queries - 1) + 1
   c.point.length = S.m - 7 ∧ c.folds.length = sch.length - 1 ∧
@@ -212,6 +239,9 @@ def OpeningCoins.Fit (S : Constraints) (c : OpeningCoins E) : Prop :=
       (∀ zb ∈ (c.folds.get ⟨l, h⟩).samples, zb.1.length = (sch.getD (l + 1) ⟨0, 0, 0, 0⟩).cols + 4) ∧
       fits (sch.getD l ⟨0, 0, 0, 0⟩) (c.folds.get ⟨l, h⟩).query) ∧
     c.rounds.length = 4 ∧ fits (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩) c.query
+
+/-- The coins have the schedule's lengths. -/
+def OpeningCoins.Fit (S : Constraints) (c : OpeningCoins E) : Prop := c.FitAt (schedule S.m) S
 
 /-- **The last weight's law**: the honest weight on the last word, folded through every level and split, with the last
     level's queries' weight batched in, is the check's `residual` at the coins: level 0's lane coins, the others', the

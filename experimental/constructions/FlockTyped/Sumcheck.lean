@@ -77,22 +77,28 @@ def loop (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (claim : Codec A
     (answer : Fin n → T → List E → Option (E × E)) (next : Fin n → A → E × E → E → A) :=
   sumcheck request coins width (loopReply coin width pair answer) (loopCheck coin width pair claim next)
 
+/-- The loop of a sumcheck on two tables (`TableRounds.lean`): the honest reply on the tables, and the claim moved at the
+round's coordinate, `hold` reading the pair the verifier received as the numbers it holds. -/
+def tableLoop {X : Type} (half : Nat → E → (Nat → E) → Nat → E)
+    (message : (n : Nat) → (Fin n → X) → (Nat → E) → (Nat → E) → E × E) (move : X → A → A × A → E → A) (x : Fin n → X)
+    (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (claim : Codec A)
+    (request : Fin n → I p ((Nat → E) × (Nat → E))) (coins : Fin n → I v Message) (hold : Fin n → E × E → A × A) :=
+  loop coin width pair claim request coins (fun _ t rs => replyRounds half message n x rs t.1 t.2)
+    fun i c m r => move (x i) c (hold i m) r
+
 section instances
 variable [Add E] [Mul E] [Zero E] [Add A] [HMul A E A]
 
-/-- The lincheck's loop: the honest reply on the circuit and witness tables, `hold` reading the pair the verifier
-received as the numbers it holds. -/
+/-- The lincheck's loop, on the circuit and witness tables. -/
 def lincheckLoop (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (claim : Codec A)
-    (request : Fin n → I p ((Nat → E) × (Nat → E))) (coins : Fin n → I v Message)
-    (hold : Fin n → E × E → A × A) :=
-  loop coin width pair claim request coins (fun _ t rs => lincheckReply n rs t.1 t.2) fun i c m r => update c (hold i m) r
+    (request : Fin n → I p ((Nat → E) × (Nat → E))) (coins : Fin n → I v Message) (hold : Fin n → E × E → A × A) :=
+  tableLoop lincheckHalve lincheckMessage (fun _ => update) (fun _ => ()) coin width pair claim request coins hold
 
 /-- The zerocheck's loop at the outer point x, on the tables a and b. -/
 def zerocheckLoop [OfNat E 1] [Inv E] (x : Fin n → E) (coin : Codec E) (width : Nat) (pair : Codec (E × E))
     (claim : Codec A) (request : Fin n → I p ((Nat → E) × (Nat → E))) (coins : Fin n → I v Message)
     (hold : Fin n → E × E → A × A) :=
-  loop coin width pair claim request coins (fun _ t rs => zerocheckReply n x rs t.1 t.2)
-    fun i c m r => zerocheckRound (x i) c (hold i m) r
+  tableLoop (fun _ => halveLow) zerocheckMessageAt zerocheckRound x coin width pair claim request coins hold
 
 end instances
 

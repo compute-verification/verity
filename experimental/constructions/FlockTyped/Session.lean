@@ -69,12 +69,13 @@ def checkRepetition [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints)
 local notation "rep" => repetition lagrange skip pinned packing ω node leaf saltBits low
 local notation "checkRep" => checkRepetition lagrange skip pinned packing ω node leaf saltBits low
 
-/-- The table is sent as its cap; the openings of both repetitions come after every coin. -/
+/-- The table is sent as its cap; the openings of both repetitions come after every coin, each repetition's levels
+    above level 0 salted from its own part of the tape. -/
 def session [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) : SessionResponse Digest E E (constraints s) :=
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
-  let (o₁, first) := rep (constraints s) w (link (constraints s) c.points) c.first
-  let (o₂, second) := rep (constraints s) w (link (constraints s) c.points) c.second
+  let (o₁, first) := rep (constraints s) (w.repetition saltBits 0) (link (constraints s) c.points) c.first
+  let (o₂, second) := rep (constraints s) (w.repetition saltBits 1) (link (constraints s) c.points) c.second
   ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩
 
 /-- Every equation of both repetitions and of their owed checks, both repetitions' products, and whether every path
@@ -96,50 +97,6 @@ def flock [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) (
     (c : SessionCoins E (constraints s)) : Bool :=
   let (es, ps, paths) := equationsOf (constraints s) m c
   paths && es.all (fun e => decide (e.1 = e.2)) && ps.all fun p => decide (p.claim = p.a * p.b)
-
-/-- What masked Flock sends: the pads' root before any coin, the masked session, and the inner proof last. -/
-structure Masked (Digest E : Type) (S : Constraints) (Inner : Type) where
-  (pads : Digest)
-  (session : SessionResponse Digest E E S)
-  (inner : Inner)
-
-section Masked
--- P: affine forms in the pads. `read` takes a sent number to its form; `mask` adds the pads, which the tape gives,
--- and commits the padded table; `inner` makes the inner proof against the pads' root and `settle` checks it.
-variable {P Inner : Type} [Sent E P] (padsRoot : {S : Constraints} → Witness S → Digest)
-  (read : (S : Constraints) → SessionResponse Digest E E S → SessionResponse Digest E P S)
-  (mask : (S : Constraints) → Witness S → SessionResponse Digest E E S → SessionResponse Digest E E S)
-  (inner : (S : Constraints) → Witness S → List (Equation P) → List (Product P) → Inner)
-  (settle : Digest → Inner → List (Equation P) → List (Product P) → Bool)
-
-/-- **Masked Flock**: the same checks at the forms; the inner proof settles their equations and products. -/
-def maskedFlock [DecidableEq Digest] (s : CircuitStatement D commit) (m : Masked Digest E (constraints s) Inner) (c : SessionCoins E (constraints s)) :
-    Bool :=
-  let (es, ps, paths) := equationsOf (constraints s) (read (constraints s) m.session) c
-  paths && settle m.pads m.inner es ps
-
-/-- The masked prover: the same session, masked, and the inner proof. On coins where the mask slot's weights lack
-    full rank at the link and round points it refuses. -/
-def maskedSession [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
-    (c : SessionCoins E (constraints s)) : Masked Digest E (constraints s) Inner :=
-  let w : Witness (constraints s) := ⟨encode s a, tape⟩
-  let m := sessionOf s a tape c |> mask (constraints s) w
-  let (es, ps, _) := equationsOf (constraints s) (read (constraints s) m) c
-  ⟨padsRoot w, m, inner (constraints s) w es ps⟩
-
-/-- **Simulation**: given the statement and the coins, one simulator gives what masked Flock sends, whatever the
-    opening. -/
-def Simulation [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit) {Dist : Type → Type} [Functor Dist] (tape : Dist (List Bool))
-    (efficient : (Unit × SessionCoins E (constraints s) → Dist (Masked Digest E (constraints s) Inner)) → Prop)
-    (close : Dist (Masked Digest E (constraints s) Inner) → Dist (Masked Digest E (constraints s) Inner) → Prop) : Prop :=
-  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, t)) id
-    (fun wt c _ => maskedSession (lagrange := lagrange) (skip := skip) (pinned := pinned)
-      (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
-      (D := D) (commit := commit) (constraints := constraints) (encode := encode) (padsRoot := padsRoot) (read := read)
-      (mask := mask) (inner := inner)
-      s wt.1 wt.2 c)
-    tape efficient close
-end Masked
 
 /-! ## The headlines. Each is per statement s, whose constraints size the coins and the responses, which Core's
     forms take as one type for every statement: so Core's statement there is `Unit`. -/
@@ -212,12 +169,12 @@ def RepetitionCorrect [DecidableEq Digest] [Inhabited Digest] : Prop := ∀ S (w
   Hold chk.2.1 ∧ chk.2.2.Holds ∧ Hold (chk.1 r.1).1 ∧ (chk.1 r.1).2 = true
 
 /-- **The session's law**: where the encoded table satisfies the constraints, both repetitions' coins are as
-    `RepetitionCorrect` asks and the tape holds the salts, Flock accepts the honest session. -/
+    `RepetitionCorrect` asks and the tape holds both repetitions' salts, Flock accepts the honest session. -/
 def SessionCorrect [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
   Satisfies (constraints s) (encode s a) → 22 ≤ (constraints s).m → (constraints s).m ≤ 35 →
   (∀ i, c.first.zerocheck.outer i ≠ 1) → (∀ i, c.second.zerocheck.outer i ≠ 1) →
   c.first.opening.Fit (constraints s) → c.second.opening.Fit (constraints s) →
-  (⟨encode s a, tape⟩ : Witness (constraints s)).Salted saltBits →
+  (∀ r < 2, ((⟨encode s a, tape⟩ : Witness (constraints s)).repetition saltBits r).Salted saltBits) →
   flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
     (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints) s
     (sessionOf s a tape c) c = true

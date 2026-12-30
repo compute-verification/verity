@@ -22,9 +22,9 @@ def zerocheckRound [Add E] [Mul E] [OfNat E 1] [Inv E] (x : E) (claim : A) (g : 
   let g₀ := (claim + g.1 * x) * (1 + x)⁻¹
   g₀ * (1 + r) + g.1 * r + g.2 * (r * (1 + r))
 
+/-- The claim after the rounds with messages g at the coins r. -/
 def zerocheckRounds [Add E] [Mul E] [OfNat E 1] [Inv E]
-    (x : Fin n → E) (claim : A) (g : Fin n → A × A) (r : Fin n → E) : A :=
-  Fin.foldl n (fun claim i => zerocheckRound (x i) claim (g i) (r i)) claim
+    (x : Fin n → E) (claim : A) (g : Fin n → A × A) (r : Fin n → E) : A := moveRounds zerocheckRound x claim g r
 
 section honest
 variable [Add E] [Mul E] [Zero E] [OfNat E 1]
@@ -33,9 +33,7 @@ variable [Add E] [Mul E] [Zero E] [OfNat E 1]
 def halveLow (r : E) (v : Nat → E) : Nat → E := fun i => v (2 * i) + r * (v (2 * i + 1) + v (2 * i))
 
 /-- A table folded at n coins, the lowest bit first. -/
-def foldLow : (n : Nat) → (Fin n → E) → (Nat → E) → Nat → E
-  | 0, _, v => v
-  | n + 1, r, v => foldLow n (fun i => r i.succ) (halveLow (r 0) v)
+def foldLow (n : Nat) (r : Fin n → E) (v : Nat → E) : Nat → E := foldRounds (fun _ => halveLow) n r v
 
 /-- A round's message on tables of 2h entries, against the weights e of the coordinates after it: the round polynomial
 without its equality factor, at 1 and at infinity. -/
@@ -43,26 +41,16 @@ def zerocheckMessage (h : Nat) (e a b : Nat → E) : E × E :=
   (sum h fun i => e i * (a (2 * i + 1) * b (2 * i + 1)),
     sum h fun i => e i * ((a (2 * i) + a (2 * i + 1)) * (b (2 * i) + b (2 * i + 1))))
 
-def zerocheckMessages : (n : Nat) → (Fin n → E) → (Fin n → E) → (Nat → E) → (Nat → E) → Fin n → E × E
-  | 0, _, _, _, _ => Fin.elim0
-  | n + 1, x, r, a, b => Fin.cases (zerocheckMessage (2 ^ n) (eqAt fun i => x i.succ) a b)
-      (zerocheckMessages n (fun i => x i.succ) (fun i => r i.succ) (halveLow (r 0) a) (halveLow (r 0) b))
+/-- The zerocheck's message with n rounds left after it, at their coordinates x. -/
+abbrev zerocheckMessageAt (n : Nat) (x : Fin n → E) : (Nat → E) → (Nat → E) → E × E := zerocheckMessage (2 ^ n) (eqAt x)
 
-/-- **The honest reply** of the round after the coins `rs`, with n rounds in all at the outer point x: the message on
-a and b folded at those coins. None once the rounds are over. -/
-def zerocheckReply : (n : Nat) → (Fin n → E) → List E → (Nat → E) → (Nat → E) → Option (E × E)
-  | 0, _, _, _, _ => none
-  | n + 1, x, [], a, b => some (zerocheckMessage (2 ^ n) (eqAt fun i => x i.succ) a b)
-  | n + 1, x, r :: rs, a, b => zerocheckReply n (fun i => x i.succ) rs (halveLow r a) (halveLow r b)
+/-- The messages of n rounds at the outer point x and the coins r. -/
+def zerocheckMessages (n : Nat) (x r : Fin n → E) (a b : Nat → E) : Fin n → E × E :=
+  sentRounds (fun _ => halveLow) zerocheckMessageAt n x r a b
 
-theorem zerocheckReply_before : ∀ (n : Nat) (x r : Fin n → E) (a b : Nat → E) (i : Fin n),
-    zerocheckReply n x (before r i) a b = some (zerocheckMessages n x r a b i)
-  | n + 1, x, r, a, b, ⟨0, _⟩ => rfl
-  | n + 1, x, r, a, b, ⟨i + 1, h⟩ => by
-    have : before r (i + 1) = r 0 :: before (fun j => r j.succ) i := by
-      simp [before, List.finRange_succ, List.take_succ_cons, Function.comp_def]
-    rw [this]
-    exact zerocheckReply_before n _ _ _ _ ⟨i, by omega⟩
+/-- **The zerocheck's honest reply** of the round after the coins `rs`, with n rounds in all at the outer point x. -/
+def zerocheckReply (n : Nat) (x : Fin n → E) (rs : List E) (a b : Nat → E) : Option (E × E) :=
+  replyRounds (fun _ => halveLow) zerocheckMessageAt n x rs a b
 
 /-- **The zerocheck.** The trace's tables az, bz, cz on the addresses s + 64·j, extended over the skip index at a point
 y by the weights `weights y`. The rows are the skip round's two messages at the nodes; the rounds run on a and b, the
@@ -79,33 +67,6 @@ def zerocheckTables (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : F
     zerocheckMessages n x ρ a b, ends))
 
 end honest
-
-/-- What the zerocheck leaves to check of the witness: a and b at the coins (z, ρ), c at (z, outer). -/
-structure ZerocheckClaims (E A : Type) (k : Nat) where
-  z : E
-  ρ : Fin k → E
-  outer : Fin k → E
-  a : A
-  b : A
-  c : A
-
-/-- The verifier: the zerocheck on its messages ab, c, g, a, b and its coins `coins`, z, ρ, with the skip round's
-weights at z. It returns what it leaves to check of the witness, and the equation that must hold: the last claim is
-a·b. -/
-def zerocheckCheck [Add E] [Mul E] [OfNat E 1] [Inv E]
-    (dot : (Fin 64 → E) → (Fin 64 → A) → A) (product : A → A → A) (pinned : Fin 7 → E)
-    (vanishing other : Fin 64 → E) (coins : Fin (m - 13) → E) (ab c : Fin 64 → A) (z : E)
-    (g : Fin (m - 6) → A × A) (ρ : Fin (m - 6) → E) (a b : A) : ZerocheckClaims E A (m - 6) × (A × A) :=
-  let outer := outerPoint pinned coins
-  let claim := zerocheckRounds outer (skipRound dot vanishing other ab c) g ρ
-  (⟨z, ρ, outer, a, b, dot other c⟩, (claim, product a b))
-
-theorem zerocheckRounds_succ [Add E] [Mul E] [OfNat E 1] [Inv E]
-    (x : Fin (n + 1) → E) (claim : A) (g : Fin (n + 1) → A × A) (r : Fin (n + 1) → E) :
-    zerocheckRounds x claim g r =
-      zerocheckRounds (fun i => x i.succ) (zerocheckRound (x 0) claim (g 0) (r 0))
-        (fun i => g i.succ) (fun i => r i.succ) :=
-  Fin.foldl_succ ..
 
 end Constructions.FlockTyped
 
@@ -142,8 +103,8 @@ def zerocheck (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fi
     (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
   (⟨c.z, c.ρ, x, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩, ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩)
 
-/-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b. The
-same steps as `zerocheckCheck`, whose last equation needs a product of sent numbers. -/
+/-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b,
+a product of two sent numbers. -/
 def checkZerocheck (skip : SkipDomain E) (pinned : Fin 7 → E) {A : Type} [Sent E A] (S : Constraints)
     (m : ZerocheckResponse A S) (c : ZerocheckCoins E S) : Evaluations E A S × Product A :=
   letI : Zero A := ⟨Sent.zero E⟩

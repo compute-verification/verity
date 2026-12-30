@@ -59,7 +59,7 @@ theorem zerocheck_rounds_eq (r : Array F128) (p : _root_.Flock.ZerocheckProof) (
       zerocheckRounds (fun i : Fin n => r[i.val]!) claim (fun i => p.rounds[i.val]!) fun i => (C i.val).getD 0 0
   | 0 => rfl
   | n + 1 => by
-    unfold zcFold zerocheckRounds
+    unfold zcFold zerocheckRounds moveRounds
     rw [List.range'_concat, List.foldl_append, Fin.foldl_succ_last]
     simp only [List.foldl_cons, List.foldl_nil, zerocheck_step_eq, Nat.zero_add, Nat.one_mul]
     exact congrArg (fun c => zerocheckRound r[n]! c p.rounds[n]! ((C n).getD 0 0)) (zerocheck_rounds_eq r p C claim n)

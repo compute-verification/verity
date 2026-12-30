@@ -54,11 +54,6 @@ theorem constraints_fold (st : Stmt) (h : StmtWF st) (regions : List (Region st.
     rfl
   folded := (stmtOf_fold st h []).folded
 
-/-- The fold `Setup.ofCircuit` hands the verifier realizes the constraints. -/
-theorem constraints_ofCircuit_fold (st : Stmt) (h : StmtWF st)
-    (regions : List (Region st.c.kLog (st.m - st.c.kLog))) :
-    FoldRealizes (Setup.ofCircuit st).fold (constraints st h regions).model := constraints_fold st h regions
-
 /-! ## The regions -/
 
 theorem free_map {kl : ℕ} (l : List ℕ) (h : ∀ b ∈ l, b < kl) :
@@ -103,9 +98,5 @@ theorem constraintsOf_blocksLog (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) 
 theorem constraintsOf_regions (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) :
     List.Forall₂ (RegionIs (constraintsOf st h wf)) (constraintsOf st h wf).regions st.regions.toList :=
   regions_are (constraintsOf st h wf) st.regions.toList wf.regions
-
-theorem constraintsOf_claims (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) :
-    (constraintsOf st h wf).claims = 2 + 2 * st.regions.size := by
-  simp [Constraints.claims, constraintsOf, constraints]
 
 end Constructions.FlockTyped.Deployed

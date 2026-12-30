@@ -1,4 +1,6 @@
-import Proofs.Constructions.FlockTyped.DeployedOpening
+import Proofs.Constructions.FlockTyped.Deployed
+import Mathlib.Tactic.IntervalCases
+import Proofs.Constructions.FlockTyped.OpeningCheck
 import Proofs.Flock.Soundness.Refine.Ligerito
 
 /-! The typed opening's query positions and paths against the deployed verifier's (`Flock.positions`,
@@ -175,7 +177,7 @@ theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array 
           (salts.getD j ByteArray.empty) (_root_.Flock.sibsOf sibs (lv.d - lv.cap) j) = true) ↔
           paths ms.node leaf (8 * ms.saltBytes) lv cap.toList pos.toList
             (queried word rows sibs salts (lv.d - lv.cap) pos.size) = true := by
-        unfold paths
+        unfold paths pathsAt
         simp only [queried, List.length_map, Array.length_toList, List.length_range, h1, h2, h4, beq_self_eq_true,
           Bool.true_and]
         rw [all_zip4 _ _ _ _ _ (by simp [h2]) (by simp [h4]) (by simp)]
@@ -212,7 +214,7 @@ theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array 
       push Not at hh
       exact hs ⟨hh.1.1.1, hh.1.1.2, hh.1.2, hh.2⟩)]
     refine ⟨(fun e => nomatch e), fun ⟨⟨_, _, h3⟩, hp⟩ => (hs ?_).elim⟩
-    simp only [paths, queried, List.length_map, Array.length_toList, List.length_range, Bool.and_eq_true,
+    simp only [paths, pathsAt, queried, List.length_map, Array.length_toList, List.length_range, Bool.and_eq_true,
       beq_iff_eq] at hp
     exact ⟨hp.1.1.1.1, hp.1.1.1.2, h3, hp.1.1.2⟩
 

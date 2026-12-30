@@ -11,43 +11,6 @@ variable {F : Type} [Field F]
 
 /-! ## The batching coins -/
 
-/-- **The batch, for any table**: Σ_c circuit(c)·witness(c) is α times A·z's extension at zerocheck's point, plus B·z's,
-plus β times the pin's extension at the block coordinates. -/
-theorem batch_split [CharP F 2] (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
-    (α β : F) :
-    extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) * α +
-      extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) + β * lincheckWitness S ev.ρ z S.pin =
-    sum (64 * 2 ^ (S.kLog - 6)) fun c => lincheckCircuit lagrange S ev.z ev.ρ α β c * lincheckWitness S ev.ρ z c := by
-  have claim : ∀ M : Fin (2 ^ S.kLog) → Fin (2 ^ S.kLog) → Bool,
-      extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply M (z o)) =
-        ∑ o : Fin (2 ^ S.blocksLog), ∑ i : Fin (2 ^ S.kLog), ∑ c : Fin (2 ^ S.kLog),
-          lagrange ev.z ⟨i.val % 64, Nat.mod_lt _ (by decide)⟩ * eqAt (S.inner ev.ρ) (i.val / 64) *
-            eqAt (S.outer ev.ρ) o * ((if z o c then (1 : F) else 0) * if M i c then 1 else 0) := by
-    intro M
-    rw [extension_blocks, ← Fin.sum_univ_eq_sum_range]
-    refine Finset.sum_congr rfl fun o _ => ?_
-    rw [← Fin.sum_univ_eq_sum_range]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [bit_at S _ o.isLt i.isLt, ← boole_mul, apply_eq, Finset.sum_mul]
-    simp only [Fin.eta]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    ring
-  rw [claim, claim, sum_eq, ← S.blocks.trans (Nat.mul_comm _ _), ← Fin.sum_univ_eq_sum_range]
-  simp only [circuit_at, witness_at, add_mul, Finset.sum_add_distrib]
-  have pin : (∑ c : Fin (2 ^ S.kLog), (if c = S.pin then β else 0) *
-      ∑ o : Fin (2 ^ S.blocksLog), (if z o c then (1 : F) else 0) * eqAt (S.outer ev.ρ) o) =
-        β * ∑ o : Fin (2 ^ S.blocksLog), (if z o S.pin then (1 : F) else 0) * eqAt (S.outer ev.ρ) o := by
-    simp only [ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  rw [pin]
-  congr 1
-  symm
-  simp only [Finset.sum_mul, Finset.mul_sum]
-  refine (swap3 _).trans ?_
-  simp only [← Finset.sum_add_distrib]
-  refine Finset.sum_comm.trans (Finset.sum_congr rfl fun o _ => Finset.sum_congr rfl fun i _ =>
-    Finset.sum_congr rfl fun c _ => ?_)
-  ring
-
 /-- **The batching coins.** If zerocheck's claim a on A·z or b on B·z is false of the table, or the pin's extension is
 not 1, then over the pairs (α, β) of `elements`, the claim in, α·a + b + β, is the true batched sum on at most
 |elements| of the |elements|² pairs, a share 1/|elements|. -/
@@ -158,50 +121,47 @@ l.length, the claim after it is true at no more than 2 values of the round's coi
 theorem lincheckRound_event [CharP F 2] (elements : List F) (nodup : elements.Nodup) {n : ℕ} (c w : ℕ → F) (l : List F)
     (hl : l.length < n) (claim : F) (g : F × F) (ne : claim ≠ lincheckTruth n l c w) :
     hits elements (fun e => update claim g e = lincheckTruth n (l ++ [e]) c w) ≤ 2 :=
-  Nat.le_trans (hits.mono _ fun e h => by rwa [lincheckTruth_law n l e c w hl] at h)
-    (update_apart elements nodup claim _ g ((lincheckReply n l c w).getD (0, 0)) ne)
+  lincheck_moves.few (fun _ _ => update_apart elements nodup) (fun _ => ()) (fun _ => trivial) c w l ⟨_, hl⟩ rfl claim g ne
+
+/-- **The lincheck's events**, for a table z, the claims in and any messages at any coins: the batched claim is true
+though a claim in is false (`batch_apart`), some round turns a false claim true (`lincheckRound_event`), or the row is
+wrong and the claim out true (`last_apart`). -/
+def LincheckEvent (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
+    (msg : LincheckResponse F S) (c : LincheckCoins F S) : Prop :=
+  let circuit := lincheckCircuit lagrange S ev.z ev.ρ c.α c.β
+  let witness := lincheckWitness S ev.ρ z
+  let start := ev.a * c.α + ev.b + c.β
+  let next := fun (_ : Fin (S.kLog - 6)) claim (g : F × F) r => update claim g r
+  ((ev.a ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) ∨
+    ev.b ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) ∨
+    lincheckWitness S ev.ρ z S.pin ≠ 1) ∧ start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i) ∨
+  (∃ i : Fin (S.kLog - 6), claims next msg.rounds c.rounds start i ≠
+      lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness ∧
+    claims next msg.rounds c.rounds start (i + 1) = lincheckTruth (S.kLog - 6) (before c.rounds (i + 1)) circuit witness) ∨
+  (msg.row ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) c.rounds witness s.val) ∧
+    (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z)
 
 /-- **The lincheck's cover**, for a fixed table and any messages at any coins. If a claim in is false (a on A·z, b on
 B·z, or the pin's extension 1), the folded circuit's equation holds and the claim out is true of the table, then one
-of the events happened: the batched claim is true (`batch_apart`), some round turns a false claim true
-(`lincheckRound_event`), or the row is wrong and the claim out true (`last_apart`). -/
+of the events happened. -/
 theorem lincheck_cover [CharP F 2] (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
     (ev : Evaluations F F S) (msg : LincheckResponse F S) (c : LincheckCoins F S)
     (wrong : ev.a ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) ∨
       ev.b ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) ∨
       lincheckWitness S ev.ρ z S.pin ≠ 1)
     (holds : Hold (checkLincheck lagrange S ev msg c).2) (out : (checkLincheck lagrange S ev msg c).1.Holds z) :
-    let circuit := lincheckCircuit lagrange S ev.z ev.ρ c.α c.β
-    let witness := lincheckWitness S ev.ρ z
-    let start := ev.a * c.α + ev.b + c.β
-    let next := fun (_ : Fin (S.kLog - 6)) claim (g : F × F) r => update claim g r
-    ((ev.a ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.A (z o)) ∨
-      ev.b ≠ extension (m := S.m) (lagrange ev.z) ev.ρ (bit (S := S) fun o => apply S.B (z o)) ∨
-      lincheckWitness S ev.ρ z S.pin ≠ 1) ∧ start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i) ∨
-    (∃ i : Fin (S.kLog - 6), claims next msg.rounds c.rounds start i ≠
-        lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness ∧
-      claims next msg.rounds c.rounds start (i + 1) = lincheckTruth (S.kLog - 6) (before c.rounds (i + 1)) circuit witness) ∨
-    (msg.row ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) c.rounds witness s.val) ∧
-      (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z) := by
+    LincheckEvent lagrange S z ev msg c := by
+  unfold LincheckEvent
   intro circuit witness start next
   rw [checkLincheck_eq] at holds
   have equation : dot msg.row (fold 64 (S.kLog - 6) c.rounds circuit) =
-      Fin.foldl (S.kLog - 6) (fun a j => next j a (msg.rounds j) (c.rounds j)) start :=
+      claimAfter c.rounds start msg.rounds :=
     holds _ (List.mem_singleton_self _)
-  have truth : ∀ (n : ℕ) (a b : ℕ → F), lincheckTruth n [] a b = sum (64 * 2 ^ n) fun i => a i * b i := by
-    intro n; cases n <;> intros <;> rfl
-  have empty : before c.rounds 0 = [] := by simp [before]
   by_cases batch : start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i
   · exact .inl ⟨wrong, batch⟩
   refine .inr ?_
-  by_cases rounds : ∃ i : Fin (S.kLog - 6), claims next msg.rounds c.rounds start i ≠
-        lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness ∧
-      claims next msg.rounds c.rounds start (i + 1) = lincheckTruth (S.kLog - 6) (before c.rounds (i + 1)) circuit witness
-  · exact .inl rounds
-  refine .inr ⟨last_claim_false c.rounds circuit witness msg.row _ (fun e => rounds ?_) equation, out⟩
-  obtain ⟨i, hi, f, t⟩ := flip (fun i => claims next msg.rounds c.rounds start i =
-      lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness) (S.kLog - 6)
-    (fun h => batch (h.trans (by rw [empty, truth]))) ((claims_all next msg.rounds c.rounds start).trans e)
-  exact ⟨⟨i, hi⟩, f, t⟩
+  by_cases last : claimAfter c.rounds start msg.rounds = lincheckTruth (S.kLog - 6) (before c.rounds (S.kLog - 6)) circuit witness
+  · exact .inl (rounds_flip lincheckHalve lincheckClaim next (fun _ => ()) circuit witness msg.rounds c.rounds start batch last)
+  · exact .inr ⟨last_claim_false c.rounds circuit witness msg.row _ last equation, out⟩
 
 end Constructions.FlockTyped

@@ -68,17 +68,38 @@ variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (ω : ℕ → F) (low : F → ℕ)
   (pack : Word → F) (unpack : F → Word)
 
-/-- **The last weight's law** (`ResidualCorrect`). -/
-theorem residual_correct : ResidualCorrect node leaf saltBits ω low pack unpack := by
-  intro S w b c h1 h2 hfit sch R lvAt f basis each samples cons y hy
+omit [Inhabited Digest] in
+/-- **The last weight at a schedule of the plain one's shape**: the weight the levels below the last leave from the
+    basis and level 0's sample, folded at the last level's lane coins, with the last level's queries' weight batched
+    in, is the check's `residual` at the coins. -/
+theorem residual_at (S : Constraints) (sch : List Level) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m)
+    (h2 : S.m ≤ 35) (hsl : sch.length = levelsAt S.m)
+    (hshape : ∀ l < levelsAt S.m, (sch.getD l ⟨0, 0, 0, 0⟩).cols = (levelAt S.m l).cols ∧
+      (sch.getD l ⟨0, 0, 0, 0⟩).lanes = (levelAt S.m l).lanes)
+    (hfit : c.FitAt sch S) :
+    let R := sch.length - 1
+    let lvAt := fun l => sch.getD l ⟨0, 0, 0, 0⟩
+    let basis : ℕ → F := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
+    let W := ((List.range R).zip c.folds).foldl (fun W p => stepW ω low sch p.1 p.2 W)
+      (fun y => Wide.ofE (basis y) + Wide.ofE (eqList c.point y) * c.batch)
+    let each := (List.range R).zip c.folds
+    let samples := (⟨c.point, c.batch, none⟩ : Sample F) ::
+      each.flatMap fun (l, fc) => fc.samples.map fun (z, β) => (⟨z, β, some l⟩ : Sample F)
+    let cons := (each.map fun (l, fc) =>
+        (⟨(lvAt l).cols, positions low (lvAt l) fc.query.queries, fc.query.alpha, fc.query.batch, l⟩ : Consistency F)) ++
+      [⟨(lvAt R).cols, positions low (lvAt R) c.query.queries, c.query.alpha, c.query.batch, R⟩]
+    ∀ y < 2 ^ lastCols S.m,
+      roundsW false c.rounds W y +
+          consistency ω (lvAt R) (positions low (lvAt R) c.query.queries) c.query.alpha (2 * y) * c.query.batch =
+        residual ω (S.m - 7) (lastCols S.m) basis (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds
+          (c.folds.tail.map (·.rounds) ++ [c.rounds]) samples cons y := by
+  intro R lvAt basis W each samples cons y hy
   obtain ⟨hpt, hlen, hper, hrl, -⟩ := hfit
   obtain ⟨hL3, hfl, hsum⟩ := schedule_shape S.m h1 h2
-  have hsl : sch.length = levelsAt S.m := by simp [sch, schedule]
   have hR : R = levelsAt S.m - 1 := by simp only [R, hsl]
   have hlen' : c.folds.length = R := hlen
   have hcols : ∀ l, (levelAt S.m l).cols = S.m - 7 - firstLanes S.m - 3 * l := fun _ => rfl
   have hext : lastCols S.m = S.m - 7 - firstLanes S.m - 3 * R := by rw [lastCols, hcols]; simp only [R, hsl]
-  have hlv : ∀ l < R + 1, lvAt l = levelAt S.m l := fun l hl => schedule_getD S.m l (by omega)
   set d : FoldCoins F := ⟨[], [], ⟨[], [], 0⟩⟩ with hd
   set fc : ℕ → FoldCoins F := fun l => c.folds.getD l d with hfc
   have hfolds : c.folds = (List.range R).map fc :=
@@ -88,8 +109,8 @@ theorem residual_correct : ResidualCorrect node leaf saltBits ω low pack unpack
     obtain ⟨hr, -, hz, -⟩ := hper l (by omega)
     have hg : c.folds.get ⟨l, by omega⟩ = fc l := by
       simp [fc, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show l < c.folds.length by omega)]
-    rw [hg, schedule_getD S.m l (by omega)] at hr
-    rw [hg, schedule_getD S.m (l + 1) (by omega)] at hz
+    rw [hg, (hshape l (by omega)).2] at hr
+    rw [hg, (hshape (l + 1) (by omega)).1] at hz
     exact ⟨hr, hz⟩
   have heach : each = (List.range R).map fun l => (l, fc l) := by
     simp only [each]
@@ -128,10 +149,8 @@ theorem residual_correct : ResidualCorrect node leaf saltBits ω low pack unpack
     consistency ω (lvAt l) (positions low (lvAt l) (fc l).query.queries) (fc l).query.alpha i * (fc l).query.batch
     with hJ
   set w₀ : ℕ → Wide F := fun y => Wide.ofE (basis y) + Wide.ofE (eqList c.point y) * c.batch with hw₀
-  have hsteps : (openingLevels ω node leaf low saltBits pack unpack S w b c).1.weight =
-      (List.range R).foldl (fun W l i => splitW (foldList (Ls.getD l []) W) i + J l i) w₀ := by
-    rw [openingLevels_weight, show (List.range ((schedule S.m).length - 1)).zip c.folds = each from rfl, heach,
-      List.foldl_map]
+  have hsteps : W = (List.range R).foldl (fun W l i => splitW (foldList (Ls.getD l []) W) i + J l i) w₀ := by
+    rw [show W = each.foldl (fun W p => stepW ω low sch p.1 p.2 W) w₀ from rfl, heach, List.foldl_map]
     refine foldl_range_congr _ _ _ _ fun l hl W => ?_
     funext i
     have hne : (fc l).rounds ≠ [] := fun h => by
@@ -144,11 +163,10 @@ theorem residual_correct : ResidualCorrect node leaf saltBits ω low pack unpack
   have hdropR : Ls.drop R = [c.rounds] := by
     rw [← hLs]
     simp
-  have hleft : f.weight y = pipe Ls w₀ y + ∑ l ∈ range R, pipe (levels.drop l) (J l) y := by
+  have hleft : roundsW false c.rounds W y = pipe Ls w₀ y + ∑ l ∈ range R, pipe (levels.drop l) (J l) y := by
     have h := congrFun (pipe_steps Ls R hLsl J w₀ R le_rfl) y
     rw [hdropR, ← hsteps] at h
-    simp only [f]
-    rw [rounds_weight, roundsW_false]
+    rw [roundsW_false]
     exact h
   -- the check's weight, piece by piece
   have hsamp : (samples.map (resOod (lastCols S.m) initial levels y)).sum =
@@ -172,7 +190,8 @@ theorem residual_correct : ResidualCorrect node leaf saltBits ω low pack unpack
       rw [hR', List.range_succ_eq_map]; rfl
     rw [hinitial, h0, (hper' 0 (by omega)).1]
     rfl
-  have hlcols : ∀ l < R + 1, (lvAt l).cols = S.m - 7 - firstLanes S.m - 3 * l := fun l hl => by rw [hlv l hl, hcols]
+  have hlcols : ∀ l < R + 1, (lvAt l).cols = S.m - 7 - firstLanes S.m - 3 * l := fun l hl => by
+    rw [(hshape l (by omega)).1, hcols]
   have hB := piece_basis (lastCols S.m) initial levels hlv4 (S.m - 7) basis (by omega) y hy
   have hO := piece_ood_none (lastCols S.m) initial levels hlv4 c.point c.batch (by omega) y
   have hQ := piece_last ω (lastCols S.m) levels (S.m - 7) (lvAt R) (positions low (lvAt R) c.query.queries)
@@ -199,5 +218,13 @@ theorem residual_correct : ResidualCorrect node leaf saltBits ω low pack unpack
       pipe Ls (fun i => Wide.ofE (eqList c.point i) * c.batch) y := congrFun (pipe_add Ls _ _) y
   rw [sum_congr rfl hJ', sum_add_distrib, hw, ← hB, ← hO, ← hQ]
   ring
+
+/-- **The last weight's law** (`ResidualCorrect`). -/
+theorem residual_correct : ResidualCorrect node leaf saltBits ω low pack unpack := by
+  intro S w b c h1 h2 hfit sch R lvAt f basis each samples cons y hy
+  have hsl : sch.length = levelsAt S.m := by simp [sch, schedule]
+  have h := residual_at ω low S sch b c h1 h2 hsl (fun l hl => by rw [schedule_getD S.m l hl]; exact ⟨rfl, rfl⟩) hfit y hy
+  simp only [f, rounds_weight, openingLevels_weight]
+  exact h
 
 end Constructions.FlockTyped

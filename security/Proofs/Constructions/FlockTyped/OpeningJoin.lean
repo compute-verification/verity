@@ -77,9 +77,6 @@ theorem sample_tracks (f : Front F) (z : List F) (hw : f.word = Wide.ofE ∘ f.t
   rw [← hs, ← hw] at h
   exact h
 
-omit [CharP F 2] in
-theorem split_word (f : Front F) : f.split.word = Wide.ofE ∘ f.split.table := rfl
-
 /-- **A level tracks the front**: on the honest fold of a level whose front is its table, the check's claim is the
     front's after, the front is again its table, of the next level's size, and its queries' paths open to its cap. -/
 theorem level_tracks [DecidableEq Digest] (sch : List Level) (l : ℕ) (tape : List Bool) (g : ℕ → F) (f : Front F)

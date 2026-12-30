@@ -15,24 +15,6 @@ structure PackingFacts (p : Packing F) : Prop where
   bit_pack : ∀ b u, p.bit (p.pack b) u = b u
   pack_bit : ∀ e, p.pack (p.bit e) = e
 
-/-! ## Folds as sums -/
-
-theorem finRange_foldl {n : ℕ} (g : Fin n → F) (acc : F) :
-    (List.finRange n).foldl (fun acc i => acc + g i) acc = acc + ∑ i, g i := by
-  rw [foldl_add_eq, Fin.sum_univ_def]
-
-theorem finRange_foldl_ite {n : ℕ} (b : Fin n → Bool) (g : Fin n → F) (acc : F) :
-    (List.finRange n).foldl (fun acc i => if b i then acc + g i else acc) acc = acc + ∑ i, if b i then g i else 0 := by
-  have : (fun acc i => if b i then acc + g i else acc) = fun acc i => acc + if b i then g i else 0 := by
-    funext acc i; split <;> simp
-  rw [this, finRange_foldl]
-
-theorem list_range_foldl_ite (N : ℕ) (b : ℕ → Bool) (g : ℕ → F) :
-    (List.range N).foldl (fun acc a => if b a then acc + g a else acc) 0 = ∑ a ∈ range N, if b a then g a else 0 := by
-  have : (fun acc a => if b a then acc + g a else acc) = fun acc a => acc + if b a then g a else 0 := by
-    funext acc a; split <;> simp
-  rw [this, foldl_add_eq, zero_add, list_sum_range]
-
 theorem sent_zero : (Sent.zero F : F) = 0 := rfl
 
 theorem pack_eq (p : Packing F) (b : Fin 128 → Bool) : p.pack b = ∑ v, if b v then p.basis v else 0 := by
@@ -81,26 +63,6 @@ end bits
 
 /-! ## The equation -/
 
-theorem eqAt_two (k t : ℕ) (ht : t + 1 = k) (q : Fin k → F) (y b : ℕ) (hb : b < 2) :
-    eqAt q (2 * y + b) = (if b = 1 then q ⟨0, by omega⟩ else 1 + q ⟨0, by omega⟩) *
-      eqAt (fun j : Fin t => q ⟨j.val + 1, by omega⟩) y := by
-  subst ht
-  rw [eqAt_prod, eqAt_prod, Fin.prod_univ_succ]
-  congr 1
-  · have : (2 * y + b).testBit 0 = decide (b = 1) := by
-      rw [Nat.testBit_zero]; exact decide_eq_decide.mpr (by omega)
-    simp only [Fin.val_zero, this]
-    split <;> simp_all
-  · refine Finset.prod_congr rfl fun j _ => ?_
-    have : (2 * y + b).testBit (j.val + 1) = y.testBit j.val := by
-      rw [Nat.testBit_succ]; congr 1; omega
-    simp only [Fin.val_succ, this]
-    rfl
-
-theorem eqAt_none {k : ℕ} (hk : k = 0) (q : Fin k → F) (u : ℕ) : eqAt q u = 1 := by
-  rw [eqAt_prod]
-  exact Finset.prod_eq_one fun j _ => absurd j.isLt (by omega)
-
 /-- **A claim's value from its slices**: on bits past 2^m false, Σ_v s(v)·w(v) is the extension, s(v) the slice
     Σ_y bit(128·y + v)·eq(x₁…, y). -/
 theorem slices_extension (S : Constraints) (cl : Claim F F S) (x : ℕ → Bool) (past : ∀ a, 2 ^ S.m ≤ a → x a = false) :
@@ -108,9 +70,6 @@ theorem slices_extension (S : Constraints) (cl : Claim F F S) (x : ℕ → Bool)
       switchWeight cl v = extension (m := S.m) cl.skip cl.point x := by
   have six : 6 ≤ S.m := by have := S.six; unfold Constraints.m; omega
   let G : ℕ → F := fun a => if x a then cl.skip ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt cl.point (a / 64) else 0
-  have ext : extension (m := S.m) cl.skip cl.point x = ∑ a ∈ range (2 ^ S.m), G a := by
-    unfold extension
-    exact list_range_foldl_ite _ x _
   have room : 2 ^ S.m ≤ 2 ^ (S.m - 7) * 128 := by
     rcases Nat.lt_or_ge S.m 7 with h | h
     · rw [show S.m = 6 by omega]; norm_num
@@ -118,7 +77,9 @@ theorem slices_extension (S : Constraints) (cl : Claim F F S) (x : ℕ → Bool)
   have wide : ∑ a ∈ range (2 ^ S.m), G a = ∑ a ∈ range (2 ^ (S.m - 7) * 128), G a := by
     refine Finset.sum_subset (Finset.range_subset_range.mpr room) fun a _ ha => ?_
     simp [G, past a (by simpa using ha)]
-  rw [ext, wide, sum_range_mul]
+  rw [extension_sum]
+  refine Eq.trans ?_ wide.symm
+  rw [sum_range_mul]
   simp only [Finset.sum_mul]
   rw [Finset.sum_comm, ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun y _ => ?_

@@ -1,0 +1,75 @@
+import constructions.FlockTyped.MaskedFront
+import constructions.FlockTyped.OpeningHiddenProver
+import constructions.FlockTyped.Inner
+
+/-! One repetition of masked Flock: the masked front, the masked opening, and the inner argument on the rows both owe. -/
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity
+
+/-- A masked repetition's coins: the plain repetition's, its opening's at the masked schedule; the pair's two; and the
+    inner argument's. -/
+structure MaskedCoins (E : Type) (S : Constraints) where
+  (plain : RepetitionCoins E S)
+  (pair : Wide E × Wide E)
+  (inner : InnerCoins E)
+
+/-- The masked opening's coins. -/
+def MaskedCoins.opening {E : Type} {S : Constraints} (c : MaskedCoins E S) : HiddenCoins E := ⟨c.plain.opening, c.pair⟩
+
+/-- What a masked repetition sends before the session's last coin: its pads' root, before its first coin; its covered
+    messages; and the inner argument's. -/
+structure MaskedResponse (Digest E : Type) (S : Constraints) where
+  (pads : Digest)
+  (covered : MaskedMessages Digest E E S)
+  (inner : InnerResponse E Digest)
+
+/-- What it owes until after the session's last coin: the table's openings and the inner argument's. -/
+structure MaskedOpenings (Digest E : Type) where
+  (table : Openings Digest)
+  (inner : InnerOpenings E Digest)
+
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
+  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E) (ω : Nat → E) (padding : E)
+  {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
+  (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
+
+/-- The coins at which the prover stops: an outer zerocheck coin equal to 1, where a round would divide by zero; or the
+    pair of blinding coins dependent over E, where the pair would not blind the folded word. -/
+def MaskedCoins.degenerate {S : Constraints} (c : MaskedCoins E S) : Bool :=
+  (List.finRange (S.m - 13)).any (fun i => decide (c.plain.zerocheck.outer i = 1)) || !independent c.pair
+
+/-- **Masked Flock's repetition** `rep`: the plain repetition's first three phases and the masked opening on the table,
+    their messages covered at the closed pads, and the inner argument on the rows that the check of those messages
+    leaves. It stops, none, at degenerate coins and where the inner argument stops. The deployed prover also refuses
+    when the mask slot's rank is deficient, which is not modelled here: it matters for zero knowledge, not for
+    acceptance. -/
+def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
+    (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
+    Option (MaskedOpenings Digest E × MaskedResponse Digest E S) :=
+  let (ev, zr) := zerocheck lagrange skip pinned S w.table c.plain.zerocheck
+  let (ab, lr) := lincheck lagrange S w.table ev c.plain.lincheck
+  let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.plain.ringSwitch
+  let (o, r) := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep b c.opening
+  let p := { drawn with h := closePads S drawn.h }
+  let m := cover p.h ⟨zr, lr, sr, r⟩
+  let (b, _, rows) := maskedFront lagrange skip pinned packing S links m (ev.c + p.h (Slot.c : Slot S).index) c.plain
+  let hand := handOver (laneClaim b.total (read m).opening c.plain.opening) (read m).opening.handOver c.pair
+  if c.degenerate then none else
+  (innerProof node leaf tauLeaf packing.bit point low p ev.c (rows ++ hand) c.inner).map fun (oi, ri) =>
+    (⟨o, oi⟩, ⟨padsRoot node leaf packing.bit point p, m, ri⟩)
+
+/-- **Its check**, against the table's cap: the masked front, the masked opening's check on the batched claim it leaves,
+    and the inner check at the repetition's pads' root on the front's five rows, then the hand-over's two. It returns
+    the equations checked in the clear, and whether every length is the deployed one and every path and commitment
+    opens. -/
+def checkMaskedRepetition [Inhabited Digest] [DecidableEq Digest] (S : Constraints) (rep : Nat) (cap : List Digest)
+    (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
+    (o : MaskedOpenings Digest E) : List (Equation E) × Bool :=
+  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain
+  let (hand, last, opens) := checkHidden ω packing.pack low padding node leaf saltBits S rep cap b (read m.covered).opening
+    c.opening o.table
+  let (es, proved) := checkInner node leaf tauLeaf packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
+  (clear ++ last ++ es, opens && proved)
+
+end Constructions.FlockTyped

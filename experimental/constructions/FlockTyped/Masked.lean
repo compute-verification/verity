@@ -62,14 +62,23 @@ def maskedLincheckLoop (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (c
     (fun i t rs => (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i))
     fun i c m r => update c (held slot i m) r
 
-/-- The zerocheck's loop behind the pads. -/
-def maskedZerocheckLoop [Inv E] (x : Fin n → E) (coin : Codec E) (width : Nat) (pair : Codec (E × E))
-    (claim : Codec (Affine E k)) (request : Fin n → I p (((Nat → E) × (Nat → E)) × (Fin k → E)))
-    (coins : Fin n → I v Message) (slot : Fin n → Fin 2 → Fin k) :=
-  loop coin width pair claim request coins
-    (fun i t rs => (zerocheckReply n x rs t.1.1 t.1.2).map (padded slot t.2 i))
-    fun i c m r => zerocheckRound (x i) c (held slot i m) r
-
 end masked
+
+/-! ## Forms the masked checks add -/
+section forms
+variable [Add E] [Mul E] [Zero E] [OfNat E 1]
+
+/-- A number sent in the clear, as a form in the pads: its constant alone. -/
+def Affine.clear (y : E) : Affine E k := ⟨y, fun _ => 0⟩
+
+/-- **The product row**: the equation that a product's claim is a·b, where a and b are numbers each received at one pad,
+    a = a' + h_a and b = b' + h_b, written as the form a'b' + a'·h_b + b'·h_a + h_ab with h_ab the pad at `jab`. -/
+def Product.row (jab : Fin k) (p : Product (Affine E k)) : Equation (Affine E k) :=
+  (p.claim, ⟨p.a.const * p.b.const, fun i => p.a.const * p.b.coeff i + p.b.const * p.a.coeff i + if i = jab then 1 else 0⟩)
+
+end forms
+
+/-- **One equation routed through a number y sent in between**: its right side is y, and y is its left side. -/
+def through {A : Type} (y : A) (e : Equation A) : Equation A × Equation A := ((e.2, y), (e.1, y))
 
 end Constructions.FlockTyped
