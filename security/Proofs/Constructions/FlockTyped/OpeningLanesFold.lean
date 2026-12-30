@@ -165,7 +165,7 @@ theorem toK_smul (a : Wide F128) (s : F128) : toK (a * s) = toK a * FlockLevel3.
 theorem fOf_xhat (cols q c : ℕ) (hc : cols < 64) :
     fOf (xhat omega (svTable omega (cols + 1)) cols q c) = execArith.Xhat c cols (execArith.omega q) := by
   unfold xhat Model.Arith.Xhat
-  rw [fOf_foldl_ite, fOf_one, one_mul, Fin.prod_univ_eq_prod_range (fun i => if c.testBit i then execArith.What i (execArith.omega q) else 1)]
+  rw [xhatFrom, fOf_foldl_ite, fOf_one, one_mul, Fin.prod_univ_eq_prod_range (fun i => if c.testBit i then execArith.What i (execArith.omega q) else 1)]
   simp only [Finset.prod, Finset.range_val, Multiset.range, Multiset.map_coe, Multiset.prod_coe]
   refine congrArg List.prod (List.map_congr_left fun i hi => ?_)
   have hi := List.mem_range.1 hi
