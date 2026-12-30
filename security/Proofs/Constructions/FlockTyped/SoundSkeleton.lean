@@ -53,7 +53,7 @@ def Reached {S : Constraints} (run : Run (E := E) (Digest := Digest) S) (w : Fin
     repetition's opening coins of the schedule's lengths, else the draws shift against the turns) and a fixed table z
     into which a claim at c₀'s link points is false, the coins of repetition w on which the run is reached with the
     front's checks holding and its batched claim out true of z number at most `bound`. The headline takes it at
-    every prover's run of the conversation, whose order law (`order_law`, `slotAt`) makes each message a function of
+    every prover's run of the conversation, whose order law (`order_law`, `split_sendsIn`) makes each message a function of
     the coins before it. Rests on the covers `zerocheck_cover` (ZerocheckEvents.lean:168), `lincheck_cover`
     (LincheckEvents.lean:147), `ringSwitch_cover` (RingSwitchEvents.lean:89), chained (a false claim in passes
     false to the next phase or an event happens), and on each event's count over its phase's coins from the counting

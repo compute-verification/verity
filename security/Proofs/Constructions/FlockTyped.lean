@@ -284,7 +284,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
-  (`response_rooted`, `conversation_knowledge_sound`).
+  (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
+  at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
+  its `size` is the list size on tables, not `ListSize` on level words).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
