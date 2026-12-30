@@ -45,12 +45,10 @@ theorem maskedFront_eq {Digest : Type} (S : Constraints) (links : Fin (2 * S.reg
   have es := checkFront_equations lagrange skip pinned packing S (fun i => (links i).lift) (read m).zerocheck
     (read m).lincheck (read m).ringSwitch c
   dsimp only at es
-  unfold maskedFront
-  dsimp only
-  rw [es]
+  simp only [maskedFront, es]
   refine Prod.ext rfl (Prod.ext ?_ rfl)
   refine (List.map_map ..).trans (List.map_congr_left fun i _ => Prod.ext ?_ rfl)
-  exact congrArg (Sent.zero E + ·) rfl
+  rfl
 
 end equations
 
@@ -66,22 +64,28 @@ theorem read_checkFront (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (p
     r.1.total.eval h = r'.1.total ∧ r.1.basis = r'.1.basis ∧ r.2.1.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2.1 ∧
       r.2.2.claim.eval h = r'.2.2.claim ∧ r.2.2.a.eval h = r'.2.2.a ∧ r.2.2.b.eval h = r'.2.2.b := by
   obtain ⟨-, -, -, ha, hb, hc, hp⟩ := read_checkZerocheck skip pinned h m c.zerocheck
-  have hl := read_checkLincheck lagrange (checkZerocheck skip pinned S (read (cover h m)).zerocheck c.zerocheck).1 h m
-    c.lincheck
+  set mz := checkZerocheck skip pinned S (read (cover h m)).zerocheck c.zerocheck
+  set z := checkZerocheck skip pinned S m.zerocheck c.zerocheck
+  have hl := read_checkLincheck lagrange mz.1 h m c.lincheck
   rw [ha, hb, hc] at hl
+  change _ = (checkLincheck lagrange S z.1 m.lincheck c.lincheck).1.value ∧ _ ∧ _ ∧
+    _ = (checkLincheck lagrange S z.1 m.lincheck c.lincheck).2 at hl
   obtain ⟨value, -, -, equation⟩ := hl
-  have claims : ∀ i, (⟨(gather (checkLincheck lagrange S (checkZerocheck skip pinned S (read (cover h m)).zerocheck
-        c.zerocheck).1 (read (cover h m)).lincheck c.lincheck).1 ((checkZerocheck skip pinned S (read (cover h m)).zerocheck
-        c.zerocheck).1.cClaim lagrange) (fun i => (links i).lift) i).value.eval h, _, _⟩ : Claim F F S) =
-      gather (checkLincheck lagrange S (checkZerocheck skip pinned S m.zerocheck c.zerocheck).1 m.lincheck c.lincheck).1
-        ((checkZerocheck skip pinned S m.zerocheck c.zerocheck).1.cClaim lagrange) (fun i => (links i).lift) i := fun i => by
+  set ml := checkLincheck lagrange S mz.1 (read (cover h m)).lincheck c.lincheck
+  set l := checkLincheck lagrange S z.1 m.lincheck c.lincheck
+  let forms := gather ml.1 (mz.1.cClaim lagrange) fun i => (links i).lift
+  have claims : (fun i => (⟨(forms i).value.eval h, (forms i).skip, (forms i).point⟩ : Claim F F S)) =
+      gather l.1 (z.1.cClaim lagrange) fun i => (links i).lift := funext fun i => by
+    simp only [forms]
     unfold gather
     split_ifs
-    · exact congrArg (⟨·, _, _⟩) value
-    · exact congrArg (⟨·, _, _⟩) hc
-    · exact congrArg (⟨·, _, _⟩) ((eval_hadd _ _ h).trans (congrArg (· + _) (eval_zero h)))
-  obtain ⟨total, basis, equations⟩ := read_checkRingSwitch packing _ h m c.ringSwitch
-  rw [funext claims] at total basis equations
+    · exact congrArg (fun v => (⟨v, l.1.skip, l.1.point⟩ : Claim F F S)) value
+    · exact congrArg (fun v => (⟨v, (z.1.cClaim lagrange).skip, (z.1.cClaim lagrange).point⟩ : Claim F F S)) hc
+    · refine congrArg (fun v => (⟨v, (links _).skip, (links _).point⟩ : Claim F F S)) ?_
+      exact (eval_hadd _ _ h).trans (congrArg (· + _) (eval_zero h))
+  have hr := read_checkRingSwitch packing forms h m c.ringSwitch
+  rw [claims] at hr
+  obtain ⟨total, basis, equations⟩ := hr
   refine ⟨total, basis, ?_, hp⟩
   exact (List.map_append ..).trans (congrArg₂ (· ++ ·) equation equations)
 

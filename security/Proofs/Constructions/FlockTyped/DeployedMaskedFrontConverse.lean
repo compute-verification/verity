@@ -127,7 +127,7 @@ theorem front_runs : FrontRuns st h wf := by
   obtain ⟨-, -, lin⟩ := lincheckSpan_run S _ ms rfl realizes p x _ _ seam _ _ rp hl
   obtain ⟨hx, hlk⟩ := statement_link st h wf points two size extras links
   obtain ⟨⟨T, sws⟩, hs⟩ := switchSpan_runs S hm7 _ _ (link S (linkPoints S points)) _ _ extras lin.ab lin.c hx hlk
-    p.ringSwitches count slices _ (masked_switch_answered fits counts far) (by simpa only [frontAt, maskedFront_eq] using holds)
+    p.ringSwitches count slices _ (masked_switch_answered fits counts far) (by simpa only [frontAt, maskedFront_eq, linkEquations] using holds)
   have hs' : switchSpan (Setup.ofCircuit st).m rp.claims[0]! rp.claims[1]! extras p.ringSwitches
       ⟨rs, 0 + 3 + (S.m - 6) + 3 + (S.kLog - 6), ByteArray.empty⟩ =
       .ok ((T, sws), ⟨rs, 0 + 3 + (S.m - 6) + 3 + (S.kLog - 6) + S.claims + 1, ByteArray.empty⟩) := by

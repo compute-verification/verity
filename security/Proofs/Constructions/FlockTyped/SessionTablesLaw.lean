@@ -1,4 +1,5 @@
 import constructions.FlockTyped.MaskedTables
+import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 
 /-! **The checks from the tables are the checks**, where the folded row given is `foldedRow` and the packing's facts hold:
@@ -31,7 +32,7 @@ theorem equationsTables_eq {A : Type} [Sent F A] (S : Constraints) (row : RowFol
       checkOpening ω packing.pack low node leaf saltBits S cap (checkRingSwitch packing S cs s k).1 r l o :=
     fun cap cs s k r l o => checkOpeningTables_eq ω packing.pack low node leaf saltBits S cap _ _
       (checkRingSwitchTables_sums packing facts S cs s k) r l o
-  simp only [equationsTables, equations, checkRepetitionTables, checkRepetition, front, checkLincheckTables_eq, opening]
+  simp only [equationsTables, equations, checkRepetitionTables, checkRepetition, front, checkFront, checkLincheckTables_eq, opening]
   rfl
 
 variable [DecidableEq F]
@@ -59,10 +60,14 @@ theorem checkMaskedRepetitionTables_eq [Inhabited Digest] (padding : F) (tauLeaf
     checkRingSwitchTables_sums packing facts S _ _ _
   have hidden := checkHiddenTables_eq ω node leaf saltBits low packing.pack padding S rep cap front.1 tables.1.2 sums
     (read m.covered).opening c.opening o.table
+  have rest : tables.2 = front.2 := by
+    simp only [front, maskedFront_eq]
+    rfl
   -- both checks end in the inner check on the front's rows and the hand-over's
-  let join := fun (h : List (Equation (Affine F (padCount S))) × List (Equation F) × Bool) =>
-    let inner := checkInner node leaf tauLeaf packing.bit point low m.pads (front.2.2 ++ h.1) m.inner c.inner o.inner
-    (front.2.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)
-  exact congrArg join hidden
+  let join := fun (f : List (Equation F) × List (Equation (Affine F (padCount S))))
+      (h : List (Equation (Affine F (padCount S))) × List (Equation F) × Bool) =>
+    let inner := checkInner node leaf tauLeaf packing.bit point low m.pads (f.2 ++ h.1) m.inner c.inner o.inner
+    (f.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)
+  exact congrArg₂ join rest hidden
 
 end Constructions.FlockTyped
