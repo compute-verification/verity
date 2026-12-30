@@ -82,6 +82,7 @@ import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
+import Proofs.Constructions.FlockTyped.DeployedInner
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -166,7 +167,8 @@ through the converse (`repetition_verifyRep`, `repetition_refines`).
 lincheck's and ring switch's checks on it are the checks in the clear (`Slot.index_injective`, `eval_read_cover`,
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
 sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`,
-`padsRoot_climb`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`padsRoot_climb`); `DeployedInnerRows.lean` and `DeployedInner.lean`, the deployed inner check on the typed rows accepts
+exactly where the typed one does (`triple_deployed`, `inner_run_iff`, `inner_iff`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 `Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean`, the coin counts
 an accepted run's rounds have (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
 (`verify_one_iff`); `VerifyForward.lean`, `VerifyConverse.lean` and `VerifyEqual.lean`, the two verifiers accept the same

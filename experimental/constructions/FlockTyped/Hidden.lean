@@ -45,15 +45,6 @@ def extraLanes : Nat := 4
     the table's lanes first, then the extra lanes. -/
 structure Blinds (E : Type) where (extra : Nat → Nat → E) (pad : Nat → Nat → E)
 
-/-- The blinds read from the tape at `start`, each a word packed: the extra lanes' 2^cols entries each, then the
-    lanes' `tPad` coefficients each. -/
-def Blinds.read {E : Type} (pack : Word → E) (lv : Level) (tape : List Bool) (start : Nat) : Blinds E :=
-  let word := fun k => pack fun v => tape.getD (start + 128 * k + v.val) false
-  ⟨fun e c => word (e * 2 ^ lv.cols + c), fun l i => word (extraLanes * 2 ^ lv.cols + l * lv.tPad + i)⟩
-
-/-- Level 0's blinds' bits. -/
-def Blinds.bits (lv : Level) : Nat := 128 * (extraLanes * 2 ^ lv.cols + (2 ^ lv.lanes + extraLanes) * lv.tPad)
-
 section codeword
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] (ω : Nat → E)
 
