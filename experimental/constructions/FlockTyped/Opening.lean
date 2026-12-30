@@ -1,3 +1,4 @@
+import constructions.FlockTyped.OpeningPaths
 import constructions.FlockTyped.Zerocheck
 
 /-! Flock's opening. The ring switch leaves a claim Σ_y f(y)·b(y) = T on the packed table f, of 2^n words, n = m − 7.
@@ -13,46 +14,6 @@ The numbers are in K = E[u]/(u² + u + x), two words each (`Wide`); the coins ar
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
-
-/-! ## The schedule -/
-
-/-- A level: log₂ of its inverse rate, its queries, its columns and its lanes, log₂ both. -/
-structure Level where (rate queries cols lanes : Nat)
-
-/-- log₂ of its codeword's rows. -/
-def Level.d (lv : Level) : Nat := lv.cols + lv.rate
-
-/-- The queries in strata of 2^c each, greedily, c at most d. -/
-def strataOf (d : Nat) : Nat → Nat → List Nat
-  | 0, _ => []
-  | fuel + 1, rem =>
-    if rem = 0 then [] else
-      let c := min (Nat.log2 rem) d
-      c :: strataOf d fuel (rem - 2 ^ c)
-
-def Level.strata (lv : Level) : List Nat := strataOf lv.d lv.queries lv.queries
-
-/-- The depth of the level's cap: its first stratum. -/
-def Level.cap (lv : Level) : Nat := lv.strata.headD 0
-
-def queriesAt : List Nat := [218, 106, 71, 53, 43, 36, 32]
-
-def levelsAt (m : Nat) : Nat := if m ≤ 24 then 3 else if m ≤ 27 then 4 else if m ≤ 30 then 5 else if m ≤ 33 then 6 else 7
-
-/-- Level 0's lanes. -/
-def firstLanes (m : Nat) : Nat := if m = 28 then 4 else if m = 29 then 5 else 6
-
-def levelAt (m l : Nat) : Level where
-  rate := if m = 22 ∧ l = 2 then 4 else l + 1
-  queries := if m = 22 ∧ l = 2 then 53 else queriesAt.getD l 32
-  cols := m - 7 - firstLanes m - 3 * l
-  lanes := if l = 0 then firstLanes m else 4
-
-/-- **The schedule** at m, for 22 ≤ m ≤ 35: each level folds its lanes and splits, so the next has three columns'
-    bits fewer; the last level's columns are the last word's. -/
-def schedule (m : Nat) : List Level := (List.range (levelsAt m)).map (levelAt m)
-
-def lastCols (m : Nat) : Nat := (levelAt m (levelsAt m - 1)).cols
 
 /-! ## The opening's field -/
 
@@ -106,42 +67,6 @@ def whatsGo (sv : List E) : Nat → Nat → E → List E → List E
 /-- Ŵ_i(ω_q), i < n. -/
 def whats (ω : Nat → E) (sv : List E) (q n : Nat) : List E := whatsGo sv n 0 (ω q) []
 end domain
-
-/-! ## The paths -/
-section paths
-variable {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
-
-/-- The digest a path climbs to from `acc` at index `idx`, leaf side first. -/
-def climb : Digest → Nat → List Digest → Digest
-  | acc, _, [] => acc
-  | acc, idx, s :: rest => climb (if idx % 2 = 0 then node acc s else node s acc) (idx / 2) rest
-
-/-- A query at `pos` opens: its row has `lanes` words, its salt `saltBits` bits, and its leaf climbs its d − c siblings to
-    its entry of the cap. -/
-def opens [DecidableEq Digest] (cap : List Digest) (c d lanes pos : Nat) (row : List Word) (salt : List Bool) (path : List Digest) : Bool :=
-  row.length == lanes && path.length == d - c && salt.length == saltBits &&
-    match cap[pos >>> (d - c)]? with
-    | some e => decide (climb node (leaf row salt) pos path = e)
-    | none => false
-
-/-- **The paths of a level**, its rows `width` words: the cap has 2^c entries, and every query opens to it; salted
-    schemes only. -/
-def pathsAt [DecidableEq Digest] (width : Nat) (lv : Level) (cap : List Digest) (pos : List Nat) (o : Queried Digest) :
-    Bool :=
-  cap.length == 2 ^ lv.cap && o.rows.length == pos.length && o.salts.length == pos.length &&
-    o.paths.length == pos.length &&
-    ((pos.zip (o.rows.zip (o.salts.zip o.paths))).all fun (p, row, salt, path) =>
-      opens node leaf saltBits cap lv.cap lv.d width p row salt path)
-
-/-- The paths of a level whose rows are its 2^lanes lanes. -/
-def paths [DecidableEq Digest] (lv : Level) (cap : List Digest) (pos : List Nat) (o : Queried Digest) : Bool :=
-  pathsAt node leaf saltBits (2 ^ lv.lanes) lv cap pos o
-
-/-- **Every level's paths**, level l's rows `width l lv` words, from each level's cap and positions. -/
-def opened [DecidableEq Digest] (width : Nat → Level → Nat) (levels : List (Level × List Digest × List Nat))
-    (o : Openings Digest) : Bool :=
-  levels.zipIdx.all fun ((lv, cp, ps), l) => pathsAt node leaf saltBits (width l lv) lv cp ps (o.getD l ⟨[], [], []⟩)
-end paths
 
 /-! ## The check's pieces, in the order the verifier runs them -/
 section check

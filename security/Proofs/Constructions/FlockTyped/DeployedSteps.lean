@@ -3,14 +3,14 @@ import Proofs.Flock.Soundness.Refine.LincheckConverse
 import Proofs.Flock.Soundness.Refine.Exec
 import Proofs.Flock.Soundness.Refine.Table
 
-/-! One step of a deployed run, for any program after it, as an equivalence: a check, a squeeze, one coin, and a loop of
-checks go on exactly where their test holds or their round answers (`check_iff`, `squeeze_iff`, `sample_iff`,
-`loop_iff`), so a run peeled by them gives both directions at once; and two of the deployed tests (`bytes_beq_iff`,
-`isZero_iff`). -/
+/-! One step of a deployed run, for any program after it, as an equivalence: a check, a squeeze, one coin, a loop of
+checks and a loop that draws a round's coins each step go on exactly where their test holds or their round answers
+(`check_iff`, `squeeze_iff`, `sample_iff`, `loop_iff`, `coinLoop_iff`), so a run peeled by them gives both directions at
+once; and two of the deployed tests (`bytes_beq_iff`, `isZero_iff`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine _root_.Flock.Transcript
-open _root_.Flock (F128)
+open _root_.Flock (F128 Round)
 open _root_.Flock.RecAlgebra (AnswersL bind_of_ok squeeze_of_answers)
 
 theorem bytes_beq_iff {a b : ByteArray} : (a == b) = true ↔ a = b :=
@@ -92,4 +92,56 @@ theorem loop_iff (body : ℕ → PUnit → TM (ForInStep PUnit)) (P : ℕ → Pr
         exact (ih (a + 1)).mpr ⟨fun i lo hi => all i (by omega) (by omega), e⟩
   rw [key]
   simp
+/-- A step that returns exactly the one result v where P holds goes on from v exactly there. -/
+theorem bind_iff {α β : Type} {x : TM α} {f : α → TM β} {t : _root_.Flock.Transcript} {r : β × _root_.Flock.Transcript}
+    {P : Prop} {v : α × _root_.Flock.Transcript} (one : ∀ b, x t = .ok b ↔ P ∧ b = v) :
+    (x >>= f) t = .ok r ↔ P ∧ f v.1 v.2 = .ok r := by
+  constructor
+  · intro h
+    obtain ⟨a, u, h₁, h₂⟩ := bind_ok h
+    obtain ⟨p, rfl⟩ := (one _).mp h₁
+    exact ⟨p, h₂⟩
+  · rintro ⟨p, h⟩
+    exact (bind_of_ok ((one v).mpr ⟨p, rfl⟩)).trans h
+
+/-- A loop that draws a round's coins each step, nothing pending between, returns exactly where every round meets its
+    test, with the fold of its steps over the rounds' coins. -/
+theorem coinLoop_iff {σ : Type} (body : ℕ → σ → TM (ForInStep σ)) (step : ℕ → σ → Array F128 → σ)
+    (Q : ℕ → Round → Prop)
+    (one : ∀ i s (t : _root_.Flock.Transcript) b, t.pending = ByteArray.empty → (body i s t = .ok b ↔
+      Q i (t.rounds[t.k]!) ∧ b = (.yield (step i s (t.rounds[t.k]!).coins), ⟨t.rounds, t.k + 1, ByteArray.empty⟩)))
+    (n : ℕ) (s : σ) (rs : Array Round) (k : ℕ) (b : σ × _root_.Flock.Transcript) :
+    (forIn [:n] s body : TM σ) ⟨rs, k, ByteArray.empty⟩ = .ok b ↔ (∀ i < n, Q i (rs[k + i]!)) ∧
+      b = ((List.range' 0 n).foldl (fun s i => step i s (rs[k + i]!).coins) s, ⟨rs, k + n, ByteArray.empty⟩) := by
+  rw [forIn_range_eq]
+  have key : ∀ n a s, (forIn (List.range' a n) s body : TM σ) ⟨rs, k + a, ByteArray.empty⟩ = .ok b ↔
+      (∀ i, a ≤ i → i < a + n → Q i (rs[k + i]!)) ∧
+        b = ((List.range' a n).foldl (fun s i => step i s (rs[k + i]!).coins) s, ⟨rs, k + a + n, ByteArray.empty⟩) := by
+    intro n
+    induction n with
+    | zero =>
+      intro a s
+      refine ⟨fun h => ⟨fun i _ _ => by omega, ?_⟩, fun h => h.2 ▸ rfl⟩
+      cases h; rfl
+    | succ n ih =>
+      intro a s
+      rw [forIn_range'_cons, List.range'_succ, List.foldl_cons]
+      have next := ih (a + 1) (step a s (rs[k + a]!).coins)
+      rw [show k + (a + 1) = k + a + 1 by omega, show k + a + 1 + n = k + a + (n + 1) by omega] at next
+      constructor
+      · intro h
+        obtain ⟨x, t₁, h₁, h₂⟩ := bind_ok h
+        obtain ⟨q, e⟩ := (one a s _ _ rfl).mp h₁
+        cases e
+        obtain ⟨all, e⟩ := next.mp h₂
+        refine ⟨fun i lo hi => ?_, e⟩
+        rcases Nat.eq_or_lt_of_le lo with rfl | lo
+        · exact q
+        · exact all i lo (by omega)
+      · rintro ⟨all, e⟩
+        rw [bind_of_ok ((one a s _ _ rfl).mpr ⟨all a le_rfl (by omega), rfl⟩)]
+        exact next.mpr ⟨fun i lo hi => all i (by omega) (by omega), e⟩
+  have h := key n 0 s
+  simpa using h
+
 end Constructions.FlockTyped.Deployed
