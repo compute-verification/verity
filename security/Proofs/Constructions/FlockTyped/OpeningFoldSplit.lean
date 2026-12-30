@@ -23,11 +23,10 @@ def FoldsMiss [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E :=
     (fun _ => []) fun _ _ w₀ ws b _ c _ =>
       ¬ Folds packing ω S rad (wordAt w₀ ws l) l (weightAt ω low S b c l) (laneCoins S c l)
 
-/-- **(c2b) LanesSum**, a `Prop` still to be proved, at each level l up to the last: the coins on which level l is
-    entered doomed and some table near its word, folded, is on the claim after the lanes number at most `bound l`.
-    Rests on the lane rounds' counting core (`rounds_sound`: a table's sum off the claim stays off but at two values
-    of a round's coin) for each table near the word, the round messages fixed by the coins before them, and a bound
-    on the tables near a word. Strictly smaller than `FoldProximity`: no fold of the word. -/
+/-- **(c2b) LanesSum**, at each level l up to the last: the coins on which level l is entered doomed and some table
+    near its word, folded, is on the claim after the lanes number at most `bound l`. Proved at any prover's run of the
+    conversation from `ListSize` and the check on the verifier `LanesSent` (`lanesSum`, OpeningLanesSum.lean).
+    Strictly smaller than `FoldProximity`: no fold of the word. -/
 def LanesSum [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := E) (Digest := Digest) S)
     (before : Fin 2 → Nat → SessionCoins E S → X) (rad : Nat → Nat) (coins : List (RepetitionCoins E S))
     (bound : Nat → Nat) : Prop :=

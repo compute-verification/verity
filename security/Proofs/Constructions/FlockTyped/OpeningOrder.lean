@@ -25,16 +25,19 @@ theorem coinsBefore_mono {S : Constraints} (c : SessionCoins E S) {t t' : Nat} (
     front. -/
 theorem session_opening (S : Constraints) (w : Fin 2) : ∃ P R : List Move,
     sessionTurns S numberBits = P ++ (frontTurns S numberBits ++ (openingTurns S.m numberBits ++ R)) ∧
-      P.length = repetitionMove S numberBits w ∧ drawCount P = 1 + w.val * drawCount (repetitionTurns S numberBits) := by
+      P.length = repetitionMove S numberBits w ∧ drawCount P = 1 + w.val * drawCount (repetitionTurns S numberBits) ∧
+      sendsIn P P.length = 1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length := by
   fin_cases w
-  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)], repetitionTurns S numberBits ++ [.send, .send], ?_, ?_, ?_⟩
+  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)], repetitionTurns S numberBits ++ [.send, .send], ?_, ?_, ?_, ?_⟩
     · simp [sessionTurns, repetitionTurns]
     · simp [repetitionMove]
     · simp [drawCount, Move.isDraw]
-  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits, [.send, .send], ?_, ?_, ?_⟩
+    · simp [sendsIn, Move.isDraw]
+  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits, [.send, .send], ?_, ?_, ?_, ?_⟩
     · simp [sessionTurns, repetitionTurns]
     · simp [repetitionMove]; omega
     · simp [drawCount, Move.isDraw, List.countP_cons]; omega
+    · simp [sendsIn, Move.isDraw]; omega
 
 /-- **The coins before a move of the opening** are the link points, the repetitions' before, repetition w's front coins
     and its opening's draws before the move: two coins that agree on those agree before it. Of the draws: repetition w's
@@ -47,7 +50,7 @@ theorem opening_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move)
       (openingDraws coin numberBits (c'.rep w).opening).take (drawCount X)) :
     coinsBefore coin numberBits c (repetitionMove S numberBits w + (frontTurns S numberBits).length + X.length) =
       coinsBefore coin numberBits c' (repetitionMove S numberBits w + (frontTurns S numberBits).length + X.length) := by
-  obtain ⟨P, R, eq, len, draws⟩ := session_opening numberBits S w
+  obtain ⟨P, R, eq, len, draws, -⟩ := session_opening numberBits S w
   have whole : sessionTurns S numberBits = (P ++ frontTurns S numberBits ++ X) ++ (Y ++ R) := by rw [eq, shape]; simp
   have count : drawsIn (sessionTurns S numberBits) (repetitionMove S numberBits w + (frontTurns S numberBits).length +
       X.length) = 1 + w.val * drawCount (repetitionTurns S numberBits) + drawCount (frontTurns S numberBits) +
@@ -114,12 +117,19 @@ def lanesBefore (m bits l : Nat) : List Move :=
 def lanesMove (S : Constraints) (bits w l : Nat) : Nat :=
   repetitionMove S bits w + (frontTurns S bits).length + (lanesBefore S.m bits l).length
 
-theorem shape_lanes (m bits l : Nat) (hl : l ≤ levelsAt m - 1) : ∃ Y, openingTurns m bits = lanesBefore m bits l ++ Y := by
+theorem shape_lanes (m bits l : Nat) (hl : l ≤ levelsAt m - 1) :
+    ∃ Y, openingTurns m bits = lanesBefore m bits l ++ (laneTurns m l bits ++ Y) := by
   obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hl
-  refine ⟨((List.range k).map (l + ·)).flatMap (fun l' => laneTurns m l' bits ++ foldTurns m l' bits) ++
-    (laneTurns m (l + k) bits ++ lastTurns m bits), ?_⟩
-  rw [openingTurns, hk, List.range_add, List.flatMap_append]
-  simp [lanesBefore]
+  cases k with
+  | zero =>
+    refine ⟨lastTurns m bits, ?_⟩
+    rw [openingTurns, hk]
+    simp [lanesBefore]
+  | succ k =>
+    refine ⟨foldTurns m l bits ++ ((List.range k).map (l + 1 + ·)).flatMap
+      (fun l' => laneTurns m l' bits ++ foldTurns m l' bits) ++ (laneTurns m (l + 1 + k) bits ++ lastTurns m bits), ?_⟩
+    rw [openingTurns, hk, show l + (k + 1) = l + 1 + k by omega, List.range_add, List.range_succ, List.flatMap_append]
+    simp [lanesBefore, Nat.add_assoc]
 
 theorem drawCount_lanesBefore (m bits l : Nat) :
     drawCount (lanesBefore m bits l) = 2 + ((List.range l).map fun l' => lanesAt m l' + 7).sum := by
@@ -145,7 +155,7 @@ theorem lanes_coinsBefore (S : Constraints) (w : Fin 2) (l : Nat) (hl : l ≤ la
     coinsBefore coin numberBits c (lanesMove S numberBits w l) = coinsBefore coin numberBits c' (lanesMove S numberBits w l) := by
   have hl' : l ≤ levelsAt S.m - 1 := by simpa [lastIndex, length_schedule] using hl
   obtain ⟨Y, shape⟩ := shape_lanes S.m numberBits l hl'
-  refine opening_coinsBefore coin numberBits S w _ Y shape c c' pts first fit fitW fitW' (by simp only [frontDraws, hz, hlc, hr]) ?_
+  refine opening_coinsBefore coin numberBits S w _ _ shape c c' pts first fit fitW fitW' (by simp only [frontDraws, hz, hlc, hr]) ?_
   have head : ∀ oc : OpeningCoins E, oc.Fit S → openingDraws coin numberBits oc = ([(Format.count (Format.number coin numberBits)
       oc.point.length).write oc.point, (Format.number coin numberBits).write oc.batch] ++
         (oc.folds.take l).flatMap (foldDraws coin numberBits)) ++ ((oc.folds.drop l).flatMap (foldDraws coin numberBits) ++
