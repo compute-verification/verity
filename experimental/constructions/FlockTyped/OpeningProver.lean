@@ -10,6 +10,10 @@ open Verity
 
 instance {E : Type} [OfNat E 0] : Zero (Wide E) := ⟨⟨0, 0⟩⟩
 
+/-- The prover's private input at the constraints: the table, and its random bits (the leaves' salts; masked, the
+    pads). -/
+structure Witness (S : Constraints) where (table : Table S) (tape : List Bool)
+
 /-! ## The computation's pieces, in the order the prover runs them -/
 section prover
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
