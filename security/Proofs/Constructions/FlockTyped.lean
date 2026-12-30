@@ -82,6 +82,7 @@ import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -180,4 +181,5 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 (`masked_checkHidden`).
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
+`DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 -/
