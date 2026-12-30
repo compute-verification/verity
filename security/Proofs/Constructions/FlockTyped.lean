@@ -156,6 +156,8 @@ import Proofs.Constructions.FlockTyped.MaskedCoins
 import Proofs.Constructions.FlockTyped.MaskedCausal
 import Proofs.Constructions.FlockTyped.MaskedStops
 import Proofs.Constructions.FlockTyped.DeployedCodecs
+import Proofs.Constructions.FlockTyped.MaskedHonestLaw
+import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
@@ -179,8 +181,7 @@ import Proofs.Constructions.FlockTyped.ConversationSound
 # The proofs about Flock and masked Flock
 
 What `experimental/constructions/FlockTyped.lean` states is proved here, except `KnowledgeSoundness`, which follows from
-named counts not all proved, and `Simulation`, `MaskedHonestLaw` and `MaskedConversationCompleteness`. A line is a group
-of files, what it proves, and its headline theorems.
+named counts not all proved, and `Simulation`. A line is a group of files, what it proves, and its headline theorems.
 
 ## The kit
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
@@ -228,7 +229,10 @@ of files, what it proves, and its headline theorems.
 * `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
 * `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
 * `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
-* `MaskedStops`: the draws by each of a masked repetition's stops (`drawsIn_rank`, `rank_coins_fixed`).
+* `MaskedStops`: the masked prover's stop at each move reads only the coins drawn by it, and it stops at some move
+  exactly where the coins stop it (`MaskedSessionCoins.stopsAt_fixed`, `stopsAt_iff`).
+* `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
+  (`masked_honest_law`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
@@ -282,4 +286,6 @@ of files, what it proves, and its headline theorems.
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
 * `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
 * `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
+* `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
+  `masked_conversation_statement_complete`).
 -/
