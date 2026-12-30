@@ -92,7 +92,7 @@ def Matches (m : ℕ) (sch : _root_.Flock.Schedule) : Prop :=
       (levelAt m l).lanes = (if l = 0 then firstLanes m else 4) ∧
       (l + 1 < levelsAt m → (levelAt m (l + 1)).cols + 3 = (levelAt m l).cols) ∧ 4 ≤ (levelAt m l).cols + 1
 
-instance (m : ℕ) (sch : _root_.Flock.Schedule) : Decidable (Matches m sch) := by unfold Matches; infer_instance
+instance instDecidableMatches (m : ℕ) (sch : _root_.Flock.Schedule) : Decidable (Matches m sch) := by unfold Matches; infer_instance
 
 /-- **The deployed schedule matches the typed one** at every m it serves. -/
 theorem matches_of (m : ℕ) (low : 22 ≤ m) (high : m ≤ 35) : ∀ sch ∈ _root_.Flock.fast100 m, Matches m sch := by
