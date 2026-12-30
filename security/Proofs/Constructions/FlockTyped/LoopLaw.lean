@@ -49,8 +49,9 @@ theorem lincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p) (coin
       ∀ j, run (.inr (j, ())) = some (pair.encode ((lincheckTables r c z).2.1 j)) := by
   have h := tableLoop_honest lincheck_moves (fun _ => ()) (fun _ => trivial) input hv coin width pair claim request coins c z r x long
     back pairBack claimBack drawn start held
+  rw [lincheckTables_eq]
   refine ⟨h.1.trans ?_, h.2⟩
-  simp only [lincheckTables, dot_eq]
+  simp only [dot_eq]
   rfl
 
 /-- **The zerocheck's graph, run honestly**, on the tables a and b at the coins r, from the claim Σ eq(x, j)·a(j)·b(j),
