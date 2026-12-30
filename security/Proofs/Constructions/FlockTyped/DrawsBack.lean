@@ -16,6 +16,9 @@ variable {X Y : Type}
 
 theorem reads_pure (x : X) : Reads (pure x : Draws X) [] x := fun _ => rfl
 
+theorem prepend_succ {n : Nat} (v : Fin (n + 1) → X) : prepend (v 0) (fun i => v i.succ) = v :=
+  funext fun ⟨i, _⟩ => by cases i <;> rfl
+
 theorem reads_vectorM (r : Draws X) (w : X → Message) (back : ∀ x, Reads r (w x) x) :
     ∀ (n : Nat) (v : Fin n → X), Reads (vectorM r n) (List.ofFn fun i => w (v i)).flatten v
   | 0, v => fun rest => by
@@ -25,10 +28,8 @@ theorem reads_vectorM (r : Draws X) (w : X → Message) (back : ∀ x, Reads r (
   | n + 1, v => fun rest => by
     have tail := reads_vectorM r w back n (fun i => v i.succ) rest
     have first := back (v 0) ((List.ofFn fun i => w (v i.succ)).flatten ++ rest)
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v :=
-      funext fun i => by cases i using Fin.cases <;> rfl
     simp only [vectorM, StateT.run_bind, List.ofFn_succ, List.flatten_cons, List.append_assoc, first, tail,
-      StateT.run_pure, Option.bind_eq_bind, Option.bind_some, e]
+      StateT.run_pure, Option.bind_eq_bind, Option.bind_some, prepend_succ]
     rfl
 
 theorem reads_listM (r : Draws X) (w : X → Message) (back : ∀ x, Reads r (w x) x) :
@@ -82,8 +83,7 @@ theorem reads_next_vector {X : Type} (f : Format X) (each : ∀ x, Reads (Draws.
     simp only [Format.vector, Format.writeVector, Format.readVector, List.append_assoc, first, Option.bind_some]
     simp only [Format.vector] at tail
     rw [tail]
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v := funext fun i => by cases i using Fin.cases <;> rfl
-    simp [e]
+    simp [prepend_succ]
 
 omit long back in
 theorem reads_next_count {X : Type} (f : Format X) (each : ∀ x, Reads (Draws.next f) (f.write x) x) :

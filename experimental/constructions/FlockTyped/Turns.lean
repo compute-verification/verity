@@ -49,7 +49,7 @@ def writeVector (f : Format X) : (n : Nat) → (Fin n → X) → Message
 
 def readVector (f : Format X) : (n : Nat) → Message → Option ((Fin n → X) × Message)
   | 0, m => some (Fin.elim0, m)
-  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (Fin.cases x v, m)
+  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (prepend x v, m)
 
 /-- n values, one after another. -/
 def vector (f : Format X) (n : Nat) : Format (Fin n → X) := ⟨writeVector f n, readVector f n⟩
@@ -164,7 +164,7 @@ def vectorM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m
   | n + 1 => do
     let x ← r
     let v ← vectorM r n
-    pure (Fin.cases x v)
+    pure (prepend x v)
 
 def listM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m (List X)
   | 0 => pure []
