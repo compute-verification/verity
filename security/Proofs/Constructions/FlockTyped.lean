@@ -116,6 +116,8 @@ import Proofs.Constructions.FlockTyped.ZkHonestLink
 import Proofs.Constructions.FlockTyped.ZkHonestPointwise
 import Proofs.Constructions.FlockTyped.ZkWindowEquiv
 import Proofs.Constructions.FlockTyped.ZkWindowSplits
+import Proofs.Constructions.FlockTyped.ZkSimPointwise
+import Proofs.Constructions.FlockTyped.ZkSimSplit
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
 import Proofs.Constructions.FlockTyped.DeployedMaskedOpening

@@ -8,6 +8,13 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
+/-- A table holds the public table's bit at every region position. -/
+def RegionsPublic (S : Constraints) (z : Table S) : Prop :=
+  ∀ R ∈ S.regions, ∀ (o : Fin (2 ^ S.blocksLog)) (c : Fin (2 ^ S.kLog)) (i : Fin (2 ^ R.free.length)), R.At c i →
+    publicTable S o c = z o c
+
+theorem regionsPublic_publicTable (S : Constraints) : RegionsPublic S (publicTable S) := fun _ _ _ _ _ _ => rfl
+
 /-- At a satisfying table, the public table is the table at every region position. -/
 theorem publicTable_at (S : Constraints) (z : Table S) (hz : Satisfies S z) {R : Region S.kLog S.blocksLog}
     (mem : R ∈ S.regions) (o : Fin (2 ^ S.blocksLog)) {c : Fin (2 ^ S.kLog)} {i : Fin (2 ^ R.free.length)}
@@ -54,9 +61,18 @@ theorem regionTail_off [CharP F 2] (S : Constraints) (R : Region S.kLog S.blocks
   rw [coord, bitY]
   cases e : ((128 * y + v) % 2 ^ S.kLog).testBit j.val <;> cases f : R.fixed.testBit j.val <;> simp_all
 
-theorem link_slices_public [CharP F 2] [Extension F] [DecidableEq F] (packing : Packing F) :
-    LinkSlicesPublic packing := by
-  intro S sl z bits bits' points ab cc c i v whole unread hz
+theorem Satisfies.regionsPublic {S : Constraints} {z : Table S} (hz : Satisfies S z) : RegionsPublic S z :=
+  fun _ mem o _ _ at_ => publicTable_at S z hz mem o at_
+
+/-- **The link claims' slices are public** at every table holding the public bits at the region positions, on regions
+    of whole words that do not read the slot, filled from any bits. -/
+theorem link_slices_at [CharP F 2] [Extension F] [DecidableEq F] (packing : Packing F) (S : Constraints)
+    (sl : MaskSlot) (z : Table S) (bits bits' : ℕ → Bool) (points : LinkPoints F S) (ab cc : Claim F F S)
+    (c : RingSwitchCoins F S) (i : Fin (2 * S.regions.length)) (v : Fin 128) (whole : S.WholeWords)
+    (unread : sl.Unread S) (hreg : RegionsPublic S z) :
+    (ringSwitch packing S (fillSlot sl bits z) (gather ab cc (link S points)) c).2.slices (linkClaim S i) v =
+      (ringSwitch packing S (fillSlot sl bits' (publicTable S)) (gather ab cc (link S points)) c).2.slices
+        (linkClaim S i) v := by
   have mem : S.regions.get ⟨i.val / 2, by omega⟩ ∈ S.regions := List.get_mem _ _
   have claim : gather ab cc (link S points) (linkClaim S i) =
       regionClaim S (S.regions.get ⟨i.val / 2, by omega⟩) (points ⟨i.val % 2, by omega⟩) := by
@@ -76,7 +92,7 @@ theorem link_slices_public [CharP F 2] [Extension F] [DecidableEq F] (packing : 
       have := R.pos_at (R.index c')
       rwa [R.pos_index c' agree] at this
     have off : sl.has c'.val = false := unread.2.2.2 R mem c' _ at_
-    have pub := publicTable_at S z hz mem ⟨_, lt⟩ at_
+    have pub := hreg R mem ⟨_, lt⟩ _ _ at_
     simp only [bit, lt, ↓reduceDIte, fillSlot]
     simp only [c'] at off pub
     rw [off, pub]
@@ -85,5 +101,10 @@ theorem link_slices_public [CharP F 2] [Extension F] [DecidableEq F] (packing : 
     obtain ⟨j, hj, ne⟩ := agree
     rw [regionTail_off S R (whole R mem) r y.val v.val hv j hj ne]
     split <;> split <;> simp
+
+theorem link_slices_public [CharP F 2] [Extension F] [DecidableEq F] (packing : Packing F) :
+    LinkSlicesPublic packing :=
+  fun S sl z bits bits' points ab cc c i v whole unread hz =>
+    link_slices_at packing S sl z bits bits' points ab cc c i v whole unread hz.regionsPublic
 
 end Constructions.FlockTyped

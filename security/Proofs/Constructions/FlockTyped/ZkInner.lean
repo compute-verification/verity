@@ -183,10 +183,10 @@ theorem maskedClaim_pair (r : Fin 2) (k : Fin S.claims) (hk : k.val < 2) :
   constructor <;> apply Fin.ext <;> simp <;> omega
 
 /-- **The rebuilt messages' slices are the honest prover's**: the masked claims' from the core's ν + Φ(u), the region
-    claims' the public ones, at a satisfying table whose regions are of whole words, on an aligned slot they do not
-    read. -/
+    claims' the public ones, at a table holding the public bits at the region positions, whose regions are of whole
+    words, on an aligned slot they do not read. -/
 theorem slices_view (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : MaskAt S sl) (al : sl.Aligned S)
-    (whole : S.WholeWords) (unread : sl.Unread S) (hz : Satisfies S w) (k : Fin S.claims) (v : Fin 128) :
+    (whole : S.WholeWords) (unread : sl.Unread S) (hreg : RegionsPublic S w) (k : Fin S.claims) (v : Fin 128) :
     (if h : k.val < 2 then ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c
         M).nu w + (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).maskHom
           u) ⟨2 * r.val + k.val, by show _ < 4; omega⟩ v
@@ -203,7 +203,7 @@ theorem slices_view (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : 
     have e : (⟨k, hk'⟩ : Fin S.claims) = linkClaim S ⟨k - 2, by unfold Constraints.claims at hk'; omega⟩ := by
       apply Fin.ext; simp [linkClaim]; omega
     rw [e, frontPhases_slices lagrange skip pinned packing S c r _ (fillSlot sl (fun _ => false) (publicTable S)), filledAt,
-      link_slices_public packing S sl w _ (fun _ => false) c.points _ _ _ _ v whole unread hz]
+      link_slices_at packing S sl w _ (fun _ => false) c.points _ _ _ _ v whole unread hreg]
     simp only [slicesAt]
     rw [frontPhases_slices lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) (publicTable S))
       (fillSlot sl (fun _ => false) (publicTable S))]
@@ -346,7 +346,7 @@ theorem messages_view (r : Fin 2) (w : Table S)
     congr 1
     funext k v
     exact slices_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ.1 al
-      whole unread hz k v
+      whole unread hz.regionsPublic k v
   · exact blinded_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ.1 κ.2.1
       t (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r) hc h1 h2
   · show List.ofFn _ = (blindsAt S κ.2.1).padding (hiddenLevel0 S.m) r.val (c.rep r).plain.opening.lanes0 (c.rep r).pair

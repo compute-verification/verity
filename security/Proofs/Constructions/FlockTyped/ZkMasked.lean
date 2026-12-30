@@ -1,10 +1,10 @@
 import Proofs.Constructions.FlockTyped.ZkInner
-import Proofs.Constructions.FlockTyped.ZkWindowSplits
+import Proofs.Constructions.FlockTyped.ZkSimSplit
 import Proofs.Constructions.FlockTyped.Completeness
 
 /-! **Masked Flock is honest-verifier zero knowledge** on the ordinary functions (`masked_flock_zk`), from the
 zero-knowledge core's one table at `tableAt`, with the leaf hash's hiding (`LeafHides`, δ a leaf) the only idealized
-primitive; the links it does not yet prove are its hypotheses (`SimAssembled`, `RankAt`, `PaddingAt`). -/
+primitive; the links it does not yet prove are its hypotheses (`RankAt`, `PaddingAt`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common Game
@@ -50,8 +50,6 @@ include facts fixed pf in
     and both repetitions' unshown pads columns), where the leaf hash hides up to δ a leaf (`LeafHides`). Where the
     prover stops at the coins, both stop. -/
 theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
-    (simulated : SimAssembled lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit
-      constraints slot)
     (rank : RankAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints slot)
     (pads : PaddingAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints
       slot)
@@ -132,7 +130,8 @@ theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
       encode slot (honest_pointwise lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D
       commit constraints encode slot) (window_splits lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
       point low D commit constraints slot) M s a c cov hz hc hst (fun m => Ev (some m)),
-      simulated M s c cov hc hst (fun m => Ev (some m))]
+      sim_assembled lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints slot
+        M s c cov hc hst (fun m => Ev (some m))]
     have card : Fintype.card (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
         (constraints s) (slot s) c M).Hid =
         (c.hidden0 low).length + 2 * (2 ^ innerDepth (padCount (constraints s)) - innerQueries) := by

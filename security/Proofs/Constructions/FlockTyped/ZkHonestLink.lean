@@ -130,6 +130,18 @@ def WindowSplits : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSession
     ∀ x, (window x.1).reading = honestTape lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
       (constraints s) (slot s) c M (Φ x).1.1 (Φ x).1.2
 
+/-- **Two finite draws, relabelled, give every event the same probability**: with finite nonempty J beside A and J′
+    beside B in bijection, f on A and g on B agreeing along it. -/
+theorem prCoin_relabel {A B J J' R : Type} [Fintype A] [Fintype B] [Fintype J] [Fintype J'] [Nonempty J] [Nonempty J']
+    (Φ : A × J ≃ B × J') (f : A → R) (g : B → R) (h : ∀ x, f x.1 = g (Φ x).1) (Ev : R → Prop) :
+    prCoin (fun a => Ev (f a)) = prCoin (fun b => Ev (g b)) := by
+  rw [← FlockSoundness.ZK.prCoin_fst (E := J) (fun a => Ev (f a)),
+    ← FlockSoundness.ZK.prCoin_fst (E := J') (fun b => Ev (g b)),
+    ← FlockSoundness.ZK.prCoin_congr_equiv Φ (fun y => Ev (g y.1))]
+  congr 1
+  funext x
+  rw [h]
+
 /-- **Link 1 from its two parts.** -/
 theorem honest_assembled
     (hp : HonestPointwise lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit
@@ -140,23 +152,8 @@ theorem honest_assembled
       encode slot := by
   intro M s a c cov hz hc hst Ev
   obtain ⟨J, J', iJ, iJ', nJ, nJ', Φ, hΦ⟩ := hw M s c cov hc
-  have e1 := FlockSoundness.ZK.prCoin_congr_equiv Φ (fun y => Ev (maskedResponse D commit constraints encode slot
-    lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a (honestTape lagrange skip pinned
-      packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M y.1.1 y.1.2) c).1)
-  simp only [← hΦ, maskedResponse_reading] at e1
-  have e2 := FlockSoundness.ZK.prCoin_fst (E := J) (fun t : Window F (constraints s) (slot s) saltBits =>
-    Ev (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
-      point low s a (window t) c).1)
-  have e3 := FlockSoundness.ZK.prCoin_fst (E := J') (fun p : (tableAt lagrange skip pinned packing ω padding node leaf
-      tauLeaf saltBits point low (constraints s) (slot s) c M).Rand × ((tableAt lagrange skip pinned packing ω padding
-        node leaf tauLeaf saltBits point low (constraints s) (slot s) c M).Hid → SaltBits saltBits) =>
-    Ev (assemble lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M
-      ((hm96At lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c
-        M).viewR (encode s a) p.1 p.2)))
-  rw [← e2, e1, ← e3]
-  congr 1
-  funext y
-  rw [hp M s a c cov hz hc hst]
+  refine prCoin_relabel Φ _ _ (fun x => ?_) Ev
+  rw [← maskedResponse_reading, hΦ x, hp M s a c cov hz hc hst]
 
 end link
 

@@ -147,22 +147,25 @@ theorem maskEquiv_bits (al : sl.Aligned S) (u : MaskAt S sl) :
   · have hw : ¬ t / 128 < maskWords S sl := by omega
     simp only [ht, hw, ↓reduceDIte]
 
-/-- The extra lanes, two a repetition, as level 0's four. -/
-def extraEquiv : (Fin 2 → Fin 2 → Fin (words0 S) → F) ≃ (Fin extraLanes → Fin (2 ^ (hiddenLevel0 S.m).cols) → F) where
-  toFun R e := R ⟨e.val / 2, by have := e.isLt; simp only [extraLanes] at this; omega⟩
-    ⟨e.val % 2, Nat.mod_lt _ (by decide)⟩
-  invFun R a b := R ⟨2 * a.val + b.val, by simp only [extraLanes]; omega⟩
+/-- Two pairs, two a repetition, as four: pair (a, b) at 2a + b. -/
+def quadEquiv {α : Type} : (Fin 2 → Fin 2 → α) ≃ (Fin 4 → α) where
+  toFun R e := R ⟨e.val / 2, by omega⟩ ⟨e.val % 2, Nat.mod_lt _ (by decide)⟩
+  invFun R a b := R ⟨2 * a.val + b.val, by omega⟩
   left_inv R := by
-    funext a b col
+    funext a b
     dsimp only
     congr 1 <;> apply Fin.ext <;> dsimp only <;> omega
   right_inv R := by
-    funext e col
+    funext e
     dsimp only
     congr 1
     apply Fin.ext
     dsimp only
     omega
+
+/-- The extra lanes, two a repetition, as level 0's four. -/
+def extraEquiv : (Fin 2 → Fin 2 → Fin (words0 S) → F) ≃ (Fin extraLanes → Fin (2 ^ (hiddenLevel0 S.m).cols) → F) :=
+  quadEquiv
 
 /-- The lanes' paddings, then the extra lanes'. -/
 def padEquiv0 : (Fin (lanes0 S) → Fin (pad0 S) → F) × (Fin 2 → Fin 2 → Fin (pad0 S) → F) ≃
@@ -233,29 +236,51 @@ abbrev Unread : Type :=
     (Fin 2 → Fin innerQueries → M.B × SaltBits saltBits) ×
     (Fin 2 → Fin (2 ^ innerDepth (padCount S) - innerQueries) → M.B × SaltBits saltBits) × (Fin 2 → M.B × SaltBits saltBits)
 
+/-- What a window's level 0 is drawn from: level 0's salts by kind of row and each repetition's above level 0, the
+    core's mask slot, the extra lanes, and the lanes' and the extra lanes' paddings. -/
+abbrev Level0Draw :=
+  (((Fin (c.opened0 low).length → SaltBits saltBits) × (Fin (c.hidden0 low).length → SaltBits saltBits)) ×
+    (Fin 2 → Fin (aboveTapeLength saltBits S.m) → ZMod 2)) × MaskAt S sl × (Fin 2 → Fin 2 → Fin (words0 S) → F) ×
+    ((Fin (lanes0 S) → Fin (pad0 S) → F) × (Fin 2 → Fin 2 → Fin (pad0 S) → F))
+
+/-- **A window from its level 0's draw and its pads' draw**, P, which `pe` gives as both repetitions' pads windows. -/
+def windowOf (al : sl.Aligned S) {P : Type} (pe : P ≃ (Fin 2 → PadsWindow F (padCount S) saltBits)) :
+    (Level0Draw (F := F) saltBits low S sl c) × P ≃ Window F S sl saltBits where
+  toFun x := ⟨saltsEquiv saltBits low S c x.1.1, maskEquiv S sl al x.1.2.1, extraEquiv S x.1.2.2.1, padEquiv0 S x.1.2.2.2,
+    pe x.2⟩
+  invFun t := (((saltsEquiv saltBits low S c).symm t.salts, (maskEquiv S sl al).symm t.slot, (extraEquiv S).symm t.extra,
+    (padEquiv0 S).symm t.pad), pe.symm t.pads)
+  left_inv x := by simp only [Equiv.symm_apply_apply]
+  right_inv t := by simp only [Equiv.apply_symm_apply]
+
+omit [Field F] [CharP F 2] [Extension F] [DecidableEq F] in
+theorem padsShown_fit (hc : c.Fit) (r : Fin 2) : (c.shown low r).length = innerQueries :=
+  padsShown_length low _ _ (by
+    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
+    · exact hc.1.2.2
+    · exact hc.2.2.2)
+
 /-- The core's randomness and hidden salts, the unread pads beside them, sorted by where the window reads them. -/
 def sortEquiv : ((𝒯).Rand × ((𝒯).Hid → SaltBits saltBits)) × (Fin 2 → F × F) ≃
-    ((((Fin (c.opened0 low).length → SaltBits saltBits) × (Fin (c.hidden0 low).length → SaltBits saltBits)) ×
-      (Fin 2 → Fin (aboveTapeLength saltBits S.m) → ZMod 2)) × MaskAt S sl × (Fin 2 → Fin 2 → Fin (words0 S) → F) ×
-      ((Fin (lanes0 S) → Fin (pad0 S) → F) × (Fin 2 → Fin 2 → Fin (pad0 S) → F)) × (Fin 2 → RepDraw (F := F) S saltBits)) ×
+    ((Level0Draw (F := F) saltBits low S sl c) × (Fin 2 → RepDraw (F := F) S saltBits)) ×
     Unread leaf saltBits low S c M where
   toFun y :=
     let κ := y.1.1
     let ys := y.1.2
     let s := κ.2.2.2.2.2.2
-    ((((s.1, fun q => ys (.inl q)), s.2.2.2.2.2.2.2.2), κ.1, κ.2.1.2.1, (κ.2.1.1, κ.2.1.2.2),
+    (((((s.1, fun q => ys (.inl q)), s.2.2.2.2.2.2.2.2), κ.1, κ.2.1.2.1, (κ.2.1.1, κ.2.1.2.2)),
       fun r => ((κ.2.2.1 r, y.2 r), κ.2.2.2.1 r, κ.2.2.2.2.2.1 r, κ.2.2.2.2.1 r,
         (s.2.2.2.1 r, fun k => ys (.inr (r, k))), s.2.2.2.2.2.2.1 r)),
       (s.2.1, s.2.2.1, s.2.2.2.2.1, s.2.2.2.2.2.1, s.2.2.2.2.2.2.2.1))
   invFun x :=
-    ((((x.1.2.1, (x.1.2.2.2.1.1, x.1.2.2.1, x.1.2.2.2.1.2), fun r => (x.1.2.2.2.2 r).1.1,
-      fun r => (x.1.2.2.2.2 r).2.1, fun r => (x.1.2.2.2.2 r).2.2.2.1, fun r => (x.1.2.2.2.2 r).2.2.1,
-      x.1.1.1.1, x.2.1, x.2.2.1, fun r => (x.1.2.2.2.2 r).2.2.2.2.1.1, x.2.2.2.1, x.2.2.2.2.1,
-      fun r => (x.1.2.2.2.2 r).2.2.2.2.2, x.2.2.2.2.2, x.1.1.2),
+    ((((x.1.1.2.1, (x.1.1.2.2.2.1, x.1.1.2.2.1, x.1.1.2.2.2.2), fun r => (x.1.2 r).1.1,
+      fun r => (x.1.2 r).2.1, fun r => (x.1.2 r).2.2.2.1, fun r => (x.1.2 r).2.2.1,
+      x.1.1.1.1.1, x.2.1, x.2.2.1, fun r => (x.1.2 r).2.2.2.2.1.1, x.2.2.2.1, x.2.2.2.2.1,
+      fun r => (x.1.2 r).2.2.2.2.2, x.2.2.2.2.2, x.1.1.1.2),
       fun h => match h with
-        | .inl q => x.1.1.1.2 q
-        | .inr (r, k) => (x.1.2.2.2.2 r).2.2.2.2.1.2 k)),
-      fun r => (x.1.2.2.2.2 r).1.2)
+        | .inl q => x.1.1.1.1.2 q
+        | .inr (r, k) => (x.1.2 r).2.2.2.2.1.2 k)),
+      fun r => (x.1.2 r).1.2)
   left_inv y := by
     obtain ⟨⟨κ, ys⟩, ex⟩ := y
     refine Prod.ext (Prod.ext rfl ?_) rfl
@@ -268,12 +293,8 @@ def sortEquiv : ((𝒯).Rand × ((𝒯).Hid → SaltBits saltBits)) × (Fin 2 �
 def windowSplit (al : sl.Aligned S) (hc : c.Fit) :
     ((𝒯).Rand × ((𝒯).Hid → SaltBits saltBits)) × (Fin 2 → F × F) ≃ Window F S sl saltBits × Unread leaf saltBits low S c M :=
   (sortEquiv lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).trans
-    (Equiv.prodCongr ((Equiv.prodCongr (saltsEquiv saltBits low S c) (Equiv.prodCongr (maskEquiv S sl al)
-      (Equiv.prodCongr (extraEquiv S) (Equiv.prodCongr (padEquiv0 S) (Equiv.piCongrRight fun r =>
-        repEquiv saltBits low S c r (padsShown_length low _ _ (by
-          rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-          · exact hc.1.2.2
-          · exact hc.2.2.2))))))).trans Window.equiv.symm) (Equiv.refl _))
+    (Equiv.prodCongr (windowOf saltBits low S sl c al
+      (Equiv.piCongrRight fun r => repEquiv saltBits low S c r (padsShown_fit low S c hc r))) (Equiv.refl _))
 
 omit [DecidableEq F] in
 /-- **On the window from the core's randomness, the prover reads the honest tape.** -/

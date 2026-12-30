@@ -47,7 +47,8 @@ def HonestAssembled : Prop := ∀ (M : Hm96Leaf leaf saltBits) s a (c : MaskedSe
 
 /-- **Link 2: the simulator's response is the core's simulated view, assembled.** At a covered statement and coins of
     the deployed lengths where the prover does not stop, the simulator's response over its window and `assemble` of
-    `S_shvzk`'s view with real leaves (`Hm96.simR`) on the public table give every event the same probability. -/
+    `S_shvzk`'s view with real leaves (`Hm96.simR`) on the public table give every event the same probability. Proved as
+    `sim_assembled` (`ZkSimSplit.lean`). -/
 def SimAssembled : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSessionCoins F (constraints s)),
   Covered D commit constraints slot s → c.Fit → c.stops packing pinned (slot s) = false →
   ∀ Ev : MaskedSessionResponse Digest F (constraints s) → Prop,
