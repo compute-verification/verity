@@ -2,7 +2,7 @@ import Proofs.Flock.Soundness.Refine.StmtOf
 
 /-! **The rows a deployed statement's matrices have**, listed: `statementRow` lists a column as many times as
 the layout has the cell (`statementRow_count`), so `matA` and `matB` are the lists' counts mod 2. The ranges' part of a
-row is read from its slot type's rows, Δ's from a table of its pairs by row. -/
+row is read from its slot type's rows, built once a range, Δ's from a table of its pairs by row. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine
@@ -37,13 +37,36 @@ def slotRowB (st : Stmt) : Kind → ℕ → List ℕ
       | none => []
   | .mask => fun i => [i]
 
-/-- Row i of the ranges' slots: each range's own row in the slot that holds i, at the columns no later range covers. -/
-def rangeRow (row : Kind → ℕ → List ℕ) : List Range → ℕ → List ℕ
-  | [], _ => []
-  | r :: rs, i =>
-    let slot := 2 ^ r.slotLog
-    (if covers r i then (((row r.kind (i % slot)).filter (· < slot)).map (i / slot * slot + ·)).filter
-      fun c => (lastCover rs c).isNone else []) ++ rangeRow row rs i
+/-- A range's slots, built once and read by every row in them: its columns run from `start` to `stop`, its slot type's
+rows are `rows`, inside a slot of `size` columns, and `later` are the later ranges that meet it. -/
+structure Slots where (start stop size : ℕ) (rows : Array (List ℕ)) (later : List Range)
+
+/-- Two ranges have a column in common only if they meet. -/
+def meets (r s : Range) : Bool :=
+  decide (s.pos0 * 2 ^ s.slotLog < (r.pos0 + r.count) * 2 ^ r.slotLog ∧
+    r.pos0 * 2 ^ r.slotLog < (s.pos0 + s.count) * 2 ^ s.slotLog)
+
+/-- Every range's slots, in order, on the side whose slot types' rows are `row`. -/
+def slotsOf (row : Kind → ℕ → List ℕ) : List Range → List Slots
+  | [] => []
+  | r :: rs =>
+    let size := 2 ^ r.slotLog
+    ⟨r.pos0 * size, (r.pos0 + r.count) * size, size,
+      (Array.range size).map fun i => (row r.kind i).filter (· < size), rs.filter (meets r)⟩ :: slotsOf row rs
+
+/-- The columns of `row` moved up by `base`, those below N, before `rest`; n is N, computed once. -/
+def place {N : ℕ} (n : {n // n = N}) (base : ℕ) : List ℕ → List (Fin N) → List (Fin N)
+  | [], rest => rest
+  | c :: row, rest => if h : base + c < n.val then ⟨base + c, n.property ▸ h⟩ :: place n base row rest else place n base row rest
+
+/-- Row i's cells in a range's slots, before `rest`: its slot type's row in the slot that holds i, at the columns no later
+range covers. -/
+def Slots.cells (s : Slots) {N : ℕ} (n : {n // n = N}) (i : ℕ) (rest : List (Fin N)) : List (Fin N) :=
+  if s.start ≤ i ∧ i < s.stop then
+    let base := i / s.size * s.size
+    let row := s.rows.getD (i % s.size) []
+    place n base (if s.later.isEmpty then row else row.filter fun c => (lastCover s.later (base + c)).isNone) rest
+  else rest
 
 /-- Δ's pairs (i, c) by row, below n. -/
 def deltaRows (n : ℕ) (d : Array (ℕ × ℕ)) : Array (List ℕ) :=
@@ -141,32 +164,87 @@ theorem slot_count (row : List ℕ) {slot : ℕ} (pos : 0 < slot) (q c : ℕ) :
     have lt : t < slot := by simpa using (List.mem_filter.mp ht).2
     rw [Nat.mul_comm, Nat.mul_add_div pos, Nat.div_eq_of_lt lt, Nat.add_zero]
 
-theorem rangeRow_count (row : Kind → ℕ → List ℕ) (side : Kind → ℕ → ℕ → ℕ)
-    (same : ∀ k i c, (row k i).count c = side k i c) (i c : ℕ) :
-    ∀ rs, (rangeRow row rs i).count c = rangeCnt side rs i c
-  | [] => rfl
+theorem place_count {N : ℕ} (n : {n // n = N}) (base : ℕ) (c : Fin N) : ∀ (row : List ℕ) (rest : List (Fin N)),
+    (place n base row rest).count c = (row.map (base + ·)).count c.val + rest.count c
+  | [], rest => by simp [place]
+  | d :: row, rest => by
+    have ih := place_count n base c row rest
+    unfold place
+    split
+    · rw [List.count_cons, ih, List.map_cons, List.count_cons]
+      simp only [beq_iff_eq, Fin.ext_iff]
+      omega
+    · next h =>
+      rw [ih, List.map_cons, List.count_cons_of_ne (by have := c.isLt; have := n.property; omega)]
+
+theorem lastCover_none : ∀ (rs : List Range) (c : ℕ), lastCover rs c = none ↔ ∀ r ∈ rs, ¬ covers r c
+  | [], _ => by simp [lastCover]
+  | r :: rs, c => by
+    rw [lastCover, Option.or_eq_none_iff, lastCover_none rs c]
+    simp [and_comm]
+
+theorem covers_iff (r : Range) (c : ℕ) :
+    covers r c ↔ r.pos0 * 2 ^ r.slotLog ≤ c ∧ c < (r.pos0 + r.count) * 2 ^ r.slotLog := by
+  unfold covers
+  rw [Nat.le_div_iff_mul_le (Nat.two_pow_pos _), Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
+
+/-- At a column r covers, only the ranges that meet r can cover it. -/
+theorem lastCover_meets (r : Range) (rs : List Range) (c : ℕ) (hc : covers r c) :
+    (lastCover (rs.filter (meets r)) c).isNone = (lastCover rs c).isNone := by
+  rw [Bool.eq_iff_iff, Option.isNone_iff_eq_none, Option.isNone_iff_eq_none, lastCover_none, lastCover_none]
+  refine ⟨fun h s hs cov => h s (List.mem_filter.mpr ⟨hs, ?_⟩) cov, fun h s hs => h s (List.mem_filter.mp hs).1⟩
+  rw [covers_iff] at hc cov
+  exact decide_eq_true ⟨by omega, by omega⟩
+
+theorem slots_count (row : Kind → ℕ → List ℕ) (side : Kind → ℕ → ℕ → ℕ)
+    (same : ∀ k i c, (row k i).count c = side k i c) {N : ℕ} (n : {n // n = N}) (i : ℕ) (c : Fin N) (rest : List (Fin N)) :
+    ∀ rs, ((slotsOf row rs).foldr (fun s => s.cells n i) rest).count c = rangeCnt side rs i c + rest.count c
+  | [] => (Nat.zero_add _).symm
   | r :: rs => by
-    have ih := rangeRow_count row side same i c rs
-    rw [rangeRow, List.count_append, ih]
+    have ih := slots_count row side same n i c rest rs
+    have pos := Nat.two_pow_pos r.slotLog
+    rw [slotsOf, List.foldr_cons]
+    generalize (slotsOf row rs).foldr (fun s => s.cells n i) rest = tail at ih ⊢
+    -- the slot's cells are the later ranges' leavings of the slot type's row
+    have cells : (Slots.cells ⟨r.pos0 * 2 ^ r.slotLog, (r.pos0 + r.count) * 2 ^ r.slotLog, 2 ^ r.slotLog,
+        (Array.range (2 ^ r.slotLog)).map fun i => (row r.kind i).filter (· < 2 ^ r.slotLog), rs.filter (meets r)⟩ n i
+          tail).count c = (if covers r i ∧ i / 2 ^ r.slotLog = c.val / 2 ^ r.slotLog ∧ (lastCover rs c.val).isNone then
+            side r.kind (i % 2 ^ r.slotLog) (c.val % 2 ^ r.slotLog) else 0) + tail.count c := by
+      unfold Slots.cells
+      simp only [← covers_iff]
+      by_cases hi : covers r i
+      · rw [ite_eq_left hi, place_count]
+        congr 1
+        have read : ((Array.range (2 ^ r.slotLog)).map fun i => (row r.kind i).filter (· < 2 ^ r.slotLog)).getD
+            (i % 2 ^ r.slotLog) [] = (row r.kind (i % 2 ^ r.slotLog)).filter (· < 2 ^ r.slotLog) := by
+          simp [Array.getD_eq_getD_getElem?, Nat.mod_lt i pos]
+        have drop : ∀ l : List ℕ, (l.map (i / 2 ^ r.slotLog * 2 ^ r.slotLog + ·)).filter
+            (fun c => (lastCover (rs.filter (meets r)) c).isNone) =
+            (if (rs.filter (meets r)).isEmpty then l else l.filter fun c =>
+              (lastCover (rs.filter (meets r)) (i / 2 ^ r.slotLog * 2 ^ r.slotLog + c)).isNone).map
+                (i / 2 ^ r.slotLog * 2 ^ r.slotLog + ·) := fun l => by
+          split
+          · next e => rw [List.isEmpty_iff.mp e]; simp [lastCover]
+          · rw [List.filter_map]; rfl
+        rw [read, ← drop, count_filter', slot_count _ pos, same]
+        by_cases e : i / 2 ^ r.slotLog = c.val / 2 ^ r.slotLog
+        · have hc : covers r c.val := by unfold covers at hi ⊢; rwa [← e]
+          rw [lastCover_meets r rs c.val hc]
+          simp [hi, e]
+        · simp [e]
+      · rw [ite_eq_right hi, ite_eq_right fun h => hi h.1, Nat.zero_add]
+    refine cells.trans ?_
+    rw [ih, ← Nat.add_assoc]
+    congr 1
     unfold rangeCnt
     rw [lastCover]
-    cases h : lastCover rs c with
-    | some r' =>
-      simp only [Option.some_or, Nat.add_eq_right]
-      split
-      · simp [count_filter', h]
-      · rfl
+    cases h : lastCover rs c.val with
+    | some r' => simp
     | none =>
-      simp only [Option.none_or, Nat.add_zero]
-      have at_ := slot_count (row r.kind (i % 2 ^ r.slotLog)) (Nat.two_pow_pos r.slotLog) (i / 2 ^ r.slotLog) c
-      by_cases e : i / 2 ^ r.slotLog = c / 2 ^ r.slotLog
-      · have cov : covers r i ↔ covers r c := by unfold covers; rw [e]
-        by_cases hc : covers r c
-        · rw [ite_eq_left (cov.mpr hc), count_filter', h, ite_eq_left (show (none : Option Range).isNone = true from rfl), at_, ite_eq_left e, same]
-          simp [hc, e]
-        · simp [cov, hc]
-      · rw [ite_eq_right e] at at_
-        split <;> split <;> simp_all
+      by_cases e : i / 2 ^ r.slotLog = c.val / 2 ^ r.slotLog
+      · have cov : covers r i ↔ covers r c.val := by unfold covers; rw [e]
+        by_cases hc : covers r c.val <;> simp [cov, hc, e]
+      · by_cases hc : covers r c.val <;> simp [hc, e]
 
 theorem deltaRows_count (n : ℕ) (d : Array (ℕ × ℕ)) (i c : ℕ) (hi : i < n) :
     ((deltaRows n d).getD i []).count c = dCnt d i c := by
@@ -192,29 +270,22 @@ theorem deltaRows_count (n : ℕ) (d : Array (ℕ × ℕ)) (i c : ℕ) (hi : i <
   rw [deltaRows, go _ _ (by simpa using hi)]
   simp [Array.getD_eq_getD_getElem?, hi, dCnt]
 
-/-- The columns below 2^kLog, as a block's. -/
-def inBlock (kLog : ℕ) (row : List ℕ) : List (Fin (2 ^ kLog)) :=
-  row.filterMap fun c => if h : c < 2 ^ kLog then some ⟨c, h⟩ else none
+/-- One side of a statement's matrices, built once: its ranges' slots and Δ's pairs by row. -/
+structure Side where (slots : List Slots) (delta : Array (List ℕ))
 
-theorem inBlock_count {kLog : ℕ} (c : Fin (2 ^ kLog)) : ∀ row : List ℕ, (inBlock kLog row).count c = row.count c.val
-  | [] => rfl
-  | d :: row => by
-    have ih := inBlock_count c row
-    unfold inBlock at ih ⊢
-    by_cases h : d < 2 ^ kLog
-    · rw [List.filterMap_cons_some (dite_eq_left h), List.count_cons, List.count_cons, ih]
-      simp [Fin.ext_iff]
-    · rw [List.filterMap_cons_none (dite_eq_right h), ih, List.count_cons_of_ne (by have := c.isLt; omega)]
+/-- The side whose slot types' rows are `row` and whose Δ is d. -/
+def sideOf (st : Stmt) (row : Kind → ℕ → List ℕ) (d : Array (ℕ × ℕ)) : Side :=
+  ⟨slotsOf row st.c.ranges.toList, deltaRows (2 ^ st.c.kLog) d⟩
 
-/-- **A deployed statement's row** on one side, whose slot types' rows are `row` and whose Δ's pairs are `delta` by row. -/
-def statementRow (st : Stmt) (row : Kind → ℕ → List ℕ) (delta : Array (List ℕ)) (i : Fin (2 ^ st.c.kLog)) :
-    List (Fin (2 ^ st.c.kLog)) :=
-  inBlock st.c.kLog (rangeRow row st.c.ranges.toList i ++ delta.getD i [])
+/-- **A deployed statement's row** on one side: its cells in each range's slots, then Δ's. -/
+def statementRow (kLog : ℕ) (side : Side) (i : Fin (2 ^ kLog)) : List (Fin (2 ^ kLog)) :=
+  let n : {n // n = 2 ^ kLog} := ⟨2 ^ kLog, rfl⟩
+  side.slots.foldr (fun s => s.cells n i.val) (place n 0 (side.delta.getD i.val []) [])
 
 theorem statementRow_count (st : Stmt) (row : Kind → ℕ → List ℕ) (side : Kind → ℕ → ℕ → ℕ)
     (same : ∀ k i c, (row k i).count c = side k i c) (d : Array (ℕ × ℕ)) (i c : Fin (2 ^ st.c.kLog)) :
-    (statementRow st row (deltaRows (2 ^ st.c.kLog) d) i).count c =
-      rangeCnt side st.c.ranges.toList i c + dCnt d i c := by
-  rw [statementRow, inBlock_count, List.count_append, rangeRow_count row side same, deltaRows_count _ _ _ _ i.isLt]
+    (statementRow st.c.kLog (sideOf st row d) i).count c = rangeCnt side st.c.ranges.toList i c + dCnt d i c := by
+  rw [statementRow, sideOf, slots_count row side same, place_count]
+  simp only [Nat.zero_add, List.map_id', List.count_nil, Nat.add_zero, deltaRows_count _ _ _ _ i.isLt]
 
 end Constructions.FlockTyped.Deployed
