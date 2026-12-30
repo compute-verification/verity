@@ -59,6 +59,8 @@ import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Constructions.FlockTyped.DeployedSessionSound
+import Proofs.Constructions.FlockTyped.PadsLaw
+import Proofs.Constructions.FlockTyped.InnerLaw
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -132,4 +134,8 @@ answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`
 that fits a coin array (`phaseBytes`, `phases_answered`); `DeployedSessionConverse.lean`, the typed check runs the
 deployed repetitions over coin arrays (`repetition_runs`, `session_runs`); `DeployedSessionSound.lean`, `rep_refines`
 through the converse (`repetition_verifyRep`, `repetition_refines`).
+`PadsLaw.lean`, the pads: every slot its own pad, the read cover at the pads is the response, and the zerocheck's,
+lincheck's and ring switch's checks on it are the checks in the clear (`Slot.index_injective`, `eval_read_cover`,
+`read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
+sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`).
 -/

@@ -1,0 +1,141 @@
+import Proofs.Constructions.FlockTyped.PadsLaw
+import constructions.FlockTyped.Inner
+
+/-! The inner argument's law, at a field of characteristic 2: on closed pads, rows that hold and β not zero, the inner
+check accepts the inner argument's honest output. -/
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity
+
+variable {F : Type} [Field F] [CharP F 2] {k : ℕ}
+
+omit [CharP F 2] in
+theorem padDot_sum (a : Fin k → F) (y : List F) : padDot a y = ∑ i, a i * y.getD i 0 := foldr_finRange _
+
+omit [CharP F 2] in
+theorem withPadding_getD (v : Fin k → F) (pad : Fin innerPadding → F) (i : Fin k) :
+    (withPadding v pad).getD i 0 = v i := by
+  simp [withPadding, List.getD_eq_getElem?_getD, List.getElem?_append_left (show (i : ℕ) < (List.ofFn v).length by simp)]
+
+omit [Field F] [CharP F 2] in
+theorem withPadding_get {F : Type} (v : Fin k → F) (pad : Fin innerPadding → F) (i : Fin k) :
+    (withPadding v pad)[(i : ℕ)]? = some (v i) := by
+  simp [withPadding, List.getElem?_append_left (show (i : ℕ) < (List.ofFn v).length by simp)]
+
+omit [CharP F 2] in
+/-- Y's entry at a pad: the pad plus β times the mask's. -/
+theorem combined_getD (β : F) (p : Pads F k) (i : Fin k) :
+    (List.zipWith (fun u v => u + β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)).getD i 0 =
+      p.h i + β * p.μ i := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_zipWith, withPadding_get, withPadding_get]
+  rfl
+
+omit [Field F] [CharP F 2] in
+theorem withPadding_length {F : Type} (v : Fin k → F) (pad : Fin innerPadding → F) :
+    (withPadding v pad).length = k + innerPadding := by
+  simp [withPadding]
+
+omit [CharP F 2] in
+/-- The code is linear: code(u + β·v) = code(u) + β·code(v). -/
+theorem codeAt_zipWith (β x : F) : ∀ (u v : List F), u.length = v.length →
+    codeAt (List.zipWith (fun a b => a + β * b) u v) x = codeAt u x + β * codeAt v x
+  | [], [], _ => by simp [codeAt]
+  | a :: u, b :: v, e => by
+    have ih := codeAt_zipWith β x u v (by simpa using e)
+    simp only [codeAt, List.zipWith_cons_cons, List.foldr_cons] at ih ⊢
+    rw [ih]; ring
+
+omit [CharP F 2] in
+theorem eval_pad {S : Constraints} (s : Slot S) (h : Fin (padCount S) → F) : (s.pad : Affine F (padCount S)).eval h =
+    h s.index := by
+  simp [Slot.pad, eval_received]
+
+omit [CharP F 2] in
+theorem eval_clear (y : F) (h : Fin k → F) : (Affine.clear y : Affine F k).eval h = y := by
+  simp [eval_sum, Affine.clear]
+
+/-- A batch of rows that all hold is zero at the pads. -/
+theorem batchRows_zero (h : Fin k → F) : ∀ (rows : List (Equation (Affine F k))) (γ : List F) (acc : Affine F k),
+    (∀ e ∈ rows, e.1.eval h = e.2.eval h) →
+    ((rows.zip γ).foldl (fun acc (e, g) => acc + (e.1 + e.2) * g) acc).eval h = acc.eval h
+  | [], _, _, _ => by simp
+  | _ :: _, [], _, _ => by simp
+  | e :: rows, g :: γ, acc, hold => by
+    rw [List.zip_cons_cons, List.foldl_cons, batchRows_zero h rows γ _ fun e m => hold e (by simp [m]),
+      eval_add, eval_mul, eval_add, hold e (by simp), CharTwo.add_self_eq_zero, zero_mul, add_zero]
+
+/-- **The triple's rows hold** at pads with h_ab = h_a·h_b and w = x·y, at the honest openings ρ, σ. -/
+theorem triple_holds {S : Constraints} (h : Fin (padCount S) → F) (ε : F)
+    (hab : h (Slot.product : Slot S).index = h (Slot.a : Slot S).index * h (Slot.b : Slot S).index)
+    (hw : h (Slot.w : Slot S).index = h (Slot.x : Slot S).index * h (Slot.y : Slot S).index) :
+    ∀ e ∈ tripleRows (S := S) ε (ε * h (Slot.a : Slot S).index + h (Slot.x : Slot S).index)
+      (h (Slot.b : Slot S).index + h (Slot.y : Slot S).index), e.1.eval h = e.2.eval h := by
+  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
+  simp only [tripleRows, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, eval_add, eval_mul,
+    eval_pad, eval_clear, hab, hw]
+  exact ⟨by ring, trivial, by linear_combination (h (Slot.x : Slot S).index * h (Slot.y : Slot S).index) * two⟩
+
+section law
+variable [DecidableEq F] {S : Constraints} {D : Type} [BEq D] [LawfulBEq D] (node : D → D → D)
+  (leaf : List Word → List Bool → D) (tauLeaf : Word → List Bool → D) (unpack : F → Word) (point : ℕ → F) (low : F → ℕ)
+
+/-- **The inner argument's law.** On closed pads, rows that all hold at the pads, and coins of the deployed counts with
+    β not zero, the inner argument answers, and the inner check accepts its answer against the pads' root: every
+    equation holds and the bit is true. -/
+theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (closed : p.h = closePads S g) (c : F)
+    (rows : List (Equation (Affine F (padCount S)))) (hold : ∀ e ∈ rows, e.1.eval p.h = e.2.eval p.h)
+    (coins : InnerCoins F) (batch : coins.batch.length = rows.length + 3)
+    (columns : coins.columns.length = innerQueries) (β : coins.β ≠ 0) :
+    ∃ o r, innerProof (S := S) node leaf tauLeaf unpack point low p c rows coins = some (o, r) ∧
+      Hold (checkInner (S := S) node leaf tauLeaf unpack point low (padsRoot node leaf unpack point p) rows r coins o).1 ∧
+      (checkInner (S := S) node leaf tauLeaf unpack point low (padsRoot node leaf unpack point p) rows r coins o).2 =
+        true := by
+  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
+  obtain ⟨hab, hw⟩ := closePads_closed (S := S) g
+  rw [← closed] at hab hw
+  set ρ := coins.sacrifice * p.h (Slot.a : Slot S).index + p.h (Slot.x : Slot S).index
+  set σ := p.h (Slot.b : Slot S).index + p.h (Slot.y : Slot S).index
+  set l := batchRows (rows ++ tripleRows (S := S) coins.sacrifice ρ σ) coins.batch
+  have all : ∀ e ∈ rows ++ tripleRows (S := S) coins.sacrifice ρ σ, e.1.eval p.h = e.2.eval p.h := fun e m => by
+    rcases List.mem_append.mp m with m | m
+    · exact hold e m
+    · exact triple_holds p.h coins.sacrifice hab hw e m
+  have zero : l.eval p.h = 0 := (batchRows_zero p.h _ _ 0 all).trans (eval_zero p.h)
+  have hl : ∑ i, l.coeff i * p.h i = l.const := by
+    have := zero; rw [eval_sum] at this; linear_combination this - l.const * two
+  have zm : ∀ {β : Type} (f : ℕ → β) (l : List ℕ), l.zip (l.map f) = l.map fun a => (a, f a) := fun f l => by
+    simpa using List.zip_map' (f := id) (g := f) (l := l)
+  refine ⟨_, _, by
+    unfold innerProof
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [not_or, not_not]; exact ⟨zero, β⟩))], ?_, ?_⟩
+  · unfold checkInner
+    dsimp only
+    intro e he
+    rcases List.mem_cons.mp he with rfl | he
+    · change padDot l.coeff _ = l.const + coins.β * padDot l.coeff (List.ofFn p.μ)
+      rw [padDot_sum, padDot_sum]
+      simp only [combined_getD]
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, dite_true, Option.getD_some, Fin.eta]
+      rw [← hl, Finset.mul_sum, ← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    · rw [zm, List.map_map] at he
+      obtain ⟨j, _, rfl⟩ := List.mem_map.mp he
+      exact codeAt_zipWith _ _ _ _ (by rw [withPadding_length, withPadding_length])
+  · unfold checkInner
+    dsimp only
+    have len : ∀ {β : Type} (f : ℕ → β), ((columnsAt (k := padCount S) low coins.columns).map f).length =
+        innerQueries := fun f => by simp [columnsAt, columns]
+    rw [List.zip_map', List.zip_map', zm]
+    simp only [len, List.length_append, batch, List.length_zipWith, withPadding_length, Nat.min_self, columns,
+      beq_self_eq_true, β, decide_false, Bool.not_false, Bool.and_true, Bool.true_and, List.all_map, List.all_eq_true,
+      tripleRows, List.length_cons, List.length_nil]
+    intro j hj
+    obtain ⟨w, _, rfl⟩ := List.mem_map.mp hj
+    have lt : low w % 2 ^ innerDepth (padCount S) < 2 ^ innerDepth (padCount S) := Nat.mod_lt _ (Nat.two_pow_pos _)
+    have up := Tree.climb_path node (innerDepth (padCount S)) (columnLeaf leaf unpack point p) _ lt
+    simp only [Function.comp_apply, Tree.length_path, beq_self_eq_true, Bool.true_and]
+    exact (congrArg (· == padsRoot node leaf unpack point p) up).trans (beq_self_eq_true _)
+
+end law
+
+end Constructions.FlockTyped
