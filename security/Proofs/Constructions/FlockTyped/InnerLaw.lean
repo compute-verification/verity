@@ -10,9 +10,6 @@ open Verity
 
 variable {F : Type} [Field F] [CharP F 2] {k : ℕ}
 
-omit [CharP F 2] in
-theorem padDot_sum (a : Fin k → F) (y : List F) : padDot a y = ∑ i, a i * y.getD i 0 := foldr_finRange _
-
 omit [Field F] [CharP F 2] in
 theorem withPadding_get {F : Type} (v : Fin k → F) (pad : Fin innerPadding → F) (i : Fin k) :
     (withPadding v pad)[(i : ℕ)]? = some (v i) := by
@@ -121,8 +118,7 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
     intro e he
     rcases List.mem_cons.mp he with rfl | he
     · change padDot l.coeff _ = l.const + coins.β * padDot l.coeff (List.ofFn p.μ)
-      rw [padDot_sum, padDot_sum]
-      simp only [combined_getD]
+      simp only [padDot, foldr_finRange, combined_getD]
       simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, dite_true, Option.getD_some, Fin.eta]
       rw [← hl, Finset.mul_sum, ← Finset.sum_add_distrib]
       exact Finset.sum_congr rfl fun i _ => by ring
