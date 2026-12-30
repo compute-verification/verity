@@ -11,7 +11,7 @@ open Verity.Flock.Argument
 
 variable {A : Type} (h : Held A)
 
-local instance : Inv F128 := ⟨F128.inv⟩
+local instance instInvF128 : Inv F128 := ⟨F128.inv⟩
 
 theorem lincheck_round (i : Nat) (coordinates : Array F128) (claim : A) (q : F128 × F128) (r : F128) :
     (Verifier.lincheckRounds h).next i coordinates claim q r =
