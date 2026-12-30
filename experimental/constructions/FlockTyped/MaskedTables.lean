@@ -1,9 +1,10 @@
 import constructions.FlockTyped.MaskedRepetition
+import constructions.FlockTyped.SessionTables
 
 /-! The masked repetition's check, computed from tables: a form's coefficients stored after every lane round, where
-`laneClaim`'s are functions each round evaluates again, and the padding's codeword at a query from one list of the
-subspace polynomials' values, where `padAt` computes that list for every padding number. Each piece equals the one it
-stands for (`laneClaimTables_eq`, `blindSumTables_eq`), so the check does (`checkMaskedRepetitionTables_eq`). -/
+`laneClaim`'s are functions each round evaluates again (`laneClaimTables_eq`); the padding's codeword at a query from one
+list of the subspace polynomials' values, where `padAt` computes that list for every padding number
+(`blindSumTables_eq`); and the plain check's tables (`checkLincheckTables`, `checkFromTables`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
@@ -104,41 +105,40 @@ def checkHiddenTables {k : Nat} (ω : Nat → E) (pack : Word → E) (low : E �
     ⟨(r.handOver.blinded + more * q.batch, r.after), [], [⟨coins.opening.point, coins.opening.batch, none⟩], []⟩
   let clear : OpeningResponse Digest E :=
     ⟨0, r.after, r.folds.modifyHead fun f => { f with rounds := [] }, r.last, r.word⟩
-  let (eqs, shapes, levels) := checkFrom ω pack low sch S cap ⟨0, b.basis⟩ clear coins.opening (cutRows (2 ^ lv.lanes) o) start
+  let (eqs, shapes, levels) := checkFromTables ω pack low sch S cap ⟨0, b.basis⟩ clear coins.opening (cutRows (2 ^ lv.lanes) o) start
   (handOver (laneClaimTables b.total r coins.opening) r.handOver coins.pair, eqs,
     shapes && rep < 2 && r.lanes.length + 1 == coins.opening.lanes0.length && r.handOver.padding.length == lv.tPad &&
       independent coins.pair &&
       opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o)
 
-theorem checkHiddenTables_eq {k : Nat} (ω : Nat → E) (pack : Word → E) (low : E → Nat) (c : E)
-    (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
-    (rep : Nat) (cap : List Digest) (b : Batched E (Affine E k) S) (r : HiddenResponse Digest E (Affine E k))
-    (coins : HiddenCoins E) (o : Openings Digest) :
-    checkHiddenTables ω pack low c node leaf saltBits S rep cap b r coins o =
-      checkHidden ω pack low c node leaf saltBits S rep cap b r coins o := by
-  simp only [checkHiddenTables, checkHidden, blindSumTables_eq, laneClaimTables_eq]
-
 variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E) (ω : Nat → E)
   (padding : E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat) [Inhabited Digest]
 
+omit [Extension E] [DecidableEq E] in
+/-- `maskedFront`, its folded row from `row`. -/
+def maskedFrontTables (S : Constraints) (row : RowFold E S) (links : Fin (2 * S.regions.length) → Claim E E S)
+    (m : MaskedMessages Digest E E S) (c' : E) (c : RepetitionCoins E S) :
+    Batched E (Affine E (padCount S)) S × List (Equation E) × List (Equation (Affine E (padCount S))) :=
+  let r := read m
+  let (ev, p) := checkZerocheck skip pinned S r.zerocheck c.zerocheck
+  let (ab, e₂) := checkLincheckTables lagrange S row ev r.lincheck c.lincheck
+  let (b, _) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) fun i => (links i).lift) r.ringSwitch c.ringSwitch
+  let cRows := through (Affine.received c' (Slot.c : Slot S).index)
+    (switchEquation (ev.cClaim lagrange) (r.ringSwitch.slices ⟨1, by unfold Constraints.claims; omega⟩))
+  (b, (List.finRange (2 * S.regions.length)).map (fun i => switchEquation (links i).lift (m.ringSwitch.slices (linkClaim S i))),
+    [cRows.1, Product.row (Slot.product : Slot S).index p, e₂.headD (0, 0),
+      switchEquation ab (r.ringSwitch.slices ⟨0, by unfold Constraints.claims; omega⟩), cRows.2])
+
 /-- **`checkMaskedRepetition`, from the tables.** -/
-def checkMaskedRepetitionTables (S : Constraints) (rep : Nat) (cap : List Digest)
+def checkMaskedRepetitionTables (S : Constraints) (row : RowFold E S) (rep : Nat) (cap : List Digest)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
     (o : MaskedOpenings Digest E) : List (Equation E) × Bool :=
-  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain
+  let (b, clear, rows) := maskedFrontTables lagrange skip pinned packing S row links m.covered m.inner.c c.plain
   let (hand, last, opens) := checkHiddenTables ω packing.pack low padding node leaf saltBits S rep cap b
     (read m.covered).opening c.opening o.table
   let (es, proved) := checkInner node leaf tauLeaf packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
   (clear ++ last ++ es, opens && proved)
-
-/-- **The check from the tables is the check.** -/
-theorem checkMaskedRepetitionTables_eq (S : Constraints) (rep : Nat) (cap : List Digest)
-    (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
-    (o : MaskedOpenings Digest E) :
-    checkMaskedRepetitionTables lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep cap links m c o =
-      checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep cap links m c o := by
-  simp only [checkMaskedRepetitionTables, checkMaskedRepetition, checkHiddenTables_eq]
 
 end check
 

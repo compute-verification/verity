@@ -107,6 +107,10 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
 import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
 import Proofs.Constructions.FlockTyped.MaskedVerifyTables
+import Proofs.Constructions.FlockTyped.OpeningTablesLaw
+import Proofs.Constructions.FlockTyped.SessionTablesLaw
+import Proofs.Constructions.FlockTyped.FoldedSides
+import Proofs.Constructions.FlockTyped.VerifyTables
 import Proofs.Constructions.FlockTyped.MaskedVerifyHeadlines
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
@@ -265,7 +269,10 @@ typed one accepts (`maskedVerifyBytes_of_verify`); `MaskedVerifyConverse.lean` a
 opening's converse (`MaskedPieces`, a hypothesis here and below), they accept the same bytes (`maskedVerifyBytes_iff`);
 `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
 `MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
-`MaskedVerifyTables.lean`, that entry point computed from tables, the one to run (`maskedVerifyTables_eq`);
+`OpeningTablesLaw.lean`, the opening's last weight from its parts (`residualParts_at`); `FoldedSides.lean`, the folded row
+from a statement's slots, each folded once (`foldedRowSides_eq`); `SessionTablesLaw.lean`, the checks from these tables
+are the checks (`equationsTables_eq`, `checkMaskedRepetitionTables_eq`); `VerifyTables.lean` and `MaskedVerifyTables.lean`,
+both entry points computed so, the ones to run (`verifyTables_eq`, `maskedVerifyTables_eq`);
 `MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis
 (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 -/
