@@ -27,10 +27,6 @@ theorem opening_view (S : Constraints) (w : Witness S) (b : Batched E E S) (c : 
   simp only [opening, openingLevels, lastLevel, memo_fn]
 
 omit [Inv E] [Extension E] in
-theorem firstFront_value (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) :
-    (firstFront S g b c).2 = (sample g c.point).2 := rfl
-
-omit [Inv E] [Extension E] in
 theorem firstFront_congr (S : Constraints) (g : Nat → E) (b : Batched E E S) {c c' : OpeningCoins E}
     (hp : c.point = c'.point) (hb : c.batch = c'.batch) : firstFront S g b c = firstFront S g b c' := by
   simp only [firstFront, hp, hb]

@@ -138,7 +138,7 @@ def Move.isDraw : Move → Bool
 
 def drawsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP Move.isDraw
 
-/-- **(b) The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
+/-- **The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
 moves give the same first t + 1 messages. A message of the prover's is its reply to every message before it. -/
 def OrderLaw : Prop := ∀ (ts : List Move) (σ : Execution.Strategy) (d d' : List Message) (t : Nat),
   d.take (drawsIn ts (t + 1)) = d'.take (drawsIn ts (t + 1)) →
@@ -204,13 +204,5 @@ draws are `draws c`, message k is the same for two coins of the given lengths wh
 def Causal {C : Type} (ts : List Move) (fit : C → Prop) (draws messages : C → List Message) : Prop :=
   ∀ c c' k, fit c → fit c' → (draws c).take (drawsBeforeSend ts k) = (draws c').take (drawsBeforeSend ts k) →
     (messages c)[k]? = (messages c')[k]?
-
-/-- **What move t carries**: the prover's k-th message (`.inl k`) or the k-th draw (`.inr k`); none past the moves. -/
-def slotAt : List Move → Nat → Option (Nat ⊕ Nat)
-  | [], _ => none
-  | .send :: _, 0 => some (.inl 0)
-  | .draw _ :: _, 0 => some (.inr 0)
-  | .send :: ts, t + 1 => (slotAt ts t).map (Sum.map (· + 1) id)
-  | .draw _ :: ts, t + 1 => (slotAt ts t).map (Sum.map id (· + 1))
 
 end Constructions.FlockTyped
