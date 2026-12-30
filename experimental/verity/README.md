@@ -97,7 +97,7 @@ A dependency releases a message even when the function ignores its contents. In 
 
 [Composition](protocols/Composition.lean) gives each child access to the parent inputs and its own earlier messages. `parallelChecks` takes one turn per unfinished child in order. A loop contributes its individual steps. A conditional takes one turn including the selected arm, so siblings stay outside its decision. Results arrive in completion order. `allChecks` requires each result to come from the verifier and combines them with AND. If a child ends on a branch result with no single known owner, give it an explicit verifier decision.
 
-For a two-party exchange, name the messages consumed by the check and write the check once. [Pearl+](../constructions/PearlPlus/Protocol.lean) labels the prover's replies `ticket` and `opening`. [Forced reads](../constructions/ForcedReads/Protocol.lean) labels each commitment, index, digest and opening. Both use the same two functions.
+For a two-party exchange, name the messages consumed by the check and write the check once. [Pearl+](../constructions/PearlPlus/Protocol.lean) labels the prover's replies `ticket` and `opening`. [Forced reads](../constructions/ForcedReads/Protocol.lean) labels each commitment, index, digest and opening. Pearl+ [projects its placed graph](../constructions/PearlPlus/Exchange.lean) for direct execution. Erasing placement with `expand Placed.body` gives the operations used by the deployed check and recursion.
 
 - `Interaction.live messages test` checks the replies in their native format.
 - `Interaction.fixed messages test includeRequest width` uses a public width per reply label. The additional arguments say where to get the private inputs and how many bits each slot holds.

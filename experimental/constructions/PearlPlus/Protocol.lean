@@ -3,8 +3,7 @@ module
 public import constructions.Common.Words
 public import verity.protocols.accounting.compute.PoUW
 
-/-! The messages, the verifier's check, and the protocol as Core's graph `Rounds.pouw`, which lacks
-    nothing for this form. The declaration reaches the verifier's turns only. -/
+/-! Pearl+ messages, check and placed program. Only the verifier receives the declaration. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -252,10 +251,10 @@ def test (S : Scheme) : List Message → Bool
   | [d, c1, ticket, c2, openings] => accepts S d c1 ticket c2 openings
   | _ => false
 
-/-- The declaration, first challenge, ticket, sampling challenge and openings.
-    The ticket and the openings have distinct roles even if they read the same wires. -/
-def messages (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) :
-    Interaction Ask p v (Fin 1) (Fin 5) PoUWReply :=
-  pouwMessages p v (.work p) (.salt v, saltBits) (.sample v, sampleBits) (Witness.form S) (Witness.openings S)
+/-- Project the graph with two private verifier inputs. For replay, the
+    same two requests are supplied by the verifier's private provider. -/
+def program {k : Nat} (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) :=
+  ticketAndOpening (k := k) p v (.work p : Ask p Witness) (.salt v, saltBits) (.sample v, sampleBits)
+    (Witness.form S) (Witness.openings S)
 
 end Constructions.PearlPlus

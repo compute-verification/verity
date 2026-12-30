@@ -65,13 +65,15 @@ def combinedGraph (argument := proofGraph) (publish := roots) := do
 def combined (argument := proofGraph) (publish := roots) :=
   (combinedGraph argument publish).bind lower
 
+open Dataflow in
 theorem workIssued (tiles : List (Fin 4)) :
     VerifierRounds ((lower (work tiles)).toOption.get (by
-      simp only [work, pouw, Interaction.live, pouwMessages_eq]; rfl)) "V" [(.salt,8),(.tile,2)] :=
-  by
-    simp only [work, pouw, Interaction.live, pouwMessages_eq, Dataflow.step, Dataflow.rewire,
-      Dataflow.mapActions, Dataflow.comp, Dataflow.atom]
-    exact ⟨rfl,rfl,_,_,rfl⟩
+      simp only [work, pouw, ticketAndOpening, Interaction.live, expand, atom, withInput,
+        Internal.splice, rewire, comp, mapActions, Move.native]
+      rfl)) "V" [(.salt,8),(.tile,2)] := by
+  simp only [work, pouw, ticketAndOpening, Interaction.live, expand, atom, withInput,
+    Internal.splice, rewire, comp, mapActions, Move.native]
+  exact ⟨rfl,rfl,_,_,rfl⟩
 
 -- Forwarding a registration value cannot fill a challenge slot.
 example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.stageOne,2)] := by

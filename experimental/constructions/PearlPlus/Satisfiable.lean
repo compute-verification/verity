@@ -1,7 +1,6 @@
 module
 
-public import constructions.PearlPlus.Correct
-public import constructions.PearlPlus.Complete
+public import constructions.PearlPlus.Instance
 public import constructions.PearlPlus.Numbers
 
 /-! The hypotheses of `headline` and `point` hold together, at error zero: the sample is the t digits of

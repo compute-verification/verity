@@ -93,14 +93,17 @@ does not locate its input on a prover's wires.
 
 ## Composing with recursion
 
-[Pearl+](PearlPlus/Exchange.lean) batches products. Its declaration registers B.
-The prover chooses calls and commits their digests in a ticket after receiving the
-first challenge. The second challenge selects what to open. The direct run projects
-[one exchange](../verity/protocols/accounting/compute/PoUW.lean) into two endpoints.
-Erasing placement supplies its message order to `Interaction.fixed` for recursion.
-`projected_eq` proves agreement with the graph used for deployed refinement, including
-the first reply on a later abort. [Forced reads](ForcedReads/Protocol.lean) still
-uses `Interaction.live` for direct execution.
+[Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/PoUW.lean).
+The declaration registers B. The first challenge reaches the prover, who chooses
+the calls and commits their digests in a ticket. The verifier must receive the
+ticket before releasing the sampling challenge.
+
+[Direct execution](PearlPlus/Exchange.lean) projects this graph with two private
+verifier inputs. Recursion supplies the same inputs through the verifier's provider.
+It removes placement with `expand Placed.body` and assigns widths by reply role.
+`projected_eq` identifies the verdict and the full sequence of deliveries, including
+where either party stopped, with the graph used in deployed refinement.
+[Forced reads](ForcedReads/Protocol.lean) still uses `Interaction.live` for direct execution.
 
 [Run both graphs under recursion](examples/Recursion.lean). The read example opens one
 triple per pass. In Pearl+, two samples under the same ticket give valid openings of

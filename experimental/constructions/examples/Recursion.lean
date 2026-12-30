@@ -1,10 +1,10 @@
 module
 
 public import security.Proofs.Protocols.Transfer
-public import constructions.PearlPlus.Sound
+public import constructions.PearlPlus.Instance
 public import constructions.ForcedReads.Sound
 meta import security.Proofs.Protocols.Transfer
-meta import constructions.PearlPlus.Sound
+meta import constructions.PearlPlus.Instance
 meta import constructions.ForcedReads.Sound
 
 /-! Two uses of each construction's message graph. Run the protocol
@@ -40,7 +40,7 @@ private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat)
 end Reads
 
 namespace Matmul
-open PearlPlus
+open PearlPlus Verity.Dataflow
 
 private def layout (S : Scheme) (ticketBits openingBits : Nat)
     (g : Interaction Ask "prover" "verifier" (Fin 1) (Fin 5) PoUWReply) :
@@ -51,7 +51,8 @@ private def layout (S : Scheme) (ticketBits openingBits : Nat)
       | .opening => openingBits
 
 private def inner (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat) :=
-  PearlPlus.messages S "prover" "verifier" challengeBits sampleBits
+  PearlPlus.program S "prover" "verifier" challengeBits sampleBits
+    |> expand Placed.body
     |> layout S ticketBits openingBits
 
 end Matmul
@@ -108,7 +109,7 @@ private def give (plan : Witness) : Provider Ask Id := fun {_ _} req => match re
 end Reads
 
 namespace Matmul
-open PearlPlus
+open PearlPlus Verity.Dataflow
 
 -- Add a local input to the ticket. Both replies now read two wires, yet
 -- still use different widths. No new message or challenge is introduced.
@@ -131,15 +132,16 @@ example (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat)
     let replay := inner S challengeBits sampleBits ticketBits openingBits |> normalize
     Accepted replay (fun _ => d) h →
     Recursion.Evidence.messages .raw replay.slots h = some [c,x,r,y] →
-    accepts S d c x r y = true := by
-  unfold inner PearlPlus.messages
-  rw [pouwMessages_eq]
+    c.length = challengeBits ∧ x.length = ticketBits ∧ r.length = sampleBits ∧
+      y.length = openingBits ∧ accepts S d c x r y = true := by
   intro replay ok read
   obtain ⟨ms,raw,yes⟩ := ok
   have eq : ms = [c,x,r,y] := Option.some.inj (raw.symm.trans read)
   subst ms
-  change (_ && (true && ([accepts S d c x r y] == [true]))) = true at yes
-  simpa using (Bool.and_eq_true_iff.mp yes).2
+  change ((true && ((c.length == challengeBits) && (((x.length == ticketBits) && (true || _)) &&
+    ((r.length == sampleBits) && (((y.length == openingBits) && (true || _)) && true))))) &&
+      (true && ([accepts S d c x r y] == [true]))) = true at yes
+  simpa [and_assoc] using yes
 
 -- Two challenges following exactly the same ticket. Compare the native
 -- verdict, exact-width replay and replay with the same public capacities.
@@ -164,8 +166,9 @@ private def trial (i length : Nat) : Option Message := do
     | .sample _ => some sample
     | .work _ => some Toy.work
   if i == 2 then
-    let g := PearlPlus.messages Toy.scheme "prover" "verifier" (saltBits := 32) (sampleBits := 32)
-      |> Verity.Dataflow.expand (Verity.Dataflow.implement extraInput)
+    let g := PearlPlus.program Toy.scheme "prover" "verifier" 32 32
+      |> expand Placed.body
+      |> expand (implement extraInput)
     guard (g.actions.map (·.1) == [1,2,1,2])
     let live := Interaction.live g (test Toy.scheme)
     let out := runFlow (m := Id) live (fun op => op) give (fun _ _ => ()) (fun _ => some Toy.d)
@@ -181,7 +184,7 @@ private def trial (i length : Nat) : Option Message := do
 -- A refusal stops the exchange immediately. In particular, a missing ticket
 -- blocks the second challenge, whereas a missing opening preserves the ticket.
 private def prefixOf (P : Execution.Strategy) (c s : Message) :=
-  (PearlPlus.run 32 32 P (test Toy.scheme) Toy.d c s).1.map Prod.fst
+  (PearlPlus.run (program Toy.scheme "prover" "verifier" 32 32) P (test Toy.scheme) Toy.d c s).1.map Prod.fst
 
 private def stopAfterTicket : Execution.Strategy
   | [[_]] => some []

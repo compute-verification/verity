@@ -3,12 +3,8 @@ module
 public import constructions.Common.Exchange
 meta import constructions.Common.Exchange
 public import constructions.PearlPlus.MatrixWords
-public import constructions.PearlPlus.Matches
-public import constructions.PearlPlus.Complete
 public import constructions.ForcedReads.Sound
 meta import constructions.PearlPlus.MatrixWords
-meta import constructions.PearlPlus.Matches
-meta import constructions.PearlPlus.Complete
 meta import constructions.ForcedReads.Sound
 
 /-! The interaction issues challenges. Only the second output is hashed.

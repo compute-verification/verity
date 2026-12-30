@@ -126,31 +126,15 @@ theorem spot_schedule (witness : I p X) (first second : I v Message × Nat)
       [⟨1,.challenge v first⟩,⟨2,.reply₂ p witness commit⟩,⟨1,.challenge v second⟩] := rfl
 
 open Verity.Dataflow in
-theorem pouw_eq (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
-    (form : X → Message → Option Message)
-    (opening : X → Message → Message → Option Message)
-    (check : List Message → Bool) :
-    pouw p v witness salt sample form opening check =
-      .step (.challenge v salt) #v[0] (
-      .step (.reply p witness form) #v[1] (
-      .step (.challenge v sample) #v[2] (
-      .step (.reply₂ p witness opening) #v[1,3] (
-      .step (.test v check) #v[0,1,2,3,4] (.ret fun _ => 5))))) := by
-  simp only [pouw, Interaction.live, pouwMessages_eq, mapActions_step, mapActions_ret, Move.native,
-    comp_step, comp_id]
-  have h : (#v[0,1,2,3,4] : Vector (Fin 5) 5).get = id := by
-    funext i
-    have hi : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by omega
-    rcases hi with rfl|rfl|rfl|rfl|rfl <;> rfl
-  simp only [step, h, Verity.Dataflow.rewire, atom]
-  rfl
-
 theorem pouw_schedule (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
     (pouw p v witness salt sample form opening check).actions =
       [⟨1,.challenge v salt⟩,⟨1,.reply p witness form⟩,⟨1,.challenge v sample⟩,
-       ⟨2,.reply₂ p witness opening⟩,⟨5,.test v check⟩] := by rw [pouw_eq]; rfl
+       ⟨2,.reply₂ p witness opening⟩,⟨5,.test v check⟩] := by
+  simp only [pouw, ticketAndOpening, Interaction.live, expand, atom, withInput,
+    Internal.splice, rewire, comp, mapActions, Move.native]
+  rfl
 
 end Rounds
 

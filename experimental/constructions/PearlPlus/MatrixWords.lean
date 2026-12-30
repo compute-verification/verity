@@ -1,7 +1,7 @@
 module
 
 public import constructions.PearlPlus.Matmul
-public import constructions.PearlPlus.Correct
+public import constructions.PearlPlus.Instance
 
 /-! The reference scheme stores rows of A and columns of B, each with a final
 blind word. The typed calculation uses the same global column numbers. -/

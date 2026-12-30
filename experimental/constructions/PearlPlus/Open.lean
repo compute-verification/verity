@@ -47,38 +47,6 @@ theorem holds_binds_hash {S : Scheme} {hash : List Nat → Nat}
     simp only [Finder.Finds, findHashBreak, Finder.map, hc, Option.bind_some]
     exact reduces c
 
-/-- The toy scheme's reduction: the two values when their hashes agree, else the two paths. -/
-def Toy.breakPair (c : Common.Opened Toy.scheme.opens) : Option (HashCollision Common.Toy.mix) :=
-  if h : c.left ≠ c.right ∧ Common.Toy.mix c.left = Common.Toy.mix c.right then some (.mk _ _ h.1 h.2)
-  else if h : c.leftOpening ≠ c.rightOpening ∧ Common.Toy.mix c.leftOpening = Common.Toy.mix c.rightOpening then
-    some (.mk _ _ h.1 h.2)
-  else none
-
-attribute [local irreducible] Common.Toy.mix in
-/-- Toward them: both hold of the toy scheme and its hash. -/
-theorem Toy.breakCollides : BreakCollides Toy.scheme Common.Toy.mix Toy.breakPair := by
-  rintro ⟨⟨_, root, i⟩, v, v', π, π', differ, h, h'⟩
-  change (Common.Toy.mix π == root && π[i]? == some (Common.Toy.mix v)) = true at h
-  change (Common.Toy.mix π' == root && π'[i]? == some (Common.Toy.mix v')) = true at h'
-  simp only [Bool.and_eq_true, beq_iff_eq] at h h'
-  unfold Toy.breakPair
-  split
-  · rfl
-  · next no =>
-    have ne : π ≠ π' := by
-      rintro rfl
-      exact no ⟨differ, Option.some.inj (h.2.symm.trans h'.2)⟩
-    rw [dite_eq_left_of_eq_true (eq_true ⟨ne, h.1.trans h'.1.symm⟩)]
-    rfl
-
-attribute [local irreducible] Common.Toy.mix in
-/-- The toy salt's reduction: the coin before each sequence of roots. -/
-def Toy.saltPair (coin : Nat) (c : HashCollision (Toy.scheme.salt coin)) : Option (HashCollision Common.Toy.mix) :=
-  some ⟨Common.Toy.mix (coin :: c.right), coin :: c.left, coin :: c.right, (), (), fun e => c.differ (List.cons.inj e).2,
-    c.same, rfl⟩
-
-theorem Toy.saltCollides : SaltCollides Toy.scheme Common.Toy.mix Toy.saltPair := fun _ _ => rfl
-
 /-- The actual tree opens at each of its positions under its own domain. -/
 def Scheme.Opens (S : Scheme) (domain : List Nat) (vs : List (List Nat)) : Prop :=
   ∀ i v, vs[i]? = some v → S.opens domain (S.commit vs) i v (S.path vs i) = true

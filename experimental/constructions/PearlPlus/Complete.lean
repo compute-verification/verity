@@ -104,10 +104,4 @@ theorem complete (below : SampleBelow S) (saltBits sampleBits : Nat) :
   cases ho.symm.trans e
   exact ⟨b, hsalt ▸ eq⟩
 
-/-- The toy sample draws below the total. -/
-theorem Toy.sampleBelow : SampleBelow Toy.scheme := by
-  intro source words W hW n hn
-  obtain ⟨j, -, rfl⟩ := List.mem_map.1 hn
-  exact Nat.mod_lt _ hW
-
 end Constructions.PearlPlus
