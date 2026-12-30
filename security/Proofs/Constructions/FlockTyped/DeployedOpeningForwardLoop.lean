@@ -90,18 +90,18 @@ def levelBody (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (p : LigeritoPro
     else __do_jp ()
 
 section loop
-variable {ms : MerkleScheme} {word : F128 → Word} {node : Root → Root → Root}
-  {leaf : List Word → List Bool → Root}
+variable {ms : MerkleScheme} {word : F128 → Word}
+  {leaf : List Word → List Bool → ByteArray}
 
 /-- **A level below the last**: iteration i of the deployed loop, i + 1 below the last level, keeps `LoopInv` beside
 the typed level i + 1. -/
-theorem mid_step (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : Matches m sch)
     (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs) :
     ∀ i v st tA bv stO tO a, i + 1 < sch.levels.size - 1 →
-      LoopInv m node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a →
+      LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a →
       levelBody ms sch p i v st tA = .ok ((bv, stO), tO) →
-      ∃ v', bv = .yield v' ∧ LoopInv m node leaf (8 * ms.saltBytes) word cap p rs k (i + 1) v' stO tO
+      ∃ v', bv = .yield v' ∧ LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k (i + 1) v' stO tO
         (stepT m word p rs k a (i + 1)) := by
   obtain ⟨hn, hk0, hext, hsize, ⟨hn7, h2, hl0, hc0, hl4, hcols, hext'⟩, h3, hlv⟩ := hM
   intro i v st₀ tA bv stO tO a hi hinv hb
@@ -203,15 +203,15 @@ theorem mid_step (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
 /-- What the deployed loop leaves after the last level, the typed fold having done the levels below it: the last
 level's sum, samples and queries, the loop's levels and split, the caps and positions, every level's paths, and the
 proof's counts the run read. -/
-def LastInv (m : ℕ) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ)
+def LastInv (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray) (saltBits : ℕ)
     (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ)
     (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : LState) (_ : Transcript)
-    (a : Carried F128 F128 × List (List Root) × List (List ℕ)) : Prop :=
+    (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) : Prop :=
   st.s = wide (lastT m word p rs k a.1).1.claim.1 ∧
     st.oods = ((lastT m word p rs k a.1).1.samples.map oodCtx).toArray ∧
     st.conss = ((lastT m word p rs k a.1).1.cons.map consCtx).toArray ∧
     v.2.2.1 = levelArrays (lastT m word p rs k a.1).1.levels ∧ v.2.2.2 = lastCols m ∧
-    a.2.1 = (List.range (levelsAt m)).map (fun l => (capOf cap p l).toList.map root) ∧
+    a.2.1 = (List.range (levelsAt m)).map (fun l => (capOf cap p l).toList) ∧
     a.2.2 ++ [(lastT m word p rs k a.1).2] = (List.range (levelsAt m)).map (posOf m rs k) ∧
     (∀ l < levelsAt m, Widths m cap p l ∧ PathsAt m node leaf saltBits word cap p rs k l) ∧
     (∀ cs ∈ st.conss.toList, cs.pos.size ≤ 2 ^ cs.alpha.size) ∧
@@ -220,13 +220,13 @@ def LastInv (m : ℕ) (node : Root → Root → Root) (leaf : List Word → List
     st.cn = levelsAt m
 
 /-- **The last level**: the deployed loop's last iteration ends in `LastInv`. -/
-theorem last_step (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : Matches m sch)
     (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs) :
     ∀ i v st tA bv stO tO a, i + 1 = sch.levels.size - 1 →
-      LoopInv m node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a →
+      LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a →
       levelBody ms sch p i v st tA = .ok ((bv, stO), tO) →
-      ∃ v', bv = .yield v' ∧ LastInv m node leaf (8 * ms.saltBytes) word cap p rs k v' stO tO a := by
+      ∃ v', bv = .yield v' ∧ LastInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k v' stO tO a := by
   obtain ⟨hn, hk0, hext, hsize, ⟨hn7, h2, hl0, hc0, hl4, hcols, hext'⟩, h3, hlv⟩ := hM
   intro i v st₀ tA bv stO tO a hi hinv hb
   obtain ⟨sd, pc, lvls, ex⟩ := v
@@ -319,14 +319,14 @@ theorem last_step (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
 
 /-- **The deployed level loop beside the typed fold**: from `LoopInv` before its first iteration, a passed loop ends in
 `LastInv` on the typed fold of the levels after level 0 below the last. -/
-theorem loop_forward (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+theorem loop_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : Matches m sch)
     (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs)
     (v₀ out : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st₀ st' : LState) (t₀ t' : Transcript)
-    (a₀ : Carried F128 F128 × List (List Root) × List (List ℕ))
-    (h₀ : LoopInv m node leaf (8 * ms.saltBytes) word cap p rs k 0 v₀ st₀ t₀ a₀)
+    (a₀ : Carried F128 F128 × List (List ByteArray) × List (List ℕ))
+    (h₀ : LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k 0 v₀ st₀ t₀ a₀)
     (hloop : forIn (List.range' 0 (sch.levels.size - 1)) v₀ (levelBody ms sch p) st₀ t₀ = .ok ((out, st'), t')) :
-    LastInv m node leaf (8 * ms.saltBytes) word cap p rs k out st' t'
+    LastInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k out st' t'
       ((List.range' 1 (sch.levels.size - 1 - 1)).foldl (stepT m word p rs k) a₀) := by
   have hsize := hM.2.2.2.1
   have h3 := hM.2.2.2.2.2.1

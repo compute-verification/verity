@@ -17,8 +17,8 @@ counts the run reads (`Answered`) and a deployed basis that is the typed one at 
 `basis`): when the typed check's equation holds and its bit is true on the proof and the coins read as the typed ones,
 the deployed `Flock.ligerito` runs from round k to the end of the opening's rounds on every record whose rounds there
 are the coins and retained the bytes it frames (`RunsT`). -/
-theorem ligerito_of_typed {ms : _root_.Flock.MerkleScheme} {word : F128 → Word} {node : Root → Root → Root}
-    {leaf : List Word → List Bool → Root} (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+theorem ligerito_of_typed {ms : _root_.Flock.MerkleScheme} {word : F128 → Word}
+    {leaf : List Word → List Bool → ByteArray} (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (pack : Word → F128) (hpw : ∀ x, pack (word x) = x) (S : Constraints) (low : 22 ≤ S.m) (high : S.m ≤ 35)
     (sch : _root_.Flock.Schedule) (hsch : sch ∈ _root_.Flock.fast100 S.m) (cap : Array ByteArray)
     (p : LigeritoProof) (basisAtD : Array F256 → ℕ → Array F256) (b : Batched F128 F128 S)
@@ -27,15 +27,15 @@ theorem ligerito_of_typed {ms : _root_.Flock.MerkleScheme} {word : F128 → Word
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m)).size = 2 ^ lastCols S.m)
     (hbasis : ∀ y < 2 ^ lastCols S.m, (basisAtD (origE (wides (lanesOf S.m (roundsOf C) k 0))
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m))[y]! =
-        wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+        wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
-    (hhold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf (8 * ms.saltBytes) S
-      (cap.toList.map root) b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
-    (hbit : (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf (8 * ms.saltBytes) S (cap.toList.map root) b
+    (hhold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) ms.node leaf (8 * ms.saltBytes) S
+      cap.toList b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
+    (hbit : (checkOpening omega pack (fun x : F128 => x.lo.toNat) ms.node leaf (8 * ms.saltBytes) S cap.toList b
       (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).2 = true) :
     RunsT C (_root_.Flock.ligerito ms sch b.total cap p basisAtD) k (startAt S.m k (levelsAt S.m - 1) + 7) () := by
   obtain ⟨hn, hk0, hext, hsz, hdim, h3, hlv⟩ := matches_of S.m low high sch hsch
-  obtain ⟨hyr, hpaths⟩ := bit_paths pack word node leaf _ S h3 cap p (roundsOf C) k b hbit
+  obtain ⟨hyr, hpaths⟩ := bit_paths pack word ms.node leaf _ S h3 cap p (roundsOf C) k b hbit
   obtain ⟨hcap, hmsz, hosz, hcsz, hqsz, hnsz, hwid⟩ := hshape
   have hl0 := hlv 0 (by omega)
   have hs0 := hans.samples 0 (by omega)

@@ -189,8 +189,8 @@ theorem pos_deployed (m : ℕ) (C : Array (Array F128)) (k l : ℕ) (dl : _root_
   rfl
 
 section paths
-variable {ms : _root_.Flock.MerkleScheme} {word : F128 → Word} {node : Root → Root → Root}
-  {leaf : List Word → List Bool → Root} (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+variable {ms : _root_.Flock.MerkleScheme} {word : F128 → Word}
+  {leaf : List Word → List Bool → ByteArray} (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
 
 open FlockSoundness.Refine in
 include hh salted in
@@ -202,7 +202,7 @@ theorem merkle_of_paths (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) (r
     (hs : dl.strata.toList = (levelAt m l).strata) (hseam : LevelSeam dl)
     (rows : Array (Array F128)) (sibs salts : Array ByteArray) (ho : openedAt m p l = (rows, sibs, salts))
     (coins : Array F128) (hco : coins = coinsAt rs (queryAt m k l)) (hn : coins.size = dl.q)
-    (hw : Widths m cap p l) (hp : PathsAt m node leaf (8 * ms.saltBytes) word cap p rs k l) :
+    (hw : Widths m cap p l) (hp : PathsAt m ms.node leaf (8 * ms.saltBytes) word cap p rs k l) :
     _root_.Flock.merkleCheck ms (capOf cap p l) dl.cap dl.d (_root_.Flock.positions dl coins) rows sibs salts
       (2 ^ dl.lanes) = .ok () := by
   have hpos := positions_deployed (levelAt m l) dl (by rw [hs]) hd.symm coins.toList (by

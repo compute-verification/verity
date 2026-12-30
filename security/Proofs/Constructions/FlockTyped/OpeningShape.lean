@@ -49,8 +49,8 @@ variable (pack : Word → F) (low : F → ℕ)
 
 omit [CharP F 2] in
 /-- **The check's carried coins**: a level adds its lane coins (but level 0's), its samples and its queries. -/
-theorem level_carried (l : ℕ) (lv : Level) (fd : Fold F) (rounds : List (Wide F)) (a₁ a₂ : List F × F)
-    (q : QueryCoins F) (o : Queried) (s : Carried F F) (y₁ y₂ : F × Said F) (hfd : fd.samples = [y₁, y₂]) :
+theorem level_carried {Digest : Type} (l : ℕ) (lv : Level) (fd : Fold Digest F) (rounds : List (Wide F)) (a₁ a₂ : List F × F)
+    (q : QueryCoins F) (o : Queried Digest) (s : Carried F F) (y₁ y₂ : F × Said F) (hfd : fd.samples = [y₁, y₂]) :
     let r := (level pack low l lv fd ⟨rounds, [a₁, a₂], q⟩ o s).1
     r.levels = (if l = 0 then s.levels else s.levels ++ [rounds]) ∧
       r.samples = s.samples ++ [⟨a₁.1, a₁.2, some l⟩, ⟨a₂.1, a₂.2, some l⟩] ∧

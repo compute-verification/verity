@@ -95,7 +95,7 @@ theorem lincheck_equation_iff (realizes : FoldRealizes c S.model) (same : Output
     refine (lincheck_rounds_eq _ _ _ _).trans ?_
     rw [← same.a, ← same.b, mul_comm zc.vA]
     rfl
-  rw [left, right]
+  rw [left, right, checkLincheck_eq]
   constructor
   · intro h e he
     obtain rfl := List.mem_singleton.mp he

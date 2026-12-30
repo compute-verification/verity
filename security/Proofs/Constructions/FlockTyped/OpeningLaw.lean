@@ -7,8 +7,9 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
-variable {F : Type} [Field F] [CharP F 2] [Extension F] (ω : ℕ → F) (node : Root → Root → Root)
-  (leaf : List Word → List Bool → Root) (saltBits : ℕ) (low : F → ℕ) (pack : Word → F) (unpack : F → Word)
+variable {F : Type} [Field F] [CharP F 2] [Extension F] (ω : ℕ → F)
+  {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ) (pack : Word → F) (unpack : F → Word)
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem foldl_snd_length {α β γ : Type} (s : β × List γ → α → β × List γ) (hs : ∀ x a, (s x a).2.length = x.2.length + 1) :
@@ -17,7 +18,7 @@ theorem foldl_snd_length {α β γ : Type} (s : β × List γ → α → β × L
   | a :: L, x => by rw [List.foldl_cons, foldl_snd_length s hs L, hs, List.length_cons]; omega
 
 omit [CharP F 2] in
-theorem foldLevel_samples (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed) (f : Front F) (c : FoldCoins F) :
+theorem foldLevel_samples (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed Digest) (f : Front F) (c : FoldCoins F) :
     (foldLevel ω node leaf low saltBits unpack sch l tape cm f c).2.1.samples.length = c.samples.length := by
   simp only [foldLevel]
   rw [foldl_snd_length _ (fun x a => by simp)]
@@ -71,7 +72,7 @@ theorem last_holds (ext : ℕ) (weight : ℕ → Wide F) (fl : Front F) (V : ℕ
   ring
 
 /-- **The opening's law** (`OpeningHolds`). -/
-theorem opening_holds : OpeningHolds node leaf saltBits ω low pack unpack := by
+theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω low pack unpack := by
   intro S w b c h1 h2 hfit hsalted hpack hb r v
   set R := (schedule S.m).length - 1 with hRdef
   set P := proverAt ω node leaf saltBits low pack unpack S w b c with hPdef

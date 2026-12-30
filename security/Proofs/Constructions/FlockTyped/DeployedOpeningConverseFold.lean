@@ -22,13 +22,13 @@ def levelT (s : Carried F128 F128) (l : ℕ) : Carried F128 F128 × List ℕ :=
     (foldCoinsAt rs (levelAt m l).lanes (startAt m k l)) ((openingsOf m word p).getD l ⟨[], [], []⟩) s
 
 /-- The typed fold's step: a level, its next cap and its positions. -/
-def stepT (a : Carried F128 F128 × List (List Root) × List (List ℕ)) (l : ℕ) :
-    Carried F128 F128 × List (List Root) × List (List ℕ) :=
+def stepT (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (l : ℕ) :
+    Carried F128 F128 × List (List ByteArray) × List (List ℕ) :=
   ((levelT pack word m p rs k a.1 l).1, a.2.1 ++ [(foldAt m p l).cap], a.2.2 ++ [(levelT pack word m p rs k a.1 l).2])
 
 /-- **The typed check after its first l levels.** -/
-def typedAt (l : ℕ) : Carried F128 F128 × List (List Root) × List (List ℕ) :=
-  (List.range l).foldl (stepT pack word m p rs k) (startT p rs k T, [cap.toList.map root], [])
+def typedAt (l : ℕ) : Carried F128 F128 × List (List ByteArray) × List (List ℕ) :=
+  (List.range l).foldl (stepT pack word m p rs k) (startT p rs k T, [cap.toList], [])
 
 theorem typedAt_succ (l : ℕ) :
     typedAt pack word m cap p rs k T (l + 1) = stepT pack word m p rs k (typedAt pack word m cap p rs k T l) l := by
@@ -67,7 +67,7 @@ theorem levelT_eq (s : Carried F128 F128) (l : ℕ) :
 
 /-- The caps the typed fold lists after its first l levels: the commitment's, then each recursive cap. -/
 theorem typedAt_caps : ∀ l, (typedAt pack word m cap p rs k T l).2.1 =
-    (List.range (l + 1)).map fun j => (capOf cap p j).toList.map root
+    (List.range (l + 1)).map fun j => (capOf cap p j).toList
   | 0 => by simp [typedAt, capOf]
   | l + 1 => by
     rw [typedAt_succ]

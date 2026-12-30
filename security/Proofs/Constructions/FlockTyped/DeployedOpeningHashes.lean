@@ -3,8 +3,8 @@ import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 
 /-! The typed opening's words and hashes at the deployed scheme. A word of F128 is its 128 bits under the deployed
 packing (`word`), which `pack` undoes (`pack_word`), so the queries' sum needs no hypothesis on them
-(`enforced_packed`). The typed node and leaf of `hm96-sha512/v1` are the scheme's on the bytes a digest's and a salt's
-bits spell (`bytes`, `saltOf`), which undo `root` and `saltBits` (`bytes_root`, `saltOf_bits`); they are the scheme's
+(`enforced_packed`). A digest is its 64 bytes: the node of `hm96-sha512/v1` is the scheme's, and the leaf is the
+scheme's on the bytes a salt's bits spell (`saltOf`), which undo `saltBits` (`saltOf_bits`); they are the scheme's
 `Hashes` (`hm96_hashes`), and a level's paths verify exactly when the deployed Merkle check passes, on no hypothesis
 (`merkleCheck_hm96`). -/
 set_option autoImplicit false
@@ -41,34 +41,20 @@ theorem byteVal_byte (u : UInt8) : (byteVal fun k => u.toNat.testBit k).toUInt8 
   rw [byteVal_testBit _ u.toNat_lt]
   exact UInt8.ofNat_toNat
 
-/-- The 64 bytes a digest's bits spell, byte i's bit k at 8i + k. -/
-def bytes (r : Root) : ByteArray :=
-  ⟨Array.ofFn (n := 64) fun i => (byteVal fun k => if h : 8 * i.val + k < 512 then r ⟨8 * i.val + k, h⟩ else false).toUInt8⟩
-
-/-- The bytes a salt's bits spell, in the same order. -/
+/-- The bytes a salt's bits spell, byte i's bit k at 8i + k. -/
 def saltOf (s : List Bool) : ByteArray :=
-  ⟨Array.ofFn (n := s.length / 8) fun i => (byteVal fun k => s.getD (8 * i.val + k) false).toUInt8⟩
-
-theorem bytes_root (d : ByteArray) (hd : d.size = 64) : bytes (root d) = d := by
-  obtain ⟨d⟩ := d
-  change d.size = 64 at hd
-  refine congrArg ByteArray.mk (Array.ext (by rw [Array.size_ofFn, hd]) fun i _ hi => ?_)
-  rw [Array.getElem_ofFn, ← byteVal_byte d[i]]
-  refine congrArg Nat.toUInt8 (byteVal_congr fun k hk => ?_)
-  simp only [show 8 * i + k < 512 by omega, ↓reduceDIte]
-  simp only [root, show (8 * i + k) / 8 = i by omega, show (8 * i + k) % 8 = k by omega]
-  rw [getElem!_pos (ByteArray.mk d) i hi]
-  rfl
+  let bits := s.toArray
+  ⟨Array.ofFn (n := bits.size / 8) fun i => (byteVal fun k => bits.getD (8 * i.val + k) false).toUInt8⟩
 
 theorem saltOf_bits (b : ByteArray) : saltOf (saltBits b) = b := by
   obtain ⟨b⟩ := b
   have hl := saltBits_length ⟨b⟩
-  refine congrArg ByteArray.mk (Array.ext (by rw [Array.size_ofFn, hl]; change 8 * b.size / 8 = b.size; omega)
+  refine congrArg ByteArray.mk (Array.ext (by rw [Array.size_ofFn, List.size_toArray, hl]; change 8 * b.size / 8 = b.size; omega)
     fun i _ hi => ?_)
   rw [Array.getElem_ofFn, ← byteVal_byte b[i]]
   refine congrArg Nat.toUInt8 (byteVal_congr fun k hk => ?_)
   have hb : 8 * i + k < (saltBits ⟨b⟩).length := by rw [hl]; change _ < 8 * b.size; omega
-  rw [List.getD_eq_getElem?_getD]
+  rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray]
   unfold saltBits
   rw [List.getElem?_map, List.getElem?_range (by rw [hl] at hb; exact hb),
     Option.map_some, Option.getD_some, show (8 * i + k) / 8 = i by omega, show (8 * i + k) % 8 = k by omega,
@@ -77,35 +63,34 @@ theorem saltOf_bits (b : ByteArray) : saltOf (saltBits b) = b := by
 
 /-! ## The deployed scheme's hashes -/
 
-/-- `hm96-sha512/v1`'s node on the digests' bytes. -/
-def hmNode (a b : Root) : Root := root (MerkleScheme.hm96Sha512.node (bytes a) (bytes b))
+/-- `hm96-sha512/v1`'s node. -/
+abbrev hmNode : ByteArray → ByteArray → ByteArray := MerkleScheme.hm96Sha512.node
 
 /-- `hm96-sha512/v1`'s leaf on the row's packed words and the salt's bytes. -/
-def hmLeaf (row : List Word) (salt : List Bool) : Root :=
-  root (MerkleScheme.hm96Sha512.leaf (row.map packing.pack).toArray (saltOf salt))
+def hmLeaf (row : List Word) (salt : List Bool) : ByteArray :=
+  MerkleScheme.hm96Sha512.leaf (row.map packing.pack).toArray (saltOf salt)
 
 theorem sha512_size (m : ByteArray) : (_root_.Flock.Sha512.hash m).size = 64 := by
   unfold _root_.Flock.Sha512.hash
   exact Array.size_ofFn
 
 /-- **The typed hashes are the deployed scheme's**, on no hypothesis. -/
-theorem hm96_hashes : Hashes MerkleScheme.hm96Sha512 word hmNode hmLeaf where
-  node_root a b ha hb := by rw [hmNode, bytes_root a ha, bytes_root b hb]
-  leaf_root row salt := by
+theorem hm96_hashes : Hashes MerkleScheme.hm96Sha512 word hmLeaf where
+  leaf_eq row salt := by
     rw [hmLeaf, saltOf_bits, List.map_map]
-    congr 3
+    congr 2
     simp [Function.comp_def, pack_word]
   node_size _ _ := sha512_size _
   leaf_size _ _ := sha512_size _
   width := rfl
 
 /-- **A level's paths verify exactly when the deployed Merkle check passes** at `hm96-sha512/v1`, its salts of 192
-bytes, less the two refusals the typed types make impossible: the digests' width and siblings beyond the paths. -/
+bytes, less the two refusals the typed check does not make: the digests' width and siblings beyond the paths. -/
 theorem merkleCheck_hm96 (lv : Level) (cap : Array ByteArray) (pos : Array ℕ) (rows : Array (Array F128))
     (sibs salts : Array ByteArray) :
     _root_.Flock.merkleCheck MerkleScheme.hm96Sha512 cap lv.cap lv.d pos rows sibs salts (2 ^ lv.lanes) = .ok () ↔
       ((∀ e ∈ cap, e.size = 64) ∧ (∀ s ∈ sibs, s.size = 64) ∧ sibs.size = pos.size * (lv.d - lv.cap)) ∧
-        paths hmNode hmLeaf 1536 lv (cap.toList.map root) pos.toList
+        paths hmNode hmLeaf 1536 lv cap.toList pos.toList
           (queried word rows sibs salts (lv.d - lv.cap) pos.size) = true :=
   merkleCheck_iff hm96_hashes (by decide) lv cap pos rows sibs salts
 

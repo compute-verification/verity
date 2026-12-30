@@ -23,15 +23,15 @@ theorem zip_self_map {β : Type} (f : ℕ → β) : ∀ l : List ℕ, l.zip (l.m
   | x :: l => by simp [zip_self_map f l]
 
 section check
-variable {ms : MerkleScheme} {word : F128 → Word} {node : Root → Root → Root}
-  {leaf : List Word → List Bool → Root}
+variable {ms : MerkleScheme} {word : F128 → Word}
+  {leaf : List Word → List Bool → ByteArray}
 
 /-- **The forward direction**: for 22 ≤ m ≤ 35 and the deployed schedule, when the deployed opening accepts any
 prover's proof on a record whose rounds are well formed, with the typed batched claim's total the deployed T and its
 basis the deployed basis wherever the last weight reads it (`hbasis`), the deployed refusals the typed check cannot see
 hold (`Shape`), and the typed `checkOpening` on the proof, the record's coins and the opened rows holds its last
 equation and returns true. -/
-theorem check_forward (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (hpw : ∀ x, packing.pack (word x) = x) (S : Constraints) (low : 22 ≤ S.m) (high : S.m ≤ 35)
     (sch : _root_.Flock.Schedule) (hsch : sch ∈ _root_.Flock.fast100 S.m) (b : Batched F128 F128 S)
     (cap : Array ByteArray) (p : LigeritoProof) (basisAtD : Array F256 → ℕ → Array F256)
@@ -42,15 +42,15 @@ theorem check_forward (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠
         ∀ y < 2 ^ lastCols S.m,
           (basisAtD (FlockSoundness.Refine.origE (wides initial) (levelArrays levels)) (lastCols S.m))[y]! =
             wide (Constructions.FlockTyped.basisAt (S.m - 7)
-              (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+              (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
               (origT initial levels ++ bitsT (lastCols S.m) y)))
     {t t' : Transcript} (hwf : FlockSoundness.Refine.RoundsWF t.rounds)
     (h : _root_.Flock.ligerito ms sch b.total cap p basisAtD t = .ok ((), t')) :
     Shape S.m cap p ∧
-    Hold (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) node leaf (8 * ms.saltBytes) S
-      (cap.toList.map root) b (openingResponse S.m p) (openingCoins S.m t.rounds t.k) (openingsOf S.m word p)).1 ∧
-    (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) node leaf (8 * ms.saltBytes) S
-      (cap.toList.map root) b (openingResponse S.m p) (openingCoins S.m t.rounds t.k) (openingsOf S.m word p)).2 =
+    Hold (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) ms.node leaf (8 * ms.saltBytes) S
+      cap.toList b (openingResponse S.m p) (openingCoins S.m t.rounds t.k) (openingsOf S.m word p)).1 ∧
+    (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) ms.node leaf (8 * ms.saltBytes) S
+      cap.toList b (openingResponse S.m p) (openingCoins S.m t.rounds t.k) (openingsOf S.m word p)).2 =
       true := by
   have hM := matches_of S.m low high sch hsch
   have h3 := hM.2.2.2.2.2.1
@@ -71,7 +71,7 @@ theorem check_forward (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠
       (unsaid p.messages[0]!) (coinsAt t.rounds t.k).toList (oneAt t.rounds (t.k + 1)) from rfl]
   generalize (List.range' 1 (levelsAt S.m - 2)).foldl (stepT S.m word p t.rounds t.k)
     (stepT S.m word p t.rounds t.k (begin b.total p.oodValues[0]! (unsaid p.messages[0]!)
-      (coinsAt t.rounds t.k).toList (oneAt t.rounds (t.k + 1)), [cap.toList.map root], []) 0) = A at hL ⊢
+      (coinsAt t.rounds t.k).toList (oneAt t.rounds (t.k + 1)), [cap.toList], []) 0) = A at hL ⊢
   obtain ⟨hs, hoods, hconss, hlev, hext, hcaps, hpos, hpaths, hbound, hmsg, hyr, hood, hcbn, hqn, hcn⟩ := hL
   have hinit : ((openingCoins S.m t.rounds t.k).folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds =
       widesFrom t.rounds (t.k + 2) (firstLanes S.m) := by
@@ -100,7 +100,7 @@ theorem check_forward (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠
   refine ⟨⟨⟨⟨⟨⟨by simp [openingResponse], by simp [openingCoins]⟩, by simp [openingsOf]; omega⟩,
     by simp [openingResponse]⟩, by simp [openingResponse, hyr]⟩, by simp [openingResponse, foldAt]⟩, ?_⟩
   intro x hx
-  obtain ⟨l, hl, rfl⟩ : ∃ l < levelsAt S.m, x = ((levelAt S.m l, (capOf cap p l).toList.map root,
+  obtain ⟨l, hl, rfl⟩ : ∃ l < levelsAt S.m, x = ((levelAt S.m l, (capOf cap p l).toList,
       posOf S.m t.rounds t.k l), l) := by
     rw [List.mem_iff_getElem] at hx
     obtain ⟨j, hj, rfl⟩ := hx
@@ -124,17 +124,14 @@ theorem ligerito_forward (S : Constraints) (low : 22 ≤ S.m) (high : S.m ≤ 35
     (h : _root_.Flock.ligerito MerkleScheme.hm96Sha512 sch T cap p (_root_.Flock.basis (switched S claims rounds k₀)) t =
       .ok ((), t')) :
     Shape S.m cap p ∧
-      Hold (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) hmNode hmLeaf 1536 S (cap.toList.map root)
-        ⟨T, fun w => basisTable S cs rounds k₀ w.val⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
+      Hold (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) hmNode hmLeaf 1536 S cap.toList
+        ⟨T, switchBasis packing S cs (ringSwitchCoins S rounds k₀)⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
         (openingsOf S.m word p)).1 ∧
-      (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) hmNode hmLeaf 1536 S (cap.toList.map root)
-        ⟨T, fun w => basisTable S cs rounds k₀ w.val⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
+      (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) hmNode hmLeaf 1536 S cap.toList
+        ⟨T, switchBasis packing S cs (ringSwitchCoins S rounds k₀)⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
         (openingsOf S.m word p)).2 = true := by
-  have hb : (fun y => if h : y < 2 ^ (S.m - 7) then basisTable S cs rounds k₀ (⟨y, h⟩ : Fin (2 ^ (S.m - 7))).val
-      else 0) = basisTable S cs rounds k₀ := by
-    funext y; unfold basisTable; split_ifs <;> rfl
-  exact check_forward hm96_hashes (by decide) pack_word S low high sch hsch ⟨T, fun w => basisTable S cs rounds k₀ w.val⟩
-    cap p _ (fun initial levels hqe => by
-      simp only [hb]; exact basis_residual S claims cs same rounds k₀ seven initial levels _ hqe) hwf h
+  exact check_forward hm96_hashes (by decide) pack_word S low high sch hsch
+    ⟨T, switchBasis packing S cs (ringSwitchCoins S rounds k₀)⟩
+    cap p _ (fun initial levels hqe => basis_residual S claims cs same rounds k₀ seven initial levels _ hqe) hwf h
 
 end Constructions.FlockTyped.Deployed
