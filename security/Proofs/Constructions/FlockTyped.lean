@@ -149,6 +149,14 @@ import Proofs.Constructions.FlockTyped.StatementCompleteness
 import Proofs.Constructions.FlockTyped.HonestCoins
 import Proofs.Constructions.FlockTyped.HonestLaw
 import Proofs.Constructions.FlockTyped.ConversationCompleteness
+import Proofs.Constructions.FlockTyped.StopRun
+import Proofs.Constructions.FlockTyped.MaskedBack
+import Proofs.Constructions.FlockTyped.MaskedCoins
+import Proofs.Constructions.FlockTyped.MaskedCausal
+import Proofs.Constructions.FlockTyped.MaskedStops
+import Proofs.Constructions.FlockTyped.DeployedCodecs
+import Proofs.Constructions.FlockTyped.MaskedHonestLaw
+import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
@@ -216,6 +224,14 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   (`readSession_back`, `honest_law`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,
   `masked_run_law`, `masked_session_order`).
+* `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
+* `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
+* `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
+* `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
+* `MaskedStops`: the masked prover's stop at each move reads only the coins drawn by it, and it stops at some move
+  exactly where the coins stop it (`MaskedSessionCoins.stopsAt_fixed`, `stopsAt_iff`).
+* `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
+  (`masked_honest_law`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
@@ -263,9 +279,12 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).
-* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts
-  (`masked_completeness`).
+* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts, the
+  draws where the mask slot's rank test fails counted apart (`masked_completeness`).
 * `CompletenessAt`: both at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
 * `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
+* `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
+* `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
+  `masked_conversation_statement_complete`).
 -/
