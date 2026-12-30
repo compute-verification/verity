@@ -2,7 +2,7 @@
 
 **What does checking a computation tell us about everything else the prover can do?**
 
-[The declared-function proofs](../Examples/Transfer/Declared.lean) constrain every circuit computing $f$. They specify the available input bits, the required outputs and the correctness criterion. A **transfer theorem** combines these properties with evidence that the prover computes $f$ to constrain its actual computation. A **joint complexity** argument introduces the target $g$ and allows arbitrary sharing. A **security theorem** bounds the chance of passing while solving a specified task $Q(x,g(w))$, where $w$ includes the task input $x$ and any randomness that changes the work.
+Start with [the circuit complexity of selected outputs of $f$](../../README.md#complexity-of-the-declared-function). The input wires, timing of auxiliary bits and agreement domain are parameters. A **transfer theorem** uses evidence that the actual computation supplies those outputs. A **joint complexity** argument introduces the target $g$ and allows arbitrary sharing. A **security theorem** bounds the chance of passing while solving a specified task $Q(x,g(w))$, where $w$ includes the task input $x$ and any randomness that changes the work.
 
 | Declared property | Downstream use |
 |---|---|
@@ -110,6 +110,8 @@ The calculation above with $A,B$ supplied directly fixes the representation. Her
 
 1. $\mathrm{Cost}(f)$ is the fewest NANDs needed to compute $f$ from the available inputs.
 2. $k$ is the fewest extra bits needed to supply $f$ from the available inputs using **zero gates**. The wiring is fixed. Each bit may be an arbitrary function of the draw. Thus $k$ counts distinct output functions absent from the input wires. Repetition costs nothing. A complement counts separately unless already available.
+
+This $k$ is the distinct output count $d(f)$ in the [declared-function analysis](../../README.md#complexity-of-the-declared-function). [`Prepared.total_iff`](../Complexity/Prepared.lean) also gives $k=\min(c+b)$ over decoders with $c$ gates and $b$ unrestricted bits. [`sources_of_zero`](Declared.lean) converts any $k$-bit zero-gate solution and any implementation of $f$ into an implementation with at most $k$ distinct computed output sources, without increasing its gate count. [`supply_zero`](Declared.lean) gives the reverse implication.
 
 [Lean proves `limited_iff_gap`](Marginal.lean). With the input wires fixed, write $\Delta(f)$ for the least $\Delta$ satisfying `LimitedReuse inputs f Δ`. Then
 

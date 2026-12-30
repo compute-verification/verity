@@ -50,6 +50,10 @@ def handle (eval : ∀ {I O}, Op I O → (I → V) → O → V) :
   | _, _, .send l, x => .send l (x ()) (.done Empty.elim)
   | _, _, .recv l, _ => .recv l fun v => .done fun _ => v
 
+/-- Keep all and only this endpoint's sends and receives, in order. -/
+def traffic [DecidableEq L] (l : L) (t : List (Delivery L V)) :=
+  t.filter fun e => decide (l = e.src ∨ l = e.dst)
+
 section
 variable [DecidableEq L] {A : L → Type}
 
@@ -78,6 +82,12 @@ def executePrefix (p : ∀ l, Endpoint L V (A l)) (senders : List L)
     | some (e, q) =>
       let (t, r) := executePrefix q rest allow
       (e :: t, r)
+
+/-- Restrict a delivery prefix to the events of one fixed local program.
+    A completed send contributes `none`, a receive contributes `some value`.
+    In particular, receiving a missing value is distinct from silence. -/
+def history (l : L) (t : List (Delivery L V)) : List (Option V) :=
+  (traffic l t).map fun e => if l = e.src then none else some e.value
 
 /-- Require every requested rendezvous to succeed. The final endpoints
     may still have work after the last requested delivery. -/

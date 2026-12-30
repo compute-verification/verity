@@ -202,7 +202,7 @@ def Covered (allowed : Nat → Nat → Message → Prop)
       (stopAt supply cs ss j (k+1) (xs ++ [m]) ≠ some (skips ss) → allowed k w m) ∧
       Covered allowed supply cs ss j (k+1) (xs ++ [m])
 
-def isSkip : Observation → Bool
+def isSkip : LocalEvent → Bool
   | .skip => true
   | _ => false
 

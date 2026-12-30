@@ -10,7 +10,7 @@ namespace Constructions.ForcedReads.Masked
 open Verity Verity.Transfer Common
 
 export Verity.Transfer.Reads (Draw draws inputs response population count passive necessary
-  passiveAttainable passiveFrontier frontier encodingFrontier)
+  selected passiveAttainable passiveFrontier frontier encodingFrontier)
 
 variable {n s : Nat} {Op : Nat → Type} {eval : ∀ {k}, Op k → Bits k → Bool}
 
