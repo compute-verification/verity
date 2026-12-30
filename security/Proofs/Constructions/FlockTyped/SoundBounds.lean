@@ -1,8 +1,9 @@
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import constructions.Common.Break
 
-/-! The three event counts of Flock's knowledge soundness bounded apart, (d) to (f), and the numbers (g), as named
-Props; and the headline in shares from them and from `knowledge_sound` (`knowledge_sound_bounded`). -/
+/-! The three event counts of Flock's knowledge soundness bounded apart (Merkle binding, extraction, the unbound
+words) and the numbers, as named Props; and the headline in shares from them and from `knowledge_sound`
+(`knowledge_sound_bounded`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common
@@ -46,21 +47,19 @@ def collide [DecidableEq Digest] (S : Constraints) (above : Bool) (t t' : RunTra
           (e'.salt, e'.path)
       else none
 
-/-- **(d) Merkle binding**, a reduction: a collision of an entry's opening is a collision of the leaf hash or of the
+/-- **Merkle binding**, a reduction: a collision of an entry's opening is a collision of the leaf hash or of the
     node hash. So `entryOpens` is binding (Core's `Binding`, refuted by any collision, `Collision.not_binding`) on
-    every run where neither hash collides. Rests on the pattern of `openCollPair_spec` (security/Proofs/Flock/
-    Soundness/MerklePair.lean:55) and `climb`'s paths of one length. Estimate: 250. Strictly smaller than the
-    headline: one tree, no run. -/
+    every run where neither hash collides. Proved (`merkle_binding`). -/
 def MerkleBinding [DecidableEq Digest] : Prop :=
   Nonempty (Collision (entryOpens node leaf saltBits) →
     HashCollision (fun x : List Word × List Bool => leaf x.1 x.2) ⊕ HashCollision (fun x : Digest × Digest => node x.1 x.2))
 
-/-- **(d) Broken, in pairs**, a count: on a prover whose root is one on every coins it answers (`rooted`: no
+/-- **Broken, in pairs**, a count: on a prover whose root is one on every coins it answers (`rooted`: no
     assumption for the conversation's run, by its order law; a hypothesis on an abstract `run`), with seeds every
     `reruns` sessions' coins, the broken draws are at most `reruns` times the other reruns' draws times the pairs of
     sessions whose runs break at level 0 (`collide`: a filled row is some rerun's verifying entry, and the fresh run's
     verifying entry differs from it under the same cap). With `MerkleBinding`, each such pair's break is a collision
-    of the leaf or the node hash. -/
+    of the leaf or the node hash. Proved (`broken_pairs`). -/
 def BrokenPairs [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat) : Prop :=
   ∀ P : Prover, (∀ c c' m m', run P c = some m → run P c' = some m' → m.root = m'.root) →
@@ -72,11 +71,9 @@ def BrokenPairs [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Pr
           (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1)
             (w.2, run P w.2)).isSome)
 
-/-- **(e) Extraction**: with seeds every `reruns` sessions' coins, the lost draws are at most a share 2^d₀/(e·reruns),
+/-- **Extraction**: with seeds every `reruns` sessions' coins, the lost draws are at most a share 2^d₀/(e·reruns),
     d₀ level 0's positions' bits: at each position, a fresh run opens it and none of `reruns` independent reruns does
-    on at most a share 1/(e·reruns). Rests on `joint_tight` and `firstTable`
-    (security/Proofs/Constructions/Flock/Table/Extract.lean:23), which are generic. Estimate: 700. Independent of the
-    phases. -/
+    on at most a share 1/(e·reruns). Independent of the phases. Proved for any prover (`extraction`). -/
 def Extraction [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat) : Prop :=
   ∀ P : Prover,
@@ -85,11 +82,10 @@ def Extraction [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Pro
       (2 : ℝ) ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d / (Real.exp 1 * reruns) *
         (seededDraws points coins (seqs (sessions points coins) reruns)).length
 
-/-- **(f) Unbound**, at the words `words P` (each level's the plurality of its verifying rows over the runs of P on
-    one prefix of coins `before w l`, up to the level's cap): the unbound draws are at most a share c·√κ, κ the share of colliding pairs among `forks`, the pairs of runs
-    on one prefix up to a level's cap (the typed conversation's order law gives them), by Cauchy–Schwarz over the
-    prefixes. Rests on Rewinding/RewindingCanon (security/Proofs/Core/Game/Rewinding.lean) and Expect. Estimate:
-    600. The shape of `forks` and c are to be fixed against the conversation. -/
+/-- **Unbound**, still to be proved, at the words `words P` (each level's the plurality of its verifying rows over the
+    runs of P on one prefix of coins `before w l`, up to the level's cap): the unbound draws are at most a share c·√κ,
+    κ the share of colliding pairs among `forks`, the pairs of runs on one prefix up to a level's cap. The shape of
+    `forks` and c are to be fixed against the conversation. -/
 def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type}
     (run : Prover → Run (E := E) (Digest := Digest) S) (before : Fin 2 → Nat → SessionCoins E S → X)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (seeds : List (List (SessionCoins E S)))
@@ -102,8 +98,7 @@ def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type}
       c * Real.sqrt ((hits forks fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S true
           (w.1, run P w.1) (w.2, run P w.2)).isSome : ℝ) / forks.length) * (seededDraws points coins seeds).length
 
-/-- **(g) Numbers**: the count bound is at most 2^-205 of the draws, at the schedule's m (`fast100`'s levels,
-    security/Proofs/Flock/Soundness/Accounting/Fast100.lean, against E's `schedule m`). Estimate: 200. -/
+/-- **Numbers**, still to be proved: the count bound is at most 2^-205 of the draws, at the schedule's m. -/
 def Numbers (e : Errors) (L R K list : Nat) : Prop :=
   (e.bound L R K list : ℝ) ≤ (2 : ℝ) ^ (-205 : ℤ) * (L * R ^ 2 * K)
 
@@ -124,7 +119,8 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
   (constraints : DecidedStatement D commit → Constraints)
 
-/-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with (d) to (g): the accepted draws with no
+/-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with Merkle binding, extraction,
+    the unbound words and the numbers: the accepted draws with no
     extracted opening are at most 2^-205 of L·R²·K, plus `reruns` times the colliding level-0 pairs (each a collision
     by `MerkleBinding`; `rooted`, the run's root one on every coins, no assumption for the conversation's run), plus a share 2^d₀/(e·reruns) and a share c·√κ of the draws. -/
 theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}

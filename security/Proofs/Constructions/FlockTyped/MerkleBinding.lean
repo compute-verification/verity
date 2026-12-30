@@ -1,6 +1,6 @@
 import Proofs.Constructions.FlockTyped.SoundBounds
 
-/-! (d) proved: a collision of an entry's opening returns a collision of the leaf or the node hash
+/-! Merkle binding, proved: a collision of an entry's opening returns a collision of the leaf or the node hash
 (`merkle_binding`), and on a run whose root does not move with the coins every broken draw holds a colliding pair
 of the fresh run and one rerun, so the broken draws number at most `BrokenPairs`' count (`broken_pairs`). -/
 set_option autoImplicit false
@@ -53,12 +53,12 @@ def merkleBreak (k : Collision (entryOpens node leaf saltBits)) :
     have r := opens_climb node leaf saltBits k.opensRight
     .inr (climbCollision node _ _ _ _ _ (l.1.trans r.1.symm) h (Option.some.inj (l.2.symm.trans r.2)))
 
-/-- **(d) Merkle binding**, by the reduction `merkleBreak`. -/
+/-- **Merkle binding**, by the reduction `merkleBreak`. -/
 theorem merkle_binding : MerkleBinding node leaf saltBits := ⟨merkleBreak node leaf saltBits⟩
 
 end merkle
 
-/-! ## (d) Broken, in pairs -/
+/-! ## Broken, in pairs -/
 
 open Classical in
 theorem sum_ite {A : Type} (Q : A → Prop) (c : Nat) (l : List A) :
@@ -202,7 +202,7 @@ theorem broken_collide {S : Constraints} (run : Run (E := E) (Digest := Digest) 
   rw [cond.2.2.1, cond.2.2.2.1, cond.2.2.2.2]
   exact hsel.2
 
-/-- **(d) Broken, in pairs**: each broken draw is counted at a rerun whose pair with the fresh run collides
+/-- **Broken, in pairs**: each broken draw is counted at a rerun whose pair with the fresh run collides
     (`broken_collide`), each such pair once per position of the rerun among `reruns` and per choice of the other
     reruns. -/
 theorem broken_pairs (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
