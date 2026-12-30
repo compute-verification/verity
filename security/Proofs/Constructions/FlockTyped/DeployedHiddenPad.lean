@@ -120,6 +120,7 @@ theorem padAt_deployed (cols p : ℕ) (hc : cols < 64) (ybar : Array F256) (hy :
     simp only [List.getElem_map, List.getElem_range, Array.getElem_toList]
     rw [getElem!_pos ybar i (by simpa using h1)]
   rw [hl, range_zipIdx, List.foldl_map]
+  rfl
 
 theorem zip_zipIdx {α β : Type} [Inhabited α] [Inhabited β] (L : List α) (P : List β) (h : L.length = P.length) :
     (L.zip P).zipIdx = (List.range P.length).map fun j => ((L[j]!, P[j]!), j) := by
