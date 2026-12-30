@@ -14,49 +14,6 @@ namespace Rounds.Execution
 open Verity
 variable {I : Inputs} {X Y : Type}
 
-/-- **One induction over a graph's run.** A relation between two computations that holds between equal results and is
-    kept by sequencing holds between two runs of one graph, once it holds between their turns and between their choices. -/
-theorem interactFlow_related {m m' : Type → Type} [Monad m] [Monad m'] {R : ∀ {X : Type}, m X → m' X → Prop}
-    (pure : ∀ {X : Type} (x : X), R (pure x) (pure x))
-    (bind : ∀ {X Y : Type} {w : m X} {w' : m' X} {f : X → m Y} {f' : X → m' Y},
-      R w w' → (∀ x, R (f x) (f' x)) → R (w >>= f) (w' >>= f'))
-    {reply : ∀ {n : Nat}, Local I n → Option (List Message) → m (Option Message)}
-    {reply' : ∀ {n : Nat}, Local I n → Option (List Message) → m' (Option Message)}
-    {deliver : List Party → Option Bool → m Unit} {deliver' : List Party → Option Bool → m' Unit}
-    (turn : ∀ {n : Nat} (op : Local I n) (args : Option (List Message)), R (reply op args) (reply' op args))
-    (choice : ∀ (ps : List Party) (b : Option Bool), R (deliver ps b) (deliver' ps b))
-    (g : Protocol (Local I) X Y) (x : X → Option Message) :
-    R (interactFlow g (fun op => op) reply deliver x) (interactFlow g (fun op => op) reply' deliver' x) := by
-  have iterate : ∀ {S X Y : Type} {n : Nat} {f : Fin n → (S ⊕ X → Option Message) → m (S ⊕ Y → Option Message)}
-      {f' : Fin n → (S ⊕ X → Option Message) → m' (S ⊕ Y → Option Message)}, (∀ i x, R (f i x) (f' i x)) →
-      ∀ x : Dataflow.Batch S n X → Option Message, R (Dataflow.iterateM f x) (Dataflow.iterateM f' x) := by
-    intro S X Y n f f' ok x
-    induction n with
-    | zero => exact pure _
-    | succ n ih =>
-      simp only [Dataflow.iterateM]
-      exact bind (ok 0 _) fun _ => bind (ih (fun i => ok i.succ) _) fun _ => pure _
-  unfold interactFlow
-  induction g with
-  | ret => exact pure _
-  | letOp instr args rest ih =>
-    cases instr with
-    | action op =>
-      simp only [Dataflow.foldActions, Dataflow.foldM, Dataflow.dispatch]
-      exact bind (bind (turn _ _) fun _ => pure _) fun _ => ih _
-    | compute f =>
-      simp only [Dataflow.foldActions, Dataflow.foldM, Dataflow.dispatch, localResults]
-      split <;> exact bind (pure _) fun _ => ih _
-  | cond b t e rest it ie ih =>
-    simp only [Dataflow.foldActions_cond,branch]
-    refine bind (bind (choice _ _) fun _ => ?_) fun _ => ih _
-    cases selectorBit (x b) with
-    | none => exact pure _
-    | some v => cases v <;> first | exact it x | exact ie x
-  | loop body args rest it ih =>
-    simp only [Dataflow.foldActions_loop]
-    exact bind (iterate it _) fun _ => ih _
-
 def Indexed (h : Log) : Prop :=
   ∀ (k i : Nat) (p : Party) (args : Option (List Message)) (y : Option Message),
     h[k]? = some (.turn i p args y) → i = nextTurn (h.take k) p

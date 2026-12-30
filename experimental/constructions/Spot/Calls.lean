@@ -11,6 +11,7 @@ public import security.Proofs.Protocols.SPOTExecution
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Rounds Rounds.Normalize Dataflow Common
+open Verity.Dataflow.Program
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
 open Classical in

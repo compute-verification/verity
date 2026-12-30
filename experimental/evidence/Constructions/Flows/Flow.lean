@@ -1,16 +1,18 @@
 module
 
-public import verity.Dataflow
-public import security.Proofs.Dataflow
+public import verity.Instruction
+public import security.Proofs.Foundations
 
-/-! A local computation as a Core dataflow: every node is a named pure
+/-! A local program where each primitive is a named pure
     function that may refuse, every wire carries a value of a declared kind,
-    and Core's `foldM` evaluates it in `Except String`, so a refusal ends the
+    and Core's `runWith` evaluates it in `Except String`, so a refusal ends the
     evaluation with its reason at the node that raised it. -/
 
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Local
+open Dataflow (Program)
+open scoped Dataflow.Program
 universe u
 
 /-- A wire's value: its kind, then a value of that kind's type. -/
@@ -106,20 +108,31 @@ theorem val_three {n : Nat} : (3 : Fin (n+4)).val = 3 := rfl
 theorem val_four {n : Nat} : (4 : Fin (n+5)).val = 4 := rfl
 end Arguments
 
-/-- A local computation: Core's dataflow over named steps. Every computation
-    is a step, so `operations` lists all the work there is. -/
-abbrev Flow {K : Type} (ty : K → Type) := Dataflow (Instruction (Step ty) GatesOnly)
+/-- The only primitives are named steps, each with one result. -/
+abbrev Flow {K : Type} (ty : K → Type) := Program (Instruction (Step ty) GatesOnly) Empty
 
 variable {I O S X Y : Type}
 
-/-- Core's evaluation with refusals. `truth` reads a conditional's test. -/
+/-- A refused step or a guard of the wrong kind ends the evaluation. -/
 def Flow.eval (truth : Val ty → Option Bool) (p : Flow ty I O) (x : I → Val ty) :
     Except String (O → Val ty) :=
-  p.foldActions (m := Except String) (fun s a => s.run a) (fun h => h.elim)
+  p.runWith (m := Except String) (fun op a => match op with
+    | .action s => do let y ← s.run a; return fun _ => y
+    | .compute h => nomatch h)
     (fun _ b yes no => match truth b with
       | some true => yes ()
       | some false => no ()
       | none => .error "wire kind") x
+
+theorem Flow.eval_seq {J : Type} (truth : Val ty → Option Bool)
+    (p : Flow ty I J) (q : Flow ty J O) (x : I → Val ty) :
+    Flow.eval truth (p ≫ q) x = Flow.eval truth p x >>= Flow.eval truth q := by
+  simp [Flow.eval,Program.seq,Program.runWith] <;> rfl
+
+theorem Flow.eval_rewire {J : Type} (truth : Val ty → Option Bool)
+    (p : Flow ty J O) (args : J → I) (x : I → Val ty) :
+    Flow.eval truth (p.rewire args) x = Flow.eval truth p (x ∘ args) := by
+  simp [Flow.eval,Program.rewire,Program.runWith]
 
 /-- The environment after wire w is bound. -/
 def bound [DecidableEq I] (x : I → Val ty) (w : I) (v : Val ty) (i : I) : Val ty :=
@@ -136,28 +149,46 @@ theorem bound_other [DecidableEq I] (x : I → Val ty) {w i : I} (v : Val ty) (h
     is out of reach from there on. -/
 def Flow.bind [DecidableEq I] {n : Nat} (w : I) (s : Step ty n) (args : Vector I n)
     (rest : Flow ty I O) : Flow ty I O :=
-  .letOp (.action s) args.get (rest.rewire fun i => if i = w then .inr () else .inl i)
+  .let (.prim (.action s)) args.get (rest.rewire fun i => if i = w then .inr () else .inl i)
 
 theorem Flow.eval_bind [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool) (w : I) (s : Step ty n)
     (args : Vector I n) (rest : Flow ty I O) (x : I → Val ty) :
     Flow.eval truth (Flow.bind w s args rest) x =
       s.run (x ∘ args.get) >>= fun v => Flow.eval truth rest (bound x w v) := by
-  simp only [Flow.bind,Flow.eval,Dataflow.foldActions_action,Dataflow.foldActions_rewire]
+  simp only [Flow.bind,Flow.eval,Program.rewire,Program.runWith,bind_assoc,pure_bind,bind_pure,Sum.elim_comp_inr]
   refine bind_congr fun v => congrArg _ (funext fun i => ?_)
   simp only [Function.comp_apply,bound]
   split <;> rfl
 
 @[simp] theorem Flow.eval_ret (truth : Val ty → Option Bool) (refs : O → I) (x : I → Val ty) :
-    Flow.eval truth (Dataflow.ret refs : Flow ty I O) x = Except.ok (x ∘ refs) := rfl
+    Flow.eval truth (Program.ret refs : Flow ty I O) x = Except.ok (x ∘ refs) := rfl
+
+/-- Run a graph on the wires `reads` names and bind its results where `out`
+    says. The graph's own wires stay inside it. -/
+def Flow.sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R)
+    (rest : Flow ty I O) : Flow ty I O :=
+  .let p reads (rest.rewire fun i => match out i with
+    | some r => .inr r
+    | none => .inl i)
+
+theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty J R) (reads : J → I)
+    (out : I → Option R) (rest : Flow ty I O) (x : I → Val ty) :
+    Flow.eval truth (Flow.sub p reads out rest) x =
+      Flow.eval truth p (x ∘ reads) >>= fun y =>
+        Flow.eval truth rest fun i => match out i with
+          | some r => y r
+          | none => x i := by
+  simp only [Flow.sub,Flow.eval,Program.rewire,Program.runWith,bind_pure,Sum.elim_comp_inr]
+  refine bind_congr fun y => congrArg _ (funext fun i => ?_)
+  simp only [Function.comp_apply]
+  split <;> rfl
 
 /-- Run one indexed body per position and name the results: `out` says which
     wires of the rest are results of the loop. -/
 def Flow.loop [DecidableEq I] {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y))
     (args : Dataflow.Batch S n X → I) (out : I → Option (Dataflow.Batch S n Y))
     (rest : Flow ty I O) : Flow ty I O :=
-  Dataflow.loop body args (rest.rewire fun i => match out i with
-    | some y => .inr y
-    | none => .inl i)
+  Flow.sub (Program.unroll body) args out rest
 
 theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool)
     (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args : Dataflow.Batch S n X → I)
@@ -167,52 +198,32 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
         Flow.eval truth rest fun i => match out i with
           | some r => y r
           | none => x i := by
-  simp only [Flow.loop,Flow.eval,Dataflow.foldActions_loop,Dataflow.foldActions_rewire]
+  rw [Flow.loop, Flow.eval_sub]
+  unfold Flow.eval
+  rw [Program.runWith_unroll]
   refine bind_congr fun y => congrArg _ (funext fun i => ?_)
-  simp only [Function.comp_apply]
-  split <;> rfl
+  cases out i <;> rfl
 
 /-- A body of a loop with no carry: it reads its own inputs alone. -/
 def Flow.item (p : Flow ty X Y) : Flow ty (Empty ⊕ X) (Empty ⊕ Y) :=
-  (Dataflow.ret (Sum.elim Empty.elim id)).comp (p.rewire Sum.inr)
+  p.rewire Sum.inr ≫ .ret (Sum.elim Empty.elim id)
 
 theorem Flow.eval_item (truth : Val ty → Option Bool) (p : Flow ty X Y) (y : Empty ⊕ X → Val ty) :
     Flow.eval truth (Flow.item p) y = Flow.eval truth p (y ∘ Sum.inr) >>= fun z => pure (z ∘ Sum.elim Empty.elim id) := by
-  simp only [Flow.item,Flow.eval,Dataflow.foldActions_comp,Dataflow.foldActions_rewire]
+  rw [Flow.item, Flow.eval_seq, Flow.eval_rewire]
   rfl
-
-/-- Run a graph on the wires `reads` names and bind its results where `out`
-    says. The graph's own wires stay inside it. -/
-def Flow.sub {J R : Type} (p : Flow ty J R) (reads : J → I) (out : I → Option R)
-    (rest : Flow ty I O) : Flow ty I O :=
-  (rest.rewire fun i => match out i with
-    | some r => .inr r
-    | none => .inl i).comp (p.rewire reads).withInput
-
-theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty J R) (reads : J → I)
-    (out : I → Option R) (rest : Flow ty I O) (x : I → Val ty) :
-    Flow.eval truth (Flow.sub p reads out rest) x =
-      Flow.eval truth p (x ∘ reads) >>= fun y =>
-        Flow.eval truth rest fun i => match out i with
-          | some r => y r
-          | none => x i := by
-  simp only [Flow.sub,Flow.eval,Dataflow.foldActions_comp_withInput,Dataflow.foldActions_rewire]
-  refine bind_congr fun y => congrArg _ (funext fun i => ?_)
-  simp only [Function.comp_apply]
-  split <;> rfl
 
 /-- Bind w to the result of one of two graphs, as the test wire says. -/
 def Flow.choose [DecidableEq I] (w test : I) (yes no : Flow ty I Unit) (rest : Flow ty I O) : Flow ty I O :=
-  .cond (k := 1) test ((Dataflow.ret fun _ => ()).comp yes) ((Dataflow.ret fun _ => ()).comp no)
-    (rest.rewire fun i => if i = w then .inr 0 else .inl i)
+  .let (.branch test yes no) id (rest.rewire fun i => if i = w then .inr () else .inl i)
 
 theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w test : I) (yes no : Flow ty I Unit)
     (rest : Flow ty I O) (x : I → Val ty) (b : Bool) (h : truth (x test) = some b) :
     Flow.eval truth (Flow.choose w test yes no rest) x =
       Flow.eval truth (if b then yes else no) x >>= fun y => Flow.eval truth rest (bound x w (y ())) := by
-  simp only [Flow.choose,Flow.eval,Dataflow.foldActions_cond,Dataflow.foldActions_rewire,Dataflow.foldActions_comp,h]
+  simp only [Flow.choose,Flow.eval,Program.rewire,Program.runWith,Function.comp_id,Sum.elim_comp_inr,bind_pure,h]
   cases b <;>
-  · simp only [Bool.false_eq_true,↓reduceIte,bind_assoc,Dataflow.foldActions_ret,pure_bind]
+  · simp only [Bool.false_eq_true,↓reduceIte]
     refine bind_congr fun y => congrArg _ (funext fun i => ?_)
     simp only [Function.comp_apply,bound]
     split <;> rfl
@@ -222,6 +233,6 @@ theorem Flow.eval_choose [DecidableEq I] (truth : Val ty → Option Bool) (w tes
 macro "evaluate" " [" args:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| simp only [Flow.eval_bind,Flow.eval_ret,Step.const,Step.unary,Step.binary,Step.ternary,Step.quaternary,Step.quinary,
     Function.comp_def,bound,Val.as_mk,get_literal,Fin.val_zero,Fin.val_one,Fin.val_two,val_three,
-    val_four,List.getElem_cons_zero,List.getElem_cons_succ,reduceCtorEq,↓reduceIte,bind_assoc,Dataflow.foldActions_ret,pure_bind,map_eq_pure_bind,$args,*])
+    val_four,List.getElem_cons_zero,List.getElem_cons_succ,reduceCtorEq,↓reduceIte,bind_assoc,pure_bind,map_eq_pure_bind,$args,*])
 
 end Verity.Local

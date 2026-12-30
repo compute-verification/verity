@@ -16,6 +16,7 @@ namespace Verity.Flock.Argument.Prover
 open _root_.Flock
 open _root_.Flock.Transcript
 open Verity.Local
+open scoped Verity.Dataflow.Program
 open Verifier (lvl remaining)
 
 inductive OpenWire where
@@ -138,9 +139,9 @@ def keepFlow : Flow (Kind.type C) OpenWire OpenWire :=
 /-- After level a's lane rounds: commit to level a + 1, sample it twice, and
     answer level a's queries. -/
 def riseFlow (sch : _root_.Flock.Schedule) (a : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
-  let answer := (keepFlow ch).comp (askFlow ch ms (lvl sch a))
+  let answer := askFlow ch ms (lvl sch a) ≫ keepFlow ch
   let sample := samplesFlow ch 2 (remaining sch a)
-  (answer.comp sample).comp (commitFlow ms (lvl sch (a + 1)) (a + 1))
+  commitFlow ms (lvl sch (a + 1)) (a + 1) ≫ sample ≫ answer
 end Parts
 
 section Level
@@ -166,7 +167,7 @@ def levelLeaves (w : OpenWire) : Option LevelWire := home levelCarry [.word,.wei
     level's four coins, commit to what it leaves, and answer the queries.
     The verifier's `levelsFlow` is its counterpart. -/
 def levelFlow (sch : _root_.Flock.Schedule) (i : Nat) : Flow (Kind.type C) OpenWire LevelWire :=
-  ((Dataflow.ret levelCarry).comp (riseFlow ch ms sch (i + 1))).comp (lanesFlow ch 4 fun j => j + 1 == 4)
+  (lanesFlow ch 4 fun j => j + 1 == 4) ≫ riseFlow ch ms sch (i + 1) ≫ .ret levelCarry
 
 def levelsFlow (sch : _root_.Flock.Schedule) (n : Nat) : Flow (Kind.type C) OpenWire OpenWire :=
   Flow.rounds (n := n) (fun i => levelFlow ch ms sch i.val) (fed levelLeaves) levelCarry levelLeaves (.ret id)
@@ -199,7 +200,7 @@ def beginFlow (sch : _root_.Flock.Schedule) (cover : Cover) : Flow (Kind.type C)
 
 /-- Plain level 0's start: the sample and the lane rounds. -/
 def plainStart (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
-  (lanesFlow ch sch.k0 fun j => j + 1 == sch.k0).comp (beginFlow ch sch {})
+  beginFlow ch sch {} ≫ (lanesFlow ch sch.k0 fun j => j + 1 == sch.k0)
 
 /-- What the levels pass up starts empty. -/
 def holdFlow : Flow (Kind.type C) OpenWire OpenWire :=
@@ -221,15 +222,15 @@ def proofFlow : Flow (Kind.type C) OpenWire OpenWire :=
 /-- **The opening from the front that level 0's start leaves**, for the
     commitment on `.held`: it leaves the proof on `.proof`. -/
 def goOnFlow (sch : _root_.Flock.Schedule) : Flow (Kind.type C) OpenWire OpenWire :=
-  let finish := (proofFlow ch).comp (askFlow ch ms (lvl sch (sch.levels.size - 1)))
-  let last := (finish.comp wordFlow).comp (lanesFlow ch 4 fun _ => false)
+  let finish := askFlow ch ms (lvl sch (sch.levels.size - 1)) ≫ proofFlow ch
+  let last := (lanesFlow ch 4 fun _ => false) ≫ wordFlow ≫ finish
   let levels := levelsFlow ch ms sch (sch.levels.size - 2)
-  ((last.comp levels).comp (riseFlow ch ms sch 0)).comp holdFlow
+  holdFlow ≫ riseFlow ch ms sch 0 ≫ levels ≫ last
 
 /-- **The prover's opening** from a start of level 0. -/
 def openingFlowFrom {O : Type} (sch : _root_.Flock.Schedule) (start : Flow (Kind.type C) OpenWire OpenWire) (out : O → OpenWire) :
     Flow (Kind.type C) OpenWire O :=
-  ((Dataflow.ret out).comp (goOnFlow ch ms sch)).comp start
+  start ≫ goOnFlow ch ms sch ≫ .ret out
 
 /-- What the opening leaves: the proof, and what was sent. -/
 inductive Opened where

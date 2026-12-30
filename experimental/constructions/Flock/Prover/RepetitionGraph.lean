@@ -16,6 +16,7 @@ open _root_.Flock
 open _root_.Flock.Transcript
 open _root_.Flock.Zk (Level0Msgs L0Rec PadLayout Lin ZkProof InnerProof)
 open Verity.Local
+open scoped Verity.Dataflow.Program
 open Verifier (maskedReducing)
 
 variable {C : Type} (ch : Channel C) (st : Setup) (sch : _root_.Flock.Schedule)
@@ -71,7 +72,7 @@ def plainRepetition (links : Nat) : Flow (Kind.type C) RepWire Proved :=
     Flow.sub (openingFlow ch st.merkle sch) openingReads openedHome <|
     assembleFlow st sch <|
     .ret fun | .proof => .proof | .talk => .talk
-  finish.comp phases
+  phases ≫ finish
 
 def maskedHome : RepWire → Option MaskedOpened :=
   home (fun | .proof => .opening | .hidden => .hidden | .laneRecord => .laneRecord | .live => .live)
@@ -99,7 +100,7 @@ def maskedRepetition (mk : Masking) (words : Array (List F128) → Bool) (dom : 
       fun p zl inner => pure (⟨p,zl,inner⟩ : ZkProof))
       #v[.proof,.hidden,.inner] <|
     .ret fun | .proof => .maskedProof | .talk => .talk
-  finish.comp phases
+  phases ≫ finish
 end Variants
 
 section Evaluates

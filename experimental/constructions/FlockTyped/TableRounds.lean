@@ -23,6 +23,32 @@ def sentRounds : (n : Nat) → (Fin n → X) → (Fin n → E) → (Nat → E) �
   | n + 1, x, r, a, b => Fin.cases (message n (fun i => x i.succ) a b)
       (sentRounds n (fun i => x i.succ) (fun i => r i.succ) (half n (r 0) a) (half n (r 0) b))
 
+/-- **The rounds, run once** on tables a and b, the halves of a round with n left after it tabulated at their `size n`
+entries: the messages, `sentRounds`, and the two tables halved at every coin, `foldRounds` (`runRounds_eq`). -/
+def runRounds (size : Nat → Nat) : (n : Nat) → (Fin n → X) → (Fin n → E) → Memo E → Memo E →
+    Vector (E × E) n × Memo E × Memo E
+  | 0, _, _, a, b => (#v[], a, b)
+  | n + 1, x, r, a, b =>
+    let sent := message n (fun i => x i.succ) a.fn b.fn
+    let (rest, ends) := runRounds size n (fun i => x i.succ) (fun i => r i.succ) (memo (size n) (half n (r 0) a.fn))
+      (memo (size n) (half n (r 0) b.fn))
+    (rest.insertIdx 0 sent, ends)
+
+theorem runRounds_eq (size : Nat → Nat) : ∀ (n : Nat) (x : Fin n → X) (r : Fin n → E) (a b : Memo E),
+    let run := runRounds half message size n x r a b
+    entry run.1 = sentRounds half message n x r a.fn b.fn ∧
+      run.2.1.fn = foldRounds half n r a.fn ∧ run.2.2.fn = foldRounds half n r b.fn
+  | 0, _, _, _, _ => ⟨funext fun i => i.elim0, rfl, rfl⟩
+  | n + 1, x, r, a, b => by
+    obtain ⟨sent, left, right⟩ := runRounds_eq size n (fun i => x i.succ) (fun i => r i.succ)
+      (memo (size n) (half n (r 0) a.fn)) (memo (size n) (half n (r 0) b.fn))
+    rw [memo_fn] at left right
+    rw [memo_fn, memo_fn] at sent
+    refine ⟨funext fun i => ?_, left, right⟩
+    refine Fin.cases ?_ (fun i => ?_) i
+    · simp [entry, runRounds, sentRounds]
+    · simpa [entry, runRounds, sentRounds, Vector.getElem_insertIdx] using congrFun sent i
+
 /-- **The honest reply** of the round after the coins `rs`, with n rounds in all: the message on the tables halved at
 those coins. None once the rounds are over. -/
 def replyRounds : (n : Nat) → (Fin n → X) → List E → (Nat → E) → (Nat → E) → Option (E × E)

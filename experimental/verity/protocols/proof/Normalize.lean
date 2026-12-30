@@ -140,8 +140,8 @@ def compute {k : Type} (transcript : Option (List Message)) (f : WireFn n k)
 theorem compute_eq {K : Type} (xs : List Message) :
     @compute I p v n K (some xs) = @compute I p v n K none := rfl
 
-def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
-    Build I p v (Fin n → Wire) := fun active a =>
+def choose {K : Type} (b : Wire) (yes no : Unit → Build I p v (K → Wire)) :
+    Build I p v (K → Wire) := fun active a =>
   let valid := fun xs => a.valid xs && (!active xs || (b xs).length == 1)
   let arm := fun bit => fun xs => active xs && b xs == [bit]
   let (t,taken) := yes () (arm true) {a with valid}
@@ -240,7 +240,7 @@ def transcript (a : Normalized I p v n) :
 /-- Both arms reserve messages. The verifier checks the full transcript,
     including padding. -/
 def graph (a : Normalized I p v n) : Protocol (Local I) (Fin n) Unit :=
-  Verity.Dataflow.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
+  Verity.Dataflow.Program.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
     (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)) a.transcript.withInput
 
 end Normalized

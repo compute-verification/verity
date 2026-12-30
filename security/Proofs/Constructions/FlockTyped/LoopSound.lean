@@ -1,7 +1,7 @@
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
 import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
-import constructions.FlockTyped.Loop
+import constructions.FlockTyped.LoopBehaviour
 
 /-! Soundness of the sumcheck loop for any prover: the loop's run holds the claim moved over the messages as the
 verifier decodes them, each message reads only the coins before it, and the counting core (`rounds_sound`) counts the

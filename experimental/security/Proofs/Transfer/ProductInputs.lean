@@ -49,7 +49,7 @@ theorem Allocation.input_bound (a : Allocation X T F C feed pin pulse)
     (split : ∀ p, (∀ w z, F w → F z → X w p = X z p) ∨ p ∈ extra ∨
       ∀ x y, X (draw x) p = X (draw y) p)
     (hc : js.length+s ≤ c) (hk : 2*s+B ≤ k) :
-    Reproducible (fun x => Sum.elim (X (draw x)) (id : Bool → Bool))
+    CommOn (fun x => Sum.elim (X (draw x)) (id : Bool → Bool))
       ⟨c,k,js.length+s,2*s+B⟩ good (trace C feed X ∘ draw) := by
   obtain ⟨ports,len,use⟩ := a.stable_inputs tests ok js nd cap
   let keep (p) := decide (¬∃ j, pin j = p)

@@ -33,8 +33,9 @@ def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
     `space` bits held as a function of the keys, and every circuit of at most `work` gates over the
     gates `eval` that reads the held bits, the seed and the index: the reads it answers, out of
     `runs`, number at most the fraction `bound space work` (numerator first) of them. A COUNT over
-    executions when `runs` lists keys, seeds and indices uniformly. A `Prop` still to be proved: a
-    bound below one at work below an encode's is a lower bound on circuits for an explicit function.
+    executions when `runs` lists keys, seeds and indices uniformly. See `Masked.region` for a
+    full-width XOR response. For the intended codec and H, a success bound below one at work
+    below an encode's cost would give a circuit lower bound for an explicit function.
     `headline_unbroken` is this claim with the codec's permutation and H idealized, where work is counted in
     calls: Core's gates output one bit and include no such gate. Time is not in either. By kind: a
     property of a concrete primitive, no hypothesis of any theorem here; the headline takes in its place

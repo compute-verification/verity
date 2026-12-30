@@ -8,21 +8,21 @@ export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/Dataflow verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
-definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity,Task,Communication,Transfer}
+basis=(verity/Wires verity/Program verity/Instruction verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
+definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity,Task,Communication,Declared,Transfer,Cost}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Hashing,Leakage,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
-comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
+comparisons=(evidence/Proofs/Reference/{Interact,Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion,Schedule,Slots})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Projection,Rendezvous,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
-  security/Proofs/Complexity/{Trace,Subtract}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Dataflow,Projection,Rendezvous,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+  security/Proofs/Complexity/{Layer,Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
-transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
-  security/Proofs/Transfer/{Cut,Profile,Simplicity,Bound,Cover,Choices}
+transfer=(security/Proofs/Transfer/{Declared,Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
+  security/Proofs/Transfer/{Cut,Profile,DistributionalComm,Bound,Cover,Choices}
   security/Proofs/Transfer/{ShortMasks,Robust,Sampling,Offsets,Batch,Rates,Survivors,Inspections}
-  security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal}
+  security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal,Cost}
   security/Proofs/Transfer/{Subsets,FixedOutputs,FixedGates,FixedInputs,Replay}
   security/Proofs/Transfer/{Parents,Reproduce,Links,MaskedReplay,Products,Projection}
   security/Proofs/Transfer/{Cone,Sensitivity,LeafTests,Layer,Groups,AllInputs}
@@ -45,7 +45,7 @@ accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Samplin
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
 examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
-  security/Proofs/Examples/Transfer/{And,Product,TwoMul,Choice,DotTests,DotCheckpoints}
+  security/Proofs/Examples/Transfer/{And,Product,Matrix,TwoMul,TwoMulTransfer,Reads,TwoReads,ReadParity,Choice,DotTests,DotCheckpoints}
   security/Proofs/Examples/Transfer/{Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks}
   security/Proofs/Examples/Transfer/{Honest,Wires,Correspondence,Support,OneBlock}
   security/Proofs/Examples/Transfer/{PairTask,ApproximatePairs,ConditionalPairs,XorBlocks,ParityCircuit,Populated}
@@ -55,19 +55,20 @@ examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Look
   security/Proofs/Examples/Transfer/{OuterExample,Positive,EdgeProducts,EdgeInputs,RobustProducts,Negative}
   security/Proofs/Examples/Transfer/{SampledProducts,EdgeExample,SameInputs,GroupSizes}
   security/Proofs/Examples/Transfer/{SharedGates,FixedProducts,SampledXor,SampledExample}
-  security/Proofs/Examples/Transfer/{LongDot,LongPair,LongTests,LongCircuit,LongCorrect,LongLaws}
-  security/Proofs/Examples/Transfer/{RowMasks,RowLocality,Steer,RowTests,RowCorrect,RowCircuit,RowCost,RowScale}
+  security/Proofs/Examples/Transfer/{LongDot,LongPair,LongTests,LongCircuit,LongCorrect,LongLaws,LongHardness}
+  security/Proofs/Examples/Transfer/{RowMasks,RowLocality,Steer,RowTests,RowCorrect,RowCircuit,RowCost,RowScale,LogicalReads,Declared}
   security/Proofs/Examples/Transfer/{VaryingInputs,LongTransfer,LongOutputs,LongExample,RowExample}
-  security/Proofs/Examples/Transfer/{RawProducts,RowJoint,RowInspections,RowBatch}
+  security/Proofs/Examples/Transfer/{RawProducts,RowJoint,MatmulCost,ReadCost,RowInspections,RowBatch}
   security/Proofs/Examples/Transfer/{LongErrors,RowErrors,SkipProducts,OnDemand,AfterSampling,RowChoices}
   security/Proofs/Examples/Transfer/{NandChain,OneBit,UniformChain,ChainExample,PackedChain}
   security/Proofs/Examples/Transfer/{SaltedExample,DynamicHash,PopulatedCases})
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)
-studies=(evidence/Examples/{RoPE,Projection,Rotation}
+studies=(evidence/Foundations evidence/Constructions/Flows/{Flow,Carry,Talk,Runs,Loops,Frame}
+  evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
-  evidence/Proofs/Examples/{Declaration,Private,Recursion,Privacy,Hashing,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+  evidence/Proofs/Examples/{Placement,Declaration,Private,Recursion,Privacy,Hashing,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
 # Adaptive recursion extends the protocol proofs and supplies two worked examples.
 claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Replies,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
 examples+=(security/Proofs/Examples/{Leakage,Preservation})
@@ -106,7 +107,7 @@ case "${1:-}" in
     if [[ "${1:-}" != --accounting ]]; then
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}" "${studies[@]}")
       files=(verity/**/*.lean security/**/*.lean evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
-        evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
+        evidence/Foundations.lean evidence/Constructions/Flows/*.lean evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
     fi
     if [[ $# == 0 ]]; then executable=("${implementation[@]}" "${reference[@]}" "${roundExamples[@]}"); fi
     ;;
@@ -128,7 +129,7 @@ relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit
 execution=(security/Properties/Argument security/Proofs/Protocols/{Indexed,Strategy})
 # The numbered loop is private to the proofs. The bridge reads a graph's
 # execution through it, and Flock's turns are its first instance.
-bridge=(evidence/Proofs/Reference/{Interact,Bridge,Handler,Helpers})
+bridge=(evidence/Proofs/Reference/{Bridge,Handler,Helpers})
 turns=(constructions/Flock/Rounds evidence/Reference/Flock/Rounds evidence/Reference/Flock/Play)
 sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
 instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})
@@ -157,6 +158,21 @@ for f in "${modules[@]}"; do
   lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true -o "$work/$f.olean" "${emit[@]}" "$f.lean"
   if [[ "${1:-}" != --review ]]; then echo "Checked $f.lean"; fi
 done
+
+# Check the transitive imports, including modules used only in proofs.
+if [[ -f "$work/security/Proofs/Examples/Transfer/Declared.olean" ]]; then
+  lean -j1 -DwarningAsError=true --stdin <<'LEAN'
+import security.Proofs.Examples.Transfer.Declared
+import Lean.Elab.BuiltinCommand
+open Lean
+run_elab do
+  let modules := (← getEnv).header.modules
+  for name in [`security.Definitions.Task, `security.Definitions.Transfer, `security.Definitions.Cost,
+      `security.Proofs.Examples.Transfer.ReadParity, `security.Proofs.Examples.Transfer.TwoMulTransfer] do
+    if modules.any (·.module == name) then
+      throwError "Declared-function proofs depend on {name}"
+LEAN
+fi
 
 # Ask Lean for the theorem dependencies in every module we just built.
 ./audit.sh "${modules[@]//\//.}"

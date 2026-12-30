@@ -15,7 +15,7 @@ The opening's own part is its forward direction, `ligerito_forward`. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine Verity
-open _root_.Flock (F128 Stmt Setup RunRecord SessionSpec Round LigeritoProof MerkleScheme)
+open _root_.Flock (F128 Stmt Setup RunRecord StreamRec SessionSpec Round LigeritoProof MerkleScheme)
 
 /-- The position a query coin reads: its low word. -/
 def low (c : F128) : ℕ := c.lo.toNat
@@ -36,12 +36,18 @@ def sessionCoins (S : Constraints) (points : Array (Array F128)) (r₀ r₁ : Ar
   ⟨linkPoints S points, repetitionCoins S r₀ (openingCoins S.m r₀ (openingStart S)),
     repetitionCoins S r₁ (openingCoins S.m r₁ (openingStart S))⟩
 
-/-- An accepting `verifyRep` returns the decoded proof's flattened cap, which is the committed `root_B`. -/
-theorem verifyRep_cap (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule) (sess : RunRecord) (i r : ℕ)
+/-- **An accepting `verifyRep`, step by step**: its stream, the extra claims, the decoded proof at the pinned
+    parameters, the rep's program run on the stream to its last round, and the cap the committed `root_B`. -/
+theorem verifyRep_parts (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Schedule) (sess : RunRecord) (i r : ℕ)
     (bytes cap : ByteArray) (h : _root_.Flock.verifyRep spec st sch sess i r bytes = .ok cap) :
-    ∃ (extras : Array _root_.Flock.Claim) (p : _root_.Flock.Proof), st.extra sess.points = .ok extras ∧
+    ∃ (stream : StreamRec) (extras : Array _root_.Flock.Claim) (p : _root_.Flock.Proof) (t : _root_.Flock.Transcript),
+      sess.streams.find? (fun x => x.name == toString spec.tables[i]! ++ toString "/rep" ++ toString r) =
+        some stream ∧ st.extra sess.points = .ok extras ∧
       _root_.Flock.decodeProof (shapeOf st sch extras.size) bytes = .ok p ∧
-      cap = p.cap.foldl (· ++ ·) ByteArray.empty ∧ (cap == sess.rootB[i]!) = true := by
+      (p.params != _root_.Flock.pcsParams st.merkle sch) = false ∧
+      repProg st sch p extras (_root_.Flock.Transcript.init stream.rounds (spec.domain spec.tables[i]! r).toUTF8) =
+        .ok ((), t) ∧ t.k = stream.rounds.size ∧
+      (p.cap.foldl (· ++ ·) ByteArray.empty == sess.rootB[i]!) = true ∧ cap = p.cap.foldl (· ++ ·) ByteArray.empty := by
   unfold _root_.Flock.verifyRep at h
   dsimp only at h
   cases hs : Array.find? (fun x => x.name == toString spec.tables[i]! ++ toString "/rep" ++ toString r)
@@ -54,7 +60,7 @@ theorem verifyRep_cap (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Sche
     by_cases c1 : (p.params != _root_.Flock.pcsParams st.merkle sch) = true
     · rw [ite_eq_left c1] at h; obtain ⟨_, h0, _⟩ := ebind_ok h; cases h0
     rw [ite_eq_right c1] at h
-    obtain ⟨⟨_, t⟩, -, h⟩ := ebind_ok h
+    obtain ⟨⟨_, t⟩, run, h⟩ := ebind_ok h
     change (if (t.k != stream.rounds.size) = true then _ else _) = _ at h
     by_cases c2 : (t.k != stream.rounds.size) = true
     · rw [ite_eq_left c2] at h; obtain ⟨_, h0, _⟩ := ebind_ok h; cases h0
@@ -63,7 +69,7 @@ theorem verifyRep_cap (spec : SessionSpec) (st : Setup) (sch : _root_.Flock.Sche
     · rw [ite_eq_left c3] at h; obtain ⟨_, h0, _⟩ := ebind_ok h; cases h0
     rw [ite_eq_right c3] at h
     cases h
-    refine ⟨extras, p, hex, hp, rfl, ?_⟩
+    refine ⟨stream, extras, p, t, rfl, hex, hp, by simpa using c1, run, by simpa using c2, ?_, rfl⟩
     cases hb : (Array.foldl (fun x1 x2 => x1 ++ x2) ByteArray.empty p.cap == sess.rootB[i]!)
     · exact absurd (by simp [bne, hb]) c3
     · rfl
@@ -156,7 +162,7 @@ theorem repetition_read (hms : st.merkle = MerkleScheme.hm96Sha512)
   have hm : 14 ≤ st.m := by have := exec_fast100_ge fast; omega
   obtain ⟨stream, p, found, decoded, rest⟩ := repetition_run st h wf (spec := st.spec) sch sess 0 r bytes cap hm record
     two size accepts
-  obtain ⟨extras, p', hex, decoded', hcap, -⟩ := verifyRep_cap _ _ _ _ _ _ _ _ accepts
+  obtain ⟨-, extras, p', -, -, hex, decoded', -, -, -, -, hcap⟩ := verifyRep_parts _ _ _ _ _ _ _ _ accepts
   obtain ⟨count, -⟩ := statement_link st h wf sess.points two size extras hex
   rw [count] at decoded'
   have e : p' = p := Except.ok.inj (decoded'.symm.trans decoded)

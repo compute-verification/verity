@@ -15,6 +15,12 @@
 
 ## From selected operand hardness to a gate lower bound
 
+Here the selected operands belong to the **training computation**. The
+[full-sized survey](../../../../calibration/learning/learning/experiments/README.md#query-full-sized-training-algorithms)
+counts every MAC in one reference circuit. The hypothesis below needs a
+lower bound on gates covered by jointly hard operands in **every** learner
+in scope. A target slowdown tells us how large a bound would suffice.
+
 The training assumption and the policy concern different quantities.
 Training counts all the gates of a MAC when any of its three inputs is
 selected. One policy block pays for each distinct nonregistered external

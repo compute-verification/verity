@@ -37,8 +37,8 @@ def move (send : Round I → Resume R → Resume R) (op : Send I p v Nat n) (arg
     emit (.reply w req active fun x xs => f x fun i => args i xs)
   | .challenge slot _ => emit (.challenge slot active)
 
-def branch (b : Wire) (yes no : Unit → Eval R (Fin n → Wire)) :
-    Eval R (Fin n → Wire) := fun active i next =>
+def branch {K : Type} (b : Wire) (yes no : Unit → Eval R (K → Wire)) :
+    Eval R (K → Wire) := fun active i next =>
   let arm := fun bit xs => active xs && b xs == [bit]
   yes () (arm true) i fun t taken =>
     no () (arm false) taken fun f both =>

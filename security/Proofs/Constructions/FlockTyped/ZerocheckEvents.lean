@@ -90,7 +90,7 @@ theorem outer_one (elements : List F) (nodup : elements.Nodup) {m : ℕ} (pinned
     (Nat.le_trans (hits.union _ (List.finRange (m - 13)) (fun i coins => coins i = 1)
       (fun _ => 1 * elements.length ^ (m - 13 - 1))
       fun i _ => hits_coin elements 1 (m - 13) i (fun _ e => e = 1) (fun _ _ _ => rfl)
-        fun _ => hits_one_coin elements nodup) (Nat.le_of_eq ?_))
+        fun _ => hits_value elements nodup 1) (Nat.le_of_eq ?_))
   · simp only [outerPoint] at h
     split_ifs at h with low
     · exact absurd h (none _)
@@ -113,6 +113,18 @@ theorem zerocheckRound_event [CharP F 2] (elements : List F) (nodup : elements.N
     (ne : claim ≠ zerocheckTruth n x l A B) :
     hits elements (fun e => zerocheckRound (x i) claim g e = zerocheckTruth n x (l ++ [e]) A B) ≤ 2 :=
   zerocheck_moves.few (fun x one => zerocheckRound_apart elements nodup x one) x one A B l i hl claim g ne
+
+/-- **The zerocheck's rounds are sound for any messages that read only the coins before them**, with no outer coordinate
+1: over the draws of n coins, a claim that is not Σ eq(x, j)·a(j)·b(j) ends at a·b of the folded tables on at most
+n·2·|elements|^(n−1). -/
+theorem zerocheck_rounds_sound [CharP F 2] (elements : List F) (nodup : elements.Nodup) {n : ℕ} (x : Fin n → F)
+    (one : ∀ i, x i ≠ 1) (a b : ℕ → F) (claim : F) (m : (Fin n → F) → Fin n → F × F)
+    (causal : ∀ (i : Fin n) r r', (∀ j : Fin n, j.val < i.val → r j = r' j) → m r i = m r' i)
+    (wrong : claim ≠ sum (2 ^ n) fun j => eqAt x j * (a j * b j)) :
+    hits (draws elements n) (fun r => zerocheckRounds x claim (m r) r = foldLow n r a 0 * foldLow n r b 0) ≤
+      n * (2 * elements.length ^ (n - 1)) := by
+  simp only [← zerocheckClaim_zero (fun i => i.elim0)]
+  exact zerocheck_moves.sound (fun x one => zerocheckRound_apart elements nodup x one) x one a b claim m causal wrong
 
 /-- **The zerocheck's events**, for the trace's tables az, bz, cz at the outer point x, the skip weights w and the skip
 round's rows vn and ot at the coin z, and any messages: an outer coordinate is 1 (`outer_one`), every weighted sum

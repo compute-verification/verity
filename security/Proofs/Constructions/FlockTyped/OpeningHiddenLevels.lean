@@ -18,41 +18,6 @@ theorem join_shift (x δ : Wide F) (m : Said F) (y : Wide F) (n : Said F) (β : 
   simp only [join, Prod.mk.injEq, and_true]
   ring
 
-/-- A carried claim with δ added to its value. -/
-def Carried.shift (s : Carried F F) (δ : Wide F) : Carried F F := { s with claim := (s.claim.1 + δ, s.claim.2) }
-
-omit [Inhabited Digest] [DecidableEq Digest] in
-theorem foldl_shift {α : Type} (g : Carried F F → α → Carried F F)
-    (hg : ∀ t x δ, g (t.shift δ) x = (g t x).shift δ) : ∀ (L : List α) (t : Carried F F) (δ : Wide F),
-    L.foldl g (t.shift δ) = (L.foldl g t).shift δ
-  | [], _, _ => rfl
-  | x :: L, t, δ => by rw [List.foldl_cons, hg, foldl_shift g hg L]; rfl
-
-omit [Inhabited Digest] [DecidableEq Digest] in
-/-- **A shifted start is a shifted level 0**: a level whose lane rounds are spent, run from a claim with δ added,
-    leaves its claim with δ added and all else the same, every later join being additive. -/
-theorem level_shift (lv : Level) (f : Fold Digest F) (k : FoldCoins F) (o : Queried Digest) (s : Carried F F)
-    (δ : Wide F) (hf : f.rounds = []) :
-    level pack low 0 lv f k o (s.shift δ) = ((level pack low 0 lv f k o s).1.shift δ, (level pack low 0 lv f k o s).2) := by
-  simp only [level, query, hf, lanes, ↓reduceIte]
-  have e₁ : (⟨(s.shift δ).claim, (s.shift δ).levels, (s.shift δ).samples, (s.shift δ).cons⟩ : Carried F F) =
-      s.shift δ := rfl
-  have e₂ : (⟨s.claim, s.levels, s.samples, s.cons⟩ : Carried F F) = s := rfl
-  rw [e₁, e₂, foldl_shift _ fun t x δ => by simp only [Carried.shift, join_shift]]
-  simp only [Carried.shift, join_shift]
-
-omit [Inhabited Digest] [DecidableEq Digest] in
-/-- **The blinding sum's two orders agree**: the masked check's level 0, from the blinded claim with the pair's and
-    the padding's sum batched at level 0's query coin, is the deployed order's, which starts from the blinded claim
-    alone and adds that sum to the queries' sum e0 before batching it. -/
-theorem blind_order (lv : Level) (f : Fold Digest F) (k : FoldCoins F) (o : Queried Digest) (s : Carried F F)
-    (blind : Wide F) (hf : f.rounds = []) :
-    let r := level pack low 0 lv f k o s
-    (level pack low 0 lv f k o (s.shift (blind * k.query.batch))).1.claim =
-      (r.1.claim.1 + blind * k.query.batch, r.1.claim.2) := by
-  intro r
-  exact congrArg (fun x => x.1.claim) (level_shift low pack lv f k o s _ hf)
-
 /-- **Level 0 tracks the blinded front**: on the honest fold of level 0 from the split blinded word, its lane rounds
     spent, the check's claim from the start the hand-over gives is the front's after, its positions and paths are the
     honest ones at rows of `extraLanes` words more, and the front is the next table, of the next level's size. -/
@@ -79,10 +44,10 @@ theorem hidden_level0_tracks (sch : List Level) (tape : List Bool) (bl : Blinds 
   intro lv cm res o hs k r
   have hask := hidden_ask ω c pack unpack node leaf saltBits low lv bl rep g (saltsAt saltBits sch tape 0) rounds q ρ
     hcap hss hsalt hr hpack hrep
-  obtain ⟨hpaths, -, hsum⟩ := hask
+  obtain ⟨hpaths, hmore, hsum⟩ := hask
   have hwt : f.word = Wide.ofE ∘ f.table := by funext i; simp only [Front.table, hw, Function.comp]; rfl
   set δ := blindSum ω pack c lv rep ρ (bl.padding lv rep rounds ρ) (positions low lv q.queries) q.alpha o.rows
-  simp only [r, k, res, foldLevel, level, query, Front.rounds, List.foldl_cons, List.foldl_nil, List.nil_append,
+  simp only [r, k, res, foldLevel, Front.tabled_eq, level, query, Front.rounds, List.foldl_cons, List.foldl_nil, List.nil_append,
     List.cons_append, List.zip_cons_cons, List.zip_nil_left, lanes]
   rw [hs]
   refine ⟨?_, trivial, hpaths, hwt, hsize⟩
@@ -94,7 +59,7 @@ theorem hidden_level0_tracks (sch : List Level) (tape : List Bool) (bl : Blinds 
     (Wide.lift (A := F) (enforced pack rounds q.alpha (o.rows.map (·.take (2 ^ lv.lanes)))) + δ) (by
       refine hsum.trans ?_
       show _ = (⟨f.size, f.word, _⟩ : Front F).inner
-      rw [hsize, hw]; rfl)
+      rw [hsize, hw, ← hmore])
   rw [← hj]
   simp only [join, Prod.mk.injEq]
   exact ⟨by simp only [smul_ofE]; ring, rfl⟩
@@ -134,12 +99,12 @@ theorem hiddenRounds_front (lv : Level) (bl : Blinds F) (rep : ℕ) (f : Front F
     | cons r rs ih => intro f; exact ih (f.halve r)
   refine ⟨?_, ?_, ?_⟩
   · funext i
-    simp only [r, hiddenRounds, hh, Front.split, Function.comp, halveAll_word, hw]
+    simp only [r, hiddenRounds_eq, hh, Front.split, Function.comp, halveAll_word, hw]
     congr 2
     funext cc
     simp only [blindedWord, hfold _ hc]
-  · simp only [r, hiddenRounds, hh, Front.split, halveAll_size, hc]
-  · simp only [r, hiddenRounds, hh, Front.split]
+  · simp only [r, hiddenRounds_eq, hh, Front.split, halveAll_size, hc]
+  · simp only [r, hiddenRounds_eq, hh, Front.split]
     rw [roundsW_true _ hne, ← hweight]
     rfl
 

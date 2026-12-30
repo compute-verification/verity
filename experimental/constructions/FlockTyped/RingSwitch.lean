@@ -102,9 +102,20 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1]
     s(v) = Σ_y bit(128·y + v)·eq(x₁…, y). -/
 def ringSwitch (p : Packing E) (S : Constraints) (z : Table S) (cs : Fin S.claims → Claim E E S)
     (c : RingSwitchCoins E S) : Batched E E S × RingSwitchResponse E S :=
-  let slices := fun k (v : Fin 128) => (List.finRange (2^(S.m - 7))).foldl (fun acc y =>
-    if bit z (128 * y.val + v.val) then acc + eqAt (cs k).tail y.val else acc) 0
-  (⟨switchTotal p S ⟨slices⟩ c, switchBasis p S cs c⟩, ⟨slices⟩)
+  let bits := memo (2^S.m) (bit z)
+  let claims := Vector.ofFn cs
+  let slices := entry2 <| Vector.ofFn fun k : Fin S.claims =>
+    let eq := eqTable (claims[k]).tail
+    Vector.ofFn fun v : Fin 128 => (List.finRange (2^(S.m - 7))).foldl (fun acc y =>
+      if bits.fn (128 * y.val + v.val) then acc + eq[y] else acc) 0
+  (⟨switchTotal p S ⟨slices⟩ c, switchBasis p S (entry claims) c⟩, ⟨slices⟩)
+
+theorem ringSwitch_eq (p : Packing E) (S : Constraints) (z : Table S) (cs : Fin S.claims → Claim E E S)
+    (c : RingSwitchCoins E S) : ringSwitch p S z cs c =
+      let slices := fun k (v : Fin 128) => (List.finRange (2^(S.m - 7))).foldl (fun acc y =>
+        if bit z (128 * y.val + v.val) then acc + eqAt (cs k).tail y.val else acc) 0
+      (⟨switchTotal p S ⟨slices⟩ c, switchBasis p S cs c⟩, ⟨slices⟩) := by
+  simp only [ringSwitch, memo_fn, entry2_ofFn, entry_ofFn, Fin.getElem_fin, Vector.getElem_ofFn, eqTable_get]
 
 end honest
 

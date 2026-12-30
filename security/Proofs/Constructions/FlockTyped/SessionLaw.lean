@@ -64,7 +64,7 @@ theorem saltsAt_repetition (S : Constraints) (w : Witness S) (r : ℕ) (hs : (w.
     unfold Witness.Salted at hs
     rw [ht, hsch, List.map_cons, List.sum_cons] at hs
     omega
-  simp only [saltsAt, List.take_zero, List.map_nil, List.sum_nil, Nat.zero_add]
+  simp only [saltsAt_eq, List.take_zero, List.map_nil, List.sum_nil, Nat.zero_add]
   refine List.map_congr_left fun p hp => ?_
   rw [List.mem_range, hsch] at hp
   simp only [List.getD_cons_zero] at hp
@@ -81,8 +81,8 @@ theorem commitment_repetition (pack : Word → F) (unpack : F → Word) (S : Con
 
 section session
 variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
 
 include facts fixed pf in
 /-- **The session's law** (`SessionCorrect`). -/
@@ -97,7 +97,7 @@ theorem session_correct [DecidableEq F] [DecidableEq Digest] :
   rw [commitment_repetition ω node leaf saltBits _ _ _ _ _ (hs 1 (by omega))] at R₂
   obtain ⟨a₁, b₁, c₁, d₁⟩ := R₁
   obtain ⟨a₂, b₂, c₂, d₂⟩ := R₂
-  simp only [flock, equations, session]
+  simp only [flock, equations, session, memo_bit]
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_append, List.mem_cons, List.mem_nil_iff,
     or_false]
   refine ⟨⟨⟨d₁, d₂⟩, fun e he => ?_⟩, fun p hp => ?_⟩
