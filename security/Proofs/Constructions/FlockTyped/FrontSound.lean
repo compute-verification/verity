@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.FrontCount
 import Proofs.Constructions.FlockTyped.ConversationLaw
+import Proofs.Constructions.FlockTyped.CausalTurns
 import Proofs.Constructions.FlockTyped.SessionCausal
 
 /-! The front's soundness at any prover's run of the conversation (`front_sound`, the skeleton's `FrontSound`): each of
@@ -350,8 +351,7 @@ theorem shape_ringSwitch (k : Nat) (hk : k < S.claims) :
 theorem counts_zerocheck (i : Nat) : (zerocheckBefore S bits i).length = 3 + 2 * i ∧
     sendsIn (zerocheckBefore S bits i) (zerocheckBefore S bits i).length = 1 + i ∧
     drawCount (zerocheckBefore S bits i) = 2 + i := by
-  have := sendsIn_rounds i bits
-  simp only [sendsIn, List.take_length] at this
+  have : (rounds i bits).countP (fun t => !t.isDraw) = i := sendCount_rounds i bits
   refine ⟨?_, ?_, ?_⟩
   · simp [zerocheckBefore, length_rounds]; omega
   · simp only [zerocheckBefore, sendsIn, List.take_length, List.countP_append, this]; simp [Move.isDraw]
@@ -361,8 +361,8 @@ theorem counts_lincheck (i : Nat) : (lincheckBefore S bits i).length = 6 + 2 * (
     sendsIn (lincheckBefore S bits i) (lincheckBefore S bits i).length = 2 + (S.m - 6) + i ∧
     drawCount (lincheckBefore S bits i) = 4 + (S.m - 6) + i := by
   obtain ⟨l, s', d⟩ := counts_zerocheck S bits (S.m - 6)
-  have := sendsIn_rounds i bits
-  simp only [sendsIn, List.take_length] at this s'
+  have : (rounds i bits).countP (fun t => !t.isDraw) = i := sendCount_rounds i bits
+  simp only [sendsIn, List.take_length] at s'
   refine ⟨?_, ?_, ?_⟩
   · simp [lincheckBefore, length_rounds, l]; omega
   · simp only [lincheckBefore, sendsIn, List.take_length, List.countP_append, this, s']; simp [Move.isDraw]; omega
@@ -373,8 +373,8 @@ theorem counts_ringSwitch (k : Nat) :
     sendsIn (ringSwitchBefore S bits k) (ringSwitchBefore S bits k).length = 3 + (S.m - 6) + (S.kLog - 6) + k ∧
     drawCount (ringSwitchBefore S bits k) = 5 + (S.m - 6) + (S.kLog - 6) + k := by
   obtain ⟨l, s', d⟩ := counts_lincheck S bits (S.kLog - 6)
-  have := sendsIn_rounds k (7 * bits)
-  simp only [sendsIn, List.take_length] at this s'
+  have : (rounds k (7 * bits)).countP (fun t => !t.isDraw) = k := sendCount_rounds k (7 * bits)
+  simp only [sendsIn, List.take_length] at s'
   refine ⟨?_, ?_, ?_⟩
   · simp [ringSwitchBefore, length_rounds, l]; omega
   · simp only [ringSwitchBefore, sendsIn, List.take_length, List.countP_append, this, s']; simp [Move.isDraw]; omega
@@ -588,7 +588,7 @@ theorem frontEvent_congr [DecidableEq Digest] (lagrange : E → Fin 64 → E) (s
   unfold FrontEvent
   rw [hz, hl, hr, cz, cl, cr]
 
-/-- **(a) FrontSound at any prover's run of the conversation.** Over the front's draws from `elements` paired with any
+/-- **FrontSound at any prover's run of the conversation.** Over the front's draws from `elements` paired with any
     opening coins, a run is reached with its front's checks holding and its claim out true of z on at most
     `frontBound` draws per opening coins. Hypotheses by kind. Of the parameters: `hm`, `none`, `indep`, `P` and `facts`,
     `front_count`'s. No assumption on the prover. -/

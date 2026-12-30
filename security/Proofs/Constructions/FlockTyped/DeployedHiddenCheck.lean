@@ -116,7 +116,7 @@ theorem checkHidden_deployed (S : Constraints) (rep : ℕ) (cap : Array ByteArra
       modifyHead_range_map, zip_map_map, zip_self_map]
     rfl
   simp only [v]
-  unfold checkHidden checkFrom
+  unfold checkHidden checkHiddenOn checkFrom
   simp only
   rw [hz, List.foldl_map, range_fold_split]
   rw [List.foldl_ext _ (stepT S.m word p rs (k + 2)) _ (fun a l hl => by

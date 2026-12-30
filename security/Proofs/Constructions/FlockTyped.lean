@@ -111,7 +111,6 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
 import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
 import Proofs.Constructions.FlockTyped.MaskedVerifyTables
-import Proofs.Constructions.FlockTyped.OpeningTablesLaw
 import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 import Proofs.Constructions.FlockTyped.SessionTablesLaw
 import Proofs.Constructions.FlockTyped.FoldedSides
@@ -150,11 +149,21 @@ import Proofs.Constructions.FlockTyped.StatementCompleteness
 import Proofs.Constructions.FlockTyped.HonestCoins
 import Proofs.Constructions.FlockTyped.HonestLaw
 import Proofs.Constructions.FlockTyped.ConversationCompleteness
+import Proofs.Constructions.FlockTyped.StopRun
+import Proofs.Constructions.FlockTyped.MaskedBack
+import Proofs.Constructions.FlockTyped.MaskedCoins
+import Proofs.Constructions.FlockTyped.MaskedCausal
+import Proofs.Constructions.FlockTyped.MaskedStops
+import Proofs.Constructions.FlockTyped.DeployedCodecs
+import Proofs.Constructions.FlockTyped.MaskedHonestLaw
+import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
 import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.Counts.Blocks
+import Proofs.Constructions.FlockTyped.Counts.Fibers
+import Proofs.Constructions.FlockTyped.Counts.Strata
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
@@ -165,12 +174,12 @@ import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.OpeningLanesFold
-import Proofs.Constructions.FlockTyped.Counts.Fibers
-import Proofs.Constructions.FlockTyped.Counts.Strata
 import Proofs.Constructions.FlockTyped.OpeningQueryBlock
 import Proofs.Constructions.FlockTyped.OpeningQueryWeight
 import Proofs.Constructions.FlockTyped.OpeningQueries
 import Proofs.Constructions.FlockTyped.OpeningRows
+import Proofs.Constructions.FlockTyped.OpeningOrder
+import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
 import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
@@ -181,8 +190,8 @@ import Proofs.Constructions.FlockTyped.ConversationSound
 /-!
 # The proofs about Flock and masked Flock
 
-What `experimental/constructions/FlockTyped.lean` states is proved here. A line is a group of files, what it proves, and
-its headline theorems.
+What `experimental/constructions/FlockTyped.lean` states is proved here, except `KnowledgeSoundness`, which follows from
+named counts not all proved, and `Simulation`. A line is a group of files, what it proves, and its headline theorems.
 
 ## The kit
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
@@ -202,7 +211,7 @@ its headline theorems.
   `lincheckRound_event`, `lincheck_cover`).
 * `RingSwitchPhase`: the ring switch's law (`ringSwitch_correct`).
 * `RingSwitchEvents`: its coins and cover (`point_apart`, `ringSwitch_cover`).
-* `OpeningRing`, `OpeningJoin`, `OpeningSample`, `OpeningRounds`, `OpeningAsk`, `OpeningCheck`: the opening's pieces
+* `OpeningRing`, `OpeningJoin`, `OpeningSample`, `OpeningRounds`, `OpeningAsk`: the opening's pieces
   (`rounds_correct`, `sample_correct`, `ask_correct`).
 * `OpeningFold`, `OpeningWeight`, `OpeningPieces`, `OpeningResidual`: the last word's weight (`residual_correct`).
 * `OpeningLevels`, `OpeningShape`, `OpeningLaw`: the opening's law (`opening_holds`).
@@ -226,6 +235,14 @@ its headline theorems.
   (`readSession_back`, `honest_law`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,
   `masked_run_law`, `masked_session_order`).
+* `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
+* `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
+* `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
+* `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
+* `MaskedStops`: the masked prover's stop at each move reads only the coins drawn by it, and it stops at some move
+  exactly where the coins stop it (`MaskedSessionCoins.stopsAt_fixed`, `stopsAt_iff`).
+* `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
+  (`masked_honest_law`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
@@ -237,19 +254,19 @@ its headline theorems.
   `outer_deployed_apart`, `claim_holds_iff`, `claim_packed`); `DeployedPhasesConverse`, back (`phases_accept`).
 * `DeployedOpening*`: the opening, there and back (`ligerito_forward`, `ligerito_of_typed`).
 * `DeployedRepetition`, `DeployedSession*`: a repetition and the session, there and back (`session_run`, `session_runs`).
-* `Verify*`: `verifyBytes` accepts exactly the bytes the deployed verifier does (`verifyBytes_iff`,
-  `verifyBytes_iff_setup`, `verifyBytes_refines_hm96`), and the plain headlines with it deciding
+* `Verify*`: at a well-formed statement of one table, `verifyBytes` accepts exactly the bytes the deployed verifier does
+  (`verifyBytes_iff`, `verifyBytes_iff_setup`, `verifyBytes_refines_hm96`), and the plain headlines with it deciding
   (`typed_complete_of_fitted_play`, `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`).
 * `DeployedForms`, `DeployedSteps`, `DeployedInner*`: the forms in the pads and the inner check, both ways
   (`inner_run_iff`, `inner_iff`, `inner_runs`).
 * `DeployedMaskedFront*`: the masked front, both ways (`front_run`, `front_runs`).
 * `DeployedHidden*`, `DeployedMaskedOpening*`: the masked opening, both ways (`hidden_run`, `hidden_runs`), and at the
   ring switch's basis (`opening_run`, `opening_runs`).
-* `MaskedVerify*`: `maskedVerifyBytes` accepts exactly the bytes the deployed masked verifier does
-  (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`), and the masked headlines with it deciding
-  (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`,
-  `masked_shvzk_of_fitted_play`).
-* `FoldedSides`, `RingSwitchTablesLaw`, `OpeningTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
+* `MaskedVerify*`: at a well-formed statement of one table, not wide-leaf, `maskedVerifyBytes` accepts exactly the bytes
+  the deployed masked verifier does (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`), and the masked headlines
+  with it deciding (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`,
+  `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
+* `FoldedSides`, `RingSwitchTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
   verifiers computed from tables, the ones to run, are the same functions (`foldedRowSides_eq`, `switchedBasis_eq`,
   `verifyTables_eq`, `maskedVerifyTables_eq`).
 
@@ -257,20 +274,27 @@ its headline theorems.
 * `SoundSkeleton`, `SoundBounds`: the headline from named counts, and in shares (`knowledge_sound`,
   `knowledge_sound_bounded`).
 * `FrontCover`, `FrontCount`: the front's cover and its events counted over its coins (`front_cover`, `front_count`).
-* `FrontSound`: the front's count at any prover's run of the conversation (`front_sound`).
+* `FrontSound`: the skeleton's `FrontSound` at any prover's run of the conversation, its front messages functions of
+  the coins before them (`front_sound`).
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
-* `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: a level's queries
-  counted at fixed coins before them, below the last level and at it (`hits_strata_miss`, `hits_fiber`, `queries_block`,
-  `next_claim`, `queries_prefix`, `lastQueries_prefix`).
-* `OpeningRows`, `OpeningQueriesRun`: an accepted opening's rows are its words at the queries' positions, and the
-  queries' count at a run of any prover (`rows_words`, `queries_sound`).
+* `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
+  level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
+  `hits_fiber`).
+* `OpeningRows`: an accepted opening's rows are its words at the queries' positions (`rows_words`).
+* `OpeningOrder`: the coins before a move of the opening fix any prover's message there, level l's word and the
+  weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`,
+  `weight_fixed`).
+* `OpeningFoldsMiss`: `FoldsMiss` at any prover's run, from the lane coins' count (`foldsMiss`).
+* `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
 * `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
-  (`response_rooted`, `conversation_knowledge_sound`).
+  (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
+  at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
+  its `size` is the list size on tables, not `ListSize` on level words).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
@@ -278,8 +302,13 @@ its headline theorems.
 * `Example/Run`: a seven-gate statement run through `session` and `flock` (`Example.run`, `Example.session_block`).
 
 ## Completeness
-* `Completeness`, `MaskedCompleteness`: how many uniform draws reject the honest session (`completeness`,
-  `masked_completeness`); `CompletenessAt`, at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
+* `Completeness`: how many uniform draws reject the honest session (`completeness`).
+* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts, the
+  draws where the mask slot's rank test fails counted apart (`masked_completeness`).
+* `CompletenessAt`: both at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
 * `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
+* `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
+* `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
+  `masked_conversation_statement_complete`).
 -/

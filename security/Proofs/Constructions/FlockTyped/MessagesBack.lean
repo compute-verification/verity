@@ -58,11 +58,6 @@ theorem replied_next {f : Format X} {x : X} (a : Reads (Draws.next f) (f.write x
   simp only [Draws.next, StateT.run, List.append_nil] at a'
   simp [Replies.next, StateT.run, Format.codec, a']
 
-theorem replied_bind {r : Replies X} {f : X → Replies Y} {m₁ m₂ : List Message} {x : X} {y : Y} (a : Replied r m₁ x)
-    (b : Replied (f x) m₂ y) : Replied (r >>= f) (m₁ ++ m₂) y := fun rest => by
-  rw [StateT.run_bind, List.append_assoc, a]
-  exact b rest
-
 theorem replied_pure (x : X) : Replied (pure x : Replies X) [] x := fun _ => rfl
 
 theorem replied_vectorM (r : Replies X) (w : X → Message) (each : ∀ x, Replied r [w x] x) :
@@ -74,12 +69,10 @@ theorem replied_vectorM (r : Replies X) (w : X → Message) (each : ∀ x, Repli
   | n + 1, v => fun rest => by
     have tail := replied_vectorM r w each n (fun i => v i.succ) rest
     have first := each (v 0) ((List.ofFn fun i => w (v i.succ)) ++ rest)
-    have e : Fin.cases (motive := fun _ => X) (v 0) (fun i => v i.succ) = v :=
-      funext fun i => by cases i using Fin.cases <;> rfl
     simp only [vectorM, StateT.run_bind, List.ofFn_succ, List.cons_append, StateT.run_pure, Option.bind_eq_bind]
     simp only [List.singleton_append] at first
     rw [first]
-    simp [tail, e]
+    simp [tail, prepend_succ]
 
 theorem replied_listM (r : Replies X) (w : X → Message) (each : ∀ x, Replied r [w x] x) :
     ∀ (xs : List X), Replied (listM r xs.length) (xs.map w) xs
@@ -92,21 +85,7 @@ theorem replied_listM (r : Replies X) (w : X → Message) (each : ∀ x, Replied
       StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
     rfl
 
-theorem replied_mapM {F : Type} (body : Nat → Replies F) (w : F → List Message) :
-    ∀ (fs : List F) (k : Nat), (∀ i (h : i < fs.length), Replied (body (k + i)) (w fs[i]) fs[i]) →
-      Replied ((List.range' k fs.length).mapM body) (fs.flatMap w) fs
-  | [], _, _ => replied_pure _
-  | f :: fs, k, each => fun rest' => by
-    have first := each 0 (by simp) ((fs.flatMap w) ++ rest')
-    simp only [Nat.add_zero, List.getElem_cons_zero] at first
-    have tail := replied_mapM body w fs (k + 1) (fun i h => by
-      have := each (i + 1) (by simp; omega)
-      simpa [Nat.add_assoc, Nat.add_comm 1] using this) rest'
-    simp only [List.length_cons, List.range'_succ, List.mapM_cons, List.flatMap_cons, StateT.run_bind,
-      List.append_assoc, first, tail, StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
-    rfl
-
-/-- `replied_mapM` where each value's messages read its index. -/
+/-- A list read value by value, value i by `body (k + i)`, its messages reading its index. -/
 theorem replied_mapM_idx {F : Type} (body : Nat → Replies F) (w : Nat → F → List Message) :
     ∀ (fs : List F) (k : Nat), (∀ i (h : i < fs.length), Replied (body (k + i)) (w (k + i) fs[i]) fs[i]) →
       Replied ((List.range' k fs.length).mapM body) ((fs.zipIdx k).flatMap fun p => w p.2 p.1) fs

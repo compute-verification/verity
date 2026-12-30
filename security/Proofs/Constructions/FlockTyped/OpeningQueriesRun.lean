@@ -116,7 +116,7 @@ theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest 
       QueryOrder lagrange skip pinned packing ω node leaf saltBits low S run before elements l w c₀ w₀ words p) :
     Queries lagrange skip pinned packing ω node leaf saltBits low S run before rad coins
       fun l => (outer l).length * queriesBound S rad elements.length (L l) l := by
-  intro l hl w c₀ w₀ words
+  intro l hl w c₀ _ w₀ words
   refine hits_splits coins (outer l) _ _ (split l hl) _ _ fun p hp => ?_
   let Q := slotCount S l
   let K := alphaCount S l

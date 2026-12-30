@@ -3,16 +3,16 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 import Proofs.Constructions.FlockTyped.VerifyPlain
 import Proofs.Constructions.Flock.Masked.Setup
 
-/-! **The new masked verifier at the masked profile's entry point** (`maskedVerify`), as `verify` is the plain profile's:
-at a profile whose tags are the covered form, not wide-leaf, at one table, it returns a verdict exactly when the deployed
-entry point does (`maskedVerify_isOk`). -/
+/-! **The typed masked verifier at the masked profile's entry point** (`maskedVerify`), as `verify` is the plain
+profile's: at a profile whose tags are the covered form, not wide-leaf, at one table, it returns a verdict exactly when
+the deployed entry point does (`maskedVerify_isOk`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open _root_.Flock (SessionSpec Stmt Setup MerkleScheme)
 open Lean (Json)
 open FlockArgument FlockSoundness.Refine
 
-/-- The profiles the new masked verifier covers: the plain one's, not wide-leaf. -/
+/-- The profiles the typed masked verifier covers: the plain one's, not wide-leaf. -/
 def MaskedCovered (p : Verity.Flock.Plain.Profile) : Prop :=
   FlockTags p.files.tags ∧ p.files.count ≤ 1 ∧ p.files.tags.wideLeaf = false
 
@@ -48,8 +48,8 @@ def maskedTableCheck (p : Verity.Flock.Plain.Profile) (sample : Json) (spec : Se
   else throw "a profile this verifier does not cover: its tags are not hidden-output hm96 rows and leaves, untyped, \
     flat and with retained rounds, or are wide-leaf, or it has more than one table"
 
-/-- **The new masked verifier's entry point**: the deployed entry point's sample check, its setup, the table's check and
-    the deployed command's refusals after it, in that order. -/
+/-- **The typed masked verifier's entry point**: the deployed entry point's sample check, its setup, the table's check
+    and the deployed command's refusals after it, in that order. -/
 def maskedVerify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : String) (proofs : Array ByteArray) :
     _root_.Flock.V Unit :=
   if !Verity.Flock.Plain.sameSample (_root_.Flock.Witness.recordDraw record) (some (_root_.Flock.norm sample)) then
@@ -83,7 +83,7 @@ theorem maskedTableCheck_isOk (p : Verity.Flock.Plain.Profile)
     · rw [iff.1 hb]; rfl
   · contradiction
 
-/-- **The new masked entry point returns a verdict exactly when the deployed one does**, at a covered profile. -/
+/-- **The typed masked entry point returns a verdict exactly when the deployed one does**, at a covered profile. -/
 theorem maskedVerify_isOk (p : Verity.Flock.Plain.Profile)
     (sample : Json) (record : String) (proofs : Array ByteArray) (covered : MaskedCovered p) :
     (maskedVerify p sample record proofs).isOk = (Verity.Flock.Masked.verify p sample record proofs).isOk := by

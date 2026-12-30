@@ -49,7 +49,7 @@ def writeVector (f : Format X) : (n : Nat) → (Fin n → X) → Message
 
 def readVector (f : Format X) : (n : Nat) → Message → Option ((Fin n → X) × Message)
   | 0, m => some (Fin.elim0, m)
-  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (Fin.cases x v, m)
+  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (prepend x v, m)
 
 /-- n values, one after another. -/
 def vector (f : Format X) (n : Nat) : Format (Fin n → X) := ⟨writeVector f n, readVector f n⟩
@@ -138,7 +138,7 @@ def Move.isDraw : Move → Bool
 
 def drawsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP Move.isDraw
 
-/-- **(b) The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
+/-- **The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
 moves give the same first t + 1 messages. A message of the prover's is its reply to every message before it. -/
 def OrderLaw : Prop := ∀ (ts : List Move) (σ : Execution.Strategy) (d d' : List Message) (t : Nat),
   d.take (drawsIn ts (t + 1)) = d'.take (drawsIn ts (t + 1)) →
@@ -164,7 +164,7 @@ def vectorM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m
   | n + 1 => do
     let x ← r
     let v ← vectorM r n
-    pure (Fin.cases x v)
+    pure (prepend x v)
 
 def listM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m (List X)
   | 0 => pure []
@@ -205,12 +205,9 @@ def Causal {C : Type} (ts : List Move) (fit : C → Prop) (draws messages : C �
   ∀ c c' k, fit c → fit c' → (draws c).take (drawsBeforeSend ts k) = (draws c').take (drawsBeforeSend ts k) →
     (messages c)[k]? = (messages c')[k]?
 
-/-- **What move t carries**: the prover's k-th message (`.inl k`) or the k-th draw (`.inr k`); none past the moves. -/
-def slotAt : List Move → Nat → Option (Nat ⊕ Nat)
-  | [], _ => none
-  | .send :: _, 0 => some (.inl 0)
-  | .draw _ :: _, 0 => some (.inr 0)
-  | .send :: ts, t + 1 => (slotAt ts t).map (Sum.map (· + 1) id)
-  | .draw _ :: ts, t + 1 => (slotAt ts t).map (Sum.map id (· + 1))
+/-- The messages before the first move at which `stop` holds; all of them where it holds at none. -/
+def sentBefore : List Move → (Nat → Bool) → Nat
+  | [], _ => 0
+  | t :: ts, stop => if stop 0 then 0 else (if t.isDraw then 0 else 1) + sentBefore ts fun i => stop (i + 1)
 
 end Constructions.FlockTyped

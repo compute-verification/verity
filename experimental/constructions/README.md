@@ -98,7 +98,7 @@ For each construction, specify the declared function $f$, the inputs available t
 | Calculation | Declared outputs | What Lean proves |
 |---|---|---|
 | [Masked reads](../security/Proofs/Examples/Transfer/Reads.lean) | One encoded bit XOR a fresh challenge bit per request | With passive delivery, $m$ requests covering $n$ distinct bits require $s+r\ge n$ and $w\ge m$. |
-| [Read-only snapshots](../security/README.md#read-only-snapshots) | The chosen addresses and all XOR receipts in one cycle with a shared key | Over uniform snapshots and challenges, majority success with $k$ distinct credits requires at least $k$ saved bits. The gate bound depends on who chooses addresses. |
+| [Read-only snapshots](../security/README.md#read-only-snapshots) | The chosen addresses and all XOR receipts in one cycle with a shared key | Across uniform snapshots, majority success with $k$ credits requires $k$ saved bits. For one fixed snapshot, the [minimum gate count](../security/README.md#one-fixed-snapshot) depends on its contents and when addresses are chosen. |
 | [Logical NAND reads](../security/Proofs/Examples/Transfer/LogicalReads.lean) | One addressed bit NAND its own challenge bit | Exact computation requires one NAND per read even when addresses repeat. |
 | [Two masked products](../security/Proofs/Examples/Transfer/TwoMul.lean) | Selected products sharing a masked weight | At fixed operands each selected product requires two NANDs and a distinct output gate. Four NANDs suffice for both at zero operands. |
 | [Shared matrix masks](../security/Proofs/Examples/Transfer/RowScale.lean) | Masked checkpoints and the ordinary product | The checkpoint gates alone force at least 95% of the reference gate budget at the stated dimensions. |
@@ -179,7 +179,7 @@ The following table locates the computation and the resource claim in each libra
 | `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
 | `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
 | `Flock` | none: a base argument about a declared circuit | none | a commitment, each round's reply, two proof frames | not applicable: fills SPOT's interface to a base argument (`Instance.argued`) |
-| `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads: the counts `FrontSound`, `OpeningSound` and a list decoder are still to be proved |
+| `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads: the opening's count `OpeningSound` and a list decoder are still to be proved (the front's is proved, `front_sound`) |
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
 and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.

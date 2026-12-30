@@ -9,6 +9,7 @@ set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds
+open scoped Verity.Dataflow.Program
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat}
 
@@ -198,7 +199,7 @@ def Concealed.recurse (a : Concealed I p v n) (outer : Outer I) : Except String 
   let proof := outer a.publicSize a.privateSize a.check
   unless Scope.wellScoped p v a.publicSize proof do
     throw "expected a fixed outer argument with a scoped verifier verdict"
-  return proof.comp a.body
+  return a.body ≫ proof
 
 end Protocol
 
