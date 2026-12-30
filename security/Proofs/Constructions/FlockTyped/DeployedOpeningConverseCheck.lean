@@ -59,7 +59,7 @@ theorem check_typed (pack : Word → F128) (word : F128 → Word) (node : ByteAr
     (p : LigeritoProof) (rs : Array Round) (k : ℕ) (b : Batched F128 F128 S) :
     checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S cap.toList b (openingResponse S.m p)
       (openingCoins S.m rs k) (openingsOf S.m word p) =
-   (lastEquation (lastCols S.m) (residual omega (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+   (lastEquation (lastCols S.m) (residual omega (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
       (lanesOf S.m rs k 0) (lastT pack word S.m cap p rs k b.total).1.levels (lastT pack word S.m cap p rs k b.total).1.samples
       (lastT pack word S.m cap p rs k b.total).1.cons) p.finalProof.yr.toList (lastT pack word S.m cap p rs k b.total).1.claim.1,
     (p.finalProof.yr.toList.length == 2 ^ (lastCols S.m + 1)) &&

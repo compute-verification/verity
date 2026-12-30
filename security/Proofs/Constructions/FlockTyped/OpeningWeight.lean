@@ -71,7 +71,7 @@ theorem foldl_front {α γ : Type} (s : Front F × γ → α → Front F × γ) 
 theorem openingLevels_weight (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningCoins F) :
     (openingLevels ω node leaf low saltBits pack unpack S w b c).1.weight =
       ((List.range ((schedule S.m).length - 1)).zip c.folds).foldl (fun W p => stepW ω low (schedule S.m) p.1 p.2 W)
-        (fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0) +
+        (fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) +
           Wide.ofE (eqList c.point y) * c.batch) := by
   simp only [openingLevels]
   refine (foldl_front _ (fun (p : ℕ × FoldCoins F) W => stepW ω low (schedule S.m) p.1 p.2 W)

@@ -144,7 +144,7 @@ def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : Ope
     Front E × Committed Digest × List (Fold Digest E) × Openings Digest × E × Front E :=
   let sch := schedule S.m
   let g := packed pack w
-  let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0
+  let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
   let (cm, _) := commit ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) g (saltsAt saltBits sch w.tape 0)
   let (more, value) := sample g c.point
   let f₀ : Front E := ⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * c.batch⟩
@@ -222,7 +222,7 @@ def ResidualCorrect : Prop := ∀ (S : Constraints) (w : Witness S) (b : Batched
   let R := sch.length - 1
   let lvAt := fun l => sch.getD l ⟨0, 0, 0, 0⟩
   let f := ((openingLevels ω node leaf low saltBits pack unpack S w b c).1.rounds false c.rounds).1
-  let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0
+  let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
   let each := (List.range R).zip c.folds
   let samples := (⟨c.point, c.batch, none⟩ : Sample E) ::
     each.flatMap fun (l, fc) => fc.samples.map fun (z, β) => (⟨z, β, some l⟩ : Sample E)

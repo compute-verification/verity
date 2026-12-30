@@ -20,7 +20,7 @@ theorem ligerito_of_typed_hm96 (S : Constraints) (low : 22 ≤ S.m) (high : S.m 
       (lastCols S.m)).size = 2 ^ lastCols S.m)
     (hbasis : ∀ y < 2 ^ lastCols S.m, (basisAtD (origE (wides (lanesOf S.m (roundsOf C) k 0))
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m))[y]! =
-        wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+        wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
     (hhold : Hold (checkOpening omega packing.pack (fun x : F128 => x.lo.toNat) hmNode hmLeaf 1536 S
       cap.toList b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
@@ -47,7 +47,7 @@ theorem refines_of_typed {ms : MerkleScheme} {word : F128 → Word}
     (hbasis : ∀ y < 2 ^ lastCols S.m, (basisAtD (origE (wides (lanesOf S.m (roundsOf C) k 0))
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m))[y]! =
         wide (Constructions.FlockTyped.basisAt (S.m - 7)
-          (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+          (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
     (hhold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) ms.node leaf (8 * ms.saltBytes) S
       cap.toList b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)

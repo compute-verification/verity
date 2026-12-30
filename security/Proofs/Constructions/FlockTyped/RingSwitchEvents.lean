@@ -125,6 +125,7 @@ theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S
   obtain ⟨k, hk⟩ := wrong
   have differ : m.slices k ≠ honest k := by
     intro e
+    rw [checkRingSwitch_eq] at holds
     have eq := holds _ (List.mem_map.mpr ⟨k, List.mem_finRange k, rfl⟩)
     simp only [e] at eq
     exact hk ((honest_equation p S z cs c k).symm.trans eq)
@@ -132,7 +133,7 @@ theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S
   · exact .inl ⟨k, differ, hb⟩
   refine .inr ⟨⟨k, hb⟩, ?_⟩
   have truth := ringSwitch_holds p facts S z cs c
-  simp only [Batched.Holds, checkRingSwitch, ringSwitch] at out truth
+  simp only [Batched.Holds, checkRingSwitch_eq, ringSwitch] at out truth
   have same := out.symm.trans truth
   rw [total_eq, total_eq, sent_zero, zero_add] at same
   have e : ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k =

@@ -178,7 +178,14 @@ def cff (c : Wide E) : Wide E := 1 + c * (1 + Wide.u)
 
 /-- The batched basis b at a point of K, its coordinates the table's bits, the lowest first. -/
 def basisAt (n : Nat) (b : Nat → E) (point : List (Wide E)) : Wide E :=
-  (List.range (2 ^ n)).foldl (fun acc y => acc + eqList point y * b y) (0 : Wide E)
+  let weights := eqTable point.get
+  (List.range (2 ^ n)).foldl (fun acc y =>
+    acc + weights[y % 2 ^ point.length]'(Nat.mod_lt _ (Nat.two_pow_pos _)) * b y) (0 : Wide E)
+
+omit [Inv E] in
+theorem basisAt_sum (n : Nat) (b : Nat → E) (point : List (Wide E)) :
+    basisAt n b point = (List.range (2 ^ n)).foldl (fun acc y => acc + eqList point y * b y) (0 : Wide E) := by
+  simp only [basisAt, eqTable_mod]; rfl
 
 /-- **The last word's weight** at y: the basis, the out-of-domain samples' and the queries' weights, each at the
     coins that folded what it reads. `initial` is level 0's lane coins, `levels` the others'. -/
@@ -268,7 +275,7 @@ def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (lea
   let s := { s with claim := lanes s.claim r.last c.rounds, levels := s.levels ++ [c.rounds] }
   let (s, p) := query pack low R (sch.getD R ⟨0, 0, 0, 0⟩) c.rounds (o.getD R ⟨[], [], []⟩) c.query none s
   let initial := (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds
-  let weight := residual ω n ext (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0) initial s.levels
+  let weight := residual ω n ext (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) initial s.levels
     s.samples s.cons
   let shapes := r.folds.length == R && c.folds.length == R && o.length == R + 1 && r.last.length == 4 &&
     r.word.length == 2 ^ (ext + 1) && r.folds.all (·.samples.length == 2)

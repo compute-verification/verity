@@ -79,7 +79,7 @@ structure Claim (S : Constraints) where (value : A) (skip : Fin 64 → E) (point
 structure Evaluations (S : Constraints) where (z : E) (ρ outer : Fin (S.m - 6) → E) (a b c : A)
 
 /-- What the ring switch leaves for the opening: Σ_y f(y)·basis(y) = total, f the packed table. -/
-structure Batched (S : Constraints) where (total : A) (basis : Fin (2^(S.m - 7)) → E)
+structure Batched (S : Constraints) where (total : A) (basis : Vector E (2^(S.m - 7)))
 
 /-- A sumcheck round's quadratic, at one and at infinity; its value at zero follows from the claim. -/
 abbrev Quadratic := A × A
@@ -201,6 +201,47 @@ def bit {S : Constraints} (z : Table S) (a : Nat) : Bool :=
 def eqAt {n : Nat} (point : Fin n → F) (u : Nat) : F :=
   (List.finRange n).foldl (fun acc j => acc * if u.testBit j.val then point j else 1 + point j) 1
 
+/-- eq(point, u) at every u below 2^n (`eqTable_get`): each coordinate doubles the table, its bit 0's half first. -/
+def eqTable : {n : Nat} → (Fin n → F) → Vector F (2^n)
+  | 0, _ => #v[1]
+  | n + 1, point =>
+    let table := eqTable fun j => point j.castSucc
+    let one := point (Fin.last n)
+    let zero := 1 + one
+    (table.map (· * zero) ++ table.map (· * one)).cast (by rw [Nat.pow_succ, Nat.mul_two])
+
+theorem eqAt_succ {n : Nat} (point : Fin (n + 1) → F) (u : Nat) : eqAt point u =
+    eqAt (fun j => point j.castSucc) u * if u.testBit n then point (Fin.last n) else 1 + point (Fin.last n) := by
+  simp [eqAt, List.finRange_succ_last, List.foldl_append, List.foldl_map]
+
+/-- eq reads its point's bits of u only. -/
+theorem eqAt_congr {n : Nat} (point : Fin n → F) {u v : Nat} (same : ∀ j < n, u.testBit j = v.testBit j) :
+    eqAt point u = eqAt point v := by
+  unfold eqAt
+  congr 1
+  funext acc j
+  rw [same j.val j.isLt]
+
+theorem eqTable_get : ∀ {n : Nat} (point : Fin n → F) (u : Nat) (hu : u < 2^n), (eqTable point)[u] = eqAt point u
+  | 0, _, u, hu => by simp [eqTable, eqAt]
+  | n + 1, point, u, hu => by
+    rw [eqAt_succ]
+    simp only [eqTable, Vector.getElem_cast, Vector.getElem_append, Vector.getElem_map, eqTable_get]
+    split
+    · next h => rw [Nat.testBit_lt_two_pow h]; rfl
+    · next h =>
+      obtain ⟨v, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt h)
+      have low : v < 2^n := by rw [Nat.pow_succ] at hu; omega
+      rw [Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow low]
+      exact congrArg (· * _) (eqAt_congr _ fun j hj => by
+        rw [Nat.add_sub_cancel_left, Nat.testBit_two_pow_add_gt hj])
+
+/-- eq at any u, from the table. -/
+theorem eqTable_mod {n : Nat} (point : Fin n → F) (u : Nat) :
+    (eqTable point)[u % 2^n]'(Nat.mod_lt _ (Nat.two_pow_pos n)) = eqAt point u := by
+  rw [eqTable_get]
+  exact eqAt_congr point fun j hj => by simp [Nat.testBit_mod_two_pow, hj]
+
 /-- The extension of a sequence of 2^m bits at a claim's weights and point. -/
 def extension {m : Nat} (skip : Fin 64 → F) (point : Fin (m - 6) → F) (x : Nat → Bool) : F :=
   (List.range (2^m)).foldl (fun acc a =>
@@ -215,7 +256,7 @@ def Evaluations.Holds {S : Constraints} (lagrange : F → Fin 64 → F) (e : Eva
 
 /-- `pack` takes 128 bits to one value of F. -/
 def Batched.Holds {S : Constraints} (pack : (Fin 128 → Bool) → F) (c : Batched F F S) (z : Table S) : Prop :=
-  (List.finRange (2^(S.m - 7))).foldl (fun acc y => acc + pack (fun v => bit z (128 * y.val + v.val)) * c.basis y) 0
+  (List.finRange (2^(S.m - 7))).foldl (fun acc y => acc + pack (fun v => bit z (128 * y.val + v.val)) * c.basis[y]) 0
     = c.total
 
 end Constructions.FlockTyped

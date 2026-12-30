@@ -32,7 +32,7 @@ def checkRest [DecidableEq Digest] (S : Constraints) (b : Batched F F S) (r : Op
   let R := sch.length - 1
   let s := { st.1 with claim := lanes st.1.claim r.last c.rounds, levels := st.1.levels ++ [c.rounds] }
   let qp := query pack low R (sch.getD R ⟨0, 0, 0, 0⟩) c.rounds (o.getD R ⟨[], [], []⟩) c.query none s
-  let weight := residual ω (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+  let weight := residual ω (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
     (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds qp.1.levels qp.1.samples qp.1.cons
   let shapes := r.folds.length == R && c.folds.length == R && o.length == R + 1 && r.last.length == 4 &&
     r.word.length == 2 ^ (lastCols S.m + 1) && r.folds.all (·.samples.length == 2)
@@ -55,7 +55,7 @@ theorem openingLevels_eq (S : Constraints) (w : Witness S) (b : Batched F F S) (
     openingLevels ω node leaf low saltBits pack unpack S w b c =
       let sch := schedule S.m
       let f₀ : Front F := ⟨2 ^ (S.m - 7), Wide.ofE ∘ packed pack w, fun y =>
-        Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
+        Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
       let st := ((List.range (sch.length - 1)).zip c.folds).foldl (lvStep ω node leaf saltBits low unpack sch w.tape)
         (f₀, (commit ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) (packed pack w) (saltsAt saltBits sch w.tape 0)).1, [], [])
       (st.1, st.2.1, st.2.2.1, st.2.2.2, (sample (packed pack w) c.point).2, f₀) := rfl
@@ -64,19 +64,19 @@ theorem openingLevels_eq (S : Constraints) (w : Witness S) (b : Batched F F S) (
 theorem begin_tracks (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningCoins F)
     (hpt : c.point.length = S.m - 7) (hb : b.Holds pack w.table) :
     let f₀ : Front F := ⟨2 ^ (S.m - 7), Wide.ofE ∘ packed pack w, fun y =>
-      Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
+      Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
     (begin b.total (sample (packed pack w) c.point).2 f₀.message c.point c.batch).claim = (f₀.inner, f₀.message) := by
   intro f₀
   have hs := (sample_correct (F := F) (packed pack w) c.point).2
   rw [hpt] at hs
   simp only [begin, Prod.mk.injEq, and_true]
   have hT : (⟨b.total, Sent.zero F⟩ : Wide F) =
-      ∑ y ∈ range (2 ^ (S.m - 7)), Wide.ofE (packed pack w y) * Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0) := by
+      ∑ y ∈ range (2 ^ (S.m - 7)), Wide.ofE (packed pack w y) * Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) := by
     have hb' := hb
     unfold Batched.Holds at hb'
     rw [← hb', foldl_sum, zero_add, ← Fin.sum_univ_def, Finset.sum_range]
-    rw [show (⟨∑ i : Fin (2 ^ (S.m - 7)), pack (fun v => bit w.table (128 * i.val + v.val)) * b.basis i, Sent.zero F⟩ : Wide F)
-      = Wide.ofE (∑ i : Fin (2 ^ (S.m - 7)), pack (fun v => bit w.table (128 * i.val + v.val)) * b.basis i) from rfl, ofE_sum]
+    rw [show (⟨∑ i : Fin (2 ^ (S.m - 7)), pack (fun v => bit w.table (128 * i.val + v.val)) * b.basis[i], Sent.zero F⟩ : Wide F)
+      = Wide.ofE (∑ i : Fin (2 ^ (S.m - 7)), pack (fun v => bit w.table (128 * i.val + v.val)) * b.basis[i]) from rfl, ofE_sum]
     refine sum_congr rfl fun y _ => ?_
     simp only [y.isLt, ↓reduceDIte, ← ofE_mul]
     rfl
@@ -113,7 +113,7 @@ def fcAt (c : OpeningCoins F) (l : ℕ) : FoldCoins F := c.folds.getD l ⟨[], [
 /-- Level 0's front. -/
 def front₀ (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningCoins F) : Front F :=
   ⟨2 ^ (S.m - 7), Wide.ofE ∘ packed pack w, fun y =>
-    Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
+    Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
 
 variable (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningCoins F)
 

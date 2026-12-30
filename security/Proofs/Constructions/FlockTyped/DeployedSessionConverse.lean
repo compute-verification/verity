@@ -144,6 +144,10 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
   obtain ⟨width, basis⟩ := basis_residual S (claimsOf (claimsAt S p points R)) (claimsAt S p points R)
     (claimsOf_isClaim _) R (switchStart S) seven _ _ (lastCols S.m)
     (origT_lanes S.m low high R (switchStart S + S.claims + 1))
+  have table : basisTable S (claimsAt S p points R) R (switchStart S) =
+      fun y => if h : y < 2 ^ (S.m - 7) then (rsAt S p points R).1.basis[y] else 0 := by
+    unfold rsAt basisTable; rw [checkRingSwitch_eq]
+  rw [table] at basis
   obtain ⟨hle, hrun⟩ := Converse.ligerito_of_typed_hm96 S low high sch (by rw [m]; exact fast) p.cap p.ligerito
     (_root_.Flock.basis (switched S (claimsOf (claimsAt S p points R)) R (switchStart S))) (rsAt S p points R).1 c
     (switchStart S + S.claims + 1) answered shape width basis hoR hbR

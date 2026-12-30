@@ -42,7 +42,7 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
         ∀ y < 2 ^ lastCols S.m,
           (basisAtD (FlockSoundness.Refine.origE (wides initial) (levelArrays levels)) (lastCols S.m))[y]! =
             wide (Constructions.FlockTyped.basisAt (S.m - 7)
-              (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+              (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
               (origT initial levels ++ bitsT (lastCols S.m) y)))
     {t t' : Transcript} (hwf : FlockSoundness.Refine.RoundsWF t.rounds)
     (h : _root_.Flock.ligerito ms sch b.total cap p basisAtD t = .ok ((), t')) :
@@ -125,16 +125,13 @@ theorem ligerito_forward (S : Constraints) (low : 22 ≤ S.m) (high : S.m ≤ 35
       .ok ((), t')) :
     Shape S.m cap p ∧
       Hold (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) hmNode hmLeaf 1536 S cap.toList
-        ⟨T, fun w => basisTable S cs rounds k₀ w.val⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
+        ⟨T, switchBasis packing S cs (ringSwitchCoins S rounds k₀)⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
         (openingsOf S.m word p)).1 ∧
       (checkOpening omega packing.pack (fun c : F128 => c.lo.toNat) hmNode hmLeaf 1536 S cap.toList
-        ⟨T, fun w => basisTable S cs rounds k₀ w.val⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
+        ⟨T, switchBasis packing S cs (ringSwitchCoins S rounds k₀)⟩ (openingResponse S.m p) (openingCoins S.m t.rounds t.k)
         (openingsOf S.m word p)).2 = true := by
-  have hb : (fun y => if h : y < 2 ^ (S.m - 7) then basisTable S cs rounds k₀ (⟨y, h⟩ : Fin (2 ^ (S.m - 7))).val
-      else 0) = basisTable S cs rounds k₀ := by
-    funext y; unfold basisTable; split_ifs <;> rfl
-  exact check_forward hm96_hashes (by decide) pack_word S low high sch hsch ⟨T, fun w => basisTable S cs rounds k₀ w.val⟩
-    cap p _ (fun initial levels hqe => by
-      simp only [hb]; exact basis_residual S claims cs same rounds k₀ seven initial levels _ hqe) hwf h
+  exact check_forward hm96_hashes (by decide) pack_word S low high sch hsch
+    ⟨T, switchBasis packing S cs (ringSwitchCoins S rounds k₀)⟩
+    cap p _ (fun initial levels hqe => basis_residual S claims cs same rounds k₀ seven initial levels _ hqe) hwf h
 
 end Constructions.FlockTyped.Deployed

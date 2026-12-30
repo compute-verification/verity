@@ -113,7 +113,7 @@ theorem final_runs {node : ByteArray → ByteArray → ByteArray} {leaf : List W
       (lastCols S.m)).size = 2 ^ lastCols S.m)
     (basis : ∀ y < 2 ^ lastCols S.m, (basisAtD (origE (wides (lanesOf S.m (roundsOf C) k 0))
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m))[y]! =
-        wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+        wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
     (hold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S cap.toList b
       (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)

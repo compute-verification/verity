@@ -169,10 +169,35 @@ theorem honest_equation (p : Packing F) (S : Constraints) (z : Table S) (cs : Fi
   refine Finset.sum_congr rfl fun v _ => ?_
   rw [finRange_foldl_ite, zero_add]
 
+/-- Bits of an element against weights, as a sum. -/
+theorem weigh_eq (p : Packing F) (w : Vector F 128) (e : F) : p.weigh w e = ∑ u : Fin 128, w[u] * p.coordinate u e := by
+  have step : ∀ (acc : F) (u : Fin 128), (if p.bit e u then acc + w[u] else acc) = acc + w[u] * p.coordinate u e :=
+    fun acc u => by unfold Packing.coordinate; split <;> simp
+  simp only [Packing.weigh, step, Fin.foldl_eq_finRange_foldl]
+  rw [finRange_foldl, zero_add]
+
+/-- **The basis at y**: Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. -/
+theorem switchBasis_get (p : Packing F) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim F A S)
+    (c : RingSwitchCoins F S) (y : ℕ) (hy : y < 2 ^ (S.m - 7)) : (switchBasis p S cs c)[y] =
+      ∑ k, (∑ u : Fin 128, eqAt (c.points k) u.val * p.coordinate u (eqAt (cs k).tail y)) * c.batch k := by
+  have go : ∀ (l : List (Fin S.claims)) (table : Vector F (2 ^ (S.m - 7))),
+      (l.foldl (fun (table : Vector F (2 ^ (S.m - 7))) k => table.zipWith
+        (fun acc e => acc + p.weigh (eqTable (c.points k)) e * c.batch k) (eqTable (cs k).tail)) table)[y] =
+        l.foldl (fun acc k => acc + p.weigh (eqTable (c.points k)) (eqAt (cs k).tail y) * c.batch k) table[y] := by
+    intro l
+    induction l with
+    | nil => intro _; rfl
+    | cons k l ih => intro table; rw [List.foldl_cons, List.foldl_cons, ih, Vector.getElem_zipWith, eqTable_get]
+  simp only [switchBasis, Fin.foldl_eq_finRange_foldl]
+  rw [go, finRange_foldl, Vector.getElem_replicate, zero_add]
+  simp only [weigh_eq]
+  exact Finset.sum_congr rfl fun k _ => congrArg (· * _) (Finset.sum_congr rfl fun u _ =>
+    congrArg (· * _) (eqTable_get (c.points k) u.val u.isLt))
+
 /-- The honest batched claim is true of the table, whatever the claims in. -/
 theorem ringSwitch_holds [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S : Constraints) (z : Table S)
     (cs : Fin S.claims → Claim F F S) (c : RingSwitchCoins F S) : (ringSwitch p S z cs c).1.Holds p.pack z := by
-  simp only [Batched.Holds, ringSwitch, switchTotal, switchBasis, finRange_foldl, finRange_foldl_ite, sent_zero,
+  simp only [Batched.Holds, ringSwitch, switchTotal, Fin.getElem_fin, switchBasis_get, finRange_foldl, finRange_foldl_ite,
     zero_add, column_eq p facts]
   simp only [Finset.mul_sum, Finset.sum_mul]
   rw [Finset.sum_comm]
@@ -186,9 +211,9 @@ theorem ringSwitch_holds [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S
 theorem ringSwitch_correct [CharP F 2] (p : Packing F) (facts : PackingFacts p) : RingSwitchCorrect p := by
   intro S z cs c hcs
   refine ⟨?_, ?_, ringSwitch_holds p facts S z cs c⟩
-  · simp only [checkRingSwitch, ringSwitch, sent_zero, zero_add]
+  · simp only [checkRingSwitch_eq, ringSwitch, sent_zero, zero_add]
   · intro e he
-    simp only [checkRingSwitch, List.mem_map, List.mem_finRange, true_and] at he
+    simp only [checkRingSwitch_eq, List.mem_map, List.mem_finRange, true_and] at he
     obtain ⟨k, rfl⟩ := he
     exact (honest_equation p S z cs c k).trans (hcs k)
 

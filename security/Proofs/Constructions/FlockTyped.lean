@@ -109,7 +109,8 @@ through the levels and `residual`'s pieces; `OpeningResidual.lean`, the last wei
 prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lean`, the opening's law (`opening_holds`);
 `SessionLaw.lean`, the composed laws: the honest repetition passes its check and Flock accepts the honest session
 (`repetition_correct`, `session_correct`).
-`RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
+`RingSwitchPhase.lean`, the batched basis's entries (`switchBasis_get`) and the ring switch's law, the top's
+`RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
 `basis_eq_typed`, `basis_at`), at the deployed packing (`DeployedPacking.lean`: `packing_facts`).

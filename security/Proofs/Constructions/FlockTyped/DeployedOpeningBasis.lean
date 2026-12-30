@@ -3,7 +3,7 @@ import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 
 /-! The deployed opening's basis (`Flock.basis` of the switched claims) against the typed one: at a point of K whose
 coordinates are the original point's and then y's bits, entry y of the deployed basis is the library's `basisAt` of the
-typed batched basis (`checkRingSwitch`'s, zero past its end) there, through `Deployed.basis_at` (`basis_bridge`); in the
+typed batched basis (`switchBasis`, zero past its end) there, through `Deployed.basis_at` (`basis_bridge`); in the
 form `ResidualDeployed` takes, its `width` and `basis` (`basis_residual`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -18,11 +18,9 @@ def switched (S : Constraints) (claims : Array _root_.Flock.Claim) (rounds : Arr
     { gamma := (rounds[k₀ + S.claims]!).coins[k]!, rpp := (rounds[k₀ + k]!).coins,
       z := claims[k]!.x.extract 1 claims[k]!.x.size }
 
-/-- The typed batched basis of the ring switch's check, as a table that is zero past its end. -/
+/-- The typed batched basis, zero past its end. -/
 def basisTable (S : Constraints) (cs : Fin S.claims → Claim F128 F128 S) (rounds : Array Round) (k₀ : ℕ) : ℕ → F128 :=
-  fun w => if h : w < 2 ^ (S.m - 7) then
-    (checkRingSwitch (A := F128) packing S cs (ringSwitchResponse S #[]) (ringSwitchCoins S rounds k₀)).1.basis
-      ⟨w, h⟩ else 0
+  fun w => if h : w < 2 ^ (S.m - 7) then (switchBasis packing S cs (ringSwitchCoins S rounds k₀))[w] else 0
 
 theorem wides_eq (l : List (Wide F128)) : wides l = l.toArray.map wide := by simp [wides]
 
@@ -40,7 +38,8 @@ theorem basis_size (sws : Array Switched) (q : Array F256) (e : ℕ) : (_root_.F
 /-- The library's basis at a point of K, read in the deployed field, is the deployed side's `basisAt`. -/
 theorem gOf_basisAt (n : ℕ) (b : ℕ → F128) (point : List (Wide F128)) :
     gOf (wide (Constructions.FlockTyped.basisAt n b point)) = Deployed.basisAt n b (point.map (gOf ∘ wide)) := by
-  unfold Constructions.FlockTyped.basisAt Deployed.basisAt
+  rw [basisAt_sum]
+  unfold Deployed.basisAt
   rw [wide_foldl_add (fun y => eqList point y * b y) (fun y => wide (eqList point y * b y)) _ _ fun _ _ => rfl,
     gOf_foldl_add, foldl_add_eq]
   congr 1

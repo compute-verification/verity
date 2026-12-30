@@ -15,10 +15,10 @@ theorem masked_checkRingSwitch (p : Packing F) (S : Constraints) (cs : Fin S.cla
     let r := checkRingSwitch p S cs m c
     let r' := checkRingSwitch p S (fun i => (⟨(cs i).value.eval h, (cs i).skip, (cs i).point⟩ : Claim F F S)) m c
     r.1.total.eval h = r'.1.total ∧ r.1.basis = r'.1.basis ∧ r.2.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2 := by
-  refine ⟨?_, rfl, ?_⟩
-  · simp only [checkRingSwitch, eval_hadd]
+  refine ⟨?_, by rw [checkRingSwitch_eq, checkRingSwitch_eq]; rfl, ?_⟩
+  · simp only [checkRingSwitch_eq, eval_hadd]
     exact congrArg (· + _) (eval_zero h)
-  · simp only [checkRingSwitch, List.map_map]
+  · simp only [checkRingSwitch_eq, List.map_map]
     refine List.map_congr_left fun i _ => ?_
     simp only [Function.comp_apply, switchEquation, eval_hadd]
     rw [show (Sent.zero F : Affine F k) = 0 from rfl, eval_zero, sent_zero]

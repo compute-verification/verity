@@ -83,13 +83,6 @@ theorem coins_size_of {rs : Array Round} (wf : RoundsWF rs) {j n : ℕ} (hn : n 
   · rw [getElem!_neg rs j hj] at h
     exact absurd h.symm hn
 
-/-- The ring switch's typed basis, as the forward direction reads it, is its batched claim's. -/
-theorem batched_basis (S : Constraints) (cs : Fin S.claims → Claim F128 F128 S) (rs : Array (Array F128))
-    (rounds : Array Round) (k₀ : ℕ) :
-    (fun w : Fin (2 ^ (S.m - 7)) => basisTable S cs rounds k₀ w.val) =
-      (checkRingSwitch packing S cs (ringSwitchResponse S rs) (ringSwitchCoins S rounds k₀)).1.basis := by
-  funext w; unfold basisTable; rw [dite_eq_left w.isLt]; rfl
-
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
@@ -188,11 +181,11 @@ theorem repetition_read (hms : st.merkle = MerkleScheme.hm96Sha512)
     (by rw [m]; exact fast100_le fast) sch (by rw [m]; exact fast) deployed _ same stream.rounds
     (0 + 3 + (S.m - 6) + 3 + (S.kLog - 6)) seven _ p'.cap p'.ligerito
     (t := ⟨stream.rounds, 0 + 3 + (S.m - 6) + 3 + (S.kLog - 6) + S.claims + 1, tp⟩) wf₀ run
-  rw [batched_basis S _ p'.ringSwitches] at holds paths
   refine ⟨stream, p', found, decoded, hcap, csize, cwidth, shape, fun root₀ hroot => ?_⟩
   subst hroot
   intro links check
   have ho' : check.1 = _ := ho
+  rw [checkRingSwitch_eq] at ho' holds paths
   rw [ho']
   exact ⟨hq, hz, holds, paths⟩
 
