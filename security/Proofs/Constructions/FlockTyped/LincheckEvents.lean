@@ -121,8 +121,7 @@ l.length, the claim after it is true at no more than 2 values of the round's coi
 theorem lincheckRound_event [CharP F 2] (elements : List F) (nodup : elements.Nodup) {n : ℕ} (c w : ℕ → F) (l : List F)
     (hl : l.length < n) (claim : F) (g : F × F) (ne : claim ≠ lincheckTruth n l c w) :
     hits elements (fun e => update claim g e = lincheckTruth n (l ++ [e]) c w) ≤ 2 :=
-  Nat.le_trans (hits.mono _ fun e h => by rwa [lincheckTruth_law n l e c w hl] at h)
-    (update_apart elements nodup claim _ g ((lincheckReply n l c w).getD (0, 0)) ne)
+  lincheck_moves.few (fun _ _ => update_apart elements nodup) (fun _ => ()) (fun _ => trivial) c w l ⟨_, hl⟩ rfl claim g ne
 
 /-- **The lincheck's events**, for a table z, the claims in and any messages at any coins: the batched claim is true
 though a claim in is false (`batch_apart`), some round turns a false claim true (`lincheckRound_event`), or the row is
@@ -156,22 +155,13 @@ theorem lincheck_cover [CharP F 2] (lagrange : F → Fin 64 → F) (S : Constrai
   intro circuit witness start next
   rw [checkLincheck_eq] at holds
   have equation : dot msg.row (fold 64 (S.kLog - 6) c.rounds circuit) =
-      Fin.foldl (S.kLog - 6) (fun a j => next j a (msg.rounds j) (c.rounds j)) start :=
+      claimAfter c.rounds start msg.rounds :=
     holds _ (List.mem_singleton_self _)
-  have truth : ∀ (n : ℕ) (a b : ℕ → F), lincheckTruth n [] a b = sum (64 * 2 ^ n) fun i => a i * b i := by
-    intro n; cases n <;> intros <;> rfl
-  have empty : before c.rounds 0 = [] := by simp [before]
   by_cases batch : start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i
   · exact .inl ⟨wrong, batch⟩
   refine .inr ?_
-  by_cases rounds : ∃ i : Fin (S.kLog - 6), claims next msg.rounds c.rounds start i ≠
-        lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness ∧
-      claims next msg.rounds c.rounds start (i + 1) = lincheckTruth (S.kLog - 6) (before c.rounds (i + 1)) circuit witness
-  · exact .inl rounds
-  refine .inr ⟨last_claim_false c.rounds circuit witness msg.row _ (fun e => rounds ?_) equation, out⟩
-  obtain ⟨i, hi, f, t⟩ := flip (fun i => claims next msg.rounds c.rounds start i =
-      lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness) (S.kLog - 6)
-    (fun h => batch (h.trans (by rw [empty, truth]))) ((claims_all next msg.rounds c.rounds start).trans e)
-  exact ⟨⟨i, hi⟩, f, t⟩
+  by_cases last : claimAfter c.rounds start msg.rounds = lincheckTruth (S.kLog - 6) (before c.rounds (S.kLog - 6)) circuit witness
+  · exact .inl (rounds_flip lincheckHalve lincheckClaim next (fun _ => ()) circuit witness msg.rounds c.rounds start batch last)
+  · exact .inr ⟨last_claim_false c.rounds circuit witness msg.row _ last equation, out⟩
 
 end Constructions.FlockTyped

@@ -42,9 +42,9 @@ theorem bit_at (S : Constraints) (y : Table S) {o i : ℕ} (ho : o < 2 ^ S.block
 /-- Folded at n coins, the top bit first, a table's entry s is its entries s + 64·u weighted at the coins reversed. -/
 theorem fold_eq : ∀ (n : ℕ) (r : Fin n → F) (v : ℕ → F) (s : ℕ),
     fold 64 n r v s = ∑ u ∈ range (2 ^ n), eqAt (fun j => r j.rev) u * v (u * 64 + s)
-  | 0, r, v, s => by simp [fold, eqAt_prod]
+  | 0, r, v, s => by simp [fold, foldRounds, eqAt_prod]
   | n + 1, r, v, s => by
-    simp only [fold]
+    change fold 64 n _ (halve (64 * 2 ^ n) (r 0) v) s = _
     rw [fold_eq n, pow_succ, mul_two, Finset.sum_range_add, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun u hu => ?_
     obtain ⟨lo, hi⟩ := eqAt_top (fun j : Fin (n + 1) => r j.rev) (Finset.mem_range.mp hu)

@@ -29,6 +29,20 @@ structure SkipFacts (weights : F → Fin 64 → F) (nodes : Fin 64 → F) (z : F
   vanishing_reads : ∀ s t, ∑ i, vanishing i * (weights (nodes i) s * weights (nodes i) t +
       if s = t then weights (nodes i) s else 0) = weights z s * weights z t + if s = t then weights z s else 0
 
+/-- The zerocheck's claim about its tables with n rounds left at the coordinates x, Σ eq(x, j)·a(j)·b(j). -/
+def zerocheckClaim (n : ℕ) (x : Fin n → F) (a b : ℕ → F) : F := sum (2 ^ n) fun j => eqAt x j * (a j * b j)
+
+theorem zerocheckClaim_zero (x : Fin 0 → F) (a b : ℕ → F) : zerocheckClaim 0 x a b = a 0 * b 0 := by
+  simp [zerocheckClaim, sum, eqAt_prod]
+
+/-- The zerocheck's true claim after the coins l, with n rounds in all at the outer point x, on the tables a and b. -/
+def zerocheckTruth (n : ℕ) (x : Fin n → F) (l : List F) (a b : ℕ → F) : F :=
+  trueClaim (fun _ => halveLow) zerocheckClaim n x l a b
+
+theorem zerocheckTruth_fold (n : ℕ) (x r : Fin n → F) (a b : ℕ → F) :
+    zerocheckTruth n x (before r n) a b = foldLow n r a 0 * foldLow n r b 0 :=
+  (trueClaim_before _ zerocheckClaim n x r a b).trans (zerocheckClaim_zero _ _ _)
+
 variable [CharP F 2]
 
 /-- One round at a coordinate other than 1 moves the claim about 2·2^n entries to the claim about the halves. -/
@@ -54,18 +68,16 @@ theorem zerocheck_step (n : ℕ) (x : Fin (n + 1) → F) (hx : x 0 ≠ 1) (r : F
   refine Finset.sum_congr rfl fun j _ => ?_
   linear_combination (eqAt (fun i => x i.succ) j * r * (a (2 * j + 1) * b (2 * j + 1))) * two
 
+theorem zerocheck_moves :
+    Moves (fun _ => halveLow) zerocheckMessageAt zerocheckRound (zerocheckClaim (F := F)) fun x => x ≠ 1 :=
+  fun n x hx e a b => zerocheck_step n x hx e a b
+
 /-- **The zerocheck's rounds**: on the honest messages, wherever no coordinate is 1, the claim Σ eq(x, j)·a(j)·b(j)
 ends at a·b, the tables folded at the coins. -/
-theorem zerocheck_rounds : ∀ (n : ℕ) (x r : Fin n → F) (a b : ℕ → F), (∀ i, x i ≠ 1) →
+theorem zerocheck_rounds (n : ℕ) (x r : Fin n → F) (a b : ℕ → F) (one : ∀ i, x i ≠ 1) :
     zerocheckRounds x (sum (2 ^ n) fun j => eqAt x j * (a j * b j)) (zerocheckMessages n x r a b) r =
-      foldLow n r a 0 * foldLow n r b 0
-  | 0, x, r, a, b, _ => by simp [zerocheckRounds, sum, eqAt_prod, foldLow]
-  | n + 1, x, r, a, b, hx => by
-    rw [zerocheckRounds_succ]
-    change zerocheckRounds _ (zerocheckRound (x 0) _ (zerocheckMessage (2 ^ n) _ a b) (r 0))
-      (zerocheckMessages n (fun i => x i.succ) (fun i => r i.succ) _ _) _ = _
-    rw [zerocheck_step n x (hx 0), zerocheck_rounds n _ _ _ _ fun i => hx i.succ]
-    simp only [foldLow]
+      foldLow n r a 0 * foldLow n r b 0 :=
+  (zerocheck_moves.rounds n x r a b one).trans (zerocheckClaim_zero _ _ _)
 
 /-- **The skip round**: where the constraints hold on the tables (az·bz = cz on the 64·2^n entries read) and the skip
 domain's facts hold at z, the claim the skip round reads from the computation's rows is Σ_j eq(x, j)·a(j)·b(j) on

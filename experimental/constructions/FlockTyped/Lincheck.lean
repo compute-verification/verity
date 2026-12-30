@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Values
+import constructions.FlockTyped.TableRounds
 /-! Flock's lincheck. A circuit table c and a witness table z, of 64·2^n entries each, have the claimed inner
 product Σ c·z. Each round halves both tables at a coin, and the prover sends two numbers that move the claim
 to the halves. After n rounds the claim is about 64 entries, and the prover sends the 64 entries of z.
@@ -16,38 +16,26 @@ def sum (h : Nat) (f : Nat → E) : E := (List.range h).foldr (fun i s => f i + 
 def halve (h : Nat) (r : E) (v : Nat → E) : Nat → E := fun i => v i + r * (v (i + h) + v i)
 
 /-- A table of b·2^n entries, folded at n coins, the top bit first. -/
-def fold (b : Nat) : (n : Nat) → (Fin n → E) → (Nat → E) → Nat → E
-  | 0, _, v => v
-  | n + 1, r, v => fold b n (fun i => r i.succ) (halve (b * 2 ^ n) (r 0) v)
+def fold (b n : Nat) (r : Fin n → E) (v : Nat → E) : Nat → E := foldRounds (fun n => halve (b * 2 ^ n)) n r v
 
 /-- A round's message on tables of 2h entries: the round polynomial at 1 and at infinity. -/
 def message (h : Nat) (c z : Nat → E) : E × E :=
   (sum h fun i => c (i + h) * z (i + h), sum h fun i => (c i + c (i + h)) * (z i + z (i + h)))
 
+/-- The halving of the lincheck's tables with n rounds left after it. -/
+abbrev lincheckHalve (n : Nat) : E → (Nat → E) → Nat → E := halve (64 * 2 ^ n)
+
+/-- The lincheck's message with n rounds left after it; its rounds have no public coordinate. -/
+abbrev lincheckMessage (n : Nat) (_ : Fin n → Unit) : (Nat → E) → (Nat → E) → E × E := message (64 * 2 ^ n)
+
 /-- The messages of n rounds on tables of 64·2^n entries at the coins r. -/
-def messages : (n : Nat) → (Fin n → E) → (Nat → E) → (Nat → E) → Fin n → E × E
-  | 0, _, _, _ => Fin.elim0
-  | n + 1, r, c, z => Fin.cases (message (64 * 2 ^ n) c z)
-      (messages n (fun i => r i.succ) (halve (64 * 2 ^ n) (r 0) c) (halve (64 * 2 ^ n) (r 0) z))
+def messages (n : Nat) (r : Fin n → E) (c z : Nat → E) : Fin n → E × E :=
+  sentRounds lincheckHalve lincheckMessage n (fun _ => ()) r c z
 
-/-- **The honest reply** of the round after the coins `rs`, with n rounds in all on tables of 64·2^n entries: the
-message on the tables folded at those coins. None once the rounds are over. -/
-def lincheckReply : (n : Nat) → List E → (Nat → E) → (Nat → E) → Option (E × E)
-  | 0, _, _, _ => none
-  | n + 1, [], c, z => some (message (64 * 2 ^ n) c z)
-  | n + 1, r :: rs, c, z => lincheckReply n rs (halve (64 * 2 ^ n) r c) (halve (64 * 2 ^ n) r z)
-
-/-- The coins before round i. -/
-def before {n : Nat} (r : Fin n → E) (i : Nat) : List E := (List.finRange n).take i |>.map r
-
-theorem lincheckReply_before : ∀ (n : Nat) (r : Fin n → E) (c z : Nat → E) (i : Fin n),
-    lincheckReply n (before r i) c z = some (messages n r c z i)
-  | n + 1, r, c, z, ⟨0, _⟩ => rfl
-  | n + 1, r, c, z, ⟨i + 1, h⟩ => by
-    have : before r (i + 1) = r 0 :: before (fun j => r j.succ) i := by
-      simp [before, List.finRange_succ, List.take_succ_cons, Function.comp_def]
-    rw [this]
-    exact lincheckReply_before n _ _ _ ⟨i, by omega⟩
+/-- **The lincheck's honest reply** of the round after the coins `rs`, with n rounds in all on tables of 64·2^n
+entries. -/
+def lincheckReply (n : Nat) (rs : List E) (c z : Nat → E) : Option (E × E) :=
+  replyRounds lincheckHalve lincheckMessage n (fun _ => ()) rs c z
 
 /-- A row of 64 against the first 64 entries of a table. -/
 def dot (u : Fin 64 → A) (v : Nat → E) : A := (List.finRange 64).foldr (fun s acc => u s * v s.val + acc) 0
@@ -65,8 +53,7 @@ def update (claim : A) (q : A × A) (r : E) : A :=
   q.2 * (r * r) + e₁ * r + e₀
 
 /-- The claim after the rounds with messages q at the coins r. -/
-def claimAfter (r : Fin n → E) (claim : A) (q : Fin n → A × A) : A :=
-  Fin.foldl n (fun claim i => update claim (q i) (r i)) claim
+def claimAfter (r : Fin n → E) (claim : A) (q : Fin n → A × A) : A := moveRounds (fun _ => update) (fun _ => ()) claim q r
 
 /-- The verifier: the claim through the rounds, and the equation that must hold, that the circuit table folded at
 the same coins gives it with the sent entries. Flock decides the equation; masked Flock hands it to the inner proof. -/

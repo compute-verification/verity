@@ -25,7 +25,8 @@ numbers A over the coins E. `session` and `equations` compose them; `flock` deci
 | opening | per level: quadratics, a root, samples; the word | per level: folding, samples, queries | on the openings, and the paths | none | `opening` |
 
 The phases' two sumchecks run on tables (`Lincheck.lean`, `Zerocheck.lean`): `lincheckTables` and `zerocheckTables`
-are the honest computations, `check`, `update` and `zerocheckRound` the verifier's. `Sumcheck.lean`
+are the honest computations, `check`, `update` and `zerocheckRound` the verifier's. Both are one list of rounds on two
+tables (`TableRounds.lean`), each with its own halving, message and move of the claim. `Sumcheck.lean`
 is their loop as one graph of Core's (`round`, `sumcheck`), `Masked.lean` the same loop behind pads, and `Loop.lean`
 its run against any prover; their laws are under `security/Proofs/Constructions/FlockTyped/`. The lincheck phase is
 defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`); so is the zerocheck phase (`zerocheck`, `checkZerocheck`, on the

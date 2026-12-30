@@ -14,9 +14,9 @@ variable {F : Type} [Field F]
 /-- Folded at n coins, the lowest bit first, a table's entry i is its entries u + 2^n·i weighted at the coins. -/
 theorem foldLow_eq {R : Type} [CommRing R] : ∀ (n : ℕ) (r : Fin n → R) (v : ℕ → R) (i : ℕ),
     foldLow n r v i = ∑ u ∈ range (2 ^ n), eqAt r u * v (u + 2 ^ n * i)
-  | 0, r, v, i => by simp [foldLow, eqAt_prod]
+  | 0, r, v, i => by simp [foldLow, foldRounds, eqAt_prod]
   | n + 1, r, v, i => by
-    simp only [foldLow]
+    change foldLow n _ (halveLow (r 0) v) i = _
     rw [foldLow_eq n, pow_succ', sum_pairs]
     refine Finset.sum_congr rfl fun u _ => ?_
     rw [(eqAt_low r u).1, (eqAt_low r u).2, halveLow, show 2 * (u + 2 ^ n * i) = 2 * u + 2 * 2 ^ n * i by ring,

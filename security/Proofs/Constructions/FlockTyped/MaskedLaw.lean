@@ -66,8 +66,7 @@ theorem eval_dot (u : Fin 64 → Affine F k) (v : ℕ → F) (h : Fin k → F) :
   | cons s l ih => rw [List.foldr_cons, List.foldr_cons, eval_add, eval_mul, ih]
 
 theorem eval_rounds (q : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k) (h : Fin k → F) :
-    (Fin.foldl n (fun c i => update c (q i) (r i)) c).eval h =
-      Fin.foldl n (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (c.eval h) :=
+    (claimAfter r c q).eval h = claimAfter r (c.eval h) fun i => ((q i).1.eval h, (q i).2.eval h) :=
   eval_foldl h _ (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (fun c i => eval_update c (q i) (r i) h) c
 
 /-- **The lincheck's check behind the pads.** Run on the forms in the pads, its claim and its equation, at the pads,
@@ -80,7 +79,7 @@ theorem masked_checkLincheck (lagrange : F → Fin 64 → F) (S : Constraints) (
     r.1.value.eval h = r'.1.value ∧ r.1.skip = r'.1.skip ∧ r.1.point = r'.1.point ∧
       r.2.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2 := by
   refine ⟨eval_dot _ _ h, rfl, rfl, ?_⟩
-  simp only [checkLincheck, claimAfter, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
+  simp only [checkLincheck, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
 
 /-! ## The loops behind the pads -/
 
@@ -96,14 +95,13 @@ theorem eval_held (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (i : Fin 
 /-- **The masked lincheck's claim at the true pads** is the lincheck's claim on the numbers in the clear. -/
 theorem masked_rounds (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (m : Fin n → F × F) (r : Fin n → F)
     (c : Affine F k) :
-    (Fin.foldl n (fun c i => update c (held slot i (padded slot h i (m i))) (r i)) c).eval h =
-      Fin.foldl n (fun c i => update c (m i) (r i)) (c.eval h) :=
+    (claimAfter r c fun i => held slot i (padded slot h i (m i))).eval h = claimAfter r (c.eval h) m :=
   eval_foldl h _ (fun c i => update c (m i) (r i)) (fun c i => by rw [eval_update, eval_held]) c
 
 /-- **The masked zerocheck's claim at the true pads** is the zerocheck's claim on the numbers in the clear. -/
 theorem masked_zerocheckRounds (x : Fin n → F) (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (m : Fin n → F × F)
     (r : Fin n → F) (c : Affine F k) :
-    (Fin.foldl n (fun c i => zerocheckRound (x i) c (held slot i (padded slot h i (m i))) (r i)) c).eval h =
+    (zerocheckRounds x c (fun i => held slot i (padded slot h i (m i))) r).eval h =
       zerocheckRounds x (c.eval h) m r :=
   eval_foldl h _ (fun c i => zerocheckRound (x i) c (m i) (r i)) (fun c i => by rw [eval_zerocheckRound, eval_held]) c
 
@@ -131,9 +129,10 @@ theorem maskedLincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p)
     (fun i t rs => (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i))
     (fun i c m r => update c (held slot i m) r) ((c, z), h) r (fun j => padded slot h j (messages n r c z j)) a x
     long back pairBack (Codec.affine_back coin width long back) drawn
-    (fun j => by simp only [lincheckReply_before n r c z j, Option.map_some]) start held₀
+    (fun j => by simp only [lincheckReply, messages, replyRounds_before, Option.map_some]) start held₀
   refine ⟨_, run.1, ?_, run.2⟩
-  rw [masked_rounds, value, rounds_claim]
+  refine (masked_rounds slot h _ r a).trans ?_
+  rw [value, rounds_claim]
   simp only [lincheckTables, dot_eq]
 
 end Constructions.FlockTyped

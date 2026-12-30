@@ -1,7 +1,6 @@
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.ZerocheckPhase
-import Batteries.Data.Fin.Fold
 
 /-! The zerocheck's other coins for any prover, each counted for messages fixed before it: the outer coins, at which a
 constraint that fails on the table vanishes from every weighted sum, or a coordinate is 1; the product, a plain
@@ -107,33 +106,13 @@ theorem product_false (claim a b a' b' : F) (wrong : claim ≠ a' * b') (holds :
 
 /-! ## The rounds' claims, and the cover -/
 
-/-- The claim after the first i rounds from c, moved by `next` with the messages g at the coins r. -/
-def claims {E A : Type} {n : ℕ} (next : Fin n → A → E × E → E → A) (g : Fin n → E × E) (r : Fin n → E) (c : A)
-    (i : ℕ) : A :=
-  ((List.finRange n).take i).foldl (fun a j => next j a (g j) (r j)) c
-
-theorem claims_succ {E A : Type} {n : ℕ} (next : Fin n → A → E × E → E → A) (g : Fin n → E × E) (r : Fin n → E)
-    (c : A) {i : ℕ} (h : i < n) :
-    claims next g r c (i + 1) = next ⟨i, h⟩ (claims next g r c i) (g ⟨i, h⟩) (r ⟨i, h⟩) := by
-  simp [claims, List.take_add_one, List.foldl_append, h]
-
-theorem claims_all {E A : Type} {n : ℕ} (next : Fin n → A → E × E → E → A) (g : Fin n → E × E) (r : Fin n → E)
-    (c : A) : claims next g r c n = Fin.foldl n (fun a j => next j a (g j) (r j)) c := by
-  rw [Fin.foldl_eq_foldl_finRange, claims, List.take_of_length_le (by simp)]
-
 /-- **A zerocheck round's event**, the rounds' own count restated on the claims: with no outer coordinate 1, from a
 false claim before round i the claim after it is true at no more than 2 values of the round's coin. -/
 theorem zerocheckRound_event [CharP F 2] (elements : List F) (nodup : elements.Nodup) {n : ℕ} (x : Fin n → F)
     (one : ∀ i, x i ≠ 1) (A B : ℕ → F) (l : List F) (i : Fin n) (hl : l.length = i) (claim : F) (g : F × F)
     (ne : claim ≠ zerocheckTruth n x l A B) :
-    hits elements (fun e => zerocheckRound (x i) claim g e = zerocheckTruth n x (l ++ [e]) A B) ≤ 2 := by
-  obtain ⟨i, hi⟩ := i
-  simp only at hl
-  subst hl
-  refine Nat.le_trans (hits.mono _ fun e h => ?_)
-    (zerocheckRound_apart elements nodup (x ⟨l.length, hi⟩) (one _) claim _ g
-      ((zerocheckReply n x l A B).getD (0, 0)) ne)
-  rwa [zerocheckTruth_law n x one l e A B hi] at h
+    hits elements (fun e => zerocheckRound (x i) claim g e = zerocheckTruth n x (l ++ [e]) A B) ≤ 2 :=
+  zerocheck_moves.few (fun x one => zerocheckRound_apart elements nodup x one) x one A B l i hl claim g ne
 
 /-- **The zerocheck's events**, for the trace's tables az, bz, cz at the outer point x, the skip weights w and the skip
 round's rows vn and ot at the coin z, and any messages: an outer coordinate is 1 (`outer_one`), every weighted sum
@@ -170,10 +149,6 @@ theorem zerocheck_cover_tables [CharP F 2] {m : ℕ} (w vn ot : Fin 64 → F) (p
   unfold ZerocheckEvent
   intro hat start next
   let x := outerPoint pinned coins
-  have empty : before ρ 0 = [] := by simp [before]
-  have truth : ∀ (n : ℕ) (y : Fin n → F) (A B : ℕ → F),
-      zerocheckTruth n y [] A B = sum (2 ^ n) fun j => eqAt y j * (A j * B j) := by
-    intro n; cases n <;> intros <;> rfl
   by_cases one : ∃ i, x i = 1
   · exact .inl one
   refine .inr ?_
@@ -184,12 +159,9 @@ theorem zerocheck_cover_tables [CharP F 2] {m : ℕ} (w vn ot : Fin 64 → F) (p
   by_cases skip : start = (sum (2 ^ (m - 6)) fun j => eqAt x j * (hat az j * hat bz j))
   · exact .inl ⟨skip, outC⟩
   refine .inr ⟨fun i h => one ⟨i, h⟩, ?_⟩
-  obtain ⟨i, hi, f, t⟩ := flip (fun i => claims next g ρ start i = zerocheckTruth (m - 6) x (before ρ i) (hat az) (hat bz))
-    (m - 6) (fun h => skip (h.trans (by rw [empty, truth]))) (by
-      show claims next g ρ start (m - 6) = _
-      rw [claims_all, zerocheckTruth_fold]
-      exact holds.trans (by rw [outA, outB]))
-  exact ⟨⟨i, hi⟩, f, t⟩
+  refine rounds_flip (fun _ => halveLow) zerocheckClaim next x (hat az) (hat bz) g ρ start skip ?_
+  refine Eq.trans ?_ (zerocheckTruth_fold (m - 6) x ρ (hat az) (hat bz)).symm
+  exact holds.trans (by rw [outA, outB])
 
 /-- **The zerocheck's cover.** For a table whose products fail somewhere, any response and any coins: if the check's
 product holds and the claims out are true of the table, then one of the events happened. -/
