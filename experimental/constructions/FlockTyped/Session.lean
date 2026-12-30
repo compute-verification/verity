@@ -94,7 +94,8 @@ def session [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (B
   let (o₂, second) := rep (constraints s) (w.repetition saltBits 1) (link (constraints s) c.points) c.second
   ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩
 
-/-- Every equation of both repetitions, both products, and whether every path verifies. -/
+/-- Every equation of both repetitions, both products, and whether every path verifies. The equations' order carries no
+    meaning: every one must hold. -/
 def equations [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse Digest E A S) (c : SessionCoins E S)
     (parts : CheckParts E S := plainParts lagrange packing S) : List (Equation A) × List (Product A) × Bool :=
   let links := fun i => (link S c.points i).lift

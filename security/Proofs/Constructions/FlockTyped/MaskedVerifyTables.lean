@@ -2,7 +2,7 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
 import Proofs.Constructions.FlockTyped.VerifyTables
 
 /-! **The masked verifier to run** (`maskedVerifyTables`): `maskedVerify` with each repetition's check computed from
-tables (`tableParts`, `laneClaimTables`), its folded row from the statement's slots (`statementFold`). It is the same function (`maskedVerifyTables_eq`), so what holds of `maskedVerify`
+tables (`tableParts`, `Wide.tabulate`), its folded row from the statement's slots (`statementFold`). It is the same function (`maskedVerifyTables_eq`), so what holds of `maskedVerify`
 holds of it. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -18,7 +18,7 @@ def maskedAcceptsTables (S : Constraints) (row : RowFold F128 S) (points : Array
     (s : StreamRec) : Bool :=
   let v := checkMaskedRepetition lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C hmNode hmLeaf hmTau 1536
     innerPoint low S r cap.toList (link S (linkPoints S points)) (maskedResponse S zp) (maskedCoins S s.rounds)
-    (maskedOpenings S zp) (tableParts packing S row) laneClaimTables
+    (maskedOpenings S zp) (tableParts packing S row) Wide.tabulate
   v.2 && decide (Hold v.1)
 
 theorem maskedAcceptsTables_eq (S : Constraints) (row : RowFold F128 S) (is : row = foldedRow lagrange S)

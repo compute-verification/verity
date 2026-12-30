@@ -1,5 +1,4 @@
 import constructions.FlockTyped.MaskedRepetition
-import constructions.FlockTyped.MaskedTables
 import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 
 /-! **The checks from the tables are the checks**, where the folded row given is `foldedRow` and the packing's facts hold:
@@ -46,17 +45,18 @@ theorem checkMaskedRepetition_tables [Inhabited Digest] (padding : F) (tauLeaf :
     (rep : ℕ) (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim F F S) (m : MaskedResponse Digest F S)
     (c : MaskedCoins F S) (o : MaskedOpenings Digest F) :
     checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep cap links m c o
-        (tableParts packing S fold) laneClaimTables =
+        (tableParts packing S fold) Wide.tabulate =
       checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep cap links m c
         o := by
   subst is
+  rw [show (Wide.tabulate : Wide (Affine F (padCount S)) → _) = id from funext Wide.tabulate_eq]
   let f := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain
   let r := (read m.covered).opening
-  refine congrArg₂ (fun claim sums =>
-    let h := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap claim sums r c.opening o.table
+  exact congrArg (fun sums =>
+    let h := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap (laneClaim f.1.total r c.opening.opening)
+      sums r c.opening o.table
     let inner := checkInner node leaf tauLeaf packing.bit point low m.pads (f.2.2 ++ h.1) m.inner c.inner o.inner
-    (f.2.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)) (laneClaimTables_eq f.1.total r c.opening.opening) ?_
-  exact checkFront_sums lagrange skip pinned packing facts S (fun i => (links i).lift)
-    (read m.covered).zerocheck (read m.covered).lincheck (read m.covered).ringSwitch c.plain
+    (f.2.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)) (checkFront_sums lagrange skip pinned packing facts S (fun i => (links i).lift)
+      (read m.covered).zerocheck (read m.covered).lincheck (read m.covered).ringSwitch c.plain)
 
 end Constructions.FlockTyped
