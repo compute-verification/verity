@@ -11,11 +11,6 @@ open Finset
 
 variable {F : Type} [Field F] [CharP F 2]
 
-omit [CharP F 2] in
-theorem rowDot_eq (u v : Fin 64 → F) : rowDot u v = ∑ i, u i * v i := by
-  rw [rowDot, dot_fin]
-  exact Finset.sum_congr rfl fun s _ => by simp [s.isLt, mul_comm]
-
 /-- Folded at n coins, the lowest bit first, a table's entry i is its entries u + 2^n·i weighted at the coins. -/
 theorem foldLow_eq {R : Type} [CommRing R] : ∀ (n : ℕ) (r : Fin n → R) (v : ℕ → R) (i : ℕ),
     foldLow n r v i = ∑ u ∈ range (2 ^ n), eqAt r u * v (u + 2 ^ n * i)
@@ -70,14 +65,8 @@ theorem zerocheck_phase_correct (lagrange : F → Fin 64 → F) (skip : SkipDoma
     (facts : ∀ z, SkipFacts lagrange skip.nodes z (skip.vanishing z) (skip.other z)) (fixed : ∀ i, pinned i ≠ 1) :
     ZerocheckCorrect lagrange skip pinned := by
   intro S z c hz hc
-  have key := zerocheck_correct pinned (skip.vanishing c.z) (skip.other c.z) c.outer lagrange skip.nodes c.z c.ρ
-    _ _ _ (facts c.z) (ones_holds S z hz) (outerPoint_ne_one pinned c.outer fixed hc)
-  simp only [zerocheckCheck] at key
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-  · simp only [checkZerocheck, zerocheck, Product.Holds]
-    convert congrArg Prod.fst key using 3
-    funext u v
-    exact rowDot_eq u v
+  refine ⟨rfl, zerocheck_correct lagrange skip pinned S c _ _ _ (facts c.z) (ones_holds S z hz)
+    (outerPoint_ne_one pinned c.outer fixed hc), ?_, ?_, ?_⟩
   · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
   · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
   · simp only [Evaluations.cClaim, Claim.Holds, zerocheck, zerocheckTables, extension_skip, rowDot_eq, sum_eq, dot_fin]

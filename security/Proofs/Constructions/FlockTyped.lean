@@ -3,9 +3,6 @@ import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import Proofs.Constructions.FlockTyped.LoopLaw
 import Proofs.Constructions.FlockTyped.LoopSound
 import Proofs.Constructions.FlockTyped.MaskedLaw
-import Proofs.Constructions.FlockTyped.Game
-import Proofs.Constructions.FlockTyped.Sound
-import Proofs.Constructions.FlockTyped.Clear
 import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.ZerocheckEvents
@@ -69,9 +66,7 @@ The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. 
 `zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`
 (`lincheck_phase_correct`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
 (`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`, `masked_checkLincheck`); `LoopSound.lean`, soundness of the loop for
-any prover over the draws of its coins (`loop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`). `Game.lean` and
-`Sound.lean` tie the rounds and the zerocheck to the game and its phase lemma; `Clear.lean`, at `F128`, ties `update`
-and `zerocheckRound` to the dataflow program's rounds for any way of holding a number.
+any prover over the draws of its coins (`loop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`).
 `SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`hits_roots`, `skip_apart`).
 `ZerocheckEvents.lean`, the zerocheck's outer coins and its cover (`outer_apart`, `outer_one`, `product_false`, `zerocheck_cover`).
 `LincheckEvents.lean`, the lincheck's batching, pin and last coins and its cover (`batch_apart`, `pin_apart`, `last_apart`, `lincheck_cover`).

@@ -77,6 +77,11 @@ theorem dot_fin (u : Fin 64 → F) (v : ℕ → F) : dot u v = ∑ s, u s * v s 
       exact congrArg _ (ih fun i => g i.succ)
   exact finRange 64 fun s => u s * v s.val
 
+omit [CharP F 2] in
+theorem rowDot_eq (u v : Fin 64 → F) : rowDot u v = ∑ i, u i * v i := by
+  rw [rowDot, dot_fin]
+  exact Finset.sum_congr rfl fun s _ => by simp [s.isLt, mul_comm]
+
 /-- **The skip domain's facts**, all the skip round reads of its four arguments at the coin z: `other` reads each
 weight function `weights · s` at z from its values at the 64 nodes, and `vanishing` reads each product of two weight
 functions, plus the one when they are the same, at z from its values at the nodes. Both hold when the weights are the
@@ -94,7 +99,7 @@ the extensions a, b at z. -/
 theorem zerocheck_skip {n : ℕ} (weights : F → Fin 64 → F) (nodes : Fin 64 → F) (z : F) (vanishing other : Fin 64 → F)
     (facts : SkipFacts weights nodes z vanishing other) (x ρ : Fin n → F) (az bz cz : ℕ → F)
     (holds : ∀ i < 64 * 2 ^ n, az i * bz i = cz i) :
-    skipRound (fun u v => ∑ i, u i * v i) vanishing other (zerocheckTables weights nodes x z ρ az bz cz).2.1.1
+    skipRound rowDot vanishing other (zerocheckTables weights nodes x z ρ az bz cz).2.1.1
         (zerocheckTables weights nodes x z ρ az bz cz).2.1.2 =
       sum (2 ^ n) fun j => eqAt x j *
         ((dot (weights z) fun s => az (s + 64 * j)) * dot (weights z) fun s => bz (s + 64 * j)) := by
@@ -123,7 +128,7 @@ theorem zerocheck_skip {n : ℕ} (weights : F → Fin 64 → F) (nodes : Fin 64 
       ∑ s, ∑ t, A s t * (weights y s * weights y t + if s = t then weights y s else 0) := by
     intro y
     simp only [mul_add, Finset.sum_add_distrib, mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  simp only [skipRound, zerocheckTables]
+  simp only [skipRound, rowDot_eq, zerocheckTables]
   rw [hP z]
   simp only [hP, hC, hPC]
   have hv : (∑ i, vanishing i * ∑ s, ∑ t, A s t * (weights (nodes i) s * weights (nodes i) t +
@@ -203,18 +208,17 @@ theorem outerPoint_ne_one {m : ℕ} (pinned : Fin 7 → F) (coins : Fin (m - 13)
   · exact hc _
 
 /-- **Completeness of the zerocheck.** Where the constraints hold on the tables (az·bz = cz on the 64·2^(m-6) entries
-read), the skip domain's facts hold at z, and no coordinate of the outer point is 1, the check's equation holds on
-the computation's own response: both sides are a·b at the coins, the computation's useful value. -/
-theorem zerocheck_correct {m : ℕ} (pinned : Fin 7 → F) (vanishing other : Fin 64 → F) (coins : Fin (m - 13) → F)
-    (weights : F → Fin 64 → F) (nodes : Fin 64 → F) (z : F) (ρ : Fin (m - 6) → F) (az bz cz : ℕ → F)
-    (facts : SkipFacts weights nodes z vanishing other) (holds : ∀ i < 64 * 2 ^ (m - 6), az i * bz i = cz i)
-    (one : ∀ i, outerPoint pinned coins i ≠ 1) :
-    let out := zerocheckTables weights nodes (outerPoint pinned coins) z ρ az bz cz
-    (zerocheckCheck (fun u v => ∑ i, u i * v i) (· * ·) pinned vanishing other coins out.2.1.1 out.2.1.2 z out.2.2.1
-        ρ out.2.2.2.1 out.2.2.2.2).2 = (out.1.1 * out.1.2, out.1.1 * out.1.2) := by
+read), the skip domain's facts hold at z, and no coordinate of the outer point is 1, the check's product holds on the
+computation's own response. -/
+theorem zerocheck_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (S : Constraints)
+    (c : ZerocheckCoins F S) (az bz cz : ℕ → F)
+    (facts : SkipFacts lagrange skip.nodes c.z (skip.vanishing c.z) (skip.other c.z))
+    (holds : ∀ i < 64 * 2 ^ (S.m - 6), az i * bz i = cz i) (one : ∀ i, outerPoint pinned c.outer i ≠ 1) :
+    let out := (zerocheckTables lagrange skip.nodes (outerPoint pinned c.outer) c.z c.ρ az bz cz).2
+    (checkZerocheck skip pinned S ⟨out.1.1, out.1.2, out.2.1, out.2.2.1, out.2.2.2⟩ c).2.Holds := by
   intro out
-  simp only [zerocheckCheck]
-  rw [zerocheck_skip weights nodes z vanishing other facts _ ρ az bz cz holds]
-  exact Prod.ext (zerocheck_rounds _ _ _ _ _ one) rfl
+  simp only [checkZerocheck, Product.Holds, out]
+  rw [zerocheck_skip lagrange skip.nodes c.z _ _ facts _ c.ρ az bz cz holds]
+  exact zerocheck_rounds _ _ _ _ _ one
 
 end Constructions.FlockTyped

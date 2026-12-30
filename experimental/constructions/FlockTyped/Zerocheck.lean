@@ -80,26 +80,6 @@ def zerocheckTables (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : F
 
 end honest
 
-/-- What the zerocheck leaves to check of the witness: a and b at the coins (z, ρ), c at (z, outer). -/
-structure ZerocheckClaims (E A : Type) (k : Nat) where
-  z : E
-  ρ : Fin k → E
-  outer : Fin k → E
-  a : A
-  b : A
-  c : A
-
-/-- The verifier: the zerocheck on its messages ab, c, g, a, b and its coins `coins`, z, ρ, with the skip round's
-weights at z. It returns what it leaves to check of the witness, and the equation that must hold: the last claim is
-a·b. -/
-def zerocheckCheck [Add E] [Mul E] [OfNat E 1] [Inv E]
-    (dot : (Fin 64 → E) → (Fin 64 → A) → A) (product : A → A → A) (pinned : Fin 7 → E)
-    (vanishing other : Fin 64 → E) (coins : Fin (m - 13) → E) (ab c : Fin 64 → A) (z : E)
-    (g : Fin (m - 6) → A × A) (ρ : Fin (m - 6) → E) (a b : A) : ZerocheckClaims E A (m - 6) × (A × A) :=
-  let outer := outerPoint pinned coins
-  let claim := zerocheckRounds outer (skipRound dot vanishing other ab c) g ρ
-  (⟨z, ρ, outer, a, b, dot other c⟩, (claim, product a b))
-
 theorem zerocheckRounds_succ [Add E] [Mul E] [OfNat E 1] [Inv E]
     (x : Fin (n + 1) → E) (claim : A) (g : Fin (n + 1) → A × A) (r : Fin (n + 1) → E) :
     zerocheckRounds x claim g r =
@@ -142,8 +122,8 @@ def zerocheck (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fi
     (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
   (⟨c.z, c.ρ, x, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩, ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩)
 
-/-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b. The
-same steps as `zerocheckCheck`, whose last equation needs a product of sent numbers. -/
+/-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b,
+a product of two sent numbers. -/
 def checkZerocheck (skip : SkipDomain E) (pinned : Fin 7 → E) {A : Type} [Sent E A] (S : Constraints)
     (m : ZerocheckResponse A S) (c : ZerocheckCoins E S) : Evaluations E A S × Product A :=
   letI : Zero A := ⟨Sent.zero E⟩
