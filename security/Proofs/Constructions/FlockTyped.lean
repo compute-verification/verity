@@ -201,6 +201,8 @@ import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.Plurality
+import Proofs.Constructions.FlockTyped.UnboundCount
+import Proofs.Constructions.FlockTyped.UnboundRun
 import Proofs.Constructions.FlockTyped.ConversationRoot
 import Proofs.Constructions.FlockTyped.ConversationSound
 import Proofs.Constructions.FlockTyped.ConversationListSize
@@ -333,6 +335,11 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `Plurality`: at each class and position the row the fewest runs contradict, contradicted by u runs with u² at most
   the pairs of runs that show two rows (`plurality_sq`), and over classes and positions (`classWords_sq`).
+* `UnboundCount`: on a run whose caps above level 0 are fixed on one prefix of coins, the unbound draws at the
+  plurality words counted (`unbound_count`, `unbound_share`).
+* `UnboundRun`: at any prover's run of the conversation the caps are so fixed (`cap_fixed`), so the unbound count holds
+  there (`conversation_unbound_share`), and the knowledge soundness in shares with it
+  (`conversation_knowledge_sound_bounded`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
   (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
   at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
