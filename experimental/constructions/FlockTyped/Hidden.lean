@@ -14,6 +14,12 @@ structure MaskSlot where (start log : Nat)
 
 def MaskSlot.has (sl : MaskSlot) (c : Nat) : Bool := decide (sl.start ≤ c) && decide (c < sl.start + 2 ^ sl.log)
 
+/-- The slot's packed words, block by block: block o's words from `start / 128`, at the packed index
+    o·2^(kLog − 7) + word. -/
+def MaskSlot.words (S : Constraints) (sl : MaskSlot) : List Nat :=
+  (List.range (2 ^ S.blocksLog)).flatMap fun o =>
+    (List.range (2 ^ sl.log / 128)).map fun j => o * 2 ^ (S.kLog - 7) + sl.start / 128 + j
+
 /-- The constraints do not read the slot: each slot position's row is z_c = z_c·z_pin, no row outside the slot reads
     a slot position, and the pin and every region lie outside it. -/
 def MaskSlot.Unread (S : Constraints) (sl : MaskSlot) : Prop :=

@@ -117,7 +117,7 @@ theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constr
         (split (sessionTurns (constraints s) numberBits) xs.tail).2.flatten)))[k]?)
     (sessionTurns (constraints s) numberBits)
     (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
-    (sessionDraws coin numberBits c) hm hd (fun a' b' e => by
+    (sessionDraws coin numberBits c) hm.ge hd.ge (fun a' b' e => by
       have hs := split_weave_prefix a' (.send :: b')
         (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
         (sessionDraws coin numberBits c)
@@ -141,7 +141,7 @@ theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constr
         saltBits low s a tape) (sessionDraws coin numberBits c) =
       (weave (sessionTurns (constraints s) numberBits)
         (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
-        (sessionDraws coin numberBits c)).map some := run
+        (sessionDraws coin numberBits c)).map some := run.1
   unfold response
   rw [run', mapM_map_some, Option.bind_some, split_weave _ _ _ hm hd]
   exact readSession_back coin numberBits digest digestBits long back codecs.longDigest codecs.backDigest _ _

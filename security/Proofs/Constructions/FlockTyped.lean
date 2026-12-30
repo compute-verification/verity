@@ -150,6 +150,11 @@ import Proofs.Constructions.FlockTyped.StatementCompleteness
 import Proofs.Constructions.FlockTyped.HonestCoins
 import Proofs.Constructions.FlockTyped.HonestLaw
 import Proofs.Constructions.FlockTyped.ConversationCompleteness
+import Proofs.Constructions.FlockTyped.StopRun
+import Proofs.Constructions.FlockTyped.MaskedBack
+import Proofs.Constructions.FlockTyped.MaskedCoins
+import Proofs.Constructions.FlockTyped.MaskedCausal
+import Proofs.Constructions.FlockTyped.MaskedStops
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
@@ -199,6 +204,11 @@ its headline theorems.
   (`readSession_back`, `honest_law`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,
   `masked_run_law`, `masked_session_order`).
+* `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
+* `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
+* `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
+* `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
+* `MaskedStops`: the draws by each of a masked repetition's stops (`drawsIn_rank`, `rank_coins_fixed`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
