@@ -2,6 +2,7 @@ module
 
 public import constructions.ForcedReads.Instance
 public import constructions.ForcedReads.Synchronous
+public import constructions.ForcedReads.Snapshot
 public import constructions.ForcedReads.Numbers
 public import constructions.ForcedReads.Charged
 public import constructions.ForcedReads.Open
@@ -50,6 +51,15 @@ The demo repeats four reads three times. The default groups the first eight
 reads into one cycle and the last four into another. Use `--period 1` for four
 reads per cycle. This example assigns no physical traffic to a credit.
 The timed model below uses its own key expiry and credit rules.
+
+`Snapshot.bounds` connects the distinct-slot verdict to the address
+and receipt circuit in one read-only cycle. The example uses a common
+key bit, independent uniform data bits and challenges, XOR receipts
+and full openings. With more than half the draws correct, credit for
+k slots requires k saved bits. A fixed address sequence also forces
+one gate per receipt. With chosen addresses, `Snapshot.twoSlots`
+earns one credit on three quarters of draws by sending the challenge
+back unchanged. Preparation and openings are outside that gate count.
 
 ## (i) What the prover has to solve
 

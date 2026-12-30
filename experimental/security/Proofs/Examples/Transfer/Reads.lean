@@ -43,7 +43,7 @@ theorem full (n m : Nat) :
   have := Nat.mul_pos (Nat.two_pow_pos n) (Nat.two_pow_pos m)
   omega
 
-private theorem uniform (n m : Nat) : Uniform (draws n m) :=
+theorem uniform (n m : Nat) : Uniform (draws n m) :=
   ⟨pairs_unique (Learning.distinct n) (Learning.distinct m),
     fun x => pairs_mem.mpr ⟨Learning.complete x.1,Learning.complete x.2⟩⟩
 

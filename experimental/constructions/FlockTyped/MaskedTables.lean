@@ -94,7 +94,7 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 /-- `checkHidden` on forms, from the tables. -/
 def checkHiddenTables {k : Nat} (ω : Nat → E) (pack : Word → E) (low : E → Nat) (c : E) (node : Digest → Digest → Digest)
     (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints) (rep : Nat) (cap : List Digest)
-    (b : Batched E (Affine E k) S) (r : HiddenResponse Digest E (Affine E k)) (coins : HiddenCoins E)
+    (total : Affine E k) (basis : BasisSums E) (r : HiddenResponse Digest E (Affine E k)) (coins : HiddenCoins E)
     (o : Openings Digest) : List (Equation (Affine E k)) × List (Equation E) × Bool :=
   let sch := hiddenSchedule S.m
   let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
@@ -105,8 +105,8 @@ def checkHiddenTables {k : Nat} (ω : Nat → E) (pack : Word → E) (low : E �
     ⟨(r.handOver.blinded + more * q.batch, r.after), [], [⟨coins.opening.point, coins.opening.batch, none⟩], []⟩
   let clear : OpeningResponse Digest E :=
     ⟨0, r.after, r.folds.modifyHead fun f => { f with rounds := [] }, r.last, r.word⟩
-  let (eqs, shapes, levels) := checkFromTables ω pack low sch S cap ⟨0, b.basis⟩ clear coins.opening (cutRows (2 ^ lv.lanes) o) start
-  (handOver (laneClaimTables b.total r coins.opening) r.handOver coins.pair, eqs,
+  let (eqs, shapes, levels) := checkFromTables ω pack low sch S cap basis clear coins.opening (cutRows (2 ^ lv.lanes) o) start
+  (handOver (laneClaimTables total r coins.opening) r.handOver coins.pair, eqs,
     shapes && rep < 2 && r.lanes.length + 1 == coins.opening.lanes0.length && r.handOver.padding.length == lv.tPad &&
       independent coins.pair &&
       opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o)
@@ -115,18 +115,18 @@ variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 �
   (padding : E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat) [Inhabited Digest]
 
-omit [Extension E] [DecidableEq E] in
+omit [DecidableEq E] in
 /-- `maskedFront`, its folded row from `row`. -/
 def maskedFrontTables (S : Constraints) (row : RowFold E S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : MaskedMessages Digest E E S) (c' : E) (c : RepetitionCoins E S) :
-    Batched E (Affine E (padCount S)) S × List (Equation E) × List (Equation (Affine E (padCount S))) :=
+    (Affine E (padCount S) × BasisSums E) × List (Equation E) × List (Equation (Affine E (padCount S))) :=
   let r := read m
   let (ev, p) := checkZerocheck skip pinned S r.zerocheck c.zerocheck
   let (ab, e₂) := checkLincheckTables lagrange S row ev r.lincheck c.lincheck
-  let (b, _) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) fun i => (links i).lift) r.ringSwitch c.ringSwitch
+  let (total, basis, _) := checkRingSwitchTables packing S (gather ab (ev.cClaim lagrange) fun i => (links i).lift) r.ringSwitch c.ringSwitch
   let cRows := through (Affine.received c' (Slot.c : Slot S).index)
     (switchEquation (ev.cClaim lagrange) (r.ringSwitch.slices ⟨1, by unfold Constraints.claims; omega⟩))
-  (b, (List.finRange (2 * S.regions.length)).map (fun i => switchEquation (links i).lift (m.ringSwitch.slices (linkClaim S i))),
+  ((total, basis), (List.finRange (2 * S.regions.length)).map (fun i => switchEquation (links i).lift (m.ringSwitch.slices (linkClaim S i))),
     [cRows.1, Product.row (Slot.product : Slot S).index p, e₂.headD (0, 0),
       switchEquation ab (r.ringSwitch.slices ⟨0, by unfold Constraints.claims; omega⟩), cRows.2])
 
@@ -134,8 +134,8 @@ def maskedFrontTables (S : Constraints) (row : RowFold E S) (links : Fin (2 * S.
 def checkMaskedRepetitionTables (S : Constraints) (row : RowFold E S) (rep : Nat) (cap : List Digest)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
     (o : MaskedOpenings Digest E) : List (Equation E) × Bool :=
-  let (b, clear, rows) := maskedFrontTables lagrange skip pinned packing S row links m.covered m.inner.c c.plain
-  let (hand, last, opens) := checkHiddenTables ω packing.pack low padding node leaf saltBits S rep cap b
+  let ((total, basis), clear, rows) := maskedFrontTables lagrange skip pinned packing S row links m.covered m.inner.c c.plain
+  let (hand, last, opens) := checkHiddenTables ω packing.pack low padding node leaf saltBits S rep cap total basis
     (read m.covered).opening c.opening o.table
   let (es, proved) := checkInner node leaf tauLeaf packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
   (clear ++ last ++ es, opens && proved)

@@ -24,13 +24,8 @@ theorem maskedDecode_some {st : Stmt} {text : String} {proofs : Array ByteArray}
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
-/-- What the equality takes of the masked opening, at a statement: its converse. -/
-structure MaskedPieces : Prop where
-  openings : OpeningRuns (constraintsOf st h wf)
-
 /-- **One masked repetition the new verifier accepts, the deployed one accepts**, against the cap it commits. -/
-theorem zk_verifyRep_of_passes (pieces : MaskedPieces st h wf)
-    (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
+theorem zk_verifyRep_of_passes (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (sess : RunRecord)
     (decoded : _root_.Flock.Record.decode st.spec text = .ok sess) (sch : _root_.Flock.Schedule) (tPad : ℕ)
     (hsch : _root_.Flock.Zk.schedule st.wideLeaf st.m = .ok (sch, tPad)) (extras : Array _root_.Flock.Claim)
@@ -56,7 +51,7 @@ theorem zk_verifyRep_of_passes (pieces : MaskedPieces st h wf)
   have lanes := zkSchedule_lanes low high (narrow ▸ hsch)
   obtain ⟨phases, hidden, ⟨c₀, c₁, c₂, c₃⟩, ends, len, answers⟩ :=
     counts_of_framed st h wf narrow sch tPad hsch zp r s framed
-  have runs := masked_runs st h wf pieces.openings slots
+  have runs := masked_runs st h wf slots
     hms narrow sch tPad hsch sess.points two size extras hex zp cap same r hr s shaped phases hidden c₀ c₁ c₂ c₃ accepts
   obtain ⟨t, run, hk⟩ := runs_of_answers _ (st.spec.domain st.spec.tables[0]! r).toUTF8 s.rounds wfs kept _ (by omega) runs
     (maskedFrames st sch (constraintsOf st h wf) zp r s.rounds) (fun F t' run' => by
@@ -82,8 +77,7 @@ theorem zk_verifyRep_of_passes (pieces : MaskedPieces st h wf)
     root
 
 /-- **The deployed masked verifier accepts what the new one accepts.** -/
-theorem verify_of_maskedVerifyBytes (pieces : MaskedPieces st h wf)
-    (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
+theorem verify_of_maskedVerifyBytes (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray)
     (accepts : maskedVerifyBytes st h wf text proofs = true) :
     _root_.Flock.Zk.verify st.spec #[Setup.ofCircuit st] text proofs = .ok () := by
@@ -96,7 +90,7 @@ theorem verify_of_maskedVerifyBytes (pieces : MaskedPieces st h wf)
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨one, tree⟩, pub⟩, hashed⟩, pass₀⟩, cap₀⟩, pass₁⟩, same⟩, typed₀⟩, typed₁⟩ := accepts
   obtain ⟨hdec, hsch, hex, f₀, f₁, d₀, d₁⟩ := maskedDecode_some hd
   have same' : d.p₁.proof.cap = d.p₀.proof.cap := of_decide_eq_true same
-  have rep := fun r hr s found bytes zp dec eq root pass acc => zk_verifyRep_of_passes st h wf pieces slots hms retain narrow text
+  have rep := fun r hr s found bytes zp dec eq root pass acc => zk_verifyRep_of_passes st h wf slots hms retain narrow text
     d.sess hdec d.sch d.tPad hsch d.extras hex r hr s found bytes zp dec d.p₀.proof.cap eq root pass acc
   have v₀ := rep 0 (by omega) d.s₀ f₀ _ d.p₀ d₀ rfl cap₀ pass₀ typed₀
   have v₁ := rep 1 (by omega) d.s₁ f₁ _ d.p₁ d₁ same' (by unfold capCommitted at cap₀ ⊢; rw [same']; exact cap₀) pass₁ typed₁
@@ -108,14 +102,12 @@ theorem verify_of_maskedVerifyBytes (pieces : MaskedPieces st h wf)
 
 /-- **The new masked verifier accepts exactly what the deployed one accepts**, on every text and proof files.
 On the statement: `h`, `wf` (well formed, as are its regions), `narrow` (not wide-leaf). Of the deployed setup, which
-checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Comparisons with the deployed code: `pieces`,
-the masked opening's converse. Nothing cryptographic. -/
-theorem maskedVerifyBytes_iff (pieces : MaskedPieces st h wf)
-    (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
+checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Nothing cryptographic. -/
+theorem maskedVerifyBytes_iff (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray) :
     maskedVerifyBytes st h wf text proofs = true ↔
       _root_.Flock.Zk.verify st.spec #[Setup.ofCircuit st] text proofs = .ok () :=
-  ⟨verify_of_maskedVerifyBytes st h wf pieces slots hms retain narrow text proofs,
+  ⟨verify_of_maskedVerifyBytes st h wf slots hms retain narrow text proofs,
     maskedVerifyBytes_of_verify st h wf hms retain narrow text proofs⟩
 
 end statement

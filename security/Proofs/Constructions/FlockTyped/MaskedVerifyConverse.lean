@@ -68,7 +68,7 @@ variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
 /-- **The typed check makes the masked repetition's program run**, over its stream's coins: the front, then the masked
     opening, then the inner check, each on the bytes it frames. -/
-theorem masked_runs (openings : OpeningRuns (constraintsOf st h wf))
+theorem masked_runs
     (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (hms : st.merkle = MerkleScheme.hm96Sha512) (narrow : st.wideLeaf = false) (sch : _root_.Flock.Schedule) (tPad : ℕ)
     (hsch : _root_.Flock.Zk.schedule st.wideLeaf st.m = .ok (sch, tPad)) (points : Array (Array F128)) (two : points.size = 2)
@@ -116,7 +116,7 @@ theorem masked_runs (openings : OpeningRuns (constraintsOf st h wf))
   have seven : ∀ k < S.claims, (κ[switchStart S + k]!).size = 7 := fun k hk => by
     have := phases.points k hk
     rwa [show 0 + 3 + (st.m - 6) + 3 + (st.c.kLog - 6) + k = switchStart S + k by unfold switchStart; rw [m]; rfl] at this
-  obtain ⟨rec, lg, ⟨-, run₂⟩, hlg, hrows⟩ := openings sch tPad _ cap zp.proof.ligerito zp.level0 r _ f.1 κ (by rw [m, ← narrow]; exact hsch) hr seven
+  obtain ⟨rec, lg, ⟨-, run₂⟩, hlg, hrows⟩ := opening_runs _ sch tPad _ cap zp.proof.ligerito zp.level0 r _ f.1 κ (by rw [m, ← narrow]; exact hsch) hr seven
     total basis hidden shape hv bv
   obtain ⟨P₂, F₂, hF₂⟩ := run₂ ByteArray.empty
   obtain ⟨F₃, hF₃⟩ := inner_runs S zp.inner zp.proof.zerocheck.finalC (f.2.2 ++ v.1) κ (innerStart S)

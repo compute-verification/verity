@@ -22,7 +22,7 @@ def levelBody (ms : MerkleScheme) (sch : _root_.Flock.Schedule) (p : LigeritoPro
       have chs := #[];
       do
       let __s ←
-        forIn [:k] chs fun x __s =>
+        forIn [:k] chs fun _ __s =>
             have chs := __s;
             do
             let __do_lift ← _root_.Flock.challenge p
@@ -116,7 +116,7 @@ theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   simp only [show ¬ sd < 4 by omega, ite_false] at hb
   obtain ⟨chs, st₁, t₁, h₁, hb⟩ := lbind_ok hb
   rw [lforIn_range_eq] at h₁
-  rw [if_pos (show i + 1 < sch.levels.size - 1 by omega)] at hb
+  rw [ite_eq_left (show i + 1 < sch.levels.size - 1 by omega)] at hb
   obtain ⟨er₁, ek₁, -, -, hch₁, hst₁⟩ := challenges_run p 4 0 _ _ _ _ _ _ h₁
   subst hst₁
   obtain ⟨_, t₂, h₂, hb⟩ := lift_bind hb
@@ -129,7 +129,7 @@ theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   obtain ⟨bq, tE, h₈, hb⟩ := lift_bind hb
   obtain ⟨-, hn₈, rfl, hr₈, hk₈⟩ := sample_ok h₈
   obtain ⟨stE, hstE, hb⟩ := lmodify_bind' hb
-  rw [if_neg (show ¬ sd - 4 + 1 < 4 by omega)] at hb
+  rw [ite_eq_right (show ¬ sd - 4 + 1 < 4 by omega)] at hb
   obtain ⟨rfl, hO, hT⟩ := lpure_ok hb
   rw [hO, hT]
   have er₂ : t₂.rounds = rs := (k₂.2.trans er₁).trans hsim.rounds
@@ -148,7 +148,7 @@ theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     hla hd hc hs pc (hsim.prev.trans (by simp [capOf])) (p.recursiveProofs[i]!).rows
     (p.recursiveProofs[i]!).siblings (p.recursiveProofs[i]!).salts
     (by simp [openedAt, show i + 1 < levelsAt m - 1 by omega]) _
-    (by rw [← Nat.add_zero t₄.k, coins_of er₄ ek₄ 0, if_pos (by omega), hla4]) hnq hmc
+    (by rw [← Nat.add_zero t₄.k, coins_of er₄ ek₄ 0, ite_eq_left (by omega), hla4]) hnq hmc
   have hP : _root_.Flock.positions ((fun i => sch.levels.getD i default) (i + 1)) (t₄.rounds[t₄.k]!).coins =
       (positions (fun c : F128 => c.lo.toNat) (levelAt m (i + 1)) (t₄.rounds[t₄.k]!).coins.toList).toArray :=
     positions_at m (i + 1) _ hs hd hq _ hnq
@@ -193,7 +193,7 @@ theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     simp [foldAt, capOf]
   · simp only [stepT]; rw [level_eq packing.pack _ (i + 1) _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
     rw [hposl, List.range'_concat, List.map_append, List.cons_append, Nat.one_mul, show 1 + i = i + 1 by omega]
-    simp [query, posOf, foldCoinsAt, queryCoinsAt, if_pos (show i + 1 + 1 < levelsAt m by omega)]
+    simp [posOf, foldCoinsAt, queryCoinsAt, ite_eq_left (show i + 1 + 1 < levelsAt m by omega)]
   · intro l hl hl1
     rcases Nat.lt_succ_iff_lt_or_eq.mp hl with hl | rfl
     · exact hpaths l hl hl1
@@ -275,7 +275,7 @@ theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   simp only [show ¬ sd < 4 by omega, ite_false] at hb
   obtain ⟨chs, st₁, t₁, h₁, hb⟩ := lbind_ok hb
   rw [lforIn_range_eq] at h₁
-  rw [if_neg (show ¬ i + 1 < sch.levels.size - 1 by omega)] at hb
+  rw [ite_eq_right (show ¬ i + 1 < sch.levels.size - 1 by omega)] at hb
   obtain ⟨er₁, ek₁, -, -, hch₁, hst₁⟩ := challenges_run p 4 0 _ _ _ _ _ _ h₁
   subst hst₁
   have hb := lget_bind hb
@@ -309,7 +309,7 @@ theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   obtain ⟨hw, hp, -, hrows, hrow⟩ := merkle_level hh salted m cap p rs k (i + 1) (by omega) _ hseam hq
     hla hd hc hs pc (hsim.prev.trans (by simp [capOf])) p.finalProof.rows p.finalProof.siblings
     p.finalProof.salts (by simp [openedAt, hfin]) _
-    (by rw [← Nat.add_zero t₂.k, coins_of er₂ ek₂ 0, if_neg (by omega), hla4]) hnq hmc
+    (by rw [← Nat.add_zero t₂.k, coins_of er₂ ek₂ 0, ite_eq_right (by omega), hla4]) hnq hmc
   have hP : _root_.Flock.positions ((fun i => sch.levels.getD i default) (i + 1)) (t₂.rounds[t₂.k]!).coins =
       (positions (fun c : F128 => c.lo.toNat) (levelAt m (i + 1)) (t₂.rounds[t₂.k]!).coins.toList).toArray :=
     positions_at m (i + 1) _ hs hd hq _ hnq
@@ -340,7 +340,7 @@ theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   · rw [hposl, show levelsAt m - 1 = i + 1 by omega, List.range'_concat, List.map_append, List.cons_append,
       Nat.one_mul, show 1 + i = i + 1 by omega]
     congr 3
-    simp only [lastT, query, posOf, queryCoinsAt, ← hL1, hla4, if_neg (show ¬ i + 1 + 1 < levelsAt m by omega),
+    simp only [lastT, query, posOf, queryCoinsAt, ← hL1, hla4, ite_eq_right (show ¬ i + 1 + 1 < levelsAt m by omega),
       Nat.add_zero]
   · intro l hl hl1
     rcases Nat.lt_succ_iff_lt_or_eq.mp (show l < i + 1 + 1 by omega) with hl | rfl

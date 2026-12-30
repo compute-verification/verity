@@ -74,7 +74,7 @@ theorem hiddenSchedule_sizes (m : ℕ) :
   | nil => rfl
   | cons lv rest => rfl
 
-omit [DecidableEq Digest] [Inhabited Digest] in
+omit [CharP F 2] [DecidableEq Digest] [Inhabited Digest] in
 /-- **The blinded front**: level 0's lane rounds fold the front at every lane coin, and the hand-over blinds the folded
     word and splits it; the weight is folded and split as Flock's. -/
 theorem hiddenRounds_front (lv : Level) (bl : Blinds F) (rep : ℕ) (f : Front F) (g : ℕ → F) (coins : List (Wide F))
@@ -84,7 +84,7 @@ theorem hiddenRounds_front (lv : Level) (bl : Blinds F) (rep : ℕ) (f : Front F
       r.weight = roundsW true coins f.weight := by
   intro r
   have hsplit : coins = coins.dropLast ++ [coins.getLastD 0] := by
-    rw [List.getLastD_eq_getLast?, List.getLast?_eq_getLast hne, Option.getD_some, List.dropLast_append_getLast]
+    rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast hne, Option.getD_some, List.dropLast_append_getLast]
   have hh : ((f.rounds false coins.dropLast).1.halve (coins.getLastD 0)) = halveAll coins f := by
     rw [(rounds_halves coins.dropLast f).1]
     conv_rhs => rw [hsplit]

@@ -54,6 +54,7 @@ theorem zip_spent (k : HiddenCoins F) (R : ℕ) (h : k.opening.folds.length = R)
   simp only [List.getElem_zip, List.getElem_range, List.getElem_map, spentAt, List.getD_eq_getElem?_getD]
   rw [List.getElem?_eq_getElem (by simp at h₁ ⊢; omega), Option.getD_some]
 
+omit [CharP F 2] [DecidableEq F] [DecidableEq Digest] in
 /-- **The masked front's weight** is Flock's at the masked schedule: level 0's lane rounds fold and split it before
     the shared levels, which spend no lane coin at level 0. -/
 theorem hidden_weight (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S)
