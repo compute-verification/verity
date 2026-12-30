@@ -90,4 +90,14 @@ theorem session_order : SessionOrder (E := E) coin numberBits := by
     rw [Nat.add_comm]
     simp [List.take_succ_cons]
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
+/-- **The messages before move t are fixed by the coins before it**, for any prover. -/
+theorem messages_of_coinsBefore (S : Constraints) (σ : Strategy) (c c' : SessionCoins E S) (t : Nat)
+    (same : coinsBefore coin numberBits c t = coinsBefore coin numberBits c' t) :
+    (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take t =
+      (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take t := by
+  cases t with
+  | zero => simp
+  | succ t => exact order_law _ σ _ _ t same
+
 end Constructions.FlockTyped

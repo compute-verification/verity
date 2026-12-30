@@ -79,6 +79,21 @@ def repetitionTurns (S : Constraints) (bits : Nat) : List Move := frontTurns S b
 def sessionTurns (S : Constraints) (bits : Nat) : List Move :=
   [.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ repetitionTurns S bits ++ repetitionTurns S bits ++ [.send, .send]
 
+/-! ## Where a move is, and the coins before it -/
+
+/-- The move of repetition r's first move (r = 0 or 1): after the cap, the link points and the repetitions before. -/
+def repetitionMove (S : Constraints) (bits r : Nat) : Nat := 2 + r * (repetitionTurns S bits).length
+
+/-- The move, within the opening, of level l's close (l below the last), whose message carries the next table's cap:
+after the point, the value, the batch and the first message, each level before with its lanes and close, and level l's
+lanes. -/
+def closeInOpening (m bits l : Nat) : Nat :=
+  4 + ((List.range l).map fun l' => (laneTurns m l' bits ++ foldTurns m l' bits).length).sum + (laneTurns m l bits).length
+
+/-- **The move of repetition r's level-l close**, which carries level l + 1's cap. -/
+def closeMove (S : Constraints) (bits r l : Nat) : Nat :=
+  repetitionMove S bits r + (frontTurns S bits).length + closeInOpening S.m bits l
+
 /-! ## The messages: the response cut by turn, and read back -/
 
 section messages
@@ -248,6 +263,10 @@ def readSessionCoins (S : Constraints) : Draws (SessionCoins E S) := do
   let first ← readRepetitionCoins coin numberBits S
   let second ← readRepetitionCoins coin numberBits S
   pure ⟨points, first, second⟩
+
+/-- **The coins before move t**, as drawn: the draws among the first t moves. -/
+def coinsBefore {S : Constraints} (c : SessionCoins E S) (t : Nat) : List Message :=
+  (sessionDraws coin numberBits c).take (drawsIn (sessionTurns S numberBits) t)
 
 /-- Both repetitions' opening coins have the schedule's lengths. -/
 def SessionCoins.Fit {S : Constraints} (c : SessionCoins E S) : Prop := c.first.opening.Fit S ∧ c.second.opening.Fit S
