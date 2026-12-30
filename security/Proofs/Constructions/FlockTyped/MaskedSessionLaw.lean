@@ -3,8 +3,8 @@ import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import constructions.FlockTyped.MaskedSession
 
 /-! The masked session's law, at a field of characteristic 2: masked Flock accepts every session the honest masked
-prover sends (`masked_session_correct`, the library's `MaskedSessionCorrect`), and the prover answers at coins that are
-not degenerate with neither β zero (`masked_session_answers`, `MaskedSessionAnswers`). -/
+prover sends (`masked_session_correct`, the library's `MaskedSessionCorrect`), and the prover answers at coins that pass
+the rank test, are not degenerate and have neither β zero (`masked_session_answers`, `MaskedSessionAnswers`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security
@@ -64,6 +64,8 @@ theorem masked_session_correct :
   intro s a tape c m hz hu h1 h2 hc₁ hc₂ hs sent
   unfold maskedSession at sent
   dsimp only at sent
+  split at sent
+  · cases sent
   obtain ⟨⟨o₁, m₁⟩, run₁, sent⟩ := Option.bind_eq_some_iff.mp sent
   obtain ⟨⟨o₂, m₂⟩, run₂, rfl⟩ := Option.map_eq_some_iff.mp sent
   let w := maskedWitness D commit constraints encode slot s a tape
@@ -90,7 +92,7 @@ include facts fixed pf in
 theorem masked_session_answers :
     MaskedSessionAnswers D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
       point low := by
-  intro s a tape c hz hu h1 h2 hc₁ hc₂ hs hd₁ hd₂ hβ₁ hβ₂
+  intro s a tape c hz hu h1 h2 hc₁ hc₂ hs hr hd₁ hd₂ hβ₁ hβ₂
   have R := fun (r : Fin 2) c' hc hd hβ => masked_session_repetition lagrange skip pinned facts fixed packing pf ω padding node
     leaf tauLeaf saltBits point low D commit constraints encode slot s a tape c.points c' r hz hu h1 h2 hc
     (hs r r.isLt) hd hβ
@@ -98,6 +100,7 @@ theorem masked_session_answers :
   obtain ⟨o₂, m₂, run₂, -⟩ := R 1 c.second hc₂ hd₂ hβ₂
   unfold maskedSession
   dsimp only
+  simp only [hr, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   rw [run₁, Option.bind_some, run₂]
   rfl
 

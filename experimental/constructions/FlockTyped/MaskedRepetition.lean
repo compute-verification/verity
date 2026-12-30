@@ -41,9 +41,8 @@ def MaskedCoins.degenerate {S : Constraints} (c : MaskedCoins E S) : Bool :=
 
 /-- **Masked Flock's repetition** `rep`: the plain repetition's first three phases and the masked opening on the table,
     their messages covered at the closed pads, and the inner argument on the rows that the check of those messages
-    leaves. It stops, none, at degenerate coins and where the inner argument stops. The deployed prover also refuses
-    when the mask slot's rank is deficient, which is not modelled here: it matters for zero knowledge, not for
-    acceptance. -/
+    leaves. It stops, none, at degenerate coins and where the inner argument stops. The mask slot's rank test reads
+    both repetitions' coins, so it is the session's stop (`maskRanked`). -/
 def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
     (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
     Option (MaskedOpenings Digest E × MaskedResponse Digest E S) :=

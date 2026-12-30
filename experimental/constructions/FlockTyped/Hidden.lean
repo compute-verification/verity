@@ -14,6 +14,18 @@ structure MaskSlot where (start log : Nat)
 
 def MaskSlot.has (sl : MaskSlot) (c : Nat) : Bool := decide (sl.start ≤ c) && decide (c < sl.start + 2 ^ sl.log)
 
+/-- **The slot is of whole words, and enough of them**: it starts on a packed word and holds whole words, it lies in
+    the block, and the table holds at least 512 slot words, the bits of the four masked claims' slices, so the rank test
+    can pass. -/
+def MaskSlot.Aligned (S : Constraints) (sl : MaskSlot) : Prop :=
+  sl.start % 128 = 0 ∧ 7 ≤ sl.log ∧ sl.start + 2 ^ sl.log ≤ 2 ^ S.kLog ∧ 512 ≤ 2 ^ S.blocksLog * 2 ^ (sl.log - 7)
+
+/-- The slot's packed words, block by block: block o's words from `start / 128`, at the packed index
+    o·2^(kLog − 7) + word. -/
+def MaskSlot.words (S : Constraints) (sl : MaskSlot) : List Nat :=
+  (List.range (2 ^ S.blocksLog)).flatMap fun o =>
+    (List.range (2 ^ sl.log / 128)).map fun j => o * 2 ^ (S.kLog - 7) + sl.start / 128 + j
+
 /-- The constraints do not read the slot: each slot position's row is z_c = z_c·z_pin, no row outside the slot reads
     a slot position, and the pin and every region lie outside it. -/
 def MaskSlot.Unread (S : Constraints) (sl : MaskSlot) : Prop :=

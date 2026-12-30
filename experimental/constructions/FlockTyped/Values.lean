@@ -36,6 +36,13 @@ structure Constraints where
 /-- The bit a row has at column j: whether it lists j an odd number of times. -/
 def rowBit {n : Nat} (row : List (Fin n)) (j : Fin n) : Bool := row.count j % 2 == 1
 
+/-- A region of whole words: address bits 0 to 6 are free, so each region position's packed word lies in the region
+    whole, and a link claim's slices read only region bits. -/
+def Region.WholeWord {kLog blocksLog : Nat} (R : Region kLog blocksLog) : Prop := ∀ j : Fin kLog, j.val < 7 → j ∈ R.free
+
+/-- Every region is of whole words. -/
+def Constraints.WholeWords (S : Constraints) : Prop := ∀ R ∈ S.regions, R.WholeWord
+
 /-- The matrices A and B, entry by entry. -/
 def Constraints.A (S : Constraints) (i j : Fin (2^S.kLog)) : Bool := rowBit (S.rowsA i) j
 def Constraints.B (S : Constraints) (i j : Fin (2^S.kLog)) : Bool := rowBit (S.rowsB i) j
