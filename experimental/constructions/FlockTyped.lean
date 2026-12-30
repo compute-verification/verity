@@ -1,6 +1,12 @@
 import constructions.FlockTyped.Session
 import constructions.FlockTyped.Masked
 import constructions.FlockTyped.OpeningProver
+import constructions.FlockTyped.Hidden
+import constructions.FlockTyped.OpeningHidden
+import constructions.FlockTyped.OpeningHiddenProver
+import constructions.FlockTyped.Pads
+import constructions.FlockTyped.Inner
+import constructions.FlockTyped.MaskedFront
 
 /-! # Flock, its top layer
 
@@ -41,6 +47,13 @@ hashes, salts and position reading as data, and its packing the ring switch's; i
 (`RepetitionCorrect`, `SessionCorrect`, proved as `repetition_correct`, `session_correct`) on coins whose drawn outer
 coordinates are not 1 and whose opening's have the schedule's lengths. The ring switch's slices are numbers of E in Flock and in
 masked Flock alike, sent in the clear, so its check reads their bits from E; masked, only the claims' values are forms.
+
+Masked, each repetition has `padCount` pads, one a `Slot` in the deployed order (`Pads.lean`): the prover adds them to
+its response (`cover`), the verifier holds the covered numbers as forms in them (`read`), and the zerocheck's product
+becomes a row (`Product.row`) and the repeated c a number the c rows run through (`through`). The inner argument
+(`Inner.lean`: `innerProof`, `checkInner`, over the pads' root `padsRoot`, at any digest) proves the rows and
+the triple's (`tripleRows`) at once. `maskedFront` runs a repetition's first three checks on the read response and
+returns the plain front's results with the five rows it owes, by position.
 
 zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every
 coin, so the opening's check is owed until then (`checkRepetition`).

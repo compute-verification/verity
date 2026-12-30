@@ -61,7 +61,7 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
         (l, foldAt S.m p l, foldCoinsAt t.rounds (levelAt S.m l).lanes (startAt S.m t.k l)) := by
     simp only [schedule, List.length_map, List.length_range, openingResponse, openingCoins]
     rw [zip_map_map, zip_self_map]
-  unfold checkOpening
+  rw [checkOpening_body]
   simp only
   rw [hz, List.foldl_map, foldl_range_congr _ (stepT S.m word p t.rounds t.k) _ _ (fun a l hl => by
     simp only [stepT, schedule, getD_range_map _ (show l < levelsAt S.m by omega)])]

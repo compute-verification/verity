@@ -124,12 +124,23 @@ def opens [DecidableEq Digest] (cap : List Digest) (c d lanes pos : Nat) (row : 
     | some e => decide (climb node (leaf row salt) pos path = e)
     | none => false
 
-/-- **The paths of a level**: the cap has 2^c entries, and every query opens to it; salted schemes only. -/
-def paths [DecidableEq Digest] (lv : Level) (cap : List Digest) (pos : List Nat) (o : Queried Digest) : Bool :=
+/-- **The paths of a level**, its rows `width` words: the cap has 2^c entries, and every query opens to it; salted
+    schemes only. -/
+def pathsAt [DecidableEq Digest] (width : Nat) (lv : Level) (cap : List Digest) (pos : List Nat) (o : Queried Digest) :
+    Bool :=
   cap.length == 2 ^ lv.cap && o.rows.length == pos.length && o.salts.length == pos.length &&
     o.paths.length == pos.length &&
     ((pos.zip (o.rows.zip (o.salts.zip o.paths))).all fun (p, row, salt, path) =>
-      opens node leaf saltBits cap lv.cap lv.d (2 ^ lv.lanes) p row salt path)
+      opens node leaf saltBits cap lv.cap lv.d width p row salt path)
+
+/-- The paths of a level whose rows are its 2^lanes lanes. -/
+def paths [DecidableEq Digest] (lv : Level) (cap : List Digest) (pos : List Nat) (o : Queried Digest) : Bool :=
+  pathsAt node leaf saltBits (2 ^ lv.lanes) lv cap pos o
+
+/-- **Every level's paths**, level l's rows `width l lv` words, from each level's cap and positions. -/
+def opened [DecidableEq Digest] (width : Nat → Level → Nat) (levels : List (Level × List Digest × List Nat))
+    (o : Openings Digest) : Bool :=
+  levels.zipIdx.all fun ((lv, cp, ps), l) => pathsAt node leaf saltBits (width l lv) lv cp ps (o.getD l ⟨[], [], []⟩)
 end paths
 
 /-! ## The check's pieces, in the order the verifier runs them -/
@@ -259,16 +270,15 @@ def level (l : Nat) (lv : Level) (f : Fold Digest A) (c : FoldCoins E) (o : Quer
     { s with claim := join s.claim ⟨y, Sent.zero E⟩ m β, samples := s.samples ++ [⟨z, β, some l⟩] }) s
   query pack low l lv c.rounds o c.query (some f.batch) s
 
-/-- **The opening's check**: level 0's start, the levels below the last, the last level and its word. Its equations are
-    the last one's; its bit, that the lists have the schedule's lengths and every path verifies. -/
-def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
-    (cap : List Digest) (b : Batched E A S) (r : OpeningResponse Digest A) (c : OpeningCoins E) (o : Openings Digest) :
-    List (Equation A) × Bool :=
-  let sch := schedule S.m
+/-- **The opening's check from level 0's start**, at the schedule `sch`: the levels below the last, the last level
+    and its word. It gives the last equation; that the lists have the schedule's lengths; and each level with its cap
+    and its queries' positions, whose paths `opened` verifies. -/
+def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (b : Batched E A S) (r : OpeningResponse Digest A)
+    (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) :
+    List (Equation A) × Bool × List (Level × List Digest × List Nat) :=
   let n := S.m - 7
   let ext := lastCols S.m
   let R := sch.length - 1
-  let start := begin b.total r.value r.first c.point c.batch
   let (s, caps, pos) := ((List.range R).zip (r.folds.zip c.folds)).foldl (fun (s, caps, pos) (l, f, fc) =>
     let (s, p) := level pack low l (sch.getD l ⟨0, 0, 0, 0⟩) f fc (o.getD l ⟨[], [], []⟩) s
     (s, caps ++ [f.cap], pos ++ [p])) (start, [cap], [])
@@ -279,9 +289,16 @@ def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (lea
     s.samples s.cons
   let shapes := r.folds.length == R && c.folds.length == R && o.length == R + 1 && r.last.length == 4 &&
     r.word.length == 2 ^ (ext + 1) && r.folds.all (·.samples.length == 2)
-  (lastEquation ext weight r.word s.claim.1,
-    shapes && ((sch.zip (caps.zip (pos ++ [p]))).zipIdx.all fun ((lv, cp, ps), l) =>
-      paths node leaf saltBits lv cp ps (o.getD l ⟨[], [], []⟩)))
+  (lastEquation ext weight r.word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
+
+/-- **The opening's check**: level 0's start, then `checkFrom` at the schedule. Its equations are the last one's; its
+    bit, that the lists have the schedule's lengths and every path verifies, each row its level's lanes. -/
+def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
+    (cap : List Digest) (b : Batched E A S) (r : OpeningResponse Digest A) (c : OpeningCoins E) (o : Openings Digest) :
+    List (Equation A) × Bool :=
+  let (eqs, shapes, levels) := checkFrom ω pack low (schedule S.m) S cap b r c o
+    (begin b.total r.value r.first c.point c.batch)
+  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o)
 
 end check
 
