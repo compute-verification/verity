@@ -250,6 +250,7 @@ theorem eqTable_get : ∀ {n : Nat} (point : Fin n → F) (u : Nat) (hu : u < 2^
       exact congrArg (· * _) (eqAt_congr _ fun j hj => by
         rw [Nat.add_sub_cancel_left, Nat.testBit_two_pow_add_gt hj])
 
+omit [OfNat F 0] in
 /-- eq at any u, from the table. -/
 theorem eqTable_mod {n : Nat} (point : Fin n → F) (u : Nat) :
     (eqTable point)[u % 2^n]'(Nat.mod_lt _ (Nat.two_pow_pos n)) = eqAt point u := by
