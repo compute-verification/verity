@@ -37,10 +37,11 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 /-- Level 0's lane coins. -/
 def OpeningCoins.lanes0 (c : OpeningCoins E) : List (Wide E) := (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds
 
-/-- **Level 0's lane claim**, a form: level 0's start, its lane rounds, and the last coin's, which no message follows. -/
-def laneClaim (T : A) (r : HiddenResponse Digest E A) (c : OpeningCoins E) : Wide A :=
-  let s := lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast
-  lane s.1 s.2 (c.lanes0.getLastD 0)
+/-- **Level 0's lane claim**, a form: level 0's start, its lane rounds, and the last coin's, which no message follows.
+    `keep` is `lanes`'s. -/
+def laneClaim (T : A) (r : HiddenResponse Digest E A) (c : OpeningCoins E) (keep : Wide A → Wide A := id) : Wide A :=
+  let s := lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast keep
+  keep (lane s.1 s.2 (c.lanes0.getLastD 0))
 
 /-- **The hand-over**: the lane claim and the pair's sums at the pair's coins make the blinded word's claim, word by
     word. The inner argument proves them of the pads. -/

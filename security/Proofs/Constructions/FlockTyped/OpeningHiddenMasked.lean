@@ -48,7 +48,7 @@ theorem weval_lane (claim : Wide (Affine F k)) (m : Said (Affine F k)) (r : Wide
 theorem weval_lanes : ∀ (s : Wide (Affine F k) × Said (Affine F k)) (ms : List (Said (Affine F k))) (rs : List (Wide F)),
     ((lanes s ms rs).1.eval h, (lanes s ms rs).2.eval h) = lanes (s.1.eval h, s.2.eval h) (ms.map (Said.eval · h)) rs
   | s, m :: ms, r :: rs => by
-    simp only [lanes, List.map_cons]
+    simp only [lanes, List.map_cons, id]
     rw [weval_lanes (lane s.1 s.2 r, m) ms rs, weval_lane]
   | s, [], _ => by simp [lanes]
   | s, _ :: _, [] => by simp [lanes]
@@ -64,7 +64,7 @@ theorem eval_laneClaim (T : Affine F k) (r : HiddenResponse Digest F (Affine F k
     rw [eval_zero]; rfl
   have hl := weval_lanes h (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast
   rw [hb] at hl
-  simp only [laneClaim, weval_lane]
+  simp only [laneClaim, id, weval_lane]
   rw [show (lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast).2.eval h =
     ((lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast).1.eval h,
       (lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast).2.eval h).2 from rfl,

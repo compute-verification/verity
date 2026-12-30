@@ -3,8 +3,8 @@ import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
 
 /-! **The typed check of one repetition makes the deployed repetition run**, in `FlockSoundness`'s form over a coin
-array: where `checkRepetition`'s equations, product and owed opening check hold on the decoded proof's numbers and the
-coins of an array c, with the proof's cap as the root and the computed c repeated in the proof, the rep's transcript
+array: where `checkRepetition` accepts the decoded proof's numbers and the coins of an array c, with the proof's cap as
+the root and the computed c repeated in the proof, the rep's transcript
 program (`repProg`) runs from round 0 to the opening's last round, from any pending bytes, on every record whose rounds
 are c's and retained the bytes the verifier frames and whose rounds hold the coins they issued (`RunsW`,
 `repetition_runs`). The opening's own part is its converse, `ligerito_of_typed_hm96`, on the opening's coin counts
@@ -102,33 +102,29 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
     let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S (Converse.roundsOf c) (openingCoins S.m (Converse.roundsOf c) (openingStart S)))
-    p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c → Hold check.2.1 → check.2.2.Holds →
-      Hold (check.1 (openingsOf S.m word p.ligerito)).1 → (check.1 (openingsOf S.m word p.ligerito)).2 = true →
+      (openingsOf S.m word p.ligerito)
+    p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c → Hold check.1 → check.2.1.Holds → check.2.2 = true →
       ∃ extras, st.extraClaims points = .ok extras ∧
         RunsW c (repProg (Setup.ofCircuit st) sch p extras) 0 (openingEnd S.m (openingStart S)) () := by
-  intro S links check sent hq hz ho hb
+  intro S links check sent hq hz hb
   have m : S.m = st.m := constraintsOf_m st h wf
   have hm : 14 ≤ st.m := by have := Refine.exec_fast100_ge fast; omega
   have unlift : links = fun j => link S (linkPoints S points) j := funext fun j => lift_self _
   set R := Converse.roundsOf c with hR
-  have hq₀ : Hold (checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
-      links (repetitionResponse S p (openingResponse S.m p.ligerito))
-      (repetitionCoins S R (openingCoins S.m R (openingStart S)))).2.1 := hq
-  have ho₀ : Hold ((checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
-      links (repetitionResponse S p (openingResponse S.m p.ligerito))
-      (repetitionCoins S R (openingCoins S.m R (openingStart S)))).1 (openingsOf S.m word p.ligerito)).1 := ho
-  have hb₀ : ((checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S p.cap.toList
-      links (repetitionResponse S p (openingResponse S.m p.ligerito))
-      (repetitionCoins S R (openingCoins S.m R (openingStart S)))).1 (openingsOf S.m word p.ligerito)).2 = true := hb
-  rw [unlift] at hq₀ ho₀ hb₀
-  have hqb : Hold ((lcAt S p R).2 ++ (rsAt S p points R).2) := hq₀
+  have all : Hold (((lcAt S p R).2 ++ (rsAt S p points R).2) ++ (checkOpening omega packing.pack low hmNode hmLeaf 1536 S
+      p.cap.toList (rsAt S p points R).1 (openingResponse S.m p.ligerito)
+      (openingCoins S.m R (switchStart S + S.claims + 1)) (openingsOf S.m word p.ligerito)).1) := by
+    rw [show check = _ from congrArg (fun links => checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536
+      low S p.cap.toList links _ _ _) unlift] at hq
+    exact hq
+  obtain ⟨hqb, hoR⟩ := List.forall_mem_append.mp all
   have hzR : (zcAt S p R).2.Holds := hz
-  have hoR : Hold (checkOpening omega packing.pack low hmNode hmLeaf 1536 S p.cap.toList (rsAt S p points R).1
-      (openingResponse S.m p.ligerito) (openingCoins S.m R (switchStart S + S.claims + 1))
-      (openingsOf S.m word p.ligerito)).1 := ho₀
   have hbR : (checkOpening omega packing.pack low hmNode hmLeaf 1536 S p.cap.toList (rsAt S p points R).1
       (openingResponse S.m p.ligerito) (openingCoins S.m R (switchStart S + S.claims + 1))
-      (openingsOf S.m word p.ligerito)).2 = true := hb₀
+      (openingsOf S.m word p.ligerito)).2 = true := by
+    rw [show check = _ from congrArg (fun links => checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536
+      low S p.cap.toList links _ _ _) unlift] at hb
+    exact hb
   obtain ⟨extras, hx⟩ := FlockVBridge.Family.extraClaims_exists st points region_bytes
   refine ⟨extras, hx, ?_⟩
   have low : 22 ≤ S.m := by rw [m]; exact Refine.exec_fast100_ge fast
@@ -234,11 +230,9 @@ theorem session_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT
   rw [same] at one
   obtain ⟨extras, hx, run₀⟩ := repetition_runs st h wf slots region_bytes hms sch fast p₀ points two
     size count₀ slices₀ shape₀ c₀ counts₀ answered₀ sent₀
-    (fun e he => hr' e (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ he))))
-    (hp' _ (List.mem_cons_self ..)) (fun e he => hr' e (List.mem_append_left _ (List.mem_append_right _ he))) hb'.1
+    (fun e he => hr' e (List.mem_append_left _ he)) (hp' _ (List.mem_cons_self ..)) hb'.1
   obtain ⟨extras', hx', run₁⟩ := one sent₁
-    (fun e he => hr' e (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ he))))
-    (hp' _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) (fun e he => hr' e (List.mem_append_right _ he)) hb'.2
+    (fun e he => hr' e (List.mem_append_right _ he)) (hp' _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))) hb'.2
   have ex : extras' = extras := Except.ok.inj (hx'.symm.trans hx)
   rw [ex] at run₁
   exact ⟨extras, hx, run₀, run₁⟩

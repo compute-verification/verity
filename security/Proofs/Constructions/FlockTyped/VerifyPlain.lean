@@ -17,19 +17,21 @@ open FlockArgument FlockSoundness.Refine
     covered form (`FlockTags`: hidden outputs, `hm96` rows and leaves, untyped, flat, retained rounds) at one table; a
     refusal at any other profile. -/
 def tableCheck (p : Verity.Flock.Plain.Profile) (sample : Json) (spec : SessionSpec) (t : Stmt)
-    (hs : Verity.Flock.Plain.setup p sample = .ok (spec, t)) (record : String) (proofs : Array ByteArray) :
+    (hs : Verity.Flock.Plain.setup p sample = .ok (spec, t)) (record : String) (proofs : Array ByteArray)
+    (parts : Deployed.StatementParts := fun _ _ _ => plainParts Deployed.lagrange Deployed.packing _) :
     _root_.Flock.V Unit :=
   if hT : FlockTags p.files.tags ∧ p.files.count ≤ 1 then
-    Deployed.verifyReport t (plain_wf hT.1.hidden hT.1.hm96 hT.2 hs).1 (plain_wf hT.1.hidden hT.1.hm96 hT.2 hs).2
-      record proofs
+    let wf := plain_wf hT.1.hidden hT.1.hm96 hT.2 hs
+    Deployed.verifyReport t wf.1 wf.2 record proofs (parts t wf.1 wf.2)
   else throw "a profile this verifier does not cover: its tags are not hidden-output hm96 rows and leaves, untyped, \
     flat and with retained rounds, or it has more than one table"
 
 /-- **The typed verifier's entry point**: the deployed entry point's sample check, its setup, the table's check and the
     deployed command's refusals after it, in that order. It refuses some profiles the deployed entry point admits:
     unsalted SHA-512 leaves on a hidden-output statement without `--zk`, and statements with public outputs; both
-    refuse statements without retained rounds. -/
-def verify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : String) (proofs : Array ByteArray) :
+    refuse statements without retained rounds. `parts` says how the check computes its costly parts. -/
+def verify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : String) (proofs : Array ByteArray)
+    (parts : Deployed.StatementParts := fun _ _ _ => plainParts Deployed.lagrange Deployed.packing _) :
     _root_.Flock.V Unit :=
   if !Verity.Flock.Plain.sameSample (_root_.Flock.Witness.recordDraw record) (some (_root_.Flock.norm sample)) then
     throw "different sample"
@@ -37,7 +39,7 @@ def verify (p : Verity.Flock.Plain.Profile) (sample : Json) (record : String) (p
     match hs : Verity.Flock.Plain.setup p sample with
     | .error e => throw e
     | .ok (spec, t) => do
-      tableCheck p sample spec t hs record proofs
+      tableCheck p sample spec t hs record proofs parts
       Verity.Flock.Plain.afterWith false (fun i => i.tags) (fun _ _ => pure ()) p sample t record
 
 theorem isOk_bind_unit {x y : _root_.Flock.V Unit} {f : Unit → _root_.Flock.V Unit} (h : x.isOk = y.isOk) :

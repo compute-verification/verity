@@ -104,9 +104,9 @@ def LincheckEnds (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S)
   let start := ev.a * c.α + ev.b + c.β
   (LincheckWrong lagrange S z ev ∧ start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i) ∨
   (start ≠ (sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i) ∧
-    claimAfter c.rounds start msg.rounds = sum 64 fun s => fold 64 (S.kLog - 6) c.rounds circuit s *
-      fold 64 (S.kLog - 6) c.rounds witness s) ∨
-  (msg.row ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) c.rounds witness s.val) ∧
+    lincheckRounds c.rounds start msg.rounds = sum 64 fun s => lincheckFold (S.kLog - 6) c.rounds circuit s *
+      lincheckFold (S.kLog - 6) c.rounds witness s) ∨
+  (msg.row ≠ (fun s : Fin 64 => lincheckFold (S.kLog - 6) c.rounds witness s.val) ∧
     (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z)
 
 /-- **The lincheck's cover, ends form.** -/
@@ -118,14 +118,14 @@ theorem lincheck_ends (lagrange : F → Fin 64 → F) (S : Constraints) (z : Tab
   unfold LincheckEnds
   intro circuit witness start
   rw [checkLincheck_eq] at holds
-  have equation : dot msg.row (fold 64 (S.kLog - 6) c.rounds circuit) =
-      claimAfter c.rounds start msg.rounds :=
+  have equation : dot msg.row (lincheckFold (S.kLog - 6) c.rounds circuit) =
+      lincheckRounds c.rounds start msg.rounds :=
     holds _ (List.mem_singleton_self _)
   by_cases batch : start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i
   · exact .inl ⟨wrong, batch⟩
   refine .inr ?_
-  by_cases last : claimAfter c.rounds start msg.rounds = sum 64 fun s => fold 64 (S.kLog - 6) c.rounds circuit s *
-      fold 64 (S.kLog - 6) c.rounds witness s
+  by_cases last : lincheckRounds c.rounds start msg.rounds = sum 64 fun s => lincheckFold (S.kLog - 6) c.rounds circuit s *
+      lincheckFold (S.kLog - 6) c.rounds witness s
   · exact .inl ⟨batch, last⟩
   · refine .inr ⟨last_claim_false c.rounds circuit witness msg.row _ ?_ equation, out⟩
     rwa [lincheckTruth_fold]
