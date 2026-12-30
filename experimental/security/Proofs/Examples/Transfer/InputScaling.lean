@@ -29,7 +29,7 @@ private theorem common {E : W m → Prop} (coins : Uniform rs)
     (room : C.computedGates.length ≤ 2*m+s)
     (pin : Fin m → C.Gate) (agree : ∀ w, E w → trace C feed X w ∘ pin = product w) :
     ∃ bad : List (Fin m), bad.length ≤ 2*s+20*d ∧ ∀ r,
-      Reproducible (FixedGates.data u) ⟨0,0,0,0⟩ (fun y => E (y,r) ∧ y ∉ bad)
+      CommOn (FixedGates.data u) ⟨0,0,0,0⟩ (fun y => E (y,r) ∧ y ∉ bad)
         (fun y => trace C feed X (y,r)) := by
   obtain ⟨l,F,nd,count,sub,tests⟩ := independent_probes (d := d) (E := E) coins x
     (by simpa [hits,List.countP_map,Function.comp_def] using high)
@@ -78,7 +78,7 @@ theorem positions {Z : Type} {zs : List Z} {a b n : Nat} {E : Fin m × Z → Pro
     (pos : 0 < b) (maxRow : ∀ x, b * hits zs (fun z => E (x,z)) ≤ a * zs.length)
     (bad : List (Fin m)) (price : bad.length*a ≤ b*n)
     (output : Fin m × Z → Cell m 2 → Bool)
-    (cheap : ∀ r, Reproducible (FixedGates.data u) ⟨0,0,0,0⟩
+    (cheap : ∀ r, CommOn (FixedGates.data u) ⟨0,0,0,0⟩
       (fun y => E (y,r) ∧ y ∉ bad) (fun y => output (y,r))) :
     hits (pairs (List.finRange m) zs) (fun w => E w ∧ Q w.1 (output w)) ≤
       (n+3)*zs.length := by
@@ -124,7 +124,7 @@ private theorem combine {E : W m → Prop}
     (maxRow : ∀ x, 32^d*hits rs (fun r => E (x,r)) ≤ 31^d*rs.length)
     (bad : List (Fin m)) (len : bad.length ≤ 2*s+20*d)
     (output : W m → Cell m 2 → Bool)
-    (cheap : ∀ r, Reproducible (FixedGates.data u) ⟨0,0,0,0⟩
+    (cheap : ∀ r, CommOn (FixedGates.data u) ⟨0,0,0,0⟩
       (fun y => E (y,r) ∧ y ∉ bad) (fun y => output (y,r))) :
     hits (pairs (List.finRange m) rs) (fun w => E w ∧ Q w.1 (output w)) ≤
       (2*s+243)*rs.length := by

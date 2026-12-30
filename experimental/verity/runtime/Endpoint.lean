@@ -13,6 +13,11 @@ inductive Endpoint (L V α : Type) where
   | send (to : L) (value : V) (next : Endpoint L V α)
   | recv (fromPeer : L) (next : V → Endpoint L V α)
 
+structure Endpoint.Delivery (L V : Type) where
+  src : L
+  dst : L
+  value : V
+
 namespace Endpoint
 variable {L V α β : Type}
 
@@ -45,6 +50,32 @@ def handle (eval : ∀ {I O}, Op I O → (I → V) → O → V) :
   | _, _, .send l, x => .send l (x ()) (.done Empty.elim)
   | _, _, .recv l, _ => .recv l fun v => .done fun _ => v
 
+section
+variable [DecidableEq L] {A : L → Type}
+
+/-- Choose only the sender. Its program fixes the recipient and message.
+    A delivery takes place exactly when that recipient is waiting for this sender. -/
+def step? (p : ∀ l, Endpoint L V (A l)) (a : L) :
+    Option (Delivery L V × (∀ l, Endpoint L V (A l))) := do
+  let .send b v k := p a | none
+  let .recv s h := p b | none
+  if a ≠ b ∧ s = a then
+    some (⟨a,b,v⟩, fun l =>
+      if i : l = a then i.symm ▸ k else if i : l = b then i.symm ▸ h v else p l)
+  else none
+
+/-- Run a finite list of sender choices. The result includes unfinished
+    endpoints so a prefix cannot be mistaken for a completed run. -/
+def execute (p : ∀ l, Endpoint L V (A l)) :
+    List L → Option (List (Delivery L V) × (∀ l, Endpoint L V (A l)))
+  | [] => some ([], p)
+  | a :: rest => do
+    let (e, q) ← step? p a
+    let (t, r) ← execute q rest
+    return (e :: t, r)
+
+end
+
 /-- Synchronous delivery between two peers. Preserve the delivered prefix on
     failure. A refused value (e.g. a missing answer) never reaches its peer. -/
 def connect [DecidableEq L] (a b : L) (p : Endpoint L V α) (q : Endpoint L V β)
@@ -67,16 +98,23 @@ end Endpoint
 
 open Dataflow.Projection
 
+/-- Start each projected program with just the inputs owned here. -/
+def Dataflow.Projection.start {I O L V : Type} {Op : Type → Type → Type u}
+    {src : I → L} {out : O → L} (net : Network Op src out)
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool) (x : I → V) :=
+  fun l => (net l).run (Endpoint.handle eval) test (localValues src x l)
+
 /-- Project and run two peers. Inputs are restricted before starting either computation. -/
 def Dataflow.runPair {I O L V : Type} {Op : Type → Type → Type u}
     [DecidableEq L] [Numbering O] (a b : L) (src : I → L) (out : O → L)
     (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
-    (g : Dataflow (Placed L Op) I O) (x : I → V) (allow : V → Bool := fun _ => true) :
+    (g : Program Op L I O) (x : I → V) (allow : V → Bool := fun _ => true)
+    (orders : g.Orders := by deriveOrders) :
     List (L × V) × Option ((Here out a → V) × (Here out b → V)) :=
-  match project? src out g with
+  match project? src out g orders with
   | none => ([], none)
   | some net =>
-    let start := fun l => (net l).run (Endpoint.handle eval) test (localValues src x l)
+    let start := start net eval test x
     Endpoint.connect a b (start a) (start b) allow
 
 end Verity

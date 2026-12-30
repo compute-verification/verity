@@ -14,7 +14,7 @@ variable {I : Inputs}
     rest runs in the scope with its reply appended. -/
 theorem played_step {a : Answers I} {i n : Nat} {O : Type} {op : Local I n} {args : Vector (Fin i) n}
     {rest : Protocol (Local I) (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
-    {y : O → Option Message} (ran : Played a (Dataflow.step op args rest) x h y) :
+    {y : O → Option Message} (ran : Played a (Dataflow.Program.step op args rest) x h y) :
     ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
         (answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧
       Played a rest (fun k => if lt : k.val < i then x ⟨k.val, lt⟩

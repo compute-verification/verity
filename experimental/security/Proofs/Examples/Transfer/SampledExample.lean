@@ -87,7 +87,7 @@ private theorem compare {xs : List (Bits size)} {rs : List (V → Bool)}
     (data : Uniform xs) (wrong : W → J → Bool) (answer : Sample → W → Bits count)
     (transfer : 1 * (pairs xs rs).length < 2^64 * hits (pairs xs rs)
       (fun w => (ids tiles side).countP (wrong w) ≤ e) →
-      ∀ z, InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨1,2,g,2*g⟩
+      ∀ z, DistributionalComm (pairs xs rs) Prod.fst xs raw ⟨1,2,g,2*g⟩
         (fun _ => True) (answer z)) :
     Task.Joint (pairs (pairs xs rs) (samples r)) (fun p => p.1.1)
       (fun p => ∀ j ∈ p.2.1, wrong p.1 j ≠ true) (fun p => answer p.2 p.1)
@@ -122,7 +122,7 @@ private theorem neg (coins : PatternBound rs id (4*(22*64)) 1)
     (room : C.computedGates.length ≤ t*(m*m)-(4*(22*64-1)*m+64*e)+s)
     (often : 1 * (pairs xs rs).length < 2^64 * hits (pairs xs rs)
       (fun w => (ids t m).countP (wrong p left right a w) ≤ e)) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨1,2,3*s+q,2*(3*s+q)⟩
+    DistributionalComm (pairs xs rs) Prod.fst xs raw ⟨1,2,3*s+q,2*(3*s+q)⟩
       (fun _ => True) (fun w => trace C f X w ∘ read) := by
   exact negative_transfer p left right apart distinct incident degree covers
     (ids t m) distinct_ids coins (by decide : 1 < 32)
@@ -137,7 +137,7 @@ private theorem pos (coins : PatternBound rs id (5*(44*64)) 1)
     (room : C.computedGates.length ≤ 2*(t*(m*m)-(5*(44*64-1)*m+256*e))+s)
     (often : 1 * (pairs xs rs).length < 2^64 * hits (pairs xs rs)
       (fun w => (ids t m).countP (mismatch (T p left right) a w) ≤ e)) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨1,2,6*s+2*q,2*(6*s+2*q)⟩
+    DistributionalComm (pairs xs rs) Prod.fst xs raw ⟨1,2,6*s+2*q,2*(6*s+2*q)⟩
       (fun _ => True) (fun w => trace C f X w ∘ read) := by
   exact approximate_transfer p left right apart distinct incident degree covers
     (ids t m) distinct_ids coins (by decide : 1 < 64)
@@ -160,7 +160,7 @@ private theorem input_transfer {t m n s : Nat} {D : CircuitDescription BitOp}
     (room : D.computedGates.length ≤ 2*(t*(m*m)-(5*(44*64-1)*m+256*(2^24-1)))+s)
     (often : (pairs xs rs).length < 2^64 * hits (pairs xs rs)
       (fun w => (ids t m).countP (mismatch (T p left right) a w) ≤ 2^24-1)) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw
+    DistributionalComm (pairs xs rs) Prod.fst xs raw
       ⟨D.computedGates.length,194+3*s,D.computedGates.length,194+3*s⟩
       (fun _ => True) (trace D f X) := by
   apply fixed_inputs (C := D) (d := 44*64-1) (e := 2^24-1) (rate := 64)

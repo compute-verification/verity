@@ -1,6 +1,7 @@
 module
 
 public import security.Proofs.Protocols.Privacy
+public import security.Proofs.Protocols.Execution
 public import security.Properties.Recursion
 public import security.Proofs.Protocols.Leakage
 
@@ -53,20 +54,6 @@ private theorem action (op : Local I n) (args : Option (List Message)) (supply :
       exact ⟨fun ok => ⟨trivial,ok⟩,fun ok => ⟨ok.2,by rw [ok.1]⟩⟩
   · exact ⟨id,fun ok => ⟨ok,rfl⟩⟩
 
-private theorem iterations {V : Type}
-    (f g : Fin n → (S ⊕ X → V) → M (S ⊕ Y → V))
-    (h : ∀ i x, Replay a b (f i x) (g i x)) (x : Dataflow.Batch S n X → V) :
-    Replay a b (Dataflow.iterateM f x) (Dataflow.iterateM g x) := by
-  induction n with
-  | zero => exact silent fun _ => rfl
-  | succ n ih =>
-    simp only [Dataflow.iterateM]
-    apply bind (h 0 _)
-    intro _
-    apply bind (ih _ _ (fun i => h i.succ) _)
-    intro _
-    exact silent fun _ => rfl
-
 private def choice (v : Party) (ps : List Party) (bit : Option Bool) : M Unit :=
   fun (i,log) => ((),i,if ps.contains v then .choice bit :: log else log)
 
@@ -74,36 +61,11 @@ private theorem flow (g : Protocol (Local I) X Y) (supply : Supply I)
     (env : X → Option Message) :
     Replay a b (interactFlow g (fun op => op) (observe v a supply) (choice v) env)
       (interactFlow g (fun op => op) (observe v b supply) (choice v) env) := by
-  unfold interactFlow
-  induction g with
-  | ret => exact silent fun _ => rfl
-  | letOp instr args rest ih =>
-    cases instr with
-    | action op =>
-      simp only [Verity.Dataflow.foldActions_action]
-      exact bind (action _ _ _) (fun _ => ih _)
-    | compute f =>
-      simp only [Verity.Dataflow.foldActions_compute]
-      apply bind _ (fun _ => ih _)
-      apply silent
-      intro s
-      unfold localResults
-      cases (Vector.ofFn (env ∘ args)).mapM id <;> rfl
-  | cond flag yes no rest ht he ih =>
-    simp only [Verity.Dataflow.foldActions_cond,branch]
-    apply bind _ (fun _ => ih _)
-    apply bind
-    · rintro ⟨i,log⟩
-      dsimp only [choice]
-      split <;> exact ⟨id,fun ok => ⟨ok,rfl⟩⟩
-    · intro _
-      split
-      · exact ht env
-      · exact he env
-      · exact silent fun _ => rfl
-  | loop body args rest ht ih =>
-    simp only [Verity.Dataflow.foldActions_loop]
-    exact bind (iterations _ _ ht _) (fun _ => ih _)
+  refine Execution.interactFlow_related (R := fun x y => Replay a b x y)
+    (fun _ => silent fun _ => rfl) bind (fun op args => action op args supply) ?_ g env
+  rintro ps bit ⟨i,log⟩
+  dsimp only [choice]
+  split <;> exact ⟨id,fun ok => ⟨ok,rfl⟩⟩
 
 private def answers (h : View) (j : Nat) : Option Message :=
   match h.reverse[j]? with

@@ -13,6 +13,7 @@ public import security.Properties.Argument
 set_option autoImplicit false
 namespace Rounds
 open Verity
+open Dataflow.Program
 variable {I : Inputs} {m : Type → Type} [Monad m]
 
 /-- The numbered reply a handler is. A round is answered as its action:
@@ -30,7 +31,7 @@ variable [LawfulMonad m]
 
 /-- One recorded action is one step of the numbered loop on its round. -/
 private theorem record_wire (reply : Handler I m) {k : Nat} (a : Local I k) (args : Fin k → Nat) (h : History) :
-    (Handler.record reply) a ((List.ofFn fun i => h[args i]?.join).mapM id) h =
+    ((Handler.record reply) a ((List.ofFn fun i => h[args i]?.join).mapM id)).run h =
       (fun msg => (msg,h.push msg)) <$>
         (a.wire args).dispatch ((Handler.numbered reply) h.size (a.wire args)) (fun i => h[i]?.join) := by
   obtain ⟨p,x,f⟩ := a
@@ -39,7 +40,7 @@ private theorem record_wire (reply : Handler I m) {k : Nat} (a : Local I k) (arg
     rw [show (fun i => h[args i]?.join) = (fun i => h[i]?.join) ∘ args from rfl, ← List.map_ofFn, List.mapM_map]
     rfl
   rw [read]
-  unfold Handler.record Round.dispatch
+  unfold StateT.run Handler.record Round.dispatch
   have deps : (a.wire args).dependencies = List.ofFn args := rfl
   rw [deps]
   cases (List.ofFn args).mapM fun i => h[i]?.join with
@@ -54,41 +55,52 @@ variable {X Y : Type} {next : Nat} {g : RoundList I} {outs : Y → Nat}
 
 /-- Starting after any prefix of the indicated length, execution against
     a handler is the numbered loop: the same outputs, record and effects. -/
-private theorem scheduleFlat_interact (reply : Handler I m) (deliver : List Party → Option Bool → StateT Record m Unit)
-    (p : Protocol (Local I) X Y) (inputs : X → Fin next)
-    (ok : scheduleFlat p (fun a => a.wire) next inputs = some (g,outs)) (h : History) (len : h.size = next) :
-    (interactFlow p (fun a => a) (Handler.record reply) deliver (fun i => h[(inputs i).val]?.join)).run h =
+private theorem scheduleWires_interact (reply : Handler I m) (deliver : List Party → Option Bool → StateT Record m Unit)
+    (p : Protocol (Local I) X Y) (inputs : X → Nat) (early : ∀ i, inputs i < next)
+    (ok : scheduleWires p (fun a => a.wire) next inputs = some (g,outs)) (h : History) (len : h.size = next) :
+    (interactFlow p (fun a => a) (Handler.record reply) deliver (fun i => h[inputs i]?.join)).run h =
       (do let hs ← g.foldlM (RoundList.step (Handler.numbered reply)) h
           pure (fun i => hs[outs i]?.join,hs)) := by
   induction p generalizing next g h with
   | ret refs =>
-    simp [scheduleFlat] at ok
+    simp [scheduleWires] at ok
     obtain ⟨rfl,rfl⟩ := ok
-    simp [interactFlow,Verity.Dataflow.foldActions_ret,Function.comp_def]
-  | loop | cond => simp [scheduleFlat] at ok
-  | letOp instr args rest ih =>
+    simp [interactFlow,foldActions_ret,Function.comp_def]
+  | branch | scan => simp [scheduleWires] at ok
+  | annotate e _ _ => nomatch e
+  | prim instr =>
     cases instr with
-    | compute => simp [scheduleFlat] at ok
+    | compute => simp [scheduleWires] at ok
     | action op =>
       subst next
-      simp only [scheduleFlat,Option.bind_eq_bind,Option.bind_eq_some_iff] at ok
-      obtain ⟨⟨gs,ys⟩,eq,e⟩ := ok
-      simp at e
-      obtain ⟨rfl,rfl⟩ := e
-      simp only [List.foldlM_cons,RoundList.step,bind_assoc,pure_bind,interactFlow,Verity.Dataflow.foldActions_action,StateT.run_bind]
-      have one := record_wire reply op (Fin.val ∘ inputs ∘ args) h
-      simp only [Function.comp_def] at one ⊢
-      rw [show (StateT.run ((Handler.record reply) op ((List.ofFn fun i => h[(inputs (args i)).val]?.join).mapM id)) h) =
-        (Handler.record reply) op ((List.ofFn fun i => h[(inputs (args i)).val]?.join).mapM id) h from rfl, one, bind_map_left]
-      congr 1
-      funext msg
-      rw [← ih _ eq (h.push msg) (by simp)]
-      unfold interactFlow
-      congr 2
-      funext j
-      cases j with
-      | inl i => simp [Array.getElem?_push,Nat.ne_of_lt (inputs i).isLt]
-      | inr => simp
+      simp [scheduleWires] at ok
+      obtain ⟨rfl,rfl⟩ := ok
+      simp only [List.foldlM_cons,List.foldlM_nil,RoundList.step,bind_assoc,pure_bind,
+        interactFlow,foldActions,runWith,dispatch,StateT.run_bind,StateT.run_pure]
+      erw [record_wire reply op inputs h,bind_map_left]
+      simp
+  | «let» child args rest ip it =>
+    subst next
+    obtain ⟨before,mid,after,hp,ht,rfl⟩ := scheduleWires_let ok
+    have e := fun i => early (args i)
+    have bound := (scheduleWires_valid child (fun a => a) _ e hp).2
+    have bound' : ∀ i, Sum.elim inputs mid i < h.size + before.length := by
+      rintro (i|j)
+      · exact Nat.lt_add_right _ (early i)
+      · exact bound j
+    have run := ip _ e hp h rfl
+    unfold interactFlow at run ⊢
+    erw [List.foldlM_append,foldActions_let,StateT.run_bind,run,bind_assoc,bind_assoc]
+    simp only [pure_bind]
+    apply RoundList.fold_congr
+    intro hs size keep
+    rw [← it _ bound' ht hs size]
+    unfold interactFlow
+    congr 2
+    funext j
+    cases j with
+    | inl i => exact congrArg Option.join (keep _ (early i)).symm
+    | inr i => rfl
 
 omit [LawfulMonad m] in
 private theorem step_unmark (reply : Handler I m) (h : History) (r : Round I) :
@@ -104,22 +116,20 @@ private theorem fold_unmark (reply : Handler I m) (g : RoundList I) (h : History
     rw [step_unmark]
     exact congrArg _ (funext ih)
 
-/-- **The bridge.** A graph that `schedule` numbers has only actions once
-    its loops are unrolled. Against every handler, in every lawful monad,
-    its execution is the numbered loop on the scheduled rounds. Output
-    marks play no part. -/
+/-- When `schedule` succeeds, the numbered rounds have the same execution
+    as the protocol for any handler in a lawful monad. Output marks play no part. -/
 theorem Protocol.interact_eq {n : Nat} (g : Protocol (Local I) (Fin n) Unit) {rs : RoundList I} {out : Unit → Nat}
     (ok : schedule g (fun a => a) n id = some (rs.unmark,out)) (reply : Handler I m) (input : Fin n → Message) :
     g.interact reply input =
       (do let h ← rs.foldlM (RoundList.step (Handler.numbered reply)) (Array.ofFn (some ∘ input))
           pure (h[out ()]?.join,h)) := by
-  have run := scheduleFlat_interact reply (fun _ _ => pure ()) g.unrollLoops id ok (Array.ofFn (some ∘ input)) (by simp)
-  have inputs : (fun i : Fin n => (Array.ofFn (some ∘ input))[(id i).val]?.join) = some ∘ input := by
+  have run := scheduleWires_interact reply (fun _ _ => pure ()) g _ (fun i => i.isLt) ok (Array.ofFn (some ∘ input)) (by simp)
+  have inputs : (fun i : Fin n => (Array.ofFn (some ∘ input))[i.val]?.join) = some ∘ input := by
     funext i; simp
   rw [inputs] at run
   unfold Protocol.interact
   simp only [interactFlow] at run ⊢
-  rw [← Dataflow.foldActions_unrollLoops, run, fold_unmark]
+  rw [run, fold_unmark]
   simp
 
 /-- A closed graph's execution is `RoundList.interact` on its rounds. -/

@@ -77,6 +77,7 @@ theorem sampledStep (d : Commitments) (xs : List Message) (ok : checkFrames d xs
   · exact arith
 open Verity.Properties
 
+set_option maxRecDepth 4096 in
 /-- One four-party period with the transparent base argument. -/
 def direct : RoundList Input := combined.toOption.get (by with_unfolding_all rfl)
 
@@ -158,6 +159,7 @@ structure Checks {n : Nat} (t : RunInputs Input n) (m : History) (d : Commitment
 def decisionRound := direct.length - 1
 private def joined := (direct[decisionRound]?.map Round.dependencies).getD []
 
+set_option maxRecDepth 4096 in
 theorem decisionIndex : fixtureDecision direct "P" "V" 0 = some decisionRound := by with_unfolding_all rfl
 
 set_option maxRecDepth 2048 in

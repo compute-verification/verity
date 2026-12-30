@@ -1,6 +1,6 @@
 module
 
-public import verity.Dataflow
+public import verity.Instruction
 public import verity.protocols.Message
 
 @[expose] public section
@@ -51,7 +51,7 @@ def WireFn.single (f : (Fin n → Message) → Message) : WireFn n Unit := fun x
 /-- A graph on message wires. The operation vocabulary is an ordinary
     parameter, just as it is for Dataflow. -/
 abbrev Protocol.{u} (A : Nat → Type u) (X Y : Type) :=
-  Dataflow (Instruction A WireFn) X Y
+  Dataflow.Program (Instruction A WireFn) Empty X Y
 
 namespace Local
 
@@ -132,12 +132,12 @@ def direct {Y : Type} (g : Protocol (Send I p v) X Y) : Protocol (Local I) X Y :
 /-- Run a conversation and check its result in the original wire format. -/
 def live (g : Protocol (Send I p v R) (Fin n) (Fin k)) (check : List Message → Bool) :
     Protocol (Local I) (Fin n) Unit :=
-  Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Send.native)
+  Dataflow.Program.comp (.prim (.action (.test v check))) (g.mapActions Send.native)
 
 /-- The same check on the same wires, for replay with a fixed layout. -/
 def fixed (g : Protocol (Send I p v R) (Fin n) (Fin k)) (check : List Message → Bool)
     (width : R → Nat) : Protocol (Send I p v) (Fin n) Unit :=
-  Dataflow.comp (.atom (.compute (WireFn.single fun xs => [check (List.ofFn xs)])))
+  Dataflow.Program.comp (.prim (.compute (WireFn.single fun xs => [check (List.ofFn xs)])))
     (g.mapActions (Send.layout (fun q => q) width))
 
 end Protocol
@@ -161,7 +161,7 @@ def Protocol.challenged (challenge : I v Message × Nat) (send : I p Unit)
     some (if (args 0).length = width then args 0 else List.replicate width false))) (fun _ => .inr true) <|
   .letOp (.compute (n := 2) (WireFn.single fun args => if args 0 == args 1 then [true] else []))
     #v[Sum.inl (.inr true),.inr ()].get <|
-  .cond (k := 0) (.inr ()) (.ret Fin.elim0) (.ret Fin.elim0)
+  .cond (K := Fin 0) (.inr ()) (.ret Fin.elim0) (.ret Fin.elim0)
     (.ret fun _ => .inl (.inl (.inl (.inr false))))
 
 namespace Protocol
@@ -186,11 +186,11 @@ def enabled (capacity : Nat) (use : Option (Fin capacity) → X)
       .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ()))
   let step := fun i : Fin capacity =>
     let active := (body i).rewire (Sum.map id Sum.inr)
-    Dataflow.cond (.inr (.inl ())) active empty
+    Dataflow.Program.cond (.inr (.inl ())) active empty
       (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y))
   let input := Sum.elim initial (fun (i,j) => Sum.elim (fun _ => use (some i)) (items i) j)
-  let loop := (Dataflow.ret (Fin.addCases Sum.inl (fun i => .inr (i,())))).comp
-    ((Dataflow.scan step).rewire input)
+  let loop := (Dataflow.Program.ret (Fin.addCases Sum.inl (fun i => .inr (i,())))).comp
+    ((Dataflow.Program.unroll step).rewire input)
   .cond (use none) loop (.ret fun _ => use none) (.ret Sum.inr)
 
 /-- Compute the active count once, before entering the scan. -/
@@ -214,7 +214,7 @@ def mapActive {k : Nat} (capacity : Nat) (source : Fin k → X)
     (body : Fin capacity → Protocol A (Fin 1) (Fin 1))
     (idle : Message) : Protocol A X (Fin capacity) :=
   .letOp (.compute (fun x => inputs capacity (prepare x))) source <|
-    (Dataflow.ret fun i => Fin.natAdd 0 i).comp
+    (Dataflow.Program.ret fun i => Fin.natAdd 0 i).comp
       (enabled capacity (Sum.inr ∘ Sum.inl) (s := 0) Fin.elim0
       (fun i _ => .inr (.inr i)) (fun i => (body i).rewire Sum.inr) idle)
 

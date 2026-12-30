@@ -42,7 +42,7 @@ theorem round_run (σ : Strategy) (input : Nat → Provider I Id) (hv : v ≠ p)
         (fun f => localResults f) (branch (fun op => op) select) x).run h =
       let ((q, c, y), h') := roundRun σ p v input coins width check (x (.inl .question)) (x (.inl .claim)) h
       (Sum.elim (fun | .question => q | .claim => c) (fun _ => y), h') := by
-  simp only [round, Dataflow.foldActions_action, Dataflow.foldActions_ret, StateT.run_bind, StateT.run_pure]
+  simp only [round, Dataflow.Program.foldActions_action, Dataflow.Program.foldActions_ret, StateT.run_bind, StateT.run_pure]
   simp only [record_own (p := p) σ input (Local.read p request reply) rfl,
     record_other σ input (coinAction v coins width) hv, record_other σ input (checkAction v check) hv]
   refine Prod.ext (funext fun s => ?_) rfl
@@ -97,9 +97,7 @@ theorem play_sumcheck (σ : Strategy) (input : Nat → Provider I Id) (hv : v �
     ((σ.play p input (sumcheck request coins width reply check) x).run h) =
       let ((q, c, ys), h') := loopRun σ p v input width n coins check (x (.inl .question)) (x (.inl .claim)) h
       (Sum.elim (fun | .question => q | .claim => c) (fun z => ys z.1), h') := by
-  simp only [Strategy.play, interactFlow, sumcheck, Dataflow.scan, Dataflow.foldActions_loop, Dataflow.foldActions_ret,
-    StateT.run_bind, Function.comp_id, iterate_run σ input hv, StateT.run_pure]
-  rfl
+  simp only [Strategy.play, interactFlow, sumcheck, Dataflow.Program.foldActions_unroll, iterate_run σ input hv]
 
 /-! ## What the prover is delivered -/
 
