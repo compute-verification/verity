@@ -133,13 +133,14 @@ def MaskedCoins.Fit {S : Constraints} (c : MaskedCoins E S) : Prop :=
   c.plain.opening.FitAt (hiddenSchedule S.m) S ∧ c.inner.batch.length = 10 ∧ c.inner.columns.length = innerQueries
 
 /-- **The masked session's law**: where the encoded table satisfies the constraints, which do not read the mask slot,
-    the coins have the deployed lengths and the tape holds both repetitions' salts, masked Flock accepts every session
-    the honest prover sends. -/
+    the coins have the deployed lengths, the tape holds both repetitions' salts and each repetition's pads' salts have
+    `saltBits` bits, masked Flock accepts every session the honest prover sends. -/
 def MaskedSessionCorrect [Inhabited Digest] [DecidableEq Digest] : Prop := ∀ s a (tape : MaskedTape E (constraints s))
   (c : MaskedSessionCoins E (constraints s)) m,
   Satisfies (constraints s) (encode s a) → (slot s).Unread (constraints s) →
   25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.first.Fit → c.second.Fit →
   (∀ r < 2, ((maskedWitness D commit constraints encode slot s a tape).repetition saltBits r).Salted saltBits) →
+  (∀ r, (tape.pads r).Salted saltBits) →
   maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
     s a tape c = some m →
   maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s m c = true
@@ -151,7 +152,7 @@ def MaskedSessionAnswers [Inhabited Digest] : Prop := ∀ s a (tape : MaskedTape
   Satisfies (constraints s) (encode s a) → (slot s).Unread (constraints s) →
   25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.first.Fit → c.second.Fit →
   (∀ r < 2, ((maskedWitness D commit constraints encode slot s a tape).repetition saltBits r).Salted saltBits) →
-  c.stops packing pinned (slot s) = false →
+  (∀ r, (tape.pads r).Salted saltBits) → c.stops packing pinned (slot s) = false →
   (maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
     low s a tape c).isSome = true
 

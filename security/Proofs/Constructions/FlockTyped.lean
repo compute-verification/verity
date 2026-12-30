@@ -288,9 +288,11 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningLanesCount`: a claim off a front's sum put on the halved front's by the lane rounds, counted (`lanes_count`).
 * `OpeningReads`, `OpeningLanesRun`, `OpeningCarried`: where the opening's messages are read, any prover's lane
   messages as functions of the lane coins before them, and the check's state before a level's lanes fixed by the coins
-  before them (`readOpening_head`, `readOpening_lanes`, `laneMsg_causal`, `laneMsg_response`, `head_fixed`,
-  `rows_pinned`, `carriedAt_congr`).
-* `OpeningLanesSum`: `LanesSum` at any prover's run (`lanesSum`).
+  before them, and each fold's round messages, where the bit holds, its level's lanes (`readOpening_head`,
+  `readOpening_lanes`, `laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_pinned`, `carriedAt_congr`,
+  `checkOpening_sends`).
+* `OpeningLanesSum`: the check's lane messages number its lane coins (`lanes_sent`), and `LanesSum` at any prover's run
+  (`lanesSum`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness

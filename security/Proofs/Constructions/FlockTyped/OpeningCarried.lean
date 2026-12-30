@@ -55,6 +55,14 @@ theorem foldl_tails_eq {σ α β γ : Type} (f : σ × List β × List γ → α
       (step init a).2]
     simp
 
+/-- Where a fold rule holds of a list's entries from index i on, it holds of each entry there. -/
+theorem all_zipIdx_drop {α : Type} (xs : List α) (P : α → Nat → Bool) (i : Nat)
+    (h : ((xs.zipIdx.drop i).all fun (x, l) => P x l) = true) (l : Nat) (hi : i ≤ l) (hl : l < xs.length) :
+    P xs[l] l = true := by
+  have mem : (xs[l], l) ∈ xs.zipIdx.drop i := List.mem_iff_getElem.mpr
+    ⟨l - i, by simp; omega, by simp [List.getElem_zipIdx, Nat.add_sub_cancel' hi]⟩
+  exact List.all_eq_true.mp h _ mem
+
 section check
 variable (pack : Word → E)
 
@@ -67,7 +75,17 @@ theorem checkFrom_shapes (sch : List Level) (S : Constraints) (cap : List Digest
   unfold checkFrom at h
   dsimp only at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
-  exact ⟨h.1.1.1.1.1, h.1.1.1.1.2, h.1.1.1.2, h.1.1.2⟩
+  exact ⟨h.1.1.1.1.1.1, h.1.1.1.1.1.2, h.1.1.1.1.2, h.1.1.1.2⟩
+
+/-- **The check's folds from level 1 send their levels' lane messages** where its bit holds. -/
+theorem checkFrom_sends (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest E)) (last : List (Said E)) (word : List E) (c : OpeningCoins E) (o : Openings Digest)
+    (start : Carried E E) (h : (checkFrom ω pack low sch S cap basis folds last word c o start).2.1 = true)
+    (l : Nat) (hl0 : 1 ≤ l) (hl : l < folds.length) : folds[l].rounds.length = (sch.getD l noLevel).lanes := by
+  unfold checkFrom at h
+  dsimp only at h
+  simp only [Bool.and_eq_true] at h
+  simpa [Fold.Sends] using all_zipIdx_drop folds (fun f l => f.Sends sch l) 1 h.2 l hl0 hl
 
 /-- **The check's levels below the last**: level j's entry is the schedule's, a cap and its queries' positions. -/
 theorem checkFrom_level (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
@@ -104,8 +122,8 @@ theorem rows_pinned [DecidableEq Digest] (S : Constraints) (cap : List Digest) (
     (cf : c.folds.length = lastIndex S.m) (j : Nat) (hj : j < lastIndex S.m) :
     (o.getD j ⟨[], [], []⟩).rows =
       (positions low (levelOf S.m j) (foldCoinsAt c j).query.queries).map (wordAt w₀ ws j) := by
-  rw [checkOpening_levels, Bool.and_eq_true] at bit
-  obtain ⟨sh, op⟩ := bit
+  rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
+  obtain ⟨⟨sh, op⟩, -⟩ := bit
   obtain ⟨rf, -, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh
   obtain ⟨cp, hl⟩ := checkFrom_level ω low packing.pack (schedule S.m) S cap b.sums r.folds r.last r.word c o _ j hj rf cf
   have mem : ((levelOf S.m j, cp, positions low (levelOf S.m j) (foldCoinsAt c j).query.queries), j) ∈
@@ -126,6 +144,18 @@ theorem rows_pinned [DecidableEq Digest] (S : Constraints) (cap : List Digest) (
   refine e.trans ?_
   simp only [wordAt]
   split_ifs <;> rfl
+
+/-- **An accepted opening's folds send their levels' lane messages**, level 0's among them. -/
+theorem checkOpening_sends [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
+    (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest)
+    (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true) (l : Nat)
+    (hl : l < r.folds.length) : r.folds[l].rounds.length = (levelOf S.m l).lanes := by
+  rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
+  rcases Nat.eq_zero_or_pos l with rfl | hl0
+  · have mem : (r.folds[0], 0) ∈ r.folds.zipIdx.take 1 :=
+      List.mem_iff_getElem.mpr ⟨0, by simp; omega, by simp [List.getElem_zipIdx]⟩
+    simpa [Fold.Sends, levelOf] using List.all_eq_true.mp bit.2 _ mem
+  · exact checkFrom_sends ω low packing.pack _ _ _ _ _ _ _ _ _ _ bit.1.1 l hl0 hl
 
 end check
 

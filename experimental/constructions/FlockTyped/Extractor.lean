@@ -29,7 +29,8 @@ theorem checkOpening_levels [DecidableEq Digest] (S : Constraints) (cap : List D
     (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 =
       ((checkFrom ω packing.pack low (schedule S.m) S cap b.sums r.folds r.last r.word c o
         (begin b.total r.value r.first c.point c.batch)).2.1 &&
-        opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) (levelsOf packing ω low S cap b r c o) o) := rfl
+        opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) (levelsOf packing ω low S cap b r c o) o &&
+        (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends (schedule S.m) l) := rfl
 
 /-! ## The entries an opening opens -/
 

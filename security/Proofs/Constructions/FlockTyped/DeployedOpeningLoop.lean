@@ -157,6 +157,20 @@ theorem getD_range_map {α : Type} (f : ℕ → α) {n l : ℕ} (hl : l < n) (d 
     ((List.range n).map f).getD l d = f l := by
   rw [List.getD_eq_getElem _ _ (by simpa using hl), List.getElem_map, List.getElem_range]
 
+/-- **The deployed proof's folds send their levels' lane messages**: level l's has `(levelAt m l).lanes`, level 0's
+    among them. -/
+theorem openingResponse_sends (m : ℕ) (p : LigeritoProof) :
+    ((((List.range (levelsAt m - 1)).map (foldAt m p)).zipIdx.drop 1).all fun x =>
+        Fold.Sends (schedule m) x.1 x.2) = true ∧
+      ((((List.range (levelsAt m - 1)).map (foldAt m p)).zipIdx.take 1).all fun x =>
+        Fold.Sends (schedule m) x.1 x.2) = true := by
+  have h : ∀ l (hl : l < ((List.range (levelsAt m - 1)).map (foldAt m p)).length),
+      Fold.Sends (schedule m) ((List.range (levelsAt m - 1)).map (foldAt m p))[l] l = true := fun l hl => by
+    simp only [List.length_map, List.length_range] at hl
+    rw [Fold.Sends, schedule, getD_range_map _ (by omega)]
+    simp [foldAt]
+  exact ⟨zipIdx_all_drop_of _ _ 1 fun l hl _ => h l hl, zipIdx_all_take_of _ _ 1 fun l hl _ => h l hl⟩
+
 open FlockSoundness.Refine in
 include hh salted in
 /-- **A level's deployed queries are the typed ones**: a passed Merkle check at a level matching the typed one, on the

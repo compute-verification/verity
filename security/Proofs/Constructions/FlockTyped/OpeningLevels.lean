@@ -35,10 +35,12 @@ def checkRest [DecidableEq Digest] (S : Constraints) (b : Batched F F S) (r : Op
   let weight := residual ω (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
     (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds qp.1.levels qp.1.samples qp.1.cons
   let shapes := r.folds.length == R && c.folds.length == R && o.length == R + 1 && r.last.length == 4 &&
-    r.word.length == 2 ^ (lastCols S.m + 1) && r.folds.all (·.samples.length == 2)
+    r.word.length == 2 ^ (lastCols S.m + 1) && r.folds.all (·.samples.length == 2) &&
+    (r.folds.zipIdx.drop 1).all fun (f, l) => f.Sends sch l
   (lastEquation (lastCols S.m) weight r.word qp.1.claim.1,
     shapes && ((sch.zip (st.2.1.zip (st.2.2 ++ [qp.2]))).zipIdx.all fun ((lv, cp, ps), l) =>
-      paths node leaf saltBits lv cp ps (o.getD l ⟨[], [], []⟩)))
+      paths node leaf saltBits lv cp ps (o.getD l ⟨[], [], []⟩)) &&
+      (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends sch l)
 
 omit [CharP F 2] [Inhabited Digest] in
 /-- What the check computes, its fold named. -/

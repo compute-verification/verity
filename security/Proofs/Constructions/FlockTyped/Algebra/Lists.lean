@@ -1,8 +1,8 @@
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 
-/-! Folds that add or multiply, as sums and products; lists zipped with their images and indices; and lists' first
-entries. -/
+/-! Folds that add or multiply, as sums and products; lists zipped with their images and indices; lists' first
+entries; and rules over a list's indexed entries. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
@@ -73,5 +73,25 @@ theorem take_block {α : Type} (A F T F' T' : List α) (i : Nat) (hi : i ≤ F.l
     (hF : F.take i = F'.take i) : (A ++ (F ++ T)).take (A.length + i) = (A ++ (F' ++ T')).take (A.length + i) := by
   rw [List.take_length_add_append, List.take_length_add_append, List.take_append_of_le_length hi,
     List.take_append_of_le_length hi', hF]
+
+/-- A rule that holds at every index of a list from i on holds of its indexed entries from i on. -/
+theorem zipIdx_all_drop_of {α : Type} (xs : List α) (P : α → ℕ → Bool) (i : ℕ)
+    (h : ∀ l (hl : l < xs.length), i ≤ l → P xs[l] l = true) :
+    ((xs.zipIdx.drop i).all fun (x, l) => P x l) = true := by
+  refine List.all_eq_true.mpr fun e he => ?_
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp he
+  simp only [List.length_drop, List.length_zipIdx] at hj
+  simp only [List.getElem_drop, List.getElem_zipIdx, Nat.zero_add]
+  exact h (i + j) (by omega) (by omega)
+
+/-- A rule that holds at every index of a list below i holds of its indexed entries before i. -/
+theorem zipIdx_all_take_of {α : Type} (xs : List α) (P : α → ℕ → Bool) (i : ℕ)
+    (h : ∀ l (hl : l < xs.length), l < i → P xs[l] l = true) :
+    ((xs.zipIdx.take i).all fun (x, l) => P x l) = true := by
+  refine List.all_eq_true.mpr fun e he => ?_
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp he
+  simp only [List.length_take, List.length_zipIdx] at hj
+  simp only [List.getElem_take, List.getElem_zipIdx, Nat.zero_add]
+  exact h j (by omega) (by omega)
 
 end Constructions.FlockTyped

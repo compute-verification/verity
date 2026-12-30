@@ -80,7 +80,8 @@ def checkMaskedRepetition [Inhabited Digest] [DecidableEq Digest] (S : Constrain
   let r := (read m.covered).opening
   let (hand, last, opens) := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap
     (laneClaim b.total r c.opening.opening keep) (parts.sums b.basis) r c.opening o.table
-  let (es, proved) := checkInner node leaf tauLeaf packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
+  let (es, proved) :=
+    checkInner node leaf tauLeaf saltBits packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
   (clear ++ last ++ es, opens && proved)
 
 end Constructions.FlockTyped

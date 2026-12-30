@@ -161,27 +161,42 @@ theorem carried_fixed (w : Fin 2) (l : Nat) (hl : l ≤ lastIndex (constraints s
       rw [coinsBefore_mono coin numberBits c (lanesMove_mono numberBits _ w hj.le),
         coinsBefore_mono coin numberBits c' (lanesMove_mono numberBits _ w hj.le), cb])]
 
-/-- **The check's lanes are sent**, a check on the verifier: where its bit holds at coins of the schedule's lengths,
-    each level's lane messages number at least its lane coins. -/
+/-- **The check's lanes are sent**: where its bit holds at coins of the schedule's lengths, each level's lane messages
+    number at least its lane coins (`lanes_sent`). -/
 def LanesSent (S : Constraints) : Prop :=
   ∀ (cap : List Digest) (b : Batched E E S) (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest),
     c.Fit S → (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true →
       ∀ l ≤ lastIndex S.m, (laneCoins S c l).length ≤ (laneMessages S r l).length
 
+/-- **The check's lanes are sent** (`LanesSent`): where the bit holds, each fold sends its level's lane messages and the
+    last level its four, which are the lane coins' counts at coins of the schedule's lengths. -/
+theorem lanes_sent (S : Constraints) : LanesSent packing ω node leaf saltBits low S := by
+  intro cap b r c o fit bit l hl
+  obtain ⟨rf, -, -, rl⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _
+    (by rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit; exact bit.1.1)
+  simp only [laneCoins, laneMessages]
+  split_ifs with hl'
+  · have hr : l < r.folds.length := by rw [rf]; exact hl'
+    have hc : l < c.folds.length := by rw [fit.2.1]; exact hl'
+    simp only [foldCoinsAt, foldMessagesAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr,
+      List.getElem?_eq_getElem hc, Option.getD_some]
+    rw [checkOpening_sends packing ω node leaf saltBits low S cap b r c o bit l hr]
+    exact (fit.2.2.1 l hc).1.le
+  · rw [rl, fit.2.2.2.1]
+
 /-- **LanesSum at any prover's run of the conversation**, its words the coins' before each level's cap: where
     the coins are, up to order, each choice of the rest joined to each draw of level l's lane coins from `elements`
     (`split`), the coins on which level l is entered doomed and a near table is on the claim after the lanes number at
     most `L l`·lanes·2·|elements|^(lanes − 1) times the choices of the rest. Hypotheses by kind. Checks on the
-    parameters: `h1`, `h2`; on the draws: `nodup`, `fit`, `split`; on the verifier: `sent`. A `Prop` still to be
-    proved: `size` (`ListSize`). No assumption on the prover. -/
+    parameters: `h1`, `h2`; on the draws: `nodup`, `fit`, `split`. A `Prop` still to be proved: `size`
+    (`ListSize`). No assumption on the prover. -/
 theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements : List (Wide E))
     (nodup : elements.Nodup) (outer : Nat → List (RepetitionCoins E (constraints s)))
     (coins : List (RepetitionCoins E (constraints s))) (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35)
     (fit : ∀ rc ∈ coins, rc.opening.Fit (constraints s))
     (split : ∀ l ≤ lastIndex (constraints s).m, Splits coins (outer l)
       (seqs elements (levelOf (constraints s).m l).lanes) (setLanes (constraints s) l))
-    (size : ListSize packing ω (constraints s) rad L)
-    (sent : LanesSent packing ω node leaf saltBits low (constraints s)) :
+    (size : ListSize packing ω (constraints s) rad L) :
     LanesSum lagrange skip pinned packing ω node leaf saltBits low (constraints s)
       (response coin numberBits digest digestBits D commit constraints s σ)
       (fun w l c => coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))) rad coins
@@ -272,7 +287,7 @@ theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements
     obtain ⟨g', hg', agr⟩ := cover g near
     refine ⟨g', hg', entered g' (nearG g' hg'), ?_⟩
     unfold claimLanes at eq
-    have len := sent _ _ _ _ _ fc bit l hl
+    have len := lanes_sent packing ω node leaf saltBits low (constraints s) _ _ _ _ _ fc bit l hl
     rw [lanes_eq_after _ _ _ len, Cf, lc, Wf] at eq
     rw [List.length_ofFn] at eq
     rw [lanesAfter_congr _ (M r) _ _ n fun j hj => ?_, eq]

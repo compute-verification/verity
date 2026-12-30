@@ -188,7 +188,7 @@ theorem lastDoomed_not_hold [DecidableEq Digest] (S : Constraints) (cap : List D
   set st := xs.foldl (chStep low packing.pack (schedule S.m) o) (begin b.total r.value r.first c.point c.batch, [cap], [])
     with hst
   simp only [checkRest, Bool.and_eq_true, beq_iff_eq] at bit
-  obtain ⟨⟨⟨⟨⟨⟨hrf, hcf⟩, -⟩, -⟩, -⟩, hsam⟩, -⟩ := bit
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hrf, hcf⟩, -⟩, -⟩, -⟩, hsam⟩, -⟩, -⟩, -⟩ := bit
   have hc1 : st.1 = carriedAt packing low S b r c o R := by
     rw [hst, chStep_fst, carriedAt, List.take_of_length_le (by
       simp only [List.length_zip, List.length_range]; exact Nat.min_le_left _ _)]

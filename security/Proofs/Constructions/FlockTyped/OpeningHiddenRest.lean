@@ -23,9 +23,11 @@ def hiddenRest (S : Constraints) (rep : ℕ) (b : Batched F F S) (r : HiddenResp
   let weight := residual ω (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
     (k.opening.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds qp.1.levels qp.1.samples qp.1.cons
   let shapes := folds.length == R && k.opening.folds.length == R && o'.length == R + 1 && r.last.length == 4 &&
-    r.word.length == 2 ^ (lastCols S.m + 1) && folds.all (·.samples.length == 2)
+    r.word.length == 2 ^ (lastCols S.m + 1) && folds.all (·.samples.length == 2) &&
+    (folds.zipIdx.drop 1).all fun (f, l) => f.Sends sch l
   (lastEquation (lastCols S.m) weight r.word qp.1.claim.1,
-    shapes && decide (rep < 2) && r.lanes.length + 1 == k.opening.lanes0.length && r.handOver.padding.length == lv.tPad &&
+    shapes && decide (rep < 2) && r.lanes.length + 1 == lv.lanes && (r.folds.take 1).all (·.rounds.isEmpty) &&
+      r.handOver.padding.length == lv.tPad &&
       independent k.pair &&
       opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0)
         (sch.zip (st.2.1.zip (st.2.2 ++ [qp.2]))) o)
