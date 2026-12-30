@@ -138,7 +138,7 @@ theorem rows_paths [DecidableEq Digest] (lv : Level) (row : ℕ → List Word) (
     pathsAt node leaf saltBits width lv (commitRows node leaf lv row ss).2 (positions low lv q.queries)
       (ask ω low lv (commitRows node leaf lv row ss).1 q).2 = true := by
   have pos_lt := positions_lt low lv q.queries
-  simp only [pathsAt, ask, commitRows, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
+  simp only [pathsAt, ask_eq, commitRows, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
     List.all_map, List.all_eq_true, Function.comp]
   set rows := (List.range (2 ^ lv.d)).map row
   set bottom := (List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p [])
@@ -170,8 +170,8 @@ theorem rows_paths [DecidableEq Digest] (lv : Level) (row : ℕ → List Word) (
 theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low pack unpack := by
   intro lv g ss fold c hcap hss hsalt hfold hpack
   have pos_lt := positions_lt low lv c.queries
-  refine ⟨rows_paths ω node leaf saltBits low lv (codeRow ω unpack lv g) ss c _ hcap hss hsalt fun p _ => by simp [codeRow],
-    rfl, ?_⟩
+  refine ⟨rows_paths ω node leaf saltBits low lv (codeRow ω unpack lv g) ss c _ hcap hss hsalt fun p _ => by simp [codeRow_eq],
+    consistencyTable_fn ω lv _ _, ?_⟩
   · -- the rows' sum
     simp only [enforced]
     set pos := positions low lv c.queries
@@ -184,12 +184,13 @@ theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low 
         ∑ l ∈ range (2 ^ lv.lanes), ∑ cc ∈ range (2 ^ lv.cols),
           eqAt (n := lv.lanes) (fun i => fold.getD i.val 0) l * Wide.ofE (g (cc * 2 ^ lv.lanes + l)) *
             Wide.ofE (X p cc) := fun p => by
-      rw [codeRow, range_zipIdx, foldl_sum, zero_add, List.map_map, range_sum]
+      rw [codeRow_eq, range_zipIdx, foldl_sum, zero_add, List.map_map, range_sum]
       refine Finset.sum_congr rfl fun l _ => ?_
       simp only [Function.comp, hpack, foldl_range, smul_ofE, ofE_sum, ofE_mul, Finset.mul_sum, eqList_getD fold hfold]
       exact Finset.sum_congr rfl fun cc _ => by ring
     have hlift : ∀ a : Wide F, Wide.lift (A := F) a = a := fun a => by ext <;> simp [Wide.lift, Sent.zero]
-    rw [hlift, hrows, foldl_sum, zero_add, List.zipIdx_map, List.map_map, inner_eq, pow_succ', sum_pairs]
+    rw [hlift, hrows, foldl_sum, zero_add, List.zipIdx_map, List.map_map, inner_eq, consistencyTable_fn, pow_succ',
+      sum_pairs]
     have hsplit : ∀ cc, Wide.ofE (splitOf (foldLow lv.lanes (fun i => fold.getD i.val 0) fun x => Wide.ofE (g x)) (2 * cc)) *
           consistency ω lv pos c.alpha (2 * cc) +
         Wide.ofE (splitOf (foldLow lv.lanes (fun i => fold.getD i.val 0) fun x => Wide.ofE (g x)) (2 * cc + 1)) *

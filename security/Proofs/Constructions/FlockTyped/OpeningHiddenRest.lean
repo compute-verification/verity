@@ -95,7 +95,7 @@ theorem hidden_weight (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : �
     rfl
   rw [hfront, lanes0_eq]
   congr 1
-  · rw [spentAt_zero]; rfl
+  · rw [spentAt_zero, firstFront_eq, sample_eq]; rfl
   · refine List.map_congr_left fun l _ => ?_
     rw [Function.comp_apply, Function.comp_apply, spentAt_succ]
 

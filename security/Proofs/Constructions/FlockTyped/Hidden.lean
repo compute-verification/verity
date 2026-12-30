@@ -69,7 +69,7 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] (ω : ℕ �
   (unpack : E → Word)
 
 theorem codeRow_length {α : Type} (u : E → α) (lv : Level) (g : ℕ → E) (p : ℕ) :
-    (codeRow ω u lv g p).length = 2 ^ lv.lanes := by simp [codeRow]
+    (codeRow ω u lv g p).length = 2 ^ lv.lanes := by simp [codeRow_eq]
 
 /-- **The hidden row's law** (`HiddenRowCorrect`). -/
 theorem hiddenRow_correct : HiddenRowCorrect ω c pack unpack := by
@@ -81,7 +81,7 @@ theorem hiddenRow_correct : HiddenRowCorrect ω c pack unpack := by
     (show l < (codeRow ω id lv g p).length by rw [codeRow_length ω id]; exact hl) (h' := hl')
   simp only [hiddenRow, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx, List.getElem?_eq_getElem hl',
     Option.map_some, Option.getD_some, hpack, hA]
-  simp [codeRow, hl, hpack]
+  simp [codeRow_eq, hl, hpack]
 
 end row
 
@@ -109,7 +109,7 @@ theorem hiddenRow_unpadded {F : Type} [Field F] (ω : ℕ → F) (c : F) (unpack
   have hA := List.getElem_append_left (bs := codeRow ω id { lv with lanes := 2 } bl.table p)
     (show l < (codeRow ω id lv g p).length by rw [codeRow_length ω id]; exact h₂) (h' := hl')
   simp only [List.getElem_take, hiddenRow, List.getElem_map, List.getElem_zipIdx, hA, zero_add, hpad0, add_zero]
-  simp [codeRow]
+  simp [codeRow_eq]
 
 
 end Constructions.FlockTyped

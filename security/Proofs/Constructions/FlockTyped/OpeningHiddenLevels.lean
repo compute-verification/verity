@@ -79,10 +79,10 @@ theorem hidden_level0_tracks (sch : List Level) (tape : List Bool) (bl : Blinds 
   intro lv cm res o hs k r
   have hask := hidden_ask ω c pack unpack node leaf saltBits low lv bl rep g (saltsAt saltBits sch tape 0) rounds q ρ
     hcap hss hsalt hr hpack hrep
-  obtain ⟨hpaths, -, hsum⟩ := hask
+  obtain ⟨hpaths, hmore, hsum⟩ := hask
   have hwt : f.word = Wide.ofE ∘ f.table := by funext i; simp only [Front.table, hw, Function.comp]; rfl
   set δ := blindSum ω pack c lv rep ρ (bl.padding lv rep rounds ρ) (positions low lv q.queries) q.alpha o.rows
-  simp only [r, k, res, foldLevel, level, query, Front.rounds, List.foldl_cons, List.foldl_nil, List.nil_append,
+  simp only [r, k, res, foldLevel, Front.tabled_eq, level, query, Front.rounds, List.foldl_cons, List.foldl_nil, List.nil_append,
     List.cons_append, List.zip_cons_cons, List.zip_nil_left, lanes]
   rw [hs]
   refine ⟨?_, trivial, hpaths, hwt, hsize⟩
@@ -94,7 +94,7 @@ theorem hidden_level0_tracks (sch : List Level) (tape : List Bool) (bl : Blinds 
     (Wide.lift (A := F) (enforced pack rounds q.alpha (o.rows.map (·.take (2 ^ lv.lanes)))) + δ) (by
       refine hsum.trans ?_
       show _ = (⟨f.size, f.word, _⟩ : Front F).inner
-      rw [hsize, hw]; rfl)
+      rw [hsize, hw, ← hmore])
   rw [← hj]
   simp only [join, Prod.mk.injEq]
   exact ⟨by simp only [smul_ofE]; ring, rfl⟩

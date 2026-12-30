@@ -64,7 +64,7 @@ theorem saltsAt_repetition (S : Constraints) (w : Witness S) (r : ℕ) (hs : (w.
     unfold Witness.Salted at hs
     rw [ht, hsch, List.map_cons, List.sum_cons] at hs
     omega
-  simp only [saltsAt, List.take_zero, List.map_nil, List.sum_nil, Nat.zero_add]
+  simp only [saltsAt_eq, List.take_zero, List.map_nil, List.sum_nil, Nat.zero_add]
   refine List.map_congr_left fun p hp => ?_
   rw [List.mem_range, hsch] at hp
   simp only [List.getD_cons_zero] at hp

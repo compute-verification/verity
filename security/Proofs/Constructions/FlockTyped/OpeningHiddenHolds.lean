@@ -136,7 +136,7 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
         k.opening.query.alpha⟩ : Front F).inner := by
     rw [show (P R).2.1 = (commit ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
       rw [tC]; exact congrArg Prod.fst hcmtR, hflword]
-    exact hask.2.2
+    exact hask.2.2.trans (congrArg (fun more => (⟨_, _, more⟩ : Front F).inner) hask.2.1)
   have hdiv : 2 ^ k.opening.rounds.length ∣ (P R).1.size := by
     rw [tS]; show 2 ^ _ ∣ 2 ^ (lvR.cols + lvR.lanes); rw [hrl, hlanes, pow_add]; exact Dvd.intro_left _ rfl
   have hlast : lanes (A := F) (Q R).1.claim r.2.last k.opening.rounds = (fl.1.inner, fl.1.message) := by
