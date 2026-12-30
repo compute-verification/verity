@@ -1,4 +1,9 @@
-import Proofs.Constructions.FlockTyped.DeployedMaskedFrontForms
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontLincheck
+import Proofs.Flock.Soundness.Discharge.Composed.Inner.ZerocheckReplay
+import Proofs.Flock.Soundness.Discharge.Composed.Inner.LincheckReplay
+import Proofs.Flock.Soundness.Discharge.ZkExec.PlaysRep
 
 /-! The deployed masked front's pieces as typed forms: the layout's places are the typed slots (`layoutOf_index`), the
 replay's running forms and rows are the typed checks' on the read response (`running_form`, `product_form`,
@@ -15,6 +20,9 @@ open _root_.Flock
 variable {S : Constraints}
 
 /-! ## The masked phases' forms -/
+
+/-- Equal forms, on the typed side. -/
+theorem FormIs.of_eq {k : ℕ} {x : Zk.Lin} {a b : Affine F128 k} (hx : FormIs x a) (e : a = b) : FormIs x b := e ▸ hx
 
 /-- The deployed layout's places are the typed slots'. -/
 theorem layoutOf_index (S : Constraints) :
@@ -55,7 +63,7 @@ theorem computedC_form : FormIs (ZerocheckMasked.computedC (layoutOf S) p.zeroch
     (rowDot (skip.other (zerocheckCoins S R 0).z) (FlockTyped.read (frontMessages S p o)).zerocheck.rowC) := by
   unfold ZerocheckMasked.computedC
   rw [(layoutOf_index S).1]
-  refine FormIs.combo (by rw [lagrange_size, nodesL_size]) (by simp [ZerocheckMasked.r1c]) (fun s => ?_) fun s => ?_
+  refine FormIs.dot (by rw [lagrange_size, nodesL_size]) (by simp [ZerocheckMasked.r1c]) (fun s => ?_) fun s => ?_
   · rw [dite_eq_left s.isLt]; rfl
   · rw [ZerocheckMasked.r1c, ZerocheckMasked.get_map_lin _ s.isLt]
     exact received_form _ (.rowC s) rfl
@@ -65,7 +73,7 @@ theorem running0_form : FormIs (ZerocheckMasked.running0 (layoutOf S) p.zerochec
       (FlockTyped.read (frontMessages S p o)).zerocheck.rowAB (FlockTyped.read (frontMessages S p o)).zerocheck.rowC) := by
   refine FormIs.add ?_ (computedC_form p o R)
   rw [(layoutOf_index S).1]
-  refine FormIs.combo (combWeights_size _) (by simp) (fun s => ?_) fun s => ?_
+  refine FormIs.dot (combWeights_size _) (by simp) (fun s => ?_) fun s => ?_
   · rw [dite_eq_left s.isLt]; rfl
   · rw [ZerocheckMasked.get_map_lin _ s.isLt, ZerocheckMasked.r1c, ZerocheckMasked.r1ab,
       ZerocheckMasked.get_map_lin _ s.isLt, ZerocheckMasked.get_map_lin _ s.isLt]
@@ -166,7 +174,7 @@ theorem row_form {ws : Array F128} {v : ℕ → F128} (hw : ws.size = 64) (hv : 
     rw [Lincheck.lcZp, ZerocheckMasked.get_map_lin _ s.isLt]
     exact received_form _ (.row s) ((layoutOf_index S).2.2.2.2.2.2.2 s)
   rw [(layoutOf_index S).1] at *
-  exact FormIs.combo hw (by simp [Lincheck.lcZp]) hv forms
+  exact FormIs.dot hw (by simp [Lincheck.lcZp]) hv forms
 
 end numbers
 

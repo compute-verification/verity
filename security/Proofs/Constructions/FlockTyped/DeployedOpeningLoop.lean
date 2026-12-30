@@ -215,6 +215,42 @@ def LoopInv (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : Lis
     ∀ cs ∈ st.conss.toList, cs.pos.size ≤ 2 ^ cs.alpha.size
 
 
+/-- `LoopInv` with level 0's positions `pos0` and its paths' facts `zero` as given: the masked opening's level 0 is
+not the plain one, its levels above are. -/
+def LoopFrom (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray)
+    (saltBits : ℕ) (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k i : ℕ)
+    (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : _root_.Flock.LState) (t : _root_.Flock.Transcript)
+    (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (pos0 : List ℕ) (zero : Prop) : Prop :=
+  Sim m p rs k (i + 1) v st t a.1 ∧ a.2.1 = (List.range (i + 2)).map (fun l => (capOf cap p l).toList) ∧
+    a.2.2 = pos0 :: (List.range' 1 i).map (posOf m rs k) ∧ zero ∧
+    (∀ l < i + 1, 1 ≤ l → Widths m cap p l ∧ PathsAt m node leaf saltBits word cap p rs k l) ∧
+    ∀ cs ∈ st.conss.toList, cs.pos.size ≤ 2 ^ cs.alpha.size
+
+theorem range_map_cons {α : Type} (f : ℕ → α) (n : ℕ) :
+    (List.range (n + 1)).map f = f 0 :: (List.range' 1 n).map f := by
+  rw [List.range_succ_eq_map, List.map_cons, List.map_map, List.range'_eq_map_range, List.map_map]
+  congr 2
+  funext j
+  simp [Nat.add_comm]
+
+theorem forall_lt_succ {P : ℕ → Prop} (n : ℕ) : (∀ l < n + 1, P l) ↔ P 0 ∧ ∀ l < n + 1, 1 ≤ l → P l :=
+  ⟨fun h => ⟨h 0 (by omega), fun l hl _ => h l hl⟩, fun h l hl => by
+    rcases Nat.eq_zero_or_pos l with rfl | hp
+    · exact h.1
+    · exact h.2 l hl hp⟩
+
+/-- Flock's loop invariant is `LoopFrom` at its own level 0. -/
+theorem loopInv_iff (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray)
+    (saltBits : ℕ) (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k i : ℕ)
+    (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : _root_.Flock.LState) (t : _root_.Flock.Transcript)
+    (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) :
+    LoopInv m node leaf saltBits word cap p rs k i v st t a ↔
+      LoopFrom m node leaf saltBits word cap p rs k i v st t a (posOf m rs k 0)
+        (Widths m cap p 0 ∧ PathsAt m node leaf saltBits word cap p rs k 0) := by
+  unfold LoopInv LoopFrom
+  rw [range_map_cons (posOf m rs k), forall_lt_succ]
+  tauto
+
 end forward
 
 end Constructions.FlockTyped.Deployed

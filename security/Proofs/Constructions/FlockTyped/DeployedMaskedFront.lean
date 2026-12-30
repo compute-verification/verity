@@ -146,7 +146,7 @@ theorem front_run : FrontRun st h wf := by
           (foldedRow lagrange S (zerocheckCoins S rs 0).z (zerocheckCoins S rs 0).ρ (lincheckCoins S rs (0 + 3 + (S.m - 6))).α (lincheckCoins S rs (0 + 3 + (S.m - 6))).β (lincheckCoins S rs (0 + 3 + (S.m - 6))).rounds).toArray.getD s.val 0 := fun s =>
         (combAt s s.isLt).trans ((foldedRow_eq lagrange S (zerocheckCoins S rs 0).z (zerocheckCoins S rs 0).ρ (lincheckCoins S rs (0 + 3 + (S.m - 6))).α (lincheckCoins S rs (0 + 3 + (S.m - 6))).β (lincheckCoins S rs (0 + 3 + (S.m - 6))).rounds s s.isLt).symm.trans
           (by simp [Array.getD_eq_getD_getElem?]))
-      exact ((lincheckRunning_form p o rs _ hts).add (row_form (v := fun n => (foldedRow lagrange S (zerocheckCoins S rs 0).z (zerocheckCoins S rs 0).ρ (lincheckCoins S rs (0 + 3 + (S.m - 6))).α (lincheckCoins S rs (0 + 3 + (S.m - 6))).β (lincheckCoins S rs (0 + 3 + (S.m - 6))).rounds).toArray.getD n 0) p o combSize hv)).of_eq (affine_add_comm _ _)
+      exact ((lincheckRunning_form p o rs _ hts).add (row_form (v := fun n => (foldedRow lagrange S (zerocheckCoins S rs 0).z (zerocheckCoins S rs 0).ρ (lincheckCoins S rs (0 + 3 + (S.m - 6))).α (lincheckCoins S rs (0 + 3 + (S.m - 6))).β (lincheckCoins S rs (0 + 3 + (S.m - 6))).rounds).toArray.getD n 0) p o combSize hv)).comm
     · refine switch_row hm7 (pointAB _) _ ?_
       rw [abv]
       have hv : ∀ s : Fin 64, (_root_.Flock.skipWeights (lincheckCoins S rs (0 + 3 + (S.m - 6))).last)[s.val]! = skipWeights lagrange (lincheckCoins S rs (0 + 3 + (S.m - 6))).last s.val :=

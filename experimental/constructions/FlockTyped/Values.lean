@@ -64,7 +64,10 @@ def Satisfies (S : Constraints) (z : Table S) : Prop :=
 class Sent (E A : Type) extends Add A, HAdd A E A, HMul A E A where
   zero : A
 
-instance {E : Type} [Add E] [Mul E] [OfNat E 0] : Sent E E := { add := (· + ·), hAdd := (· + ·), hMul := (· * ·), zero := 0 }
+-- A number is Sent to itself, so at the default priority a plain sum on E would be found here, through E's product.
+attribute [instance low] Sent.toHAdd Sent.toHMul
+
+instance instSentOfAddOfMulOfOfNatOfNatNat {E : Type} [Add E] [Mul E] [OfNat E 0] : Sent E E := { add := (· + ·), hAdd := (· + ·), hMul := (· * ·), zero := 0 }
 
 /-- Two numbers that must be equal, and that they all are. -/
 abbrev Equation (A : Type) := A × A
@@ -218,10 +221,12 @@ def eqTable : {n : Nat} → (Fin n → F) → Vector F (2^n)
     let zero := 1 + one
     (table.map (· * zero) ++ table.map (· * one)).cast (by rw [Nat.pow_succ, Nat.mul_two])
 
+omit [OfNat F 0] in
 theorem eqAt_succ {n : Nat} (point : Fin (n + 1) → F) (u : Nat) : eqAt point u =
     eqAt (fun j => point j.castSucc) u * if u.testBit n then point (Fin.last n) else 1 + point (Fin.last n) := by
   simp [eqAt, List.finRange_succ_last, List.foldl_append, List.foldl_map]
 
+omit [OfNat F 0] in
 /-- eq reads its point's bits of u only. -/
 theorem eqAt_congr {n : Nat} (point : Fin n → F) {u v : Nat} (same : ∀ j < n, u.testBit j = v.testBit j) :
     eqAt point u = eqAt point v := by
@@ -230,6 +235,7 @@ theorem eqAt_congr {n : Nat} (point : Fin n → F) {u v : Nat} (same : ∀ j < n
   funext acc j
   rw [same j.val j.isLt]
 
+omit [OfNat F 0] in
 theorem eqTable_get : ∀ {n : Nat} (point : Fin n → F) (u : Nat) (hu : u < 2^n), (eqTable point)[u] = eqAt point u
   | 0, _, u, hu => by simp [eqTable, eqAt]
   | n + 1, point, u, hu => by
@@ -244,6 +250,7 @@ theorem eqTable_get : ∀ {n : Nat} (point : Fin n → F) (u : Nat) (hu : u < 2^
       exact congrArg (· * _) (eqAt_congr _ fun j hj => by
         rw [Nat.add_sub_cancel_left, Nat.testBit_two_pow_add_gt hj])
 
+omit [OfNat F 0] in
 /-- eq at any u, from the table. -/
 theorem eqTable_mod {n : Nat} (point : Fin n → F) (u : Nat) :
     (eqTable point)[u % 2^n]'(Nat.mod_lt _ (Nat.two_pow_pos n)) = eqAt point u := by

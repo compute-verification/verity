@@ -119,13 +119,21 @@ def shaped (S : Constraints) (p : Proof) (cap : Array ByteArray) : Bool := decid
 /-- Every round of the stream issues as many coins as the verifier asks of it (`Counted`). -/
 def counted (st : Stmt) (S : Constraints) (c : Array (Array F128)) : Bool := decide (Counted st S c)
 
+/-- The batched value of the typed ring switch, which reads its slices and its coins alone. -/
+def totalAt (S : Constraints) (p : Proof) (R : Array Round) : F128 :=
+  switchTotal packing S (ringSwitchResponse S p.ringSwitches) (ringSwitchCoins S R (switchStart S))
+
+theorem rsAt_total (S : Constraints) (p : Proof) (points : Array (Array F128)) (R : Array Round) :
+    (rsAt S p points R).1.total = totalAt S p R := by
+  unfold rsAt totalAt
+  rw [checkRingSwitch_eq, sent_zero, zero_add]
+
 /-- Every round of the stream answers the bytes the verifier frames before its coins, and the stream has no round
     left over. The frames are the old proof tree's list of a repetition's frames (`repFrames`, cut into rounds at its
     squeezes by `chunks`, written as bytes by `encs`), at the batched value of the typed ring switch. -/
-def framed (st : Stmt) (sch : Schedule) (S : Constraints) (points : Array (Array F128)) (p : Proof) (r : ℕ)
-    (s : StreamRec) : Bool :=
+def framed (st : Stmt) (sch : Schedule) (S : Constraints) (p : Proof) (r : ℕ) (s : StreamRec) : Bool :=
   let fs := (chunks (repFrames (Setup.ofCircuit st) sch (st.spec.domain st.spec.tables[0]! r).toUTF8 S.claims p
-    (rsAt S p points s.rounds).1.total)).1
+    (totalAt S p s.rounds))).1
   fs.length == s.rounds.size &&
     (List.range s.rounds.size).all fun j => decide ((s.rounds[j]!).answers ⟨(encs (fs.getD j [])).toArray⟩)
 
@@ -135,9 +143,9 @@ def repeats (S : Constraints) (p : Proof) (c : Array (Array F128)) : Bool :=
 
 /-- One repetition's tests the typed check cannot see, in the order its run meets them, against the cap of the
     session's first proof. -/
-def repetitionPasses (st : Stmt) (sch : Schedule) (S : Constraints) (points : Array (Array F128))
-    (cap : Array ByteArray) (p : Proof) (r : ℕ) (s : StreamRec) : Bool :=
-  paramsPinned st sch p && shaped S p cap && counted st S (coinsOf s) && framed st sch S points p r s &&
+def repetitionPasses (st : Stmt) (sch : Schedule) (S : Constraints) (cap : Array ByteArray) (p : Proof) (r : ℕ)
+    (s : StreamRec) : Bool :=
+  paramsPinned st sch p && shaped S p cap && counted st S (coinsOf s) && framed st sch S p r s &&
     repeats S p (coinsOf s)
 
 /-- The proof's cap is the commitment the record binds. -/
@@ -181,7 +189,7 @@ def verifyBytes (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) 
   | none => false
   | some d =>
     oneTable st && publicsAccepted st d.sess && proofsHashed st d.sess proofs &&
-      repetitionPasses st d.sch S d.sess.points d.p₀.cap d.p₀ 0 d.s₀ && capCommitted d.sess d.p₀ &&
-      repetitionPasses st d.sch S d.sess.points d.p₀.cap d.p₁ 1 d.s₁ && sameCap d.p₀ d.p₁ && typedAccepts S d
+      repetitionPasses st d.sch S d.p₀.cap d.p₀ 0 d.s₀ && capCommitted d.sess d.p₀ &&
+      repetitionPasses st d.sch S d.p₀.cap d.p₁ 1 d.s₁ && sameCap d.p₀ d.p₁ && typedAccepts S d
 
 end Constructions.FlockTyped.Deployed

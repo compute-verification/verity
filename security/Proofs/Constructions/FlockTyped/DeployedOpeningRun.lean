@@ -92,7 +92,23 @@ def Matches (m : ℕ) (sch : _root_.Flock.Schedule) : Prop :=
       (levelAt m l).lanes = (if l = 0 then firstLanes m else 4) ∧
       (l + 1 < levelsAt m → (levelAt m (l + 1)).cols + 3 = (levelAt m l).cols) ∧ 4 ≤ (levelAt m l).cols + 1
 
-instance (m : ℕ) (sch : _root_.Flock.Schedule) : Decidable (Matches m sch) := by unfold Matches; infer_instance
+open FlockSoundness.Refine (DimSeam LevelSeam) in
+/-- **What the deployed loop and final check read of a schedule**: `Matches` at the levels above level 0, whose queries,
+cap and strata the masked schedule changes. -/
+def MatchesAbove (m : ℕ) (sch : _root_.Flock.Schedule) : Prop :=
+  sch.n = m - 7 ∧ sch.k0 = firstLanes m ∧ sch.ext = lastCols m ∧ sch.levels.size = levelsAt m ∧ DimSeam sch ∧
+    3 ≤ levelsAt m ∧ ∀ l < levelsAt m, 1 ≤ l → LevelSeam (sch.levels.getD l default) ∧
+      (sch.levels.getD l default).q = (levelAt m l).queries ∧ (sch.levels.getD l default).cols = (levelAt m l).cols ∧
+      (sch.levels.getD l default).lanes = (levelAt m l).lanes ∧ (sch.levels.getD l default).d = (levelAt m l).d ∧
+      (sch.levels.getD l default).cap = (levelAt m l).cap ∧
+      (sch.levels.getD l default).strata.toList = (levelAt m l).strata ∧ 2 ≤ (levelAt m l).queries ∧
+      (levelAt m l).lanes = (if l = 0 then firstLanes m else 4) ∧
+      (l + 1 < levelsAt m → (levelAt m (l + 1)).cols + 3 = (levelAt m l).cols) ∧ 4 ≤ (levelAt m l).cols + 1
+
+theorem Matches.above {m : ℕ} {sch : _root_.Flock.Schedule} (h : Matches m sch) : MatchesAbove m sch :=
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, fun l hl _ => h.2.2.2.2.2.2 l hl⟩
+
+instance instDecidableMatches (m : ℕ) (sch : _root_.Flock.Schedule) : Decidable (Matches m sch) := by unfold Matches; infer_instance
 
 /-- **The deployed schedule matches the typed one** at every m it serves. -/
 theorem matches_of (m : ℕ) (low : 22 ≤ m) (high : m ≤ 35) : ∀ sch ∈ _root_.Flock.fast100 m, Matches m sch := by

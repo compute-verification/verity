@@ -9,15 +9,6 @@ namespace Constructions.FlockTyped
 
 variable {Digest F : Type} [Field F] [CharP F 2] {S : Constraints}
 
-omit [CharP F 2] in
-/-- A ring-switch equation on a claim whose value is a form, at the pads, is the equation on the value it stands for. -/
-theorem eval_switchEquation (cl : Claim F (Affine F (padCount S)) S) (s : Fin 128 → F) (h : Fin (padCount S) → F) :
-    ((switchEquation cl s).1.eval h, (switchEquation cl s).2.eval h) =
-      switchEquation (⟨cl.value.eval h, cl.skip, cl.point⟩ : Claim F F S) s := by
-  simp only [switchEquation, eval_hadd]
-  rw [show (Sent.zero F : Affine F (padCount S)) = 0 from rfl, eval_zero, sent_zero]
-  rfl
-
 /-- **The masked front's law.** -/
 theorem maskedFront_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
     (packing : Packing F) (links : Fin (2 * S.regions.length) → Claim F F S) (g : Fin (padCount S) → F)
