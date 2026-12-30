@@ -96,6 +96,7 @@ import Proofs.Constructions.FlockTyped.ConversationLaw
 import Proofs.Constructions.FlockTyped.CausalTurns
 import Proofs.Constructions.FlockTyped.OpeningLevelsAgree
 import Proofs.Constructions.FlockTyped.OpeningCausal
+import Proofs.Constructions.FlockTyped.FrontCausal
 import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
