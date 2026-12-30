@@ -181,6 +181,7 @@ import Proofs.Constructions.FlockTyped.OpeningRows
 import Proofs.Constructions.FlockTyped.OpeningOrder
 import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
+import Proofs.Constructions.FlockTyped.OpeningQueryOrder
 import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
@@ -288,6 +289,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   `weight_fixed`).
 * `OpeningFoldsMiss`: `FoldsMiss` at any prover's run, from the lane coins' count (`foldsMiss`).
 * `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
+* `OpeningQueryOrder`: the order instances at any prover's run of the conversation (`query_order`), so the queries'
+  count there (`queries_sound_conversation`).
 * `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).

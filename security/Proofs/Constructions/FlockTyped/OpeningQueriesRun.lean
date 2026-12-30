@@ -26,11 +26,13 @@ abbrev alphaCount (S : Constraints) (l : ℕ) : ℕ := Nat.log2 ((levelOf S.m l)
 
 /-- A draw of the query block read as the level's query coins: the queries, the consistency coins, the batching coin. -/
 def toQueryCoins (Q K : ℕ) (r : Fin (Q + K + 1) → F) : QueryCoins F :=
-  ⟨List.ofFn fun i : Fin Q => r ⟨i.val, by omega⟩, List.ofFn fun j : Fin K => r ⟨Q + j.val, by omega⟩, r ⟨Q + K, by omega⟩⟩
+  ⟨List.ofFn fun i : Fin Q => r ⟨i.val, by omega⟩, List.ofFn fun j : Fin K => r ⟨Q + j.val, by omega⟩,
+    r ⟨Q + K, by omega⟩⟩
 
 /-- Repetition coins with level l's query coins replaced by q. -/
 def setQuery {S : Constraints} (l : ℕ) (rc : RepetitionCoins F S) (q : QueryCoins F) : RepetitionCoins F S :=
-  { rc with opening := { rc.opening with folds := rc.opening.folds.set l { foldCoinsAt rc.opening l with query := q } } }
+  { rc with opening :=
+    { rc.opening with folds := rc.opening.folds.set l { foldCoinsAt rc.opening l with query := q } } }
 
 omit [CharP F 2] [Extension F] in
 theorem foldCoinsAt_set {S : Constraints} (l : ℕ) (rc : RepetitionCoins F S) (q : QueryCoins F)
@@ -66,11 +68,9 @@ def QueriesEvent (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Di
         (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
         (m.rep w).opening (c.rep w).opening o (l + 1)
 
-/-- **QueryOrder**, a `Prop` still to be proved (the opening's order instances): at each choice p of the coins
-    besides level l's query block, every run reached with an accepted opening on the words' rows has the same claim
-    after level l's samples, weight before its lanes, level l's word and the next. Rests on the order law
-    (`part_of_coinsBefore`): the messages before the block and `before w l`, `before w (l + 1)` read only the coins
-    before it; and on `rows_words` at the levels below l. -/
+/-- **QueryOrder**, the opening's order instances, proved at any prover's run of the conversation (`query_order`): at
+    each choice p of the coins besides level l's query block, every run reached with an accepted opening on the words'
+    rows has the same claim after level l's samples, weight before its lanes, level l's word and the next. -/
 def QueryOrder (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Digest) S)
     (before : Fin 2 → ℕ → SessionCoins F S → Bf) (elements : List F) (l : ℕ) (w : Fin 2) (c₀ : SessionCoins F S)
     (w₀ : ℕ → List Word) (words : ℕ → Bf → ℕ → List Word) (p : RepetitionCoins F S) : Prop :=
@@ -135,7 +135,8 @@ theorem near_listed (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (rad L
     |outer l|·`queriesBound` of the coins. Hypotheses by kind. No assumption on the prover. Checks on the parameters:
     22 ≤ m ≤ 35; `elements` without repeats, their low bits uniform below 2^d (`uniform`); the coins of the schedule's
     lengths (`fit`); `split`. `Prop`s still to be proved: the near tables of a word at each level at most L of it
-    (`size`, `ListSize`); `order`, the opening's order instances (`QueryOrder`). -/
+    (`size`, `ListSize`). Of the run: `order`, the opening's order instances (`QueryOrder`), which `query_order`
+    proves at any prover's run of the conversation (`queries_sound_conversation`). -/
 theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Digest) S)
     (before : Fin 2 → ℕ → SessionCoins F S → Bf) (rad : ℕ → ℕ) (coins : List (RepetitionCoins F S))
     (elements : List F) (nodup : elements.Nodup) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
@@ -145,17 +146,17 @@ theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest 
     (split : ∀ l < lastIndex S.m, Splits coins (outer l) (draws elements (slotCount S l + alphaCount S l + 1))
       fun p r => setQuery l p (toQueryCoins _ _ r))
     (L : ℕ → ℕ) (size : ListSize packing ω S rad L)
-    (order : ∀ l < lastIndex S.m, ∀ w c₀ w₀ words, ∀ p ∈ outer l,
+    (order : ∀ l < lastIndex S.m, ∀ w c₀, (w = 1 → c₀.first.opening.Fit S) → ∀ w₀ words, ∀ p ∈ outer l,
       QueryOrder lagrange skip pinned packing ω node leaf saltBits low S run before elements l w c₀ w₀ words p) :
     Queries lagrange skip pinned packing ω node leaf saltBits low S run before rad coins
       fun l => (outer l).length * queriesBound S rad elements.length (L (l + 1)) l := by
-  intro l hl w c₀ _ w₀ words
+  intro l hl w c₀ fit₀ w₀ words
   refine hits_splits coins (outer l) _ _ (split l hl) _ _ fun p hp => ?_
   let Q := slotCount S l
   let K := alphaCount S l
   have mem : ∀ r ∈ draws elements (Q + K + 1), setQuery l p (toQueryCoins Q K r) ∈ coins := fun r hr =>
     (split l hl).mem_iff.mpr (List.mem_map.mpr ⟨(p, r), by unfold Transfer.pairs; simpa [hp] using hr, rfl⟩)
-  obtain ⟨A, W, word, wordn, fixed⟩ := order l hl w c₀ w₀ words p hp
+  obtain ⟨A, W, word, wordn, fixed⟩ := order l hl w c₀ fit₀ w₀ words p hp
   have hlen : ∀ r ∈ draws elements (Q + K + 1), l < p.opening.folds.length := fun r hr => by
     have := (fit _ (mem r hr)).2.1
     simp only [setQuery, List.length_set] at this
