@@ -15,50 +15,60 @@ open Verity
 universe u
 variable {I : Inputs} {p v : Party} {X Y Z S O : Type} {n : Nat} {Op : Nat → Type u}
 
-theorem interact_comp (rule : ∀ {k}, Op k → Interaction I p v (Fin k) Unit)
-    (g : Dataflow (Instruction Op WireFn) X Y) (h : Dataflow (Instruction Op WireFn) Y Z) :
-    interact rule (h.comp g) = (interact rule h).comp (interact rule g) :=
-  Dataflow.expand_comp (Dataflow.implement rule) h g
+open Dataflow in
+/-- Encoding replies preserves the order, arity and owner of the operations
+    in the graph. Whether a particular execution reaches them can change. -/
+theorem Protocol.lower_turns {R : Type}
+    (g : Protocol I X Y (.publicCoin p v R)) (finish : R → Option Message → Option Message) :
+    (g.mapActions (Protocol.Op.lower finish)).actions.map (fun a => (a.1, a.2.party)) =
+    g.actions.map (fun a => (a.1, a.2.party)) := by
+  rw [mapActions_eq_expand, actions_implement]
+  simp only [atom, actions_action, actions_ret]
+  induction g.actions with
+  | nil => rfl
+  | cons a rest ih =>
+    obtain ⟨n, op⟩ := a
+    cases op <;> simp only [List.flatMap_cons, List.singleton_append, List.map_cons, ih] <;> rfl
 
 namespace Recursion.Slots
 open Normalized
 variable {supply : Supply I}
 
 theorem TotalReplies.ret (refs : Y → X) :
-    TotalReplies supply (Dataflow.ret (Op := Instruction (Move I p v Nat) WireFn) refs) := by
+    TotalReplies supply (Dataflow.ret (Op := Instruction (Protocol.Op I (.publicCoin p v)) WireFn) refs) := by
   simp [TotalReplies,Dataflow.actions,Dataflow.operations]
 
-theorem TotalReplies.action {op : Move I p v Nat n} {rest : Interaction I p v (X ⊕ Unit) Y}
-    (args : Fin n → X) (move : TotalMove supply op) (next : TotalReplies supply rest) :
+theorem TotalReplies.action {op : Protocol.Op I (.publicCoin p v) n} {rest : Protocol I (X ⊕ Unit) Y (.publicCoin p v)}
+    (args : Fin n → X) (reply : TotalReply supply op) (next : TotalReplies supply rest) :
     TotalReplies supply (.letOp (.action op) args rest) := by
-  simpa only [TotalReplies,Dataflow.actions_action,List.forall_mem_cons] using And.intro move next
+  simpa only [TotalReplies,Dataflow.actions_action,List.forall_mem_cons] using And.intro reply next
 
 theorem TotalReplies.compute {K : Type} (f : WireFn n K) (args : Fin n → X)
-    {rest : Interaction I p v (X ⊕ K) Y} (next : TotalReplies supply rest) :
+    {rest : Protocol I (X ⊕ K) Y (.publicCoin p v)} (next : TotalReplies supply rest) :
     TotalReplies supply (.letOp (.compute f) args rest) := next
 
-theorem TotalReplies.rewire {g : Interaction I p v X Y} (h : TotalReplies supply g) (f : X → Z) :
+theorem TotalReplies.rewire {g : Protocol I X Y (.publicCoin p v)} (h : TotalReplies supply g) (f : X → Z) :
     TotalReplies supply (g.rewire f) := by
   simpa only [TotalReplies,Dataflow.actions_rewire] using h
 
-theorem TotalReplies.comp_withInput {g : Interaction I p v X Y} {h : Interaction I p v (X ⊕ Y) Z}
+theorem TotalReplies.comp_withInput {g : Protocol I X Y (.publicCoin p v)} {h : Protocol I (X ⊕ Y) Z (.publicCoin p v)}
     (left : TotalReplies supply g) (right : TotalReplies supply h) :
     TotalReplies supply (h.comp g.withInput) := by
   simpa only [TotalReplies,Dataflow.actions_comp,Dataflow.actions_withInput,List.forall_mem_append] using And.intro left right
 
-theorem TotalReplies.comp {g : Interaction I p v X Y} {h : Interaction I p v Y Z}
+theorem TotalReplies.comp {g : Protocol I X Y (.publicCoin p v)} {h : Protocol I Y Z (.publicCoin p v)}
     (left : TotalReplies supply g) (right : TotalReplies supply h) :
     TotalReplies supply (h.comp g) := by
   simpa only [TotalReplies,Dataflow.actions_comp,List.forall_mem_append] using And.intro left right
 
-theorem TotalReplies.cond {t e : Interaction I p v X (Fin n)}
-    {rest : Interaction I p v (X ⊕ Fin n) Y} (b : X) (yes : TotalReplies supply t)
+theorem TotalReplies.cond {t e : Protocol I X (Fin n) (.publicCoin p v)}
+    {rest : Protocol I (X ⊕ Fin n) Y (.publicCoin p v)} (b : X) (yes : TotalReplies supply t)
     (no : TotalReplies supply e) (next : TotalReplies supply rest) :
     TotalReplies supply (.cond b t e rest) := by
   simpa only [TotalReplies,Dataflow.actions_cond,List.forall_mem_append] using And.intro (And.intro yes no) next
 
-theorem TotalReplies.loop {body : Fin n → Interaction I p v (S ⊕ X) (S ⊕ Y)}
-    {rest : Interaction I p v (Z ⊕ Dataflow.Batch S n Y) O}
+theorem TotalReplies.loop {body : Fin n → Protocol I (S ⊕ X) (S ⊕ Y) (.publicCoin p v)}
+    {rest : Protocol I (Z ⊕ Dataflow.Batch S n Y) O (.publicCoin p v)}
     (args : Dataflow.Batch S n X → Z) (each : ∀ i, TotalReplies supply (body i))
     (next : TotalReplies supply rest) : TotalReplies supply (.loop body args rest) := by
   intro a ha
@@ -67,12 +77,12 @@ theorem TotalReplies.loop {body : Fin n → Interaction I p v (S ⊕ X) (S ⊕ Y
   · exact each i a hi
   · exact next a last
 
-theorem TotalReplies.scan {body : Fin n → Interaction I p v (S ⊕ X) (S ⊕ Y)}
+theorem TotalReplies.scan {body : Fin n → Protocol I (S ⊕ X) (S ⊕ Y) (.publicCoin p v)}
     (each : ∀ i, TotalReplies supply (body i)) :
     TotalReplies supply (Dataflow.scan body) :=
   .loop id each (by simp [TotalReplies,Dataflow.actions,Dataflow.operations])
 
-theorem TotalReplies.map {body : Fin n → Interaction I p v X Y}
+theorem TotalReplies.map {body : Fin n → Protocol I X Y (.publicCoin p v)}
     (each : ∀ i, TotalReplies supply (body i)) :
     TotalReplies supply (Dataflow.mapIndexed body) := by
   intro a ha
@@ -81,25 +91,25 @@ theorem TotalReplies.map {body : Fin n → Interaction I p v X Y}
   obtain ⟨i,_,hi⟩ := ha
   exact each i a hi
 
-theorem TotalReplies.interact (rule : ∀ {k}, Op k → Interaction I p v (Fin k) Unit)
+theorem TotalReplies.expand (rule : ∀ {k}, Op k → Protocol I (Fin k) Unit (.publicCoin p v))
     (g : Dataflow (Instruction Op WireFn) X Y)
     (localRule : ∀ a ∈ g.actions, TotalReplies supply (rule a.2)) :
-    TotalReplies supply (Rounds.interact rule g) := by
+    TotalReplies supply (g.expand (Dataflow.implement rule)) := by
   intro a ha
-  rw [Rounds.interact,Dataflow.actions_implement,List.mem_flatMap] at ha
+  rw [Dataflow.actions_implement,List.mem_flatMap] at ha
   obtain ⟨op,mem,h⟩ := ha
   exact localRule op mem a h
 
 theorem TotalReplies.challenged (challenge : I v Message × Nat) (send : I p Unit)
     (width : Nat) (f : Message → (Fin n → Message) → Message × Message)
     (available : ∀ k, supply k send = some ()) :
-    TotalReplies supply (Interaction.challenged challenge send width f) := by
+    TotalReplies supply (Protocol.challenged challenge send width f) := by
   intro a ha
-  simp [Interaction.challenged,Dataflow.actions,Dataflow.operations,Dataflow.action?] at ha
+  simp [Protocol.challenged,Dataflow.actions,Dataflow.operations,Dataflow.action?] at ha
   rcases ha with rfl | rfl | rfl
   · trivial
   · intro k args
-    simp [available,Move.sized]
+    simp [available,Message.sized]
     split <;> simp_all
   · trivial
 
@@ -211,8 +221,8 @@ private theorem keep_loop {f : Fin n → (S ⊕ X → Wire) → Build I p v (S �
     exact keep_bind (each _ _) fun _ =>
       keep_bind (ih (fun i => each i.succ) _) fun _ _ _ h => h
 
-private theorem keep_move {m : Nat} (op : Move I p v Nat m) (x : Fin m → Wire)
-    (good : TotalMove supply op) : Preserves supply (perform none op x) := by
+private theorem keep_op {m : Nat} (op : Protocol.Op I (.publicCoin p v) m) (x : Fin m → Wire)
+    (good : TotalReply supply op) : Preserves supply (perform none op x) := by
   intro active a h
   cases op with
   | compute => exact h
@@ -231,7 +241,7 @@ private theorem keep_move {m : Nat} (op : Move I p v Nat m) (x : Fin m → Wire)
       · exact ⟨_,rfl⟩
     · exact h s mem
 
-private theorem keep (g : Interaction I p v X Y) (all : TotalReplies supply g) (x : X → Wire) :
+private theorem keep (g : Protocol I X Y (.publicCoin p v)) (all : TotalReplies supply g) (x : X → Wire) :
     Preserves supply (g.foldActions (m := Build I p v) (perform none) (compute none) (fun _ => choose) x) := by
   induction g with
   | ret => rw [Verity.Dataflow.foldActions_ret]; exact fun _ _ h => h
@@ -240,7 +250,7 @@ private theorem keep (g : Interaction I p v X Y) (all : TotalReplies supply g) (
     | action op =>
       simp only [TotalReplies,Dataflow.actions_action,List.forall_mem_cons] at all
       rw [Verity.Dataflow.foldActions_action]
-      exact keep_bind (keep_move op _ all.1) fun _ => ih all.2 _
+      exact keep_bind (keep_op op _ all.1) fun _ => ih all.2 _
     | compute f =>
       rw [Verity.Dataflow.foldActions_compute]
       exact keep_bind (fun _ _ h => h) fun _ => ih all _
@@ -271,7 +281,7 @@ private theorem good_total {ss : Layout I p v} (h : Good supply ss) (k : Nat) (x
 
 /-- The local, wire-independent rule implies the reached-history rule
     for every normalized two-party interaction. -/
-theorem TotalReplies.normalize {g : Interaction I p v (Fin n) Unit}
+theorem TotalReplies.normalize {g : Protocol I (Fin n) Unit (.publicCoin p v)}
     (h : TotalReplies supply g) (inputs : Fin n → Message) :
     Total supply (Rounds.Normalize.schedule g).slots 0 (List.ofFn inputs) := by
   apply good_total

@@ -24,12 +24,12 @@ variable {I : Inputs} {v : Party} {n : Nat}
     reaching the request and receiving those bits from the provider. -/
 theorem challenge_issued (key : I v Message) (args : Option (List Message))
     (a : Rounds.Execution.Answers I) (diff : v ≠ a.prover) (i : Nat) (r : Bits n) :
-    Rounds.Execution.answer a i (.challenge v (key,n)) args = some (List.ofFn r) ↔
+    Rounds.Execution.answer a i (.issue (n := 1) v (key,n)) args = some (List.ofFn r) ↔
       args.isSome ∧ a.input i key = some (List.ofFn r) := by
   cases args with
   | none => simp [Rounds.Execution.answer]
   | some xs =>
-    simp only [Rounds.Execution.answer,Rounds.Action.challenge,Option.bind_eq_bind,
+    simp only [Rounds.Execution.answer,Rounds.Protocol.Op.issue,Rounds.Protocol.Op.party_atParty,Option.bind_eq_bind,
       Option.bind_some,beq_eq_false_iff_ne.mpr diff]
     change (a.input i key : Option Message).bind (fun bits => if bits.length = n then some bits else none) =
       some (List.ofFn r) ↔ true = true ∧ (a.input i key : Option Message) = some (List.ofFn r)
@@ -48,13 +48,13 @@ theorem publicCoins_iff {Run H : Type} (runs : List Run) (before : Run → Optio
     (key : I v Message) (width : Nat) (args : Run → Option (List Message))
     (a : Run → Rounds.Execution.Answers I) (index : Run → Nat)
     (diff : ∀ w, v ≠ (a w).prover) (reached : ∀ w, (before w).isSome = (args w).isSome) :
-    PublicCoins runs width before (fun w => Rounds.Execution.answer (a w) (index w) (.challenge v (key,width)) (args w)) ↔
+    PublicCoins runs width before (fun w => Rounds.Execution.answer (a w) (index w) (.issue (n := 1) v (key,width)) (args w)) ↔
     PublicCoins runs width before (fun w => (a w).input (index w) key) := by
   unfold PublicCoins
   apply forall_congr'; intro h
   apply forall_congr'; intro r
   have same : (fun w => before w = some h ∧
-      Rounds.Execution.answer (a w) (index w) (.challenge v (key,width)) (args w) = some (List.ofFn r)) =
+      Rounds.Execution.answer (a w) (index w) (.issue (n := 1) v (key,width)) (args w) = some (List.ofFn r)) =
       (fun w => before w = some h ∧ (a w).input (index w) key = some (List.ofFn r)) := by
     funext w
     apply propext
@@ -122,18 +122,18 @@ variable {I : Inputs} {p v : Party} {X : Type}
     challenges. Local wiring introduces no further requests here. -/
 theorem spot_schedule (witness : I p X) (first second : I v Message × Nat)
     (commit : X → Message → Message → Option Message) :
-    (spotStages (.challenge v first) (Action.reply₂ p witness commit) (.challenge v second)).actions =
-      [⟨1,.challenge v first⟩,⟨2,.reply₂ p witness commit⟩,⟨1,.challenge v second⟩] := rfl
+    (spotStages (.issue v first) (Protocol.Op.read₂ p witness commit) (.issue v second)).actions =
+      [⟨1,.issue v first⟩,⟨2,.read₂ p witness commit⟩,⟨1,.issue v second⟩] := rfl
 
 open Verity.Dataflow in
 theorem pouw_schedule (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
     (pouw p v witness salt sample form opening check).actions =
-      [⟨1,.challenge v salt⟩,⟨1,.reply p witness form⟩,⟨1,.challenge v sample⟩,
-       ⟨2,.reply₂ p witness opening⟩,⟨5,.test v check⟩] := by
-  simp only [pouw, ticketAndOpening, Interaction.live, expand, atom, withInput,
-    Internal.splice, rewire, comp, mapActions, Move.native]
+      [⟨1,.issue v salt⟩,⟨1,.read p witness form⟩,⟨1,.issue v sample⟩,
+       ⟨2,.read₂ p witness opening⟩,⟨5,.test v check⟩] := by
+  simp only [pouw, ticketAndOpening, Protocol.live, Protocol.Op.placed, Placed.withInput, expand, atom, withInput,
+    Internal.splice, rewire, comp, mapActions, Protocol.Op.native]
   rfl
 
 end Rounds

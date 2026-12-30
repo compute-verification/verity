@@ -52,7 +52,7 @@ def policy (B : Boundary) (alpha gamma : Json) (d : Message) : Bool :=
 variable {I : Inputs}
 
 /-- **The policy check as Core's graph.** -/
-def declaredPolicy (B : Boundary) (alpha gamma : Json) (v : Party) : Protocol I 1 := policyCheck v (policy B alpha gamma)
+def declaredPolicy (B : Boundary) (alpha gamma : Json) (v : Party) : Protocol I (Fin 1) Unit := policyCheck v (policy B alpha gamma)
 
 /-! ## An accepted run -/
 
@@ -63,9 +63,9 @@ theorem policyCheck_accepted {v : Party} {test : Message → Bool} {a : Answers 
   have hvb : (v == a.prover) = false := beq_eq_false_iff_ne.mpr hv
   obtain ⟨i, tail, rfl, r⟩ := Played.step.mp ran
   obtain ⟨rfl, rfl⟩ := Played.ret.mp r
-  change answer a i (Action.test v fun xs => xs.head?.any test) (some [d]) = some [true] at yes
+  change answer a i (Protocol.Op.test v fun xs => xs.head?.any test) (some [d]) = some [true] at yes
   refine ⟨?_, i, congrArg (fun y => [Delivery.turn i v (some [d]) y]) yes⟩
-  simp only [answer, Action.test, Action.respond, PrivateInput.respond, hvb, Option.bind_eq_bind, Option.bind_some,
+  simp only [answer, Protocol.Op.test, Protocol.Op.party_atParty, Protocol.Op.respond, PrivateInput.respond, hvb, Option.bind_eq_bind, Option.bind_some,
     Bool.false_eq_true, ↓reduceIte] at yes
   exact (List.cons.inj (Option.some.inj yes)).1
 

@@ -91,33 +91,33 @@ inductive Ask : Inputs where
   | store (p : Party) : Ask p (Nat × List Nat)
 
 /-- A message of the prover: the honest one. An arbitrary prover replaces it. -/
-def proverTurn (S : Scheme Nat) (p : Party) (n : Nat) : Action Ask n :=
-  ⟨p,.ask (.store p),fun st xs => (honestReply st.1 st.2 (xs.map (dec S.width))).map (enc S.width)⟩
+def proverTurn (S : Scheme Nat) (p : Party) (n : Nat) : Protocol.Op Ask .any n :=
+  (.atParty p (.ask (.store p)) (fun st xs => (honestReply st.1 st.2 (xs.map (dec S.width))).map (enc S.width)))
 
-def admitTurn (S : Scheme Nat) (v : Party) (n : Nat) : Action Ask n :=
-  ⟨v,.none,fun _ xs => admit S (xs.map (dec S.width))⟩
+def admitTurn (S : Scheme Nat) (v : Party) (n : Nat) : Protocol.Op Ask .any n :=
+  (.atParty v .none (fun _ xs => admit S (xs.map (dec S.width))))
 
 /-- The attester's address: a fresh word. -/
-def addressTurn (S : Scheme Nat) (a : Party) (n : Nat) : Action Ask n :=
-  ⟨a,.ask (.address a),fun bits _ => if bits.length = S.width then some bits else none⟩
+def addressTurn (S : Scheme Nat) (a : Party) (n : Nat) : Protocol.Op Ask .any n :=
+  (.atParty a (.ask (.address a)) (fun bits _ => if bits.length = S.width then some bits else none))
 
 /-- Once the reply is there, the attester asks for the probe's two clock readings and sends its bit. That
     the first was taken when the address was sent is trust in its device. -/
-def testTurn (S : Scheme Nat) (a : Party) (n : Nat) : Action Ask n :=
-  ⟨a,.ask (.clock a),fun clock xs => some [timely S clock (xs.map (dec S.width))]⟩
+def testTurn (S : Scheme Nat) (a : Party) (n : Nat) : Protocol.Op Ask .any n :=
+  (.atParty a (.ask (.clock a)) (fun clock xs => some [timely S clock (xs.map (dec S.width))]))
 
 /-- The turns before the verdict: setup, its check, the probes. -/
-def turns (S : Scheme Nat) (p a v : Party) : List (∀ n, Action Ask n) :=
+def turns (S : Scheme Nat) (p a v : Party) : List (∀ n, Protocol.Op Ask .any n) :=
   [proverTurn S p,admitTurn S v] ++
     (List.replicate S.probes [addressTurn S a,proverTurn S p,testTurn S a]).flatten
 
 /-- **The protocol as a graph**: setup, the probes one after another, the verdict. -/
-def graph (S : Scheme Nat) (p a v : Party) : Protocol Ask 1 :=
+def graph (S : Scheme Nat) (p a v : Party) : Protocol Ask (Fin 1) Unit :=
   chain 0 (turns S p a v ++ [fun _ => .test v fun xs => allTimely S (xs.map (dec S.width))])
 
 /-- Core's own graph of the probes (`Rounds.pous`) at this library's messages. It holds no setup: the
     memory's digests are its input, and each reply reads its address alone. -/
-def coreProbes (S : Scheme Nat) (p a v : Party) : Protocol Ask 1 :=
+def coreProbes (S : Scheme Nat) (p a v : Party) : Protocol Ask (Fin 1) Unit :=
   Rounds.pous p a v S.probes (.store p) (fun _ => (.address a,S.width)) (fun _ => .clock a)
     (fun st m => match dec S.width m with
       | [i] => st.2[i]?.map fun x => enc S.width [x]

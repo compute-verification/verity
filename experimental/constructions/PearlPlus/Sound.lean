@@ -29,8 +29,8 @@ set_option maxRecDepth 4096 in
 set_option maxHeartbeats 900000 in
 theorem schedule : plan (evaluate σ) (fun _ => false) (exchange).unrollLoops
     (fun _ => "verifier") (some ∘ #v[d,c,s].get) (some fun _ => "verifier") =
-    let first := Move.sized a c
-    let next := Move.sized b s
+    let first := Message.sized a c
+    let next := Message.sized b s
     [⟨"verifier","prover",first⟩, ⟨"prover","verifier",respond σ [first]⟩,
      ⟨"verifier","prover",next⟩, ⟨"prover","verifier",respond σ [first,next]⟩] := by
   with_unfolding_all rfl
@@ -39,8 +39,8 @@ set_option maxRecDepth 4096 in
 private theorem output :
     ((exchange).expand Placed.body).run (m := Id) (evaluate σ)
       (fun _ => false) (some ∘ #v[d,c,s].get) =
-    let first := Move.sized a c
-    let next := Move.sized b s
+    let first := Message.sized a c
+    let next := Message.sized b s
     let t := respond σ [first]
     let o := respond σ [first,next]
     #v[some d, first, t, next, o].get := by
@@ -53,8 +53,8 @@ theorem run_eq : (run exchange σ check d c s).2 =
         some [check [d,c,t,s,o]] else none
     else none) ∧
     (run exchange σ check d c s).1 =
-      [("verifier", Move.sized a c), ("prover", σ [[c]]),
-       ("verifier", Move.sized b s), ("prover", σ [[c],[c,s]])].takeWhile (·.2.isSome) := by
+      [("verifier", Message.sized a c), ("prover", σ [[c]]),
+       ("verifier", Message.sized b s), ("prover", σ [[c],[c,s]])].takeWhile (·.2.isSome) := by
   unfold run
   rw [runPair_eq, schedule, output]
   · have one (x : Option Message) : respond σ [x] = x.bind (fun u => σ [[u]]) := by
@@ -63,7 +63,7 @@ theorem run_eq : (run exchange σ check d c s).2 =
         respond σ [x,y] = (x.bind fun u => y.bind fun v => σ [[u],[u,v]]) := by
       cases x <;> cases y <;> rfl
     by_cases hc : c.length = a <;> cases ht : σ [[c]] <;> by_cases hs : s.length = b <;>
-      simp [Endpoint.delivered, Move.sized, one, two, hc, ht, hs]
+      simp [Endpoint.delivered, Message.sized, one, two, hc, ht, hs]
     rcases Option.eq_none_or_eq_some (σ [[c],[c,s]]) with h|⟨_,h⟩ <;> simp only [h] <;> exact ⟨rfl,rfl⟩
   · with_unfolding_all rfl
   · rw [schedule]
@@ -96,12 +96,12 @@ theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Messa
   have h := run_eq saltBits sampleBits σ check d c1 c2 witness commit open_
   rw [h.1,h.2]
   simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Strategy.play, interactFlow,
-    Rounds.pouw, Interaction.live, ticketAndOpening, Verity.Dataflow.expand, Verity.Dataflow.atom,
+    Rounds.pouw, Protocol.live, ticketAndOpening, Protocol.Op.placed, Verity.Dataflow.Placed.withInput, Verity.Dataflow.expand, Verity.Dataflow.atom,
     Verity.Dataflow.withInput, Verity.Dataflow.Internal.splice, Verity.Dataflow.comp,
-    Verity.Dataflow.mapActions, Move.native,
+    Verity.Dataflow.mapActions, Protocol.Op.native, Protocol.Op.lower, Protocol.Op.issue,
     Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [transcript, List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
-    Move.sized, Action.test, Action.ofFn, Action.respond,
+    Message.sized, Protocol.Op.test, Protocol.Op.ofFn, Protocol.Op.respond,
     PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]
   by_cases h1 : c1.length = saltBits <;> cases e1 : σ [[c1]] <;> by_cases h2 : c2.length = sampleBits <;>
     simp [h1, e1, h2]
@@ -117,7 +117,7 @@ theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
     if c1.length = saltBits then σ [[c1]] else none := by
   unfold ticketOf program
   rw [(run_eq saltBits sampleBits σ (test S) d c1 c2 (.work _) (Witness.form S) (Witness.openings S)).2]
-  by_cases h : c1.length = saltBits <;> cases σ [[c1]] <;> simp [Move.sized,h]
+  by_cases h : c1.length = saltBits <;> cases σ [[c1]] <;> simp [Message.sized,h]
 
 /-- For any prover, the first challenge fixes the ticket. -/
 theorem ticket_fixed : FixedBy (fun ω : Message × Message => ω.1)

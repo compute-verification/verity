@@ -40,7 +40,7 @@ private def answers (w : Coins) : Execution.Answers Input :=
 
 theorem firstCoins (d : Message) :
     PublicCoins design.pairs 2 (fun _ => some ())
-      (fun w => Execution.answer (answers w) 0 (.challenge "V" (.stageOne,2)) (some [d])) := by
+      (fun w => Execution.answer (answers w) 0 (.issue (n := 1) "V" (.stageOne,2)) (some [d])) := by
   apply (publicCoins_iff design.pairs (fun _ => some ()) Input.stageOne 2
     (fun _ => some [d]) answers (fun _ => 0) (by intro; exact (by decide : ("V" : String) ≠ "P")) (by intros; rfl)).mpr
   intro _ r
@@ -55,7 +55,7 @@ theorem firstCoins (d : Message) :
 
 theorem secondCoins (reply : Fin 4 → Option Message) :
     PublicCoins design.pairs 1 (fun w => (reply w.1).map (Prod.mk w.1))
-      (fun w => Execution.answer (answers w) 2 (.challenge "V" (.stageTwo,1)) ((reply w.1).map (fun m => [m]))) := by
+      (fun w => Execution.answer (answers w) 2 (.issue (n := 1) "V" (.stageTwo,1)) ((reply w.1).map (fun m => [m]))) := by
   apply (publicCoins_iff design.pairs (fun w => (reply w.1).map (Prod.mk w.1))
     Input.stageTwo 1 (fun w => (reply w.1).map (fun m => [m])) answers (fun _ => 2) (by intro; exact (by decide : ("V" : String) ≠ "P")) ?_).mpr
   · refine PublicCoins.product (n := 1) design.first design.second
@@ -147,7 +147,7 @@ open Verity.SPOT in
 namespace Rounds.Examples
 
 -- The first reply aborts. The second has no dependency on it.
-private def independent : Interaction Data "P" "V" (Fin 0) Unit :=
+private def independent : Protocol Data (Fin 0) Unit (.publicCoin "P" "V") :=
   .letOp (.action (n := 0) (.reply 1 .bit fun _ _ => none)) Fin.elim0 <|
   .letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
@@ -158,10 +158,10 @@ private def answer : Provider Data (Except String) :=
     Direct execution can return the independent reply. The normalized
     transcript requires every earlier message to reach the verdict. -/
 theorem independent_abort :
-    ((runFlow independent Move.action answer (fun _ _ => pure ()) Fin.elim0).map
+    ((runFlow (Protocol.direct independent) answer (fun _ _ => pure ()) Fin.elim0).map
       (fun out => out ())) = .ok (some [true]) ∧
     (let g := normalize independent
-     (runFlow g id answer (fun _ _ => pure ()) Fin.elim0).map (fun out => out ())) = .ok none :=
+     (runFlow g answer (fun _ _ => pure ()) Fin.elim0).map (fun out => out ())) = .ok none :=
   by with_unfolding_all exact ⟨rfl,rfl⟩
 
 -- Both arms request the same bit key. The statement chooses the arm
@@ -169,7 +169,7 @@ theorem independent_abort :
 namespace Selection
 open Verity Verity.Security
 
-private def src : Interaction Data "P" "V" (Fin 1) Unit :=
+private def src : Protocol Data (Fin 1) Unit (.publicCoin "P" "V") :=
   .cond (k := 1) 0
     (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
@@ -181,8 +181,8 @@ private def a := Normalize.schedule src
 theorem malformed_selector :
     let give : Provider Data Id := fun {_ _} req => match req with
       | .bit => some [true]
-    let live := runFlow src Move.action give (fun _ _ => pure ()) (fun _ => some [])
-    let padded := runFlow a.graph id give (fun _ _ => pure ()) (fun _ => some [])
+    let live := runFlow (Protocol.direct src) give (fun _ _ => pure ()) (fun _ => some [])
+    let padded := runFlow a.graph give (fun _ _ => pure ()) (fun _ => some [])
     live.run () = none ∧ padded.run () = some [false] := by
   with_unfolding_all exact ⟨rfl,rfl⟩
 

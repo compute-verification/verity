@@ -103,14 +103,13 @@ verifier inputs. Recursion supplies the same inputs through the verifier's provi
 It removes placement with `expand Placed.body` and assigns widths by reply role.
 `projected_eq` identifies the verdict and the full sequence of deliveries, including
 where either party stopped, with the graph used in deployed refinement.
-[Forced reads](ForcedReads/Protocol.lean) still uses `Interaction.live` for direct execution.
+[Forced reads](ForcedReads/Protocol.lean) uses `Protocol.live` for direct execution.
 
 [Compare direct, fixed and recursive execution](examples/Recursion.lean) for Pearl+, SPOT and forced reads.
-The read example opens one
-triple per pass. In Pearl+, two samples under the same ticket give valid openings of
+The read example opens one triple per pass. In Pearl+, two samples under the same ticket give valid openings of
 4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
 
-Use `interact Move.bounded` to fit variable replies into a fixed slot. A capacity of n bits
+Use `expand (implement Protocol.bounded)` to fit variable replies into a fixed slot. A capacity of n bits
 takes n + 1 bits on the wire. Prepend zeros, then a one, then the original message.
 Decode inside the interaction so later turns and the verifier receive the original bits.
 A missing delimiter fails and oversize replies abort. The bounds are public fixture

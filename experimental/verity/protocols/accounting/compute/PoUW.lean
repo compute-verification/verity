@@ -46,18 +46,18 @@ def ticketAndOpening {k : Nat}
     (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) :
-    Dataflow (Placed Party (Instruction (Move I p v PoUWReply) WireFn)) (Fin (k+1)) (Fin 5) :=
-  let issue (q : I v Message × Nat) : Interaction I p v (Fin (k/2+1)) Unit PoUWReply :=
-    .atom (.action (.challenge q))
-  let ticket : Interaction I p v (Fin 1) Unit PoUWReply :=
-    .atom (.action (.reply .ticket witness fun x args => form x (args 0)))
-  let open_ : Interaction I p v (Fin 2) Unit PoUWReply :=
-    .atom (.action (.reply .opening witness fun x args => opening x (args 0) (args 1)))
-  .letOp ⟨v,issue salt,inferInstance⟩ (Fin.cases 0 fun i => ⟨i.val + 1, by omega⟩) <|
-  .letOp ⟨p,ticket.withInput,inferInstance⟩ (fun _ => .inr ()) <|
-  .letOp ⟨v,(issue sample).withInput,inferInstance⟩
+    Dataflow (Placed Party (Instruction (Protocol.Op I (.publicCoin p v PoUWReply)) WireFn)) (Fin (k+1)) (Fin 5) :=
+  let issue (q : I v Message × Nat) : Protocol.Op I (.publicCoin p v PoUWReply) (k/2+1) :=
+    .challenge q
+  let ticket : Protocol.Op I (.publicCoin p v PoUWReply) 1 :=
+    .reply .ticket witness fun x args => form x (args 0)
+  let reveal : Protocol.Op I (.publicCoin p v PoUWReply) 2 :=
+    .reply .opening witness fun x args => opening x (args 0) (args 1)
+  .letOp (issue salt).placed (Fin.cases 0 fun i => ⟨i.val + 1, by omega⟩) <|
+  .letOp ticket.placed.withInput (fun _ => .inr ()) <|
+  .letOp (issue sample).placed.withInput
     (Fin.cases (.inr (.inr ())) (fun i => .inl (.inl ⟨k/2 + i.val + 1, by omega⟩))) <|
-  .letOp ⟨p,open_,inferInstance⟩
+  .letOp reveal.placed
     #v[.inl (.inr (.inl 0)), .inr (.inr ())].get <|
   .ret #v[.inl (.inl (.inl (.inl 0))), .inl (.inl (.inl (.inr ()))),
     .inl (.inr (.inl 0)), .inl (.inr (.inr ())), .inr ()].get
@@ -65,8 +65,8 @@ def ticketAndOpening {k : Nat}
 def pouw (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message)
-    (check : List Message → Bool) : Protocol I 1 :=
+    (check : List Message → Bool) : Protocol I (Fin 1) Unit :=
   let g := ticketAndOpening (k := 0) p v witness salt sample form opening
-  Interaction.live (g.expand Placed.body) check
+  Protocol.live (g.expand Placed.body) check
 
 end Rounds

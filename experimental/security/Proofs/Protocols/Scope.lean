@@ -50,7 +50,7 @@ private theorem absent {args : Fin n → Origin} {vals : Fin n → Option Messag
 private abbrev Check (X : Type) := StateT Nat Option (X → Origin)
 private abbrev Play (X : Type) := StateM (Nat × View) (X → Option Message)
 
-private def Blocked (i : Nat) (v : Party) (ops : List (Σ n, Action I n))
+private def Blocked (i : Nat) (v : Party) (ops : List (Σ n, Protocol.Op I .any n))
     (scan : Check X) (play : Play X) :=
   ∀ j labels k, scan.run j = some (labels,k) → ∀ st,
     Related i labels (play st).1 ∧
@@ -63,7 +63,7 @@ private theorem join (a b : Nat) (l : View) :
   | zero => simp
   | succ b ih => rw [← Nat.add_assoc,List.replicate_succ,List.replicate_succ,List.cons_append,List.cons_append,ih]
 
-private theorem copies {body : Fin n → Dataflow (Instruction (Action I) WireFn) (S ⊕ X) (S ⊕ Y)}
+private theorem copies {body : Fin n → Protocol I (S ⊕ X) (S ⊕ Y)}
     {f : Fin n → (S ⊕ X → Origin) → Check (S ⊕ Y)}
     {g : Fin n → (S ⊕ X → Option Message) → Play (S ⊕ Y)}
     (good : ∀ t a b, Related i a b → Blocked i v (body t).actions (f t a) (g t b))
@@ -111,12 +111,12 @@ private theorem copies {body : Fin n → Dataflow (Instruction (Action I) WireFn
         List.countP_append]
       exact rt.2.trans ((congrArg (List.append _) lh).trans (join _ _ _))
 
-private def play (v : Party) (g : Dataflow (Instruction (Action I) WireFn) X Y) (audit : Auditor)
+private def play (v : Party) (g : Protocol I X Y) (audit : Auditor)
     (supply : Supply I) (env : X → Option Message) : Play Y :=
   interactFlow g (fun op => op) (observe v audit supply)
     (fun ps b (j,log) => ((),j,if ps.contains v then .choice b :: log else log)) env
 
-private theorem blocked_flow (g : Dataflow (Instruction (Action I) WireFn) X Y)
+private theorem blocked_flow (g : Protocol I X Y)
     (hi : i < s) (labels : X → Origin) (env : X → Option Message) (rel : Related i labels env) :
     Blocked i v g.actions (scan p v s g labels) (play v g audit supply env) := by
   unfold scan play interactFlow
@@ -193,7 +193,7 @@ private theorem blocked_flow (g : Dataflow (Instruction (Action I) WireFn) X Y)
 /-- Every outer action requires the statement or an earlier outer message.
     Thus a missing field gives one skip per verifier action, even in scans.
     No behavior of either party needs to be assumed on this path. -/
-theorem outer_blocked {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I} {g : Protocol I n}
+theorem outer_blocked {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
     (built : a.recurse outer = .ok g) (audit : Auditor) (supply : Supply I)
     (st : Prefix a) (missing : (prefixView a st).2 = none) :
     let proof := outer a.publicSize a.privateSize a.check
@@ -219,7 +219,7 @@ theorem outer_blocked {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I
   have final := eq_of_beq ok
   simp [final,Origin.isMessage]
 
-theorem outer_skips {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I} {g : Protocol I n}
+theorem outer_skips {a : Protocol.Concealed I p v n} {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
     (built : a.recurse outer = .ok g) (audit : Auditor) (supply : Supply I)
     (st : Prefix a) (missing : (prefixView a st).2 = none) :
     let proof := outer a.publicSize a.privateSize a.check

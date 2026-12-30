@@ -25,7 +25,7 @@ functions called from the graph's rounds; none is in Core's Dataflow yet.
 ## (i) What the prover has to solve
 
 A stage is the verifier's challenge, then the prover's reply. `spot witness stages select capacity argument`
-(`Protocol.lean`) recurses on the stages; with none left, the base argument (any `Fin capacity → Interaction`) runs on
+(`Protocol.lean`) recurses on the stages; with none left, the base argument (any `Fin capacity → Protocol`) runs on
 the requests `select` reads from the messages so far. The declaration, the graph's input, is fixed before the first
 challenge, and each reply given the challenges before it; the stages, `select` and `capacity` are Lean parameters no
 message carries; after each challenge the prover still chooses its later replies and its base

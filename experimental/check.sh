@@ -69,7 +69,7 @@ studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
   evidence/Proofs/Examples/{Declaration,Private,Recursion,Privacy,Hashing,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
 # Adaptive recursion extends the protocol proofs and supplies two worked examples.
-claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Interaction,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
+claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Replies,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
 examples+=(security/Proofs/Examples/{Leakage,Preservation})
 executable=()
 case "${1:-}" in

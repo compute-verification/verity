@@ -148,7 +148,7 @@ theorem messages_fixed (S : Scheme) (D : Params) (σ : Strategy) (m : Nat) :
   | coin =>
     have := congrFun same ⟨coinNo pre.length,by unfold coinNo; omega⟩
     simp only at this
-    simp [Kind.action,Action.respond,PrivateInput.respond,coins,this]
+    simp [Kind.action,Protocol.Op.respond,PrivateInput.respond,coins,this]
 
 /-- The first m messages of the run are the messages of the log after m. -/
 theorem transcript_take (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat) (m : Nat) :

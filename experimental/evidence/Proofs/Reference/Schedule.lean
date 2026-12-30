@@ -8,28 +8,32 @@ public import security.Proofs.Protocols.Dataflow
 @[expose] public section
 
 set_option autoImplicit false
-namespace Rounds.Action
+namespace Rounds.Protocol.Op
 variable {I : Inputs} {n : Nat} {m : Type → Type} [Monad m]
+
+theorem wire_dependencies (a : Protocol.Op I .any n) (args : Fin n → Nat) :
+    (a.wire args).dependencies = List.ofFn args := by cases a; rfl
 
 /-- Assigning global addresses leaves dispatch unchanged, including
     whether an absent dependency suppresses the private request. -/
-theorem run_wire (a : Action I n) (provide : Provider I m)
+theorem run_wire (a : Protocol.Op I .any n) (provide : Provider I m)
     (args : Fin n → Nat) (read : Nat → Option Message) :
     (a.wire args).run provide read =
       match (List.ofFn (read ∘ args)).mapM id with
       | none => pure none
       | some xs => a.respond provide xs := by
+  cases a
   unfold Round.run Round.dispatch
-  simp only [wire, ← List.map_ofFn, List.mapM_map, Function.id_comp]
+  simp only [wire,number, ← List.map_ofFn, List.mapM_map, Function.id_comp]
   cases (List.ofFn args).mapM read <;> rfl
 
-end Rounds.Action
+end Rounds.Protocol.Op
 
 namespace Rounds
 open Verity
 universe u
 variable {I : Inputs} {X Y : Type} {Op : Nat → Type u}
-  (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Action I k)
+  (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Protocol.Op I .any k)
   {next : Nat} (inputs : X → Fin next) {g : RoundList I} {outs : Y → Nat}
 
 /-- All dependencies and results are in scope, including aliases to inputs. -/
@@ -56,6 +60,7 @@ private theorem scheduleFlat_valid (ok : scheduleFlat p (fun op => (action op).w
       constructor
       · apply List.all_eq_true.mpr
         intro j hj
+        rw [Protocol.Op.wire_dependencies] at hj
         obtain ⟨i,rfl⟩ := List.mem_ofFn.mp hj
         exact decide_eq_true (inputs (args i)).isLt
       · simpa [Function.comp_def,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using valid
@@ -69,7 +74,7 @@ private theorem scheduleFlat_run (ok : scheduleFlat p (fun op => (action op).wir
     (h : History) (len : h.size = next) :
     (do let hs ← g.foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) h
         pure fun i => hs[outs i]?.join) =
-    runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
+    runFlow (action := action) p provide deliver (fun i => h[(inputs i).val]?.join) := by
   induction p generalizing next g h with
   | ret refs =>
     simp [scheduleFlat] at ok
@@ -105,7 +110,7 @@ theorem schedule_run (ok : schedule p action next inputs = some (g,outs))
     (h : History) (len : h.size = next) :
     (do let hs ← g.foldlM (RoundList.step (fun _ r xs => r.respond provide xs)) h
         pure fun i => hs[outs i]?.join) =
-    runFlow p action provide deliver (fun i => h[(inputs i).val]?.join) := by
+    runFlow (action := action) p provide deliver (fun i => h[(inputs i).val]?.join) := by
   rw [scheduleFlat_run p.unrollLoops action inputs provide deliver ok h len]
   simp only [runFlow, interactFlow, Dataflow.foldActions_unrollLoops]
 end Rounds
@@ -163,10 +168,10 @@ private theorem mark_run (g : RoundList I) (i : Nat) (provide : Provider I m) :
 /-- Any closed graph that lowers successfully has one result. Runtime
     execution agrees with the graph, including aborts and provider effects. -/
 theorem lower_run [LawfulMonad m] [MonadExceptOf String m]
-    (p : Protocol I 0) {g : RoundList I} (ok : lower p = .ok g)
+    (p : Protocol I (Fin 0) Unit) {g : RoundList I} (ok : lower p = .ok g)
     (provide : Provider I m) (deliver : List Party → Option Bool → m Unit) :
     g.results provide =
-      (do let out ← runFlow p (fun op => op) provide deliver Fin.elim0
+      (do let out ← runFlow p provide deliver Fin.elim0
           pure [out ()]) := by
   unfold lower at ok
   cases eq : schedule p (fun op => op) 0 id with

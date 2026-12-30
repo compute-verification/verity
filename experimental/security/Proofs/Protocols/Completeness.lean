@@ -10,7 +10,7 @@ set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat} {a : Protocol.Concealed I p v n}
-    {outer : Protocol.Outer I} {g : Protocol I n} {inputs : Fin n → Message}
+    {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit} {inputs : Fin n → Message}
 
 /-- No validity or soundness assumption. Scope forces a missing statement
     to block the final verdict. On complete statements only the continuations
@@ -106,7 +106,7 @@ private theorem deliver
 /-- No commitment security assumption. Supplying the requested masks is
     enough because the verifier checks the same commitment function.
     Source completeness is needed only for the selected honest draw. -/
-theorem ready_generated {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
+theorem ready_generated {source : Protocol I (Fin n) Unit (.publicCoin p v)} {key : Nat → I p Message}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (inputs : Fin n → Message) {first : Schedule.Tape → Supply I}
     (feed : Feeds supply key 0 (depth (Normalize.schedule source).slots) first)

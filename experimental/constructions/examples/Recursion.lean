@@ -19,14 +19,14 @@ set_option autoImplicit false
 namespace Constructions.Examples
 open Common Rounds
 
-open Rounds.Move (bounded pad unpad)
+open Rounds.Protocol (bounded pad unpad)
 
 namespace Reads
 open ForcedReads
 
 private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat) :
-    Interaction Ask "prover" "verifier" (Fin 1) Unit :=
-  Interaction.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes) fun
+    Protocol Ask (Fin 1) Unit (.publicCoin "prover" "verifier") :=
+  Protocol.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes) fun
       | .commitment => S.widths.commitment
       | .index => S.widths.index
       | .digest => S.widths.digest
@@ -38,9 +38,9 @@ namespace Matmul
 open PearlPlus Verity.Dataflow
 
 private def layout (S : Scheme) (ticketBits openingBits : Nat)
-    (g : Interaction Ask "prover" "verifier" (Fin 1) (Fin 5) PoUWReply) :
-    Interaction Ask "prover" "verifier" (Fin 1) Unit :=
-  Interaction.fixed g (test S) fun
+    (g : Protocol Ask (Fin 1) (Fin 5) (.publicCoin "prover" "verifier" PoUWReply)) :
+    Protocol Ask (Fin 1) Unit (.publicCoin "prover" "verifier") :=
+  Protocol.fixed g (test S) fun
       | .ticket => ticketBits
       | .opening => openingBits
 
@@ -55,10 +55,10 @@ end Matmul
 -- through a prover turn and have the verifier run Core's actual check.
 -- This deliberately reveals the entire witness.
 private def reveal {I : Inputs} (p v : Party) : Protocol.Outer I := fun s w check =>
-  let send : Protocol I (s+1) :=
+  let send : Protocol I (Fin (s+1)) Unit :=
     .atom (.action (.ofFn p .none fun _ xs => some (xs (Fin.last s))))
   let fields := (send.map w).rewire fun (i,j) => Fin.addCases Sum.inl (fun _ => Sum.inr i) j
-  let verify : Protocol I (s+w) := .atom (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
+  let verify : Protocol I (Fin (s+w)) Unit := .atom (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
   (verify.rewire (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,())))).comp fields.withInput
 
 -- Only the recursive test needs blinding inputs. With the identity
@@ -68,18 +68,18 @@ private inductive Mask : Inputs where
 
 private abbrev Request (I : Inputs) : Inputs := fun q α => I q α ⊕ Mask q α
 
-private def agrees {I : Inputs} {p v : Party} (source : Interaction I p v (Fin 1) Unit)
+private def agrees {I : Inputs} {p v : Party} (source : Protocol I (Fin 1) Unit (.publicCoin p v))
     (give : Provider I Id) (d : Message) (expected : Option Message) : Bool := Id.run do
-  let inner : Interaction (Request I) p v (Fin 1) Unit :=
-    source.mapActions (Move.layout (fun q => .inl q) id)
+  let inner : Protocol (Request I) (Fin 1) Unit (.publicCoin p v) :=
+    source.mapActions (Protocol.Op.layout (fun q => .inl q) id)
   let .ok proof := inner |> recurse (fun i => .inr (.atReply i)) (fun _ m _ => m) (reveal p v)
     | return false
   let supply : Provider (Request I) Id := fun {_ _} req => match req with
     | .inl q => give q
     | .inr (.atReply _) => some []
-  let run := fun {J : Inputs} (g : Protocol J 1) (inputs : Provider J Id) =>
-    (runFlow (m := Id) g id inputs (fun _ _ => ()) (fun _ => some d)) ()
-  return run (source.mapActions Move.action) give == expected &&
+  let run := fun {J : Inputs} (g : Protocol J (Fin 1) Unit) (inputs : Provider J Id) =>
+    (runFlow (m := Id) g inputs (fun _ _ => ()) (fun _ => some d)) ()
+  return run (Protocol.direct source) give == expected &&
     run (normalize source) give == expected && run proof supply == expected
 
 namespace Sampling
@@ -133,8 +133,8 @@ open PearlPlus Verity.Dataflow
 
 -- Add a local input to the ticket. Both replies now read two wires, yet
 -- still use different widths. No new message or challenge is introduced.
-private def extraInput {n : Nat} (op : Move Ask "prover" "verifier" PoUWReply n) :
-    Interaction Ask "prover" "verifier" (Fin n) Unit PoUWReply :=
+private def extraInput {n : Nat} (op : Protocol.Op Ask (.publicCoin "prover" "verifier" PoUWReply) n) :
+    Protocol Ask (Fin n) Unit (.publicCoin "prover" "verifier" PoUWReply) :=
   match op with
   | .reply .ticket req f =>
     .letOp (.compute (n := 0) (K := Unit) fun _ => .pure fun _ => []) Fin.elim0 <|
@@ -158,6 +158,8 @@ example (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat)
   obtain ⟨ms,raw,yes⟩ := ok
   have eq : ms = [c,x,r,y] := Option.some.inj (raw.symm.trans read)
   subst ms
+  dsimp only [replay,inner,PearlPlus.program,ticketAndOpening,layout,Protocol.fixed,expand,
+    Protocol.Op.placed,Placed.withInput,atom,withInput,Internal.splice,rewire,comp,mapActions] at yes
   change ((true && ((c.length == challengeBits) && (((x.length == ticketBits) && (true || _)) &&
     ((r.length == sampleBits) && (((y.length == openingBits) && (true || _)) && true))))) &&
       (true && ([accepts S d c x r y] == [true]))) = true at yes
@@ -176,7 +178,7 @@ private def trial (i length : Nat) : Option Message := do
   let source := inner Toy.scheme (challengeBits := 32) (sampleBits := 32) ticketBits openingBits
   guard (result == [true] && rows.length == length)
   guard ((Normalize.schedule source).decide [Toy.d,Toy.c1,ticket,sample,rows] == (length == openingBits))
-  let framed := source |> interact bounded
+  let framed := source |> expand (implement bounded)
   let replay := Normalize.schedule framed
   let prefixMessages := [Toy.d, Toy.c1, pad ticketBits ticket, sample]
   guard (replay.decide (prefixMessages ++ [pad openingBits rows]))
@@ -190,11 +192,11 @@ private def trial (i length : Nat) : Option Message := do
       |> expand Placed.body
       |> expand (implement extraInput)
     guard (g.actions.map (·.1) == [1,2,1,2])
-    let live := Interaction.live g (test Toy.scheme)
-    let out := runFlow (m := Id) live (fun op => op) give (fun _ _ => ()) (fun _ => some Toy.d)
+    let live := Protocol.live g (test Toy.scheme)
+    let out := runFlow (m := Id) live give (fun _ _ => ()) (fun _ => some Toy.d)
     guard (out () == some result)
     guard (agrees (layout Toy.scheme ticketBits openingBits g) give Toy.d (some result))
-    let tooSmall := g |> layout Toy.scheme ticketBits (openingBits := 4800) |> interact bounded
+    let tooSmall := g |> layout Toy.scheme ticketBits (openingBits := 4800) |> expand (implement bounded)
     guard (agrees tooSmall give Toy.d none)
   guard (agrees framed give Toy.d (some result))
   return result
@@ -224,7 +226,7 @@ end Matmul
 example {I : Inputs} {p v : Party} {α : Type} (req : I p α)
     (f : α → (Fin 0 → Message) → Option Message) (n : Nat) (x y : Message) :
     let send := bounded (v := v) (.reply n req f)
-    let check : Interaction I p v Unit Unit :=
+    let check : Protocol I Unit Unit (.publicCoin p v) :=
       .letOp (.action (n := 1) (.compute fun args => [args 0 == y])) (fun _ => ()) (.ret Sum.inr)
     (Normalize.schedule (check.comp send)).decide [x] = true ↔ x.length = n+1 ∧ unpad x = some y := by
   intro send check
@@ -235,6 +237,6 @@ example {I : Inputs} {p v : Party} {α : Type} (req : I p α)
 
 #guard unpad (pad 4 []) == some []
 #guard unpad (List.replicate 5 false) == none
-#guard Move.sized 5 (pad 4 (List.replicate 5 false)) == none
+#guard Message.sized 5 (pad 4 (List.replicate 5 false)) == none
 
 end Constructions.Examples

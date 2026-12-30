@@ -41,9 +41,9 @@ def spotRequests
 /-- Apply the argument independently to every request and require all
     verdicts. Capacity bounds the number of invocations, including batches. -/
 def checkStatements {p v : Party} {k : Nat} (select : (Fin k → Message) → Option (List Message))
-    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1)) :
-    Interaction I p v (Fin k) Unit :=
-  let batch := Move.map capacity id select argument [true]
+    (capacity : Nat) (argument : Fin capacity → Protocol I (Fin 1) (Fin 1) (.publicCoin p v)) :
+    Protocol I (Fin k) Unit (.publicCoin p v) :=
+  let batch := Protocol.mapActive capacity id select argument [true]
   Verity.Dataflow.comp (.atom (.action (.compute fun results =>
     [decide (0 < capacity) && (List.ofFn results).all (· == [true])]))) batch
 
@@ -55,14 +55,14 @@ def spot {p v : Party} (witness : I p X) (first second : I v Message × Nat)
     (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
     (readFirst : Message → Option A) (readSecond : Message → Option R)
     (encode : Message → Message → A → B → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Interaction I p v (Fin 1) (Fin 1))
+    (capacity : Nat) (argument : Fin capacity → Protocol I (Fin 1) (Fin 1) (.publicCoin p v))
     (batchWidth : Option Nat := none) :
-    Interaction I p v (Fin 1) Unit :=
+    Protocol I (Fin 1) Unit (.publicCoin p v) :=
   let prepare := fun x (r : Fin 2 → Message) => do
     let ⟨_,s⟩ ← design (r 0)
     let a ← readFirst (r 1)
     commit x a (s.stageOne a)
-  let stages : Interaction I p v (Fin 1) (Fin 4) :=
+  let stages : Protocol I (Fin 1) (Fin 4) (.publicCoin p v) :=
     spotStages (.challenge first) (.reply width witness prepare) (.challenge second)
   let select := fun xs : Fin 4 → Message =>
     spotRequests design readFirst readSecond encode batchWidth (xs 0) (xs 1) (xs 2) (xs 3)

@@ -138,7 +138,7 @@ private theorem canonical_reply (s : Slot I p v) (xs : List Message) (m : Messag
     · cases eq; simp [Slot.canonical]
     · obtain ⟨_,_,ok⟩ := Option.bind_eq_some_iff.mp eq
       obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp ok
-      unfold Move.sized at h
+      unfold Message.sized at h
       split at h <;> try contradiction
       cases h
       simp_all [Slot.canonical]
@@ -196,7 +196,7 @@ private theorem reference (slots : List (Slot I p v)) (h : History) :
     width checks and zero padding follow from the reference rounds.
     A missing reply can block this schedule despite live execution
     reaching an independent decision. -/
-theorem reference_iff (g : Interaction I p v (Fin n) Unit)
+theorem reference_iff (g : Protocol I (Fin n) Unit (.publicCoin p v))
     (input : List Message) (len : input.length = n) :
     let a := Normalize.schedule g
     let h := (input.map some).toArray

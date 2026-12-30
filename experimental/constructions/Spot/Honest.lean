@@ -31,7 +31,7 @@ def coins (ω : Nat → Bool) (i : Nat) : Provider Ask Id := fun
 
 /-- The verdict of a prover's run of the graph of the stages on a declaration. -/
 def verdict (ss : List (Stage Ask "V" Unit)) (σ : Strategy) (d : Message) (ω : Nat → Bool) : Option Message :=
-  outcome σ "P" (coins ω) d ((spot Ask.work ss select 8 fun _ => base).mapActions Move.action)
+  outcome σ "P" (coins ω) d ((spot Ask.work ss select 8 fun _ => base) |> Protocol.direct)
 
 /-- The honest prover of the instance: the base argument has no turn of the prover. -/
 def prover (ss : List (Stage Ask "V" Unit)) : Strategy := Spot.honest () ss fun _ => none

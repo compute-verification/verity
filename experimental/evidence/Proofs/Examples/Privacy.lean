@@ -22,7 +22,7 @@ inductive Input : Inputs where
   | mask (i : Nat) : Input "P" Message
   | challenge : Input "V" Message
 
-private def graph : Interaction Input "P" "V" (Fin 0) Unit :=
+private def graph : Protocol Input (Fin 0) Unit (.publicCoin "P" "V") :=
   .step (.reply 1 .secret fun x _ => some x) #v[] <|
   .step (.challenge (.challenge,1)) #v[0] <|
   .cond (k := 1) 0
@@ -38,7 +38,7 @@ private def a : Protocol.Concealed Input "P" "V" 0 :=
   ((Normalize.schedule graph).conceal .mask mask).toOption.get (by rfl)
 
 private def outer : Protocol.Outer Input := fun s w check =>
-  .letOp (.action (n := s+w) ⟨"P",.none,fun _ xs => some [check (xs.take s) (xs.drop s)]⟩)
+  .letOp (.action (n := s+w) (.atParty "P" .none (fun _ xs => some [check (xs.take s) (xs.drop s)])))
     (Fin.addCases Sum.inl Sum.inr) <|
   .letOp (.action (n := s+1) (.test "V" fun xs => xs.getLast? == some [true]))
     (Fin.addCases (Sum.inl ∘ Sum.inl) (fun _ => .inr ())) (.ret Sum.inr)
@@ -54,7 +54,7 @@ private def protocol := (a.recurse outer).toOption.get (by rfl)
 
 -- An otherwise well-scoped proof may not start before its statement.
 #guard !(a.recurse fun s _ _ =>
-  .letOp (.action (n := 0) ⟨"P",.none,fun _ _ => some []⟩) Fin.elim0 <|
+  .letOp (.action (n := 0) (.atParty "P" .none (fun _ _ => some []))) Fin.elim0 <|
   .letOp (.action (n := s) (.test "V" fun _ => true)) (Sum.inl ∘ Sum.inl) (.ret Sum.inr)).toOption.isSome
 
 open Schedule
@@ -106,7 +106,7 @@ private theorem total (x : Bool) :
   have localRule : Slots.TotalReplies (source x) graph := by
     intro op mem
     simp [graph,Dataflow.step,Dataflow.actions_action,Dataflow.actions_cond,Dataflow.actions_ret,Dataflow.actions_rewire] at mem
-    rcases mem with rfl | rfl | rfl | rfl | rfl <;> simp [Slots.TotalMove,source,Move.sized]
+    rcases mem with rfl | rfl | rfl | rfl | rfl <;> simp [Slots.TotalReply,source,Message.sized]
   exact localRule.normalize Fin.elim0
 
 private theorem routed (audit : Auditor) (x : Bool) :
@@ -304,7 +304,7 @@ theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : List View 
 -- A malformed first challenge causes the final batch to fail at reply
 -- one for false and reply two for true. Both replies are available for
 -- a well-sized challenge. No challenge follows this last batch.
-private def batch : Interaction Input "P" "V" (Fin 0) Unit :=
+private def batch : Protocol Input (Fin 0) Unit (.publicCoin "P" "V") :=
   .step (.challenge (.challenge,1)) #v[] <|
   .step (.reply 1 .secret fun x xs =>
     if (xs 0).length == 1 || x == [true] then some x else none) #v[0] <|
@@ -327,7 +327,7 @@ theorem same_batch (x : Bool) (cs : Nat → Option Message) :
   | none => rfl
   | some m =>
     by_cases ok : m.length = 1 <;> cases x <;>
-      simp [Slots.stopAt,Slots.answer,Slots.skips,Normalized.Slot.challenge?,source,ok,Move.sized]
+      simp [Slots.stopAt,Slots.answer,Slots.skips,Normalized.Slot.challenge?,source,ok,Message.sized]
 
 private def hiddenBatch : Protocol.Concealed Input "P" "V" 0 :=
   ((Normalize.schedule batch).conceal .mask mask).toOption.get (by rfl)
@@ -437,37 +437,37 @@ inductive Op : Nat → Type where
 def echo (c : Message) (args : Fin 1 → Message) : Message × Message :=
   (args 0,List.zipWith Bool.xor (args 0) c)
 
-def rule : ∀ {k}, Op k → Interaction Input "P" "V" (Fin k) Unit
-  | _, .echo => Interaction.challenged (.challenge,1) .send 1 echo
+def rule : ∀ {k}, Op k → Protocol Input (Fin k) Unit (.publicCoin "P" "V")
+  | _, .echo => Protocol.challenged (.challenge,1) .send 1 echo
 
 def node : Dataflow (Instruction Op WireFn) (Fin 1) (Fin 1) :=
   .letOp (.action .echo) id (.ret fun _ => .inr ())
 
-def load : Interaction Input "P" "V" (Fin 0) (Fin 1) :=
+def load : Protocol Input (Fin 0) (Fin 1) (.publicCoin "P" "V") :=
   .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())
 
-def done : Interaction Input "P" "V" (Fin 1) Unit :=
+def done : Protocol Input (Fin 1) Unit (.publicCoin "P" "V") :=
   .letOp (.action (.compute fun _ => [true])) id (.ret Sum.inr)
 
-def inner := done.comp ((interact rule (node.comp node)).comp load)
+def inner := done.comp (((node.comp node).expand (Dataflow.implement rule)).comp load)
 
 theorem replay {X Y : Type} (g : Dataflow (Instruction Op WireFn) X Y) (args : X → Message) :
-    Normalize.replay (interact rule g) args =
+    Normalize.replay (g.expand (Dataflow.implement rule)) args =
       Normalize.replayWith (I := Input) (v := "V")
         (fun op => match op with
           | .echo => Normalize.challengedStep (.challenge,1) 1 echo) g args := by
-  apply Normalize.replay_interact
+  apply Normalize.replay_expand
   intro k op xs
   cases op
   exact Normalize.replay_challenged_eq _ _ _ _ _
 
 theorem total (x : Bool) : Slots.Total (source x) (Normalize.schedule inner).slots 0 [] := by
   have init : Slots.TotalReplies (source x) load := by
-    simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalMove,source,Move.sized]
+    simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalReply,source,Message.sized]
   have last : Slots.TotalReplies (source x) done := by
-    simp [Slots.TotalReplies,done,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalMove]
-  have body : Slots.TotalReplies (source x) (interact rule (node.comp node)) := by
-    apply Slots.TotalReplies.interact
+    simp [Slots.TotalReplies,done,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalReply]
+  have body : Slots.TotalReplies (source x) ((node.comp node).expand (Dataflow.implement rule)) := by
+    apply Slots.TotalReplies.expand
     rintro ⟨k,op⟩ _
     cases op
     exact Slots.TotalReplies.challenged _ _ _ _ (fun _ => rfl)
@@ -515,8 +515,8 @@ def compute (c : Message) (args : Fin 2 → Message) : Message × Message :=
     ([pair.1],[pair.2])
   | _, _, _ => ([],[])
 
-def node : Interaction Input "P" "V" (Fin 2) Unit :=
-  Interaction.challenged (.challenge,2) .send 1 compute
+def node : Protocol Input (Fin 2) Unit (.publicCoin "P" "V") :=
+  Protocol.challenged (.challenge,2) .send 1 compute
 
 theorem checked (a b s t r : Bool) :
     (Normalize.replay node #v[[a],[b]].get).run
@@ -564,13 +564,13 @@ namespace Opaque
 
 -- A scope-correct wrapper can suppress every delivery, even when the
 -- prefix completed. Thus the decoder really is a separate hypothesis.
-private def inner : Interaction Input "P" "V" (Fin 0) Unit :=
+private def inner : Protocol Input (Fin 0) Unit (.publicCoin "P" "V") :=
   .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
 private def hidden := ((Normalize.schedule inner).conceal .mask mask).toOption.get (by rfl)
 
 private def silent : Protocol.Outer Input := fun s _ _ =>
-  .letOp (.action (n := s) ⟨"P",.none,fun _ _ => none⟩) Sum.inl <|
+  .letOp (.action (n := s) (.atParty "P" .none (fun _ _ => none))) Sum.inl <|
   .letOp (.action (n := s+1) (.test "V" fun _ => false))
     (Fin.addCases (Sum.inl ∘ Sum.inl) (fun _ => .inr ())) (.ret Sum.inr)
 

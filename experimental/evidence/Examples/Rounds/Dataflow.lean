@@ -37,7 +37,7 @@ inductive Input : Inputs where
   | clock : Input "A" Bool
   | bit (b : Bool) : Input "P" Bool
 
-private def action : ∀ {k}, BitOp k → Action Input k
+private def action : ∀ {k}, BitOp k → Protocol.Op Input .any k
   | _, .nand => .ofFn "P" (.ask .token) fun _ xs => do
       let a ← selectorBit (some (xs 0))
       let b ← selectorBit (some (xs 1))
@@ -61,7 +61,7 @@ private def record (ps : List Party) (b : Option Bool) : Log Unit := modify (· 
 
 private def run (b x y : Option Message) : Option Message × List Event :=
   let inputs := fun i : Fin 3 => match i.val with | 0 => b | 1 => x | _ => y
-  let (out, log) := (runFlow (localOp := fun f => f.elim) pick action supply record inputs).run []
+  let (out, log) := (runFlow (action := action) (localOp := fun f => f.elim) pick supply record inputs).run []
   (out 0,log)
 
 theorem one_request (x : Bool) :
@@ -75,29 +75,29 @@ theorem no_request :
   exact ⟨rfl,rfl,rfl⟩
 
 -- Sharing a result is a reference. Repeating the request is observable.
-private def fetch : Protocol Input 0 :=
-  .atom (.action ⟨"P",.ask (.bit true),fun b _ => some [b]⟩)
+private def fetch : Protocol Input (Fin 0) Unit :=
+  .atom (.action (.atParty "P" (.ask (.bit true)) (fun b _ => some [b])))
 
 private def twice := (Dataflow.ret fun _ : Fin 2 => ()).comp fetch
 
 theorem shared :
-    let (out,log) := (runFlow twice (fun op => op) supply record Fin.elim0).run []
+    let (out,log) := (runFlow twice supply record Fin.elim0).run []
     out 0 = some [true] ∧ out 1 = out 0 ∧ log = [.request] := by
   exact ⟨rfl,rfl,rfl⟩
 
 -- The two parties must agree about which one acts. An independent
 -- attester runs even on failure and never receives their decision.
-private def withAttester : Dataflow (Instruction (Action Input) WireFn) Unit (Fin 2) :=
-  let arm (g : Protocol Input 0) : Dataflow (Instruction (Action Input) WireFn) Unit (Fin 1) :=
+private def withAttester : Protocol Input Unit (Fin 2) :=
+  let arm (g : Protocol Input (Fin 0) Unit) : Protocol Input Unit (Fin 1) :=
     (Dataflow.ret fun _ => ()).comp (g.rewire Fin.elim0)
-  let no : Protocol Input 0 := .atom (.action ⟨"V",.none,fun _ _ => some [false]⟩)
+  let no : Protocol Input (Fin 0) Unit := .atom (.action (.atParty "V" .none (fun _ _ => some [false])))
   let choice := Dataflow.branch () (arm fetch) (arm no)
-  let clock : Protocol Input 0 := .atom (.action ⟨"A",.ask .clock,fun t _ => some [t]⟩)
-  let pair : Dataflow (Instruction (Action Input) WireFn) (Fin 1 ⊕ Unit) (Fin 2) := .ret #v[.inl 0,.inr ()].get
+  let clock : Protocol Input (Fin 0) Unit := .atom (.action (.atParty "A" (.ask .clock) (fun t _ => some [t])))
+  let pair : Protocol Input (Fin 1 ⊕ Unit) (Fin 2) := .ret #v[.inl 0,.inr ()].get
   pair.comp ((clock.rewire Fin.elim0).withInput.comp choice)
 
 private def observe (b : Option Message) :=
-  let (out, log) := (runFlow withAttester (fun op => op) supply record (fun _ => b)).run []
+  let (out, log) := (runFlow withAttester supply record (fun _ => b)).run []
   (out 0, out 1, log)
 
 theorem scoped_delivery :
@@ -142,7 +142,7 @@ private def loop (n k : Nat) : Bool := Id.run do
   let body : Dataflow (Instruction BitOp GatesOnly) (Fin 1) (Fin 1) := .letOp (.action .nand) (fun _ => 0) (.ret fun _ => .inr ())
   let test := body.repeatWhen n
   let input := Sum.elim (fun _ => some [false]) (fun i : Fin n => some [decide (i.val < k)])
-  let (out, log) := (runFlow (localOp := fun f => f.elim) test action supply record input).run []
+  let (out, log) := (runFlow (action := action) (localOp := fun f => f.elim) test supply record input).run []
   let history := (List.range n).flatMap fun i =>
     if i < k then [Event.decision ["P"] (some true), .request] else [.decision ["P"] (some false)]
   return out 0 == some [k % 2 == 1] && log == history
@@ -160,11 +160,11 @@ def exercise : IO Unit := do
   -- Exercise the final index of a long scan. Reading it must not
   -- recursively reconstruct all shorter prefixes.
   let many := (flip 1).map 64
-  let (out,log) := (runFlow (localOp := fun f => f.elim) many action supply record (fun (i,_) => some [i.val % 3 == 0])).run []
+  let (out,log) := (runFlow (action := action) (localOp := fun f => f.elim) many supply record (fun (i,_) => some [i.val % 3 == 0])).run []
   unless log.length == 64 && (List.finRange 64).all (fun i => out (i,0) == some [i.val % 3 != 0]) do
     throw (IO.userError "long map changed an output or repeated a request")
-  let check : Protocol Input 3 := .atom (.action (.all "V"))
-  let graph : Protocol Input 0 :=
+  let check : Protocol Input (Fin 3) Unit := .atom (.action (.all "V"))
+  let graph : Protocol Input (Fin 0) Unit :=
     (check.rewire fun i => (i,())).comp ((fetch.map 3).rewire Prod.snd)
   let requests ← IO.mkRef ([] : List Event)
   let provider : Provider Input IO := fun {_ _} request => do
@@ -225,8 +225,8 @@ inductive Ask : Inputs where
   | reply : Ask "prover" Unit
 
 -- The shared suffix consumes both named wires exactly once.
-def body : Interaction Ask "prover" "verifier" (Fin 3) Unit :=
-  let reply : Interaction Ask "prover" "verifier" Output Unit :=
+def body : Protocol Ask (Fin 3) Unit (.publicCoin "prover" "verifier") :=
+  let reply : Protocol Ask Output Unit (.publicCoin "prover" "verifier") :=
     .letOp (.action (n := 2) (.reply 1 .reply fun _ xs =>
       some [xs 0 == [true] && xs 1 == [false]]))
       #v[Output.useful, Output.response].get (.ret Sum.inr)
@@ -239,8 +239,8 @@ def check (b x y : Bool) : Bool := Id.run do
   let g := a.graph
   let input := #v[[b],[x],[y]]
   let expected := some [if b then x && !y else y && !x]
-  let direct := runFlow (m := Id) body Move.action give (fun _ _ => ()) (some ∘ input.get)
-  let fixed := runFlow (m := Id) g id give (fun _ _ => ()) (some ∘ input.get)
+  let direct := runFlow (m := Id) (Protocol.direct body) give (fun _ _ => ()) (some ∘ input.get)
+  let fixed := runFlow (m := Id) g give (fun _ _ => ()) (some ∘ input.get)
   return a.slots.length == 1 && direct () == expected && fixed () == expected
 
 #guard [true,false].all fun b => [true,false].all fun x => [true,false].all fun y => check b x y

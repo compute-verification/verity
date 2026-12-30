@@ -26,15 +26,15 @@ def results (h : Log) : List (Option Message) := h.filterMap fun
 
 /-- An action answered on inputs that never throw returns its answer on
     the same inputs read purely. -/
-theorem respond_ok {k : Nat} (a : Action I k) {prov : LocalProvider I a.party (Except String)}
+theorem respond_ok {k : Nat} (a : Protocol.Op I .any k) {prov : LocalProvider I a.party (Except String)}
     {pv : LocalProvider I a.party Id} (same : ∀ {α : Type} (r : I a.party α), prov r = .ok (pv r))
     (xs : List Message) : a.respond prov xs = .ok (a.respond (m := Id) pv xs) := by
   obtain ⟨party,ask,function⟩ := a
   cases ask with
   | none => rfl
-  | ask request => simp [Action.respond,PrivateInput.respond,same]; rfl
+  | ask request => simp [Protocol.Op.respond,PrivateInput.respond,same request]; rfl
   | whenActive request active =>
-    by_cases c : active xs <;> simp [Action.respond,PrivateInput.respond,same,c] <;> rfl
+    by_cases c : active xs <;> simp [Protocol.Op.respond,PrivateInput.respond,same request,c] <;> rfl
 
 variable {base : Record}
 
@@ -57,9 +57,9 @@ variable {p : Party} {f : List Message → Option Message} {input : Provider I I
   {reply : Handler I (Except String)}
 
 private theorem coupled_record
-    (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
+    (follows : ∀ (i : Nat) {k : Nat} (a : Protocol.Op I .any k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
-    {n : Nat} (op : Action I n) (args : Option (List Message)) :
+    {n : Nat} (op : Protocol.Op I .any n) (args : Option (List Message)) :
     Coupled base (reply.record op args) ((Strategy.last f).record p (fun _ => input) op args) := fun r h eq => by
   subst eq
   rcases args with _ | xs
@@ -74,9 +74,9 @@ private theorem coupled_select (ps : List Party) (b : Option Bool) :
   simp [select,StateT.run,results,Pure.pure,StateT.pure,Except.pure]
 
 private theorem coupled_play
-    (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
+    (follows : ∀ (i : Nat) {k : Nat} (a : Protocol.Op I .any k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
-    (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
+    (g : Protocol I X Y) (x : X → Option Message) :
     Coupled base (interactFlow g (fun a => a) reply.record (fun _ _ => Pure.pure ()) x)
       ((Strategy.last f).play p (fun _ => input) g x) :=
   interactFlow_related (R := fun w v => Coupled base w v) Coupled.pure Coupled.bind (coupled_record follows)
@@ -89,9 +89,9 @@ private theorem coupled_play
     result of the strategy's run, and its record is the graph's inputs
     followed by the results that run's log holds. -/
 theorem interact_play
-    (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
+    (follows : ∀ (i : Nat) {k : Nat} (a : Protocol.Op I .any k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
-    {n : Nat} (g : Protocol I n) (x : Fin n → Message) :
+    {n : Nat} (g : Protocol I (Fin n) Unit) (x : Fin n → Message) :
     g.interact reply x =
       .ok ((((Strategy.last f).play p (fun _ => input) g (some ∘ x)).run []).1 (),
         Array.ofFn (some ∘ x) ++ (results (((Strategy.last f).play p (fun _ => input) g (some ∘ x)).run []).2).toArray) := by
@@ -105,9 +105,9 @@ theorem interact_play
 /-- The same run on Core's `play`, of the table the strategy induces:
     the handler's run is accepted exactly when Core's run returns one. -/
 theorem accepted_iff_play
-    (follows : ∀ (i : Nat) {k : Nat} (a : Action I k) (xs : List Message),
+    (follows : ∀ (i : Nat) {k : Nat} (a : Protocol.Op I .any k) (xs : List Message),
       reply i a xs = .ok (if a.party = p then f xs else a.respond input xs))
-    {n : Nat} (g : Protocol I n) (x : Fin n → Message) :
+    {n : Nat} (g : Protocol I (Fin n) Unit) (x : Fin n → Message) :
     Accepted (g.interact reply x) ↔
       ((Execution.play ((Strategy.last f).answers p (fun _ => input) g (some ∘ x)) g (some ∘ x)).run []).1 () =
         some [true] := by

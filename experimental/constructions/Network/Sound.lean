@@ -18,8 +18,8 @@ variable {S : Scheme} {I : Inputs} {X Y : Type}
 
 /-- A numbered step's turn reads its arguments in the scope, and the rest runs with its reply
     appended. -/
-private theorem played_step {a : Execution.Answers I} {i n : Nat} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
-    {rest : Verity.Dataflow (Verity.Instruction (Action I) WireFn) (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
+private theorem played_step {a : Execution.Answers I} {i n : Nat} {O : Type} {op : Protocol.Op I .any n} {args : Vector (Fin i) n}
+    {rest : Protocol I (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
     {y : O → Option Message} (ran : Played a (Verity.Dataflow.step op args rest) x h y) :
     ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
         (Execution.answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧
@@ -73,10 +73,10 @@ theorem accepted_run {K : Reader S} {p : Params S} {attester prover v : Party} {
   simp +decide [List.ofFn_succ, Vector.get] at h0 h1 h2 h3 h4 yes
   subst yes
   rcases m0 with _ | report <;> rcases m1 with _ | decl <;> rcases m3 with _ | ans <;> rcases m2 with _ | coins <;>
-    simp [Execution.answer, hvb, Action.test, Action.respond, PrivateInput.respond, pure] at h3 h4
+    simp [Execution.answer, hvb, Protocol.Op.test, Protocol.Op.respond, PrivateInput.respond, pure] at h3 h4
   refine ⟨report, decl, coins, ans, i, j, k, l, m, ?_, ?_⟩
-  · simp +decide [deliveries, List.ofFn_succ, Vector.get, Action.source, Action.reply, Action.challenge,
-      Action.ofFn, Action.test]
+  · simp +decide [deliveries, List.ofFn_succ, Vector.get, Protocol.Op.source, Protocol.Op.read, Protocol.Op.issue,
+      Protocol.Op.ofFn, Protocol.Op.test]
   · cases hr : K.report report <;> cases hd : K.declaration decl <;> cases hx : K.answers ans <;>
       simp [test, hr, hd, hx] at h4
     exact ⟨_, _, _, rfl, rfl, rfl, h4⟩

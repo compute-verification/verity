@@ -44,9 +44,9 @@ def Turn.reads (seen : List Nat) (start i : Nat) : Turn → List Nat
   | .coins _ => before (start+i)
 
 /-- Turn i's action. The request names its position. -/
-def Turn.action (start i : Nat) {k : Nat} : Turn → Action Ask k
-  | .reply => ⟨"prover", .ask (.reply (start+i)), fun m _ => some m⟩
-  | .coins bits => ⟨"verifier", .ask (.coins (start+i)), fun c _ => if c.length = bits then some c else none⟩
+def Turn.action (start i : Nat) {k : Nat} : Turn → Protocol.Op Ask .any k
+  | .reply => (.atParty "prover" (.ask (.reply (start+i))) (fun m _ => some m))
+  | .coins bits => (.atParty "verifier" (.ask (.coins (start+i))) (fun c _ => if c.length = bits then some c else none))
 
 theorem Turn.reads_lt {seen : List Nat} {start : Nat} (earlier : ∀ a ∈ seen, a < start) (i : Nat) (t : Turn) :
     ∀ j ∈ t.reads seen start i, j < start + i := by
@@ -60,22 +60,22 @@ theorem Turn.reads_lt {seen : List Nat} {start : Nat} (earlier : ∀ a ∈ seen,
 
 /-- One action that reads the listed earlier results, then the rest. -/
 def readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (rest : Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) O) :
-    Dataflow (Instruction (Action I) WireFn) (Fin k) O :=
+    (a : Protocol.Op I .any deps.length) (rest : Protocol I (Fin (k+1)) O) :
+    Protocol I (Fin k) O :=
   .step a ⟨(deps.attach.map fun j => (⟨j.1,early j.1 j.2⟩ : Fin k)).toArray,by simp⟩ rest
 
 /-- The turns at positions start+i, start+i+1, …, then `close` on all the
     messages. The first coins wait for the message just before them. -/
 def turnsFrom (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < start) :
-    (i : Nat) → List Turn → ((k : Nat) → Dataflow (Instruction (Action Ask) WireFn) (Fin k) Unit) →
-      Dataflow (Instruction (Action Ask) WireFn) (Fin (start+i)) Unit
+    (i : Nat) → List Turn → ((k : Nat) → Protocol Ask (Fin k) Unit) →
+      Protocol Ask (Fin (start+i)) Unit
   | i, [], close => close (start+i)
   | i, t :: ts, close =>
     readAt (t.reads seen start i) (t.reads_lt earlier i) (t.action start i)
       (turnsFrom seen start earlier (i+1) ts close)
 
 /-- One verdict over every earlier message. It is the graph's result. -/
-def closing (check : List Rounds.Message → Bool) (k : Nat) : Dataflow (Instruction (Action Ask) WireFn) (Fin k) Unit :=
+def closing (check : List Rounds.Message → Bool) (k : Nat) : Protocol Ask (Fin k) Unit :=
   readAt (List.range k) (fun _ h => List.mem_range.mp h) (.test "verifier" check) (.ret fun _ => Fin.last k)
 
 /-- The wires of the next scope: the earlier ones, then the new result. -/
@@ -84,8 +84,8 @@ def wired {S : Type} {k : Nat} (w : Fin k → S) (j : Fin (k+1)) : S ⊕ Unit :=
 
 /-- `readAt` in any scope: `w` names the earlier results there. -/
 def readWired {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Instruction (Action I) WireFn) (S ⊕ Unit) O) :
-    Dataflow (Instruction (Action I) WireFn) S O :=
+    (a : Protocol.Op I .any deps.length) (w : Fin k → S) (rest : Protocol I (S ⊕ Unit) O) :
+    Protocol I S O :=
   let args : Vector (Fin k) deps.length := ⟨(deps.attach.map fun j => (⟨j.1,early j.1 j.2⟩ : Fin k)).toArray,by simp⟩
   .letOp (.action a) (fun j => w (args.get j)) rest
 
@@ -93,7 +93,7 @@ def readWired {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀
     each wire named once: a wire read costs its depth, where a chain of
     `step`s renames the whole continuation at every step. -/
 def turnsWired (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < start) (check : List Rounds.Message → Bool) :
-    (i : Nat) → {S : Type} → (Fin (start+i) → S) → List Turn → Dataflow (Instruction (Action Ask) WireFn) S Unit
+    (i : Nat) → {S : Type} → (Fin (start+i) → S) → List Turn → Protocol Ask S Unit
   | i, _, w, [] =>
     readWired (List.range (start+i)) (fun _ h => List.mem_range.mp h) (.test "verifier" check) w (.ret fun _ => .inr ())
   | i, _, w, t :: ts =>
@@ -101,7 +101,7 @@ def turnsWired (seen : List Nat) (start : Nat) (earlier : ∀ a ∈ seen, a < st
       (turnsWired seen start earlier check (i+1) (wired w) ts)
 
 /-- The turns, then one verdict over all their messages. -/
-def graphOf (turns : List Turn) (check : List Rounds.Message → Bool) : Protocol Ask 0 :=
+def graphOf (turns : List Turn) (check : List Rounds.Message → Bool) : Protocol Ask (Fin 0) Unit :=
   turnsWired [] 0 (fun _ h => nomatch h) check 0 (fun j => j) turns
 
 /-- Byte strings travel least significant bit first, as Core encodes them. -/

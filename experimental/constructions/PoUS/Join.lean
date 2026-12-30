@@ -143,12 +143,12 @@ theorem said_probes (d : Message) : ∀ (rest pre : List (Fin n)) (h : Log), pre
     -- the address, the reply, the attester's bit
     obtain ⟨s1,t1⟩ := said_next (Device.prover Sch D salt M) "prover" (drawn Sch (clock M) l) d s
       (addressTurn Sch "attester") (y := word Sch.width i.val) (by
-        simp [addressTurn,Action.respond,PrivateInput.respond,na,turns,drawn,inputs,at_]
+        simp [addressTurn,Protocol.Op.respond,PrivateInput.respond,na,turns,drawn,inputs,at_]
         show (if (word Sch.width i.val).length = Sch.width then some (word Sch.width i.val) else none) = _
         simp [length_word])
     obtain ⟨s2,t2⟩ := said_next (Device.prover Sch D salt M) "prover" (drawn Sch (clock M) l) d s1
       (proverTurn Sch "prover") (y := enc Sch.width [((D pre).reply M i).val]) (by
-        simp only [proverTurn,BEq.rfl,↓reduceIte,Device.prover,Strategy.turns,List.getLast?_append,List.getLast?_singleton,
+        simp only [proverTurn,Protocol.Op.party_atParty,BEq.rfl,↓reduceIte,Device.prover,Strategy.turns,List.getLast?_append,List.getLast?_singleton,
           Option.some_or,Option.bind_some,List.cons_append,List.map_cons,Device.next,asked_sent Sch D clock M pos addresses i pre []]
         simp)
     have test : timely Sch (clock M pre i) ((d :: (enc Sch.width (salt :: M.words) :: [true] :: sent Sch D clock M [] pre ++
@@ -160,7 +160,7 @@ theorem said_probes (d : Message) : ∀ (rest pre : List (Fin n)) (h : Log), pre
     obtain ⟨s3,t3⟩ := said_next (Device.prover Sch D salt M) "prover" (drawn Sch (clock M) l) d s2
       (testTurn Sch "attester") (y := [tested Sch (D pre) (fun M i => clock M pre i) M i]) (by
         have turns := (t2 "attester").trans (show _ = 2 * pre.length + 1 by rw [t1,turns]; rfl)
-        simp only [testTurn,na,Bool.false_eq_true,↓reduceIte,Action.respond,PrivateInput.respond,turns,← test]
+        simp only [testTurn,Protocol.Op.party_atParty,na,Bool.false_eq_true,↓reduceIte,Protocol.Op.respond,PrivateInput.respond,turns,← test]
         simp only [drawn,inputs,odd,at_,before,Option.map_some,Option.getD_some]
         rfl)
     rw [List.length_cons,List.replicate_succ,List.flatten_cons,List.foldl_append]

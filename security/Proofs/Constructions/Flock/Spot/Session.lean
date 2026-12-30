@@ -161,7 +161,7 @@ def replyTurns (turns : List Turn) : Nat := (kindsOf 0 turns).countP Option.isNo
 
 /-- The reply of the prover `τ` of the composed graph `g` at its head turn `k`, after the head's challenge messages
 `heads`: its reply on a tape that holds them and nothing else. -/
-def headReply (g : Protocol Ask 1) (d : Message) (τ : Strategy) (heads : List Message) (k : Nat) : Message :=
+def headReply (g : Protocol Ask (Fin 1) Unit) (d : Message) (τ : Strategy) (heads : List Message) (k : Nat) : Message :=
   ((τ.answers "prover" (tapeOf heads 1 fun _ _ => none) g fun _ => some d).reply k).getD []
 
 /-- The messages of the turns `ks` in order: at the `j`-th challenge `chall j`, at the `j`-th reply `reply j`. -/
@@ -186,13 +186,13 @@ theorem head_messages (chall reply : Nat → Message) (ks : List (Kind I v)) (xs
 
 /-- **The session prover of copy `j`** of `τ` after `heads`: on the deliveries `D`, `τ`'s reply at `base + (D.length -
 1)` on a tape of `heads`, the earlier copies' coins and copy `j`'s shown messages; it reads no coin of `j` or later. -/
-def sessionOf (g : Protocol Ask 1) (d : Message) (τ : Strategy) (heads : List Message) (c base : Nat)
+def sessionOf (g : Protocol Ask (Fin 1) Unit) (d : Message) (τ : Strategy) (heads : List Message) (c base : Nat)
     (coin : Nat → Nat → Option Message) (j : Nat) : Strategy := fun D =>
   (τ.answers "prover" (tapeOf heads c fun j' i => if j' < j then coin j' i else D.getLast?.bind (·[i]?)) g
     fun _ => some d).reply (base + (D.length - 1))
 
 /-- The session prover of copy `j` reads the coins of the copies before `j` alone. -/
-theorem sessionOf_congr (g : Protocol Ask 1) (d : Message) (τ : Strategy) (heads : List Message) (c base : Nat)
+theorem sessionOf_congr (g : Protocol Ask (Fin 1) Unit) (d : Message) (τ : Strategy) (heads : List Message) (c base : Nat)
     {coin coin' : Nat → Nat → Option Message} (j : Nat) (same : ∀ j' i, j' < j → coin j' i = coin' j' i) :
     sessionOf g d τ heads c base coin j = sessionOf g d τ heads c base coin' j := by
   funext D
@@ -211,7 +211,7 @@ theorem sessionOf_congr (g : Protocol Ask 1) (d : Message) (τ : Strategy) (head
 one, its padded transcript is the head's challenges and `headReply`, then each copy's coins and `sessionOf` replies. -/
 theorem session_run (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
-    (check : List Message → Bool) (n : Nat) {g : Protocol Ask 1}
+    (check : List Message → Bool) (n : Nat) {g : Protocol Ask (Fin 1) Unit}
     (prepared : normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) = g)
     (τ : Strategy) (d : Message) (heads : List Message) (full : heads.length = ss.length)
     (coin : Nat → Nat → Option Message)

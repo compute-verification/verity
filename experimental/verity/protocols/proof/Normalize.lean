@@ -136,7 +136,7 @@ def single (f : (Fin n → Message) → Message) : WireFn n Unit := fun x =>
   let y := f x
   .pure fun _ => y
 
-def perform (input : Option (List Message)) (op : Move I p v Nat n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
+def perform (input : Option (List Message)) (op : Protocol.Op I (.publicCoin p v) n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
   let emit := fun slot =>
     ((fun xs : List Message => xs[a.next]?.getD []),
       {a with slots := slot :: a.slots, next := a.next + 1})
@@ -215,7 +215,7 @@ end Normalize
 open Normalize in
 /-- Reserve slots in source order. Both arms start with the same earlier
     wires. Only the selected outputs enter the shared continuation. -/
-def Normalize.schedule (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
+def Normalize.schedule (graph : Protocol I (Fin n) Unit (.publicCoin p v)) : Normalized I p v n :=
   let build := fun input =>
     graph.foldActions (m := Build I p v) (perform input) (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
@@ -231,19 +231,19 @@ def Normalize.schedule (graph : Interaction I p v (Fin n) Unit) : Normalized I p
 namespace Normalized
 /-- A scheduled reply is computed on the prefix. Inactive replies need no
     private input. Challenges are issued even on the inactive arm. -/
-def Slot.action : Slot I p v → Action I n
-  | .challenge slot _ => ⟨v,.ask slot.1,fun bits _ => Move.sized slot.2 bits⟩
+def Slot.action : Slot I p v → Protocol.Op I .any n
+  | .challenge slot _ => (.atParty v (.ask slot.1) (fun bits _ => Message.sized slot.2 bits))
   | .reply width req active f =>
-    ⟨p,.whenActive req active,fun x xs =>
+    (.atParty p (.whenActive req active) (fun x xs =>
       match x with
       | none => some (List.replicate width false)
-      | some y => (f y xs).bind (Move.sized width)⟩
+      | some y => (f y xs).bind (Message.sized width)))
 
 /-- Wire each slot to the preceding messages. The first n wires are the
     statement. Only the remaining k wires form the transcript. -/
 def emit (n k : Nat) : (ss : List (Slot I p v)) → {X : Type} → (past : List X) →
     past.length + ss.length = n + k →
-    Dataflow (Instruction (Action I) WireFn) X (Fin k)
+    Protocol I X (Fin k)
   | [], _, past, size =>
     .ret ((past.drop n).get ∘ Fin.cast (by simp; simp at size; omega))
   | slot :: ss, _, past, size =>
@@ -251,19 +251,19 @@ def emit (n k : Nat) : (ss : List (Slot I p v)) → {X : Type} → (past : List 
       (emit n k ss (past.map Sum.inl ++ [.inr ()]) (by simp; simp at size; omega))
 
 def transcript (a : Normalized I p v n) :
-    Dataflow (Instruction (Action I) WireFn) (Fin n) (Fin a.slots.length) :=
+    Protocol I (Fin n) (Fin a.slots.length) :=
   emit n a.slots.length a.slots (List.finRange n) (by simp)
 
 /-- Both arms reserve messages. The verifier checks the full transcript,
     including padding. -/
-def graph (a : Normalized I p v n) : Protocol I n :=
+def graph (a : Normalized I p v n) : Protocol I (Fin n) Unit :=
   Verity.Dataflow.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
     (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)) a.transcript.withInput
 
 end Normalized
 
 /-- Compile the inner graph to a fixed schedule with a verifier verdict. -/
-def normalize (source : Interaction I p v (Fin n) Unit) : Protocol I n :=
+def normalize (source : Protocol I (Fin n) Unit (.publicCoin p v)) : Protocol I (Fin n) Unit :=
   (Normalize.schedule source).graph
 
 end Rounds

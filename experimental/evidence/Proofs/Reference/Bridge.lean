@@ -18,20 +18,23 @@ variable {I : Inputs} {m : Type → Type} [Monad m]
 /-- The numbered reply a handler is. A round is answered as its action:
     its addresses and its output mark are not shown. -/
 def Handler.numbered (reply : Handler I m) : Nat → Round I → List Message → m (Option Message) :=
-  fun i r xs => reply (k := r.dependencies.length) i ⟨r.party,r.privateInput,r.function⟩ xs
+  fun i r xs => reply (k := r.dependencies.length) i (.atParty r.party r.privateInput r.function) xs
 
 omit [Monad m] in
-private theorem Handler.arity (reply : Handler I m) (i : Nat) {k k' : Nat} (e : k' = k) (a : Action I k) :
-    reply (k := k') i ⟨a.party,a.privateInput,a.function⟩ = reply i a := by
+private theorem Handler.arity (reply : Handler I m) (i : Nat) {k k' : Nat} (e : k' = k) {p : Party} {α : Type}
+    (x : PrivateInput I p α) (f : α → List Message → Option Message) :
+    reply (k := k') i (.atParty p x f) = reply (k := k) i (.atParty p x f) := by
   subst e; rfl
 
 variable [LawfulMonad m]
 
 /-- One recorded action is one step of the numbered loop on its round. -/
-private theorem record_wire (reply : Handler I m) {k : Nat} (a : Action I k) (args : Fin k → Nat) (h : History) :
+private theorem record_wire (reply : Handler I m) {k : Nat} (a : Protocol.Op I .any k) (args : Fin k → Nat) (h : History) :
     (Handler.record reply) a ((List.ofFn fun i => h[args i]?.join).mapM id) h =
       (fun msg => (msg,h.push msg)) <$>
         (a.wire args).dispatch ((Handler.numbered reply) h.size (a.wire args)) (fun i => h[i]?.join) := by
+  obtain ⟨p,x,f⟩ := a
+  let a : Protocol.Op I .any k := .atParty p x f
   have read : (List.ofFn fun i => h[args i]?.join).mapM id = (List.ofFn args).mapM fun i => h[i]?.join := by
     rw [show (fun i => h[args i]?.join) = (fun i => h[i]?.join) ∘ args from rfl, ← List.map_ofFn, List.mapM_map]
     rfl
@@ -43,7 +46,8 @@ private theorem record_wire (reply : Handler I m) {k : Nat} (a : Action I k) (ar
   | none => simp
   | some xs =>
     have same : Handler.numbered reply h.size (a.wire args) = reply h.size a :=
-      Handler.arity reply h.size (List.length_ofFn (f := args)) a
+      Handler.arity reply h.size (List.length_ofFn (f := args)) x f
+    dsimp only [a] at same
     simp [same]
 
 variable {X Y : Type} {next : Nat} {g : RoundList I} {outs : Y → Nat}
@@ -51,7 +55,7 @@ variable {X Y : Type} {next : Nat} {g : RoundList I} {outs : Y → Nat}
 /-- Starting after any prefix of the indicated length, execution against
     a handler is the numbered loop: the same outputs, record and effects. -/
 private theorem scheduleFlat_interact (reply : Handler I m) (deliver : List Party → Option Bool → StateT Record m Unit)
-    (p : Dataflow (Instruction (Action I) WireFn) X Y) (inputs : X → Fin next)
+    (p : Protocol I X Y) (inputs : X → Fin next)
     (ok : scheduleFlat p (fun a => a.wire) next inputs = some (g,outs)) (h : History) (len : h.size = next) :
     (interactFlow p (fun a => a) (Handler.record reply) deliver (fun i => h[(inputs i).val]?.join)).run h =
       (do let hs ← g.foldlM (RoundList.step (Handler.numbered reply)) h
@@ -104,7 +108,7 @@ private theorem fold_unmark (reply : Handler I m) (g : RoundList I) (h : History
     its loops are unrolled. Against every handler, in every lawful monad,
     its execution is the numbered loop on the scheduled rounds. Output
     marks play no part. -/
-theorem Protocol.interact_eq {n : Nat} (g : Protocol I n) {rs : RoundList I} {out : Unit → Nat}
+theorem Protocol.interact_eq {n : Nat} (g : Protocol I (Fin n) Unit) {rs : RoundList I} {out : Unit → Nat}
     (ok : schedule g (fun a => a) n id = some (rs.unmark,out)) (reply : Handler I m) (input : Fin n → Message) :
     g.interact reply input =
       (do let h ← rs.foldlM (RoundList.step (Handler.numbered reply)) (Array.ofFn (some ∘ input))
@@ -119,7 +123,7 @@ theorem Protocol.interact_eq {n : Nat} (g : Protocol I n) {rs : RoundList I} {ou
   simp
 
 /-- A closed graph's execution is `RoundList.interact` on its rounds. -/
-theorem Protocol.interact_closed [MonadExceptOf String m] (g : Protocol I 0) {rs : RoundList I} {out : Unit → Nat}
+theorem Protocol.interact_closed [MonadExceptOf String m] (g : Protocol I (Fin 0) Unit) {rs : RoundList I} {out : Unit → Nat}
     (ok : schedule g (fun a => a) 0 id = some (rs.unmark,out)) (reply : Handler I m) :
     g.interact reply Fin.elim0 =
       (do let h ← rs.interact (Handler.numbered reply)

@@ -66,7 +66,7 @@ variable (witness : Ask "prover" Wit) (first second : Ask "verifier" Message × 
   (fixed : design d = some (layout R.table.chain (R.table.population / 2) (middle R.table)).design.sampler)
   (msg₁ : Fin (R.table.population / 2) → Message) (msg₂ : Fin 2 → Message)
   (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ k, decode₂ (msg₂ k) = some k)
-  {g : Protocol Ask 1}
+  {g : Protocol Ask (Fin 1) Unit}
   (prepared : normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
     (fun _ => moves widths turns check) none) = g)
   (reads : ∀ (a : Fin (R.table.population / 2)) (k : Fin 2) (q : Message),

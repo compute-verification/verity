@@ -53,6 +53,10 @@ structure Placed (L : Type) (Op : Type → Type → Type u) (I O : Type) where
   body : Dataflow Op I O
   ports : Numbering I
 
+/-- Retain the inputs at this location when the local computation returns. -/
+def Placed.withInput (op : Placed L Op I O) : Placed L Op I (I ⊕ O) :=
+  ⟨op.location, op.body.withInput, op.ports⟩
+
 def place [n : Numbering I] (location : L) (f : Dataflow Op I O) :
     Dataflow (Placed L Op) I O :=
   .atom ⟨location, f, n⟩

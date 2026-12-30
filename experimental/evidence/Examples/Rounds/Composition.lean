@@ -37,16 +37,16 @@ private def results (g : RoundList Data) (bits : List Message) :=
 private def copy (p : Party) (i : Nat) : Round Data :=
   ⟨p,[i],.none,fun _ xs => xs.head?,true⟩
 
-private def branch (p : Party) : Protocol Data 0 :=
+private def branch (p : Party) : Protocol Data (Fin 0) Unit :=
   .step (.source p .bit id) #v[] <|
-  .step ⟨"V",.none,fun _ xs => xs.head?⟩ #v[0] (.ret fun _ => 1)
+  .step (.atParty "V" .none (fun _ xs => xs.head?)) #v[0] (.ret fun _ => 1)
 
 -- The short child finishes first even when listed second.
 #guard
-  let other : Protocol Data 0 :=
+  let other : Protocol Data (Fin 0) Unit :=
     .step (.source "B" .bit id) #v[] <|
-    .step ⟨"B",.none,fun _ xs => xs.head?⟩ #v[0] <|
-    .step ⟨"V",.none,fun _ xs => xs.head?⟩ #v[1] (.ret fun _ => 2)
+    .step (.atParty "B" .none (fun _ xs => xs.head?)) #v[0] <|
+    .step (.atParty "V" .none (fun _ xs => xs.head?)) #v[1] (.ret fun _ => 2)
   ((allChecks "V" [other,branch "A"]).bind lower).toOption.any fun g =>
     g.map (·.dependencies) == [[],[],[0],[1],[2],[3,4]] && g.outputs == [5] &&
     results g [[true],[false]] == some [some [false]]
@@ -54,10 +54,10 @@ private def branch (p : Party) : Protocol Data 0 :=
 -- The first child designates its first answer, then performs another
 -- check. The earlier answer belongs to the child that finishes last.
 #guard
-  let early : Protocol Data 0 :=
+  let early : Protocol Data (Fin 0) Unit :=
     .step (n := 0) (.test "V" fun _ => false) #v[] <|
     .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
-  let short : Protocol Data 0 := .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
+  let short : Protocol Data (Fin 0) Unit := .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
   ((allChecks "V" [early,short]).bind lower).toOption.any fun g =>
     g.map (·.dependencies) == [[],[],[],[1,0]] && results g [] == some [some [false]]
 
@@ -94,7 +94,7 @@ private def prior : RoundList Data :=
 
 -- Supply the same private bit again for opening. An inconsistent opening
 -- changes the verdict even though both rounds ran normally.
-private def work : Protocol Data 1 :=
+private def work : Protocol Data (Fin 1) Unit :=
   pouw "P" "V" .bit (.bit,1) (.bit,1) (fun x _ => some x) (fun x _ _ => some x)
     (fun xs => xs[2]? == xs[4]?)
 
@@ -121,8 +121,8 @@ private def guess : RoundList Data := challenge "V" [] (.bit,1) :: predict
 -- A second child can give P the answer before its guess.
 #guard
   let compare := fun (early : Bool) =>
-    let reveal : Protocol Data 1 :=
-      .step ⟨"P",.none,fun _ xs => xs.head?⟩ #v[0] <|
+    let reveal : Protocol Data (Fin 1) Unit :=
+      .step (.atParty "P" .none (fun _ xs => xs.head?)) #v[0] <|
       .step (.test "V" fun _ => true) #v[1] (.ret fun _ => 2)
     let test := (Protocol.ofRounds 1 predict).toOption.get (by rfl)
     let children := if early then [reveal,test] else [test,reveal]

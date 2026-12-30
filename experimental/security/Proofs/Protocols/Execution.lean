@@ -51,7 +51,7 @@ private theorem Exact.bind {w : StateM Log X} {r : Read X}
     obtain ⟨t,u,hg⟩ := (b x).split next
     exact ⟨l ++ t,by rw [e,u,List.append_assoc],hr.bind hg⟩
 
-private theorem action (a : Answers I) {n : Nat} (op : Action I n) (args : Option (List Message)) :
+private theorem action (a : Answers I) {n : Nat} (op : Protocol.Op I .any n) (args : Option (List Message)) :
     Exact (record a op args) (read a op args) := by
   constructor
   · intro h
@@ -88,7 +88,7 @@ private theorem iterate {S : Type} {n : Nat}
     apply (ih (fun i => ok i.succ) _).bind
     exact fun _ => Exact.pure _
 
-private theorem exact_run (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
+private theorem exact_run (a : Answers I) (g : Protocol I X Y) (x : X → Option Message) :
     Exact (play a g x) (replay a g x) := by
   unfold play replay interactFlow
   induction g with
@@ -114,12 +114,12 @@ private theorem exact_run (a : Answers I) (g : Dataflow (Instruction (Action I) 
     exact (iterate it _).bind fun _ => ih _
 
 /-- Continuing a graph retains every earlier delivery, in order. -/
-theorem play_extends (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message)
+theorem play_extends (a : Answers I) (g : Protocol I X Y) (x : X → Option Message)
     (h : Log) : ∃ suffix, ((play a g x).run h).2 = h ++ suffix := by
   obtain ⟨used,eq,_⟩ := (exact_run a g x).write h
   exact ⟨used,eq⟩
 
-theorem played (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
+theorem played (a : Answers I) (g : Protocol I X Y) (x : X → Option Message) :
     let (out,h) := (play a g x).run []
     Played a g x h out := by
   obtain ⟨h,e,ok⟩ := (exact_run a g x).write []
@@ -127,7 +127,7 @@ theorem played (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y
   simp only [e,List.nil_append]
   simpa using ok []
 
-variable {a : Answers I} {h : Log} {g : Dataflow (Instruction (Action I) WireFn) X Y}
+variable {a : Answers I} {h : Log} {g : Protocol I X Y}
   {x : X → Option Message} {y : Y → Option Message}
 
 theorem Played.reads (ok : Played a g x h y) : Reads (replay a g x) h y := by
@@ -150,13 +150,13 @@ private theorem split {r : Read X} {s : X → Read Y} {y : Y}
   obtain ⟨l,e,hr⟩ := ex first
   exact ⟨l,t,z,e,by simpa using hr [],next⟩
 
-theorem Played.comp {k : Dataflow (Instruction (Action I) WireFn) Y Z} {z : Z → Option Message}
+theorem Played.comp {k : Protocol I Y Z} {z : Z → Option Message}
     (ok : Played a (k.comp g) x h z) :
     ∃ l t y, h = l ++ t ∧ Played a g x l y ∧ Played a k y t z := by
   simp only [Played,replay,interactFlow,Dataflow.foldActions_comp] at ok
   exact split (exact_run a g x).split ok
 
-theorem Played.comp_withInput {k : Dataflow (Instruction (Action I) WireFn) (X ⊕ Y) Z} {z : Z → Option Message}
+theorem Played.comp_withInput {k : Protocol I (X ⊕ Y) Z} {z : Z → Option Message}
     (ok : Played a (k.comp g.withInput) x h z) :
     ∃ l t y, h = l ++ t ∧ Played a g x l y ∧ Played a k (Sum.elim x y) t z := by
   simp only [Played,replay,interactFlow,Dataflow.foldActions_comp_withInput] at ok
@@ -167,8 +167,8 @@ theorem Played.ret {f : Y → X} :
   change some (x ∘ f,h) = some (y,[]) ↔ _
   simp
 
-theorem Played.step {n : Nat} {op : Action I n} {args : Fin n → X}
-    {rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ Unit) Y} :
+theorem Played.step {n : Nat} {op : Protocol.Op I .any n} {args : Fin n → X}
+    {rest : Protocol I (X ⊕ Unit) Y} :
     Played a (.letOp (.action op) args rest) x h y ↔
     let xs := (List.ofFn (x ∘ args)).mapM id
     ∃ i tail, h = .turn i op.party xs (answer a i op xs) :: tail ∧
@@ -191,19 +191,19 @@ theorem Played.step {n : Nat} {op : Action I n} {args : Fin n → X}
         exact False.elim (bad ⟨rfl,rfl,rfl⟩)
 
 theorem Played.localWork {n : Nat} {K : Type} {f : WireFn n K} {args : Fin n → X}
-    {rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ K) Y} :
+    {rest : Protocol I (X ⊕ K) Y} :
     Played a (.letOp (.compute f) args rest) x h y ↔
       Played a rest (Sum.elim x (localResults (m := Id) f (x ∘ args)).get) h y := by
   simp only [Played,replay,interactFlow,Verity.Dataflow.foldActions_compute,localResults]
   split <;> rfl
 
 def arm {n : Nat} (a : Answers I) (b : Option Message)
-    (t e : Dataflow (Instruction (Action I) WireFn) X (Fin n)) (x : X → Option Message) :=
+    (t e : Protocol I X (Fin n)) (x : X → Option Message) :=
   branch (fun op => op) choice (fun _ => t.actions ++ e.actions) b
     (fun _ => replay a t x) (fun _ => replay a e x)
 
-theorem Played.cond {n : Nat} {b : X} {t e : Dataflow (Instruction (Action I) WireFn) X (Fin n)}
-    {rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ Fin n) Y} :
+theorem Played.cond {n : Nat} {b : X} {t e : Protocol I X (Fin n)}
+    {rest : Protocol I (X ⊕ Fin n) Y} :
     Played a (.cond b t e rest) x h y ↔
     ∃ l u z, h = l ++ u ∧ Reads (arm a (x b) t e x) l z ∧ Played a rest (Sum.elim x z) u y := by
   simp only [Played, replay, interactFlow, Dataflow.foldActions_cond]

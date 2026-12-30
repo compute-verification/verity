@@ -36,7 +36,7 @@ abbrev Kind.party (p : Party) : Kind I v → Party
 /-- What a turn returns once its arguments arrived: the prover's reply, or the verifier's coins at their width. -/
 abbrev Kind.value (a : Answers I) (p : Party) (h : Log) : Kind I v → Option Message
   | none => a.reply (nextTurn h p)
-  | some slot => (a.input (nextTurn h v) slot.1 : Option Message).bind (Move.sized slot.2)
+  | some slot => (a.input (nextTurn h v) slot.1 : Option Message).bind (Message.sized slot.2)
 
 /-- The log entry of one turn, played from the log `h`: its value where all its arguments arrived. -/
 def Entry (a : Answers I) (p : Party) (h : Log) (e : Delivery) (kind : Kind I v) : Prop :=
@@ -56,15 +56,15 @@ theorem Turns.results_length {a : Answers I} : ∀ {ks : List (Kind I v)} {h seg
 
 /-! ## One step of Core's run -/
 
-theorem play_action (a : Answers I) {X Y : Type} {n : Nat} (op : Action I n) (args : Fin n → X)
-    (rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ Unit) Y) (x : X → Option Message) (h : Log) :
+theorem play_action (a : Answers I) {X Y : Type} {n : Nat} (op : Protocol.Op I .any n) (args : Fin n → X)
+    (rest : Protocol I (X ⊕ Unit) Y) (x : X → Option Message) (h : Log) :
     (play a (.letOp (.action op) args rest) x).run h =
       (play a rest (Sum.elim x fun _ => answer a (nextTurn h op.party) op ((List.ofFn (x ∘ args)).mapM id))).run
         (h ++ [.turn (nextTurn h op.party) op.party ((List.ofFn (x ∘ args)).mapM id)
           (answer a (nextTurn h op.party) op ((List.ofFn (x ∘ args)).mapM id))]) := rfl
 
-theorem play_comp_withInput (a : Answers I) {X Y Z : Type} (g : Dataflow (Instruction (Action I) WireFn) X Y)
-    (k : Dataflow (Instruction (Action I) WireFn) (X ⊕ Y) Z) (x : X → Option Message) (h : Log) :
+theorem play_comp_withInput (a : Answers I) {X Y Z : Type} (g : Protocol I X Y)
+    (k : Protocol I (X ⊕ Y) Z) (x : X → Option Message) (h : Log) :
     (play a (k.comp g.withInput) x).run h =
       (play a k (Sum.elim x ((play a g x).run h).1)).run ((play a g x).run h).2 := by
   unfold play interactFlow
@@ -77,12 +77,12 @@ include prover other
 /-- One entry per slot, including skips. Only the prefix and the slot
     determine the arguments, even when an earlier message is missing. -/
 private theorem entry (slot : Slot I p v) (j : Nat) (h : Log) (xs : Option (List Message)) :
-    let op : Action I j := slot.action
+    let op : Protocol.Op I .any j := slot.action
     let i := nextTurn h op.party
     Entry a p h (.turn i op.party xs (answer a i op xs)) slot.challenge? := by
   refine ⟨xs, ?_⟩
   cases slot <;> cases xs <;>
-    simp [Slot.action, Slot.challenge?, Kind.party, Kind.value, answer, Action.respond, PrivateInput.respond,
+    simp [Slot.action, Slot.challenge?, Kind.party, Kind.value, answer, Protocol.Op.respond, PrivateInput.respond,
       prover, other]
   rfl
 
@@ -102,7 +102,7 @@ private theorem emit_turns (n k : Nat) (ss : List (Slot I p v)) {X : Type}
     · simpa using width
     · simp
   | cons slot ss ih =>
-    let op : Action I past.length := slot.action
+    let op : Protocol.Op I .any past.length := slot.action
     let i := nextTurn h op.party
     let xs := (List.ofFn (x ∘ past.get)).mapM id
     let y := answer a i op xs
@@ -115,7 +115,7 @@ private theorem emit_turns (n k : Nat) (ss : List (Slot I p v)) {X : Type}
 
 /-- The final verifier receives the statement followed by the results of
     exactly the slots that replay and concealment use. -/
-theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Protocol I n} (prepared : N.graph = g)
+theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Protocol I (Fin n) Unit} (prepared : N.graph = g)
     (x : Fin n → Option Message) :
     ∃ seg : Log,
       Turns a p (N.slots.map Slot.challenge?) [] seg ∧
@@ -141,16 +141,16 @@ theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Protocol I n} (prepa
       refine Fin.addCases (fun j => ?_) (fun j => ?_) i <;> simp [Fin.append]
     rw [join, List.ofFn_fin_append, values]
   have away : (v == a.prover) = false := by rw [prover]; exact beq_eq_false_iff_ne.mpr other
-  have verdict : answer a (nextTurn seg v) (Action.test v N.decide : Action I (n + N.slots.length))
+  have verdict : answer a (nextTurn seg v) (Protocol.Op.test v N.decide : Protocol.Op I .any (n + N.slots.length))
       ((List.ofFn x ++ results seg).mapM id) = ((List.ofFn x ++ results seg).mapM id).map fun xs => [N.decide xs] := by
     cases (List.ofFn x ++ results seg).mapM id with
     | none => rfl
-    | some xs => simp [answer, Action.test, away, Action.respond, PrivateInput.respond]; rfl
+    | some xs => simp [answer, Protocol.Op.test, away, Protocol.Op.respond, PrivateInput.respond]; rfl
   rw [Normalized.graph, play_comp_withInput, play_action]
   rw [show ((play a N.transcript x).run []).2 = seg from done, args]
-  change ((fun _ => answer a (nextTurn seg v) (Action.test v N.decide : Action I (n + N.slots.length))
+  change ((fun _ => answer a (nextTurn seg v) (Protocol.Op.test v N.decide : Protocol.Op I .any (n + N.slots.length))
     ((List.ofFn x ++ results seg).mapM id)), seg ++ [.turn (nextTurn seg v) v ((List.ofFn x ++ results seg).mapM id)
-      (answer a (nextTurn seg v) (Action.test v N.decide : Action I (n + N.slots.length))
+      (answer a (nextTurn seg v) (Protocol.Op.test v N.decide : Protocol.Op I .any (n + N.slots.length))
         ((List.ofFn x ++ results seg).mapM id))]) = _
   rw [verdict]
 

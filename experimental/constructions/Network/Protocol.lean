@@ -163,10 +163,10 @@ variable {I : Inputs} {X Y : Type}
     before them. -/
 def graph (K : Reader S) (p : Params S) (attester prover v : Party) (seen : I attester X) (observe : X → Message)
     (work : I prover Y) (declare : Y → Message → Option Message) (coin : I v Message × Nat)
-    (answer : Y → List Message → Option Message) : Protocol I 0 :=
+    (answer : Y → List Message → Option Message) : Protocol I (Fin 0) Unit :=
   .step (.source attester seen observe) #v[] <|
-  .step (.reply prover work declare) #v[0] <|
-  .step (.challenge v coin) #v[1] <|
+  .step (.read prover work declare) #v[0] <|
+  .step (.issue v coin) #v[1] <|
   .step (.ofFn prover (.ask work) fun y xs => answer y (List.ofFn xs)) #v[0,1,2] <|
   .step (.test v (test K p)) #v[0,1,3] (.ret fun _ => 4)
 

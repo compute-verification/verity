@@ -41,7 +41,7 @@ private theorem bind {f g : M X} {u w : X → M Y}
   obtain ⟨initial,eq⟩ := left.2 prev
   exact ⟨initial,tail.trans (congrArg (fun z => w z.1 z.2) eq)⟩
 
-private theorem action (op : Action I n) (args : Option (List Message)) (supply : Supply I) :
+private theorem action (op : Protocol.Op I .any n) (args : Option (List Message)) (supply : Supply I) :
     Replay a b (observe v a supply op args) (observe v b supply op args) := by
   rintro ⟨i,log⟩
   simp only [observe]
@@ -70,7 +70,7 @@ private theorem iterations {V : Type}
 private def choice (v : Party) (ps : List Party) (bit : Option Bool) : M Unit :=
   fun (i,log) => ((),i,if ps.contains v then .choice bit :: log else log)
 
-private theorem flow (g : Dataflow (Instruction (Action I) WireFn) X Y) (supply : Supply I)
+private theorem flow (g : Protocol I X Y) (supply : Supply I)
     (env : X → Option Message) :
     Replay a b (interactFlow g (fun op => op) (observe v a supply) (choice v) env)
       (interactFlow g (fun op => op) (observe v b supply) (choice v) env) := by
@@ -122,7 +122,7 @@ private theorem recorded (later h : View) : Consistent (script (answers (later +
       refine ⟨?_,prev⟩
       simp [script,answers,List.reverse_append]
 
-private theorem replay (g : Dataflow (Instruction (Action I) WireFn) (Fin n) Y)
+private theorem replay (g : Protocol I (Fin n) Y)
     (supply : Supply I) (inputs : Fin n → Message) :
     Consistent a (run v g a supply (start inputs)).2.2 ∧
     (Consistent b (run v g a supply (start inputs)).2.2 →
@@ -135,7 +135,7 @@ variable {V : Type}
 /-- A fixed script suffices for one fiber of any observation retaining the
     log. Replay on identical prover inputs preserves even the private wires.
     This applies to both the full view and the prefix with its statement. -/
-theorem script_fiber (v : Party) (g : Dataflow (Instruction (Action I) WireFn) (Fin n) Y)
+theorem script_fiber (v : Party) (g : Protocol I (Fin n) Y)
     (inputs : Fin n → Message) (see : State Y → V) (log : V → View)
     (reads : ∀ s, log (see s) = s.2.2) (audit : Auditor) (z : V) :
     ∃ cs, ∀ supply, see (run v g audit supply (start inputs)) = z ↔
@@ -154,7 +154,7 @@ theorem script_fiber (v : Party) (g : Dataflow (Instruction (Action I) WireFn) (
 
 /-- The experiment can include extra fields such as the statement, if
     these are determined by the final state and retain the auditor log. -/
-theorem scripts_iff (v : Party) (g : Dataflow (Instruction (Action I) WireFn) (Fin n) Y)
+theorem scripts_iff (v : Party) (g : Protocol I (Fin n) Y)
     (inputs : Fin n → Message) (see : State Y → V) (log : V → View)
     (reads : ∀ s, log (see s) = s.2.2) (rs : List R) (supply : X → R → Supply I)
     (supported : X → Prop) :
@@ -181,7 +181,7 @@ theorem scripts_iff (v : Party) (g : Dataflow (Instruction (Action I) WireFn) (F
       simp only [law,List.mem_map,fiber,bad,and_false,exists_false,not_false_eq_true]
   rw [count,count,(scripts cs x hx y hy).count_eq z]
 
-private theorem product (v : Party) (g : Protocol I n) (audit : Auditor)
+private theorem product (v : Party) (g : Protocol I (Fin n) Unit) (audit : Auditor)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (supply : R → T → Supply I) :
     views v g audit inputs rs ts supply =
       (rs.flatMap fun r => ts.map fun t => (r,t)).map fun rt =>
@@ -191,7 +191,7 @@ private theorem product (v : Party) (g : Protocol I n) (audit : Auditor)
 /-- Exact privacy on the actual graph, including both phases, for arbitrary
     adaptive auditors. The script test involves only nonadaptive runs.
     Sampling the common law must still be efficient for each auditor. -/
-theorem private_views_iff (v : Party) (g : Protocol I n) (inputs : Fin n → Message)
+theorem private_views_iff (v : Party) (g : Protocol I (Fin n) Unit) (inputs : Fin n → Message)
     (rs : List R) (ts : List T) (supply : X → R → T → Supply I)
     (supported : X → Prop) (efficient : List View → Prop)
     (reference : X) (ok : supported reference) :
@@ -274,7 +274,7 @@ theorem continuation_iff {B : Type} (supported : X → Prop) (rs : List R) (ts :
     equality in law suffices for equality of that boundary. Use the identity
     statistic when the whole boundary is visible. -/
 theorem private_prefix_iff {B : Type} {p : Party} {a : Protocol.Concealed I p v n}
-    {outer : Protocol.Outer I} {g : Protocol I n} (built : a.recurse outer = .ok g)
+    {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit} (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (ts : List T) (nonempty : ts ≠ [])
     (first : X → R → Supply I) (joint : X → R → T → Supply I)
     (supported : X → Prop) (efficient : List View → Prop)

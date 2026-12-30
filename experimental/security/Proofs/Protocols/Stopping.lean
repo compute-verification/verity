@@ -280,8 +280,8 @@ theorem total_stop {other : Supply I} {ys : List Message}
     continuation can use the whole public prefix. Only the stopping
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
-theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
+theorem private_stopping_on_iff {T : Type} {source : Protocol I (Fin n) Unit (.publicCoin p v)}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)
@@ -333,8 +333,8 @@ theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) U
     continuation can use the whole public prefix. Only the stopping
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
-theorem private_stopping_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
+theorem private_stopping_iff {T : Type} {source : Protocol I (Fin n) Unit (.publicCoin p v)}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)

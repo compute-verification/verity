@@ -222,7 +222,7 @@ private theorem fix_tape (slots : List (Slot I p v)) (input : List Message)
 /-- For each fixed input and padded prover, one private tape works
     across the entire verifier experiment. The source verifier checks
     only the projected messages. Aborts stay in the denominator. -/
-theorem simulate_padded (g : Interaction I p v (Fin n) Unit) (input : List Message)
+theorem simulate_padded (g : Protocol I (Fin n) Unit (.publicCoin p v)) (input : List Message)
     (len : input.length = n) (available : ∀ width, samples width ≠ [])
     (failure : Normalize.Transcript I v → Prop) :
     let a := Normalize.schedule g

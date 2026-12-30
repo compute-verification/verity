@@ -12,11 +12,11 @@ variable {I : Inputs} {X : Type} {Y : Type}
 def pous (p a v : Party) (count : Nat) (witness : I p X)
     (address : Fin count → I a Message × Nat) (measurement : Fin count → I a Y)
     (read : X → Message → Option Message)
-    (timely : Fin count → Y → List Message → Bool) : Protocol I 1 :=
-  let probe : Fin count → Protocol I 1 := fun i =>
-    .step (.challenge a (address i)) #v[0] <|
-    .step (.reply p witness read) #v[1] <|
-    .step ⟨a,.ask (measurement i),fun x xs => some [timely i x xs]⟩ #v[0,1,2]
+    (timely : Fin count → Y → List Message → Bool) : Protocol I (Fin 1) Unit :=
+  let probe : Fin count → Protocol I (Fin 1) Unit := fun i =>
+    .step (.issue a (address i)) #v[0] <|
+    .step (.read p witness read) #v[1] <|
+    .step (.atParty a (.ask (measurement i)) (fun x xs => some [timely i x xs])) #v[0,1,2]
       (.ret fun _ => 3)
   Verity.Dataflow.comp (.letOp (.action (.all a)) (fun i : Fin count => .inr (i,())) <|
     .letOp (.action (.all v)) (fun _ : Fin 1 => .inr ()) (.ret Sum.inr)) ((Dataflow.mapIndexed probe).rewire fun _ => 0).withInput

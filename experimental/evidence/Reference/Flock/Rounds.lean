@@ -48,7 +48,7 @@ theorem unroll_of_flat (p : Dataflow (Instruction Op W) X Y) (wire : ∀ {k}, Op
       | none => simp [h] at ok
       | some r => simp only [Dataflow.unrollLoops]; rw [ih _ (by rw [h]; rfl)]
 
-theorem schedule_of_flat (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Action I k) {next : Nat}
+theorem schedule_of_flat (p : Dataflow (Instruction Op WireFn) X Y) (action : ∀ {k}, Op k → Protocol.Op I .any k) {next : Nat}
     (inputs : X → Fin next) {r : RoundList I × (Y → Nat)}
     (ok : scheduleFlat p (fun op => (action op).wire) next inputs = some r) : schedule p action next inputs = some r := by
   unfold schedule
@@ -84,7 +84,7 @@ theorem turnsWired_eq (check : List Rounds.Message → Bool) (seen : List Nat) (
 
 /-- One action with its wires named once is the `step`, renamed. -/
 theorem readWired_eq {I : Inputs} {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) O) :
+    (a : Protocol.Op I .any deps.length) (w : Fin k → S) (rest : Protocol I (Fin (k+1)) O) :
     readWired deps early a w (rest.rewire (wired w)) = (readAt deps early a rest).rewire w := by
   have next : (Sum.map w (id : Unit → Unit) ∘ fun j : Fin (k+1) => if h : j.val < k then Sum.inl ⟨j.val,h⟩ else Sum.inr ()) =
       wired w := by
@@ -102,10 +102,10 @@ theorem graphOf_steps (turns : List Turn) (check : List Rounds.Message → Bool)
 
 /-- One listed action is one round, then the rest. -/
 theorem scheduleFlat_readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (a : Action I deps.length) (rest : Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) O) :
+    (a : Protocol.Op I .any deps.length) (rest : Protocol I (Fin (k+1)) O) :
     scheduleFlat (readAt deps early a rest) (fun a => a.wire) k id =
       (scheduleFlat rest (fun a => a.wire) (k+1) id).map fun r =>
-        (⟨a.party,deps,a.privateInput,a.function,false⟩ :: r.1,r.2) := by
+        (a.number deps :: r.1,r.2) := by
   unfold readAt Dataflow.step
   simp only [scheduleFlat,scheduleFlat_rewire]
   have scope : (Sum.elim (Fin.castSucc ∘ id) (fun _ : Unit => Fin.last k) ∘ fun j : Fin (k+1) =>
@@ -125,7 +125,7 @@ theorem scheduleFlat_readAt {I : Inputs} {k : Nat} {O : Type} (deps : List Nat) 
   cases scheduleFlat rest (fun a => a.wire) (k+1) id with
   | none => rfl
   | some r =>
-    simp only [Option.bind_eq_bind,Option.bind_some,Option.map_some,Action.wire]
+    simp only [Option.bind_eq_bind,Option.bind_some,Option.map_some,Protocol.Op.wire]
     rw [args]
     rfl
 
@@ -183,9 +183,7 @@ variable {turns : List Turn} {check : List Rounds.Message → Bool}
 
 theorem Turn.round_eq (seen : List Nat) (start i : Nat) (t : Turn) :
     t.round seen start i =
-      ⟨(t.action start i (k := (t.reads seen start i).length)).party,t.reads seen start i,
-        (t.action start i (k := (t.reads seen start i).length)).privateInput,
-        (t.action start i (k := (t.reads seen start i).length)).function,false⟩ := by
+      (t.action start i (k := (t.reads seen start i).length)).number (t.reads seen start i) := by
   cases t <;> rfl
 
 /-- The turns from position start+i are scheduled to their rounds, then the

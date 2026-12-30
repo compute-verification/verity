@@ -137,7 +137,7 @@ def Slot.round (i : Nat) : Slot I p v → Round I
   | .challenge slot _ => Rounds.challenge v (List.range i) slot
   | .reply w req active f =>
     ⟨p,List.range i,.whenActive req active,fun x xs => match x with
-      | some a => (f a xs).bind (Move.sized w)
+      | some a => (f a xs).bind (Message.sized w)
       | none => some (List.replicate w false),false⟩
 
 variable (a : Normalized I p v n)

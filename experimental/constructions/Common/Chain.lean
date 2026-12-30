@@ -21,15 +21,15 @@ variable {I : Inputs}
 structure Turn (I : Inputs) where
   arity : Nat → Nat
   wires : ∀ k, Vector (Fin (k+1)) (arity k)
-  action : ∀ k, Action I (arity k)
+  action : ∀ k, Protocol.Op I .any (arity k)
 
 /-- The turns in order, each reading only its wires. The result is the last message. -/
-def line : (k : Nat) → List (Turn I) → Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) Unit
+def line : (k : Nat) → List (Turn I) → Protocol I (Fin (k+1)) Unit
   | k, [] => .ret fun _ => Fin.last k
   | k, t :: ts => .step (t.action k) (t.wires k) (line (k+1) ts)
 
 /-- A chain of turns in which each reads every earlier message. Wire 0 is the graph's input. -/
-def chain : (k : Nat) → List (∀ n, Action I n) → Dataflow (Instruction (Action I) WireFn) (Fin (k+1)) Unit
+def chain : (k : Nat) → List (∀ n, Protocol.Op I .any n) → Protocol I (Fin (k+1)) Unit
   | k, [] => .ret fun _ => Fin.last k
   | k, a :: as => .step (a (k+1)) (Vector.ofFn id) (chain (k+1) as)
 
@@ -43,8 +43,8 @@ def history {Op : Nat → Type 1} {out : Nat} : (k : Nat) → (xs : List (∀ n,
 
 open Verity.Dataflow in
 theorem live_history {p v : Party} {R : Type} {out : Nat} (k : Nat)
-    (xs : List (∀ n, Move I p v R n)) (h : k+1+xs.length = out) (check : List Message → Bool) :
-    Interaction.live (history k xs h) check =
+    (xs : List (∀ n, Protocol.Op I (.publicCoin p v R) n)) (h : k+1+xs.length = out) (check : List Message → Bool) :
+    Protocol.live (history k xs h) check =
       chain k (xs.map (fun a n => (a n).native) ++ [fun _ => .test v check]) := by
   induction xs generalizing k with
   | nil =>
@@ -53,14 +53,14 @@ theorem live_history {p v : Party} {R : Type} {out : Nat} (k : Nat)
       funext i
       simp [Vector.get]
       rfl
-    simp only [Interaction.live, history, mapActions_ret, List.map_nil, List.nil_append,
+    simp only [Protocol.live, history, mapActions_ret, List.map_nil, List.nil_append,
       chain, step, eq, rewire, comp, atom]
     congr 2
     · funext i
       simp
   | cons a xs ih =>
-    rw [List.map_cons, List.cons_append, chain, Interaction.live, history,
-      mapActions_step, comp_step, ← Interaction.live, ih]
+    rw [List.map_cons, List.cons_append, chain, Protocol.live, history,
+      mapActions_step, comp_step, ← Protocol.live, ih]
 
 /-- The replies a log records, in order. -/
 def said (h : Log) : List (Option Message) := h.filterMap fun
@@ -91,11 +91,11 @@ def NoInput : Inputs := fun _ _ => Empty
 
 /-- The verdict of a run on the graph's inputs xs: what the graph returns when party p replies by σ and
     every other party follows the graph. -/
-def outcomeOf {n : Nat} (xs : Fin n → Message) (g : Protocol I n) : Option Message :=
+def outcomeOf {n : Nat} (xs : Fin n → Message) (g : Protocol I (Fin n) Unit) : Option Message :=
   ((σ.play p input g fun i => some (xs i)).run []).1 ()
 
 /-- The verdict of a run on a graph's one input d. -/
-def outcome (g : Protocol I 1) : Option Message := outcomeOf σ p input (fun _ => d) g
+def outcome (g : Protocol I (Fin 1) Unit) : Option Message := outcomeOf σ p input (fun _ => d) g
 
 /-- The reply of a line's turn after the log h, and the log with it. -/
 def lineReply (h : Log) (t : Turn I) : Option Message :=
@@ -103,28 +103,28 @@ def lineReply (h : Log) (t : Turn I) : Option Message :=
 def lineTurn (h : Log) (t : Turn I) : Log := ((σ.record p input (t.action h.length) (t.args d h)).run h).2
 
 /-- One turn of a chain against a prover: the action reads the graph's input and every reply so far. -/
-def turn (h : Log) (a : ∀ n, Action I n) : Log :=
+def turn (h : Log) (a : ∀ n, Protocol.Op I .any n) : Log :=
   ((σ.record p input (a (h.length + 1)) ((some d :: said h).mapM id)).run h).2
 
 /-- The reply of a chain's turn. -/
-def reply (h : Log) (a : ∀ n, Action I n) : Option Message :=
+def reply (h : Log) (a : ∀ n, Protocol.Op I .any n) : Option Message :=
   ((σ.record p input (a (h.length + 1)) ((some d :: said h).mapM id)).run h).1
 
-theorem record_fst {n : Nat} (op : Action I n) (args : Option (List Message)) (h : Log) :
+theorem record_fst {n : Nat} (op : Protocol.Op I .any n) (args : Option (List Message)) (h : Log) :
     (σ.record p input op args h).1 = args.bind fun xs =>
       if op.party == p then σ (delivered p h ++ [xs]) else op.respond (input (nextTurn h op.party)) xs := rfl
 
-theorem turn_eq (h : Log) (a : ∀ n, Action I n) : turn σ p input d h a =
+theorem turn_eq (h : Log) (a : ∀ n, Protocol.Op I .any n) : turn σ p input d h a =
     h ++ [.turn (nextTurn h (a (h.length + 1)).party) (a (h.length + 1)).party
       ((some d :: said h).mapM id) (reply σ p input d h a)] := rfl
 
 theorem said_append (h t : Log) : said (h ++ t) = said h ++ said t := List.filterMap_append ..
 
-theorem said_turn (h : Log) (a : ∀ n, Action I n) :
+theorem said_turn (h : Log) (a : ∀ n, Protocol.Op I .any n) :
     said (turn σ p input d h a) = said h ++ [reply σ p input d h a] := by rw [turn_eq,said_append]; rfl
 
 /-- A turn delivered every message, whose reply is y, adds y and counts for its party. -/
-theorem said_next {h : Log} {ms : List Message} (s : said h = ms.map some) (a : ∀ n, Action I n) {y : Message}
+theorem said_next {h : Log} {ms : List Message} (s : said h = ms.map some) (a : ∀ n, Protocol.Op I .any n) {y : Message}
     (made : (if (a (h.length + 1)).party == p then σ (delivered p h ++ [d :: ms])
       else (a (h.length + 1)).respond (input (nextTurn h (a (h.length + 1)).party)) (d :: ms)) = some y) :
     said (turn σ p input d h a) = (ms ++ [y]).map some ∧
@@ -134,7 +134,7 @@ theorem said_next {h : Log} {ms : List Message} (s : said h = ms.map some) (a : 
   rw [said_turn,s,reply,StateT.run,record_fst,args,Option.bind_some,made,List.map_append]
   rfl
 
-theorem length_turn (h : Log) (a : ∀ n, Action I n) : (turn σ p input d h a).length = h.length + 1 := by
+theorem length_turn (h : Log) (a : ∀ n, Protocol.Op I .any n) : (turn σ p input d h a).length = h.length + 1 := by
   simp [turn_eq]
 
 theorem said_lineTurn (h : Log) (t : Turn I) :
@@ -143,8 +143,8 @@ theorem said_lineTurn (h : Log) (t : Turn I) :
 theorem length_lineTurn (h : Log) (t : Turn I) : (lineTurn σ p input d h t).length = h.length + 1 :=
   List.length_append
 
-private theorem run_step {k n : Nat} (op : Action I n) (wires : Vector (Fin (k+1)) n)
-    (rest : Dataflow (Instruction (Action I) WireFn) (Fin (k+1+1)) Unit) (x : Fin (k+1) → Option Message) (h : Log) :
+private theorem run_step {k n : Nat} (op : Protocol.Op I .any n) (wires : Vector (Fin (k+1)) n)
+    (rest : Protocol I (Fin (k+1+1)) Unit) (x : Fin (k+1) → Option Message) (h : Log) :
     (σ.play p input (.step op wires rest) x).run h =
       let y := (σ.record p input op ((List.ofFn (x ∘ wires.get)).mapM id)).run h
       (σ.play p input rest (snoc x y.1)).run y.2 := by
@@ -185,7 +185,7 @@ theorem play_line (ts : List (Turn I)) : (σ.play p input (line 0 ts) fun _ => s
     (fun _ => (some d :: said (ts.foldl (lineTurn σ p input d) [])).getLast?.join, ts.foldl (lineTurn σ p input d) []) :=
   play_line_from σ p input d ts 0 [] _ rfl (by simp [said])
 
-private theorem play_chain_from (as : List (∀ n, Action I n)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
+private theorem play_chain_from (as : List (∀ n, Protocol.Op I .any n)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
     k = h.length → List.ofFn x = some d :: said h → (σ.play p input (chain k as) x).run h =
       (fun _ => (some d :: said (as.foldl (turn σ p input d) h)).getLast?.join, as.foldl (turn σ p input d) h) := by
   induction as with
@@ -197,18 +197,18 @@ private theorem play_chain_from (as : List (∀ n, Action I n)) : ∀ (k : Nat) 
     exact ih (h.length + 1) _ _ (length_turn σ p input d h a).symm (by rw [ofFn_snoc,inv]; exact congrArg (some d :: ·) (said_turn σ p input d h a).symm)
 
 /-- **The run of a chain is its turns one after another.** ONE execution, any prover, any private inputs. -/
-theorem play_chain (as : List (∀ n, Action I n)) : (σ.play p input (chain 0 as) fun _ => some d).run [] =
+theorem play_chain (as : List (∀ n, Protocol.Op I .any n)) : (σ.play p input (chain 0 as) fun _ => some d).run [] =
     (fun _ => (some d :: said (as.foldl (turn σ p input d) [])).getLast?.join, as.foldl (turn σ p input d) []) :=
   play_chain_from σ p input d as 0 [] _ rfl (by simp [said])
 
-theorem length_turns (as : List (∀ n, Action I n)) : ∀ h : Log,
+theorem length_turns (as : List (∀ n, Protocol.Op I .any n)) : ∀ h : Log,
     (as.foldl (turn σ p input d) h).length = h.length + as.length := by
   induction as with
   | nil => intro h; rfl
   | cons a as ih => intro h; rw [List.foldl_cons,ih,length_turn,List.length_cons]; omega
 
 /-- A chain's turns only add to the log, one reply each. -/
-theorem turns_append (as : List (∀ n, Action I n)) : ∀ h : Log,
+theorem turns_append (as : List (∀ n, Protocol.Op I .any n)) : ∀ h : Log,
     ∃ t, as.foldl (turn σ p input d) h = h ++ t ∧ (said t).length = as.length := by
   induction as with
   | nil => intro h; exact ⟨[],(List.append_nil h).symm,rfl⟩
@@ -217,13 +217,13 @@ theorem turns_append (as : List (∀ n, Action I n)) : ∀ h : Log,
     obtain ⟨t,eq,len⟩ := ih (turn σ p input d h a)
     exact ⟨_ :: t,by rw [List.foldl_cons,eq,turn_eq,List.append_assoc]; rfl,congrArg (· + 1) len⟩
 
-theorem length_said_turns (as : List (∀ n, Action I n)) :
+theorem length_said_turns (as : List (∀ n, Protocol.Op I .any n)) :
     (said (as.foldl (turn σ p input d) [])).length = as.length := by
   obtain ⟨t,eq,len⟩ := turns_append σ p input d as []
   rw [eq]; exact len
 
 /-- The first m messages of a run are those of its first m turns. -/
-theorem said_take (as : List (∀ n, Action I n)) (m : Nat) :
+theorem said_take (as : List (∀ n, Protocol.Op I .any n)) (m : Nat) :
     (said (as.foldl (turn σ p input d) [])).take m = said ((as.take m).foldl (turn σ p input d) []) := by
   conv => lhs; rw [← List.take_append_drop m as,List.foldl_append]
   obtain ⟨t,eq,len⟩ := turns_append σ p input d (as.drop m) ((as.take m).foldl (turn σ p input d) [])
@@ -236,7 +236,7 @@ theorem said_take (as : List (∀ n, Action I n)) (m : Nat) :
   · rw [List.eq_nil_of_length_eq_zero (l := said t) (by omega),List.append_nil,List.take_of_length_le (by omega)]
 
 /-- Message t of a run is the reply of turn t to the messages before it. -/
-theorem said_at (as : List (∀ n, Action I n)) {t : Nat} (lt : t < as.length) :
+theorem said_at (as : List (∀ n, Protocol.Op I .any n)) {t : Nat} (lt : t < as.length) :
     (said (as.foldl (turn σ p input d) []))[t]? =
       some (reply σ p input d ((as.take t).foldl (turn σ p input d) []) as[t]) := by
   have len := length_said_turns σ p input d (as.take t)
@@ -249,8 +249,8 @@ variable {σ p input d}
 
 /-- Each message of a chain's run is there, and is its turn's: the prover's reply to all it was delivered, or
     the action's on the messages before. ONE execution, any prover, any inputs. -/
-theorem message_at {as : List (∀ n, Action I n)}
-    {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Action I n)
+theorem message_at {as : List (∀ n, Protocol.Op I .any n)}
+    {ms : List Message} (all : said (as.foldl (turn σ p input d) []) = ms.map some) (t : Nat) (a : ∀ n, Protocol.Op I .any n)
     (at_ : as[t]? = some a) : ∃ (g : Log) (m : Message), g.length = t ∧ ms[t]? = some m ∧
       (if (a (t+1)).party == p then σ (delivered p g ++ [d :: ms.take t])
         else (a (t+1)).respond (input (nextTurn g (a (t+1)).party)) (d :: ms.take t)) = some m := by
@@ -268,7 +268,7 @@ theorem message_at {as : List (∀ n, Action I n)}
 
 /-- **An accepted run's messages pass the closing test.** ONE execution, any prover, any private
     inputs: a chain closed by the verifier's test, whose run returns accept. -/
-theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I n)) (check : List Message → Bool)
+theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Protocol.Op I .any n)) (check : List Message → Bool)
     (ok : outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [true]) :
     ∃ ms, said (as.foldl (turn σ p input d) []) = ms.map some ∧ check (d :: ms) = true := by
   unfold outcome outcomeOf at ok
@@ -280,20 +280,20 @@ theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Action I
   | none => simp [all] at ok
   | some ms =>
     refine ⟨ms,eq_map_some all,?_⟩
-    simp [all,Action.test,Action.respond,PrivateInput.respond,ne] at ok
+    simp [all,Protocol.Op.test,Protocol.Op.respond,PrivateInput.respond,ne] at ok
     have ok : some [check (d :: ms)] = some [true] := ok
     simpa using ok
 
 /-- **The closing test decides the run**: where every turn sent its message, the run's verdict is the
     test's on them. ONE execution. -/
-theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Action I n)) (check : List Message → Bool)
+theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Protocol.Op I .any n)) (check : List Message → Bool)
     {ms : List Message} (sent : said (as.foldl (turn σ p input d) []) = ms.map some) :
     outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [check (d :: ms)] := by
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
   rw [outcome,outcomeOf,play_chain,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
     List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst,sent,
     show (some d :: ms.map some).mapM id = some (d :: ms) from mapM_map_some (d :: ms)]
-  simp [Action.test,Action.respond,PrivateInput.respond,ne]
+  simp [Protocol.Op.test,Protocol.Op.respond,PrivateInput.respond,ne]
   rfl
 
 /-- **An accepted run of the verifier's one test**: a graph whose one turn is a test of its inputs, whatever
@@ -305,11 +305,11 @@ theorem test_accepted {m n : Nat} {v : Party} (other : v ≠ p) {check : List Me
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
   have given : (List.ofFn ((fun i => some (xs i)) ∘ wires)).mapM id = some (List.ofFn (xs ∘ wires)) := by
     rw [← mapM_map_some,List.map_ofFn]; rfl
-  simpa [outcomeOf,Strategy.play,interactFlow,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret,Strategy.record,Action.test,Action.respond,
+  simpa [outcomeOf,Strategy.play,interactFlow,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret,Strategy.record,Protocol.Op.test,Protocol.Op.respond,
     PrivateInput.respond,ne,given,StateT.run,bind,StateT.bind,pure,StateT.pure] using ok
 
-private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Action I n)) : ∀ h : Log,
-    (∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →
+private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Protocol.Op I .any n)) : ∀ h : Log,
+    (∀ (pre : List (∀ n, Protocol.Op I .any n)) (a : ∀ n, Protocol.Op I .any n), pre ++ [a] <+: as →
       ∀ n, n = h.length + pre.length + 1 → (a n).party ≠ p → ∀ xs,
         (a n).respond (u (nextTurn (pre.foldl (turn σ p u d) h) (a n).party)) xs =
           (a n).respond (w (nextTurn (pre.foldl (turn σ p u d) h) (a n).party)) xs) →
@@ -330,8 +330,8 @@ private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n
 
 /-- **The log is fixed by the inputs its turns read.** Over the executions of one prover: if two
     families of private inputs give every turn of another party the same response, the logs are equal. -/
-theorem turns_fixed {u w : Nat → Provider I Id} (as : List (∀ n, Action I n))
-    (same : ∀ (pre : List (∀ n, Action I n)) (a : ∀ n, Action I n), pre ++ [a] <+: as →
+theorem turns_fixed {u w : Nat → Provider I Id} (as : List (∀ n, Protocol.Op I .any n))
+    (same : ∀ (pre : List (∀ n, Protocol.Op I .any n)) (a : ∀ n, Protocol.Op I .any n), pre ++ [a] <+: as →
       (a (pre.length + 1)).party ≠ p → ∀ xs,
         (a (pre.length + 1)).respond (u (nextTurn (pre.foldl (turn σ p u d) []) (a (pre.length + 1)).party)) xs =
           (a (pre.length + 1)).respond (w (nextTurn (pre.foldl (turn σ p u d) []) (a (pre.length + 1)).party)) xs) :

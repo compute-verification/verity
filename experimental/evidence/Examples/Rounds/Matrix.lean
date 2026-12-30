@@ -131,7 +131,7 @@ private def lastChild (i : Fin 4) (b : Bool) : Bool :=
 def right (reg : Registration) : Message :=
   List.ofFn (pack fun i => Vector.ofFn (reg i)).get
 
-def registration : Protocol Input 1 :=
+def registration : Protocol Input (Fin 1) Unit :=
   .step (.source "V" .registration right) #v[] <|
   .step (.test "V" (onStatement readCommitments fun d xs => xs == [registered d]))
     #v[0,1] (.ret fun _ => 2)
@@ -163,17 +163,17 @@ def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
 
 -- This two-frame encoding belongs to the transparent example alone.
-def proofBody : Interaction Input "P" "V" (Fin 1) (Fin 6) :=
-  let stages := spotStages (Op := Move Input "P" "V" Nat) (.challenge (.stageOne,2))
+def proofBody : Protocol Input (Fin 1) (Fin 6) (.publicCoin "P" "V") :=
+  let stages := spotStages (Op := Protocol.Op Input (.publicCoin "P" "V")) (.challenge (.stageOne,2))
     (.reply 16 .witness fun x xs => intermediate x (xs 1)) (.challenge (.stageTwo,1))
-  let frames : Interaction Input "P" "V" (Fin 4) (Fin 6) :=
+  let frames : Protocol Input (Fin 4) (Fin 6) (.publicCoin "P" "V") :=
     .step (.reply 256 .witness fun x xs => frame 0 x (List.ofFn xs)) #v[1,3] <|
     .step (.reply 256 .witness fun x xs => frame 1 x (List.ofFn xs)) #v[1,3] (.ret id)
   frames.comp stages
 
-def proofGraph : Protocol Input 1 :=
+def proofGraph : Protocol Input (Fin 1) Unit :=
   Verity.Dataflow.comp (.atom (.action (.test "V" (onStatement readCommitments checkFrames))))
-    (proofBody.mapActions Move.action)
+    (Protocol.direct proofBody)
 
 def proof : RoundList Input := (lower proofGraph).toOption.get (by rfl)
 
@@ -199,7 +199,7 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
   return (List.finRange 6).all (fun j => List.ofFn (expected j) == List.ofFn (read j)) &&
     Pearl.checkTile salt i (value ∘ read)
 
-def work (tiles : List (Fin 4)) : Protocol Input 1 :=
+def work (tiles : List (Fin 4)) : Protocol Input (Fin 1) Unit :=
   pouw "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
 def recognise (d : Message) (s : SPOT.Table (Fin 4) (Fin 2) (Fin 4)) : Bool :=

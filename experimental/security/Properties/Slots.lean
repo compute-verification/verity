@@ -91,19 +91,19 @@ def publicInterface (commit : Commit) (inputs : List Message) :
 def answer {α : Type} (supply : Supply I) (k width : Nat) (req : I p α)
     (active : List Message → Bool) (f : α → List Message → Option Message)
     (xs : List Message) : Option Message :=
-  if active xs then (supply k req).bind fun a => (f a xs).bind (Move.sized width)
+  if active xs then (supply k req).bind fun a => (f a xs).bind (Message.sized width)
   else some (List.replicate width false)
 
 /-- A convenient local sufficient condition. It covers arbitrary wire
     values, even ones no execution reaches. Total below is the weaker
     condition on reached active replies. -/
-def TotalMove {m : Nat} (supply : Supply I) : Move I p v Nat m → Prop
+def TotalReply {m : Nat} (supply : Supply I) : Protocol.Op I (.publicCoin p v) m → Prop
   | .reply width req f => ∀ k args, ∃ msg,
-    ((supply k req).bind fun a => (f a args).bind (Move.sized width)) = some msg
+    ((supply k req).bind fun a => (f a args).bind (Message.sized width)) = some msg
   | .challenge .. | .compute .. => True
 
-def TotalReplies {X Y : Type} (supply : Supply I) (g : Interaction I p v X Y) : Prop :=
-  ∀ a ∈ g.actions, TotalMove supply a.2
+def TotalReplies {X Y : Type} (supply : Supply I) (g : Protocol I X Y (.publicCoin p v)) : Prop :=
+  ∀ a ∈ g.actions, TotalReply supply a.2
 
 /-- Every reached active request succeeds at its advertised width.
     Quantification includes arbitrary malformed strings. A refusal needs

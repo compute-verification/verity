@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.Flock.Spot.Slots
-public import Proofs.Constructions.Flock.Spot.Interaction
+public import Proofs.Constructions.Flock.Spot.Protocol
 public import constructions.Spot.Protocol
 
 /-!
@@ -81,9 +81,9 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
 `h` messages select fit the capacity, and `i` is below their number. -/
 def leafActive (h : Nat) (select : List Message → Option (List Message)) (capacity : Nat) (i : Fin capacity) :
     List Message → Bool := fun xs =>
-  (true && Move.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
+  (true && Protocol.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
       (xs.take (1 + h))[j.val]?.getD [])).map List.length) none == [true]) &&
-    Move.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
+    Protocol.controls capacity ((select (List.ofFn fun j : Fin (1 + h) =>
       (xs.take (1 + h))[j.val]?.getD [])).map List.length) (some i) == [true]
 
 /-! ## The projection -/
@@ -222,6 +222,6 @@ theorem project_spot {d : Message} {xs : List Message}
     rw [List.take_take, Nat.min_eq_left hj, Nat.add_comm, List.take_succ_cons]
   unfold leafActive
   rw [ofFn_positions _ _ (by rw [head, List.length_cons, List.length_take]; omega), head, asked]
-  simp [Move.controls, fits]
+  simp [Protocol.controls, fits]
 
 end FlockArgument.Spot

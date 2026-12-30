@@ -46,7 +46,7 @@ def load (path : System.FilePath) : IO (Setting × Array (Option Message) × Byt
 
 end Playback
 
-private abbrev Graph (X Y : Type) := Interaction Ask "prover" "verifier" X Y
+private abbrev Graph (X Y : Type) := Protocol Ask X Y (.publicCoin "prover" "verifier")
 
 -- This test sets a public ceiling of 12 KiB for an intermediate reply.
 -- Use the same delimiter as the bounded replies in other interactions.
@@ -55,7 +55,7 @@ private def limit := 12 * 1024 * 8
 private def decode (turns : Array Turn) (messages : List Message) : Option (List Message) :=
   messages.zipIdx.mapM fun (m,i) => do
     match ← turns[i]? with
-    | .reply => if i+2 < turns.size then Move.unpad m else some m
+    | .reply => if i+2 < turns.size then Protocol.unpad m else some m
     | .coins _ => some m
 
 -- Rebuild the statement for the selected instances. A different schedule
@@ -72,9 +72,9 @@ private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : 
 private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1) (Fin 1) :=
   let turns := schedule.turns.toArray
   let body := fun i : Fin turns.size =>
-    let op : Move Ask "prover" "verifier" Nat 1 := match turns[i] with
+    let op : Protocol.Op Ask (.publicCoin "prover" "verifier") 1 := match turns[i] with
       | .reply =>
-        if i.val+2 < turns.size then .reply (limit+1) (.reply (4+i)) fun x _ => some (Move.pad limit x)
+        if i.val+2 < turns.size then .reply (limit+1) (.reply (4+i)) fun x _ => some (Protocol.pad limit x)
         else .reply (8*schedule.bound) (.reply (4+i)) fun x _ => some x
       | .coins w => .challenge (.coins (4+i),w)
     -- Keep the preceding message as the carry and each turn as an output.
@@ -139,11 +139,11 @@ def main (args : List String) : IO Unit := do
   Playback.need (challengeWidths == [4,8 * SPOT.challengeBytes 30 16] ++
     setting.schedule.coinTurns.map Prod.snd && rounds == 4+n+1) "changed Flock schedule"
   IO.eprintln s!"Checked the normalized schedule of {rounds} rounds"
-  let out ← IO.ofExcept (runFlow graph Move.action (Playback.provider sent) (fun _ _ => pure ()) Fin.elim0)
+  let out ← IO.ofExcept (runFlow (Protocol.direct graph) (Playback.provider sent) (fun _ _ => pure ()) Fin.elim0)
   Playback.need (out () == some [true]) "direct Flock verdict"
   IO.eprintln s!"Direct SPOT over Flock passed, {n} Flock messages"
   let scheduled := fixed.graph
-  let checked ← IO.ofExcept (runFlow scheduled (fun op => op) (Playback.provider sent)
+  let checked ← IO.ofExcept (runFlow scheduled (Playback.provider sent)
     (fun _ _ => throw "unresolved branch") Fin.elim0)
   Playback.need (checked () == some [true]) "normalized graph verdict"
   IO.eprintln "Normalized graph over Flock passed"
@@ -154,7 +154,7 @@ def main (args : List String) : IO Unit := do
   let .ok wrapped := hidden.recurse (Rounds.Examples.discloseGraph "prover" "verifier")
     | throw (IO.userError "outer graph")
   let provided := sent ++ Array.replicate (hidden.privateSize / 2) (some [])
-  let result ← IO.ofExcept (runFlow wrapped (fun op => op) (Playback.provider provided)
+  let result ← IO.ofExcept (runFlow wrapped (Playback.provider provided)
     (fun _ _ => throw "unresolved branch") Fin.elim0)
   Playback.need (result () == some [true]) "transparent recursive verdict"
   IO.eprintln "Transparent recursion over Flock passed"
@@ -163,7 +163,7 @@ def main (args : List String) : IO Unit := do
   Playback.need (separate () == result ()) "separate recursive parties"
   IO.eprintln "Separate prover and verifier agreed with transparent recursion"
   let transcript := fixed.transcript
-  let messages ← IO.ofExcept (runFlow transcript id (Playback.provider sent)
+  let messages ← IO.ofExcept (runFlow transcript (Playback.provider sent)
     (fun _ _ => throw "unresolved branch") Fin.elim0)
   let h := Array.ofFn messages
   let actual := (h.extract 4 (4+n)).toList.mapM id
@@ -171,7 +171,7 @@ def main (args : List String) : IO Unit := do
     actual.bind (decode setting.schedule.turns.toArray) == answers.toList.mapM id)
     "normalized run changed messages"
   IO.eprintln s!"Normalized replay matched all messages and {challengeWidths.length} challenges"
-  let check := fun m => (runFlow wrapped (fun op => op) (Playback.provider m)
+  let check := fun m => (runFlow wrapped (Playback.provider m)
     (fun _ _ => throw "unresolved branch") Fin.elim0).toOption.bind (· ()) == some [false]
   Playback.need (check (provided.modify 2 (·.map fun m => m.modify 0 (!·)))) "changed stage-two commitment"
   IO.eprintln "Refused a changed stage-two commitment"

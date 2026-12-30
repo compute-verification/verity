@@ -36,7 +36,7 @@ def declared (m : Message) : Option Declaration :=
   if m.isEmpty then some {} else do some { window := some (← (Core.canonicalJson (← bytes? m)).toOption) }
 
 /-- Pearl+, the prover answering by `commit` and `open_`. -/
-def graph (d : Declared) (sampleBytes : Nat) : Protocol Ask 1 :=
+def graph (d : Declared) (sampleBytes : Nat) : Protocol Ask (Fin 1) Unit :=
   pearl Boundary.bytes { draws := d.draws } declared "prover" "verifier" .held (.salt, 8 * CHALLENGE_BYTES)
     (.sample, 8 * sampleBytes)
     (fun x salt => do ((commit d x.workload x.tapes (← bytes? salt)).toOption).map bitsOf)

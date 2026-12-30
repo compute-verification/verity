@@ -47,11 +47,11 @@ private def supply (x : Recording) : Provider Input (Except String) :=
 private def resultIs (g : RoundList Input) (x : Recording) (b : Bool) :=
   (g.results (supply x)).toOption == some [some [b]]
 
-private def evaluate (graph : Protocol Input 0) (x : Recording) :=
-  (runFlow graph (fun op => op) (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0).map (· ())
+private def evaluate (graph : Protocol Input (Fin 0) Unit) (x : Recording) :=
+  (runFlow graph (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0).map (· ())
 
 -- The parties produce replies online. Neither path needs a history.
-private def projects (graph : Protocol Input 0) (x : Recording) : IO Bool := do
+private def projects (graph : Protocol Input (Fin 0) Unit) (x : Recording) : IO Bool := do
   let out ← separate graph (fun request => IO.ofExcept (supply x request)) Fin.elim0
   return (evaluate graph x).toOption == some (out ())
 
@@ -74,7 +74,7 @@ private def check (label : String) (ok : Bool) : IO Unit := do
 
 private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
 
-private def exercise (label : String) (argument : Protocol Input 1) : IO Unit := do
+private def exercise (label : String) (argument : Protocol Input (Fin 1) Unit) : IO Unit := do
   let .ok graph := combinedGraph argument | throw (IO.userError "period graph")
   for x in [{}, {clock := Store.lateRead}, {network := fun _ => []}] do
     check s!"{label} projection" (← projects graph x)
@@ -163,7 +163,7 @@ def runChecks : IO Unit := do
   let .ok second := combinedGraph recursive | throw (IO.userError "period two")
   let both := (Verity.Dataflow.ret fun b : Bool => if b then .inr () else .inl (.inr ())).comp
     ((second.rewire Sum.inl).withInput.comp first.withInput)
-  let run := runFlow both (fun a => a) twoPeriods (fun _ _ => throw "unexpected choice") Fin.elim0
+  let run := runFlow both twoPeriods (fun _ _ => throw "unexpected choice") Fin.elim0
   let .ok (answers,true) := run.run false | throw (IO.userError "missing observation")
   check "fresh measurement each period" (answers false == some [true] && answers true == some [false])
   IO.println "Round passed routing, accounting, sampling, abort and two-period checks"

@@ -108,7 +108,7 @@ def inner (d : Message) : RoundList Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
 -- One declared message drives both the choice of repetition and the check.
-private abbrev Graph (X Y : Type) := Interaction Input "P" "V" X Y
+private abbrev Graph (X Y : Type) := Protocol Input X Y (.publicCoin "P" "V")
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
   let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
@@ -129,7 +129,7 @@ private def argument : Graph (Fin 0) Unit :=
 def padded : RoundList Input := (Normalize.schedule argument).protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped : Except String (Rounds.Protocol Input 0) :=
+private def wrapped : Except String (Rounds.Protocol Input (Fin 0) Unit) :=
   argument |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
 
 private def paired := finish start fun xs =>
@@ -143,8 +143,8 @@ private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))
 
-private def runGraph (g : Rounds.Protocol Input 0) (x : Witness) (r s : Nat) : Bool :=
-  let out := runFlow g (fun op => op) (supply x r s) (fun _ _ => pure ()) Fin.elim0
+private def runGraph (g : Rounds.Protocol Input (Fin 0) Unit) (x : Witness) (r s : Nat) : Bool :=
+  let out := runFlow g (supply x r s) (fun _ _ => pure ()) Fin.elim0
   out.toOption.any fun f => f () == some [true]
 
 private def run (g : RoundList Input) (x : Witness) (r s : Nat) : Bool :=
@@ -244,7 +244,7 @@ def exercise : IO Unit := do
   checkDesigns true
   checkWeights
   let .ok recursive := wrapped | throw (IO.userError "padded SPOT through recursion")
-  let live := argument.mapActions Move.action
+  let live := Protocol.direct argument
   let g := padded
   let short := finish start checkOnce
   let seeds := List.range 32

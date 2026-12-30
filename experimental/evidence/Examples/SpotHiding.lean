@@ -282,16 +282,16 @@ def check : List Message → Bool
 
 /-- The base argument's message reads the two samples. The verdict reads
     the statement's four messages and that message. -/
-def graph : Protocol Ask 0 :=
-  .step ⟨"prover", .ask .secret, fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2]⟩ #v[] <|
-  .step (Action.challenge "verifier" (.first, 0)) #v[0] <|
-  .step (Action.reply "prover" .secret fun x _ => some [mask (!x.1) x.2.2]) #v[1] <|
-  .step (Action.challenge "verifier" (.second, 1)) #v[2] <|
-  .step ⟨"prover", .ask .secret, fun x ms => some [baseHonest
+def graph : Protocol Ask (Fin 0) Unit :=
+  .step (.atParty "prover" (.ask .secret) (fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2])) #v[] <|
+  .step (Protocol.Op.issue "verifier" (.first, 0)) #v[0] <|
+  .step (Protocol.Op.read "prover" .secret fun x _ => some [mask (!x.1) x.2.2]) #v[1] <|
+  .step (Protocol.Op.issue "verifier" (.second, 1)) #v[2] <|
+  .step (.atParty "prover" (.ask .secret) (fun x ms => some [baseHonest
       ((design (C := Bool)).statement () ((honest mask).first () x.1 x.2.1) () ((honest mask).second () x.1 x.2.1 () x.2.2)
         (sampled ms) ())
-      ((honest mask).witness () x.1 x.2.1 () x.2.2 (sampled ms) ()) ()]⟩ #v[1,3] <|
-  .step (Action.test "verifier" check) #v[0,1,2,3,4] <|
+      ((honest mask).witness () x.1 x.2.1 () x.2.2 (sampled ms) ()) ()])) #v[1,3] <|
+  .step (Protocol.Op.test "verifier" check) #v[0,1,2,3,4] <|
   .ret fun _ => 5
 
 def provider (x : Bool × (Bool × Bool) × Bool) (k : Bool) : Provider Ask (Except String) := fun

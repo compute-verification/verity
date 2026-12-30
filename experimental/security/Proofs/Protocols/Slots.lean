@@ -1,6 +1,6 @@
 module
 
-public import security.Proofs.Protocols.Interaction
+public import security.Proofs.Protocols.Replies
 public import security.Proofs.Protocols.Routing
 public import security.Proofs.Protocols.Scope
 public import security.Proofs.Protocols.Adaptive
@@ -31,9 +31,9 @@ theorem fixed_shape (ss : Layout I p v) (ws : List Nat) :
       intro policy
       simp only [shape,play,eq]
 
-/-- For every Interaction, including both arms of conditionals and all
+/-- For every protocol, including both arms of conditionals and all
     scan copies. No claim here that the private requests will be answered. -/
-theorem fixed_normalize (g : Interaction I p v (Fin n) Unit)
+theorem fixed_normalize (g : Protocol I (Fin n) Unit (.publicCoin p v))
     (rs : List R) (supported : X → Prop) :
     ScriptPrivate (fun _ _ => shape (C := Option Message) (Normalize.schedule g).slots []) rs supported := by
   obtain ⟨t,eq⟩ := fixed_shape (C := Option Message) (Normalize.schedule g).slots []
@@ -124,7 +124,7 @@ theorem legal {α : Type} {width : Nat} {req : I p α}
   · rename_i on
     obtain ⟨_,_,step⟩ := Option.bind_eq_some_iff.mp eq
     obtain ⟨b,_,size⟩ := Option.bind_eq_some_iff.mp step
-    unfold Move.sized at size
+    unfold Message.sized at size
     split at size
     · rename_i len
       cases size
@@ -308,7 +308,7 @@ theorem private_conceal {b : Normalized I p v n} {key : Nat → I p Message}
 
 /-- On a complete, well-formed history, honest source acceptance gives
     a true outer statement. This needs no hiding or totality. -/
-theorem ready_conceal {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
+theorem ready_conceal {source : Protocol I (Fin n) Unit (.publicCoin p v)} {key : Nat → I p Message}
     (built : (Normalize.schedule source).conceal key commit = .ok a) (inputs : Fin n → Message)
     (route : Routed a commit randomness audit supply (Normalize.schedule source).slots 0
       (initial (List.ofFn inputs)) (List.ofFn inputs) [] real)
@@ -332,8 +332,8 @@ theorem ready_conceal {source : Interaction I p v (Fin n) Unit} {key : Nat → I
     total replies (including on malformed histories) and perfect
     replay on Generated transcripts. The latter quantifies over arbitrary
     well-sized challenge strings, including unused ones. -/
-theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
+theorem private_normalize {A T : Type} {source : Protocol I (Fin n) Unit (.publicCoin p v)}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I (Fin n) Unit}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)

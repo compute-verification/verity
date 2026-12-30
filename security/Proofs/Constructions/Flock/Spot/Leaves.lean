@@ -154,7 +154,7 @@ noncomputable def leafCoins (S : Statements F K commit eval C) (dz : Design C B)
 
 /-- ONE run of the composed graph `g` against `τ` returns the verdict one, on the declaration `d`, the head's
 challenge messages `heads` and each copy's coins `coin`. -/
-def wins (g : Protocol Ask 1) (d : Message) (τ : Strategy) (turns : List Turn) (heads : List Message)
+def wins (g : Protocol Ask (Fin 1) Unit) (d : Message) (τ : Strategy) (turns : List Turn) (heads : List Message)
     (coin : ℕ → ℕ → Option Message) : Prop :=
   ((play (τ.answers "prover" (tapeOf heads (coinTurns turns) coin) g fun _ => some d) g fun _ => some d).run
     []).1 () = some [true]
@@ -162,7 +162,7 @@ def wins (g : Protocol Ask 1) (d : Message) (τ : Strategy) (turns : List Turn) 
 open Classical in
 /-- **The session prover of a selected block**: the numbered reply the session prover (`sessionOf`) of the block's
 copy is, on the coins the earlier copies hold. -/
-noncomputable def leafProver (g : Protocol Ask 1) (d : Message) (τ : Strategy)
+noncomputable def leafProver (g : Protocol Ask (Fin 1) Unit) (d : Message) (τ : Strategy)
     (ss : List (Stage Ask "verifier" Wit)) (turns : List Turn) (msg : C → Message)
     (S : Statements F K commit eval C) (dz : Design C B) (cs : List C) (b : B) (ω : Argued.Coins F) :
     Rounds.Reply Ask :=
@@ -206,7 +206,7 @@ open Classical in
 `Leaves`: for each selected block, Flock's run against `leafProver` accepts, and it reads none of the block's coins. -/
 theorem leaves (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
-    (check : List Message → Bool) (n : ℕ) {g : Protocol Ask 1}
+    (check : List Message → Bool) (n : ℕ) {g : Protocol Ask (Fin 1) Unit}
     (prepared : normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) = g)
     (τ : Strategy) (d : Message) (msg : C → Message) {dz : Design C B} {coins : List (List C)}
     (full : coins.length = ss.length) (S : Statements F K commit eval C)
@@ -284,7 +284,7 @@ open Classical in
 theorem spot_flock [Fintype Q] (coverage : Constructions.Spot.Coverage dz K.kid coins harmful m)
     (refined : Refined dz K coins.length) (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
-    (check : List Message → Bool) (n : ℕ) {g : Protocol Ask 1}
+    (check : List Message → Bool) (n : ℕ) {g : Protocol Ask (Fin 1) Unit}
     (prepared : normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) = g)
     (τ : Strategy) (d : Message) (msg : C → Message) (full : coins.length = ss.length)
     (S : Statements F K commit eval C) (total : S.Total dz coins)

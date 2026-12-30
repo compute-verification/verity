@@ -116,7 +116,7 @@ variable {I : Inputs} {X : Type}
 check on the declaration `select` reads. -/
 def p2 (B : Boundary) (select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)) (p a v : Party)
     (witness : I p X) (seed : I a Message × Nat) (sample : I a Message) (measurement : I a Measurement)
-    (receipt : X → Message → Option Message) (opening : X → Message → Message → Option Message) : Protocol I 1 :=
+    (receipt : X → Message → Option Message) (opening : X → Message → Message → Option Message) : Protocol I (Fin 1) Unit :=
   Rounds.poub p a v witness seed sample measurement receipt (fun y _ _ => some y) opening
     (fun z => onStatement select (B.accepts z))
 
@@ -176,8 +176,8 @@ theorem poub_accepted {Y Z : Type} {p a v : Party} {witness : I p X} {seed : I a
   simp +decide [List.ofFn_succ, Vector.get] at h0 h1 h2 h3 h4 h5 yes ⊢
   subst yes
   cases m0 <;> cases m1 <;> cases m2 <;> cases m3 <;> cases m4 <;>
-    simp [answer, hab, hvb, Action.challenge, Action.reply, Action.reply₂, Action.ofFn, Action.respond,
-      Action.all, PrivateInput.respond, andBits] at h0 h1 h2 h3 h4 h5
+    simp [answer, hab, hvb, Protocol.Op.issue, Protocol.Op.read, Protocol.Op.read₂, Protocol.Op.ofFn, Protocol.Op.respond,
+      Protocol.Op.all, PrivateInput.respond, andBits] at h0 h1 h2 h3 h4 h5
   rename_i s r q o b
   change Option.bind (ans.input i0 seed.1) _ = _ at h0
   change Option.bind (ans.input i2 sample) _ = _ at h2
@@ -185,12 +185,13 @@ theorem poub_accepted {Y Z : Type} {p a v : Party} {witness : I p X} {seed : I a
   obtain ⟨s', e0, h0⟩ := Option.bind_eq_some_iff.mp h0
   obtain ⟨y, e2, h2⟩ := Option.bind_eq_some_iff.mp h2
   obtain ⟨z, e4, h4⟩ := Option.bind_eq_some_iff.mp h4
+  unfold Message.sized at h0
   split at h0 <;> cases h0
   cases h4
   have hpass : pass z [d, s, r, q, o] = true := by simpa [pure] using h5
   refine ⟨⟨d, s, r, q, o⟩, rfl, (fun | 0 => i0 | 1 => i1 | 2 => i2 | 3 => i3 | 4 => i4 | 5 => i5), ?_, e0, ‹_›, h1,
     y, e2, h2, h3, z, e4, hpass⟩
-  simp [Transcript.log, Action.challenge, Action.reply, Action.reply₂, Action.ofFn, Action.all, hpass]
+  simp [Transcript.log, Protocol.Op.issue, Protocol.Op.read, Protocol.Op.read₂, Protocol.Op.ofFn, Protocol.Op.all, hpass]
 
 variable {B : Boundary} {select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)} {p a v : Party}
   {witness : I p X} {seed : I a Message × Nat} {sample : I a Message} {measurement : I a Measurement}

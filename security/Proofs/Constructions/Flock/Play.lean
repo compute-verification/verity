@@ -66,14 +66,14 @@ theorem numbered_argued (f : List Message → Option Message) : Handler.numbered
 
 /-- One run's handler answers the prover's actions by `f` and every other action from the run's coins. -/
 theorem liveG_argued (s : Setting) (f : List Message → Option Message) (first : Message) (ω : Live s) (i : ℕ)
-    {k : ℕ} (a : Rounds.Action Ask k) (xs : List Message) :
+    {k : ℕ} (a : Rounds.Protocol.Op Ask .any k) (xs : List Message) :
     liveG s (argued f) first ω i a xs =
       .ok (if a.party = "prover" then f xs else a.respond (m := Id) (coins s first ω) xs) := by
   unfold liveG argued
   obtain ⟨party, ask, function⟩ := a
   by_cases hp : party = "prover"
   · simp [hp]
-  · simp only [hp, ↓reduceIte]
+  · simp only [Rounds.Protocol.Op.party_atParty, hp, ↓reduceIte]
     split
     all_goals
       refine Rounds.Execution.respond_ok _ (fun r => ?_) xs
