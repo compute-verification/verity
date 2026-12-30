@@ -20,6 +20,7 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
 import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
 import Proofs.Constructions.FlockTyped.DeployedOpeningResidual
+import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
@@ -62,6 +63,8 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `lastEquation_deployed`).
 `DeployedOpeningResidual.lean`, the last word's weights are the deployed final check's (`ResidualDeployed`,
 `residual_deployed`).
+`DeployedOpeningBasis.lean`, the deployed basis at the original point is the typed batched basis's (`basis_bridge`,
+`basis_residual`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
 queries' law (`ask_correct`).
