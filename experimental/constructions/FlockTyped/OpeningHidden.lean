@@ -5,7 +5,8 @@ prover blinds the folded word with its repetition's pair of extra lanes, and the
 argument as two equations (`handOver`). From the blinded word's claim on, the check is Flock's `checkFrom`, in the
 clear, at the masked schedule. Level 0's queries read its rows cut to their lanes, and what the pair and the padding
 add (`blindSum`) is batched at level 0's query coin with the blinded claim, no lane round lying between; level 0's paths
-are at rows of `extraLanes` words more. -/
+are at rows of `extraLanes` words more. Wide-leaf statements, at m = 32..35 where the deployed level 0 has other
+lanes than `firstLanes`, are not covered. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
