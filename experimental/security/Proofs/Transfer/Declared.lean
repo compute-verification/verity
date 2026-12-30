@@ -12,6 +12,22 @@ open Verity Program
 variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool}
   {ws : List W} {L num den : Nat}
 
+section
+variable {f : W → J → Bool} {E : W → Prop} {F G : Nat}
+
+theorem Size.minimum (run : Size X f F E) : ∃ n, MinSize X f n E := by
+  induction F using Nat.strongRecOn with
+  | ind n ih =>
+    by_cases h : ∃ m, m < n ∧ Size X f m E
+    · obtain ⟨m,lt,hm⟩ := h
+      exact ih m lt hm
+    exact ⟨n,run,fun a ok => Nat.le_of_not_lt fun lt => h ⟨a,lt,ok⟩⟩
+
+theorem MinSize.unique (a : MinSize X f F E) (b : MinSize X f G E) : F = G :=
+  Nat.le_antisymm (a.least _ b.fits) (b.least _ a.fits)
+
+end
+
 theorem SourceBound.hardness (sources : SourceBound ws X T L num den) :
     SizeLowerBound ws X T L num den := by
   rintro E a ⟨C,size,feed,pin,ok⟩ lt

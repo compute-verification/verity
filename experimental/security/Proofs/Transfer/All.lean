@@ -17,6 +17,7 @@ public import security.Proofs.Transfer.Sources
 public import security.Proofs.Transfer.Stages
 public import security.Proofs.Transfer.Completion
 public import security.Proofs.Transfer.Marginal
+public import security.Proofs.Transfer.Cost
 public import security.Proofs.Transfer.Imports
 public import security.Proofs.Transfer.TwoBits
 public import security.Proofs.Transfer.Checkpoints

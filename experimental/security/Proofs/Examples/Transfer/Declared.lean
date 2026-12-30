@@ -1,6 +1,7 @@
 module
 
 public import security.Proofs.Examples.Transfer.TwoReads
+public import security.Proofs.Examples.Transfer.LogicalReads
 public import security.Proofs.Examples.Transfer.TwoMul
 public import security.Proofs.Examples.Transfer.RowScale
 
@@ -8,6 +9,7 @@ public import security.Proofs.Examples.Transfer.RowScale
 
 * Reads.passiveFrontier and Reads.frontier characterize two receiver models.
   TwoReads.optimal describes every exact two-gate circuit for two responses.
+* Read.exact prices logical NAND reads, including repeated addresses.
 * TwoMul.hardness, TwoMul.sources and TwoMul.simplicity fix one axis of
   the masked product at a time.
 * LongDot.sources counts checkpoint gates. LongDot.Shared.tests verifies

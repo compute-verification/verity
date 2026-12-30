@@ -9,7 +9,7 @@ lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
 basis=(verity/Dataflow verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
-definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity,Task,Communication,Declared,Transfer}
+definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity,Task,Communication,Declared,Transfer,Cost}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Hashing,Leakage,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
@@ -22,7 +22,7 @@ claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Project
 transfer=(security/Proofs/Transfer/{Declared,Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
   security/Proofs/Transfer/{Cut,Profile,DistributionalComm,Bound,Cover,Choices}
   security/Proofs/Transfer/{ShortMasks,Robust,Sampling,Offsets,Batch,Rates,Survivors,Inspections}
-  security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal}
+  security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal,Cost}
   security/Proofs/Transfer/{Subsets,FixedOutputs,FixedGates,FixedInputs,Replay}
   security/Proofs/Transfer/{Parents,Reproduce,Links,MaskedReplay,Products,Projection}
   security/Proofs/Transfer/{Cone,Sensitivity,LeafTests,Layer,Groups,AllInputs}
@@ -56,9 +56,9 @@ examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Look
   security/Proofs/Examples/Transfer/{SampledProducts,EdgeExample,SameInputs,GroupSizes}
   security/Proofs/Examples/Transfer/{SharedGates,FixedProducts,SampledXor,SampledExample}
   security/Proofs/Examples/Transfer/{LongDot,LongPair,LongTests,LongCircuit,LongCorrect,LongLaws,LongHardness}
-  security/Proofs/Examples/Transfer/{RowMasks,RowLocality,Steer,RowTests,RowCorrect,RowCircuit,RowCost,RowScale,Declared}
+  security/Proofs/Examples/Transfer/{RowMasks,RowLocality,Steer,RowTests,RowCorrect,RowCircuit,RowCost,RowScale,LogicalReads,Declared}
   security/Proofs/Examples/Transfer/{VaryingInputs,LongTransfer,LongOutputs,LongExample,RowExample}
-  security/Proofs/Examples/Transfer/{RawProducts,RowJoint,RowInspections,RowBatch}
+  security/Proofs/Examples/Transfer/{RawProducts,RowJoint,MatmulCost,ReadCost,RowInspections,RowBatch}
   security/Proofs/Examples/Transfer/{LongErrors,RowErrors,SkipProducts,OnDemand,AfterSampling,RowChoices}
   security/Proofs/Examples/Transfer/{NandChain,OneBit,UniformChain,ChainExample,PackedChain}
   security/Proofs/Examples/Transfer/{SaltedExample,DynamicHash,PopulatedCases})
@@ -166,7 +166,7 @@ import Lean.Elab.BuiltinCommand
 open Lean
 run_elab do
   let modules := (← getEnv).header.modules
-  for name in [`security.Definitions.Task, `security.Definitions.Transfer,
+  for name in [`security.Definitions.Task, `security.Definitions.Transfer, `security.Definitions.Cost,
       `security.Proofs.Examples.Transfer.ReadParity, `security.Proofs.Examples.Transfer.TwoMulTransfer] do
     if modules.any (·.module == name) then
       throwError "Declared-function proofs depend on {name}"

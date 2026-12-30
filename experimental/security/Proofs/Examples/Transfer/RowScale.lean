@@ -37,16 +37,17 @@ theorem fits {h : Nat} (port : Layout tiles side terms h) :
 
 /-- At any fixed operands, a circuit for the entire declaration must supply
     its checkpoints. Count the sources of those checkpoints alone. -/
-theorem hardness {h : Nat} (port : Layout tiles side terms h) (x : Bits h)
-    {rs : List (V → Bool)} (coins : Uniform rs) :
+theorem checkpoint_bound {h a d e keep : Nat} (port : Layout tiles side terms h) (x : Bits h)
+    {rs : List (V → Bool)} (coins : Uniform rs)
+    (depth : d + 1 = 89*a) (room : keep + 2*4*d*(tags*side) + 256*e ≤ cells) :
     SizeLowerBound rs (fun z => X (x,z)) (fun z => answer (label grid) port (x,z))
-      (retain * (terms * 5)) 1 (2^64) := by
+      (keep * (terms * 5)) 1 (2^a) := by
   rintro E c ⟨C,cost,feed,read,ok⟩ small
   apply Nat.le_of_not_gt
   intro often
   let pin := read ∘ Sum.inl
-  have high : rs.length < 2^64 * hits rs (fun z =>
-      near (output (label grid) port) errors x z (trace C feed X (x,z) ∘ pin)) := by
+  have high : rs.length < 2^a * hits rs (fun z =>
+      near (output (label grid) port) e x z (trace C feed X (x,z) ∘ pin)) := by
     rw [Nat.one_mul] at often
     refine Nat.lt_of_lt_of_le often (Nat.mul_le_mul_left _ (hits.mono _ ?_))
     intro z hz
@@ -55,10 +56,35 @@ theorem hardness {h : Nat} (port : Layout tiles side terms h) (x : Bits h)
     unfold near
     rw [eq]
     exact Nat.le_trans (Nat.le_of_eq (List.countP_eq_zero.mpr (by simp [wrong]))) (Nat.zero_le _)
-  have lower := LongDot.sources (d := 89*64-1) (keep := retain)
+  have lower := LongDot.sources
     (output (label grid) port) (tests (labels grid) port) coins
-    (by decide) (by decide) x feed pin high
+    depth room x feed pin high
   exact Nat.not_le_of_gt small (Nat.le_trans lower (Nat.le_trans (List.length_filter_le _ _) cost))
+
+theorem hardness {h : Nat} (port : Layout tiles side terms h) (x : Bits h)
+    {rs : List (V → Bool)} (coins : Uniform rs) :
+    SizeLowerBound rs (fun z => X (x,z)) (fun z => answer (label grid) port (x,z))
+      (retain * (terms * 5)) 1 (2^64) :=
+  checkpoint_bound (d := 89*64-1) (e := errors) port x coins (by decide) (by decide)
+
+/-- Exact agreement permits zero checkpoint errors. -/
+abbrev floorF := (cells - 2*4*88*(tags*side))*(terms*5)
+
+theorem exact_hardness {h : Nat} (port : Layout tiles side terms h)
+    {rs : List (V → Bool)} (coins : Uniform rs) {F : Nat}
+    (run : Size (@X V h) (answer (label grid) port) F) : floorF ≤ F := by
+  obtain ⟨C,l,feed,p,ok⟩ := run
+  let x : Bits h := fun _ => false
+  have lower := checkpoint_bound (d := 88) (a := 1) (e := 0)
+    (keep := cells - 2*4*88*(tags*side)) port x coins (by decide) (by decide)
+  apply Nat.le_of_not_gt
+  intro small
+  have bound := lower (fun _ => True) F ⟨C,l,feed,p,fun z _ => ok (x,z) trivial⟩ small
+  have pos := List.length_pos_of_mem (coins.full (fun _ => false))
+  have eq : hits rs (fun _ => True) = rs.length :=
+    List.countP_eq_length.mpr (by simp)
+  rw [eq] at bound
+  omega
 
 /-- Over 95% of the entire cap, conditional on frequent agreement. -/
 theorem fraction : 95 * cap ≤ 100 * (retain * (terms * 5)) := by decide

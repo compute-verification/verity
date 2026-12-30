@@ -33,6 +33,12 @@ abbrev Size (X : W → I → Bool) (f : W → J → Bool) (c : Nat)
     (E : W → Prop := fun _ => True) : Prop :=
   X ⟶[BitOp.eval,E,c] f
 
+/-- The minimum is attained. An impossible function has no minimum. -/
+structure MinSize {W I J : Type} (X : W → I → Bool) (f : W → J → Bool)
+    (n : Nat) (E : W → Prop := fun _ => True) : Prop where
+  fits : Size X f n E
+  least : ∀ a, Size X f a E → n ≤ a
+
 /-- Any circuit smaller than L agrees with f on at most num/den of the draws. -/
 def SizeLowerBound (ws : List W) (X : W → I → Bool) (f : W → J → Bool)
     (L num den : Nat) :=

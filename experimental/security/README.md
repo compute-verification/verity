@@ -460,6 +460,8 @@ Both functions take the same input $x$ and challenges $\sigma$. Write $w=(x,\sig
 
 For example, `f w` is the whole vector of declared values and `f w j` is bit $j$. If $w$ is itself the vector of available bits, use `inputs = id`. Otherwise specify the available bits explicitly. In a [read](../constructions/README.md#comparing-circuit-costs), the draw can include the write key while the circuit sees only retained bits and a fresh challenge. If two draws in $E$ give the same input bits, one fixed circuit must give the same answers on both.
 
+For exact NAND costs, see [joint circuit cost](Proofs/Transfer/README.md#joint-circuit-cost). The same definitions give bounds on shareability and the cost multiplier for masked matmul and logical reads.
+
 #### Three families of properties
 
 1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
