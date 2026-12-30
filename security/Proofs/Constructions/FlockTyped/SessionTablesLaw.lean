@@ -55,7 +55,8 @@ theorem checkMaskedRepetition_tables [Inhabited Digest] (padding : F) (tauLeaf :
   exact congrArg (fun sums =>
     let h := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap (laneClaim f.1.total r c.opening.opening)
       sums r c.opening o.table
-    let inner := checkInner node leaf tauLeaf packing.bit point low m.pads (f.2.2 ++ h.1) m.inner c.inner o.inner
+    let inner :=
+      checkInner node leaf tauLeaf saltBits packing.bit point low m.pads (f.2.2 ++ h.1) m.inner c.inner o.inner
     (f.2.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)) (checkFront_sums lagrange skip pinned packing facts S (fun i => (links i).lift)
       (read m.covered).zerocheck (read m.covered).lincheck (read m.covered).ringSwitch c.plain)
 

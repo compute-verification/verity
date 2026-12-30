@@ -9,7 +9,7 @@ Fix $P$ and $z$ before the random draws. Write $\langle P(z),V(r)\rangle=1$ for 
 | When | Bits available to P |
 |---|---|
 | Before the first round | Constants, registered values, prior state and private inputs from $z$, then the first batch of private coins. |
-| When the router contacts P | A choice if P participates in either arm, or a signal that its action ran or was skipped. A reached action receives the routed arguments in order. |
+| When the reference execution records a delivery to P | A choice if P participates in either arm, or a signal that its action ran or was skipped. A reached action receives the routed arguments in order. |
 | At reached prover turn $i$, starting at zero | External batch $i$ from $z$ and private coin batch $i+1$. |
 | During a send | P selects every outgoing bit from the gates already available. |
 

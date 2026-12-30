@@ -172,14 +172,14 @@ end back
 
 section shape
 variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
-  [Inhabited Digest] (ω : Nat → E) (padding : E) (node : Digest → Digest → Digest)
+  [Inhabited Digest] (ω : Nat → E) (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (low : E → Nat) (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
 
 omit [DecidableEq E] in
 /-- **The masked opening has the masked schedule's shape**, at coins of its lengths. -/
-theorem hiddenOpening_shaped (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S)
-    (k : HiddenCoins E) (fit : k.opening.FitAt (hiddenSchedule S.m) S) :
-    (hiddenOpening ω padding node leaf low saltBits pack unpack S w bl rep b k).2.Shaped S.m := by
+theorem hiddenOpening_shaped (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E) (rep : Nat)
+    (b : Batched E E S) (k : HiddenCoins E) (fit : k.opening.FitAt (hiddenSchedule S.m) S) :
+    (hiddenOpening ω node leaf low saltBits pack unpack S w cm bl rep b k).2.Shaped S.m := by
   obtain ⟨⟨point, batch, folds, rounds, query⟩, pair⟩ := k
   obtain ⟨-, ff, each, fr, -⟩ := fit
   simp only at ff each fr

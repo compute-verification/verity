@@ -43,13 +43,14 @@ def MaskedCoins.degenerate {S : Constraints} (c : MaskedCoins E S) : Bool :=
 def MaskedCoins.stops {S : Constraints} (c : MaskedCoins E S) : Bool := c.degenerate || decide (c.inner.β = 0)
 
 /-- **Masked Flock's repetition, its answer at any coins** `rep`: the plain repetition's first three phases and the
-    masked opening on the table, their messages covered at the closed pads, and the inner argument's answer on the rows
-    that the check of those messages leaves; with whether the inner argument's batched row fails on the pads. -/
-def maskedRepetitionResponse [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
-    (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
+    masked opening on the table, from what its hidden commitment keeps, `cm`, their messages covered at the closed pads,
+    and the inner argument's answer on the rows that the check of those messages leaves; with whether the inner
+    argument's batched row fails on the pads. -/
+def maskedRepetitionResponse [Inhabited Digest] (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E)
+    (rep : Nat) (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
     (MaskedOpenings Digest E × MaskedResponse Digest E S) × Bool :=
   let ((b, repeated), zr, lr, sr) := honestFront lagrange skip pinned packing S w.table links c.plain
-  let (o, r) := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep b c.opening
+  let (o, r) := hiddenOpening ω node leaf low saltBits packing.pack packing.bit S w cm bl rep b c.opening
   let p := { drawn with h := closePads S drawn.h }
   let m := cover p.h ⟨zr, lr, sr, r⟩
   let (b, _, rows) := maskedFront lagrange skip pinned packing S links m (repeated + p.h (Slot.c : Slot S).index) c.plain
@@ -60,10 +61,10 @@ def maskedRepetitionResponse [Inhabited Digest] (S : Constraints) (w : Witness S
 /-- **Masked Flock's repetition**: its answer, or none at coins where it stops (`MaskedCoins.stops`) and where the
     inner argument's batched row fails on the pads. The mask slot's rank test reads the earlier repetitions' coins too,
     so the session adds it (`MaskedCoins.stopsAfter`). -/
-def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
-    (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
+def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E)
+    (rep : Nat) (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
     Option (MaskedOpenings Digest E × MaskedResponse Digest E S) :=
-  let a := maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep
+  let a := maskedRepetitionResponse lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w cm bl rep
     links drawn c
   if c.stops || a.2 then none else some a.1
 
@@ -80,7 +81,8 @@ def checkMaskedRepetition [Inhabited Digest] [DecidableEq Digest] (S : Constrain
   let r := (read m.covered).opening
   let (hand, last, opens) := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap
     (laneClaim b.total r c.opening.opening keep) (parts.sums b.basis) r c.opening o.table
-  let (es, proved) := checkInner node leaf tauLeaf packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
+  let (es, proved) :=
+    checkInner node leaf tauLeaf saltBits packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner
   (clear ++ last ++ es, opens && proved)
 
 end Constructions.FlockTyped

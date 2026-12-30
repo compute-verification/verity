@@ -19,24 +19,25 @@ def frame : Option Rounds.Message → List Bool
   | none => [false]
   | some xs => true :: (xs.flatMap fun b => [true,b]) ++ [false]
 
-/-- A projected router event. An abort is a framed reply, a skip has none. -/
+/-- A projected reference event. An abort is a framed reply, a skip has none. -/
 structure Turn where
   incoming : List Event
   outgoing : List Bool
 
-/-- Replay the local interface. Branch decisions go only to the selected
-    audience. Argument deliveries describe logical inputs, not network traffic.
-    Global times are never supplied to the program. -/
-def turn (p : Party) : Rounds.Delivery → Turn
-  | .choice ps b =>
-    if p ∈ ps then ⟨(match b with | none => [false] | some v => [true,v]).map
-      (Event.deliver .control),[]⟩ else ⟨[],[]⟩
-  | .turn _ q args y =>
-    if p ≠ q then ⟨[],[]⟩ else
-    match args with
-    | none => ⟨[.deliver .control false],[]⟩
-    | some xs => ⟨.deliver .control true ::
-        xs.flatMap (fun x => (frame (some x)).map (Event.deliver .routed)), frame y⟩
+/-- Encode one event from the party's own history. -/
+def Turn.encode : Rounds.LocalEvent → Turn
+  | .choice b => ⟨(match b with | none => [false] | some v => [true,v]).map
+      (Event.deliver .control),[]⟩
+  | .skip => ⟨[.deliver .control false],[]⟩
+  | .action xs y => ⟨.deliver .control true ::
+      xs.flatMap (fun x => (frame (some x)).map (Event.deliver .routed)), frame y⟩
+
+/-- An empty slot preserves the index for proofs about a cut in the global log.
+    It disappears from the prover's execution by `replay_view`. -/
+def turn (p : Party) (e : Rounds.Delivery) : Turn :=
+  match e.atParty p with
+  | none => ⟨[],[]⟩
+  | some a => Turn.encode a
 
 def turns (p : Party) (log : Rounds.Log) := log.map (turn p)
 

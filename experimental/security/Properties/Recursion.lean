@@ -49,12 +49,6 @@ namespace Rounds.Recursion
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat} {X Y : Type}
 
-inductive Observation where
-  | action (args : List Message) (reply : Option Message)
-  | skip
-  | choice (selected : Option Bool)
-
-abbrev View := List Observation
 abbrev Auditor := View → List Message → Option Message
 
 /-- A fixed script indexed by the number of earlier observations. A skip
@@ -70,6 +64,8 @@ def Consistent (audit : Auditor) : View → Prop
 abbrev Supply (I : Inputs) := Nat → Provider I Id
 abbrev State (X : Type) := (X → Option Message) × Nat × View
 
+/-- Incremental evaluation of the auditor's part of the execution.
+    `run_eq_view` proves the result is exactly the restriction of the log. -/
 def observe (v : Party) (audit : Auditor) (supply : Supply I)
     (op : Local I n) (args : Option (List Message)) : StateM (Nat × View) (Option Message) :=
   fun (i,log) =>
@@ -81,10 +77,15 @@ def observe (v : Party) (audit : Auditor) (supply : Supply I)
         (m,i,.action xs m :: log)
     else (args.bind fun xs => op.respond (supply i) xs, i + args.isSome.toNat, log)
 
+def observeChoice (v : Party) (ps : List Party) (b : Option Bool) : StateM (Nat × View) Unit :=
+  fun (i,log) => ((),i,match Delivery.atParty v (.choice ps b) with
+    | some e => e :: log
+    | none => log)
+
 def run (v : Party) (g : Protocol (Local I) X Y) (audit : Auditor) (supply : Supply I)
     (start : State X) : State Y :=
   (interactFlow g (fun op => op) (observe v audit supply)
-    (fun ps b (i,log) => ((),i,if ps.contains v then .choice b :: log else log)) start.1).run start.2
+    (observeChoice v) start.1).run start.2
 
 abbrev PrefixView := View × Option (List Message)
 abbrev Prefix (a : Protocol.Concealed I p v n) := State (Fin a.publicSize ⊕ Fin a.privateSize)
@@ -109,8 +110,8 @@ def verifierTurns (v : Party) (ops : List (Σ n, Local I n)) :=
   ops.countP (fun op => op.2.party == v)
 
 
-/- The following observations are for soundness analysis on the actual
-   router log. None of these extra fields goes to the privacy auditor. -/
+/- The following observations are for soundness analysis on the
+   reference log. None of these extra fields goes to the privacy auditor. -/
 namespace Evidence
 open Normalized
 

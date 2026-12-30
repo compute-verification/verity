@@ -123,9 +123,9 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
     have run' : chainMessages ts (Strategy.turns F) ds = (weave ts (msgs c) ds).map some := run
     rw [run', mapM_map_some, Option.bind_some, split_weave _ _ _ hm hd]
     exact readMaskedSession_back coin numberBits digest digestBits long back codecs.longDigest codecs.backDigest _ _
-      (maskedRepetitionResponse_shaped lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low _ _ _ _
+      (maskedRepetitionResponse_shaped lagrange skip pinned packing ω node leaf tauLeaf saltBits point low _ _ _ _ _
         _ _ _ fit.1)
-      (maskedRepetitionResponse_shaped lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low _ _ _ _
+      (maskedRepetitionResponse_shaped lagrange skip pinned packing ω node leaf tauLeaf saltBits point low _ _ _ _ _
         _ _ _ fit.2)
 
 end run

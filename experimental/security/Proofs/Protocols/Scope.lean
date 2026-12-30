@@ -59,7 +59,7 @@ private def Blocked (i : Nat) (v : Party) (ops : List (Σ n, Local I n))
 private def play (v : Party) (g : Protocol (Local I) X Y) (audit : Auditor)
     (supply : Supply I) (env : X → Option Message) : Play Y :=
   interactFlow g (fun op => op) (observe v audit supply)
-    (fun ps b (j,log) => ((),j,if ps.contains v then .choice b :: log else log)) env
+    (observeChoice v) env
 
 private theorem blocked_flow (g : Protocol (Local I) X Y)
     (hi : i < s) (labels : X → Origin) (env : X → Option Message) (rel : Related i labels env) :

@@ -83,14 +83,14 @@ include long back
 /-- **The masked opening agrees**, through any map of its covered numbers at their slots: its point and batching coin
 fix level 0's front; its lane coins its lane messages and the pair's sums; the pair's coins level 0's close; level 0's
 close coins the levels from level 1 on; and those the last level. -/
-theorem hiddenOpening_agrees (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S)
-    (f : Slot S → E → E) (k k' : HiddenCoins E) (fit : k.opening.FitAt (hiddenSchedule S.m) S)
+theorem hiddenOpening_agrees (S : Constraints) (w : Witness S) (cm₀ : Committed Digest) (bl : Blinds E) (rep : Nat)
+    (b : Batched E E S) (f : Slot S → E → E) (k k' : HiddenCoins E) (fit : k.opening.FitAt (hiddenSchedule S.m) S)
     (fit' : k'.opening.FitAt (hiddenSchedule S.m) S) :
     Agrees (hiddenOpeningTurns S.m numberBits) (hiddenOpeningDraws coin numberBits k) (hiddenOpeningDraws coin numberBits k')
       (hiddenOpeningMessages coin numberBits digest digestBits S.m
-        ((hiddenOpening ω padding node leaf low saltBits pack unpack S w bl rep b k).2.over f id))
+        ((hiddenOpening ω node leaf low saltBits pack unpack S w cm₀ bl rep b k).2.over f id))
       (hiddenOpeningMessages coin numberBits digest digestBits S.m
-        ((hiddenOpening ω padding node leaf low saltBits pack unpack S w bl rep b k').2.over f id)) := by
+        ((hiddenOpening ω node leaf low saltBits pack unpack S w cm₀ bl rep b k').2.over f id)) := by
   obtain ⟨f₀, fs, e, nf, g₁, g₂, g₃, g₄, g₅, fits, fp, fr, fq, fa⟩ := hiddenFit_levels fit
   obtain ⟨f₀', fs', e', nf', g₁', g₂', g₃', g₄', g₅', fits', fp', fr', fq', fa'⟩ := hiddenFit_levels fit'
   have R3 := levelsAt_ge S.m
@@ -169,7 +169,6 @@ theorem hiddenOpening_agrees (S : Constraints) (w : Witness S) (bl : Blinds E) (
     numberBits (hiddenSchedule S.m) w.tape (levelsAt S.m - 2) fs fs' 1 f cm nf nf' fits fits'
   have lv' := fun f cm => levels_agree ω node leaf low saltBits unpack coin numberBits digest digestBits long back S.m
     numberBits (hiddenSchedule S.m) w.tape (levelsAt S.m - 2) fs' fs 1 f cm nf' nf fits' fits
-  have cm₀ := (hiddenCommit ω padding node leaf saltBits pack unpack S w bl).1
   refine agrees_append (lv F.1 cm₀).2.1 (lv' F.1 cm₀).2.1 ?_ ?_ ?_ fun e => ?_
   · exact (lv _ _).2.2
   · exact (lv' _ _).2.2
@@ -261,15 +260,15 @@ include long back
 
 /-- **A masked repetition agrees**: its pads' root reads no coin; its front, through its pads; its masked opening, on
 the batched claim the front leaves; and the inner argument, once every coin before it is the same. -/
-theorem maskedRepetition_agrees (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
+theorem maskedRepetition_agrees (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E) (rep : Nat)
     (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c c' : MaskedCoins E S)
     (fit : c.Fit) (fit' : c'.Fit) :
     Agrees (maskedRepetitionTurns S numberBits) (maskedRepetitionDraws coin numberBits c)
       (maskedRepetitionDraws coin numberBits c')
       (maskedRepetitionMessages coin numberBits digest digestBits S (maskedRepetitionResponse lagrange skip pinned packing ω
-        padding node leaf tauLeaf saltBits point low S w bl rep links drawn c).1.2)
+        node leaf tauLeaf saltBits point low S w cm bl rep links drawn c).1.2)
       (maskedRepetitionMessages coin numberBits digest digestBits S (maskedRepetitionResponse lagrange skip pinned packing ω
-        padding node leaf tauLeaf saltBits point low S w bl rep links drawn c').1.2) := by
+        node leaf tauLeaf saltBits point low S w cm bl rep links drawn c').1.2) := by
   obtain ⟨fo, fb, fc⟩ := fit
   obtain ⟨fo', fb', fc'⟩ := fit'
   obtain ⟨⟨zc, lc, rc, oc⟩, pr, ⟨ε, bt, β, cols⟩⟩ := c
@@ -295,13 +294,13 @@ theorem maskedRepetition_agrees (S : Constraints) (w : Witness S) (bl : Blinds E
     (length_hiddenOpeningDraws coin numberBits S k f).trans (drawCount_hiddenOpening S.m numberBits).symm
   refine agrees_append (hd ⟨oc, pr⟩ fo) (hd ⟨oc', pr'⟩ fo')
     (length_hiddenOpeningMessages coin numberBits digest digestBits _ _
-      ((HiddenResponse.shaped_over _ _ _).mpr (hiddenOpening_shaped ω padding node leaf low saltBits _ _ S w bl rep _ _ fo))
+      ((HiddenResponse.shaped_over _ _ _).mpr (hiddenOpening_shaped ω node leaf low saltBits _ _ S w cm bl rep _ _ fo))
       numberBits)
     (length_hiddenOpeningMessages coin numberBits digest digestBits _ _
-      ((HiddenResponse.shaped_over _ _ _).mpr (hiddenOpening_shaped ω padding node leaf low saltBits _ _ S w bl rep _ _ fo'))
+      ((HiddenResponse.shaped_over _ _ _).mpr (hiddenOpening_shaped ω node leaf low saltBits _ _ S w cm bl rep _ _ fo'))
       numberBits)
-    (hiddenOpening_agrees ω padding node leaf low saltBits packing.pack packing.bit coin numberBits digest digestBits long
-      back S w bl rep _ _ ⟨oc, pr⟩ ⟨oc', pr'⟩ fo fo') fun e => ?_
+    (hiddenOpening_agrees ω node leaf low saltBits packing.pack packing.bit coin numberBits digest digestBits long
+      back S w cm bl rep _ _ ⟨oc, pr⟩ ⟨oc', pr'⟩ fo fo') fun e => ?_
   have h := Reads.inj (reads_hiddenOpening coin numberBits long back S ⟨oc, pr⟩ fo)
     (reads_hiddenOpening coin numberBits long back S ⟨oc', pr'⟩ fo') (congrArg List.flatten e)
   simp only [HiddenCoins.mk.injEq] at h
@@ -317,11 +316,12 @@ theorem maskedRepetition_agrees (S : Constraints) (w : Witness S) (bl : Blinds E
 
 
 omit long back in
-theorem maskedRepetitionResponse_shaped (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
-    (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) (fit : c.Fit) :
-    (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
-      S w bl rep links drawn c).1.2.covered.opening.Shaped S.m :=
-  (HiddenResponse.shaped_over _ _ _).mpr (hiddenOpening_shaped ω padding node leaf low saltBits _ _ S w bl rep _ _ fit.1)
+theorem maskedRepetitionResponse_shaped (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E)
+    (rep : Nat) (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S)
+    (fit : c.Fit) :
+    (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω node leaf tauLeaf saltBits point low
+      S w cm bl rep links drawn c).1.2.covered.opening.Shaped S.m :=
+  (HiddenResponse.shaped_over _ _ _).mpr (hiddenOpening_shaped ω node leaf low saltBits _ _ S w cm bl rep _ _ fit.1)
 
 omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [Inhabited Digest] long back in
 theorem length_maskedRepetitionMessages (S : Constraints) (r : MaskedResponse Digest E S)
@@ -350,10 +350,10 @@ theorem length_maskedSessionMessages (s : DecidedStatement D commit) (a : Openin
     length_maskedRepetitionMessages coin numberBits digest digestBits (constraints s) r h
   simp only [maskedSessionMessages, maskedResponse, maskedSessionTurns, List.length_append, List.length_cons,
     List.length_nil, sendCount_append, sendCount_send, sendCount_draw, show sendCount [] = 0 from rfl,
-    r _ (maskedRepetitionResponse_shaped lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low _ _ _
-      _ _ _ _ fit.1),
-    r _ (maskedRepetitionResponse_shaped lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low _ _ _
-      _ _ _ _ fit.2)]
+    r _ (maskedRepetitionResponse_shaped lagrange skip pinned packing ω node leaf tauLeaf saltBits point low _ _ _
+      _ _ _ _ _ fit.1),
+    r _ (maskedRepetitionResponse_shaped lagrange skip pinned packing ω node leaf tauLeaf saltBits point low _ _ _
+      _ _ _ _ _ fit.2)]
 
 /-- **The masked session's answer agrees**: its cap reads no coin; its first repetition once the link points are the
 same; its second once the first's coins are; what both owe once every coin is. -/
@@ -371,24 +371,25 @@ theorem maskedSession_agrees (s : DecidedStatement D commit) (a : Opening D (Bli
     (drawCount_maskedRepetition coin numberBits (constraints s) numberBits r h.1).symm
   have ms := fun (r : MaskedResponse Digest E (constraints s)) (h : r.covered.opening.Shaped (constraints s).m) =>
     length_maskedRepetitionMessages coin numberBits digest digestBits (constraints s) r h
-  have sh := fun (rep : Nat) (w : Witness (constraints s)) links drawn (r : MaskedCoins E (constraints s)) (h : r.Fit) =>
-    maskedRepetitionResponse_shaped (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
-      point low (constraints s) w tape.blinds rep links drawn r h
+  have sh := fun (rep : Nat) (w : Witness (constraints s)) (cm : Committed Digest) links drawn
+      (r : MaskedCoins E (constraints s)) (h : r.Fit) =>
+    maskedRepetitionResponse_shaped (Digest := Digest) lagrange skip pinned packing ω node leaf tauLeaf saltBits
+      point low (constraints s) w cm tape.blinds rep links drawn r h
   simp only [maskedSessionMessages, maskedSessionTurns, maskedSessionDraws, maskedResponse, List.append_assoc]
   refine agrees_send rfl (agrees_draw fun e => ?_)
   obtain rfl := Reads.inj (reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) _) 2 points)
     (reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) _) 2 points') e
   simp only [List.append_eq, List.nil_append]
-  refine agrees_append (dr first f₁) (dr first' f₁') (ms _ (sh _ _ _ _ first f₁)) (ms _ (sh _ _ _ _ first' f₁'))
-    (maskedRepetition_agrees coin numberBits digest digestBits lagrange skip pinned packing ω padding node leaf tauLeaf
-      saltBits point low long back _ _ _ _ _ _ first first' f₁ f₁') fun e => ?_
+  refine agrees_append (dr first f₁) (dr first' f₁') (ms _ (sh _ _ _ _ _ first f₁)) (ms _ (sh _ _ _ _ _ first' f₁'))
+    (maskedRepetition_agrees coin numberBits digest digestBits lagrange skip pinned packing ω node leaf tauLeaf
+      saltBits point low long back _ _ _ _ _ _ _ first first' f₁ f₁') fun e => ?_
   obtain rfl := Reads.inj (reads_maskedRepetition coin numberBits long back _ first f₁)
     (reads_maskedRepetition coin numberBits long back _ first' f₁') (congrArg List.flatten e)
   rw [← List.append_nil (maskedRepetitionDraws coin numberBits second),
     ← List.append_nil (maskedRepetitionDraws coin numberBits second')]
-  refine agrees_append (dr second f₂) (dr second' f₂') (ms _ (sh _ _ _ _ second f₂)) (ms _ (sh _ _ _ _ second' f₂'))
-    (maskedRepetition_agrees coin numberBits digest digestBits lagrange skip pinned packing ω padding node leaf tauLeaf
-      saltBits point low long back _ _ _ _ _ _ second second' f₂ f₂') fun e => ?_
+  refine agrees_append (dr second f₂) (dr second' f₂') (ms _ (sh _ _ _ _ _ second f₂)) (ms _ (sh _ _ _ _ _ second' f₂'))
+    (maskedRepetition_agrees coin numberBits digest digestBits lagrange skip pinned packing ω node leaf tauLeaf
+      saltBits point low long back _ _ _ _ _ _ _ second second' f₂ f₂') fun e => ?_
   obtain rfl := Reads.inj (reads_maskedRepetition coin numberBits long back _ second f₂)
     (reads_maskedRepetition coin numberBits long back _ second' f₂') (congrArg List.flatten e)
   exact agrees_rfl _ _ _ _

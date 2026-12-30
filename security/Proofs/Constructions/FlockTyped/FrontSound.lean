@@ -239,13 +239,13 @@ theorem readRepetition_front (S : Constraints) (ms rest : List Message) (r : Rep
   obtain ⟨rfl, -⟩ := pure_reads h₂
   exact ⟨ms', e₁⟩
 
-/-- **Where repetition w's front is read**: past the cap and the repetitions before, each of their messages one. -/
-theorem readSession_front (S : Constraints) (sends : List Message) (m : SessionResponse Digest E E S)
+/-- **Where repetition w is read**: past the cap and the repetitions before, each of their messages one. -/
+theorem readSession_rep (S : Constraints) (sends : List Message) (m : SessionResponse Digest E E S)
     (h : (readSession coin numberBits digest digestBits S).all sends = some m)
     (len : sends.length = sendsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length) (w : Fin 2) :
-    ∃ rest, readFront coin numberBits S
+    ∃ rest, readRepetition coin numberBits digest digestBits S
       (sends.drop (1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length)) =
-        some (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), rest) := by
+        some (m.rep w, rest) := by
   unfold Replies.all at h
   obtain ⟨⟨m', rest⟩, e⟩ : ∃ p, readSession coin numberBits digest digestBits S sends = some p := by
     cases e : readSession coin numberBits digest digestBits S sends with
@@ -277,9 +277,18 @@ theorem readSession_front (S : Constraints) (sends : List Message) (m : SessionR
   have hNR : N = sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length := by omega
   subst hNR
   rcases fin2 w with rfl | rfl
-  · simpa [SessionResponse.rep] using readRepetition_front coin numberBits digest digestBits S _ _ _ e₂
-  · have := readRepetition_front coin numberBits digest digestBits S _ _ _ e₃
-    simpa [SessionResponse.rep, List.drop_drop, Nat.add_comm] using this
+  · exact ⟨_, by simpa [SessionResponse.rep] using e₂⟩
+  · exact ⟨_, by simpa [SessionResponse.rep, List.drop_drop, Nat.add_comm] using e₃⟩
+
+/-- **Where repetition w's front is read**: past the cap and the repetitions before, each of their messages one. -/
+theorem readSession_front (S : Constraints) (sends : List Message) (m : SessionResponse Digest E E S)
+    (h : (readSession coin numberBits digest digestBits S).all sends = some m)
+    (len : sends.length = sendsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length) (w : Fin 2) :
+    ∃ rest, readFront coin numberBits S
+      (sends.drop (1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length)) =
+        some (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), rest) := by
+  obtain ⟨rest, e⟩ := readSession_rep coin numberBits digest digestBits S sends m h len w
+  exact readRepetition_front coin numberBits digest digestBits S _ _ _ e
 
 end parse
 
