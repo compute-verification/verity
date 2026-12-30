@@ -4,8 +4,8 @@ import Proofs.Constructions.FlockTyped.Counts.Spread
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Mathlib.SetTheory.Cardinal.NatCard
 
-/-! The rank test's count at the deployed field (`rankBound`): over the uniform coins, with an aligned slot of at least
-2^13 bits inside the block and at least 1024 words, the rank test fails on at most 4·m in 2^128 of the draws. Ten of
+/-! The rank test's count at the deployed field (`rankFails_count`): over the uniform coins, with an aligned slot of at
+least 2^13 bits inside the block and at least 1024 words, the rank test fails on at most 4·m in 2^128 of the draws. Ten of
 the slot's word coordinates are free; at each of the points' other coordinates the test can fail only where its coin
 takes one value, and at the ten the points are the old tree's `DeployedRankBound`'s, as the coins they read are
 distinct uniform coins of the draws (`spread_coins`). -/
@@ -308,7 +308,8 @@ end counts
 
 /-- **The rank test's count at the deployed field** (a check on the parameters: an aligned slot of at least 2^13 bits
     inside the block, and at least 1024 words): over the uniform coins, with any tapes, the rank test fails on at most
-    4·m in 2^128 of the draws. -/
+    4·m in 2^128 of the draws. The checks are needed: a slot past the block can hold 1024 words while the points have no
+    word coordinate, and then the test fails at every draw. -/
 theorem rankFails_count (S : Constraints) (sl : MaskSlot) (tapes : List (MaskedTape F128 S))
     (aligned : 2 ^ sl.log ∣ sl.start) (inside : sl.start + 2 ^ sl.log ≤ 2 ^ S.kLog) (wide : 13 ≤ sl.log)
     (many : 1024 ≤ (sl.words S).length) :
@@ -426,9 +427,5 @@ theorem rankFails_count (S : Constraints) (sl : MaskSlot) (tapes : List (MaskedT
     _ ≤ 4 * (K + nbl - 10) * L.length + L.length * 64 := Nat.add_le_add b1 (Nat.mul_le_mul_right _ b2)
     _ = (4 * (K + nbl - 10) + 64) * L.length := by ring
     _ ≤ 4 * S.m * L.length := Nat.mul_le_mul_right _ room
-
-/-- **The rank test's count holds at the deployed field** (no assumption). -/
-theorem rankBound : RankBound everyNumber packing pinned :=
-  fun S sl tapes ⟨wide, aligned, inside⟩ many => rankFails_count S sl tapes aligned inside wide many
 
 end Constructions.FlockTyped.Deployed

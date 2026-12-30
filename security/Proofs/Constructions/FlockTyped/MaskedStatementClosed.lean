@@ -1,9 +1,9 @@
 import Proofs.Constructions.FlockTyped.RankCount
 import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
 
-/-! Masked Flock's completeness for circuit statements with a closed error: at a mask slot of 1024 words or more the rank
-test's count is `rankBound`'s, so the honest masked session, and the masked honest prover's run of the conversation, are
-rejected on at most 2^-122 + 4·m·2^-128 of the uniform draws (`masked_statement_complete_closed`,
+/-! Masked Flock's completeness for circuit statements with a closed error: the statement's mask slot is aligned, of
+2^13 bits and inside the block by construction, so at 1024 words or more the rank test's count is `rankFails_count`'s,
+and the honest masked session, and the masked honest prover's run of the conversation, are rejected on at most 2^-122 + 4·m·2^-128 of the uniform draws (`masked_statement_complete_closed`,
 `masked_conversation_statement_complete_closed`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -17,8 +17,9 @@ variable {Digest : Type} (coin : Codec F128) (numberBits : Nat) (digest : Codec 
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F128 → ℕ)
 
 /-- The statement's mask slot lies inside the block. -/
-theorem maskSlot_inside (least : ℕ) : (maskSlot C s).Inside (constraints C s least) :=
-  ⟨le_refl _, ⟨_, rfl⟩, (le_logUp _).trans (Nat.pow_le_pow_right (by norm_num) (le_max_right _ _))⟩
+theorem maskSlot_inside (least : ℕ) :
+    (maskSlot C s).start + 2 ^ (maskSlot C s).log ≤ 2 ^ (constraints C s least).kLog :=
+  (le_logUp _).trans (Nat.pow_le_pow_right (by norm_num) (le_max_right _ _))
 
 /-- **The rank test's count at a circuit statement** (a check on the parameters: 1024 slot words or more): it fails on at
     most 4·m in 2^128 of the uniform draws. -/
@@ -26,7 +27,8 @@ theorem rankFails_le (least : ℕ) (tapes : List (MaskedTape F128 (constraints C
     (many : 1024 ≤ ((maskSlot C s).words (constraints C s least)).length) :
     hits (maskedUniformDraws everyNumber tapes) (RankFails packing pinned (maskSlot C s)) ≤
       4 * (constraints C s least).m * (maskedUniformDraws everyNumber tapes).length / 2 ^ 128 :=
-  hits.of_rate _ (by positivity) (length_everyNumber ▸ rankBound _ _ tapes (maskSlot_inside C s least) many)
+  hits.of_rate _ (by positivity) (length_everyNumber ▸
+    rankFails_count _ _ tapes ⟨_, rfl⟩ (maskSlot_inside C s least) (le_refl _) many)
 
 /-- **Masked Flock is complete for circuit statements, with a closed error** (checks on the parameters: `least` from 25
     to 35, the columns within 2^35 bits, 1024 slot words or more; a check on the draws: each tape holds the salts): masked

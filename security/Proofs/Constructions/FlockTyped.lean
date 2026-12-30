@@ -309,7 +309,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   `masked_conversation_statement_complete`).
 * `MaskRanked`: the rank test is the span of the claims' weights over the slot's words (`columnsIndependent_iff`,
   `maskRanked_iff`), the old tree's rank check at the deployed field (`Deployed.maskRanked_iff_maskRankOk`).
-* `RankCount`: the rank test's count at the deployed field (`Deployed.rankFails_count`, `Deployed.rankBound`).
+* `RankCount`: the rank test's count at the deployed field (`Deployed.rankFails_count`).
 * `MaskedStatementClosed`: masked Flock's completeness for circuit statements with a closed error
   (`masked_statement_complete_closed`, `masked_conversation_statement_complete_closed`).
 -/

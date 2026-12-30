@@ -25,8 +25,8 @@ def MaskedUnlucky [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] {S : C
   Stops d.2.first ∨ Stops d.2.second
 
 /-- The mask slot's rank test fails at a draw's coins. Where the slot has fewer than 512 words it fails at every draw
-    (`rankFails_few`), as the deployed setup refuses such a slot; inside the block at 1024 words or more its count is
-    `RankBound`'s. -/
+    (`rankFails_few`); at the deployed field, at 1024 words or more inside the block, it fails on at most 4·m in 2^128
+    of the uniform draws (`Deployed.rankFails_count`). -/
 def RankFails [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] (packing : Packing E) (pinned : Fin 7 → E)
     {S : Constraints} (sl : MaskSlot) (d : MaskedTape E S × MaskedSessionCoins E S) : Prop :=
   maskRanked packing pinned S sl [d.2.first, d.2.second] = false
@@ -115,18 +115,6 @@ theorem rankFails_few (packing : Packing E) (pinned : Fin 7 → E) {S : Constrai
     simp only [List.flatMap_cons, List.flatMap_nil, MaskedCoins.maskPoints, List.length_append, List.length_cons,
       List.length_nil, List.length_map] at this
     omega
-
-/-- What the rank test's count reads of the slot: at least 2^13 bits, aligned, and inside the block. -/
-def MaskSlot.Inside (S : Constraints) (sl : MaskSlot) : Prop :=
-  13 ≤ sl.log ∧ 2 ^ sl.log ∣ sl.start ∧ sl.start + 2 ^ sl.log ≤ 2 ^ S.kLog
-
-/-- **The rank test's count**, a statement of the field: over the uniform coins of `elements`, with a slot inside the
-    block (`MaskSlot.Inside`) of at least 1024 words, the rank test fails on at most 4·m in |elements| of the draws. It
-    holds at the deployed field (`Deployed.rankBound`). -/
-def RankBound (elements : List E) (packing : Packing E) (pinned : Fin 7 → E) : Prop :=
-  ∀ (S : Constraints) (sl : MaskSlot) (tapes : List (MaskedTape E S)), sl.Inside S → 1024 ≤ (sl.words S).length →
-    hits (maskedUniformDraws elements tapes) (RankFails packing pinned sl) * elements.length ≤
-      4 * S.m * (maskedUniformDraws elements tapes).length
 
 end rank
 
