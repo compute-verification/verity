@@ -91,6 +91,21 @@ A sampling theorem bounds what the selection can miss. A resource theorem needs 
 of the actual computation, including shared work. In particular, verifying a digest alone
 does not locate its input on a prover's wires.
 
+### Comparing circuit costs
+
+The [forced-read example](ForcedReads/Frontier.lean) and the
+[matmul builder](../security/Proofs/Examples/Transfer/Builder.lean) use
+[the same binary layer](../security/Proofs/Complexity/Layer.lean). The receiver
+proofs count distinct bit functions with [Core's subtraction theorem](../security/Proofs/Complexity/Subtract.lean).
+The read example gives exact budgets for an XOR response with fixed wiring and success above half.
+
+For example, take eight requests, no initial cache, independent challenges and a
+fixed list of addresses. If the delivered vector depends only on the encoded
+data, eight distinct bits require eight delivered bits. Eight requests for the
+same bit require one delivered bit. Both need eight XOR gates. These are joint
+prices for one window with free reuse. A bandwidth claim across windows would
+also have to account for state carried between them.
+
 ## Composing with recursion
 
 [Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/PoUW.lean).

@@ -4,8 +4,12 @@ public import constructions.Common.Exchange
 meta import constructions.Common.Exchange
 public import constructions.PearlPlus.MatrixWords
 public import constructions.ForcedReads.Sound
+public import constructions.ForcedReads.Frontier
+public import security.Proofs.Examples.Boolean
+public import verity.circuits.Program
 meta import constructions.PearlPlus.MatrixWords
 meta import constructions.ForcedReads.Sound
+meta import constructions.ForcedReads.Frontier
 
 /-! The interaction issues challenges. Only the second output is hashed.
 The local laws concern useful values. Acceptance concerns the selected items. -/
@@ -274,6 +278,52 @@ example (P : Strategy) (u v : Nat → Nat) (same : ∀ i : Fin 6, u i = v i) :
 -- An empty schedule succeeds. A requested read of an unwritten block still aborts.
 #guard passVerdict S [] (honestPasses S [] plan) challenges == some [true]
 #guard passVerdict S [[.read]] (honestPasses S [[.read]] plan) challenges == none
+
+section
+open Verity ForcedReads.Masked
+
+-- Count requests separately from distinct bits. The same gate budget
+-- suffices in both cases, but one delivery suffices only for the repeat.
+private def feasible {n : Nat} (addr : Fin 8 → Fin n) (work traffic : Nat) : Prop :=
+  ∃ (hold : Bits n → Bits 0) (load : Bits n → Bits traffic) (E : Draw n 8 → Prop),
+    (draws n 8).length < 2 * hits (draws n 8) E ∧
+    (Complexity.joint (inputs 8 hold) (fun x => load x.1) ⟶[Binary.eval,E,work]
+      response (fun _ => false) addr)
+
+example :
+    feasible (fun _ => (0 : Fin 1)) 8 1 ∧ ¬feasible (fun _ => (0 : Fin 1)) 7 8 ∧
+    feasible (id : Fin 8 → Fin 8) 8 8 ∧ ¬feasible (id : Fin 8 → Fin 8) 8 7 := by
+  have repeatBit := passiveFrontier (eval := @Binary.eval) (fun _ : Fin 1 => false)
+    (fun _ : Fin 8 => 0) (fun i => ⟨0,Subsingleton.elim _ i⟩) 0
+  have distinctBits := passiveFrontier (eval := @Binary.eval) (fun _ : Fin 8 => false)
+    id (fun i => ⟨i,rfl⟩) 0
+  exact ⟨(repeatBit 8 1 .add (fun _ => rfl)).mpr (by decide),
+    fun h => (by decide : ¬(1 ≤ 0+8 ∧ 8 ≤ 7)) ((repeatBit 7 8 .add (fun _ => rfl)).mp h),
+    (distinctBits 8 8 .add (fun _ => rfl)).mpr (by decide),
+    fun h => (by decide : ¬(8 ≤ 0+7 ∧ 8 ≤ 8)) ((distinctBits 8 7 .add (fun _ => rfl)).mp h)⟩
+
+-- If the sender may answer after seeing the challenge, zero local
+-- gates suffice. Only the receiver's work is priced.
+example : ∃ (hold : Bits 8 → Bits 0) (E : Draw 8 8 → Prop),
+    (draws 8 8).length < 2 * hits (draws 8 8) E ∧
+    (inputs 8 hold ⟶[Binary.eval,E,0,8] response (fun _ => false) id) :=
+  (frontier (eval := @Binary.eval) _ 0 0 8 .add (fun _ => rfl)).mpr (by decide)
+
+-- Before the read, retain three intermediate bits and compute five.
+example : ∃ E : Draw 8 8 → Prop, (draws 8 8).length < 2 * hits (draws 8 8) E ∧
+    (inputs 8 id ⟶[Binary.eval,E,5,3] response (fun _ => false) id) :=
+  (encodingFrontier (n := 8) (eval := @Binary.eval) 3 5 .add (fun _ => rfl)).mpr (by decide)
+
+-- The same toy instance works with the NAND evaluator for the lower bound.
+example : Region Program.BitOp.eval (Masked.scheme (Toy.sloth 2) 8) 1 8
+    ((draws 8 8).map readRun) (bound 8) :=
+  region Program.BitOp.eval (Toy.sloth 2) 8
+
+#guard bound 8 6 8 == (16384,65536)
+#guard bound 8 8 7 == (32768,65536)
+#guard bound 8 8 8 == (65536,65536)
+
+end
 
 end Reads
 end Constructions.Examples
