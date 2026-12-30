@@ -30,7 +30,7 @@ theorem hidden_pack (lv : Level) (bl : Blinds F) (g : ℕ → F) (p : ℕ) (hpac
   have hlen : (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).length =
       2 ^ lv.lanes + extraLanes := by simp [codeRow_length, extraLanes]
   have hl' : l < (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).length := by rw [hlen]; exact hl
-  simp only [hiddenRow, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx, List.getElem?_eq_getElem hl',
+  simp only [hiddenRow_eq, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx, List.getElem?_eq_getElem hl',
     Option.map_some, Option.getD_some, hpack, Nat.zero_add]
   congr 1
   split_ifs with h

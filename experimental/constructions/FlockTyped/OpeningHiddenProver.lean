@@ -29,10 +29,21 @@ def Blinds.word (bl : Blinds E) (e : Nat) : Nat → Wide E := fun c => Wide.ofE 
 def hiddenRounds (lv : Level) (bl : Blinds E) (rep : Nat) (f : Front E) (coins : List (Wide E)) (ρ : Wide E × Wide E) :
     Front E × List (Said E) × HandOver E E :=
   let (f, ms) := f.rounds false coins.dropLast
-  let f := f.halve (coins.getLastD 0)
+  let f := (f.halve (coins.getLastD 0)).tabled
   let sum := fun e => ({ f with word := bl.word e } : Front E).inner
   let blinded : Front E := { f with word := fun c => f.word c + bl.word (2 * rep) c * ρ.1 + bl.word (2 * rep + 1) c * ρ.2 }
-  (blinded.split, ms, ⟨sum (2 * rep), sum (2 * rep + 1), blinded.inner, bl.padding lv rep coins ρ⟩)
+  let blinded := blinded.tabled
+  (blinded.split.tabled, ms, ⟨sum (2 * rep), sum (2 * rep + 1), blinded.inner, bl.padding lv rep coins ρ⟩)
+
+theorem hiddenRounds_eq (lv : Level) (bl : Blinds E) (rep : Nat) (f : Front E) (coins : List (Wide E))
+    (ρ : Wide E × Wide E) : hiddenRounds lv bl rep f coins ρ =
+      let r := f.rounds false coins.dropLast
+      let f := r.1.halve (coins.getLastD 0)
+      let sum := fun e => ({ f with word := bl.word e } : Front E).inner
+      let blinded : Front E :=
+        { f with word := fun c => f.word c + bl.word (2 * rep) c * ρ.1 + bl.word (2 * rep + 1) c * ρ.2 }
+      (blinded.split, r.2, ⟨sum (2 * rep), sum (2 * rep + 1), blinded.inner, bl.padding lv rep coins ρ⟩) := by
+  simp only [hiddenRounds, Front.tabled_eq]
 
 variable (ω : Nat → E) (c : E) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (low : E → Nat) (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
@@ -45,12 +56,27 @@ def hiddenOpening (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) 
   let sch := hiddenSchedule S.m
   let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
   let (cm, _) := hiddenCommit ω c node leaf saltBits pack unpack S w bl
-  let (f₀, value) := firstFront S (packed pack w) b k.opening
+  let table := memo (2 ^ (S.m - 7)) (packed pack w)
+  let (f₀, value) := firstFront S table.fn b k.opening
   let (f, ms, h) := hiddenRounds lv bl rep f₀ k.opening.lanes0 k.pair
   let spent := k.opening.folds.modifyHead fun fc => { fc with rounds := [] }
   let (f', cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f cm spent
   let (last, word, o) := lastLevel ω low sch f' cm k.opening
   (os ++ [o], ⟨value, f₀.message, ms, h, f.message, folds, last, word⟩)
+
+theorem hiddenOpening_eq (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S)
+    (k : HiddenCoins E) : hiddenOpening ω c node leaf low saltBits pack unpack S w bl rep b k =
+      let sch := hiddenSchedule S.m
+      let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
+      let cm := (hiddenCommit ω c node leaf saltBits pack unpack S w bl).1
+      let start := firstFront S (packed pack w) b k.opening
+      let r := hiddenRounds lv bl rep start.1 k.opening.lanes0 k.pair
+      let spent := k.opening.folds.modifyHead fun fc => { fc with rounds := [] }
+      let x := levelsFrom ω node leaf low saltBits unpack sch w.tape r.1 cm spent
+      let l := lastLevel ω low sch x.1 x.2.1 k.opening
+      (x.2.2.2 ++ [l.2.2],
+        ⟨start.2, start.1.message, r.2.1, r.2.2, r.1.message, x.2.2.1, l.1, l.2.1⟩) := by
+  simp only [hiddenOpening, memo_fn]
 
 end prover
 

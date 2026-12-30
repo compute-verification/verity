@@ -111,7 +111,7 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
   have zm : ∀ {β : Type} (f : ℕ → β) (l : List ℕ), l.zip (l.map f) = l.map fun a => (a, f a) := fun f l => by
     simpa using List.zip_map' (f := id) (g := f) (l := l)
   refine ⟨_, _, by
-    unfold innerProof
+    rw [innerProof_eq]
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [not_or, not_not]; exact ⟨zero, β⟩))], ?_, ?_⟩
   · unfold checkInner
     dsimp only

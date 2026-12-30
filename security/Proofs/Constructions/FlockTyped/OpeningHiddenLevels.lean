@@ -99,12 +99,12 @@ theorem hiddenRounds_front (lv : Level) (bl : Blinds F) (rep : ℕ) (f : Front F
     | cons r rs ih => intro f; exact ih (f.halve r)
   refine ⟨?_, ?_, ?_⟩
   · funext i
-    simp only [r, hiddenRounds, hh, Front.split, Function.comp, halveAll_word, hw]
+    simp only [r, hiddenRounds_eq, hh, Front.split, Function.comp, halveAll_word, hw]
     congr 2
     funext cc
     simp only [blindedWord, hfold _ hc]
-  · simp only [r, hiddenRounds, hh, Front.split, halveAll_size, hc]
-  · simp only [r, hiddenRounds, hh, Front.split]
+  · simp only [r, hiddenRounds_eq, hh, Front.split, halveAll_size, hc]
+  · simp only [r, hiddenRounds_eq, hh, Front.split]
     rw [roundsW_true _ hne, ← hweight]
     rfl
 
