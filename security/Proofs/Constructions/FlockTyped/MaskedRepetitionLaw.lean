@@ -39,7 +39,7 @@ theorem innerProof_some {node : Digest → Digest → Digest} {leaf : List Word 
     {a : InnerOpenings F Digest × InnerResponse F Digest}
     (e : innerProof (S := S) node leaf tauLeaf unpack point low p c rows coins = some a) :
     coins.β ≠ 0 ∧ a.2.c = c + p.h (Slot.c : Slot S).index := by
-  unfold innerProof at e
+  rw [innerProof_eq] at e
   dsimp only at e
   split at e
   · exact absurd e (by simp)

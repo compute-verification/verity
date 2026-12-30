@@ -1,7 +1,7 @@
 import Proofs.Constructions.FlockTyped.DeployedPacking
 
 /-! The deployed ring switch (`Flock.ringSwitch`) against the typed check on the same slices and the same recorded coins:
-the same equations decide acceptance (`ringSwitch_accepts`, `ringSwitch_accepts_iff`), and what it hands its opening, the
+the same equations decide acceptance (`ringSwitch_accepts`), and what it hands its opening, the
 total and the switched claims, is the typed batched claim's total and the typed coins and points. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -168,29 +168,6 @@ theorem ringSwitch_accepts (S : Constraints) (hm : 7 ≤ S.m) (claims : Array _r
     rw [map_mul, finRange_foldl, zero_add, map_sum]
     simp only [map_mul]
     rfl
-
-/-- **The two ring switches accept the same slices.** On claims that are the typed ones, slices of 128 numbers each, and
-    a record that answers the ring switch's rounds (`RsRounds`), the deployed ring switch accepts exactly when the typed
-    equations hold. -/
-theorem ringSwitch_accepts_iff (S : Constraints) (hm : 7 ≤ S.m) (claims : Array _root_.Flock.Claim)
-    (cs : Fin S.claims → Claim F128 F128 S) (size : claims.size = S.claims)
-    (same : ∀ k : Fin S.claims, IsClaim S claims[k.val]! (cs k)) (rs : Array (Array F128)) (hrs : rs.size = claims.size)
-    (slices : ∀ k < claims.size, rs[k]!.size = 128) (t : _root_.Flock.Transcript) (wf : RoundsWF t.rounds)
-    (answered : RsRounds t rs claims.size (fun k => (t.rounds[t.k + k]!).coins) (t.rounds[t.k + claims.size]!).coins) :
-    (∃ out t', _root_.Flock.ringSwitch S.m claims rs t = .ok (out, t')) ↔
-      Hold (checkRingSwitch packing S cs (ringSwitchResponse S rs) (ringSwitchCoins S t.rounds t.k)).2 := by
-  have pos : 0 < claims.size := by rw [size]; unfold Constraints.claims; omega
-  constructor
-  · rintro ⟨⟨T, sws⟩, t', h⟩
-    exact (ringSwitch_accepts S hm claims cs size same rs t t' T sws wf h).1
-  · intro holds
-    refine ⟨_, _, ringSwitch_run S.m claims rs t _ _ (by omega) hrs (fun k hk => ?_) (fun k hk => ?_) answered⟩
-    · have c := same ⟨k, by omega⟩
-      exact ⟨slices k hk, c.skip_size, c.size⟩
-    · have c := same ⟨k, by omega⟩
-      refine (equation_iff S hm c rs[k]!).mp (holds _ ?_)
-      simp only [checkRingSwitch_eq, List.mem_map, List.mem_finRange, true_and]
-      exact ⟨⟨k, by omega⟩, rfl⟩
 
 /-! ## The batched basis the deployed opening reads -/
 

@@ -130,9 +130,10 @@ theorem maskedLincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p)
     (fun i c m r => update c (held slot i m) r) ((c, z), h) r (fun j => padded slot h j (messages n r c z j)) a x
     long back pairBack (Codec.affine_back coin width long back) drawn
     (fun j => by simp only [lincheckReply, messages, replyRounds_before, Option.map_some]) start held₀
+  rw [lincheckTables_eq]
   refine ⟨_, run.1, ?_, run.2⟩
   refine (masked_rounds slot h _ r a).trans ?_
   rw [value, rounds_claim]
-  simp only [lincheckTables, dot_eq]
+  simp only [dot_eq]
 
 end Constructions.FlockTyped

@@ -2,6 +2,7 @@ import Proofs.Constructions.FlockTyped.Algebra.Lists
 import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.Counts.Draws
+import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
 import Proofs.Constructions.FlockTyped.Counts.Wides
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
@@ -61,14 +62,18 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLoop
 import Proofs.Constructions.FlockTyped.DeployedHiddenLevel
 import Proofs.Constructions.FlockTyped.DeployedHiddenPad
 import Proofs.Constructions.FlockTyped.DeployedHiddenLanes
+import Proofs.Constructions.FlockTyped.DeployedHiddenStart
 import Proofs.Constructions.FlockTyped.DeployedHiddenForward
+import Proofs.Constructions.FlockTyped.DeployedHiddenCheck
+import Proofs.Constructions.FlockTyped.DeployedHiddenRun
+import Proofs.Constructions.FlockTyped.DeployedHiddenRows
+import Proofs.Constructions.FlockTyped.DeployedHidden
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
 import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
-import Proofs.Constructions.FlockTyped.DeployedSessionSound
 import Proofs.Constructions.FlockTyped.Verify
 import Proofs.Constructions.FlockTyped.VerifyForward
 import Proofs.Constructions.FlockTyped.VerifyConverse
@@ -143,10 +148,12 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
 The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. Every phase reads folds as sums
 (`Algebra/Lists.lean`), the library's sums (`Algebra/Sums.lean`), the equality weights (`Algebra/EqualityWeights.lean`),
-the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`),
+the draws of coins (`Counts/Draws.lean`), how many of them turn a false claim true over rounds whose messages read only
+earlier coins (`Counts/Rounds.lean`: `rounds_sound`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`),
 and how many pairs of numbers of the opening's field are dependent (`Counts/Wides.lean`).
 `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
-`rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
+`rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`),
+and their soundness for messages that read only earlier coins (`lincheck_rounds_sound`, `zerocheck_rounds_sound`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
 `zerocheckLoop_honest`); `LincheckTables.lean`, the lincheck phase's tables as sums (`fold_eq`,
@@ -164,9 +171,9 @@ library's `loop_refused`, that a malformed reply ends it without a claim.
 behind the pads (`masked_checkZerocheck`).
 `DeployedField.lean`, the zerocheck's law at the deployed field, skip domain and fixed coordinates
 (`zerocheck_deployed_correct`).
-`DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_accepts_iff`).
+`DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_run`).
 `DeployedFold.lean`, the circuit the deployed lincheck folds is the typed one (`folded_eq`).
-`DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
+`DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_run`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_rel`, `claim_holds_iff`, `claim_packed`, `pinned_independent`, `outer_deployed_apart`).
 `DeployedOpeningConverse*.lean`, the deployed opening runs where the typed check accepts (`ligerito_of_typed`).
@@ -197,7 +204,7 @@ prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lea
 `RingSwitchPhase.lean`, the batched basis's entries (`switchBasis_get`) and the ring switch's law, the top's
 `RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
-total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
+total and coins, and the batched basis its opening extends (`ringSwitch_accepts`,
 `basis_eq_typed`, `basis_at`), at the deployed packing (`DeployedPacking.lean`: `packing_facts`).
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
@@ -208,18 +215,17 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `DeployedConstraints.lean`, the constraints a deployed statement stands for, realized by its circuit fold and with its
 regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`
-(`statement_lincheck_iff`, `repetition_run`, `setup_wf`).
-`DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
+(`repetition_run`, `setup_wf`).
+`DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`).
 `DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
-answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`, `decoded_slices`).
+answers them (`phases_accept`, `statement_phases_accept`).
 `RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
 `DeployedSession.lean`, an accepted deployed session read by the typed session's check (`sessionResponse`,
 `sessionCoins`, `session_run`); `DeployedSessionFrames.lean`, the bytes the phases frame and the typed coins of a record
 that fits a coin array (`phaseBytes`, `phases_answered`); `DeployedSessionConverse.lean`, the typed check runs the
-deployed repetitions over coin arrays (`repetition_runs`, `session_runs`); `DeployedSessionSound.lean`, `rep_refines`
-through the converse (`repetition_verifyRep`, `repetition_refines`).
+deployed repetitions over coin arrays (`repetition_runs`, `session_runs`).
 `PadsLaw.lean`, the pads: every slot its own pad, the read cover at the pads is the response, and the zerocheck's,
 lincheck's and ring switch's checks on it are the checks in the clear (`Slot.index_injective`, `eval_read_cover`,
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
@@ -237,7 +243,10 @@ front, both ways (`front_run`, `front_runs`).
 `DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
 `hiddenOpenings`), and the masked schedule's facts (`hiddenMatches_of`);
 `DeployedHiddenPad.lean`, `DeployedHiddenLanes.lean` and `DeployedHiddenForward.lean`, its padding, lane rounds and level
-0's claim (`padAt_deployed`, `lanes_runZ`, `hidden_tracks`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+0's claim (`padAt_deployed`, `lanes_runZ`, `hidden_tracks`); `DeployedHiddenStart.lean`, `DeployedHiddenCheck.lean`,
+`DeployedHiddenRun.lean`, `DeployedHiddenRows.lean` and `DeployedHidden.lean`, where the deployed masked opening accepts,
+the typed one does and its rows are the hand-over's (`hidden_rows`, `hidden_run`).
+`MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 `Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean` and
 `VerifyCounts.lean`, the coins a run's frames ask for and the counts an accepted run's rounds have
 (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
@@ -257,19 +266,22 @@ session's (`masked_session_correct`) and where its prover answers (`masked_sessi
 `masked_completeness_at`), at most 2^-122 (`completeness_at_pow`, `masked_completeness_at_pow`).
 `Statement*.lean`, the constraints of a circuit statement (`encode_correct`, `decode_correct`, `regions_whole`,
 `maskSlot_unread`), and completeness for it with no hypothesis but its size (`statement_complete`,
-`masked_statement_complete`).
+`masked_statement_complete`); `Example/Run.lean`, a seven-gate statement run through `session` and `flock`
+(`Example.run`, `Example.session_block`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 `DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`);
-`DeployedMaskedOpening.lean`, both from the opening's two laws (`openingRun_of`, `openingRuns_of`).
+`DeployedMaskedOpening.lean`, the first proved (`opening_run`), the second from the opening's converse
+(`openingRuns_of`).
 `MaskedVerify.lean`, the typed masked check as a verifier of the deployed bytes (`maskedVerifyBytes`);
 `MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
 and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
-(`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, `MaskedVerifyConverse.lean` and
-`MaskedVerifyEqual.lean`, given the deployed masked opening (`MaskedPieces`, a hypothesis here and below), the
-two masked verifiers accept the same bytes (`maskedVerifyBytes_iff`); `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
+(`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, what the deployed masked verifier accepts the
+typed one accepts (`maskedVerifyBytes_of_verify`); `MaskedVerifyConverse.lean` and `MaskedVerifyEqual.lean`, given the
+opening's converse (`MaskedPieces`, a hypothesis here and below), they accept the same bytes (`maskedVerifyBytes_iff`);
+`MaskedVerifyReport.lean`, the same tests naming the one that refuses;
 `MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
-`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis (`masked_complete_of_fitted_play`,
-`masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
+`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis
+(`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 `HonestCoins.lean`, every draw's width (`sessionDraws_widths`) and the coins the honest prover completes from the draws so
 far (`completeCoins_mixed`); `HonestLaw.lean`, the honest prover's run of the conversation (`honest_law`);
 `ConversationCompleteness.lean`, completeness of that run, at a circuit statement on all but 2^-122 of the uniform draws

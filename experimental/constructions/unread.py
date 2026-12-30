@@ -18,7 +18,8 @@ TREES = {"constructions.Flock": "experimental", "constructions": "experimental",
 FLOCK = "constructions.Flock", "Proofs.Constructions.Flock", "evidence.Constructions.Flock"
 # A library and the proofs about its deployed check: a bare name in either's entry is looked up in both.
 PAIRS = {"PearlPlus": "PearlPlus", "PoUS": "PoUS", "PoUB": "PoUB", "Network": "Network", "Wipe": "Wipe",
-         "Registration": "Registration", "Policy": "Policy", "Spot": None, "ForcedReads": None, "Common": None}
+         "Registration": "Registration", "Policy": "Policy", "FlockTyped": "FlockTyped", "Spot": None, "ForcedReads": None,
+         "Common": None}
 
 # One line a constant: module, name, the constants its type and value use. Each .olean is read on its own.
 DUMP = r'''

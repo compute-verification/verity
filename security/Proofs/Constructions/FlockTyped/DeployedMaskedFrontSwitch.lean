@@ -13,6 +13,12 @@ open FlockSoundness FlockSoundness.Refine _root_.Flock.Transcript
 open _root_.Flock (F128 Round Switched)
 open _root_.Flock.Zk (Lin)
 
+/-- The switched claims read the claims' points alone. -/
+theorem switched_points (S : Constraints) {claims claims' : Array _root_.Flock.Claim}
+    (same : ∀ k < S.claims, claims[k]!.x = claims'[k]!.x) (rounds : Array Round) (k₀ : ℕ) :
+    switched S claims rounds k₀ = switched S claims' rounds k₀ :=
+  Array.map_congr_left fun k hk => by rw [same k (by simpa using hk)]
+
 /-- A claim with the value v in the clear. -/
 def valued {A : Type} {S : Constraints} (c : Claim F128 A S) (v : F128) : Claim F128 F128 S := ⟨v, c.skip, c.point⟩
 
@@ -119,13 +125,11 @@ theorem span_holds_iff (coins : RingSwitchCoins F128 S) :
 
 /-- The switched claims do not read the masked claims' values. -/
 theorem span_switched (rounds : Array Round) (k₀ : ℕ) :
-    switched S (spanClaims ab c extras rs) rounds k₀ = switched S (#[ab, c] ++ extras) rounds k₀ := by
-  have x : ∀ k : ℕ, (spanClaims ab c extras rs)[k]!.x = (#[ab, c] ++ extras)[k]!.x := fun k => by
+    switched S (spanClaims ab c extras rs) rounds k₀ = switched S (#[ab, c] ++ extras) rounds k₀ :=
+  switched_points S (fun k _ => by
     unfold spanClaims
     simp only [getElem!_def, Array.getElem?_append, List.size_toArray, List.length_cons, List.length_nil]
-    rcases k with _ | _ | k <;> simp
-  unfold switched
-  simp only [x]
+    rcases k with _ | _ | k <;> simp) rounds k₀
 
 end span
 /-- **An accepting deployed ring switch on the masked claims, read by the typed front**: the link claims' equations hold,

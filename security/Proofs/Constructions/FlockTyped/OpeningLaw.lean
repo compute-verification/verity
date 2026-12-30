@@ -100,8 +100,9 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
   obtain ⟨-, -, -, -, -, tCl, tCap, tPos, tPath, tLev, tSam, tCon⟩ := T
   have hv : v = checkRest ω node leaf saltBits low pack S b r.2 c r.1
       (checkAt ω node leaf saltBits low pack unpack S w b c r.1 R) := by
-    simp only [v, checkOpening_eq, checkAt]
+    simp only [v, checkOpening_eq, checkAt, commitment_eq]
     congr 2
+    · rw [hr]; rfl
     · rw [hr]
       simp only
       rw [tF, ← hRdef]
@@ -138,7 +139,9 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
       (ask ω low lvR (P R).2.1 c.query).2 = true := by rw [tC]; exact hask.1
   have henf : (enforced pack c.rounds c.query.alpha (ask ω low lvR (P R).2.1 c.query).2.rows).lift (A := F) =
       (⟨2 ^ (lvR.cols + 1), Wide.ofE ∘ splitOf fl.1.word, consistency ω lvR (positions low lvR c.query.queries)
-        c.query.alpha⟩ : Front F).inner := by rw [tC, hflword]; exact hask.2.2
+        c.query.alpha⟩ : Front F).inner := by
+    rw [tC, hflword]
+    exact hask.2.2.trans (congrArg (fun more => (⟨_, _, more⟩ : Front F).inner) hask.2.1)
   have hdiv : 2 ^ c.rounds.length ∣ (P R).1.size := by
     rw [tS]; show 2 ^ _ ∣ 2 ^ (lvR.cols + lvR.lanes); rw [hrl, hlanes, pow_add]; exact Dvd.intro_left _ rfl
   have hlast : lanes (A := F) (checkAt ω node leaf saltBits low pack unpack S w b c r.1 R).1.claim r.2.last c.rounds =

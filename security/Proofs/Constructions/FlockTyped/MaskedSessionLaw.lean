@@ -25,8 +25,8 @@ theorem hiddenCommitment_repetition (pack : Word → F) (unpack : F → Word) (S
     have d : ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d = ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d := by
       unfold hiddenSchedule
       cases schedule S.m <;> rfl
-    simp only [saltsAt, d, List.take_zero]
-  simp only [hiddenCommitment, hiddenCommit, plain, saltsAt_repetition saltBits S w r hs]
+    simp only [saltsAt_eq, d, List.take_zero]
+  simp only [hiddenCommitment, hiddenCommit_eq, plain, saltsAt_repetition saltBits S w r hs]
   rfl
 
 section session

@@ -78,7 +78,8 @@ local notation "checkRep" => checkRepetition lagrange skip pinned packing ω nod
     above level 0 salted from its own part of the tape. -/
 def session [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) : SessionResponse Digest E E (constraints s) :=
-  let w : Witness (constraints s) := ⟨encode s a, tape⟩
+  let table := memo (2 ^ (constraints s).m) (bit (encode s a))
+  let w : Witness (constraints s) := ⟨table.fin2, tape⟩
   let (o₁, first) := rep (constraints s) (w.repetition saltBits 0) (link (constraints s) c.points) c.first
   let (o₂, second) := rep (constraints s) (w.repetition saltBits 1) (link (constraints s) c.points) c.second
   ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩

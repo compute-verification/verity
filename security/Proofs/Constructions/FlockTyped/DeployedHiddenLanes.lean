@@ -57,6 +57,7 @@ theorem laneBodyZ_ok (p : LigeritoProof) (sch : _root_.Flock.Schedule) (zl : _ro
     ∃ s', b = .yield s' ∧ t'.rounds = t.rounds ∧ t'.k = t.k + 1 + (if i + 1 = sch.k0 then 2 else 0) ∧
       (t.rounds[t.k]!).n = 2 ∧ s'.1 = s.1.push (kOf (t.rounds[t.k]!).coins) ∧ st'.msg = st.msg + 1 ∧
       st'.ood = st.ood ∧ st'.oods = st.oods ∧ st'.conss = st.conss ∧
+      (st'.qn = st.qn ∧ st'.cn = st.cn ∧ st'.cbn = st.cbn) ∧
       (i + 1 = sch.k0 → (t.rounds[t.k + 1]!).n = 2 ∧ (t.rounds[t.k + 2]!).n = 2 ∧
         s'.2 = (kOf (t.rounds[t.k + 1]!).coins, kOf (t.rounds[t.k + 2]!).coins) ∧ st'.s = zl.msgs.tPrime ∧
         st'.q = Poly.ofMsg p.messages[st.msg]! zl.msgs.tPrime ∧ _root_.Flock.Zk.rhoIndependent s'.2 = true) := by
@@ -95,7 +96,7 @@ theorem laneBodyZ_ok (p : LigeritoProof) (sch : _root_.Flock.Schedule) (zl : _ro
     have e₃r : t₃.rounds = t.rounds := by rw [f₃r, f₂r, hrR]
     have e₄r : t₄.rounds = t.rounds := by rw [hr₄, e₃r]
     refine ⟨_, rfl, by rw [f₉r, f₈r, f₇r, f₆r, hr₅, hr₄, f₃r, f₂r, hrR], by rw [ite_eq_left hj]; omega, hnR,
-      rfl, rfl, rfl, rfl, rfl, fun _ => ⟨?_, ?_, ?_, rfl, ?_, by simpa using hρ⟩⟩
+      rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, fun _ => ⟨?_, ?_, ?_, rfl, ?_, by simpa using hρ⟩⟩
     · rw [show t.k + 1 = t₃.k by omega, ← e₃r]
       exact hn₄
     · rw [show t.k + 2 = t₄.k by omega, ← e₄r]
@@ -110,7 +111,7 @@ theorem laneBodyZ_ok (p : LigeritoProof) (sch : _root_.Flock.Schedule) (zl : _ro
     have hb := lmodify_bind hb
     obtain ⟨rfl, rfl, rfl⟩ := lpure_ok hb
     exact ⟨_, rfl, by rw [f₉r, hrR], by rw [ite_eq_right hj]; omega, hnR, rfl, rfl, rfl, rfl, rfl,
-      fun h => absurd h hj⟩
+      ⟨rfl, rfl, rfl⟩, fun h => absurd h hj⟩
 
 /-- The pair's coins a passed lane loop leaves are independent. -/
 theorem lanes_independent (p : LigeritoProof) (sch : _root_.Flock.Schedule) (zl : _root_.Flock.Zk.Level0) :
@@ -121,7 +122,7 @@ theorem lanes_independent (p : LigeritoProof) (sch : _root_.Flock.Schedule) (zl 
   | 1, a, s, st, t, s', st', t', hK, _, h => by
     rw [List.range'_succ, List.forIn_cons] at h
     obtain ⟨b, st₁, t₁, h₁, h₂⟩ := lbind_ok h
-    obtain ⟨s₁, rfl, -, -, -, -, -, -, -, -, hlast⟩ := laneBodyZ_ok p sch zl a s st t b st₁ t₁ h₁
+    obtain ⟨s₁, rfl, -, -, -, -, -, -, -, -, -, hlast⟩ := laneBodyZ_ok p sch zl a s st t b st₁ t₁ h₁
     simp only [List.range'_zero, List.forIn_nil] at h₂
     obtain ⟨rfl, rfl, rfl⟩ := lpure_ok h₂
     exact (hlast (by omega)).2.2.2.2.2
@@ -141,14 +142,18 @@ theorem lanes_runZ (p : LigeritoProof) (sch : _root_.Flock.Schedule) (zl : _root
       s'.2 = (kOf (t.rounds[t.k + sch.k0]!).coins, kOf (t.rounds[t.k + sch.k0 + 1]!).coins) ∧
       st'.s = zl.msgs.tPrime ∧ st'.q = Poly.ofMsg p.messages[st.msg + sch.k0 - 1]! zl.msgs.tPrime ∧
       st'.msg = st.msg + sch.k0 ∧ st'.ood = st.ood ∧ st'.oods = st.oods ∧ st'.conss = st.conss ∧
-      _root_.Flock.Zk.rhoIndependent s'.2 = true := by
+      _root_.Flock.Zk.rhoIndependent s'.2 = true ∧ st'.qn = st.qn ∧ st'.cn = st.cn ∧ st'.cbn = st.cbn := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := lane_vals p zl.msgs.tPrime (laneBodyZ p sch zl) sch.k0
     (fun i s st t b st' t' _ hb => by
-      obtain ⟨s', hb', h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := laneBodyZ_ok p sch zl i s st t b st' t' hb
+      obtain ⟨s', hb', h1, h2, h3, h4, h5, h6, h7, h8, -, h9⟩ := laneBodyZ_ok p sch zl i s st t b st' t' hb
       exact ⟨s', hb', h1, h2, h3, h4, h5, h6, h7, h8, fun hi => by
         obtain ⟨a1, a2, a3, a4, a5, -⟩ := h9 hi; exact ⟨a1, a2, a3, a4, a5⟩⟩) sch.k0 0 s st t s' st' t'
       (by omega) (by omega) h
+  have hc := FlockSoundness.Discharge.ZkExec.lforIn_inv' (laneBodyZ p sch zl)
+    (fun st₁ _ => st₁.qn = st.qn ∧ st₁.cn = st.cn ∧ st₁.cbn = st.cbn) sch.k0 (fun i s₁ st₁ t₁ b st₂ t₂ _ hI hb => by
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, ⟨e1, e2, e3⟩, -⟩ := laneBodyZ_ok p sch zl i s₁ st₁ t₁ b st₂ t₂ hb
+      exact ⟨e1.trans hI.1, e2.trans hI.2.1, e3.trans hI.2.2⟩) sch.k0 0 s st t s' st' t' (by omega) ⟨rfl, rfl, rfl⟩ h
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
-    lanes_independent p sch zl sch.k0 0 s st t s' st' t' (by omega) (by omega) h⟩
+    lanes_independent p sch zl sch.k0 0 s st t s' st' t' (by omega) (by omega) h, hc⟩
 
 end Constructions.FlockTyped.Deployed

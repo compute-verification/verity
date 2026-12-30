@@ -3,7 +3,7 @@ import Proofs.Flock.Soundness.OpeningPhase
 import Proofs.Constructions.FlockTyped.ZerocheckEvents
 
 /-! **The typed zerocheck and lincheck accept the deployed prover's bytes.** Both phases accept exactly what the
-deployed verifier accepts, with no relabelling (`zerocheck_accepts_iff`, `lincheck_accepts_iff`), and hand the opening
+deployed verifier accepts, with no relabelling (`zerocheck_run`, `zerocheck_accept`, `lincheck_run`, `lincheck_accept`), and hand the opening
 the deployed claims (`phases_run`), which denote the same evaluation of the table the deployed commitment packs
 (`claim_holds_iff`, `claim_packed`). The deployed fixed coordinates have independent weights (`pinned_independent`), so
 the outer coins' count holds there with no hypothesis (`outer_deployed_apart`). The lincheck's half takes one hypothesis, `FoldRealizes c S.model`: the deployed
