@@ -108,35 +108,39 @@ theorem opening_sound_deployed (σ : Strategy) (s : DecidedStatement D commit) (
     packing_facts size (lanesFold_deployed _ h1 h2)
   rwa [coinList_length] at this
 
+/-- **The deployed errors** at S: the link's, the front's and the opening's counts at the deployed draws. The front's
+    count is not split by phase: it is all in `zerocheck`, with `lincheck` and `ringSwitch` zero. -/
+noncomputable def errors (S : Constraints) : Errors where
+  link := (24 + S.blocksLog) * coinList.length ^ (23 + S.blocksLog) * coinList.length ^ (24 + S.blocksLog)
+  zerocheck := frontBound S coinList.length * (openingProduct coinList S (zeroOpeningCoins S.m)).length
+  lincheck := 0
+  ringSwitch := 0
+  opening := openingBound S (2 ^ 128) (radAt S) (listAt S) (lanesBound S)
+
 /-- **Flock's soundness on its conversation at the deployed parameters, for any prover, with an extractor whose
     running time is not bounded**, at circuit statements: `conversation_sound_exhaustive_run` at F128, its packing, ω,
     low bits and the draws `coinList`, the statement's decoder `decode`. It is NOT knowledge soundness with an
     efficient extractor: the witness is extracted by a search over every table, whose time is not bounded. Hypotheses
     by kind. Of the parameters: `large`, `small`; the fixed coordinates' and the skip domain's checks are discharged
-    (`pinned_independent`, `skipPolynomials`). Of the statement: `narrow`. Of the draws: `front`, `link`, `opening` (the
-    error's parts at least the counts). A `Prop` still to be proved: `size` (`ListSize` at the deployed code, radius
-    `radAt` and list `listAt`). The error's opening part is `opening_sound_deployed`'s bound. -/
+    (`pinned_independent`, `skipPolynomials`). Of the statement: `narrow`. The error is the deployed counts
+    (`errors`). A `Prop` still to be proved: `size` (`ListSize` at the deployed code, radius `radAt` and list
+    `listAt`). -/
 theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
     (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
-    (seeds : List (List (SessionCoins F128 (circuitOf C s least)))) (e : Errors)
+    (seeds : List (List (SessionCoins F128 (circuitOf C s least))))
     (size : ListSize packing omega (circuitOf C s least) (radAt (circuitOf C s least)) (listAt (circuitOf C s least)))
-    (front : frontBound (circuitOf C s least) coinList.length *
-      (openingProduct coinList (circuitOf C s least) (zeroOpeningCoins (circuitOf C s least).m)).length ≤
-        e.zerocheck + e.lincheck + e.ringSwitch)
-    (link : (24 + (circuitOf C s least).blocksLog) * coinList.length ^ (23 + (circuitOf C s least).blocksLog) *
-      coinList.length ^ (24 + (circuitOf C s least).blocksLog) ≤ e.link)
-    (opening : openingBound (circuitOf C s least) (2 ^ 128) (radAt (circuitOf C s least)) (listAt (circuitOf C s least))
-      (lanesBound (circuitOf C s least)) ≤ e.opening) :
+ :
     ConversationKnowledgeSoundness coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
       lagrange skip pinned packing omega node leaf saltBits low s
       (draws (draws coinList (24 + (circuitOf C s least).blocksLog)) 2)
-      (runCoins D commit (circuitOf C · least) s coinList) seeds (fun _ => True) e
+      (runCoins D commit (circuitOf C · least) s coinList) seeds (fun _ => True) (errors (circuitOf C s least))
       (listAt (circuitOf C s least) 0) := by
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow
   exact conversation_sound_exhaustive_run coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
-    (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s _ _ _ coinList seeds e
+    (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s _ _ _ coinList seeds _
     (decode_correct C least) h1 h2 fixed pinned_independent skipPoints skipW skipO skipV
     skipPolynomials packing_facts size (lanesFold_deployed _ h1 h2)
-    coinList_nodup (fun l => coinList_uniformAt _ l h2) front link (by rw [coinList_length]; exact opening)
+    coinList_nodup (fun l => coinList_uniformAt _ l h2) (by simp [errors]) le_rfl
+    (by rw [coinList_length]; exact le_rfl)
 
 end Constructions.FlockTyped.Deployed
