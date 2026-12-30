@@ -147,11 +147,13 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
 import Proofs.Constructions.FlockTyped.Counts.Reruns
+import Proofs.Constructions.FlockTyped.Counts.Blocks
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
 import Proofs.Constructions.FlockTyped.FrontCover
 import Proofs.Constructions.FlockTyped.FrontCount
+import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.ExtractionSound
@@ -169,7 +171,8 @@ its headline theorems.
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
 * `Counts/*`: the draws of coins and how many of them an event takes (`hits_coin`, `hits_block`, `hits_linear`,
   `hits_dependent`); a false claim turned true over rounds (`rounds_sound`); a form of two blocks of coordinates
-  (`hits_eqAt_apart`); a fresh draw alone in an event among reruns (`fresh_alone_any`).
+  (`hits_eqAt_apart`); a fresh draw alone in an event among reruns (`fresh_alone_any`); a block of coins beside the
+  rest (`hits_splits`).
 
 ## Flock's phases
 * `LinkPhase`: the link's law (`link_correct`).
@@ -236,8 +239,8 @@ its headline theorems.
 * `SoundSkeleton`, `SoundBounds`: the headline from named counts, and in shares (`knowledge_sound`,
   `knowledge_sound_bounded`).
 * `FrontCover`, `FrontCount`: the front's cover and its events counted over its coins (`front_cover`, `front_count`).
-* `LinkSound`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts (`link_sound`,
-  `link_sound_deployed`, `opening_sound`, `lastLevel_zero`).
+* `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
+  (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
