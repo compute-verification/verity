@@ -98,10 +98,7 @@ theorem response_reads (s : DecidedStatement D commit) (σ : Strategy) (c : Sess
       have := length_chainMessages ts σ (sessionDraws coin numberBits c)
       rwa [sent, List.length_map] at this
     refine ⟨(split ts ms).1, h, length_split _ ms len, fun T hT => ?_⟩
-    have := split_slotAt ts ms T len
-    rw [slotAt_send _ T hT] at this
-    simp only at this
-    rw [this, sent, List.getElem?_map]
+    rw [split_sendsIn ts ms T len hT, sent, List.getElem?_map]
     cases ms[T]? <;> rfl
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in

@@ -55,7 +55,7 @@ variable (ω : Nat → E) (c : E) {Digest : Type} [Inhabited Digest] (node : Dig
 def hiddenOpening (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S) (k : HiddenCoins E) :
     Openings Digest × HiddenResponse Digest E E :=
   let sch := hiddenSchedule S.m
-  let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
+  let lv := sch.getD 0 noLevel
   let (cm, _) := hiddenCommit ω c node leaf saltBits pack unpack S w bl
   let table := memo (2 ^ (S.m - 7)) (packed pack w)
   let (f₀, value) := firstFront S table.fn b k.opening
@@ -68,7 +68,7 @@ def hiddenOpening (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) 
 theorem hiddenOpening_eq (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S)
     (k : HiddenCoins E) : hiddenOpening ω c node leaf low saltBits pack unpack S w bl rep b k =
       let sch := hiddenSchedule S.m
-      let lv := sch.getD 0 ⟨0, 0, 0, 0⟩
+      let lv := sch.getD 0 noLevel
       let cm := (hiddenCommit ω c node leaf saltBits pack unpack S w bl).1
       let start := firstFront S (packed pack w) b k.opening
       let r := hiddenRounds lv bl rep start.1 k.opening.lanes0 k.pair

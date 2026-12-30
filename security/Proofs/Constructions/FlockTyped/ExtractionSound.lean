@@ -2,7 +2,7 @@ import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.OpeningAsk
 
-/-! **(e) Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
+/-! **Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
 reruns opens, and every opened position is below 2^d₀, so `fresh_alone_any` bounds the lost draws by a share
 2^d₀/(e·reruns). -/
 set_option autoImplicit false
@@ -23,10 +23,10 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
   (ω : Nat → E) (pack : Word → E) (low : E → Nat) {Digest : Type}
 
 /-- Every level's positions in `checkFrom` are below 2^D, D at least every level's d in the schedule. -/
-theorem checkFrom_positions (sch : List Level) (S : Constraints) (cap : List Digest) (b : Batched E A S)
-    (r : OpeningResponse Digest A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) (D : Nat)
+theorem checkFrom_positions (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) (D : Nat)
     (le : ∀ l, (sch.getD l ⟨0, 0, 0, 0⟩).d ≤ D) :
-    ∀ L ∈ (checkFrom ω pack low sch S cap b r c o start).2.2, ∀ x ∈ L.2.2, x < 2 ^ D := by
+    ∀ L ∈ (checkFrom ω pack low sch S cap basis folds last word c o start).2.2, ∀ x ∈ L.2.2, x < 2 ^ D := by
   have lt : ∀ l coins, ∀ x ∈ positions low (sch.getD l ⟨0, 0, 0, 0⟩) coins, x < 2 ^ D := fun l coins x hx =>
     Nat.lt_of_lt_of_le (positions_lt low _ coins x hx) (Nat.pow_le_pow_right (by omega) (le l))
   intro L hL x hx
@@ -83,7 +83,7 @@ theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : RunTrans
     split at hw
     · simp at hw
     · obtain ⟨L, hL, hp⟩ := entries_pos _ _ e hw
-      exact checkFrom_positions ω packing.pack low _ S _ _ _ _ _ _ _ (schedule_le S.m from15) L hL e.pos hp
+      exact checkFrom_positions ω packing.pack low _ S _ _ _ _ _ _ _ _ _ (schedule_le S.m from15) L hL e.pos hp
   rcases List.mem_append.mp he with h | h
   · exact rep 0 h
   · exact rep 1 h
@@ -112,7 +112,7 @@ theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscr
   exact absurd (none e' (List.mem_flatMap.mpr ⟨t', ht', List.mem_filter.mpr ⟨he', by simp [l0', op']⟩⟩))
     (by simp [pos'])
 
-/-- **(e) Extraction**, for any prover, from m = 15 on and with at least one rerun. -/
+/-- **Extraction**, for any prover, from m = 15 on and with at least one rerun. -/
 theorem extraction [DecidableEq Digest] (S : Constraints) {Prover : Type}
     (run : Prover → Run (E := E) (Digest := Digest) S) (points : List (LinkPoints E S))
     (coins : List (RepetitionCoins E S)) (reruns : Nat) (some : 0 < reruns) (from15 : 15 ≤ S.m) :

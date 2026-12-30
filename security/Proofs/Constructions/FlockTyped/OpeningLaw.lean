@@ -134,7 +134,7 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
   have hask := ask_correct ω node leaf saltBits low pack unpack lvR (P R).1.table (saltsAt saltBits (schedule S.m) w.tape R)
     c.rounds c.query (Level.cap_le _) (saltsAt_length _ _ _ _)
     (saltsAt_bits saltBits (schedule S.m) w.tape R (by omega) hsalted) (by rw [hrl, hlanes]) hpack
-  have hpathR : paths node leaf saltBits lvR (commit ω node leaf unpack lvR (P R).1.table
+  have hpathR : paths node leaf saltBits lvR (commitLevel ω node leaf unpack lvR (P R).1.table
       (saltsAt saltBits (schedule S.m) w.tape R)).2 (positions low lvR c.query.queries)
       (ask ω low lvR (P R).2.1 c.query).2 = true := by rw [tC]; exact hask.1
   have henf : (enforced pack c.rounds c.query.alpha (ask ω low lvR (P R).2.1 c.query).2.rows).lift (A := F) =

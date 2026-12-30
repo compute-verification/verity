@@ -302,25 +302,30 @@ theorem length_foldsDraws (fs : List (FoldCoins E)) : (fs.flatMap (foldDraws coi
     simp only [foldDraws, List.length_append, List.length_map, length_tailDraws]
     omega
 
+/-- The draws of the levels below the last, level by level, of coins of the schedule's lengths. -/
+theorem folds_lengths (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
+    c.folds.map (fun f => f.rounds.length + 2 * f.samples.length + 3) =
+      (List.range (levelsAt S.m - 1)).map fun l => lanesAt S.m l + 7 := by
+  obtain ⟨-, ff, each, -, -⟩ := fit
+  rw [length_schedule] at ff
+  apply List.ext_getElem (by simp [ff])
+  intro i h₁ h₂
+  simp only [List.length_map] at h₁
+  obtain ⟨g₁, g₂, -⟩ := each i h₁
+  rw [schedule_getD S.m i (by omega)] at g₁
+  simp only [List.getElem_map, List.getElem_range]
+  simp only [List.get_eq_getElem] at g₁ g₂
+  rw [g₁, g₂]
+  rfl
+
 theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
     (openingDraws coin numberBits c).length =
       2 + ((List.range (levelsAt S.m - 1)).map fun l => lanesAt S.m l + 7).sum + lanesAt S.m (levelsAt S.m - 1) + 3 := by
-  obtain ⟨-, ff, each, fr, -⟩ := fit
-  rw [length_schedule] at ff
+  have folds := folds_lengths S c fit
+  obtain ⟨-, -, -, fr, -⟩ := fit
   have R3 := levelsAt_ge S.m
   have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
     simp only [lanesAt, levelAt]; split <;> omega
-  have folds : c.folds.map (fun f => f.rounds.length + 2 * f.samples.length + 3) =
-      (List.range (levelsAt S.m - 1)).map fun l => lanesAt S.m l + 7 := by
-    apply List.ext_getElem (by simp [ff])
-    intro i h₁ h₂
-    simp only [List.length_map] at h₁
-    obtain ⟨g₁, g₂, -⟩ := each i h₁
-    rw [schedule_getD S.m i (by omega)] at g₁
-    simp only [List.getElem_map, List.getElem_range]
-    simp only [List.get_eq_getElem] at g₁ g₂
-    rw [g₁, g₂]
-    rfl
   have len := length_foldsDraws coin numberBits
   simp only [openingDraws, List.length_append, List.length_cons, List.length_nil, len, folds, List.length_map, fr,
     queryDraws, lanesLast]
