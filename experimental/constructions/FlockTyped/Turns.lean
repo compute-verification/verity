@@ -187,4 +187,17 @@ def decideBy {C R : Type} (readC : Draws C) (readR : Replies R) (accept : R → 
   | some c, some r => accept r c
   | _, _ => false
 
+/-- The draws before the prover's k-th message. -/
+def drawsBeforeSend : List Move → Nat → Nat
+  | [], _ => 0
+  | .send :: _, 0 => 0
+  | .send :: ts, k + 1 => drawsBeforeSend ts k
+  | .draw _ :: ts, k => 1 + drawsBeforeSend ts k
+
+/-- **Message k is fixed by the coins drawn before it**: of a family of messages written from coins c, at moves ts whose
+draws are `draws c`, message k is the same for two coins of the given lengths whose draws agree before it. -/
+def Causal {C : Type} (ts : List Move) (fit : C → Prop) (draws messages : C → List Message) : Prop :=
+  ∀ c c' k, fit c → fit c' → (draws c).take (drawsBeforeSend ts k) = (draws c').take (drawsBeforeSend ts k) →
+    (messages c)[k]? = (messages c')[k]?
+
 end Constructions.FlockTyped

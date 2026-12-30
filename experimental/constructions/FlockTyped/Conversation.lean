@@ -331,6 +331,32 @@ def honestProver [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening
         (encode := encode) s a tape (completeCoins coin numberBits (constraints s)
           (split (sessionTurns (constraints s) numberBits) xs.tail).2.flatten)))[k]?
 
+/-! ## The honest session's order, phase by phase (what (c) needs) -/
+
+/-- **The first three phases' honest messages are fixed by the coins before them**, on any table and link claims. -/
+def FrontCausal : Prop := ∀ (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S),
+  Causal (frontTurns S numberBits) (fun _ => True) (frontDraws coin numberBits) fun c =>
+    let (ev, zr) := zerocheck lagrange skip pinned S z c.zerocheck
+    let (ab, lr) := lincheck lagrange S z ev c.lincheck
+    let (_, sr) := ringSwitch packing S z (gather ab (ev.cClaim lagrange) links) c.ringSwitch
+    frontMessages coin numberBits S zr lr sr
+
+/-- **The opening's honest messages are fixed by the coins before them**, on any witness and batched claim, its coins
+of the schedule's lengths. -/
+def OpeningCausal [Inhabited Digest] : Prop := ∀ (S : Constraints) (w : Witness S) (b : Batched E E S),
+  Causal (openingTurns S.m numberBits) (fun c => c.Fit S) (openingDraws coin numberBits) fun c =>
+    openingMessages coin numberBits digest digestBits S.m
+      (opening ω node leaf low saltBits packing.pack packing.bit S w b c).2
+
+/-- **The honest session's messages are fixed by the coins before them**: from `FrontCausal` and `OpeningCausal`, the
+link claims and the batched claim being fixed by the coins before each phase. -/
+def SessionCausal [Inhabited Digest] : Prop := ∀ (s : CircuitStatement D commit) a tape,
+  Causal (sessionTurns (constraints s) numberBits) (fun c => c.Fit) (sessionDraws coin numberBits) fun c =>
+    sessionMessages coin numberBits digest digestBits (constraints s)
+      (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
+        (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
+        (encode := encode) s a tape c)
+
 /-! ## The three laws (`ConversationLaw.lean`) -/
 
 /-- The codecs write numbers and digests of their widths and read back what they write. -/
