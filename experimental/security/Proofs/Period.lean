@@ -43,7 +43,7 @@ theorem published {a : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit} {p v : Par
       (((Program.turns p (t.run p a).2).take r).flatMap Program.Turn.outgoing).length) := by
   obtain ⟨h,ok,rfl,_⟩ := recorded eval P t known
   apply ok.materialized (List.getElem?_eq_some_iff.mp msg).choose
-  simp [Program.turns,List.getElem?_map,msg,Program.turn]
+  simp [Program.turns,List.getElem?_map,msg,Program.turn,Program.Turn.encode]
 
 theorem positive {g : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit} {p v : Party}
     (P : Program Op n) (t : RunInputs I n)

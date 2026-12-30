@@ -46,7 +46,8 @@ def emit (ps : List Party) (g : Block) (d : g.Orders := by deriveOrders) : Build
   let some net := project? Empty.elim Empty.elim g d
     | throw (IO.userError "invalid placement")
   let code := guarded ps net
-  let channel ← Std.Channel.Sync.new (α := Value)
+  -- A send finishes only when the peer accepts this occurrence.
+  let channel ← Std.Channel.Sync.new (α := Value) (capacity := some 0)
   for p in ps do
     let active ← enabled p
     let step := code p

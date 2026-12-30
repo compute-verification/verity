@@ -12,13 +12,6 @@ set_option autoImplicit false
 namespace Rounds
 open Verity
 
-inductive Delivery where
-  | turn (index : Nat) (party : Party) (args : Option (List Message)) (reply : Option Message)
-  | choice (recipients : List Party) (selected : Option Bool)
-  deriving DecidableEq
-
-abbrev Log := List Delivery
-
 namespace Execution
 variable {I : Inputs} {X Y : Type}
 

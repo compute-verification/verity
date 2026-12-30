@@ -82,4 +82,37 @@ def runFlow {W : Nat → Type → Type} (p : Dataflow.Program (Instruction Op W)
     | none => pure none
     | some values => a.respond provide values) deliver x localOp
 
+/-- One event of the logical message interpreter. A turn with a missing
+    argument is skipped as a whole. A direct wire execution instead
+    records each completed transfer in `Endpoint.history`. -/
+inductive Delivery where
+  | turn (index : Nat) (party : Party) (args : Option (List Message)) (reply : Option Message)
+  | choice (recipients : List Party) (selected : Option Bool)
+  deriving DecidableEq
+
+abbrev Log := List Delivery
+
+inductive LocalEvent where
+  | action (args : List Message) (reply : Option Message)
+  | skip
+  | choice (selected : Option Bool)
+  deriving DecidableEq
+
+/-- Restrict one logical event to its recipient. No global index, audience
+    or marker for another party's activity enters the local history. -/
+@[simp] def Delivery.atParty (p : Party) : Delivery → Option LocalEvent
+  | .turn _ q args y =>
+    if q == p then some (match args with
+      | none => .skip
+      | some xs => .action xs y)
+    else none
+  | .choice ps b => if ps.contains p then some (.choice b) else none
+
+abbrev View := List LocalEvent
+
+/-- The local events in execution order. The caller supplies the party's
+    initial inputs and coins separately. -/
+@[simp] def Execution.view (p : Party) (h : Log) : View :=
+  h.filterMap (Delivery.atParty p)
+
 end Rounds
