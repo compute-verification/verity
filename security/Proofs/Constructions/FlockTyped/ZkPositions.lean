@@ -90,4 +90,23 @@ theorem padsShown_length (hc : coins.length = innerQueries) : (padsShown k low c
 
 end shown
 
+/-- **A tree's leaves by position**: from the opened leaves, listed by a list of distinct positions below 2^d, and the
+    others', each the true leaf at its position, every position's leaf is the true one. -/
+theorem byPosition_eq {α : Type} [Inhabited α] (d : ℕ) (opened : List ℕ) (nd : opened.Nodup)
+    (lt : ∀ p ∈ opened, p < 2 ^ d) {n n' : ℕ} (hn : opened.length = n) (hn' : (others d opened).length = n')
+    (a : Fin n → α) (b : Fin n' → α) (f : ℕ → α)
+    (ha : ∀ k : Fin n, a k = f (opened.getD k.val 0)) (hb : ∀ k : Fin n', b k = f ((others d opened).getD k.val 0))
+    (j : ℕ) (hj : j < 2 ^ d) : byPosition opened (others d opened) a b j = f j := by
+  unfold byPosition
+  by_cases h : j ∈ opened
+  · have hi : opened.idxOf j < n := hn ▸ List.idxOf_lt_length_iff.mpr h
+    simp only [List.contains_iff_mem, h, ↓reduceIte, atIdx, hi, ↓reduceDIte, ha]
+    congr 1
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hn ▸ hi), Option.getD_some, List.getElem_idxOf]
+  · have m : j ∈ others d opened := mem_others.mpr ⟨hj, h⟩
+    have hi : (others d opened).idxOf j < n' := hn' ▸ List.idxOf_lt_length_iff.mpr m
+    simp only [List.contains_iff_mem, h, ↓reduceIte, atIdx, hi, ↓reduceDIte, hb, Bool.false_eq_true]
+    congr 1
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hn' ▸ hi), Option.getD_some, List.getElem_idxOf]
+
 end Constructions.FlockTyped
