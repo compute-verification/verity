@@ -36,5 +36,6 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 (`zerocheck_deployed_correct`).
 `DeployedZerocheck.lean`, the deployed zerocheck accepts what the typed check accepts (`zerocheck_accepts_iff`).
 `DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
-`Deployed.lean`, both phases of a deployed run and the claims handed to the opening (`phases_run`, `claim_holds_iff`).
+`Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
+(`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
 -/

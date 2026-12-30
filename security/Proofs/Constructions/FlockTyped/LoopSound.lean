@@ -391,9 +391,9 @@ theorem lincheckLoop_sound (σ : Strategy) (input : (Fin n → F) → ℕ → Pr
 
 /-- The zerocheck's true claim after the coins l, with n rounds in all at the outer point x, on the tables a and b. -/
 def zerocheckTruth : (n : ℕ) → (Fin n → F) → List F → (ℕ → F) → (ℕ → F) → F
-  | n, x, [], a, b => sum (2 ^ n) fun j => eqTable n x j * (a j * b j)
+  | n, x, [], a, b => sum (2 ^ n) fun j => eqAt x j * (a j * b j)
   | 0, _, _ :: _, a, b => a 0 * b 0
-  | n + 1, x, e :: l, a, b => zerocheckTruth n (fun i => x i.succ) l (halve (2 ^ n) e a) (halve (2 ^ n) e b)
+  | n + 1, x, e :: l, a, b => zerocheckTruth n (fun i => x i.succ) l (halveLow e a) (halveLow e b)
 
 theorem zerocheckTruth_law : ∀ (n : ℕ) (x : Fin n → F), (∀ i, x i ≠ 1) → ∀ (l : List F) (e : F) (a b : ℕ → F)
     (h : l.length < n), zerocheckTruth n x (l ++ [e]) a b =
@@ -407,10 +407,10 @@ theorem zerocheckTruth_law : ∀ (n : ℕ) (x : Fin n → F), (∀ i, x i ≠ 1)
 
 omit [CharP F 2] in
 theorem zerocheckTruth_fold : ∀ (n : ℕ) (x r : Fin n → F) (a b : ℕ → F),
-    zerocheckTruth n x (before r n) a b = fold 1 n r a 0 * fold 1 n r b 0
-  | 0, x, r, a, b => by simp [before, zerocheckTruth, eqTable, fold, sum]
+    zerocheckTruth n x (before r n) a b = foldLow n r a 0 * foldLow n r b 0
+  | 0, x, r, a, b => by simp [before, zerocheckTruth, eqAt, foldLow, sum]
   | n + 1, x, r, a, b => by
-    rw [before_cons]; simp only [zerocheckTruth]; rw [zerocheckTruth_fold n]; simp only [fold, Nat.one_mul]
+    rw [before_cons]; simp only [zerocheckTruth]; rw [zerocheckTruth_fold n]; simp only [foldLow]
 
 /-- **The zerocheck's loop is sound for any prover σ**, at an outer point x with no coordinate 1. Over the draws of
 n coins from `elements`, distinct values of F, the draws on which the claim d in is not Σ eq(x, j)·a(j)·b(j) and the
@@ -425,10 +425,10 @@ theorem zerocheckLoop_sound (σ : Strategy) (input : (Fin n → F) → ℕ → P
     (claimBack : ∀ e, claim.decode (claim.encode e) = some e)
     (drawn : ∀ r k j, input r k (coins j) = some (coin.encode (r j)))
     (start : x (.inl .question) = some []) (held : x (.inl .claim) = some (claim.encode d))
-    (wrong : d ≠ sum (2 ^ n) fun j => eqTable n xs j * (a j * b j)) :
+    (wrong : d ≠ sum (2 ^ n) fun j => eqAt xs j * (a j * b j)) :
     hits (draws elements n) (fun r =>
       ((σ.play p (input r) (zerocheckLoop xs coin width pair claim request coins fun _ m => m) x).run []).1
-        (.inl .claim) = some (claim.encode (fold 1 n r a 0 * fold 1 n r b 0))) ≤
+        (.inl .claim) = some (claim.encode (foldLow n r a 0 * foldLow n r b 0))) ≤
       2 * n * elements.length ^ (n - 1) := by
   have S := loop_sound σ input hv coin width pair claim request coins (fun _ t rs => zerocheckReply n xs rs t.1 t.2)
     (fun i c m r => zerocheckRound (xs i) c m r) x d elements (fun l => zerocheckTruth n xs l a b)

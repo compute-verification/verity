@@ -78,28 +78,6 @@ theorem batch_apart [CharP F 2] (elements : List F) (nodup : elements.Nodup) (la
 
 /-! ## The pin -/
 
-/-- The equality weights' sum against d, counted over the draws of the point, the first coordinate the low bit. -/
-theorem hits_eqAt (elements : List F) (nodup : elements.Nodup) (n : ℕ) (d : ℕ → F) (j₀ : ℕ) (lt : j₀ < 2 ^ n)
-    (nz : d j₀ ≠ 0) :
-    hits (draws elements n) (fun r => ∑ u ∈ range (2 ^ n), eqAt r u * d u = 0) ≤ n * elements.length ^ (n - 1) := by
-  refine hits_multilinear elements nodup (fun n r d => ∑ u ∈ range (2 ^ n), eqAt r u * d u) (fun _ v => v * 2 + 0)
-    (fun _ v => v * 2 + 1) (fun r d => by simp [eqAt_prod]) (fun n e t d => ?_) (fun n j h => ?_) n d j₀ lt nz
-  · have split : ∀ u, eqAt (Fin.cons e t : Fin (n + 1) → F) u =
-        (if u.testBit 0 then e else 1 + e) * eqAt t (u / 2) := fun u => by
-      simp only [eqAt_prod, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ,
-        Nat.testBit_succ]
-    rw [pow_succ, sum_range_mul]
-    refine sum_congr rfl fun v _ => ?_
-    simp only [sum_range_succ, sum_range_zero, zero_add, split]
-    have h0 : (v * 2 + 0).testBit 0 = false := by simp [Nat.testBit_zero]
-    have h1 : (v * 2 + 1).testBit 0 = true := by simp [Nat.testBit_zero]
-    have d0 : (v * 2 + 0) / 2 = v := by omega
-    have d1 : (v * 2 + 1) / 2 = v := by omega
-    rw [h0, h1, d0, d1]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    ring
-  · exact ⟨j / 2, by rw [pow_succ] at h; omega, by omega⟩
-
 /-- **The pin.** If the pin is 0 in some block, its extension at the block coordinates is 1 on at most
 blocksLog·|elements|^(blocksLog−1) of their draws. These are zerocheck's round coins on the block bits; at
 `S.outer ρ` the extension is `lincheckWitness S ρ z S.pin` (`witness_at`). -/

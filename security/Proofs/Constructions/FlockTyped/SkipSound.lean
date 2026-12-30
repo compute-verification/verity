@@ -36,26 +36,26 @@ theorem skip_apart {n : ℕ} (elements : List F) (nodup : elements.Nodup) (d : F
     (hW : ∀ s, (W s).natDegree ≤ 63) (hWd : ∀ s k, (W s).eval (d k) = if k = s then 1 else 0)
     (hO : ∀ i, (O i).natDegree ≤ 63) (hV : ∀ i, (V i).natDegree ≤ 127) (hVd : ∀ i k, (V i).eval (d k) = 0)
     (x : Fin n → F) (az bz cz : ℕ → F)
-    (false : ∃ k : Fin 64, (sum (2 ^ n) fun j => eqTable n x j * (az (k + 64 * j) * bz (k + 64 * j))) ≠
-      sum (2 ^ n) fun j => eqTable n x j * cz (k + 64 * j))
+    (false : ∃ k : Fin 64, (sum (2 ^ n) fun j => eqAt x j * (az (k + 64 * j) * bz (k + 64 * j))) ≠
+      sum (2 ^ n) fun j => eqAt x j * cz (k + 64 * j))
     (ab c : Fin 64 → F) :
     hits elements (fun z =>
       skipRound (fun u v => ∑ i, u i * v i) (fun i => (V i).eval z) (fun i => (O i).eval z) ab c =
-        (sum (2 ^ n) fun j => eqTable n x j *
+        (sum (2 ^ n) fun j => eqAt x j *
           ((dot (fun s => (W s).eval z) fun s => az (s + 64 * j)) * dot (fun s => (W s).eval z) fun s => bz (s + 64 * j))) ∧
       (∑ i, (O i).eval z * c i) =
-        sum (2 ^ n) fun j => eqTable n x j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) ≤ 127 := by
+        sum (2 ^ n) fun j => eqAt x j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) ≤ 127 := by
   classical
   have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
   obtain ⟨k, hk⟩ := false
   let A : Fin 64 → Fin 64 → F := fun s t =>
-    ∑ j ∈ Finset.range (2 ^ n), eqTable n x j * (az (s + 64 * j) * bz (t + 64 * j))
-  let Cs : Fin 64 → F := fun s => ∑ j ∈ Finset.range (2 ^ n), eqTable n x j * cz (s + 64 * j)
+    ∑ j ∈ Finset.range (2 ^ n), eqAt x j * (az (s + 64 * j) * bz (t + 64 * j))
+  let Cs : Fin 64 → F := fun s => ∑ j ∈ Finset.range (2 ^ n), eqAt x j * cz (s + 64 * j)
   let Pp : F[X] := ∑ s, ∑ t, Polynomial.C (A s t) * (W s * W t)
   let Cp : F[X] := ∑ s, Polynomial.C (Cs s) * W s
   let Lc : F[X] := ∑ i, Polynomial.C (c i) * O i
   let Pc : F[X] := ∑ i, Polynomial.C (ab i + c i) * V i
-  have evP : ∀ z, (sum (2 ^ n) fun j => eqTable n x j *
+  have evP : ∀ z, (sum (2 ^ n) fun j => eqAt x j *
       ((dot (fun s => (W s).eval z) fun s => az (s + 64 * j)) * dot (fun s => (W s).eval z) fun s => bz (s + 64 * j))) =
         Pp.eval z := by
     intro z
@@ -66,7 +66,7 @@ theorem skip_apart {n : ℕ} (elements : List F) (nodup : elements.Nodup) (d : F
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun j _ => ?_
     ring
-  have evC : ∀ z, (sum (2 ^ n) fun j => eqTable n x j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) =
+  have evC : ∀ z, (sum (2 ^ n) fun j => eqAt x j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) =
       Cp.eval z := by
     intro z
     simp only [Cp, eval_finsetSum, eval_mul, eval_C, sum_eq, dot_fin, Cs, Finset.sum_mul, Finset.mul_sum]

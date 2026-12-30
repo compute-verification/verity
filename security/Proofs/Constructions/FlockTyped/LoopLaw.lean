@@ -38,10 +38,10 @@ theorem zerocheckLoop_honest (x : Fin n → F) (one : ∀ i, x i ≠ 1) (input :
     (long : ∀ e, (coin.encode e).length = width) (back : ∀ e, coin.decode (coin.encode e) = some e)
     (pairBack : ∀ e, pair.decode (pair.encode e) = some e) (claimBack : ∀ e, claim.decode (claim.encode e) = some e)
     (drawn : ∀ k j, input k (coins j) = some (coin.encode (r j))) (start : w (.inl .question) = some [])
-    (held : w (.inl .claim) = some (claim.encode (sum (2 ^ n) fun j => eqTable n x j * (a j * b j)))) :
+    (held : w (.inl .claim) = some (claim.encode (sum (2 ^ n) fun j => eqAt x j * (a j * b j)))) :
     let run := (((honest (loopReply (n := n) coin width pair fun _ t rs => zerocheckReply n x rs t.1 t.2) (a, b)).play p input
       (zerocheckLoop x coin width pair claim request coins fun _ m => m) w).run []).1
-    run (.inl .claim) = some (claim.encode (fold 1 n r a 0 * fold 1 n r b 0)) ∧
+    run (.inl .claim) = some (claim.encode (foldLow n r a 0 * foldLow n r b 0)) ∧
       ∀ j, run (.inr (j, ())) = some (pair.encode (zerocheckMessages n x r a b j)) := by
   have h := loop_honest input hv coin width pair claim request coins (fun _ t rs => zerocheckReply n x rs t.1 t.2)
     (fun i c m r => zerocheckRound (x i) c m r) (a, b) r (zerocheckMessages n x r a b) _ w long back pairBack claimBack

@@ -69,22 +69,27 @@ theorem hits_multilinear (elements : List F) (nodup : elements.Nodup) (Φ : (n :
     · simp only [Nat.add_sub_cancel, pow_succ]
       nlinarith [Nat.zero_le (elements.length ^ n * elements.length)]
 
-/-- The equality weights' sum against d, counted over the draws of the point, the top bit first. -/
-theorem hits_eqTable (elements : List F) (nodup : elements.Nodup) (n : ℕ) (d : ℕ → F) (j₀ : ℕ) (lt : j₀ < 2 ^ n)
+/-- The equality weights' sum against d, counted over the draws of the point, the first coordinate the low bit. -/
+theorem hits_eqAt (elements : List F) (nodup : elements.Nodup) (n : ℕ) (d : ℕ → F) (j₀ : ℕ) (lt : j₀ < 2 ^ n)
     (nz : d j₀ ≠ 0) :
-    hits (draws elements n) (fun r => ∑ j ∈ range (2 ^ n), eqTable n r j * d j = 0) ≤
-      n * elements.length ^ (n - 1) := by
-  refine hits_multilinear elements nodup (fun n r d => ∑ j ∈ range (2 ^ n), eqTable n r j * d j) (fun _ v => v)
-    (fun n v => 2 ^ n + v) (fun r d => by simp [eqTable]) (fun n e t d => ?_) (fun n j h => ?_) n d j₀ lt nz
-  · rw [pow_succ, mul_two, sum_range_add, ← sum_add_distrib]
-    refine sum_congr rfl fun v hv => ?_
-    have hv := mem_range.mp hv
-    simp only [eqTable, hv, ↓reduceIte, Nat.add_sub_cancel_left, show ¬ 2 ^ n + v < 2 ^ n by omega,
-      Fin.cons_zero, Fin.cons_succ]
+    hits (draws elements n) (fun r => ∑ u ∈ range (2 ^ n), eqAt r u * d u = 0) ≤ n * elements.length ^ (n - 1) := by
+  refine hits_multilinear elements nodup (fun n r d => ∑ u ∈ range (2 ^ n), eqAt r u * d u) (fun _ v => v * 2 + 0)
+    (fun _ v => v * 2 + 1) (fun r d => by simp [eqAt_prod]) (fun n e t d => ?_) (fun n j h => ?_) n d j₀ lt nz
+  · have split : ∀ u, eqAt (Fin.cons e t : Fin (n + 1) → F) u =
+        (if u.testBit 0 then e else 1 + e) * eqAt t (u / 2) := fun u => by
+      simp only [eqAt_prod, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, Fin.val_succ,
+        Nat.testBit_succ]
+    rw [pow_succ, sum_range_mul]
+    refine sum_congr rfl fun v _ => ?_
+    simp only [sum_range_succ, sum_range_zero, zero_add, split]
+    have h0 : (v * 2 + 0).testBit 0 = false := by simp [Nat.testBit_zero]
+    have h1 : (v * 2 + 1).testBit 0 = true := by simp [Nat.testBit_zero]
+    have d0 : (v * 2 + 0) / 2 = v := by omega
+    have d1 : (v * 2 + 1) / 2 = v := by omega
+    rw [h0, h1, d0, d1]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     ring
-  · by_cases low : j < 2 ^ n
-    · exact ⟨j, low, .inl rfl⟩
-    · exact ⟨j - 2 ^ n, by rw [pow_succ] at h; omega, .inr (by omega)⟩
+  · exact ⟨j / 2, by rw [pow_succ] at h; omega, by omega⟩
 
 omit [Field F] in
 /-- **Coordinates of a draw.** An event that reads only the k coordinates of the draw from a on holds on as many of
@@ -132,28 +137,18 @@ theorem hits_block (elements : List F) : ∀ (n a k : ℕ) (h : a + k ≤ n) (P 
 /-! ## The outer point -/
 
 omit [Field F] in
-/-- The fixed coordinates' 128 equality weights, the first coordinate the top bit, are independent over GF(2). -/
+/-- The fixed coordinates' 128 equality weights, the first coordinate the low bit, are independent over GF(2). -/
 def PinnedIndependent [Add F] [Mul F] [Zero F] [OfNat F 1] (pinned : Fin 7 → F) : Prop :=
-  ∀ c : Fin 128 → Bool, (∑ b : Fin 128, (if c b then (1 : F) else 0) * eqTable 7 pinned b.val) = 0 → ∀ b, c b = false
+  ∀ c : Fin 128 → Bool, (∑ b : Fin 128, (if c b then (1 : F) else 0) * eqAt pinned b.val) = 0 → ∀ b, c b = false
 
-/-- At the outer point, the weight of the entry hi·2^(m−13) + lo is the fixed coordinates' at hi times the coins' at
-lo. -/
-theorem eqTable_outer {m : ℕ} (hm : 13 ≤ m) (pinned : Fin 7 → F) (coins : Fin (m - 13) → F) {lo hi : ℕ}
-    (hlo : lo < 2 ^ (m - 13)) (hhi : hi < 128) :
-    eqTable (m - 6) (outerPoint pinned coins) (hi * 2 ^ (m - 13) + lo) =
-      eqTable 7 pinned hi * eqTable (m - 13) coins lo := by
-  have lt : hi * 2 ^ (m - 13) + lo < 2 ^ (m - 6) := by
-    rw [show m - 6 = (m - 13) + 7 by omega, pow_add]; nlinarith
-  rw [eqTable_eq _ _ _ lt, eqTable_eq _ _ _ hhi, eqTable_eq _ _ _ hlo,
-    show hi * 2 ^ (m - 13) + lo = lo + 2 ^ (m - 13) * hi by ring,
-    eqAt_add (show m - 6 = (m - 13) + 7 by omega) _ hlo hi, mul_comm]
+/-- At the outer point, the weight of the entry p + 128·lo is the fixed coordinates' at p times the coins' at lo. -/
+theorem eqAt_outer {m : ℕ} (hm : 13 ≤ m) (pinned : Fin 7 → F) (coins : Fin (m - 13) → F) {p : ℕ} (hp : p < 128)
+    (lo : ℕ) : eqAt (outerPoint pinned coins) (p + 128 * lo) = eqAt pinned p * eqAt coins lo := by
+  rw [show (128 : ℕ) = 2 ^ 7 from rfl, eqAt_add (show m - 6 = 7 + (m - 13) by omega) _ (show p < 2 ^ 7 from hp) lo]
   congr 2 <;> funext j <;> simp only [outerPoint]
-  · have := j.isLt
-    rw [dite_eq_left_of_eq_true (eq_true (by simp only [Fin.val_rev]; omega))]
-    congr 1; ext; simp only [Fin.val_rev]; omega
-  · have := j.isLt
-    rw [dite_eq_right_of_eq_false (eq_false (by simp only [Fin.val_rev]; omega))]
-    congr 1; ext; simp only [Fin.val_rev]; omega
+  · rw [dite_eq_left_of_eq_true (eq_true j.isLt)]
+  · rw [dite_eq_right_of_eq_false (eq_false (by omega))]
+    congr 1; ext; simp
 
 /-- **The outer coins.** The fixed coordinates have independent weights (`PinnedIndependent`), and the trace's tables
 az, bz, cz hold bits. If some entry has az·bz ≠ cz, then over the draws of the m − 13 outer coins, the weighted sums of
@@ -163,24 +158,24 @@ theorem outer_apart [CharP F 2] (elements : List F) (nodup : elements.Nodup) {m 
     (bits : ∀ a, (az a = 0 ∨ az a = 1) ∧ (bz a = 0 ∨ bz a = 1) ∧ (cz a = 0 ∨ cz a = 1))
     (fails : ∃ (k : Fin 64) (j : ℕ), j < 2 ^ (m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j)) :
     hits (draws elements (m - 13)) (fun coins => ∀ k : Fin 64,
-      (sum (2 ^ (m - 6)) fun j => eqTable (m - 6) (outerPoint pinned coins) j * (az (k + 64 * j) * bz (k + 64 * j))) =
-        sum (2 ^ (m - 6)) fun j => eqTable (m - 6) (outerPoint pinned coins) j * cz (k + 64 * j)) ≤
+      (sum (2 ^ (m - 6)) fun j => eqAt (outerPoint pinned coins) j * (az (k + 64 * j) * bz (k + 64 * j))) =
+        sum (2 ^ (m - 6)) fun j => eqAt (outerPoint pinned coins) j * cz (k + 64 * j)) ≤
       (m - 13) * elements.length ^ (m - 14) := by
   classical
   have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
   obtain ⟨k₀, j₀, hj₀, ne⟩ := fails
   set N := 2 ^ (m - 13) with hN
-  have hpow : 2 ^ (m - 6) = 128 * N := by rw [hN, show m - 6 = 7 + (m - 13) by omega, pow_add]; rfl
+  have hpow : 2 ^ (m - 6) = N * 128 := by rw [hN, show m - 6 = (m - 13) + 7 by omega, pow_add]; rfl
   let E : ℕ → F := fun j => az (k₀ + 64 * j) * bz (k₀ + 64 * j) + cz (k₀ + 64 * j)
-  let D : ℕ → F := fun lo => ∑ hi ∈ range 128, eqTable 7 pinned hi * E (hi * N + lo)
-  have split : ∀ coins : Fin (m - 13) → F, ∑ j ∈ range (2 ^ (m - 6)), eqTable (m - 6) (outerPoint pinned coins) j * E j =
-      ∑ lo ∈ range N, eqTable (m - 13) coins lo * D lo := by
+  let D : ℕ → F := fun lo => ∑ p ∈ range 128, eqAt pinned p * E (p + 128 * lo)
+  have split : ∀ coins : Fin (m - 13) → F, ∑ j ∈ range (2 ^ (m - 6)), eqAt (outerPoint pinned coins) j * E j =
+      ∑ lo ∈ range N, eqAt coins lo * D lo := by
     intro coins
-    rw [hpow, sum_range_mul, sum_comm]
-    refine sum_congr rfl fun lo hlo => ?_
+    rw [hpow, sum_range_mul]
+    refine sum_congr rfl fun lo _ => ?_
     rw [mul_sum]
-    refine sum_congr rfl fun hi hhi => ?_
-    rw [eqTable_outer hm pinned coins (mem_range.mp hlo) (mem_range.mp hhi)]
+    refine sum_congr rfl fun p hp => ?_
+    rw [show lo * 128 + p = p + 128 * lo by ring, eqAt_outer hm pinned coins (mem_range.mp hp)]
     ring
   have bit : ∀ j, E j = if decide (E j = 1) then 1 else 0 := by
     intro j
@@ -190,19 +185,19 @@ theorem outer_apart [CharP F 2] (elements : List F) (nodup : elements.Nodup) {m 
       rcases ha with ha | ha <;> rcases hb with hb | hb <;> rcases hc with hc | hc <;> simp [ha, hb, hc]
       linear_combination two
     rcases this with h | h <;> simp [h]
-  have hD : D (j₀ % N) ≠ 0 := by
+  have lo₀ : j₀ / 128 < N := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm, ← hpow]; exact hj₀)
+  have hD : D (j₀ / 128) ≠ 0 := by
     intro h0
-    have hi₀ : j₀ / N < 128 := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm, ← hpow]; exact hj₀)
-    have := indep (fun hi => decide (E (hi.val * N + j₀ % N) = 1)) (by
+    have := indep (fun p => decide (E (p.val + 128 * (j₀ / 128)) = 1)) (by
       refine Eq.trans ?_ h0
-      rw [Fin.sum_univ_eq_sum_range (fun hi => (if decide (E (hi * N + j₀ % N) = 1) then (1 : F) else 0) *
-        eqTable 7 pinned hi)]
-      exact sum_congr rfl fun hi _ => by rw [← bit, mul_comm]) ⟨j₀ / N, hi₀⟩
-    simp only [Nat.div_add_mod', decide_eq_false_iff_not] at this
+      rw [Fin.sum_univ_eq_sum_range (fun p => (if decide (E (p + 128 * (j₀ / 128)) = 1) then (1 : F) else 0) *
+        eqAt pinned p)]
+      exact sum_congr rfl fun p _ => by rw [← bit, mul_comm]) ⟨j₀ % 128, Nat.mod_lt _ (by decide)⟩
+    simp only [Nat.mod_add_div, decide_eq_false_iff_not] at this
     have : E j₀ = 0 := by rw [bit j₀]; simp [this]
     exact ne (by simp only [E] at this; linear_combination this - cz (k₀ + 64 * j₀) * two)
   refine Nat.le_trans (hits.mono _ fun coins h => ?_)
-    ((hits_eqTable elements nodup (m - 13) D (j₀ % N) (Nat.mod_lt _ (Nat.two_pow_pos _)) hD).trans
+    ((hits_eqAt elements nodup (m - 13) D (j₀ / 128) lo₀ hD).trans
       (by rw [show m - 13 - 1 = m - 14 by omega]))
   rw [← split]
   have := h k₀
@@ -288,34 +283,34 @@ theorem zerocheck_cover [CharP F 2] {m : ℕ} (W O V : Fin 64 → F[X]) (pinned 
     (wrong : ∃ (k : Fin 64) (j : ℕ), j < 2 ^ (m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j))
     (holds : zerocheckRounds (outerPoint pinned coins)
       (skipRound (fun u v => ∑ i, u i * v i) (fun i => (V i).eval z) (fun i => (O i).eval z) ab c) g ρ = a * b)
-    (outA : a = fold 1 (m - 6) ρ (fun j => dot (fun s => (W s).eval z) fun s => az (s + 64 * j)) 0)
-    (outB : b = fold 1 (m - 6) ρ (fun j => dot (fun s => (W s).eval z) fun s => bz (s + 64 * j)) 0)
+    (outA : a = foldLow (m - 6) ρ (fun j => dot (fun s => (W s).eval z) fun s => az (s + 64 * j)) 0)
+    (outB : b = foldLow (m - 6) ρ (fun j => dot (fun s => (W s).eval z) fun s => bz (s + 64 * j)) 0)
     (outC : (∑ i, (O i).eval z * c i) = sum (2 ^ (m - 6)) fun j =>
-      eqTable (m - 6) (outerPoint pinned coins) j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) :
+      eqAt (outerPoint pinned coins) j * dot (fun s => (W s).eval z) fun s => cz (s + 64 * j)) :
     let x := outerPoint pinned coins
     let hat := fun (t : ℕ → F) (j : ℕ) => dot (fun s => (W s).eval z) fun s => t (s + 64 * j)
     let start := skipRound (fun u v => ∑ i, u i * v i) (fun i => (V i).eval z) (fun i => (O i).eval z) ab c
     let next := fun (i : Fin (m - 6)) claim (g : F × F) r => zerocheckRound (x i) claim g r
     (∃ i, x i = 1) ∨
-    (∃ (k : Fin 64) (j : ℕ), j < 2 ^ (m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j)) ∧ (∀ k : Fin 64, (sum (2 ^ (m - 6)) fun j => eqTable (m - 6) x j * (az (k + 64 * j) * bz (k + 64 * j))) =
-      sum (2 ^ (m - 6)) fun j => eqTable (m - 6) x j * cz (k + 64 * j)) ∨
-    (start = (sum (2 ^ (m - 6)) fun j => eqTable (m - 6) x j * (hat az j * hat bz j)) ∧
-      (∑ i, (O i).eval z * c i) = sum (2 ^ (m - 6)) fun j => eqTable (m - 6) x j * hat cz j) ∨
+    (∃ (k : Fin 64) (j : ℕ), j < 2 ^ (m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j)) ∧ (∀ k : Fin 64, (sum (2 ^ (m - 6)) fun j => eqAt x j * (az (k + 64 * j) * bz (k + 64 * j))) =
+      sum (2 ^ (m - 6)) fun j => eqAt x j * cz (k + 64 * j)) ∨
+    (start = (sum (2 ^ (m - 6)) fun j => eqAt x j * (hat az j * hat bz j)) ∧
+      (∑ i, (O i).eval z * c i) = sum (2 ^ (m - 6)) fun j => eqAt x j * hat cz j) ∨
     (∀ i, x i ≠ 1) ∧ ∃ i : Fin (m - 6), claims next g ρ start i ≠ zerocheckTruth (m - 6) x (before ρ i) (hat az) (hat bz) ∧
       claims next g ρ start (i + 1) = zerocheckTruth (m - 6) x (before ρ (i + 1)) (hat az) (hat bz) := by
   intro x hat start next
   have empty : before ρ 0 = [] := by simp [before]
   have truth : ∀ (n : ℕ) (y : Fin n → F) (A B : ℕ → F),
-      zerocheckTruth n y [] A B = sum (2 ^ n) fun j => eqTable n y j * (A j * B j) := by
+      zerocheckTruth n y [] A B = sum (2 ^ n) fun j => eqAt y j * (A j * B j) := by
     intro n; cases n <;> intros <;> rfl
   by_cases one : ∃ i, x i = 1
   · exact .inl one
   refine .inr ?_
-  by_cases vanish : ∀ k : Fin 64, (sum (2 ^ (m - 6)) fun j => eqTable (m - 6) x j * (az (k + 64 * j) * bz (k + 64 * j))) =
-      sum (2 ^ (m - 6)) fun j => eqTable (m - 6) x j * cz (k + 64 * j)
+  by_cases vanish : ∀ k : Fin 64, (sum (2 ^ (m - 6)) fun j => eqAt x j * (az (k + 64 * j) * bz (k + 64 * j))) =
+      sum (2 ^ (m - 6)) fun j => eqAt x j * cz (k + 64 * j)
   · exact .inl ⟨wrong, vanish⟩
   refine .inr ?_
-  by_cases skip : start = (sum (2 ^ (m - 6)) fun j => eqTable (m - 6) x j * (hat az j * hat bz j))
+  by_cases skip : start = (sum (2 ^ (m - 6)) fun j => eqAt x j * (hat az j * hat bz j))
   · exact .inl ⟨skip, outC⟩
   refine .inr ⟨fun i h => one ⟨i, h⟩, ?_⟩
   obtain ⟨i, hi, f, t⟩ := flip (fun i => claims next g ρ start i = zerocheckTruth (m - 6) x (before ρ i) (hat az) (hat bz))

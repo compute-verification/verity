@@ -1,7 +1,7 @@
 import constructions.FlockTyped.Lincheck
 
 /-! Flock's zerocheck, over the coins E and the sent numbers A of `Lincheck.lean`. The honest prover's rounds run on
-two tables a, b of 2^n entries, the top bit first, against the equality weights of the outer point x: the claim is
+two tables a, b of 2^n entries, the lowest bit first, against the equality weights of the outer point x: the claim is
 Σ_j eq(x, j)·a(j)·b(j), and after n rounds it is a·b at the coins. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -29,29 +29,31 @@ def zerocheckRounds [Add E] [Mul E] [OfNat E 1] [Inv E]
 section honest
 variable [Add E] [Mul E] [Zero E] [OfNat E 1]
 
-/-- eq(x, j) on the 2^n points j, the top bit of j for x 0. -/
-def eqTable : (n : Nat) → (Fin n → E) → Nat → E
-  | 0, _ => fun _ => 1
-  | n + 1, x => fun j =>
-    if j < 2 ^ n then (1 + x 0) * eqTable n (fun i => x i.succ) j
-    else x 0 * eqTable n (fun i => x i.succ) (j - 2 ^ n)
+/-- Fold the lowest bit of a table at the coin r: entries 2i and 2i + 1 become entry i. -/
+def halveLow (r : E) (v : Nat → E) : Nat → E := fun i => v (2 * i) + r * (v (2 * i + 1) + v (2 * i))
+
+/-- A table folded at n coins, the lowest bit first. -/
+def foldLow : (n : Nat) → (Fin n → E) → (Nat → E) → Nat → E
+  | 0, _, v => v
+  | n + 1, r, v => foldLow n (fun i => r i.succ) (halveLow (r 0) v)
 
 /-- A round's message on tables of 2h entries, against the weights e of the coordinates after it: the round polynomial
 without its equality factor, at 1 and at infinity. -/
 def zerocheckMessage (h : Nat) (e a b : Nat → E) : E × E :=
-  (sum h fun i => e i * (a (i + h) * b (i + h)), sum h fun i => e i * ((a i + a (i + h)) * (b i + b (i + h))))
+  (sum h fun i => e i * (a (2 * i + 1) * b (2 * i + 1)),
+    sum h fun i => e i * ((a (2 * i) + a (2 * i + 1)) * (b (2 * i) + b (2 * i + 1))))
 
 def zerocheckMessages : (n : Nat) → (Fin n → E) → (Fin n → E) → (Nat → E) → (Nat → E) → Fin n → E × E
   | 0, _, _, _, _ => Fin.elim0
-  | n + 1, x, r, a, b => Fin.cases (zerocheckMessage (2 ^ n) (eqTable n fun i => x i.succ) a b)
-      (zerocheckMessages n (fun i => x i.succ) (fun i => r i.succ) (halve (2 ^ n) (r 0) a) (halve (2 ^ n) (r 0) b))
+  | n + 1, x, r, a, b => Fin.cases (zerocheckMessage (2 ^ n) (eqAt fun i => x i.succ) a b)
+      (zerocheckMessages n (fun i => x i.succ) (fun i => r i.succ) (halveLow (r 0) a) (halveLow (r 0) b))
 
 /-- **The honest reply** of the round after the coins `rs`, with n rounds in all at the outer point x: the message on
 a and b folded at those coins. None once the rounds are over. -/
 def zerocheckReply : (n : Nat) → (Fin n → E) → List E → (Nat → E) → (Nat → E) → Option (E × E)
   | 0, _, _, _, _ => none
-  | n + 1, x, [], a, b => some (zerocheckMessage (2 ^ n) (eqTable n fun i => x i.succ) a b)
-  | n + 1, x, r :: rs, a, b => zerocheckReply n (fun i => x i.succ) rs (halve (2 ^ n) r a) (halve (2 ^ n) r b)
+  | n + 1, x, [], a, b => some (zerocheckMessage (2 ^ n) (eqAt fun i => x i.succ) a b)
+  | n + 1, x, r :: rs, a, b => zerocheckReply n (fun i => x i.succ) rs (halveLow r a) (halveLow r b)
 
 theorem zerocheckReply_before : ∀ (n : Nat) (x r : Fin n → E) (a b : Nat → E) (i : Fin n),
     zerocheckReply n x (before r i) a b = some (zerocheckMessages n x r a b i)
@@ -69,10 +71,10 @@ and those two values. -/
 def zerocheckTables (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E)
     (az bz cz : Nat → E) : (E × E) × (((Fin 64 → E) × (Fin 64 → E)) × (Fin n → E × E) × (E × E)) :=
   let hat (t : Nat → E) (y : E) (j : Nat) : E := dot (weights y) fun s => t (s + 64 * j)
-  let weighted (f : Nat → E) := sum (2 ^ n) fun j => eqTable n x j * f j
+  let weighted (f : Nat → E) := sum (2 ^ n) fun j => eqAt x j * f j
   let a := hat az z
   let b := hat bz z
-  let ends := (fold 1 n ρ a 0, fold 1 n ρ b 0)
+  let ends := (foldLow n ρ a 0, foldLow n ρ b 0)
   (ends, ((fun i => weighted fun j => hat az (nodes i) j * hat bz (nodes i) j, fun i => weighted (hat cz (nodes i))),
     zerocheckMessages n x ρ a b, ends))
 
@@ -131,21 +133,13 @@ def ones (x : Nat → Bool) : Nat → E := fun a => if x a then 1 else 0
 def rowDot {A : Type} [Add A] [HMul A E A] [Zero A] (u : Fin 64 → E) (v : Fin 64 → A) : A :=
   dot v fun s => if h : s < 64 then u ⟨s, h⟩ else 0
 
-/-- The low n bits of j, reversed. -/
-def flipBits (n j : Nat) : Nat := Fin.foldr n (fun i v => 2 * v + (j.testBit i.rev).toNat) 0
-
-/-- The table's address with bits 6 to n + 5 reversed. -/
-def flipAddress (n a : Nat) : Nat := a % 64 + 64 * flipBits n (a / 64)
-
-/-- **The zerocheck phase.** It binds address bit 6 first, as the deployed verifier does: the rounds, which bind the
-top bit first, run on the tables with address bits 6 to m - 1 reversed. Its useful value is A·z and B·z at (z, ρ) and
-z at (z, outer); its response is the skip round's two rows, the rounds' messages, and a and b. -/
+/-- **The zerocheck phase.** It binds address bit 6 first, as the deployed verifier does. Its useful value is A·z and
+B·z at (z, ρ) and z at (z, outer); its response is the skip round's two rows, the rounds' messages, and a and b. -/
 def zerocheck (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (S : Constraints) (z : Table S)
     (c : ZerocheckCoins E S) : Evaluations E E S × ZerocheckResponse E S :=
   let x := outerPoint pinned c.outer
-  let low (y : Nat → Bool) : Nat → E := ones fun a => y (flipAddress (S.m - 6) a)
-  let t := zerocheckTables lagrange skip.nodes x c.z c.ρ (low (bit (S := S) fun o => apply S.A (z o)))
-    (low (bit (S := S) fun o => apply S.B (z o))) (low (bit z))
+  let t := zerocheckTables lagrange skip.nodes x c.z c.ρ (ones (bit (S := S) fun o => apply S.A (z o)))
+    (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
   (⟨c.z, c.ρ, x, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩, ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩)
 
 /-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b. The

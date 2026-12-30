@@ -1,14 +1,16 @@
 import Proofs.Constructions.FlockTyped.DeployedLincheck
 import Proofs.Flock.Soundness.OpeningPhase
+import Proofs.Constructions.FlockTyped.ZerocheckEvents
 
 /-! **The typed zerocheck and lincheck accept the deployed prover's bytes.** Both phases accept exactly what the
 deployed verifier accepts, with no relabelling (`zerocheck_accepts_iff`, `lincheck_accepts_iff`), and hand the opening
 the deployed claims (`phases_run`), which denote the same evaluation of the table the deployed commitment packs
-(`claim_holds_iff`, `claim_packed`). The lincheck's half takes one hypothesis, `FoldRealizes c S.model`: the deployed
+(`claim_holds_iff`, `claim_packed`). The deployed fixed coordinates have independent weights (`pinned_independent`), so
+the outer coins' count holds there with no hypothesis (`outer_deployed_apart`). The lincheck's half takes one hypothesis, `FoldRealizes c S.model`: the deployed
 verifier's fold of its own circuit description is the fold of the constraints' A and B, with its pin. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
-open FlockSoundness FlockSoundness.Refine
+open FlockSoundness FlockSoundness.Refine Verity
 open _root_.Flock (F128 ZcOut LcOut CircuitFold bindAndZerocheck abcClaims)
 
 /-! ## The two phases of one run -/
@@ -28,6 +30,36 @@ theorem phases_run (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) (realiz
   have run := lincheck_run S c zc _ p.lincheck t₁ realizes same t₂ lc second
   rw [rounds, k] at run
   exact ⟨product, run⟩
+
+/-! ## The fixed coordinates -/
+
+/-- The deployed fixed coordinates' equality weights, read as field elements, are the old model's. -/
+theorem read_eqAt_pinned (b : ℕ) : read (eqAt pinned b) = FlockLevel3.eqAtPinned b := by
+  rw [read_eqAt, Model.eqAt, FlockLevel3.eqAtPinned]
+  rfl
+
+/-- **The deployed fixed coordinates' 128 equality weights are independent over GF(2)** (`FlockLevel3.pinned_indep`). -/
+theorem pinned_independent : PinnedIndependent pinned := by
+  intro c h b
+  have key := FlockLevel3.pinned_indep (fun b => if c b then 1 else 0) (by
+    have := congrArg read h
+    rw [map_sum, map_zero] at this
+    refine Eq.trans (Finset.sum_congr rfl fun b _ => ?_) this
+    rw [map_mul, read_bit, read_eqAt_pinned])
+  have hb := congrFun key b
+  cases e : c b
+  · rfl
+  · simp [e] at hb
+
+/-- **The outer coins at the deployed fixed coordinates**: `outer_apart` with no hypothesis on them left. -/
+theorem outer_deployed_apart (elements : List F128) (nodup : elements.Nodup) {m : ℕ} (hm : 13 ≤ m) (az bz cz : ℕ → F128)
+    (bits : ∀ a, (az a = 0 ∨ az a = 1) ∧ (bz a = 0 ∨ bz a = 1) ∧ (cz a = 0 ∨ cz a = 1))
+    (fails : ∃ (k : Fin 64) (j : ℕ), j < 2 ^ (m - 6) ∧ az (k + 64 * j) * bz (k + 64 * j) ≠ cz (k + 64 * j)) :
+    hits (draws elements (m - 13)) (fun coins => ∀ k : Fin 64,
+      (sum (2 ^ (m - 6)) fun j => eqAt (outerPoint pinned coins) j * (az (k + 64 * j) * bz (k + 64 * j))) =
+        sum (2 ^ (m - 6)) fun j => eqAt (outerPoint pinned coins) j * cz (k + 64 * j)) ≤
+      (m - 13) * elements.length ^ (m - 14) :=
+  outer_apart elements nodup hm pinned pinned_independent az bz cz bits fails
 
 /-! ## The handoff to the opening
 
