@@ -168,6 +168,7 @@ import Proofs.Constructions.FlockTyped.OpeningLanesFold
 import Proofs.Constructions.FlockTyped.Counts.Fibers
 import Proofs.Constructions.FlockTyped.Counts.Strata
 import Proofs.Constructions.FlockTyped.OpeningQueries
+import Proofs.Constructions.FlockTyped.OpeningOrder
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -258,6 +259,8 @@ its headline theorems.
 * `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueries`: the queries' count at a level, at fixed coins before them
   (`queries_block`, `hits_far`, `queries_prefix`, `hits_strata_miss`, `hits_fiber`).
+* `OpeningOrder`: the coins before a move of the opening fix any prover's message there, level l's word and the
+  weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`, `weight_fixed`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness

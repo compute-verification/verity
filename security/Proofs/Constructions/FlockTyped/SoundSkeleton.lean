@@ -98,7 +98,8 @@ def OpenBad [DecidableEq Digest] (S : Constraints) (cap : List Digest) (list : L
     ∀ z ∈ list, ¬ b.Holds packing.pack z
 
 /-- **(c) OpeningSound**, per repetition, a count of the proximity argument. For a list decoder complete within
-    `radius` (`ListComplete`), a run, repetition w, the other coins c₀, any level-0 word w₀ and any words above level 0,
+    `radius` (`ListComplete`), a run, repetition w, the other coins c₀ (at w = 1, its first repetition's opening coins of
+    the schedule's lengths), any level-0 word w₀ and any words above level 0,
     each level's a function of `before w l`, the coins drawn before that level's cap is sent: the coins of repetition
     w on which the run is reached with the opening accepting on the words' rows and the batched claim holding of no
     table listed for w₀ number at most `bound`. The headline takes it at every prover's run of the conversation.
@@ -111,8 +112,8 @@ def OpeningSound [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E
     (before : Fin 2 → Nat → SessionCoins E S → X) (radius : Nat) (coins : List (RepetitionCoins E S)) (bound : Nat) :
     Prop :=
   ∀ decodeList : (Nat → List Word) → List (Table S), ListComplete packing ω S radius decodeList →
-    ∀ (w : Fin 2) (c₀ : SessionCoins E S) (w₀ : Nat → List Word) (words : Nat → X → Nat → List Word),
-      hits coins (fun rc => Reached run w (c₀.put w rc) fun c m =>
+    ∀ (w : Fin 2) (c₀ : SessionCoins E S), (w = 1 → c₀.first.opening.Fit S) →
+      ∀ (w₀ : Nat → List Word) (words : Nat → X → Nat → List Word), hits coins (fun rc => Reached run w (c₀.put w rc) fun c m =>
         OpenBad lagrange skip pinned packing ω node leaf saltBits low S m.root (decodeList w₀) w₀
           (fun l => words l (before w l c)) (link S c₀.points) (m.rep w) (c.rep w)) ≤ bound
 
@@ -396,7 +397,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
       · exact .inr ⟨z, zl, ⟨c, ag, m, hm, fh⟩, fi⟩
     refine (hits_or _ _ _).trans ?_
     rw [Nat.add_comm]
-    refine Nat.add_le_add ?_ (openingSound P (decodeList s) complete w c₀ (w₀ k) (words w))
+    refine Nat.add_le_add ?_ (openingSound P (decodeList s) complete w c₀ fit₀ (w₀ k) (words w))
     refine (hits.union coins (L k) _ (fun _ => e.zerocheck + e.lincheck + e.ringSwitch) fun z _ => ?_).trans ?_
     · by_cases fi : FalseIn (constraints s) z (link (constraints s) c₀.points)
       · exact (hits.mono _ fun c h => h.1).trans (frontSound P w c₀ z fit₀ fi)

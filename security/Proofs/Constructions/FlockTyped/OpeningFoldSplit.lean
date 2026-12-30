@@ -53,8 +53,8 @@ theorem foldProximity_of [DecidableEq Digest] (S : Constraints) {X : Type} (run 
     (sum : LanesSum lagrange skip pinned packing ω node leaf saltBits low S run before rad coins eSum) :
     FoldProximity lagrange skip pinned packing ω node leaf saltBits low S run before rad coins
       fun l => eMiss l + eSum l := by
-  intro l hl w c₀ w₀ words
-  refine (hits.split _ ?_).trans (Nat.add_le_add (miss l hl w c₀ w₀ words) (sum l hl w c₀ w₀ words))
+  intro l hl w c₀ fit₀ w₀ words
+  refine (hits.split _ ?_).trans (Nat.add_le_add (miss l hl w c₀ fit₀ w₀ words) (sum l hl w c₀ fit₀ w₀ words))
   rintro rc ⟨c, ag, m, hm, o, bit, rows, entered, notDoomed⟩
   by_cases hf : Folds packing ω S rad (wordAt w₀ (fun l => words l (before w l c)) l) l
       (weightAt ω low S (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1

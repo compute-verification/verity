@@ -80,7 +80,7 @@ theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
 /-- **What a response that reads was read from**: the prover's messages, one a move of theirs; where move T is the
     prover's, its message is the one the response was read from at T's place among them. For any prover. -/
-theorem response_reads (s : CircuitStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s))
+theorem response_reads (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s))
     (m : SessionResponse Digest E E (constraints s))
     (h : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
     let ts := sessionTurns (constraints s) numberBits

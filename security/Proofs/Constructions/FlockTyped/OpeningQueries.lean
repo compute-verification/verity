@@ -248,7 +248,7 @@ theorem weightAt_size (S : Constraints) (b : Batched F F S) (c : OpeningCoins F)
   | 0, _ => by
     have hs := schedule_shape S.m h1 h2
     rw [show levelOf S.m 0 = levelAt S.m 0 from schedule_getD S.m 0 (by omega)]
-    simp only [weightAt, firstFront, levelAt, ↓reduceIte, Nat.mul_zero, Nat.sub_zero]
+    simp only [weightAt, firstFront, Front.tabled_eq, levelAt, ↓reduceIte, Nat.mul_zero, Nat.sub_zero]
     congr 1; omega
   | l + 1, hl => by
     have hs := schedule_shape S.m h1 h2
