@@ -43,5 +43,5 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
-`basis_eq_typed`, `packing_facts`).
+`basis_eq_typed`, `basis_at`, `packing_facts`).
 -/

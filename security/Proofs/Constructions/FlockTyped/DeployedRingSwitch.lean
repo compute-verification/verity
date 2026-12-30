@@ -298,4 +298,33 @@ theorem basis_eq_typed (S : Constraints) (claims : Array _root_.Flock.Claim) (cs
     bfc_get _ q e (seven ⟨k, hk⟩) y hy, hqe, mul_comm]
   exact Finset.mul_sum _ _ _
 
+/-- **The batched basis's extension at a point of K**, lowest bit first: Σ_{y < 2^n} eq(point, y)·b(y), the sum in
+    order over y. This is the opening's `basisAt` on the deployed side's types: K's elements as `GF256`, the table's
+    entries embedded. -/
+noncomputable def basisAt (n : ℕ) (b : ℕ → F128) (point : List FlockLevel3.GF256) : FlockLevel3.GF256 :=
+  (List.range (2 ^ n)).foldl (fun acc y => acc + Model.eqList point y * execArith.embed (read (b y))) 0
+
+/-- **The deployed opening's basis is the typed basis's extension**, entry by entry: for the switched claims
+    `ringSwitch_accepts` gives, every prefix q and every e with |q| + e = m − 7, entry y < 2^e of `basis sws q e` is
+    `basisAt` of the typed `switchBasis` table (zero past its end) at q ‖ bits(y). -/
+theorem basis_at (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : Fin S.claims → Claim F128 F128 S)
+    (same : ∀ k : Fin S.claims, IsClaim S claims[k.val]! (cs k)) (rounds : Array Round) (k₀ : ℕ)
+    (seven : ∀ k : Fin S.claims, (rounds[k₀ + k.val]!).coins.size = 7) (q : Array _root_.Flock.F256) (e : ℕ)
+    (hqe : q.size + e = S.m - 7) (y : ℕ) (hy : y < 2 ^ e) :
+    gOf (_root_.Flock.basis ((Array.range S.claims).map fun k =>
+        ({ gamma := (rounds[k₀ + S.claims]!).coins[k]!, rpp := (rounds[k₀ + k]!).coins,
+           z := claims[k]!.x.extract 1 claims[k]!.x.size } : Switched)) q e)[y]! =
+      basisAt (S.m - 7) (fun w => if h : w < 2 ^ (S.m - 7) then
+          switchBasis packing S cs (ringSwitchCoins S rounds k₀) ⟨w, h⟩ else 0)
+        (q.toList.map gOf ++ Model.bitsK e y) := by
+  rw [basis_eq_typed S claims cs same rounds k₀ seven q e hqe y hy, basisAt, foldl_add_eq, zero_add, list_sum_range]
+  unfold Model.bHat
+  refine Finset.sum_congr rfl fun w _ => ?_
+  rw [mul_comm]
+  congr 2
+  beta_reduce
+  by_cases h : w < 2 ^ (S.m - 7)
+  · rw [dif_pos h, dif_pos h]; rfl
+  · rw [dif_neg h, dif_neg h]; exact (map_zero read).symm
+
 end Constructions.FlockTyped.Deployed
