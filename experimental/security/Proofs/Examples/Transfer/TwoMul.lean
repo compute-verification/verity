@@ -368,6 +368,30 @@ theorem tight :
   revert s t u i
   decide +kernel
 
+/-- At zero operands, the same selection that costs two NANDs per product
+    needs just one unrestricted bit per product. Count bits and gates at
+    unit price. The all-bits solution attains the bound on every challenge. -/
+theorem total (distinct : Function.Injective J) {E : Challenge → Prop}
+    (often : 3 * challenges.length < 4 * hits challenges E) (budget : Nat) :
+    (∃ c b, c+b ≤ budget ∧ Complexity.Prepared BitOp.eval E id
+      (fun r => inputs ((false,false),r))
+      (fun r => (forcedMul false (false,false) r).2 ∘ J) c b) ↔ n ≤ budget := by
+  let X := fun r => inputs ((false,false),r)
+  let T := fun r => (forcedMul false (false,false) r).2 ∘ J
+  constructor
+  · rintro ⟨c,b,le,run⟩
+    have fit : Size X T 4 := by
+      apply tight.readout (fun i => if J i then 1 else 0) (Nat.le_refl _)
+      intro r _
+      funext i
+      change (forcedMul _ _ r).2 (both (if J i then 1 else 0)) = (forcedMul _ _ r).2 (J i)
+      cases J i <;> rfl
+    have lower := (source_iff_zero fit).mp (sources false J distinct (false,false))
+    exact Nat.le_trans (Nat.le_of_not_gt fun small =>
+      Nat.not_le_of_gt often (lower E _ run.to_wires small)) le
+  · intro le
+    exact ⟨0,n,by omega,Complexity.Prepared.unrestricted.mpr (Complexity.raw BitOp.eval E X T 0)⟩
+
 #guard let (Y,T) := forcedMul true (true,false) ((true,true),false)
        (List.ofFn (Y ∘ both), List.ofFn (T ∘ both)) == ([true,false],[false,true])
 

@@ -11,12 +11,13 @@ open Constructions.FlockTyped
 open _root_.Flock (F128 F256 LigeritoProof Round)
 
 /-- **Masked Flock's opening messages**, read from the deployed proof and level 0's hiding messages: level 0's lane
-messages but the last are `lanes`, its last is `after`; the levels below the last, the last level's messages and the
-last word are the plain opening's. -/
+messages but the last are `lanes`, its last is `after`, so level 0's fold carries no round messages; the levels below
+the last, the last level's messages and the last word are the plain opening's. -/
 def hiddenResponse (m : ℕ) (p : LigeritoProof) (z : _root_.Flock.Zk.Level0Msgs) : HiddenResponse ByteArray F128 F128 :=
   ⟨p.oodValues[0]!, unsaid p.messages[0]!, msgsFrom p 1 (firstLanes m - 1),
     ⟨unwide z.e0, unwide z.e1, unwide z.tPrime, z.ybar.toList.map unwide⟩, unsaid p.messages[firstLanes m]!,
-    (openingResponse m p).folds, (openingResponse m p).last, (openingResponse m p).word⟩
+    (openingResponse m p).folds.modifyHead (fun f => { f with rounds := [] }), (openingResponse m p).last,
+    (openingResponse m p).word⟩
 
 /-- **Masked Flock's opening coins**, read from the record's rounds from round k: level 0's point and batching coin at
 k and k + 1, its lane coins from k + 2, the pair's two after them; from level 0's samples on, the plain opening's coins

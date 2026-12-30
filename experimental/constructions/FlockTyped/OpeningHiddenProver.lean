@@ -46,17 +46,16 @@ theorem hiddenRounds_eq (lv : Level) (bl : Blinds E) (rep : Nat) (f : Front E) (
       (blinded.split, r.2, ⟨sum (2 * rep), sum (2 * rep + 1), blinded.inner, bl.padding lv rep coins ρ⟩) := by
   simp only [hiddenRounds, Front.tabled_eq]
 
-variable (ω : Nat → E) (c : E) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+variable (ω : Nat → E) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (low : E → Nat) (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
 
-/-- **Masked Flock's opening** of repetition `rep`: the hidden commitment and level 0's front, its lane rounds and
-    hand-over, then Flock's levels from the split blinded word, level 0's lane coins spent, and Flock's last level. Its
-    first component is the openings. -/
-def hiddenOpening (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S) (k : HiddenCoins E) :
-    Openings Digest × HiddenResponse Digest E E :=
+/-- **Masked Flock's opening** of repetition `rep`, from what the hidden commitment keeps, `cm`: level 0's front, its
+    lane rounds and hand-over, then Flock's levels from the split blinded word, level 0's lane coins spent, and Flock's
+    last level. Its first component is the openings. -/
+def hiddenOpening (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E) (rep : Nat)
+    (b : Batched E E S) (k : HiddenCoins E) : Openings Digest × HiddenResponse Digest E E :=
   let sch := hiddenSchedule S.m
   let lv := sch.getD 0 noLevel
-  let (cm, _) := hiddenCommit ω c node leaf saltBits pack unpack S w bl
   let table := memo (2 ^ (S.m - 7)) (packed pack w)
   let (f₀, value) := firstFront S table.fn b k.opening
   let (f, ms, h) := hiddenRounds lv bl rep f₀ k.opening.lanes0 k.pair
@@ -65,11 +64,10 @@ def hiddenOpening (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) 
   let (last, word, o) := lastLevel ω low sch f' cm k.opening
   (os ++ [o], ⟨value, f₀.message, ms, h, f.message, folds, last, word⟩)
 
-theorem hiddenOpening_eq (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S)
-    (k : HiddenCoins E) : hiddenOpening ω c node leaf low saltBits pack unpack S w bl rep b k =
+theorem hiddenOpening_eq (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E) (rep : Nat)
+    (b : Batched E E S) (k : HiddenCoins E) : hiddenOpening ω node leaf low saltBits pack unpack S w cm bl rep b k =
       let sch := hiddenSchedule S.m
       let lv := sch.getD 0 noLevel
-      let cm := (hiddenCommit ω c node leaf saltBits pack unpack S w bl).1
       let start := firstFront S (packed pack w) b k.opening
       let r := hiddenRounds lv bl rep start.1 k.opening.lanes0 k.pair
       let spent := k.opening.folds.modifyHead fun fc => { fc with rounds := [] }
@@ -94,7 +92,8 @@ variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Exte
 def HiddenHolds : Prop := ∀ (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat) (b : Batched E E S)
   (k : HiddenCoins E), 25 ≤ S.m → S.m ≤ 35 → k.opening.FitAt (hiddenSchedule S.m) S → independent k.pair = true →
   rep < 2 → w.Salted saltBits → (∀ e, pack (unpack e) = e) → b.Holds pack w.table →
-  let r := hiddenOpening ω c node leaf low saltBits pack unpack S w bl rep b k
+  let r := hiddenOpening ω node leaf low saltBits pack unpack S w
+    (hiddenCommit ω c node leaf saltBits pack unpack S w bl).1 bl rep b k
   let v := checkHidden ω pack low c node leaf saltBits S rep (hiddenCommitment ω c node leaf saltBits pack unpack S w bl)
     b r.2 k r.1
   Hold v.1 ∧ Hold v.2.1 ∧ v.2.2 = true

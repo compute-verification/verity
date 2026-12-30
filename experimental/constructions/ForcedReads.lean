@@ -138,13 +138,16 @@ particular wires remains open. The count below uses idealized primitives and a d
 ## Receiver tradeoffs in a small example
 
 `security/Proofs/Examples/Transfer/Reads.lean` fixes one circuit across draws.
-Its three response bounds require success on strictly more than half the draws.
+The following bounds require success on strictly more than half the draws.
 They apply to any gates with one output bit. The matching circuits use one gate
 per XOR and succeed on every draw.
 
 * `Reads.encodingFrontier` gives the receiver the plaintext and write mask, independent
   uniform n-bit words. To produce their XOR it needs at least n saved bits and gates
   in total. The saved bits may encode any joint function of the two inputs.
+* `Reads.selected` prices any fixed subset of a fixed schedule. It takes one
+  pre-challenge bit per distinct selected address and one gate per selected
+  response. The circuit sees all challenges, including those outside the subset.
 * `Reads.passiveFrontier` fixes the data before drawing the write key. For m requests
   to n distinct encoded bits with independent read challenges, the receiver needs at
   least n bits of retained state and deliveries together, and m gates. The whole delivered

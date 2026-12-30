@@ -93,14 +93,14 @@ does not locate its input on a prover's wires.
 
 ### Comparing circuit costs
 
-For each construction, specify the declared function $f$, the inputs available to a circuit and the draws on which it must be correct. A lower bound applies to any implementation, including one that also computes other values. The [declared-function proofs](../security/Proofs/Examples/Transfer/Declared.lean) can be imported together or individually.
+For each construction, specify the declared function $f$, the [selected outputs, free inputs, timing and agreement domain](../security/README.md#complexity-of-the-declared-function). Bounds apply to any implementation computing those outputs, including one that also computes other values. Import the [declared-function proofs](../security/Proofs/Examples/Transfer/Declared.lean) together or individually.
 
 | Calculation | Declared outputs | What Lean proves |
 |---|---|---|
-| [Masked reads](../security/Proofs/Examples/Transfer/Reads.lean) | One encoded bit XOR a fresh challenge bit per request | With passive delivery, $m$ requests covering $n$ distinct bits require $s+r\ge n$ and $w\ge m$. |
+| [Masked reads](../security/Proofs/Examples/Transfer/Reads.lean) | One encoded bit XOR a fresh challenge bit per request | For any fixed selection of $m$ requests covering $n$ distinct bits, passive delivery requires $s+r\ge n$ and $w\ge m$. |
 | [Read-only snapshots](../security/README.md#read-only-snapshots) | The chosen addresses and all XOR receipts in one cycle with a shared key | Across uniform snapshots, majority success with $k$ credits requires $k$ saved bits. For one fixed snapshot, the [minimum gate count](../security/README.md#one-fixed-snapshot) depends on its contents and when addresses are chosen. |
 | [Logical NAND reads](../security/Proofs/Examples/Transfer/LogicalReads.lean) | One addressed bit NAND its own challenge bit | Exact computation requires one NAND per read even when addresses repeat. |
-| [Two masked products](../security/Proofs/Examples/Transfer/TwoMul.lean) | Selected products sharing a masked weight | At fixed operands each selected product requires two NANDs and a distinct output gate. Four NANDs suffice for both at zero operands. |
+| [Two masked products](../security/Proofs/Examples/Transfer/TwoMul.lean) | Selected products sharing a masked weight | At fixed operands, each selected product requires two NANDs, one supplying the output. At zero operands both products together cost four NANDs. Two unrestricted bits can supply both after the challenges. |
 | [Shared matrix masks](../security/Proofs/Examples/Transfer/RowScale.lean) | Masked checkpoints and the ordinary product | The checkpoint gates alone force at least 95% of the reference gate budget at the stated dimensions. |
 
 The masked read bound assumes one fixed address map and circuit, independent uniform key and challenge bits, and success above one half. The receiver has $s$ retained bits, $r$ delivered bits fixed before the challenges and $w$ one-bit gates. With unit-cost XOR both bounds are tight. Eight reads of one encoded bit can reuse one delivery. Eight distinct bits require eight deliveries with an empty cache. Both cases require eight gates. [Encoding cycles](ForcedReads/Synchronous.lean) determine when the protocol replaces encodings. Counting across cycles requires accounting for carried state.
