@@ -234,6 +234,76 @@ theorem next_inner (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (l
   intro W V
   exact join_inner (V.withTable g) _ _
 
+omit [CharP F 2] [Extension F] in
+theorem sampled_size (samples : List (List F × F)) (f : Front F) : (f.sampled samples).size = f.size := by
+  induction samples generalizing f with
+  | nil => rfl
+  | cons zb zs ih => exact ih _
+
+omit [CharP F 2] in
+/-- **The weight's size before level l**, at coins of the schedule's lengths: 2^(lanes + cols) of the level's. -/
+theorem weightAt_size (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (hfit : c.Fit S) : ∀ l ≤ lastIndex S.m,
+      (weightAt ω low S b c l).size = 2 ^ ((levelOf S.m l).lanes + (levelOf S.m l).cols)
+  | 0, _ => by
+    have hs := schedule_shape S.m h1 h2
+    rw [show levelOf S.m 0 = levelAt S.m 0 from schedule_getD S.m 0 (by omega)]
+    simp only [weightAt, firstFront, levelAt, ↓reduceIte, Nat.mul_zero, Nat.sub_zero]
+    congr 1; omega
+  | l + 1, hl => by
+    have hs := schedule_shape S.m h1 h2
+    have hR : lastIndex S.m = levelsAt S.m - 1 := by simp [lastIndex, schedule]
+    have hl' : l < lastIndex S.m := by omega
+    have ih := weightAt_size S b c h1 h2 hfit l (by omega)
+    have hlen : (foldCoinsAt c l).rounds.length = (levelOf S.m l).lanes := by
+      have hc : l < c.folds.length := by rw [hfit.2.1]; simp only [schedule, List.length_map, List.length_range]; omega
+      have := (hfit.2.2.1 l hc).1
+      simpa [foldCoinsAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc, levelOf] using this
+    rw [show levelOf S.m l = levelAt S.m l from schedule_getD S.m l (by omega)] at ih hlen
+    rw [show levelOf S.m (l + 1) = levelAt S.m (l + 1) from schedule_getD S.m (l + 1) (by omega)]
+    have hne : (foldCoinsAt c l).rounds ≠ [] := by
+      intro h; rw [h] at hlen; simp [levelAt] at hlen; split at hlen <;> omega
+    show (((weightAt ω low S b c l).rounds true _).1.sampled _).size = _
+    rw [sampled_size, (rounds_halves _ _).2 hne]
+    simp only [Front.split, halveAll_size, ih, hlen, pow_add, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _)]
+    simp only [levelAt, Nat.add_one_ne_zero, ↓reduceIte]
+    rw [← pow_succ', ← pow_add]
+    congr 1
+    omega
+
+omit [CharP F 2] in
+/-- The next table's front after level l's samples has the next table's size, 2^(cols + 1). -/
+theorem sampledFront_size (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (hfit : c.Fit S) (l : ℕ) (hl : l < lastIndex S.m) :
+    (((weightAt ω low S b c l).rounds true (foldCoinsAt c l).rounds).1.sampled (foldCoinsAt c l).samples).size =
+      2 ^ ((levelOf S.m l).cols + 1) := by
+  have hs := schedule_shape S.m h1 h2
+  have hR : lastIndex S.m = levelsAt S.m - 1 := by simp [lastIndex, schedule]
+  have h := weightAt_size ω low S b c h1 h2 hfit (l + 1) hl
+  rw [show levelOf S.m (l + 1) = levelAt S.m (l + 1) from schedule_getD S.m (l + 1) (by omega)] at h
+  rw [show levelOf S.m l = levelAt S.m l from schedule_getD S.m l (by omega)]
+  refine h.trans ?_
+  simp only [levelAt, Nat.add_one_ne_zero, ↓reduceIte]
+  congr 1; omega
+
+omit [CharP F 2] in
+/-- A table folded at the last level's lane coins has the last word's size and the folded weight. -/
+theorem foldedLast (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (hfit : c.Fit S) (g : ℕ → F) :
+    (foldedAt (weightAt ω low S b c (lastIndex S.m)) c.rounds g).size = 2 ^ (levelOf S.m (lastIndex S.m)).cols ∧
+      (foldedAt (weightAt ω low S b c (lastIndex S.m)) c.rounds g).weight =
+        ((weightAt ω low S b c (lastIndex S.m)).rounds false c.rounds).1.weight := by
+  have hs := schedule_shape S.m h1 h2
+  have hR : lastIndex S.m = levelsAt S.m - 1 := by simp [lastIndex, schedule]
+  refine ⟨?_, by rw [foldedAt, rounds_weight, rounds_weight]; rfl⟩
+  have h := weightAt_size ω low S b c h1 h2 hfit (lastIndex S.m) le_rfl
+  rw [show levelOf S.m (lastIndex S.m) = levelAt S.m (lastIndex S.m) from
+    schedule_getD S.m _ (by omega)] at h ⊢
+  rw [foldedAt, (rounds_halves _ _).1, halveAll_size, hfit.2.2.2.1]
+  show (weightAt ω low S b c (lastIndex S.m)).size / 2 ^ 4 = _
+  rw [h]
+  simp only [levelAt, show lastIndex S.m ≠ 0 by omega, ↓reduceIte, pow_add, Nat.mul_div_cancel_left _ (by norm_num : 0 < 2 ^ 4)]
+
 end level
 
 /-! ## The queries' sum and the queries' weight -/
