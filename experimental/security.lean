@@ -48,6 +48,7 @@ public import security.Proofs.Protocols.Completeness
 public import security.Proofs.Protocols.Hashing
 public import security.Proofs.Protocols.Policy
 public import security.Proofs.Protocols.Recursion
+public import security.Proofs.Rendezvous
 public import security.Proofs.Protocols.SPOT.Layout
 public import security.Proofs.Protocols.SPOT.Sound
 public import security.Proofs.Protocols.Strategy

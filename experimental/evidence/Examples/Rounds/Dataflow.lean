@@ -4,6 +4,7 @@ public import evidence.Reference.Schedule
 public import evidence.Examples.Rounds.Parties
 public import verity.circuits.Dataflow
 public import verity.runtime.Runtime
+public import verity.runtime.Endpoint
 public import verity.protocols.proof.Recursion
 public import verity.protocols.Composition
 meta import evidence.Reference.Schedule
@@ -246,3 +247,77 @@ def check (b x y : Bool) : Bool := Id.run do
 end Protocol
 end Named
 end Rounds.Examples.Flow
+
+namespace Rounds.Examples.Placement
+open Verity Verity.Dataflow
+inductive Site | worker | service deriving DecidableEq
+open Site
+
+inductive Op : Type → Type → Type where
+  | commit : Op Unit Unit
+  | issue : Op (Unit ⊕ Unit) Unit
+  | respond : Op (Unit ⊕ Unit) Unit
+
+-- The worker has x and the service has r. The service can adapt its answer
+-- to the request. Even a constant challenge must wait for the commitment.
+def exchange : Dataflow (Placed Site Op) (Unit ⊕ Unit) Unit :=
+  let request := (place worker (.atom Op.commit)).rewire (@Sum.inl Unit Unit)
+  let issue := (place service (.atom Op.issue)).rewire
+    (Sum.elim (fun _ => .inl (.inr ())) Sum.inr)
+  (request.withInput ≫ issue).withInput ≫
+    (place worker (.atom Op.respond)).rewire (Sum.elim (fun _ => .inl (.inl ())) Sum.inr)
+
+variable {V : Type}
+
+def eval (commit : V → V) (issue respond : V → V → V) :
+    ∀ {I O}, Op I O → (I → V) → O → V
+  | _, _, .commit, x, _ => commit (x ())
+  | _, _, .issue, x, _ => issue (x (.inl ())) (x (.inr ()))
+  | _, _, .respond, x, _ => respond (x (.inl ())) (x (.inr ()))
+
+def source : Unit ⊕ Unit → Site := Sum.elim (fun _ => worker) (fun _ => service)
+
+def trial (commit : V → V) (issue respond : V → V → V) (x r : V) :
+    List (Site × V) × Option V :=
+  let (messages, result) := exchange.runPair worker service source (fun _ => service)
+    (eval commit issue respond) (fun _ => false) (Sum.elim (fun _ => x) (fun _ => r))
+  (messages, result.map fun z => z.2 ⟨(), rfl⟩)
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 1000000 in
+theorem deliveries (commit : V → V) (issue respond : V → V → V) (x r : V) :
+    trial commit issue respond x r =
+      let c := commit x
+      let s := issue r c
+      let t := respond x s
+      ([(worker,c), (service,s), (worker,t)], some t) := by
+  with_unfolding_all rfl
+
+-- Replacing the worker cannot turn an adaptive input into an initial input.
+-- The service must first receive one value from the worker.
+theorem waits (commit : V → V) (issue respond : V → V → V) (r : V) :
+    (project? source (fun _ => service) exchange).map (fun net =>
+      (net service).run (Endpoint.handle (eval commit issue respond)) (fun _ => false) (fun _ => r)) =
+      some (.recv worker fun c => .send worker (issue r c) (.recv worker fun t => .done fun _ => t)) := by
+  with_unfolding_all rfl
+
+inductive Guess : Type → Type → Type where
+  | answer (b : Bool) : Guess Empty Unit
+
+def answer (b : Bool) : Dataflow (Placed Site Guess) Unit Unit :=
+  (place worker (atom (.answer b))).rewire Empty.elim
+
+def guessing := Dataflow.branch () (answer true) (answer false)
+
+theorem private_choice_rejected :
+    project? (fun _ => service) (fun _ => service) guessing = none := by
+  with_unfolding_all rfl
+
+-- If disclosure is intentional, move the guard to its consumer before branching.
+def disclosed := place worker (.ret id : Dataflow Guess Unit Unit) ≫ guessing
+
+theorem explicit_choice_accepted :
+    (project? (fun _ => service) (fun _ => service) disclosed).isSome = true := by
+  with_unfolding_all rfl
+
+end Rounds.Examples.Placement

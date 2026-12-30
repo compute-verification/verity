@@ -9,23 +9,23 @@ Each check takes one message and returns one result. The declaration can feed si
 An operation `op : Op I O` and a graph `f : Dataflow Op I O` have the same interface. `I` and `O` name the input and output wires. When each wire carries a value of type `V`, the input is a function `I → V`. Use `Dataflow.atom op` to run one operation or `f.expand rule` to implement each operation by a graph with the same interface.
 
 ```lean
-open Verity
+open Verity Verity.Dataflow
 universe u
 variable {Op : Type → Type → Type u}
 local notation "D" => Dataflow Op
 
 def exchange {B C R T : Type} (commit : D B C) (challenge : D C R)
     (respond : D (B ⊕ R) T) : D B T :=
-  respond.comp (challenge.comp commit).withInput
+  (commit ≫ challenge).withInput ≫ respond
 ```
 
-Read `g.comp f` as ordinary function composition. Here `commit` runs first. The response receives the input and the challenge. `Sum.inl b` selects an original wire and `Sum.inr r` selects a challenge wire. The graph specifies dependencies. Binding a dishonest prover to an input requires a separate argument.
+With `Verity.Dataflow` open, `f ≫ g` means `g.comp f`. Use `x |> f` to apply a function to a value. Here `commit` runs first. The response receives the input and the challenge. `Sum.inl b` selects an original wire and `Sum.inr r` selects a challenge wire. The graph specifies dependencies. Binding a dishonest prover to an input requires a separate argument.
 
 | Write | Meaning |
 | --- | --- |
 | `ret refs` | Choose an input wire for each output. `ret id` is the identity. |
 | `atom op` | Make one operation into a graph. |
-| `g.comp f` | Connect the results of `f` to the inputs of `g`. |
+| `f ≫ g` | Connect the results of `f` to the inputs of `g`. |
 | `f.withInput` | Return the original inputs alongside the results. |
 | `branch b yes no` | Use wire `b` to select an arm. Both arms return the same named outputs. |
 | `scan body` | Thread the state through the indexed items. Return the final state and all item results in order. |
@@ -64,6 +64,22 @@ Consider [choosing between two computations](../evidence/Examples/Rounds/Dataflo
 For a loop of at most $n$ iterations, `repeatWhen` takes one enable bit per position. If the intended count is $k$, the caller checks $k \le n$ and derives each bit as $i < k$. The [composition laws](../security/Proofs/Dataflow.lean) prove the resulting Boolean state equals $k$ iterations. If the prover supplies the bits, the verifier still needs to check their relationship to the claimed count. In a protocol, observing these decisions can reveal $k$.
 
 The security model quantifies over [prover graphs](circuits/Program.lean) for a supplied gate basis. The fixed reference program for local complexity uses NAND. A protocol action may still call a high-level Lean function. Counting actions says nothing about its NAND cost.
+
+## Where values are available
+
+A [placement](Projection.lean) assigns a location to a subgraph. The input and output maps assign a location to each boundary wire.
+
+```lean
+def placed {L B C R T : Type} [Numbering B] [Numbering C] [Numbering R]
+    (p v : L) (commit : D B C) (challenge : D C R) (respond : D (B ⊕ R) T) :=
+  (place p commit ≫ place v challenge).withInput ≫ place p respond
+```
+
+1. Compile with `g |> project? inputs outputs`. Each endpoint receives only its own initial wires. Every declared remote argument crosses on entry, even when ignored. Use a saved local value for reuse. Remote outputs cross on return.
+2. Run each local graph with `Endpoint.handle` and a local evaluator. The [synchronous runtime](runtime/Endpoint.lean) resumes a receive only when its peer sends. For a late input, put its producer at a separate location and make the request a dependency. The [adaptive example](../evidence/Examples/Rounds/Dataflow.lean) proves the service waits even if the worker is replaced.
+3. [Projection correctness](../security/Proofs/Projection.lean) gives the deliveries and results at each endpoint. [Completion](../security/Proofs/Rendezvous.lean) holds for any order of enabled rendezvous with honest, total operations. A fixed endpoint must make the same next send after identical local histories.
+
+Projection expands bounded loops. A branch is accepted only when its arms use operations, input wires and results local to the guard. To disclose a guard, explicitly deliver it. Buffering, message reuse and physical costs need separate arguments.
 
 ## How parties compose
 
