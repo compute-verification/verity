@@ -18,7 +18,7 @@ def encAt (lv : Level) (v : ℕ → F) (p : ℕ) : F :=
 omit [CharP F 2] [Extension F] in
 theorem codeRow_getElem {α : Type} (u : F → α) (lv : Level) (g : ℕ → F) (p : ℕ) {l : ℕ} (hl : l < 2 ^ lv.lanes) :
     (codeRow ω u lv g p)[l]? = some (u (encAt ω lv (fun cc => g (cc * 2 ^ lv.lanes + l)) p)) := by
-  simp [codeRow, hl, foldl_range, encAt]
+  simp [codeRow_eq, hl, foldl_range, encAt]
 
 omit [CharP F 2] [Extension F] in
 /-- **A hidden row's entry**: lane l's encoding, the table's or an extra lane's, plus its padding's codeword. -/
@@ -167,7 +167,8 @@ theorem hidden_ask (lv : Level) (bl : Blinds F) (rep : ℕ) (g : ℕ → F) (ss 
   have pos_lt := positions_lt low lv q.queries
   have hlen : ∀ p, (hiddenRow ω c unpack lv bl g p).length = 2 ^ lv.lanes + extraLanes := fun p =>
     (hiddenRow_correct ω c pack unpack lv bl g p hpack).1
-  refine ⟨rows_paths ω node leaf saltBits low lv _ ss q _ hcap hss hsalt fun p _ => hlen p, rfl, ?_⟩
+  refine ⟨rows_paths ω node leaf saltBits low lv _ ss q _ hcap hss hsalt fun p _ => hlen p,
+    consistencyTable_fn ω lv _ _, ?_⟩
   set pos := positions low lv q.queries
   have hrows : o.rows = pos.map (hiddenRow ω c unpack lv bl g) := by
     show pos.map (((List.range (2 ^ lv.d)).map (hiddenRow ω c unpack lv bl g)).getD · []) = _

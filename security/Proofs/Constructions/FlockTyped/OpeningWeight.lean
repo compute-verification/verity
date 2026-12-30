@@ -19,8 +19,7 @@ theorem rounds_weight (split : Bool) (rs : List (Wide F)) (f : Front F) :
   induction rs generalizing f with
   | nil => rfl
   | cons r rs ih =>
-    show (Front.rounds split _ rs).1.weight = _
-    rw [ih, roundsW]
+    rw [Front.rounds_cons, ih, roundsW]
     congr 1
     split_ifs <;> rfl
 
@@ -58,7 +57,7 @@ theorem foldl_weight {α β : Type} (s : Front F × β → α → Front F × β)
 
 theorem foldLevel_weight (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed Digest) (f : Front F) (c : FoldCoins F) :
     (foldLevel ω node leaf low saltBits unpack sch l tape cm f c).1.1.weight = stepW ω low sch l c f.weight := by
-  simp only [foldLevel]
+  simp only [foldLevel, Front.tabled_eq, sample_eq, ask_eq]
   rw [Front.join, foldl_weight _ (fun zb i => Wide.ofE (eqList zb.1 i) * zb.2) (fun x a => rfl), rounds_weight]
   rfl
 
@@ -74,7 +73,7 @@ theorem openingLevels_weight (S : Constraints) (w : Witness S) (b : Batched F F 
       ((List.range ((schedule S.m).length - 1)).zip c.folds).foldl (fun W p => stepW ω low (schedule S.m) p.1 p.2 W)
         (fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) +
           Wide.ofE (eqList c.point y) * c.batch) := by
-  simp only [openingLevels]
+  simp only [openingLevels, firstFront, memo_fn, Front.tabled_eq, sample_eq]
   refine (foldl_front _ (fun (p : ℕ × FoldCoins F) W => stepW ω low (schedule S.m) p.1 p.2 W)
     (fun x a => ?_) _ _).trans rfl
   exact foldLevel_weight ω node leaf saltBits low unpack _ a.1 w.tape x.2.1 x.1 a.2

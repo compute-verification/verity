@@ -70,7 +70,9 @@ theorem handOver_holds (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : 
   have hsize : f₀.size = 2 ^ (S.m - 7) := rfl
   -- the check's start is the front's claim
   have hbegin : (begin b.total (sample (packed pack w) k.opening.point).2 f₀.message k.opening.point
-      k.opening.batch).claim = (f₀.inner, f₀.message) := begin_tracks pack S w b k.opening hpt hb
+      k.opening.batch).claim = (f₀.inner, f₀.message) := by
+    rw [hf₀, firstFront_eq]
+    exact begin_tracks pack S w b k.opening hpt hb
   -- the lane rounds but the last
   have hdiv : 2 ^ coins.dropLast.length ∣ f₀.size := by
     rw [hsize, List.length_dropLast, hcoins]

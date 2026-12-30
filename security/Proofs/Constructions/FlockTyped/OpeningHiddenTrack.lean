@@ -148,7 +148,7 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
       have hne : (fc 0).rounds ≠ [] := fun h => by
         rw [h] at hr; simp only [lvAt, sch] at hr hl0; rw [hl0] at hr; simp [levelAt] at hr; omega
       have HF := hiddenRounds_front (lvAt 0) bl rep (firstFront S (packed pack w) b k.opening).1 (packed pack w)
-        (fc 0).rounds k.pair rfl hr hne
+        (fc 0).rounds k.pair (by rw [firstFront_eq]) hr hne
       have hFr : hFront pack S w bl rep b k =
           (hiddenRounds (lvAt 0) bl rep (firstFront S (packed pack w) b k.opening).1 (fc 0).rounds k.pair).1 := by
         simp only [hFront, lanes0_eq]; rfl

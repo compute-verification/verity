@@ -100,7 +100,7 @@ theorem last_apart (elements : List F) (nodup : elements.Nodup) (lagrange : F �
       Finset.mem_univ, ↓reduceIte, Polynomial.eval_zero] at this
     exact sub_eq_zero.mp this
   · have honest := lincheck_holds lagrange S z ⟨0, ρ, ρ, 0, 0, 0⟩ ⟨0, 0, last, r⟩
-    simp only [Claim.Holds, lincheck, lincheckTables] at honest h
+    simp only [Claim.Holds, lincheck, witnessTable_fn, lincheckTables_eq] at honest h
     have : dot row (skipWeights lagrange last) = dot true (skipWeights lagrange last) := h.symm.trans honest
     rw [weights, weights] at this
     simp only [q, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C, sub_mul, Finset.sum_sub_distrib, this, sub_self]
