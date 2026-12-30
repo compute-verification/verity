@@ -130,6 +130,38 @@ theorem blinded_eq (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : M
   simp only [hO]
   ring
 
+/-- The masked claim at 2r + k is claim k of repetition r. -/
+theorem maskedClaim_pair (r : Fin 2) (k : Fin S.claims) (hk : k.val < 2) :
+    maskedClaim S ⟨2 * r.val + k.val, by omega⟩ = (r, k) := by
+  simp only [maskedClaim, Prod.mk.injEq]
+  constructor <;> apply Fin.ext <;> simp <;> omega
+
+/-- **The rebuilt messages' slices are the honest prover's**: the masked claims' from the core's ν + Φ(u), the region
+    claims' the public ones, at a satisfying table whose regions are of whole words, on an aligned slot they do not
+    read. -/
+theorem slices_view (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : MaskAt S sl) (al : sl.Aligned S)
+    (whole : S.WholeWords) (unread : sl.Unread S) (hz : Satisfies S w) (k : Fin S.claims) (v : Fin 128) :
+    (if h : k.val < 2 then ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c
+        M).nu w + (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).maskHom
+          u) ⟨2 * r.val + k.val, by show _ < 4; omega⟩ v
+      else slicesAt lagrange skip pinned packing S sl c r (publicTable S) k v) =
+      (frontRun lagrange skip pinned packing S c r (filledAt S sl w u)).2.2.2.slices k v := by
+  split_ifs with hk
+  · rw [Pi.add_apply, Pi.add_apply, slices_masked lagrange skip pinned packing S sl c r k hk w u v al]
+    have mc := maskedClaim_pair S r k hk
+    simp only [FlockSoundness.ZK.Table.maskHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+    simp only [tableAt, mc]
+    rfl
+  · obtain ⟨k, hk'⟩ := k
+    simp only at hk
+    have e : (⟨k, hk'⟩ : Fin S.claims) = linkClaim S ⟨k - 2, by unfold Constraints.claims at hk'; omega⟩ := by
+      apply Fin.ext; simp [linkClaim]; omega
+    rw [e, frontRun_slices lagrange skip pinned packing S c r _ (fillSlot sl (fun _ => false) (publicTable S)), filledAt,
+      link_slices_public packing S sl w _ (fun _ => false) c.points _ _ _ _ v whole unread hz]
+    simp only [slicesAt]
+    rw [frontRun_slices lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) (publicTable S))
+      (fillSlot sl (fun _ => false) (publicTable S))]
+
 end blinded
 
 end Constructions.FlockTyped
