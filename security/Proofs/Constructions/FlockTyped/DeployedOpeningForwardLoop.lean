@@ -223,7 +223,7 @@ def LastInv (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : Lis
 /-- `LastInv` with level 0's positions `pos0` and its paths' facts `zero` as given (`LoopFrom`). -/
 def LastFrom (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray) (saltBits : ℕ)
     (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ)
-    (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : LState) (_ : Transcript)
+    (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : LState) (t : Transcript)
     (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (pos0 : List ℕ) (zero : Prop) : Prop :=
   st.s = wide (lastT m word p rs k a.1).1.claim.1 ∧
     st.oods = ((lastT m word p rs k a.1).1.samples.map oodCtx).toArray ∧
@@ -235,20 +235,24 @@ def LastFrom (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : Li
     (∀ cs ∈ st.conss.toList, cs.pos.size ≤ 2 ^ cs.alpha.size) ∧
     p.messages.size = msgAt m (levelsAt m - 1) + 4 ∧ p.finalProof.yr.size = 2 ^ (lastCols m + 1) ∧
     st.ood = 2 * (levelsAt m - 1) + 1 ∧ st.cbn = 3 * (levelsAt m - 1) + 2 ∧ st.qn = levelsAt m ∧
-    st.cn = levelsAt m
+    st.cn = levelsAt m ∧ t.rounds = rs ∧ t.k = startAt m k (levelsAt m - 1) + 7
 
-/-- Flock's `LastInv` is `LastFrom` at its own level 0. -/
-theorem lastInv_iff (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray)
+/-- `LastFrom` at Flock's own level 0 gives Flock's `LastInv`. -/
+theorem lastInv_of (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray)
     (saltBits : ℕ) (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ)
     (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : LState) (t : Transcript)
     (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (h : 1 ≤ levelsAt m) :
-    LastInv m node leaf saltBits word cap p rs k v st t a ↔
-      LastFrom m node leaf saltBits word cap p rs k v st t a (posOf m rs k 0)
-        (Widths m cap p 0 ∧ PathsAt m node leaf saltBits word cap p rs k 0) := by
-  unfold LastInv LastFrom
+    LastFrom m node leaf saltBits word cap p rs k v st t a (posOf m rs k 0)
+        (Widths m cap p 0 ∧ PathsAt m node leaf saltBits word cap p rs k 0) →
+      LastInv m node leaf saltBits word cap p rs k v st t a := by
+  rintro ⟨h1, h2, h3, h4, h5, h6, h7, h0, h8, h9, h10, h11, h12, h13, h14, h15, -, -⟩
   obtain ⟨n, hn⟩ : ∃ n, levelsAt m = n + 1 := ⟨levelsAt m - 1, by omega⟩
-  rw [hn, range_map_cons (posOf m rs k), forall_lt_succ, Nat.add_sub_cancel]
-  tauto
+  refine ⟨h1, h2, h3, h4, h5, h6, ?_, ?_, h9, h10, h11, h12, h13, h14, h15⟩
+  · rw [h7, hn, range_map_cons (posOf m rs k), Nat.add_sub_cancel]
+  · intro l hl
+    rcases Nat.eq_zero_or_pos l with rfl | hp
+    · exact h0
+    · exact h8 l hl hp
 
 /-- **The last level**: the deployed loop's last iteration ends in `LastInv`. -/
 theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
@@ -325,7 +329,8 @@ theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   have hL1 : i + 1 = levelsAt m - 1 := by omega
   refine ⟨(sd, pc, lvls.push chs, sd - 4), rfl, ?_⟩
   simp only [bne_iff_ne, ne_eq, not_not] at hmc₀ hyr
-  refine ⟨hlast.1, hlast.2.1, hlast.2.2, ?_, ?_, ?_, ?_, hzero, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlast.1, hlast.2.1, hlast.2.2, ?_, ?_, ?_, ?_, hzero, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hr₅.trans er₄,
+    by rw [hk₅, ek₄, ← hL1]⟩
   · show lvls.push chs = _
     rw [show lvls = _ from hsim.levels, hchs]
     simp [lastT, query, levelArrays_push, ← hL1]
@@ -379,7 +384,7 @@ theorem loop_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (hloop : forIn (List.range' 0 (sch.levels.size - 1)) v₀ (levelBody ms sch p) st₀ t₀ = .ok ((out, st'), t')) :
     LastInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k out st' t'
       ((List.range' 1 (sch.levels.size - 1 - 1)).foldl (stepT m word p rs k) a₀) :=
-  (lastInv_iff _ _ _ _ _ _ _ _ _ _ _ _ _ (by have := hM.2.2.2.2.2.1; omega)).mpr
+  lastInv_of _ _ _ _ _ _ _ _ _ _ _ _ _ (by have := hM.2.2.2.2.2.1; omega)
     (loop_from hh salted hpw m sch hM.above cap p rs k hwf _ _ v₀ out st₀ st' t₀ t' a₀
       ((loopInv_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _).mp h₀) hloop)
 

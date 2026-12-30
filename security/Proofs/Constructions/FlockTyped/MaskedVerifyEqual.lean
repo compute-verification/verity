@@ -24,9 +24,8 @@ theorem maskedDecode_some {st : Stmt} {text : String} {proofs : Array ByteArray}
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
-/-- What the two directions take of the masked opening, at a statement. -/
+/-- What the equality takes of the masked opening, at a statement: its converse. -/
 structure MaskedPieces : Prop where
-  opening : OpeningRun (constraintsOf st h wf)
   openings : OpeningRuns (constraintsOf st h wf)
 
 /-- **One masked repetition the new verifier accepts, the deployed one accepts**, against the cap it commits. -/
@@ -110,14 +109,14 @@ theorem verify_of_maskedVerifyBytes (pieces : MaskedPieces st h wf)
 /-- **The new masked verifier accepts exactly what the deployed one accepts**, on every text and proof files.
 On the statement: `h`, `wf` (well formed, as are its regions), `narrow` (not wide-leaf). Of the deployed setup, which
 checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Comparisons with the deployed code: `pieces`,
-the masked opening's two. Nothing cryptographic. -/
+the masked opening's converse. Nothing cryptographic. -/
 theorem maskedVerifyBytes_iff (pieces : MaskedPieces st h wf)
     (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray) :
     maskedVerifyBytes st h wf text proofs = true ↔
       _root_.Flock.Zk.verify st.spec #[Setup.ofCircuit st] text proofs = .ok () :=
   ⟨verify_of_maskedVerifyBytes st h wf pieces slots hms retain narrow text proofs,
-    maskedVerifyBytes_of_verify st h wf pieces.opening hms retain narrow text proofs⟩
+    maskedVerifyBytes_of_verify st h wf hms retain narrow text proofs⟩
 
 end statement
 

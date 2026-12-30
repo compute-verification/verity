@@ -1,12 +1,13 @@
 import Proofs.Constructions.FlockTyped.MaskedVerifyRounds
 import Proofs.Constructions.FlockTyped.MaskedVerifySession
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
+import Proofs.Constructions.FlockTyped.DeployedMaskedOpening
 import Proofs.Constructions.FlockTyped.VerifyForward
 import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
 import Proofs.Flock.Soundness.Discharge.ZkExec.RunsSizes
 
 /-! **What the deployed masked verifier accepts, the new one accepts** (`maskedVerifyBytes_of_verify`), from the runs of
-the front (`front_run`) and of the masked opening (`OpeningRun`), and the inner argument's `inner_run_iff`. -/
+the front (`front_run`) and of the masked opening (`opening_run`), and the inner argument's `inner_run_iff`. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity
@@ -48,8 +49,7 @@ section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
 /-- **One accepted masked repetition passes the new verifier's tests and its typed check**, against its own cap. -/
-theorem masked_repetition_tests (opening : OpeningRun (constraintsOf st h wf))
-    (hms : st.merkle = MerkleScheme.hm96Sha512)
+theorem masked_repetition_tests (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (sess : RunRecord)
     (decoded : _root_.Flock.Record.decode st.spec text = .ok sess) (sch : _root_.Flock.Schedule) (tPad : ℕ)
     (hsch : _root_.Flock.Zk.schedule st.wideLeaf st.m = .ok (sch, tPad)) (r : ℕ) (hr : r < 2) (bytes cap : ByteArray)
@@ -91,7 +91,7 @@ theorem masked_repetition_tests (opening : OpeningRun (constraintsOf st h wf))
   have hT := hT.trans (rsAt_total S zp.proof sess.points s.rounds)
   rw [rsAt_total, ← hT] at total
   rw [hsws, show (Setup.ofCircuit st).merkle = _ from hms] at hopen
-  obtain ⟨shape, holds, bits, hrows, r₂, k₂⟩ := opening sch tPad T zp.proof.cap zp.proof.ligerito zp.level0 r _ _ s.rounds tp₁ rec t₂
+  obtain ⟨shape, holds, bits, hrows, r₂, k₂⟩ := opening_run S sch tPad T zp.proof.cap zp.proof.ligerito zp.level0 r _ _ s.rounds tp₁ rec t₂
     (by rw [m, ← narrow]; exact hsch) hr wfs seven total (by rw [basis]; unfold rsAt; rw [checkRingSwitch_eq]) hopen
   obtain ⟨tr₂, tk₂, tp₂⟩ := t₂
   dsimp only at r₂ k₂
@@ -129,16 +129,15 @@ theorem masked_repetition_tests (opening : OpeningRun (constraintsOf st h wf))
   · exact (maskedAccepts_iff S sess.points zp.proof.cap zp r s).2 ⟨clear, ⟨holds, bits⟩, ih, ib⟩
 
 /-- **The new masked verifier accepts what the deployed one accepts.** -/
-theorem maskedVerifyBytes_of_verify (opening : OpeningRun (constraintsOf st h wf))
-    (hms : st.merkle = MerkleScheme.hm96Sha512)
+theorem maskedVerifyBytes_of_verify (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray)
     (accepts : _root_.Flock.Zk.verify st.spec #[Setup.ofCircuit st] text proofs = .ok ()) :
     maskedVerifyBytes st h wf text proofs = true := by
   obtain ⟨ht, tree, sess, sch, tPad, c, hd, hsch, hp, hn, hs, ha, hh, h0, h1⟩ := (zk_verify_one_iff _ _ _ _).1 accepts
   obtain ⟨s₀, extras, p₀, f₀, hex, d₀, c₀, cap₀, pass₀, typed₀⟩ :=
-    masked_repetition_tests st h wf opening hms retain narrow text sess hd sch tPad hsch 0 (by omega) _ _ h0
+    masked_repetition_tests st h wf hms retain narrow text sess hd sch tPad hsch 0 (by omega) _ _ h0
   obtain ⟨s₁, extras', p₁, f₁, hex', d₁, c₁, -, pass₁, typed₁⟩ :=
-    masked_repetition_tests st h wf opening hms retain narrow text sess hd sch tPad hsch 1 (by omega) _ _ h1
+    masked_repetition_tests st h wf hms retain narrow text sess hd sch tPad hsch 1 (by omega) _ _ h1
   obtain rfl : extras' = extras := Except.ok.inj (hex'.symm.trans hex)
   have same : p₁.proof.cap = p₀.proof.cap := by
     have len : ∀ (p : ZkProof) (i : ℕ), _root_.Flock.Zk.decode (shapeZK (Setup.ofCircuit st) sch extras') proofs[i]! = .ok p →

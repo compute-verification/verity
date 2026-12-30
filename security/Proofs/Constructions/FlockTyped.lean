@@ -61,7 +61,12 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLoop
 import Proofs.Constructions.FlockTyped.DeployedHiddenLevel
 import Proofs.Constructions.FlockTyped.DeployedHiddenPad
 import Proofs.Constructions.FlockTyped.DeployedHiddenLanes
+import Proofs.Constructions.FlockTyped.DeployedHiddenStart
 import Proofs.Constructions.FlockTyped.DeployedHiddenForward
+import Proofs.Constructions.FlockTyped.DeployedHiddenCheck
+import Proofs.Constructions.FlockTyped.DeployedHiddenRun
+import Proofs.Constructions.FlockTyped.DeployedHiddenRows
+import Proofs.Constructions.FlockTyped.DeployedHidden
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
@@ -242,7 +247,7 @@ session's (`masked_session_correct`) and where its prover answers (`masked_sessi
 `masked_statement_complete`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 `DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`);
-`DeployedMaskedOpening.lean`, both from the opening's two laws (`openingRun_of`, `openingRuns_of`).
+`DeployedMaskedOpening.lean`, both of the deployed run (`opening_run`, `openingRuns_of`).
 `MaskedVerify.lean`, the typed masked check as a verifier of the deployed bytes (`maskedVerifyBytes`);
 `MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
 and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
