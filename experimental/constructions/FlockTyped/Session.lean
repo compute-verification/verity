@@ -69,12 +69,13 @@ def checkRepetition [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints)
 local notation "rep" => repetition lagrange skip pinned packing ω node leaf saltBits low
 local notation "checkRep" => checkRepetition lagrange skip pinned packing ω node leaf saltBits low
 
-/-- The table is sent as its cap; the openings of both repetitions come after every coin. -/
+/-- The table is sent as its cap; the openings of both repetitions come after every coin, each repetition's levels
+    above level 0 salted from its own part of the tape. -/
 def session [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) : SessionResponse Digest E E (constraints s) :=
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
-  let (o₁, first) := rep (constraints s) w (link (constraints s) c.points) c.first
-  let (o₂, second) := rep (constraints s) w (link (constraints s) c.points) c.second
+  let (o₁, first) := rep (constraints s) (w.repetition saltBits 0) (link (constraints s) c.points) c.first
+  let (o₂, second) := rep (constraints s) (w.repetition saltBits 1) (link (constraints s) c.points) c.second
   ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩
 
 /-- Every equation of both repetitions and of their owed checks, both repetitions' products, and whether every path
@@ -212,12 +213,12 @@ def RepetitionCorrect [DecidableEq Digest] [Inhabited Digest] : Prop := ∀ S (w
   Hold chk.2.1 ∧ chk.2.2.Holds ∧ Hold (chk.1 r.1).1 ∧ (chk.1 r.1).2 = true
 
 /-- **The session's law**: where the encoded table satisfies the constraints, both repetitions' coins are as
-    `RepetitionCorrect` asks and the tape holds the salts, Flock accepts the honest session. -/
+    `RepetitionCorrect` asks and the tape holds both repetitions' salts, Flock accepts the honest session. -/
 def SessionCorrect [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
   Satisfies (constraints s) (encode s a) → 22 ≤ (constraints s).m → (constraints s).m ≤ 35 →
   (∀ i, c.first.zerocheck.outer i ≠ 1) → (∀ i, c.second.zerocheck.outer i ≠ 1) →
   c.first.opening.Fit (constraints s) → c.second.opening.Fit (constraints s) →
-  (⟨encode s a, tape⟩ : Witness (constraints s)).Salted saltBits →
+  (∀ r < 2, ((⟨encode s a, tape⟩ : Witness (constraints s)).repetition saltBits r).Salted saltBits) →
   flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
     (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints) s
     (sessionOf s a tape c) c = true

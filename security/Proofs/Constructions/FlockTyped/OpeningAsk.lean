@@ -136,7 +136,7 @@ theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low 
   have pos_lt := positions_lt low lv c.queries
   refine ⟨?_, rfl, ?_⟩
   · -- the paths
-    simp only [paths, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
+    simp only [paths, pathsAt, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
       List.all_map, List.all_eq_true, Function.comp]
     set rows := (List.range (2 ^ lv.d)).map (codeRow ω unpack lv g)
     set bottom := (List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p [])

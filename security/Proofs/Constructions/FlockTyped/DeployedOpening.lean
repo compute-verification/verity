@@ -1,6 +1,6 @@
 import Proofs.Constructions.FlockTyped.Deployed
 import Mathlib.Tactic.IntervalCases
-import constructions.FlockTyped.Opening
+import Proofs.Constructions.FlockTyped.OpeningCheck
 
 /-! The typed opening against the deployed verifier's (`Flock.ligerito`), begun with its schedule: `fast100` is the typed
 `schedule`, level by level, with the same strata and cap depths (`schedule_deployed`). -/
