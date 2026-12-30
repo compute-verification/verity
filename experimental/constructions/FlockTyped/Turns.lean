@@ -145,7 +145,7 @@ def seqPiece {a b : Nat} (f : Piece a) (g : Piece b) : Piece (a + b) :=
   let g' : Protocol (Local Ask) (State ⊕ Fin a) (State ⊕ Fin b) := g.rewire (Sum.elim Sum.inl Empty.elim)
   (Dataflow.ret fun
     | .inl s => .inr (.inl s)
-    | .inr i => Fin.addCases (fun j => .inl (.inr j)) (fun j => .inr (.inr j)) i).comp (g'.withInput.comp f)
+    | .inr i => Fin.addCases (fun j => .inl (.inr j)) (fun j => .inr (.inr j)) i).comp g'.withInput |>.comp f
 
 /-- A turn's piece, from the prover's r-th turn and the verifier's c-th draw. -/
 def Move.piece (r c : Nat) : (t : Move) → Piece t.sends
@@ -194,6 +194,12 @@ def drawsBefore : List Move → Nat → Nat
   | [], _ => 0
   | t :: ts, i => if i < t.sends then (match t with | .rounds _ _ => i | _ => 0)
     else t.draws + drawsBefore ts (i - t.sends)
+
+/-- **(b) The order**, for any list of moves and any prover σ: two lists of draws that agree on the draws before the
+prover's i-th turn give the same messages at its turns up to the i-th. -/
+def OrderLaw : Prop := ∀ (ts : List Move) (σ : Execution.Strategy) (d d' : List Message) (i : Nat),
+  d.take (drawsBefore ts i) = d'.take (drawsBefore ts i) →
+  ∀ j : Fin (sends ts), j.val ≤ i → talkRun ts σ d j = talkRun ts σ d' j
 
 /-! ## Reading the messages and the coins, in order -/
 

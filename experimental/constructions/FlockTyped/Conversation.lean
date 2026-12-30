@@ -314,12 +314,6 @@ def RunLaw : Prop := ∀ s (σ : Strategy) (c : SessionCoins E (constraints s)),
     s σ c = some [true] ↔
     (response coin numberBits digest digestBits D commit constraints s σ c).any fun r => flockAt s r c)
 
-/-- **(b) The order**, for any list of turns and any prover σ: two lists of draws that agree on the draws before the
-prover's i-th turn give the same messages at its turns up to the i-th. -/
-def OrderLaw : Prop := ∀ (ts : List Move) (σ : Strategy) (d d' : List Message) (i : Nat),
-  d.take (drawsBefore ts i) = d'.take (drawsBefore ts i) →
-  ∀ j : Fin (sends ts), j.val ≤ i → talkRun ts σ d j = talkRun ts σ d' j
-
 /-- **(b) at Flock**: the cap is sent before any coin, and every message of the first repetition before any coin of the
 second: its last message follows the link points and at most the first repetition's draws. -/
 def SessionOrder : Prop := ∀ S : Constraints,
