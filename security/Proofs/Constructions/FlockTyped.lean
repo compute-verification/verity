@@ -30,6 +30,7 @@ import Proofs.Constructions.FlockTyped.OpeningSample
 import Proofs.Constructions.FlockTyped.OpeningAsk
 import Proofs.Constructions.FlockTyped.OpeningResidual
 import Proofs.Constructions.FlockTyped.OpeningLaw
+import Proofs.Constructions.FlockTyped.SessionLaw
 import Proofs.Constructions.FlockTyped.RingSwitchPhase
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
@@ -84,7 +85,9 @@ and the level loop beside the typed fold (`loop_run`).
 queries' law (`ask_correct`); `OpeningFold.lean`, `OpeningWeight.lean` and `OpeningPieces.lean`, the honest weight
 through the levels and `residual`'s pieces; `OpeningResidual.lean`, the last weight's law (`residual_correct`);
 `OpeningJoin.lean`, `OpeningShape.lean` and `OpeningLevels.lean`, the check's claim, caps and paths beside the honest
-prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lean`, the opening's law (`opening_holds`).
+prover's levels (`join_tracks`, `level_tracks`, `levels_track`); `OpeningLaw.lean`, the opening's law (`opening_holds`);
+`SessionLaw.lean`, the composed laws: the honest repetition passes its check and Flock accepts the honest session
+(`repetition_correct`, `session_correct`).
 `RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
 `DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,

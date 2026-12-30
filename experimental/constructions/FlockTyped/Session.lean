@@ -42,7 +42,6 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
     response, (the claim after, the equations that must hold), at any numbers A the coins act on. -/
 variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
   (ω : Nat → E) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : Nat) (low : E → Nat)
-  (unpack : E → Word)
 
 /-! ## One repetition, and the session -/
 
@@ -57,7 +56,7 @@ def repetition (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.len
   let (ev, zr) := zerocheck lagrange skip pinned S w.table c.zerocheck
   let (ab, lr) := lincheck lagrange S w.table ev c.lincheck
   let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
-  opening ω node leaf low saltBits packing.pack unpack S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
+  opening ω node leaf low saltBits packing.pack packing.bit S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
 /-- Its equations, its product, and the check still owed on the openings. -/
 def checkRepetition {A : Type} [Sent E A] (S : Constraints) (r : List Root) (links : Fin (2 * S.regions.length) → Claim E A S)
@@ -67,7 +66,7 @@ def checkRepetition {A : Type} [Sent E A] (S : Constraints) (r : List Root) (lin
   let (ab, e₂) := checkLincheck lagrange S ev m.lincheck c.lincheck
   let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
   (checkOpening ω packing.pack low node leaf saltBits S r b m.opening c.opening, e₂ ++ e₃, p)
-local notation "rep" => repetition lagrange skip pinned packing ω node leaf saltBits low unpack
+local notation "rep" => repetition lagrange skip pinned packing ω node leaf saltBits low
 local notation "checkRep" => checkRepetition lagrange skip pinned packing ω node leaf saltBits low
 
 /-- The table is sent as its cap; the openings of both repetitions come after every coin. -/
@@ -76,7 +75,7 @@ def session (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (ta
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
   let (o₁, first) := rep (constraints s) w (link (constraints s) c.points) c.first
   let (o₂, second) := rep (constraints s) w (link (constraints s) c.points) c.second
-  ⟨commitment ω node leaf saltBits packing.pack unpack _ w, first, second, (o₁, o₂)⟩
+  ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩
 
 /-- Every equation of both repetitions and of their owed checks, both repetitions' products, and whether every path
     verifies. -/
@@ -88,7 +87,7 @@ def equations {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse E A S
   (e₁ ++ e₂ ++ (owed₁ m.openings.1).1 ++ (owed₂ m.openings.2).1, [p₁, p₂],
     (owed₁ m.openings.1).2 && (owed₂ m.openings.2).2)
 local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
-  (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (unpack := unpack)
+  (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
   (D := D) (commit := commit) (constraints := constraints) (encode := encode)
 local notation "equationsOf" => equations lagrange skip pinned packing ω node leaf saltBits low
 
@@ -135,7 +134,7 @@ def Simulation (s : CircuitStatement D commit) {Dist : Type → Type} [Functor D
     (close : Dist (Masked E (constraints s) Inner) → Dist (Masked E (constraints s) Inner) → Prop) : Prop :=
   SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, t)) id
     (fun wt c _ => maskedSession (lagrange := lagrange) (skip := skip) (pinned := pinned)
-      (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (unpack := unpack)
+      (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
       (D := D) (commit := commit) (constraints := constraints) (encode := encode) (padsRoot := padsRoot) (read := read)
       (mask := mask) (inner := inner)
       s wt.1 wt.2 c)
@@ -198,5 +197,29 @@ def RingSwitchCorrect : Prop := ∀ S (z : Table S) cs c, (∀ i, (cs i).Holds z
 
 /-- The link points' coordinates are in E: the law is over E, which no other argument names. -/
 def LinkCorrect : Prop := ∀ S (z : Table S) (points : LinkPoints E S) i, Satisfies S z → (link S points i).Holds z
+
+/-! ## The composed laws: the honest responses pass their checks -/
+
+/-- **A repetition's law**: on a satisfying table, coins whose drawn outer coordinates are not 1 and whose opening's
+    have the schedule's lengths, and a tape that holds the salts, the honest repetition's equations and product hold,
+    and so does its owed check on its openings at the table's cap. -/
+def RepetitionCorrect : Prop := ∀ S (w : Witness S) (points : LinkPoints E S) (c : RepetitionCoins E S),
+  Satisfies S w.table → 22 ≤ S.m → S.m ≤ 35 → (∀ i, c.zerocheck.outer i ≠ 1) → c.opening.Fit S →
+  w.Salted saltBits →
+  let r := rep S w (link S points) c
+  let chk := checkRep S (commitment ω node leaf saltBits packing.pack packing.bit S w) (fun i => (link S points i).lift)
+    r.2 c
+  Hold chk.2.1 ∧ chk.2.2.Holds ∧ Hold (chk.1 r.1).1 ∧ (chk.1 r.1).2 = true
+
+/-- **The session's law**: where the encoded table satisfies the constraints, both repetitions' coins are as
+    `RepetitionCorrect` asks and the tape holds the salts, Flock accepts the honest session. -/
+def SessionCorrect [DecidableEq E] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
+  Satisfies (constraints s) (encode s a) → 22 ≤ (constraints s).m → (constraints s).m ≤ 35 →
+  (∀ i, c.first.zerocheck.outer i ≠ 1) → (∀ i, c.second.zerocheck.outer i ≠ 1) →
+  c.first.opening.Fit (constraints s) → c.second.opening.Fit (constraints s) →
+  (⟨encode s a, tape⟩ : Witness (constraints s)).Salted saltBits →
+  flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
+    (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints) s
+    (sessionOf s a tape c) c = true
 
 end Constructions.FlockTyped
