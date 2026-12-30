@@ -164,4 +164,88 @@ theorem slices_view (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : 
 
 end blinded
 
+/-! ## The pads from the core's randomness -/
+
+section pads
+variable {F : Type} [Field F] (S : Constraints)
+
+/-- The prover's pads from the core's: the exposed ones and h_x, h_y as the core draws them, h_ab and h_w zero (the
+    prover closes them), the mask in the deployed order. -/
+def padsAt (free : (Fin (exposedCount S) → F) × F × F) (padh padμ : Fin innerPadding → F)
+    (μ : FlockSoundness.ZK.PadIdx (exposedCount S) → F) : Pads F (padCount S) :=
+  ⟨fun i => match toPadIdx S i with
+    | .inl j => free.1 j
+    | .inr j => if j.val = 0 then free.2.1 else if j.val = 1 then free.2.2 else 0,
+    padh, fun i => μ (toPadIdx S i), padμ, fun _ => [], []⟩
+
+theorem exposedCount_lt : exposedCount S + 4 = padCount S := by
+  simp only [exposedCount, padCount]; omega
+
+/-- A pad in the core's order and in the deployed one. -/
+def padEquiv : FlockSoundness.ZK.PadIdx (exposedCount S) ≃ Fin (padCount S) where
+  toFun i := ⟨padNat S i, padNat_lt S i⟩
+  invFun := toPadIdx S
+  left_inv i := by
+    have := exposedCount_lt S
+    rcases i with i | j
+    · simp [padNat, toPadIdx, i.isLt]
+    · fin_cases j <;> simp [padNat, toPadIdx]
+  right_inv i := by
+    have := exposedCount_lt S
+    have hi := i.isLt
+    apply Fin.ext
+    simp only [toPadIdx]
+    split_ifs <;> simp [padNat] <;> omega
+
+end pads
+
+section inner
+variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F]
+  (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (packing : Packing F) (ω : ℕ → F)
+  (padding : F) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
+  (low : F → ℕ) (S : Constraints) (sl : MaskSlot) (c : MaskedSessionCoins F S) (M : Hm96Leaf leaf saltBits)
+
+omit [DecidableEq F] in
+/-- **The closed pads are the core's full pad vector**, h_ab = h_a·h_b and h_w = h_x·h_y. -/
+theorem closePads_padsAt (free : (Fin (exposedCount S) → F) × F × F) (padh padμ : Fin innerPadding → F)
+    (μ : FlockSoundness.ZK.PadIdx (exposedCount S) → F) (i : Fin (padCount S)) :
+    closePads S (padsAt S free padh padμ μ).h i =
+      (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).hFull free
+        (toPadIdx S i) := by
+  have e := exposedCount_lt S
+  have pa : (Slot.product : Slot S).index.val = exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have xa : (Slot.x : Slot S).index.val = exposedCount S + 1 := by simp only [Slot.index, exposedCount, padCount]; omega
+  have ya : (Slot.y : Slot S).index.val = exposedCount S + 2 := by simp only [Slot.index, exposedCount, padCount]; omega
+  have wa : (Slot.w : Slot S).index.val = exposedCount S + 3 := by simp only [Slot.index, exposedCount, padCount]; omega
+  have aa : (Slot.a : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have ba : (Slot.b : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have hi := i.isLt
+  have ti : ∀ j : Fin (padCount S), toPadIdx S j = if h : j.val < exposedCount S then .inl ⟨j.val, h⟩
+      else if j.val = exposedCount S + 1 then .inr 0 else if j.val = exposedCount S + 2 then .inr 1
+      else if j.val = exposedCount S then .inr 2 else .inr 3 := fun _ => rfl
+  have n0 : ¬ exposedCount S < exposedCount S := by omega
+  have n1 : ¬ exposedCount S + 1 < exposedCount S := by omega
+  have n2 : ¬ exposedCount S + 2 < exposedCount S := by omega
+  have n3 : ¬ exposedCount S + 3 < exposedCount S := by omega
+  have d01 : exposedCount S ≠ exposedCount S + 1 := by omega
+  have d02 : exposedCount S ≠ exposedCount S + 2 := by omega
+  have d21 : exposedCount S + 2 ≠ exposedCount S + 1 := by omega
+  have d31 : exposedCount S + 3 ≠ exposedCount S + 1 := by omega
+  have d32 : exposedCount S + 3 ≠ exposedCount S + 2 := by omega
+  have d30 : exposedCount S + 3 ≠ exposedCount S := by omega
+  simp only [closePads, padsAt, Fin.ext_iff, pa, wa]
+  split_ifs with h₁ h₂
+  · rw [ti, ti, ti]
+    simp only [aa, ba, h₁, n0, d01, d02, ↓reduceDIte, ↓reduceIte, FlockSoundness.ZK.Table.hFull]
+    rfl
+  · rw [ti, ti, ti]
+    simp only [h₂, xa, ya, n1, n2, n3, d21, d31, d32, d30, ↓reduceDIte, ↓reduceIte, FlockSoundness.ZK.Table.hFull]
+    rfl
+  · rw [ti]
+    split_ifs
+    all_goals first | rfl | (exfalso; omega)
+
+end inner
+
 end Constructions.FlockTyped
