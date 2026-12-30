@@ -280,4 +280,14 @@ theorem residual_deployed : ResidualDeployed := by
       rw [split_eq, prodFrom_eq, ← ood_term]
       rfl
 
+/-- **A level's queries fit its consistency coins' table** when the coins have the schedule's lengths
+    (`OpeningCoins.Fit`'s |α| = log₂(q − 1) + 1): `ResidualDeployed`'s `batching`, for any coins. -/
+theorem batching_fit {E : Type} (low : E → ℕ) (lv : Level) (coins alpha : List E)
+    (h : alpha.length = Nat.log2 (lv.queries - 1) + 1) : (positions low lv coins).length ≤ 2 ^ alpha.length := by
+  have hs : (lv.strata.flatMap fun c => (List.range (2 ^ c)).map fun s => (c, s)).length = lv.queries :=
+    slots_length lv
+  have hq := Nat.lt_log2_self (n := lv.queries - 1)
+  simp only [positions, List.length_map, List.length_zip, hs, h]
+  omega
+
 end Constructions.FlockTyped.Deployed
