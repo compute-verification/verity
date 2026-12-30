@@ -98,6 +98,7 @@ import Proofs.Constructions.FlockTyped.ZkInner
 import Proofs.Constructions.FlockTyped.ZkMasked
 import Proofs.Constructions.FlockTyped.ZkLevels
 import Proofs.Constructions.FlockTyped.ZkHonest
+import Proofs.Constructions.FlockTyped.ZkPositions
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps

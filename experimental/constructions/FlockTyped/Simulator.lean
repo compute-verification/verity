@@ -45,11 +45,12 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 def simWindow {S : Constraints} {sl : MaskSlot} (t : SimWindow E S sl saltBits) : SimTape E S saltBits :=
   ⟨window t.dummy, t.reps⟩
 
-/-- The pads columns a repetition shows as columns, `innerQueries` of them where the code has as many: the distinct
-    columns the column coins choose, then the first others. Both repetitions show as many. -/
+/-- The pads columns a repetition shows as columns, `innerQueries` of them where the code has as many: the columns
+    the column coins choose, in order, then the first others. Both repetitions show as many. -/
 def padsShown (k : Nat) (low : E → Nat) (coins : List E) : List Nat :=
-  let js := (columnsAt (k := k) low coins).eraseDups
-  js ++ ((List.range (2 ^ innerDepth k)).filter fun j => !js.contains j).take (innerQueries - js.length)
+  let js := columnsAt (k := k) low coins
+  let opened := (List.range (2 ^ innerDepth k)).filter fun j => js.contains j
+  opened ++ ((List.range (2 ^ innerDepth k)).filter fun j => !js.contains j).take (innerQueries - opened.length)
 
 /-- **One simulated repetition** `rep` on the dummy witness `w`, at the fresh numbers `f`: the dummy run's first three
     phases and hidden opening; its messages with the masked claims' slices and every covered number fresh; the inner
