@@ -34,11 +34,6 @@ abbrev lincheckMessage (n : Nat) (_ : Fin n → Unit) : (Nat → E) → (Nat →
 def messages (n : Nat) (r : Fin n → E) (c z : Nat → E) : Fin n → E × E :=
   sentRounds lincheckHalve lincheckMessage n (fun _ => ()) r c z
 
-/-- **The lincheck's honest reply** of the round after the coins `rs`, with n rounds in all on tables of 64·2^n
-entries. -/
-def lincheckReply (n : Nat) (rs : List E) (c z : Nat → E) : Option (E × E) :=
-  replyRounds lincheckHalve lincheckMessage n (fun _ => ()) rs c z
-
 /-- A row of 64 against the first 64 entries of a table. -/
 def dot (u : Fin 64 → A) (v : Nat → E) : A := (List.finRange 64).foldr (fun s acc => u s * v s.val + acc) 0
 

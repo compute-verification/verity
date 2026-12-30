@@ -8,8 +8,6 @@ import Proofs.Constructions.FlockTyped.Counts.Wides
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
-import Proofs.Constructions.FlockTyped.LoopLaw
-import Proofs.Constructions.FlockTyped.LoopSound
 import Proofs.Constructions.FlockTyped.MaskedLaw
 import Proofs.Constructions.FlockTyped.LincheckTables
 import Proofs.Constructions.FlockTyped.LincheckPhase
@@ -162,11 +160,9 @@ its headline theorems.
 ## Flock's phases
 * `LinkPhase`: the link's law (`link_correct`).
 * `TableRoundsLaw`: a sumcheck on two tables from its one step (`Moves.rounds`, `Moves.sound`, `rounds_flip`).
-* `LoopLaw`, `LoopSound`: the sumcheck as a graph of Core's (`lincheckLoop_honest`, `zerocheckLoop_honest`,
-  `lincheckLoop_sound`, `zerocheckLoop_sound`).
 * `ZerocheckLaw`, `ZerocheckPhase`: the zerocheck's law (`zerocheck_phase_correct`).
 * `SkipSound`, `ZerocheckEvents`: its coins against any messages, and the cover of a false claim's escapes
-  (`skip_apart`, `zerocheck_rounds_sound`, `zerocheckRound_event`, `zerocheck_cover`).
+  (`outer_one`, `skip_apart`, `zerocheck_rounds_sound`, `zerocheckRound_event`, `product_false`, `zerocheck_cover`).
 * `LincheckLaw`, `LincheckTables`, `LincheckPhase`: the lincheck's law (`foldedRow_eq`, `lincheck_phase_correct`).
 * `LincheckEvents`: its coins and cover (`batch_apart`, `pin_point`, `last_apart`, `lincheck_rounds_sound`,
   `lincheckRound_event`, `lincheck_cover`).
@@ -180,8 +176,7 @@ its headline theorems.
 
 ## Masked Flock
 * `MaskedLaw`, `RingSwitchMasked`, `PadsLaw`: a check on forms in the pads, at the pads, is the check in the clear
-  (`masked_checkLincheck`, `masked_checkRingSwitch`, `eval_read_cover`, `row_holds`, `through_holds`); the masked loop
-  (`masked_zerocheckRounds`, `maskedLincheckLoop_honest`).
+  (`masked_checkLincheck`, `masked_checkRingSwitch`, `eval_read_cover`, `row_holds`, `through_holds`).
 * `Hidden`: the mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_unpadded`).
 * `OpeningHidden*`: the masked opening's law and its check behind the pads (`hidden_holds`, `masked_checkHidden`).
 * `InnerLaw`: the inner argument's law (`inner_correct`).
@@ -214,7 +209,8 @@ its headline theorems.
 * `DeployedForms`, `DeployedSteps`, `DeployedInner*`: the forms in the pads and the inner check, both ways
   (`inner_run_iff`, `inner_iff`, `inner_runs`).
 * `DeployedMaskedFront*`: the masked front, both ways (`front_run`, `front_runs`).
-* `DeployedHidden*`, `DeployedMaskedOpening*`: the masked opening, forward (`hidden_run`, `opening_run`).
+* `DeployedHidden*`, `DeployedMaskedOpening*`: the masked opening, forward (`hidden_run`, `opening_run`), and
+  what its converse gives (`openingRuns_of`).
 * `MaskedVerify*`: what the deployed masked verifier accepts, `maskedVerifyBytes` accepts
   (`maskedVerifyBytes_of_verify`); under `MaskedPieces`, the opening's converse, the equality (`maskedVerifyBytes_iff`)
   and the masked headlines (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`,
