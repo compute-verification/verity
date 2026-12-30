@@ -135,26 +135,36 @@ theorem map_hiddenSchedule (m : ℕ) (g : Level → ℕ) (hg : ∀ lv q, g { lv 
   | nil => rfl
   | cons lv lvs => simp [hg]
 
+theorem levelsAt_succ (m : ℕ) : levelsAt m = (levelsAt m - 1) + 1 := by unfold levelsAt; split_ifs <;> omega
+
+/-- Level 0's salts: 2^d of them, d level 0's. -/
+theorem hiddenFirst (m : ℕ) :
+    (((hiddenSchedule m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum = 2 ^ (hiddenLevel m).d * saltBits := by
+  simp only [hiddenLevel, hiddenSchedule, schedule]
+  rw [levelsAt_succ, List.range_succ_eq_map]
+  simp [Level.d]
+
+theorem schedule_headD (m : ℕ) :
+    ((schedule m).map fun lv => 2 ^ lv.d * saltBits).headD 0 = 2 ^ (hiddenLevel m).d * saltBits := by
+  simp only [hiddenLevel, hiddenSchedule, schedule]
+  rw [levelsAt_succ, List.range_succ_eq_map]
+  simp [Level.d]
+
+/-- The salts past level 0's: one repetition's levels above. -/
+theorem hiddenAbove (m : ℕ) :
+    ((hiddenSchedule m).map fun lv => 2 ^ lv.d * saltBits).sum -
+        (((hiddenSchedule m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum = aboveTapeLength saltBits m := by
+  rw [hiddenFirst, map_hiddenSchedule m _ (fun _ _ => rfl), ← schedule_headD]
+  rfl
+
 omit [CharP F 2] [Extension F] [DecidableEq F] in
 /-- The core's tape for the levels above level 0 holds their salts past level 0's. -/
-theorem aboveTape_drop (hi : Fin (aboveTapeLength saltBits S.m) → ZMod 2) (h1 : 25 ≤ S.m) :
+theorem aboveTape_drop (hi : Fin (aboveTapeLength saltBits S.m) → ZMod 2) :
     ((aboveTape saltBits S hi).drop (((hiddenSchedule S.m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum).take
         (((hiddenSchedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum -
           (((hiddenSchedule S.m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum) =
       List.ofFn fun i => decide (hi i = 1) := by
-  have hl : levelsAt S.m = (levelsAt S.m - 1) + 1 := by unfold levelsAt; split_ifs <;> omega
-  have first : (((hiddenSchedule S.m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum =
-      2 ^ (hiddenLevel S.m).d * saltBits := by
-    simp only [hiddenLevel, hiddenSchedule, schedule]
-    rw [hl, List.range_succ_eq_map]
-    simp [Level.d]
-  have total : (((hiddenSchedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum -
-      (((hiddenSchedule S.m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum) = aboveTapeLength saltBits S.m := by
-    rw [first, map_hiddenSchedule S.m _ (fun _ _ => rfl)]
-    simp only [aboveTapeLength, hiddenLevel, hiddenSchedule, schedule]
-    rw [hl, List.range_succ_eq_map]
-    simp [Level.d]
-  rw [total, first, aboveTape, List.drop_append_of_le_length (by simp)]
+  rw [hiddenAbove, hiddenFirst, aboveTape, List.drop_append_of_le_length (by simp)]
   simp
 
 omit [DecidableEq F] in
@@ -189,7 +199,7 @@ theorem above_eq (r : Fin 2) (w : Table S) (u : MaskAt S sl) (vis : VisAt (F := 
     rw [hl]; unfold levelsAt; split_ifs <;> omega
   have tapes := levelsFrom_tape ω node leaf low saltBits packing.bit (hiddenSchedule S.m) t (aboveTape saltBits S hi)
     (fun l l1 l2 => saltsAt_above saltBits (hiddenSchedule S.m) t (aboveTape saltBits S hi)
-      (by rw [htape, aboveTape_drop saltBits S hi h1]) l l1 l2)
+      (by rw [htape, aboveTape_drop saltBits S hi]) l l1 l2)
   set B : Front F := { laneFrontAt lagrange skip pinned packing S c r (publicTable S) with
     word := extendFin 0 ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c
       M).y1' w u vis.2.1 r) }

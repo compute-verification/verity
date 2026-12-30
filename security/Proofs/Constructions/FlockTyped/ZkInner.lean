@@ -413,6 +413,54 @@ theorem fails_of_some {w : Witness S} {bl : Blinds F} {rep : ℕ} {links : Fin (
   · cases e
   · next h => exact (by simpa using h : _ ∧ _).2
 
+omit [DecidableEq F] [DecidableEq Digest] in
+/-- The core's repeated c is the honest prover's, padded. -/
+theorem repeated_view (r : Fin 2) (w : Table S)
+    (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand) :
+    let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
+    let z := filledAt S sl w κ.1
+    let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
+    repeatedAt S r (T.view w κ).pre = (frontRun lagrange skip pinned packing S c r z).1.1.c + p (Slot.c : Slot S).index := by
+  intro T z p
+  have e4 := exposedCount_lt S
+  have ic : (Slot.c : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have cl' : ∀ j, p j = T.hFull (κ.2.2.1 r) (toPadIdx S j) := fun j => closePads_padsAt lagrange skip pinned packing ω
+    padding node leaf tauLeaf saltBits point low S sl c M (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) j
+  rw [view_pre]
+  show exposedAt (fun i => T.vals r w κ.1 κ.2.1 i + (κ.2.2.1 r).1 i) (Slot.c : Slot S).index = _
+  simp only [exposedAt, ic, ↓reduceDIte]
+  rw [cl']
+  simp only [toPadIdx, ic, ↓reduceDIte, FlockSoundness.ZK.Table.hFull]
+  congr 1
+  show (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).1.at
+    (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).2
+    (Slot.c : Slot S).index.val = _
+  rw [MaskedMessages.at_index]
+  rfl
+
+omit [DecidableEq F] [DecidableEq Digest] in
+/-- The core's ρ, σ are the honest prover's. -/
+theorem innerMsg_view (r : Fin 2) (w : Table S)
+    (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand) :
+    let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
+    let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
+    (T.view w κ).pre.2.2.2.2.1 r = ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index + p (Slot.x : Slot S).index,
+      p (Slot.b : Slot S).index + p (Slot.y : Slot S).index) := by
+  intro T p
+  have e4 := exposedCount_lt S
+  have ia : (Slot.a : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have ib : (Slot.b : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have ix : (Slot.x : Slot S).index.val = exposedCount S + 1 := by simp only [Slot.index, exposedCount, padCount]; omega
+  have iy : (Slot.y : Slot S).index.val = exposedCount S + 2 := by simp only [Slot.index, exposedCount, padCount]; omega
+  have n1 : ¬ exposedCount S + 1 < exposedCount S := by omega
+  have n2 : ¬ exposedCount S + 2 < exposedCount S := by omega
+  have d21 : exposedCount S + 2 ≠ exposedCount S + 1 := by omega
+  have cl' : ∀ j, p j = T.hFull (κ.2.2.1 r) (toPadIdx S j) := fun j => closePads_padsAt lagrange skip pinned packing ω
+    padding node leaf tauLeaf saltBits point low S sl c M (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) j
+  rw [view_pre]
+  simp only [cl', toPadIdx, ia, ib, ix, iy, n1, n2, d21, ↓reduceDIte, ↓reduceIte, FlockSoundness.ZK.Table.hFull]
+  rfl
+
 omit [DecidableEq Digest] in
 /-- **The core's replay is the honest prover's batched inner row**: at a satisfying table and the core's randomness,
     the verifier's replay from the core's messages is the row the honest prover batches from its own, on any tape. -/
@@ -432,35 +480,8 @@ theorem replay_view (r : Fin 2) (w : Table S)
         ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index + p (Slot.x : Slot S).index,
           p (Slot.b : Slot S).index + p (Slot.y : Slot S).index) := by
   intro T z fr o p
-  have cl := fun j => closePads_padsAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
-    (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) j
-  have e4 := exposedCount_lt S
-  have ia : (Slot.a : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
-  have ib : (Slot.b : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
-  have ic : (Slot.c : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
-  have ix : (Slot.x : Slot S).index.val = exposedCount S + 1 := by simp only [Slot.index, exposedCount, padCount]; omega
-  have iy : (Slot.y : Slot S).index.val = exposedCount S + 2 := by simp only [Slot.index, exposedCount, padCount]; omega
-  have n1 : ¬ exposedCount S + 1 < exposedCount S := by omega
-  have n2 : ¬ exposedCount S + 2 < exposedCount S := by omega
-  have d21 : exposedCount S + 2 ≠ exposedCount S + 1 := by omega
-  have cl' : ∀ j, p j = T.hFull (κ.2.2.1 r) (toPadIdx S j) := cl
-  have rep : repeatedAt S r (T.view w κ).pre = fr.1.1.c + p (Slot.c : Slot S).index := by
-    rw [view_pre]
-    show exposedAt (fun i => T.vals r w κ.1 κ.2.1 i + (κ.2.2.1 r).1 i) (Slot.c : Slot S).index = _
-    simp only [exposedAt, ic, ↓reduceDIte]
-    rw [cl']
-    simp only [toPadIdx, ic, ↓reduceDIte, FlockSoundness.ZK.Table.hFull]
-    congr 1
-    show (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).1.at
-      (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).2
-      (Slot.c : Slot S).index.val = _
-    rw [MaskedMessages.at_index]
-    rfl
-  have inn : (T.view w κ).pre.2.2.2.2.1 r = ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index +
-      p (Slot.x : Slot S).index, p (Slot.b : Slot S).index + p (Slot.y : Slot S).index) := by
-    rw [view_pre]
-    simp only [cl', toPadIdx, ia, ib, ix, iy, n1, n2, d21, ↓reduceDIte, ↓reduceIte, FlockSoundness.ZK.Table.hFull]
-    rfl
+  have rep := repeated_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ
+  have inn := innerMsg_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ
   show replayOf lagrange skip pinned packing S c (c.rep r) (messagesAt lagrange skip pinned packing S sl c r
     (T.view w κ).pre) (repeatedAt S r (T.view w κ).pre) ((T.view w κ).pre.2.2.2.2.1 r) = _
   rw [messages_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ t whole

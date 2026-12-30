@@ -16,6 +16,17 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F]
   (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
   (low : F → ℕ) (S : Constraints) (sl : MaskSlot) (c : MaskedSessionCoins F S) (M : Hm96Leaf leaf saltBits)
 
+/-- Level 0's salts by position on the honest tape: the core's at the opened rows, the hidden leaves' at the others. -/
+def honestSalts0 (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
+    (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
+      SaltBits saltBits) : ℕ → List Bool :=
+  byPosition (c.opened0 low) (c.hidden0 low) (fun q => (κ.2.2.2.2.2.2.1 q).bits) (fun q => (ys (.inl q)).bits)
+
+/-- Repetition r's salts above level 0 on the honest tape: the core's. -/
+def honestAbove (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
+    (r : Fin 2) : List Bool :=
+  List.ofFn fun i => decide (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r i = 1)
+
 /-- **The honest prover's tape from the core's randomness** κ and the hidden leaves' salts: level 0's salts at the
     opened rows the core's, at the others the hidden leaves'; each repetition's salts above level 0 the core's; the slot
     the core's mask slot; level 0's hiding the core's; and each repetition's pads the core's, its columns' salts as
@@ -24,9 +35,10 @@ def honestTape (κ : (tableAt lagrange skip pinned packing ω padding node leaf 
     (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
       SaltBits saltBits) : MaskedTape F S :=
   let s := κ.2.2.2.2.2.2
-  let σ0 := byPosition (c.opened0 low) (c.hidden0 low) (fun q => (s.1 q).bits) (fun q => (ys (.inl q)).bits)
-  let hiBits := fun r : Fin 2 => List.ofFn fun i => decide (s.2.2.2.2.2.2.2.2 r i = 1)
-  ⟨(List.range (2 ^ (hiddenLevel S.m).d)).flatMap σ0 ++ hiBits 0 ++ hiBits 1, maskBits S sl κ.1, blindsAt S κ.2.1,
+  let above := honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ
+  ⟨(List.range (2 ^ (hiddenLevel S.m).d)).flatMap
+      (honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys) ++
+      above 0 ++ above 1, maskBits S sl κ.1, blindsAt S κ.2.1,
     fun r => { padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) with
       salts := byPosition (c.shown low r) (c.unshown low r) (fun k => (s.2.2.2.1 r k).bits)
         (fun k => (ys (.inr (r, k))).bits)
