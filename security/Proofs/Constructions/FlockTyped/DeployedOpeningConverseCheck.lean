@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedOpeningConverse2
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFold
 
 /-! The typed check on the deployed proof, as its levels (`check_typed`): its equation is the last level's
 (`lastT`), its bit that the last word has its length and every level's paths verify (`bit_paths`). -/

@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedOpeningConverse4
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLevel
 
 /-! The deployed final check where the typed equation holds: the dimensions of the typed state after the last level
 (`lastT_dims`), the lengths of the points the deployed check fixes (`tails_length`, `split_length`), and the deployed

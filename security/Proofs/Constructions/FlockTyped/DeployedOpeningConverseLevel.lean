@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedOpeningConverse3
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseCheck
 import Proofs.Constructions.FlockTyped.DeployedOpeningForward
 
 /-! A level's deployed state beside the typed one: what the deployed run carries into a level and the typed state there

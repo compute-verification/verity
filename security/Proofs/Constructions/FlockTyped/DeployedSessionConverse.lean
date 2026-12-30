@@ -1,6 +1,6 @@
 import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
-import Proofs.Constructions.FlockTyped.DeployedOpeningConverse7
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
 
 /-! **The typed check of one repetition makes the deployed repetition run**, in the old tree's form over a coin array:
 where `checkRepetition`'s equations, product and owed opening check hold on the decoded proof's numbers and the
