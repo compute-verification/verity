@@ -176,7 +176,8 @@ def Entered (S : Constraints) (rad : Nat → Nat) (w₀ : Nat → List Word) (ws
 
 /-! ## The counts, one per step -/
 
-/-- **A count of an event of the opening**: for a run, repetition w, the other coins c₀, a level-0 word w₀ and the
+/-- **A count of an event of the opening**: for a run, repetition w, the other coins c₀ (at w = 1, its first
+    repetition's opening coins of the schedule's lengths, else the draws shift against the turns), a level-0 word w₀ and the
     words above it (level l's a function of `before w l`), the coins of repetition w on which the run is reached
     with some openings the check's bit accepts on the words' rows, and the event `bad` holds of the cap, the list
     `list w₀`, the words, the batched claim, the opening's messages and coins, and the openings. -/
@@ -185,8 +186,8 @@ def OpeningCount [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E
     (list : (Nat → List Word) → List (Table S))
     (bad : List Digest → List (Table S) → (Nat → List Word) → (Nat → Nat → List Word) → Batched E E S →
       OpeningResponse Digest E → OpeningCoins E → Openings Digest → Prop) : Prop :=
-  ∀ (w : Fin 2) (c₀ : SessionCoins E S) (w₀ : Nat → List Word) (words : Nat → X → Nat → List Word),
-    hits coins (fun rc => Reached run w (c₀.put w rc) fun c m =>
+  ∀ (w : Fin 2) (c₀ : SessionCoins E S), (w = 1 → c₀.first.opening.Fit S) →
+    ∀ (w₀ : Nat → List Word) (words : Nat → X → Nat → List Word), hits coins (fun rc => Reached run w (c₀.put w rc) fun c m =>
       ∃ o, (checkOpening ω packing.pack low node leaf saltBits S m.root
           (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
           (m.rep w).opening (c.rep w).opening o).2 = true ∧
@@ -317,7 +318,7 @@ theorem opening_sound [DecidableEq Digest] (S : Constraints) {X : Type} (run : R
     OpeningSound lagrange skip pinned packing ω node leaf saltBits low S run before radius coins
       (eFirst + ((List.range (lastIndex S.m + 1)).map eFold).sum +
         ((List.range (lastIndex S.m)).map fun l => eSamples l + eQueries l).sum + eLastQueries + eLast) := by
-  intro decodeList complete w c₀ w₀ words
+  intro decodeList complete w c₀ fit₀ w₀ words
   subst hrad
   let ev := fun (bad : List Digest → List (Table S) → (Nat → List Word) → (Nat → Nat → List Word) →
       Batched E E S → OpeningResponse Digest E → OpeningCoins E → Openings Digest → Prop) (rc : RepetitionCoins E S) =>
@@ -377,14 +378,14 @@ theorem opening_sound [DecidableEq Digest] (S : Constraints) {X : Type} (run : R
       ((List.range (lastIndex S.m + 1)).map eFold).sum +
         (((List.range (lastIndex S.m)).map fun l => eSamples l + eQueries l).sum + (eLastQueries + eLast)) :=
     (hits.split _ fun _ h => h).trans (Nat.add_le_add
-      (hits.union _ _ _ _ fun l hl => fold l (Nat.lt_succ_iff.mp (List.mem_range.mp hl)) w c₀ w₀ words)
+      (hits.union _ _ _ _ fun l hl => fold l (Nat.lt_succ_iff.mp (List.mem_range.mp hl)) w c₀ fit₀ w₀ words)
       ((hits.split _ fun _ h => h).trans (Nat.add_le_add
         (hits.union _ _ _ (fun l => eSamples l + eQueries l) fun l hl =>
           (hits.split _ fun _ h => h).trans (Nat.add_le_add
-            (samples l (List.mem_range.mp hl) w c₀ w₀ words) (queries l (List.mem_range.mp hl) w c₀ w₀ words)))
+            (samples l (List.mem_range.mp hl) w c₀ fit₀ w₀ words) (queries l (List.mem_range.mp hl) w c₀ fit₀ w₀ words)))
         ((hits.split _ fun _ h => h).trans
-          (Nat.add_le_add (lastQueries w c₀ w₀ words) (last w c₀ w₀ words))))))
-  refine (hits.split _ fun _ h => h).trans ((Nat.add_le_add (first decodeList complete w c₀ w₀ words) rest).trans ?_)
+          (Nat.add_le_add (lastQueries w c₀ fit₀ w₀ words) (last w c₀ fit₀ w₀ words))))))
+  refine (hits.split _ fun _ h => h).trans ((Nat.add_le_add (first decodeList complete w c₀ fit₀ w₀ words) rest).trans ?_)
   omega
 
 end Constructions.FlockTyped

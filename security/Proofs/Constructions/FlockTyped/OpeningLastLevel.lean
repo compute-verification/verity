@@ -250,7 +250,7 @@ theorem lastLevel_zero [DecidableEq Digest] (S : Constraints) {X : Type} (run : 
     (before : Fin 2 → ℕ → SessionCoins F S → X) (coins : List (RepetitionCoins F S)) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
     (fit : ∀ rc ∈ coins, rc.opening.Fit S) :
     LastLevel lagrange skip pinned packing ω node leaf saltBits low S run before coins 0 := by
-  intro w c₀ w₀ words
+  intro w c₀ _ w₀ words
   refine (hits.zero _ fun rc hrc ev => ?_).le
   obtain ⟨c, ag, m, -, o, bit, -, doomed, hold⟩ := ev
   have hfit : (c.rep w).opening.Fit S := by rw [rep_of_agree w c₀ c rc ag]; exact fit rc hrc
