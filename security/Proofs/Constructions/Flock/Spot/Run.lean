@@ -176,7 +176,7 @@ theorem sized_some' {c : Option Message} {w : Nat} {z : Message} (h : c.bind (Me
   · cases sz
 
 /-- **ONE accepted run of a compiled graph, turn by turn.** -/
-theorem read_run {src : Protocol (Port Ask "prover" "verifier") (Fin 1) Unit} {g : Protocol (Local Ask) (Fin 1) Unit}
+theorem read_run {src : Protocol (Send Ask "prover" "verifier") (Fin 1) Unit} {g : Protocol (Local Ask) (Fin 1) Unit}
     (prepared : normalize src = g) (τ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
     (yes : ((play (τ.answers "prover" input g fun _ => some d) g fun _ => some d).run []).1 () = some [true]) :
     ∃ xs : List Message,

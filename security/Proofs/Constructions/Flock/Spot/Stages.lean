@@ -62,7 +62,7 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
   | ⟨c, none⟩ :: rest, i, latest, x, hx => by
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1) (Fin.last i) _ (wire_snoc x hx)
     refine ⟨out, ?_, ho⟩
-    show Reserves (fold input (.step (.challenge c) #v[latest]
+    show Reserves (fold input (.step (.verifier c) #v[latest]
       (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) x) active i out _
     unfold Dataflow.step
     exact reserves_action input (reserves_challenge c _) (reserves_rewire input h)
@@ -70,8 +70,8 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1 + 1) (Fin.last (i + 1)) _
       (wire_snoc _ (wire_snoc x hx))
     refine ⟨out, ?_, ho⟩
-    show Reserves (fold input (.step (.challenge c) #v[latest] <|
-      .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
+    show Reserves (fold input (.step (.verifier c) #v[latest] <|
+      .step (.prover r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
         Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) x) active i out _
     unfold Dataflow.step
     exact reserves_action input (reserves_challenge c _) (reserves_rewire input

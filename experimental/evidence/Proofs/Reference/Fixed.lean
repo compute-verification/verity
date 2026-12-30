@@ -45,7 +45,7 @@ private theorem local_eq {K : Type} (f : WireFn n K) (args : Fin n → Wire) :
   funext h
   rfl
 
-private theorem move_eq (op : Port I p v Nat n) (args : Fin n → Wire) :
+private theorem move_eq (op : Send I p v Nat n) (args : Fin n → Wire) :
     Same send start (move send op args) (perform op args) := by
   intro active a size k
   cases op <;> simp [move,perform,flush,List.zipIdx_append,size,Nat.add_assoc]
@@ -74,7 +74,7 @@ private theorem loop {S X Y : Type} {f : Fin n → (S ⊕ X → Wire) → Eval R
     refine bind (ih 0 _) fun first => bind (step (fun i => ih i.succ) _) fun tail => unit _ _ _
 
 variable (send start)
-private theorem fold (g : Protocol (Port I p v) X Y) (x : X → Wire) :
+private theorem fold (g : Protocol (Send I p v) X Y) (x : X → Wire) :
     Same send start (g.foldActions (move send) prepare (fun _ => branch) x)
       (g.foldActions perform (compute none) (fun _ => choose) x) := by
   induction g with
@@ -90,7 +90,7 @@ private theorem fold (g : Protocol (Port I p v) X Y) (x : X → Wire) :
 
 /-- Incremental specialization leaves the entire sequence of rounds
     unchanged for every consumer, even when it supplies incomplete prefixes. -/
-theorem schedule_eq (g : Protocol (Port I p v) (Fin n) Unit) (done : Resume R) :
+theorem schedule_eq (g : Protocol (Send I p v) (Fin n) Unit) (done : Resume R) :
     schedule g send done = (Normalize.schedule g).protocol.foldr send done := by
   let finish := fun (_ : Unit → Wire) (count : Nat) =>
     send (verdict v (List.range count) (Normalize.schedule g).decide) done
@@ -105,7 +105,7 @@ namespace Rounds
 variable {I : Inputs} {p v : Party} {n : Nat} {m : Type → Type} [Monad m]
 
 /-- Full history and effects agree, for arbitrary parties and aborts. -/
-theorem interactFixed_eq (g : Protocol (Port I p v) (Fin n) Unit) (input : Fin n → Message)
+theorem interactFixed_eq (g : Protocol (Send I p v) (Fin n) Unit) (input : Fin n → Message)
     (reply : Nat → Round I → List Message → m (Option Message)) :
     interactFixed g input reply =
       (Normalize.schedule g).protocol.foldlM (RoundList.step reply) (Array.ofFn (some ∘ input)) := by
@@ -142,7 +142,7 @@ theorem Normalized.valid (a : Normalized I p v n) : a.protocol.valid n := by
 
 /-- For a closed interaction, this is the ordinary public runtime API. -/
 theorem runFixed_eq [MonadExceptOf String m] [LawfulMonad m]
-    (g : Protocol (Port I p v) (Fin 0) Unit) (provide : Provider I m) :
+    (g : Protocol (Send I p v) (Fin 0) Unit) (provide : Provider I m) :
     runFixed g provide Fin.elim0 = (Normalize.schedule g).protocol.run provide := by
   simp [runFixed,interactFixed_eq,RoundList.run,RoundList.interact,Normalized.valid]
 end Rounds

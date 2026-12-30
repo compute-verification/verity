@@ -13,6 +13,29 @@ public import verity.runtime.Runtime
 
 @[expose] public section
 set_option autoImplicit false
+namespace Rounds
+variable {I : Inputs} {n : Nat}
+
+/-- Each send after the first depends on its predecessor. Transitivity
+    orders all sends without requiring each one to read the entire prefix. -/
+inductive NormalFrom (p v : Party) : {X : Type} → Option X → Protocol (Local I) X Unit → Prop where
+  | verdict {X : Type} {prev : Option X} {k : Nat} (args : Fin k → X)
+      (check : List Message → Bool) :
+      NormalFrom p v prev (.letOp (.action (.test v check)) args (.ret Sum.inr))
+  | send {X : Type} {prev : Option X} {k : Nat} {op : Local I k}
+      {args : Fin k → X} {rest : Protocol (Local I) (X ⊕ Unit) Unit}
+      (waits : ∀ x, prev = some x → ∃ i, args i = x)
+      (sender : op.party = p ∨ ∃ key width, op = .issue v (key,width))
+      (next : NormalFrom p v (some (.inr ())) rest) :
+      NormalFrom p v prev (.letOp (.action op) args rest)
+
+/-- Structural normal form. Conditional uniformity of the supplied inputs
+    and verification costs are separate claims about runs. -/
+def Normal (p v : Party) (g : Protocol (Local I) (Fin n) Unit) : Prop :=
+  p ≠ v ∧ NormalFrom p v none g
+
+end Rounds
+
 namespace Rounds.Recursion
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat} {X Y : Type}

@@ -27,16 +27,16 @@ open private read from security.Proofs.Protocols.Normalize
 /-- Flock's turns from position `i`, the wires `w` naming the request and the `i` earlier messages: a reply reads them
 all and is `widths i` bits, coins their turn's width, and the verdict is `check` on all of them. -/
 def movesWired (widths : Nat → Nat) (check : List Rounds.Message → Bool) :
-    (i : Nat) → {S : Type} → (Fin (1 + i) → S) → List Turn → Protocol (Port Ask "prover" "verifier") S (Fin 1)
+    (i : Nat) → {S : Type} → (Fin (1 + i) → S) → List Turn → Protocol (Send Ask "prover" "verifier") S (Fin 1)
   | _, _, w, [] => .letOp (.compute (WireFn.single fun xs => [check (List.ofFn xs)])) w (.ret fun _ => .inr ())
   | i, _, w, .reply :: ts =>
-    .letOp (.action (.reply (widths i) (.reply i) fun m _ => some m)) w (movesWired widths check (i + 1) (wired w) ts)
+    .letOp (.action (.prover (widths i) (.reply i) fun m _ => some m)) w (movesWired widths check (i + 1) (wired w) ts)
   | i, _, w, .coins bits :: ts =>
-    .letOp (.action (n := 0) (.challenge (.coins i, bits))) (fun j => j.elim0) (movesWired widths check (i + 1) (wired w) ts)
+    .letOp (.action (n := 0) (.verifier (.coins i, bits))) (fun j => j.elim0) (movesWired widths check (i + 1) (wired w) ts)
 
 /-- **Flock's session as an interaction from one request to one verdict.** -/
 def moves (widths : Nat → Nat) (turns : List Turn) (check : List Rounds.Message → Bool) :
-    Protocol (Port Ask "prover" "verifier") (Fin 1) (Fin 1) :=
+    Protocol (Send Ask "prover" "verifier") (Fin 1) (Fin 1) :=
   movesWired widths check 0 (fun j => j) turns
 
 /-- What the transcript tags the turn at position `i` with: a reply nothing, coins their request and width. -/

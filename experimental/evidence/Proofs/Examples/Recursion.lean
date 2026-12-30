@@ -147,9 +147,9 @@ open Verity.SPOT in
 namespace Rounds.Examples
 
 -- The first reply aborts. The second has no dependency on it.
-private def independent : Protocol (Port Data "P" "V") (Fin 0) Unit :=
-  .letOp (.action (n := 0) (.reply 1 .bit fun _ _ => none)) Fin.elim0 <|
-  .letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
+private def independent : Protocol (Send Data "P" "V") (Fin 0) Unit :=
+  .letOp (.action (n := 0) (.prover 1 .bit fun _ _ => none)) Fin.elim0 <|
+  .letOp (.action (n := 0) (.prover 1 .bit fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
 private def answer : Provider Data (Except String) :=
   fun {_ _} q => match q with | .bit => pure (some [true])
@@ -169,12 +169,27 @@ theorem independent_abort :
 namespace Selection
 open Verity Verity.Security
 
-private def src : Protocol (Port Data "P" "V") (Fin 1) Unit :=
+private def src : Protocol (Send Data "P" "V") (Fin 1) Unit :=
   .cond (k := 1) 0
-    (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
-    (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
+    (.letOp (.action (n := 0) (.verifier (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
+    (.letOp (.action (n := 0) (.verifier (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.ret fun _ => .inr 0)
 private def a := Normalize.schedule src
+
+-- A deterministic verifier calculation is fine as the final verdict.
+-- Publishing it in place of a forwarded challenge violates normal form.
+example : Normal "P" "V" (normalize src) := normalize_normal src (by decide)
+
+example :
+    let test : Local Data 1 := .test "V" fun _ => true
+    let g : Protocol (Local Data) (Fin 1) Unit :=
+      .letOp (.action test) id (.letOp (.action test) (fun _ => .inr ()) (.ret Sum.inr))
+    ¬Normal "P" "V" g := by
+  intro test g h
+  obtain ⟨_,_,eq⟩ := (h.verifier (a := ⟨1,test⟩) (by
+    simp [g,Dataflow.actions_action,Dataflow.actions_ret])).mp rfl
+  let asks (op : Local Data 1) := match op with | .atParty _ .none _ => false | _ => true
+  exact Bool.false_ne_true (congrArg asks eq)
 
 -- The graph forwards a bit. Its law depends on the supplied inputs.
 private def released (b : Bool) : Option Message :=
@@ -256,7 +271,7 @@ theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
 -- On the false arm the first challenge is padding. A prover can
 -- still see it and abort when it is zero. Always substituting zero
 -- for unused challenges would lose every accepting transcript.
-private def withReply := Normalize.schedule (Verity.Dataflow.comp (.letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())) src.withInput)
+private def withReply := Normalize.schedule (Verity.Dataflow.comp (.letOp (.action (n := 0) (.prover 1 .bit fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())) src.withInput)
 
 private def respond (xs : List Message) : Option Message :=
   if xs[1]? == some [true] then some [true] else none

@@ -163,12 +163,12 @@ def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
 
 -- This two-frame encoding belongs to the transparent example alone.
-def proofBody : Protocol (Port Input "P" "V") (Fin 1) (Fin 6) :=
-  let stages := spotStages (Op := Port Input "P" "V") (.challenge (.stageOne,2))
-    (.reply 16 .witness fun x xs => intermediate x (xs 1)) (.challenge (.stageTwo,1))
-  let frames : Protocol (Port Input "P" "V") (Fin 4) (Fin 6) :=
-    .step (.reply 256 .witness fun x xs => frame 0 x (List.ofFn xs)) #v[1,3] <|
-    .step (.reply 256 .witness fun x xs => frame 1 x (List.ofFn xs)) #v[1,3] (.ret id)
+def proofBody : Protocol (Send Input "P" "V") (Fin 1) (Fin 6) :=
+  let stages := spotStages (Op := Send Input "P" "V") (.verifier (.stageOne,2))
+    (.prover 16 .witness fun x xs => intermediate x (xs 1)) (.verifier (.stageTwo,1))
+  let frames : Protocol (Send Input "P" "V") (Fin 4) (Fin 6) :=
+    .step (.prover 256 .witness fun x xs => frame 0 x (List.ofFn xs)) #v[1,3] <|
+    .step (.prover 256 .witness fun x xs => frame 1 x (List.ofFn xs)) #v[1,3] (.ret id)
   frames.comp stages
 
 def proofGraph : Protocol (Local Input) (Fin 1) Unit :=

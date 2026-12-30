@@ -19,8 +19,8 @@ variable {X : Type} {n : Nat}
 
 /-- Placement follows the source of the input. There is no second
     party argument that could disagree with it. -/
-def Port.placed {p v : Party} {R : Type} (op : Port I p v R n) :
-    Placed Party (Instruction (Port I p v R) WireFn) (Fin n) Unit :=
+def Send.placed {p v : Party} {R : Type} (op : Send I p v R n) :
+    Placed Party (Instruction (Send I p v R) WireFn) (Fin n) Unit :=
   ⟨op.party, .atom (.action op), inferInstance⟩
 
 def Local.all (v : Party) : Local I n :=

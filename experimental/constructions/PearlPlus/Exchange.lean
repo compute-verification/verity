@@ -12,7 +12,7 @@ open Rounds Rounds.Execution
 namespace Constructions.PearlPlus
 open Verity Verity.Dataflow
 
-local notation "Op" => Instruction (Port Ask "prover" "verifier" PoUWReply) WireFn
+local notation "Op" => Instruction (Send Ask "prover" "verifier" PoUWReply) WireFn
 
 def respond (σ : Strategy) (args : List (Option Message)) : Option Message := do
   let cs ← args.mapM id
@@ -21,7 +21,7 @@ def respond (σ : Strategy) (args : List (Option Message)) : Option Message := d
 /-- The verifier reads its private wires. At each reply the prover has seen
     exactly the successive nonempty prefixes of the challenges it receives. -/
 def evaluate (σ : Strategy) : ∀ {A B}, Op A B → (A → Option Message) → B → Option Message
-  | _, _, .action (.challenge (_, width)), x, _ =>
+  | _, _, .action (.challenge (_, width) _), x, _ =>
     ((List.ofFn x)[1]?.join).bind (Message.sized width)
   | _, _, .action (.reply ..), x, _ => respond σ (List.ofFn x)
   | _, _, .compute f, x, i => (localResults (m := Id) f x).get i

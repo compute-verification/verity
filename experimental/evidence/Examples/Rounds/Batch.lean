@@ -42,12 +42,12 @@ inductive Input : Inputs where
   | value (i j : Nat) : Input "P" Bool
   | coin (i j : Nat) : Input "V" Message
 
-private abbrev Argument (X Y : Type) := Protocol (Port Input "P" "V") X Y
+private abbrev Argument (X Y : Type) := Protocol (Send Input "P" "V") X Y
 
 private def turn (i j : Nat) : Argument (Fin 1 ⊕ Empty) (Fin 2) :=
-  .letOp (.action (n := 1) (.reply 1 (.value i j) fun flip xs =>
+  .letOp (.action (n := 1) (.prover 1 (.value i j) fun flip xs =>
     some (if flip then (xs 0).map (!·) else xs 0))) (fun _ => .inl 0) <|
-  .letOp (.action (n := 1) (.challenge (.coin i j,1))) (fun _ => .inr ()) <|
+  .letOp (.action (n := 1) (.verifier (.coin i j,1))) (fun _ => .inr ()) <|
   .ret fun k => if k.val == 0 then .inl (.inr ()) else .inr ()
 
 private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
@@ -75,7 +75,7 @@ private def proof : Argument (Fin 1) Unit :=
     (SPOT.Table.lookup design.first) (SPOT.Table.lookup design.second) encode 2 argument
 
 private def graph : Argument (Fin 0) Unit :=
-  .step (n := 0) (.reply 1 .start fun x _ => some x) #v[] proof
+  .step (n := 0) (.prover 1 .start fun x _ => some x) #v[] proof
 
 -- The period requires a decision from V. The inner check is a pure
 -- expression on the shared transcript, so give its result to V here.

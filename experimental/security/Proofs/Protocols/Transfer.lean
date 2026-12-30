@@ -164,7 +164,7 @@ private theorem restore_raw {ds ws xs : List Message} {i : Nat}
       | [] | [.turn ..] | [.turn ..,.turn ..] | .choice .. :: _
       | .turn .. :: .choice .. :: _ | .turn .. :: .turn .. :: .choice .. :: _ => contradiction
 
-variable {source : Protocol (Port I p v) (Fin n) Unit} {inputs : Fin n → Message}
+variable {source : Protocol (Send I p v) (Fin n) Unit} {inputs : Fin n → Message}
     {a : Protocol.Concealed I p v n} {key : Nat → I p Message}
     {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
 
@@ -223,7 +223,7 @@ theorem Accepted.replay (ok : Accepted (Normalize.schedule source) inputs log) :
     same original runs, including aborts. Public parameters may vary by
     run, e.g. a fresh ideal oracle. A can include a surrounding verdict. -/
 theorem transfer_recurse {W : Type} {runs : List W} {δ ε : Nat} {A : W → Prop}
-    {source : W → Protocol (Port I p v) (Fin n) Unit} {inputs : W → Fin n → Message}
+    {source : W → Protocol (Send I p v) (Fin n) Unit} {inputs : W → Fin n → Message}
     {g : W → Protocol (Local I) (Fin n) Unit}
     {answers : W → Execution.Answers I} {key : W → Nat → I p Message}
     {commit : W → Commit} {outer : W → Protocol.Outer I}
@@ -249,7 +249,7 @@ open Verity.Properties
 theorem sound_actual {W : Type} {runs : List W} {δ ε η : Nat}
     {Op : Nat → Type} {z : Nat} (eval : ∀ {m}, Op m → Bits m → Bool)
     (P : Program Op z) (trial : W → RunInputs I z) (target : Computation Op → Prop)
-    {source : Protocol (Port I p v) (Fin 0) Unit} {g : Protocol (Local I) (Fin 0) Unit}
+    {source : Protocol (Send I p v) (Fin 0) Unit} {g : Protocol (Local I) (Fin 0) Unit}
     (built : recurse key commit outer source = .ok g) :
     let result := fun w => Verity.Properties.observe eval g p v P (trial w)
     let pass := fun w => (result w).verdict = some true

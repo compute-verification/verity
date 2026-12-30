@@ -25,7 +25,7 @@ namespace Reads
 open ForcedReads
 
 private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat) :
-    Protocol (Port Ask "prover" "verifier") (Fin 1) Unit :=
+    Protocol (Send Ask "prover" "verifier") (Fin 1) Unit :=
   Protocol.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes) fun
       | .commitment => S.widths.commitment
       | .index => S.widths.index
@@ -38,8 +38,8 @@ namespace Matmul
 open PearlPlus Verity.Dataflow
 
 private def layout (S : Scheme) (ticketBits openingBits : Nat)
-    (g : Protocol (Port Ask "prover" "verifier" PoUWReply) (Fin 1) (Fin 5)) :
-    Protocol (Port Ask "prover" "verifier") (Fin 1) Unit :=
+    (g : Protocol (Send Ask "prover" "verifier" PoUWReply) (Fin 1) (Fin 5)) :
+    Protocol (Send Ask "prover" "verifier") (Fin 1) Unit :=
   Protocol.fixed g (test S) fun
       | .ticket => ticketBits
       | .opening => openingBits
@@ -68,10 +68,10 @@ private inductive Mask : Inputs where
 
 private abbrev Request (I : Inputs) : Inputs := fun q α => I q α ⊕ Mask q α
 
-private def agrees {I : Inputs} {p v : Party} (source : Protocol (Port I p v) (Fin 1) Unit)
+private def agrees {I : Inputs} {p v : Party} (source : Protocol (Send I p v) (Fin 1) Unit)
     (give : Provider I Id) (d : Message) (expected : Option Message) : Bool := Id.run do
-  let inner : Protocol (Port (Request I) p v) (Fin 1) Unit :=
-    source.mapActions (Port.layout (fun q => .inl q) id)
+  let inner : Protocol (Send (Request I) p v) (Fin 1) Unit :=
+    source.mapActions (Send.layout (fun q => .inl q) id)
   let .ok proof := inner |> recurse (fun i => .inr (.atReply i)) (fun _ m _ => m) (reveal p v)
     | return false
   let supply : Provider (Request I) Id := fun {_ _} req => match req with
@@ -133,12 +133,12 @@ open PearlPlus Verity.Dataflow
 
 -- Add a local input to the ticket. Both replies now read two wires, yet
 -- still use different widths. No new message or challenge is introduced.
-private def extraInput {n : Nat} (op : Port Ask "prover" "verifier" PoUWReply n) :
-    Protocol (Port Ask "prover" "verifier" PoUWReply) (Fin n) Unit :=
+private def extraInput {n : Nat} (op : Send Ask "prover" "verifier" PoUWReply n) :
+    Protocol (Send Ask "prover" "verifier" PoUWReply) (Fin n) Unit :=
   match op with
-  | .reply .ticket req f =>
+  | .reply .ticket req _ f =>
     .letOp (.compute (n := 0) (K := Unit) fun _ => .pure fun _ => []) Fin.elim0 <|
-    .letOp (.action (n := n+1) (.reply .ticket req fun x xs => f x (xs ∘ Fin.succ)))
+    .letOp (.action (n := n+1) (.prover .ticket req fun x xs => f x (xs ∘ Fin.succ)))
       (Fin.cases (.inr ()) Sum.inl) (.ret Sum.inr)
   | other => .atom (.action other)
 
@@ -159,7 +159,7 @@ example (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat)
   have eq : ms = [c,x,r,y] := Option.some.inj (raw.symm.trans read)
   subst ms
   dsimp only [replay,inner,PearlPlus.program,ticketAndOpening,layout,Protocol.fixed,expand,
-    Port.placed,Placed.withInput,atom,withInput,Internal.splice,rewire,comp,mapActions] at yes
+    Send.placed,Placed.withInput,atom,withInput,Internal.splice,rewire,comp,mapActions] at yes
   change ((true && ((c.length == challengeBits) && (((x.length == ticketBits) && (true || _)) &&
     ((r.length == sampleBits) && (((y.length == openingBits) && (true || _)) && true))))) &&
       (true && ([accepts S d c x r y] == [true]))) = true at yes
@@ -225,8 +225,8 @@ end Matmul
 -- delimiter must decode to y. An all-zero string fails even for y = [].
 example {I : Inputs} {p v : Party} {α : Type} (req : I p α)
     (f : α → (Fin 0 → Message) → Option Message) (n : Nat) (x y : Message) :
-    let send := bounded (v := v) (.reply n req f)
-    let check : Protocol (Port I p v) Unit Unit :=
+    let send := bounded (v := v) (.prover n req f)
+    let check : Protocol (Send I p v) Unit Unit :=
       .letOp (.compute (n := 1) (WireFn.single fun args => [args 0 == y])) (fun _ => ()) (.ret Sum.inr)
     (Normalize.schedule (check.comp send)).decide [x] = true ↔ x.length = n+1 ∧ unpad x = some y := by
   intro send check

@@ -16,13 +16,6 @@ variable {I : Inputs} {p v : Party} {n : Nat}
 
 namespace Normalized
 
-/-- A slot is active when the source interaction uses it. Both parties
-    compute this from the prefix. Every challenge is still issued. -/
-inductive Slot (I : Inputs) (p v : Party) where
-  | reply {α : Type} (width : Nat) (request : I p α) (active : List Message → Bool)
-      (f : α → List Message → Option Message)
-  | challenge (slot : I v Message × Nat) (active : List Message → Bool)
-
 def Slot.active : Slot I p v → List Message → Bool
   | .reply _ _ use _ | .challenge _ use => use
 
@@ -132,13 +125,13 @@ private def reuse {k : Type} (limit : Nat) (snapshot : Option (List Message)) (f
       rfl
     · rfl
 
-def perform (op : Port I p v Nat n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
+def perform (op : Send I p v Nat n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
   let emit := fun slot =>
     ((fun xs : List Message => xs[a.next]?.getD []),
       {a with slots := slot :: a.slots, next := a.next + 1})
   match op with
-  | .challenge slot => emit (.challenge slot active)
-  | .reply w req f => emit (.reply w req active fun x xs => f x fun i => args i xs)
+  | .challenge slot _ => emit (.challenge slot active)
+  | .reply w req _ f => emit (.reply w req active fun x xs => f x fun i => args i xs)
 
 def compute {k : Type} (transcript : Option (List Message)) (f : WireFn n k)
     (args : Fin n → Wire) : Build I p v (Thunk (k → Wire)) :=
@@ -160,7 +153,7 @@ def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
 -- path to a reply. Rebuild the lazy bindings with this prefix as their
 -- snapshot. The typed private request and width stay fixed.
 private def Arg : Slot I p v → Type
-  | @Slot.reply _ _ _ α .. => α
+  | @Slot.reply _ _ _ _ _ _ α .. => α
   | .challenge .. => Unit
 
 private def call (s : Slot I p v) : Arg s → List Message → Option Message :=
@@ -205,7 +198,7 @@ end Normalize
 open Normalize in
 /-- Reserve slots in source order. Both arms start with the same earlier
     wires. Only the selected outputs enter the shared continuation. -/
-def Normalize.schedule (graph : Protocol (Port I p v) (Fin n) Unit) : Normalized I p v n :=
+def Normalize.schedule (graph : Protocol (Send I p v) (Fin n) Unit) : Normalized I p v n :=
   let build := fun input =>
     graph.foldActions (m := Build I p v) perform (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
@@ -222,7 +215,7 @@ namespace Normalized
 /-- A scheduled reply is computed on the prefix. Inactive replies need no
     private input. Challenges are issued even on the inactive arm. -/
 def Slot.action : Slot I p v → Local I n
-  | .challenge slot _ => (.atParty v (.ask slot.1) (fun bits _ => Message.sized slot.2 bits))
+  | .challenge slot _ => .issue v slot
   | .reply width req active f =>
     (.atParty p (.whenActive req active) (fun x xs =>
       match x with
@@ -253,7 +246,7 @@ def graph (a : Normalized I p v n) : Protocol (Local I) (Fin n) Unit :=
 end Normalized
 
 /-- Compile the inner graph to a fixed schedule with a verifier verdict. -/
-def normalize (source : Protocol (Port I p v) (Fin n) Unit) : Protocol (Local I) (Fin n) Unit :=
+def normalize (source : Protocol (Send I p v) (Fin n) Unit) : Protocol (Local I) (Fin n) Unit :=
   (Normalize.schedule source).graph
 
 end Rounds

@@ -43,7 +43,7 @@ def history {Op : Nat → Type 1} {out : Nat} : (k : Nat) → (xs : List (∀ n,
 
 open Verity.Dataflow in
 theorem live_history {p v : Party} {R : Type} {out : Nat} (k : Nat)
-    (xs : List (∀ n, Port I p v R n)) (h : k+1+xs.length = out) (check : List Message → Bool) :
+    (xs : List (∀ n, Send I p v R n)) (h : k+1+xs.length = out) (check : List Message → Bool) :
     Protocol.live (history k xs h) check =
       chain k (xs.map (fun a n => (a n).native) ++ [fun _ => .test v check]) := by
   induction xs generalizing k with

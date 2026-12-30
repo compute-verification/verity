@@ -252,7 +252,7 @@ inductive Input : Inputs where
   | first : Input "V" Message
   | second : Input "V" Message
 
-abbrev Arg := Fin 1 → Protocol (Port Input "P" "V") (Fin 1) (Fin 1)
+abbrev Arg := Fin 1 → Protocol (Send Input "P" "V") (Fin 1) (Fin 1)
 private def target : Compute.Target := ⟨1,⟨3,4⟩⟩
 -- Isolate sampling. The work protocol has no effect on this test.
 private def work (_ : List Unit) := policyCheck (I := Input) "V" (fun _ => true)

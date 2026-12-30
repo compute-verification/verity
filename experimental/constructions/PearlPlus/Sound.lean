@@ -96,9 +96,9 @@ theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Messa
   have h := run_eq saltBits sampleBits σ check d c1 c2 witness commit open_
   rw [h.1,h.2]
   simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Strategy.play, interactFlow,
-    Rounds.pouw, Protocol.live, ticketAndOpening, Port.placed, Verity.Dataflow.Placed.withInput, Verity.Dataflow.expand, Verity.Dataflow.atom,
+    Rounds.pouw, Protocol.live, ticketAndOpening, Send.placed, Verity.Dataflow.Placed.withInput, Verity.Dataflow.expand, Verity.Dataflow.atom,
     Verity.Dataflow.withInput, Verity.Dataflow.Internal.splice, Verity.Dataflow.comp,
-    Verity.Dataflow.mapActions, Port.native, Port.lower, Local.issue,
+    Verity.Dataflow.mapActions, Send.prover, Send.verifier, Send.native, Send.lower, Local.issue,
     Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [transcript, List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Message.sized, Local.test, Local.ofFn, Local.respond,

@@ -44,10 +44,10 @@ private def read (tag : Option (I v Message × Nat)) (width : Nat) : Read I v Me
   guard (sender = tag ∧ msg.length = width)
   return (msg,rest)
 
-private def replayOp (op : Port I p v Nat n) : Read I v Message :=
+private def replayOp (op : Send I p v Nat n) : Read I v Message :=
   match op with
   | .reply w .. => read none w
-  | .challenge slot => read (some slot) slot.2
+  | .challenge slot _ => read (some slot) slot.2
 
 private def select (b : Message) (t e : Unit → Read I v α) : Read I v α :=
   match b with
@@ -65,13 +65,13 @@ def replayWith.{u} {Op : Nat → Type u}
 
 /-- Source semantics for a complete transcript. Every active reply and
     challenge consumes the next message, with the right sender and width. -/
-def replay (g : Protocol (Port I p v) X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
+def replay (g : Protocol (Send I p v) X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
   g.foldActions (fun op _ => replayOp op) (fun f args => pure (f args)) (fun _ => select) args
 
 /-- One proof per operation suffices. The conclusion includes acceptance,
     useful outputs and the unconsumed suffix for all branches and loops. -/
 theorem replay_expand.{u} {Op : Nat → Type u}
-    (rule : ∀ {m}, Op m → Protocol (Port I p v) (Fin m) Unit)
+    (rule : ∀ {m}, Op m → Protocol (Send I p v) (Fin m) Unit)
     (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
     (implements : ∀ {m} (op : Op m) args, replay (rule op) args =
       (do let value ← step op args; pure fun _ => value))
@@ -244,16 +244,16 @@ private theorem binding (args : X → Wire) (fixed : Stable xs n (atInput args))
   exact unit (value := value) (x := make l.next) known same active l size (Nat.le_refl _) on
 
 private theorem message
-    (op : Port I p v Nat k) (args : Fin k → Wire) :
+    (op : Send I p v Nat k) (args : Fin k → Wire) :
     Related xs start n id (perform op args)
       (replayOp op) := by
   cases op with
-  | reply w req f =>
+  | reply w req _ f =>
     apply emit xs start n (fun active => .reply w req active (fun x ys => f x fun i => args i ys))
       none w (fun _ => rfl) (fun _ => rfl)
     simp [Slot.canonical]
     exact fun _ _ _ h _ => h
-  | challenge slot =>
+  | challenge slot _ =>
     apply emit xs start n (.challenge slot) (some slot) slot.2 (fun _ => rfl) (fun _ => rfl)
     simp [Slot.canonical]
 
@@ -375,7 +375,7 @@ private theorem iterations {f : Fin n → (S ⊕ X → Wire) → Build I p v (S 
       | inr z => obtain ⟨i,y⟩ := z; cases i using Fin.cases <;> rfl
 
 private theorem source (xs : List Message) (start : Nat)
-    (g : Protocol (Port I p v) X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
+    (g : Protocol (Send I p v) X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
     Related xs start k atInput
       (g.foldActions (m := Build I p v) perform (compute none) (fun _ => choose) x)
       (replay g (atInput x xs)) := by
@@ -417,7 +417,7 @@ private theorem source (xs : List Message) (start : Nat)
 /-- For a complete canonical transcript, the padded decision and
     source replay agree in both directions. Even a malformed active
     selector is rejected by both. The first n messages are public inputs. -/
-theorem replay_iff (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
+theorem replay_iff (g : Protocol (Send I p v) (Fin n) Unit) (xs : List Message)
     (canonical : (Normalize.schedule g).canonical xs = true) :
     (Normalize.schedule g).decide xs = true ↔
     (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
@@ -445,7 +445,7 @@ theorem replay_iff (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
   cases valid <;> simp [build,atInput,funext_iff]
   exact ⟨fun h _ => h, fun h => h ()⟩
 
-theorem erase (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
+theorem erase (g : Protocol (Send I p v) (Fin n) Unit) (xs : List Message)
     (canonical : (Normalize.schedule g).canonical xs = true)
     (accepted : (Normalize.schedule g).decide xs = true) :
     (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
@@ -499,7 +499,7 @@ theorem finalCheck {a : Normalized I p v n} {proof : Protocol (Local I) (Fin n) 
 
 /-- On an actual run, a positive graph verdict is equivalent to a complete,
     canonical transcript whose active projection the source argument accepts. -/
-theorem graph_iff (g : Protocol (Port I p v) (Fin n) Unit)
+theorem graph_iff (g : Protocol (Send I p v) (Fin n) Unit)
     {answers : Execution.Answers I} {log : Log}
     {x : Fin n → Option Message} {out : Unit → Option Message}
     (diff : v ≠ answers.prover)
@@ -537,7 +537,7 @@ theorem checked {a : Normalized I p v 1} {proof : Protocol (Local I) (Fin 1) Uni
 
 variable {g : Protocol (Local I) (Fin 0) Unit} {decl : Protocol (Local I) (Fin 0) Unit} {policy : Message → Bool}
     {proof : Protocol (Local I) (Fin 1) Unit} {accounts : List (Protocol (Local I) (Fin 1) Unit)}
-    (src : Protocol (Port I p v) (Fin 1) Unit)
+    (src : Protocol (Send I p v) (Fin 1) Unit)
     (prepared : normalize src = proof)
     (built : period v decl policy proof accounts = .ok g)
     {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n)

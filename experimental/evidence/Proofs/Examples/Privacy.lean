@@ -22,12 +22,12 @@ inductive Input : Inputs where
   | mask (i : Nat) : Input "P" Message
   | challenge : Input "V" Message
 
-private def graph : Protocol (Port Input "P" "V") (Fin 0) Unit :=
-  .step (.reply 1 .secret fun x _ => some x) #v[] <|
-  .step (.challenge (.challenge,1)) #v[0] <|
+private def graph : Protocol (Send Input "P" "V") (Fin 0) Unit :=
+  .step (.prover 1 .secret fun x _ => some x) #v[] <|
+  .step (.verifier (.challenge,1)) #v[0] <|
   .cond (k := 1) 0
-    (.step (.reply 1 .secret fun x _ => some x) #v[] <|
-      .step (.challenge (.challenge,1)) #v[2] (.ret fun _ => 2))
+    (.step (.prover 1 .secret fun x _ => some x) #v[] <|
+      .step (.verifier (.challenge,1)) #v[2] (.ret fun _ => 2))
     (.ret fun _ => 0)
     (.letOp (.compute (n := 2) (WireFn.single fun xs => [xs 0 == xs 1]))
       (fun i => if i == 0 then .inl 0 else .inr 0) (.ret Sum.inr))
@@ -305,11 +305,11 @@ theorem private_bit {A : Type} (auditor : A → Auditor) (efficient : List View 
 -- A malformed first challenge causes the final batch to fail at reply
 -- one for false and reply two for true. Both replies are available for
 -- a well-sized challenge. No challenge follows this last batch.
-private def batch : Protocol (Port Input "P" "V") (Fin 0) Unit :=
-  .step (.challenge (.challenge,1)) #v[] <|
-  .step (.reply 1 .secret fun x xs =>
+private def batch : Protocol (Send Input "P" "V") (Fin 0) Unit :=
+  .step (.verifier (.challenge,1)) #v[] <|
+  .step (.prover 1 .secret fun x xs =>
     if (xs 0).length == 1 || x == [true] then some x else none) #v[0] <|
-  .step (.reply 1 .secret fun x xs =>
+  .step (.prover 1 .secret fun x xs =>
     if (xs 0).length == 1 then some x else none) #v[0] <|
   .letOp (.compute (n := 0) (WireFn.single fun _ => [true])) Fin.elim0 (.ret Sum.inr)
 
@@ -438,16 +438,16 @@ inductive Op : Nat → Type where
 def echo (c : Message) (args : Fin 1 → Message) : Message × Message :=
   (args 0,List.zipWith Bool.xor (args 0) c)
 
-def rule : ∀ {k}, Op k → Protocol (Port Input "P" "V") (Fin k) Unit
+def rule : ∀ {k}, Op k → Protocol (Send Input "P" "V") (Fin k) Unit
   | _, .echo => Protocol.challenged (.challenge,1) .send 1 echo
 
 def node : Dataflow (Instruction Op WireFn) (Fin 1) (Fin 1) :=
   .letOp (.action .echo) id (.ret fun _ => .inr ())
 
-def load : Protocol (Port Input "P" "V") (Fin 0) (Fin 1) :=
-  .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())
+def load : Protocol (Send Input "P" "V") (Fin 0) (Fin 1) :=
+  .letOp (.action (n := 0) (.prover 1 .secret fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())
 
-def done : Protocol (Port Input "P" "V") (Fin 1) Unit :=
+def done : Protocol (Send Input "P" "V") (Fin 1) Unit :=
   .letOp (.compute (WireFn.single fun _ => [true])) id (.ret Sum.inr)
 
 def inner := done.comp (((node.comp node).expand (Dataflow.implement rule)).comp load)
@@ -516,7 +516,7 @@ def compute (c : Message) (args : Fin 2 → Message) : Message × Message :=
     ([pair.1],[pair.2])
   | _, _, _ => ([],[])
 
-def node : Protocol (Port Input "P" "V") (Fin 2) Unit :=
+def node : Protocol (Send Input "P" "V") (Fin 2) Unit :=
   Protocol.challenged (.challenge,2) .send 1 compute
 
 theorem checked (a b s t r : Bool) :
@@ -565,8 +565,8 @@ namespace Opaque
 
 -- A scope-correct wrapper can suppress every delivery, even when the
 -- prefix completed. Thus the decoder really is a separate hypothesis.
-private def inner : Protocol (Port Input "P" "V") (Fin 0) Unit :=
-  .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
+private def inner : Protocol (Send Input "P" "V") (Fin 0) Unit :=
+  .letOp (.action (n := 0) (.prover 1 .secret fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
 private def hidden := ((Normalize.schedule inner).conceal .mask mask).toOption.get (by rfl)
 
