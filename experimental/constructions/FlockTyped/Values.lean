@@ -5,10 +5,23 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
 
-/-- A public region: in-block positions whose bits are public, one sequence of bits per block. -/
+/-- A public region of every block: the in-block positions whose address bits off `free` are `fixed`'s, the i-th of
+    them the one whose bit `free[t]` is bit t of i; one sequence of bits per block. The free bits are distinct and at
+    most 24, the link points' coordinates for them. -/
 structure Region (kLog blocksLog : Nat) where
-  (positions : List (Fin (2^kLog)))
-  (bits : Fin (2^blocksLog) → Fin positions.length → Bool)
+  (free : List (Fin kLog))
+  (fixed : Nat)
+  (bits : Fin (2^blocksLog) → Fin (2^free.length) → Bool)
+  (distinct : free.Nodup)
+  (few : free.length ≤ 24)
+
+/-- In-block address bit j of a region's i-th position. -/
+def Region.bitAt {kLog blocksLog : Nat} (R : Region kLog blocksLog) (i : Nat) (j : Fin kLog) : Bool :=
+  if j ∈ R.free then i.testBit (R.free.idxOf j) else R.fixed.testBit j.val
+
+/-- In-block address c is the region's i-th position. -/
+def Region.At {kLog blocksLog : Nat} (R : Region kLog blocksLog) (c : Fin (2^kLog)) (i : Fin (2^R.free.length)) : Prop :=
+  ∀ j : Fin kLog, c.val.testBit j.val = R.bitAt i.val j
 
 /-- A block-diagonal R1CS over GF(2): 2^blocksLog blocks of 2^kLog bits, each with the same A and B and a
     pinned one, and the public regions. A block holds at least the 64 bits of the skip index. -/
@@ -33,7 +46,7 @@ def apply {k : Nat} (M : Fin (2^k) → Fin (2^k) → Bool) (x : Fin (2^k) → Bo
 /-- **The relation**: every block satisfies A·z ∘ B·z = z, its pin is one, and every region holds its bits. -/
 def Satisfies (S : Constraints) (z : Table S) : Prop :=
   (∀ o i, (apply S.A (z o) i && apply S.B (z o) i) = z o i) ∧ (∀ o, z o S.pin = true) ∧
-    ∀ R ∈ S.regions, ∀ o j, z o (R.positions.get j) = R.bits o j
+    ∀ R ∈ S.regions, ∀ o c i, R.At c i → z o c = R.bits o i
 
 /-- A Merkle root: a SHA-512 digest. -/
 abbrev Root := Bits 512
@@ -141,7 +154,8 @@ structure Queried where (rows : List (List Word)) (salts : List (List Bool)) (pa
 /-- The openings, level 0 first. Rows are sent as words, in the clear and masked alike. -/
 abbrev Openings (_ : Type) := List Queried
 
-abbrev LinkPoints (S : Constraints) := Fin 2 → Fin S.m → E
+/-- The two link points: a region's free bits read coordinates 0 to 23, the block bits 24 on. -/
+abbrev LinkPoints (S : Constraints) := Fin 2 → Fin (24 + S.blocksLog) → E
 
 structure RepetitionResponse (S : Constraints) where
   (zerocheck : ZerocheckResponse A S)
@@ -155,9 +169,10 @@ structure RepetitionCoins (S : Constraints) where
   (ringSwitch : RingSwitchCoins E S)
   (opening : OpeningCoins E)
 
-/-- A session's messages: the root, both repetitions', then, after the last coin, both openings. -/
+/-- A session's messages: the cap (the table's Merkle tree cut at a level, its digests in order), both repetitions',
+    then, after the last coin, both openings. -/
 structure SessionResponse (S : Constraints) where
-  (root : Root)
+  (root : List Root)
   (first second : RepetitionResponse A S)
   (openings : Openings A × Openings A)
 

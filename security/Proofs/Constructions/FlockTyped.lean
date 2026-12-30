@@ -23,6 +23,12 @@ import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
 import Proofs.Constructions.FlockTyped.OpeningAsk
+import Proofs.Constructions.FlockTyped.RingSwitchPhase
+import Proofs.Constructions.FlockTyped.DeployedRingSwitch
+import Proofs.Constructions.FlockTyped.LinkPhase
+import Proofs.Constructions.FlockTyped.DeployedLink
+import Proofs.Constructions.FlockTyped.DeployedChain
+import Proofs.Constructions.FlockTyped.RingSwitchEvents
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -56,4 +62,14 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
 queries' law (`ask_correct`).
+`RingSwitchPhase.lean`, the ring switch's law, the top's `RingSwitchCorrect` (`ringSwitch_correct`).
+`DeployedRingSwitch.lean`, the deployed ring switch accepts what the typed check accepts, and hands its opening the typed
+total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
+`basis_eq_typed`, `basis_at`, `packing_facts`).
+`LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
+`DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
+`DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
+(`phases_ringSwitch`).
+`RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
+`ringSwitch_cover`).
 -/
