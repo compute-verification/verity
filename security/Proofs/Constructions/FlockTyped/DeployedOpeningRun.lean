@@ -15,7 +15,6 @@ def unwide (x : F256) : Wide F128 := ⟨x.c0, x.c1⟩
 /-- A deployed message as the typed one. -/
 def unsaid (m : F256 × F256) : Said F128 := (unwide m.1, unwide m.2)
 
-theorem wide_unwide (x : F256) : wide (unwide x) = x := rfl
 theorem said_unsaid (m : F256 × F256) : said (unsaid m) = m := rfl
 
 /-- Round j's coins. -/

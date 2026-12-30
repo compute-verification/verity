@@ -16,7 +16,6 @@ import Proofs.Constructions.FlockTyped.DeployedZerocheck
 import Proofs.Constructions.FlockTyped.DeployedFold
 import Proofs.Constructions.FlockTyped.DeployedLincheck
 import Proofs.Constructions.FlockTyped.Deployed
-import Proofs.Constructions.FlockTyped.DeployedOpening
 import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
 import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
@@ -84,7 +83,6 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
-`DeployedOpening.lean`, the deployed opening's schedule is the typed one (`schedule_deployed`).
 `DeployedOpeningConverse*.lean`, the deployed opening runs where the typed check accepts (`ligerito_of_typed`).
 `DeployedOpeningPaths.lean`, the query positions and the paths are the deployed ones (`positions_deployed`,
 `opens_deployed`, `merkleCheck_iff`).
@@ -97,7 +95,7 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedOpeningBasis.lean`, the deployed basis at the original point is the typed batched basis's (`basis_bridge`,
 `basis_residual`).
 `DeployedOpeningHashes.lean`, the words under the deployed packing and the hashes of `hm96-sha512/v1` (`pack_word`,
-`enforced_packed`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
+`saltOf_bits`, `hm96_hashes`).
 `DeployedOpeningRun.lean`, the typed response, coins and openings read from a deployed proof and record, the refusals
 the typed check cannot see (`Shape`), and the schedule's facts (`matches_of`); `DeployedOpeningLoop.lean`, the deployed
 lane rounds (`challenges_run`), a level's claim, queries and paths (`level_tracks`, `merkle_level`, `enforced_level`)
@@ -124,7 +122,7 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `DeployedConstraints.lean`, the constraints a deployed statement stands for, realized by its circuit fold and with its
 regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`
-(`statement_lincheck_iff`, `repetition_run`, `verify_run`, `setup_wf`).
+(`statement_lincheck_iff`, `repetition_run`, `setup_wf`).
 `DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
 `DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
 answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`).

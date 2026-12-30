@@ -62,14 +62,6 @@ def maskedLincheckLoop (coin : Codec E) (width : Nat) (pair : Codec (E × E)) (c
     (fun i t rs => (lincheckReply n rs t.1.1 t.1.2).map (padded slot t.2 i))
     fun i c m r => update c (held slot i m) r
 
-/-- The zerocheck's loop behind the pads. -/
-def maskedZerocheckLoop [Inv E] (x : Fin n → E) (coin : Codec E) (width : Nat) (pair : Codec (E × E))
-    (claim : Codec (Affine E k)) (request : Fin n → I p (((Nat → E) × (Nat → E)) × (Fin k → E)))
-    (coins : Fin n → I v Message) (slot : Fin n → Fin 2 → Fin k) :=
-  loop coin width pair claim request coins
-    (fun i t rs => (zerocheckReply n x rs t.1.1 t.1.2).map (padded slot t.2 i))
-    fun i c m r => zerocheckRound (x i) c (held slot i m) r
-
 end masked
 
 end Constructions.FlockTyped

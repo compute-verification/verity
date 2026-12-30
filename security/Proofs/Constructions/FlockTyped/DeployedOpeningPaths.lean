@@ -1,4 +1,6 @@
-import Proofs.Constructions.FlockTyped.DeployedOpening
+import Proofs.Constructions.FlockTyped.Deployed
+import Mathlib.Tactic.IntervalCases
+import constructions.FlockTyped.Opening
 import Proofs.Flock.Soundness.Refine.Ligerito
 
 /-! The typed opening's query positions and paths against the deployed verifier's (`Flock.positions`,

@@ -195,15 +195,6 @@ theorem skipFacts_of_nodes (nS nΛ : Fin 64 → F) (hS : Function.Injective nS) 
     exact this
 
 omit [CharP F 2] in
-/-- A coordinate y·(y + 1)⁻¹, as four of the deployed verifier's seven fixed coordinates are, is never 1. -/
-theorem frac_ne_one (y : F) : y * (y + 1)⁻¹ ≠ 1 := by
-  intro h
-  by_cases hy : y + 1 = 0
-  · rw [hy, inv_zero, mul_zero] at h; exact zero_ne_one h
-  · have : y = y + 1 := by field_simp at h; exact h
-    exact one_ne_zero (by linear_combination -this)
-
-omit [CharP F 2] in
 theorem outerPoint_ne_one {m : ℕ} (pinned : Fin 7 → F) (coins : Fin (m - 13) → F) (hp : ∀ i, pinned i ≠ 1)
     (hc : ∀ i, coins i ≠ 1) (i : Fin (m - 6)) : outerPoint pinned coins i ≠ 1 := by
   unfold outerPoint

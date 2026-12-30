@@ -7,8 +7,7 @@ import Proofs.Flock.Soundness.Discharge.Hidden.Commit
 
 /-! **One accepting repetition of the deployed verifier, read by the typed `checkRepetition`** at the constraints its
 own statement stands for (`constraintsOf`): both equation lists and the product hold on the decoded proof's numbers and
-the record's coins (`repetition_run`), for each repetition of an accepted session (`verify_run`), with nothing assumed
-of a statement the deployed setup built (`setup_wf`). What these leave is the deployed opening's own run, on the typed
+the record's coins (`repetition_run`), with nothing assumed of a statement the deployed setup built (`setup_wf`). What these leave is the deployed opening's own run, on the typed
 batched claim's total. The lincheck's two directions at a statement are `statement_lincheck_iff`. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -157,32 +156,6 @@ theorem repetition_run (spec : SessionSpec) (sch : _root_.Flock.Schedule) (sess 
       · exact (List.mem_append.mp he).elim (hq e) (hb e)
       · rw [hT, hs] at last
         exact last
-
-/-- **An accepted session, read by the typed check**: where `Flock.verify` accepts the statement's one table, the
-    record decodes, and `repetition_run`'s hypotheses hold of both repetitions. The record's check gives the coins'
-    counts and the link points' shape, the schedule the table's size. -/
-theorem verify_run (text : String) (proofs : Array ByteArray)
-    (accepts : _root_.Flock.verify st.spec #[Setup.ofCircuit st] text proofs = .ok ()) :
-    ∃ (sess : RunRecord) (sch : _root_.Flock.Schedule) (cap : ByteArray),
-      _root_.Flock.Record.decode st.spec text = .ok sess ∧ 14 ≤ st.m ∧
-      (∀ s ∈ sess.streams.toList, RoundsWF s.rounds) ∧ sess.points.size = 2 ∧
-      (∀ p ∈ sess.points.toList, p.size = st.mPts) ∧
-      ∀ r < 2, _root_.Flock.verifyRep st.spec (Setup.ofCircuit st) sch sess 0 r proofs[r]! = .ok cap := by
-  obtain ⟨sess, sch, cap, decoded, schedule, first, second⟩ := verify_one_ok accepts
-  refine ⟨sess, sch, cap, decoded, ?_, decode_roundsWF decoded, (decode_points decoded).1, (decode_points decoded).2,
-    fun r hr => ?_⟩
-  · have : 22 ≤ st.m := by
-      by_contra small
-      have refused : _root_.Flock.fast100 st.m = none := by
-        unfold _root_.Flock.fast100
-        rw [ite_eq_left (by simp; omega)]
-        rfl
-      rw [show (Setup.ofCircuit st).m = st.m from rfl, refused] at schedule
-      cases schedule
-    omega
-  · interval_cases r
-    · exact first
-    · exact second
 
 end statement
 

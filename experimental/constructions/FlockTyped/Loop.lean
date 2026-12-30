@@ -297,15 +297,6 @@ namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution
 variable {I : Inputs} {p v : Party} {T E A : Type} {n : Nat}
 
-/-- **The empty loop**: with no rounds the question and the claim come back unchanged and nothing is sent. -/
-theorem sumcheck_empty (σ : Strategy) (input : Nat → Provider I Id) (hv : v ≠ p) (width : Nat)
-    (request : Fin 0 → I p T) (coins : Fin 0 → I v Message) (reply : Fin 0 → T → Message → Option Message)
-    (check : Fin 0 → Message → Message → Message → Option Message) (x : Dataflow.Batch State 0 Empty → Option Message) :
-    let run := (σ.play p input (sumcheck request coins width reply check) x).run []
-    run.1 (.inl .question) = x (.inl .question) ∧ run.1 (.inl .claim) = x (.inl .claim) ∧ run.2 = [] := by
-  simp only [play_sumcheck σ input hv]
-  exact ⟨rfl, rfl, rfl⟩
-
 /-- **Timing.** For any prover σ, round i's reply is σ on what was delivered to it through its (i+1)-th turn (Core's
 `Strategy.answers_reply`), and those deliveries, with every reply of rounds up to i, are the same in any two runs whose
 inputs answer the coins of the rounds before i alike: no coin of round i or later reaches them. -/
