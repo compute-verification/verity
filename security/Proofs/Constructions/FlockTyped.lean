@@ -9,6 +9,7 @@ import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import Proofs.Constructions.FlockTyped.LoopLaw
 import Proofs.Constructions.FlockTyped.LoopSound
 import Proofs.Constructions.FlockTyped.MaskedLaw
+import Proofs.Constructions.FlockTyped.LincheckTables
 import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.ZerocheckEvents
@@ -95,7 +96,8 @@ the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form van
 `rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
-`zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`
+`zerocheckLoop_honest`); `LincheckTables.lean`, the lincheck phase's tables as sums (`fold_eq`,
+`foldedRow_eq`); `LincheckPhase.lean`, the phase's law, the top's `LincheckCorrect`
 (`lincheck_phase_correct`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
 (`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`, `masked_checkLincheck`); `LoopSound.lean`, soundness of the loop for
 any prover over the draws of its coins (`loop_sound`, `tableLoop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`), beside the
