@@ -5,6 +5,7 @@
   "security",
   "constructions.Common",
   "constructions.ForcedReads",
+  "constructions.ForcedReads.SynchronousCheck",
   "constructions.Network",
   "constructions.Network.Satisfiable",
   "constructions.PearlPlus",
@@ -55,16 +56,16 @@
    "digest": "f545e467965418b44d7c71d3644ba19c180171fb34020078e5323f2076b195ec"
   },
   "constructions.examples.ReadAndMultiply": {
-   "why": "#eval prints the two encoded read responses for the example. #guard checks its runs and transcripts.",
-   "digest": "c31da7a5dcf287c62a354621a58e2afa1b728181fbef11614c1253dccd617844"
+   "why": "#eval prints the matrix products and the two encoded read responses. #guard checks the example runs and transcripts.",
+   "digest": "cfd005eb502a7838c521f069ea2510557b13175c792086ed10b6a4a114bfc417"
   },
   "evidence.Constructions.Flows.Flow": {
    "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
-   "digest": "10ce9989a5df7349b905decbb8ca54a356be625658ca4fe1381b3208be58943c"
+   "digest": "d2951a12854462499c4a8b559d32ff8ecc72bc8c5241ee86c9acdaad6b4e53d1"
   },
   "evidence.Constructions.Flows.Frame": {
    "why": "Proof tactics only. kept proves preservation of the frame. Lean checks the proof terms.",
-   "digest": "6c2894f19d1acf5353d39a51fd705d27ebb1fa7f523b68fc9e02a38adcbe4788"
+   "digest": "253685a231e023d7ae004c61f6a2273240ce77fd1079127a42801fd49585858e"
   },
   "evidence.Constructions.Flows.Loops": {
    "why": "Proof tactics only. counts simplifies loop counts. Lean checks the proof terms.",
@@ -72,11 +73,15 @@
   },
   "evidence.memory": {
    "why": "The standalone memory check evaluates the retained-byte experiment and checks each changed verdict.",
-   "digest": "02187662f1502a218f23a691cd401e9795cc19c510c150f2fbb614035d584a03"
+   "digest": "87b58548883668ee7669836da8708a86c4e9b9c4cf6957ef6e30e614adf24696"
   },
   "evidence.weights": {
    "why": "The training example prints the weight circuit as JSON for comparison with the checked-in example.",
    "digest": "d34ef7711fdf401c8ce1e9decf4ea979f9490d541c9bf0b8b1ea843cc1d9b0ce"
+  },
+  "verity.Program": {
+   "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",
+   "digest": "046d270b94bc2d3529611b7fb702f58bbf5a01a8d0012385ba99501752276733"
   }
  },
  "guarantees": {},
