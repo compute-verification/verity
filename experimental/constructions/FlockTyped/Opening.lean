@@ -109,26 +109,23 @@ end domain
 
 /-! ## The paths -/
 section paths
-variable (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : Nat)
-
-/-- Two digests agree. -/
-def agree (a b : Root) : Bool := (List.finRange 512).all fun i => a i == b i
+variable {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
 
 /-- The digest a path climbs to from `acc` at index `idx`, leaf side first. -/
-def climb : Root → Nat → List Root → Root
+def climb : Digest → Nat → List Digest → Digest
   | acc, _, [] => acc
   | acc, idx, s :: rest => climb (if idx % 2 = 0 then node acc s else node s acc) (idx / 2) rest
 
 /-- A query at `pos` opens: its row has `lanes` words, its salt `saltBits` bits, and its leaf climbs its d − c siblings to
     its entry of the cap. -/
-def opens (cap : List Root) (c d lanes pos : Nat) (row : List Word) (salt : List Bool) (path : List Root) : Bool :=
+def opens [DecidableEq Digest] (cap : List Digest) (c d lanes pos : Nat) (row : List Word) (salt : List Bool) (path : List Digest) : Bool :=
   row.length == lanes && path.length == d - c && salt.length == saltBits &&
     match cap[pos >>> (d - c)]? with
-    | some e => agree (climb node (leaf row salt) pos path) e
+    | some e => decide (climb node (leaf row salt) pos path = e)
     | none => false
 
 /-- **The paths of a level**: the cap has 2^c entries, and every query opens to it; salted schemes only. -/
-def paths (lv : Level) (cap : List Root) (pos : List Nat) (o : Queried) : Bool :=
+def paths [DecidableEq Digest] (lv : Level) (cap : List Digest) (pos : List Nat) (o : Queried Digest) : Bool :=
   cap.length == 2 ^ lv.cap && o.rows.length == pos.length && o.salts.length == pos.length &&
     o.paths.length == pos.length &&
     ((pos.zip (o.rows.zip (o.salts.zip o.paths))).all fun (p, row, salt, path) =>
@@ -138,6 +135,7 @@ end paths
 /-! ## The check's pieces, in the order the verifier runs them -/
 section check
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] {A : Type} [Sent E A]
+  {Digest : Type}
 
 /-- **A lane round**: the claim at the coin r of the message's polynomial. The opening sends q(0); `update` reads
     q(1) = claim + q(0). -/
@@ -236,7 +234,7 @@ def begin (T : A) (value : A) (first : Said A) (point : List E) (β : E) : Carri
   ⟨(⟨T, Sent.zero E⟩ + (⟨value, Sent.zero E⟩ : Wide A) * β, first), [], [⟨point, β, none⟩], []⟩
 
 /-- **A level's queries**: their positions, and the sum they enforce, batched with the message m when there is one. -/
-def query (l : Nat) (lv : Level) (fold : List (Wide E)) (o : Queried) (c : QueryCoins E) (m : Option (Said A))
+def query (l : Nat) (lv : Level) (fold : List (Wide E)) (o : Queried Digest) (c : QueryCoins E) (m : Option (Said A))
     (s : Carried E A) : Carried E A × List Nat :=
   let pos := positions low lv c.queries
   let e := Wide.lift (enforced pack fold c.alpha o.rows)
@@ -246,7 +244,7 @@ def query (l : Nat) (lv : Level) (fold : List (Wide E)) (o : Queried) (c : Query
   (⟨claim, s.levels, s.samples, s.cons ++ [⟨lv.cols, pos, c.alpha, c.batch, l⟩]⟩, pos)
 
 /-- **A level below the last**: its lane rounds, the next table's two samples, and its queries. -/
-def level (l : Nat) (lv : Level) (f : Fold A) (c : FoldCoins E) (o : Queried)
+def level (l : Nat) (lv : Level) (f : Fold Digest A) (c : FoldCoins E) (o : Queried Digest)
     (s : Carried E A) : Carried E A × List Nat :=
   let claim := lanes s.claim f.rounds c.rounds
   let s := { s with claim := claim, levels := if l = 0 then s.levels else s.levels ++ [c.rounds] }
@@ -256,8 +254,8 @@ def level (l : Nat) (lv : Level) (f : Fold A) (c : FoldCoins E) (o : Queried)
 
 /-- **The opening's check**: level 0's start, the levels below the last, the last level and its word. Its equations are
     the last one's; its bit, that the lists have the schedule's lengths and every path verifies. -/
-def checkOpening (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : Nat) (S : Constraints)
-    (cap : List Root) (b : Batched E A S) (r : OpeningResponse A) (c : OpeningCoins E) (o : Openings A) :
+def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
+    (cap : List Digest) (b : Batched E A S) (r : OpeningResponse Digest A) (c : OpeningCoins E) (o : Openings Digest) :
     List (Equation A) × Bool :=
   let sch := schedule S.m
   let n := S.m - 7

@@ -52,9 +52,6 @@ def Satisfies (S : Constraints) (z : Table S) : Prop :=
   (∀ o i, (apply S.A (z o) i && apply S.B (z o) i) = z o i) ∧ (∀ o, z o S.pin = true) ∧
     ∀ R ∈ S.regions, ∀ o c i, R.At c i → z o c = R.bits o i
 
-/-- A Merkle root: a SHA-512 digest. -/
-abbrev Root := Bits 512
-
 /-- The numbers a phase sends, over the coins E: E itself in Flock, affine forms in the pads when masked. -/
 class Sent (E A : Type) extends Add A, HAdd A E A, HMul A E A where
   zero : A
@@ -72,7 +69,8 @@ structure Product (A : Type) where (claim a b : A)
 
 def Product.Holds {A : Type} [Mul A] (p : Product A) : Prop := p.claim = p.a * p.b
 
-variable (E A : Type)
+-- Digest: the commitment's digests, which a check hashes and compares and never reads the bits of.
+variable (Digest E A : Type)
 /-- A claim on the table: its extension, with weights `skip` on the six low address bits and multilinear in
     the others, is `value` at `point`. -/
 structure Claim (S : Constraints) where (value : A) (skip : Fin 64 → E) (point : Fin (S.m - 6) → E)
@@ -118,7 +116,7 @@ abbrev Said := Wide A × Wide A
     two out-of-domain values, each with its message; and the message of its queries' sum. -/
 structure Fold where
   (rounds : List (Said A))
-  (cap : List Root)
+  (cap : List Digest)
   (samples : List (A × Said A))
   (batch : Said A)
 
@@ -127,7 +125,7 @@ structure Fold where
 structure OpeningResponse where
   (value : A)
   (first : Said A)
-  (folds : List (Fold A))
+  (folds : List (Fold Digest A))
   (last : List (Said A))
   (word : List A)
 
@@ -153,10 +151,10 @@ structure OpeningCoins where
 abbrev Word := Bits 128
 
 /-- The answers to one level's queries, each its row, its leaf's salt and its Merkle path. -/
-structure Queried where (rows : List (List Word)) (salts : List (List Bool)) (paths : List (List Root))
+structure Queried where (rows : List (List Word)) (salts : List (List Bool)) (paths : List (List Digest))
 
 /-- The openings, level 0 first. Rows are sent as words, in the clear and masked alike. -/
-abbrev Openings (_ : Type) := List Queried
+abbrev Openings := List (Queried Digest)
 
 /-- The two link points: a region's free bits read coordinates 0 to 23, the block bits 24 on. -/
 abbrev LinkPoints (S : Constraints) := Fin 2 → Fin (24 + S.blocksLog) → E
@@ -166,7 +164,7 @@ structure RepetitionResponse (S : Constraints) where
   (zerocheck : ZerocheckResponse A S)
   (lincheck : LincheckResponse A S)
   (ringSwitch : RingSwitchResponse E S)
-  (opening : OpeningResponse A)
+  (opening : OpeningResponse Digest A)
 
 structure RepetitionCoins (S : Constraints) where
   (zerocheck : ZerocheckCoins E S)
@@ -177,15 +175,15 @@ structure RepetitionCoins (S : Constraints) where
 /-- A session's messages: the cap (the table's Merkle tree cut at a level, its digests in order), both repetitions',
     then, after the last coin, both openings. -/
 structure SessionResponse (S : Constraints) where
-  (root : List Root)
-  (first second : RepetitionResponse E A S)
-  (openings : Openings A × Openings A)
+  (root : List Digest)
+  (first second : RepetitionResponse Digest E A S)
+  (openings : Openings Digest × Openings Digest)
 
 structure SessionCoins (S : Constraints) where
   (points : LinkPoints E S)
   (first second : RepetitionCoins E S)
 
-variable {E A}
+variable {Digest E A}
 /-- A public claim as one about sent numbers. -/
 def Claim.lift [Sent E A] {S : Constraints} (c : Claim E E S) : Claim E A S := ⟨(Sent.zero E : A) + c.value, c.skip, c.point⟩
 

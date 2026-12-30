@@ -25,8 +25,8 @@ def low (c : F128) : ℕ := c.lo.toNat
 def openingStart (S : Constraints) : ℕ := 0 + 3 + (S.m - 6) + 3 + (S.kLog - 6) + S.claims + 1
 
 /-- **The session's response, read from the two decoded proofs**: the root is the first proof's cap. -/
-def sessionResponse (S : Constraints) (p₀ p₁ : _root_.Flock.Proof) : SessionResponse F128 F128 S :=
-  ⟨p₀.cap.toList.map root, repetitionResponse S p₀ (openingResponse S.m p₀.ligerito),
+def sessionResponse (S : Constraints) (p₀ p₁ : _root_.Flock.Proof) : SessionResponse ByteArray F128 F128 S :=
+  ⟨p₀.cap.toList, repetitionResponse S p₀ (openingResponse S.m p₀.ligerito),
     repetitionResponse S p₁ (openingResponse S.m p₁.ligerito),
     (openingsOf S.m word p₀.ligerito, openingsOf S.m word p₁.ligerito)⟩
 
@@ -151,7 +151,7 @@ theorem repetition_read (hms : st.merkle = MerkleScheme.hm96Sha512)
       _root_.Flock.decodeProof (shapeOf (Setup.ofCircuit st) sch (2 * S.regions.length)) bytes = .ok p ∧
       cap = p.cap.foldl (· ++ ·) ByteArray.empty ∧ p.cap.size = 2 ^ (sch.levels.getD 0 default).cap ∧
       (∀ e ∈ p.cap.toList, e.size = 64) ∧ Shape S.m p.cap p.ligerito ∧
-      ∀ root₀ : List Root, (root₀ = p.cap.toList.map root →
+      ∀ root₀ : List ByteArray, (root₀ = p.cap.toList →
         let links := fun j => (link S (linkPoints S sess.points) j).lift
         let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S root₀ links
           (repetitionResponse S p (openingResponse S.m p.ligerito))
@@ -169,7 +169,7 @@ theorem repetition_read (hms : st.merkle = MerkleScheme.hm96Sha512)
   have e : p' = p := Except.ok.inj (decoded'.symm.trans decoded)
   subst e
   obtain ⟨hq, hz, ho, deployed, t, t', same, rounds, k, run⟩ :=
-    rest omega hmNode hmLeaf 1536 low (p'.cap.toList.map root) (openingResponse S.m p'.ligerito)
+    rest omega hmNode hmLeaf 1536 low p'.cap.toList (openingResponse S.m p'.ligerito)
       (openingCoins S.m stream.rounds (openingStart S))
   obtain ⟨tr, tk, tp⟩ := t
   dsimp only at rounds k
@@ -231,7 +231,7 @@ theorem session_run (hms : st.merkle = MerkleScheme.hm96Sha512) (text : String)
     simp only [← Array.foldl_toList, flat_data] at e
     simpa using e
   obtain ⟨q₀, z₀, o₀, b₀⟩ := read₀ _ rfl
-  obtain ⟨q₁, z₁, o₁, b₁⟩ := read₁ (p₀.cap.toList.map root) (by rw [same])
+  obtain ⟨q₁, z₁, o₁, b₁⟩ := read₁ p₀.cap.toList (by rw [same])
   refine ⟨sess, sch, s₀, s₁, p₀, p₁, decoded, fast, f₀, f₁, d₀, d₁, same, shape₀, same ▸ shape₁, ?_, ?_, ?_⟩
   · intro e he
     simp only [equations, sessionResponse, sessionCoins, List.mem_append] at he

@@ -104,7 +104,7 @@ open FlockSoundness.Refine (origE oodFixed consFixed finalProg lhsE resE) in
 /-- **The deployed final check passes** where the typed equation holds: on the deployed state beside the typed state
 after the last level (its sum the typed claim, its samples and queries the typed ones, no proof list left over), and a
 deployed basis that is the typed one at the original point (`width`, `basis`). -/
-theorem final_runs {node : Root → Root → Root} {leaf : List Word → List Bool → Root} {sb : ℕ} (pack : Word → F128)
+theorem final_runs {node : ByteArray → ByteArray → ByteArray} {leaf : List Word → List Bool → ByteArray} {sb : ℕ} (pack : Word → F128)
     (word : F128 → Word) (S : Constraints) (low : 22 ≤ S.m) (high : S.m ≤ 35) (sch : _root_.Flock.Schedule)
     (hsch : sch ∈ _root_.Flock.fast100 S.m) (cap : Array ByteArray) (p : LigeritoProof)
     (basisAtD : Array F256 → ℕ → Array F256) (b : Batched F128 F128 S) (C : Array (Array F128)) (k : ℕ)
@@ -115,7 +115,7 @@ theorem final_runs {node : Root → Root → Root} {leaf : List Word → List Bo
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m))[y]! =
         wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
-    (hold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S (cap.toList.map root) b
+    (hold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S cap.toList b
       (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
     (st : LState) (hs : st.s = wide (lastT pack word S.m cap p (roundsOf C) k b.total).1.claim.1)
     (hoo : st.oods = ((lastT pack word S.m cap p (roundsOf C) k b.total).1.samples.map oodCtx).toArray)

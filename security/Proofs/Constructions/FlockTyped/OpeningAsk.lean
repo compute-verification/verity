@@ -8,9 +8,9 @@ open Finset
 
 /-! ## The tree -/
 section tree
-variable (node : Root → Root → Root)
+variable {Digest : Type} (node : Digest → Digest → Digest)
 
-theorem climb_append (acc : Root) (idx : ℕ) (l₁ l₂ : List Root) :
+theorem climb_append (acc : Digest) (idx : ℕ) (l₁ l₂ : List Digest) :
     climb node acc idx (l₁ ++ l₂) = climb node (climb node acc idx l₁) (idx >>> l₁.length) l₂ := by
   induction l₁ generalizing acc idx with
   | nil => rfl
@@ -18,33 +18,35 @@ theorem climb_append (acc : Root) (idx : ℕ) (l₁ l₂ : List Root) :
     simp only [List.cons_append, climb, ih, List.length_cons, Nat.shiftRight_eq_div_pow, pow_succ',
       Nat.div_div_eq_div_mul]
 
-theorem above_length (layer : List Root) : (above node layer).length = layer.length / 2 := by simp [above]
+variable [Inhabited Digest]
 
-theorem above_getD (layer : List Root) {i : ℕ} (hi : i < layer.length / 2) :
-    (above node layer).getD i Root.none = node (layer.getD (2 * i) Root.none) (layer.getD (2 * i + 1) Root.none) := by
+theorem above_length (layer : List Digest) : (above node layer).length = layer.length / 2 := by simp [above]
+
+theorem above_getD (layer : List Digest) {i : ℕ} (hi : i < layer.length / 2) :
+    (above node layer).getD i default = node (layer.getD (2 * i) default) (layer.getD (2 * i + 1) default) := by
   simp [above, List.getD_eq_getElem?_getD, hi]
 
-theorem iterate_length (d : ℕ) (b : List Root) (hb : b.length = 2 ^ d) :
+theorem iterate_length (d : ℕ) (b : List Digest) (hb : b.length = 2 ^ d) :
     ∀ h ≤ d, ((above node)^[h] b).length = 2 ^ (d - h)
   | 0, _ => by simpa using hb
   | h + 1, hh => by
     rw [Function.iterate_succ_apply', above_length, iterate_length d b hb h (by omega),
       show d - h = d - (h + 1) + 1 by omega, pow_succ, Nat.mul_div_cancel _ two_pos]
 
-theorem layersUp_getD : ∀ (k : ℕ) (b : List Root) (h : ℕ), h ≤ k → (layersUp node k b).getD h [] = (above node)^[h] b
+theorem layersUp_getD : ∀ (k : ℕ) (b : List Digest) (h : ℕ), h ≤ k → (layersUp node k b).getD h [] = (above node)^[h] b
   | 0, b, 0, _ => rfl
   | k + 1, b, 0, _ => rfl
   | k + 1, b, h + 1, hh => by
     rw [layersUp, List.getD_cons_succ, layersUp_getD k _ h (by omega), Function.iterate_succ_apply]
 
-theorem layersUp_last : ∀ (k : ℕ) (b : List Root) (d : List Root), (layersUp node k b).getLastD d = (above node)^[k] b
+theorem layersUp_last : ∀ (k : ℕ) (b : List Digest) (d : List Digest), (layersUp node k b).getLastD d = (above node)^[k] b
   | 0, b, d => rfl
   | k + 1, b, d => by rw [layersUp, List.getLastD_cons, layersUp_last k, Function.iterate_succ_apply]
 
 /-- A leaf's honest path climbs to its node at each height. -/
-theorem climb_siblings (d k : ℕ) (hk : k ≤ d) (b : List Root) (hb : b.length = 2 ^ d) {p : ℕ} (hp : p < 2 ^ d) :
-    ∀ h ≤ k, climb node (b.getD p Root.none) p (siblings (layersUp node k b) h p) =
-      ((above node)^[h] b).getD (p >>> h) Root.none
+theorem climb_siblings (d k : ℕ) (hk : k ≤ d) (b : List Digest) (hb : b.length = 2 ^ d) {p : ℕ} (hp : p < 2 ^ d) :
+    ∀ h ≤ k, climb node (b.getD p default) p (siblings (layersUp node k b) h p) =
+      ((above node)^[h] b).getD (p >>> h) default
   | 0, _ => rfl
   | h + 1, hh => by
     have ih := climb_siblings d k hk b hb hp h (by omega)
@@ -67,8 +69,6 @@ theorem climb_siblings (d k : ℕ) (hk : k ≤ d) (b : List Root) (hb : b.length
       rw [show 2 * (p >>> h / 2) = p >>> h - 1 by omega, show p >>> h - 1 + 1 = p >>> h by omega]; simp [he]
 
 end tree
-
-theorem agree_self (a : Root) : agree a a = true := by simp [agree]
 
 /-! ## The positions -/
 
@@ -118,8 +118,8 @@ theorem zip_maps {α β γ δ : Type} (l : List α) (f : α → β) (g : α → 
   | cons x l ih => simp [ih]
 
 variable {F : Type} [Field F] [CharP F 2] [Extension F] (ω : ℕ → F)
-  (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ) (low : F → ℕ)
-  (pack : Word → F) (unpack : F → Word)
+  {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ) (pack : Word → F) (unpack : F → Word)
 
 omit [CharP F 2] in
 theorem eqList_getD (fold : List (Wide F)) {k : ℕ} (hk : fold.length = k) (l : ℕ) :
@@ -131,7 +131,7 @@ theorem eqList_getD (fold : List (Wide F)) {k : ℕ} (hk : fold.length = k) (l :
   simp [List.getD_eq_getElem?_getD, j.isLt]
 
 /-- **A level's commitment and queries' law** (`AskCorrect`). -/
-theorem ask_correct : AskCorrect node leaf saltBits ω low pack unpack := by
+theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low pack unpack := by
   intro lv g ss fold c hcap hss hsalt hfold hpack
   have pos_lt := positions_lt low lv c.queries
   refine ⟨?_, rfl, ?_⟩
@@ -143,7 +143,7 @@ theorem ask_correct : AskCorrect node leaf saltBits ω low pack unpack := by
     have hb : bottom.length = 2 ^ lv.d := by simp [bottom]
     have hrow : ∀ p < 2 ^ lv.d, (rows.getD p []).length = 2 ^ lv.lanes := fun p hp => by
       simp [rows, List.getD_eq_getElem?_getD, hp, codeRow]
-    have hleaf : ∀ p < 2 ^ lv.d, bottom.getD p Root.none = leaf (rows.getD p []) (ss.getD p []) := fun p hp => by
+    have hleaf : ∀ p < 2 ^ lv.d, bottom.getD p default = leaf (rows.getD p []) (ss.getD p []) := fun p hp => by
       simp [bottom, List.getD_eq_getElem?_getD, hp]
     refine ⟨⟨⟨⟨?_, trivial⟩, trivial⟩, trivial⟩, fun p hp => ?_⟩
     · rw [iterate_length node lv.d bottom hb _ (by omega), show lv.d - (lv.d - lv.cap) = lv.cap by omega]
@@ -157,12 +157,12 @@ theorem ask_correct : AskCorrect node leaf saltBits ω low pack unpack := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show p < ss.length by omega), Option.getD_some]
       exact List.getElem_mem _
     · have hc := climb_siblings node lv.d (lv.d - lv.cap) (by omega) bottom hb hp' _ le_rfl
-      have hget : ((above node)^[lv.d - lv.cap] bottom).getD (p >>> (lv.d - lv.cap)) Root.none =
+      have hget : ((above node)^[lv.d - lv.cap] bottom).getD (p >>> (lv.d - lv.cap)) default =
           ((above node)^[lv.d - lv.cap] bottom)[p >>> (lv.d - lv.cap)] := by
         rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
       rw [hleaf p hp', hget] at hc
       rw [List.getElem?_eq_getElem hk]
-      simp only [hc, agree_self]
+      simp only [hc, decide_true]
   · -- the rows' sum
     simp only [enforced]
     set pos := positions low lv c.queries

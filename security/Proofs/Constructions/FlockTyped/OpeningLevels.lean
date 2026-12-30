@@ -7,26 +7,27 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
-variable {F : Type} [Field F] [CharP F 2] [Extension F] (ω : ℕ → F) (node : Root → Root → Root)
-  (leaf : List Word → List Bool → Root) (saltBits : ℕ) (low : F → ℕ) (pack : Word → F) (unpack : F → Word)
+variable {F : Type} [Field F] [CharP F 2] [Extension F] (ω : ℕ → F)
+  {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ) (pack : Word → F) (unpack : F → Word)
 
 /-- The prover's step through a level below the last, as `openingLevels` takes it. -/
-def lvStep (sch : List Level) (tape : List Bool) (st : Front F × Committed × List (Fold F) × Openings F)
-    (p : ℕ × FoldCoins F) : Front F × Committed × List (Fold F) × Openings F :=
+def lvStep (sch : List Level) (tape : List Bool) (st : Front F × Committed Digest × List (Fold Digest F) × Openings Digest)
+    (p : ℕ × FoldCoins F) : Front F × Committed Digest × List (Fold Digest F) × Openings Digest :=
   ((foldLevel ω node leaf low saltBits unpack sch p.1 tape st.2.1 st.1 p.2).1.1,
     (foldLevel ω node leaf low saltBits unpack sch p.1 tape st.2.1 st.1 p.2).1.2,
     st.2.2.1 ++ [(foldLevel ω node leaf low saltBits unpack sch p.1 tape st.2.1 st.1 p.2).2.1],
     st.2.2.2 ++ [(foldLevel ω node leaf low saltBits unpack sch p.1 tape st.2.1 st.1 p.2).2.2])
 
 /-- The check's step through a level below the last, as `checkOpening` takes it. -/
-def chStep (sch : List Level) (o : Openings F) (st : Carried F F × List (List Root) × List (List ℕ))
-    (p : ℕ × Fold F × FoldCoins F) : Carried F F × List (List Root) × List (List ℕ) :=
+def chStep (sch : List Level) (o : Openings Digest) (st : Carried F F × List (List Digest) × List (List ℕ))
+    (p : ℕ × Fold Digest F × FoldCoins F) : Carried F F × List (List Digest) × List (List ℕ) :=
   ((level pack low p.1 (sch.getD p.1 ⟨0, 0, 0, 0⟩) p.2.1 p.2.2 (o.getD p.1 ⟨[], [], []⟩) st.1).1, st.2.1 ++ [p.2.1.cap],
     st.2.2 ++ [(level pack low p.1 (sch.getD p.1 ⟨0, 0, 0, 0⟩) p.2.1 p.2.2 (o.getD p.1 ⟨[], [], []⟩) st.1).2])
 
 /-- What the check does after its levels below the last. -/
-def checkRest (S : Constraints) (b : Batched F F S) (r : OpeningResponse F) (c : OpeningCoins F) (o : Openings F)
-    (st : Carried F F × List (List Root) × List (List ℕ)) : List (Equation F) × Bool :=
+def checkRest [DecidableEq Digest] (S : Constraints) (b : Batched F F S) (r : OpeningResponse Digest F) (c : OpeningCoins F) (o : Openings Digest)
+    (st : Carried F F × List (List Digest) × List (List ℕ)) : List (Equation F) × Bool :=
   let sch := schedule S.m
   let R := sch.length - 1
   let s := { st.1 with claim := lanes st.1.claim r.last c.rounds, levels := st.1.levels ++ [c.rounds] }
@@ -39,10 +40,10 @@ def checkRest (S : Constraints) (b : Batched F F S) (r : OpeningResponse F) (c :
     shapes && ((sch.zip (st.2.1.zip (st.2.2 ++ [qp.2]))).zipIdx.all fun ((lv, cp, ps), l) =>
       paths node leaf saltBits lv cp ps (o.getD l ⟨[], [], []⟩)))
 
-omit [CharP F 2] in
+omit [CharP F 2] [Inhabited Digest] in
 /-- What the check computes, its fold named. -/
-theorem checkOpening_eq (S : Constraints) (cap : List Root) (b : Batched F F S) (r : OpeningResponse F)
-    (c : OpeningCoins F) (o : Openings F) :
+theorem checkOpening_eq [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched F F S) (r : OpeningResponse Digest F)
+    (c : OpeningCoins F) (o : Openings Digest) :
     checkOpening ω pack low node leaf saltBits S cap b r c o =
       checkRest ω node leaf saltBits low pack S b r c o (((List.range ((schedule S.m).length - 1)).zip
         (r.folds.zip c.folds)).foldl (chStep low pack (schedule S.m) o)
@@ -91,7 +92,7 @@ theorem begin_tracks (S : Constraints) (w : Witness S) (b : Batched F F S) (c : 
 
 omit [CharP F 2] in
 /-- A level's fold carries the next level's commitment and its cap. -/
-theorem foldLevel_next (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed) (f : Front F)
+theorem foldLevel_next (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed Digest) (f : Front F)
     (rounds : List (Wide F)) (a₁ a₂ : List F × F) (q : QueryCoins F) :
     let res := foldLevel ω node leaf low saltBits unpack sch l tape cm f ⟨rounds, [a₁, a₂], q⟩
     res.1.2 = (commit ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) res.1.1.table (saltsAt saltBits sch tape (l + 1))).1 ∧
@@ -117,23 +118,23 @@ def front₀ (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningC
 variable (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningCoins F)
 
 /-- The prover after k levels below the last. -/
-def proverAt (k : ℕ) : Front F × Committed × List (Fold F) × Openings F :=
+def proverAt (k : ℕ) : Front F × Committed Digest × List (Fold Digest F) × Openings Digest :=
   ((List.range k).map fun l => (l, fcAt c l)).foldl (lvStep ω node leaf saltBits low unpack (schedule S.m) w.tape)
     (front₀ pack S w b c, (commit ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
       (saltsAt saltBits (schedule S.m) w.tape 0)).1, [], [])
 
 /-- Level l's fold. -/
-def resAt (l : ℕ) : (Front F × Committed) × Fold F × Queried :=
+def resAt (l : ℕ) : (Front F × Committed Digest) × Fold Digest F × Queried Digest :=
   foldLevel ω node leaf low saltBits unpack (schedule S.m) l w.tape (proverAt ω node leaf saltBits low pack unpack S w b c l).2.1
     (proverAt ω node leaf saltBits low pack unpack S w b c l).1 (fcAt c l)
 
 /-- Level l's commitment. -/
-def cmtAt (l : ℕ) : Committed × List Root :=
+def cmtAt (l : ℕ) : Committed Digest × List Digest :=
   commit ω node leaf unpack ((schedule S.m).getD l ⟨0, 0, 0, 0⟩) (proverAt ω node leaf saltBits low pack unpack S w b c l).1.table
     (saltsAt saltBits (schedule S.m) w.tape l)
 
 /-- The check after k levels below the last, on the openings o. -/
-def checkAt (o : Openings F) (k : ℕ) : Carried F F × List (List Root) × List (List ℕ) :=
+def checkAt (o : Openings Digest) (k : ℕ) : Carried F F × List (List Digest) × List (List ℕ) :=
   ((List.range k).map fun l => (l, (resAt ω node leaf saltBits low pack unpack S w b c l).2.1, fcAt c l)).foldl
     (chStep low pack (schedule S.m) o)
     (begin b.total (sample (packed pack w) c.point).2 (front₀ pack S w b c).message c.point c.batch,
@@ -142,7 +143,7 @@ def checkAt (o : Openings F) (k : ℕ) : Carried F F × List (List Root) × List
 /-- **The levels track the front**: after k levels below the last, the prover's lists are its levels' answers, its
     front is its table at the next level's size and committed there, the check's claim is the front's, its caps and
     positions are the honest ones, every path so far opens, and it carries the coins it read. -/
-theorem levels_track (o : Openings F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (hfit : c.Fit S) (hsalted : w.Salted saltBits)
+theorem levels_track [DecidableEq Digest] (o : Openings Digest) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (hfit : c.Fit S) (hsalted : w.Salted saltBits)
     (hpack : ∀ e, pack (unpack e) = e) (hb : b.Holds pack w.table) :
     let sch := schedule S.m
     let R := sch.length - 1

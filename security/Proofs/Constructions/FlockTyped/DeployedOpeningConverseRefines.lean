@@ -23,8 +23,8 @@ theorem ligerito_of_typed_hm96 (S : Constraints) (low : 22 ≤ S.m) (high : S.m 
         wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
     (hhold : Hold (checkOpening omega packing.pack (fun x : F128 => x.lo.toNat) hmNode hmLeaf 1536 S
-      (cap.toList.map root) b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
-    (hbit : (checkOpening omega packing.pack (fun x : F128 => x.lo.toNat) hmNode hmLeaf 1536 S (cap.toList.map root) b
+      cap.toList b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
+    (hbit : (checkOpening omega packing.pack (fun x : F128 => x.lo.toNat) hmNode hmLeaf 1536 S cap.toList b
       (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).2 = true) :
     RunsT C (_root_.Flock.ligerito MerkleScheme.hm96Sha512 sch b.total cap p basisAtD) k
       (startAt S.m k (levelsAt S.m - 1) + 7) () :=
@@ -36,8 +36,8 @@ open FlockSoundness FlockSoundness.Model FlockSoundness.Game FlockSoundness.Acco
 `ligerito_of_typed`): at the openings the proof carries (its opened rows, any digests `ds`), on every well-formed
 record whose rounds from k are the coins and retained the bytes the deployed opening frames, the model's compiled
 opening, played with the proof's messages and those rounds, ends as `ligerito_refines` concludes. -/
-theorem refines_of_typed {ms : MerkleScheme} {word : F128 → Word} {node : Root → Root → Root}
-    {leaf : List Word → List Bool → Root} (hh : Hashes ms word node leaf) (salted : ms.saltBytes ≠ 0)
+theorem refines_of_typed {ms : MerkleScheme} {word : F128 → Word}
+    {leaf : List Word → List Bool → ByteArray} (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (pack : Word → F128) (hpw : ∀ x, pack (word x) = x) (S : Constraints) (low : 22 ≤ S.m) (high : S.m ≤ 35)
     (sch : _root_.Flock.Schedule) (hsch : sch ∈ _root_.Flock.fast100 S.m) (cap : Array ByteArray)
     (p : LigeritoProof) (basisAtD : Array F256 → ℕ → Array F256) (b : Batched F128 F128 S)
@@ -49,9 +49,9 @@ theorem refines_of_typed {ms : MerkleScheme} {word : F128 → Word} {node : Root
         wide (Constructions.FlockTyped.basisAt (S.m - 7)
           (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
-    (hhold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf (8 * ms.saltBytes) S
-      (cap.toList.map root) b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
-    (hbit : (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf (8 * ms.saltBytes) S (cap.toList.map root)
+    (hhold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) ms.node leaf (8 * ms.saltBytes) S
+      cap.toList b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
+    (hbit : (checkOpening omega pack (fun x : F128 => x.lo.toNat) ms.node leaf (8 * ms.saltBytes) S cap.toList
       b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).2 = true)
     {D : Type} (r : ℕ) (bM : ℕ → FlockLevel3.GF128) (capD : Array ByteArray → Cap D) (ds : ℕ → ℕ → List D)
     (P : ByteArray) :

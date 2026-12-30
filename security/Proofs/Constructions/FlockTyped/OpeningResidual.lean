@@ -64,7 +64,8 @@ theorem schedule_shape (m : ℕ) (h1 : 22 ≤ m) (h2 : m ≤ 35) :
 theorem schedule_getD (m l : ℕ) (hl : l < levelsAt m) : (schedule m).getD l ⟨0, 0, 0, 0⟩ = levelAt m l := by
   simp [schedule, List.getD_eq_getElem?_getD, hl]
 
-variable (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ) (ω : ℕ → F) (low : F → ℕ)
+variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (ω : ℕ → F) (low : F → ℕ)
   (pack : Word → F) (unpack : F → Word)
 
 /-- **The last weight's law** (`ResidualCorrect`). -/

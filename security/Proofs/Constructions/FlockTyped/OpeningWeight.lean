@@ -37,7 +37,8 @@ theorem roundsW_true (rs : List (Wide F)) (hr : rs ≠ []) (w : ℕ → Wide F) 
     | nil => rfl
     | cons r' rs => simp only [roundsW, List.isEmpty_cons, Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact ih (by simp) _
 
-variable (ω : ℕ → F) (node : Root → Root → Root) (leaf : List Word → List Bool → Root) (saltBits : ℕ) (low : F → ℕ)
+variable (ω : ℕ → F) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ)
   (pack : Word → F) (unpack : F → Word)
 
 /-- What a level below the last does to the weight: its rounds and split, its samples, its queries. -/
@@ -54,7 +55,7 @@ theorem foldl_weight {α β : Type} (s : Front F × β → α → Front F × β)
     rw [List.foldl_cons, foldl_weight s g hs L, hs]
     funext i; simp [add_assoc]
 
-theorem foldLevel_weight (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed) (f : Front F) (c : FoldCoins F) :
+theorem foldLevel_weight (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed Digest) (f : Front F) (c : FoldCoins F) :
     (foldLevel ω node leaf low saltBits unpack sch l tape cm f c).1.1.weight = stepW ω low sch l c f.weight := by
   simp only [foldLevel]
   rw [Front.join, foldl_weight _ (fun zb i => Wide.ofE (eqList zb.1 i) * zb.2) (fun x a => rfl), rounds_weight]

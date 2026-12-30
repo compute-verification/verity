@@ -54,10 +54,10 @@ end
 
 /-- **The typed check on the deployed proof**: its equation is the last level's, at the weight of the levels' coins,
 samples and queries; its bit, that the last word has 2^(ext + 1) words and every level's paths verify. -/
-theorem check_typed (pack : Word → F128) (word : F128 → Word) (node : Root → Root → Root)
-    (leaf : List Word → List Bool → Root) (sb : ℕ) (S : Constraints) (h3 : 3 ≤ levelsAt S.m) (cap : Array ByteArray)
+theorem check_typed (pack : Word → F128) (word : F128 → Word) (node : ByteArray → ByteArray → ByteArray)
+    (leaf : List Word → List Bool → ByteArray) (sb : ℕ) (S : Constraints) (h3 : 3 ≤ levelsAt S.m) (cap : Array ByteArray)
     (p : LigeritoProof) (rs : Array Round) (k : ℕ) (b : Batched F128 F128 S) :
-    checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S (cap.toList.map root) b (openingResponse S.m p)
+    checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S cap.toList b (openingResponse S.m p)
       (openingCoins S.m rs k) (openingsOf S.m word p) =
    (lastEquation (lastCols S.m) (residual omega (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
       (lanesOf S.m rs k 0) (lastT pack word S.m cap p rs k b.total).1.levels (lastT pack word S.m cap p rs k b.total).1.samples
@@ -93,10 +93,10 @@ theorem lastT_pos (pack : Word → F128) (word : F128 → Word) (m : ℕ) (cap :
   rfl
 
 /-- **What the typed bit says**: the last word has 2^(ext + 1) words, and every level's paths verify. -/
-theorem bit_paths (pack : Word → F128) (word : F128 → Word) (node : Root → Root → Root)
-    (leaf : List Word → List Bool → Root) (sb : ℕ) (S : Constraints) (h3 : 3 ≤ levelsAt S.m) (cap : Array ByteArray)
+theorem bit_paths (pack : Word → F128) (word : F128 → Word) (node : ByteArray → ByteArray → ByteArray)
+    (leaf : List Word → List Bool → ByteArray) (sb : ℕ) (S : Constraints) (h3 : 3 ≤ levelsAt S.m) (cap : Array ByteArray)
     (p : LigeritoProof) (rs : Array Round) (k : ℕ) (b : Batched F128 F128 S)
-    (hbit : (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S (cap.toList.map root) b
+    (hbit : (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf sb S cap.toList b
       (openingResponse S.m p) (openingCoins S.m rs k) (openingsOf S.m word p)).2 = true) :
     p.finalProof.yr.size = 2 ^ (lastCols S.m + 1) ∧ ∀ l < levelsAt S.m, PathsAt S.m node leaf sb word cap p rs k l := by
   rw [check_typed pack word node leaf sb S h3 cap p rs k b] at hbit

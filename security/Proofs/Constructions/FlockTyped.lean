@@ -96,7 +96,7 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedOpeningBasis.lean`, the deployed basis at the original point is the typed batched basis's (`basis_bridge`,
 `basis_residual`).
 `DeployedOpeningHashes.lean`, the words under the deployed packing and the hashes of `hm96-sha512/v1` (`pack_word`,
-`enforced_packed`, `bytes_root`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
+`enforced_packed`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
 `DeployedOpeningRun.lean`, the typed response, coins and openings read from a deployed proof and record, the refusals
 the typed check cannot see (`Shape`), and the schedule's facts (`matches_of`); `DeployedOpeningLoop.lean`, the deployed
 lane rounds (`challenges_run`), a level's claim, queries and paths (`level_tracks`, `merkle_level`, `enforced_level`)
