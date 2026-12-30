@@ -137,7 +137,4 @@ theorem fixed (i : Fin 7) : pinned i ≠ 1 := FlockLevel3.pinned_exec_ne_one i
 theorem zerocheck_deployed_correct : ZerocheckCorrect lagrange skip pinned :=
   zerocheck_phase_correct lagrange skip pinned facts fixed
 
-/-- **The lincheck's law at the deployed skip weights.** -/
-theorem lincheck_deployed_correct : LincheckCorrect lagrange := lincheck_phase_correct lagrange
-
 end Constructions.FlockTyped.Deployed
