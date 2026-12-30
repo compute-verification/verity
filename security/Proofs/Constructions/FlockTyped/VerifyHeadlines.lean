@@ -17,49 +17,66 @@ open Lean (Json)
 open Rounds (Message)
 open Rounds.Execution (Strategy)
 
-/-- The plain profile's operations, with the new entry point as the verifier. -/
-def typedOps : Verity.Flock.Argument.Ops := { Verity.Flock.Plain.ops with verify := verify }
-
-/-- The verifier's decision on every message of the interaction, with the new entry point deciding. -/
-def decideTyped (s : Setting) (messages : List Rounds.Message) : _root_.Flock.V Unit := decisionWith typedOps s messages
-
 theorem isOk_bind_congr {α β : Type} (x : _root_.Flock.V α) {f g : α → _root_.Flock.V β}
     (h : ∀ a, (f a).isOk = (g a).isOk) : (x >>= f).isOk = (x >>= g).isOk := by
   cases x
   · rfl
   · exact h _
 
-/-- **The new decision accepts exactly what the deployed one accepts**, at a setting whose profile's tags are the
-    covered form at one table. -/
-theorem typed_decide (s : Setting) (covered : FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1)
-    (messages : List Rounds.Message) :
-    (decideTyped s messages).isOk = (decisionWith Verity.Flock.Plain.ops s messages).isOk := by
-  unfold decideTyped decisionWith
+/-! ## Two verifiers that accept the same sessions play alike -/
+
+section congr
+variable (o o' : Verity.Flock.Argument.Ops) (s : Setting)
+  (same : ∀ text proofs, (o'.verify s.profile s.sample text proofs).isOk = (o.verify s.profile s.sample text proofs).isOk)
+include same
+
+theorem decision_congr (messages : List Rounds.Message) :
+    (decisionWith o' s messages).isOk = (decisionWith o s messages).isOk := by
+  unfold decisionWith
   cases bytes messages with
   | none => rfl
   | some m =>
     dsimp only
     split
-    · exact isOk_bind_congr _ fun proofs => isOk_bind_congr _ fun text =>
-        verify_isOk s.profile s.sample text proofs covered
+    · exact isOk_bind_congr _ fun proofs => isOk_bind_congr _ fun text => same text proofs
     · rfl
+
+theorem graph_congr : graphWith o' s = graphWith o s := by
+  unfold graphWith
+  congr 1
+  funext ms
+  exact decision_congr o o' s same ms
+
+theorem play_congr : playAtWith o' s = playAtWith o s := by
+  funext first σ ω
+  unfold playAtWith
+  rw [graph_congr o o' s same]
+
+end congr
+
+/-- The plain profile's operations, with the new entry point as the verifier. -/
+def typedOps : Verity.Flock.Argument.Ops := { Verity.Flock.Plain.ops with verify := verify }
+
+/-- The verifier's decision on every message of the interaction, with the new entry point deciding. -/
+def decideTyped (s : Setting) (messages : List Rounds.Message) : _root_.Flock.V Unit := decisionWith typedOps s messages
+
+/-- **The new decision accepts exactly what the deployed one accepts**, at a setting whose profile's tags are the
+    covered form at one table. -/
+theorem typed_decide (s : Setting) (covered : FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1)
+    (messages : List Rounds.Message) :
+    (decideTyped s messages).isOk = (decisionWith Verity.Flock.Plain.ops s messages).isOk :=
+  decision_congr _ _ s (fun text proofs => verify_isOk s.profile s.sample text proofs covered) messages
 
 /-- **The session's graph with the new decision is the deployed graph**, at a setting whose profile's tags are the
     covered form at one table. -/
 theorem typed_graph (s : Setting) (covered : FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1) :
-    graphWith Verity.Flock.Plain.ops s decideTyped = graphWith Verity.Flock.Plain.ops s := by
-  unfold graphWith
-  congr 1
-  funext ms
-  exact typed_decide s covered ms
+    graphWith Verity.Flock.Plain.ops s decideTyped = graphWith Verity.Flock.Plain.ops s :=
+  graph_congr _ typedOps s fun text proofs => verify_isOk s.profile s.sample text proofs covered
 
 /-- A run of the graph with the new decision is a run of Flock's graph, at such a setting. -/
 theorem typed_play (s : Setting) (covered : FlockTags s.profile.files.tags ∧ s.profile.files.count ≤ 1) :
-    playAtWith typedOps s = playAt s := by
-  funext first σ ω
-  unfold playAtWith playAt
-  rw [show graphWith typedOps s = graphWith Verity.Flock.Plain.ops s decideTyped from rfl, typed_graph s covered]
-  rfl
+    playAtWith typedOps s = playAt s :=
+  play_congr Verity.Flock.Plain.ops typedOps s fun text proofs => verify_isOk s.profile s.sample text proofs covered
 
 variable {s : Setting} {t : _root_.Flock.Stmt}
 

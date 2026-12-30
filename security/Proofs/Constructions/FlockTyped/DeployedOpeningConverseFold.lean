@@ -35,6 +35,28 @@ theorem typedAt_succ (l : ℕ) :
   unfold typedAt
   rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
+/-- **The typed check after its first l ≥ 1 levels, from its state `a` after level 0.** -/
+def typedFrom (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (l : ℕ) :
+    Carried F128 F128 × List (List ByteArray) × List (List ℕ) :=
+  (List.range' 1 (l - 1)).foldl (stepT pack word m p rs k) a
+
+theorem typedFrom_succ (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (l : ℕ) (hl : 1 ≤ l) :
+    typedFrom pack word m p rs k a (l + 1) = stepT pack word m p rs k (typedFrom pack word m p rs k a l) l := by
+  unfold typedFrom
+  rw [show l + 1 - 1 = l - 1 + 1 by omega, List.range'_concat, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  congr 1
+  omega
+
+/-- Flock's typed check after l ≥ 1 levels is `typedFrom` its state after level 0. -/
+theorem typedAt_from (l : ℕ) (hl : 1 ≤ l) :
+    typedAt pack word m cap p rs k T l = typedFrom pack word m p rs k (typedAt pack word m cap p rs k T 1) l := by
+  obtain ⟨n, rfl⟩ : ∃ n, l = n + 1 := ⟨l - 1, by omega⟩
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [typedAt_succ, ih (Nat.succ_pos n)]
+    exact (typedFrom_succ pack word m p rs k _ (n + 1) (Nat.succ_pos n)).symm
+
 /-- The lane coins of level l. -/
 def lanesOf (l : ℕ) : List (Wide F128) := widesFrom rs (startAt m k l) (levelAt m l).lanes
 

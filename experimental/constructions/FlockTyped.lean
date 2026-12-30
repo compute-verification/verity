@@ -10,6 +10,8 @@ import constructions.FlockTyped.Inner
 import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
+import constructions.FlockTyped.Conversation
+import constructions.FlockTyped.MaskedConversation
 
 /-! # Flock, its top layer
 
@@ -45,7 +47,8 @@ skip domain's data `SkipDomain` and the seven fixed coordinates), whose law `Zer
 proof. The ring switch (`ringSwitch`, `checkRingSwitch`, on E as 128 bits, `Packing`) and the link (`link`,
 on the regions' free and fixed bits) are `RingSwitch.lean`'s and `Link.lean`'s; the ring switch's law
 `RingSwitchCorrect` is proved (`ringSwitch_correct`), and so is the link's, `LinkCorrect` (`link_correct`). The opening
-(`opening`, `checkOpening`, its cap `commitment`) is `Opening.lean`'s and `OpeningProver.lean`'s, on its domain,
+(`opening`, `checkOpening`, its cap `commitment`) is `Opening.lean`'s and `OpeningProver.lean`'s, on the levels of
+`OpeningSchedule.lean` and the paths of `OpeningPaths.lean`, its domain,
 hashes, salts and position reading as data, and its packing the ring switch's; its law `OpeningHolds` is proved
 (`opening_holds`). Composed, the honest repetition passes `checkRepetition` and Flock accepts the honest session
 (`RepetitionCorrect`, `SessionCorrect`, proved as `repetition_correct`, `session_correct`) on coins whose drawn outer

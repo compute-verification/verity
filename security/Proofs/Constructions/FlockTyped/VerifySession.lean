@@ -55,10 +55,6 @@ theorem mapM_one_ok {α β ε : Type} (f : α → Except ε β) (a : α) (bs : A
 theorem punit_ok {ε : Type} (x : Except ε PUnit) (P : Prop) : (∃ a, x = .ok a ∧ P) ↔ x = .ok PUnit.unit ∧ P :=
   ⟨fun ⟨_, h, p⟩ => ⟨h, p⟩, fun ⟨h, p⟩ => ⟨_, h, p⟩⟩
 
-theorem match_some_ok {ε β : Type} (o : Option β) (e : ε) (b : β) :
-    (match o with | some s => pure s | none => throw e : Except ε β) = .ok b ↔ o = some b := by
-  cases o <;> simp [throw, throwThe, MonadExceptOf.throw, pure, Except.pure]
-
 theorem forIn_ite_arr_ok {α ε : Type} (c : α → Bool) (e : α → ε) (L : Array α) :
     (forIn L PUnit.unit fun x _ => if c x = true then do throw (e x); pure (ForInStep.yield PUnit.unit)
       else pure (ForInStep.yield PUnit.unit) : Except ε PUnit) = .ok PUnit.unit ↔ L.toList.all (fun x => !c x) = true := by
