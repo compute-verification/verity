@@ -22,8 +22,8 @@ def lvStep (sch : List Level) (tape : List Bool) (st : Front F × Committed Dige
 /-- The check's step through a level below the last, as `checkOpening` takes it. -/
 def chStep (sch : List Level) (o : Openings Digest) (st : Carried F F × List (List Digest) × List (List ℕ))
     (p : ℕ × Fold Digest F × FoldCoins F) : Carried F F × List (List Digest) × List (List ℕ) :=
-  ((level pack low p.1 (sch.getD p.1 ⟨0, 0, 0, 0⟩) p.2.1 p.2.2 (o.getD p.1 ⟨[], [], []⟩) st.1).1, st.2.1 ++ [p.2.1.cap],
-    st.2.2 ++ [(level pack low p.1 (sch.getD p.1 ⟨0, 0, 0, 0⟩) p.2.1 p.2.2 (o.getD p.1 ⟨[], [], []⟩) st.1).2])
+  ((level pack low p.1 (sch.getD p.1 noLevel) p.2.1 p.2.2 (o.getD p.1 ⟨[], [], []⟩) st.1).1, st.2.1 ++ [p.2.1.cap],
+    st.2.2 ++ [(level pack low p.1 (sch.getD p.1 noLevel) p.2.1 p.2.2 (o.getD p.1 ⟨[], [], []⟩) st.1).2])
 
 /-- What the check does after its levels below the last. -/
 def checkRest [DecidableEq Digest] (S : Constraints) (b : Batched F F S) (r : OpeningResponse Digest F) (c : OpeningCoins F) (o : Openings Digest)
@@ -31,7 +31,7 @@ def checkRest [DecidableEq Digest] (S : Constraints) (b : Batched F F S) (r : Op
   let sch := schedule S.m
   let R := sch.length - 1
   let s := { st.1 with claim := lanes st.1.claim r.last c.rounds, levels := st.1.levels ++ [c.rounds] }
-  let qp := query pack low R (sch.getD R ⟨0, 0, 0, 0⟩) c.rounds (o.getD R ⟨[], [], []⟩) c.query none s
+  let qp := query pack low R (sch.getD R noLevel) c.rounds (o.getD R ⟨[], [], []⟩) c.query none s
   let weight := residual ω (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
     (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds qp.1.levels qp.1.samples qp.1.cons
   let shapes := r.folds.length == R && c.folds.length == R && o.length == R + 1 && r.last.length == 4 &&
@@ -57,7 +57,7 @@ theorem openingLevels_eq (S : Constraints) (w : Witness S) (b : Batched F F S) (
       let f₀ : Front F := ⟨2 ^ (S.m - 7), Wide.ofE ∘ packed pack w, fun y =>
         Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) + (sample (packed pack w) c.point).1 y * c.batch⟩
       let st := ((List.range (sch.length - 1)).zip c.folds).foldl (lvStep ω node leaf saltBits low unpack sch w.tape)
-        (f₀, (commitLevel ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) (packed pack w) (saltsAt saltBits sch w.tape 0)).1, [], [])
+        (f₀, (commitLevel ω node leaf unpack (sch.getD 0 noLevel) (packed pack w) (saltsAt saltBits sch w.tape 0)).1, [], [])
       (st.1, st.2.1, st.2.2.1, st.2.2.2, (sample (packed pack w) c.point).2, f₀) := by
   simp only [openingLevels, firstFront, memo_fn, Front.tabled_eq]
   rfl
@@ -97,8 +97,8 @@ omit [CharP F 2] in
 theorem foldLevel_next (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed Digest) (f : Front F)
     (rounds : List (Wide F)) (a₁ a₂ : List F × F) (q : QueryCoins F) :
     let res := foldLevel ω node leaf low saltBits unpack sch l tape cm f ⟨rounds, [a₁, a₂], q⟩
-    res.1.2 = (commitLevel ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) res.1.1.table (saltsAt saltBits sch tape (l + 1))).1 ∧
-      res.2.1.cap = (commitLevel ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) res.1.1.table
+    res.1.2 = (commitLevel ω node leaf unpack (sch.getD (l + 1) noLevel) res.1.1.table (saltsAt saltBits sch tape (l + 1))).1 ∧
+      res.2.1.cap = (commitLevel ω node leaf unpack (sch.getD (l + 1) noLevel) res.1.1.table
         (saltsAt saltBits sch tape (l + 1))).2 ∧ ∃ y₁ y₂, res.2.1.samples = [y₁, y₂] :=
   by
   simp only [foldLevel, Front.tabled_eq]
@@ -124,7 +124,7 @@ variable (S : Constraints) (w : Witness S) (b : Batched F F S) (c : OpeningCoins
 /-- The prover after k levels below the last. -/
 def proverAt (k : ℕ) : Front F × Committed Digest × List (Fold Digest F) × Openings Digest :=
   ((List.range k).map fun l => (l, fcAt c l)).foldl (lvStep ω node leaf saltBits low unpack (schedule S.m) w.tape)
-    (front₀ pack S w b c, (commitLevel ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
+    (front₀ pack S w b c, (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) (packed pack w)
       (saltsAt saltBits (schedule S.m) w.tape 0)).1, [], [])
 
 /-- Level l's fold. -/
@@ -134,7 +134,7 @@ def resAt (l : ℕ) : (Front F × Committed Digest) × Fold Digest F × Queried 
 
 /-- Level l's commitment. -/
 def cmtAt (l : ℕ) : Committed Digest × List Digest :=
-  commitLevel ω node leaf unpack ((schedule S.m).getD l ⟨0, 0, 0, 0⟩) (proverAt ω node leaf saltBits low pack unpack S w b c l).1.table
+  commitLevel ω node leaf unpack ((schedule S.m).getD l noLevel) (proverAt ω node leaf saltBits low pack unpack S w b c l).1.table
     (saltsAt saltBits (schedule S.m) w.tape l)
 
 /-- The check after k levels below the last, on the openings o. -/
@@ -151,7 +151,7 @@ theorem levels_track [DecidableEq Digest] (o : Openings Digest) (h1 : 22 ≤ S.m
     (hpack : ∀ e, pack (unpack e) = e) (hb : b.Holds pack w.table) :
     let sch := schedule S.m
     let R := sch.length - 1
-    let lvAt := fun l => sch.getD l ⟨0, 0, 0, 0⟩
+    let lvAt := fun l => sch.getD l noLevel
     let fc := fcAt c
     let P := proverAt ω node leaf saltBits low pack unpack S w b c
     let res := resAt ω node leaf saltBits low pack unpack S w b c
@@ -212,10 +212,10 @@ theorem levels_track [DecidableEq Digest] (o : Openings Digest) (h1 : 22 ≤ S.m
       a₂.1 a₁.2 a₂.2 (fc k).query (Q k).1 ihW ihS hr hr0 hz₁ hz₂ (Level.cap_le _) (saltsAt_length _ _ _ _)
       (saltsAt_bits saltBits sch w.tape k (by omega) hsalted) hpack ihCl
     have N := foldLevel_next ω node leaf saltBits low unpack sch k w.tape
-      (commitLevel ω node leaf unpack (sch.getD k ⟨0, 0, 0, 0⟩) (P k).1.table (saltsAt saltBits sch w.tape k)).1 (P k).1 (fc k).rounds
+      (commitLevel ω node leaf unpack (sch.getD k noLevel) (P k).1.table (saltsAt saltBits sch w.tape k)).1 (P k).1 (fc k).rounds
       (a₁.1, a₁.2) (a₂.1, a₂.2) (fc k).query
     have hres : res k = foldLevel ω node leaf low saltBits unpack sch k w.tape
-        (commitLevel ω node leaf unpack (sch.getD k ⟨0, 0, 0, 0⟩) (P k).1.table (saltsAt saltBits sch w.tape k)).1 (P k).1
+        (commitLevel ω node leaf unpack (sch.getD k noLevel) (P k).1.table (saltsAt saltBits sch w.tape k)).1 (P k).1
         ⟨(fc k).rounds, [(a₁.1, a₁.2), (a₂.1, a₂.2)], (fc k).query⟩ := by
       show foldLevel ω node leaf low saltBits unpack sch k w.tape (P k).2.1 (P k).1 (fc k) = _
       rw [ihC, ← hfck]

@@ -61,7 +61,7 @@ theorem schedule_shape (m : ℕ) (h1 : 22 ≤ m) (h2 : m ≤ 35) :
     decide
   exact this m (by omega) h1
 
-theorem schedule_getD (m l : ℕ) (hl : l < levelsAt m) : (schedule m).getD l ⟨0, 0, 0, 0⟩ = levelAt m l := by
+theorem schedule_getD (m l : ℕ) (hl : l < levelsAt m) : (schedule m).getD l noLevel = levelAt m l := by
   simp [schedule, List.getD_eq_getElem?_getD, hl]
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
@@ -74,11 +74,11 @@ omit [Inhabited Digest] in
     in, is the check's `residual` at the coins. -/
 theorem residual_at (S : Constraints) (sch : List Level) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m)
     (h2 : S.m ≤ 35) (hsl : sch.length = levelsAt S.m)
-    (hshape : ∀ l < levelsAt S.m, (sch.getD l ⟨0, 0, 0, 0⟩).cols = (levelAt S.m l).cols ∧
-      (sch.getD l ⟨0, 0, 0, 0⟩).lanes = (levelAt S.m l).lanes)
+    (hshape : ∀ l < levelsAt S.m, (sch.getD l noLevel).cols = (levelAt S.m l).cols ∧
+      (sch.getD l noLevel).lanes = (levelAt S.m l).lanes)
     (hfit : c.FitAt sch S) :
     let R := sch.length - 1
-    let lvAt := fun l => sch.getD l ⟨0, 0, 0, 0⟩
+    let lvAt := fun l => sch.getD l noLevel
     let basis : ℕ → F := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
     let W := ((List.range R).zip c.folds).foldl (fun W p => stepW ω low sch p.1 p.2 W)
       (fun y => Wide.ofE (basis y) + Wide.ofE (eqList c.point y) * c.batch)
