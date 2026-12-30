@@ -164,4 +164,11 @@ lincheck's and ring switch's checks on it are the checks in the clear (`Slot.ind
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
 sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`,
 `padsRoot_climb`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean`, the coin counts
+an accepted run's rounds have (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
+(`verify_one_iff`); `VerifyForward.lean`, `VerifyConverse.lean` and `VerifyEqual.lean`, the two verifiers accept the same
+bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `verifyBytes_iff_setup`,
+`verifyBytes_refines_hm96`); `VerifyPlain.lean`, the profile's entry point (`verify`, `verify_isOk`);
+`VerifyHeadlines.lean`, the plain headlines with that verifier deciding (`typed_complete_of_fitted_play`,
+`typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`).
 -/
