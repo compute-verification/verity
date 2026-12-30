@@ -42,6 +42,7 @@ import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
+import Proofs.Constructions.FlockTyped.DeployedRows
 import Proofs.Constructions.FlockTyped.DeployedConstraints
 import Proofs.Constructions.FlockTyped.DeployedRepetition
 import Proofs.Constructions.FlockTyped.DeployedSetup
@@ -118,6 +119,8 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
 `DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
 (`phases_ringSwitch`).
+`DeployedRows.lean`, the rows of a deployed statement's matrices as lists of columns, counted as its layout counts them
+(`statementRow`, `statementRow_count`).
 `DeployedConstraints.lean`, the constraints a deployed statement stands for, realized by its circuit fold and with its
 regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedRepetition.lean`, an accepting deployed repetition up to its opening, read by the typed `checkRepetition`

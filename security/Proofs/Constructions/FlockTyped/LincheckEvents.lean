@@ -184,6 +184,7 @@ theorem lincheck_cover [CharP F 2] (lagrange : F → Fin 64 → F) (S : Constrai
     (msg.row ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) c.rounds witness s.val) ∧
       (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z) := by
   intro circuit witness start next
+  rw [checkLincheck_eq] at holds
   have equation : dot msg.row (fold 64 (S.kLog - 6) c.rounds circuit) =
       Fin.foldl (S.kLog - 6) (fun a j => next j a (msg.rounds j) (c.rounds j)) start :=
     holds _ (List.mem_singleton_self _)

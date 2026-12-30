@@ -24,13 +24,21 @@ def Region.At {kLog blocksLog : Nat} (R : Region kLog blocksLog) (c : Fin (2^kLo
   ∀ j : Fin kLog, c.val.testBit j.val = R.bitAt i.val j
 
 /-- A block-diagonal R1CS over GF(2): 2^blocksLog blocks of 2^kLog bits, each with the same A and B and a
-    pinned one, and the public regions. A block holds at least the 64 bits of the skip index. -/
+    pinned one, and the public regions. A block holds at least the 64 bits of the skip index. A row of A or B is the
+    list of its columns; a column listed twice cancels. -/
 structure Constraints where
   (kLog blocksLog : Nat)
   (six : 6 ≤ kLog)
-  (A B : Fin (2^kLog) → Fin (2^kLog) → Bool)
+  (rowsA rowsB : Fin (2^kLog) → List (Fin (2^kLog)))
   (pin : Fin (2^kLog))
   (regions : List (Region kLog blocksLog))
+
+/-- The bit a row has at column j: whether it lists j an odd number of times. -/
+def rowBit {n : Nat} (row : List (Fin n)) (j : Fin n) : Bool := row.count j % 2 == 1
+
+/-- The matrices A and B, entry by entry. -/
+def Constraints.A (S : Constraints) (i j : Fin (2^S.kLog)) : Bool := rowBit (S.rowsA i) j
+def Constraints.B (S : Constraints) (i j : Fin (2^S.kLog)) : Bool := rowBit (S.rowsB i) j
 
 /-- log₂ of the table's bits, and the claims a repetition opens: lincheck's, zerocheck's c, two per region. -/
 def Constraints.m (S : Constraints) : Nat := S.blocksLog + S.kLog
