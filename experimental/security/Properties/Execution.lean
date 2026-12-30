@@ -2,8 +2,9 @@ module
 
 public import verity.runtime.Runtime
 
-/-! A record of what the router actually delivered. No wiring, requests or
+/-! A record of deliveries in reference replay. No wiring, requests or
     executable code are stored in it. A choice records its actual audience.
+    A skip records no arguments. Direct wires can reveal partial arguments.
     A skipped turn differs from a reached turn whose reply was an abort. -/
 
 @[expose] public section

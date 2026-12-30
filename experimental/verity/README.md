@@ -97,7 +97,13 @@ keeps the useful output on the prover and delivers the response to the verifier.
 
 `executePrefix` returns the deliveries so far and the remaining endpoint programs. [`project_prefix_iff`](../security/Proofs/Rendezvous.lean) characterizes a permitted prefix by checking the order at each endpoint. In the graph’s own order, `project_delivered` proves that execution stops before the first refused delivery.
 
-A branch is accepted only when its arms use operations, input wires and results local to the guard. To disclose a guard, explicitly deliver it. Buffering, message reuse and physical costs need separate arguments.
+### Who knows the choice?
+
+A party needs to learn a choice by the time its behavior diverges. For example, a verifier may request an opening only on one branch. The prover needs the selector before deciding whether to reply. A clock that reports independently has no reason to receive it.
+
+`project?` checks a raw branch conservatively. Both arms must be local to the guard. For a distributed choice, first wire the selector to the locations that need it. Then `Projection.branch` combines the two projected arms. Each location supplies a local selector wire or a proof that its two programs are equal. A shared prefix can precede the choice. The merge itself sends nothing.
+
+[`run_branch`](../security/Proofs/Projection.lean) preserves the effects of the chosen local arm. If all supplied selectors agree, `start_branch` identifies the entire network with the selected projection. The caller must establish agreement. This matters when a dishonest sender could distribute conflicting bits.
 
 ### Which delivery orders are legal?
 
@@ -145,23 +151,21 @@ For example, the [matrix period](../evidence/Examples/Rounds/Period.lean) suppli
 
 For a placed program, [project](Projection.lean) first. The [endpoint runtime](runtime/Endpoint.lean) starts each location with its own inputs and matches sends with receives. The sender determines the recipient and value.
 
-For a message graph with dynamic requests, [`runFlow`](runtime/Runtime.lean) answers requests as execution reaches them. The [queue test](../evidence/Examples/Rounds/Parties.lean) runs each party separately with its own private inputs through `runParty`. Its router interprets the same graph with `interactFlow`.
+[`runFlow`](runtime/Runtime.lean) evaluates the whole message graph for comparison. The [queue tests](../evidence/Examples/Rounds/Parties.lean) compile it before any party requests an input. Each task runs its own projected code. A queue connects the two endpoints of one crossing. The task launcher waits for completion and reads the declared outputs.
 
-At an action, the router supplies the ordered arguments to its owner and waits for a reply. Everyone else skips the action. At a choice, only parties that might act in either arm receive the decision. The router evaluates each pure binding once. A party keeps no copy of the router’s message store.
-
-**Trust boundary.** The router sees intermediate messages, including private openings. Keep that state within the implementation that is allowed to see them. The interface specifies the logical deliveries to each party. It does not implement confidential transport between mutually distrusting machines. The [test transport](../evidence/Examples/Rounds/Parties.lean) runs each party on a separate task and checks that both sides consume every delivery and reply.
+The examples place the initial statement, pure expressions, selectors and final results at the verifier. This is an explicit choice for these fixtures. Any argument to such an expression is disclosed to the verifier. Keep computations on private data at their owner. The compiler checks the allowed readers before sharing a selector with the parties in its arms. Invalid selectors disable both arms. A disabled edge sends nothing.
 
 The private request fixes **what** the party needs. The provider supplies the answer **when** the round runs. Lean checks that the request belongs to the party and that the answer has the type the function expects. The provider receives the request alone. It can sample fresh bits, return retained data or report a measurement.
 
 For a timed memory read, the prover requests its store. Its function uses the address message to select the word. Once the reply arrives, the attester requests the elapsed time for that read. The address changes with the challenge. The requests stay fixed.
 
-An absent dependency sends a skip. The party makes no private request and sends no reply. A missing answer or an aborted computation leaves that message absent. Independent rounds continue. A one-bit verdict of zero is a completed message. An empty message is also present, but cannot be a verdict.
+An absent dependency suppresses the private request. Other declared inputs can still cross their edges. A missing answer or an aborted computation leaves that message absent. Independent rounds continue. A one-bit verdict of zero is a completed message. An empty message is also present, but cannot be a verdict.
 
 `Message` is a list of bits. The [encoding helpers](protocols/Encoding.lean) pack fixed-width words for concrete examples. A verifier [combines the labelled results](protocols/Composition.lean) only if each belongs to it. [Lean proves](../security/Proofs/Protocols/Composition.lean) that every selected result must be exactly `[true]` for the conjunction to return one.
 
 ### What Lean checks
 
-[Projection laws](../security/Proofs/Protocols/Dataflow.lean) show that composing graphs sequences the party programs. Rewiring preserves a party program given the same deliveries. The separate-task tests compare execution against `runFlow`. A general equivalence proof for connected channels remains open.
+The tests compare verdicts and per-party requests with the reference evaluator. The [branch laws](../security/Proofs/Projection.lean) apply to projected programs. A general proof about the IO compiler and its queues remains open. In particular, the reference log records a skip when any argument is missing. [Two input wires](../evidence/Proofs/Examples/Placement.lean) suffice to prove that this aggregate observation can lose information. The tests use local tasks and assume providers return a value or absence.
 
 The [security experiment](../security/Properties/Execution.lean) runs `interactFlow` with arbitrary prover replies. [Lean proves](../security/Proofs/Protocols/Execution.lean) that the resulting deliveries reproduce the graph result. [Composition](../security/Proofs/Protocols/Composition.lean) recovers the log for each child even when the number of turns depends on the declaration.
 

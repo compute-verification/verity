@@ -92,4 +92,21 @@ private def attempt (x r : Option Nat) (senders : List Site) :
 #guard attempt (some 2) (some 5) [worker,service,worker] ==
   some ([(worker,some 2),(service,some 7),(worker,some 9)],true)
 
+/-- A skipped request hides its arguments in reference replay. On direct
+    wires the worker already saw the first bit when the second went missing.
+    Thus matching a verdict cannot justify replacing the worker's view. -/
+theorem skip_loses_information :
+    let args := fun b => (#v[some [b], none].get : Fin 2 → Option Message)
+    ¬ ∃ recover : Option (List Message) → List (Option (Option Message)), ∀ b,
+      recover ((List.ofFn (args b)).mapM id) =
+        Endpoint.history worker (Projection.deliveries
+          (fun _ => service) (fun _ => worker) (args b)) := by
+  rintro args ⟨recover, h⟩
+  have ht := h true
+  have hf := h false
+  change recover none = [some (some [true]), some none] at ht
+  change recover none = [some (some [false]), some none] at hf
+  have bad := ht.symm.trans hf
+  contradiction
+
 end Rounds.Examples.Placement
