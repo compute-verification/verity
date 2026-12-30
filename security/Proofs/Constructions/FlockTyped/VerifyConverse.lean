@@ -82,6 +82,43 @@ theorem in_range {C : Array (Array F128)} {j : ℕ} (h : (C[j]!).size = 1) : j <
   rw [getElem!_neg C j hj] at h
   cases h
 
+/-- **A stream that answers a program's frames runs the program**, where the program runs on every record that fits the
+    stream's coins with some bytes, and emits those frames on each record of these coins that retains its bytes: the
+    record that retains just those bytes runs it, so they are the frames', which the stream retained. -/
+theorem runs_of_answers (prog : _root_.Flock.Transcript.TM Unit) (dom : ByteArray) (rounds : Array Round)
+    (wfs : RoundsWF rounds) (kept : AllRetained rounds) (E : ℕ) (hE : E ≤ rounds.size)
+    (runs : RunsW (rounds.map (·.coins)) prog 0 E ()) (fs : List Frame)
+    (emitted : ∀ F t, prog (_root_.Flock.Transcript.init (retained (rounds.map (·.coins)) F) dom) = .ok ((), t) →
+      Emitted ⟨retained (rounds.map (·.coins)) F, 0, ByteArray.empty⟩ t fs)
+    (len : (chunks fs).1.length = rounds.size)
+    (answers : ∀ j < rounds.size, (rounds[j]!).answers ⟨(encs ((chunks fs).1.getD j [])).toArray⟩) :
+    ∃ t, prog (_root_.Flock.Transcript.init rounds dom) = .ok ((), t) ∧ t.k = rounds.size := by
+  set κ := rounds.map (·.coins) with hκ
+  have csize : κ.size = rounds.size := by simp [κ]
+  obtain ⟨P', F, hF⟩ := runs.2 (_root_.Flock.Transcript.init rounds dom).pending
+  have run' := hF (retained κ F) (retained_fits κ F E (by omega)) (retained_wf κ F)
+  have e := emitted F _ run'
+  have lenE : (chunks fs).1.length = E := by have := e.k; simp only [Nat.zero_add] at this; omega
+  have fits : Fits κ F rounds 0 E := fun j _ hj => by
+    have hjs : j < rounds.size := by omega
+    have rj := e.ret j (by omega)
+    simp only [Nat.zero_add] at rj
+    have em : (if j = 0 then ByteArray.empty.data.toList else []) = [] := by split <;> rfl
+    rw [em, List.nil_append] at rj
+    have hb : ((retained κ F)[j]!).bytes = some (F j) := by
+      rw [getElem!_pos _ j (by simp [retained]; omega)]; simp [retained]
+    have hFj := (answers_retained hb (answers_of_retains rj)).symm
+    obtain ⟨B, hB⟩ := kept j hjs
+    have hBj := answers_retained hB (answers j hjs)
+    rw [getElem!_pos _ j hjs] at hB
+    refine ⟨rounds[j], Array.getElem?_eq_getElem hjs, ?_, ?_, ?_⟩
+    · have := wfs j hjs; rw [getElem!_pos _ j hjs] at this
+      rw [← this, show κ[j]! = rounds[j].coins by
+        simp only [κ]; rw [getElem!_pos _ j (by simpa using hjs), Array.getElem_map]]
+    · simp only [κ]; rw [getElem!_pos _ j (by simpa using hjs), Array.getElem_map]
+    · rw [hB, hFj, ← hBj]
+  exact ⟨⟨rounds, E, P'⟩, hF rounds fits wfs, by show E = _; omega⟩
+
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
@@ -110,10 +147,10 @@ theorem repProg_of_framed (retain : st.tags.retainRounds = true) (text : String)
   obtain ⟨hdim, -⟩ := fast100_dims st.m sch fast
   have hlv : ∀ i < sch.levels.size, LevelSeam (sch.levels.getD i default) := fun i hi =>
     fast100_level st.m sch fast _ (by unfold Array.getD; rw [dite_eq_left hi]; exact Array.getElem_mem hi)
-  have csize : κ.size = s.rounds.size := by simp [κ, coinsOf]
-  obtain ⟨P', F, hF⟩ := runs.2 (_root_.Flock.Transcript.init s.rounds dom).pending
-  -- the record that retains F runs the program, and so emits the rep's frames
-  have run' := hF (retained κ F) (retained_fits κ F E (by omega)) (retained_wf κ F)
+  have kept : AllRetained s.rounds := decode_allRetained (spec := st.spec) retain decoded s mem
+  unfold framed at frames
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range, decide_eq_true_eq] at frames
+  refine runs_of_answers _ dom s.rounds wfs kept E hE runs _ (fun F t run' => ?_) frames.1 frames.2
   obtain ⟨zc, lc, T, sws, t₁, t₂, t₃, first, second, third, -, e⟩ := repProg_emitted (Setup.ofCircuit st) sch p
     extras (retained κ F) dom hm hdim hlv (retained_all κ F) run'
   rw [claims] at e
@@ -125,33 +162,7 @@ theorem repProg_of_framed (retain : st.tags.retainRounds = true) (text : String)
       (retained_coins κ F j).trans (coins_roundsOf s.rounds j).symm).2.2.2.1
     exact congrArg (fun b => b.1.total) this
   subst hT'
-  have len : (chunks (repFrames (Setup.ofCircuit st) sch dom S.claims p (totalAt S p s.rounds))).1.length
-      = E := by have := e.k; simp only [Nat.zero_add] at this; omega
-  unfold framed at frames
-  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range, decide_eq_true_eq] at frames
-  obtain ⟨flen, fans⟩ := frames
-  rw [len] at flen
-  -- the stream retains F
-  have fits : Fits κ F s.rounds 0 E := fun j _ hj => by
-    have hjs : j < s.rounds.size := by omega
-    have rj := e.ret j (by rw [len]; exact hj)
-    simp only [Nat.zero_add] at rj
-    have em : (if j = 0 then ByteArray.empty.data.toList else []) = [] := by split <;> rfl
-    rw [em, List.nil_append] at rj
-    have hb : ((retained κ F)[j]!).bytes = some (F j) := by
-      rw [getElem!_pos _ j (by simp [retained]; omega)]; simp [retained]
-    have hFj : F j = ⟨(encs ((chunks (repFrames (Setup.ofCircuit st) sch dom S.claims p
-        (totalAt S p s.rounds))).1.getD j [])).toArray⟩ :=
-      (answers_retained hb (answers_of_retains rj)).symm
-    obtain ⟨B, hB⟩ := decode_retained (spec := st.spec) retain decoded s mem _ (Array.getElem_mem_toList hjs)
-    have hBj := answers_retained hB (by have := fans j hjs; rwa [getElem!_pos _ j hjs] at this)
-    refine ⟨s.rounds[j], Array.getElem?_eq_getElem hjs, ?_, ?_, ?_⟩
-    · have := wfs j hjs; rw [getElem!_pos _ j hjs] at this
-      rw [← this, show κ[j]! = s.rounds[j].coins by
-        simp only [κ, coinsOf]; rw [getElem!_pos _ j (by simpa using hjs), Array.getElem_map]]
-    · simp only [κ, coinsOf]; rw [getElem!_pos _ j (by simpa using hjs), Array.getElem_map]
-    · rw [hB, hFj, ← hBj]
-  refine ⟨⟨s.rounds, E, P'⟩, hF s.rounds fits wfs, by omega⟩
+  exact e
 
 theorem openingEnd_le (m k : ℕ) (low : 22 ≤ m) (high : m ≤ 35) (C : Array (Array F128))
     (a : Converse.Answered m C k) : openingEnd m k ≤ C.size := by
