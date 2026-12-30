@@ -314,8 +314,12 @@ theorem vectorM_drop (f : Format X) (ms : List Message) : ∀ (n p : Nat) (v : F
     obtain ⟨rfl, ih⟩ := vectorM_drop f ms n (p + 1) xs ms'' e₃
     refine ⟨by rw [Nat.add_assoc, Nat.add_comm 1 n], fun i => ?_⟩
     cases i using Fin.cases with
-    | zero => simpa using d
-    | succ i => simpa [Nat.add_assoc, Nat.add_comm 1] using ih i
+    | zero =>
+      change _ = some x
+      simpa using d
+    | succ i =>
+      change _ = some (xs i)
+      simpa [Nat.add_assoc, Nat.add_comm 1] using ih i
 
 end readers
 

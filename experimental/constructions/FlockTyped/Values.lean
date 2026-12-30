@@ -6,6 +6,12 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
 
+/-- x, then the values of v. A plain match: compiled, `Fin.cases` at an index evaluates its values at every index below, so
+a nest of them doubles its time at each value. -/
+def prepend {X : Type} {n : Nat} (x : X) (v : Fin n → X) : Fin (n + 1) → X
+  | ⟨0, _⟩ => x
+  | ⟨i + 1, h⟩ => v ⟨i, Nat.lt_of_succ_lt_succ h⟩
+
 /-- A public region of every block: the in-block positions whose address bits off `free` are `fixed`'s, the i-th of
     them the one whose bit `free[t]` is bit t of i; one sequence of bits per block. The free bits are distinct and at
     most 24, the link points' coordinates for them. -/

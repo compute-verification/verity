@@ -13,12 +13,6 @@ structure Codec (X : Type) where
   encode : X → Message
   decode : Message → Option X
 
-/-- x, then the values of v. A plain match: compiled, `Fin.cases` at an index evaluates its values at every index below, so
-a nest of them doubles its time at each value. -/
-def prepend {X : Type} {n : Nat} (x : X) (v : Fin n → X) : Fin (n + 1) → X
-  | ⟨0, _⟩ => x
-  | ⟨i + 1, h⟩ => v ⟨i, Nat.lt_of_succ_lt_succ h⟩
-
 /-! ## Formats: how a value is written on a wire, and read back from the front of one -/
 
 /-- A value written as bits, and read from the front of a message, with what is left. -/
