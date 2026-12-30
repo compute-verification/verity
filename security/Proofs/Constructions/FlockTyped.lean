@@ -19,6 +19,8 @@ import Proofs.Constructions.FlockTyped.DeployedOpening
 import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
 import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
+import Proofs.Constructions.FlockTyped.DeployedOpeningRun
+import Proofs.Constructions.FlockTyped.DeployedOpeningLoop
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
@@ -53,6 +55,10 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `join_tracks`, `begin_tracks`).
 `DeployedOpeningQueries.lean`, the queries' sum and the last equation are the deployed ones (`enforced_deployed`,
 `lastEquation_deployed`).
+`DeployedOpeningRun.lean`, the typed response, coins and openings read from a deployed proof and record, the refusals
+the typed check cannot see (`Shape`), and the schedule's facts (`matches_of`); `DeployedOpeningLoop.lean`, the deployed
+lane rounds (`challenges_run`), a level's claim, queries and paths (`level_tracks`, `merkle_level`, `enforced_level`)
+and the level loop beside the typed fold (`loop_run`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
 queries' law (`ask_correct`).
