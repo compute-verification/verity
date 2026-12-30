@@ -43,6 +43,10 @@ import Proofs.Constructions.FlockTyped.DeployedSetup
 import Proofs.Constructions.FlockTyped.DeployedPhasesConverse
 import Proofs.Constructions.FlockTyped.RingSwitchEvents
 import Proofs.Constructions.FlockTyped.RingSwitchMasked
+import Proofs.Constructions.FlockTyped.DeployedSession
+import Proofs.Constructions.FlockTyped.DeployedSessionFrames
+import Proofs.Constructions.FlockTyped.DeployedSessionConverse
+import Proofs.Constructions.FlockTyped.DeployedSessionSound
 
 /-!
 # Flock's two sumchecks: their laws and ties
