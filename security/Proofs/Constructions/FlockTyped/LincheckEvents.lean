@@ -81,12 +81,12 @@ the last coin. -/
 theorem last_apart (elements : List F) (nodup : elements.Nodup) (lagrange : F → Fin 64 → F) (skip : SkipDomain F)
     (d : Fin 64 → F) (W O V : Fin 64 → F[X]) (P : SkipPolynomials lagrange skip d W O V) (S : Constraints) (z : Table S) (ρ : Fin (S.m - 6) → F)
     (r : Fin (S.kLog - 6) → F) (row : Fin 64 → F)
-    (ne : row ≠ fun s : Fin 64 => fold 64 (S.kLog - 6) r (lincheckWitness S ρ z) s.val) :
+    (ne : row ≠ fun s : Fin 64 => lincheckFold (S.kLog - 6) r (lincheckWitness S ρ z) s.val) :
     hits elements (fun last =>
       (⟨dot row (skipWeights lagrange last), lagrange last, lincheckPoint S r ρ⟩ : Claim F F S).Holds z) ≤ 63 := by
   classical
   obtain ⟨hW, hWd, hL, -, -, -, -, -⟩ := P
-  let true : Fin 64 → F := fun s => fold 64 (S.kLog - 6) r (lincheckWitness S ρ z) s
+  let true : Fin 64 → F := fun s => lincheckFold (S.kLog - 6) r (lincheckWitness S ρ z) s
   obtain ⟨s₀, hs₀⟩ := Function.ne_iff.mp ne
   let q : F[X] := ∑ s, Polynomial.C (row s - true s) * W s
   have weights : ∀ (u : Fin 64 → F) last, dot u (skipWeights lagrange last) = ∑ s, u s * (W s).eval last := by
@@ -108,8 +108,8 @@ theorem last_apart (elements : List F) (nodup : elements.Nodup) (lagrange : F �
 /-- **The companion**, a plain implication, no event: if the rounds' last claim is false and the folded circuit's
 equation holds, the row is not the witness folded at the round coins. -/
 theorem last_claim_false {n : ℕ} (r : Fin n → F) (c w : ℕ → F) (row : Fin 64 → F) (final : F)
-    (wrong : final ≠ lincheckTruth n (before r n) c w) (holds : dot row (fold 64 n r c) = final) :
-    row ≠ fun s : Fin 64 => fold 64 n r w s.val := by
+    (wrong : final ≠ lincheckTruth n (before r n) c w) (holds : dot row (lincheckFold n r c) = final) :
+    row ≠ fun s : Fin 64 => lincheckFold n r w s.val := by
   intro h
   rw [h] at holds
   exact wrong (by rw [← holds, lincheckTruth_fold, dot_eq])
@@ -139,7 +139,7 @@ theorem lincheck_rounds_sound [CharP F 2] (elements : List F) (nodup : elements.
     (m : (Fin n → F) → Fin n → F × F)
     (causal : ∀ (i : Fin n) r r', (∀ j : Fin n, j.val < i.val → r j = r' j) → m r i = m r' i)
     (wrong : claim ≠ sum (64 * 2 ^ n) fun i => c i * w i) :
-    hits (draws elements n) (fun r => claimAfter r claim (m r) = sum 64 fun s => fold 64 n r c s * fold 64 n r w s) ≤
+    hits (draws elements n) (fun r => lincheckRounds r claim (m r) = sum 64 fun s => lincheckFold n r c s * lincheckFold n r w s) ≤
       n * (2 * elements.length ^ (n - 1)) :=
   lincheck_moves.sound (fun _ _ => update_apart elements nodup) (fun _ => ()) (fun _ => trivial) c w claim m causal wrong
 
@@ -158,7 +158,7 @@ def LincheckEvent (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S
   (∃ i : Fin (S.kLog - 6), claims next msg.rounds c.rounds start i ≠
       lincheckTruth (S.kLog - 6) (before c.rounds i) circuit witness ∧
     claims next msg.rounds c.rounds start (i + 1) = lincheckTruth (S.kLog - 6) (before c.rounds (i + 1)) circuit witness) ∨
-  (msg.row ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) c.rounds witness s.val) ∧
+  (msg.row ≠ (fun s : Fin 64 => lincheckFold (S.kLog - 6) c.rounds witness s.val) ∧
     (⟨dot msg.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩ : Claim F F S).Holds z)
 
 /-- **The lincheck's cover**, for a fixed table and any messages at any coins. If a claim in is false (a on A·z, b on
@@ -174,13 +174,13 @@ theorem lincheck_cover [CharP F 2] (lagrange : F → Fin 64 → F) (S : Constrai
   unfold LincheckEvent
   intro circuit witness start next
   rw [checkLincheck_eq] at holds
-  have equation : dot msg.row (fold 64 (S.kLog - 6) c.rounds circuit) =
-      claimAfter c.rounds start msg.rounds :=
+  have equation : dot msg.row (lincheckFold (S.kLog - 6) c.rounds circuit) =
+      lincheckRounds c.rounds start msg.rounds :=
     holds _ (List.mem_singleton_self _)
   by_cases batch : start = sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i
   · exact .inl ⟨wrong, batch⟩
   refine .inr ?_
-  by_cases last : claimAfter c.rounds start msg.rounds = lincheckTruth (S.kLog - 6) (before c.rounds (S.kLog - 6)) circuit witness
+  by_cases last : lincheckRounds c.rounds start msg.rounds = lincheckTruth (S.kLog - 6) (before c.rounds (S.kLog - 6)) circuit witness
   · exact .inl (rounds_flip lincheckHalve lincheckClaim next (fun _ => ()) circuit witness msg.rounds c.rounds start batch last)
   · exact .inr ⟨last_claim_false c.rounds circuit witness msg.row _ last equation, out⟩
 

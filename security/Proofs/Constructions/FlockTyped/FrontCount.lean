@@ -278,10 +278,10 @@ theorem count_lincheckRounds (causal : f.Causal) :
       (evOf skip pinned f t).a * t.2.2.2.1.1 + (evOf skip pinned f t).b + t.2.2.2.1.2 ≠
         (sum (64 * 2 ^ (S.kLog - 6)) fun i => lincheckCircuit lagrange S t.2.1 t.2.2.1 t.2.2.2.1.1 t.2.2.2.1.2 i *
           lincheckWitness S t.2.2.1 z i) ∧
-      claimAfter t.2.2.2.2.1 ((evOf skip pinned f t).a * t.2.2.2.1.1 + (evOf skip pinned f t).b + t.2.2.2.1.2)
+      lincheckRounds t.2.2.2.2.1 ((evOf skip pinned f t).a * t.2.2.2.1.1 + (evOf skip pinned f t).b + t.2.2.2.1.2)
           (f.lrounds t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1) =
-        sum 64 fun s => fold 64 (S.kLog - 6) t.2.2.2.2.1 (lincheckCircuit lagrange S t.2.1 t.2.2.1 t.2.2.2.1.1 t.2.2.2.1.2) s *
-          fold 64 (S.kLog - 6) t.2.2.2.2.1 (lincheckWitness S t.2.2.1 z) s) ≤
+        sum 64 fun s => lincheckFold (S.kLog - 6) t.2.2.2.2.1 (lincheckCircuit lagrange S t.2.1 t.2.2.1 t.2.2.2.1.1 t.2.2.2.1.2) s *
+          lincheckFold (S.kLog - 6) t.2.2.2.2.1 (lincheckWitness S t.2.2.1 z) s) ≤
       q ^ (S.m - 13) * (q * (q ^ (S.m - 6) * (q * q * ((S.kLog - 6) * (2 * q ^ (S.kLog - 6 - 1)) *
         (q * ((q ^ 7) ^ S.claims * q ^ S.claims)))))) := by
   unfold frontCoinDraws
@@ -293,8 +293,8 @@ theorem count_lincheckRounds (causal : f.Causal) :
   let circuit := lincheckCircuit lagrange S zc ρ ab.1 ab.2
   let witness := lincheckWitness S ρ z
   refine (hits_pairs_left _ _ _ (fun lr => start ≠ (sum (64 * 2 ^ (S.kLog - 6)) fun i => circuit i * witness i) ∧
-      claimAfter lr start (f.lrounds o zc ρ ab lr) =
-        sum 64 fun s => fold 64 (S.kLog - 6) lr circuit s * fold 64 (S.kLog - 6) lr witness s)
+      lincheckRounds lr start (f.lrounds o zc ρ ab lr) =
+        sum 64 fun s => lincheckFold (S.kLog - 6) lr circuit s * lincheckFold (S.kLog - 6) lr witness s)
     fun _ _ h => h).trans ?_
   simp only [length_pairs, length_draws]
   refine Nat.mul_le_mul_right _ ?_
@@ -307,7 +307,7 @@ omit [CharP F 2] in
 theorem count_last (d : Fin 64 → F) (W O V : Fin 64 → Polynomial F) (P : SkipPolynomials lagrange skip d W O V) :
     hits (frontCoinDraws elements S) (fun t =>
       f.row t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1 ≠
-        (fun s : Fin 64 => fold 64 (S.kLog - 6) t.2.2.2.2.1 (lincheckWitness S t.2.2.1 z) s.val) ∧
+        (fun s : Fin 64 => lincheckFold (S.kLog - 6) t.2.2.2.2.1 (lincheckWitness S t.2.2.1 z) s.val) ∧
       (⟨dot (f.row t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1) (skipWeights lagrange t.2.2.2.2.2.1),
         lagrange t.2.2.2.2.2.1, lincheckPoint S t.2.2.2.2.1 t.2.2.1⟩ : Claim F F S).Holds z) ≤
       q ^ (S.m - 13) * (q * (q ^ (S.m - 6) * (q * q * (q ^ (S.kLog - 6) * (63 * ((q ^ 7) ^ S.claims * q ^ S.claims)))))) := by
@@ -318,12 +318,12 @@ theorem count_last (d : Fin 64 → F) (W O V : Fin 64 → Polynomial F) (P : Ski
   refine (hits_pairs_right _ _ _ _ fun ab _ => ?_).trans (le_of_eq (by rw [length_pairs]))
   refine (hits_pairs_right _ _ _ _ fun lr _ => ?_).trans (le_of_eq (by rw [length_draws]))
   refine (hits_pairs_left _ _ _ (fun last => f.row o zc ρ ab lr ≠
-        (fun s : Fin 64 => fold 64 (S.kLog - 6) lr (lincheckWitness S ρ z) s.val) ∧
+        (fun s : Fin 64 => lincheckFold (S.kLog - 6) lr (lincheckWitness S ρ z) s.val) ∧
       (⟨dot (f.row o zc ρ ab lr) (skipWeights lagrange last), lagrange last, lincheckPoint S lr ρ⟩ : Claim F F S).Holds z)
     fun _ _ h => h).trans ?_
   simp only [length_pairs, length_draws]
   refine Nat.mul_le_mul_right _ ?_
-  by_cases ne : f.row o zc ρ ab lr ≠ (fun s : Fin 64 => fold 64 (S.kLog - 6) lr (lincheckWitness S ρ z) s.val)
+  by_cases ne : f.row o zc ρ ab lr ≠ (fun s : Fin 64 => lincheckFold (S.kLog - 6) lr (lincheckWitness S ρ z) s.val)
   · exact (hits.mono _ fun e h => h.2).trans (last_apart elements nodup lagrange skip d W O V P S z ρ lr _ ne)
   · exact (hits.zero _ fun e _ h => ne h.1).le.trans (Nat.zero_le _)
 

@@ -1,3 +1,4 @@
+import constructions.FlockTyped.Lincheck
 import constructions.FlockTyped.Zerocheck
 import constructions.FlockTyped.RingSwitch
 
