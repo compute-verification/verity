@@ -16,7 +16,7 @@ abbrev Address := Fin 2 → Fin 2
 def f (a : Address) := response (fun _ => false) a
 
 /-- The k bits can be any functions of the data fixed before the challenges.
-    One circuit with at most w AND or XOR gates must be exact on all draws. -/
+    One circuit with at most w AND or XOR gates must be exact on all inputs. -/
 def feasible {J : Type} (y : Draw 2 2 → J → Bool) (k w : Nat) : Prop :=
   Complexity.Prepared Binary.eval (fun _ => True) Prod.fst challenge y w k
 
@@ -36,42 +36,25 @@ theorem build {J : Type} {y : Draw 2 2 → J → Bool} {n : Nat} (hw : n ≤ w) 
     exactly when the two addresses coincide. -/
 theorem alone (a : Address) (k w : Nat) :
     feasible (f a) k w ↔ 1 ≤ k ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 2 ≤ k) := by
-  constructor
-  · rintro ⟨save,run⟩
-    change inputs 2 save ⟶[Binary.eval,fun _ => True,w] f a at run
-    obtain ⟨diff,new⟩ := fresh (fun _ => false) a save (full 2 2)
-    have gates : 2 ≤ w := by simpa using run.lower _ diff new
-    have bit : 1 ≤ k := by
-      cases k with
-      | succ k => omega
-      | zero =>
-        obtain ⟨C,_,feed,read,ok⟩ := run
-        let x : Draw 2 2 := (fun _ => false, fun _ => false)
-        let y : Draw 2 2 := (fun _ => true, fun _ => false)
-        have same : inputs 2 save x = inputs 2 save y := by
-          funext i; cases i with
-          | inl j => exact Fin.elim0 j
-          | inr _ => rfl
-        have eq := ok x trivial
-        rw [same,ok _ trivial] at eq
-        exact absurd (congrFun eq 0) (by simp [x,y,f,response])
-    refine ⟨bit,gates,?_⟩
-    by_cases same : a 0 = a 1
-    · exact .inl same
-    have all (i : Fin 2) : ∃ j, a j = i := by
-      by_cases h : a 0 = i
-      · exact ⟨0,h⟩
-      · exact ⟨1,by omega⟩
-    exact .inr (Reads.necessary (fun _ => false) a save (full 2 2) all
-      ((Complexity.no_message Binary.eval _).mpr run)).1
-  · rintro ⟨hk,hw,same|space⟩
-    · apply build hw (fun x _ => x (a 0)) (fun i => .inr (.inl i))
-        (fun _ => .inl ⟨0,by omega⟩) Sum.inl
-      intro x
-      rw [Fin.forall_fin_two]
-      simp [inputs,f,response,same]
-    · exact (Reads.split k 0 _).mp (passiveAttainable (fun _ => false) a
-        Binary.Op.add (fun _ => rfl) space hw)
+  have cost : feasible (f a) k w ↔ distinct a ≤ k ∧ 2 ≤ w :=
+    selected (eval := Binary.eval) (fun _ => false) a id (fun _ _ h => h)
+      (full 2 2) Binary.Op.add (fun _ => rfl)
+  rw [cost]
+  simp [distinct,touched,List.finRange_succ,List.ofFn_succ,List.countP_cons]
+  split <;> split <;> omega
+
+/-- Echoing the challenges answers at least one of two distinct reads
+    on 12 of 16 inputs. Neither fixed position exceeds half. -/
+theorem echo :
+    let y := fun x : Bits 2 × Bits 2 => x.2
+    let ok := fun x i => f id x i == y x i
+    let xs := draws 2 2
+    feasible y 0 0 ∧ xs.length = 16 ∧
+      xs.countP (fun x => ok x 0 || ok x 1) = 12 ∧
+      ∀ i, xs.countP (fun x => ok x i) = 8 := by
+  refine ⟨?_,by decide +kernel⟩
+  exact build (Nat.le_refl 0) (fun _ => Fin.elim0) Fin.elim0 Fin.elim0
+    (fun i => .inr (.inr (.inl i))) (fun _ _ => rfl)
 
 private def base : Draw 2 2 := (fun _ => true, fun _ => false)
 private def flip (i : Fin 2) : Draw 2 2 := (base.1, fun j => decide (i = j))

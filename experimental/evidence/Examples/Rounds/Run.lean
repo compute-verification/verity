@@ -52,7 +52,7 @@ private def evaluate (graph : Protocol (Local Input) (Fin 0) Unit) (x : Recordin
 
 -- The parties produce replies online. Neither path needs a history.
 private def projects (graph : Protocol (Local Input) (Fin 0) Unit) (x : Recording) : IO Bool := do
-  let out ← separate graph (fun request => IO.ofExcept (supply x request)) Fin.elim0
+  let out ← separate graph "V" [] (fun request => IO.ofExcept (supply x request)) Fin.elim0
   return (evaluate graph x).toOption == some (out ())
 
 private def samples (ok : Recording → Bool) : Bool :=

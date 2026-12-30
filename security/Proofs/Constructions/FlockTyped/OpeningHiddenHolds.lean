@@ -207,7 +207,7 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
     have hpad : r.2.handOver.padding.length = lv0.tPad := by rw [hr]; simp [hr0, hiddenRounds_eq, Blinds.padding]
     have hlanes0' : r.2.lanes.length + 1 = lv0.lanes := by
       rw [hlanes0, lanes0_eq]
-      show _ = (sch.getD 0 ⟨0, 0, 0, 0⟩).lanes
+      show _ = (sch.getD 0 noLevel).lanes
       rw [List.getD_eq_getElem?_getD]
       have := (hfit.2.2.1 0 (by rw [hlen]; omega)).1
       simpa [fcAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show 0 < k.opening.folds.length by omega)]

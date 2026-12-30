@@ -1,5 +1,6 @@
 module
 
+public import Std.Sync.Mutex
 public import evidence.Reference.Schedule
 public import evidence.Examples.Rounds.Parties
 public import verity.circuits.Dataflow
@@ -167,19 +168,37 @@ def exercise : IO Unit := do
   let check : Protocol (Local Input) (Fin 3) Unit := .prim (.action (.all "V"))
   let graph : Protocol (Local Input) (Fin 0) Unit :=
     (check.rewire fun i => (i,())).comp ((fetch.map 3).rewire Prod.snd)
-  let requests ← IO.mkRef ([] : List Event)
-  let provider : Provider Input IO := fun {_ _} request => do
-    let (result,events) := (supply request).run (← requests.get)
-    requests.set events
+  let requests ← Std.Mutex.new ([] : List Event)
+  let provider : Provider Input IO := fun {_ _} request => requests.atomically do
+    let (result,events) := (supply request).run (← get)
+    set events
     return result
-  let sent ← separate graph provider Fin.elim0
-  unless sent () == some [true] && (← requests.get) == [Event.request,.request,.request] do
+  let sent ← separate graph "V" [] provider Fin.elim0
+  unless sent () == some [true] && (← requests.atomically get) == [Event.request,.request,.request] do
     throw (IO.userError "map through the party runtime")
+  requests.atomically (set ([] : List Event))
+  let rejected ← try
+    let _ ← separate withAttester "V" [] provider (fun _ => some [true])
+    pure false
+  catch e => pure (e.toString.contains "choice at V")
+  unless rejected && (← requests.atomically get).isEmpty do
+    throw (IO.userError "private choice reached a provider")
+  -- Permission to receive a choice does not grant the verifier permission
+  -- to read a selector owned by P.
+  let foreignGuard ← try
+    let _ ← separate (withAttester.comp fetch) "V" ["P"] provider Fin.elim0
+    pure false
+  catch e => pure (e.toString.contains "undisclosed choice")
+  unless foreignGuard && (← requests.atomically get).isEmpty do
+    throw (IO.userError "implicit selector disclosure")
   for selector in [some [true],some [false],some [],none] do
-    requests.set []
-    let outputs ← separate withAttester provider (fun _ => selector)
+    requests.atomically (set ([] : List Event))
+    let outputs ← separate withAttester "V" ["P"] provider (fun _ => selector)
     let (expected,report,log) := observe selector
-    unless outputs 0 == expected && outputs 1 == report && (← requests.get) == log.drop 1 do
+    -- The clock has no dependency on the choice. Compare per-party histories.
+    let seen ← requests.atomically get
+    unless outputs 0 == expected && outputs 1 == report &&
+        seen.filter (· == .clock) == [.clock] && seen.filter (· != .clock) == (log.drop 1).filter (· != .clock) do
       throw (IO.userError "party projection changed an arm or the independent attester")
   IO.println "Dataflow passed shared outputs, independent requests and both conditional interpretations"
 

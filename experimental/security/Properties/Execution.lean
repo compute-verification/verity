@@ -2,21 +2,15 @@ module
 
 public import verity.runtime.Runtime
 
-/-! A record of what the router actually delivered. No wiring, requests or
+/-! A record of deliveries in reference replay. No wiring, requests or
     executable code are stored in it. A choice records its actual audience.
+    A skip records no arguments. Direct wires can reveal partial arguments.
     A skipped turn differs from a reached turn whose reply was an abort. -/
 
 @[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Verity
-
-inductive Delivery where
-  | turn (index : Nat) (party : Party) (args : Option (List Message)) (reply : Option Message)
-  | choice (recipients : List Party) (selected : Option Bool)
-  deriving DecidableEq
-
-abbrev Log := List Delivery
 
 namespace Execution
 variable {I : Inputs} {X Y : Type}

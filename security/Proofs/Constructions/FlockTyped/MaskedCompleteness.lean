@@ -122,7 +122,8 @@ theorem rankFails_few (packing : Packing E) (pinned : Fin 7 → E) {S : Constrai
   unfold RankFails
   cases h : maskRanked packing pinned S sl [d.2.first, d.2.second]
   · rfl
-  · have := le_of_columnsIndependent _ _ _ h
+  · rw [maskRanked, independentColumns_eq] at h
+    have := le_of_columnsIndependent _ _ _ h
     simp only [List.flatMap_cons, List.flatMap_nil, MaskedCoins.maskPoints, List.length_append, List.length_cons,
       List.length_nil, List.length_map] at this
     omega

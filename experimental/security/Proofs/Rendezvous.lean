@@ -1,6 +1,7 @@
 module
 
 public import security.Proofs.Projection
+public import security.Definitions.Causality
 
 /-! Every maximal sequence of synchronous rendezvous completes with the prescribed results. -/
 @[expose] public section
@@ -20,11 +21,8 @@ inductive Completes (y : ∀ l, A l) : Nat → ((∀ l, Endpoint L V (A l))) →
   | more {p n} : (∃ e q, Step p q e) →
       (∀ e q, Step p q e → Completes y n q) → Completes y (n+1) p
 
-/-- Keep all and only this endpoint's sends and receives, in order. -/
-def traffic [DecidableEq L] (l : L) (t : List (Delivery L V)) :=
-  t.filter fun e => decide (l = e.src ∨ l = e.dst)
-
-private theorem step?_iff [DecidableEq L] {p q : ∀ l, Endpoint L V (A l)} {e : Delivery L V}
+/-- A concrete step succeeds exactly on a permitted rendezvous of this sender. -/
+theorem step?_iff [DecidableEq L] {p q : ∀ l, Endpoint L V (A l)} {e : Delivery L V}
     {a : L} {allow : Delivery L V → Bool} :
     step? p a allow = some (e, q) ↔ a = e.src ∧ allow e ∧ Step p q e := by
   constructor
@@ -346,37 +344,34 @@ theorem completes [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {t : List (Del
 section
 variable [DecidableEq L] {α : Type} {l : L} {p : Endpoint L V α}
 
-/-- A local history records received values and counts the endpoint's own sends.
-    No information about other peers' exchanges is needed. -/
-def history (l : L) (t : List (Delivery L V)) : List (Option V) :=
-  t.filterMap fun e =>
-    if l = e.src then some none else if l = e.dst then some (some e.value) else none
-
-private def resume : Endpoint L V α → List (Option V) → Option (Endpoint L V α)
-  | p, [] => some p
-  | .send _ _ k, none :: t => resume k t
-  | .recv _ k, some v :: t => resume (k v) t
+-- Replay a local prefix. The endpoint supplies each peer and sent value.
+private def resume (l : L) : Endpoint L V α → List (Option V) →
+    Option (List (Delivery L V) × Endpoint L V α)
+  | p, [] => some ([],p)
+  | .send b v k, none :: t => (resume l k t).map fun (u,q) => (⟨l,b,v⟩ :: u,q)
+  | .recv a k, some v :: t => (resume l (k v) t).map fun (u,q) => (⟨a,l,v⟩ :: u,q)
   | _, _ => none
 
 private theorem resume_execute {net r : ∀ l, Endpoint L V (A l)} {t : List (Delivery L V)}
     (ran : execute net (t.map Delivery.src) = some (t,r)) (l : L) :
-    resume (net l) (history l t) = some (r l) := by
+    resume l (net l) (history l t) = some (traffic l t,r l) := by
   induction t generalizing net with
   | nil =>
     simp [execute,executePrefix] at ran
-    subst r; simp [history,resume]
+    subst r; simp [history,traffic,resume]
   | cons e t ih =>
     obtain ⟨q,step,rest⟩ := execute_cons.mp ran
     have after := ih rest
     by_cases src : l = e.src
     · subst l
-      simpa [history,resume,step.sender] using after
+      simp [history,traffic,resume,step.sender] at after ⊢
+      rw [after]
     by_cases dst : l = e.dst
     · subst l
       obtain ⟨k,recv,eq⟩ := step.receiver
-      simp [history,resume,recv,src,eq]
-      exact after
-    simpa [history,src,dst,step.other _ src dst] using after
+      simp [history,traffic,resume,recv,src,eq] at after ⊢
+      rw [after]
+    simpa [history,traffic,src,dst,step.other _ src dst] using after
 
 /-- With one endpoint fixed, a local history determines its entire remaining
     computation, even when its peers, scheduler and stopping policy change. -/
@@ -387,11 +382,26 @@ theorem same_state {left right r s : ∀ l, Endpoint L V (A l)}
   have x := resume_execute (executePrefix_iff.mp a).2.2 l
   have y := resume_execute (executePrefix_iff.mp b).2.2 l
   rw [initial,same,y] at x
-  exact (Option.some.inj x).symm
+  exact (Prod.mk.inj (Option.some.inj x)).2.symm
+
+/-- Given the starting endpoint, its compact history recovers all its
+    traffic and remaining computation. Peers and schedules may vary. -/
+theorem local_fixed {Ω : Type} (l : L) (start : Ω → ∀ l, Endpoint L V (A l))
+    (schedule : Ω → List L) (allow : Ω → Delivery L V → Bool) :
+    let run := fun w => executePrefix (start w) (schedule w) (allow w)
+    Security.FixedBy (fun w => (start w l,history l (run w).1))
+      (fun w => (traffic l (run w).1,(run w).2 l)) := by
+  intro run u v eq
+  have replay (w : Ω) : resume l (start w l) (history l (run w).1) =
+      some (traffic l (run w).1,(run w).2 l) :=
+    resume_execute (executePrefix_iff.mp (show executePrefix (start w) (schedule w) (allow w) =
+      ((run w).1,(run w).2) from rfl)).2.2 l
+  apply Option.some.inj
+  rw [← replay u,← replay v,(Prod.mk.inj eq).1,(Prod.mk.inj eq).2]
 
 private theorem before_send {b : L} {v : V} {x : α} {s t : List (Delivery L V)}
     (h : Follows l p (s ++ ⟨l,b,v⟩ :: t) x) :
-    ∃ k, resume p (history l s) = some (.send b v k) := by
+    ∃ k, resume l p (history l s) = some (traffic l s,.send b v k) := by
   induction s generalizing p with
   | nil =>
     obtain ⟨_,k,rfl⟩ := start h
@@ -399,9 +409,13 @@ private theorem before_send {b : L} {v : V} {x : α} {s t : List (Delivery L V)}
   | cons e s ih =>
     rw [List.cons_append] at h
     cases h with
-    | send _ rest => simpa [history, resume] using ih rest
-    | recv ne rest => simpa [history, ne, resume] using ih rest
-    | skip a b rest => simpa [history, a, b] using ih rest
+    | send _ rest =>
+      obtain ⟨k,r⟩ := ih rest
+      exact ⟨k,by simp [history,traffic,resume] at r ⊢; rw [r]⟩
+    | recv ne rest =>
+      obtain ⟨k,r⟩ := ih rest
+      exact ⟨k,by simp [history,traffic,ne,resume] at r ⊢; rw [r]⟩
+    | skip a b rest => simpa [history,traffic,a,b] using ih rest
 
 /-- Fix any endpoint, including its private state and randomness. Identical local
     histories force the same next destination and value, even against different peers. -/
@@ -411,7 +425,7 @@ theorem next_send {b c : L} {v w : V} {x y : α} {s t u r : List (Delivery L V)}
   obtain ⟨k,hk⟩ := before_send h
   obtain ⟨j,hj⟩ := before_send g
   rw [same,hj] at hk
-  cases hk
+  cases (Prod.mk.inj (Option.some.inj hk)).2
   exact ⟨rfl,rfl⟩
 
 end

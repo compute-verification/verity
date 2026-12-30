@@ -171,7 +171,7 @@ theorem checkHidden_deployed (S : Constraints) (rep : ℕ) (cap : Array ByteArra
   have l10 : (((hiddenResponse S.m p z).over (S := S) (fun s x => Affine.received x s.index)
       Affine.clear).folds.take 1).all (·.rounds.isEmpty) = true := by
     simp [HiddenResponse.over, hiddenResponse, openingResponse, hn, List.range_succ_eq_map]
-  have l11 : (widesFrom rs (k + 2) (firstLanes S.m)).length = ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩).lanes := by
+  have l11 : (widesFrom rs (k + 2) (firstLanes S.m)).length = ((hiddenSchedule S.m).getD 0 noLevel).lanes := by
     rw [hiddenSchedule_getD S.m 0 (by omega)]; simp [widesFrom, levelAt]
   simp only [l1, l2, l6, l7, l8, l10, ← l11, List.length_modifyHead, beq_self_eq_true,
     Bool.true_and, Bool.and_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]

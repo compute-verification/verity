@@ -154,7 +154,7 @@ open Verity.Security Verity.Security.Leakage
 /-- Exact perfect ZK for Core against adaptive auditors. No separate
     simulator for each conditional law and no hiding assumption. The
     observable cut, e.g. the first k actions in time order, is read
-    from the full log, never from private router state. -/
+    from the full reference log. -/
 theorem private_cut_iff {I : Inputs} {n : Nat} {R T X B : Type}
     (v : Party) (g : Protocol (Local I) (Fin n) Unit) (inputs : Fin n → Message)
     (rs : List R) (ts : List T) (supply : X → R → T → Supply I)

@@ -38,9 +38,10 @@ theorem masked_honest_verdict (codecs : Codecs coin numberBits digest digestBits
   split at sent
   · cases sent
   next free =>
-  have st : c.stops packing pinned (slot s) = false := by
-    simp only [maskedStops, Bool.or_eq_true, not_or, Bool.not_eq_true] at free
-    exact free.1
+  have st : c.stops packing pinned (slot s) = false := Bool.not_eq_true _ ▸ free
+  dsimp only at sent
+  split at sent
+  · cases sent
   rw [masked_run_law coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding node leaf
       tauLeaf saltBits point low s _ c codecs fit,
     masked_honest_law coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing ω
