@@ -31,31 +31,38 @@ theorem gather_isClaim (S : Constraints) (abc extras : Array _root_.Flock.Claim)
 
 /-- **The zerocheck, the lincheck and the ring switch of one accepting deployed repetition, read by the typed checks.**
     With the link claims the typed ones (`extraClaims_link`), the three typed checks hold on the proof's numbers and
-    the record's coins, and the ring switch hands its opening the typed total and the switched claims at the record's
-    coins from where the lincheck left it. -/
+    the record's coins, each phase's from where the last left the record, and the ring switch hands its opening the
+    typed total and the switched claims at its coins. -/
 theorem phases_ringSwitch (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) (realizes : FoldRealizes c S.model)
     (digest cap : ByteArray) (p : _root_.Flock.Proof) (t t₁ t₂ t₃ : _root_.Flock.Transcript) (zc : ZcOut) (lc : LcOut)
     (wf : RoundsWF t.rounds) (first : bindAndZerocheck S.m digest cap p.zerocheck t = .ok (zc, t₁))
     (second : _root_.Flock.lincheck c zc p.lincheck t₁ = .ok (lc, t₂))
     (extras : Array _root_.Flock.Claim) (links : Fin (2 * S.regions.length) → Claim F128 F128 S)
     (hx : extras.size = 2 * S.regions.length) (hl : ∀ i, IsClaim S extras[i.val]! (links i))
-    (wf₂ : RoundsWF t₂.rounds) (T : F128) (sws : Array Switched)
+    (T : F128) (sws : Array Switched)
     (third : _root_.Flock.ringSwitch S.m (abcClaims S.m S.kLog zc lc ++ extras) p.ringSwitches t₂ = .ok ((T, sws), t₃)) :
     let r := checkZerocheck skip pinned S (zerocheckResponse S p.zerocheck) (zerocheckCoins S t.rounds t.k)
     let q := checkLincheck lagrange S r.1 (lincheckResponse S p.lincheck)
       (lincheckCoins S t.rounds (t.k + 3 + (S.m - 6)))
     let b := checkRingSwitch packing S (gather q.1 (r.1.cClaim lagrange) links)
-      (ringSwitchResponse S p.ringSwitches) (ringSwitchCoins S t₂.rounds t₂.k)
+      (ringSwitchResponse S p.ringSwitches) (ringSwitchCoins S t.rounds (t.k + 3 + (S.m - 6) + 3 + (S.kLog - 6)))
     r.2.Holds ∧ Hold q.2 ∧ Hold b.2 ∧ T = b.1.total ∧
+      (∀ k : Fin S.claims, IsClaim S (abcClaims S.m S.kLog zc lc ++ extras)[k.val]!
+        (gather q.1 (r.1.cClaim lagrange) links k)) ∧
+      t₃.rounds = t.rounds ∧ t₃.k = t.k + 3 + (S.m - 6) + 3 + (S.kLog - 6) + S.claims + 1 ∧
       sws = (Array.range S.claims).map fun k =>
-        ({ gamma := (t₂.rounds[t₂.k + S.claims]!).coins[k]!, rpp := (t₂.rounds[t₂.k + k]!).coins,
+        ({ gamma := (t.rounds[t.k + 3 + (S.m - 6) + 3 + (S.kLog - 6) + S.claims]!).coins[k]!,
+           rpp := (t.rounds[t.k + 3 + (S.m - 6) + 3 + (S.kLog - 6) + k]!).coins,
            z := (abcClaims S.m S.kLog zc lc ++ extras)[k]!.x.extract 1
              (abcClaims S.m S.kLog zc lc ++ extras)[k]!.x.size } : Switched) := by
   intro r q b
-  obtain ⟨hz, hq, h₀, h₁⟩ := phases_run S hm c realizes digest cap p t t₁ t₂ zc lc wf first second
+  obtain ⟨hz, hq, h₀, h₁, rounds, k⟩ := phases_run S hm c realizes digest cap p t t₁ t₂ zc lc wf first second
   obtain ⟨size, same⟩ := gather_isClaim S (abcClaims S.m S.kLog zc lc) extras q.1 (r.1.cClaim lagrange) links rfl h₀ h₁
     hx hl
-  obtain ⟨hb, hT, hs⟩ := ringSwitch_accepts S (by omega) _ _ size same p.ringSwitches t₂ t₃ T sws wf₂ third
-  exact ⟨hz, hq, hb, hT, hs⟩
+  obtain ⟨hb, hT, hs⟩ := ringSwitch_accepts S (by omega) _ _ size same p.ringSwitches t₂ t₃ T sws (rounds ▸ wf) third
+  obtain ⟨-, -, -, rounds₃, k₃, -⟩ := ringSwitch_out S.m _ p.ringSwitches
+    (by rw [size]; unfold Constraints.claims; omega) third
+  rw [rounds, k] at hb hT hs
+  exact ⟨hz, hq, hb, hT, same, by rw [rounds₃, rounds], by rw [k₃, k, size], hs⟩
 
 end Constructions.FlockTyped.Deployed
