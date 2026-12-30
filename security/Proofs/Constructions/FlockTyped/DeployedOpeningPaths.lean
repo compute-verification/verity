@@ -155,14 +155,14 @@ def queried (word : F128 → Word) (rows : Array (Array F128)) (sibs salts : Arr
   ⟨rows.toList.map (·.toList.map word), salts.toList.map saltBits,
     (List.range n).map fun j => _root_.Flock.sibsOf sibs w j⟩
 
-/-- **A level's paths verify exactly when the deployed Merkle check passes**, for a salted scheme, on the deployed
-answers read as the typed ones, less two refusals the typed check does not make: the digests' width and siblings
+/-- **A level's paths verify exactly when the deployed Merkle check passes**, at rows of `width` words, for a salted
+scheme, on the deployed answers read as the typed ones, less two refusals the typed check does not make: the digests' width and siblings
 beyond the paths. -/
-theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array ByteArray) (pos : Array ℕ)
+theorem merkleCheck_iff_at (salted : ms.saltBytes ≠ 0) (width : ℕ) (lv : Level) (cap : Array ByteArray) (pos : Array ℕ)
     (rows : Array (Array F128)) (sibs salts : Array ByteArray) :
-    _root_.Flock.merkleCheck ms cap lv.cap lv.d pos rows sibs salts (2 ^ lv.lanes) = .ok () ↔
+    _root_.Flock.merkleCheck ms cap lv.cap lv.d pos rows sibs salts width = .ok () ↔
       ((∀ e ∈ cap, e.size = 64) ∧ (∀ s ∈ sibs, s.size = 64) ∧ sibs.size = pos.size * (lv.d - lv.cap)) ∧
-        paths ms.node leaf (8 * ms.saltBytes) lv cap.toList pos.toList
+        pathsAt ms.node leaf (8 * ms.saltBytes) width lv cap.toList pos.toList
           (queried word rows sibs salts (lv.d - lv.cap) pos.size) = true := by
   unfold _root_.Flock.merkleCheck
   simp only [_root_.Flock.saltCount, salted, ↓reduceIte, h.width]
@@ -173,11 +173,11 @@ theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array 
     by_cases hw : (∀ e ∈ cap, e.size = 64) ∧ ∀ s ∈ sibs, s.size = 64
     · rw [ite_eq_right (by
         rw [Bool.or_eq_true, any_size, any_size]; exact fun hh => hh.elim (· hw.1) (· hw.2))]
-      have key : (∀ j < pos.size, _root_.Flock.opens ms cap lv.cap lv.d (2 ^ lv.lanes) pos[j]! rows[j]!
+      have key : (∀ j < pos.size, _root_.Flock.opens ms cap lv.cap lv.d width pos[j]! rows[j]!
           (salts.getD j ByteArray.empty) (_root_.Flock.sibsOf sibs (lv.d - lv.cap) j) = true) ↔
-          paths ms.node leaf (8 * ms.saltBytes) lv cap.toList pos.toList
+          pathsAt ms.node leaf (8 * ms.saltBytes) width lv cap.toList pos.toList
             (queried word rows sibs salts (lv.d - lv.cap) pos.size) = true := by
-        unfold paths pathsAt
+        unfold pathsAt
         simp only [queried, List.length_map, Array.length_toList, List.length_range, h1, h2, h4, beq_self_eq_true,
           Bool.true_and]
         rw [all_zip4 _ _ _ _ _ (by simp [h2]) (by simp [h4]) (by simp)]
@@ -214,9 +214,18 @@ theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array 
       push Not at hh
       exact hs ⟨hh.1.1.1, hh.1.1.2, hh.1.2, hh.2⟩)]
     refine ⟨(fun e => nomatch e), fun ⟨⟨_, _, h3⟩, hp⟩ => (hs ?_).elim⟩
-    simp only [paths, pathsAt, queried, List.length_map, Array.length_toList, List.length_range, Bool.and_eq_true,
+    simp only [pathsAt, queried, List.length_map, Array.length_toList, List.length_range, Bool.and_eq_true,
       beq_iff_eq] at hp
     exact ⟨hp.1.1.1.1, hp.1.1.1.2, h3, hp.1.1.2⟩
+
+/-- The paths at rows of a level's lanes (`merkleCheck_iff_at`). -/
+theorem merkleCheck_iff (salted : ms.saltBytes ≠ 0) (lv : Level) (cap : Array ByteArray) (pos : Array ℕ)
+    (rows : Array (Array F128)) (sibs salts : Array ByteArray) :
+    _root_.Flock.merkleCheck ms cap lv.cap lv.d pos rows sibs salts (2 ^ lv.lanes) = .ok () ↔
+      ((∀ e ∈ cap, e.size = 64) ∧ (∀ s ∈ sibs, s.size = 64) ∧ sibs.size = pos.size * (lv.d - lv.cap)) ∧
+        paths ms.node leaf (8 * ms.saltBytes) lv cap.toList pos.toList
+          (queried word rows sibs salts (lv.d - lv.cap) pos.size) = true :=
+  merkleCheck_iff_at h salted (2 ^ lv.lanes) lv cap pos rows sibs salts
 
 end paths
 

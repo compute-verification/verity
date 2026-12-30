@@ -8,6 +8,14 @@ namespace Constructions.FlockTyped
 
 variable {F : Type} [Field F] {k : ℕ}
 
+/-- A ring-switch equation on a claim whose value is a form, at the pads, is the equation on the value it stands for. -/
+theorem eval_switchEquation {S : Constraints} (cl : Claim F (Affine F k) S) (s : Fin 128 → F) (h : Fin k → F) :
+    ((switchEquation cl s).1.eval h, (switchEquation cl s).2.eval h) =
+      switchEquation (⟨cl.value.eval h, cl.skip, cl.point⟩ : Claim F F S) s := by
+  simp only [switchEquation, eval_hadd]
+  rw [show (Sent.zero F : Affine F k) = 0 from rfl, eval_zero, sent_zero]
+  rfl
+
 /-- **The ring switch's check behind the pads.** Run on claims whose values are forms in the pads, its total and its
     equations, at the pads, are those of the same check run on the values they stand for, and its basis is the same. -/
 theorem masked_checkRingSwitch (p : Packing F) (S : Constraints) (cs : Fin S.claims → Claim F (Affine F k) S)
@@ -19,9 +27,6 @@ theorem masked_checkRingSwitch (p : Packing F) (S : Constraints) (cs : Fin S.cla
   · simp only [checkRingSwitch_eq, eval_hadd]
     exact congrArg (· + _) (eval_zero h)
   · simp only [checkRingSwitch_eq, List.map_map]
-    refine List.map_congr_left fun i _ => ?_
-    simp only [Function.comp_apply, switchEquation, eval_hadd]
-    rw [show (Sent.zero F : Affine F k) = 0 from rfl, eval_zero, sent_zero]
-    rfl
+    exact List.map_congr_left fun i _ => eval_switchEquation (cs i) _ h
 
 end Constructions.FlockTyped

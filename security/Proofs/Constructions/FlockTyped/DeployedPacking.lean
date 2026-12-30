@@ -9,9 +9,11 @@ namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine
 open _root_.Flock (F128)
 
-/-- **The deployed packing**: bit v of a word, and the monomial x^v. -/
+/-- **The deployed packing**: bit v of a word, its byte j, and the monomial x^v. -/
 def packing : Packing F128 where
   bit e v := e.bit v.val
+  byte e j := ⟨e.byte j.val, e.byte_lt j.val⟩
+  byte_bit e j k := e.testBit_byte j.isLt k.isLt
   basis v := F128.monomial v.val
 
 theorem unpack_bit (a : F128) (u : Fin 128) :
