@@ -24,22 +24,31 @@ def reply (p : Party) (request : I p X) (fromId : Nat)
     (f : X → Message → Option Message) : Round I :=
   (Local.read p request f).wire fun _ => fromId
 
-/-- Emit a straight-line fragment. next is the first new message index.
-    Results preserve order and aliases, even when a child returns one of
-    its inputs. Choices and local bindings are outside this model. -/
-def scheduleFlat {X Y : Type} (p : Dataflow (Instruction Op W) X Y) (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
-    (next : Nat) (inputs : X → Fin next) : Option (RoundList I × (Y → Nat)) :=
+/-- Number the actions in execution order. A binding extends its parent
+    scope by the child's results, which can alias earlier messages. -/
+def scheduleWires {X Y : Type} (p : Dataflow.Program (Instruction Op W) Empty X Y)
+    (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
+    (next : Nat) (inputs : X → Nat) : Option (RoundList I × (Y → Nat)) :=
   match p with
-  | .ret refs => some ([], Fin.val ∘ inputs ∘ refs)
-  | .letOp (.action op) args rest => do
-    let scope := Sum.elim (Fin.castSucc ∘ inputs) (fun _ : Unit => Fin.last next)
-    let (g, outputs) ← scheduleFlat rest wire (next+1) scope
-    return (wire op (Fin.val ∘ inputs ∘ args) :: g, outputs)
-  | .letOp (.compute _) _ _ | .cond .. | .loop .. => none
+  | .ret refs => some ([], inputs ∘ refs)
+  | .prim (.action op) => some ([wire op inputs], fun _ => next)
+  | .let child args rest => do
+    let (before, mid) ← scheduleWires child wire next (inputs ∘ args)
+    let (after, outputs) ← scheduleWires rest wire (next + before.length) (Sum.elim inputs mid)
+    return (before ++ after, outputs)
+  | .prim (.compute _) | .branch .. | .scan .. => none
+  | .annotate e _ => nomatch e
 
-def schedule (p : Dataflow (Instruction Op W) X Y) (action : ∀ {k}, Op k → Local I k)
+/-- A flat fragment starts with a bounded assignment of parent addresses.
+    Choices, pure operations and unexpanded scans have no fixed round here. -/
+def scheduleFlat (p : Dataflow.Program (Instruction Op W) Empty X Y)
+    (wire : ∀ {k}, Op k → (Fin k → Nat) → Round I)
     (next : Nat) (inputs : X → Fin next) : Option (RoundList I × (Y → Nat)) :=
-  scheduleFlat p.unrollLoops (fun op => (action op).wire) next inputs
+  scheduleWires p wire next (Fin.val ∘ inputs)
+
+def schedule (p : Dataflow.Program (Instruction Op W) Empty X Y) (action : ∀ {k}, Op k → Local I k)
+    (next : Nat) (inputs : X → Fin next) : Option (RoundList I × (Y → Nat)) :=
+  scheduleFlat p (fun op => (action op).wire) next inputs
 
 /-- The three rounds before any base proofs in a fixed schedule.
     The declaration already occupies position zero. -/

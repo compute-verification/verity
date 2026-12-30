@@ -23,11 +23,6 @@ def zerocheckForms (S : Constraints) (p : _root_.Flock.ZerocheckProof) :
   a := .received p.finalA (Slot.a : Slot S).index
   b := .received p.finalB (Slot.b : Slot S).index
 
-/-- They are the zerocheck part of the verifier's reading of the proof, whatever its other parts. -/
-theorem zerocheckForms_read {Digest : Type} (S : Constraints) (p : _root_.Flock.ZerocheckProof)
-    (l : LincheckResponse F128 S) (s : RingSwitchResponse F128 S) (o : HiddenResponse Digest F128 F128) :
-    (Constructions.FlockTyped.read ⟨zerocheckResponse S p, l, s, o⟩).zerocheck = zerocheckForms S p := rfl
-
 /-- **The record answers the masked zerocheck's messages**: from round `t.k`, each round it squeezes issued the coins
     asked for, after the bytes the verifier frames from the statement, the pads' root and the proof. -/
 structure MaskedZerocheckAnswered (m : ℕ) (digest cap root : ByteArray) (p : _root_.Flock.ZerocheckProof)

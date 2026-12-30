@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.PearlPlus.Matmul
-public import security.Proofs.Examples.Transfer.TwoMul
+public import security.Proofs.Examples.Transfer.TwoMulTransfer
 
 /-! A 2×1 integer activation times one fixed weight. Rank-one noise comes
 directly from three independent bits. We read bit zero of each accumulator.
@@ -97,9 +97,9 @@ theorem agrees (x : Input) (r : Challenge) :
 concerns the actual low bits returned by the calculation. -/
 theorem bounds {n : Nat} (J : Fin n → Bool) (distinct : Function.Injective J) :
     let f x r := lowBits (d1 params id 0 0 r (activation x) (weight w)).2 ∘ J
-    (∀ x, ComputationalHardness challenges (fun r => inputs (x,r)) (f x) (2*n) 3 4) ∧
+    (∀ x, SizeLowerBound challenges (fun r => inputs (x,r)) (f x) (2*n) 3 4) ∧
     (∀ x, SourceBound challenges (fun r => inputs (x,r)) (f x) n 3 4) ∧
-    (∀ r, Within (FixedGates.data bit) (fun x => Sum.elim (inputs (x,r)) (f x r)) ⟨1,2,2,2⟩) := by
+    (∀ r, Comm (FixedGates.data bit) (fun x => Sum.elim (inputs (x,r)) (f x r)) ⟨1,2,2,2⟩) := by
   simp only [agrees]
   exact ⟨hardness w J distinct, sources w J distinct, fun r => simplicity w J r (by decide)⟩
 
@@ -112,11 +112,9 @@ theorem transfer (xs : List Input) (C : CircuitDescription Program.BitOp)
     let B := C.computedGates.length - 2
     3 * (pairs xs challenges).length < 4 * hits (pairs xs challenges) (Function.uncurry ok) →
       4 ≤ C.computedGates.length ∧
-        ∀ r, Reproducible (FixedGates.data bit) ⟨1,2,2+B,2+2*B⟩
+        ∀ r, CommOn (FixedGates.data bit) ⟨1,2,2+B,2+2*B⟩
           (fun x => ok x r) (fun x => trace C feed inputs (x,r)) := by
-  intro f ok B often
-  obtain ⟨hard,source,simple⟩ := bounds w both both_distinct
-  exact by_columns (f := f) (X := inputs) (xs := xs) C feed pin hard source simple
-    (by decide) (by decide) (by decide) often
+  simp only [agrees]
+  exact TwoMul.transfer w both both_distinct xs C feed pin
 
 end Constructions.Matmul.TwoRows

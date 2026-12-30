@@ -132,11 +132,11 @@ theorem Probes.all_inputs [Nonempty I]
     {ws : List W} {xs : List A} {task : W → A} {data : A → D → Bool} {b : Cost}
     (tests : Probes X T E pulse) (wired : ∀ w, E w → trace C feed X w ∘ pin = T w)
     (js : List J) (nd : js.Nodup) (cap : C.computedGates.length ≤ 2*js.length+s)
-    (inputs : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
+    (inputs : DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) X)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : g+(6*s+2*q) ≤ b.cTot) (bits : K+2*(6*s+2*q) ≤ b.kTot)
     (read : Fin q → C.Gate) :
-    InformationalSimplicity ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
+    DistributionalComm ws task xs data b (fun _ => True) (fun w => trace C feed X w ∘ read) := by
   obtain ⟨a⟩ := allocate (C := C) (feed := feed) (pin := pin) tests.toTests wired
   obtain ⟨live,sz,want,closed⟩ := a.live_gates wired tests js nd cap read
   exact project_inputs (C := C) (feed := feed) inputs hc hk work bits read live sz want closed

@@ -17,7 +17,7 @@ namespace Verity.Transfer
 open Verity Program Classical
 variable {W V I J : Type} {C : CircuitDescription BitOp}
     {feed : C.Gate → I} {X : W → I → Bool} {ws : List W}
-    {u : W → V → Bool} {k d Δ rate e factor : Nat}
+    {u : W → V → Bool} {k d maxDegree rate e factor : Nat}
 
 /-- Two counts on the same set of functions. They must use this
     many distinct computed output wires, and at least this many
@@ -45,7 +45,7 @@ theorem varying.small_functions [Nonempty I] (T : (V → Bool) → J → Bool)
     (locality : ∀ i a b, (∀ v ∈ args i, a v = b v) → T a i = T b i)
     (fresh : ∀ i v, ∃ a b, a v = b v ∧ T a i ≠ T b i)
     (different : ∀ i j, i ≠ j → ∀ pol : Bool, ∃ a, T a i ≠ (T a j ^^ pol))
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ i v, v ∈ args i → i ∈ incident v)
     (raw : ∀ p, ∃ v, ∀ w z, u w v = u z v → X w p = X z p)
     (bound : PatternBound ws u (2*k*(d+1)) factor)
@@ -53,7 +53,7 @@ theorem varying.small_functions [Nonempty I] (T : (V → Bool) → J → Bool)
     (large : ((2^(2*k)-1)*rate)^(d+1)*(factor*ws.length) <
       (2^(2*k)*(rate-1))^(d+1)*hits ws (fun w =>
         ids.countP (fun i => decide (trace C feed X w (pin i) ≠ T (u w) i)) ≤ e)) :
-    ids.length ≤ min (varying C feed X).length (used C pin).length + 2*k*d*Δ + 2*rate*e := by
+    ids.length ≤ min (varying C feed X).length (used C pin).length + 2*k*d*maxDegree + 2*rate*e := by
   let wrong w i := decide (trace C feed X w (pin i) ≠ T (u w) i)
   let E w := ids.countP (wrong w) ≤ e
   obtain ⟨bad,keep,F,len,distinct,_,kept,_,fixed,rich⟩ :=
@@ -67,7 +67,7 @@ theorem varying.small_functions [Nonempty I] (T : (V → Bool) → J → Bool)
     have yes : trace C feed X w (pin i) = T (u w) i := by simpa [wrong] using ok
     exact yes.trans (locality i _ _ agree)
   suffices n : l.length ≤ min (varying C feed X).length (used C pin).length by
-    have := Nat.mul_le_mul_right Δ len
+    have := Nat.mul_le_mul_right maxDegree len
     omega
   apply both _ uniq pin
   · intro i hi p f eq

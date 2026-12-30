@@ -36,7 +36,7 @@ theorem foldList_eq (rs : List (Wide F)) (v : ℕ → Wide F) :
     foldList rs v = foldLow rs.length (fun i => rs.getD i.val 0) v := by
   induction rs generalizing v with
   | nil => rfl
-  | cons r rs ih => simp only [foldList, ih, List.length_cons, foldLow, Fin.val_succ, List.getD_cons_succ]; rfl
+  | cons r rs ih => simp only [foldList, ih, List.length_cons, foldLow]; rfl
 
 variable [CharP F 2]
 

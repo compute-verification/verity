@@ -81,7 +81,7 @@ theorem reuse_needed : ¬LimitedReuse X T 0 := by
   intro limit
   have yes : Matches (fun _ => True) (trace R feed X) T (fun _ => True) (fun _ => True) :=
     fun _ _ => ⟨3,trivial,fun x _ => last x⟩
-  obtain ⟨a,b,price,left,D,size,f,r,ok⟩ := limit R feed (fun _ => True) yes
+  obtain ⟨a,b,price,left,D,size,f,r,ok⟩ := limited_iff_trace.mp limit R feed (fun _ => True) yes
   have lower := two left
   have count : R.computedGates.length = 2 := by decide
   have prim : D.computed (r 2) = false := by
