@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.ZkMaskSlices
 import Proofs.Constructions.FlockTyped.ZkHeadline
+import Proofs.Constructions.FlockTyped.RingSwitchPhase
 
 /-! The honest pads satisfy the replayed inner row (`InnerAt`, link 5): the honest masked prover's covered messages
 before its inner row are the core's, rebuilt (`messagesAt`), up to the numbers it sends in the clear from T' on, which
@@ -77,6 +78,80 @@ theorem blindsAt_extra (vis : VisAt (F := F) S) (r i : Fin 2) (col : Fin (words0
     (blindsAt S vis).extra (2 * r.val + i.val) col.val = vis.2.1 r i col := by
   fin_cases r <;> fin_cases i <;> simp [blindsAt, extendFin, extraLanes]
 
+/-- The honest prover's blinded word: the lane rounds' word plus its repetition's pair of extra lanes at the pair's
+    coins. -/
+def laneBlinded (r : Fin 2) (z : Table S) (bl : Blinds F) : ℕ → Wide F := fun col =>
+  (laneFrontAt lagrange skip pinned packing S c r z).word col + bl.word (2 * r.val) col * (c.rep r).pair.1 +
+    bl.word (2 * r.val + 1) col * (c.rep r).pair.2
+
+omit [DecidableEq F] in
+/-- **The honest blinded word is the core's restarted table**, at every column: below level 0's message words the
+    lanes folded at the lane coins plus the pair, past them zero on both sides. -/
+theorem laneBlinded_eq (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : MaskAt S sl)
+    (vis : VisAt (F := F) S) (hc : (c.rep r).plain.opening.lanes0.length = firstLanes S.m) (h1 : 25 ≤ S.m)
+    (h2 : S.m ≤ 35) :
+    laneBlinded lagrange skip pinned packing S c r (filledAt S sl w u) (blindsAt S vis) =
+      extendFin 0 ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).y1'
+        w u vis.2.1 r) := by
+  have ne : (c.rep r).plain.opening.lanes0 ≠ [] := by
+    intro e; rw [e] at hc; unfold firstLanes at hc; simp at hc; split_ifs at hc
+  set z := filledAt S sl w u
+  have hl : lanes0 S = 2 ^ (c.rep r).plain.opening.lanes0.length := by rw [hc, lanes0, (hiddenLevel_shape h1 h2).1]
+  funext col
+  simp only [laneBlinded]
+  rw [laneFrontAt_word lagrange skip pinned packing S c r z ne, foldList_lanes]
+  rw [extendFin]
+  split
+  next hcol =>
+    have e0 := blindsAt_extra S vis r 0 ⟨col, hcol⟩
+    have e1 := blindsAt_extra S vis r 1 ⟨col, hcol⟩
+    simp only [Fin.val_zero, Fin.val_one, add_zero] at e0 e1
+    simp only [FlockSoundness.ZK.Table.y1', FlockSoundness.ZK.Table.y1, FlockSoundness.ZK.Table.Wr, tableAt,
+      Blinds.word, e0, e1, Fin.val_zero, Fin.val_one, ↓reduceIte, one_ne_zero]
+    show _ = (∑ l : Fin (lanes0 S), eqList (c.rep r).plain.opening.lanes0 l.val *
+        ofERing (packed packing.pack (⟨filledAt S sl w u, []⟩ : Witness S) (col * lanes0 S + l.val))) + _
+    rw [Fin.sum_univ_eq_sum_range (fun l => eqList (c.rep r).plain.opening.lanes0 l *
+        Wide.ofE (packed packing.pack (⟨z, []⟩ : Witness S) (col * 2 ^ (c.rep r).plain.opening.lanes0.length + l))),
+      Fin.sum_univ_eq_sum_range (fun l => eqList (c.rep r).plain.opening.lanes0 l *
+        ofERing (packed packing.pack (⟨filledAt S sl w u, []⟩ : Witness S) (col * lanes0 S + l)))]
+    have hsum : (∑ i ∈ range (lanes0 S), eqList (c.rep r).plain.opening.lanes0 i *
+        ofERing (packed packing.pack (⟨filledAt S sl w u, []⟩ : Witness S) (col * lanes0 S + i))) =
+        ∑ i ∈ range (2 ^ (c.rep r).plain.opening.lanes0.length), eqList (c.rep r).plain.opening.lanes0 i *
+          Wide.ofE (packed packing.pack (⟨z, []⟩ : Witness S) (col * 2 ^ (c.rep r).plain.opening.lanes0.length + i)) := by
+      rw [hl]; rfl
+    rw [hsum]
+    have hO : ∀ x : F, ofERing x = Wide.ofE x := fun _ => rfl
+    simp only [hO]
+    ring
+  next hcol =>
+    simp only [Blinds.word, blindsAt, extendFin]
+    have off : ∀ l : Fin (2 ^ (c.rep r).plain.opening.lanes0.length),
+        packed packing.pack (⟨z, []⟩ : Witness S) (col * 2 ^ (c.rep r).plain.opening.lanes0.length + l.val) = 0 := by
+      intro l
+      have big : 2 ^ S.m ≤ 128 * (col * 2 ^ (c.rep r).plain.opening.lanes0.length + l.val) := by
+        have : words0 S * 2 ^ (c.rep r).plain.opening.lanes0.length * 128 = 2 ^ S.m := by
+          rw [words0, (hiddenLevel_shape h1 h2).2, hc, ← pow_add, show (128 : ℕ) = 2 ^ 7 from rfl, ← pow_add]
+          have : 6 ≥ firstLanes S.m := by unfold firstLanes; split_ifs <;> omega
+          congr 1; omega
+        have hw : words0 S ≤ col := not_lt.mp hcol
+        calc 2 ^ S.m = words0 S * 2 ^ (c.rep r).plain.opening.lanes0.length * 128 := this.symm
+          _ ≤ col * 2 ^ (c.rep r).plain.opening.lanes0.length * 128 :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hw)
+          _ ≤ 128 * (col * 2 ^ (c.rep r).plain.opening.lanes0.length + l.val) := by
+            rw [Nat.mul_comm, Nat.mul_add]; exact Nat.le_add_right _ _
+      simp only [packed, bit]
+      have none : ∀ v : Fin 128, ¬ (128 * (col * 2 ^ (c.rep r).plain.opening.lanes0.length + l.val) + v.val) /
+          2 ^ S.kLog < 2 ^ S.blocksLog := fun v h => by
+        rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add, show S.blocksLog + S.kLog = S.m from rfl] at h
+        omega
+      simp only [none, ↓reduceDIte]
+      rw [pack_eq]
+      simp
+    have hcol' : ¬ col < words0 S := hcol
+    have z0 : (Wide.ofE (0 : F)) = 0 := rfl
+    simp only [off, hcol', ↓reduceDIte, dite_eq_ite, ite_self, z0, mul_zero, zero_mul, Finset.sum_const_zero,
+      add_zero]
+
 omit [DecidableEq F] in
 /-- **The blinded word's claim T' is the core's**: the levels above level 0 at the core's restarted table send the
     honest prover's T'. -/
@@ -89,46 +164,18 @@ theorem blinded_eq (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : M
       (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨filledAt S sl w u, t⟩
         (blindsAt S vis) r.val (frontRun lagrange skip pinned packing S c r (filledAt S sl w u)).2.2.1
         (c.rep r).opening).2.handOver.blinded := by
-  have ne : (c.rep r).plain.opening.lanes0 ≠ [] := by
-    intro e; rw [e] at hc; unfold firstLanes at hc; simp at hc; split_ifs at hc
   set z := filledAt S sl w u
   have rhs : (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩
         (blindsAt S vis) r.val (frontRun lagrange skip pinned packing S c r z).2.2.1 (c.rep r).opening).2.handOver.blinded =
       ({ laneFrontAt lagrange skip pinned packing S c r z with
-          word := fun col => (laneFrontAt lagrange skip pinned packing S c r z).word col +
-            (blindsAt S vis).word (2 * r.val) col * (c.rep r).pair.1 +
-            (blindsAt S vis).word (2 * r.val + 1) col * (c.rep r).pair.2 } : Front F).inner := rfl
-  rw [rhs]
+          word := laneBlinded lagrange skip pinned packing S c r z (blindsAt S vis) } : Front F).inner := rfl
+  rw [rhs, laneBlinded_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w u vis
+    hc h1 h2]
   simp only [aboveAt]
-  rw [inner_eq, inner_eq]
   obtain ⟨hs, hw⟩ := laneFrontAt_weight lagrange skip pinned packing S c r (publicTable S) z
+  rw [inner_eq, inner_eq]
   simp only [hs, hw]
-  refine Finset.sum_congr rfl fun col hcol => ?_
-  congr 1
-  rw [laneFrontAt_size lagrange skip pinned packing S c r z hc h1 h2, Finset.mem_range] at hcol
-  simp only [extendFin, hcol, ↓reduceDIte]
-  rw [laneFrontAt_word lagrange skip pinned packing S c r z ne, foldList_lanes]
-  have hl : lanes0 S = 2 ^ (c.rep r).plain.opening.lanes0.length := by rw [hc, lanes0, (hiddenLevel_shape h1 h2).1]
-  have e0 := blindsAt_extra S vis r 0 ⟨col, hcol⟩
-  have e1 := blindsAt_extra S vis r 1 ⟨col, hcol⟩
-  simp only [Fin.val_zero, Fin.val_one, add_zero] at e0 e1
-  simp only [FlockSoundness.ZK.Table.y1', FlockSoundness.ZK.Table.y1, FlockSoundness.ZK.Table.Wr, tableAt,
-    Blinds.word, e0, e1, Fin.val_zero, Fin.val_one, ↓reduceIte, one_ne_zero]
-  show (∑ l : Fin (lanes0 S), eqList (c.rep r).plain.opening.lanes0 l.val *
-      ofERing (packed packing.pack (⟨filledAt S sl w u, []⟩ : Witness S) (col * lanes0 S + l.val))) + _ = _
-  rw [Fin.sum_univ_eq_sum_range (fun l => eqList (c.rep r).plain.opening.lanes0 l *
-      Wide.ofE (packed packing.pack (⟨z, []⟩ : Witness S) (col * 2 ^ (c.rep r).plain.opening.lanes0.length + l))),
-    Fin.sum_univ_eq_sum_range (fun l => eqList (c.rep r).plain.opening.lanes0 l *
-      ofERing (packed packing.pack (⟨filledAt S sl w u, []⟩ : Witness S) (col * lanes0 S + l)))]
-  have hsum : (∑ i ∈ range (lanes0 S), eqList (c.rep r).plain.opening.lanes0 i *
-      ofERing (packed packing.pack (⟨filledAt S sl w u, []⟩ : Witness S) (col * lanes0 S + i))) =
-      ∑ i ∈ range (2 ^ (c.rep r).plain.opening.lanes0.length), eqList (c.rep r).plain.opening.lanes0 i *
-        Wide.ofE (packed packing.pack (⟨z, []⟩ : Witness S) (col * 2 ^ (c.rep r).plain.opening.lanes0.length + i)) := by
-    rw [hl]; rfl
-  rw [hsum]
-  have hO : ∀ x : F, ofERing x = Wide.ofE x := fun _ => rfl
-  simp only [hO]
-  ring
+  rfl
 
 /-- The masked claim at 2r + k is claim k of repetition r. -/
 theorem maskedClaim_pair (r : Fin 2) (k : Fin S.claims) (hk : k.val < 2) :
