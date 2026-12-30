@@ -96,19 +96,20 @@ variable {ms : MerkleScheme} {word : F128 → Word}
 /-- **A level below the last**: iteration i of the deployed loop, i + 1 below the last level, keeps `LoopInv` beside
 the typed level i + 1. -/
 theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
-    (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : Matches m sch)
-    (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs) :
+    (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : MatchesAbove m sch)
+    (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs) (pos0 : List ℕ)
+    (zero : Prop) :
     ∀ i v st tA bv stO tO a, i + 1 < sch.levels.size - 1 →
-      LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a →
+      LoopFrom m ms.node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a pos0 zero →
       levelBody ms sch p i v st tA = .ok ((bv, stO), tO) →
-      ∃ v', bv = .yield v' ∧ LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k (i + 1) v' stO tO
-        (stepT m word p rs k a (i + 1)) := by
+      ∃ v', bv = .yield v' ∧ LoopFrom m ms.node leaf (8 * ms.saltBytes) word cap p rs k (i + 1) v' stO tO
+        (stepT m word p rs k a (i + 1)) pos0 zero := by
   obtain ⟨hn, hk0, hext, hsize, ⟨hn7, h2, hl0, hc0, hl4, hcols, hext'⟩, h3, hlv⟩ := hM
   intro i v st₀ tA bv stO tO a hi hinv hb
   obtain ⟨sd, pc, lvls, ex⟩ := v
-  obtain ⟨hsim, hcaps, hposl, hpaths, hbound⟩ := hinv
+  obtain ⟨hsim, hcaps, hposl, hzero, hpaths, hbound⟩ := hinv
   have hsd : sd = (levelAt m (i + 1)).cols + 4 := hsim.split
-  obtain ⟨hseam, hq, -, hla, hd, hc, hs, -, hlanes, hcr, -⟩ := hlv (i + 1) (by omega)
+  obtain ⟨hseam, hq, -, hla, hd, hc, hs, -, hlanes, hcr, -⟩ := hlv (i + 1) (by omega) (by omega)
   have hla4 : (levelAt m (i + 1)).lanes = 4 := by rw [hlanes]; simp
   have hcr' := hcr (by omega)
   unfold levelBody at hb
@@ -177,7 +178,7 @@ theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (by subst hstE; dsimp only; rw [hsim.qn]) (by subst hstE; dsimp only; rw [hsim.cn]) (by subst hstE; rfl)
     (by subst hstE; dsimp only; rw [show sd - 4 = (levelAt m (i + 1)).cols by omega, ← hP])
   have hchs : chs = wides (widesFrom rs (startAt m k (i + 1)) 4) := by rw [hch₁, hsim.rounds, hsim.at_]; simp [wides]
-  refine ⟨(sd - 4 + 1, p.recursiveCaps[i + 1]!, lvls.push chs, sd - 4), rfl, hA.sim (by show sd - 4 + 1 = _; omega) (by simp) ?_ (by simp [hsim.lsize]) ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨(sd - 4 + 1, p.recursiveCaps[i + 1]!, lvls.push chs, sd - 4), rfl, hA.sim (by show sd - 4 + 1 = _; omega) (by simp) ?_ (by simp [hsim.lsize]) ?_, ?_, ?_, hzero, ?_, ?_⟩
   · rw [level_eq packing.pack _ (i + 1) _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
     simp only [Nat.add_one_ne_zero, ite_false]
     rw [levelArrays_push, ← hsim.levels, hchs]
@@ -191,11 +192,11 @@ theorem mid_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     rw [hcaps, List.range_succ (n := i + 2)]
     simp [foldAt, capOf]
   · simp only [stepT]; rw [level_eq packing.pack _ (i + 1) _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
-    rw [hposl, List.range_succ (n := i + 1)]
+    rw [hposl, List.range'_concat, List.map_append, List.cons_append, Nat.one_mul, show 1 + i = i + 1 by omega]
     simp [query, posOf, foldCoinsAt, queryCoinsAt, if_pos (show i + 1 + 1 < levelsAt m by omega)]
-  · intro l hl
+  · intro l hl hl1
     rcases Nat.lt_succ_iff_lt_or_eq.mp hl with hl | rfl
-    · exact hpaths l hl
+    · exact hpaths l hl hl1
     · exact ⟨hw, hp⟩
   · subst hstE
     exact conss_push_pos hbound (pos_le_alpha _ hseam _ _ hnα)
@@ -219,21 +220,52 @@ def LastInv (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : Lis
     st.ood = 2 * (levelsAt m - 1) + 1 ∧ st.cbn = 3 * (levelsAt m - 1) + 2 ∧ st.qn = levelsAt m ∧
     st.cn = levelsAt m
 
+/-- `LastInv` with level 0's positions `pos0` and its paths' facts `zero` as given (`LoopFrom`). -/
+def LastFrom (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray) (saltBits : ℕ)
+    (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ)
+    (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : LState) (_ : Transcript)
+    (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (pos0 : List ℕ) (zero : Prop) : Prop :=
+  st.s = wide (lastT m word p rs k a.1).1.claim.1 ∧
+    st.oods = ((lastT m word p rs k a.1).1.samples.map oodCtx).toArray ∧
+    st.conss = ((lastT m word p rs k a.1).1.cons.map consCtx).toArray ∧
+    v.2.2.1 = levelArrays (lastT m word p rs k a.1).1.levels ∧ v.2.2.2 = lastCols m ∧
+    a.2.1 = (List.range (levelsAt m)).map (fun l => (capOf cap p l).toList) ∧
+    a.2.2 ++ [(lastT m word p rs k a.1).2] = pos0 :: (List.range' 1 (levelsAt m - 1)).map (posOf m rs k) ∧ zero ∧
+    (∀ l < levelsAt m, 1 ≤ l → Widths m cap p l ∧ PathsAt m node leaf saltBits word cap p rs k l) ∧
+    (∀ cs ∈ st.conss.toList, cs.pos.size ≤ 2 ^ cs.alpha.size) ∧
+    p.messages.size = msgAt m (levelsAt m - 1) + 4 ∧ p.finalProof.yr.size = 2 ^ (lastCols m + 1) ∧
+    st.ood = 2 * (levelsAt m - 1) + 1 ∧ st.cbn = 3 * (levelsAt m - 1) + 2 ∧ st.qn = levelsAt m ∧
+    st.cn = levelsAt m
+
+/-- Flock's `LastInv` is `LastFrom` at its own level 0. -/
+theorem lastInv_iff (m : ℕ) (node : ByteArray → ByteArray → ByteArray) (leaf : List Word → List Bool → ByteArray)
+    (saltBits : ℕ) (word : F128 → Word) (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ)
+    (v : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st : LState) (t : Transcript)
+    (a : Carried F128 F128 × List (List ByteArray) × List (List ℕ)) (h : 1 ≤ levelsAt m) :
+    LastInv m node leaf saltBits word cap p rs k v st t a ↔
+      LastFrom m node leaf saltBits word cap p rs k v st t a (posOf m rs k 0)
+        (Widths m cap p 0 ∧ PathsAt m node leaf saltBits word cap p rs k 0) := by
+  unfold LastInv LastFrom
+  obtain ⟨n, hn⟩ : ∃ n, levelsAt m = n + 1 := ⟨levelsAt m - 1, by omega⟩
+  rw [hn, range_map_cons (posOf m rs k), forall_lt_succ, Nat.add_sub_cancel]
+  tauto
+
 /-- **The last level**: the deployed loop's last iteration ends in `LastInv`. -/
 theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
-    (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : Matches m sch)
-    (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs) :
+    (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : MatchesAbove m sch)
+    (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs) (pos0 : List ℕ)
+    (zero : Prop) :
     ∀ i v st tA bv stO tO a, i + 1 = sch.levels.size - 1 →
-      LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a →
+      LoopFrom m ms.node leaf (8 * ms.saltBytes) word cap p rs k i v st tA a pos0 zero →
       levelBody ms sch p i v st tA = .ok ((bv, stO), tO) →
-      ∃ v', bv = .yield v' ∧ LastInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k v' stO tO a := by
+      ∃ v', bv = .yield v' ∧ LastFrom m ms.node leaf (8 * ms.saltBytes) word cap p rs k v' stO tO a pos0 zero := by
   obtain ⟨hn, hk0, hext, hsize, ⟨hn7, h2, hl0, hc0, hl4, hcols, hext'⟩, h3, hlv⟩ := hM
   intro i v st₀ tA bv stO tO a hi hinv hb
   obtain ⟨sd, pc, lvls, ex⟩ := v
-  obtain ⟨hsim, hcaps, hposl, hpaths, hbound⟩ := hinv
+  obtain ⟨hsim, hcaps, hposl, hzero, hpaths, hbound⟩ := hinv
   have hsd : sd = (levelAt m (i + 1)).cols + 4 := hsim.split
   have hiR : i + 1 + 1 = levelsAt m := by omega
-  obtain ⟨hseam, hq, -, hla, hd, hc, hs, -, hlanes, -, -⟩ := hlv (i + 1) (by omega)
+  obtain ⟨hseam, hq, -, hla, hd, hc, hs, -, hlanes, -, -⟩ := hlv (i + 1) (by omega) (by omega)
   have hla4 : (levelAt m (i + 1)).lanes = 4 := by rw [hlanes]; simp
   unfold levelBody at hb
   simp only [show ¬ sd < 4 by omega, ite_false] at hb
@@ -293,20 +325,21 @@ theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   have hL1 : i + 1 = levelsAt m - 1 := by omega
   refine ⟨(sd, pc, lvls.push chs, sd - 4), rfl, ?_⟩
   simp only [bne_iff_ne, ne_eq, not_not] at hmc₀ hyr
-  refine ⟨hlast.1, hlast.2.1, hlast.2.2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlast.1, hlast.2.1, hlast.2.2, ?_, ?_, ?_, ?_, hzero, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · show lvls.push chs = _
     rw [show lvls = _ from hsim.levels, hchs]
     simp [lastT, query, levelArrays_push, ← hL1]
   · show sd - 4 = _
     rw [lastCols, ← hL1]; omega
   · rw [hcaps, hiR]
-  · rw [hposl, ← hiR, List.range_succ (n := i + 1), List.map_append]
-    congr 2
+  · rw [hposl, show levelsAt m - 1 = i + 1 by omega, List.range'_concat, List.map_append, List.cons_append,
+      Nat.one_mul, show 1 + i = i + 1 by omega]
+    congr 3
     simp only [lastT, query, posOf, queryCoinsAt, ← hL1, hla4, if_neg (show ¬ i + 1 + 1 < levelsAt m by omega),
       Nat.add_zero]
-  · intro l hl
+  · intro l hl hl1
     rcases Nat.lt_succ_iff_lt_or_eq.mp (show l < i + 1 + 1 by omega) with hl | rfl
-    · exact hpaths l hl
+    · exact hpaths l hl hl1
     · exact ⟨hw, hp⟩
   · subst hstE
     exact conss_push_pos hbound (pos_le_alpha _ hseam _ _ hnα)
@@ -316,6 +349,24 @@ theorem last_step (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   · subst hstE; dsimp only; rw [hsim.cbn, hL1]
   · subst hstE; dsimp only; rw [hsim.qn, hiR]
   · subst hstE; dsimp only; rw [hsim.cn, hiR]
+
+/-- **The deployed level loop beside the typed fold**, from any level 0: from `LoopFrom` before its first iteration,
+a passed loop ends in `LastFrom` on the typed fold of the levels after level 0 below the last. -/
+theorem loop_from (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
+    (hpw : ∀ x, packing.pack (word x) = x) (m : ℕ) (sch : _root_.Flock.Schedule) (hM : MatchesAbove m sch)
+    (cap : Array ByteArray) (p : LigeritoProof) (rs : Array Round) (k : ℕ) (hwf : RoundsWF rs) (pos0 : List ℕ)
+    (zero : Prop) (v₀ out : ℕ × Array ByteArray × Array (Array F256) × ℕ) (st₀ st' : LState) (t₀ t' : Transcript)
+    (a₀ : Carried F128 F128 × List (List ByteArray) × List (List ℕ))
+    (h₀ : LoopFrom m ms.node leaf (8 * ms.saltBytes) word cap p rs k 0 v₀ st₀ t₀ a₀ pos0 zero)
+    (hloop : forIn (List.range' 0 (sch.levels.size - 1)) v₀ (levelBody ms sch p) st₀ t₀ = .ok ((out, st'), t')) :
+    LastFrom m ms.node leaf (8 * ms.saltBytes) word cap p rs k out st' t'
+      ((List.range' 1 (sch.levels.size - 1 - 1)).foldl (stepT m word p rs k) a₀) pos0 zero := by
+  have hsize := hM.2.2.2.1
+  have h3 := hM.2.2.2.2.2.1
+  exact loop_run (levelBody ms sch p) (sch.levels.size - 1) _ _ (stepT m word p rs k)
+    (mid_step hh salted hpw m sch hM cap p rs k hwf pos0 zero)
+    (last_step hh salted hpw m sch hM cap p rs k hwf pos0 zero)
+    (sch.levels.size - 1) 0 v₀ st₀ st' t₀ t' out a₀ (by omega) (by omega) h₀ hloop
 
 /-- **The deployed level loop beside the typed fold**: from `LoopInv` before its first iteration, a passed loop ends in
 `LastInv` on the typed fold of the levels after level 0 below the last. -/
@@ -327,12 +378,10 @@ theorem loop_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (h₀ : LoopInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k 0 v₀ st₀ t₀ a₀)
     (hloop : forIn (List.range' 0 (sch.levels.size - 1)) v₀ (levelBody ms sch p) st₀ t₀ = .ok ((out, st'), t')) :
     LastInv m ms.node leaf (8 * ms.saltBytes) word cap p rs k out st' t'
-      ((List.range' 1 (sch.levels.size - 1 - 1)).foldl (stepT m word p rs k) a₀) := by
-  have hsize := hM.2.2.2.1
-  have h3 := hM.2.2.2.2.2.1
-  exact loop_run (levelBody ms sch p) (sch.levels.size - 1) _ _ (stepT m word p rs k)
-    (mid_step hh salted hpw m sch hM cap p rs k hwf) (last_step hh salted hpw m sch hM cap p rs k hwf)
-    (sch.levels.size - 1) 0 v₀ st₀ st' t₀ t' out a₀ (by omega) (by omega) h₀ hloop
+      ((List.range' 1 (sch.levels.size - 1 - 1)).foldl (stepT m word p rs k) a₀) :=
+  (lastInv_iff _ _ _ _ _ _ _ _ _ _ _ _ _ (by have := hM.2.2.2.2.2.1; omega)).mpr
+    (loop_from hh salted hpw m sch hM.above cap p rs k hwf _ _ v₀ out st₀ st' t₀ t' a₀
+      ((loopInv_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _).mp h₀) hloop)
 
 end loop
 
