@@ -1,7 +1,7 @@
 import Proofs.Constructions.FlockTyped.CausalTurns
 import Proofs.Constructions.FlockTyped.TurnsLaw
 
-/-! The run of a prover that answers each of its turns by a list of messages: where its answer at each send is the
+/-! The run of a prover that answers each of its turns from the messages before it: where its answer at each send is the
 next message and each draw has its move's width, every move's message comes, the prover's messages and the draws
 woven in the moves' order (`chain_weave`), and they split back (`split_weave`). -/
 set_option autoImplicit false
