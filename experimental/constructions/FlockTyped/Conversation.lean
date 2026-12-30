@@ -333,8 +333,10 @@ def honestProver [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening
 
 /-! ## The honest session's order, phase by phase (what (c) needs) -/
 
-/-- **The first three phases' honest messages are fixed by the coins before them**, on any table and link claims. -/
+/-- **The first three phases' honest messages are fixed by the coins before them**, on any table and link claims, where
+the coins' codec writes its width and reads back what it writes. -/
 def FrontCausal : Prop := ∀ (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S),
+  (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
   Causal (frontTurns S numberBits) (fun _ => True) (frontDraws coin numberBits) fun c =>
     let (ev, zr) := zerocheck lagrange skip pinned S z c.zerocheck
     let (ab, lr) := lincheck lagrange S z ev c.lincheck
@@ -344,6 +346,7 @@ def FrontCausal : Prop := ∀ (S : Constraints) (z : Table S) (links : Fin (2 * 
 /-- **The opening's honest messages are fixed by the coins before them**, on any witness and batched claim, its coins
 of the schedule's lengths. -/
 def OpeningCausal [Inhabited Digest] : Prop := ∀ (S : Constraints) (w : Witness S) (b : Batched E E S),
+  (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
   Causal (openingTurns S.m numberBits) (fun c => c.Fit S) (openingDraws coin numberBits) fun c =>
     openingMessages coin numberBits digest digestBits S.m
       (opening ω node leaf low saltBits packing.pack packing.bit S w b c).2
@@ -351,6 +354,7 @@ def OpeningCausal [Inhabited Digest] : Prop := ∀ (S : Constraints) (w : Witnes
 /-- **The honest session's messages are fixed by the coins before them**: from `FrontCausal` and `OpeningCausal`, the
 link claims and the batched claim being fixed by the coins before each phase. -/
 def SessionCausal [Inhabited Digest] : Prop := ∀ (s : CircuitStatement D commit) a tape,
+  (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
   Causal (sessionTurns (constraints s) numberBits) (fun c => c.Fit) (sessionDraws coin numberBits) fun c =>
     sessionMessages coin numberBits digest digestBits (constraints s)
       (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
