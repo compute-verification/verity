@@ -94,12 +94,12 @@ def maskedResponse [Inhabited Digest] (s : DecidedStatement D commit) (a : Openi
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) :
     MaskedSessionResponse Digest E (constraints s) × Bool :=
   let w := maskedWitness D commit constraints encode slot s a tape
-  let run := fun (r : Fin 2) => maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
-    point low (constraints s) (w.repetition saltBits r) tape.blinds r (link (constraints s) c.points) (tape.pads r)
+  let committed := hiddenCommit ω padding node leaf saltBits packing.pack packing.bit _ w tape.blinds
+  let run := fun (r : Fin 2) => maskedRepetitionResponse lagrange skip pinned packing ω node leaf tauLeaf saltBits point
+    low (constraints s) (w.repetition saltBits r) committed.1 tape.blinds r (link (constraints s) c.points) (tape.pads r)
   let a₁ := run 0 c.first
   let a₂ := run 1 c.second
-  (⟨hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit _ w tape.blinds, a₁.1.2, a₂.1.2,
-    (a₁.1.1, a₂.1.1)⟩, a₁.2 || a₂.2)
+  (⟨committed.2, a₁.1.2, a₂.1.2, (a₁.1.1, a₂.1.1)⟩, a₁.2 || a₂.2)
 
 /-- **Where the masked prover stops**: at the coins alone (`MaskedSessionCoins.stops`), or where an inner row fails on
     its pads, which an honest prover's never does. -/

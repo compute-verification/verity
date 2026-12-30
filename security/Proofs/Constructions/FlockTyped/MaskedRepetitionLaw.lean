@@ -67,7 +67,8 @@ theorem maskedRepetition_answers
     (hfit : c.plain.opening.FitAt (hiddenSchedule S.m) S) (hbatch : c.inner.batch.length = 10)
     (hcolumns : c.inner.columns.length = innerQueries) (hs : w.Salted saltBits) (hd : c.degenerate = false)
     (hβ : c.inner.β ≠ 0) :
-    ∃ o m, maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep
+    ∃ o m, maskedRepetition lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w
+        (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S w bl).1 bl rep
         (link S points) drawn c = some (o, m) ∧
       let v := checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S rep
         (hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit S w bl) (link S points) m c o
@@ -82,7 +83,8 @@ theorem maskedRepetition_answers
   set hf := honestFront lagrange skip pinned packing S w.table (link S points) c.plain with hfdef
   obtain ⟨oh, oe, ob⟩ := hidden_holds ω padding node leaf saltBits low packing.pack
     packing.bit S w bl rep hf.1.1 c.opening h1 h2 hfit hpair hrep hs pf.pack_bit holds
-  set r := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep hf.1.1 c.opening
+  set r := hiddenOpening ω node leaf low saltBits packing.pack packing.bit S w
+    (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S w bl).1 bl rep hf.1.1 c.opening
   clear_value r
   set p : Pads F (padCount S) := { drawn with h := closePads S drawn.h } with hp
   set m : MaskedMessages Digest F F S := ⟨hf.2.1, hf.2.2.1, hf.2.2.2, r.2⟩ with hm
@@ -136,9 +138,10 @@ theorem maskedRepetition_answers
 
 omit [CharP F 2] [DecidableEq Digest] in
 /-- The masked repetition answers only at coins that are not degenerate, β not zero. -/
-theorem maskedRepetition_some {w : Witness S} {bl : Blinds F} {rep : ℕ} {links : Fin (2 * S.regions.length) → Claim F F S}
+theorem maskedRepetition_some {w : Witness S} {cm : Committed Digest} {bl : Blinds F} {rep : ℕ}
+    {links : Fin (2 * S.regions.length) → Claim F F S}
     {drawn : Pads F (padCount S)} {c : MaskedCoins F S} {a : MaskedOpenings Digest F × MaskedResponse Digest F S}
-    (e : maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep links
+    (e : maskedRepetition lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w cm bl rep links
       drawn c = some a) : c.degenerate = false ∧ c.inner.β ≠ 0 := by
   unfold maskedRepetition at e
   dsimp only at e
