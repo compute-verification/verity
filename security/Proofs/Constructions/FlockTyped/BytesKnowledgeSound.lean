@@ -50,6 +50,24 @@ theorem flock_of_bytes (constraints : DecidedStatement D commit → Constraints)
   simp only [Option.any_some, flock, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
   exact ⟨⟨paths, equal⟩, products⟩
 
+theorem hits_of_imp {Run : Type} (runs : List Run) {P Q : Run → Prop} (imp : ∀ r, P r → Q r) :
+    hits runs P ≤ hits runs Q := by
+  classical exact List.countP_mono_left fun r _ hr => decide_eq_true (imp r (of_decide_eq_true hr))
+
+/-- Knowledge soundness bounded by a count of draws holds of a verifier that accepts less. -/
+theorem knowledgeSound_of_imp {Coins Seed Verifier Prover Transcript Statement Witness : Type}
+    {relation : Statement → Witness → Prop} {verifier : Coins → Verifier}
+    {run : Prover → Verifier → Statement → Transcript} {accepts fewer : Statement → Transcript → Prop}
+    {efficient : (Statement → Seed → Extractor Coins Transcript Witness) → Prop}
+    (draws : Prover → Statement → List (Coins × Seed)) (bound : Prover → Statement → ℝ)
+    (imp : ∀ x t, fewer x t → accepts x t)
+    (sound : KnowledgeSound relation verifier run accepts efficient fun P x event =>
+      (hits (draws P x) event : ℝ) ≤ bound P x) :
+    KnowledgeSound relation verifier run fewer efficient fun P x event =>
+      (hits (draws P x) event : ℝ) ≤ bound P x := by
+  obtain ⟨E, cheap, sound⟩ := sound
+  exact ⟨E, cheap, fun P x => le_trans (Nat.cast_le.mpr (hits_of_imp _ fun _ => And.imp_left (imp x _))) (sound P x)⟩
+
 /-- **The deployed bytes verifier's knowledge soundness in shares at circuit statements**: `knowledge_sound_deployed`,
     its relation and its four terms, with a run accepted where `Flock.verify` accepts files that hold its coins and its
     response (`BytesAccept`), at the deployed hashes. The deployed statement is one no circuit file sets up
@@ -80,11 +98,9 @@ theorem bytes_knowledge_sound (C : CommitmentCircuit commit) (coin : Codec F128)
         (seqs (sessions points coins) reruns).length *
           unboundBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (respond σ)
             (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1))) (sessions points coins)) := by
-  obtain ⟨E, efficient, sound⟩ := knowledge_sound_deployed C coin numberBits digest digestBits hmNode hmLeaf 1536 s
-    least large small narrow ports reruns some
-  refine ⟨E, efficient, fun σ x => le_trans ?_ (sound σ x)⟩
-  exact Nat.cast_le.mpr (List.countP_mono_left fun r _ hr => decide_eq_true
-    ((of_decide_eq_true hr).imp_left (flock_of_bytes (circuitOf C · least) s _)))
+  exact knowledgeSound_of_imp _ _ (fun _ t => flock_of_bytes (circuitOf C · least) s t)
+    (knowledge_sound_deployed C coin numberBits digest digestBits hmNode hmLeaf 1536 s least large small narrow ports
+      reruns some)
 
 /-- The theorem's hypotheses hold of a statement: the seven-gate one, at 2^22 bits and one rerun. -/
 example : 22 ≤ 22 ∧ 22 ≤ 35 ∧ blockLog Example.toy Example.statement ≤ 35 ∧
