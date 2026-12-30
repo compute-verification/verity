@@ -195,6 +195,7 @@ import Proofs.Constructions.FlockTyped.OpeningOutOfDomain
 import Proofs.Constructions.FlockTyped.OpeningFirstSample
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
 import Proofs.Constructions.FlockTyped.OpeningQueryOrder
+import Proofs.Constructions.FlockTyped.OpeningLastQueries
 import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
