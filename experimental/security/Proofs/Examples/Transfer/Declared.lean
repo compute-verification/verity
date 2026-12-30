@@ -18,12 +18,16 @@ public import security.Proofs.Examples.Transfer.RowScale
 * SharedSeed.scheduled prices given schedules on one fixed snapshot.
   SharedSeed.frontier minimizes over live address choices with a
   single public seed bit and one saved bit.
-* Reads.passiveFrontier and Reads.frontier characterize two receiver models.
+* Reads.selected prices any fixed subset of the XOR receipts by its
+  number of positions and distinct addresses. Reads.passiveFrontier
+  splits the early bits into retained state and passive deliveries.
+  Reads.frontier allows deliveries that depend on challenges.
   TwoReads.optimal describes every exact two-gate circuit for two responses.
 * Read.exact prices logical NAND reads, including repeated addresses.
 * TwoMul.prepared extends TwoMul.hardness to arbitrary precomputed bits.
-  TwoMul.sources and TwoMul.simplicity fix one axis of
-  the masked product at a time.
+  TwoMul.total prices unrestricted bits and gates together at zero
+  operands. TwoMul.sources and TwoMul.simplicity fix one axis of the
+  masked product at a time.
 * LongDot.sources counts checkpoint gates. LongDot.Shared.tests verifies
   its hypotheses for shared masks. LongDot.Shared.honest prices the table
   together with the ordinary product. Shared.Example.hardness gives a
