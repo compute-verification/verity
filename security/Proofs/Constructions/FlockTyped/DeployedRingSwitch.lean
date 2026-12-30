@@ -42,6 +42,15 @@ theorem packing_facts : PackingFacts packing where
     rw [unpack_bit, FlockLevel3.unpack_pack] at h
     change (packing.pack b).bit u.val = b u
     cases hb : b u <;> cases hp : (packing.pack b).bit u.val <;> simp_all
+  pack_bit e := by
+    apply read.injective
+    rw [pack_eq, map_sum, ← FlockLevel3.pack_unpack (read e), pack_eq_sum]
+    refine Finset.sum_congr rfl fun v _ => ?_
+    rw [unpack_bit]
+    change read (if e.bit v.val then F128.monomial v.val else 0) = _
+    cases e.bit v.val
+    · simp only [Bool.false_eq_true, ↓reduceIte, zero_ne_one]; exact map_zero read
+    · simp only [↓reduceIte]; rfl
 
 /-- The proof's slices, as the typed response. -/
 def ringSwitchResponse (S : Constraints) (rs : Array (Array F128)) : RingSwitchResponse F128 S :=

@@ -9,10 +9,11 @@ open Finset
 
 variable {F : Type} [Field F]
 
-/-- The facts of `Packing`: bits add as bits, and an element packed from bits has those bits. -/
+/-- The facts of `Packing`: bits add as bits, packing and reading the bits are inverse. -/
 structure PackingFacts (p : Packing F) : Prop where
   bit_add : ∀ a b u, p.bit (a + b) u = (p.bit a u ^^ p.bit b u)
   bit_pack : ∀ b u, p.bit (p.pack b) u = b u
+  pack_bit : ∀ e, p.pack (p.bit e) = e
 
 /-! ## Folds as sums -/
 
@@ -153,27 +154,41 @@ theorem slices_extension (S : Constraints) (cl : Claim F F S) (x : ℕ → Bool)
 
 /-! ## The law -/
 
+/-- A table's bits past its 2^m addresses are false. -/
+theorem bit_past (S : Constraints) (z : Table S) (a : ℕ) (ha : 2 ^ S.m ≤ a) : bit z a = false := by
+  unfold bit; rw [dif_neg]; unfold Constraints.m at ha
+  rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add]; omega
+
+/-- The honest slices at a claim's weights are the table's extension at the claim. -/
+theorem honest_equation (p : Packing F) (S : Constraints) (z : Table S) (cs : Fin S.claims → Claim F F S)
+    (c : RingSwitchCoins F S) (k : Fin S.claims) :
+    (switchEquation (cs k) ((ringSwitch p S z cs c).2.slices k)).1 =
+      extension (m := S.m) (cs k).skip (cs k).point (bit z) := by
+  simp only [switchEquation, ringSwitch]
+  rw [finRange_foldl, sent_zero, zero_add, ← slices_extension S (cs k) (bit z) (bit_past S z)]
+  refine Finset.sum_congr rfl fun v _ => ?_
+  rw [finRange_foldl_ite, zero_add]
+
+/-- The honest batched claim is true of the table, whatever the claims in. -/
+theorem ringSwitch_holds [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S : Constraints) (z : Table S)
+    (cs : Fin S.claims → Claim F F S) (c : RingSwitchCoins F S) : (ringSwitch p S z cs c).1.Holds p.pack z := by
+  simp only [Batched.Holds, ringSwitch, switchTotal, switchBasis, finRange_foldl, finRange_foldl_ite, sent_zero,
+    zero_add, column_eq p facts]
+  simp only [Finset.mul_sum, Finset.sum_mul]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun y _ => ?_
+  ring
+
 /-- **The ring switch's law**: the check of the phase's own response returns its batched claim, each claim's equation
     holds, and the batched claim is true of the table. -/
 theorem ringSwitch_correct [CharP F 2] (p : Packing F) (facts : PackingFacts p) : RingSwitchCorrect p := by
   intro S z cs c hcs
-  refine ⟨rfl, ?_, ?_⟩
-  · intro e he
-    simp only [checkRingSwitch, ringSwitch, List.mem_map, List.mem_finRange, true_and] at he
-    obtain ⟨k, rfl⟩ := he
-    simp only [switchEquation]
-    rw [finRange_foldl, sent_zero, zero_add, ← hcs k, ← slices_extension S (cs k) (bit z) fun a ha => by
-      unfold bit; rw [dif_neg]; unfold Constraints.m at ha
-      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add]; omega]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [finRange_foldl_ite, zero_add]
-  · simp only [Batched.Holds, ringSwitch, switchTotal, switchBasis, finRange_foldl, finRange_foldl_ite, sent_zero,
-      zero_add, column_eq p facts]
-    simp only [Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun y _ => ?_
-    ring
+  refine ⟨rfl, ?_, ringSwitch_holds p facts S z cs c⟩
+  intro e he
+  simp only [checkRingSwitch, List.mem_map, List.mem_finRange, true_and] at he
+  obtain ⟨k, rfl⟩ := he
+  exact (honest_equation p S z cs c k).trans (hcs k)
 
 end Constructions.FlockTyped
