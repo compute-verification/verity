@@ -234,4 +234,51 @@ theorem next_inner (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (l
 
 end level
 
+/-! ## The queries' sum and the queries' weight -/
+
+/-- A sum along a list with its indices. -/
+theorem zipIdx_sum {α R : Type} [AddCommMonoid R] (d : α) (row : List α) (f : α → ℕ → R) :
+    row.zipIdx.foldl (fun acc (p : α × ℕ) => acc + f p.1 p.2) 0 = ∑ j ∈ range row.length, f (row.getD j d) j := by
+  have h := take_zipIdx d row row.length le_rfl
+  rw [List.take_length] at h
+  rw [h, List.foldl_map, foldl_range]
+
+/-- **The queries' sum**: each opened row folded at the lane coins, at its consistency coins' weight. -/
+theorem enforced_sum (pack : Word → F) (fold : List (Wide F)) (alpha : List F) (rows : List (List Word)) :
+    enforced pack fold alpha rows = ∑ j ∈ range rows.length,
+      (rows.getD j []).zipIdx.foldl (fun acc (p : Word × ℕ) => acc + eqList fold p.2 * pack p.1) 0 *
+        Wide.ofE (eqList alpha j) := by
+  unfold enforced
+  rw [← zipIdx_sum [] rows fun row j => row.zipIdx.foldl (fun acc (p : Word × ℕ) => acc + eqList fold p.2 * pack p.1) 0 *
+    Wide.ofE (eqList alpha j)]
+  congr 1; funext acc p; obtain ⟨row, j⟩ := p; rw [← smul_ofE]
+
+/-- **The queries' weight on a table**: at a front of the next table's size, a table's sum against the queries'
+    weight is its codeword at each query position, at that query's consistency coins' weight. -/
+theorem consistency_inner (ω : ℕ → F) (lv : Level) (pos : List ℕ) (alpha : List F) (f : Front F) (g : ℕ → F)
+    (hs : f.size = 2 ^ (lv.cols + 1)) :
+    ({ f.withTable g with weight := consistency ω lv pos alpha } : Front F).inner =
+      ∑ j ∈ range pos.length, encodeAt ω lv g (pos.getD j 0) * Wide.ofE (eqList alpha j) := by
+  let v := fun y => ∑ j ∈ range pos.length, eqList alpha j * xhat ω (svTable ω (lv.cols + 1)) lv.cols (pos.getD j 0) y
+  have hv : ∀ y, pos.zipIdx.foldl (fun acc (p : ℕ × ℕ) => acc + eqList alpha p.2 *
+      xhat ω (svTable ω (lv.cols + 1)) lv.cols p.1 y) 0 = v y := fun y =>
+    zipIdx_sum 0 pos fun p j => eqList alpha j * xhat ω (svTable ω (lv.cols + 1)) lv.cols p y
+  have hc : ∀ i, consistency ω lv pos alpha i =
+      if i % 2 = 0 then Wide.ofE (v (i / 2)) else Wide.u * Wide.ofE (v (i / 2)) := fun i => by
+    rw [← hv]; rfl
+  have he : ∀ p, encodeAt ω lv g p = ∑ y ∈ range (2 ^ lv.cols),
+      unsplit g y * Wide.ofE (xhat ω (svTable ω (lv.cols + 1)) lv.cols p y) := fun p => foldl_range _ _
+  rw [inner_eq]
+  simp only [Front.withTable, hs, hc, he, pow_succ', sum_pairs, Function.comp_apply]
+  simp only [show ∀ y, 2 * y % 2 = 0 from fun y => by omega, show ∀ y, (2 * y + 1) % 2 = 1 from fun y => by omega,
+    show ∀ y, 2 * y / 2 = y from fun y => by omega, show ∀ y, (2 * y + 1) / 2 = y from fun y => by omega,
+    ↓reduceIte, one_ne_zero]
+  simp only [v, ofE_sum, ofE_mul, sum_mul, mul_sum]
+  rw [sum_comm]
+  refine sum_congr rfl fun y _ => ?_
+  rw [← sum_add_distrib]
+  refine sum_congr rfl fun j _ => ?_
+  have hu : unsplit g y = Wide.ofE (g (2 * y)) + Wide.u * Wide.ofE (g (2 * y + 1)) := by ext <;> simp [unsplit]
+  rw [hu]; ring
+
 end Constructions.FlockTyped
