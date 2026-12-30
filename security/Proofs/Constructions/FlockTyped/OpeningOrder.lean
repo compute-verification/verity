@@ -1,11 +1,11 @@
 import Proofs.Constructions.FlockTyped.FrontSound
 import Proofs.Constructions.FlockTyped.OpeningSound
 
-/-! The opening's order at any prover's run of the conversation: the coins before a move of repetition w's opening are
-the link points, the repetitions' before, w's front coins and its opening's draws before the move
-(`opening_coinsBefore`), so a message there is fixed by them (`opening_order`); before level l's lanes they are its
-point, batch and the levels below l (`lanes_coinsBefore`). So the coins level l's word reads (`word_coinsBefore`) and
-the weight before its lanes (`weight_fixed`, from the front's `front_fixed`) are fixed by the coins before the lanes. -/
+/-! The opening's order at any prover's run of the conversation: the opening read from the run (`openingAt`) follows the
+coins (`openingAt_follows`), so each piece of a response is fixed by the coins before it (`opening_cut`, `level_follows`,
+`fold_cut`). The coins before a move of repetition w's opening are the link points, the repetitions' before, w's front
+coins and its opening's draws before the move (`opening_coinsBefore`); so those before level l's lanes
+(`lanes_coinsBefore`) fix the coins level l's word reads (`word_coinsBefore`) and the weight there (`weight_fixed`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
@@ -41,25 +41,6 @@ theorem opening_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move)
       simp only [repetitionDraws, drawCount_append, ← length_frontDraws coin numberBits S (c.rep w) numberBits]
       rw [List.take_length_add_append, front, List.take_length_add_append, same])
   rwa [List.length_append, ← Nat.add_assoc] at h
-
-/-- **The order at a move of the opening**: at two coins that agree as `opening_coinsBefore` asks, before the move, any
-    prover's message there is the same. -/
-theorem opening_order (S : Constraints) (σ : Strategy) (w : Fin 2) {X : Type} (f : Format X) (dflt : X)
-    (Xs Ys : List Move) (shape : openingTurns S.m numberBits = Xs ++ .send :: Ys) (c c' : SessionCoins E S)
-    (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S)
-    (fitW : (c.rep w).opening.Fit S) (fitW' : (c'.rep w).opening.Fit S)
-    (front : frontDraws coin numberBits (c.rep w) = frontDraws coin numberBits (c'.rep w))
-    (same : (openingDraws coin numberBits S.m (c.rep w).opening).take (drawCount Xs) =
-      (openingDraws coin numberBits S.m (c'.rep w).opening).take (drawCount Xs)) :
-    let T := repetitionMove S numberBits w + (frontTurns S numberBits).length + Xs.length
-    readAt f dflt T (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)) =
-      readAt f dflt T (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')) := by
-  intro T
-  have before := opening_coinsBefore coin numberBits S w (Xs ++ [.send]) Ys (by simpa using shape) c c' pts first fit
-    fitW fitW' front (by simpa [drawCount_append, drawCount, Move.isDraw] using same)
-  rw [List.length_append, List.length_singleton, ← Nat.add_assoc] at before
-  have := part_of_coinsBefore coin numberBits S σ (fun l => some (readAt f dflt T l)) c c' (T + 1) before
-  simpa only [readAt_take, Option.some.injEq] using this
 
 /-- The opening's moves before level l's lanes: its point, value, batch and first message, and each level below l's
     lanes and close. -/
@@ -251,18 +232,19 @@ theorem getD_lt {X : Type} {l : List X} {k : Nat} (h : k < l.length) (d d' : X) 
 
 omit [Field E] in
 /-- **A level's messages, piece by piece**: lane message k once the first k + 1 lane coins are the same; all of them
-    once the lane coins are; the samples once the sample coins are too. -/
+    once the lane coins are; then sample k once the sample coins before it and its point are. -/
 theorem fold_cut {m l : Nat} {f f' : FoldCoins E} {x x' : Fold Digest E}
     (h : (foldPhase coin numberBits digest digestBits m l).Follows f f' x x') (fit : FoldFits m l f)
     (fit' : FoldFits m l f') (s : lanesAt m l - 1 ≤ x.rounds.length ∧ x.samples.length = 2)
     (s' : lanesAt m l - 1 ≤ x'.rounds.length ∧ x'.samples.length = 2) :
     (∀ k < lanesAt m l - 1, ∀ d, f.rounds.take (k + 1) = f'.rounds.take (k + 1) → x.rounds.getD k d = x'.rounds.getD k d) ∧
-      (f.rounds = f'.rounds → x.rounds = x'.rounds ∧ (f.samples = f'.samples → x.samples = x'.samples)) := by
+      (f.rounds = f'.rounds → x.rounds = x'.rounds ∧ ∀ k < 2, ∀ d d', f.samples.take k = f'.samples.take k →
+        (f.samples.getD k d).1 = (f'.samples.getD k d).1 → x.samples.getD k d' = x'.samples.getD k d') := by
   obtain ⟨rs, ss, qs, al, β⟩ := f
   obtain ⟨rs', ss', qs', al', β'⟩ := f'
   obtain ⟨fr, fs, fz, -⟩ := fit
-  obtain ⟨fr', fs', -⟩ := fit'
-  dsimp only at fr fs fz fr' fs' ⊢
+  obtain ⟨fr', fs', fz', -⟩ := fit'
+  dsimp only at fr fs fz fr' fs' fz' ⊢
   rw [← Nat.sub_add_cancel (lanesAt_pos m l)] at fr fr'
   obtain ⟨a, r, rfl⟩ := exists_cons_ofFn fr
   obtain ⟨a', r', rfl⟩ := exists_cons_ofFn fr'
@@ -278,19 +260,27 @@ theorem fold_cut {m l : Nat} {f f' : FoldCoins E} {x x' : Fold Digest E}
   obtain ⟨rfl, e'⟩ := List.cons.inj e
   obtain rfl := List.ofFn_injective e'
   obtain ⟨close, h⟩ := h rfl
-  refine ⟨?_, fun e => ?_⟩
+  refine ⟨?_, fun k hk d d' e point => ?_⟩
   · rw [← (ofFn_getD_append x.rounds _ x.batch).mpr s.1, ← (ofFn_getD_append x'.rounds _ x.batch).mpr s'.1,
       (Prod.mk.inj close).1]
     exact congrArg (· ++ _) (congrArg List.ofFn (funext fun k => lanes k k.isLt _ rfl))
-  · subst e
-    obtain ⟨⟨z₀, β₀⟩, ⟨z₁, β₁⟩, rfl⟩ := List.length_eq_two.mp fs
-    obtain ⟨y₀, y₁, e⟩ := List.length_eq_two.mp s.2
-    obtain ⟨y₀', y₁', e'⟩ := List.length_eq_two.mp s'.2
+  · obtain ⟨⟨z₀, β₀⟩, ⟨z₁, β₁⟩, rfl⟩ := List.length_eq_two.mp fs
+    obtain ⟨⟨z₀', β₀'⟩, ⟨z₁', β₁'⟩, rfl⟩ := List.length_eq_two.mp fs'
+    obtain ⟨y₀, y₁, e₁⟩ := List.length_eq_two.mp s.2
+    obtain ⟨y₀', y₁', e₁'⟩ := List.length_eq_two.mp s'.2
     obtain ⟨p₀, rfl⟩ := exists_ofFn (fz (z₀, β₀) (by simp))
     obtain ⟨p₁, rfl⟩ := exists_ofFn (fz (z₁, β₁) (by simp))
-    have h0 : y₀ = y₀' := by simpa [samplePhase, Phase.Follows, e, e'] using h.1 0 rfl
-    have h1 : y₁ = y₁' := by simpa [samplePhase, Phase.Follows, e, e'] using h.1 1 rfl
-    rw [e, e', h0, h1]
+    obtain ⟨p₀', rfl⟩ := exists_ofFn (fz' (z₀', β₀') (by simp))
+    obtain ⟨p₁', rfl⟩ := exists_ofFn (fz' (z₁', β₁') (by simp))
+    rw [e₁, e₁']
+    rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl
+    · obtain rfl := List.ofFn_injective point
+      have := ((h.1 0 rfl).2 ((getD_ofFn p₀ β₀).trans (getD_ofFn p₀ β₀').symm)).1
+      simpa [Phase.Follows, e₁, e₁'] using this
+    · obtain rfl := List.ofFn_injective point
+      have e0 : (List.ofFn p₀, β₀) = (List.ofFn p₀', β₀') := (List.cons.inj e).1
+      have := ((h.1 1 (congrArg (· :: []) e0)).2 ((getD_ofFn p₁ β₁).trans (getD_ofFn p₁ β₁').symm)).1
+      simpa [Phase.Follows, e₁, e₁'] using this
 
 /-- **The whole opening**, once its coins but the last level's queries' are the same. -/
 theorem opening_follows_eq {S : Constraints} {c c' : OpeningCoins E} {r r' : OpeningResponse Digest E}

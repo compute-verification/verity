@@ -3,50 +3,17 @@ import Proofs.Constructions.FlockTyped.OpeningSamplesCount
 
 /-! Level l's samples at any prover's run of the conversation: with the level's sample coins a draw (`setSamples`),
 the coins before the next table's first point are the same at every draw (`samples_coinsBefore`), so are the claim
-after the lanes and the word above; the value sent at each point is read at its move (`sampleMsg`), so it reads only
-the sample coins before it (`sampleMsg_causal`), and where the run reads it is the response's (`sampleMsg_response`). -/
+after the lanes and the word above; the value sent at each point (`sampleMsg`) reads only the sample coins before it
+(`sampleMsg_order`), and where the run reads it is the response's (`sampleMsg_response`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
-
-/-! ## Where a sample's value is -/
-
-section turns
-variable (numberBits : Nat)
-
-/-- The opening's moves before the value at level l's sample point k (k < 2): the close's before, its message, and
-    the sample coins before it. -/
-def sampleBefore (m l k : Nat) : List Move := closeBefore numberBits m l ++ (foldTurns m l numberBits).take (2 + 3 * k)
-
-theorem shape_sample (m l k : Nat) (hl : l < levelsAt m - 1) (hk : k < 2) :
-    ∃ Ys, openingTurns m numberBits = sampleBefore numberBits m l k ++ .send :: Ys := by
-  obtain ⟨Y, shape⟩ := shape_close numberBits m l hl
-  refine ⟨(foldTurns m l numberBits).drop (3 + 3 * k) ++ Y, ?_⟩
-  rw [shape, sampleBefore, List.append_assoc]
-  congr 1
-  rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> simp [foldTurns, closeTurns]
-
-theorem sendCount_sampleBefore (m l k : Nat) (hk : k < 2) : sendCount (sampleBefore numberBits m l k) =
-    sendCount (lanesBefore m numberBits l) + (lanesAt m l - 1) + 1 + k := by
-  rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> rw [sampleBefore, closeBefore, sendCount_append, sendCount_append,
-    sendCount_laneTurns] <;> simp [foldTurns, closeTurns, sendCount, Move.isDraw]
-
-theorem drawCount_sampleBefore (m l k : Nat) (hk : k < 2) : drawCount (sampleBefore numberBits m l k) =
-    drawCount (lanesBefore m numberBits l) + lanesAt m l + (1 + 2 * k) := by
-  rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;> rw [sampleBefore, closeBefore, drawCount_append, drawCount_append,
-    drawCount_laneTurns] <;> simp [foldTurns, closeTurns, drawCount, Move.isDraw, List.countP_cons]
-
-end turns
 
 /-! ## Where the sample coins are drawn -/
 
 section draws
 variable {E : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat)
 local notation "num" => Format.number coin numberBits
-
-/-- The draws of a level's sample coins. -/
-def sampleDrawsOf (ss : List (List E × E)) : List Message :=
-  ss.flatMap fun (z, β) => [(Format.count num z.length).write z, (num).write β]
 
 /-- **Repetition coins with level l's sample coins ss**, l below the last. -/
 def setSamples (S : Constraints) (l : Nat) (rc : RepetitionCoins E S) (ss : List (List E × E)) : RepetitionCoins E S :=
@@ -82,18 +49,17 @@ theorem setSamples_lengths (S : Constraints) (l : Nat) (hl : l < lastIndex S.m) 
   · have h := (foldFits_at fit hl').1
     rwa [foldCoinsAt_setSamples S l p ss hlt] at h
 
-/-- **Level l among the opening's draws**, below the last: past the draws before its lanes, its lane coins, then its
-    samples'. -/
+/-- **Level l among the opening's draws**, below the last: past the draws before its lanes, its lane coins. -/
 theorem openingDraws_at (S : Constraints) (l : Nat) (hl : l < levelsAt S.m - 1) (oc : OpeningCoins E) (fit : oc.Fit S) :
     ∃ B, openingDraws coin numberBits S.m oc = headDraws coin numberBits oc l ++
-      ((foldCoinsAt oc l).rounds.map (num).wide.write ++ (sampleDrawsOf coin numberBits (foldCoinsAt oc l).samples ++ B)) := by
+      ((foldCoinsAt oc l).rounds.map (num).wide.write ++ B) := by
   have hlt : l < oc.folds.length := by rw [((OpeningCoins.fit_iff S _).mp fit).2.1.1]; exact hl
   rw [openingDraws_eq coin numberBits S _ fit]
-  refine ⟨queryDraws coin numberBits (foldCoinsAt oc l).query ++ ((oc.folds.drop (l + 1)).flatMap (foldDraws coin
+  refine ⟨tailDraws coin numberBits (foldCoinsAt oc l).samples (foldCoinsAt oc l).query ++ ((oc.folds.drop (l + 1)).flatMap (foldDraws coin
     numberBits) ++ (oc.rounds.map (num).wide.write ++ queryDraws coin numberBits oc.query)), ?_⟩
   conv_lhs => rw [← List.take_append_drop l oc.folds, List.drop_eq_getElem_cons hlt]
-  simp only [headDraws, List.flatMap_append, List.flatMap_cons, foldDraws, tailDraws, List.append_assoc, foldCoinsAt,
-    sampleDrawsOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
+  simp only [headDraws, List.flatMap_append, List.flatMap_cons, foldDraws, List.append_assoc, foldCoinsAt,
+    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
 
 theorem headDraws_setSamples (S : Constraints) (l : Nat) (p : RepetitionCoins E S) (ss : List (List E × E)) :
     headDraws coin numberBits (setSamples S l p ss).opening l = headDraws coin numberBits p.opening l := by
@@ -147,8 +113,6 @@ variable {E Digest : Type} [Field E]
   (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
   {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
   (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
-local notation "num" => Format.number coin numberBits
-local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
 
 variable (w : Fin 2) (c₀ : SessionCoins E (constraints s)) (l : Nat) (p : RepetitionCoins E (constraints s))
 
@@ -156,44 +120,40 @@ variable (w : Fin 2) (c₀ : SessionCoins E (constraints s)) (l : Nat) (p : Repe
 def samplesCoins (ss : List (List E × E)) : SessionCoins E (constraints s) :=
   c₀.put w (setSamples (constraints s) l p ss)
 
-/-- Repetition w's move of the value at level l's sample point k. -/
-def sampleMove (k : Nat) : Nat :=
-  repetitionMove (constraints s) numberBits w + (frontTurns (constraints s) numberBits).length +
-    (sampleBefore numberBits (constraints s).m l k).length
-
-/-- **The value at level l's sample point k of any prover σ**, at sample coins ss: read at its move with its
-    message, (0, (0, 0)) where it does not read. -/
+/-- **The value at level l's sample point k of any prover σ**, with its message, at sample coins ss: (0, (0, 0)) where
+    it does not read. -/
 def sampleMsg (ss : List (List E × E)) (k : Nat) : E × Said E :=
-  readAt ((num).pair (num).said) (0, (0, 0)) (sampleMove numberBits D commit constraints s w l k)
-    (run (samplesCoins D commit constraints s w c₀ l p ss))
+  (foldMessagesAt (openingAt coin numberBits digest digestBits D commit constraints s σ w
+    (samplesCoins D commit constraints s w c₀ l p ss)) l).samples.getD k (0, (0, 0))
 
-/-- **A sample's value at two coins agreeing before it**: at coins c, c' agreeing as `opening_order` asks, whose
-    level-l sample coins' draws agree to the point k, the message at the value's move is the same. -/
+/-- **Any prover's sample value reads only the sample coins before it**: it is the k-th sample at any coins that agree
+    with c₀ before repetition w, and with ss on the sample coins before point k and on the point. Of the draws: the
+    coins have the schedule's lengths, and at w = 1 the first repetition's opening coins. -/
 theorem sampleMsg_order (hl : l < lastIndex (constraints s).m) (k : Nat) (hk : k < 2)
-    (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first)
-    (fit : w = 1 → c.first.opening.Fit (constraints s)) (ss ss' : List (List E × E))
-    (rep : c.rep w = setSamples (constraints s) l p ss) (rep' : c'.rep w = setSamples (constraints s) l p ss')
+    (fit : w = 1 → c₀.first.opening.Fit (constraints s)) (ss ss' : List (List E × E))
     (fs : (setSamples (constraints s) l p ss).opening.Fit (constraints s))
-    (fs' : (setSamples (constraints s) l p ss').opening.Fit (constraints s))
-    (ls : 1 + 2 * k ≤ (sampleDrawsOf coin numberBits ss).length)
-    (ls' : 1 + 2 * k ≤ (sampleDrawsOf coin numberBits ss').length)
-    (same : (sampleDrawsOf coin numberBits ss).take (1 + 2 * k) =
-      (sampleDrawsOf coin numberBits ss').take (1 + 2 * k)) :
-    readAt ((num).pair (num).said) (0, (0, 0)) (sampleMove numberBits D commit constraints s w l k) (run c) =
-      readAt ((num).pair (num).said) (0, (0, 0)) (sampleMove numberBits D commit constraints s w l k) (run c') := by
+    (fs' : (setSamples (constraints s) l p ss').opening.Fit (constraints s)) (before : ss.take k = ss'.take k)
+    (point : (ss.getD k ([], 0)).1 = (ss'.getD k ([], 0)).1) (c' : SessionCoins E (constraints s))
+    (pts : c'.points = c₀.points) (first : w = 1 → c'.first = c₀.first)
+    (rep : c'.rep w = setSamples (constraints s) l p ss') :
+    sampleMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p ss k =
+      (foldMessagesAt (openingAt coin numberBits digest digestBits D commit constraints s σ w c') l).samples.getD k
+        (0, (0, 0)) := by
   have hl' : l < levelsAt (constraints s).m - 1 := by simpa [lastIndex, length_schedule] using hl
-  obtain ⟨Ys, shape⟩ := shape_sample numberBits _ l k hl' hk
-  obtain ⟨hlt, lH, lR⟩ := setSamples_lengths coin numberBits _ l hl p ss fs
-  obtain ⟨B, eB⟩ := openingDraws_at coin numberBits _ l hl' _ fs
-  obtain ⟨B', eB'⟩ := openingDraws_at coin numberBits _ l hl' _ fs'
-  rw [headDraws_setSamples, foldCoinsAt_setSamples _ l p _ hlt] at eB eB'
-  refine opening_order coin numberBits _ σ w ((num).pair (num).said) (0, (0, 0)) _ Ys shape c c' pts first fit
-    (by rw [rep]; exact fs) (by rw [rep']; exact fs') (by rw [rep, rep']; rfl) ?_
-  rw [rep, rep', eB, eB', drawCount_sampleBefore numberBits _ l k hk, ← lH, ← lR, Nat.add_assoc, List.take_length_add_append,
-    List.take_length_add_append, ← List.length_map (f := (num).wide.write), List.take_length_add_append,
-    List.take_length_add_append]
-  rw [List.take_append_of_le_length ls, List.take_append_of_le_length ls']
-  exact congrArg _ (congrArg _ same)
+  have rep₀ : (samplesCoins D commit constraints s w c₀ l p ss).rep w = setSamples (constraints s) l p ss := put_rep _ _ _
+  have F := openingAt_follows coin numberBits digest digestBits D commit constraints s σ w
+    (samplesCoins D commit constraints s w c₀ l p ss) c' ((put_points _ _ _).trans pts.symm)
+    (fun h => (put_first _ _ _ h).trans (first h).symm) (fun h => by rw [samplesCoins, put_first _ _ _ h]; exact fit h)
+    (by rw [rep₀]; exact fs) (by rw [rep]; exact fs') (by rw [rep₀, rep]; rfl) (by rw [rep₀, rep]; rfl)
+    (by rw [rep₀, rep]; rfl)
+  rw [rep₀, rep] at F
+  have hlt := (setSamples_lengths coin numberBits _ l hl p ss fs).1
+  have L := level_follows coin numberBits digest digestBits F fs fs' rfl rfl (openingAt_shaped ..) (openingAt_shaped ..)
+    (by simp [setSamples, List.take_set_of_le]) hl'
+  rw [foldCoinsAt_setSamples _ l p ss hlt, foldCoinsAt_setSamples _ l p ss' hlt] at L
+  exact ((fold_cut coin numberBits digest digestBits L (foldCoinsAt_setSamples _ l p ss hlt ▸ foldFits_at fs hl')
+    (foldCoinsAt_setSamples _ l p ss' hlt ▸ foldFits_at fs' hl') (foldShaped_at (openingAt_shaped ..) hl')
+    (foldShaped_at (openingAt_shaped ..) hl')).2 rfl).2 k hk _ _ before point
 
 /-- **The coins before level l's samples**: at coins c, c' whose repetition w is p's but for level l's sample coins,
     agreeing on the link points and, at w = 1, on the first repetition, the coins before the next table's first point
@@ -236,69 +196,22 @@ theorem lanes_fixed (hl : l < lastIndex (constraints s).m) (c c' : SessionCoins 
   have hlt := (setSamples_lengths coin numberBits _ l hl p ss fs).1
   rw [foldCoinsAt_setSamples _ l p ss hlt, foldCoinsAt_setSamples _ l p ss' hlt]
 
-/-- Sample k of level l, filled: from the message after the lanes', the close's and the samples' before it. -/
-theorem fill_sample (m l k : Nat) (hl : l < levelsAt m - 1) (hk : k < 2) (get : Nat → Option Message) :
-    (foldMessagesAt ((openingPhase coin numberBits digest digestBits m).fill (zeroOpening m) get :
-      OpeningResponse Digest E) l).samples.getD k (0, (0, 0)) =
-      ((get (sendCount (lanesBefore m numberBits l) + (lanesAt m l - 1) + 1 + k)).bind
-        ((num).pair (num).said).codec.decode).getD (0, (0, 0)) := by
-  have hz : (zeroOpening m : OpeningResponse Digest E).folds[l]? = some
-      ⟨List.replicate (lanesAt m l - 1) (0, 0), [], List.replicate 2 (0, (0, 0)), (0, 0)⟩ := by simp [zeroOpening, hl]
-  have hx : (List.range (levelsAt m - 1))[l]? = some l := by simp [hl]
-  rw [foldMessagesAt, List.getD_eq_getElem?_getD]
-  have before : sendCount (lanesBefore m numberBits l) = 2 + (((List.range (levelsAt m - 1)).take l).map fun l =>
-      sendCount (foldPhase coin numberBits digest digestBits m l).turns).sum := by
-    rw [lanesBefore, sendCount_append, sendCount_flatMap, List.take_range, Nat.min_eq_left hl.le]
-    rfl
-  have lanes : sendCount (lanesPhase coin numberBits (lanesAt m l)).turns = lanesAt m l - 1 := by
-    simp [phase, sendCount_draw, sendCount_rounds]
-  simp only [openingPhase, Phase.fill]
-  rw [List.getD_eq_getElem?_getD, Phase.fillList_get _ _ _ _ _ l hx hz, Option.getD_some, before]
-  generalize (List.map (fun l => sendCount (foldPhase coin numberBits digest digestBits m l).turns) _).sum = N
-  simp only [foldPhase, Phase.fill, lanes]
-  rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl <;>
-    simp [samplePhase, Phase.fill, Phase.turns, Phase.onto, sendCount, Move.isDraw]
-  · congr 3; omega
-  · congr 3; omega
-
-/-- **The value at level l's sample point k, read**: at any coins, its move's message is the opening's. -/
-theorem sample_read (hl : l < lastIndex (constraints s).m) (k : Nat) (hk : k < 2) (c : SessionCoins E (constraints s)) :
-    readAt ((num).pair (num).said) (0, (0, 0)) (sampleMove numberBits D commit constraints s w l k) (run c) =
-      (foldMessagesAt (openingAt coin numberBits digest digestBits D commit constraints s σ w c) l).samples.getD k
-        (0, (0, 0)) := by
-  have hl' : l < levelsAt (constraints s).m - 1 := by simpa [lastIndex, length_schedule] using hl
-  obtain ⟨Ys, shape⟩ := shape_sample numberBits _ l k hl' hk
-  have at_ := sendAt_append (frontTurns (constraints s) numberBits ++ sampleBefore numberBits (constraints s).m l k) Ys
-  rw [List.append_assoc, ← shape, sendCount_append, sendCount_sampleBefore numberBits _ l k hk, List.length_append] at at_
-  rw [openingAt, sentAt, Phase.fill, fill_sample coin numberBits digest digestBits _ l k hl' hk]
-  unfold readAt sampleMove
-  rw [Nat.add_assoc, ← at_, repetitionPhase_turns coin numberBits digest digestBits (constraints s),
-    show (frontPhase coin numberBits (constraints s)).turns = frontTurns (constraints s) numberBits from rfl,
-    repetitionTurns]
-
-/-- **Any prover's sample values, read**: where the run at c' reads, with c' agreeing with the sample coins ss up to
-    repetition w, its level-l sample k (value and message) is `sampleMsg`'s at ss, and there are two. Of the draws:
+/-- **Any prover's sample values, read**: where the run at c' reads, with c' agreeing up to repetition w with sample
+    coins ss' that agree with ss before point k and on it, its level-l sample k is `sampleMsg`'s at ss. Of the draws:
     the coins have the schedule's lengths, and at w = 1 the first repetition's opening coins. -/
 theorem sampleMsg_response (hl : l < lastIndex (constraints s).m) (k : Nat) (hk : k < 2)
-    (fit : w = 1 → c₀.first.opening.Fit (constraints s)) (ss : List (List E × E))
+    (fit : w = 1 → c₀.first.opening.Fit (constraints s)) (ss ss' : List (List E × E))
     (fs : (setSamples (constraints s) l p ss).opening.Fit (constraints s))
-    (ls : 1 + 2 * k ≤ (sampleDrawsOf coin numberBits ss).length)
-    (c' : SessionCoins E (constraints s)) (agree : Agree w (samplesCoins D commit constraints s w c₀ l p ss) c')
+    (fs' : (setSamples (constraints s) l p ss').opening.Fit (constraints s)) (before : ss.take k = ss'.take k)
+    (point : (ss.getD k ([], 0)).1 = (ss'.getD k ([], 0)).1) (c' : SessionCoins E (constraints s))
+    (agree : Agree w (samplesCoins D commit constraints s w c₀ l p ss') c')
     (m : SessionResponse Digest E E (constraints s))
     (hm : response coin numberBits digest digestBits D commit constraints s σ c' = some m) :
-    sampleMsg coin numberBits D commit constraints s σ w c₀ l p ss k =
-      (foldMessagesAt (m.rep w).opening l).samples.getD k (0, (0, 0)) ∧
-      (foldMessagesAt (m.rep w).opening l).samples.length = 2 := by
+    sampleMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p ss k =
+      (foldMessagesAt (m.rep w).opening l).samples.getD k (0, (0, 0)) := by
   obtain ⟨pts, first, rep⟩ := agree_rep agree
-  have hl' : l < levelsAt (constraints s).m - 1 := by simpa [lastIndex, length_schedule] using hl
-  rw [sampleMsg, sampleMsg_order coin numberBits D commit constraints s σ w l p hl k hk
-    (samplesCoins D commit constraints s w c₀ l p ss) c' ((put_points _ _ _).trans pts.symm)
-    (fun h => (put_first _ _ _ h).trans (first h).symm)
-    (fun h => by simpa [samplesCoins, put_first _ _ _ h] using fit h) ss ss (put_rep _ _ _) rep fs fs ls ls rfl]
-  rw [sample_read coin numberBits digest digestBits D commit constraints s σ w l hl k hk,
-    openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c' m hm]
-  exact ⟨rfl, (foldShaped_at (openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c' m hm ▸
-    openingAt_shaped ..) hl').2⟩
+  rw [sampleMsg_order coin numberBits digest digestBits D commit constraints s σ w c₀ l p hl k hk fit ss ss' fs fs' before
+    point c' pts first rep, openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c' m hm]
 
 end bridge
 

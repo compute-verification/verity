@@ -154,7 +154,10 @@ theorem query_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 
   show claimSampled packing low (constraints s) (front lagrange skip pinned packing (constraints s) links (m.rep w)
       (c.rep w)).1 _ _ _ l = _
   rw [hb]
-  exact claimSampled_congr packing low (constraints s) _ _ _ _ _ _ _ l hl hcar sr (ss csamples) crounds csamples
+  exact claimSampled_congr packing low (constraints s) _ _ _ _ _ _ _ l hl hcar sr
+    (List.ext_getElem ((foldShaped_at sh hl').2.trans (foldShaped_at sh₁ hl').2.symm) fun k lt lt' => by
+      have := ss k (by rw [(foldShaped_at sh hl').2] at lt; exact lt) ([], 0) (0, (0, 0)) (by rw [csamples]) (by rw [csamples])
+      simpa [List.getD_eq_getElem?_getD, lt, lt'] using this) crounds csamples
 
 end order
 
