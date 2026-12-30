@@ -4,6 +4,7 @@ import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.Counts.Draws
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
 import Proofs.Constructions.FlockTyped.Counts.Rounds
+import Proofs.Constructions.FlockTyped.Counts.Blocks
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
