@@ -4,7 +4,8 @@ import Proofs.Constructions.FlockTyped.SoundBounds
 /-! The deployed errors are small: at the deployed draws, `(errors S).bound` over the link points, the repetitions'
 coins and any seeds is at most a 2^-200 fraction of the tuples drawn (`Numbers`): from each block's share of its draws
 (`errors_small_of`), each share proved (`front_share`, `batch_share`, `lanes_share`, `samples_share`,
-`queries_share_at`). The number of link points and
+`queries_share_at`), so at m from 22 to 35 and regions at most 2^10 (`errors_small`, and at a circuit statement
+`conversation_sound_deployed_small`). The number of link points and
 of the repetitions' coins are counted here (`length_linkPoints`, `length_runCoins`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -194,7 +195,7 @@ theorem link_le (b : Nat) (hb : b ≤ 29) :
     `((2^128)^(24+b))^2` (`length_linkPoints`), the repetitions' coins `frontCount · Π drawnCount`
     (`length_runCoins`) and any number K of seeds, given: `front`, the front's count at most a 2^-113 fraction of its
     draws; of the opening's blocks at a choice of the rest, `batch` at most 2^-120 of its draws, `lanes` 2^-150,
-    `samples` 2^-111, `queries` and `last` 2^-103. Each is proved below at 22 ≤ m ≤ 35. -/
+    `samples` 2^-111, `queries` and `last` 2^-103. Each is proved below at 22 ≤ m ≤ 35 (`errors_small`). -/
 theorem errors_small_of (S : Constraints) (small : S.m ≤ 35)
     (front : frontBound S (2 ^ 128) * 2 ^ 113 ≤ frontCount S (2 ^ 128))
     (batch : listAt S 0 * 2 ^ 120 ≤ 2 ^ 128)
@@ -465,5 +466,49 @@ theorem queries_share_at (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (
     _ = (N ^ Q * N ^ K * N) * ((u * N + (K + 1) + (1 + Lt)) * 2 ^ 103) := by ring
     _ ≤ (N ^ Q * N ^ K * N) * N := by gcongr
     _ = N ^ (Q + (K + 1) + 1) := by ring
+
+/-! ## The deployed errors are small -/
+
+/-- **The deployed errors are at most a 2^-200 fraction of the tuples** (`Numbers`), over the link points
+    `((2^128)^(24+b))^2`, the repetitions' coins `frontCount · Π drawnCount` and any number K of seeds, for every m
+    from 22 to 35. Hypotheses by kind. Of the parameters: `large`, `small`. Of the statement: `regions`. -/
+theorem errors_small (S : Constraints) (large : 22 ≤ S.m) (small : S.m ≤ 35) (regions : S.regions.length ≤ 2 ^ 10)
+    (K : Nat) :
+    Numbers (errors S) (((2 ^ 128) ^ (24 + S.blocksLog)) ^ 2)
+      (frontCount S (2 ^ 128) * ((openingSlots S).map (drawnCount S (2 ^ 128))).prod) K (listAt S 0) :=
+  errors_small_of S small (front_share S large small regions) (batch_share S)
+    (fun l hl => lanes_share S large small l hl) (fun l _ => samples_share S small l)
+    (fun l hl => queries_share_at S large small l hl.le _ (listAt_le S _))
+    (queries_share_at S large small _ le_rfl 1 (by norm_num)) K
+
+variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
+  (C : CommitmentCircuit commit) (coin : Codec F128) (numberBits : Nat) {Digest : Type} [DecidableEq Digest]
+  (digest : Codec Digest) (digestBits : Nat) (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (saltBits : Nat)
+
+/-- **Flock's soundness on its conversation at the deployed parameters, with its error at most a 2^-200 fraction of
+    the tuples**: `conversation_sound_exhaustive_deployed`, and its errors' bound over the counts it is stated at (the
+    link points, the repetitions' coins and the seeds) is at most 2^-200 of their product (`Numbers`), so the accepted
+    tuples off the extracted openings number at most 2^-200 of the tuples plus the separately counted events.
+    Hypotheses by kind. Of the parameters: `large`, `small`. Of the statement: `narrow`, `ports`. -/
+theorem conversation_sound_deployed_small (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
+    (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (ports : s.ports.length ≤ 2 ^ 10)
+    (seeds : List (List (SessionCoins F128 (Constructions.FlockTyped.constraints C s least)))) :
+    ConversationKnowledgeSoundness coin numberBits digest digestBits D RowOp.eval commit
+      (Constructions.FlockTyped.constraints C · least)
+      lagrange skip pinned packing omega node leaf saltBits low s
+      (draws (draws coinList (24 + (Constructions.FlockTyped.constraints C s least).blocksLog)) 2)
+      (runCoins D commit (Constructions.FlockTyped.constraints C · least) s coinList) seeds (fun _ => True)
+      (errors (Constructions.FlockTyped.constraints C s least))
+      (listAt (Constructions.FlockTyped.constraints C s least) 0) ∧
+    Numbers (errors (Constructions.FlockTyped.constraints C s least))
+      (draws (draws coinList (24 + (Constructions.FlockTyped.constraints C s least).blocksLog)) 2).length
+      (runCoins D commit (Constructions.FlockTyped.constraints C · least) s coinList).length seeds.length
+      (listAt (Constructions.FlockTyped.constraints C s least) 0) := by
+  obtain ⟨h1, h2⟩ := m_range C s least large small narrow
+  refine ⟨conversation_sound_exhaustive_deployed C coin numberBits digest digestBits node leaf saltBits s least large
+    small narrow seeds, ?_⟩
+  rw [length_linkPoints, length_runCoins]
+  exact errors_small _ h1 h2 (by simp only [Constructions.FlockTyped.constraints, List.length_map, List.length_finRange]; exact ports) _
 
 end Constructions.FlockTyped.Deployed

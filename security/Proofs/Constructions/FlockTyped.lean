@@ -349,8 +349,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
-* `DeployedErrors`: the deployed errors at most 2^-200 of the tuples, given each block's share
-  (`Deployed.length_linkPoints`, `Deployed.length_runCoins`, `Deployed.errors_small_of`).
+* `DeployedErrors`: the deployed errors at most 2^-200 of the tuples, from each block's share
+  (`Deployed.errors_small_of`, `Deployed.errors_small`, `Deployed.conversation_sound_deployed_small`).
 * `DeployedLevels`: the deployed levels good as the model's, the deployed radius within the model's and the lists
   (`levels_good`, `radAt`, `within_radAt`, `listAt`).
 * `DeployedListSize`: `ListSize` at the deployed radius and lists, from the older tree's Johnson bound
