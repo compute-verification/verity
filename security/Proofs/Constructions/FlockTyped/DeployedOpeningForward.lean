@@ -229,6 +229,28 @@ theorem last_at (m : ℕ) (word : F128 → Word) (hpw : ∀ x, packing.pack (wor
   · rw [hconss, h.cons]
     simp [lastT, query, queryCoinsAt, consCtx]
 
+/-- `last_at` on the values the deployed last level's run names. -/
+theorem last_run (m : ℕ) (word : F128 → Word) (hpw : ∀ x, packing.pack (word x) = x) (p : LigeritoProof)
+    (rs : Array Round) (k l : ℕ) (hlL : l + 1 = levelsAt m) (st : LState) (t : Transcript) (s : Carried F128 F128)
+    (h : At m p rs k l st t s) (rows : Array (Array F128)) (ho : (openedAt m p l).1 = rows)
+    (hrows : rows.size = (levelAt m l).queries) (hrow : ∀ j < (levelAt m l).queries, rows[j]!.size = 2 ^ 4)
+    (ws : List (Wide F128)) (hws : ws = widesFrom rs (startAt m k l) 4)
+    (mss : List (Said F128)) (hms : mss = msgsFrom p (msgAt m l) 4)
+    (chs : Array F256) (hchs : chs = (ws.map wide).toArray) (cq cα : Array F128) (bq : F128)
+    (hcq : cq = coinsAt rs (startAt m k l + 4)) (hcα : cα = coinsAt rs (startAt m k l + 5))
+    (hbq : bq = oneAt rs (startAt m k l + 6)) (halpha : (levelAt m l).queries ≤ 2 ^ cα.size) (stN : LState)
+    (hs : stN.s = (laneFold mss ws (st.s, st.q)).1 +
+      (FlockSoundness.Refine.consE rows (levelAt m l).queries cα chs).smul bq)
+    (hoods : stN.oods = st.oods)
+    (hconss : stN.conss = st.conss.push ⟨(levelAt m l).cols,
+        (positions (fun c : F128 => c.lo.toNat) (levelAt m l) cq.toList).toArray, cα, bq, l⟩) :
+    stN.s = wide (lastT m word p rs k s).1.claim.1 ∧
+      stN.oods = ((lastT m word p rs k s).1.samples.map oodCtx).toArray ∧
+      stN.conss = ((lastT m word p rs k s).1.cons.map consCtx).toArray := by
+  obtain rfl : l = levelsAt m - 1 := by omega
+  subst hws hms hchs hcq hcα hbq
+  exact last_at m word hpw p rs k st t s h (by omega) rows ho hrows hrow halpha stN hs hoods hconss
+
 /-! ## The final check -/
 
 open FlockSoundness.Refine (finalProg lbind_ok lpure_ok lget_bind lforIn_range_eq forIn_yield_fold origE oodFixed
