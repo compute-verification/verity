@@ -21,7 +21,7 @@ def switched (S : Constraints) (claims : Array _root_.Flock.Claim) (rounds : Arr
 /-- The typed batched basis of the ring switch's check, as a table that is zero past its end. -/
 def basisTable (S : Constraints) (cs : Fin S.claims → Claim F128 F128 S) (rounds : Array Round) (k₀ : ℕ) : ℕ → F128 :=
   fun w => if h : w < 2 ^ (S.m - 7) then
-    (checkRingSwitch packing packing.coordinate S cs (ringSwitchResponse S #[]) (ringSwitchCoins S rounds k₀)).1.basis
+    (checkRingSwitch (A := F128) packing S cs (ringSwitchResponse S #[]) (ringSwitchCoins S rounds k₀)).1.basis
       ⟨w, h⟩ else 0
 
 theorem wides_eq (l : List (Wide F128)) : wides l = l.toArray.map wide := by simp [wides]
