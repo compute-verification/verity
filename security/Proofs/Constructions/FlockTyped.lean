@@ -86,6 +86,9 @@ import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
+import Proofs.Constructions.FlockTyped.Counts.Fibers
+import Proofs.Constructions.FlockTyped.Counts.Strata
+import Proofs.Constructions.FlockTyped.OpeningQueries
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -217,4 +220,7 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
+`OpeningQueries.lean`, the queries' count at a level below the last, at fixed coins before them (`queries_block`,
+`hits_far`, `queries_prefix`), on the stratified queries' misses (`Counts/Strata.lean`, `hits_strata_miss`) and the count
+fiber by fiber (`Counts/Fibers.lean`, `hits_fiber`).
 -/
