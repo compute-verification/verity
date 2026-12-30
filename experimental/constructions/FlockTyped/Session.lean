@@ -1,4 +1,6 @@
 import constructions.FlockTyped.Zerocheck
+import constructions.FlockTyped.RingSwitch
+import constructions.FlockTyped.Link
 import constructions.Common.Response
 import security.Definitions.Argument
 import security.Definitions.Finite
@@ -42,15 +44,10 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
 /-! ## The phases. Each is one computation, (what the next phase needs, the response), and one pure check of a
     response, (the claim after, the equations that must hold), at any numbers A the coins act on. -/
 variable
-  (root : {S : Constraints} → List Bool → Table S → Root) (lagrange : E → Fin 64 → E) (skip : SkipDomain E)
-  (pinned : Fin 7 → E)
-  (link : (S : Constraints) → LinkPoints E S → Fin (2 * S.regions.length) → Claim E E S)
-  (ringSwitch : (S : Constraints) → Table S → (Fin S.claims → Claim E E S) → RingSwitchCoins E S →
-    Batched E E S × RingSwitchResponse E S)
+  (root : {S : Constraints} → List Bool → Table S → List Root) (lagrange : E → Fin 64 → E) (skip : SkipDomain E)
+  (pinned : Fin 7 → E) (packing : Packing E)
   (opening : (S : Constraints) → Witness S → Batched E E S → OpeningCoins E → Openings E × OpeningResponse E)
-  (checkRingSwitch : ∀ {A} [Sent E A] (S : Constraints), (Fin S.claims → Claim E A S) → RingSwitchResponse A S →
-    RingSwitchCoins E S → Batched E A S × List (Equation A))
-  (checkOpening : ∀ {A} [Sent E A] (S : Constraints), Root → Batched E A S → OpeningResponse A → OpeningCoins E →
+  (checkOpening : ∀ {A} [Sent E A] (S : Constraints), List Root → Batched E A S → OpeningResponse A → OpeningCoins E →
     Openings A → List (Equation A) × Bool)
 
 /-! ## One repetition, and the session -/
@@ -62,26 +59,26 @@ def gather {A : Type} {S : Constraints} (ab c : Claim E A S) (links : Fin (2 * S
   else links ⟨i.val - 2, by have := i.isLt; unfold Constraints.claims at this; omega⟩
 
 def repetition (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
-    (c : RepetitionCoins E S) : Openings E × RepetitionResponse E S :=
+    (c : RepetitionCoins E S) : Openings E × RepetitionResponse E E S :=
   let (ev, zr) := zerocheck lagrange skip pinned S w.table c.zerocheck
   let (ab, lr) := lincheck lagrange S w.table ev c.lincheck
-  let (b, sr) := ringSwitch S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
+  let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
   opening S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
 /-- Its equations, its product, and the check still owed on the openings. -/
-def checkRepetition {A : Type} [Sent E A] (S : Constraints) (r : Root) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (m : RepetitionResponse A S) (c : RepetitionCoins E S) :
+def checkRepetition {A : Type} [Sent E A] (S : Constraints) (r : List Root) (links : Fin (2 * S.regions.length) → Claim E A S)
+    (m : RepetitionResponse E A S) (c : RepetitionCoins E S) :
     (Openings A → List (Equation A) × Bool) × List (Equation A) × Product A :=
   let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
   let (ab, e₂) := checkLincheck lagrange S ev m.lincheck c.lincheck
-  let (b, e₃) := checkRingSwitch S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
+  let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
   (checkOpening S r b m.opening c.opening, e₂ ++ e₃, p)
-local notation "rep" => repetition lagrange skip pinned ringSwitch opening
-local notation "checkRep" => checkRepetition lagrange skip pinned checkRingSwitch checkOpening
+local notation "rep" => repetition lagrange skip pinned packing opening
+local notation "checkRep" => checkRepetition lagrange skip pinned packing checkOpening
 
-/-- The table is sent as its root; the openings of both repetitions come after every coin. -/
+/-- The table is sent as its cap; the openings of both repetitions come after every coin. -/
 def session (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
-    (c : SessionCoins E (constraints s)) : SessionResponse E (constraints s) :=
+    (c : SessionCoins E (constraints s)) : SessionResponse E E (constraints s) :=
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
   let (o₁, first) := rep (constraints s) w (link (constraints s) c.points) c.first
   let (o₂, second) := rep (constraints s) w (link (constraints s) c.points) c.second
@@ -89,7 +86,7 @@ def session (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (ta
 
 /-- Every equation of both repetitions and of their owed checks, both repetitions' products, and whether every path
     verifies. -/
-def equations {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse A S) (c : SessionCoins E S) :
+def equations {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse E A S) (c : SessionCoins E S) :
     List (Equation A) × List (Product A) × Bool :=
   let links := fun i => (link S c.points i).lift
   let (owed₁, e₁, p₁) := checkRep S m.root links m.first c.first
@@ -97,12 +94,12 @@ def equations {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse A S) 
   (e₁ ++ e₂ ++ (owed₁ m.openings.1).1 ++ (owed₂ m.openings.2).1, [p₁, p₂],
     (owed₁ m.openings.1).2 && (owed₂ m.openings.2).2)
 local notation "sessionOf" => session (root := root) (lagrange := lagrange) (skip := skip) (pinned := pinned)
-  (link := link) (ringSwitch := ringSwitch) (opening := opening) (D := D) (commit := commit)
+  (packing := packing) (opening := opening) (D := D) (commit := commit)
   (constraints := constraints) (encode := encode)
-local notation "equationsOf" => equations lagrange skip pinned link checkRingSwitch checkOpening
+local notation "equationsOf" => equations lagrange skip pinned packing checkOpening
 
 /-- **Flock** accepts when every equation and every product holds and every path verifies. -/
-def flock [DecidableEq E] (s : CircuitStatement D commit) (m : SessionResponse E (constraints s))
+def flock [DecidableEq E] (s : CircuitStatement D commit) (m : SessionResponse E E (constraints s))
     (c : SessionCoins E (constraints s)) : Bool :=
   let (es, ps, paths) := equationsOf (constraints s) m c
   paths && es.all (fun e => decide (e.1 = e.2)) && ps.all fun p => decide (p.claim = p.a * p.b)
@@ -110,15 +107,15 @@ def flock [DecidableEq E] (s : CircuitStatement D commit) (m : SessionResponse E
 /-- What masked Flock sends: the pads' root before any coin, the masked session, and the inner proof last. -/
 structure Masked (E : Type) (S : Constraints) (Inner : Type) where
   (pads : Root)
-  (session : SessionResponse E S)
+  (session : SessionResponse E E S)
   (inner : Inner)
 
 section Masked
 -- P: affine forms in the pads. `read` takes a sent number to its form; `mask` adds the pads, which the tape gives,
 -- and commits the padded table; `inner` makes the inner proof against the pads' root and `settle` checks it.
 variable {P Inner : Type} [Sent E P] (padsRoot : {S : Constraints} → Witness S → Root)
-  (read : (S : Constraints) → SessionResponse E S → SessionResponse P S)
-  (mask : (S : Constraints) → Witness S → SessionResponse E S → SessionResponse E S)
+  (read : (S : Constraints) → SessionResponse E E S → SessionResponse E P S)
+  (mask : (S : Constraints) → Witness S → SessionResponse E E S → SessionResponse E E S)
   (inner : (S : Constraints) → Witness S → List (Equation P) → List (Product P) → Inner)
   (settle : Root → Inner → List (Equation P) → List (Product P) → Bool)
 
@@ -143,9 +140,8 @@ def Simulation (s : CircuitStatement D commit) {Dist : Type → Type} [Functor D
     (efficient : (Unit × SessionCoins E (constraints s) → Dist (Masked E (constraints s) Inner)) → Prop)
     (close : Dist (Masked E (constraints s) Inner) → Dist (Masked E (constraints s) Inner) → Prop) : Prop :=
   SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, t)) id
-    (fun wt c _ => maskedSession (root := root) (lagrange := lagrange) (skip := skip) (pinned := pinned) (link := link)
-      (ringSwitch := ringSwitch) (opening := opening)
-      (checkRingSwitch := checkRingSwitch) (checkOpening := checkOpening)
+    (fun wt c _ => maskedSession (root := root) (lagrange := lagrange) (skip := skip) (pinned := pinned)
+      (packing := packing) (opening := opening) (checkOpening := checkOpening)
       (D := D) (commit := commit) (constraints := constraints) (encode := encode) (padsRoot := padsRoot) (read := read)
       (mask := mask) (inner := inner)
       s wt.1 wt.2 c)
@@ -160,8 +156,8 @@ end Masked
 def Completeness [DecidableEq E] (s : CircuitStatement D commit) (draws : List (List Bool × SessionCoins E (constraints s)))
     (ε : Nat) : Prop :=
   Complete (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a (t : List Bool) => (a, t)) id
-    (fun wt c _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (link := link)
-      (checkRingSwitch := checkRingSwitch) (checkOpening := checkOpening) (D := D) (commit := commit) (constraints := constraints) s
+    (fun wt c _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
+      (checkOpening := checkOpening) (D := D) (commit := commit) (constraints := constraints) s
       (sessionOf s wt.1 wt.2 c) c)
     (fun _ accepted => accepted = true) (fun _ _ E => hits draws E ≤ ε)
 
@@ -201,15 +197,17 @@ def LincheckCorrect : Prop := ∀ S (z : Table S) ev c, Satisfies S z → ev.Hol
   let r := lincheck lagrange S z ev c
   (checkLincheck lagrange S ev r.2 c).1 = r.1 ∧ Hold (checkLincheck lagrange S ev r.2 c).2 ∧ r.1.Holds z
 
-def RingSwitchCorrect (pack : (Fin 128 → Bool) → E) : Prop := ∀ S (z : Table S) cs c, (∀ i, (cs i).Holds z) →
-  let r := ringSwitch S z cs c
-  (checkRingSwitch S cs r.2 c).1 = r.1 ∧ Hold (checkRingSwitch S cs r.2 c).2 ∧ r.1.Holds pack z
+def RingSwitchCorrect : Prop := ∀ S (z : Table S) cs c, (∀ i, (cs i).Holds z) →
+  let r := ringSwitch packing S z cs c
+  (checkRingSwitch packing S cs r.2 c).1 = r.1 ∧
+    Hold (checkRingSwitch packing S cs r.2 c).2 ∧ r.1.Holds packing.pack z
 
 /-- The opening's first component is the openings, which its owed check takes after every coin. -/
 def OpeningCorrect (pack : (Fin 128 → Bool) → E) : Prop := ∀ S (w : Witness S) b c, b.Holds pack w.table →
   let r := opening S w b c
   Hold (checkOpening S (root w.tape w.table) b r.2 c r.1).1 ∧ (checkOpening S (root w.tape w.table) b r.2 c r.1).2
 
-def LinkCorrect : Prop := ∀ S (z : Table S) points i, Satisfies S z → (link S points i).Holds z
+/-- The link points' coordinates are in E: the law is over E, which no other argument names. -/
+def LinkCorrect : Prop := ∀ S (z : Table S) (points : LinkPoints E S) i, Satisfies S z → (link S points i).Holds z
 
 end Constructions.FlockTyped
