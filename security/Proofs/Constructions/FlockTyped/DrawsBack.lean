@@ -311,19 +311,24 @@ theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit 
   simp only [openingDraws, List.length_append, List.length_cons, List.length_nil, len, folds, List.length_map, fr,
     queryDraws, lanesLast]
 
+theorem drawCount_repetition (S : Constraints) (bits : Nat) (r : RepetitionCoins E S) (fit : r.opening.Fit S) :
+    drawCount (repetitionTurns S bits) = (repetitionDraws coin numberBits r).length := by
+  simp only [repetitionTurns, drawCount_append, drawCount_rounds, drawCount_opening, repetitionDraws,
+    List.length_append, List.length_ofFn, length_openingDraws coin numberBits S r.opening fit]
+  simp [drawCount, Move.isDraw, List.countP_cons]
+
 theorem draws_back (S : Constraints) (bits : Nat) (c : SessionCoins E S) (fit : c.Fit) :
     drawsIn (sessionTurns S bits) (sessionTurns S bits).length = (sessionDraws coin numberBits c).length := by
   rw [drawsIn_length]
-  have rep : ∀ r : RepetitionCoins E S, r.opening.Fit S →
-      drawCount (repetitionTurns S bits) = (repetitionDraws coin numberBits r).length := fun r f => by
-    simp only [repetitionTurns, drawCount_append, drawCount_rounds, drawCount_opening, repetitionDraws,
-      List.length_append, List.length_ofFn, length_openingDraws coin numberBits S r.opening f]
-    simp [drawCount, Move.isDraw, List.countP_cons]
-  have e₁ := rep c.first fit.1
-  have e₂ := rep c.second fit.2
+  have e₁ := drawCount_repetition coin numberBits S bits c.first fit.1
+  have e₂ := drawCount_repetition coin numberBits S bits c.second fit.2
   simp only [drawCount] at e₁ e₂
   simp only [sessionTurns, drawCount_append, sessionDraws, List.length_append]
   simp [drawCount, Move.isDraw, List.countP_cons]
   omega
+
+/-- The draws among a prefix of the moves are its own. -/
+theorem drawsIn_prefix (a b : List Move) : drawsIn (a ++ b) a.length = drawCount a := by
+  simp [drawsIn, drawCount, List.take_left']
 
 end Constructions.FlockTyped

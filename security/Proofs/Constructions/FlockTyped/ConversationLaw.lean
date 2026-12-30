@@ -54,4 +54,32 @@ theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints 
       | none => simp
       | some r => simp
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
+/-- **(b) at Flock** (`SessionOrder`). -/
+theorem session_order : SessionOrder (E := E) coin numberBits := by
+  intro S σ c c' fc fc'
+  constructor
+  · refine order_law _ σ _ _ 0 ?_
+    have : drawsIn (sessionTurns S numberBits) 1 = 0 := by simp [sessionTurns, drawsIn, Move.isDraw]
+    rw [this]; rfl
+  · intro hp hf
+    have shape : sessionTurns S numberBits =
+        ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits) ++
+          (repetitionTurns S numberBits ++ [.send, .send]) := by simp [sessionTurns]
+    have len : 2 + (repetitionTurns S numberBits).length =
+        ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits).length := by
+      simp; omega
+    have count : drawsIn (sessionTurns S numberBits) (1 + (repetitionTurns S numberBits).length + 1) =
+        1 + (repetitionDraws coin numberBits c.first).length := by
+      rw [show 1 + (repetitionTurns S numberBits).length + 1 = 2 + (repetitionTurns S numberBits).length by omega,
+        len, shape, drawsIn_prefix, drawCount_append,
+        drawCount_repetition coin numberBits S numberBits c.first fc.1]
+      simp [drawCount, Move.isDraw]
+    rw [show 2 + (repetitionTurns S numberBits).length = 1 + (repetitionTurns S numberBits).length + 1 by omega]
+    refine order_law _ σ _ _ _ ?_
+    rw [count]
+    simp only [sessionDraws, ← hp, ← hf, List.cons_append]
+    rw [Nat.add_comm]
+    simp [List.take_succ_cons]
+
 end Constructions.FlockTyped

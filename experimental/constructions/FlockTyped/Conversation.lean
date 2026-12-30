@@ -321,12 +321,17 @@ def RunLaw : Prop := ∀ s (σ : Strategy) (c : SessionCoins E (constraints s)),
     s σ c = some [true] ↔
     (response coin numberBits digest digestBits D commit constraints s σ c).any fun r => flockAt s r c)
 
-/-- **(b) at Flock**: the cap, the first move, is sent before any coin; and the cap, the link points and the first
-repetition's moves read only the link points and the first repetition's coins. -/
-def SessionOrder : Prop := ∀ S : Constraints,
-  drawsIn (sessionTurns S numberBits) 1 = 0 ∧
-  drawsIn (sessionTurns S numberBits) (2 + (repetitionTurns S numberBits).length) =
-    1 + (repetitionDraws coin numberBits (zeroCoins (E := E) S).first).length
+/-- **(b) at Flock**, for any prover σ and coins of the schedule's lengths: the cap, the first message, is the same
+whatever the coins; and the first 2 + |repetition| messages (the cap, the link points and every move of the first
+repetition) are the same for two coins with the same link points and first repetition. -/
+def SessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : SessionCoins E S), c.Fit → c'.Fit →
+  (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take 1 =
+    (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take 1 ∧
+  (c.points = c'.points → c.first = c'.first →
+    (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take
+        (2 + (repetitionTurns S numberBits).length) =
+      (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take
+        (2 + (repetitionTurns S numberBits).length))
 
 /-- **(c) The honest run**: against coins of the schedule's lengths, the honest prover's response is the session. -/
 def HonestLaw [Inhabited Digest] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
