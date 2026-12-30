@@ -2,6 +2,7 @@ module
 
 public import security.Proofs.Examples.Transfer.TwoReads
 public import security.Proofs.Examples.Transfer.Stacking
+public import security.Proofs.Examples.Transfer.Chosen
 public import security.Proofs.Examples.Transfer.LogicalReads
 public import security.Proofs.Examples.Transfer.TwoMul
 public import security.Proofs.Examples.Transfer.RowScale
@@ -11,6 +12,9 @@ public import security.Proofs.Examples.Transfer.RowScale
 * Stacking.frontier and Stacking.beforeSeeds price XOR receipts for every
   covering read schedule, with the auxiliary string chosen at two different times.
   Both lower bounds hold for joint success above one half on uniform draws.
+* Chosen.saved bounds saved bits when the circuit chooses and emits
+  the addresses. Chosen.work and Chosen.zeroGates give the sharp
+  threshold for forcing one gate per receipt under that choice.
 * Reads.passiveFrontier and Reads.frontier characterize two receiver models.
   TwoReads.optimal describes every exact two-gate circuit for two responses.
 * Read.exact prices logical NAND reads, including repeated addresses.
