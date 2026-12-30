@@ -161,8 +161,8 @@ theorem sampled_dataflow {d : Nat} (u : Uniform xs) (high : 0 < h)
     (run : List (Pair t) × Unit → Data t → Dataflow.Run)
     (pin : List (Pair t) × Unit → Dataflow.Read (Checked t))
     (read : List (Pair t) × Unit → Dataflow.Read (Private t))
-    (ran : ∀ z w, (P z).unroll ((ports z).map w) = some (run z w))
-    (tests : ∀ z w, (run z w).choices.length ≤ d)
+    (ran : ∀ z w, (P z).execute ((ports z).map w) = some (run z w))
+    (tests : ∀ z w, (run z w).circuit.tests.length ≤ d)
     (fits : ∀ z w, (run z w).circuit.computedGates.length + 3 ≤ 14*t)
     (checked : ∀ z w, Dataflow.observed (pin z) (run z w) (report w))
     (output : ∀ z w, Dataflow.observed (read z) (run z w) (out z w)) :
@@ -175,7 +175,7 @@ theorem sampled_dataflow {d : Nat} (u : Uniform xs) (high : 0 < h)
     (by omega) report out (fun z w => (run z w).circuit) ?_ ?_
   · intro z
     exact (Accounting.wiring_bound (E := fun _ => True) (P z) (run z)
-      (fun w _ => ⟨_,ran z w⟩) (fun w _ => tests z w)).map Prod.fst (fun _ _ => rfl)
+      (fun w _ => ⟨_,ran z w⟩) (fun w _ => tests z w))
   intro z i live
   let X := withConstants (id : Data t → Data t)
   let layout : List (Bool ⊕ V t) := .inl false :: .inl true :: (ports z).map Sum.inr
@@ -183,7 +183,7 @@ theorem sampled_dataflow {d : Nat} (u : Uniform xs) (high : 0 < h)
     rw [Description.inputs (ran z w)]
     simp [X,layout,withConstants,Function.comp_def]
   have circuit := Dataflow.joint_on_wiring (E := fun _ => True) (X := X) (C := run z)
-    (T := report) (y := out z) (G := 14*t-3) (.inl false) layout (pin z) (read z) inputs
+    (T := report) (y := out z) (G := 14*t-3) (.inl false) layout (pin z) (read z) (fun w _ => Description.valid (ran z w)) inputs
     (fun w _ => checked z w) (fun w _ => output z w)
     (fun w _ => Nat.le_sub_of_add_le (fits z w)) i
     (by obtain ⟨w,ok⟩ := live; exact ⟨w,trivial,ok⟩)

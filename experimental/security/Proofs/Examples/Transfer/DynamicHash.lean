@@ -21,8 +21,8 @@ theorem dynamic_hash {Z : Type} {s : Nat} {xs : List InputData}
     (pin : Z → Verity.Transfer.Dataflow.Read Queries)
     (read : Z → Verity.Transfer.Dataflow.Read (Fin groups))
     (query : Z → InputData → Queries → Bool) (y : Z → InputData → Bits groups)
-    (ran : ∀ z w, ok z w → (P z).unroll ((ports z).map (X w)) = some (C z w))
-    (tests : ∀ z w, ok z w → (C z w).choices.length ≤ s)
+    (ran : ∀ z w, ok z w → (P z).execute ((ports z).map (X w)) = some (C z w))
+    (tests : ∀ z w, ok z w → (C z w).circuit.tests.length ≤ s)
     (fits : ∀ z w, ok z w → (C z w).circuit.computedGates.length ≤ cap)
     (checked : ∀ z w, ok z w → Verity.Transfer.Dataflow.observed (pin z) (C z w) (query z w))
     (output : ∀ z w, ok z w → Verity.Transfer.Dataflow.observed (read z) (C z w) (y z w)) :

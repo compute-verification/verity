@@ -15,7 +15,7 @@ open Program Accounting
 
 inductive Device | sender | chip deriving DecidableEq
 private def chip : Device → Prop := (· = .chip)
-private abbrev actual (b : Bool) := (unroll (path b)).circuit
+private abbrev actual (b : Bool) := (path b).history.circuit
 private def source (b : Bool) : (actual b).Gate := ⟨0,by cases b <;> decide⟩
 private def placed (b : Bool) : Placement (actual b) Device where
   device g := if g.val = 0 then .sender else .chip

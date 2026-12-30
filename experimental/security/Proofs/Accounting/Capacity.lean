@@ -1,6 +1,6 @@
 module
 
-public import security.Proofs.Control
+public import security.Proofs.Unroll
 public import security.Proofs.Accounting.Local
 public import security.Proofs.Accounting.Coverage
 
@@ -52,27 +52,45 @@ theorem fixed_width (v : W → List Bool) (length : ∀ w, E w → (v w).length 
   simpa [List.getElem?_eq_getElem hi,List.getElem?_eq_getElem hj] using this
 
 open Program in
+/-- A decoder for the decisions and the unroller together recover the circuit.
+    The bound permits any fixed decoder, regardless of its cost. -/
+theorem wiring_of_advice (F : Description) (C : W → Computation BitOp)
+    (ran : ∀ w, E w → ∃ x, F.execute x = some (C w))
+    (decode : BitVec s → Option Word)
+    (covers : ∀ w, E w → ∃ a, decode a = some (C w).decisions) :
+    possibilities E (fun w => (C w).circuit) (2^s) := by
+  apply (recovery_iff ..).mp
+  refine ⟨fun a => (decode a).bind F.unroll, ?_⟩
+  intro w hw
+  obtain ⟨_,ok⟩ := ran w hw
+  obtain ⟨a,eq⟩ := covers w hw
+  refine ⟨a, ?_⟩
+  change (decode a).bind F.unroll = _
+  rw [eq]
+  exact Description.unroll_execute ok
+
+open Program in
 /-- Even if the number of tests varies, at most s decisions select at
     most 2^s wirings. This counts circuits and tested wires jointly.
     The input values themselves can still vary within each wiring. -/
 theorem wiring_bound (F : Description) (C : W → Computation BitOp)
-    (ran : ∀ w, E w → ∃ x, F.unroll x = some (C w))
-    (tests : ∀ w, E w → (C w).choices.length ≤ s) :
-    possibilities E (fun w => ((C w).circuit,(C w).choices.map Fin.val)) (2^s) := by
-  let pad (w : W) := (C w).decisions BitOp.eval ++ List.replicate (s - (C w).choices.length) false
+    (ran : ∀ w, E w → ∃ x, F.execute x = some (C w))
+    (tests : ∀ w, E w → (C w).circuit.tests.length ≤ s) :
+    possibilities E (fun w => (C w).circuit) (2^s) := by
+  let pad (w : W) := (C w).decisions ++ List.replicate (s - (C w).circuit.tests.length) false
   have size (w : W) (hw : E w) : (pad w).length = s := by
-    simpa [pad,Computation.decisions] using Nat.add_sub_of_le (tests w hw)
-  letI : Nonempty (CircuitDescription BitOp) := ⟨⟨0,(fun i => Fin.elim0 i),0,Fin.elim0,.empty⟩⟩
+    simpa [pad,Computation.decisions,CircuitDescription.decisions] using Nat.add_sub_of_le (tests w hw)
+  letI : Nonempty (CircuitDescription BitOp) := ⟨⟨0,(fun i => Fin.elim0 i),0,Fin.elim0,.empty,[]⟩⟩
   apply (fixed_width pad size).determines
   intro u v hu hv same
   obtain ⟨_,a⟩ := ran u hu
   obtain ⟨_,b⟩ := ran v hv
-  have pre (w : W) : (C w).decisions BitOp.eval <+: pad w := List.prefix_append _ _
+  have pre (w : W) : (C w).decisions <+: pad w := List.prefix_append _ _
   rcases List.prefix_or_prefix_of_prefix (same ▸ pre u : _ <+: pad v) (pre v) with h | h
   · have eq := Description.wiring a b h
-    exact Prod.ext eq.1 eq.2.1
+    exact eq.1
   · have eq := Description.wiring b a h
-    exact Prod.ext eq.1.symm eq.2.1.symm
+    exact eq.1.symm
 
 variable {Op : Nat → Type} {L A Y : Type} {C : W → CircuitDescription Op}
   {p : ∀ w, Placement (C w) L} {space : L → Nat} {rate : L → L → Nat}

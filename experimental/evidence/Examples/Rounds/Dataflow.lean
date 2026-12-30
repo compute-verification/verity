@@ -3,14 +3,14 @@ module
 public import Std.Sync.Mutex
 public import evidence.Reference.Schedule
 public import evidence.Examples.Rounds.Parties
-public import verity.circuits.Dataflow
+public import verity.circuits.Program
 public import verity.runtime.Runtime
 public import verity.runtime.Endpoint
 public import verity.protocols.proof.Recursion
 public import verity.protocols.Composition
 meta import evidence.Reference.Schedule
 meta import evidence.Examples.Rounds.Parties
-meta import verity.circuits.Dataflow
+meta import verity.circuits.Program
 meta import verity.runtime.Runtime
 meta import verity.runtime.Endpoint
 meta import verity.protocols.proof.Recursion
@@ -29,8 +29,7 @@ open Program (BitOp)
 private def flip (i : Fin 3) : Dataflow.Program (Instruction BitOp GatesOnly) Empty (Fin 3) (Fin 1) :=
   .letOp (.action .nand) (fun _ => i) (.ret fun _ => .inr ())
 
--- Same graph in both interpretations. Only the chosen input is needed
--- by the protocol. The circuit always contains the two flips and the mux.
+-- Only the chosen input is needed for the protocol to request the flip.
 private def pick : Dataflow.Program (Instruction BitOp GatesOnly) Empty (Fin 3) (Fin 1) :=
   .branch 0 (flip 1) (flip 2)
 
@@ -108,33 +107,18 @@ theorem scoped_delivery :
     observe none = (none, some [true], [.decision ["P","V"] none,.clock]) := by
   exact ⟨rfl,rfl,rfl⟩
 
--- A zero-output choice still emits the operations in both arms. It
--- consumes no selector gates.
-private def noOutputs : Dataflow.Program (Instruction BitOp GatesOnly) Empty (Fin 3) (Fin 0) :=
-  let arm := (Dataflow.Program.ret Fin.elim0).comp (flip 1)
-  .branch 0 arm arm
-
 private def agrees : Bool := Id.run do
-  let some empty := noOutputs.circuit | return false
-  if empty.size != 5 || empty.outputCount != 0 then return false
-  let some d := pick.circuit | return false
-  if d.size != 9 || d.outputCount != 1 then return false
-  let wires := fun j => (d.query [j]).map fun q => (q.inputs.map Fin.val, q.outputs.map Fin.val)
-  if wires 0 != some ([1,1],[3]) || wires 1 != some ([2,2],[4]) ||
-      wires 2 != some ([0,0],[5]) || wires 3 != some ([0,3],[6]) ||
-      wires 4 != some ([5,4],[7]) || wires 5 != some ([6,7],[8]) || (wires 6).isSome then return false
-  let some i := (List.finRange d.outputCount).head? | return false
   for b in [true,false] do
     for x in [true,false] do
       for y in [true,false] do
         let input := fun j : Fin 3 => match j.val with | 0 => b | 1 => x | _ => y
-        let z := d.evaluate BitOp.eval (fun j => match j.val with | 0 => b | 1 => x | _ => y) (d.output i)
+        let z := !(if b then x else y)
         -- Use exactly the same graph as a program and as the protocol.
         let p : Program BitOp 3 :=
           Dataflow.Program.seq (pick.mapActions Program.Node.gate) (Program.output 0 Program.done)
         let some h := Program.execute BitOp.eval true p (fun j => (.privateInput,input j)) [.transmit]
           | return false
-        if h.1 != 4 || h.2.work != 3 || h.2.sent != [z] || z != !(if b then x else y) ||
+        if h.1 != 4 || h.2.work != 3 || h.2.sent != [z] ||
             run (some [b]) (some [x]) (some [y]) != (some [z],[.decision ["P"] (some b),.request]) then
           return false
   return true
@@ -153,7 +137,7 @@ def exercise : IO Unit := do
   for n in [0,1,2,5,10] do
     for k in [0:n+1] do
       unless loop n k do throw (IO.userError "conditional carry or request count")
-  unless agrees && ((flip 1).circuit).isSome && (schedule pick action 3 id).isNone do
+  unless agrees && (schedule pick action 3 id).isNone do
     throw (IO.userError "conditional execution")
   let some (sharedBody, sharedOut) := schedule twice (fun op => op) 0 Fin.elim0
     | throw (IO.userError "shared result")
@@ -200,21 +184,12 @@ def exercise : IO Unit := do
     unless outputs 0 == expected && outputs 1 == report &&
         seen.filter (· == .clock) == [.clock] && seen.filter (· != .clock) == (log.drop 1).filter (· != .clock) do
       throw (IO.userError "party projection changed an arm or the independent attester")
-  IO.println "Dataflow passed shared outputs, independent requests and both conditional interpretations"
+  IO.println "Dataflow passed shared outputs, independent requests and conditional execution"
 
 namespace Named
 universe u
 
 inductive Output | useful | response
-
-instance : Dataflow.Numbering Output where
-  size := 2
-  index | .useful => 0 | .response => 1
-  name i := if i == 0 then .useful else .response
-  name_index o := by cases o <;> rfl
-  index_name i := by
-    have : i = 0 ∨ i = 1 := by omega
-    rcases this with h | h <;> subst i <;> rfl
 
 -- A control bit and two data wires. The choice swaps their roles.
 def choosePair {Op : Type → Type → Type u} :
@@ -222,21 +197,6 @@ def choosePair {Op : Type → Type → Type u} :
   let left := Dataflow.Program.ret fun | Output.useful => (1 : Fin 3) | .response => 2
   let right := Dataflow.Program.ret fun | Output.useful => (2 : Fin 3) | .response => 1
   Dataflow.Program.branch 0 left right
-
-namespace Circuit
-open Program
-def graph : Dataflow.Program (Instruction BitOp GatesOnly) Empty (Fin 3) (Fin 2) :=
-  (Dataflow.Program.ret #v[Output.response, Output.useful].get).comp choosePair
-
-def check (b x y : Bool) : Bool := Id.run do
-  let some c := graph.circuit | return false
-  let input := #v[b,x,y]
-  let trace := c.evaluate BitOp.eval (fun i => input.toArray[i.val]?.getD false)
-  return c.computedGates.length == 7 &&
-    List.ofFn (trace ∘ c.output) == (if b then [y,x] else [x,y])
-
-#guard [true,false].all fun b => [true,false].all fun x => [true,false].all fun y => check b x y
-end Circuit
 
 namespace Protocol
 open Rounds

@@ -257,7 +257,7 @@ theorem swap {Op : Nat → Type} (eval : ∀ {d}, Op d → Bits d → Bool) :
     hits (worlds 2) E = 8 ∧ ∀ w, learned w (predict (Z w ∘ Sum.inr)) := by
   intro Z E
   refine ⟨?_,?_,?_,exact_fit⟩
-  · let q : CircuitDescription Op := ⟨4,fun _ => .input,0,Fin.elim0,.empty⟩
+  · let q : CircuitDescription Op := ⟨4,fun _ => .input,0,Fin.elim0,.empty,[]⟩
     let wire : Fin 2 ⊕ Fin 2 → Fin 4 := Sum.elim (Fin.castAdd 2) (Fin.natAdd 2)
     let feed : Fin 4 → (Bool ⊕ Fin 2) ⊕ Fin 2 :=
       fun j => Fin.addCases (m := 2) (n := 2) (fun i => .inl (.inr (1-i))) (fun i => .inr i) j

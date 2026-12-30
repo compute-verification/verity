@@ -10,6 +10,8 @@ set_option autoImplicit false
 namespace Verity.Program
 private abbrev Graph := Code BitOp
 
+abbrev Word := List Bool
+
 /-! A program is a finite sequence of definitions and a main expression.
 Each definition can use only earlier ones. Definition 0 is the nearest.
 Within a definition, number wires from zero starting with the parameters.
@@ -124,6 +126,50 @@ def Description.run (p : Description) (x : List Bool) :=
   | none => none
   | some g => closed g x
 
+def Description.execute (p : Description) (x : List Bool) : Option (Computation BitOp) :=
+  (p.run x).map fun h => h.2.assigned
+
+namespace Unroll
+
+abbrev Result := Word → Option (CircuitDescription BitOp × Word)
+abbrev M := Fold BitOp Result
+
+/-- The history supplies only wire positions. No gate is evaluated. -/
+def step {a : Nat} (op : Node BitOp a) (w : Fin a → Nat) : M Nat :=
+  fun k ⟨n,h⟩ =>
+    match op with
+    | .input .external => k n ⟨_,h.input .external false⟩
+    | .input _ => fun _ => none
+    | .gate g =>
+      if ok : ∀ i, w i < n then k n ⟨_,h.apply g (fun i => ⟨_,ok i⟩) false⟩
+      else fun _ => none
+    | .output =>
+      if ok : w 0 < n then k (w 0) ⟨_,h.emit ⟨_,ok⟩⟩
+      else fun _ => none
+
+def branch {O : Type} (i : Nat) (yes no : Unit → M (O → Nat)) : M (O → Nat) :=
+  fun k ⟨n,h⟩ advice => do
+    let b :: rest := advice | none
+    if ok : i < n then
+      (if b then yes () else no ()) k ⟨_,h.test ⟨_,ok⟩⟩ rest
+    else none
+
+def read (p : Program BitOp 2) : Result :=
+  p.foldActions step (fun f _ => nomatch f) (fun _ => branch) Fin.val
+    (fun _ h a => some (h.2.circuit,a))
+    ⟨_,.start (fun i : Fin 2 => (.constant,i == 1))⟩
+
+end Unroll
+
+/-- Consume one outcome per reached test. The returned circuit still
+    computes every tested wire. The advice can be inconsistent. -/
+def Description.unroll (p : Description) (advice : Word) : Option (CircuitDescription BitOp) :=
+  match p.link with
+  | none => none
+  | some g => match Unroll.read g advice with
+    | some (c, []) => some c
+    | _ => none
+
 /-- Self-delimiting base two. Zero ends the word. For n+1, emit the
     low bit of n after a continuation bit and recurse on n / 2. -/
 def number : Nat → List Bool
@@ -133,7 +179,6 @@ def number : Nat → List Bool
 /-! A concrete prefix code. Each instruction uses three tag bits.
     Each integer uses the existing self-delimiting code for wire indices and trace positions.
     Each variable-length list has a continuation bit per entry and a stop bit. -/
-abbrev Word := List Bool
 
 private def numbers : List Nat → Word
   | [] => [false]

@@ -29,11 +29,11 @@ private theorem fill {n : Nat} {y : W → O → Bool} (small : withConstants fre
     gate := fun g => if h : g.val < q.size then q.gate ⟨g.val,h⟩ else .input
     outputCount := q.outputCount
     output := Fin.castAdd n ∘ q.output
-    parts := .empty }
+    tests := q.tests.map (Fin.castAdd n) }
   let old : q.Gate → big.Gate := Fin.castAdd n
   let new : Fin n → big.Gate := Fin.natAdd q.size
   have grow : q.grows big := by
-    refine ⟨Nat.le_add_right _ _,fun i => ?_,Nat.le_refl _,fun _ => rfl⟩
+    refine ⟨Nat.le_add_right _ _,fun i => ?_,List.prefix_refl _,Nat.le_refl _,fun _ => rfl⟩
     simp [big,i.isLt]
   have charged : big.computedGates ⊆ q.computedGates.map old := by
     intro g h

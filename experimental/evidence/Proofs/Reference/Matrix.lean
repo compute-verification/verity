@@ -297,7 +297,7 @@ theorem fixturePublished {a : Rounds.RoundList I} {p v : Party} {i j : Nat}
     {r width : Nat} {x : Bits width} (lt : r ≤ j)
     (owner : a[r]?.map Rounds.Round.party = some p)
     (msg : m[r]?.join = some (List.ofFn x)) :
-    Materialized (c.trace eval) x (Program.replySource c.circuit
+    Materialized c.trace x (Program.replySource c.circuit
       (((Program.numberedTurns a p m).take r).flatMap Program.Turn.outgoing).length) := by
   obtain ⟨h,ok,rfl⟩ := replayed eval P t which played known
   obtain ⟨_,atRound,party⟩ := Option.map_eq_some_iff.mp owner
