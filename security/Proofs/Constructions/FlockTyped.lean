@@ -51,6 +51,7 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverse3
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverse4
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverse5
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverse6
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse7
 
 /-!
 # Flock's two sumchecks: their laws and ties

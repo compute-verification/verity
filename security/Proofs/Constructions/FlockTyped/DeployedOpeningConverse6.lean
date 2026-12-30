@@ -27,7 +27,7 @@ theorem ligerito_of_typed {ms : _root_.Flock.MerkleScheme} {word : F128 → Word
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m)).size = 2 ^ lastCols S.m)
     (hbasis : ∀ y < 2 ^ lastCols S.m, (basisAtD (origE (wides (lanesOf S.m (roundsOf C) k 0))
       (levelArrays (lanesAfter S.m (roundsOf C) k))) (lastCols S.m))[y]! =
-        wide (basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
+        wide (Constructions.FlockTyped.basisAt (S.m - 7) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0)
           (origT (lanesOf S.m (roundsOf C) k 0) (lanesAfter S.m (roundsOf C) k) ++ bitsT (lastCols S.m) y)))
     (hhold : Hold (checkOpening omega pack (fun x : F128 => x.lo.toNat) node leaf (8 * ms.saltBytes) S
       (cap.toList.map root) b (openingResponse S.m p) (openingCoins S.m (roundsOf C) k) (openingsOf S.m word p)).1)
@@ -216,7 +216,7 @@ theorem ligerito_of_typed {ms : _root_.Flock.MerkleScheme} {word : F128 → Word
     case cur => rw [hqa, hla]; simp [startAt]; omega
     case split => have := hl.2.2.2.2.2.2.2.2.2.1 (by omega); dsimp only; omega
     case levels =>
-      rw [stepT, levelT_eq, ite_eq_right (by omega), levelArrays_append, ← hsim.levels]
+      rw [stepT, levelT_eq, ite_eq_right (by omega), levelArrays_push, ← hsim.levels]
       simp [wides, lanesOf, hla]
     case lsize => simp [hsim.lsize]
     case lanes =>
@@ -299,7 +299,7 @@ theorem ligerito_of_typed {ms : _root_.Flock.MerkleScheme} {word : F128 → Word
     case cbn => dsimp only; omega
     case levels =>
       show v.2.2.1.push _ = _
-      simp only [lastT, query, levelArrays_append, ← hsim.levels]
+      simp only [lastT, query, levelArrays_push, ← hsim.levels]
       simp [wides]
     case ext => simp [lastCols] at hsp ⊢; omega
   case fin =>

@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverse3
+import Proofs.Constructions.FlockTyped.DeployedOpeningForward
 
 /-! A level's deployed state beside the typed one: what the deployed run carries into a level and the typed state there
 (`Pre`), kept by a level below the last (`pre_step`), and with the loop's split dimension, previous cap and levels, the
@@ -13,17 +14,6 @@ cursors, and the samples and queries as the typed ones. -/
 def Pre (m l : ℕ) (st : LState) (s : Carried F128 F128) : Prop :=
   Tracks s.claim st.s st.q ∧ st.msg = msgAt m l ∧ st.ood = 2 * l + 1 ∧ st.cbn = 3 * l + 1 ∧ st.qn = l ∧ st.cn = l ∧
     st.oods = (s.samples.map oodCtx).toArray ∧ st.conss = (s.cons.map consCtx).toArray
-
-theorem msgAt_succ (m l : ℕ) : msgAt m (l + 1) = msgAt m l + (levelAt m l).lanes + 3 := by
-  rcases l with _ | l
-  · simp [msgAt, levelAt]
-    omega
-  · simp [msgAt, levelAt]
-    omega
-
-theorem levelArrays_append (L : List (List (Wide F128))) (x : List (Wide F128)) :
-    levelArrays (L ++ [x]) = (levelArrays L).push (wides x) := by
-  simp [levelArrays]
 
 section step
 variable (pack : Word → F128) (word : F128 → Word) (hpw : ∀ x, pack (word x) = x)
