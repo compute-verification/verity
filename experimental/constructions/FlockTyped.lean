@@ -113,10 +113,14 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   (`Deployed.errors`: the link's, the front's and the opening's, `openingBound` at the radius `Deployed.radAt` and the
   list size `Deployed.listAt`), plus the draws on which the run is broken, unbound or lost (`Broken`, `Unbound`,
   `Lost`). A check on the statement: its block has at most 2^35 bits; the number of tables near a word is
-  `Deployed.listSize`'s. No assumption. Of the three events, the broken draws are bounded by colliding pairs of runs
-  (`broken_pairs`) and the lost ones by a share (`extraction`); no bound on the unbound draws is proved
-  (`UnboundShare`), nor that `Errors.bound` is small against the number of draws (`Numbers`). The extractor's time is
-  not bounded.
+  `Deployed.listSize`'s. No assumption. Each of the three events is bounded for any prover
+  (`conversation_knowledge_sound_bounded`, and at the deployed parameters `Deployed.knowledge_sound_deployed`): the
+  broken draws by the pairs of runs that collide at level 0 (`broken_pairs`), the lost ones by a share 2^d₀/(e·reruns)
+  (`extraction`), small only when the reruns outnumber level 0's positions, and the unbound ones by `unboundBound`
+  (`unbound_count`, `conversation_unbound_share`): at each level above 0, the square root of the product of the
+  prefixes' number, the positions, the queries and the pairs of runs on one prefix that collide. A `Prop` still to be
+  proved: `Numbers`, that `Errors.bound` at the deployed counts is at most 2^-200 of the draws. The extractor's time
+  is not bounded.
 * `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
   rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most b·n of
   every |E| coin tuples, |E| the number of elements drawn from and b the coins at which one round moves two different
@@ -132,14 +136,13 @@ coins' fold, `LanesFold`, both proved at the deployed code, `Deployed.listSize` 
 the extractor's reruns (`extraction`), the tree's binding as broken pairs (`merkle_binding`, `broken_pairs`). A
 decoder that searches every table lists every table within the radius (`searchDecoder`, `searchDecoder_complete`), and
 `conversation_sound_exhaustive` is the composition at it: its extractor's time is not bounded, so it is not knowledge
-soundness with an efficient extractor, which needs an efficient list decoder for the code. `Prop`s still to be proved:
-a bound on the unbound draws (`UnboundShare`); that the error is small against the draws (`Numbers`). Zero knowledge
-of `maskedFlock`: `Simulation`, stated of `maskedSession`, is proved of nothing; knowledge soundness of `maskedFlock`
-is not stated. Nor: more for a prover that deviates in `maskedConversation` than `masked_run_law` and
-`masked_session_order`; codecs at the deployed verifier's own digests; a `CommitmentCircuit` for the deployed
-commitment (the example's is of a toy); a theorem joining a circuit statement's `constraints` to a deployed
-statement's, so the completeness above and `verifyBytes_iff` are about different constraints; any bound on the
-prover's or the verifier's time.
+soundness with an efficient extractor, which needs an efficient list decoder for the code. A `Prop` still to be
+proved: that the error is at most 2^-200 of the draws (`Numbers`). Zero knowledge of `maskedFlock`: `Simulation`,
+stated of `maskedSession`, is proved of nothing; knowledge soundness of `maskedFlock` is not stated. Nor: more for a
+prover that deviates in `maskedConversation` than `masked_run_law` and `masked_session_order`; codecs at the deployed
+verifier's own digests; a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a theorem
+joining a circuit statement's `constraints` to a deployed statement's, so the completeness above and `verifyBytes_iff`
+are about different constraints; any bound on the prover's or the verifier's time.
 
 ## (iii) How Verity uses it
 
