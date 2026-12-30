@@ -11,6 +11,7 @@ set_option backward.privateInPublic.warn false
    reproducible by both parties and introduces no new message. -/
 set_option autoImplicit false
 namespace Rounds
+open scoped Verity.Dataflow.Program
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat}
 
@@ -240,8 +241,9 @@ def transcript (a : Normalized I p v n) :
 /-- Both arms reserve messages. The verifier checks the full transcript,
     including padding. -/
 def graph (a : Normalized I p v n) : Protocol (Local I) (Fin n) Unit :=
-  Verity.Dataflow.Program.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
-    (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)) a.transcript.withInput
+  a.transcript.withInput ≫
+    .letOp (.action (n := n + a.slots.length) (.test v a.decide))
+      (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)
 
 end Normalized
 

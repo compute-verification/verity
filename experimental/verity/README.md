@@ -58,6 +58,8 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 2. **Link.** `Description.link` checks wire indices, branch results, arities and scan ranges, then returns a graph. The main body starts with the constants zero and one and emits its outputs explicitly. `U F.encode x` takes the binary description of $F$ and the input $x$ separately. `U_encode` proves that encoding a description and passing it to `U` gives exactly `Description.run`, including failures.
 3. **Run.** `start` folds the graph, pausing at each input or output. An interactive run resumes on a matching event. A closed run supplies only external input and consumes it exactly. Both record the same kind of history. [`F.unroll x`](../security/Definitions/README.md#how-evaluating-fx-induces-c) reads the circuit, its input bits and its tested wires from a successful closed run. [Lean proves](../security/Proofs/Unroll.lean) that earlier gates, choices and messages survive resumption.
 
+For static Boolean programs, [`inspect_correct`](../evidence/Foundations.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. A data-dependent branch needs a run to determine which arm executes.
+
 The program bits include constants specified by the program, wiring and loop counts. For [local complexity](../security/Definitions/README.md#local-complexity-of-one-trace), fix the description before measuring any input. Each NAND, reached conditional and output bit costs one unit. Parsing, linking and traversing static wiring have no separate charge. This is a logical work model. Estimating interpreter or hardware overhead requires calibration.
 
 ### What a conditional costs
@@ -90,8 +92,10 @@ only on private coins. The [arithmetic example](../constructions/Common/Exchange
 keeps the useful output on the prover and delivers the response to the verifier.
 
 1. Compile with `project? inputs outputs g`. Each endpoint receives only its own initial wires. Every declared remote argument crosses on entry, even when ignored. Use a saved local value for reuse. Remote outputs cross on return.
-2. Run each local graph with `Endpoint.handle` and a local evaluator. The [synchronous runtime](runtime/Endpoint.lean) resumes a receive only when its peer sends. For a late input, put its producer at a separate location and make the request a dependency. The [adaptive example](../evidence/Examples/Rounds/Dataflow.lean) proves the service waits even if the worker is replaced.
+2. Start one endpoint with `Projection.startAt`, its local evaluator and just the input wires it owns. The [synchronous runtime](runtime/Endpoint.lean) resumes a receive only when its peer sends. For a late input, put its producer at a separate location and make the request a dependency. The [adaptive example](../evidence/Examples/Rounds/Dataflow.lean) proves the service waits even if the worker is replaced.
 3. [Projection correctness](../security/Proofs/Projection.lean) gives the deliveries and results at each endpoint. [Completion](../security/Proofs/Rendezvous.lean) holds for any order of enabled rendezvous with honest, total operations. `project_next_send` lets all inputs owned elsewhere vary. If the sender has the same local inputs and history, its next recipient and message agree whenever both runs reach that send. This allows later messages to reveal an input.
+
+`executePrefix` returns the deliveries so far and the remaining endpoint programs. [`project_prefix_iff`](../security/Proofs/Rendezvous.lean) characterizes a permitted prefix by checking the order at each endpoint. In the graph’s own order, `project_delivered` proves that execution stops before the first refused delivery.
 
 A branch is accepted only when its arms use operations, input wires and results local to the guard. To disclose a guard, explicitly deliver it. Buffering, message reuse and physical costs need separate arguments.
 
@@ -139,15 +143,9 @@ For example, the [matrix period](../evidence/Examples/Rounds/Period.lean) suppli
 
 ## What the runtime supplies
 
-The [runtime](runtime/Runtime.lean) interprets a [period graph](protocols/Verity.lean) in two ways. For a single process, `runFlow` evaluates the graph and answers each action directly. To run parties separately, give each one the same graph, a provider for its own private inputs and its own channel.
+For a placed program, [project](Projection.lean) first. The [endpoint runtime](runtime/Endpoint.lean) starts each location with its own inputs and matches sends with receives. The sender determines the recipient and value.
 
-```python
-# Each party runs independently.
-runParty(graph, party, supply, channel)
-
-# The router owns the wires and returns the outputs.
-outputs = route(graph, turn, deliver_choice, inputs)
-```
+For a message graph with dynamic requests, [`runFlow`](runtime/Runtime.lean) answers requests as execution reaches them. The [queue test](../evidence/Examples/Rounds/Parties.lean) runs each party separately with its own private inputs through `runParty`. Its router interprets the same graph with `interactFlow`.
 
 At an action, the router supplies the ordered arguments to its owner and waits for a reply. Everyone else skips the action. At a choice, only parties that might act in either arm receive the decision. The router evaluates each pure binding once. A party keeps no copy of the router’s message store.
 
