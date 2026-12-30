@@ -297,9 +297,9 @@ theorem readSession_front (S : Constraints) (sends : List Message) (m : SessionR
     (len : sends.length = sendsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length) (w : Fin 2) :
     ∃ rest, readFront coin numberBits S
       (sends.drop (1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length)) =
-        some (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), rest) :=
-  let ⟨_, e⟩ := readSession_rep coin numberBits digest digestBits S sends m h len w
-  readRepetition_front coin numberBits digest digestBits S _ _ _ e
+        some (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), rest) := by
+  obtain ⟨rest, e⟩ := readSession_rep coin numberBits digest digestBits S sends m h len w
+  exact readRepetition_front coin numberBits digest digestBits S _ _ _ e
 
 end parse
 
