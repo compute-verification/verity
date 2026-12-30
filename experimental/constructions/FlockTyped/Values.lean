@@ -132,9 +132,10 @@ structure RepetitionCoins (S : Constraints) where
   (ringSwitch : RingSwitchCoins E S)
   (opening : OpeningCoins E)
 
-/-- A session's messages: the root, both repetitions', then, after the last coin, both openings. -/
+/-- A session's messages: the cap (the table's Merkle tree cut at a level, its digests in order), both repetitions',
+    then, after the last coin, both openings. -/
 structure SessionResponse (S : Constraints) where
-  (root : Root)
+  (root : List Root)
   (first second : RepetitionResponse A S)
   (openings : Openings A × Openings A)
 

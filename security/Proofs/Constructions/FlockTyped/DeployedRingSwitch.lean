@@ -226,4 +226,76 @@ theorem ringSwitch_accepts_iff (S : Constraints) (hm : 7 ≤ S.m) (claims : Arra
       simp only [checkRingSwitch, List.mem_map, List.mem_finRange, true_and]
       exact ⟨⟨k, by omega⟩, rfl⟩
 
+/-! ## The batched basis the deployed opening reads -/
+
+/-- The typed basis entry at y, read as a field element, is the model's sum over the switched claims: each claim's
+    Φ at its seven coins of eq(x₁…, y), weighed by its batch coin. -/
+theorem basis_read (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : Fin S.claims → Claim F128 F128 S)
+    (same : ∀ k : Fin S.claims, IsClaim S claims[k.val]! (cs k)) (rounds : Array Round) (k₀ : ℕ)
+    (y : Fin (2 ^ (S.m - 7))) :
+    read (switchBasis packing S cs (ringSwitchCoins S rounds k₀) y) =
+      ∑ k : Fin S.claims, Model.phi execArith (vecOf 7 (rounds[k₀ + k.val]!).coins)
+        (Model.eqAt (vecOf (S.m - 7) (claims[k.val]!.x.extract 1 claims[k.val]!.x.size)) y.val) *
+          read ((ringSwitchCoins S rounds k₀).batch k) := by
+  simp only [switchBasis, finRange_foldl, zero_add, map_sum, map_mul]
+  refine Finset.sum_congr rfl fun k _ => congrArg (· * _) ?_
+  unfold Model.phi
+  refine Finset.sum_congr rfl fun u _ => ?_
+  have tail : (fun i => read ((cs k).tail i)) = vecOf (S.m - 7) (claims[k.val]!.x.extract 1 claims[k.val]!.x.size) := by
+    funext j
+    have hx := (same k).size
+    simp only [vecOf]
+    rw [FlockLevel3.extract_get! _ 1 _ j.val (by omega) le_rfl, (same k).point ⟨1 + j.val, by omega⟩]
+    exact congrArg (fun i => read ((cs k).point i)) (Fin.ext (by simp only; omega))
+  rw [mul_comm, read_eqAt]
+  refine congrArg₂ (· * ·) ?_ rfl
+  rw [← tail, ← read_eqAt, show execArith.unpack = FlockLevel3.unpack from rfl, unpack_bit]
+  unfold Packing.coordinate
+  by_cases hb : packing.bit (eqAt (cs k).tail y.val) u
+  · rw [if_pos hb, if_pos (show (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
+  · rw [if_neg hb, if_neg (show ¬ (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
+
+/-- **The batched basis the deployed opening reads is the typed one.** For the switched claims the deployed ring switch
+    hands on (`ringSwitch_accepts`), every prefix point q of K and every e with |q| + e = m − 7, entry y < 2^e of the
+    deployed `basis sws q e` is the multilinear extension over K of the typed `Batched.basis` at q ‖ bits(y). -/
+theorem basis_eq_typed (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : Fin S.claims → Claim F128 F128 S)
+    (same : ∀ k : Fin S.claims, IsClaim S claims[k.val]! (cs k)) (rounds : Array Round) (k₀ : ℕ)
+    (seven : ∀ k : Fin S.claims, (rounds[k₀ + k.val]!).coins.size = 7) (q : Array _root_.Flock.F256) (e : ℕ)
+    (hqe : q.size + e = S.m - 7) (y : ℕ) (hy : y < 2 ^ e) :
+    gOf (_root_.Flock.basis ((Array.range S.claims).map fun k =>
+        ({ gamma := (rounds[k₀ + S.claims]!).coins[k]!, rpp := (rounds[k₀ + k]!).coins,
+           z := claims[k]!.x.extract 1 claims[k]!.x.size } : Switched)) q e)[y]! =
+      Model.bHat execArith (S.m - 7) (fun w => if h : w < 2 ^ (S.m - 7) then
+        read ((checkRingSwitch packing packing.coordinate S cs (ringSwitchResponse S (#[] : Array (Array F128)))
+          (ringSwitchCoins S rounds k₀)).1.basis ⟨w, h⟩) else 0)
+        (q.toList.map gOf ++ Model.bitsK e y) := by
+  unfold _root_.Flock.basis
+  rw [← Array.foldl_toList, basis_fold_get q e hy, gOf_foldl_add, getElem!_pos _ y (by simpa using hy),
+    Array.getElem_replicate, gOf_zero, zero_add, list_sum_array]
+  unfold Model.bHat
+  simp only [Array.size_map, Array.size_range]
+  have rhs : ∀ w ∈ Finset.range (2 ^ (S.m - 7)), execArith.embed (if h : w < 2 ^ (S.m - 7) then
+      read ((checkRingSwitch packing packing.coordinate S cs (ringSwitchResponse S (#[] : Array (Array F128)))
+        (ringSwitchCoins S rounds k₀)).1.basis ⟨w, h⟩) else 0) * Model.eqList (q.toList.map gOf ++ Model.bitsK e y) w =
+      ∑ k ∈ Finset.range S.claims, execArith.embed (fOf (rounds[k₀ + S.claims]!).coins[k]!) *
+        (Model.eqList (q.toList.map gOf ++ Model.bitsK e y) w * execArith.embed (Model.phi execArith
+          (vecOf 7 (rounds[k₀ + k]!).coins) (Model.eqAt (vecOf (S.m - 7) (claims[k]!.x.extract 1 claims[k]!.x.size)) w))) := by
+    intro w hw
+    rw [dif_pos (Finset.mem_range.mp hw)]
+    change execArith.embed (read (switchBasis packing S cs _ _)) * _ = _
+    rw [basis_read S claims cs same rounds k₀, map_sum,
+      ← Fin.sum_univ_eq_sum_range (fun k => execArith.embed (fOf (rounds[k₀ + S.claims]!).coins[k]!) *
+        (Model.eqList (q.toList.map gOf ++ Model.bitsK e y) w * execArith.embed (Model.phi execArith
+          (vecOf 7 (rounds[k₀ + k]!).coins) (Model.eqAt (vecOf (S.m - 7) (claims[k]!.x.extract 1 claims[k]!.x.size)) w))))
+        S.claims]
+    refine (Finset.sum_mul _ _ _).trans (Finset.sum_congr rfl fun k _ => ?_)
+    rw [map_mul, show read ((ringSwitchCoins S rounds k₀).batch k) = fOf (rounds[k₀ + S.claims]!).coins[k.val]! from rfl]
+    ring
+  rw [Finset.sum_congr rfl rhs, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  rw [Finset.mem_range] at hk
+  rw [getElem!_pos _ k (by simpa using hk), Array.getElem_map, Array.getElem_range, gOf_smul,
+    bfc_get _ q e (seven ⟨k, hk⟩) y hy, hqe, mul_comm]
+  exact Finset.mul_sum _ _ _
+
 end Constructions.FlockTyped.Deployed

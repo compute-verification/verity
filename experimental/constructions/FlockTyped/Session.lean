@@ -44,10 +44,10 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
 /-! ## The phases. Each is one computation, (what the next phase needs, the response), and one pure check of a
     response, (the claim after, the equations that must hold), at any numbers A the coins act on. -/
 variable
-  (root : {S : Constraints} → List Bool → Table S → Root) (lagrange : E → Fin 64 → E) (skip : SkipDomain E)
+  (root : {S : Constraints} → List Bool → Table S → List Root) (lagrange : E → Fin 64 → E) (skip : SkipDomain E)
   (pinned : Fin 7 → E) (packing : Packing E)
   (opening : (S : Constraints) → Witness S → Batched E E S → OpeningCoins E → Openings E × OpeningResponse E)
-  (checkOpening : ∀ {A} [Sent E A] (S : Constraints), Root → Batched E A S → OpeningResponse A → OpeningCoins E →
+  (checkOpening : ∀ {A} [Sent E A] (S : Constraints), List Root → Batched E A S → OpeningResponse A → OpeningCoins E →
     Openings A → List (Equation A) × Bool)
 
 /-! ## One repetition, and the session -/
@@ -66,7 +66,7 @@ def repetition (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.len
   opening S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
 /-- Its equations, its product, and the check still owed on the openings. `coordinate u` is bit u of a sent number. -/
-def checkRepetition {A : Type} [Sent E A] (coordinate : Fin 128 → A → A) (S : Constraints) (r : Root) (links : Fin (2 * S.regions.length) → Claim E A S)
+def checkRepetition {A : Type} [Sent E A] (coordinate : Fin 128 → A → A) (S : Constraints) (r : List Root) (links : Fin (2 * S.regions.length) → Claim E A S)
     (m : RepetitionResponse A S) (c : RepetitionCoins E S) :
     (Openings A → List (Equation A) × Bool) × List (Equation A) × Product A :=
   let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
@@ -76,7 +76,7 @@ def checkRepetition {A : Type} [Sent E A] (coordinate : Fin 128 → A → A) (S 
 local notation "rep" => repetition lagrange skip pinned packing opening
 local notation "checkRep" => checkRepetition lagrange skip pinned packing checkOpening
 
-/-- The table is sent as its root; the openings of both repetitions come after every coin. -/
+/-- The table is sent as its cap; the openings of both repetitions come after every coin. -/
 def session (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) : SessionResponse E (constraints s) :=
   let w : Witness (constraints s) := ⟨encode s a, tape⟩
