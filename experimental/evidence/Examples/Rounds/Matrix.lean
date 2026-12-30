@@ -172,7 +172,7 @@ def proofBody : Protocol (Send Input "P" "V") (Fin 1) (Fin 6) :=
   frames.comp stages
 
 def proofGraph : Protocol (Local Input) (Fin 1) Unit :=
-  Verity.Dataflow.comp (.atom (.action (.test "V" (onStatement readCommitments checkFrames))))
+  Verity.Dataflow.Program.comp (.prim (.action (.test "V" (onStatement readCommitments checkFrames))))
     (Protocol.direct proofBody)
 
 def proof : RoundList Input := (lower proofGraph).toOption.get (by rfl)

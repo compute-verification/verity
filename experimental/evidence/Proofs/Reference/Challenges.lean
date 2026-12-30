@@ -36,8 +36,6 @@ theorem pouw_reference_schedule (separate : p ≠ v) (witness : I p X)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool)
     {g : RoundList I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
     VerifierRounds g v [salt,sample] := by
-  simp only [pouw, ticketAndOpening, Protocol.live, Send.placed, Placed.withInput, expand, atom, withInput,
-    Internal.splice, rewire, comp, mapActions, Send.native] at built
   change (Except.ok [challenge v [0] salt, reply p witness 1 form,
     challenge v [2] sample, (Local.read₂ p witness opening).wire (fun i => if i.val == 0 then 1 else 3),
     verdict v [0,1,2,3,4] check] : Except String _) = Except.ok g at built

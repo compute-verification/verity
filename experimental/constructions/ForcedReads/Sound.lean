@@ -58,17 +58,18 @@ private theorem chain_pattern (S : Scheme) (passes : List (List Event)) (p v : P
       rfl
     · rfl
 
-theorem passGraph_eq (S : Scheme) (passes : List (List Event)) (p v : Party) :
-    passGraph S passes p v =
-    chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p)
-      (passTurns passes) v ++ [fun _ => .test v (test S passes)]) := by
+theorem passGraph_eq (S : Scheme) (passes : List (List Event)) (p v : Party)
+    (σ : Strategy) (q : Party) (input : Nat → Provider Ask Id) (d : Message) :
+    outcome σ q input d (passGraph S passes p v) =
+    outcome σ q input d (chain 0 (movesOf (passWidths S.widths passes) (passProverTurn S passes p)
+      (passTurns passes) v ++ [fun _ => .test v (test S passes)])) := by
   have hs : (pattern passes).map (fun t => t.1.isSome) = passTurns passes := by
     simp [pattern, passTurns, List.map_flatMap]
     rfl
   have hw : (passWidths S.widths passes).drop 0 = (pattern passes).map fun t => t.2 S.widths := by
     simp [pattern, passWidths, List.map_flatMap]
     rfl
-  rw [passGraph, messages, live_history, chain_pattern S passes p v 0 _ hw, hs]
+  rw [outcome, outcome, outcomeOf, outcomeOf, passGraph, messages, live_history, chain_pattern S passes p v 0 _ hw, hs]
 
 /-- Prefix of the same chain that passGraph executes, including prior passes' closes. -/
 def passLogAt (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) (m : Nat) : Log :=

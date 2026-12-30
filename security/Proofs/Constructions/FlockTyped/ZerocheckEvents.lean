@@ -90,7 +90,7 @@ theorem outer_one (elements : List F) (nodup : elements.Nodup) {m : ℕ} (pinned
     (Nat.le_trans (hits.union _ (List.finRange (m - 13)) (fun i coins => coins i = 1)
       (fun _ => 1 * elements.length ^ (m - 13 - 1))
       fun i _ => hits_coin elements 1 (m - 13) i (fun _ e => e = 1) (fun _ _ _ => rfl)
-        fun _ => hits_one_coin elements nodup) (Nat.le_of_eq ?_))
+        fun _ => hits_value elements nodup 1) (Nat.le_of_eq ?_))
   · simp only [outerPoint] at h
     split_ifs at h with low
     · exact absurd h (none _)

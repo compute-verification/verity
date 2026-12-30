@@ -107,7 +107,7 @@ theorem eqAt_pos (r : Fin R.free.length → F) (i : Fin (2 ^ R.free.length)) :
       Finset.mem_univ _, by simp only [get, List.getElem_idxOf]⟩)
     rw [R.pos_bit i j]
     simp only [Region.bitAt, Region.inner, hm, ↓reduceIte, ↓reduceDIte]
-    cases R.fixed.testBit j.val <;> simp [two]
+    cases R.fixed.testBit j.val <;> simp
   rw [← Finset.prod_subset (Finset.subset_univ _) outside, Finset.prod_image inj]
   refine Finset.prod_congr rfl fun t _ => ?_
   have mem : get t ∈ R.free := List.getElem_mem _
@@ -148,7 +148,7 @@ theorem link_correct [CharP F 2] : LinkCorrect (E := F) := by
       fun o : Fin S.blocksLog => r ⟨24 + o.val, by omega⟩ := by
     funext o
     simp only [Constraints.outer, regionPoint]
-    rw [dif_neg (by omega)]
+    rw [dite_eq_right (by omega)]
     exact congrArg r (Fin.ext (by simp only; omega))
   rw [extension_blocks, ← Fin.sum_univ_eq_sum_range, regionValue, finRange_foldl, zero_add]
   refine Finset.sum_congr rfl fun o _ => ?_

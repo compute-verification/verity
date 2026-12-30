@@ -31,15 +31,15 @@ local notation "Pair" => Unit ⊕ Unit
 /-- The verifier must receive the commitment even if issue ignores it.
     Each party keeps its own input. Only the second result crosses back. -/
 def runExchange (x : X) (r : R) : List (Party × W) × Option (Y × T) :=
-  let declare : Dataflow (LocalFn W) Unit Unit := .atom fun x _ =>
+  let declare : Program (LocalFn W) Party Unit Unit := .prim fun x _ =>
     match x () with
     | .input a => .commitment (commit a)
     | _ => .invalid
-  let challenge : Dataflow (LocalFn W) Pair Unit := .atom fun x _ =>
+  let challenge : Program (LocalFn W) Party Pair Unit := .prim fun x _ =>
     match x (.inl ()), x (.inr ()) with
     | .coins r, .commitment d => .challenge (issue r d)
     | _, _ => .invalid
-  let compute : Dataflow (LocalFn W) Pair Pair := .atom fun x =>
+  let compute : Program (LocalFn W) Party Pair Pair := .prim fun x =>
     match x (.inl ()), x (.inr ()) with
     | .input a, .challenge c =>
       let z := f c a
@@ -47,8 +47,8 @@ def runExchange (x : X) (r : R) : List (Party × W) × Option (Y × T) :=
     | _, _ => fun _ => .invalid
   let graph := commitChallengeRespond "prover" "verifier" declare challenge compute
   let owner : Pair → Party := Sum.elim (fun _ => "prover") (fun _ => "verifier")
-  let (sent, result) := graph.runPair "prover" "verifier" owner owner
-    (fun g => g) (fun _ => false) (Sum.elim (fun _ => .input x) (fun _ => .coins r))
+  let (sent, result) := runPair "prover" "verifier" owner owner
+    (fun g => g) (fun _ => false) graph (Sum.elim (fun _ => .input x) (fun _ => .coins r))
   (sent, result.bind fun (p,v) =>
     match p ⟨.inl (),rfl⟩, v ⟨.inr (),rfl⟩ with
     | .useful y, .response t => some (y,t)
@@ -64,7 +64,7 @@ theorem runExchange_eq (x : X) (r : R) :
       let z := f c x
       ([("prover",.commitment d), ("verifier",.challenge c), ("prover",.response z.2)], some z) := by
   dsimp only [runExchange]
-  rw [runPair_eq]
+  erw [runPair_eq]
   · with_unfolding_all rfl
   · with_unfolding_all rfl
   · change ∀ e ∈ [(⟨"prover","verifier",.commitment (commit x)⟩ : Endpoint.Delivery Party W),
