@@ -10,19 +10,19 @@ open Verity
 /-! ## The mask slot -/
 
 /-- A mask slot: the in-block positions `start` to `start + 2^log − 1` of every block. -/
-structure Slot where (start log : Nat)
+structure MaskSlot where (start log : Nat)
 
-def Slot.has (sl : Slot) (c : Nat) : Bool := decide (sl.start ≤ c) && decide (c < sl.start + 2 ^ sl.log)
+def MaskSlot.has (sl : MaskSlot) (c : Nat) : Bool := decide (sl.start ≤ c) && decide (c < sl.start + 2 ^ sl.log)
 
 /-- The constraints do not read the slot: each slot position's row is z_c = z_c·z_pin, no row outside the slot reads
     a slot position, and the pin and every region lie outside it. -/
-def Slot.Unread (S : Constraints) (sl : Slot) : Prop :=
+def MaskSlot.Unread (S : Constraints) (sl : MaskSlot) : Prop :=
   (∀ c : Fin (2 ^ S.kLog), sl.has c.val → (∀ j, S.A c j = decide (j = c)) ∧ ∀ j, S.B c j = decide (j = S.pin)) ∧
     (∀ i c : Fin (2 ^ S.kLog), sl.has c.val → sl.has i.val = false → S.A i c = false ∧ S.B i c = false) ∧
     sl.has S.pin.val = false ∧ ∀ R ∈ S.regions, ∀ c i, R.At c i → sl.has c.val = false
 
 /-- **The filled table**: bit t of block o's slot is `bits (o·2^log + t)`; every other bit is the table's. -/
-def fillSlot {S : Constraints} (sl : Slot) (bits : Nat → Bool) (z : Table S) : Table S :=
+def fillSlot {S : Constraints} (sl : MaskSlot) (bits : Nat → Bool) (z : Table S) : Table S :=
   fun o c => if sl.has c.val then bits (o.val * 2 ^ sl.log + (c.val - sl.start)) else z o c
 
 /-! ## Level 0's codeword -/
@@ -93,7 +93,7 @@ def hiddenCommitment (S : Constraints) (w : Witness S) (bl : Blinds E) : List Di
 
 /-- **The slot's law**: on a slot the constraints do not read, the filled table of a satisfying one satisfies them, and
     every region's bits are the table's. -/
-def FillCorrect : Prop := ∀ (S : Constraints) (sl : Slot) (bits : Nat → Bool) (z : Table S), sl.Unread S →
+def FillCorrect : Prop := ∀ (S : Constraints) (sl : MaskSlot) (bits : Nat → Bool) (z : Table S), sl.Unread S →
   Satisfies S z → Satisfies S (fillSlot sl bits z) ∧ ∀ R ∈ S.regions, ∀ o c i, R.At c i → fillSlot sl bits z o c = z o c
 
 /-- **The hidden row's law**: where `pack` reads back what `unpack` writes, the hidden row's first 2^lanes entries are

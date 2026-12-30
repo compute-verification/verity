@@ -59,7 +59,7 @@ theorem fill_correct : FillCorrect := by
   · rw [off o c (regions R hR c i hc)]; exact hreg R hR o c i hc
 
 /-- The filled table's link claims hold, at any link points. -/
-theorem fill_links {F : Type} [Field F] [CharP F 2] (S : Constraints) (sl : Slot) (bits : ℕ → Bool) (z : Table S)
+theorem fill_links {F : Type} [Field F] [CharP F 2] (S : Constraints) (sl : MaskSlot) (bits : ℕ → Bool) (z : Table S)
     (points : LinkPoints F S) (hs : sl.Unread S) (hz : Satisfies S z) (i : Fin (2 * S.regions.length)) :
     (link S points i).Holds (fillSlot sl bits z) :=
   link_correct S _ points i (fill_correct S sl bits z hs hz).1
