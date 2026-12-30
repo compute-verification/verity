@@ -72,8 +72,8 @@ theorem maskRanked_prefix (packing : Packing E) (pinned : Fin 7 → E) (S : Cons
       (·.take (128 * (c₁.maskPoints pinned).length)) = (sl.words S).map (A (c₁.maskPoints pinned)) := by
     rw [List.map_map]
     exact List.map_congr_left fun x _ => List.take_left' (len x)
-  simp only [maskRanked, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.flatMap_append,
-    List.length_append, Nat.mul_add] at h ⊢
+  simp only [maskRanked, independentColumns_eq, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    List.flatMap_append, List.length_append, Nat.mul_add] at h ⊢
   have hk := columnsIndependent_prefix _ _ 0 _ h
   rw [← columnsIndependent_take (128 * (c₁.maskPoints pinned).length) _ 0 _ (by omega)] at hk
   exact (congrArg (fun r => columnsIndependent 0 (128 * (c₁.maskPoints pinned).length) r = true) rows).mp hk
