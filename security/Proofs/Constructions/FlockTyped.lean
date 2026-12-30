@@ -36,6 +36,12 @@ import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
 import Proofs.Constructions.FlockTyped.RingSwitchEvents
 import Proofs.Constructions.FlockTyped.RingSwitchMasked
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse2
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse3
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse4
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse5
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse6
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -60,6 +66,7 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
 `DeployedOpening.lean`, the deployed opening's schedule is the typed one (`schedule_deployed`).
+`DeployedOpeningConverse*.lean`, the deployed opening runs where the typed check accepts (`ligerito_of_typed`).
 `DeployedOpeningPaths.lean`, the query positions and the paths are the deployed ones (`positions_deployed`,
 `opens_deployed`, `merkleCheck_iff`).
 `DeployedOpeningRounds.lean`, the lane rounds and batches are the deployed ones (`lane_deployed`, `lanes_tracks`,
