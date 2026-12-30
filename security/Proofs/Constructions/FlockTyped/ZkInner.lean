@@ -246,6 +246,77 @@ theorem closePads_padsAt (free : (Fin (exposedCount S) → F) × F × F) (padh p
     split_ifs
     all_goals first | rfl | (exfalso; omega)
 
+omit [CharP F 2] [Extension F] [DecidableEq F] [Inhabited Digest] in
+/-- Two messages with the same covered numbers have the same number at every slot. -/
+theorem MaskedMessages.get_congr (m m' : MaskedMessages Digest F F S) (c' : F) (hz : m.zerocheck = m'.zerocheck)
+    (hl : m.lincheck = m'.lincheck) (hv : m.opening.value = m'.opening.value) (hf : m.opening.first = m'.opening.first)
+    (hls : m.opening.lanes = m'.opening.lanes) (hh : m.opening.handOver = m'.opening.handOver) (s : Slot S) :
+    m.get c' s = m'.get c' s := by
+  cases s <;> simp [MaskedMessages.get, hz, hl, hv, hf, hls, hh]
+
+omit [DecidableEq F] in
+/-- The core's messages before the inner row, at its randomness κ. -/
+theorem view_pre (w : Table S)
+    (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand) :
+    let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
+    (T.view w κ).pre = (T.nu w + T.maskHom κ.1, fun r i => T.vals r w κ.1 κ.2.1 i + (κ.2.2.1 r).1 i,
+      T.y1' w κ.1 κ.2.1.2.1, T.ybar κ.2.1.1 κ.2.1.2.2, fun r => T.innerMsg r (κ.2.2.1 r),
+      fun r => T.lig r (T.y1' w κ.1 κ.2.1.2.1 r) (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r)) := rfl
+
+/-- **The rebuilt messages are the honest prover's**: at a satisfying table and the core's randomness κ, the
+    messages `messagesAt` rebuilds from the core's view are the honest prover's covered messages, with the numbers it
+    sends in the clear from T' on the core's. -/
+theorem messages_view (r : Fin 2) (w : Table S)
+    (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
+    (t : List Bool) (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35)
+    (hz : Satisfies S w) (hfit : (c.rep r).Fit) :
+    let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
+    let z := filledAt S sl w κ.1
+    let fr := frontRun lagrange skip pinned packing S c r z
+    let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+      fr.2.2.1 (c.rep r).opening).2
+    let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
+    let lig := (T.view w κ).pre.2.2.2.2.2 r
+    messagesAt lagrange skip pinned packing S sl c r (T.view w κ).pre =
+      cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2,
+        { o with after := lig.after, folds := lig.folds, last := lig.last, word := lig.word }⟩ := by
+  intro T z fr o p lig
+  rw [view_pre]
+  unfold messagesAt cover
+  have hc : (c.rep r).plain.opening.lanes0.length = firstLanes S.m := lanes0_length _ hfit.1 h1 h2
+  apply MaskedMessages.over_eq_of (c₁ := 0) (c₂ := fr.1.1.c)
+  · intro s hs
+    simp only [exposedAt, hs, ↓reduceDIte]
+    rw [show p s.index = _ from closePads_padsAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
+      low S sl c M _ _ _ _ s.index]
+    simp only [toPadIdx, hs, ↓reduceDIte, FlockSoundness.ZK.Table.hFull]
+    congr 1
+    show (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).1.at
+      (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).2
+      s.index.val = _
+    rw [MaskedMessages.at_index]
+    exact MaskedMessages.get_congr S _ _ _ rfl rfl rfl rfl rfl rfl s
+  · show (⟨_⟩ : RingSwitchResponse F S) = ⟨fr.2.2.2.slices⟩
+    congr 1
+    funext k v
+    exact slices_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ.1 al
+      whole unread hz k v
+  · exact blinded_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ.1 κ.2.1
+      t (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r) hc h1 h2
+  · show List.ofFn _ = (blindsAt S κ.2.1).padding (hiddenLevel S.m) r.val (c.rep r).plain.opening.lanes0 (c.rep r).pair
+    erw [padding_eq S κ.2.1 r]
+    congr 1
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · exact List.length_replicate
+  · show (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+      fr.2.2.1 (c.rep r).opening).2.lanes.length = _
+    rw [hiddenOpening_lanes]
+    show (c.rep r).plain.opening.lanes0.length - 1 = _
+    rw [hc]
+
 end inner
 
 end Constructions.FlockTyped
