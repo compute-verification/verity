@@ -121,16 +121,16 @@ within the radius (`searchDecoder`, `searchDecoder_complete`), and `conversation
 at it: its extractor's time is not bounded, so it is not knowledge soundness with an efficient extractor, which needs
 an efficient list decoder for the code. `Prop`s still to be proved: the opening's count (`OpeningSound`, which
 `opening_sound` composes from six counts: the last level's is proved, `lastLevel_zero`, and the queries' below the
-last level at any prover's run, `queries_sound`, from a list of the tables near a word and `QueryOrder`, both still to
-be proved) and the number of tables near a word (`ListSize`, of each level's code; `conversation_sound_exhaustive`
-takes it of level 0's tables). Nor does the check test every length it reads: `flock` does not test the number of a
-fold's round messages, nor `maskedFlock` the lengths of the inner argument's salts, which a response read from the
-deployed format's bytes always has. Zero knowledge of `maskedFlock`: `Simulation`, stated of `maskedSession`, is
-proved of nothing; knowledge soundness of `maskedFlock` is not stated. Nor: more for a prover that deviates in
-`maskedConversation` than `masked_run_law` and `masked_session_order`; codecs at the deployed verifier's own digests;
-a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a theorem joining a circuit statement's
-`constraints` to a deployed statement's, so the completeness above and `verifyBytes_iff` are about different
-constraints; any bound on the prover's or the verifier's time.
+last level at any prover's run, `queries_sound`, from `ListSize` and `QueryOrder`, both still to be proved) and the
+number of tables near a word (`ListSize`, of each level's code; `conversation_sound_exhaustive` takes it of level 0's
+tables). Nor does the check test every length it reads: `flock` does not test the number of a fold's round messages,
+nor `maskedFlock` the lengths of the inner argument's salts, which a response read from the deployed format's bytes
+always has. Zero knowledge of `maskedFlock`: `Simulation`, stated of `maskedSession`, is proved of nothing; knowledge
+soundness of `maskedFlock` is not stated. Nor: more for a prover that deviates in `maskedConversation` than
+`masked_run_law` and `masked_session_order`; codecs at the deployed verifier's own digests; a `CommitmentCircuit` for
+the deployed commitment (the example's is of a toy); a theorem joining a circuit statement's `constraints` to a
+deployed statement's, so the completeness above and `verifyBytes_iff` are about different constraints; any bound on
+the prover's or the verifier's time.
 
 ## (iii) How Verity uses it
 
