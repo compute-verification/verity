@@ -140,9 +140,11 @@ def foldLevel (sch : List Level) (l : Nat) (tape : List Bool) (cm : Committed) (
 /-- The table the opening commits: entry y is bits 128y to 128y + 127 of the table, packed. -/
 def packed {S : Constraints} (w : Witness S) : Nat → E := fun y => pack fun v => bit w.table (128 * y + v.val)
 
-/-- **The opening**: level 0's commitment and sample, the levels below the last, and the last level, whose word is sent.
-    Its first component is the openings, which are sent after every coin. -/
-def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) : Openings E × OpeningResponse E :=
+/-- **The opening's levels below the last**: level 0's commitment and sample, then each level's rounds, commitment,
+    samples and queries. It leaves the front, the last level's commitment, the levels' messages and answers, level 0's
+    value and its front. -/
+def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) :
+    Front E × Committed × List (Fold E) × Openings E × E × Front E :=
   let sch := schedule S.m
   let g := packed pack w
   let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0
@@ -152,6 +154,13 @@ def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCo
   let (f, cm, folds, os) := ((List.range (sch.length - 1)).zip c.folds).foldl (fun (f, cm, folds, os) (l, fc) =>
     let ((f, cm), (fd, o)) := foldLevel ω node leaf low saltBits unpack sch l w.tape cm f fc
     (f, cm, folds ++ [fd], os ++ [o])) (f₀, cm, [], [])
+  (f, cm, folds, os, value, f₀)
+
+/-- **The opening**: the levels below the last, and the last level, whose word is sent. Its first component is the
+    openings, which are sent after every coin. -/
+def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) : Openings E × OpeningResponse E :=
+  let sch := schedule S.m
+  let (f, cm, folds, os, value, f₀) := openingLevels ω node leaf low saltBits pack unpack S w b c
   let (f, last) := f.rounds false c.rounds
   let (_, o) := ask ω low (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩) cm c.query
   (os ++ [o], ⟨value, f₀.message, folds, last, (List.range (2 * f.size)).map (splitOf f.word)⟩)
@@ -206,6 +215,27 @@ def OpeningCoins.Fit (S : Constraints) (c : OpeningCoins E) : Prop :=
       (∀ zb ∈ (c.folds.get ⟨l, h⟩).samples, zb.1.length = (sch.getD (l + 1) ⟨0, 0, 0, 0⟩).cols + 4) ∧
       fits (sch.getD l ⟨0, 0, 0, 0⟩) (c.folds.get ⟨l, h⟩).query) ∧
     c.rounds.length = 4 ∧ fits (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩) c.query
+
+/-- **The last weight's law**: the honest weight on the last word, folded through every level and split, with the last
+    level's queries' weight batched in, is the check's `residual` at the coins: level 0's lane coins, the others', the
+    out-of-domain samples, level 0's first, and every level's queries. -/
+def ResidualCorrect : Prop := ∀ (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E),
+  22 ≤ S.m → S.m ≤ 35 → c.Fit S →
+  let sch := schedule S.m
+  let R := sch.length - 1
+  let lvAt := fun l => sch.getD l ⟨0, 0, 0, 0⟩
+  let f := ((openingLevels ω node leaf low saltBits pack unpack S w b c).1.rounds false c.rounds).1
+  let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis ⟨y, h⟩ else 0
+  let each := (List.range R).zip c.folds
+  let samples := (⟨c.point, c.batch, none⟩ : Sample E) ::
+    each.flatMap fun (l, fc) => fc.samples.map fun (z, β) => (⟨z, β, some l⟩ : Sample E)
+  let cons := (each.map fun (l, fc) =>
+      (⟨(lvAt l).cols, positions low (lvAt l) fc.query.queries, fc.query.alpha, fc.query.batch, l⟩ : Consistency E)) ++
+    [⟨(lvAt R).cols, positions low (lvAt R) c.query.queries, c.query.alpha, c.query.batch, R⟩]
+  ∀ y < 2 ^ lastCols S.m,
+    f.weight y + consistency ω (lvAt R) (positions low (lvAt R) c.query.queries) c.query.alpha (2 * y) * c.query.batch =
+      residual ω (S.m - 7) (lastCols S.m) basis (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds
+        (c.folds.tail.map (·.rounds) ++ [c.rounds]) samples cons y
 
 /-- The tape holds every level's salts. -/
 def Witness.Salted {S : Constraints} (w : Witness S) : Prop :=
