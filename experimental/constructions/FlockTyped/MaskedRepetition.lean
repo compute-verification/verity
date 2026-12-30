@@ -60,8 +60,8 @@ def maskedRepetitionResponse [Inhabited Digest] (S : Constraints) (w : Witness S
   ((⟨o, oi⟩, ⟨padsRoot node leaf packing.bit point p, m, ri⟩), innerFails p (rows ++ hand) c.inner)
 
 /-- **Masked Flock's repetition**: its answer, or none at coins where it stops (`MaskedCoins.stops`) and where the
-    inner argument's batched row fails on the pads. The mask slot's rank test reads both repetitions' coins, so it is
-    the session's stop (`maskRanked`). -/
+    inner argument's batched row fails on the pads. The mask slot's rank test reads the earlier repetitions' coins too,
+    so the session adds it (`MaskedCoins.stopsAfter`). -/
 def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
     (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
     Option (MaskedOpenings Digest E × MaskedResponse Digest E S) :=
