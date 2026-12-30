@@ -39,7 +39,8 @@ theorem front_agrees_over (S : Constraints) (z : Table S) (links : Fin (2 * S.re
       frontMessages coin numberBits S m.zerocheck m.lincheck m.ringSwitch
     Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs o c)
       (msgs o' c') := by
-  refine Phase.agrees _ (front_backs coin numberBits long back S) (front_fits ..) (front_fits ..) ?_
+  refine Phase.agrees _ (front_backs coin numberBits long back S) (front_fits ..) (front_fits ..)
+    (front_shaped ..) (front_shaped ..) ?_
   have h := front_follows coin numberBits lagrange skip pinned packing S z links c c'
   simp only [phase, MaskedMessages.over] at h ⊢
   grind

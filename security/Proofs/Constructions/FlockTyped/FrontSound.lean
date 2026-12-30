@@ -261,7 +261,7 @@ theorem frontAt_follows (fit : w = 1 → c₀.first.opening.Fit (constraints s))
         ⟨t'.2.2.2.2.2.2.1, t'.2.2.2.2.2.2.2⟩)
       (frontAt coin numberBits D commit constraints s σ w c₀ t)
       (frontAt coin numberBits D commit constraints s σ w c₀ t') :=
-  Phase.fill_follows _ _ _ _ fun k lt same => front_order coin numberBits D commit constraints s σ w k lt _ _
+  Phase.fill_follows _ _ _ _ (front_fits ..) (front_fits ..) fun k lt same => front_order coin numberBits D commit constraints s σ w k lt _ _
     (by rw [put_points, put_points]) (fun h => by rw [put_first _ _ _ h, put_first _ _ _ h])
     (fun h => by rw [put_first _ _ _ h]; exact fit h) (by rw [put_rep, put_rep]; exact same)
 
@@ -312,7 +312,7 @@ theorem front_response (fit : w = 1 → c₀.first.opening.Fit (constraints s)) 
   obtain ⟨rest, hf⟩ := readSession_front coin numberBits digest digestBits _ sends m hall len w
   have read : frontAt coin numberBits D commit constraints s σ w c₀ t =
       ((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch) :=
-    Phase.fill_reads _ _ _ hf fun k lt => by
+    Phase.fill_reads _ _ _ (front_shaped ..) hf fun k lt => by
       change k < sendCount (frontTurns (constraints s) numberBits) at lt
       obtain ⟨shape, sc, -, l⟩ := send_shape _ k lt
       have hX := List.length_take_of_le l.le

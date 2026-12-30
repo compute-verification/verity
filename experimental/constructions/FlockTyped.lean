@@ -12,6 +12,7 @@ import constructions.FlockTyped.MaskedSession
 import constructions.FlockTyped.RingSwitchTables
 import constructions.FlockTyped.Statement
 import constructions.FlockTyped.Conversation
+import constructions.FlockTyped.OpeningPhase
 import constructions.FlockTyped.Digests
 import constructions.FlockTyped.MaskedConversation
 

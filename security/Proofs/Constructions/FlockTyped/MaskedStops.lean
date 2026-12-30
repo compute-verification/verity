@@ -105,7 +105,9 @@ theorem rank_coins_fixed {S : Constraints} (c c' : RepetitionCoins E S)
     c.zerocheck = c'.zerocheck ∧ c.lincheck = c'.lincheck := by
   have b := front_backs coin numberBits long back S
   have lz := fun c : RepetitionCoins E S => Phase.length_draws (zerocheckPhase coin numberBits S) c.zerocheck
+    (by simp [phase])
   have ll := fun c : RepetitionCoins E S => Phase.length_draws (lincheckPhase coin numberBits S) c.lincheck
+    (by simp [phase])
   obtain ⟨ez, el⟩ := take_split (lz c) (lz c') (by rw [← drawCount_append]; exact h)
   change ((lincheckPhase coin numberBits S).draws c.lincheck ++ _).take
       (drawCount (lincheckPhase coin numberBits S).turns) =

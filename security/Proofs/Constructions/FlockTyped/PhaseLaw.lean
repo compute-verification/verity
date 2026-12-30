@@ -63,6 +63,20 @@ theorem reads_vectorM {r : StateT (List B) Option X} {w : X → List B} {ok : X 
       StateT.run_pure, Option.bind_eq_bind, Option.bind_some, prepend_succ]
     rfl
 
+/-- A list, value by value: its x-th by `r x`, from what `w x` wrote. -/
+theorem reads_mapM_zip {A : Type} {r : A → StateT (List B) Option X} {w : A → X → List B} {ok : A → X → Prop} :
+    ∀ (as : List A) (xs : List X), (∀ a ∈ as, ∀ x, ok a x → Reads (r a) (w a x) x) → xs.length = as.length →
+      (∀ y ∈ as.zip xs, ok y.1 y.2) → Reads (as.mapM r) ((as.zip xs).flatMap fun y => w y.1 y.2) xs
+  | [], [], _, _, _ => by simpa using reads_pure _
+  | a :: as, x :: xs, each, l, h => fun rest => by
+    simp only [List.zip_cons_cons, List.forall_mem_cons] at each h
+    have first := each.1 x h.1 (((as.zip xs).flatMap fun y => w y.1 y.2) ++ rest)
+    have tail := reads_mapM_zip as xs each.2 (by simpa using l) h.2 rest
+    simp only [List.mapM_cons, List.zip_cons_cons, List.flatMap_cons, StateT.run_bind, List.append_assoc, first, tail,
+      StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
+    rfl
+  | [], _ :: _, _, l, _ | _ :: _, [], _, l, _ => by simp at l
+
 /-- A reader of the messages that reads x from the front of ms ++ rest and leaves rest. -/
 abbrev Replied {X : Type} (r : Replies X) (ms : List Message) (x : X) : Prop := Reads r ms x
 
@@ -126,6 +140,17 @@ theorem mixes_each {w : X → List Message} {fit : X → Prop} (m : Mixes w fit)
       (fun v h => ⟨(v 0, fun i => v i.succ), ⟨h 0, fun i => h i.succ⟩, by simp [List.ofFn_succ]⟩)
       (fun p h => ⟨Fin.cons p.1 p.2, fun i => by cases i using Fin.cases <;> simp [h.1, h.2], by simp [List.ofFn_succ]⟩)
 
+theorem mixes_list {A : Type} {w : A → X → List Message} {fit : A → X → Prop} (m : ∀ a, Mixes (w a) (fit a)) :
+    ∀ as : List A, Mixes (fun xs : List X => (as.zip xs).flatMap fun y => w y.1 y.2)
+      fun xs => xs.length = as.length ∧ ∀ y ∈ as.zip xs, fit y.1 y.2
+  | [] => ⟨fun _ _ _ _ => rfl, fun x _ h _ _ => ⟨x, h, by simp⟩⟩
+  | a :: as => mixes_of (mixes_prod (m a) (mixes_list m as)) _ _
+      (fun
+        | [], h => by simp at h
+        | x :: xs, h => ⟨(x, xs), by simpa using ⟨h.2 (a, x) (by simp), by simpa using h.1, fun b y hy => h.2 (b, y) (by simp [hy])⟩,
+            by simp⟩)
+      (fun p h => ⟨p.1 :: p.2, by simpa using ⟨h.2.1, h.1, fun b y hy => h.2.2 (b, y) hy⟩, by simp⟩)
+
 end mixes
 
 /-! ## The laws of a phase -/
@@ -146,7 +171,7 @@ theorem onto_eq (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
   induction p with
   | send | draw => exact fun _ => rfl
   | append p q hp hq => intro ts; simp only [turns, onto]; rw [hp, hp (q.onto []), hq, List.append_assoc]; rfl
-  | each => exact fun _ => by simp [turns, onto]
+  | each | list => exact fun _ => by simp [turns, onto]
   | via _ _ _ _ _ _ _ h => exact h
 
 theorem turns_append {R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append p q).turns = p.turns ++ q.turns :=
@@ -155,21 +180,41 @@ theorem turns_append {R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append 
 theorem turns_each (n : Nat) (p : Phase R C) : (each n p).turns = (List.replicate n p.turns).flatten :=
   List.append_nil _
 
+theorem turns_list {X : Type} (xs : List X) (p : X → Phase R C) : (list xs p).turns = xs.flatMap fun x => (p x).turns :=
+  List.append_nil _
+
+/-- As many messages as `count` says of the turns, at a list of phases. -/
+theorem length_zip {X Y : Type} {turns : X → List Move} {w : X → Y → List Message} {ok : X → Y → Prop}
+    (count : List Move → Nat) (none : count [] = 0) (add : ∀ a b, count (a ++ b) = count a + count b)
+    (each : ∀ x y, ok x y → (w x y).length = count (turns x)) : ∀ (xs : List X) (ys : List Y),
+      (ys.length = xs.length ∧ ∀ y ∈ xs.zip ys, ok y.1 y.2) →
+      ((xs.zip ys).flatMap fun y => w y.1 y.2).length = count (xs.flatMap turns ++ [])
+  | [], _, _ => none.symm
+  | x :: xs, y :: ys, h => by
+    simp only [List.zip_cons_cons, List.forall_mem_cons, List.length_cons, Nat.add_right_cancel_iff] at h
+    rw [List.zip_cons_cons, List.flatMap_cons, List.flatMap_cons, List.length_append, List.append_assoc, add,
+      each x y h.2.1, length_zip count none add each xs ys ⟨h.1, h.2.2⟩]
+  | _ :: _, [], h => by simp at h
+
 /-- As many messages as sends. -/
-theorem length_messages (p : Phase R C) (r : R) : (p.messages r).length = sendCount p.turns := by
+theorem length_messages (p : Phase R C) (r : R) (s : p.Shaped r) : (p.messages r).length = sendCount p.turns := by
   induction p with
   | send | draw => rfl
-  | append p q hp hq => simp [messages, turns_append, sendCount_append, hp, hq]
-  | each n p h => simp [messages, turns_each, sendCount, List.length_flatten, List.countP_flatten, Function.comp_def, h]
-  | via _ _ _ _ _ _ _ h => exact h _
+  | append p q hp hq => simp [messages, turns_append, sendCount_append, hp _ s.1, hq _ s.2]
+  | each n p h =>
+    simp [messages, turns_each, sendCount, List.length_flatten, List.countP_flatten, Function.comp_def, fun i => h _ (s i)]
+  | list xs p h => exact length_zip (fun ts => sendCount ts) rfl sendCount_append h xs r s
+  | via _ _ _ _ _ _ _ h => exact h _ s.1
 
 /-- As many draws as its turns draw. -/
-theorem length_draws (p : Phase R C) (c : C) : (p.draws c).length = drawCount p.turns := by
+theorem length_draws (p : Phase R C) (c : C) (f : p.Fits c) : (p.draws c).length = drawCount p.turns := by
   induction p with
   | send | draw => rfl
-  | append p q hp hq => simp [draws, turns_append, drawCount_append, hp, hq]
-  | each n p h => simp [draws, turns_each, drawCount, List.length_flatten, List.countP_flatten, Function.comp_def, h]
-  | via _ _ _ _ _ _ _ h => exact h _
+  | append p q hp hq => simp [draws, turns_append, drawCount_append, hp _ f.1, hq _ f.2]
+  | each n p h =>
+    simp [draws, turns_each, drawCount, List.length_flatten, List.countP_flatten, Function.comp_def, fun i => h _ (f i)]
+  | list xs p h => exact length_zip (fun ts => drawCount ts) rfl drawCount_append h xs c f
+  | via _ _ _ _ _ _ _ h => exact h _ f.1
 
 /-- One message read a send. -/
 theorem takes (p : Phase R C) : Takes p.reply (sendCount p.turns) := by
@@ -180,6 +225,13 @@ theorem takes (p : Phase R C) : Takes p.reply (sendCount p.turns) := by
     rw [turns_append, sendCount_append]
     exact takes_bind hp fun _ => takes_bind (b := 0) hq fun _ => takes_pure _
   | each n p h => simpa [reply, turns_each, sendCount, List.countP_flatten] using takes_vectorM h n
+  | list xs p h =>
+    rw [turns_list, reply]
+    induction xs with
+    | nil => rw [List.mapM_nil]; exact takes_pure _
+    | cons x xs ih =>
+      rw [List.mapM_cons, List.flatMap_cons, sendCount_append]
+      exact takes_bind (h x) fun _ => takes_bind (b := 0) ih fun _ => takes_pure _
   | via _ _ _ _ _ _ _ h => exact takes_bind (b := 0) h fun _ => takes_pure _
 
 /-- The draws of two coins mix. -/
@@ -189,6 +241,7 @@ theorem mixes (p : Phase R C) : Mixes p.draws p.Fits := by
   | draw => exact mixes_single _ _
   | append p q hp hq => exact mixes_prod hp hq
   | each n p h => exact mixes_each h n
+  | list xs p h => exact mixes_list h xs
   | via p _ _ c c' _ same h =>
     exact mixes_of h _ _ (fun x f => ⟨c' x, f.1, rfl⟩) fun x f =>
       ⟨c x, ⟨by rwa [same], by rw [same]⟩, by simp only [draws, same]⟩
@@ -199,6 +252,7 @@ def Backs {R C : Type} : Phase R C → Prop
   | .draw bits f => ∀ c, Reads (Draws.next f) (f.write c) c ∧ (f.write c).length = bits
   | .append p q => p.Backs ∧ q.Backs
   | .each _ p | .via p .. => p.Backs
+  | .list xs p => ∀ x ∈ xs, (p x).Backs
 
 /-- **The response read back from its messages**, in front of anything. -/
 theorem replied (p : Phase R C) (b : p.Backs) (r : R) (s : p.Shaped r) : Replied p.reply (p.messages r) r := by
@@ -207,6 +261,7 @@ theorem replied (p : Phase R C) (b : p.Backs) (r : R) (s : p.Shaped r) : Replied
   | draw => exact reads_pure _
   | append p q hp hq => exact reads_pairM (hp b.1 _ s.1) (hq b.2 _ s.2)
   | each n p h => exact reads_vectorM (h b) n r s
+  | list xs p h => exact reads_mapM_zip xs r (fun x m => h x (b x m)) s.1 s.2
   | via p _ _ _ _ _ _ h => exact reads_via (h b _ s.1) s.2
 
 /-- **The coins read back from their draws**, in front of anything. -/
@@ -218,20 +273,35 @@ theorem drawn (p : Phase R C) (b : p.Backs) (c : C) (f : p.Fits c) : Reads p.coi
   | each n p h =>
     simpa [coins, draws, List.flatten_flatten, List.map_ofFn, Function.comp_def] using
       reads_vectorM (w := fun c => (p.draws c).flatten) (h b) n c f
+  | list xs p h =>
+    simpa [coins, draws, List.flatMap_def, List.flatten_flatten, Function.comp_def] using
+      reads_mapM_zip (w := fun x c => ((p x).draws c).flatten) xs c (fun x m => h x (b x m)) f.1 f.2
   | via p _ _ _ _ _ _ h => exact reads_via (h b _ f.1) f.2
 
 /-- Each draw is of its turn's width. -/
-theorem widths (p : Phase R C) (b : p.Backs) (c : C) : (p.draws c).map List.length = drawWidths p.turns := by
+theorem widths (p : Phase R C) (b : p.Backs) (c : C) (f : p.Fits c) : (p.draws c).map List.length = drawWidths p.turns := by
   induction p with
   | send => rfl
   | draw => simp [draws, turns, onto, drawWidths, (b c).2]
-  | append p q hp hq => simp [draws, turns_append, drawWidths_append, hp b.1, hq b.2]
+  | append p q hp hq => simp [draws, turns_append, drawWidths_append, hp b.1 _ f.1, hq b.2 _ f.2]
   | each n p h =>
-    simp only [draws, turns_each, List.map_flatten, List.map_ofFn, Function.comp_def, h b, List.ofFn_const]
+    simp only [draws, turns_each, List.map_flatten, List.map_ofFn, Function.comp_def, fun i => h b _ (f i), List.ofFn_const]
+    clear f
     induction n with
     | zero => rfl
     | succ n ih => simp only [List.replicate_succ, List.flatten_cons, drawWidths_append, ih b fun i => c i.succ]
-  | via _ _ _ _ _ _ _ h => exact h b _
+  | list xs p h =>
+    rw [turns_list, draws]
+    induction xs generalizing c with
+    | nil => rfl
+    | cons x xs ih =>
+      cases c with
+      | nil => simp [Fits] at f
+      | cons a c =>
+        simp only [Fits, List.zip_cons_cons, List.forall_mem_cons, List.length_cons, Nat.add_right_cancel_iff] at f
+        rw [List.zip_cons_cons, List.flatMap_cons, List.flatMap_cons, List.map_append, drawWidths_append,
+          h x (b x (by simp)) a f.2.1, ih (fun x m => b x (by simp [m])) c ⟨f.1, f.2.2⟩]
+  | via _ _ _ _ _ _ _ h => exact h b _ f.1
 
 attribute [phase] zerocheckPhase lincheckPhase ringSwitchPhase frontPhase rounds turns onto messages draws Backs
   Shaped Fits List.cons_append List.nil_append List.append_nil List.append_assoc

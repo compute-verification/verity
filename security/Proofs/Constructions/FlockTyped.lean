@@ -134,6 +134,7 @@ import Proofs.Constructions.FlockTyped.SessionCausal
 import Proofs.Constructions.FlockTyped.HonestRun
 import Proofs.Constructions.FlockTyped.MessagesBack
 import Proofs.Constructions.FlockTyped.SessionBack
+import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
@@ -245,6 +246,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   `flock` accepts it (`run_law`), its messages in the order of the draws (`order_law`, `session_order`).
 * `FormatLaw`, `PhaseLaw`, `FrontOrder`: every phase's messages and draws counted and read back (`Phase.replied`,
   `Phase.drawn`), where its formats read back what they write: the front's do (`front_backs`).
+* `OpeningPhaseLaw`: the opening's phase is the opening as written (`openingPhase_turns`, `openingPhase_reply`).
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`); any prover's response, filled from its moves'
   messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).

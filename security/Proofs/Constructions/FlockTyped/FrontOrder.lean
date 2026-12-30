@@ -25,11 +25,11 @@ theorem frontTurns_counts (S : Constraints) (bits bits' : Nat) :
 theorem length_frontMessages (S : Constraints) (z : ZerocheckResponse E S) (l : LincheckResponse E S)
     (rs : RingSwitchResponse E S) (bits : Nat) :
     (frontMessages coin numberBits S z l rs).length = sendCount (frontTurns S bits) :=
-  (Phase.length_messages ..).trans (frontTurns_counts S numberBits bits).1
+  (Phase.length_messages _ _ (front_shaped ..)).trans (frontTurns_counts S numberBits bits).1
 
 theorem length_frontDraws (S : Constraints) (c : RepetitionCoins E S) (bits : Nat) :
     (frontDraws coin numberBits c).length = drawCount (frontTurns S bits) :=
-  (Phase.length_draws ..).trans (frontTurns_counts S numberBits bits).2
+  (Phase.length_draws _ _ (front_fits ..)).trans (frontTurns_counts S numberBits bits).2
 
 section back
 variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
@@ -52,7 +52,7 @@ theorem reads_front (S : Constraints) (c : RepetitionCoins E S) :
 
 theorem frontDraws_widths (S : Constraints) (c : RepetitionCoins E S) :
     (frontDraws coin numberBits c).map List.length = drawWidths (frontTurns S numberBits) :=
-  Phase.widths _ (front_backs coin numberBits long back S) _
+  Phase.widths _ (front_backs coin numberBits long back S) _ (front_fits ..)
 
 end back
 

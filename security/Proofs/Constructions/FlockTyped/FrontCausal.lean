@@ -92,7 +92,7 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
       frontMessages coin numberBits S f.2.1 f.2.2.1 f.2.2.2
     Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs c) (msgs c') :=
   Phase.agrees _ (front_backs coin numberBits long back S) (front_fits ..) (front_fits ..)
-    (front_follows coin numberBits lagrange skip pinned packing S z links c c')
+    (front_shaped ..) (front_shaped ..) (front_follows coin numberBits lagrange skip pinned packing S z links c c')
 
 omit long back in
 /-- **`FrontCausal`**, on codecs that write numbers of their width and read them back. -/
