@@ -24,10 +24,8 @@ theorem maskedDecode_some {st : Stmt} {text : String} {proofs : Array ByteArray}
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
-/-- What the two directions take of the front and of the masked opening, at a statement. -/
+/-- What the two directions take of the masked opening, at a statement. -/
 structure MaskedPieces : Prop where
-  front : FrontRun st h wf
-  fronts : FrontRuns st h wf
   opening : OpeningRun (constraintsOf st h wf)
   openings : OpeningRuns (constraintsOf st h wf)
 
@@ -59,7 +57,7 @@ theorem zk_verifyRep_of_passes (pieces : MaskedPieces st h wf)
   have lanes := zkSchedule_lanes low high (narrow ▸ hsch)
   obtain ⟨phases, hidden, ⟨c₀, c₁, c₂, c₃⟩, ends, len, answers⟩ :=
     counts_of_framed st h wf narrow sch tPad hsch zp r s framed
-  have runs := masked_runs st h wf pieces.front pieces.fronts pieces.openings slots
+  have runs := masked_runs st h wf pieces.openings slots
     hms narrow sch tPad hsch sess.points two size extras hex zp cap same r hr s shaped phases hidden c₀ c₁ c₂ c₃ accepts
   obtain ⟨t, run, hk⟩ := runs_of_answers _ (st.spec.domain st.spec.tables[0]! r).toUTF8 s.rounds wfs kept _ (by omega) runs
     (maskedFrames st sch (constraintsOf st h wf) zp r s.rounds) (fun F t' run' => by
@@ -69,7 +67,7 @@ theorem zk_verifyRep_of_passes (pieces : MaskedPieces st h wf)
           layoutOf (constraintsOf st h wf) := by
         unfold layoutOf; rw [constraintsOf_m, lanes]; rfl
       rw [lay] at hfront
-      obtain ⟨-, -, hT, -⟩ := pieces.front zp.proof zp.inner.root _ _ sess.points extras
+      obtain ⟨-, -, hT, -⟩ := front_run st h wf zp.proof zp.inner.root _ _ sess.points extras
         (hiddenResponse (constraintsOf st h wf).m zp.proof.ligerito zp.level0)
         (hiddenCoins (constraintsOf st h wf).m s.rounds 0).opening rp T sws t₁ (by omega) (retained_wf _ F) two size hex hfront
       have hT' : T = totalAt (constraintsOf st h wf) zp.proof s.rounds := by
@@ -111,15 +109,15 @@ theorem verify_of_maskedVerifyBytes (pieces : MaskedPieces st h wf)
 
 /-- **The new masked verifier accepts exactly what the deployed one accepts**, on every text and proof files.
 On the statement: `h`, `wf` (well formed, as are its regions), `narrow` (not wide-leaf). Of the deployed setup, which
-checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Comparisons with the deployed code: the four of
-`pieces`. Nothing cryptographic. -/
+checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Comparisons with the deployed code: `pieces`,
+the masked opening's two. Nothing cryptographic. -/
 theorem maskedVerifyBytes_iff (pieces : MaskedPieces st h wf)
     (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray) :
     maskedVerifyBytes st h wf text proofs = true ↔
       _root_.Flock.Zk.verify st.spec #[Setup.ofCircuit st] text proofs = .ok () :=
   ⟨verify_of_maskedVerifyBytes st h wf pieces slots hms retain narrow text proofs,
-    maskedVerifyBytes_of_verify st h wf pieces.front pieces.opening hms retain narrow text proofs⟩
+    maskedVerifyBytes_of_verify st h wf pieces.opening hms retain narrow text proofs⟩
 
 end statement
 

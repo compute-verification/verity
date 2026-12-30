@@ -1,11 +1,12 @@
 import Proofs.Constructions.FlockTyped.MaskedVerifyRounds
 import Proofs.Constructions.FlockTyped.MaskedVerifySession
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.VerifyForward
 import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
 import Proofs.Flock.Soundness.Discharge.ZkExec.RunsSizes
 
 /-! **What the deployed masked verifier accepts, the new one accepts** (`maskedVerifyBytes_of_verify`), from the runs of
-the front (`FrontRun`) and of the masked opening (`OpeningRun`), and the inner argument's `inner_run_iff`. -/
+the front (`front_run`) and of the masked opening (`OpeningRun`), and the inner argument's `inner_run_iff`. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity
@@ -47,7 +48,7 @@ section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
 /-- **One accepted masked repetition passes the new verifier's tests and its typed check**, against its own cap. -/
-theorem masked_repetition_tests (front : FrontRun st h wf) (opening : OpeningRun (constraintsOf st h wf))
+theorem masked_repetition_tests (opening : OpeningRun (constraintsOf st h wf))
     (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (sess : RunRecord)
     (decoded : _root_.Flock.Record.decode st.spec text = .ok sess) (sch : _root_.Flock.Schedule) (tPad : ℕ)
@@ -80,7 +81,7 @@ theorem masked_repetition_tests (front : FrontRun st h wf) (opening : OpeningRun
   rw [lay] at hfront hlg hinner
   set o := hiddenResponse S.m zp.proof.ligerito zp.level0
   set oc := (hiddenCoins S.m s.rounds (openingStart S)).opening
-  obtain ⟨clear, rows, hT, hsws, seven, r₁, k₁⟩ := front zp.proof zp.inner.root _ s.rounds sess.points extras o oc rp T sws t₁
+  obtain ⟨clear, rows, hT, hsws, seven, r₁, k₁⟩ := front_run st h wf zp.proof zp.inner.root _ s.rounds sess.points extras o oc rp T sws t₁
     (by omega) wfs two size hex' hfront
   obtain ⟨tr₁, tk₁, tp₁⟩ := t₁
   dsimp only at r₁ k₁
@@ -129,16 +130,16 @@ theorem masked_repetition_tests (front : FrontRun st h wf) (opening : OpeningRun
   · exact (maskedAccepts_iff S sess.points zp.proof.cap zp r s).2 ⟨clear, ⟨holds, bits⟩, ih, ib⟩
 
 /-- **The new masked verifier accepts what the deployed one accepts.** -/
-theorem maskedVerifyBytes_of_verify (front : FrontRun st h wf) (opening : OpeningRun (constraintsOf st h wf))
+theorem maskedVerifyBytes_of_verify (opening : OpeningRun (constraintsOf st h wf))
     (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray)
     (accepts : _root_.Flock.Zk.verify st.spec #[Setup.ofCircuit st] text proofs = .ok ()) :
     maskedVerifyBytes st h wf text proofs = true := by
   obtain ⟨ht, tree, sess, sch, tPad, c, hd, hsch, hp, hn, hs, ha, hh, h0, h1⟩ := (zk_verify_one_iff _ _ _ _).1 accepts
   obtain ⟨s₀, extras, p₀, f₀, hex, d₀, c₀, cap₀, pass₀, typed₀⟩ :=
-    masked_repetition_tests st h wf front opening hms retain narrow text sess hd sch tPad hsch 0 (by omega) _ _ h0
+    masked_repetition_tests st h wf opening hms retain narrow text sess hd sch tPad hsch 0 (by omega) _ _ h0
   obtain ⟨s₁, extras', p₁, f₁, hex', d₁, c₁, -, pass₁, typed₁⟩ :=
-    masked_repetition_tests st h wf front opening hms retain narrow text sess hd sch tPad hsch 1 (by omega) _ _ h1
+    masked_repetition_tests st h wf opening hms retain narrow text sess hd sch tPad hsch 1 (by omega) _ _ h1
   obtain rfl : extras' = extras := Except.ok.inj (hex'.symm.trans hex)
   have same : p₁.proof.cap = p₀.proof.cap := by
     have len : ∀ (p : ZkProof) (i : ℕ), _root_.Flock.Zk.decode (shapeZK (Setup.ofCircuit st) sch extras') proofs[i]! = .ok p →
