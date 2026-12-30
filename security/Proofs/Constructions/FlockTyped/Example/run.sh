@@ -15,7 +15,8 @@ for m in Bytes Hash Hm96 Merkle Schedule Transcript Proof Piop; do
   load "$verity/protocols/proof/flock/verifier/.lake/build/lib/lean/flock__verifier_Flock_$m.so"
 done
 for l in ExperimentalDefinitions ExperimentalClaims Common; do load "$experimental/libverity__experimental_$l.so"; done
-for m in Memo Values TableRounds Lincheck Zerocheck Link RingSwitch OpeningSchedule OpeningPaths Opening OpeningProver \
+for m in Memo Values TableRounds Lincheck Zerocheck Link RingSwitch Front OpeningSchedule \
+    OpeningPaths Opening OpeningProver Extractor \
     Session Hidden Statement Example_Toy; do
   load "$experimental/lean/verity__experimental_constructions_FlockTyped_$m.so"
 done

@@ -70,10 +70,8 @@ local notation "rep" => repetition lagrange skip pinned packing ω node leaf sal
 theorem repetition_view (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) :
     (rep S w links c).2 =
-      let ev := zerocheck lagrange skip pinned S w.table c.zerocheck
-      let ab := lincheck lagrange S w.table ev.1 c.lincheck
-      let sw := ringSwitch packing S w.table (gather ab.1 (ev.1.cClaim lagrange) links) c.ringSwitch
-      ⟨ev.2, ab.2, sw.2, (opening ω node leaf low saltBits packing.pack packing.bit S w sw.1 c.opening).2⟩ :=
+      let f := honestFront lagrange skip pinned packing S w.table links c
+      ⟨f.2.1, f.2.2.1, f.2.2.2, (opening ω node leaf low saltBits packing.pack packing.bit S w f.1.1 c.opening).2⟩ :=
   rfl
 
 include long back

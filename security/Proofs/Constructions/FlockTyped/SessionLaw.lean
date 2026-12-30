@@ -17,30 +17,44 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] (lagrange : F → Fin 64
   {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ)
 
 include facts fixed pf in
-/-- **A repetition's law** (`RepetitionCorrect`). -/
-theorem repetition_correct [DecidableEq Digest] : RepetitionCorrect lagrange skip pinned packing ω node leaf saltBits low := by
-  intro S w points c hz h1 h2 hout hfit hsalt r chk
-  obtain ⟨z₁, z₂, z₃⟩ := zerocheck_phase_correct lagrange skip pinned facts fixed S w.table c.zerocheck hz hout
-  obtain ⟨l₁, l₂, l₃⟩ := lincheck_phase_correct lagrange S w.table _ c.lincheck hz z₃
-  have hcs : ∀ i, (gather (lincheck lagrange S w.table (zerocheck lagrange skip pinned S w.table c.zerocheck).1
-      c.lincheck).1 (Evaluations.cClaim lagrange (zerocheck lagrange skip pinned S w.table c.zerocheck).1)
-      (link S points) i).Holds w.table := fun i => by
+omit [Extension F] in
+/-- **The front's law**: on a satisfying table, at the link claims of any link points and outer coins not 1, the front's
+    check of the honest responses leaves the honest batched claim, which is true of the table, and equations and a
+    product that hold; and the c the honest front repeats is the one the zerocheck's check leaves. -/
+theorem honestFront_correct (S : Constraints) (z : Table S) (points : LinkPoints F S) (c : RepetitionCoins F S)
+    (hz : Satisfies S z) (hout : ∀ i, c.zerocheck.outer i ≠ 1) :
+    let f := honestFront lagrange skip pinned packing S z (link S points) c
+    let v := checkFront lagrange skip pinned packing S (fun i => (link S points i).lift) f.2.1 f.2.2.1 f.2.2.2 c
+    v.1 = f.1.1 ∧ Hold v.2.1 ∧ v.2.2.Holds ∧ f.1.1.Holds packing.pack z ∧
+      (checkZerocheck skip pinned S f.2.1 c.zerocheck).1.c = f.1.2 := by
+  intro f v
+  obtain ⟨z₁, z₂, z₃⟩ := zerocheck_phase_correct lagrange skip pinned facts fixed S z c.zerocheck hz hout
+  obtain ⟨l₁, l₂, l₃⟩ := lincheck_phase_correct lagrange S z _ c.lincheck hz z₃
+  have hcs : ∀ i, (gather (lincheck lagrange S z (zerocheck lagrange skip pinned S z c.zerocheck).1
+      c.lincheck).1 (Evaluations.cClaim lagrange (zerocheck lagrange skip pinned S z c.zerocheck).1)
+      (link S points) i).Holds z := fun i => by
     unfold gather
     split_ifs
     · exact l₃
     · exact z₃.2.2
-    · exact link_correct S w.table points _ hz
-  obtain ⟨s₁, s₂, s₃⟩ := ringSwitch_correct packing pf S w.table _ c.ringSwitch hcs
-  have hO := opening_holds ω node leaf saltBits low packing.pack packing.bit S w _ c.opening h1 h2 hfit hsalt
-    pf.pack_bit s₃
+    · exact link_correct S z points _ hz
+  obtain ⟨s₁, s₂, s₃⟩ := ringSwitch_correct packing pf S z _ c.ringSwitch hcs
   have hlift : (fun i => (link S points i).lift) = link S points := funext fun i => by
     simp only [Claim.lift, Sent.zero, zero_add]
-  simp only [r, chk, repetition, checkRepetition, front, Common.mapResponse, Prod.map_fst, Prod.map_snd, id, hlift]
+  simp only [v, f, honestFront, checkFront, hlift]
   rw [z₁, l₁, s₁]
-  refine ⟨fun e he => ?_, z₂, hO⟩
-  rcases List.mem_append.mp he with he | he
-  · exact l₂ e he
-  · exact s₂ e he
+  exact ⟨rfl, List.forall_mem_append.mpr ⟨l₂, s₂⟩, z₂, s₃, rfl⟩
+
+include facts fixed pf in
+/-- **A repetition's law** (`RepetitionCorrect`). -/
+theorem repetition_correct [DecidableEq Digest] : RepetitionCorrect lagrange skip pinned packing ω node leaf saltBits low := by
+  intro S w points c hz h1 h2 hout hfit hsalt r chk
+  obtain ⟨claim, equations, product, holds, -⟩ :=
+    honestFront_correct lagrange skip pinned facts fixed packing pf S w.table points c hz hout
+  refine ⟨equations, product, ?_⟩
+  simp only [r, chk, repetition, checkRepetition, front, Common.mapResponse, Prod.map_fst, Prod.map_snd, id]
+  rw [claim]
+  exact opening_holds ω node leaf saltBits low packing.pack packing.bit S w _ c.opening h1 h2 hfit hsalt pf.pack_bit holds
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem take_drop_append (t x : List Bool) {n k b : ℕ} (hk : k + b ≤ n) (hn : n ≤ t.length) :

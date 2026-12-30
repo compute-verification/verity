@@ -49,9 +49,7 @@ variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 �
 
 def repetition [Inhabited Digest] (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) : Openings Digest × RepetitionResponse Digest E E S :=
-  let (ev, zr) := zerocheck lagrange skip pinned S w.table c.zerocheck
-  let (ab, lr) := lincheck lagrange S w.table ev c.lincheck
-  let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
+  let ((b, _), zr, lr, sr) := honestFront lagrange skip pinned packing S w.table links c
   opening ω node leaf low saltBits packing.pack packing.bit S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
 /-- Its equations, its product, and the check still owed on the openings. -/

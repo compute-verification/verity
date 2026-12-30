@@ -351,9 +351,7 @@ the coins' codec writes its width and reads back what it writes. -/
 def FrontCausal : Prop := ∀ (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S),
   (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
   Causal (frontTurns S numberBits) (fun _ => True) (frontDraws coin numberBits) fun c =>
-    let (ev, zr) := zerocheck lagrange skip pinned S z c.zerocheck
-    let (ab, lr) := lincheck lagrange S z ev c.lincheck
-    let (_, sr) := ringSwitch packing S z (gather ab (ev.cClaim lagrange) links) c.ringSwitch
+    let (_, zr, lr, sr) := honestFront lagrange skip pinned packing S z links c
     frontMessages coin numberBits S zr lr sr
 
 /-- **The opening's honest messages are fixed by the coins before them**, on any witness and batched claim, its coins

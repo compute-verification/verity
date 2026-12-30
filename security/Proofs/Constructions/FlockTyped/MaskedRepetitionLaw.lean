@@ -65,37 +65,27 @@ theorem maskedRepetition_answers
     forall_true_left, Bool.not_eq_false'] at hd'
   obtain ⟨hout, hpair⟩ := hd'
   simp only [maskedRepetition, hd, Bool.false_eq_true, ite_false]
-  obtain ⟨z₁, z₂, z₃⟩ := zerocheck_phase_correct lagrange skip pinned facts fixed S w.table c.plain.zerocheck hz hout
-  set z := zerocheck lagrange skip pinned S w.table c.plain.zerocheck with hzdef
-  obtain ⟨l₁, l₂, l₃⟩ := lincheck_phase_correct lagrange S w.table z.1 c.plain.lincheck hz z₃
-  set l := lincheck lagrange S w.table z.1 c.plain.lincheck with hldef
-  have hcs : ∀ i, (gather l.1 (z.1.cClaim lagrange) (link S points) i).Holds w.table := fun i => by
-    unfold gather
-    split_ifs
-    · exact l₃
-    · exact z₃.2.2
-    · exact link_correct S w.table points _ hz
-  obtain ⟨s₁, s₂, s₃⟩ := ringSwitch_correct packing pf S w.table _ c.plain.ringSwitch hcs
-  set s := ringSwitch packing S w.table (gather l.1 (z.1.cClaim lagrange) (link S points)) c.plain.ringSwitch with hsdef
+  obtain ⟨claim, equations, product, holds, sent⟩ :=
+    honestFront_correct lagrange skip pinned facts fixed packing pf S w.table points c.plain hz hout
+  set hf := honestFront lagrange skip pinned packing S w.table (link S points) c.plain with hfdef
   obtain ⟨oh, oe, ob⟩ := hidden_holds ω padding node leaf saltBits low packing.pack
-    packing.bit S w bl rep s.1 c.opening h1 h2 hfit hpair hrep hs pf.pack_bit s₃
-  set r := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep s.1 c.opening
+    packing.bit S w bl rep hf.1.1 c.opening h1 h2 hfit hpair hrep hs pf.pack_bit holds
+  set r := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep hf.1.1 c.opening
   clear_value r
-  have hlift : (fun i => (link S points i).lift) = link S points := funext fun i => by
-    simp only [Claim.lift, Sent.zero, zero_add]
   set p : Pads F (padCount S) := { drawn with h := closePads S drawn.h } with hp
-  set m : MaskedMessages Digest F F S := ⟨z.2, l.2, s.2, r.2⟩ with hm
+  set m : MaskedMessages Digest F F S := ⟨hf.2.1, hf.2.2.1, hf.2.2.2, r.2⟩ with hm
   have front := maskedFront_correct lagrange skip pinned packing (link S points) drawn.h m c.plain
-  simp only [hm, hlift, z₁, l₁, s₁] at front
+  dsimp only at front
+  rw [claim, sent] at front
   set cap := hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit S w bl
-  set c' := z.1.c + p.h (Slot.c : Slot S).index with hc'
+  set c' := hf.1.2 + p.h (Slot.c : Slot S).index with hc'
   set fr := maskedFront lagrange skip pinned packing S (link S points) (cover p.h m) c' c.plain with hfr
   obtain ⟨f₁, f₂, f₃, f₄⟩ := front
-  have rowsHold := f₄ z₂ l₂ s₂
+  have rowsHold := f₄ product equations
   have eval := masked_checkHidden p.h ω packing.pack low padding node leaf saltBits S rep cap fr.1
     (read (cover p.h m)).opening c.opening r.1
-  have bEq : (⟨fr.1.total.eval p.h, fr.1.basis⟩ : Batched F F S) = s.1 := by
-    rw [show fr.1.total.eval p.h = s.1.total from f₁, show fr.1.basis = s.1.basis from f₂]
+  have bEq : (⟨fr.1.total.eval p.h, fr.1.basis⟩ : Batched F F S) = hf.1.1 := by
+    rw [show fr.1.total.eval p.h = hf.1.1.total from f₁, show fr.1.basis = hf.1.1.basis from f₂]
   have rEq : (read (cover p.h m)).opening.eval p.h = r.2 := by
     rw [← HiddenResponse.over_eval]
     exact congrArg MaskedMessages.opening (eval_read_cover p.h m)
@@ -107,7 +97,7 @@ theorem maskedRepetition_answers
     rcases List.mem_append.mp he with he | he
     · exact rowsHold e he
     · exact oh _ (e₁ ▸ List.mem_map_of_mem (f := fun e : Equation (Affine F (padCount S)) => (e.1.eval p.h, e.2.eval p.h)) he)
-  obtain ⟨oi, ri, i₁, i₂, i₃⟩ := inner_correct node leaf tauLeaf packing.bit point low drawn.h p rfl z.1.c
+  obtain ⟨oi, ri, i₁, i₂, i₃⟩ := inner_correct node leaf tauLeaf packing.bit point low drawn.h p rfl hf.1.2
     (fr.2.2 ++ v.1) all c.inner (by rw [hbatch]; rfl) hcolumns hβ
   have riC : ri.c = c' := (innerProof_some i₁).2
   refine ⟨⟨r.1, oi⟩, ⟨padsRoot node leaf packing.bit point p, cover p.h m, ri⟩, ?_, ?_⟩
@@ -120,7 +110,7 @@ theorem maskedRepetition_answers
     refine ⟨fun e he => ?_, ?_⟩
     · rcases List.mem_append.mp he with he | he
       · rcases List.mem_append.mp he with he | he
-        · exact s₂ e (List.mem_of_mem_drop (f₃ ▸ he))
+        · exact equations e (List.mem_of_mem_drop (f₃ ▸ he))
         · exact oe e (congrArg Prod.fst e₂ ▸ he)
       · exact i₂ e he
     · exact Bool.and_eq_true_iff.mpr ⟨(congrArg Prod.snd e₂).trans ob, i₃⟩

@@ -47,16 +47,14 @@ def MaskedCoins.degenerate {S : Constraints} (c : MaskedCoins E S) : Bool :=
 def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
     (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
     Option (MaskedOpenings Digest E × MaskedResponse Digest E S) :=
-  let (ev, zr) := zerocheck lagrange skip pinned S w.table c.plain.zerocheck
-  let (ab, lr) := lincheck lagrange S w.table ev c.plain.lincheck
-  let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.plain.ringSwitch
+  let ((b, repeated), zr, lr, sr) := honestFront lagrange skip pinned packing S w.table links c.plain
   let (o, r) := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep b c.opening
   let p := { drawn with h := closePads S drawn.h }
   let m := cover p.h ⟨zr, lr, sr, r⟩
-  let (b, _, rows) := maskedFront lagrange skip pinned packing S links m (ev.c + p.h (Slot.c : Slot S).index) c.plain
+  let (b, _, rows) := maskedFront lagrange skip pinned packing S links m (repeated + p.h (Slot.c : Slot S).index) c.plain
   let hand := handOver (laneClaim b.total (read m).opening c.plain.opening) (read m).opening.handOver c.pair
   if c.degenerate then none else
-  (innerProof node leaf tauLeaf packing.bit point low p ev.c (rows ++ hand) c.inner).map fun (oi, ri) =>
+  (innerProof node leaf tauLeaf packing.bit point low p repeated (rows ++ hand) c.inner).map fun (oi, ri) =>
     (⟨o, oi⟩, ⟨padsRoot node leaf packing.bit point p, m, ri⟩)
 
 /-- **Its check**, against the table's cap: the masked front, the masked opening's check on the batched claim it leaves,

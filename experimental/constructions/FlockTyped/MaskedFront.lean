@@ -13,21 +13,18 @@ variable {Digest E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
 def linkClaim (S : Constraints) (i : Fin (2 * S.regions.length)) : Fin S.claims :=
   ⟨i.val + 2, by have := i.isLt; unfold Constraints.claims; omega⟩
 
-/-- **The masked front.** On the response m as sent, the link claims and the repeated c as the inner argument sends it:
-    the batched claim the opening takes; the link claims' ring-switch equations, decided in the clear; and the five rows
-    in the deployed order: the c rows' value against the repeated c, the zerocheck's product, the lincheck's end, the
-    ring switch's for ab, and its for c against the repeated c. -/
+/-- **The masked front**: `checkFront` on the response m read through the pads, with c' the zerocheck's c as the inner
+    argument sends it. It gives the batched claim the opening takes; the link claims' equations, whose forms read no pad,
+    decided in the clear; and the five rows in the deployed order: the c rows' value against the repeated c, the
+    zerocheck's product, the lincheck's end, the ring switch's equation for ab, and its for c against the repeated c. -/
 def maskedFront (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedMessages Digest E E S)
     (c' : E) (c : RepetitionCoins E S) :
     Batched E (Affine E (padCount S)) S × List (Equation E) × List (Equation (Affine E (padCount S))) :=
   let r := read m
-  let (ev, p) := checkZerocheck skip pinned S r.zerocheck c.zerocheck
-  let (ab, e₂) := checkLincheck lagrange S ev r.lincheck c.lincheck
-  let (b, _) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) fun i => (links i).lift) r.ringSwitch c.ringSwitch
-  let cRows := through (Affine.received c' (Slot.c : Slot S).index)
-    (switchEquation (ev.cClaim lagrange) (r.ringSwitch.slices ⟨1, by unfold Constraints.claims; omega⟩))
-  (b, (List.finRange (2 * S.regions.length)).map (fun i => switchEquation (links i).lift (m.ringSwitch.slices (linkClaim S i))),
-    [cRows.1, Product.row (Slot.product : Slot S).index p, e₂.headD (0, 0),
-      switchEquation ab (r.ringSwitch.slices ⟨0, by unfold Constraints.claims; omega⟩), cRows.2])
+  let (b, es, p) := checkFront lagrange skip pinned packing S (fun i => (links i).lift) r.zerocheck r.lincheck r.ringSwitch c
+  let owed := fun i => es.getD i (0, 0)
+  let cRows := through (Affine.received c' (Slot.c : Slot S).index) (owed 2)
+  (b, (es.drop 3).map fun e => (e.1.const, e.2.const),
+    [cRows.1, Product.row (Slot.product : Slot S).index p, owed 0, owed 1, cRows.2])
 
 end Constructions.FlockTyped

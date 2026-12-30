@@ -1,13 +1,11 @@
-import constructions.FlockTyped.Zerocheck
+import constructions.FlockTyped.Front
 import constructions.FlockTyped.OpeningProver
-import constructions.FlockTyped.RingSwitch
 import constructions.FlockTyped.Link
 import constructions.Common.Response
 import security.Definitions.Argument
 import security.Definitions.Finite
 
-/-! What Flock's knowledge soundness reads of a run: a repetition's front, the entries an opening opens, the
-    transcripts of a run that may stop, the extractor that reruns it and fills level 0's word, and the three events
+/-! What Flock's knowledge soundness reads of a run: the entries an opening opens, the transcripts of a run that may stop, the extractor that reruns it and fills level 0's word, and the three events
     the proofs tree bounds apart. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -18,22 +16,7 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
   (ω : Nat → E) {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (low : E → Nat)
 
-/-! ## A repetition's front, and its opening's levels -/
-
-/-- The claims the ring switch takes, in order: lincheck's, zerocheck's c, the link claims. -/
-def gather {A : Type} {S : Constraints} (ab c : Claim E A S) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (i : Fin S.claims) : Claim E A S :=
-  if h : i.val < 2 then (if i.val = 0 then ab else c)
-  else links ⟨i.val - 2, by have := i.isLt; unfold Constraints.claims at this; omega⟩
-
-/-- **The front** of a repetition at the link claims: its first three checks, which give the batched claim the
-    opening takes, the equations and the product. -/
-def front {A : Type} [Sent E A] (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) : Batched E A S × List (Equation A) × Product A :=
-  let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
-  let (ab, e₂) := checkLincheck lagrange S ev m.lincheck c.lincheck
-  let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
-  (b, e₂ ++ e₃, p)
+/-! ## An opening's levels -/
 
 /-- Each level of an opening with its cap and its queries' positions, level 0 first, as the check reads them. -/
 def levelsOf (S : Constraints) (cap : List Digest) (b : Batched E E S) (r : OpeningResponse Digest E)
