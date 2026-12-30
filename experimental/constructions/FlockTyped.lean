@@ -143,8 +143,10 @@ The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff
 `maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).
 
 Parameter point: tables of 2^22 to 2^35 bits; two repetitions; a field of 2^128 elements; leaves with 1536 salt bits
-under SHA-512. `Example/Toy.lean` is a seven-gate statement, and
-`security/Proofs/Constructions/FlockTyped/Example/run.sh` runs `session` and `flock` on it at 2^22 bits.
+under SHA-512. `Example/Toy.lean` is a seven-gate statement; `security/Proofs/Constructions/FlockTyped/Example/run.sh`
+runs `session` and `flock` on it at 2^22 bits, and `security/Proofs/Constructions/FlockTyped/Example/converse.sh`
+replays that session's messages turn by turn through `conversation`, which is the honest prover's run of it
+(`Example.replay_honest`).
 
 Do not conclude: that masked Flock hides its opening from a verifier that chooses its coins, which no theorem here
 says; that the example's commitment binds, since it is a toy; or that this prover is fast: it is the definition of the
