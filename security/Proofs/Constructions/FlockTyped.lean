@@ -228,7 +228,7 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 `DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`);
-`DeployedMaskedOpening.lean`, both from the opening's two laws (`openingRun_of`, `openingRuns_of`).
+`DeployedMaskedOpening.lean`, both of the deployed run (`opening_run`, `openingRuns_of`).
 `MaskedVerify.lean`, the typed masked check as a verifier of the deployed bytes (`maskedVerifyBytes`);
 `MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
 and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
