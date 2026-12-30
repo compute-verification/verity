@@ -24,6 +24,18 @@ inductive Subcircuits (G : Type) where
   | leaf (ops outputs : List G)
   | group {n : Nat} (child : Fin n → Subcircuits G)
 
+/-- One reached annotation. The path counts siblings from zero, including
+    scan and iteration scopes. Positions delimit a half-open interval in
+    the gate table. Bindings retain order, aliases and forwarded wires. -/
+structure Call where
+  tag : Nat
+  path : List Nat
+  start : Nat
+  stop : Nat
+  inputs : List Nat
+  outputs : List Nat
+  deriving Repr, DecidableEq
+
 structure CircuitDescription (Op : Nat → Type) where
   size : Nat
   gate : (i : Fin size) → Gate Op i.val
@@ -32,6 +44,7 @@ structure CircuitDescription (Op : Nat → Type) where
   parts : Subcircuits (Fin size) := .empty
   /-- One wire per reached branch, in order and with repetitions. -/
   tests : List (Fin size) := []
+  calls : List Call := []
 
 variable {Op : Nat → Type}
 namespace CircuitDescription
@@ -42,6 +55,10 @@ abbrev Trace := d.Gate → Bool
 abbrev PartialTrace := d.Gate → Option Bool
 
 def decisions (τ : d.Trace) := d.tests.map τ
+
+/-- Restrict a trace to the wires tested on this path. -/
+def tested (τ : d.Trace) : d.PartialTrace :=
+  fun i => if i ∈ d.tests then some (τ i) else none
 
 def computed (g : d.Gate) : Bool :=
   match d.gate g with | .input => false | .apply .. => true

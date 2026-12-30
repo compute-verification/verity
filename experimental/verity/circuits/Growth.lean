@@ -72,6 +72,17 @@ private def rewire {G H : Type} (f : G → H) (keep : G → Bool) :
     if ops.all keep then .leaf (ops.map f) (outs.map f) else .empty
   | .group child => .group fun i => rewire f keep (child i)
 
+/-- Prefix paths by the side of the composition. A pin is a reference
+    to an existing wire. It contributes no positions to the new range. -/
+private def appendCalls (d e : CircuitDescription Op) {m : Nat} (pins : Fin m → d.Gate) :
+    List Call :=
+  let offset := fun i => d.size + (i - m)
+  let wire := fun i => if h : i < m then (pins ⟨i,h⟩).val else offset i
+  (d.calls.map fun c => { c with path := 0 :: c.path }) ++
+    (e.calls.map fun c => { c with
+      path := 1 :: c.path, start := offset c.start,
+      stop := offset c.stop, inputs := c.inputs.map wire, outputs := c.outputs.map wire })
+
 /-- Feed a prefix of inputs from existing gates, without copying their values.
     A query on the second circuit cannot claim an old source as its operation. -/
 def append (h : m ≤ e.size) (_valid : ∀ j : Fin m, e.gate (j.castLE h) = .input) :
@@ -84,6 +95,7 @@ def append (h : m ≤ e.size) (_valid : ∀ j : Fin m, e.gate (j.castLE h) = .in
   output j :=
     if old : j.val < d.outputCount then d.earlier e m (d.output ⟨j.val,old⟩)
     else d.later e pins (e.output ⟨j.val - d.outputCount,by omega⟩)
+  calls := appendCalls d e pins
   tests := d.tests.map (d.earlier e m) ++ e.tests.map (d.later e pins)
   parts := .group fun side : Fin 2 =>
     if side == 0 then rewire (d.earlier e m) (fun _ => true) d.parts
