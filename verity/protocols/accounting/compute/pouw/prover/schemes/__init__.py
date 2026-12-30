@@ -8,12 +8,26 @@ is `register`ed by that package when imported: until then building it raises `No
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from verity.protocols.accounting.compute.pouw.verifier.kernel_schemes import KERNEL_SCHEMES, KernelScheme, named
-from verity.protocols.accounting.compute.pouw.verifier.protocol import PoUWScheme
+from verity.protocols.accounting.compute.pouw.verifier.protocol import Context, DomainError, PoUWScheme, Tile
 from verity.protocols.accounting.scheme import Kernels, Scheme, declared
+
+
+def forced_matmul(scheme: PoUWScheme, ctx: Context, noise: Any, a_rows: Sequence[bytes], b_rows: Sequence[bytes],
+                  tile: Tile) -> tuple[list[list], Any]:
+    """Return the useful output and checked values of one tile.
+
+    The strips are in tile order. The indices and noise belong to the full multiplication.
+    The caller decides how to commit the checked values.
+    """
+    ops = scheme.encode(ctx, noise, a_rows, b_rows, tile)
+    if ops is None:
+        raise DomainError(f"matmul {ctx.matmul.index}: a row of tile {tile.rows[0]}, {tile.cols[0]} is not a well-formed operand row")
+    checked = scheme.checked(ctx, ops)
+    return scheme.useful(ctx, noise, ops, checked), checked
 
 
 def _ncp(**config: Any) -> PoUWScheme:
@@ -100,4 +114,4 @@ def register(family: str, make: Callable[..., PoUWScheme]) -> None:
     BUILDERS[family] = make
 
 
-__all__ = ["BUILDERS", "build", "get", "of", "register", "runs_on"]
+__all__ = ["BUILDERS", "build", "forced_matmul", "get", "of", "register", "runs_on"]

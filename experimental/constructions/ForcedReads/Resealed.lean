@@ -1,0 +1,167 @@
+module
+
+public import constructions.ForcedReads.Runs
+
+/-! The headline under the resealing rules: the memory is every sequence of words, and the device's
+    hardware, the run's writer and the declared schedule are all it rests on beyond the two idealized
+    primitives. Each pass is counted on each class of memories that fix the words off the pass's
+    pairs in use, where `under_rules` gives `whole` and `fixed`, and the classes are summed
+    (`count_classes`). COUNT over executions. -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.ForcedReads
+open Verity Common
+open Verity.PoUS
+
+/-! The classes of memories. -/
+
+section
+variable {m q : Nat}
+
+theorem agrees_comm (live : Fin m → Bool) (ω M : Fin m → Fin q) :
+    agrees (offLive live ω) M = agrees (offLive live M) ω := by
+  unfold agrees offLive
+  congr 1; funext s
+  cases live s
+  · simp only [Bool.false_eq_true,↓reduceIte]
+    exact Bool.eq_iff_iff.mpr ⟨fun h => by simp_all,fun h => by simp_all⟩
+  · rfl
+
+/-- **A count over every memory from its count on each class.** If on every class an event holds on
+    at most a share c/k of the class, it holds on at most c/k of all memories: each memory is in the
+    same number of classes. -/
+theorem count_classes {Y : Type} (live : Fin m → Bool) (ys : List Y) (P : (Fin m → Fin q) × Y → Bool) (k c : Nat)
+    (each : ∀ ω, (product (classOf live ω) ys).countP P * k ≤ c * (classOf live ω).length) :
+    (product (tables m q) ys).countP P * k ≤ c * (tables m q).length := by
+  rcases Nat.eq_zero_or_pos (q^m) with z | pos
+  · rw [List.eq_nil_of_length_eq_zero ((length_tables m q).trans z)]; simp [product]
+  let d := (List.finRange m).countP fun s => !live s
+  have swap : ∀ u : (Fin m → Fin q) → Nat,
+      ((tables m q).map fun ω => ((classOf live ω).map u).sum).sum * q^d = ((tables m q).map u).sum * q^m := fun u => by
+    simp only [classOf,sum_filter]
+    rw [sum_swap,Nat.mul_comm,Nat.mul_comm _ (q^m),← sum_mul,← sum_mul]
+    refine congrArg List.sum (List.map_congr_left fun M _ => ?_)
+    have same : defined (offLive live M) = d := List.countP_congr fun s _ => by unfold offLive; cases live s <;> simp
+    rw [← sum_filter,sum_const,← List.countP_eq_length_filter,List.countP_congr fun ω _ => by rw [agrees_comm],
+      ← count_agrees m q (offLive live M),same]
+    ac_rfl
+  have rows : ∀ l : List (Fin m → Fin q), (product l ys).countP P = (l.map fun M => ys.countP fun y => P (M,y)).sum := fun l => by
+    simp only [product,List.countP_flatMap,List.countP_map,Function.comp_def]
+  have ones := swap fun _ => 1
+  simp only [sum_const,Nat.mul_one] at ones
+  have le := Nat.mul_le_mul_right (q^d) (sum_le (tables m q) fun ω _ => each ω)
+  simp only [rows,Nat.mul_comm _ k] at le ⊢
+  rw [sum_mul,sum_mul,Nat.mul_assoc,Nat.mul_assoc,swap,ones,← Nat.mul_assoc,← Nat.mul_assoc] at le
+  exact Nat.le_of_mul_le_mul_right le pos
+
+end
+
+/-! The headline under the rules. -/
+
+/-- Key number u is in use at t: the key of a block's latest write or re-key at or before t. -/
+def inUse (es : Timed) (t u : Nat) : Bool :=
+  (List.range es.length).any fun b => match es[b]? with
+    | some (k,.write y) | some (k,.rekey y) =>
+      (blocks es).contains y && keyTime es y t == some k && u == keyCount ((es.map (·.2)).take b)
+    | _ => false
+
+/-- Key number u is a key of a write whose data has been committed for P at t, the data its block
+    holds at t. -/
+def waited (P : Nat) (es : Timed) (t u : Nat) : Bool :=
+  (List.range es.length).any fun a => match es[a]? with
+    | some (d,.write x) => dataTime es x t == some d && decide (d + P ≤ t) && origin (es.map (·.2)) u == keyCount ((es.map (·.2)).take a)
+    | _ => false
+
+/-- **The verifier's credit, from the declared schedule**: in pass p, pair σ is credited when its key is
+    in use at the pass's time and is a key of a write whose data has been committed for P. -/
+def declaredCredit (P n : Nat) (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m) : Bool :=
+  inUse (sched p) (time p) (σ.val % n) && waited P (sched p) (time p) (σ.val % n)
+
+/-- `current`, of the declared credit. ONE schedule; no assumption. -/
+theorem declared_current {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
+    (c : declaredCredit P n sched time p σ = true) : Current (sched p) (time p) n σ := by
+  obtain ⟨b,_,hb⟩ := List.any_eq_true.mp (Bool.and_eq_true _ _ ▸ c).1
+  split at hb
+  · next k y e =>
+    simp only [Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at hb
+    exact ⟨y,hb.1.1,k,b,hb.1.2,.inl e,hb.2⟩
+  · next k y e =>
+    simp only [Bool.and_eq_true,beq_iff_eq,List.contains_iff_mem] at hb
+    exact ⟨y,hb.1.1,k,b,hb.1.2,.inr e,hb.2⟩
+  · cases hb
+
+/-- `waits`, of the declared credit. ONE schedule; no assumption. -/
+theorem declared_waits {P n : Nat} (sched : Nat → Timed) (time : Nat → Nat) (p : Nat) {m : Nat} (σ : Fin m)
+    (c : declaredCredit P n sched time p σ = true) : Waited P (sched p) (time p) n σ := by
+  obtain ⟨a,_,ha⟩ := List.any_eq_true.mp (Bool.and_eq_true _ _ ▸ c).2
+  split at ha
+  · next d x e =>
+    simp only [Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ha
+    exact ⟨x,d,a,⟨d,ha.1.1,ha.1.2⟩,ha.1.1,e,ha.2⟩
+  · cases ha
+
+section
+variable {N n R Z Q D k Load space b : Nat}
+
+/-- **The headline under the resealing rules.** The headline's count, over every memory (each word
+    uniform) and each pass's coins, the verifier crediting from the declared schedule
+    (`declaredCredit`: a pair whose key is in use at the pass's time and whose data has been committed
+    for P). The protocol: each pass's events have declared times (`sched`, `time`, `scheduled`,
+    `sorted`, `horizon`) and the declared re-keys meet R1 (`expire`: up to the horizon T every key in
+    use was drawn less than P ago). Hardware: `Hardware` of each pass's device (`hard`: what it
+    carries in varies only with the words under keys drawn before the pass, and what a load or forward
+    call made when so many words are out tells it only with the words under keys drawn by then), at
+    most F forward calls (`work`), fewer than 2^a steps a pass (`count`). No assumption: each pass's
+    writer is the run's (`writer`), which restricts no device. Idealized primitive, the codec: a
+    uniform permutation per key, whose decode calls answered with a pair's data are of pairs in use
+    (`decodable`), at most Y a pass; any other decode call is answered by `away`. Idealized primitive,
+    H: as in `headline_unbroken`. Break returned; bounded by the finder's success κ (`succeeds`): the executions on
+    which `findBreak` returns a collision of the commitment. COUNT. -/
+theorem headline_rules (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
+    (H0 : Fin Z × Fin Q → Fin D) (commit : Nat → Nat → Nat)
+    (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (samples coins C O : Nat) (slots : 0 < N*n)
+    (K F a e s : Nat)
+    (sched : Nat → Timed) (scheduled : ∀ p, (sched p).map (·.2) = upTo events p)
+    (sorted : ∀ p, (sched p).Pairwise fun x y => x.1 ≤ y.1) {P T : Nat} (time : Nat → Nat) (horizon : ∀ p, time p ≤ T)
+    (expire : ∀ p, KeysExpire (sched p) P T)
+    (hard : ∀ h, (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
+    (work : ∀ h z x, (deviceCalls (dev h) z H0 (upTo events h.length) slots x).countP isForward ≤ F)
+    (count : ∀ h, (dev h).steps+1 ≤ 2^a)
+    (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots)
+    (decodable : ∀ h, ∀ σ ∈ (dev h).opens, Current (sched h.length) (time h.length) n σ)
+    (Y : Nat) {κ : Nat} (opened : ∀ h, (dev h).opens.length ≤ Y)
+    (reads : ∀ es ∈ events, es.count .read = R) (room : keyCount events.flatten ≤ n)
+    (starts : events.flatten.head? ≠ some .read) (word : 2^K ≤ Q) (seeds : 0 < Z) (digests : 0 < D) (pos : 0 < b)
+    (succeeds : hits (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length))
+      (Finder.Finds (findBreak events dev H0 commit reveal C O slots)) ≤ κ) :
+    (product (tables (N*n) Q) (seqs (passes R Z D coins) events.length)).countP (fun w =>
+        runShort events dev H0 commit reveal samples coins C O slots (fun h => declaredCredit P n sched time h.length) K F a e s
+          w.1 w.2) * (D * 2^s * Z) ≤
+      events.length * ((Z^R * (D^R * coins))^(events.length-1) *
+        (((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+          (R * 2^a * events.length + R * R * events.length) * (D * 2^s) * coins)) * ((tables (N*n) Q).length * D^R * Z^R) + κ * (D * 2^s * Z) := by
+  let credit := fun h : List (Pass R Z D) => declaredCredit P n sched time h.length (m := N*n)
+  refine charge_short events dev H0 commit reveal samples coins C O slots credit K F a e s (tables (N*n) Q)
+    (headline_of_unbroken events dev H0 commit reveal samples coins C O slots credit K F a e s (tables (N*n) Q) Y (fun h => ?_)
+      reads room count) succeeds
+  have causal := history_causal events dev H0 reveal slots hard writer reads room starts seeds digests h
+  rw [← scheduled] at causal
+  let live : Fin (N*n) → Bool := fun σ => credit h σ || decide (σ ∈ (dev h).opens)
+  refine Nat.le_trans (count_classes live (passes R Z D coins) (fun w =>
+      shortPass (dev h) w.2.1 H0 samples (upTo events h.length) slots (credit h) K F a e s ((w.1,w.2.2.1),w.2.2.2))
+    (D * 2^s * Z) ((((coins / R^samples + 1) * (R-(e+1))^samples * (D * 2^s) + ((R+1) * (Y+1) * D + R * 2^s) * coins) * Z +
+          (R * 2^a + R * R) * (D * 2^s) * coins) * (D^R * Z^R)) fun ω => ?_) (Nat.le_of_eq (by ac_rfl))
+  have rules := under_rules (dev h) (sched h.length) (sorted _) (expire _) (horizon _) causal live (credit h) ω
+    (fun σ c => by simp [live,c])
+    (fun σ l => (Bool.or_eq_true _ _ ▸ l).elim (declared_current sched time _ σ) fun m => decodable h σ (of_decide_eq_true m))
+    (fun σ _ c => declared_waits sched time _ σ c)
+    (fun σ m _ => by simp [live,m])
+  rw [scheduled] at rules
+  exact Nat.le_trans (pass (dev h) H0 samples coins (upTo events h.length) slots (classOf live ω) (credit h) rules.1 rules.2
+    (timed_of_run events dev H0 reveal slots writer seeds digests h) (opened h) F e (work h) word (count h) digests pos)
+    (Nat.le_of_eq (by ac_rfl))
+
+end
+
+end Constructions.ForcedReads

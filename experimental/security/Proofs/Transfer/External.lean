@@ -1,6 +1,10 @@
-import security.Proofs.Communication
+module
+
+public import security.Proofs.Communication
 
 /-! External input bounds under arbitrary block placement. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical

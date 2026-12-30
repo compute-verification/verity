@@ -1,0 +1,173 @@
+module
+
+public import Proofs.Flock.Claims.Recursion.Compose
+public import Proofs.Constructions.Flock.Complete.Reply
+public import Proofs.Constructions.Flock.Run.Record
+public import Proofs.Flock.Claims.Complete.Coins
+public import Proofs.Flock.Claims.Complete.Json.Goals
+public import Proofs.Flock.Claims.ZK.FramePass
+
+/-!
+# The coins the honest prover is refused on
+
+The verifier's zerocheck divides by `1 + r` at each outer coin `r`, and at `r = 1` the executable's inverse is zero, so
+the honest prover is refused there. `pr_outerOne_le`: some outer coin is one (`outerOne`) with probability at most
+`2 (m - 13) / 2^128` over the live coins.
+-/
+
+@[expose] public section
+
+namespace FlockArgument
+
+open Verity Verity.Flock.Argument FlockSoundness.Refine FlockLevel3
+open FlockComplete.JsonRT (be8 u64OfLE_past)
+open _root_.Flock (F128 u64OfLE)
+open Rounds (Message)
+
+local notation "𝔽" => FlockLevel3.GF128
+
+/-- Element `i` of a coin message as the honest prover reads it, zero where the message is absent, not whole bytes, or
+too short. -/
+def coinRead (msg : Option Message) (i : ℕ) : F128 := FlockComplete.coinOf (Claims.toMsg (bytesOf msg)) i
+
+theorem be8_u64OfLE (B : ByteArray) (o : ℕ) :
+    be8 (u64OfLE B o) = [B.get! (o + 7), B.get! (o + 6), B.get! (o + 5), B.get! (o + 4), B.get! (o + 3),
+      B.get! (o + 2), B.get! (o + 1), B.get! (o + 0)] := by
+  have h := fun i hi => Claims.ZKServer.u64OfLE_byte B o i hi
+  have h0 : (u64OfLE B o).toUInt8 = B.get! (o + 0) := by simpa using h 0 (by omega)
+  unfold be8
+  rw [← h 7 (by omega), ← h 6 (by omega), ← h 5 (by omega), ← h 4 (by omega), ← h 3 (by omega), ← h 2 (by omega),
+    ← h 1 (by omega), ← h0]
+  rfl
+
+/-- Sixteen bytes, reversed, are the big-endian words of the element they read as. -/
+theorem reverse_be8 (B : ByteArray) (i : ℕ) (hi : 16 * i + 16 ≤ B.size) :
+    (⟨(B.extract (16 * i) (16 * i + 16)).data.reverse⟩ : ByteArray) =
+      ⟨(be8 (FlockComplete.coinOf (Claims.toMsg B) i).hi ++ be8 (FlockComplete.coinOf (Claims.toMsg B) i).lo).toArray⟩ := by
+  congr 1
+  apply Array.toList_inj.1
+  have hsz : (B.extract (16 * i) (16 * i + 16)).size = 16 := by simp only [ByteArray.size_extract]; omega
+  have hget : ∀ k (hk : k < 16), (B.extract (16 * i) (16 * i + 16)).data.toList[k]'(by
+      rw [Array.length_toList, ByteArray.size_data, hsz]; exact hk) =
+      B.get! (16 * i + k) := fun k hk => by
+    rw [Array.getElem_toList, ← ByteArray.getElem_eq_getElem_data, ByteArray.getElem_extract]
+    simp only [ByteArray.get!]
+    rw [getElem!_pos B.data (16 * i + k) (by simpa using (by omega : 16 * i + k < B.size))]
+    rfl
+  show (B.extract (16 * i) (16 * i + 16)).data.reverse.toList = be8 (u64OfLE B (16 * i + 8)) ++ be8 (u64OfLE B (16 * i))
+  rw [be8_u64OfLE, be8_u64OfLE, Array.toList_reverse]
+  have hlen : (B.extract (16 * i) (16 * i + 16)).data.toList.length = 16 := by
+    rw [Array.length_toList, ByteArray.size_data, hsz]
+  apply List.ext_getElem (by rw [List.length_reverse, hlen]; rfl)
+  intro k h1 h2
+  have hk : k < 16 := by simpa using h2
+  rw [List.getElem_reverse, hget _ (by rw [hlen]; omega)]
+  simp only [hlen]
+  interval_cases k <;> rfl
+
+/-- Sixteen bytes read as two little-endian words are the element the record writes of them. -/
+theorem f128OfBytes_reverse (B : ByteArray) (i : ℕ) (hi : 16 * i + 16 ≤ B.size) :
+    f128OfBytes ⟨(B.extract (16 * i) (16 * i + 16)).data.reverse⟩ = FlockComplete.coinOf (Claims.toMsg B) i := by
+  rw [reverse_be8 B i hi, f128OfBytes_be8]
+
+/-- The prover and the verifier read one element off a coin's bits. -/
+theorem coinRead_ofFn (mPts n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
+    GF128.of (coinRead (some (List.ofFn c)) i.val) = (recordWire mPts).coins n c i := by
+  have hlen : (List.ofFn c).length % 8 = 0 := by rw [List.length_ofFn]; omega
+  obtain ⟨B, hB⟩ : ∃ B, toBytes (List.ofFn c) = some B := by
+    unfold toBytes
+    simp only [List.size_toArray, hlen, ↓reduceIte]
+    exact ⟨_, rfl⟩
+  have hsz : B.size = 16 * n := by
+    obtain ⟨-, rfl⟩ := toBytes_eq hB
+    rw [Bits.toBytes_size, List.length_ofFn]
+    omega
+  have hi : 16 * i.val + 16 ≤ B.size := by have := i.isLt; omega
+  have hb : bytesOf (some (List.ofFn c)) = B := by simp [bytesOf, hB]
+  rw [wire_coins, coinRead, hb, ← f128OfBytes_reverse B i.val hi, ← elementOf_bits hB hi]
+  congr 1
+  funext j
+  have hj : 128 * i.val + j.val < 128 * n := by have := i.isLt; omega
+  simp [List.getD_eq_getElem?_getD, hj]
+
+/-- A coin message past its elements reads as zero. -/
+theorem coinRead_past (n : ℕ) (c : Fin (128 * n) → Bool) {i : ℕ} (hi : n ≤ i) : coinRead (some (List.ofFn c)) i = 0 := by
+  have hsz : (bytesOf (some (List.ofFn c))).size ≤ 16 * n := by
+    unfold bytesOf
+    cases hB : toBytes (List.ofFn c) with
+    | none => simp [hB]
+    | some B =>
+      obtain ⟨-, rfl⟩ := toBytes_eq hB
+      simp only [Option.bind_some, hB, Option.getD_some, Bits.toBytes_size, List.length_ofFn]
+      omega
+  unfold coinRead FlockComplete.coinOf
+  show (⟨u64OfLE (bytesOf _) _, u64OfLE (bytesOf _) _⟩ : F128) = 0
+  rw [u64OfLE_past _ _ (by omega), u64OfLE_past _ _ (by omega)]
+  rfl
+
+theorem coinRead_none (i : ℕ) : coinRead none i = 0 := by
+  unfold coinRead FlockComplete.coinOf
+  show (⟨u64OfLE (bytesOf none) _, u64OfLE (bytesOf none) _⟩ : F128) = 0
+  rw [u64OfLE_past _ _ (by simp [bytesOf]), u64OfLE_past _ _ (by simp [bytesOf])]
+  rfl
+
+/-- Some element `i < m - 13` of the coins after round 1 of a repetition, the zerocheck's outer point, reads as one. -/
+def outerOne (s : Setting) (t : _root_.Flock.Stmt) (ω : Live s) : Prop :=
+  ∃ p ∈ (List.range 2).flatMap fun r => (List.range (t.m - 13)).map fun i => (r, i),
+    coinRead (RoundCoins.message (rounds s) ω.2 (p.1 * s.schedule.plan.length + 1)) p.2 = 1
+
+/-- An element of a round's uniform coins reads as one with probability at most `2^-128`. -/
+theorem pr_coinRead_le (n i : ℕ) :
+    Claims.Pr (fun c : Fin (128 * n) → Bool => coinRead (some (List.ofFn c)) i = 1) ≤ 1 / 2 ^ 128 := by
+  by_cases hi : i < n
+  · let e1 : (Fin n → 𝔽) ≃ 𝔽 × ({i' // i' ≠ (⟨i, hi⟩ : Fin n)} → 𝔽) := Equiv.piSplitAt (⟨i, hi⟩ : Fin n) fun _ => 𝔽
+    have : Nonempty 𝔽 := ⟨(0 : F128)⟩
+    have hev : ∀ c : Fin (128 * n) → Bool, coinRead (some (List.ofFn c)) i = 1 ↔
+        (((recordWire 0).coins n).trans e1 c).1 = GF128.of 1 := fun c => by
+      show _ ↔ (recordWire 0).coins n c ⟨i, hi⟩ = GF128.of 1
+      rw [← coinRead_ofFn 0 n c ⟨i, hi⟩]
+      exact Iff.rfl
+    rw [Claims.Pr_congr hev, FlockComplete.Pr_equiv (((recordWire 0).coins n).trans e1) (fun x => x.1 = GF128.of 1),
+      Claims.Pr_fst (fun g : 𝔽 => g = GF128.of 1)]
+    exact le_of_eq ((FlockComplete.Pr_eq_const (α := 𝔽) (GF128.of 1)).trans (by rw [card_F]; norm_num))
+  · refine le_trans (le_of_eq (Claims.Pr_congr (q := fun _ => False) fun c => ?_)) ?_
+    · rw [coinRead_past n c (by omega), iff_false]
+      decide
+    · rw [Claims.Pr_false]; positivity
+
+/-- An element of the coins after a round reads as one with probability at most `2^-128`, at any round and element. -/
+theorem pr_message_le (i : ℕ) : ∀ (L : List (Fin 2 × ℕ)) (j : ℕ),
+    Claims.Pr (fun ω : RoundCoins L => coinRead (RoundCoins.message L ω j) i = 1) ≤ 1 / 2 ^ 128
+  | [], j => by
+      refine le_trans (le_of_eq (Claims.Pr_congr (q := fun _ => False) fun ω => ?_)) ?_
+      · show coinRead none i = 1 ↔ False
+        rw [coinRead_none, iff_false]
+        decide
+      · rw [Claims.Pr_false]; positivity
+  | r :: L, 0 => by
+      have : Nonempty (RoundCoins L) := CoinBits.instNonempty _
+      exact le_of_eq_of_le
+        (Claims.Pr_fst (α := Fin (128 * r.2) → Bool) (β := RoundCoins L) fun c => coinRead (some (List.ofFn c)) i = 1)
+        (pr_coinRead_le r.2 i)
+  | r :: L, j + 1 => by
+      exact le_of_eq_of_le
+        (Claims.Pr_snd (α := Fin (128 * r.2) → Bool) (β := RoundCoins L) fun ω => coinRead (RoundCoins.message L ω j) i = 1)
+        (pr_message_le i L j)
+
+/-- Over the live coins, a zerocheck outer coin is one with probability at most `2 (m - 13) / 2^128`: two repetitions,
+`m - 13` elements each. -/
+theorem pr_outerOne_le (s : Setting) (t : _root_.Flock.Stmt) :
+    Claims.Pr (outerOne s t) ≤ 2 * ((t.m - 13 : ℕ) : ℝ) / 2 ^ 128 := by
+  have h1 := FlockComplete.Pr_exists_le (fun (p : ℕ × ℕ) (ω : Live s) =>
+      coinRead (RoundCoins.message (rounds s) ω.2 (p.1 * s.schedule.plan.length + 1)) p.2 = 1)
+    ((List.range 2).flatMap fun r => (List.range (t.m - 13)).map fun i => (r, i))
+  refine le_trans h1 (le_trans (List.sum_le_length_nsmul _ (1 / 2 ^ 128) ?_) (le_of_eq ?_))
+  · intro y hy
+    obtain ⟨p, -, rfl⟩ := List.mem_map.1 hy
+    exact le_of_eq_of_le (Claims.Pr_snd (α := Fin (128 * (2 * s.spec.mPts)) → Bool) (β := RoundCoins (rounds s))
+      fun ω => coinRead (RoundCoins.message (rounds s) ω (p.1 * s.schedule.plan.length + 1)) p.2 = 1)
+      (pr_message_le p.2 (rounds s) _)
+  · simp [List.length_flatMap]
+    ring
+
+end FlockArgument

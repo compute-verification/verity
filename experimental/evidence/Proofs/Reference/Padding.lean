@@ -1,5 +1,9 @@
-import evidence.Reference.Recursion
-import security.Proofs.Protocols.Padding
+module
+
+public import evidence.Reference.Recursion
+public import security.Proofs.Protocols.Padding
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Normalized
@@ -12,7 +16,7 @@ variable (provide : Nat → Provider I Id)
     as the runtime. A complete tape can be sampled before any replies. -/
 def verifierTape (start : Nat) (slots : List (Slot I p v)) : Option Tape :=
   ((slots.zipIdx start).filterMap fun (s,i) =>
-    s.coins.map fun c => (challenge v [] c).respond (provide i) []).mapM id
+    s.challenge?.map fun c => (challenge v [] c).respond (provide i) []).mapM id
 
 /-- An arbitrary prefix-dependent prover and the actual verifier. -/
 def answer (p : Party) (i : Nat) (r : Round I) (xs : List Message) : Id (Option Message) :=
@@ -31,10 +35,10 @@ private theorem readAll (h : History) :
 
 private theorem step (send : Nat → Round I → List Message → Id (Option Message)) (h : History) (r : Round I)
     (all : r.dependencies = List.range h.size) :
-    (Protocol.step send h r).run.toList.mapM id =
+    (RoundList.step send h r).run.toList.mapM id =
       (h.toList.mapM id).bind fun xs =>
         (send h.size r xs).run.map (xs ++ [·]) := by
-  unfold Protocol.step Round.dispatch
+  unfold RoundList.step Round.dispatch
   rw [all,readAll]
   cases e : h.toList.mapM id <;>
     simp only [Id.run_bind,Id.run_pure,Array.toList_push,List.mapM_append,e] <;> simp
@@ -44,15 +48,15 @@ private theorem step (send : Nat → Round I → List Message → Id (Option Mes
 private theorem runSlots (different : p ≠ v) (h : History)
     {slots : List (Slot I p v)} {rs : Tape} (given : verifierTape provide h.size slots = some rs) :
     let rounds := (slots.zipIdx h.size).map (fun (s,i) => s.round i)
-    let out := (rounds.foldlM (Protocol.step (answer reply provide p)) h).run
+    let out := (rounds.foldlM (RoundList.step (answer reply provide p)) h).run
     out.size = h.size + slots.length ∧
     out.toList.mapM id = (h.toList.mapM id).bind (fun xs => fill reply slots xs rs rs) := by
   induction slots generalizing h rs with
   | nil => simp [fill]
   | cons s ss ih =>
-    let h' := (Protocol.step (answer reply provide p) h (s.round h.size)).run
+    let h' := (RoundList.step (answer reply provide p) h (s.round h.size)).run
     have size : h'.size = h.size + 1 := by
-      unfold h' Protocol.step
+      unfold h' RoundList.step
       simp only [Id.run_bind,Id.run_pure,Array.size_push]
     have read := step (answer reply provide p) h (s.round h.size) (by cases s <;> rfl)
     simp only [verifierTape,List.zipIdx_cons,List.filterMap_cons] at given
@@ -64,7 +68,7 @@ private theorem runSlots (different : p ≠ v) (h : History)
       cases s with
       | reply => exact ⟨rs,given,fun _ => by simp [answer,Slot.round,fill,Id.run]⟩
       | challenge c active =>
-        simp only [Slot.coins,Option.map_some,List.mapM_cons,id_eq,Option.bind_eq_bind,
+        simp only [Slot.challenge?,Option.map_some,List.mapM_cons,id_eq,Option.bind_eq_bind,
           Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at given
         obtain ⟨r,get,tail,more,rfl⟩ := given
         refine ⟨tail,more,fun xs => ?_⟩
@@ -100,7 +104,7 @@ theorem runtime (a : Normalized I p v n) (different : p ≠ v)
     (input : List Message) (len : input.length = n) {rs : Tape}
     (given : verifierTape provide n a.slots = some rs) :
     let h := (input.map some).toArray
-    let out := (a.protocol.foldlM (Protocol.step (answer reply provide p)) h).run
+    let out := (a.protocol.foldlM (RoundList.step (answer reply provide p)) h).run
     out.toList.mapM id = (fill reply a.slots input rs rs).map
       (fun xs => xs ++ [[a.decide xs]]) := by
   let h := (input.map some).toArray
@@ -134,7 +138,7 @@ private theorem canonical_reply (s : Slot I p v) (xs : List Message) (m : Messag
     · cases eq; simp [Slot.canonical]
     · obtain ⟨_,_,ok⟩ := Option.bind_eq_some_iff.mp eq
       obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp ok
-      unfold Move.sized at h
+      unfold Message.sized at h
       split at h <;> try contradiction
       cases h
       simp_all [Slot.canonical]
@@ -154,7 +158,7 @@ private theorem read_length {h : History} {xs : List Message}
 private theorem reference (slots : List (Slot I p v)) (h : History) :
     let rounds := (slots.zipIdx h.size).map (fun (s,i) => s.round i)
     let send := fun i (r : Round I) xs => r.respond (provide i) xs
-    let out := (rounds.foldlM (Protocol.step send) h).run
+    let out := (rounds.foldlM (RoundList.step send) h).run
     out.size = h.size + slots.length ∧
     ∀ xs, out.toList.mapM id = some xs →
       h.toList.mapM id = some (xs.take h.size) ∧
@@ -167,9 +171,9 @@ private theorem reference (slots : List (Slot I p v)) (h : History) :
     rw [← read_length seen,List.take_length]
     exact seen
   | cons s ss ih =>
-    let h' := (Protocol.step send h (s.round h.size)).run
+    let h' := (RoundList.step send h (s.round h.size)).run
     have size : h'.size = h.size+1 := by
-      unfold h' Protocol.step
+      unfold h' RoundList.step
       simp only [Id.run_bind,Id.run_pure,Array.size_push]
     have rest := ih h'
     simp only [List.zipIdx_cons,List.map_cons,List.foldlM_cons,Id.run_bind,List.length_cons,List.all_cons]
@@ -192,13 +196,13 @@ private theorem reference (slots : List (Slot I p v)) (h : History) :
     width checks and zero padding follow from the reference rounds.
     A missing reply can block this schedule despite live execution
     reaching an independent decision. -/
-theorem reference_iff (g : Interaction I p v (Fin n) Unit)
+theorem reference_iff (g : Protocol (Port I p v) (Fin n) Unit)
     (input : List Message) (len : input.length = n) :
-    let a := normalize g
+    let a := Normalize.schedule g
     let h := (input.map some).toArray
     let send := fun i (r : Round I) ms => r.respond (provide i) ms
-    let before := (a.protocol.dropLast.foldlM (Protocol.step send) h).run
-    let out := (a.protocol.foldlM (Protocol.step send) h).run
+    let before := (a.protocol.dropLast.foldlM (RoundList.step send) h).run
+    let out := (a.protocol.foldlM (RoundList.step send) h).run
     out.back? = some (some [true]) ↔
       ∃ xs, before.toList.mapM id = some xs ∧
         (Normalize.replay g (fun i => input[i.val]?.getD [])).run (a.project xs) =
@@ -211,7 +215,7 @@ theorem reference_iff (g : Interaction I p v (Fin n) Unit)
   rw [size] at ref
   simp only [protocol,List.dropLast_concat,List.foldlM_append,List.foldlM_cons,List.foldlM_nil,
     Id.run_bind,Id.run_pure]
-  rw [Protocol.step,Id.run_bind,Id.run_pure,Array.back?_push,Round.dispatch]
+  rw [RoundList.step,Id.run_bind,Id.run_pure,Array.back?_push,Round.dispatch]
   simp only [verdict]
   rw [← ref.1,readAll]
   generalize result : List.mapM (m := Option) (id (α := Option Message)) _ = received

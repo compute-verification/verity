@@ -1,5 +1,9 @@
-import security.Proofs.Models.Training
-import verity.protocols.policy.Inference
+module
+
+public import security.Proofs.Models.Training
+public import verity.protocols.policy.Inference
+
+@[expose] public section
 
 /- Only the declared circuit and its policy are needed for this count.
    The decoder argument supplying localCap is in Training.Cost. -/

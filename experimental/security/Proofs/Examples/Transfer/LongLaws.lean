@@ -1,9 +1,15 @@
-import security.Proofs.Transfer.ProbedGroups
-import security.Proofs.Examples.Transfer.LongCircuit
-import security.Proofs.Examples.Transfer.LongTests
+module
+
+public import security.Proofs.Transfer.ProbedGroups
+public import security.Proofs.Examples.Transfer.LongCircuit
+public import security.Proofs.Examples.Transfer.LongTests
 
 /-! The dependence on the coins and five tests for either mask distribution. The
     circuit, sampling rule and private task do not appear here. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program Classical

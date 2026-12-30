@@ -1,0 +1,82 @@
+module
+
+public import verity.Projection
+
+/-! A running endpoint suspends at its next communication. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Verity
+universe u
+
+inductive Endpoint (L V α : Type) where
+  | done (result : α)
+  | send (to : L) (value : V) (next : Endpoint L V α)
+  | recv (fromPeer : L) (next : V → Endpoint L V α)
+
+namespace Endpoint
+variable {L V α β : Type}
+
+def bind (p : Endpoint L V α) (f : α → Endpoint L V β) : Endpoint L V β :=
+  match p with
+  | .done x => f x
+  | .send l v k => .send l v (k.bind f)
+  | .recv l k => .recv l fun v => (k v).bind f
+
+instance : Monad (Endpoint L V) where
+  pure := .done
+  bind := bind
+
+instance : LawfulMonad (Endpoint L V) := LawfulMonad.mk'
+  (id_map := by
+    intro α x
+    change x.bind done = x
+    induction x <;> simp_all [bind])
+  (pure_bind := by intros; rfl)
+  (bind_assoc := by
+    intro α β γ x f g
+    change (x.bind f).bind g = x.bind fun a => (f a).bind g
+    induction x <;> simp_all [bind])
+
+variable {Op : Type → Type → Type u}
+
+def handle (eval : ∀ {I O}, Op I O → (I → V) → O → V) :
+    ∀ {I O}, Dataflow.LocalOp L Op I O → (I → V) → Endpoint L V (O → V)
+  | _, _, .op op, x => .done (eval op x)
+  | _, _, .send l, x => .send l (x ()) (.done Empty.elim)
+  | _, _, .recv l, _ => .recv l fun v => .done fun _ => v
+
+/-- Synchronous delivery between two peers. Preserve the delivered prefix on
+    failure. A refused value (e.g. a missing answer) never reaches its peer. -/
+def connect [DecidableEq L] (a b : L) (p : Endpoint L V α) (q : Endpoint L V β)
+    (allow : V → Bool := fun _ => true) : List (L × V) × Option (α × β) :=
+  match p, q with
+  | .done x, .done y => ([], some (x, y))
+  | .send t v k, .recv s h =>
+    if a ≠ b ∧ t = b ∧ s = a ∧ allow v then
+      let (ms, result) := connect a b k (h v) allow
+      ((a,v) :: ms, result)
+    else ([], none)
+  | .recv s h, .send t v k =>
+    if a ≠ b ∧ t = a ∧ s = b ∧ allow v then
+      let (ms, result) := connect a b (h v) k allow
+      ((b,v) :: ms, result)
+    else ([], none)
+  | _, _ => ([], none)
+
+end Endpoint
+
+open Dataflow.Projection
+
+/-- Project and run two peers. Inputs are restricted before starting either computation. -/
+def Dataflow.runPair {I O L V : Type} {Op : Type → Type → Type u}
+    [DecidableEq L] [Numbering O] (a b : L) (src : I → L) (out : O → L)
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
+    (g : Dataflow (Placed L Op) I O) (x : I → V) (allow : V → Bool := fun _ => true) :
+    List (L × V) × Option ((Here out a → V) × (Here out b → V)) :=
+  match project? src out g with
+  | none => ([], none)
+  | some net =>
+    let start := fun l => (net l).run (Endpoint.handle eval) test (localValues src x l)
+    Endpoint.connect a b (start a) (start b) allow
+
+end Verity

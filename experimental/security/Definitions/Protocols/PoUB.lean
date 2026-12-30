@@ -1,8 +1,12 @@
-import security.Definitions.Complexity
+module
+
+public import security.Definitions.Complexity
 
 /-! A fixed family of runs through one deadline. A includes the starting
     state and every other input. R is the ordered incoming payload on
     the chosen link. Z is the required function of the declared data. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.PoUB
 open Security

@@ -1,11 +1,15 @@
-import security.Proofs.Examples.Transfer.HiddenProduct
-import security.Proofs.Transfer.SmallFunctions
-import security.Proofs.Transfer.Rates
-import security.Proofs.Transfer.Blocked
+module
+
+public import security.Proofs.Examples.Transfer.HiddenProduct
+public import security.Proofs.Transfer.SmallFunctions
+public import security.Proofs.Transfer.Rates
+public import security.Proofs.Transfer.Blocked
 
 /-! Check the negated products at the corresponding honest cost of
     one NAND per position. At high acceptance on even one task input,
     the circuit can depend on few task wires, uniformly on every draw. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program Classical FullHash SPOT

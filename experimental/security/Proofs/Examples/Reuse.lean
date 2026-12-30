@@ -1,6 +1,12 @@
-import verity.circuits.Evaluation
-import security.Proofs.Training.Cost
-import security.Proofs.Examples.Boolean
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Training.Cost
+public import security.Proofs.Examples.Boolean
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- A six-term binary dot feeds two one-term dots. All inputs are free.
    The last block spends four gates on one selected bit, paying one import. -/
@@ -31,7 +37,7 @@ def circuit : CircuitDescription Op where
   outputCount := 2
   output i := if i = 0 then 26 else 28
 
-scoped instance : NeZero circuit.size := ⟨by decide⟩
+scoped instance instNeZeroNatSizeOpCircuit : NeZero circuit.size := ⟨by decide⟩
 
 abbrev Run := Fin 12 → Bool
 

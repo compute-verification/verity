@@ -1,13 +1,17 @@
-import security.Proofs.Transfer.Joint
-import security.Proofs.Transfer.LimitedReuse
-import security.Proofs.Examples.Transfer.Correspondence
-import security.Proofs.Examples.Transfer.Tiles
-import security.Proofs.Examples.Transfer.Support
-import security.Proofs.Examples.Transfer.ParityCircuit
-import security.Proofs.Examples.Transfer.Populated
+module
+
+public import security.Proofs.Transfer.Joint
+public import security.Proofs.Transfer.LimitedReuse
+public import security.Proofs.Examples.Transfer.Correspondence
+public import security.Proofs.Examples.Transfer.Tiles
+public import security.Proofs.Examples.Transfer.Support
+public import security.Proofs.Examples.Transfer.ParityCircuit
+public import security.Proofs.Examples.Transfer.Populated
 
 /-! Every NAND of every outer product is hashed. The parties may share
 arbitrary wires across the checked and private computations. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical FullHash Outer

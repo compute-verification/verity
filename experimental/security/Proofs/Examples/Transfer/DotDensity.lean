@@ -1,10 +1,16 @@
-import security.Proofs.Transfer.DenseProducts
-import security.Proofs.Examples.Transfer.Salted
-import security.Proofs.Examples.Transfer.DotTests
+module
+
+public import security.Proofs.Transfer.DenseProducts
+public import security.Proofs.Examples.Transfer.Salted
+public import security.Proofs.Examples.Transfer.DotTests
 
 /-! Frequent agreement on masked length-two dot products. Reuse rows
     across columns. Holding one raw bit fixed still leaves enough freedom
     to clear both terms of any two cells. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Five
 open Verity Program FullHash Salted Classical

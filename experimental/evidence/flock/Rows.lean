@@ -65,9 +65,9 @@ def inspect (I : Flock.Witness.Inputs) (sample : Option Lean.Json) (t : Flock.St
     The caller supplies the Boolean block equations. -/
 def commit (bytes salt : ByteArray) : Option ByteArray := do
   if h : bytes.size = 128 ∧ salt.size = 192 then
-    let value := Verity.bitsOfBytes bytes ∘ Fin.cast (by rw [h.1]; decide : 16 * (64 : UInt32).toNat = 8 * bytes.size)
-    let blind := Verity.bitsOfBytes salt ∘ Fin.cast (by rw [h.2] : 1536 = 8 * salt.size)
-    return Verity.bytesOfBits (Verity.Rows.hm96 64 ⟨value,blind⟩).get
+    let value := Verity.Bits.ofBytes bytes ∘ Fin.cast (by rw [h.1]; decide : 16 * (64 : UInt32).toNat = 8 * bytes.size)
+    let blind := Verity.Bits.ofBytes salt ∘ Fin.cast (by rw [h.2] : 1536 = 8 * salt.size)
+    return Verity.Bits.toBytes (Verity.Rows.hm96 64 ⟨value,blind⟩).get
   else none
 
 theorem sampled {t : Flock.Stmt} {body : ByteArray} {heads : Heads}

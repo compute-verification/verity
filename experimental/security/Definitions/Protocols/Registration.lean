@@ -1,8 +1,12 @@
-import security.Definitions.Causality
+module
+
+public import security.Definitions.Causality
 
 /-! Registration designates values. The fixed decoder supplies references.
     Any gate can be named, including a computed output. Policy separately
     determines when entries may be added and which uses are exempt. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 variable {I G V : Type}

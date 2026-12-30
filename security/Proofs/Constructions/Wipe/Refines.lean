@@ -1,0 +1,184 @@
+module
+
+public import constructions.Wipe
+public import Proofs.Constructions.Wipe.Verifier
+public import Proofs.Properties.Pous.WipeSigned.Inputs
+
+/-!
+# The deployed wipe check refines the library's
+
+`refines`: where the deployed last round accepts, the library's `accepts` accepts the same messages, at the deployed primitives
+(`scheme`). `publishes`, `counted_publishes`: what the deployed accept publishes is what the library's does. The converse
+fails: the deployed check also reads fields the library's record lacks. Only the verifier's check is tied, not the rounds.
+-/
+
+@[expose] public section
+
+set_option autoImplicit false
+
+namespace Verity.Constructions.Wipe
+
+open Lean (Json)
+open MemoryAttester MemoryAttester.Properties
+open _root_.Rounds (Message)
+open _root_.Constructions.Wipe (Scheme Record accepts checks read_message)
+open _root_.Constructions.Common (word unword unword_word length_word)
+
+/-- Bytes on the library's wire, each low bit first. -/
+def enc (b : ByteArray) : Message := b.data.toList.flatMap fun x => word 8 x.toNat
+
+open Classical in
+/-- The bytes a message is of. -/
+noncomputable def dec (m : Message) : ByteArray := if h : ∃ b, enc b = m then h.choose else .empty
+
+/-- The library's parameters of a deployed wipe. The ratio is the one the deployed check computes. -/
+def params (pp : WipeSpec.Params) : _root_.Constructions.Wipe.Params where
+  labels := pp.wipe.labels
+  bits := 512
+  reads := pp.wipe.k
+  limit := pp.wipe.limitNs
+  trusted := pp.trusted.toList.map enc
+  outside := WipeProtocol.outsideBits pp.wipe
+  ratio := WipeProtocol.ratioOf pp.wipe
+
+/-- The library's record of a signed session: whether it ended late, when its fill ended and each batch's two readings. -/
+def record (s : StreamedWipe.Signed) : Record where
+  late := s.ended != StreamedWipe.COMPLETE
+  fillEnd := s.fillEndNs.toNat
+  times := s.batches.toList.map fun b => (b.sendNs.toNat, b.receiptNs.toNat)
+  mark := []
+
+open Classical in
+/-- **The library's primitives at the deployed ones**, for the verifier's parameters and a session id. What the attester alone
+computes, its commitment, openings and signature, is `base`'s: no check calls it. -/
+noncomputable def scheme (base : Scheme) (pp : WipeSpec.Params) (session : ByteArray) : Scheme where
+  label key i := enc (WipeSpec.label (dec key) i)
+  index coins n j := (WipeSpec.coinIndex (Coins.of pp.wipe.k (dec coins)).source pp.server session n j).toOption.getD 0
+  commit := base.commit
+  opening := base.opening
+  sign := base.sign
+  opens s c m o := decide (∃ v cb ob, enc v.session = s ∧ enc cb = c ∧ enc ob = o ∧ Opened pp.wipe v m ∧
+    (Core.canonicalJson cb >>= CoinCommitment.ofJson) = .ok v.coins ∧ (Core.canonicalJson ob >>= openingsOf) = .ok v.openings)
+  verify pk session r signature := decide (∃ s : StreamedWipe.Signed, enc s.publicKey = pk ∧
+    s.commitment = WipeSpec.commitment pp s.commitment.session ∧ enc s.commitment.session = session ∧
+    (record s).message = r ∧ enc s.signature = signature ∧ ∃ q, SCHEMES.lookup s.scheme = some q ∧
+    ∃ m, s.message = .ok m ∧ lmsVerify q s.publicKey s.commitment.session m s.signature = .ok true)
+
+/-- A session with a message has every batch's readings in 64 bits: the message's records hold them so. -/
+theorem readings {s : StreamedWipe.Signed} {m : ByteArray} (h : s.message = .ok m) :
+    ∀ b ∈ s.batches.toList, b.sendNs.toNat < 2 ^ 64 ∧ b.receiptNs.toNat < 2 ^ 64 := by
+  obtain ⟨-, root, hr, -⟩ := SecurityProofs.WipeInputs.message_ok h
+  obtain ⟨vs, hv, -⟩ := SecurityProofs.WipeInputs.recordsRoot_ok hr
+  have all := SecurityProofs.WipeInputs.array_mapM hv
+  intro b hb
+  obtain ⟨v, hv⟩ : ∃ v, b.value = .ok v := by
+    have some_ : ∀ {l : List StreamedWipe.Batch} {us : List ByteArray},
+        List.Forall₂ (fun a v => a.value = .ok v) l us → b ∈ l → ∃ v, b.value = .ok v := by
+      intro l us all
+      induction all with
+      | nil => intro hb; simp at hb
+      | cons head _ ih => intro hb; rcases List.mem_cons.1 hb with rfl | hb; exacts [⟨_, head⟩, ih hb]
+    exact some_ all hb
+  obtain ⟨_, _, _, b4, b5, _, -, -, -, h4, h5, -, -⟩ := SecurityProofs.WipeInputs.value_ok hv
+  have fits : ∀ {x : Int} {w : String} {c : ByteArray}, StreamedWipe.beInt 8 x w = .ok c → x.toNat < 2 ^ 64 := by
+    intro x w c h
+    have := (SecurityProofs.WipeInputs.beInt_ok h).2
+    unfold beN Flock.SessionCoins.beN at this
+    split at this
+    · assumption
+    · cases this
+  exact ⟨fits h4, fits h5⟩
+
+/-- What the parameters' own check gives: a read, a count of reads in 32 bits, and tiers that hold the fill. -/
+theorem valid_facts {w : StreamedWipe.Params} (valid : w.check = .ok ()) :
+    0 < w.k ∧ w.k < 2 ^ 32 ∧ WipeProtocol.fillBits w ≤ WipeProtocol.memoryBits w := by
+  refine ⟨SecurityProofs.params_check_k valid, ?_⟩
+  unfold StreamedWipe.Params.check at valid
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at valid
+  split at valid
+  · cases valid
+  rename_i first
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at first
+  refine ⟨by omega, ?_⟩
+  repeat' split at valid
+  all_goals try cases valid
+  all_goals simp only [WipeProtocol.fillBits, WipeProtocol.memoryBits]; omega
+
+/-- **The deployed check refines the library's.** ONE execution, no assumption: the four messages parse to a view with a signed
+session `s`, and the library's check accepts the session id, the commitment and openings, the record of `s` and its signature. -/
+theorem refines (base : Scheme) {pp : WipeSpec.Params} {x : Json} {h : Core.Held} (ok : verify pp x h = .ok ()) :
+    ∃ v s, Reads pp h v ∧ v.evidence.signed = some s ∧
+      accepts (scheme base pp v.session) (params pp) [enc v.session, enc (h.bytes (WipeSpec.commitAt pp)),
+        (record s).message, enc s.signature, enc (h.bytes (WipeSpec.recordAt pp + 3))] = true := by
+  obtain ⟨v, s, reads, signed, opened, check, -, valid⟩ := (verify_iff pp x h).1 ok
+  obtain ⟨s', hs', ⟨q, hq, trusted, m, hm, hv⟩, hc, batch, ended, size, each⟩ := SecurityProofs.Wipe.accepted_of check
+  obtain rfl : s = s' := Option.some.inj (signed.symm.trans hs')
+  refine ⟨v, s, reads, signed, ?_⟩
+  obtain ⟨pos, small, -⟩ := valid_facts valid
+  have size : s.batches.size = pp.wipe.k := by
+    rw [size]; simp only [StreamedWipe.Params.batches, WipeSpec.commitment] at batch ⊢; rw [batch]; simp
+  have fits := readings hm
+  have back : Record.read (record s).message = some (record s) := by
+    refine read_message _ ?_ (by simp [record, size]; omega) (by simpa [record] using fun b hb => fits b (by simpa using hb))
+    have first := (each 0 (by omega)).2.2.2 rfl
+    have := (fits s.batches[0] (by simp)).1
+    simp only [record]; omega
+  have passes : (record s).passes (params pp) = true := by
+    have timely : ∀ b ∈ s.batches.toList, b.sendNs.toNat ≤ b.receiptNs.toNat ∧
+        b.receiptNs.toNat - b.sendNs.toNat ≤ pp.wipe.limitNs := by
+      intro b hb
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hb
+      obtain ⟨-, low, high, -⟩ := each i (by simpa using hi)
+      simp only [StreamedWipe.Batch.elapsedNs, WipeSpec.commitment] at low high
+      simp only [Array.getElem_toList]
+      omega
+    have after : s.fillEndNs.toNat ≤ s.batches[0].sendNs.toNat := by
+      have := (each 0 (by omega)).2.2.2 rfl
+      omega
+    have head : s.batches.toList.head? = some s.batches[0] := by
+      rw [List.head?_eq_getElem?, Array.getElem?_toList, Array.getElem?_eq_getElem (by omega)]
+    simp only [Record.passes, record, params, ended, bne_self_eq_false, Bool.not_false, Bool.true_and, Bool.and_eq_true,
+      List.length_map, Array.length_toList, size, beq_self_eq_true, List.all_eq_true, List.mem_map,
+      decide_eq_true_eq, List.head?_map, head, Option.map_some, Option.all_some]
+    refine ⟨?_, after⟩
+    rintro _ ⟨b, hb, rfl⟩
+    simpa using timely b hb
+  simp only [accepts, back, Option.any_some, checks, Bool.and_eq_true, passes, and_true]
+  refine ⟨⟨?_, ?_⟩, rfl⟩
+  · rw [List.any_eq_true]
+    refine ⟨enc s.publicKey, List.mem_map_of_mem trusted, ?_⟩
+    simp only [scheme, decide_eq_true_eq]
+    refine ⟨s, rfl, ?_, ?_, rfl, rfl, q, hq, m, hm, hv⟩
+    · rw [hc]; rfl
+    · rw [hc]; rfl
+  · simp only [scheme, decide_eq_true_eq]
+    rw [size] at opened
+    exact ⟨v, _, _, rfl, rfl, rfl, opened, reads.2.2.1, reads.2.2.2⟩
+
+/-- **What the deployed accept publishes is what the library's does**: not certified, and all the declared memory. -/
+theorem publishes {pp : WipeSpec.Params} (valid : pp.wipe.check = .ok ()) (egress : Option ℕ) :
+    _root_.Constructions.Wipe.published (params pp) egress =
+      ⟨(WipeProtocol.uncounted pp.wipe).certified, (WipeProtocol.uncounted pp.wipe).foreignBits⟩ := by
+  have all := (valid_facts valid).2.2
+  have gap : (WipeProtocol.gaps pp.wipe StreamedWipe.EGRESS_MAX_UNITS).isEmpty = false := by simp [WipeProtocol.gaps]
+  have total : pp.wipe.labels * 512 + (WipeProtocol.memoryBits pp.wipe - WipeProtocol.fillBits pp.wipe) =
+      WipeProtocol.memoryBits pp.wipe := by
+    simp only [WipeProtocol.fillBits, StreamedWipe.LABEL_BYTES] at all ⊢; omega
+  rw [_root_.Constructions.Wipe.uncounted_certifies_nothing _ rfl]
+  simp [WipeProtocol.uncounted, WipeProtocol.certify, gap, _root_.Constructions.Wipe.memoryBits, params,
+    WipeProtocol.outsideBits, total]
+
+/-- **The library's headline is of the deployed formula**: counted, an accept with `e` bits out publishes, certified,
+the bits the deployed certificate does before the egress, and `e`. `Constructions.Wipe.headline` bounds what survives.
+-/
+theorem counted_publishes {pp : WipeSpec.Params} (valid : pp.wipe.check = .ok ())
+    (computed : pp.wipe.k ≤ WipeProtocol.MAX_READS) (e : ℕ) :
+    _root_.Constructions.Wipe.published {params pp with counted := true} (some e) =
+      ⟨true, WipeProtocol.foreignBits pp.wipe (WipeProtocol.ratioOf pp.wipe) + e⟩ := by
+  have pos := (valid_facts valid).1
+  obtain ⟨ratio, samples⟩ := SecurityProofs.ratio_samples pos
+  have r : WipeProtocol.ratioOf pp.wipe = WipeProtocol.ratio pp.wipe.k := by simp [WipeProtocol.ratioOf, computed]
+  exact _root_.Constructions.Wipe.counted_certifies _ rfl (by simpa [params, r] using ratio) pos
+    (decide_eq_true (by simpa [params, r] using samples)) e
+
+end Verity.Constructions.Wipe

@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.Reuse
+module
+
+public import security.Proofs.Transfer.Reuse
 
 /-! When the checked values themselves require distinct computed sources,
     deleting those sources suffices to bound the cost of the rest. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program

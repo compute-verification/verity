@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Literals
-import security.Proofs.Transfer.Cover
-import security.Proofs.Protocols.Subset
+module
+
+public import security.Proofs.Transfer.Literals
+public import security.Proofs.Transfer.Cover
+public import security.Proofs.Protocols.Subset
 
 /-! No regularity assumption on task inputs. At a fixed challenge the
     computed trace depends on the task only through the positions where
     a zero task bit enters a NAND. Ordinary gate hardness limits how many
     such positions a successful task input can have. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FixedGates
 open Verity Program Classical InputComplexity SPOT

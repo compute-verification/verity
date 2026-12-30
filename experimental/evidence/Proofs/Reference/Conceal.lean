@@ -1,6 +1,10 @@
-import evidence.Reference.Recursion
-import security.Proofs.Protocols.Normalize
-import verity.protocols.proof.Recursion
+module
+
+public import evidence.Reference.Recursion
+public import security.Proofs.Protocols.Normalize
+public import verity.protocols.proof.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Recursion
@@ -37,15 +41,15 @@ private theorem slots_restore (apart : p ≠ v) (slots : List (Normalized.Slot I
     (all : ∀ j, i ≤ j → j < i + slots.length → seen j = true) (s w : List Message) :
     restore (fun r : Round I => r.party == v) seen c
         ((slots.zipIdx i).map (fun (a,j) => a.round j)) i k s w =
-      restore (fun a => a.coins.isSome) (fun _ => true) c slots i k s w := by
+      restore (fun a => a.challenge?.isSome) (fun _ => true) c slots i k s w := by
   induction slots generalizing i k s w with
   | nil => rfl
   | cons a l ih =>
     have here := all i (Nat.le_refl _) (by simp)
     have tail : ∀ j, i + 1 ≤ j → j < i + 1 + l.length → seen j = true :=
       fun j h hj => all j (by omega) (by simp; omega)
-    have sender : ((a.round i).party == v) = a.coins.isSome := by
-      cases a <;> simp [Normalized.Slot.round,Normalized.Slot.coins,challenge,apart]
+    have sender : ((a.round i).party == v) = a.challenge?.isSome := by
+      cases a <;> simp [Normalized.Slot.round,Normalized.Slot.challenge?,challenge,apart]
     simp only [List.zipIdx_cons,List.map_cons,restore,here,sender,Bool.not_true,Bool.and_false,
       Bool.false_eq_true,ite_false, ih (i+1) k tail, ih (i+1) (k+1) tail]
 
@@ -81,7 +85,7 @@ private theorem normalized_relation (a : Normalized I p v n) (c : Commit) (s w :
 /-- The outer proof checks exactly the same relation on all public statements
     and openings, including malformed ones. -/
 theorem compare_graph {a : Normalized I p v n} {coins : Nat → I p Message}
-    {b : Graph.Concealed I p v n} (built : a.conceal coins commit = .ok b) :
+    {b : Protocol.Concealed I p v n} (built : a.conceal coins commit = .ok b) :
     b.check = relation v a.protocol n commit := by
   simp only [Normalized.conceal,Bind.bind,Except.bind,pure,Except.pure,bne_iff_ne] at built
   split at built <;> try contradiction
@@ -91,7 +95,7 @@ theorem compare_graph {a : Normalized I p v n} {coins : Nat → I p Message}
   funext s w
   simp only [normalized_relation,open_graph a apart]
 
-theorem check_conceal {g : Protocol I} {schedule : List (I v Message × Nat)}
+theorem check_conceal {g : RoundList I} {schedule : List (I v Message × Nat)}
     {issued : VerifierRounds g v schedule} {coins : Nat → I p Message} {a : Concealed I p v n}
     (built : conceal p v g issued coins commit n = .ok a) :
     a.check = relation v g n commit := by

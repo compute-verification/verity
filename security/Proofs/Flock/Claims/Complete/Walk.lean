@@ -61,8 +61,9 @@ the walk's facts `ZcAt`, `LcAt`, `RsAt`, `LgAt` and `LgCount` at every rep (`Run
 proved beside it, Flock's completeness at the deployed plain verifier and the deployed relation from named premises
 (`complete_plain`).
 
-* `sessionP_reps`: the one-table session's two reps, unrolled: each runs from the sends before it, the proof files are
-  their proofs' encodings, and the record is the honest record of their rounds.
+* `sessionP_reps_any`, `sessionP_reps`: the one-table session's two reps, unrolled: each runs from the sends before it,
+  the proof files are their proofs' encodings, and with no keyed coin tree the record is the honest record of their
+  rounds.
 * `repP_count`, `repP_prefix`: a returning rep makes one send per round of its four phases, and its rounds begin with
   those where its ring switch stopped (the honest Ligerito only adds rounds).
 * `Run.walk`: at a run, rep `r` runs from `repStart`'s send on and returns the decoded proof, and the recorded stream is
@@ -75,11 +76,11 @@ namespace FlockComplete.JsonRT
 
 open Flock Transcript FlockComplete FlockDeploy
 
-/-- **The one-table session's two reps**: the table's schedule, its level-0 commitment `cm` and its extra claims `e`
-at the link's points; rep `0` runs from the link's send, rep `1` from where rep `0` stopped; the proof files are their
-proofs' encodings, and the record is the honest record of their rounds. -/
-theorem sessionP_reps (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) {spec : SessionSpec} {t : String}
-    (ht : spec.tables = #[t]) (hct : spec.coinTree = none) (st : Setup) (trs : Array Trace) (tape : Tape)
+/-- **The one-table session's two reps, at any coin tree**: the table's schedule, its level-0 commitment `cm` and its
+extra claims `e` at the link's points; rep `0` runs from the link's send, rep `1` from where rep `0` stopped; the proof
+files are their proofs' encodings, and with no keyed coin tree the record is the honest record of their rounds. -/
+theorem sessionP_reps_any (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) {spec : SessionSpec} {t : String}
+    (ht : spec.tables = #[t]) (st : Setup) (trs : Array Trace) (tape : Tape)
     {r : String × Array ByteArray} {bodies : Array Hash.Msg}
     (hrun : (sessionP (asksS resp) (Hashes.ofSha512 (Claims.hOf H)) spec #[st] trs tape).go #[] = (.ok r, bodies)) :
     ∃ sch cm e, fast100 st.m = some sch ∧
@@ -95,8 +96,8 @@ theorem sessionP_reps (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) {spe
           (.ok (p₁, t₁), bodies) ∧
         r.2 = #[FlockVBridge.Family.encodeProof (shapeOf st sch e.size) p₀,
           FlockVBridge.Family.encodeProof (shapeOf st sch e.size) p₁] ∧
-        r.1 = printJ (recordObj spec (Claims.hOf H) #[flat cm.cap] (ptsOf spec (coinOf (resp 0)))
-          #[t₀.rounds, t₁.rounds] r.2) := by
+        (spec.coinTree = none → r.1 = printJ (recordObj spec (Claims.hOf H) #[flat cm.cap]
+          (ptsOf spec (coinOf (resp 0))) #[t₀.rounds, t₁.rounds] r.2)) := by
   unfold sessionP at hrun
   obtain ⟨schs, l1, hA, hrun⟩ := go_bind_ok hrun
   have hschs := Ret.go (Ret.mapM_array _ (fun st' sch => fast100 st'.m = some sch) _ fun a _ => by
@@ -158,15 +159,42 @@ theorem sessionP_reps (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) {spe
   simp only [go_pure, Prod.mk.injEq, Except.ok.injEq] at hF
   obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hF
   dsimp only at hrun
-  rw [recordJson_eq _ hct] at hrun
-  obtain ⟨rec, l₅, hJ, hrun⟩ := go_bind_ok hrun
-  simp only [go_pure, Prod.mk.injEq, Except.ok.injEq] at hJ hrun
-  obtain ⟨rfl, rfl⟩ := hJ
-  obtain ⟨rfl, rfl⟩ := hrun
+  obtain ⟨rec, l₅, hJ, hfin⟩ := go_bind_ok hrun
+  have hstill := Still.go (recordJson_still _ _ _ _ _ _) hJ
+  subst hstill
+  simp only [go_pure, Prod.mk.injEq, Except.ok.injEq] at hfin
+  obtain ⟨rfl, rfl⟩ := hfin
   refine ⟨sch, cm, e₀, hsch, hcm, by simpa [ptsOf] using he₀, p₀, t₀, l₁, p₁, t₁, by simpa using hr₀,
-    by simpa using hr₁, by simp, ?_⟩
+    by simpa using hr₁, by simp, fun hct => ?_⟩
+  rw [recordJson_eq _ hct, go_pure] at hJ
+  obtain rfl := Except.ok.inj (congrArg Prod.fst hJ)
   simp
   rfl
+
+/-- **The one-table session's two reps**: the table's schedule, its level-0 commitment `cm` and its extra claims `e`
+at the link's points; rep `0` runs from the link's send, rep `1` from where rep `0` stopped; the proof files are their
+proofs' encodings, and the record is the honest record of their rounds. -/
+theorem sessionP_reps (H : Hash.Msg → Hash.Msg) (resp : ℕ → Hash.Msg) {spec : SessionSpec} {t : String}
+    (ht : spec.tables = #[t]) (hct : spec.coinTree = none) (st : Setup) (trs : Array Trace) (tape : Tape)
+    {r : String × Array ByteArray} {bodies : Array Hash.Msg}
+    (hrun : (sessionP (asksS resp) (Hashes.ofSha512 (Claims.hOf H)) spec #[st] trs tape).go #[] = (.ok r, bodies)) :
+    ∃ sch cm e, fast100 st.m = some sch ∧
+      commitP (Hashes.ofSha512 (Claims.hOf H) : Hashes V) st.merkle (sch.levels.getD 0 default)
+        (packed trs[0]! st.m) (tape.salt 0 0 0) = .ok cm ∧
+      st.extra (ptsOf spec (coinOf (resp 0))) = .ok e ∧
+      ∃ p₀ t₀ l₁ p₁ t₁,
+        ((repP (asksS resp) (Hashes.ofSha512 (Claims.hOf H)) st sch trs[0]! (packed trs[0]! st.m) cm e (tape.salt 0 0)
+          (tape.nonce 0 0)).run (Transcript.init #[] (spec.domain spec.tables[0]! 0).toUTF8)).go
+          #[linkBody [flat cm.cap] [ByteArray.empty]] = (.ok (p₀, t₀), l₁) ∧
+        ((repP (asksS resp) (Hashes.ofSha512 (Claims.hOf H)) st sch trs[0]! (packed trs[0]! st.m) cm e (tape.salt 0 1)
+          (tape.nonce 0 1)).run (Transcript.init #[] (spec.domain spec.tables[0]! 1).toUTF8)).go l₁ =
+          (.ok (p₁, t₁), bodies) ∧
+        r.2 = #[FlockVBridge.Family.encodeProof (shapeOf st sch e.size) p₀,
+          FlockVBridge.Family.encodeProof (shapeOf st sch e.size) p₁] ∧
+        r.1 = printJ (recordObj spec (Claims.hOf H) #[flat cm.cap] (ptsOf spec (coinOf (resp 0)))
+          #[t₀.rounds, t₁.rounds] r.2) :=
+  let ⟨sch, cm, e, hsch, hcm, he, p₀, t₀, l₁, p₁, t₁, h₀, h₁, hf, hr⟩ := sessionP_reps_any H resp ht st trs tape hrun
+  ⟨sch, cm, e, hsch, hcm, he, p₀, t₀, l₁, p₁, t₁, h₀, h₁, hf, hr hct⟩
 
 /-- Rounds that are sends retain their bytes. -/
 theorem Recs.bytes {resp : ℕ → Hash.Msg} :

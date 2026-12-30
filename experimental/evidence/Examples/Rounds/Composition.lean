@@ -1,8 +1,19 @@
-import verity.protocols.Verity
-import verity.protocols.proof.Recursion
-import verity.protocols.proof.SPOT
-import verity.protocols.accounting.compute.PoUW
-import evidence.Reference.Recursion
+module
+
+public import verity.protocols.Verity
+public import verity.protocols.proof.Recursion
+public import verity.protocols.proof.SPOT
+public import verity.protocols.accounting.compute.PoUW
+public import evidence.Reference.Recursion
+meta import verity.protocols.Verity
+meta import verity.protocols.proof.Recursion
+meta import verity.protocols.proof.SPOT
+meta import verity.protocols.accounting.compute.PoUW
+meta import evidence.Reference.Recursion
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Rounds.Examples
 inductive Data (p : Party) : Type → Type where
@@ -16,28 +27,26 @@ private def nextBit : Provider Data (StateT (List Message) (Except String)) :=
       set xs
       return some x
 
-abbrev BitProtocol := Protocol Data
-
-private def run (g : BitProtocol) (bits : List Message) :=
+private def run (g : RoundList Data) (bits : List Message) :=
   ((g.run nextBit).run bits).toOption.bind fun (h,rest) =>
     if rest.isEmpty then some h else none
 
-private def results (g : BitProtocol) (bits : List Message) :=
+private def results (g : RoundList Data) (bits : List Message) :=
   (run g bits).map fun h => g.outputs.map (fun i => h[i]?.join)
 
 private def copy (p : Party) (i : Nat) : Round Data :=
   ⟨p,[i],.none,fun _ xs => xs.head?,true⟩
 
-private def branch (p : Party) : Graph Data 0 :=
+private def branch (p : Party) : Protocol (Local Data) (Fin 0) Unit :=
   .step (.source p .bit id) #v[] <|
-  .step ⟨"V",.none,fun _ xs => xs.head?⟩ #v[0] (.ret fun _ => 1)
+  .step (.atParty "V" .none (fun _ xs => xs.head?)) #v[0] (.ret fun _ => 1)
 
 -- The short child finishes first even when listed second.
 #guard
-  let other : Graph Data 0 :=
+  let other : Protocol (Local Data) (Fin 0) Unit :=
     .step (.source "B" .bit id) #v[] <|
-    .step ⟨"B",.none,fun _ xs => xs.head?⟩ #v[0] <|
-    .step ⟨"V",.none,fun _ xs => xs.head?⟩ #v[1] (.ret fun _ => 2)
+    .step (.atParty "B" .none (fun _ xs => xs.head?)) #v[0] <|
+    .step (.atParty "V" .none (fun _ xs => xs.head?)) #v[1] (.ret fun _ => 2)
   ((allChecks "V" [other,branch "A"]).bind lower).toOption.any fun g =>
     g.map (·.dependencies) == [[],[],[0],[1],[2],[3,4]] && g.outputs == [5] &&
     results g [[true],[false]] == some [some [false]]
@@ -45,10 +54,10 @@ private def branch (p : Party) : Graph Data 0 :=
 -- The first child designates its first answer, then performs another
 -- check. The earlier answer belongs to the child that finishes last.
 #guard
-  let early : Graph Data 0 :=
+  let early : Protocol (Local Data) (Fin 0) Unit :=
     .step (n := 0) (.test "V" fun _ => false) #v[] <|
     .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
-  let short : Graph Data 0 := .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
+  let short : Protocol (Local Data) (Fin 0) Unit := .step (n := 0) (.test "V" fun _ => true) #v[] (.ret fun _ => 0)
   ((allChecks "V" [early,short]).bind lower).toOption.any fun g =>
     g.map (·.dependencies) == [[],[],[],[1,0]] && results g [] == some [some [false]]
 
@@ -62,16 +71,16 @@ private def available : Provider Data (Except String) :=
   ((allChecks "V" [branch "A",branch "B"]).bind lower).toOption.any fun g =>
     (g.run available).toOption == some #[none,some [true],none,some [true],none]
 
-private def prior : BitProtocol :=
+private def prior : RoundList Data :=
   [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,challenge "V" [0] (.bit,1),copy "V" 1]
 #guard (prior.project "V").map (fun (r,i) => (i,r.dependencies)) == [(1,[0]),(2,[1])]
-#guard !(Graph.ofRounds 0 [copy "P" 0]).toOption.isSome
-#guard !Protocol.valid [copy "P" 1,challenge "V" [] (.bit,1)]
-#guard !(Graph.ofRounds 1 [copy "P" 0,copy "V" 1]).toOption.isSome
+#guard !(Protocol.ofRounds 0 [copy "P" 0]).toOption.isSome
+#guard !RoundList.valid [copy "P" 1,challenge "V" [] (.bit,1)]
+#guard !(Protocol.ofRounds 1 [copy "P" 0,copy "V" 1]).toOption.isSome
 #guard !(allChecks "A" [branch "P"]).toOption.isSome
-#guard !(Graph.ofRounds (I := Data) 1 []).toOption.isSome
-#guard !(Graph.ofRounds 1 [copy "V" 1]).toOption.isSome
-#guard !(period "V" (Graph.source (I := Data) "P" .bit id) (fun _ => true)
+#guard !(Protocol.ofRounds (I := Data) 1 []).toOption.isSome
+#guard !(Protocol.ofRounds 1 [copy "V" 1]).toOption.isSome
+#guard !(period "V" (Protocol.source (I := Data) "P" .bit id) (fun _ => true)
   (.step (.test "V" fun _ => true) #v[0] (.ret fun _ => 1))
   [.step (.test "A" fun _ => true) #v[0] (.ret fun _ => 1)]).toOption.isSome
 #guard !(run prior []).isSome
@@ -85,19 +94,19 @@ private def prior : BitProtocol :=
 
 -- Supply the same private bit again for opening. An inconsistent opening
 -- changes the verdict even though both rounds ran normally.
-private def work : Graph Data 1 :=
+private def work : Protocol (Local Data) (Fin 1) Unit :=
   pouw "P" "V" .bit (.bit,1) (.bit,1) (fun x _ => some x) (fun x _ _ => some x)
     (fun xs => xs[2]? == xs[4]?)
 
 #guard
-  (lower ((Graph.source "P" .bit id).plug (work.rewire fun _ => .inr ()))).toOption.any fun g =>
+  (lower ((work.rewire fun _ => .inr ()).comp (Protocol.source "P" .bit id).withInput)).toOption.any fun g =>
     [false,true].all fun c => [false,true].all fun d =>
       run g [[],[true],[c],[false],[d]] == some #[some [],some [true],some [c],some [false],some [d],some [c == d]]
 
 -- An abort blocks descendants. The same party's next independent round
 -- still gets its own input.
 #guard
-  let g : BitProtocol := [⟨"P",[],.none,fun _ _ => none,false⟩,challenge "V" [0] (.bit,1),
+  let g : RoundList Data := [⟨"P",[],.none,fun _ _ => none,false⟩,challenge "V" [0] (.bit,1),
     challenge "V" [] (.bit,1),copy "V" 1,copy "V" 2]
   results g [[true]] == some [none,some [true]]
 
@@ -105,32 +114,32 @@ private def work : Graph Data 1 :=
   (prior.followedBy prior).toOption.any fun g =>
     g.outputs == [2,5] && results g [[],[false],[],[true]] == some [some [false],some [true]]
 
-private def predict : BitProtocol :=
+private def predict : RoundList Data :=
   [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,verdict "V" [0,1] fun xs => xs[0]? == xs[1]?]
-private def guess : BitProtocol := challenge "V" [] (.bit,1) :: predict
+private def guess : RoundList Data := challenge "V" [] (.bit,1) :: predict
 
 -- A second child can give P the answer before its guess.
 #guard
   let compare := fun (early : Bool) =>
-    let reveal : Graph Data 1 :=
-      .step ⟨"P",.none,fun _ xs => xs.head?⟩ #v[0] <|
+    let reveal : Protocol (Local Data) (Fin 1) Unit :=
+      .step (.atParty "P" .none (fun _ xs => xs.head?)) #v[0] <|
       .step (.test "V" fun _ => true) #v[1] (.ret fun _ => 2)
-    let test := (Graph.ofRounds 1 predict).toOption.get (by rfl)
+    let test := (Protocol.ofRounds 1 predict).toOption.get (by rfl)
     let children := if early then [reveal,test] else [test,reveal]
     (allChecks "V" children).toOption.any fun g =>
-      (lower ((Graph.source "V" .bit id).plug (g.rewire fun _ => .inr ()))).toOption.any fun q =>
+      (lower ((g.rewire fun _ => .inr ()).comp (Protocol.source "V" .bit id).withInput)).toOption.any fun q =>
         let i := if early then 2 else 1
         q[i]?.any (fun r => r.dependencies.isEmpty) && (q.known "P" i).contains 0 == early
   compare true && compare false
 
 #guard
-  let later : BitProtocol := guess ++ [copy "P" 0]
+  let later : RoundList Data := guess ++ [copy "P" 0]
   !(later.known "P" 2).contains 0 && (later.known "V" 2).contains 1 &&
     (later.known "P" 3).contains 0
 
 /-- Test argument only. Explicitly disclose every opening. -/
 def disclose {I : Inputs} (p v : Party) (next : Nat) (statement raw : List Nat)
-    (check : List Message → List Message → Bool) : Protocol I :=
+    (check : List Message → List Message → Bool) : RoundList I :=
   let reveal := fun i => (⟨p,statement ++ [i],.none,fun _ xs => xs.getLast?,false⟩ : Round I)
   raw.map reveal ++ [verdict v (statement ++ List.range' next raw.length) fun xs =>
     check (xs.take statement.length) (xs.drop statement.length)]
@@ -154,11 +163,11 @@ example : ¬VerifierRounds [⟨"V",[],.ask Data.bit,fun b _ => some [b.isEmpty],
 
 private def commit (i : Nat) (m coins : Message) := (i == 0) :: (coins ++ m)
 
-private def prepare (g : BitProtocol) {s} (h : VerifierRounds g "V" s) :=
+private def prepare (g : RoundList Data) {s} (h : VerifierRounds g "V" s) :=
   conceal "P" "V" g h (fun _ => .bit) commit
 
-private def reveal (g : BitProtocol) {s} (h : VerifierRounds g "V" s) :=
-  (prepare g h).bind fun a => recurse a (disclose "P" "V")
+private def reveal (g : RoundList Data) {s} (h : VerifierRounds g "V" s) :=
+  (prepare g h).bind fun a => recurseList a (disclose "P" "V")
 
 #guard
   (reveal guess issued).toOption.any fun g =>
@@ -169,12 +178,12 @@ private def reveal (g : BitProtocol) {s} (h : VerifierRounds g "V" s) :=
 
 -- The verifier can neither read the raw openings directly nor drop the statement.
 #guard (prepare guess issued).toOption.any fun a =>
-  !(recurse a (fun _ s raw _ => [verdict "V" (s ++ raw) fun _ => true])).toOption.isSome &&
-  !(recurse a (fun _ _ _ _ => [verdict "V" [] fun _ => true])).toOption.isSome
+  !(recurseList a (fun _ s raw _ => [verdict "V" (s ++ raw) fun _ => true])).toOption.isSome &&
+  !(recurseList a (fun _ _ _ _ => [verdict "V" [] fun _ => true])).toOption.isSome
 
 -- The verdict is the first reader of both replies. Recursion must
 -- nevertheless receive both commitments before issuing the first bit.
-private def twoReplies : BitProtocol :=
+private def twoReplies : RoundList Data :=
   [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,
    ⟨"P",[],.ask .bit,fun x _ => some x,false⟩,
    challenge "V" [] (.bit,1), challenge "V" [] (.bit,1),
@@ -188,7 +197,7 @@ private theorem ordered : VerifierRounds twoReplies "V" [(.bit,1),(.bit,1)] :=
 
 -- Packing two guesses changes the number of commitments visible before
 -- the first challenge, even though both challenge schedules are identical.
-private def packedReply : BitProtocol :=
+private def packedReply : RoundList Data :=
   [⟨"P",[],.ask .bit,fun x _ => some x,false⟩,
    challenge "V" [] (.bit,1), challenge "V" [] (.bit,1),
    verdict "V" [0,1,2] fun xs => xs.head? == some xs.tail.flatten]
@@ -197,7 +206,7 @@ private theorem packedIssued : VerifierRounds packedReply "V" [(.bit,1),(.bit,1)
   ⟨rfl,rfl,_,_,rfl⟩
 
 #guard
-  let firstReads := fun (g : BitProtocol) => (g.project "V").head?.map fun (r,_) => r.dependencies.length
+  let firstReads := fun (g : RoundList Data) => (g.project "V").head?.map fun (r,_) => r.dependencies.length
   (reveal packedReply packedIssued).toOption.map firstReads == some (some 1) &&
   (reveal twoReplies ordered).toOption.map firstReads == some (some 2)
 
@@ -207,16 +216,16 @@ private theorem packedIssued : VerifierRounds packedReply "V" [(.bit,1),(.bit,1)
   (run broken [[true],[],[false],[]]).any fun h => h[6]? == some none && h[7]? == some none
 
 -- The inner proof uses the issued bit. A second challenge arrives later.
-private def inner : BitProtocol :=
+private def inner : RoundList Data :=
   [challenge "V" [] (.bit,1), ⟨"P",[0],.none,fun _ xs => xs.head?,false⟩,
     verdict "V" [0,1] fun xs => xs[0]? == xs[1]?]
 
 private theorem innerIssued : VerifierRounds inner "V" [(.bit,1)] :=
   ⟨rfl,rfl,_,_,rfl⟩
 
-private def nested (swap : Bool) : Except String BitProtocol := do
+private def nested (swap : Bool) : Except String (RoundList Data) := do
   let a ← prepare inner innerIssued
-  recurse a fun next statement raw check =>
+  recurseList a fun next statement raw check =>
     [challenge "V" statement (.bit,1),
      ⟨"P",raw ++ [next],.none,fun _ xs => some xs.flatten,false⟩,
      verdict "V" (statement ++ [next,next+1]) fun xs =>

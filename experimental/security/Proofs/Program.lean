@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import security.Definitions.Computation
-import verity.circuits.Query
+module
+
+public import verity.circuits.Evaluation
+public import security.Definitions.Computation
+public import verity.circuits.Query
+
+@[expose] public section
 namespace Verity.Computation
 variable {Op : Nat → Type} (C : Computation Op) (eval : ∀ {k}, Op k → Bits k → Bool)
 

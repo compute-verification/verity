@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Dataflow
-import security.Proofs.Examples.Transfer.OuterExample
+module
+
+public import security.Proofs.Transfer.Dataflow
+public import security.Proofs.Examples.Transfer.OuterExample
 
 /-! The same task and ideal check as the outer-product experiment.
 Permit a Core dataflow program to change which operations and wires
 run. Failed executions cannot pass, and remain in the denominator. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Example
 open Verity Program FullHash Outer

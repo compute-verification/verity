@@ -1,0 +1,128 @@
+module
+
+public import Proofs.Constructions.Registration.Encode
+public import constructions.Registration.Sound
+
+/-!
+# Registration: the deployed check refines the library's
+
+`deployed` is the library's `Scheme` at the deployed primitives: SHA-512 in hexadecimal over an entry's canonical text,
+the deployed fold of an entry and the Site's completeness. `refines_iff`: the deployed check accepts a log exactly when
+the library's does, with the same state and head. The deployed check reads the log alone: what a declaration cites
+(`cited`) and how a message spells a log (`read`) stay parameters, and no deployed check computes `cited`.
+-/
+
+@[expose] public section
+
+set_option autoImplicit false
+
+namespace Verity.Constructions.Registration
+
+open Core.Registration (Log State)
+open Core.Site.Registration (sha512)
+open Properties.NetworkRecords.Bytes (hexOf_inj)
+open _root_.Constructions.Registration (fold fold_concat fold_nil folded_iff)
+
+attribute [local irreducible] Flock.Sha512.hash
+
+variable (A : Core.Site.Registration.Auditor) (c : Core.Site.Registration.Composite)
+  (cited : State → Rounds.Message → Bool) (read : Rounds.Message → Option Log)
+
+/-- **The library's scheme at the deployed primitives.** Its two laws are `encodes`. -/
+def deployed : _root_.Constructions.Registration.Scheme Core.Registration.Entry State ByteArray String where
+  hash t := Flock.hexOf (Flock.Sha512.hash t)
+  genesis := genesisMessage c
+  text := message
+  previous := Core.Registration.Entry.previous
+  start := State.empty c
+  admit s e := match e.refusal A c s with
+    | some _ => none
+    | none => some (s.add e)
+  complete s := decide (Core.Site.Registration.Complete sha512 A s.site)
+  cited := cited
+  read := read
+  text_inj := encodes.1
+  genesis_ne := encodes.2 c
+
+variable {A c cited read}
+
+/-- **The library's fold is the deployed fold**, and its head the deployed state's. -/
+theorem fold_iff {log : Log} {h : String} {s : State} :
+    fold (deployed A c cited read) log = some (h, s) ↔ Ran A c log s ∧ h = s.head := by
+  induction log using List.reverseRecOn generalizing h s with
+  | nil =>
+    rw [fold_nil]
+    constructor
+    · intro eq
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj eq)
+      exact ⟨rfl, rfl⟩
+    · rintro ⟨ran, rfl⟩
+      obtain rfl : State.empty c = s := Except.ok.inj ran
+      rfl
+  | append_singleton p e ih =>
+    rw [fold_concat]
+    constructor
+    · rintro ⟨h₀, t, s', okp, -, admit, eq⟩
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj eq
+      obtain ⟨ran, -⟩ := ih.1 okp
+      cases pass : e.refusal A c t with
+      | some r => simp [deployed, pass] at admit
+      | none =>
+        obtain rfl : t.add e = s := by simpa [deployed, pass] using admit
+        exact ⟨ran_snoc.2 ⟨t, ran, pass, rfl⟩, (add_head t e).symm ▸ digest_eq e⟩
+    · rintro ⟨ran, rfl⟩
+      obtain ⟨t, ht, pass, rfl⟩ := ran_snoc.1 ran
+      refine ⟨t.head, t, t.add e, ih.2 ⟨ht, rfl⟩, previous_of_pass pass, by simp [deployed, pass], ?_⟩
+      exact congrArg (·, t.add e) ((add_head t e).trans (digest_eq e))
+
+/-- **The refinement, both ways**: the deployed check accepts a log with state `s` exactly when the library's check,
+at the deployed primitives, accepts it with head `s.head` and state `s`. Error 0. -/
+theorem refines_iff {log : Log} {s : State} :
+    accepted A c log = some s ↔
+      _root_.Constructions.Registration.folded (deployed A c cited read) log = some (s.head, s) := by
+  rw [folded_iff, fold_iff, accepted_iff]
+  exact ⟨fun ⟨ran, full⟩ => ⟨⟨ran, rfl⟩, decide_eq_true full⟩, fun ⟨⟨ran, _⟩, full⟩ => ⟨ran, of_decide_eq_true full⟩⟩
+
+/-- A log the library accepts at the deployed primitives is one the deployed check accepts, whatever head it reports. -/
+theorem refines_of {log : Log} {x : String × State}
+    (ok : _root_.Constructions.Registration.folded (deployed A c cited read) log = some x) :
+    accepted A c log = some x.2 := by
+  obtain ⟨h, s⟩ := x
+  obtain ⟨⟨-, rfl⟩, -⟩ := (folded_iff.1 ok).imp_left fold_iff.1
+  exact refines_iff.2 ok
+
+/-- The library's break at the deployed primitives is a SHA-512 collision among the strings the two logs hash. -/
+theorem collides_of {log log' : Log} {b : _root_.Constructions.Common.HashCollision (deployed A c cited read).hash}
+    (h : _root_.Constructions.Registration.findBreak (deployed A c cited read) log log' = some b) :
+    Collides (hashed c log) (hashed c log') := by
+  obtain ⟨hx, hy⟩ := _root_.Constructions.Registration.findBreak_mem h
+  exact ⟨b.left, b.right, hx, hy, b.differ, hexOf_inj b.same⟩
+
+theorem fold_of_accepted {log : Log} {s : State} (ok : accepted A c log = some s) :
+    fold (deployed A c cited read) log = some (s.head, s) :=
+  (folded_iff.1 (refines_iff.1 ok)).1
+
+/-- **Core's `RegisteredAtSetup` for accepted logs, with the head as setup**, from the library's `registeredAtSetup`. -/
+theorem registeredAtSetup_of_library {W : Type} {Gate : W → Type} {log : W → Log} {s : W → State} {one : W → Prop}
+    {ref : ∀ w, Gate w → Option String} {values : ∀ w, Gate w → Option Core.Registration.Theta}
+    (ok : ∀ w, accepted A c (log w) = some (s w))
+    (clean : ∀ u v, (s u).head = (s v).head → ¬ Collides (hashed c (log u)) (hashed c (log v)))
+    (reads : ∀ w, one w → Security.Registered (s w).view.value? (ref w) (values w)) :
+    Security.RegisteredAtSetup (fun w => (s w).head) (fun w => (s w).view.value?) one ref values :=
+  _root_.Constructions.Registration.registeredAtSetup (R := deployed A c (fun _ _ => true) fun _ => none)
+    (fun s : State => s.view.value?) (fun w => fold_of_accepted (ok w))
+    (fun u v same => Option.eq_none_iff_forall_ne_some.mpr fun _ h => clean u v same (collides_of h)) reads
+
+/-! ## What a declaration cites -/
+
+/-- **An accepted execution of the library's graph at the deployed primitives**, against any prover: the first input
+spells a log the deployed check accepts, and the declaration cites only what its state registers. -/
+theorem play_refines (σ : Rounds.Execution.Strategy) {I : Rounds.Inputs} {prover v : Rounds.Party} (hv : v ≠ prover)
+    {input : Nat → Rounds.Provider I Id} {m d : Rounds.Message}
+    (yes : ((σ.play prover input (_root_.Constructions.Registration.graph (deployed A c cited read) v)
+      fun i => some (if i = 0 then m else d)).run []).1 () = some [true]) :
+    ∃ log s, read m = some log ∧ accepted A c log = some s ∧ cited s d = true := by
+  obtain ⟨log, h, s, spelled, ok, full, -, yes⟩ := _root_.Constructions.Registration.accepted σ hv yes
+  exact ⟨log, s, spelled, refines_of (x := (h, s)) (folded_iff.2 ⟨ok, full⟩), yes⟩
+
+end Verity.Constructions.Registration

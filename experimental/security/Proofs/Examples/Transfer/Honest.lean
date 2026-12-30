@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.Counting
-import security.Proofs.Examples.Transfer.Builder
+module
+
+public import security.Proofs.Examples.Transfer.Counting
+public import security.Proofs.Examples.Transfer.Builder
 
 /-! A circuit attaining the stated budget, using the same NAND semantics
 as the lower bound. All layers are shared across the requested pins. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Program
@@ -13,11 +17,11 @@ class Listed (I : Type) where
   all : ∀ i, i ∈ items
 
 namespace Listed
-instance : Listed (Fin n) := ⟨List.finRange n,List.mem_finRange⟩
-instance : Listed Bool := ⟨bits,by intro b; cases b <;> decide⟩
-instance [Listed I] [Listed J] : Listed (I × J) :=
+instance instFin : Listed (Fin n) := ⟨List.finRange n,List.mem_finRange⟩
+instance instBool : Listed Bool := ⟨bits,by intro b; cases b <;> decide⟩
+instance instProd [Listed I] [Listed J] : Listed (I × J) :=
   ⟨pairs items items,by rintro ⟨a,b⟩; exact pairs_mem.mpr ⟨all _,all _⟩⟩
-instance [Listed I] [Listed J] : Listed (I ⊕ J) :=
+instance instSum [Listed I] [Listed J] : Listed (I ⊕ J) :=
   ⟨items.map Sum.inl ++ items.map Sum.inr,by
     rintro (i|j)
     · exact List.mem_append_left _ (List.mem_map_of_mem (all _))

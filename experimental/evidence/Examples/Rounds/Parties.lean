@@ -1,8 +1,14 @@
-import verity.runtime.Runtime
-import Std.Sync.Channel
+module
+
+public import verity.runtime.Runtime
+public import Std.Sync.Channel
 
 /-! Test transport. Run each projection on a separate task with two queues.
     No endpoint gets the router's environment or the other parties' queues. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples
 open Verity
@@ -22,9 +28,9 @@ private def Link.port (link : Link) : Channel IO where
     let some (.inl b) ← link.input.recv | throw (IO.userError "expected a decision")
     return b
 
-def separate {I : Inputs} {X Y : Type} (g : Dataflow (Action I) WireFn X Y)
+def separate {I : Inputs} {X Y : Type} (g : Protocol (Local I) X Y)
     (provide : Provider I IO) (x : X → Option Message) : IO (Y → Option Message) := do
-  let parties := participants (fun a => a) g.operations
+  let parties := participants (fun a => a) g.actions
   let peers ← parties.mapM fun p => do
     let link := Link.mk (← Std.Channel.Sync.new) (← Std.Channel.Sync.new)
     let task ← IO.asTask (prio := .dedicated) do

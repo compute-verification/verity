@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Constants
-import security.Proofs.Transfer.Blocked
-import security.Proofs.Transfer.Projection
-import security.Proofs.Transfer.Survivors
+module
+
+public import security.Proofs.Transfer.Constants
+public import security.Proofs.Transfer.Blocked
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Transfer.Survivors
 
 /-! Trade incoming bits for a choice among comparisons. Select gates
     where every direct task input is one. Guessing those gates once
     suffices to simulate the entire computation at every challenge. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FixedGates
 open Verity Program Classical InputComplexity SPOT

@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Completion
+module
+
+public import security.Proofs.Transfer.Completion
 
 /-! How much work can a second task share with the first beyond
     using its answers? The largest such saving is exactly the loss
     in the split of the actual trace. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program

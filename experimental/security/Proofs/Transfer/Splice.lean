@@ -1,10 +1,14 @@
-import security.Definitions.Transfer
-import security.Proofs.Transfer.Cut
-import security.Proofs.Transfer.Finite
+module
+
+public import security.Definitions.Transfer
+public import security.Proofs.Transfer.Cut
+public import security.Proofs.Transfer.Finite
 
 /-! Fixed wires and gate removal for an ordered vector of functions.
 The input distribution, choice of coordinates and protocol are external.
 No salt or matrix operations occur in the statement. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

@@ -1,30 +1,47 @@
 # Verity Core
 
-A protocol is a pure function that builds a [dataflow graph](Dataflow.lean). Start with [one period](protocols/Verity.lean). The prover supplies one declaration. The verifier checks a policy, a proof and a list of resource claims against that same message. It returns one bit.
+A [`Protocol A X Y`](protocols/Dataflow.lean) is a [Dataflow graph](Dataflow.lean) from message wires `X` to message wires `Y`. The parameter `A` names the operations the graph can call. A [period](protocols/Verity.lean) checks the policy, proof and resource claims against one declaration and returns one bit.
 
-```python
-def period(declaration, policy, proof, accounting):
-    checks = all_checks(verifier, [test(policy), proof, *accounting])
-    return plug(declaration, checks)
-```
-
-Each check takes one message and returns one result. It can contain many parties, challenges or smaller checks. A result is a reference to an existing message, so connecting a declaration to six checks still asks the prover for it once. The [security argument](../security/README.md#composition) explains what else must hold when the declaration hides several private values.
+Each check takes one message and returns one result. The declaration can feed six checks while the prover supplies it once.
 
 ## What circuits and protocols share
 
-[Dataflow](Dataflow.lean) describes how a finite computation uses earlier results. A reference names an input or a result already in scope. A node can supply several consumers. The graph has five forms.
+An operation `op : Op I O` and a graph `f : Dataflow Op I O` have the same interface. `I` and `O` name the input and output wires. When each wire carries a value of type `V`, the input is a function `I → V`. Use `Dataflow.atom op` to run one operation or `f.expand rule` to implement each operation by a graph with the same interface.
 
-| Form | Meaning |
+```lean
+open Verity Verity.Dataflow
+universe u
+variable {Op : Type → Type → Type u}
+local notation "D" => Dataflow Op
+
+def exchange {B C R T : Type} (commit : D B C) (challenge : D C R)
+    (respond : D (B ⊕ R) T) : D B T :=
+  (commit ≫ challenge).withInput ≫ respond
+```
+
+With `Verity.Dataflow` open, `f ≫ g` means `g.comp f`. Use `x |> f` to apply a function to a value. Here `commit` runs first. The response receives the input and the challenge. `Sum.inl b` selects an original wire and `Sum.inr r` selects a challenge wire. The graph specifies dependencies. Binding a dishonest prover to an input requires a separate argument.
+
+| Write | Meaning |
 | --- | --- |
-| `apply(op, args)` | Run one operation and bind its result. |
-| `letMany(f, args)` | Bind several outputs of one pure function of earlier inputs. |
-| `cond(bit, yes, no)` | Select between two fragments with the same number of outputs. Continue with the selected outputs. |
-| `loop(body, args)` | Run one indexed body per item. Each body receives its own item and the previous carry. |
-| `ret(refs)` | Return references in order. A repeated reference shares a result. |
+| `ret refs` | Choose an input wire for each output. `ret id` is the identity. |
+| `atom op` | Make one operation into a graph. |
+| `f ≫ g` | Connect the results of `f` to the inputs of `g`. |
+| `f.withInput` | Return the original inputs alongside the results. |
+| `branch b yes no` | Use wire `b` to select an arm. Both arms return the same named outputs. |
+| `scan body` | Thread the state through the indexed items. Return the final state and all item results in order. |
+| `f.expand rule` | Replace every operation by a graph with the same ports. |
 
-`rewire` changes which inputs a graph reads. `plug` passes results to another graph. A `scan` returns the last carry and the outputs in item order. A `map` is a scan with zero carry wires. Each item is independent, even when the interpreter visits them in order. Two copies of a request can draw fresh bits independently. Returning one request's result twice makes only one request.
+A branch needs a [numbering](Dataflow.lean) of its outputs so a circuit can emit a selector per wire and normalization can reserve a fixed layout. Supply an invertible numbering once per result type. The existing instances cover `Fin n`, `Unit`, `Bool` and `Empty`. The [named branch example](../evidence/Examples/Rounds/Dataflow.lean) uses `useful` and `response` with both backends.
 
-A protocol can use `letMany` when several consumers need different parts of one result. For example, SPOT prepares a list once. The capacity check reads its length and each proof reads its own statement. Putting the same function inside several callbacks would run it separately in each callback. A [wire function](protocols/Dataflow.lean) can read only the supplied inputs. It cannot request randomness, obtain private input or send a message. Circuit graphs use `GatesOnly` so every computation has to be expressed as gates.
+The [laws](../security/Proofs/Dataflow.lean) let a transformation follow the program. For example, `expand_comp` and `expand_withInput` let us expand the three parts of `exchange` separately. The resulting graphs are equal. `foldM_comp` describes their effects under a lawful monad. The [executable example](../evidence/Examples/Rounds/Dataflow.lean) checks that returning one result twice requests it once.
+
+### Implementing a backend
+
+The [syntax](Dataflow.lean) has four constructors. `ret` selects wires. `letOp`, `cond` and `loop` bind their outputs in the remaining graph. `foldM` interprets operations and branches. `operations` lists the static syntax, including both arms. Wiring and iteration helpers such as `rewire`, `map` and `mapIndexed` are derived.
+
+Core uses `Instruction A W` for operations with numbered inputs. An `action` uses the vocabulary `A`. A `compute` binds a local function from `W` that may return several wires. `mapActions`, `actions` and `foldActions` specialize `expand`, `operations` and `foldM` to this vocabulary.
+
+A protocol can use `compute` when several consumers need different parts of one result. For example, SPOT prepares a list once. The capacity check reads its length and each proof reads its own statement. A [wire function](protocols/Dataflow.lean) can read only the supplied inputs. It cannot request randomness, obtain private input or send a message. Circuit graphs use `GatesOnly` so every computation has to be expressed as gates.
 
 ### Bit programs
 
@@ -48,15 +65,51 @@ For a loop of at most $n$ iterations, `repeatWhen` takes one enable bit per posi
 
 The security model quantifies over [prover graphs](circuits/Program.lean) for a supplied gate basis. The fixed reference program for local complexity uses NAND. A protocol action may still call a high-level Lean function. Counting actions says nothing about its NAND cost.
 
+## Where values are available
+
+A [placement](Projection.lean) assigns a location to a subgraph. The input and output maps assign a location to each boundary wire.
+
+```lean
+def placed {L B C R T : Type} [Numbering B] [Numbering C] [Numbering R]
+    (p v : L) (commit : D B C) (challenge : D C R) (respond : D (B ⊕ R) T) :=
+  (place p commit ≫ place v challenge).withInput ≫ place p respond
+```
+
+When the verifier also has a private input, use
+[`commitChallengeRespond`](protocols/Composition.lean). The verifier receives
+the commitment before issuing its challenge, even when the challenge depends
+only on private coins. The [arithmetic example](../constructions/Common/Exchange.lean)
+keeps the useful output on the prover and delivers the response to the verifier.
+
+1. Compile with `g |> project? inputs outputs`. Each endpoint receives only its own initial wires. Every declared remote argument crosses on entry, even when ignored. Use a saved local value for reuse. Remote outputs cross on return.
+2. Run each local graph with `Endpoint.handle` and a local evaluator. The [synchronous runtime](runtime/Endpoint.lean) resumes a receive only when its peer sends. For a late input, put its producer at a separate location and make the request a dependency. The [adaptive example](../evidence/Examples/Rounds/Dataflow.lean) proves the service waits even if the worker is replaced.
+3. [Projection correctness](../security/Proofs/Projection.lean) gives the deliveries and results at each endpoint. [Completion](../security/Proofs/Rendezvous.lean) holds for any order of enabled rendezvous with honest, total operations. `project_next_send` lets all inputs owned elsewhere vary. If the sender has the same local inputs and history, its next recipient and message agree whenever both runs reach that send. This allows later messages to reveal an input.
+
+Projection expands bounded loops. A branch is accepted only when its arms use operations, input wires and results local to the guard. To disclose a guard, explicitly deliver it. Buffering, message reuse and physical costs need separate arguments.
+
 ## How parties compose
 
-An [action](protocols/Dataflow.lean) specifies who acts, which private input they may request and a pure function that produces one message. The graph supplies the ordered arguments at `apply` and chooses the outputs at `ret`. A party needs neither global message indices nor the history of the run.
+A graph names the arguments of each operation at `letOp` and chooses its outputs at `ret`. Use `compute` for a pure function of earlier wires. For example, checking that two replies agree takes no input from either party and adds no message to the transcript.
+
+| In `Protocol A X Y` | What a call to `A` does |
+| --- | --- |
+| `Local I` | Run a function at its assigned party. The function can request an input of type `I party α` and use the answer of type `α` with its earlier wires. |
+| `Port I p v R` | Exchange a message. Party `p` computes a reply labeled by `R` or party `v` forwards a challenge of the specified width. |
+
+The operation determines [placement](protocols/Composition.lean). [`Protocol.lower_turns`](../security/Proofs/Protocols/Replies.lean) proves that choosing a reply encoding preserves the order, input count and owner of every operation. A rejected encoding can still stop a run early.
+
+For example, a local `compute` that copies a bit always returns that bit when it is present. A prover asked to copy the bit receives it and decides what to send back. The [security model](../security/Properties/Execution.lean) allows either bit, a malformed message or an abort. This distinction applies even when the prover requests no private input.
 
 A dependency releases a message even when the function ignores its contents. In [two-stage SPOT](protocols/proof/SPOT.lean) the verifier receives the commitment before issuing the challenge. The challenge function forwards the supplied bits if their length matches the public width. A missing or malformed answer aborts the dependent rounds.
 
-[Composition](protocols/Composition.lean) gives each child access to the parent inputs and its own earlier messages. `parallelChecks` takes one turn per unfinished child in order. A loop contributes its individual steps. A conditional takes one turn including the selected arm, so siblings stay outside its decision. Results arrive in completion order. `allChecks` requires each result to come from the verifier and combines them with AND. If a child ends on a branch result with no single known owner, give it an explicit verifier decision.
+[Composition](protocols/Composition.lean) gives each child access to the parent inputs and its own earlier messages. `parallelChecks` takes one turn per unfinished child in order. A loop contributes its individual steps. A conditional takes one turn including the selected arm, so siblings stay outside its decision. Results arrive in completion order. `allChecks` requires each result to come from the verifier and combines them with AND. If the result comes from a pure expression or has no single known owner, [pass it to the verifier](../evidence/Examples/Rounds/Batch.lean) for a decision.
 
-To include a two-party argument, use `proof.mapOps Move.action` to keep live choices or [normalize](#recursion) it to reserve a fixed schedule. The memory and network attesters keep their own inputs in either case.
+For a two-party exchange, name the messages consumed by the check and write the check once. [Pearl+](../constructions/PearlPlus/Protocol.lean) labels the prover's replies `ticket` and `opening`. [Forced reads](../constructions/ForcedReads/Protocol.lean) labels each commitment, index, digest and opening. Pearl+ [projects its placed graph](../constructions/PearlPlus/Exchange.lean) for direct execution. Erasing placement with `expand Placed.body` gives the operations used by the deployed check and recursion.
+
+- `Protocol.live messages test` checks the replies in their native format.
+- `Protocol.fixed messages test width` assigns each reply label a public bit width. The graph keeps its original inputs.
+
+The graph fixes the dependencies in both cases. Every verifier challenge checks its specified width. For a fixed interaction, `Protocol.direct` enforces the exact reply widths during live execution. [Normalization](#recursion) reserves the whole schedule. If the widths are public upper bounds, first apply `expand (implement Protocol.bounded)` to encode the length and check the delimiter. The [paired examples](../constructions/examples/Recursion.lean) test both interpretations. The memory and network attesters keep their own inputs.
 
 The [private example](../evidence/README.md#private-declarations) uses two fresh two-bit challenges. The first selects a chain and the second selects a group of copies within it. [Batch.grouped](protocols/accounting/compute/Compute.lean) assigns each child to one group. An ideal checker stores the private layout and intermediate values, then checks every selected child. The verifier sees two receipts, the challenges and the decision. Implementing that check privately with a proof remains open.
 
@@ -94,7 +147,7 @@ An absent dependency sends a skip. The party makes no private request and sends 
 
 ### What Lean checks
 
-[Projection laws](../security/Proofs/Protocols/Dataflow.lean) show that composing graphs with `pipe` or `plug` sequences the party programs. Rewiring preserves a party program given the same deliveries. Expanding a loop preserves its effects. The separate-task tests compare execution against `runFlow`. A general equivalence proof for connected channels remains open.
+[Projection laws](../security/Proofs/Protocols/Dataflow.lean) show that composing graphs sequences the party programs. Rewiring preserves a party program given the same deliveries. Expanding a loop preserves its effects. The separate-task tests compare execution against `runFlow`. A general equivalence proof for connected channels remains open.
 
 The [security experiment](../security/Properties/Execution.lean) runs `interactFlow` with arbitrary prover replies. [Lean proves](../security/Proofs/Protocols/Execution.lean) that the resulting deliveries reproduce the graph result. [Composition](../security/Proofs/Protocols/Composition.lean) recovers the log for each child even when the number of turns depends on the declaration.
 
@@ -143,14 +196,49 @@ For a new base argument, show that its decoder identifies the [selected child an
 
 ### What can vary?
 
-An [`Interaction`](protocols/Dataflow.lean) is the same graph specialized to three operations. The prover replies, the verifier issues a challenge, or either party computes a function of earlier messages. Only the first two put messages on the shared inner transcript. Private inputs enter through the prover’s replies and the verifier’s coins.
+Recursion needs to know which messages to replay and how many bits each can occupy. In `Protocol (Port I p v R) X Y`, the reply label defaults to a bit width. A challenge forwards the input supplied to `v` after its dependencies arrive. Both parties can recompute pure expressions on the public wires.
+
+[PublicCoins](../security/Definitions/Protocols/Recursion.lean) concerns the distribution of runs. [The same graph](../evidence/Proofs/Examples/Recursion.lean) forwards a uniform bit or a constant bit depending on its input supply. Only the uniform experiment satisfies the condition with an empty history.
+
+### Implementing an operation
+
+Use `g.expand (implement rule)` to replace each operation by a graph with the same ports. The graph returns a wire to its caller. Its transcript records what the parties exchange.
+
+```lean
+def rule : ∀ {k}, Op k → Protocol (Port Input "P" "V") (Fin k) Unit
+  | _, .echo => Protocol.challenged (.challenge,1) .send 1 echo
+
+def inner := load ≫ (node ≫ node).expand (implement rule) ≫ done
+```
+
+In the [checked example](../evidence/Proofs/Examples/Privacy.lean), `load` supplies an operand by private reply. Each node receives a one-bit verifier challenge. The same function `echo` returns the useful operand and its XOR with the challenge. The prover answers a unit request `.send` and sends the second result. Replay checks that result even if the final verdict ignores the useful wire. A wrong-width result sends zeros of the advertised width and fails replay. Withholding the unit input can still block the protocol.
+
+After concealment the order is
+
+```text
+commit(operand) → challenge₁ → commit(response₁) → challenge₂ → commit(response₂) → outer proof
+```
+
+The first commitment precedes both challenges. If the operand came from a request *after* the challenge, proving correctness on a fixed challenge sequence would give no such ordering. Establishing what a dishonest prover knew at release also requires a security argument about the commitments. A final response goes into the public statement, with its opening kept private.
+
+[`expand_comp`](../security/Proofs/Dataflow.lean) is an equality of graphs. [`Dataflow.expand`](Dataflow.lean) preserves sharing, branch structure and loop scopes. [`replay_expand`](../security/Proofs/Protocols/Normalize.lean) lifts one replay law per operation, and [`TotalReplies.expand`](../security/Proofs/Protocols/Replies.lean) lifts one availability law per operation. The example uses a verifier that can recompute the response. A cheaper check, another encoding or a proof about resource use needs its own rule or theorem.
 
 ### Execution and normalization
 
-* **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Both take a public capacity. A map prepares an ordered list from earlier messages and runs one body per item. A scan computes its active count once before the first iteration. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
+* **Direct execution** uses `Protocol.mapActive` for independent statements and `Protocol.scanActive` for steps that depend on a carry. Both take a public capacity. A map prepares an ordered list from earlier messages and runs one body per item. A scan computes its active count once before the first iteration. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
 * **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision checks both the padding and the active computation.
 
-To compose a fixed schedule, take `(normalize proof).graph` and run the whole period with `runFlow`. Local computations stay in the graph. For example, when sixteen prover replies use the same list of statements, the graph prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh coins.
+Choose how to run the [same inner graph](../constructions/examples/Recursion.lean).
+
+```lean
+let direct := inner |> Protocol.direct
+let fixed  := inner |> normalize
+let proof  := inner |> recurse blinding commit outer
+```
+
+`direct` follows the selected branch. `fixed` is a `Protocol` that runs every scheduled slot and checks the full transcript. `proof` is an `Except String (Protocol (Local I) (Fin n) Unit)`. Compilation rejects equal prover and verifier identities or an outer argument that fails the scope check. Run any resulting graph with `runFlow` or compose it into a period.
+
+Core runs `Protocol` directly. Some Flock proofs still refer to messages by number. For these proofs the [reference model](../evidence/Reference/Round.lean) represents a fixed sequence of turns as a `RoundList`. The [numbering function](../evidence/Reference/Schedule.lean) handles a subset of protocols. The [comparison theorem](../evidence/Proofs/Reference/Bridge.lean) identifies the runs when numbering succeeds.
 
 The [numbered interpreter](../evidence/Reference/Fixed.lean) and its [equivalence proofs](../evidence/Proofs/Reference/Fixed.lean) remain in evidence for comparison with earlier fixed transcripts.
 
@@ -176,29 +264,23 @@ The [normal protocol conditions](../security/README.md#normal-protocols) apply t
 
 Choose a single public graph and bounds for all supported private inputs. The [graph transformations](protocols/proof/Recursion.lean) take a two-party argument with one verdict. Its branches must be reproducible from earlier messages. A private choice can enter through a prover reply. Independent attesters stay outside the argument.
 
-```python
-fixed = normalize(inner)
-hidden = fixed.conceal(private_coins, commit)
-proof = hidden.recurse(outer)
-whole = period(verifier, declaration, policy, proof, accounting)
-runFlow(whole, ...)
-```
+Both transforms use [`Normalize.schedule`](protocols/proof/Normalize.lean). It derives the ordered slots and final test from the graph. `normalize` wires each slot to the preceding messages. `recurse` needs the distinction between replies and challenges to decide which messages to commit. It uses those same slots before their roles are erased by compilation to party actions.
 
-Use `fixed.graph` in place of `proof` to test the padded argument on its own. Normalization reserves a position for each possible message and expands bounded loops. Local expressions stay shared across replies. No step here constructs a list of rounds.
+Each reply reads the unsealed prefix. [`prepareSlots_eq`](protocols/proof/Normalize.lean) justifies sharing lazy local computations within that prefix. Different replies can recompute work. Include prefix reads and recomputation in any cost estimate.
 
-`conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests coins $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get coins. The construction supplies the commitment function and must justify its randomness, hiding and binding.
+Inside `recurse`, `conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests blinding randomness $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get fresh randomness. The construction supplies the commitment function and must justify its randomness, hiding and binding.
 
 The resulting graph exposes two groups of outputs and a check for the outer argument.
 
 | Input | Contents | Who gets it |
 |---|---|---|
 | `statement` | Public inputs, then commitments and actual challenges in order | Both parties |
-| `witness` | Each reply followed by its commitment coins | Prover |
+| `witness` | Each reply followed by its blinding randomness | Prover |
 | `check` | Recompute commitments, reconstruct the transcript and run the inner verifier | Both parties |
 
-`recurse` calls `outer(statementSize, witnessSize, check)`. The outer argument returns a graph with separate statement and witness inputs. Each action waits for the full statement, directly or through an earlier action. [`pipe`](Dataflow.lean) passes just the result wires into the outer graph. [`foldM_pipe`](../security/Proofs/Dataflow.lean) proves that this has the same effects as running the graphs in sequence. Among outer actions, only the prover can read the witness, even through local bindings. The final verifier action reads the statement first and returns the verdict. The outer graph may have fixed loops. It must resolve any choices before composition.
+`recurse` calls `outer(statementSize, witnessSize, check)`. The outer argument returns a graph with separate statement and witness inputs. Each action waits for the full statement, directly or through an earlier action. [`comp`](Dataflow.lean) passes just the result wires into the outer graph. [`foldM_comp`](../security/Proofs/Dataflow.lean) proves that this has the same effects as running the graphs in sequence. Among outer actions, only the prover can read the witness, even through local bindings. The final verifier action reads the statement first and returns the verdict. The outer graph may have fixed loops. It must resolve any choices before composition.
 
-These rules govern routing. A prover can still disclose an opening in a proof message, as the [transparent test argument](../evidence/Examples/Rounds/Disclosure.lean) does. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
+A missing statement field [suppresses every outer action](../security/Proofs/Protocols/Scope.lean). The verifier observes one skip for each of its turns. A prover with a complete statement can still disclose an opening in a proof message, as the [transparent test argument](../evidence/Examples/Rounds/Disclosure.lean) does. The [privacy theorem](../security/README.md#privacy-through-recursion) specifies what a proof system must establish.
 
 [`relation_iff`](../security/Proofs/Protocols/Conceal.lean) specifies what a successful opening check means. The committed replies and challenges reconstruct a canonical transcript, and its active projection passes the source verifier.
 

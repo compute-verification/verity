@@ -1,5 +1,9 @@
-import security.Definitions.Task
-import security.Proofs.Finite
+module
+
+public import security.Definitions.Task
+public import security.Proofs.Finite
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Task

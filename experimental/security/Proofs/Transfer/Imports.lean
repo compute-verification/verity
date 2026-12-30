@@ -1,9 +1,13 @@
-import security.Proofs.Communication
-import security.Proofs.Transfer.Finite
+module
+
+public import security.Proofs.Communication
+public import security.Proofs.Transfer.Finite
 
 /-! Lower bounds on communication from the outputs visible in one block.
     The inputs to a block may themselves be arbitrary functions of the
     entire draw. Their values determine every gate in the block. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

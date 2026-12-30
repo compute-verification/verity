@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Cone
-import security.Proofs.Transfer.Sensitivity
-import security.Proofs.Transfer.FixedOutputs
+module
+
+public import security.Proofs.Transfer.Cone
+public import security.Proofs.Transfer.Sensitivity
+public import security.Proofs.Transfer.FixedOutputs
 
 /-! Transfer from input sensitivity. Only one output wire per
     evaluation is designated. An independent random subset is checked.
     The private answer may be taken from any q wires chosen as a
     function of the verifier's coins. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical InputComplexity

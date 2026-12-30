@@ -114,3 +114,16 @@ def test_a_package_s_modules_are_its_libraries_and_executable_roots(tmp_path, mo
     assert (tmp_path / "p/scripts/Gen.lean").read_text() == "def g := 1\n"
     assert (tmp_path / M.FIXTURES / "control/Control.lean").read_text() == "import Control.Defs\n"
     assert (tmp_path / M.FIXTURES / "control/lakefile.toml").read_text() == files[M.FIXTURES + "control/lakefile.toml"]
+
+
+def test_libraries_can_claim_other_namespaces_and_source_directories(tmp_path):
+    (tmp_path / "p").mkdir()
+    (tmp_path / "p/lakefile.toml").write_text(
+        'name = "p"\n[[lean_lib]]\nname = "Claims"\nroots = ["security"]\n'
+        'globs = ["verity.Core", "verity.protocols.+", "verity.runtime.*"]\n'
+        '[[lean_lib]]\nname = "Examples"\nsrcDir = "../examples"\nglobs = ["evidence.+"]\n')
+    wanted = {"p/security/Proof.lean": "security.Proof", "p/verity/Core.lean": "verity.Core",
+              "p/verity/protocols/A.lean": "verity.protocols.A", "p/verity/runtime.lean": "verity.runtime",
+              "examples/evidence/Run.lean": "evidence.Run"}
+    files = [*wanted, "p/Claims.lean", "p/verity/Core/Extra.lean", "p/verity/protocols.lean", "examples/Main.lean"]
+    assert M.package_sources("p", files, tmp_path) == wanted

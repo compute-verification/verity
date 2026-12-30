@@ -1,7 +1,11 @@
-import security.Proofs.Protocols.Subset
+module
+
+public import security.Proofs.Protocols.Subset
 
 /-! Independent parent draws with replacement. The lists count outcomes.
     Evaluation of the sampler needs only the selected indices. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.SPOT
 variable {B : Type}

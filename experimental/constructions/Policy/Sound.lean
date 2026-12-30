@@ -1,0 +1,67 @@
+module
+
+public import constructions.Policy.Protocol
+public import security.Proofs.Protocols.Policy
+public import security.Proofs.Counting
+public import constructions.Common.Chain
+
+/-! What an accepted run of the policy check establishes, for any prover. ONE execution, no coin,
+    error 0, no assumption. -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.Policy
+open Verity Rounds Rounds.Execution Common
+variable {Op : Nat → Type} {l : Params} {c : Declared Op}
+
+/-- The check decides the limits: a positive denominator, and for every block the two bounds. -/
+theorem accepts_iff : accepts l c = true ↔ 0 < l.den ∧
+    ∀ j, c.size j ≤ l.gamma ∧ c.fresh j * l.den ≤ l.num * c.size j := by
+  simp [accepts]
+
+private theorem length_le_sum {G : Type} (w : G → Nat) (xs : List G) (pos : ∀ g ∈ xs, 1 ≤ w g) :
+    xs.length ≤ (xs.map w).sum := by
+  simpa [sum_const] using sum_le xs pos
+
+/-- **Core's executable policy holds of an accepted declaration**, where no gate's cost or width is 0: a
+    block has at most `gamma` gates and at most `num * gamma / den` charged sources. This is the
+    hypothesis `ok` of Core's `Security.policy`. -/
+theorem policy_true (ok : accepts l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) :
+    c.circuit.policy c.registered c.blockOf l.gamma (l.num * l.gamma / l.den) = true := by
+  obtain ⟨pos, all⟩ := accepts_iff.mp ok
+  have size : ∀ j, (c.gates j).length ≤ l.gamma := fun j =>
+    Nat.le_trans (length_le_sum c.cost _ fun g _ => charged g) (all j).1
+  refine (c.circuit.policy_iff ..).mpr fun j => ⟨size j, ?_⟩
+  refine Nat.le_trans (length_le_sum c.width _ fun g _ => wide g) ((Nat.le_div_iff_mul_le pos).mpr ?_)
+  exact Nat.le_trans (all j).2 (Nat.mul_le_mul_left _ (all j).1)
+
+/-- **The relation**: an accepted declaration, under the same two hypotheses, satisfies Core's
+    `Security.Within` at its declared division. -/
+theorem within (ok : accepts l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) :
+    Security.Within c.circuit (fun g => c.registered g = true) c.blockOf l.gamma (l.num * l.gamma / l.den) :=
+  Properties.policy _ _ _ _ _ (policy_true ok charged wide)
+
+variable {I : Inputs}
+
+/-- **What an accepted execution establishes, for any prover.** The declaration spells a declared
+    circuit that passes the check at the verifier's limits. -/
+theorem accepted (σ : Strategy) {read : Message → Option (Declared Op)} {prover v : Party}
+    (hv : v ≠ prover) {input : Nat → Provider I Id} {d : Message}
+    (yes : outcome σ prover input d (graph read l v) = some [true]) :
+    ∃ c, read d = some c ∧ accepts l c = true := by
+  have pass : policy read l d = true := test_accepted hv yes
+  exact (Option.any_eq_true ..).mp pass |>.imp fun _ h => h
+
+/-- **Core's `Security.policy` at an accepted declaration.** Where the registered inputs hold their
+    registered values (`pinned`), each source a block reads is its own, one of at most
+    `num * gamma / den` charged ones, or an input that holds its registered value. -/
+theorem core {X V : Type} {θ : X → V} {ref : c.circuit.Gate → Option X} {values : c.circuit.Gate → V}
+    (ok : accepts l c = true) (charged : ∀ g, 1 ≤ c.cost g) (wide : ∀ g, 1 ≤ c.width g) (names : ∀ g, c.registered g = (ref g).isSome)
+    (pinned : Security.Registered θ ref values) (j : Fin c.blocks) :
+    (c.gates j).length ≤ l.gamma ∧
+    ∃ charged : List c.circuit.Gate, charged.Nodup ∧ charged.length ≤ l.num * l.gamma / l.den ∧
+      ∀ h ∈ c.gates j, ∀ g ∈ c.circuit.sources h, g ∈ c.gates j ∨ g ∈ charged ∨
+        (c.circuit.computed g = false ∧ ∃ i, ref g = some i ∧ values g = θ i) :=
+  Security.policy c.blockOf pinned ((funext names : c.registered = _) ▸ policy_true ok charged wide) j
+
+end Constructions.Policy

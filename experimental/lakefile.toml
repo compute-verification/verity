@@ -1,0 +1,83 @@
+# Experimental Verity as a Lean package with no dependencies, so the proof package (`security/Proofs`) can import its
+# Mathlib-free modules by their own names (`verity.*`, `security.*`). `check.sh` builds the same files with plain `lean`
+# and does not read this file.
+name = "verity_experimental"
+defaultTargets = ["ExperimentalDefinitions"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+# Core and the mathematical statements: what a construction states its theorems with.
+[[lean_lib]]
+name = "ExperimentalDefinitions"
+globs = ["verity", "verity.+", "security.Definitions.+"]
+
+# The standalone proofs and statements about code, built only when a module imports them.
+[[lean_lib]]
+name = "ExperimentalClaims"
+globs = ["security", "security.Properties.+", "security.Proofs.+"]
+
+# What the constructions share: words, chains of turns, counting and commitments.
+[[lean_lib]]
+name = "Common"
+globs = ["constructions.Common", "constructions.Common.+"]
+
+# One construction, built on its own: forced memory reads.
+[[lean_lib]]
+name = "ForcedReads"
+globs = ["constructions.ForcedReads", "constructions.ForcedReads.+"]
+
+# SPOT over a sequence of stages, built on its own.
+[[lean_lib]]
+name = "Spot"
+roots = ["constructions.Spot"]
+globs = ["constructions.Spot", "constructions.Spot.+"]
+
+# Pearl+, which implements proof of useful work, built on its own.
+[[lean_lib]]
+name = "PearlPlus"
+globs = ["constructions.PearlPlus", "constructions.PearlPlus.+"]
+
+# Proof of useful space, built on its own.
+[[lean_lib]]
+name = "PoUS"
+globs = ["constructions.PoUS", "constructions.PoUS.+"]
+
+# Proof of useful bandwidth, by sketch receipts, built on its own.
+[[lean_lib]]
+name = "PoUB"
+globs = ["constructions.PoUB", "constructions.PoUB.+"]
+
+# Network accounting, by attested records, built on its own.
+[[lean_lib]]
+name = "Network"
+globs = ["constructions.Network", "constructions.Network.+"]
+
+# The memory attester's wipe, built on its own.
+[[lean_lib]]
+name = "Wipe"
+globs = ["constructions.Wipe", "constructions.Wipe.+"]
+
+# The registration log check, built on its own.
+[[lean_lib]]
+name = "Registration"
+globs = ["constructions.Registration", "constructions.Registration.+"]
+
+# The inference-only policy check, built on its own.
+[[lean_lib]]
+name = "Policy"
+globs = ["constructions.Policy", "constructions.Policy.+"]
+
+# Flock and masked Flock. It reads the deployed verifier, so it builds from `security/Proofs`, which requires both, and
+# not from here. Its root is named because the deployed verifier's modules are `Flock.*`.
+[[lean_lib]]
+name = "Flock"
+roots = ["constructions.Flock"]
+globs = ["constructions.Flock", "constructions.Flock.+"]
+
+# Executable examples that compose several constructions.
+[[lean_lib]]
+name = "ConstructionExamples"
+globs = ["constructions.examples.+"]

@@ -1,8 +1,14 @@
-import security.Proofs.Transfer.Imports
+module
+
+public import security.Proofs.Transfer.Imports
 
 /-! A block with two incoming bits can introduce at most one new bit
     from a family in which every pair realizes all four patterns.
     This counts first appearances across noncontiguous gates. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program
@@ -16,7 +22,7 @@ def carries (E : W → Prop) (bit target : W → Bool) :=
 
 private def pick (i : Bool) (p : Bool × Bool) : Bool := if i then p.1 else p.2
 
-local instance (P : Bool × Bool → Prop) [DecidablePred P] : Decidable (∀ p, P p) :=
+local instance instDecidableForallOfDecidablePredProdBool_security (P : Bool × Bool → Prop) [DecidablePred P] : Decidable (∀ p, P p) :=
   decidable_of_iff (∀ a b, P (a,b)) ⟨fun f p => f p.1 p.2,fun f a b => f (a,b)⟩
 
 /- Every permutation of two bits has a coordinate that is an input

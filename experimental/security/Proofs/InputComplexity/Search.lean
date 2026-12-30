@@ -1,8 +1,14 @@
-import security.Proofs.InputComplexity
+module
+
+public import security.Proofs.InputComplexity
 
 /-! Exact membership in the task profile. Enumerate the entire advice
     vector as one string of frames. Total input bounds both its length
     and the number of copies in a successful execution. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.InputComplexity
 open Program

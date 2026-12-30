@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.ChainExample
+module
+
+public import security.Proofs.Examples.Transfer.ChainExample
 
 /-! The sampler's internal symbols must not be exposed as additional
     inputs. Label each pair of endpoints by their answers. This does
     not change the distribution of expanded strings. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Sensitivity
 open Verity Program Classical

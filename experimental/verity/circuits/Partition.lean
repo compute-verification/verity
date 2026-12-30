@@ -1,7 +1,11 @@
 /- A partition of the chosen part of a circuit. One assignment gives
    both stages. The circuit still owns all wires, inputs and outputs. -/
+module
+
+@[expose] public section
+
 set_option autoImplicit false
-namespace Verity
+namespace Verity.SPOT
 namespace Partition
 
 abbrev Child {B : Type} (children : B → Nat) := (b : B) × Fin (children b)
@@ -47,4 +51,4 @@ theorem assign_index {count width : Nat} (b : Fin count) (k : Fin width) :
     Nat.mod_eq_of_lt k.isLt]
 
 end Partition
-end Verity
+end Verity.SPOT

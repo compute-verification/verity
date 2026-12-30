@@ -1,43 +1,46 @@
-import security.Proofs.Task
-import security.Proofs.Transfer.Profile
-import security.Proofs.Transfer.Dataflow
-import security.Proofs.Transfer.Joint
-import security.Proofs.Transfer.Sampling
-import security.Proofs.Transfer.Batch
-import security.Proofs.Transfer.Offsets
-import security.Proofs.Transfer.Choices
-import security.Proofs.Transfer.Rates
-import security.Proofs.Transfer.Survivors
-import security.Proofs.Transfer.Inspections
-import security.Proofs.Transfer.ShortMasks
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.Stages
-import security.Proofs.Transfer.Completion
-import security.Proofs.Transfer.Marginal
-import security.Proofs.Transfer.Imports
-import security.Proofs.Transfer.TwoBits
-import security.Proofs.Transfer.Checkpoints
-import security.Proofs.Transfer.Products
-import security.Proofs.Transfer.Layer
-import security.Proofs.Transfer.Groups
-import security.Proofs.Transfer.External
-import security.Proofs.Transfer.Varying
-import security.Proofs.Transfer.FixedInputs
-import security.Proofs.Transfer.Subsets
-import security.Proofs.Transfer.FixedOutputs
-import security.Proofs.Transfer.ProbedGroups
-import security.Proofs.Transfer.Overlap
-import security.Proofs.Transfer.LeafTests
-import security.Proofs.Transfer.LocalTests
-import security.Proofs.Transfer.AllInputs
-import security.Proofs.Transfer.ProductInputs
-import security.Proofs.Transfer.Literals
-import security.Proofs.Transfer.Tradeoff
-import security.Proofs.Transfer.Robust
-import security.Proofs.Transfer.DenseProducts
-import security.Proofs.Transfer.SmallFunctions
-import security.Proofs.Transfer.MaskedReplay
-import security.Proofs.Transfer.MaskedProjection
+module
+
+public import security.Proofs.Task
+public import security.Proofs.Transfer.Profile
+public import security.Proofs.Transfer.Dataflow
+public import security.Proofs.Transfer.Joint
+public import security.Proofs.Transfer.Columns
+public import security.Proofs.Transfer.Sampling
+public import security.Proofs.Transfer.Batch
+public import security.Proofs.Transfer.Offsets
+public import security.Proofs.Transfer.Choices
+public import security.Proofs.Transfer.Rates
+public import security.Proofs.Transfer.Survivors
+public import security.Proofs.Transfer.Inspections
+public import security.Proofs.Transfer.ShortMasks
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.Stages
+public import security.Proofs.Transfer.Completion
+public import security.Proofs.Transfer.Marginal
+public import security.Proofs.Transfer.Imports
+public import security.Proofs.Transfer.TwoBits
+public import security.Proofs.Transfer.Checkpoints
+public import security.Proofs.Transfer.Products
+public import security.Proofs.Transfer.Layer
+public import security.Proofs.Transfer.Groups
+public import security.Proofs.Transfer.External
+public import security.Proofs.Transfer.Varying
+public import security.Proofs.Transfer.FixedInputs
+public import security.Proofs.Transfer.Subsets
+public import security.Proofs.Transfer.FixedOutputs
+public import security.Proofs.Transfer.ProbedGroups
+public import security.Proofs.Transfer.Overlap
+public import security.Proofs.Transfer.LeafTests
+public import security.Proofs.Transfer.LocalTests
+public import security.Proofs.Transfer.AllInputs
+public import security.Proofs.Transfer.ProductInputs
+public import security.Proofs.Transfer.Literals
+public import security.Proofs.Transfer.Tradeoff
+public import security.Proofs.Transfer.Robust
+public import security.Proofs.Transfer.DenseProducts
+public import security.Proofs.Transfer.SmallFunctions
+public import security.Proofs.Transfer.MaskedReplay
+public import security.Proofs.Transfer.MaskedProjection
 
 /-!
 # Properties and transfer theorems
@@ -145,3 +148,5 @@ use `on_wirings`, the same lemma as `Dataflow.across`. Only the bound
 within the subset scales with the number of wirings. The protocol
 error is added once.
 -/
+
+@[expose] public section

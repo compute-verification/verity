@@ -1,0 +1,260 @@
+module
+
+public import constructions.Common.Words
+public import verity.protocols.accounting.compute.PoUW
+
+/-! Pearl+ messages, check and placed program. Only the verifier receives the declaration. -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.PearlPlus
+open Common Rounds
+
+/-- A tile of a call: the positions of its rows in the call's activation matrix A, the positions of its
+    rows in the fixed operand B. -/
+structure Tile where
+  rows : List Nat
+  cols : List Nat
+
+/-- The fixed operand's root, the call's shape and the selected rows of A and columns of B. -/
+structure Operands where
+  rootB : Nat
+  shape : List Nat
+  tile : Tile
+  a : List (List Nat)
+  b : List (List Nat)
+
+/-- What a deployment fixes. Words are natural numbers.
+
+    * `width`: the bits of a word on the wire.
+    * `salt coin roots`: the salt, from the first challenge and the declared roots of the fixed operands.
+    * `commit`, `path`, `opens domain root position value path`: the Merkle commitment to a sequence of
+      values; the check names each tree's domain (`domainA`, `domainB`, `domainT`).
+    * `Product`: a tile's words, which are never sent. `digest`: their hash, the tile's leaf.
+    * `layout shape`: the tiles of a call. `tickets` gives their sampling weights.
+    * `product challenge x`: the tile's words, the salted and noised product of the opened
+      rows over the scheme's ring; none when the rows are inadmissible.
+    * `rule`, `within`: the per-row rules on a tile's words, and the bound on its inert work.
+    * `sample source ticket tickets`: the tickets drawn, each below `tickets`, from the second
+      challenge and the ticket's words.
+
+    No law is assumed of any of them. -/
+structure Scheme where
+  width : Nat
+  Product : Type
+  salt : Nat → List Nat → Nat
+  commit : List (List Nat) → Nat
+  path : List (List Nat) → Nat → List Nat
+  opens : List Nat → Nat → Nat → List Nat → List Nat → Bool
+  digest : Product → Nat
+  layout : List Nat → List Tile
+  tickets : List Nat → Tile → Nat
+  product : Nat → Operands → Option Product
+  rule : List Nat → Tile → Product → Bool
+  within : List Nat → Tile → Product → Bool
+  sample : Nat → List Nat → Nat → List Nat
+
+/-- One matrix product of the ticket: which fixed operand it reads, by its place in the declaration, the
+    root of its activation rows, and its shape. -/
+structure Call where
+  operand : Nat
+  rootA : Nat
+  shape : List Nat
+
+/-- The ticket: the root of the transcript, one leaf a tile, and the calls. -/
+structure Ticket where
+  root : Nat
+  calls : List Call
+
+/-- A tile's opening: each row of A and of B as its value and its path, and the leaf's blind and path. -/
+structure TileOpening where
+  a : List (List Nat × List Nat)
+  b : List (List Nat × List Nat)
+  blind : List Nat
+  path : List Nat
+
+/-! A sequence of sequences of words is sent as each one's length and then its words. -/
+
+def framesN : Nat → List Nat → Option (List (List Nat))
+  | _, [] => some []
+  | 0, _ :: _ => none
+  | f+1, n :: ws => if n ≤ ws.length then (framesN f (ws.drop n)).map (ws.take n :: ·) else none
+def frames (ws : List Nat) : Option (List (List Nat)) := framesN ws.length ws
+def unframes (fs : List (List Nat)) : List Nat := fs.flatMap fun f => f.length :: f
+
+/-- The ticket's words: the transcript root, then each call's operand, root and shape. -/
+def Ticket.words (T : Ticket) : List Nat :=
+  unframes ([T.root] :: T.calls.map fun c => c.operand :: c.rootA :: c.shape)
+
+def readCall : List Nat → Option Call
+  | operand :: rootA :: shape => some ⟨operand, rootA, shape⟩
+  | _ => none
+
+def readTicket (ws : List Nat) : Option Ticket :=
+  match frames ws with
+  | some ([root] :: calls) => (calls.mapM readCall).map (Ticket.mk root)
+  | _ => none
+
+def pairs : List (List Nat) → List (List Nat × List Nat)
+  | v :: p :: rest => (v, p) :: pairs rest
+  | _ => []
+
+/-- An opening's words: the rows of A, the rows of B, each a value and a path, then the leaf's blind
+    and path. -/
+def TileOpening.words (o : TileOpening) : List Nat :=
+  unframes ((o.a ++ o.b).flatMap (fun r => [r.1, r.2]) ++ [o.blind, o.path])
+
+/-- Read the opening of a tile of `a` rows of A and `b` rows of B. -/
+def readTileOpening (a b : Nat) (ws : List Nat) : Option TileOpening :=
+  (frames ws).bind fun fs =>
+    match fs.drop (2 * a + 2 * b) with
+    | [blind, path] => some ⟨pairs (fs.take (2 * a)), pairs ((fs.drop (2 * a)).take (2 * b)), blind, path⟩
+    | _ => none
+
+/-- The tiles the ticket lays out, each with its call, in the order of the transcript's leaves. -/
+def tiles (S : Scheme) (T : Ticket) : List (Call × Tile) :=
+  T.calls.flatMap fun c => (S.layout c.shape).map (Prod.mk c)
+
+/-- Each tile's tickets, and their total. -/
+def weights (S : Scheme) (T : Ticket) : List Nat := (tiles S T).map fun (c, g) => S.tickets c.shape g
+def total (S : Scheme) (T : Ticket) : Nat := (weights S T).sum
+
+/-- The tile that holds ticket n: tickets are numbered tile after tile. -/
+def owner : List Nat → Nat → Nat
+  | [], _ => 0
+  | w :: ws, n => if n < w then 0 else owner ws (n - w) + 1
+
+/-- The domains of the three trees: a call's activation rows, under the salt; a fixed operand's rows;
+    the transcript, under the salt, with the number of its tiles and the declared roots. -/
+def domainA (salt : Nat) (c : Call) : List Nat := 0 :: salt :: c.shape
+def domainB (c : Call) : List Nat := 1 :: c.operand :: c.shape
+def domainT (salt tiles : Nat) (roots : List Nat) : List Nat := 2 :: salt :: tiles :: roots
+
+/-- Values open at the given positions under one root. -/
+def opensAll (S : Scheme) (domain : List Nat) (root : Nat) : List Nat → List (List Nat × List Nat) → Bool
+  | [], [] => true
+  | i :: is, (v, π) :: os => S.opens domain root i v π && opensAll S domain root is os
+  | _, _ => false
+
+/-- **The equation of a tile.** The opened rows of A and of B open at tile u's positions under the call's
+    root and the declared root; the digest of their salted product opens at u under the transcript's
+    root; the words keep the per-row rules; `inBound` says whether the inert work is within its bound. -/
+def Tile.Holds (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (o : TileOpening)
+    (inBound : Bool) : Prop :=
+  ∃ c g rootB words, (tiles S T)[u]? = some (c, g) ∧ roots[c.operand]? = some rootB ∧
+    opensAll S (domainA salt c) c.rootA g.rows o.a = true ∧ opensAll S (domainB c) rootB g.cols o.b = true ∧
+    S.product salt ⟨rootB, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩ = some words ∧
+    S.opens (domainT salt (tiles S T).length roots) T.root u (S.digest words :: o.blind) o.path = true ∧
+    S.rule c.shape g words = true ∧ S.within c.shape g words = inBound
+
+/-- The verifier's check of one drawn tile, on the words sent for it: none when it fails, else
+    whether the tile is within its bound. -/
+def tileCheck (S : Scheme) (roots : List Nat) (salt : Nat) (T : Ticket) (u : Nat) (ws : List Nat) :
+    Option Bool := do
+  let (c, g) ← (tiles S T)[u]?
+  let rootB ← roots[c.operand]?
+  let o ← readTileOpening g.rows.length g.cols.length ws
+  let words ← S.product salt ⟨rootB, c.shape, g, o.a.map Prod.fst, o.b.map Prod.fst⟩
+  if opensAll S (domainA salt c) c.rootA g.rows o.a && opensAll S (domainB c) rootB g.cols o.b &&
+      S.opens (domainT salt (tiles S T).length roots) T.root u (S.digest words :: o.blind) o.path &&
+      S.rule c.shape g words
+  then some (S.within c.shape g words) else none
+
+/-- The tiles the sample draws under a ticket, from the source of the second challenge. -/
+def picks (S : Scheme) (T : Ticket) (source : Nat) : List Nat :=
+  (S.sample source T.words (total S T)).map (owner (weights S T))
+
+/-- The verifier's reading of a run, on the words of its messages: for each ticket drawn, in order,
+    whether its tile is within its bound; none when the check fails. The salt is the scheme's, of the
+    first challenge's coin and the declared roots. A ticket with no tickets fails. -/
+def checks (S : Scheme) (roots : List Nat) (coin : Nat) (ticket : List Nat) (source : Nat)
+    (openings : List Nat) : Option (List Bool) := do
+  let T ← readTicket ticket
+  let os ← frames openings
+  if 0 < total S T ∧ os.length = (picks S T source).length then
+    ((picks S T source).zip os).mapM fun (u, ws) => tileCheck S roots (S.salt coin roots) T u ws
+  else none
+
+/-- The verifier's reading of the five messages: their words, `width` bits each. -/
+def verdicts (S : Scheme) (d c1 ticket c2 openings : Message) : Option (List Bool) :=
+  checks S (dec S.width d) (unword c1) (dec S.width ticket) (unword c2) (dec S.width openings)
+
+/-- **The verifier's check**: every drawn tile was opened and its equation holds. -/
+def accepts (S : Scheme) (d c1 ticket c2 openings : Message) : Bool :=
+  (verdicts S d c1 ticket c2 openings).isSome
+
+/-- The draws an accepted run found on tiles over their bound: such a tile is credited nothing. -/
+def over (S : Scheme) (d c1 ticket c2 openings : Message) : Nat :=
+  ((verdicts S d c1 ticket c2 openings).getD []).count false
+
+/-- The honest prover's private input: the rows of each fixed operand, the rows of each call's
+    activation matrix with the call's operand and shape, and a blind for each tile's leaf. Every row
+    carries its own blind among its words. -/
+structure Witness where
+  operands : List (List (List Nat))
+  calls : List (Nat × List Nat × List (List Nat))
+  blind : Nat → List Nat
+
+/-- The rows at the given positions. -/
+def rowsAt (m : List (List Nat)) (is : List Nat) : List (List Nat) := is.map fun i => m[i]?.getD []
+
+namespace Witness
+
+/-- The ticket's calls, and each tile with its call's rows of A and of B. -/
+def laid (S : Scheme) (w : Witness) : List (Call × Tile × List (List Nat) × List (List Nat)) :=
+  w.calls.flatMap fun (operand, shape, a) =>
+    (S.layout shape).map fun g => (⟨operand, S.commit a, shape⟩, g, a, w.operands[operand]?.getD [])
+
+/-- Inputs in commitment order. Each call selects rows from its declared operand. -/
+def inputs (S : Scheme) (w : Witness) : List Operands :=
+  (w.laid S).map fun (c, g, a, b) =>
+    ⟨S.commit b, c.shape, g, rowsAt a g.rows, rowsAt b g.cols⟩
+
+/-- A failed product keeps the wire format's zero placeholder. -/
+def leaves (S : Scheme) (w : Witness) (σ : Nat) : List (List Nat) :=
+  (w.inputs S).mapIdx fun u x =>
+    ((S.product σ x).map S.digest).getD 0 :: w.blind u
+
+/-- **The honest ticket**: the commitment to every tile's leaf, and the calls. -/
+def ticket (S : Scheme) (w : Witness) (salt : Nat) : Ticket :=
+  ⟨S.commit (leaves S w salt), w.calls.map fun (operand, shape, a) => ⟨operand, S.commit a, shape⟩⟩
+
+/-- **The honest opening** of tile u. -/
+def opening (S : Scheme) (w : Witness) (salt : Nat) (u : Nat) : Option TileOpening :=
+  (laid S w)[u]?.map fun (_, g, a, b) =>
+    ⟨g.rows.map fun i => (a[i]?.getD [], S.path a i), g.cols.map fun j => (b[j]?.getD [], S.path b j),
+      w.blind u, S.path (leaves S w salt) u⟩
+
+/-- The declaration: the roots of the fixed operands. -/
+def declaration (S : Scheme) (w : Witness) : Message := enc S.width (w.operands.map S.commit)
+
+/-- The honest prover's ticket after the first challenge. It holds the declaration it made. -/
+def form (S : Scheme) (w : Witness) (c1 : Message) : Option Message :=
+  some (enc S.width (ticket S w (S.salt (unword c1) (w.operands.map S.commit))).words)
+
+/-- The honest prover's openings after the sample. -/
+def openings (S : Scheme) (w : Witness) (c1 c2 : Message) : Option Message :=
+  let salt := S.salt (unword c1) (w.operands.map S.commit)
+  ((picks S (ticket S w salt) (unword c2)).mapM fun u => (opening S w salt u).map TileOpening.words).map fun os =>
+    enc S.width (unframes os)
+
+end Witness
+
+/-- The private inputs: the verifier's two challenges and the honest prover's work. -/
+inductive Ask : Inputs where
+  | salt (v : Party) : Ask v Message
+  | sample (v : Party) : Ask v Message
+  | work (p : Party) : Ask p Witness
+
+/-- The verifier's test on the five messages in order. -/
+def test (S : Scheme) : List Message → Bool
+  | [d, c1, ticket, c2, openings] => accepts S d c1 ticket c2 openings
+  | _ => false
+
+/-- Project the graph with two private verifier inputs. For replay, the
+    same two requests are supplied by the verifier's private provider. -/
+def program {k : Nat} (S : Scheme) (p v : Party) (saltBits sampleBits : Nat) :=
+  ticketAndOpening (k := k) p v (.work p : Ask p Witness) (.salt v, saltBits) (.sample v, sampleBits)
+    (Witness.form S) (Witness.openings S)
+
+end Constructions.PearlPlus

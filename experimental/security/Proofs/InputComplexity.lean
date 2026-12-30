@@ -1,6 +1,10 @@
-import security.Definitions.Goals
-import security.Definitions.InputComplexity
-import security.Proofs.Task
+module
+
+public import security.Definitions.Goals
+public import security.Definitions.InputComplexity
+public import security.Proofs.Task
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.InputComplexity

@@ -1,0 +1,177 @@
+module
+
+public import constructions.Flock.Verifier.UpTo
+
+/-! A layout as a Core dataflow: a step a read, a loop a list. A wire holds
+    a part of the file with the reader after it, so each step takes one
+    wire and leaves one. -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Verity.Flock.Argument.Verifier
+open _root_.Flock
+open _root_.Flock.Reader (M)
+open Verity.Local
+
+variable (v : Variant)
+
+/-- One item more on the list. -/
+def pushed {a : Item} (xs : Item.type (.list a) × Reader) (x : a.type × Reader) : V (Item.type (.list a) × Reader) :=
+  pure (xs.1.push x.1,x.2)
+
+/-- Run an item's graph on the list so far, then append the item. -/
+def appendFlow (a : Item) (item : Flow (Kind.type v) PartWire Unit) : Flow (Kind.type v) PartWire Unit :=
+  Flow.sub item (fun _ => .list) (onto .got) <|
+  Flow.bind .list (.binary "append" (.part (.list a)) (.part a) (.part (.list a)) pushed) #v[.list,.got] <|
+  .ret fun _ => .list
+
+/-- The steps of a layout's graph. -/
+def Layout.work : {a : Item} → Layout a → Nat
+  | _, .read _ => 1
+  | _, .both x y => x.work + y.work + 1
+  | _, .option _ _ => 3
+  | _, .list total short _ item => 1 + ((List.finRange (total - short)).map fun i => (item i.val).work + 1).sum
+  | _, .upTo usual _ _ item => 4 + usual*(item.work + 2)
+  | _, .blob => 2
+  | _, .given _ => 1
+  | _, .as _ _ x => x.work + 1
+
+/-- The graph of a layout. It reads the reader on its one wire, which holds
+    an item of kind s before it. -/
+def Layout.flow : {a : Item} → Layout a → (s : Item) → Flow (Kind.type v) PartWire Unit
+  | a, .read r, s =>
+    Flow.bind .got (.unary r.name (.part s) (.part a) fun x => r.run.run x.2) #v[.from_] <|
+    .ret fun _ => .got
+  | _, .both (a := a) (b := b) x y, s =>
+    Flow.sub (x.flow s) (fun _ => .from_) (onto .first) <|
+    Flow.sub (y.flow a) (fun _ => .first) (onto .second) <|
+    Flow.bind .got (.binary "both" (.part a) (.part b) (.part (.both a b)) fun x y => pure ((x.1,y.1),y.2))
+      #v[.first,.second] <|
+    .ret fun _ => .got
+  | _, .option (a := a) tag r, s =>
+    Flow.bind .first (.unary tag.name (.part s) (.part .bit) fun x => tag.run.run x.2) #v[.from_] <|
+    Flow.bind .bit (.unary "present" (.part .bit) .bit fun x => pure x.1) #v[.first] <|
+    Flow.choose .got .bit
+      (Flow.bind .got (.unary r.name (.part .bit) (.part (.option a)) fun x => (some <$> r.run).run x.2) #v[.first] <|
+        .ret fun _ => .got)
+      (Flow.bind .got (.unary "absent" (.part .bit) (.part (.option a)) fun x => pure (none,x.2)) #v[.first] <|
+        .ret fun _ => .got) <|
+    .ret fun _ => .got
+  | _, .list (a := a) total short what item, s =>
+    Flow.bind .list (.unary "length" (.part s) (.part (.list a)) fun x =>
+      (do lengthIs total short what; return #[] : M (Array a.type)).run x.2) #v[.from_] <|
+    Flow.fold (n := total - short) .list (fun i => appendFlow v a ((item i.val).flow (.list a))) <|
+    .ret fun _ => .list
+  | _, .upTo (a := a) usual least what item, s =>
+    Flow.bind .first (.unary "length" (.part s) (.part .number) fun x => (lengthUpTo least what).run x.2) #v[.from_] <|
+    Flow.bind .count (.unary "count" (.part .number) .index fun x => pure x.1) #v[.first] <|
+    Flow.bind .list (.unary "no items" (.part .number) (.part (.list a)) fun x => pure (#[],x.2)) #v[.first] <|
+    upToFlow v (.part (.list a)) usual
+      (.binary "surplus" .index (.part (.list a)) (.part (.list a)) fun n xs =>
+        surplus (fun _ xs => (oneMore item.run xs.1).run xs.2) usual n xs) #v[.count,.list]
+      (fun _ => appendFlow v a (item.flow (.list a))) <|
+    .ret fun _ => .list
+  | _, .blob, s =>
+    Flow.bind .first (.unary "length" (.part s) (.part .word64) fun x => Reader.u64.run x.2) #v[.from_] <|
+    Flow.bind .got (.unary "read that many bytes" (.part .word64) (.part .bytes) fun x => (Reader.bytes x.1.toNat).run x.2)
+      #v[.first] <|
+    .ret fun _ => .got
+  | a, .given y, s =>
+    Flow.bind .got (.unary "given" (.part s) (.part a) fun x => pure (y,x.2)) #v[.from_] <|
+    .ret fun _ => .got
+  | b, .as (a := a) name f x, s =>
+    Flow.sub (x.flow s) (fun _ => .from_) (onto .first) <|
+    Flow.bind .got (.unary name (.part a) (.part b) fun x => pure (f x.1,x.2)) #v[.first] <|
+    .ret fun _ => .got
+
+/-- An item and its place on the list, given the item's own graph. -/
+theorem append_eval {a : Item} (item : Layout a)
+    (ih : ∀ (s : Item) (z : s.type × Reader) (x : PartWire → Val (Kind.type v)), x .from_ = ⟨.part s,z⟩ →
+      Flow.eval (truth v) (item.flow v s) x = (fun y _ => (⟨.part a,y⟩ : Val (Kind.type v))) <$> item.run.run z.2)
+    (xs : Item.type (.list a) × Reader) (y : PartWire → Val (Kind.type v)) (h : y .list = ⟨.part (.list a),xs⟩) :
+    Flow.eval (truth v) (appendFlow v a (item.flow v (.list a))) y =
+      (fun s _ => ⟨.part (.list a),s⟩) <$> (oneMore item.run xs.1).run xs.2 := by
+  rw [appendFlow,Flow.eval_sub,ih (.list a) xs _ (by exact h)]
+  evaluate [onto,h,pushed,oneMore,StateT.run_bind,StateT.run_pure]
+  rfl
+
+/-- A layout's graph evaluates to its reader. -/
+theorem Layout.flow_eval {a : Item} (l : Layout a) (s : Item) (z : s.type × Reader) (x : PartWire → Val (Kind.type v))
+    (hx : x .from_ = ⟨.part s,z⟩) :
+    Flow.eval (truth v) (l.flow v s) x = (fun y _ => (⟨.part a,y⟩ : Val (Kind.type v))) <$> l.run.run z.2 := by
+  induction l generalizing s z x with
+  | read r => evaluate [Layout.flow,Layout.run,hx]; rfl
+  | given y => evaluate [Layout.flow,Layout.run,hx,StateT.run_pure]; rfl
+  | blob => evaluate [Layout.flow,Layout.run,hx,StateT.run_bind]; rfl
+  | both p q ihp ihq =>
+    unfold Layout.flow Layout.run
+    rw [Flow.eval_sub,ihp s z _ (by exact hx)]
+    simp only [map_eq_pure_bind,bind_assoc,pure_bind,StateT.run_bind]
+    refine bind_congr fun p => ?_
+    rw [Flow.eval_sub,ihq _ p _ (by rfl)]
+    evaluate [onto,StateT.run_pure]
+    rfl
+  | as name f p ih =>
+    unfold Layout.flow Layout.run
+    rw [Flow.eval_sub,ih s z _ (by exact hx)]
+    evaluate [onto,StateT.run_bind,StateT.run_pure]
+    rfl
+  | option tag r =>
+    unfold Layout.flow Layout.run
+    evaluate [hx,StateT.run_bind]
+    refine bind_congr fun t => ?_
+    rw [Flow.eval_choose _ _ _ _ _ _ _ t.1 (by rfl)]
+    cases t.1 <;> evaluate [Bool.false_eq_true,ok_bind,StateT.run_bind,StateT.run_pure] <;> rfl
+  | list total short what item ih =>
+    unfold Layout.flow Layout.run
+    evaluate [hx,StateT.run_bind,StateT.run_pure,steps_run]
+    refine bind_congr fun n => ?_
+    rw [Flow.eval_fold (truth v) .list (.part (.list _)) (fun i (p : _ × Reader) => (oneMore (item i).run p.1).run p.2) _ _ _
+      (#[],n.2) (by rfl) fun i s => append_eval v (item i.val) (ih i.val) s _ (by rfl)]
+    evaluate []
+    rfl
+  | upTo usual least what item ih =>
+    rw [Layout.flow,Layout.run]
+    evaluate [hx,StateT.run_bind,steps_run]
+    refine bind_congr fun n => ?_
+    rw [upToFlow_eval v (.part (.list _)) usual _ _ _ _ (fun _ xs => (oneMore item.run xs.1).run xs.2) n.1 (#[],n.2) _
+      (by rfl) (by rfl) (fun _ s b => append_eval v item ih s _ (by rfl)) fun s => by evaluate []]
+    evaluate []
+    rfl
+
+/-- A layout's graph runs as many steps as the layout says, whatever the file. -/
+theorem Layout.flow_work {a : Item} (l : Layout a) (s : Item) : workOf (l.flow v s) = l.work ∧ Even (l.flow v s) := by
+  induction l generalizing s with
+  | read | given | blob | option => counts [Layout.flow,Layout.work]
+  | both x y ihx ihy => counts [Layout.flow,Layout.work,ihx,ihy]
+  | as name f x ih => counts [Layout.flow,Layout.work,ih]
+  | list total short what item ih => counts [Layout.flow,appendFlow,Layout.work,ih]
+  | upTo usual least what item ih =>
+    counts [Layout.flow,appendFlow,Layout.work,upToFlow,Flow.loopUpTo_work,ih,Nat.mul_add,Nat.mul_one]
+
+/-- The wires of a proof file's decoding. -/
+inductive FileWire where
+  | file | part | proof
+  deriving DecidableEq
+
+/-- Decode a proof file: its layout from the first byte, then the end. -/
+def decodeFlow (sh : Shape) : Flow (Kind.type v) FileWire Unit :=
+  Flow.bind .part (.unary "open file" .bytes (.part .unit) fun (b : ByteArray) => pure ((),⟨b,0⟩)) #v[.file] <|
+  Flow.sub ((v.layout sh).flow v .unit) (fun _ => .part) (onto .part) <|
+  Flow.bind .proof (.binary "end of file" .bytes (.part v.item) .proof fun (b : ByteArray) x => v.finish b x.1 x.2.pos)
+    #v[.file,.part] <|
+  .ret fun _ => .proof
+
+theorem decode_flow (sh : Shape) (file : ByteArray) (x : FileWire → Val (Kind.type v)) (h : x .file = ⟨.bytes,file⟩) :
+    Flow.eval (truth v) (decodeFlow v sh) x = (fun p _ => (⟨.proof,p⟩ : Val (Kind.type v))) <$> v.decode sh file := by
+  evaluate [decodeFlow,Variant.decode,h]
+  rw [Flow.eval_sub,Layout.flow_eval v (v.layout sh) .unit ((),⟨file,0⟩) _ (by rfl)]
+  evaluate [onto,h]
+  rfl
+
+def decodeWork (sh : Shape) : Nat := (v.layout sh).work + 2
+
+theorem decode_work (sh : Shape) : workOf (decodeFlow v sh) = decodeWork v sh ∧ Even (decodeFlow v sh) := by
+  counts [decodeFlow,decodeWork,Layout.flow_work]
+
+end Verity.Flock.Argument.Verifier

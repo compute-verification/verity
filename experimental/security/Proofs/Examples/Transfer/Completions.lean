@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Completion
-import security.Proofs.Examples.Transfer.ImplicationLoss
+module
+
+public import security.Proofs.Transfer.Completion
+public import security.Proofs.Examples.Transfer.ImplicationLoss
 
 /-! Two shortest completions of the same task, both with zero loss.
     They give very different joint bounds for a second task on the same
     inputs. The entire experiment uses ordinary Boolean functions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Completions
 open Verity Program FullHash Classical

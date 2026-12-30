@@ -1,0 +1,76 @@
+module
+
+public import constructions.ForcedReads.Headline
+public import constructions.ForcedReads.Writers
+
+/-! The headline's hypotheses read off the run of passes: each pass's device is `Causal` for every
+    history (`history_causal`), no pass's events begin with a read when the run's do not
+    (`upTo_starts`), and each pass's device is `Timed` (`timed_of_run`). ONE execution, or one pair. -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.ForcedReads
+open Verity
+open Verity.PoUS
+
+/-- No pass's events, as the count takes them, begin with a read when the run's events do not. -/
+theorem upTo_starts {passes : List (List Event)} (h : passes.flatten.head? ≠ some .read) (p : Nat) :
+    (upTo passes p).head? ≠ some .read := by
+  intro bad
+  refine h ?_
+  rw [flatten_at passes p]
+  unfold upTo at bad
+  cases hA : (passes.take p).flatten with
+  | nil => rw [hA] at bad; simp only [List.filter_nil,List.nil_append] at bad ⊢; rw [List.head?_append,bad]; rfl
+  | cons e A => rw [hA] at bad; cases e <;> simp at bad ⊢
+
+section
+variable {N n R Z Q D k Load space b : Nat}
+variable (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
+  (H0 : Fin Z × Fin Q → Fin D) (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat) (slots : 0 < N*n)
+
+/-- Pass p of an execution is the device of the coins before it, with pass p's coins. -/
+theorem stagesOf_at {ys : List (Pass R Z D)} {p : Nat} {st : Stage N n R Z Q D k Load space b}
+    (at_ : (stagesOf dev reveal ys)[p]? = some st) :
+    ∃ lt : p < ys.length, st = ⟨dev (ys.take p),ys[p].1,ys[p].2.1,ys[p].2.2,reveal (ys.take p)⟩ := by
+  have lt : p < ys.length := by simpa [stagesOf] using (List.getElem?_eq_some_iff.mp at_).1
+  exact ⟨lt,Option.some.inj (at_.symm.trans (stagesOf_get dev reveal lt))⟩
+
+/-- Every history is the passes before some pass of an execution. -/
+theorem stagesOf_snoc (h : List (Pass R Z D)) (y : Pass R Z D) :
+    (stagesOf dev reveal (h ++ [y]))[h.length]? = some ⟨dev h,y.1,y.2.1,y.2.2,reveal h⟩ := by simp [stagesOf]
+
+/-- **Every pass's device is `Causal`, for every history**, given `Hardware` of each and that in every
+    execution each pass's writer is the run's: what `under_rules` asks to give the headline's `fixed`.
+    ONE pair of executions; no other assumption: R reads a pass, at most n keys, and the run's events
+    do not begin with a read. -/
+theorem history_causal
+    (hard : ∀ h : List (Pass R Z D), (dev h).Hardware (upTo events h.length) (keyCount (events.take h.length).flatten))
+    (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots) (reads : ∀ es ∈ events, es.count .read = R)
+    (room : keyCount events.flatten ≤ n) (starts : events.flatten.head? ≠ some .read) (zpos : 0 < Z) (dpos : 0 < D)
+    (h : List (Pass R Z D)) :
+    (dev h).Causal (upTo events h.length) (keyCount (events.take h.length).flatten) := by
+  let y : Pass R Z D := (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0)
+  exact run_causal H0 events (stagesOf dev reveal (h ++ [y])) slots
+    (fun p st hp => by
+      obtain ⟨lt,rfl⟩ := stagesOf_at dev reveal hp
+      have := hard ((h ++ [y]).take p)
+      rwa [List.length_take,Nat.min_eq_left (Nat.le_of_lt lt)] at this)
+    (writer _) reads room (upTo_starts starts) (stagesOf_snoc dev reveal h y)
+
+
+/-- **Every pass's device of a run is `Timed`, for every history**, when in every execution each
+    pass's writer is the run's: a write is the writer's when it is of an earlier pass, which the events
+    say. ONE execution; no other assumption. -/
+theorem timed_of_run (events : List (List Event)) (dev : List (Pass R Z D) → Device (N*n) R Z Q D k Load space b)
+    (H0 : Fin Z × Fin Q → Fin D) (reveal : List (Pass R Z D) → Oracles (N*n) Q R D → Nat → List Nat)
+    (slots : 0 < N*n) (writer : ∀ ys, RunWriter H0 events (stagesOf dev reveal ys) slots) (zpos : 0 < Z)
+    (dpos : 0 < D) (h : List (Pass R Z D)) : (dev h).Timed := by
+  intro M M' u
+  have own := writer _ _ _ (stagesOf_snoc dev reveal h (fun _ => ⟨0,zpos⟩,fun _ => ⟨0,dpos⟩,0))
+  rw [own M u,own M' u]
+  split <;> rfl
+
+end
+
+end Constructions.ForcedReads

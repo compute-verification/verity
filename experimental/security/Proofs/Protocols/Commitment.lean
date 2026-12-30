@@ -1,7 +1,11 @@
-import security.Definitions.Protocols.Commitment
-import security.Definitions.Composition
-import security.Proofs.Correspondence
-import security.Proofs.Finite
+module
+
+public import security.Definitions.Protocols.Commitment
+public import security.Definitions.Composition
+public import security.Proofs.Correspondence
+public import security.Proofs.Finite
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Commitment

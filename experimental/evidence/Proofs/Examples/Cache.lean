@@ -1,4 +1,10 @@
-import evidence.Proofs.Accounting.Memory
+module
+
+public import evidence.Proofs.Accounting.Memory
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- A cut selected after learning a probe address can look legal in
    every individual run. The choices do not describe one common past. -/

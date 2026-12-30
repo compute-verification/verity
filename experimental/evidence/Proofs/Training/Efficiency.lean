@@ -1,8 +1,12 @@
-import evidence.Proofs.Training.Bounds
+module
+
+public import evidence.Proofs.Training.Bounds
 
 /-! Count the event that one learner hits a target at a given price.
     Each argument may discard different exceptional trials. No challenge
     independence or multiplication of success probabilities is required. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning
 open Accounting

@@ -1,7 +1,13 @@
-import security.Proofs.Task
-import security.Proofs.Composition
-import evidence.Proofs.Training.Bounds
-import evidence.Proofs.Accounting.Receiver
+module
+
+public import security.Proofs.Task
+public import security.Proofs.Composition
+public import evidence.Proofs.Training.Bounds
+public import evidence.Proofs.Accounting.Receiver
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Only the number of possible observations and the memory replies
    they determine matter for this task. -/

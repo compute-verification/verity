@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.Cover
+module
+
+public import security.Proofs.Transfer.Cover
 
 /-! An inspection can affect the report, and the original draw can
     affect the wiring. Count the two sets of alternatives separately. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical Accounting

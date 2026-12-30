@@ -11,12 +11,12 @@ lean --version
 basis=(verity/Dataflow verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity,Task,Communication,Transfer}
   security/Definitions/Models/Hardware
-  security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Commitment,PoUW,PoUB,PoUS,Network})
+  security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Hashing,Leakage,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
-properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion,Schedule,Slots})
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Projection,Rendezvous,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
@@ -28,24 +28,24 @@ transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,W
   security/Proofs/Transfer/{Cone,Sensitivity,LeafTests,Layer,Groups,AllInputs}
   security/Proofs/Transfer/{ParentInputs,ProductInputs,Literals,Blocked,Constants,Tradeoff}
   security/Proofs/Transfer/{Structural,Varying,DenseProducts,SmallFunctions}
-  security/Proofs/Transfer/{ProbedGroups,Overlap,Joint,Checkpoints,MaskedProjection})
+  security/Proofs/Transfer/{ProbedGroups,Overlap,Joint,Columns,Checkpoints,MaskedProjection})
 claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
-implementation=("${basis[@]}" verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
+implementation=("${basis[@]}" verity/Projection verity/runtime/Endpoint verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Dataflow,Codec}
   verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
   verity/protocols/accounting/compute/{PoUW,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
-roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composition,Disclosure,Batch,Matrix,Period,Declaration,Private,Run})
+roundExamples=("${matrix[@]}" evidence/Examples/Rounds/{Parties,Dataflow,Composition,Disclosure,Batch,Matrix,Period,Declaration,Private,Run,Main})
 accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Sampling}
   security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory}
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
 examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
-  security/Proofs/Examples/Transfer/{And,Product,Choice,DotTests,DotCheckpoints}
+  security/Proofs/Examples/Transfer/{And,Product,TwoMul,Choice,DotTests,DotCheckpoints}
   security/Proofs/Examples/Transfer/{Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks}
   security/Proofs/Examples/Transfer/{Honest,Wires,Correspondence,Support,OneBlock}
   security/Proofs/Examples/Transfer/{PairTask,ApproximatePairs,ConditionalPairs,XorBlocks,ParityCircuit,Populated}
@@ -67,7 +67,10 @@ measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Examples/Accounting)
 studies=(evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
-  evidence/Proofs/Examples/{Declaration,Private,Recursion,Privacy,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+  evidence/Proofs/Examples/{Declaration,Private,Recursion,Privacy,Hashing,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+# Adaptive recursion extends the protocol proofs and supplies two worked examples.
+claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Replies,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
+examples+=(security/Proofs/Examples/{Leakage,Preservation})
 executable=()
 case "${1:-}" in
   --definitions)
@@ -117,6 +120,29 @@ case "${1:-}" in
     ;;
   *) echo "Unknown check: $1" >&2; exit 2 ;;
 esac
+# The argument lane sits on top of Core: the generic argument properties,
+# the relation for one circuit against commitments, and SPOT over it.
+argument=(security/Definitions/Argument security/Definitions/Protocols/{Circuit,Sampled,Layout})
+relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit,Reference,Sampled})
+# An argument's run is its graph executed against any handler.
+execution=(security/Properties/Argument security/Proofs/Protocols/{Indexed,Strategy})
+# The numbered loop is private to the proofs. The bridge reads a graph's
+# execution through it, and Flock's turns are its first instance.
+bridge=(evidence/Proofs/Reference/{Interact,Bridge,Handler,Helpers})
+turns=(constructions/Flock/Rounds evidence/Reference/Flock/Rounds evidence/Reference/Flock/Play)
+sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
+instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})
+case "${1:-}" in
+  --definitions) modules+=("${argument[@]}") ;;
+  --review) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}") ;;
+  --security) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}") ;;
+  --accounting) modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}"
+      "${bridge[@]}" "${turns[@]}")
+    files+=("${sampled[@]/%/.lean}" "${instances[@]/%/.lean}" "${turns[@]/%/.lean}") ;;
+  --proofs|"") modules+=("${argument[@]}" "${execution[@]}" "${relation[@]}" "${sampled[@]}" "${instances[@]}"
+      "${bridge[@]}" "${turns[@]}")
+    files+=("${turns[@]/%/.lean}") ;;
+esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()
 declare -A native=()
@@ -128,38 +154,12 @@ for f in "${modules[@]}"; do
     emit=(-c "$work/$f.c")
     sources+=("$work/$f.c")
   fi
-  lean -j1 -DwarningAsError=true -o "$work/$f.olean" "${emit[@]}" "$f.lean"
+  lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true -o "$work/$f.olean" "${emit[@]}" "$f.lean"
   if [[ "${1:-}" != --review ]]; then echo "Checked $f.lean"; fi
 done
 
 # Ask Lean for the theorem dependencies in every module we just built.
-{
-  printf 'import %s\n' "${modules[@]//\//.}"
-  cat <<'END'
-import Lean.Util.CollectAxioms
-import Lean.Elab.BuiltinCommand
-open Lean
-run_elab do
-  let env ← getEnv
-  let modules := (env.header.imports.map (·.module)).filter fun n =>
-    n.getRoot != `Init && n.getRoot != `Lean
-  let mut proofs := #[]
-  for (n,c) in env.constants do
-    unless c.isTheorem || c.isAxiom do continue
-    let some i := env.getModuleIdxFor? n | continue
-    unless modules.contains env.header.moduleNames[i.toNat]! do continue
-    if c.isAxiom then throwError "Unexpected assumption {n}"
-    proofs := proofs.push n
-  if proofs.isEmpty then throwError "No proofs found"
-  let verbose := (← IO.getEnv "VERITY_AUDIT_VERBOSE").isSome
-  for n in proofs.qsort Name.lt do
-    let deps ← collectAxioms n
-    unless deps.all (#[`propext, `Quot.sound, `Classical.choice].contains ·) do
-      throwError "Unexpected dependency in {n} {deps}"
-    if verbose then IO.println s!"'{n}' uses {deps.toList}"
-  IO.println s!"Audited {proofs.size} theorem declarations from {modules.size} modules"
-END
-} | lean -j1 -DwarningAsError=true --stdin
+./audit.sh "${modules[@]//\//.}"
 
 if [[ "${1:-}" == --core || "${1:-}" == --rounds ]]; then
   LEAN_NUM_THREADS=1 leanchecker -v verity

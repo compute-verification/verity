@@ -1,5 +1,9 @@
-import evidence.Examples.Matrix.Run
-import security.Proofs.Protocols.Registration
+module
+
+public import evidence.Examples.Matrix.Run
+public import security.Proofs.Protocols.Registration
+
+@[expose] public section
 
 namespace Verity.Matrix
 open Accounting

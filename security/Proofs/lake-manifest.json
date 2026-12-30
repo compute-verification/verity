@@ -3,6 +3,13 @@
  "packages":
  [{"type": "path",
    "scope": "",
+   "name": "verity_experimental",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../../experimental",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
    "name": "security_properties",
    "manifestFile": "lake-manifest.json",
    "inherited": false,

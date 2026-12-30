@@ -1,13 +1,17 @@
-import security.Proofs.Examples.Transfer.Honest
+module
+
+public import security.Proofs.Examples.Transfer.Honest
 
 /-! The ideal finite experiments exist, including for the large
 numerical parameters. This argument never enumerates the tables. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Classical
 variable {I J : Type}
 
-private theorem functions [Listed I] [Listed J] [Nonempty J] :
+theorem listed_functions [Listed I] [Listed J] [Nonempty J] :
     ∃ l : List (I → J), l.length = width J ^ width I ∧ ∀ f, f ∈ l := by
   have cover (ids : List I) :
       ∃ l : List (I → J), l.length = width J ^ ids.length ∧
@@ -34,12 +38,12 @@ private theorem functions [Listed I] [Listed J] [Nonempty J] :
   obtain ⟨g,mem,eq⟩ := all f
   rwa [← show g = f from funext fun i => eq i (Listed.all _)]
 
-noncomputable instance [Listed I] [Listed J] [Nonempty J] : Listed (I → J) :=
-  ⟨functions.choose,functions.choose_spec.2⟩
+noncomputable instance instListedForallOfNonempty [Listed I] [Listed J] [Nonempty J] : Listed (I → J) :=
+  ⟨listed_functions.choose,listed_functions.choose_spec.2⟩
 
 theorem coin_count [Listed I] {rs : List (I → Bool)} (coins : Uniform rs) :
     rs.length ≤ 2 ^ width I := by
-  obtain ⟨l,size,all⟩ := functions (I := I) (J := Bool)
+  obtain ⟨l,size,all⟩ := listed_functions (I := I) (J := Bool)
   have bound := coins.unique.length_le_of_subset (show rs ⊆ l from fun _ _ => all _)
   rwa [size,show width Bool = 2 by rfl] at bound
 

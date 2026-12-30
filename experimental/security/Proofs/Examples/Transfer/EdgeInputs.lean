@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.ProductInputs
-import security.Proofs.Examples.Transfer.EdgeProducts
+module
+
+public import security.Proofs.Transfer.ProductInputs
+public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! One block after sampling the effective operands. The complete trace
     is recovered on agreement, with arbitrary task input distribution.
     In particular no term depends on the length of the private answer. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Parents Classical

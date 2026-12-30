@@ -1,11 +1,17 @@
-import security.Proofs.Transfer.Density
-import security.Proofs.Transfer.Cover
-import security.Proofs.Protocols.Replacement
+module
+
+public import security.Proofs.Transfer.Density
+public import security.Proofs.Transfer.Cover
+public import security.Proofs.Protocols.Replacement
 
 /-! Short random seeds for local tests. Fix a public list of bit vectors.
     XOR a random subset of them. If every nonempty set of at most d
     coordinates has odd parity on some vector, the result has uniform
     marginals up to order d. A counting argument supplies the list. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.ShortMasks
 open Verity Classical SPOT

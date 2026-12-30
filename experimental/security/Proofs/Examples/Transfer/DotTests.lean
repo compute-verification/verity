@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Checkpoints
+module
+
+public import security.Proofs.Transfer.Checkpoints
 
 /-! Two binary products followed by an XOR. Four checkpoints and the
     final bit force six NANDs per cell even if the implementation shares
     gates. Every probe asks about at most four cells. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.DotCheckpoints
 open Verity Program Parents Classical

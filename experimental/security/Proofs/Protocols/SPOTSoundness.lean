@@ -1,8 +1,12 @@
-import verity.circuits.Repeat
-import security.Proofs.Protocols.SPOTExecution
+module
+
+public import verity.circuits.Repeat
+public import security.Proofs.Protocols.SPOTExecution
 
 /-! Two-stage SPOT. The only cryptographic obligations are binding
     and the base argument's error on its actual requests. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Properties
 open Rounds
@@ -34,9 +38,9 @@ theorem Names.operation {u groups width m : Nat} {arity : Fin (groups * width) �
     (out : Fin m → Fin (u + groups * width))
     (b : Fin groups) (k : Fin width) (key : Fin (u + groups * width) → K)
     (decode : Message → Option (Statement (Repeat.ofOperations op src out) K))
-    {msg : Message} (h : decode msg = some ([(Partition.index b k).val],key)) :
+    {msg : Message} (h : decode msg = some ([(SPOT.Partition.index b k).val],key)) :
     Names (Repeat.ofOperations op src out) decode msg ((Repeat.grouped u groups width).child b k) key := by
-  obtain ⟨query,gate⟩ := Repeat.addresses op src out (Partition.index b k)
+  obtain ⟨query,gate⟩ := Repeat.addresses op src out (SPOT.Partition.index b k)
   refine ⟨_,_,_,h,query,fun g => beq_iff_eq.trans (Repeat.grouped_child b k g).symm,?_⟩
   intro g edge
   refine ⟨?_,rfl⟩
@@ -74,14 +78,14 @@ variable {I : Inputs} {p v : Party} {A R B X K : Type} {n : Nat}
 
 /-- Accept through request i. Later replies are irrelevant. Earlier
     requests must consume their own transcript before i can start. -/
-def AcceptsThrough (arg : Fin n → Interaction I p v (Fin 1) (Fin 1))
+def AcceptsThrough (arg : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1))
     (qs : List Message) (i : Fin n) (ts : Transcript I v) : Prop :=
   ∃ t : Fin (n+1) → Transcript I v, t 0 = ts ∧ ∀ j ≤ i, ∃ q, qs[j.val]? = some q ∧
     (replay (arg j) (fun _ => q)).run (t j.castSucc) = some (fun _ => [true],t j.succ)
 
 /-- The base argument owes a bound for each fixed false request, including
     its actual prefix. There is no assumption on later requests. -/
-def BaseSound {T : Type} (arg : Fin n → Interaction I p v (Fin 1) (Fin 1))
+def BaseSound {T : Type} (arg : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1))
     (claim : Message → Prop) (qs : List Message) (coins : List T)
     (tail : T → Transcript I v) (δ : Nat) : Prop :=
   ∀ (i : Fin n) q, qs[i.val]? = some q → ¬claim q →
@@ -95,7 +99,7 @@ private theorem exists_hit {T : Type} {coins : List T} {event : T → Prop} {δ 
 
 /-- If each false request passes for at most δ choices of fresh coins,
     so does any list containing one. Fix one false index before the coins. -/
-private theorem true_requests {T : Type} {arg : Fin n → Interaction I p v (Fin 1) (Fin 1)}
+private theorem true_requests {T : Type} {arg : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1)}
     {qs : List Message} {coins : List T} {tail : T → Transcript I v} {δ : Nat}
     {claim : Message → Prop} {accepts : T → Prop}
     (base : BaseSound arg claim qs coins tail δ)
@@ -143,7 +147,7 @@ private theorem threshold {W T : Type} (samples : List W) (coins : List T)
       simp only [hits] at small
       rw [Nat.zero_mul]; omega
 
-variable {part : Partition D.Gate B} {s : SPOT.SamplingDesign A R part.children}
+variable {part : SPOT.Partition D.Gate B} {s : SPOT.SamplingDesign A R part.children}
     {firsts : List A} {seconds : List R} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
     {opens : K → Bool → Prop}
 
@@ -165,7 +169,7 @@ theorem Coverage.sound
     {design : Message → Option ((m : B → Nat) × SPOT.SamplingDesign A R m)}
     {decode₁ : Message → Option A} {decode₂ : Message → Option R}
     {encode : Message → Message → A → B → Nat → Option Message}
-    (argument : Fin n → Interaction I p v (Fin 1) (Fin 1)) (pack : Option Nat)
+    (argument : Fin n → Protocol (Port I p v) (Fin 1) (Fin 1)) (pack : Option Nat)
     (d : Message) (fixed : design d = some ⟨part.children,s⟩)
     (raw : List (Message × Message))
     (law : raw.map (fun x => do return (← decode₁ x.1, ← decode₂ x.2)) =

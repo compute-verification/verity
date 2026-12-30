@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.DistributionalComm
-import security.Proofs.Transfer.Splice
+module
+
+public import security.Proofs.Transfer.DistributionalComm
+public import security.Proofs.Transfer.Splice
 
 /-! Use the circuit complexity of f to bound the cost of computing g given f. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity

@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Whole
-import security.Proofs.Transfer.DistributionalComm
+module
+
+public import security.Proofs.Transfer.Whole
+public import security.Proofs.Transfer.DistributionalComm
 
 /-! A comparison circuit can replace inputs known to be constant on an
     event by literals. Direct outputs must still select the original inputs.
     The comparison receives no bit saying whether the event occurred. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program CircuitDescription Classical InputComplexity

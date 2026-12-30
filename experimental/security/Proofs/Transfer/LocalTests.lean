@@ -1,8 +1,14 @@
-import security.Proofs.Transfer.Density
+module
+
+public import security.Proofs.Transfer.Density
 
 /-! Local tests may depend on many coins. Their cost in the density
     argument depends only on how many of those coins need to be changed
     to realize the test, and how many groups can be affected. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical

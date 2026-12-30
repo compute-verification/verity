@@ -8,7 +8,7 @@ open Verity PearlPlus
 open Poub.P2
 
 def bits (n : Nat) (b : ByteArray) : Except String (Bits (8*n)) :=
-  if h : b.size = n then .ok (bitsOfBytes b ∘ Fin.cast (by rw [h]))
+  if h : b.size = n then .ok (Bits.ofBytes b ∘ Fin.cast (by rw [h]))
   else .error s!"expected {n} bytes"
 
 structure Operands where

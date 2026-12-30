@@ -479,6 +479,7 @@ namespace Claims.ZKMal
 open Claims FlockSoundness.ZK
 open FlockSoundness.Discharge
 open CoinLayer
+open FlockSoundness.Refine (fOf)
 
 namespace Masked
 
@@ -486,6 +487,18 @@ namespace Masked
 noncomputable abbrev innerLayE (x : Msg) (j : Fin (jOf x)) : _root_.Flock.Zk.PadLayout :=
   _root_.Flock.Zk.PadLayout.new (FlockDeploy.tabsOf (stsOf x))[j.val]!.m (FlockDeploy.tabsOf (stsOf x))[j.val]!.kLog
     (zkTab x j).sch.k0
+
+theorem innerLayE_tab (x : Msg) (j : Fin (jOf x)) :
+    innerLayE x j = _root_.Flock.Zk.PadLayout.new (stAt x j).m (stAt x j).c.kLog (zkTab x j).sch.k0 := by
+  have hj := lt_of_jOf j
+  have htab : (FlockDeploy.tabsOf (stsOf x))[j.val]! = _root_.Flock.Setup.ofCircuit (stAt x j) := by
+    rw [getElem!_pos (FlockDeploy.tabsOf (stsOf x)) j.val (by simpa [FlockDeploy.tabsOf] using hj)]
+    simp [FlockDeploy.tabsOf]
+    rfl
+  show _root_.Flock.Zk.PadLayout.new (FlockDeploy.tabsOf (stsOf x))[j.val]!.m
+    (FlockDeploy.tabsOf (stsOf x))[j.val]!.kLog (zkTab x j).sch.k0 = _
+  rw [htab]
+  rfl
 
 /-- Table `j`'s rep `r` honest pads at the tape `τ`. -/
 noncomputable abbrev innerPadsE (x : Msg) (τ : UE.Tape) (j : Fin (jOf x)) (r : Fin 2) : FlockComplete.PadsZk :=
@@ -517,6 +530,29 @@ theorem coinOf_respE {x : Msg} (c : Fin (refK x) → FlockDeploy.Coin) (k : ℕ)
     unfold FlockDeploy.Coin.at
     split <;> rfl
 
+/-- **The shared phases' send count at any `ZkTab`**: answered by any coins the answers decode to, from any body on, a
+run of `innerPre` that returns has sent the PIOP's rounds and Ligerito's, so its inner proof begins `innerOff 0` rounds
+after the PIOP's. -/
+theorem innerPre_count {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t) {coin : ℕ → ℕ → _root_.Flock.F128} {n : ℕ}
+    {resp : ℕ → Msg} (hr : ∀ k, FlockComplete.coinOf (resp k) = coin k) {spec : _root_.Flock.SessionSpec} {rep : ℕ}
+    {dom : ByteArray} {tr : FlockComplete.Trace} {tb : Array _root_.Flock.F128} {cm0 : FlockComplete.Commit}
+    {extras : Array _root_.Flock.Claim} (hx : extras.size = spec.points * t.regions.size) {pads : FlockComplete.PadsZk}
+    {ic : FlockComplete.InnerCommit} {extra lanePad : ℕ → ℕ → _root_.Flock.F128} {salt : ℕ → ℕ → ByteArray}
+    {nonce : ℕ → ℕ → UInt64} {prior : Array (List _root_.Flock.F128)} {words : List ℕ}
+    {T : _root_.Flock.Transcript} {l : Array Msg} {o T' l'}
+    (ho : ((FlockComplete.SimInner.innerPre (FlockComplete.asksCut coin n) hsE (_root_.Flock.Setup.ofCircuit t) z.sch
+      z.tPad rep dom tr tb cm0 extras pads ic extra lanePad salt nonce prior words).run T).go l = (.ok (o, T'), l')) :
+    l'.size = l.size + (FlockComplete.piopRoundsZk spec t + innerOff 0 z.sch) := by
+  obtain ⟨h25, -, hsm, hk0, -, ⟨hn7, h2, -⟩, hlv, -, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ z.hz
+  have hk6 := z.wf.1.hk6
+  rw [FlockComplete.SimInner.innerPre_size coin n resp hr _root_.Flock.Sha512.hash _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    (by show 14 ≤ t.m; omega) (by omega) hk0 h2 (fun i hi => (hlv i hi).q_ne_zero) ho]
+  unfold FlockComplete.piopZk FlockComplete.piopRoundsZk innerOff
+  have hm' : (_root_.Flock.Setup.ofCircuit t).m = t.m := rfl
+  have hk' : (_root_.Flock.Setup.ofCircuit t).fold.kLog = t.c.kLog := rfl
+  rw [hm', hk', hx]
+  omega
+
 /-- **Where the shared phases leave table `j`'s rep `r`**: begun at the rep's base, a run of `innerPreE` that returns
 has sent the rep's PIOP and Ligerito, so its inner proof begins at `repSlot … (innerOff 0)`, the round of `ε` the cut
 reads. -/
@@ -537,26 +573,16 @@ theorem innerPre_slot {x : Msg} {s spec} (hs : FlockDeploy.setupOf true x = some
     simp [FlockDeploy.tabsOf]
     rfl
   have hz := (zkTab x j).hz
-  obtain ⟨h25, -, hsm, hk0, -, ⟨hn7, h2, -⟩, hlv, -, -⟩ := ZkExec.zk_schedule_seams _ _ _ _ hz
-  have hk6 := (zkTab x j).wf.1.hk6
   have hx : extras.size = spec.points * (stAt x j).regions.size := by
     rw [htab] at he
     rw [FlockDeploy.extraClaims_size (st := stAt x j) he, Nat.mul_comm]
     simp [ptsE]
   unfold innerPreE ioE at ho
-  have hsz := FlockComplete.SimInner.innerPre_size (fun k i => slotAt c k i) n (respE c) (coinOf_respE c)
-    _root_.Flock.Sha512.hash _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by rw [htab]; show 14 ≤ (stAt x j).m; omega)
-    (by omega) hk0 h2 (fun i hi => (hlv i hi).q_ne_zero) ho
-  rw [htab] at hsz
+  rw [htab] at ho
   unfold repSlot
   rw [hs]
   simp only [show (2 * j.val + r.val) / 2 = j.val by omega, hst, hz]
-  rw [hsz, hl, repBase_eq hs]
-  unfold FlockComplete.piopZk FlockComplete.piopRoundsZk innerOff
-  have hm' : (_root_.Flock.Setup.ofCircuit (stAt x j)).m = (stAt x j).m := rfl
-  have hk' : (_root_.Flock.Setup.ofCircuit (stAt x j)).fold.kLog = (stAt x j).c.kLog := rfl
-  rw [hm', hk', hx]
-  omega
+  rw [innerPre_count (zkTab x j) (coinOf_respE c) hx ho, hl, repBase_eq hs, Nat.add_assoc]
 
 theorem val_mul_add (a b d : _root_.Flock.F128) :
     FlockLevel3.GF128.val (FlockSoundness.Refine.fOf a * FlockSoundness.Refine.fOf b + FlockSoundness.Refine.fOf d) =
@@ -575,84 +601,6 @@ theorem tapeH_eq (τ : UE.Tape) {i : ℕ} (hc : i < Claims.Flock.zkTableCap) (r 
   show FlockSoundness.Refine.fOf (fAt 0 (fun r => fAt 0 ((cellAt τ i).1.2.2.1 r) k.val) r.val) = _
   rw [cellAt_lt τ hc, fAt_lt _ _ r.isLt]
   exact fAt_lt _ _ k.isLt
-
-/-- **The cut's triple openings are the session's** at the honest pads, `ε` the coin at round `L` where the inner proof
-begins (`innerPre_slot`): the cut's `inner r` is `ζ·h_fa + h_tx`, `h_fb + h_ty` at the tape's free pads (`innerMsg`),
-`ζ` read at that round, and the tape's free pads are the executable's (`exeTape`). -/
-theorem innerTripleE (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Flock.Wit) (τ : UE.Tape)
-    (j : Fin (jOf x)) (r : Fin 2) {L : ℕ} (hL : L = repSlot x (2 * j.val + r.val) (innerOff 0)) :
-    ((srcE x c w τ j.val).rep r.val).rhoIn =
-        FlockComplete.Replay.InZ.rho (innerLayE x j) (innerPadsE x τ j r)
-          (FlockComplete.SimInner.cutCoins (fun k i => slotAt c k i) L) ∧
-      ((srcE x c w τ j.val).rep r.val).sigmaIn =
-        FlockComplete.Replay.InZ.sigma (innerLayE x j) (innerPadsE x τ j r) := by
-  subst hL
-  have hj := lt_of_jOf j
-  have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
-  have htab : (FlockDeploy.tabsOf (stsOf x))[j.val]! = _root_.Flock.Setup.ofCircuit (stAt x j) := by
-    rw [getElem!_pos (FlockDeploy.tabsOf (stsOf x)) j.val (by simpa [FlockDeploy.tabsOf] using hj)]
-    simp [FlockDeploy.tabsOf]
-    rfl
-  set Ly := _root_.Flock.Zk.PadLayout.new (stAt x j).m (stAt x j).c.kLog (zkTab x j).sch.k0 with hLy
-  have hlay : innerLayE x j = Ly := by
-    show _root_.Flock.Zk.PadLayout.new (FlockDeploy.tabsOf (stsOf x))[j.val]!.m
-      (FlockDeploy.tabsOf (stsOf x))[j.val]!.kLog (zkTab x j).sch.k0 = Ly
-    rw [htab]
-    rfl
-  have hsrc : (srcE x c w τ j.val).rep r.val = repSrcCut PE x (czExe PE x c) (cutE x c w τ) j r := by
-    simp only [srcE, tabSrcCut, j.isLt, r.isLt, ↓reduceDIte]
-  have hz := fits_zkTab PE (zkTab x j)
-  have hE : (tabC PE x j).z.nE = Ly.hab := by
-    show Ly.len - 4 = Ly.hab
-    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-    omega
-  have hE64 : (tabC PE x j).z.nE ≤ 2 ^ 64 := hz.nE
-  have hfa : Ly.fa < Ly.fb := Composed.ZerocheckMasked.fa_lt_fb Ly
-  have hfb : Ly.fb < Ly.hab := Composed.ZerocheckMasked.fb_lt_hab Ly
-  have htx : Ly.tx = Ly.hab + 1 := rfl
-  have hty : Ly.ty = Ly.hab + 2 := rfl
-  have htw : Ly.tw = Ly.hab + 3 := rfl
-  have hlen : Ly.len = Ly.hab + 4 := rfl
-  have hfaE : Ly.fa < (tabC PE x j).z.nE := by omega
-  have hfbE : Ly.fb < (tabC PE x j).z.nE := by omega
-  have hget : ∀ k (hk : k < 2 ^ 64 + 4), k < Ly.len → k ≠ Ly.hab → k ≠ Ly.tw →
-      FlockSoundness.Refine.fOf (innerPadsE x τ j r).h[k]! = (τ ⟨j.val, hc⟩).1.2.2.1 r ⟨k, hk⟩ := by
-    intro k hk h1 h2 h3
-    show FlockSoundness.Refine.fOf (FlockComplete.padsOf (UE.tapeZk τ) j.val r.val (innerLayE x j)).h[k]! = _
-    rw [hlay, FlockComplete.padsOf_get _ _ _ Ly k h1 h2 h3]
-    exact tapeH_eq τ hc r ⟨k, hk⟩
-  have hin : (cutE x c w τ j).inner r =
-      (FlockSoundness.Refine.fOf (slotAt c (repSlot x (2 * j.val + r.val) (innerOff 0)) 0) *
-          (τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inl ⟨Ly.fa, hfaE⟩)) + (τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inr 0)),
-        (τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inl ⟨Ly.fb, hfbE⟩)) + (τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inr 1))) :=
-    rfl
-  have e1 : hEmb hz (.inl ⟨Ly.fa, hfaE⟩) = ⟨Ly.fa, by omega⟩ := rfl
-  have e2 : hEmb hz (.inl ⟨Ly.fb, hfbE⟩) = ⟨Ly.fb, by omega⟩ := rfl
-  have e3 : hEmb hz (.inr 0) = ⟨Ly.tx, by omega⟩ := Fin.ext (by show (tabC PE x j).z.nE + 1 + 0 = Ly.tx; omega)
-  have e4 : hEmb hz (.inr 1) = ⟨Ly.ty, by omega⟩ := Fin.ext (by show (tabC PE x j).z.nE + 1 + 1 = Ly.ty; omega)
-  rw [hsrc]
-  constructor
-  · show FlockLevel3.GF128.val ((cutE x c w τ j).inner r).1 =
-      slotAt c (repSlot x (2 * j.val + r.val) (innerOff 0)) 0 * (innerPadsE x τ j r).h[(innerLayE x j).fa]! +
-        (innerPadsE x τ j r).h[(innerLayE x j).tx]!
-    rw [hin, e1, e3, hlay, ← hget Ly.fa (by omega) (by omega) (by omega) (by omega),
-      ← hget Ly.tx (by omega) (by omega) (by omega) (by omega), val_mul_add]
-  · show FlockLevel3.GF128.val ((cutE x c w τ j).inner r).2 =
-      (innerPadsE x τ j r).h[(innerLayE x j).fb]! + (innerPadsE x τ j r).h[(innerLayE x j).ty]!
-    rw [hin, e2, e4, hlay, ← hget Ly.fb (by omega) (by omega) (by omega) (by omega),
-      ← hget Ly.ty (by omega) (by omega) (by omega) (by omega), val_add_of]
-
-theorem val_add_mul (a b d : _root_.Flock.F128) :
-    FlockLevel3.GF128.val (FlockSoundness.Refine.fOf a + FlockSoundness.Refine.fOf b * FlockSoundness.Refine.fOf d) =
-      a + b * d := by
-  rw [FlockLevel3.GF128.mul_eq, FlockLevel3.GF128.add_eq]
-  rfl
-
-theorem val_mul_add_mul (a b d e : _root_.Flock.F128) :
-    FlockLevel3.GF128.val (FlockSoundness.Refine.fOf a * FlockSoundness.Refine.fOf b +
-      FlockSoundness.Refine.fOf d * FlockSoundness.Refine.fOf e) = a * b + d * e := by
-  rw [FlockLevel3.GF128.mul_eq, FlockLevel3.GF128.mul_eq, FlockLevel3.GF128.add_eq]
-  rfl
 
 theorem tapeMu_eq (τ : UE.Tape) {i : ℕ} (hc : i < Claims.Flock.zkTableCap) (r : Fin 2) (k : Fin (2 ^ 64 + 4)) :
     FlockSoundness.Refine.fOf ((UE.tapeZk τ).mu i r.val k.val) = (τ ⟨i, hc⟩).1.2.2.2.2.2.1 r k := by
@@ -678,6 +626,173 @@ private theorem get_append_right' (a b : Array _root_.Flock.F128) {k : ℕ} (hk 
     (a ++ b)[a.size + k]! = b[k]! := by
   rw [getElem!_pos (a ++ b) _ (by simp; omega), getElem!_pos b k hk, Array.getElem_append_right (by omega)]
   simp
+
+/-- A cell's base at a `ZkTab`'s sizes. -/
+noncomputable abbrev baseAt {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t) (cell : ExeCell) :=
+  (exeRead (fits_zkTab PE z) (hiEmbOf z.table.sch.levels (hi_le z)) cell).1
+
+/-- Table `i`'s rep `r` honest pads at the tape `τ` and a `ZkTab`'s layout. -/
+noncomputable abbrev padsAt {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t) (τ : UE.Tape) (i r : ℕ) :
+    FlockComplete.PadsZk :=
+  FlockComplete.padsOf (UE.tapeZk τ) i r (_root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0)
+
+/-- **The tape's pads are the cell's base, entry by entry**, at any `ZkTab`: `h ‖ pad_h` at pad `p`'s layout index is
+the table's pad `p` (`hFull`), `μ ‖ pad_μ` there is the base's `μ`, and entry `n_E + 4 + k` of each is padding symbol
+`k`. -/
+theorem pads_base {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t) (τ : UE.Tape) {i : ℕ}
+    (hc : i < Claims.Flock.zkTableCap) (r : Fin 2) (cz : Composed.CoinsZK (Composed.coinedOf PE z.table t).Rest) :
+    let pd := padsAt z τ i r.val
+    let nE := (Composed.coinedOf PE z.table t).z.nE
+    let B := baseAt z (τ ⟨i, hc⟩)
+    (pd.h ++ pd.padH).size = nE + 4 + (Composed.coinedOf PE z.table t).z.nPad ∧
+      (∀ p, fOf (pd.h ++ pd.padH)[Composed.padIdx p]! =
+        ((Composed.coinedOf PE z.table t).T cz).tab.hFull (B.2.2.1 r) p) ∧
+      (∀ p, fOf (pd.mu ++ pd.padMu)[Composed.padIdx p]! = B.2.2.2.2.2.1 r p) ∧
+      (∀ k : Fin (Composed.coinedOf PE z.table t).z.nPad,
+        fOf (pd.h ++ pd.padH)[nE + 4 + k.val]! = B.2.2.2.1 r k) ∧
+      ∀ k : Fin (Composed.coinedOf PE z.table t).z.nPad,
+        fOf (pd.mu ++ pd.padMu)[nE + 4 + k.val]! = B.2.2.2.2.1 r k := by
+  intro pd nE B
+  set T := UE.tapeZk τ with hT
+  set L := _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0 with hLy
+  have hz := fits_zkTab PE z
+  have hE64 : nE ≤ 2 ^ 64 := hz.nE
+  have hE : nE = L.hab := by
+    show L.len - 4 = L.hab
+    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
+    omega
+  have hfa : L.fa < L.fb := Composed.ZerocheckMasked.fa_lt_fb L
+  have hfb : L.fb < L.hab := Composed.ZerocheckMasked.fb_lt_hab L
+  have htx : L.tx = L.hab + 1 := rfl
+  have hty : L.ty = L.hab + 2 := rfl
+  have htw : L.tw = L.hab + 3 := rfl
+  have hlen : L.len = nE + 4 := by rw [hE]; rfl
+  have hhs : pd.h.size = L.len := FlockComplete.padsOf_size T i r.val L
+  have hpH : pd.padH.size = _root_.Flock.Zk.K_PAD := by simp [pd, FlockComplete.padsOf]
+  have hms : pd.mu.size = L.len := by
+    simp [pd, FlockComplete.padsOf]
+    rfl
+  have hpM : pd.padMu.size = _root_.Flock.Zk.K_PAD := by simp [pd, FlockComplete.padsOf]
+  have hget : ∀ k (hk : k < 2 ^ 64 + 4), k < L.len → k ≠ L.hab → k ≠ L.tw →
+      fOf (pd.h ++ pd.padH)[k]! = (τ ⟨i, hc⟩).1.2.2.1 r ⟨k, hk⟩ := fun k hk h1 h2 h3 => by
+    rw [FlockComplete.get_append_left _ _ (by rw [hhs]; exact h1), FlockComplete.padsOf_get T _ _ L k h1 h2 h3]
+    exact tapeH_eq τ hc r ⟨k, hk⟩
+  have hEv : ∀ b : Fin 2, (hEmb hz (.inr b)).val = L.hab + 1 + b.val := fun b => by
+    show nE + 1 + b.val = _
+    rw [hE]
+  have hfaE : L.fa < nE := by omega
+  have hfbE : L.fb < nE := by omega
+  have ex : hEmb hz (.inr 0) = ⟨L.tx, by omega⟩ := Fin.ext (hEv 0)
+  have ey : hEmb hz (.inr 1) = ⟨L.ty, by omega⟩ := Fin.ext (hEv 1)
+  refine ⟨?_, ?_, fun p => ?_, fun k => ?_, fun k => ?_⟩
+  · rw [Array.size_append, hhs, hpH, hlen]
+    rfl
+  · rintro (k | p)
+    · have hk : k.val < nE := k.isLt
+      exact hget k.val (by omega) (by omega) (by omega) (by omega)
+    · fin_cases p
+      · show fOf (pd.h ++ pd.padH)[nE + 1]! = (τ ⟨i, hc⟩).1.2.2.1 r (hEmb hz (.inr 0))
+        rw [ex, ← hget L.tx (by omega) (by omega) (by omega) (by omega), hE]
+        rfl
+      · show fOf (pd.h ++ pd.padH)[nE + 2]! = (τ ⟨i, hc⟩).1.2.2.1 r (hEmb hz (.inr 1))
+        rw [ey, ← hget L.ty (by omega) (by omega) (by omega) (by omega), hE]
+        rfl
+      · show fOf (pd.h ++ pd.padH)[nE + 0]! =
+          (τ ⟨i, hc⟩).1.2.2.1 r ⟨L.fa, by omega⟩ * (τ ⟨i, hc⟩).1.2.2.1 r ⟨L.fb, by omega⟩
+        rw [← hget L.fa (by omega) (by omega) (by omega) (by omega),
+          ← hget L.fb (by omega) (by omega) (by omega) (by omega), show nE + 0 = L.hab by omega,
+          FlockComplete.get_append_left _ _ (by rw [hhs]; omega), FlockComplete.padsOf_hab,
+          FlockComplete.get_append_left _ _ (by rw [hhs]; omega),
+          FlockComplete.get_append_left _ _ (by rw [hhs]; omega), FlockSoundness.Refine.fOf_mul]
+      · show fOf (pd.h ++ pd.padH)[nE + 3]! =
+          (τ ⟨i, hc⟩).1.2.2.1 r (hEmb hz (.inr 0)) * (τ ⟨i, hc⟩).1.2.2.1 r (hEmb hz (.inr 1))
+        rw [ex, ey, ← hget L.tx (by omega) (by omega) (by omega) (by omega),
+          ← hget L.ty (by omega) (by omega) (by omega) (by omega), show nE + 3 = L.tw by omega,
+          FlockComplete.get_append_left _ _ (by rw [hhs]; omega), FlockComplete.padsOf_tw,
+          FlockComplete.get_append_left _ _ (by rw [hhs]; omega),
+          FlockComplete.get_append_left _ _ (by rw [hhs]; omega), FlockSoundness.Refine.fOf_mul]
+  · have hp : Composed.padIdx p < nE + 4 := by
+      rcases p with k | o
+      · exact Nat.lt_add_right 4 k.isLt
+      · have ho : (![1, 2, 0, 3] : Fin 4 → ℕ) o < 4 := by fin_cases o <;> decide
+        exact Nat.add_lt_add_left ho nE
+    rw [FlockComplete.get_append_left _ _ (by rw [hms]; omega),
+      show pd.mu[Composed.padIdx p]! = T.mu i r.val (Composed.padIdx p) from
+        Composed.Zerocheck.get_map_range _ (by show _ < L.len; omega)]
+    exact tapeMu_eq τ hc r (padEmb' hz p)
+  · have hk := k.isLt
+    rw [show nE + 4 + k.val = pd.h.size + k.val by rw [hhs, hlen], get_append_right' _ _ (by rw [hpH]; exact hk),
+      show pd.padH[k.val]! = T.padH i r.val k.val from Composed.Zerocheck.get_map_range _ hk]
+    exact tapePadH_eq τ hc r ⟨k.val, hk⟩
+  · have hk := k.isLt
+    rw [show nE + 4 + k.val = pd.mu.size + k.val by rw [hms, hlen], get_append_right' _ _ (by rw [hpM]; exact hk),
+      show pd.padMu[k.val]! = T.padMu i r.val k.val from Composed.Zerocheck.get_map_range _ hk]
+    exact tapePadMu_eq τ hc r ⟨k.val, hk⟩
+
+/-- **A table's triple openings are the session's** at the honest pads, at any `ZkTab`, tape and coins whose `ε` is
+the table's `ζ`. -/
+theorem inner_open {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t) (τ : UE.Tape) {i : ℕ}
+    (hc : i < Claims.Flock.zkTableCap) (r : Fin 2) (cz : Composed.CoinsZK (Composed.coinedOf PE z.table t).Rest)
+    {cs : FlockComplete.Replay.InZ.Challenges} (hε : cs.ce 0 = (cz.rest : Composed.RestOf z.table t).zeta r) :
+    let m := ((Composed.coinedOf PE z.table t).T cz).tab.innerMsg r ((baseAt z (τ ⟨i, hc⟩)).2.2.1 r)
+    let L := _root_.Flock.Zk.PadLayout.new t.m t.c.kLog z.sch.k0
+    FlockLevel3.GF128.val m.1 = FlockComplete.Replay.InZ.rho L (padsAt z τ i r.val) cs ∧
+      FlockLevel3.GF128.val m.2 = FlockComplete.Replay.InZ.sigma L (padsAt z τ i r.val) := by
+  intro m L
+  obtain ⟨-, hf, -⟩ := pads_base z τ hc r cz
+  set pd := padsAt z τ i r.val with hpd
+  have hE : (Composed.coinedOf PE z.table t).z.nE = L.hab := by
+    show L.len - 4 = L.hab
+    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
+    omega
+  have hfa : L.fa < L.fb := Composed.ZerocheckMasked.fa_lt_fb L
+  have hfb : L.fb < L.hab := Composed.ZerocheckMasked.fb_lt_hab L
+  have hlen : L.len = L.hab + 4 := rfl
+  have hl : ∀ k, k < L.len → (pd.h ++ pd.padH)[k]! = pd.h[k]! := fun k hk =>
+    FlockComplete.get_append_left _ _ (by rw [hpd, FlockComplete.padsOf_size]; exact hk)
+  have hfaE : L.fa < (Composed.coinedOf PE z.table t).z.nE := by omega
+  have hfbE : L.fb < (Composed.coinedOf PE z.table t).z.nE := by omega
+  have hA : fOf pd.h[L.fa]! = ((baseAt z (τ ⟨i, hc⟩)).2.2.1 r).1 ⟨L.fa, hfaE⟩ := by
+    rw [← hl _ (by omega)]
+    exact hf (.inl ⟨L.fa, hfaE⟩)
+  have hB : fOf pd.h[L.fb]! = ((baseAt z (τ ⟨i, hc⟩)).2.2.1 r).1 ⟨L.fb, hfbE⟩ := by
+    rw [← hl _ (by omega)]
+    exact hf (.inl ⟨L.fb, hfbE⟩)
+  have hX : fOf pd.h[L.tx]! = ((baseAt z (τ ⟨i, hc⟩)).2.2.1 r).2.1 := by
+    rw [← hl _ (by show L.hab + 1 < _; omega), show L.tx = _ from (congrArg (· + 1) hE).symm]
+    exact hf (.inr 0)
+  have hY : fOf pd.h[L.ty]! = ((baseAt z (τ ⟨i, hc⟩)).2.2.1 r).2.2 := by
+    rw [← hl _ (by show L.hab + 2 < _; omega), show L.ty = _ from (congrArg (· + 2) hE).symm]
+    exact hf (.inr 1)
+  constructor
+  · show _ = cs.ce 0 * pd.h[L.fa]! + pd.h[L.tx]!
+    rw [← val_mul_add, hε, hA, hX]
+    rfl
+  · show _ = pd.h[L.fb]! + pd.h[L.ty]!
+    rw [← val_add_of, hB, hY]
+    rfl
+
+/-- **The cut's triple openings are the session's** at the honest pads, `ε` the coin at round `L` where the inner proof
+begins (`innerPre_slot`): the cut's `inner r` is `ζ·h_fa + h_tx`, `h_fb + h_ty` at the tape's free pads (`innerMsg`),
+`ζ` read at that round, and the tape's free pads are the executable's (`exeTape`). -/
+theorem innerTripleE (x : Msg) (c : Fin (refK x) → FlockDeploy.Coin) (w : Claims.Flock.Wit) (τ : UE.Tape)
+    (j : Fin (jOf x)) (r : Fin 2) {L : ℕ} (hL : L = repSlot x (2 * j.val + r.val) (innerOff 0)) :
+    ((srcE x c w τ j.val).rep r.val).rhoIn =
+        FlockComplete.Replay.InZ.rho (innerLayE x j) (innerPadsE x τ j r)
+          (FlockComplete.SimInner.cutCoins (fun k i => slotAt c k i) L) ∧
+      ((srcE x c w τ j.val).rep r.val).sigmaIn =
+        FlockComplete.Replay.InZ.sigma (innerLayE x j) (innerPadsE x τ j r) := by
+  subst hL
+  have hsrc : (srcE x c w τ j.val).rep r.val = repSrcCut PE x (czExe PE x c) (cutE x c w τ) j r := by
+    simp only [srcE, tabSrcCut, j.isLt, r.isLt, ↓reduceDIte]
+  rw [hsrc, innerPadsE, innerLayE_tab]
+  exact inner_open (zkTab x j) τ (lt_of_lt_of_le j.isLt (jOf_le_cap x)) r (czExe PE x c j) rfl
+
+theorem val_add_mul (a b d : _root_.Flock.F128) :
+    FlockLevel3.GF128.val (FlockSoundness.Refine.fOf a + FlockSoundness.Refine.fOf b * FlockSoundness.Refine.fOf d) =
+      a + b * d := by
+  rw [FlockLevel3.GF128.mul_eq, FlockLevel3.GF128.add_eq]
+  rfl
 
 /-- A cut's `Y` that was sent is the view's. -/
 theorem cut_Y1_of_ne {F K W Salt Seed D Hi VL : Type} [Field F] [Field K] [CharP F 2]
@@ -705,6 +820,39 @@ theorem yAt_of {nE nPad : ℕ} (Y1 : FlockSoundness.ZK.PadIdx nE → FlockLevel3
     rw [show nE + 4 + (i.val - (nE + 4)) = i.val by omega] at key
     exact key
 
+/-- **`yAt` is an array's `a + β·m`** where pad `p` is entry `padIdx p` of `a + β·m` and padding symbol `k` entry
+`n_E + 4 + k`. -/
+theorem yAt_range {nE nPad : ℕ} (Y1 : FlockSoundness.ZK.PadIdx nE → FlockLevel3.GF128)
+    (Y2 : Fin nPad → FlockLevel3.GF128) (a m : Array _root_.Flock.F128) (β : _root_.Flock.F128)
+    (ha : a.size = nE + 4 + nPad)
+    (h1 : ∀ p, Y1 p = fOf a[Composed.padIdx p]! + fOf β * fOf m[Composed.padIdx p]!)
+    (h2 : ∀ k : Fin nPad, Y2 k = fOf a[nE + 4 + k.val]! + fOf β * fOf m[nE + 4 + k.val]!) :
+    Array.ofFn (yAt Y1 Y2) = (Array.range a.size).map fun i => a[i]! + β * m[i]! := by
+  refine Array.ext (by simp [ha]) fun i hi _ => ?_
+  rw [Array.getElem_ofFn, Array.getElem_map, Array.getElem_range]
+  refine yAt_of Y1 Y2 _ (fun i => a[i]! + β * m[i]!) (fun k hk => ?_) (fun o => ?_) (fun k => ?_)
+  · rw [h1, val_add_mul]
+    rfl
+  · rw [h1, val_add_mul]
+    fin_cases o <;> rfl
+  · rw [h2, val_add_mul]
+
+/-- **A table's `Y` is the session's** at the honest pads, at any `ZkTab`, tape and coins whose `β` is the table's:
+`Y₁ = h + β·μ` and `Y₂ = pad_h + β·pad_μ` read in `yAt`'s order are `h ‖ pad_h + β·(μ ‖ pad_μ)`. -/
+theorem inner_y {t : _root_.Flock.Stmt} (z : ZkHidden.ZkTab t) (τ : UE.Tape) {i : ℕ}
+    (hc : i < Claims.Flock.zkTableCap) (r : Fin 2) (cz : Composed.CoinsZK (Composed.coinedOf PE z.table t).Rest)
+    {cs : FlockComplete.Replay.InZ.Challenges} (hβ : cs.cb 0 = cz.beta r) :
+    let B := baseAt z (τ ⟨i, hc⟩)
+    Array.ofFn (yAt
+        (fun p => ((Composed.coinedOf PE z.table t).T cz).tab.hFull (B.2.2.1 r) p + fOf (cz.beta r) * B.2.2.2.2.2.1 r p)
+        (fun k => B.2.2.2.1 r k + fOf (cz.beta r) * B.2.2.2.2.1 r k)) =
+      FlockComplete.Replay.InZ.y (padsAt z τ i r.val) cs := by
+  intro B
+  obtain ⟨hsz, hf, hfm, hg, hgm⟩ := pads_base z τ hc r cz
+  exact (yAt_range _ _ _ _ (cz.beta r) hsz
+    (fun p => (congrArg₂ (· + fOf (cz.beta r) * ·) (hf p) (hfm p)).symm)
+    (fun k => (congrArg₂ (· + fOf (cz.beta r) * ·) (hg k) (hgm k)).symm)).trans (by rw [← hβ]; rfl)
+
 /-- **The cut's `Y` is the session's** at the honest pads, `β` the coin two rounds after the inner proof begins
 (`betaSlot`), wherever the cut sent it: the cut's `Y₁ = h + β·μ` and `Y₂ = pad_h + β·pad_μ` (`ZK.Table.view`) read in
 `yAt`'s order are `h ‖ pad_h + β·(μ ‖ pad_μ)` at the tape's pads, `h_ab` and `h_tw` the products `padsOf` sets. -/
@@ -716,141 +864,23 @@ theorem innerYE {x : Msg} {s spec} (hs : FlockDeploy.setupOf true x = some (s, s
         (FlockComplete.SimInner.cutCoins (fun k i => slotAt c k i) L) := by
   have hj := lt_of_jOf j
   have hr := r.isLt
-  have hc : j.val < Claims.Flock.zkTableCap := lt_of_lt_of_le j.isLt (jOf_le_cap x)
   have hst : (stsOf x)[j.val]! = stAt x j := getElem!_pos (stsOf x) j.val hj
-  have htab : (FlockDeploy.tabsOf (stsOf x))[j.val]! = _root_.Flock.Setup.ofCircuit (stAt x j) := by
-    rw [getElem!_pos (FlockDeploy.tabsOf (stsOf x)) j.val (by simpa [FlockDeploy.tabsOf] using hj)]
-    simp [FlockDeploy.tabsOf]
-    rfl
-  set Ly := _root_.Flock.Zk.PadLayout.new (stAt x j).m (stAt x j).c.kLog (zkTab x j).sch.k0 with hLy
-  have hpd : innerPadsE x τ j r = FlockComplete.padsOf (UE.tapeZk τ) j.val r.val Ly := by
-    show FlockComplete.padsOf _ _ _ (_root_.Flock.Zk.PadLayout.new (FlockDeploy.tabsOf (stsOf x))[j.val]!.m
-      (FlockDeploy.tabsOf (stsOf x))[j.val]!.kLog (zkTab x j).sch.k0) = _
-    rw [htab]
-    rfl
   have hsrc : (srcE x c w τ j.val).rep r.val = repSrcCut PE x (czExe PE x c) (cutE x c w τ) j r := by
     simp only [srcE, tabSrcCut, j.isLt, r.isLt, ↓reduceDIte]
-  have hz := fits_zkTab PE (zkTab x j)
-  have hE : (tabC PE x j).z.nE = Ly.hab := by
-    show Ly.len - 4 = Ly.hab
-    simp only [_root_.Flock.Zk.PadLayout.len, _root_.Flock.Zk.PadLayout.tw]
-    omega
-  have hTE : ((tabC PE x j).T (czExe PE x c j)).tab.nE = Ly.hab := hE
-  have hE64 : (tabC PE x j).z.nE ≤ 2 ^ 64 := hz.nE
-  have hfa : Ly.fa < Ly.fb := Composed.ZerocheckMasked.fa_lt_fb Ly
-  have hfb : Ly.fb < Ly.hab := Composed.ZerocheckMasked.fb_lt_hab Ly
-  have htx : Ly.tx = Ly.hab + 1 := rfl
-  have hty : Ly.ty = Ly.hab + 2 := rfl
-  have htw : Ly.tw = Ly.hab + 3 := rfl
-  have hlen : Ly.len = Ly.hab + 4 := rfl
-  have hfaE : Ly.fa < (tabC PE x j).z.nE := by omega
-  have hfbE : Ly.fb < (tabC PE x j).z.nE := by omega
   have hbs : betaSlot x j.val r.val = L + 2 := by
     subst hL
     unfold betaSlot repSlot innerOff
     rw [hs]
     simp only [show (2 * j.val + r.val) / 2 = j.val by omega, hst, (zkTab x j).hz]
     omega
-  have hβ : betaAt c j.val r.val = slotAt c (L + 2) 0 := by unfold betaAt; rw [hbs]
-  set P := FlockComplete.padsOf (UE.tapeZk τ) j.val r.val Ly with hP
-  have hhs : P.h.size = Ly.len := FlockComplete.padsOf_size _ _ _ _
-  have hpH : P.padH.size = _root_.Flock.Zk.K_PAD := by simp [hP, FlockComplete.padsOf]
-  have hms : P.mu.size = Ly.len := by simp [hP, FlockComplete.padsOf]
-  have hpM : P.padMu.size = _root_.Flock.Zk.K_PAD := by simp [hP, FlockComplete.padsOf]
-  have hRh : ∀ k (hk : k < 2 ^ 64 + 4), k < Ly.len → k ≠ Ly.hab → k ≠ Ly.tw →
-      FlockSoundness.Refine.fOf (P.h ++ P.padH)[k]! = (τ ⟨j.val, hc⟩).1.2.2.1 r ⟨k, hk⟩ := by
-    intro k hk h1 h2 h3
-    rw [FlockComplete.get_append_left _ _ (by rw [hhs]; exact h1), hP, FlockComplete.padsOf_get _ _ _ Ly k h1 h2 h3]
-    exact tapeH_eq τ hc r ⟨k, hk⟩
-  have hRm : ∀ k (hk : k < 2 ^ 64 + 4), k < Ly.len →
-      FlockSoundness.Refine.fOf (P.mu ++ P.padMu)[k]! = (τ ⟨j.val, hc⟩).1.2.2.2.2.2.1 r ⟨k, hk⟩ := by
-    intro k hk h1
-    rw [FlockComplete.get_append_left _ _ (by rw [hms]; exact h1), ← tapeMu_eq τ hc r ⟨k, hk⟩,
-      getElem!_pos P.mu k (by rw [hms]; exact h1)]
-    simp [hP, FlockComplete.padsOf]
-  have hRpH : ∀ k : Fin _root_.Flock.Zk.K_PAD,
-      FlockSoundness.Refine.fOf (P.h ++ P.padH)[Ly.len + k.val]! = (τ ⟨j.val, hc⟩).1.2.2.2.1 r k := by
-    intro k
-    rw [← hhs, get_append_right' _ _ (by rw [hpH]; exact k.isLt), ← tapePadH_eq τ hc r k,
-      getElem!_pos P.padH k.val (by rw [hpH]; exact k.isLt)]
-    simp [hP, FlockComplete.padsOf]
-  have hRpM : ∀ k : Fin _root_.Flock.Zk.K_PAD,
-      FlockSoundness.Refine.fOf (P.mu ++ P.padMu)[Ly.len + k.val]! = (τ ⟨j.val, hc⟩).1.2.2.2.2.1 r k := by
-    intro k
-    rw [← hms, get_append_right' _ _ (by rw [hpM]; exact k.isLt), ← tapePadMu_eq τ hc r k,
-      getElem!_pos P.padMu k.val (by rw [hpM]; exact k.isLt)]
-    simp [hP, FlockComplete.padsOf]
-  have hRab : (P.h ++ P.padH)[Ly.hab]! = (UE.tapeZk τ).h j.val r.val Ly.fa * (UE.tapeZk τ).h j.val r.val Ly.fb := by
-    rw [FlockComplete.get_append_left _ _ (by rw [hhs]; omega), hP, FlockComplete.padsOf_hab,
-      FlockComplete.padsOf_get _ _ _ Ly Ly.fa (by omega) (by omega) (by omega),
-      FlockComplete.padsOf_get _ _ _ Ly Ly.fb (by omega) (by omega) (by omega)]
-  have hRtw : (P.h ++ P.padH)[Ly.tw]! = (UE.tapeZk τ).h j.val r.val Ly.tx * (UE.tapeZk τ).h j.val r.val Ly.ty := by
-    rw [FlockComplete.get_append_left _ _ (by rw [hhs]; omega), hP, FlockComplete.padsOf_tw,
-      FlockComplete.padsOf_get _ _ _ Ly Ly.tx (by omega) (by omega) (by omega),
-      FlockComplete.padsOf_get _ _ _ Ly Ly.ty (by omega) (by omega) (by omega)]
+  have hβ : (czExe PE x c j).beta r = slotAt c (L + 2) 0 := by
+    show betaAt c j.val r.val = _
+    unfold betaAt
+    rw [hbs]
   have hY1 : (cutE x c w τ j).Y1 r = some _ := cut_Y1_of_ne hY
-  have hyi : ∀ i (h2 : i < (FlockComplete.Replay.InZ.y P
-      (FlockComplete.SimInner.cutCoins (fun k i => slotAt c k i) L)).size),
-      (FlockComplete.Replay.InZ.y P (FlockComplete.SimInner.cutCoins (fun k i => slotAt c k i) L))[i] =
-        (P.h ++ P.padH)[i]! + slotAt c (L + 2) 0 * (P.mu ++ P.padMu)[i]! := by
-    intro i h2
-    simp only [FlockComplete.Replay.InZ.y, Array.getElem_map, Array.getElem_range]
-    rfl
-  rw [hsrc, hpd]
+  rw [hsrc, innerPadsE, innerLayE_tab]
   simp only [repSrcCut, hY1]
-  apply Array.ext
-  · rw [Array.size_ofFn]
-    simp only [FlockComplete.Replay.InZ.y, Array.size_map, Array.size_range, Array.size_append, hhs, hpH, hlen, ← hTE]
-    rfl
-  · intro i h1 h2
-    rw [Array.getElem_ofFn]
-    rw [hyi]
-    refine yAt_of _ _ _ (fun k => (P.h ++ P.padH)[k]! + slotAt c (L + 2) 0 * (P.mu ++ P.padMu)[k]!) ?_ ?_ ?_
-    · intro k hk
-      have hk' : k < (tabC PE x j).z.nE := hk
-      show FlockLevel3.GF128.val ((τ ⟨j.val, hc⟩).1.2.2.1 r ⟨k, by omega⟩ +
-        FlockSoundness.Refine.fOf (betaAt c j.val r.val) * (τ ⟨j.val, hc⟩).1.2.2.2.2.2.1 r ⟨k, by omega⟩) = _
-      rw [← hRh k (by omega) (by omega) (by omega) (by omega), ← hRm k (by omega) (by omega), val_add_mul, hβ]
-    · intro o
-      fin_cases o
-      · show FlockLevel3.GF128.val ((τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inl ⟨Ly.fa, hfaE⟩)) *
-            (τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inl ⟨Ly.fb, hfbE⟩)) +
-          FlockSoundness.Refine.fOf (betaAt c j.val r.val) * (τ ⟨j.val, hc⟩).1.2.2.2.2.2.1 r (padEmb' hz (.inr 2))) = _
-        rw [show hEmb hz (.inl ⟨Ly.fa, hfaE⟩) = ⟨Ly.fa, by omega⟩ from rfl,
-          show hEmb hz (.inl ⟨Ly.fb, hfbE⟩) = ⟨Ly.fb, by omega⟩ from rfl,
-          show padEmb' hz (.inr 2) = ⟨Ly.hab, by omega⟩ from Fin.ext (by simp [padEmb', Composed.padIdx]; exact hE),
-          ← tapeH_eq τ hc r ⟨Ly.fa, by omega⟩, ← tapeH_eq τ hc r ⟨Ly.fb, by omega⟩,
-          ← hRm Ly.hab (by omega) (by omega), val_mul_add_mul, hβ]
-        simp only [Nat.add_zero, hTE, hRab]
-      · show FlockLevel3.GF128.val ((τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inr 0)) +
-          FlockSoundness.Refine.fOf (betaAt c j.val r.val) * (τ ⟨j.val, hc⟩).1.2.2.2.2.2.1 r (padEmb' hz (.inr 0))) = _
-        rw [show hEmb hz (.inr 0) = ⟨Ly.tx, by omega⟩ from Fin.ext (by show (tabC PE x j).z.nE + 1 + 0 = Ly.tx; omega),
-          show padEmb' hz (.inr 0) = ⟨Ly.tx, by omega⟩ from Fin.ext (by simp [padEmb', Composed.padIdx, htx]; exact hE),
-          ← hRh Ly.tx (by omega) (by omega) (by omega) (by omega), ← hRm Ly.tx (by omega) (by omega), val_add_mul, hβ]
-        simp only [hTE, htx]
-      · show FlockLevel3.GF128.val ((τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inr 1)) +
-          FlockSoundness.Refine.fOf (betaAt c j.val r.val) * (τ ⟨j.val, hc⟩).1.2.2.2.2.2.1 r (padEmb' hz (.inr 1))) = _
-        rw [show hEmb hz (.inr 1) = ⟨Ly.ty, by omega⟩ from Fin.ext (by show (tabC PE x j).z.nE + 1 + 1 = Ly.ty; omega),
-          show padEmb' hz (.inr 1) = ⟨Ly.ty, by omega⟩ from Fin.ext (by simp [padEmb', Composed.padIdx, hty]; exact hE),
-          ← hRh Ly.ty (by omega) (by omega) (by omega) (by omega), ← hRm Ly.ty (by omega) (by omega), val_add_mul, hβ]
-        simp only [hTE, hty]
-      · show FlockLevel3.GF128.val ((τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inr 0)) *
-            (τ ⟨j.val, hc⟩).1.2.2.1 r (hEmb hz (.inr 1)) +
-          FlockSoundness.Refine.fOf (betaAt c j.val r.val) * (τ ⟨j.val, hc⟩).1.2.2.2.2.2.1 r (padEmb' hz (.inr 3))) = _
-        rw [show hEmb hz (.inr 0) = ⟨Ly.tx, by omega⟩ from Fin.ext (by show (tabC PE x j).z.nE + 1 + 0 = Ly.tx; omega),
-          show hEmb hz (.inr 1) = ⟨Ly.ty, by omega⟩ from Fin.ext (by show (tabC PE x j).z.nE + 1 + 1 = Ly.ty; omega),
-          show padEmb' hz (.inr 3) = ⟨Ly.tw, by omega⟩ from Fin.ext (by simp [padEmb', Composed.padIdx, htw]; exact hE),
-          ← tapeH_eq τ hc r ⟨Ly.tx, by omega⟩, ← tapeH_eq τ hc r ⟨Ly.ty, by omega⟩,
-          ← hRm Ly.tw (by omega) (by omega), val_mul_add_mul, hβ]
-        simp only [hTE, htw]
-        rw [show Ly.hab + 3 = Ly.tw from rfl, hRtw]
-    · intro k
-      have hk : k.val < _root_.Flock.Zk.K_PAD := k.isLt
-      show FlockLevel3.GF128.val ((τ ⟨j.val, hc⟩).1.2.2.2.1 r (Fin.castLE hz.nPad k) +
-        FlockSoundness.Refine.fOf (betaAt c j.val r.val) * (τ ⟨j.val, hc⟩).1.2.2.2.2.1 r (Fin.castLE hz.nPad k)) = _
-      rw [← hRpH (Fin.castLE hz.nPad k), ← hRpM (Fin.castLE hz.nPad k), val_add_mul, hβ]
-      simp only [hTE, hlen]
-      rfl
+  exact inner_y (zkTab x j) τ (lt_of_lt_of_le j.isLt (jOf_le_cap x)) r (czExe PE x c j) hβ.symm
 
 /-- **`InnerSrcE`'s `triple`**: wherever the shared phases reach table `j`'s rep `r` inner proof, the cut's source
 carries the session's `ρ_in`, `σ_in` at round `l'.size`'s coin (`innerPre_slot`, `innerTripleE`). -/

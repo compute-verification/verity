@@ -182,9 +182,11 @@ theorem rowPorts_words {mj : Lean.Json} {typed : Bool} {ports : Array Port} (h :
 
 -- `split` and `cases` at every branch of `HmRow.rowPorts`' unfolded body
 set_option maxHeartbeats 1000000 in
-/-- `HmRow.rowPorts`' `sha512/row/v1` ports are not segmented (a segmented row is a bit row). -/
-theorem rowPorts_v1 {mj : Lean.Json} {typed : Bool} {ports : Array Port} (h : HmRow.rowPorts mj typed = .ok ports) :
-    ∀ p ∈ ports.toList, p.v2 = false → p.segs = none := by
+/-- `HmRow.rowPorts`' `sha512/row/v1` ports are not segmented (a segmented row is a bit row) and hold sixteen
+bits a word. -/
+theorem rowPorts_v1_bits {mj : Lean.Json} {typed : Bool} {ports : Array Port}
+    (h : HmRow.rowPorts mj typed = .ok ports) :
+    ∀ p ∈ ports.toList, p.v2 = false → p.segs = none ∧ p.bits = 16 * p.words := by
   unfold HmRow.rowPorts at h
   extract_lets (config := { underBinder := false, onlyGivenNames := true }) v2 one at h
   obtain ⟨s, -, h⟩ := except_bind_ok h
@@ -230,12 +232,17 @@ theorem rowPorts_v1 {mj : Lean.Json} {typed : Bool} {ports : Array Port} (h : Hm
     obtain ⟨-, hf⟩ := ite_throw_ok' hf
     simp (config := { zeta := false }) only [jpn] at hf
     cases hf
-    rfl
+    exact ⟨rfl, rfl⟩
   · extract_lets (config := { underBinder := false, onlyGivenNames := true }) want jpw at hf
     replace hf := ite_throw_ok hf
     simp (config := { zeta := false }) only [jpw] at hf
     cases hf
     cases hv
+
+/-- `HmRow.rowPorts`' `sha512/row/v1` ports are not segmented (a segmented row is a bit row). -/
+theorem rowPorts_v1 {mj : Lean.Json} {typed : Bool} {ports : Array Port} (h : HmRow.rowPorts mj typed = .ok ports) :
+    ∀ p ∈ ports.toList, p.v2 = false → p.segs = none :=
+  fun p hp hv => (rowPorts_v1_bits h p hp hv).1
 
 /-! ## What `HmRow.parse` accepted -/
 

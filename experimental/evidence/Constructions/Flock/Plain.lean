@@ -1,13 +1,22 @@
-import Flock.Refusals
-import Flock.WitnessZk
-import Flock.ZkServer.Coins
-import evidence.Constructions.Flock.Frames
-import verity.protocols.Message
+module
+
+public import Flock.Refusals
+public import Flock.WitnessZk
+public import Flock.ZkServer.Coins
+public import evidence.Constructions.Flock.Frames
+public import constructions.Flock.Inlined
+public import verity.protocols.Message
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- One plain circuit table, using the reference verifier's setup and
    refusals. The parent supplies the statement and the verifier's record.
    This module has no sampling algorithm, scheduler or file IO. -/
-namespace Verity.Flock.Plain
+namespace Verity.Flock
+
+namespace Plain
 open _root_.Flock
 open Lean (Json)
 
@@ -43,28 +52,81 @@ def prepare (i : Witness.Inputs) (k : Nat) : V Profile := do
   let (spec,t) ← table i (some (subset n (Array.range k)))
   return ⟨i,n,shape spec t⟩
 
-def setup (p : Profile) (sample : Json) : V (SessionSpec × Stmt) := do
+/-- The session's one table. `tags` are the session's, from the statement's. -/
+def setupWith (zk : Bool) (tags : Witness.Inputs → Tags) (p : Profile) (sample : Json) :
+    V (SessionSpec × Stmt) := do
   let i := p.files
-  let parsed := ProvedScope.circuitOf i.tags i.circuitFile i.tables
-  let (spec, #[t]) ← Refusals.setup TemplateQuery.Desc.parse Program.decode false false parsed i.tags
+  let parsed := ProvedScope.circuitOf (tags i) i.circuitFile i.tables
+  let (spec, #[t]) ← Refusals.setup TemplateQuery.Desc.parse Program.decode zk false parsed (tags i)
     i.circuitFile i.publicFile .empty (coins i) i.tables i.count (some (norm sample)) i.partition i.program
     none none none none none none #[] #[] #[] none (pure ()) (fun _ => pure ()) (fun _ => pure ())
     | throw "expected one table"
   unless shape spec t == p.dimensions do throw "different proof dimensions"
   return (spec,t)
 
-def verify (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) : V Unit := do
+def setup (p : Profile) (sample : Json) : V (SessionSpec × Stmt) :=
+  inlined% setupWith false (fun i => i.tags) p sample
+
+/-- Whether two samples have one canonical text, or neither is there.
+    `Json`'s `==` is a partial function, which no proof evaluates. -/
+def sameSample : Option Json → Option Json → Bool
+  | none, none => true
+  | some a, some b =>
+    match canon a, canon b with
+    | .ok x, .ok y => x == y
+    | _, _ => false
+  | _, _ => false
+
+theorem sameSample_iff (a b : Option Json) : sameSample a b = true ↔
+    (a = none ∧ b = none) ∨ ∃ x y text, a = some x ∧ b = some y ∧ canon x = .ok text ∧ canon y = .ok text := by
+  constructor
+  · intro h
+    match a, b with
+    | none, none => exact .inl ⟨rfl,rfl⟩
+    | some x, some y =>
+      cases e : canon x with
+      | error _ => simp [sameSample, e] at h
+      | ok s =>
+        cases f : canon y with
+        | error _ => simp [sameSample, e, f] at h
+        | ok t =>
+          simp only [sameSample, e, f, beq_iff_eq] at h
+          exact .inr ⟨x,y,s,rfl,rfl,e,h ▸ f⟩
+    | none, some _ => cases h
+    | some _, none => cases h
+  · rintro (⟨rfl,rfl⟩ | ⟨x,y,text,rfl,rfl,e,f⟩)
+    · rfl
+    · simp [sameSample, e, f]
+
+/-- The deployed command's refusals after its check, on a record. -/
+def afterWith (zk : Bool) (tags : Witness.Inputs → Tags) (files : V Circuit → Witness.Inputs → V Unit)
+    (p : Profile) (sample : Json) (t : Stmt) (record : String) : V Unit :=
   let i := p.files
-  let chosen := some (norm sample)
-  unless Witness.recordDraw record == chosen do throw "different sample"
+  let parsed := ProvedScope.circuitOf (tags i) i.circuitFile i.tables
+  let ks := if (tags i).hiddenOutputs then parsed else HmOut.parse (tags i) i.circuitFile i.tables
+  Refusals.after (ProvedScope.checkOf parsed (tags i) zk i.publicFile i.count false false)
+    zk false (tags i) i.tags #[(Setup.ofCircuit t).m] (some (norm sample)) (pure ()) i.program parsed ks
+    (i.program.map ProvedScope.programDigest) record (files ks i) zk i.publicFile i.count
+    (some (.tree (Zk.coinSpec #[i.tags.table])))
+
+/-- The verdict of `check` on the session's one table, then the refusals of
+    the deployed command, in its order. `files` refuses the form of the files. -/
+def verifyWith (zk : Bool) (tags : Witness.Inputs → Tags)
+    (check : SessionSpec → Array Setup → String → Array ByteArray → V Unit)
+    (files : V Circuit → Witness.Inputs → V Unit)
+    (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray)
+    (setup : Profile → Json → V (SessionSpec × Stmt) := setupWith zk tags) : V Unit := do
+  unless sameSample (Witness.recordDraw record) (some (norm sample)) do throw "different sample"
   let (spec,t) ← setup p sample
-  let statement := Setup.ofCircuit t
-  _root_.Flock.verify spec #[statement] record proofs
-  let parsed := ProvedScope.circuitOf i.tags i.circuitFile i.tables
-  let ks := if i.tags.hiddenOutputs then parsed else HmOut.parse i.tags i.circuitFile i.tables
-  Refusals.after (ProvedScope.checkOf parsed i.tags false i.publicFile i.count false false)
-    false false i.tags i.tags #[statement.m] chosen (pure ()) i.program parsed ks
-    (i.program.map ProvedScope.programDigest) record (pure ()) false i.publicFile i.count (some (coins i))
+  check spec #[Setup.ofCircuit t] record proofs
+  afterWith zk tags files p sample t record
+
+def verify (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) : V Unit :=
+  inlined% verifyWith false (fun i => i.tags) _root_.Flock.verify (fun _ _ => pure ()) p sample record proofs setup
+
+theorem verify_eq (p : Profile) (sample : Json) (record : String) (proofs : Array ByteArray) :
+    verify p sample record proofs =
+      verifyWith false (fun i => i.tags) _root_.Flock.verify (fun _ _ => pure ()) p sample record proofs := rfl
 
 /-- Rust runs the internal Flock rounds, including the verifier's challenges.
     The enclosing Lean protocol replays the two terminal replies. Decode their
@@ -78,4 +140,5 @@ def check (p : Profile) (sample : Json) (record : String) {n : Nat}
     (frames : Bits (8*n) × Bits (8*n)) : V Unit :=
   (decode p frames).bind (verify p sample record)
 
-end Verity.Flock.Plain
+end Plain
+end Verity.Flock

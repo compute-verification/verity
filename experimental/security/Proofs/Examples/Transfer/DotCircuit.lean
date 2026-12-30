@@ -1,9 +1,15 @@
-import security.Proofs.Examples.Transfer.DotCheckpoints
-import security.Proofs.Examples.Transfer.OneBlock
-import security.Proofs.Examples.Transfer.Parity
+module
+
+public import security.Proofs.Examples.Transfer.DotCheckpoints
+public import security.Proofs.Examples.Transfer.OneBlock
+public import security.Proofs.Examples.Transfer.Parity
 
 /-! A single block producing all five checked vectors, including the
 normal output. A private answer may use any q wires of the actual circuit. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.DotCheckpoints
 open Verity Program FullHash

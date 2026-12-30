@@ -93,6 +93,8 @@ The experiment specifies the distributions, the efficiency bounds and whether in
 
 ## Normal protocols
 
+Start with [the three security properties of recursion](RECURSION.md). It gives the exact conditions for perfect completeness, preserving soundness bounds and adaptive zero knowledge, then separates the obligations of the inner protocol, outer proof and commitment. The normal form below is a sufficient design for Core.
+
 Fix the public parameters. Group the prover's messages between successive verifier challenges. A complete interaction has the form
 
 $$
@@ -120,7 +122,7 @@ Fix **one verifier** and **one enforced set** $\mathcal E$ across all prover inp
 
 A [bounded interaction](../verity/protocols/Dataflow.lean) can choose branches and iteration counts from earlier messages. Public parameters bound both arms and every loop. Private choices can affect the next step through a prover reply. Both inner parties may see the full preceding transcript. Keep an independent attester outside this transformation.
 
-[Normalization](../verity/protocols/proof/Normalize.lean) reserves a slot for every possible reply and challenge. An unused reply must contain zeros. The verifier still sends fresh bits in every reached challenge slot. **Before each message arrives**, both parties can tell from the preceding messages whether the original argument uses it. [`Normalized.project`](../verity/protocols/proof/Normalize.lean) keeps exactly those messages, in order.
+[Normalization](../verity/protocols/proof/Normalize.lean) reserves a slot for every possible reply and challenge. An unused reply must contain zeros. The verifier still forwards the supplied bits in every reached challenge slot. The [same graph](../evidence/Proofs/Examples/Recursion.lean) can forward a constant bit or a uniform one. Freshness is a claim about the input distribution given the history before release. **Before each message arrives**, both parties can tell from the preceding messages whether the original argument uses it. [`Normalized.project`](../verity/protocols/proof/Normalize.lean) keeps exactly those messages, in order.
 
 * **Acceptance.** [`Normalize.replay_iff`](Proofs/Protocols/Normalize.lean) proves that on every complete transcript with the required widths and zero padding, the padded verifier accepts exactly when the original argument accepts the projection. Both reject malformed branch selectors. Replay checks the widths and challenge requests and recomputes the public functions. Prover replies are arbitrary. [`Normalize.period_replay`](Proofs/Protocols/Normalize.lean) starts from the actual period verdict and uses the exact declaration approved by policy.
 * **Randomness.** [`Normalized.publicCoins`](Proofs/Protocols/Recursion.lean) assumes that each reserved challenge is uniform given the full history before release. Include earlier unused bits and any other information the prover has. Then each projected challenge of that width is uniform given its position and that same history. Count all runs, including refusals. A run that reaches a challenge must receive its bits, even if the prover later aborts. [`projected_iff`](Proofs/Protocols/Recursion.lean) connects each projected challenge to the slot that supplied it.
@@ -155,33 +157,189 @@ The choice of which challenge to keep must precede its release. In [one example]
 
 The [matrix SPOT example](../evidence/Examples/Rounds/Period.lean) has schedule $(2,1)$. The first two bits choose a stage-one block. After the prover commits to its stage-two inputs and outputs, one bit chooses a child. [Lean proves](../evidence/Proofs/Examples/Recursion.lean) the public-coin condition for both requests in the finite experiment, for any intermediate reply depending on the first sample, including an abort. Copying the first bit as the second challenge gives the same schedule and the same individual frequencies. Given the first sample, however, the copied bit is certain.
 
-**From coins to samples.** The challenge is the raw bit string. A sampling design maps it to blocks. To choose one of three blocks, two fair bits give four equally likely strings. A total selector can assign two strings to one block and one to each of the others. The [coverage proof](Definitions/Protocols/SPOT.lean) must use those actual weights. Exact uniform selection is impossible with any fixed number of fair bits because three never divides a power of two. The [bounded rejection sampler](../evidence/Constructions/Subset.lean) can run out of bits on a well-formed challenge. Such a refusal matters for perfect completeness.
+**From challenges to samples.** The challenge is the raw bit string. A sampling design maps it to blocks. To choose one of three blocks, two fair bits give four equally likely strings. A total selector can assign two strings to one block and one to each of the others. The [coverage proof](Definitions/Protocols/SPOT.lean) must use those actual weights. Exact uniform selection is impossible with any fixed number of fair bits because three never divides a power of two. The [bounded rejection sampler](../evidence/Constructions/Subset.lean) can run out of bits on a well-formed challenge. Such a refusal matters for perfect completeness.
 
 **What execution must preserve.** The [definition of public coins](Definitions/Protocols/Recursion.lean) uses only a distribution of runs, a history and a message. The history is taken before the challenge, with all subsequent outcomes counted, including failures. The verifier can sample a private random tape in advance if each unused segment remains independent of that history. [Lean proves](Proofs/Protocols/Recursion.lean) that a reached challenge in graph execution has the required distribution exactly when its source does. A deployment must justify the source, the release order and the information included in the history. The prover can run arbitrary software.
 
 ### Privacy through recursion
 
-The inner prover can reveal its entire declaration to the inner verifier. The auditor sees a different interaction. First it receives commitments and sends challenges. Then it verifies an outer proof that the commitments open to an accepting inner transcript.
+**Which inner protocols work?** The inner verifier may learn the whole secret. The question is what reaches the external verifier. For Core’s fixed layout, with perfectly hiding commitments and the outer interface specified below, there is an exact test on the inner protocol.
 
-The [relation checked inside the proof](Proofs/Protocols/Conceal.lean) has two inputs. The public statement contains the fixed inputs of the inner argument, the commitments and the challenges actually issued. The private witness contains the corresponding replies and commitment randomness. For a normalized graph, `check_graph` identifies the exact opening check passed to the outer proof. `relation_iff` says exactly when this relation holds. The openings must reconstruct a transcript with the required widths and padding, and the original argument must accept its active messages. Establishing this relation from the outer verifier’s verdict requires a sound proof system.
+> Fix the public data. For **each fixed script of answers**, the **distribution of the stopping point** must be the same for all supported secrets. Efficient simulation additionally requires an efficient way to sample one reference view for each adaptive auditor.
 
-**What can the auditor learn?** The [experiment](Properties/Recursion.lean) runs the composed graph. With its auxiliary input and random tape fixed, the auditor chooses each reply from its local history and newly delivered messages. Its view includes its own arguments and replies, skips and the branch choices delivered to it. Only reached prover actions advance the prover’s private tape. A deployment must also account for any observable timing, attester traffic or other side information.
+The stopping point records whether the public statement is available and, if it is missing, how many verifier turns were skipped. The number of *active* challenges in the original interaction can depend arbitrarily on the secret.
 
-**How to obtain one simulator.** The [composition theorem](Proofs/Protocols/Privacy.lean) builds one simulator for each auditor. It samples the visible commitments, runs the auditor to obtain its challenges, then simulates the continuation, including any skips. To compare the result with a real run, the argument proceeds in reverse order.
+#### How to run the test
 
-1. **Simulate the proof.** Fix the first phase. Varying the outer random tape must leave that phase unchanged. Give the outer simulator the auditor’s state and the public statement or an indication that it is incomplete. On a true statement, require zero knowledge for the continuation. When an input is missing or an opening is invalid, justify the simulation separately. Even a skipped verifier turn is observable.
-2. **Simulate the commitments.** Replace the first phase by its public simulation, then continue with the same outer simulator. Hiding must cover the whole first phase against adaptive challenges, including the number and lengths of commitments and whether the statement was completed. Tests of that phase must include running the simulated continuation and testing its result.
+Take the [normalized slots](../verity/protocols/proof/Normalize.lean) of `Protocol (Port I p v) X Y`. Both arms of a choice and every copy of a bounded scan reserve slots. The public inputs, layout, prover implementation and distribution of private tapes are fixed. Only the secret varies.
 
-One simulator per auditor must work across all supported private inputs. Its efficiency is a premise. For nonempty finite experiments with $R$ equally weighted first-phase choices and $T$ independent proof choices, suppose the two distinguishing advantages are bounded by $\delta/R$ for the commitments and $\varepsilon/T$ for the proof. Then `private_recurse` gives
+1. Write down a script giving an arbitrary bit string or refusal at each challenge position. Include malformed strings. Draw a private tape for the inner prover.
+2. Walk the slots in order. Append the scripted answer at each challenge, even an inactive one. At a reply, evaluate the source predicate on the prefix. Append the correctly sized reply if active and zeros of that width otherwise.
+3. On refusal, missing private input, failed reply or wrong reply width, stop. Return the number of **remaining** challenge slots. A refused turn was reached and counts as an action. If the walk finishes, return a distinct success symbol.
+
+This is [`stopAt`](Properties/Slots.lean). In Lean, `none` means a complete statement and `some 0` means a missing statement with zero skips. They differ when a final reply fails after the last challenge. The walk uses neither commitments nor an outer proof. Success here means availability, even if the statement is malformed.
+
+For script $c$, secret $x$ and inner tape $r$, let $K_c(x,r)$ be this result. The test is
 
 $$
-\frac{T\delta + R\varepsilon}{RT}
-= \frac{\delta}{R} + \frac{\varepsilon}{T}.
+\forall c,\ \forall x,y\ \text{supported},\qquad
+K_c(x,R) \overset{d}{=} K_c(y,R).
 $$
 
-[Lean counts outcomes](Definitions/Protocols/Recursion.lean) for each permitted test. Include failures in both denominators. The proof bound must hold after each reached first-phase history. No independence between a commitment and the challenge chosen in response to it is required.
+For a deterministic prover, compare the two results directly. With random tapes, compare the distributions including multiplicities. Requiring equality on each tape separately could exclude private protocols.
 
-**Where perfect completeness helps.** For every supported secret and every well-formed challenge sequence, require that the honest prover can supply the necessary inputs and produce valid openings for an accepting transcript. This leaves only malformed interactions needing separate failure analysis. [One private bit](../evidence/README.md#a-verifier-that-chooses-its-challenges) illustrates why this matters. A missing private input can reveal which branch ran solely through whether the proof starts.
+| [Checked examples](../evidence/Proofs/Examples/Privacy.lean) | Secret zero | Secret one | What the auditor learns |
+|---|---|---|---|
+| Honest replies and two one-bit answers | One active challenge, complete | Two active challenges, complete | Both positions are visible for either secret |
+| Withhold the second private input | Padding succeeds, complete | Active reply fails, one skip | Delivery of the second challenge distinguishes perfectly |
+| Malformed challenge before a final batch of two replies | First reply fails, zero skips | Second reply fails, zero skips | Failure is visible. The failing slot stays hidden |
+
+#### From full zero knowledge back to the source
+
+[**`private_stopping_iff`**](Proofs/Protocols/Stopping.lean) proves the equivalence for the graph returned by `inner |> recurse blinding commit outer`. Work backwards through these lemmas. Each row removes one part of the experiment.
+
+| Step | What remains to prove | Why the reduction works |
+|---|---|---|
+| [`Private`](Definitions/Goals.lean) → [`private_iff_common`](Proofs/Protocols/Leakage.lean) | Equality of laws plus [`Sampleable`](Definitions/Protocols/Leakage.lean) for one supported reference | One efficient sampler per auditor must serve **every** supported secret. Equality lets the reference sampler serve them all. |
+| [`private_views_iff`](Proofs/Protocols/Scripts.lean) | Equality of full logs for each fixed script | Every candidate log fixes the answers on the path to that log. This holds for arbitrary Core graphs, even with branches, loops and failures. |
+| [`private_prefix_iff`](Proofs/Protocols/Scripts.lean) | Equality of the chosen prefix observation for each script | The continuation uses the public boundary. It suffices to read a statistic whose distribution determines the boundary distribution. |
+| [`stopping_iff`](Proofs/Protocols/Stopping.lean) | Equality of $K_c$ laws | Given the stopping point, fresh commitments to zeros reproduce the visible batches. Conversely the prefix log and statement availability reveal $K_c$. |
+| [`total_stop`](Proofs/Protocols/Stopping.lean) | A sufficient local check | If every reached reply succeeds, only the script can cause a stop. |
+| [`TotalReplies.normalize`](Proofs/Protocols/Replies.lean) | A check on one operation | Total replies on arbitrary input wires suffice for totality of the whole normalized graph. |
+
+**Why can we fix the answers?** Pick a candidate log $h$ and an adaptive auditor $A$. If a recorded answer disagrees with what $A$ would do given the earlier log and current arguments, $h$ has probability zero. Otherwise form a script from the recorded answers. On the same prover tape, the scripted run produces $h$ exactly when the adaptive run does. [`script_fiber`](Proofs/Protocols/Scripts.lean) proves this by replaying the graph, including local computations, skips and branch choices. In Core the script index is the number of previous observations, starting at zero. A skip or choice occupies a position and needs no answer. The script can differ for each candidate log. The proof establishes exact equality of laws and supplies no algorithm for efficient sampling.
+
+**Why does the stopping point suffice?** A verifier turn receives the previous answer (initially the public inputs) and all pending commitments together. If one input is missing, the whole batch is suppressed. The last batch reaches the statement even when there is no further challenge. [`routed`](Proofs/Protocols/Routing.lean) proves the deliveries from the compiled wires for every auditor, including for partial providers. With a script fixed, the prover’s messages and stopping point depend only on the secret and inner tape. Replace the commitments in every delivered batch with fresh commitments to zeros of the same widths. Perfect hiding preserves the law. Any generated commitments for a failed batch are discarded. This constructs the prefix from $K_c$ and public data alone.
+
+**What makes the equivalence exact?**
+
+* Use finite, equally weighted tape lists, allowing repetitions. Choose a supported reference input. Use nonempty experiments to interpret counts as probabilities. Fix the auditor’s auxiliary input and randomness in its algorithm.
+* The inner tape, fresh blinding draws and outer tape are sampled independently. [`prefixSupply` and `combined`](Properties/Slots.lean) keep the inner provider separate from the masks and the later tape. At each index, every message of a layout width and the zero string of that width must have identical commitment laws. Outer randomness must preserve the reserved first-phase inputs.
+* For sufficiency, the continuation law on each reached history must be simulatable from the script, prior log and optional public statement. Include refusals and malformed histories. For necessity, a decoder given the script and final log must recover **only the stopping point**. [`extend_invariant` and `reflect_invariant`](Proofs/Protocols/Scripts.lean) separate these directions. The decoder need not recover any commitment or the statement. This visibility condition is sufficient for the converse. Some individual protocols may satisfy both sides even without a decoder.
+* Scope checking alone gives no decoder. In [`Opaque.same_view`](../evidence/Proofs/Examples/Privacy.lean), the last reply can fail with zero skips or produce a complete statement. The outer prover always withholds its message. In both cases the only verifier action is skipped. The two final logs agree although the stopping points differ. This deliberately incomplete wrapper isolates the need for visibility. Use `private_views_iff` directly in such cases.
+* [`Sampleable`](Definitions/Protocols/Leakage.lean) concerns the full **adaptive** view. A public supported representative with efficient execution suffices. The reference specifies a distribution and the simulator receives no secret. Lean leaves the efficiency predicate and uniformity across public parameters to the application. A proof about counts alone gives neither an efficient sampler nor an online simulator.
+
+This explains why a condition on uncompiled source syntax alone cannot characterize arbitrary wrappers. A prover can send openings in an outer message. A wrapper can also hide an otherwise observable choice. The exact reduction identifies the assumptions needed in each direction.
+
+#### How the local proofs compose
+
+The table follows the intermediate values inside `recurse`. Both `normalize inner` and `recurse blinding commit outer inner` derive the same schedule. [`Normalize.graph_iff`](Proofs/Protocols/Normalize.lean) applies to the fixed graph. [`transfer_recurse`](Proofs/Protocols/Transfer.lean) applies to the recursive graph and charges the errors for obtaining a checked opening and relating it to the original replies.
+
+Start with the [two-node example](../evidence/Proofs/Examples/Privacy.lean) and the [interaction rule](../verity/README.md#from-a-computation-to-an-interaction). Follow one of two independent arguments through the same program.
+
+| Program | Availability and privacy | Acceptance |
+|---|---|---|
+| One operation | [`TotalMove`](Properties/Slots.lean) checks the provider and width on every input. A challenged computation needs a live send request. | [`replay_challenged_eq`](Proofs/Protocols/Normalize.lean) reads the expected challenge and response, checks both widths and verifies the response. |
+| `g.expand (implement rule)` | [`TotalReplies.expand`](Proofs/Protocols/Replies.lean) lifts local availability to the graph. | [`replay_expand`](Proofs/Protocols/Normalize.lean) lifts an operation’s verifier semantics to the graph, including the unused transcript suffix. |
+| `fixed := Normalize.schedule inner` | [`TotalReplies.normalize`](Proofs/Protocols/Replies.lean) implies totality on reached histories. [`total_stop`](Proofs/Protocols/Stopping.lean) makes stopping public. | [`replay_iff`](Proofs/Protocols/Normalize.lean) identifies a canonical accepting transcript with accepting replay of its active projection. |
+| `hidden ← fixed.conceal blinding commit` | [`private_conceal`](Proofs/Protocols/Slots.lean) simulates the prefix for each adaptive auditor. It needs no acceptance premise. | [`ready_conceal`](Proofs/Protocols/Slots.lean) uses perfect source replay to obtain a true statement on a well-formed delivery. It needs no hiding premise. |
+| `hidden.recurse outer` | [`resume_close`](Proofs/Protocols/Adaptive.lean) handles the three continuations. [`private_recurse`](Proofs/Protocols/Privacy.lean) composes their simulation with prefix privacy. | [`perfect_iff`](Proofs/Protocols/Completeness.lean) characterizes honest success. [`ready_generated`](Proofs/Protocols/Completeness.lean) handles individual honest draws. Soundness has its own assumptions below. |
+
+**How local is totality?** The easiest rule checks a reply on arbitrary wires. It composes through `comp`, `withInput`, both arms, maps and scans. This can overstate the work. A decoder may fail on values its predecessor never emits. [`Total.append_iff`](Proofs/Protocols/Replies.lean) gives the exact weaker obligation for two consecutive slot lists. Prove the first part total, then prove the suffix total only on histories the first part can produce.
+
+**How local is stopping?** Keep the same secret, tape and complete history across the boundary. [`stopAt_append`](Proofs/Protocols/Replies.lean) adds every suffix challenge to the skip count if the prefix failed. Otherwise it runs the suffix at the reached history, advancing the challenge and reply indices separately. Comparing isolated fragments after averaging out shared randomness is unsound. For instance, reveal a fair bit $r$ in one fragment and $r \oplus x$ in the next. Each marginal is uniform and the pair reveals $x$.
+
+#### How to prove privacy for a new protocol
+
+[**`private_normalize`**](Proofs/Protocols/Slots.lean) is the constructive sufficient theorem. It gives a simulator and an error bound for adaptive verifiers. It needs no prefix decoder or supported reference. Start with fixed inputs safe to disclose. [`conceal_iff`](Proofs/Protocols/Routing.lean) proves that concealment succeeds for every normalized interaction with distinct parties. The outer graph must pass Core’s scope check.
+
+| Obligation | Who discharges it |
+|---|---|
+| [`Total`](Properties/Slots.lean) on reached histories, including malformed answers | The protocol author proves that each active private request yields a reply of the declared width. Padding bypasses the source request and still consumes blinding randomness. |
+| Perfect acceptance on [`Generated`](Properties/Slots.lean) transcripts | The protocol author proves source replay accepts the active projection for all correctly sized challenges, including unused ones. |
+| Private inputs | Supply the source at logical reply index $k$ (including padding), a typed provider returning the requested mask, and the outer provider. [`feeds` and `combined_first`](Proofs/Protocols/Routing.lean) prove the physical indexing and first-phase stability. |
+| Hiding, outer ZK and simulator cost | The construction supplies single-message hiding, closure under the simulated continuations, adaptive auxiliary-input outer ZK, public handling of malformed complete statements and efficiency of the composed simulator. |
+
+The compiler proofs derive the remaining facts. [`follows` and `prefix_ideal`](Proofs/Protocols/Slots.lean) connect actual deliveries to the dummy prefix. On complete, well-sized histories, [`opens`](Proofs/Protocols/Slots.lean) recovers the exact openings and canonical transcript. [`ready_of_replay`](Proofs/Protocols/Adaptive.lean) and [`relation_iff`](Proofs/Protocols/Conceal.lean) establish a true outer statement. On missing statements [`outer_skips`](Proofs/Protocols/Scope.lean) proves exactly one skip for every outer verifier action, including scan copies.
+
+The simulator sends fresh commitments to zeros, lets the auditor choose its challenges from the simulated history and resumes from the resulting log. It uses the outer simulator on well-sized statements, a public rejection path on malformed complete statements and the graph’s skip count on missing ones. Honest-verifier ZK alone leaves the adaptive continuation uncovered.
+
+The order of the proof matters. First replace the outer proof on **real**, well-sized histories, where replay establishes truth. Then replace commitments, starting with the last. Dummy commitments need not have accepting openings. The simulator must run within budget on those inputs too, but its ZK guarantee is used only on true statements.
+
+For $M$ equally weighted choices per mask, $T$ outer tapes, single-send advantage $\delta/M$ and outer advantage $\varepsilon/T$, [`hidden` and `loss_eq`](Proofs/Protocols/Adaptive.lean) with [`private_recurse`](Proofs/Protocols/Privacy.lean) give
+
+$$
+\operatorname{Adv} \le d\,\delta/M + \varepsilon/T.
+$$
+
+Each single-message test runs the remaining dummy simulation before applying the final test. [`statistical`](Proofs/Protocols/Slots.lean) handles unrestricted tests. A computational application must justify the resource bounds for auditors and composed tests. Count refusals, failures and unused random draws in the experiment. A small error on each fixed script can grow under adaptation. In [`adaptive_gap`](Proofs/Examples/Leakage.lean) a fixed guess matches a random bit on half the tapes. An auditor that first sees the bit matches it on every tape.
+
+#### What can be relaxed?
+
+* **Continuation.** [`private_cut_iff`](Proofs/Protocols/Preservation.lean) needs only equality of the prefix laws and the conditional laws of the final log given a readable prefix, plus efficient sampling of the common law. This averages over all hidden states reaching the same observation.
+* **Commitment hiding.** [`private_stopping_on_iff`](Proofs/Protocols/Stopping.lean) allows a reference message for each script, slot index and width. [`Covered`](Properties/Slots.lean) restricts the comparison to reachable replies that survive delivery. A failing pending batch imposes no hiding obligation. A verifier who refuses after delivery still sees that batch.
+* **Fixed layout.** For a general [`Dialogue`](Definitions/Protocols/Leakage.lean), test the joint law of the visible requests **and ending** on each script. The abstract script numbers requests from one. Include observable tags, widths, skips and failures in the trace unless they can be reconstructed from it and the auditor’s actions. [`private_traces_iff` and `adaptive_iff`](Proofs/Protocols/Leakage.lean) give the exact criterion when this trace is the view. [`private_iff`](Proofs/Protocols/Leakage.lean) transfers it through a faithful, readable ideal interface. [`Follows`](Properties/Schedule.lean) allows the next visible step to depend on simulated commitments.
+* **Round count.** [`rounds_iff`](Proofs/Protocols/Leakage.lean) suffices for identical request formats and a single ending. A visible tag or different ending breaks that reduction. Even identical marginal length laws can leak when correlated with the auditor’s challenge. See the [separations](Proofs/Examples/Leakage.lean).
+* **Control flow.** Public control implies a common control law. A common law implies trace privacy if the control record and script determine the trace ([`of_public`, `of_control`](Proofs/Protocols/Leakage.lean)). Secret control can disappear entirely. A fixed schedule is sufficient. [Padding](Proofs/Protocols/Leakage.lean) can create one given a public bound, compatible formats and hidden private results. The abstract model also permits finite runs with no common bound.
+* **Totality and completeness.** Total replies simplify simulation. The exact stopping test permits partial replies. Perfect inner completeness justifies invoking ZK for true statements. Other outcomes need their own simulation argument. Honest acceptance still needs completeness of the outer proof.
+
+#### What does acceptance buy?
+
+For ordinary soundness, [`Online.preserves`](Proofs/Protocols/Online.lean) needs consistent opening choices on the surviving trials. [`preserves_of_binding`](Proofs/Protocols/Online.lean) shows when ordinary outer soundness and perfect binding suffice for an unrestricted prover class. The [resource-bounded version](RECURSION.md#how-to-get-an-online-prover) requires an admissible decoder and accounts for simulation work. The following is an alternative when one has an extractor.
+
+[`sound_conceal`](Proofs/Protocols/Conceal.lean) bounds acceptance on a fixed false public input. Fix the prover, its inputs and other randomness. Use the product of the honest challenge samples, counting every refusal. The bound adds three errors on this same sample space.
+
+1. The outer proof accepts but the extractor fails to supply a checked opening of the actual public statement.
+2. The opening disagrees with one padded prover that produces replies online from the earlier transcript. This is where binding, extraction, and the link to the issued challenges matter. A consistent opening found after the last challenge does not by itself give an efficient online prover.
+3. The source verifier accepts the projected exchange with a fixed private padding tape. [`transfer`](Proofs/Protocols/Padding.lean) supplies one such tape across the entire challenge experiment. Charge this tape and the simulation work to the source prover.
+
+Use the same challenge law in the inner soundness bound. [`publicCoins`](Proofs/Protocols/Recursion.lean) transfers uniformity conditional on the full earlier history, including unused challenges. The privacy auditor can choose its answers freely.
+
+**A value and a wire.** [`Product.checked`](../evidence/Proofs/Examples/Privacy.lean) illustrates one multiplication over $\mathbb F_2$. With public operands $a,b$ and challenge $(s,t)$ the verifier checks $T=(a+s)(b+t)$ and returns $ab$. For $a=b=0$, sending zero passes three of four challenges. On that success set $T$ is an available constant. Across all four challenges $T$ equals one exactly once. Each wire in $\{0,1,s,t\}$ equals one zero, two or four times. That gives the novelty premise of [`Complexity.subtract`](Proofs/Complexity/Subtract.lean) for these wires. [`Product.correspondence`](../evidence/Proofs/Examples/Privacy.lean) proves [`Matches`](Definitions/Correspondence.lean) if all four replays pass and the raw response comes from one eligible wire in the actual computation across all four runs. Recovering $T$ from an opening alone cannot identify that wire. A sketch, digest or commitment needs its own connection to the values credited. Count shared sources once.
+
+**What is counted?** For $d$ reserved replies and $q$ challenges, [`conceal_counts`](Proofs/Protocols/Routing.lean) gives $3d+q$ reserved action nodes including $q$ verifier turns. The three prover nodes are the reply, blinding request and commitment. [`actions_comp`](Proofs/Dataflow.lean) appends the outer actions. This measures the schedule. Local work can be recomputed across replies and needs separate accounting. [Core’s view](Properties/Recursion.lean) records delivered arguments, answers, skips and delivered branch choices. It omits timing, private routing state, private turn counts, attester traffic and other side channels.
+
+### When does recursion preserve a claim about the actual prover?
+
+**Keep the execution fixed.** An opening gives a transcript. A construction may need a value at a particular gate, a deadline, or the same sources across several executions. Replaying a different prover that sends the right messages can change every one of these facts.
+
+Fix the whole experiment, including the prover, its input, the challenge law and any auxiliary randomness. Let $A$ mean recursive acceptance. Let $B$ be the premise the construction needs **on that run**. For example, $B$ could say that the inner verifier accepts the actual raw messages. On a finite list of trials write $|F|$ for the count of event $F$, including multiplicities. Keep refusals in the list. [`Transfers.iff_events`](Proofs/Protocols/Transfer.lean) gives the exact price of preserving all joint bounds.
+
+$$
+|A \setminus B| \leq \delta
+\quad\Longleftrightarrow\quad
+\forall F,\quad |A\cap F| \leq |B\cap F|+\delta.
+$$
+
+For necessity take $F=\neg B$. For sufficiency split at $B$. A particular failure test can cost less. The equivalence quantifies over **all run events**, including events that distinguish two executions with identical outputs.
+
+* **One execution.** Take $F$ to be failure of a property of the actual computation. [`sound_actual`](Proofs/Protocols/Transfer.lean) uses the verdict and program replay from the same [`observe`](Properties/Period.lean). A missing replay cannot witness the property. If the construction bounds $|B\cap F|$ by $\eta$, the recursive bound is $\delta+\eta$.
+* **A family of executions.** Keep the actual runs in $A\cap B$. [`Transfers.family`](Proofs/Protocols/Transfer.lean) passes a family of size greater than $k$ to the construction whenever $|A|>k+\delta$. Recheck any hypothesis about its support. Many accepting trials can repeat a single challenge. Fixed sources, distinctness and savings must all refer to the same family.
+
+#### Two ways to cross the commitment
+
+[`Slots.statement_eq`](Proofs/Protocols/Routing.lean) identifies the public statement with the inputs, challenges and commitments from the execution log, even for arbitrary prover replies. [`Opened.transcript`](Proofs/Protocols/Transfer.lean) recovers an accepting opening on runs covered by outer soundness. There are two different uses of that fact.
+
+1. **Use the earlier raw answers.** [`Aligned`](Properties/Recursion.lean) says every opening of a delivered commitment agrees with the corresponding earlier reply, including padding. Binding and evidence that the actual reply and mask produced the commitment suffice. [`transfer_recurse`](Proofs/Protocols/Transfer.lean) adds the outer and alignment exception counts. [`Accepted.replay`](Proofs/Protocols/Transfer.lean) then erases padding and replays the source interaction. A construction using this route still needs its execution argument on these runs.
+2. **Use what determined the commitment.** Sometimes the construction only needs the opened value to be a function of a particular observation. [`factors_iff`](Proofs/Protocols/Transfer.lean) gives the exact test on the surviving executions. Whenever two observations agree, the required values must agree. Choose a representative for each observation that occurs. This proves existence, with no efficiency claim. It works for a bound against arbitrary postprocessing.
+
+Binding alone cannot justify the first route. In [`wrong_wire`](../evidence/Proofs/Examples/Hashing.lean) the prover puts one on the private reply wire and commits to zero. The recursive verifier checks the unique valid opening and accepts. The raw exchange fails. Core allows the prover to choose its reply at each reached action. The second route still works when the commitment itself supplies the observation required by the construction.
+
+#### Test case · one hash query
+
+Fix a base run $x$. Draw a fresh hash seed $h$ independently. The prover may query $q(x)$ once or skip the query. Let $o$ be the optional result. Suppose the commitment is determined by $(x,o)$, the digest encoding is injective and the commitment binds. On two sound accepting runs with the same $(x,o)$ the same commitment opens to both required digests. Hence the digests agree. [`hashed`](../evidence/Proofs/Examples/Hashing.lean) proves this using the third reached prover action of the compiled graph. The private reply may be unrelated. The outer proof can subsequently depend on the seed.
+
+Now suppose the target is $T(x)$ and the digest has $N$ possible values. [`Fresh.miss`](Proofs/Protocols/Hashing.lean) needs only uniformity and pairwise independence. If the query misses $T(x)$, even after observing $o$ the target digest is uniform. Split by the observed result and sum. The seed stays hidden except for the permitted oracle response until the commitment is fixed, or the same dependence must be proved by other means. Collision resistance alone gives no such law.
+
+Let $E$ consist of trials that accept, satisfy the required evidence and query the target. Let $p$ be the fraction of base runs with at least one seed represented in $E$. Write $e$ for the fraction of all trials that accept without the required evidence. [`support_bound`](Proofs/Protocols/Hashing.lean) proves, with integer counts,
+
+$$
+\Pr[A] \leq e + p + \frac{1-p}{N}.
+$$
+
+A represented base run contributes at most one. Every other base run either misses the target or has no surviving success. This is why the guessing term applies only to the missing fraction. [`of_observation`](Proofs/Protocols/Hashing.lean) turns the bound into [`Matches`](Definitions/Correspondence.lean) on $E$ given fixed eligible sources for the query bits. A different wire on each run would leave a [gap](Proofs/Examples/Moving.lean).
+
+For two products $T=((a+s)(b+t),(a+s)(d+u))$ over $\mathbb F_2$, draw $(s,t,u)$ uniformly. On any seven of eight challenges the two functions differ from each other and from each available bit in $\{0,1,s,t,u\}$. Thus
+
+$$
+\Pr[A] > e + \frac34 + \frac{1}{4N}
+$$
+
+forces the required support. [`Products.recursed`](../evidence/Proofs/Examples/Hashing.lean) fixes a program, input and random tape, runs the recursive graph and indexes the resulting unrolled circuit by gate number. Its evidence premise charges any accepting trial without a checked opening, program replay or materialized query bits at the designated positions. Padding the trace with zeros cannot supply missing gates. [`Complexity.subtract`](Proofs/Complexity/Subtract.lean) then reduces the combined cost of gates and extra input bits by at least two units when both products are supplied free to a common trace decoder on $E$.
+
+**What was checked.** The finite test uses all eight affine hashes of two bits to one bit and transparent binding commitments. The verifier checks the opening itself. All 64 honest trials pass. Making one query on $(T_1,T_1)$ gives exactly 56 acceptances in 64 recursive trials, with a target query on only six challenges. The strict threshold is necessary for the support conclusion.
+
+**What remains assumed.** An application must justify the outer error, the binding or agreement used, the challenge and oracle laws, the information available before commitment and the placement of the actual query inputs. The test supplies no hiding. The saving is a conditional reconstruction bound. Pricing the supplied values and justifying a physical device, traffic or deadline claim remain separate obligations.
 
 ## Composition
 
@@ -286,7 +444,7 @@ Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the prop
 
 #### Three families of properties
 
-Choose the prover before drawing $w=(x,r)$, where $x$ is the task input and $r$ contains the challenges that affect the computation. Write $X(w)$ for the available input bits. The **declared function** $f$ returns the values to be checked. The **actual function** $g$ returns any selected outputs of the prover, possibly its entire trace. Both take the same draw. The prover can share arbitrary work between them.
+Choose the prover before drawing $w=(x,\sigma)$, where $x$ is the task input and $\sigma$ contains the challenges that affect the computation. Write $X(w)$ for the available input bits. The **declared function** $f$ returns the values to be checked. The **side function** $g$ returns any selected outputs of the prover, possibly its entire trace. Both take the same draw. The prover can share arbitrary work between them.
 
 1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
 2. **Circuit complexity.** [`Size X f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from $X$ throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates whenever $\Pr[E]>\alpha$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
@@ -294,13 +452,25 @@ Choose the prover before drawing $w=(x,r)$, where $x$ is the task input and $r$ 
 
 [**Distributional communication complexity.**](Proofs/Transfer/DistributionalComm.lean) When the comparison starts with $x$ alone, `DistributionalComm` lets an independent seed select a circuit. Together with $x$ it must reproduce the original joint distribution of draws, preserving $x$. Each circuit must meet the budget and agree on the relevant draws. [Deterministic computations](Proofs/Transfer/DistributionalComm.lean) use one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks.
 
+#### Two multiplications sharing a weight
+
+[Run the calculation](Proofs/Examples/Transfer/TwoMul.lean) with one fixed weight bit, two input bits $x$ and three independent uniform challenge bits $\sigma$. The two products share the same masked weight. The example selects both masked products as $f$.
+
+* Fix $x$. Joint success on at least seven of eight challenges needs two NANDs per selected product, allowing arbitrary sharing. At zero operands, four gates suffice for both products on every challenge.
+* Fix $\sigma$. Each product is zero, an input bit or its negation. Two one-input blocks can supply the products and original inputs together.
+* Fix the circuit and output wires across both axes. If joint success exceeds $3/4$ over the product distribution, one input row also clears that threshold. Its two outputs must come from distinct computed gates. [`by_columns`](Proofs/Transfer/Columns.lean) substitutes both gates throughout the circuit. For each fixed challenge the resulting circuit reproduces the full trace wherever those wires were right. The remaining $G-2$ gates are charged in addition to the cost of supplying the inputs and products.
+
+[The integer instance](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) proves the same statements for bit zero of each actual D1 accumulator on a 2×1 example. A protocol that reveals a digest still needs a separate argument identifying the wires. A larger shape or different noise distribution needs its own bounds.
+
 #### What transfers to the actual computation?
+
+Write $\mathrm{Cost}_E(f)$ for the minimum gate count on $E$. In Lean, `Size X f c E` states that this minimum is at most $c$. The marginal cost $\mathrm{Cost}_E(f,g)-\mathrm{Cost}_E(f)$ can be smaller than the cost of computing $g$ given $f$ because a joint circuit can reuse intermediate results.
 
 For the following argument the protocol must establish that **one circuit of at most $G$ gates supplies both $f$ and $g$ on $E$**. [`joint_size`](Proofs/Transfer/Splice.lean) derives this from agreement at fixed positions in the same circuit. Compute all sizes below from $X$ on $E$.
 
-1. If $\Pr[E]>\alpha$, the [circuit lower bound](Proofs/Transfer/LimitedReuse.lean) gives $\mathrm{Size}(f)\ge L$. This alone leaves open what other outputs the same gates can produce.
+1. If $\Pr[E]>\alpha$, the [circuit lower bound](Proofs/Transfer/LimitedReuse.lean) gives $\mathrm{Cost}_E(f)\ge L$. This alone leaves open what other outputs the same gates can produce.
 2. [`LimitedReuse X f Δ`](Definitions/Transfer.lean) bounds the saving from shared intermediate work by $\Delta$ gates. For every $g$ and $E$,
-   $$\mathrm{Size}(f)+\mathrm{Size}(g\mid f)\le\mathrm{Size}(f,g)+\Delta.$$
+   $$\mathrm{Cost}_E(f)+\mathrm{Cost}_E(g\text{ given } f)\le\mathrm{Cost}_E(f,g)+\Delta.$$
    The second circuit receives **both** $X$ and $f$. Hence $B=G+\Delta-L$ gates suffice to compute $g$ given those values. [The same bound for full traces](Proofs/Transfer/Splice.lean) is equivalent.
 3. Suppose $(X,f)$ can be reproduced with totals $(c_0,k_0)$. [`LimitedReuse.transfer`](Proofs/Transfer/LimitedReuse.lean) gives a circuit reproducing $g$ on $E$ with totals $(c_0+B,k_0+2B)$, provided a block can fit one NAND and two incoming bits. This is an upper bound on the communication complexity of $g$. The prover may have used more communication.
 

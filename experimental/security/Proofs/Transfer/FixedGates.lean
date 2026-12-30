@@ -1,11 +1,17 @@
-import security.Proofs.Transfer.FixedOutputs
-import security.Proofs.Transfer.LimitedReuse
-import security.Proofs.Transfer.Whole
-import security.Proofs.Transfer.Density
+module
+
+public import security.Proofs.Transfer.FixedOutputs
+public import security.Proofs.Transfer.LimitedReuse
+public import security.Proofs.Transfer.Whole
+public import security.Proofs.Transfer.Density
 
 /-! Remove gates that become constants when the task input is fixed.
     A challenge lower bound leaves little room for such gates. Bound
     external inputs by counting how often each direct use forces one. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.FixedGates
 open Verity Program Classical InputComplexity

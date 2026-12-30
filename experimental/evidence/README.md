@@ -30,7 +30,7 @@ The weighted test builds both checks with [`computeWithSpot`](../verity/protocol
 bash evidence/flock/normalize.sh "$VERITY_CHECKOUT"
 ```
 
-Run from `experimental/` with Lean 4.34.0. The argument points to a checkout with the built plain Flock verifier and the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree` fixture. The [script](flock/normalize.sh) reads three Lean sources from the local Git object for [the pinned Flock revision](https://github.com/compute-verification/verity/commit/21cdbf427e33f213bd51204155dafa60f1e5f151). In the temporary copy it redirects a proof import to the numbered reference model. Fetch that revision first if needed.
+Run from `experimental/` with Lean 4.34.0. The argument points to a checkout with the built plain Flock verifier and the fetched `tests/verity/protocols/proof/flock/prover/fixtures/plain-tree` fixture. The [script](flock/normalize.sh) builds the session and verifier adapter from the current checkout, then replays the recorded messages through SPOT and recursion.
 
 The public parameters fix the turns, challenge widths and proof frame bounds. Other replies have a 12 KiB limit and a one-bit delimiter followed by zeros. The recording supplies Flock replies and challenges. The two SPOT commitments are test digests of public rows. The test checks execution on this recording. A coverage claim for this sampler still requires a proof about the subset distribution and refusal probability.
 
@@ -44,7 +44,7 @@ The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds f
 
 The reference function `inner d` selects a list with two or four challenges. The padded list always requests 2, 3, 2 and 3 bits. [`padded_iff`](Proofs/Examples/Declaration.lean) compares the actual round loop on both lists for every declaration, arbitrary intermediate replies (including missing ones) and all challenges of those widths. The padded verdict is one exactly when the selected member returns one and any inactive reply is present and equal to seven zero bits.
 
-The executable also sends the normalized graph through `conceal` and `recurse` with a transparent proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
+The executable also compiles the same source graph with `recurse` and a transparent outer proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
 
 **Uniform sampling.** Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
 
@@ -81,11 +81,13 @@ The first row counts $28\cdot32$. In the second row, reusing the first challenge
 
 ## A verifier that chooses its challenges
 
-In the [one-bit example](Proofs/Examples/Privacy.lean) a private bit selects whether to send a second reply. The inactive branch supplies a zero. Two independent uniform bits mask the two replies. After seeing the first masked reply the verifier can send any bit string or stop.
+In the [one-bit example](Proofs/Examples/Privacy.lean), the first inner reply reveals the entire secret. The source requests one challenge for zero and two for one. Normalization reserves both turns and pads the unused reply with zero. Independent XOR masks conceal the replies. The auditor sees the first commitment before deciding whether to answer, then receives its first answer and the next commitment together. It can send any string or refuse on either turn.
 
-The simulator samples both masked messages and runs the same verifier. When the verifier aborts, the simulator reports the skipped final turn. When a challenge is present the last prover message says only whether its length was one. Lean checks the same distribution of observations for either private bit, for every such verifier, with simulator efficiency a separate premise. The mask is XOR and the prover reports its own check. This isolates privacy. Neither operation gives soundness.
+`private_prefix` proves exact simulation of the prefix, including the statement when complete. Refusing the first challenge skips the second turn. Either refusal skips the outer verifier. With both answers present the prover reports whether both lengths were one. `private_bit` applies [the general theorem](../security/README.md#privacy-through-recursion) to the composed graph for every adaptive auditor. One simulator works for both secrets, with efficiency a separate premise. XOR provides no binding and the prover reports its own verdict, so the example tests privacy alone.
 
-Withhold the input needed by the active second reply. For all four masks the verifier receives a final action on the inactive branch and a skip on the active branch. That is why the [composition theorem](../security/README.md#privacy-through-recursion) includes observable failures in the commitment phase.
+Withhold the private input at the second reply while keeping the padding coins available. `distinguish` proves for every pair of masks that an auditor answering with one bit receives the second challenge turn exactly when the secret is zero. After dropping the last outer observation, a test of the full view counts four deliveries versus none. By the triangle inequality, even an unbounded simulator must have error at least one half on one secret. Lean proves this in `missing_input_lower_bound`.
+
+Does any private failure leak? In `same_batch`, a malformed challenge causes the first of two replies to fail for zero and the second to fail for one. The verifier receives neither part of this final batch in either case. The statement is missing with zero skipped challenges. `partial_batch` applies the [stopping-point theorem](../security/Proofs/Protocols/Stopping.lean) to prove equality of the actual prefix laws under every adaptive auditor. This separates total replies from the privacy condition.
 
 ## Private declarations
 
@@ -227,6 +229,26 @@ and proves over loopback. Lean derives the sample again from its saved inputs
 and checks the resulting session and both proof frames. The Rust verifier
 generates Flock's internal challenges locally. This tests a plain proof on one
 machine without an independent challenger or a zero-knowledge guarantee.
+
+## The masked profile at Core's graph
+
+[Masked.lean](../constructions/Flock/Masked.lean) runs the deployed `--zk` verifier through
+the turns, record and frames of the plain profile. The circuit file is the
+plain one, which already has a mask range. With the same private stage and
+prover:
+
+```sh
+bash evidence/flock/argument.sh --zk "$STAGE" "$FLOCK_CIRCUIT"
+```
+
+The script makes two masked sessions and a plain one for one sample, runs the
+honest session, and checks that each changed message, other coins, another
+sample and a proof of the other profile give a verdict of zero with the
+verifier's reason. It then runs two-stage SPOT with four masked proofs of
+children. It tests the verifier. It does not show that a run hides its witness.
+
+The coins of a run are independent draws. The graph's actions check no opening of
+the coin tree, so the root and key at position 1 bind no later coin.
 
 ## Accounting protocols on CPU
 

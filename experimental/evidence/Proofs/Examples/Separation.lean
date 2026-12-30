@@ -1,5 +1,9 @@
-import evidence.Proofs.Training.Separation
-import evidence.Proofs.Examples.Port
+module
+
+public import evidence.Proofs.Training.Separation
+public import evidence.Proofs.Examples.Port
+
+@[expose] public section
 
 /- Same 512-gate circuit, registration, memory readout and 256 deliveries.
    Compare the information left with and without the sampled equations. -/
@@ -7,13 +11,13 @@ set_option autoImplicit false
 namespace Verity.Example.Port
 open Learning Matrix Accounting
 
-private theorem inside (i : Fin 256) : placed.block receivers window (circuit.output i) := by
+theorem output_inside (i : Fin 256) : placed.block receivers window (circuit.output i) := by
   have hi : ¬ 256 + i.val < 256 := by omega
   simp [Placement.block,placed,receivers,window,CircuitDescription.computed,circuit,hi,index]
   omega
 
 abbrev Record := {g // placed.block receivers window g} → Bool
-def outputs (r : Record) : Bits 256 := fun i => r ⟨_,inside i⟩
+def outputs (r : Record) : Bits 256 := fun i => r ⟨_,output_inside i⟩
 
 theorem outputs_eq (x : Bits 256) : outputs (circuit.values (placed.block receivers window) (trace x)) = x :=
   funext (receive x)

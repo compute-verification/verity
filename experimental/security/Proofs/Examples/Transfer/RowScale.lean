@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.RowCost
+module
+
+public import security.Proofs.Examples.Transfer.RowCost
 
 /-! How small can the checked table be? This is a limitation of the
     particular sufficient inequality in LongDot.transfer when instantiated
     with the two-bank masks and the cap from Shared.honest. -/
+
+@[expose] public section
 set_option autoImplicit false
 
 namespace Verity.Transfer.LongDot.Shared.Scale

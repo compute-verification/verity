@@ -1,4 +1,10 @@
-import evidence.Proofs.Accounting.Enforced
+module
+
+public import evidence.Proofs.Accounting.Enforced
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Lossless description of this transparent matrix format on the
    enforced set. It works even if the sample and salt vary arbitrarily.

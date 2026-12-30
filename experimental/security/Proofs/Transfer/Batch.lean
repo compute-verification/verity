@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Sampling
-import security.Proofs.Transfer.ShortMasks
+module
+
+public import security.Proofs.Transfer.Sampling
+public import security.Proofs.Transfer.ShortMasks
 
 /-! A batch of sampled rows, one parity answer. Both masks are fresh
     and independent. The answer must be the parity of the report
     chosen before the sample. No binding of a message is assumed here. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Batch
 open Verity Classical SPOT ShortMasks

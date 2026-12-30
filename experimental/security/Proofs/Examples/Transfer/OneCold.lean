@@ -1,12 +1,18 @@
-import security.Proofs.Transfer.FixedGates
-import security.Proofs.Transfer.External
-import security.Proofs.Transfer.Bound
-import security.Proofs.Examples.Transfer.Honest
-import security.Proofs.Transfer.DenseProducts
+module
+
+public import security.Proofs.Transfer.FixedGates
+public import security.Proofs.Transfer.External
+public import security.Proofs.Transfer.Bound
+public import security.Proofs.Examples.Transfer.Honest
+public import security.Proofs.Transfer.DenseProducts
 
 /-! A test of the distribution assumption in FixedGates. The private
     input has exactly one zero. Locate it by returning a matrix with
     exactly one all-ones row. Direct outputs may expose raw input bits. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash

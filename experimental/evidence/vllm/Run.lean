@@ -16,11 +16,11 @@ abbrev Epoch := Fin 2 → Fin 2 → Row
 abbrev Coins := Bits (8 * SPOT.challengeBytes 2 1)
 
 def pick (c : Coins) : Option (Fin 2) := do
-  let #[i] ← SPOT.subset 2 1 (bytesOfBits c) | none
+  let #[i] ← SPOT.subset 2 1 (Bits.toBytes c) | none
   if h : i < 2 then some ⟨i,h⟩ else none
 
 def correct (i : Fin 2) (row : Row) : Bool :=
-  let data := bytesOfBits row.value
+  let data := Bits.toBytes row.value
   let atWord := fun j => data[2*j]!.toNat + 256*data[2*j+1]!.toNat
   (List.range 48).all fun j =>
     (i != 0 || atWord (96+j) == 0) &&
@@ -189,8 +189,8 @@ def main (args : List String) : IO Unit := do
   let .isTrue hb := decEq blind.size (4*192) | throw (IO.userError "blind size")
   let rows : Epoch := fun g i =>
     let n := 2*g.val+i.val
-    ⟨fun j => bitsOfBytes data ⟨3072*n+j.val,by omega⟩,
-     fun j => bitsOfBytes blind ⟨1536*n+j.val,by omega⟩⟩
+    ⟨fun j => Bits.ofBytes data ⟨3072*n+j.val,by omega⟩,
+     fun j => Bits.ofBytes blind ⟨1536*n+j.val,by omega⟩⟩
   check (Rows.hm96 192) rows
   check Rows.encode rows
   IO.println "SPOT passed all four selections with HM96 and transparent rows. Changed openings and incorrect outputs refused."

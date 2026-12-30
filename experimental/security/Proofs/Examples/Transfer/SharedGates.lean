@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.SameInputs
-import security.Proofs.Examples.Transfer.ConditionalPairs
+module
+
+public import security.Proofs.Examples.Transfer.SameInputs
+public import security.Proofs.Examples.Transfer.ConditionalPairs
 
 /-! The same two computations admit another proof. The three matched
     products are shared. After supplying every checked value, the other
     six products still require additional gates. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SameInputs
 open Verity Program FullHash EdgeExample Classical

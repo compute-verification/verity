@@ -1,5 +1,9 @@
-import evidence.Examples.Matrix.Run
-import security.Proofs.Protocols.Sampling
+module
+
+public import evidence.Examples.Matrix.Run
+public import security.Proofs.Protocols.Sampling
+
+@[expose] public section
 
 namespace Verity.Accounting
 open Security

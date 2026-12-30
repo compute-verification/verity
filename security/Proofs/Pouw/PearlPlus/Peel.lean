@@ -122,6 +122,7 @@ theorem formRow_quant8 {k : ℕ} {w : ℕ → ℕ} {E : Fin Params.pi.r → Code
     (hep : e.mapM (fun c => do Words.toFp8 (Evaluate.Fp32.f32MulV2 βw (← Words.ofFp8 c))) = .ok ep)
     (hc : (Array.range x.size).mapM (fun t => do
       Words.toFp8 (← Words.finite (Words.atom (Evaluate.Fp32.f32MulV2 αw x[t]!) ep.toList f[t]!.toList))) = .ok codes) :
+    αw = RowCircuit.alpha8 RowCircuit.coreOps (RowCircuit.encRow k (WholeCircuit.rowQ k w)) k ∧
     ep.size = 32 ∧
       (∀ q : Fin Params.pi.r, ep[q.val]! = (lineCodes (WholeCircuit.betaQ8 RowCircuit.coreOps k w) E q).val) ∧
       codes.size = k ∧
@@ -160,7 +161,7 @@ theorem formRow_quant8 {k : ℕ} {w : ℕ → ℕ} {E : Fin Params.pi.r → Code
       Nat.mod_eq_of_lt (PeelSim.e4m3ToF32_lt _), StatsSim.eval_mul, Nat.mod_eq_of_lt (PeelSim.mulV2_lt _ _),
       PeelSim.eval_toE4m3, Nat.mod_eq_of_lt (PeelSim.toE4m3_lt _)]
   obtain ⟨hcS, hcA⟩ := mapM_ok hc
-  refine ⟨hep32, fun q => ?_, by rw [hcS, Array.size_range, hxs], fun t => ?_⟩
+  refine ⟨hα, hep32, fun q => ?_, by rw [hcS, Array.size_range, hxs], fun t => ?_⟩
   · obtain ⟨h1, hn⟩ := hE' q
     rw [h1, hβQ]
     exact WholeCircuit.eTilde8_line hops hβS hβpos q hn

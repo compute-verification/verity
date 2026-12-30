@@ -1,5 +1,9 @@
-import security.Proofs.Examples.Transfer.Guess
-import security.Proofs.Examples.Transfer.Product
+module
+
+public import security.Proofs.Examples.Transfer.Guess
+public import security.Proofs.Examples.Transfer.Product
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash

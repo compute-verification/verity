@@ -23,14 +23,14 @@ def commitment (p : Profile) := _root_.Flock.Sha512.hash p.files.publicFile
 /-- Derive the selection before the session starts. The profile stays fixed. -/
 def derive (p : Profile) (root : Root) (coins : Coins) : Option Json := do
   guard (p.population = population)
-  guard ((commitment p).data = (bytesOfBits root).data)
-  let ids ← SPOT.subset population count (bytesOfBits coins)
+  guard ((commitment p).data = (Bits.toBytes root).data)
+  let ids ← SPOT.subset population count (Bits.toBytes coins)
   return subset population ids
 
 theorem pinned (p : Profile) (root : Root) (coins : Coins) (sample : Json)
     (h : derive p root coins = some sample) :
-    p.population = population ∧ commitment p = bytesOfBits root ∧
-    ∃ ids, SPOT.subset population count (bytesOfBits coins) = some ids ∧
+    p.population = population ∧ commitment p = Bits.toBytes root ∧
+    ∃ ids, SPOT.subset population count (Bits.toBytes coins) = some ids ∧
       sample = subset population ids := by
   unfold derive at h
   simp only [guard,bind,Option.bind_eq_some_iff] at h

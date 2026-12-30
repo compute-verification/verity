@@ -1,5 +1,11 @@
-import security.Proofs.Training.Task
-import evidence.Examples.Matrix.Memory
+module
+
+public import security.Proofs.Training.Task
+public import evidence.Examples.Matrix.Memory
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Vary the eight registered bytes independently of the training data.
    Count the complete experiment, including all refusals. -/

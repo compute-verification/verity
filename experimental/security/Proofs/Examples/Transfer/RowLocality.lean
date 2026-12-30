@@ -1,9 +1,15 @@
-import security.Proofs.Examples.Transfer.RowMasks
+module
+
+public import security.Proofs.Examples.Transfer.RowMasks
 
 /-! A cell reads only four vectors, two per axis. If a vector is
     fixed, at most b rows (or columns) use it since the other label
     distinguishes them. This is the only property of the code used
     to count how many cells are lost. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical

@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.LongOutputs
-import security.Proofs.Transfer.Overlap
+module
+
+public import security.Proofs.Examples.Transfer.LongOutputs
+public import security.Proofs.Transfer.Overlap
 
 /-! Comparing two approximate answers from the same actual circuit.
     The errors may change on every draw and may be correlated. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program Classical

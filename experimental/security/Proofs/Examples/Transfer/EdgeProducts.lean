@@ -1,12 +1,18 @@
-import security.Proofs.Transfer.DenseProducts
-import security.Proofs.Transfer.Bound
-import security.Proofs.Examples.Transfer.Honest
-import security.Proofs.Examples.Transfer.Correspondence
+module
+
+public import security.Proofs.Transfer.DenseProducts
+public import security.Proofs.Transfer.Bound
+public import security.Proofs.Examples.Transfer.Honest
+public import security.Proofs.Examples.Transfer.Correspondence
 
 /-! One mask per operand. Check only positive products along the
     edges of a simple graph. Each product costs two NANDs in the
     reference circuit. Neither of the two inputs nor the intermediate
     negated product is included in the checked vector. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Parents Classical

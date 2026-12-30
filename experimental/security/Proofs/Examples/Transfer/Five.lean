@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.DotDensity
+module
+
+public import security.Proofs.Examples.Transfer.DotDensity
 
 /-! The same salted dot products as in Salted.lean. Compare checking
     all six NANDs with checking five. The latter costs more in the bound
     because it must account for uses of an unobserved XOR input. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Five
 open Verity Program FullHash Salted

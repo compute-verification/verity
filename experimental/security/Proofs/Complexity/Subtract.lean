@@ -1,8 +1,12 @@
-import security.Proofs.Complexity.Trace
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Complexity.Trace
+public import security.Proofs.Finite
 
 /-! Supply required values to a receiver and recover every other result.
     Prices refer to a single decoder for the whole family E. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Complexity
 variable {Op : Nat → Type} {W I J O : Type} {eval : ∀ {n}, Op n → Bits n → Bool}

@@ -51,10 +51,71 @@ path = "../../verity/protocols/proof/spot_flock_recursion/verifier/lean"
 name = "security_properties"
 path = "../Properties"
 
+# Experimental Verity's Mathlib-free modules (`verity.*`, `security.*`), which the extraction's constructions state
+# their theorems with (`Proofs.Constructions.Flock`).
+[[require]]
+name = "verity_experimental"
+path = "../../experimental"
+
+# Evidence combines standalone experiments with deployed verifiers and device semantics.
+# Keep the entire namespace here so Lake and Lean resolve it in the same build directory.
+[[lean_lib]]
+name = "ExperimentalEvidence"
+srcDir = "../experimental"
+globs = ["evidence", "evidence.Constructions.+", "evidence.Reference.+", "evidence.Proofs.+",
+  "evidence.Examples.+", "evidence.adaptive", "evidence.scaling",
+  # The original accounting examples still use these Exchange protocols.
+  "evidence.legacy.Attestation", "evidence.legacy.Composition", "evidence.legacy.PoUB",
+  "evidence.legacy.PoUS", "evidence.legacy.Spec", "evidence.legacy.Verity"]
+
 [[lean_lib]]
 name = "Proofs"
-roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
-  "Proofs.Certifier", "Proofs.Flock", "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
+# For each construction, list the roots needed to build it independently.
+# The closed Flock witness has its own serial build in Constructions/Flock/Witness/instance.sh.
+roots = [
+  "Proofs.Constructions",
+  "Proofs.Constructions.Finder",
+  "Proofs.Constructions.Flock",
+  "Proofs.Constructions.Flock.Prover.Session",
+  "Proofs.Constructions.Flock.Spot.NotBinding",
+  "Proofs.Constructions.Flock.Spot.Tree",
+  "Proofs.Constructions.Flock.Statement.Tabled",
+  "Proofs.Constructions.Network",
+  "Proofs.Constructions.Network.Refines",
+  "Proofs.Constructions.PearlPlus",
+  "Proofs.Constructions.PearlPlus.Correct",
+  "Proofs.Constructions.PearlPlus.MatmulChecks",
+  "Proofs.Constructions.PearlPlus.MatmulTransfer",
+  "Proofs.Constructions.PearlPlus.Prove.Play",
+  "Proofs.Constructions.PearlPlus.Prove.Recorded",
+  "Proofs.Constructions.PearlPlus.Reference",
+  "Proofs.Constructions.PearlPlus.RefinesHonest",
+  "Proofs.Constructions.PearlPlus.RefinesProver",
+  "Proofs.Constructions.PearlPlus.Runs",
+  "Proofs.Constructions.PoUB",
+  "Proofs.Constructions.PoUB.RefinesPooled",
+  "Proofs.Constructions.PoUS",
+  "Proofs.Constructions.PoUS.Decoder",
+  "Proofs.Constructions.PoUS.Refines",
+  "Proofs.Constructions.Policy",
+  "Proofs.Constructions.Policy.Refines",
+  "Proofs.Constructions.Registration",
+  "Proofs.Constructions.Registration.Refines",
+  "Proofs.Constructions.Wipe",
+  "Proofs.Constructions.Wipe.Composite",
+  "Proofs.Constructions.Wipe.CountedComplete",
+  "Proofs.Constructions.Wipe.Refines",
+  "Proofs.Core",
+  "Proofs.Veil",
+  "Proofs.Flock.Veil",
+  "Proofs.Core.Rec",
+  "Proofs.InferenceOnly",
+  "Proofs.Slowdown",
+  "Proofs.Pous",
+  "Proofs.Pouw",
+  "Proofs.Certifier",
+  "Proofs.Flock",
+  "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
   "Proofs.Flock.SpotFlock.AddressFacts.RowKind", "Proofs.Flock.SpotFlock.AddressFacts.RowGive",
@@ -205,3 +266,8 @@ roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowd
   "Proofs.Properties.Onsite.Communication", "Proofs.Properties.Onsite.CommunicationList",
   "Proofs.Properties.Onsite.Bandwidth", "Proofs.Properties.Onsite.BandwidthList", "Proofs.Properties.Onsite.Store",
   "Proofs.Properties.Onsite.Joined"]
+
+# Pearl+'s honest prover and the deployed check on its bytes, compiled.
+[[lean_exe]]
+name = "pearl-prove"
+root = "Proofs.Constructions.PearlPlus.Prove.Main"

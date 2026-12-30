@@ -1,5 +1,9 @@
-import verity.circuits.Description
-import security.Definitions.Protocols.Registration
+module
+
+public import verity.circuits.Description
+public import security.Definitions.Protocols.Registration
+
+@[expose] public section
 
 namespace Verity.Security
 

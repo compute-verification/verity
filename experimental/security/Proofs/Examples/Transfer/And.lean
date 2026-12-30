@@ -1,6 +1,10 @@
-import security.Proofs.Transfer.Reuse
+module
+
+public import security.Proofs.Transfer.Reuse
 
 /-! Two NANDs compute AND. Checking only AND permits a full gate of reuse. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.AndExample
 open Verity Program

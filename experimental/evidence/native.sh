@@ -10,11 +10,10 @@ compile() {
   leanc -O1 -c "$work/$1.c" -o "$work/$1.o"
 }
 
-# Ask Lean which modules the entrypoint imported. Resolve only those
+# Ask Lean which modules the entrypoint (Run by default) imported. Resolve only those
 # objects, including the exact Lake package Lean used for each import.
 link_run() {
-  lean -j1 --stdin >"$work/modules" <<'LEAN'
-import Run
+  { echo "import ${1:-Run}"; cat <<'LEAN'
 import Lean
 open Lean
 run_elab do
@@ -22,19 +21,29 @@ run_elab do
     unless [`Lean,`Std,`Init,`Lake].contains n.getRoot do
       IO.println (← findOLean n)
 LEAN
+  } | lean -j1 --stdin >"$work/modules"
   if grep -Eq '/(Runtime/Host|Spot/RunSpec|VStarRecursive/)' "$work/modules"; then
     echo "Legacy scheduler imported by CPU example" >&2
     return 1
   fi
-  local path
-  local -a objects=()
+  local path module
+  local -a objects=() missing=()
   while IFS= read -r path; do
     case "$path" in
       "$work"/*) objects+=("${path%.olean}.o") ;;
-      */.lake/build/lib/lean/*) path=${path/\/.lake\/build\/lib\/lean\//\/.lake\/build\/ir\/}
-        objects+=("${path%.olean}.c.o.export") ;;
+      */.lake/build/lib/lean/*)
+        module=${path##*/.lake/build/lib/lean/}
+        module=${module%.olean}
+        path=${path/\/.lake\/build\/lib\/lean\//\/.lake\/build\/ir\/}
+        path=${path%.olean}.c.o.export
+        [[ -f "$path" ]] || missing+=("${module//\//.}:c.o.export")
+        objects+=("$path") ;;
       *) echo "Unexpected module location: $path" >&2; return 1 ;;
     esac
   done <"$work/modules"
+  # Lake builds the objects of the modules it is asked for, not of what they import.
+  if [[ ${#missing[@]} != 0 && -n "${verifier:-}" ]]; then
+    (cd "$verifier" && lake build "${missing[@]}" | tail -1)
+  fi
   leanc "${objects[@]}" -o "$work/run"
 }

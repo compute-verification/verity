@@ -1,12 +1,16 @@
-import security.Proofs.Examples.Transfer.EdgeExample
-import security.Proofs.Examples.Transfer.Negative
-import security.Proofs.Transfer.Sampling
-import security.Proofs.Transfer.ShortMasks
-import security.Proofs.Examples.Transfer.FixedProducts
+module
+
+public import security.Proofs.Examples.Transfer.EdgeExample
+public import security.Proofs.Examples.Transfer.Negative
+public import security.Proofs.Transfer.Sampling
+public import security.Proofs.Transfer.ShortMasks
+public import security.Proofs.Examples.Transfer.FixedProducts
 
 /-! Compare two reports for the same masked inputs and the same private
     task. The experiment samples the actual report, which must be fixed
     before sampling. Nothing here extracts a report from a digest. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SampledExample
 open Verity Program FullHash InputComplexity EdgeProducts SPOT Classical

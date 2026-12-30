@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.External
-import security.Definitions.Transfer
-import security.Proofs.Examples.Transfer.Parity
+module
+
+public import security.Proofs.Transfer.External
+public import security.Definitions.Transfer
+public import security.Proofs.Examples.Transfer.Parity
 
 /-! Low communication restricts how many external bits can influence the
 outputs even with unlimited total computation. Count free direct outputs too. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical FullHash

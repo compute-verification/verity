@@ -1,8 +1,19 @@
-import security.Proofs.Causality
-import security.Proofs.Period
-import security.Proofs.Examples.Boolean
-import verity.protocols.Verity
-import verity.protocols.proof.SPOT
+module
+
+public import security.Proofs.Causality
+public import security.Proofs.Period
+public import security.Proofs.Examples.Boolean
+public import verity.protocols.Verity
+public import verity.protocols.proof.SPOT
+meta import security.Proofs.Causality
+meta import security.Proofs.Period
+meta import security.Proofs.Examples.Boolean
+meta import verity.protocols.Verity
+meta import verity.protocols.proof.SPOT
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Example.Programs
@@ -19,12 +30,12 @@ private def experiment (b : Bool) (reply : Nat → Option Rounds.Message) :
 
 -- The reference function always sends zero. The arbitrary program
 -- can send its own input or echo a bit it has received.
-private def guessing (visible coin : Bool) : Rounds.Graph Requests 0 :=
-  let finish : Rounds.Graph Requests 2 := .step
+private def guessing (visible coin : Bool) : Rounds.Protocol (Rounds.Local Requests) (Fin 0) Unit :=
+  let finish : Rounds.Protocol (Rounds.Local Requests) (Fin 2) Unit := .step
     (.test "V" fun xs => xs[0]? == xs[1]?) #v[0,1] (.ret fun _ => 2)
   .step (.source "V" (some coin) (fun b => [b])) #v[] <|
-    if visible then .step ⟨"P",.none,fun _ _ => some [false]⟩ #v[0] finish
-    else .step ⟨"P",.none,fun _ _ => some [false]⟩ #v[] finish
+    if visible then .step (.atParty "P" .none (fun _ _ => some [false])) #v[0] finish
+    else .step (.atParty "P" .none (fun _ _ => some [false])) #v[] finish
 
 private def guess : Program Op 3 := input .control (output 1 (output 1 (output 2 (output 0 done))))
 private def receiveBit {n : Nat} (rest : Program Op (n+4)) : Program Op n :=
@@ -32,7 +43,7 @@ private def receiveBit {n : Nat} (rest : Program Op (n+4)) : Program Op n :=
 private def echo : Program Op 3 :=
   input .control (receiveBit (output 1 (output 1 (output 6 (output 0 done)))))
 
-private def inspect (g : Rounds.Graph Requests 0) (P : Program Op 3)
+private def inspect (g : Rounds.Protocol (Rounds.Local Requests) (Fin 0) Unit) (P : Program Op 3)
     (t : Properties.RunInputs Requests 3) :=
   let o := Properties.observe eval g "P" "V" P t
   (o.verdict,o.actual.map fun c => c.circuit.outputCount)
@@ -66,13 +77,12 @@ theorem timing (b : Bool) :
 -- Inserting a private attester action must not advance either party's tape.
 private abbrev Draw : Rounds.Inputs := fun _ α => Bool → α
 
-private def hiddenCoin (extra : Bool) : Rounds.Graph Draw 0 :=
-  let g : Rounds.Graph Draw 0 :=
+private def hiddenCoin (extra : Bool) : Rounds.Protocol (Rounds.Local Draw) (Fin 0) Unit :=
+  let g : Rounds.Protocol (Rounds.Local Draw) (Fin 0) Unit :=
     .step (.source "V" (id : Bool → Bool) fun b => [b]) #v[] <|
-    .step ⟨"P",.none,fun _ _ => none⟩ #v[] <|
+    .step (.atParty "P" .none (fun _ _ => none)) #v[] <|
     .step (.test "V" fun xs => xs[0]? == xs[1]?) #v[0,1] (.ret fun _ => 2)
-  if extra then (Rounds.Graph.source "A" (id : Bool → Bool) fun b => [b]).plug
-    (g.rewire (fun i => Fin.elim0 i))
+  if extra then (g.rewire (fun i => Fin.elim0 i)).comp (Rounds.Protocol.source "A" (id : Bool → Bool) fun b => [b]).withInput
   else g
 
 private def maskedGuess : Program Op 3 :=
@@ -110,7 +120,7 @@ theorem aborts_cannot_replace_replies :
 
 -- Only a final verifier bit can certify a period.
 #guard
-  let verdict := fun q xs => Rounds.Graph.source (I := Requests) q (some xs) id
+  let verdict := fun q xs => Rounds.Protocol.source (I := Requests) q (some xs) id
   let t := experiment true (fun _ => some [true])
   (inspect (verdict "V" [true,true]) done t).1 == none &&
     (inspect (verdict "P" [true]) done t).1 == none &&
@@ -130,9 +140,9 @@ theorem fresh (a b : Bool) :
 -- A skipped dependent round cannot reconsume an input. An independent
 -- branch still runs. An empty reply has two bits, an abort has one.
 #guard
-  let g : Rounds.Graph Requests 0 :=
-    .step ⟨"P",.none,fun _ _ => none⟩ #v[] <|
-    .step ⟨"P",.none,fun _ _ => none⟩ #v[0] <|
+  let g : Rounds.Protocol (Rounds.Local Requests) (Fin 0) Unit :=
+    .step (.atParty "P" .none (fun _ _ => none)) #v[] <|
+    .step (.atParty "P" .none (fun _ _ => none)) #v[0] <|
     .step (.test "V" fun _ => true) #v[] (.ret fun _ => 2)
   let stop : Program Op 3 := input .control (output 0 (input .control done))
   let empty : Program Op 3 := input .control (output 1 (output 0
@@ -144,17 +154,16 @@ theorem fresh (a b : Bool) :
 
 /-- Exercise both SPOT challenges and an independent attester inside the
     actual period builder. The base check here only compares four bits. -/
-private def combined (report : Option Bool) : Except String (Rounds.Graph Requests 0) :=
-  let proof : Rounds.Graph Requests 1 :=
-    let stages := Rounds.spotStages (Op := Rounds.Action Requests)
-      (.challenge "V" (some [true],1)) (.reply₂ "P" (some ()) fun _ _ xs => some xs)
-      (.challenge "V" (some [false],1))
-    stages.plug (.apply (n := 4)
-      (.test "V" fun xs => xs == [[true],[true],[true],[false]]) Sum.inr (.ret Sum.inr))
-  let memory : Rounds.Graph Requests 1 :=
-    .step ⟨"A",.ask report,fun b _ => some [b]⟩ #v[0] <|
+private def combined (report : Option Bool) : Except String (Rounds.Protocol (Rounds.Local Requests) (Fin 0) Unit) :=
+  let proof : Rounds.Protocol (Rounds.Local Requests) (Fin 1) Unit :=
+    let stages := Rounds.spotStages (Op := Rounds.Local Requests)
+      (.issue "V" (some [true],1)) (.read₂ "P" (some ()) fun _ _ xs => some xs)
+      (.issue "V" (some [false],1))
+    Verity.Dataflow.comp (.letOp (.action (n := 4) (.test "V" fun xs => xs == [[true],[true],[true],[false]])) Sum.inr (.ret Sum.inr)) stages.withInput
+  let memory : Rounds.Protocol (Rounds.Local Requests) (Fin 1) Unit :=
+    .step (.atParty "A" (.ask report) (fun b _ => some [b])) #v[0] <|
     .step (.test "V" fun xs => xs == [[true]]) #v[1] (.ret fun _ => 2)
-  (Rounds.period "V" (Rounds.Graph.source "P" (some true) (fun b => [b]))
+  (Rounds.period "V" (Rounds.Protocol.source "P" (some true) (fun b => [b]))
     (· == [true]) proof [memory])
 
 -- The prover receives both the routed declaration and the fresh challenge.
@@ -167,7 +176,7 @@ private def two : Program Op 3 :=
   let .ok a := combined (some true) | return false
   let .ok no := combined (some false) | return false
   let .ok absent := combined none | return false
-  let both := a.plug (no.rewire fun i => Fin.elim0 i)
+  let both := (no.rewire fun i => Fin.elim0 i).comp a.withInput
   let t := experiment true (fun i => if i < 2 then some [true] else none)
   return inspect a two t == (some true,some 8) &&
     inspect no two t == (some false,some 8) &&
@@ -177,10 +186,10 @@ private def two : Program Op 3 :=
 
 /-- The two branches occupy different numbers of actual turns. Both can
     appear as checks in a period. No schedule is supplied by the caller. -/
-private def branchCheck : Rounds.Graph Requests 1 :=
+private def branchCheck : Rounds.Protocol (Rounds.Local Requests) (Fin 1) Unit :=
   .cond (k := 1) 0 (.ret id)
     (.step (.test "A" fun _ => true) #v[] (.ret fun _ => 1))
-    (.apply (n := 1) (.test "V" fun xs => xs == [[true]]) Sum.inr (.ret Sum.inr))
+    (.letOp (.action (n := 1) (.test "V" fun xs => xs == [[true]])) Sum.inr (.ret Sum.inr))
 
 #guard Id.run do
   let .ok g := Rounds.period "V" (.source "P" (some true) fun b => [b]) (fun _ => true)

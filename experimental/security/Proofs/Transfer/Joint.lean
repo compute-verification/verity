@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Bound
-import security.Proofs.Transfer.LimitedReuse
-import security.Proofs.Transfer.Structural
+module
+
+public import security.Proofs.Transfer.Bound
+public import security.Proofs.Transfer.LimitedReuse
+public import security.Proofs.Transfer.Structural
 
 /-! Security corollaries of the fixed-circuit transfer theorems. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity

@@ -1,0 +1,162 @@
+module
+
+public import Proofs.Flock.Masked.Honest
+public import Proofs.Flock.Masked.RepetitionAtTable
+public import Proofs.Constructions.Flock.Headline
+
+/-!
+# VEIL applied to Flock: the reader's map
+
+`Proofs/Veil` is VEIL alone: a pads code, the inner argument, soundness of one masked repetition and its hiding,
+with no Flock in it. The modules below are where it meets Flock. `Proofs/Flock/Masked/Statement.lean` and
+`Proofs/Flock/Masked.lean` are the deployed tree's and are not part of this map.
+
+These are statements about the game and the table model. For masked Flock at Core's run, against the executable verifier
+(completeness, soundness, knowledge soundness, special honest-verifier zero knowledge, and what each assumes), read
+`Proofs/Constructions/Flock.lean`.
+
+## The object
+
+* `Masked/Repetition.lean`: Flock's masked repetition is a VEIL masked phase as it stands, and VEIL over it is
+  Flock's deployed `--zk` repetition by definition (`veil_eq_repZK`). One masked repetition is sound within the
+  clear repetition's error plus the inner proof's (`rep_sound`).
+* `Masked/Properties.lean`: `zkRep` and `zkFlock`, the table of two such repetitions, and `maskedTable`, that
+  table as run with every oracle a hash commitment. The three properties are stated for this one game.
+
+## Knowledge soundness: proved
+
+* `Masked/JointExtraction.lean`: the compiled masked table is the one-table compiled session, game for game.
+* `Masked/KnowledgeSound.lean`: `rerun_sound` and `knowledge_sound` for the named extractor (`answer`), within
+  `knowledgeError = ε_c⁻(σ) + runs·adv₀(σ) + 2^{logLen₀}/(e·runs)`. It rests on the arithmetic's code facts alone.
+
+## Special honest-verifier zero knowledge of the game: conditional
+
+* `Masked/IdealLeaves.lean`: one repetition's view is simulated exactly where every unopened leaf is ideal
+  (`rep_shvzk`), and the masked values' law is the simulator's fresh draws (`masked_hides`).
+* `Masked/HashedLeaves.lean`: with the real hm96 leaves, at every coin vector, what the honest prover sends and
+  what the simulator outputs are within `2·|Pre|·δ₁` in total variation (`proverSends_statClose`).
+* `Masked/Properties.lean`: `transcript_statClose` and `shvzk` for the game, from a `ViewModel` that is `Valid` and
+  `Realizes` the game's honest transcript. `family_statClose` is the form a composition over several statements
+  would take; nothing uses it yet.
+* `Masked/Honest.lean`: the game's honest prover through the deployed simulation, completeness, and the three
+  properties together: `zkFlock_properties`, **conditional on its `Premises`** and on `hdec`. Field by field:
+  * `arith`: proved at the executable's arithmetic (`execArith_correct`).
+  * `valid`, the view model's conditions at every coin vector, and `prover`, an honest live prover that realizes the
+    model: discharged for no concrete table, and no view model over the game's coin vectors is built.
+  * `hdec` and the live verdict `pL`, which the simulation takes: left to the caller.
+
+  The masked headlines at Core's run do not go through `Premises`. They prove their own form of each: the conditions
+  from masked setup (`Composed.coinedOf_setup_of`, `publicRegions_of_setup`), the honest prover `honestReplyZkR` with
+  its verdict (`complete_of_masked_fitted_play`) and its view (`lawZk_of_parts`), and the decoder (`decodesZ`).
+
+## What VEIL's own hiding result gives at Flock's table
+
+* `Masked/RepetitionHiding.lean`: what reading a repetition as a `Veil.MaskedRun` takes (`RepAsMaskedRun`), and
+  the repetition's simulation from `Veil.veil_real_eq` under it.
+* `Masked/RepetitionAtTable.lean`: that reading for every table whose replay of the inner proof's constraint is a
+  batch over a pads code (`BatchedReplay`, `reading`, `rep_simulated`), and the executable's table as one
+  (`coinedReplay`), with each replayed row vanishing on its honest pads (`coinedReplay_rowsVanish`). So the
+  executable's repetition is read and simulated from the setup's own premises (`coinedReading`,
+  `coined_rep_simulated`): a statement with a mask slot, coins the honest prover doesn't refuse, and a witness
+  satisfying the statement whose registered values are the public ones. It discharges none of `Premises`: it is a
+  statement inside the table model, about the repetition's algebraic part.
+
+## At a setting
+
+`masked_at_setting`, below: for a setting the executable builds, the masked table game's knowledge soundness and the
+masked repetition's simulation, at every masked table over the setting's table statement. The hiding clause takes
+`MaskSlot` and `PublicRegions`. At masked setup's statement both are proved, by `maskedTable_of_setup` and, at the
+deployed prover, `publicRegions_of_setup`.
+
+## Numbers
+
+* The repetition's algebraic part: distance zero (`coined_rep_simulated`).
+* The whole view with hashed leaves: `2·|Pre|·δ₁` in total variation (`proverSends_statClose`), `Pre` every pre-final
+  leaf and `δ₁` the hm96 hiding bound per leaf; at the executable's table `|Pre| = 2^logLen₀ + 2·padN + 2`
+  (`Composed.coined_card_pre`), and at `δ₁ = 2^-193` and at most `2^64` leaves the bound is at most `2^-128`
+  (`two_mul_leaves_le`).
+* The inner proof's error and a `--zk` table's bound at Flock ZK's parameters: `ZkSession.εInner_le_m1`,
+  `TabZK.bound_le_m1`.
+
+General zero knowledge is not stated.
+-/
+
+@[expose] public section
+
+set_option autoImplicit false
+
+namespace FlockArgument.Masked
+
+open Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine FlockSoundness.Model FlockSoundness.Discharge
+open FlockSoundness.Discharge.Composed FlockSoundness.Discharge.ZkSession FlockSoundness.Discharge.ZkLink
+open FlockSoundness.ZK Verity.Game FlockSoundness.Game
+
+local notation "𝔽" => FlockLevel3.GF128
+
+set_option synthInstance.maxSize 100000
+set_option synthInstance.maxHeartbeats 1000000 -- instance search over the view's and the randomness's product types
+
+/-- **The statement has a mask slot the rest of it avoids**: the `--zk` setup's layout and row check
+(`Composed.MaskSetup`), with no delta pair and no region in the mask slot (`Composed.avoidsMask`).
+`masked_at_setting`'s hiding clause needs it, through `Composed.coined_rows`, and `maskedTable_of_setup` proves it at
+masked setup's statement: the honest masked values are the clear values of the witness with the mask slot's words
+replaced. The plain profile's setup, which builds a
+setting's statement, establishes neither; the `--zk` setup does (`Composed.maskSetup_of_setupH`). -/
+def MaskSlot (t : _root_.Flock.Stmt) : Prop := MaskSetup t ∧ avoidsMask t = true
+
+/-- **A valid witness's registered values are the public ones**, at every coin vector of the table.
+`masked_at_setting`'s hiding clause needs it, and `publicRegions_of_setup` proves it at masked setup's statement: the
+simulator sends the public region values, where the prover sends the witness's. `Composed.coinedOf_reg` proves it of a statement whose regions are whole words. -/
+def PublicRegions (P : LigProver) {mPts : ℕ} (Tz : TabZK 𝔽 mPts) (t : _root_.Flock.Stmt) : Prop :=
+  ∀ c w, (coinedOf P Tz t).Valid w →
+    ((coinedOf P Tz t).T c).tab.sReg w = ((coinedOf P Tz t).T c).tab.pubReg
+
+/-- **Masked Flock at a setting's statement.** For a setting `s` the executable builds (`Session.setting`, at the plain
+tag class and one table, as `sound_of_setting_numbered` takes it), with `t` the statement its setup returns: every masked table
+`Tz` over the setting's table statement (`Tz.S = Pr.scope.statement`, the statement of `Scope.table`, whose game
+`sound_of_setting_numbered` bounds) has the two properties below. The masked table keeps its own `--zk` schedule, padding and
+pads code; the tie to the unmasked argument is the statement alone.
+
+* **Soundness of the masked table game**, with every oracle a hash commitment: knowledge soundness for the named
+  extractor `answer`, rerun `runs` times, within `knowledgeError`. No hypothesis: it rests on the executable
+  arithmetic's code facts (`execArith_correct`).
+* **Special honest-verifier zero knowledge of a masked repetition**, at fixed coins: under `MaskSlot` and
+  `PublicRegions`, at every coin vector the honest prover doesn't refuse (`Admits`: `β ≠ 0`, the mask's rank, `ρ`
+  independent, no zerocheck outer coin `1`) and every witness satisfying the statement, the algebraic part of
+  repetition `r`'s view (`repAlgOf`: the masked values, `(ρ, σ)`, `Y₁`, `Y₂`, `τ`, the opened pads columns) has the law
+  of the simulator's. The simulator is `Table.sim w0` on uniform `SimRand`: it reads the table at the coins and a dummy
+  witness `w0` fixed before the witness, and nothing else: no witness, no verdict. The distance is zero. With the
+  hashed leaves of the whole view the distance is `2·|Pre|·δ₁` (`proverSends_statClose`), and
+  `|Pre| = 2^logLen₀ + 2·padN + 2` at this table (`Composed.coined_card_pre`).
+
+The hiding clause has content only at a statement with a mask range. `MaskSetup` does not ask for one, but
+`Admits` asks that the mask slot's weights at the `RANK_POINTS` claim points be onto (`MaskRankOk`), and a statement
+with no range of kind `mask` has no mask words (`maskWordsOf`), so no coin vector is admitted and the clause is empty
+there; this reading of the definitions is not stated as a lemma. Whether a plain profile's circuit has a mask range
+is the circuit file's; nothing in a setting says it does. "Masked Flock at the executable's table" therefore means: at
+the executable's statement where its circuit carries a mask range the R1CS, the deltas and the regions avoid.
+
+Both are properties of the table model and of the masked table game, at a statement the plain executable sets up.
+Nothing here says a verifier that runs has them; the masked executable's own chain is `Proofs/Constructions/Flock/Masked/`. -/
+theorem masked_at_setting {p : Verity.Flock.Plain.Profile} {sample : Lean.Json} {bound : ℕ} {s : Setting}
+    (h : setting p sample bound = .ok s) (hT : FlockTags s.profile.files.tags) (hc : s.profile.files.count ≤ 1) :
+    ∃ t sch l₀ l₁ rest, Verity.Flock.Plain.setup s.profile s.sample = .ok (s.spec, t) ∧
+      ∀ (tb : Table) (l : Security.Ports tb.circuit.Gate 1024), table t = .ok tb → tb.ports = .ok l →
+        ∃ Pr : FlockArgument.Premises s t tb l sch (schedOf sch).m (schedOf sch).k0 l₀ l₁ rest (schedOf sch).ext,
+          ∀ {mPts : ℕ} (Tz : TabZK 𝔽 mPts), Tz.S = Pr.scope.statement →
+            (∀ {D Sl : Type} [Inhabited D] [Inhabited Sl] (Hs : Hashes 𝔽 D Sl) (runs : ℕ), 1 ≤ runs →
+              RerunSound (maskedTable execArith Hs Tz) (fun outs => (outs.getD 0 dfltOutZC).accepted = true)
+                Tz.S.Satisfies (answer execArith Hs Tz id) runs (knowledgeError execArith Hs Tz runs)) ∧
+            ∀ (P : LigProver), MaskSlot t → PublicRegions P Tz t →
+              ∀ c, (coinedOf P Tz t).Admits c → ∀ (r : Fin 2) (w : Witness Tz.S.m), (coinedOf P Tz t).Valid w →
+                ∀ w0 : Witness Tz.S.m,
+                  (PMF.uniformOfFintype ((coinedOf P Tz t).T c).tab.Rand).map
+                      (fun ω => repAlgOf ((coinedOf P Tz t).T c).tab r (((coinedOf P Tz t).T c).tab.view w ω)) =
+                    (PMF.uniformOfFintype ((coinedOf P Tz t).T c).tab.SimRand).map
+                      (fun σ => repAlgOf ((coinedOf P Tz t).T c).tab r (((coinedOf P Tz t).T c).tab.sim w0 σ)) := by
+  obtain ⟨t, sch, l₀, l₁, rest, hs, hP⟩ := premises_of_setting h hT hc
+  refine ⟨t, sch, l₀, l₁, rest, hs, fun tb l htab hl => ⟨hP tb l htab hl, fun Tz hS => ⟨fun Hs runs hK =>
+    rerun_sound execArith execArith_correct Hs Tz _ id (fun _ hz => hz) runs hK, fun P hM hreg c hc r w hw w0 =>
+    coined_rep_simulated P Tz t c r (hP tb l htab hl).scope.wf hS hM.1 hM.2 hc w hw (hreg c w hw) w0⟩⟩⟩
+
+end FlockArgument.Masked

@@ -1,0 +1,162 @@
+module
+
+public import constructions.Registration.Protocol
+public import constructions.Common.Break
+public import constructions.Common.Chain
+public import security.Proofs.Protocols.Registration
+public import security.Proofs.Protocols.Strategy
+
+/-! What an accepted run of the registration log check establishes, for any prover. ONE execution,
+    no coin, error 0; the only break is a collision of the hash, which `head_binds` returns. -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.Registration
+open Verity Rounds Rounds.Execution Constructions.Common
+variable {E S T H : Type} [DecidableEq H] {R : Scheme E S T H}
+
+/-- **The relation.** A log with a last entry folds exactly when the entries before it fold, the
+    last names their head, and its rule admits it after them; the new head is its digest. -/
+theorem fold_concat {p : List E} {e : E} {x : H × S} : fold R (p ++ [e]) = some x ↔
+    ∃ h s t, fold R p = some (h, s) ∧ R.previous e = h ∧ R.admit s e = some t ∧
+      x = (R.hash (R.text e), t) := by
+  unfold fold
+  rw [List.foldlM_append]
+  cases List.foldlM (step R) (R.hash R.genesis, R.start) p with
+  | none => simp
+  | some y =>
+    obtain ⟨h, s⟩ := y
+    simp only [List.foldlM_cons, List.foldlM_nil, bind_pure, Option.bind_eq_bind, Option.bind_some, step]
+    constructor
+    · intro run
+      split at run
+      · rename_i c
+        obtain ⟨t, a, eq⟩ := Option.map_eq_some_iff.mp run
+        exact ⟨h, s, t, rfl, c, a, eq.symm⟩
+      · cases run
+    · grind
+
+theorem fold_nil : fold R [] = some (R.hash R.genesis, R.start) := rfl
+
+/-- An accepted log folds, and the folded log is complete. -/
+theorem folded_iff {log : List E} {x : H × S} :
+    folded R log = some x ↔ fold R log = some x ∧ R.complete x.2 = true := by
+  simp [folded, Option.filter_eq_some_iff]
+
+/-- The texts a log's digests hash: the genesis's and its entries'. -/
+def hashed (R : Scheme E S T H) (log : List E) : List T := R.genesis :: log.map R.text
+
+section Finder
+variable [DecidableEq T]
+
+/-- **The finder of the log's break**: the first text of one log and text of the other that differ and
+    have one digest, as a collision of the hash, or none. -/
+def findBreak (R : Scheme E S T H) (log log' : List E) : Option (HashCollision R.hash) :=
+  HashCollision.find R.hash (hashed R log) (hashed R log')
+
+/-- Two texts of the two logs that differ and have one digest make the finder return a break. -/
+theorem findBreak_isSome {log log' : List E} {x y : T} (hx : x ∈ hashed R log) (hy : y ∈ hashed R log')
+    (ne : x ≠ y) (eq : R.hash x = R.hash y) : (findBreak R log log').isSome = true :=
+  HashCollision.find_isSome hx hy ne eq
+
+/-- The break the finder returns is of a text of each log. -/
+theorem findBreak_mem {log log' : List E} {c : HashCollision R.hash} (h : findBreak R log log' = some c) :
+    c.left ∈ hashed R log ∧ c.right ∈ hashed R log' := HashCollision.find_mem h
+
+private theorem last (l : List E) : l = [] ∨ ∃ p e, l = p ++ [e] := by
+  simpa only [List.concat_eq_append] using List.eq_nil_or_concat l
+
+private theorem findBreak_grow {p p' : List E} (e e' : E) (h : (findBreak R p p').isSome = true) :
+    (findBreak R (p ++ [e]) (p' ++ [e'])).isSome = true := by
+  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
+  obtain ⟨hl, hr⟩ := findBreak_mem hc
+  exact findBreak_isSome (by simp [hashed] at hl ⊢; rcases hl with h | h <;> simp [h])
+    (by simp [hashed] at hr ⊢; rcases hr with h | h <;> simp [h]) c.differ c.same
+
+/-- **A head names one log.** ONE pair of logs, no assumption: two logs that fold to one head are the
+    same log, or the finder `findBreak` returns two different texts they hash with one digest. -/
+theorem head_binds {log log' : List E} {h : H} {s s' : S}
+    (ok : fold R log = some (h, s)) (ok' : fold R log' = some (h, s')) :
+    log = log' ∨ (findBreak R log log').isSome = true := by
+  induction n : log.length generalizing log log' h s s' with
+  | zero =>
+    obtain rfl := List.eq_nil_of_length_eq_zero n
+    obtain rfl : h = R.hash R.genesis := by cases ok; rfl
+    rcases last log' with rfl | ⟨p', e', rfl⟩
+    · exact .inl rfl
+    · obtain ⟨_, _, _, _, _, _, eq⟩ := fold_concat.mp ok'
+      exact .inr (findBreak_isSome (by simp [hashed]) (by simp [hashed]) (R.genesis_ne e')
+        (congrArg Prod.fst eq))
+  | succ m ih =>
+    obtain ⟨p, e, rfl⟩ := (last log).resolve_left fun e => by simp [e] at n
+    obtain ⟨h₀, s₀, t, okp, prev, _, eq⟩ := fold_concat.mp ok
+    obtain rfl : h = R.hash (R.text e) := congrArg Prod.fst eq
+    rcases last log' with rfl | ⟨p', e', rfl⟩
+    · exact .inr (findBreak_isSome (by simp [hashed]) (by simp [hashed]) (R.genesis_ne e).symm
+        (congrArg Prod.fst (Option.some.inj ok'.symm)))
+    · obtain ⟨h₁, s₁, t', okp', prev', _, eq'⟩ := fold_concat.mp ok'
+      by_cases same : R.text e = R.text e'
+      · obtain rfl := R.text_inj _ _ same
+        obtain rfl : h₀ = h₁ := prev.symm.trans prev'
+        exact (ih okp okp' (by simpa using n)).imp (fun eq => by rw [eq]) (findBreak_grow e e)
+      · exact .inr (findBreak_isSome (by simp [hashed]) (by simp [hashed]) same
+          (congrArg Prod.fst eq'))
+
+end Finder
+
+variable {I : Inputs}
+
+/-- **What an accepted execution establishes, for any prover.** The log's message spells a log that
+    folds to a head and a state and is complete, and the declaration cites only what that state
+    registers. -/
+theorem accepted (σ : Strategy) {prover v : Party} (hv : v ≠ prover) {input : Nat → Provider I Id}
+    {log declaration : Message}
+    (yes : outcomeOf σ prover input (fun i => if i = 0 then log else declaration) (graph R v) = some [true]) :
+    ∃ es h s, R.read log = some es ∧ fold R es = some (h, s) ∧ R.complete s = true ∧
+      view R log = some (h, s) ∧ R.cited s declaration = true := by
+  have pass : accepts R log declaration = true := test_accepted hv yes
+  obtain ⟨⟨h, s⟩, seen, cited⟩ := (Option.any_eq_true ..).mp pass
+  obtain ⟨es, read, ok⟩ := Option.bind_eq_some_iff.mp seen
+  exact ⟨es, h, s, read, (folded_iff.mp ok).1, (folded_iff.mp ok).2, seen, cited⟩
+
+/-! ## Core's hypothesis -/
+
+section Setup
+open Verity.Security
+variable {W X V : Type} {Gate : W → Type} {one : W → Prop} {ref : ∀ w, Gate w → Option X}
+  {values : ∀ w, Gate w → V}
+
+/-- **Core's `RegisteredAtSetup`, with the log's message as setup.** Over any family of runs, the
+    table of registered values read off the log's message is fixed by that message, the graph's
+    first input. No assumption but `reads`: each run's registered gates hold their entries. -/
+theorem registeredAtSetup_of_message (table : Option (H × S) → X → V) (log : W → Message)
+    (reads : ∀ w, one w → Registered (table (view R (log w))) (ref w) (values w)) :
+    RegisteredAtSetup log (fun w => table (view R (log w))) one ref values :=
+  ⟨fun u v same => by simp only [show log u = log v from same], reads⟩
+
+/-- **Core's `RegisteredAtSetup`, with the log's head as setup.** Over a family of runs whose logs
+    fold, the table read off the folded state is fixed by the head. Hypotheses: `clean`, that the
+    finder `findBreak` returns no break between runs that share a head; and `reads`. -/
+theorem registeredAtSetup [DecidableEq T] (table : S → X → V) {log : W → List E} {head : W → H} {state : W → S}
+    (ok : ∀ w, fold R (log w) = some (head w, state w))
+    (clean : ∀ u v, head u = head v → findBreak R (log u) (log v) = none)
+    (reads : ∀ w, one w → Registered (table (state w)) (ref w) (values w)) :
+    RegisteredAtSetup head (fun w => table (state w)) one ref values := by
+  refine ⟨fun u v same => ?_, reads⟩
+  have same : head u = head v := same
+  have logs : log u = log v := (head_binds (ok u) (same ▸ ok v)).resolve_right (by simp [clean u v same])
+  have : state u = state v := congrArg Prod.snd (Option.some.inj ((ok u).symm.trans (logs ▸ ok v)))
+  simp only [this]
+
+/-- **Core's `RegisteredAtSetup.agree` applied**: two references to one entry, in two runs whose
+    logs fold to one head, read one value. -/
+theorem agree [DecidableEq T] (table : S → X → V) {log : W → List E} {head : W → H} {state : W → S}
+    (ok : ∀ w, fold R (log w) = some (head w, state w))
+    (clean : ∀ u v, head u = head v → findBreak R (log u) (log v) = none)
+    (reads : ∀ w, one w → Registered (table (state w)) (ref w) (values w))
+    {u v : W} (same : head u = head v) (hu : one u) (hv : one v) {g : Gate u} {h : Gate v} {i : X}
+    (a : ref u g = some i) (b : ref v h = some i) : values u g = values v h :=
+  (registeredAtSetup table ok clean reads).agree same hu hv a b
+
+end Setup
+end Constructions.Registration

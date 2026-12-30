@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Structural
-import security.Proofs.Transfer.Cone
+module
+
+public import security.Proofs.Transfer.Structural
+public import security.Proofs.Transfer.Cone
 
 /-! Fix the task input and vary only the challenges. A gate with
     a constant parent can only copy, negate or introduce a constant.
     Count the different new functions up to negation. Each one
     needs a gate with two varying parents. At a fixed challenge
     such a gate can never read a task bit directly. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical InputComplexity

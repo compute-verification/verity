@@ -1,9 +1,15 @@
-import security.Proofs.Complexity
-import security.Proofs.Correspondence
+module
+
+public import security.Proofs.Complexity
+public import security.Proofs.Correspondence
 
 /-! Exact conditional cost of reproducing the whole evaluated trace.
     Count one gate per distinct bit function that is unavailable as a
     wire, over the specified family E. The same rewiring serves all of E. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity
 open CircuitDescription

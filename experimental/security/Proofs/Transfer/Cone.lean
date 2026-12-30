@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Projection
-import security.Proofs.Transfer.Whole
+module
+
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Transfer.Whole
 
 /-! If m answers need D different challenge inputs, even a completely
     shared NAND circuit must spend at least D-m gates combining them.
     Count the task inputs available to any other q outputs at the
     same time. No internal wire values have to be reported. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

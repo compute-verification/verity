@@ -1,5 +1,9 @@
-import security.Proofs.Models.Training
-import security.Proofs.Training.Prediction
+module
+
+public import security.Proofs.Models.Training
+public import security.Proofs.Training.Prediction
+
+@[expose] public section
 
 /- The task, population, available prior information, decoder and efficiency
    requirements are fixed before varying the hidden data. The caller fixes the physical budget

@@ -1,11 +1,15 @@
-import security.Proofs.Examples.Transfer.LongTransfer
-import security.Proofs.Examples.Transfer.Support
-import security.Proofs.Examples.Transfer.ParityCircuit
-import security.Proofs.Examples.Transfer.Populated
+module
+
+public import security.Proofs.Examples.Transfer.LongTransfer
+public import security.Proofs.Examples.Transfer.Support
+public import security.Proofs.Examples.Transfer.ParityCircuit
+public import security.Proofs.Examples.Transfer.Populated
 
 /-! An existence result with 128 terms per dot product. The very large
     parameters expose the losses from certifying whole groups. The
     task fits alone. So does the reference computation. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program InputComplexity Classical SPOT

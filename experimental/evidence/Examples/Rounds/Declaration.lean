@@ -1,14 +1,20 @@
-import evidence.Reference.Recursion
-import evidence.Examples.Rounds.Disclosure
-import verity.protocols.accounting.compute.Compute
-import verity.protocols.proof.SPOT
-import verity.runtime.Runtime
-import verity.protocols.proof.Normalize
+module
+
+public import evidence.Reference.Recursion
+public import evidence.Examples.Rounds.Disclosure
+public import verity.protocols.accounting.compute.Compute
+public import verity.protocols.proof.SPOT
+public import verity.runtime.Runtime
+public import verity.protocols.proof.Normalize
 
 /-! Four chains copy a zero bit. Each chain is one stage-one block.
     The prover declares their lengths and outputs. The verifier wants
     at least three locally correct chains, with sampling error ≤ 7/8.
     Transparent openings isolate the effect of varying the interaction. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Declaration
 open Verity
@@ -78,13 +84,13 @@ def verify (adjacent : Bool) (xs : List Message) : Bool := Id.run do
 
 -- Delay both local checks until the final verdict. Each repetition
 -- shares only the declaration at position zero with the other.
-private def sample (extra : Bool) (reply := commit) : Protocol Input :=
+private def sample (extra : Bool) (reply := commit) : RoundList Input :=
   spotPrefix "P" "V" .witness (.first extra,2) (.second extra,3) reply
 
 private def declaration := (source "P" Input.witness Witness.declaration).unmark
 private def start := declaration ++ sample false
 
-private def finish (body : Protocol Input) (check : List Message → Bool) :=
+private def finish (body : RoundList Input) (check : List Message → Bool) :=
   body ++ [verdict "V" (List.range body.length) check]
 
 private def twice (reply : Witness → Message → Option Message) :=
@@ -98,34 +104,33 @@ def checkTwice (xs : List Message) : Bool :=
     verify false (d :: xs.drop 4)
 
 /-- Reference family. The declaration selects one member before sampling. -/
-def inner (d : Message) : Protocol Input :=
+def inner (d : Message) : RoundList Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
 -- One declared message drives both the choice of repetition and the check.
-private abbrev Graph := Interaction Input "P" "V"
+private abbrev Graph (X Y : Type) := Protocol (Port Input "P" "V") X Y
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
   let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
     (.reply 7 .witness fun x r => commit x (r 1)) (.challenge (.second extra,3))
-  stages.plug <| .apply (n := 4) (.compute fun xs => [verify false (List.ofFn xs)])
-    Sum.inr (.ret fun _ => .inr ())
+  let check : Graph (Fin 4) (Fin 1) :=
+    .letOp (.compute (WireFn.single fun xs => [verify false (List.ofFn xs)])) id (.ret fun _ => .inr ())
+  check.comp stages
 
 private def argument : Graph (Fin 0) Unit :=
   .step (.reply 12 .witness fun x _ => some x.declaration) #v[] <|
   (proof false).append <|
-  .step (.compute fun xs => [again (xs 0)]) #v[0] <|
-  .cond 2 ((proof true).rewire fun _ => 0) (.ret fun _ => 1) <|
-  .apply (n := 3) (.compute fun xs =>
-      [policy (xs 0) && xs 1 == [true] && xs 2 == [true]])
-    (fun i => match i.val with | 0 => .inl 0 | 1 => .inl 1 | _ => .inr 0) (.ret Sum.inr)
+  .letOp (.compute (n := 1) (WireFn.single fun xs => [again (xs 0)])) (fun _ => 0) <|
+  .cond (.inr ()) ((proof true).rewire fun _ => .inl 0) (.ret fun _ => .inl 1) <|
+  .letOp (.compute (n := 3) (WireFn.single fun xs =>
+      [policy (xs 0) && xs 1 == [true] && xs 2 == [true]]))
+    (fun i => match i.val with | 0 => .inl (.inl 0) | 1 => .inl (.inl 1) | _ => .inr 0) (.ret Sum.inr)
 
-private def fixed := normalize argument
-def padded : Protocol Input := fixed.protocol
+def padded : RoundList Input := (Normalize.schedule argument).protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped : Except String (Rounds.Graph Input 0) := do
-  let a ← fixed.conceal .blind (fun _ m _ => m)
-  a.recurse (discloseGraph "P" "V")
+private def wrapped : Except String (Rounds.Protocol (Rounds.Local Input) (Fin 0) Unit) :=
+  argument |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
 
 private def paired := finish start fun xs =>
   xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&
@@ -138,22 +143,22 @@ private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
   | .first extra => pure (some (bits 2 (if extra then s else r)))
   | .second extra => pure (some (bits 3 ((if extra then s else r) / 4)))
 
-private def runGraph (g : Rounds.Graph Input 0) (x : Witness) (r s : Nat) : Bool :=
-  let out := runFlow g (fun op => op) (supply x r s) (fun _ _ => pure ()) Fin.elim0
+private def runGraph (g : Rounds.Protocol (Rounds.Local Input) (Fin 0) Unit) (x : Witness) (r s : Nat) : Bool :=
+  let out := runFlow g (supply x r s) (fun _ _ => pure ()) Fin.elim0
   out.toOption.any fun f => f () == some [true]
 
-private def run (g : Protocol Input) (x : Witness) (r s : Nat) : Bool :=
+private def run (g : RoundList Input) (x : Witness) (r s : Nat) : Bool :=
   (g.results (supply x r s)).toOption == some [some [true]]
 
 -- The common prefix ends before the short protocol combines its results.
 private def throughFirst := start.length
 
-private def prefixOf (g : Protocol Input) (x : Witness) (r s : Nat) :=
+private def prefixOf (g : RoundList Input) (x : Witness) (r s : Nat) :=
   (g.run (supply x r s)).toOption.map (·.extract 0 throughFirst)
 
 -- Select the first chain, then the last child of the last chain. Override
 -- only the prover's second reply. The verifier still uses the original d.
-private def overrideSecond (g : Protocol Input) (x : Witness) (reply : Option Message) :=
+private def overrideSecond (g : RoundList Input) (x : Witness) (reply : Option Message) :=
   let history := g.interact fun i round xs =>
     if round.party == "P" && i ≥ throughFirst then pure reply
     else round.respond (supply x 0 31) xs
@@ -239,7 +244,7 @@ def exercise : IO Unit := do
   checkDesigns true
   checkWeights
   let .ok recursive := wrapped | throw (IO.userError "padded SPOT through recursion")
-  let live := argument.mapOps Move.action
+  let live := Protocol.direct argument
   let g := padded
   let short := finish start checkOnce
   let seeds := List.range 32

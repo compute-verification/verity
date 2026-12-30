@@ -1,5 +1,11 @@
-import verity.protocols.proof.Sampling
-import Std.Data.HashMap
+module
+
+public import verity.protocols.proof.Sampling
+public import Std.Data.HashMap
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.SPOT
 
@@ -51,7 +57,7 @@ def withoutReplacement {A B : Type} [DecidableEq B] (parents : A → List B)
 
 /-- Omit one group, then sample a fixed-size subset of all remaining children. -/
 def omitOne (groups width k : Nat) :
-    SamplingDesign (Fin groups) ByteArray (Partition.uniform groups width).children :=
+    SamplingDesign (Fin groups) ByteArray (SPOT.Partition.uniform groups width).children :=
   withoutReplacement (fun a => (List.finRange groups).erase a) width k
 
 end Verity.SPOT

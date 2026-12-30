@@ -1,4 +1,8 @@
-import security.Proofs.Training.Cost
+module
+
+public import security.Proofs.Training.Cost
+
+@[expose] public section
 
 /- Apply the Core block decoder at the actual distinct import count of
    each block. This uses the local_cost_at specialization of local_cost.

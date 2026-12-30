@@ -1,4 +1,10 @@
-import verity.protocols.Encoding
+module
+
+public import verity.protocols.Encoding
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Exchange
 open Verity (Bits Packed)
@@ -26,6 +32,7 @@ structure Expr (α : Type) where
   eval : Read needs → Option α
 
 namespace Expr
+variable {α β : Type}
 private def word (k : Key) : Expr (Payload k) := ⟨[k],fun r => r k (by simp)⟩
 
 /-- Every reference follows the same address map, including those read
@@ -41,7 +48,7 @@ def apply (f : Expr (α → β)) (x : Expr α) : Expr β where
     let a ← x.eval fun k h => r k (List.mem_append_right _ h)
     return g a
 
-instance : Applicative Expr where
+instance instApplicativeExpr : Applicative Expr where
   pure x := ⟨[], fun _ => some x⟩
   map f x := ⟨x.needs, fun r => (x.eval r).map f⟩
   seq f x := apply f (x ())
@@ -113,7 +120,7 @@ def message (p : Party) (to : List Party) (body : Expr (I p → Packed n)) :
 def check (test : Expr (I v → Bool)) : Build I v Unit :=
   modify fun s => {s with pending := (fun f g x => f x && g x) <$> s.pending <*> test}
 
-def Source.needs : Source X A → List Key
+def Source.needs {X A : Type} : Source X A → List Key
   | .challenge => []
   | .compute f => f.needs
 

@@ -26,31 +26,31 @@ The worked examples below often write $T$ for the vector of declared functions $
 
 **The exact loss can be computed from the declared problem alone.** Assume a nonempty set of input wires $X$ and a vector $T$ computable from them. Compare two minima over the full input domain.
 
-1. $\mathrm{Size}(T)$ is the fewest NANDs needed to compute $T$ from $X$.
+1. $\mathrm{Cost}(T)$ is the fewest NANDs needed to compute $T$ from $X$.
 2. $k$ is the fewest extra bits needed to supply $T$ from $X$ using **zero gates**. The wiring is fixed. Each bit may be an arbitrary function of the draw. Thus $k$ counts distinct output functions absent from the input wires. Repetition costs nothing. A complement counts separately unless already available.
 
 [Lean proves `limited_iff_gap`](Marginal.lean). With $X$ understood, write $\Delta(T)$ for the least $\Delta$ satisfying `LimitedReuse X T Δ`. Then
 
 $$
-\Delta(T)=\mathrm{Size}(T)-k.
+\Delta(T)=\mathrm{Cost}(T)-k.
 $$
 
 Take **any** actual circuit of $G$ gates supplying $T$ on a family $E$. We can compute $T$ from $X$ on $E$, then reproduce the entire actual trace from $(X,T)$ on $E$, with at most $G+\Delta$ gates between the two circuits. The same $\Delta$ works for **every** family $E$, even though we measured the gap only once. Neither circuit receives an indicator of $E$.
 
 **Why equality holds.**
 
-- **Lower bound.** Apply the split to an optimal $\mathrm{Size}(T)$-gate circuit on the full domain. Its first part already needs $\mathrm{Size}(T)$ gates. The second therefore recovers that circuit's trace in at most $\Delta$ gates given $T$. Supply $T$ using $k$ extra bits. [For a complete evaluated trace](../Complexity/Trace.lean), one extra bit can save at most one gate. Hence $\mathrm{Size}(T)\le \Delta+k$.
-- **Upper bound.** In the same optimal circuit, at least $k$ distinct gates supply outputs. Remove them. Given $T$, the remaining $\mathrm{Size}(T)-k$ gates suffice for this reference trace. Now take the arbitrary actual circuit on $E$ and let $j$ count its different computed gates supplying $T$. Provide their values as $j$ extra bits. The trace result again shows that $T$ can be computed in at most $j+\mathrm{Size}(T)-k$ gates on $E$. Removing the $j$ gates from the actual circuit leaves at most $G-j$ for recovery. Add the two bounds.
+- **Lower bound.** Apply the split to an optimal $\mathrm{Cost}(T)$-gate circuit on the full domain. Its first part already needs $\mathrm{Cost}(T)$ gates. The second therefore recovers that circuit's trace in at most $\Delta$ gates given $T$. Supply $T$ using $k$ extra bits. [For a complete evaluated trace](../Complexity/Trace.lean), one extra bit can save at most one gate. Hence $\mathrm{Cost}(T)\le \Delta+k$.
+- **Upper bound.** In the same optimal circuit, at least $k$ distinct gates supply outputs. Remove them. Given $T$, the remaining $\mathrm{Cost}(T)-k$ gates suffice for this reference trace. Now take the arbitrary actual circuit on $E$ and let $j$ count its different computed gates supplying $T$. Provide their values as $j$ extra bits. The trace result again shows that $T$ can be computed in at most $j+\mathrm{Cost}(T)-k$ gates on $E$. Removing the $j$ gates from the actual circuit leaves at most $G-j$ for recovery. Add the two bounds.
 
-**Consequence.** If every circuit solving the declared problem on a sufficiently large family needs $L$ gates, at least $L-\Delta$ different computed gates must directly supply the answers there. [`LimitedReuse.sources`](Reuse.lean) proves this implication. Even the strongest full-domain lower bound $L=\mathrm{Size}(T)$ gives credit for just $\mathrm{Size}(T)-\Delta=k$ gates by this argument. If a billion-gate problem has a single new output bit, the bound credits **one gate**. This limitation applies to reproducing arbitrary private answers given $T$. [The report width bounds this credit](Reuse.lean) on every attainable agreement family above the probability threshold. The [masked product](#where-the-generic-bound-loses) shows how much a proof about a particular task can gain.
+**Consequence.** If every circuit solving the declared problem on a sufficiently large family needs $L$ gates, at least $L-\Delta$ different computed gates must directly supply the answers there. [`LimitedReuse.sources`](Reuse.lean) proves this implication. Even the strongest full-domain lower bound $L=\mathrm{Cost}(T)$ gives credit for just $\mathrm{Cost}(T)-\Delta=k$ gates by this argument. If a billion-gate problem has a single new output bit, the bound credits **one gate**. This limitation applies to reproducing arbitrary private answers given $T$. [The report width bounds this credit](Reuse.lean) on every attainable agreement family above the probability threshold. The [masked product](#where-the-generic-bound-loses) shows how much a proof about a particular task can gain.
 
 ### How much does sharing help a second task?
 
-Write $\mathrm{Size}(f)$ for the fewest NANDs needed to compute $f$ given $X$, and $\mathrm{Size}(g\mid f)$ for the fewest needed to compute $g$ given **both** $X$ and $f$. The difference between sequential and joint computation measures the saving from sharing intermediate work beyond having the first answer. [`LimitedReuse`](../../Definitions/Transfer.lean) bounds it by $\Delta$. [`LimitedReuse.witness`](Marginal.lean) shows the least bound is attained.
+Write $\mathrm{Cost}(f)$ for the fewest NANDs needed to compute $f$ given $X$, and $\mathrm{Cost}(g\text{ given }f)$ for the fewest needed to compute $g$ given **both** $X$ and $f$. The **marginal cost** $\mathrm{Cost}(g\mid f)=\mathrm{Cost}(f,g)-\mathrm{Cost}(f)$ allows arbitrary sharing. Computing $g$ given only the inputs and the first answer can cost more. [`LimitedReuse`](../../Definitions/Transfer.lean) bounds this difference by $\Delta$. [`LimitedReuse.witness`](Marginal.lean) shows the least bound is attained.
 
 $$
-\max_g \bigl[\mathrm{Size}(f)+\mathrm{Size}(g\mid f)-\mathrm{Size}(f,g)\bigr]
-= \mathrm{Size}(f)-k.
+\max_g \bigl[\mathrm{Cost}(f)+\mathrm{Cost}(g\text{ given }f)-\mathrm{Cost}(f,g)\bigr]
+= \mathrm{Cost}(f)-k.
 $$
 
 The maximum is over computable finite output vectors on the full domain. The same upper bound holds on every restricted domain with all three costs measured there.
@@ -74,7 +74,7 @@ With shared inputs, [`Choice.shared_answer`](../Examples/Transfer/Choice.lean) p
 <details>
 <summary>Does one private bit always suffice? A finite cross-check.</summary>
 
-No. For XOR of two inputs with both constants available, $\mathrm{Size}(T)=4$, $k=1$ and $\Delta=3$, yet joint computation saves at most one gate for any one-bit second answer. More generally, grant both constants and both input bits. Twelve other Boolean functions remain. For each of their 4,096 subsets $T$, compare the largest saving over arbitrary $Y$ with the largest over answers of at most one bit.
+No. For XOR of two inputs with both constants available, $\mathrm{Cost}(T)=4$, $k=1$ and $\Delta=3$, yet joint computation saves at most one gate for any one-bit second answer. More generally, grant both constants and both input bits. Twelve other Boolean functions remain. For each of their 4,096 subsets $T$, compare the largest saving over arbitrary $Y$ with the largest over answers of at most one bit.
 
 | Exact loss $\Delta$ | Number of sets $T$ | One bit achieves all of $\Delta$ |
 | ---: | ---: | ---: |
@@ -136,10 +136,10 @@ print(sorted(counts.items()))
 
 [`completion_iff`](Completion.lean) gives another exact interpretation. At any gate budget sufficient for $T$, the least $\Delta$ is also the **fewest additional Boolean coordinates needed to make the loss zero** at that same budget.
 
-- In an optimal circuit, expose the computed gates that do not already supply a checked coordinate. There are at most $\mathrm{Size}(T)-k$ of them. The enlarged vector includes the full trace.
+- In an optimal circuit, expose the computed gates that do not already supply a checked coordinate. There are at most $\mathrm{Cost}(T)-k$ of them. The enlarged vector includes the full trace.
 - Conversely, omitting any $r$ coordinates can increase the loss by at most $r$. Supply them as $r$ extra bits when applying the cost comparison. Thus fewer than $\Delta$ extra coordinates cannot suffice.
 - [Check any first $r$ coordinates of a shortest completion](Completion.lean), for $0\le r\le \Delta$. The loss becomes **exactly $\Delta-r$**. Checking the remaining $\Delta-r$ can bring it to zero. Any faster reduction would contradict minimality.
-- For one AND of two independent bits, $\mathrm{Size}(T)=2,k=1$. Check its negated intermediate as well and $\mathrm{Size}(T)=k=2$.
+- For one AND of two independent bits, $\mathrm{Cost}(T)=2,k=1$. Check its negated intermediate as well and $\mathrm{Cost}(T)=k=2$.
 
 This counts coordinates whose values are established, even if one message checks many of them. It gives no efficient procedure for finding an optimal circuit. And a zero loss still lets the prover use the checked values elsewhere. The split bounds the work needed to reproduce the rest **given those values**.
 
@@ -236,10 +236,10 @@ $$
 \Delta(U\mid T)\ \le\ \Delta(T,U)\ \le\ \Delta(T)+\Delta(U\mid T).
 $$
 
-[`LimitedReuse.conditional`](Completion.lean) proves the lower inequality. To see what separates the two bounds, count new output functions. Each one is either new in $T$ or first appears in $U$ given $(X,T)$. So $k(T,U)=k(T)+k(U\mid T)$. Substituting $\Delta=\mathrm{Size}(T)-k$ gives
+[`LimitedReuse.conditional`](Completion.lean) proves the lower inequality. To see what separates the two bounds, count new output functions. Each one is either new in $T$ or first appears in $U$ given $(X,T)$. So $k(T,U)=k(T)+k(U\mid T)$. Substituting $\Delta=\mathrm{Cost}(T)-k$ gives
 
 $$
-\Delta(T)+\Delta(U\mid T)-\Delta(T,U) = \mathrm{Size}(T)+\mathrm{Size}(U\mid T)-\mathrm{Size}(T,U).
+\Delta(T)+\Delta(U\mid T)-\Delta(T,U) = \mathrm{Cost}(T)+\mathrm{Cost}(U\text{ given }T)-\mathrm{Cost}(T,U).
 $$
 
 Thus the overestimate from adding the losses is **exactly the gate saving from joint computation**. In particular, if the first loss is zero then the second conditional loss gives the exact joint loss. If the second answer exposes a shortest completion of the first at the optimal budget, the joint loss falls to zero.

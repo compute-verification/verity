@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Layer
+module
+
+public import security.Proofs.Transfer.Layer
 
 /-! Tests of a report grouped by cell. Distinct values need distinct
     computed sources. Simultaneous zeros between cells rule out wires
     running directly between those sources in different cells. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical InputComplexity

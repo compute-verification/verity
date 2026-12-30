@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Bound
+module
+
+public import security.Proofs.Transfer.Bound
 
 /-! Use a family of overlapping comparisons. Each draw of interest
     must belong to at least h cases. Bound each case on the original
     experiment, even if the comparison needs a different circuit in
     each case. Multiplicity allows nonuniform weights. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical

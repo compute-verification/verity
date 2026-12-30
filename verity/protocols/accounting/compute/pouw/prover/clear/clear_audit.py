@@ -37,6 +37,7 @@ from itertools import accumulate
 from math import lcm
 from typing import Any
 
+from verity.protocols.accounting.compute.pouw.prover.schemes import forced_matmul
 from verity.protocols.accounting.compute.pouw.verifier.audit import (HM96, ROW_SCHEMA, TILE_SCHEMA, Epoch, TileRef,
                                               Workload, activation_binding, commit_rows, fresh_salts, opened_value, rows_domain,
                                               tile_refs, transcript_domain, weight_binding)
@@ -88,11 +89,8 @@ def reference_kernel(scheme: PoUWScheme, ctx: Context, noise: Any, a: Sequence[b
     """One matmul through the scheme's reference, tile by tile: ``[(digest, useful tile)]``."""
     out = []
     for t in tiles:
-        ops = scheme.encode(ctx, noise, [a[i] for i in t.rows], [b[j] for j in t.cols], t)
-        if ops is None:
-            raise DomainError(f"matmul {ctx.matmul.index}: a row of tile {t.rows[0]}, {t.cols[0]} is not a well-formed operand row")
-        c = scheme.checked(ctx, ops)
-        out.append((scheme.digest(ctx, noise, c), scheme.useful(ctx, noise, ops, c)))
+        y, checked = forced_matmul(scheme, ctx, noise, [a[i] for i in t.rows], [b[j] for j in t.cols], t)
+        out.append((scheme.digest(ctx, noise, checked), y))
     return out
 
 

@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.DistributionalComm
-import security.Proofs.Transfer.Projection
+module
+
+public import security.Proofs.Transfer.DistributionalComm
+public import security.Proofs.Transfer.Projection
 
 /-! Two transfers for NAND circuits. The same tests that imply the gate
 lower bound also constrain how the prover could have used those gates.
 Neither proof requires a bound on LimitedReuse. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program InputComplexity

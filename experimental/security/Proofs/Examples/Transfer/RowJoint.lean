@@ -1,12 +1,16 @@
-import security.Proofs.Examples.Transfer.RowExample
-import security.Proofs.Examples.Transfer.RawProducts
-import security.Proofs.Examples.Transfer.LongOutputs
-import security.Proofs.Transfer.Bound
+module
+
+public import security.Proofs.Examples.Transfer.RowExample
+public import security.Proofs.Examples.Transfer.RawProducts
+public import security.Proofs.Examples.Transfer.LongOutputs
+public import security.Proofs.Transfer.Bound
 
 /-! How much does it cost to obtain every unmasked scalar NAND
     alongside the checked product? Vary the very same operand bits
     for both problems. Compare the joint lower bound to an actual
     circuit producing everything, including the useful output. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared.Example
 open Verity Program Classical InputComplexity

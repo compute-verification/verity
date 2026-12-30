@@ -1,9 +1,13 @@
-import security.Definitions.Transfer
-import security.Proofs.InputComplexity.Search
+module
+
+public import security.Definitions.Transfer
+public import security.Proofs.InputComplexity.Search
 
 /-! The framed fixed-program model has a different input convention.
 A lower bound for that model can be used when the implementations being
 compared admit realizations at the (possibly larger) framed budgets. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity

@@ -1,0 +1,84 @@
+{
+ "format": 2,
+ "roots": [
+  "verity",
+  "security",
+  "constructions.Common",
+  "constructions.ForcedReads",
+  "constructions.Network",
+  "constructions.Network.Satisfiable",
+  "constructions.PearlPlus",
+  "constructions.PoUB",
+  "constructions.PoUB.Satisfiable",
+  "constructions.PoUS",
+  "constructions.PoUS.Satisfiable",
+  "constructions.Policy",
+  "constructions.Policy.Satisfiable",
+  "constructions.Registration",
+  "constructions.Registration.Satisfiable",
+  "constructions.Spot",
+  "constructions.Wipe",
+  "constructions.examples.ReadAndMultiply",
+  "constructions.examples.Recursion"
+ ],
+ "exempt": {
+  "constructions.Flock": "Imports the deployed verifier. The security/Proofs audit builds constructions.Flock and its sized prover. The native prover checks run in evidence/flock/verifier.sh.",
+  "evidence": "The security/Proofs package builds and audits the evidence library with the deployed verifiers. The command-line fixtures run separately, including Exchange via check.sh --legacy."
+ },
+ "compile_time": {
+  "constructions.Flock.Inlined": {
+   "why": "inlined% unfolds a definition and its field projections during elaboration. Lean checks the resulting term.",
+   "digest": "01caa656370c871496cd54427255a2d6c4c917a688977650fdad1a35076e372e"
+  },
+  "constructions.Flock.Verifier.OneEncoding": {
+   "why": "Proof tactics only. same_bits and same_bytes compare verifier encodings. Lean checks the proof terms.",
+   "digest": "7a43b46eea9ea33a2cd817840d5acf62cc021a16270efb77f1a9731930f5a119"
+  },
+  "constructions.Flock.Verifier.OpeningEqual": {
+   "why": "Proof tactics only. final_parts and upper_levels compare the components of two openings. Lean checks the proof terms.",
+   "digest": "922647c5d09954c17debd034d7bf47af03e7525658c675c1571b750311500ac0"
+  },
+  "constructions.Flock.Verifier.ProofLayout": {
+   "why": "Proof tactics only. same_reads and each_read compare the reads used by the verifier. Lean checks the proof terms.",
+   "digest": "9002bec26b96dd74c11f51e395580a228652198197e7d88f34a9a50549c51f3a"
+  },
+  "constructions.Flock.Verifier.RecordSteps": {
+   "why": "Proof tactics only. same_steps compares the recorded verifier steps. Lean checks the proof terms.",
+   "digest": "56f1a6b2feecefb25c087aae877ad7a8a83790018097f82b2f557838ce2ea4e1"
+  },
+  "constructions.Flock.Verifier.Recorded": {
+   "why": "Proof tactics only. records reduces the verifier recording equations. Lean checks the proof terms.",
+   "digest": "38558ffccd21f5c2654f4394c5f9665dbcc492b8ad0cab75e8d82bedadc6f586"
+  },
+  "constructions.Flock.Verifier.Surplus": {
+   "why": "Proof tactics only. shown simplifies the surplus proof. Lean checks the proof terms.",
+   "digest": "f545e467965418b44d7c71d3644ba19c180171fb34020078e5323f2076b195ec"
+  },
+  "constructions.examples.ReadAndMultiply": {
+   "why": "#eval prints the two encoded read responses for the example. #guard checks its runs and transcripts.",
+   "digest": "c31da7a5dcf287c62a354621a58e2afa1b728181fbef11614c1253dccd617844"
+  },
+  "evidence.Constructions.Flows.Flow": {
+   "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
+   "digest": "10ce9989a5df7349b905decbb8ca54a356be625658ca4fe1381b3208be58943c"
+  },
+  "evidence.Constructions.Flows.Frame": {
+   "why": "Proof tactics only. kept proves preservation of the frame. Lean checks the proof terms.",
+   "digest": "6c2894f19d1acf5353d39a51fd705d27ebb1fa7f523b68fc9e02a38adcbe4788"
+  },
+  "evidence.Constructions.Flows.Loops": {
+   "why": "Proof tactics only. counts simplifies loop counts. Lean checks the proof terms.",
+   "digest": "27bc884537ca2db048fd87e4a6d0d7872d6b14af9ff62c2d6f3b6c194b6a460e"
+  },
+  "evidence.memory": {
+   "why": "The standalone memory check evaluates the retained-byte experiment and checks each changed verdict.",
+   "digest": "02187662f1502a218f23a691cd401e9795cc19c510c150f2fbb614035d584a03"
+  },
+  "evidence.weights": {
+   "why": "The training example prints the weight circuit as JSON for comparison with the checked-in example.",
+   "digest": "d34ef7711fdf401c8ce1e9decf4ea979f9490d541c9bf0b8b1ea843cc1d9b0ce"
+  }
+ },
+ "guarantees": {},
+ "dependencies": {}
+}

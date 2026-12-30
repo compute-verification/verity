@@ -1,4 +1,10 @@
-import evidence.Examples.Matrix.Memory
+module
+
+public import evidence.Examples.Matrix.Memory
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Store
 

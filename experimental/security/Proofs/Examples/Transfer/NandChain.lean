@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.LeafTests
-import security.Proofs.Examples.Transfer.Wires
+module
+
+public import security.Proofs.Transfer.LeafTests
+public import security.Proofs.Examples.Transfer.Wires
 
 /-! A chain uses d NANDs for d+1 inputs. For position j, set every
     future input to one and the immediately preceding input to zero.
     This makes the final answer sensitive to j. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.NandChain
 open Verity Program Classical

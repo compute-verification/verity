@@ -1,11 +1,17 @@
-import verity.circuits.Evaluation
-import security.Proofs.Causality
-import security.Proofs.Accounting.Compute.Conditional
-import verity.protocols.policy.Inference
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Causality
+public import security.Proofs.Accounting.Compute.Conditional
+public import verity.protocols.policy.Inference
 
 /-! One decoder for a whole input family. Its wiring is fixed. The extra
     bits may vary arbitrarily. Free inputs include the starting information
     and training data chosen in advance by the experiment. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity
 variable {Op : Nat → Type} {W I O : Type} {n c k : Nat}

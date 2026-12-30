@@ -1,0 +1,384 @@
+module
+
+public import Proofs.Constructions.Binding
+public import Proofs.Constructions.Policy.Sound
+public import Proofs.Constructions.Registration.Relation
+public import Proofs.Constructions.Registration.Verifier
+public import Proofs.Properties.Core.Site
+
+/-!
+# An accepted log satisfies the relation, with error 0
+-/
+
+@[expose] public section
+
+set_option autoImplicit false
+
+namespace Verity.Constructions.Registration
+
+open Core.Registration (Log State)
+open Properties.Site (digests auditor site regEntry)
+open Core.Site.Registration (sha512)
+open InferenceOnlyVerifier.Properties.Record.SecurityProofs (except_bind_ok)
+open Properties.NetworkRecords.Bytes (hexOf_inj)
+
+attribute [local irreducible] Flock.Sha512.hash
+
+/-! ## The deployed check is the model's -/
+
+section Check
+
+variable (compiler : String → Compiler)
+
+/-- **`D` names a log's things as the deployed check does**: its sheets and genesis by the Site's digests, and each
+entry of the log by its own. -/
+structure Names (D : Registration.Digests) (log : Log) : Prop where
+  sheet : D.sheet = (digests sha512).sheet
+  genesis : D.genesis = sha512.genesis
+  entry : ∀ e ∈ log, D.entry (entryOf compiler e) = e.digest
+
+/-- The check's fold over the entries, before the Site's completeness. -/
+def Ran (A : Core.Site.Registration.Auditor) (c : Core.Site.Registration.Composite) (log : Log) (s : State) : Prop :=
+  log.foldlM (fun s e => match e.refusal A c s with
+    | some r => Except.error (s.entries, r)
+    | none => Except.ok (s.add e)) (State.empty c) = .ok s
+
+/-- The entry registers no configuration, the one item the check always refuses and the model lacks. -/
+def Clean : Core.Registration.Entry → Prop
+  | .information _ items => ∀ d, .configuration d ∉ items
+  | _ => True
+
+/-- What the check's fold holds after the entries `p`: the model's reading of them. -/
+structure Folded (D : Registration.Digests) (A : Core.Site.Registration.Auditor) (c : Core.Site.Registration.Composite)
+    (p : Log) (s : State) : Prop where
+  valid : Registration.Valid D (auditor A) c (denote compiler p)
+  site : Properties.Site.site s.site = Site.ofLog (denote compiler p)
+  items : s.items.filterMap (item? compiler) = (denote compiler p).items
+  known : ∀ i ∈ s.items, (item? compiler i).map Registration.Item.key = some i.key
+  clean : ∀ e ∈ p, Clean e
+  declared : s.declared.map declaredOf = (denote compiler p).filterMap Registration.Entry.declared?
+  head : s.head = Registration.head D c (denote compiler p)
+  heads : s.heads = Registration.heads D c (denote compiler p)
+  count : s.entries = (denote compiler p).length
+
+variable {compiler} {D : Registration.Digests} {A : Core.Site.Registration.Auditor}
+  {c : Core.Site.Registration.Composite}
+
+theorem ran_snoc {p : Log} {e : Core.Registration.Entry} {s : State} :
+    Ran A c (p ++ [e]) s ↔ ∃ t, Ran A c p t ∧ e.refusal A c t = none ∧ s = t.add e := by
+  unfold Ran
+  rw [List.foldlM_append]
+  cases List.foldlM (m := Except _) _ _ p with
+  | error => simp [bind, Except.bind]
+  | ok t => cases pass : e.refusal A c t <;> simp [pass, bind, Except.bind, pure, Except.pure, eq_comm]
+
+/-- An accept is a passed fold and a complete Site. -/
+theorem accepted_iff {log : Log} {s : State} :
+    accepted A c log = some s ↔ Ran A c log s ∧ Core.Site.Registration.Complete sha512 A s.site := by
+  unfold accepted Core.Registration.check Ran
+  cases List.foldlM (m := Except _) _ _ log with
+  | error => simp [bind, Except.bind, Except.toOption]
+  | ok t =>
+    by_cases full : Core.Site.Registration.Complete sha512 A t.site <;>
+      simp only [bind, Except.bind, full, ↓reduceIte, pure, Except.pure, Except.toOption, Option.some.injEq,
+        Except.ok.injEq, reduceCtorEq, false_iff, not_and]
+    · exact ⟨fun h => ⟨h, h ▸ full⟩, And.left⟩
+    · exact fun h => h ▸ full
+
+theorem add_head (t : State) (e : Core.Registration.Entry) : (t.add e).head = e.digest := by
+  cases e <;> simp only [State.add]
+
+theorem nodup_iff : ∀ xs : List String, Core.Registration.nodup xs = true ↔ xs.Nodup
+  | [] => by simp [Core.Registration.nodup]
+  | x :: xs => by simp [Core.Registration.nodup, nodup_iff xs, List.nodup_cons]
+
+/-- Items that all denote something keep their keys. -/
+theorem keys_eq {is : List Core.Registration.Item}
+    (known : ∀ i ∈ is, (item? compiler i).map Registration.Item.key = some i.key) :
+    (is.filterMap (item? compiler)).map Registration.Item.key = is.map Core.Registration.Item.key := by
+  rw [List.map_filterMap, ← List.filterMap_eq_map]
+  exact List.filterMap_congr known
+
+theorem known_of_clean {q : String} {is : List Core.Registration.Item} (h : Clean (.information q is)) :
+    ∀ i ∈ is, (item? compiler i).map Registration.Item.key = some i.key := fun i hi => by
+  cases i with
+  | configuration d => exact absurd hi (h d)
+  | _ => rfl
+
+theorem valid_congr {D' : Registration.Digests} (h : D.sheet = D'.sheet) {A : Registration.Auditor}
+    {S : Site} {t : String} {e : Registration.Entry} : e.Valid D A c S t ↔ e.Valid D' A c S t := by
+  cases D; cases D'; cases h; exact Iff.rfl
+
+/-- **An entry passes the check exactly when the model accepts it** after the entries folded so far. -/
+theorem Folded.pass_iff {p : Log} {s : State} (h : Folded compiler D A c p s) (sheet : D.sheet = (digests sha512).sheet)
+    (e : Core.Registration.Entry) : e.refusal A c s = none ↔
+      Clean e ∧ Registration.Valid D (auditor A) c (denote compiler p ++ [entryOf compiler e]) := by
+  have once := items_once h.valid
+  rw [Registration.valid_append_singleton, and_iff_right h.valid, ← h.site, ← h.head]
+  cases e with
+  | site x =>
+    have site : (entryOf compiler (.site x)).Once (denote compiler p) := by
+      cases x
+      simpa [Registration.Entry.Once, Registration.Entry.ItemsOnce, Registration.Entry.DayOnce, entryOf, regEntry,
+        Registration.Entry.items, Registration.Entry.declared?] using once
+    rw [and_iff_left site, and_iff_right (show Clean (.site x) from trivial), valid_congr sheet]
+    exact Option.map_eq_none_iff.trans (Properties.Site.entryValid _ _ _ _ _ _)
+  | information q is =>
+    have keys (cl : Clean (.information q is)) :
+        Core.Registration.nodup ((s.items ++ is).map Core.Registration.Item.key) = true ↔
+          (entryOf compiler (.information q is)).ItemsOnce (denote compiler p) := by
+      rw [nodup_iff, Registration.Entry.ItemsOnce, ← h.items, show (entryOf compiler (.information q is)).items =
+        is.filterMap (item? compiler) from rfl, ← List.filterMap_append, keys_eq fun i hi =>
+        (List.mem_append.1 hi).elim (h.known i) (known_of_clean cl i)]
+    simp only [Core.Registration.Entry.refusal]
+    constructor
+    · intro pass
+      split_ifs at pass with prev conf new
+      have cl : Clean (.information q is) := fun d hd => conf (List.any_eq_true.2 ⟨_, hd, rfl⟩)
+      exact ⟨cl, ⟨not_not.1 prev, trivial⟩, (keys cl).1 new, fun _ hd => by cases hd⟩
+    · rintro ⟨cl, v, new, -⟩
+      split_ifs with prev conf
+      · exact absurd v.1 prev
+      · obtain ⟨i, hi, hd⟩ := List.any_eq_true.1 conf
+        cases i <;> first | exact absurd hi (cl _) | cases hd
+      · rfl
+      · exact absurd ((keys cl).2 new) (by assumption)
+  | declaration q d =>
+    have day : s.declared.any (·.day == d.day) = true ↔ d.day ∈ Registration.days (denote compiler p) := by
+      rw [Registration.days, ← List.map_filterMap, ← h.declared]
+      simp [declaredOf]
+    simp only [Core.Registration.Entry.refusal]
+    constructor
+    · intro pass
+      split_ifs at pass with prev new
+      exact ⟨trivial, ⟨not_not.1 prev, trivial⟩, by simpa [Registration.Entry.ItemsOnce, entryOf,
+        Registration.Entry.items] using once, fun x hx => by cases hx; exact fun hd => new (day.2 hd)⟩
+    · rintro ⟨-, v, -, new⟩
+      split_ifs with prev old
+      · exact absurd v.1 prev
+      · exact absurd (day.1 old) (new _ rfl)
+      · rfl
+
+theorem heads_concat (l : Registration) (e : Registration.Entry) :
+    Registration.heads D c (l ++ [e]) = Registration.heads D c l ++ [(l.length + 1, D.entry e)] := by
+  unfold Registration.heads
+  rw [List.length_append, List.length_singleton, List.range_succ, List.map_append]
+  congr 1
+  · refine List.map_congr_left fun n hn => ?_
+    rw [List.take_append_of_le_length (by simpa [Nat.lt_succ_iff] using hn)]
+  · rw [List.map_singleton, List.take_of_length_le (by simp), Registration.head_concat]
+
+/-- One entry the check passes keeps `Folded`. -/
+theorem Folded.add {p : Log} {s : State} {e : Core.Registration.Entry} (h : Folded compiler D A c p s)
+    (names : Names compiler D (p ++ [e])) (pass : e.refusal A c s = none) :
+    Folded compiler D A c (p ++ [e]) (s.add e) := by
+  obtain ⟨cl, valid⟩ := (h.pass_iff names.sheet e).1 pass
+  have den : denote compiler (p ++ [e]) = denote compiler p ++ [entryOf compiler e] := by simp [denote]
+  have dig : D.entry (entryOf compiler e) = e.digest := names.entry e (by simp)
+  refine ⟨den ▸ valid, ?_, ?_, ?_, by simpa [or_imp, forall_and] using ⟨h.clean, cl⟩, ?_, ?_, ?_, ?_⟩
+  · rw [den, Site.ofLog_concat, ← h.site]
+    cases e with
+    | site x => exact (Properties.Site.site_add ..).trans (congrArg _ (Properties.Site.regEntry_added x).symm)
+    | _ => simp [entryOf, Registration.Entry.added, State.add]
+  · rw [den, Registration.items, List.flatMap_append, ← Registration.items, ← h.items]
+    cases e with
+    | site x => cases x; simp [entryOf, regEntry, Registration.Entry.items, State.add]
+    | _ => simp [entryOf, Registration.Entry.items, State.add]
+  · cases e with
+    | information q is => exact fun i hi => (List.mem_append.1 hi).elim (h.known i) (known_of_clean cl i)
+    | _ => exact h.known
+  · rw [den, List.filterMap_append, ← h.declared]
+    cases e with
+    | site x => cases x; simp [entryOf, regEntry, Registration.Entry.declared?, State.add]
+    | _ => simp [entryOf, Registration.Entry.declared?, State.add]
+  · rw [den, Registration.head_concat, dig, add_head]
+  · rw [den, heads_concat, dig, ← h.heads, ← h.count]
+    cases e <;> simp only [State.add]
+  · rw [den, List.length_append, List.length_singleton, ← h.count]
+    cases e <;> simp only [State.add]
+
+theorem folded {log : Log} : ∀ {s : State}, Names compiler D log → Ran A c log s → Folded compiler D A c log s := by
+  induction log using List.reverseRecOn with
+  | nil =>
+    rintro s names h
+    obtain rfl := (Except.ok.inj h).symm
+    have head : (State.empty c).head = D.genesis c := (congrFun names.genesis c).symm
+    exact ⟨by simp [denote], rfl, rfl, by simp [State.empty], by simp, rfl, by simpa [denote] using head,
+      (congrArg (fun h => [(0, h)]) head).trans (by simp [denote, Registration.heads]), rfl⟩
+  | append_singleton p e ih =>
+    intro s names h
+    obtain ⟨t, ht, pass, rfl⟩ := ran_snoc.1 h
+    exact (ih ⟨names.sheet, names.genesis, fun e he => names.entry e (List.mem_append_left _ he)⟩ ht).add names pass
+
+/-- An entry the check passes is new: no earlier entry denotes what it does, but for itself. -/
+theorem Folded.new {p : Log} {s : State} {e₀ e : Core.Registration.Entry} (h : Folded compiler D A c p s)
+    (sheet : D.sheet = (digests sha512).sheet) (mem : e₀ ∈ p) (pass : e.refusal A c s = none)
+    (same : entryOf compiler e₀ = entryOf compiler e) : e₀ = e := by
+  obtain ⟨cl, valid⟩ := (h.pass_iff sheet e).1 pass
+  obtain ⟨-, -, once, day⟩ := Registration.valid_append_singleton.1 valid
+  have old : entryOf compiler e ∈ denote compiler p := same ▸ List.mem_map_of_mem mem
+  cases e₀ <;> cases e <;> simp only [entryOf, regEntry, Registration.Entry.information.injEq,
+    Registration.Entry.declaration.injEq, reduceCtorEq] at same
+  case site.site x y => exact congrArg _ ((Properties.Site.ofRegEntry_regEntry x).symm.trans
+      ((congrArg _ same).trans (Properties.Site.ofRegEntry_regEntry y)))
+  case information.information q is₀ q' is =>
+    obtain ⟨rfl, same⟩ := same
+    have none : is.filterMap (item? compiler) = [] := List.eq_nil_iff_forall_not_mem.2 fun x hx => by
+      rw [Registration.Entry.ItemsOnce, List.map_append, List.nodup_append] at once
+      exact once.2.2 _ (List.mem_map_of_mem (List.mem_flatMap.2 ⟨_, old, hx⟩)) _ (List.mem_map_of_mem hx) rfl
+    have nil {is : List Core.Registration.Item} (cl : Clean (.information q is))
+        (none : is.filterMap (item? compiler) = []) : is = [] := List.eq_nil_iff_forall_not_mem.2 fun i hi => by
+      simpa [List.filterMap_eq_nil_iff.1 none i hi] using known_of_clean (compiler := compiler) cl i hi
+    rw [nil (h.clean _ mem) (same ▸ none), nil cl none]
+  case declaration.declaration q d₀ q' d =>
+    exact absurd (show _ ∈ Registration.days _ from List.mem_filterMap.2 ⟨_, old, rfl⟩) (day _ rfl)
+
+/-- **An accepted log's digests are a function of what it denotes**, so the model's `Digests` can name its entries. -/
+theorem names_of_ran {log : Log} : ∀ {s : State}, Ran A c log s → ∃ D, Names compiler D log := by
+  classical
+  induction log using List.reverseRecOn with
+  | nil => exact fun _ => ⟨digests sha512, rfl, rfl, by simp⟩
+  | append_singleton p e ih =>
+    intro s h
+    obtain ⟨t, hp, pass, -⟩ := ran_snoc.1 h
+    obtain ⟨D, names⟩ := ih hp
+    refine ⟨{ D with entry := fun x => if x = entryOf compiler e then e.digest else D.entry x },
+      names.sheet, names.genesis, fun x hx => ?_⟩
+    dsimp only
+    rcases List.mem_append.1 hx with hx | hx
+    · split
+      · rw [(folded names hp).new names.sheet hx pass (by assumption)]
+      · exact names.entry x hx
+    · rw [List.mem_singleton.1 hx, ite_eq_left rfl]
+
+theorem complete_congr {S : Core.Site} (sheet : D.sheet = (digests sha512).sheet) :
+    Registration.Complete D (auditor A) (Properties.Site.site S) ↔ Core.Site.Registration.Complete sha512 A S := by
+  rw [← Properties.Site.complete_iff]
+  unfold Registration.Complete
+  rw [sheet]
+
+/-- **Soundness, error 0.** A log the deployed check accepts denotes one that satisfies the relation, under digests that
+name it as the check does, and what a protocol reads of it is the model's view. -/
+theorem sound {log : Log} {s : State} (ok : accepted A c log = some s) :
+    ∃ D, Names compiler D log ∧ Holds D (auditor A) c (denote compiler log) ∧
+      viewOf compiler s.view = Registration.view D c (denote compiler log) := by
+  obtain ⟨ran, full⟩ := accepted_iff.1 ok
+  obtain ⟨D, names⟩ := names_of_ran (compiler := compiler) ran
+  have h := folded names ran
+  refine ⟨D, names, ⟨h.valid, ?_⟩, ?_⟩
+  · exact h.site ▸ (complete_congr names.sheet).2 full
+  · unfold viewOf State.view Registration.view Registration.theta Registration.builder?
+    rw [← h.site, ← h.items, ← h.declared, ← h.head, ← h.heads]
+    congr 1
+    · rw [List.map_filterMap, List.filterMap_filterMap]
+      exact List.filterMap_congr fun i _ => by cases i <;> rfl
+    · induction s.items with
+      | nil => rfl
+      | cons i is ih =>
+        cases i with
+        | configuration d => rw [List.filterMap_cons_none rfl]; exact ih
+        | theta t => simpa [item?] using ih
+        | builder b => simp [item?]
+
+end Check
+
+/-! ## A head names one log -/
+
+/-- What an entry's digest hashes. -/
+def message (e : Core.Registration.Entry) : ByteArray :=
+  e.format.toUTF8.push 0 ++ ((Flock.canon e.toJson).toOption.getD "").toUTF8
+
+/-- What a composite's genesis hashes. -/
+def genesisMessage (c : Core.Site.Registration.Composite) : ByteArray :=
+  Core.Site.GENESIS.toUTF8.push 0 ++
+    ((Flock.canon (Lean.Json.mkObj [("composite", .str c.name)])).toOption.getD "").toUTF8
+
+/-- What a log's digests hash: its composite's genesis and its entries. -/
+def hashed (c : Core.Site.Registration.Composite) (log : Log) (m : ByteArray) : Prop :=
+  m ∈ genesisMessage c :: log.map message
+
+theorem hashed_mono {c : Core.Site.Registration.Composite} {p log : Log} (sub : p ⊆ log) ⦃m : ByteArray⦄
+    (h : hashed c p m) : hashed c log m :=
+  List.cons_subset_cons _ (List.map_subset _ sub) h
+
+/-- **A head names one log**: two accepted logs with one head are one, or their entries collide. The deployed text cites
+it as `Properties.Registration.HeadBinds` and defines it nowhere. `Encode.lean` proves it (`head_binds`). -/
+def HeadBinds : Prop :=
+  ∀ (A A' : Core.Site.Registration.Auditor) (c : Core.Site.Registration.Composite) (log log' : Log) (s s' : State),
+    accepted A c log = some s → accepted A' c log' = some s' → s.head = s'.head →
+      log = log' ∨ Collides (hashed c log) (hashed c log')
+
+/-- **An entry's canonical text determines it**, and none is a genesis's. `Encode.lean` proves it (`encodes`). -/
+def Encodes : Prop :=
+  (∀ e e', message e = message e' → e = e') ∧ ∀ c e, genesisMessage c ≠ message e
+
+variable {A A' : Core.Site.Registration.Auditor} {c : Core.Site.Registration.Composite}
+
+theorem digest_eq (e : Core.Registration.Entry) : e.digest = Flock.hexOf (Flock.Sha512.hash (message e)) := rfl
+
+/-- The message a log's head is the digest of: its last entry's, or the genesis's. -/
+def tip (c : Core.Site.Registration.Composite) (log : Log) : ByteArray := (log.getLast?.map message).getD (genesisMessage c)
+
+theorem Ran.head {log : Log} {s : State}
+    (h : Ran A c log s) : s.head = Flock.hexOf (Flock.Sha512.hash (tip c log)) := by
+  rcases List.eq_nil_or_concat' log with rfl | ⟨p, e, rfl⟩
+  · exact (Except.ok.inj h) ▸ rfl
+  · obtain ⟨t, -, -, rfl⟩ := ran_snoc.1 h
+    simp only [tip, List.getLast?_concat, Option.map_some, Option.getD_some, ← digest_eq, add_head]
+
+theorem previous_of_pass {s : State}
+    {e : Core.Registration.Entry} (pass : e.refusal A c s = none) : e.previous = s.head := by
+  cases e with
+  | site x => exact ((Properties.Site.entryValid _ _ _ _ _ _).1 (Option.map_eq_none_iff.1 pass)).1 |>
+      (Properties.Site.regEntry_previous x).symm.trans
+  | information q _ =>
+    simp only [Core.Registration.Entry.refusal] at pass
+    split_ifs at pass with hq
+    exact not_not.1 hq
+  | declaration q _ =>
+    simp only [Core.Registration.Entry.refusal] at pass
+    split_ifs at pass with hq
+    exact not_not.1 hq
+
+theorem tip_mem (c : Core.Site.Registration.Composite) (log : Log) : hashed c log (tip c log) := by
+  unfold hashed
+  rcases List.eq_nil_or_concat' log with rfl | ⟨p, e, rfl⟩ <;> simp [tip]
+
+theorem tips {log log' : Log} {s s' : State} (h : Ran A c log s) (h' : Ran A' c log' s') (heads : s.head = s'.head) :
+    tip c log = tip c log' ∨ Collides (hashed c log) (hashed c log') :=
+  eq_or_collides (tip_mem c log) (tip_mem c log') (hexOf_inj (h.head.symm.trans (heads.trans h'.head)))
+
+/-- **`HeadBinds` from `Encodes`**: walk back from the heads, each entry naming the head before it. -/
+theorem headBinds (enc : Encodes) : HeadBinds := by
+  intro A A' c log log' s s' ok ok' heads
+  replace ok := (accepted_iff.1 ok).1
+  replace ok' := (accepted_iff.1 ok').1
+  induction log using List.reverseRecOn generalizing log' s s' with
+  | nil =>
+    refine (tips ok ok' heads).imp_left fun same => ?_
+    rcases List.eq_nil_or_concat' log' with rfl | ⟨p', e', rfl⟩
+    · rfl
+    · exact absurd (by simpa [tip] using same) (enc.2 c e')
+  | append_singleton p e ih =>
+    rcases tips ok ok' heads with same | h
+    swap
+    · exact .inr h
+    rcases List.eq_nil_or_concat' log' with rfl | ⟨p', e', rfl⟩
+    · exact absurd (by simpa [tip] using same.symm) (enc.2 c e)
+    · obtain rfl := enc.1 _ _ (by simpa [tip] using same)
+      obtain ⟨t, ht, pass, -⟩ := ran_snoc.1 ok
+      obtain ⟨t', ht', pass', -⟩ := ran_snoc.1 ok'
+      rcases ih _ _ _ ((previous_of_pass pass).symm.trans (previous_of_pass pass')) ht ht' with rfl | h
+      · exact .inl rfl
+      · exact .inr (h.mono (hashed_mono (List.subset_append_left _ _)) (hashed_mono (List.subset_append_left _ _)))
+
+/-! ## Policy's docket and the log -/
+
+/-- **The docket registers what the log does** (open): each value the docket's first record registers is one of the
+log's θ entries, under the same root. Policy reads θ's provenance from docket records (`verity/registration/v1`, `v2`);
+the registration check validates a log of `site`, `information` and `declaration` entries. No deployed check compares
+the two, so a run can pass both on different registered values. -/
+def DocketLogged (docket : Array Lean.Json) (v : Core.Registration.View) : Prop :=
+  ∀ V R, Policy.Registers docket[0]! V R → ∃ t ∈ v.theta, t.value = V ∧ t.root = R
+
+end Verity.Constructions.Registration

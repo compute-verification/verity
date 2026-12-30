@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Stages
+module
+
+public import security.Proofs.Transfer.Stages
 
 /-! The loss is the fewest additional values needed to bring it to
     zero. An optimal choice can be read from an optimal circuit
     without increasing the gate count. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

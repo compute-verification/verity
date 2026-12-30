@@ -1,7 +1,11 @@
-import security.Proofs.Examples.Transfer.Implication
+module
+
+public import security.Proofs.Examples.Transfer.Implication
 
 /-! Exact loss in the trace split for implications. The lower bound
     holds already on the event where the actual prover is correct. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program Classical FullHash

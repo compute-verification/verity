@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.RowErrors
+module
+
+public import security.Proofs.Examples.Transfer.RowErrors
 
 /-! A concrete upper bound with Hamming error. Skip a part of the
     private output, predict one there, and count its expected errors.
     All checked values and the ordinary product remain exact. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program Classical

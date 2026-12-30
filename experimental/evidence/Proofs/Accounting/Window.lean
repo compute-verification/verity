@@ -1,6 +1,12 @@
-import security.Proofs.Protocols.Memory
-import evidence.Proofs.Accounting.Sketch
-import security.Proofs.Causality
+module
+
+public import security.Proofs.Protocols.Memory
+public import evidence.Proofs.Accounting.Sketch
+public import security.Proofs.Causality
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Store
 open Accounting Security

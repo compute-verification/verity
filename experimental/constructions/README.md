@@ -1,0 +1,314 @@
+# Constructions
+
+Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
+An ordinary function returns a useful value and a response. `mapResponse` changes the
+response. The interaction supplies challenges and decides what to send.
+
+## Forced matrix multiplication
+
+[Matrix multiplication](Common/Matmul.lean) takes a dot product and A and B.
+[The numerical implementations](../evidence/Constructions/Accounting/Matmul.lean)
+derive noise from the challenge and the full operands. A tile selects rows of A and
+columns of B together with their original noise factors. It keeps the full inner dimension.
+
+| Calculation | Useful output | Checked values |
+|---|---|---|
+| D1 | Product after removing low-rank noise | Accumulators at block ends through k |
+| NCP, route U | Final accumulator | Accumulators at block ends through 3k |
+| Pearl-C FP8 | Checked BF16 word before bias | Noisy product C and corrected word U |
+| Pearl-C4 NVFP4 | Application conversion of U with both scales | The same pair C and U |
+
+Choose the arithmetic once and pass both operands explicitly. With
+`Constructions.Matmul` open, a Pearl FP8 call reads
+
+    let forcedMatmul := pearlFP8 params instanceId rootB
+    let (Y, T) := forcedMatmul challenge A B
+
+The corresponding functions for NVFP4, D1, Route U and the modular example
+take their own parameters. Each accepts the challenge, A and B in that order.
+
+    pearlFP4 params instanceId rootB
+    d1 params oracle instanceId weightId
+    ncp params oracle instanceId weightId
+    Toy.modular rootB blind
+
+A is m × k and B is k × n. The caller resolves the operands and IDs. A caller
+reading Pearl weights stored by column transposes them here. Two instances can
+share B. D1 can use both IDs for weight noise. NCP uses just the weight ID.
+The caller must bind the root to B when a claim depends on that commitment.
+
+[The shared graph](../verity/protocols/Composition.lean) places the commitment,
+challenge and response. [The typed example](Common/Exchange.lean) runs it with
+Core's endpoint runtime. If B is already registered, the prover can commit to A.
+
+    runExchange commit issue (fun c a => forcedMatmul c a B) A coins
+
+`runExchange_eq` gives the three messages and both local results. The prover
+keeps Y. Use `mapResponse` inside the calculation to send a digest of T.
+Sampling and work bounds are separate.
+
+FP8 takes nonempty groups totaling 32 pairs. SM120 NVFP4 takes four blocks of
+16 codes with one scale per block. Both use the same calculation after forming
+the operands. Output conversion can fail independently of the response.
+
+[The numerical proofs](../../security/Proofs/Constructions/PearlPlus/Matmul.lean)
+compare both outputs to the reference models. [Regression cases](../../security/Proofs/Constructions/PearlPlus/MatmulChecks.lean)
+exercise hardware-dependent sums, short blocks and failed conversions.
+Run `lake build Proofs.Constructions.PearlPlus.MatmulChecks` from `security/Proofs/`.
+
+The [Python reference](../../verity/protocols/accounting/compute/pouw/prover/schemes/__init__.py)
+uses the same pair for all five implemented families. Two explain why hashing comes later.
+[Pearl-KW](../../verity/protocols/accounting/compute/pouw/prover/schemes/pearl_kw.py) checks
+only the noisy product and removes noise for the application.
+[Dither](../../verity/protocols/experimental/dither/prover/pouw_scheme.py) checks segment
+words and output cells, then commits rows across the call. It has no per-tile digest.
+
+[The standalone example](PearlPlus/MatrixWords.lean) uses arithmetic modulo 2^16.
+Its layout takes complete 2 × 2 tiles, omitting any odd final row or column.
+Run `bash constructions/check.sh ForcedReads PearlPlus` from `experimental/` to audit
+both standalone libraries and exercise direct execution and recursion.
+
+## Reading a construction
+
+Write the computation once. Let the interaction supply each challenge. Prove a local
+statement about the values, then show which instances the verifier actually checked.
+
+| Question | [Forced reads](ForcedReads.lean) | [Forced matrix products](PearlPlus.lean) |
+|---|---|---|
+| What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
+| What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
+| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.decodedProduct` returns the output and the checked product, or fails |
+| What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
+| What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
+| What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
+
+Core's Dataflow graphs describe the messages. Their rounds call ordinary Lean functions.
+The honest prover may replay a prefix. Reusing an encoding in the mathematical description
+does not bound the cost of replay or determine what an arbitrary prover stored.
+
+Keep sampling outside the calculation. A checked equation applies to the selected item.
+A sampling theorem bounds what the selection can miss. A resource theorem needs a model
+of the actual computation, including shared work. In particular, verifying a digest alone
+does not locate its input on a prover's wires.
+
+## Composing with recursion
+
+[Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/PoUW.lean).
+The declaration registers B. The first challenge reaches the prover, who chooses
+the calls and commits their digests in a ticket. The verifier must receive the
+ticket before releasing the sampling challenge.
+
+[Direct execution](PearlPlus/Exchange.lean) projects this graph with two private
+verifier inputs. Recursion supplies the same inputs through the verifier's provider.
+It removes placement with `expand Placed.body` and assigns widths by reply role.
+`projected_eq` identifies the verdict and the full sequence of deliveries, including
+where either party stopped, with the graph used in deployed refinement.
+[Forced reads](ForcedReads/Protocol.lean) uses `Protocol.live` for direct execution.
+
+[Compare direct, fixed and recursive execution](examples/Recursion.lean) for Pearl+, SPOT and forced reads.
+The read example opens one triple per pass. In Pearl+, two samples under the same ticket give valid openings of
+4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
+
+Use `expand (implement Protocol.bounded)` to fit variable replies into a fixed slot. A capacity of n bits
+takes n + 1 bits on the wire. Prepend zeros, then a one, then the original message.
+Decode inside the interaction so later turns and the verifier receive the original bits.
+A missing delimiter fails and oversize replies abort. The bounds are public fixture
+parameters. Choosing them after seeing a private reply could reveal its length.
+
+The same graph feeds `normalize` and `recurse`. The recursive test supplies a transparent
+commitment and an outer verifier that reads every opening. The SPOT tests cover
+acceptance, rejection and a missing challenge. For the exact-width Pearl+ graph, the example
+derives the native check from Core's `Accepted` and the four messages in the same log.
+The bounded runs are executable tests. [Recursion's security conditions](../security/RECURSION.md)
+still apply, including alignment for a claim about actual replies. The test provides no privacy.
+
+## The constructions
+
+Each standalone library uses Core and Common. Flock also calls the deployed verifier, so it builds from `security/Proofs`.
+
+Each row: the library, what it implements, its headline, the headline's hypotheses by kind (The entry,
+below), and the theorem tying it to the deployed check, in the Mathlib package
+(`security/Proofs/Constructions/`). The entry at the top of each `Name.lean` is the place to read; this
+table only points. "ONE" is a statement about one execution, "COUNT" a count over executions.
+
+| Library | Implements | Headline | Hypotheses of the headline | Deployed check |
+|---|---|---|---|---|
+| `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | the leaf interface `Extracted`, the design's `Coverage`, and checks on the layout (`Refined`, `Ported`, `Tables`); breaks returned, counted by the finders `findBreak` (one run) and `findPairBreak` (pairs of runs) | joined to Flock in `security/Proofs/Constructions/Flock/Spot/` |
+| `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `PearlPlus/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `PearlPlus/RefinesProver.lean` `deployed_sound` and `deployed_count` (any prover of the deployed graph, its runs in scope that return no break) |
+| `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `PoUB/RefinesDecoded.lean` `refines_decoded`, `PoUB/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `PoUB/RefinesProver.lean` `bridge`, `PoUB/RefinesPooled.lean` `deployed_point` (any prover of the deployed session), `pooled_count`, `credited_point` |
+| `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `complete` (ONE, completeness at every size); `satisfiable` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; break returned, bounded by the finder's success κ (`findBreak`); no assumption: `writer` | none: a new construction |
+| `PoUS` | proof of useful space | `headline_runs` (COUNT over runs of the graph: memories and addresses), through `joins` (ONE) from `headline`, about the devices alone; `point` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); break returned, bounded by the finder's success κ (`findBreak`). Not established for the deployed codec: see the entry | `PoUS/Refines.lean` `refines` |
+| `Wipe` | the memory attester's wipe | `headline` (COUNT over prior content, secret and coins) | primitives idealized: the labels and the reads' derivation, errors `ε_labels`, `ε_reads`; trust in both attesters (the count read is the device's); hardware bound; break returned: the forgery `findBreak` finds in the run, bounded by the finder's success κ | `Wipe/Refines.lean` `refines` (the uncounted check; converse false) |
+| `Network` | network accounting, the period check | `headline` (ONE execution, error 0); `payloads` (a pair of executions); `leak` (COUNT) | trust in the attester (`Attester.Honest`); hardware bound (`Attester.Observes`, `Fits`, `Mediated`); breaks returned by the finders `Attester.findBreak` (a forgery, a rows head signed as a record's digest, or a collision of the rows head) and `HashCollision.between` (the rows' commitment), their success not bounded | `Network/Refines.lean` `refines` (rows form, the rows' commitment any function; converse false), `published_K` |
+| `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
+| `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
+| `Flock` | Flock and masked Flock, an argument that one circuit is locally correct against commitments | in `Flock/`: `knowledge_sound_of_setting_play`, `knowledge_sound_of_masked_setting_play` (probability over the verifier's coins, any prover) | checks on the files (`PlanAgrees`, for Flock); break returned: a SHA-512 collision, bounded by the finders' success (`soundError_le_found`, `Masked.knowledgeError_le_found`) | `Flock/Verifier.lean` `plain_decide`; `masked_decide`, in the library |
+
+The following table locates the computation and the resource claim in each library.
+
+| Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
+|---|---|---|---|---|
+| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.decodedProduct`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
+| `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
+| `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
+| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
+| `Wipe` | none: a test that memory was erased | none; nearest to T, the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
+| `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |
+| `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
+| `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
+| `Flock` | none: a base argument about a declared circuit | none | a commitment, each round's reply, two proof frames | not applicable: fills SPOT's interface to a base argument (`Instance.argued`) |
+
+Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
+and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
+
+## The files
+
+In reading order, each with one job and a header of two to five lines saying what it is for:
+
+- `Name.lean`: the umbrella. It imports the library and its docstring is the entry (below).
+- `Name/Codec.lean` (or whatever the construction's primitive is): what it is, its law, a toy instance.
+- `Name/Protocol.lean`: the messages and the verifier's check as pure functions, and the protocol as a
+  graph of Core's (`verity/protocols/Dataflow.lean`). Say exactly which primitive Core lacks, if one.
+- `Name/Honest.lean`: the honest prover, a `Strategy` (import `security.Proofs.Protocols.Strategy`); an
+  accepted and a rejected run by `#guard`.
+- `Name/Sound.lean`: what acceptance establishes for any prover on Core's execution, and which
+  values are fixed before which coins, derived from the run (`FixedBy`). ONE execution; no assumption.
+- `Name/Count.lean`: the counting over executions with the primitives idealized, about a device that is
+  any functions. It imports the primitive and Core's counting, not the protocol.
+- `Name/Device.lean`: the device, and `Name/Join.lean`: the devices of a run as one `Strategy` on Core's
+  graph, and the join of its run to the count (`ForcedReads/Scripted.lean` holds the scripted prover
+  and its messages, which the devices' run is).
+- `Name/Headline.lean`: the one headline, stated once for the general declaration (special cases are its
+  values, not theorems of their own), and its parameter point. What each is over:
+  - `PearlPlus`, `PoUB`: a COUNT over runs of Core's graph, any ONE prover.
+  - `ForcedReads`, `Wipe`: a COUNT over runs of Core's graph, the prover the one that devices induce.
+  - `PoUS`: `headline_runs` is over runs of the graph, against the prover devices induce, by `joins`;
+    `headline` is the COUNT over memories and addresses, of the devices alone.
+  - `Spot`: a COUNT over challenges and trials, of any functions of them; `stage_calls` joins the
+    selection to a run of the graph, and nothing here joins the tables.
+  - `Network`: no COUNT; ONE accepted period, which `accepted` ties to a run of the graph.
+  - `Registration`: no COUNT; ONE pair of logs, which `accepted` ties to a run of the graph.
+  - `Policy`: no COUNT; ONE declared circuit, which `accepted` ties to a run of the graph.
+- `Name/Numbers.lean`: the cost model as a bound and its values. `Name/Instance.lean`: runs by
+  evaluation, honest and cheating. `Name/Open.lean`: each open item as a `Prop`, with what is proved
+  toward it. A further file only for a question of the construction's own (`ForcedReads/Expiry.lean`
+  and `Rules.lean`, the resealing rules; `Staged.lean`, the device whose steps fall between the run's
+  messages, and `Encoding.lean` and `Digests.lean`, its count; `Seeds.lean`, the reads' seeds counted; `Sample.lean`, the sample's count; `Declared.lean`, the keys the declared events put each read under and a scripted prover's messages; `Script.lean`, its script over passes; `Passes.lean`, the
+  count over a run of passes; `Pass.lean`, one pass counted; `Runs.lean`, the headline's hypotheses read off the run; `Resealed.lean`, the headline under the resealing rules; `Earlier.lean`, H at an earlier
+  pass's seed charged as a load; `Charged.lean`, the headline for a device answered there by the run's H; `Writers.lean`, the writer of a pass in a run;
+  `Point.lean`, the parameter point; `Complete.lean`, the honest device accepted at every size; `Satisfiable.lean`, the hypotheses holding together; `Figures.lean`, its figures in a reader's units).
+
+`Common/` is no construction: it holds what two or more of them need and Core lacks, each stated once.
+`Words.lean` is numbers on the wire, what is read back, and a family with one more after it; `Chain.lean` turns one after another as a graph
+of Core's, and its run against any prover; `Count.lean` counts over products, sequences and functions, and
+the digits of a number as a uniform sample; `Commit.lean` a commitment opened at a position and an
+attester's signature. **A library defines only what is specific to its construction.** What Core or
+`Common/` has is used from there, under its name; what a second library comes to need moves to `Common/`,
+and the first one's copy goes. `duplicates.py`, which `check.sh` runs, refuses a definition, a proof or a theorem's
+statement that stands in two files of Core, `Common/`, the libraries, `evidence/` and the proofs about them
+(`security/Proofs/Constructions/`, `security/Proofs/Constructions/Flock/`), bound names aside, and a name of `Common/`'s
+defined again. `duplicates.py --deployed` also reads every other Lean file of `security/`. Its tables hold the
+exceptions, each with its reason, and a row that matches nothing fails.
+
+To port a library to `Common/`:
+
+1. Import the file of `Common/` you need, open `Common`, delete the library's copies, and rename its uses. A
+   chain's run takes the graph's input: `turn σ p input [] h a`; a run's verdict is `outcome σ p input d g`,
+   and `outcomeOf σ p input xs g` where the graph has several inputs.
+2. Put a turn that reads only some wires as a `Turn` of `line`; prove "fixed before" by `turns_fixed`, what an
+   accepted run's messages pass by `chain_accepted`, and that an honest run is accepted by `chain_verdict`.
+3. Use Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union` and `sum_*`; restate none of them.
+4. Print the headlines (`#check`) before and after: only the namespace of a shared name may differ. Then fix the
+   modules of `security/Proofs/Constructions/` that import the library, and build them.
+5. Run `constructions/check.sh`.
+
+Traps: `mapM_some` has named two opposite statements; they are `eq_map_some` (from the messages read together
+back to each) and `mapM_map_some` (forward). `seqs` puts the first entry first; a proof that appends at the end
+goes through `count_seqs_concat`. The graph's input is an argument, `[]` where a library had none. A root of
+`security/Proofs/Constructions/` need not import every module beside it: build each module that names the library.
+
+Ordinary functions over messages. No new execution model, protocol language or shared vocabulary. One
+namespace, `Constructions.Name` (module `constructions.Name`). A definition or theorem stays only while a final statement, the entry or an instance reads
+it. A docstring says what the statement means in one or two lines, in the present tense.
+
+## The entry
+
+At most about 80 lines: a title, two to six lines on
+what the parties do and the graph, one paragraph that places the construction in Core's design, then three
+parts under the same headings in every library.
+
+The paragraph starts "In Core's design." and has five items, in this order and under these words. Core's shape
+is a function f, and a construction g(x, c) = (y, T) with y = f x:
+
+- Computation: f by name, or "none:" and what the library is instead.
+- Construction: g and its additional values T; the theorem or law that is `y = f x`, or what is missing for it.
+- Response: T itself, a sketch of T, or a digest of T, with openings of what.
+- Handoff: the theorem that concludes Core's `Matches` and its consumer, or the missing argument in one
+  sentence, or "not applicable:" and what the library supplies instead.
+- Program form: how f, g and the check are written, plain Lean functions or Core's Dataflow.
+
+1. `(i) What the prover has to solve`. "Fixed before each challenge", then "Still the prover's choice".
+   What is fixed before any message is "the graph's input" or "a Lean parameter no message carries"; say
+   which.
+2. `(ii) What acceptance establishes`. One item a theorem: its name, ONE execution or COUNT, for which
+   prover, what a COUNT is counted over, its statement and error, its hypotheses by kind. The check
+   passed, the bound holds with a primitive idealized, and the bound applies to this implementation are
+   kept apart. Then "Not established".
+3. `(iii) How Verity uses it`. The theorem of Verity's it supplies, or the first missing hypothesis; the
+   deployed check; the parameter point, with units; "Do not conclude".
+
+A hypothesis is of one of these kinds, named in these words: no assumption; break returned (which one);
+primitive idealized (named, with its error); trust in a device (named); hardware bound (stated);
+restriction on what the prover computes (never in a headline); `Prop` still to be proved.
+
+The same word for the same thing: any prover, or any ONE prover where its coins vary (`Strategy` is only
+an identifier); the verifier, and the check it computes; the memory or network attester;
+`Device`, the prover's hardware, and `Attester`, an attester's device; the declaration;
+a commitment, a root only where it is a Merkle tree's; a challenge, one message of fresh bits, and coins,
+all the random bits of a run; a reply, an opening where it opens a commitment; a share of the runs;
+wrong, since incorrect is said of proof blocks; a
+stage only for one of SPOT's sampling levels, and a phase for a piece of Flock; a set for membership, a sequence for order, a
+distribution for probabilities. Parameters stay out of a construction's name.
+`vocabulary.py`, which `check.sh` runs, holds the table of names and what may not stand for each, here and in the
+proofs about the constructions; any other name fails the check.
+
+## Building and auditing
+
+Add one `[[lean_lib]]` named `Name` to `lakefile.toml` (globs `constructions.Name`,
+`constructions.Name.+`). Then, from `experimental/`:
+
+~~~text
+constructions/check.sh Name
+~~~
+
+It refuses duplicates, second names and names that point at nothing, builds the library and audits every theorem in it: only Lean's three axioms, no `sorry`. With no
+name it checks every construction. `Flock` it builds from `security/Proofs`, which has the deployed verifier.
+
+`constructions/proofs.sh Name` builds the proof modules for one construction. With no name it lists the constructions.
+In `security/Proofs/lakefile.toml`, list only the entry points needed to build each construction independently.
+Lean follows their imports. Keep the same entry points in `security/Proofs/lean-audit.json` so the audit reaches them.
+
+The audit also covers the Pearl+ executable and the closed Flock witness. The witness has a separate serial build
+because of its memory use. Run `bash security/Proofs/Constructions/Flock/Witness/instance.sh` from the repository root.
+
+`constructions/duplicates.py` reads the sources alone. Without a flag, as `check.sh` runs it, it refuses one definition or
+theorem in two of our files, in a few seconds. Three flags look further, each in under a minute, and `check.sh` runs none
+of them: `--deployed` refuses our copies of the other Lean of `security/`; `--near` lists the families of declarations of
+eight lines or more that are nearly alike, whatever their names; `--restated` lists our theorems whose conclusion a
+deployed one gives with no premise ours lacks, comparing names without their namespaces, so read a hit before acting on
+it. Each has a table in the file of what stays and why, and fails on a find with no row and on a row that finds nothing.
+
+`names.py`, which `check.sh` runs, refuses a file or a declaration in backticks that does not exist, in the entries, this
+file, the umbrellas of `security/Proofs/` and the map of Flock's argument. A bare name must be declared near: in the
+library, or the proofs about it, that the text is about, in `Common/` or in Core. A name with its file beside it in
+parentheses, or in a table, must be declared in that file. So write a citation as a name or a path alone in its
+backticks: a span with a space or an operator in it is not read. The few words that name neither are in its table, each
+with its reason, and a row that excuses nothing fails.
+
+`constructions/unread.py [PREFIX...]` lists every declaration of the libraries, of their proofs, of Flock's argument and
+of its graphs that nothing reads, and fails if there is one (`PREFIX`: a module's, such as `constructions.Wipe` or
+`Proofs.Constructions.PearlPlus`). It reads the compiled files, so first run `lake build` in `security/Proofs`, on the
+`Proofs.Constructions` and `Proofs.Constructions.Flock` roots of its `lakefile.toml`; it takes under a minute. What counts as
+read: a use in code, a `#guard`, an instance, an open item, and a name in backticks in an entry, this file, or an umbrella
+of `security/Proofs/`. A name in any other comment does not. So a result nothing else uses stays by being named in its entry.

@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Projection
-import security.Proofs.Transfer.DistributionalComm
+module
+
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Transfer.DistributionalComm
 
 /-! A NAND and any of its inputs cannot both be zero. Thus a collection
 of distinct computed wires with pairwise zero witnesses contains no direct
 dependencies. To recover a private readout, keep just the members that
 feed the remaining gates or the readout. The witnesses can all differ. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical

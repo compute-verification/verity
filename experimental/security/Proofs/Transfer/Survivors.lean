@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Sampling
+module
+
+public import security.Proofs.Transfer.Sampling
 
 /-! Quantify the cost of varying the correctly reported coordinates.
     Compare on k correct positions out of N, tolerating e errors.
     Leaving out a fraction at least 2^-a of the correct coordinates
     costs at most a*e bits in the probability exponent. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity SPOT InputComplexity

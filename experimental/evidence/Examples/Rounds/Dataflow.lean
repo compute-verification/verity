@@ -1,8 +1,22 @@
-import evidence.Reference.Schedule
-import evidence.Examples.Rounds.Parties
-import verity.circuits.Dataflow
-import verity.runtime.Runtime
-import verity.protocols.Composition
+module
+
+public import evidence.Reference.Schedule
+public import evidence.Examples.Rounds.Parties
+public import verity.circuits.Dataflow
+public import verity.runtime.Runtime
+public import verity.runtime.Endpoint
+public import verity.protocols.proof.Recursion
+public import verity.protocols.Composition
+meta import evidence.Reference.Schedule
+meta import evidence.Examples.Rounds.Parties
+meta import verity.circuits.Dataflow
+meta import verity.runtime.Runtime
+meta import verity.protocols.proof.Recursion
+meta import verity.protocols.Composition
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Examples.Flow
@@ -10,20 +24,20 @@ open Verity
 
 open Program (BitOp)
 
-private def flip (i : Fin 3) : Dataflow BitOp GatesOnly (Fin 3) (Fin 1) :=
-  .apply .nand (fun _ => i) (.ret fun _ => .inr ())
+private def flip (i : Fin 3) : Dataflow (Instruction BitOp GatesOnly) (Fin 3) (Fin 1) :=
+  .letOp (.action .nand) (fun _ => i) (.ret fun _ => .inr ())
 
 -- Same graph in both interpretations. Only the chosen input is needed
 -- by the protocol. The circuit always contains the two flips and the mux.
-private def pick : Dataflow BitOp GatesOnly (Fin 3) (Fin 1) :=
-  .cond 0 (flip 1) (flip 2) (.ret Sum.inr)
+private def pick : Dataflow (Instruction BitOp GatesOnly) (Fin 3) (Fin 1) :=
+  .branch 0 (flip 1) (flip 2)
 
 inductive Input : Inputs where
   | token : Input "P" Unit
   | clock : Input "A" Bool
   | bit (b : Bool) : Input "P" Bool
 
-private def action : ∀ {k}, BitOp k → Action Input k
+private def action : ∀ {k}, BitOp k → Local Input k
   | _, .nand => .ofFn "P" (.ask .token) fun _ xs => do
       let a ← selectorBit (some (xs 0))
       let b ← selectorBit (some (xs 1))
@@ -47,7 +61,7 @@ private def record (ps : List Party) (b : Option Bool) : Log Unit := modify (· 
 
 private def run (b x y : Option Message) : Option Message × List Event :=
   let inputs := fun i : Fin 3 => match i.val with | 0 => b | 1 => x | _ => y
-  let (out, log) := (runFlow (localOp := fun f => f.elim) pick action supply record inputs).run []
+  let (out, log) := (runFlow (action := action) (localOp := fun f => f.elim) pick supply record inputs).run []
   (out 0,log)
 
 theorem one_request (x : Bool) :
@@ -61,29 +75,29 @@ theorem no_request :
   exact ⟨rfl,rfl,rfl⟩
 
 -- Sharing a result is a reference. Repeating the request is observable.
-private def fetch : Dataflow (Action Input) WireFn Empty Unit :=
-  .apply (n := 0) ⟨"P",.ask (.bit true),fun b _ => some [b]⟩ Fin.elim0 (.ret Sum.inr)
+private def fetch : Protocol (Local Input) (Fin 0) Unit :=
+  .atom (.action (.atParty "P" (.ask (.bit true)) (fun b _ => some [b])))
 
-private def twice := fetch.plug (.ret (fun _ : Fin 2 => .inr ()))
+private def twice := (Dataflow.ret fun _ : Fin 2 => ()).comp fetch
 
 theorem shared :
-    let (out,log) := (runFlow twice (fun op => op) supply record Empty.elim).run []
+    let (out,log) := (runFlow twice supply record Fin.elim0).run []
     out 0 = some [true] ∧ out 1 = out 0 ∧ log = [.request] := by
   exact ⟨rfl,rfl,rfl⟩
 
 -- The two parties must agree about which one acts. An independent
 -- attester runs even on failure and never receives their decision.
-private def withAttester : Dataflow (Action Input) WireFn Unit (Fin 2) :=
-  let yes : Dataflow (Action Input) WireFn Unit (Fin 1) :=
-    .apply (n := 0) ⟨"P",.ask (.bit true),fun b _ => some [b]⟩ Fin.elim0 (.ret fun _ => .inr ())
-  let no : Dataflow (Action Input) WireFn Unit (Fin 1) :=
-    .apply (n := 0) ⟨"V",.none,fun _ _ => some [false]⟩ Fin.elim0 (.ret fun _ => .inr ())
-  .cond () yes no <|
-    .apply (n := 0) ⟨"A",.ask .clock,fun t _ => some [t]⟩ Fin.elim0 <|
-      .ret fun i => if i.val == 0 then .inl (.inr 0) else .inr ()
+private def withAttester : Protocol (Local Input) Unit (Fin 2) :=
+  let arm (g : Protocol (Local Input) (Fin 0) Unit) : Protocol (Local Input) Unit (Fin 1) :=
+    (Dataflow.ret fun _ => ()).comp (g.rewire Fin.elim0)
+  let no : Protocol (Local Input) (Fin 0) Unit := .atom (.action (.atParty "V" .none (fun _ _ => some [false])))
+  let choice := Dataflow.branch () (arm fetch) (arm no)
+  let clock : Protocol (Local Input) (Fin 0) Unit := .atom (.action (.atParty "A" (.ask .clock) (fun t _ => some [t])))
+  let pair : Protocol (Local Input) (Fin 1 ⊕ Unit) (Fin 2) := .ret #v[.inl 0,.inr ()].get
+  pair.comp ((clock.rewire Fin.elim0).withInput.comp choice)
 
 private def observe (b : Option Message) :=
-  let (out, log) := (runFlow withAttester (fun op => op) supply record (fun _ => b)).run []
+  let (out, log) := (runFlow withAttester supply record (fun _ => b)).run []
   (out 0, out 1, log)
 
 theorem scoped_delivery :
@@ -94,9 +108,9 @@ theorem scoped_delivery :
 
 -- A zero-output choice still emits the operations in both arms. It
 -- consumes no selector gates.
-private def noOutputs : Dataflow BitOp GatesOnly (Fin 3) (Fin 0) :=
-  let arm := (flip 1).plug (.ret (O := Fin 0) Fin.elim0)
-  .cond 0 arm arm (.ret Fin.elim0)
+private def noOutputs : Dataflow (Instruction BitOp GatesOnly) (Fin 3) (Fin 0) :=
+  let arm := (Dataflow.ret Fin.elim0).comp (flip 1)
+  .branch 0 arm arm
 
 private def agrees : Bool := Id.run do
   let some empty := noOutputs.circuit | return false
@@ -115,7 +129,7 @@ private def agrees : Bool := Id.run do
         let z := d.evaluate BitOp.eval (fun j => match j.val with | 0 => b | 1 => x | _ => y) (d.output i)
         -- Use exactly the same graph as a program and as the protocol.
         let p : Program BitOp 3 :=
-          (pick.mapOps Program.Node.gate).pipe (Program.output 0 Program.done)
+          (Program.output 0 Program.done).comp (pick.mapActions Program.Node.gate)
         let some h := Program.execute BitOp.eval true p (fun j => (.privateInput,input j)) [.transmit]
           | return false
         if h.1 != 4 || h.2.work != 3 || h.2.sent != [z] || z != !(if b then x else y) ||
@@ -125,10 +139,10 @@ private def agrees : Bool := Id.run do
 
 -- The selected state updates request a token. Bypasses only carry a wire.
 private def loop (n k : Nat) : Bool := Id.run do
-  let body : Dataflow BitOp GatesOnly (Fin 1) (Fin 1) := .apply .nand (fun _ => 0) (.ret fun _ => .inr ())
+  let body : Dataflow (Instruction BitOp GatesOnly) (Fin 1) (Fin 1) := .letOp (.action .nand) (fun _ => 0) (.ret fun _ => .inr ())
   let test := body.repeatWhen n
   let input := Sum.elim (fun _ => some [false]) (fun i : Fin n => some [decide (i.val < k)])
-  let (out, log) := (runFlow (localOp := fun f => f.elim) test action supply record input).run []
+  let (out, log) := (runFlow (action := action) (localOp := fun f => f.elim) test supply record input).run []
   let history := (List.range n).flatMap fun i =>
     if i < k then [Event.decision ["P"] (some true), .request] else [.decision ["P"] (some false)]
   return out 0 == some [k % 2 == 1] && log == history
@@ -139,19 +153,19 @@ def exercise : IO Unit := do
       unless loop n k do throw (IO.userError "conditional carry or request count")
   unless agrees && ((flip 1).circuit).isSome && (schedule pick action 3 id).isNone do
     throw (IO.userError "conditional execution")
-  let some (sharedBody, sharedOut) := schedule twice (fun op => op) 0 Empty.elim
+  let some (sharedBody, sharedOut) := schedule twice (fun op => op) 0 Fin.elim0
     | throw (IO.userError "shared result")
   unless sharedBody.length == 1 && sharedOut 0 == sharedOut 1 do
     throw (IO.userError "duplicated shared request")
   -- Exercise the final index of a long scan. Reading it must not
   -- recursively reconstruct all shorter prefixes.
   let many := (flip 1).map 64
-  let (out,log) := (runFlow (localOp := fun f => f.elim) many action supply record (fun (i,_) => some [i.val % 3 == 0])).run []
+  let (out,log) := (runFlow (action := action) (localOp := fun f => f.elim) many supply record (fun (i,_) => some [i.val % 3 == 0])).run []
   unless log.length == 64 && (List.finRange 64).all (fun i => out (i,0) == some [i.val % 3 != 0]) do
     throw (IO.userError "long map changed an output or repeated a request")
-  let graph : Graph Input 0 :=
-    ((fetch.map 3).rewire fun i => Empty.elim i.2).plug <|
-      .apply (.all "V") (fun i : Fin 3 => .inr (i,())) (.ret Sum.inr)
+  let check : Protocol (Local Input) (Fin 3) Unit := .atom (.action (.all "V"))
+  let graph : Protocol (Local Input) (Fin 0) Unit :=
+    (check.rewire fun i => (i,())).comp ((fetch.map 3).rewire Prod.snd)
   let requests ← IO.mkRef ([] : List Event)
   let provider : Provider Input IO := fun {_ _} request => do
     let (result,events) := (supply request).run (← requests.get)
@@ -168,4 +182,138 @@ def exercise : IO Unit := do
       throw (IO.userError "party projection changed an arm or the independent attester")
   IO.println "Dataflow passed shared outputs, independent requests and both conditional interpretations"
 
+namespace Named
+universe u
+
+inductive Output | useful | response
+
+instance : Dataflow.Numbering Output where
+  size := 2
+  index | .useful => 0 | .response => 1
+  name i := if i == 0 then .useful else .response
+  name_index o := by cases o <;> rfl
+  index_name i := by
+    have : i = 0 ∨ i = 1 := by omega
+    rcases this with h | h <;> subst i <;> rfl
+
+-- A control bit and two data wires. The choice swaps their roles.
+def choosePair {Op : Type → Type → Type u} :
+    Dataflow Op (Fin 3) Output :=
+  let left := Dataflow.ret fun | Output.useful => (1 : Fin 3) | .response => 2
+  let right := Dataflow.ret fun | Output.useful => (2 : Fin 3) | .response => 1
+  Dataflow.branch 0 left right
+
+namespace Circuit
+open Program
+def graph : Dataflow (Instruction BitOp GatesOnly) (Fin 3) (Fin 2) :=
+  (Dataflow.ret #v[Output.response, Output.useful].get).comp choosePair
+
+def check (b x y : Bool) : Bool := Id.run do
+  let some c := graph.circuit | return false
+  let input := #v[b,x,y]
+  let trace := c.evaluate BitOp.eval (fun i => input.toArray[i.val]?.getD false)
+  return c.computedGates.length == 7 &&
+    List.ofFn (trace ∘ c.output) == (if b then [y,x] else [x,y])
+
+#guard [true,false].all fun b => [true,false].all fun x => [true,false].all fun y => check b x y
+end Circuit
+
+namespace Protocol
+open Rounds
+
+inductive Ask : Inputs where
+  | reply : Ask "prover" Unit
+
+-- The shared suffix consumes both named wires exactly once.
+def body : Protocol (Port Ask "prover" "verifier") (Fin 3) Unit :=
+  let reply : Protocol (Port Ask "prover" "verifier") Output Unit :=
+    .letOp (.action (n := 2) (.reply 1 .reply fun _ xs =>
+      some [xs 0 == [true] && xs 1 == [false]]))
+      #v[Output.useful, Output.response].get (.ret Sum.inr)
+  reply.comp choosePair
+
+def give : Provider Ask Id := fun {_ _} q => match q with | .reply => some ()
+
+def check (b x y : Bool) : Bool := Id.run do
+  let a := Normalize.schedule body
+  let g := a.graph
+  let input := #v[[b],[x],[y]]
+  let expected := some [if b then x && !y else y && !x]
+  let direct := runFlow (m := Id) (Protocol.direct body) give (fun _ _ => ()) (some ∘ input.get)
+  let fixed := runFlow (m := Id) g give (fun _ _ => ()) (some ∘ input.get)
+  return a.slots.length == 1 && direct () == expected && fixed () == expected
+
+#guard [true,false].all fun b => [true,false].all fun x => [true,false].all fun y => check b x y
+end Protocol
+end Named
 end Rounds.Examples.Flow
+
+namespace Rounds.Examples.Placement
+open Verity Verity.Dataflow
+inductive Site | worker | service deriving DecidableEq
+open Site
+
+inductive Op : Type → Type → Type where
+  | commit : Op Unit Unit
+  | issue : Op (Unit ⊕ Unit) Unit
+  | respond : Op (Unit ⊕ Unit) Unit
+
+-- The worker has x and the service has r. The service can adapt its answer
+-- to the request. Even a constant challenge must wait for the commitment.
+def exchange : Dataflow (Placed Site Op) (Unit ⊕ Unit) Unit :=
+  commitChallengeRespond worker service (.atom Op.commit) (.atom Op.issue) (.atom Op.respond)
+
+variable {V : Type}
+
+def eval (commit : V → V) (issue respond : V → V → V) :
+    ∀ {I O}, Op I O → (I → V) → O → V
+  | _, _, .commit, x, _ => commit (x ())
+  | _, _, .issue, x, _ => issue (x (.inl ())) (x (.inr ()))
+  | _, _, .respond, x, _ => respond (x (.inl ())) (x (.inr ()))
+
+def source : Unit ⊕ Unit → Site := Sum.elim (fun _ => worker) (fun _ => service)
+
+def trial (commit : V → V) (issue respond : V → V → V) (x r : V) :
+    List (Site × V) × Option V :=
+  let (messages, result) := exchange.runPair worker service source (fun _ => service)
+    (eval commit issue respond) (fun _ => false) (Sum.elim (fun _ => x) (fun _ => r))
+  (messages, result.map fun z => z.2 ⟨(), rfl⟩)
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 1000000 in
+theorem deliveries (commit : V → V) (issue respond : V → V → V) (x r : V) :
+    trial commit issue respond x r =
+      let c := commit x
+      let s := issue r c
+      let t := respond x s
+      ([(worker,c), (service,s), (worker,t)], some t) := by
+  with_unfolding_all rfl
+
+-- Replacing the worker cannot turn an adaptive input into an initial input.
+-- The service must first receive one value from the worker.
+theorem waits (commit : V → V) (issue respond : V → V → V) (r : V) :
+    (project? source (fun _ => service) exchange).map (fun net =>
+      (net service).run (Endpoint.handle (eval commit issue respond)) (fun _ => false) (fun _ => r)) =
+      some (.recv worker fun c => .send worker (issue r c) (.recv worker fun t => .done fun _ => t)) := by
+  with_unfolding_all rfl
+
+inductive Guess : Type → Type → Type where
+  | answer (b : Bool) : Guess Empty Unit
+
+def answer (b : Bool) : Dataflow (Placed Site Guess) Unit Unit :=
+  (place worker (atom (.answer b))).rewire Empty.elim
+
+def guessing := Dataflow.branch () (answer true) (answer false)
+
+theorem private_choice_rejected :
+    project? (fun _ => service) (fun _ => service) guessing = none := by
+  with_unfolding_all rfl
+
+-- If disclosure is intentional, move the guard to its consumer before branching.
+def disclosed := place worker (.ret id : Dataflow Guess Unit Unit) ≫ guessing
+
+theorem explicit_choice_accepted :
+    (project? (fun _ => service) (fun _ => service) disclosed).isSome = true := by
+  with_unfolding_all rfl
+
+end Rounds.Examples.Placement
