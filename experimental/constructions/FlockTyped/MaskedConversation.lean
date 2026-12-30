@@ -272,7 +272,8 @@ def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : M
         (2 + (maskedRepetitionTurns S numberBits).length))
 
 /-- **(c) The honest run**: against coins of the deployed lengths, the masked honest prover's response is the masked
-session, where it is sent. -/
+session, where it is sent. Stated; false at stopping coins until `maskedSession` is reshaped into total messages and a
+stop on the coins, since its stops read coins drawn after messages they withhold. -/
 def MaskedHonestLaw : Prop := ∀ s a (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) m,
   Codecs coin numberBits digest digestBits → 25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →
   maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
@@ -284,7 +285,7 @@ def MaskedHonestLaw : Prop := ∀ s a (tape : MaskedTape E (constraints s)) (c :
 /-! ## The headline on the run -/
 
 /-- **Simulation on the run**: `Simulation`'s statement, the view being the response the masked honest prover's run
-sends. -/
+sends. Stated; false at stopping coins until `maskedSession` is reshaped, as `MaskedHonestLaw`. -/
 def MaskedConversationSimulation (s : CircuitStatement D commit) {Dist : Type → Type} [Functor Dist]
     (tape : Dist (MaskedTape E (constraints s)))
     (efficient : (Unit × MaskedSessionCoins E (constraints s) →
