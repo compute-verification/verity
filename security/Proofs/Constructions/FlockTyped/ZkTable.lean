@@ -46,6 +46,19 @@ attribute [instance] Hm96Leaf.group Hm96Leaf.finite Hm96Leaf.decidable
 def LeafHides {Digest : Type} (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (δ : ℝ≥0∞) : Prop :=
   ∃ M : Hm96Leaf leaf saltBits, Claims.Hm96Hiding M.My M.cs δ
 
+/-! ## The wide numbers are finite -/
+
+/-- A wide number as its two words. -/
+def Wide.equiv {A : Type} : Wide A ≃ A × A where
+  toFun a := (a.c0, a.c1)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance instFintypeWide {A : Type} [Fintype A] : Fintype (Wide A) := Fintype.ofEquiv _ Wide.equiv.symm
+
+instance instDecidableEqWide {A : Type} [DecidableEq A] : DecidableEq (Wide A) := Wide.equiv.decidableEq
+
 /-! ## The windows are finite -/
 
 section windows
