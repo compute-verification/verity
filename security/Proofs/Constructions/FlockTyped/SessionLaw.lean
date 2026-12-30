@@ -97,7 +97,7 @@ theorem session_correct [DecidableEq F] [DecidableEq Digest] :
   rw [commitment_repetition ω node leaf saltBits _ _ _ _ _ (hs 1 (by omega))] at R₂
   obtain ⟨a₁, b₁, c₁, d₁⟩ := R₁
   obtain ⟨a₂, b₂, c₂, d₂⟩ := R₂
-  simp only [flock, equations, session]
+  simp only [flock, equations, session, memo_bit]
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_append, List.mem_cons, List.mem_nil_iff,
     or_false]
   refine ⟨⟨⟨d₁, d₂⟩, fun e he => ?_⟩, fun p hp => ?_⟩

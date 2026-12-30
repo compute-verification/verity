@@ -113,14 +113,16 @@ theorem rowParity_eq {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k))) (x : 
   revert sums
   cases rowParity (rows i) x <;> cases apply (fun i j => rowBit (rows i) j) x i <;> simp
 
+/-- A table's bits in order, tabulated, are the table. -/
+theorem memo_bit {S : Constraints} (z : Table S) (n : ℕ) : (memo n (bit z)).fin2 = z := by
+  rw [memo_fin2]
+  funext o j
+  rw [Nat.mul_comm]
+  exact bit_at S z o.isLt j.isLt
+
 theorem productBytes_fn (S : Constraints) (rows : Fin (2 ^ S.kLog) → List (Fin (2 ^ S.kLog))) (z : Table S) (n : ℕ) :
     (productBytes S rows (memo n (bit z))).fn = byteOf (bit (S := S) fun o => apply (fun i j => rowBit (rows i) j) (z o)) := by
-  have read : (memo n (bit z)).fin2 = z := by
-    rw [memo_fin2]
-    funext o j
-    rw [Nat.mul_comm]
-    exact bit_at S z o.isLt j.isLt
-  simp only [productBytes, memo_fn, read, Fin.getElem_fin, Vector.getElem_ofFn, rowParity_eq]
+  simp only [productBytes, memo_fn, memo_bit, Fin.getElem_fin, Vector.getElem_ofFn, rowParity_eq]
 
 /-- **The zerocheck phase is `zerocheckTables`** on the tables A·z, B·z and z as numbers. -/
 theorem zerocheck_eq (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (S : Constraints)
