@@ -15,6 +15,7 @@ import Proofs.Constructions.FlockTyped.DeployedField
 import Proofs.Constructions.FlockTyped.DeployedZerocheck
 import Proofs.Constructions.FlockTyped.DeployedLincheck
 import Proofs.Constructions.FlockTyped.Deployed
+import Proofs.Constructions.FlockTyped.DeployedOpening
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -38,4 +39,5 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
+`DeployedOpening.lean`, the deployed opening's schedule is the typed one (`schedule_deployed`).
 -/
