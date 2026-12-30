@@ -16,8 +16,8 @@ def constraints (st : Stmt) (h : StmtWF st) (regions : List (Region st.c.kLog (s
   kLog := st.c.kLog
   blocksLog := st.m - st.c.kLog
   six := h.hk6
-  rowsA := statementRow st (slotRowA st) (deltaRows (2 ^ st.c.kLog) st.da)
-  rowsB := statementRow st (slotRowB st) (deltaRows (2 ^ st.c.kLog) st.db)
+  rowsA := statementRow st.c.kLog (sideOf st (slotRowA st) st.da)
+  rowsB := statementRow st.c.kLog (sideOf st (slotRowB st) st.db)
   pin := ⟨st.pin, h.pin⟩
   regions := regions
 
