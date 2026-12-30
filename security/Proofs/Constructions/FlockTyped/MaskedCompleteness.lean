@@ -24,7 +24,8 @@ def MaskedUnlucky [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] {S : C
     (d : MaskedTape E S × MaskedSessionCoins E S) : Prop :=
   Stops d.2.first ∨ Stops d.2.second
 
-/-- The mask slot's rank test fails at a draw's coins. -/
+/-- The mask slot's rank test fails at a draw's coins. Where the slot has fewer than 512 words it fails at every draw
+    (`rankFails_few`), as the deployed setup refuses such a slot; at 1024 words or more its count is `RankBound`'s. -/
 def RankFails [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] (packing : Packing E) (pinned : Fin 7 → E)
     {S : Constraints} (sl : MaskSlot) (d : MaskedTape E S × MaskedSessionCoins E S) : Prop :=
   maskRanked packing pinned S sl [d.2.first, d.2.second] = false
@@ -70,6 +71,59 @@ theorem drawn_maskedUniform [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (saltBits : 
   exact ⟨fit_maskedDraws h₁, fit_maskedDraws h₂, long t ht⟩
 
 end drawn
+
+section rank
+variable [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E]
+
+theorem length_eliminate {j : ℕ} {rows rest : List (List Bool)} (h : eliminate j rows = some rest) :
+    rest.length + 1 = rows.length := by
+  unfold eliminate at h
+  have split := List.length_eq_length_filter_add (l := rows) (fun r : List Bool => r.getD j false)
+  revert h split
+  cases rows.filter (·.getD j false) with
+  | nil => intro h; cases h
+  | cons p ps =>
+    intro h split
+    cases h
+    simp only [List.length_cons] at split
+    simp only [List.length_append, List.length_map]
+    omega
+
+/-- Independent columns need as many rows. -/
+theorem le_of_columnsIndependent : ∀ (j n : ℕ) (rows : List (List Bool)), columnsIndependent j n rows = true →
+    n ≤ rows.length
+  | _, 0, _, _ => Nat.zero_le _
+  | j, n + 1, rows, h => by
+    rw [columnsIndependent] at h
+    cases e : eliminate j rows with
+    | none => simp [e] at h
+    | some rest =>
+      simp only [e] at h
+      have := le_of_columnsIndependent (j + 1) n rest h
+      have := length_eliminate e
+      omega
+
+/-- **Fewer than 512 slot words fail the rank test** at every draw: both repetitions' four claims need 512 independent
+    columns. -/
+theorem rankFails_few (packing : Packing E) (pinned : Fin 7 → E) {S : Constraints} (sl : MaskSlot)
+    (few : (sl.words S).length < 512) (d : MaskedTape E S × MaskedSessionCoins E S) : RankFails packing pinned sl d := by
+  unfold RankFails
+  cases h : maskRanked packing pinned S sl [d.2.first, d.2.second]
+  · rfl
+  · have := le_of_columnsIndependent _ _ _ h
+    simp only [List.flatMap_cons, List.flatMap_nil, MaskedCoins.maskPoints, List.length_append, List.length_cons,
+      List.length_nil, List.length_map] at this
+    omega
+
+/-- **The rank test's count**, a statement still to be proved: over the uniform coins of `elements`, with a slot of at
+    least 1024 words, the rank test fails on at most 4·m in |elements| of the draws. The old tree's `maskRankBound`
+    proves its counterpart at the deployed field. -/
+def RankBound (elements : List E) (packing : Packing E) (pinned : Fin 7 → E) : Prop :=
+  ∀ (S : Constraints) (sl : MaskSlot) (tapes : List (MaskedTape E S)), 1024 ≤ (sl.words S).length →
+    hits (maskedUniformDraws elements tapes) (RankFails packing pinned sl) * elements.length ≤
+      4 * S.m * (maskedUniformDraws elements tapes).length
+
+end rank
 
 /-! ## The count -/
 

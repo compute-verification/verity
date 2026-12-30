@@ -123,11 +123,6 @@ theorem sentBefore_lt (ts : List Move) (stop : Nat → Bool) (t : Nat) (ht : t <
 
 /-! ## The run of a prover that refuses -/
 
-theorem length_actions : ∀ (r k : Nat) (ts : List Move), (actions r k ts).length = ts.length
-  | _, _, [] => rfl
-  | r, k, .send :: ts => congrArg (· + 1) (length_actions (r + 1) k ts)
-  | r, k, .draw _ :: ts => congrArg (· + 1) (length_actions r (k + 1) ts)
-
 theorem actions_append : ∀ (a b : List Move) (r k : Nat),
     actions r k (a ++ b) = actions r k a ++ actions (r + sendCount a) (k + drawCount a) b
   | [], _, _, _ => by simp [actions, sendCount, drawCount]
