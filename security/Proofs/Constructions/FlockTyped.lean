@@ -62,6 +62,7 @@ import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Constructions.FlockTyped.DeployedSessionSound
 import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
+import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -141,5 +142,6 @@ through the converse (`repetition_verifyRep`, `repetition_refines`).
 `PadsLaw.lean`, the pads: every slot its own pad, the read cover at the pads is the response, and the zerocheck's,
 lincheck's and ring switch's checks on it are the checks in the clear (`Slot.index_injective`, `eval_read_cover`,
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
-sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`).
+sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`,
+`padsRoot_climb`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 -/

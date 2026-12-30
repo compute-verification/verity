@@ -3,7 +3,8 @@ import constructions.FlockTyped.Opening
 
 /-! The pads of one masked repetition: what each covers, in the deployed order; the prover's cover, which adds its pad
 to every covered number of its response; and the verifier's reading, which holds each covered number as its form in the
-pads and every other as a constant. The ring switch's slices are numbers of E, never covered. -/
+pads and every other as a constant. The ring switch's slices are numbers of E, never covered. Level 0's lanes are the
+typed schedule's, so wide-leaf statements at m = 32 to 35 are out of scope. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
