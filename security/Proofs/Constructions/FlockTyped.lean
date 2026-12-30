@@ -9,6 +9,7 @@ import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import Proofs.Constructions.FlockTyped.LoopLaw
 import Proofs.Constructions.FlockTyped.LoopSound
 import Proofs.Constructions.FlockTyped.MaskedLaw
+import Proofs.Constructions.FlockTyped.LincheckTables
 import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.ZerocheckEvents
@@ -55,6 +56,8 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverse
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFold
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseCheck
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLevel
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLoop
+import Proofs.Constructions.FlockTyped.DeployedHiddenLevel
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
@@ -66,6 +69,7 @@ import Proofs.Constructions.FlockTyped.Verify
 import Proofs.Constructions.FlockTyped.VerifyForward
 import Proofs.Constructions.FlockTyped.VerifyConverse
 import Proofs.Constructions.FlockTyped.VerifyEqual
+import Proofs.Constructions.FlockTyped.VerifyReport
 import Proofs.Constructions.FlockTyped.VerifyPlain
 import Proofs.Constructions.FlockTyped.VerifyHeadlines
 import Proofs.Constructions.FlockTyped.Hidden
@@ -82,7 +86,15 @@ import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 import Proofs.Constructions.FlockTyped.ZkTable
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
+import Proofs.Constructions.FlockTyped.DeployedForms
+import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
+import Proofs.Constructions.FlockTyped.DeployedInnerFrames
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontZerocheck
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontLincheck
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -93,7 +105,8 @@ the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form van
 `rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
-`zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`
+`zerocheckLoop_honest`); `LincheckTables.lean`, the lincheck phase's tables as sums (`fold_eq`,
+`foldedRow_eq`); `LincheckPhase.lean`, the phase's law, the top's `LincheckCorrect`
 (`lincheck_phase_correct`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
 (`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`, `masked_checkLincheck`); `LoopSound.lean`, soundness of the loop for
 any prover over the draws of its coins (`loop_sound`, `tableLoop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`), beside the
@@ -167,13 +180,23 @@ through the converse (`repetition_verifyRep`, `repetition_refines`).
 lincheck's and ring switch's checks on it are the checks in the clear (`Slot.index_injective`, `eval_read_cover`,
 `read_checkZerocheck`, `read_checkLincheck`, `read_checkRingSwitch`); the product row and an equation routed through a
 sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument's law (`inner_correct`,
-`padsRoot_climb`); `DeployedInnerRows.lean` and `DeployedInner.lean`, the deployed inner check on the typed rows accepts
-exactly where the typed one does (`triple_deployed`, `inner_run_iff`, `inner_iff`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`padsRoot_climb`). `DeployedForms.lean`, the deployed masked verifier's forms, rows and pad layout as the typed ones
+(`FormIs`, `RowsAre`, `layoutOf`); `DeployedSteps.lean`, one step of a deployed run as an equivalence (`check_iff`,
+`squeeze_iff`, `sample_iff`, `loop_iff`); `DeployedInnerRows.lean` and `DeployedInner.lean`, the deployed inner check on
+the typed rows accepts exactly where the typed one does (`triple_deployed`, `inner_run_iff`, `inner_iff`);
+`DeployedInnerFrames.lean`, it runs on every record that fits a coin array and the bytes it frames (`inner_answered`,
+`innerCoins_agree`, `inner_runs`). `DeployedMaskedFront*.lean`, the deployed masked front in three spans
+(`replay_split`): its zerocheck and lincheck spans leave the typed checks' forms (`zcSpan_run`, `zcSpan_runs`,
+`lincheckSpan_run`, `lincheckSpan_runs`), and its ring switch span runs exactly where the
+link claims' equations hold (`switchSpan_run`, `switchSpan_runs`).
+`DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
+`hiddenOpenings`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 `Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean`, the coin counts
 an accepted run's rounds have (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
 (`verify_one_iff`); `VerifyForward.lean`, `VerifyConverse.lean` and `VerifyEqual.lean`, the two verifiers accept the same
 bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `verifyBytes_iff_setup`,
-`verifyBytes_refines_hm96`); `VerifyPlain.lean`, the profile's entry point (`verify`, `verify_isOk`);
+`verifyBytes_refines_hm96`); `VerifyReport.lean`, the same tests naming the one that refuses
+(`verifyReport_isOk`); `VerifyPlain.lean`, the profile's entry point (`verify`, `verify_isOk`);
 `VerifyHeadlines.lean`, the plain headlines with that verifier deciding (`typed_complete_of_fitted_play`,
 `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`).
 `Hidden.lean`, a mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_correct`,
@@ -181,4 +204,5 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 (`masked_checkHidden`).
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
+`DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 -/
