@@ -12,7 +12,7 @@ theorem length_pairs {X Y : Type} (xs : List X) (ys : List Y) :
     (Transfer.pairs xs ys).length = xs.length * ys.length := by
   unfold Transfer.pairs
   rw [List.length_flatMap]
-  simp [sum_const]
+  simp
 
 /-- An event of the first coordinate alone. -/
 theorem hits_pairs_left {X Y : Type} (xs : List X) (ys : List Y) (P : X × Y → Prop) (Q : X → Prop)

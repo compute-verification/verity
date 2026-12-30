@@ -55,7 +55,7 @@ theorem region_extension (S : Constraints) (R : Region S.kLog S.blocksLog) (r : 
   have outer : (S.outer fun j : Fin (S.m - 6) => regionPoint S R r ⟨6 + j.val, by omega⟩) = blockCoords S r := by
     funext o
     simp only [Constraints.outer, regionPoint, blockCoords]
-    rw [dif_neg (by omega)]
+    rw [dite_eq_right (by omega)]
     exact congrArg r (Fin.ext (by simp only; omega))
   rw [extension_blocks, ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun o _ => ?_
