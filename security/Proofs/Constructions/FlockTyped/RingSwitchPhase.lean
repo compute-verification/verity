@@ -26,6 +26,7 @@ section bits
 variable [CharP F 2] (p : Packing F) (facts : PackingFacts p)
 include facts
 
+omit [CharP F 2] in
 theorem bit_zero (u : Fin 128) : p.bit 0 u = false := by
   have h := facts.bit_add 0 0 u
   rw [add_zero] at h
@@ -100,14 +101,14 @@ theorem slices_extension (S : Constraints) (cl : Claim F F S) (x : ℕ → Bool)
   rw [mod, show (128 * y.val + v.val) / 64 = 2 * y.val + v.val / 64 by omega]
   rcases Nat.lt_or_ge S.m 7 with h | h
   · have m6 : S.m = 6 := by omega
-    have low : cl.low = 0 := by unfold Claim.low; rw [dif_neg (by omega)]
+    have low : cl.low = 0 := by unfold Claim.low; rw [dite_eq_right (by omega)]
     have v64 : v.val < 64 := by
       have : (2 : ℕ) ^ S.m = 64 := by rw [m6]; norm_num
       omega
-    rw [eqAt_none (by omega), eqAt_none (by omega), low, if_neg (by omega)]
+    rw [eqAt_none (by omega), eqAt_none (by omega), low, ite_eq_right (by omega)]
     ring
   · rw [eqAt_two (S.m - 6) (S.m - 7) (by omega) cl.point y.val (v.val / 64) (by omega)]
-    have low : cl.low = cl.point ⟨0, by omega⟩ := by unfold Claim.low; rw [dif_pos (by omega)]
+    have low : cl.low = cl.point ⟨0, by omega⟩ := by unfold Claim.low; rw [dite_eq_left (by omega)]
     rw [low]
     have tail : (fun j : Fin (S.m - 7) => cl.point ⟨j.val + 1, by omega⟩) = cl.tail := rfl
     rw [tail]
@@ -117,7 +118,7 @@ theorem slices_extension (S : Constraints) (cl : Claim F F S) (x : ℕ → Bool)
 
 /-- A table's bits past its 2^m addresses are false. -/
 theorem bit_past (S : Constraints) (z : Table S) (a : ℕ) (ha : 2 ^ S.m ≤ a) : bit z a = false := by
-  unfold bit; rw [dif_neg]; unfold Constraints.m at ha
+  unfold bit; rw [dite_eq_right]; unfold Constraints.m at ha
   rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add]; omega
 
 /-- The honest slices at a claim's weights are the table's extension at the claim. -/

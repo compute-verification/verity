@@ -19,10 +19,10 @@ theorem hits_wide_zero : hits (wides elements) (fun a => a.c0 = 0 ∧ a.c1 = 0) 
   rw [wides, hits_map, Transfer.pairs, hits.rows]
   refine Nat.le_trans (sum_le (g := fun x => if x = 0 then 1 else 0) _ fun x _ => ?_) ?_
   · split_ifs with h
-    · exact Nat.le_trans (hits.mono _ fun y h => h.2) (hits_zero_coin elements nodup)
+    · exact Nat.le_trans (hits.mono _ fun y h => h.2) (hits_value elements nodup 0)
     · exact Nat.le_of_eq (hits.zero _ fun y _ h' => h h'.1)
   · rw [sum_two (fun x => x = 0) _ 1 0 _ (fun x _ h => by simp [h]) fun x _ h => by simp [h]]
-    simpa using hits_zero_coin elements nodup
+    simpa using hits_value elements nodup 0
 
 include nodup in
 /-- Given a nonzero first number, the pair is dependent at no more than |elements| of the second's. -/

@@ -6,7 +6,7 @@ import Proofs.Constructions.Flock.Masked.PlayZk
 the new entry point as their verifier (`maskedOps`) play every interaction as the deployed ones at a covered profile, so
 completeness, soundness, knowledge soundness and special honest-verifier zero knowledge of the masked session hold of its
 runs. Each statement is its original's with that verifier, and takes two hypotheses more: the profile is not wide-leaf
-(`hn`), and `pieces`, the four comparisons of the deployed front and opening with the typed ones (`MaskedPieces`). -/
+(`hn`), and `pieces`, two comparisons of the deployed masked opening with the typed one (`MaskedPieces`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open FlockArgument FlockArgument.Masked Verity Verity.Flock.Argument FlockSoundness FlockSoundness.Refine

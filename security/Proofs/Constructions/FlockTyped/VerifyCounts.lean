@@ -114,8 +114,8 @@ theorem answered_of_sized {C : Array (Array F128)} {m k : ℕ} {sch : _root_.Flo
       exact size_at (by simp [startAt]) (p1.rep hi)
     · rw [hlanes, ite_eq_right l0] at hi
       by_cases lL : l + 1 < levelsAt m
-      · exact size_at (by simp [startAt, l0, hk0] <;> omega) ((below (l - 1) (by omega)).left.rep hi)
-      · exact size_at (by simp [startAt, l0, hk0] <;> omega) (last.left.rep hi)
+      · exact size_at (by simp [startAt, l0, hk0]; omega) ((below (l - 1) (by omega)).left.rep hi)
+      · exact size_at (by simp [startAt, l0, hk0]; omega) (last.left.rep hi)
   · obtain ⟨-, -, hc, -, -, -, -, -, hlanes, -⟩ := lv l (by omega)
     by_cases l0 : l = 0
     · subst l0

@@ -240,7 +240,7 @@ session's (`masked_session_correct`) and where its prover answers (`masked_sessi
 `MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
 and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
 (`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, `MaskedVerifyConverse.lean` and
-`MaskedVerifyEqual.lean`, given the deployed masked front and opening (`MaskedPieces`, a hypothesis here and below), the
+`MaskedVerifyEqual.lean`, given the deployed masked opening (`MaskedPieces`, a hypothesis here and below), the
 two masked verifiers accept the same bytes (`maskedVerifyBytes_iff`); `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
 `MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
 `MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis (`masked_complete_of_fitted_play`,
