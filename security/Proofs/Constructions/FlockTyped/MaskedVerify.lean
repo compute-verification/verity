@@ -1,5 +1,5 @@
 import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
-import Proofs.Constructions.FlockTyped.VerifyRounds
+import Proofs.Constructions.FlockTyped.VerifyCounts
 import Proofs.Flock.Soundness.Discharge.ZkExec.RunsStatements
 
 /-! **The new masked verifier at the wire** (`maskedVerifyBytes`), as `verifyBytes` is the plain one: the record and the

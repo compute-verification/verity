@@ -201,8 +201,9 @@ the typed rows accepts exactly where the typed one does (`triple_deployed`, `inn
 link claims' equations hold (`switchSpan_run`, `switchSpan_runs`).
 `DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
 `hiddenOpenings`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
-`Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean`, the coin counts
-an accepted run's rounds have (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
+`Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean` and
+`VerifyCounts.lean`, the coins a run's frames ask for and the counts an accepted run's rounds have
+(`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
 (`verify_one_iff`); `VerifyForward.lean`, `VerifyConverse.lean` and `VerifyEqual.lean`, the two verifiers accept the same
 bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `verifyBytes_iff_setup`,
 `verifyBytes_refines_hm96`); `VerifyReport.lean`, the same tests naming the one that refuses

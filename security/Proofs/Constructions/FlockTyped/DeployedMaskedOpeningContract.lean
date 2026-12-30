@@ -1,5 +1,5 @@
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
-import Proofs.Constructions.FlockTyped.VerifyRounds
+import Proofs.Constructions.FlockTyped.VerifyCounts
 import Proofs.Constructions.FlockTyped.DeployedHiddenLevel
 import Proofs.Constructions.FlockTyped.DeployedInnerFrames
 
