@@ -36,9 +36,9 @@ and an inner argument for the equations the pads hide.
 The phases' two sumchecks run on tables (`Lincheck.lean`, `Zerocheck.lean`): `lincheckTables` and `zerocheckTables`
 are the honest computations, `check`, `update` and `zerocheckRound` the verifier's. Both are one list of rounds on two
 tables (`TableRounds.lean`), each with its own halving, message and move of the claim. `Sumcheck.lean`
-is their loop as one graph of Core's (`round`, `sumcheck`), `Masked.lean` the same loop behind pads, and `Loop.lean`
-its run against any prover; their laws are under `security/Proofs/Constructions/FlockTyped/`. The lincheck phase is
-defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`); so is the zerocheck phase (`zerocheck`, `checkZerocheck`, on the
+is their loop as one graph of Core's (`round`, `sumcheck`), `Masked.lean` the same loop behind pads, `Loop.lean`
+its run against any prover, and `LoopBehaviour.lean` what follows for the graph; their laws are under
+`security/Proofs/Constructions/FlockTyped/`. The lincheck phase is defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`); so is the zerocheck phase (`zerocheck`, `checkZerocheck`, on the
 skip domain's data `SkipDomain` and the seven fixed coordinates), whose law `ZerocheckCorrect` is proved
 (`zerocheck_phase_correct`). Its one equation is a `Product` of two sent numbers, which masked Flock hands to the inner
 proof. The ring switch (`ringSwitch`, `checkRingSwitch`, on E as 128 bits, `Packing`) and the link (`link`,
