@@ -24,6 +24,12 @@ theorem foldLevel_samples (sch : List Level) (l : ℕ) (tape : List Bool) (cm : 
   rw [foldl_snd_length _ (fun x a => by simp)]
   simp
 
+omit [CharP F 2] in
+theorem foldLevel_rounds (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed Digest) (f : Front F)
+    (c : FoldCoins F) :
+    (foldLevel ω node leaf low saltBits unpack sch l tape cm f c).2.1.rounds.length = c.rounds.length :=
+  rounds_length true f c.rounds
+
 /-- The last word's sum: a word of K against a split weight is its numbers against the weight's first words. -/
 theorem split_inner_eq (W : ℕ → Wide F) (v : ℕ → Wide F) (N : ℕ) :
     (⟨2 ^ (N + 1), Wide.ofE ∘ splitOf W, splitW v⟩ : Front F).inner = ∑ y ∈ range (2 ^ N), W y * v y := by
@@ -184,8 +190,19 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
       simp only [fcAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show l < c.folds.length by omega),
         Option.getD_some]
       simpa using h
+    have hsends : ∀ l (hl : l < r.2.folds.length), Fold.Sends (schedule S.m) r.2.folds[l] l = true := fun l hl => by
+      have hl' : l < R := by rw [hr2.2.2, tF] at hl; simpa using hl
+      rw [Fold.Sends, List.getElem_of_eq (hr2.2.2.trans tF)]
+      simp only [List.getElem_map, List.getElem_range, beq_iff_eq]
+      rw [show (res l).2.1.rounds.length = (fcAt c l).rounds.length from
+        foldLevel_rounds ω node leaf saltBits low unpack (schedule S.m) l w.tape (P l).2.1 (P l).1 (fcAt c l)]
+      obtain ⟨h, -⟩ := hfit.2.2.1 l (by omega)
+      simp only [fcAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show l < c.folds.length by omega),
+        Option.getD_some]
+      simpa using h
     simp only [Bool.and_eq_true, beq_iff_eq]
-    refine ⟨⟨⟨⟨⟨⟨?_, hlen⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
+    refine ⟨⟨⟨⟨⟨⟨⟨⟨?_, hlen⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, zipIdx_all_drop_of _ _ 1 fun l hl _ => hsends l hl⟩, ?_⟩,
+      zipIdx_all_take_of _ _ 1 fun l hl _ => hsends l hl⟩
     · rw [hr2.2.2, tF]; simp
     · rw [hr1, tO]; simp
     · rw [hr2.1, rounds_length, hrl]

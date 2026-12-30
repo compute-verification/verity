@@ -253,8 +253,8 @@ theorem opening_opens [DecidableEq Digest] (S : Constraints) (cap : List Digest)
     (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest)
     (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true) :
     ∀ e ∈ entries (levelsOf packing ω low S cap b r c o) o, e.opens node leaf saltBits = true := by
-  rw [checkOpening_levels, Bool.and_eq_true] at bit
-  exact entries_open node leaf saltBits _ o bit.2
+  rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
+  exact entries_open node leaf saltBits _ o bit.1.2
 
 /-- **The cover of one draw**: an accepted response, with no listed table satisfying the constraints, is broken,
     unbound or lost, or a listed table's region fails while the link holds of it, or both repetitions are `Bad`. -/

@@ -166,13 +166,13 @@ theorem above_eq (r : Fin 2) (w : Table S) (u : MaskAt S sl) (vis : VisAt (F := 
       List.ofFn fun i => decide (hi i = 1))
     (hfit : (c.rep r).Fit) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35) :
     let z := filledAt S sl w u
-    let o := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S vis) r.val
+    let o := openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S vis) r.val
       (frontPhases lagrange skip pinned packing S c r z).2.2.1 (c.rep r).opening
     let A := aboveAt lagrange skip pinned packing ω node leaf saltBits low S c r
       ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).y1' w u vis.2.1 r) hi
     o.2.after = A.after ∧ o.2.folds = A.folds ∧ o.2.last = A.last ∧ o.2.word = A.word ∧ o.1.tail = A.openings := by
   intro z o A
-  simp only [o, hiddenOpening_eq, hiddenRounds_eq]
+  simp only [o, openHidden_eq, hiddenRounds_eq]
   have hc := lanes0_length _ hfit.1 h1 h2
   have hb := blindedFront_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w u vis
     hc h1 h2

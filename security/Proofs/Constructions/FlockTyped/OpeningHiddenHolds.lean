@@ -205,8 +205,34 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
       have := List.length_pos_of_ne_nil hne
       omega
     have hpad : r.2.handOver.padding.length = lv0.tPad := by rw [hr]; simp [hr0, hiddenRounds_eq, Blinds.padding]
+    have hlanes0' : r.2.lanes.length + 1 = lv0.lanes := by
+      rw [hlanes0, lanes0_eq]
+      show _ = (sch.getD 0 noLevel).lanes
+      rw [List.getD_eq_getElem?_getD]
+      have := (hfit.2.2.1 0 (by rw [hlen]; omega)).1
+      simpa [fcAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show 0 < k.opening.folds.length by omega)]
+        using this
+    have hsends : ∀ l (hl : l < (r.2.folds.modifyHead fun f => { f with rounds := [] }).length), 1 ≤ l →
+        Fold.Sends sch (r.2.folds.modifyHead fun f => { f with rounds := [] })[l] l = true := fun l hl hl1 => by
+      have hl' : l < R := by rw [hfolds] at hl; simpa using hl
+      rw [Fold.Sends, List.getElem_of_eq hfolds]
+      simp only [List.getElem_map, List.getElem_range, beq_iff_eq]
+      rw [show (res l).2.1.rounds.length = (spentAt k l).rounds.length from
+        foldLevel_rounds ω node leaf saltBits low unpack sch l w.tape (P l).2.1 (P l).1 (spentAt k l)]
+      obtain ⟨l', rfl⟩ : ∃ l', l = l' + 1 := ⟨l - 1, by omega⟩
+      rw [spentAt_succ]
+      obtain ⟨h, -⟩ := hfit.2.2.1 (l' + 1) (by omega)
+      simp only [fcAt, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (show l' + 1 < k.opening.folds.length by omega), Option.getD_some]
+      simpa using h
+    have hhead : ((r.2.folds.take 1).all fun f => f.rounds.isEmpty) = true := by
+      rw [hr2.2.2, tF]
+      obtain ⟨R', hR'⟩ : ∃ R', R = R' + 1 := ⟨R - 1, by omega⟩
+      rw [hR', List.range_succ_eq_map, List.map_cons]
+      simpa using hr00
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
-    refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨?_, hlen⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, hrep⟩, hlanes0⟩, hpad⟩, hind⟩, ?_⟩
+    refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨?_, hlen⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, zipIdx_all_drop_of _ _ 1 hsends⟩, hrep⟩, hlanes0'⟩, hhead⟩,
+      hpad⟩, hind⟩, ?_⟩
     · rw [hfolds]; simp
     · rw [hcutlen, hr1, tO]; simp
     · rw [hr2.1, rounds_length, hrl]

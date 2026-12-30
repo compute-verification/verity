@@ -208,6 +208,11 @@ import Proofs.Constructions.FlockTyped.OpeningQueries
 import Proofs.Constructions.FlockTyped.OpeningRows
 import Proofs.Constructions.FlockTyped.OpeningOrder
 import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
+import Proofs.Constructions.FlockTyped.OpeningLanesCount
+import Proofs.Constructions.FlockTyped.OpeningReads
+import Proofs.Constructions.FlockTyped.OpeningLanesRun
+import Proofs.Constructions.FlockTyped.OpeningCarried
+import Proofs.Constructions.FlockTyped.OpeningLanesSum
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
 import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
@@ -316,6 +321,14 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`,
   `weight_fixed`).
 * `OpeningFoldsMiss`: `FoldsMiss` at any prover's run, from the lane coins' count (`foldsMiss`).
+* `OpeningLanesCount`: a claim off a front's sum put on the halved front's by the lane rounds, counted (`lanes_count`).
+* `OpeningReads`, `OpeningLanesRun`, `OpeningCarried`: where the opening's messages are read, any prover's lane
+  messages as functions of the lane coins before them, and the check's state before a level's lanes fixed by the coins
+  before them, and each fold's round messages, where the bit holds, its level's lanes (`readOpening_head`,
+  `readOpening_lanes`, `laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_pinned`, `carriedAt_congr`,
+  `checkOpening_sends`).
+* `OpeningLanesSum`: the check's lane messages number its lane coins (`lanes_sent`), and `LanesSum` at any prover's run
+  (`lanesSum`).
 * `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
 * `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).

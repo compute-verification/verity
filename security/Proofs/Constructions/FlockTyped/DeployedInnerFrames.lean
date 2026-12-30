@@ -49,7 +49,7 @@ theorem innerCoins_agree (rs rs' : Array Round) (k : ℕ)
     h (k + 3) (by omega) (by omega)]
 
 /-- **The deployed inner check runs where the typed one holds**: on coins of the inner check's counts from round k, with
-    τ's salt of its width and the typed equations and bit holding at them, from any pending bytes P some bytes, the
+    column salts of 192 bytes and the typed equations and bit holding at them, from any pending bytes P some bytes, the
     same for every record and all deployed constraints that are the typed rows, make every record that fits run it from
     round k to round k + 4, nothing pending after. -/
 theorem inner_runs (S : Constraints) (pr : _root_.Flock.Zk.InnerProof) (finalC : F128)
@@ -63,7 +63,7 @@ theorem inner_runs (S : Constraints) (pr : _root_.Flock.Zk.InnerProof) (finalC :
   intro P
   refine ⟨innerBytes pr finalC rows.length k P, fun rs fits wf cons same => ?_⟩
   have answered := innerBytes_answered pr finalC rows.length κ k _ P rs counts le_rfl fits
-  refine (inner_run_iff S pr finalC cons rows same ⟨rs, k, P⟩ _ wf).mpr ⟨rfl, answered, widths, ?_⟩
+  refine (inner_run_iff S pr finalC cons rows same ⟨rs, k, P⟩ _ wf widths).mpr ⟨rfl, answered, ?_⟩
   unfold innerCheck at holds ⊢
   rwa [innerCoins_agree rs (Converse.roundsOf κ) k (fits_agree fits)]
 

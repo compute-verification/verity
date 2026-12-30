@@ -148,6 +148,28 @@ theorem honest_repetition (z : Table S)
   · simp only [Fin.mk_one, Fin.isValue, one_mul, one_ne_zero, ↓reduceIte, List.append_nil]
     rw [← List.append_assoc, List.drop_left' (by rw [List.length_append, hA, hB, schedule_headD])]
 
+omit [DecidableEq F] in
+/-- Each repetition's tape on the honest one holds its salts. -/
+theorem honest_salted (z : Table S)
+    (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
+    (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
+      SaltBits saltBits) (r : Fin 2) :
+    ((⟨z, (honestTape lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ
+        ys).salts⟩ : Witness S).repetition saltBits r.val).Salted saltBits := by
+  have hA := length_flatMap_blocks _ saltBits _ (honestSalts0_length lagrange skip pinned packing ω padding node leaf
+    tauLeaf saltBits point low S sl c M κ ys)
+  have hB : ∀ r, (honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ
+      r).length = ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum -
+        ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).headD 0 := fun _ => List.length_ofFn
+  have hle : ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).headD 0 ≤
+      ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum := by
+    cases (schedule S.m).map fun lv => 2 ^ lv.d * saltBits <;> simp
+  rw [Witness.Salted, honest_repetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl
+    c M z κ ys r]
+  simp only [List.length_append, hA, hB]
+  rw [schedule_headD] at hle ⊢
+  split <;> simp only [List.length_nil, hB] <;> omega
+
 /-! ### Level 0 -/
 
 omit [DecidableEq F] in
@@ -184,12 +206,12 @@ theorem layers0_honest (w : Table S)
 
 omit [CharP F 2] [DecidableEq F] in
 /-- **The masked opening's first answer is level 0's**: at its query coins, on its hidden commitment. -/
-theorem hiddenOpening_head (W : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S) (k : MaskedCoins F S)
+theorem openHidden_head (W : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S) (k : MaskedCoins F S)
     (hfit : k.Fit) :
-    (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b k.opening).1 =
+    (openHidden ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b k.opening).1 =
       (ask ω low (hiddenLevel0 S.m) (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S W bl).1
         k.query0).2 ::
-        (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b k.opening).1.tail := by
+        (openHidden ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b k.opening).1.tail := by
   obtain ⟨-, hlen, -⟩ := hfit.1
   have hl : (hiddenSchedule S.m).length = levelsAt S.m := by simp [hiddenSchedule, schedule]
   obtain ⟨f0, fs, hfs⟩ : ∃ f0 fs, k.plain.opening.folds = f0 :: fs := by
@@ -201,10 +223,10 @@ theorem hiddenOpening_head (W : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batc
   obtain ⟨f, hf⟩ : ∃ f, f = (hiddenRounds (hiddenLevel0 S.m) bl rep (firstFront S (packed packing.pack W) b
       k.plain.opening).1 k.plain.opening.lanes0 k.pair).1 := ⟨_, rfl⟩
   set cm := (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S W bl).1
-  obtain ⟨o, ho⟩ : ∃ o, (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b
+  obtain ⟨o, ho⟩ : ∃ o, (openHidden ω padding node leaf low saltBits packing.pack packing.bit S W bl rep b
       k.opening).1 = (levelsFrom ω node leaf low saltBits packing.bit (hiddenSchedule S.m) W.tape f cm
         (k.plain.opening.folds.modifyHead fun fc => { fc with rounds := [] })).2.2.2 ++ [o] :=
-    ⟨_, by rw [hiddenOpening_eq, hf]; rfl⟩
+    ⟨_, by rw [openHidden_eq, hf]; rfl⟩
   rw [hfs, List.modifyHead_cons] at ho
   have e5 := (levelsFrom_cm ω node leaf low saltBits packing.bit (hiddenSchedule S.m) W.tape f cm cm
     { f0 with rounds := [] } fs _ hn).2.2.2.2
@@ -386,7 +408,7 @@ theorem messages_honest (r : Fin 2) (w : Table S)
     (hz : Satisfies S w) (hfit : (c.rep r).Fit) :
     let z := filledAt S sl w κ.1
     let fr := frontPhases lagrange skip pinned packing S c r z
-    let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+    let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
       fr.2.2.1 (c.rep r).opening).2
     let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
     messagesAt lagrange skip pinned packing S sl c r
@@ -413,7 +435,7 @@ theorem honest_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unr
     (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
       SaltBits saltBits) :
     let tape := honestTape lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys
-    (maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
+    (repetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
         ((⟨filledAt S sl w κ.1, tape.salts⟩ : Witness S).repetition saltBits r.val) tape.blinds r.val (link S c.points)
         (tape.pads r) (c.rep r)).1 =
       assembleRep lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
@@ -466,7 +488,7 @@ theorem honest_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unr
   refine Prod.ext ?_ ?_
   · show MaskedOpenings.mk _ _ = MaskedOpenings.mk _ _
     refine congr (congrArg MaskedOpenings.mk ?_) ?_
-    · exact (hiddenOpening_head packing ω padding node leaf saltBits low S _ (blindsAt S κ.2.1) r.val _ (c.rep r)
+    · exact (openHidden_head packing ω padding node leaf saltBits low S _ (blindsAt S κ.2.1) r.val _ (c.rep r)
         hfit).trans
         ((congrArg (List.cons _) eo).trans hq.symm)
     · show InnerOpenings.mk _ _ _ _ _ = InnerOpenings.mk _ _ _ _ _
@@ -489,12 +511,12 @@ theorem honest_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unr
             q _)
       · exact congrArg (fun L => List.map (siblings L (innerDepth (padCount S)))
           (columnsAt (k := padCount S) low (c.rep r).inner.columns)) hP
-  · have hI : (maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
+  · have hI : (repetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
         ((⟨filledAt S sl w κ.1, tape.salts⟩ : Witness S).repetition saltBits r.val) tape.blinds r.val (link S c.points)
         (tape.pads r) (c.rep r)).1.2 =
         let W := (⟨filledAt S sl w κ.1, tape.salts⟩ : Witness S).repetition saltBits r.val
         let fr := frontPhases lagrange skip pinned packing S c r (filledAt S sl w κ.1)
-        let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W tape.blinds r.val fr.2.2.1
+        let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S W tape.blinds r.val fr.2.2.1
           (c.rep r).opening).2
         let p : Pads F (padCount S) := { tape.pads r with h := closePads S (tape.pads r).h }
         let m := cover p.h ⟨fr.1.2, fr.2.1.2, fr.2.2.2, o⟩
@@ -547,6 +569,13 @@ theorem honest_pointwise : HonestPointwise lagrange skip pinned packing ω paddi
       M κ 0 ++ honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
         (slot s) c M κ 1)
   simp only [← List.append_assoc] at root
+  dsimp only at r0 r1
+  rw [repetitionResponse, hiddenCommit_repetition ω padding node leaf saltBits packing.pack packing.bit _ _ _ _
+    (honest_salted lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s)
+      c M _ κ ys 0)] at r0
+  rw [repetitionResponse, hiddenCommit_repetition ω padding node leaf saltBits packing.pack packing.bit _ _ _ _
+    (honest_salted lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s)
+      c M _ κ ys 1)] at r1
   refine (congrArg₂ (fun L (X : (MaskedOpenings Digest F × MaskedResponse Digest F (constraints s)) ×
       (MaskedOpenings Digest F × MaskedResponse Digest F (constraints s))) =>
     (⟨L.getLastD [], X.1.2, X.2.2, (X.1.1, X.2.1)⟩ : MaskedSessionResponse Digest F (constraints s))) root

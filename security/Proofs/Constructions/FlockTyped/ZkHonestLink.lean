@@ -82,11 +82,11 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Fintype
 
 omit [CharP F 2] [Fintype F] in
 /-- A repetition reads no product of its pads. -/
-theorem maskedRepetitionResponse_zeroProducts (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ)
-    (links : Fin (2 * S.regions.length) → Claim F F S) (drawn : Pads F (padCount S)) (k : MaskedCoins F S) :
-    maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
-        low S w bl rep links { drawn with h := zeroProducts drawn.h } k =
-      maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep
+theorem maskedRepetitionResponse_zeroProducts (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds F)
+    (rep : ℕ) (links : Fin (2 * S.regions.length) → Claim F F S) (drawn : Pads F (padCount S)) (k : MaskedCoins F S) :
+    maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω node leaf tauLeaf saltBits point
+        low S w cm bl rep links { drawn with h := zeroProducts drawn.h } k =
+      maskedRepetitionResponse lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w cm bl rep
         links drawn k := by
   unfold maskedRepetitionResponse
   simp only [closePads_zeroProducts]

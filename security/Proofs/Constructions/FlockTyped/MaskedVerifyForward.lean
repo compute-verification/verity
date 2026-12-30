@@ -45,6 +45,62 @@ theorem maskedAccepts_iff (S : Constraints) (points : Array (Array F128)) (cap :
   · rintro ⟨hf, ⟨hv, bv⟩, hi, bi⟩
     exact ⟨⟨bv, bi⟩, fun e he => (List.mem_append.1 he).elim (fun he => (List.mem_append.1 he).elim (hf e) (hv e)) (hi e)⟩
 
+section decode
+open FlockSoundness.Discharge.DecodeZL
+
+/-- **A decoded proof's inner proof has what its reader fixes**: a property every inner proof the inner reader yields
+    has holds of a decoded proof's. -/
+theorem zk_decode_inner {P : _root_.Flock.Zk.InnerProof → Prop} (hP : Post _root_.Flock.Zk.innerReader P)
+    {sh : _root_.Flock.Shape} {bytes : ByteArray}
+    {zp : ZkProof} (h : _root_.Flock.Zk.decode sh bytes = .ok zp) : P zp.inner := by
+  unfold _root_.Flock.Zk.decode at h
+  obtain ⟨r', hrun, -⟩ := Flock.Reader.runAll_ok h
+  refine (?_ : Post (_root_.Flock.Zk.reader sh) (fun z => P z.inner)) zp ⟨_, _, hrun⟩
+  unfold _root_.Flock.Zk.reader
+  dsimp only
+  refine post_bind_vecBytes fun cap hcap hcapE => ?_
+  refine post_bind fun m _ => post_bind fun lir _ => post_bind fun lbs _ => post_bind fun profile _ => ?_
+  refine post_bind fun tag _ => ?_
+  split
+  rotate_left 2
+  · exact post_bind_throw
+  all_goals
+    refine post_bind fun numLanes _ => post_bind fun mh _ => ?_
+    refine post_bind_vec fun r1ab hr1ab => post_bind_vec fun r1c hr1c => post_bind_vec fun rounds hrounds => ?_
+    refine post_bind fun fa _ => post_bind fun fb _ => post_bind fun fc _ => post_bind fun _ _ => ?_
+    refine post_bind_vec fun lr hlr => post_bind_vec fun zp hzp => post_bind fun _ _ => post_bind fun _ _ => ?_
+    refine post_bind_switches fun rs hrs hrsE => post_bind fun _ _ => ?_
+    refine post_bind_vecBytes fun icap _ _ => post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => ?_
+    refine post_bind fun n _ => post_ite (fun _ => post_bind_throw) (fun _ => ?_)
+    refine post_bind_caps fun rcaps hrc hrcE => ?_
+    refine post_bind fun np _ => post_ite (fun _ => post_bind_throw) (fun _ => ?_)
+    refine post_bind fun rproofs _ => post_bind_vec fun yr hyr => ?_
+    refine post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => ?_
+    refine post_bind_vec fun msgs hmsgs => post_bind_vec fun qn hqn => post_bind_vec fun ood hood => ?_
+    refine post_bind fun _ _ => post_bind_vec fun cbn hcbn => post_bind_vec fun con hcon => ?_
+    refine post_bind fun _ _ => ?_
+    split
+    rotate_left 1
+    · exact post_bind_throw
+    · exact post_bind_throw
+    refine post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => ?_
+    refine post_bind fun _ _ => post_bind fun inner hinner => ?_
+    exact post_pure (hP inner hinner)
+
+/-- **A decoded proof's column salts are 192 bytes each** (`InnerWidths`). -/
+theorem zk_decode_salts {sh : _root_.Flock.Shape} {bytes : ByteArray} {zp : ZkProof}
+    (h : _root_.Flock.Zk.decode sh bytes = .ok zp) : InnerWidths zp.inner := by
+  refine zk_decode_inner (P := fun i => ∀ k < i.salts.size, (i.salts[k]!).size = 192) ?_ h
+  unfold _root_.Flock.Zk.innerReader
+  refine post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => ?_
+  refine post_bind fun _ _ => post_bind fun _ _ => post_bind fun _ _ => ?_
+  refine post_bind fun _ _ => post_bind fun salts hs => post_bind fun _ _ => post_pure ?_
+  intro k hk
+  rw [getElem!_pos salts k hk]
+  exact yields_bytes (yields_vecAny hs _ (Array.getElem_mem hk))
+
+end decode
+
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
@@ -97,7 +153,8 @@ theorem masked_repetition_tests (hms : st.merkle = MerkleScheme.hm96Sha512)
   dsimp only at r₂ k₂
   subst r₂ k₂
   have both := rows.append (hrows lg hlg)
-  obtain ⟨-, -, widths, ih, ib⟩ := (inner_run_iff S _ _ _ _ both _ _ wfs).mp hinner
+  have widths : InnerWidths zp.inner := zk_decode_salts dec
+  obtain ⟨-, -, ih, ib⟩ := (inner_run_iff S _ _ _ _ both _ _ wfs widths).mp hinner
   have sizes := (zk_decode_sizes _ _ _ dec).1
   have rs : zp.proof.ringSwitches.size = S.claims := sizes.rs.trans claims
   refine ⟨s, extras, zp, found, hex', dec, hcap, ?_, ?_, ?_⟩

@@ -19,19 +19,19 @@ variable (ω : ℕ → F) (padding : F) {Digest : Type} [Inhabited Digest] (node
 
 omit [CharP F 2] in
 /-- **The masked opening's numbers before T' read the table alone**, not the tape. -/
-theorem hiddenOpening_front (z : Table S) (t t' : List Bool) (bl : Blinds F) (rep : ℕ) (b : Batched F F S)
+theorem openHidden_front (z : Table S) (t t' : List Bool) (bl : Blinds F) (rep : ℕ) (b : Batched F F S)
     (k : HiddenCoins F) :
-    let o := (hiddenOpening ω padding node leaf low saltBits pack unpack S ⟨z, t⟩ bl rep b k).2
-    let o' := (hiddenOpening ω padding node leaf low saltBits pack unpack S ⟨z, t'⟩ bl rep b k).2
+    let o := (openHidden ω padding node leaf low saltBits pack unpack S ⟨z, t⟩ bl rep b k).2
+    let o' := (openHidden ω padding node leaf low saltBits pack unpack S ⟨z, t'⟩ bl rep b k).2
     o.value = o'.value ∧ o.first = o'.first ∧ o.lanes = o'.lanes ∧ o.handOver = o'.handOver :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 omit [CharP F 2] in
 /-- Level 0's lane messages after the first: one a lane coin but the last. -/
-theorem hiddenOpening_lanes (w : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S) (k : HiddenCoins F) :
-    (hiddenOpening ω padding node leaf low saltBits pack unpack S w bl rep b k).2.lanes.length =
+theorem openHidden_lanes (w : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S) (k : HiddenCoins F) :
+    (openHidden ω padding node leaf low saltBits pack unpack S w bl rep b k).2.lanes.length =
       k.opening.lanes0.length - 1 := by
-  simp only [hiddenOpening, hiddenRounds]
+  simp only [openHidden, hiddenOpening, hiddenRounds]
   rw [Front.length_rounds, List.length_dropLast]
 
 end pieces
@@ -156,15 +156,15 @@ theorem blinded_eq (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : M
     (aboveAt lagrange skip pinned packing ω node leaf saltBits low S c r
         ((tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).y1' w u
           vis.2.1 r) hi).blinded =
-      (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨filledAt S sl w u, t⟩
+      (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨filledAt S sl w u, t⟩
         (blindsAt S vis) r.val (frontPhases lagrange skip pinned packing S c r (filledAt S sl w u)).2.2.1
         (c.rep r).opening).2.handOver.blinded := by
   set z := filledAt S sl w u
-  have rhs : (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩
+  have rhs : (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩
         (blindsAt S vis) r.val (frontPhases lagrange skip pinned packing S c r z).2.2.1 (c.rep r).opening).2.handOver.blinded =
       ({ laneFrontAt lagrange skip pinned packing S c r z with
           word := laneBlinded lagrange skip pinned packing S c r z (blindsAt S vis) } : Front F).inner := by
-    rw [hiddenOpening_eq]
+    rw [openHidden_eq]
     dsimp only
     rw [hiddenRounds_eq]
     rfl
@@ -319,7 +319,7 @@ theorem messages_view (r : Fin 2) (w : Table S)
     let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
     let z := filledAt S sl w κ.1
     let fr := frontPhases lagrange skip pinned packing S c r z
-    let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+    let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
       fr.2.2.1 (c.rep r).opening).2
     let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
     let lig := (T.view w κ).pre.2.2.2.2.2 r
@@ -357,9 +357,9 @@ theorem messages_view (r : Fin 2) (w : Table S)
   · rfl
   · rfl
   · exact List.length_replicate
-  · show (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+  · show (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
       fr.2.2.1 (c.rep r).opening).2.lanes.length = _
-    rw [hiddenOpening_lanes]
+    rw [openHidden_lanes]
     show (c.rep r).plain.opening.lanes0.length - 1 = _
     rw [hc]
 
@@ -402,11 +402,12 @@ theorem replayOf_clear (k : MaskedCoins F S) (p : Fin (padCount S) → F) (zc : 
 omit [CharP F 2] [DecidableEq Digest] in
 theorem fails_of_some {w : Witness S} {bl : Blinds F} {rep : ℕ} {links : Fin (2 * S.regions.length) → Claim F F S}
     {drawn : Pads F (padCount S)} {k : MaskedCoins F S} {a : MaskedOpenings Digest F × MaskedResponse Digest F S}
-    (e : maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep links
+    (e : repetitionAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep links
       drawn k = some a) :
-    (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
+    (repetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
       low S w bl rep links drawn k).2 = false := by
-  unfold maskedRepetition at e
+  unfold repetitionAt maskedRepetition at e
+  unfold repetitionResponse
   dsimp only at e
   split at e
   · cases e
@@ -470,7 +471,7 @@ theorem replay_view (r : Fin 2) (w : Table S)
     let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
     let z := filledAt S sl w κ.1
     let fr := frontPhases lagrange skip pinned packing S c r z
-    let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+    let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
       fr.2.2.1 (c.rep r).opening).2
     let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
     replayAt lagrange skip pinned packing S sl c r (T.view w κ).pre =
@@ -497,20 +498,22 @@ theorem inner_holds_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S)
   intro T
   set t := List.replicate ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum false
   set z := filledAt S sl w κ.1
-  set drawn := padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)
+  set drawn := { padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) with
+    salts := fun _ => List.replicate saltBits false, tauSalt := List.replicate saltBits false }
+  -- the stop reads no salt, so salts of `saltBits` bits let the repetition's law give it
   obtain ⟨o, m, run, -⟩ := maskedRepetition_answers lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf
     saltBits point low ⟨z, t⟩ (blindsAt S κ.2.1) r.val r.isLt c.points drawn (c.rep r) (fill_correct _ _ _ _ unread hz).1
-    h1 h2 hfit.1 hfit.2.1 hfit.2.2 (by simp [Witness.Salted, t]) hd hβ
+    h1 h2 hfit.1 hfit.2.1 hfit.2.2 (by simp [Witness.Salted, t]) hd hβ (by simp [Pads.Salted, drawn])
   have fails := fails_of_some lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S run
   set fr := frontPhases lagrange skip pinned packing S c r z
-  set o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+  set o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
     fr.2.2.1 (c.rep r).opening).2
   set p := closePads S drawn.h
   have key : (replayOf lagrange skip pinned packing S c (c.rep r) (cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2, o⟩)
       (fr.1.1.c + p (Slot.c : Slot S).index)
       ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index + p (Slot.x : Slot S).index,
         p (Slot.b : Slot S).index + p (Slot.y : Slot S).index)).eval p = 0 := by
-    have e : (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf
+    have e : (repetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf
         saltBits point low S ⟨z, t⟩ (blindsAt S κ.2.1) r.val (link S c.points) drawn (c.rep r)).2 =
         !decide ((replayOf lagrange skip pinned packing S c (c.rep r) (cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2, o⟩)
           (fr.1.1.c + p (Slot.c : Slot S).index)

@@ -152,7 +152,8 @@ variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescriptio
   (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
   (slot : DecidedStatement D commit → MaskSlot)
 
-/-- **Link 13′: the simulator stops exactly where the honest prover does.** Under the session law's hypotheses, at
+/-- **Link 13′: the simulator stops exactly where the honest prover does.** Under the session law's hypotheses (the
+    pads' salts of `saltBits` bits among them), at
     coins of the deployed lengths, the simulator answers on every simulator tape exactly where the masked session
     answers. -/
 def SimulateStops : Prop := ∀ s a (tape : MaskedTape F (constraints s)) (r : SimTape F (constraints s) saltBits)
@@ -160,6 +161,7 @@ def SimulateStops : Prop := ∀ s a (tape : MaskedTape F (constraints s)) (r : S
   Satisfies (constraints s) (encode s a) → (slot s).Unread (constraints s) →
   25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →
   (∀ r < 2, ((maskedWitness D commit constraints encode slot s a tape).repetition saltBits r).Salted saltBits) →
+  (∀ r, (tape.pads r).Salted saltBits) →
   (simulate (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit
       constraints slot s r c).isSome =
     (maskedSession (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
@@ -172,12 +174,12 @@ theorem simulate_stops [DecidableEq Digest]
     (pf : PackingFacts packing) :
     SimulateStops lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints encode
       slot := by
-  intro s a tape r c hz hu h1 h2 hc hs
+  intro s a tape r c hz hu h1 h2 hc hs hp
   cases h : c.stops packing pinned (slot s)
   · rw [masked_session_answers lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf saltBits point low
-      D commit constraints encode slot s a tape c hz hu h1 h2 hc.1 hc.2 hs h]
+      D commit constraints encode slot s a tape c hz hu h1 h2 hc.1 hc.2 hs hp h]
     simp only [simulate, h, Bool.false_eq_true, ite_false, Option.isSome_some]
-  · simp only [simulate, maskedSession, maskedStops, h, Bool.true_or, ite_true, Option.isSome_none]
+  · simp only [simulate, maskedSession, h, ite_true, Option.isSome_none]
 
 end links
 

@@ -34,6 +34,10 @@ structure Pads (E : Type) (k : Nat) where
   (salts : Nat → List Bool)
   (tauSalt : List Bool)
 
+/-- The pads' salts have `saltBits` bits: τ's and every column's. -/
+def Pads.Salted {E : Type} {k : Nat} (saltBits : Nat) (p : Pads E k) : Prop :=
+  p.tauSalt.length = saltBits ∧ ∀ j, (p.salts j).length = saltBits
+
 /-- The inner argument's coins, in the order drawn: the sacrifice coin ε, one batching coin a row, β, and the column
     coins. -/
 structure InnerCoins (E : Type) where
@@ -86,7 +90,7 @@ def tripleRows (ε ρ σ : E) : List (Equation (Affine E (padCount S))) :=
     (pad .product * ε + pad .w + pad .x * σ + pad .y * ρ, .clear (ρ * σ))]
 
 variable {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest)
-  (unpack : E → Word) (point : Nat → E) (low : E → Nat)
+  (saltBits : Nat) (unpack : E → Word) (point : Nat → E) (low : E → Nat)
 
 /-- The leaf of column j: the two rows' code values there, under its salt. -/
 def columnLeaf (p : Pads E k) (j : Nat) : Digest :=
@@ -138,8 +142,9 @@ def innerProof (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine 
 variable [DecidableEq Digest]
 
 /-- **The inner check**: from the pads' root, the rows, the response, the coins and the openings, the equations over E
-    that must hold, ⟨a, Y⟩ = t + β·τ and one a column, and whether the lengths are the deployed ones, β is not zero, τ
-    opens its commitment and every column's path reaches the root. -/
+    that must hold, ⟨a, Y⟩ = t + β·τ and one a column, and whether every list it reads has its deployed length, τ's
+    salt of `saltBits` bits among them, β is not zero, τ opens its commitment and every column opens to the root, a cap
+    of one entry (`opens`, which tests its salt's width). -/
 def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E Digest) (coins : InnerCoins E)
     (o : InnerOpenings E Digest) : List (Equation E) × Bool :=
   let all := rows ++ tripleRows (S := S) coins.sacrifice r.ρ r.σ
@@ -149,9 +154,10 @@ def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) 
       (js.zip o.columns).map fun (j, u, v) => (codeAt r.y (point j), u + coins.β * v),
     coins.batch.length == all.length && r.y.length == padCount S + innerPadding &&
       coins.columns.length == innerQueries && o.columns.length == innerQueries && o.salts.length == innerQueries &&
-      o.paths.length == innerQueries && !decide (coins.β = 0) && tauLeaf (unpack o.τ) o.salt == r.sealed &&
+      o.paths.length == innerQueries && !decide (coins.β = 0) && o.salt.length == saltBits &&
+      tauLeaf (unpack o.τ) o.salt == r.sealed &&
       ((js.zip (o.columns.zip (o.salts.zip o.paths))).all fun (j, (u, v), salt, path) =>
-        path.length == innerDepth (padCount S) && climb node (leaf [unpack u, unpack v] salt) j path == root))
+        opens node leaf saltBits [root] 0 (innerDepth (padCount S)) 2 j [unpack u, unpack v] salt path))
 
 end phase
 

@@ -193,6 +193,64 @@ def blindsAt (vis : VisAt (F := F) S) : Blinds F :=
 
 /-! ### The clear run -/
 
+section opening
+variable {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [Inv F] [Extension F] (ω : ℕ → F)
+  (padding : F) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (low : F → ℕ) (saltBits : ℕ) (pack : Word → F) (unpack : F → Word)
+
+/-- Masked Flock's opening of repetition `rep` from its own witness's hidden commitment. -/
+def openHidden (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S) (k : HiddenCoins F) :
+    Openings Digest × HiddenResponse Digest F F :=
+  hiddenOpening ω node leaf low saltBits pack unpack S w
+    (hiddenCommit ω padding node leaf saltBits pack unpack S w bl).1 bl rep b k
+
+theorem openHidden_eq (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S)
+    (k : HiddenCoins F) : openHidden ω padding node leaf low saltBits pack unpack S w bl rep b k =
+      let sch := hiddenSchedule S.m
+      let lv := sch.getD 0 noLevel
+      let cm := (hiddenCommit ω padding node leaf saltBits pack unpack S w bl).1
+      let start := firstFront S (packed pack w) b k.opening
+      let r := hiddenRounds lv bl rep start.1 k.opening.lanes0 k.pair
+      let spent := k.opening.folds.modifyHead fun fc => { fc with rounds := [] }
+      let x := levelsFrom ω node leaf low saltBits unpack sch w.tape r.1 cm spent
+      let l := lastLevel ω low sch x.1 x.2.1 k.opening
+      (x.2.2.2 ++ [l.2.2],
+        ⟨start.2, start.1.message, r.2.1, r.2.2, r.1.message, x.2.2.1, l.1, l.2.1⟩) := by
+  rw [openHidden, hiddenOpening_eq]
+
+end opening
+
+section repetition
+variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F]
+  (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (packing : Packing F) (ω : ℕ → F)
+  (padding : F) {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
+  (low : F → ℕ)
+
+/-- A masked repetition's answer and stop from its own witness's hidden commitment. -/
+def repetitionResponse (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ)
+    (links : Fin (2 * S.regions.length) → Claim F F S) (drawn : Pads F (padCount S)) (c : MaskedCoins F S) :
+    (MaskedOpenings Digest F × MaskedResponse Digest F S) × Bool :=
+  maskedRepetitionResponse lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w
+    (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S w bl).1 bl rep links drawn c
+
+/-- A masked repetition from its own witness's hidden commitment. -/
+def repetitionAt (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ)
+    (links : Fin (2 * S.regions.length) → Claim F F S) (drawn : Pads F (padCount S)) (c : MaskedCoins F S) :
+    Option (MaskedOpenings Digest F × MaskedResponse Digest F S) :=
+  maskedRepetition lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w
+    (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S w bl).1 bl rep links drawn c
+
+/-- One simulated repetition from its own witness's hidden commitment. -/
+def simRepetitionAt (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ)
+    (links : Fin (2 * S.regions.length) → Claim F F S) (f : SimRepetition F S saltBits) (c : MaskedCoins F S) :
+    MaskedOpenings Digest F × MaskedResponse Digest F S :=
+  simRepetition lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w
+    (hiddenCommit ω padding node leaf saltBits packing.pack packing.bit S w bl).1 bl rep links f c
+
+end repetition
+
+
 /-- A repetition's first three phases on a table: the zerocheck's evaluations and response, the lincheck's claim and
     response, the ring switch's batched claim and response. -/
 def frontPhases (r : Fin 2) (z : Table S) :
@@ -207,7 +265,7 @@ def frontPhases (r : Fin 2) (z : Table S) :
     with the zerocheck's c, which the inner argument repeats. -/
 def clearRun (r : Fin 2) (z : Table S) (bl : Blinds F) : MaskedMessages Digest F F S × F :=
   let ((ev, zr), (_, lr), (b, sr)) := frontPhases lagrange skip pinned packing S c r z
-  let (_, o) := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, []⟩ bl r.val b
+  let (_, o) := openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, []⟩ bl r.val b
     (c.rep r).opening
   (⟨zr, lr, sr, o⟩, ev.c)
 

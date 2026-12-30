@@ -285,7 +285,7 @@ theorem maskRanked_iff [DecidableEq F] (pinned : Fin 7 → F) (S : Constraints) 
     maskRanked p pinned S sl cs = true ↔
       AddSubgroup.closure {v | ∃ x ∈ sl.words S, maskWeights pinned cs x = v} = ⊤ := by
   unfold maskRanked
-  simp only
+  simp only [independentColumns_eq]
   set pts := cs.flatMap (·.maskPoints pinned)
   rw [columnsIndependent_iff _ 0 _ (by
     intro r hr

@@ -69,7 +69,7 @@ theorem messages_sim (σ : (𝒯).SimRand) (ys : (𝒯).Hid → SaltBits saltBit
     (hfit : (c.rep r).Fit) :
     let z := filledAt S sl (publicTable S) σ.1.1
     let fr := frontPhases lagrange skip pinned packing S c r z
-    let o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, tp⟩ (blindsAt S σ.2.1) r.val
+    let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, tp⟩ (blindsAt S σ.2.1) r.val
       fr.2.2.1 (c.rep r).opening).2
     let sr' : RingSwitchResponse F S :=
       ⟨fun k v => if hk : k.val < 2 then (t.reps r).slices ⟨k.val, hk⟩ v else fr.2.2.2.slices k v⟩
@@ -108,9 +108,9 @@ theorem messages_sim (σ : (𝒯).SimRand) (ys : (𝒯).Hid → SaltBits saltBit
   · exact el.symm
   · exact ew.symm
   · exact List.length_replicate
-  · show (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, tp⟩ (blindsAt S σ.2.1) r.val
+  · show (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, tp⟩ (blindsAt S σ.2.1) r.val
       fr.2.2.1 (c.rep r).opening).2.lanes.length = _
-    rw [hiddenOpening_lanes]
+    rw [openHidden_lanes]
     show (c.rep r).plain.opening.lanes0.length - 1 = _
     rw [hc]
 
@@ -145,7 +145,7 @@ theorem sim_rep (σ : (𝒯).SimRand) (ys : (𝒯).Hid → SaltBits saltBits) (t
     (h : SimReads lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M σ ys t)
     (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35) (r : Fin 2)
     (hfit : (c.rep r).Fit) :
-    simRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
+    simRepetitionAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
         ((⟨fillSlot sl t.dummy.slot (publicTable S), t.dummy.salts⟩ : Witness S).repetition saltBits r.val)
         t.dummy.blinds r.val (link S c.points) (t.reps r) (c.rep r) =
       assembleRep lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
@@ -160,10 +160,10 @@ theorem sim_rep (σ : (𝒯).SimRand) (ys : (𝒯).Hid → SaltBits saltBits) (t
   set f := t.reps r
   set v := (hm96At lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).simR
     (publicTable S) σ ys
-  have hw : simRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
+  have hw : simRepetitionAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S
         ((⟨fillSlot sl t.dummy.slot (publicTable S), t.dummy.salts⟩ : Witness S).repetition saltBits r.val)
         t.dummy.blinds r.val (link S c.points) f (c.rep r) =
-      simRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S W
+      simRepetitionAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S W
         (blindsAt S σ.2.1) r.val (link S c.points) f (c.rep r) := by
     rw [hsalts, hslot, hbl]
     rfl
@@ -266,10 +266,10 @@ theorem sim_rep (σ : (𝒯).SimRand) (ys : (𝒯).Hid → SaltBits saltBits) (t
       rw [ite_eq_right_of_eq_false _ _ (eq_false e), hsalt]
       exact (congrArg (leaf _) (byPosition_others _ (c.shown low r) (fun k => (σ.2.2.2.1.2.2.2.2.2.2.1 r k).bits)
         (fun k => (ys (.inr (r, k))).bits) hn' q)).trans (M.leaf_eq _ _))
-  have hS : simRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S W
+  have hS : simRepetitionAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S W
         (blindsAt S σ.2.1) r.val (link S c.points) f (c.rep r) =
       let fr := frontPhases lagrange skip pinned packing S c r z
-      let o := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S W (blindsAt S σ.2.1) r.val
+      let o := openHidden ω padding node leaf low saltBits packing.pack packing.bit S W (blindsAt S σ.2.1) r.val
         fr.2.2.1 (c.rep r).opening
       let sr' : RingSwitchResponse F S :=
         ⟨fun k v => if hk : k.val < 2 then f.slices ⟨k.val, hk⟩ v else fr.2.2.2.slices k v⟩
@@ -298,7 +298,7 @@ theorem sim_rep (σ : (𝒯).SimRand) (ys : (𝒯).Hid → SaltBits saltBits) (t
   refine congrArg₂ Prod.mk ?_ ?_
   · show MaskedOpenings.mk _ _ = MaskedOpenings.mk _ _
     refine congr (congrArg MaskedOpenings.mk ?_) ?_
-    · exact (hiddenOpening_head packing ω padding node leaf saltBits low S W (blindsAt S σ.2.1) r.val _ (c.rep r)
+    · exact (openHidden_head packing ω padding node leaf saltBits low S W (blindsAt S σ.2.1) r.val _ (c.rep r)
         hfit).trans ((congrArg (List.cons _) eo).trans hq.symm)
     · show InnerOpenings.mk _ _ _ _ _ = InnerOpenings.mk _ _ _ _ _
       refine congr (congr (congr (congr (congrArg InnerOpenings.mk ?_) ?_) ?_) ?_) ?_
@@ -365,6 +365,15 @@ theorem sim_pointwise (M : Hm96Leaf leaf saltBits) (s : DecidedStatement D commi
   obtain ⟨hsalts, hslot, hbl, -⟩ := id h
   set κ := (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s)
     c M).dummyOf σ
+  have hs : ∀ r : Fin 2, ((⟨fillSlot (slot s) t.dummy.slot (publicTable (constraints s)), t.dummy.salts⟩ :
+      Witness (constraints s)).repetition saltBits r.val).Salted saltBits := fun r => by
+    rw [hsalts]
+    exact honest_salted lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
+      (slot s) c M _ κ ys r
+  rw [simRepetitionAt, hiddenCommit_repetition ω padding node leaf saltBits packing.pack packing.bit _ _ _ _ (hs 0)]
+    at r0
+  rw [simRepetitionAt, hiddenCommit_repetition ω padding node leaf saltBits packing.pack packing.bit _ _ _ _ (hs 1)]
+    at r1
   have root := layers0_honest lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
     (slot s) c M (publicTable (constraints s)) κ ys
     (honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c

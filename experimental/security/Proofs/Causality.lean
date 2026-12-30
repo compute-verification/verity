@@ -15,6 +15,23 @@ variable {past : Ω → H} {x : Ω → X} {y : Ω → Y}
 theorem FixedBy.trans (a : past ⟶[∞,0] x) (b : x ⟶[∞,0] y) : past ⟶[∞,0] y :=
   fun _ _ same => b (a same)
 
+/-- Exact information sufficiency for deterministic decisions. This says
+    nothing about cost, statistical approximation or the probability of
+    the prefixes. The reverse direction uses an unrestricted equality test. -/
+theorem FixedBy.iff_decisions {V : Type} (summary : Ω → H) (view : Ω → V) :
+    FixedBy summary view ↔
+      ∀ decideBit : Ω → Bool, FixedBy view decideBit → FixedBy summary decideBit := by
+  constructor
+  · exact fun h _ hd => h.trans hd
+  · classical
+    intro h u v eq
+    let d := fun w => decide (view w = view u)
+    have hd : FixedBy view d := by
+      intro i j same
+      simp only [d, same]
+    have e : d u = d v := h d hd eq
+    simpa [d, eq_comm] using e
+
 theorem FixedBy.map (a : past ⟶[∞,0] x) (f : X → Y) : past ⟶[∞,0] (fun w => f (x w)) :=
   fun _ _ same => congrArg f (a same)
 

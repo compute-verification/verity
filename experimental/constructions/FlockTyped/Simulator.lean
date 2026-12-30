@@ -56,14 +56,15 @@ def padsShown (k : Nat) (low : E → Nat) (coins : List E) : List Nat :=
     phases and hidden opening; its messages with the masked claims' slices and every covered number fresh; the inner
     argument's τ and opened mask columns solved from the verifier's replay of the rows, and the pads' tree with the
     simulated columns at the shown positions (`padsShown`) and zero columns elsewhere. It reads β's inverse, so it is
-    the prover's only where β is not zero. -/
-def simRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
-    (links : Fin (2 * S.regions.length) → Claim E E S) (f : SimRepetition E S saltBits) (c : MaskedCoins E S) :
+    the prover's only where β is not zero. The hidden opening opens the session's level-0 commitment `cm`. -/
+def simRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (cm : Committed Digest) (bl : Blinds E)
+    (rep : Nat) (links : Fin (2 * S.regions.length) → Claim E E S) (f : SimRepetition E S saltBits)
+    (c : MaskedCoins E S) :
     MaskedOpenings Digest E × MaskedResponse Digest E S :=
   let (ev, zr) := zerocheck lagrange skip pinned S w.table c.plain.zerocheck
   let (ab, lr) := lincheck lagrange S w.table ev c.plain.lincheck
   let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.plain.ringSwitch
-  let (o, r) := hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S w bl rep b c.opening
+  let (o, r) := hiddenOpening ω node leaf low saltBits packing.pack packing.bit S w cm bl rep b c.opening
   let sr' : RingSwitchResponse E S := ⟨fun k v => if h : k.val < 2 then f.slices ⟨k.val, h⟩ v else sr.slices k v⟩
   let m := (⟨zr, lr, sr', r⟩ : MaskedMessages Digest E E S).over (fun s _ => f.covered s.index) id
   let cin := f.covered (Slot.c : Slot S).index
@@ -92,11 +93,12 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
 def simResponse [Inhabited Digest] (s : DecidedStatement D commit) (r : SimTape E (constraints s) saltBits)
     (c : MaskedSessionCoins E (constraints s)) : MaskedSessionResponse Digest E (constraints s) :=
   let w : Witness (constraints s) := ⟨fillSlot (slot s) r.dummy.slot (publicTable (constraints s)), r.dummy.salts⟩
-  let run := fun (k : Fin 2) => simRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
-    (constraints s) (w.repetition saltBits k) r.dummy.blinds k (link (constraints s) c.points) (r.reps k)
+  let committed := hiddenCommit ω padding node leaf saltBits packing.pack packing.bit _ w r.dummy.blinds
+  let run := fun (k : Fin 2) => simRepetition lagrange skip pinned packing ω node leaf tauLeaf saltBits point low
+    (constraints s) (w.repetition saltBits k) committed.1 r.dummy.blinds k (link (constraints s) c.points) (r.reps k)
   let a₁ := run 0 c.first
   let a₂ := run 1 c.second
-  ⟨hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit _ w r.dummy.blinds, a₁.2, a₂.2, (a₁.1, a₂.1)⟩
+  ⟨committed.2, a₁.2, a₂.2, (a₁.1, a₂.1)⟩
 
 /-- **The simulator**: its answer, or none exactly where the masked prover stops at the coins alone
     (`MaskedSessionCoins.stops`). -/
