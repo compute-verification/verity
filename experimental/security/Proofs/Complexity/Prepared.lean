@@ -30,6 +30,25 @@ theorem iff_function :
     refine ⟨fun h => (existsZ h).choose,C,cost,feed,read,fun r hr => ?_⟩
     exact (ok _ trivial).trans ((existsZ (prior r)).choose_spec r hr rfl)
 
+/-- With no auxiliary bits, timing disappears. -/
+theorem no_bits : Prepared eval E prior X Y w 0 ↔ X ⟶[eval,E,w] Y := by
+  constructor
+  · rintro ⟨_,run⟩
+    apply route eval E run (Sum.elim Fin.elim0 id)
+    intro r _
+    funext i
+    cases i with
+    | inl j => exact Fin.elim0 j
+    | inr => rfl
+  · intro run
+    exact ⟨fun _ => Fin.elim0,route eval E run Sum.inr (fun _ _ => rfl)⟩
+
+/-- Keep a fixed selection of outputs. The same string and circuit suffice. -/
+theorem project {K : Type} (run : Prepared eval E prior X Y w b) (pick : K → J) :
+    Prepared eval E prior X (fun r => Y r ∘ pick) w b := by
+  obtain ⟨save,fit⟩ := run
+  exact ⟨save,fit.readout pick (Nat.le_refl _) (fun _ _ => rfl)⟩
+
 /-- A fixed history gives only literal bits on a challenge slice. -/
 theorem fixed (run : Prepared eval E prior X Y w b) (h : H)
     (same : ∀ r, E r → prior r = h)
@@ -97,6 +116,45 @@ theorem unrestricted :
     exact ⟨z,route eval E run Sum.swap (fun _ _ => funext fun i => by cases i <;> rfl)⟩
   · rintro ⟨z,run⟩
     exact ⟨z,route eval E run Sum.swap (fun _ _ => funext fun i => by cases i <;> rfl)⟩
+
+/-- Once the whole run is known, one bit can replace each computed gate.
+    The new string includes the original b bits. It need not be available early. -/
+theorem to_wires (run : Prepared eval E prior X Y w b) :
+    X ⟶[eval,E,0,w+b] Y := by
+  obtain ⟨save,C,cost,feed,read,ok⟩ := run
+  let A : CircuitDescription Op :=
+    {size := C.size, gate := fun _ => .input, outputCount := 0, output := Fin.elim0}
+  let tr (r : R) := C.evaluate eval (joint (save ∘ prior) X r ∘ feed)
+  let msg (r : R) : Bits (C.computedGates.length+b) :=
+    Fin.addCases (tr r ∘ C.computedGates.get) (save (prior r))
+  let pin (i : C.Gate) : I ⊕ Fin (C.computedGates.length+b) :=
+    if h : i ∈ C.computedGates then .inr ((List.get_of_mem h).choose.castAdd b)
+    else (feed i).elim (Sum.inr ∘ Fin.natAdd C.computedGates.length) Sum.inl
+  apply Complexity.relax eval E (k := C.computedGates.length+b) _ (Nat.le_refl _)
+    (Nat.add_le_add_right cost b)
+  refine ⟨msg,A,by simp [A,CircuitDescription.computedGates,CircuitDescription.computed],
+    pin,read,fun r hr => ?_⟩
+  suffices A.evaluate eval (joint X msg r ∘ pin) = tr r by rw [this]; exact ok r hr
+  funext i
+  rw [A.evaluate_input _ _ _ rfl,Function.comp_apply]
+  by_cases h : i ∈ C.computedGates
+  · simp [pin,h,joint,msg]
+    exact congrArg (tr r) (List.get_of_mem h).choose_spec
+  · have raw : C.computed i = false := Bool.eq_false_iff.mpr fun yes =>
+      h (List.mem_filter.mpr ⟨List.mem_finRange _,yes⟩)
+    unfold tr
+    rw [C.evaluate_input _ _ _ raw,Function.comp_apply]
+    cases e : feed i <;> simp [pin,h,e,joint,msg]
+
+/-- A lower bound on work plus unrestricted bits is exactly a lower
+    bound on the number of extra wires needed with no computation. -/
+theorem total_iff {L : Nat} :
+    (∀ c k, Prepared eval E id X Y c k → L ≤ c+k) ↔
+      ∀ k, (X ⟶[eval,E,0,k] Y) → L ≤ k := by
+  constructor
+  · intro lower k run
+    simpa using lower 0 k (unrestricted.mpr run)
+  · exact fun lower _ _ run => lower _ run.to_wires
 
 /-- At fixed public inputs, count whole response functions of the challenge.
     One challenge distinguishing two histories forces different saved strings. -/

@@ -444,9 +444,35 @@ Each row needs its own upper bound. Excluding one pair alone cannot tell us whic
 
 A **transfer theorem** takes a property of the declared computation and evidence linking it to the prover, and concludes something about the **actual computation**. A security theorem can then use that conclusion to bound the probability of passing the check and solving a private task.
 
-Start with [`security.Definitions.Declared`](Definitions/Declared.lean) for properties of a single declared function $f$. The [read and matrix proofs](Proofs/Examples/Transfer/Declared.lean) import these properties without any private task. A circuit may have arbitrarily many other outputs.
+#### Complexity of the declared function
 
-[`security.Definitions.Transfer`](Definitions/Transfer.lean) adds the statements about joint computation. [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) provides the transfer proofs. See the [worked comparisons](Proofs/Transfer/README.md) for which results compose.
+**How many gates does it take to compute the selected outputs of $f$ together, given the available bits?** Both [forced reads and forced matmuls](Proofs/Examples/Transfer/Declared.lean) give bounds on this cost.
+
+Fix the gate basis. Let $S$ select output positions and $E$ be a set of input and challenge pairs $u=(x,\sigma)$. Write $X(u)$ for the free wires and $h(u)$ for what is known when $b$ extra bits are chosen. A pair $(c,b)$ is feasible for $f_S=(f_i)_{i\in S}$ when
+
+$$
+\exists f' \text{ of circuit size at most }c,\quad
+\forall a\;\exists z\in\{0,1\}^b\;\forall u\in E,\quad
+h(u)=a\ \Longrightarrow\ f'(z,X(u))=f_S(u).
+$$
+
+[`Complexity.Prepared`](Definitions/README.md#recovery-across-a-family-of-runs) fixes one decoder, including its wiring, across $E$. It charges only the decoder. The string $z$ can contain anything, but the same string must work for every continuation of $a$. A lower bound excludes pairs for **every** decoder and choice of strings. An upper bound supplies one construction.
+
+| Question about $f_S$ | What to measure |
+|---|---|
+| What is its circuit complexity $m$? | Minimize $c$ at $b=0$. The timing $h$ drops out. |
+| How many distinct output bit functions $d$ are missing from $X$? | Let $h(u)=u$. Minimize $b$ at $c=0$, or equivalently minimize $c+b$. |
+| What can preprocessing save? | Fix $h$ before the fresh challenges. Bound $c$ as a function of $b$. |
+
+[`Prepared.total_iff`](Proofs/Complexity/Prepared.lean) gives the two ways to measure $d$. A string chosen after the entire input is known can supply one bit per gate. With zero gates each output wire must select an input or a supplied bit. Repeated functions count once. Constants are free only when available. For a computable NAND declaration, [`source_iff_zero`](Proofs/Transfer/Declared.lean) identifies lower bounds on $d$ with lower bounds on distinct computed gates supplying the outputs. With nonempty input ports the [loss in the general reuse argument](Proofs/Transfer/README.md#what-limited-reuse-measures) is $m-d$ on the full domain.
+
+[Selecting fewer outputs or restricting the domain](Proofs/Complexity/Prepared.lean) preserves feasibility. The converse can fail. Even a hard function costs zero on a single input with free literals. Two individually cheap reads may need different saved bits together. When $X$ omits necessary inputs, a zero-bit solution may be impossible.
+
+#### What the other proofs supply
+
+* A [sampled check](#3-spot) needs its own argument for which positions agree, on which inputs, and with what probability. [`Matches`](Definitions/Correspondence.lean) links each selected coordinate to one actual wire throughout $E$. If the correct positions vary, [account for the possible selections](Proofs/Transfer/README.md#when-the-incorrect-positions-change). A bound for each fixed $S$ allows a different decoder for each $S$.
+* A [transfer theorem](Proofs/Transfer/README.md) chooses which bounds to use. Some additionally need a [low-communication implementation](Definitions/Communication.lean) or a description of [which wires every optimal circuit uses](Proofs/Examples/Transfer/TwoReads.lean). The budgets alone need not determine that structure.
+* A [hardware argument](#6-poub) identifies what the device could retain or receive and when. An unrestricted auxiliary bit can already be the answer to a fresh challenge. Counting it as a pre-challenge memory bit would change the problem.
 
 #### Functions of one draw
 
@@ -466,11 +492,11 @@ For example, `f w` is the whole vector of declared values and `f w j` is bit $j$
 
 For exact NAND costs, see [joint circuit cost](Proofs/Transfer/README.md#joint-circuit-cost). The same definitions give bounds on shareability and the cost multiplier for masked matmul and logical reads.
 
-#### Three families of properties
+#### Which bounds does a transfer use?
 
-1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
-2. **Circuit complexity.** [`Size inputs f c E`](Definitions/Declared.lean) means one NAND circuit of at most $c$ gates computes $f$ from the available inputs throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates on every agreement set with probability above a threshold $p_0$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
-3. **Communication complexity.** [`Comm inputs f b`](Definitions/Communication.lean) asks for a circuit computing $f$ whose blocks fit the local and total limits on gates and incoming bits. Count a wire once per receiving block. Primary inputs constant on the full domain can be supplied as literals. `CommOn` requires agreement only on $E$. The circuit gets no indicator of $E$.
+[`Size inputs f c E`](Definitions/Declared.lean) specializes the zero-bit case to NAND circuits. `SizeLowerBound` requires at least $L$ gates on every agreement set above a specified probability threshold. `SourceBound` requires $L$ distinct computed gates directly supplying the answers there. [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) gives the proofs that use these properties.
+
+[`Comm inputs f b`](Definitions/Communication.lean) asks for a circuit computing $f$ whose blocks fit local and total limits on gates and incoming bits. Count a wire once per receiving block. Primary inputs constant on the full domain can be supplied as literals. `CommOn` requires agreement only on $E$. The circuit gets no indicator of $E$.
 
 [**Distributional communication complexity.**](Proofs/Transfer/DistributionalComm.lean) When the comparison starts with $x$ alone, `DistributionalComm` lets an independent seed select a circuit. Together with $x$ it must reproduce the original joint distribution of draws, preserving $x$. Each circuit must meet the budget and agree on the relevant draws. [Deterministic computations](Proofs/Transfer/DistributionalComm.lean) use one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks.
 
@@ -480,15 +506,26 @@ For exact NAND costs, see [joint circuit cost](Proofs/Transfer/README.md#joint-c
 
 * Fix $x$. Correctness on at least seven of the eight challenges forces four NANDs (`hardness`), including two distinct gates that directly supply the products (`sources`). At zero operands `tight` attains four gates on all challenges, so $\beta=1$ for that declaration.
 * [TwoMul.prepared](Proofs/Examples/Transfer/TwoMul.lean) allows any number of extra bits chosen from $x$ before the challenges. For fixed $x$ these are constants, which the circuit already has. The same four-gate lower bound holds.
+* [TwoMul.total](Proofs/Examples/Transfer/TwoMul.lean) gives the other extreme. At zero operands, allowing the bits to depend on the challenges makes the minimum of $c+b$ equal to one per selected product. Supply the products directly. With both products selected, $m=4$ and $d=2$.
 * Fix $\sigma$. Each product is zero, an input bit or its negation. Two one-input blocks suffice to supply the products and original inputs together (`simplicity`).
 
-[`TwoRows.bounds`](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) gives these properties for bit zero of the D1 accumulators in a 2×1 integer example. A larger shape or different noise distribution needs its own proof.
+[`TwoRows.bounds`](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) gives the gate, output source and communication bounds for bit zero of the D1 accumulators in a 2×1 integer example. A larger shape or different noise distribution needs its own proof.
 
 For larger binary products [`LongDot.sources`](Proofs/Examples/Transfer/LongHardness.lean) counts the gates supplying the masked checkpoints, even with errors in some cells. With two banks of shared masks, [`Shared.Example.hardness`](Proofs/Examples/Transfer/RowScale.lean) applies that count to the declaration returning both checkpoints and the ordinary product. For each fixed operand input, success above $2^{-64}$ over uniform masks requires at least 95% of the stated gate budget. This example uses $2^{13}$ pairs of matrices of shapes $2^{18}\times256$ and $256\times2^{18}$.
 
 #### Two reads sharing an encoding
 
-[`Reads.passiveFrontier`](Proofs/Examples/Transfer/Reads.lean) covers a fixed sequence of $m$ requests for $n$ distinct encoded bits. For uniform independent key bits and read challenges, success above one half requires $s+r\ge n$ and $w\ge m$. The receiver gets $s$ saved bits and $r$ delivered bits fixed before the read challenges. A unit-cost XOR attains both bounds. This is one window, with all inputs available and free fan-out.
+Fix the address schedule $a$. For an encoded bit $v_{a_i}$ and fresh challenge $s_i$, the receipt is $f_i=s_i\oplus v_{a_i}$. Select any set $S$ of positions. The decoder sees all challenges and $b$ bits prepared from the store before the challenges. With independent uniform key and challenge bits, [`Reads.selected`](Proofs/Examples/Transfer/Reads.lean) gives the exact condition for agreement on any strict majority of the joint inputs, with one-bit gates and unit-cost XOR.
+
+$$
+c\ge |S|,\qquad b\ge |\{a_i:i\in S\}|.
+$$
+
+Save each distinct addressed bit once and spend one XOR per selected position. This works on every input. For the schedule $(A,A,B)$, positions $\{1,2\}$ need two gates and one saved bit. Positions $\{1,3\}$ need two gates and two saved bits. A threshold on $|S|$ alone loses the difference.
+
+Why fix $S$? Consider two distinct addresses. [`TwoReads.echo`](Proofs/Examples/Transfer/TwoReads.lean) returns the two challenge bits with no saved bits or gates. Each answer is correct exactly when its encoded bit is zero. With independent uniform bits, at least one answer is correct on $3/4$ of the inputs, yet each fixed answer is correct on only $1/2$. The subset theorem therefore gives no credit for the event “at least one correct.”
+
+[`Reads.passiveFrontier`](Proofs/Examples/Transfer/Reads.lean) splits $b=s+r$ into saved bits and passive deliveries fixed before the challenges. The receiver sees the whole vector at once, with free fan-out.
 
 [`TwoReads.alone`](Proofs/Examples/Transfer/TwoReads.lean) gives the exact two-request case for AND and XOR. Repeating an address needs one saved or delivered bit. Reading different addresses needs two. In either case, `TwoReads.optimal` proves that an exact circuit with two gates uses both for the responses and must receive each requested bit directly.
 

@@ -40,9 +40,8 @@ def inputs (m : Nat) (hold : Bits n → Bits s) (x : Draw n m) : Port s m → Bo
 theorem population (n m : Nat) : (draws n m).length = 2^n * 2^m := by
   rw [draws,pairs_length,Learning.size,Learning.size]
 
-theorem full (n m : Nat) :
-    (draws n m).length < 2 * hits (draws n m) (fun _ => True) := by
-  unfold hits
+theorem full (n m : Nat) : Majority (n := n) (m := m) (fun _ => True) := by
+  unfold Majority hits
   rw [List.countP_eq_length.mpr (fun _ _ => by simp),population]
   have := Nat.mul_pos (Nat.two_pow_pos n) (Nat.two_pow_pos m)
   omega
@@ -82,28 +81,36 @@ private theorem early (d : Bits n) (addr : Fin m → Fin n) (many : Majority E)
   apart d addr many j a (fun x => (x.1,fun k => !x.2 k))
     (by intro x; simp) (fun _ => fixed _ _ rfl) (by intro x; simp [response])
 
-theorem fresh (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
+private theorem freshOn {p : Nat} (pick : Fin p → Fin m) (inj : Function.Injective pick)
+    (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     (many : Majority E) :
-    DistinctOn E (response d addr) (List.finRange m) ∧
-      ∀ j ∈ List.finRange m, ¬∃ i, ∀ x, E x → inputs m hold x i = response d addr x j := by
+    DistinctOn E (fun x => response d addr x ∘ pick) (List.finRange p) ∧
+      ∀ j ∈ List.finRange p, ¬∃ i, ∀ x, E x → inputs m hold x i = response d addr x (pick j) := by
   constructor
-  · apply (List.nodup_finRange m).imp
+  · apply (List.nodup_finRange p).imp
     intro i j ne
-    let f (x : Draw n m) : Draw n m := (x.1,fun k => if k = i then !x.2 k else x.2 k)
+    have sep : pick i ≠ pick j := fun eq => ne (inj eq)
+    let f (x : Draw n m) : Draw n m := (x.1,fun k => if k = pick i then !x.2 k else x.2 k)
     have inv : ∀ x, f (f x) = x := by
       intro x
       refine Prod.ext rfl (funext fun k => ?_)
-      by_cases h : k = i <;> simp [f,h]
+      by_cases h : k = pick i <;> simp [f,h]
     obtain ⟨x,h,k⟩ := overlap (uniform n m) many f inv
-    by_cases eq : response d addr x i = response d addr x j
+    by_cases eq : response d addr x (pick i) = response d addr x (pick j)
     · refine ⟨_,k,?_⟩
-      simp [response,f,Ne.symm ne] at eq ⊢
+      simp [response,f,Ne.symm sep] at eq ⊢
       exact eq
     exact ⟨_,h,eq⟩
   · rintro j _ ⟨i | i,eq⟩
-    · exact early d addr many j (fun x => hold x.1 i) (by intro x y h; rw [h]) eq
-    · exact apart d addr many j _ (fun x => ((fun k => !x.1 k),x.2))
+    · exact early d addr many (pick j) (fun x => hold x.1 i) (by intro x y h; rw [h]) eq
+    · exact apart d addr many (pick j) _ (fun x => ((fun k => !x.1 k),x.2))
         (by intro x; simp) (fun _ => rfl) (by intro x; simp [response]) eq
+
+theorem fresh (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
+    (many : Majority E) :
+    DistinctOn E (response d addr) (List.finRange m) ∧
+      ∀ j ∈ List.finRange m, ¬∃ i, ∀ x, E x → inputs m hold x i = response d addr x j :=
+  freshOn id (fun _ _ h => h) d addr hold many
 
 /-- A passive store supplies only challenge-independent data. Even an
     unlimited number of such bits cannot stand in for response gates. -/
@@ -141,7 +148,7 @@ theorem count (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
   obtain ⟨j,rfl⟩ := all i
   simpa [response,challenge] using congrFun correct.symm j
 
-/-- Every fixed receiver answering strictly more than half the draws
+/-- Every fixed receiver answering strictly more than half the inputs
     needs both inequalities. A late bit may pay toward both. -/
 theorem necessary (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     (many : Majority E)
@@ -205,23 +212,107 @@ private theorem cover (i : Ports s n r) : i ∈ ports s n r := by
 private def prefixBits (s : Nat) (d x : Bits n) (i : Fin s) :=
   if h : i.val < n then d ⟨i,h⟩ ^^ x ⟨i,h⟩ else false
 
-/-- Cache a prefix and transfer the suffix once. Every use gets a
-    separate XOR, even on a repeated address. Fan-out is free here. -/
+def touched (a : Fin m → Fin n) (i : Fin n) : Bool := (List.ofFn a).contains i
+
+def distinct (a : Fin m → Fin n) : Nat := (List.finRange n).countP (touched a)
+
+/-- Given the challenge and b bits, suppose we can identify the requested
+    slots and their contents. The unrequested bits then suffice to recover
+    the entire store. The slot choices can depend on the run. -/
+theorem count_slots {p k b : Nat} (addr : Bits n × Bits m → Fin p → Fin n)
+    (credit : ∀ x, E x → k ≤ distinct (addr x)) (save : Bits n → Bits b)
+    (recover : ∀ x y, E x → E y → x.2 = y.2 → save x.1 = save y.1 →
+      addr x = addr y ∧ ∀ j, x.1 (addr x j) = y.1 (addr x j)) :
+    hits (draws n m) E ≤ 2^(b+m+(n-k)) := by
+  let rest (a : Fin p → Fin n) := (List.finRange n).filter (fun i => !touched a i)
+  let extra (x : Bits n × Bits m) : Bits (n-k) :=
+    fun j => if h : j.val < (rest (addr x)).length then x.1 (rest (addr x))[j.val] else false
+  rw [Nat.pow_add,Nat.pow_add]
+  apply (((Accounting.bits E (save ∘ Prod.fst)).pair
+    (Accounting.bits E Prod.snd)).pair (Accounting.bits E extra)).count _ (uniform n m).unique
+  intro x y hx hy same
+  obtain ⟨both,tail⟩ := Prod.mk.inj same
+  obtain ⟨saved,hs⟩ := Prod.mk.inj both
+  obtain ⟨names,values⟩ := recover x y hx hy hs saved
+  refine Prod.ext (funext fun i => ?_) hs
+  cases hit : touched (addr x) i with
+  | true =>
+    obtain ⟨j,rfl⟩ := List.mem_ofFn.mp (List.contains_iff_mem.mp hit)
+    exact values j
+  | false =>
+    have len : (rest (addr x)).length ≤ n-k := by
+      have h := List.length_eq_countP_add_countP (touched (addr x)) (l := List.finRange n)
+      have bound := credit x hx
+      simp at h
+      simp only [rest,← List.countP_eq_length_filter]
+      unfold distinct at bound
+      omega
+    obtain ⟨j,hj⟩ := List.get_of_mem (show i ∈ rest (addr x) by simp [rest,hit])
+    have h := congrFun tail (j.castLE len)
+    simpa [extra,← names,j.isLt,← List.get_eq_getElem,hj] using h
+
+theorem saved_slots {k b : Nat} (slots : k ≤ n) (many : Majority E)
+    (bound : hits (draws n m) E ≤ 2^(b+m+(n-k))) : k ≤ b := by
+  rw [Majority,population,← Nat.pow_add] at many
+  have le : 2^(n+m) < 2^(b+m+(n-k)+1) := by rw [Nat.pow_succ]; omega
+  have := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp le
+  omega
+
+/-- Any fixed subset of a schedule, including the empty subset. Every
+    challenge remains visible. The circuit has to answer just the selected
+    positions, using one string chosen before the challenges. -/
+theorem selected {p b : Nat} (d : Bits n) (addr : Fin m → Fin n)
+    (pick : Fin p → Fin m) (inj : Function.Injective pick) (many : Majority E)
+    (add : Op 2) (xorGate : ∀ v, eval add v = (v 0 ^^ v 1)) :
+    Complexity.Prepared eval E Prod.fst challenge (fun x => response d addr x ∘ pick) w b ↔
+      distinct (addr ∘ pick) ≤ b ∧ p ≤ w := by
+  let a := addr ∘ pick
+  let slots := (List.finRange n).filter (touched a)
+  have len : slots.length = distinct a := List.countP_eq_length_filter.symm
+  constructor
+  · rintro ⟨save,fit⟩
+    obtain ⟨diff,new⟩ := freshOn pick inj d addr save many
+    refine ⟨?_,by simpa using fit.lower _ diff new⟩
+    have limit : distinct a ≤ n := by
+      rw [← len]
+      simpa using List.length_filter_le (touched a) (List.finRange n)
+    apply saved_slots limit many
+    apply count_slots (fun _ => a) (fun _ _ => Nat.le_refl _) save
+    intro x y hx hy hs saved
+    obtain ⟨C,_,feed,read,ok⟩ := fit
+    have same : response d addr x ∘ pick = response d addr y ∘ pick := by
+      refine (ok x hx).symm.trans (Eq.trans ?_ (ok y hy))
+      simp only [Complexity.joint,challenge,Function.comp_apply,saved,hs]
+    refine ⟨rfl,fun j => ?_⟩
+    simpa [a,response,hs] using congrFun same j
+  · rintro ⟨space,work⟩
+    have mem (j) : a j ∈ slots := by
+      refine List.mem_filter.mpr ⟨List.mem_finRange _,List.contains_iff_mem.mpr ?_⟩
+      exact List.mem_ofFn.mpr ⟨j,rfl⟩
+    let loc (j) := (List.get_of_mem (mem j)).choose
+    have atLoc (j) : slots.get (loc j) = a j := (List.get_of_mem (mem j)).choose_spec
+    let save (u : Bits n) (j : Fin slots.length) := d (slots.get j) ^^ u (slots.get j)
+    let left (j) : Port slots.length m := .inr (.inl (pick j))
+    let right (j) : Port slots.length m := .inl (loc j)
+    have layer := Complexity.binaryLayer eval add left right
+      (inputs m save) (inputPorts _ _) inputCover
+    refine Complexity.Prepared.relax (b := slots.length) ⟨save,?_⟩ work (len ▸ space)
+    refine (layer.restrict (fun _ _ => trivial)).readout Sum.inl (Nat.le_refl _) ?_
+    intro x _
+    funext j
+    simp [xorGate,left,right,inputs,save,-List.get_eq_getElem,atLoc,response,a]
+
+/-- Save the addressed bits once and split them between retained state and
+    passive delivery. Each use gets its own XOR. -/
 theorem passiveAttainable (d : Bits n) (addr : Fin m → Fin n) (add : Op 2)
     (law : ∀ v, eval add v = (v 0 ^^ v 1))
     (space : n ≤ s + r) (work : m ≤ w) :
     ∃ (hold : Bits n → Bits s) (load : Bits n → Bits r),
       Complexity.joint (inputs m hold) (fun x => load x.1) ⟶[eval,fun _ => True,w] response d addr := by
   apply (split s r _).mpr
-  let save := prefixBits (s+r) d
-  let a (i : Fin m) : Port (s+r) m := .inr (.inl i)
-  let b (i : Fin m) : Port (s+r) m := .inl ((addr i).castLE space)
-  have layer := Complexity.binaryLayer eval add a b
-    (inputs m save) (inputPorts _ _) inputCover
-  refine ⟨save,layer.readout Sum.inl work ?_⟩
-  intro x _
-  funext i
-  simp [law,a,b,inputs,save,prefixBits,response]
+  apply (selected (eval := @eval) d addr id (fun _ _ h => h) (full n m) add law).mpr
+  exact ⟨Nat.le_trans (by simpa [distinct] using
+      List.countP_le_length (p := touched (addr ∘ id)) (l := List.finRange n)) space,work⟩
 
 /-- One window with a fixed sequence of requests. When the delivered
     vector is fixed by the key alone, n distinct addressed bits cost n
@@ -274,7 +365,7 @@ private theorem attainable (d : Bits n) (add : Op 2)
 theorem frontier (d : Bits n) (s w r : Nat) (add : Op 2)
     (law : ∀ v, eval add v = (v 0 ^^ v 1)) :
     (∃ (hold : Bits n → Bits s) (E : Draw n n → Prop),
-      (draws n n).length < 2 * hits (draws n n) E ∧
+      Majority E ∧
       (inputs n hold ⟶[eval,E,w,r] response d id)) ↔ n ≤ s + r ∧ n ≤ w + r := by
   constructor
   · rintro ⟨hold,E,many,run⟩
@@ -289,7 +380,7 @@ theorem frontier (d : Bits n) (s w r : Nat) (add : Op 2)
     For this one-layer encoder each saved bit trades for one XOR gate. -/
 theorem encodingFrontier (s w : Nat) (add : Op 2)
     (law : ∀ v, eval add v = (v 0 ^^ v 1)) :
-    (∃ E : Draw n n → Prop, (draws n n).length < 2 * hits (draws n n) E ∧
+    (∃ E : Draw n n → Prop, Majority E ∧
       (inputs n id ⟶[eval,E,w,s] response (fun _ => false) id)) ↔ n ≤ w + s := by
   constructor
   · rintro ⟨E,many,run⟩
