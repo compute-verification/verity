@@ -50,7 +50,7 @@ The response gets the initial input and the challenge. `Sum.inl b` selects an in
 
 Use `runWith` to give gates and branches a meaning. A branch handler can inspect the operations in both arms. The message runtime uses this to determine who receives a decision. The [instruction helpers](Instruction.lean) specialize `expand`, `operations` and `runWith` to `mapActions`, `actions` and `foldActions`. The [composition laws](../security/Proofs/Dataflow.lean) cover both the graph structure and the order of effects.
 
-A consumer that enumerates wires, such as projection or circuit compilation, needs an invertible [numbering](Wires.lean) at the relevant boundaries. Standard bundles supply this automatically. The [named branch example](../evidence/Examples/Rounds/Dataflow.lean) uses `useful` and `response` as its two output names. Evaluation and normalization can use those names directly.
+Projection and call indexing use an invertible [numbering](Wires.lean) to enumerate wires at a boundary. Standard bundles supply this automatically. The [named branch example](../evidence/Examples/Rounds/Dataflow.lean) uses `useful` and `response` as its two output names. Evaluation and normalization can use those names directly.
 
 ### Bit programs
 
@@ -71,7 +71,6 @@ The program bits include constants specified by the program, wiring and loop cou
 Consider [choosing between two computations](../evidence/Examples/Rounds/Dataflow.lean) when one private input is unavailable. The interpreters handle the same choice differently.
 
 * [Program](circuits/Program.lean). Execute only the chosen arm. Record which wire controlled the choice. Returning a wire twice reuses its value.
-* [Fixed circuit](circuits/Dataflow.lean). Emit both arms. Selecting $m>0$ wires uses $1+3m$ additional NANDs, sharing the inverted selector. An empty result needs no selection gates.
 * [Protocol](runtime/Runtime.lean). Deliver the one-bit decision to the parties in either arm. Only the chosen arm makes requests. A missing or malformed selector disables both arms. Independent work continues. The caller supplies the delivery callback. It sees the decision and must respect its recipient list.
 
 For a loop of at most $n$ iterations, `repeatWhen` takes one enable bit per position. If the intended count is $k$, the caller checks $k \le n$ and derives each bit as $i < k$. The [composition laws](../security/Proofs/Dataflow.lean) prove the resulting Boolean state equals $k$ iterations. If the prover supplies the bits, the verifier still needs to check their relationship to the claimed count. In a protocol, observing these decisions can reveal $k$.

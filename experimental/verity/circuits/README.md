@@ -4,8 +4,7 @@ A [circuit description](Description.lean) lists gates in dependency order. A gat
 
 [Programs](../README.md#writing-a-program) describe computation before the inputs are known. For a closed bit program `F`, `F.execute x` returns a circuit and its trace. The circuit records the tested wires and the output wires, preserving order and repetition. The trace assigns their values.
 
-* [Unroll one path](ProgramCode.lean) with `F.unroll a`. Supply a bit for each reached test. Both execution and unrolling use `runWith` and retain the gates computing each condition. [The correspondence theorem](../../security/Proofs/Unroll.lean) specifies exactly when a candidate pair represents execution on a given input.
-* [Compile a fixed circuit](Dataflow.lean) for all inputs of a graph without interactive ports. A conditional emits both arms. One inverted selector serves every output, each of which costs three additional NANDs.
+[Unroll one path](ProgramCode.lean) with `F.unroll a`. Supply a bit for each reached test. For a branch-free description, `F.unroll []` recovers the same circuit for every complete input. Both execution and unrolling use `runWith` and retain the gates computing each condition. [The correspondence theorem](../../security/Proofs/Unroll.lean) specifies exactly when a candidate pair represents execution on a given input.
 
 [Program descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They name wires and reusable bodies. The [circuit codec](Codec.lean) below encodes the resulting gates explicitly.
 
@@ -19,7 +18,7 @@ For a circuit and a requested output vector, `Satisfiable` asks whether any inpu
 
 A circuit description gives each gate its operation and ordered sources. Its optional `parts` tree groups selected operations and outputs. A [query](Query.lean) chooses a child at each level and must end at a leaf. Core checks the selection and derives its external inputs from the wires, retaining every repeated read. The author supplies no input list or custom lookup procedure.
 
-The compiler, map and scan use [one layout](Repeat.lean). With $u$ primary inputs, operation $j$ has path `[j]` and result gate $u+j$. A query returns its operands in port order and that result, even if the enclosing circuit never returns it. For example, in a [conditional with three inputs](../../evidence/Examples/Rounds/Dataflow.lean), the two arms produce gates 3 and 4. Path `[2]` reads gate 0 twice to compute its inverse at gate 5. Paths `[3]` and `[4]` produce gates 6 and 7. The final NAND at `[5]` combines them into gate 8.
+Map and scan use [one layout](Repeat.lean). With $u$ primary inputs, operation $j$ has path `[j]` and result gate $u+j$. A query returns its operands in port order and that result, even if the enclosing circuit never returns it.
 
 [Appending](Growth.lean) puts the earlier circuit under `[0]` and the later one under `[1]`. For instance, in [Projection](../../evidence/Examples/Projection.lean), `[1,0]` and `[1,1]` are distinct products whose right inputs refer to the same gates. Changing a sampling partition leaves those references alone.
 

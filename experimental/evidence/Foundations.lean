@@ -1,9 +1,9 @@
 module
 
-public import verity.circuits.Dataflow
+public import verity.circuits.Program
 public import security.Proofs.Foundations
 meta import verity.Program
-meta import verity.circuits.Dataflow
+meta import verity.circuits.Program
 
 /-! A Boolean network written once. Run the program, or inspect
     the hierarchy without expanding its scans. Read Example.network,
@@ -651,28 +651,6 @@ theorem same_values (x : Row → Bool) : run shared x = run twice x := by
 
 #guard (execute shared (fun _ => true)).2.size == 1
 #guard (execute twice (fun _ => true)).2.size == 2
-
-/-- Both arms emit gates before the shared inverter and the output selectors. -/
-private def checkFixed : Bool := Id.run do
-  let right : Row ⟶ Row := .let nand (fun _ => 1) (.ret (pair (.inr ()) (.inl 0)))
-  let p : Row ⟶ Row := .branch 0 shared right
-  let some c := p.circuit | return false
-  let src := c.computedGates.map fun g => (c.sources g).map Fin.val
-  if src != [[0,1],[1,1],[0,0],[0,2],[4,3],[5,6],[0,2],[4,0],[8,9]] ||
-      List.ofFn (Fin.val ∘ c.output) != [7,10] then return false
-  for x in [false,true] do
-    for y in [false,true] do
-      let outputs := c.evaluate Verity.Program.BitOp.eval (fun i => if i.val == 0 then x else y)
-      if List.ofFn (outputs ∘ c.output) != List.ofFn (run p (pair x y)) then return false
-  return true
-
-#guard checkFixed
-
-/- Both arms still execute with no outputs. There is no selector to emit. -/
-#guard Id.run do
-  let discard : Row ⟶ Fin 0 := .let nand id (.ret Fin.elim0)
-  let some c := (branch 0 discard discard).circuit | return false
-  return c.size == 4 && c.outputCount == 0
 
 def optional : Row ⟶ Row := branch 0 twice (ret id)
 #guard (execute optional (fun _ => false)).2.size == 0
