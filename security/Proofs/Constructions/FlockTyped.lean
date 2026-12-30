@@ -191,12 +191,23 @@ import Proofs.Constructions.FlockTyped.OpeningReads
 import Proofs.Constructions.FlockTyped.OpeningLanesRun
 import Proofs.Constructions.FlockTyped.OpeningCarried
 import Proofs.Constructions.FlockTyped.OpeningLanesSum
+import Proofs.Constructions.FlockTyped.OpeningSamplesCount
+import Proofs.Constructions.FlockTyped.OpeningSamplesRun
+import Proofs.Constructions.FlockTyped.OpeningOutOfDomain
+import Proofs.Constructions.FlockTyped.OpeningFirstSample
 import Proofs.Constructions.FlockTyped.OpeningQueriesRun
+import Proofs.Constructions.FlockTyped.OpeningQueryOrder
+import Proofs.Constructions.FlockTyped.OpeningLastQueries
 import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
 import Proofs.Constructions.FlockTyped.ConversationSound
+import Proofs.Constructions.FlockTyped.ConversationListSize
+import Proofs.Constructions.FlockTyped.OpeningCoinBlocks
+import Proofs.Constructions.FlockTyped.OpeningSoundRun
+import Proofs.Constructions.FlockTyped.DeployedSkip
+import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 
 /-!
 # The proofs about Flock and masked Flock
@@ -307,7 +318,16 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   `checkOpening_sends`).
 * `OpeningLanesSum`: the check's lane messages number its lane coins (`lanes_sent`), and `LanesSum` at any prover's run
   (`lanesSum`).
+* `OpeningSamplesCount`, `OpeningSamplesRun`, `OpeningOutOfDomain`: a level's two samples counted over their coins,
+  any prover's sample values as functions of the sample coins before them, and `OutOfDomain` at any prover's run
+  (`samples_count`, `sampleMsg_order`, `sampleMsg_response`, `lanes_fixed`, `outOfDomain`).
+* `OpeningFirstSample`: a table of elements as a packed table, level 0's value fixed by the coins before its batching
+  coin, and `FirstSample` at any prover's run (`packed_unpackTable`, `value_fixed`, `firstSample`).
 * `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
+* `OpeningQueryOrder`: the order instances at any prover's run of the conversation (`query_order`), so the queries'
+  count there (`queries_sound_conversation`).
+* `OpeningLastQueries`: the last level's queries' order at any prover's run of the conversation (`last_order`), so
+  their count there (`lastQueries_sound`, `lastQueries_conversation`).
 * `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
@@ -315,6 +335,19 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
   at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
   its `size` is the list size on tables, not `ListSize` on level words).
+* `ConversationListSize`: distinct tables pack apart, the list size on tables from `ListSize` at level 0, and the
+  exhaustive soundness at `ListSize` (`packed_ne`, `size_of_listSize`, `conversation_sound_exhaustive_listSize`).
+* `OpeningCoinBlocks`: the opening's coins as one product of blocks, each block splitting the repetitions' coins, and
+  every coins of it of the schedule's lengths (`splits_blocksProduct`, `splits_slot`, `splits_batch`, `splits_lanes`,
+  `splits_samples`, `splits_query`, `fit_repetitionProduct`).
+* `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts
+  `queries_sound_conversation`'s and `lastQueries_conversation`'s, and the exhaustive soundness at it
+  (`openingBound`, `splits_lastQuery`, `opening_sound_run`, `conversation_sound_exhaustive_run`).
+* `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
+  discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
+  `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
+* `DeployedSkip`: the skip domain's polynomials from interpolation at its nodes, at the deployed skip domain
+  (`skipPolynomials_of_nodes`, `Deployed.skipPolynomials` at `skipPoints`, `skipW`, `skipO`, `skipV`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
