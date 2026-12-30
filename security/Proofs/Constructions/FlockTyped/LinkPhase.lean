@@ -151,7 +151,7 @@ theorem link_correct [CharP F 2] : LinkCorrect (E := F) := by
   intro S z points i hz
   have six := S.six
   have mem : S.regions.get ⟨i.val / 2, by omega⟩ ∈ S.regions := List.get_mem _ _
-  simp only [Claim.Holds, link]
+  simp only [Claim.Holds, link, regionClaim]
   generalize S.regions.get ⟨i.val / 2, by omega⟩ = R at mem ⊢
   generalize points ⟨i.val % 2, by omega⟩ = r
   let rf : Fin R.free.length → F := fun t => r ⟨t.val, by have := R.few; omega⟩

@@ -18,6 +18,7 @@ import Proofs.Constructions.FlockTyped.Deployed
 import Proofs.Constructions.FlockTyped.RingSwitchPhase
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
+import Proofs.Constructions.FlockTyped.DeployedLink
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -46,4 +47,5 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 total and coins, and the batched basis its opening extends (`ringSwitch_accepts`, `ringSwitch_accepts_iff`,
 `basis_eq_typed`, `basis_at`, `packing_facts`).
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
+`DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
 -/

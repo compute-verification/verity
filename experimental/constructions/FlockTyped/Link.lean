@@ -29,12 +29,14 @@ def regionValue (S : Constraints) (R : Region S.kLog S.blocksLog) (r : Fin (24 +
         if R.bits o i then acc + eqAt (fun t : Fin R.free.length => r ⟨t.val, by have := R.few; omega⟩) i.val
         else acc) 0) 0
 
-/-- **The link.** Claim i is region i / 2's at link point i mod 2: skip weights eq(p₀…₅, ·) and point p₆…. -/
-def link (S : Constraints) (points : LinkPoints E S) (i : Fin (2 * S.regions.length)) : Claim E E S :=
-  let R := S.regions.get ⟨i.val / 2, by omega⟩
-  let r := points ⟨i.val % 2, by omega⟩
+/-- A region's claim at link point r: its value there, skip weights eq(p₀…₅, ·) and point p₆…, p the region's point. -/
+def regionClaim (S : Constraints) (R : Region S.kLog S.blocksLog) (r : Fin (24 + S.blocksLog) → E) : Claim E E S :=
   let p := regionPoint S R r
   ⟨regionValue S R r, fun s => eqAt (fun j : Fin 6 => p ⟨j.val, by have := S.six; unfold Constraints.m; omega⟩) s.val,
     fun j => p ⟨6 + j.val, by omega⟩⟩
+
+/-- **The link.** Claim i is region i / 2's at link point i mod 2. -/
+def link (S : Constraints) (points : LinkPoints E S) (i : Fin (2 * S.regions.length)) : Claim E E S :=
+  regionClaim S (S.regions.get ⟨i.val / 2, by omega⟩) (points ⟨i.val % 2, by omega⟩)
 
 end Constructions.FlockTyped
