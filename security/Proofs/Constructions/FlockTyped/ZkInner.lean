@@ -6,7 +6,7 @@ before its inner row are the core's, rebuilt (`messagesAt`), up to the numbers i
 the replay does not read. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Finset
+open Finset Verity Verity.Security Common
 
 section pieces
 variable {F : Type} [Field F] [CharP F 2] [Extension F]
@@ -317,6 +317,158 @@ theorem messages_view (r : Fin 2) (w : Table S)
     show (c.rep r).plain.opening.lanes0.length - 1 = _
     rw [hc]
 
+omit [CharP F 2] [Extension F] [DecidableEq F] [Inhabited Digest] in
+/-- An affine form in the deployed pads vanishing at the core's full pad vector, in the core's order. -/
+theorem eval_core (a : Affine F (padCount S)) (hf : FlockSoundness.ZK.PadIdx (exposedCount S) → F)
+    (h : a.eval (fun j => hf (toPadIdx S j)) = 0) :
+    ∑ i, a.coeff ⟨padNat S i, padNat_lt S i⟩ * hf i = -a.const := by
+  simp only [Affine.eval, foldr_finRange] at h
+  have e : ∑ j : Fin (padCount S), a.coeff j * hf (toPadIdx S j) = ∑ i, a.coeff ⟨padNat S i, padNat_lt S i⟩ * hf i := by
+    rw [← (padEquiv S).sum_comp]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have li : toPadIdx S ⟨padNat S i, padNat_lt S i⟩ = i := (padEquiv S).left_inv i
+    show a.coeff ⟨padNat S i, padNat_lt S i⟩ * hf (toPadIdx S ⟨padNat S i, padNat_lt S i⟩) = _
+    rw [li]
+  rw [← e]
+  exact eq_neg_of_add_eq_zero_right h
+
 end inner
+
+section law
+variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F]
+  (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
+  (facts : ∀ z, SkipFacts lagrange skip.nodes z (skip.vanishing z) (skip.other z)) (fixed : ∀ i, pinned i ≠ 1)
+  (packing : Packing F) (pf : PackingFacts packing) (ω : ℕ → F)
+  (padding : F) {Digest : Type} [Inhabited Digest] [DecidableEq Digest] (node : Digest → Digest → Digest)
+  (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F)
+  (low : F → ℕ) (S : Constraints) (sl : MaskSlot) (c : MaskedSessionCoins F S) (M : Hm96Leaf leaf saltBits)
+
+omit [CharP F 2] [DecidableEq F] [DecidableEq Digest] [Inhabited Digest] in
+/-- The replay reads no number the opening sends in the clear from T' on. -/
+theorem replayOf_clear (k : MaskedCoins F S) (p : Fin (padCount S) → F) (zc : ZerocheckResponse F S)
+    (lc : LincheckResponse F S) (rs : RingSwitchResponse F S) (o : HiddenResponse Digest F F) (a : Said F)
+    (f : List (Fold Digest F)) (l : List (Said F)) (wd : List F) (c' : F) (ρσ : F × F) :
+    replayOf lagrange skip pinned packing S c k
+        (cover p ⟨zc, lc, rs, { o with after := a, folds := f, last := l, word := wd }⟩) c' ρσ =
+      replayOf lagrange skip pinned packing S c k (cover p ⟨zc, lc, rs, o⟩) c' ρσ := by
+  simp only [replayOf, maskedFront, laneClaim, read, cover, MaskedMessages.over, HiddenResponse.over]
+
+omit [CharP F 2] [DecidableEq Digest] in
+theorem fails_of_some {w : Witness S} {bl : Blinds F} {rep : ℕ} {links : Fin (2 * S.regions.length) → Claim F F S}
+    {drawn : Pads F (padCount S)} {k : MaskedCoins F S} {a : MaskedOpenings Digest F × MaskedResponse Digest F S}
+    (e : maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep links
+      drawn k = some a) :
+    (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
+      low S w bl rep links drawn k).2 = false := by
+  unfold maskedRepetition at e
+  dsimp only at e
+  split at e
+  · cases e
+  · next h => exact (by simpa using h : _ ∧ _).2
+
+include facts fixed pf in
+/-- **The honest pads satisfy repetition r's replayed inner row** (`Table.InnerHolds` at one repetition). -/
+theorem inner_holds_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S)
+    (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35) (hz : Satisfies S w) (r : Fin 2) (hfit : (c.rep r).Fit)
+    (hd : (c.rep r).degenerate = false) (hβ : (c.rep r).inner.β ≠ 0)
+    (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand) :
+    let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
+    ∑ i, T.lam r (T.view w κ).pre i * T.hFull (κ.2.2.1 r) i = T.theta r (T.view w κ).pre := by
+  intro T
+  set t := List.replicate ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum false
+  set z := filledAt S sl w κ.1
+  set drawn := padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)
+  obtain ⟨o, m, run, -⟩ := maskedRepetition_answers lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf
+    saltBits point low ⟨z, t⟩ (blindsAt S κ.2.1) r.val r.isLt c.points drawn (c.rep r) (fill_correct _ _ _ _ unread hz).1
+    h1 h2 hfit.1 hfit.2.1 hfit.2.2 (by simp [Witness.Salted, t]) hd hβ
+  have fails := fails_of_some lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S run
+  set fr := frontRun lagrange skip pinned packing S c r z
+  set o := (hiddenOpening ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+    fr.2.2.1 (c.rep r).opening).2
+  set p := closePads S drawn.h
+  have key : (replayOf lagrange skip pinned packing S c (c.rep r) (cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2, o⟩)
+      (fr.1.1.c + p (Slot.c : Slot S).index)
+      ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index + p (Slot.x : Slot S).index,
+        p (Slot.b : Slot S).index + p (Slot.y : Slot S).index)).eval p = 0 := by
+    have e : (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf
+        saltBits point low S ⟨z, t⟩ (blindsAt S κ.2.1) r.val (link S c.points) drawn (c.rep r)).2 =
+        !decide ((replayOf lagrange skip pinned packing S c (c.rep r) (cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2, o⟩)
+          (fr.1.1.c + p (Slot.c : Slot S).index)
+          ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index + p (Slot.x : Slot S).index,
+            p (Slot.b : Slot S).index + p (Slot.y : Slot S).index)).eval p = 0) := rfl
+    rw [e] at fails
+    simpa using fails
+  have cl := fun j => closePads_padsAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
+    (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) j
+  have e4 := exposedCount_lt S
+  have ia : (Slot.a : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have ib : (Slot.b : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have ic : (Slot.c : Slot S).index.val < exposedCount S := by simp only [Slot.index, exposedCount, padCount]; omega
+  have ix : (Slot.x : Slot S).index.val = exposedCount S + 1 := by simp only [Slot.index, exposedCount, padCount]; omega
+  have iy : (Slot.y : Slot S).index.val = exposedCount S + 2 := by simp only [Slot.index, exposedCount, padCount]; omega
+  have n1 : ¬ exposedCount S + 1 < exposedCount S := by omega
+  have n2 : ¬ exposedCount S + 2 < exposedCount S := by omega
+  have d21 : exposedCount S + 2 ≠ exposedCount S + 1 := by omega
+  have cl' : ∀ j, p j = T.hFull (κ.2.2.1 r) (toPadIdx S j) := cl
+  have hp : (fun j => T.hFull (κ.2.2.1 r) (toPadIdx S j)) = p := funext fun j => (cl' j).symm
+  have rep : repeatedAt S r (T.view w κ).pre = fr.1.1.c + p (Slot.c : Slot S).index := by
+    rw [view_pre]
+    show exposedAt (fun i => T.vals r w κ.1 κ.2.1 i + (κ.2.2.1 r).1 i) (Slot.c : Slot S).index = _
+    simp only [exposedAt, ic, ↓reduceDIte]
+    rw [cl']
+    simp only [toPadIdx, ic, ↓reduceDIte, FlockSoundness.ZK.Table.hFull]
+    congr 1
+    show (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).1.at
+      (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).2
+      (Slot.c : Slot S).index.val = _
+    rw [MaskedMessages.at_index]
+    rfl
+  have inn : (T.view w κ).pre.2.2.2.2.1 r = ((c.rep r).inner.sacrifice * p (Slot.a : Slot S).index +
+      p (Slot.x : Slot S).index, p (Slot.b : Slot S).index + p (Slot.y : Slot S).index) := by
+    rw [view_pre]
+    simp only [cl', toPadIdx, ia, ib, ix, iy, n1, n2, d21, ↓reduceDIte, ↓reduceIte, FlockSoundness.ZK.Table.hFull]
+    rfl
+  show ∑ i, (replayAt lagrange skip pinned packing S sl c r (T.view w κ).pre).coeff ⟨padNat S i, padNat_lt S i⟩ *
+    T.hFull (κ.2.2.1 r) i = -(replayAt lagrange skip pinned packing S sl c r (T.view w κ).pre).const
+  apply eval_core
+  rw [hp]
+  show (replayOf lagrange skip pinned packing S c (c.rep r) (messagesAt lagrange skip pinned packing S sl c r
+    (T.view w κ).pre) (repeatedAt S r (T.view w κ).pre) ((T.view w κ).pre.2.2.2.2.1 r)).eval p = 0
+  rw [messages_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ t whole
+    al unread h1 h2 hz hfit, rep, inn, replayOf_clear]
+  exact key
+
+variable {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (commit : Commitment Blind width)
+  (constraints : CircuitStatement D commit → Constraints)
+  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : CircuitStatement D commit → MaskSlot)
+
+omit [CharP F 2] [Extension F] in
+/-- A repetition's coins where the session does not stop: not degenerate, β not zero. -/
+theorem rep_live {S : Constraints} {sl : MaskSlot} (c : MaskedSessionCoins F S) (hst : c.stops packing pinned sl = false)
+    (r : Fin 2) : (c.rep r).degenerate = false ∧ (c.rep r).inner.β ≠ 0 := by
+  have hs : (c.rep r).stops = false := by
+    revert hst
+    fin_cases r <;> simp only [MaskedSessionCoins.stops, MaskedSessionCoins.rep] <;> simp
+    all_goals (intros; assumption)
+  revert hs
+  simp only [MaskedCoins.stops]
+  cases (c.rep r).degenerate <;> simp
+
+include facts fixed pf in
+/-- **Link 5 holds** (`InnerAt`): the honest pads satisfy every repetition's replayed inner row. -/
+theorem inner_at : InnerAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints
+    encode slot := by
+  intro M s a c cov hz hc hst κ r
+  obtain ⟨whole, al, unread, h1, h2⟩ := cov
+  obtain ⟨hd, hβ⟩ := rep_live pinned packing c hst r
+  have hfit : (c.rep r).Fit := by
+    fin_cases r
+    · exact hc.1
+    · exact hc.2
+  exact inner_holds_rep lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf saltBits point low
+    (constraints s) (slot s) c M (encode s a) whole al unread h1 h2 hz r hfit hd hβ κ
+
+end law
 
 end Constructions.FlockTyped
