@@ -1,10 +1,14 @@
-import security.Proofs.Complexity.Trace
-import security.Proofs.Transfer.Imports
-import security.Definitions.Transfer
+module
+
+public import security.Proofs.Complexity.Trace
+public import security.Proofs.Transfer.Imports
+public import security.Definitions.Transfer
 
 /-! Merge primary wires that name the same input. This turns a bound on
     the number of distinct external inputs consumed by gates into a
     one-block communication bound in the existing model. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program CircuitDescription Classical

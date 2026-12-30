@@ -1,11 +1,15 @@
-import constructions.Flock.Verifier.Sumchecks
-import evidence.Constructions.Flows.Talk
-import Proofs.Flock.Claims.Complete.Prover.Piop
+module
+
+public import constructions.Flock.Verifier.Sumchecks
+public import evidence.Constructions.Flows.Talk
+public import Proofs.Flock.Claims.Complete.Prover.Piop
 
 /-! The honest prover's vocabulary, for every phase: its channel, its table,
     and how a number it sends is sent. The prover computes on true values;
     Flock sends them as they are and masked Flock sends each plus its
     pad, at the slot the verifier's `Held` reads it from. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

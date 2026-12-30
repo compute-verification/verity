@@ -1,5 +1,7 @@
-import Proofs.Flock.Soundness.Discharge.Exec.StrictCRL
-import Proofs.Constructions.Flock.Table.Game
+module
+
+public import Proofs.Flock.Soundness.Discharge.Exec.StrictCRL
+public import Proofs.Constructions.Flock.Table.Game
 
 /-!
 # The prover's error terms as collision finders
@@ -8,6 +10,8 @@ Each prover term of the table game's two errors is at most the probability that 
 outputs a collision of the Merkle hash `H`, under any leaf scheme: `adv₀_le_found`, `rewinding_le_found` and
 `selfClash_le_found` for each term, `soundError_le_found` for the soundness error.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

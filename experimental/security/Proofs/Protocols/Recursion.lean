@@ -1,11 +1,17 @@
-import security.Proofs.Dataflow
-import security.Definitions.Protocols.Recursion
-import security.Proofs.Finite
-import verity.protocols.Composition
-import verity.protocols.proof.Normalize
-import verity.protocols.proof.SPOT
-import verity.protocols.accounting.compute.PoUW
-import security.Properties.Execution
+module
+
+public import security.Proofs.Dataflow
+public import security.Definitions.Protocols.Recursion
+public import security.Proofs.Finite
+public import verity.protocols.Composition
+public import verity.protocols.proof.Normalize
+public import verity.protocols.proof.SPOT
+public import verity.protocols.accounting.compute.PoUW
+public import security.Properties.Execution
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Security
@@ -18,12 +24,12 @@ variable {I : Inputs} {v : Party} {n : Nat}
     reaching the request and receiving those bits from the provider. -/
 theorem challenge_issued (key : I v Message) (args : Option (List Message))
     (a : Rounds.Execution.Answers I) (diff : v ≠ a.prover) (i : Nat) (r : Bits n) :
-    Rounds.Execution.answer a i (.challenge v (key,n)) args = some (List.ofFn r) ↔
+    Rounds.Execution.answer a i (.issue (n := 1) v (key,n)) args = some (List.ofFn r) ↔
       args.isSome ∧ a.input i key = some (List.ofFn r) := by
   cases args with
   | none => simp [Rounds.Execution.answer]
   | some xs =>
-    simp only [Rounds.Execution.answer,Rounds.Action.challenge,Option.bind_eq_bind,
+    simp only [Rounds.Execution.answer,Rounds.Local.issue,Option.bind_eq_bind,
       Option.bind_some,beq_eq_false_iff_ne.mpr diff]
     change (a.input i key : Option Message).bind (fun bits => if bits.length = n then some bits else none) =
       some (List.ofFn r) ↔ true = true ∧ (a.input i key : Option Message) = some (List.ofFn r)
@@ -42,13 +48,13 @@ theorem publicCoins_iff {Run H : Type} (runs : List Run) (before : Run → Optio
     (key : I v Message) (width : Nat) (args : Run → Option (List Message))
     (a : Run → Rounds.Execution.Answers I) (index : Run → Nat)
     (diff : ∀ w, v ≠ (a w).prover) (reached : ∀ w, (before w).isSome = (args w).isSome) :
-    PublicCoins runs width before (fun w => Rounds.Execution.answer (a w) (index w) (.challenge v (key,width)) (args w)) ↔
+    PublicCoins runs width before (fun w => Rounds.Execution.answer (a w) (index w) (.issue (n := 1) v (key,width)) (args w)) ↔
     PublicCoins runs width before (fun w => (a w).input (index w) key) := by
   unfold PublicCoins
   apply forall_congr'; intro h
   apply forall_congr'; intro r
   have same : (fun w => before w = some h ∧
-      Rounds.Execution.answer (a w) (index w) (.challenge v (key,width)) (args w) = some (List.ofFn r)) =
+      Rounds.Execution.answer (a w) (index w) (.issue (n := 1) v (key,width)) (args w) = some (List.ofFn r)) =
       (fun w => before w = some h ∧ (a w).input (index w) key = some (List.ofFn r)) := by
     funext w
     apply propext
@@ -116,35 +122,19 @@ variable {I : Inputs} {p v : Party} {X : Type}
     challenges. Local wiring introduces no further requests here. -/
 theorem spot_schedule (witness : I p X) (first second : I v Message × Nat)
     (commit : X → Message → Message → Option Message) :
-    (spotStages (.challenge v first) (Action.reply₂ p witness commit) (.challenge v second)).actions =
-      [⟨1,.challenge v first⟩,⟨2,.reply₂ p witness commit⟩,⟨1,.challenge v second⟩] := rfl
+    (spotStages (.issue v first) (Local.read₂ p witness commit) (.issue v second)).actions =
+      [⟨1,.issue v first⟩,⟨2,.read₂ p witness commit⟩,⟨1,.issue v second⟩] := rfl
 
 open Verity.Dataflow in
-theorem pouw_eq (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
-    (form : X → Message → Option Message)
-    (opening : X → Message → Message → Option Message)
-    (check : List Message → Bool) :
-    pouw p v witness salt sample form opening check =
-      .step (.challenge v salt) #v[0] (
-      .step (.reply p witness form) #v[1] (
-      .step (.challenge v sample) #v[2] (
-      .step (.reply₂ p witness opening) #v[1,3] (
-      .step (.test v check) #v[0,1,2,3,4] (.ret fun _ => 5))))) := by
-  simp only [pouw, Interaction.live, pouwMessages, mapActions_step, mapActions_ret, Move.native,
-    comp_step, comp_id]
-  have h : (#v[0,1,2,3,4] : Vector (Fin 5) 5).get = id := by
-    funext i
-    have hi : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by omega
-    rcases hi with rfl|rfl|rfl|rfl|rfl <;> rfl
-  simp only [step, h, Verity.Dataflow.rewire, atom]
-  rfl
-
 theorem pouw_schedule (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool) :
     (pouw p v witness salt sample form opening check).actions =
-      [⟨1,.challenge v salt⟩,⟨1,.reply p witness form⟩,⟨1,.challenge v sample⟩,
-       ⟨2,.reply₂ p witness opening⟩,⟨5,.test v check⟩] := by rw [pouw_eq]; rfl
+      [⟨1,.issue v salt⟩,⟨1,.read p witness form⟩,⟨1,.issue v sample⟩,
+       ⟨2,.read₂ p witness opening⟩,⟨5,.test v check⟩] := by
+  simp only [pouw, ticketAndOpening, Protocol.live, Port.placed, Placed.withInput, expand, atom, withInput,
+    Internal.splice, rewire, comp, mapActions, Port.native]
+  rfl
 
 end Rounds
 

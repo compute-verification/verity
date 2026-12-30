@@ -1,6 +1,8 @@
-import Proofs.Constructions.Wipe.Complete
-import Proofs.Constructions.Wipe.Counted
-import Proofs.Constructions.Network.SpanSound
+module
+
+public import Proofs.Constructions.Wipe.Complete
+public import Proofs.Constructions.Wipe.Counted
+public import Proofs.Constructions.Network.SpanSound
 
 /-!
 # The counted wipe: its bound's premises hold together with both accepts
@@ -9,6 +11,8 @@ import Proofs.Constructions.Network.SpanSound
 `memory_unheld`: the check holds a wipe's declared memory to nothing. `started_unchecked`: nor the start mark to the network
 attester's own certificate.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

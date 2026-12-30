@@ -1,8 +1,12 @@
-import security.Definitions.Finite
+module
+
+public import security.Definitions.Finite
 
 /-! A finite one-query experiment. Fix the whole base run x, including
     the challenge, prover state and all other randomness. Then draw h.
     The response can depend on h only through the optional query result. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Hashing
 variable {X H D : Type} {N : Nat}

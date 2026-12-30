@@ -1,9 +1,14 @@
-import constructions.Flock.Session
-import constructions.Flock.Verifier.ProofLayout
+module
+
+import all Init.Data.Array.Basic
+public import constructions.Flock.Session
+public import constructions.Flock.Verifier.ProofLayout
 
 /-! A plain proof file the layout reads is the one encoding of its proof:
     every byte is read, and every length, tag and nonce is fixed or kept.
     So the deployed comparison with that encoding is a test of the last byte. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

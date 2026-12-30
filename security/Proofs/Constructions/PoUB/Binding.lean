@@ -1,7 +1,9 @@
-import Proofs.Constructions.PoUB.Lines
-import Proofs.Constructions.PoUB.Numbers
-import Proofs.Constructions.PoUB.Compose
-import Proofs.Poub.RemoteHeld.Binding
+module
+
+public import Proofs.Constructions.PoUB.Lines
+public import Proofs.Constructions.PoUB.Numbers
+public import Proofs.Constructions.PoUB.Compose
+public import Proofs.Poub.RemoteHeld.Binding
 
 /-!
 # PoUB: the receipts' binding term, bounded, for any prover on the graph
@@ -12,6 +14,8 @@ coins after every root, so the deployed session's order is not covered. `binding
 receipts whose row does not carry the store's block; `RefinesCount.lean` and `RefinesPooled.lean` count the unanswered ones,
 at the deployed order, with no hash assumed.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 600

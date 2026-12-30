@@ -1,12 +1,16 @@
-import constructions.Flock.Prover.RepetitionGraph
-import constructions.Flock.Prover.Session
-import constructions.Flock.Verifier.LinkClaims
+module
+
+public import constructions.Flock.Prover.RepetitionGraph
+public import constructions.Flock.Prover.Session
+public import constructions.Flock.Verifier.LinkClaims
 
 /-! A session of the prover as one Core dataflow, one graph for plain and
     masked Flock: a loop over the tables commits to them, the link draws the
     points, and a loop over the streams runs a repetition each. The
     schedules, which fix the loops' lengths, and the tape are the graph's
     parameters; the traces and the channel's state are its inputs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

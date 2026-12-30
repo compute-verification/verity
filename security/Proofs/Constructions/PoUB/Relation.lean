@@ -1,6 +1,8 @@
-import Poub.P2Protocol
-import Proofs.Constructions.Lists
-import Proofs.Constructions.PoUB.Tree
+module
+
+public import Poub.P2Protocol
+public import Proofs.Constructions.Lists
+public import Proofs.Constructions.PoUB.Tree
 
 /-!
 # PoUB (P2): what an accepted run establishes
@@ -8,6 +10,8 @@ import Proofs.Constructions.PoUB.Tree
 The relation is about the session the signed log replays to (`Session.State`): per window, the receipts the released
 coins sample open against the roots the log holds. `Collision` and `Stored` tie those openings to a store.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

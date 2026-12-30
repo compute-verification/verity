@@ -1,9 +1,11 @@
-import Proofs.Constructions.PoUB.Verifier
-import constructions.PoUB
-import Mathlib.Logic.Equiv.List
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.IrreducibleDef
-import Properties.Spot.Draw
+module
+
+public import Proofs.Constructions.PoUB.Verifier
+public import constructions.PoUB
+public import Mathlib.Logic.Equiv.List
+public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Tactic.IrreducibleDef
+public import Properties.Spot.Draw
 
 /-!
 # PoUB: the deployed check and the library's
@@ -12,6 +14,8 @@ import Properties.Spot.Draw
 value. `opens_checks`, `checks_opens`: a receipt opens in the deployed sense exactly when the library's check passes there.
 -/
 
+@[expose] public section
+
 set_option autoImplicit false
 
 namespace Verity.Constructions.PoUB.Library
@@ -19,7 +23,7 @@ namespace Verity.Constructions.PoUB.Library
 open _root_.Poub _root_.Poub.P2 _root_.Poub.Session
 open _root_.Constructions
 
-instance : Encodable ByteArray :=
+instance instEncodableByteArray_proofs : Encodable ByteArray :=
   Encodable.ofLeftInjection (fun b => b.data.toList.map UInt8.toNat) (fun l => some ⟨(l.map UInt8.ofNat).toArray⟩)
     fun b => by cases b; simp [List.map_map, Function.comp_def]
 

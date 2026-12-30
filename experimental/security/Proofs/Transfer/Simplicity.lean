@@ -1,8 +1,12 @@
-import security.Definitions.Transfer
-import security.Proofs.Communication
-import security.Proofs.Transfer.Finite
+module
+
+public import security.Definitions.Transfer
+public import security.Proofs.Communication
+public import security.Proofs.Transfer.Finite
 
 /-! Reuse one draw and one input layout when composing information bounds. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity

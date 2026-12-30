@@ -1,10 +1,14 @@
-import security.Proofs.Examples.Transfer.PairTask
-import security.Proofs.Transfer.Sources
+module
+
+public import security.Proofs.Examples.Transfer.PairTask
+public import security.Proofs.Transfer.Sources
 
 /-! How many additional gates are needed for pairwise NANDs when
     auxiliary functions are available? An auxiliary bit can depend on
     any two operands, provided they absent one endpoint of each counted
     pair. The proof works on a large family of draws. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.PairTask
 open Verity Program Classical

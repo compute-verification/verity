@@ -1,8 +1,12 @@
-import constructions.PearlPlus.Sound
-import constructions.PearlPlus.Count
+module
+
+public import constructions.PearlPlus.Sound
+public import constructions.PearlPlus.Count
 
 /-! The headline: a COUNT over the verifier's two challenges, for any one prover. The runs accepted
     while the wrong tiles hold the run's own share of the tickets are at most a stated share. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution Verity

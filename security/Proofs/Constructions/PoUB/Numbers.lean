@@ -1,5 +1,7 @@
-import Definitions.Poub.Remote.Sample
-import Mathlib.Analysis.Complex.ExponentialBounds
+module
+
+public import Definitions.Poub.Remote.Sample
+public import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # PoUB, the pooled bound at concrete parameters
@@ -8,6 +10,8 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 sizes the prover picks (`pooled_le_log`), and at most `n·U·share (n·s) δ` at equal sizes (`pooled_even`). The numbers are at
 the deployed session.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

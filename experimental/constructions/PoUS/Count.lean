@@ -1,9 +1,13 @@
-import security.Proofs.Accounting.Space
-import constructions.Common.Count
+module
+
+public import security.Proofs.Accounting.Space
+public import constructions.Common.Count
 
 /-! The count: the device, and how many memories it can answer at nearly every address. Three things
     are kept apart: the memory M; the state the device retains before the address, `keep M`, S bits;
     and what it obtains between the address and the deadline, `got M i`, at most G values. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Verity.Accounting Verity.Storage Verity.PoUS

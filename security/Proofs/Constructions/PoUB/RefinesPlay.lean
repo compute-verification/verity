@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUB.Refines
+module
+
+public import Proofs.Constructions.PoUB.Refines
 
 /-!
 # PoUB: the library's graph against a program, message by message
@@ -7,6 +9,8 @@ The library's `accepted` reads an accepted run's words. The bridge from a deploy
 run against a given program sends (`said_program`), so that words the check accepts are an accepted run
 (`verdict_program`). ONE execution each; no assumption but that every word fits its message's width.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -148,7 +152,7 @@ theorem said_program (h : Tells S D f ω E) : ∀ m ≤ 4 * D.windows + 2,
     cases hk : kindAt D.windows m with
     | coin =>
       rw [sends_ok all, h.coin m (by omega) hk]
-      simp [StateT.run, record_fst, Kind.action, Action.respond, PrivateInput.respond, coins, len]
+      simp [StateT.run, record_fst, Kind.action, Local.respond, PrivateInput.respond, coins, len]
       change Option.bind (some _) _ = _
       simp [word, enc]
     | prover =>
@@ -161,7 +165,7 @@ theorem said_program (h : Tells S D f ω E) : ∀ m ≤ 4 * D.windows + 2,
         · subst m; unfold widthAt; exact ite_eq_right (by omega)
         · split at hk <;> cases hk
       rw [sends_ok all, h.close m (by omega) hk all, wd, ← dc]
-      simp [StateT.run, record_fst, Kind.action, Action.respond, PrivateInput.respond]
+      simp [StateT.run, record_fst, Kind.action, Local.respond, PrivateInput.respond]
       rfl
 
 /-- The words of message `i` of the run: the table's, where no message up to it is an abort, else none. -/

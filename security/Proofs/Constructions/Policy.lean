@@ -1,5 +1,7 @@
-import Proofs.Constructions.Policy.Complete
-import Proofs.Constructions.Policy.Graph
+module
+
+public import Proofs.Constructions.Policy.Complete
+public import Proofs.Constructions.Policy.Graph
 
 /-!
 # Policy: what ties the deployed check to the library
@@ -18,3 +20,5 @@ What the deployed check does not establish:
 
 * `vacuous`: at limits read off the division itself, every division of every circuit is accepted.
 -/
+
+@[expose] public section

@@ -1,7 +1,11 @@
-import constructions.Flock.Verifier.Variant
+module
+
+public import constructions.Flock.Verifier.Variant
 
 /-! The decision's steps as pure functions: each is a fragment of the
     deployed verifier's text, named. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock
@@ -22,7 +26,7 @@ def frameLength (s : Setting) (m : Array ByteArray) : V Unit :=
 /-- Repetition r's proof, from a frame of the setting's length. -/
 def readFrame (s : Setting) (r : Nat) (b : ByteArray) : V ByteArray :=
   if h : 8*b.size = 8*s.schedule.bound then
-    Verity.Flock.decodeProof s.schedule.bound s.profile.files.tags.table r (bitsOfBytes b ∘ Fin.cast h.symm)
+    Verity.Flock.decodeProof s.schedule.bound s.profile.files.tags.table r (Bits.ofBytes b ∘ Fin.cast h.symm)
   else throw "frame length"
 
 /-- The two proof files, from the two frames of the setting's length. -/

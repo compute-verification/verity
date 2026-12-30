@@ -1,14 +1,19 @@
-import Proofs.Constructions.Flock.Complete.Kernel
-import Proofs.Flock.VBridge.Family.Structure
-import Proofs.Flock.Soundness.Refine.Walk
-import Proofs.Flock.Claims.Complete.Zk.Json.Stmt
-import Proofs.Flock.Claims.JsonNorm
+module
+
+import all Lean.Data.Json.Basic
+public import Proofs.Constructions.Flock.Complete.Kernel
+public import Proofs.Flock.VBridge.Family.Structure
+public import Proofs.Flock.Soundness.Refine.Walk
+public import Proofs.Flock.Claims.Complete.Zk.Json.Stmt
+public import Proofs.Flock.Claims.JsonNorm
 
 /-!
 # What a built setting gives
 
 Facts of a setting `Session.setting` built (`Built`), each from the setup's accept.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

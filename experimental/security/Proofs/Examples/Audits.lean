@@ -1,4 +1,8 @@
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Finite
+
+@[expose] public section
 
 namespace Verity.Example.Audits
 

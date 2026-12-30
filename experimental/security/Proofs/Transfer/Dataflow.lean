@@ -1,11 +1,17 @@
-import security.Proofs.Correspondence
-import security.Proofs.Transfer.Cover
-import security.Proofs.Transfer.Splice
-import security.Proofs.Accounting.Capacity
+module
+
+public import security.Proofs.Correspondence
+public import security.Proofs.Transfer.Cover
+public import security.Proofs.Transfer.Splice
+public import security.Proofs.Accounting.Capacity
 
 /-! Apply the static theorem to the distinct circuits actually selected
 by one Core program. Bounds on any one circuit use the original input law.
 No correctness or task bound is conditioned on reaching a branch. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Dataflow
 open Verity Program InputComplexity Classical

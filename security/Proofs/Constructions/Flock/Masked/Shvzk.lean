@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Masked.Final
+module
+
+public import Proofs.Constructions.Flock.Masked.Final
 
 /-!
 # Special honest-verifier zero knowledge of masked Flock at Core's run
@@ -6,6 +8,8 @@ import Proofs.Constructions.Flock.Masked.Final
 `shvzk_of_masked_fitted`, about the distribution of the whole history over the honest prover's tape at each fixed first
 message and coins: within `2·nPreZk t·δ` where hm96 hides at `δ`. No theorem equates the deployed prover's frames with this honest prover.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

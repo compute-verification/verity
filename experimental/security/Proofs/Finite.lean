@@ -1,5 +1,9 @@
-import verity.protocols.Message
-import security.Definitions.Finite
+module
+
+public import verity.protocols.Message
+public import security.Definitions.Finite
+
+@[expose] public section
 
 namespace Verity
 variable {Run : Type}

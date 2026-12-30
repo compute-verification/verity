@@ -1,10 +1,18 @@
-import constructions.PoUB.Protocol
-import constructions.Common.Commit
-import constructions.Common.Count
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.PoUB.Protocol
+public import constructions.Common.Commit
+public import constructions.Common.Count
+public import security.Proofs.Protocols.Strategy
+meta import constructions.PoUB.Protocol
+meta import constructions.Common.Commit
+meta import constructions.Common.Count
+meta import security.Proofs.Protocols.Strategy
 
 /-! The honest prover on Core's execution, and accepted and rejected runs by evaluation at toy
     parameters. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Rounds.Execution Common

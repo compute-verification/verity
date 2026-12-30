@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Witness.SetupAccepts
-import Proofs.Constructions.Flock.Witness.FilesServed
-import Proofs.Constructions.Flock.Witness.BlockRegions
+module
+
+public import Proofs.Constructions.Flock.Witness.SetupAccepts
+public import Proofs.Constructions.Flock.Witness.FilesServed
+public import Proofs.Constructions.Flock.Witness.BlockRegions
 
 /-!
 # Masked setup accepts the profile of the committed-output files
@@ -9,6 +11,8 @@ import Proofs.Constructions.Flock.Witness.BlockRegions
 `stH`, of `2^25` variables. `frame_prof` bounds its proof frame, and `shape_stH` and `ports_stH` are what the trace's proof
 reads of the statement. Each is at the opaque data `argsO`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the closed checks below are left to the kernel

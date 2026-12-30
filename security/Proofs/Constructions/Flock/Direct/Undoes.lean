@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Direct.Mirror
-import Proofs.Constructions.Flock.Direct.Zerocheck
+module
+
+public import Proofs.Constructions.Flock.Direct.Mirror
+public import Proofs.Constructions.Flock.Direct.Zerocheck
 
 /-!
 # Holding undoes sending
@@ -10,6 +12,8 @@ field's, and an equation between two that read alike ties, leaving constraints t
 verifier holds on the proof as sent reads as the clear verifier's on the proof itself (`valueC`, `zerocheckClaimAt`,
 `lincheckClaimAt`, `partials`). `clear_undoes`: sending numbers as they are.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

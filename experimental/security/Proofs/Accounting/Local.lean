@@ -1,7 +1,11 @@
-import security.Proofs.Accounting.Pebbling
+module
+
+public import security.Proofs.Accounting.Pebbling
 
 /-! Compare what the same devices can do across runs. Gate indices,
 placements and delivery schedules are local to each unrolled circuit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 namespace Pebbling

@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Masked.Sources.Piop
+module
+
+public import Proofs.Constructions.Flock.Masked.Sources.Piop
 
 /-!
 # Level 0's opening's values in the source
@@ -6,6 +8,8 @@ import Proofs.Constructions.Flock.Masked.Sources.Piop
 `srcLigZ`: the source holds what the honest level-0 opening computes, each field of the deployed `LigHyp`: the model's
 lane tables, lane bases and coins are the opening's at Core's coins, and its masked values the clear ones plus the pads.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

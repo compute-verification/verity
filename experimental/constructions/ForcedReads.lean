@@ -1,14 +1,16 @@
-import constructions.ForcedReads.Instance
-import constructions.ForcedReads.Numbers
-import constructions.ForcedReads.Charged
-import constructions.ForcedReads.Open
-import constructions.ForcedReads.Runs
-import constructions.ForcedReads.Resealed
-import constructions.ForcedReads.Point
-import constructions.ForcedReads.Figures
-import constructions.ForcedReads.Writers
-import constructions.ForcedReads.Complete
-import constructions.ForcedReads.Satisfiable
+module
+
+public import constructions.ForcedReads.Instance
+public import constructions.ForcedReads.Numbers
+public import constructions.ForcedReads.Charged
+public import constructions.ForcedReads.Open
+public import constructions.ForcedReads.Runs
+public import constructions.ForcedReads.Resealed
+public import constructions.ForcedReads.Point
+public import constructions.ForcedReads.Figures
+public import constructions.ForcedReads.Writers
+public import constructions.ForcedReads.Complete
+public import constructions.ForcedReads.Satisfiable
 
 /-! # Forced memory reads
 
@@ -112,3 +114,5 @@ counted in calls; no theorem turns that into gates of Core's evaluation model.
 Do not conclude: that a real codec or hash meets the idealizations; that time is bounded (loads and
 calls are counted, not seconds); that P or the events are chosen in the run (they are declared); that
 `space` is small. -/
+
+@[expose] public section

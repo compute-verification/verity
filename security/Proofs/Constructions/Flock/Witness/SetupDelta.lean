@@ -1,12 +1,16 @@
-import Proofs.Constructions.Flock.Witness.FilesFacts
-import Proofs.Constructions.Flock.Witness.BlockTrace
-import Proofs.Flock.Soundness.Discharge.Hidden.Delta
+module
+
+public import Proofs.Constructions.Flock.Witness.FilesFacts
+public import Proofs.Constructions.Flock.Witness.BlockTrace
+public import Proofs.Flock.Soundness.Discharge.Hidden.Delta
 
 /-!
 # Δ of the committed-output circuit is the copies `copiesH`
 
 Both halves are evaluated by the kernel, at the opaque data `argsO`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the closed checks below are left to the kernel

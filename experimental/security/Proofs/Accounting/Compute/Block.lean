@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Compute.Conditional
-import security.Proofs.Accounting.Hardware
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Compute.Conditional
+public import security.Proofs.Accounting.Hardware
+
+@[expose] public section
 
 namespace Verity.Accounting
 open PoUW

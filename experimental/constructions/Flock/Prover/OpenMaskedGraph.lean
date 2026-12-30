@@ -1,8 +1,12 @@
-import constructions.Flock.Prover.OpenEval
-import constructions.Flock.Prover.OpenMasked
+module
+
+public import constructions.Flock.Prover.OpenEval
+public import constructions.Flock.Prover.OpenMasked
 
 /-! Masked level 0's start as a Core dataflow, and the masked opening: the
     one opening graph (`openingFlowFrom`) from this start. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

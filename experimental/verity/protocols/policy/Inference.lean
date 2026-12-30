@@ -1,4 +1,10 @@
-import verity.circuits.Query
+module
+
+public import verity.circuits.Query
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Verity.CircuitDescription
 variable {Op : Nat → Type} (d : CircuitDescription Op) {n : Nat}
 

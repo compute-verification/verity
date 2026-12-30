@@ -1,7 +1,13 @@
-import security.Proofs.Unroll
+module
+
+public import security.Proofs.Unroll
 
 /-! For one closed program, branch outcomes determine the realized wiring.
     Compare two successful runs. Their input bits and gate values may differ. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Program
 variable {Op : Nat → Type} {n : Nat}

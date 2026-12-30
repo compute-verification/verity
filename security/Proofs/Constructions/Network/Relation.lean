@@ -1,8 +1,10 @@
-import constructions.Common.Break
-import Definitions.Certifier.Ingress
-import Proofs.Constructions.Binding
-import Properties.Certifier.Records
-import Proofs.Properties.Certifier.Check.Strings
+module
+
+public import constructions.Common.Break
+public import Definitions.Certifier.Ingress
+public import Proofs.Constructions.Binding
+public import Properties.Certifier.Records
+public import Proofs.Properties.Certifier.Check.Strings
 
 /-!
 # Network accounting: what an accepted run means
@@ -11,6 +13,8 @@ import Proofs.Properties.Certifier.Check.Strings
 schedule's row, and every boundary link's record is complete. `Attester` is the attester: what it saw, and the records its
 key signed; `Attester.Forged`, the break a check's soundness returns. Nothing here reads a check.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

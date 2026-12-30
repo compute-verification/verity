@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Density
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.LimitedReuse
+module
+
+public import security.Proofs.Transfer.Density
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.LimitedReuse
 
 /-! Fix x for the gate lower bound. Fix r for the communication upper bound.
 The prover has one circuit and one choice of output wires throughout. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Program InputComplexity Classical

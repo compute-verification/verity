@@ -1,9 +1,13 @@
-import security.Properties.Schedule
-import security.Definitions.Protocols.Leakage
+module
+
+public import security.Properties.Schedule
+public import security.Definitions.Protocols.Leakage
 
 /-! A certificate for the actual deliveries of a normalized argument.
     The public schedule reads only slot kinds and widths. Only the private
     side uses the source predicates, requests and reply functions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
 open Normalized Schedule Verity.Security.Leakage
@@ -87,19 +91,19 @@ def publicInterface (commit : Commit) (inputs : List Message) :
 def answer {α : Type} (supply : Supply I) (k width : Nat) (req : I p α)
     (active : List Message → Bool) (f : α → List Message → Option Message)
     (xs : List Message) : Option Message :=
-  if active xs then (supply k req).bind fun a => (f a xs).bind (Move.sized width)
+  if active xs then (supply k req).bind fun a => (f a xs).bind (Message.sized width)
   else some (List.replicate width false)
 
 /-- A convenient local sufficient condition. It covers arbitrary wire
     values, even ones no execution reaches. Total below is the weaker
     condition on reached active replies. -/
-def TotalMove {m : Nat} (supply : Supply I) : Move I p v Nat m → Prop
+def TotalReply {m : Nat} (supply : Supply I) : Port I p v Nat m → Prop
   | .reply width req f => ∀ k args, ∃ msg,
-    ((supply k req).bind fun a => (f a args).bind (Move.sized width)) = some msg
-  | .challenge .. | .compute .. => True
+    ((supply k req).bind fun a => (f a args).bind (Message.sized width)) = some msg
+  | .challenge .. => True
 
-def TotalReplies {X Y : Type} (supply : Supply I) (g : Interaction I p v X Y) : Prop :=
-  ∀ a ∈ g.actions, TotalMove supply a.2
+def TotalReplies {X Y : Type} (supply : Supply I) (g : Protocol (Port I p v) X Y) : Prop :=
+  ∀ a ∈ g.actions, TotalReply supply a.2
 
 /-- Every reached active request succeeds at its advertised width.
     Quantification includes arbitrary malformed strings. A refusal needs
@@ -134,13 +138,13 @@ structure Feeds (supply : Supply I) (key : Nat → I p Message)
   blindAt : ∀ rs j, j < d → ∀ r, rs[j]? = some r →
     first rs (3*(k+j)+1) (key (k+j)) = some r
 
-def witness (a : Graph.Concealed I p v n) (st : Prefix a) :=
+def witness (a : Protocol.Concealed I p v n) (st : Prefix a) :=
   (List.ofFn (st.1 ∘ Sum.inr)).mapM id
 
 /-- Check wiring and failures on the reached histories. A leaf compares
     actual graph outputs. The indexed tape is fixed only up to the current
     reply. Malformed strings still advance, while refusal blocks the suffix. -/
-def Routed (a : Graph.Concealed I p v n) (commit : Commit) (randomness : List Message)
+def Routed (a : Protocol.Concealed I p v n) (commit : Commit) (randomness : List Message)
     (audit : Auditor) (supply : Supply I) :
     Layout I p v → Nat → Channel → List Message → List Message → (Schedule.Tape → Prefix a) → Prop
   | [], _, h, _, w, real =>

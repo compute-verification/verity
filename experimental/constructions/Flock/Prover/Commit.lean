@@ -1,10 +1,14 @@
-import constructions.Flock.Prover.Kinds
-import evidence.Constructions.Flows.Loops
-import constructions.Flock.Verifier.MerkleCheck
+module
+
+public import constructions.Flock.Prover.Kinds
+public import evidence.Constructions.Flows.Loops
+public import constructions.Flock.Verifier.MerkleCheck
 
 /-! The honest prover's commitment as Core dataflows: the codeword of a
     table, its Merkle tree, and the openings of positions. The tree's rounds
     are the verifier's climb from the other side. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock
@@ -166,7 +170,7 @@ theorem layers_run (d : Nat) (bottom : Array ByteArray) (w : Nat) :
     (List.range' 0 w).foldl (fun s h => (s.1.push (above ms (2 ^ (d - h - 1)) s.2),above ms (2 ^ (d - h - 1)) s.2))
       (#[bottom],bottom) = (layersTo ms d bottom w,layerAt ms d bottom w) := by
   induction w with
-  | zero => simp [layersTo,show Array.range 1 = #[0] from rfl,layerAt]
+  | zero => simp [layersTo, Array.range_succ (n := 0), show Array.range 0 = #[] by simp, layerAt]
   | succ w ih =>
     rw [List.range'_concat,List.foldl_append,ih]
     simp [layersTo,layerAt,Array.range_succ (n := w + 1)]

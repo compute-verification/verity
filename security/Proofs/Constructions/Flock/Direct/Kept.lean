@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Direct.Mirror
-import constructions.Flock.Verifier.Opening
+module
+
+public import Proofs.Constructions.Flock.Direct.Mirror
+public import constructions.Flock.Verifier.Opening
 
 /-!
 # The opening keeps its out-of-domain samples
@@ -9,6 +11,8 @@ from. Every step of the opening keeps them (`openingPre_keeps`), so the first, l
 reads, is the one level 0's start drew (`first_kept`). `Paired` counts what the prover sent and the verifier read, not the
 verifier's samples, so this is a property of the verifier's steps alone.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

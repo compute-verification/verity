@@ -1,5 +1,7 @@
-import Proofs.Constructions.PearlPlus.Refines
-import constructions.PearlPlus.Headline
+module
+
+public import Proofs.Constructions.PearlPlus.Refines
+public import constructions.PearlPlus.Headline
 
 /-!
 # PoUW, a prover of the deployed graph is a prover of the library's
@@ -53,6 +55,8 @@ before the sample. Canonical decoding: the library's words fit its width (`Fits`
 any number of retained passes, tickets with weight (`InScope`). Nothing about τ's computation. Idealized: the
 deployed sample within η of uniform (`Within`), at `wired`'s sample.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -151,7 +155,7 @@ theorem checks_wired (width t saltBits sampleBits : ℕ) (roots : List ℕ) (coi
 
 /-- **The deployed graph**: Core's `Rounds.pouw`, the challenges `saltBits` and `sampleBits` wide, its test the deployed
 check on the deployed boundary (`pearl Boundary.bytes`). The prover's two messages are any prover's. -/
-def deployedGraph (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) : Graph Ask 1 :=
+def deployedGraph (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) : Protocol (Local Ask) (Fin 1) Unit :=
   pearl Boundary.bytes P select "prover" "verifier" (Ask.work "prover") (Ask.salt "verifier", saltBits)
     (Ask.sample "verifier", sampleBits) (fun _ _ => none) (fun _ _ _ => none)
 
@@ -167,7 +171,9 @@ theorem deployedVerdict_eq (P : Params) (select : Message → Option Declaration
       if c1.length = saltBits then (τ [[c1]]).bind fun ticket =>
         if c2.length = sampleBits then (τ [[c1], [c1, c2]]).bind fun openings =>
           some [Rounds.onStatement select (Boundary.bytes.accepts P) [d, c1, ticket, c2, openings]] else none
-      else none := (_root_.Constructions.PearlPlus.run_pouw saltBits sampleBits τ d c1 c2 ..).1
+      else none := by
+  refine Eq.trans (_root_.Constructions.PearlPlus.projected_eq saltBits sampleBits τ d c1 c2 ..).1 ?_
+  exact (_root_.Constructions.PearlPlus.run_eq saltBits sampleBits τ _ d c1 c2 _ _ _).1
 
 variable (width t : ℕ) (P : Params) (select : Message → Option Declaration)
 

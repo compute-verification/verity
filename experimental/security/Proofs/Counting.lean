@@ -1,9 +1,13 @@
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Finite
 
 /-! Counts over lists of runs, beside `Proofs/Finite.lean`: sums, pairs of
     runs counted by either component, and Cauchy–Schwarz. This package
     builds without Mathlib, so `sum_le`, `sum_add` and `sum_const` are
     proved here although Mathlib has them. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 variable {A C I R : Type}

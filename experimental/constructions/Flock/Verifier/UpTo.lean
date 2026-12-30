@@ -1,7 +1,11 @@
-import constructions.Flock.Verifier.Variant
-import evidence.Constructions.Flows.Loops
+module
+
+public import constructions.Flock.Verifier.Variant
+public import evidence.Constructions.Flows.Loops
 
 /-! The verifier's lists of a length the message says, read by `Flow.loopUpTo`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

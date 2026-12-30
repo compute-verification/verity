@@ -1,6 +1,10 @@
-import security.Proofs.Examples.Transfer.Builder
+module
+
+public import security.Proofs.Examples.Transfer.Builder
 
 /-! Recover the original mask bits by selecting a literal. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Program Classical

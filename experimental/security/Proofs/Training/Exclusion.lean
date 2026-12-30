@@ -1,5 +1,9 @@
-import security.Proofs.Accounting.Declared
-import security.Proofs.Training.Export
+module
+
+public import security.Proofs.Accounting.Declared
+public import security.Proofs.Training.Export
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Learning

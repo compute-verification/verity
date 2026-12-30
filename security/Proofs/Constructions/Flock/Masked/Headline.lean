@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Simulate
-import Proofs.Constructions.Flock.Masked.TableCoins
+module
+
+public import Proofs.Constructions.Flock.Masked.Simulate
+public import Proofs.Constructions.Flock.Masked.TableCoins
 
 /-!
 # Soundness and knowledge soundness of masked Flock at Core's run
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Masked.TableCoins
 `knowledge_sound_of_masked_setting_numbered` and `sound_of_masked_setting_numbered`, probabilities over the live coins. Soundness is the
 knowledge bound at a statement no witness satisfies, so it has the same error at every number of reruns.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

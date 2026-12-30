@@ -1,4 +1,8 @@
+module
+
 /-! An ordered graph. I and O name wires. A value assignment to I has type I → V. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 universe u v w
@@ -70,11 +74,11 @@ class Numbering (O : Type) where
   name_index : ∀ o, name (index o) = o
   index_name : ∀ i, index (name i) = i
 
-instance {k : Nat} : Numbering (Fin k) := ⟨k, id, id, fun _ => rfl, fun _ => rfl⟩
+instance instNumberingFin {k : Nat} : Numbering (Fin k) := ⟨k, id, id, fun _ => rfl, fun _ => rfl⟩
 
-instance : Numbering Unit := ⟨1, fun _ => 0, fun _ => (), fun _ => rfl, fun i => by omega⟩
-instance : Numbering Empty := ⟨0, Empty.elim, Fin.elim0, (fun e => nomatch e), (fun i => nomatch i)⟩
-instance : Numbering Bool :=
+instance instNumberingUnit : Numbering Unit := ⟨1, fun _ => 0, fun _ => (), fun _ => rfl, fun i => by omega⟩
+instance instNumberingEmpty : Numbering Empty := ⟨0, Empty.elim, Fin.elim0, (fun e => nomatch e), (fun i => nomatch i)⟩
+instance instNumberingBool : Numbering Bool :=
   ⟨2, fun b => if b then 1 else 0, fun i => i == 1, by intro b; cases b <;> rfl,
    by intro i; have : i = 0 ∨ i = 1 := by omega
       rcases this with h | h <;> subst i <;> rfl⟩

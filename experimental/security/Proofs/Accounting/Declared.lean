@@ -1,8 +1,12 @@
-import security.Proofs.Protocols.SPOT
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Compute.Block
-import verity.protocols.policy.Inference
-import security.Proofs.Protocols.Registration
+module
+
+public import security.Proofs.Protocols.SPOT
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Compute.Block
+public import verity.protocols.policy.Inference
+public import security.Proofs.Protocols.Registration
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Accounting

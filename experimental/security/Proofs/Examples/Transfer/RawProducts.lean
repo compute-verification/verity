@@ -1,11 +1,17 @@
-import security.Proofs.Examples.Transfer.RowCircuit
-import security.Proofs.Examples.Transfer.ApproximatePairs
-import security.Proofs.Examples.Transfer.SameInputs
-import security.Proofs.Examples.Transfer.ConditionalPairs
+module
+
+public import security.Proofs.Examples.Transfer.RowCircuit
+public import security.Proofs.Examples.Transfer.ApproximatePairs
+public import security.Proofs.Examples.Transfer.SameInputs
+public import security.Proofs.Examples.Transfer.ConditionalPairs
 
 /-! The private task asks for every ordinary scalar NAND in the
     unmasked product. Every task input is used by the declared matrices.
     No separate input string is needed. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Raw
 open Verity Program Classical InputComplexity

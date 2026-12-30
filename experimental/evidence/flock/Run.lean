@@ -14,7 +14,7 @@ private def testTape : Coins :=
   let tape : ByteArray := ⟨Array.ofFn (n := SPOT.challengeBytes population count) fun i =>
     let j := i.val / 9
     if i.val % 9 == 8 then (expected[j]?.getD 0 - j).toUInt8 else 0⟩
-  bitsOfBytes tape ∘ Fin.cast (by simp [tape, ByteArray.size])
+  Bits.ofBytes tape ∘ Fin.cast (by simp [tape, ByteArray.size])
 
 private def refuse (name why : String) (v : Except String α) : IO Unit := do
   match v with
@@ -56,7 +56,7 @@ private def rootOf (p : Profile) : IO Root := do
 private def start (p : Profile) (root : Root) (path : System.FilePath) : IO Unit := do
   let (st,s) := Exchange.buildWith (choose p)
   let h ← s.drive Exchange.prover ⟨root,fun _ _ => false⟩ ()
-    (fun _ b => IO.FS.writeBinFile (path / "digest") (bytesOfBits b))
+    (fun _ b => IO.FS.writeBinFile (path / "digest") (Bits.toBytes b))
     (fun k => do
       let bytes ← IO.getRandomBytes ((k.width+7)/8).toUSize
       IO.FS.writeBinFile (path / "challenge") bytes
@@ -95,7 +95,7 @@ def main (args : List String) : IO Unit := do
   let n ← send bound I.tags.table 1 b
   for (r,raw,frame) in [(0,a,m),(1,b,n)] do
     let reference := _root_.Flock.ZkServer.Session.proofFrame I.tags.table r raw
-    unless (bytesOfBits frame).extract 0 reference.size == reference do throw (IO.userError "proof encoding")
+    unless (Bits.toBytes frame).extract 0 reference.size == reference do throw (IO.userError "proof encoding")
   let w : Proofs := fun i => if i.val == 0 then m else n
   let p := Exchange.build (audit profile fun st h => (check profile st text (n := bound) h).isOk)
   let run := fun r (t : Coins) =>

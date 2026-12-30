@@ -1,10 +1,17 @@
-import constructions.Flock.Prover.ReduceGraph
-import constructions.Flock.Verifier.SumcheckGraph
-import constructions.Flock.Verifier.MaskedEqual
+module
+
+public import constructions.Flock.Prover.ReduceGraph
+public import constructions.Flock.Verifier.SumcheckGraph
+public import constructions.Flock.Verifier.MaskedEqual
+meta import constructions.Flock.Prover.ReduceGraph
+meta import constructions.Flock.Verifier.SumcheckGraph
+meta import constructions.Flock.Verifier.MaskedEqual
 
 /-! The reduce phase's graph against the verifier's, at the smallest size the
     phase admits: m = 13, in blocks of 128 columns of an identity circuit, so
     the trace holds a·b = c with a = b = c. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.Check
 open _root_.Flock

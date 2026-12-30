@@ -1,9 +1,13 @@
-import verity.protocols.Verity
-import verity.protocols.policy.Inference
+module
+
+public import verity.protocols.Verity
+public import verity.protocols.policy.Inference
 
 /-! The declaration, the verifier's limits and its check, and the protocol as Core's graph
     `Rounds.policyCheck`. The declared circuit is Core's `CircuitDescription` with its registered gates
     and its division into blocks. How bits spell one (`read`) is a parameter. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Policy
 open Verity Rounds
@@ -52,7 +56,7 @@ def policy (read : Message → Option (Declared Op)) (l : Params) (d : Message) 
 
 /-- **The protocol**: Core's `Rounds.policyCheck` at the test. Its input is the declaration, and
     the verifier takes the one turn. -/
-def graph {I : Inputs} (read : Message → Option (Declared Op)) (l : Params) (v : Party) : Graph I 1 :=
+def graph {I : Inputs} (read : Message → Option (Declared Op)) (l : Params) (v : Party) : Protocol (Local I) (Fin 1) Unit :=
   policyCheck v (policy read l)
 
 end Constructions.Policy

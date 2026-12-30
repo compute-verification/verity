@@ -1,9 +1,13 @@
-import evidence.Proofs.Training.Efficiency
-import security.Proofs.Accounting.Declared
+module
+
+public import evidence.Proofs.Training.Efficiency
+public import security.Proofs.Accounting.Declared
 
 /-! The program can vary its actual computation. Even the declaration may
     change. Here the prior counts the choice of description, selected values
     and registered inputs jointly, conditional on a fixed store. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning
 open Accounting

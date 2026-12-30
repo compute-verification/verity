@@ -1,6 +1,9 @@
-import Proofs.Constructions.Flock.Spot.Prefix
-import Proofs.Constructions.Flock.Spot.Shape
-import evidence.Reference.Flock.Play
+module
+
+public import Proofs.Constructions.Flock.Spot.Prefix
+public import Proofs.Constructions.Flock.Spot.Delivery
+public import Proofs.Constructions.Flock.Spot.Protocol
+public import evidence.Reference.Flock.Play
 
 /-!
 # ONE accepted run of a compiled graph, read turn by turn
@@ -9,6 +12,8 @@ import evidence.Reference.Flock.Play
 the tape's coins at each challenge and the prover's reply at each reply, on any tape agreeing at every earlier challenge.
 The last is TWO executions against one `Strategy`: it reads no later coin (`reply_same`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -74,7 +79,7 @@ theorem Turns.present {a : Answers I} (ne : p ≠ v) : ∀ {ks : List (Kind I v)
 /-- **A reached turn of the prover holds `τ`'s reply** to what the log delivered to it before, with this turn's
 arguments last, in Core's run of the table `τ` induces. -/
 theorem obeyed_prefix {X Y : Type} (τ : Strategy) (p : Party) (input : Nat → Provider I Id)
-    (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
+    (g : Protocol (Local I) X Y) (x : X → Option Message) {h : Log} {i : Nat} {xs : List Message}
     {y : Option Message}
     (inside : h ++ [.turn i p (some xs) y] <+: ((play (τ.answers p input g x) g x).run []).2) :
     y = τ (delivered p h ++ [xs]) := by
@@ -105,8 +110,8 @@ theorem prefix_of_at {L : Log} {m : Nat} {e : Delivery} (at_ : L[m]? = some e) :
 
 /-- Entry `k` of a run's log is the entry of the graph's turn `k`, from the log before it. -/
 theorem entry_at {a : Answers I} (prover : a.prover = p) (other : v ≠ p) {n : Nat} (N : Normalized I p v n)
-    {g : Graph I n} (prepared : N.graph = .ok g) (x : Fin n → Option Message) {k : Nat} {e : Delivery} {kind : Kind I v}
-    (at_ : ((play a g x).run []).2[k]? = some e) (is_ : (kinds N.source)[k]? = some kind) :
+    {g : Protocol (Local I) (Fin n) Unit} (prepared : N.graph = g) (x : Fin n → Option Message) {k : Nat} {e : Delivery} {kind : Kind I v}
+    (at_ : ((play a g x).run []).2[k]? = some e) (is_ : (N.slots.map Normalized.Slot.challenge?)[k]? = some kind) :
     Entry a p (((play a g x).run []).2.take k) e kind := by
   obtain ⟨seg, turns, run⟩ := graph_turns a prover other N prepared x
   obtain ⟨len, each⟩ := turns.entries
@@ -118,11 +123,11 @@ theorem entry_at {a : Answers I} (prover : a.prover = p) (other : v ≠ p) {n : 
 
 /-- **One prover on two tapes gives the same reply while the coins agree.** If entry `m` of the first run's log is a
 reached prover turn and `input`, `input'` agree on every earlier challenge, `τ` replies `y` there on `input'`. -/
-theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I p v n) {g : Graph I n}
-    (prepared : N.graph = .ok g) (input input' : Nat → Provider I Id) (x : Fin n → Option Message)
-    {m i : Nat} {xs : List Message} {y : Option Message} (is_ : (kinds N.source)[m]? = some none)
+theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I p v n) {g : Protocol (Local I) (Fin n) Unit}
+    (prepared : N.graph = g) (input input' : Nat → Provider I Id) (x : Fin n → Option Message)
+    {m i : Nat} {xs : List Message} {y : Option Message} (is_ : (N.slots.map Normalized.Slot.challenge?)[m]? = some none)
     (at_ : (((play (τ.answers p input g x) g x).run []).2)[m]? = some (.turn i p (some xs) y))
-    (coins : ∀ (k : Nat) (slot : I v Message × Nat), k < m → (kinds N.source)[k]? = some (some slot) →
+    (coins : ∀ (k : Nat) (slot : I v Message × Nat), k < m → (N.slots.map Normalized.Slot.challenge?)[k]? = some (some slot) →
       input' (nextTurn ((((play (τ.answers p input g x) g x).run []).2).take k) v) slot.1 =
         input (nextTurn ((((play (τ.answers p input g x) g x).run []).2).take k) v) slot.1) :
     (τ.answers p input' g x).reply (nextTurn ((((play (τ.answers p input g x) g x).run []).2).take m) p) = y := by
@@ -136,7 +141,7 @@ theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I
       have := inP.length_le
       simp only [List.length_append, List.length_singleton, List.length_take] at this
       omega
-    obtain ⟨kind, isk⟩ : ∃ kind, (kinds N.source)[h.length]? = some kind :=
+    obtain ⟨kind, isk⟩ : ∃ kind, (N.slots.map Normalized.Slot.challenge?)[h.length]? = some kind :=
       ⟨_, List.getElem?_eq_getElem (klt.trans (List.getElem?_eq_some_iff.mp is_).1)⟩
     obtain ⟨args, rfl⟩ := takek ▸ entry_at (p := p) rfl other N prepared x atk isk
     obtain ⟨args', rfl⟩ := takek' ▸ entry_at (p := p) rfl other N prepared x atk' isk
@@ -149,7 +154,7 @@ theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I
       | some slot =>
         have same := coins h.length slot klt isk
         rw [takek] at same
-        exact congrArg (fun c : Option Message => Delivery.turn _ _ _ (c.bind (Move.sized slot.2))) same)
+        exact congrArg (fun c : Option Message => Delivery.turn _ _ _ (c.bind (Message.sized slot.2))) same)
   obtain ⟨e', inL', alike⟩ := next _ before
   obtain ⟨atm', takem'⟩ := at_of_prefix inL'
   rw [List.length_take, Nat.min_eq_left (Nat.le_of_lt (List.getElem?_eq_some_iff.mp at_).1)] at atm' takem'
@@ -162,33 +167,33 @@ theorem reply_same (τ : Strategy) (other : v ≠ p) {n : Nat} (N : Normalized I
 
 end Turns
 
-theorem sized_some' {c : Option Message} {w : Nat} {z : Message} (h : c.bind (Move.sized w) = some z) :
+theorem sized_some' {c : Option Message} {w : Nat} {z : Message} (h : c.bind (Message.sized w) = some z) :
     c = some z ∧ z.length = w := by
   obtain ⟨m, rfl, sz⟩ := Option.bind_eq_some_iff.mp h
-  unfold Move.sized at sz
+  unfold Message.sized at sz
   split at sz
   · cases sz; exact ⟨rfl, ‹_›⟩
   · cases sz
 
 /-- **ONE accepted run of a compiled graph, turn by turn.** -/
-theorem read_run {src : Interaction Ask "prover" "verifier" (Fin 1) Unit} {g : Graph Ask 1}
-    (prepared : (normalize src).graph = .ok g) (τ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
+theorem read_run {src : Protocol (Port Ask "prover" "verifier") (Fin 1) Unit} {g : Protocol (Local Ask) (Fin 1) Unit}
+    (prepared : normalize src = g) (τ : Strategy) (d : Message) (input : Nat → Provider Ask Id)
     (yes : ((play (τ.answers "prover" input g fun _ => some d) g fun _ => some d).run []).1 () = some [true]) :
     ∃ xs : List Message,
-      (normalize src).canonical (d :: xs) = true ∧
-      (normalize src).decide (d :: xs) = true ∧
-      xs.length = (kinds src).length ∧
-      (∀ (k : Nat) (slot : Ask "verifier" Message × Nat), (kinds src)[k]? = some (some slot) →
-        ∃ z, xs[k]? = some z ∧ input (((kinds src).take k).countP Option.isSome) slot.1 = some z ∧
+      (Normalize.schedule src).canonical (d :: xs) = true ∧
+      (Normalize.schedule src).decide (d :: xs) = true ∧
+      xs.length = ((Normalize.schedule src).slots.map Normalized.Slot.challenge?).length ∧
+      (∀ (k : Nat) (slot : Ask "verifier" Message × Nat), ((Normalize.schedule src).slots.map Normalized.Slot.challenge?)[k]? = some (some slot) →
+        ∃ z, xs[k]? = some z ∧ input ((((Normalize.schedule src).slots.map Normalized.Slot.challenge?).take k).countP Option.isSome) slot.1 = some z ∧
           z.length = slot.2) ∧
-      ∀ (k : Nat), (kinds src)[k]? = some none → ∀ input' : Nat → Provider Ask Id,
-        (∀ (k' : Nat) (slot : Ask "verifier" Message × Nat), k' < k → (kinds src)[k']? = some (some slot) →
-          input' (((kinds src).take k').countP Option.isSome) slot.1 =
-            input (((kinds src).take k').countP Option.isSome) slot.1) →
-        (τ.answers "prover" input' g fun _ => some d).reply (((kinds src).take k).countP Option.isNone) =
+      ∀ (k : Nat), ((Normalize.schedule src).slots.map Normalized.Slot.challenge?)[k]? = some none → ∀ input' : Nat → Provider Ask Id,
+        (∀ (k' : Nat) (slot : Ask "verifier" Message × Nat), k' < k → ((Normalize.schedule src).slots.map Normalized.Slot.challenge?)[k']? = some (some slot) →
+          input' ((((Normalize.schedule src).slots.map Normalized.Slot.challenge?).take k').countP Option.isSome) slot.1 =
+            input ((((Normalize.schedule src).slots.map Normalized.Slot.challenge?).take k').countP Option.isSome) slot.1) →
+        (τ.answers "prover" input' g fun _ => some d).reply ((((Normalize.schedule src).slots.map Normalized.Slot.challenge?).take k).countP Option.isNone) =
           xs[k]? := by
   obtain ⟨seg, run, eq⟩ := graph_turns (p := "prover")
-    (τ.answers "prover" input g fun _ => some d) rfl (by decide) (normalize src) prepared (fun _ => some d)
+    (τ.answers "prover" input g fun _ => some d) rfl (by decide) (Normalize.schedule src) prepared (fun _ => some d)
   have one : List.ofFn (fun _ : Fin 1 => some d) = [some d] := by simp
   rw [one] at eq
   have log := congrArg Prod.snd eq
@@ -202,13 +207,13 @@ theorem read_run {src : Interaction Ask "prover" "verifier" (Fin 1) Unit} {g : G
   | cons d' xs =>
     simp only [List.singleton_append, List.map_cons, List.cons.injEq, Option.some.injEq] at all
     obtain ⟨rfl, all⟩ := all
-    have decided : (normalize src).decide (d :: xs) = true := by simpa using verdict
-    have canonical : (normalize src).canonical (d :: xs) = true := (normalize src).canonical_of_decide _ decided
+    have decided : (Normalize.schedule src).decide (d :: xs) = true := by simpa using verdict
+    have canonical : (Normalize.schedule src).canonical (d :: xs) = true := (Normalize.schedule src).canonical_of_decide _ decided
     have ne : ("prover" : Party) ≠ "verifier" := by decide
     refine ⟨xs, canonical, decided, ?_, ?_, ?_⟩
     · have := congrArg List.length all
-      rw [run.results_length, List.length_map] at this
-      exact this.symm
+      rw [run.results_length] at this
+      simpa only [List.length_map] using this.symm
     · intro k slot is_
       obtain ⟨_, _, z, -, vz, cz, -, nv⟩ := run.present ne all k _ is_
       have h := sized_some' cz
@@ -224,7 +229,7 @@ theorem read_run {src : Interaction Ask "prover" "verifier" (Fin 1) Unit} {g : G
         rw [log, List.getElem?_append_left lt]; exact at_
       have takeL : ∀ k', k' ≤ k → L.take k' = seg.take k' := fun k' le => by
         rw [log]; exact List.take_append_of_le_length (by omega)
-      have rs := reply_same τ (p := "prover") (v := "verifier") (by decide) (normalize src) prepared input input'
+      have rs := reply_same τ (p := "prover") (v := "verifier") (by decide) (Normalize.schedule src) prepared input input'
         (fun _ => some d) (m := k) (i := i) (xs := args) (y := some z) is_ (by rw [← hL]; exact atL)
         (by
           intro k' slot klt is_k

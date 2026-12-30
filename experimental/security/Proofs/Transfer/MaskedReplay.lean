@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Reproduce
-import security.Proofs.Transfer.Sources
+module
+
+public import security.Proofs.Transfer.Reproduce
+public import security.Proofs.Transfer.Sources
 
 /-! The source assignment is chosen using a set of successful draws.
 It then applies to every other draw with the same wiring. Fix an effective
 mask and re-create the original challenge. The target bits are constants.
 Only the supplied gate positions can depend on the mask, never on the task input. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical

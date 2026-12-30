@@ -1,9 +1,13 @@
-import constructions.ForcedReads.Count
+module
+
+public import constructions.ForcedReads.Count
 
 /-! Passes, counted. A run is a memory and a sequence of passes, each with its own coins (`Pass`). If, whatever
     came before a pass, an event of that pass holds on at most c of the (memory, pass) pairs, the runs
     of P passes on which it holds in some pass are at most P times that share (`passes_count`): fix
     what came before the pass, count the pass, sum. Every theorem is a COUNT over executions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

@@ -1,8 +1,12 @@
-import constructions.Registration.Honest
-import constructions.Registration.Sound
+module
+
+public import constructions.Registration.Honest
+public import constructions.Registration.Sound
 
 /-! The hypotheses of `head_binds` and of `registeredAtSetup` hold together with no collision: a log of two
     values under a hash that is its text, so that the conclusion is that the logs are one. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Registration
 open Verity Rounds

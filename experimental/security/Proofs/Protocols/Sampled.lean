@@ -1,6 +1,10 @@
-import security.Definitions.Protocols.Sampled
+module
+
+public import security.Definitions.Protocols.Sampled
 
 /-! What SPOT over a base argument preserves. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Sampled
 universe u

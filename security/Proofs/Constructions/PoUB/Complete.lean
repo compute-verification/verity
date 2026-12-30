@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUB.Compose
+module
+
+public import Proofs.Constructions.PoUB.Compose
 
 /-!
 # PoUB (P2): completeness
@@ -6,6 +8,8 @@ import Proofs.Constructions.PoUB.Compose
 `complete`: the check accepts exactly the logs that meet the relation, their coins whole. `HonestAccepted`, open: an honest
 log exists on every request; `Accept.accept_ok` is one case of it, on `Accept.Presentable`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

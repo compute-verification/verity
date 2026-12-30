@@ -1,15 +1,21 @@
-import security.Proofs.Protocols.Slots
-import security.Proofs.Protocols.Scripts
+module
+
+public import security.Proofs.Protocols.Slots
+public import security.Proofs.Protocols.Scripts
 
 /-! Exact leakage of the concealed compiler, including partial honest
     replies. Fix the answers first. The first undelivered batch determines
     every skip, but the failing slot inside that batch stays private. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
 open Normalized (Slot)
 open Schedule Verity.Security Verity.Security.Leakage
 variable {I : Inputs} {p v : Party} {n k : Nat} {X R : Type}
-    {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
+    {ss : Layout I p v} {a : Protocol.Concealed I p v n} {commit : Commit}
     {randomness : List Message} {cs : Nat → Option Message} {supply : Supply I}
     {h : Channel} {xs ws : List Message} {real : Tape → Prefix a}
 
@@ -274,9 +280,9 @@ theorem total_stop {other : Supply I} {ys : List Message}
     continuation can use the whole public prefix. Only the stopping
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
-theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Graph.Outer I} {g : Graph I n}
-    (concealed : (normalize source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
+theorem private_stopping_on_iff {T : Type} {source : Protocol (Port I p v) (Fin n) Unit}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)
     (provider : X → R → Supply I)
@@ -286,7 +292,7 @@ theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) U
     (resume : (Nat → Option Message) → PrefixView → List View)
     (dummy : (Nat → Option Message) → Nat → Nat → Message)
     (read : (Nat → Option Message) → View → Option Nat) :
-    let ss := (normalize source).slots
+    let ss := (Normalize.schedule source).slots
     let first := fun x r => prefixSupply (provider x r) blind
     let joint := fun x (rt : R × Tape) t => combined ss (first x rt.1 rt.2) (late x rt t)
     let draws := rs.flatMap fun r => (tapes randomness (depth ss)).map fun t => (r,t)
@@ -327,9 +333,9 @@ theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) U
     continuation can use the whole public prefix. Only the stopping
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
-theorem private_stopping_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Graph.Outer I} {g : Graph I n}
-    (concealed : (normalize source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
+theorem private_stopping_iff {T : Type} {source : Protocol (Port I p v) (Fin n) Unit}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)
     (provider : X → R → Supply I)
@@ -338,7 +344,7 @@ theorem private_stopping_iff {T : Type} {source : Interaction I p v (Fin n) Unit
     (efficient : List View → Prop) (reference : X) (ok : supported reference)
     (resume : (Nat → Option Message) → PrefixView → List View)
     (read : (Nat → Option Message) → View → Option Nat) :
-    let ss := (normalize source).slots
+    let ss := (Normalize.schedule source).slots
     let first := fun x r => prefixSupply (provider x r) blind
     let joint := fun x (rt : R × Tape) t => combined ss (first x rt.1 rt.2) (late x rt t)
     let draws := rs.flatMap fun r => (tapes randomness (depth ss)).map fun t => (r,t)

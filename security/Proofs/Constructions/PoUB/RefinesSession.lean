@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUB.Refines
-import Proofs.Constructions.PoUB.Sound
+module
+
+public import Proofs.Constructions.PoUB.Refines
+public import Proofs.Constructions.PoUB.Sound
 
 /-!
 # PoUB: the deployed check of a whole session is the library's
@@ -7,6 +9,8 @@ import Proofs.Constructions.PoUB.Sound
 `refines`: where the deployed check accepts, the library's `accepts` accepts the decoded messages, for a canonical plan
 (`Canonical`), which the decoder ensures (`canonical_of_decoded`). `Planned` is what the replay keeps beside `Good`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

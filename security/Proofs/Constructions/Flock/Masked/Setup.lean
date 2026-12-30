@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Masked.Table
-import Proofs.Constructions.Flock.Masked.Knowledge
-import Proofs.Constructions.Flock.Run.Ops
-import Proofs.Flock.Recursive.Witness
-import evidence.Reference.Flock.Session
+module
+
+public import Proofs.Constructions.Flock.Masked.Table
+public import Proofs.Constructions.Flock.Masked.Knowledge
+public import Proofs.Constructions.Flock.Run.Ops
+public import Proofs.Flock.Recursive.Witness
+public import evidence.Reference.Flock.Session
 
 /-!
 # What the masked executable's setup and verifier accept
@@ -10,6 +12,8 @@ import evidence.Reference.Flock.Session
 `maskedTable_of_setup`: masked setup gives the deployed masked table. `masked_verify`: the masked verifier accepts
 only where `Zk.verify` does.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

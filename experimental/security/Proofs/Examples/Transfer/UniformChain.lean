@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.NandChain
-import security.Proofs.Transfer.Density
-import security.Proofs.Transfer.Cover
+module
+
+public import security.Proofs.Examples.Transfer.NandChain
+public import security.Proofs.Transfer.Density
+public import security.Proofs.Transfer.Cover
 
 /-! Independent fair inputs give a cheap way to predict the very
     same output vector. A zero resets the accumulator to true. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.NandChain
 open Verity Program Classical

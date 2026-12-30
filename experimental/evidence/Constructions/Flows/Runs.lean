@@ -1,8 +1,14 @@
-import evidence.Constructions.Flows.Carry
+module
+
+public import evidence.Constructions.Flows.Carry
 
 /-! How many steps an evaluation runs, read off the graph alone: at most
     `workOf` whatever the inputs, also when it is refused, and exactly that
     when it is accepted and both arms of each conditional have one length. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Local
 

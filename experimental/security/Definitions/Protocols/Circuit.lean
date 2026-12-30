@@ -1,5 +1,7 @@
-import verity.protocols.Message
-import verity.circuits.Description
+module
+
+public import verity.protocols.Message
+public import verity.circuits.Description
 
 /-! The relation of an argument for one circuit against commitments.
     The statement fixes the circuit, the gates whose equations are claimed,
@@ -7,6 +9,8 @@ import verity.circuits.Description
     commitment. A witness is one trace with an opening for every tuple.
     Registration, sampling, workload identity and resource thresholds
     belong to the protocols that call the argument. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 variable {Op : Nat → Type} {Blind : Type} {width : Nat}

@@ -1,4 +1,8 @@
+module
+
 /-! Finite experiments. Counts keep all outcomes, including refusals. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 variable {Run : Type}

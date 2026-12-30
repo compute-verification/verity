@@ -1,11 +1,15 @@
-import constructions.Registration.Protocol
-import constructions.Common.Break
-import constructions.Common.Chain
-import security.Proofs.Protocols.Registration
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.Registration.Protocol
+public import constructions.Common.Break
+public import constructions.Common.Chain
+public import security.Proofs.Protocols.Registration
+public import security.Proofs.Protocols.Strategy
 
 /-! What an accepted run of the registration log check establishes, for any prover. ONE execution,
     no coin, error 0; the only break is a collision of the hash, which `head_binds` returns. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Registration
 open Verity Rounds Rounds.Execution Constructions.Common

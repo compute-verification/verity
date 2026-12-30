@@ -1,4 +1,6 @@
-import security.Proofs.Examples.Transfer.Guess
+module
+
+public import security.Proofs.Examples.Transfer.Guess
 
 /-! One fresh ideal hash query per value. Check all replies and reveal
 no feedback until the end. In round j the prover gets the answer d j
@@ -9,6 +11,8 @@ A tape z records every public nonce, the queried answers d, and any
 independent coins. We can even allow the prover to see this tape early.
 For an online prover, sampling d first has the same law as answering the
 queries in order, since each round uses a fresh random function once. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Classical

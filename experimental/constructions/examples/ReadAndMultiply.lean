@@ -1,10 +1,18 @@
-import constructions.PearlPlus.MatrixWords
-import constructions.PearlPlus.Matches
-import constructions.PearlPlus.Complete
-import constructions.ForcedReads.Sound
+module
+
+public import constructions.Common.Exchange
+meta import constructions.Common.Exchange
+public import constructions.PearlPlus.MatrixWords
+public import constructions.ForcedReads.Sound
+meta import constructions.PearlPlus.MatrixWords
+meta import constructions.ForcedReads.Sound
 
 /-! The interaction issues challenges. Only the second output is hashed.
 The local laws concern useful values. Acceptance concerns the selected items. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Constructions.Examples
 
@@ -27,24 +35,23 @@ theorem respond_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
     (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
     let L := rowNoise c rootB A blindA
     let R : Matrix UInt16 k n := columnNoise c rootB
-    (scheme.forcedMatmul removeNoise c (packTile I J A B rootB blindA blindB)).map (mapResponse scheme.digest) =
+    (scheme.decodedProduct removeNoise c (packTile I J A B rootB blindA blindB)).map (mapResponse scheme.digest) =
       some (Prod.map words id (respond (rows I L) (cols J R) (rows I A) (cols J B))) := by
-  rw [forcedMatmul_words]
+  rw [modular_words]
   rfl
 
-theorem order (p v : Party) (challengeBits sampleBits : Nat) :
-    let challenge : Move Ask p v PoUWReply 1 := .challenge (.salt v, challengeBits)
-    let commit : Move Ask p v PoUWReply 1 := .reply .ticket (.work p) fun w xs =>
-      w.form scheme (xs 0)
-    let sample : Move Ask p v PoUWReply 1 := .challenge (.sample v, sampleBits)
-    let showRows : Move Ask p v PoUWReply 2 := .reply .opening (.work p) fun w xs =>
-      w.openings scheme (xs 0) (xs 1)
-    messages scheme p v challengeBits sampleBits =
-      (.step challenge #v[0] <|
-       .step commit    #v[1] <|
-       .step sample    #v[2] <|
-       .step showRows  #v[1,3] <|
-       .ret id) := rfl
+-- Bind both operands before releasing the challenge. Keep Y local and send a digest.
+example {D : Type} (commit : Matrix UInt16 m k × Matrix UInt16 k n → D)
+    (issue : Nat → D → Nat) (r rootB : Nat) (blind : Fin m → Nat)
+    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
+    let compute := fun c (x : Matrix UInt16 m k × Matrix UInt16 k n) =>
+      modular rootB blind c x.1 x.2 |> mapResponse (scheme.digest ∘ words)
+    let c := issue r (commit (A,B))
+    (Common.runExchange commit issue compute (A,B) r).2 =
+      some (matmul dot A B, (compute c (A,B)).2) := by
+  intro compute c
+  rw [Common.runExchange_result]
+  exact congrArg some (Prod.ext (noisyMatmul_correct ..) rfl)
 
 -- An arbitrary prover supplies lists. The check alone does not certify their dimensions.
 theorem accepted {challengeBits sampleBits : Nat}
@@ -52,13 +59,13 @@ theorem accepted {challengeBits sampleBits : Nat}
     (ok : verdict scheme challengeBits sampleBits P d challenge sample = some [true]) :
     EverySampledProduct scheme P d challenge sample fun
       c x committed withinBound =>
-        ∃ T, scheme.forcedMatmul removeNoise c x = some (plain x, T) ∧
+        ∃ T, scheme.decodedProduct removeNoise c x = some (plain x, T) ∧
           committed (scheme.digest T) ∧
           scheme.within x.shape x.tile T = withinBound := by
   apply EverySampledProduct.of_verdict ok
   intro c x T committed product digest _
   refine ⟨T, ?_, digest, rfl⟩
-  unfold Scheme.forcedMatmul
+  unfold Scheme.decodedProduct
   rw [product, Option.map_some, Toy.denoises c x T product]
 
 -- Acceptance requires valid evidence. Each draw has its own work bound.
@@ -101,20 +108,24 @@ def calls : List (Matrix UInt16 2 2 × (Fin 2 → Nat)) :=
 def blindB (j : Fin 2) := 91 + j.val
 def w := witness B blindB calls
 
+-- For these calls only B is registered. The commitment function deliberately
+-- ignores A. The full protocol batches the two digests in one ticket.
 def results :=
-  let rootB := scheme.commit (packRows (flip B) blindB)
-  let c := scheme.salt (unword Toy.c1) [rootB]
-  let R : Matrix UInt16 2 2 := columnNoise c rootB
-  calls.map fun (A, blind) => respond (rowNoise c rootB A blind) R A B
+  let register := fun x : Matrix UInt16 2 2 × Matrix UInt16 2 2 =>
+    scheme.commit (packRows (flip x.2) blindB)
+  let issue := fun r root => scheme.salt r [root]
+  calls.mapM fun (A, blind) =>
+    let compute := fun c (x : Matrix UInt16 2 2 × Matrix UInt16 2 2) =>
+      modular (register x) blind c x.1 x.2 |> mapResponse (scheme.digest ∘ words)
+    (Common.runExchange register issue compute (A,B) (unword Toy.c1)).2
 
 def run (sample : Message) :=
-  graph scheme "prover" "verifier" 32 32
-    |> outcome (honest scheme w) "prover" (coins Toy.c1 sample) (w.declaration scheme)
+  verdict scheme 32 32 (honest scheme w) (w.declaration scheme) Toy.c1 sample
 
-#eval results.map (words ∘ Prod.fst)
-#guard results.map (words ∘ Prod.fst) == [[3,1,1,5], [2,6,5,3]]
-#guard (results.mapIdx fun i p => p.2 :: w.blind i) ==
-  w.leaves scheme (scheme.salt (unword Toy.c1) (w.operands.map scheme.commit))
+#eval results.map (List.map (words ∘ Prod.fst))
+#guard results.map (List.map (words ∘ Prod.fst)) == some [[3,1,1,5], [2,6,5,3]]
+#guard (results.map fun xs => xs.mapIdx fun i p => p.2 :: w.blind i) ==
+  some (w.leaves scheme (scheme.salt (unword Toy.c1) (w.operands.map scheme.commit)))
 #guard run Toy.c2 == some [true]
 #guard run (word 31 6) == none
 
@@ -196,9 +207,9 @@ variable (S : Scheme)
 
 -- This is the graph for any number of passes. A reply sees the earlier messages.
 theorem order (p v : Party) (passes : List (List Event)) :
-    let send (r : Reply) (n : Nat) : Move Ask p v Reply n :=
+    let send (r : Reply) (n : Nat) : Port Ask p v Reply n :=
       .reply r (.plan p) (encodedReply S passes)
-    let challenge (w n : Nat) : Move Ask p v Reply n := .challenge (.coin v w, w)
+    let challenge (w n : Nat) : Port Ask p v Reply n := .challenge (.coin v w, w)
     let turns := fun event => match event with
       | Event.write _ => [send .commitment, challenge S.widths.key]
       | .rekey _ => [challenge S.widths.key]

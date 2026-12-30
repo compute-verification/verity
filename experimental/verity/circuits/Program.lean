@@ -1,6 +1,10 @@
-import verity.Dataflow
-import verity.circuits.Description
-import verity.protocols.Message
+module
+
+public import verity.Dataflow
+public import verity.circuits.Description
+public import verity.protocols.Message
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity
@@ -183,7 +187,7 @@ end State
 def Build (Op : Nat → Type) (α : Type) :=
   (α → Snapshot Op → State Op) → Snapshot Op → State Op
 
-instance : Monad (Build Op) where
+instance instMonadBuild : Monad (Build Op) where
   pure x := fun k => k x
   bind p f := fun k => p fun x => f x k
 

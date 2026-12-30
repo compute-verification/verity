@@ -1,7 +1,9 @@
-import Proofs.Veil.Sound
-import Proofs.Core.Game.StatClose
-import Mathlib.LinearAlgebra.Lagrange
-import security.Definitions.Argument
+module
+
+public import Proofs.Veil.Sound
+public import Proofs.Core.Game.StatClose
+public import Mathlib.LinearAlgebra.Lagrange
+public import security.Definitions.Argument
 
 /-!
 # VEIL hides
@@ -10,6 +12,8 @@ Special honest-verifier zero knowledge of one masked repetition, about the distr
 fixed in advance. `inner_SHVZK`: the inner argument's view is simulated exactly. `MaskedRun.shvzk`: the whole view is as
 close to the simulator's as the masked messages are to theirs.
 -/
+
+@[expose] public section
 
 namespace Veil
 

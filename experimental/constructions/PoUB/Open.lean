@@ -1,6 +1,10 @@
-import constructions.PoUB.Numbers
+module
+
+public import constructions.PoUB.Numbers
 
 /-! What is open, as a `Prop`, with the caller that needs it and what is proved toward it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Common

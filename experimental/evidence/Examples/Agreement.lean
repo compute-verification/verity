@@ -1,6 +1,12 @@
-import evidence.Proofs.Reference.Matrix
-import security.Proofs.Protocols.Policy
-import evidence.Examples.Rounds.Period
+module
+
+public import evidence.Proofs.Reference.Matrix
+public import security.Proofs.Protocols.Policy
+public import evidence.Examples.Rounds.Period
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix
@@ -72,7 +78,7 @@ theorem sampledStep (d : Commitments) (xs : List Message) (ok : checkFrames d xs
 open Verity.Properties
 
 /-- One four-party period with the transparent base argument. -/
-def direct : Protocol Input := combined.toOption.get (by with_unfolding_all rfl)
+def direct : RoundList Input := combined.toOption.get (by with_unfolding_all rfl)
 
 /-- Positions here belong to the children. The compiler supplies their
     locations in the joint history. Each child reads the declaration at 0. -/

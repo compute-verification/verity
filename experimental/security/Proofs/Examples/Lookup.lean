@@ -1,7 +1,13 @@
-import security.Proofs.InputComplexity.Delivery
+module
+
+public import security.Proofs.InputComplexity.Delivery
 
 /-! One bit of output. Both orders have 2n+1 one-bit ports, then one
     empty port. They differ only in the order of the external bits. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.Lookup
 open Program InputComplexity

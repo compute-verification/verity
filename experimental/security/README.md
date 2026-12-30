@@ -122,7 +122,7 @@ Fix **one verifier** and **one enforced set** $\mathcal E$ across all prover inp
 
 A [bounded interaction](../verity/protocols/Dataflow.lean) can choose branches and iteration counts from earlier messages. Public parameters bound both arms and every loop. Private choices can affect the next step through a prover reply. Both inner parties may see the full preceding transcript. Keep an independent attester outside this transformation.
 
-[Normalization](../verity/protocols/proof/Normalize.lean) reserves a slot for every possible reply and challenge. An unused reply must contain zeros. The verifier still sends fresh bits in every reached challenge slot. **Before each message arrives**, both parties can tell from the preceding messages whether the original argument uses it. [`Normalized.project`](../verity/protocols/proof/Normalize.lean) keeps exactly those messages, in order.
+[Normalization](../verity/protocols/proof/Normalize.lean) reserves a slot for every possible reply and challenge. An unused reply must contain zeros. The verifier still forwards the supplied bits in every reached challenge slot. The [same graph](../evidence/Proofs/Examples/Recursion.lean) can forward a constant bit or a uniform one. Freshness is a claim about the input distribution given the history before release. **Before each message arrives**, both parties can tell from the preceding messages whether the original argument uses it. [`Normalized.project`](../verity/protocols/proof/Normalize.lean) keeps exactly those messages, in order.
 
 * **Acceptance.** [`Normalize.replay_iff`](Proofs/Protocols/Normalize.lean) proves that on every complete transcript with the required widths and zero padding, the padded verifier accepts exactly when the original argument accepts the projection. Both reject malformed branch selectors. Replay checks the widths and challenge requests and recomputes the public functions. Prover replies are arbitrary. [`Normalize.period_replay`](Proofs/Protocols/Normalize.lean) starts from the actual period verdict and uses the exact declaration approved by policy.
 * **Randomness.** [`Normalized.publicCoins`](Proofs/Protocols/Recursion.lean) assumes that each reserved challenge is uniform given the full history before release. Include earlier unused bits and any other information the prover has. Then each projected challenge of that width is uniform given its position and that same history. Count all runs, including refusals. A run that reaches a challenge must receive its bits, even if the prover later aborts. [`projected_iff`](Proofs/Protocols/Recursion.lean) connects each projected challenge to the slot that supplied it.
@@ -171,7 +171,7 @@ The stopping point records whether the public statement is available and, if it 
 
 #### How to run the test
 
-Take the [normalized slots](../verity/protocols/proof/Normalize.lean) of a two-party `Interaction`. Both arms of a choice and every copy of a bounded scan reserve slots. The public inputs, layout, prover implementation and distribution of private tapes are fixed. Only the secret varies.
+Take the [normalized slots](../verity/protocols/proof/Normalize.lean) of `Protocol (Port I p v) X Y`. Both arms of a choice and every copy of a bounded scan reserve slots. The public inputs, layout, prover implementation and distribution of private tapes are fixed. Only the secret varies.
 
 1. Write down a script giving an arbitrary bit string or refusal at each challenge position. Include malformed strings. Draw a private tape for the inner prover.
 2. Walk the slots in order. Append the scripted answer at each challenge, even an inactive one. At a reply, evaluate the source predicate on the prefix. Append the correctly sized reply if active and zeros of that width otherwise.
@@ -196,7 +196,7 @@ For a deterministic prover, compare the two results directly. With random tapes,
 
 #### From full zero knowledge back to the source
 
-[**`private_stopping_iff`**](Proofs/Protocols/Stopping.lean) proves the equivalence for Core’s actual `normalize → conceal → recurse` execution. Work backwards through these lemmas. Each row removes one part of the experiment.
+[**`private_stopping_iff`**](Proofs/Protocols/Stopping.lean) proves the equivalence for the graph returned by `inner |> recurse blinding commit outer`. Work backwards through these lemmas. Each row removes one part of the experiment.
 
 | Step | What remains to prove | Why the reduction works |
 |---|---|---|
@@ -205,7 +205,7 @@ For a deterministic prover, compare the two results directly. With random tapes,
 | [`private_prefix_iff`](Proofs/Protocols/Scripts.lean) | Equality of the chosen prefix observation for each script | The continuation uses the public boundary. It suffices to read a statistic whose distribution determines the boundary distribution. |
 | [`stopping_iff`](Proofs/Protocols/Stopping.lean) | Equality of $K_c$ laws | Given the stopping point, fresh commitments to zeros reproduce the visible batches. Conversely the prefix log and statement availability reveal $K_c$. |
 | [`total_stop`](Proofs/Protocols/Stopping.lean) | A sufficient local check | If every reached reply succeeds, only the script can cause a stop. |
-| [`TotalReplies.normalize`](Proofs/Protocols/Interaction.lean) | A check on one operation | Total replies on arbitrary input wires suffice for totality of the whole normalized graph. |
+| [`TotalReplies.normalize`](Proofs/Protocols/Replies.lean) | A check on one operation | Total replies on arbitrary input wires suffice for totality of the whole normalized graph. |
 
 **Why can we fix the answers?** Pick a candidate log $h$ and an adaptive auditor $A$. If a recorded answer disagrees with what $A$ would do given the earlier log and current arguments, $h$ has probability zero. Otherwise form a script from the recorded answers. On the same prover tape, the scripted run produces $h$ exactly when the adaptive run does. [`script_fiber`](Proofs/Protocols/Scripts.lean) proves this by replaying the graph, including local computations, skips and branch choices. In Core the script index is the number of previous observations, starting at zero. A skip or choice occupies a position and needs no answer. The script can differ for each candidate log. The proof establishes exact equality of laws and supplies no algorithm for efficient sampling.
 
@@ -223,19 +223,21 @@ This explains why a condition on uncompiled source syntax alone cannot character
 
 #### How the local proofs compose
 
+The table follows the intermediate values inside `recurse`. Both `normalize inner` and `recurse blinding commit outer inner` derive the same schedule. [`Normalize.graph_iff`](Proofs/Protocols/Normalize.lean) applies to the fixed graph. [`transfer_recurse`](Proofs/Protocols/Transfer.lean) applies to the recursive graph and charges the errors for obtaining a checked opening and relating it to the original replies.
+
 Start with the [two-node example](../evidence/Proofs/Examples/Privacy.lean) and the [interaction rule](../verity/README.md#from-a-computation-to-an-interaction). Follow one of two independent arguments through the same program.
 
 | Program | Availability and privacy | Acceptance |
 |---|---|---|
 | One operation | [`TotalMove`](Properties/Slots.lean) checks the provider and width on every input. A challenged computation needs a live send request. | [`replay_challenged_eq`](Proofs/Protocols/Normalize.lean) reads the expected challenge and response, checks both widths and verifies the response. |
-| `interact rule g` | [`TotalReplies.interact`](Proofs/Protocols/Interaction.lean) lifts local availability to the graph. | [`replay_interact`](Proofs/Protocols/Normalize.lean) lifts an operation’s verifier semantics to the graph, including the unused transcript suffix. |
-| `normalize inner` | [`TotalReplies.normalize`](Proofs/Protocols/Interaction.lean) implies totality on reached histories. [`total_stop`](Proofs/Protocols/Stopping.lean) makes stopping public. | [`replay_iff`](Proofs/Protocols/Normalize.lean) identifies a canonical accepting transcript with accepting replay of its active projection. |
-| `fixed.conceal blinding commit` | [`private_conceal`](Proofs/Protocols/Slots.lean) simulates the prefix for each adaptive auditor. It needs no acceptance premise. | [`ready_conceal`](Proofs/Protocols/Slots.lean) uses perfect source replay to obtain a true statement on a well-formed delivery. It needs no hiding premise. |
+| `g.expand (implement rule)` | [`TotalReplies.expand`](Proofs/Protocols/Replies.lean) lifts local availability to the graph. | [`replay_expand`](Proofs/Protocols/Normalize.lean) lifts an operation’s verifier semantics to the graph, including the unused transcript suffix. |
+| `fixed := Normalize.schedule inner` | [`TotalReplies.normalize`](Proofs/Protocols/Replies.lean) implies totality on reached histories. [`total_stop`](Proofs/Protocols/Stopping.lean) makes stopping public. | [`replay_iff`](Proofs/Protocols/Normalize.lean) identifies a canonical accepting transcript with accepting replay of its active projection. |
+| `hidden ← fixed.conceal blinding commit` | [`private_conceal`](Proofs/Protocols/Slots.lean) simulates the prefix for each adaptive auditor. It needs no acceptance premise. | [`ready_conceal`](Proofs/Protocols/Slots.lean) uses perfect source replay to obtain a true statement on a well-formed delivery. It needs no hiding premise. |
 | `hidden.recurse outer` | [`resume_close`](Proofs/Protocols/Adaptive.lean) handles the three continuations. [`private_recurse`](Proofs/Protocols/Privacy.lean) composes their simulation with prefix privacy. | [`perfect_iff`](Proofs/Protocols/Completeness.lean) characterizes honest success. [`ready_generated`](Proofs/Protocols/Completeness.lean) handles individual honest draws. Soundness has its own assumptions below. |
 
-**How local is totality?** The easiest rule checks a reply on arbitrary wires. It composes through `comp`, `withInput`, both arms, maps and scans. This can overstate the work. A decoder may fail on values its predecessor never emits. [`Total.append_iff`](Proofs/Protocols/Interaction.lean) gives the exact weaker obligation for two consecutive slot lists. Prove the first part total, then prove the suffix total only on histories the first part can produce.
+**How local is totality?** The easiest rule checks a reply on arbitrary wires. It composes through `comp`, `withInput`, both arms, maps and scans. This can overstate the work. A decoder may fail on values its predecessor never emits. [`Total.append_iff`](Proofs/Protocols/Replies.lean) gives the exact weaker obligation for two consecutive slot lists. Prove the first part total, then prove the suffix total only on histories the first part can produce.
 
-**How local is stopping?** Keep the same secret, tape and complete history across the boundary. [`stopAt_append`](Proofs/Protocols/Interaction.lean) adds every suffix challenge to the skip count if the prefix failed. Otherwise it runs the suffix at the reached history, advancing the challenge and reply indices separately. Comparing isolated fragments after averaging out shared randomness is unsound. For instance, reveal a fair bit $r$ in one fragment and $r \oplus x$ in the next. Each marginal is uniform and the pair reveals $x$.
+**How local is stopping?** Keep the same secret, tape and complete history across the boundary. [`stopAt_append`](Proofs/Protocols/Replies.lean) adds every suffix challenge to the skip count if the prefix failed. Otherwise it runs the suffix at the reached history, advancing the challenge and reply indices separately. Comparing isolated fragments after averaging out shared randomness is unsound. For instance, reveal a fair bit $r$ in one fragment and $r \oplus x$ in the next. Each marginal is uniform and the pair reveals $x$.
 
 #### How to prove privacy for a new protocol
 

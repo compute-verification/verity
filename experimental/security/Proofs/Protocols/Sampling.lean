@@ -1,4 +1,8 @@
-import security.Proofs.Protocols.SPOT
+module
+
+public import security.Proofs.Protocols.SPOT
+
+@[expose] public section
 
 namespace Verity.Security
 open SPOT.Table

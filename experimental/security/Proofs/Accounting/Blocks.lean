@@ -1,5 +1,9 @@
-import security.Proofs.Models.Hardware
-import security.Proofs.Accounting.Cut
+module
+
+public import security.Proofs.Models.Hardware
+public import security.Proofs.Accounting.Cut
+
+@[expose] public section
 
 namespace Verity.Placement
 variable {Op : Nat → Type} {L : Type}

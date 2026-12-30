@@ -1,8 +1,14 @@
-import security.Proofs.Protocols.Execution
+module
+
+public import security.Proofs.Protocols.Execution
 
 /-! Every turn a played log records carries its party's next index: the
     number of that party's reached turns before it. A prover's k-th reached
     turn therefore holds entry k of its reply table. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity
@@ -14,12 +20,12 @@ theorem interactFlow_related {m m' : Type → Type} [Monad m] [Monad m'] {R : �
     (pure : ∀ {X : Type} (x : X), R (pure x) (pure x))
     (bind : ∀ {X Y : Type} {w : m X} {w' : m' X} {f : X → m Y} {f' : X → m' Y},
       R w w' → (∀ x, R (f x) (f' x)) → R (w >>= f) (w' >>= f'))
-    {reply : ∀ {n : Nat}, Action I n → Option (List Message) → m (Option Message)}
-    {reply' : ∀ {n : Nat}, Action I n → Option (List Message) → m' (Option Message)}
+    {reply : ∀ {n : Nat}, Local I n → Option (List Message) → m (Option Message)}
+    {reply' : ∀ {n : Nat}, Local I n → Option (List Message) → m' (Option Message)}
     {deliver : List Party → Option Bool → m Unit} {deliver' : List Party → Option Bool → m' Unit}
-    (turn : ∀ {n : Nat} (op : Action I n) (args : Option (List Message)), R (reply op args) (reply' op args))
+    (turn : ∀ {n : Nat} (op : Local I n) (args : Option (List Message)), R (reply op args) (reply' op args))
     (choice : ∀ (ps : List Party) (b : Option Bool), R (deliver ps b) (deliver' ps b))
-    (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
+    (g : Protocol (Local I) X Y) (x : X → Option Message) :
     R (interactFlow g (fun op => op) reply deliver x) (interactFlow g (fun op => op) reply' deliver' x) := by
   have iterate : ∀ {S X Y : Type} {n : Nat} {f : Fin n → (S ⊕ X → Option Message) → m (S ⊕ Y → Option Message)}
       {f' : Fin n → (S ⊕ X → Option Message) → m' (S ⊕ Y → Option Message)}, (∀ i x, R (f i x) (f' i x)) →
@@ -77,7 +83,7 @@ private theorem Keeps.pure (x : X) : Keeps (pure x : StateM Log X) := fun _ ok =
 private theorem Keeps.bind {w : StateM Log X} {f : X → StateM Log Y} (a : Keeps w) (b : ∀ x, Keeps (f x)) :
     Keeps (w >>= f) := fun h ok => b _ _ (a h ok)
 
-private theorem keeps_record (a : Answers I) {n : Nat} (op : Action I n) (args : Option (List Message)) :
+private theorem keeps_record (a : Answers I) {n : Nat} (op : Local I n) (args : Option (List Message)) :
     Keeps (record a op args) := fun h ok =>
   ok.push _ fun _ _ _ _ eq => by cases eq; rfl
 
@@ -86,14 +92,14 @@ private theorem keeps_select (ps : List Party) (b : Option Bool) : Keeps (select
 
 /-- **Every recorded turn carries its party's next index**, for any graph
     and any answers. -/
-theorem play_indexed (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) :
+theorem play_indexed (a : Answers I) (g : Protocol (Local I) X Y) (x : X → Option Message) :
     Indexed ((play a g x).run []).2 :=
   interactFlow_related (R := fun w _ => Keeps w) (m' := Id) (reply' := fun _ _ => none) (deliver' := fun _ _ => ())
     Keeps.pure Keeps.bind (keeps_record a) keeps_select g x [] fun k _ _ _ _ at_ => by simp at at_
 
 /-- A reached turn of the prover in a played log holds the entry of the
     reply table at the number of its reached turns before it. -/
-theorem play_reply (a : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message)
+theorem play_reply (a : Answers I) (g : Protocol (Local I) X Y) (x : X → Option Message)
     {k i : Nat} {xs : List Message} {y : Option Message}
     (at_ : ((play a g x).run []).2[k]? = some (.turn i a.prover (some xs) y)) :
     i = nextTurn (((play a g x).run []).2.take k) a.prover :=

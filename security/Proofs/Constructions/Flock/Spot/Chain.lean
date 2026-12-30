@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Spot.Argued
-import Proofs.Constructions.Flock.Statement.Registered
+module
+
+public import Proofs.Constructions.Flock.Spot.Argued
+public import Proofs.Constructions.Flock.Statement.Registered
 
 /-!
 # A chain's layout of sixteen pairs of instances, and Flock's tables for its children
@@ -8,6 +10,8 @@ The layout of a chain of pairs (`layout`), a selected child's table read as the 
 instances as Flock's tables for the selected children (`Selects`, `reading`), and an accepted layout as a well-formed chain
 (`chain_of_table`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Spot.CoreStages
-import Proofs.Constructions.Flock.Spot.Children
-import Proofs.Constructions.Flock.Numbers
-import security.Proofs.Protocols.SPOT.Layout
+module
+
+public import Proofs.Constructions.Flock.Spot.CoreStages
+public import Proofs.Constructions.Flock.Spot.Children
+public import Proofs.Constructions.Flock.Numbers
+public import security.Proofs.Protocols.SPOT.Layout
 
 /-!
 # SPOT over Flock at a registered table of sixteen pairs of instances
@@ -10,6 +12,8 @@ import security.Proofs.Protocols.SPOT.Layout
 executable accepted of a selected statement, with Core's `Coverage` at 31 of 32: `TableCount` for any bound on Flock's
 error (`spot_flock_registered`), and `TableRate` at `m = 25` (`rate_registered_25`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -62,9 +66,9 @@ variable (witness : Ask "prover" Wit) (first second : Ask "verifier" Message × 
   (fixed : design d = some (layout R.table.chain (R.table.population / 2) (middle R.table)).design.sampler)
   (msg₁ : Fin (R.table.population / 2) → Message) (msg₂ : Fin 2 → Message)
   (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ k, decode₂ (msg₂ k) = some k)
-  {g : Graph Ask 1}
-  (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
-    (fun _ => moves widths turns check) none)).graph = .ok g)
+  {g : Protocol (Local Ask) (Fin 1) Unit}
+  (prepared : normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
+    (fun _ => moves widths turns check) none) = g)
   (reads : ∀ (a : Fin (R.table.population / 2)) (k : Fin 2) (q : Message),
     encode d (headReply g d τ [msg₁ a, msg₂ k] 0) a a k.val = some q →
     Reads Verity.Flock.Plain.ops

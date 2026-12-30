@@ -1,14 +1,16 @@
-import Proofs.Constructions.PoUB.Verifier
-import Proofs.Constructions.PoUB.Close
-import Proofs.Flock.Claims.Sampling.Select.Below
-import Proofs.Poub.RemoteHeld.RawSample
-import Proofs.Poub.RemoteHeld.SketchP2
-import Proofs.Properties.Poub.Remote.Bisect
-import Proofs.Properties.Poub.Remote.Pooled
-import Proofs.Flock.Bridge.Spec.Hm96
-import Proofs.Flock.Bridge.Spec.Row
-import Proofs.Flock.Claims.Sampling.Select.Below
-import Properties.Verity.Sha512
+module
+
+public import Proofs.Constructions.PoUB.Verifier
+public import Proofs.Constructions.PoUB.Close
+public import Proofs.Flock.Claims.Sampling.Select.Below
+public import Proofs.Poub.RemoteHeld.RawSample
+public import Proofs.Poub.RemoteHeld.SketchP2
+public import Proofs.Properties.Poub.Remote.Bisect
+public import Proofs.Properties.Poub.Remote.Pooled
+public import Proofs.Flock.Bridge.Spec.Hm96
+public import Proofs.Flock.Bridge.Spec.Row
+public import Proofs.Flock.Claims.Sampling.Select.Below
+public import Properties.Verity.Sha512
 
 /-!
 # PoUB (P2): soundness
@@ -17,6 +19,8 @@ import Properties.Verity.Sha512
 `credited_bound` (probabilities, off a `CloseBreak`): on `Stored`, `LiveRun`, `Decoded` and a `Faithful` attester. `sketch`:
 the credited units were present, on the idealized and device premises it names. `error` is the sum of the two.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 600

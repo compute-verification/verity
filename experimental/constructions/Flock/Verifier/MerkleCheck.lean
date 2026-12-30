@@ -1,8 +1,12 @@
-import constructions.Flock.Verifier.MerklePath
+module
+
+public import constructions.Flock.Verifier.MerklePath
 
 /-! The Merkle opening of n queries as a Core loop over the queries. Each
     body climbs one path and refuses with its own number, so the refusal
     names the first query that fails. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

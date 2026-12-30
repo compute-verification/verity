@@ -1,6 +1,8 @@
-import Proofs.Constructions.PoUS.Sound
-import Proofs.Constructions.Lists
-import constructions.PoUS.Protocol
+module
+
+public import Proofs.Constructions.PoUS.Sound
+public import Proofs.Constructions.Lists
+public import constructions.PoUS.Protocol
 
 /-!
 # The deployed PoUS check refines the library's
@@ -18,6 +20,8 @@ block size, binding to the root and designated id, the LMS signature under a tru
 and a session ended complete. Given those, `verdict_accepted_of` gives the session's half; the setup's half is
 `setup_complete`, under the open `AcceptsComplete`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

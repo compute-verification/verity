@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.Execution
+module
+
+public import security.Proofs.Protocols.Execution
 
 /-! Lemmas on Core's execution that more than one construction reads. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Execution
 open Verity
@@ -8,8 +12,8 @@ variable {I : Inputs}
 
 /-- A numbered step's turn: it reads its arguments in the scope, and the
     rest runs in the scope with its reply appended. -/
-theorem played_step {a : Answers I} {i n : Nat} {O : Type} {op : Action I n} {args : Vector (Fin i) n}
-    {rest : Dataflow (Instruction (Action I) WireFn) (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
+theorem played_step {a : Answers I} {i n : Nat} {O : Type} {op : Local I n} {args : Vector (Fin i) n}
+    {rest : Protocol (Local I) (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
     {y : O → Option Message} (ran : Played a (Dataflow.step op args rest) x h y) :
     ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
         (answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧

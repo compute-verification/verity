@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUS.Witness
+module
+
+public import Proofs.Constructions.PoUS.Witness
 
 /-!
 # PoUS's setup check
@@ -15,6 +17,8 @@ verifier's salt `c`, and `C*`; on accept it publishes `⟨q.blocks, c.w, root, c
 * `setup_complete`, from the open `AcceptsComplete`; `setup_certified`, an accept of the certified store under
   `PrimeP16448`, or a collision.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 20000

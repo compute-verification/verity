@@ -1,8 +1,12 @@
-import constructions.PoUS.Headline
+module
+
+public import constructions.PoUS.Headline
 
 /-! The device of the count as a prover on Core's graph, and the join: a run of `graph` against it is
     accepted exactly when `accepts` accepts the device's replies at the addresses drawn. Then the
     headline as a count over runs of the graph. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Verity.Accounting Rounds Rounds.Execution
@@ -139,7 +143,7 @@ theorem said_probes (d : Message) : ∀ (rest pre : List (Fin n)) (h : Log), pre
     -- the address, the reply, the attester's bit
     obtain ⟨s1,t1⟩ := said_next (Device.prover Sch D salt M) "prover" (drawn Sch (clock M) l) d s
       (addressTurn Sch "attester") (y := word Sch.width i.val) (by
-        simp [addressTurn,Action.respond,PrivateInput.respond,na,turns,drawn,inputs,at_]
+        simp [addressTurn,Local.respond,PrivateInput.respond,na,turns,drawn,inputs,at_]
         show (if (word Sch.width i.val).length = Sch.width then some (word Sch.width i.val) else none) = _
         simp [length_word])
     obtain ⟨s2,t2⟩ := said_next (Device.prover Sch D salt M) "prover" (drawn Sch (clock M) l) d s1
@@ -156,7 +160,7 @@ theorem said_probes (d : Message) : ∀ (rest pre : List (Fin n)) (h : Log), pre
     obtain ⟨s3,t3⟩ := said_next (Device.prover Sch D salt M) "prover" (drawn Sch (clock M) l) d s2
       (testTurn Sch "attester") (y := [tested Sch (D pre) (fun M i => clock M pre i) M i]) (by
         have turns := (t2 "attester").trans (show _ = 2 * pre.length + 1 by rw [t1,turns]; rfl)
-        simp only [testTurn,na,Bool.false_eq_true,↓reduceIte,Action.respond,PrivateInput.respond,turns,← test]
+        simp only [testTurn,na,Bool.false_eq_true,↓reduceIte,Local.respond,PrivateInput.respond,turns,← test]
         simp only [drawn,inputs,odd,at_,before,Option.map_some,Option.getD_some]
         rfl)
     rw [List.length_cons,List.replicate_succ,List.flatten_cons,List.foldl_append]

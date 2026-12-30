@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.SumcheckGraph
-import evidence.Constructions.Flows.Loops
+module
+
+public import constructions.Flock.Verifier.SumcheckGraph
+public import evidence.Constructions.Flows.Loops
 
 /-! The ring switch as a Core loop over the claims. Each round tests one
     claim against the proof's slices and draws its seven coins; one more
     draw batches them. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

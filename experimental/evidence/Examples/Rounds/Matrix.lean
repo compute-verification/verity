@@ -1,9 +1,21 @@
-import evidence.Reference.Schedule
-import verity.protocols.proof.SPOT
-import verity.protocols.accounting.compute.PoUW
-import verity.protocols.accounting.compute.Compute
-import evidence.Examples.Matrix.Run
-import evidence.Constructions.Flock.Frames
+module
+
+public import evidence.Reference.Schedule
+public import verity.protocols.proof.SPOT
+public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Compute
+public import evidence.Examples.Matrix.Run
+public import evidence.Constructions.Flock.Frames
+meta import evidence.Reference.Schedule
+meta import verity.protocols.proof.SPOT
+meta import verity.protocols.accounting.compute.PoUW
+meta import verity.protocols.accounting.compute.Compute
+meta import evidence.Examples.Matrix.Run
+meta import evidence.Constructions.Flock.Frames
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 
 /- Transparent arithmetic and proof frames for one two-by-two matrix product. -/
@@ -119,7 +131,7 @@ private def lastChild (i : Fin 4) (b : Bool) : Bool :=
 def right (reg : Registration) : Message :=
   List.ofFn (pack fun i => Vector.ofFn (reg i)).get
 
-def registration : Graph Input 1 :=
+def registration : Protocol (Local Input) (Fin 1) Unit :=
   .step (.source "V" .registration right) #v[] <|
   .step (.test "V" (onStatement readCommitments fun d xs => xs == [registered d]))
     #v[0,1] (.ret fun _ => 2)
@@ -151,19 +163,19 @@ def checkFrames (root : Commitments) (args : List Message) : Bool := Id.run do
     expected[0]! * expected[1]! + expected[2]! == expected[3]!
 
 -- This two-frame encoding belongs to the transparent example alone.
-def proofBody : Interaction Input "P" "V" (Fin 1) (Fin 6) :=
-  let stages := spotStages (Op := Move Input "P" "V" Nat) (.challenge (.stageOne,2))
+def proofBody : Protocol (Port Input "P" "V") (Fin 1) (Fin 6) :=
+  let stages := spotStages (Op := Port Input "P" "V") (.challenge (.stageOne,2))
     (.reply 16 .witness fun x xs => intermediate x (xs 1)) (.challenge (.stageTwo,1))
-  let frames : Interaction Input "P" "V" (Fin 4) (Fin 6) :=
+  let frames : Protocol (Port Input "P" "V") (Fin 4) (Fin 6) :=
     .step (.reply 256 .witness fun x xs => frame 0 x (List.ofFn xs)) #v[1,3] <|
     .step (.reply 256 .witness fun x xs => frame 1 x (List.ofFn xs)) #v[1,3] (.ret id)
   frames.comp stages
 
-def proofGraph : Graph Input 1 :=
+def proofGraph : Protocol (Local Input) (Fin 1) Unit :=
   Verity.Dataflow.comp (.atom (.action (.test "V" (onStatement readCommitments checkFrames))))
-    (proofBody.mapActions Move.action)
+    (Protocol.direct proofBody)
 
-def proof : Protocol Input := (lower proofGraph).toOption.get (by rfl)
+def proof : RoundList Input := (lower proofGraph).toOption.get (by rfl)
 
 private def form (x : Store.Data) (s : Message) : Option Message := do
   let salt ← unpack 8 s
@@ -187,7 +199,7 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
   return (List.finRange 6).all (fun j => List.ofFn (expected j) == List.ofFn (read j)) &&
     Pearl.checkTile salt i (value ∘ read)
 
-def work (tiles : List (Fin 4)) : Graph Input 1 :=
+def work (tiles : List (Fin 4)) : Protocol (Local Input) (Fin 1) Unit :=
   pouw "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
 def recognise (d : Message) (s : SPOT.Table (Fin 4) (Fin 2) (Fin 4)) : Bool :=

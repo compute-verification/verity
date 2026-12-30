@@ -1,7 +1,9 @@
-import Flock.Statement
-import Commitments.Hm96
-import security.Definitions.Protocols.Circuit
-import verity.protocols.Encoding
+module
+
+public import Flock.Statement
+public import Commitments.Hm96
+public import security.Definitions.Protocols.Circuit
+public import verity.protocols.Encoding
 
 /-! The circuit statement of one Flock table. The circuit is the unit
     netlist the verifier set the table up from, repeated for every instance
@@ -10,6 +12,8 @@ import verity.protocols.Encoding
     Flock relates no instance to another.
     SHA-512, HM96 and the padding of the table are not gates of this circuit.
     They are part of how Flock checks the commitments. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Verity.Security
@@ -84,7 +88,7 @@ end Wiring
 def rowBytes {n : Nat} (value : Bits n) (salt : Bits 1536) : ByteArray :=
   let tag := _root_.Flock.Hm96.pad ("verity/sha512-row/v1".toUTF8.push 0 ++ ByteArray.mk #[1,16] ++
     _root_.Flock.be32 (n/16).toUInt32) 128
-  _root_.Flock.Hm96.Default512.commitString (_root_.Flock.Sha512.hash (tag ++ bytesOfBits value)) (bytesOfBits salt)
+  _root_.Flock.Hm96.Default512.commitString (_root_.Flock.Sha512.hash (tag ++ Bits.toBytes value)) (Bits.toBytes salt)
 
 /-- Bit i of a byte string, least significant bit of each byte first. Zero past its end. -/
 def bitAt (b : ByteArray) (i : Nat) : Bool := (b[i/8]?.getD 0).toBitVec.getLsbD (i%8)

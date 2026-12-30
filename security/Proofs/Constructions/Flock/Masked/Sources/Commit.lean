@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Sources.Model
-import Proofs.Flock.Claims.ZK.SimCommit
+module
+
+public import Proofs.Constructions.Flock.Masked.Sources.Model
+public import Proofs.Flock.Claims.ZK.SimCommit
 
 /-!
 # The commitments from the source's leaves
@@ -7,6 +9,8 @@ import Proofs.Flock.Claims.ZK.SimCommit
 `srcCommitZ`: the model's output keeps its leaves whole, at refused coins too, and they are the honest prover's, so the
 commitments built from them agree with the honest ones but for what only the final message reads.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

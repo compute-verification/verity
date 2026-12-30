@@ -1,10 +1,14 @@
-import security.Proofs.Transfer.Simplicity
-import security.Proofs.Transfer.Reuse
-import security.Proofs.Examples.Transfer.Outer
-import security.Proofs.Examples.Transfer.Honest
+module
+
+public import security.Proofs.Transfer.Simplicity
+public import security.Proofs.Transfer.Reuse
+public import security.Proofs.Examples.Transfer.Outer
+public import security.Proofs.Examples.Transfer.Honest
 
 /-! A concrete partition. Every tile uses m² gates and two m-bit input
 vectors. The output exposes all original wires as well as the products. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Outer Classical

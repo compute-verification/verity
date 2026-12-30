@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Run.Simulate
-import Proofs.Constructions.Flock.Run.Record
-import Proofs.Constructions.Flock.Run.Decode
-import Proofs.Constructions.Flock.Run.Ops
+module
+
+public import Proofs.Constructions.Flock.Run.Simulate
+public import Proofs.Constructions.Flock.Run.Record
+public import Proofs.Constructions.Flock.Run.Decode
+public import Proofs.Constructions.Flock.Run.Ops
 
 /-!
 # Flock at Core's run, at a setting in scope
@@ -10,6 +12,8 @@ import Proofs.Constructions.Flock.Run.Ops
 setting whose `Scope`, leaves and round retention are given. Both are probabilities over the live coins; neither assumes
 anything of the hash.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

@@ -1,9 +1,14 @@
-import constructions.Flock.Prover.CommitAccepts
+module
+
+import all Init.Data.Nat.Power2.Basic
+public import constructions.Flock.Prover.CommitAccepts
 
 /-! Masked Flock's inner proof from the prover's side: the pads' commitment,
     then the proof that the pads satisfy the repetition's constraints and
     the triple's. The prover stops at coins where the batched constraint
     fails on its pads, or where β is zero. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

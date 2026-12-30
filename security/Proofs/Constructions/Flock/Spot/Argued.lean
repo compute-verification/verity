@@ -1,10 +1,12 @@
-import Proofs.Constructions.Flock.Run.Sound
-import Proofs.Constructions.Flock.Statement.Executable
-import Proofs.Flock.Claims.KS.FnFork
-import Proofs.Core.Game.Trials
-import security.Proofs.Protocols.SPOT.Sound
-import constructions.Flock.Reading
-import constructions.Flock.Binding
+module
+
+public import Proofs.Constructions.Flock.Run.Sound
+public import Proofs.Constructions.Flock.Statement.Executable
+public import Proofs.Flock.Claims.KS.FnFork
+public import Proofs.Core.Game.Trials
+public import security.Proofs.Protocols.SPOT.Sound
+public import constructions.Flock.Reading
+public import constructions.Flock.Binding
 
 /-!
 # Flock as a base argument: one selected statement, and its knowledge soundness at Core's run
@@ -12,6 +14,8 @@ import constructions.Flock.Binding
 Each selected statement has a setting of its own, whose setup fixes it, with live coins `Live s`; the base argument's
 coins are one `Live` for every statement, drawn apart, so each statement's run reads its own.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,12 +1,16 @@
-import security.Proofs.Protocols.Slots
+module
+
+public import security.Proofs.Protocols.Slots
 
 /-! Perfect completeness at the actual boundary. Fix a supported input.
     A draw can include both parties' tapes, with arbitrary correlations. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Recursion
 open Verity
-variable {I : Inputs} {p v : Party} {n : Nat} {a : Graph.Concealed I p v n}
-    {outer : Graph.Outer I} {g : Graph I n} {inputs : Fin n → Message}
+variable {I : Inputs} {p v : Party} {n : Nat} {a : Protocol.Concealed I p v n}
+    {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit} {inputs : Fin n → Message}
 
 /-- No validity or soundness assumption. Scope forces a missing statement
     to block the final verdict. On complete statements only the continuations
@@ -22,7 +26,7 @@ theorem perfect_iff {W : Type} (built : a.recurse outer = .ok g)
       (run v proof (verifier w) (supply w) (boundary w)).1 () = some [true]) := by
   intro boundary proof
   have pipe : g = proof.comp a.body := by
-    simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
+    simp only [Protocol.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
   simp only [pipe,run_comp]
@@ -102,16 +106,16 @@ private theorem deliver
 /-- No commitment security assumption. Supplying the requested masks is
     enough because the verifier checks the same commitment function.
     Source completeness is needed only for the selected honest draw. -/
-theorem ready_generated {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
-    (concealed : (normalize source).conceal key commit = .ok a)
+theorem ready_generated {source : Protocol (Port I p v) (Fin n) Unit} {key : Nat → I p Message}
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (inputs : Fin n → Message) {first : Schedule.Tape → Supply I}
-    (feed : Feeds supply key 0 (depth (normalize source).slots) first)
-    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes randomness (depth (normalize source).slots))
-    (generated : Generated supply (normalize source).slots 0 (List.ofFn inputs) ms)
+    (feed : Feeds supply key 0 (depth (Normalize.schedule source).slots) first)
+    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes randomness (depth (Normalize.schedule source).slots))
+    (generated : Generated supply (Normalize.schedule source).slots 0 (List.ofFn inputs) ms)
     (issue : ∀ (log : View) args c,
-      (challenges (normalize source).slots ms)[log.length]? = some c → audit log args = some c)
+      (challenges (Normalize.schedule source).slots ms)[log.length]? = some c → audit log args = some c)
     (inner : (Normalize.replay source inputs).run
-      ((normalize source).project (List.ofFn inputs ++ ms)) = some ((fun _ => [true]),[])) :
+      ((Normalize.schedule source).project (List.ofFn inputs ++ ms)) = some ((fun _ => [true]),[])) :
     ready a (run v a.body audit (first rs) (start inputs)) := by
   have route := routed (randomness := randomness) concealed audit inputs feed
   obtain ⟨ds,bs,pub,priv,opened⟩ := deliver route generated (fun log args j c len atJ =>

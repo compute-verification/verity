@@ -1,13 +1,21 @@
-import constructions.Flock.Prover.SessionGraph
-import constructions.Flock.Prover.RingSwitchCheck
-import constructions.Flock.Prover.OpenCheck
-import Proofs.Flock.Soundness.Discharge.ZkView.Wire
+module
+
+public import constructions.Flock.Prover.SessionGraph
+public import constructions.Flock.Prover.RingSwitchCheck
+public import constructions.Flock.Prover.OpenCheck
+public import Proofs.Flock.Soundness.Discharge.ZkView.Wire
+meta import constructions.Flock.Prover.SessionGraph
+meta import constructions.Flock.Prover.RingSwitchCheck
+meta import constructions.Flock.Prover.OpenCheck
+meta import Proofs.Flock.Soundness.Discharge.ZkView.Wire
 
 /-! A whole session run at a tiny schedule, plain and masked: one table of
     2^13 addresses, a statement of one claim, its two repetitions. The
     graph's proofs are encoded as files, and the deployed verifier's own
     `verifyRep` decodes and replays each. No deployed schedule is this
     small, so the schedule is given. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.SessionCheck
 open _root_.Flock

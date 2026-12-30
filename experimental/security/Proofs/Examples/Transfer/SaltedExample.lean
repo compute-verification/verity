@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.Support
-import security.Proofs.Examples.Transfer.ParityCircuit
-import security.Proofs.Examples.Transfer.Salted
+module
+
+public import security.Proofs.Examples.Transfer.Support
+public import security.Proofs.Examples.Transfer.ParityCircuit
+public import security.Proofs.Examples.Transfer.Salted
 
 /-! Full verification of salted binary products and a private parity task.
 The eight initial XOR gates per tile count once in the residual budget. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SaltedExample
 open Verity Program InputComplexity FullHash Classical Salted

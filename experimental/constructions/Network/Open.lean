@@ -1,11 +1,15 @@
-import constructions.Network.Headline
-import constructions.Network.Count
+module
+
+public import constructions.Network.Headline
+public import constructions.Network.Count
 
 /-! What is open, each item as a `Prop`, with what is proved toward it and the caller that needs it.
     By kind each is a `Prop` still to be proved. `Audited`: by the audits' own verifier. `Explained`: from
     `ingress`, with its trust and hardware, and the audits' soundness. `Counted`: the schedules, the lengths
     and the start from the registered schedule and circuit, each window from its audit's sample, on the runs
     outside `WindowError`'s. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Verity.Accounting

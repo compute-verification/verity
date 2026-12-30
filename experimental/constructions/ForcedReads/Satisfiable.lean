@@ -1,10 +1,15 @@
-import constructions.ForcedReads.Instance
-import constructions.ForcedReads.Resealed
-import constructions.ForcedReads.Complete
+module
+
+import all Init.Data.Array.Basic
+public import constructions.ForcedReads.Instance
+public import constructions.ForcedReads.Resealed
+public import constructions.ForcedReads.Complete
 
 /-! The hypotheses of `headline_rules` hold together, at one pass of a write, a re-key and one read of
     a 64-bit block, with an accepted run of the honest device that is not short; and a device that
     loads nothing, below the bound, is refused. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

@@ -1,5 +1,9 @@
 /- A partition of the chosen part of a circuit. One assignment gives
    both stages. The circuit still owns all wires, inputs and outputs. -/
+module
+
+@[expose] public section
+
 set_option autoImplicit false
 namespace Verity.SPOT
 namespace Partition

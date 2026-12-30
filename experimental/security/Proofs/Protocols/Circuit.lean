@@ -1,9 +1,13 @@
-import security.Definitions.Protocols.Circuit
-import security.Definitions.Protocols.SPOT
-import security.Definitions.Protocols.Commitment
-import verity.circuits.Evaluation
+module
+
+public import security.Definitions.Protocols.Circuit
+public import security.Definitions.Protocols.SPOT
+public import security.Definitions.Protocols.Commitment
+public import verity.circuits.Evaluation
 
 /-! What the circuit relation gives its callers. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.CircuitStatement
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {commit : Commitment Blind width}

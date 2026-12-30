@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Layer
-import security.Proofs.Examples.Transfer.RobustProducts
+module
+
+public import security.Proofs.Transfer.Layer
+public import security.Proofs.Examples.Transfer.RobustProducts
 
 /-! A report of negated binary products may contain different errors
 on every draw. Each local test uses at most four masked operands.
 The comparison circuit can recover any q private wires on all draws. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Classical

@@ -1,5 +1,9 @@
-import evidence.Examples.Matrix.Circuit
-import evidence.Constructions.Rows
+module
+
+public import evidence.Examples.Matrix.Circuit
+public import evidence.Constructions.Rows
+
+@[expose] public section
 
 namespace Verity.Accounting
 

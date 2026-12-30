@@ -1,6 +1,8 @@
-import Proofs.Constructions.PoUB.Binding
-import Proofs.Constructions.PoUB.HonestLog
-import Proofs.Constructions.PoUB.Witness
+module
+
+public import Proofs.Constructions.PoUB.Binding
+public import Proofs.Constructions.PoUB.HonestLog
+public import Proofs.Constructions.PoUB.Witness
 
 /-!
 # PoUB: what ties the deployed P2 check to its library
@@ -43,3 +45,5 @@ What the deployed check does not establish:
   sketch term, which alone is over `2^23` times larger at the code's own budget.
 * `same_bytes_two_ops`: a line's bytes alone do not name the request; two values that decode to equal bytes can differ in it.
 -/
+
+@[expose] public section

@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUS.Witness
-import Proofs.Properties.Pous.TimedAudit
+module
+
+public import Proofs.Constructions.PoUS.Witness
+public import Proofs.Properties.Pous.TimedAudit
 
 /-!
 # PoUS's timed audit
@@ -18,6 +20,8 @@ publishes `{"accepted", …}` with the StorageProfile. No configuration runs it:
   the limit (`LeafAnswered`): `timed_leafAnswered` is the timed audit's instance, `run_leafAnswered` the run check's.
 * `TimedConverse` (open): an accept of every document meeting the relation. `timed_complete` is its caller.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

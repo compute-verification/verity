@@ -1,8 +1,12 @@
-import evidence.Constructions.Flows.Carry
-import constructions.Flock.Session
+module
+
+public import evidence.Constructions.Flows.Carry
+public import constructions.Flock.Session
 
 /-! The steps of the deployed `Record.decode`, S1 to S14, as functions of
     the parsed record. Each is a fragment of its text, named. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

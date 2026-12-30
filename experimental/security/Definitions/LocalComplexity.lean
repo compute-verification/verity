@@ -1,5 +1,9 @@
-import security.Definitions.Computation
-import verity.circuits.ProgramCode
+module
+
+public import security.Definitions.Computation
+public import verity.circuits.ProgramCode
+
+@[expose] public section
 
 /- One actual circuit C gives a gate trace τ. For a block S of positions,
    write K_F^c(τ|S) for the input length needed to produce the addressed

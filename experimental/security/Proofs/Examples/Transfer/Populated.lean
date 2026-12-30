@@ -1,13 +1,17 @@
-import security.Proofs.Examples.Transfer.Honest
+module
+
+public import security.Proofs.Examples.Transfer.Honest
 
 /-! The ideal finite experiments exist, including for the large
 numerical parameters. This argument never enumerates the tables. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Classical
 variable {I J : Type}
 
-private theorem functions [Listed I] [Listed J] [Nonempty J] :
+theorem listed_functions [Listed I] [Listed J] [Nonempty J] :
     ∃ l : List (I → J), ∀ f, f ∈ l := by
   have cover (ids : List I) :
       ∃ l : List (I → J), ∀ f : I → J, ∃ g ∈ l, ∀ i ∈ ids, g i = f i := by
@@ -31,8 +35,8 @@ private theorem functions [Listed I] [Listed J] [Nonempty J] :
   obtain ⟨g,mem,eq⟩ := all f
   rwa [← show g = f from funext fun i => eq i (Listed.all _)]
 
-noncomputable instance [Listed I] [Listed J] [Nonempty J] : Listed (I → J) :=
-  ⟨functions.choose,functions.choose_spec⟩
+noncomputable instance instListedForallOfNonempty [Listed I] [Listed J] [Nonempty J] : Listed (I → J) :=
+  ⟨listed_functions.choose,listed_functions.choose_spec⟩
 
 theorem exists_uniform (I : Type) [Listed I] : ∃ l : List I, Uniform l := by
   have sub (ids : List I) : ∃ l : List I, l.Nodup ∧ ids ⊆ l := by

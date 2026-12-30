@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Complete.Run
-import Proofs.Flock.Masked.Properties
-import Proofs.Core.Game.StatCloseness
-import Proofs.Flock.Soundness.Discharge.ZkLink.One
-import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
+module
+
+public import Proofs.Constructions.Flock.Complete.Run
+public import Proofs.Flock.Masked.Properties
+public import Proofs.Core.Game.StatCloseness
+public import Proofs.Flock.Soundness.Discharge.ZkLink.One
+public import Proofs.Flock.Soundness.Discharge.ZkLink.Inh
 
 /-!
 # The honest prover of the masked table game, and the table's three properties
@@ -25,6 +27,8 @@ strategy at the honest live prover, `(maskedSim …).strategy (live z x)`.
   SHVZK for the simulated honest prover.
 * `complete_maskedTable`: `Verity.Security.Complete` of `maskedTable` for the simulated honest prover.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

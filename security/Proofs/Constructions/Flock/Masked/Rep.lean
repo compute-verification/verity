@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Complete.Conditions
-import Proofs.Constructions.Flock.Direct.SettlesMaskedRun
-import Proofs.Flock.Recursive.Witness
-import evidence.Reference.Flock.Session
+module
+
+public import Proofs.Constructions.Flock.Complete.Conditions
+public import Proofs.Constructions.Flock.Direct.SettlesMaskedRun
+public import Proofs.Flock.Recursive.Witness
+public import evidence.Reference.Flock.Session
 
 /-!
 # The masked verifier accepts a returned honest repetition
@@ -11,6 +13,8 @@ recorded session that holds its rounds, the link points and the committed root: 
 prover's (`Direct.masked_rep_mirrors`). `file_size_le`: that file fits the frame
 the executable computes.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

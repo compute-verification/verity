@@ -1,8 +1,12 @@
-import constructions.Flock.Verifier.Held
-import evidence.Constructions.Flows.Carry
+module
+
+public import constructions.Flock.Verifier.Held
+public import evidence.Constructions.Flows.Carry
 
 /-! The zerocheck and the lincheck as one program over held numbers: the
     statement is bound, two sumchecks run, and three equations are tied. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

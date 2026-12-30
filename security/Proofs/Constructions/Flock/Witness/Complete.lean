@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Witness.Reduce
-import Proofs.Constructions.Flock.Masked.PlayComplete
+module
+
+public import Proofs.Constructions.Flock.Witness.Reduce
+public import Proofs.Constructions.Flock.Masked.PlayComplete
 
 /-!
 # One setup accept and one witness meet completeness's hypotheses
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Masked.PlayComplete
 `masked_complete_at` applies `complete_of_masked_fitted_play` at the statement `Masked.setup` returned and a witness of it.
 `Witness/Hypotheses.lean` says the same of soundness and SHVZK.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

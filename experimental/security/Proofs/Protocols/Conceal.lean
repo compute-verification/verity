@@ -1,6 +1,10 @@
-import security.Proofs.Protocols.Padding
-import security.Proofs.Protocols.Normalize
-import verity.protocols.proof.Recursion
+module
+
+public import security.Proofs.Protocols.Padding
+public import security.Proofs.Protocols.Normalize
+public import verity.protocols.proof.Recursion
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Rounds.Recursion
@@ -8,7 +12,7 @@ variable {I : Inputs} {p v : Party} {n : Nat} {commit : Commit}
 
 /-- Concealment exposes exactly the opening check on the normalized graph. -/
 theorem check_graph {a : Normalized I p v n} {blinding : Nat → I p Message}
-    {b : Graph.Concealed I p v n} (built : a.conceal blinding commit = .ok b) :
+    {b : Protocol.Concealed I p v n} (built : a.conceal blinding commit = .ok b) :
     b.check = fun s w => (a.openTranscript commit s w).any a.decide := by
   simp only [Normalized.conceal,Bind.bind,Except.bind,pure,Except.pure] at built
   repeat' first | contradiction | split at built
@@ -17,10 +21,10 @@ theorem check_graph {a : Normalized I p v n} {blinding : Nat → I p Message}
 /-- Exactly the relation the outer proof must establish. Reconstruct the
     transcript from the public statement and private openings. Replay
     then consumes precisely the active messages of the original graph. -/
-theorem relation_iff (g : Interaction I p v (Fin n) Unit) (c : Commit) (s w : List Message)
-    {blinding : Nat → I p Message} {b : Graph.Concealed I p v n}
-    (built : (normalize g).conceal blinding c = .ok b) :
-    let a := normalize g
+theorem relation_iff (g : Protocol (Port I p v) (Fin n) Unit) (c : Commit) (s w : List Message)
+    {blinding : Nat → I p Message} {b : Protocol.Concealed I p v n}
+    (built : (Normalize.schedule g).conceal blinding c = .ok b) :
+    let a := Normalize.schedule g
     b.check s w = true ↔
       ∃ xs, a.openTranscript c s w = some xs ∧ a.canonical xs = true ∧
         (Normalize.replay g (fun i => xs[i.val]?.getD [])).run (a.project xs) =
@@ -44,16 +48,16 @@ open Verity
     with one online padded strategy on the actual challenge tape. The
     latter strategy only sees its past, even on inactive slots. Binding
     alone need not supply an efficient strategy of this kind. -/
-theorem sound_conceal {source : Interaction I p v (Fin n) Unit}
-    {blinding : Nat → I p Message} {a : Graph.Concealed I p v n}
-    (built : (normalize source).conceal blinding commit = .ok a)
+theorem sound_conceal {source : Protocol (Port I p v) (Fin n) Unit}
+    {blinding : Nat → I p Message} {a : Protocol.Concealed I p v n}
+    (built : (Normalize.schedule source).conceal blinding commit = .ok a)
     (inputs : Fin n → Message) (samples : Nat → List Message)
     (available : ∀ w, samples w ≠ [])
     (reply : List Message → Option Message)
     (accept : Normalized.Tape → Prop) (statement : Normalized.Tape → List Message)
     (extract : Normalized.Tape → Option (List Message))
     (outerError onlineError innerError : Nat) :
-    let b := normalize source
+    let b := Normalize.schedule source
     let ts := Normalized.tapes samples b.slots
     let args := List.ofFn inputs
     let checked := fun rs w => extract rs = some w ∧ a.check (statement rs) w = true

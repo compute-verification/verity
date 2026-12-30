@@ -1,10 +1,14 @@
-import constructions.Spot.Instance
+module
+
+public import constructions.Spot.Instance
 
 /-! The hypotheses of `headline` hold together where a block is incorrect. At `Tree` every gate is
     an input, so no block is ever incorrect and the theorem's bound is never read (`Tree.never_harmful`).
     Here the same tree is over eight gates that compute the constant true, and the trace the prover
     commits is false at gate 2: the start is harmful, the prover is accepted wherever gate 2 is not
     drawn, 7 of 8 sequences of challenges, and the bound is 7. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot.Tree
 open Verity Verity.Security Common

@@ -1,5 +1,7 @@
-import Proofs.Constructions.PearlPlus.Graph
-import Proofs.Constructions.PearlPlus.Published
+module
+
+public import Proofs.Constructions.PearlPlus.Graph
+public import Proofs.Constructions.PearlPlus.Published
 
 /-!
 # PoUW, one prover across the challenges
@@ -13,6 +15,8 @@ The second challenge is the source of the sample's key. `SampleWithin` names the
 source gives from a uniform sample of tickets, and `sound_of_sampleWithin` bounds, over a uniform source, the chance that
 an accepted run leaves the tiles that are not good more than its own published ε of the tickets.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

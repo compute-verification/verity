@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.Honest
+module
+
+public import security.Proofs.Examples.Transfer.Honest
 
 /-! Binary matrix products of arbitrary inner dimension. Each cell starts
     at an independent bias bit. At each step one NAND forms a negated
     product and four NANDs xor it into the running sum. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program FullHash Classical

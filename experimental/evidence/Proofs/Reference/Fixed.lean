@@ -1,5 +1,11 @@
-import evidence.Reference.Fixed
-import security.Proofs.Dataflow
+module
+
+public import evidence.Reference.Fixed
+public import security.Proofs.Dataflow
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Fixed
@@ -39,17 +45,10 @@ private theorem local_eq {K : Type} (f : WireFn n K) (args : Fin n → Wire) :
   funext h
   rfl
 
-private theorem move_eq (op : Move I p v Nat n) (args : Fin n → Wire) :
-    Same send start (move send op args) (perform none op args) := by
+private theorem move_eq (op : Port I p v Nat n) (args : Fin n → Wire) :
+    Same send start (move send op args) (perform op args) := by
   intro active a size k
-  cases op with
-  | compute f =>
-    have eq := local_eq (p := p) (v := v) send start (K := Unit)
-      (single f) args active a size
-      (fun values => k (values.get ()))
-    exact eq
-  | reply | challenge =>
-    simp [move,perform,flush,List.zipIdx_append,size,Nat.add_assoc]
+  cases op <;> simp [move,perform,flush,List.zipIdx_append,size,Nat.add_assoc]
 
 variable {send start}
 private theorem branches (b : Wire) {t e : Unit → Eval R (Fin n → Wire)}
@@ -75,9 +74,9 @@ private theorem loop {S X Y : Type} {f : Fin n → (S ⊕ X → Wire) → Eval R
     refine bind (ih 0 _) fun first => bind (step (fun i => ih i.succ) _) fun tail => unit _ _ _
 
 variable (send start)
-private theorem fold (g : Interaction I p v X Y) (x : X → Wire) :
+private theorem fold (g : Protocol (Port I p v) X Y) (x : X → Wire) :
     Same send start (g.foldActions (move send) prepare (fun _ => branch) x)
-      (g.foldActions (perform none) (compute none) (fun _ => choose) x) := by
+      (g.foldActions perform (compute none) (fun _ => choose) x) := by
   induction g with
   | ret => exact unit _ _ _
   | letOp instr args body ih =>
@@ -91,14 +90,14 @@ private theorem fold (g : Interaction I p v X Y) (x : X → Wire) :
 
 /-- Incremental specialization leaves the entire sequence of rounds
     unchanged for every consumer, even when it supplies incomplete prefixes. -/
-theorem schedule_eq (g : Interaction I p v (Fin n) Unit) (done : Resume R) :
-    schedule g send done = (normalize g).protocol.foldr send done := by
+theorem schedule_eq (g : Protocol (Port I p v) (Fin n) Unit) (done : Resume R) :
+    schedule g send done = (Normalize.schedule g).protocol.foldr send done := by
   let finish := fun (_ : Unit → Wire) (count : Nat) =>
-    send (verdict v (List.range count) (normalize g).decide) done
+    send (verdict v (List.range count) (Normalize.schedule g).decide) done
   have eq := fold send n g (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n} rfl finish
   refine eq.2.trans ?_
   simp only [finish,eq.1,flush,Normalized.protocol,List.foldr_append,List.foldr_map,
-    List.foldr_cons,List.foldr_nil,List.length_reverse,normalize,prepareSlots,Dataflow.foldActions]
+    List.foldr_cons,List.foldr_nil,List.length_reverse,Normalize.schedule,prepareSlots,Dataflow.foldActions]
 
 end Rounds.Fixed
 
@@ -106,19 +105,19 @@ namespace Rounds
 variable {I : Inputs} {p v : Party} {n : Nat} {m : Type → Type} [Monad m]
 
 /-- Full history and effects agree, for arbitrary parties and aborts. -/
-theorem interactFixed_eq (g : Interaction I p v (Fin n) Unit) (input : Fin n → Message)
+theorem interactFixed_eq (g : Protocol (Port I p v) (Fin n) Unit) (input : Fin n → Message)
     (reply : Nat → Round I → List Message → m (Option Message)) :
     interactFixed g input reply =
-      (normalize g).protocol.foldlM (Protocol.step reply) (Array.ofFn (some ∘ input)) := by
+      (Normalize.schedule g).protocol.foldlM (RoundList.step reply) (Array.ofFn (some ∘ input)) := by
   simp only [interactFixed]
   rw [Fixed.schedule_eq]
-  generalize (normalize g).protocol = rs
+  generalize (Normalize.schedule g).protocol = rs
   generalize Array.ofFn (some ∘ input) = h
   induction rs generalizing h with
   | nil => rfl
   | cons r rs ih =>
     simp only [List.foldr_cons,List.foldlM_cons]
-    exact congrArg (fun k => Protocol.step reply h r >>= k) (funext ih)
+    exact congrArg (fun k => RoundList.step reply h r >>= k) (funext ih)
 
 /-- Every scheduled message uses exactly the preceding positions. -/
 theorem Normalized.valid (a : Normalized I p v n) : a.protocol.valid n := by
@@ -143,7 +142,7 @@ theorem Normalized.valid (a : Normalized I p v n) : a.protocol.valid n := by
 
 /-- For a closed interaction, this is the ordinary public runtime API. -/
 theorem runFixed_eq [MonadExceptOf String m] [LawfulMonad m]
-    (g : Interaction I p v (Fin 0) Unit) (provide : Provider I m) :
-    runFixed g provide Fin.elim0 = (normalize g).protocol.run provide := by
-  simp [runFixed,interactFixed_eq,Protocol.run,Protocol.interact,Normalized.valid]
+    (g : Protocol (Port I p v) (Fin 0) Unit) (provide : Provider I m) :
+    runFixed g provide Fin.elim0 = (Normalize.schedule g).protocol.run provide := by
+  simp [runFixed,interactFixed_eq,RoundList.run,RoundList.interact,Normalized.valid]
 end Rounds

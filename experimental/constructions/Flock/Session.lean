@@ -1,12 +1,16 @@
-import Flock.RecVStar
-import Flock.With.Verify
-import evidence.Constructions.Flock.Plain
-import constructions.Flock.Rounds
+module
+
+public import Flock.RecVStar
+public import Flock.With.Verify
+public import evidence.Constructions.Flock.Plain
+public import constructions.Flock.Rounds
 
 /-! The verifier of the interaction in Rounds. It fixes the statement and
     the schedule before the first message, writes the session record from
     the messages it received and its own coins, and applies Plain.check,
     which runs `_root_.Flock.verify`. Nothing here reads a recorded session. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open _root_.Flock
@@ -180,7 +184,7 @@ def decisionWith (o : Ops) (s : Setting) (messages : List Rounds.Message) : V Un
   let b := m.getD (s.schedule.place 2 0 + 1) .empty
   if h : 8*a.size = 8*s.schedule.bound ∧ 8*b.size = 8*s.schedule.bound then
     let frames : Bits (8*s.schedule.bound) × Bits (8*s.schedule.bound) :=
-      (bitsOfBytes a ∘ Fin.cast h.1.symm,bitsOfBytes b ∘ Fin.cast h.2.symm)
+      (Bits.ofBytes a ∘ Fin.cast h.1.symm,Bits.ofBytes b ∘ Fin.cast h.2.symm)
     let proofs ← Plain.decode s.profile frames
     o.verify s.profile s.sample (← record s m proofs) proofs
   else throw "frame length"
@@ -190,10 +194,10 @@ def decision (s : Setting) (messages : List Rounds.Message) : V Unit := inlined%
 
 /-- One statement's interaction, then a verdict, as a Core graph. -/
 def graphWith (o : Ops) (s : Setting) (decision : Setting → List Rounds.Message → V Unit := decisionWith o) :
-    Rounds.Graph Ask 0 := graphOf s.schedule.turns fun ms => (decision s ms).isOk
+    Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit := graphOf s.schedule.turns fun ms => (decision s ms).isOk
 
 /-- Flock for one statement as a Core graph. -/
-def graph (s : Setting) : Rounds.Graph Ask 0 := inlined% graphWith Plain.ops s decision
+def graph (s : Setting) : Rounds.Protocol (Rounds.Local Ask) (Fin 0) Unit := inlined% graphWith Plain.ops s decision
 
 section Laws
 variable {s : Setting}

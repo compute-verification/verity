@@ -1,11 +1,15 @@
-import security.Proofs.Examples.Transfer.UniformChain
-import security.Proofs.Examples.Transfer.Support
-import security.Proofs.Examples.Transfer.ParityCircuit
-import security.Proofs.Examples.Transfer.Populated
+module
+
+public import security.Proofs.Examples.Transfer.UniformChain
+public import security.Proofs.Examples.Transfer.Support
+public import security.Proofs.Examples.Transfer.ParityCircuit
+public import security.Proofs.Examples.Transfer.Populated
 
 /-! On the same wiring, compare independent fair inputs with tests
     designed to make one fresh bit pivotal. The private task and
     budgets agree. Only the final bit of each chain is reported. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.NandChain.Example
 open Verity Program Classical InputComplexity

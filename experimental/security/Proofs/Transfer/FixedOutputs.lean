@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Subsets
+module
+
+public import security.Proofs.Transfer.Subsets
 
 /-! Vary the challenges with the task input held fixed. Then vary
     the task input with the challenges held fixed. Relate the two
     costs by counting the same actual output gates. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical

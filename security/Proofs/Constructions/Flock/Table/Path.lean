@@ -1,6 +1,8 @@
-import Proofs.Core.Game.Tapes
-import Proofs.Core.Game.StatClose
-import security.Definitions.Argument
+module
+
+public import Proofs.Core.Game.Tapes
+public import Proofs.Core.Game.StatClose
+public import security.Definitions.Argument
 
 /-!
 # What the verifier sees of a play
@@ -8,6 +10,8 @@ import security.Definitions.Argument
 `path g s c` is everything the verifier sees when the strategy `s` plays `g` on the coins `c`. `shvzk_of_views` gives
 special honest-verifier zero knowledge of a game from a simulated view that reads no witness.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

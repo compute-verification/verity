@@ -1,9 +1,13 @@
-import security.Proofs.Protocols.Hashing
-import security.Proofs.Complexity.Subtract
+module
+
+public import security.Proofs.Protocols.Hashing
+public import security.Proofs.Complexity.Subtract
 
 /-! Recursing a hashed response. An accepting opening identifies the
     committed digest. A one-query restriction on the actual commitment
     port then identifies inputs to the prover's real query. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds.Examples.Hashed
 open Verity Verity.Security Verity.Security.Hashing Recursion Recursion.Evidence
@@ -20,12 +24,12 @@ inductive Input : Inputs where
 
 def issue (x : Challenge) : Message := [x.1,x.2.1,x.2.2]
 
-def node (width : Nat) (expected : Challenge → Message) : Interaction Input "P" "V" (Fin 0) Unit :=
-  Interaction.challenged (.challenge,3) .send width fun c _ =>
+def node (width : Nat) (expected : Challenge → Message) : Protocol (Port Input "P" "V") (Fin 0) Unit :=
+  Protocol.challenged (.challenge,3) .send width fun c _ =>
     ([true],match c with | [s,t,u] => expected (s,t,u) | _ => [])
 
 def hidden (width : Nat) (expected : Challenge → Message) (commit : Commit) :=
-  ((normalize (node width expected)).conceal .mask commit).toOption.get (by rfl)
+  ((Normalize.schedule (node width expected)).conceal .mask commit).toOption.get (by rfl)
 
 def answers (x : Challenge) (r : Nat → Option Message) : Execution.Answers Input :=
   ⟨"P",fun _ {_ _} req => match req with
@@ -37,15 +41,15 @@ variable {width : Nat} {expected : Challenge → Message} {commit : Commit}
 
 private theorem layout :
     ∃ (a b : List Message → Bool) (f : Unit → List Message → Option Message),
-    (normalize (node width expected)).slots = [.challenge (.challenge,3) a,
+    (Normalize.schedule (node width expected)).slots = [.challenge (.challenge,3) a,
       .reply width .send b f] := by
   exact ⟨_,_,_,rfl⟩
 
 private theorem checked {m : Message}
-    (ok : (normalize (node width expected)).decide [issue x,m] = true) :
+    (ok : (Normalize.schedule (node width expected)).decide [issue x,m] = true) :
     m = expected x := by
-  have valid := Normalize.erase _ _ ((normalize (node width expected)).canonical_of_decide _ ok) ok
-  have eq : (normalize (node width expected)).project [issue x,m] =
+  have valid := Normalize.erase _ _ ((Normalize.schedule (node width expected)).canonical_of_decide _ ok) ok
+  have eq : (Normalize.schedule (node width expected)).project [issue x,m] =
       [(some (.challenge,3),issue x),(none,m)] := by rfl
   rw [eq,node,Normalize.replay_challenged] at valid
   change (if (issue x).length = 3 ∧ m.length = width ∧ m = expected x then
@@ -64,7 +68,7 @@ private theorem committed {d : Message}
   obtain ⟨s,w,pub,check⟩ := ok
   rw [input] at pub
   cases pub
-  have built : (normalize (node width expected)).conceal .mask commit =
+  have built : (Normalize.schedule (node width expected)).conceal .mask commit =
       .ok (hidden width expected commit) := by rfl
   rw [check_graph built,Option.any_eq_true] at check
   obtain ⟨xs,opened,valid⟩ := check
@@ -76,8 +80,8 @@ private theorem committed {d : Message}
     obtain ⟨_,⟨eq,_,rfl⟩,rfl⟩ := opened
     exact ⟨z,by rw [← checked (x := x) (expected := expected) valid]; exact eq⟩
 
-private theorem compiled (a : Graph.Concealed Input "P" "V" 0)
-    (built : (normalize (node width expected)).conceal .mask commit = .ok a) :
+private theorem compiled (a : Protocol.Concealed Input "P" "V" 0)
+    (built : (Normalize.schedule (node width expected)).conceal .mask commit = .ok a) :
     statement a (answers x r) Fin.elim0 =
       (List.mapM id [some (issue x), (r 0).bind fun _ => (r 1).bind fun _ => r 2]) := by
   obtain ⟨u,v,f,slots⟩ := layout (width := width) (expected := expected)
@@ -92,7 +96,7 @@ private theorem compiled (a : Graph.Concealed Input "P" "V" 0)
     raw reply, mask or commitment prevents a complete statement. -/
 theorem port (ok : Opened (hidden width expected commit) (answers x r) Fin.elim0) :
     ∃ d, r 2 = some d ∧ ∃ b, commit 0 (expected x) b = d := by
-  have built : (normalize (node width expected)).conceal .mask commit =
+  have built : (Normalize.schedule (node width expected)).conceal .mask commit =
       .ok (hidden width expected commit) := by rfl
   obtain ⟨s,w,pub,_⟩ := id ok
   have eq := compiled (x := x) (r := r) _ built
@@ -208,7 +212,7 @@ open Verity.Properties
     The experiment must separately enforce the one-query restriction. -/
 def experiment {n : Nat} (sem : H → ∀ {j}, Op j → Bits j → Bool)
     (P : Program Op n) (z : Program.Input n) (tape : Program.Coins)
-    (width : Nat) (commit : Commit) (outer : H → Graph.Outer Input)
+    (width : Nat) (commit : Commit) (outer : H → Protocol.Outer Input)
     (encode : Fin N → Message) (hash : H → Pair → Fin N) (target : Challenge → Pair)
     (reply : Challenge × H → Nat → Option Message) (w : Challenge × H) :
     Outcome (Option (Computation Op)) :=
@@ -238,7 +242,7 @@ def Present (sem : H → ∀ {j}, Op j → Bits j → Bool)
     decoder is priced separately from the oracle and the supplied bits. -/
 theorem recursed {n : Nat} (sem : H → ∀ {j}, Op j → Bits j → Bool)
     (P : Program Op n) (z : Program.Input n) (tape : Program.Coins)
-    (outer : H → Graph.Outer Input)
+    (outer : H → Protocol.Outer Input)
     {hash : H → Pair → Fin N} {query : Challenge → Option Pair}
     {pos : Bool → Nat} {eligible : Nat → Prop}
     (positive : 0 < N) (fresh : Fresh hs hash)
@@ -319,7 +323,7 @@ theorem binding : Commitment.Binding (fun d m => ∃ b, reveal 0 m b = d) := by
   rintro _ _ _ ⟨_,rfl⟩ ⟨_,rfl⟩
   rfl
 
-def verify : Graph.Outer Input := fun s _ check =>
+def verify : Protocol.Outer Input := fun s _ check =>
   .letOp (.action (n := s) (.test "V" fun xs => check xs [xs[1]?.getD [],[]]))
     Sum.inl (.ret Sum.inr)
 
@@ -347,7 +351,7 @@ theorem wrong_wire :
     let result := execution zero zero [true] [false]
     decision "P" "V" result.1 result.2 = some true ∧
     Opened (hidden 1 (digest zero) reveal) (answers zero (send [true] [false])) Fin.elim0 ∧
-    ¬ Accepted (normalize (node 1 (digest zero))) Fin.elim0 result.2 := by
+    ¬ Accepted (Normalize.schedule (node 1 (digest zero))) Fin.elim0 result.2 := by
   intro result
   refine ⟨?_,⟨[issue zero,[false]],[[false],[]],?_,?_⟩,?_⟩
   · rfl

@@ -1,8 +1,12 @@
-import evidence.Constructions.Flows.Loops
+module
+
+public import evidence.Constructions.Flows.Loops
 
 /-! What a graph leaves alone. A graph whose outputs are its own wires is a
     fragment, followed by another with `Dataflow.comp`. `source` reads off it
     which wires it did not bind, and those keep their value. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Local
 variable {K : Type} {ty : K → Type} {I O S R E D : Type}

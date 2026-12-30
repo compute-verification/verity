@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Direct.RepetitionRun
-import Proofs.Constructions.Flock.Out64
-import Proofs.Flock.Claims.Complete.Replay.LigeritoMerkle
-import constructions.Flock.Prover.Sized
-import constructions.Flock.Verifier.Settle
+module
+
+public import Proofs.Constructions.Flock.Direct.RepetitionRun
+public import Proofs.Constructions.Flock.Out64
+public import Proofs.Flock.Claims.Complete.Replay.LigeritoMerkle
+public import constructions.Flock.Prover.Sized
+public import constructions.Flock.Verifier.Settle
 
 /-!
 # What the direct proof reads of the deployed session, for both verifiers
@@ -11,6 +13,8 @@ import constructions.Flock.Verifier.Settle
 `stateS`: a pure session that returned (`PS`) returned the same over `StateT`, the direct proof's channel (`asksT`),
 with its walks shared by both provers. `opens_fitted`: every level above 0 opens under fitted salts.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

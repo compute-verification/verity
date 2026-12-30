@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.Layout
-import constructions.Flock.Verifier.Inner
+module
+
+public import constructions.Flock.Verifier.Layout
+public import constructions.Flock.Verifier.Inner
 
 /-! The layout of a proof file. Masked Flock's file is Flock's with
     wider rows at level 0, then level 0's hiding messages and the inner
     proof. Only those two hold lists of a length the shape does not fix. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

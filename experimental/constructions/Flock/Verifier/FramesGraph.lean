@@ -1,6 +1,10 @@
-import constructions.Flock.Verifier.Steps
+module
+
+public import constructions.Flock.Verifier.Steps
 
 /-! The two proof files as a map over their two frames. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

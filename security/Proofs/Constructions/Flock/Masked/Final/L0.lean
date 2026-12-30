@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Assemble
-import Proofs.Flock.Claims.ZK.FinExe
+module
+
+public import Proofs.Constructions.Flock.Masked.Assemble
+public import Proofs.Flock.Claims.ZK.FinExe
 
 /-!
 # The final return's level 0
@@ -7,6 +9,8 @@ import Proofs.Flock.Claims.ZK.FinExe
 `repL0Z`: level 0's opened rows and salts read from the source are the honest repetition's. The positions Core's coins
 query are among the model's opened positions (`q0Zk_opened`), where the source holds the honest values.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

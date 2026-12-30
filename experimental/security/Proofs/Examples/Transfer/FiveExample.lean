@@ -1,10 +1,14 @@
-import security.Proofs.Examples.Transfer.Five
-import security.Proofs.Examples.Transfer.ParityCircuit
-import security.Proofs.Examples.Transfer.Support
-import security.Proofs.Examples.Transfer.Populated
+module
+
+public import security.Proofs.Examples.Transfer.Five
+public import security.Proofs.Examples.Transfer.ParityCircuit
+public import security.Proofs.Examples.Transfer.Support
+public import security.Proofs.Examples.Transfer.Populated
 
 /-! One query with five bits per cell instead of six. Both the task
     and the verified computation fit individually. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FiveExample
 open Verity Program FullHash Salted Five InputComplexity

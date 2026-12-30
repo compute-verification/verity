@@ -1,4 +1,8 @@
-import evidence.Proofs.Examples.Price
+module
+
+public import evidence.Proofs.Examples.Price
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Example.Price
 open Learning

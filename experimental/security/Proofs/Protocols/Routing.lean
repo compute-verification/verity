@@ -1,25 +1,31 @@
-import security.Properties.Slots
-import security.Proofs.Protocols.Conceal
+module
+
+public import security.Properties.Slots
+public import security.Proofs.Protocols.Conceal
 
 /-! Correctness of the concealed compiler for the actual auditor channel. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
-open Verity Normalized Graph
+open Verity Normalized Protocol
 variable {I : Inputs} {p v : Party} {n s w k : Nat} {X Y : Type}
-    {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
+    {ss : Layout I p v} {a : Protocol.Concealed I p v n} {commit : Commit}
     {key : Nat → I p Message} {ports : Ports X}
     {randomness : List Message} {audit : Auditor} {supply : Supply I}
 
 private abbrev Body (I : Inputs) (X : Type) (s w : Nat) :=
-  Dataflow (Instruction (Action I) WireFn) X (Fin s ⊕ Fin w)
+  Protocol (Local I) X (Fin s ⊕ Fin w)
 
 private def read (env : X → Option Message) (refs : List X) := (refs.map env).mapM id
 
 private def extend (env : X → Option Message) (m : Option Message) :=
   Sum.elim env (fun _ : Unit => m)
 
-private theorem step {j : Nat} {op : Action I j} {args : Fin j → X}
-    {rest : Dataflow (Instruction (Action I) WireFn) (X ⊕ Unit) Y}
+private theorem step {j : Nat} {op : Local I j} {args : Fin j → X}
+    {rest : Protocol (Local I) (X ⊕ Unit) Y}
     {env : X → Option Message} {i : Nat} {log : View} :
     run v (.letOp (.action op) args rest) audit supply (env,i,log) =
       let out := observe v audit supply op ((List.ofFn (env ∘ args)).mapM id) (i,log)
@@ -101,7 +107,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
   | cons slot ss ih =>
     cases slot with
     | challenge slot active =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -116,7 +122,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
       simp only [observe,beq_self_eq_true,ite_true]
       exact next rfl rfl rfl
     | reply width req active f =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -127,30 +133,30 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
         (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl,hist,pub,wait] at next
       have len : skips (.reply width req active f :: ss) = skips ss := by simp [skips,Slot.challenge?]
       rw [len]
-      simp only [step,observe,Action.ofFn,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
+      simp only [step,observe,Local.ofFn,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
       exact next rfl rfl rfl
 
 private theorem send {α : Type} {width : Nat} {req : I p α}
     {active : List Message → Bool} {f : α → List Message → Option Message}
     {env : X → Option Message} {xs : List Message} {m r : Message} {log : View}
-    {rest : Dataflow (Instruction (Action I) WireFn) (((X ⊕ Unit) ⊕ Unit) ⊕ Unit) Y}
+    {rest : Protocol (Local I) (((X ⊕ Unit) ⊕ Unit) ⊕ Unit) Y}
     {first : Supply I}
     (ne : p ≠ v) (hist : read env ports.history = some xs)
     (good : answer supply k width req active f xs = some m)
     (ask : first (3*k) req = supply k req) (blindAt : first (3*k+1) (key k) = some r) :
-    let reply : Action I ports.history.length := ⟨p,.whenActive req active,fun x ms =>
+    let reply : Local I ports.history.length := (.atParty p (.whenActive req active) (fun x ms =>
       match x with
       | none => some (List.replicate width false)
-      | some y => (f y ms).bind (Move.sized width)⟩
-    let sample : Action I 1 := ⟨p,.ask (key k),fun x _ => some x⟩
-    let bindReply : Action I 2 := .ofFn p .none fun _ vs => some (commit k (vs 0) (vs 1))
+      | some y => (f y ms).bind (Message.sized width)))
+    let sample : Local I 1 := (.atParty p (.ask (key k)) (fun x _ => some x))
+    let bindReply : Local I 2 := .ofFn p .none fun _ vs => some (commit k (vs 0) (vs 1))
     run v (.letOp (.action reply) ports.history.get (.letOp (.action sample) (fun _ => .inr ())
       (.letOp (.action bindReply) #v[Sum.inl (.inr ()), .inr ()].get rest))) audit first (env,3*k,log) =
       run v rest audit first
         (extend (extend (extend env (some m)) (some r)) (some (commit k m r)),3*(k+1),log) := by
   intro reply sample bindReply
   have eq : reply.respond (first (3*k)) xs = some m := by
-    simp only [reply,Action.respond,PrivateInput.respond]
+    simp only [reply,Local.respond,PrivateInput.respond]
     rw [answer,← ask] at good
     split <;> rename_i h <;> simp only [h] at good <;> exact good
   have blind : sample.respond (first (3*k+1)) [m] = some r := by
@@ -192,7 +198,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
   | cons slot ss ih =>
     cases slot with
     | reply width req active f =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -204,11 +210,11 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
         intro rs _
         have ask := feed.reply rs 0 (by omega) req
         rw [Nat.add_zero] at ask
-        have fail : (Action.respond (n := ports.history.length)
-            ⟨p,.whenActive req active,fun x ms => match x with
+        have fail : (Local.respond (n := ports.history.length)
+            (.atParty p (.whenActive req active) (fun x ms => match x with
               | none => some (List.replicate width false)
-              | some y => (f y ms).bind (Move.sized width)⟩ (first rs (3*k)) xs) = none := by
-          simp only [Action.respond,PrivateInput.respond]
+              | some y => (f y ms).bind (Message.sized width))) (first rs (3*k)) xs) = none := by
+          simp only [Local.respond,PrivateInput.respond]
           rw [answer,← ask] at refused
           split <;> rename_i h <;> simp only [h] at refused <;> exact refused
         rw [step,fetch,hist]
@@ -219,7 +225,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
         have next := blocked eq ne audit (first rs) (env := env') (3*k+1) h.log
         simp only [Ports.reply,append (env := env) (env' := env')
           (lift := fun x => Sum.inl (Sum.inl (Sum.inl x))) rfl,hist,pub,wait] at next
-        simp only [step,observe,Action.ofFn,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
+        simp only [step,observe,Local.ofFn,beq_eq_false_iff_ne.mpr ne,Bool.false_eq_true,ite_false]
         exact next rfl rfl rfl
       rename_i m ok
       intro r _
@@ -234,7 +240,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
       exact send ne hist ok (feed.reply (r :: rs) 0 (by omega) req)
         (feed.blindAt (r :: rs) 0 (by omega) r rfl)
     | challenge slot active =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -291,14 +297,14 @@ private theorem route_counts {body : Body I X s w}
     exact ⟨rfl,rfl⟩
   | cons slot ss ih =>
     cases slot <;>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built <;>
       split at built <;> try contradiction
     all_goals
       rename_i eq
       cases built
       obtain ⟨len,turns⟩ := ih eq
       unfold verifierTurns at turns
-      simp [Dataflow.actions_action,len,verifierTurns,turns,Action.ofFn,ne,depth,skips,
+      simp [Dataflow.actions_action,len,verifierTurns,turns,Local.ofFn,ne,depth,skips,
         Slot.challenge?] at * <;> omega
 
 /-- Exact reserved action counts. These count operation nodes, including
@@ -311,11 +317,11 @@ theorem conceal_counts {b : Normalized I p v n} (built : b.conceal key commit = 
 -- The compiler emits only actions and a return. Count prover actions
 -- syntactically, even those skipped on a particular execution.
 private inductive Budget (v : Party) : {X : Type} →
-    Dataflow (Instruction (Action I) WireFn) X Y → Nat → Prop where
+    Protocol (Local I) X Y → Nat → Prop where
   | ret {X : Type} {refs : Y → X} : Budget v (.ret refs) 0
-  | ask {X : Type} {n : Nat} {op : Action I n} {args : Fin n → X} {rest d} :
+  | ask {X : Type} {n : Nat} {op : Local I n} {args : Fin n → X} {rest d} :
     op.party = v → Budget v rest d → Budget v (.letOp (.action op) args rest) d
-  | send {X : Type} {n : Nat} {op : Action I n} {args : Fin n → X} {rest d} :
+  | send {X : Type} {n : Nat} {op : Local I n} {args : Fin n → X} {rest d} :
     Budget v rest d → Budget v (.letOp (.action op) args rest) (d+1)
 
 private theorem budget {body : Body I X s w}
@@ -329,7 +335,7 @@ private theorem budget {body : Body I X s w}
     exact .ret
   | cons slot ss ih =>
     cases slot <;>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built <;>
       split at built <;> try contradiction
     · rename_i eq
       cases built
@@ -340,7 +346,7 @@ private theorem budget {body : Body I X s w}
       simp [depth,Slot.challenge?]
       exact .ask rfl (ih eq)
 
-private theorem independent {body : Dataflow (Instruction (Action I) WireFn) X Y} {d : Nat}
+private theorem independent {body : Protocol (Local I) X Y} {d : Nat}
     (bound : Budget v body d) (other : Supply I) {i : Nat}
     (agree : ∀ j, j < i+d → @supply j = @other j) (env : X → Option Message) (log : View) :
     run v body audit supply (env,i,log) = run v body audit other (env,i,log) := by
@@ -430,7 +436,7 @@ private theorem delivered {body : Body I X s w} {answers : Execution.Answers I}
     simp [messages,concatenate]
   | cons slot ss ih =>
     cases slot <;>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built <;>
       split at built <;> try contradiction
     · rename_i eq
       cases built
@@ -449,13 +455,13 @@ private theorem delivered {body : Body I X s w} {answers : Execution.Answers I}
       rw [append (env := env) (lift := Sum.inl) rfl]
       exact snoc _ _ _
 
-theorem statement_eq {b : Normalized I p v n} {outer : Graph.Outer I} {g : Graph I n}
+theorem statement_eq {b : Normalized I p v n} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
     (concealed : b.conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (answers : Execution.Answers I) (inputs : Fin n → Message) :
     let log := ((Execution.play answers g (some ∘ inputs)).run []).2
     statement a answers inputs = (messages .sealed b.slots log).map (List.ofFn inputs ++ ·) := by
   have pipe : g = (outer a.publicSize a.privateSize a.check).comp a.body := by
-    simp only [Graph.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
+    simp only [Protocol.Concealed.recurse,Bind.bind,Except.bind,pure,Except.pure] at built
     repeat' first | contradiction | split at built
     all_goals cases built; rfl
   let pre := (Execution.play answers a.body (some ∘ inputs)).run []

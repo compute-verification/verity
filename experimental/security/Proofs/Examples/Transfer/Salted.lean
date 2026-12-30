@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Bound
-import security.Proofs.Transfer.Sources
-import security.Proofs.Examples.Transfer.Correspondence
-import security.Proofs.Examples.Transfer.Honest
-import security.Proofs.Examples.Transfer.Masks
+module
+
+public import security.Proofs.Transfer.Bound
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Examples.Transfer.Correspondence
+public import security.Proofs.Examples.Transfer.Honest
+public import security.Proofs.Examples.Transfer.Masks
 
 /-! Full hashing of the six NANDs per dot product. The initial XORs
 that generate the effective operands lie outside the checked vector. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Salted
 open Verity Program InputComplexity FullHash Classical

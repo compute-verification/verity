@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.LongLaws
+module
+
+public import security.Proofs.Examples.Transfer.LongLaws
 
 /-! Give each row and column a unique address consisting of two labels.
     Its mask is the XOR of two random vectors, one for each label.
     Within any pair of rows we can change their masks independently
     by editing only one component of the address. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical
@@ -14,7 +18,7 @@ abbrev Code (m b : Nat) := Fin m → Bool → Fin b
 abbrev Source (t n b : Nat) := Fin t × Bool × Bool × Fin b × (Fin n ⊕ Unit)
 abbrev Seed (t n b : Nat) := Source t n b → Bool
 
-instance : FullHash.Listed Unit := ⟨[()],by simp⟩
+instance instListedUnit : FullHash.Listed Unit := ⟨[()],by simp⟩
 
 /-- Explicit labels for all m ≤ b². -/
 def label (fits : m ≤ b*b) (i : Fin m) (part : Bool) : Fin b :=

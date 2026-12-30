@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.FixedGates
-import security.Proofs.Transfer.Bound
+module
+
+public import security.Proofs.Transfer.FixedGates
+public import security.Proofs.Transfer.Bound
 
 /-! Ordinary NAND hardness on each challenge distribution suffices
     for an external input bound. The task input coordinates must have
     controlled marginals. No intermediate checkpoint is required. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FixedGates
 open Verity Program Classical InputComplexity

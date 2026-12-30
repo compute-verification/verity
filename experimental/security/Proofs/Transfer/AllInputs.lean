@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Layer
+module
+
+public import security.Proofs.Transfer.Layer
 
 /-! Recover actual private answers on all inputs, even when the
     declared answers are known to be correct only on a few probes.
     We pay to retain both gates of a pair when necessary. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program InputComplexity Classical

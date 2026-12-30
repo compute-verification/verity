@@ -188,10 +188,7 @@ class Tree:
         self.module_package: dict[str, str] = {}
         self.clashes: list[str] = []
         for pkg in self.packages:
-            cfg = MODULES._lakefile(root / pkg)
-            src = (root / pkg / cfg.get("srcDir", ".")).resolve()
-            for f in MODULES.package_modules(pkg, files, root):
-                mod = (root / f).resolve().relative_to(src).with_suffix("").as_posix().replace("/", ".")
+            for f, mod in MODULES.package_sources(pkg, files, root).items():
                 if mod in self.module_file:
                     self.clashes.append(mod)
                     continue

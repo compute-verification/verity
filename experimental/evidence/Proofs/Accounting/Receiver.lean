@@ -1,6 +1,10 @@
-import evidence.Proofs.Accounting.Payload
-import security.Proofs.Accounting.Residual
-import security.Proofs.Accounting.Declared
+module
+
+public import evidence.Proofs.Accounting.Payload
+public import security.Proofs.Accounting.Residual
+public import security.Proofs.Accounting.Declared
+
+@[expose] public section
 
 /- From a pointwise enforced set to restrictions across inputs of one
    placed circuit. The application supplies the task separately. -/

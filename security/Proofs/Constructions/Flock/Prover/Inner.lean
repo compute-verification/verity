@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Prover.Ligerito
-import Proofs.Flock.Claims.Complete.Zk.Inner
-import constructions.Flock.Prover.InnerGraph
+module
+
+public import Proofs.Constructions.Flock.Prover.Ligerito
+public import Proofs.Flock.Claims.Complete.Zk.Inner
+public import constructions.Flock.Prover.InnerGraph
 
 /-!
 # The inner proof is the deployed prover model's
@@ -8,6 +10,8 @@ import constructions.Flock.Prover.InnerGraph
 `padsCommitted` and `innerOf` (`constructions/Flock/Prover/Inner.lean`) are the deployed model's commitment to
 the pads and its inner prover (`FlockComplete.innerCommitP`, `innerP`) through SHA-512. Both refuse the same coins.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

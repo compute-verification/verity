@@ -1,11 +1,15 @@
-import constructions.Flock.Prover.RingSwitchGraph
-import constructions.Flock.Prover.OpenMaskedGraph
-import constructions.Flock.Prover.InnerGraph
-import constructions.Flock.Prover.Repetition
+module
+
+public import constructions.Flock.Prover.RingSwitchGraph
+public import constructions.Flock.Prover.OpenMaskedGraph
+public import constructions.Flock.Prover.InnerGraph
+public import constructions.Flock.Prover.Repetition
 
 /-! One repetition of the prover as one Core dataflow: the graphs of its
     phases composed. Plain and masked Flock share the phases before the
     opening and the proof's assembly. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

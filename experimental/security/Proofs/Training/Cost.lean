@@ -1,5 +1,9 @@
-import security.Proofs.Accounting.BlockCost
-import security.Proofs.Training.Bound
+module
+
+public import security.Proofs.Accounting.BlockCost
+public import security.Proofs.Training.Bound
+
+@[expose] public section
 
 /- Conditional training cost, at one fixed reconstruction budget and zero error.
    Use the actual number of Boolean operations, including in partial blocks. -/

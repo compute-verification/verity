@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Headline
-import evidence.Proofs.Reference.Handler
-import evidence.Reference.Flock.Play
-import security.Proofs.Argument
+module
+
+public import Proofs.Constructions.Flock.Headline
+public import evidence.Proofs.Reference.Handler
+public import evidence.Reference.Flock.Play
+public import security.Proofs.Argument
 
 /-!
 # Soundness and knowledge soundness of Flock on Core's execution
@@ -10,6 +12,8 @@ import security.Proofs.Argument
 the session's graph, against any prover, returns the verdict one. A prover is a function of everything delivered to its
 turns so far; the error terms read it as a numbered reply (`numbered`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -62,7 +66,7 @@ theorem numbered_argued (f : List Message → Option Message) : Handler.numbered
 
 /-- One run's handler answers the prover's actions by `f` and every other action from the run's coins. -/
 theorem liveG_argued (s : Setting) (f : List Message → Option Message) (first : Message) (ω : Live s) (i : ℕ)
-    {k : ℕ} (a : Rounds.Action Ask k) (xs : List Message) :
+    {k : ℕ} (a : Rounds.Local Ask k) (xs : List Message) :
     liveG s (argued f) first ω i a xs =
       .ok (if a.party = "prover" then f xs else a.respond (m := Id) (coins s first ω) xs) := by
   unfold liveG argued

@@ -1,8 +1,12 @@
-import verity.protocols.accounting.Attestation
+module
+
+public import verity.protocols.accounting.Attestation
 
 /-! The messages, the verifier's check of one period, and the protocol as a graph of Core's. Core's
     `Rounds.network` fixes the declaration before the report. Here the registrations name the roots the
     attester signed, so the report is first; Core lacks no primitive for it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Rounds
@@ -159,10 +163,10 @@ variable {I : Inputs} {X Y : Type}
     before them. -/
 def graph (K : Reader S) (p : Params S) (attester prover v : Party) (seen : I attester X) (observe : X → Message)
     (work : I prover Y) (declare : Y → Message → Option Message) (coin : I v Message × Nat)
-    (answer : Y → List Message → Option Message) : Graph I 0 :=
+    (answer : Y → List Message → Option Message) : Protocol (Local I) (Fin 0) Unit :=
   .step (.source attester seen observe) #v[] <|
-  .step (.reply prover work declare) #v[0] <|
-  .step (.challenge v coin) #v[1] <|
+  .step (.read prover work declare) #v[0] <|
+  .step (.issue v coin) #v[1] <|
   .step (.ofFn prover (.ask work) fun y xs => answer y (List.ofFn xs)) #v[0,1,2] <|
   .step (.test v (test K p)) #v[0,1,3] (.ret fun _ => 4)
 

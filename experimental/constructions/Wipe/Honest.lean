@@ -1,9 +1,16 @@
-import constructions.Wipe.Protocol
-import constructions.Common.Commit
-import security.Proofs.Protocols.Strategy
+module
+
+public import constructions.Wipe.Protocol
+public import constructions.Common.Commit
+public import security.Proofs.Protocols.Strategy
+meta import constructions.Wipe.Protocol
+meta import constructions.Common.Commit
+meta import security.Proofs.Protocols.Strategy
 
 /-! The honest parties on Core's execution: the devices as providers of their private inputs, the
     honest prover, and runs by evaluation at toy parameters. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Rounds Rounds.Execution Constructions.Common

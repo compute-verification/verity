@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.LongDot
+module
+
+public import security.Proofs.Examples.Transfer.LongDot
 
 /-! Prescribe a report bit in each of two distinct cells. A shared
     endpoint can be set high for both products. After choosing the
     operands, each bias fixes the corresponding accumulator. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program FullHash Classical

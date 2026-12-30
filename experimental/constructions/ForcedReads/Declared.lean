@@ -1,7 +1,11 @@
-import constructions.ForcedReads.Scripted
+module
+
+public import constructions.ForcedReads.Scripted
 
 /-! The declared events and the keys they put each read under, and the messages of a scripted
     prover for any declared events. ONE execution throughout; no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity

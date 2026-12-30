@@ -1,8 +1,15 @@
-import evidence.Examples.Rounds.Declaration
+module
+
+public import evidence.Examples.Rounds.Declaration
+meta import evidence.Examples.Rounds.Declaration
 
 /-! The ideal checker stores each private message before it acknowledges
     receipt. The verifier gets two receipts and one bit. This models the
     information flow a replacement proof would have to implement. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Examples.Private
 open Verity Declaration
@@ -34,7 +41,7 @@ inductive Input : Inputs where
 private def receipt (i : Nat) : Round Input :=
   ⟨"ideal", [i], .none, fun _ _ => some [], false⟩
 
-def protocol : Protocol Input :=
+def protocol : RoundList Input :=
   [⟨"P", [], .ask .declaration, fun x _ => some x, false⟩,
    receipt 0,
    challenge "V" [1] (.first,2),

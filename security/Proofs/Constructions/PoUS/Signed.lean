@@ -1,7 +1,9 @@
-import Proofs.Constructions.PoUS.Verdict
-import Proofs.Constructions.PoUS.Timed
-import Proofs.Constructions.Merkle
-import PousVerifier.SignedRun
+module
+
+public import Proofs.Constructions.PoUS.Verdict
+public import Proofs.Constructions.PoUS.Timed
+public import Proofs.Constructions.Merkle
+public import PousVerifier.SignedRun
 
 /-!
 # PoUS's signed run
@@ -25,6 +27,8 @@ configuration runs it.
 * `signed_leaves`: each round's row names `C*`'s leaf at its index, or two strings `C*`'s tree and the path hash
   collide (`Merkle.pathBinds`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,9 +1,15 @@
-import security.Proofs.Transfer.Products
-import security.Proofs.Transfer.Projection
-import security.Proofs.Examples.Transfer.Tiles
+module
+
+public import security.Proofs.Transfer.Products
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Examples.Transfer.Tiles
 
 /-! Positive binary outer products. The verifier checks only the products.
 The comparator can still recover every internal wire of any optimal solver. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Positive
 open Verity Program Outer FullHash Parents Classical

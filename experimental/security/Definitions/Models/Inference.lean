@@ -1,8 +1,12 @@
-import security.Definitions.Protocols.Policy
+module
+
+public import security.Definitions.Protocols.Policy
 
 /-! One choice of 𝒞₊. Specify the requested behavior independently of the
     block limits. Apply the limits to the actual computation. Applying the
     same test to a declaration alone gives no permission for C. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Inference
 variable {Op : Nat → Type}

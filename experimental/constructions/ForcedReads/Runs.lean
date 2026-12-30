@@ -1,9 +1,13 @@
-import constructions.ForcedReads.Headline
-import constructions.ForcedReads.Writers
+module
+
+public import constructions.ForcedReads.Headline
+public import constructions.ForcedReads.Writers
 
 /-! The headline's hypotheses read off the run of passes: each pass's device is `Causal` for every
     history (`history_causal`), no pass's events begin with a read when the run's do not
     (`upTo_starts`), and each pass's device is `Timed` (`timed_of_run`). ONE execution, or one pair. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity

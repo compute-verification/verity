@@ -1,6 +1,11 @@
-import evidence.legacy.Spec
+module
+
+public import evidence.legacy.Spec
+
+@[expose] public section
 
 namespace Exchange
+variable {α β γ : Type}
 open Verity (Bits Packed)
 
 variable {I : Inputs} {v : Party}

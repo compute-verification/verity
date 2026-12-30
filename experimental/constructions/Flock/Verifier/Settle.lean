@@ -1,9 +1,13 @@
-import Flock.Ligerito
-import evidence.Constructions.Flows.Carry
+module
+
+public import Flock.Ligerito
+public import evidence.Constructions.Flows.Carry
 
 /-! The final check in its parts. The weights of the last word start from the
     basis's residual; each out-of-domain sample and each level's queries add
     their own; then one equation ties the word to the claim. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

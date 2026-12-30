@@ -1,6 +1,8 @@
-import Proofs.Constructions.PoUB.RefinesCount
-import Proofs.Constructions.PoUB.Numbers
-import Proofs.Poub.RemoteHeld.Sample
+module
+
+public import Proofs.Constructions.PoUB.RefinesCount
+public import Proofs.Constructions.PoUB.Numbers
+public import Proofs.Poub.RemoteHeld.Sample
 
 /-!
 # PoUB: the pooled count, and what the deployed check credits
@@ -17,6 +19,8 @@ receipts unanswered than that pooled bound: at most 2.71% of the session's at an
 six windows of one size (`deployed_point_even`). `relayed_point`, `relayed_credited_point`: the same for evidence the prover
 relays, but where the close is broken: a forged signature, or a returned SHA-512 collision (`CloseBreak`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,6 +1,8 @@
-import constructions.Wipe
-import Proofs.Constructions.Wipe.Verifier
-import Proofs.Properties.Pous.WipeSigned.Inputs
+module
+
+public import constructions.Wipe
+public import Proofs.Constructions.Wipe.Verifier
+public import Proofs.Properties.Pous.WipeSigned.Inputs
 
 /-!
 # The deployed wipe check refines the library's
@@ -9,6 +11,8 @@ import Proofs.Properties.Pous.WipeSigned.Inputs
 (`scheme`). `publishes`, `counted_publishes`: what the deployed accept publishes is what the library's does. The converse
 fails: the deployed check also reads fields the library's record lacks. Only the verifier's check is tied, not the rounds.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

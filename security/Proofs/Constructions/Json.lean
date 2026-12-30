@@ -1,10 +1,14 @@
-import Proofs.Flock.Claims.Complete.Json.Record
+module
+
+public import Proofs.Flock.Claims.Complete.Json.Record
 
 /-!
 # Literal JSON objects
 
 What every package's codec proof says of an object it writes out: its keys are distinct, and it is printable.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

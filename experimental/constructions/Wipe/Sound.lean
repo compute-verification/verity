@@ -1,12 +1,16 @@
-import constructions.Wipe.Honest
-import constructions.Common.Break
-import security.Definitions.Causality
+module
+
+public import constructions.Wipe.Honest
+public import constructions.Common.Break
+public import security.Definitions.Causality
 
 /-! What acceptance establishes for any prover, on Core's execution.
 
     ONE execution: the run of the graph is its turns one after another, each delivered the wires it
     reads; an accepted run's record is the attester's own, complete, or the finder `findBreak`
     returns the forgery this run holds. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Wipe
 open Verity Rounds Rounds.Execution Verity.Security Constructions.Common
@@ -39,7 +43,7 @@ theorem says_turns (ts : List (Turn I)) : ∀ {h : Log} {ms : List (Option Messa
   | cons t ts ih => exact fun s => ih (s.next σ p input x t)
 
 /-- What a turn is delivered after a log that says ms: the messages on the wires it names, if every one is there. -/
-theorem Says.args {h : Log} {ms : List (Option Message)} (s : Says h ms) (reads : List Wire) (a : Action I reads.length) :
+theorem Says.args {h : Log} {ms : List (Option Message)} (s : Says h ms) (reads : List Wire) (a : Local I reads.length) :
     (reading reads a).args x h = (reads.map (pick (some x :: ms))).mapM id := by
   obtain ⟨rfl,len⟩ := s
   unfold Turn.args
@@ -228,7 +232,7 @@ theorem kept_fixed :
   intro u v same
   obtain ⟨secret,mark⟩ := Prod.mk.inj same
   cases cnt : P.counted <;>
-    simp [early,fillTurn,ackTurn,cnt,lineTurn,Strategy.record,StateT.run,Turn.args,says,reading,Action.respond,PrivateInput.respond,Attesters.inputs,
+    simp [early,fillTurn,ackTurn,cnt,lineTurn,Strategy.record,StateT.run,Turn.args,says,reading,Local.respond,PrivateInput.respond,Attesters.inputs,
       secret,mark,NETWORK,ATTESTER,PROVER]
 
 /-- **A wipe that is not counted certifies nothing**, whatever the run: it publishes every declared

@@ -1,9 +1,11 @@
-import Proofs.Constructions.PoUB.Verifier
-import Proofs.Constructions.Outcome
-import verity.protocols.accounting.memory.PoUB
-import security.Proofs.Protocols.Execution
-import evidence.Proofs.Reference.Helpers
-import Proofs.Constructions.Bytes
+module
+
+public import Proofs.Constructions.PoUB.Verifier
+public import Proofs.Constructions.Outcome
+public import verity.protocols.accounting.memory.PoUB
+public import security.Proofs.Protocols.Execution
+public import evidence.Proofs.Reference.Helpers
+public import Proofs.Constructions.Bytes
 
 /-!
 # PoUB: P2 on Core's proof-of-useful-bandwidth graph
@@ -13,6 +15,8 @@ import Proofs.Constructions.Bytes
 six challenges first and all closing coins after the last root, where the deployed session releases them window by window:
 what is proved on the graph does not cover that order, nor tie a clock reading to a message's arrival.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -112,7 +116,7 @@ variable {I : Inputs} {X : Type}
 check on the declaration `select` reads. -/
 def p2 (B : Boundary) (select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)) (p a v : Party)
     (witness : I p X) (seed : I a Message × Nat) (sample : I a Message) (measurement : I a Measurement)
-    (receipt : X → Message → Option Message) (opening : X → Message → Message → Option Message) : Graph I 1 :=
+    (receipt : X → Message → Option Message) (opening : X → Message → Message → Option Message) : Protocol (Local I) (Fin 1) Unit :=
   Rounds.poub p a v witness seed sample measurement receipt (fun y _ _ => some y) opening
     (fun z => onStatement select (B.accepts z))
 
@@ -172,8 +176,8 @@ theorem poub_accepted {Y Z : Type} {p a v : Party} {witness : I p X} {seed : I a
   simp +decide [List.ofFn_succ, Vector.get] at h0 h1 h2 h3 h4 h5 yes ⊢
   subst yes
   cases m0 <;> cases m1 <;> cases m2 <;> cases m3 <;> cases m4 <;>
-    simp [answer, hab, hvb, Action.challenge, Action.reply, Action.reply₂, Action.ofFn, Action.respond,
-      Action.all, PrivateInput.respond, andBits] at h0 h1 h2 h3 h4 h5
+    simp [answer, hab, hvb, Local.issue, Local.read, Local.read₂, Local.ofFn, Local.respond,
+      Local.all, PrivateInput.respond, andBits] at h0 h1 h2 h3 h4 h5
   rename_i s r q o b
   change Option.bind (ans.input i0 seed.1) _ = _ at h0
   change Option.bind (ans.input i2 sample) _ = _ at h2
@@ -181,12 +185,13 @@ theorem poub_accepted {Y Z : Type} {p a v : Party} {witness : I p X} {seed : I a
   obtain ⟨s', e0, h0⟩ := Option.bind_eq_some_iff.mp h0
   obtain ⟨y, e2, h2⟩ := Option.bind_eq_some_iff.mp h2
   obtain ⟨z, e4, h4⟩ := Option.bind_eq_some_iff.mp h4
+  unfold Message.sized at h0
   split at h0 <;> cases h0
   cases h4
   have hpass : pass z [d, s, r, q, o] = true := by simpa [pure] using h5
   refine ⟨⟨d, s, r, q, o⟩, rfl, (fun | 0 => i0 | 1 => i1 | 2 => i2 | 3 => i3 | 4 => i4 | 5 => i5), ?_, e0, ‹_›, h1,
     y, e2, h2, h3, z, e4, hpass⟩
-  simp [Transcript.log, Action.challenge, Action.reply, Action.reply₂, Action.ofFn, Action.all, hpass]
+  simp [Transcript.log, Local.issue, Local.read, Local.read₂, Local.ofFn, Local.all, hpass]
 
 variable {B : Boundary} {select : Message → Option (P2Protocol.Params × P2Protocol.Commitment)} {p a v : Party}
   {witness : I p X} {seed : I a Message × Nat} {sample : I a Message} {measurement : I a Measurement}

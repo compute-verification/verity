@@ -1,9 +1,13 @@
-import constructions.ForcedReads.Script
+module
+
+public import constructions.ForcedReads.Script
 
 /-! The join over passes: the devices of a run of passes as ONE prover on Core's graph over the
     passes (`passGraph`), and what its accepted run fixes in every pass: pass p's device puts out the
     pass's words, and the execution's scheme is what the verifier checks with. ONE execution
     throughout. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

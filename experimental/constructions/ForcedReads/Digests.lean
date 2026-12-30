@@ -1,7 +1,11 @@
-import constructions.ForcedReads.Encoding
+module
+
+public import constructions.ForcedReads.Encoding
 
 /-! The count of the encoding argument: right digests need the encodings, with decodes of slots whose
     data varies over the family counted by the words they return. A COUNT over executions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

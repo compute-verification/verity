@@ -1,10 +1,14 @@
-import Proofs.Constructions.Flock.Complete.Built
+module
+
+public import Proofs.Constructions.Flock.Complete.Built
 
 /-!
 # The honest record's sample is the setting's
 
 `record_sample`: the sample read back from any record Core's verifier writes compares equal to the setting's.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

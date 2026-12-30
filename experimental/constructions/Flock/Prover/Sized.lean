@@ -1,7 +1,11 @@
-import constructions.Flock.Prover.CommitAccepts
-import Proofs.Flock.Verifier.Hash
+module
+
+public import constructions.Flock.Prover.CommitAccepts
+public import Proofs.Flock.Verifier.Hash
 
 /-! The digests of hm96-sha512, the deployed Merkle scheme with salted leaves, have its length. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

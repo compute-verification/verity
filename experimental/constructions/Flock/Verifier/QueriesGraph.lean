@@ -1,10 +1,14 @@
-import constructions.Flock.Verifier.MerkleCheck
-import constructions.Flock.Verifier.Positions
-import constructions.Flock.Verifier.SumcheckGraph
-import evidence.Constructions.Flows.Loops
+module
+
+public import constructions.Flock.Verifier.MerkleCheck
+public import constructions.Flock.Verifier.Positions
+public import constructions.Flock.Verifier.SumcheckGraph
+public import evidence.Constructions.Flows.Loops
 
 /-! One level's lane rounds and queries as Core dataflows. A step of the
     opening runs on its state and the transcript together, one wire. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

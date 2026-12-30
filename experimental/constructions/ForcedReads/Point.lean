@@ -1,6 +1,10 @@
-import constructions.ForcedReads.Resealed
+module
+
+public import constructions.ForcedReads.Resealed
 
 /-! The parameter point: `headline_rules`' value at the sizes of the least of the grid at 5 minutes. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

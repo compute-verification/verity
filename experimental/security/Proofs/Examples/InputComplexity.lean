@@ -1,6 +1,12 @@
-import security.Proofs.InputComplexity.Search
+module
+
+public import security.Proofs.InputComplexity.Search
 
 /-! Two copies answer two different questions about the same input. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.InputComplexity
 open Program Verity.InputComplexity

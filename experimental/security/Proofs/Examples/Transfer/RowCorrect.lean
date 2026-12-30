@@ -1,11 +1,15 @@
-import security.Proofs.Examples.Transfer.RowMasks
-import security.Proofs.Examples.Transfer.LongCorrect
+module
+
+public import security.Proofs.Examples.Transfer.RowMasks
+public import security.Proofs.Examples.Transfer.LongCorrect
 
 /-! Correct the masked product with four rectangular products.
     Write A' = A + L and B' = B + R. Then
       AB = A'B' + LB' + AR
     over the binary field. L and R each use two banks of b vectors.
     Compute every vector product once and reuse it across cells. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical

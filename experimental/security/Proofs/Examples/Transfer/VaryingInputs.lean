@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Varying
-import security.Proofs.Examples.Transfer.EdgeProducts
+module
+
+public import security.Proofs.Transfer.Varying
+public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! Exchange which input varies. A gate that needs two varying parents
     with x held fixed cannot read x directly with the coins held fixed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity Classical

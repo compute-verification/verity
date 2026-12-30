@@ -1,6 +1,10 @@
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Blocks
-import security.Proofs.Causality
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Blocks
+public import security.Proofs.Causality
+
+@[expose] public section
 
 namespace Verity
 open Security

@@ -1,9 +1,13 @@
-import Proofs.Flock.Claims.Complete.Zk.Ligerito
-import constructions.Flock.Prover.OpenSteps
-import constructions.Flock.Prover.CommitAccepts
+module
+
+public import Proofs.Flock.Claims.Complete.Zk.Ligerito
+public import constructions.Flock.Prover.OpenSteps
+public import constructions.Flock.Prover.CommitAccepts
 
 /-! The prover's Core graphs are the deployed prover model's commitment and
     openings (`FlockComplete.commitP`, `encodeRows`, `openP`). -/
+
+@[expose] public section
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 namespace Verity.Flock.Argument.Prover
@@ -50,7 +54,7 @@ theorem layers_model {M : Type → Type} [Monad M] [LawfulMonad M] (d : Nat) (bo
   rw [Verity.Local.forIn_steps (m := M) _ _ _ _ (fun _ _ => (map_pure _ _).symm),Verity.Local.steps_pure]
   congr 1
   induction w with
-  | zero => simp [layersTo,show Array.range 1 = #[0] from rfl,layerAt]
+  | zero => simp [layersTo,Array.range_succ (n := 0), show Array.range 0 = #[] by simp,layerAt]
   | succ w ih =>
     rw [List.range'_concat,List.foldl_append,ih (by omega)]
     have half : (layerAt ms d bottom w).size / 2 = 2 ^ (d - w - 1) := by

@@ -1,9 +1,15 @@
-import security.Proofs.Examples.Transfer.RowJoint
-import security.Proofs.Transfer.Batch
-import security.Proofs.Transfer.Offsets
+module
+
+public import security.Proofs.Examples.Transfer.RowJoint
+public import security.Proofs.Transfer.Batch
+public import security.Proofs.Transfer.Offsets
 
 /-! Apply the very same transfer with one answer bit per batch.
     These are oracle answers about a fixed report. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 set_option exponentiation.threshold 333
 namespace Verity.Transfer.LongDot.Shared.Example

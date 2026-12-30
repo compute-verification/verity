@@ -1,5 +1,9 @@
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Compute.Replay
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Compute.Replay
+
+@[expose] public section
 
 namespace Verity
 open CircuitDescription

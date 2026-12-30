@@ -1,10 +1,16 @@
-import Proofs.Constructions.Flock.Statement.Loops
-import constructions.Flock.Statement
-import Proofs.Flock.Claims.Complete.Json.Stmt
-import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
-import Proofs.Flock.Soundness.Discharge.Layout.Drawn
-import Proofs.Flock.Soundness.Refine.Walk
-import evidence.Constructions.Flock.Plain
+module
+
+import all Lean.Data.Json.Basic
+import all Lean.Data.Json.FromToJson.Basic
+import all Init.Data.Ord.String
+import all Init.Data.String.Defs
+public import Proofs.Constructions.Flock.Statement.Loops
+public import constructions.Flock.Statement
+public import Proofs.Flock.Claims.Complete.Json.Stmt
+public import Proofs.Flock.Soundness.Discharge.Composed.CustodyJ
+public import Proofs.Flock.Soundness.Discharge.Layout.Drawn
+public import Proofs.Flock.Soundness.Refine.Walk
+public import evidence.Constructions.Flock.Plain
 
 /-!
 # The executable's table of a statement set up at a sample
@@ -13,6 +19,8 @@ A table's wiring and rows are read from the circuit alone and the rest from the 
 `read_public` and `read_transfer`. `table_subset`: at a one-unit subset sample, the table claims that unit alone, and
 its commitments are that unit's slices of the public file's body.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

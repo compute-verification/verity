@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Direct.MaskedRun
-import Proofs.Constructions.Flock.Prover.RingSwitch
-import constructions.Flock.Verifier.MaskedEqual
+module
+
+public import Proofs.Constructions.Flock.Direct.MaskedRun
+public import Proofs.Constructions.Flock.Prover.RingSwitch
+public import constructions.Flock.Verifier.MaskedEqual
 
 /-!
 # The verifier's ring switch accepts what the honest prover recorded
@@ -12,6 +14,8 @@ for any variant of the verifier, they hold on the claims it reads after its sumc
 values read as the prover's (`sumchecks_complete`) and the prover's claims are met by their vectors, which is the
 algebra of the honest witness (`Replay.claims_switch`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

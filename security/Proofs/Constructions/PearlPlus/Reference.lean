@@ -1,4 +1,6 @@
-import Proofs.Constructions.PearlPlus.Refines
+module
+
+public import Proofs.Constructions.PearlPlus.Refines
 
 /-!
 # PoUW, the library's draws in the deployed plan
@@ -6,6 +8,8 @@ import Proofs.Constructions.PearlPlus.Refines
 `refines_reference`: in an accepted run of the deployed graph whose tickets hold weight, the deployed `check` accepts its
 input and openings with the run's plan, and every tile the library draws at `deployed` is one that plan requests.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

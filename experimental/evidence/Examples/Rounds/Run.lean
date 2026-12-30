@@ -1,10 +1,16 @@
-import evidence.Examples.Rounds.Batch
-import evidence.Examples.Rounds.Dataflow
-import evidence.Examples.Rounds.Period
-import evidence.Examples.Rounds.Private
+module
+
+public import evidence.Examples.Rounds.Batch
+public import evidence.Examples.Rounds.Dataflow
+public import evidence.Examples.Rounds.Period
+public import evidence.Examples.Rounds.Private
 
 /-! Exercise the direct and recursive matrix period with the same recorded
     inputs. No round receives the whole recording. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix
 
@@ -38,14 +44,14 @@ private def supply (x : Recording) : Provider Input (Except String) :=
     | .pass => pure <| some (x.clock.released,x.clock.boundary,x.clock.receiptTime)
     | .traffic => pure <| some x.network
 
-private def resultIs (g : Protocol Input) (x : Recording) (b : Bool) :=
+private def resultIs (g : RoundList Input) (x : Recording) (b : Bool) :=
   (g.results (supply x)).toOption == some [some [b]]
 
-private def evaluate (graph : Graph Input 0) (x : Recording) :=
-  (runFlow graph (fun op => op) (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0).map (· ())
+private def evaluate (graph : Protocol (Local Input) (Fin 0) Unit) (x : Recording) :=
+  (runFlow graph (supply x) (fun _ _ => throw "unexpected choice") Fin.elim0).map (· ())
 
 -- The parties produce replies online. Neither path needs a history.
-private def projects (graph : Graph Input 0) (x : Recording) : IO Bool := do
+private def projects (graph : Protocol (Local Input) (Fin 0) Unit) (x : Recording) : IO Bool := do
   let out ← separate graph (fun request => IO.ofExcept (supply x request)) Fin.elim0
   return (evaluate graph x).toOption == some (out ())
 
@@ -68,7 +74,7 @@ private def check (label : String) (ok : Bool) : IO Unit := do
 
 private def changedOutput (x : Store.Data) := (roots x).modify 128 (!·)
 
-private def exercise (label : String) (argument : Graph Input 1) : IO Unit := do
+private def exercise (label : String) (argument : Protocol (Local Input) (Fin 1) Unit) : IO Unit := do
   let .ok graph := combinedGraph argument | throw (IO.userError "period graph")
   for x in [{}, {clock := Store.lateRead}, {network := fun _ => []}] do
     check s!"{label} projection" (← projects graph x)
@@ -82,7 +88,7 @@ private def exercise (label : String) (argument : Graph Input 1) : IO Unit := do
     (evaluate altered {x with network := Link.expected d}).toOption == some (some [!checked]))
   IO.println s!"Round {label} passed projection, 64 honest runs and 64 changed-result cases"
 
-def _root_.main : IO Unit := do
+def runChecks : IO Unit := do
   Rounds.Examples.Flow.exercise
   Rounds.Examples.Batch.exercise
   Rounds.Examples.Declaration.exercise
@@ -96,7 +102,7 @@ def _root_.main : IO Unit := do
   -- invalidates accounting, even when it names the same set of tiles.
   let shifted := { design with stageOne := fun i => [i + 1] }
   let .ok c := computeAccounting "V" work recognise shifted target | throw (IO.userError "shifted batch")
-  let .ok moved := (period (I := Input) "V" (Graph.source "P" .witness roots) permitted proofGraph [c]).bind lower
+  let .ok moved := (period (I := Input) "V" (Protocol.source "P" .witness roots) permitted proofGraph [c]).bind lower
     | throw (IO.userError "shifted period")
   check "changed dependencies" (resultIs moved {} false)
 
@@ -133,7 +139,7 @@ def _root_.main : IO Unit := do
   -- Two of eight SPOT pairs see an error.
   let changeTwo := fun x => (changedOutput x).modify 144 (!·)
   let .ok accounting := compute | throw (IO.userError "compute accounting")
-  let .ok run := (period (I := Input) "V" (Graph.source "P" .witness changeTwo) permitted proofGraph [accounting]).bind lower
+  let .ok run := (period (I := Input) "V" (Protocol.source "P" .witness changeTwo) permitted proofGraph [accounting]).bind lower
     | throw (IO.userError "sampling period")
   let pairs := (List.finRange 4).flatMap fun i => [false,true].map fun k =>
     ({stageOne := i, stageTwo := k, tile := 3} : Recording)
@@ -143,7 +149,7 @@ def _root_.main : IO Unit := do
   -- The first proof frame is malformed or absent. All other branches finish.
   for frame in [some [true],none] do
     let broken := proof.modify 3 (fun _ => ⟨"P",[1,3],.none,fun _ _ => frame,false⟩)
-    let .ok graph := (Graph.ofRounds 1 broken).bind (fun a => combinedGraph a) | throw (IO.userError "broken proof graph")
+    let .ok graph := (Protocol.ofRounds 1 broken).bind (fun a => combinedGraph a) | throw (IO.userError "broken proof graph")
     let .ok branch := lower graph | throw (IO.userError "broken proof schedule")
     check "aborted graph" (← projects graph {})
     let replies ← IO.ofExcept (branch.run (supply {}))
@@ -157,7 +163,7 @@ def _root_.main : IO Unit := do
   let .ok second := combinedGraph recursive | throw (IO.userError "period two")
   let both := (Verity.Dataflow.ret fun b : Bool => if b then .inr () else .inl (.inr ())).comp
     ((second.rewire Sum.inl).withInput.comp first.withInput)
-  let run := runFlow both (fun a => a) twoPeriods (fun _ _ => throw "unexpected choice") Fin.elim0
+  let run := runFlow both twoPeriods (fun _ _ => throw "unexpected choice") Fin.elim0
   let .ok (answers,true) := run.run false | throw (IO.userError "missing observation")
   check "fresh measurement each period" (answers false == some [true] && answers true == some [false])
   IO.println "Round passed routing, accounting, sampling, abort and two-period checks"

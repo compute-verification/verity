@@ -1,8 +1,12 @@
-import constructions.Policy.Honest
-import constructions.Policy.Sound
+module
+
+public import constructions.Policy.Honest
+public import constructions.Policy.Sound
 
 /-! The hypotheses of `core` hold together at a declaration a run accepts: a chain of four gates in two
     blocks, whose one input is registered. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Policy
 open Verity Rounds Rounds.Execution

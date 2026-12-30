@@ -1,7 +1,9 @@
-import Proofs.Constructions.PearlPlus.General
-import Proofs.Constructions.PearlPlus.Prove.Product
-import Proofs.Constructions.PearlPlus.RefinesCells
-import constructions.PearlPlus.Converse
+module
+
+public import Proofs.Constructions.PearlPlus.General
+public import Proofs.Constructions.PearlPlus.Prove.Product
+public import Proofs.Constructions.PearlPlus.RefinesCells
+public import constructions.PearlPlus.Converse
 
 /-!
 # PoUW, the deployed check refines the library's
@@ -23,6 +25,8 @@ tiles the library draws are those the deployed plan opened. `refines_declared` i
 the deployed code (`RefinesCells.lean`: `enumerated`, the tickets); its scope is a run whose tickets hold
 weight. The bits of the library's wire are not read: the statement is on words.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

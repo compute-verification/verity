@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Sampling
+module
+
+public import security.Proofs.Transfer.Sampling
 
 /-! An inverse bound for checking a fixed number of positions.
     A strategy that passes often must frequently produce a report
     with few errors. No divisibility condition on the sample size. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity SPOT Classical

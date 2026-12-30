@@ -1,6 +1,8 @@
-import Proofs.Constructions.PoUB.AcceptLog
-import Proofs.Constructions.PoUB.Complete
-import Proofs.Constructions.PoUB.Rank
+module
+
+public import Proofs.Constructions.PoUB.AcceptLog
+public import Proofs.Constructions.PoUB.Complete
+public import Proofs.Constructions.PoUB.Rank
 
 /-!
 # PoUB (P2): the premises hold together
@@ -9,6 +11,8 @@ import Proofs.Constructions.PoUB.Rank
 is open: `Lean.Json.parse` is opaque to the kernel. It is no useful prover: its key is the outcome's own, so
 `SketchHashRandom` holds at any error, and its log is accepted on one value of the coins, so the binding term is 0.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,10 +1,14 @@
-import constructions.Flock.Rounds
-import evidence.Proofs.Reference.Handler
+module
+
+public import constructions.Flock.Rounds
+public import evidence.Proofs.Reference.Handler
 
 /-! Flock's session on Core's execution: each of the prover's turns is
     delivered every earlier message, so what it was delivered before is a
     function of what it is delivered now, and a prover that remembers
     everything is one that answers from its turn's arguments. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument
 open Rounds Rounds.Execution
@@ -123,7 +127,7 @@ variable {I : Inputs}
 
 /-- One action of the graph with its wires named once, on Core's run. -/
 theorem play_readWired (a : Answers I) {k : Nat} {S O : Type} (deps : List Nat) (early : ∀ j ∈ deps, j < k)
-    (act : Action I deps.length) (w : Fin k → S) (rest : Dataflow (Instruction (Action I) WireFn) (S ⊕ Unit) O)
+    (act : Local I deps.length) (w : Fin k → S) (rest : Protocol (Local I) (S ⊕ Unit) O)
     (x : S → Option Rounds.Message) (h0 : Log) :
     (play a (readWired deps early act w rest) x).run h0 =
       (play a rest (Sum.elim x fun _ =>
@@ -271,7 +275,7 @@ theorem graphOf_good (turns : List Turn) (check : List Rounds.Message → Bool) 
 /-- Where every run of a graph keeps `Good E`, the run of any strategy is
     the run of the prover that answers from its turn's arguments, with
     `E` naming what it was delivered before. -/
-theorem strategy_of_good {X Y : Type} (g : Dataflow (Instruction (Action Ask) WireFn) X Y) (x : X → Option Rounds.Message)
+theorem strategy_of_good {X Y : Type} (g : Protocol (Local Ask) X Y) (x : X → Option Rounds.Message)
     (good : ∀ a : Answers Ask, Good E ((play a g x).run []).2) (σ : Strategy) (input : Nat → Provider Ask Id) :
     (σ.play "prover" input g x).run [] =
       ((Strategy.last fun xs => σ (E xs ++ [xs])).play "prover" input g x).run [] := by
@@ -310,8 +314,8 @@ theorem graphOf_strategy (turns : List Turn) (check : List Rounds.Message → Bo
     turns, whose replies read all four and every earlier turn. -/
 
 /-- The graph of two stages around Flock's turns, each wire named once. -/
-def twoStage (a0 : Action Ask 0) (a1 a2 a3 : Action Ask 1) (turns : List Turn) (check : List Rounds.Message → Bool) :
-    Graph Ask 0 :=
+def twoStage (a0 : Local Ask 0) (a1 a2 a3 : Local Ask 1) (turns : List Turn) (check : List Rounds.Message → Bool) :
+    Protocol (Local Ask) (Fin 0) Unit :=
   let w : Fin 0 → Fin 0 := fun j => j
   readWired [] (fun _ h => nomatch h) a0 w <|
   readWired [0] (fun _ h => by simp at h; omega) a1 (wired w) <|
@@ -332,7 +336,7 @@ def earlierTwo (turns : List Turn) (xs : List Rounds.Message) : List (List Round
 def rememberedTwo (turns : List Turn) (σ : Strategy) (xs : List Rounds.Message) : Option Rounds.Message :=
   σ (earlierTwo turns xs ++ [xs])
 
-theorem twoStage_good {a0 : Action Ask 0} {a1 a2 a3 : Action Ask 1} (p0 : a0.party = "prover")
+theorem twoStage_good {a0 : Local Ask 0} {a1 a2 a3 : Local Ask 1} (p0 : a0.party = "prover")
     (p1 : a1.party = "verifier") (p2 : a2.party = "prover") (p3 : a3.party = "verifier") (turns : List Turn)
     (check : List Rounds.Message → Bool) (a : Answers Ask) (x : Fin 0 → Option Rounds.Message) :
     Good (earlierTwo turns) ((play a (twoStage a0 a1 a2 a3 turns check) x).run []).2 := by
@@ -412,7 +416,7 @@ theorem twoStage_good {a0 : Action Ask 0} {a1 a2 a3 : Action Ask 1} (p0 : a0.par
 
 /-- **A prover that remembers everything is one that answers from its
     turn's arguments, in a two-stage session.** -/
-theorem twoStage_strategy {a0 : Action Ask 0} {a1 a2 a3 : Action Ask 1} (p0 : a0.party = "prover")
+theorem twoStage_strategy {a0 : Local Ask 0} {a1 a2 a3 : Local Ask 1} (p0 : a0.party = "prover")
     (p1 : a1.party = "verifier") (p2 : a2.party = "prover") (p3 : a3.party = "verifier") (turns : List Turn)
     (check : List Rounds.Message → Bool) (σ : Strategy) (input : Nat → Provider Ask Id)
     (x : Fin 0 → Option Rounds.Message) :

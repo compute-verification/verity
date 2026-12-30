@@ -1,6 +1,9 @@
-import Proofs.Constructions.PearlPlus.Salt
-import Proofs.Constructions.PearlPlus.Passes
-import security.Proofs.Protocols.Strategy
+module
+
+import all Init.Data.Range.Basic
+public import Proofs.Constructions.PearlPlus.Salt
+public import Proofs.Constructions.PearlPlus.Passes
+public import security.Proofs.Protocols.Strategy
 
 /-!
 # PoUW, every prover of Core's execution
@@ -11,6 +14,8 @@ and the salt and the sample at its second. So a prover depends on the declaratio
 it, before the first challenge; its ticket is a function of the first challenge, and its openings of the two
 challenges. A general prover is thereby a Pearl+ `TicketProver` (`TicketProver.ofGeneral`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

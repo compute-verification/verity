@@ -1,5 +1,9 @@
-import verity.circuits.Query
-import verity.circuits.Partition
+module
+
+public import verity.circuits.Query
+public import verity.circuits.Partition
+
+@[expose] public section
 
 namespace Verity.Repeat
 

@@ -1,13 +1,15 @@
-import constructions.Spot.Protocol
-import constructions.Spot.Design
-import constructions.Spot.Reference
-import constructions.Spot.Sound
-import constructions.Spot.Circuit
-import constructions.Spot.Core
-import constructions.Spot.Instance
-import constructions.Spot.Honest
-import constructions.Spot.Calls
-import constructions.Spot.Satisfiable
+module
+
+public import constructions.Spot.Protocol
+public import constructions.Spot.Design
+public import constructions.Spot.Reference
+public import constructions.Spot.Sound
+public import constructions.Spot.Circuit
+public import constructions.Spot.Core
+public import constructions.Spot.Instance
+public import constructions.Spot.Honest
+public import constructions.Spot.Calls
+public import constructions.Spot.Satisfiable
 
 /-! # SPOT over a sequence of stages
 
@@ -23,7 +25,7 @@ functions called from the graph's rounds; none is in Core's Dataflow yet.
 ## (i) What the prover has to solve
 
 A stage is the verifier's challenge, then the prover's reply. `spot witness stages select capacity argument`
-(`Protocol.lean`) recurses on the stages; with none left, the base argument (any `Fin capacity → Interaction`) runs on
+(`Protocol.lean`) recurses on the stages; with none left, the base argument (any `Fin capacity → Protocol`) runs on
 the requests `select` reads from the messages so far. The declaration, the graph's input, is fixed before the first
 challenge, and each reply given the challenges before it; the stages, `select` and `capacity` are Lean parameters no
 message carries; after each challenge the prover still chooses its later replies and its base
@@ -87,3 +89,5 @@ five more, in Flock's map) are `Prop`s still to be proved at a deployed table.
 
 Do not conclude: a bound of one as security; soundness without bounding `β` (a collision of the row commitment); any
 bound at `Tree`, where nothing is incorrect. -/
+
+@[expose] public section

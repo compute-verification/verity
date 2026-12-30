@@ -1,11 +1,17 @@
-import constructions.ForcedReads.Headline
-import constructions.ForcedReads.Rules
+module
+
+public import constructions.ForcedReads.Headline
+public import constructions.ForcedReads.Rules
+meta import constructions.ForcedReads.Headline
+meta import constructions.ForcedReads.Rules
 
 /-! Runs by evaluation: blocks under the toy codec and H, and staged devices, each run as the prover
     it induces on Core's graph. A pass; a re-key between two reads of a block; reads in an order with a
     repeat; an order the device picks from what it loaded. Devices that hold, load or recompute the
     encodings are accepted on every sample coin; devices that do less are accepted only on the coins
     that miss what they lack. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads.Toy
 open Verity Common

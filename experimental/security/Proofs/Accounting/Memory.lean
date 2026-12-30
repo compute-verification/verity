@@ -1,9 +1,13 @@
-import verity.circuits.Evaluation
-import security.Proofs.Correspondence
-import security.Proofs.Protocols.PoUB
-import security.Proofs.Accounting.Probes
-import security.Proofs.Accounting.Space
-import security.Proofs.Accounting.Capacity
+module
+
+public import verity.circuits.Evaluation
+public import security.Proofs.Correspondence
+public import security.Proofs.Protocols.PoUB
+public import security.Proofs.Accounting.Probes
+public import security.Proofs.Accounting.Space
+public import security.Proofs.Accounting.Capacity
+
+@[expose] public section
 
 namespace Verity.Accounting
 

@@ -1,13 +1,19 @@
-import security.Proofs.Accounting.Compute.Sampling
-import evidence.Examples.Rounds.Declaration
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Accounting.Compute.Sampling
+public import evidence.Examples.Rounds.Declaration
+public import security.Proofs.Finite
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Examples.Declaration
 open Verity
 
 -- The only prover messages are the declaration and one reply per repetition.
-private def replay (g : Protocol Input) (d : Message) (t u : Option Message)
+private def replay (g : RoundList Input) (d : Message) (t u : Option Message)
     (a c : Bits 2) (b e : Bits 3) : Option Message :=
   let history := g.interact (m := Except String) fun i r xs =>
     if r.party == "P" then pure (if i == 0 then some d else if i == 2 then t else u)

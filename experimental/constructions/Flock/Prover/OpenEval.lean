@@ -1,8 +1,12 @@
-import constructions.Flock.Prover.Open
+module
+
+public import constructions.Flock.Prover.Open
 
 /-! The prover's opening graph evaluates to its program, for every size. A
     fragment's lemma says what it leaves on the wires it computes; the frame
     (`Agree.comp`) says the others are as they were. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

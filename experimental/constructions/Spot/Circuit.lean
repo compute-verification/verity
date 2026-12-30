@@ -1,6 +1,8 @@
-import constructions.Spot.Sound
-import constructions.Common.Break
-import security.Proofs.Protocols.SPOT.Extracted
+module
+
+public import constructions.Spot.Sound
+public import constructions.Common.Break
+public import security.Proofs.Protocols.SPOT.Extracted
 
 /-! The stages over a circuit: blocks refined depth by depth, the entries each reply commits, and the
     reference trace of every block. `forced` and `explained` discharge the two hypotheses of `sound`
@@ -8,6 +10,8 @@ import security.Proofs.Protocols.SPOT.Extracted
 
     A block of depth k is sampled by challenge k+1. Its reference trace is its parent's on the
     parent's boundary and the tables' elsewhere, so it is fixed by the first k challenges. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Verity.Security Common

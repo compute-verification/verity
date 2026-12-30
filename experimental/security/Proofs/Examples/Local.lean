@@ -1,8 +1,14 @@
-import security.Proofs.Examples.Program
-import security.Proofs.Accounting.Capacity
+module
+
+public import security.Proofs.Examples.Program
+public import security.Proofs.Accounting.Capacity
 
 /-! The same branching program with two proposed accounts of its inputs.
 The selector controls AND versus XOR. Both operations read [true,true]. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.Programs
 open Program Accounting

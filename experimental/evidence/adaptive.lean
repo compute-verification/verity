@@ -1,5 +1,9 @@
-import evidence.Proofs.Examples.Separation
-import evidence.Proofs.Training.Adaptive
+module
+
+public import evidence.Proofs.Examples.Separation
+public import evidence.Proofs.Training.Adaptive
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Example.Port
 open Learning Matrix Accounting

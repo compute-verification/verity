@@ -1,8 +1,13 @@
-import constructions.PoUB.Numbers
+module
+
+import all Init.Data.Array.Basic
+public import constructions.PoUB.Numbers
 
 /-! The hypotheses of `headline`, and those of `point`, hold together at one session, scheme and family of
     coins, on which the honest prover's run is accepted, with an error below one. The primitives are the
     toy ones of `Honest.lean`; the honest runs are by evaluation, at the coins listed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Rounds Rounds.Execution Common
@@ -56,7 +61,7 @@ theorem verdict_one (S : Scheme) (D : Params) (σ : Strategy) (ω : Nat → Nat)
   simp only [verdict, outcome, outcomeOf, graph, one, ks, moves, List.map_cons, List.map_nil, List.cons_append, List.nil_append, chain,
     Strategy.play, interactFlow, Verity.Dataflow.step, Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
   simp +decide [List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
-    Kind.action, Action.test, Action.respond, widthAt, coinNo,
+    Kind.action, Local.test, Local.respond, widthAt, coinNo,
     PrivateInput.respond, coins, delivered, nextTurn, Vector.get, len, h1, h2]
 
 namespace Deployed

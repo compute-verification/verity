@@ -1,6 +1,8 @@
-import Poub.P2RunSpec
-import Proofs.Constructions.PoUB.RefinesDecoded
-import Proofs.Constructions.PoUB.ReceiptProver
+module
+
+public import Poub.P2RunSpec
+public import Proofs.Constructions.PoUB.RefinesDecoded
+public import Proofs.Constructions.PoUB.ReceiptProver
 
 /-!
 # PoUB: the deployed interaction, against any prover
@@ -19,6 +21,8 @@ The library's graph sends window `t`'s closing coin before window `t + 1`'s firs
 in one message. So a deployed prover knows less at each of its messages than the library's at the matching one, and no
 message of it comes after a coin the library's prover has not seen (`roots_blind`, `openings_blind`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,10 +1,14 @@
-import constructions.ForcedReads.Point
-import constructions.ForcedReads.Numbers
+module
+
+public import constructions.ForcedReads.Point
+public import constructions.ForcedReads.Numbers
 
 /-! The parameter point's two figures in a reader's units, each one statement: 96 GiB of memory (3·2^20
     blocks of 2^18 bits), at most 2^64 passes, 2^19 reads sampled a pass, at most 2^19 pairs decoded a
     pass, the error over all passes, and the share of memory a pass that is not short loads. Beside each,
     a reading it does not give, proved false at a point. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

@@ -1,9 +1,15 @@
-import constructions.Flock.Prover.OpenMaskedGraph
-import constructions.Flock.Prover.OpenCheck
+module
+
+public import constructions.Flock.Prover.OpenMaskedGraph
+public import constructions.Flock.Prover.OpenCheck
+meta import constructions.Flock.Prover.OpenMaskedGraph
+meta import constructions.Flock.Prover.OpenCheck
 
 /-! The masked opening at a tiny schedule: level 0's rows padded and four
     lanes wider, the prover's masked opening answering live coins, and the
     masked verifier's opening replaying the rounds it recorded. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover.OpenMaskedCheck
 open _root_.Flock

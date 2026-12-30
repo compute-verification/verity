@@ -1,7 +1,9 @@
-import Proofs.Flock.Claims.Complete.Coins
-import Proofs.Flock.Soundness.Refine.LiveCompiled
-import Proofs.Constructions.Flock.Table.Path
-import Proofs.Constructions.Flock.Run.Sound
+module
+
+public import Proofs.Flock.Claims.Complete.Coins
+public import Proofs.Flock.Soundness.Refine.LiveCompiled
+public import Proofs.Constructions.Flock.Table.Path
+public import Proofs.Constructions.Flock.Run.Sound
 
 /-!
 # The honest prover of a game, through the simulation of the live session
@@ -10,6 +12,8 @@ The deployed simulation `Sim` turns any prover of a live session into a prover o
 what the live prover sends (`path_strategy`), and it is accepted at least as often (`expect_le`). `RunComplete` is
 completeness at Core's run.
 -/
+
+@[expose] public section
 
 namespace FlockSoundness.Game.Sim
 

@@ -1,8 +1,12 @@
-import constructions.Flock.Verifier.Sumchecks
+module
+
+public import constructions.Flock.Verifier.Sumchecks
 
 /-! The shared sumchecks are each deployed text: in the clear, Flock's
     zerocheck and lincheck, given the two laws their products are reordered
     by, and behind the pads masked Flock's replay. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

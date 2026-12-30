@@ -1,9 +1,13 @@
-import security.Definitions.Goals
+module
+
+public import security.Definitions.Goals
 
 /-! Public behavior of an inner strategy with its private tape fixed.
     E describes the observable request for a challenge, C includes every
     possible response, and Z records the observable end of the exchange.
     A node can summarize many private operations. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Leakage
 

@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.Finite
-import verity.circuits.Program
+module
+
+public import security.Proofs.Transfer.Finite
+public import verity.circuits.Program
 
 /-! Counting exact guesses of k bits by toggling one bit at a time. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Classical

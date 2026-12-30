@@ -1,12 +1,16 @@
-import Proofs.Flock.Claims.Complete.Json.Canon
-import Proofs.Flock.Soundness.ExecCheck
-import constructions.Flock.Statement
+module
+
+public import Proofs.Flock.Claims.Complete.Json.Canon
+public import Proofs.Flock.Soundness.ExecCheck
+public import constructions.Flock.Statement
 
 /-!
 # Loops and traversals of the executable's monad, read back
 
 What a `forIn`, a `mapM` or a guard of `Flock.V` that returned says of its result.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

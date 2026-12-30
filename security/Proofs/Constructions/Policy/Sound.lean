@@ -1,10 +1,17 @@
-import Proofs.Constructions.Policy.Verifier
-import Proofs.Core.Expand
-import Proofs.Hash.StringCommitment
-import Proofs.InferenceOnly.CompliesCK
-import Proofs.Properties.InferenceOnly.DescVerdict
-import Proofs.Properties.InferenceOnly.Protocol
-import Proofs.Properties.InferenceOnly.Theta
+module
+
+import all Lean.Data.Json.Basic
+import all Init.Data.Ord.String
+import all Init.Data.String.Defs
+import Proofs.Properties.InferenceOnly.Agrees
+import Proofs.Properties.InferenceOnly.DescAgree
+public import Proofs.Constructions.Policy.Verifier
+public import Proofs.Core.Expand
+public import Proofs.Hash.StringCommitment
+public import Proofs.InferenceOnly.CompliesCK
+public import Proofs.Properties.InferenceOnly.DescVerdict
+public import Proofs.Properties.InferenceOnly.Protocol
+public import Proofs.Properties.InferenceOnly.Theta
 
 /-!
 # An accepted policy check establishes the relation, with error 0
@@ -12,6 +19,8 @@ import Proofs.Properties.InferenceOnly.Theta
 `sound` is the relation, `core` Core's `Security.policy` from it. The auditor must fix `Limits`
 before the run: at limits read off the division itself every circuit complies (`vacuous`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -50,12 +59,12 @@ def Complies (l : Limits) (d : RegisteredCircuit) : Prop :=
   ∀ u, d.D.size (d.𝓘.gates u) ≤ l.gamma ∧
     InferenceOnly.freshInput d (d.𝓘.gates u) * l.den ≤ l.num * d.D.size (d.𝓘.gates u)
 
-instance : Decidable (Complies l d) := by
+instance instDecidableComplies : Decidable (Complies l d) := by
   unfold Complies Circuit.size InferenceOnly.freshInput Circuit.width Circuit.into
   infer_instance
 
 /-- `sound`'s premise on widths is decidable. -/
-instance : Decidable (∀ g, d.D.w g ≤ l.width) := inferInstance
+instance instDecidableForallLeNatWDWidth : Decidable (∀ g, d.D.w g ≤ l.width) := inferInstance
 
 /-- The deployed rate form at a parse of the case is `Complies` at the limits the parameters carry. -/
 theorem complies_iff {j : Json} {i : InferenceOnlyVerifier.Instance} (hx : Expands (instanceOf p e) j)

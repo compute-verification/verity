@@ -1,5 +1,7 @@
-import PouwPearlPlus.Protocol
-import Proofs.Constructions.PearlPlus.Prove.Ticket
+module
+
+public import PouwPearlPlus.Protocol
+public import Proofs.Constructions.PearlPlus.Prove.Ticket
 
 /-!
 # Pearl+'s honest prover
@@ -16,6 +18,8 @@ decodes. Both are pure functions. Every rule the deployed verifier has a functio
   graph, and the program that evaluates them.
 * `Prove/Recorded.lean`: the prover agrees with the Python prover's recorded digests of the test tile.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

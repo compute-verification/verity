@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Statement.Parse
-import Proofs.Constructions.Flock.Statement.Sample
+module
+
+public import Proofs.Constructions.Flock.Statement.Parse
+public import Proofs.Constructions.Flock.Statement.Sample
 
 /-!
 # The table of a one-unit sample, from another statement of the same circuit
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Statement.Sample
 `table_of_circuit`: a statement set up at the executable's one-unit subset sample has a table and ports where another
 statement of its circuit has a table, unless its public file has shared rows.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

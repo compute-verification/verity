@@ -1,6 +1,8 @@
-import Proofs.Constructions.PoUS.Sound
-import Proofs.Constructions.PoUS.Complete
-import Proofs.Pouw.Prob
+module
+
+public import Proofs.Constructions.PoUS.Sound
+public import Proofs.Constructions.PoUS.Complete
+public import Proofs.Pouw.Prob
 
 /-!
 # PoUS: which hypotheses hold together with an accept
@@ -20,6 +22,8 @@ Each headline's hypotheses, checked against an accepted run.
   twice), `list_rounds` (the per-round chain at `k = 8` gives at least `7/10`) and `list_drop_one` (a store keeping 8 of
   the 9 blocks, within the state bound, is never challenged on the dropped one with probability `(8/9)^8 > 38/100`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 20000

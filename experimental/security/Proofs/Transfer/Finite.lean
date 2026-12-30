@@ -1,8 +1,12 @@
-import security.Proofs.Finite
+module
+
+public import security.Proofs.Finite
 
 /-! Finite counting for an arbitrary joint success event.
 Draws include all randomness. No independence of success events
 or decomposition of the prover into separate tile solvers is assumed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Classical

@@ -1,6 +1,8 @@
-import constructions.Registration.Protocol
-import constructions.Registration.Honest
-import constructions.Registration.Sound
+module
+
+public import constructions.Registration.Protocol
+public import constructions.Registration.Honest
+public import constructions.Registration.Sound
 
 /-! # The registration log check
 
@@ -62,3 +64,5 @@ The deployed check (`security/Proofs/Constructions/Registration/Refines.lean`):
 Parameter point: none. The check has no size and no error.
 
 Do not conclude: that a registered value is the value a run used. That is `reads`. -/
+
+@[expose] public section

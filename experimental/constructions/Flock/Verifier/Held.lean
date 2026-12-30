@@ -1,10 +1,14 @@
-import Flock.Zk
+module
+
+public import Flock.Zk
 
 /-! How the verifier holds a number the prover sent. Flock reads it in
     the clear, so it is an element and an equation is tested on the spot.
     Masked Flock reads it behind a committed pad, so it is an affine form in
     the pads and an equation becomes a constraint for the inner proof.
     The sumchecks compute with these operations alone. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

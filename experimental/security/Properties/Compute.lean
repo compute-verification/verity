@@ -1,6 +1,10 @@
-import verity.protocols.accounting.compute.Compute
-import security.Definitions.Protocols.SPOT
-import security.Definitions.Protocols.PoUW
+module
+
+public import verity.protocols.accounting.compute.Compute
+public import security.Definitions.Protocols.SPOT
+public import security.Definitions.Protocols.PoUW
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Compute

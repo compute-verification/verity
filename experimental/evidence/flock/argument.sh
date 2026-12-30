@@ -47,11 +47,11 @@ done
 # The link to the sampling theorem and what it imports. Lean checks them, and the executable links none.
 check() {
   local m
-  for m in $(sed -n 's/^import \(\(verity\|security\|evidence\|constructions\)\.[^ ]*\).*/\1/p' "${1//.//}.lean"); do
+  for m in $(sed -nE 's/^(public )?import ((verity|security|evidence|constructions)\.[^ ]*).*/\2/p' "${1//.//}.lean"); do
     [[ -f "$work/${m//.//}.olean" ]] || check "$m"
   done
   mkdir -p "$work/$(dirname "${1//.//}")"
-  lean -j1 -DwarningAsError=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
+  lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true -o "$work/${1//.//}.olean" "${1//.//}.lean"
 }
 check constructions.Flock.Binding
 check constructions.Flock.Reading

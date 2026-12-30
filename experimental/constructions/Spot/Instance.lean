@@ -1,6 +1,11 @@
-import constructions.Spot.Protocol
-import constructions.Spot.Circuit
-import verity.protocols.proof.Normalize
+module
+
+public import constructions.Spot.Protocol
+public import constructions.Spot.Circuit
+public import verity.protocols.proof.Normalize
+meta import constructions.Spot.Protocol
+meta import constructions.Spot.Circuit
+meta import verity.protocols.proof.Normalize
 
 /-! Runs by evaluation, and a layout of three depths at which the hypotheses of `headline` hold
     together.
@@ -8,6 +13,8 @@ import verity.protocols.proof.Normalize
     Runs by evaluation, at no stage and at one, two and three, over a base argument that only reads
     its statement. The declaration is a string of bits and a statement is one bit, true when correct.
     Each challenge is one bit and keeps one half of the bits still selected. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot.Toy
 open Verity Rounds
@@ -17,8 +24,8 @@ inductive Ask : Inputs where
   | coin : Ask "V" Message
 
 /-- The base argument: no message, and the verdict is the statement's bit. -/
-def base : Interaction Ask "P" "V" (Fin 1) (Fin 1) :=
-  .letOp (.action (.compute fun xs => [xs 0 == [true]])) id (.ret fun _ => .inr ())
+def base : Protocol (Port Ask "P" "V") (Fin 1) (Fin 1) :=
+  .letOp (.compute (WireFn.single fun xs => [xs 0 == [true]])) id (.ret fun _ => .inr ())
 
 /-- A stage whose reply is one bit, and the stage that closes the selection. -/
 def inner : Stage Ask "V" Unit := ⟨(.coin, 1), some ⟨1, fun _ _ => some [true]⟩⟩
@@ -37,7 +44,7 @@ def select : List Message → Option (List Message)
 
 /-- The verifier's verdict on the public messages of a run of the stages. -/
 def decided (ss : List (Stage Ask "V" Unit)) (messages : List Message) : Bool :=
-  (normalize (spot Ask.work ss select 8 fun _ => base)).decide messages
+  (Normalize.schedule (spot Ask.work ss select 8 fun _ => base)).decide messages
 
 def honest : Message := List.replicate 8 true
 /-- Bit 2 is incorrect. -/

@@ -1,5 +1,9 @@
-import Lean.Elab.SyntheticMVars
-import Lean.Meta.Transform
+module
+
+public meta import Lean.Elab.SyntheticMVars
+public meta import Lean.Meta.Transform
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Flock

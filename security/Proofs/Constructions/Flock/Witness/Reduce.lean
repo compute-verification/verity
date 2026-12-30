@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Masked.Setup
-import Proofs.Constructions.Flock.Complete.Conditions
-import Proofs.Constructions.Flock.Statement.Flock
-import Proofs.Constructions.Flock.Run.TableCoins
-import Proofs.Flock.Claims.ZK.MaskedTables
+module
+
+public import Proofs.Constructions.Flock.Masked.Setup
+public import Proofs.Constructions.Flock.Complete.Conditions
+public import Proofs.Constructions.Flock.Statement.Flock
+public import Proofs.Constructions.Flock.Run.TableCoins
+public import Proofs.Flock.Claims.ZK.MaskedTables
 
 /-!
 # A setting is built wherever its setup accepts
@@ -16,6 +18,8 @@ built wherever the setup of Flock, or of Flock with masking, accepts, so the set
   `2^32` bytes.
 * `plain_setting_of_setup`: `Plain.setup`'s accept and `PlanAgrees` build `Session.setting`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

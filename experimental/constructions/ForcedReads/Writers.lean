@@ -1,5 +1,7 @@
-import constructions.ForcedReads.Rules
-import constructions.ForcedReads.Join
+module
+
+public import constructions.ForcedReads.Rules
+public import constructions.ForcedReads.Join
 
 /-! The writer of a pass, in a run of passes.
 
@@ -8,6 +10,8 @@ import constructions.ForcedReads.Join
     decode call is then the inverse of the codec the verifier checks with (`writers_agree`), and the data of
     every write of the run is fixed before its key (`run_data_before_key`), from the hardware
     hypothesis on each pass's device alone (`run_causal`). ONE execution, or one pair. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

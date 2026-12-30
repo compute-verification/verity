@@ -1,10 +1,14 @@
-import security.Proofs.Examples.Transfer.PairTask
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.Robust
+module
+
+public import security.Proofs.Examples.Transfer.PairTask
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.Robust
 
 /-! An approximate vector of binary products. Three input bits can
     force either direction of disagreement between two distinct
     products. Use both directions before discarding unreliable bits. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.PairTask
 open Verity Program Classical

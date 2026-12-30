@@ -1,14 +1,18 @@
-import security.Proofs.Transfer.ProbedGroups
-import security.Proofs.Transfer.Groups
-import security.Proofs.Examples.Transfer.VaryingInputs
-import security.Proofs.Transfer.Sampling
-import security.Proofs.Examples.Transfer.LongLaws
-import security.Proofs.Examples.Transfer.Positive
-import security.Proofs.Examples.Transfer.RobustProducts
+module
+
+public import security.Proofs.Transfer.ProbedGroups
+public import security.Proofs.Transfer.Groups
+public import security.Proofs.Examples.Transfer.VaryingInputs
+public import security.Proofs.Transfer.Sampling
+public import security.Proofs.Examples.Transfer.LongLaws
+public import security.Proofs.Examples.Transfer.Positive
+public import security.Proofs.Examples.Transfer.RobustProducts
 
 /-! For a frequent family of reports with at most e erroneous cells,
     recover arbitrary private outputs on every draw. The private task
     and checking a random sample enter only in the security theorem. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program InputComplexity Classical

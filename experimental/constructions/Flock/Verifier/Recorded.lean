@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.QueriesGraph
+module
+
+public import constructions.Flock.Verifier.QueriesGraph
 
 /-! How much the opening records before its final check. Each out-of-domain
     sample and each level's queries leave one entry in the state, and the
     schedule alone fixes how many there are, so the final check's loops
     have static counts. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

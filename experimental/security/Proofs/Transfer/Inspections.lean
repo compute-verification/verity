@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Survivors
+module
+
+public import security.Proofs.Transfer.Survivors
 
 /-! An inspection lower bound. Fix a correct report. On each tape record
     the cells read on that report, allowing adaptive choices. An error
     set avoiding those reads leaves the outcome unchanged. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Inspections
 open Verity SPOT Classical

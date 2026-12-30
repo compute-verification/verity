@@ -1,10 +1,14 @@
-import security.Proofs.Examples.Transfer.RowCost
-import security.Proofs.Examples.Transfer.RowTests
-import security.Proofs.Examples.Transfer.LongExample
+module
+
+public import security.Proofs.Examples.Transfer.RowCost
+public import security.Proofs.Examples.Transfer.RowTests
+public import security.Proofs.Examples.Transfer.LongExample
 
 /-! A single budget pays for the report and ordinary product.
     All four smaller products, final corrections and inputs to
     the mask expansion are included. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared.Example
 open Verity Program InputComplexity Classical SPOT

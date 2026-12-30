@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Complete.Outer
-import Proofs.Constructions.Flock.Complete.Frames
-import Proofs.Constructions.Flock.Run.Session
+module
+
+public import Proofs.Constructions.Flock.Complete.Outer
+public import Proofs.Constructions.Flock.Complete.Frames
+public import Proofs.Constructions.Flock.Run.Session
 
 /-!
 # Core's run against the honest replies
@@ -9,6 +11,8 @@ import Proofs.Constructions.Flock.Run.Session
 session that reads an answer only after its send (`Causal`) then runs once: `acceptsWith_honest_iff` says that Core's
 run is accepted exactly when the decision accepts the one session's messages.
 -/
+
+@[expose] public section
 
 namespace FlockComplete
 
@@ -82,7 +86,7 @@ end FlockComplete
 namespace FlockArgument
 
 open Verity Verity.Flock.Argument FlockDeploy
-open Rounds (Message History Protocol interact_entry)
+open Rounds (Message History RoundList interact_entry)
 
 /-- The answers the live coins give the session: the link points' bytes, then the bytes of the coins after each round;
 empty past the last round. -/
@@ -332,12 +336,12 @@ theorem respond_ok (first : Message) (ω : Live s) (r : Rounds.Round Ask) (xs : 
         simp [Rounds.Round.respond, Rounds.PrivateInput.respond, h, provide, bind, Except.bind, pure, Except.pure]
 
 theorem fold_ok {reply : Rounds.Reply Ask} (hr : ∀ i r xs, ∃ o, reply i r xs = .ok o) :
-    ∀ (g : Protocol Ask) (h : History), ∃ m, g.foldlM (Protocol.step reply) h = .ok m
+    ∀ (g : RoundList Ask) (h : History), ∃ m, g.foldlM (RoundList.step reply) h = .ok m
   | [], h => ⟨h, rfl⟩
   | r :: g, h => by
       rw [List.foldlM_cons]
-      have : ∃ x, Protocol.step reply h r = .ok x := by
-        unfold Protocol.step Rounds.Round.dispatch
+      have : ∃ x, RoundList.step reply h r = .ok x := by
+        unfold RoundList.step Rounds.Round.dispatch
         cases r.dependencies.mapM (fun i => h[i]?.join) with
         | none => exact ⟨_, rfl⟩
         | some xs =>
@@ -358,7 +362,7 @@ theorem runAtWith_ok (o : Ops) (prover : Rounds.Reply Ask) (hprover : ∀ i r xs
     · exact hprover i r xs
   obtain ⟨m, hm⟩ := fold_ok hr (protocolWith o s) #[]
   refine ⟨m, ?_⟩
-  unfold runAtWith Protocol.interact
+  unfold runAtWith RoundList.interact
   simp only [hv, ↓reduceIte, hm]
 
 /-- The honest run's earlier messages, as the list a reply reads. -/

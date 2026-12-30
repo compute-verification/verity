@@ -1,5 +1,9 @@
-import evidence.Proofs.Accounting.Receiver
-import evidence.Proofs.Training.Joint
+module
+
+public import evidence.Proofs.Accounting.Receiver
+public import evidence.Proofs.Training.Joint
+
+@[expose] public section
 
 /- The learning problem is one use of the enforced set. No other
    declaration, attribution of work or sampling experiment is supplied. -/

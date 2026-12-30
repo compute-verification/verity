@@ -1,12 +1,14 @@
-import Proofs.Constructions.Flock.Run.Sound
-import Proofs.Flock.Soundness.Discharge.DecodeZL.Runs
-import Proofs.Flock.Soundness.Discharge.DecodeZL.OP
-import Proofs.Flock.Soundness.Discharge.DecodeZL.LIG
-import Proofs.Flock.Soundness.Discharge.DecodeZL.Sizes
-import Proofs.Flock.Soundness.Discharge.PlaysCoin.Coins
-import Proofs.Flock.Soundness.Discharge.PlaysCoin.Decodes
-import Proofs.Flock.Soundness.Discharge.Exec.FramesRep
-import Proofs.Flock.Soundness.Discharge.Exec.Retained
+module
+
+public import Proofs.Constructions.Flock.Run.Sound
+public import Proofs.Flock.Soundness.Discharge.DecodeZL.Runs
+public import Proofs.Flock.Soundness.Discharge.DecodeZL.OP
+public import Proofs.Flock.Soundness.Discharge.DecodeZL.LIG
+public import Proofs.Flock.Soundness.Discharge.DecodeZL.Sizes
+public import Proofs.Flock.Soundness.Discharge.PlaysCoin.Coins
+public import Proofs.Flock.Soundness.Discharge.PlaysCoin.Decodes
+public import Proofs.Flock.Soundness.Discharge.Exec.FramesRep
+public import Proofs.Flock.Soundness.Discharge.Exec.Retained
 
 /-!
 # The tapes decode
@@ -14,6 +16,8 @@ import Proofs.Flock.Soundness.Discharge.Exec.Retained
 `tapesDecode`: the messages of each round are read back from the bytes the record retains, by the wire layout of one
 repetition. It holds for `hm96-sha512/v1` leaves and a session spec that retains rounds, with no assumption on the hash.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
