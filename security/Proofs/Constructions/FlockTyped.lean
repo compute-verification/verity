@@ -62,6 +62,8 @@ import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Constructions.FlockTyped.DeployedSessionSound
 import Proofs.Constructions.FlockTyped.Hidden
 import Proofs.Constructions.FlockTyped.OpeningHiddenMasked
+import Proofs.Constructions.FlockTyped.OpeningHiddenLaw
+import Proofs.Constructions.FlockTyped.OpeningHiddenAsk
 
 /-!
 # Flock's two sumchecks: their laws and ties
