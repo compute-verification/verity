@@ -83,8 +83,8 @@ theorem skipSum_eq (w : Fin 64 → F) (x : ℕ → Bool) (j : ℕ) :
   rw [at_]
 
 /-- Over a field of characteristic two, a row's parity and its matrix's product are one sum. -/
-theorem parity_sum {K : Type} [Field K] [CharP K 2] {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k)))
-    (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) : (if parity (rows i) x then (1 : K) else 0) =
+theorem rowParity_sum {K : Type} [Field K] [CharP K 2] {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k)))
+    (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) : (if rowParity (rows i) x then (1 : K) else 0) =
       if apply (fun i j => rowBit (rows i) j) x i then 1 else 0 := by
   have two : (1 : K) + 1 = 0 := CharTwo.add_self_eq_zero 1
   have go : ∀ (row : List (Fin (2 ^ k))) (acc : Bool), (if row.foldl (fun acc j => acc ^^ x j) acc then (1 : K) else 0) =
@@ -97,7 +97,7 @@ theorem parity_sum {K : Type} [Field K] [CharP K 2] {k : ℕ} (rows : Fin (2 ^ k
       rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ← add_assoc]
       congr 1
       cases acc <;> cases x j <;> simp [two]
-  rw [parity, go, apply_eq]
+  rw [rowParity, go, apply_eq]
   simp only [rowBit_sum, Bool.false_eq_true, ↓reduceIte, zero_add]
   generalize rows i = row
   induction row with
@@ -107,11 +107,11 @@ theorem parity_sum {K : Type} [Field K] [CharP K 2] {k : ℕ} (rows : Fin (2 ^ k
       Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
 
 /-- The parity of a row's bits is its matrix's product. -/
-theorem parity_eq {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k))) (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) :
-    parity (rows i) x = apply (fun i j => rowBit (rows i) j) x i := by
-  have sums := parity_sum (K := ZMod 2) rows x i
+theorem rowParity_eq {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k))) (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) :
+    rowParity (rows i) x = apply (fun i j => rowBit (rows i) j) x i := by
+  have sums := rowParity_sum (K := ZMod 2) rows x i
   revert sums
-  cases parity (rows i) x <;> cases apply (fun i j => rowBit (rows i) j) x i <;> simp
+  cases rowParity (rows i) x <;> cases apply (fun i j => rowBit (rows i) j) x i <;> simp
 
 theorem productBytes_fn (S : Constraints) (rows : Fin (2 ^ S.kLog) → List (Fin (2 ^ S.kLog))) (z : Table S) (n : ℕ) :
     (productBytes S rows (memo n (bit z))).fn = byteOf (bit (S := S) fun o => apply (fun i j => rowBit (rows i) j) (z o)) := by
@@ -120,7 +120,7 @@ theorem productBytes_fn (S : Constraints) (rows : Fin (2 ^ S.kLog) → List (Fin
     funext o j
     rw [Nat.mul_comm]
     exact bit_at S z o.isLt j.isLt
-  simp only [productBytes, memo_fn, read, Fin.getElem_fin, Vector.getElem_ofFn, parity_eq]
+  simp only [productBytes, memo_fn, read, Fin.getElem_fin, Vector.getElem_ofFn, rowParity_eq]
 
 /-- **The zerocheck phase is `zerocheckTables`** on the tables A·z, B·z and z as numbers. -/
 theorem zerocheck_eq (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (S : Constraints)

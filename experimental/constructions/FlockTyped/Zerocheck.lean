@@ -148,12 +148,12 @@ def skipSum (tables : Vector E (8 * 256)) (bytes : Nat → Fin 256) (j : Nat) : 
   Fin.foldl 8 (fun acc k => acc + tables[256 * k.val + (bytes (8 * j + k.val)).val]) 0
 
 /-- The parity of the bits of x that a row lists. -/
-def parity {k : Nat} (row : List (Fin k)) (x : Fin k → Bool) : Bool := row.foldl (fun acc j => acc ^^ x j) false
+def rowParity {k : Nat} (row : List (Fin k)) (x : Fin k → Bool) : Bool := row.foldl (fun acc j => acc ^^ x j) false
 
 /-- The bytes of M·z, block by block, M a matrix by its rows and z by its bits in order. -/
 def productBytes (S : Constraints) (rows : Fin (2^S.kLog) → List (Fin (2^S.kLog))) (z : Memo Bool) : Memo (Fin 256) :=
   let rows := Vector.ofFn rows
-  let product := memo (2^S.m) (bit (S := S) fun o i => parity rows[i] (z.fin2 o))
+  let product := memo (2^S.m) (bit (S := S) fun o i => rowParity rows[i] (z.fin2 o))
   memo (8 * 2^(S.m - 6)) (byteOf product.fn)
 
 /-- A row of 64 coins against 64 sent numbers. -/
