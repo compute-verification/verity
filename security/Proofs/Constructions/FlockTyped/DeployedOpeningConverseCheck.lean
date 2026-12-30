@@ -89,7 +89,8 @@ theorem check_typed (pack : Word → F128) (word : F128 → Word) (node : ByteAr
   simp only [openingsOf, List.length_map, List.length_range, List.all_map, Function.comp_def, foldAt,
     beq_self_eq_true, Bool.true_and, Nat.sub_add_cancel (show 1 ≤ levelsAt S.m by omega), List.length_cons,
     List.length_nil]
-  rw [all_const_true, Bool.and_true]
+  rw [all_const_true, Bool.and_true,
+    (openingResponse_sends S.m p).1, (openingResponse_sends S.m p).2, Bool.and_true, Bool.and_true]
   rfl
 
 theorem zipIdx_range_map {α : Type} (f : ℕ → α) (n : ℕ) :

@@ -52,7 +52,8 @@ theorem inner_word_add (f : Front F) (u v : ℕ → Wide F) (a b : Wide F) :
 theorem handOver_holds (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ) (b : Batched F F S)
     (k : HiddenCoins F) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35) (hfit : k.opening.FitAt (hiddenSchedule S.m) S)
     (hb : b.Holds pack w.table) :
-    let r := hiddenOpening ω c node leaf low saltBits pack unpack S w bl rep b k
+    let r := hiddenOpening ω node leaf low saltBits pack unpack S w
+      (hiddenCommit ω c node leaf saltBits pack unpack S w bl).1 bl rep b k
     Hold (handOver (laneClaim b.total r.2 k.opening) r.2.handOver k.pair) := by
   intro r
   have hr : r = _ := hiddenOpening_eq ..

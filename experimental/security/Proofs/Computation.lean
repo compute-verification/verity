@@ -8,6 +8,37 @@ public import security.Definitions.Correspondence
 
 namespace Verity.Program
 
+/-- The global indices of turns let proofs cut a log at any decision.
+    Erasing all other parties' events preserves the prover's entire replay
+    at that prefix, including the check on the bits it sent. -/
+theorem replay_view {Op : Nat → Type} {n : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
+    (P : Program Op n) (z : Input n) (coins : Coins) (p : Rounds.Party)
+    (h : Rounds.Log) (complete : Bool) :
+    let check := fun rs : List Turn =>
+      replay eval P z coins rs (if complete then none else some rs.length)
+    check (turns p h) = check ((Rounds.Execution.view p h).map Turn.encode) := by
+  have localize (i : Nat) :
+      let rs := (Rounds.Execution.view p h).map Turn.encode
+      turnEvents z.external coins i (turns p h) = turnEvents z.external coins i rs ∧
+      (turns p h).flatMap Turn.outgoing = rs.flatMap Turn.outgoing := by
+    induction h generalizing i with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons e h ih =>
+      cases ev : e.atParty p with
+      | none =>
+        simp only [turns,turn,Rounds.Execution.view,List.filterMap_cons,ev,List.map_cons,
+          List.flatMap_cons,turnEvents]
+        exact ih i
+      | some a =>
+        obtain ⟨same,out⟩ := ih i
+        have more := (ih (i+1)).1
+        simp only [turns,turn,Rounds.Execution.view,List.filterMap_cons,ev,List.map_cons,
+          List.flatMap_cons,turnEvents] at same more out ⊢
+        rw [same,more,out]
+        exact ⟨rfl,rfl⟩
+  obtain ⟨same,out⟩ := localize 0
+  cases complete <;> simp [replay,events,same,out,-List.length_map]
+
 theorem frame_length (xs : Rounds.Message) : (frame (some xs)).length = 2*xs.length+2 := by
   induction xs with
   | nil => rfl

@@ -86,13 +86,12 @@ theorem m_range (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ le
     `outerCount batch · listAt 0 + Σ_{l ≤ R} outerCount (laneSlot l) · (lanesBound l + listAt l · k_l · 2·(n²)^(k_l−1))
     + Σ_{l < R} (outerCount (samples l) · samplesBound m listAt n l + eQueries l) + eLastQueries`, with
     `listAt l = 100·2^(rate l)` and `lanesBound l = (2^k_l − 1)·⌊mcaA l⌋·(n²)^(k_l−1)`. Hypotheses by kind. Of the
-    parameters: `large`, `small` (`least`). Of the statement: `narrow`. Of the verifier: `sent` (`LanesSent`).
+    parameters: `large`, `small` (`least`). Of the statement: `narrow`.
     `Prop`s still to be proved: `size` (`ListSize` at the deployed code, radius and list), `queries` (`Queries`) and
     `lastQueries` (`LastQueries`). No assumption on the prover. -/
 theorem opening_sound_deployed (σ : Strategy) (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
     (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (eQueries : Nat → Nat) (eLastQueries : Nat)
     (size : ListSize packing omega (circuitOf C s least) (radAt (circuitOf C s least)) (listAt (circuitOf C s least)))
-    (sent : LanesSent packing omega node leaf saltBits low (circuitOf C s least))
     (queries : Queries lagrange skip pinned packing omega node leaf saltBits low (circuitOf C s least)
       (response coin numberBits digest digestBits D commit (circuitOf C · least) s σ)
       (fun w l c => coinsBefore coin numberBits c (closeMove (circuitOf C s least) numberBits w (l - 1)))
@@ -113,7 +112,7 @@ theorem opening_sound_deployed (σ : Strategy) (s : DecidedStatement D commit) (
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow
   have := opening_sound_run coin numberBits digest digestBits D commit (circuitOf C · least) s σ lagrange skip pinned
     packing omega node leaf saltBits low _ _ _ eQueries eLastQueries coinList coinList_nodup h1 h2 packing_facts
-    size (lanesFold_deployed _ h1 h2) sent queries lastQueries
+    size (lanesFold_deployed _ h1 h2) queries lastQueries
   rwa [coinList_length] at this
 
 /-- **Flock's soundness on its conversation at the deployed parameters, for any prover, with an extractor whose
@@ -122,7 +121,7 @@ theorem opening_sound_deployed (σ : Strategy) (s : DecidedStatement D commit) (
     efficient extractor: the witness is extracted by a search over every table, whose time is not bounded. Hypotheses
     by kind. Of the parameters: `large`, `small`, and `indep`, `P` (the fixed coordinates' and the skip domain's
     checks, not discharged here). Of the statement: `narrow`. Of the draws: `front`, `link`, `opening` (the
-    error's parts at least the counts). Of the verifier: `sent` (`LanesSent`). `Prop`s still to be proved: `size`
+    error's parts at least the counts). `Prop`s still to be proved: `size`
     (`ListSize` at the deployed code, radius `radAt` and list `listAt`), and `queries` (`Queries`) and `lastQueries`
     (`LastQueries`) at the run of every prover σ. The error's opening part is `opening_sound_deployed`'s bound. -/
 theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
@@ -131,7 +130,6 @@ theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (
     (indep : PinnedIndependent pinned)
     (d : Fin 64 → F128) (W O V : Fin 64 → Polynomial F128) (P : SkipPolynomials lagrange skip d W O V)
     (size : ListSize packing omega (circuitOf C s least) (radAt (circuitOf C s least)) (listAt (circuitOf C s least)))
-    (sent : LanesSent packing omega node leaf saltBits low (circuitOf C s least))
     (queries : ∀ σ, Queries lagrange skip pinned packing omega node leaf saltBits low (circuitOf C s least)
       (response coin numberBits digest digestBits D commit (circuitOf C · least) s σ)
       (fun w l c => coinsBefore coin numberBits c (closeMove (circuitOf C s least) numberBits w (l - 1)))
@@ -158,6 +156,6 @@ theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (
   exact conversation_sound_exhaustive_run coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
     (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s _ _ _ eQueries eLastQueries
     coinList seeds e (decode_correct C least) h1 h2 fixed indep d W O V P packing_facts size
-    (lanesFold_deployed _ h1 h2) sent queries lastQueries coinList_nodup front link (by rwa [coinList_length])
+    (lanesFold_deployed _ h1 h2) queries lastQueries coinList_nodup front link (by rwa [coinList_length])
 
 end Constructions.FlockTyped.Deployed

@@ -18,6 +18,52 @@ open Verity Verity.Security Verity.Security.Leakage
 variable {I : Inputs} {v : Party} {n : Nat} {X Y S R T : Type}
     {a b : Auditor}
 
+/-- Only reached turns of the other party advance its input tape. -/
+def proverTurns (v : Party) (h : Log) : Nat :=
+  h.countP fun
+    | .turn _ p (some _) _ => p != v
+    | _ => false
+
+private def recordAudit (v : Party) (audit : Auditor) (supply : Supply I)
+    (op : Local I n) (args : Option (List Message)) : StateM Log (Option Message) :=
+  fun h => Execution.record
+    ⟨v,fun _ => supply (proverTurns v h),fun _ => args.bind (audit ((Execution.view v h).reverse))⟩ op args h
+
+/-- The same graph interpreter and log recorder as ordinary replay, with
+    the auditor in the role of the party free to choose its replies. -/
+def recordedRun (v : Party) (g : Protocol (Local I) X Y) (audit : Auditor) (supply : Supply I)
+    (x : X → Option Message) : StateM Log (Y → Option Message) :=
+  interactFlow g (fun op => op) (recordAudit v audit supply) Execution.select x
+
+private def restrict (v : Party) (h : Log) := (proverTurns v h,(Execution.view v h).reverse)
+
+private def Agrees (v : Party) (full : StateM Log X) (localRun : StateM (Nat × View) X) : Prop :=
+  ∀ h, localRun (restrict v h) = ((full h).1,restrict v (full h).2)
+
+/-- At every starting prefix, running the auditor incrementally agrees
+    with restricting the resulting execution. The auditor's stack stores
+    those events newest first, including skips and choices. -/
+theorem run_eq_view (v : Party) (g : Protocol (Local I) X Y)
+    (audit : Auditor) (supply : Supply I) (x : X → Option Message) (h : Log) :
+    let (y,t) := recordedRun v g audit supply x h
+    run v g audit supply (x,proverTurns v h,(Execution.view v h).reverse) =
+      (y,proverTurns v t,(Execution.view v t).reverse) := by
+  suffices ok : Agrees v (recordedRun v g audit supply x)
+      (interactFlow g (fun op => op) (observe v audit supply) (observeChoice v) x) from ok h
+  unfold recordedRun
+  refine Execution.interactFlow_related (R := Agrees v) (fun _ _ => rfl) ?_ ?_ ?_ g x
+  · intro A B w w' f f' first next t
+    change f' (w' (restrict v t)).1 (w' (restrict v t)).2 = _
+    rw [first t]
+    exact next _ _
+  · intro k op args t
+    cases args <;> by_cases same : op.party = v <;>
+      simp [observe,recordAudit,Execution.record,Execution.answer,restrict,proverTurns,
+        Execution.view,Delivery.atParty,same]
+  · intro ps b t
+    by_cases mem : v ∈ ps <;>
+      simp [observeChoice,Execution.select,restrict,proverTurns,Execution.view,Delivery.atParty,mem]
+
 private abbrev M := StateM (Nat × View)
 
 -- A run extends a consistent log. Conversely, any auditor consistent
@@ -54,18 +100,16 @@ private theorem action (op : Local I n) (args : Option (List Message)) (supply :
       exact ⟨fun ok => ⟨trivial,ok⟩,fun ok => ⟨ok.2,by rw [ok.1]⟩⟩
   · exact ⟨id,fun ok => ⟨ok,rfl⟩⟩
 
-private def choice (v : Party) (ps : List Party) (bit : Option Bool) : M Unit :=
-  fun (i,log) => ((),i,if ps.contains v then .choice bit :: log else log)
-
 private theorem flow (g : Protocol (Local I) X Y) (supply : Supply I)
     (env : X → Option Message) :
-    Replay a b (interactFlow g (fun op => op) (observe v a supply) (choice v) env)
-      (interactFlow g (fun op => op) (observe v b supply) (choice v) env) := by
+    Replay a b (interactFlow g (fun op => op) (observe v a supply) (observeChoice v) env)
+      (interactFlow g (fun op => op) (observe v b supply) (observeChoice v) env) := by
   refine Execution.interactFlow_related (R := fun x y => Replay a b x y)
     (fun _ => silent fun _ => rfl) bind (fun op args => action op args supply) ?_ g env
   rintro ps bit ⟨i,log⟩
-  dsimp only [choice]
-  split <;> exact ⟨id,fun ok => ⟨ok,rfl⟩⟩
+  cases mem : ps.contains v <;>
+    simp only [observeChoice,Delivery.atParty,mem,Bool.false_eq_true,ite_true,ite_false] <;>
+    exact ⟨id,fun ok => ⟨ok,trivial⟩⟩
 
 private def answers (h : View) (j : Nat) : Option Message :=
   match h.reverse[j]? with

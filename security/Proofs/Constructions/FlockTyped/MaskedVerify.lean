@@ -75,7 +75,7 @@ def coinsKeyed (st : Stmt) : Bool := st.spec.coinTree.isSome
 def rootSized (zp : ZkProof) : Bool := zp.inner.root.size == 64
 
 /-- The proof holds exactly the numbers the run reads: a ring switch slice of 128 numbers for each claim, the masked
-    opening's lists (`HiddenShape`) and the inner argument's (`InnerWidths`). -/
+    opening's lists (`HiddenShape`) and the inner argument's column salts (`InnerWidths`), which the reader fixes. -/
 def MaskedShaped (S : Constraints) (zp : ZkProof) (cap : Array ByteArray) : Prop :=
   zp.proof.ringSwitches.size = S.claims ∧ (∀ k < S.claims, (zp.proof.ringSwitches[k]!).size = 128) ∧
     HiddenShape S.m cap zp.proof.ligerito zp.level0 ∧ InnerWidths zp.inner

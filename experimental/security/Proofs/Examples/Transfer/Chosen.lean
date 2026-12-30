@@ -30,9 +30,7 @@ def outputs {R : Type} (name : Fin n → Bits d) (a : R → Fin m → Fin n)
 def answers (name : Fin n → Bits d) (a : Draw n m → Fin m → Fin n) :=
   outputs name a (receipt a)
 
-def touched (a : Fin m → Fin n) (i : Fin n) : Bool := (List.ofFn a).contains i
-
-def distinct (a : Fin m → Fin n) : Nat := (List.finRange n).countP (touched a)
+export Reads (touched distinct)
 
 /-- Once the outputs identify the addresses, the unrequested bits
     can be listed in order without spending any bits on their positions. -/
@@ -41,36 +39,15 @@ theorem count (inj : Function.Injective code)
     (run : Complexity.Prepared eval E Prod.fst visible (answers code addr) w b) :
     hits (draws n m) E ≤ 2^(b+m+(n-k)) := by
   obtain ⟨save,C,_,feed,read,ok⟩ := run
-  let rest (a : Fin m → Fin n) := (List.finRange n).filter (fun i => !touched a i)
-  let extra (x : Draw n m) : Bits (n-k) :=
-    fun j => if h : j.val < (rest (addr x)).length then x.1 (rest (addr x))[j.val] else false
-  rw [Nat.pow_add,Nat.pow_add]
-  apply (((Accounting.bits E (save ∘ Prod.fst)).pair
-    (Accounting.bits E Prod.snd)).pair (Accounting.bits E extra)).count _ (uniform n m).unique
-  intro x y hx hy same
-  obtain ⟨both,tail⟩ := Prod.mk.inj same
-  obtain ⟨saved,hs⟩ := Prod.mk.inj both
+  apply count_slots addr credit save
+  intro x y hx hy hs saved
   have out : answers code addr x = answers code addr y := by
     rw [← ok x hx,← ok y hy]
-    simp only [Complexity.joint,visible,withConstants,saved,hs]
+    simp only [Complexity.joint,visible,withConstants,Function.comp_apply,saved,hs]
   have names : addr x = addr y := funext fun j => inj (funext fun i =>
     congrFun out (.inl (j,i)))
-  refine Prod.ext (funext fun i => ?_) hs
-  cases hit : touched (addr x) i with
-  | true =>
-    obtain ⟨j,rfl⟩ := List.mem_ofFn.mp (List.contains_iff_mem.mp hit)
-    simpa [answers,outputs,Complexity.joint,receipt,hs,← names] using congrFun out (.inr j)
-  | false =>
-    have len : (rest (addr x)).length ≤ n-k := by
-      have h := List.length_eq_countP_add_countP (touched (addr x)) (l := List.finRange n)
-      have bound := credit x hx
-      simp at h
-      simp only [rest,← List.countP_eq_length_filter]
-      unfold distinct at bound
-      omega
-    obtain ⟨j,hj⟩ := List.get_of_mem (show i ∈ rest (addr x) by simp [rest,hit])
-    have h := congrFun tail (j.castLE len)
-    simpa [extra,← names,j.isLt,← List.get_eq_getElem,hj] using h
+  refine ⟨names,fun j => ?_⟩
+  simpa [answers,outputs,Complexity.joint,receipt,hs,← names] using congrFun out (.inr j)
 
 /-- Correctly returning the names and receipts of at least k distinct
     slots on more than half the draws needs at least k saved bits. -/
@@ -78,23 +55,19 @@ theorem saved (inj : Function.Injective code)
     (credit : ∀ x, E x → k ≤ distinct (addr x))
     (run : Complexity.Prepared eval E Prod.fst visible (answers code addr) w b)
     (many : Majority E) : k ≤ b := by
-  have bound := count inj credit run
-  rw [Majority,population,← Nat.pow_add] at many
-  have le : 2^(n+m) < 2^(b+m+(n-k)+1) := by rw [Nat.pow_succ]; omega
-  have cap := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp le
+  refine saved_slots ?_ many (count inj credit run)
   have existsGood : ∃ x, E x := by
     classical
     apply Classical.byContradiction
     intro no
     have zero : hits (draws n m) E = 0 := List.countP_eq_zero.mpr
       (fun x _ yes => no ⟨x,of_decide_eq_true yes⟩)
-    rw [zero,Nat.mul_zero] at many
+    rw [Majority,zero,Nat.mul_zero] at many
     exact Nat.not_lt_zero _ many
   obtain ⟨x,hx⟩ := existsGood
   have limit : distinct (addr x) ≤ n := by simpa [distinct] using
     (List.countP_le_length (p := touched (addr x)) (l := List.finRange n))
-  have := credit x hx
-  omega
+  exact Nat.le_trans (credit x hx) limit
 
 /-- Fewer than 2^m errors force a majority on the subfamily where
     every slot holds the same bit. Address selection is immaterial there. -/

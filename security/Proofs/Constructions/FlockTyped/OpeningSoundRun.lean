@@ -113,7 +113,7 @@ abbrev runCoins (elements : List E) : List (RepetitionCoins E (constraints s)) :
 /-- **The opening's count at any prover's run of the conversation**, its coins `runCoins`: at radii `rad`, the
     accepted openings off the list number at most `openingBound`. Hypotheses by kind. Of the parameters: `h1`, `h2`,
     `facts`, the instance `IsDomain (Wide E)`, and `lanesFold` (`LanesFold`, proved at the deployed field,
-    `Deployed.lanesFold_deployed`). Of the draws: `nodup`. Of the verifier: `sent` (`LanesSent`). `Prop`s still to be
+    `Deployed.lanesFold_deployed`). Of the draws: `nodup`. `Prop`s still to be
     proved: `size` (`ListSize`), `queries` (`Queries`) and `lastQueries` (`LastQueries`). No assumption on the
     prover. -/
 theorem opening_sound_run (rad L eLanes eQueries : Nat → Nat) (eLastQueries : Nat) (elements : List E)
@@ -121,7 +121,6 @@ theorem opening_sound_run (rad L eLanes eQueries : Nat → Nat) (eLastQueries : 
     (facts : PackingFacts packing) (size : ListSize packing ω (constraints s) rad L)
     (lanesFold : LanesFold packing ω (constraints s) rad
       (fun l => seqs (wides elements) (levelOf (constraints s).m l).lanes) eLanes)
-    (sent : LanesSent packing ω node leaf saltBits low (constraints s))
     (queries : Queries lagrange skip pinned packing ω node leaf saltBits low (constraints s)
       (response coin numberBits digest digestBits D commit constraints s σ)
       (fun w l c => coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))) rad
@@ -148,7 +147,7 @@ theorem opening_sound_run (rad L eLanes eQueries : Nat → Nat) (eLastQueries : 
   have sum := lanesSum coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
     node leaf saltBits low rad L (wides elements) (nodup_wides elements nodup)
     (fun l => outerDraws elements S base front (laneSlot S l)) _ h1 h2 fit
-    (fun l hl => splits_lanes elements S base front l hl) size sent
+    (fun l hl => splits_lanes elements S base front l hl) size
   have samples := outOfDomain coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
     node leaf saltBits low rad L elements nodup (fun l => outerDraws elements S base front (.samples l)) _ h1 h2 fit
     (fun l hl => splits_samples elements S base front l hl) size
@@ -188,7 +187,7 @@ theorem openingSound_mono (S : Constraints) {Bf : Type} (run : Run (E := E) (Dig
     Of the statement: `decodes`. Of the parameters: `h1`, `h2`, `none`, `indep`, `P`, `facts`, the instance
     `IsDomain (Wide E)`, and `lanesFold` (`LanesFold`, proved at the deployed field, `Deployed.lanesFold_deployed`).
     Of the draws: `nodup`, and `front`, `link`, `opening` (the error's parts at least the front's, the link's and the
-    opening's counts). Of the verifier: `sent` (`LanesSent`). `Prop`s still to be proved: `size` (`ListSize`), and
+    opening's counts). `Prop`s still to be proved: `size` (`ListSize`), and
     `queries` (`Queries`) and `lastQueries` (`LastQueries`) at the run of every prover σ. -/
 theorem conversation_sound_exhaustive_run (s : DecidedStatement D commit) (rad L eLanes eQueries : Nat → Nat)
     (eLastQueries : Nat) (elements : List E) (seeds : List (List (SessionCoins E (constraints s)))) (e : Errors)
@@ -199,7 +198,6 @@ theorem conversation_sound_exhaustive_run (s : DecidedStatement D commit) (rad L
     (facts : PackingFacts packing) (size : ListSize packing ω (constraints s) rad L)
     (lanesFold : LanesFold packing ω (constraints s) rad
       (fun l => seqs (wides elements) (levelOf (constraints s).m l).lanes) eLanes)
-    (sent : LanesSent packing ω node leaf saltBits low (constraints s))
     (queries : ∀ σ, Queries lagrange skip pinned packing ω node leaf saltBits low (constraints s)
       (response coin numberBits digest digestBits D commit constraints s σ)
       (fun w l c => coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))) rad
@@ -224,7 +222,7 @@ theorem conversation_sound_exhaustive_run (s : DecidedStatement D commit) (rad L
     d W O V P facts size nodup (fit_openingProduct elements (constraints s)) front link fun σ =>
       openingSound_mono lagrange skip pinned packing ω node leaf saltBits low _ _ _ _ _ _ _ opening
         (opening_sound_run coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
-          node leaf saltBits low rad L eLanes eQueries eLastQueries elements nodup h1 h2 facts size lanesFold sent
+          node leaf saltBits low rad L eLanes eQueries eLastQueries elements nodup h1 h2 facts size lanesFold
           (queries σ) (lastQueries σ))
 
 end conversation

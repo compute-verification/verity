@@ -32,21 +32,21 @@ theorem rankFails_le (least : ℕ) (tapes : List (MaskedTape F128 (constraints C
     rankFails_count _ _ tapes ⟨_, rfl⟩ (maskSlot_inside C s least) (le_refl _) many)
 
 /-- **Masked Flock is complete for circuit statements, with a closed error** (checks on the parameters: `least` from 25
-    to 35, the columns within 2^35 bits, 1024 slot words or more; a check on the draws: each tape holds the salts): masked
-    Flock accepts the honest session of an opening that satisfies s on all but 2^-122 + 4·m·2^-128 of the uniform
-    draws. -/
+    to 35, the columns within 2^35 bits, 1024 slot words or more; a check on the draws: each tape holds the salts,
+    `MaskedTape.Holds`): masked Flock accepts the honest session of an opening that satisfies s on all but
+    2^-122 + 4·m·2^-128 of the uniform draws. -/
 theorem masked_statement_complete_closed (least : ℕ) (large : 25 ≤ least) (small : least ≤ 35)
     (fits : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35)
     (many : 1024 ≤ ((maskSlot C s).words (constraints C s least)).length)
     (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
     (tapes : List (MaskedTape F128 (constraints C s least)))
-    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints C s least) ≤ t.salts.length) :
+    (held : ∀ t ∈ tapes, t.Holds saltBits) :
     MaskedCompleteness D RowOp.eval commit (constraints C · least) (encode C · least) (maskSlot C) lagrange skip pinned
       packing ω padding node leaf tauLeaf saltBits point low s (maskedUniformDraws everyNumber tapes)
       ((maskedUniformDraws everyNumber tapes).length / 2 ^ 122 +
         4 * (constraints C s least).m * (maskedUniformDraws everyNumber tapes).length / 2 ^ 128) :=
   fun x a rel => (masked_statement_complete C s ω node leaf saltBits low least large small fits padding tauLeaf point
-    tapes long x a rel).trans (Nat.add_le_add_left (rankFails_le C s least tapes many) _)
+    tapes held x a rel).trans (Nat.add_le_add_left (rankFails_le C s least tapes many) _)
 
 /-- **The masked conversation is complete for circuit statements, with a closed error** (no assumption on the codecs
     but that they write numbers and digests of their widths and read them back; checks on the parameters and the draws
@@ -57,14 +57,14 @@ theorem masked_conversation_statement_complete_closed (codecs : Codecs coin numb
     (many : 1024 ≤ ((maskSlot C s).words (constraints C s least)).length)
     (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
     (tapes : List (MaskedTape F128 (constraints C s least)))
-    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints C s least) ≤ t.salts.length) :
+    (held : ∀ t ∈ tapes, t.Holds saltBits) :
     MaskedConversationCompleteness coin numberBits digest digestBits D RowOp.eval commit (constraints C · least)
       (encode C · least) (maskSlot C) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s
       (maskedUniformDraws everyNumber tapes)
       ((maskedUniformDraws everyNumber tapes).length / 2 ^ 122 +
         4 * (constraints C s least).m * (maskedUniformDraws everyNumber tapes).length / 2 ^ 128) :=
   fun x a rel => (masked_conversation_statement_complete coin numberBits digest digestBits C s ω node leaf saltBits low
-    codecs least large small fits padding tauLeaf point tapes long x a rel).trans
+    codecs least large small fits padding tauLeaf point tapes held x a rel).trans
     (Nat.add_le_add_left (rankFails_le C s least tapes many) _)
 
 end Constructions.FlockTyped.Deployed

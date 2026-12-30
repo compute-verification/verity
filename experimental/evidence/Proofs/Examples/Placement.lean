@@ -1,6 +1,7 @@
 module
 
 public import evidence.Examples.Rounds.Dataflow
+public import evidence.Foundations
 public import security.Proofs.Rendezvous
 meta import evidence.Examples.Rounds.Dataflow
 meta import verity.runtime.Endpoint
@@ -91,5 +92,81 @@ private def attempt (x r : Option Nat) (senders : List Site) :
 #guard attempt (some 2) (some 5) [worker,worker,service] == some ([(worker,some 2)],false)
 #guard attempt (some 2) (some 5) [worker,service,worker] ==
   some ([(worker,some 2),(service,some 7),(worker,some 9)],true)
+
+def partialInputs (b : Bool) : Site → Endpoint Site (Option Message) Unit
+  | service => .send worker (some [b]) (.send worker none (.done ()))
+  | worker => .recv service fun _ => .recv service fun _ => .done ()
+
+/-- Both reference turns are skipped. The direct executions deliver
+    different first arguments before delivering the missing second one. -/
+theorem skip_loses_information :
+    ¬ Security.FixedBy (fun b : Bool => Execution.view "worker"
+        [.turn 0 "worker" ([some [b],none].mapM id) none])
+      (fun b => Endpoint.history worker
+        (Endpoint.executePrefix (A := fun _ => Unit) (partialInputs b) [service,service]).1) := by
+  intro h
+  have bad := h (u := true) (v := false) (by rfl)
+  change [some (some [true]),some none] = [some (some [false]),some none] at bad
+  contradiction
+
+namespace Completion
+
+/-- The sender has no inputs. Its peer either accepts the message or
+    stops. The scheduler tries exactly the same delivery in both cases. -/
+def start (ready : Bool) : Site → Endpoint Site Bool Unit
+  | worker => .send service true (.done ())
+  | service => if ready then .recv worker (fun _ => .done ()) else .done ()
+
+def run (ready : Bool) :=
+  Endpoint.executePrefix (A := fun _ => Unit) (start ready) [worker]
+
+def incoming (ready : Bool) :=
+  (run ready).1.filter (fun e => decide (e.dst = worker))
+
+/-- Send completion is observable progress. A blocked sender gets no
+    timeout or negative acknowledgement. Incoming payloads alone do
+    not determine the sender's state at every prefix. -/
+theorem incoming_insufficient :
+    ¬ Security.FixedBy incoming (fun w => (run w).2 worker) := by
+  intro h
+  have bad := h (u := true) (v := false) (by rfl)
+  change (Endpoint.done () : Endpoint Site Bool Unit) =
+    .send service true (.done ()) at bad
+  contradiction
+
+end Completion
+
+namespace Annotations
+open Foundations Foundations.Example
+
+/-- Both payloads happen to be strings. Their meaning is fixed by the
+    constructor, including when a call and a location have the same name. -/
+inductive Tag
+  | name (s : String)
+  | location (p : Party)
+
+def names : Tag → Option String
+  | .name s => some s
+  | _ => none
+
+def locations : Tag → Option Party
+  | .location p => some p
+  | _ => none
+
+def product (p : Party) : Program Basis Tag (Row ⊕ Matrix) Row :=
+  matmul.filterMapAnnotations (some ∘ Tag.name)
+    |> Program.annotate (.name "prover")
+    |> Program.annotate (.location p)
+
+theorem calls_preserved (p : Party) :
+    (product p).filterMapAnnotations names = named "prover" matmul := rfl
+
+theorem placement_preserved (p : Party) : (product p).filterMapAnnotations locations =
+    place p (matmul.filterMapAnnotations fun _ => none) := rfl
+
+example : (project? (fun _ => "prover") (fun _ => "verifier")
+    ((product "verifier").filterMapAnnotations locations)).isSome = true := by rfl
+
+end Annotations
 
 end Rounds.Examples.Placement

@@ -97,8 +97,9 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   rw [hq, hpos, hcaps, hinit]
   refine ⟨hold, ?_⟩
   simp only [schedule, zip_map_map, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
-  refine ⟨⟨⟨⟨⟨⟨by simp [openingResponse], by simp [openingCoins]⟩, by simp [openingsOf]; omega⟩,
-    by simp [openingResponse]⟩, by simp [openingResponse, hyr]⟩, by simp [openingResponse, foldAt]⟩, ?_⟩
+  refine ⟨⟨⟨⟨⟨⟨⟨⟨by simp [openingResponse], by simp [openingCoins]⟩, by simp [openingsOf]; omega⟩,
+    by simp [openingResponse]⟩, by simp [openingResponse, hyr]⟩, by simp [openingResponse, foldAt]⟩,
+    List.all_eq_true.mp (openingResponse_sends S.m p).1⟩, ?_⟩, List.all_eq_true.mp (openingResponse_sends S.m p).2⟩
   intro x hx
   obtain ⟨l, hl, rfl⟩ : ∃ l < levelsAt S.m, x = ((levelAt S.m l, (capOf cap p l).toList,
       posOf S.m t.rounds t.k l), l) := by

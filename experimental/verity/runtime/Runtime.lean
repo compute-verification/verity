@@ -32,26 +32,13 @@ def Local.respond {n : Nat} (a : Local I n) (provide : LocalProvider I a.party m
     (xs : List Message) : m (Option Message) :=
   a.input.respond provide a.apply xs
 
-/-- One turn on a party's own channel. A missing delivery skips the turn.
-    A reached turn always returns a reply, including an explicit abort. -/
-structure Channel (m : Type → Type) where
-  receive : (arity : Nat) → m (Option (Vector Message arity))
-  send : Option Message → m Unit
-  choose : m (Option Bool)
-
-def Local.runAt {n : Nat} (a : Local I n) (p : Party) (supply : LocalProvider I p m)
-    (port : Channel m) : m Unit := do
-  if h : a.party = p then
-    let some xs ← port.receive n | return
-    port.send (← a.respond (h.symm ▸ supply) xs.toList)
-
 /-- A selector is a one-bit message. A malformed or unavailable one
     disables both arms. Its descendants receive missing results. -/
 def selectorBit : Option Message → Option Bool
   | some [b] => some b
   | _ => none
 
-/-- Routing and projection agree on who needs each control decision. -/
+/-- The reference interpreter records which actions may depend on a choice. -/
 def participants (action : ∀ {n}, Op n → Local I n) (ops : List (Σ n, Op n)) : List Party :=
   (ops.map fun op => (action op.2).party).eraseDups
 
@@ -77,23 +64,6 @@ def localResults {n : Nat} {k : Type} (f : WireFn n k) (args : Fin n → Option 
   let values := f xs.get
   return .pure (some ∘ values.get)
 
-/-- Project by interpreting the same control flow with no message store.
-    Remote actions and local expressions require no endpoint traffic.
-    Only parties that could act in an arm receive its decision. -/
-def runParty (g : Protocol (Local I) X Y) (p : Party)
-    (supply : LocalProvider I p m) (port : Channel m) : m Unit := do
-  let _ ← g.foldActions (V := Unit)
-    (fun a _ => a.runAt p supply port)
-    (fun _ _ => pure (.pure fun _ => ()))
-    (fun arms _ yes no => do
-      if (participants (fun a => a) (arms ())).contains p then
-        match ← port.choose with
-        | some true => return ← yes ()
-        | some false => return ← no ()
-        | none => pure fun _ => ()
-      else pure fun _ => ())
-    (fun _ => ())
-
 /-- The graph owns the wiring. The handler gets just this action and its
     ordered arguments. A missing dependency suppresses the request. -/
 def interactFlow {W : Nat → Type → Type} (p : Dataflow.Program (Instruction Op W) Empty X Y) (action : ∀ {n}, Op n → Local I n)
@@ -111,5 +81,38 @@ def runFlow {W : Nat → Type → Type} (p : Dataflow.Program (Instruction Op W)
   interactFlow p action (fun a xs => match xs with
     | none => pure none
     | some values => a.respond provide values) deliver x localOp
+
+/-- One event of the logical message interpreter. A turn with a missing
+    argument is skipped as a whole. A direct wire execution instead
+    records each completed transfer in `Endpoint.history`. -/
+inductive Delivery where
+  | turn (index : Nat) (party : Party) (args : Option (List Message)) (reply : Option Message)
+  | choice (recipients : List Party) (selected : Option Bool)
+  deriving DecidableEq
+
+abbrev Log := List Delivery
+
+inductive LocalEvent where
+  | action (args : List Message) (reply : Option Message)
+  | skip
+  | choice (selected : Option Bool)
+  deriving DecidableEq
+
+/-- Restrict one logical event to its recipient. No global index, audience
+    or marker for another party's activity enters the local history. -/
+@[simp] def Delivery.atParty (p : Party) : Delivery → Option LocalEvent
+  | .turn _ q args y =>
+    if q == p then some (match args with
+      | none => .skip
+      | some xs => .action xs y)
+    else none
+  | .choice ps b => if ps.contains p then some (.choice b) else none
+
+abbrev View := List LocalEvent
+
+/-- The local events in execution order. The caller supplies the party's
+    initial inputs and coins separately. -/
+@[simp] def Execution.view (p : Party) (h : Log) : View :=
+  h.filterMap (Delivery.atParty p)
 
 end Rounds

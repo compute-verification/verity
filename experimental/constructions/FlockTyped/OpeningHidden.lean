@@ -67,8 +67,9 @@ def cutRows (lanes : Nat) (o : Openings Digest) : Openings Digest :=
   o.modifyHead fun q => { q with rows := q.rows.map (·.take lanes) }
 
 /-- **Masked Flock's opening check** of repetition `rep`, from its lane claim and the basis's sums: the hand-over's equations, as forms; the last equation, in
-    the clear; and the bit, that the lists have the masked schedule's lengths, the pair's coins are independent and
-    every path verifies. -/
+    the clear; and the bit, that every list of the response whose length a phase reads has the masked schedule's
+    length, level 0's lane messages one fewer than its lanes and its fold's round messages none, the pair's coins are
+    independent and every path verifies. -/
 def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)
     (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints) (rep : Nat) (cap : List Digest)
     (claim : Wide A) (basis : BasisSums E) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest) :
@@ -83,7 +84,8 @@ def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest
   let (eqs, shapes, levels) := checkFrom ω pack low sch S cap basis (r.folds.modifyHead fun f => { f with rounds := [] })
     r.last r.word k.opening (cutRows (2 ^ lv.lanes) o) start
   (handOver claim r.handOver k.pair, eqs,
-    shapes && rep < 2 && r.lanes.length + 1 == k.opening.lanes0.length && r.handOver.padding.length == lv.tPad &&
+    shapes && rep < 2 && r.lanes.length + 1 == lv.lanes && (r.folds.take 1).all (·.rounds.isEmpty) &&
+      r.handOver.padding.length == lv.tPad &&
       independent k.pair &&
       opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o)
 
