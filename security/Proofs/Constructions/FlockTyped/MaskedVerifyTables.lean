@@ -25,7 +25,7 @@ theorem maskedAcceptsTables_eq (S : Constraints) (row : RowFold F128 S) (is : ro
     (points : Array (Array F128)) (cap : Array ByteArray) (zp : ZkProof) (r : ℕ) (s : StreamRec) :
     maskedAcceptsTables S row points cap zp r s = maskedAccepts S points cap zp r s := by
   unfold maskedAcceptsTables maskedAccepts maskedCheckAt
-  rw [checkMaskedRepetitionTables_eq lagrange skip pinned packing omega hmNode hmLeaf 1536 low _root_.Flock.Zk.PAD_C hmTau innerPoint S row is]
+  rw [checkMaskedRepetitionTables_eq lagrange skip pinned packing packing_facts omega hmNode hmLeaf 1536 low _root_.Flock.Zk.PAD_C hmTau innerPoint S row is]
 
 /-- `maskedVerifyReport`, from the tables. -/
 def maskedVerifyReportTables (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) :

@@ -44,7 +44,7 @@ def typedAcceptsTables (S : Constraints) (row : RowFold F128 S) (d : Decoded) : 
 theorem typedAcceptsTables_eq (S : Constraints) (row : RowFold F128 S) (is : row = foldedRow lagrange S) (d : Decoded) :
     typedAcceptsTables S row d = typedAccepts S d := by
   unfold typedAcceptsTables typedAccepts
-  rw [equationsTables_eq lagrange skip pinned packing omega hmNode hmLeaf 1536 low S row is]
+  rw [equationsTables_eq lagrange skip pinned packing packing_facts omega hmNode hmLeaf 1536 low S row is]
 
 /-- `verifyReport`, from the tables. -/
 def verifyReportTables (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) : V Unit :=

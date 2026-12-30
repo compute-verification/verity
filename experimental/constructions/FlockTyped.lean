@@ -10,6 +10,7 @@ import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
 import constructions.FlockTyped.OpeningTables
+import constructions.FlockTyped.RingSwitchTables
 import constructions.FlockTyped.SessionTables
 import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
@@ -39,7 +40,7 @@ replies, and after the last coin the openings: at each level a root, samples and
 Handoff: not applicable: what SPOT's interface to a base argument reads is knowledge soundness, stated here as
 `KnowledgeSoundness` and not yet proved of `flock`. Program form: every phase, `session` and `flock` are plain Lean
 functions, and where one runs from a table the table is proved equal to the function (`Memo.lean`; the checks'
-`OpeningTables.lean`, `SessionTables.lean`, `MaskedTables.lean`); the order of
+`OpeningTables.lean`, `RingSwitchTables.lean`, `SessionTables.lean`, `MaskedTables.lean`); the order of
 the turns as a graph of Core's is not in this library yet.
 
 ## (i) What the prover has to solve
