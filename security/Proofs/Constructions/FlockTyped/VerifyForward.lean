@@ -166,9 +166,10 @@ theorem verifyBytes_of_verify (hms : st.merkle = MerkleScheme.hm96Sha512) (retai
     rw [getElem!_pos _ k (by omega)]; exact hv _ (Array.getElem_mem _)
   unfold verifyBytes
   rw [dec]
-  simp only [Bool.and_eq_true]
-  refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨by simp [oneTable, ht], publics_of_forIn hp⟩, by unfold proofsHashed; rw [ha, hh]; simp [hn, hs]⟩,
-    pin₀⟩, pin₁⟩, cap₀⟩, decide_eq_true same'⟩, ?_⟩, ?_⟩, cnt₀⟩, cnt₁⟩, rep₀⟩, rep₁⟩, fr₀⟩, fr₁⟩, decide_eq_true typed⟩
+  simp only [repetitionPasses, Bool.and_eq_true]
+  refine ⟨⟨⟨⟨⟨⟨⟨by simp [oneTable, ht], publics_of_forIn hp⟩, by unfold proofsHashed; rw [ha, hh]; simp [hn, hs]⟩,
+    ⟨⟨⟨⟨pin₀, ?_⟩, cnt₀⟩, fr₀⟩, rep₀⟩⟩, cap₀⟩, ⟨⟨⟨⟨pin₁, ?_⟩, cnt₁⟩, fr₁⟩, rep₁⟩⟩, decide_eq_true same'⟩,
+    decide_eq_true typed⟩
   · exact decide_eq_true ⟨sizes₀.rs.trans claims, fun k hk => slices _ sizes₀.rsEach k hk (sizes₀.rs.trans claims), sh₀'⟩
   · exact decide_eq_true ⟨sizes₁.rs.trans claims, fun k hk => slices _ sizes₁.rsEach k hk (sizes₁.rs.trans claims), sh₁'⟩
 

@@ -77,7 +77,7 @@ structure Decoded where
   p₀ : Proof
   p₁ : Proof
 
-/-- **The decode**, by the deployed codec: `Record.decode` (S1–S14), the `fast100` schedule, the extra claims, the
+/-- **The decode**, by the deployed codec: the record (`Record.decode`), the `fast100` schedule, the extra claims, the
     two streams and `decodeProof` at the shape `verifyRep` decodes with. -/
 def decode (st : Stmt) (text : String) (proofs : Array ByteArray) : Option Decoded := do
   let sess ← (_root_.Flock.Record.decode st.spec text).toOption
@@ -91,15 +91,15 @@ def decode (st : Stmt) (text : String) (proofs : Array ByteArray) : Option Decod
 
 /-! ## The tests -/
 
-/-- One table in the statement's session. -/
+/-- The verifier is set up with one statement, for the session's one table. -/
 def oneTable (st : Stmt) : Bool := st.spec.tables.size == 1
 
-/-- S8: the record's committed public words pass the deployed setup's check. -/
+/-- Each public word the record commits passes the statement's check of public words, which takes none. -/
 def publicsAccepted (st : Stmt) (sess : RunRecord) : Bool :=
   (#[Setup.ofCircuit st].zip sess.publics).toList.all fun x => (x.1.publics x.2).toBool
 
-/-- S17: one proof file per rep stream, and the record's `proof_sha` lists exactly those streams, each with its file's
-    digest. -/
+/-- There is one proof file for each repetition's stream, the record names exactly those streams' proofs, and each
+    proof's hash is the one the record names for its stream. -/
 def proofsHashed (st : Stmt) (sess : RunRecord) (proofs : Array ByteArray) : Bool :=
   proofs.size == st.spec.repStreams.size && sess.proofSha.size == st.spec.repStreams.size &&
     (st.spec.repStreams.all fun x => sess.proofSha.any fun y => y.1 == x.2.2) &&
@@ -107,34 +107,44 @@ def proofsHashed (st : Stmt) (sess : RunRecord) (proofs : Array ByteArray) : Boo
       !(Option.map (fun x => x.2) (Array.find? (fun y => y.1 == x.1.2.2) sess.proofSha) !=
         some (_root_.Flock.hexOf (st.spec.dg x.2)))
 
-/-- R7/F2: the proof's PCS parameters are the pinned `fast100` ones. -/
+/-- The proof's commitment parameters are the ones the schedule pins. -/
 def paramsPinned (st : Stmt) (sch : Schedule) (p : Proof) : Bool :=
   !(p.params != _root_.Flock.pcsParams st.merkle sch)
 
-/-- S16: the proof's flattened cap is the committed `root_B`. -/
-def capCommitted (sess : RunRecord) (p : Proof) : Bool := p.cap.foldl (· ++ ·) ByteArray.empty == sess.rootB[0]!
-
-/-- S18: both proofs carry one cap. -/
-def sameCap (p₀ p₁ : Proof) : Bool := decide (p₁.cap = p₀.cap)
-
-/-- The proof is well shaped against the cap (`Shaped`). -/
+/-- The proof holds exactly the numbers the run reads (`Shaped`): a ring switch slice of 128 numbers for each claim, the
+    opening's initial cap the commitment's, its messages, out-of-domain values and nonces none short and none left over,
+    every digest of 64 bytes. -/
 def shaped (S : Constraints) (p : Proof) (cap : Array ByteArray) : Bool := decide (Shaped S p cap)
 
-/-- The stream's coins have the schedule's counts (`Counted`). -/
+/-- Every round of the stream issues as many coins as the verifier asks of it (`Counted`). -/
 def counted (st : Stmt) (S : Constraints) (c : Array (Array F128)) : Bool := decide (Counted st S c)
 
-/-- The proof repeats the computed c (`Repeats`). -/
-def repeats (S : Constraints) (p : Proof) (c : Array (Array F128)) : Bool :=
-  p.zerocheck.finalC == (zcAt S p (Converse.roundsOf c)).1.c
-
-/-- R2, S15: the stream has one round per round the rep frames (`repFrames`, cut at its squeezes by `chunks`), and
-    each round answers its frames' bytes; the frames absorb the typed ring switch's batched value. -/
+/-- Every round of the stream answers the bytes the verifier frames before its coins, and the stream has no round
+    left over. The frames are the old proof tree's list of a repetition's frames (`repFrames`, cut into rounds at its
+    squeezes by `chunks`, written as bytes by `encs`), at the batched value of the typed ring switch. -/
 def framed (st : Stmt) (sch : Schedule) (S : Constraints) (points : Array (Array F128)) (p : Proof) (r : ℕ)
     (s : StreamRec) : Bool :=
   let fs := (chunks (repFrames (Setup.ofCircuit st) sch (st.spec.domain st.spec.tables[0]! r).toUTF8 S.claims p
     (rsAt S p points s.rounds).1.total)).1
   fs.length == s.rounds.size &&
     (List.range s.rounds.size).all fun j => decide ((s.rounds[j]!).answers ⟨(encs (fs.getD j [])).toArray⟩)
+
+/-- The zerocheck's evaluation of C that the proof repeats is the one the verifier computes (`Repeats`). -/
+def repeats (S : Constraints) (p : Proof) (c : Array (Array F128)) : Bool :=
+  p.zerocheck.finalC == (zcAt S p (Converse.roundsOf c)).1.c
+
+/-- One repetition's tests the typed check cannot see, in the order its run meets them, against the cap of the
+    session's first proof. -/
+def repetitionPasses (st : Stmt) (sch : Schedule) (S : Constraints) (points : Array (Array F128))
+    (cap : Array ByteArray) (p : Proof) (r : ℕ) (s : StreamRec) : Bool :=
+  paramsPinned st sch p && shaped S p cap && counted st S (coinsOf s) && framed st sch S points p r s &&
+    repeats S p (coinsOf s)
+
+/-- The proof's cap is the commitment the record binds. -/
+def capCommitted (sess : RunRecord) (p : Proof) : Bool := p.cap.foldl (· ++ ·) ByteArray.empty == sess.rootB[0]!
+
+/-- The two repetitions' proofs carry one cap. -/
+def sameCap (p₀ p₁ : Proof) : Bool := decide (p₁.cap = p₀.cap)
 
 /-- The typed session's check: every equation, both products and every path, on the response read from the two
     proofs and the coins read from the record. -/
@@ -144,18 +154,34 @@ def typedAccepts (S : Constraints) (d : Decoded) : Bool :=
   decide (Hold r.1 ∧ (∀ q ∈ r.2.1, q.Holds) ∧ r.2.2 = true)
 
 /-- **The new Flock verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed check
-    cannot see, and the typed session's check. -/
+    cannot see in the order the deployed verifier meets them, and the typed session's check. Each refusal of the
+    deployed `Flock.verify` is one of these:
+    - more or fewer statements than tables: `oneTable`;
+    - a record that is not the session's (its kind, Hello, link, roots, points, rounds and their digests): `decode`, by
+      the deployed `Record.decode`;
+    - a public word the statement does not take: `publicsAccepted`;
+    - an m no schedule serves: `decode`, by the deployed `fast100`;
+    - a proof file missing or extra, a proof the record does not name, or one whose hash is not the named one:
+      `proofsHashed`;
+    - a repetition's stream missing: `decode`, by `verifyRep`'s own search;
+    - a region whose bytes are not its free bits: `decode`, by the deployed extra claims;
+    - a proof file that does not decode at the session's shape: `decode`, by the deployed `decodeProof`;
+    - commitment parameters other than the schedule's: `paramsPinned`;
+    - a proof whose lists or digests are not the run's: `shaped`;
+    - a round issuing other than the coins asked of it: `counted`;
+    - a round not answering the bytes framed before its coins, or a round never consumed: `framed`;
+    - a repeated evaluation of C other than the computed one: `repeats`;
+    - a cap other than the committed one: `capCommitted`, for the second proof with `sameCap`;
+    - the two repetitions' caps differing: `sameCap`;
+    - an equation, a product or a Merkle path of the zerocheck, the lincheck, the ring switch or the opening that fails:
+      `typedAccepts`. -/
 def verifyBytes (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) (proofs : Array ByteArray) : Bool :=
   let S := constraintsOf st h wf
   match decode st text proofs with
   | none => false
   | some d =>
     oneTable st && publicsAccepted st d.sess && proofsHashed st d.sess proofs &&
-      paramsPinned st d.sch d.p₀ && paramsPinned st d.sch d.p₁ && capCommitted d.sess d.p₀ && sameCap d.p₀ d.p₁ &&
-      shaped S d.p₀ d.p₀.cap && shaped S d.p₁ d.p₀.cap &&
-      counted st S (coinsOf d.s₀) && counted st S (coinsOf d.s₁) &&
-      repeats S d.p₀ (coinsOf d.s₀) && repeats S d.p₁ (coinsOf d.s₁) &&
-      framed st d.sch S d.sess.points d.p₀ 0 d.s₀ && framed st d.sch S d.sess.points d.p₁ 1 d.s₁ &&
-      typedAccepts S d
+      repetitionPasses st d.sch S d.sess.points d.p₀.cap d.p₀ 0 d.s₀ && capCommitted d.sess d.p₀ &&
+      repetitionPasses st d.sch S d.sess.points d.p₀.cap d.p₁ 1 d.s₁ && sameCap d.p₀ d.p₁ && typedAccepts S d
 
 end Constructions.FlockTyped.Deployed

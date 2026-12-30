@@ -186,8 +186,8 @@ theorem verify_of_verifyBytes (slots : ∀ r ∈ st.c.ranges.toList, FlockComple
   | none => rw [hd] at accepts; cases accepts
   | some d =>
   rw [hd] at accepts
-  simp only [Bool.and_eq_true] at accepts
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨one, pub⟩, hashed⟩, pin₀⟩, pin₁⟩, cap₀⟩, same⟩, sh₀⟩, sh₁⟩, cnt₀⟩, cnt₁⟩, rep₀⟩, rep₁⟩, fr₀⟩, fr₁⟩,
+  simp only [repetitionPasses, Bool.and_eq_true] at accepts
+  obtain ⟨⟨⟨⟨⟨⟨⟨one, pub⟩, hashed⟩, ⟨⟨⟨⟨pin₀, sh₀⟩, cnt₀⟩, fr₀⟩, rep₀⟩⟩, cap₀⟩, ⟨⟨⟨⟨pin₁, sh₁⟩, cnt₁⟩, fr₁⟩, rep₁⟩⟩, same⟩,
     typed⟩ := accepts
   obtain ⟨hdec, hf, hex, f₀, f₁, d₀, d₁⟩ := decode_some hd
   set S := constraintsOf st h wf
