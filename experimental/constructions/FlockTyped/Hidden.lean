@@ -65,10 +65,11 @@ section codeword
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] (ω : Nat → E)
 
 /-- **The padding's codeword** at the domain's point p: (Σ_i μ_i·X_i(ω_p))·(c + Ŵ_cols(ω_p)), X_i the novel basis's
-    polynomials over cols + 1 bits and c the padding polynomial's constant. -/
-def padAt {V : Type} [Add V] [HMul V E V] (zero : V) (c : E) (cols : Nat) (mu : List V) (p : Nat) : V :=
-  let wh := whats ω (svTable ω (cols + 1)) p (cols + 1)
-  mu.zipIdx.foldl (fun acc (v, i) => acc + v * xhatFrom wh (cols + 1) i) zero * (c + wh.getD cols 0)
+    polynomials over cols + 1 bits and c the padding polynomial's constant. `wh` and `basis` are the point's Ŵ and X;
+    a caller passes them once for many paddings at one point. -/
+def padAt {V : Type} [Add V] [HMul V E V] (zero : V) (c : E) (cols : Nat) (mu : List V) (p : Nat)
+    (wh : List E := whats ω (svTable ω (cols + 1)) p (cols + 1)) (basis : Nat → E := xhatFrom wh (cols + 1)) : V :=
+  mu.zipIdx.foldl (fun acc (v, i) => acc + v * basis i) zero * (c + wh.getD cols 0)
 
 /-- The extra lanes as a table of four lanes: entry 4c + e is extra lane e at column c. -/
 def Blinds.table (bl : Blinds E) : Nat → E := fun i => bl.extra (i % extraLanes) (i / extraLanes)
@@ -83,19 +84,15 @@ variable (c : E)
     word is a function of its bit, which would compute its number again at every bit read. -/
 def hiddenRow (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) : List Word :=
   let wh := whats ω (svTable ω (lv.cols + 1)) p (lv.cols + 1)
-  let basis := memo lv.tPad fun i =>
-    (List.range (lv.cols + 1)).foldl (fun acc j => if i.testBit j then acc * wh.getD j 0 else acc) 1
-  let last := c + wh.getD lv.cols 0
-  let row := (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
-    x + (bl.lane lv l).zipIdx.foldl (fun acc (v, i) => acc + v * basis.fn i) 0 * last
-  row.map unpack
+  let basis := memo lv.tPad (xhatFrom wh (lv.cols + 1))
+  (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
+    unpack (x + padAt ω 0 c lv.cols (bl.lane lv l) p wh basis.fn)
 
 theorem hiddenRow_eq (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) :
     hiddenRow ω c unpack lv bl g p =
       (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
         unpack (x + padAt ω 0 c lv.cols (bl.lane lv l) p) := by
-  simp only [hiddenRow, memo_fn, List.map_map]
-  rfl
+  simp only [hiddenRow, memo_fn]
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
