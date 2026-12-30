@@ -210,6 +210,7 @@ import Proofs.Constructions.FlockTyped.DeployedSkip
 import Proofs.Constructions.FlockTyped.DeployedLevels
 import Proofs.Constructions.FlockTyped.DeployedListSize
 import Proofs.Constructions.FlockTyped.DeployedOpeningSound
+import Proofs.Constructions.FlockTyped.DeployedErrors
 
 /-!
 # The proofs about Flock and masked Flock
@@ -348,6 +349,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
+* `DeployedErrors`: the deployed errors at most 2^-200 of the tuples, given each block's share
+  (`Deployed.length_linkPoints`, `Deployed.length_runCoins`, `Deployed.errors_small_of`).
 * `DeployedLevels`: the deployed levels good as the model's, the deployed radius within the model's and the lists
   (`levels_good`, `radAt`, `within_radAt`, `listAt`).
 * `DeployedListSize`: `ListSize` at the deployed radius and lists, from the older tree's Johnson bound
