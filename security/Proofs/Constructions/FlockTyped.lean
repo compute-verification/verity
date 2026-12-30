@@ -78,6 +78,8 @@ import Proofs.Constructions.FlockTyped.OpeningHiddenRest
 import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
+import Proofs.Constructions.FlockTyped.SoundSkeleton
+import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
@@ -181,4 +183,3 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 -/
-import Proofs.Constructions.FlockTyped.SoundSkeleton
