@@ -3,14 +3,14 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Flock.Soundness.Discharge.ZkExec.VerdictInner
 
 /-! The deployed masked verifier's forms in the pads (`Flock.Zk.Lin`) as the typed ones (`Affine`): `FormIs` is kept by
-every operation the deployed verifier applies to a form; `RowsAre` reads its
+every operation the deployed verifier applies to a form, and by its pairs over K (`Form2Is`); `RowsAre` reads its
 constraints as the typed rows; and its layout of the pads is the typed slots' (`layoutOf`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness.Discharge.ZkExec (combo_size combo_c combo_a set_get repl_get map_get!)
 open FlockSoundness.Refine (fOf fOf_injective)
-open _root_.Flock (F128)
-open _root_.Flock.Zk (Lin PadLayout)
+open _root_.Flock (F128 F256)
+open _root_.Flock.Zk (Lin Lin2 PadLayout)
 
 /-- **A deployed form is a typed one**: the same constant and the same k coefficients. -/
 structure FormIs {k : ℕ} (x : Lin) (a : Affine F128 k) : Prop where
@@ -42,6 +42,9 @@ theorem reads_set {n : ℕ} {a : Array F128} {f : Fin n → F128} (h : a.size = 
 
 theorem reads_zero (k : ℕ) : (Array.replicate k (0 : F128)).size = k ∧
     ∀ i : Fin k, (Array.replicate k (0 : F128))[i.val]! = 0 := ⟨by simp, fun i => repl_get _ i.isLt⟩
+
+theorem FormIs.konst (c : F128) : FormIs (Lin.konst c k) (Affine.clear c : Affine F128 k) :=
+  ⟨rfl, (reads_zero k).1, (reads_zero k).2⟩
 
 /-- A number read behind its pad. -/
 theorem FormIs.masked (v : F128) (j : Fin k) : FormIs (Lin.masked v j.val k) (Affine.received v j) :=
@@ -125,6 +128,44 @@ theorem FormIs.dot {ws : Array F128} {ls : Array Lin} (hw : ws.size = 64) (hl : 
 
 end forms
 
+/-! ## Forms over K -/
+section pairs
+variable {k : ℕ} {x y : Lin2} {a b : Wide (Affine F128 k)}
+
+/-- A deployed form over K is a typed one, word by word. -/
+def Form2Is (x : Lin2) (a : Wide (Affine F128 k)) : Prop := FormIs x.1 a.c0 ∧ FormIs x.2 a.c1
+
+theorem Form2Is.konst (v : F256) :
+    Form2Is (_root_.Flock.Zk.l2konst v k) (⟨.clear v.c0, .clear v.c1⟩ : Wide (Affine F128 k)) :=
+  ⟨.konst _, .konst _⟩
+
+theorem Form2Is.masked (v : F256) (i j : Fin k) :
+    Form2Is (_root_.Flock.Zk.l2masked v i.val j.val k) ⟨.received v.c0 i, .received v.c1 j⟩ :=
+  ⟨.masked _ _, .masked _ _⟩
+
+theorem Form2Is.add (hx : Form2Is x a) (hy : Form2Is y b) : Form2Is (_root_.Flock.Zk.l2add x y) (a + b) :=
+  ⟨hx.1.add hy.1, hx.2.add hy.2⟩
+
+/-- The deployed product by a number r of K, on one pair of parts p, q. -/
+theorem scale_parts (p q : F128) (r : Wide F128) :
+    p * r.c0 + q * (wide r * F256.u).c0 = p * r.c0 + q * r.c1 * F256.xinv ∧
+      p * r.c1 + q * (wide r * F256.u).c1 = (p + q) * (r.c0 + r.c1) + p * r.c0 := by
+  have two : (2 : F128) = 0 := CharP.cast_eq_zero F128 2
+  constructor
+  · change p * r.c0 + q * (r.c0 * 0 + F256.xinv * (r.c1 * 1)) = _
+    ring
+  · change p * r.c1 + q * ((r.c0 + r.c1) * (0 + 1) + r.c0 * 0) = _
+    linear_combination (-(p * r.c0)) * two
+
+/-- **A form over K times a public number of K.** -/
+theorem Form2Is.scale (hx : Form2Is x a) (r : Wide F128) : Form2Is (_root_.Flock.Zk.l2scale x (wide r)) (a * r) := by
+  have h₀ := (hx.1.scale r.c0).add (hx.2.scale (wide r * F256.u).c0)
+  have h₁ := (hx.1.scale r.c1).add (hx.2.scale (wide r * F256.u).c1)
+  exact ⟨⟨h₀.const.trans (scale_parts _ _ r).1, h₀.size, fun i => (h₀.coeff i).trans (scale_parts _ _ r).1⟩,
+    ⟨h₁.const.trans (scale_parts _ _ r).2, h₁.size, fun i => (h₁.coeff i).trans (scale_parts _ _ r).2⟩⟩
+
+end pairs
+
 /-! ## The layout -/
 
 /-- The deployed layout of S's pads. -/
@@ -134,7 +175,8 @@ section layout
 variable (S : Constraints)
 
 attribute [local simp] layoutOf PadLayout.new PadLayout.len PadLayout.tw PadLayout.ty PadLayout.tx PadLayout.hab
-  PadLayout.zp PadLayout.lc PadLayout.fc PadLayout.fb PadLayout.fa PadLayout.ml PadLayout.r1c PadLayout.r1ab padCount
+  PadLayout.lgE PadLayout.lgMsg PadLayout.lgOod PadLayout.zp PadLayout.lc PadLayout.fc PadLayout.fb PadLayout.fa
+  PadLayout.ml PadLayout.r1c PadLayout.r1ab padCount
   Slot.index
 
 /-- The layout has the typed count of pads. -/
@@ -150,6 +192,11 @@ theorem layout_c : (layoutOf S).fc = (Slot.c : Slot S).index.val := by simp; ome
 theorem layout_lincheckRound (j : Fin (S.kLog - 6)) (t : Fin 2) :
     (layoutOf S).lc j.val t.val = (Slot.lincheckRound j t : Slot S).index.val := by simp; omega
 theorem layout_row (i : Fin 64) : (layoutOf S).zp i.val = (Slot.row i : Slot S).index.val := by simp; omega
+theorem layout_value : (layoutOf S).lgOod 0 = (Slot.value : Slot S).index.val := by simp; omega
+theorem layout_lane (j : Fin (firstLanes S.m)) (t : Fin 4) :
+    (layoutOf S).lgMsg j.val t.val = (Slot.lane j t : Slot S).index.val := by simp; omega
+theorem layout_hiding (i t : Fin 2) : (layoutOf S).lgE i.val t.val = (Slot.hiding i t : Slot S).index.val := by
+  simp; omega
 theorem layout_product : (layoutOf S).hab = (Slot.product : Slot S).index.val := by simp; omega
 theorem layout_x : (layoutOf S).tx = (Slot.x : Slot S).index.val := by simp; omega
 theorem layout_y : (layoutOf S).ty = (Slot.y : Slot S).index.val := by simp; omega
