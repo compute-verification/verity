@@ -83,6 +83,8 @@ def ofERing : F →+* Wide F where
 theorem ofE_sum {α : Type} (s : Finset α) (f : α → F) : Wide.ofE (∑ i ∈ s, f i) = ∑ i ∈ s, Wide.ofE (f i) :=
   map_sum ofERing f s
 
+theorem ofE_list_sum (l : List F) : Wide.ofE l.sum = (l.map Wide.ofE).sum := map_list_sum ofERing l
+
 /-- A number of K from its two words. -/
 theorem wide_eta (a : Wide F) : a = Wide.ofE a.c0 + Wide.ofE a.c1 * Wide.u := by ext <;> simp
 

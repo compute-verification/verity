@@ -21,6 +21,7 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
+import Proofs.Constructions.FlockTyped.OpeningAsk
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -50,5 +51,6 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `DeployedOpeningRounds.lean`, the lane rounds and batches are the deployed ones (`lane_deployed`, `lanes_tracks`,
 `join_tracks`, `begin_tracks`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
-(`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`).
+(`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
+queries' law (`ask_correct`).
 -/
