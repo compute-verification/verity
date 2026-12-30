@@ -18,41 +18,6 @@ theorem join_shift (x δ : Wide F) (m : Said F) (y : Wide F) (n : Said F) (β : 
   simp only [join, Prod.mk.injEq, and_true]
   ring
 
-/-- A carried claim with δ added to its value. -/
-def Carried.shift (s : Carried F F) (δ : Wide F) : Carried F F := { s with claim := (s.claim.1 + δ, s.claim.2) }
-
-omit [Inhabited Digest] [DecidableEq Digest] in
-theorem foldl_shift {α : Type} (g : Carried F F → α → Carried F F)
-    (hg : ∀ t x δ, g (t.shift δ) x = (g t x).shift δ) : ∀ (L : List α) (t : Carried F F) (δ : Wide F),
-    L.foldl g (t.shift δ) = (L.foldl g t).shift δ
-  | [], _, _ => rfl
-  | x :: L, t, δ => by rw [List.foldl_cons, hg, foldl_shift g hg L]; rfl
-
-omit [Inhabited Digest] [DecidableEq Digest] in
-/-- **A shifted start is a shifted level 0**: a level whose lane rounds are spent, run from a claim with δ added,
-    leaves its claim with δ added and all else the same, every later join being additive. -/
-theorem level_shift (lv : Level) (f : Fold Digest F) (k : FoldCoins F) (o : Queried Digest) (s : Carried F F)
-    (δ : Wide F) (hf : f.rounds = []) :
-    level pack low 0 lv f k o (s.shift δ) = ((level pack low 0 lv f k o s).1.shift δ, (level pack low 0 lv f k o s).2) := by
-  simp only [level, query, hf, lanes, ↓reduceIte]
-  have e₁ : (⟨(s.shift δ).claim, (s.shift δ).levels, (s.shift δ).samples, (s.shift δ).cons⟩ : Carried F F) =
-      s.shift δ := rfl
-  have e₂ : (⟨s.claim, s.levels, s.samples, s.cons⟩ : Carried F F) = s := rfl
-  rw [e₁, e₂, foldl_shift _ fun t x δ => by simp only [Carried.shift, join_shift]]
-  simp only [Carried.shift, join_shift]
-
-omit [Inhabited Digest] [DecidableEq Digest] in
-/-- **The blinding sum's two orders agree**: the masked check's level 0, from the blinded claim with the pair's and
-    the padding's sum batched at level 0's query coin, is the deployed order's, which starts from the blinded claim
-    alone and adds that sum to the queries' sum e0 before batching it. -/
-theorem blind_order (lv : Level) (f : Fold Digest F) (k : FoldCoins F) (o : Queried Digest) (s : Carried F F)
-    (blind : Wide F) (hf : f.rounds = []) :
-    let r := level pack low 0 lv f k o s
-    (level pack low 0 lv f k o (s.shift (blind * k.query.batch))).1.claim =
-      (r.1.claim.1 + blind * k.query.batch, r.1.claim.2) := by
-  intro r
-  exact congrArg (fun x => x.1.claim) (level_shift low pack lv f k o s _ hf)
-
 /-- **Level 0 tracks the blinded front**: on the honest fold of level 0 from the split blinded word, its lane rounds
     spent, the check's claim from the start the hand-over gives is the front's after, its positions and paths are the
     honest ones at rows of `extraLanes` words more, and the front is the next table, of the next level's size. -/

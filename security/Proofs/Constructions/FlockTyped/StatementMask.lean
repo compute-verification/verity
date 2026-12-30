@@ -19,10 +19,6 @@ theorem maskSlot_has (c : ℕ) : (maskSlot C s).has c = true ↔
     (maskSlot C s).start ≤ c ∧ c < (maskSlot C s).start + 2 ^ maskLog := by
   rw [MaskSlot.has, Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff]; rfl
 
-/-- **The mask slot is whole words of 128 bits.** -/
-theorem maskSlot_whole : 128 ∣ (maskSlot C s).start ∧ 128 ∣ 2 ^ (maskSlot C s).log :=
-  ⟨Dvd.dvd.mul_right (by norm_num [maskLog]) _, by norm_num [maskSlot, maskSlotAt, maskLog]⟩
-
 theorem place_mask {c : ℕ} (h : (maskSlot C s).has c = true) : place C s (portSizes C s) c = .mask := by
   have low := ((maskSlot_has C s c).mp h).1
   have columns := columns_le_mask C s
