@@ -21,6 +21,7 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
 import Proofs.Constructions.FlockTyped.DeployedOpeningResidual
 import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
+import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
@@ -65,6 +66,8 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `residual_deployed`).
 `DeployedOpeningBasis.lean`, the deployed basis at the original point is the typed batched basis's (`basis_bridge`,
 `basis_residual`).
+`DeployedOpeningHashes.lean`, the words under the deployed packing and the hashes of `hm96-sha512/v1` (`pack_word`,
+`enforced_packed`, `bytes_root`, `saltOf_bits`, `hm96_hashes`, `merkleCheck_hm96`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
 queries' law (`ask_correct`).
