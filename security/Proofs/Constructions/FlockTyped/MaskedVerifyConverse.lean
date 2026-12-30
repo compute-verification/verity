@@ -33,7 +33,6 @@ theorem zk_verifyRep_of_checks (spec : SessionSpec) (st : Setup) (sch : _root_.F
   rw [dec]
   change (if (zp.proof.params != _root_.Flock.pcsParams st.merkle sch) = true then _ else _) = _
   rw [ite_eq_right (by simp [par])]
-  change (if (zp.inner.root.size != 64) = true then _ else _) = _
   rw [ite_eq_right (by simp [root])]
   change ((Discharge.ZkExec.repProg st sch tPad r extras zp).run
       (_root_.Flock.Transcript.init s.rounds (spec.domain spec.tables[i]! r).toUTF8) >>= _) = _

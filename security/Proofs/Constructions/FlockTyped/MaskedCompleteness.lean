@@ -84,7 +84,7 @@ theorem hits_betaZero : hits (innerDraws elements) (fun i => i.β = 0) * element
         simp only [List.mem_map] at mem
         obtain ⟨_, -, rfl⟩ := mem
         rfl]
-      simpa using Nat.mul_le_mul_right L (hits_zero_coin elements nodup)
+      simpa using Nat.mul_le_mul_right L (hits_value elements nodup 0)
   have len : (innerDraws elements).length = elements.length * (B * (elements.length * L)) := by
     rw [innerDraws, length_flatMap_const _ _ (B * (elements.length * L)) fun _ =>
       length_flatMap_const _ _ _ fun _ => length_flatMap_const _ _ _ fun _ => List.length_map _]

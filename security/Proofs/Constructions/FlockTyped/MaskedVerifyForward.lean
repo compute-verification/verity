@@ -110,7 +110,6 @@ theorem masked_repetition_tests (opening : OpeningRun (constraintsOf st h wf))
     · rw [claims, hT] at e
       unfold maskedFramed
       dsimp only
-      change (_ && _ && _) = true
       set fs := maskedFrames st sch S zp r s.rounds with hfs
       have e' : Emitted ⟨s.rounds, 0, ByteArray.empty⟩ tr fs := e
       have len : (chunks fs).1.length = s.rounds.size := by have := e'.k; simp only [Nat.zero_add] at this; omega
