@@ -64,6 +64,9 @@ def Satisfies (S : Constraints) (z : Table S) : Prop :=
 class Sent (E A : Type) extends Add A, HAdd A E A, HMul A E A where
   zero : A
 
+-- A number is Sent to itself, so at the default priority a plain sum on E would be found here, through E's product.
+attribute [instance low] Sent.toHAdd Sent.toHMul
+
 instance instSentOfAddOfMulOfOfNatOfNatNat {E : Type} [Add E] [Mul E] [OfNat E 0] : Sent E E := { add := (· + ·), hAdd := (· + ·), hMul := (· * ·), zero := 0 }
 
 /-- Two numbers that must be equal, and that they all are. -/
