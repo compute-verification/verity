@@ -11,17 +11,17 @@ open _root_.Flock (F128 Stmt Setup RunRecord StreamRec Round Proof Schedule)
 
 /-! ## Decidability of the facts the typed check reads -/
 
-instance (es : List (Equation F128)) : Decidable (Hold es) := by unfold Hold; infer_instance
+instance instDecidableHold (es : List (Equation F128)) : Decidable (Hold es) := by unfold Hold; infer_instance
 
-instance (q : Product F128) : Decidable q.Holds := by unfold Product.Holds; infer_instance
+instance instDecidableProduct (q : Product F128) : Decidable q.Holds := by unfold Product.Holds; infer_instance
 
-instance (m : ℕ) (cap : Array ByteArray) (p : _root_.Flock.LigeritoProof) (l : ℕ) : Decidable (Widths m cap p l) := by
+instance instDecidableWidths (m : ℕ) (cap : Array ByteArray) (p : _root_.Flock.LigeritoProof) (l : ℕ) : Decidable (Widths m cap p l) := by
   unfold Widths; infer_instance
 
-instance (m : ℕ) (cap : Array ByteArray) (p : _root_.Flock.LigeritoProof) : Decidable (Shape m cap p) := by
+instance instDecidableShape (m : ℕ) (cap : Array ByteArray) (p : _root_.Flock.LigeritoProof) : Decidable (Shape m cap p) := by
   unfold Shape; infer_instance
 
-instance (S : Constraints) (p : Proof) (cap : Array ByteArray) : Decidable (Shaped S p cap) := by
+instance instDecidableShaped (S : Constraints) (p : Proof) (cap : Array ByteArray) : Decidable (Shaped S p cap) := by
   unfold Shaped; infer_instance
 
 theorem phaseCoins_iff (m kLog n : ℕ) (κ : Array (Array F128)) (k : ℕ) :
@@ -34,7 +34,7 @@ theorem phaseCoins_iff (m kLog n : ℕ) (κ : Array (Array F128)) (k : ℕ) :
   ⟨fun ⟨a, b, c, d, e, f, g, h, i, j⟩ => ⟨a, b, c, d, e, f, g, h, i, j⟩,
     fun ⟨a, b, c, d, e, f, g, h, i, j⟩ => ⟨a, b, c, d, e, f, g, h, i, j⟩⟩
 
-instance (m kLog n : ℕ) (κ : Array (Array F128)) (k : ℕ) : Decidable (PhaseCoins m kLog n κ k) :=
+instance instDecidablePhaseCoins (m kLog n : ℕ) (κ : Array (Array F128)) (k : ℕ) : Decidable (PhaseCoins m kLog n κ k) :=
   decidable_of_iff' _ (phaseCoins_iff m kLog n κ k)
 
 theorem answered_iff (m : ℕ) (C : Array (Array F128)) (k : ℕ) :
@@ -51,10 +51,10 @@ theorem answered_iff (m : ℕ) (C : Array (Array F128)) (k : ℕ) :
   ⟨fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, fun l hl => d l (by omega), e⟩,
     fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, fun l hl => d l (by omega), e⟩⟩
 
-instance (m : ℕ) (C : Array (Array F128)) (k : ℕ) : Decidable (Converse.Answered m C k) :=
+instance instDecidableAnswered (m : ℕ) (C : Array (Array F128)) (k : ℕ) : Decidable (Converse.Answered m C k) :=
   decidable_of_iff' _ (answered_iff m C k)
 
-instance (st : Stmt) (S : Constraints) (c : Array (Array F128)) : Decidable (Counted st S c) := by
+instance instDecidableCounted (st : Stmt) (S : Constraints) (c : Array (Array F128)) : Decidable (Counted st S c) := by
   unfold Counted; infer_instance
 
 /-! ## What the deployed codec reads -/
