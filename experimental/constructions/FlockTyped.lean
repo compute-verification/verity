@@ -114,12 +114,13 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   list size `Deployed.listAt`), plus the draws on which the run is broken, unbound or lost (`Broken`, `Unbound`,
   `Lost`). A check on the statement: its block has at most 2^35 bits; the number of tables near a word is
   `Deployed.listSize`'s. No assumption. Each of the three events is bounded for any prover
-  (`conversation_knowledge_sound_bounded`): the broken draws by the pairs of runs that collide at level 0
-  (`broken_pairs`), the lost ones by a share 2^d₀/(e·reruns) (`extraction`), small only when the reruns outnumber
-  level 0's positions, and the unbound ones by `unboundBound` (`unbound_count`, `conversation_unbound_share`): at each
-  level above 0, the square root of the product of the prefixes' number, the positions, the queries and the pairs of
-  runs on one prefix that collide. A `Prop` still to be proved: `Numbers`, that `Errors.bound` at the deployed counts
-  is at most 2^-200 of the draws. The extractor's time is not bounded.
+  (`conversation_knowledge_sound_bounded`, and at the deployed parameters `Deployed.knowledge_sound_deployed`): the
+  broken draws by the pairs of runs that collide at level 0 (`broken_pairs`), the lost ones by a share 2^d₀/(e·reruns)
+  (`extraction`), small only when the reruns outnumber level 0's positions, and the unbound ones by `unboundBound`
+  (`unbound_count`, `conversation_unbound_share`): at each level above 0, the square root of the product of the
+  prefixes' number, the positions, the queries and the pairs of runs on one prefix that collide. A `Prop` still to be
+  proved: `Numbers`, that `Errors.bound` at the deployed counts is at most 2^-200 of the draws. The extractor's time
+  is not bounded.
 * `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
   rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most b·n of
   every |E| coin tuples, |E| the number of elements drawn from and b the coins at which one round moves two different
