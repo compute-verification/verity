@@ -32,7 +32,7 @@ skip domain's data `SkipDomain` and the seven fixed coordinates), whose law `Zer
 (`zerocheck_phase_correct`). Its one equation is a `Product` of two sent numbers, which masked Flock hands to the inner
 proof. The ring switch (`ringSwitch`, `checkRingSwitch`, on E as 128 bits, `Packing`) and the link (`link`,
 on the regions' free and fixed bits) are `RingSwitch.lean`'s and `Link.lean`'s; the ring switch's law
-`RingSwitchCorrect` is proved (`ringSwitch_correct`). The ring switch transposes the slices' bits, which no sum or
+`RingSwitchCorrect` is proved (`ringSwitch_correct`), and so is the link's, `LinkCorrect` (`link_correct`). The ring switch transposes the slices' bits, which no sum or
 product of sent numbers gives, so its check takes `coordinate`, bit u of a sent number, as a sent number.
 
 zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every

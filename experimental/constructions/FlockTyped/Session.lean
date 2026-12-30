@@ -207,6 +207,7 @@ def OpeningCorrect (pack : (Fin 128 → Bool) → E) : Prop := ∀ S (w : Witnes
   let r := opening S w b c
   Hold (checkOpening S (root w.tape w.table) b r.2 c r.1).1 ∧ (checkOpening S (root w.tape w.table) b r.2 c r.1).2
 
-def LinkCorrect : Prop := ∀ S (z : Table S) points i, Satisfies S z → (link S points i).Holds z
+/-- The link points' coordinates are in E: the law is over E, which no other argument names. -/
+def LinkCorrect : Prop := ∀ S (z : Table S) (points : LinkPoints E S) i, Satisfies S z → (link S points i).Holds z
 
 end Constructions.FlockTyped
