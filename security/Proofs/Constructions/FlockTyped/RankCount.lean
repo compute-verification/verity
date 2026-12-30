@@ -7,7 +7,7 @@ import Mathlib.SetTheory.Cardinal.NatCard
 /-! The rank test's count at the deployed field (`rankFails_count`): over the uniform coins, with an aligned slot of at
 least 2^13 bits inside the block and at least 1024 words, the rank test fails on at most 4·m in 2^128 of the draws. Ten of
 the slot's word coordinates are free; at each of the points' other coordinates the test can fail only where its coin
-takes one value, and at the ten the points are the old tree's `DeployedRankBound`'s, as the coins they read are
+takes one value, and at the ten the points are `DeployedRankBound`'s, as the coins they read are
 distinct uniform coins of the draws (`spread_coins`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
