@@ -201,6 +201,7 @@ import Proofs.Constructions.FlockTyped.ConversationRoot
 import Proofs.Constructions.FlockTyped.ConversationSound
 import Proofs.Constructions.FlockTyped.ConversationListSize
 import Proofs.Constructions.FlockTyped.OpeningCoinBlocks
+import Proofs.Constructions.FlockTyped.OpeningSoundRun
 
 /-!
 # The proofs about Flock and masked Flock
@@ -327,6 +328,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningCoinBlocks`: the opening's coins as one product of blocks, each block splitting the repetitions' coins, and
   every coins of it of the schedule's lengths (`splits_blocksProduct`, `splits_slot`, `splits_batch`, `splits_lanes`,
   `splits_samples`, `splits_query`, `fit_repetitionProduct`).
+* `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts its
+  hypotheses, and the exhaustive soundness at it (`openingBound`, `opening_sound_run`,
+  `conversation_sound_exhaustive_run`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
