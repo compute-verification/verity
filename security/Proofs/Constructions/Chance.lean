@@ -1,5 +1,7 @@
-import Proofs.Core.Game.Tape
-import Proofs.Core.Game.Trials
+module
+
+public import Proofs.Core.Game.Tape
+public import Proofs.Core.Game.Trials
 
 /-!
 # The chance of an event, in one form
@@ -9,6 +11,8 @@ A Mathlib-free library counts: `Verity.hits` over an explicit list of equally li
 `Verity.Game.prCoin` (`Pous.pr`), is in this file; `Pouw.pr` is `Claims.Pr` by definition. The deployed conversions
 cited: `Verity.Game.pr_eq_toReal_prCoin`, `Verity.Game.prCoin_eq_ofReal_pr` and `Verity.hits_le_of_pr`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

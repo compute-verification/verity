@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.InputScaling
+module
+
+public import security.Proofs.Examples.Transfer.InputScaling
 
 /-! A fixed 2m-gate strategy for the same task and positive products.
     It changes at most one reported product. The changed position
     can depend on the private input even with fixed output wires. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash

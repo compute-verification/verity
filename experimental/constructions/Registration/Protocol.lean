@@ -1,8 +1,12 @@
-import verity.protocols.Dataflow
+module
+
+public import verity.protocols.Dataflow
 
 /-! The log, the verifier's fold of it, and the protocol as one graph of Core's with two inputs, the log
     and a period's declaration. The entries' rules and how bits spell a log are parameters (`Scheme`).
     Core lacks a caller: `Rounds.period` hands each child the declaration alone. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Registration
 open Verity Rounds
@@ -51,7 +55,7 @@ def accepts (log declaration : Message) : Bool := (view R log).any fun x => R.ci
 
 /-- **The protocol**: one turn of the verifier's on the graph's two inputs, the log and a
     period's declaration. That the log is sent first, at setup, is the caller's to enforce. -/
-def graph {I : Inputs} (v : Party) : Graph I 2 :=
+def graph {I : Inputs} (v : Party) : Protocol (Local I) (Fin 2) Unit :=
   .letOp (.action (n := 2) (.test v fun xs => match xs with
     | [log, declaration] => accepts R log declaration
     | _ => false)) id (.ret Sum.inr)

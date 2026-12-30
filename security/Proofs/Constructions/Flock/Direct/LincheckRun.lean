@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Direct.ZerocheckRun
-import Proofs.Flock.Claims.Complete.Replay.LincheckAlgebra
+module
+
+public import Proofs.Constructions.Flock.Direct.ZerocheckRun
+public import Proofs.Flock.Claims.Complete.Replay.LincheckAlgebra
 
 /-!
 # The verifier's sumchecks accept what the honest prover recorded
@@ -11,6 +13,8 @@ statement's witness, the whole `sumchecks` run on the rounds the prover recorded
 constraints hold: the prover's lincheck is `Replay.Lc`'s proof as sent, whose algebra `Lc.lcAlgebra_of` gives the fold
 and the tie.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

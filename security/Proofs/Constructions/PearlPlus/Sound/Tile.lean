@@ -128,37 +128,14 @@ theorem opening_binds {p : Pass} {tid : ℕ} {o o' : TileOpening} {U : Workload}
 
 /-! ## Its fixed-operand rows pass the rules -/
 
-local macro "loop_steps" : tactic => `(tactic| (
-  intro a
-  repeat' split
-  all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩))
-
 /-- The check holds a credited fixed-operand row to the per-row rules (`rowsFailure_credited`'s other side). -/
 theorem rowsFailure_fixed {r : UnitRecord} {rows cols : List ℕ} {ops : Words.Ops}
     (h : Rule.rowsFailure r rows cols ops = none) {z : ℕ} (hz : z < cols.length)
     (hex : r.excludedB.contains cols[z] = false) (hvol : r.voluntaryB.contains cols[z] = false) :
     Rule.rowPasses ops.b.rho[z]! ops.b.alpha[z]! ops.b.x[z]! = true := by
-  have hm : ("B", cols[z], ops.b, z, Rule.Kind.credited) ∈ cols.zipIdx.map fun (j, p) =>
-      ("B", j, ops.b, p, if r.excludedB.contains j then Rule.Kind.excluded else if r.voluntaryB.contains j then .voluntary
-        else .credited) :=
-    List.mem_map.2 ⟨(cols[z], z), List.mem_zipIdx_iff_getElem?.2 (by simp [hz]), by dsimp only; rw [hex, hvol]; rfl⟩
-  unfold Rule.rowsFailure at h
-  dsimp only [Id.run, bind, pure] at h
-  split at h
-  · rename_i heq
-    obtain ⟨m, rfl⟩ := forIn_some (by loop_steps) heq
-    cases h
-  · rename_i heq
-    have hc := forIn_none _ _ (by loop_steps) heq _ (List.mem_append_right _ hm)
-    simp only [show (Rule.Kind.credited == Rule.Kind.filler) = false from rfl,
-      show (Rule.Kind.credited == Rule.Kind.voluntary) = false from rfl,
-      show (Rule.Kind.credited == Rule.Kind.credited) = true from rfl,
-      show (Rule.Kind.credited == Rule.Kind.excluded) = false from rfl, Bool.false_eq_true, ↓reduceIte] at hc
-    split at hc
-    · cases hc
-    split at hc
-    · cases hc
-    · rename_i hp; simpa using hp
+  have pass := (rowsFailure_checked h).2 z hz
+  rw [hex, hvol] at pass
+  exact pass
 
 /-- Formed rows are the parsed openings, and their ρ and α are `s5_stats`' of them. -/
 theorem formed_rows {k : ℕ} {rows : List ByteArray} {xs es f : Array (Array ℕ)} {out : Words.Formed}

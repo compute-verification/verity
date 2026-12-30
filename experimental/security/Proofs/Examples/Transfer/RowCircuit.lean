@@ -1,10 +1,14 @@
-import security.Proofs.Examples.Transfer.RowCorrect
-import security.Proofs.Examples.Transfer.Wires
+module
+
+public import security.Proofs.Examples.Transfer.RowCorrect
+public import security.Proofs.Examples.Transfer.Wires
 
 /-! Count the cost of expanding the masks, applying them to the
     actual operands and evaluating the four banks of corrections.
     The masked operands are computed once and retained for both
     the checked table and the correction. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical

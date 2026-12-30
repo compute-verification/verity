@@ -1,11 +1,15 @@
-import constructions.PoUS.Numbers
-import constructions.PoUS.Join
-import security.Proofs.Finite
+module
+
+public import constructions.PoUS.Numbers
+public import constructions.PoUS.Join
+public import security.Proofs.Finite
 
 /-! The hypotheses of `headline`, `headline_runs`, `point` and `point_listed` hold together, the codec idealized: the family
     is every memory, and a device holds the first of its words whole and obtains bits of the word asked for.
     It passes on some (memory, addresses) pairs, the counted event. Nothing here is of the deployed encoding,
     under which the family is one memory: `one_memory_fails`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Verity Verity.Accounting

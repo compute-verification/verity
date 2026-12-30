@@ -1,8 +1,10 @@
-import Proofs.Constructions.PoUB.Relation
-import Proofs.Constructions.PoUB.Decode
-import Proofs.Constructions.Binding
-import Proofs.Flock.Bytes
-import Properties.Pous.MemoryAttester
+module
+
+public import Proofs.Constructions.PoUB.Relation
+public import Proofs.Constructions.PoUB.Decode
+public import Proofs.Constructions.Binding
+public import Proofs.Flock.Bytes
+public import Properties.Pous.MemoryAttester
 
 /-!
 # PoUB (P2): the close is the attester's, or a forgery or a collision
@@ -12,6 +14,8 @@ import Properties.Pous.MemoryAttester
 LMS forgery, or a SHA-512 collision between what the two closes hash. The close signs the lines' bytes; `Decode.lean` ties
 them to the requests the replay reads.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

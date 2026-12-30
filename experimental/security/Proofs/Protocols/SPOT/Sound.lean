@@ -1,10 +1,14 @@
-import security.Proofs.Protocols.SPOT.Extracted
-import security.Proofs.Protocols.Sampled
+module
+
+public import security.Proofs.Protocols.SPOT.Extracted
+public import security.Proofs.Protocols.Sampled
 
 /-! Two-stage SPOT over any knowledge-sound base argument whose selected
     statements can be read as statements about the children of blocks.
     The experiment is joint: both samples, the base verifier's coins and
     the base extractor's seed. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Sampled
 universe u

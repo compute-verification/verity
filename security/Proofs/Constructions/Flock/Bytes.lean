@@ -1,7 +1,11 @@
-import Mathlib.Data.Nat.Notation
-import Mathlib.Tactic.Common
+module
+
+public import Mathlib.Data.Nat.Notation
+public import Mathlib.Tactic.Common
 
 /-! # A slice of a slice of a byte array -/
+
+@[expose] public section
 
 namespace FlockArgument
 

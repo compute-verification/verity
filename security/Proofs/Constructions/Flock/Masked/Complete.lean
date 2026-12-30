@@ -1,11 +1,15 @@
-import Proofs.Constructions.Flock.Complete.Conditions
-import Proofs.Flock.Claims.Complete.Zk.Sim
-import Proofs.Flock.Claims.Complete.Zk.Coins
-import Proofs.Flock.Claims.Complete.Zk.RankDeployed
-import Proofs.Flock.Claims.Complete.Zk.Layout
-import Proofs.Flock.Claims.ZK.OneTape
-import Proofs.Constructions.Flock.Masked.Setup
-import evidence.Reference.Flock.Session
+module
+
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+public import Proofs.Constructions.Flock.Complete.Conditions
+public import Proofs.Flock.Claims.Complete.Zk.Sim
+public import Proofs.Flock.Claims.Complete.Zk.Coins
+public import Proofs.Flock.Claims.Complete.Zk.RankDeployed
+public import Proofs.Flock.Claims.Complete.Zk.Layout
+public import Proofs.Flock.Claims.ZK.OneTape
+public import Proofs.Constructions.Flock.Masked.Setup
+public import evidence.Reference.Flock.Session
 
 /-!
 # The honest masked prover, and the coins it is refused on
@@ -13,6 +17,8 @@ import evidence.Reference.Flock.Session
 `honestReplyZk` is the deployed pure masked session as a reply function. `pr_refusedZk_le`: the live coins the honest
 prover is refused on (`RefusedZk`) have probability at most `δZk t`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 
@@ -65,7 +71,7 @@ structure ServedZk (s : Setting) : Prop extends ServedAt (Verity.Flock.Masked.ta
       s.profile.files.tables) (Verity.Flock.Masked.tags s.profile.files) s.profile.files.publicFile
     s.profile.files.count (some (_root_.Flock.norm s.sample)) = .ok ()
 
-instance (s : Setting) : Decidable (ServedZk s) :=
+instance instDecidableServedZk (s : Setting) : Decidable (ServedZk s) :=
   decidable_of_iff (_ ∧ _ ∧ _) ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 /-- The masked completeness error at one table of `t.m` variables: `2·(m − 13)` zerocheck outer coins equal to one, `2`

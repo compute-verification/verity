@@ -16,11 +16,11 @@ inductive State where
 variable {I : Inputs} {p v : Party} {A T E : Type} {n : Nat}
 
 /-- The verifier's coin, after the question and the reply: the question with the coin appended. -/
-def coinAction (v : Party) (coins : I v Message) (width : Nat) : Action I 2 :=
+def coinAction (v : Party) (coins : I v Message) (width : Nat) : Local I 2 :=
   .ofFn v (.ask coins) fun bits xs => if bits.length = width then some (xs 0 ++ bits) else none
 
 /-- The verifier's check of the claim, the reply and the coin. -/
-def checkAction (v : Party) (check : Message → Message → Message → Option Message) : Action I 3 :=
+def checkAction (v : Party) (check : Message → Message → Message → Option Message) : Local I 3 :=
   .ofFn v .none fun _ xs => check (xs 0) (xs 1) (xs 2)
 
 /-- One round. The prover's reply reads the question alone. The verifier's coin reads the reply, so it is drawn after
@@ -28,8 +28,8 @@ the reply is fixed, and its message is the next question: the question with the 
 claim, the reply and that message. The round passes on the next question, the checked claim and the raw reply. -/
 def round (request : I p T) (coins : I v Message) (width : Nat)
     (reply : T → Message → Option Message) (check : Message → Message → Message → Option Message) :
-    Dataflow (Instruction (Action I) WireFn) (State ⊕ Empty) (State ⊕ Unit) :=
-  .letOp (.action (.reply p request reply)) (fun _ => .inl .question) <|
+    Protocol (Local I) (State ⊕ Empty) (State ⊕ Unit) :=
+  .letOp (.action (.read p request reply)) (fun _ => .inl .question) <|
   .letOp (.action (coinAction v coins width)) #v[.inl (.inl .question), .inr ()].get <|
   .letOp (.action (checkAction v check)) #v[.inl (.inl (.inl .claim)), .inl (.inr ()), .inr ()].get <|
   .ret fun
@@ -40,8 +40,8 @@ def round (request : I p T) (coins : I v Message) (width : Nat)
 /-- n rounds. In: the first question and claim; out: the last question and claim, and each round's reply. -/
 def sumcheck (request : Fin n → I p T) (coins : Fin n → I v Message) (width : Nat)
     (reply : Fin n → T → Message → Option Message) (check : Fin n → Message → Message → Message → Option Message) :
-    Dataflow (Instruction (Action I) WireFn) (Dataflow.Batch State n Empty) (Dataflow.Batch State n Unit) :=
-  Dataflow.scan fun i => round (request i) (coins i) width (reply i) (check i)
+    Protocol (Local I) (Dataflow.Batch State n Empty) (Dataflow.Batch State n Unit) :=
+  Dataflow.Program.unroll fun i => round (request i) (coins i) width (reply i) (check i)
 
 /-- How a value is written on a wire. -/
 structure Codec (X : Type) where

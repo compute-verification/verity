@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.SameInputs
+module
+
+public import security.Proofs.Examples.Transfer.SameInputs
 
 /-! Feasible layouts for all the pairwise NANDs. Each rectangle uses
     one block. Reusing an operand within the rectangle costs one import
     regardless of the number of products using it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.SameInputs
 open Verity Program FullHash EdgeExample
@@ -89,8 +93,8 @@ theorem looser (pos : 0 < t) :
 /-- This comparison budget suffices for perfect private success at
     width three. At width two the transfer rules out frequent success. -/
 theorem width_matters {xs : List (Data 65536)} (u : Uniform xs) :
-    Task.Hard xs (Within id · (budget 65536 373531)) Q 1 (2^64) ∧
-    ¬Task.Hard xs (Within id · { budget 65536 373531 with kLoc := 3 }) Q 1 (2^64) := by
+    Task.Hard xs (Comm id · (budget 65536 373531)) Q 1 (2^64) ∧
+    ¬Task.Hard xs (Comm id · { budget 65536 373531 with kLoc := 3 }) Q 1 (2^64) := by
   refine ⟨private_hard u (by decide) (by decide) example_budget,?_⟩
   intro hard
   have h := hard _ ⟨_,_,by decide,by decide,(looser (t := 65536) (by decide)).1⟩

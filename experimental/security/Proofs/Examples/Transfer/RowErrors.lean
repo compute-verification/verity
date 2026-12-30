@@ -1,7 +1,11 @@
-import security.Proofs.Examples.Transfer.RowBatch
-import security.Proofs.Examples.Transfer.LongErrors
+module
+
+public import security.Proofs.Examples.Transfer.RowBatch
+public import security.Proofs.Examples.Transfer.LongErrors
 
 /-! An approximate private task on the very same operand bits. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared.Example
 open Verity Program Classical

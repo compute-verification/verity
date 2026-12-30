@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Statement.Sample
-import Proofs.Constructions.Flock.Statement.Premises
-import Proofs.Constructions.Flock.Bytes
-import constructions.Flock.Spot
-import constructions.Flock.Reading
+module
+
+public import Proofs.Constructions.Flock.Statement.Sample
+public import Proofs.Constructions.Flock.Statement.Premises
+public import Proofs.Constructions.Flock.Bytes
+public import constructions.Flock.Spot
+public import constructions.Flock.Reading
 
 /-!
 # The table of a selected child, from the verifier's own setup
@@ -11,6 +13,8 @@ import constructions.Flock.Reading
 alone, has the registered circuit's wiring and rows, and its three digests are the commitments the registration selects
 for the child from the two commitment messages.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

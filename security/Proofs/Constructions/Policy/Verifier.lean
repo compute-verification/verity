@@ -1,9 +1,11 @@
-import InferenceOnlyVerifier.Protocol
-import Proofs.Constructions.Outcome
-import Proofs.Constructions.Policy.Relation
-import Proofs.Core.Expand
-import verity.circuits.Evaluation
-import Properties.InferenceOnly.Desc
+module
+
+public import InferenceOnlyVerifier.Protocol
+public import Proofs.Constructions.Outcome
+public import Proofs.Constructions.Policy.Relation
+public import Proofs.Core.Expand
+public import verity.circuits.Evaluation
+public import Properties.InferenceOnly.Desc
 
 /-!
 # The verifier, and the statement it reads
@@ -12,6 +14,8 @@ import Properties.InferenceOnly.Desc
 circuit's gates, widths, inputs and wires (`LaysOut`), and leaves its operations to the primitives, so the statement
 is a function of a registered circuit the Program lays out (`Declares`), read bit by bit.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

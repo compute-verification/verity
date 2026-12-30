@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUS.Setup
-import Proofs.Constructions.PoUS.Signed
+module
+
+public import Proofs.Constructions.PoUS.Setup
+public import Proofs.Constructions.PoUS.Signed
 
 /-!
 # PoUS: what ties the deployed checks to the library
@@ -29,3 +31,5 @@ What the deployed check does not establish:
 * `list_outside`, `list_refusals`, `list_rounds`: at the list's 9 blocks and 8 rounds no statement here applies, the
   registered certificate's gate refuses the audit, and the per-round bound is above `7/10`.
 -/
+
+@[expose] public section

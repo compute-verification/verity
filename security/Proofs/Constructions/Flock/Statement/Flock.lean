@@ -1,9 +1,11 @@
-import Proofs.Constructions.Flock.Statement.Parse
-import Proofs.Flock.Soundness.Discharge.HiddenExec.AcceptsP
-import Proofs.Flock.Soundness.Refine.Walk
-import Proofs.Flock.Soundness.Refine.Setup
-import Flock.Refusals
-import evidence.Constructions.Flock.Plain
+module
+
+public import Proofs.Constructions.Flock.Statement.Parse
+public import Proofs.Flock.Soundness.Discharge.HiddenExec.AcceptsP
+public import Proofs.Flock.Soundness.Refine.Walk
+public import Proofs.Flock.Soundness.Refine.Setup
+public import Flock.Refusals
+public import evidence.Constructions.Flock.Plain
 
 /-!
 # The executable's setup is `Stmt.setupHidden`'s
@@ -12,6 +14,8 @@ import evidence.Constructions.Flock.Plain
 returns is the deployed `Stmt.setupHidden`'s on the same files. `tableAccepted_of_plain` bundles that accept with
 `table`'s.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

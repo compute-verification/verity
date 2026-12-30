@@ -1,8 +1,12 @@
-import constructions.Flock.Prover.ReduceGraph
-import constructions.Flock.Prover.Inner
+module
+
+public import constructions.Flock.Prover.ReduceGraph
+public import constructions.Flock.Prover.Inner
 
 /-! The inner proof as a Core dataflow: four draws, and two steps that may
     refuse, the batched constraint on the pads and β = 0. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

@@ -1,6 +1,12 @@
-import evidence.Proofs.Reference.Matrix
-import security.Proofs.Protocols.Policy
-import evidence.Examples.Rounds.Period
+module
+
+public import evidence.Proofs.Reference.Matrix
+public import security.Proofs.Protocols.Policy
+public import evidence.Examples.Rounds.Period
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Rounds.Examples.Matrix
 open Verity Verity.Matrix
@@ -71,8 +77,9 @@ theorem sampledStep (d : Commitments) (xs : List Message) (ok : checkFrames d xs
   · exact arith
 open Verity.Properties
 
+set_option maxRecDepth 4096 in
 /-- One four-party period with the transparent base argument. -/
-def direct : Protocol Input := combined.toOption.get (by with_unfolding_all rfl)
+def direct : RoundList Input := combined.toOption.get (by with_unfolding_all rfl)
 
 /-- Positions here belong to the children. The compiler supplies their
     locations in the joint history. Each child reads the declaration at 0. -/
@@ -152,6 +159,7 @@ structure Checks {n : Nat} (t : RunInputs Input n) (m : History) (d : Commitment
 def decisionRound := direct.length - 1
 private def joined := (direct[decisionRound]?.map Round.dependencies).getD []
 
+set_option maxRecDepth 4096 in
 theorem decisionIndex : fixtureDecision direct "P" "V" 0 = some decisionRound := by with_unfolding_all rfl
 
 set_option maxRecDepth 2048 in

@@ -1,6 +1,10 @@
-import verity.Dataflow
-import verity.circuits.Description
-import verity.protocols.Message
+module
+
+public import verity.Instruction
+public import verity.circuits.Description
+public import verity.protocols.Message
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity
@@ -37,32 +41,23 @@ inductive Node (Op : Nat → Type) : Nat → Type where
   | gate {a : Nat} (op : Op a) : Node Op a
   | output : Node Op 1
 
+/-- Bit computations are ordinary programs with explicit input and output operations. -/
+abbrev Code (Op : Nat → Type) := Dataflow.Program (Instruction (Node Op) GatesOnly) Empty
+
 end Program
 
-/-- A finite dataflow graph with n initial wires. Outputs are explicit
-    because a prover may transmit before receiving the next input. -/
-abbrev Program (Op : Nat → Type) (n : Nat) :=
-  Dataflow (Instruction (Program.Node Op) GatesOnly) (Fin n) (Fin 0)
+abbrev Program (Op : Nat → Type) (n : Nat) := Program.Code Op (Fin n) (Fin 0)
 
 namespace Program
 variable {Op : Nat → Type} {n a : Nat}
 
-/-- A port reads one new bit or transmits an existing wire. -/
-def input {O : Type} (s : Source)
-    (k : Dataflow (Instruction (Node Op) GatesOnly) (Fin (n+1)) O) :
-    Dataflow (Instruction (Node Op) GatesOnly) (Fin n) O :=
+def input {O : Type} (s : Source) (k : Code Op (Fin (n+1)) O) : Code Op (Fin n) O :=
   .step (.input s) #v[] k
 
-def output {O : Type} (i : Fin n)
-    (k : Dataflow (Instruction (Node Op) GatesOnly) (Fin n) O) :
-    Dataflow (Instruction (Node Op) GatesOnly) (Fin n) O :=
+def output {O : Type} (i : Fin n) (k : Code Op (Fin n) O) : Code Op (Fin n) O :=
   .letOp (.action .output) (fun _ => i) (k.rewire Sum.inl)
 
 def done : Program Op n := .ret Fin.elim0
-
-/-- A conditional with no common suffix. -/
-def branch (test : Fin n) (yes no : Program Op n) : Program Op n :=
-  .cond test yes no (.ret Sum.inr)
 
 /-- The actual program path. Each executed primitive adds one gate,
     including gates never used in a message. Keep repeated sends. -/
@@ -183,7 +178,7 @@ end State
 def Build (Op : Nat → Type) (α : Type) :=
   (α → Snapshot Op → State Op) → Snapshot Op → State Op
 
-instance : Monad (Build Op) where
+instance instMonadBuild : Monad (Build Op) where
   pure x := fun k => k x
   bind p f := fun k => p fun x => f x k
 
@@ -204,8 +199,8 @@ def perform (op : Node Op a) (w : Fin a → Nat) : Build Op Nat :=
       if ok : w 0 < n then .output now fun _ => k (w 0) ⟨_,h.emit ⟨w 0,ok⟩⟩
       else .invalid now
 
-def choose {k : Nat} (_ : Unit → List (Σ n, Node Op n)) (i : Nat)
-    (yes no : Unit → Build Op (Fin k → Nat)) : Build Op (Fin k → Nat) :=
+def recordBranch {O : Type} (i : Nat)
+    (yes no : Unit → Build Op (O → Nat)) : Build Op (O → Nat) :=
   fun rest now =>
     if ok : i < now.1 then
       let j := (⟨i,ok⟩ : Fin now.1)
@@ -213,8 +208,14 @@ def choose {k : Nat} (_ : Unit → List (Σ n, Node Op n)) (i : Nat)
       next rest ⟨_,now.2.test j⟩
     else .invalid now
 
+def evaluateNode : ∀ {A B}, Instruction (Node Op) GatesOnly A B → (A → Nat) → Build Op (B → Nat)
+  | _, _, .action op, w => do
+    let v ← perform eval op w
+    pure fun _ => v
+  | _, _, .compute f, _ => nomatch f
+
 def start (p : Program Op n) (x : Fin n → Initial × Bool) : State Op :=
-  p.foldActions (m := Build Op) (perform eval) (fun h => h.elim) choose Fin.val
+  p.runWith (evaluateNode eval) (fun _ => recordBranch) Fin.val
     (fun _ => .done) ⟨_,.start x⟩
 
 def run (q : State Op) (es : List Event) := es.foldlM State.advance q

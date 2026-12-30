@@ -1,6 +1,9 @@
-import security.Proofs.Protocols.Sampled
-import verity.protocols.proof.SPOT
-import security.Properties.Argument
+module
+
+import all Init.Data.Array.Basic
+public import security.Proofs.Protocols.Sampled
+public import verity.protocols.proof.SPOT
+public import security.Properties.Argument
 
 /-! SPOT's zero knowledge on two negations of one private bit. Stage one
     commits to the input and the output, stage two to the middle gate, and
@@ -11,6 +14,8 @@ import security.Properties.Argument
     With a one-time pad as the commitment the view is simulated exactly
     from the statement and the coins. With a commitment that publishes its
     pad, which binds the bit, no simulator exists. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Examples.SpotHiding
 open Security Security.Sampled
@@ -277,16 +282,16 @@ def check : List Message → Bool
 
 /-- The base argument's message reads the two samples. The verdict reads
     the statement's four messages and that message. -/
-def graph : Graph Ask 0 :=
-  .step ⟨"prover", .ask .secret, fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2]⟩ #v[] <|
-  .step (Action.challenge "verifier" (.first, 0)) #v[0] <|
-  .step (Action.reply "prover" .secret fun x _ => some [mask (!x.1) x.2.2]) #v[1] <|
-  .step (Action.challenge "verifier" (.second, 1)) #v[2] <|
-  .step ⟨"prover", .ask .secret, fun x ms => some [baseHonest
+def graph : Protocol (Local Ask) (Fin 0) Unit :=
+  .step (.atParty "prover" (.ask .secret) (fun x _ => some [mask x.1 x.2.1.1, mask x.1 x.2.1.2])) #v[] <|
+  .step (Local.issue "verifier" (.first, 0)) #v[0] <|
+  .step (Local.read "prover" .secret fun x _ => some [mask (!x.1) x.2.2]) #v[1] <|
+  .step (Local.issue "verifier" (.second, 1)) #v[2] <|
+  .step (.atParty "prover" (.ask .secret) (fun x ms => some [baseHonest
       ((design (C := Bool)).statement () ((honest mask).first () x.1 x.2.1) () ((honest mask).second () x.1 x.2.1 () x.2.2)
         (sampled ms) ())
-      ((honest mask).witness () x.1 x.2.1 () x.2.2 (sampled ms) ()) ()]⟩ #v[1,3] <|
-  .step (Action.test "verifier" check) #v[0,1,2,3,4] <|
+      ((honest mask).witness () x.1 x.2.1 () x.2.2 (sampled ms) ()) ()])) #v[1,3] <|
+  .step (Local.test "verifier" check) #v[0,1,2,3,4] <|
   .ret fun _ => 5
 
 def provider (x : Bool × (Bool × Bool) × Bool) (k : Bool) : Provider Ask (Except String) := fun

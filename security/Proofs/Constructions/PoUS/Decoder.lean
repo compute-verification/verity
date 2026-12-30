@@ -1,4 +1,6 @@
-import Proofs.Properties.Pous.SetupAccepts
+module
+
+public import Proofs.Properties.Pous.SetupAccepts
 
 /-!
 # PoUS: the decoder tie
@@ -7,6 +9,8 @@ import Proofs.Properties.Pous.SetupAccepts
 ring model's `decBlock` at the identity labeling, at every width and modulus `p ≤ 2^w`, even or odd. It is proved on
 numbers below `p` (a label's value, `σ_K` as `xor`), not through the ring lemmas, which need `p` odd.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

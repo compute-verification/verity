@@ -1,10 +1,12 @@
-import constructions.Network.Protocol
-import constructions.Network.Honest
-import constructions.Network.Sound
-import constructions.Network.Headline
-import constructions.Network.Count
-import constructions.Network.Instance
-import constructions.Network.Open
+module
+
+public import constructions.Network.Protocol
+public import constructions.Network.Honest
+public import constructions.Network.Sound
+public import constructions.Network.Headline
+public import constructions.Network.Count
+public import constructions.Network.Instance
+public import constructions.Network.Open
 
 /-! # Network accounting, by attested records
 
@@ -96,3 +98,5 @@ Where the period is in the rows form, the deployed check refines this one
 collision `HashCollision.between` returns is the caller's to say. The converse fails by the clauses on the
 registrations' format that are not carried: the scan's wiring to the compute audits, its state and
 start, its ok bits, the class circuit. -/
+
+@[expose] public section

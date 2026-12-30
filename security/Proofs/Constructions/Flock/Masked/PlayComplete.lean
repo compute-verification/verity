@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Accepts
-import Proofs.Constructions.Flock.Complete.Play
+module
+
+public import Proofs.Constructions.Flock.Masked.Accepts
+public import Proofs.Constructions.Flock.Complete.Play
 
 /-!
 # Masked Flock's completeness on Core's execution
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Complete.Play
 The honest masked prover against Core's `play` of the masked session's graph, over the live coins. It stands apart from
 `Masked/Play.lean`'s soundness so that a proof of an instance loads no knowledge-soundness proof.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

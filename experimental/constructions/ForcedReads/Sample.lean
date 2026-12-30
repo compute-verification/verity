@@ -1,6 +1,10 @@
-import constructions.Common.Count
+module
+
+public import constructions.Common.Count
 
 /-! The sample: a COUNT over the sample coin alone, no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

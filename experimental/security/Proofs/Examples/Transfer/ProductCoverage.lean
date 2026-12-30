@@ -1,10 +1,14 @@
-import security.Proofs.Examples.Transfer.HiddenProduct
-import security.Proofs.Protocols.Replacement
+module
+
+public import security.Proofs.Examples.Transfer.HiddenProduct
+public import security.Proofs.Protocols.Replacement
 
 /-! How much security is lost by checking a subset of the products?
     For the private task in OneCold, the chance of omitting a particular
     coordinate controls the answer, up to a factor 4/3 and the
     full-report term. The private readout may see the sample. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical SPOT

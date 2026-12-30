@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Witness.FilesFacts
+module
+
+public import Proofs.Constructions.Flock.Witness.FilesFacts
 
 /-!
 # The drawn unit's statement, and its public file's check
@@ -6,6 +8,8 @@ import Proofs.Constructions.Flock.Witness.FilesFacts
 `drawn_pop` is the one drawn unit's statement at the sample `sampleH`, and `checkPublic_pub` holds the two roots and the
 pinned dummy rows to the rows.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the closed checks below are left to the kernel

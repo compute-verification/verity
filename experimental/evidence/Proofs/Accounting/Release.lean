@@ -1,4 +1,8 @@
-import evidence.Constructions.Link
+module
+
+public import evidence.Constructions.Link
+
+@[expose] public section
 
 namespace Verity.Link
 variable {k n capacity : Nat}

@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Literals
-import security.Proofs.Transfer.Cover
-import security.Proofs.Protocols.Subset
+module
+
+public import security.Proofs.Transfer.Literals
+public import security.Proofs.Transfer.Cover
+public import security.Proofs.Protocols.Subset
 
 /-! No regularity assumption on task inputs. At a fixed challenge the
     computed trace depends on the task only through the positions where
     a zero task bit enters a NAND. Ordinary gate hardness limits how many
     such positions a successful task input can have. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FixedGates
 open Verity Program Classical InputComplexity SPOT
@@ -108,8 +112,8 @@ theorem by_cases_of_input {E : A × R → Prop} {out : A × R → O → Bool}
     (labels : List P) (part : P → A → Prop)
     (coverage : ∀ x, num * rs.length < den * hits rs (fun r => E (x,r)) →
       m ≤ hits labels (fun p => part p x))
-    (cheap : ∀ p ∈ labels, ∀ r, Reproducible (data u) b (part p) (fun x => out (x,r)))
-    (ban : Task.Hard xs (Within (data u) · b) Q δ scale) :
+    (cheap : ∀ p ∈ labels, ∀ r, CommOn (data u) b (part p) (fun x => out (x,r)))
+    (ban : Task.Hard xs (Comm (data u) · b) Q δ scale) :
     Task.Joint (pairs xs rs) Prod.fst E out Q
       (num*(m*scale) + labels.length*δ*den) (den*(m*scale)) := by
   let good x := num * rs.length < den * hits rs (fun r => E (x,r))
@@ -147,7 +151,7 @@ theorem zero_budget [Nonempty R]
       ⟶[BitOp.eval,fun _ => True,g] y) (check x) num den)
     (pin : J → C.Gate) (read : O → C.Gate)
     (room : C.computedGates.length ≤ L+s)
-    (ban : Task.Hard xs (Within (data u) · ⟨0,0,0,0⟩) Q δ scale) :
+    (ban : Task.Hard xs (Comm (data u) · ⟨0,0,0,0⟩) Q δ scale) :
     Task.Joint (pairs xs rs) Prod.fst
       (fun w => check w.1 w.2 (trace C feed (inputs u coins) w ∘ pin))
       (fun w => trace C feed (inputs u coins) w ∘ read) Q

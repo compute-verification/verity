@@ -1,5 +1,7 @@
-import Proofs.Core.Game.Tapes
-import security.Definitions.Argument
+module
+
+public import Proofs.Core.Game.Tapes
+public import security.Definitions.Argument
 
 /-!
 # A game as an argument, at one statement
@@ -17,6 +19,8 @@ game: the argument's statement type is `Unit`, and nothing here quantifies over 
   argument proves; `RerunSound.map` carries it along a witness map; `RerunSound.knowledgeSound` reads it as
   `Security.KnowledgeSound`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

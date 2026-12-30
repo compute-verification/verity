@@ -1,8 +1,12 @@
-import Proofs.Core.Game.StatClose
-import security.Definitions.Protocols.Sampled
+module
+
+public import Proofs.Core.Game.StatClose
+public import security.Definitions.Protocols.Sampled
 
 /-! Statistical closeness in a fixed unit `δ` as a `Verity.Security.Sampled.Closeness` of `PMF`: grade `e` is total
 variation at most `e·δ`. -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

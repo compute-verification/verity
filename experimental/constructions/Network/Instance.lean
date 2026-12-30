@@ -1,9 +1,16 @@
-import constructions.Network.Honest
-import constructions.Network.Sound
-import constructions.Network.Count
+module
+
+public import constructions.Network.Honest
+public import constructions.Network.Sound
+public import constructions.Network.Count
+meta import constructions.Network.Honest
+meta import constructions.Network.Sound
+meta import constructions.Network.Count
 
 /-! A period of two windows by evaluation, under two sessions of the attester's key; the breaks of runs
     of the graph, honest and forged; and K at a schedule of 9,600 connections of at most 4,096 cells. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network.Toy
 open Rounds Rounds.Execution

@@ -1,9 +1,11 @@
-import Proofs.Flock.Claims.Recursion.Compose
-import Proofs.Constructions.Flock.Complete.Reply
-import Proofs.Constructions.Flock.Run.Record
-import Proofs.Flock.Claims.Complete.Coins
-import Proofs.Flock.Claims.Complete.Json.Goals
-import Proofs.Flock.Claims.ZK.FramePass
+module
+
+public import Proofs.Flock.Claims.Recursion.Compose
+public import Proofs.Constructions.Flock.Complete.Reply
+public import Proofs.Constructions.Flock.Run.Record
+public import Proofs.Flock.Claims.Complete.Coins
+public import Proofs.Flock.Claims.Complete.Json.Goals
+public import Proofs.Flock.Claims.ZK.FramePass
 
 /-!
 # The coins the honest prover is refused on
@@ -12,6 +14,8 @@ The verifier's zerocheck divides by `1 + r` at each outer coin `r`, and at `r = 
 the honest prover is refused there. `pr_outerOne_le`: some outer coin is one (`outerOne`) with probability at most
 `2 (m - 13) / 2^128` over the live coins.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 
@@ -76,7 +80,7 @@ theorem coinRead_ofFn (mPts n : ℕ) (c : Fin (128 * n) → Bool) (i : Fin n) :
     exact ⟨_, rfl⟩
   have hsz : B.size = 16 * n := by
     obtain ⟨-, rfl⟩ := toBytes_eq hB
-    rw [bytesOfBits_size, List.length_ofFn]
+    rw [Bits.toBytes_size, List.length_ofFn]
     omega
   have hi : 16 * i.val + 16 ≤ B.size := by have := i.isLt; omega
   have hb : bytesOf (some (List.ofFn c)) = B := by simp [bytesOf, hB]
@@ -94,7 +98,7 @@ theorem coinRead_past (n : ℕ) (c : Fin (128 * n) → Bool) {i : ℕ} (hi : n �
     | none => simp [hB]
     | some B =>
       obtain ⟨-, rfl⟩ := toBytes_eq hB
-      simp only [Option.bind_some, hB, Option.getD_some, bytesOfBits_size, List.length_ofFn]
+      simp only [Option.bind_some, hB, Option.getD_some, Bits.toBytes_size, List.length_ofFn]
       omega
   unfold coinRead FlockComplete.coinOf
   show (⟨u64OfLE (bytesOf _) _, u64OfLE (bytesOf _) _⟩ : F128) = 0

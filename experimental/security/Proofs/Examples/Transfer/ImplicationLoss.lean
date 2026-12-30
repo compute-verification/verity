@@ -1,11 +1,15 @@
-import security.Proofs.Examples.Transfer.Implication
+module
+
+public import security.Proofs.Examples.Transfer.Implication
 
 /-! Exact loss in the trace split for implications. The lower bound
     holds already on the event where the actual prover is correct. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program Classical FullHash
-variable {m g h : Nat}
+variable {m g Δ : Nat}
 
 private theorem other (n : 2 ≤ m) (i : Fin m) : ∃ j : Fin m, j ≠ i := by
   by_cases z : i.val = 0
@@ -104,13 +108,13 @@ theorem private_cost (n : 3 ≤ m)
 
 /-- The checked work costs 2m and the hidden work still costs m when
     the answers are supplied. Both together take only 2m gates. -/
-theorem loss (n : 3 ≤ m) (lim : LimitedReuse (@X m) target h) : m ≤ h := by
+theorem loss (n : 3 ≤ m) (lim : LimitedReuse (@X m) target Δ) : m ≤ Δ := by
   obtain ⟨C,size,feed,read,ok⟩ := @actual m
   have match' : Matches agrees (trace C feed X) target (fun _ => True) (fun _ => True) := by
     intro i _
     refine ⟨read (.inl i),trivial,fun w hw => ?_⟩
     exact (congrFun (ok w trivial) (.inl i)).trans (congrFun hw i)
-  obtain ⟨a,b,price,sol,D,sz,f,p,eq⟩ := lim C feed agrees match'
+  obtain ⟨a,b,price,sol,D,sz,f,p,eq⟩ := limited_iff_trace.mp lim C feed agrees match'
   have first := exact_cost (by omega) sol
   have second : m ≤ b := by
     apply private_cost n

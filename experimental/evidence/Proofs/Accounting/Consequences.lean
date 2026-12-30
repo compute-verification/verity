@@ -1,5 +1,9 @@
-import security.Proofs.Accounting.Memory
-import evidence.Proofs.Accounting.Window
+module
+
+public import security.Proofs.Accounting.Memory
+public import evidence.Proofs.Accounting.Window
+
+@[expose] public section
 
 namespace Verity.Accounting
 open Store

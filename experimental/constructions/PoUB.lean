@@ -1,11 +1,13 @@
-import constructions.PoUB.Protocol
-import constructions.PoUB.Honest
-import constructions.PoUB.Sound
-import constructions.PoUB.Count
-import constructions.PoUB.Headline
-import constructions.PoUB.Breaks
-import constructions.PoUB.Numbers
-import constructions.PoUB.Open
+module
+
+public import constructions.PoUB.Protocol
+public import constructions.PoUB.Honest
+public import constructions.PoUB.Sound
+public import constructions.PoUB.Count
+public import constructions.PoUB.Headline
+public import constructions.PoUB.Breaks
+public import constructions.PoUB.Numbers
+public import constructions.PoUB.Open
 
 /-! # Proof of useful bandwidth, by sketch receipts
 
@@ -99,3 +101,5 @@ than 2.71% of the session's receipts wrong. `point` takes windows of at most 2^3
 Do not conclude: that a receipt binds more of the data than its sketch, or that 2^-40 bounds a
 collision of a commitment, which is a break here and is priced in the deployed package, in that other message order
 (`error_most`: at most 6·2^-119 more, at 2^100 SHA-512 calls a window). -/
+
+@[expose] public section

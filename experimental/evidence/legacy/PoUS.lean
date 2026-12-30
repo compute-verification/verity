@@ -1,4 +1,8 @@
-import evidence.legacy.Attestation
+module
+
+public import evidence.legacy.Attestation
+
+@[expose] public section
 
 namespace Exchange
 open Verity (Bits Packed)

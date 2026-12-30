@@ -1,10 +1,14 @@
-import constructions.ForcedReads.Staged
+module
+
+public import constructions.ForcedReads.Staged
 
 /-! The encoding argument: what the device holds, the memory's answers and, for each read, the place of
     its encoding among the words hashed and, for each slot it may decode, the place of the slot's word
     among its decode calls fix the device's steps, and with them the slots the reads name and the words
     at those slots. Every theorem is a COUNT over executions: the memories of a family and the reads'
     digests. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity

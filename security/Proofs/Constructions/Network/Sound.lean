@@ -1,8 +1,10 @@
-import Proofs.Certifier.Advice
-import Proofs.Certifier.Ingress
-import Proofs.Constructions.Network.Relation
-import Proofs.Constructions.Network.Verifier
-import Proofs.Properties.Certifier.Records.Program
+module
+
+public import Proofs.Certifier.Advice
+public import Proofs.Certifier.Ingress
+public import Proofs.Constructions.Network.Relation
+public import Proofs.Constructions.Network.Verifier
+public import Proofs.Properties.Certifier.Records.Program
 
 /-!
 # Network accounting: what an accepted records check establishes
@@ -10,6 +12,8 @@ import Proofs.Properties.Certifier.Records.Program
 `sound` is the relation, with error 0 and an explicit break as its alternative: a SHA-512 collision or a forged certificate. `traffic` reads it as what
 crossed each link. `content_free` and `unsigned_any_key` say what it leaves open.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

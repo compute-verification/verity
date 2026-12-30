@@ -1,5 +1,9 @@
-import evidence.Proofs.Training.Shared
-import evidence.Proofs.Accounting.Memory
+module
+
+public import evidence.Proofs.Training.Shared
+public import evidence.Proofs.Accounting.Memory
+
+@[expose] public section
 
 /- Alternative experiments using fresh challenges. The runnable matrix
    period uses fixed challenges, analyzed separately in Accounting.Fixed. -/

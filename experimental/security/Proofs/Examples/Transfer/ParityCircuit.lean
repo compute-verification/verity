@@ -1,5 +1,11 @@
-import security.Proofs.Examples.Transfer.Honest
-import security.Proofs.Examples.Transfer.Parity
+module
+
+public import security.Proofs.Examples.Transfer.Honest
+public import security.Proofs.Examples.Transfer.Parity
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash

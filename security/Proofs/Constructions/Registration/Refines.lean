@@ -1,5 +1,7 @@
-import Proofs.Constructions.Registration.Encode
-import constructions.Registration.Sound
+module
+
+public import Proofs.Constructions.Registration.Encode
+public import constructions.Registration.Sound
 
 /-!
 # Registration: the deployed check refines the library's
@@ -9,6 +11,8 @@ the deployed fold of an entry and the Site's completeness. `refines_iff`: the de
 the library's does, with the same state and head. The deployed check reads the log alone: what a declaration cites
 (`cited`) and how a message spells a log (`read`) stay parameters, and no deployed check computes `cited`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -107,7 +111,7 @@ theorem registeredAtSetup_of_library {W : Type} {Gate : W → Type} {log : W →
     Security.RegisteredAtSetup (fun w => (s w).head) (fun w => (s w).view.value?) one ref values :=
   _root_.Constructions.Registration.registeredAtSetup (R := deployed A c (fun _ _ => true) fun _ => none)
     (fun s : State => s.view.value?) (fun w => fold_of_accepted (ok w))
-    (fun u v same => Option.eq_none_iff_forall_ne_some.mpr fun b h => clean u v same (collides_of h)) reads
+    (fun u v same => Option.eq_none_iff_forall_ne_some.mpr fun _ h => clean u v same (collides_of h)) reads
 
 /-! ## What a declaration cites -/
 

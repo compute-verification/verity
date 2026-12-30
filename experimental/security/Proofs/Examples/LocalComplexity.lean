@@ -1,4 +1,10 @@
-import security.Proofs.LocalComplexity
+module
+
+public import security.Proofs.LocalComplexity
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Verity.Example.LocalComplexity
@@ -71,6 +77,7 @@ private theorem choices {p : List Span} {c k : Nat} (h : K_le F c (encode p) k) 
   obtain ⟨x,bits,t,ok,cost,out⟩ := h
   have eq := report_spec x
   rw [report,ok,Option.map_some,out] at eq
+  clear ok out
   match x with
   | [] | [true] | false :: _ :: _ | true :: _ :: _ :: _ => contradiction
   | [false] =>

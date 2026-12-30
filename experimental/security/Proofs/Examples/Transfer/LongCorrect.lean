@@ -1,7 +1,11 @@
-import security.Proofs.Examples.Transfer.LongCircuit
+module
+
+public import security.Proofs.Examples.Transfer.LongCircuit
 
 /-! Recover the declared binary matrix product. The cost of computing
     the correction is separate from the cost of supplying the table. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Table.Collisions
-import Proofs.Flock.Masked.KnowledgeSound
-import Proofs.Flock.Soundness.Discharge.ZkLink.StrictZ
+module
+
+public import Proofs.Constructions.Flock.Table.Collisions
+public import Proofs.Flock.Masked.KnowledgeSound
+public import Proofs.Flock.Soundness.Discharge.ZkLink.StrictZ
 
 /-!
 # The masked table's prover terms as collision finders
@@ -8,6 +10,8 @@ import Proofs.Flock.Soundness.Discharge.ZkLink.StrictZ
 `knowledgeError_le_found`: the masked knowledge error with every prover term replaced by the probability that a named
 finder, built from the prover, outputs a collision of the Merkle hash. No assumption on the hash.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

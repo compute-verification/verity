@@ -1,7 +1,13 @@
-import security.Proofs.Unroll
+module
+
+public import security.Proofs.Unroll
 
 /-! For one closed program, branch outcomes determine the realized wiring.
     Compare two successful runs. Their input bits and gate values may differ. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Program
 variable {Op : Nat → Type} {n : Nat}
@@ -97,10 +103,10 @@ private theorem tested (h : History Op n) (i : Fin n) :
     (h.test i).outcomes = h.outcomes ++ [h.value i] := by
   simp [History.outcomes,History.choices,History.value]
 
-private theorem branch_stable {a} (ops : Unit → List (Σ n, Node Op n)) (i : Nat)
-    (yes no : Unit → Build Op (Fin a → Nat))
+private theorem branch_stable {a : Type} (i : Nat)
+    (yes no : Unit → Build Op (a → Nat))
     (left : Preserves Stable (yes ())) (right : Preserves Stable (no ())) :
-    Preserves Stable (choose ops i yes no) := by
+    Preserves Stable (recordBranch i yes no) := by
   intro k hk
   have arm (b : Bool) : Stable ((if b then yes () else no ()) k) := by
     split
@@ -108,14 +114,14 @@ private theorem branch_stable {a} (ops : Unit → List (Σ n, Node Op n)) (i : N
     · exact right k hk
   constructor
   · intro n h x u ran
-    simp only [choose] at ran
+    simp only [recordBranch] at ran
     split at ran
     · have e := (arm _).extendsPath ran
       rw [tested] at e
       exact (List.prefix_append _ _).trans e
     · cases x <;> contradiction
   · intro n h t x y u v eq r s agree
-    simp only [choose] at r s
+    simp only [recordBranch] at r s
     by_cases ok : i < n
     · rw [dite_eq_left ok] at r s
       let j : Fin n := ⟨i,ok⟩

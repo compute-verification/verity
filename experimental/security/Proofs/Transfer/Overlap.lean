@@ -1,14 +1,18 @@
-import security.Proofs.Transfer.ProbedGroups
-import security.Proofs.Transfer.Sources
+module
+
+public import security.Proofs.Transfer.ProbedGroups
+public import security.Proofs.Transfer.Sources
 
 /-! The output task can make mistakes too. Count how many of its
     output gates could be shared with a table whose bits change
     under local changes to the challenge. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical
 variable {V J R Y : Type} {C : CircuitDescription BitOp} {coins : List (V → Bool)}
-    {E : (V → Bool) → Prop} {d u Δ e f k r n : Nat}
+    {E : (V → Bool) → Prop} {d u maxDegree e f k r n : Nat}
 
 private theorem separated (gates : List C.Gate) (once : gates.Nodup)
     (paid : gates ⊆ C.computedGates) (read : Y → C.Gate)
@@ -62,7 +66,7 @@ private theorem meet {P A B : (V → Bool) → Prop}
     and at most e incorrect rows. The second answer differs from a fixed
     vector in at most f places. If each table bit can be changed by
     steering k coins, sharing between the two has a quantitative limit. -/
-theorem overlap (T : (V → Bool) → J × R → Bool) (locality : Locality T u Δ)
+theorem overlap (T : (V → Bool) → J × R → Bool) (locality : Locality T u maxDegree)
     (change : ∀ i a b, Forceable k (fun z => T z (i,a) ≠ b))
     (vs : List V) (full : ∀ v, v ∈ vs) (fair : Uniform coins)
     (large : ((2^k-1)*r)^(d+1)*coins.length < (2^k*(r-1))^(d+1)*hits coins E)
@@ -79,7 +83,7 @@ theorem overlap (T : (V → Bool) → J × R → Bool) (locality : Locality T u 
     (Q : Y → Bool) (read : Y → C.Gate)
     (close : ∀ z, E z → ys.countP (fun y => decide (τ z (read y) ≠ Q y)) ≤ f) :
     n*slots.length + (used C read).length ≤ C.computedGates.length +
-      (u*d*Δ + (r*(r+1))*e)*slots.length + (r+1)*f := by
+      (u*d*maxDegree + (r*(r+1))*e)*slots.length + (r+1)*f := by
   obtain ⟨_,G,group,scope,incident,width,degree,covers,reads⟩ := locality
   obtain ⟨s,F,len,sub,_,pos,probe⟩ := LocalTest.frequent vs full fair group u large
   obtain ⟨good,hg,inRows,count,rate⟩ :=
@@ -118,8 +122,8 @@ theorem overlap (T : (V → Bool) → J × R → Bool) (locality : Locality T u 
       have equal : τ z (read y) = Q y := by simpa [fail] using right
       exact ne ((agree z i clean a).symm.trans ((congrArg (τ z) eq).trans equal)))
   simp only [gates,List.length_map,pairs_length] at cost
-  have le : n ≤ l.length + (u*d*Δ + (r*(r+1))*e) := by
-    have := Nat.mul_le_mul_right Δ len
+  have le : n ≤ l.length + (u*d*maxDegree + (r*(r+1))*e) := by
+    have := Nat.mul_le_mul_right maxDegree len
     omega
   have add := Nat.mul_le_mul_right slots.length le
   rw [Nat.add_mul] at add

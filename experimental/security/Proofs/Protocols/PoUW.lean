@@ -1,5 +1,9 @@
-import security.Definitions.Protocols.PoUW
-import security.Proofs.Correspondence
+module
+
+public import security.Definitions.Protocols.PoUW
+public import security.Proofs.Correspondence
+
+@[expose] public section
 
 namespace Verity
 open PoUW

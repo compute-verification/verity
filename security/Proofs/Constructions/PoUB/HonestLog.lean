@@ -1,8 +1,15 @@
-import Proofs.Constructions.PoUB.Complete
+module
+
+public import Proofs.Constructions.PoUB.Complete
+meta import Proofs.Constructions.PoUB.Complete
 
 /-!
 # PoUB (P2): an honest log, evaluated
 -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 

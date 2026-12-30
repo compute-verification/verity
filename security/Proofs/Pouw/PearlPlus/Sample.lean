@@ -385,82 +385,67 @@ theorem lcmOf_dvd {ws : List ((ℕ × ℕ) × ℕ × ℕ)} {M : ℕ} (h : ∀ e 
 
 /-! ## A passed tile's rows -/
 
-theorem forIn_none {α : Type} : ∀ (L : List α)
-    (f : α → Option (Option String) × Unit → Id (ForInStep (Option (Option String) × Unit))),
-    (∀ a, f a (none, ()) = .yield (none, ()) ∨ ∃ m, f a (none, ()) = .done (some (some m), ())) →
-    (forIn L ((none : Option (Option String)), ()) f).fst = none → ∀ a ∈ L, f a (none, ()) = .yield (none, ())
-  | [], _, _, _, a, ha => absurd ha List.not_mem_nil
-  | b :: L, f, hf, h, a, ha => by
+/-- If each iteration establishes `P` or returns an error, success establishes `P` on the whole list. -/
+private theorem forIn_checked {α : Type} {L : List α}
+    {f : α → Option (Option String) × Unit → Id (ForInStep (Option (Option String) × Unit))}
+    {out : Option (Option String)}
+    (h : (forIn L ((none : Option (Option String)), ()) f).fst = out)
+    (ok : out.join = none) (P : α → Prop)
+    (step : ∀ a, (f a (none, ()) = .yield (none, ()) ∧ P a) ∨ ∃ m, f a (none, ()) = .done (some (some m), ())) :
+    ∀ a ∈ L, P a := by
+  induction L with
+  | nil => simp
+  | cons b L ih =>
     rw [List.forIn_cons] at h
-    rcases hf b with hb | ⟨m, hb⟩
+    rcases step b with ⟨hb, pass⟩ | ⟨_, hb⟩
     · rw [hb] at h
-      rcases List.mem_cons.1 ha with rfl | ha
-      · exact hb
-      · exact forIn_none L f hf h a ha
-    · rw [hb] at h
-      simp at h
+      exact List.forall_mem_cons.2 ⟨pass, ih h⟩
+    · rw [← h, hb] at ok
+      cases ok
 
-theorem forIn_fst {α : Type} : ∀ (L : List α)
-    (f : α → Option (Option String) × Unit → Id (ForInStep (Option (Option String) × Unit))),
-    (∀ a, f a (none, ()) = .yield (none, ()) ∨ ∃ m, f a (none, ()) = .done (some (some m), ())) →
-    (forIn L ((none : Option (Option String)), ()) f).fst = none ∨
-      ∃ m, (forIn L ((none : Option (Option String)), ()) f).fst = some (some m)
-  | [], _, _ => Or.inl rfl
-  | b :: L, f, hf => by
-    rw [List.forIn_cons]
-    rcases hf b with hb | ⟨m, hb⟩
-    · rw [hb]; exact forIn_fst L f hf
-    · rw [hb]; exact Or.inr ⟨m, rfl⟩
+/-- The condition specific to a row’s declared kind. The kept-width check is separate. -/
+def rowChecked (f : Words.Formed) (p : ℕ) : Rule.Kind → Prop
+  | .filler => (f.x[p]!.any fun w => w != 0) = false
+  | .credited => Rule.rowPasses f.rho[p]! f.alpha[p]! f.x[p]! = true
+  | .excluded => Rule.rowPasses f.rho[p]! f.alpha[p]! f.x[p]! = false
+  | .voluntary => True
 
-theorem forIn_some {α : Type} {L : List α}
-    {f : α → Option (Option String) × Unit → Id (ForInStep (Option (Option String) × Unit))} {r : Option String}
-    (hf : ∀ a, f a (none, ()) = .yield (none, ()) ∨ ∃ m, f a (none, ()) = .done (some (some m), ()))
-    (h : (forIn L ((none : Option (Option String)), ()) f).fst = some r) : ∃ m, r = some m := by
-  rcases forIn_fst L f hf with hn | ⟨m, hm⟩
-  · rw [hn] at h; cases h
-  · rw [hm] at h; exact ⟨m, (Option.some.inj h).symm⟩
+/-- One traversal of the verifier gives the rule for every row of both operands. -/
+theorem rowsFailure_checked {r : UnitRecord} {rows cols : List ℕ} {ops : Words.Ops}
+    (h : Rule.rowsFailure r rows cols ops = none) :
+    (∀ x (hx : x < rows.length), rowChecked ops.a x
+      (if rows[x] ≥ r.realRows then .filler else if r.excludedA.contains rows[x] then .excluded
+        else if r.voluntaryA.contains rows[x] then .voluntary else .credited)) ∧
+    (∀ z (hz : z < cols.length), rowChecked ops.b z
+      (if r.excludedB.contains cols[z] then .excluded else if r.voluntaryB.contains cols[z] then .voluntary
+        else .credited)) := by
+  unfold Rule.rowsFailure at h
+  dsimp only [Id.run, bind, pure] at h
+  generalize heq : @Prod.fst (Option (Option String)) Unit _ = out at h
+  have hok : out.join = none := by cases out <;> exact h
+  have hall := forIn_checked heq hok (fun (_, _, f, p, k) => rowChecked f p k) ?_
+  · constructor
+    · intro x hx
+      exact hall _ (List.mem_append_left _ (List.mem_map.2
+        ⟨(rows[x], x), List.mem_zipIdx_iff_getElem?.2 (by simp [hx]), rfl⟩))
+    · intro z hz
+      exact hall _ (List.mem_append_right _ (List.mem_map.2
+        ⟨(cols[z], z), List.mem_zipIdx_iff_getElem?.2 (by simp [hz]), rfl⟩))
+  · rintro ⟨side, j, f, p, k⟩
+    cases k <;> cases hp : Rule.rowPasses f.rho[p]! f.alpha[p]! f.x[p]! <;>
+      simp (config := { decide := true }) only [rowChecked, hp, ↓reduceIte] <;> split
+    all_goals first | exact Or.inr ⟨_, rfl⟩ | exact Or.inl ⟨rfl, by trivial⟩ |
+      exact Or.inl ⟨rfl, Bool.eq_false_iff.2 (by assumption)⟩
 
 theorem rowsFailure_credited {r : UnitRecord} {rows cols : List ℕ} {ops : Words.Ops}
     (h : Rule.rowsFailure r rows cols ops = none) {x : ℕ} (hx : x < rows.length)
     (hc : (decide (rows[x] < r.realRows) && !r.excludedA.contains rows[x] && !r.voluntaryA.contains rows[x]) = true) :
     Rule.rowPasses ops.a.rho[x]! ops.a.alpha[x]! ops.a.x[x]! = true := by
-  unfold Rule.rowsFailure at h
-  dsimp only [Id.run, bind, pure] at h
-  split at h
-  · rename_i r' heq
-    have hs := forIn_some ?_ heq
-    · obtain ⟨m, rfl⟩ := hs
-      cases h
-    · intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩
-  · rename_i heq
-    have hall := forIn_none _ _ ?_ heq
-    rotate_left
-    · intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩
-    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc
-    obtain ⟨⟨hlt, hex⟩, hvol⟩ := hc
-    have hmem := hall ("A", rows[x], ops.a, x, Rule.Kind.credited) (List.mem_append_left _ (List.mem_map.2
-      ⟨(rows[x], x), List.mem_zipIdx_iff_getElem?.2 (by simp [hx]), by
-        dsimp only
-        rw [ite_eq_right (Nat.not_le.2 hlt), ite_eq_right (by rw [hex]; decide),
-          ite_eq_right (by rw [hvol]; decide)]⟩))
-    dsimp only at hmem
-    simp only [show (Rule.Kind.credited == Rule.Kind.filler) = false from rfl,
-      show (Rule.Kind.credited == Rule.Kind.voluntary) = false from rfl,
-      show (Rule.Kind.credited == Rule.Kind.credited) = true from rfl,
-      show (Rule.Kind.credited == Rule.Kind.excluded) = false from rfl] at hmem
-    simp only [Bool.false_eq_true, ↓reduceIte, Bool.true_and, Bool.false_and, Bool.or_false] at hmem
-    split at hmem
-    · cases hmem
-    · split at hmem
-      · cases hmem
-      · rename_i hrp
-        simpa using hrp
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc
+  obtain ⟨⟨hlt, hex⟩, hvol⟩ := hc
+  have pass := (rowsFailure_checked h).1 x hx
+  rw [ite_eq_right (Nat.not_le.2 hlt), hex, hvol] at pass
+  exact pass
 
 /-- A `for` loop that went through every element of `L` from index `n` keeps an invariant each step keeps, a step
 reading its element by its index. -/

@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Masked.Complete
-import Proofs.Flock.Claims.Complete.ZkTables.Table
+module
+
+public import Proofs.Constructions.Flock.Masked.Complete
+public import Proofs.Flock.Claims.Complete.ZkTables.Table
 
 /-!
 # Core's live coins as the deployed proof's good coins
@@ -7,6 +9,8 @@ import Proofs.Flock.Claims.Complete.ZkTables.Table
 The deployed masked completeness is over a vector of deployed coins. `coinsR s ω` is Core's live coins as one, and
 outside `RefusedZk` it is good (`coinsT_live`) and passes both rank checks (`maskRankT_live`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

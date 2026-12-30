@@ -1,7 +1,14 @@
-import security.Proofs.Control
+module
+
+public import security.Proofs.Control
+meta import security.Proofs.Control
 
 /-! Compare the binary interpreter's outputs and work with the circuit
     and branch decisions recorded by the same graph executor. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Program.Example
 open Description (encode)

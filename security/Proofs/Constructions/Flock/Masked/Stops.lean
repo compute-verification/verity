@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Masked.Sources.Reads
-import Proofs.Flock.Claims.ZK.PrefixLive
-import Proofs.Flock.Claims.ZK.CutPrefix
-import Proofs.Flock.Claims.Complete.ZkTables.Pass
-import Proofs.Constructions.Flock.Masked.Stops.Cut
+module
+
+public import Proofs.Constructions.Flock.Masked.Sources.Reads
+public import Proofs.Flock.Claims.ZK.PrefixLive
+public import Proofs.Flock.Claims.ZK.CutPrefix
+public import Proofs.Flock.Claims.Complete.ZkTables.Pass
+public import Proofs.Constructions.Flock.Masked.Stops.Cut
 
 /-!
 # The stopped runs' prefixes and the throws
@@ -10,6 +12,8 @@ import Proofs.Constructions.Flock.Masked.Stops.Cut
 `prefixZ`: a run's body `n` is that of its run stopped at round `n`. `hon_stop`, `cut_stop`: where Core's coins before
 round `i` show a throw, neither session sends body `i`, and neither returns.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

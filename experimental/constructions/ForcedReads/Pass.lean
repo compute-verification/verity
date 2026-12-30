@@ -1,9 +1,13 @@
-import constructions.ForcedReads.Join
-import constructions.ForcedReads.Passes
-import constructions.ForcedReads.Sample
+module
+
+public import constructions.ForcedReads.Join
+public import constructions.ForcedReads.Passes
+public import constructions.ForcedReads.Sample
 
 /-! One pass, counted (`pass`): any events and a staged device with its writer; the count over encoded
     memories (`Encoding`), the reads' seeds (`Seeds`) and the sample coin. COUNT over executions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

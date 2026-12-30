@@ -1,10 +1,14 @@
-import security.Proofs.Control
-import security.Proofs.Accounting.Local
-import security.Proofs.Accounting.Coverage
+module
+
+public import security.Proofs.Control
+public import security.Proofs.Accounting.Local
+public import security.Proofs.Accounting.Coverage
 
 /-! What can a receiver distinguish when the unrolled circuit, placement
 and deliveries vary with the inputs? Count observable choices, including
 empty ticks. Address information beyond the bit lists must be charged. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Accounting
 variable {W : Type} {E : W → Prop} {s n K M : Nat}

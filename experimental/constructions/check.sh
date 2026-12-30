@@ -25,7 +25,7 @@ for name in ${beside[@]+"${beside[@]}"}; do
 done
 
 if [[ " $* " == *" ForcedReads "* && " $* " == *" PearlPlus "* ]]; then
-  lake build security.Proofs.Protocols.Transfer
+  lake build constructions.examples.ReadAndMultiply constructions.examples.Recursion
   lake env lean -DwarningAsError=true constructions/examples/ReadAndMultiply.lean
   lake env lean -DwarningAsError=true constructions/examples/Recursion.lean
 fi

@@ -1,11 +1,15 @@
-import Proofs.Constructions.Flock.Run.Knowledge
-import Proofs.Flock.Masked.KnowledgeSound
+module
+
+public import Proofs.Constructions.Flock.Run.Knowledge
+public import Proofs.Flock.Masked.KnowledgeSound
 
 /-!
 # Knowledge soundness of a code from its simulation as the masked table game
 
 `knowledge_sound_masked_code`: the masked table's knowledge error carried to a code whose runs are plays of its game.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

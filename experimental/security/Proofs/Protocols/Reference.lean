@@ -1,10 +1,14 @@
-import security.Proofs.Counting
+module
+
+public import security.Proofs.Counting
 
 /-! Fixing a reference from the runs themselves. Each run may exhibit a
     value for one commitment. Two runs exhibiting different values are a
     collision, found by running the experiment twice. `mode` is a
     reference that few runs depart from: the square of their number is at
     most the number of colliding pairs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 variable {R X : Type}

@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.Steer
-import security.Proofs.Examples.Transfer.RowLocality
+module
+
+public import security.Proofs.Examples.Transfer.Steer
+public import security.Proofs.Examples.Transfer.RowLocality
 
 /-! Check the five matrix tests under the shared masks. For a test
     against a primary seed wire, choose the opposite label to keep
     that wire unchanged. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical

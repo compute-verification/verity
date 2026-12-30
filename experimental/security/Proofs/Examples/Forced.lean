@@ -1,13 +1,19 @@
-import security.Proofs.Task
-import security.Proofs.Training.Task
-import security.Proofs.Causality
-import security.Proofs.Complexity.Subtract
-import verity.circuits.Program
+module
+
+public import security.Proofs.Task
+public import security.Proofs.Training.Task
+public import security.Proofs.Causality
+public import security.Proofs.Complexity.Subtract
+public import verity.circuits.Program
 
 /-! A receiver sees n challenge bits and both constants. Its sender can
     see everything, including a private payload. The verifier asks for
     the n complemented bits. How often can the same receiver also recover
     the payload? All gate types are allowed in the upper bound. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.Forced
 open Complexity

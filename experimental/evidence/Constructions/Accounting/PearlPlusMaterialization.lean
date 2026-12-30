@@ -1,10 +1,16 @@
-import evidence.Constructions.Accounting.PearlPlus
-import Proofs.Properties.Pouw.PearlPlus.Open
+module
+
+public import evidence.Constructions.Accounting.PearlPlus
+public import Proofs.Properties.Pouw.PearlPlus.Open
 
 /-! Trace a requested tile back to the prover's hash inputs. The root and
 query history must be fixed before sampling. Only the verifier's actual checks
 matter. The probability of a later query hitting a target is a separate
 question, as is the interpretation of the history on the prover's machine. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.PearlPlus
 open PouwCommit PouwVerifier.PearlPlus PouwVerifier.PearlPlus.Words

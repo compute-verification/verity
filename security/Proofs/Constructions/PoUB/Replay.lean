@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUB.Requests
+module
+
+public import Proofs.Constructions.PoUB.Requests
 
 /-!
 # PoUB (P2): what the replay of a log keeps
@@ -7,6 +9,8 @@ import Proofs.Constructions.PoUB.Requests
 with and after every window before it, and an accepted verdict means its presented openings all open. `Later` is the fact
 under it: a request changes nothing that the record of a window already sampled reads.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,9 +1,13 @@
-import security.Definitions.Transfer
-import security.Proofs.Examples.Transfer.Product
-import verity.circuits.Evaluation
+module
+
+public import security.Definitions.Declared
+public import security.Proofs.Examples.Transfer.Product
+public import verity.circuits.Evaluation
 
 /-! The ideal check has fixed input pins. They may repeat, come directly
 from any primary input, or come from a computed gate anywhere in C. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FullHash
 open Verity Program Classical

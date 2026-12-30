@@ -1,10 +1,14 @@
-import constructions.Flock.Verifier.Opening
-import constructions.Flock.Verifier.Recorded
-import evidence.Constructions.Flows.Loops
+module
+
+public import constructions.Flock.Verifier.Opening
+public import constructions.Flock.Verifier.Recorded
+public import evidence.Constructions.Flows.Loops
 
 /-! The final check as a Core dataflow: a loop over the out-of-domain
     samples, a loop over the levels and in it one over their queries, whose
     carry is the last word's weights. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

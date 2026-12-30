@@ -1,6 +1,10 @@
-import security.Properties.Computation
-import security.Proofs.Unroll
-import security.Definitions.Correspondence
+module
+
+public import security.Properties.Computation
+public import security.Proofs.Unroll
+public import security.Definitions.Correspondence
+
+@[expose] public section
 
 namespace Verity.Program
 

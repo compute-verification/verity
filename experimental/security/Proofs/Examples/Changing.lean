@@ -1,4 +1,8 @@
-import security.Proofs.Examples.Salted
+module
+
+public import security.Proofs.Examples.Salted
+
+@[expose] public section
 
 namespace Verity.Example.Changing
 open Salted

@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Prover.RingSwitch
-import Proofs.Constructions.Flock.Prover.LigeritoMasked
-import Proofs.Constructions.Flock.Prover.Inner
-import Proofs.Flock.Claims.Complete.Zk.Session
-import constructions.Flock.Prover.Repetition
+module
+
+public import Proofs.Constructions.Flock.Prover.RingSwitch
+public import Proofs.Constructions.Flock.Prover.LigeritoMasked
+public import Proofs.Constructions.Flock.Prover.Inner
+public import Proofs.Flock.Claims.Complete.Zk.Session
+public import constructions.Flock.Prover.Repetition
 
 /-!
 # One repetition is the deployed prover model's
@@ -10,6 +12,8 @@ import constructions.Flock.Prover.Repetition
 `repetition` (`constructions/Flock/Prover/Repetition.lean`) at `plainSide` is Flock's honest repetition
 (`FlockComplete.repP`), and at `maskedSide` masked Flock's (`repPZk`), each run on a channel's answers.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

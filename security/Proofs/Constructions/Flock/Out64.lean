@@ -1,6 +1,10 @@
-import Proofs.Flock.Claims.Deploy
+module
+
+public import Proofs.Flock.Claims.Deploy
 
 /-! # SHA-512's outputs are 64 bytes -/
+
+@[expose] public section
 
 namespace FlockArgument
 

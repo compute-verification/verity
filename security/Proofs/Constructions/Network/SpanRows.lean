@@ -1,8 +1,10 @@
-import Proofs.Constructions.Network.RowsComplete
-import Proofs.Constructions.Printed
-import Proofs.Flock.Claims.CanonLine
-import Proofs.Flock.Claims.Complete.Json.CanonSize
-import Proofs.Properties.Hash.Identity
+module
+
+public import Proofs.Constructions.Network.RowsComplete
+public import Proofs.Constructions.Printed
+public import Proofs.Flock.Claims.CanonLine
+public import Proofs.Flock.Claims.Complete.Json.CanonSize
+public import Proofs.Properties.Hash.Identity
 
 /-!
 # The rows of a span's phases form
@@ -10,6 +12,8 @@ import Proofs.Properties.Hash.Identity
 `rows_form`: the row domains and heads of the two phases `span_witness` and `count_is_capacity` (`SpanSound.lean`) run
 over. The kernel does not evaluate the sort in a row domain's canonical JSON, so it goes by `canon`'s totality and size instead.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.ParentInputs
-import security.Proofs.Transfer.Whole
+module
+
+public import security.Proofs.Transfer.ParentInputs
+public import security.Proofs.Transfer.Whole
 
 /-! Recover all wires on agreement, with no assumption on task inputs.
     Put the remaining gates in a single block. At a fixed seed the
     checked bits are literals. The probes can use different seeds. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical InputComplexity
@@ -45,7 +49,7 @@ theorem Allocation.input_bound (a : Allocation X T F C feed pin pulse)
     (split : ∀ p, (∀ w z, F w → F z → X w p = X z p) ∨ p ∈ extra ∨
       ∀ x y, X (draw x) p = X (draw y) p)
     (hc : js.length+s ≤ c) (hk : 2*s+B ≤ k) :
-    Reproducible (fun x => Sum.elim (X (draw x)) (id : Bool → Bool))
+    CommOn (fun x => Sum.elim (X (draw x)) (id : Bool → Bool))
       ⟨c,k,js.length+s,2*s+B⟩ good (trace C feed X ∘ draw) := by
   obtain ⟨ports,len,use⟩ := a.stable_inputs tests ok js nd cap
   let keep (p) := decide (¬∃ j, pin j = p)

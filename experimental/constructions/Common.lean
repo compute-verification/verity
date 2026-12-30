@@ -1,10 +1,13 @@
-import constructions.Common.Words
-import constructions.Common.Chain
-import constructions.Common.Count
-import constructions.Common.Commit
-import constructions.Common.Break
-import constructions.Common.Matmul
-import constructions.Common.Response
+module
+
+public import constructions.Common.Words
+public import constructions.Common.Chain
+public import constructions.Common.Count
+public import constructions.Common.Commit
+public import constructions.Common.Break
+public import constructions.Common.Matmul
+public import constructions.Common.Exchange
+public import constructions.Common.Response
 
 /-! # What the constructions share
 
@@ -13,6 +16,7 @@ each stated once. A library imports the file it needs, opens `Common`, and defin
 its construction.
 
 - `Response.lean` transforms only the response. `mapResponse_fst` and `mapResponse_comp` give the laws.
+- `Exchange.lean` runs typed functions on the shared `commitChallengeRespond` graph.
 - `Matmul.lean` selects rows and columns and multiplies matrices using a supplied dot product.
   `matmul_tile` preserves the whole inner dimension and the order of accumulation.
 - `Words.lean`: numbers as words on the wire (`word`, `enc`, `dec`) and what is read back (`dec_enc`); sampled
@@ -29,3 +33,5 @@ its construction.
 - `Break.lean`: a break returned as data (`Collision`, `Collision.between` two openings, `Forgery`), its `Finder`, and how often it succeeds
   bounds the runs it catches (`Finder.charge`).
 -/
+
+@[expose] public section

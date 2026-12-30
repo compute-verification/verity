@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Density
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.LimitedReuse
+module
+
+public import security.Proofs.Transfer.Density
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.LimitedReuse
 
 /-! Fix x for the gate lower bound. Fix r for the communication upper bound.
 The prover has one circuit and one choice of output wires throughout. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Program InputComplexity Classical
@@ -17,15 +21,15 @@ the chosen wires agree with f. A single successful row certifies how many
 sources can be removed from the circuit on *all* its successful inputs.
 The column implementation also supplies the inputs of the remaining gates. -/
 theorem by_columns (C : CircuitDescription BitOp) (feed : C.Gate → I) (pin : J → C.Gate)
-    (hard : ∀ x, ComputationalHardness rs (fun r => X (x,r)) (f x) L num den)
+    (hard : ∀ x, SizeLowerBound rs (fun r => X (x,r)) (f x) L num den)
     (sources : ∀ x, SourceBound rs (fun r => X (x,r)) (f x) s num den)
-    (simple : ∀ r, Within data (fun x => Sum.elim (X (x,r)) (f x r)) b)
+    (simple : ∀ r, Comm data (fun x => Sum.elim (X (x,r)) (f x r)) b)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc) (pos : 0 < den)
     (often : num * (pairs xs rs).length <
       den * hits (pairs xs rs) (fun w => trace C feed X w ∘ pin = f w.1 w.2)) :
     let B := C.computedGates.length - s
     L ≤ C.computedGates.length ∧
-      ∀ r, Reproducible data ⟨b.cLoc,b.kLoc,b.cTot+B,b.kTot+2*B⟩
+      ∀ r, CommOn data ⟨b.cLoc,b.kLoc,b.cTot+B,b.kTot+2*B⟩
         (fun x => trace C feed X (x,r) ∘ pin = f x r) (fun x => trace C feed X (x,r)) := by
   let E (w : A × R) := trace C feed X w ∘ pin = f w.1 w.2
   obtain ⟨x,large⟩ := large_fiber (a := num) (E := E) pos (Nat.le_of_eq (Nat.mul_comm _ _)) often

@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Completion
-import security.Proofs.Examples.Transfer.ImplicationLoss
+module
+
+public import security.Proofs.Transfer.Completion
+public import security.Proofs.Examples.Transfer.ImplicationLoss
 
 /-! Two shortest completions of the same task, both with zero loss.
     They give very different joint bounds for a second task on the same
     inputs. The entire experiment uses ordinary Boolean functions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Completions
 open Verity Program FullHash Classical
@@ -157,7 +161,7 @@ theorem zero (useBoth : Bool) : LimitedReuse (@X m) (check useBoth) 0 := by
   exact ⟨A,by omega,ff,o,good⟩
 
 /-- Both completions add the minimum possible number of bits. -/
-theorem base_loss (n : 2 ≤ m) {h : Nat} : LimitedReuse (@X m) T h ↔ m ≤ h := by
+theorem base_loss (n : 2 ≤ m) {Δ : Nat} : LimitedReuse (@X m) T Δ ↔ m ≤ Δ := by
   have run := fits_both (m := m) false
   have first : (@X m) ⟶[BitOp.eval,fun _ => True,2*m] T := select run Sum.inl
   rw [limited_iff first]
@@ -194,7 +198,7 @@ theorem joint_bound {ws : List (R m)} (coins : Uniform ws) {d : Nat}
   apply Nat.le_of_not_gt
   intro bad
   obtain ⟨s,F,size,sub,fixed,rich⟩ := rich_slice (E := E) (k := 4) (d := d) coins.patterns bad
-  obtain ⟨l,nd,_,len,live⟩ := Parents.remove_incident (Δ := 1) (List.finRange m)
+  obtain ⟨l,nd,_,len,live⟩ := Parents.remove_incident (maxDegree := 1) (List.finRange m)
     (List.nodup_finRange _) s (fun v => [v.1]) (by simp)
   let read (j : Fin m × Fin 3) :=
     if j.2 = 0 then pins (.inl j.1) else if j.2 = 1 then pins (.inr j.1) else out j.1

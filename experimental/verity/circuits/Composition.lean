@@ -1,4 +1,8 @@
-import verity.circuits.Growth
+module
+
+public import verity.circuits.Growth
+
+@[expose] public section
 
 namespace Verity.CircuitDescription
 

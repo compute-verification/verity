@@ -1,15 +1,19 @@
-import security.Proofs.Examples.Transfer.PairTask
-import security.Proofs.Transfer.Sources
+module
+
+public import security.Proofs.Examples.Transfer.PairTask
+public import security.Proofs.Transfer.Sources
 
 /-! How many additional gates are needed for pairwise NANDs when
     auxiliary functions are available? An auxiliary bit can depend on
     any two operands, provided they absent one endpoint of each counted
     pair. The proof works on a large family of draws. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.PairTask
 open Verity Program Classical
 variable {V J I : Type} {ws : List (V → Bool)} {s : List V}
-  {F : (V → Bool) → Prop} {d Δ : Nat}
+  {F : (V → Bool) → Prop} {d maxDegree : Nat}
 
 private theorem separate (fixed : ∀ v ∈ s, ∀ w z, F w → F z → w v = z v)
     (rich : Rich (fun w (i : {i // i ∉ s}) => w i.val) 4 F)
@@ -48,14 +52,14 @@ private theorem separate (fixed : ∀ v ∈ s, ∀ w z, F w → F z → w v = z 
 theorem conditional_sources (left right : J → V) (X : (V → Bool) → I → Bool)
     (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (ids : List J) (nd : ids.Nodup)
     (raw : ∀ i ∈ ids, ∀ p, ∃ l : List V, l.length ≤ 2 ∧ ¬(left i ∈ l ∧ right i ∈ l) ∧
       ∀ w z, (∀ v ∈ l, w v = z v) → X w p = X z p)
     {num den : Nat} (law : PatternBound ws id (4*(d+1)) 1)
     (tail : den * 15^(d+1) ≤ num * 16^(d+1)) :
-    SourceBound ws X (values left right) (ids.length-4*d*Δ) num den := by
+    SourceBound ws X (values left right) (ids.length-4*d*maxDegree) num den := by
   intro E C feed pin ok few
   apply Nat.le_of_not_gt
   intro high
@@ -79,7 +83,7 @@ theorem conditional_sources (left right : J → V) (X : (V → Bool) → I → B
     obtain ⟨l,n,absent,locality⟩ := raw i (keep hi) p
     exact separate fixed rich _ _ (stays i hi).1 (stays i hi).2 l n absent
       (fun w => X w p) locality eq
-  have := Nat.mul_le_mul_right Δ len
+  have := Nat.mul_le_mul_right maxDegree len
   omega
 
 end Verity.Transfer.PairTask

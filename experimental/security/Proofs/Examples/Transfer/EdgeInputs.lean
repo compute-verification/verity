@@ -1,14 +1,18 @@
-import security.Proofs.Transfer.ProductInputs
-import security.Proofs.Examples.Transfer.EdgeProducts
+module
+
+public import security.Proofs.Transfer.ProductInputs
+public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! One block after sampling the effective operands. The complete trace
     is recovered on agreement, with arbitrary task input distribution.
     In particular no term depends on the length of the private answer. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Parents Classical
 
-variable {V J : Type} [Listed V] {n d Δ s num den : Nat} {b : Cost}
+variable {V J : Type} [Listed V] {n d maxDegree s num den : Nat} {b : Cost}
     {xs : List (Bits n)} {rs : List (V → Bool)}
     {C : CircuitDescription BitOp} {feed : C.Gate → Ports V n}
     {E : Draw V n → Prop}
@@ -17,18 +21,18 @@ theorem whole (port : V → Fin n ⊕ Bool) (left right : J → V)
     (apart : ∀ i, left i ≠ right i)
     (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (js : List J) (nd : js.Nodup)
     (coins : Uniform rs) (data : 0 < xs.length)
     (tail : den * 31^(d+1) ≤ num * 32^(d+1))
     (agree : Matches E (trace C feed X) (T port left right) (fun _ => True) (fun j => j ∈ js))
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E)
-    (room : C.computedGates.length ≤ 2*(js.length-5*d*Δ)+s)
+    (room : C.computedGates.length ≤ 2*(js.length-5*d*maxDegree)+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (localWork : js.length+s ≤ b.cLoc) (localBits : 2*s+width V ≤ b.kLoc)
     (work : width V+js.length+s ≤ b.cTot) (bits : 3*width V+2*s ≤ b.kTot) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw b E (trace C feed X) := by
+    DistributionalComm (pairs xs rs) Prod.fst xs raw b E (trace C feed X) := by
   obtain ⟨l,F,uniq,stay,count,sub,fixed,tests⟩ :=
     probes port left right apart distinct incident degree covers js nd coins tail large
   have small := uniq.length_le_of_subset stay

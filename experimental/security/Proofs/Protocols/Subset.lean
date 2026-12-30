@@ -1,7 +1,11 @@
-import security.Proofs.Protocols.SPOT
+module
+
+public import security.Proofs.Protocols.SPOT
 
 /-! Uniform sampling without replacement. Lists in this proof describe
     the distribution. The verifier never enumerates the subsets. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.SPOT
 variable {X A R B : Type} {n : B → Nat}

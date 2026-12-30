@@ -1,13 +1,17 @@
-import security.Proofs.Transfer.Marginal
-import security.Proofs.Examples.Transfer.NandChain
+module
+
+public import security.Proofs.Transfer.Marginal
+public import security.Proofs.Examples.Transfer.NandChain
 
 /-! One private bit can realize the entire marginal saving. Check the
     final bit of a NAND chain and ask for its penultimate bit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.NandChain.OneBit
 open Verity Program
 open FullHash (nand parallel width select)
-variable {d b h : Nat}
+variable {d b Δ : Nat}
 
 abbrev Draw (d : Nat) := Bits (d+1) × Bool
 abbrev Port (d : Nat) := Fin (d+1) ⊕ Fin 1
@@ -99,22 +103,15 @@ theorem conditional (work : Complexity.joint (@X d) T ⟶[BitOp.eval,fun _ => Tr
     · simp [Complexity.joint,T,nand])
   simpa using bound
 
-theorem loss : LimitedReuse (@X d) T h ↔ d ≤ h := by
+theorem loss : LimitedReuse (@X d) T Δ ↔ d ≤ Δ := by
   have work : (@X d) ⟶[BitOp.eval,fun _ => True,d+1] T := select joint Sum.inl
-  constructor
-  · intro reuse
-    obtain ⟨a,b,le,first,second⟩ := reuse.split joint
-    have := cost first
-    have := conditional second
+  rw [limited_iff_gap work (fun _ => cost) (Complexity.raw BitOp.eval _ X T 0) ?_]
+  · omega
+  intro k bits
+  cases k with
+  | zero =>
+    have := cost ((Complexity.no_message BitOp.eval _).mp bits)
     omega
-  · intro enough
-    apply (limited_iff work).mpr
-    intro k bits
-    have need : k ≠ 0 := by
-      rintro rfl
-      have := cost ((Complexity.no_message BitOp.eval _).mp bits)
-      omega
-    obtain ⟨C,c,rest⟩ := work
-    exact ⟨C,by omega,rest⟩
+  | succ => omega
 
 end Verity.Transfer.NandChain.OneBit

@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Direct.Mirror
-import Proofs.Constructions.Flock.Direct.Undoes
-import Proofs.Flock.Claims.Complete.Replay.ZerocheckAlgebra
-import Proofs.Flock.Claims.Recursion.RepFramesFields
+module
+
+public import Proofs.Constructions.Flock.Direct.Mirror
+public import Proofs.Constructions.Flock.Direct.Undoes
+public import Proofs.Flock.Claims.Complete.Replay.ZerocheckAlgebra
+public import Proofs.Flock.Claims.Recursion.RepFramesFields
 
 /-!
 # The verifier's zerocheck accepts what the honest prover recorded
@@ -13,6 +15,8 @@ holding a number, run on those rounds, reads each of them, at the coins the prov
 `a·b = c` where no coordinate of the point is `1`; the prover's messages are `Replay.Zc.proof`'s as sent
 (`zerocheck_proof`), whose fold `Zc.fold_final` ends at `final_a · final_b`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

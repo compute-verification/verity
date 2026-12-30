@@ -1,7 +1,13 @@
-import constructions.PoUS.Protocol
-import constructions.Common.Commit
+module
+
+public import constructions.PoUS.Protocol
+public import constructions.Common.Commit
+meta import constructions.PoUS.Protocol
+meta import constructions.Common.Commit
 
 /-! The encoder, the honest prover on Core's execution, and runs by evaluation at toy parameters. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUS
 open Common Rounds Rounds.Execution

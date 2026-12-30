@@ -1,7 +1,11 @@
-import constructions.Common.Count
+module
+
+public import constructions.Common.Count
 
 /-! The sampling argument as a count, with no protocol in it: sequences of t tickets out of W, a set of
     b wrong tickets, and the sequences that land on it at most x times. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Verity

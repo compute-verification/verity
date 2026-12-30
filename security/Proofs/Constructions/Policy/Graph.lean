@@ -1,10 +1,19 @@
-import CoreProtocol.Cli
-import InferenceOnlyVerifier.Protocol
-import Proofs.Constructions.Bytes
-import Proofs.Constructions.Policy.Sound
-import constructions.Common.Chain
-import security.Proofs.Protocols.Strategy
-import verity.protocols.Verity
+module
+
+public import CoreProtocol.Cli
+public import InferenceOnlyVerifier.Protocol
+public import Proofs.Constructions.Bytes
+public import Proofs.Constructions.Policy.Sound
+public import constructions.Common.Chain
+public import security.Proofs.Protocols.Strategy
+public import verity.protocols.Verity
+meta import CoreProtocol.Cli
+meta import InferenceOnlyVerifier.Protocol
+meta import Proofs.Constructions.Bytes
+meta import Proofs.Constructions.Policy.Sound
+meta import constructions.Common.Chain
+meta import security.Proofs.Protocols.Strategy
+meta import verity.protocols.Verity
 
 /-!
 # Policy: the deployed check as Core's graph
@@ -18,6 +27,8 @@ parameters are the declaration's, as the lists take them from the prover's state
 
 The prover has no turn in this graph: it chooses the declaration, and every theorem is about any declaration.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -41,7 +52,7 @@ def policy (B : Boundary) (alpha gamma : Json) (d : Message) : Bool :=
 variable {I : Inputs}
 
 /-- **The policy check as Core's graph.** -/
-def declaredPolicy (B : Boundary) (alpha gamma : Json) (v : Party) : Graph I 1 := policyCheck v (policy B alpha gamma)
+def declaredPolicy (B : Boundary) (alpha gamma : Json) (v : Party) : Protocol (Local I) (Fin 1) Unit := policyCheck v (policy B alpha gamma)
 
 /-! ## An accepted run -/
 
@@ -52,9 +63,9 @@ theorem policyCheck_accepted {v : Party} {test : Message → Bool} {a : Answers 
   have hvb : (v == a.prover) = false := beq_eq_false_iff_ne.mpr hv
   obtain ⟨i, tail, rfl, r⟩ := Played.step.mp ran
   obtain ⟨rfl, rfl⟩ := Played.ret.mp r
-  change answer a i (Action.test v fun xs => xs.head?.any test) (some [d]) = some [true] at yes
+  change answer a i (Local.test v fun xs => xs.head?.any test) (some [d]) = some [true] at yes
   refine ⟨?_, i, congrArg (fun y => [Delivery.turn i v (some [d]) y]) yes⟩
-  simp only [answer, Action.test, Action.respond, PrivateInput.respond, hvb, Option.bind_eq_bind, Option.bind_some,
+  simp only [answer, Local.test, Local.respond, PrivateInput.respond, hvb, Option.bind_eq_bind, Option.bind_some,
     Bool.false_eq_true, ↓reduceIte] at yes
   exact (List.cons.inj (Option.some.inj yes)).1
 

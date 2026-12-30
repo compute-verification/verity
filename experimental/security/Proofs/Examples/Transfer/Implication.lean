@@ -1,9 +1,13 @@
-import security.Proofs.Examples.Transfer.OneCold
-import security.Proofs.Examples.Transfer.Populated
-import security.Proofs.Transfer.Sources
+module
+
+public import security.Proofs.Examples.Transfer.OneCold
+public import security.Proofs.Examples.Transfer.Populated
+public import security.Proofs.Transfer.Sources
 
 /-! Tight gate accounting and a cheap distribution of checked answers
     can coexist with substantial success on a task requiring many inputs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash
@@ -45,7 +49,7 @@ theorem actual : (@X m) ⟶[BitOp.eval,fun _ => True,2*m] Complexity.joint repor
     work depends only on that seed, so each circuit just selects inputs
     and literals. The prover must still compute T after it sees r. -/
 theorem simple (pos : 0 < m) (coins : Uniform rs) :
-    InformationalSimplicity (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
+    DistributionalComm (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
       (FixedGates.data u) ⟨1,2,0,0⟩ (fun _ => True) (Complexity.joint X target) := by
   refine ⟨_,rs,fun r x => (x,r),?_,?_,?_⟩
   · rw [pairs_length,List.length_finRange]
@@ -152,7 +156,7 @@ theorem joint (coins : Uniform rs) :
 /-- This is an obstruction to transferring a low input bound even
     restricted to the draws on which the declared answer is exact. -/
 theorem required (pos : 0 < m) (coins : Uniform rs) {b : Cost}
-    (cheap : InformationalSimplicity (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
+    (cheap : DistributionalComm (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
       (FixedGates.data u) b agrees answer) :
     m ≤ 4 * (b.kTot + 3) := by
   have count := cheap.bound low
@@ -170,12 +174,12 @@ set_option maxRecDepth 4096 in
     the task distribution, the advertised input bound would be 12,695.
     The prover's actual private answer needs at least 1,048,573. -/
 theorem gap {rs : List (R (2^22))} (coins : Uniform rs) :
-    (∀ x, ComputationalHardness rs (fun r => X (x,r)) T
+    (∀ x, SizeLowerBound rs (fun r => X (x,r)) T
       (2*(2^22)-4224) 1 256) ∧
     (256 * 3^(23+1) ≤ 4^(23+1)) ∧
     (∀ b : Cost, b.kTot ≤ 12695 →
-      Task.Hard (List.finRange (2^22)) (Within (FixedGates.data u) · b) (@Q (2^22) 2) 1 256) ∧
-    (∀ b : Cost, InformationalSimplicity (pairs (List.finRange (2^22)) rs) Prod.fst
+      Task.Hard (List.finRange (2^22)) (Comm (FixedGates.data u) · b) (@Q (2^22) 2) 1 256) ∧
+    (∀ b : Cost, DistributionalComm (pairs (List.finRange (2^22)) rs) Prod.fst
       (List.finRange (2^22)) (FixedGates.data u) b agrees answer → 1048573 ≤ b.kTot) := by
   refine ⟨hard (d := 352) coins (by decide),by decide,?_,?_⟩
   · intro b le y cheap

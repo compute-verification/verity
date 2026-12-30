@@ -1,5 +1,9 @@
-import security.Definitions.Communication
-import security.Proofs.Complexity
+module
+
+public import security.Definitions.Communication
+public import security.Proofs.Complexity
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Transfer

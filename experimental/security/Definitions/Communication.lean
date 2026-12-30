@@ -1,11 +1,15 @@
-import security.Definitions.Complexity
-import security.Definitions.InputComplexity
+module
+
+public import security.Definitions.Complexity
+public import security.Definitions.InputComplexity
 
 /-! Static communication. Count incoming wires once per receiving block.
 Primary inputs known before the draw may be supplied as literals.
 A block need not be contiguous. Fixed input and output selection is free.
 The bounds use Core's four cost coordinates. This is a circuit partition,
 not a claim about what a fixed interpreter can do with framed messages. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity
@@ -44,7 +48,9 @@ inductive Low (c k : Nat) : {I J : Type} → (W → I → Bool) → (W → J →
 
 variable {X : W → I → Bool} {Y : W → J → Bool}
 
-def Within (X : W → I → Bool) (Y : W → J → Bool) (b : Cost) :=
-  ∃ g K, g ≤ b.cTot ∧ K ≤ b.kTot ∧ Low b.cLoc b.kLoc X Y g K
+/-- Comm(f; cTot) ≤ kTot under the two local caps in b. The inputs X
+    specify the available bits, including any baseline constants. -/
+def Comm (X : W → I → Bool) (f : W → J → Bool) (b : Cost) : Prop :=
+  ∃ g K, g ≤ b.cTot ∧ K ≤ b.kTot ∧ Low b.cLoc b.kLoc X f g K
 
 end Verity.Transfer

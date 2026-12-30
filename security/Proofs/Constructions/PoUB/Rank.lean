@@ -1,11 +1,13 @@
-import Definitions.Poub.Assumptions.RateAuditDeployed
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
-import Mathlib.RingTheory.Localization.Module
-import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Proofs.Poub.RateAudit.Windows
-import Proofs.Poub.Bandwidth.Chip
+module
+
+public import Definitions.Poub.Assumptions.RateAuditDeployed
+public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.LinearAlgebra.Matrix.Rank
+public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
+public import Mathlib.RingTheory.Localization.Module
+public import Mathlib.Combinatorics.Enumerative.DoubleCounting
+public import Proofs.Poub.RateAudit.Windows
+public import Proofs.Poub.Bandwidth.Chip
 
 /-!
 # The sketch's rank tail, proved at `2^-95`
@@ -14,6 +16,8 @@ import Proofs.Poub.Bandwidth.Chip
 `ℚ` is then over the rank over `F2` of the other bits (`rank_bits_lt`), and those of low rank are counted by their left
 kernels (`low_rank_two`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

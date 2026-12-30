@@ -1,8 +1,10 @@
-import Proofs.Constructions.Flock.Prover.Repetition
-import Proofs.Flock.Soundness.Discharge.Exec.Setup
-import Proofs.Flock.Soundness.LigeritoPhase
-import Proofs.Flock.Soundness.Refine.Seam
-import constructions.Flock.Prover.SessionGraph
+module
+
+public import Proofs.Constructions.Flock.Prover.Repetition
+public import Proofs.Flock.Soundness.Discharge.Exec.Setup
+public import Proofs.Flock.Soundness.LigeritoPhase
+public import Proofs.Flock.Soundness.Refine.Seam
+public import constructions.Flock.Prover.SessionGraph
 
 /-!
 # A session is the deployed prover model's
@@ -11,6 +13,8 @@ import constructions.Flock.Prover.SessionGraph
 (`FlockComplete.sessionP`), and at `maskedParty` masked Flock's (`sessionPZk`), up to what is printed of it: the proof
 files and the record (`printed`). Both refuse where a table has no schedule.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

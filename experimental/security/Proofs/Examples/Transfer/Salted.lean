@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Bound
-import security.Proofs.Transfer.Sources
-import security.Proofs.Examples.Transfer.Correspondence
-import security.Proofs.Examples.Transfer.Honest
-import security.Proofs.Examples.Transfer.Masks
+module
+
+public import security.Proofs.Transfer.Joint
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Examples.Transfer.Correspondence
+public import security.Proofs.Examples.Transfer.Honest
+public import security.Proofs.Examples.Transfer.Masks
 
 /-! Full hashing of the six NANDs per dot product. The initial XORs
 that generate the effective operands lie outside the checked vector. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Salted
 open Verity Program InputComplexity FullHash Classical
@@ -75,7 +79,7 @@ theorem reuse (coins : Uniform rs) : LimitedReuse (@X t m n) (T row) (8*t) := by
 at most two negations per tile. The required values become constants. -/
 theorem simple {c k : Nat} (coins : Uniform rs) (data : 0 < xs.length)
     (hc : 1 ≤ c) (hk : 2 ≤ k) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,2*t,2*(2*t)⟩
+    DistributionalComm (pairs xs rs) Prod.fst xs raw ⟨c,k,2*t,2*(2*t)⟩
       (fun _ => True) (Complexity.joint X (T row)) := by
   let s (r : Tape t m) (x : Bits n) := (x,shift row x r)
   have pos := List.length_pos_of_mem (coins.full (fun _ _ => false))
@@ -113,7 +117,7 @@ theorem hash_everything (coins : Uniform rs) (data : 0 < xs.length)
     {B : Nat} (room : C.computedGates.length ≤ t*(m*6) - d*(m*6+(2+m*2)) + B)
     {b : Cost} (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : 2*t+B ≤ b.cTot) (bits : 2*(2*t)+2*B ≤ b.kTot)
-    {Q : Bits n → (Y → Bool) → Prop} (ban : Task.Hard xs (Within raw · b) Q num den)
+    {Q : Bits n → (Y → Bool) → Prop} (ban : Task.Hard xs (Comm raw · b) Q num den)
     {hs : List ((Index t m → Bool) → Bits h)} (tables : Uniform hs)
     (P : Bits h → Prover C t m n) (output : Bits h → Y → C.Gate)
     (query : Draw t m n → Index t m → Bool)
@@ -126,11 +130,11 @@ theorem hash_everything (coins : Uniform rs) (data : 0 < xs.length)
       Q (num*2^h+den) (den*2^h) := by
   have corr := vector_correspondence (C := C) (pairs xs rs) X (T row) tables query reply
     (fun z => (P z).feed) (fun z => (P z).pin) before
-  have answer := corr.joint (α := num) (task := Prod.fst) output ban (fun z agree large =>
-    let rest := (sources row (xs := xs) coins tail).residual
-      (feed := (P z).feed) (B := B) agree large room
-    ((simple row coins data hc hk).recover (b := b) (fun _ _ => trivial)
-      rest hc hk work bits).select (output z))
+  have answer := corr.by_size (α := num) (task := Prod.fst) output (Nat.le_refl _)
+    (fun _ _ run large =>
+      (simple row coins data hc hk).recover (b := b) (fun _ _ => trivial)
+        ((sources row (xs := xs) coins tail).residual (B := B) run large room)
+        hc hk work bits) ban
   rw [Nat.max_self,Nat.one_mul] at answer
   exact answer
 

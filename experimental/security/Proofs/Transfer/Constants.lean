@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Whole
-import security.Proofs.Transfer.Simplicity
+module
+
+public import security.Proofs.Transfer.Whole
+public import security.Proofs.Transfer.DistributionalComm
 
 /-! A comparison circuit can replace inputs known to be constant on an
     event by literals. Direct outputs must still select the original inputs.
     The comparison receives no bit saying whether the event occurred. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program CircuitDescription Classical InputComplexity
@@ -17,7 +21,7 @@ theorem constant_inputs (C : CircuitDescription BitOp) (X : W → I → Bool)
       feed p ∈ inputs ∨ ∃ v, ∀ w, E w → X w (feed p) = v)
     (hc : C.computedGates.length ≤ b.cLoc) (hk : inputs.length ≤ b.kLoc)
     (gc : C.computedGates.length ≤ b.cTot) (gk : inputs.length ≤ b.kTot) :
-    Reproducible X b E (trace C feed X) := by
+    CommOn X b E (trace C feed X) := by
   let fixed p := ∃ v, ∀ w, E w → X w (feed p) = v
   let layout p := if h : fixed p then lit h.choose else feed p
   let D : CircuitDescription BitOp :=

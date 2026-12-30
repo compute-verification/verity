@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Masked.Point
-import Proofs.Constructions.Flock.Masked.LiveCoins
-import Proofs.Flock.Claims.ZK.SentE
+module
+
+public import Proofs.Constructions.Flock.Masked.Point
+public import Proofs.Constructions.Flock.Masked.LiveCoins
+public import Proofs.Flock.Claims.ZK.SentE
 
 /-!
 # The model's checks at Core's coins
@@ -8,6 +10,8 @@ import Proofs.Flock.Claims.ZK.SentE
 The table model guards each repetition's messages by three checks: the mask rank, the pair `ρ`, `β ≠ 0`. `passesZ_of`:
 where Core's coins show no refusal before round `n`, every check whose round is before `n` passes in the model.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

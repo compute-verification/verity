@@ -1,8 +1,14 @@
-import constructions.Policy.Protocol
-import constructions.Common.Chain
+module
+
+public import constructions.Policy.Protocol
+public import constructions.Common.Chain
+meta import constructions.Policy.Protocol
+meta import constructions.Common.Chain
 
 /-! Runs by evaluation at toy parameters. The prover has no turn in the graph: it chooses the
     declaration, so the honest prover is a declaration within the limits. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Policy.Toy
 open Verity Rounds Rounds.Execution Common

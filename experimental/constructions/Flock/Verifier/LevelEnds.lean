@@ -1,9 +1,13 @@
-import constructions.Flock.Verifier.QueriesGraph
-import constructions.Flock.Verifier.Recorded
+module
+
+public import constructions.Flock.Verifier.QueriesGraph
+public import constructions.Flock.Verifier.Recorded
 
 /-! The parts of a level around its queries as Core dataflows: the next
     level's commitment with its two samples, the last word, and the lanes
     that hide level 0. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

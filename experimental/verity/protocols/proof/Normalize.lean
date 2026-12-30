@@ -1,4 +1,10 @@
-import verity.protocols.Dataflow
+module
+
+public import verity.protocols.Dataflow
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Normalize a two-party public transcript for recursion. Every transmitted
    message is shared by both parties. A computation on those messages is
@@ -9,13 +15,6 @@ open Verity
 variable {I : Inputs} {p v : Party} {n : Nat}
 
 namespace Normalized
-
-/-- A slot is active when the source interaction uses it. Both parties
-    compute this from the prefix. Every challenge is still issued. -/
-inductive Slot (I : Inputs) (p v : Party) where
-  | reply {α : Type} (width : Nat) (request : I p α) (active : List Message → Bool)
-      (f : α → List Message → Option Message)
-  | challenge (slot : I v Message × Nat) (active : List Message → Bool)
 
 def Slot.active : Slot I p v → List Message → Bool
   | .reply _ _ use _ | .challenge _ use => use
@@ -51,7 +50,6 @@ def Normalized.canonicalSlots (n : Nat) (slots : List (Normalized.Slot I p v)) (
 
 /-- Public statement inputs occupy the first n positions. -/
 structure Normalized (I : Inputs) (p v : Party) (n : Nat) where
-  source : Interaction I p v (Fin n) Unit
   slots : List (Normalized.Slot I p v)
   decide : List Message → Bool
   canonical_of_decide : ∀ xs, decide xs → Normalized.canonicalSlots n slots xs
@@ -85,7 +83,7 @@ structure Layout (I : Inputs) (p v : Party) where
 def Build (I : Inputs) (p v : Party) (α : Type) :=
   (List Message → Bool) → Layout I p v → α × Layout I p v
 
-instance : Monad (Build I p v) where
+instance instMonadBuild : Monad (Build I p v) where
   pure x _ a := (x,a)
   bind f g active a := let (x,b) := f active a; g x active b
 
@@ -127,23 +125,13 @@ private def reuse {k : Type} (limit : Nat) (snapshot : Option (List Message)) (f
       rfl
     · rfl
 
-def single (f : (Fin n → Message) → Message) : WireFn n Unit := fun x =>
-  let y := f x
-  .pure fun _ => y
-
-def perform (input : Option (List Message)) (op : Move I p v Nat n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
+def perform (op : Send I p v Nat n) (args : Fin n → Wire) : Build I p v Wire := fun active a =>
   let emit := fun slot =>
     ((fun xs : List Message => xs[a.next]?.getD []),
       {a with slots := slot :: a.slots, next := a.next + 1})
   match op with
-  | .challenge slot => emit (.challenge slot active)
-  | .reply w req f => emit (.reply w req active fun x xs => f x fun i => args i xs)
-  | .compute f => ((share a.next input (single f) args).get (),a)
-
-theorem perform_eq (xs : List Message) :
-    @perform I p v n (some xs) = @perform I p v n none := by
-  funext op args active a
-  cases op <;> rfl
+  | .challenge slot _ => emit (.challenge slot active)
+  | .reply w req _ f => emit (.reply w req active fun x xs => f x fun i => args i xs)
 
 def compute {k : Type} (transcript : Option (List Message)) (f : WireFn n k)
     (args : Fin n → Wire) : Build I p v (Thunk (k → Wire)) :=
@@ -152,8 +140,8 @@ def compute {k : Type} (transcript : Option (List Message)) (f : WireFn n k)
 theorem compute_eq {K : Type} (xs : List Message) :
     @compute I p v n K (some xs) = @compute I p v n K none := rfl
 
-def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
-    Build I p v (Fin n → Wire) := fun active a =>
+def choose {K : Type} (b : Wire) (yes no : Unit → Build I p v (K → Wire)) :
+    Build I p v (K → Wire) := fun active a =>
   let valid := fun xs => a.valid xs && (!active xs || (b xs).length == 1)
   let arm := fun bit => fun xs => active xs && b xs == [bit]
   let (t,taken) := yes () (arm true) {a with valid}
@@ -165,7 +153,7 @@ def choose (b : Wire) (yes no : Unit → Build I p v (Fin n → Wire)) :
 -- path to a reply. Rebuild the lazy bindings with this prefix as their
 -- snapshot. The typed private request and width stay fixed.
 private def Arg : Slot I p v → Type
-  | @Slot.reply _ _ _ α .. => α
+  | @Slot.reply _ _ _ _ _ _ α .. => α
   | .challenge .. => Unit
 
 private def call (s : Slot I p v) : Arg s → List Message → Option Message :=
@@ -210,17 +198,55 @@ end Normalize
 open Normalize in
 /-- Reserve slots in source order. Both arms start with the same earlier
     wires. Only the selected outputs enter the shared continuation. -/
-def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
+def Normalize.schedule (graph : Protocol (Send I p v) (Fin n) Unit) : Normalized I p v n :=
   let build := fun input =>
-    graph.foldActions (m := Build I p v) (perform input) (compute input) (fun _ => choose)
+    graph.foldActions (m := Build I p v) perform (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
   let layout := prepareSlots (build none).2.slots.reverse (fun xs => (build (some xs)).2.slots.reverse)
-    (by intro xs; simp only [build,perform_eq,compute_eq])
-  ⟨graph,layout, (fun xs =>
+    (by intro xs; simp only [build,compute_eq])
+  ⟨layout, (fun xs =>
     let (out,a) := build (some xs)
     Normalized.canonicalSlots n a.slots.reverse xs && (a.valid xs && out () xs == [true])), by
       intro xs h
-      simp only [build,perform_eq,compute_eq,Bool.and_eq_true] at h
+      simp only [build,compute_eq,Bool.and_eq_true] at h
       exact h.1⟩
+
+namespace Normalized
+/-- A scheduled reply is computed on the prefix. Inactive replies need no
+    private input. Challenges are issued even on the inactive arm. -/
+def Slot.action : Slot I p v → Local I n
+  | .challenge slot _ => .issue v slot
+  | .reply width req active f =>
+    (.atParty p (.whenActive req active) (fun x xs =>
+      match x with
+      | none => some (List.replicate width false)
+      | some y => (f y xs).bind (Message.sized width)))
+
+/-- Wire each slot to the preceding messages. The first n wires are the
+    statement. Only the remaining k wires form the transcript. -/
+def emit (n k : Nat) : (ss : List (Slot I p v)) → {X : Type} → (past : List X) →
+    past.length + ss.length = n + k →
+    Protocol (Local I) X (Fin k)
+  | [], _, past, size =>
+    .ret ((past.drop n).get ∘ Fin.cast (by simp; simp at size; omega))
+  | slot :: ss, _, past, size =>
+    .letOp (.action slot.action) past.get
+      (emit n k ss (past.map Sum.inl ++ [.inr ()]) (by simp; simp at size; omega))
+
+def transcript (a : Normalized I p v n) :
+    Protocol (Local I) (Fin n) (Fin a.slots.length) :=
+  emit n a.slots.length a.slots (List.finRange n) (by simp)
+
+/-- Both arms reserve messages. The verifier checks the full transcript,
+    including padding. -/
+def graph (a : Normalized I p v n) : Protocol (Local I) (Fin n) Unit :=
+  Verity.Dataflow.Program.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
+    (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)) a.transcript.withInput
+
+end Normalized
+
+/-- Compile the inner graph to a fixed schedule with a verifier verdict. -/
+def normalize (source : Protocol (Send I p v) (Fin n) Unit) : Protocol (Local I) (Fin n) Unit :=
+  (Normalize.schedule source).graph
 
 end Rounds

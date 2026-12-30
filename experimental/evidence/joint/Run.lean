@@ -28,13 +28,13 @@ private def challenge (path : System.FilePath) (start : Bool) (p : Public) :
     return s!"{i}-{kind}"
   let fresh := fun (k : Exchange.Key) => do
     let b ← field path start (← next "challenge") (k.width/8)
-    if h : k.width = 8*b.size then return some (bitsOfBytes b ∘ Fin.cast h)
+    if h : k.width = 8*b.size then return some (Bits.ofBytes b ∘ Fin.cast h)
     throw (IO.userError "sampling width")
   let commit := fun first (_ : Unit) => ((select p p.root first).bind fun s =>
     (bits 64 s.digest).toOption).getD (fun _ => false)
   let (result,s) := Exchange.buildWith (Joint.sample (I := fun _ => Unit) p (fun _ => p.root) commit)
   let h ← s.drive Exchange.prover () ()
-    (fun _ b => do pin path start (← next "commitment") (bytesOfBits b)) fresh
+    (fun _ b => do pin path start (← next "commitment") (Bits.toBytes b)) fresh
   let some (some chosen) := result.run h.history | throw (IO.userError "sample")
   unless h.verdict == some true do throw (IO.userError "sample verdict")
   return (chosen.challenges,chosen.claim)
@@ -110,7 +110,7 @@ def main (args : List String) : IO Unit := do
     throw (IO.userError "Flock abort affected the memory attester")
   IO.println "Flock abort left the verifier incomplete. Both independent memory reports passed."
   let changed ← IO.ofExcept (declare I.publicFile store (changeByte prior) salt ps)
-  let mid ← IO.ofExcept (bits 64 (changeByte (bytesOfBits c.intermediate)))
+  let mid ← IO.ofExcept (bits 64 (changeByte (Bits.toBytes c.intermediate)))
   let swapped := fun i : Fin 2 => wire (i+1)
   let refused := fun (result : Except String Bool) => result.toOption != some true
   unless refused (verify changed c wire arrivals) &&
@@ -121,7 +121,7 @@ def main (args : List String) : IO Unit := do
   if Example.Projection.policy 64 1023 || (operands body (changeByte openings)).isOk ||
       (register encoded (changeByte rows.right)).isOk then
     throw (IO.userError "statement negative controls")
-  IO.FS.writeBinFile (path / "next") (bytesOfBits p.root)
+  IO.FS.writeBinFile (path / "next") (Bits.toBytes p.root)
   IO.println s!"Period {window} passed. RoPE 32 → 24 → 16, two Flock replies, two Pearl+ tiles, P2 storage and position {window%2}, egress."
   IO.println "Refused tighter policy, changed opening, changed registered operand, swapped tiles, changed prefix, changed intermediate digest and delayed egress."
   -- Independent test after the verdict. This cannot replace Flock.
@@ -129,7 +129,7 @@ def main (args : List String) : IO Unit := do
   let transparent : Joint.Proof (Bits (8*Trivial.disclosed)) := fun req => do
     let msg ← Exchange.publish (pure fun w => .pure w.proof)
     Exchange.check ((fun st b _ => st.any fun x =>
-      Trivial.directCheck x.body x.heads (bytesOfBits b)) <$> req <*> msg)
+      Trivial.directCheck x.body x.heads (Bits.toBytes b)) <$> req <*> msg)
   let test := fun v => (play window store p c rows wire arrivals transparent v).toOption.any
     fun r => r.verdict == some true
   unless test (← IO.ofExcept (bits Trivial.disclosed disclosed)) &&

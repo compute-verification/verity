@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Projection
-import security.Proofs.Transfer.Replay
+module
+
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Transfer.Replay
 
 /-! Only the selected parent of a high product can be unknown after the
 effective mask is fixed. The list on which we need concentration is
 chosen before this mask. The task input distribution is unrestricted. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program InputComplexity Classical
@@ -28,7 +32,7 @@ theorem Probes.masked_transfer {X : S × A → I → Bool} {T : S → J → Bool
     (work : g+(s+limit) ≤ budget.cTot) (bits : K+2*(s+limit) ≤ budget.kTot)
     (read : Fin q → C.Gate) :
     ∃ bad : S → Prop, den * hits seeds bad ≤ β * seeds.length ∧
-      ∀ u, ¬bad u → Reproducible data budget (fun x => E (u,x))
+      ∀ u, ¬bad u → CommOn data budget (fun x => E (u,x))
         (fun x => trace C feed X (u,x) ∘ read) := by
   obtain ⟨pin,same⟩ := pins (C := C) (feed := feed) (X := X) m
   have matchF w (hw : F w) := same w (.inl hw)
@@ -63,7 +67,7 @@ theorem by_masked_projection {hs : List H} {accept : S × A → H → Prop} {vie
     (feed : Z → C.Gate → I) (read : Z → Fin q → C.Gate)
     (independent : IndependentView hs view)
     (error : AcceptedOutside (pairs seeds xs) hs accept view E err scale)
-    (ban : Task.Hard xs (Within data · budget) Q δ den)
+    (ban : Task.Hard xs (Comm data · budget) Q δ den)
     (js : List J) (nd : js.Nodup) (all : ∀ j, j ∈ js)
     (cap : C.computedGates.length ≤ 2*js.length+s)
     (probes : ∀ z, den * hits (pairs seeds xs) (E z) ≤ α * (pairs seeds xs).length ∨

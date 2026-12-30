@@ -1,8 +1,12 @@
-import constructions.Common.Count
+module
+
+public import constructions.Common.Count
 
 /-! The counting: the family of coin sequences, a count along one coin, and a count at the first
     window that is bad. Every theorem is a COUNT over a family; no assumption. It reads neither the
     protocol nor a primitive. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PoUB
 open Verity Common

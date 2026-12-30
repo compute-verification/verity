@@ -1,4 +1,8 @@
-import verity.circuits.Description
+module
+
+public import verity.circuits.Description
+
+@[expose] public section
 
 namespace Verity.CircuitDescription
 variable {Op : Nat → Type}

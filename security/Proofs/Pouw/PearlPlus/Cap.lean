@@ -203,73 +203,17 @@ theorem credited_cols {r : UnitRecord} {rows cols : List ℕ} (hband : ∀ j ∈
 theorem rowsFailure_filler {r : UnitRecord} {rows cols : List ℕ} {ops : Words.Ops}
     (h : Rule.rowsFailure r rows cols ops = none) {x : ℕ} (hx : x < rows.length) (hf : r.realRows ≤ rows[x]) :
     (ops.a.x[x]!.any fun w => w != 0) = false := by
-  unfold Rule.rowsFailure at h
-  dsimp only [Id.run, bind, pure] at h
-  split at h
-  · rename_i r' heq
-    have hs := Sample.forIn_some ?_ heq
-    · obtain ⟨m, rfl⟩ := hs
-      cases h
-    · intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩
-  · rename_i heq
-    have hall := Sample.forIn_none _ _ ?_ heq
-    rotate_left
-    · intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩
-    have hmem := hall ("A", rows[x], ops.a, x, Rule.Kind.filler) (List.mem_append_left _ (List.mem_map.2
-      ⟨(rows[x], x), List.mem_zipIdx_iff_getElem?.2 (by simp [hx]), by
-        dsimp only
-        rw [ite_eq_left (show rows[x] ≥ r.realRows from hf)]⟩))
-    dsimp only at hmem
-    simp only [show (Rule.Kind.filler == Rule.Kind.filler) = true from rfl, ↓reduceIte] at hmem
-    split at hmem
-    · cases hmem
-    · rename_i hz
-      exact Bool.eq_false_iff.2 hz
+  have pass := (Sample.rowsFailure_checked h).1 x hx
+  rw [ite_eq_left (show rows[x] ≥ r.realRows from hf)] at pass
+  exact pass
 
 theorem rowsFailure_excluded {r : UnitRecord} {rows cols : List ℕ} {ops : Words.Ops}
     (h : Rule.rowsFailure r rows cols ops = none) {x : ℕ} (hx : x < rows.length) (hlt : rows[x] < r.realRows)
     (hex : r.excludedA.contains rows[x] = true) :
     Rule.rowPasses ops.a.rho[x]! ops.a.alpha[x]! ops.a.x[x]! = false := by
-  unfold Rule.rowsFailure at h
-  dsimp only [Id.run, bind, pure] at h
-  split at h
-  · rename_i r' heq
-    have hs := Sample.forIn_some ?_ heq
-    · obtain ⟨m, rfl⟩ := hs
-      cases h
-    · intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩
-  · rename_i heq
-    have hall := Sample.forIn_none _ _ ?_ heq
-    rotate_left
-    · intro a
-      try dsimp only
-      repeat' split
-      all_goals first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩
-    have hmem := hall ("A", rows[x], ops.a, x, Rule.Kind.excluded) (List.mem_append_left _ (List.mem_map.2
-      ⟨(rows[x], x), List.mem_zipIdx_iff_getElem?.2 (by simp [hx]), by
-        dsimp only
-        rw [ite_eq_right (Nat.not_le.2 hlt), ite_eq_left hex]⟩))
-    dsimp only at hmem
-    simp only [show (Rule.Kind.excluded == Rule.Kind.filler) = false from rfl,
-      show (Rule.Kind.excluded == Rule.Kind.voluntary) = false from rfl,
-      show (Rule.Kind.excluded == Rule.Kind.credited) = false from rfl,
-      show (Rule.Kind.excluded == Rule.Kind.excluded) = true from rfl] at hmem
-    simp only [Bool.false_eq_true, ↓reduceIte, Bool.true_and, Bool.false_and, Bool.false_or] at hmem
-    split at hmem
-    · cases hmem
-    · split at hmem
-      · cases hmem
-      · rename_i hrp
-        exact Bool.eq_false_iff.2 hrp
+  have pass := (Sample.rowsFailure_checked h).1 x hx
+  rw [ite_eq_right (Nat.not_le.2 hlt), ite_eq_left hex] at pass
+  exact pass
 
 /-- A tile whose rows keep the rules and that is within the check's bound passes `check_opened`. -/
 theorem checkOpened_none {s : Scheme} {r : UnitRecord} {rows cols : List ℕ} {ops : Words.Ops}
@@ -618,7 +562,7 @@ theorem tileMendInertWork_cells {Q R S : Type} (sem : PearlCSem Q R S) (U : Pouw
   push_cast
   refine Finset.sum_congr rfl fun i hi => Finset.sum_congr rfl fun j hj => ?_
   have h : i < (U.layout.shape u).m ∧ j < (U.layout.shape u).n := ⟨hP i hi, hC j hj⟩
-  simp only [cellM, dif_pos h]
+  simp only [cellM, dite_eq_left h]
 
 /-! ## The game's forming elements, row by row -/
 
@@ -1521,7 +1465,7 @@ theorem tile_bound (hT : Properties.Pouw.PearlPlus.TileAcceptMeans) (hK : Proper
         j < (U.layout.shape ((auditTiling 64 64 U.layout).unit g)).n := ⟨him, hjn⟩
     show Cap.cellM (semH3 saltOf rootOf : PearlCSem Q R S) U ((auditTiling 64 64 U.layout).unit g) c.act i j ≤
       Rule.wordMend ea eb
-    simp only [Cap.cellM, dif_pos h]
+    simp only [Cap.cellM, dite_eq_left h]
     exact MendSim.wordMend_le _ hA (hendB j eb hq' hjn)
   rw [Cap.rowInertWork_sum_mend _ _ words elems endsA endsB hlen (hle.trans hlA.symm), hsumW] at hcap
   simp only [Rule.INERT_BOUND_NUM, Rule.INERT_BOUND_DEN, Nat.one_mul] at hcap

@@ -1,8 +1,12 @@
-import verity.runtime.Runtime
+module
+
+public import verity.runtime.Runtime
 
 /-! The run of an argument: a graph executed against any behaviour of its
     parties. The interpreter is the runtime's. Nothing here numbers the
     graph or fixes a construction. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Rounds
 open Verity
@@ -16,11 +20,11 @@ abbrev Record := Array (Option Message)
     from its index in execution order, the action and the arguments
     delivered to it. It may refuse, send anything, or have effects. -/
 abbrev Handler (I : Inputs) (m : Type → Type) :=
-  ∀ {k : Nat}, Nat → Action I k → List Message → m (Option Message)
+  ∀ {k : Nat}, Nat → Local I k → List Message → m (Option Message)
 
 /-- Answer one action and record the result. An action with a missing
     argument is not reached: it asks nothing and records an absent result. -/
-def Handler.record (reply : Handler I m) {k : Nat} (a : Action I k) (xs : Option (List Message)) :
+def Handler.record (reply : Handler I m) {k : Nat} (a : Local I k) (xs : Option (List Message)) :
     StateT Record m (Option Message) := fun h => do
   let y ← match xs with
     | none => pure none
@@ -29,7 +33,7 @@ def Handler.record (reply : Handler I m) {k : Nat} (a : Action I k) (xs : Option
 
 /-- Execute a graph against a handler. The result is the graph's own, with
     the record of the run. -/
-def Graph.interact {n : Nat} (g : Graph I n) (reply : Handler I m) (input : Fin n → Message) :
+def Protocol.interact {n : Nat} (g : Protocol (Local I) (Fin n) Unit) (reply : Handler I m) (input : Fin n → Message) :
     m (Option Message × Record) := do
   let (out,h) ← (interactFlow g (fun a => a) reply.record (fun _ _ => pure ()) (some ∘ input)).run
     (Array.ofFn (some ∘ input))

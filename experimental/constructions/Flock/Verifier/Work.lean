@@ -1,10 +1,17 @@
-import evidence.Constructions.Flows.Runs
-import constructions.Flock.Verifier.Decision
-import constructions.Flock.Masked
+module
+
+public import evidence.Constructions.Flows.Runs
+public import constructions.Flock.Verifier.Decision
+public import constructions.Flock.Masked
+meta import evidence.Constructions.Flows.Runs
+meta import constructions.Flock.Verifier.Decision
+meta import constructions.Flock.Masked
 
 /-! The decision's steps: how many each graph runs, both arms of its
     conditionals alike, then how many an accepted decision runs, in the
     setting's parameters. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

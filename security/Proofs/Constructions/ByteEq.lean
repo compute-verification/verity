@@ -1,3 +1,5 @@
+module
+
 /-!
 # Equality of byte strings, decided
 
@@ -5,9 +7,11 @@
 `Verity.Constructions.ByteEq`.
 -/
 
+@[expose] public section
+
 namespace Verity.Constructions.ByteEq
 
-scoped instance : LawfulBEq ByteArray where
+scoped instance instLawfulBEqByteArray_proofs : LawfulBEq ByteArray where
   eq_of_beq h := ByteArray.ext (beq_iff_eq.1 h)
   rfl {a} := show (a.data == a.data) = true from beq_iff_eq.2 rfl
 

@@ -1,9 +1,14 @@
-import security.Proofs.Transfer.ProbedGroups
-import security.Proofs.Examples.Transfer.LongCircuit
-import security.Proofs.Examples.Transfer.LongTests
+module
+
+public import security.Proofs.Examples.Transfer.LongCircuit
+public import security.Proofs.Examples.Transfer.LongTests
 
 /-! The dependence on the coins and five tests for either mask distribution. The
     circuit, sampling rule and private task do not appear here. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program Classical
@@ -11,8 +16,8 @@ variable {V : Type} {t m n h : Nat}
 
 /-- Each test can be forced by changing at most six seed bits independently
     of the length or width of a matrix. -/
-structure Tests (u Δ : Nat) (Y : (V → Bool) → Cell t m × Slot n → Bool) : Prop where
-  locality : Locality Y u Δ
+structure Tests (u maxDegree : Nat) (Y : (V → Bool) → Cell t m × Slot n → Bool) : Prop where
+  locality : Locality Y u maxDegree
   different : ∀ i j a b, (i,a) ≠ (j,b) → Forceable 6
     (fun z => Y z (i,a) ≠ Y z (j,b))
   zeros : ∀ i j, i ≠ j → ∀ a b, Forceable 6

@@ -1,18 +1,20 @@
-import constructions.PearlPlus.Protocol
-import constructions.PearlPlus.Honest
-import constructions.PearlPlus.Count
-import constructions.PearlPlus.Sound
-import constructions.PearlPlus.Converse
-import constructions.PearlPlus.Headline
-import constructions.PearlPlus.Accounting
-import constructions.PearlPlus.Numbers
-import constructions.PearlPlus.Instance
-import constructions.PearlPlus.Open
-import constructions.PearlPlus.Breaks
-import constructions.PearlPlus.Complete
-import constructions.PearlPlus.Satisfiable
-import constructions.PearlPlus.Matches
-import constructions.PearlPlus.MatrixWords
+module
+
+public import constructions.PearlPlus.Protocol
+public import constructions.PearlPlus.Exchange
+public import constructions.PearlPlus.Count
+public import constructions.PearlPlus.Sound
+public import constructions.PearlPlus.Converse
+public import constructions.PearlPlus.Headline
+public import constructions.PearlPlus.Accounting
+public import constructions.PearlPlus.Numbers
+public import constructions.PearlPlus.Instance
+public import constructions.PearlPlus.Open
+public import constructions.PearlPlus.Breaks
+public import constructions.PearlPlus.Complete
+public import constructions.PearlPlus.Satisfiable
+public import constructions.PearlPlus.Matches
+public import constructions.PearlPlus.MatrixWords
 
 /-! # Pearl+
 
@@ -23,33 +25,40 @@ then restrict the result to a tile. `noisyMatmul_tile` proves that restricting t
 operands and the original noise factors first gives the same result. The challenge
 determines the noise for the whole multiplication. Changing a draw never regenerates it.
 
-* `Toy.forcedMatmul_words` connects the typed calculation modulo 2^16 to the words
+* `Toy.modular_words` connects the typed calculation modulo 2^16 to the words
   the verifier reads. `Toy.denoises` proves exact recovery for both toy samplers.
-* `INT.reference` and `NCP.reference` compare both outputs with the integer protocols.
-  `INT.correct` and `NCP.correct` give exactness on signed 7-bit inputs for k ≤ 2¹⁹ − 1.
-* `INT.TwoRows.useful` and `INT.TwoRows.agrees` compare a 2×1 integer example with
-  two binary products. `INT.TwoRows.bounds` and `INT.TwoRows.transfer` concern the low
-  bits of the two accumulators. The example uses three independent challenge bits
-  and lies outside the deployed shape range.
-* `FP8.checkedTile` in `MatmulVerifier.lean` compares the verifier's product calculation
+* `d1_reference` and `ncp_reference` compare both outputs with the integer protocols.
+  `d1_correct` and `ncp_correct` give exactness on signed 7-bit inputs for k ≤ 2¹⁹ − 1.
+* `TwoRows.useful` and `TwoRows.agrees` compare a 2×1 integer example with
+  two binary products. `TwoRows.bounds` gives the gate, source and communication
+  bounds for the low bits of the two accumulators. The example uses three
+  independent challenge bits and lies outside the deployed shape range.
+* `pearlFP8_checkedTile` in `MatmulVerifier.lean` compares the verifier's product calculation
   with the full multiplication in `evidence/Constructions/Accounting/Matmul.lean`.
   For valid selected rows, a successful calculation returns exactly the selected
   words of C and U in order, including repeats. Both computations also agree on
   the BF16 conversion of U, including failure.
-* `FP8.reference` and `FP4.reference` compare the arithmetic with the numerical
-  models. `FP4.response_eq` shows why changing the application conversion
+* `pearlFP8_reference` and `pearlFP4_reference` recover the reference layout
+  and noise. Each format's `noisyMatmul_reference` compares the arithmetic with
+  its numerical model. `pearlFP4_response_eq` shows why changing the application conversion
   leaves the checked words alone.
-* `Scheme.forcedMatmul` pairs a decoded value with the checked product. `Scheme.leaves`
+* `Scheme.decodedProduct` pairs a decoded value with the checked product. `Scheme.leaves`
   relates the honest commitment to those same words in `Witness.inputs` order.
   A failed product keeps the wire format's zero placeholder.
 
-## Interaction and accounting
+## Execution and accounting
 
-The declaration fixes the operand roots. `Rounds.pouw` issues a challenge, receives a
+Read `Protocol.lean` for the placed program and `Exchange.lean` for execution.
+`Sound.lean` covers any prover. `Instance.lean` instantiates the general results
+and runs both the honest and forged provers.
+
+The declaration fixes the roots of B. `program` issues a challenge, receives a
 ticket committing the digests, issues the sample challenge and receives the selected rows
 and paths. `ticket_fixed` fixes the ticket before sampling. The prover chooses the calls
 and their sizes after the first challenge.
 
+* `projected_eq` proves agreement with the deployed graph on the verdict, first reply
+  and every delivered message up to a refusal. The verifier's final test is local.
 * `verdict_eq`, `accepted` and `opened_holds` give `Tile.Holds` for each requested tile.
   `EverySampledProduct.of_verdict` keeps repeated draws and their separate work flags.
   `Tile.Holds.result` transports an arithmetic law to the opened inputs.
@@ -94,3 +103,5 @@ See `sample_not_uniform` and `within_all` for the limits of these bounds.
   `Toy.instance_matches` illustrates it. `saving_operands` applies to that family
   when the bits are novel. A digest alone does not locate product wires.
 -/
+
+@[expose] public section

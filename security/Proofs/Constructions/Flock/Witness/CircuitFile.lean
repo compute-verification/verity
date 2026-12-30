@@ -1,6 +1,9 @@
-import Proofs.Flock.SessionLoop.Concrete.Inputs
-import Proofs.Flock.SessionLoop.Concrete.Sizes
-import Proofs.Flock.Soundness.Refine.Walk
+module
+
+public import Proofs.Flock.SessionLoop.Concrete.Inputs
+public import Proofs.Flock.SessionLoop.Concrete.Sizes
+public import Proofs.Flock.Soundness.Refine.Walk
+public meta import Lean.Elab.SyntheticMVars
 
 /-!
 # A circuit file with a committed output, and what `HmOut.parseCommit` makes of it
@@ -14,6 +17,8 @@ fixed nets are the parameters `ls` and `lh`, so that no term here asks the kerne
 `HmOut.parseCommit`'s. Their hypotheses are the facts `FixedNetsBuild` gives of the two nets, the file's two digests and
 the canonical forms the parse compares.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the walks below step through the parse and leave closed checks to the kernel
@@ -31,7 +36,7 @@ def natOf (b : ByteArray) : ℕ := b.data.toList.foldl (fun a x => 256 * a + x.t
 
 open Lean Meta Elab Term in
 /-- The numeral the kernel's `whnf` takes the closed `e` to. -/
-def kernelNat (e : Expr) : TermElabM ℕ := do
+meta def kernelNat (e : Expr) : TermElabM ℕ := do
   match Kernel.whnf (← getEnv) {} e with
   | .ok (.lit (.natVal n)) => return n
   | _ => throwError "the kernel does not compute{indentExpr e}"

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Complete.Decodes
-import Proofs.Constructions.Flock.Direct.SettlesRun
-import Proofs.Constructions.Flock.Complete.Sample
+module
+
+public import Proofs.Constructions.Flock.Complete.Decodes
+public import Proofs.Constructions.Flock.Direct.SettlesRun
+public import Proofs.Constructions.Flock.Complete.Sample
 
 /-!
 # The verifier's accept of the honest run
@@ -8,6 +10,8 @@ import Proofs.Constructions.Flock.Complete.Sample
 `kernel_accepts`: `Flock.verify` accepts the honest record and proof files wherever no zerocheck outer coin is one.
 `verifyWith_served`: a mode's verifier accepts a record written at a setting it serves where its check does.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

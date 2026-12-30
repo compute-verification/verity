@@ -1,7 +1,11 @@
-import constructions.Flock.Prover.Commit
+module
+
+public import constructions.Flock.Prover.Commit
 
 /-! The verifier's graph accepts the prover's openings: for every tree and
     every position, of any size and any scheme of a fixed digest width. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

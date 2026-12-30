@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Statement.Executable
-import Proofs.Flock.Soundness.ExecPlacement
-import Proofs.Flock.VBridge.Unit
+module
+
+public import Proofs.Constructions.Flock.Statement.Executable
+public import Proofs.Flock.Soundness.ExecPlacement
+public import Proofs.Flock.VBridge.Unit
 
 /-!
 # The executable's table is placed in the statement the verifier accepted
@@ -8,6 +10,8 @@ import Proofs.Flock.VBridge.Unit
 `placed`: for a flat unit whose inputs carry their sources (`InputsCopy`), the table is placed in the block R1CS of the
 statement it reads (`Reads`). Instance `h`, the `k`-th of the table, is template instance `k % g` of block `k / g`.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

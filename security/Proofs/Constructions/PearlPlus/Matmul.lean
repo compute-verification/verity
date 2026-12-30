@@ -43,57 +43,56 @@ private theorem add_eq (A B : Mat) :
     add (restrict m n A) (restrict m n B) =
       restrict m n (fun i j => wrap32 (A i j + B i j)) := rfl
 
-theorem reference {Q R S : Type} (P : Params Q R S) (H : Q → R) (c : S)
+end Constructions.Matmul.INT
+
+namespace Constructions.Matmul
+section
+open Pouw INT
+variable {Q R S : Type} {m k n : Nat}
+
+/-- Local correctness for every challenge and every choice of noise factors. -/
+theorem d1_correct (params : D1.Params Q R S) (oracle : Q → R) (instanceId weightId : Nat)
+    (challenge : S) (A : Operand ℤ m k) (B : Operand ℤ k n) (i : Fin m) (j : Fin n)
+    (hk : k ≤ 2 ^ 19 - 1)
+    (ha : ∀ l < k, InInt7 (A.data i l)) (hb : ∀ l < k, InInt7 (B.data l j)) :
+    (d1 params oracle instanceId weightId challenge A B).1 i j = mm k A.data B.data i j := by
+  simp only [d1, noisyMatmul, addNoise, INT.removeNoise, mul_eq, add_eq]
+  rw [partial_eq _ _ (Nat.le_refl _)]
+  exact Proofs.int32Decode k params.r A.data B.data _ _ _ _ i j hk ha hb
+
+theorem ncp_correct (params : NCP.Params Q R S) (oracle : Q → R) (instanceId weightId : Nat)
+    (challenge : S) (A : Operand ℤ m k) (B : Operand ℤ k n) (i : Fin m) (j : Fin n)
+    (hk : k ≤ 2 ^ 19 - 1)
+    (ha : ∀ l < k, InInt7 (A.data i l)) (hb : ∀ l < k, InInt7 (B.data l j)) :
+    (ncp params oracle instanceId weightId challenge A B).1 i j = mm k A.data B.data i j :=
+  NCP.RouteUProofs.mmWU_full 128 _ _ _ hk ha hb
+
+-- Resolve a declared instance only at the comparison with the security experiment.
+theorem d1_reference (P : D1.Params Q R S) (H : Q → R) (c : S)
     (W : Workload) (u : Nat) (A : Mat) :
     let sh := W.layout.shape u
-    let result := forcedMatmul P H W u c A
+    let w := W.layout.fixedId u
+    let result := d1 P H u w c (m := sh.m) (k := sh.k) (n := sh.n) ⟨A⟩ ⟨W.fixed w⟩
     result.1 = restrict sh.m sh.n (P.refOut H c W u A) ∧
     ∀ t, result.2 t = restrict sh.m sh.n (P.refChecked H c W u A t) := by
-  intro sh result
-  unfold result forcedMatmul noisyMatmul
-  dsimp only
-  simp only [addNoise, removeNoise, mul_eq, add_eq]
+  intro sh w result
+  simp only [result, d1, noisyMatmul, addNoise, INT.removeNoise, mul_eq, add_eq]
   constructor
   · rw [partial_eq _ _ (Nat.le_refl _)]
     rfl
   · intro t
     exact partial_eq _ _ (min_le_right _ _)
 
-/-- The useful product is exact for every challenge, regardless of the noise factors. -/
-theorem correct {Q R S : Type} (P : Params Q R S) (H : Q → R) (W : Workload) (u : Nat) (c : S) (A : Mat)
-    (i : Fin (W.layout.shape u).m) (j : Fin (W.layout.shape u).n)
-    (hk : (W.layout.shape u).k ≤ 2 ^ 19 - 1)
-    (ha : ∀ l < (W.layout.shape u).k, InInt7 (A i l))
-    (hb : ∀ l < (W.layout.shape u).k, InInt7 (W.fixed (W.layout.fixedId u) l j)) :
-    (forcedMatmul P H W u c A).1 i j = mm (W.layout.shape u).k A (W.fixed (W.layout.fixedId u)) i j := by
-  rw [(reference P H c W u A).1]
-  let E := P.actF H c W u A
-  let F := P.wtF H c W u
-  exact Proofs.int32Decode _ P.r A _ E.1 E.2 F.1 F.2 i j hk ha hb
-
-end Constructions.Matmul.INT
-
-namespace Constructions.Matmul.NCP
-open Pouw
-variable {Q R S : Type} (P : Pouw.NCP.Params Q R S) (H : Q → R) (W : Workload) (u : Nat) (c : S) (A : Mat)
-
-theorem reference :
+theorem ncp_reference (P : NCP.Params Q R S) (H : Q → R) (c : S)
+    (W : Workload) (u : Nat) (A : Mat) :
     let sh := W.layout.shape u
-    let result := forcedMatmul P H W u c A
-    result.1 = INT.restrict sh.m sh.n (P.refOutU 128 H c W u A) ∧
-    ∀ t, result.2 t = INT.restrict sh.m sh.n (P.YU 128 H c W u A t) :=
+    let w := W.layout.fixedId u
+    let result := ncp P H u w c (m := sh.m) (k := sh.k) (n := sh.n) ⟨A⟩ ⟨W.fixed w⟩
+    result.1 = restrict sh.m sh.n (P.refOutU 128 H c W u A) ∧
+    ∀ t, result.2 t = restrict sh.m sh.n (P.YU 128 H c W u A t) :=
   ⟨rfl, fun _ => rfl⟩
 
-theorem correct (i : Fin (W.layout.shape u).m) (j : Fin (W.layout.shape u).n)
-    (hk : (W.layout.shape u).k ≤ 2 ^ 19 - 1)
-    (ha : ∀ l < (W.layout.shape u).k, InInt7 (A i l))
-    (hb : ∀ l < (W.layout.shape u).k, InInt7 (W.fixed (W.layout.fixedId u) l j)) :
-    (forcedMatmul P H W u c A).1 i j = mm (W.layout.shape u).k A (W.fixed (W.layout.fixedId u)) i j :=
-  Pouw.NCP.RouteUProofs.mmWU_full 128 _ _ _ hk ha hb
-
-end Constructions.Matmul.NCP
-
-namespace Constructions.Matmul
+end
 open Common Pouw.Fp8Atom Pouw.PearlC Pouw.PearlC.RowCircuit
 open Pouw.PearlC.PeelExact Pouw.PearlC.PeelExactP
 open PouwVerifier.PearlPlus.Rule (yOf)
@@ -103,7 +102,7 @@ variable {m k n r s : Nat}
 namespace FP8
 
 /-- Arithmetic used by the Pearl+ verifier. -/
-def hopper : GroupSum := ⟨hopperE4m3K32, by decide⟩
+@[expose] def hopper : GroupSum := ⟨hopperE4m3K32, by decide⟩
 
 theorem noisyMatmul_tile (p : GroupSum) (z : Noise m n k 32)
     (I : Fin r → Fin m) (J : Fin s → Fin n) (A : Matrix ℚ m k) (B : Matrix ℚ k n) :
@@ -128,7 +127,7 @@ theorem dot_value (p : GroupSum) (a b : Fin k → Code) {t : Nat}
 
 /-- On whole steps, the BF16 result comes from the reference corrected
 word. Every returned response has the reference ticket value. -/
-theorem reference {Q R S : Type} (p : GroupSum) (prices : Prices)
+theorem noisyMatmul_reference {Q R S : Type} (p : GroupSum) (prices : Prices)
     (noise : (Q → R) → S → (W : Workload) → (u : Nat) → Codes →
       Noise (W.layout.shape u).m (W.layout.shape u).n (W.layout.shape u).k Params.pi.r)
     (H : Q → R) (c : S) (W : Workload) (u : Nat) (act : Codes)
@@ -292,7 +291,7 @@ private theorem dot_value (hk : 0 < k ∧ 64 ∣ k)
 
 /-- The model determines U and the response. Apply any cellwise output conversion
     to the same U and both original scales. -/
-theorem reference {Q R S : Type}
+theorem noisyMatmul_reference {Q R S : Type}
     (lines : (Q → R) → S → (W : Workload) → (u : Nat) → Codes →
       Lines4 (W.layout.shape u).m (W.layout.shape u).n (W.layout.shape u).k)
     (H : Q → R) (c : S) (W : Workload) (u : Nat) (act : Codes)
@@ -322,13 +321,35 @@ theorem reference {Q R S : Type}
   exact ⟨eq, fun i j => congrArg (fun M => (M i j).bind fun u => output u (a.scale i) (b.scale j)) eq,
     fun _ _ => rfl, fun i j _ h => dot_value hk ab.1 ab.2 i j (a.codes i) (b.codes j) (ha i) (hb j) h⟩
 
+end FP4
+
+-- At the experiment boundary, weights are stored by output column.
+-- These equalities let both noisyMatmul_reference theorems apply verbatim.
+theorem pearlFP8_reference {Q R : Type} (base : PearlCSem Q R (List Nat)) (H : Q → R)
+    (params : FP8.GroupSum) (challenge : List Nat)
+    (rootB : Nat → List Nat) (W : Workload) (u : Nat) (act : Codes) :
+    let sh := W.layout.shape u
+    let w := W.layout.fixedId u
+    let z := (sha512Sem base id rootB).noise H challenge W u act
+    pearlFP8 params u (rootB w) challenge (m := sh.m) (k := sh.k) (n := sh.n)
+      ⟨act⟩ ⟨flip (W.fixed w)⟩ =
+    FP8.noisyMatmul params z (wordsVal sh.m sh.k act) (flip (wordsVal sh.n sh.k (W.fixed w))) := rfl
+
+theorem pearlFP4_reference {Q R : Type} (base : Fp4Sem Q R (List Nat)) (H : Q → R)
+    (params : FP4.Params) (challenge : List Nat)
+    (rootB : Nat → List Nat) (W : Workload) (u : Nat) (act : Codes) :
+    let sh := W.layout.shape u
+    let w := W.layout.fixedId u
+    let z := (sha512Fp4Sem base id params.rootA rootB).lines H challenge W u act
+    pearlFP4 params u (rootB w) challenge (m := sh.m) (k := sh.k) (n := sh.n)
+      ⟨act⟩ ⟨flip (W.fixed w)⟩ =
+    FP4.noisyMatmul params.unscale z (wordsVal sh.m sh.k act) (flip (wordsVal sh.n sh.k (W.fixed w))) := rfl
+
 /-- Choosing a different application conversion, even one that rejects a
     corrected word, cannot change the response. -/
-theorem response_eq (other : Nat → Nat → Nat → Option Nat)
-    (rootA : List Nat → Nat → Codes → List Nat) (rootB : Nat → List Nat)
-    (W : Workload) (unit : Nat) (challenge : List Nat) (A : Codes) :
-    (forcedMatmul output rootA rootB W unit challenge A).2 =
-    (forcedMatmul other rootA rootB W unit challenge A).2 := rfl
+theorem pearlFP4_response_eq (params : FP4.Params) (other : Nat → Nat → Nat → Option Nat)
+    (instanceId : Nat) (rootB challenge : List Nat) (A : Operand Nat m k) (B : Operand Nat k n) :
+    (pearlFP4 params instanceId rootB challenge A B).2 =
+    (pearlFP4 {params with unscale := other} instanceId rootB challenge A B).2 := rfl
 
-end FP4
 end Constructions.Matmul

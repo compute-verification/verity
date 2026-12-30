@@ -1,4 +1,10 @@
-import security.Proofs.Accounting.Hardware
+module
+
+public import security.Proofs.Accounting.Hardware
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Pebbling
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type}

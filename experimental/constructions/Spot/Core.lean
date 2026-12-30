@@ -1,8 +1,12 @@
-import constructions.Spot.Circuit
-import security.Proofs.Protocols.SPOT.Sound
+module
+
+public import constructions.Spot.Circuit
+public import security.Proofs.Protocols.SPOT.Sound
 
 /-! Core's two-stage statements as values of `headline`: Core's `two_stage_extracted` and
     `two_stage_sound`, with Core's own statements, proved from the theorem for any stages. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Spot
 open Verity Verity.Security Common

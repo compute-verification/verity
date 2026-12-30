@@ -1,6 +1,12 @@
-import evidence.legacy.Verity
-import verity.protocols.Encoding
-import PouwPearlPlus.Tile
+module
+
+public import evidence.legacy.Verity
+public import verity.protocols.Encoding
+public import PouwPearlPlus.Tile
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 open PouwVerifier.PearlPlus PouwCommit
 
@@ -60,7 +66,7 @@ def proveTile {I : Exchange.Inputs} (p : Roots)
     (opening : I Exchange.prover → Bits (8*size)) (bind : ByteArray → Bool) :
     Exchange.Script I Unit :=
   discard <| Exchange.checkedMessage Exchange.prover (pure fun w => .pure (opening w)) (pure fun b _ =>
-    let wire := bytesOfBits b
+    let wire := Bits.toBytes b
     bind wire && verifyTile p wire == .pass)
 
 end Verity.PearlPlus

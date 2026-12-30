@@ -1,4 +1,7 @@
-import constructions.ForcedReads.Honest
+module
+
+public import constructions.ForcedReads.Honest
+meta import constructions.ForcedReads.Honest
 
 /-! Sealstacking and its mitigation by resealing: the two rules over a sequence of events with times,
     the theorem that under both a credited block's data is older than every key in use, a sequence
@@ -8,6 +11,8 @@ import constructions.ForcedReads.Honest
     what the read must answer, and the prover, which starts both, keeps the old encoding until its read
     is done. The read is credited by the block's state at the moment its index was sent. In the graph a
     read's three messages are consecutive. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

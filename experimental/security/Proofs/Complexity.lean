@@ -1,13 +1,19 @@
-import verity.circuits.Evaluation
-import security.Definitions.Complexity
-import verity.circuits.Query
+module
+
+public import verity.circuits.Evaluation
+public import security.Definitions.Complexity
+public import verity.circuits.Query
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Verity.Complexity
 open CircuitDescription
 variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop)
   {X : Run → I → Bool} {Y : Run → J → Bool} {Z : Run → L → Bool}
 
-private theorem route (h : X ⟶[eval, E, c] Y) (f : I → L)
+theorem route (h : X ⟶[eval, E, c] Y) (f : I → L)
     (wiring : ∀ w, E w → Z w ∘ f = X w) : Z ⟶[eval, E, c] Y := by
   obtain ⟨d,b,g,o,h⟩ := h
   refine ⟨d,b,f ∘ g,o,fun w hw => ?_⟩
@@ -24,16 +30,13 @@ theorem relax (h : X ⟶[eval, E, c, k] Y) (hc : c ≤ r) (hk : k ≤ a) :
     X ⟶[eval, E, r, a] Y := by
   obtain ⟨μ,d,b,g,o,h⟩ := h
   let msg (w : Run) (i : Fin a) := if t : i.val < k then μ w ⟨i.val,t⟩ else false
-  refine ⟨msg,d,Nat.le_trans b hc,Sum.map id (Fin.castLE hk) ∘ g,o,?_⟩
-  intro w hw
-  have eq : joint X msg w ∘ Sum.map id (Fin.castLE hk) = joint X μ w := by
-    funext i
-    cases i with
-    | inl _ => rfl
-    | inr j => simp [joint,msg,j.isLt]
-  change d.evaluate eval ((joint X msg w ∘ Sum.map id (Fin.castLE hk)) ∘ g) ∘ o = Y w
-  rw [eq]
-  exact h w hw
+  refine ⟨msg,?_⟩
+  apply route eval E (c := r) ⟨d,Nat.le_trans b hc,g,o,h⟩ (Sum.map id (Fin.castLE hk))
+  intro w _
+  funext i
+  cases i with
+  | inl _ => rfl
+  | inr j => simp [joint,msg,j.isLt]
 
 /-- A dependency consumes no further bits exactly when an ordinary
     circuit on the available values suffices. -/

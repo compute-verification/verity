@@ -1,4 +1,6 @@
-import Proofs.Constructions.Policy.Sound
+module
+
+public import Proofs.Constructions.Policy.Sound
 
 /-!
 # A complying program is accepted
@@ -7,6 +9,8 @@ import Proofs.Constructions.Policy.Sound
 a declared circuit whose division meets the limits is accepted. The verdict premise is what the deployed check asks of
 a case's form: it refuses some that the gate-by-gate reference takes (`InferenceOnlyVerifier.Desc`, "Refusals").
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -22,7 +26,7 @@ for or against. Decidable. -/
 def Formed (p : Params) (c : Commitment) (e : Evidence) : Prop :=
   names p c = true ∧ (InferenceOnlyVerifier.Theta.evaluate (instanceOf p e) (trustedOf p c)).toBool = true
 
-instance : Decidable (Formed p c e) := inferInstanceAs (Decidable (_ ∧ _))
+instance instDecidableFormed : Decidable (Formed p c e) := inferInstanceAs (Decidable (_ ∧ _))
 
 /-- **Completeness**: a formed case whose declared division meets the auditor's limits is accepted. -/
 theorem complete (formed : Formed p c e) (fixed : l.FixedIn p) (decl : Declares p e d) (h : Complies l d) :

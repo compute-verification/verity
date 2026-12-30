@@ -1,4 +1,8 @@
-import evidence.legacy.Composition
+module
+
+public import evidence.legacy.Composition
+
+@[expose] public section
 
 namespace Exchange
 open Verity (Bits Packed)

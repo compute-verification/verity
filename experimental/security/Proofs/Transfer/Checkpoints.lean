@@ -1,8 +1,12 @@
-import security.Proofs.Transfer.Reuse
-import security.Proofs.Transfer.Projection
+module
+
+public import security.Proofs.Transfer.Reuse
+public import security.Proofs.Transfer.Projection
 
 /-! Delete a first collection of checked wires before applying the
 parent argument to a second collection. All counts are joint. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical

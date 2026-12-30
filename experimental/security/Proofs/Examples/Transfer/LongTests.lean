@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.LongPair
-import security.Proofs.Transfer.LocalTests
+module
+
+public import security.Proofs.Examples.Transfer.LongPair
+public import security.Proofs.Transfer.LocalTests
 
 /-! Every test reads at most two matrix instances. Six specified coin
     changes suffice, regardless of the length of either dot product. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot
 open Verity Program FullHash Classical

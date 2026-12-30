@@ -1,8 +1,12 @@
-import constructions.Flock.Verifier.Opening
+module
+
+public import constructions.Flock.Verifier.Opening
 
 /-! The shared opening is each deployed one. Above level 0 the two deployed
     texts agree word for word; level 0 is Flock's with no hiding, and
     masked Flock's with it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

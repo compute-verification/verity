@@ -1,12 +1,18 @@
-import security.Proofs.Accounting.Compute.Conditional
-import security.Proofs.Complexity.Trace
-import security.Proofs.Examples.Boolean
-import security.Proofs.Unroll
+module
+
+public import security.Proofs.Accounting.Compute.Conditional
+public import security.Proofs.Complexity.Trace
+public import security.Proofs.Examples.Boolean
+public import security.Proofs.Unroll
 
 /-! This example isolates an input-dependent choice of source.
     The private input x is fixed before two fresh bits s and t.
     The required bit is s AND t. One computed position holds it
     across all four salts for each x. The position depends on x. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.Moving
 open Binary
@@ -23,7 +29,7 @@ def actual : CircuitDescription Op where
   outputCount := 2
   output i := if i = 0 then 4 else 5
 
-local instance : NeZero actual.size := ⟨by decide⟩
+local instance instNeZeroNatSizeOpActual : NeZero actual.size := ⟨by decide⟩
 
 def τ (w : Run) : actual.Trace :=
   let (x,s,t) := w
@@ -53,15 +59,14 @@ open Program
 /-- P has x before it gets the challenge bits. It computes both
     outputs of the fixed arithmetic fragment and sends one of them. -/
 def prover : Program Op 1 :=
-  .letOp (.action (.input .challenge)) Fin.elim0 <|
-  .letOp (.action (.input .challenge)) Fin.elim0 <|
-  .letOp (.action (.gate .add)) (fun i => if i = 0 then .inl (.inl 0) else .inl (.inr ())) <|
-  .letOp (.action (.gate .mul)) (fun i => if i = 0 then .inr () else .inl (.inr ())) <|
-  .letOp (.action (.gate .add)) (fun i => if i = 0 then .inr () else .inl (.inl (.inr ()))) <|
-  .cond (.inl (.inl (.inl (.inl (.inl 0)))))
-    (.letOp (.action .output) (fun _ => .inr ()) (.ret Fin.elim0))
-    (.letOp (.action .output) (fun _ => .inl (.inr ())) (.ret Fin.elim0))
-    (.ret Sum.inr)
+  .let (.prim (.action (.input .challenge))) Fin.elim0 <|
+  .let (.prim (.action (.input .challenge))) Fin.elim0 <|
+  .let (.prim (.action (.gate .add))) (fun i => if i = 0 then .inl (.inl 0) else .inl (.inr ())) <|
+  .let (.prim (.action (.gate .mul))) (fun i => if i = 0 then .inr () else .inl (.inr ())) <|
+  .let (.prim (.action (.gate .add))) (fun i => if i = 0 then .inr () else .inl (.inl (.inr ()))) <|
+  .branch (.inl (.inl (.inl (.inl (.inl 0)))))
+    (.let (.prim (.action .output)) (fun _ => .inr ()) (.ret Fin.elim0))
+    (.let (.prim (.action .output)) (fun _ => .inl (.inr ())) (.ret Fin.elim0))
 
 private theorem ports {n : Nat} {op : Op 2} {a b : Fin 2 → Fin n}
     (first : a 0 = b 0) (second : a 1 = b 1) : Gate.apply op a = Gate.apply op b := by

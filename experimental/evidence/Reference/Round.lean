@@ -1,7 +1,11 @@
-import verity.runtime.Runtime
+module
+
+public import verity.runtime.Runtime
 
 /-! Numbered transcripts for the security statements and the comparison
     proofs. The graph runtime has no dependency on this representation. -/
+
+@[expose] public section
 
 namespace Rounds
 
@@ -17,7 +21,8 @@ structure Round (I : Inputs) where
   function : α → List Message → Option Message
   output : Bool := false
 
-abbrev Protocol (I : Inputs) := List (Round I)
+/-- Numbered rounds used to compare a protocol with its reference execution. -/
+abbrev RoundList (I : Inputs) := List (Round I)
 
 variable {I : Inputs}
 
@@ -33,18 +38,18 @@ theorem Round.read_eq (r : Round I) {f g : Nat → Option Message}
 def Round.reindex (r : Round I) (f : Nat → Nat) : Round I :=
   {r with dependencies := r.dependencies.map f}
 
-namespace Protocol
+namespace RoundList
 
 /-- In an open protocol the first n positions are inputs supplied by its parent. -/
-def valid (g : Protocol I) (n := 0) : Bool :=
+def valid (g : RoundList I) (n := 0) : Bool :=
   g.zipIdx.all fun (r,i) => r.dependencies.all (· < n+i)
 
-def outputs (g : Protocol I) :=
+def outputs (g : RoundList I) :=
   g.zipIdx.filterMap fun (r,i) => if r.output then some i else none
 
-end Protocol
+end RoundList
 
-def source {X : Type} (p : Party) (input : I p X) (f : X → Message) : Protocol I :=
+def source {X : Type} (p : Party) (input : I p X) (f : X → Message) : RoundList I :=
   [⟨p, [], .ask input, fun x _ => some (f x), true⟩]
 
 def verdict (v : Party) (args : List Nat) (f : List Message → Bool) : Round I :=
@@ -55,18 +60,18 @@ def verdict (v : Party) (args : List Nat) (f : List Message → Bool) : Round I 
 def challenge (v : Party) (fixed : List Nat) (slot : I v Message × Nat) : Round I :=
   ⟨v, fixed, .ask slot.1, fun bits _ => if bits.length = slot.2 then some bits else none, false⟩
 
-namespace Protocol
+namespace RoundList
 
 /-- Select positions for visibility checks on a numbered transcript. -/
-def project (g : Protocol I) (p : Party) :=
+def project (g : RoundList I) (p : Party) :=
   g.zipIdx.filter fun (r,_) => r.party == p
 
 /-- Messages released to p through round i, including earlier local results. -/
-def known (g : Protocol I) (p : Party) (i : Nat) : List Nat :=
+def known (g : RoundList I) (p : Party) (i : Nat) : List Nat :=
   ((g.project p).flatMap fun (r,j) =>
     if j < i then r.dependencies ++ [j] else if j == i then r.dependencies else []).eraseDups
 
-end Protocol
+end RoundList
 
 variable {m : Type → Type} [Monad m]
 
@@ -81,7 +86,7 @@ def Round.dispatch (r : Round I) (reply : List Message → m (Option Message))
 def Round.run (r : Round I) (provide : Provider I m) (read : Nat → Option Message) :=
   r.dispatch (r.respond provide) read
 
-namespace Protocol
+namespace RoundList
 def step (reply : Nat → Round I → List Message → m (Option Message))
     (h : History) (r : Round I) : m History := do
   let msg ← r.dispatch (reply h.size r) (fun i => h[i]?.join)
@@ -91,18 +96,18 @@ variable [MonadExceptOf String m]
 
 /-- A single loop for reference execution and security experiments.
     Only reached rounds can request a reply. -/
-def interact (g : Protocol I) (reply : Nat → Round I → List Message → m (Option Message)) :
+def interact (g : RoundList I) (reply : Nat → Round I → List Message → m (Option Message)) :
     m History := do
   unless g.valid do throw "input must precede its use"
   g.foldlM (step reply) #[]
 
-def run (g : Protocol I) (provide : Provider I m) : m History :=
+def run (g : RoundList I) (provide : Provider I m) : m History :=
   g.interact fun _ r xs => r.respond provide xs
 
-def results (g : Protocol I) (provide : Provider I m) : m (List (Option Message)) := do
+def results (g : RoundList I) (provide : Provider I m) : m (List (Option Message)) := do
   let h ← g.run provide
   return g.outputs.map fun i => h[i]?.join
 
-end Protocol
+end RoundList
 
 end Rounds

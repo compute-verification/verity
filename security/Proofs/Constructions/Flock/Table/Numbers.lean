@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Table.Game
-import Proofs.Flock.Soundness.Accounting.Numbers
+module
+
+public import Proofs.Constructions.Flock.Table.Game
+public import Proofs.Flock.Soundness.Accounting.Numbers
 
 /-!
 # The oracle term at the deployed schedule
@@ -8,6 +10,8 @@ import Proofs.Flock.Soundness.Accounting.Numbers
 error needs more than `2^logLen₀/e` reruns to say anything; `knowledgeError_le_of_25` is its value at `m = 25` and
 `2^(logLen₀ + b)` of them.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

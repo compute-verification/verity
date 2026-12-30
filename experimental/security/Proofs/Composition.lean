@@ -1,9 +1,13 @@
-import security.Definitions.Composition
-import security.Definitions.Goals
-import security.Proofs.Finite
+module
+
+public import security.Definitions.Composition
+public import security.Definitions.Goals
+public import security.Proofs.Finite
 
 /-! Specialize each protocol to the arguments it actually consumes.
     Only this conjunction refers to all of them at once. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 variable {Run C D I : Type} {runs : List Run} {one : Run → Prop}

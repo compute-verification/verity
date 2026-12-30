@@ -1,6 +1,8 @@
-import MemoryAttester.WipeCount
-import Proofs.Constructions.Network.Span
-import Proofs.Constructions.Wipe.Sound
+module
+
+public import MemoryAttester.WipeCount
+public import Proofs.Constructions.Network.Span
+public import Proofs.Constructions.Wipe.Sound
 
 /-!
 # The counted wipe
@@ -10,6 +12,8 @@ composite `onsite-counted` runs. `counted_session_or_break`: what its accept est
 a certified accept means. `egress_saturated`: why the deployed theorems on the count do not reach it. `list_says_nothing`:
 what the published number says at the list's parameters.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

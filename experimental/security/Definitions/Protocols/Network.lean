@@ -1,4 +1,8 @@
-import security.Definitions.Models.Hardware
+module
+
+public import security.Definitions.Models.Hardware
+
+@[expose] public section
 
 set_option autoImplicit false
 

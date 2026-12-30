@@ -1,5 +1,9 @@
-import security.Definitions.Finite
-import verity.protocols.Message
+module
+
+public import security.Definitions.Finite
+public import verity.protocols.Message
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.Security

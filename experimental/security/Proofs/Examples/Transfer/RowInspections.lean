@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.RowJoint
-import security.Proofs.Transfer.Inspections
+module
+
+public import security.Proofs.Examples.Transfer.RowJoint
+public import security.Proofs.Transfer.Inspections
 
 /-! At the example's tolerance the least worst-case read count is
     determined to within 64 cells even allowing adaptive inspection. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared.Example
 open Verity Security SPOT Program Classical

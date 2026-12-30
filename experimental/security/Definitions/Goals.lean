@@ -1,5 +1,9 @@
+module
+
 /-! Fix the protocol, including its public parameters, and the four sets
     𝓗, 𝒞₊(w), 𝓔 and 𝒞₋ of computations before the interaction. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 variable {Run C : Type}

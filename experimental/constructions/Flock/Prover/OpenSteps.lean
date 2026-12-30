@@ -1,10 +1,14 @@
-import constructions.Flock.Prover.Commit
-import constructions.Flock.Verifier.Opening
-import constructions.Flock.Verifier.Positions
+module
+
+public import constructions.Flock.Prover.Commit
+public import constructions.Flock.Verifier.Opening
+public import constructions.Flock.Verifier.Positions
 
 /-! The pure steps of the honest prover's Ligerito opening. The prover folds
     the word it opens and the weight its claim is about together, so the
     claim stays the sum of their products. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

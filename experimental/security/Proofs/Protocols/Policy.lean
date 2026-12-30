@@ -1,9 +1,13 @@
-import security.Properties.Policy
-import verity.protocols.policy.Inference
-import security.Proofs.Protocols.Registration
+module
+
+public import security.Properties.Policy
+public import verity.protocols.policy.Inference
+public import security.Proofs.Protocols.Registration
 
 /-! The policy constrains D. Every external source is either charged once
     to this block or is a primary input with the registered value. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security
 variable {Op : Nat → Type} {V : Type} {n c k : Nat} {D : CircuitDescription Op}

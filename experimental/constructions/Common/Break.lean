@@ -1,7 +1,9 @@
-import constructions.Common.Commit
-import security.Definitions.Protocols.Circuit
-import security.Definitions.Protocols.Commitment
-import security.Proofs.Finite
+module
+
+public import constructions.Common.Commit
+public import security.Definitions.Protocols.Circuit
+public import security.Definitions.Protocols.Commitment
+public import security.Proofs.Finite
 
 /-!
 # A break returned, and how often
@@ -39,6 +41,8 @@ value and randomness: it is `Collision.ofCore`'s case of this one, and a collisi
 `Binding.declaration` take binding as a hypothesis; a construction uses them on the runs where its
 finder returns nothing and charges the rest through `Finder.charge`.
 -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Common
 open Verity
@@ -82,7 +86,7 @@ end between
 /-- A hash as a commitment: a value opens a digest when it hashes to it. -/
 def Hash {α β : Type} (hash : α → β) : β → α → Unit → Prop := fun digest a _ => hash a = digest
 
-instance {α β : Type} [DecidableEq β] (hash : α → β) (digest : β) (a : α) (u : Unit) : Decidable (Hash hash digest a u) :=
+instance instDecidableHashOfDecidableEq {α β : Type} [DecidableEq β] (hash : α → β) (digest : β) (a : α) (u : Unit) : Decidable (Hash hash digest a u) :=
   inferInstanceAs (Decidable (hash a = digest))
 
 /-- **A collision of a hash**: two different inputs with one digest. -/

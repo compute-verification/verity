@@ -1,8 +1,12 @@
-import verity.circuits.Evaluation
-import evidence.Proofs.Accounting.Network
+module
+
+public import verity.circuits.Evaluation
+public import evidence.Proofs.Accounting.Network
 
 /-! A directed, synchronous port. Each of the 256 source bits goes to
     one identity gate at the receiver. Each gate fires just once. -/
+
+@[expose] public section
 namespace Verity.Example.Port
 open Matrix
 
@@ -17,7 +21,7 @@ def circuit : CircuitDescription (fun _ => Unit) where
 
 def index (g : circuit.Gate) : Fin 256 := ⟨g.val % 256,by omega⟩
 
-private theorem source (g h : circuit.Gate) (uses : g ∈ circuit.sources h) :
+theorem source_gate (g h : circuit.Gate) (uses : g ∈ circuit.sources h) :
     256 ≤ h.val ∧ g.val = h.val - 256 := by
   unfold CircuitDescription.sources at uses
   by_cases hi : h.val < 256
@@ -31,7 +35,7 @@ def placed : Placement circuit Device where
   tick g := 2 * ((index g).val / 16)
   forward := by
     intro g h uses
-    obtain ⟨late,sub⟩ := source g h uses
+    obtain ⟨late,sub⟩ := source_gate g h uses
     have hlt : h.val < 512 := h.isLt
     simp only [index]
     omega
@@ -63,7 +67,7 @@ theorem legal : transfer.Legal where
   keep := by simp [transfer]
   read := by
     intro h g uses
-    obtain ⟨late,sub⟩ := source g h uses
+    obtain ⟨late,sub⟩ := source_gate g h uses
     have hlt : h.val < 512 := h.isLt
     apply Or.inr
     simp only [transfer,placed,index,ite_eq_right (show ¬h.val < 256 by omega)]

@@ -1,8 +1,12 @@
-import evidence.Constructions.Flows.Carry
+module
+
+public import evidence.Constructions.Flows.Carry
 
 /-! Acting inside a step. A step of a graph is a pure function, so a program
     over what it holds and what its channel holds runs inside one: the step
     takes both on one wire and leaves its result with both after it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Local
 

@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Witness.Complete
-import Proofs.Constructions.Flock.Masked.PlayZk
-import Proofs.Constructions.Flock.Complete.Play
+module
+
+public import Proofs.Constructions.Flock.Witness.Complete
+public import Proofs.Constructions.Flock.Masked.PlayZk
+public import Proofs.Constructions.Flock.Complete.Play
 
 /-!
 # One setup accept and one witness meet the headlines' hypotheses
@@ -21,6 +23,8 @@ The parameter conditions: `FlockTags p.files.tags`, `p.files.count ≤ 1`, the p
 `Claims.Json.Good sample` (soundness only) and `ServedZk` of the fitted setting (completeness only), each a
 decidable check on the files or a size bound; none is an assumption. No step here reads the circuit file, so none of these shows that some files make the setup accept.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

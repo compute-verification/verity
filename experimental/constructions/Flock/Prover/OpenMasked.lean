@@ -1,9 +1,13 @@
-import constructions.Flock.Prover.OpenSteps
+module
+
+public import constructions.Flock.Prover.OpenSteps
 
 /-! Masked Flock's start of level 0, from the prover's side: its rows carry
     four more lanes and a padding, its out-of-domain value and lane messages
     are sent behind pads, and its last lane round blinds the claim. The
     opening goes on from the front it leaves as Flock's does. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Prover
 open _root_.Flock

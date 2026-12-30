@@ -1,44 +1,47 @@
-import security.Proofs.Task
-import security.Proofs.Transfer.Profile
-import security.Proofs.Transfer.Dataflow
-import security.Proofs.Transfer.Joint
-import security.Proofs.Transfer.Columns
-import security.Proofs.Transfer.Sampling
-import security.Proofs.Transfer.Batch
-import security.Proofs.Transfer.Offsets
-import security.Proofs.Transfer.Choices
-import security.Proofs.Transfer.Rates
-import security.Proofs.Transfer.Survivors
-import security.Proofs.Transfer.Inspections
-import security.Proofs.Transfer.ShortMasks
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.Stages
-import security.Proofs.Transfer.Completion
-import security.Proofs.Transfer.Marginal
-import security.Proofs.Transfer.Imports
-import security.Proofs.Transfer.TwoBits
-import security.Proofs.Transfer.Checkpoints
-import security.Proofs.Transfer.Products
-import security.Proofs.Transfer.Layer
-import security.Proofs.Transfer.Groups
-import security.Proofs.Transfer.External
-import security.Proofs.Transfer.Varying
-import security.Proofs.Transfer.FixedInputs
-import security.Proofs.Transfer.Subsets
-import security.Proofs.Transfer.FixedOutputs
-import security.Proofs.Transfer.ProbedGroups
-import security.Proofs.Transfer.Overlap
-import security.Proofs.Transfer.LeafTests
-import security.Proofs.Transfer.LocalTests
-import security.Proofs.Transfer.AllInputs
-import security.Proofs.Transfer.ProductInputs
-import security.Proofs.Transfer.Literals
-import security.Proofs.Transfer.Tradeoff
-import security.Proofs.Transfer.Robust
-import security.Proofs.Transfer.DenseProducts
-import security.Proofs.Transfer.SmallFunctions
-import security.Proofs.Transfer.MaskedReplay
-import security.Proofs.Transfer.MaskedProjection
+module
+
+public import security.Proofs.Task
+public import security.Proofs.Transfer.Profile
+public import security.Proofs.Transfer.Dataflow
+public import security.Proofs.Transfer.Joint
+public import security.Proofs.Transfer.Columns
+public import security.Proofs.Transfer.Sampling
+public import security.Proofs.Transfer.Batch
+public import security.Proofs.Transfer.Offsets
+public import security.Proofs.Transfer.Choices
+public import security.Proofs.Transfer.Rates
+public import security.Proofs.Transfer.Survivors
+public import security.Proofs.Transfer.Inspections
+public import security.Proofs.Transfer.ShortMasks
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.Stages
+public import security.Proofs.Transfer.Completion
+public import security.Proofs.Transfer.Marginal
+public import security.Proofs.Transfer.Cost
+public import security.Proofs.Transfer.Imports
+public import security.Proofs.Transfer.TwoBits
+public import security.Proofs.Transfer.Checkpoints
+public import security.Proofs.Transfer.Products
+public import security.Proofs.Transfer.Layer
+public import security.Proofs.Transfer.Groups
+public import security.Proofs.Transfer.External
+public import security.Proofs.Transfer.Varying
+public import security.Proofs.Transfer.FixedInputs
+public import security.Proofs.Transfer.Subsets
+public import security.Proofs.Transfer.FixedOutputs
+public import security.Proofs.Transfer.ProbedGroups
+public import security.Proofs.Transfer.Overlap
+public import security.Proofs.Transfer.LeafTests
+public import security.Proofs.Transfer.LocalTests
+public import security.Proofs.Transfer.AllInputs
+public import security.Proofs.Transfer.ProductInputs
+public import security.Proofs.Transfer.Literals
+public import security.Proofs.Transfer.Tradeoff
+public import security.Proofs.Transfer.Robust
+public import security.Proofs.Transfer.DenseProducts
+public import security.Proofs.Transfer.SmallFunctions
+public import security.Proofs.Transfer.MaskedReplay
+public import security.Proofs.Transfer.MaskedProjection
 
 /-!
 # Properties and transfer theorems
@@ -50,26 +53,29 @@ A transfer theorem uses properties of the declaration and evidence
 linking it to the prover to establish a property of the actual computation.
 
 * `Matches.project` identifies actual wires using a declared equation.
-* `ComputationalHardness.actual` lower bounds the prover's gate count.
-* `limited_iff` measures the exact loss on the declaration alone.
+* `SizeLowerBound.actual` lower bounds the prover's gate count.
+* `limited_iff_gap` measures the exact loss on the declaration alone.
   Compare gate cost to the minimum bits supplied at zero gates over
   the full domain. `LimitedReuse.sources` turns gate hardness L and
-  this gap h into a source bound L−h.
-* `completion_iff` also identifies h with the smallest number of
+  this gap Δ into a source bound L−Δ.
+* `completion_iff` also identifies Δ with the smallest number of
   additional outputs needed for zero loss at the same gate budget.
   `LimitedReuse.prefix_bound` describes every intermediate choice.
   `joint_completion_iff` characterizes feasible second answers as
   projections of inputs and a completion within the gate budget.
-* `LimitedReuse.split` bounds the benefit of joint computation over
-  giving the second circuit the first answer. `LimitedReuse.witness`
+* `LimitedReuse` bounds the gain from sharing work beyond having the
+  first answer. `limited_iff_trace` proves equivalence to recovering
+  the entire trace of every matching circuit. `LimitedReuse.witness`
   produces an answer attaining the bound. `LimitedReuse.zero_iff`
   gives equality of joint and sequential costs at zero loss.
 * `SourceBound.compose` and `LimitedReuse.compose` treat earlier
   checked answers as inputs to later problems. `LimitedReuse.parallel`
   permits separate implementations of the two declarations.
 * `SourceBound.residual` and `LimitedReuse.residual` bound the cost of
-  recovering the actual trace given the checked values. Combine either
-  with `InformationalSimplicity.recover`, then select any private readout.
+  computing g given the checked f. Combine either with
+  `DistributionalComm.recover` to bound communication. When f depends
+  only on independent randomness, `Size.standalone` gives a circuit
+  for the task from its own input alone.
 * `Parents.Tests.transfer` and `Parents.Probes.transfer` use the NAND
   structure to bound the full trace or just the selected wires.
 * `Parents.dense_products` supplies probes after discarding a bounded
@@ -102,6 +108,8 @@ linking it to the prover to establish a property of the actual computation.
 * `varying.count` counts new functions up to negation when varying
   challenges. `varying.whole` bounds the external inputs to the
   entire actual computation when the challenges are held fixed.
+  For q selected outputs, `varying.selected` improves the bound
+  from 2s to s + q when fewer outputs than spare gates are needed.
 * `cone_transfer` bounds the external inputs of any additional
   readout from challenge input requirements. `Sensitivity.transfer`
   obtains those requirements by testing one pivotal bit at a time.
@@ -129,11 +137,17 @@ linking it to the prover to establish a property of the actual computation.
   first appearance of each output in either polarity.
 
 Security corollaries apply task hardness after the transfer.
-`Correspondence.joint` uses simplicity of the actual readout.
+`Correspondence.by_size` and `Dataflow.by_unrolling` take the same
+transfer from joint Size to DistributionalComm for the actual output.
+`Correspondence.joint` also admits proofs inspecting circuit structure.
 `Correspondence.conditional` applies a task bound given the checked
-values. `InformationalSimplicity.conditional` derives such a bound
-from a communication budget. `Dataflow.by_unrolling`
-applies the argument per wiring. `joint_from_survivors` covers varying
+values. `DistributionalComm.conditional` derives such a bound
+from a communication budget. `joint_from_survivors` covers varying
 sets of correct positions. `audit_subsets` specializes this bound to
-sampling with replacement with an explicit exponent. All conclude `Verity.Task.Joint`.
+sampling with replacement with an explicit exponent. Each subset can
+use `on_wirings`, the same lemma as `Dataflow.across`. Only the bound
+within the subset scales with the number of wirings. The protocol
+error is added once.
 -/
+
+@[expose] public section

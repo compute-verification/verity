@@ -1,4 +1,8 @@
-import verity.circuits.ProgramCode
+module
+
+public import verity.circuits.ProgramCode
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity

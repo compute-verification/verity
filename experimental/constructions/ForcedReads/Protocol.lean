@@ -1,14 +1,18 @@
-import constructions.ForcedReads.Codec
-import constructions.Common.Break
-import constructions.Common.Chain
-import verity.protocols.Composition
+module
+
+public import constructions.ForcedReads.Codec
+public import constructions.Common.Break
+public import constructions.Common.Chain
+public import verity.protocols.Composition
 
 /-! Forced memory reads: the messages, the verifier's check, and the protocol as a graph of Core's.
 
     The prover chooses the interleaving. Core's graphs are static, so the sequence of events is a declared
     parameter here, and only the index a read names is the prover's message. Core can express a
-    prover-chosen kind per slot up to a declared capacity (`Dataflow.cond` on a bit the prover sends); what
+    prover-chosen kind per slot up to a declared capacity (`Dataflow.Program.cond` on a bit the prover sends); what
     it lacks is a loop whose length a party decides during the run. That graph is not built here. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -42,7 +46,7 @@ structure Scheme where
     words, each with a salt, under one commitment. -/
 def Commits (commit : Nat → Nat → Nat) (c B salt : Nat) : Prop := commit B salt = c
 
-instance (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits commit c B salt) :=
+instance instDecidableCommits (commit : Nat → Nat → Nat) (c B salt : Nat) : Decidable (Commits commit c B salt) :=
   inferInstanceAs (Decidable (commit B salt = c))
 
 /-- **The finder of a commitment's break**, from two openings: a collision where the data differ and the
@@ -128,7 +132,7 @@ theorem Read.Holds.result {S : Scheme} {r : Read} {B salt : Nat} (h : r.Holds S 
     S.codec.respond S.hash r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
   rw [S.codec.respond_encode,h.2]
 
-instance (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
+instance instDecidableHolds (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
   unfold Read.Holds; infer_instance
 
 /-- What the verifier computes on an opened read: the commitment, H of the opened encoding, and one
@@ -235,20 +239,20 @@ def encodedReply (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Wit
     (List.ofFn args)
 
 def message (S : Scheme) (passes : List (List Event)) (p v : Party)
-    (t : Option Reply × (Widths → Nat)) (n : Nat) : Move Ask p v Reply n :=
+    (t : Option Reply × (Widths → Nat)) (n : Nat) : Send Ask p v Reply n :=
   match t.1 with
-  | some r => .reply r (.plan p) (encodedReply S passes)
-  | none => .challenge (.coin v (t.2 S.widths), t.2 S.widths)
+  | some r => .prover r (.plan p) (encodedReply S passes)
+  | none => .verifier (.coin v (t.2 S.widths), t.2 S.widths)
 
 def messages (S : Scheme) (passes : List (List Event)) (p v : Party) :
-    Interaction Ask p v (Fin 1) (Fin (1 + (pattern passes).length)) Reply :=
+    Protocol (Send Ask p v Reply) (Fin 1) (Fin (1 + (pattern passes).length)) :=
   history 0 ((pattern passes).map (message S passes p v)) (by simp)
 
 def test (S : Scheme) (passes : List (List Event)) (xs : List Message) : Bool :=
   acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}
 
 /-- Every pass in order followed by the verifier's test. -/
-def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Graph Ask 1 :=
-  Interaction.live (messages S passes p v) (test S passes)
+def passGraph (S : Scheme) (passes : List (List Event)) (p v : Party) : Protocol (Local Ask) (Fin 1) Unit :=
+  Protocol.live (messages S passes p v) (test S passes)
 
 end Constructions.ForcedReads

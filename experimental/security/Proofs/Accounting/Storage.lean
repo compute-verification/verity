@@ -1,5 +1,11 @@
-import security.Definitions.Protocols.PoUS
-import security.Definitions.Complexity
+module
+
+public import security.Definitions.Protocols.PoUS
+public import security.Definitions.Complexity
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 namespace Verity.Storage
 open PoUS
 

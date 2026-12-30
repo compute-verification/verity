@@ -1,8 +1,12 @@
-import verity.circuits.Description
+module
+
+public import verity.circuits.Description
 
 /-! A placement locates each gate of C in space and time. A single
     pebbling accounts for retention and deliveries on that placement.
     Initial data enter as input gates. A recomputation uses a new gate. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 variable {Op : Nat → Type} {L : Type}

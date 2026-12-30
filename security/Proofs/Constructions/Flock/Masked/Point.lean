@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Masked.Law
-import Proofs.Flock.Claims.ZK.SimLig
-import Proofs.Flock.Claims.ZK.SimInner
+module
+
+public import Proofs.Constructions.Flock.Masked.Law
+public import Proofs.Flock.Claims.ZK.SimLig
+public import Proofs.Flock.Claims.ZK.SimInner
 
 /-!
 # The two sessions compared, and what refuses them
@@ -8,6 +10,8 @@ import Proofs.Flock.Claims.ZK.SimInner
 Definitions of the honest and the reading's sessions stopped after a round (`runZ`, `cutZ`), of their repetitions and
 commitments, and of the coins that show a refusal (`RefBeforeZ`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

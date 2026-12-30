@@ -1,11 +1,17 @@
-import security.Proofs.Examples.Transfer.OneBlock
-import security.Proofs.Transfer.Sources
-import security.Proofs.Transfer.DenseProducts
+module
+
+public import security.Proofs.Examples.Transfer.OneBlock
+public import security.Proofs.Transfer.Sources
+public import security.Proofs.Transfer.DenseProducts
 
 /-! Compare a bank of XORs with the cost of producing its four NAND
     checkpoints per pair. The declared computation uses two incoming
     bits per block. On a sufficiently varied input family, each visible
     checkpoint requires its own computed wire. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program FullHash Classical

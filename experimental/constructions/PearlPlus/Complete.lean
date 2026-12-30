@@ -1,9 +1,13 @@
-import constructions.PearlPlus.Converse
-import constructions.PearlPlus.Open
+module
+
+public import constructions.PearlPlus.Converse
+public import constructions.PearlPlus.Open
 
 /-! An honest run is accepted (`complete`), at every scheme whose sample draws below the total
     (`SampleBelow`) and every work it serves (`Servable`): each drawn tile's honest opening satisfies its
     equation, and `checks_of_holds` gives the check. ONE execution of the honest prover; no assumption. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.PearlPlus
 open Common Rounds Rounds.Execution
@@ -99,11 +103,5 @@ theorem complete (below : SampleBelow S) (saltBits sampleBits : Nat) :
   obtain ⟨o, b, ho, eq⟩ := each x.1 mu
   cases ho.symm.trans e
   exact ⟨b, hsalt ▸ eq⟩
-
-/-- The toy sample draws below the total. -/
-theorem Toy.sampleBelow : SampleBelow Toy.scheme := by
-  intro source words W hW n hn
-  obtain ⟨j, -, rfl⟩ := List.mem_map.1 hn
-  exact Nat.mod_lt _ hW
 
 end Constructions.PearlPlus

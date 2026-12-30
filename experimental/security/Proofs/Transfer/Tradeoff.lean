@@ -1,11 +1,15 @@
-import security.Proofs.Transfer.Constants
-import security.Proofs.Transfer.Blocked
-import security.Proofs.Transfer.Projection
-import security.Proofs.Transfer.Survivors
+module
+
+public import security.Proofs.Transfer.Constants
+public import security.Proofs.Transfer.Blocked
+public import security.Proofs.Transfer.Projection
+public import security.Proofs.Transfer.Survivors
 
 /-! Trade incoming bits for a choice among comparisons. Select gates
     where every direct task input is one. Guessing those gates once
     suffices to simulate the entire computation at every challenge. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.FixedGates
 open Verity Program Classical InputComplexity SPOT
@@ -21,7 +25,7 @@ theorem unblocked (js : List C.Gate) (nd : js.Nodup) (sub : js ⊆ C.computedGat
     (gc : C.computedGates.length ≤ b.cTot)
     (hk : 2*(C.computedGates.length-js.length) ≤ b.kLoc)
     (gk : 2*(C.computedGates.length-js.length) ≤ b.kTot) :
-    Reproducible (data u) b (fun x => ∀ i ∈ js, ¬blocked C feed u x i)
+    CommOn (data u) b (fun x => ∀ i ∈ js, ¬blocked C feed u x i)
       (fun x => trace C feed (inputs u coins) (x,r)) := by
   let rest := C.computedGates.filter fun i => decide (i ∉ js)
   have bound : rest.length + js.length ≤ C.computedGates.length := by
@@ -70,7 +74,7 @@ theorem tradeoff [Nonempty R]
     (hc : C.computedGates.length ≤ b.cLoc) (gc : C.computedGates.length ≤ b.cTot)
     (hk : 2*(C.computedGates.length-k) ≤ b.kLoc)
     (gk : 2*(C.computedGates.length-k) ≤ b.kTot)
-    (ban : Task.Hard xs (Within (data u) · b) Q δ scale) :
+    (ban : Task.Hard xs (Comm (data u) · b) Q δ scale) :
     let n := C.computedGates.length
     Task.Joint (pairs xs rs) Prod.fst
       (fun w => check w.1 w.2 (trace C feed (inputs u coins) w ∘ pin))
@@ -106,7 +110,7 @@ theorem multiplicative {t d : Nat} [Nonempty R]
     (split : C.computedGates.length = k+d+s) (factor : k+d ≤ t*d) (pos : 1 ≤ t)
     (hc : C.computedGates.length ≤ b.cLoc) (gc : C.computedGates.length ≤ b.cTot)
     (hk : 2*(s+d) ≤ b.kLoc) (gk : 2*(s+d) ≤ b.kTot)
-    (ban : Task.Hard xs (Within (data u) · b) Q δ scale) :
+    (ban : Task.Hard xs (Comm (data u) · b) Q δ scale) :
     Task.Joint (pairs xs rs) Prod.fst
       (fun w => check w.1 w.2 (trace C feed (inputs u coins) w ∘ pin))
       (fun w => trace C feed (inputs u coins) w ∘ read) Q

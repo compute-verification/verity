@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Masked.Reading
+module
+
+public import Proofs.Constructions.Flock.Masked.Reading
 
 /-!
 # The distribution of the honest run, from its messages at Core's answers
@@ -6,6 +8,8 @@ import Proofs.Constructions.Flock.Masked.Reading
 `LawZk` equates two distributions: the honest masked prover's run over its tape, and Core's run against the reading of
 the table model's output. `lawZk_of_msgs` reduces it to an equation of the two sessions' messages on Core's answers.
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 
@@ -145,9 +149,9 @@ theorem lawZk_of_msgs (hp : s.schedule.points = 2) (hw : s.schedule.mPts = s.spe
     (live s (replyOf (msgsZkR s t z.table c x.1 (oZk s t z c w x.2))) c.1 c.2)
     (protocolWith Verity.Flock.Masked.ops s) #[] fun k hk h' hf => ?_
   · show viewZk s _ c.1 c.2 = viewZk s (replyOf (msgsZkR s t z.table c x.1 (oZk s t z c w x.2))) c.1 c.2
-    unfold viewZk runAtWith Rounds.Protocol.interact
+    unfold viewZk runAtWith Rounds.RoundList.interact
     rw [e]
-  unfold Rounds.Protocol.step Rounds.Round.dispatch
+  unfold Rounds.RoundList.step Rounds.Round.dispatch
   cases hd : (protocolWith Verity.Flock.Masked.ops s)[k].dependencies.mapM (fun i => h'[i]?.join) with
   | none => rfl
   | some xs =>

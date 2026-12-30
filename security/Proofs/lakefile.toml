@@ -57,47 +57,65 @@ path = "../Properties"
 name = "verity_experimental"
 path = "../../experimental"
 
-# What Flock's library (`experimental/constructions/Flock/`) and its proofs read of `experimental/evidence/`: the verifier
-# program, and the reference run. They import Flock's verifier, so they build here and not in `verity_experimental`.
+# Evidence combines standalone experiments with deployed verifiers and device semantics.
+# Keep the entire namespace here so Lake and Lean resolve it in the same build directory.
 [[lean_lib]]
-name = "ExperimentalFlock"
+name = "ExperimentalEvidence"
 srcDir = "../experimental"
-globs = ["evidence.Constructions.Flock.Frames", "evidence.Constructions.Flock.Plain", "evidence.Constructions.Subset",
-  # the numbered reference run and the bridge from graph execution to it, which only proofs read
-  "evidence.Reference.Round", "evidence.Reference.Schedule", "evidence.Proofs.Reference.Schedule",
-  "evidence.Proofs.Reference.Interact", "evidence.Proofs.Reference.Bridge", "evidence.Proofs.Reference.Handler", "evidence.Proofs.Reference.Helpers",
-  "evidence.Reference.Flock.Rounds", "evidence.Reference.Flock.Session", "evidence.Reference.Flock.Spot",
-  "evidence.Reference.Flock.Play", "evidence.Constructions.Flows.+"]
-
-# The numerical instances use the device semantics and the verifier's BF16 conversion.
-# The dimensioned matrix operations stay in the standalone Common library.
-[[lean_lib]]
-name = "ExperimentalMatmul"
-srcDir = "../experimental"
-globs = ["evidence.Constructions.Accounting.Matmul"]
+globs = ["evidence", "evidence.Constructions.+", "evidence.Reference.+", "evidence.Proofs.+",
+  "evidence.Examples.+", "evidence.adaptive", "evidence.scaling",
+  # The original accounting examples still use these Exchange protocols.
+  "evidence.legacy.Attestation", "evidence.legacy.Composition", "evidence.legacy.PoUB",
+  "evidence.legacy.PoUS", "evidence.legacy.Spec", "evidence.legacy.Verity"]
 
 [[lean_lib]]
 name = "Proofs"
-roots = ["Proofs.Constructions.PearlPlus.Matmul", "Proofs.Constructions.PearlPlus.MatmulChecks",
+# For each construction, list the roots needed to build it independently.
+# The closed Flock witness has its own serial build in Constructions/Flock/Witness/instance.sh.
+roots = [
+  "Proofs.Constructions",
+  "Proofs.Constructions.Finder",
+  "Proofs.Constructions.Flock",
+  "Proofs.Constructions.Flock.Prover.Session",
+  "Proofs.Constructions.Flock.Spot.NotBinding",
+  "Proofs.Constructions.Flock.Spot.Tree",
+  "Proofs.Constructions.Flock.Statement.Tabled",
+  "Proofs.Constructions.FlockTyped",
+  "Proofs.Constructions.Network",
+  "Proofs.Constructions.Network.Refines",
+  "Proofs.Constructions.PearlPlus",
+  "Proofs.Constructions.PearlPlus.Correct",
+  "Proofs.Constructions.PearlPlus.MatmulChecks",
   "Proofs.Constructions.PearlPlus.MatmulTransfer",
-  "Proofs.Constructions.PearlPlus.MatmulVerifier",
-  "Proofs.Core", "Proofs.Veil", "Proofs.Flock.Veil", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
-  "Proofs.Certifier", "Proofs.Flock", "Proofs.Constructions.Flock", "Proofs.Constructions.Flock.Play", "Proofs.Constructions.Flock.Verifier", "Proofs.Constructions.Flock.Complete.Play", "Proofs.Constructions.Flock.Masked.Play", "Proofs.Constructions.Flock.Masked.PlayComplete", "Proofs.Constructions.Flock.Masked.PlayZk", "Proofs.Constructions.Flock.Spot.Interaction", "Proofs.Constructions.Flock.Spot.NotBinding", "Proofs.Constructions.Flock.Spot.Delivery", "Proofs.Constructions.Flock.Spot.Shape", "Proofs.Constructions.Flock.Spot.Prefix", "Proofs.Constructions.Flock.Spot.Slots", "Proofs.Constructions.Flock.Spot.Argued", "Proofs.Constructions.Flock.Spot.Leaf", "Proofs.Constructions.Flock.Spot.Stages", "Proofs.Constructions.Flock.Spot.Run", "Proofs.Constructions.Flock.Spot.Session", "Proofs.Constructions.Flock.Spot.Written", "Proofs.Constructions.Flock.Spot.Leaves", "Proofs.Constructions.Flock.Spot.CoreStages", "Proofs.Constructions.Flock.Spot.Chain", "Proofs.Constructions.Flock.Spot.Children", "Proofs.Constructions.Flock.Spot.Rate", "Proofs.Constructions.Flock.Spot.Tree", "Proofs.Constructions.Flock.Masked.Stops", "Proofs.Constructions.Flock.Statement.Tabled",
-  "Proofs.Constructions.Flock.Masked.Sources.Model",
-  "Proofs.Constructions.Flock.Prover.Reduce", "Proofs.Constructions.Flock.Prover.RingSwitch",
-  "Proofs.Constructions.Flock.Masked.Sources.Commit",
-  "Proofs.Constructions.Flock.Masked.Sources.Guards",
-  "Proofs.Constructions.Flock.Masked.Sources.Reads",
-  "Proofs.Constructions.Flock.Masked.Sources.Piop",
-  "Proofs.Constructions.Flock.Masked.Sources.Lig",
-
-  "Proofs.Constructions.Flock.Masked.Sources.Inner",
-  "Proofs.Constructions.Flock.Masked.Assemble",
-  "Proofs.Constructions.Flock.Masked.Final",
-  "Proofs.Constructions.Flock.Masked.Final.L0",
-  "Proofs.Constructions.Flock.Masked.Final.Pads",
-  "Proofs.Constructions.Flock.Masked.Shvzk",
-  "Proofs.Constructions.Flock.Shared.Reduce", "Proofs.Constructions.Flock.Direct.Zerocheck", "Proofs.Constructions", "Proofs.Constructions.Lists", "Proofs.Constructions.Finder", "Proofs.Constructions.Outcome", "Proofs.Constructions.Merkle", "Proofs.Constructions.Policy", "Proofs.Constructions.Policy.Graph", "Proofs.Constructions.Policy.Refines", "Proofs.Constructions.Registration", "Proofs.Constructions.Registration.Refines", "Proofs.Constructions.PoUS", "Proofs.Constructions.PearlPlus", "Proofs.Constructions.PearlPlus.Salt", "Proofs.Constructions.PearlPlus.General", "Proofs.Constructions.PearlPlus.Declared", "Proofs.Constructions.PoUB.Graph", "Proofs.Constructions.PoUB.ReceiptProver", "Proofs.Constructions.PearlPlus.Prove.Play", "Proofs.Constructions.PearlPlus.Prove.Recorded", "Proofs.Constructions.PoUB", "Proofs.Constructions.Network", "Proofs.Constructions.Wipe", "Proofs.Constructions.PoUB.Numbers", "Proofs.Constructions.PoUB.Binding", "Proofs.Constructions.PoUB.Lines", "Proofs.Constructions.PoUS.Refines", "Proofs.Constructions.PoUS.Decoder", "Proofs.Constructions.PearlPlus.Runs", "Proofs.Constructions.PoUB.Refines", "Proofs.Constructions.PearlPlus.Refines", "Proofs.Constructions.Network.Refines", "Proofs.Constructions.PoUB.RefinesSession", "Proofs.Constructions.PoUB.RefinesDecoded", "Proofs.Constructions.PoUB.RefinesSampler", "Proofs.Constructions.PearlPlus.RefinesCells", "Proofs.Constructions.Wipe.Refines", "Proofs.Constructions.Wipe.Counted", "Proofs.Constructions.Wipe.CountedComplete", "Proofs.Constructions.Wipe.Composite", "Proofs.Constructions.PearlPlus.RefinesHonest", "Proofs.Constructions.PearlPlus.RefinesProver", "Proofs.Constructions.PoUB.RefinesPlay", "Proofs.Constructions.PoUB.RefinesDriver", "Proofs.Constructions.PoUB.RefinesTrace", "Proofs.Constructions.PoUB.RefinesProver", "Proofs.Constructions.PoUB.RefinesCount", "Proofs.Constructions.PoUB.RefinesPooled", "Proofs.Constructions.Flock.Witness.Reduce", "Proofs.Constructions.Flock.Witness.Hypotheses", "Proofs.Constructions.Flock.Witness.Complete", "Proofs.Constructions.Flock.Direct.Mirror", "Proofs.Constructions.Flock.Direct.ZerocheckRun", "Proofs.Constructions.Flock.Direct.LincheckRun", "Proofs.Constructions.Flock.Direct.Undoes", "Proofs.Constructions.Flock.Direct.MaskedRun", "Proofs.Constructions.Flock.Direct.RingSwitchRun", "Proofs.Constructions.Flock.Direct.OpeningRun", "Proofs.Constructions.PearlPlus.Reference", "Proofs.Constructions.PearlPlus.Correct", "Proofs.Constructions.Flock.Direct.Kept", "Proofs.Constructions.Flock.Direct.InnerRun", "Proofs.Constructions.Flock.Direct.RepetitionRun", "Proofs.Constructions.Flock.Direct.SettlesMaskedRun", "Proofs.Constructions.Flock.Direct.Session", "Proofs.Constructions.Flock.Direct.SettlesRun",
+  "Proofs.Constructions.PearlPlus.Prove.Play",
+  "Proofs.Constructions.PearlPlus.Prove.Recorded",
+  "Proofs.Constructions.PearlPlus.Reference",
+  "Proofs.Constructions.PearlPlus.RefinesHonest",
+  "Proofs.Constructions.PearlPlus.RefinesProver",
+  "Proofs.Constructions.PearlPlus.Runs",
+  "Proofs.Constructions.PoUB",
+  "Proofs.Constructions.PoUB.RefinesPooled",
+  "Proofs.Constructions.PoUS",
+  "Proofs.Constructions.PoUS.Decoder",
+  "Proofs.Constructions.PoUS.Refines",
+  "Proofs.Constructions.Policy",
+  "Proofs.Constructions.Policy.Refines",
+  "Proofs.Constructions.Registration",
+  "Proofs.Constructions.Registration.Refines",
+  "Proofs.Constructions.Wipe",
+  "Proofs.Constructions.Wipe.Composite",
+  "Proofs.Constructions.Wipe.CountedComplete",
+  "Proofs.Constructions.Wipe.Refines",
+  "Proofs.Core",
+  "Proofs.Veil",
+  "Proofs.Flock.Veil",
+  "Proofs.Core.Rec",
+  "Proofs.InferenceOnly",
+  "Proofs.Slowdown",
+  "Proofs.Pous",
+  "Proofs.Pouw",
+  "Proofs.Certifier",
+  "Proofs.Flock",
   "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
   "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
@@ -248,10 +266,7 @@ roots = ["Proofs.Constructions.PearlPlus.Matmul", "Proofs.Constructions.PearlPlu
   "Proofs.Properties.Onsite.Space", "Proofs.Properties.Onsite.SpaceList",
   "Proofs.Properties.Onsite.Communication", "Proofs.Properties.Onsite.CommunicationList",
   "Proofs.Properties.Onsite.Bandwidth", "Proofs.Properties.Onsite.BandwidthList", "Proofs.Properties.Onsite.Store",
-  "Proofs.Properties.Onsite.Joined", "Proofs.Constructions.Flock.Prover.Open", "Proofs.Constructions.Flock.Prover.Ligerito",
-  "Proofs.Constructions.Flock.Prover.LigeritoMasked", "Proofs.Constructions.Flock.Prover.Inner",
-  "Proofs.Constructions.Flock.Prover.Repetition", "Proofs.Constructions.Flock.Prover.Session",
-  "Proofs.Constructions.FlockTyped"]
+  "Proofs.Properties.Onsite.Joined"]
 
 # Pearl+'s honest prover and the deployed check on its bytes, compiled.
 [[lean_exe]]

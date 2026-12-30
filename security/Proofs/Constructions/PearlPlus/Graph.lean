@@ -1,9 +1,11 @@
-import verity.protocols.accounting.compute.PoUW
-import security.Proofs.Protocols.Execution
-import evidence.Proofs.Reference.Helpers
-import Proofs.Constructions.Bytes
-import PouwPearlPlus.Protocol
-import Proofs.Constructions.PearlPlus.Coins
+module
+
+public import verity.protocols.accounting.compute.PoUW
+public import security.Proofs.Protocols.Execution
+public import evidence.Proofs.Reference.Helpers
+public import Proofs.Constructions.Bytes
+public import PouwPearlPlus.Protocol
+public import Proofs.Constructions.PearlPlus.Coins
 
 /-!
 # PoUW, the algorithm: Pearl+ as Core's proof-of-useful-work graph
@@ -20,6 +22,8 @@ Pearl+ is `Rounds.pouw` with the deployed check as its test. The order of the fi
 message is read, and `accepts` the deployed `check`. `Transcript` records the five messages. `AcceptedRun`
 adds the decoded declaration and openings. See `Refines.deployedVerdict_eq` for the verdict against any prover.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -178,7 +182,7 @@ variable {I : Inputs} {X : Type}
 /-- **Pearl+**: Core's five steps, the test the deployed check on what `select` reads in the declaration. -/
 def pearl (B : Boundary) (P : Params) (select : Message → Option Declaration) (p v : Party) (witness : I p X)
     (salt sample : I v Message × Nat) (commit : X → Message → Option Message)
-    (open_ : X → Message → Message → Option Message) : Graph I 1 :=
+    (open_ : X → Message → Message → Option Message) : Protocol (Local I) (Fin 1) Unit :=
   Rounds.pouw p v witness salt sample commit open_ (onStatement select (B.accepts P))
 
 /-- The five messages of a run, in the order sent. -/

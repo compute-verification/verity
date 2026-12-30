@@ -1,10 +1,14 @@
-import security.Definitions.Protocols.Hashing
-import security.Proofs.Protocols.Transfer
-import security.Proofs.Correspondence
+module
+
+public import security.Definitions.Protocols.Hashing
+public import security.Proofs.Protocols.Transfer
+public import security.Proofs.Correspondence
 
 /-! From verified digests to actual query inputs on a large common
     family. No re-execution, extraction of a new prover, or conditioning
     on eventual success is involved. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Security.Hashing
 variable {X H D : Type} {N : Nat} {xs : List X} {hs : List H}

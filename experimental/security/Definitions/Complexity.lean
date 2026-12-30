@@ -1,9 +1,13 @@
-import security.Definitions.Causality
-import verity.circuits.Description
-import verity.protocols.Message
+module
+
+public import security.Definitions.Causality
+public import verity.circuits.Description
+public import verity.protocols.Message
 
 /-! X ⟶[eval, E, c, k] Y recovers Y from X with at most c computed
     gates and k extra bits per run. One circuit serves the whole family E. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity
 open CircuitDescription

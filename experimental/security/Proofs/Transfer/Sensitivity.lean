@@ -1,11 +1,17 @@
-import security.Proofs.Transfer.Finite
-import security.Proofs.Protocols.Replacement
+module
+
+public import security.Proofs.Transfer.Finite
+public import security.Proofs.Protocols.Replacement
 
 /-! Independent evaluations of a Boolean function. For each argument
     pick a pair of inputs differing only there and giving different
     answers. Choose an argument uniformly and then one endpoint fairly.
     Every omitted argument costs success probability, even when the
     prover can process all evaluations together. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Sensitivity
 open Verity Classical SPOT

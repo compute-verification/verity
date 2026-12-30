@@ -1,8 +1,12 @@
-import security.Proofs.Complexity
-import verity.circuits.Program
+module
+
+public import security.Proofs.Complexity
+public import verity.circuits.Program
 
 /-! Replacing named gates preserves every wire on the event where
 the supplied values are correct. The replacement gets no success bit. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Verity.Program Verity.CircuitDescription

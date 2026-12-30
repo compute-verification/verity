@@ -1,9 +1,13 @@
-import security.Definitions.Goals
-import security.Definitions.Finite
-import security.Properties.Computation
+module
+
+public import security.Definitions.Goals
+public import security.Definitions.Finite
+public import security.Properties.Computation
 
 /-! Run one graph through its final verifier decision.
     Count every run. In particular, never infer what P did from a verdict. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Properties
 open Rounds (Inputs Party)
@@ -39,7 +43,7 @@ def Experiment.inputs (e : Experiment I Op n) (P : Program Op n) (z : Program.In
 def RunInputs.answers (t : RunInputs I n) (p : Party) : Rounds.Execution.Answers I :=
   ⟨p,t.input,t.reply⟩
 
-def RunInputs.run (t : RunInputs I n) (p : Party) (g : Rounds.Graph I 0) :=
+def RunInputs.run (t : RunInputs I n) (p : Party) (g : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit) :=
   (Rounds.Execution.play (t.answers p) g Fin.elim0).run []
 
 def bit : Option Rounds.Message → Option Bool
@@ -55,7 +59,7 @@ def decision (p v : Party) (out : Unit → Option Rounds.Message) (log : Rounds.
   bit y
 
 /-- Count every run. Program replay cannot change the verdict. -/
-def observe (a : Rounds.Graph I 0) (p v : Party)
+def observe (a : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit) (p v : Party)
     (P : Program Op n) (t : RunInputs I n) : Security.Outcome (Option (Computation Op)) :=
   let (out,log) := t.run p a
   let h := Program.replay eval P t.z t.coins (Program.turns p log) (some log.length)
@@ -63,7 +67,7 @@ def observe (a : Rounds.Graph I 0) (p v : Party)
 
 /-- Candidate replies are a way to describe an interaction. A table cannot
     suppress a realizable outcome by supplying an abort or changing a reply. -/
-def Experiment.Faithful (e : Experiment I Op n) (a : Rounds.Graph I 0) (p v : Party) :=
+def Experiment.Faithful (e : Experiment I Op n) (a : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit) (p v : Party) :=
   ∀ P z r reply,
     let t := e.inputs P z r
     let candidate := observe eval a p v P {t with reply}
@@ -80,7 +84,7 @@ def consistent {A : Type} (p : A → Prop) (value : Option A) :=
 /-- Missing replay supplies no witness for membership in 𝓔. A positive
     verdict in that case consumes soundness error even when 𝓔 is universal. -/
 def AtPeriod {Workload Auditor View : Type} {Dist : Type → Type}
-    (a : Rounds.Graph I 0) (p v : Party)
+    (a : Rounds.Protocol (Rounds.Local I) (Fin 0) Unit) (p v : Party)
     (e : Experiment I Op n)
     (feasible : Computation Op → Prop) (permitted : Workload → Computation Op → Prop)
     (target prohibited : Computation Op → Prop) (efficientTest : (Computation Op → Bool) → Prop)

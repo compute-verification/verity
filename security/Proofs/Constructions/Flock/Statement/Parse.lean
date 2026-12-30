@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Statement.Setup
-import Proofs.Constructions.Flock.Statement.Loops
-import Proofs.Flock.Soundness.Discharge.Integrate.Accepted
+module
+
+public import Proofs.Constructions.Flock.Statement.Setup
+public import Proofs.Constructions.Flock.Statement.Loops
+public import Proofs.Flock.Soundness.Discharge.Integrate.Accepted
 
 /-!
 # What the executable's table reads, from its parse
@@ -8,6 +10,8 @@ import Proofs.Flock.Soundness.Discharge.Integrate.Accepted
 `parsed_of_table`: what a table the executable parses holds of its statement (`Parsed`). `TableAccepted` bundles the two
 accepts, and `TableAccepted.place` places the table in the statement.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

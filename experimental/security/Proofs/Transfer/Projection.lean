@@ -1,7 +1,11 @@
-import security.Proofs.Transfer.Links
+module
+
+public import security.Proofs.Transfer.Links
 
 /-! Predict a fixed list of private wires. Supply the inputs and checked
 answers, and retain only gates that can matter to those predictions. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical

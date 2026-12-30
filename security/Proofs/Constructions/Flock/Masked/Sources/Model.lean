@@ -1,6 +1,8 @@
-import Proofs.Constructions.Flock.Masked.Point
-import Proofs.Flock.Claims.ZK.FinPads
-import Proofs.Flock.Claims.Complete.ZkTables.MaskFree
+module
+
+public import Proofs.Constructions.Flock.Masked.Point
+public import Proofs.Flock.Claims.ZK.FinPads
+public import Proofs.Flock.Claims.Complete.ZkTables.MaskFree
 
 /-!
 # The cell's reading is the honest prover's tape
@@ -9,6 +11,8 @@ The window's cell, read as the table model's randomness (`readZ`), agrees field 
 `maskTape cell`: the mask slot (`readMaskZ`), the pads (`readPadsZ`), the lanes and paddings (`lanePads_readZ`) and the
 salts (`salt0_readZ`, `saltHi_readZ`).
 -/
+
+@[expose] public section
 
 namespace FlockArgument.Masked
 

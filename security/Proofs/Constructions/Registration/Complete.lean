@@ -1,8 +1,12 @@
-import Proofs.Constructions.Registration.Sound
+module
+
+public import Proofs.Constructions.Registration.Sound
 
 /-!
 # A log that satisfies the relation is accepted
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,4 +1,8 @@
-import verity.circuits.Query
+module
+
+public import verity.circuits.Query
+
+@[expose] public section
 namespace Verity.Binary
 
 inductive Op : Nat → Type where

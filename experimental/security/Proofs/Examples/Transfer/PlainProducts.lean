@@ -1,8 +1,12 @@
-import security.Proofs.Examples.Transfer.Implication
-import security.Proofs.Transfer.ProductInputs
+module
+
+public import security.Proofs.Examples.Transfer.Implication
+public import security.Proofs.Transfer.ProductInputs
 
 /-! Replace implication with AND at exactly the same circuit budget.
     The prover may choose any wiring, including its private output wires. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program InputComplexity Classical FullHash Parents
@@ -49,7 +53,7 @@ theorem independent_probes {E : W m → Prop} (coins : Uniform rs) (x : Fin m)
   obtain ⟨l,F,uniq,_,count,sub,tests⟩ := dense_products (T := product) (X := X)
     (d := d) Prod.snd flip permutation (by intros; simp [flip]) left right (by simp [left,right])
     (by simp [left,right]) (fun _ _ _ => rfl) dep
-    (fun v => [v.1]) (Δ := 1) (by simp) (by rintro j v (rfl|rfl) <;> simp [left,right])
+    (fun v => [v.1]) (maxDegree := 1) (by simp) (by rintro j v (rfl|rfl) <;> simp [left,right])
     _ (List.nodup_finRange m) high
   exact ⟨l,F,uniq,by simpa using count,sub,tests⟩
 
@@ -62,7 +66,7 @@ theorem product_transfer {E : W m → Prop}
     (agree : ∀ w, E w → trace C feed X w ∘ pin = product w)
     (large : num*(pairs (List.finRange m) rs).length <
       den*hits (pairs (List.finRange m) rs) E) :
-    InformationalSimplicity (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
+    DistributionalComm (pairs (List.finRange m) rs) Prod.fst (List.finRange m)
       (FixedGates.data u) (budget m s) E (trace C feed X) := by
   obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
   obtain ⟨l,F,uniq,count,sub,tests⟩ := independent_probes (E := E) coins x high
@@ -113,7 +117,7 @@ theorem contrast {m : Nat} (large : 256*3503 ≤ m) {rs : List (R m)}
     Task.Joint (pairs (List.finRange m) rs) Prod.fst
       (fun w => trace C feed X w ∘ pin = product w)
       (fun w => trace C feed X w ∘ read) Q 1 256 := by
-  have h : Task.Hard (List.finRange m) (Within (FixedGates.data u) · (budget m 1750))
+  have h : Task.Hard (List.finRange m) (Comm (FixedGates.data u) · (budget m 1750))
       (@Q m 2) 1 256 := by
     intro Y fits
     have small := low (k := 2) Y fits

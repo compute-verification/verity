@@ -1,6 +1,12 @@
-import evidence.Proofs.Accounting.Release
-import security.Proofs.Accounting.Hardware
-import evidence.Examples.Matrix.Measured
+module
+
+public import evidence.Proofs.Accounting.Release
+public import security.Proofs.Accounting.Hardware
+public import evidence.Examples.Matrix.Measured
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.Matrix
 open Accounting

@@ -1,11 +1,15 @@
-import constructions.Flock.Verifier.Inner
-import constructions.Flock.Verifier.MerkleCheck
-import constructions.Flock.Verifier.SumcheckGraph
-import evidence.Constructions.Flows.Loops
+module
+
+public import constructions.Flock.Verifier.Inner
+public import constructions.Flock.Verifier.MerkleCheck
+public import constructions.Flock.Verifier.SumcheckGraph
+public import evidence.Constructions.Flows.Loops
 
 /-! The inner proof as a Core dataflow, after level 0's lane phase. The lane
     rounds and the columns are loops, and a column climbs the path a Merkle
     query climbs. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

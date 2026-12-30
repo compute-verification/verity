@@ -1,7 +1,11 @@
-import constructions.Flock.Verifier.Equal
+module
+
+public import constructions.Flock.Verifier.Equal
 
 /-! Flock's deployed verifier, on one table, is the session's steps
     at the plain variant. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

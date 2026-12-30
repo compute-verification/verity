@@ -1,6 +1,8 @@
-import NetworkVerifier.Span
-import Proofs.Constructions.Network.Sound
-import Proofs.Properties.Pous.WipeCount
+module
+
+public import NetworkVerifier.Span
+public import Proofs.Constructions.Network.Sound
+public import Proofs.Properties.Pous.WipeCount
 
 /-!
 # Network accounting: the span check
@@ -8,6 +10,8 @@ import Proofs.Properties.Pous.WipeCount
 `spanCheck` (`network-span`, `verity/certifier/span/v0`): its accept (`span_accepts_iff`), and what the counted wipe takes
 from it (`span_countRan`, `wipe_of_span`). It reads certificates and no frame or record head.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

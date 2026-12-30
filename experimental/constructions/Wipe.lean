@@ -1,4 +1,6 @@
-import constructions.Wipe.Satisfiable
+module
+
+public import constructions.Wipe.Satisfiable
 
 /-! # The memory attester's wipe
 
@@ -85,3 +87,5 @@ checked, and a forgery of it returned: this graph has neither.
 assumption), and its published formula to `threshold` (`counted_publishes`). It ties the verifier's check
 alone, not the rounds: there the verifier derives and sends the session id, the fill comes in chunks, each
 answer is tested at the next index, record and signature are one message, the count is in the evidence. -/
+
+@[expose] public section

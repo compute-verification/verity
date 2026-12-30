@@ -1,4 +1,7 @@
-import Proofs.Constructions.PearlPlus.Coins
+module
+
+public import Proofs.Constructions.PearlPlus.Coins
+meta import Proofs.Constructions.PearlPlus.Coins
 
 /-!
 # The epoch's coins, from the challenge
@@ -9,6 +12,8 @@ later opens the salt coin. `coins` is that function of the 448 bytes, at epoch 0
 (`Coins`). A Pearl+ run never opens the draw coin,
 so the verifier's first message is the first 224 bytes alone and the rest are zero (`epoch`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

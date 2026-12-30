@@ -1,10 +1,14 @@
-import constructions.Flock.Verifier.Sumchecks
+module
+
+public import constructions.Flock.Verifier.Sumchecks
 
 /-! The end of a masked repetition in its parts. Level 0's lane phase gives
     the last constraints: its claim through the lane rounds as affine forms
     in the pads, which ends at the pair's sums. Then the inner proof: every
     constraint batched into one, the pads' codeword opened at Q columns,
     each a Merkle path. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
 open _root_.Flock

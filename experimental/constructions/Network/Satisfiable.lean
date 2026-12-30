@@ -1,10 +1,14 @@
-import constructions.Network.Headline
-import constructions.Network.Honest
-import constructions.Network.Open
+module
+
+public import constructions.Network.Headline
+public import constructions.Network.Honest
+public import constructions.Network.Open
 
 /-! `headline` at digests of two bits, where collisions exist and anyone can sign: its hypotheses hold
     together, off its breaks two executions have different payloads, and each cheat below gives a break
     that is a pair of its own messages. Then an instance of `secrets`. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Network
 open Verity Verity.Accounting Common

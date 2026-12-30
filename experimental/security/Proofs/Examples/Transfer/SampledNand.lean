@@ -1,11 +1,15 @@
-import security.Proofs.Examples.Transfer.HiddenProduct
-import security.Proofs.Transfer.SmallFunctions
-import security.Proofs.Transfer.Rates
-import security.Proofs.Transfer.Blocked
+module
+
+public import security.Proofs.Examples.Transfer.HiddenProduct
+public import security.Proofs.Transfer.SmallFunctions
+public import security.Proofs.Transfer.Rates
+public import security.Proofs.Transfer.Blocked
 
 /-! Check the negated products at the corresponding honest cost of
     one NAND per position. At high acceptance on even one task input,
     the circuit can depend on few task wires, uniformly on every draw. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program Classical FullHash SPOT
@@ -61,7 +65,7 @@ private theorem varied (coins : Uniform rs) (x : Fin m) (pos : 0 < h)
     rw [← Nat.mul_assoc,Nat.mul_comm _ (2^h)]
     exact Nat.mul_le_mul_right _ tail
   have : Nonempty (Port m) := ⟨.inl (.inr true)⟩
-  have many := varying.small_functions (k := 2) (Δ := 1) (rate := 32) (e := e)
+  have many := varying.small_functions (k := 2) (maxDegree := 1) (rate := 32) (e := e)
     (d := 22*h-1) (C := C) (feed := feed) (X := fun r => X (x,r))
     negated _ (List.nodup_finRange m) args (by simp [args]) (by decide)
     (fun i => ⟨(i,false),by simp [args]⟩) locality fresh diff incident (by simp [incident])

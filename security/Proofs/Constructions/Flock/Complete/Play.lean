@@ -1,5 +1,7 @@
-import Proofs.Constructions.Flock.Complete.Conditions
-import Proofs.Constructions.Flock.Play
+module
+
+public import Proofs.Constructions.Flock.Complete.Conditions
+public import Proofs.Constructions.Flock.Play
 
 /-!
 # Completeness of Flock on Core's execution
@@ -7,6 +9,8 @@ import Proofs.Constructions.Flock.Play
 `complete_of_fitted_play`: a probability over the live coins that Core's `play` of the session's graph, against the
 honest prover, returns the verdict one.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

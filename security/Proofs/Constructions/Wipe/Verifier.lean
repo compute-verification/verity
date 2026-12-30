@@ -1,9 +1,11 @@
-import CoreProtocol.ProtocolSpec
-import Proofs.Constructions.ByteEq
-import Proofs.Constructions.Wipe.Codec
-import Proofs.Constructions.Wipe.Relation
-import Proofs.Properties.Composition
-import Proofs.Properties.Pous.WipeSigned
+module
+
+public import CoreProtocol.ProtocolSpec
+public import Proofs.Constructions.ByteEq
+public import Proofs.Constructions.Wipe.Codec
+public import Proofs.Constructions.Wipe.Relation
+public import Proofs.Properties.Composition
+public import Proofs.Properties.Pous.WipeSigned
 
 /-!
 # The wipe: the real verifier
@@ -11,6 +13,8 @@ import Proofs.Properties.Pous.WipeSigned
 `verify` is the last round of the wipe as onsite's list runs it (`Core.Onsite.wiped`): the session is on time, the
 attester's coins open, and `verity/wipe/v0`'s check accepts. `verify_iff` characterises its accept from the bytes.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

@@ -1,6 +1,12 @@
-import verity.protocols.Message
-import verity.protocols.accounting.compute.PoUW
-import security.Proofs.Examples.Boolean
+module
+
+public import verity.protocols.Message
+public import verity.protocols.accounting.compute.PoUW
+public import security.Proofs.Examples.Boolean
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Four products over one-bit operands. This illustrates salt dependence
    and correction only. It establishes no physical work or credit. -/

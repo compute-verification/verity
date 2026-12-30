@@ -1,8 +1,12 @@
-import verity.protocols.Message
+module
+
+public import verity.protocols.Message
 
 /-! Words on the wire: numbers as fixed-width bits, low bit first, a message as words of one width, and
     what is read back of it. Sampled items opened by three words each. A family of k messages, and one
     more after it. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Common
 open Rounds

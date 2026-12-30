@@ -1,5 +1,11 @@
-import verity.protocols.proof.Sampling
-import Std.Data.HashMap
+module
+
+public import verity.protocols.proof.Sampling
+public import Std.Data.HashMap
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 namespace Verity.SPOT
 

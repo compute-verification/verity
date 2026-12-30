@@ -1,5 +1,7 @@
-import constructions.PoUS.Join
-import constructions.PoUS.Open
+module
+
+public import constructions.PoUS.Join
+public import constructions.PoUS.Open
 
 /-! # Proof of useful space, by timed probes
 
@@ -101,3 +103,5 @@ Parameter points, both values of `headline` over the whole family, with g = 128 
 
 Do not conclude: anything about what the prover retained, computed or received from an accept alone.
 The served summary's `certified: true` can mean the first statement only. -/
+
+@[expose] public section

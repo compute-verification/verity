@@ -1,10 +1,12 @@
-import Batteries.Tactic.OpenPrivate
-import MemoryAttester.WipeSpec
-import Proofs.Core.CanonicalJson
-import Proofs.Constructions.Json
-import Proofs.Constructions.Lists
-import Proofs.Flock.Claims.Complete.Json.Decode
-import Proofs.Properties.Pous.Wipe
+module
+
+public import Batteries.Tactic.OpenPrivate
+public import MemoryAttester.WipeSpec
+public import Proofs.Core.CanonicalJson
+public import Proofs.Constructions.Json
+public import Proofs.Constructions.Lists
+public import Proofs.Flock.Claims.Complete.Json.Decode
+public import Proofs.Properties.Pous.Wipe
 
 /-!
 # The wipe's texts decode to what they encode
@@ -12,6 +14,8 @@ import Proofs.Properties.Pous.Wipe
 `Decodes f enc a`: on every JSON value alike `enc a`, the decoder `f` returns `a`. With the deployed tree's round trip
 (`CanonicalJson.canonicalJson_of_canon`) the check's decoders read back the texts of a case (`text_decodes`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

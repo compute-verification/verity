@@ -1,9 +1,13 @@
-import constructions.ForcedReads.Runs
-import constructions.ForcedReads.Earlier
+module
+
+public import constructions.ForcedReads.Runs
+public import constructions.ForcedReads.Earlier
 
 /-! H at an earlier pass's seed, answered by the run's H. A pass's device `charged` loads where the
     device it runs calls H at an earlier read's seed; the device it runs then gets, at every call, the
     value of `hashRun` of the run with `charged` in the pass. ONE execution. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

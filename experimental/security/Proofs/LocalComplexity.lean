@@ -1,5 +1,9 @@
-import security.Definitions.LocalComplexity
-import security.Proofs.Unroll
+module
+
+public import security.Definitions.LocalComplexity
+public import security.Proofs.Unroll
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.LocalComplexity

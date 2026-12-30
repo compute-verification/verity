@@ -34,7 +34,7 @@ theorem roundRun_reply {q y bits : Message} {c : Option Message} {coins : I v Me
     (roundRun σ p v input coins width check (some q) c h).1 =
       (some (q ++ bits), c.bind fun c => check c y (q ++ bits), some y) := by
   rcases c with _ | c <;>
-  simp [roundRun, hy, coinAction, Action.respond, Action.ofFn, PrivateInput.respond, hcoin, hlen, checkAction,
+  simp [roundRun, hy, coinAction, Local.respond, Local.ofFn, PrivateInput.respond, hcoin, hlen, checkAction,
     Functor.map, List.mapM_cons]; rfl
 
 theorem roundRun_silent {q : Message} {c : Option Message} {coins : I v Message}

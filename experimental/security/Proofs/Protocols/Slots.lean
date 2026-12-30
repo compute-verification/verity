@@ -1,14 +1,20 @@
-import security.Proofs.Protocols.Interaction
-import security.Proofs.Protocols.Routing
-import security.Proofs.Protocols.Scope
-import security.Proofs.Protocols.Adaptive
-import security.Proofs.Protocols.Leakage
+module
+
+public import security.Proofs.Protocols.Replies
+public import security.Proofs.Protocols.Routing
+public import security.Proofs.Protocols.Scope
+public import security.Proofs.Protocols.Adaptive
+public import security.Proofs.Protocols.Leakage
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 namespace Rounds.Recursion.Slots
 open Normalized Verity.Security.Leakage
 variable {I : Inputs} {p v : Party} {n : Nat} {C X R : Type}
-    {ss : Layout I p v} {a : Graph.Concealed I p v n} {commit : Commit}
+    {ss : Layout I p v} {a : Protocol.Concealed I p v n} {commit : Commit}
     {randomness : List Message} {audit : Auditor} {supply : Supply I} {k : Nat}
     {h : Channel} {xs w : List Message} {real : Schedule.Tape → Prefix a}
 
@@ -25,12 +31,12 @@ theorem fixed_shape (ss : Layout I p v) (ws : List Nat) :
       intro policy
       simp only [shape,play,eq]
 
-/-- For every Interaction, including both arms of conditionals and all
+/-- For every protocol, including both arms of conditionals and all
     scan copies. No claim here that the private requests will be answered. -/
-theorem fixed_normalize (g : Interaction I p v (Fin n) Unit)
+theorem fixed_normalize (g : Protocol (Send I p v) (Fin n) Unit)
     (rs : List R) (supported : X → Prop) :
-    ScriptPrivate (fun _ _ => shape (C := Option Message) (normalize g).slots []) rs supported := by
-  obtain ⟨t,eq⟩ := fixed_shape (C := Option Message) (normalize g).slots []
+    ScriptPrivate (fun _ _ => shape (C := Option Message) (Normalize.schedule g).slots []) rs supported := by
+  obtain ⟨t,eq⟩ := fixed_shape (C := Option Message) (Normalize.schedule g).slots []
   exact of_fixed ⟨t,fun _ _ _ _ _ => eq _⟩
 
 theorem bound (ss : Layout I p v) : depth ss + skips ss = ss.length := by
@@ -118,7 +124,7 @@ theorem legal {α : Type} {width : Nat} {req : I p α}
   · rename_i on
     obtain ⟨_,_,step⟩ := Option.bind_eq_some_iff.mp eq
     obtain ⟨b,_,size⟩ := Option.bind_eq_some_iff.mp step
-    unfold Move.sized at size
+    unfold Message.sized at size
     split at size
     · rename_i len
       cases size
@@ -302,19 +308,19 @@ theorem private_conceal {b : Normalized I p v n} {key : Nat → I p Message}
 
 /-- On a complete, well-formed history, honest source acceptance gives
     a true outer statement. This needs no hiding or totality. -/
-theorem ready_conceal {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
-    (built : (normalize source).conceal key commit = .ok a) (inputs : Fin n → Message)
-    (route : Routed a commit randomness audit supply (normalize source).slots 0
+theorem ready_conceal {source : Protocol (Send I p v) (Fin n) Unit} {key : Nat → I p Message}
+    (built : (Normalize.schedule source).conceal key commit = .ok a) (inputs : Fin n → Message)
+    (route : Routed a commit randomness audit supply (Normalize.schedule source).slots 0
       (initial (List.ofFn inputs)) (List.ofFn inputs) [] real)
-    (perfect : ∀ ms, Generated supply (normalize source).slots 0 (List.ofFn inputs) ms →
-      (Normalize.replay source inputs).run ((normalize source).project (List.ofFn inputs ++ ms)) =
+    (perfect : ∀ ms, Generated supply (Normalize.schedule source).slots 0 (List.ofFn inputs) ms →
+      (Normalize.replay source inputs).run ((Normalize.schedule source).project (List.ofFn inputs ++ ms)) =
         some ((fun _ => [true]),[]))
-    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes randomness (depth (normalize source).slots))
+    {rs : Schedule.Tape} (mem : rs ∈ Schedule.tapes randomness (depth (Normalize.schedule source).slots))
     {s : List Message} (pub : (prefixView a (real rs)).2 = some s)
-    (ok : sized (normalize source).slots (s.drop n) = true) :
+    (ok : sized (Normalize.schedule source).slots (s.drop n) = true) :
     ready a (real rs) := by
   obtain ⟨w,ms,priv,opened,canon,legal⟩ :=
-    opens (b := normalize source) (List.length_ofFn (f := inputs)) route mem pub ok
+    opens (b := Normalize.schedule source) (List.length_ofFn (f := inputs)) route mem pub ok
   refine ready_of_replay built pub priv opened canon ?_
   have eq : (fun i : Fin n => (List.ofFn inputs ++ ms)[i.val]?.getD []) = inputs := by
     funext i
@@ -326,9 +332,9 @@ theorem ready_conceal {source : Interaction I p v (Fin n) Unit} {key : Nat → I
     total replies (including on malformed histories) and perfect
     replay on Generated transcripts. The latter quantifies over arbitrary
     well-sized challenge strings, including unused ones. -/
-theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
-    {key : Nat → I p Message} {outer : Graph.Outer I} {g : Graph I n}
-    (concealed : (normalize source).conceal key commit = .ok a)
+theorem private_normalize {A T : Type} {source : Protocol (Send I p v) (Fin n) Unit}
+    {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)
     (randomness : List Message) (ts : List T) (provider : X → Supply I)
@@ -338,7 +344,7 @@ theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
     (zkSim : A → View → List Message → T → View)
     (single : (Message → Bool) → Prop) (early : (PrefixView → Bool) → Prop)
     (tests : (View → Bool) → Prop) (efficient : List View → Prop) (δ ε : Nat) :
-    let slots := (normalize source).slots
+    let slots := (Normalize.schedule source).slots
     let first := fun x => prefixSupply (provider x) blind
     let joint := fun x r t => combined slots (first x r) (late x r t)
     let args := List.ofFn inputs
@@ -352,7 +358,7 @@ theorem private_normalize {A T : Type} {source : Interaction I p v (Fin n) Unit}
     let sim := resume valid blockedTurns reject zkSim
     (∀ i, Schedule.Hiding commit randomness δ single early (depth slots) (tree i)) →
     (∀ x, supported x → ∀ ms, Generated (provider x) slots 0 args ms →
-      (Normalize.replay source inputs).run ((normalize source).project (args ++ ms)) =
+      (Normalize.replay source inputs).run ((Normalize.schedule source).project (args ++ ms)) =
         some ((fun _ => [true]),[])) →
     (∀ x, supported x → Total (provider x) slots 0 args) →
     (∀ i, efficient ((rs.map (Schedule.sample commit (tree i))).flatMap fun h => ts.map (sim i h))) →

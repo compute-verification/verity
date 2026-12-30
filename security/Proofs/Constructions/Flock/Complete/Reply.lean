@@ -1,5 +1,7 @@
-import Proofs.Flock.Claims.Complete.Sim
-import evidence.Reference.Flock.Session
+module
+
+public import Proofs.Flock.Claims.Complete.Sim
+public import evidence.Reference.Flock.Session
 
 /-!
 # The honest prover of Core's Flock rounds
@@ -8,6 +10,8 @@ import evidence.Reference.Flock.Session
 earlier messages hold and sends what the program sends there (`msgsOfRun`). A send reads only the answers before it, so
 the coins not yet drawn do not matter.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

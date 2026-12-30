@@ -1,4 +1,6 @@
-import Proofs.Constructions.PearlPlus.Prove.Play
+module
+
+public import Proofs.Constructions.PearlPlus.Prove.Play
 
 /-!
 # The two runs, evaluated
@@ -9,6 +11,8 @@ The deployed check evaluated on the prover's bytes, not a kernel proof. From `se
 
 K is the call's depth: 1,024 or more, or 256, the one lesser depth the served scheme takes.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

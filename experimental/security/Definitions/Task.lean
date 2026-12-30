@@ -1,10 +1,14 @@
-import security.Definitions.Goals
-import security.Definitions.Finite
+module
+
+public import security.Definitions.Goals
+public import security.Definitions.Finite
 
 /-! Task hardness and joint success. For a probability claim use a nonempty finite
 experiment and a positive denominator. Repeated draws encode weights.
 The verifier and prover are chosen before the draw. Their interaction supplies
 the verdict and the private answer. Only the verdict is public. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Task
 variable {X Y R C : Type}

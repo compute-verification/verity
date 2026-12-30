@@ -1,10 +1,14 @@
-import constructions.ForcedReads.Device
+module
+
+public import constructions.ForcedReads.Device
 
 /-! The reads' seeds, counted. Each read's seed is uniform among Z values and drawn when the read is
     named. The device may call H at any seed. A call at a seed no named read has is answered by H0;
     if a read not yet named turns out to have that seed (`early`), the execution's H is not one
     function. Such executions, and those in which two reads share a seed (`clash`), are few (COUNTs
     over the seeds). -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common

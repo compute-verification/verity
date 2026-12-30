@@ -1,10 +1,16 @@
-import security.Proofs.Protocols.Commitment
-import verity.circuits.Evaluation
-import security.Proofs.Accounting.Tradeoff
-import security.Proofs.Examples.Pebbling
+module
+
+public import security.Proofs.Protocols.Commitment
+public import verity.circuits.Evaluation
+public import security.Proofs.Accounting.Tradeoff
+public import security.Proofs.Examples.Pebbling
 
 /-! One remote bit x and two local salts a,b. The chip must supply
     x, x XOR a and x XOR b. Keep the same wires on all eight inputs. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Example.SharedWork
 open Binary

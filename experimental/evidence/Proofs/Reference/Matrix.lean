@@ -1,10 +1,14 @@
-import evidence.Reference.Schedule
-import security.Proofs.Period
-import verity.protocols.Verity
+module
+
+public import evidence.Reference.Schedule
+public import security.Proofs.Period
+public import verity.protocols.Verity
 
 /-! The old fixed matrix fixture addresses its 37 turns by number.
     Keep its comparison local to evidence. Replay and materialization
     use the same prover semantics as graph execution. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Program
 open Rounds (Party Inputs)
@@ -16,19 +20,19 @@ def answer (p : Party) (input : Nat → Rounds.Provider I Id)
     (xs : List Rounds.Message) : Except String (Option Rounds.Message) :=
   .ok (if r.party == p then reply i else r.respond (input i) xs)
 
-def play (a : Rounds.Protocol I) (p : Party) (input : Nat → Rounds.Provider I Id)
+def play (a : Rounds.RoundList I) (p : Party) (input : Nat → Rounds.Provider I Id)
     (reply : Nat → Option Rounds.Message) : Except String Rounds.History :=
   a.interact (answer p input reply)
 
 /-- Reusing P's own reply adds no external input. -/
-def delivery (a : Rounds.Protocol I) (p : Party) (m : Rounds.History)
+def delivery (a : Rounds.RoundList I) (p : Party) (m : Rounds.History)
     (i : Nat) : Nat → Option (List Event) := fun j => do
   let sender ← a[j]?.map Rounds.Round.party
   let xs ← (m.toList.take i)[j]?.join
   if sender == p then return []
   return (frame (some xs)).map (Event.deliver (.message sender))
 
-def numberedTurns (a : Rounds.Protocol I) (p : Party) (m : Rounds.History) : List Turn :=
+def numberedTurns (a : Rounds.RoundList I) (p : Party) (m : Rounds.History) : List Turn :=
   (List.range a.length).map fun i => Id.run do
     let some r := a[i]? | return ⟨[],[]⟩
     unless r.party == p do return ⟨[],[]⟩
@@ -39,11 +43,11 @@ def numberedTurns (a : Rounds.Protocol I) (p : Party) (m : Rounds.History) : Lis
 end Verity.Program
 
 namespace Verity.Properties
-open Rounds (Party Inputs Protocol Round andBits)
+open Rounds (Party Inputs RoundList Round andBits)
 variable {I : Inputs} {n : Nat} {Op : Nat → Type}
 
 /-- Only a labelled verifier result can be a decision. -/
-def fixtureDecision (a : Rounds.Protocol I) (p v : Party) (i : Nat) : Option Nat := do
+def fixtureDecision (a : Rounds.RoundList I) (p v : Party) (i : Nat) : Option Nat := do
   guard (p != v)
   let j ← a.outputs[i]?
   guard (a[j]?.map Rounds.Round.party == some v)
@@ -51,7 +55,7 @@ def fixtureDecision (a : Rounds.Protocol I) (p v : Party) (i : Nat) : Option Nat
 
 /-- Interpret the designated output of the actual run. Even a positive
     verdict without a matching program remains in the experiment. -/
-def fixtureObserve (eval : ∀ {k}, Op k → Bits k → Bool) (a : Rounds.Protocol I) (p v : Party) (i : Nat)
+def fixtureObserve (eval : ∀ {k}, Op k → Bits k → Bool) (a : Rounds.RoundList I) (p v : Party) (i : Nat)
     (P : Program Op n) (t : RunInputs I n) : Security.Outcome (Option (Computation Op)) := Id.run do
   let some j := fixtureDecision a p v i | return ⟨none,none⟩
   let .ok m := Program.play a p t.input t.reply | return ⟨none,none⟩
@@ -78,27 +82,27 @@ private theorem read_true {ids : List Nat} {read : Nat → Option Rounds.Message
     exact ⟨first.trans (congrArg some (eq_of_beq every.1)),ih rest every.2⟩
 
 private theorem prior (f : Nat → Round I → List Rounds.Message →
-    Except String (Option Rounds.Message)) (g : Protocol I) (h m : Rounds.History)
-    (eq : g.foldlM (Protocol.step f) h = .ok m) (j : Nat) (lt : j < h.size) :
+    Except String (Option Rounds.Message)) (g : RoundList I) (h m : Rounds.History)
+    (eq : g.foldlM (RoundList.step f) h = .ok m) (j : Nat) (lt : j < h.size) :
     m[j]? = h[j]? := by
   induction g generalizing h with
   | nil => change (Except.ok h : Except String _) = Except.ok m at eq; cases eq; rfl
   | cons r g ih =>
     rw [List.foldlM_cons] at eq
     cases out : r.dispatch (f h.size r) (fun i => h[i]?.join) with
-    | error e => simp only [Protocol.step,out,Bind.bind,Except.bind] at eq; contradiction
+    | error e => simp only [RoundList.step,out,Bind.bind,Except.bind] at eq; contradiction
     | ok x =>
-      have step : Protocol.step f h r = .ok (h.push x) := by unfold Protocol.step; rw [out]; rfl
+      have step : RoundList.step f h r = .ok (h.push x) := by unfold RoundList.step; rw [out]; rfl
       rw [step] at eq
       rw [ih _ eq (by simp; omega), Array.getElem?_push_lt lt, Array.getElem?_eq_getElem lt]
 
 /-- Appending rounds preserves every earlier message and abort for
     the same reply function. This says nothing about timing or privacy. -/
-theorem prefix_history {a b : Protocol I} {h m : Rounds.History}
+theorem prefix_history {a b : RoundList I} {h m : Rounds.History}
     {f : Nat → Round I → List Rounds.Message → Except String (Option Rounds.Message)}
     (prefixRun : a.interact f = .ok h) (wholeRun : (a ++ b).interact f = .ok m) :
     ∀ j < h.size, m[j]? = h[j]? := by
-  unfold Protocol.interact at prefixRun wholeRun
+  unfold RoundList.interact at prefixRun wholeRun
   split at prefixRun <;> try contradiction
   split at wholeRun <;> try contradiction
   dsimp only at prefixRun wholeRun
@@ -117,8 +121,8 @@ private theorem absent (ids : List Nat) (read : Nat → Option Rounds.Message) (
     · simp [ih h]
 
 private theorem reached {p : Party} (t : RunInputs I n) {h m : Rounds.History}
-    {g : Protocol I} {i : Nat} {r : Round I} {msg : Rounds.Message}
-    (ran : g.foldlM (Protocol.step (Program.answer p t.input t.reply)) h = .ok m)
+    {g : RoundList I} {i : Nat} {r : Round I} {msg : Rounds.Message}
+    (ran : g.foldlM (RoundList.step (Program.answer p t.input t.reply)) h = .ok m)
     (atRound : g[i]? = some r)
     (sent : m[h.size+i]?.join = some msg) :
     (∀ j ∈ r.dependencies, j < h.size+i ∧ (m[j]?.join).isSome) ∧
@@ -130,8 +134,8 @@ private theorem reached {p : Party} (t : RunInputs I n) {h m : Rounds.History}
     let read := fun j : Nat => h[j]?.join
     let y := (a.dependencies.mapM read).bind fun xs =>
       if a.party == p then t.reply h.size else a.respond (t.input h.size) xs
-    have step : Protocol.step (Program.answer p t.input t.reply) h a = .ok (h.push y) := by
-      unfold Protocol.step Round.dispatch y
+    have step : RoundList.step (Program.answer p t.input t.reply) h a = .ok (h.push y) := by
+      unfold RoundList.step Round.dispatch y
       cases a.dependencies.mapM read <;> rfl
     rw [List.foldlM_cons,step] at ran
     cases i with
@@ -166,25 +170,25 @@ private theorem reached {p : Party} (t : RunInputs I n) {h m : Rounds.History}
 
 /-- Every reached verifier or attester round used exactly these messages
     from the joint history, even if other branches stopped. -/
-theorem answered {p : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
+theorem answered {p : Party} (t : RunInputs I n) {a : RoundList I} {m : Rounds.History}
     {i : Nat} {r : Round I} {msg : Rounds.Message}
     (ran : Program.play a p t.input t.reply = .ok m)
     (atRound : a[i]? = some r) (other : r.party ≠ p) (sent : m[i]?.join = some msg) :
     ∃ xs, r.dependencies.mapM (fun j => m[j]?.join) = some xs ∧
       r.respond (t.input i) xs = some msg := by
-  unfold Program.play Protocol.interact at ran
+  unfold Program.play RoundList.interact at ran
   split at ran <;> try contradiction
   obtain ⟨_,xs,h,answer⟩ := reached t ran atRound (msg := msg) (by simpa using sent)
   exact ⟨xs,h,by simpa using answer other⟩
 
 /-- A present prover reply also certifies that this turn was reached.
     Its contents may come from any program. -/
-theorem transmitted {p : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
+theorem transmitted {p : Party} (t : RunInputs I n) {a : RoundList I} {m : Rounds.History}
     {i : Nat} {r : Round I} {msg : Rounds.Message}
     (ran : Program.play a p t.input t.reply = .ok m)
     (atRound : a[i]? = some r) (owner : r.party = p) (sent : m[i]?.join = some msg) :
     ((Program.numberedTurns a p m)[i]?).map Program.Turn.outgoing = some (Program.frame (some msg)) := by
-  unfold Program.play Protocol.interact at ran
+  unfold Program.play RoundList.interact at ran
   split at ran <;> try contradiction
   have available : ∀ j ∈ r.dependencies, j < i ∧ (m[j]?.join).isSome :=
     by simpa using (reached t ran atRound (msg := msg) (by simpa using sent)).1
@@ -209,7 +213,7 @@ theorem transmitted {p : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds
 
 /-- Recover the answer to the request at its original position, including
     when several rounds ask the same question. -/
-theorem supplied {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
+theorem supplied {p v : Party} (t : RunInputs I n) {a : RoundList I} {m : Rounds.History}
     {i : Nat} {ids : List Nat} {X : Type} {req : I v X}
     {f : X → List Rounds.Message → Option Rounds.Message} {label : Bool} {msg : Rounds.Message}
     (ran : Program.play a p t.input t.reply = .ok m) (other : v ≠ p)
@@ -224,7 +228,7 @@ theorem supplied {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.
 
 /-- The statement comes from the message at d in the actual run.
     A shared d and selector therefore give every check the same input. -/
-theorem checked {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
+theorem checked {p v : Party} (t : RunInputs I n) {a : RoundList I} {m : Rounds.History}
     {i d : Nat} {ids : List Nat} {S : Type} {select : Rounds.Message → Option S}
     {check : S → List Rounds.Message → Bool} {label : Bool}
     (ran : Program.play a p t.input t.reply = .ok m) (other : v ≠ p)
@@ -246,7 +250,7 @@ theorem checked {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.H
   exact ⟨s,h,_,rfl,good⟩
 
 /-- An AND can itself be a child of another protocol. -/
-theorem conjuncts {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds.History}
+theorem conjuncts {p v : Party} (t : RunInputs I n) {a : RoundList I} {m : Rounds.History}
     {i : Nat} {ids : List Nat} {label : Bool}
     (ran : Program.play a p t.input t.reply = .ok m) (other : v ≠ p)
     (wire : a[i]? = some ⟨v,ids,.none,fun _ => andBits,label⟩)
@@ -254,7 +258,7 @@ theorem conjuncts {p v : Party} (t : RunInputs I n) {a : Protocol I} {m : Rounds
   obtain ⟨xs,args,result⟩ := answered t ran wire other yes
   exact read_true args result
 
-theorem fixturePositive {a : Protocol I} {p v : Party} {i : Nat}
+theorem fixturePositive {a : RoundList I} {p v : Party} {i : Nat}
     (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n) (t : RunInputs I n)
     (yes : (fixtureObserve eval a p v i P t).verdict = some true) :
     ∃ j m, fixtureDecision a p v i = some j ∧ Program.play a p t.input t.reply = .ok m ∧
@@ -272,7 +276,7 @@ theorem fixturePositive {a : Protocol I} {p v : Party} {i : Nat}
 variable (eval : ∀ {k}, Op k → Bits k → Bool)
 /-- Reuse the history that supplied the checks. An arbitrary witness
     for a successful play could describe a different set of replies. -/
-theorem replayed {a : Rounds.Protocol I} {p v : Party} {i j : Nat}
+theorem replayed {a : Rounds.RoundList I} {p v : Party} {i j : Nat}
     (P : Program Op n) (t : RunInputs I n) {m : Rounds.History} {c : Computation Op}
     (which : fixtureDecision a p v i = some j)
     (played : Program.play a p t.input t.reply = .ok m)
@@ -285,7 +289,7 @@ theorem replayed {a : Rounds.Protocol I} {p v : Party} {i j : Nat}
 
 /-- Each published bit has a designated source in the observed circuit.
     The rule for finding it only inspects earlier frame lengths. -/
-theorem fixturePublished {a : Rounds.Protocol I} {p v : Party} {i j : Nat}
+theorem fixturePublished {a : Rounds.RoundList I} {p v : Party} {i j : Nat}
     (P : Program Op n) (t : RunInputs I n) {m : Rounds.History} {c : Computation Op}
     (which : fixtureDecision a p v i = some j)
     (played : Program.play a p t.input t.reply = .ok m)

@@ -1,7 +1,13 @@
-import constructions.ForcedReads.Join
-import constructions.ForcedReads.Earlier
-import security.Definitions.Complexity
-import verity.circuits.Evaluation
+module
+
+public import constructions.ForcedReads.Join
+public import constructions.ForcedReads.Earlier
+public import security.Definitions.Complexity
+public import verity.circuits.Evaluation
+meta import constructions.ForcedReads.Join
+meta import constructions.ForcedReads.Earlier
+meta import security.Definitions.Complexity
+meta import verity.circuits.Evaluation
 
 /-! What is open, with exact statements, and what is proved toward each.
 
@@ -9,6 +15,8 @@ import verity.circuits.Evaluation
     `Search`: decode calls against the true inverse of a key's permutation, where the headline answers
     a decode away from the pair's word by a function fixed outside the count; the reduction to it is
     proved (`decoded_true`). The other open items are prose in the entry. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 open Verity Common
@@ -25,8 +33,9 @@ def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
     `space` bits held as a function of the keys, and every circuit of at most `work` gates over the
     gates `eval` that reads the held bits, the seed and the index: the reads it answers, out of
     `runs`, number at most the fraction `bound space work` (numerator first) of them. A COUNT over
-    executions when `runs` lists keys, seeds and indices uniformly. A `Prop` still to be proved: a
-    bound below one at work below an encode's is a lower bound on circuits for an explicit function.
+    executions when `runs` lists keys, seeds and indices uniformly. See `Masked.region` for a
+    full-width XOR response. For the intended codec and H, a success bound below one at work
+    below an encode's cost would give a circuit lower bound for an explicit function.
     `headline_unbroken` is this claim with the codec's permutation and H idealized, where work is counted in
     calls: Core's gates output one bit and include no such gate. Time is not in either. By kind: a
     property of a concrete primitive, no hypothesis of any theorem here; the headline takes in its place

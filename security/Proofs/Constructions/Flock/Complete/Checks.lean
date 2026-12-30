@@ -1,4 +1,6 @@
-import Proofs.Constructions.Flock.Complete.Session
+module
+
+public import Proofs.Constructions.Flock.Complete.Session
 
 /-!
 # The verifier's checks around a repetition
@@ -6,6 +8,8 @@ import Proofs.Constructions.Flock.Complete.Session
 `sess_checks_of`: a session read of a record with two proof files passes the checks before any
 repetition. `rep_decodes`: each repetition's encoded proof decodes to it.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

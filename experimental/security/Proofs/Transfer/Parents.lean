@@ -1,9 +1,13 @@
-import security.Proofs.Transfer.Splice
-import security.Definitions.Transfer
-import security.Proofs.Communication
+module
+
+public import security.Proofs.Transfer.Splice
+public import security.Definitions.Transfer
+public import security.Proofs.Communication
 
 /-! When does checking the output of a NAND also determine one input?
 All witnesses and all source choices refer to one common event. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program Classical

@@ -1,9 +1,15 @@
-import security.Proofs.Examples.Transfer.SampledNand
-import security.Proofs.Examples.Transfer.PairedMarks
+module
+
+public import security.Proofs.Examples.Transfer.SampledNand
+public import security.Proofs.Examples.Transfer.PairedMarks
 
 /-! Matching dependence on the number of samples and spare gates.
     Report one on d products. Use those d gates and the s extra gates
     to distinguish 2*(d+s) positions of the private input. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.OneCold
 open Verity Program Classical FullHash SPOT

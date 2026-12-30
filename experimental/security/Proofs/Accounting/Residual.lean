@@ -1,4 +1,8 @@
-import security.Proofs.Accounting.Compute.Block
+module
+
+public import security.Proofs.Accounting.Compute.Block
+
+@[expose] public section
 
 /- One gate contributes at most one bit. Describe an arbitrary observation
    once, then include only the operations it fails to determine. No gate

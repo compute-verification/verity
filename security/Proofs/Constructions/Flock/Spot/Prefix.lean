@@ -1,4 +1,6 @@
-import security.Proofs.Protocols.Strategy
+module
+
+public import security.Proofs.Protocols.Strategy
 
 /-!
 # Two runs of one graph agree as far as their replies do
@@ -6,6 +8,10 @@ import security.Proofs.Protocols.Strategy
 TWO executions of one graph on the same inputs against two reply tables, on Core's execution; nothing about Flock or
 SPOT. What a party is delivered is fixed by the replies before it (`play_prefix`).
 -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 set_option autoImplicit false
 
@@ -71,13 +77,13 @@ private theorem at_end {h : Log} {e : Delivery} (whole : P <+: L) (start : h <+:
 
 /-- **Two runs of one graph agree as far as their replies do.** If the run against `a'` gives the replies of a prefix
 `P` of the run against `a` (`agree`), `P` prefixes its log and the next entry is the same turn on the same arguments. -/
-theorem play_prefix (a a' : Answers I) (g : Dataflow (Instruction (Action I) WireFn) X Y) (x : X → Option Message) (P : Log)
+theorem play_prefix (a a' : Answers I) (g : Protocol (Local I) X Y) (x : X → Option Message) (P : Log)
     (inside : P <+: ((play a g x).run []).2)
     (agree : ∀ (h : Log) (e e' : Delivery), h ++ [e] <+: P → h ++ [e'] <+: ((play a' g x).run []).2 → Alike e e' →
       e' = e) :
     P <+: ((play a' g x).run []).2 ∧
       ∀ e, P ++ [e] <+: ((play a g x).run []).2 → ∃ e', P ++ [e'] <+: ((play a' g x).run []).2 ∧ Alike e e' := by
-  have step : ∀ {n : Nat} (op : Action I n) (args : Option (List Message)),
+  have step : ∀ {n : Nat} (op : Local I n) (args : Option (List Message)),
       Track P ((play a g x).run []).2 ((play a' g x).run []).2 (record a op args) (record a' op args) :=
     fun op args =>
     { grows := fun h => List.prefix_append _ _

@@ -1,12 +1,16 @@
-import verity.protocols.Encoding
-import Mathlib.Data.List.OfFn
+module
+
+public import verity.protocols.Encoding
+public import Mathlib.Data.List.OfFn
 
 /-!
 # Messages as bytes
 
-A byte string as a message and back (`bitsOf`, `bytes?`), over Core's `Verity.bitsOfBytes`, and a
+A byte string as a message and back (`bitsOf`, `bytes?`), over Core's `Verity.Bits.ofBytes`, and a
 framed sequence of byte strings read back (`frames?`).
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
@@ -14,8 +18,8 @@ namespace Verity.Constructions
 
 open Rounds (Message)
 
-/-- A byte string as a message, each byte's first bit its least significant (`Verity.bitsOfBytes`). -/
-def bitsOf (b : ByteArray) : Message := List.ofFn (Verity.bitsOfBytes b)
+/-- A byte string as a message, each byte's first bit its least significant (`Verity.Bits.ofBytes`). -/
+def bitsOf (b : ByteArray) : Message := List.ofFn (Verity.Bits.ofBytes b)
 
 /-- A message of whole bytes, read in one pass, each byte's first bit its least significant. -/
 def bytes? (m : Message) : Option ByteArray :=

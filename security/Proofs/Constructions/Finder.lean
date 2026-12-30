@@ -1,6 +1,8 @@
-import Proofs.Constructions.Chance
-import Proofs.Core.Game.Flip
-import constructions.Common.Break
+module
+
+public import Proofs.Constructions.Chance
+public import Proofs.Core.Game.Flip
+public import constructions.Common.Break
 
 /-!
 # A construction's finder is the deployed tree's
@@ -11,6 +13,8 @@ uniformly drawn run, is a `Claims.Finder` (`Finder.claims`), and its share of th
 (`pr_claims`). So a library's κ, a bound on `hits runs (Finder.Finds f)`, is `runs.length` times the quantity
 `Claims.StrictBirthday`, `Claims.ExpectedCR` and Flock's `FindersBelow` bound.
 -/
+
+@[expose] public section
 
 namespace Verity.Constructions
 

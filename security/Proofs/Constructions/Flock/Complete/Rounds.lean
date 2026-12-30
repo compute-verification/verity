@@ -1,4 +1,8 @@
-import Proofs.Constructions.Flock.Complete.Session
+module
+
+import all Init.Data.Array.Basic
+import all Init.Data.Range.Basic
+public import Proofs.Constructions.Flock.Complete.Session
 
 /-!
 # The recorded rounds are the prover's
@@ -6,6 +10,8 @@ import Proofs.Constructions.Flock.Complete.Session
 `rounds_recorded`: read as a record's reader reads a round, each repetition's rounds in the honest run's messages are
 the rounds of the prover's transcript. `rep_counts`: they draw the plan's coins.
 -/
+
+@[expose] public section
 
 namespace FlockArgument
 

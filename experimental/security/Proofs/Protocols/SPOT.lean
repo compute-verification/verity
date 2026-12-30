@@ -1,8 +1,12 @@
-import verity.circuits.Evaluation
-import security.Definitions.Protocols.SPOT
-import security.Proofs.Causality
-import security.Proofs.Protocols.Commitment
-import security.Properties.SPOT
+module
+
+public import verity.circuits.Evaluation
+public import security.Definitions.Protocols.SPOT
+public import security.Proofs.Causality
+public import security.Proofs.Protocols.Commitment
+public import security.Properties.SPOT
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Verity.SPOT.Table

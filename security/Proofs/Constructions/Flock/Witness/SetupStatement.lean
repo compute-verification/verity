@@ -1,7 +1,9 @@
-import Proofs.Constructions.Flock.Witness.SetupDelta
-import Proofs.Constructions.Flock.Witness.SetupPublic
-import Proofs.Constructions.Flock.Witness.SetupFiles
-import constructions.Flock.Masked
+module
+
+public import Proofs.Constructions.Flock.Witness.SetupDelta
+public import Proofs.Constructions.Flock.Witness.SetupPublic
+public import Proofs.Constructions.Flock.Witness.SetupFiles
+public import constructions.Flock.Masked
 
 /-!
 # The statement of the committed-output files
@@ -9,6 +11,8 @@ import constructions.Flock.Masked
 `stH` is the statement `Stmt.setupHiddenBy` returns on the files' circuit `circ` and public file `pubH` at the sample
 `sampleH`, with Δ kept as `HmOut.delta`'s two arrays, and `delta_stH` reads Δ as the copies `copiesH`.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option maxHeartbeats 0 -- the walks below step through the setup and leave closed checks to the kernel

@@ -1,5 +1,7 @@
-import Proofs.Constructions.PoUB.RefinesPlay
-import Proofs.Constructions.PoUB.RefinesTrace
+module
+
+public import Proofs.Constructions.PoUB.RefinesPlay
+public import Proofs.Constructions.PoUB.RefinesTrace
 
 /-!
 # PoUB: a deployed prover is a prover of the library's graph
@@ -12,6 +14,8 @@ coin it has not been sent (`roots_blind`, `openings_blind`), which is the bridge
 `bridge`: ONE execution, any prover, any coins. Where the deployed check accepts the log of the interaction, the
 library's run of the induced prover on the same coins accepts.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

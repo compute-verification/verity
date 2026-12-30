@@ -1,6 +1,8 @@
-import Proofs.Flock.Soundness.Refine.OpeningConverse
-import Proofs.Properties.Flock.Decoder.Basic
-import constructions.Flock.Prover.Reduce
+module
+
+public import Proofs.Flock.Soundness.Refine.OpeningConverse
+public import Proofs.Properties.Flock.Decoder.Basic
+public import constructions.Flock.Prover.Reduce
 
 /-!
 # The verifier reads what the prover recorded
@@ -11,6 +13,8 @@ an absorb with the same absorb (`mirror_lift`), a squeeze with the replayed sque
 sumcheck's rounds with the verifier's rounds (`rounds_mirror`), whose claim is the verifier's fold over the messages it
 reads, at the coins the prover drew.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 

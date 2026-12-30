@@ -1,6 +1,10 @@
-import security.Proofs.Transfer.Simplicity
+module
+
+public import security.Proofs.Transfer.DistributionalComm
 
 /-! Security bounds consume properties of the actual answer. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity Classical
@@ -10,17 +14,17 @@ variable {W H Z J A D Y : Type} {C : CircuitDescription BitOp}
   {α δ num den err scale : Nat} {b : Cost}
 
 /-- Agreement is required only on E. All draws stay in the denominator. -/
-theorem Reproducible.bound {E : A → Prop} {out : A → Y → Bool}
-    (simple : Reproducible data b E out) (hard : Task.Hard xs (Within data · b) Q δ den) :
+theorem CommOn.bound {E : A → Prop} {out : A → Y → Bool}
+    (simple : CommOn data b E out) (hard : Task.Hard xs (Comm data · b) Q δ den) :
     den * hits xs (fun x => E x ∧ Q x (out x)) ≤ δ * xs.length := by
   obtain ⟨answer,cheap,ok⟩ := simple
   refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono xs ?_)) (hard answer cheap)
   rintro x ⟨valid,yes⟩
   rwa [ok _ valid]
 
-theorem InformationalSimplicity.bound {E : W → Prop} {out : W → Y → Bool}
-    (simple : InformationalSimplicity ws task xs data b E out)
-    (hard : Task.Hard xs (Within data · b) Q δ den) :
+theorem DistributionalComm.bound {E : W → Prop} {out : W → Y → Bool}
+    (simple : DistributionalComm ws task xs data b E out)
+    (hard : Task.Hard xs (Comm data · b) Q δ den) :
     den * hits ws (fun w => E w ∧ Q (task w) (out w)) ≤ δ * ws.length := by
   obtain ⟨S,seeds,sample,pos,law,each⟩ := simple
   let win := fun w => E w ∧ Q (task w) (out w)
@@ -36,12 +40,35 @@ theorem InformationalSimplicity.bound {E : W → Prop} {out : W → Y → Bool}
   rw [Nat.mul_left_comm,← law win,Nat.mul_left_comm den]
   exact Nat.le_trans (Nat.mul_le_mul_left _ fixed) (Nat.le_of_eq (by ac_rfl))
 
+/-- If one challenge reveals a task solution for every input, any
+    exact reproduction of the joint law solves the task at least
+    once per challenge list. The sampler may depend on its input. -/
+theorem DistributionalComm.one_challenge {rs : List H} {r : H}
+    {out : A × H → Y → Bool}
+    (simple : DistributionalComm (pairs xs rs) Prod.fst xs data b (fun _ => True) out)
+    (hard : Task.Hard xs (Comm data · b) Q δ den)
+    (pos : 0 < xs.length) (mem : r ∈ rs) (solves : ∀ x, Q x (out (x,r))) :
+    den ≤ δ * rs.length := by
+  let win := fun p : A × H => True ∧ Q p.1 (out p)
+  have count (l : List A) : l.length ≤ hits (pairs l rs) win := by
+    rw [count_rows]
+    induction l with
+    | nil => exact Nat.le_refl _
+    | cons x l ih =>
+      have one : 0 < hits rs (fun s => win (x,s)) :=
+        List.countP_pos_iff.mpr ⟨r,mem,by simp [win,solves]⟩
+      rw [List.length_cons,List.map_cons,List.sum_cons,Nat.add_comm]
+      exact Nat.add_le_add one ih
+  have le := Nat.le_trans (Nat.mul_le_mul_left den (count xs)) (simple.bound hard)
+  rw [pairs_length,Nat.mul_comm xs.length,← Nat.mul_assoc] at le
+  exact Nat.le_of_mul_le_mul_right le pos
+
 /-- On a rare family its mass suffices. Otherwise use the bound for a
     reproducible answer, regardless of how that property was proved. -/
 theorem on_matches {E : W → Prop} {out : W → Y → Bool}
-    (hard : Task.Hard xs (Within data · b) Q δ den)
+    (hard : Task.Hard xs (Comm data · b) Q δ den)
     (simple : α * ws.length < den * hits ws E →
-      InformationalSimplicity ws task xs data b E out) :
+      DistributionalComm ws task xs data b E out) :
     den * hits ws (fun w => E w ∧ Q (task w) (out w)) ≤ max α δ * ws.length := by
   by_cases large : α * ws.length < den * hits ws E
   · exact Nat.le_trans ((simple large).bound hard) (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))
@@ -94,10 +121,10 @@ theorem Correspondence.joint {accept : W → H → Prop} {view : W → H → Z}
     {E : Z → W → Prop} {tr : Z → W → C.Trace}
     (corr : Correspondence (C := C) ws hs accept view E tr T err scale)
     (read : Z → Y → C.Gate)
-    (hard : Task.Hard xs (Within data · b) Q δ den)
+    (hard : Task.Hard xs (Comm data · b) Q δ den)
     (simple : ∀ z, Matches (E z) (tr z) T (fun _ => True) (fun _ => True) →
       α * ws.length < den * hits ws (E z) →
-      InformationalSimplicity ws task xs data b (E z) (fun w => tr z w ∘ read z)) :
+      DistributionalComm ws task xs data b (E z) (fun w => tr z w ∘ read z)) :
     Task.Joint (pairs ws hs) (fun p => task p.1) (fun p => accept p.1 p.2)
       (fun p => tr (view p.1 p.2) p.1 ∘ read (view p.1 p.2))
       Q (max α δ * scale + err*den) (den*scale) :=
@@ -107,8 +134,8 @@ theorem Correspondence.joint {accept : W → H → Prop} {view : W → H → Z}
 
 /-- A gate lower bound on a function is a task bound for returning it.
     X can include auxiliary values, in particular the checked values. -/
-theorem ComputationalHardness.task_bound {I : Type} {X : W → I → Bool} {L B : Nat}
-    (hard : ComputationalHardness ws X T L δ den) (small : B < L) :
+theorem SizeLowerBound.task_bound {I : Type} {X : W → I → Bool} {L B : Nat}
+    (hard : SizeLowerBound ws X T L δ den) (small : B < L) :
     Task.Hard ws (fun y => X ⟶[BitOp.eval,fun _ => True,B] y)
       (fun w y => y = T w) δ den := by
   rintro y ⟨D,g,f,p,ok⟩
@@ -117,10 +144,10 @@ theorem ComputationalHardness.task_bound {I : Type} {X : W → I → Bool} {L B 
 /-- A communication bound implies a conditional gate bound whenever
     the supplied values can be reproduced at the indicated prices.
     This argument also works for auxiliary values other than T. -/
-theorem InformationalSimplicity.conditional {B g K : Nat}
-    (simple : InformationalSimplicity ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) T)
+theorem DistributionalComm.conditional {B g K : Nat}
+    (simple : DistributionalComm ws task xs data ⟨b.cLoc,b.kLoc,g,K⟩ (fun _ => True) T)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc) (work : g+B ≤ b.cTot) (bits : K+2*B ≤ b.kTot)
-    (hard : Task.Hard xs (Within data · b) Q δ den) :
+    (hard : Task.Hard xs (Comm data · b) Q δ den) :
     Task.Hard ws (fun y => T ⟶[BitOp.eval,fun _ => True,B] y)
       (fun w => Q (task w)) δ den := by
   intro y run
@@ -160,9 +187,9 @@ theorem Correspondence.conditional {I : Type} {X : W → I → Bool} {B : Nat}
     before the final draw. The readout can depend on that draw. -/
 theorem either_rare {E : W → Prop} {accept : W → H → Prop} {out : H → W → Y → Bool}
     (error : AcceptedOutside ws hs accept (fun _ => id) (fun _ => E) err scale)
-    (hard : Task.Hard xs (Within data · b) Q δ den)
+    (hard : Task.Hard xs (Comm data · b) Q δ den)
     (simple : α * ws.length < den * hits ws E → ∀ h,
-      InformationalSimplicity ws task xs data b (fun _ => True) (out h)) :
+      DistributionalComm ws task xs data b (fun _ => True) (out h)) :
     (den*scale) * hits (pairs ws hs) (fun p => accept p.1 p.2) ≤
         (α*scale + err*den) * (pairs ws hs).length ∨
     den * hits (pairs ws hs) (fun p => Q (task p.1) (out p.2 p.1)) ≤

@@ -1,5 +1,7 @@
-import Proofs.Constructions.Registration.Complete
-import Proofs.Constructions.Registration.Encode
+module
+
+public import Proofs.Constructions.Registration.Complete
+public import Proofs.Constructions.Registration.Encode
 
 /-!
 # Registration: what ties the deployed check to the library
@@ -21,3 +23,5 @@ What the deployed check does not establish:
   What it should say is proved: `facts`, the registered facts of a valid log, and `holds_iff_facts`, that the deployed
   `View.Holds` adds to them only that, onsite, a boundary link which states why no certifier splits it is certified.
 -/
+
+@[expose] public section

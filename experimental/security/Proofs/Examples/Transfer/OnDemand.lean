@@ -1,8 +1,14 @@
-import security.Proofs.Examples.Transfer.RowBatch
+module
+
+public import security.Proofs.Examples.Transfer.RowBatch
 
 /-! If the inspection is known when wiring the circuit, compute just
     the requested cells. The circuit still works on all operands and
     all masking coins. This does not model online address selection. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.LongDot.Shared
 open Verity Program Classical

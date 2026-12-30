@@ -1,4 +1,6 @@
-import Proofs.Constructions.PoUS.Witness
+module
+
+public import Proofs.Constructions.PoUS.Witness
 
 /-!
 # The memory attester's verdict
@@ -17,6 +19,8 @@ list runs `verdict` inside the run check, at the setup's table (`verify_verdict`
 * `verify_verdict`: the run check's accept holds the verdict's. `verdict_not_run`: not conversely, at the certified
   session, whose verdict accepts at a store no setup accepts.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 set_option exponentiation.threshold 20000

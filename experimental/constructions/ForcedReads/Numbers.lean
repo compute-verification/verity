@@ -1,4 +1,6 @@
-import constructions.ForcedReads.Expiry
+module
+
+public import constructions.ForcedReads.Expiry
 
 /-! The cost model of resealing, its values at the parameter points, and the point in bits.
 
@@ -7,6 +9,8 @@ import constructions.ForcedReads.Expiry
     expiry period, 4E when a quarter of compute re-keys (`keys_expire_needs_period`). The first term is blocks
     not held and encoded again at each read; the second is young data, not credited. Times are in
     milliseconds. Arithmetic. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.ForcedReads
 

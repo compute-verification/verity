@@ -1,8 +1,14 @@
-import evidence.Proofs.Training.Transfer
-import evidence.Proofs.Accounting.Sketch
+module
+
+public import evidence.Proofs.Training.Transfer
+public import evidence.Proofs.Accounting.Sketch
 
 /-! At the earlier deadline, before the opening challenge, the receiver
     need not have computed any particular four-byte opening. -/
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Learning
 open Accounting

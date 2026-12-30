@@ -1,5 +1,7 @@
-import Proofs.Constructions.Network.SpanRows
-import Proofs.Constructions.Network.Span
+module
+
+public import Proofs.Constructions.Network.SpanRows
+public import Proofs.Constructions.Network.Span
 
 /-!
 # Network accounting: what the span check's phase certificates give
@@ -9,6 +11,8 @@ import Proofs.Constructions.Network.Span
 `complete_weaker` compares the relation with the other two checks', `span_witness` is a span the check accepts, and
 `count_is_capacity` says what the count is without an attester's word for what it sent.
 -/
+
+@[expose] public section
 
 set_option autoImplicit false
 
