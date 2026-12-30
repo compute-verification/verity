@@ -3,6 +3,7 @@ import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.Counts.Draws
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.Counts.Wides
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
@@ -120,7 +121,9 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
 The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. Every phase reads folds as sums
 (`Algebra/Lists.lean`), the library's sums (`Algebra/Sums.lean`), the equality weights (`Algebra/EqualityWeights.lean`),
-the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`). `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
+the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`),
+and how many pairs of numbers of the opening's field are dependent (`Counts/Wides.lean`).
+`TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
 `rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
@@ -207,9 +210,12 @@ the typed rows accepts exactly where the typed one does (`triple_deployed`, `inn
 `innerCoins_agree`, `inner_runs`). `DeployedMaskedFront*.lean`, the deployed masked front in three spans
 (`replay_split`): its zerocheck and lincheck spans leave the typed checks' forms (`zcSpan_run`, `zcSpan_runs`,
 `lincheckSpan_run`, `lincheckSpan_runs`), and its ring switch span runs exactly where the
-link claims' equations hold (`switchSpan_run`, `switchSpan_runs`).
+link claims' equations hold (`switchSpan_run`, `switchSpan_runs`); in turn, the whole
+front, both ways (`front_run`, `front_runs`).
 `DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
-`hiddenOpenings`), and the masked schedule's facts (`hiddenMatches_of`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`hiddenOpenings`), and the masked schedule's facts (`hiddenMatches_of`);
+`DeployedHiddenPad.lean`, `DeployedHiddenLanes.lean` and `DeployedHiddenForward.lean`, its padding, lane rounds and level
+0's claim (`padAt_deployed`, `lanes_runZ`, `hidden_tracks`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 `Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean` and
 `VerifyCounts.lean`, the coins a run's frames ask for and the counts an accepted run's rounds have
 (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
@@ -224,6 +230,9 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 (`masked_checkHidden`).
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
+`Completeness.lean` and `MaskedCompleteness.lean`, how many uniform draws reject the honest session (`completeness`,
+`masked_completeness`); `CompletenessAt.lean`, both at the deployed field and m = 25 (`completeness_at`,
+`masked_completeness_at`), at most 2^-123 (`completeness_at_pow`, `masked_completeness_at_pow`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 `DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`);
 `DeployedMaskedOpening.lean`, both from the opening's two laws (`openingRun_of`, `openingRuns_of`).

@@ -50,6 +50,19 @@ theorem hits_one_coin (elements : List F) (nodup : elements.Nodup) : hits elemen
   Nat.le_trans (hits.mono elements fun e h => show 1 * e + -1 = 0 by rw [h]; ring)
     (hits_affine elements nodup 1 (-1) fun h => one_ne_zero h.1)
 
+/-- At most one draw of a coin is 0. -/
+theorem hits_zero_coin (elements : List F) (nodup : elements.Nodup) : hits elements (fun e => e = 0) ≤ 1 :=
+  Nat.le_trans (hits.mono elements fun e h => show 1 * e + 0 = 0 by rw [h]; ring)
+    (hits_affine elements nodup 1 0 fun h => one_ne_zero h.1)
+
+/-- Some coordinate of a draw of n coins is 1 on at most n·|elements|^(n−1) of the draws. -/
+theorem hits_outer (elements : List F) (nodup : elements.Nodup) (n : ℕ) :
+    hits (draws elements n) (fun o => ∃ i, o i = 1) ≤ n * elements.length ^ (n - 1) := by
+  refine Nat.le_trans (hits.mono _ fun o ⟨i, h⟩ => ⟨i, List.mem_finRange i, h⟩)
+    (Nat.le_trans (hits.union _ (List.finRange n) (fun i o => o i = 1) (fun _ => 1 * elements.length ^ (n - 1))
+      fun i _ => hits_coin elements 1 n i (fun _ e => e = 1) (fun _ _ _ => rfl) fun _ => hits_one_coin elements nodup)
+      (by simp))
+
 /-- **A multilinear sum.** Φ n r d is the coefficients d against the n coins r, and at the first coin it splits into
 the sum on the other coins of the coefficients `d (lo v) + e·(d (lo v) + d (hi v))`. If d is nonzero below 2^n, Φ
 vanishes on at most n·|elements|^(n−1) of the draws. -/

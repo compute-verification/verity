@@ -1,5 +1,5 @@
 import Proofs.Constructions.FlockTyped.SessionLaw
-import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.Counts.Wides
 
 /-! Flock's completeness, from the session's law: the honest session is rejected only on draws with a drawn outer
 zerocheck coordinate equal to 1 (`completeness_of_drawn`), and over the uniform draws those are at most 2(m − 13) in
@@ -42,14 +42,10 @@ def SessionDrawn (saltBits : ℕ) (S : Constraints) (d : List Bool × SessionCoi
 def Unlucky [OfNat E 1] {S : Constraints} (d : List Bool × SessionCoins E S) : Prop :=
   (∃ i, d.2.first.zerocheck.outer i = 1) ∨ ∃ i, d.2.second.zerocheck.outer i = 1
 
-
 /-! ## The uniform draws -/
 
 section draws
 variable (elements : List E)
-
-/-- Every number of the opening's field. -/
-def wides : List (Wide E) := (Transfer.pairs elements elements).map fun p => ⟨p.1, p.2⟩
 
 /-- Every query coin tuple of a level. -/
 def queryDraws (lv : Level) : List (QueryCoins E) :=
@@ -99,20 +95,10 @@ def uniformDraws (saltBits : ℕ) (S : Constraints) : List (List Bool × Session
 
 end draws
 
-
 /-! ## The uniform draws are well formed -/
 
 section drawn
 variable {elements : List E}
-
-theorem mem_vectors_getElem {A : Type} : ∀ {Xs : List (List A)} {v : List A}, v ∈ vectors Xs →
-    ∀ i (h : i < v.length) (h' : i < Xs.length), v[i] ∈ Xs[i]
-  | [], v, _, i, _, h' => absurd h' (Nat.not_lt_zero _)
-  | X :: Xs, v, mem, i, h, h' => by
-    obtain ⟨a, ha, w, hw, rfl⟩ : ∃ a ∈ X, ∃ w ∈ vectors Xs, a :: w = v := by simpa [vectors] using mem
-    rcases i with _ | i
-    · exact ha
-    · exact mem_vectors_getElem hw i (by simpa using h) (by simpa using h')
 
 theorem fits_queryDraws {lv : Level} {q : QueryCoins E} (mem : q ∈ queryDraws elements lv) :
     q.queries.length = lv.queries ∧ q.alpha.length = Nat.log2 (lv.queries - 1) + 1 := by
@@ -157,32 +143,10 @@ theorem drawn_uniform (saltBits : ℕ) (S : Constraints) : ∀ d ∈ uniformDraw
 
 end drawn
 
-
 /-! ## The count -/
 
 section count
-variable {A C : Type}
-
-/-- An event that reads only the outer factor of a product counts as its rows times the inner factor's length. -/
-theorem hits_reads (xs : List A) (g : A → List C) (L : ℕ) (P : A → Prop) (Q : C → Prop) (len : ∀ a, (g a).length = L)
-    (reads : ∀ a, ∀ c ∈ g a, Q c ↔ P a) : hits (xs.flatMap g) Q = hits xs P * L := by
-  rw [hits.flatMap, sum_two P _ L 0 xs (fun a _ h => (hits.all _ fun c m => (reads a c m).mpr h).trans (len a))
-    fun a _ h => hits.zero _ fun c m q => h ((reads a c m).mp q)]
-  simp
-
-theorem length_flatMap_const (xs : List A) (g : A → List C) (L : ℕ) (len : ∀ a, (g a).length = L) :
-    (xs.flatMap g).length = xs.length * L := by
-  rw [List.length_flatMap, List.map_congr_left fun a _ => len a, sum_const]
-
 variable {F : Type} [Field F] (elements : List F) (nodup : elements.Nodup)
-
-include nodup in
-/-- Some coordinate of a draw of n coins is 1 on at most n·|elements|^(n−1) of the draws. -/
-theorem hits_outer (n : ℕ) : hits (draws elements n) (fun o => ∃ i, o i = 1) ≤ n * elements.length ^ (n - 1) := by
-  refine Nat.le_trans (hits.mono _ fun o ⟨i, h⟩ => ⟨i, List.mem_finRange i, h⟩)
-    (Nat.le_trans (hits.union _ (List.finRange n) (fun i o => o i = 1) (fun _ => 1 * elements.length ^ (n - 1))
-      fun i _ => hits_coin elements 1 n i (fun _ e => e = 1) (fun _ _ _ => rfl) fun _ => hits_one_coin elements nodup)
-      (by simp))
 
 /-- One repetition's zerocheck is unlucky. -/
 def OuterOne {S : Constraints} (c : RepetitionCoins F S) : Prop := ∃ i, c.zerocheck.outer i = 1
@@ -221,43 +185,6 @@ theorem hits_outerOne (sch : List Level) (S : Constraints) :
     _ ≤ (S.m - 13) * elements.length ^ (S.m - 13 - 1) * elements.length * (L * later) :=
         Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (hits_outer elements nodup _))
     _ = (S.m - 13) * (elements.length ^ (S.m - 13) * L * later) := by rw [pow]; ring
-
-/-- **Two repetitions**: if an event of one repetition's coins holds on at most k in d of them, then over every tape
-    with every link point and two repetitions' coins, the event of either repetition holds on at most 2k in d. -/
-theorem hits_either {T P R C : Type} (tapes : List T) (pts : List P) (reps : List R) (mk : P → R → R → C)
-    (first second : C → R) (hf : ∀ p a b, first (mk p a b) = a) (hs : ∀ p a b, second (mk p a b) = b) (Bad : R → Prop)
-    (k d : ℕ) (rep : hits reps Bad * d ≤ k * reps.length) :
-    hits (Transfer.pairs tapes (pts.flatMap fun p => reps.flatMap fun a => reps.map (mk p a)))
-      (fun x => Bad (first x.2) ∨ Bad (second x.2)) * d ≤
-      2 * k * (Transfer.pairs tapes (pts.flatMap fun p => reps.flatMap fun a => reps.map (mk p a))).length := by
-  set H := hits reps Bad
-  set coins := pts.flatMap fun p => reps.flatMap fun a => reps.map (mk p a)
-  have one : hits coins (fun c => Bad (first c)) = pts.length * (H * reps.length) := by
-    rw [hits.flatMap, List.map_congr_left fun p _ => hits_reads reps _ reps.length Bad _
-      (fun _ => List.length_map _) fun a c mem => by
-        simp only [List.mem_map] at mem
-        obtain ⟨_, -, rfl⟩ := mem
-        rw [hf], sum_const]
-  have two : hits coins (fun c => Bad (second c)) = pts.length * (reps.length * H) := by
-    rw [hits.flatMap, List.map_congr_left fun p _ => by
-      rw [hits.flatMap, List.map_congr_left fun a _ => hits_map _ _ _,
-        List.map_congr_left (g := fun _ => H) fun a _ => by simp only [hs]; rfl, sum_const], sum_const]
-  have pairs : ∀ Q : C → Prop, hits (Transfer.pairs tapes coins) (fun x => Q x.2) = tapes.length * hits coins Q :=
-    fun Q => by
-      rw [Transfer.pairs, hits.rows, List.map_congr_left (g := fun _ => hits coins Q) fun _ _ => rfl, sum_const]
-  have len : (Transfer.pairs tapes coins).length = tapes.length * (pts.length * (reps.length * reps.length)) := by
-    rw [Transfer.pairs, length_product,
-      length_flatMap_const _ _ (reps.length * reps.length) fun _ =>
-        length_flatMap_const _ _ reps.length fun _ => List.length_map _]
-  have split := hits.split (Transfer.pairs tapes coins) (a := fun x => Bad (first x.2) ∨ Bad (second x.2))
-    (b := fun x => Bad (first x.2)) (c := fun x => Bad (second x.2)) fun _ h => h
-  rw [pairs (fun c => Bad (first c)), pairs (fun c => Bad (second c)), one, two] at split
-  rw [len]
-  calc _ ≤ (tapes.length * (pts.length * (H * reps.length)) + tapes.length * (pts.length * (reps.length * H))) * d :=
-        Nat.mul_le_mul_right _ split
-    _ = 2 * (tapes.length * pts.length * reps.length) * (H * d) := by ring
-    _ ≤ 2 * (tapes.length * pts.length * reps.length) * (k * reps.length) := Nat.mul_le_mul_left _ rep
-    _ = _ := by ring
 
 include nodup in
 /-- **The count**: a drawn outer coordinate is 1 on at most 2(m − 13) in |elements| of the uniform draws, the m − 13
