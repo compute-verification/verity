@@ -1,5 +1,4 @@
 import constructions.FlockTyped.Session
-import constructions.FlockTyped.Extractor
 import constructions.FlockTyped.Masked
 import constructions.FlockTyped.OpeningProver
 import constructions.FlockTyped.Hidden
@@ -10,6 +9,7 @@ import constructions.FlockTyped.Inner
 import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
+import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
 import constructions.FlockTyped.Conversation
 import constructions.FlockTyped.MaskedConversation
@@ -36,17 +36,18 @@ Construction: none of its own and no useful output; its correctness laws are `se
 replies, and after the last coin the openings: at each level a root, samples and the opened rows with their paths.
 Handoff: not applicable: what SPOT's interface to a base argument reads is knowledge soundness, stated here as
 `KnowledgeSoundness` and not yet proved of `flock`. Program form: every phase, `session` and `flock` are plain Lean
-functions, and where one runs from a table the table is proved equal to the function (`Memo.lean`); the order of
-the turns as a graph of Core's is not in this library yet.
+functions, and where one runs from a table the table is proved equal to the function (`Memo.lean`). The order of
+the turns is `conversation` (masked: `maskedConversation`), a chain of Common's turns on Core's execution: each
+message one value of the response, each draw one group of the coins, the verdict `flock` on what is read back.
 
 ## (i) What the prover has to solve
 
 Fixed before each challenge:
 * Before the first: the statement, a Lean parameter no message carries, which fixes every size (`constraints`).
 * Before the link points: the commitment to the table (`commitment`), computed from the opening and the tape alone.
-* Before each phase's coins: the replies of the phases before it. Here that is the order of the functions' arguments
-  (`SessionCoins`, `RepetitionCoins`), read from the definitions and not a theorem: no statement in this library
-  yet says that a message reads only earlier coins, for the honest prover or for any prover.
+* Before each draw: every message before it. `messages_of_coinsBefore`, for any prover of `conversation`: coins
+  that agree before a move give the same messages before it. `session_causal`: the honest session's messages, turn
+  by turn, are fixed by the coins before them.
 
 Still the prover's choice: the opening, and the tape: the salts of the leaves, and in masked Flock the pads and the
 filling of the mask slot (`MaskedTape`).
@@ -62,6 +63,12 @@ filling of the mask slot (`MaskedTape`).
   opening that satisfies `Relation`: the draws on which the check refuses are at most the draws' number over 2^122,
   for a table of 2^22 bits (masked: 2^25) to 2^35. No assumption; what is asked is decidable: the table's size in
   that range and, masked, tapes that hold the salts.
+* `run_law`, `honest_law`. ONE execution of `conversation`, on codecs that read back what they write (`Codecs`) and
+  coins of the schedule's lengths: any prover's run is accepted exactly where every message comes, the response
+  reads and `flock` accepts it; the honest prover's response is `session`'s (tables of 2^22 to 2^35 bits). No
+  assumption.
+* `conversation_complete`, `Deployed.conversation_statement_complete`. COUNT: the completeness above, of the honest
+  prover's run of `conversation`, over the same draws with the same error.
 * `verifyBytes_iff`. ONE execution: on every record text and proof files the check read from the wire's bytes,
   `verifyBytes`, accepts exactly when the deployed verifier `Flock.verify` does, at a statement under hm96 with
   SHA-512 that retains its rounds and whose ranges fit their slots. Checks on the statement; no assumption.
@@ -79,7 +86,8 @@ filling of the mask slot (`MaskedTape`).
 
 Not established: knowledge soundness of `flock` and zero knowledge of `maskedFlock`: `KnowledgeSoundness` and
 `Simulation` are statements, proved of no run here; that `maskedVerifyBytes` refuses what the deployed masked
-verifier refuses; the order of the turns for any prover; any bound on the prover's time.
+verifier refuses; a law for the honest run of `maskedConversation`, whose prover as defined here decides to stop
+from coins drawn after messages it has sent; any bound on the prover's time.
 
 ## (iii) How Verity uses it
 

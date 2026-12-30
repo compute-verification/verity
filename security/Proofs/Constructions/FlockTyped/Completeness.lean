@@ -48,22 +48,22 @@ section draws
 variable (elements : List E)
 
 /-- Every query coin tuple of a level. -/
-def queryDraws (lv : Level) : List (QueryCoins E) :=
+def everyQuery (lv : Level) : List (QueryCoins E) :=
   (seqs elements lv.queries).flatMap fun q => (seqs elements (Nat.log2 (lv.queries - 1) + 1)).flatMap fun a =>
     elements.map fun b => ⟨q, a, b⟩
 
 /-- Every coin tuple of a level below the last, the next level `next`. -/
-def foldDraws (lv next : Level) : List (FoldCoins E) :=
+def everyFold (lv next : Level) : List (FoldCoins E) :=
   (seqs (wides elements) lv.lanes).flatMap fun r =>
     (seqs ((seqs elements (next.cols + 4)).flatMap fun z => elements.map fun β => (z, β)) 2).flatMap fun sm =>
-      (queryDraws elements lv).map fun q => ⟨r, sm, q⟩
+      (everyQuery elements lv).map fun q => ⟨r, sm, q⟩
 
 /-- Every opening coin tuple of the schedule `sch`'s lengths. -/
-def openingDraws (sch : List Level) (S : Constraints) : List (OpeningCoins E) :=
+def everyOpening (sch : List Level) (S : Constraints) : List (OpeningCoins E) :=
   (seqs elements (S.m - 7)).flatMap fun p => elements.flatMap fun b =>
-    (vectors ((List.range (sch.length - 1)).map fun l => foldDraws elements (sch.getD l ⟨0, 0, 0, 0⟩)
+    (vectors ((List.range (sch.length - 1)).map fun l => everyFold elements (sch.getD l ⟨0, 0, 0, 0⟩)
       (sch.getD (l + 1) ⟨0, 0, 0, 0⟩))).flatMap fun f =>
-      (seqs (wides elements) 4).flatMap fun r => (queryDraws elements (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩)).map
+      (seqs (wides elements) 4).flatMap fun r => (everyQuery elements (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩)).map
         fun q => ⟨p, b, f, r, q⟩
 
 def zerocheckDraws (S : Constraints) : List (ZerocheckCoins E S) :=
@@ -79,19 +79,19 @@ def ringSwitchDraws (S : Constraints) : List (RingSwitchCoins E S) :=
 /-- Every coin tuple of a repetition after its zerocheck's, its opening's of the schedule `sch`'s lengths. -/
 def laterDraws (sch : List Level) (S : Constraints) : List (LincheckCoins E S × RingSwitchCoins E S × OpeningCoins E) :=
   (lincheckDraws elements S).flatMap fun l => (ringSwitchDraws elements S).flatMap fun r =>
-    (openingDraws elements sch S).map fun o => (l, r, o)
+    (everyOpening elements sch S).map fun o => (l, r, o)
 
-def repetitionDraws (sch : List Level) (S : Constraints) : List (RepetitionCoins E S) :=
+def everyRepetition (sch : List Level) (S : Constraints) : List (RepetitionCoins E S) :=
   (zerocheckDraws elements S).flatMap fun z => (laterDraws elements sch S).map fun x => ⟨z, x.1, x.2.1, x.2.2⟩
 
-def sessionDraws (S : Constraints) : List (SessionCoins E S) :=
+def everySession (S : Constraints) : List (SessionCoins E S) :=
   (draws (draws elements (24 + S.blocksLog)) 2).flatMap fun p =>
-    (repetitionDraws elements (schedule S.m) S).flatMap fun r₁ =>
-      (repetitionDraws elements (schedule S.m) S).map fun r₂ => ⟨p, r₁, r₂⟩
+    (everyRepetition elements (schedule S.m) S).flatMap fun r₁ =>
+      (everyRepetition elements (schedule S.m) S).map fun r₂ => ⟨p, r₁, r₂⟩
 
 /-- **The uniform draws**: every tape of `tapeBits` bits with every coin tuple of the schedule's lengths. -/
 def uniformDraws (saltBits : ℕ) (S : Constraints) : List (List Bool × SessionCoins E S) :=
-  Transfer.pairs (seqs [false, true] (tapeBits saltBits S)) (sessionDraws elements S)
+  Transfer.pairs (seqs [false, true] (tapeBits saltBits S)) (everySession elements S)
 
 end draws
 
@@ -100,16 +100,16 @@ end draws
 section drawn
 variable {elements : List E}
 
-theorem fits_queryDraws {lv : Level} {q : QueryCoins E} (mem : q ∈ queryDraws elements lv) :
+theorem fits_queryDraws {lv : Level} {q : QueryCoins E} (mem : q ∈ everyQuery elements lv) :
     q.queries.length = lv.queries ∧ q.alpha.length = Nat.log2 (lv.queries - 1) + 1 := by
-  simp only [queryDraws, List.mem_flatMap, List.mem_map] at mem
+  simp only [everyQuery, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨x, hx, y, hy, b, -, rfl⟩ := mem
   exact ⟨((mem_seqs _).mp hx).1, ((mem_seqs _).mp hy).1⟩
 
-theorem fits_foldDraws {lv next : Level} {f : FoldCoins E} (mem : f ∈ foldDraws elements lv next) :
+theorem fits_foldDraws {lv next : Level} {f : FoldCoins E} (mem : f ∈ everyFold elements lv next) :
     f.rounds.length = lv.lanes ∧ f.samples.length = 2 ∧ (∀ zb ∈ f.samples, zb.1.length = next.cols + 4) ∧
       f.query.queries.length = lv.queries ∧ f.query.alpha.length = Nat.log2 (lv.queries - 1) + 1 := by
-  simp only [foldDraws, List.mem_flatMap, List.mem_map] at mem
+  simp only [everyFold, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨r, hr, sm, hsm, q, hq, rfl⟩ := mem
   refine ⟨((mem_seqs _).mp hr).1, ((mem_seqs _).mp hsm).1, fun zb hzb => ?_, fits_queryDraws hq⟩
   have := ((mem_seqs _).mp hsm).2 zb hzb
@@ -117,9 +117,9 @@ theorem fits_foldDraws {lv next : Level} {f : FoldCoins E} (mem : f ∈ foldDraw
   obtain ⟨z, hz, β, -, rfl⟩ := this
   exact ((mem_seqs _).mp hz).1
 
-theorem fit_openingDraws {sch : List Level} {S : Constraints} {c : OpeningCoins E} (mem : c ∈ openingDraws elements sch S) :
+theorem fit_openingDraws {sch : List Level} {S : Constraints} {c : OpeningCoins E} (mem : c ∈ everyOpening elements sch S) :
     c.FitAt sch S := by
-  simp only [openingDraws, List.mem_flatMap, List.mem_map] at mem
+  simp only [everyOpening, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨p, hp, b, -, f, hf, r, hr, q, hq, rfl⟩ := mem
   have len := length_of_mem_vectors hf
   simp only [List.length_map, List.length_range] at len
@@ -129,15 +129,15 @@ theorem fit_openingDraws {sch : List Level} {S : Constraints} {c : OpeningCoins 
   exact fits_foldDraws this
 
 theorem fit_repetitionDraws {sch : List Level} {S : Constraints} {c : RepetitionCoins E S}
-    (mem : c ∈ repetitionDraws elements sch S) : c.opening.FitAt sch S := by
-  simp only [repetitionDraws, laterDraws, List.mem_flatMap, List.mem_map] at mem
+    (mem : c ∈ everyRepetition elements sch S) : c.opening.FitAt sch S := by
+  simp only [everyRepetition, laterDraws, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨z, -, x, ⟨l, -, r, -, o, ho, rfl⟩, rfl⟩ := mem
   exact fit_openingDraws ho
 
 /-- Every uniform draw is well formed. -/
 theorem drawn_uniform (saltBits : ℕ) (S : Constraints) : ∀ d ∈ uniformDraws elements saltBits S, SessionDrawn saltBits S d := by
   intro d mem
-  simp only [uniformDraws, Transfer.pairs, sessionDraws, List.mem_flatMap, List.mem_map] at mem
+  simp only [uniformDraws, Transfer.pairs, everySession, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨t, ht, c, ⟨p, -, r₁, h₁, r₂, h₂, rfl⟩, rfl⟩ := mem
   exact ⟨fit_repetitionDraws h₁, fit_repetitionDraws h₂, ((mem_seqs _).mp ht).1.ge⟩
 
@@ -154,8 +154,8 @@ def OuterOne {S : Constraints} (c : RepetitionCoins F S) : Prop := ∃ i, c.zero
 include nodup in
 /-- **One repetition**: its drawn outer coordinates hold a 1 on at most m − 13 in |elements| of its coin tuples. -/
 theorem hits_outerOne (sch : List Level) (S : Constraints) :
-    hits (repetitionDraws elements sch S) OuterOne * elements.length ≤
-      (S.m - 13) * (repetitionDraws elements sch S).length := by
+    hits (everyRepetition elements sch S) OuterOne * elements.length ≤
+      (S.m - 13) * (everyRepetition elements sch S).length := by
   set L := elements.length * elements.length ^ (S.m - 6)
   set later := (laterDraws elements sch S).length
   have lz : ∀ o : Fin (S.m - 13) → F, (elements.flatMap fun z => (draws elements (S.m - 6)).map fun ρ =>
@@ -167,13 +167,13 @@ theorem hits_outerOne (sch : List Level) (S : Constraints) :
     simp only [List.mem_flatMap, List.mem_map] at mem
     obtain ⟨_, -, _, -, rfl⟩ := mem
     rfl
-  have hr : hits (repetitionDraws elements sch S) OuterOne = hits (zerocheckDraws elements S) (fun z => ∃ i, z.outer i = 1) *
+  have hr : hits (everyRepetition elements sch S) OuterOne = hits (zerocheckDraws elements S) (fun z => ∃ i, z.outer i = 1) *
       later := hits_reads _ _ later _ _ (fun _ => List.length_map _) fun z c mem => by
     simp only [List.mem_map] at mem
     obtain ⟨_, -, rfl⟩ := mem
     rfl
-  have len : (repetitionDraws elements sch S).length = elements.length ^ (S.m - 13) * L * later := by
-    rw [repetitionDraws, length_flatMap_const _ _ later fun _ => List.length_map _, zerocheckDraws,
+  have len : (everyRepetition elements sch S).length = elements.length ^ (S.m - 13) * L * later := by
+    rw [everyRepetition, length_flatMap_const _ _ later fun _ => List.length_map _, zerocheckDraws,
       length_flatMap_const _ _ L lz, length_draws]
   have pow : ∀ n, n * elements.length ^ (n - 1) * elements.length = n * elements.length ^ n := fun n => by
     rcases n with _ | n
