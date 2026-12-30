@@ -19,7 +19,7 @@ theorem equationsTables_eq {A : Type} [Sent F A] (S : Constraints) (row : RowFol
   have opening : ∀ cap b r k, checkOpeningTables ω packing.pack low node leaf saltBits S cap (b : Batched F A S) r k =
       checkOpening ω packing.pack low node leaf saltBits S cap b r k :=
     fun cap b r k => funext fun o => checkOpeningTables_eq ω packing.pack low node leaf saltBits S cap b r k o
-  simp only [equationsTables, equations, checkRepetitionTables, checkRepetition, checkLincheckTables_eq, opening]
+  simp only [equationsTables, equations, checkRepetitionTables, checkRepetition, front, checkLincheckTables_eq, opening]
 
 variable [DecidableEq F]
 
