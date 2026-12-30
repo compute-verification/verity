@@ -10,14 +10,14 @@ the next level's table. The next table's two out-of-domain values, and the sum t
 its opened rows, are batched into the claim with their messages. The last level sends its word in the clear, and one
 equation on it ends the opening.
 
-The numbers are in K = E[u]/(u² + u + x), two words each (`Wide`); the coins are in E or in K. -/
+The numbers are in K = E[u]/(u² + u + x⁻¹), two words each (`Wide`); the coins are in E or in K. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
 
 /-! ## The opening's field -/
 
-/-- K's constant: u² = u + x. -/
+/-- K's constant, u² + u: the field `x` is E's x⁻¹. -/
 class Extension (E : Type) where x : E
 
 section field

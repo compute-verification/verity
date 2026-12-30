@@ -38,7 +38,7 @@ theorem actions_draw : ∀ (ts : List Move) (r k m : Nat) (pre : List (∀ n, Lo
         obtain ⟨j, bits, lt, eq⟩ := actions_draw ts r (k + 1) m pre a (List.cons_prefix_cons.mp sub).2 n other
         exact ⟨j, bits, by simp only [drawsIn, List.take_succ_cons, List.countP_cons, Move.isDraw] at lt ⊢; simp at lt ⊢; omega, eq⟩
 
-/-- **(b) The order** (`OrderLaw`). -/
+/-- **The order** (`OrderLaw`). -/
 theorem order_law : OrderLaw := by
   intro ts σ d d' t same
   unfold chainMessages
@@ -54,13 +54,6 @@ theorem order_law : OrderLaw := by
 
 section run
 variable (σ : Strategy) (d : List Message)
-
-theorem said_eq_map_some {h : Log} {hs : List Message} {y : Option Message} {ms : List Message}
-    (pre : said h = hs.map some) (all : said h ++ [y] ++ (ms.map some).tail = (hs ++ ms).map some) (ne : ms ≠ []) :
-    y = ms.head? := by
-  cases ms with
-  | nil => exact absurd rfl ne
-  | cons m ms => simp_all
 
 /-- **Where every message comes, the draws are the inputs'**: the draws among the moves' messages are the verifier's
 inputs from k on, one a draw move. -/
@@ -149,38 +142,5 @@ theorem verdict_true (ts : List Move) (decide : Message → List Message → Boo
     simp only [List.tail_cons, pass]
 
 end run
-
-end Constructions.FlockTyped
-
-namespace Constructions.FlockTyped
-open Rounds
-
-/-- **The map is the split**: where move t carries the prover's k-th message, that message is message t; where it
-carries the k-th draw, that draw is message t. -/
-theorem split_slotAt : ∀ (ts : List Move) (ms : List Message) (t : Nat), ms.length = ts.length →
-    match slotAt ts t with
-    | some (.inl k) => (split ts ms).1[k]? = ms[t]?
-    | some (.inr k) => (split ts ms).2[k]? = ms[t]?
-    | none => True
-  | [], _, _, _ => by simp [slotAt]
-  | _ :: _, [], _, len => by simp at len
-  | .send :: ts, m :: ms, 0, _ => by simp [slotAt, split]
-  | .draw _ :: ts, m :: ms, 0, _ => by simp [slotAt, split]
-  | .send :: ts, m :: ms, t + 1, len => by
-    have ih := split_slotAt ts ms t (by simpa using len)
-    simp only [slotAt]
-    cases h : slotAt ts t with
-    | none => simp
-    | some x =>
-      rw [h] at ih
-      cases x <;> simpa [split] using ih
-  | .draw _ :: ts, m :: ms, t + 1, len => by
-    have ih := split_slotAt ts ms t (by simpa using len)
-    simp only [slotAt]
-    cases h : slotAt ts t with
-    | none => simp
-    | some x =>
-      rw [h] at ih
-      cases x <;> simpa [split] using ih
 
 end Constructions.FlockTyped

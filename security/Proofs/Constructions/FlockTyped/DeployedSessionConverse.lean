@@ -2,8 +2,8 @@ import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
 
-/-! **The typed check of one repetition makes the deployed repetition run**, in the old tree's form over a coin array:
-where `checkRepetition`'s equations, product and owed opening check hold on the decoded proof's numbers and the
+/-! **The typed check of one repetition makes the deployed repetition run**, in `FlockSoundness`'s form over a coin
+array: where `checkRepetition`'s equations, product and owed opening check hold on the decoded proof's numbers and the
 coins of an array c, with the proof's cap as the root and the computed c repeated in the proof, the rep's transcript
 program (`repProg`) runs from round 0 to the opening's last round, from any pending bytes, on every record whose rounds
 are c's and retained the bytes the verifier frames and whose rounds hold the coins they issued (`RunsW`,

@@ -48,12 +48,6 @@ theorem vector_inj {n : Nat} {v v' : Fin n → E} (h : (Format.vector num n).wri
   Reads.inj (reads_next_vector _ (reads_number coin numberBits long back) n v)
     (reads_next_vector _ (reads_number coin numberBits long back) n v') h
 
-theorem vector7_inj {n : Nat} {v v' : Fin n → Fin 7 → E}
-    (h : List.ofFn (fun i => (Format.vector num 7).write (v i)) = List.ofFn fun i => (Format.vector num 7).write (v' i)) :
-    v = v' :=
-  funext fun i => vector_inj coin numberBits long back (by
-    simpa using congrArg (fun l => l[i.val]?) h)
-
 theorem numbers_inj {n : Nat} {v v' : Fin n → E}
     (h : List.ofFn (fun i => (num).write (v i)) = List.ofFn fun i => (num).write (v' i)) : v = v' :=
   funext fun i => number_inj coin numberBits long back (by simpa using congrArg (fun l => l[i.val]?) h)

@@ -54,25 +54,37 @@ section
 variable [DecidableEq L] {A : L → Type}
 
 /-- Choose only the sender. Its program fixes the recipient and message.
-    A delivery takes place exactly when that recipient is waiting for this sender. -/
-def step? (p : ∀ l, Endpoint L V (A l)) (a : L) :
+    Test permission before advancing either endpoint. -/
+def step? (p : ∀ l, Endpoint L V (A l)) (a : L)
+    (allow : Delivery L V → Bool := fun _ => true) :
     Option (Delivery L V × (∀ l, Endpoint L V (A l))) := do
   let .send b v k := p a | none
   let .recv s h := p b | none
-  if a ≠ b ∧ s = a then
+  if a ≠ b ∧ s = a ∧ allow ⟨a,b,v⟩ then
     some (⟨a,b,v⟩, fun l =>
       if i : l = a then i.symm ▸ k else if i : l = b then i.symm ▸ h v else p l)
   else none
 
-/-- Run a finite list of sender choices. The result includes unfinished
-    endpoints so a prefix cannot be mistaken for a completed run. -/
-def execute (p : ∀ l, Endpoint L V (A l)) :
-    List L → Option (List (Delivery L V) × (∀ l, Endpoint L V (A l)))
-  | [] => some ([], p)
-  | a :: rest => do
-    let (e, q) ← step? p a
-    let (t, r) ← execute q rest
-    return (e :: t, r)
+/-- Stop before the first disabled or refused delivery. A prefix retains
+    both the traffic so far and the programs waiting at that boundary. -/
+def executePrefix (p : ∀ l, Endpoint L V (A l)) (senders : List L)
+    (allow : Delivery L V → Bool := fun _ => true) :
+    List (Delivery L V) × (∀ l, Endpoint L V (A l)) :=
+  match senders with
+  | [] => ([], p)
+  | a :: rest =>
+    match step? p a allow with
+    | none => ([], p)
+    | some (e, q) =>
+      let (t, r) := executePrefix q rest allow
+      (e :: t, r)
+
+/-- Require every requested rendezvous to succeed. The final endpoints
+    may still have work after the last requested delivery. -/
+def execute (p : ∀ l, Endpoint L V (A l)) (senders : List L) :
+    Option (List (Delivery L V) × (∀ l, Endpoint L V (A l))) :=
+  let result := executePrefix p senders
+  if result.1.length = senders.length then some result else none
 
 end
 
@@ -98,11 +110,18 @@ end Endpoint
 
 open Dataflow.Projection
 
+/-- One local implementation receives only its own input wires. -/
+def Dataflow.Projection.startAt {I O L V : Type} {Op : Type → Type → Type u}
+    {src : I → L} {out : O → L} (net : Network Op src out) (l : L)
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool) (x : Here src l → V) :
+    Endpoint L V (Here out l → V) :=
+  (net l).run (Endpoint.handle (Op := Op) (L := L) eval) test x
+
 /-- Start each projected program with just the inputs owned here. -/
 def Dataflow.Projection.start {I O L V : Type} {Op : Type → Type → Type u}
     {src : I → L} {out : O → L} (net : Network Op src out)
     (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool) (x : I → V) :=
-  fun l => (net l).run (Endpoint.handle eval) test (localValues src x l)
+  fun l => startAt net l eval test (localValues src x l)
 
 /-- Project and run two peers. Inputs are restricted before starting either computation. -/
 def Dataflow.runPair {I O L V : Type} {Op : Type → Type → Type u}

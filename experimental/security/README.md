@@ -494,17 +494,41 @@ For larger binary products [`LongDot.sources`](Proofs/Examples/Transfer/LongHard
 
 #### Read-only snapshots
 
-Freeze $n$ one-bit blocks for one encoding cycle. The verifier supplies a shared bit $\sigma$ after the commitments. At read $j$ the prover names a slot $a_j$, receives a fresh bit $s_j$ and sends
+Freeze $n$ one-bit blocks for one encoding cycle. After the commitments the verifier samples one bit $\sigma$ and supplies it for every slot. At read $j$ the prover names a slot $a_j$, receives a fresh bit $s_j$ and sends
 
 $$
 f_j = s_j \oplus (B_{a_j} \oplus \sigma).
 $$
 
-[Snapshot](../constructions/ForcedReads/Snapshot.lean) uses the synchronous verifier with the same key in every slot, transparent commitments and every read opened. Credit counts each distinct slot once. The [live demo](../evidence/ForcedReads.lean) still draws a separate key for each slot and permits writes. This example fixes the slot keys to a common value and considers just one cycle.
+[Snapshot](../constructions/ForcedReads/Snapshot.lean) uses transparent commitments and opens every read. The verifier counts each distinct slot once. The [live demo](../evidence/ForcedReads.lean) still uses independent slot keys and permits writes.
 
-Consider one circuit that emits both the address bits and the receipts for all $m$ reads. It sees $b$ arbitrary bits saved after encoding, both constants and the entire challenge vector. Charge its $w$ gates. Commitments, preprocessing and openings are outside this cost. [Snapshot.bounds](../constructions/ForcedReads/Snapshot.lean) assumes these outputs match the addresses and digests parsed from the accepted transcripts. It derives the receipt equations and the credit count from the verifier.
+One circuit emits the addresses and receipts of all $m$ reads. It sees the public seed, both constants, $b$ arbitrary bits saved after encoding and the entire challenge vector. We count $w$ gates, with free wiring. Commitments, preparation and openings are outside this cost. In both experiments we assume the outputs match the addresses and digests in the observed transcripts. The verifier supplies the receipt equations and credit count. Refusals count as failures.
 
-Fix the shared key and draw the snapshot and challenges independently and uniformly. Let $p$ be the fraction of draws accepted with at least $k$ credits. Refusals count as failures. The [circuit bounds](Proofs/Examples/Transfer/Chosen.lean) for $1\le k\le n$ are
+##### One fixed snapshot
+
+Fix $B$ before sampling the uniform seed and independent challenges. The circuit can depend on $B$. On successful runs, equal seeds and equal challenge prefixes must give the same next address. [Snapshot.shared](../constructions/ForcedReads/Snapshot.lean) uses this timing condition as a premise. A single transcript cannot establish it.
+
+For a given pair of schedules, one per seed, let $J_\sigma$ contain the read positions where the selected block encodes to one. With one saved bit, [SharedSeed.scheduled](Proofs/Examples/Transfer/SharedSeed.lean) prices the entire circuit at $|J_0\cup J_1|$ AND/XOR gates on any strict majority of inputs. For example, on $B=(0,1)$ reading slots $(0,1)$ at both seeds costs two gates. Reverse the order at seed zero and both schedules need an XOR only at the first read.
+
+Now let the prover choose the addresses, including in response to earlier challenges. Let $t$ be the smaller of the counts of zeros and ones in $B$. For $1\le k\le\min(n,m)$ distinct credits, [SharedSeed.frontier](Proofs/Examples/Transfer/SharedSeed.lean) gives the exact minimum number of AND/XOR gates to succeed on more than half the inputs with at least one saved bit available.
+
+$$
+w_{\min} =
+\begin{cases}
+m & t=0,\\
+\max(0,k-t) & t>0.
+\end{cases}
+$$
+
+A slot matching the seed encodes to zero, so its receipt can reuse the challenge wire. Each read position that ever needs a nonzero encoding on a success requires its own gate. Flipping that challenge leaves earlier receipts unchanged and flips this one on a pair of successful runs. A strict majority guarantees such a pair for every position.
+
+[SharedSeed.plan](Proofs/Examples/Transfer/SharedSeed.lean) attains the bound on every input. Choose as many matching slots as possible among the $k$ and read the mismatches first. For remaining reads, repeat a matching slot if possible, otherwise repeat slot zero. The whole schedule depends only on the seed. Save $\neg\sigma$ and each address bit is already an input wire. With zero saved bits, one extra XOR suffices to produce $\neg\sigma$.
+
+For $B=(0,0,1)$, three reads and two credits, the schedules are $(1,0,0)$ at seed zero and $(0,2,2)$ at seed one. Only the first receipt ever needs a gate. If the address sequence is fixed across successful runs, [SharedSeed.fixed](Proofs/Examples/Transfer/SharedSeed.lean) requires all three gates. The [verifier checks](../constructions/ForcedReads/SynchronousCheck.lean) cover every three-bit snapshot and challenge vector.
+
+##### Varying snapshots
+
+Fix the shared key and sample the snapshot and challenges independently and uniformly. One circuit must work across snapshots. Let $p$ be the fraction of inputs accepted with at least $k$ credits. [Snapshot.bounds](../constructions/ForcedReads/Snapshot.lean) gives the following [circuit bounds](Proofs/Examples/Transfer/Chosen.lean) for $1\le k\le n$.
 
 | Condition | Necessary budget |
 |---|---|
@@ -516,7 +540,7 @@ The addresses tell us which bits the receipts reveal. Given the saved bits and c
 
 The gate threshold is sharp for one credit. Save the address of a zero encoding if there is one. Repeat that address and return each challenge unchanged. This costs zero gates for the address and receipt wires and succeeds except on the all-one encoding. [Chosen.zeroGates](Proofs/Examples/Transfer/Chosen.lean) uses enough saved bits to name one slot.
 
-**What if only the key varies?** For any fixed key vector, XOR permutes the set of all plaintext snapshots ([Snapshot.plaintexts](../constructions/ForcedReads/Snapshot.lean)). This counting argument needs the variation in the data. With the single frozen snapshot $(0,1)$, the slot whose index equals $\sigma$ always encodes to zero. Sending $\sigma$ as the address and $s$ as the receipt earns one credit for every shared key and challenge ([Snapshot.twoSlots](../constructions/ForcedReads/Snapshot.lean)). This is a property of the toy XOR scheme. A claim about a fixed cache cannot rely on averaging over cache contents.
+For any fixed key vector, XOR permutes the set of plaintext snapshots ([Snapshot.plaintexts](../constructions/ForcedReads/Snapshot.lean)). This argument needs variation in the data. For example, [Snapshot.twoSlots](../constructions/ForcedReads/Snapshot.lean) earns one credit by returning the challenge unchanged on three of four snapshots per seed. On the single snapshot $(0,1)$ it succeeds for every shared seed and challenge.
 
 #### Stacked reads
 

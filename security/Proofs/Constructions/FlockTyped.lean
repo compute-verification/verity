@@ -171,8 +171,8 @@ import Proofs.Constructions.FlockTyped.ConversationSound
 /-!
 # The proofs about Flock and masked Flock
 
-What `experimental/constructions/FlockTyped.lean` states is proved here. A line is a group of files, what it proves, and
-its headline theorems.
+What `experimental/constructions/FlockTyped.lean` states is proved here, except `KnowledgeSoundness`, which follows from
+named counts not all proved, and `Simulation`. A line is a group of files, what it proves, and its headline theorems.
 
 ## The kit
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
@@ -192,7 +192,7 @@ its headline theorems.
   `lincheckRound_event`, `lincheck_cover`).
 * `RingSwitchPhase`: the ring switch's law (`ringSwitch_correct`).
 * `RingSwitchEvents`: its coins and cover (`point_apart`, `ringSwitch_cover`).
-* `OpeningRing`, `OpeningJoin`, `OpeningSample`, `OpeningRounds`, `OpeningAsk`, `OpeningCheck`: the opening's pieces
+* `OpeningRing`, `OpeningJoin`, `OpeningSample`, `OpeningRounds`, `OpeningAsk`: the opening's pieces
   (`rounds_correct`, `sample_correct`, `ask_correct`).
 * `OpeningFold`, `OpeningWeight`, `OpeningPieces`, `OpeningResidual`: the last word's weight (`residual_correct`).
 * `OpeningLevels`, `OpeningShape`, `OpeningLaw`: the opening's law (`opening_holds`).
@@ -227,18 +227,18 @@ its headline theorems.
   `outer_deployed_apart`, `claim_holds_iff`, `claim_packed`); `DeployedPhasesConverse`, back (`phases_accept`).
 * `DeployedOpening*`: the opening, there and back (`ligerito_forward`, `ligerito_of_typed`).
 * `DeployedRepetition`, `DeployedSession*`: a repetition and the session, there and back (`session_run`, `session_runs`).
-* `Verify*`: `verifyBytes` accepts exactly the bytes the deployed verifier does (`verifyBytes_iff`,
-  `verifyBytes_iff_setup`, `verifyBytes_refines_hm96`), and the plain headlines with it deciding
+* `Verify*`: at a well-formed statement of one table, `verifyBytes` accepts exactly the bytes the deployed verifier does
+  (`verifyBytes_iff`, `verifyBytes_iff_setup`, `verifyBytes_refines_hm96`), and the plain headlines with it deciding
   (`typed_complete_of_fitted_play`, `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`).
 * `DeployedForms`, `DeployedSteps`, `DeployedInner*`: the forms in the pads and the inner check, both ways
   (`inner_run_iff`, `inner_iff`, `inner_runs`).
 * `DeployedMaskedFront*`: the masked front, both ways (`front_run`, `front_runs`).
 * `DeployedHidden*`, `DeployedMaskedOpening*`: the masked opening, both ways (`hidden_run`, `hidden_runs`), and at the
   ring switch's basis (`opening_run`, `opening_runs`).
-* `MaskedVerify*`: `maskedVerifyBytes` accepts exactly the bytes the deployed masked verifier does
-  (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`), and the masked headlines with it deciding
-  (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`,
-  `masked_shvzk_of_fitted_play`).
+* `MaskedVerify*`: at a well-formed statement of one table, not wide-leaf, `maskedVerifyBytes` accepts exactly the bytes
+  the deployed masked verifier does (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`), and the masked headlines
+  with it deciding (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`,
+  `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 * `FoldedSides`, `RingSwitchTablesLaw`, `OpeningTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
   verifiers computed from tables, the ones to run, are the same functions (`foldedRowSides_eq`, `switchedBasis_eq`,
   `verifyTables_eq`, `maskedVerifyTables_eq`).
@@ -260,8 +260,10 @@ its headline theorems.
 * `Example/Run`: a seven-gate statement run through `session` and `flock` (`Example.run`, `Example.session_block`).
 
 ## Completeness
-* `Completeness`, `MaskedCompleteness`: how many uniform draws reject the honest session (`completeness`,
-  `masked_completeness`); `CompletenessAt`, at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
+* `Completeness`: how many uniform draws reject the honest session (`completeness`).
+* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts
+  (`masked_completeness`).
+* `CompletenessAt`: both at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
 * `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
 -/

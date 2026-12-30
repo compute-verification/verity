@@ -206,8 +206,8 @@ def FirstSample [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E 
 /-- **(c2) FoldProximity**, a `Prop` still to be proved, at each level l up to the last: its lanes. The coins on which
     level l is entered doomed but its lanes leave it not (`LanesDoomed`) number at most `bound l`. Rests on: the lane
     rounds' counting core (`rounds_sound`: a table's sum off the claim stays off but at two values of a round's coin),
-    for each table near the word; mutual correlated agreement of the fold at the level's radius (the old
-    `prCoin_fold_mca_le`, LigeritoMCA.lean:135; `mcaError_le_bchks25`, JohnsonMCA.lean:137); the word and the weight
+    for each table near the word; mutual correlated agreement of the fold at the level's radius
+    (`prCoin_fold_mca_le`, LigeritoMCA.lean:135; `mcaError_le_bchks25`, JohnsonMCA.lean:137); the word and the weight
     are fixed by the coins before the lanes (`before`). Strictly smaller than `OpeningSound`: one level's lane coins. -/
 def FoldProximity [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := E) (Digest := Digest) S)
     (before : Fin 2 → Nat → SessionCoins E S → X) (rad : Nat → Nat) (coins : List (RepetitionCoins E S))
@@ -219,7 +219,7 @@ def FoldProximity [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (
 /-- **(c3) OutOfDomain**, a `Prop` still to be proved, at each level l below the last: the next table's two samples.
     The coins on which level l's lanes leave it doomed but its samples leave not `Sampled` number at most `bound l`.
     Rests on: the next level's word is fixed by the coins before its cap, so before the points; two distinct tables
-    near it agree at both points on few points (the old LigeritoOOD, `avg_avg_collide_le`); a table off the samples'
+    near it agree at both points on few points (LigeritoOOD, `avg_avg_collide_le`); a table off the samples'
     values, or a fold, which the lanes left off the claim, is put on it by one batching coin at most, drawn after its
     value. Strictly smaller than `OpeningSound`: one level's sample coins. -/
 def OutOfDomain [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := E) (Digest := Digest) S)
@@ -232,7 +232,7 @@ def OutOfDomain [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E 
 /-- **(c4) Queries**, a `Prop` still to be proved, at each level l below the last: its queries and their batch. The
     coins on which level l's samples leave it `Sampled` but level l + 1 is not entered doomed number at most
     `bound l`. Rests on: the one table on the claim, no fold, has its codeword far from the folded rows (`Folds`), so
-    every query misses the far positions on few query coins (the old LigeritoQueries), and the rows opened are the
+    every query misses the far positions on few query coins (LigeritoQueries), and the rows opened are the
     word's (`RowsOn`); a mismatch at a query survives the consistency coins but at few; and the batching coin, drawn
     after the batch's message, moves a table off the claim onto it at one value at most. Strictly smaller than
     `OpeningSound`: one level's query coins. -/

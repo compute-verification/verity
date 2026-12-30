@@ -123,12 +123,6 @@ theorem sendCount_rounds (n bits : Nat) : sendCount (rounds n bits) = n := by
   | zero => rfl
   | succ n ih => rw [rounds_succ, sendCount_send, sendCount_draw, ih]
 
-theorem sendCount_flatMap {X : Type} (xs : List X) (g : X → List Move) :
-    sendCount (xs.flatMap g) = (xs.map fun x => sendCount (g x)).sum := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simp [List.flatMap_cons, sendCount_append, ih]
-
 theorem drawsBeforeSend_rounds (bits : Nat) : ∀ n k, k < n → drawsBeforeSend (rounds n bits) k = k
   | _ + 1, 0, _ => rfl
   | n + 1, k + 1, h => by

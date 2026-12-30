@@ -1,8 +1,9 @@
 import Proofs.Constructions.FlockTyped.TurnsLaw
 import Proofs.Constructions.FlockTyped.DrawsBack
 
-/-! Flock's conversation, the laws of its run against any prover: (a) the run is accepted exactly where its response
-reads and `flock` accepts it (`run_law`); (b) is `order_law` (`TurnsLaw.lean`). -/
+/-! Flock's conversation, the laws of its run against any prover: the run is accepted exactly where its response
+reads and `flock` accepts it (`run_law`), and its messages come in the order of the draws (`session_order`, from
+`order_law`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
@@ -61,7 +62,7 @@ theorem prefix_order (a b : List Move) (σ : Strategy) (d d' : List Message) (sa
       rw [show a.length + 1 = (t :: a).length from rfl, drawsIn_prefix]; exact same)
     simpa using this
 
-/-- **(a) Any prover's run** (`RunLaw`). -/
+/-- **Any prover's run** (`RunLaw`). -/
 theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
     saltBits low := by
   intro s σ c codecs fit
@@ -69,7 +70,7 @@ theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints 
     (readSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
-/-- **(b) at Flock** (`SessionOrder`). -/
+/-- **The session's order** (`SessionOrder`). -/
 theorem session_order : SessionOrder (E := E) coin numberBits := by
   intro S σ c c' fc fc'
   constructor

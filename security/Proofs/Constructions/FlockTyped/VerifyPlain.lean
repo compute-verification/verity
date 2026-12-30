@@ -3,7 +3,7 @@ import Proofs.Constructions.FlockTyped.VerifyReport
 import Proofs.Constructions.Flock.Statement.Flock
 import Proofs.Constructions.Flock.Statement.Premises
 
-/-! **The new verifier at the plain profile's entry point** (`verify`): what the deployed entry point
+/-! **The typed verifier at the plain profile's entry point** (`verify`): what the deployed entry point
 (`Verity.Flock.Plain.verify`) takes, the profile, the sample, the record text and the proof files, with `verifyBytes`
 as its check, and the deployed command's refusals after it. At a profile whose tags are the covered form at one table
 it returns a verdict exactly when the deployed entry point does (`verify_isOk`). -/
@@ -25,7 +25,7 @@ def tableCheck (p : Verity.Flock.Plain.Profile) (sample : Json) (spec : SessionS
   else throw "a profile this verifier does not cover: its tags are not hidden-output hm96 rows and leaves, untyped, \
     flat and with retained rounds, or it has more than one table"
 
-/-- **The new verifier's entry point**: the deployed entry point's sample check, its setup, the table's check and the
+/-- **The typed verifier's entry point**: the deployed entry point's sample check, its setup, the table's check and the
     deployed command's refusals after it, in that order. It refuses some profiles the deployed entry point admits:
     unsalted SHA-512 leaves on a hidden-output statement without `--zk`, and statements with public outputs; both
     refuse statements without retained rounds. -/
@@ -68,7 +68,7 @@ theorem tableCheck_isOk (p : Verity.Flock.Plain.Profile) (sample : Json) (spec :
     · rw [iff.1 hb]; rfl
   · contradiction
 
-/-- **The new entry point returns a verdict exactly when the deployed one does**, at a profile whose tags are the
+/-- **The typed entry point returns a verdict exactly when the deployed one does**, at a profile whose tags are the
     covered form at one table. -/
 theorem verify_isOk (p : Verity.Flock.Plain.Profile) (sample : Json) (record : String) (proofs : Array ByteArray)
     (covered : FlockTags p.files.tags ∧ p.files.count ≤ 1) :
