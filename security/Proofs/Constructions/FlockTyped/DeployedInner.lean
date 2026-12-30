@@ -172,8 +172,12 @@ theorem innerChecks_iff {S : Constraints} (pr : _root_.Flock.Zk.InnerProof) (fin
       getElem!_pos (pr.paths.toList.map _) j (by simp; omega), getElem!_pos pr.paths j (by omega)]
     have hw : (pr.salts[j]'(by omega)).size = 192 := by
       rw [← getElem!_pos pr.salts j (by omega)]; exact widths j (by omega)
-    simp only [List.getElem_map, Array.getElem_toList, Array.length_toList, columnLeaf_deployed, Bool.and_eq_true,
-      beq_iff_eq, climb_deployed, saltBits_length, hw, true_and]
+    have top :
+        ((coinsAt rounds (k + 3))[j]!.lo.toNat % 2 ^ innerDepth (padCount S)) >>> innerDepth (padCount S) = 0 := by
+      rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt (Nat.mod_lt _ (Nat.two_pow_pos _))]
+    simp only [List.getElem_map, Array.getElem_toList, Array.length_toList, opens, List.length_cons, List.length_nil,
+      Nat.sub_zero, top, List.getElem?_cons_zero, decide_eq_true_eq, columnLeaf_deployed, Bool.and_eq_true,
+      beq_iff_eq, climb_deployed, saltBits_length, hw, true_and, and_true]
   rw [equations, bit, InnerChecks]
   constructor
   · rintro ⟨⟨-, -, -, -, -, -, salt⟩, hβ, hτ, dot, columns⟩

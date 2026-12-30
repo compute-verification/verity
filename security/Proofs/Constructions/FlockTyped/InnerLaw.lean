@@ -145,8 +145,11 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
     have up := padsRoot_climb node leaf unpack point p lt
     have long : (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S))
         (low w % 2 ^ innerDepth (padCount S))).length = innerDepth (padCount S) := by simp [siblings]
-    simp only [Function.comp_apply, salted.2, long, beq_self_eq_true, Bool.true_and]
-    exact (congrArg (· == padsRoot node leaf unpack point p) up).trans (beq_self_eq_true _)
+    have top : (low w % 2 ^ innerDepth (padCount S)) >>> innerDepth (padCount S) = 0 := by
+      rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt lt]
+    simp only [Function.comp_apply, opens, List.length_cons, List.length_nil, salted.2, long, Nat.sub_zero,
+      beq_self_eq_true, Bool.true_and, top, List.getElem?_cons_zero, decide_eq_true_eq]
+    exact up
 
 end law
 

@@ -102,7 +102,8 @@ theorem verify_of_maskedVerifyBytes (slots : ∀ r ∈ st.c.ranges.toList, Flock
 
 /-- **The typed masked verifier accepts exactly what the deployed one accepts**, on every text and proof files.
 On the statement: `h`, `wf` (well formed, as are its regions), `narrow` (not wide-leaf). Of the deployed setup, which
-checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Nothing cryptographic. -/
+checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. The inner argument's column salts have the 192
+bytes its reader gives them (`zk_decode_salts`). Nothing cryptographic. -/
 theorem maskedVerifyBytes_iff (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray) :
     maskedVerifyBytes st h wf text proofs = true ↔

@@ -11,10 +11,21 @@ open Verity Verity.Security Common
 
 variable {E : Type}
 
-/-- A masked draw is well formed: both repetitions' coins have the deployed lengths, the salts hold both
-    repetitions', and each repetition's pads' salts have `saltBits` bits. -/
+/-- **A masked tape holds the salts**: its salt tape has both repetitions' leaves' bits, and each repetition's pads'
+    salts, τ's and every column's, have `saltBits` bits. -/
+def MaskedTape.Holds (saltBits : ℕ) {S : Constraints} (t : MaskedTape E S) : Prop :=
+  tapeBits saltBits S ≤ t.salts.length ∧ ∀ r, (t.pads r).Salted saltBits
+
+/-- A tape that holds the salts exists at every size: all its bits false, all its numbers `default`. -/
+theorem maskedTape_holds [Inhabited E] (saltBits : ℕ) (S : Constraints) : ∃ t : MaskedTape E S, t.Holds saltBits :=
+  ⟨⟨List.replicate (tapeBits saltBits S) false, fun _ => false, ⟨fun _ _ => default, fun _ _ => default⟩,
+    fun _ => ⟨fun _ => default, fun _ => default, fun _ => default, fun _ => default,
+      fun _ => List.replicate saltBits false, List.replicate saltBits false⟩⟩,
+    by simp [MaskedTape.Holds, Pads.Salted]⟩
+
+/-- A masked draw is well formed: both repetitions' coins have the deployed lengths, and its tape holds the salts. -/
 def MaskedDrawn (saltBits : ℕ) (S : Constraints) (d : MaskedTape E S × MaskedSessionCoins E S) : Prop :=
-  d.2.first.Fit ∧ d.2.second.Fit ∧ tapeBits saltBits S ≤ d.1.salts.length ∧ ∀ r, (d.1.pads r).Salted saltBits
+  d.2.first.Fit ∧ d.2.second.Fit ∧ d.1.Holds saltBits
 
 /-- The honest masked prover stops at a repetition's coins: degenerate, or β zero. -/
 def Stops [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] {S : Constraints} (c : MaskedCoins E S) : Prop :=
@@ -64,13 +75,12 @@ theorem fit_maskedDraws [Add E] [Mul E] [OfNat E 0] [OfNat E 1] {S : Constraints
   exact ⟨fit_repetitionDraws hp, ((mem_seqs _).mp hb).1, ((mem_seqs _).mp hc).1⟩
 
 theorem drawn_maskedUniform [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (saltBits : ℕ) {S : Constraints}
-    (tapes : List (MaskedTape E S)) (long : ∀ t ∈ tapes, tapeBits saltBits S ≤ t.salts.length)
-    (padded : ∀ t ∈ tapes, ∀ r, (t.pads r).Salted saltBits) :
+    (tapes : List (MaskedTape E S)) (held : ∀ t ∈ tapes, t.Holds saltBits) :
     ∀ d ∈ maskedUniformDraws elements tapes, MaskedDrawn saltBits S d := by
   intro d mem
   simp only [maskedUniformDraws, Transfer.pairs, everyMaskedSession, List.mem_flatMap, List.mem_map] at mem
   obtain ⟨t, ht, c, ⟨p, -, r₁, h₁, r₂, h₂, rfl⟩, rfl⟩ := mem
-  exact ⟨fit_maskedDraws h₁, fit_maskedDraws h₂, long t ht, padded t ht⟩
+  exact ⟨fit_maskedDraws h₁, fit_maskedDraws h₂, held t ht⟩
 
 end drawn
 
@@ -260,21 +270,20 @@ theorem masked_completeness_of_drawn (correct : EncodeCorrect D eval commit cons
   exact rejected (by dsimp only [id]; rw [sent, Option.map_some, accepted])
 
 include facts fixed pf in
-/-- **Completeness**: over the uniform coins of a list `elements` of distinct numbers, with any tapes whose salts hold
-    `tapeBits` bits and whose pads' salts have `saltBits` bits, the honest masked session is rejected, or not sent, on
-    at most 2((m − 11)·|elements| + 1)·N/|elements|² of the N draws, and those where the mask slot's rank test fails. -/
+/-- **Completeness**: over the uniform coins of a list `elements` of distinct numbers, with any tapes that hold the salts
+    (`MaskedTape.Holds`), the honest masked session is rejected, or not sent, on at most 2((m − 11)·|elements| + 1)·N /
+    |elements|² of the N draws, and those where the mask slot's rank test fails. -/
 theorem masked_completeness (elements : List F) (nodup : elements.Nodup) (nonempty : elements ≠ [])
     (correct : EncodeCorrect D eval commit constraints encode) (s : DecidedStatement D commit)
     (unread : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35)
-    (tapes : List (MaskedTape F (constraints s)))
-    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints s) ≤ t.salts.length) (padded : ∀ t ∈ tapes, ∀ r, (t.pads r).Salted saltBits) :
+    (tapes : List (MaskedTape F (constraints s))) (held : ∀ t ∈ tapes, t.Holds saltBits) :
     MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low s (maskedUniformDraws elements tapes)
       (2 * (((constraints s).m - 13 + 2) * elements.length + 1) * (maskedUniformDraws elements tapes).length /
         elements.length ^ 2 + hits (maskedUniformDraws elements tapes) (RankFails packing pinned (slot s))) :=
   fun x a rel => Nat.le_trans (masked_completeness_of_drawn lagrange skip pinned facts fixed packing pf ω padding node leaf
     tauLeaf saltBits point low D eval commit constraints encode slot correct s unread h1 h2 _
-    (drawn_maskedUniform saltBits tapes long padded) x a rel)
+    (drawn_maskedUniform saltBits tapes held) x a rel)
     (Nat.le_trans (hits.split _ fun _ h => h) (Nat.add_le_add_right
       (hits.of_rate _ (Nat.pow_pos (List.length_pos_iff.mpr nonempty)) (hits_maskedUnlucky elements nodup tapes)) _))
 
