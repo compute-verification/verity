@@ -173,15 +173,15 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] (lagrang
   {Digest : Type} [Inhabited Digest] [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F) (low : F → ℕ)
   {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
-  (commit : Commitment Blind width) (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
 
 include facts fixed pf in
 /-- **The reduction**: on well-formed draws, the honest masked session is rejected, or not sent, only where a
     repetition's coins are degenerate or its β is zero. The constraints must not read the mask slot. -/
 theorem masked_completeness_of_drawn (correct : EncodeCorrect D eval commit constraints encode)
-    (s : CircuitStatement D commit) (unread : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m)
+    (s : DecidedStatement D commit) (unread : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m)
     (h2 : (constraints s).m ≤ 35) (draws : List (MaskedTape F (constraints s) × MaskedSessionCoins F (constraints s)))
     (drawn : ∀ d ∈ draws, MaskedDrawn saltBits _ d) :
     MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
@@ -205,7 +205,7 @@ include facts fixed pf in
     `tapeBits` bits, the honest masked session is rejected, or not sent, on at most 2((m − 11)·|elements| + 1)·N/|elements|²
     of the N draws. -/
 theorem masked_completeness (elements : List F) (nodup : elements.Nodup) (nonempty : elements ≠ [])
-    (correct : EncodeCorrect D eval commit constraints encode) (s : CircuitStatement D commit)
+    (correct : EncodeCorrect D eval commit constraints encode) (s : DecidedStatement D commit)
     (unread : (slot s).Unread (constraints s)) (h1 : 25 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35)
     (tapes : List (MaskedTape F (constraints s))) (long : ∀ t ∈ tapes, tapeBits saltBits (constraints s) ≤ t.salts.length) :
     MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf

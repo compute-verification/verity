@@ -26,22 +26,22 @@ structure MaskedSessionCoins (E : Type) (S : Constraints) where
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
-  (slot : CircuitStatement D commit → MaskSlot)
+  (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement D commit → MaskSlot)
   {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E) (ω : Nat → E) (padding : E)
   {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
 
 /-- The masked prover's table: the encoded opening, its mask slot filled from the tape; with the salts. -/
-def maskedWitness (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
+def maskedWitness (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
     Witness (constraints s) :=
   ⟨fillSlot (slot s) tape.slot (encode s a), tape.salts⟩
 
 /-- **The masked session**: the filled table, committed hidden once, and both repetitions on it, each at its own salts
     and pads. It stops, none, where a repetition stops. -/
-def maskedSession [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+def maskedSession [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) :
     Option (MaskedSessionResponse Digest E (constraints s)) :=
   let w := maskedWitness D commit constraints encode slot s a tape
@@ -52,7 +52,7 @@ def maskedSession [Inhabited Digest] (s : CircuitStatement D commit) (a : Openin
 
 /-- **Masked Flock** accepts when every equation both repetitions check in the clear holds, and every path and
     commitment opens. -/
-def maskedFlock [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit)
+def maskedFlock [Inhabited Digest] [DecidableEq Digest] (s : DecidedStatement D commit)
     (m : MaskedSessionResponse Digest E (constraints s)) (c : MaskedSessionCoins E (constraints s)) : Bool :=
   let check := checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
   let (es₁, ok₁) := check 0 m.root (link (constraints s) c.points) m.first c.first m.openings.1
@@ -89,22 +89,22 @@ def MaskedSessionAnswers [Inhabited Digest] : Prop := ∀ s a (tape : MaskedTape
 
 /-- **Simulation**, a statement that nothing yet proves: given the statement and the coins, one simulator gives what
     the masked session sends, or its stop, whatever the opening. -/
-def Simulation [Inhabited Digest] (s : CircuitStatement D commit) {Dist : Type → Type} [Functor Dist]
+def Simulation [Inhabited Digest] (s : DecidedStatement D commit) {Dist : Type → Type} [Functor Dist]
     (tape : Dist (MaskedTape E (constraints s)))
     (efficient : (Unit × MaskedSessionCoins E (constraints s) →
       Dist (Option (MaskedSessionResponse Digest E (constraints s)))) → Prop)
     (close : Dist (Option (MaskedSessionResponse Digest E (constraints s))) →
       Dist (Option (MaskedSessionResponse Digest E (constraints s))) → Prop) : Prop :=
-  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, t)) id
+  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) (fun _ a t => (a, t)) id
     (fun wt c _ => maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low s wt.1 wt.2 c)
     tape efficient close
 
 /-- **Completeness**: for an opening that satisfies the relation, masked Flock accepts the honest masked session on all
     but ε of the draws of the prover's tape and the coins; a draw where the honest prover stops is not accepted. -/
-def MaskedCompleteness [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit)
+def MaskedCompleteness [Inhabited Digest] [DecidableEq Digest] (s : DecidedStatement D commit)
     (draws : List (MaskedTape E (constraints s) × MaskedSessionCoins E (constraints s))) (ε : Nat) : Prop :=
-  Complete (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a (t : MaskedTape E (constraints s)) => (a, t)) id
+  Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) (fun _ a (t : MaskedTape E (constraints s)) => (a, t)) id
     (fun wt c _ => (maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low s wt.1 wt.2 c).map fun m =>
         maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s m c)

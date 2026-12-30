@@ -54,27 +54,20 @@ def timed {α : Type} (name : String) (f : Unit → α) : IO α := do
   (← IO.getStdout).flush
   return result
 
-/-- The statement with s's ports that claims every gate, which `statement` does. `session` takes its maps from Core's
-    statements, whose claims no program decides. -/
-def claimAll (s : CircuitStatement circuit toyCommitment) : DecidedStatement circuit toyCommitment :=
-  ⟨⟨fun _ => True, s.ports⟩, fun _ => .isTrue trivial⟩
-
 /-- One run at 2^`least` bits, 22 or more, and `saltBits` a leaf: what `flock` decides of the honest session. The deployed
     leaf takes 1536: `#eval run 22 1536`. -/
 def run (least saltBits : ℕ) : IO Bool := do
-  let constraintsOf := fun s => constraints toy (claimAll s) least
-  let s := statement.toCircuitStatement
-  let S := constraintsOf s
+  let S := constraints toy statement least
   IO.println s!"m = {S.m}, kLog = {S.kLog}, regions = {S.regions.length}"
   let salts := 2 * ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum
   let tape := (List.range salts).map fun i => stream i &&& 1 == 1
   let c := sessionCoins S
   let response ← timed "session" fun _ => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
-    (D := circuit) (commit := toyCommitment) (constraints := constraintsOf)
-    (encode := fun s => encode toy (claimAll s) least) s opening tape c
+    (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least))
+    (encode := (encode toy · least)) statement opening tape c
   timed "flock" fun _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
-    (D := circuit) (commit := toyCommitment) (constraints := constraintsOf) s response c
+    (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least)) statement response c
 
 end Constructions.FlockTyped.Example

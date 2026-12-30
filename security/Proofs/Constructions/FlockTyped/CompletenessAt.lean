@@ -25,12 +25,12 @@ theorem everyNumber_ne_nil : everyNumber ≠ [] := fun h => by simpa [h] using l
 variable (ω : ℕ → F128) {Digest : Type} [Inhabited Digest] [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F128 → ℕ)
   {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
-  (commit : Commitment Blind width) (constraints : CircuitStatement D commit → Constraints)
-  (encode : (s : CircuitStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
+  (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+  (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
 
 /-- **Flock at the deployed sizes**: at F128 and m = 25, the honest session is rejected on at most 24·N/2^128 of the
     N uniform draws. -/
-theorem completeness_at (correct : EncodeCorrect D eval commit constraints encode) (s : CircuitStatement D commit)
+theorem completeness_at (correct : EncodeCorrect D eval commit constraints encode) (s : DecidedStatement D commit)
     (m25 : (constraints s).m = 25) :
     Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s
       (uniformDraws everyNumber saltBits (constraints s))
@@ -42,8 +42,8 @@ theorem completeness_at (correct : EncodeCorrect D eval commit constraints encod
 /-- **Masked Flock at the deployed sizes**: at F128 and m = 25, with any tapes whose salts hold `tapeBits` bits, the
     honest masked session is rejected, or not sent, on at most (28·2^128 + 2)·N/2^256 of the N uniform draws. -/
 theorem masked_completeness_at (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
-    (slot : CircuitStatement D commit → MaskSlot) (correct : EncodeCorrect D eval commit constraints encode)
-    (s : CircuitStatement D commit) (unread : (slot s).Unread (constraints s)) (m25 : (constraints s).m = 25)
+    (slot : DecidedStatement D commit → MaskSlot) (correct : EncodeCorrect D eval commit constraints encode)
+    (s : DecidedStatement D commit) (unread : (slot s).Unread (constraints s)) (m25 : (constraints s).m = 25)
     (tapes : List (MaskedTape F128 (constraints s)))
     (long : ∀ t ∈ tapes, tapeBits saltBits (constraints s) ≤ t.salts.length) :
     MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
@@ -56,7 +56,7 @@ theorem masked_completeness_at (padding : F128) (tauLeaf : Word → List Bool �
   convert h using 2
 
 /-- **Flock at the deployed sizes, as a power of two**: 24/2^128 ≤ 2^-123 of the draws. -/
-theorem completeness_at_pow (correct : EncodeCorrect D eval commit constraints encode) (s : CircuitStatement D commit)
+theorem completeness_at_pow (correct : EncodeCorrect D eval commit constraints encode) (s : DecidedStatement D commit)
     (m25 : (constraints s).m = 25) :
     Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s
       (uniformDraws everyNumber saltBits (constraints s)) ((uniformDraws everyNumber saltBits (constraints s)).length / 2 ^ 123) :=
@@ -66,8 +66,8 @@ theorem completeness_at_pow (correct : EncodeCorrect D eval commit constraints e
 
 /-- **Masked Flock at the deployed sizes, as a power of two**: (28·2^128 + 2)/2^256 ≤ 2^-123 of the draws. -/
 theorem masked_completeness_at_pow (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
-    (slot : CircuitStatement D commit → MaskSlot) (correct : EncodeCorrect D eval commit constraints encode)
-    (s : CircuitStatement D commit) (unread : (slot s).Unread (constraints s)) (m25 : (constraints s).m = 25)
+    (slot : DecidedStatement D commit → MaskSlot) (correct : EncodeCorrect D eval commit constraints encode)
+    (s : DecidedStatement D commit) (unread : (slot s).Unread (constraints s)) (m25 : (constraints s).m = 25)
     (tapes : List (MaskedTape F128 (constraints s)))
     (long : ∀ t ∈ tapes, tapeBits saltBits (constraints s) ≤ t.salts.length) :
     MaskedCompleteness D eval commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf

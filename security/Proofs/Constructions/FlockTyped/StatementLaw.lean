@@ -1,6 +1,5 @@
 import Proofs.Constructions.FlockTyped.StatementRows
 import Proofs.Constructions.FlockTyped.StatementLayout
-import constructions.FlockTyped.Session
 
 /-! The constraints of a circuit statement are the statement: the table of an opening satisfies them where the opening
 satisfies the relation (`encode_correct`), and the opening read off a satisfying table satisfies the relation
@@ -65,8 +64,9 @@ theorem satisfies_iff {least : ℕ} (z : Table (constraints C s least)) : Satisf
       exact zero.symm
 
 /-- **A satisfying table's opening satisfies the relation.** -/
-theorem decode_correct (least : ℕ) (z : Table (constraints C s least)) (holds : Satisfies (constraints C s least) z) :
-    Relation D RowOp.eval commit s.toCircuitStatement (decode C s least z) := by
+theorem decode_correct (least : ℕ) :
+    DecodeCorrect D RowOp.eval commit (constraints C · least) (decode C · least) := by
+  intro s z holds
   obtain ⟨one, rows, digests⟩ := (satisfies_iff C s z).mp holds ⟨0, Nat.two_pow_pos _⟩
   set x := blockBits C s z ⟨0, Nat.two_pow_pos _⟩ with hx
   have read (c : ℕ) (hc : c < 2 ^ blockLog C s) :
@@ -108,9 +108,9 @@ theorem decode_correct (least : ℕ) (z : Table (constraints C s least)) (holds 
       exact this.trans (digests p i)
 
 /-- **The table of an opening that satisfies the relation satisfies the constraints.** -/
-theorem encode_correct (least : ℕ) (a : Opening D (Blind := Bits blindBits))
-    (holds : Relation D RowOp.eval commit s.toCircuitStatement a) :
-    Satisfies (constraints C s least) (encode C s least a) := by
+theorem encode_correct (least : ℕ) :
+    EncodeCorrect D RowOp.eval commit (constraints C · least) (encode C · least) := by
+  intro s a holds
   obtain ⟨gates, opens⟩ := holds
   refine (satisfies_iff C s _).mpr fun o => ?_
   set x := blockBits C s (encode C s least a) o
@@ -171,18 +171,5 @@ theorem encode_correct (least : ℕ) (a : Opening D (Blind := Bits blindBits))
     refine (gateRow_holds (portCircuit C s p) x one (portColumn s (portSizes C s) p) g).mpr ?_
     rw [show (fun g : (portCircuit C s p).Gate => x (portColumn s (portSizes C s) p g)) = _ from funext (port p)]
     exact run_correct _ _ g
-
-/-! ## The two laws in the top screen's forms -/
-
-/-- Core's statement with the classical decision of its claims. -/
-noncomputable def classical (s : CircuitStatement D commit) : DecidedStatement D commit := ⟨s, Classical.decPred _⟩
-
-/-- `EncodeCorrect` for every one of Core's statements, at constraints no program computes. -/
-theorem encode_correct_classical (least : ℕ) : EncodeCorrect D RowOp.eval commit (fun s => constraints C (classical s) least)
-    (fun s => encode C (classical s) least) := fun s => encode_correct C (classical s) least
-
-/-- `DecodeCorrect` for every one of Core's statements, at constraints no program computes. -/
-theorem decode_correct_classical (least : ℕ) : DecodeCorrect D RowOp.eval commit (fun s => constraints C (classical s) least)
-    (fun s => decode C (classical s) least) := fun s => decode_correct C (classical s) least
 
 end Constructions.FlockTyped

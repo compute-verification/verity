@@ -1,5 +1,5 @@
 import constructions.FlockTyped.Hidden
-import security.Definitions.Protocols.Circuit
+import constructions.FlockTyped.Session
 
 /-! From a circuit statement to Flock's constraints. A gate is a product of two parities, one row of the constraints.
     A block of the table holds, by column: the pin and each port's digest, one power of two of columns each; the
@@ -51,11 +51,6 @@ def run (d : CircuitDescription RowOp) (x : Nat → Bool) : Array Bool :=
 /-! ## The statement, and the commitment's circuit -/
 
 variable {D : CircuitDescription RowOp} {blindBits width : Nat} {commit : Commitment (Bits blindBits) width}
-
-/-- Core's statement with a decision of which gates it claims, which the rows branch on. -/
-structure DecidedStatement {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) extends CircuitStatement D commit where
-  decides : DecidablePred inside
 
 /-- A circuit for `commit`, by slot and message length: its first gates are inputs, the message's bits then the
     blind's, and on every trace that follows its wires `digest` is the commitment. `fits`, `inputs` and `narrow` are
@@ -197,13 +192,13 @@ theorem le_constraints_m {least k : Nat} (h : k ≤ least) : k ≤ (constraints 
 /-! ## The table of an opening, and the opening of a table -/
 
 /-- The values of port p's circuit on the opening. -/
-def portValues (a : D.Trace × (Nat → Bits blindBits)) (p : Fin s.ports.length) : Array Bool :=
+def portValues (a : Opening D (Blind := Bits blindBits)) (p : Fin s.ports.length) : Array Bool :=
   let gates := (s.ports.get p).1.gates.toArray
   run (portCircuit C s p) fun g => if h : g < gates.size then a.1 gates[g]
     else if h : g - gates.size < blindBits then a.2 p ⟨_, h⟩ else false
 
 /-- What column c holds of an opening; `values` is `portValues` of each port, computed once for all columns. -/
-def value (sizes : List Nat) (a : D.Trace × (Nat → Bits blindBits)) (values : Array (Array Bool)) (c : Nat) : Bool :=
+def value (sizes : List Nat) (a : Opening D (Blind := Bits blindBits)) (values : Array (Array Bool)) (c : Nat) : Bool :=
   match place C s sizes c with
   | .pin => true
   | .zero => false
@@ -216,16 +211,16 @@ def value (sizes : List Nat) (a : D.Trace × (Nat → Bits blindBits)) (values :
 def tableOf (S : Constraints) (bits : Array Bool) : Table S := fun _ c => bits.getD c false
 
 /-- One block of the prover's table, its mask slot zero: masked Flock's prover fills it. -/
-def block (a : D.Trace × (Nat → Bits blindBits)) : Array Bool :=
+def block (a : Opening D (Blind := Bits blindBits)) : Array Bool :=
   let sizes := portSizes C s
   let values := Array.ofFn (portValues C s a)
   Array.ofFn fun c : Fin (2^blockLog C s) => value C s sizes a values c
 
 /-- **The prover's table** of an opening. Compiled, a read of it computes `block` again: tabulate before reading. -/
-def encode (least : Nat) (a : D.Trace × (Nat → Bits blindBits)) : Table (constraints C s least) := tableOf _ (block C s a)
+def encode (least : Nat) (a : Opening D (Blind := Bits blindBits)) : Table (constraints C s least) := tableOf _ (block C s a)
 
 /-- **The opening** a table holds, read off its first block. -/
-def decode (least : Nat) (z : Table (constraints C s least)) : D.Trace × (Nat → Bits blindBits) :=
+def decode (least : Nat) (z : Table (constraints C s least)) : Opening D (Blind := Bits blindBits) :=
   let sizes := portSizes C s
   let read (c : Nat) : Bool := if h : c < 2^blockLog C s then z ⟨0, Nat.two_pow_pos _⟩ ⟨c, h⟩ else false
   (fun g => read (gateColumn s g), fun p i => if h : p < s.ports.length then
