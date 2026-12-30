@@ -84,7 +84,7 @@ theorem repetition_tests (retain : st.tags.retainRounds = true)
       _root_.Flock.decodeProof (shapeOf (Setup.ofCircuit st) sch extras.size) bytes = .ok p ∧
       cap = p.cap.foldl (· ++ ·) ByteArray.empty ∧
       paramsPinned st sch p = true ∧ capCommitted sess p = true ∧ counted st S (coinsOf s) = true ∧
-      repeats S p (coinsOf s) = true ∧ framed st sch S sess.points p r s = true := by
+      repeats S p (coinsOf s) = true ∧ framed st sch S p r s = true := by
   intro S
   have m : S.m = st.m := constraintsOf_m st h wf
   have hm : 14 ≤ st.m := by have := exec_fast100_ge fast; omega
@@ -115,12 +115,12 @@ theorem repetition_tests (retain : st.tags.retainRounds = true)
     refine hz.trans ?_
     unfold zcAt
     rw [zerocheckCoins_agree S s.rounds (Converse.roundsOf (coinsOf s)) 0 fun j _ _ => coins_roundsOf s.rounds j]
-  · have hT' : T = (rsAt S p sess.points s.rounds).1.total := hT
+  · have hT' : T = totalAt S p s.rounds := hT.trans (rsAt_total S p sess.points s.rounds)
     subst hT'
     unfold framed
     dsimp only
     have len : (chunks (repFrames (Setup.ofCircuit st) sch (st.spec.domain st.spec.tables[0]! r).toUTF8 S.claims p
-        (rsAt S p sess.points s.rounds).1.total)).1.length = s.rounds.size := by
+        (totalAt S p s.rounds))).1.length = s.rounds.size := by
       have := e.k; simp only [Nat.zero_add] at this; omega
     rw [Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
     refine ⟨len, fun j hj => ?_⟩

@@ -93,7 +93,7 @@ theorem repProg_of_framed (retain : st.tags.retainRounds = true) (text : String)
     (hex : st.extraClaims sess.points = .ok extras) (r : ℕ) (s : StreamRec) (found : streamOf st sess r = some s)
     (E : ℕ) (hE : E ≤ s.rounds.size)
     (runs : RunsW (coinsOf s) (repProg (Setup.ofCircuit st) sch p extras) 0 E ())
-    (frames : framed st sch (constraintsOf st h wf) sess.points p r s = true) :
+    (frames : framed st sch (constraintsOf st h wf) p r s = true) :
     ∃ t, repProg (Setup.ofCircuit st) sch p extras
       (_root_.Flock.Transcript.init s.rounds (st.spec.domain st.spec.tables[0]! r).toUTF8) = .ok ((), t) ∧
       t.k = s.rounds.size := by
@@ -119,13 +119,13 @@ theorem repProg_of_framed (retain : st.tags.retainRounds = true) (text : String)
   rw [claims] at e
   obtain ⟨-, -, -, hT, -⟩ := statement_phases st h wf hm _ _ p _ t₁ t₂ t₃ zc lc (retained_wf κ F) sess.points two size
     extras T sws hex first second third
-  have hT' : T = (rsAt S p sess.points s.rounds).1.total := by
-    refine hT.trans ?_
+  have hT' : T = totalAt S p s.rounds := by
+    refine hT.trans (Eq.trans ?_ (rsAt_total S p sess.points s.rounds))
     have := (phases_agree S p sess.points (retained κ F) s.rounds fun j _ _ =>
       (retained_coins κ F j).trans (coins_roundsOf s.rounds j).symm).2.2.2.1
     exact congrArg (fun b => b.1.total) this
   subst hT'
-  have len : (chunks (repFrames (Setup.ofCircuit st) sch dom S.claims p (rsAt S p sess.points s.rounds).1.total)).1.length
+  have len : (chunks (repFrames (Setup.ofCircuit st) sch dom S.claims p (totalAt S p s.rounds))).1.length
       = E := by have := e.k; simp only [Nat.zero_add] at this; omega
   unfold framed at frames
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range, decide_eq_true_eq] at frames
@@ -141,7 +141,7 @@ theorem repProg_of_framed (retain : st.tags.retainRounds = true) (text : String)
     have hb : ((retained κ F)[j]!).bytes = some (F j) := by
       rw [getElem!_pos _ j (by simp [retained]; omega)]; simp [retained]
     have hFj : F j = ⟨(encs ((chunks (repFrames (Setup.ofCircuit st) sch dom S.claims p
-        (rsAt S p sess.points s.rounds).1.total)).1.getD j [])).toArray⟩ :=
+        (totalAt S p s.rounds))).1.getD j [])).toArray⟩ :=
       (answers_retained hb (answers_of_retains rj)).symm
     obtain ⟨B, hB⟩ := decode_retained (spec := st.spec) retain decoded s mem _ (Array.getElem_mem_toList hjs)
     have hBj := answers_retained hB (by have := fans j hjs; rwa [getElem!_pos _ j hjs] at this)
