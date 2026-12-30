@@ -84,6 +84,8 @@ import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.SoundSkeleton
+import Proofs.Constructions.FlockTyped.OpeningSound
+import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
