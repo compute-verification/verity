@@ -4,7 +4,9 @@ import constructions.FlockTyped.MaskedSession
 /-! **Masked Flock's conversation**, the same chain of Common's as Flock's (`converse`): Flock's front, then level 0
 behind its pads (its lanes, the pair's sums and the pair's coins), then Flock's levels from level 1 on, then the inner
 argument; each repetition opens with its pads' root. The verdict is `maskedFlock` on the response and the coins read
-back. Where the masked prover stops, its message is missing, and the run is not accepted (`verdict_true`). -/
+back. Where the masked prover stops, its message is missing, and the run is not accepted (`verdict_true`). A law of its honest
+run, as Flock's `HonestLaw`, needs a prover whose stops read only the coins drawn by then: `maskedSession` stops on coins
+drawn after messages it then withholds. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
@@ -270,31 +272,5 @@ def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : M
         (2 + (maskedRepetitionTurns S numberBits).length) =
       (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take
         (2 + (maskedRepetitionTurns S numberBits).length))
-
-/-- **(c) The honest run**: against coins of the deployed lengths, the masked honest prover's response is the masked
-session, where it is sent. Stated; false at stopping coins until `maskedSession` is reshaped into total messages and a
-stop on the coins, since its stops read coins drawn after messages they withhold. -/
-def MaskedHonestLaw : Prop := ∀ s a (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) m,
-  Codecs coin numberBits digest digestBits → 25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →
-  maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
-    low s a tape c = some m →
-  maskedResponse coin numberBits digest digestBits D commit constraints s
-    (maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing ω
-      padding node leaf tauLeaf saltBits point low s a tape) c = some m
-
-/-! ## The headline on the run -/
-
-/-- **Simulation on the run**: `Simulation`'s statement, the view being the response the masked honest prover's run
-sends. Stated; false at stopping coins until `maskedSession` is reshaped, as `MaskedHonestLaw`. -/
-def MaskedConversationSimulation (s : DecidedStatement D commit) {Dist : Type → Type} [Functor Dist]
-    (tape : Dist (MaskedTape E (constraints s)))
-    (efficient : (Unit × MaskedSessionCoins E (constraints s) →
-      Dist (Option (MaskedSessionResponse Digest E (constraints s)))) → Prop)
-    (close : Dist (Option (MaskedSessionResponse Digest E (constraints s))) →
-      Dist (Option (MaskedSessionResponse Digest E (constraints s))) → Prop) : Prop :=
-  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a)
-    (fun _ a t => maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip
-      pinned packing ω padding node leaf tauLeaf saltBits point low s a t) id
-    (fun σ c _ => maskedResponse coin numberBits digest digestBits D commit constraints s σ c) tape efficient close
 
 end Constructions.FlockTyped
