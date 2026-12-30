@@ -123,9 +123,10 @@ def innerResponse (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affi
   let τ := padDot l.coeff (List.ofFn p.μ)
   let y := List.zipWith (fun u v => u + coins.β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
   let js := columnsAt (k := padCount S) low coins.columns
+  let layers := padsLayers node leaf unpack point p
   (⟨τ, p.tauSalt,
       js.map fun j => (codeAt (withPadding p.h p.hPad) (point j), codeAt (withPadding p.μ p.μPad) (point j)),
-      js.map p.salts, js.map (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S)))⟩,
+      js.map p.salts, js.map (siblings layers (innerDepth (padCount S)))⟩,
     ⟨c + p.h (Slot.c : Slot S).index, ρ, σ, tauLeaf (unpack τ) p.tauSalt, y⟩)
 
 /-- Whether the batched row fails on the pads: never for an honest prover's pads on true rows. -/
