@@ -17,7 +17,7 @@ def linkClaim (S : Constraints) (i : Fin (2 * S.regions.length)) : Fin S.claims 
     the batched claim the opening takes; the link claims' ring-switch equations, decided in the clear; and the five rows
     in the deployed order: the c rows' value against the repeated c, the zerocheck's product, the lincheck's end, the
     ring switch's for ab, and its for c against the repeated c. -/
-def maskedFront (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E E S) (m : RepetitionResponse Digest E E S)
+def maskedFront (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedMessages Digest E E S)
     (c' : E) (c : RepetitionCoins E S) :
     Batched E (Affine E (padCount S)) S × List (Equation E) × List (Equation (Affine E (padCount S))) :=
   let r := read m

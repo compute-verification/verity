@@ -21,7 +21,7 @@ theorem eval_switchEquation (cl : Claim F (Affine F (padCount S)) S) (s : Fin 12
 /-- **The masked front's law.** -/
 theorem maskedFront_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
     (packing : Packing F) (links : Fin (2 * S.regions.length) → Claim F F S) (g : Fin (padCount S) → F)
-    (m : RepetitionResponse Digest F F S) (c : RepetitionCoins F S) :
+    (m : MaskedMessages Digest F F S) (c : RepetitionCoins F S) :
     let h := closePads S g
     let ev := (checkZerocheck skip pinned S m.zerocheck c.zerocheck).1
     let p := (checkZerocheck skip pinned S m.zerocheck c.zerocheck).2

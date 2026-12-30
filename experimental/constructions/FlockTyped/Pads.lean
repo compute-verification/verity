@@ -1,9 +1,10 @@
 import constructions.FlockTyped.Masked
-import constructions.FlockTyped.Opening
+import constructions.FlockTyped.OpeningHidden
 
 /-! The pads of one masked repetition: what each covers, in the deployed order; the prover's cover, which adds its pad
 to every covered number of its response; and the verifier's reading, which holds each covered number as its form in the
-pads and every other as a constant. The ring switch's slices are numbers of E, never covered. Level 0's lanes are the
+pads. The ring switch's slices and the opening's numbers from the blinded word's claim on are numbers of E, never
+covered. Level 0's lanes are the
 typed schedule's, so wide-leaf statements at m = 32 to 35 are out of scope. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -56,16 +57,19 @@ def closePads {E : Type} [Mul E] (S : Constraints) (h : Fin (padCount S) → E) 
   else if i = (Slot.w : Slot S).index then h (Slot.x : Slot S).index * h (Slot.y : Slot S).index
   else h i
 
+/-- A masked repetition's messages but the inner argument's: the first three phases' and the masked opening's, the
+    numbers the pads cover in A. -/
+structure MaskedMessages (Digest E A : Type) (S : Constraints) where
+  (zerocheck : ZerocheckResponse A S)
+  (lincheck : LincheckResponse A S)
+  (ringSwitch : RingSwitchResponse E S)
+  (opening : HiddenResponse Digest E A)
+
 section over
 variable {Digest E A B : Type} {S : Constraints}
 
 /-- A number of K word by word through g. -/
 def Wide.map (g : A → B) (v : Wide A) : Wide B := ⟨g v.c0, g v.c1⟩
-
-/-- A level's messages, every number through g. -/
-def Fold.map (g : A → B) (f : Fold Digest A) : Fold Digest B :=
-  ⟨f.rounds.map fun s => (s.1.map g, s.2.map g), f.cap, f.samples.map fun (y, s) => (g y, s.1.map g, s.2.map g),
-    (f.batch.1.map g, f.batch.2.map g)⟩
 
 variable (f : Slot S → A → B) (g : A → B)
 
@@ -75,18 +79,20 @@ def laneOver (j : Nat) (s : Said A) : Said B :=
     (⟨f (.lane ⟨j, h⟩ 0) s.1.c0, f (.lane ⟨j, h⟩ 1) s.1.c1⟩, ⟨f (.lane ⟨j, h⟩ 2) s.2.c0, f (.lane ⟨j, h⟩ 3) s.2.c1⟩)
   else (s.1.map g, s.2.map g)
 
-/-- The opening's messages: the level-0 value and lane messages, which are `first` and level 0's rounds, through f at
-    their slots, every other number through g. -/
-def OpeningResponse.over (r : OpeningResponse Digest A) : OpeningResponse Digest B :=
-  ⟨f .value r.value, laneOver f g 0 r.first,
-    match r.folds with
-    | [] => []
-    | f₀ :: rest => { f₀.map g with rounds := f₀.rounds.mapIdx fun j s => laneOver f g (j + 1) s } :: rest.map (Fold.map g),
-    r.last.map fun s => (s.1.map g, s.2.map g), r.word.map g⟩
+/-- The masked opening's messages: level 0's value, its first message and those after its lane coins, and the pair's
+    sums through f at their slots; every other number, sent in the clear, as it is. -/
+def HiddenResponse.over (r : HiddenResponse Digest E A) : HiddenResponse Digest E B :=
+  { r with
+    value := f .value r.value
+    first := laneOver f g 0 r.first
+    lanes := r.lanes.mapIdx fun j s => laneOver f g (j + 1) s
+    handOver := { r.handOver with
+      e0 := ⟨f (.hiding 0 0) r.handOver.e0.c0, f (.hiding 0 1) r.handOver.e0.c1⟩
+      e1 := ⟨f (.hiding 1 0) r.handOver.e1.c0, f (.hiding 1 1) r.handOver.e1.c1⟩ } }
 
-/-- **A repetition's response, slot by slot**: each covered number through f at its slot, every other number through g;
-    the ring switch's slices as they are. -/
-def RepetitionResponse.over (m : RepetitionResponse Digest E A S) : RepetitionResponse Digest E B S :=
+/-- **A masked repetition's messages, slot by slot**: each covered number through f at its slot, a lane message past
+    level 0's lanes through g; the ring switch's slices and the opening's clear numbers as they are. -/
+def MaskedMessages.over (m : MaskedMessages Digest E A S) : MaskedMessages Digest E B S :=
   ⟨⟨fun i => f (.rowAB i) (m.zerocheck.rowAB i), fun i => f (.rowC i) (m.zerocheck.rowC i),
       fun j => (f (.round j 0) (m.zerocheck.rounds j).1, f (.round j 1) (m.zerocheck.rounds j).2),
       f .a m.zerocheck.a, f .b m.zerocheck.b⟩,
@@ -99,17 +105,17 @@ end over
 section read
 variable {Digest E : Type} [Add E] [Mul E] [Zero E] [OfNat E 1] {S : Constraints}
 
-/-- **The prover's cover**: every covered number of one repetition's response with its pad added. -/
-def cover (h : Fin (padCount S) → E) (m : RepetitionResponse Digest E E S) : RepetitionResponse Digest E E S :=
+/-- **The prover's cover**: every covered number of one repetition's messages with its pad added. -/
+def cover (h : Fin (padCount S) → E) (m : MaskedMessages Digest E E S) : MaskedMessages Digest E E S :=
   m.over (fun s x => x + h s.index) id
 
 /-- **The verifier's reading**: a covered number as its form, received at its pad; every other as a constant. -/
-def read (m : RepetitionResponse Digest E E S) : RepetitionResponse Digest E (Affine E (padCount S)) S :=
+def read (m : MaskedMessages Digest E E S) : MaskedMessages Digest E (Affine E (padCount S)) S :=
   m.over (fun s x => Affine.received x s.index) Affine.clear
 
 /-- A repetition's forms evaluated at the pads h. -/
-def RepetitionResponse.eval (h : Fin (padCount S) → E) (m : RepetitionResponse Digest E (Affine E (padCount S)) S) :
-    RepetitionResponse Digest E E S :=
+def MaskedMessages.eval (h : Fin (padCount S) → E) (m : MaskedMessages Digest E (Affine E (padCount S)) S) :
+    MaskedMessages Digest E E S :=
   m.over (fun _ a => a.eval h) (Affine.eval · h)
 
 end read

@@ -79,6 +79,8 @@ import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 import Proofs.Constructions.FlockTyped.PadsLaw
 import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
+import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
+import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -174,4 +176,6 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 `Hidden.lean`, a mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_correct`,
 `hiddenRow_unpadded`); `OpeningHidden*.lean`, the masked opening's law (`hidden_holds`) and its check behind the pads
 (`masked_checkHidden`).
+`MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
+session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
 -/

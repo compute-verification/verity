@@ -98,50 +98,6 @@ def flock [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) (
   let (es, ps, paths) := equationsOf (constraints s) m c
   paths && es.all (fun e => decide (e.1 = e.2)) && ps.all fun p => decide (p.claim = p.a * p.b)
 
-/-- What masked Flock sends: the pads' root before any coin, the masked session, and the inner proof last. -/
-structure Masked (Digest E : Type) (S : Constraints) (Inner : Type) where
-  (pads : Digest)
-  (session : SessionResponse Digest E E S)
-  (inner : Inner)
-
-section Masked
--- P: affine forms in the pads. `read` takes a sent number to its form; `mask` adds the pads, which the tape gives,
--- and commits the padded table; `inner` makes the inner proof against the pads' root and `settle` checks it.
-variable {P Inner : Type} [Sent E P] (padsRoot : {S : Constraints} → Witness S → Digest)
-  (read : (S : Constraints) → SessionResponse Digest E E S → SessionResponse Digest E P S)
-  (mask : (S : Constraints) → Witness S → SessionResponse Digest E E S → SessionResponse Digest E E S)
-  (inner : (S : Constraints) → Witness S → List (Equation P) → List (Product P) → Inner)
-  (settle : Digest → Inner → List (Equation P) → List (Product P) → Bool)
-
-/-- **Masked Flock**: the same checks at the forms; the inner proof settles their equations and products. -/
-def maskedFlock [DecidableEq Digest] (s : CircuitStatement D commit) (m : Masked Digest E (constraints s) Inner) (c : SessionCoins E (constraints s)) :
-    Bool :=
-  let (es, ps, paths) := equationsOf (constraints s) (read (constraints s) m.session) c
-  paths && settle m.pads m.inner es ps
-
-/-- The masked prover: the same session, masked, and the inner proof. On coins where the mask slot's weights lack
-    full rank at the link and round points it refuses. -/
-def maskedSession [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
-    (c : SessionCoins E (constraints s)) : Masked Digest E (constraints s) Inner :=
-  let w : Witness (constraints s) := ⟨encode s a, tape⟩
-  let m := sessionOf s a tape c |> mask (constraints s) w
-  let (es, ps, _) := equationsOf (constraints s) (read (constraints s) m) c
-  ⟨padsRoot w, m, inner (constraints s) w es ps⟩
-
-/-- **Simulation**: given the statement and the coins, one simulator gives what masked Flock sends, whatever the
-    opening. -/
-def Simulation [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit) {Dist : Type → Type} [Functor Dist] (tape : Dist (List Bool))
-    (efficient : (Unit × SessionCoins E (constraints s) → Dist (Masked Digest E (constraints s) Inner)) → Prop)
-    (close : Dist (Masked Digest E (constraints s) Inner) → Dist (Masked Digest E (constraints s) Inner) → Prop) : Prop :=
-  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a t => (a, t)) id
-    (fun wt c _ => maskedSession (lagrange := lagrange) (skip := skip) (pinned := pinned)
-      (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
-      (D := D) (commit := commit) (constraints := constraints) (encode := encode) (padsRoot := padsRoot) (read := read)
-      (mask := mask) (inner := inner)
-      s wt.1 wt.2 c)
-    tape efficient close
-end Masked
-
 /-! ## The headlines. Each is per statement s, whose constraints size the coins and the responses, which Core's
     forms take as one type for every statement: so Core's statement there is `Unit`. -/
 
