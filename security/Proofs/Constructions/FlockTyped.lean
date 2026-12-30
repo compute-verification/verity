@@ -167,7 +167,12 @@ import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.OpeningLanesFold
 import Proofs.Constructions.FlockTyped.Counts.Fibers
 import Proofs.Constructions.FlockTyped.Counts.Strata
+import Proofs.Constructions.FlockTyped.OpeningQueryBlock
+import Proofs.Constructions.FlockTyped.OpeningQueryWeight
 import Proofs.Constructions.FlockTyped.OpeningQueries
+import Proofs.Constructions.FlockTyped.OpeningRows
+import Proofs.Constructions.FlockTyped.OpeningQueriesRun
+import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -256,8 +261,12 @@ its headline theorems.
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
-* `Counts/Strata`, `Counts/Fibers`, `OpeningQueries`: a level's queries counted at fixed coins before them, below the last
-  level and at it (`hits_strata_miss`, `hits_fiber`, `queries_prefix`, `lastQueries_prefix`).
+* `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: a level's queries
+  counted at fixed coins before them, below the last level and at it (`hits_strata_miss`, `hits_fiber`, `queries_block`,
+  `next_claim`, `queries_prefix`, `lastQueries_prefix`).
+* `OpeningRows`, `OpeningQueriesRun`: an accepted opening's rows are its words at the queries' positions, and the
+  queries' count at a run of any prover (`rows_words`, `queries_sound`).
+* `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
