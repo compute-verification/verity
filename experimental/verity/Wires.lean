@@ -28,7 +28,7 @@ instance instNumberingBool : Numbering Bool :=
       rcases this with h | h <;> subst i <;> rfl⟩
 
 /-- Port order for a saved input followed by a result, as in 'withInput'. -/
-instance {A B : Type} [a : Numbering A] [b : Numbering B] : Numbering (A ⊕ B) where
+instance instNumberingSum {A B : Type} [a : Numbering A] [b : Numbering B] : Numbering (A ⊕ B) where
   size := a.size + b.size
   index := Sum.elim (fun i => (a.index i).castAdd b.size) (fun i => (b.index i).natAdd a.size)
   name := Fin.addCases (fun j => .inl (a.name j)) (fun j => .inr (b.name j))
@@ -41,7 +41,7 @@ instance {A B : Type} [a : Numbering A] [b : Numbering B] : Numbering (A ⊕ B) 
       simp [Fin.addCases_left, Fin.addCases_right, a.index_name, b.index_name]
 
 /-- Row-major order for maps and scans. The right coordinate varies first. -/
-instance {A B : Type} [a : Numbering A] [b : Numbering B] : Numbering (A × B) where
+instance instNumberingProd {A B : Type} [a : Numbering A] [b : Numbering B] : Numbering (A × B) where
   size := a.size * b.size
   index x := ⟨b.size * (a.index x.1).val + (b.index x.2).val, by
     have h := Nat.mul_le_mul_left b.size (Nat.succ_le_of_lt (a.index x.1).isLt)
