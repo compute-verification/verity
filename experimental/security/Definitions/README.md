@@ -103,6 +103,8 @@ In [Lean’s recovery notation](Complexity.lean), `X` and `Y` stand for the avai
 | Compute $f$ and the target function $g$ jointly | `inputs` | `Complexity.joint f g` |
 | Compute $g$ given the values of $f$ | `Complexity.joint inputs f` | `g` |
 
+The arrows below express feasibility at a given budget. The [joint cost definitions](../README.md#four-quantities-for-joint-computation) compare minimum gate counts, then introduce a declared circuit and a budget separately. In particular, granting arbitrary extra bits changes the problem. Use zero extra bits for ordinary circuit cost and list any supplied values explicitly.
+
 | Statement | Meaning |
 |---|---|
 | $\mathrm{inputs}\xrightarrow{c,k}f$ | One fixed circuit with at most $c$ computed gates recovers $f$ using the available inputs and $k$ extra bits per run. |

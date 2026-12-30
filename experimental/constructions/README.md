@@ -93,35 +93,18 @@ does not locate its input on a prover's wires.
 
 ### Comparing circuit costs
 
-Use [the same functions of a draw](../security/README.md#functions-of-one-draw) for reads and products.
-The **declared function** $f$ specifies the values the construction aims to force.
-The **target function** $g$ specifies what the developer wants to compute.
-For instance, $f$ can return masked products while $g$ returns the ordinary product.
-The verifier may receive only a digest of the masked products.
+First identify the values $f$ the verifier can establish on the actual circuit. The [complexity argument](../security/README.md#four-quantities-for-joint-computation) asks how costly $f$ is relative to its declaration ($\beta$) and how much work it can share with a chosen target $g$ ($\gamma$).
 
-| Example | Available inputs | Declared function $f$ |
+| Example | Evidence about $\beta$ | What bears on $\gamma$ |
 |---|---|---|
-| [Masked read](ForcedReads/Frontier.lean) with no new deliveries | Retained bits, challenge bits and zero wires | One XOR of the addressed encoded bit and the fresh challenge bit per request |
-| [Two products](../security/Proofs/Examples/Transfer/TwoMul.lean) with a fixed weight | Two activation bits, three challenge bits and constants | Both masked products when we select both positions |
+| [Forced matrix products](../security/Proofs/Examples/Transfer/TwoMul.lean) | Two masked bit products require four NANDs at zero operands. The four-gate declaration has $\beta=1$. | A separate [large binary matrix example](../security/Proofs/Transfer/README.md#cost-bounds-for-exact-matrix-computation) bounds joint cost for a specific target, all the unmasked scalar NANDs. |
+| [Forced reads](ForcedReads/Frontier.lean) | With encoded bits available and a unit-cost XOR, $m>0$ fresh responses require $m$ gates. The direct declaration has $\beta=1$. | [Two targets for the same read](../security/Proofs/Transfer/README.md#two-targets-for-the-same-read) give $\gamma=0$ and $\gamma=1$. |
 
-For the read, let $z$ be the encoded word and $\sigma$ the challenge vector.
-For a fixed list of addresses $a$, the declared function satisfies $f(z,\sigma)_i=z_{a_i}\oplus\sigma_i$.
-The circuit may receive only a summary of $z$. Writing $z$ as an argument of $f$ specifies the right answer without granting access to the whole word. A possible target $g$ returns the parity of $z$.
+**Which values are established?** The matrix calculation assumes fixed wires carrying the selected checkpoints. A digest check needs an argument linking it to those wires. The read calculation uses a full-width XOR response. [`Masked.checked`](ForcedReads/Frontier.lean) identifies its bits for one valid opening. A short digest of a block gives a different function. The [idealized pass theorem](ForcedReads.lean) counts calls and loaded bits. Translating those calls into a gate lower bound remains open.
 
-The read example bounds the cost of $f$ alone. A claim about $g$ must also account for work the two functions can share.
+**Which bits are available?** In `Masked.passiveFrontier` the delivery vector is independent of the read challenges given the write key. With no initial cache, eight distinct encoded bits need eight delivered bits. Eight requests for the same bit need only one delivery. Both need eight gates with fresh challenges. In `Masked.frontier` a sender that sees the challenges can supply the answers themselves. This changes the receiver's inputs. A statement about device traffic or the declared fraction $\alpha$ needs its own hardware assumptions.
 
-The [forced-read example](ForcedReads/Frontier.lean) and the
-[matmul builder](../security/Proofs/Examples/Transfer/Builder.lean) use
-[the same binary layer](../security/Proofs/Complexity/Layer.lean). The receiver
-proofs count distinct bit functions with [Core's subtraction theorem](../security/Proofs/Complexity/Subtract.lean).
-The read example gives exact budgets for an XOR response with fixed wiring and success above half.
-
-For example, take eight requests, no initial cache, independent challenges and a
-fixed list of addresses. If the delivered vector depends only on the encoded
-data, eight distinct bits require eight delivered bits. Eight requests for the
-same bit require one delivered bit. Both need eight XOR gates. These are joint
-prices for one window with free reuse. A bandwidth claim across windows would
-also have to account for state carried between them.
+The [read circuit](ForcedReads/Frontier.lean) and the [matrix builder](../security/Proofs/Examples/Transfer/Builder.lean) share [the binary layer](../security/Proofs/Complexity/Layer.lean). Their gate bases differ.
 
 ## Composing with recursion
 

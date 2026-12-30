@@ -461,10 +461,35 @@ For example, `f w` is the whole vector of declared values and `f w j` is bit $j$
 #### Three families of properties
 
 1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
-2. **Circuit complexity.** [`Size inputs f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from the available inputs throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates whenever $\Pr[E]>\alpha$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
+2. **Circuit complexity.** [`Size inputs f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from the available inputs throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates on every agreement set with probability above a threshold $p_0$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
 3. **Communication complexity.** [`Comm inputs f b`](Definitions/Communication.lean) asks for a circuit computing $f$ whose blocks fit the local and total limits on gates and incoming bits. Count a wire once per receiving block. Primary inputs constant on the full domain can be supplied as literals. `CommOn` requires agreement only on $E$. The circuit gets no indicator of $E$.
 
 [**Distributional communication complexity.**](Proofs/Transfer/DistributionalComm.lean) When the comparison starts with $x$ alone, `DistributionalComm` lets an independent seed select a circuit. Together with $x$ it must reproduce the original joint distribution of draws, preserving $x$. Each circuit must meet the budget and agree on the relevant draws. [Deterministic computations](Proofs/Transfer/DistributionalComm.lean) use one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks.
+
+#### Four quantities for joint computation
+
+Fix the gate basis, available input wires and domain of draws. Write $\mathrm{Cost}(f)$ for the fewest computed gates needed to produce $f$ exactly. A single circuit for $(f,g)$ may share arbitrary intermediate results. Assume finite costs and positive denominators. When comparing agreement sets $E$, use the same $E$ for every cost and write $\mathrm{Cost}_E$.
+
+**Two functions.** The first two quantities depend only on this circuit problem.
+
+| Quantity | Definition | Question |
+|---|---|---|
+| Shareability $\gamma$ | $1-\dfrac{\mathrm{Cost}(f,g)-\mathrm{Cost}(f)}{\mathrm{Cost}(g)}$ | What fraction of the standalone cost of $g$ can a joint circuit save? |
+| Cost multiplier $\rho$ | $\dfrac{\mathrm{Cost}(f,g)}{\mathrm{Cost}(g)}$ | By what factor does requiring $f$ raise the minimum cost of obtaining $g$? |
+
+**A declaration.** Choose a circuit $\hat C$ computing $f$ in that model. Its size counts computed gates. The **relative circuit complexity** $\beta=\mathrm{Cost}(f)/|\hat C|$ measures how much of that implementation is necessary. Changing $\hat C$ can change $\beta$ while leaving $\gamma$ and $\rho$ fixed.
+
+**A budget.** Given an available budget $B$ measured in the same gates, the **declared fraction** is $\alpha=|\hat C|/B$. This is the only ratio that needs a budget. Substitution gives
+
+$$
+\rho\,\mathrm{Cost}(g)=\mathrm{Cost}(f,g)
+=\underbrace{\alpha\beta B}_{\mathrm{Cost}(f)}
+ +\underbrace{(1-\gamma)\,\mathrm{Cost}(g)}_{\text{extra gates for }g}.
+$$
+
+If a single circuit computes both functions within $B$ gates and $\alpha\beta<1$, then $B/\mathrm{Cost}(g)\ge (1-\gamma)/(1-\alpha\beta)$. Here $\rho$ compares minimum gate counts. Turning a device limit into $B$ or a gate count into elapsed time requires a separate hardware argument.
+
+**Which results help?** A lower bound for $f$ gives a lower bound on $\beta$ once the declaration is fixed. Bounding $\gamma$ requires information about $g$ and shared work. Compare [the matrix example](Proofs/Transfer/README.md#cost-bounds-for-exact-matrix-computation) and [the read example](../constructions/README.md#comparing-circuit-costs). Neither example establishes that a deployed verifier forces the specified values.
 
 #### Two multiplications sharing a weight
 
@@ -474,11 +499,13 @@ For example, `f w` is the whole vector of declared values and `f w j` is bit $j$
 * Fix $\sigma$. Each product is zero, an input bit or its negation. Two one-input blocks can supply the products and original inputs together.
 * Fix the circuit and output wires across both axes. If joint success exceeds $3/4$ over the product distribution, one input row also clears that threshold. Its two outputs must come from distinct computed gates. [`by_columns`](Proofs/Transfer/Columns.lean) substitutes both gates throughout the circuit. For each fixed challenge the resulting circuit reproduces the full trace wherever those wires were right. The remaining $G-2$ gates are charged in addition to the cost of supplying the inputs and products.
 
+For zero operands, take the four-NAND circuit in `TwoMul.tight` as $\hat C$. The lower bound in `TwoMul.hardness` applies in particular to exact computation on all eight challenges, so $\beta=1$. The two distinct output gates identified by `TwoMul.transfer` give a recovery bound. Bounding $\gamma$ still requires a target $g$.
+
 [The integer instance](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) proves the same statements for bit zero of each actual D1 accumulator on a 2×1 example. A protocol that reveals a digest still needs a separate argument identifying the wires. A larger shape or different noise distribution needs its own bounds.
 
 #### What transfers to the actual computation?
 
-Fix the input wires throughout. Write $\mathrm{Cost}_E(f)$ for the minimum gate count of a circuit computing $f$ on $E$. The three size bounds below use the same gate basis and the same draws.
+The Lean statements use gate budgets directly. For a fixed agreement set $E$, the following three questions differ only in which values are inputs and which are outputs.
 
 | Question | Lean statement for a budget of $c$ NANDs |
 |---|---|
@@ -486,21 +513,15 @@ Fix the input wires throughout. Write $\mathrm{Cost}_E(f)$ for the minimum gate 
 | Compute $(f,g)$ jointly | `Size inputs (Complexity.joint f g) c E` |
 | Compute $g$ given the inputs and the values of $f$ | `Size (Complexity.joint inputs f) g c E` |
 
-How much does requiring $f$ increase the cost of computing $g$? For finite costs with $\mathrm{Cost}_E(g)>0$, the **cost multiplier** is
+A circuit given $f$ gets its output bits for free. A joint circuit can also use the gates that produced those bits. The [gap between these costs](Proofs/Transfer/README.md#how-much-does-sharing-help-a-second-task) matters when bounding $\gamma$.
 
-$$
-\rho_E(f,g)=\frac{\mathrm{Cost}_E(f,g)}{\mathrm{Cost}_E(g)}.
-$$
+For the following argument the protocol must establish that **one circuit of at most $G$ gates supplies both $f$ and $g$ on $E$**. [`joint_size`](Proofs/Transfer/Splice.lean) derives this from agreement at fixed positions in the same circuit. Measure every cost on that same $E$.
 
-How much extra work does $g$ require alongside $f$? The **marginal cost** is $\mathrm{Cost}_E(g\mid f)=\mathrm{Cost}_E(f,g)-\mathrm{Cost}_E(f)$ when both minima exist. It can be smaller than $\mathrm{Cost}_E(g\text{ given }f)$ because a joint circuit can reuse intermediate results. The [NAND chain](Proofs/Transfer/README.md#how-much-does-sharing-help-a-second-task) gives a strict example.
-
-For the following argument the protocol must establish that **one circuit of at most $G$ gates supplies both $f$ and $g$ on $E$**. [`joint_size`](Proofs/Transfer/Splice.lean) derives this from agreement at fixed positions in the same circuit. Compute all sizes below from the available inputs on $E$.
-
-1. If $\Pr[E]>\alpha$, the [circuit lower bound](Proofs/Transfer/LimitedReuse.lean) gives $\mathrm{Cost}_E(f)\ge L$. This alone leaves open what other outputs the same gates can produce.
+1. If $\Pr[E]>p_0$, the [circuit lower bound](Proofs/Transfer/LimitedReuse.lean) gives $\mathrm{Cost}_E(f)\ge L$. This alone leaves open what other outputs the same gates can produce.
 2. [`LimitedReuse inputs f Δ`](Definitions/Transfer.lean) bounds the saving from shared intermediate work by $\Delta$ gates. For every $g$ and $E$,
    $$\mathrm{Cost}_E(f)+\mathrm{Cost}_E(g\text{ given } f)\le\mathrm{Cost}_E(f,g)+\Delta.$$
-   The second circuit receives **both** the original inputs and $f$. Hence $B=G+\Delta-L$ gates suffice to compute $g$ given those values. [The same bound for full traces](Proofs/Transfer/Splice.lean) is equivalent.
-3. Suppose $(\mathrm{inputs},f)$ can be reproduced with totals $(c_0,k_0)$. [`LimitedReuse.transfer`](Proofs/Transfer/LimitedReuse.lean) gives a circuit reproducing $g$ on $E$ with totals $(c_0+B,k_0+2B)$, provided a block can fit one NAND and two incoming bits. This is an upper bound on the communication complexity of $g$. The prover may have used more communication.
+   The second circuit receives **both** the original inputs and $f$. Hence $G_{\mathrm{rem}}=G+\Delta-L$ gates suffice to compute $g$ given those values. [The same bound for full traces](Proofs/Transfer/Splice.lean) is equivalent.
+3. Suppose $(\mathrm{inputs},f)$ can be reproduced with totals $(c_0,k_0)$. [`LimitedReuse.transfer`](Proofs/Transfer/LimitedReuse.lean) gives a circuit reproducing $g$ on $E$ with totals $(c_0+G_{\mathrm{rem}},k_0+2G_{\mathrm{rem}})$, provided a block can fit one NAND and two incoming bits. This is an upper bound on the communication complexity of $g$. The prover may have used more communication.
 
 **How large is $\Delta$?** For computable $f$ with a nonempty input interface, [the smallest possible loss](Proofs/Transfer/README.md#what-limited-reuse-measures) is the minimum gate count for $f$ minus the number of distinct output functions absent from the available inputs, both measured on the full domain. Even [one private bit](Proofs/Examples/Transfer/OneBit.lean) can attain the entire saving. [Which answers we check](Proofs/Transfer/README.md#which-second-answers-fit) also affects how useful $f$ itself is.
 
@@ -514,9 +535,9 @@ Some proofs use the structure of a particular NAND circuit. [`Parents.Tests` and
 
 A task may admit several correct answers. Let $Q(x,g(w))$ mean that the target function’s output solves the task on $x$. For an exact task, $Q$ requires equality with the prescribed answer. The output can remain private. [`Task.Hard`](Definitions/Task.lean) assumes every circuit within the comparison budget solves it with probability at most $\delta$.
 
-1. **Fixed circuit.** Hold any additional visible randomness fixed. Its law must be the same at every $w$. Let $E$ contain the draws on which the required agreement holds. If $\Pr[E]\le\alpha$, this already bounds joint success on $E$. Otherwise the transfer gives a strategy within budget agreeing with $g$ on $E$, so joint success there is at most $\delta$. Average over the visible randomness. If acceptance outside agreement has probability at most $\varepsilon$, [`Correspondence.by_size`](Proofs/Transfer/Joint.lean) gives
-   $$\Pr[\langle P,V\rangle=1\land Q(x,g(w))]\le\varepsilon+\max(\alpha,\delta).$$
-2. **Dynamic program.** Group the draws in $E$ by realized circuit. The input layout is fixed and the output positions can depend on the circuit. Apply **the same transfer proof** to each group under the original draw distribution. For at most $N$ circuits, [`Dataflow.across`](Proofs/Transfer/Dataflow.lean) bounds joint success on $E$ by $N\max(\alpha,\delta)$. [`Dataflow.by_unrolling`](Proofs/Transfer/Dataflow.lean) uses $N\le 2^s$ for at most $s$ binary decisions and adds $\varepsilon$ once. [One branch can double success](Proofs/Examples/Transfer/Choice.lean).
+1. **Fixed circuit.** Hold any additional visible randomness fixed. Its law must be the same at every $w$. Let $E$ contain the draws on which the required agreement holds. If $\Pr[E]\le p_0$, this already bounds joint success on $E$. Otherwise the transfer gives a strategy within budget agreeing with $g$ on $E$, so joint success there is at most $\delta$. Average over the visible randomness. If acceptance outside agreement has probability at most $\varepsilon$, [`Correspondence.by_size`](Proofs/Transfer/Joint.lean) gives
+   $$\Pr[\langle P,V\rangle=1\land Q(x,g(w))]\le\varepsilon+\max(p_0,\delta).$$
+2. **Dynamic program.** Group the draws in $E$ by realized circuit. The input layout is fixed and the output positions can depend on the circuit. Apply **the same transfer proof** to each group under the original draw distribution. For at most $N$ circuits, [`Dataflow.across`](Proofs/Transfer/Dataflow.lean) bounds joint success on $E$ by $N\max(p_0,\delta)$. [`Dataflow.by_unrolling`](Proofs/Transfer/Dataflow.lean) uses $N\le 2^s$ for at most $s$ binary decisions and adds $\varepsilon$ once. [One branch can double success](Proofs/Examples/Transfer/Choice.lean).
 
 The [fixed](Proofs/Examples/Transfer/OuterExample.lean) and [dynamic](Proofs/Examples/Transfer/DynamicHash.lean) outer-product examples both use `outer_transfer`. Lean counts finite draws with multiplicity and cross-multiplies. Probabilities require nonempty experiments and positive denominators. Refusals stay in the denominator. To bound success even on refused runs, [add the refusal rate](Proofs/Training/Joint.lean).
 
@@ -526,7 +547,7 @@ The [fixed](Proofs/Examples/Transfer/OuterExample.lean) and [dynamic](Proofs/Exa
 
 $$
 \Pr[\langle P,V\rangle=1 \land Q(x,g(w))] \le \varepsilon +
-\frac{\binom{N}{k}}{\binom{\ell}{k}}\max(\alpha,\delta).
+\frac{\binom{N}{k}}{\binom{\ell}{k}}\max(p_0,\delta).
 $$
 
 **Sampling with dynamic wiring.** If at most $2^d$ wirings occur per subset and inspection, multiply the second term by $2^d$. The prover must fix the same claimed values before inspection. The verifier error $\varepsilon$ still enters once. [The sampled XOR theorem](Proofs/Examples/Transfer/SampledXor.lean) uses [the same argument](Proofs/Transfer/Choices.lean) as the dynamic program above. A fixed circuit takes $d=0$. [Local tests](Proofs/Transfer/README.md#when-the-incorrect-positions-change) can avoid the multiplier by locating enough reliable wires in one fixed circuit.
@@ -693,10 +714,10 @@ For either bound, use $M\notin\mathcal A$ as the harm condition and justify cove
 
 #### What follows from acceptance?
 
-Fix a declaration with harmful $M$ and fix the prover's tape. Suppose the design has coverage error $\epsilon$. For each sample, assume [`BaseSound`](Proofs/Protocols/SPOTSoundness.lean). For every fixed false request, the probability of reaching and accepting it is at most $\beta$ over the base verifier's fresh coins. This includes any effects of earlier requests. Then [`Coverage.sound`](Proofs/Protocols/SPOTSoundness.lean) proves, in finite counts,
+Fix a declaration with harmful $M$ and fix the prover's tape. Suppose the design has coverage error $\epsilon$. For each sample, assume [`BaseSound`](Proofs/Protocols/SPOTSoundness.lean). For every fixed false request, the probability of reaching and accepting it is at most $\epsilon_{\mathrm{base}}$ over the base verifier's fresh coins. This includes any effects of earlier requests. Then [`Coverage.sound`](Proofs/Protocols/SPOTSoundness.lean) proves, in finite counts,
 
 $$
-\Pr[\text{SPOT accepts}] \le \epsilon + (1-\epsilon)\beta.
+\Pr[\text{SPOT accepts}] \le \epsilon + (1-\epsilon)\epsilon_{\mathrm{base}}.
 $$
 
 **Why only one base error?** After the second challenge, all requests are fixed. On any sample containing a false request, pick one before the base verifier draws its coins. Acceptance requires that request to pass. A failed selection or encoding cannot pass. Coverage bounds the probability of a successful sample containing only true requests by $\epsilon$. We allow the prover to pass every such sample. This argument needs no independence between the individual proofs.
@@ -707,7 +728,7 @@ Three facts connect the formula to the verifier.
 2. [`claims_iff`](Proofs/Protocols/SPOTSoundness.lean) gives one meaning to both modes. Separate proofs must establish every statement. A single batched proof must establish their conjunction. Fixed-width packing preserves the complete ordered list, including repeated entries.
 3. [`Names.correct`](Proofs/Protocols/SPOTSoundness.lean) ties each statement to the selected child and the commitments to its inputs and outputs. Binding gives at most one value per commitment. The commitments on the parent's inputs and outputs must be reused. [An example](Proofs/Examples/SPOT.lean) shows why gate membership alone is insufficient. A query can name the right XOR gate yet omit the result consumed by the next gate.
 
-[The tight example](Proofs/Examples/SPOT.lean) puts two XORs in one parent. One result is incorrect. Of the four possible second challenges, one checks that result and three check the other. The compute builder certifies $\epsilon=3/4$. The test argument has $\beta=0$. Lean proves that at most three of the four runs can accept, then checks that the normalized verifier accepts exactly three.
+[The tight example](Proofs/Examples/SPOT.lean) puts two XORs in one parent. One result is incorrect. Of the four possible second challenges, one checks that result and three check the other. The compute builder certifies $\epsilon=3/4$. The test argument has $\epsilon_{\mathrm{base}}=0$. Lean proves that at most three of the four runs can accept, then checks that the normalized verifier accepts exactly three.
 
 **From one declaration to a period.** Fix everything available before the first challenge, including the declaration and prover tape. The intermediate reply may depend on the first challenge. The base proofs may depend on both. Count all fresh choices, including aborts and refusals.
 
@@ -905,9 +926,9 @@ Classify a computation by what it achieves on that run. For the same $F,c$ and [
 
 ### The all-operand conjecture
 
-The [enwik8 study](Definitions/Models/Enwik8.lean) asks one learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The [conjecture](Proofs/Training/Conjecture.md#the-all-operand-conjecture) concerns joint recovery of weights, activations and running sums across starts. It requires enough hard operands to account for $G$ gates at recovery rate $\beta$. The [packing assumption](Proofs/Training/Conjecture.md#how-much-work-fits-in-one-inference-block) limits reuse to $r$ gates per visible bit, allowing $L$ exceptions.
+The [enwik8 study](Definitions/Models/Enwik8.lean) asks one learner to match the held-out perplexity attainable with 10% more equivalent pretraining compute. The [conjecture](Proofs/Training/Conjecture.md#the-all-operand-conjecture) concerns joint recovery of weights, activations and running sums across starts. It requires enough hard operands to account for $G$ gates at a recovery rate of $p/q$ extra bits per source bit. The [packing assumption](Proofs/Training/Conjecture.md#how-much-work-fits-in-one-inference-block) limits reuse to $r$ gates per visible bit, allowing $L$ exceptions.
 
-At most $Q$ imported bits then exclude success if $\beta(G-L)>rQ$. [`Study.sound`](Proofs/Training/Enwik8.lean) also assumes a [comparison learner](Proofs/Training/Conjecture.md#which-efficient-learners-does-this-exclude) and soundness for the enforced set. These premises remain open. The [matrix experiments](../../calibration/learning/PROTOCOL.md) test the conjecture. The [calculator](../evidence/enwik8.html) evaluates the conditional inequality.
+At most $Q$ imported bits then exclude success if $p(G-L)>qrQ$. [`Study.sound`](Proofs/Training/Enwik8.lean) also assumes a [comparison learner](Proofs/Training/Conjecture.md#which-efficient-learners-does-this-exclude) and soundness for the enforced set. These premises remain open. The [matrix experiments](../../calibration/learning/PROTOCOL.md) test the conjecture. The [calculator](../evidence/enwik8.html) evaluates the conditional inequality.
 
 ## Status of the argument
 

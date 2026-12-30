@@ -41,6 +41,8 @@ For any resource claim, ask three questions.
 * **Causality** — Which inputs were available at that point?
 * **Complexity** — How many extra bits and gates suffice to reconstruct those values jointly?
 
+For [joint circuit cost](security/README.md#four-quantities-for-joint-computation), start with the declared function $f$ and target function $g$. Their shareability $\gamma$ and cost multiplier $\rho$ concern one circuit computing both. A declared implementation determines the relative complexity $\beta$. An available gate budget determines the declared fraction $\alpha$. See [how the read and matrix examples differ](constructions/README.md#comparing-circuit-costs).
+
 The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace-computation) shows why timing matters. A sender who knows both salts can supply both answers. A sender who commits before either salt arrives leaves the receiver two XORs to compute.
 
 ## Where to look
