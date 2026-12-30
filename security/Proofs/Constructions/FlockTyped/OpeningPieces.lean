@@ -44,6 +44,7 @@ theorem residual_eq (n ext : ℕ) (b : ℕ → F) (initial : List (Wide F)) (lev
       basisAt n b ((levels.foldl (fun acc (l : List (Wide F)) => acc ++ l.tail) initial) ++ ((List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide F) else 0)) * resProdFrom levels 0 +
         (samples.map (resOod ext initial levels y)).sum + (cons.map (resQuery ω n ext levels y)).sum := by
   rw [← foldl_sum, ← foldl_sum]
+  simp only [residual, ResidualParts.at, residualParts, List.foldl_map]
   rfl
 
 theorem resProdFrom_eq (levels : List (List (Wide F))) (a : ℕ) :
@@ -76,7 +77,7 @@ def whFactor (wh : List F) (i : ℕ) (b : Bool) : Wide F := if b then Wide.ofE (
 theorem xhat_prodF (sv : List F) (N p : ℕ) :
     (fun c => Wide.ofE (xhat ω sv N p c)) = prodF (whFactor (whats ω sv p N)) N := by
   funext c
-  rw [xhat, foldl_range_if, ofE_prod, prodF]
+  rw [xhat, xhatFrom, foldl_range_if, ofE_prod, prodF]
   refine prod_congr rfl fun i _ => ?_
   simp only [whFactor]
   split_ifs <;> rfl

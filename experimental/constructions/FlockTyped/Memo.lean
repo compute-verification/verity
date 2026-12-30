@@ -22,9 +22,11 @@ structure Memo (α : Type) where (size : Nat) (get : Nat → α)
 /-- A table of a·b entries as a function of two indices, the second the faster. -/
 @[noinline] def Memo.fin2 {a b : Nat} (m : Memo α) (i : Fin a) (j : Fin b) : α := m.get (b * i.val + j.val)
 
+theorem memo_eq (n : Nat) (f : Nat → α) : memo n f = ⟨n, f⟩ := by
+  simp only [memo, Array.getElem_ofFn, dite_eq_ite, ite_self]
+
 @[simp] theorem memo_fn (n : Nat) (f : Nat → α) : (memo n f).fn = f := by
-  funext i
-  simp only [Memo.fn, memo, Array.getElem_ofFn, dite_eq_ite, ite_self]
+  rw [memo_eq]; rfl
 
 @[simp] theorem memo_fin2 {a b : Nat} (n : Nat) (f : Nat → α) :
     ((memo n f).fin2 : Fin a → Fin b → α) = fun i j => f (b * i.val + j.val) := by

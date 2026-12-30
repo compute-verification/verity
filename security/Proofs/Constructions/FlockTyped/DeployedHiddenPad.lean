@@ -50,7 +50,7 @@ abbrev xhatAt (cols p i : ℕ) : F128 := xhat omega (svTable omega (cols + 1)) (
 
 theorem xhatAt_eq (cols p i : ℕ) : xhatAt cols p i = ∏ j ∈ range (cols + 1),
     if i.testBit j then (whats omega (svTable omega (cols + 1)) p (cols + 1)).getD j 0 else 1 := by
-  rw [xhatAt, xhat, foldl_bits, one_mul]
+  rw [xhatAt, xhat, xhatFrom, foldl_bits, one_mul]
 
 theorem xhatAt_top (cols p i : ℕ) (h0 : 0 < i) (hi : i < 2 ^ (cols + 1)) :
     xhatAt cols p i = xhatAt cols p (i - 2 ^ i.log2) * (whats omega (svTable omega (cols + 1)) p (cols + 1)).getD i.log2 0 := by
@@ -120,6 +120,7 @@ theorem padAt_deployed (cols p : ℕ) (hc : cols < 64) (ybar : Array F256) (hy :
     simp only [List.getElem_map, List.getElem_range, Array.getElem_toList]
     rw [getElem!_pos ybar i (by simpa using h1)]
   rw [hl, range_zipIdx, List.foldl_map]
+  rfl
 
 theorem zip_zipIdx {α β : Type} [Inhabited α] [Inhabited β] (L : List α) (P : List β) (h : L.length = P.length) :
     (L.zip P).zipIdx = (List.range P.length).map fun j => ((L[j]!, P[j]!), j) := by

@@ -6,6 +6,9 @@ namespace Constructions.FlockTyped
 /-- A level: log₂ of its inverse rate, its queries, its columns and its lanes, log₂ both. -/
 structure Level where (rate queries cols lanes : Nat)
 
+/-- What a schedule reads past its last level. -/
+abbrev noLevel : Level := ⟨0, 0, 0, 0⟩
+
 /-- log₂ of its codeword's rows. -/
 def Level.d (lv : Level) : Nat := lv.cols + lv.rate
 

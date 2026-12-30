@@ -1,5 +1,5 @@
 import constructions.FlockTyped.RingSwitchTables
-import Proofs.Constructions.FlockTyped.OpeningTablesLaw
+import Proofs.Constructions.FlockTyped.OpeningPieces
 import Proofs.Constructions.FlockTyped.RingSwitchPhase
 
 /-! **The ring switch's basis, summed without being built** (`switchedBasis_eq`). An element is the sum of its bits'
@@ -9,7 +9,23 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Finset
 
-variable {F : Type} [Field F] [CharP F 2] [Extension F] (p : Packing F) (facts : PackingFacts p)
+variable {F : Type} [Field F] [CharP F 2] [Extension F]
+
+/-- The slice of the basis b at y, summed at the weights of the coordinates below it. -/
+def basisSlice {len : ℕ} (b : ℕ → F) (weights : Vector (Wide F) (2 ^ len)) (y : ℕ) : Wide F :=
+  (List.range (2 ^ len)).foldl (fun acc u => acc + entryMod weights u * b (u + 2 ^ len * y)) 0
+
+/-- The basis at a point whose last coordinates are the bits of y reads one slice of it. -/
+theorem basisAt_slice (n ext : ℕ) (b : ℕ → F) (orig : List (Wide F)) (size : orig.length + ext = n) (y : ℕ) (hy : y < 2 ^ ext) :
+    basisAt n b (orig ++ (List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide F) else 0) =
+      basisSlice b (eqTable orig.get) y := by
+  rw [basisAt_eq _ _ _ (by simpa using size), foldList_append, foldList_bits _ _ _ hy, basisSlice, foldl_range, foldList_eq,
+    foldLow_eq]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [← eqList_getD orig rfl, smul_ofE, entryMod_eqTable]
+  rfl
+
+variable (p : Packing F) (facts : PackingFacts p)
 include facts
 
 omit [Extension F] in
@@ -101,11 +117,13 @@ theorem slice_eq (x : ℕ → F) (w : Vector F 128) (point : List (Wide F)) (ext
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
 
-/-- **The ring switch's basis at a point followed by y's bits**, without the basis. -/
+/-- **The ring switch's basis's sums, without the basis**, are the basis's. -/
 theorem switchedBasis_eq {A : Type} (S : Constraints) (cs : Fin S.claims → Claim F A S) (c : RingSwitchCoins F S)
-    (n ext : ℕ) : SumsOf n ext (entryOr 0 (switchBasis p S cs c)) (switchedBasis p S cs c n ext) := by
-  intro point y
-  simp only [switchedBasis, memo_fn]
+    (n ext : ℕ) : switchedBasis p S cs c n ext = sumsOf n ext (entryOr 0 (switchBasis p S cs c)) := by
+  funext point
+  simp only [switchedBasis, memo_eq, sumsOf]
+  congr 1
+  funext y
   split
   swap
   · rfl
