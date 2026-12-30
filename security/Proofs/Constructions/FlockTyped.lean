@@ -112,6 +112,8 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
 import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
+import Proofs.Constructions.FlockTyped.DeployedMaskedFront
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
 /-!
 # Flock's two sumchecks: their laws and ties
