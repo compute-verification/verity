@@ -21,6 +21,7 @@ import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
 import Proofs.Constructions.FlockTyped.RingSwitchEvents
+import Proofs.Constructions.FlockTyped.RingSwitchMasked
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -54,4 +55,5 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 (`phases_ringSwitch`).
 `RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
 `ringSwitch_cover`).
+`RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
 -/
