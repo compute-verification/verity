@@ -127,7 +127,7 @@ def opens (cap : List Root) (c d lanes pos : Nat) (row : List Word) (salt : List
     | some e => agree (climb node (leaf row salt) pos path) e
     | none => false
 
-/-- **The paths of a level**: the cap has 2^c entries, and every query opens to it. -/
+/-- **The paths of a level**: the cap has 2^c entries, and every query opens to it; salted schemes only. -/
 def paths (lv : Level) (cap : List Root) (pos : List Nat) (o : Queried) : Bool :=
   cap.length == 2 ^ lv.cap && o.rows.length == pos.length && o.salts.length == pos.length &&
     o.paths.length == pos.length &&
