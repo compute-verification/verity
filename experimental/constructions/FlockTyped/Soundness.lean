@@ -1,6 +1,6 @@
 import constructions.FlockTyped.Session
 
-/-! Flock's knowledge soundness restated on the run of any prover: the run, the extractor that reruns it and fills
+/-! Flock's knowledge soundness restated on the run of any prover: the extractor that reruns it and fills
     level 0's word, the three event counts the proofs tree bounds apart, and the headline with its error in counts. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -61,32 +61,30 @@ def entries (levels : List (Level × List Digest × List Nat)) (o : Openings Dig
 def Entry.opens [DecidableEq Digest] (e : Entry Digest) : Bool :=
   Constructions.FlockTyped.opens node leaf saltBits e.cap e.lv.cap e.lv.d (2 ^ e.lv.lanes) e.pos e.row e.salt e.path
 
-/-- A transcript: the coins, and the prover's response on them. -/
-abbrev Transcript (S : Constraints) := SessionCoins E S × SessionResponse Digest E E S
+/-- Repetition w of a response, of coins, and its openings (w = 0 the first). -/
+def SessionResponse.rep {S : Constraints} (m : SessionResponse Digest E E S) (w : Fin 2) : RepetitionResponse Digest E E S :=
+  if w = 0 then m.first else m.second
+def SessionResponse.opened {S : Constraints} (m : SessionResponse Digest E E S) (w : Fin 2) : Openings Digest :=
+  if w = 0 then m.openings.1 else m.openings.2
+def SessionCoins.rep {S : Constraints} (c : SessionCoins E S) (w : Fin 2) : RepetitionCoins E S :=
+  if w = 0 then c.first else c.second
 
-/-- Both repetitions' entries in a transcript, at the levels its check reads. -/
+/-- **A transcript**: the coins, and the prover's response on them, none where the prover stopped or sent a message
+    that does not read. -/
+abbrev Transcript (S : Constraints) := SessionCoins E S × Option (SessionResponse Digest E E S)
+
+/-- Repetition w's entries in a transcript, at the levels its check reads; none without a response. -/
+def repEntries (S : Constraints) (t : Transcript (E := E) (Digest := Digest) S) (w : Fin 2) : List (Entry Digest) :=
+  match t.2 with
+  | none => []
+  | some m =>
+    let b := (front lagrange skip pinned packing S (link S t.1.points) (m.rep w) (t.1.rep w)).1
+    entries (levelsOf packing ω low S m.root b (m.rep w).opening (t.1.rep w).opening (m.opened w)) (m.opened w)
+
+/-- Both repetitions' entries in a transcript. -/
 def sessionEntries (S : Constraints) (t : Transcript (E := E) (Digest := Digest) S) : List (Entry Digest) :=
-  let one (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest) :=
-    entries (levelsOf packing ω low S t.2.root (front lagrange skip pinned packing S (link S t.1.points) m c).1
-      m.opening c.opening o) o
-  one t.2.first t.1.first t.2.openings.1 ++ one t.2.second t.1.second t.2.openings.2
+  repEntries lagrange skip pinned packing ω low S t 0 ++ repEntries lagrange skip pinned packing ω low S t 1
 local notation "entriesOf" => sessionEntries lagrange skip pinned packing ω low
-
-/-! ## The run of any prover -/
-
-/-- **What the proof needs of any prover's run.** `respond` is its response as a function of the coins; `Ordered` is
-    the order law inside a repetition (messages up to a turn read only the coins before it), the typed
-    conversation's, which this structure takes as a parameter. The root precedes every coin; the first repetition's
-    messages precede the second's coins. Used: `root_first` by the opening and the extraction (one cap for the fresh
-    run and the reruns); `first_before` by the product of the repetitions; `ordered_first`, `ordered_second` by the
-    front and the opening, each at fixed earlier coins. -/
-structure Run (S : Constraints) (Ordered : (RepetitionCoins E S → RepetitionResponse Digest E E S) → Prop) where
-  respond : SessionCoins E S → SessionResponse Digest E E S
-  root : List Digest
-  root_first : ∀ c, (respond c).root = root
-  first_before : ∀ p r₁ r₂ r₂', (respond ⟨p, r₁, r₂⟩).first = (respond ⟨p, r₁, r₂'⟩).first
-  ordered_first : ∀ p r₂, Ordered fun r₁ => (respond ⟨p, r₁, r₂⟩).first
-  ordered_second : ∀ p r₁, Ordered fun r₂ => (respond ⟨p, r₁, r₂⟩).second
 
 /-! ## The extractor -/
 
@@ -146,19 +144,14 @@ def Broken [DecidableEq Digest] (S : Constraints) (ts : List (Transcript (E := E
     (t : Transcript (E := E) (Digest := Digest) S) : Prop :=
   ∃ e ∈ entriesOf S t, e.level = 0 ∧ e.opens node leaf saltBits = true ∧ ∃ r, fillOf S ts e.pos = some r ∧ r ≠ e.row
 
-/-- **Unbound** at `words` (a word per level and cap; the proofs tree takes the plurality word): the fresh run opens,
-    path verifying, a position of a level above 0 to a row off that level's word at its cap. Not a collision. -/
-def Unbound [DecidableEq Digest] (S : Constraints) (words : Nat → List Digest → Nat → List Word)
+/-- **Unbound** at `words` (a word per repetition and level; the proofs tree takes the plurality word): the fresh run
+    opens, path verifying, a position of a level above 0 to a row off that level's word. Not a collision. -/
+def Unbound [DecidableEq Digest] (S : Constraints) (words : Fin 2 → Nat → Nat → List Word)
     (t : Transcript (E := E) (Digest := Digest) S) : Prop :=
-  ∃ e ∈ entriesOf S t, e.level ≠ 0 ∧ e.opens node leaf saltBits = true ∧ e.row ≠ words e.level e.cap e.pos
+  ∃ w, ∃ e ∈ repEntries lagrange skip pinned packing ω low S t w, e.level ≠ 0 ∧ e.opens node leaf saltBits = true ∧
+    e.row ≠ words w e.level e.pos
 
 /-! ## The headline -/
-
-/-- The prover's transcripts: the fresh run's, and the reruns' on the seed. -/
-def Run.fresh {S : Constraints} {O : (RepetitionCoins E S → RepetitionResponse Digest E E S) → Prop} (P : Run S O)
-    (c : SessionCoins E S) : Transcript (E := E) (Digest := Digest) S := (c, P.respond c)
-def Run.reruns {S : Constraints} {O : (RepetitionCoins E S → RepetitionResponse Digest E E S) → Prop} (P : Run S O)
-    (k : List (SessionCoins E S)) : List (Transcript (E := E) (Digest := Digest) S) := k.map P.fresh
 
 namespace Soundness
 
@@ -177,12 +170,14 @@ def sessionDraws {S : Constraints} (points : List (LinkPoints E S)) (coins : Lis
   (Transfer.pairs (Transfer.pairs points (Transfer.pairs coins coins)) seeds).map
     fun ((p, r₁, r₂), k) => (⟨p, r₁, r₂⟩, k)
 
-variable (Ordered : ∀ S : Constraints, (RepetitionCoins E S → RepetitionResponse Digest E E S) → Prop)
-
-/-- **Knowledge soundness** on the run of any prover (`Run`), against the extractor `extractor`: for every choice of
-    the words above level 0, the draws on which Flock accepts and the extractor finds no opening of the statement
-    number at most `Errors.bound`, plus the draws on which the run is broken, unbound at those words, or lost. -/
-def KnowledgeSoundness [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit)
+/-- **Knowledge soundness** on `run`, any prover's response as a function of the coins (none where it stops), against
+    the extractor `extractor`: for every choice of the words above level 0, each a function of `before w l`, the
+    coins drawn before repetition w's level-l cap is sent, the draws on which Flock accepts and the extractor finds
+    no opening of the statement number at most `Errors.bound`, plus the draws on which the run is broken, unbound at
+    those words, or lost. -/
+def KnowledgeSoundness [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) {Prover X : Type}
+    (run : Prover → SessionCoins E (constraints s) → Option (SessionResponse Digest E E (constraints s)))
+    (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
     (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s)))
     (seeds : List (List (SessionCoins E (constraints s))))
     (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
@@ -190,15 +185,20 @@ def KnowledgeSoundness [DecidableEq E] [DecidableEq Digest] (s : CircuitStatemen
     (e : Errors) (list : Nat) : Prop :=
   let S := constraints s
   let draws := sessionDraws points coins seeds
-  KnowledgeSound (Statement := Unit) (Prover := Run S (Ordered S)) (fun _ a => Relation D eval commit s a) id
-    (fun P c _ => P.fresh c)
-    (fun _ t => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω)
-      (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
-      (constraints := constraints) s t.2 t.1 = true) efficient
-    (fun P _ event => ∀ words, hits draws event ≤ e.bound points.length coins.length seeds.length list +
-      hits draws (fun d => Broken lagrange skip pinned packing ω node leaf saltBits low S (P.reruns d.2) (P.fresh d.1)) +
-      hits draws (fun d => Unbound lagrange skip pinned packing ω node leaf saltBits low S words (P.fresh d.1)) +
-      hits draws (fun d => Lost lagrange skip pinned packing ω node leaf saltBits low S (P.reruns d.2) (P.fresh d.1)))
+  let fresh := fun (P : Prover) (c : SessionCoins E S) => ((c, run P c) : Transcript (E := E) (Digest := Digest) S)
+  KnowledgeSound (Statement := Unit) (Prover := Prover) (fun _ a => Relation D eval commit s a) id
+    (fun P c _ => fresh P c)
+    (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
+      (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
+      (constraints := constraints) s m t.1) efficient
+    (fun P _ event => ∀ words : Fin 2 → Nat → X → Nat → List Word,
+      hits draws event ≤ e.bound points.length coins.length seeds.length list +
+      hits draws (fun d => Broken lagrange skip pinned packing ω node leaf saltBits low S (d.2.map (fresh P))
+        (fresh P d.1)) +
+      hits draws (fun d => Unbound lagrange skip pinned packing ω node leaf saltBits low S
+        (fun w l => words w l (before w l d.1)) (fresh P d.1)) +
+      hits draws (fun d => Lost lagrange skip pinned packing ω node leaf saltBits low S (d.2.map (fresh P))
+        (fresh P d.1)))
 
 end Soundness
 end Constructions.FlockTyped
