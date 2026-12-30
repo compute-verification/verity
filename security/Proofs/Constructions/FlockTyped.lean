@@ -23,6 +23,7 @@ import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
 import Proofs.Constructions.FlockTyped.OpeningAsk
+import Proofs.Constructions.FlockTyped.OpeningResidual
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -55,5 +56,6 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `lastEquation_deployed`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
-queries' law (`ask_correct`).
+queries' law (`ask_correct`); `OpeningFold.lean`, `OpeningWeight.lean` and `OpeningPieces.lean`, the honest weight
+through the levels and `residual`'s pieces; `OpeningResidual.lean`, the last weight's law (`residual_correct`).
 -/
