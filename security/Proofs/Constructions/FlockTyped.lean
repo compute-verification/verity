@@ -199,6 +199,7 @@ import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
 import Proofs.Constructions.FlockTyped.ConversationSound
+import Proofs.Constructions.FlockTyped.ConversationListSize
 
 /-!
 # The proofs about Flock and masked Flock
@@ -320,6 +321,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
   at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
   its `size` is the list size on tables, not `ListSize` on level words).
+* `ConversationListSize`: distinct tables pack apart, the list size on tables from `ListSize` at level 0, and the
+  exhaustive soundness at `ListSize` (`packed_ne`, `size_of_listSize`, `conversation_sound_exhaustive_listSize`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
