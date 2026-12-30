@@ -120,6 +120,7 @@ import Proofs.Constructions.FlockTyped.ZkSimPointwise
 import Proofs.Constructions.FlockTyped.ZkSimSplit
 import Proofs.Constructions.FlockTyped.ZkPadding
 import Proofs.Constructions.FlockTyped.ZkRank
+import Proofs.Constructions.FlockTyped.ZkSimulation
 import Proofs.Constructions.FlockTyped.DeployedCodes
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
@@ -224,7 +225,7 @@ import Proofs.Constructions.FlockTyped.ConversationSound
 # The proofs about Flock and masked Flock
 
 What `experimental/constructions/FlockTyped.lean` states is proved here, except `KnowledgeSoundness`, which follows from
-named counts not all proved, and `Simulation`. A line is a group of files, what it proves, and its headline theorems.
+named counts not all proved. A line is a group of files, what it proves, and its headline theorems.
 
 ## The kit
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
@@ -360,4 +361,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `RankCount`: the rank test's count at the deployed field (`Deployed.rankFails_count`).
 * `MaskedStatementClosed`: masked Flock's completeness for circuit statements with a closed error
   (`masked_statement_complete_closed`, `masked_conversation_statement_complete_closed`).
+
+## Zero knowledge
+* `Zk*`: masked Flock's session and its simulator through the zero-knowledge core's one table (`masked_flock_zk`).
+* `ZkSimulation`: `Simulation` over uniform windows, `StatClose` at one ε for all coins (`masked_flock_simulation`,
+  `Deployed.masked_flock_simulation`).
 -/

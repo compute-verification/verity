@@ -95,9 +95,15 @@ def Window.equiv : Window E S sl saltBits ≃ (Fin (maskedTapeLength saltBits S.
 
 instance instFintypeWindow : Fintype (Window E S sl saltBits) := Fintype.ofEquiv _ Window.equiv.symm
 
-instance instNonemptyWindow [Inhabited E] : Nonempty (Window E S sl saltBits) :=
-  ⟨⟨fun _ => false, fun _ => false, fun _ _ => default, fun _ _ => default,
-    fun _ => ⟨fun _ => default, fun _ => default, fun _ => default, fun _ => default, fun _ _ => false, fun _ => false⟩⟩⟩
+instance instNonemptyWindow [Nonempty E] : Nonempty (Window E S sl saltBits) :=
+  let e : E := Classical.ofNonempty
+  ⟨⟨fun _ => false, fun _ => false, fun _ _ => e, fun _ _ => e,
+    fun _ => ⟨fun _ => e, fun _ => e, fun _ => e, fun _ => e, fun _ _ => false, fun _ => false⟩⟩⟩
+
+instance instNonemptySimWindow [Nonempty E] : Nonempty (SimWindow E S sl saltBits) :=
+  let e : E := Classical.ofNonempty
+  ⟨⟨Classical.ofNonempty, fun _ => ⟨fun _ => e, fun _ _ => e, e, e, fun _ => e, fun _ => e, fun _ _ => false,
+    fun _ => false⟩⟩⟩
 
 /-- One simulated repetition's fresh numbers as a product. -/
 def SimRepetition.equiv : SimRepetition E S saltBits ≃ (Fin (padCount S) → E) × (Fin 2 → Fin 128 → E) × E × E ×

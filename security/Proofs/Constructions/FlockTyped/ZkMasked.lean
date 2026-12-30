@@ -72,9 +72,6 @@ theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
   intro ε
   obtain ⟨M, hM⟩ := hide
   have : Inhabited F := ⟨0⟩
-  have : Nonempty (SimWindow F (constraints s) (slot s) saltBits) :=
-    ⟨⟨Classical.ofNonempty, fun _ => ⟨fun _ => 0, fun _ _ => 0, 0, 0, fun _ => 0, fun _ => 0, fun _ _ => false,
-      fun _ => false⟩⟩⟩
   cases hst : c.stops packing pinned (slot s)
   · have hH : ∀ t : Window F (constraints s) (slot s) saltBits,
         maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits

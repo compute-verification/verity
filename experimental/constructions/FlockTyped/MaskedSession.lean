@@ -187,7 +187,7 @@ theorem window_pads_salted {S : Constraints} {sl : MaskSlot} {saltBits : Nat} (t
     ((window t).pads r).Salted saltBits :=
   ⟨List.length_ofFn, fun j hj => by simp [window, PadsWindow.pads, extendFin, hj]⟩
 
-/-- **Simulation**, a statement that nothing yet proves: given the statement and coins of the deployed lengths, one
+/-- **Simulation**: given the statement and coins of the deployed lengths, one
     named simulator `sim` gives, within `close`, what the masked session sends, or its stop, for every opening the
     relation holds of, the tape drawn from `tape`. The simulator is named (`efficient := (· = sim)`): with any simulator
     allowed the statement would only say that two openings give close views. A stop shows here only as none; the prefix a
