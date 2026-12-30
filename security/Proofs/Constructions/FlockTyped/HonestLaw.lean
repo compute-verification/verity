@@ -26,9 +26,8 @@ local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pin
   (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
   (constraints := constraints) (encode := encode)
 
-theorem length_sessionMessages (long : ∀ e, (coin.encode e).length = numberBits)
-    (back : ∀ e, coin.decode (coin.encode e) = some e) (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
-    (tape : List Bool) (c : SessionCoins E (constraints s)) (fit : c.Fit) :
+theorem length_sessionMessages (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+    (c : SessionCoins E (constraints s)) (fit : c.Fit) :
     (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c)).length =
       sendCount (sessionTurns (constraints s) numberBits) := by
   have r₁ : (repetitionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c).first).length =
@@ -56,7 +55,7 @@ theorem honest_messages (s : DecidedStatement D commit) (a : Opening D (Blind :=
   have long := codecs.long
   have back := codecs.back
   have hm := length_sessionMessages coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
-    packing ω node leaf saltBits low long back s a tape c fit
+    packing ω node leaf saltBits low s a tape c fit
   have widths := sessionDraws_widths coin numberBits long back (constraints s) c fit
   have hd : (sessionDraws coin numberBits c).length = drawCount (sessionTurns (constraints s) numberBits) := by
     rw [← length_drawWidths, ← widths, List.length_map]
