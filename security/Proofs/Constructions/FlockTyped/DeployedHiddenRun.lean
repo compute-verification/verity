@@ -94,7 +94,7 @@ theorem hidden_check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes �
     rw [hlev, hext] at hsz hlhs
     exact last_holds_of p basisAtD (S.m - 7) (lastCols S.m) _ hbasis (by omega) _ _ st hs hoods hconss
       (fun cs hc => by
-        have := hbound (consCtx cs) (by rw [hconss]; simp only [List.toList_toArray, List.mem_map]; exact ⟨cs, hc, rfl⟩)
+        have := hbound (consCtx cs) (by rw [hconss]; simp only [List.mem_map]; exact ⟨cs, hc, rfl⟩)
         simpa [consCtx] using this) hsz hlhs
   · rw [hv2]
     have hq0' : (hiddenLevel0 S.m).queries = hiddenQueries S.m := by
