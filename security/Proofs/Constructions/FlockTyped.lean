@@ -163,6 +163,8 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
 import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.Counts.Blocks
+import Proofs.Constructions.FlockTyped.Counts.Fibers
+import Proofs.Constructions.FlockTyped.Counts.Strata
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
@@ -173,6 +175,7 @@ import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.OpeningLanesFold
+import Proofs.Constructions.FlockTyped.OpeningQueries
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -189,7 +192,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `Counts/*`: the draws of coins and how many of them an event takes (`hits_coin`, `hits_block`, `hits_linear`,
   `hits_dependent`); a false claim turned true over rounds (`rounds_sound`); a form of two blocks of coordinates
   (`hits_eqAt_apart`); a fresh draw alone in an event among reruns (`fresh_alone_any`); a block of coins beside the
-  rest (`hits_splits`).
+  rest (`hits_splits`); an event fiber by fiber (`hits_fiber`); the stratified queries' misses (`hits_strata_miss`).
 
 ## Flock's phases
 * `LinkPhase`: the link's law (`link_correct`).
@@ -270,6 +273,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
+* `OpeningQueries`: the queries' count at a level, at fixed coins before them (`queries_prefix`, `lastQueries_prefix`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
