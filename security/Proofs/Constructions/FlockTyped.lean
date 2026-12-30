@@ -16,6 +16,8 @@ import Proofs.Constructions.FlockTyped.DeployedZerocheck
 import Proofs.Constructions.FlockTyped.DeployedLincheck
 import Proofs.Constructions.FlockTyped.Deployed
 import Proofs.Constructions.FlockTyped.DeployedOpening
+import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
+import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
@@ -43,6 +45,10 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `Deployed.lean`, both phases of a deployed run, the claims handed to the opening, and the fixed coordinates' independence
 (`phases_run`, `claim_holds_iff`, `pinned_independent`, `outer_deployed_apart`).
 `DeployedOpening.lean`, the deployed opening's schedule is the typed one (`schedule_deployed`).
+`DeployedOpeningPaths.lean`, the query positions and the paths are the deployed ones (`positions_deployed`,
+`opens_deployed`, `merkleCheck_iff`).
+`DeployedOpeningRounds.lean`, the lane rounds and batches are the deployed ones (`lane_deployed`, `lanes_tracks`,
+`join_tracks`, `begin_tracks`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`).
 -/
