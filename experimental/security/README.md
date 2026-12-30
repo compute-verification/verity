@@ -48,6 +48,15 @@ In that same run, unroll the operations performed by $P$ through the decision an
 
 Select a [block of the actual circuit](Proofs/Accounting/Blocks.lean) by devices and a time interval $[a,b)$. The hardware model bounds operations per device per tick, retained bits per device and deliveries per directed link per tick. All bounds apply to one placement and one legal pebbling. A block of $\hat C$ can span several devices and time intervals.
 
+### What does each party learn?
+
+Fix the party's code and include its available inputs and coins. Restrict the execution **up to the decision** to that party's events. Keep failed runs in the comparison.
+
+* **Direct wires.** [`Endpoint.traffic`](../verity/runtime/Endpoint.lean) keeps exactly the completed sends and receives involving the party. [`local_fixed`](Proofs/Rendezvous.lean) shows that the starting endpoint, received values and send completions determine that traffic and the remaining program, even when other parties and the schedule change.
+* **Logical messages.** [`Execution.view`](../verity/runtime/Runtime.lean) restricts the reference log to the party's turns and the choices delivered to it. [`replay_view`](Proofs/Computation.lean) proves that using only these events preserves the prover replay, including the check on its outgoing bits. [Strategies](Proofs/Protocols/Strategy.lean) use the arguments of reached turns only. [`run_eq_view`](Proofs/Protocols/Scripts.lean) proves that the adaptive auditor's stack contains exactly the restricted log, newest first.
+
+**When can we use a shorter view?** [`FixedBy.iff_decisions`](Proofs/Causality.lean) proves that a summary suffices for every deterministic decision exactly when equal summaries imply equal views. A particular decision can require less. A logical skip loses information if one wire arrived before another went missing. An incoming-only record loses send completions. [Both counterexamples](../evidence/Proofs/Examples/Placement.lean) are checked. A privacy claim about logical turns needs a separate argument before it applies to a wire implementation.
+
 ### One period
 
 Fix a [period graph](../verity/protocols/Verity.lean). The last verifier action must agree with the graph output. [Replay](Proofs/PROGRAM.md) checks all prover replies against one $P$ using its own inputs, coins, control signals and received messages. Each party advances its own input sequence when called. A private action by another party cannot advance it. Later messages preserve the [earlier prefix](Proofs/Computation.lean). Reusing a proof in a later period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) it used.

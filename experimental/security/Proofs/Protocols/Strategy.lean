@@ -36,33 +36,30 @@ private theorem Along.bind {L : Log} {w w' : StateM Log X} {f f' : X → StateM 
 private theorem Along.select {L : Log} (ps : List Party) (b : Option Bool) : Along L (select ps b) (select ps b) :=
   ⟨fun _ => List.prefix_append _ _,fun _ _ => rfl⟩
 
-/-- The arguments of party p's reached turns, in order. -/
-def delivered (p : Party) (h : Log) : List (List Message) := h.filterMap fun
-  | .turn _ q (some xs) _ => if q = p then some xs else none
-  | _ => none
+/-- The strategy interface uses only reached turns of the local history.
+    It omits choices and skips, so this is a restriction on strategies. -/
+@[simp] def reached (p : Party) (h : Log) : List (List Message × Option Message) :=
+  (view p h).filterMap fun
+    | .action xs y => some (xs,y)
+    | _ => none
 
-/-- The replies of party p's reached turns, in order. -/
-def replies (p : Party) (h : Log) : List (Option Message) := h.filterMap fun
-  | .turn _ q (some _) y => if q = p then some y else none
-  | _ => none
+def delivered (p : Party) (h : Log) := (reached p h).map Prod.fst
+def replies (p : Party) (h : Log) := (reached p h).map Prod.snd
 
-theorem length_replies (p : Party) (h : Log) : (replies p h).length = nextTurn h p := by
+theorem length_reached (p : Party) (h : Log) : (reached p h).length = nextTurn h p := by
   induction h with
   | nil => rfl
   | cons e t ih =>
-    rcases e with ⟨i,q,_|xs,y⟩ | ⟨ps,b⟩
-    · simpa [replies,nextTurn] using ih
-    · by_cases c : q = p <;> simpa [replies,nextTurn,c] using ih
-    · simpa [replies,nextTurn] using ih
+    cases e with
+    | turn i q args y =>
+      cases args <;> by_cases c : q = p <;> simpa [nextTurn,c] using ih
+    | choice ps b => by_cases c : p ∈ ps <;> simpa [nextTurn,c] using ih
 
-theorem length_delivered (p : Party) (h : Log) : (delivered p h).length = nextTurn h p := by
-  induction h with
-  | nil => rfl
-  | cons e t ih =>
-    rcases e with ⟨i,q,_|xs,y⟩ | ⟨ps,b⟩
-    · simpa [delivered,nextTurn] using ih
-    · by_cases c : q = p <;> simpa [delivered,nextTurn,c] using ih
-    · simpa [delivered,nextTurn] using ih
+theorem length_replies (p : Party) (h : Log) : (replies p h).length = nextTurn h p :=
+  (List.length_map ..).trans (length_reached p h)
+
+theorem length_delivered (p : Party) (h : Log) : (delivered p h).length = nextTurn h p :=
+  (List.length_map ..).trans (length_reached p h)
 
 /-- A prover: its reply to everything delivered to its reached turns so
     far, this turn's arguments last. Its turn's index is one less than
@@ -101,22 +98,22 @@ def Obeyed (h : Log) : Prop :=
 
 variable {σ p input}
 
-theorem replies_append (p : Party) (h t : Log) : replies p (h ++ t) = replies p h ++ replies p t :=
-  List.filterMap_append ..
+theorem replies_append (p : Party) (h t : Log) : replies p (h ++ t) = replies p h ++ replies p t := by
+  simp only [replies,reached,view,List.filterMap_append,List.map_append]
 
-theorem delivered_append (p : Party) (h t : Log) : delivered p (h ++ t) = delivered p h ++ delivered p t :=
-  List.filterMap_append ..
+theorem delivered_append (p : Party) (h t : Log) : delivered p (h ++ t) = delivered p h ++ delivered p t := by
+  simp only [delivered,reached,view,List.filterMap_append,List.map_append]
 
 private theorem single (p : Party) (e : Delivery) :
     (replies p [e] = [] ∧ delivered p [e] = []) ∨
       ∃ i xs y, e = .turn i p (some xs) y ∧ replies p [e] = [y] ∧ delivered p [e] = [xs] := by
   rcases e with ⟨i,q,_|xs,y⟩ | ⟨ps,b⟩
-  · exact .inl ⟨rfl,rfl⟩
+  · by_cases c : q = p <;> exact .inl (by simp [replies,delivered,c])
   · by_cases c : q = p
     · subst c
       exact .inr ⟨i,xs,y,rfl,by simp [replies],by simp [delivered]⟩
     · exact .inl ⟨by simp [replies,c],by simp [delivered,c]⟩
-  · exact .inl ⟨rfl,rfl⟩
+  · by_cases c : p ∈ ps <;> exact .inl (by simp [replies,delivered,c])
 
 private theorem Obeyed.push {h : Log} (ok : σ.Obeyed p h) (e : Delivery)
     (new : ∀ i xs y, e = .turn i p (some xs) y → y = σ (delivered p h ++ [xs])) : σ.Obeyed p (h ++ [e]) := by
