@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.VerifyEqual
+import Proofs.Constructions.FlockTyped.VerifyReport
 import Proofs.Constructions.Flock.Statement.Flock
 import Proofs.Constructions.Flock.Statement.Premises
 
@@ -12,15 +13,15 @@ open _root_.Flock (SessionSpec Stmt Setup MerkleScheme)
 open Lean (Json)
 open FlockArgument FlockSoundness.Refine
 
-/-- The table's check: `verifyBytes`, its well-formedness read off the setup's success, at a profile whose tags are the
+/-- The table's check: `verifyBytes`, naming the test that refuses (`verifyReport`), its well-formedness read off the setup's success, at a profile whose tags are the
     covered form (`FlockTags`: hidden outputs, `hm96` rows and leaves, untyped, flat, retained rounds) at one table; a
     refusal at any other profile. -/
 def tableCheck (p : Verity.Flock.Plain.Profile) (sample : Json) (spec : SessionSpec) (t : Stmt)
     (hs : Verity.Flock.Plain.setup p sample = .ok (spec, t)) (record : String) (proofs : Array ByteArray) :
     _root_.Flock.V Unit :=
   if hT : FlockTags p.files.tags ∧ p.files.count ≤ 1 then
-    if Deployed.verifyBytes t (plain_wf hT.1.hidden hT.1.hm96 hT.2 hs).1 (plain_wf hT.1.hidden hT.1.hm96 hT.2 hs).2
-      record proofs then pure () else throw "the typed check refuses the session"
+    Deployed.verifyReport t (plain_wf hT.1.hidden hT.1.hm96 hT.2 hs).1 (plain_wf hT.1.hidden hT.1.hm96 hT.2 hs).2
+      record proofs
   else throw "a profile this verifier does not cover: its tags are not hidden-output hm96 rows and leaves, untyped, \
     flat and with retained rounds, or it has more than one table"
 
@@ -52,6 +53,7 @@ theorem tableCheck_isOk (p : Verity.Flock.Plain.Profile) (sample : Json) (spec :
   unfold tableCheck
   split
   · rename_i hT
+    rw [Deployed.verifyReport_isOk]
     obtain ⟨built, rfl⟩ := setupHidden_of_plain hT.1.hidden hT.1.hm96 hT.2 hs
     have hms := plain_hm96 hT.1.hidden hT.1.hm96 hT.2 hT.1.leaf hs
     have retain : t.tags.retainRounds = true := by
