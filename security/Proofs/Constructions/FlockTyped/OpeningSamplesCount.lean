@@ -2,8 +2,8 @@ import Proofs.Constructions.FlockTyped.OpeningQueries
 
 /-! The out-of-domain samples' count, of the sample coins alone (`samples_count`): two points, each with its batching
 coin drawn after the value sent at the point. A table off the claim is put on it by one of the two batching coins
-at most; two tables that differ on the front's entries both stay on it only where one batching coin joins them or
-both points are roots of their difference (`hits_eqAt`). -/
+at most, and so is a table on it off its own values (`hits_off_claim`); two tables that differ on the front's entries
+both on it at their own values agree at both points, roots of their difference (`hits_at_apart`, `hits_two_points`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Finset
@@ -142,11 +142,98 @@ theorem hits_at_apart (elements : List F) (nodup : elements.Nodup) (n : ℕ) (V 
   rw [← h0]
   exact sum_congr rfl fun u _ => by ring
 
+omit [CharP F 2] [Extension F] in
+theorem wide_zero_ne_one : (0 : Wide F) ≠ 1 := fun h => by
+  have := congrArg Wide.c0 h
+  simp at this
+
+omit [Field F] [CharP F 2] [Extension F] in
+theorem pk_inj {n : ℕ} {z₀ z₁ z₀' z₁' : Fin n → F} {β₀ β₁ β₀' β₁' : F}
+    (h : [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)] = [(List.ofFn z₀', β₀'), (List.ofFn z₁', β₁')]) :
+    z₀ = z₀' ∧ β₀ = β₀' ∧ z₁ = z₁' ∧ β₁ = β₁' := by
+  simp only [List.cons.injEq, Prod.mk.injEq, List.ofFn_inj, and_true] at h
+  exact ⟨h.1.1, h.1.2, h.2.1, h.2.2⟩
+
+/-- **A table on the claim off its own values**: of the draws of the two samples, those on which the claim
+    A + Y₀·β₀ + Y₁·β₁ is the table's sum against the sampled weight while A, Y₀ and Y₁ are not all the table's sum and
+    its values at the two points number at most 2·|elements|^(2n+1): one of the two batching coins puts it there. -/
+theorem hits_off_claim (elements : List F) (nodup : elements.Nodup) (n : ℕ) (V : Front F) (A : Wide F)
+    (Y₀ : (Fin n → F) → Wide F) (Y₁ : (Fin n → F) → F → (Fin n → F) → Wide F) (g : ℕ → F) :
+    hits (sampleDraws elements n) (fun s => ∃ z₀ β₀ z₁ β₁, s = [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)] ∧
+      A + Y₀ z₀ * β₀ + Y₁ z₀ β₀ z₁ * β₁ = ((V.sampled [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]).withTable g).inner ∧
+      ¬ (A = (V.withTable g).inner ∧ Y₀ z₀ = V.at g (List.ofFn z₀) ∧ Y₁ z₀ β₀ z₁ = V.at g (List.ofFn z₁))) ≤
+      2 * elements.length ^ (2 * n + 1) := by
+  classical
+  let I := (V.withTable g).inner
+  let at₀ := fun z : Fin n → F => V.at g (List.ofFn z)
+  let full := fun z₀ β₀ z₁ => A = I ∧ Y₀ z₀ = at₀ z₀ ∧ Y₁ z₀ β₀ z₁ = at₀ z₁
+  let half := fun z₀ => A = I ∧ Y₀ z₀ = at₀ z₀
+  refine (hits_last_batch elements nodup n _
+    (fun z₀ β₀ z₁ => if full z₀ β₀ z₁ then 0 else A + Y₀ z₀ * β₀)
+    (fun z₀ β₀ z₁ => if full z₀ β₀ z₁ then 1 else I + at₀ z₀ * β₀) Y₁ (fun _ _ z₁ => at₀ z₁)
+    (fun z₀ β₀ _ => A + Y₀ z₀ * β₀ = I + at₀ z₀ * β₀ ∧ ¬ half z₀)
+    (fun z₀ β₀ z₁ hk => ?_) (fun z₀ β₀ z₁ β₁ ev => ?_) _
+    (hits_first_batch elements nodup n (fun z₀ => if half z₀ then 0 else A) (fun z₀ => if half z₀ then 1 else I)
+      Y₀ at₀ (fun _ => True)
+      (fun z₀ β₀ _ => A + Y₀ z₀ * β₀ = I + at₀ z₀ * β₀ ∧ ¬ half z₀) (fun z₀ β₀ z₁ hk => ⟨?_, trivial⟩) 0 (elements.length ^ n)
+      (Nat.le_of_eq (hits.zero _ fun z _ hz => ?_)) (by unfold hits; simp [length_draws]))).trans (le_of_eq ?_)
+  · obtain ⟨hab, huv⟩ := hk
+    by_cases hf : full z₀ β₀ z₁
+    · simp only [hf, ite_true] at hab
+      exact absurd hab wide_zero_ne_one
+    · simp only [hf, ite_false] at hab
+      exact ⟨hab, fun hh => hf ⟨hh.1, hh.2, huv⟩⟩
+  · obtain ⟨z₀', β₀', z₁', β₁', e, eq, nf⟩ := ev
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := pk_inj e
+    have hf : ¬ full z₀ β₀ z₁ := nf
+    simp only [hf, ite_false]
+    rw [sampled_two_inner] at eq
+    exact eq
+  · obtain ⟨h, nh⟩ := hk
+    simp only [nh, ite_false]
+    exact h
+  · obtain ⟨h1, h2⟩ := hz
+    by_cases hh : half z
+    · simp only [hh, ite_true] at h1
+      exact wide_zero_ne_one h1
+    · simp only [hh, ite_false] at h1
+      exact hh ⟨h1, h2⟩
+  · ring
+
+omit [Field F] [CharP F 2] [Extension F] in
+/-- **Two points' events**: the draws of the two samples whose first point satisfies P and second Q number at most
+    p·|elements|·(q·|elements|), P at most p of the points and Q at most q. -/
+theorem hits_two_points (elements : List F) (n : ℕ) (P Q : (Fin n → F) → Prop) (p q : ℕ)
+    (hp : hits (draws elements n) P ≤ p) (hq : hits (draws elements n) Q ≤ q) (E : List (List F × F) → Prop)
+    (hE : ∀ z₀ β₀ z₁ β₁, E [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)] → P z₀ ∧ Q z₁) :
+    hits (sampleDraws elements n) E ≤ p * (elements.length * (q * elements.length)) := by
+  classical
+  unfold sampleDraws
+  rw [hits.flatMap]
+  refine (sum_le_ite _ _ P (elements.length * (q * elements.length)) 0 fun z₀ _ => ?_).trans
+    (by rw [Nat.mul_zero, Nat.add_zero]; exact Nat.mul_le_mul_right _ hp)
+  split_ifs with h0
+  · refine hits_flatMap _ _ (q * elements.length) _ fun β₀ _ => ?_
+    rw [hits.flatMap]
+    refine (sum_le_ite _ _ Q elements.length 0 fun z₁ _ => ?_).trans
+      (by rw [Nat.mul_zero, Nat.add_zero]; exact Nat.mul_le_mul_right _ hq)
+    split_ifs with h1
+    · rw [hits_map]
+      unfold hits
+      exact List.countP_le_length
+    · rw [hits_map]
+      exact Nat.le_of_eq (hits.zero _ fun β₁ _ h => h1 (hE _ _ _ _ h).2)
+  · refine Nat.le_of_eq (hits.zero _ fun s hs h => ?_)
+    simp only [List.mem_flatMap, List.mem_map] at hs
+    obtain ⟨β₀, -, z₁, -, β₁, -, rfl⟩ := hs
+    exact h0 (hE _ _ _ _ h).1
+
 /-- **The samples' count**: of the draws of the two samples, those on which some table of G, whose sum against the
     front V is off the claim A, is on the claim after the samples (each value Y read at the coins before its batching
-    coin), or two tables of H that differ on V's entries have the same sum against the sampled weight, number at most
-    |G|·2·|elements|^(2n+1) + |H|²·(|elements|^(2n+1) + |elements|·(|elements|^n + |elements|·n·|elements|^(n−1))·
-    n·|elements|^(n−1)). Of the parameters: V has 2^n entries, n the points' length. -/
+    coin), or two tables of H that differ on V's entries are both on it, number at most
+    (|G| + |H|)·2·|elements|^(2n+1) + |H|²·(n·|elements|^(n−1)·|elements|)²: a table on the claim off its own values
+    is put there by a batching coin, and two tables on it at their own values agree at both points. Of the
+    parameters: V has 2^n entries, n the points' length. -/
 theorem samples_count (elements : List F) (nodup : elements.Nodup) (n : ℕ) (V : Front F) (hV : V.size = 2 ^ n)
     (A : Wide F) (Y₀ : (Fin n → F) → Wide F) (Y₁ : (Fin n → F) → F → (Fin n → F) → Wide F) (G H : List (ℕ → F))
     (off : ∀ g ∈ G, A ≠ (V.withTable g).inner) (E : List (List F × F) → Prop)
@@ -154,67 +241,47 @@ theorem samples_count (elements : List F) (nodup : elements.Nodup) (n : ℕ) (V 
       E [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)] → (∃ g ∈ G, A + Y₀ z₀ * β₀ + Y₁ z₀ β₀ z₁ * β₁ =
         ((V.sampled [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]).withTable g).inner) ∨
       ∃ h ∈ H, ∃ h' ∈ H, (∃ i < V.size, h i ≠ h' i) ∧
-        ((V.sampled [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]).withTable h).inner =
-          ((V.sampled [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]).withTable h').inner) :
-    hits (sampleDraws elements n) E ≤ G.length * (2 * elements.length ^ (2 * n + 1)) +
-      H.length * H.length * (elements.length ^ (2 * n + 1) + elements.length *
-        ((elements.length ^ n + elements.length * (n * elements.length ^ (n - 1))) *
-          (n * elements.length ^ (n - 1)))) := by
+        A + Y₀ z₀ * β₀ + Y₁ z₀ β₀ z₁ * β₁ = ((V.sampled [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]).withTable h).inner ∧
+        A + Y₀ z₀ * β₀ + Y₁ z₀ β₀ z₁ * β₁ = ((V.sampled [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]).withTable h').inner) :
+    hits (sampleDraws elements n) E ≤ (G.length + H.length) * (2 * elements.length ^ (2 * n + 1)) +
+      H.length * H.length * (n * elements.length ^ (n - 1) *
+        (elements.length * (n * elements.length ^ (n - 1) * elements.length))) := by
   classical
   let pk := fun (z₀ : Fin n → F) (β₀ : F) (z₁ : Fin n → F) (β₁ : F) => [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]
-  have inj : ∀ {z₀ β₀ z₁ β₁ z₀' β₀' z₁' β₁'}, pk z₀ β₀ z₁ β₁ = pk z₀' β₀' z₁' β₁' →
-      z₀ = z₀' ∧ β₀ = β₀' ∧ z₁ = z₁' ∧ β₁ = β₁' := fun h => by
-    simp only [pk, List.cons.injEq, Prod.mk.injEq, List.ofFn_inj, and_true] at h
-    exact ⟨h.1.1, h.1.2, h.2.1, h.2.2⟩
   have shape : ∀ s ∈ sampleDraws elements n, ∃ z₀ β₀ z₁ β₁, s = pk z₀ β₀ z₁ β₁ := fun s hs => by
     simp only [sampleDraws, List.mem_flatMap, List.mem_map] at hs
     obtain ⟨z₀, -, β₀, -, z₁, -, β₁, -, rfl⟩ := hs
     exact ⟨z₀, β₀, z₁, β₁, rfl⟩
   let L := elements.length
-  -- the event of one table of G, and of one pair of H
-  let Eg := fun (g : ℕ → F) (s : List (List F × F)) => ∃ z₀ β₀ z₁ β₁, s = pk z₀ β₀ z₁ β₁ ∧
-    A + Y₀ z₀ * β₀ + Y₁ z₀ β₀ z₁ * β₁ = ((V.sampled (pk z₀ β₀ z₁ β₁)).withTable g).inner
-  let Eh := fun (hh : (ℕ → F) × (ℕ → F)) (s : List (List F × F)) => ∃ z₀ β₀ z₁ β₁, s = pk z₀ β₀ z₁ β₁ ∧
-    (∃ i < V.size, hh.1 i ≠ hh.2 i) ∧
-    ((V.sampled (pk z₀ β₀ z₁ β₁)).withTable hh.1).inner = ((V.sampled (pk z₀ β₀ z₁ β₁)).withTable hh.2).inner
-  refine (hits.mono_mem _ (c := fun s => (∃ g ∈ G, Eg g s) ∨ ∃ hh ∈ Transfer.pairs H H, Eh hh s)
+  let full := fun (g : ℕ → F) (z₀ : Fin n → F) (β₀ : F) (z₁ : Fin n → F) =>
+    A = (V.withTable g).inner ∧ Y₀ z₀ = V.at g (List.ofFn z₀) ∧ Y₁ z₀ β₀ z₁ = V.at g (List.ofFn z₁)
+  -- one table on the claim off its own values, and one pair of H at the same values at both points
+  let Ex := fun (g : ℕ → F) (s : List (List F × F)) => ∃ z₀ β₀ z₁ β₁, s = pk z₀ β₀ z₁ β₁ ∧
+    A + Y₀ z₀ * β₀ + Y₁ z₀ β₀ z₁ * β₁ = ((V.sampled (pk z₀ β₀ z₁ β₁)).withTable g).inner ∧ ¬ full g z₀ β₀ z₁
+  let Ep := fun (hh : (ℕ → F) × (ℕ → F)) (s : List (List F × F)) => ∃ z₀ β₀ z₁ β₁, s = pk z₀ β₀ z₁ β₁ ∧
+    (∃ i < V.size, hh.1 i ≠ hh.2 i) ∧ V.at hh.1 (List.ofFn z₀) = V.at hh.2 (List.ofFn z₀) ∧
+      V.at hh.1 (List.ofFn z₁) = V.at hh.2 (List.ofFn z₁)
+  refine (hits.mono_mem _ (c := fun s => (∃ g ∈ G ++ H, Ex g s) ∨ ∃ hh ∈ Transfer.pairs H H, Ep hh s)
     fun s hs e => ?_).trans ((hits.split _ fun _ h => h).trans (Nat.add_le_add
-      ((hits.union _ G Eg (fun _ => 2 * L ^ (2 * n + 1)) fun g hg => ?_).trans (by rw [sum_const]))
-      ((hits.union _ (Transfer.pairs H H) Eh (fun _ => L ^ (2 * n + 1) + L * ((L ^ n + L * (n * L ^ (n - 1))) *
-        (n * L ^ (n - 1)))) fun hh hh' => ?_).trans (by rw [sum_const]; simp [Transfer.pairs, L]))))
+      ((hits.union _ (G ++ H) Ex (fun _ => 2 * L ^ (2 * n + 1)) fun g _ =>
+        hits_off_claim elements nodup n V A Y₀ Y₁ g).trans (by rw [sum_const, List.length_append]))
+      ((hits.union _ (Transfer.pairs H H) Ep (fun _ => n * L ^ (n - 1) * (L * (n * L ^ (n - 1) * L)))
+        fun hh _ => ?_).trans (by rw [sum_const]; simp [Transfer.pairs, L]))))
   · obtain ⟨z₀, β₀, z₁, β₁, rfl⟩ := shape s hs
-    rcases ev z₀ β₀ z₁ β₁ hs e with ⟨g, hg, eq⟩ | ⟨h, hh, h', hh', apart, eq⟩
-    · exact .inl ⟨g, hg, z₀, β₀, z₁, β₁, rfl, eq⟩
-    · exact .inr ⟨(h, h'), by simp [Transfer.pairs, hh, hh'], z₀, β₀, z₁, β₁, rfl, apart, eq⟩
-  · refine (hits_last_batch elements nodup n (Eg g) (fun z₀ β₀ _ => A + Y₀ z₀ * β₀) (fun z₀ β₀ _ =>
-      (V.withTable g).inner + V.at g (List.ofFn z₀) * β₀) Y₁ (fun _ _ z₁ => V.at g (List.ofFn z₁))
-      (fun z₀ β₀ _ => A + Y₀ z₀ * β₀ = (V.withTable g).inner + V.at g (List.ofFn z₀) * β₀) (fun _ _ _ h => h.1)
-      (fun z₀ β₀ z₁ β₁ ⟨z₀', β₀', z₁', β₁', e, eq⟩ => ?_) _
-      (hits_first_batch elements nodup n (fun _ => A) (fun _ => (V.withTable g).inner) Y₀
-        (fun z₀ => V.at g (List.ofFn z₀)) (fun _ => True) _ (fun _ _ _ h => ⟨h, trivial⟩) 0 (L ^ n)
-        (Nat.le_of_eq (hits.zero _ fun z _ h => off g hg h.1))
-        (by unfold hits; simp [L, length_draws]))).trans (Nat.le_of_eq ?_)
-    · obtain ⟨rfl, rfl, rfl, rfl⟩ := inj e
-      rw [eq, sampled_two_inner]
-    · simp only [L]; ring
+    rcases ev z₀ β₀ z₁ β₁ hs e with ⟨g, hg, eq⟩ | ⟨h, hh, h', hh', apart, eq, eq'⟩
+    · exact .inl ⟨g, List.mem_append_left _ hg, z₀, β₀, z₁, β₁, rfl, eq, fun f => off g hg f.1⟩
+    · by_cases fh : full h z₀ β₀ z₁
+      · by_cases fh' : full h' z₀ β₀ z₁
+        · exact .inr ⟨(h, h'), by simp [Transfer.pairs, hh, hh'], z₀, β₀, z₁, β₁, rfl, apart,
+            fh.2.1.symm.trans fh'.2.1, fh.2.2.symm.trans fh'.2.2⟩
+        · exact .inl ⟨h', List.mem_append_right _ hh', z₀, β₀, z₁, β₁, rfl, eq', fh'⟩
+      · exact .inl ⟨h, List.mem_append_right _ hh, z₀, β₀, z₁, β₁, rfl, eq, fh⟩
   · obtain ⟨h, h'⟩ := hh
-    have mem : h ∈ H ∧ h' ∈ H := by simpa [Transfer.pairs] using hh'
-    refine (hits.mono _ (b := fun s => ∃ z₀ β₀ z₁ β₁, s = pk z₀ β₀ z₁ β₁ ∧ (∃ i < V.size, h i ≠ h' i) ∧
-      ((V.sampled (pk z₀ β₀ z₁ β₁)).withTable h).inner = ((V.sampled (pk z₀ β₀ z₁ β₁)).withTable h').inner)
-      fun s e => e).trans ?_
     by_cases apart : ∃ i < V.size, h i ≠ h' i
     · have sz := hits_at_apart elements nodup n V hV h h' apart
-      refine hits_last_batch elements nodup n _ (fun z₀ β₀ _ => (V.withTable h).inner + V.at h (List.ofFn z₀) * β₀)
-        (fun z₀ β₀ _ => (V.withTable h').inner + V.at h' (List.ofFn z₀) * β₀) (fun _ _ z₁ => V.at h (List.ofFn z₁))
-        (fun _ _ z₁ => V.at h' (List.ofFn z₁)) _ (fun _ _ _ k => k)
-        (fun z₀ β₀ z₁ β₁ ⟨z₀', β₀', z₁', β₁', e, _, eq⟩ => ?_) _
-        (hits_first_batch elements nodup n (fun _ => (V.withTable h).inner) (fun _ => (V.withTable h').inner)
-          (fun z₀ => V.at h (List.ofFn z₀)) (fun z₀ => V.at h' (List.ofFn z₀))
-          (fun z₁ => V.at h (List.ofFn z₁) = V.at h' (List.ofFn z₁)) _ (fun _ _ _ k => k) _ _
-          ((hits.mono _ fun z hz => hz.2).trans sz) sz)
-      obtain ⟨rfl, rfl, rfl, rfl⟩ := inj e
-      rw [sampled_two_inner, sampled_two_inner] at eq
-      exact eq
+      exact hits_two_points elements n _ _ _ _ sz sz _ fun z₀ β₀ z₁ β₁ ⟨z₀', β₀', z₁', β₁', e, _, a₀, a₁⟩ => by
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := pk_inj e
+        exact ⟨a₀, a₁⟩
     · refine (Nat.le_of_eq (hits.zero _ fun s _ e => ?_)).trans (Nat.zero_le _)
       obtain ⟨_, _, _, _, _, ap, _⟩ := e
       exact apart ap
