@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.Flock.Masked.Sources.Piop
+import all Proofs.Flock.Claims.ZK.SimLig
 
 /-!
 # Level 0's opening's values in the source

@@ -100,4 +100,14 @@ def Simulation [Inhabited Digest] (s : CircuitStatement D commit) {Dist : Type �
       saltBits point low s wt.1 wt.2 c)
     tape efficient close
 
+/-- **Completeness**: for an opening that satisfies the relation, masked Flock accepts the honest masked session on all
+    but ε of the draws of the prover's tape and the coins; a draw where the honest prover stops is not accepted. -/
+def MaskedCompleteness [Inhabited Digest] [DecidableEq Digest] (s : CircuitStatement D commit)
+    (draws : List (MaskedTape E (constraints s) × MaskedSessionCoins E (constraints s))) (ε : Nat) : Prop :=
+  Complete (Statement := Unit) (fun _ a => Relation D eval commit s a) (fun _ a (t : MaskedTape E (constraints s)) => (a, t)) id
+    (fun wt c _ => (maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low s wt.1 wt.2 c).map fun m =>
+        maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s m c)
+    (fun _ accepted => accepted = some true) (fun _ _ E => hits draws E ≤ ε)
+
 end Constructions.FlockTyped

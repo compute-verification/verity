@@ -3,6 +3,7 @@ import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.Counts.Draws
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
+import Proofs.Constructions.FlockTyped.Counts.Wides
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
@@ -58,6 +59,9 @@ import Proofs.Constructions.FlockTyped.DeployedOpeningConverseCheck
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLevel
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLoop
 import Proofs.Constructions.FlockTyped.DeployedHiddenLevel
+import Proofs.Constructions.FlockTyped.DeployedHiddenPad
+import Proofs.Constructions.FlockTyped.DeployedHiddenLanes
+import Proofs.Constructions.FlockTyped.DeployedHiddenForward
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFinal
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningConverseRefines
@@ -86,6 +90,18 @@ import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
+import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
+import Proofs.Constructions.FlockTyped.DeployedMaskedOpening
+import Proofs.Constructions.FlockTyped.MaskedVerify
+import Proofs.Constructions.FlockTyped.MaskedVerifySession
+import Proofs.Constructions.FlockTyped.MaskedVerifyRounds
+import Proofs.Constructions.FlockTyped.MaskedVerifyForward
+import Proofs.Constructions.FlockTyped.MaskedVerifyConverse
+import Proofs.Constructions.FlockTyped.MaskedVerifyCounts
+import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
+import Proofs.Constructions.FlockTyped.MaskedVerifyReport
+import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
+import Proofs.Constructions.FlockTyped.MaskedVerifyHeadlines
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
@@ -94,13 +110,20 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontZerocheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontLincheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
+import Proofs.Constructions.FlockTyped.Completeness
+import Proofs.Constructions.FlockTyped.MaskedCompleteness
+import Proofs.Constructions.FlockTyped.CompletenessAt
+import Proofs.Constructions.FlockTyped.DeployedMaskedFront
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
 /-!
 # Flock's two sumchecks: their laws and ties
 
 The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. Every phase reads folds as sums
 (`Algebra/Lists.lean`), the library's sums (`Algebra/Sums.lean`), the equality weights (`Algebra/EqualityWeights.lean`),
-the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`). `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
+the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`),
+and how many pairs of numbers of the opening's field are dependent (`Counts/Wides.lean`).
+`TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
 `rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
@@ -187,11 +210,15 @@ the typed rows accepts exactly where the typed one does (`triple_deployed`, `inn
 `innerCoins_agree`, `inner_runs`). `DeployedMaskedFront*.lean`, the deployed masked front in three spans
 (`replay_split`): its zerocheck and lincheck spans leave the typed checks' forms (`zcSpan_run`, `zcSpan_runs`,
 `lincheckSpan_run`, `lincheckSpan_runs`), and its ring switch span runs exactly where the
-link claims' equations hold (`switchSpan_run`, `switchSpan_runs`).
+link claims' equations hold (`switchSpan_run`, `switchSpan_runs`); in turn, the whole
+front, both ways (`front_run`, `front_runs`).
 `DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
-`hiddenOpenings`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
-`Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean`, the coin counts
-an accepted run's rounds have (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
+`hiddenOpenings`), and the masked schedule's facts (`hiddenMatches_of`);
+`DeployedHiddenPad.lean`, `DeployedHiddenLanes.lean` and `DeployedHiddenForward.lean`, its padding, lane rounds and level
+0's claim (`padAt_deployed`, `lanes_runZ`, `hidden_tracks`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+`Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean` and
+`VerifyCounts.lean`, the coins a run's frames ask for and the counts an accepted run's rounds have
+(`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
 (`verify_one_iff`); `VerifyForward.lean`, `VerifyConverse.lean` and `VerifyEqual.lean`, the two verifiers accept the same
 bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `verifyBytes_iff_setup`,
 `verifyBytes_refines_hm96`); `VerifyReport.lean`, the same tests naming the one that refuses
@@ -203,5 +230,19 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 (`masked_checkHidden`).
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
+`Completeness.lean` and `MaskedCompleteness.lean`, how many uniform draws reject the honest session (`completeness`,
+`masked_completeness`); `CompletenessAt.lean`, both at the deployed field and m = 25 (`completeness_at`,
+`masked_completeness_at`), at most 2^-123 (`completeness_at_pow`, `masked_completeness_at_pow`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
+`DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`);
+`DeployedMaskedOpening.lean`, both from the opening's two laws (`openingRun_of`, `openingRuns_of`).
+`MaskedVerify.lean`, the typed masked check as a verifier of the deployed bytes (`maskedVerifyBytes`);
+`MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
+and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
+(`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, `MaskedVerifyConverse.lean` and
+`MaskedVerifyEqual.lean`, given the deployed masked front and opening (`MaskedPieces`, a hypothesis here and below), the
+two masked verifiers accept the same bytes (`maskedVerifyBytes_iff`); `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
+`MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
+`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis (`masked_complete_of_fitted_play`,
+`masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 -/
