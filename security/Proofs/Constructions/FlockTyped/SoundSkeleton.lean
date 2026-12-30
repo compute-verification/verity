@@ -169,8 +169,8 @@ theorem hits_product {X Y : Type} (xs : List X) (ys : List Y) (A B : X → Y →
 section headline
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
-  (decode : (s : CircuitStatement D commit) → Table (constraints s) → Opening D (Blind := Blind))
+  (constraints : DecidedStatement D commit → Constraints)
+  (decode : (s : DecidedStatement D commit) → Table (constraints s) → Opening D (Blind := Blind))
 
 /-- One repetition accepted: its front's equations and product hold, and so do its opening's equations and bit. -/
 def RepAccepts [DecidableEq Digest] (S : Constraints) (cap : List Digest)
@@ -181,7 +181,7 @@ def RepAccepts [DecidableEq Digest] (S : Constraints) (cap : List Digest)
   Hold f.2.1 ∧ f.2.2.Holds ∧ Hold chk.1 ∧ chk.2 = true
 
 /-- **An accepted transcript has a response**, both of whose repetitions are accepted. -/
-theorem flock_accepts [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit)
+theorem flock_accepts [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit)
     (r : Option (SessionResponse Digest E E (constraints s))) (c : SessionCoins E (constraints s))
     (h : r.any (fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω)
       (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
@@ -270,7 +270,7 @@ theorem opening_opens [DecidableEq Digest] (S : Constraints) (cap : List Digest)
 
 /-- **The cover of one draw**: an accepted response, with no listed table satisfying the constraints, is broken,
     unbound or lost, or a listed table's region fails while the link holds of it, or both repetitions are `Bad`. -/
-theorem session_cover [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit)
+theorem session_cover [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit)
     (ts : List (RunTranscript (E := E) (Digest := Digest) (constraints s)))
     (words : Fin 2 → Nat → Nat → List Word) (list : List (Table (constraints s)))
     (c : SessionCoins E (constraints s)) (m : SessionResponse Digest E E (constraints s))
@@ -307,10 +307,10 @@ theorem agree_refl {S : Constraints} (w : Fin 2) (c : SessionCoins E S) : Agree 
     `before`. Hypotheses by kind. Of the statement: `decodes`. Of the list decoder: `complete` within `radius`, `few`
     at most `list` tables. Of the extractor's cost: `cheap`. Of the draws: `frontSound`, `openingSound` at every
     prover's run, `linkSound`. No cryptographic assumption: collisions are the broken and unbound counts. -/
-theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) {Prover X : Type}
+theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}
     (run : Prover → Run (E := E) (Digest := Digest) (constraints s))
     (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
-    (decodeList : (s : CircuitStatement D commit) → (Nat → List Word) → List (Table (constraints s)))
+    (decodeList : (s : DecidedStatement D commit) → (Nat → List Word) → List (Table (constraints s)))
     (radius list : Nat) (points : List (LinkPoints E (constraints s)))
     (coins : List (RepetitionCoins E (constraints s))) (seeds : List (List (SessionCoins E (constraints s))))
     (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))

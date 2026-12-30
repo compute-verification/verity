@@ -122,12 +122,12 @@ theorem KnowledgeSound.weaken {Statement Witness Verifier Coins Seed RunTranscri
 section headline
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
+  (constraints : DecidedStatement D commit → Constraints)
 
 /-- **Flock's knowledge soundness in shares**: `knowledge_sound`'s counts with (d) to (g): the accepted draws with no
     extracted opening are at most 2^-205 of L·R²·K, plus `reruns` times the colliding level-0 pairs (each a collision
     by `MerkleBinding`; `rooted`, the run's root one on every coins, no assumption for the conversation's run), plus a share 2^d₀/(e·reruns) and a share c·√κ of the draws. -/
-theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) {Prover X : Type}
+theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}
     (run : Prover → Run (E := E) (Digest := Digest) (constraints s))
     (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
     (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s))) (reruns list : Nat)
@@ -148,7 +148,7 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Circui
     (numbers : Numbers e points.length coins.length (seqs (sessions points coins) reruns).length list) :
     let S := constraints s
     let draws := seededDraws points coins (seqs (sessions points coins) reruns)
-    KnowledgeSound (Statement := Unit) (Prover := Prover) (fun _ a => Relation D eval commit s a) id
+    KnowledgeSound (Statement := Unit) (Prover := Prover) (fun _ a => Relation D eval commit s.toCircuitStatement a) id
       (fun P c _ => ((c, run P c) : RunTranscript (E := E) (Digest := Digest) S))
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
