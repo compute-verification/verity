@@ -10,10 +10,6 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] (ω : ℕ → F)
 
 /-! ## `residual`'s pieces, as it writes them -/
 
-/-- The coins in the table's own coordinates. -/
-def resOrig (initial : List (Wide F)) (levels : List (List (Wide F))) : List (Wide F) :=
-  levels.foldl (fun acc l => acc ++ l.tail) initial
-
 /-- The splits' weights from level a + 1 on. -/
 def resProdFrom (levels : List (List (Wide F))) (a : ℕ) : Wide F :=
   ((levels.map (·.headD 0)).drop a).foldl (fun acc c => acc * cff c) (1 : Wide F)
@@ -21,7 +17,7 @@ def resProdFrom (levels : List (List (Wide F))) (a : ℕ) : Wide F :=
 /-- An out-of-domain sample's term. -/
 def resOod (ext : ℕ) (initial : List (Wide F)) (levels : List (List (Wide F))) (y : ℕ) (o : Sample F) : Wide F :=
   let (fixed, scale) := match o.split with
-    | none => (resOrig initial levels, resProdFrom levels 0)
+    | none => ((levels.foldl (fun acc (l : List (Wide F)) => acc ++ l.tail) initial), resProdFrom levels 0)
     | some s => ((levels.drop s).foldl (fun acc l => if acc.isEmpty then l else acc ++ l.tail) [], resProdFrom levels (s + 1))
   let head := (List.range fixed.length).foldl (fun acc t =>
     acc * (1 + Wide.ofE (o.point.getD t 0) + fixed.getD t 0)) (1 : Wide F)
@@ -45,7 +41,7 @@ def resQuery (n ext : ℕ) (levels : List (List (Wide F))) (y : ℕ) (cs : Consi
 theorem residual_eq (n ext : ℕ) (b : ℕ → F) (initial : List (Wide F)) (levels : List (List (Wide F)))
     (samples : List (Sample F)) (cons : List (Consistency F)) (y : ℕ) :
     residual ω n ext b initial levels samples cons y =
-      basisAt n b (resOrig initial levels ++ bitsOf ext y) * resProdFrom levels 0 +
+      basisAt n b ((levels.foldl (fun acc (l : List (Wide F)) => acc ++ l.tail) initial) ++ ((List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide F) else 0)) * resProdFrom levels 0 +
         (samples.map (resOod ext initial levels y)).sum + (cons.map (resQuery ω n ext levels y)).sum := by
   rw [← foldl_sum, ← foldl_sum]
   rfl
@@ -200,18 +196,18 @@ omit [Field F] [CharP F 2] [Extension F] in
 theorem levels_ne : ∀ l ∈ levels, l ≠ [] := fun l hl h => by simpa [h] using hlv l hl
 
 theorem piece_basis (n : ℕ) (b : ℕ → F) (hn : initial.length + 3 * levels.length + ext = n) (y : ℕ) (hy : y < 2 ^ ext) :
-    basisAt n b (resOrig initial levels ++ bitsOf ext y) * resProdFrom levels 0 =
+    basisAt n b ((levels.foldl (fun acc (l : List (Wide F)) => acc ++ l.tail) initial) ++ ((List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide F) else 0)) * resProdFrom levels 0 =
       pipe (initial :: levels) (fun i => Wide.ofE (b i)) y := by
-  rw [pipe_closed _ (levels_ne levels hlv), resProdFrom_eq, List.drop_zero, mul_comm, resOrig, foldl_tails,
-    basisAt_eq _ _ _ (by simp [bitsOf, tails_length levels hlv]; omega), foldList_append, foldList_bits _ _ _ hy]
+  rw [pipe_closed _ (levels_ne levels hlv), resProdFrom_eq, List.drop_zero, mul_comm, foldl_tails,
+    basisAt_eq _ _ _ (by simp [tails_length levels hlv]; omega), foldList_append, foldList_bits _ _ _ hy]
 
 theorem piece_ood_none (z : List F) (β : F) (hz : z.length = initial.length + 3 * levels.length + ext) (y : ℕ) :
     resOod ext initial levels y ⟨z, β, none⟩ = pipe (initial :: levels) (fun i => Wide.ofE (eqList z i) * β) y := by
-  have hl : (resOrig initial levels).length = initial.length + 3 * levels.length := by
-    rw [resOrig, foldl_tails, List.length_append, tails_length levels hlv]
+  have hl : ((levels.foldl (fun acc (l : List (Wide F)) => acc ++ l.tail) initial)).length = initial.length + 3 * levels.length := by
+    rw [foldl_tails, List.length_append, tails_length levels hlv]
   rw [resOod]
   simp only
-  rw [ood_parts ext _ z β _ (by omega), pipe_closed _ (levels_ne levels hlv), resProdFrom_eq, List.drop_zero, resOrig,
+  rw [ood_parts ext _ z β _ (by omega), pipe_closed _ (levels_ne levels hlv), resProdFrom_eq, List.drop_zero,
     foldl_tails]
 
 theorem piece_ood_some (z : List F) (β : F) (s : ℕ) (hs : s < levels.length)

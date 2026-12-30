@@ -26,9 +26,6 @@ def pipe : List (List (Wide F)) → (ℕ → Wide F) → ℕ → Wide F
 /-- A factor folded at the coin r. -/
 def foldFactor (φ : Bool → Wide F) (r : Wide F) : Wide F := φ false + r * (φ true + φ false)
 
-/-- y's bits as coins, the lowest first. -/
-def bitsOf (ext y : ℕ) : List (Wide F) := (List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide F) else 0
-
 
 theorem foldList_append (a b : List (Wide F)) (v : ℕ → Wide F) : foldList (a ++ b) v = foldList b (foldList a v) := by
   induction a generalizing v with
@@ -152,15 +149,16 @@ theorem foldList_prodF (rs : List (Wide F)) (φ : ℕ → Bool → Wide F) (N : 
 
 /-! ## The last word's bits -/
 
-/-- Folded at y's bits, a weight's entry 0 is its entry y. -/
-theorem foldList_bits (ext : ℕ) : ∀ (y : ℕ) (v : ℕ → Wide F), y < 2 ^ ext → foldList (bitsOf ext y) v 0 = v y := by
+/-- Folded at y's bits, the lowest first, a weight's entry 0 is its entry y. -/
+theorem foldList_bits (ext : ℕ) : ∀ (y : ℕ) (v : ℕ → Wide F), y < 2 ^ ext → foldList ((List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide F) else 0) v 0 = v y := by
   induction ext with
   | zero => intro y v hy; simp at hy; subst hy; rfl
   | succ ext ih =>
     intro y v hy
-    have hmap : bitsOf (F := F) (ext + 1) y =
-        (if y % 2 = 1 then (1 : Wide F) else 0) :: bitsOf ext (y / 2) := by
-      simp only [bitsOf, List.range_succ_eq_map, List.map_cons, List.map_map, Nat.shiftRight_zero]
+    have hmap : ((List.range (ext + 1)).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide F) else 0) =
+        (if y % 2 = 1 then (1 : Wide F) else 0) ::
+          (List.range ext).map fun j => if ((y / 2) >>> j) % 2 = 1 then (1 : Wide F) else 0 := by
+      simp only [List.range_succ_eq_map, List.map_cons, List.map_map, Nat.shiftRight_zero]
       congr 2
       funext j
       simp only [Function.comp, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, pow_succ]
