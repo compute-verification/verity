@@ -30,7 +30,9 @@ section honest
 variable [Add E] [Mul E] [Zero E] [OfNat E 1]
 
 /-- Fold the lowest bit of a table at the coin r: entries 2i and 2i + 1 become entry i. -/
-def halveLow (r : E) (v : Nat → E) : Nat → E := fun i => v (2 * i) + r * (v (2 * i + 1) + v (2 * i))
+def halveLow (r : E) (v : Nat → E) : Nat → E := fun i =>
+  let low := v (2 * i)
+  low + r * (v (2 * i + 1) + low)
 
 /-- A table folded at n coins, the lowest bit first. -/
 def foldLow (n : Nat) (r : Fin n → E) (v : Nat → E) : Nat → E := foldRounds (fun _ => halveLow) n r v
@@ -42,7 +44,8 @@ def zerocheckMessage (h : Nat) (e a b : Nat → E) : E × E :=
     sum h fun i => e i * ((a (2 * i) + a (2 * i + 1)) * (b (2 * i) + b (2 * i + 1))))
 
 /-- The zerocheck's message with n rounds left after it, at their coordinates x. -/
-abbrev zerocheckMessageAt (n : Nat) (x : Fin n → E) : (Nat → E) → (Nat → E) → E × E := zerocheckMessage (2 ^ n) (eqAt x)
+abbrev zerocheckMessageAt (n : Nat) (x : Fin n → E) : (Nat → E) → (Nat → E) → E × E :=
+  zerocheckMessage (2 ^ n) (entryMod (eqTable x))
 
 /-- The messages of n rounds at the outer point x and the coins r. -/
 def zerocheckMessages (n : Nat) (x r : Fin n → E) (a b : Nat → E) : Fin n → E × E :=
@@ -52,19 +55,59 @@ def zerocheckMessages (n : Nat) (x r : Fin n → E) (a b : Nat → E) : Fin n �
 def zerocheckReply (n : Nat) (x : Fin n → E) (rs : List E) (a b : Nat → E) : Option (E × E) :=
   replyRounds (fun _ => halveLow) zerocheckMessageAt n x rs a b
 
-/-- **The zerocheck.** The trace's tables az, bz, cz on the addresses s + 64·j, extended over the skip index at a point
-y by the weights `weights y`. The rows are the skip round's two messages at the nodes; the rounds run on a and b, the
+/-- **The zerocheck** from the trace's three tables extended over the skip index: `hats y` is their extensions at the
+point y, 2^n entries each. The rows are the skip round's two messages at the nodes; the rounds run on a and b, the
 extensions at z, at the coins ρ. Its useful value is a and b at the coins; its response the rows, the round messages
 and those two values. -/
+def zerocheckFrom (hats : E → Memo E × Memo E × Memo E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E) :
+    (E × E) × (((Fin 64 → E) × (Fin 64 → E)) × (Fin n → E × E) × (E × E)) :=
+  let x := entry (Vector.ofFn x)
+  let ρ := entry (Vector.ofFn ρ)
+  let eq := eqTable x
+  let weighted (f : Nat → E) := sum (2 ^ n) fun j => entryMod eq j * f j
+  let rows := Vector.ofFn fun i : Fin 64 =>
+    let (a, b, c) := hats (nodes i)
+    (weighted fun j => a.fn j * b.fn j, weighted c.fn)
+  let (a, b, _) := hats z
+  let (sent, a, b) := runRounds (fun _ => halveLow) zerocheckMessageAt (2 ^ ·) n x ρ a b
+  let ends := (a.fn 0, b.fn 0)
+  (ends, ((entry (Vector.ofFn fun i => (rows[i]).1), entry (Vector.ofFn fun i => (rows[i]).2)),
+    entry sent, ends))
+
+/-- The zerocheck on extensions a, b, c is `foldLow` and `zerocheckMessages`, its tables apart. -/
+theorem zerocheckFrom_eq (hats : E → Memo E × Memo E × Memo E) (a b c : E → Nat → E) (hatA : ∀ y, (hats y).1.fn = a y)
+    (hatB : ∀ y, (hats y).2.1.fn = b y) (hatC : ∀ y, (hats y).2.2.fn = c y) (nodes : Fin 64 → E) (x : Fin n → E) (z : E)
+    (ρ : Fin n → E) : zerocheckFrom hats nodes x z ρ =
+      ((foldLow n ρ (a z) 0, foldLow n ρ (b z) 0),
+        ((fun i => sum (2 ^ n) fun j => eqAt x j * (a (nodes i) j * b (nodes i) j),
+            fun i => sum (2 ^ n) fun j => eqAt x j * c (nodes i) j),
+          zerocheckMessages n x ρ (a z) (b z), (foldLow n ρ (a z) 0, foldLow n ρ (b z) 0))) := by
+  obtain ⟨sent, left, right⟩ := runRounds_eq (fun _ => halveLow) zerocheckMessageAt (2 ^ ·) n x ρ (hats z).1 (hats z).2.1
+  simp only [hatA, hatB] at sent left right
+  simp only [zerocheckFrom, entry_ofFn, entryMod_eqTable, Fin.getElem_fin, Vector.getElem_ofFn, hatA, hatB, hatC, sent, left,
+    right]
+  rfl
+
+/-- The zerocheck of three tables az, bz, cz on the addresses s + 64·j, extended over the skip index at a point y by the
+weights `weights y`. -/
 def zerocheckTables (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E)
     (az bz cz : Nat → E) : (E × E) × (((Fin 64 → E) × (Fin 64 → E)) × (Fin n → E × E) × (E × E)) :=
+  let hat (t : Nat → E) (y : E) : Memo E := memo (2 ^ n) fun j => dot (weights y) fun s => t (s + 64 * j)
+  zerocheckFrom (fun y => (hat az y, hat bz y, hat cz y)) nodes x z ρ
+
+theorem zerocheckTables_eq (weights : E → Fin 64 → E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E) (ρ : Fin n → E)
+    (az bz cz : Nat → E) : zerocheckTables weights nodes x z ρ az bz cz =
+      let hat (t : Nat → E) (y : E) (j : Nat) : E := dot (weights y) fun s => t (s + 64 * j)
+      let ends := (foldLow n ρ (hat az z) 0, foldLow n ρ (hat bz z) 0)
+      (ends, ((fun i => sum (2 ^ n) fun j => eqAt x j * (hat az (nodes i) j * hat bz (nodes i) j),
+        fun i => sum (2 ^ n) fun j => eqAt x j * hat cz (nodes i) j), zerocheckMessages n x ρ (hat az z) (hat bz z), ends)) := by
   let hat (t : Nat → E) (y : E) (j : Nat) : E := dot (weights y) fun s => t (s + 64 * j)
-  let weighted (f : Nat → E) := sum (2 ^ n) fun j => eqAt x j * f j
-  let a := hat az z
-  let b := hat bz z
-  let ends := (foldLow n ρ a 0, foldLow n ρ b 0)
-  (ends, ((fun i => weighted fun j => hat az (nodes i) j * hat bz (nodes i) j, fun i => weighted (hat cz (nodes i))),
-    zerocheckMessages n x ρ a b, ends))
+  unfold zerocheckTables
+  dsimp only
+  rw [zerocheckFrom_eq _ (hat az) (hat bz) (hat cz) (fun y => ?_) (fun y => ?_) (fun y => ?_)]
+  · exact memo_fn _ (hat az y)
+  · exact memo_fn _ (hat bz y)
+  · exact memo_fn _ (hat cz y)
 
 end honest
 
@@ -90,6 +133,29 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
 /-- Bits as numbers. -/
 def ones (x : Nat → Bool) : Nat → E := fun a => if x a then 1 else 0
 
+/-! The tables' extensions read their bits a byte at a time. -/
+
+/-- Byte b of a sequence of bits, bit 8b + k its bit k. -/
+def byteOf (x : Nat → Bool) (b : Nat) : Fin 256 :=
+  Fin.ofNat 256 (Fin.foldl 8 (fun acc k => acc + if x (8 * b + k.val) then 2 ^ k.val else 0) 0)
+
+/-- Eight tables of 256, one a byte: at 256j + b, the sum of the weights w(8j + k) at b's bits k. -/
+def skipTable (w : Vector E 64) : Vector E (8 * 256) := Vector.ofFn fun i =>
+  Fin.foldl 8 (fun acc k => if (i.val % 256).testBit k.val then acc + w[8 * (i.val / 256) + k.val] else acc) 0
+
+/-- Σ_s w(s)·(bit s + 64j of a table), from w's `skipTable` and the table's bytes. -/
+def skipSum (tables : Vector E (8 * 256)) (bytes : Nat → Fin 256) (j : Nat) : E :=
+  Fin.foldl 8 (fun acc k => acc + tables[256 * k.val + (bytes (8 * j + k.val)).val]) 0
+
+/-- The parity of the bits of x that a row lists. -/
+def parity {k : Nat} (row : List (Fin k)) (x : Fin k → Bool) : Bool := row.foldl (fun acc j => acc ^^ x j) false
+
+/-- The bytes of M·z, block by block, M a matrix by its rows and z by its bits in order. -/
+def productBytes (S : Constraints) (rows : Fin (2^S.kLog) → List (Fin (2^S.kLog))) (z : Memo Bool) : Memo (Fin 256) :=
+  let rows := Vector.ofFn rows
+  let product := memo (2^S.m) (bit (S := S) fun o i => parity rows[i] (z.fin2 o))
+  memo (8 * 2^(S.m - 6)) (byteOf product.fn)
+
 /-- A row of 64 coins against 64 sent numbers. -/
 def rowDot {A : Type} [Add A] [HMul A E A] [Zero A] (u : Fin 64 → E) (v : Fin 64 → A) : A :=
   dot v fun s => if h : s < 64 then u ⟨s, h⟩ else 0
@@ -99,8 +165,15 @@ B·z at (z, ρ) and z at (z, outer); its response is the skip round's two rows, 
 def zerocheck (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (S : Constraints) (z : Table S)
     (c : ZerocheckCoins E S) : Evaluations E E S × ZerocheckResponse E S :=
   let x := outerPoint pinned c.outer
-  let t := zerocheckTables lagrange skip.nodes x c.z c.ρ (ones (bit (S := S) fun o => apply S.A (z o)))
-    (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
+  let bits := memo (2^S.m) (bit z)
+  let az := productBytes S S.rowsA bits
+  let bz := productBytes S S.rowsB bits
+  let cz := memo (8 * 2^(S.m - 6)) (byteOf bits.fn)
+  let hats (y : E) :=
+    let tables := skipTable (Vector.ofFn (lagrange y))
+    (memo (2^(S.m - 6)) (skipSum tables az.fn), memo (2^(S.m - 6)) (skipSum tables bz.fn),
+      memo (2^(S.m - 6)) (skipSum tables cz.fn))
+  let t := zerocheckFrom hats skip.nodes x c.z c.ρ
   (⟨c.z, c.ρ, x, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩, ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩)
 
 /-- **The zerocheck's check**: the evaluations the response leaves, and the one equation, the last claim = a·b,
