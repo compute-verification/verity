@@ -54,6 +54,23 @@ def timed {α : Type} (name : String) (f : Unit → α) : IO α := do
   (← IO.getStdout).flush
   return result
 
+/-- A table whose blocks are all the given bits, kept from being inlined: a compiled `encode` computes its block again
+    at every read. -/
+@[noinline] def readBlock (S : Constraints) (bits : Array Bool) : Table S := tableOf S bits
+
+/-- `run`'s session, on the block computed once, is the session on `encode`. -/
+theorem session_block (least saltBits : ℕ) (tape : List Bool) (c : SessionCoins F128 (constraints toy statement least)) :
+    session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := omega) (node := hmNode)
+        (leaf := hmLeaf) (saltBits := saltBits) (low := low) (D := circuit) (commit := toyCommitment)
+        (constraints := (constraints toy · least)) (encode := fun _ _ => readBlock _ (block toy statement opening))
+        statement opening tape c =
+      session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := omega) (node := hmNode)
+        (leaf := hmLeaf) (saltBits := saltBits) (low := low) (D := circuit) (commit := toyCommitment)
+        (constraints := (constraints toy · least)) (encode := (encode toy · least)) statement opening tape c := by
+  unfold session
+  beta_reduce
+  rw [show readBlock _ (block toy statement opening) = encode toy statement least opening from rfl]
+
 /-- One run at 2^`least` bits, 22 or more, and `saltBits` a leaf: what `flock` decides of the honest session. The deployed
     leaf takes 1536: `#eval run 22 1536`. -/
 def run (least saltBits : ℕ) : IO Bool := do
@@ -62,10 +79,11 @@ def run (least saltBits : ℕ) : IO Bool := do
   let salts := 2 * ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum
   let tape := (List.range salts).map fun i => stream i &&& 1 == 1
   let c := sessionCoins S
+  let bits ← timed "block" fun _ => block toy statement opening
   let response ← timed "session" fun _ => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
     (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least))
-    (encode := (encode toy · least)) statement opening tape c
+    (encode := fun _ _ => readBlock _ bits) statement opening tape c
   timed "flock" fun _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
     (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least)) statement response c
