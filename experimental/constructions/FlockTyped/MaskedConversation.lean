@@ -287,7 +287,7 @@ def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := 
 
 /-! ## The laws (`MaskedConversationLaw.lean`) -/
 
-/-- **(a) Any prover's run**: against coins of the deployed lengths, the run of any prover σ is accepted exactly where
+/-- **Any prover's run**: against coins of the deployed lengths, the run of any prover σ is accepted exactly where
 every message comes, the response reads and `maskedFlock` accepts it. -/
 def MaskedRunLaw : Prop := ∀ s (σ : Strategy) (c : MaskedSessionCoins E (constraints s)),
   Codecs coin numberBits digest digestBits → c.Fit →
@@ -295,8 +295,8 @@ def MaskedRunLaw : Prop := ∀ s (σ : Strategy) (c : MaskedSessionCoins E (cons
     tauLeaf saltBits point low s σ c = some [true] ↔
     (maskedRunResponse coin numberBits digest digestBits D commit constraints s σ c).any fun r => maskedFlockAt s r c)
 
-/-- **(b) at masked Flock**: the cap is the same whatever the coins; and the first 2 + |repetition| messages are the
-same for two coins with the same link points and first repetition. -/
+/-- **The masked session's order**: the cap is the same whatever the coins; and the first 2 + |repetition| messages are
+the same for two coins with the same link points and first repetition. -/
 def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : MaskedSessionCoins E S), c.Fit → c'.Fit →
   (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c)).take 1 =
     (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take 1 ∧

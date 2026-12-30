@@ -16,7 +16,7 @@ for m in Bytes Hash Hm96 Merkle Schedule Transcript Proof Piop; do
 done
 for l in ExperimentalDefinitions ExperimentalClaims Common; do load "$experimental/libverity__experimental_$l.so"; done
 for m in Memo Values TableRounds Lincheck Zerocheck Link RingSwitch OpeningSchedule OpeningPaths Opening OpeningProver \
-    Session Hidden Statement Example_Toy; do
+    Extractor Session Hidden Statement Example_Toy; do
   load "$experimental/lean/verity__experimental_constructions_FlockTyped_$m.so"
 done
 work=$(mktemp -d)

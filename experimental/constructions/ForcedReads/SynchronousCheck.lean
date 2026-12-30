@@ -1,8 +1,8 @@
 module
 
-import constructions.ForcedReads.Synchronous
+import constructions.ForcedReads.Snapshot
 import constructions.ForcedReads.Honest
-meta import constructions.ForcedReads.Synchronous
+meta import constructions.ForcedReads.Snapshot
 meta import constructions.ForcedReads.Honest
 
 /-! Executable checks on both the reference graph and arbitrary delivered messages. -/
@@ -77,5 +77,30 @@ private def tampered : Strategy := fun history => do
     bad (ms.modify 5 (fun m => (!m.headD false) :: m.tail)) &&
     bad (ms.modify 7 List.dropLast) &&
     (checkedReads noSample d (ms.set 7 [])).isNone) == some true
+
+-- Three fixed blocks, one shared seed, three live challenges. Compute
+-- the prefix of XOR receipts and wire through the remaining challenges.
+-- Open every read. Flipping the first receipt must cause rejection.
+open Verity Verity.Transfer in
+private def snapshotTrial (B : Bits 3) (k : Fin 4) (σ : Bool) (s : Bits 3)
+    (corrupt : Bool) : Bool :=
+  let a := SharedSeed.plan B k.val 3 (by decide) (by omega) σ
+  let w := max (SharedSeed.cost B k.val 3 false) (SharedSeed.cost B k.val 3 true)
+  let slots := List.finRange 3
+  let init := slots.flatMap (fun i => [[B i],[false]]) ++ List.replicate 3 [σ]
+  let messages := (List.finRange 3).flatMap fun j =>
+    let y := if j.val < w then s j ^^ (B (a j) ^^ σ) else s j
+    [word 2 (a j).val,[s j],[y ^^ (corrupt && j.val == 0)]]
+  let opened := (List.finRange 3).flatMap fun j => [B (a j),false,B (a j) ^^ σ]
+  let d := Snapshot.schedule 3 3
+  let result := verdict (Snapshot.scheme 2) d d.distinct (init ++ messages ++ [[false],opened])
+  if corrupt then result == [false]
+  else result == true :: slots.map (Chosen.touched a) && k.val ≤ result.tail.countP id
+
+#guard
+  let inputs := (List.range 8).map fun t => (fun j : Fin 3 => t.testBit j.val)
+  inputs.all fun B => (List.finRange 4).all fun k =>
+    [false,true].all fun σ => inputs.all fun s =>
+      [false,true].all fun corrupt => snapshotTrial B k σ s corrupt
 
 end Constructions.ForcedReads.Synchronous

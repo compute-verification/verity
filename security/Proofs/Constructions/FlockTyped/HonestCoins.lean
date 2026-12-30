@@ -137,7 +137,7 @@ theorem repetitionDraws_widths (S : Constraints) (c : RepetitionCoins E S) (fit 
   rw [repetitionDraws, repetitionTurns, List.map_append, drawWidths_append, frontDraws_widths coin numberBits long,
     openingDraws_widths coin numberBits long S _ fit]
 
-/-- **(C) Every draw has its move's width**, for coins of the schedule's lengths. -/
+/-- **Every draw has its move's width**, for coins of the schedule's lengths. -/
 theorem sessionDraws_widths (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
     (sessionDraws coin numberBits c).map List.length = drawWidths (sessionTurns S numberBits) := by
   have points : ((Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points).length =
@@ -322,7 +322,7 @@ theorem mixes_repetition (S : Constraints) :
       ⟨p.2.2.2.2.2.2.2.1, p.2.2.2.2.2.2.2.2.1⟩, p.2.2.2.2.2.2.2.2.2⟩, by simpa using h,
       by simp [repetitionDraws, frontDraws]⟩
 
-/-- **(B) The coins mix**: for coins of the schedule's lengths, the draws of one up to any draw and the other's from it
+/-- **The coins mix**: for coins of the schedule's lengths, the draws of one up to any draw and the other's from it
 are the draws of coins of the schedule's lengths. -/
 theorem mixes_session (S : Constraints) : Mixes (sessionDraws coin numberBits) (SessionCoins.Fit (E := E) (S := S)) :=
   mixes_of (mixes_prod (mixes_single (fun v : LinkPoints E S =>

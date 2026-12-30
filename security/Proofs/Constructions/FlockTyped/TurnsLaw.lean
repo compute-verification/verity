@@ -1,7 +1,8 @@
 import constructions.FlockTyped.Turns
 
 /-! A conversation's run against any prover, on Common's chain: its first t + 1 messages read only the draws among its
-first t + 1 moves (`order_law`). -/
+first t + 1 moves (`order_law`); a prover's move carries its message after those before it (`slotAt_send`); and a
+reader of messages reads a fixed number of them (`Takes`), each value from its message (`vectorM_drop`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution Common
@@ -38,7 +39,7 @@ theorem actions_draw : ∀ (ts : List Move) (r k m : Nat) (pre : List (∀ n, Lo
         obtain ⟨j, bits, lt, eq⟩ := actions_draw ts r (k + 1) m pre a (List.cons_prefix_cons.mp sub).2 n other
         exact ⟨j, bits, by simp only [drawsIn, List.take_succ_cons, List.countP_cons, Move.isDraw] at lt ⊢; simp at lt ⊢; omega, eq⟩
 
-/-- **(b) The order** (`OrderLaw`). -/
+/-- **The order** (`OrderLaw`). -/
 theorem order_law : OrderLaw := by
   intro ts σ d d' t same
   unfold chainMessages
@@ -54,13 +55,6 @@ theorem order_law : OrderLaw := by
 
 section run
 variable (σ : Strategy) (d : List Message)
-
-theorem said_eq_map_some {h : Log} {hs : List Message} {y : Option Message} {ms : List Message}
-    (pre : said h = hs.map some) (all : said h ++ [y] ++ (ms.map some).tail = (hs ++ ms).map some) (ne : ms ≠ []) :
-    y = ms.head? := by
-  cases ms with
-  | nil => exact absurd rfl ne
-  | cons m ms => simp_all
 
 /-- **Where every message comes, the draws are the inputs'**: the draws among the moves' messages are the verifier's
 inputs from k on, one a draw move. -/
@@ -182,5 +176,158 @@ theorem split_slotAt : ∀ (ts : List Move) (ms : List Message) (t : Nat), ms.le
     | some x =>
       rw [h] at ih
       cases x <;> simpa [split] using ih
+
+end Constructions.FlockTyped
+
+namespace Constructions.FlockTyped
+open Verity Rounds Rounds.Execution Common
+
+/-! ## The prover's messages among the moves -/
+
+/-- The prover's messages among the first m moves. -/
+def sendsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP fun t => !t.isDraw
+
+/-- **Where move u is the prover's, it carries its message after those before it.** -/
+theorem slotAt_send : ∀ (ts : List Move) (u : Nat), ts[u]? = some .send → slotAt ts u = some (.inl (sendsIn ts u))
+  | [], _, h => by simp at h
+  | .send :: _, 0, _ => rfl
+  | .draw _ :: _, 0, h => by simp at h
+  | .send :: ts, u + 1, h => by
+    rw [slotAt, slotAt_send ts u (by simpa using h)]
+    simp [sendsIn, Move.isDraw]
+  | .draw _ :: ts, u + 1, h => by
+    rw [slotAt, slotAt_send ts u (by simpa using h)]
+    simp [sendsIn, Move.isDraw]
+
+theorem length_split : ∀ (ts : List Move) (ms : List Message), ms.length = ts.length →
+    (split ts ms).1.length = sendsIn ts ts.length
+  | [], _, _ => by simp [split, sendsIn]
+  | _ :: _, [], len => by simp at len
+  | .send :: ts, m :: ms, len => by
+    have := length_split ts ms (by simpa using len)
+    simp [split, sendsIn, Move.isDraw] at this ⊢; omega
+  | .draw _ :: ts, m :: ms, len => by
+    have := length_split ts ms (by simpa using len)
+    simp [split, sendsIn, Move.isDraw] at this ⊢; omega
+
+theorem length_actions : ∀ (ts : List Move) (r k : Nat), (actions r k ts).length = ts.length
+  | [], _, _ => rfl
+  | .send :: ts, r, k => by simp [actions, length_actions ts]
+  | .draw _ :: ts, r, k => by simp [actions, length_actions ts]
+
+theorem length_chainMessages (ts : List Move) (σ : Strategy) (d : List Message) :
+    (chainMessages ts σ d).length = ts.length := by
+  unfold chainMessages
+  rw [length_said_turns, length_actions]
+
+/-! ## Readers -/
+
+/-- **A reader that reads exactly k messages**, whatever they say. -/
+def Takes {X : Type} (r : Replies X) (k : Nat) : Prop :=
+  ∀ ms x rest, r ms = some (x, rest) → k ≤ ms.length ∧ rest = ms.drop k
+
+section readers
+variable {X Y : Type}
+
+theorem bind_reads {r : Replies X} {g : X → Replies Y} {ms : List Message} {y : Y} {rest : List Message}
+    (h : (r >>= g) ms = some (y, rest)) : ∃ x ms', r ms = some (x, ms') ∧ g x ms' = some (y, rest) := by
+  cases e : r ms with
+  | none => simp [bind, StateT.bind, e] at h
+  | some p => exact ⟨p.1, p.2, rfl, by simpa [bind, StateT.bind, e] using h⟩
+
+theorem pure_reads {x y : X} {ms rest : List Message} (h : (pure x : Replies X) ms = some (y, rest)) :
+    x = y ∧ ms = rest := by
+  simpa [pure, StateT.pure] using h
+
+theorem next_reads {f : Format X} {ms : List Message} {x : X} {rest : List Message}
+    (h : Replies.next f ms = some (x, rest)) : ∃ m, ms = m :: rest ∧ f.codec.decode m = some x := by
+  cases ms with
+  | nil => simp [Replies.next] at h
+  | cons m ms =>
+    simp only [Replies.next] at h
+    cases e : f.codec.decode m with
+    | none => simp [e] at h
+    | some y => simp [e] at h; exact ⟨m, by rw [h.2], by rw [e, h.1]⟩
+
+theorem takes_pure (x : X) : Takes (pure x : Replies X) 0 := fun _ _ _ h => by
+  obtain ⟨_, rfl⟩ := pure_reads h; simp
+
+theorem takes_bind {r : Replies X} {g : X → Replies Y} {a b : Nat} (hr : Takes r a) (hg : ∀ x, Takes (g x) b) :
+    Takes (r >>= g) (a + b) := fun ms y rest h => by
+  obtain ⟨x, ms', e₁, e₂⟩ := bind_reads h
+  obtain ⟨l₁, rfl⟩ := hr _ _ _ e₁
+  obtain ⟨l₂, rfl⟩ := hg x _ _ _ e₂
+  simp only [List.length_drop, List.drop_drop] at l₂ ⊢
+  exact ⟨by omega, trivial⟩
+
+theorem takes_next (f : Format X) : Takes (Replies.next f) 1 := fun _ _ _ h => by
+  obtain ⟨m, rfl, _⟩ := next_reads h; simp
+
+theorem takes_vectorM {r : Replies X} {k : Nat} (h : Takes r k) : ∀ n, Takes (vectorM r n) (n * k)
+  | 0 => by simpa [vectorM] using takes_pure _
+  | n + 1 => by
+    rw [vectorM, show (n + 1) * k = k + (n * k + 0) by rw [Nat.succ_mul, Nat.add_zero, Nat.add_comm]]
+    exact takes_bind h fun _ => takes_bind (takes_vectorM h n) fun _ => takes_pure _
+
+theorem takes_listM {r : Replies X} {k : Nat} (h : Takes r k) : ∀ n, Takes (listM r n) (n * k)
+  | 0 => by simpa [listM] using takes_pure _
+  | n + 1 => by
+    rw [listM, show (n + 1) * k = k + (n * k + 0) by rw [Nat.succ_mul, Nat.add_zero, Nat.add_comm]]
+    exact takes_bind h fun _ => takes_bind (takes_listM h n) fun _ => takes_pure _
+
+theorem takes_mapM {A : Type} (g : A → Replies X) (h : ∀ a, ∃ k, Takes (g a) k) :
+    ∀ xs : List A, ∃ k, Takes (xs.mapM g) k
+  | [] => ⟨0, by simpa using takes_pure _⟩
+  | a :: xs => by
+    obtain ⟨k, hk⟩ := h a
+    obtain ⟨k', hk'⟩ := takes_mapM g h xs
+    rw [List.mapM_cons]
+    exact ⟨_, takes_bind hk fun _ => takes_bind hk' fun _ => takes_pure _⟩
+
+/-- **A value read at message p** is its message's, the rest after it. -/
+theorem next_drop {f : Format X} {ms : List Message} {p : Nat} {x : X} {rest : List Message}
+    (h : Replies.next f (ms.drop p) = some (x, rest)) :
+    rest = ms.drop (p + 1) ∧ (ms[p]?).bind f.codec.decode = some x := by
+  obtain ⟨m, e, d⟩ := next_reads h
+  refine ⟨?_, ?_⟩
+  · have := congrArg List.tail e
+    rw [List.tail_drop] at this
+    exact this.symm
+  · have := congrArg (·[0]?) e
+    simp only [List.getElem?_drop, Nat.add_zero, List.getElem?_cons_zero] at this
+    rw [this]; exact d
+
+/-- **n values read one a message from message p** are their messages', the rest after them. -/
+theorem vectorM_drop (f : Format X) (ms : List Message) : ∀ (n p : Nat) (v : Fin n → X) (rest : List Message),
+    vectorM (Replies.next f) n (ms.drop p) = some (v, rest) →
+      rest = ms.drop (p + n) ∧ ∀ i : Fin n, (ms[p + i.val]?).bind f.codec.decode = some (v i)
+  | 0, p, v, rest, h => by
+    obtain ⟨-, rfl⟩ := pure_reads (by simpa [vectorM] using h)
+    exact ⟨rfl, fun i => i.elim0⟩
+  | n + 1, p, v, rest, h => by
+    rw [vectorM] at h
+    obtain ⟨x, ms', e₁, e₂⟩ := bind_reads h
+    obtain ⟨xs, ms'', e₃, e₄⟩ := bind_reads e₂
+    obtain ⟨hv, rfl⟩ := pure_reads e₄
+    subst hv
+    obtain ⟨rfl, d⟩ := next_drop e₁
+    obtain ⟨rfl, ih⟩ := vectorM_drop f ms n (p + 1) xs ms'' e₃
+    refine ⟨by rw [Nat.add_assoc, Nat.add_comm 1 n], fun i => ?_⟩
+    cases i using Fin.cases with
+    | zero => simpa using d
+    | succ i => simpa [Nat.add_assoc, Nat.add_comm 1] using ih i
+
+end readers
+
+/-- Builds a `Takes` for a reader of `next`s, vectors, lists and pairs; leaves what it cannot. -/
+macro "takes_step" : tactic => `(tactic| first
+  | exact takes_pure _
+  | exact takes_next _
+  | exact takes_listM (takes_next _) _
+  | exact takes_vectorM (takes_next _) _
+  | apply takes_bind
+  | (intro x; rcases x with ⟨_, _, _⟩; dsimp only)
+  | (intro x; rcases x with ⟨_, _⟩; dsimp only)
+  | intro _)
 
 end Constructions.FlockTyped

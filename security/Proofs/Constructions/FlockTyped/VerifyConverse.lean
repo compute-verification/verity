@@ -1,6 +1,6 @@
 import Proofs.Constructions.FlockTyped.VerifyForward
 
-/-! **What the new verifier accepts, the deployed one accepts** (`verify_of_verifyBytes`). The typed session's check
+/-! **What the typed verifier accepts, the deployed one accepts** (`verify_of_verifyBytes`). The typed session's check
 with the tests makes both reps' programs run on every record that fits their coins with some bytes (`session_runs`);
 running a rep's program on the record that retains exactly those bytes shows they are the rep's frames
 (`repProg_emitted`), so the stream, which answers its frames (`framed`), fits too, and `verifyRep` accepts
@@ -186,7 +186,7 @@ theorem publics_forIn {st : Stmt} {sess : RunRecord} (h : publicsAccepted st ses
   | error => rw [e] at this; cases this
   | ok u => rfl
 
-/-- **The deployed verifier accepts what the new one accepts**: a one-table session of a statement whose ranges have
+/-- **The deployed verifier accepts what the typed one accepts**: a one-table session of a statement whose ranges have
     their circuit's slot types and that retains its rounds' bytes, under `hm96-sha512/v1`. -/
 theorem verify_of_verifyBytes (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (hms : st.merkle = MerkleScheme.hm96Sha512) (retain : st.tags.retainRounds = true) (text : String)

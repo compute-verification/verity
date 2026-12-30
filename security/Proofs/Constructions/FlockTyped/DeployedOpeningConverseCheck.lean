@@ -79,7 +79,7 @@ theorem check_typed (pack : Word → F128) (word : F128 → Word) (node : ByteAr
       ((schedule S.m).zip ((typedAt pack word S.m cap p rs k b.total (levelsAt S.m - 1)).2.1.zip
         ((typedAt pack word S.m cap p rs k b.total (levelsAt S.m - 1)).2.2 ++ [(lastT pack word S.m cap p rs k b.total).2]))).zipIdx.all
         fun ((lv, cp, ps), l) => paths node leaf sb lv cp ps ((openingsOf S.m word p).getD l ⟨[], [], []⟩)) := by
-  rw [checkOpening_body]
+  unfold checkOpening checkFrom opened
   simp only [openingResponse, openingCoins, schedule_length, foldl_zip_range]
   rw [foldl_congr_mem _ (stepT pack word S.m p rs k) _ (fun a l hl => by
     rw [schedule_getD _ l (by simp at hl; omega)]; rfl)]

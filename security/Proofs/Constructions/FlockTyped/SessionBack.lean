@@ -27,10 +27,6 @@ omit [Add E] [Mul E] [OfNat E 0] in
 theorem reads_said (s : Said E) : Reads (Draws.next (num).said) ((num).said.write s) s :=
   reads_pair (reads_wide coin numberBits long back s.1) (reads_wide coin numberBits long back s.2)
 
-omit [Add E] [Mul E] [OfNat E 0] in
-theorem replied_number (e : E) : Replied (Replies.next num) [(num).write e] e :=
-  replied_next (reads_number coin numberBits long back e)
-
 include longDigest backDigest in
 omit [Add E] [Mul E] [OfNat E 0] in
 theorem replied_fold (m l : Nat) (f : Fold Digest E) (hr : lanesAt m l - 1 ≤ f.rounds.length)

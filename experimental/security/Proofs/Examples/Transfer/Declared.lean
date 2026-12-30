@@ -2,7 +2,7 @@ module
 
 public import security.Proofs.Examples.Transfer.TwoReads
 public import security.Proofs.Examples.Transfer.Stacking
-public import security.Proofs.Examples.Transfer.Chosen
+public import security.Proofs.Examples.Transfer.SharedSeed
 public import security.Proofs.Examples.Transfer.LogicalReads
 public import security.Proofs.Examples.Transfer.TwoMul
 public import security.Proofs.Examples.Transfer.RowScale
@@ -15,6 +15,9 @@ public import security.Proofs.Examples.Transfer.RowScale
 * Chosen.saved bounds saved bits when the circuit chooses and emits
   the addresses. Chosen.work and Chosen.zeroGates give the sharp
   threshold for forcing one gate per receipt under that choice.
+* SharedSeed.scheduled prices given schedules on one fixed snapshot.
+  SharedSeed.frontier minimizes over live address choices with a
+  single public seed bit and one saved bit.
 * Reads.passiveFrontier and Reads.frontier characterize two receiver models.
   TwoReads.optimal describes every exact two-gate circuit for two responses.
 * Read.exact prices logical NAND reads, including repeated addresses.

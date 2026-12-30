@@ -2,8 +2,8 @@ import Proofs.Constructions.FlockTyped.ConversationLaw
 import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 
 /-! Masked Flock's conversation, the laws of its run against any prover, from Flock's (`accepted_iff`,
-`prefix_order`): (a) the run is accepted exactly where its response reads and `maskedFlock` accepts it
-(`masked_run_law`); (b) the cap and the first repetition are fixed by the coins before them (`masked_session_order`). -/
+`prefix_order`): the run is accepted exactly where its response reads and `maskedFlock` accepts it
+(`masked_run_law`), and the cap and the first repetition are fixed by the coins before them (`masked_session_order`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
@@ -16,7 +16,7 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   (padding : E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
 
-/-- **(a) Any prover's run** (`MaskedRunLaw`). -/
+/-- **Any prover's run** (`MaskedRunLaw`). -/
 theorem masked_run_law : MaskedRunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω
     padding node leaf tauLeaf saltBits point low := by
   intro s σ c codecs fit
@@ -24,7 +24,7 @@ theorem masked_run_law : MaskedRunLaw coin numberBits digest digestBits D commit
     (readMaskedSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
 omit [Inhabited Digest] [DecidableEq Digest] in
-/-- **(b) at masked Flock** (`MaskedSessionOrder`). -/
+/-- **The masked session's order** (`MaskedSessionOrder`). -/
 theorem masked_session_order : MaskedSessionOrder (E := E) coin numberBits := by
   intro S σ c c' fc fc'
   constructor

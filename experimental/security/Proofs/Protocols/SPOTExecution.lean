@@ -14,9 +14,9 @@ variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
 private theorem replay_comp (g : Protocol (Send I p v) X Y) (k : Protocol (Send I p v) Y Z)
     (x : X → Message) :
-    replay (k.comp g) x = (replay g x >>= fun y => replay k y) := by
+    replay (g ≫ k) x = (replay g x >>= fun y => replay k y) := by
   unfold replay
-  rw [foldActions_comp]
+  exact foldActions_comp _ _ _ k g x
 
 private theorem wired (g : Protocol (Send I p v) X Y) (f : X → Z) (x : Z → Message) :
     replay (g.rewire f) x = replay g (x ∘ f) := by
@@ -105,7 +105,7 @@ private theorem mapped {k : Nat} (prepare : (Fin k → Message) → Option (List
         ∀ i : Fin n, match ms[i.val]? with
         | none => t i.castSucc = t i.succ
         | some m => (replay (body i) (fun _ => m)).run (t i.castSucc) = some (fun _ => y i,t i.succ) := by
-  simp only [Protocol.mapActive,Protocol.enabled,prepared,Thunk.get,Thunk.pure,replay_comp,branch,
+  simp only [Protocol.mapActive,Protocol.enabled,prepared,Thunk.get,Thunk.pure,comp,replay_comp,branch,
     Function.comp_id,Function.comp_apply,Sum.elim_inr,Protocol.inputs,Sum.elim_inl,Protocol.controls] at run
   cases h : prepare x with
   | none => simp only [h,Option.map_none,Option.any_none,Bool.false_eq_true,ite_false] at run; contradiction
@@ -176,6 +176,35 @@ theorem checkStatements_calls {k : Nat} (select : (Fin k → Message) → Option
   exact steps
 
 open Classical in
+/-- Any successful replay of one send consumes exactly the next transcript entry.
+    Its tag and width have already been checked by replay. -/
+theorem replay_step {i k : Nat} (op : Send I p v Nat k) (args : Vector (Fin i) k)
+    (rest : Protocol (Send I p v) (Fin (i + 1)) Y) (x : Fin i → Message)
+    {tag : Option (I v Message × Nat)} {m : Message} {ts : Transcript I v}
+    {out : Y → Message} {left : Transcript I v}
+    (run : (replay (.step op args rest) x).run ((tag, m) :: ts) = some (out, left)) :
+    (replay rest (fun j => if h : j.val < i then x ⟨j.val,h⟩ else m)).run ts = some (out, left) := by
+  simp only [step, replay, foldActions_action, foldActions_rewire, StateT.run_bind,
+    Option.bind_eq_bind, Option.bind_eq_some_iff] at run
+  obtain ⟨a, read, run⟩ := run
+  have : a = (m, ts) := by
+    have consumed (t : Option (I v Message × Nat)) (w : Nat)
+        (h : (do guard (tag = t ∧ m.length = w); some (m, ts)) = some a) : a = (m, ts) := by
+      simp [guard] at h
+      split at h
+      · exact (Option.some.inj h).symm
+      · contradiction
+    cases op <;> exact consumed _ _ read
+  subst a
+  have eq : Sum.elim x (fun _ : Unit => m) ∘ (fun j : Fin (i+1) =>
+      if h : j.val < i then Sum.inl ⟨j.val,h⟩ else Sum.inr ()) =
+      (fun j => if h : j.val < i then x ⟨j.val,h⟩ else m) := by
+    funext j
+    simp only [Function.comp_apply]
+    split <;> rfl
+  rw [eq] at run
+  exact run
+
 private theorem stages {A : Type} (first second : I v Message × Nat)
     (width : Nat) (witness : I p A) (commit : A → (Fin 2 → Message) → Option Message)
     (d a t r : Message) (ts : Transcript I v)
@@ -184,25 +213,11 @@ private theorem stages {A : Type} (first second : I v Message × Nat)
       (.verifier first) (.prover width witness commit) (.verifier second)) (fun _ => d)).run
         ((some first,a) :: (none,t) :: (some second,r) :: ts) = some (out,rest)) :
     out = #v[d,a,t,r].get ∧ rest = ts := by
-  simp only [spotStages,step,replay,foldActions_action,foldActions_ret,foldActions_rewire,StateT.run_bind,
-    Option.bind_eq_bind,Option.bind_eq_some_iff,StateT.run_pure,Option.pure_def,
-    Option.some.injEq,Prod.mk.injEq] at run
-  have read (tag : Option (I v Message × Nat)) (w : Nat) (m : Message) (tail : Transcript I v)
-      (z : Message × Transcript I v)
-      (h : (do guard (tag = tag ∧ m.length = w); some (m,tail)) = some z) :
-      z = (m,tail) := by
-    simp [guard] at h
-    split at h
-    · exact (Option.some.inj h).symm
-    · contradiction
-  obtain ⟨x,hx,y,hy,z,hz,h,eq⟩ := run
-  have X := read (some first) first.2 a ((none,t) :: (some second,r) :: ts) x hx
-  subst x
-  have Y := read none width t ((some second,r) :: ts) y hy
-  subst y
-  have Z := read (some second) second.2 r ts z hz
-  subst z
-  refine ⟨h.symm.trans ?_,eq.symm⟩
+  unfold spotStages at run
+  have done := replay_step _ _ _ _ (replay_step _ _ _ _ (replay_step _ _ _ _ run))
+  rw [returned] at done
+  obtain ⟨h, eq⟩ := Prod.mk.inj (Option.some.inj done)
+  refine ⟨h.symm.trans ?_, eq.symm⟩
   funext i
   match i with
   | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ => rfl

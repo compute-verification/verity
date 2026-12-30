@@ -146,7 +146,7 @@ theorem graph_turns {n : Nat} (N : Normalized I p v n) {g : Protocol (Local I) (
     cases (List.ofFn x ++ results seg).mapM id with
     | none => rfl
     | some xs => simp [answer, Local.test, away, Local.respond, PrivateInput.respond]; rfl
-  rw [Normalized.graph, play_comp_withInput, play_action]
+  rw [Normalized.graph, ← Dataflow.Program.comp, play_comp_withInput, play_action]
   rw [show ((play a N.transcript x).run []).2 = seg from done, args]
   change ((fun _ => answer a (nextTurn seg v) (Local.test v N.decide : Local I (n + N.slots.length))
     ((List.ofFn x ++ results seg).mapM id)), seg ++ [.turn (nextTurn seg v) v ((List.ofFn x ++ results seg).mapM id)

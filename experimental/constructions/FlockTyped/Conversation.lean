@@ -311,12 +311,6 @@ def verdictAt (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins 
     (decideSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
       saltBits low s) σ (sessionDraws coin numberBits c)
 
-/-- What the extractor reads of a run: the verdict, and the response. -/
-def transcript (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) :
-    Option Message × Option (SessionResponse Digest E E (constraints s)) :=
-  (verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits
-    low s σ c, response coin numberBits digest digestBits D commit constraints s σ c)
-
 /-! ## The honest prover -/
 
 /-- Coins of the schedule's lengths, every one zero: what the honest prover reads where a coin is not drawn yet. -/
@@ -350,7 +344,7 @@ def honestProver [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening
         (encode := encode) s a tape (completeCoins coin numberBits (constraints s)
           (split (sessionTurns (constraints s) numberBits) xs.tail).2.flatten)))[k]?
 
-/-! ## The honest session's order, phase by phase (what (c) needs) -/
+/-! ## The honest session's order, phase by phase, from which `HonestLaw` follows -/
 
 /-- **The first three phases' honest messages are fixed by the coins before them**, on any table and link claims, where
 the coins' codec writes its width and reads back what it writes. -/
@@ -389,7 +383,7 @@ structure Codecs : Prop where
   (longDigest : ∀ d, (digest.encode d).length = digestBits)
   (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
 
-/-- **(a) Any prover's run**: against coins of the schedule's lengths, the run of any prover σ is accepted exactly
+/-- **Any prover's run**: against coins of the schedule's lengths, the run of any prover σ is accepted exactly
 where every message comes, the response reads and `flock` accepts it. -/
 def RunLaw : Prop := ∀ s (σ : Strategy) (c : SessionCoins E (constraints s)), Codecs coin numberBits digest digestBits →
   c.Fit →
@@ -397,8 +391,8 @@ def RunLaw : Prop := ∀ s (σ : Strategy) (c : SessionCoins E (constraints s)),
     s σ c = some [true] ↔
     (response coin numberBits digest digestBits D commit constraints s σ c).any fun r => flockAt s r c)
 
-/-- **(b) at Flock**, for any prover σ and coins of the schedule's lengths: the cap, the first message, is the same
-whatever the coins; and the first 2 + |repetition| messages (the cap, the link points and every move of the first
+/-- **The session's order**, for any prover σ and coins of the schedule's lengths: the cap, the first message, is the
+same whatever the coins; and the first 2 + |repetition| messages (the cap, the link points and every move of the first
 repetition) are the same for two coins with the same link points and first repetition. -/
 def SessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : SessionCoins E S), c.Fit → c'.Fit →
   (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take 1 =
@@ -409,9 +403,9 @@ def SessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : Session
       (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take
         (2 + (repetitionTurns S numberBits).length))
 
-/-- **(c) The honest run**: against coins of the schedule's lengths, the honest prover's response is the session. -/
+/-- **The honest run**: against coins of the schedule's lengths, the honest prover's response is the session. -/
 def HonestLaw [Inhabited Digest] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
-  Codecs coin numberBits digest digestBits → 22 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →
+  Codecs coin numberBits digest digestBits → c.Fit →
   response coin numberBits digest digestBits D commit constraints s
     (honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
       saltBits low s a tape) c =
@@ -432,15 +426,17 @@ def ConversationCompleteness [Inhabited Digest] (s : DecidedStatement D commit)
       leaf saltBits low s σ c)
     (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ ε)
 
-/-- **Knowledge soundness on the run**: `KnowledgeSoundness` at the run of any prover of the conversation, read as its
-verdict and its response. -/
-def ConversationKnowledgeSoundness (s : DecidedStatement D commit) {Seed : Type}
-    (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s))) (seeds : List Seed)
-    (efficient : (Unit → Seed → Extractor (SessionCoins E (constraints s))
-      (Option Message × Option (SessionResponse Digest E E (constraints s))) (Opening D (Blind := Blind))) → Prop)
-    (e : Errors) (broken lost : Strategy → Nat) : Prop :=
-  KnowledgeSoundness D eval commit constraints s
-    (transcript coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits
-      low s) (fun t => t.1 = some [true]) points coins seeds efficient e broken lost
+/-- **Knowledge soundness on the run**: `KnowledgeSoundness` at any prover σ of the conversation, its run
+the response σ sends (`response`), the words above level 0 functions of the coins drawn before the move that sends
+their level's cap (`closeMove`). -/
+def ConversationKnowledgeSoundness (s : DecidedStatement D commit) (points : List (LinkPoints E (constraints s)))
+    (coins : List (RepetitionCoins E (constraints s))) (seeds : List (List (SessionCoins E (constraints s))))
+    (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
+      (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind))) → Prop)
+    (e : Errors) (list : Nat) : Prop :=
+  KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits low s
+    (Prover := Strategy) (response coin numberBits digest digestBits D commit constraints s)
+    (fun w l c => coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))) points coins seeds
+    efficient e list
 
 end Constructions.FlockTyped

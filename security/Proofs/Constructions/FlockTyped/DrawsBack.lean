@@ -16,13 +16,6 @@ variable {X Y : Type}
 
 theorem reads_pure (x : X) : Reads (pure x : Draws X) [] x := fun _ => rfl
 
-theorem reads_bind {r : Draws X} {f : X → Draws Y} {m₁ m₂ : Message} {x : X} {y : Y} (a : Reads r m₁ x)
-    (b : Reads (f x) m₂ y) : Reads (r >>= f) (m₁ ++ m₂) y := fun rest => by
-  rw [StateT.run_bind, List.append_assoc, a]
-  exact b rest
-
-theorem Reads.congr {r : Draws X} {m m' : Message} {x : X} (a : Reads r m x) (e : m = m') : Reads r m' x := e ▸ a
-
 theorem reads_vectorM (r : Draws X) (w : X → Message) (back : ∀ x, Reads r (w x) x) :
     ∀ (n : Nat) (v : Fin n → X), Reads (vectorM r n) (List.ofFn fun i => w (v i)).flatten v
   | 0, v => fun rest => by

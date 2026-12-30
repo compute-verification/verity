@@ -1,8 +1,9 @@
 import Proofs.Constructions.FlockTyped.TurnsLaw
 import Proofs.Constructions.FlockTyped.DrawsBack
 
-/-! Flock's conversation, the laws of its run against any prover: (a) the run is accepted exactly where its response
-reads and `flock` accepts it (`run_law`); (b) is `order_law` (`TurnsLaw.lean`). -/
+/-! Flock's conversation, the laws of its run against any prover: the run is accepted exactly where its response
+reads and `flock` accepts it (`run_law`), its response read from its prover's messages at their moves
+(`response_reads`), and its messages come in the order of the draws (`session_order`, from `order_law`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
@@ -61,15 +62,50 @@ theorem prefix_order (a b : List Move) (σ : Strategy) (d d' : List Message) (sa
       rw [show a.length + 1 = (t :: a).length from rfl, drawsIn_prefix]; exact same)
     simpa using this
 
-/-- **(a) Any prover's run** (`RunLaw`). -/
+/-- **The move after X**, where it is the prover's: it is the prover's message after X's, its draws X's. -/
+theorem send_after (X Y : List Move) :
+    (X ++ .send :: Y)[X.length]? = some .send ∧ sendsIn (X ++ .send :: Y) X.length = sendsIn X X.length ∧
+      drawsIn (X ++ .send :: Y) (X.length + 1) = drawCount X := by
+  refine ⟨by simp, ?_, ?_⟩
+  · simp [sendsIn, List.take_append_of_le_length (Nat.le_refl _)]
+  · rw [drawsIn, List.take_length_add_append, List.countP_append]; simp [drawCount, Move.isDraw]
+
+/-- **Any prover's run** (`RunLaw`). -/
 theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
     saltBits low := by
   intro s σ c codecs fit
   exact accepted_iff _ _ _ _ σ c _ (draws_back coin numberBits (constraints s) numberBits c fit)
     (readSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
+/-- **What a response that reads was read from**: the prover's messages, one a move of theirs; where move T is the
+    prover's, its message is the one the response was read from at T's place among them. For any prover. -/
+theorem response_reads (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s))
+    (m : SessionResponse Digest E E (constraints s))
+    (h : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
+    let ts := sessionTurns (constraints s) numberBits
+    ∃ sends, (readSession coin numberBits digest digestBits (constraints s)).all sends = some m ∧
+      sends.length = sendsIn ts ts.length ∧ ∀ T, ts[T]? = some .send →
+        ((chainMessages ts σ (sessionDraws coin numberBits c))[T]?).join = sends[sendsIn ts T]? := by
+  intro ts
+  unfold response at h
+  cases e : (chainMessages ts σ (sessionDraws coin numberBits c)).mapM id with
+  | none => rw [e] at h; simp at h
+  | some ms =>
+    rw [e, Option.bind_some] at h
+    have sent := eq_map_some e
+    have len : ms.length = ts.length := by
+      have := length_chainMessages ts σ (sessionDraws coin numberBits c)
+      rwa [sent, List.length_map] at this
+    refine ⟨(split ts ms).1, h, length_split _ ms len, fun T hT => ?_⟩
+    have := split_slotAt ts ms T len
+    rw [slotAt_send _ T hT] at this
+    simp only at this
+    rw [this, sent, List.getElem?_map]
+    cases ms[T]? <;> rfl
+
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
-/-- **(b) at Flock** (`SessionOrder`). -/
+/-- **The session's order** (`SessionOrder`). -/
 theorem session_order : SessionOrder (E := E) coin numberBits := by
   intro S σ c c' fc fc'
   constructor
@@ -99,5 +135,13 @@ theorem messages_of_coinsBefore (S : Constraints) (σ : Strategy) (c c' : Sessio
   cases t with
   | zero => simp
   | succ t => exact order_law _ σ _ _ t same
+
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
+/-- **Any reading of the messages before move t is fixed by the coins before it**, for any prover. -/
+theorem part_of_coinsBefore {X : Type} (S : Constraints) (σ : Strategy) (readPart : List (Option Message) → Option X)
+    (c c' : SessionCoins E S) (t : Nat) (same : coinsBefore coin numberBits c t = coinsBefore coin numberBits c' t) :
+    readPart ((chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take t) =
+      readPart ((chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take t) := by
+  rw [messages_of_coinsBefore coin numberBits S σ c c' t same]
 
 end Constructions.FlockTyped

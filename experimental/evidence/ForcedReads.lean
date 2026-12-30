@@ -47,7 +47,7 @@ private def run (o : Options) : Option (List (List Nat) × Bool) := do
   let (result, log) := ((prover o).play "prover" (coins (challenges o)) graph (fun _ => some [])).run []
   let some [accepted] := result () | none
   let messages ← (said log).dropLast.mapM id
-  return (decs (widthAt (widths S.widths events)) messages, accepted)
+  return (decs (widthAt (passWidths S.widths [events])) messages, accepted)
 
 -- The reference steps and the graph agree on every message, including the opening.
 #guard [false, true].all fun toy => (List.range 3).all fun sample =>
