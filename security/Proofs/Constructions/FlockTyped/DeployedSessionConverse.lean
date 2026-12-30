@@ -239,6 +239,42 @@ theorem session_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT
   rw [ex] at run₁
   exact ⟨extras, hx, run₀, run₁⟩
 
+/-- **The decoded proof is well shaped** for the typed check, against a cap: one ring switch slice of 128 numbers a
+    claim, and the opening's lists and digests as the run reads them (`Shape`). -/
+def Shaped (S : Constraints) (p : _root_.Flock.Proof) (cap : Array ByteArray) : Prop :=
+  p.ringSwitches.size = S.claims ∧ (∀ k < S.claims, (p.ringSwitches[k]!).size = 128) ∧ Shape S.m cap p.ligerito
+
+/-- **The coins have the schedule's counts**: the three phases' and the opening's, from round 0. -/
+def Counted (st : Stmt) (S : Constraints) (c : Array (Array F128)) : Prop :=
+  PhaseCoins st.m st.c.kLog S.claims c 0 ∧ Converse.Answered S.m c (openingStart S)
+
+/-- **The proof repeats the computed c**, which no typed equation reads. -/
+def Repeats (S : Constraints) (p : _root_.Flock.Proof) (c : Array (Array F128)) : Prop :=
+  p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c
+
+/-- **The typed session's check, with the facts it cannot see, makes both deployed repetitions run**: `session_runs`
+    with those facts one predicate a kind: both proofs well shaped against one cap, both coin arrays of the schedule's
+    counts, both proofs repeating their c. -/
+theorem session_accepts (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
+    (region_bytes : FlockVBridge.Family.RegionBytes st) (hms : st.merkle = MerkleScheme.hm96Sha512)
+    (sch : _root_.Flock.Schedule) (fast : _root_.Flock.fast100 st.m = some sch)
+    (p₀ p₁ : _root_.Flock.Proof) (points : Array (Array F128)) (two : points.size = 2)
+    (size : ∀ p ∈ points.toList, p.size = st.mPts) (c₀ c₁ : Array (Array F128)) :
+    let S := constraintsOf st h wf
+    let r := equations lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (sessionResponse S p₀ p₁)
+      ⟨linkPoints S points, repetitionCoins S (Converse.roundsOf c₀) (openingCoins S.m (Converse.roundsOf c₀)
+        (openingStart S)), repetitionCoins S (Converse.roundsOf c₁) (openingCoins S.m (Converse.roundsOf c₁)
+        (openingStart S))⟩
+    (Hold r.1 ∧ (∀ q ∈ r.2.1, q.Holds) ∧ r.2.2 = true) →
+      (p₁.cap = p₀.cap ∧ Shaped S p₀ p₀.cap ∧ Shaped S p₁ p₀.cap) → (Counted st S c₀ ∧ Counted st S c₁) →
+      (Repeats S p₀ c₀ ∧ Repeats S p₁ c₁) →
+      ∃ extras, st.extraClaims points = .ok extras ∧
+        RunsW c₀ (repProg (Setup.ofCircuit st) sch p₀ extras) 0 (openingEnd S.m (openingStart S)) () ∧
+        RunsW c₁ (repProg (Setup.ofCircuit st) sch p₁ extras) 0 (openingEnd S.m (openingStart S)) () := by
+  intro S r ⟨hr, hp, hb⟩ ⟨same, ⟨n₀, s₀, sh₀⟩, ⟨n₁, s₁, sh₁⟩⟩ ⟨⟨k₀, a₀⟩, ⟨k₁, a₁⟩⟩ ⟨e₀, e₁⟩
+  exact session_runs st h wf slots region_bytes hms sch fast p₀ p₁ same points two size n₀ n₁ s₀ s₁ sh₀ sh₁ c₀ c₁ k₀
+    k₁ a₀ a₁ e₀ e₁ hr hp hb
+
 end statement
 
 end Constructions.FlockTyped.Deployed
