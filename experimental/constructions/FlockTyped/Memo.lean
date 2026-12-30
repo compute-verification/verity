@@ -1,6 +1,6 @@
 /-! Tables of the prover: a table is the function it tabulates, computed once at the indices it holds, so a table changes
 what a computation costs and never what it is. A table is built where it is passed as an argument or bound by a `let`
-and read through `fn`, `entry` or `entry2`, which are never inlined: a `fun` around the read could rebuild the table on
+and read through `fn`, `entry` or `cell`, which are never inlined: a `fun` around the read could rebuild the table on
 every call. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -34,8 +34,8 @@ structure Memo (α : Type) where (size : Nat) (get : Nat → α)
 /-- A vector as a function of its indices. -/
 @[noinline] def entry {n : Nat} (v : Vector α n) (i : Fin n) : α := v[i]
 
-/-- A vector of vectors as a function of both indices. -/
-@[noinline] def entry2 {a b : Nat} (v : Vector (Vector α b) a) (i : Fin a) (j : Fin b) : α := v[i][j]
+/-- A table's cell at a row and a column. -/
+@[noinline] def cell {a b : Nat} (v : Vector (Vector α b) a) (i : Fin a) (j : Fin b) : α := v[i][j]
 
 /-- A vector as a function of the numbers, z past its end. -/
 @[noinline] def entryOr (z : α) {n : Nat} (v : Vector α n) (i : Nat) : α := if h : i < n then v[i] else z
@@ -47,9 +47,9 @@ structure Memo (α : Type) where (size : Nat) (get : Nat → α)
   funext i
   simp [entry]
 
-@[simp] theorem entry2_ofFn {a b : Nat} (f : Fin a → Fin b → α) :
-    entry2 (Vector.ofFn fun i => Vector.ofFn (f i)) = f := by
+@[simp] theorem cell_ofFn {a b : Nat} (f : Fin a → Fin b → α) :
+    cell (Vector.ofFn fun i => Vector.ofFn (f i)) = f := by
   funext i j
-  simp [entry2]
+  simp [cell]
 
 end Constructions.FlockTyped

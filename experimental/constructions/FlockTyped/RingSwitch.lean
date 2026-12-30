@@ -104,7 +104,7 @@ def ringSwitch (p : Packing E) (S : Constraints) (z : Table S) (cs : Fin S.claim
     (c : RingSwitchCoins E S) : Batched E E S × RingSwitchResponse E S :=
   let bits := memo (2^S.m) (bit z)
   let claims := Vector.ofFn cs
-  let slices := entry2 <| Vector.ofFn fun k : Fin S.claims =>
+  let slices := cell <| Vector.ofFn fun k : Fin S.claims =>
     let eq := eqTable (claims[k]).tail
     Vector.ofFn fun v : Fin 128 => (List.finRange (2^(S.m - 7))).foldl (fun acc y =>
       if bits.fn (128 * y.val + v.val) then acc + eq[y] else acc) 0
@@ -115,7 +115,7 @@ theorem ringSwitch_eq (p : Packing E) (S : Constraints) (z : Table S) (cs : Fin 
       let slices := fun k (v : Fin 128) => (List.finRange (2^(S.m - 7))).foldl (fun acc y =>
         if bit z (128 * y.val + v.val) then acc + eqAt (cs k).tail y.val else acc) 0
       (⟨switchTotal p S ⟨slices⟩ c, switchBasis p S cs c⟩, ⟨slices⟩) := by
-  simp only [ringSwitch, memo_fn, entry2_ofFn, entry_ofFn, Fin.getElem_fin, Vector.getElem_ofFn, eqTable_get]
+  simp only [ringSwitch, memo_fn, cell_ofFn, entry_ofFn, Fin.getElem_fin, Vector.getElem_ofFn, eqTable_get]
 
 end honest
 
