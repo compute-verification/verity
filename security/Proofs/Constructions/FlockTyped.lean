@@ -202,6 +202,7 @@ import Proofs.Constructions.FlockTyped.ConversationSound
 import Proofs.Constructions.FlockTyped.ConversationListSize
 import Proofs.Constructions.FlockTyped.OpeningCoinBlocks
 import Proofs.Constructions.FlockTyped.OpeningSoundRun
+import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 
 /-!
 # The proofs about Flock and masked Flock
@@ -331,6 +332,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts its
   hypotheses, and the exhaustive soundness at it (`openingBound`, `opening_sound_run`,
   `conversation_sound_exhaustive_run`).
+* `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
+  discharged (`levels_good`, `m_range`, `Deployed.opening_sound_deployed`,
+  `Deployed.conversation_sound_exhaustive_deployed`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
