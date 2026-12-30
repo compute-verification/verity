@@ -127,7 +127,7 @@ theorem formStep_is (S : Constraints) (p : _root_.Flock.LincheckProof) (j : Fin 
 theorem formEnd_is (S : Constraints) (p : _root_.Flock.LincheckProof) (x : FrontSeam)
     (ev : Evaluations F128 (Affine F128 (padCount S)) S) (a : FormIs x.a ev.a) (b : FormIs x.b ev.b) (rs : Array Round)
     (k : ℕ) : let c := lincheckCoins S rs k
-    FormIs (formEnd S p x rs k).1 (claimAfter c.rounds (ev.a * c.α + ev.b + c.β) (lincheckForms S p).rounds) := by
+    FormIs (formEnd S p x rs k).1 (lincheckRounds c.rounds (ev.a * c.α + ev.b + c.β) (lincheckForms S p).rounds) := by
   intro c
   have start := ((a.scale c.α).add b).addConst c.β
   have key : ∀ n (hn : n ≤ S.kLog - 6), FormIs ((List.range' 0 n).foldl
@@ -206,7 +206,7 @@ theorem formOut_is (S : Constraints) (st : Setup) (realizes : FoldRealizes st.fo
   have wsize := folded_size S st.fold realizes size hw
   have rowSize : (formRow S p).size = 64 := by simp [formRow]
   have row := (formEnd_is S p x ev seam.a seam.b t.rounds t.k).add (FormIs.dot (k := padCount S) wsize rowSize
-    (v := fold 64 (S.kLog - 6) (lincheckCoins S t.rounds t.k).rounds (lincheckCircuit lagrange S ev.z ev.ρ
+    (v := lincheckFold (S.kLog - 6) (lincheckCoins S t.rounds t.k).rounds (lincheckCircuit lagrange S ev.z ev.ρ
       (lincheckCoins S t.rounds t.k).α (lincheckCoins S t.rounds t.k).β))
     (fun i => by rw [entries i.val i.isLt, seam.z]; rfl) (formRow_is S p))
   have value := FormIs.dot (k := padCount S) (skipWeights_size ((t.rounds[t.k + 2 + (S.kLog - 6)]!).coins.getD 0 0)) rowSize

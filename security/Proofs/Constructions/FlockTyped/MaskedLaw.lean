@@ -66,7 +66,7 @@ theorem eval_dot (u : Fin 64 → Affine F k) (v : ℕ → F) (h : Fin k → F) :
   | cons s l ih => rw [List.foldr_cons, List.foldr_cons, eval_add, eval_mul, ih]
 
 theorem eval_rounds (q : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k) (h : Fin k → F) :
-    (claimAfter r c q).eval h = claimAfter r (c.eval h) fun i => ((q i).1.eval h, (q i).2.eval h) :=
+    (lincheckRounds r c q).eval h = lincheckRounds r (c.eval h) fun i => ((q i).1.eval h, (q i).2.eval h) :=
   eval_foldl h _ (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (fun c i => eval_update c (q i) (r i) h) c
 
 /-- **The lincheck's check behind the pads.** Run on the forms in the pads, its claim and its equation, at the pads,

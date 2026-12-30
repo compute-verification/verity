@@ -82,7 +82,7 @@ theorem lincheck_equation_iff (realizes : FoldRealizes c S.model) (same : Output
   obtain ⟨size, coins⟩ := lincheckEnd_coins S zc p t
   have entries := folded_eq S c realizes _ _ _ _ _ w ev.ρ (lincheckCoins S t.rounds t.k).rounds same.ρ_size same.ρ size
     coins hw
-  have left : _root_.Flock.dot w p.zPartial = dot (lincheckResponse S p).row (fold 64 (S.kLog - 6)
+  have left : _root_.Flock.dot w p.zPartial = dot (lincheckResponse S p).row (lincheckFold (S.kLog - 6)
       (lincheckCoins S t.rounds t.k).rounds (lincheckCircuit lagrange S ev.z ev.ρ (lincheckCoins S t.rounds t.k).α
         (lincheckCoins S t.rounds t.k).β)) := by
     refine (dot_sum w _ (folded_size S c realizes size hw)).trans (Eq.trans ?_ (dot_fin _ _).symm)

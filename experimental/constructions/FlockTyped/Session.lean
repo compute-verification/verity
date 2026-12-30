@@ -47,19 +47,40 @@ variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 �
 
 /-! ## One repetition, and the session -/
 
+/-- What a repetition's check computes at a cost, and how: the circuit's folded row, the ring switch's basis in some
+    form, and the sums the opening reads of the basis. -/
+structure CheckParts (E : Type) (S : Constraints) where
+  (fold : RowFold E S)
+  (form : BasisForm E S)
+  (sums : form.Basis → BasisSums E)
+
+/-- Each by its definition: `foldedRow`, and the basis as its table. -/
+abbrev plainParts (S : Constraints) : CheckParts E S :=
+  ⟨foldedRow lagrange S, basisTable packing S, fun basis => (⟨0, basis⟩ : Batched E E S).sums⟩
+
 def repetition [Inhabited Digest] (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) : Openings Digest × RepetitionResponse Digest E E S :=
-  let (ev, zr) := zerocheck lagrange skip pinned S w.table c.zerocheck
-  let (ab, lr) := lincheck lagrange S w.table ev c.lincheck
-  let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.ringSwitch
+  let ((b, _), zr, lr, sr) := honestFront lagrange skip pinned packing S w.table links c
   opening ω node leaf low saltBits packing.pack packing.bit S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
 
-/-- Its equations, its product, and the check still owed on the openings. -/
+/-- **Its check**, against the table's cap r: the front's, then the opening's on the batched claim it leaves. It returns
+    the equations, the product, and whether every length is the schedule's and every path verifies. `parts` says how the
+    costly parts are computed. -/
 def checkRepetition [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (r : List Digest) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) :
-    (Openings Digest → List (Equation A) × Bool) × List (Equation A) × Product A :=
-  let f := front lagrange skip pinned packing S links m c
-  (checkOpening ω packing.pack low node leaf saltBits S r f.1 m.opening c.opening, f.2)
+    (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) (o : Openings Digest)
+    (parts : CheckParts E S := plainParts lagrange packing S) : List (Equation A) × Product A × Bool :=
+  let (b, es, p) := checkFront lagrange skip pinned packing S links m.zerocheck m.lincheck m.ringSwitch c parts.fold parts.form
+  let (opens, paths) := checkOpeningOn ω packing.pack low node leaf saltBits S r b.total (parts.sums b.basis) m.opening
+    c.opening o
+  (es ++ opens, p, paths)
+
+theorem checkRepetition_eq [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (r : List Digest)
+    (links : Fin (2 * S.regions.length) → Claim E A S) (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S)
+    (o : Openings Digest) : checkRepetition lagrange skip pinned packing ω node leaf saltBits low S r links m c o =
+      let f := front lagrange skip pinned packing S links m c
+      let v := checkOpening ω packing.pack low node leaf saltBits S r f.1 m.opening c.opening o
+      (f.2.1 ++ v.1, f.2.2, v.2) := rfl
+
 local notation "rep" => repetition lagrange skip pinned packing ω node leaf saltBits low
 local notation "checkRep" => checkRepetition lagrange skip pinned packing ω node leaf saltBits low
 
@@ -73,15 +94,15 @@ def session [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (B
   let (o₂, second) := rep (constraints s) (w.repetition saltBits 1) (link (constraints s) c.points) c.second
   ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩
 
-/-- Every equation of both repetitions and of their owed checks, both repetitions' products, and whether every path
-    verifies. -/
-def equations [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse Digest E A S) (c : SessionCoins E S) :
-    List (Equation A) × List (Product A) × Bool :=
+/-- Every equation of both repetitions, both products, and whether every path verifies. The equations' order carries no
+    meaning: every one must hold. -/
+def equations [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (m : SessionResponse Digest E A S) (c : SessionCoins E S)
+    (parts : CheckParts E S := plainParts lagrange packing S) : List (Equation A) × List (Product A) × Bool :=
   let links := fun i => (link S c.points i).lift
-  let (owed₁, e₁, p₁) := checkRep S m.root links m.first c.first
-  let (owed₂, e₂, p₂) := checkRep S m.root links m.second c.second
-  (e₁ ++ e₂ ++ (owed₁ m.openings.1).1 ++ (owed₂ m.openings.2).1, [p₁, p₂],
-    (owed₁ m.openings.1).2 && (owed₂ m.openings.2).2)
+  let check := fun r c o => checkRepetition lagrange skip pinned packing ω node leaf saltBits low S m.root links r c o parts
+  let (e₁, p₁, paths₁) := check m.first c.first m.openings.1
+  let (e₂, p₂, paths₂) := check m.second c.second m.openings.2
+  (e₁ ++ e₂, [p₁, p₂], paths₁ && paths₂)
 local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
   (packing := packing) (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
   (D := D) (commit := commit) (constraints := constraints) (encode := encode)
@@ -175,15 +196,15 @@ def LinkCorrect : Prop := ∀ S (z : Table S) (points : LinkPoints E S) i, Satis
 /-! ## The composed laws: the honest responses pass their checks -/
 
 /-- **A repetition's law**: on a satisfying table, coins whose drawn outer coordinates are not 1 and whose opening's
-    have the schedule's lengths, and a tape that holds the salts, the honest repetition's equations and product hold,
-    and so does its owed check on its openings at the table's cap. -/
+    have the schedule's lengths, and a tape that holds the salts, the check of the honest repetition at the table's cap
+    gives equations and a product that hold and a true bit. -/
 def RepetitionCorrect [DecidableEq Digest] [Inhabited Digest] : Prop := ∀ S (w : Witness S) (points : LinkPoints E S) (c : RepetitionCoins E S),
   Satisfies S w.table → 22 ≤ S.m → S.m ≤ 35 → (∀ i, c.zerocheck.outer i ≠ 1) → c.opening.Fit S →
   w.Salted saltBits →
   let r := rep S w (link S points) c
   let chk := checkRep S (commitment ω node leaf saltBits packing.pack packing.bit S w) (fun i => (link S points i).lift)
-    r.2 c
-  Hold chk.2.1 ∧ chk.2.2.Holds ∧ Hold (chk.1 r.1).1 ∧ (chk.1 r.1).2 = true
+    r.2 c r.1
+  Hold chk.1 ∧ chk.2.1.Holds ∧ chk.2.2 = true
 
 /-- **The session's law**: where the encoded table satisfies the constraints, both repetitions' coins are as
     `RepetitionCorrect` asks and the tape holds both repetitions' salts, Flock accepts the honest session. -/

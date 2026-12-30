@@ -80,10 +80,12 @@ def lane (claim : Wide A) (m : Said A) (r : Wide E) : Wide A :=
   letI : Zero (Wide A) := ⟨⟨Sent.zero E, Sent.zero E⟩⟩
   update claim (claim + m.1, m.2) r
 
-/-- **The lane rounds**: from the claim and its message, each coin, then the message after it. -/
-def lanes : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A
-  | s, m :: ms, r :: rs => lanes (lane s.1 s.2 r, m) ms rs
-  | s, _, _ => s
+/-- **The lane rounds**: from the claim and its message, each coin, then the message after it. `keep` stores each round's
+    claim, for numbers that are functions and would be evaluated again at every round. -/
+def lanes (s : Wide A × Said A) (ms : List (Said A)) (rs : List (Wide E)) (keep : Wide A → Wide A := id) : Wide A × Said A :=
+  match ms, rs with
+  | m :: ms, r :: rs => lanes (keep (lane s.1 s.2 r), m) ms rs keep
+  | _, _ => s
 
 /-- **A batch**: a claim of value y and message m, at the coin β, joined to the running one. -/
 def join (s : Wide A × Said A) (y : Wide A) (m : Said A) (β : E) : Wide A × Said A :=
