@@ -1,13 +1,14 @@
 import Proofs.Constructions.FlockTyped.DeployedSession
 import Proofs.Constructions.FlockTyped.DeployedSessionFrames
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse7
 
 /-! **The typed check of one repetition makes the deployed repetition run**, in the old tree's form over a coin array:
 where `checkRepetition`'s equations, product and owed opening check hold on the decoded proof's numbers and the
 coins of an array c, with the proof's cap as the root and the computed c repeated in the proof, the rep's transcript
 program (`repProg`) runs from round 0 to the opening's last round, from any pending bytes, on every record whose rounds
 are c's and retained the bytes the verifier frames and whose rounds hold the coins they issued (`RunsW`,
-`repetition_runs`). The deployed opening's run enters as one named statement, `OpeningConverse`, over the record fact
-its proof names. -/
+`repetition_runs`). The opening's own part is its converse, `ligerito_of_typed_hm96`, on the opening's coin counts
+(`Converse.Answered`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine Verity
@@ -24,23 +25,23 @@ def RunsW {β : Type} (c : Array (Array F128)) (y : _root_.Flock.Transcript.TM �
     its queries. -/
 def openingEnd (m k : ℕ) : ℕ := startAt m k (levelsAt m - 1) + 7
 
-/-- **The typed opening check makes the deployed opening run.** Where the typed opening check's last equation holds
-    and its bit is true, on the response and openings read from the deployed proof, the coins read from the coin
-    array c from the round after a ring switch read from round k₀, and the typed batched claim, with the shape the run
-    reads and the record fact `Answered` of c, the deployed opening runs over c on the batched total and the switched
-    claims. Its proof is the opening's converse. -/
-def OpeningConverse (Answered : ℕ → Array (Array F128) → ℕ → Prop) : Prop :=
-  ∀ (sch : _root_.Flock.Schedule) (S : Constraints) (claims : Array _root_.Flock.Claim)
-    (cs : Fin S.claims → Claim F128 F128 S), (∀ k : Fin S.claims, IsClaim S claims[k.val]! (cs k)) →
-    ∀ (rs : Array (Array F128)) (cap : Array ByteArray) (p : LigeritoProof) (c : Array (Array F128)) (k₀ : ℕ),
-    _root_.Flock.fast100 S.m = some sch → Shape S.m cap p → Answered S.m c (k₀ + S.claims + 1) →
-    let b := (checkRingSwitch packing S cs (ringSwitchResponse S rs) (ringSwitchCoins S (coinRounds c) k₀)).1
-    let check := checkOpening omega packing.pack low hmNode hmLeaf 1536 S (cap.toList.map root) b
-      (openingResponse S.m p) (openingCoins S.m (coinRounds c) (k₀ + S.claims + 1)) (openingsOf S.m word p)
-    Hold check.1 → check.2 = true →
-    RunsT c (_root_.Flock.ligerito MerkleScheme.hm96Sha512 sch b.total cap p
-      (_root_.Flock.basis (switched S claims (coinRounds c) k₀))) (k₀ + S.claims + 1)
-      (openingEnd S.m (k₀ + S.claims + 1)) ()
+theorem dims_sum (m : ℕ) (low : 22 ≤ m) (high : m ≤ 35) :
+    firstLanes m + 3 * (levelsAt m - 1) + lastCols m = m - 7 := by
+  interval_cases m <;> decide
+
+/-- The opening's original point and its last level's columns span the table's m − 7 coordinates. -/
+theorem origT_lanes (m : ℕ) (low : 22 ≤ m) (high : m ≤ 35) (rs : Array Round) (k : ℕ) :
+    (origT (Converse.lanesOf m rs k 0) (Converse.lanesAfter m rs k)).length + lastCols m = m - 7 := by
+  have hfour : ∀ x ∈ Converse.lanesAfter m rs k, x.length = 4 := by
+    intro x hx
+    simp only [Converse.lanesAfter, List.mem_map, List.mem_range] at hx
+    obtain ⟨j, _, rfl⟩ := hx
+    rw [Converse.lanesOf_length, Converse.levelAt_lanes _ _ (by omega)]
+  have hlen : (Converse.lanesAfter m rs k).length = levelsAt m - 1 := by simp [Converse.lanesAfter]
+  have hinit : (Converse.lanesOf m rs k 0).length = firstLanes m := by rw [Converse.lanesOf_length]; simp [levelAt]
+  unfold origT
+  rw [Converse.tails_length _ hfour, hinit, hlen]
+  exact dims_sum m low high
 
 /-! ## The three phases' typed checks, at a record's rounds -/
 
@@ -84,25 +85,24 @@ variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
 /-- **The typed check of one repetition makes the deployed repetition's program run**, over a coin array c. Taken:
     the statement's slot types and region bytes, which the deployed setup checks; the merkle scheme `hm96-sha512/v1`
-    and a schedule `fast100` serves; the proof's ring switch slices, its shape (`Shape`) and its repeated c; c's coin
-    counts for the three phases and the record fact the opening's converse names; and `OpeningConverse`. -/
+    and a schedule `fast100` serves; the proof's ring switch slices, its shape (`Shape`) and its repeated c; and c's
+    coin counts, the three phases' (`PhaseCoins`) and the opening's (`Converse.Answered`). -/
 theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (region_bytes : FlockVBridge.Family.RegionBytes st) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (sch : _root_.Flock.Schedule) (fast : _root_.Flock.fast100 st.m = some sch)
-    (Answered : ℕ → Array (Array F128) → ℕ → Prop) (converse : OpeningConverse Answered)
     (p : _root_.Flock.Proof) (points : Array (Array F128)) (two : points.size = 2)
     (size : ∀ p ∈ points.toList, p.size = st.mPts)
     (count : p.ringSwitches.size = (constraintsOf st h wf).claims)
     (slices : ∀ k < (constraintsOf st h wf).claims, (p.ringSwitches[k]!).size = 128)
     (shape : Shape (constraintsOf st h wf).m p.cap p.ligerito) (c : Array (Array F128))
     (counts : PhaseCoins st.m st.c.kLog (constraintsOf st h wf).claims c 0)
-    (answered : Answered (constraintsOf st h wf).m c (openingStart (constraintsOf st h wf))) :
+    (answered : Converse.Answered (constraintsOf st h wf).m c (openingStart (constraintsOf st h wf))) :
     let S := constraintsOf st h wf
     let links := fun j => (link S (linkPoints S points) j).lift
     let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
-      (repetitionCoins S (coinRounds c) (openingCoins S.m (coinRounds c) (openingStart S)))
-    p.zerocheck.finalC = (zcAt S p (coinRounds c)).1.c → Hold check.2.1 → check.2.2.Holds →
+      (repetitionCoins S (Converse.roundsOf c) (openingCoins S.m (Converse.roundsOf c) (openingStart S)))
+    p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c → Hold check.2.1 → check.2.2.Holds →
       Hold (check.1 (openingsOf S.m word p.ligerito)).1 → (check.1 (openingsOf S.m word p.ligerito)).2 = true →
       ∃ extras, st.extraClaims points = .ok extras ∧
         RunsW c (repProg (Setup.ofCircuit st) sch p extras) 0 (openingEnd S.m (openingStart S)) () := by
@@ -110,7 +110,7 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
   have m : S.m = st.m := constraintsOf_m st h wf
   have hm : 14 ≤ st.m := by have := Refine.exec_fast100_ge fast; omega
   have unlift : links = fun j => link S (linkPoints S points) j := funext fun j => lift_self _
-  set R := coinRounds c with hR
+  set R := Converse.roundsOf c with hR
   have hq₀ : Hold (checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
       (repetitionCoins S R (openingCoins S.m R (openingStart S)))).2.1 := hq
@@ -131,8 +131,22 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
       (openingsOf S.m word p.ligerito)).2 = true := hb₀
   obtain ⟨extras, hx⟩ := FlockVBridge.Family.extraClaims_exists st points region_bytes
   refine ⟨extras, hx, ?_⟩
-  obtain ⟨hle, hrun⟩ := converse sch S (claimsOf (claimsAt S p points R)) (claimsAt S p points R)
-    (claimsOf_isClaim _) p.ringSwitches p.cap p.ligerito c (switchStart S) (by rw [m]; exact fast) shape answered hoR hbR
+  have low : 22 ≤ S.m := by rw [m]; exact Refine.exec_fast100_ge fast
+  have high : S.m ≤ 35 := by rw [m]; exact fast100_le fast
+  have seven : ∀ k : Fin S.claims, (R[switchStart S + k.val]!).coins.size = 7 := fun k => by
+    have e := Converse.coinsAt_roundsOf c (switchStart S + k.val)
+    unfold coinsAt at e
+    rw [e]
+    have := counts.points k.val k.isLt
+    have kl : S.kLog = st.c.kLog := rfl
+    rwa [show 0 + 3 + (st.m - 6) + 3 + (st.c.kLog - 6) + k.val = switchStart S + k.val by unfold switchStart; omega]
+      at this
+  obtain ⟨width, basis⟩ := basis_residual S (claimsOf (claimsAt S p points R)) (claimsAt S p points R)
+    (claimsOf_isClaim _) R (switchStart S) seven _ _ (lastCols S.m)
+    (origT_lanes S.m low high R (switchStart S + S.claims + 1))
+  obtain ⟨hle, hrun⟩ := Converse.ligerito_of_typed_hm96 S low high sch (by rw [m]; exact fast) p.cap p.ligerito
+    (_root_.Flock.basis (switched S (claimsOf (claimsAt S p points R)) R (switchStart S))) (rsAt S p points R).1 c
+    (switchStart S + S.claims + 1) answered shape width basis hoR hbR
   refine ⟨Nat.zero_le _, fun P => ?_⟩
   obtain ⟨P', F₂, hF₂⟩ := hrun ByteArray.empty
   have kl : S.kLog = st.c.kLog := rfl
@@ -185,7 +199,6 @@ theorem repetition_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.Jso
 theorem session_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (region_bytes : FlockVBridge.Family.RegionBytes st) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (sch : _root_.Flock.Schedule) (fast : _root_.Flock.fast100 st.m = some sch)
-    (Answered : ℕ → Array (Array F128) → ℕ → Prop) (converse : OpeningConverse Answered)
     (p₀ p₁ : _root_.Flock.Proof) (same : p₁.cap = p₀.cap) (points : Array (Array F128)) (two : points.size = 2)
     (size : ∀ p ∈ points.toList, p.size = st.mPts)
     (count₀ : p₀.ringSwitches.size = (constraintsOf st h wf).claims)
@@ -196,13 +209,13 @@ theorem session_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT
     (shape₁ : Shape (constraintsOf st h wf).m p₀.cap p₁.ligerito) (c₀ c₁ : Array (Array F128))
     (counts₀ : PhaseCoins st.m st.c.kLog (constraintsOf st h wf).claims c₀ 0)
     (counts₁ : PhaseCoins st.m st.c.kLog (constraintsOf st h wf).claims c₁ 0)
-    (answered₀ : Answered (constraintsOf st h wf).m c₀ (openingStart (constraintsOf st h wf)))
-    (answered₁ : Answered (constraintsOf st h wf).m c₁ (openingStart (constraintsOf st h wf))) :
+    (answered₀ : Converse.Answered (constraintsOf st h wf).m c₀ (openingStart (constraintsOf st h wf)))
+    (answered₁ : Converse.Answered (constraintsOf st h wf).m c₁ (openingStart (constraintsOf st h wf))) :
     let S := constraintsOf st h wf
     let r := equations lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (sessionResponse S p₀ p₁)
-      ⟨linkPoints S points, repetitionCoins S (coinRounds c₀) (openingCoins S.m (coinRounds c₀) (openingStart S)),
-        repetitionCoins S (coinRounds c₁) (openingCoins S.m (coinRounds c₁) (openingStart S))⟩
-    p₀.zerocheck.finalC = (zcAt S p₀ (coinRounds c₀)).1.c → p₁.zerocheck.finalC = (zcAt S p₁ (coinRounds c₁)).1.c →
+      ⟨linkPoints S points, repetitionCoins S (Converse.roundsOf c₀) (openingCoins S.m (Converse.roundsOf c₀) (openingStart S)),
+        repetitionCoins S (Converse.roundsOf c₁) (openingCoins S.m (Converse.roundsOf c₁) (openingStart S))⟩
+    p₀.zerocheck.finalC = (zcAt S p₀ (Converse.roundsOf c₀)).1.c → p₁.zerocheck.finalC = (zcAt S p₁ (Converse.roundsOf c₁)).1.c →
       Hold r.1 → (∀ q ∈ r.2.1, q.Holds) → r.2.2 = true →
       ∃ extras, st.extraClaims points = .ok extras ∧
         RunsW c₀ (repProg (Setup.ofCircuit st) sch p₀ extras) 0 (openingEnd S.m (openingStart S)) () ∧
@@ -212,10 +225,10 @@ theorem session_runs (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT
   have hp' := hp
   have hb' := hb
   simp only [r, equations, sessionResponse, Bool.and_eq_true] at hr' hp' hb'
-  have one := repetition_runs st h wf slots region_bytes hms sch fast Answered converse p₁ points two size count₁ slices₁
+  have one := repetition_runs st h wf slots region_bytes hms sch fast p₁ points two size count₁ slices₁
     (same ▸ shape₁) c₁ counts₁ answered₁
   rw [same] at one
-  obtain ⟨extras, hx, run₀⟩ := repetition_runs st h wf slots region_bytes hms sch fast Answered converse p₀ points two
+  obtain ⟨extras, hx, run₀⟩ := repetition_runs st h wf slots region_bytes hms sch fast p₀ points two
     size count₀ slices₀ shape₀ c₀ counts₀ answered₀ sent₀
     (fun e he => hr' e (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ he))))
     (hp' _ (List.mem_cons_self ..)) (fun e he => hr' e (List.mem_append_left _ (List.mem_append_right _ he))) hb'.1

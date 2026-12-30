@@ -1,13 +1,13 @@
 import Proofs.Constructions.FlockTyped.DeployedPhasesConverse
 import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
-import Proofs.Flock.VBridge.Algebra.LigeritoConverse
+import Proofs.Constructions.FlockTyped.DeployedOpeningConverse
 
 /-! **The bridge from the phases' converse to runs over a coin array.** The three phases' converse
 (`statement_phases_accept`) runs at a transcript whose record answers the framed messages (`PhasesAnswered`); the
 opening's (`RunsT`) runs on every record whose rounds are a coin array's and retained some bytes (`Fits`). The bytes
 the phases frame before each of their rounds are `phaseBytes`, which depend on the pending bytes and the proof alone;
 a record that fits a coin array with them, of the phases' coin counts (`PhaseCoins`), answers the phases
-(`phases_answered`). The typed coins read from such a record are the coin array's (`coinRounds`, `zerocheckCoins_agree`,
+(`phases_answered`). The typed coins read from such a record are the coin array's (`Converse.roundsOf`, `zerocheckCoins_agree`,
 `lincheckCoins_agree`, `ringSwitchCoins_agree`), and the switched claims the deployed ring switch hands its opening
 depend on its claims only through the typed points they carry (`switched_canonical`). -/
 set_option autoImplicit false
@@ -16,17 +16,7 @@ open FlockSoundness FlockSoundness.Refine Verity _root_.Flock.Transcript
 open _root_.Flock (F128 Round Transcript Switched)
 open _root_.Flock.RecAlgebra (Fits RunsT AnswersL)
 
-/-! ## A coin array as rounds -/
-
-/-- A coin array as a record's rounds, each issuing its coins. -/
-def coinRounds (κ : Array (Array F128)) : Array Round := κ.map fun a => { n := a.size, sha := ByteArray.empty, coins := a }
-
-theorem coinRounds_coins (κ : Array (Array F128)) (j : ℕ) : ((coinRounds κ)[j]!).coins = κ[j]! := by
-  by_cases h : j < κ.size
-  · rw [getElem!_pos (coinRounds κ) j (by simpa [coinRounds] using h), getElem!_pos κ j h]
-    simp [coinRounds]
-  · rw [getElem!_neg (coinRounds κ) j (by simpa [coinRounds] using h), getElem!_neg κ j h]
-    rfl
+/-! ## A record that fits a coin array -/
 
 /-- A record that fits a coin array issues its coins, in number its counts, and answers the bytes it retained. -/
 theorem fits_round {κ : Array (Array F128)} {F : ℕ → ByteArray} {rs : Array Round} {k k' j : ℕ}
@@ -42,8 +32,9 @@ theorem fits_round {κ : Array (Array F128)} {F : ℕ → ByteArray} {rs : Array
 
 /-- Coins of a record that fits a coin array, as the coin array's rounds. -/
 theorem fits_agree {κ : Array (Array F128)} {F : ℕ → ByteArray} {rs : Array Round} {k k' : ℕ}
-    (fits : Fits κ F rs k k') : ∀ j, k ≤ j → j < k' → (rs[j]!).coins = ((coinRounds κ)[j]!).coins := fun j lo hi => by
-  rw [coinRounds_coins]; exact (fits_round fits lo hi).2.2.1
+    (fits : Fits κ F rs k k') : ∀ j, k ≤ j → j < k' → (rs[j]!).coins = ((Converse.roundsOf κ)[j]!).coins := fun j lo hi => by
+  rw [show ((Converse.roundsOf κ)[j]!).coins = κ[j]! from Converse.coinsAt_roundsOf κ j]
+  exact (fits_round fits lo hi).2.2.1
 
 theorem answersL_of {r : Round} {L : List UInt8} (h : r.answers ⟨L.toArray⟩) : AnswersL r L := by
   intro c hc

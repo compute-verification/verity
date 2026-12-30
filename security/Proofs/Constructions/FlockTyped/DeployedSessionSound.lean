@@ -24,21 +24,20 @@ variable (st : _root_.Flock.Stmt) (h : StmtWF st) (wf : RegionsWF st)
 theorem repetition_verifyRep (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (region_bytes : FlockVBridge.Family.RegionBytes st) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (sch : _root_.Flock.Schedule) (fast : _root_.Flock.fast100 st.m = some sch)
-    (Answered : ℕ → Array (Array F128) → ℕ → Prop) (converse : OpeningConverse Answered)
     (p : _root_.Flock.Proof) (points : Array (Array F128)) (two : points.size = 2)
     (size : ∀ p ∈ points.toList, p.size = st.mPts)
     (count : p.ringSwitches.size = (constraintsOf st h wf).claims)
     (slices : ∀ k < (constraintsOf st h wf).claims, (p.ringSwitches[k]!).size = 128)
     (shape : Shape (constraintsOf st h wf).m p.cap p.ligerito) (c : Array (Array F128))
     (counts : PhaseCoins st.m st.c.kLog (constraintsOf st h wf).claims c 0)
-    (answered : Answered (constraintsOf st h wf).m c (openingStart (constraintsOf st h wf)))
+    (answered : Converse.Answered (constraintsOf st h wf).m c (openingStart (constraintsOf st h wf)))
     (spec : SessionSpec) (i r : ℕ) :
     let S := constraintsOf st h wf
     let links := fun j => (link S (linkPoints S points) j).lift
     let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
-      (repetitionCoins S (coinRounds c) (openingCoins S.m (coinRounds c) (openingStart S)))
-    p.zerocheck.finalC = (zcAt S p (coinRounds c)).1.c → Hold check.2.1 → check.2.2.Holds →
+      (repetitionCoins S (Converse.roundsOf c) (openingCoins S.m (Converse.roundsOf c) (openingStart S)))
+    p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c → Hold check.2.1 → check.2.2.Holds →
       Hold (check.1 (openingsOf S.m word p.ligerito)).1 → (check.1 (openingsOf S.m word p.ligerito)).2 = true →
       ∃ (extras : Array _root_.Flock.Claim) (F : ℕ → ByteArray), st.extraClaims points = .ok extras ∧
         ∀ (sess : RunRecord) (stream : StreamRec) (bytes : ByteArray), sess.points = points →
@@ -52,7 +51,7 @@ theorem repetition_verifyRep (slots : ∀ r ∈ st.c.ranges.toList, FlockComplet
           _root_.Flock.verifyRep spec (Setup.ofCircuit st) sch sess i r bytes =
             .ok (p.cap.foldl (· ++ ·) ByteArray.empty) := by
   intro S links check sent hq hz ho hb
-  obtain ⟨extras, hx, -, run⟩ := repetition_runs st h wf slots region_bytes hms sch fast Answered converse p points two
+  obtain ⟨extras, hx, -, run⟩ := repetition_runs st h wf slots region_bytes hms sch fast p points two
     size count slices shape c counts answered sent hq hz ho hb
   obtain ⟨P', F, hF⟩ := run (_root_.Flock.Transcript.init #[] (spec.domain spec.tables[i]! r).toUTF8).pending
   refine ⟨extras, F, hx, fun sess stream bytes hp found decoded params rootB fits record consumed => ?_⟩
@@ -67,23 +66,22 @@ theorem repetition_verifyRep (slots : ∀ r ∈ st.c.ranges.toList, FlockComplet
 theorem repetition_refines (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (region_bytes : FlockVBridge.Family.RegionBytes st) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (sch : _root_.Flock.Schedule) (fast : _root_.Flock.fast100 st.m = some sch)
-    (Answered : ℕ → Array (Array F128) → ℕ → Prop) (converse : OpeningConverse Answered)
     (p : _root_.Flock.Proof) (points : Array (Array F128)) (two : points.size = 2)
     (size : ∀ p ∈ points.toList, p.size = st.mPts)
     (count : p.ringSwitches.size = (constraintsOf st h wf).claims)
     (slices : ∀ k < (constraintsOf st h wf).claims, (p.ringSwitches[k]!).size = 128)
     (shape : Shape (constraintsOf st h wf).m p.cap p.ligerito) (c : Array (Array F128))
     (counts : PhaseCoins st.m st.c.kLog (constraintsOf st h wf).claims c 0)
-    (answered : Answered (constraintsOf st h wf).m c (openingStart (constraintsOf st h wf)))
+    (answered : Converse.Answered (constraintsOf st h wf).m c (openingStart (constraintsOf st h wf)))
     (spec : SessionSpec) (i r : ℕ) (hm : 13 ≤ st.m) {D : Type} :
     let S := constraintsOf st h wf
     let links := fun j => (link S (linkPoints S points) j).lift
     let check := checkRepetition lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (p.cap.toList.map root)
       links (repetitionResponse S p (openingResponse S.m p.ligerito))
-      (repetitionCoins S (coinRounds c) (openingCoins S.m (coinRounds c) (openingStart S)))
+      (repetitionCoins S (Converse.roundsOf c) (openingCoins S.m (Converse.roundsOf c) (openingStart S)))
     let S₀ := stmtOf st h (regionsOf st)
     let extra := Model.extraClaims S₀ _root_.Flock.PT_LOCAL st.mPts (ptsOf st.mPts points)
-    p.zerocheck.finalC = (zcAt S p (coinRounds c)).1.c → Hold check.2.1 → check.2.2.Holds →
+    p.zerocheck.finalC = (zcAt S p (Converse.roundsOf c)).1.c → Hold check.2.1 → check.2.2.Holds →
       Hold (check.1 (openingsOf S.m word p.ligerito)).1 → (check.1 (openingsOf S.m word p.ligerito)).2 = true →
       ∃ (extras : Array _root_.Flock.Claim) (F : ℕ → ByteArray), st.extraClaims points = .ok extras ∧
         ∀ (sess : RunRecord) (stream : StreamRec) (bytes : ByteArray), sess.points = points →
@@ -105,7 +103,7 @@ theorem repetition_refines (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.
               pend.caps = (List.range (sch.levels.size - 1)).map (fun j => capD p.ligerito.recursiveCaps[j]!) ∧
               (∀ req ∈ pend.reqs, ReqOK st.merkle sch p.cap p.ligerito req) ∧ pend.verdict o = true := by
   intro S links check S₀ extra sent hq hz ho hb
-  obtain ⟨extras, F, hx, accepts⟩ := repetition_verifyRep st h wf slots region_bytes hms sch fast Answered converse p
+  obtain ⟨extras, F, hx, accepts⟩ := repetition_verifyRep st h wf slots region_bytes hms sch fast p
     points two size count slices shape c counts answered spec i r sent hq hz ho hb
   refine ⟨extras, F, hx, fun sess stream bytes hp found decoded params rootB fits record consumed capD o ho' => ?_⟩
   have wf₀ : RoundsWF stream.rounds := record stream (Array.mem_toList_iff.2 (Array.mem_of_find?_eq_some found))
