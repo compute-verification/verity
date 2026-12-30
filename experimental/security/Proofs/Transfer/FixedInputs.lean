@@ -49,7 +49,7 @@ theorem whole (pos : 0 < (pairs xs rs).length)
         ∀ v, feed p = .inl (.inl v) → v ∈ vs)
     (hc : C.computedGates.length ≤ cost.cLoc) (hk : k ≤ cost.kLoc)
     (gc : C.computedGates.length ≤ cost.cTot) (gk : k ≤ cost.kTot) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
+    DistributionalComm (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
       (trace C feed (inputs u coins)) := by
   obtain ⟨vs,len,cover⟩ := limited
   refine ⟨_,rs,fun r x => (x,r),?_,?_,?_⟩
@@ -83,7 +83,7 @@ theorem transfer {E : A × R → Prop} (positive : 0 < a) (ratio : 2*a ≤ b)
     (often : (num+δ)*(pairs xs rs).length < den*hits (pairs xs rs) E)
     (hc : C.computedGates.length ≤ cost.cLoc) (hk : d+k ≤ cost.kLoc)
     (gc : C.computedGates.length ≤ cost.cTot) (gk : d+k ≤ cost.kTot) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
+    DistributionalComm (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
       (trace C feed (inputs u coins)) := by
   have populated := Nat.lt_of_lt_of_le
     (Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) often))
@@ -113,7 +113,7 @@ theorem of_check [Nonempty R] {E : A × R → Prop} {check : A → R → (J → 
     (price : b*s ≤ a*k)
     (hc : C.computedGates.length ≤ cost.cLoc) (hk : d+k ≤ cost.kLoc)
     (gc : C.computedGates.length ≤ cost.cTot) (gk : d+k ≤ cost.kTot) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
+    DistributionalComm (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
       (trace C feed (inputs u coins)) := by
   apply transfer positive ratio price dist tail _ often hc hk gc gk
   intro x h
@@ -123,7 +123,7 @@ theorem of_check [Nonempty R] {E : A × R → Prop} {check : A → R → (J → 
 /-- Pointwise in the task input, require ordinary gate hardness against
     an independent challenge. The comparison keeps the entire trace. -/
 theorem of_hardness [Nonempty R] {E : A × R → Prop} {T : A × R → J → Bool}
-    (hard : ∀ x, ComputationalHardness rs (fun r => inputs u coins (x,r))
+    (hard : ∀ x, SizeLowerBound rs (fun r => inputs u coins (x,r))
       (fun r => T (x,r)) L num den)
     (dist : PatternBound xs u (d+1) factor)
     (positive : 0 < a) (ratio : 2*a ≤ b)
@@ -134,7 +134,7 @@ theorem of_hardness [Nonempty R] {E : A × R → Prop} {T : A × R → J → Boo
     (price : b*s ≤ a*k)
     (hc : C.computedGates.length ≤ cost.cLoc) (hk : d+k ≤ cost.kLoc)
     (gc : C.computedGates.length ≤ cost.cTot) (gk : d+k ≤ cost.kTot) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
+    DistributionalComm (pairs xs rs) Prod.fst xs (data u) cost (fun _ => True)
       (trace C feed (inputs u coins)) := by
   obtain ⟨pin,agree⟩ := pins (C := C) (feed := feed) (X := inputs u coins) match'
   exact of_check (check := fun x r y => y = T (x,r)) (L := L)

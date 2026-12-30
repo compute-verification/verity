@@ -8,7 +8,7 @@ namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity Classical Parents
 open FullHash (raw)
 
-variable {V J : Type} {n Δ d e rate num den factor : Nat}
+variable {V J : Type} {n maxDegree d e rate num den factor : Nat}
     {xs : List (Bits n)} {rs : List (V → Bool)}
     (port : V → Fin n ⊕ Bool) (left right : J → V)
 
@@ -18,7 +18,7 @@ def close (ids : List J) (e : Nat) (x : Bits n) (r : V → Bool) (y : J → Bool
 variable (apart : ∀ i, left i ≠ right i)
   (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
     (right j = left i ∨ right j = right i) → j = i)
-  (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+  (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
   (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
   (ids : List J) (nd : ids.Nodup)
   (coins : PatternBound rs id (5*(d+1)) factor) (rpos : 1 < rate)
@@ -26,7 +26,7 @@ variable (apart : ∀ i, left i ≠ right i)
 include apart distinct degree covers nd coins rpos tail
 
 theorem hard_close (x : Bits n) :
-    Task.Hard rs (fun y => ∃ g < 2*(ids.length-(5*d*Δ+4*rate*e)),
+    Task.Hard rs (fun y => ∃ g < 2*(ids.length-(5*d*maxDegree+4*rate*e)),
       (fun r => X (x,r)) ⟶[BitOp.eval,fun _ => True,g] y)
       (close port left right ids e x) num den := by
   rintro y ⟨g,lt,C,size,feed,pin,ok⟩
@@ -59,11 +59,11 @@ theorem fixed_inputs {C : CircuitDescription BitOp} {s δ a b k u : Nat} {cost :
     (report : Draw V n → J → Bool) (wired : ∀ w, trace C feed X w ∘ pin = report w)
     (large : (num+δ) * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => ids.countP (mismatch (T port left right) report w) ≤ e))
-    (room : C.computedGates.length ≤ 2*(ids.length-(5*d*Δ+4*rate*e))+s)
+    (room : C.computedGates.length ≤ 2*(ids.length-(5*d*maxDegree+4*rate*e))+s)
     (price : b*s ≤ a*k)
     (hc : C.computedGates.length ≤ cost.cLoc) (hk : u+k ≤ cost.kLoc)
     (gc : C.computedGates.length ≤ cost.cTot) (gk : u+k ≤ cost.kTot) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw cost (fun _ => True) (trace C feed X) := by
+    DistributionalComm (pairs xs rs) Prod.fst xs raw cost (fun _ => True) (trace C feed X) := by
   apply FixedGates.of_check (feed := feed) (coins := id) (check := close port left right ids e)
     (hard_close port left right apart distinct incident degree covers ids nd coins rpos tail)
     data positive ratio mass pin _ large room price hc hk gc gk

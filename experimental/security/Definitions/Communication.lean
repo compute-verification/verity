@@ -44,7 +44,9 @@ inductive Low (c k : Nat) : {I J : Type} → (W → I → Bool) → (W → J →
 
 variable {X : W → I → Bool} {Y : W → J → Bool}
 
-def Within (X : W → I → Bool) (Y : W → J → Bool) (b : Cost) :=
-  ∃ g K, g ≤ b.cTot ∧ K ≤ b.kTot ∧ Low b.cLoc b.kLoc X Y g K
+/-- Comm(f; cTot) ≤ kTot under the two local caps in b. The inputs X
+    specify the available bits, including any baseline constants. -/
+def Comm (X : W → I → Bool) (f : W → J → Bool) (b : Cost) : Prop :=
+  ∃ g K, g ≤ b.cTot ∧ K ≤ b.kTot ∧ Low b.cLoc b.kLoc X f g K
 
 end Verity.Transfer

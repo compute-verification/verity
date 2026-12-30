@@ -1,5 +1,5 @@
 import security.Proofs.Correspondence
-import security.Proofs.Transfer.Cover
+import security.Proofs.Transfer.Choices
 import security.Proofs.Transfer.Splice
 import security.Proofs.Accounting.Capacity
 
@@ -84,6 +84,27 @@ variable {ws : List W} {hs : List H} {xs : List A} {X : W → I → Bool} {T : W
   {task : W → A} {data : A → D → Bool} {Q : A → (Y → Bool) → Prop}
   {G α δ den err scale N s : Nat} {b : Cost}
 
+/-- For a realized wiring, the readouts of the very same NAND circuit
+    compute both the report and the actual output on all draws selecting it. -/
+theorem joint_on_wiring {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
+    (zero : I) (ports : List I) (pin : Read J) (answer : Read Y)
+    (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
+    (checked : ∀ w, E w → observed pin (C w) (T w))
+    (output : ∀ w, E w → observed answer (C w) (y w))
+    (cap : ∀ w, E w → (C w).circuit.computedGates.length ≤ G)
+    (d : Net) (live : ∃ w, E w ∧ (C w).circuit = d) :
+    Size X (Complexity.joint T y) G (fun w => E w ∧ (C w).circuit = d) := by
+  let part (w : W) := E w ∧ (C w).circuit = d
+  have shape : ∀ w, part w → (C w).circuit = d := fun _ h => h.2
+  have inputs : ∀ w, part w → (C w).inputBits = ports.map (X w) :=
+    fun w h => layout w h.1
+  have declared := on_shape zero live shape inputs (p := pin) (v := T) (fun w h => checked w h.1)
+  have actual := on_shape zero live shape inputs (p := answer) (v := y) (fun w h => output w h.1)
+  obtain ⟨v,hv,eq⟩ := live
+  have size := cap v hv
+  rw [eq] at size
+  exact joint_size size declared actual
+
 /-- Count the possible shapes on the good event. A sharper bound than
 the number of branch strings can be supplied when paths reconverge. -/
 theorem across {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
@@ -93,40 +114,12 @@ theorem across {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     (output : ∀ w, E w → observed answer (C w) (y w))
     (cover : Verity.Accounting.possibilities E (fun w => (C w).circuit) N)
     (cap : ∀ w, E w → (C w).circuit.computedGates.length ≤ G)
-    (simple : ∀ (d : Net) (f : d.Gate → I) (r : Y → d.Gate) (F : W → Prop),
-      d.computedGates.length ≤ G →
-      Matches F (trace d f X) T (fun _ => True) (fun _ => True) →
-      α * ws.length < den * hits ws F →
-      InformationalSimplicity ws task xs data b F (fun w => trace d f X w ∘ r))
-    (ban : Task.Hard xs (Within data · b) Q δ den) :
+    (transfer : ∀ ⦃F : W → Prop⦄ ⦃g : W → Y → Bool⦄, Size X (Complexity.joint T g) G F →
+      α * ws.length < den * hits ws F → DistributionalComm ws task xs data b F g)
+    (ban : Task.Hard xs (Comm data · b) Q δ den) :
     den * hits ws (fun w => E w ∧ Q (task w) (y w)) ≤ N * max α δ * ws.length := by
-  let num := max α δ
-  let onPath (d : Net) (w : W) := E w ∧ (C w).circuit = d
-  let win (d : Net) (w : W) := onPath d w ∧ Q (task w) (y w)
-  have each (d : Net) : den * hits ws (win d) ≤ num*ws.length := by
-    by_cases live : ∃ w, onPath d w
-    · have shape : ∀ w, onPath d w → (C w).circuit = d := fun _ h => h.2
-      have inputs : ∀ w, onPath d w → (C w).inputBits = ports.map (X w) :=
-        fun w h => layout w h.1
-      have m := on_shape zero live shape inputs (p := pin) (v := T) (fun w h => checked w h.1)
-      obtain ⟨r,pr⟩ := pins (C := d) (feed := feed d zero ports) (X := X)
-        (on_shape zero live shape inputs (p := answer) (v := y) (fun w h => output w h.1))
-      obtain ⟨w,hw,eq⟩ := live
-      have size := cap w hw
-      rw [eq] at size
-      refine Nat.le_trans (Nat.mul_le_mul_left _ (hits.mono ws ?_))
-        (on_matches ban (simple d (feed d zero ports) r _ size m))
-      exact fun t h => ⟨h.1, (pr t h.1).symm ▸ h.2⟩
-    · have no : win d = (fun _ => False) := by
-        funext w
-        exact propext ⟨fun hit => live ⟨w,hit.1⟩,False.elim⟩
-      simp [no,hits]
-  obtain ⟨ds,len,mem⟩ := cover
-  have bound := bound_by_cover (ws := ws) (h := 1) (num := num) (den := den)
-    ds (fun w => E w ∧ Q (task w) (y w)) win
-    (fun w hit => hits_of_witness (mem w hit.1) ⟨⟨hit.1,rfl⟩,hit.2⟩) (fun d _ => each d)
-  rw [Nat.one_mul] at bound
-  exact Nat.le_trans bound (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ len))
+  exact on_wirings (task := task) (g := y) cover
+    (joint_on_wiring zero ports pin answer layout checked output cap) transfer ban
 
 /-- Closed Core programs. For each visible tape choose one program and
 one layout of the input word including the two initial constants. The
@@ -144,12 +137,9 @@ theorem by_unrolling {accept : W → H → Prop} {view : W → H → Z} {E : Z �
     (independent : IndependentView hs view)
     (error : AcceptedOutside ws hs accept view E err scale)
     (cap : ∀ z w, E z w → (C z w).circuit.computedGates.length ≤ G)
-    (simple : ∀ (d : Net) (f : d.Gate → I) (r : Y → d.Gate) (F : W → Prop),
-      d.computedGates.length ≤ G →
-      Matches F (trace d f X) T (fun _ => True) (fun _ => True) →
-      α * ws.length < den * hits ws F →
-      InformationalSimplicity ws task xs data b F (fun w => trace d f X w ∘ r))
-    (ban : Task.Hard xs (Within data · b) Q δ den) :
+    (transfer : ∀ ⦃F : W → Prop⦄ ⦃g : W → Y → Bool⦄, Size X (Complexity.joint T g) G F →
+      α * ws.length < den * hits ws F → DistributionalComm ws task xs data b F g)
+    (ban : Task.Hard xs (Comm data · b) Q δ den) :
     Task.Joint (pairs ws hs) (fun p => task p.1) (fun p => accept p.1 p.2)
       (fun p => y (view p.1 p.2) p.1) Q (2^s * max α δ * scale + err*den) (den*scale) := by
   apply lift_bound (win := fun z w => Q (task w) (y z w)) independent error
@@ -159,7 +149,7 @@ theorem by_unrolling {accept : W → H → Prop} {view : W → H → Z} {E : Z �
   exact across zero (ports z) (pin z) (answer z)
     (fun w ok => (Description.inputs (ran z w ok)).trans (layout z w).symm)
     (checked z) (output z) (shapes.map Prod.fst (fun _ _ => rfl))
-    (cap z) simple ban
+    (cap z) transfer ban
 
 /-- Core charges each reached test and each emitted bit as work.
 A budget on total work is a conservative bound on NANDs. -/

@@ -23,7 +23,7 @@ theorem SourceBound.of_wiring (sep : ∀ r < L, ∀ wiring : J → I ⊕ Fin r,
   exact fun w hw => ⟨msg w,congrArg (· ∘ Sum.inr) (agree w hw)⟩
 
 theorem SourceBound.hardness (sources : SourceBound ws X T L num den) :
-    ComputationalHardness ws X T L num den := by
+    SizeLowerBound ws X T L num den := by
   rintro E a ⟨C,size,feed,pin,ok⟩ lt
   exact sources E C feed pin ok
     (Nat.lt_of_le_of_lt (Nat.le_trans (List.length_filter_le _ _) size) lt)
@@ -65,17 +65,20 @@ theorem SourceBound.actual {C : CircuitDescription BitOp} {feed : C.Gate → I}
   Nat.le_of_not_lt fun lt => Nat.not_le_of_gt large (sources E C feed pin ok lt)
 
 /-- Use the source count directly, without any assumption about reuse. -/
-theorem SourceBound.residual [Nonempty I] {C : CircuitDescription BitOp}
-    {feed : C.Gate → I} {E : W → Prop}
+theorem SourceBound.residual [Nonempty I] {Y : Type} {g : W → Y → Bool}
+    {E : W → Prop} {cap : Nat}
     (sources : SourceBound ws X T L num den)
-    (agree : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
+    (run : Size X (Complexity.joint T g) cap E)
     (large : num * ws.length < den * hits ws E)
-    (room : C.computedGates.length ≤ L+B) :
-    Complexity.joint X T ⟶[BitOp.eval,E,B] trace C feed X := by
-  obtain ⟨pin,ok⟩ := pins (C := C) (feed := feed) (X := X) agree
+    (room : cap ≤ L+B) :
+    Size (Complexity.joint X T) g B E := by
+  obtain ⟨C,size,feed,p,eq⟩ := run
+  have ok : ∀ w, E w → trace C feed X w ∘ (p ∘ Sum.inl) = T w :=
+    fun w hw => congrArg (· ∘ Sum.inl) (eq w hw)
   have enough := sources.actual (C := C) (feed := feed) ok large
-  obtain ⟨D,size,f,r,same⟩ := splice C feed pin X T E ok id
-  exact ⟨D,by omega,f,r,same⟩
+  obtain ⟨D,sz,f,r,same⟩ := splice C feed (p ∘ Sum.inl) X T E ok (p ∘ Sum.inr)
+  exact ⟨D,by omega,f,r,fun w hw =>
+    (same w hw).trans (congrArg (· ∘ Sum.inr) (eq w hw))⟩
 
 /-- Count the elements left after removing a set once. -/
 theorem cut_size {A : Type} [DecidableEq A] (all gone : List A)

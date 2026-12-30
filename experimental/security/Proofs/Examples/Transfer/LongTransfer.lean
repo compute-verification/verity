@@ -16,7 +16,7 @@ open FullHash (raw Listed)
 open Positive (ids distinct_ids length_ids)
 open EdgeProducts (X Ports Draw)
 
-variable {t m n h e keep d q s num den r u Δ : Nat}
+variable {t m n h e keep d q s num den r u maxDegree : Nat}
   {C : CircuitDescription BitOp} {xs : List (Bits h)} {V : Type} {rs : List (V → Bool)}
   {b : Cost}
 
@@ -40,8 +40,8 @@ theorem correct_cell {Y report : Draw V h → Cell t m × Slot n → Bool}
 /-- Retain rows of the report in which the actual gates inherit
     the tested distinctions, regardless of which rows were wrong. -/
 theorem witnessed [Listed V] (x : Bits h) (Y : Draw V h → Cell t m × Slot n → Bool)
-    (check : Tests u Δ (fun z => Y (x,z))) (coins : Uniform rs)
-    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
+    (check : Tests u maxDegree (fun z => Y (x,z))) (coins : Uniform rs)
+    (retain : keep + 2*u*d*maxDegree + 256*e ≤ t*(m*m))
     (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate)
     (high : (63*128)^(d+1)*rs.length < (64*127)^(d+1)*hits rs (fun z =>
       (ids t m).countP (wrong Y (fun w => trace C feed X w ∘ pin) (x,z)) ≤ e)) :
@@ -66,23 +66,23 @@ theorem witnessed [Listed V] (x : Bits h) (Y : Draw V h → Cell t m × Slot n �
 
 /-- Two ways to bound the private output. Use one NAND per block to
     bound all communication, or one block to bound the external inputs
-    of the full trace. -/
+    of the selected outputs. -/
 def budgets (b : Cost) (L s n q : Nat) :=
   (1 ≤ b.cLoc ∧ 2 ≤ b.kLoc ∧ s+n*5*(2*s+q) ≤ b.cTot ∧ 2*(s+n*5*(2*s+q)) ≤ b.kTot) ∨
-  (L+s ≤ b.cLoc ∧ 2*s ≤ b.kLoc ∧ L+s ≤ b.cTot ∧ 2*s ≤ b.kTot)
+  (L+s ≤ b.cLoc ∧ min (2*s) (s+q) ≤ b.kLoc ∧ L+s ≤ b.cTot ∧ min (2*s) (s+q) ≤ b.kTot)
 
 theorem transfer [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
-    (tests : ∀ x, Tests u Δ (fun z => Y (x,z)))
+    (tests : ∀ x, Tests u maxDegree (fun z => Y (x,z)))
     (pos : 0 < n) (coins : Uniform rs)
     (tail : den * (63*128)^(d+1) ≤ num * (64*127)^(d+1))
-    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
+    (retain : keep + 2*u*d*maxDegree + 256*e ≤ t*(m*m))
     (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate)
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs)
       (fun w => (ids t m).countP (wrong Y (fun w => trace C feed X w ∘ pin) w) ≤ e)) :
     keep*(n*5) ≤ C.computedGates.length ∧
     (C.computedGates.length ≤ keep*(n*5)+s → budgets b (keep*(n*5)) s n q →
       ∀ read : Fin q → C.Gate,
-      InformationalSimplicity (pairs xs rs) Prod.fst xs raw b (fun _ => True)
+      DistributionalComm (pairs xs rs) Prod.fst xs raw b (fun _ => True)
         (fun w => trace C feed X w ∘ read)) := by
   let report w := trace C feed X w ∘ pin
   obtain ⟨x,many⟩ := large_fiber (Nat.pow_pos (by decide)) tail large
@@ -149,22 +149,22 @@ theorem transfer [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
   have positive := Nat.lt_of_lt_of_le
     (Nat.pos_of_mul_pos_left (Nat.lt_of_le_of_lt (Nat.zero_le _) large))
     (show hits (pairs xs rs) _ ≤ (pairs xs rs).length from List.countP_le_length)
-  exact (EdgeProducts.of_varying (b := b) (feed := feed) x id
-    many positive room hc hk work bits).select read
+  exact EdgeProducts.of_varying (b := b) (feed := feed) read x id
+    many positive room hc hk work bits
 
 open SPOT
 
 /-- Uniform checks of whole cells, with replacement. All pins are fixed
     before sampling. The prover may select its private wires afterward. -/
 theorem sampled_security {a : Nat} [Listed V] (Y : Draw V h → Cell t m × Slot n → Bool)
-    (tests : ∀ x, Tests u Δ (fun z => Y (x,z)))
+    (tests : ∀ x, Tests u maxDegree (fun z => Y (x,z)))
     (pos : 0 < n) (coins : Uniform rs)
     (security : 0 < a) (depth : d + 1 = 89*a)
-    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
+    (retain : keep + 2*u*d*maxDegree + 256*e ≤ t*(m*m))
     (nonempty : 0 < t*(m*m)) (enough : t*(m*m) ≤ r*(e+1))
     (room : C.computedGates.length ≤ keep*(n*5)+s)
     (budget : budgets b (keep*(n*5)) s n q)
-    {Q : Bits h → Bits q → Prop} (hard : Task.Hard xs (Within raw · b) Q 1 (2^a))
+    {Q : Bits h → Bits q → Prop} (hard : Task.Hard xs (Comm raw · b) Q 1 (2^a))
     (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate)
     (out : List (Cell t m) × Unit → Fin q → C.Gate) :
     let fail := wrong Y (fun w => trace C feed X w ∘ pin)

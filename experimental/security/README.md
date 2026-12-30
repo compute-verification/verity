@@ -286,72 +286,52 @@ Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the prop
 
 #### Three families of properties
 
-Fix the prover before drawing the task input $x$ and the challenges that affect the work. Call that draw $w$. Let $X(w)$ be the available circuit inputs. The declaration specifies a function $T$ whose values $T(w)$ the protocol checks. For now hold the actual circuit's wiring fixed across these draws. Write $G$ for its NAND count and $\tau(w)$ for the resulting trace.
+Choose the prover before drawing $w=(x,r)$, where $x$ is the task input and $r$ contains the challenges that affect the computation. Write $X(w)$ for the available input bits. The **declared function** $f$ returns the values to be checked. The **actual function** $g$ returns any selected outputs of the prover, possibly its entire trace. Both take the same draw. The prover can share arbitrary work between them.
 
-1. **Correctness.** Which declared values agree with actual wires?
-   - [`Materialized`](Definitions/Correspondence.lean) identifies the sources of a vector on one run. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate that works across a family $E$ of draws. Several coordinates may share a source.
-   - [`match_inputs`](Proofs/Correspondence.lean) derives agreement from materialization at fixed positions on a nonempty family. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those actual wires compute. The equation alone cannot locate them.
-2. **Computational hardness.** What does computing $T$ from $X$ require on any family of probability greater than $\alpha$?
-   - `ComputationalHardness` requires at least $L$ gates in any such circuit. `SourceBound` requires $L$ distinct computed gates **directly supplying** the checked values. It implies the ordinary gate bound.
-   - `Parents.Tests` and the stronger `Parents.Probes` specify combinations of inputs and outputs that must occur on the family. They constrain how a NAND circuit can compute those outputs. For example, two NAND outputs that can both be zero cannot feed one another directly. Each pair can use a different witness.
-3. **Informational simplicity.** Can a strategy with bounded computation and communication reproduce the specified values on $E$?
-   - `Reproducible` requires one strategy that works across inputs. It receives only the specified input bits of $x$, with no extra flag indicating membership in $E$. [The budget](Definitions/Communication.lean) limits gates and incoming bits per block and in total. Count an incoming wire once per receiving block. A primary input constant across the whole domain can be supplied as a literal.
-   - `InformationalSimplicity` also allows independent randomness. Given $x$, generate a draw $w$ preserving $x$ and the original joint distribution. Each seed selects one strategy. [A deterministic construction](Proofs/Transfer/Simplicity.lean) uses one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks. The same definition applies to declared values and actual wires.
+1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
+2. **Circuit complexity.** [`Size X f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from $X$ throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates whenever $\Pr[E]>\alpha$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
+3. **Communication complexity.** [`Comm X f b`](Definitions/Communication.lean) asks for a circuit computing $f$ whose blocks fit the local and total limits on gates and incoming bits. Count a wire once per receiving block. Primary inputs constant on the full domain can be supplied as literals. `CommOn` requires agreement only on $E$. The circuit gets no indicator of $E$.
 
-#### What transfers to the actual circuit?
+[**Distributional communication complexity.**](Proofs/Transfer/DistributionalComm.lean) When the comparison starts with $x$ alone, `DistributionalComm` lets an independent seed select a circuit. Together with $x$ it must reproduce the original joint distribution of draws, preserving $x$. Each circuit must meet the budget and agree on the relevant draws. [Deterministic computations](Proofs/Transfer/DistributionalComm.lean) use one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks.
 
-Suppose actual wires agree with $T$ on $E$, where $\Pr[E]>\alpha$. Given a gate lower bound $L$ for $T$, [`ComputationalHardness.actual`](Proofs/Transfer/LimitedReuse.lean) gives $G\ge L$. Even at $G=L$, those gates could also produce a useful private answer. Bounding the cost of reproducing that answer takes another argument.
+#### What transfers to the actual computation?
 
-| Hypothesis or theorem | Conclusion about the actual computation on $E$ |
-| --- | --- |
-| [`SourceBound`](Proofs/Transfer/Sources.lean) | At least $L$ distinct computed wires supply $T$. Given $(X,T)$, removing those gates leaves at most $G-L$ gates to reproduce $\tau$. |
-| [`ComputationalHardness` and `LimitedReuse`](Proofs/Transfer/LimitedReuse.lean) | Given $(X,T)$, at most $G+h-L$ gates suffice to reproduce $\tau$. |
-| [`Tests.transfer`](Proofs/Transfer/Structural.lean) for $m$ outputs | At least $2m$ gates are necessary. At equality, simplicity of the inputs, outputs and complemented outputs implies simplicity of $\tau$ at the same budget. |
-| [`Probes.transfer`](Proofs/Transfer/Structural.lean) with $G\le 2m+s$ | If $(X,T)$ is simple, reproducing $q$ selected actual wires costs at most $4s+q$ additional gates and twice that many incoming bits. |
-| [`Probes.all_inputs`](Proofs/Transfer/AllInputs.lean) with $G\le 2m+s$ | Given simple $X$, recover $q$ actual wires on **every draw** with at most $6s+2q$ additional gates and twice that many incoming bits. |
-| [`probed_groups`](Proofs/Transfer/ProbedGroups.lean) | Local tests identify $m$ distinct actual gates in groups of size $b$ with no direct wires between groups. If $G\le m+s$, recover $q$ wires on every draw from simple $X$ using at most $s+b(2s+q)$ additional gates and twice that many incoming bits. |
-| [`layer_transfer`](Proofs/Transfer/Layer.lean) with $G\le m+s$ | For $m$ distinct computed outputs, if each pair can simultaneously be zero, recover $q$ wires from simple $X$ on every draw with $3s+q$ additional gates and twice that many incoming bits. |
+For the following argument the protocol must establish that **one circuit of at most $G$ gates supplies both $f$ and $g$ on $E$**. [`joint_size`](Proofs/Transfer/Splice.lean) derives this from agreement at fixed positions in the same circuit. Compute all sizes below from $X$ on $E$.
 
-**What is $h$?** `LimitedReuse` splits any matching circuit into one computing $T$ and another recovering its actual trace from $(X,T)$, with combined cost at most $G+h$. [The least such loss](Proofs/Transfer/README.md#what-limited-reuse-measures) is **the minimum gate count for $T$ minus the minimum extra bits needed to supply $T$ at zero gates**. Measure both on the full input domain with the same available wires. This is exact for a computable declaration with a nonempty input interface. [`LimitedReuse.sources`](Proofs/Transfer/Reuse.lean) derives a source bound of $L-h$ from gate hardness $L$. [Equivalently](Proofs/Transfer/Completion.lean), $h$ at its minimum counts the fewest extra Boolean coordinates that must be checked to reach zero loss within the same gate budget. [Which extra values you check](Proofs/Transfer/README.md#which-second-answers-fit) can still change the cost of a private answer by nearly 50%.
+1. If $\Pr[E]>\alpha$, the [circuit lower bound](Proofs/Transfer/LimitedReuse.lean) gives $\mathrm{Size}(f)\ge L$. This alone leaves open what other outputs the same gates can produce.
+2. [`LimitedReuse X f Δ`](Definitions/Transfer.lean) bounds the saving from shared intermediate work by $\Delta$ gates. For every $g$ and $E$,
+   $$\mathrm{Size}(f)+\mathrm{Size}(g\mid f)\le\mathrm{Size}(f,g)+\Delta.$$
+   The second circuit receives **both** $X$ and $f$. Hence $B=G+\Delta-L$ gates suffice to compute $g$ given those values. [The same bound for full traces](Proofs/Transfer/Splice.lean) is equivalent.
+3. Suppose $(X,f)$ can be reproduced with totals $(c_0,k_0)$. [`LimitedReuse.transfer`](Proofs/Transfer/LimitedReuse.lean) gives a circuit reproducing $g$ on $E$ with totals $(c_0+B,k_0+2B)$, provided a block can fit one NAND and two incoming bits. This is an upper bound on the communication complexity of $g$. The prover may have used more communication.
 
-**How much can sharing help?** [At its minimum](Proofs/Transfer/README.md#how-much-does-sharing-help-a-second-task), $h$ is exactly the largest saving over all private answers from computing both answers jointly compared with computing $T$ and then the private answer given $(X,T)$. Even [one private bit](Proofs/Examples/Transfer/OneBit.lean) can realize the entire saving. The bound covers the benefit of reusing intermediate results. The usefulness of $T$ itself is a separate question.
+**How large is $\Delta$?** For computable $f$ with a nonempty input interface, [the smallest possible loss](Proofs/Transfer/README.md#what-limited-reuse-measures) is the minimum gate count for $f$ minus the number of distinct output functions absent from $X$, both measured on the full domain. Even [one private bit](Proofs/Examples/Transfer/OneBit.lean) can attain the entire saving. [Which answers we check](Proofs/Transfer/README.md#which-second-answers-fit) also affects how useful $f$ itself is.
 
-**How the bounds compose.** [For two checked problems](Proofs/Transfer/README.md#how-do-two-declarations-compose), give the first answer as input to the second. Then the source lower bounds add, and the losses add as an upper bound. No execution order is imposed on the prover.
+**Other transfer theorems.** The same joint size premise admits a direct [`SourceBound.residual`](Proofs/Transfer/Sources.lean) bound of $G-L$ gates given $(X,f)$. For [two declarations](Proofs/Transfer/README.md#how-do-two-declarations-compose), first make the earlier answers available to the second. The source bounds then add, as do the upper bounds on losses. This counts shared work once.
 
-Either of the first two rows gives a recovery cost $B$. If $(X,T)$ is simple with totals $(g,K)$, [`InformationalSimplicity.recover`](Proofs/Transfer/Simplicity.lean) gives simplicity of $\tau$ with totals $(g+B,K+2B)$, provided each block can fit one NAND and two inputs. Use `select` to keep just the private answer. The last three rows restrict dependencies in the fixed circuit and recover selected wires even on draws with an incorrect report.
-
-Two refinements illustrate when bounds can be combined. [`checkpoints`](Proofs/Transfer/Checkpoints.lean) removes a first set of distinct sources, then applies the NAND tests to the remaining circuit with those values as inputs. This avoids counting shared gates twice. [`masked_transfer`](Proofs/Transfer/MaskedProjection.lean) can reduce the recovery cost further when the same wires agree on the probes and the target family, at the cost of a separate probability of exceeding budget.
+Some proofs use the structure of a particular NAND circuit. [`Parents.Tests` and `Parents.Probes`](Proofs/Transfer/Structural.lean) use patterns of declared values to constrain which gates can feed each other. [`checkpoints`](Proofs/Transfer/Checkpoints.lean) removes distinct sources before applying these tests. [Further bounds](Proofs/Transfer/README.md#what-kind-of-transfer-is-available) can extend recovery to draws with an incorrect report.
 
 **A different measure.** [`Learning.from_credit`](Proofs/Training/Recovery.lean) uses the same `Matches` predicate. Under its input and placement hypotheses, $t$ correct declared blocks of size $c$ with $k$ incoming bits each and at most $u$ remaining actual gates give a decoder for the actual trace using $tc$ gates and $tk+u$ extra bits. Those extra bits may vary with each draw. Using this as a communication bound would require showing how to produce them.
 
-#### From actual wires to security
+#### From the actual computation to security
 
-Fix a private task $Q(x,y)$ and specify how to read $y$ from actual wires. The verifier need never see $y$.
+Let $Q(x,g(w))$ mean that the actual outputs solve a specified task. They can remain private. [`Task.Hard`](Definitions/Task.lean) assumes every circuit within the comparison budget solves it with probability at most $\delta$.
 
-1. `Correspondence` supplies agreement on a family $E_v$ for each value $v$ of the additional verifier randomness visible to the prover. Its distribution is the same at every $w$. Over the whole experiment, $\Pr[\langle P,V\rangle=1 \land w\notin E_v]\le\varepsilon$.
-2. For each $v$ with $\Pr[E_v]>\alpha$, prove the actual answer is informationally simple on $E_v$ within the comparison budget. The [fixed-circuit proofs](Proofs/Transfer/Joint.lean) show three ways to do this.
-3. [`Task.Hard`](Definitions/Task.lean) bounds success on $Q$ by $\delta$ for **each** strategy within budget. For a large family this bounds the probability of both membership and success. For a small family its probability is already at most $\alpha$. Average over $v$ and add the error once.
+1. **Fixed circuit.** Hold any additional visible randomness fixed. Its law must be the same at every $w$. Let $E$ contain the draws on which the required agreement holds. If $\Pr[E]\le\alpha$, this already bounds joint success on $E$. Otherwise the transfer gives a strategy within budget agreeing with $g$ on $E$, so joint success there is at most $\delta$. Average over the visible randomness. If acceptance outside agreement has probability at most $\varepsilon$, [`Correspondence.by_size`](Proofs/Transfer/Joint.lean) gives
+   $$\Pr[\langle P,V\rangle=1\land Q(x,g(w))]\le\varepsilon+\max(\alpha,\delta).$$
+2. **Dynamic program.** Group the draws in $E$ by realized circuit. The input layout is fixed and the output positions can depend on the circuit. Apply **the same transfer proof** to each group under the original draw distribution. For at most $N$ circuits, [`Dataflow.across`](Proofs/Transfer/Dataflow.lean) bounds joint success on $E$ by $N\max(\alpha,\delta)$. [`Dataflow.by_unrolling`](Proofs/Transfer/Dataflow.lean) uses $N\le 2^s$ for at most $s$ binary decisions and adds $\varepsilon$ once. [One branch can double success](Proofs/Examples/Transfer/Choice.lean).
 
-Thus [`Correspondence.joint`](Proofs/Transfer/Bound.lean) proves [`Task.Joint`](Definitions/Task.lean) with
+The [fixed](Proofs/Examples/Transfer/OuterExample.lean) and [dynamic](Proofs/Examples/Transfer/DynamicHash.lean) outer-product examples both use `outer_transfer`. Lean counts finite draws with multiplicity and cross-multiplies. Probabilities require nonempty experiments and positive denominators. Refusals stay in the denominator. To bound success even on refused runs, [add the refusal rate](Proofs/Training/Joint.lean).
 
-$$
-\Pr[\langle P,V\rangle=1 \land Q(x,y)] \le \varepsilon + \max(\alpha,\delta).
-$$
-
-Lean counts finite draws with multiplicity and cross-multiplies the bounds. The probability interpretation assumes nonempty experiments and positive denominators. Refusals stay in the denominator. To bound success even on refused runs, [add the refusal rate](Proofs/Training/Joint.lean).
-
-**Conditional task hardness.** After bounding the cost of recovering actual wires from $(X,T)$, one can apply [`Correspondence.conditional`](Proofs/Transfer/Bound.lean) directly. The hypothesis bounds private success for any circuit with that many gates and inputs $(X,T)$. [`InformationalSimplicity.conditional`](Proofs/Transfer/Bound.lean) derives it from the communication argument given simplicity of $(X,T)$ on all inputs. [A direct proof](Proofs/Transfer/README.md#what-if-we-supply-all-the-checked-values) for a particular pair of computations can avoid any local block limits.
+**Conditional task hardness.** [`Correspondence.conditional`](Proofs/Transfer/Bound.lean) can use a bound on task success for circuits given $(X,f)$ directly. [`DistributionalComm.conditional`](Proofs/Transfer/Bound.lean) derives it from a communication bound. When $f$ depends only on independent randomness, [`Size.standalone`](Proofs/Transfer/LimitedReuse.lean) can instead eliminate those extra inputs by choosing one draw and supplying its values as constants.
 
 **Sampling.** Suppose the prover fixes the report before inspection. It may make errors at different positions on different draws. If at least $\ell$ of $N$ reports are correct outside an accepted error of probability $\varepsilon$, and the transfer works for every fixed set of $k\le\ell$ positions, [double counting](Proofs/Transfer/Sampling.lean) gives
 
 $$
-\Pr[\langle P,V\rangle=1 \land Q(x,y)] \le \varepsilon +
+\Pr[\langle P,V\rangle=1 \land Q(x,g(w))] \le \varepsilon +
 \frac{\binom{N}{k}}{\binom{\ell}{k}}\max(\alpha,\delta).
 $$
 
-The subsets are used in the proof. The verifier may run a different sampling design. [Local tests](Proofs/Transfer/README.md#when-the-incorrect-positions-change) can avoid the multiplier by locating enough reliable wires in one fixed circuit.
-
-**Dynamic programs.** [Apply the argument to each possible wiring](Proofs/Transfer/Dataflow.lean) using the original draw distribution. For at most $N$ wirings the bound becomes $\varepsilon+N\max(\alpha,\delta)$. [One branch can double success](Proofs/Examples/Transfer/Choice.lean). [Separate bounds](Proofs/Transfer/README.md#how-much-variation-can-the-argument-tolerate) account for changes in the report across inspections and changes in the circuit across inputs.
+**Sampling with dynamic wiring.** If at most $2^d$ wirings occur per subset and inspection, multiply the second term by $2^d$. The same report must be fixed before inspection. The verifier error $\varepsilon$ still enters once. [The sampled XOR theorem](Proofs/Examples/Transfer/SampledXor.lean) uses [the same argument](Proofs/Transfer/Choices.lean) as the dynamic program above. A fixed circuit takes $d=0$. [Local tests](Proofs/Transfer/README.md#when-the-incorrect-positions-change) can avoid the multiplier by locating enough reliable wires in one fixed circuit.
 
 **Comparison with calibration.** [`hard_iff_profile`](Proofs/Transfer/Profile.lean) identifies the calibration bound with `Task.Hard` for a [fixed program](#from-forced-work-to-an-input-bound). To use the bound on arbitrary static circuits one must also justify their representation and cost in that evaluator. [`Task.of_comparison` and `Task.of_enforcement`](Proofs/Task.lean) can avoid reconstructing private outputs.
 

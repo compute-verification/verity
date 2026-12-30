@@ -1,6 +1,5 @@
 import security.Proofs.Transfer.Cone
 import security.Proofs.Transfer.Sensitivity
-import security.Proofs.Transfer.Whole
 import security.Proofs.Transfer.FixedOutputs
 
 /-! Transfer from input sensitivity. Only one output wire per
@@ -12,40 +11,6 @@ namespace Verity.Transfer
 open Verity Program Classical InputComplexity
 
 variable {C : CircuitDescription BitOp} {W I J V Y A H : Type}
-
-/-- Hardwire the challenge. Replace all external positions outside
-    the support of the readout by a constant, including those used by
-    computations irrelevant to the selected outputs. -/
-theorem cone_replay {X : W → I → Bool} (lit : Bool → I) (constant : ∀ w b, X w (lit b) = b)
-    (feed : C.Gate → I ⊕ V) (out : Y → C.Gate) (support : List I) (v : V → Bool)
-    (stable : ∀ x y : I → Bool, (∀ i ∈ support, x i = y i) →
-      C.evaluate BitOp.eval (Sum.elim x v ∘ feed) ∘ out =
-      C.evaluate BitOp.eval (Sum.elim y v ∘ feed) ∘ out)
-    {b : Cost} (work : C.computedGates.length ≤ b.cLoc) (total : C.computedGates.length ≤ b.cTot)
-    (bits : support.length ≤ b.kLoc) (sum : support.length ≤ b.kTot) :
-    Within X (fun w => C.evaluate BitOp.eval (Sum.elim (X w) v ∘ feed) ∘ out) b := by
-  let read (i : I) := if i ∈ support then i else lit false
-  let f := Sum.elim read (lit ∘ v) ∘ feed
-  have cover i : f i ∈ support ∨ ∀ w z, X w (f i) = X z (f i) := by
-    unfold f
-    simp only [Function.comp_apply]
-    cases h : feed i with
-    | inl j => by_cases k : j ∈ support <;> simp [read,k,constant]
-    | inr j => simp [constant]
-  have low := Low.whole C X f support (fun _ _ u _ _ => cover u)
-    (Nat.le_refl _) work (Nat.le_refl _) bits
-  have eq : (fun w => C.evaluate BitOp.eval (Sum.elim (X w) v ∘ feed) ∘ out) =
-      fun w => trace C f X w ∘ out := by
-    funext w
-    rw [stable (X w) (X w ∘ read) (by intro i hi; simp [read,hi])]
-    have same : Sum.elim (X w ∘ read) v ∘ feed = X w ∘ f := by
-      funext i
-      simp only [f,Function.comp_apply]
-      cases feed i <;> simp [constant]
-    rw [same]
-    rfl
-  rw [eq]
-  exact ⟨_,_,total,sum,low.select out⟩
 
 namespace Sensitivity
 variable {rs : List (Draw I J H)} {xs : List A} {a δ D q : Nat}
@@ -103,7 +68,7 @@ theorem joint (test : J → Bool → J → Bool) (F : A → (J → Bool) → Boo
     (pos : 0 < symbols.length) (coins : Uniform rs) (rate : D + symbols.length*a ≤ is.length*js.length)
     {data : A → V → Bool} (lit : Bool → V) (constant : ∀ x b, data x (lit b) = b)
     {Q : A → Bits q → Prop} {budget : Cost}
-    (hard : Task.Hard xs (Within data · budget) Q δ (2^a))
+    (hard : Task.Hard xs (Comm data · budget) Q δ (2^a))
     (work : C.computedGates.length ≤ budget.cLoc) (total : C.computedGates.length ≤ budget.cTot)
     (bits : C.computedGates.length + is.length + q ≤ D + budget.kLoc)
     (sum : C.computedGates.length + is.length + q ≤ D + budget.kTot)

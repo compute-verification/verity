@@ -42,7 +42,7 @@ theorem transfer {M : Draw t m n → Prop} {feed : C.Gate → Port t m n}
       1 ≤ b.cLoc → 2 ≤ b.kLoc →
       2*t+(4*s+q) ≤ b.cTot → 2*(2*t)+2*(4*s+q) ≤ b.kTot →
       ∀ read : Fin q → C.Gate,
-        InformationalSimplicity (pairs xs rs) Prod.fst xs raw b M
+        DistributionalComm (pairs xs rs) Prod.fst xs raw b M
           (fun w => trace C feed X w ∘ read) := by
   obtain ⟨js,F,nd,len,sub,iso,clr⟩ := tests row coins tail large
   obtain ⟨pin,ok⟩ := pins (C := C) (feed := feed) (X := X) agree
@@ -84,7 +84,7 @@ theorem transfer {M : Draw t m n → Prop} {feed : C.Gate → Port t m n}
   exact ⟨Y,⟨_,_,by omega,by omega,cost⟩,same⟩
 
 theorem hard (coins : Uniform rs) (tail : den * 1023^(d+1) ≤ num * 1024^(d+1)) :
-    ComputationalHardness (pairs xs rs) X (checked row) (6*((t-10*d)*m)) num den := by
+    SizeLowerBound (pairs xs rs) X (checked row) (6*((t-10*d)*m)) num den := by
   rintro M a ⟨C,sz,feed,pin,ok⟩ small
   apply Nat.le_of_not_lt
   intro big

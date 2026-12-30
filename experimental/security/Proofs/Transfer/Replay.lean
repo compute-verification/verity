@@ -18,10 +18,10 @@ theorem by_replay {hs : List H} {accept : S × X → H → Prop} {view : S × X 
     (read : Z → O → J)
     (independent : IndependentView hs view)
     (error : AcceptedOutside (pairs seeds xs) hs accept view E err scale)
-    (ban : Task.Hard xs (Within data · b) Q δ den)
+    (ban : Task.Hard xs (Comm data · b) Q δ den)
     (replay : ∀ z, den * hits (pairs seeds xs) (E z) ≤ α * (pairs seeds xs).length ∨
       ∃ bad : S → Prop, den * hits seeds bad ≤ β * seeds.length ∧
-        ∀ s, ¬bad s → Reproducible data b (fun x => E z (s,x)) (fun x => τ z (s,x))) :
+        ∀ s, ¬bad s → CommOn data b (fun x => E z (s,x)) (fun x => τ z (s,x))) :
     Task.Joint (pairs (pairs seeds xs) hs) (fun p => p.1.2) (fun p => accept p.1 p.2)
       (fun p => τ (view p.1 p.2) p.1 ∘ read (view p.1 p.2))
       Q (max α (δ+β)*scale + err*den) (den*scale) := by

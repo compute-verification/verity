@@ -40,12 +40,12 @@ def A := key ∘ pos false
 def B := key ∘ pos true
 def target := PairTask.values (A key) (B key)
 
-theorem alone : raw ⟶[BitOp.eval,fun _ => True,t*(m*m)*n] target key := by
+theorem alone : id ⟶[BitOp.eval,fun _ => True,t*(m*m)*n] target key := by
   have w : width (Term t m n) = t*(m*m)*n := by
     change (pairs (ids t m) (List.finRange n)).length = _
     simp [length_ids]
   rw [← w]
-  exact select (parallel raw (Sum.inl ∘ A key) (Sum.inl ∘ B key)) Sum.inl
+  exact select (parallel id (A key) (B key)) Sum.inl
 
 private theorem apart (inj : Function.Injective key) (j : Term t m n) :
     A key j ≠ B key j := by
@@ -99,7 +99,7 @@ theorem sources {xs : List (Bits h)} (data : Uniform xs) (inj : Function.Injecti
 theorem hard {xs : List (Bits h)} (data : Uniform xs) (inj : Function.Injective key)
     (ha : 0 < a) {b : Cost} (localCap : b.kLoc ≤ 2)
     (total : b.kTot + 2*(4*(11*a-1)*m) < 2*(t*(m*m)*n)) :
-    Task.Hard xs (Within id · b) (fun w y => y = target key w) 1 (2^a) :=
+    Task.Hard xs (Comm id · b) (fun w y => y = target key w) 1 (2^a) :=
   PairTask.hard (A key) (B key) (apart key inj) (distinct key inj)
     (incident key) (degree key) (covers key inj) (terms t m n)
     (pairs_unique distinct_ids (List.nodup_finRange _)) data (SameInputs.tail4 ha)

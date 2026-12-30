@@ -20,7 +20,7 @@ claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Program
   security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
-  security/Proofs/Transfer/{Cut,Profile,Simplicity,Bound,Cover,Choices}
+  security/Proofs/Transfer/{Cut,Profile,DistributionalComm,Bound,Cover,Choices}
   security/Proofs/Transfer/{ShortMasks,Robust,Sampling,Offsets,Batch,Rates,Survivors,Inspections}
   security/Proofs/Transfer/{Splice,LimitedReuse,Reuse,Sources,Stages,Completion,Marginal}
   security/Proofs/Transfer/{Subsets,FixedOutputs,FixedGates,FixedInputs,Replay}

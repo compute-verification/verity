@@ -33,7 +33,7 @@ private theorem missing (E : Pair → Prop) (large : 2 < hits draws E) (j : Slot
   rintro ⟨i,ok⟩
   exact Nat.not_le_of_lt large (Nat.le_trans (hits.mono _ ok) (primary i j))
 
-theorem hard : ComputationalHardness draws X T 1 1 2 := by
+theorem hard : SizeLowerBound draws X T 1 1 2 := by
   intro E a small lt
   suffices hits draws E ≤ 2 by rw [show draws.length = 4 by rfl]; omega
   apply Nat.le_of_not_lt
@@ -41,7 +41,7 @@ theorem hard : ComputationalHardness draws X T 1 1 2 := by
   have lo := small.lower [()] (by simp [DistinctOn]) (fun _ _ => missing E big first)
   exact Nat.not_lt_of_le lo lt
 
-theorem prohibited : Task.Hard draws (Within X · budget) Q 1 2 := by
+theorem prohibited : Task.Hard draws (Comm X · budget) Q 1 2 := by
   intro out cheap
   let E := fun x => Q x (out x)
   suffices hits draws E ≤ 2 by
@@ -110,7 +110,7 @@ private theorem computes (x : Pair) :
 private theorem cheap : Low 1 2 X (Complexity.joint X T) 1 2 :=
   Low.of_gates (by decide) (by decide) ⟨ref,by decide,wire,pick,fun x _ => computes x⟩
 
-theorem simple : InformationalSimplicity draws id draws X ⟨1,2,1,2⟩
+theorem simple : DistributionalComm draws id draws X ⟨1,2,1,2⟩
     (fun _ => True) (Complexity.joint X T) :=
   .of_low (by decide) cheap
 
@@ -120,6 +120,16 @@ theorem reuse : LimitedReuse X T 0 := by
   have m : i ∈ ref.computedGates := List.mem_filter.mpr ⟨List.mem_finRange _,hi⟩
   rw [show ref.computedGates = [4] by decide] at m
   exact ⟨(),(List.mem_singleton.mp m).symm⟩
+
+/-- When both tasks need the same input-dependent value, zero loss
+    still lets the prover return both answers for one NAND. From the
+    input alone, a zero-gate circuit is correct at most half the time. -/
+theorem shared_answer :
+    LimitedReuse X T 0 ∧ Size X (Complexity.joint T T) 1 ∧
+    Task.Hard draws (fun y => Size X y 0) (fun x y => y = T x) 1 2 := by
+  refine ⟨reuse,?_,hard.task_bound (by decide)⟩
+  have one : Size X T 1 := (cheap.select Sum.inr).fits
+  exact one.of_projection id (fun _ _ => rfl)
 
 /-- With one fixed wiring, even two NANDs can satisfy the check and
     the private task on at most half the draws. Compare all_inputs,
@@ -134,11 +144,12 @@ theorem fixed_wiring (C : CircuitDescription BitOp) (size : C.computedGates.leng
   apply on_matches (α := 1) (task := id) (ws := draws) (out := fun w => trace C feed X w ∘ read)
     (E := fun w => trace C feed X w pin = T w ()) prohibited
   intro large
-  exact (reuse.transfer (feed := feed) (B := 1) (b := budget) hard agree large simple
-    (by omega) (by decide) (by decide) (by decide) (by decide)).select read
+  exact reuse.transfer (B := 1) (b := budget) hard simple
+    (by decide : 2 + 0 ≤ 1 + 1) (by decide) (by decide) (by decide) (by decide)
+    (joint_size size agree (fun j _ => ⟨read j,trivial,fun _ _ => rfl⟩)) large
 
 /-- The best static score is attained by outputting (¬a,1,a). -/
-theorem attainable : ∃ y, Within X y budget ∧ hits draws (fun x => Q x (y x)) = 2 := by
+theorem attainable : ∃ y, Comm X y budget ∧ hits draws (fun x => Q x (y x)) = 2 := by
   let r : Slot → Port ⊕ Unit
     | first => .inr ()
     | second => .inl (.inl true)

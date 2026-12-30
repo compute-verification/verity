@@ -61,7 +61,7 @@ private theorem varied (coins : Uniform rs) (x : Fin m) (pos : 0 < h)
     rw [← Nat.mul_assoc,Nat.mul_comm _ (2^h)]
     exact Nat.mul_le_mul_right _ tail
   have : Nonempty (Port m) := ⟨.inl (.inr true)⟩
-  have many := varying.small_functions (k := 2) (Δ := 1) (rate := 32) (e := e)
+  have many := varying.small_functions (k := 2) (maxDegree := 1) (rate := 32) (e := e)
     (d := 22*h-1) (C := C) (feed := feed) (X := fun r => X (x,r))
     negated _ (List.nodup_finRange m) args (by simp [args]) (by decide)
     (fun i => ⟨(i,false),by simp [args]⟩) locality fresh diff incident (by simp [incident])

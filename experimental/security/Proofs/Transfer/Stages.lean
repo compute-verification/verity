@@ -53,32 +53,34 @@ theorem follow [Nonempty I] (first : X ⟶[BitOp.eval,E,a] T)
   | inl i => exact congrFun (ok w hw) i
   | inr i => rfl
 
-/-- The two split losses add, even when the prover shares arbitrary work. -/
-theorem LimitedReuse.compose [Nonempty I] (first : LimitedReuse X T a)
-    (next : LimitedReuse (Complexity.joint X T) U b) :
-    LimitedReuse X (Complexity.joint T U) (a+b) := by
-  intro C f F τ agree
-  obtain ⟨p,ok⟩ := pins (C := C) (feed := f) (X := X) agree
-  have left : Matches F τ T (fun _ => True) (fun _ => True) :=
-    fun j _ => ⟨p (.inl j),trivial,fun w hw => congrFun (ok w hw) (.inl j)⟩
-  obtain ⟨s,t,st,start,D,d,r,m,eq⟩ := first C f F left
-  have right : Matches F (trace D r (Complexity.joint X T)) U (fun _ => True)
-      (fun _ => True) :=
-    fun j _ => ⟨m (p (.inr j)),trivial,fun w hw =>
-      (congrFun (eq w hw) (p (.inr j))).trans (congrFun (ok w hw) (.inr j))⟩
-  obtain ⟨v,u,vu,finish,B,sz,feed,out,good⟩ := next D r F right
+/-- Split (T,U,y) first at T and then at U. Both splits keep the
+    actual outputs y, regardless of sharing in the original circuit. -/
+theorem LimitedReuse.compose [Nonempty I] {Δ₁ Δ₂ : Nat} (first : LimitedReuse X T Δ₁)
+    (next : LimitedReuse (Complexity.joint X T) U Δ₂) :
+    LimitedReuse X (Complexity.joint T U) (Δ₁+Δ₂) := by
+  intro L y F G run
+  have regroup : Size X (Complexity.joint T (Complexity.joint U y)) G F := by
+    obtain ⟨C,c,f,p,ok⟩ := run
+    let pick : J ⊕ (K ⊕ L) → (J ⊕ K) ⊕ L :=
+      Sum.elim (Sum.inl ∘ Sum.inl) (Sum.elim (Sum.inl ∘ Sum.inr) Sum.inr)
+    refine ⟨C,c,f,p ∘ pick,?_⟩
+    intro w hw
+    apply (congrArg (· ∘ pick) (ok w hw)).trans
+    funext i
+    rcases i with j|(k|l) <;> rfl
+  obtain ⟨s,t,st,start,rest⟩ := first regroup
+  obtain ⟨v,u,vu,finish,B,sz,feed,out,good⟩ := next rest
   let route : (I ⊕ J) ⊕ K → I ⊕ (J ⊕ K) :=
     Sum.elim (Sum.elim Sum.inl (Sum.inr ∘ Sum.inl)) (Sum.inr ∘ Sum.inr)
-  refine ⟨s+v,u,by omega,follow start finish,B,sz,route ∘ feed,out ∘ m,?_⟩
+  refine ⟨s+v,u,by omega,follow start finish,B,sz,route ∘ feed,out,?_⟩
   intro w hw
   have same : Complexity.joint X (Complexity.joint T U) w ∘ route =
       Complexity.joint (Complexity.joint X T) U w := by
     funext i
     rcases i with (i|j)|k <;> rfl
   change B.evaluate BitOp.eval ((Complexity.joint X (Complexity.joint T U) w ∘ route) ∘ feed)
-    ∘ (out ∘ m) = _
-  rw [same]
-  exact (congrArg (· ∘ m) (good w hw)).trans (eq w hw)
+    ∘ out = _
+  rw [same,good w hw]
 
 variable {ws : List W} {num den : Nat}
 
@@ -142,19 +144,16 @@ theorem SourceBound.compose (first : SourceBound ws X T a num den)
 /-- Add the first source count to the conditional cost of the second
     answer. No split or source count for the second answer is needed. -/
 theorem SourceBound.and_hardness [Nonempty I] (first : SourceBound ws X T a num den)
-    (next : ComputationalHardness ws (Complexity.joint X T) U b num den) :
-    ComputationalHardness ws X (Complexity.joint T U) (a+b) num den := by
-  rintro F G ⟨C,size,f,p,ok⟩ small
+    (next : SizeLowerBound ws (Complexity.joint X T) U b num den) :
+    SizeLowerBound ws X (Complexity.joint T U) (a+b) num den := by
+  intro F G run small
   apply Nat.le_of_not_gt
   intro large
-  have same : Matches F (trace C f X) T (fun _ => True) (fun _ => True) :=
-    fun j _ => ⟨p (.inl j),trivial,fun w hw => congrFun (ok w hw) (.inl j)⟩
-  have le : a ≤ G := first.hardness.lower large
-    ⟨C,size,f,p ∘ Sum.inl,fun w hw => congrArg (· ∘ Sum.inl) (ok w hw)⟩
-  obtain ⟨D,d,feed,q,eq⟩ := first.residual (B := G-a) same large (by omega)
-  have last : b ≤ G-a := next.lower large ⟨D,d,feed,q ∘ p ∘ Sum.inr,
-    fun w hw => (congrArg (· ∘ (p ∘ Sum.inr)) (eq w hw)).trans
-      (congrArg (· ∘ Sum.inr) (ok w hw))⟩
+  have le : a ≤ G := by
+    obtain ⟨C,size,f,p,ok⟩ := run
+    exact first.hardness.lower large
+      ⟨C,size,f,p ∘ Sum.inl,fun w hw => congrArg (· ∘ Sum.inl) (ok w hw)⟩
+  have last := next.lower large (first.residual (B := G-a) run large (by omega))
   omega
 
 end Verity.Transfer

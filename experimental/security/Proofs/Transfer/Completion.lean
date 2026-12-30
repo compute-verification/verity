@@ -7,7 +7,7 @@ set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program Classical
 variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool}
-  {E : W → Prop} {g h k r : Nat}
+  {E : W → Prop} {g Δ k r : Nat}
 
 theorem follow_bits [Nonempty I] {K : Type} {U : W → K → Bool}
     (bits : X ⟶[BitOp.eval,E,0,k] T) (extra : Complexity.joint X T ⟶[BitOp.eval,E,0,r] U) :
@@ -46,9 +46,9 @@ private theorem append_bits [Nonempty I] (bits : X ⟶[BitOp.eval,E,0,k] T) (U :
     joint loss. The bound still applies to the whole second problem,
     even when the implementation uses different intermediate wires. -/
 theorem LimitedReuse.conditional [Nonempty I] {K : Type} {U : W → K → Bool}
-    (reuse : LimitedReuse X (Complexity.joint T U) h)
+    (reuse : LimitedReuse X (Complexity.joint T U) Δ)
     (run : X ⟶[BitOp.eval,fun _ => True,g] Complexity.joint T U) :
-    LimitedReuse (Complexity.joint X T) U h := by
+    LimitedReuse (Complexity.joint X T) U Δ := by
   have right : Complexity.joint X T ⟶[BitOp.eval,fun _ => True,g] U := by
     obtain ⟨C,c,f,p,ok⟩ := run
     exact ⟨C,c,Sum.inl ∘ f,p ∘ Sum.inr,fun w hw => congrArg (· ∘ Sum.inr) (ok w hw)⟩
@@ -60,7 +60,7 @@ theorem LimitedReuse.conditional [Nonempty I] {K : Type} {U : W → K → Bool}
     obtain ⟨C,size,f,p,ok⟩ := run
     have left (w) (hw : True) : trace C f X w ∘ (p ∘ Sum.inl) = T w :=
       congrArg (· ∘ Sum.inl) (ok w hw)
-    by_cases lower : (used C (p ∘ Sum.inl)).length+k+h < g
+    by_cases lower : (used C (p ∘ Sum.inl)).length+k+Δ < g
     · exact ih _ lower (reuse.price (g := g) ⟨C,size,f,p,ok⟩
         (follow_bits (supply_zero left) bits))
     obtain ⟨D,d,feed,out,eq⟩ := splice C f (p ∘ Sum.inl) X T _ left (p ∘ Sum.inr)
@@ -70,10 +70,10 @@ theorem LimitedReuse.conditional [Nonempty I] {K : Type} {U : W → K → Bool}
 /-- Omission costs at most the number of new bits U contains beyond
     the inputs and retained answers. Duplicate coordinates cost nothing. -/
 theorem LimitedReuse.omit_bits [Nonempty I] {K : Type} {U : W → K → Bool}
-    (reuse : LimitedReuse X (Complexity.joint T U) h)
+    (reuse : LimitedReuse X (Complexity.joint T U) Δ)
     (run : X ⟶[BitOp.eval,fun _ => True,g] Complexity.joint T U)
     (extra : Complexity.joint X T ⟶[BitOp.eval,fun _ => True,0,r] U) :
-    LimitedReuse X T (r+h) := by
+    LimitedReuse X T (r+Δ) := by
   have first : X ⟶[BitOp.eval,fun _ => True,g] T := by
     obtain ⟨C,c,f,p,eq⟩ := run
     exact ⟨C,c,f,p ∘ Sum.inl,fun w hw => congrArg (· ∘ Sum.inl) (eq w hw)⟩
@@ -85,9 +85,9 @@ theorem LimitedReuse.omit_bits [Nonempty I] {K : Type} {U : W → K → Bool}
 /-- Dropping r coordinates can increase the loss by at most r, even
     though the unobserved coordinates might be costly to compute. -/
 theorem LimitedReuse.drop [Nonempty I] {U : W → Bits r}
-    (reuse : LimitedReuse X (Complexity.joint T U) h)
+    (reuse : LimitedReuse X (Complexity.joint T U) Δ)
     (run : X ⟶[BitOp.eval,fun _ => True,g] Complexity.joint T U) :
-    LimitedReuse X T (r+h) :=
+    LimitedReuse X T (r+Δ) :=
   reuse.omit_bits run (Complexity.raw BitOp.eval _ _ U 0)
 
 /-- Exposing the remaining gates of this particular implementation
@@ -134,14 +134,14 @@ private theorem expose [Nonempty I] (C : CircuitDescription BitOp) (f : C.Gate �
     with exactly the same choice of additional checked bits. -/
 private theorem complete_with [Nonempty I] {D : Type} [Nonempty D] (Z : W → D → Bool)
     (give : I → D) (same : ∀ w, Z w ∘ give = X w)
-    (reuse : LimitedReuse X T h) (run : X ⟶[BitOp.eval,fun _ => True,g] T) :
-    ∃ r ≤ h, ∃ U : W → Bits r,
+    (reuse : LimitedReuse X T Δ) (run : X ⟶[BitOp.eval,fun _ => True,g] T) :
+    ∃ r ≤ Δ, ∃ U : W → Bits r,
       (Z ⟶[BitOp.eval,fun _ => True,g] Complexity.joint T U) ∧
       LimitedReuse Z (Complexity.joint T U) 0 := by
   induction g using Nat.strongRecOn with
   | ind g ih =>
     obtain ⟨C,size,f,pin,ok⟩ := run
-    by_cases lower : (used C pin).length+h < g
+    by_cases lower : (used C pin).length+Δ < g
     · have small := reuse.price (g := g) ⟨C,size,f,pin,ok⟩ (supply_zero ok)
       obtain ⟨r,le,U,⟨D,d,rest⟩,zero⟩ := ih _ lower small
       exact ⟨r,le,U,⟨D,Nat.le_trans d (Nat.le_of_lt lower),rest⟩,zero⟩
@@ -152,19 +152,19 @@ private theorem complete_with [Nonempty I] {D : Type} [Nonempty D] (Z : W → D 
     exact ⟨r,by omega,U,⟨D,by omega,rest⟩,zero⟩
 
 /-- For any circuit budget that suffices for T, one can check at most
-    h additional bits and achieve zero loss in the same gate budget. -/
-theorem LimitedReuse.complete [Nonempty I] (reuse : LimitedReuse X T h)
+    Δ additional bits and achieve zero loss in the same gate budget. -/
+theorem LimitedReuse.complete [Nonempty I] (reuse : LimitedReuse X T Δ)
     (run : X ⟶[BitOp.eval,fun _ => True,g] T) :
-    ∃ r ≤ h, ∃ U : W → Bits r,
+    ∃ r ≤ Δ, ∃ U : W → Bits r,
       (X ⟶[BitOp.eval,fun _ => True,g] Complexity.joint T U) ∧
       LimitedReuse X (Complexity.joint T U) 0 :=
   complete_with X id (fun _ => rfl) reuse run
 
-/-- Holding the computation budget fixed, h is sufficient for the
-    split exactly when at most h extra checked bits can remove its loss. -/
+/-- Holding the computation budget fixed, Δ is sufficient for the
+    split exactly when at most Δ extra checked bits can remove its loss. -/
 theorem completion_iff [Nonempty I] (run : X ⟶[BitOp.eval,fun _ => True,g] T) :
-    LimitedReuse X T h ↔
-    ∃ r ≤ h, ∃ U : W → Bits r,
+    LimitedReuse X T Δ ↔
+    ∃ r ≤ Δ, ∃ U : W → Bits r,
       (X ⟶[BitOp.eval,fun _ => True,g] Complexity.joint T U) ∧
       LimitedReuse X (Complexity.joint T U) 0 := by
   refine ⟨fun reuse => reuse.complete run,?_⟩
@@ -178,9 +178,9 @@ theorem completion_iff [Nonempty I] (run : X ⟶[BitOp.eval,fun _ => True,g] T) 
     declarations, including when they share outputs. The second must
     be computable on the full domain from the original inputs. -/
 theorem LimitedReuse.parallel [Nonempty I] {K : Type} {V : W → K → Bool}
-    (first : LimitedReuse X T h) (second : LimitedReuse X V r)
+    {Δ₁ Δ₂ : Nat} (first : LimitedReuse X T Δ₁) (second : LimitedReuse X V Δ₂)
     (run : X ⟶[BitOp.eval,fun _ => True,g] V) :
-    LimitedReuse X (Complexity.joint T V) (h+r) := by
+    LimitedReuse X (Complexity.joint T V) (Δ₁+Δ₂) := by
   apply first.compose
   have work : Complexity.joint X T ⟶[BitOp.eval,fun _ => True,g] V := by
     obtain ⟨C,c,f,p,ok⟩ := run

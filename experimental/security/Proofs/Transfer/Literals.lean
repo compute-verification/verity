@@ -17,7 +17,7 @@ namespace FixedGates
 theorem literals (feed : C.Gate → (V ⊕ Bool) ⊕ I) (r : R) (E : A → Prop)
     (same : ∀ x y, E x → E y → ∀ p ∈ C.computedGates,
       trace C feed (inputs u coins) (x,r) p = trace C feed (inputs u coins) (y,r) p) :
-    Reproducible (data u) ⟨0,0,0,0⟩ E (fun x => trace C feed (inputs u coins) (x,r)) := by
+    CommOn (data u) ⟨0,0,0,0⟩ E (fun x => trace C feed (inputs u coins) (x,r)) := by
   let D : CircuitDescription BitOp :=
     {size := C.size,gate := fun _ => .input,outputCount := 0,output := Fin.elim0}
   have wire (p : C.Gate) :

@@ -57,5 +57,57 @@ theorem pins {C : CircuitDescription BitOp} {feed : C.Gate → I} {E : W → Pro
   exact ⟨fun j => (match' j trivial).choose,fun w hw =>
     funext fun j => (match' j trivial).choose_spec.2 w hw⟩
 
+variable {c Δ : Nat} {g : W → Y → Bool} {E : W → Prop}
+
+/-- If f is a fixed projection of g, including f among the outputs is free. -/
+theorem Size.of_projection (run : Size X g c E) (pick : J → Y)
+    (eq : ∀ w, E w → g w ∘ pick = T w) :
+    Size X (Complexity.joint T g) c E := by
+  obtain ⟨D,sz,f,r,ok⟩ := run
+  refine ⟨D,sz,f,Sum.elim (r ∘ pick) r,?_⟩
+  intro w hw
+  funext i
+  cases i with
+  | inl j => exact (congrFun (ok w hw) (pick j)).trans (congrFun (eq w hw) j)
+  | inr j => exact congrFun (ok w hw) j
+
+/-- Two observations of one execution cost at most one circuit.
+    The selections are fixed across the entire family E. -/
+theorem joint_size {C : CircuitDescription BitOp} {feed : C.Gate → I}
+    (cap : C.computedGates.length ≤ c)
+    (declared : Matches E (trace C feed X) T (fun _ => True) (fun _ => True))
+    (actual : Matches E (trace C feed X) g (fun _ => True) (fun _ => True)) :
+    Size X (Complexity.joint T g) c E := by
+  obtain ⟨p,left⟩ := pins declared
+  obtain ⟨q,right⟩ := pins actual
+  refine ⟨C,cap,feed,Sum.elim p q,?_⟩
+  intro w hw
+  funext i
+  cases i with
+  | inl j => exact congrFun (left w hw) j
+  | inr j => exact congrFun (right w hw) j
+
+/-- Taking g to be the full trace is equivalent to quantifying over all
+    actual outputs. Structural proofs can work directly with the trace. -/
+theorem limited_iff_trace :
+    LimitedReuse X T Δ ↔
+    ∀ (C : CircuitDescription BitOp) (feed : C.Gate → I) (E : W → Prop),
+      let τ := trace C feed X
+      Matches E τ T (fun _ => True) (fun _ => True) →
+      ∃ a b, a+b ≤ C.computedGates.length+Δ ∧ Size X T a E ∧
+        Size (Complexity.joint X T) τ b E := by
+  constructor
+  · intro reuse C f F τ agree
+    obtain ⟨p,ok⟩ := pins agree
+    have run : Size X τ C.computedGates.length F := ⟨C,Nat.le_refl _,f,id,fun _ _ => rfl⟩
+    exact reuse (run.of_projection p ok)
+  · rintro split K y F G ⟨C,size,f,p,ok⟩
+    have left : Matches F (trace C f X) T (fun _ => True) (fun _ => True) :=
+      fun j _ => ⟨p (.inl j),trivial,fun w hw => congrFun (ok w hw) (.inl j)⟩
+    obtain ⟨a,b,cap,first,D,d,feed,q,eq⟩ := split C f F left
+    exact ⟨a,b,by omega,first,D,d,feed,q ∘ p ∘ Sum.inr,fun w hw =>
+      (congrArg (· ∘ (p ∘ Sum.inr)) (eq w hw)).trans
+        (congrArg (· ∘ Sum.inr) (ok w hw))⟩
+
 end
 end Verity.Transfer

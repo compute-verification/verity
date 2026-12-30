@@ -36,7 +36,6 @@ theorem dynamic_hash {Z : Type} {s : Nat} {xs : List InputData}
       (interactive_error xs T zs fresh tags query reply)
     exact fun _ hit => ⟨hit.1.2,fun eq => hit.2 ⟨hit.1.1,eq⟩⟩
   let bit (i : Bool) : InPort := .inl (.inr i)
-  have pos := List.length_pos_of_mem (data.full ((fun _ => false),fun _ _ => false))
   have result := Verity.Transfer.Dataflow.by_unrolling (ws := xs) (hs := pairs zs us) (view := fun _ p => p.1) (accept := accept) (X := X) (T := T) (C := C) (E := E) (y := y)
     (task := id) (G := cap) (α := 1) (b := budget) (s := s) P (fun z w => (ports z).map (X w)) (bit false)
     (fun z => bit false :: bit true :: ports z) pin read (fun _ _ => rfl)
@@ -44,12 +43,8 @@ theorem dynamic_hash {Z : Type} {s : Nat} {xs : List InputData}
     (fun z w e => e.2 ▸ checked z w e.1) (fun z w e => output z w e.1)
     ⟨Prod.fst,fun _ _ => rfl⟩ error
     (fun z w e => fits z w e.1)
-    (fun d f r _ size agree large =>
-      ((outer_reuse rows side dataBits).transfer (C := d) (feed := f) (b := budget)
-        (B := remainder) (hardness_at data threshold) agree large
-        (outer_simple pos (Nat.le_refl _) (Nat.le_refl _))
-        (Nat.le_trans (Nat.le_of_eq (Nat.add_zero _)) (Nat.le_trans size (by decide)))
-        (by decide) (by decide) (by decide) (by decide)).select r)
+    (outer_transfer data threshold (B := remainder) (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
     (prohibited data)
   simp only [Nat.max_self,Nat.one_mul,Nat.mul_one,accept,id_eq] at result
   exact result

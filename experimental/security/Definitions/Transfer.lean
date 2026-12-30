@@ -2,7 +2,10 @@ import security.Definitions.Communication
 import security.Definitions.Task
 import security.Definitions.Correspondence
 
-/-! Properties of declared values, actual wires and their agreement on a family of runs. -/
+/-! Work over functions of a draw w, typically (workload x, challenge r).
+    X w lists available input bits. The declared function f and any selected
+    actual outputs g can be computed jointly, with arbitrary sharing.
+    Size and Comm state upper bounds so a nonexistent circuit never costs zero. -/
 set_option autoImplicit false
 namespace Verity.Transfer
 open Verity Program InputComplexity
@@ -40,13 +43,19 @@ structure Correspondence (ws : List W) (hs : List H)
   independent : IndependentView hs view
   error : AcceptedOutside ws hs accept view E err scale
 
-/-! ## Computational hardness -/
+/-! ## Circuit complexity -/
+
+/-- Size(f) ≤ c given inputs X. A single NAND circuit must agree with f
+    throughout E. It receives no indication of whether the draw is in E. -/
+abbrev Size (X : W → I → Bool) (f : W → J → Bool) (c : Nat)
+    (E : W → Prop := fun _ => True) : Prop :=
+  X ⟶[BitOp.eval,E,c] f
 
 /-- Ordinary distributional gate lower bound. No mention of the
 prover, its private task, or the ability to remove any of its gates. -/
-def ComputationalHardness (ws : List W) (X : W → I → Bool) (T : W → J → Bool)
+def SizeLowerBound (ws : List W) (X : W → I → Bool) (f : W → J → Bool)
     (L num den : Nat) :=
-  ∀ (E : W → Prop) a, (X ⟶[BitOp.eval,E,a] T) → a < L →
+  ∀ (E : W → Prop) a, Size X f a E → a < L →
     den * hits ws E ≤ num * ws.length
 
 open Classical in
@@ -98,34 +107,31 @@ structure Probes (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
 
 end Parents
 
-/-- A direct-sum inequality on a common event. Split any joint circuit
-into one that computes T and one that recovers the entire actual trace
-given T. Their combined gate count may exceed the original by at most h.
-Neither circuit receives a bit telling it whether E holds. -/
-def LimitedReuse (X : W → I → Bool) (T : W → J → Bool) (h : Nat) :=
-  ∀ (C : CircuitDescription BitOp) (feed : C.Gate → I) (E : W → Prop),
-    let τ := trace C feed X
-    Matches E τ T (fun _ => True) (fun _ => True) →
-    ∃ a b, a+b ≤ C.computedGates.length+h ∧ (X ⟶[BitOp.eval,E,a] T) ∧
-      (Complexity.joint X T ⟶[BitOp.eval,E,b] τ)
+/-- The advantage of computing f and g together over computing f first
+    and then g given f is at most Δ gates. Use the same input domain
+    throughout. The actual function g may include f or even a full trace. -/
+def LimitedReuse (X : W → I → Bool) (f : W → J → Bool) (Δ : Nat) : Prop :=
+  ∀ ⦃K : Type⦄ ⦃g : W → K → Bool⦄ ⦃E : W → Prop⦄ ⦃c : Nat⦄,
+    Size X (Complexity.joint f g) c E →
+    ∃ a b, a+b ≤ c+Δ ∧ Size X f a E ∧ Size (Complexity.joint X f) g b E
 
-/-! ## Informational simplicity -/
+/-! ## Communication complexity -/
 
 /-- One comparison circuit works on the whole event E. It only receives data,
     so it need not be able to decide E. -/
-def Reproducible (data : A → D → Bool) (b : Cost) (E : A → Prop) (values : A → J → Bool) :=
-  ∃ answer, Within data answer b ∧ ∀ x, E x → answer x = values x
+def CommOn (data : A → D → Bool) (b : Cost) (E : A → Prop) (values : A → J → Bool) :=
+  ∃ answer, Comm data answer b ∧ ∀ x, E x → answer x = values x
 
 /-- Preserve the task input and the full law of the draw. Each independent
     seed selects one circuit. Only agreement on E is required of its output.
     The same property applies to declared values and to actual wires. -/
-def InformationalSimplicity (ws : List W) (task : W → A) (xs : List A)
+def DistributionalComm (ws : List W) (task : W → A) (xs : List A)
     (data : A → D → Bool) (b : Cost) (E : W → Prop) (values : W → J → Bool) :=
   ∃ (S : Type) (seeds : List S) (sample : S → A → W),
     0 < (pairs seeds xs).length ∧
     (∀ F : W → Prop, ws.length * hits (pairs seeds xs) (fun p => F (sample p.1 p.2)) =
       (pairs seeds xs).length * hits ws F) ∧
     ∀ s, (∀ x, task (sample s x) = x) ∧
-      Reproducible data b (E ∘ sample s) (values ∘ sample s)
+      CommOn data b (E ∘ sample s) (values ∘ sample s)
 
 end Verity.Transfer

@@ -10,7 +10,7 @@ open Verity Program Classical SPOT
 open EdgeProducts (X Draw Ports)
 open FullHash (raw Listed)
 open Positive (ids length_ids)
-variable {t m n h u Δ d e keep r a : Nat}
+variable {t m n h u maxDegree d e keep r a : Nat}
   {V : Type} [Listed V] {rs : List (V → Bool)}
   {C : CircuitDescription BitOp} {xs : List (Bits h)}
 
@@ -21,8 +21,8 @@ def near (Y : Draw V h → Cell t m × Slot n → Bool) (e : Nat) (x : Bits h)
 /-- A lower bound for any solver of the approximate problem at
     any one input. The matrix data may be arbitrary constants. -/
 theorem challenge_hard (Y : Draw V h → Cell t m × Slot n → Bool)
-    (tests : ∀ x, Tests u Δ (fun z => Y (x,z))) (pos : 0 < n) (coins : Uniform rs)
-    (depth : d + 1 = 89*a) (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
+    (tests : ∀ x, Tests u maxDegree (fun z => Y (x,z))) (pos : 0 < n) (coins : Uniform rs)
+    (depth : d + 1 = 89*a) (retain : keep + 2*u*d*maxDegree + 256*e ≤ t*(m*m))
     (x : Bits h) :
     Task.Hard rs (fun y => ∃ g < keep*(n*5), (fun r => X (x,r))
       ⟶[BitOp.eval,fun _ => True,g] y) (near Y e x) 1 (2^a) := by
@@ -60,10 +60,10 @@ theorem layout (z : V → Bool) : ∃ f : Ports V h → Fin h ⊕ Bool,
 
 theorem audited_outputs {Z : Type} {zs : List Z} {check : Draw V h → Z → Prop} {J : Type} {Q : Bits h → J → Bool} {K : Nat}
     (Y : Draw V h → Cell t m × Slot n → Bool)
-    (tests : ∀ x, Tests u Δ (fun z => Y (x,z)))
+    (tests : ∀ x, Tests u maxDegree (fun z => Y (x,z)))
     (pos : 0 < n) (coins : Uniform rs)
     (depth : d + 1 = 89*a)
-    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
+    (retain : keep + 2*u*d*maxDegree + 256*e ≤ t*(m*m))
     (need : SourceBound xs raw Q K 1 (2^a))
     (room : C.computedGates.length < keep*(n*5)+K)
     (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate)
@@ -87,10 +87,10 @@ theorem audited_outputs {Z : Type} {zs : List Z} {check : Draw V h → Z → Pro
 
 theorem sampled_outputs {J : Type} {Q : Bits h → J → Bool} {K : Nat}
     (Y : Draw V h → Cell t m × Slot n → Bool)
-    (tests : ∀ x, Tests u Δ (fun z => Y (x,z)))
+    (tests : ∀ x, Tests u maxDegree (fun z => Y (x,z)))
     (pos : 0 < n) (coins : Uniform rs)
     (security : 0 < a) (depth : d + 1 = 89*a)
-    (retain : keep + 2*u*d*Δ + 256*e ≤ t*(m*m))
+    (retain : keep + 2*u*d*maxDegree + 256*e ≤ t*(m*m))
     (nonempty : 0 < t*(m*m)) (enough : t*(m*m) ≤ r*(e+1))
     (need : SourceBound xs raw Q K 1 (2^a))
     (room : C.computedGates.length < keep*(n*5)+K)

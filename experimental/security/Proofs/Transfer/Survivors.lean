@@ -67,35 +67,32 @@ private theorem scale_cost {n ℓ k e a h hits total : Nat} (size : n = ℓ+e)
 
 /-- Prove a transfer on each fixed k-subset. The sample is drawn from
     the entire report and the private readout may depend on it. -/
-theorem audit_subsets {W B A Y D : Type} {ws : List W} {xs : List A}
-    {task : W → A} {data : A → D → Bool} {b : Cost} {Q : A → (Y → Bool) → Prop}
+theorem audit_subsets {W B A Y : Type} {ws : List W}
+    {task : W → A} {Q : A → (Y → Bool) → Prop}
     {e r h k ℓ a : Nat} (ids : List B) (nd : ids.Nodup)
     (pos : 0 < ids.length) (enough : ids.length ≤ r*(e+1)) (security : 0 < h)
     (size : ids.length = ℓ+e) (le : k ≤ ℓ) (room : ℓ ≤ 2^a*(ℓ-k))
     (wrong : W → B → Bool) (out : List B × Unit → W → Y → Bool)
-    (ban : Task.Hard xs (Within data · b) Q 1 (2^(h+a*e)))
-    (simple : ∀ js : List B, js.Nodup → js.length = k → js ⊆ ids →
+    (each : ∀ js : List B, js.Nodup → js.length = k → js ⊆ ids →
       let E := fun w => ∀ j ∈ js, wrong w j ≠ true
-      ws.length < 2^(h+a*e) * hits ws E →
-      ∀ z, InformationalSimplicity ws task xs data b E (out z)) :
+      ∀ z, 2^(h+a*e) * hits ws (fun w => E w ∧ Q (task w) (out z w)) ≤ ws.length) :
     Task.Joint (pairs ws (pairs (draws ids (r*h)) [()])) Prod.fst
       (fun p => ∀ j ∈ p.2.1, wrong p.1 j ≠ true)
       (fun p => out p.2 p.1) (fun w => Q (task w)) 2 (2^h) := by
   have outside := audit_error (ws := ws) ids pos enough security wrong
-  have main := joint_from_survivors (α := 1) (k := k) (ℓ := ℓ) (out := out) (task := task)
+  have main := joint_from_survivors (num := 1) (den := 2^(h+a*e)) (Q := Q) (k := k) (ℓ := ℓ) (out := out) (task := task)
     ⟨id,fun _ _ => rfl⟩ outside ids nd (fun _ w j => decide (¬wrong w j = true)) (by
       intro z w ok
       have cut := List.length_eq_countP_add_countP (wrong w) (l := ids)
       change ¬e < ids.countP (wrong w) at ok
-      omega) ban (by
-      intro z js uniq len sub E high
+      omega) (by
+      intro z js uniq len sub E
       have eq : E = fun w => ∀ j ∈ js, wrong w j ≠ true := by
         funext w
         simp [E]
-      rw [eq,Nat.one_mul] at high
-      rw [eq]
-      exact simple js uniq len sub high z)
+      rw [eq,Nat.one_mul]
+      exact each js uniq len sub z)
   apply scale_cost size le room
-  simpa only [Task.Joint,Security.Sound,id_eq,Nat.max_self,Nat.mul_one,Nat.one_mul] using main
+  simpa only [Task.Joint,Security.Sound,id_eq,Nat.mul_one,Nat.one_mul] using main
 
 end Verity.Transfer

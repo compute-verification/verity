@@ -9,13 +9,13 @@ set_option autoImplicit false
 namespace Verity.Transfer.Parents
 open Verity Program InputComplexity Classical
 variable {W V I J A D : Type} {X : W → I → Bool} {T : W → J → Bool}
-    {ws : List W} {E : W → Prop} {d Δ : Nat}
+    {ws : List W} {E : W → Prop} {d maxDegree : Nat}
 
 /-- Remove edges incident to the fixed vertices. Repetition in the
     deletion list only weakens the bound. -/
 theorem remove_incident (js : List J) (nd : js.Nodup) (s : List V)
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ) :
-    ∃ l : List J, l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+s.length*Δ ∧
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree) :
+    ∃ l : List J, l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+s.length*maxDegree ∧
       ∀ j ∈ l, ∀ v ∈ s, j ∉ incident v := by
   induction s generalizing js with
   | nil => exact ⟨js,nd,fun _ h => h,by simp,by simp⟩
@@ -42,7 +42,7 @@ theorem remove_incident (js : List J) (nd : js.Nodup) (s : List V)
     · exact rest j hj a ha
 
 /-- A simple graph of binary products. On a family of mass above
-    (31/32)^(d+1), at most 5*d*Δ edges need be discarded, where Δ is
+    (31/32)^(d+1), at most 5*d*maxDegree edges need be discarded, where maxDegree is
     maximum degree. Each raw port depends on at most one vertex bit on E. -/
 theorem dense_products (u : W → V → Bool) (flip : V → W → W)
     (law : ∀ v, (ws.map (flip v)).Perm ws)
@@ -52,11 +52,11 @@ theorem dense_products (u : W → V → Bool) (flip : V → W → W)
       (right j = left i ∨ right j = right i) → j = i)
     (product : ∀ w, E w → ∀ i, T w i = (u w (left i) && u w (right i)))
     (raw : ∀ _i : J, ∀ k, ∃ v, ∀ w z, E w → E z → u w v = u z v → X w k = X z k)
-    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
     (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
     (js : List J) (nd : js.Nodup)
     (large : 31^(d+1) * ws.length < 32^(d+1) * hits ws E) :
-    ∃ (l : List J) (F : W → Prop), l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+5*d*Δ ∧
+    ∃ (l : List J) (F : W → Prop), l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+5*d*maxDegree ∧
       (∀ w, F w → E w) ∧ Probes X (fun w (j : {j // j ∈ l}) => T w j.val) F := by
   obtain ⟨s,F,len,sub,fixed,rich⟩ :=
     dense_slice (u := u) (k := 5) (d := d) flip law change large

@@ -73,11 +73,10 @@ theorem security {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : Li
     (by decide) (Nat.le_trans fits (by decide))
     (.inl ⟨by decide,by decide,Nat.le_refl _,Nat.le_refl _⟩) hard feed pin out
 
-abbrev loose := cells - (2*(89*64-1)*(side*side) + 256*(cells/8192))
+abbrev loose := cells - (2*(89*64-1)*(side*side) + 256*(cells/4096))
 abbrev rest := cap - loose*(terms*5)
 
-/-- Changing only the comparison proof permits 2048 times fewer
-    samples for this task. One block can use the full gate budget.
+/-- The same security bound holds with 1/4096 as many cell checks. One block can use the full gate budget.
     Counting the external inputs alone still rules out the parities. -/
 theorem fewer_samples {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs : List (V → Bool)}
     (data : Uniform xs) (coins : Uniform rs)
@@ -85,16 +84,16 @@ theorem fewer_samples {C : CircuitDescription BitOp} {xs : List (Bits size)} {rs
     (port : Layout tiles side terms size) (feed : C.Gate → Ports V size)
     (pin : J × Slot terms → C.Gate) (out : Sample → Fin count → C.Gate) :
     let fail := wrong (T port) (fun w => trace C feed X w ∘ pin)
-    Task.Joint (pairs (pairs xs rs) (samples (8192*64))) (fun p => p.1.1)
+    Task.Joint (pairs (pairs xs rs) (samples (4096*64))) (fun p => p.1.1)
       (fun p => ∀ i ∈ p.2.1, fail p.1 i ≠ true)
       (fun p => trace C feed X p.1 ∘ out p.2) (fun x y => y = parity widthQ count x)
       2 (2^64) := by
-  have hard := parity_partial (b := ⟨cap,2*rest,cap,2*rest⟩) (w := widthQ) (r := count)
+  have hard := parity_partial (b := ⟨cap,rest+count,cap,rest+count⟩) (w := widthQ) (r := count)
     (h := 64) data (by decide) (by decide)
-  exact sampled_security (r := 8192) (e := cells/8192) (keep := loose) (s := rest)
+  exact sampled_security (r := 4096) (e := cells/4096) (keep := loose) (s := rest)
     (d := 89*64-1) (T port) (independent port) (by decide) coins (by decide) (by decide) (by decide) (by decide)
     (by decide) (Nat.le_trans fits (by decide))
-    (.inr ⟨by decide,Nat.le_refl _,by decide,Nat.le_refl _⟩) hard feed pin out
+    (.inr ⟨by decide,Nat.min_le_right _ _,by decide,Nat.min_le_right _ _⟩) hard feed pin out
 
 end Example
 end Verity.Transfer.LongDot

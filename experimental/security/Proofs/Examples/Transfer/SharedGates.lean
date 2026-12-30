@@ -99,7 +99,9 @@ theorem by_additional_gates {hs : List ((Checked t → Bool) → Bits 128)}
   let B := C.computedGates.length - (12*t-loss)
   have hard := (conditional u).hardness.task_bound (B := B) (by unfold B; unfold loss discount at *; omega)
   have h := corr.conditional (α := 1) out hard (fun z agree large =>
-    (checked_sources u).residual (C := C) (feed := feed z) agree large (by unfold B; omega))
+    (checked_sources u).residual
+      (joint_size (Nat.le_refl _) agree (fun j _ => ⟨j,trivial,fun _ _ => rfl⟩))
+      large (by unfold B; omega))
   rw [Nat.max_self,Nat.one_mul] at h
   exact h
 

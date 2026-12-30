@@ -119,7 +119,7 @@ theorem tests {xs : List (Bits n)} {rs : List (Tape t m)} {M : Draw t m n → Pr
     dense_slice (u := u row) (k := 10) (d := d) flip law (by
       intro v w i
       by_cases e : i = v <;> simpa [flip,e] using change row v w i) high
-  obtain ⟨tiles,nd,_,len,good⟩ := Parents.remove_incident (Δ := 1)
+  obtain ⟨tiles,nd,_,len,good⟩ := Parents.remove_incident (maxDegree := 1)
     (List.finRange t) (List.nodup_finRange _) s (fun v => [v.1]) (by simp)
   rw [List.length_finRange] at len
   let js := pairs tiles (List.finRange m)

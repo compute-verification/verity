@@ -284,7 +284,7 @@ theorem loss {h : Nat} (limited : LimitedReuse (@X t m n) prod h) : t*(m*m) ≤ 
   let pin := fun i => read (.inr (.inl i))
   have ok (w) : trace C feed X w ∘ pin = prod w :=
     funext fun i => congrFun (eq w trivial) (.inr (.inl i))
-  obtain ⟨a,b,cap,left,right⟩ := limited C feed (fun _ => True)
+  obtain ⟨a,b,cap,left,right⟩ := limited_iff_trace.mp limited C feed (fun _ => True)
     (fun i _ => ⟨pin i,trivial,fun w _ => congrFun (ok w) i⟩)
   obtain ⟨D,dc,f,o,e⟩ := left
   obtain ⟨al⟩ := allocate (C := D) (pin := o) (feed := f) (probes t m n).toTests e

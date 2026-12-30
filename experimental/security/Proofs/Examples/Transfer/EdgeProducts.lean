@@ -10,7 +10,7 @@ import security.Proofs.Examples.Transfer.Correspondence
 set_option autoImplicit false
 namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Parents Classical
-variable {V J : Type} {n d Δ g K h q s num den : Nat}
+variable {V J : Type} {n d maxDegree g K h q s num den : Nat}
 
 abbrev Draw (V : Type) (n : Nat) := Bits n × (V → Bool)
 abbrev Ports (V : Type) (n : Nat) := (Fin n ⊕ Bool) ⊕ V
@@ -96,7 +96,7 @@ omit [Listed J] in
     constant. Re-create the original masks using at most one NAND per vertex. -/
 theorem simple {c k : Nat} (data : 0 < xs.length) (coins : Uniform rs)
     (hc : 1 ≤ c) (hk : 2 ≤ k) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,width V,2*width V⟩
+    DistributionalComm (pairs xs rs) Prod.fst xs raw ⟨c,k,width V,2*width V⟩
       (fun _ => True) (Complexity.joint X (T port left right)) := by
   have pos := List.length_pos_of_mem (coins.full (fun _ => false))
   refine ⟨_,rs,draw port,by rw [pairs_length]; exact Nat.mul_pos pos data,draw_law port coins,?_⟩
@@ -131,7 +131,7 @@ omit [Listed J] [Listed V] in
     as seed. At each seed all the inputs are projections or constants. -/
 theorem inputs {c k : Nat} (data : 0 < xs.length) (coins : 0 < rs.length)
     (hc : 1 ≤ c) (hk : 2 ≤ k) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw ⟨c,k,0,0⟩ (fun _ => True) X := by
+    DistributionalComm (pairs xs rs) Prod.fst xs raw ⟨c,k,0,0⟩ (fun _ => True) X := by
   refine ⟨_,rs,fun r x => (x,r),by rw [pairs_length]; exact Nat.mul_pos coins data,?_,?_⟩
   · intro E
     rw [swap rs xs _]
@@ -150,7 +150,7 @@ theorem inputs {c k : Nat} (data : 0 < xs.length) (coins : 0 < rs.length)
 variable (apart : ∀ i, left i ≠ right i)
   (distinct : ∀ i j, (left j = left i ∨ left j = right i) →
       (right j = left i ∨ right j = right i) → j = i)
-  (incident : V → List J) (degree : ∀ v, (incident v).length ≤ Δ)
+  (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree)
   (covers : ∀ j v, left j = v ∨ right j = v → j ∈ incident v)
   (js : List J) (nd : js.Nodup)
 include apart distinct degree covers nd
@@ -161,7 +161,7 @@ omit [Listed V] [Listed J] in
 theorem probes {E : Draw V n → Prop} (coins : Uniform rs)
     (tail : den * 31^(d+1) ≤ num * 32^(d+1))
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E) :
-    ∃ (l : List J) (F : Draw V n → Prop), l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+5*d*Δ ∧
+    ∃ (l : List J) (F : Draw V n → Prop), l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+5*d*maxDegree ∧
       (∀ w, F w → E w) ∧ (∀ w z, F w → F z → w.1 = z.1) ∧
       Probes X (fun w (j : {j // j ∈ l}) => T port left right w j.val) F := by
   obtain ⟨x,high⟩ := large_fiber (Nat.pow_pos (by decide : 0 < 32)) tail large
@@ -185,8 +185,8 @@ omit [Listed V] [Listed J] in
 /-- A lower bound on computing the declared vector at the specified success rate. -/
 theorem hard (coins : Uniform rs)
     (tail : den * 31^(d+1) ≤ num * 32^(d+1)) :
-    ComputationalHardness (pairs xs rs) X (T port left right)
-      (2*(js.length - 5*d*Δ)) num den := by
+    SizeLowerBound (pairs xs rs) X (T port left right)
+      (2*(js.length - 5*d*maxDegree)) num den := by
   apply hardness_of_subsets
   intro E large
   obtain ⟨l,F,uniq,_,count,sub,_,tests⟩ :=
@@ -203,11 +203,11 @@ theorem transfer {E : Draw V n → Prop} {feed : C.Gate → Ports V n}
     (tail : den * 31^(d+1) ≤ num * 32^(d+1))
     (agree : Matches E (trace C feed X) (T port left right) (fun _ => True) (fun j => j ∈ js))
     (large : num * (pairs xs rs).length < den * hits (pairs xs rs) E)
-    (room : C.computedGates.length ≤ 2*(js.length-5*d*Δ)+s)
+    (room : C.computedGates.length ≤ 2*(js.length-5*d*maxDegree)+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : width V+(4*s+q) ≤ b.cTot) (bits : 2*width V+2*(4*s+q) ≤ b.kTot)
     (read : Fin q → C.Gate) :
-    InformationalSimplicity (pairs xs rs) Prod.fst xs raw b E
+    DistributionalComm (pairs xs rs) Prod.fst xs raw b E
       (fun w => trace C feed X w ∘ read) := by
   obtain ⟨l,F,uniq,stay,count,sub,_,tests⟩ :=
     probes port left right apart distinct incident degree covers js nd coins tail large
@@ -220,10 +220,10 @@ omit [Listed J] in
     once that answer is fixed. -/
 theorem security (coins : Uniform rs) (data : 0 < xs.length)
     (tail : den * 31^(d+1) ≤ num * 32^(d+1))
-    (room : C.computedGates.length ≤ 2*(js.length-5*d*Δ)+s)
+    (room : C.computedGates.length ≤ 2*(js.length-5*d*maxDegree)+s)
     (hc : 1 ≤ b.cLoc) (hk : 2 ≤ b.kLoc)
     (work : width V+(4*s+q) ≤ b.cTot) (bits : 2*width V+2*(4*s+q) ≤ b.kTot)
-    {Q : Bits n → Bits q → Prop} (ban : Task.Hard xs (Within raw · b) Q num den)
+    {Q : Bits n → Bits q → Prop} (ban : Task.Hard xs (Comm raw · b) Q num den)
     {hs : List ((J → Bool) → Bits h)} (tables : Uniform hs)
     (feed : Bits h → C.Gate → Ports V n) (pin : Bits h → J → C.Gate)
     (output : Bits h → Fin q → C.Gate) (query : Draw V n → J → Bool)
