@@ -8,14 +8,13 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
-variable {F : Type} [Field F] [CharP F 2]
+variable {F : Type} [Field F]
 
 /-! ## The extension of a table, block by block -/
 
 theorem Constraints.blocks (S : Constraints) : 2 ^ S.kLog = 2 ^ (S.kLog - 6) * 64 := by
   rw [show (64 : ℕ) = 2 ^ 6 from rfl, ← pow_add, Nat.sub_add_cancel S.six]
 
-omit [CharP F 2] in
 /-- A claim's extension, over the blocks o and their bits i. -/
 theorem extension_blocks (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6) → F) (x : ℕ → Bool) :
     extension (m := S.m) w p x = ∑ o ∈ range (2 ^ S.blocksLog), ∑ i ∈ range (2 ^ S.kLog),
@@ -40,27 +39,6 @@ theorem bit_at (S : Constraints) (y : Table S) {o i : ℕ} (ho : o < 2 ^ S.block
   have mod : (o * 2 ^ S.kLog + i) % 2 ^ S.kLog = i := by rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi]
   simp [bit, div, mod, ho]
 
-/-- Over a field of characteristic two, a bit of M·x is the sum of the bits M i j·x j. -/
-theorem apply_eq {k : ℕ} (M : Fin (2 ^ k) → Fin (2 ^ k) → Bool) (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) :
-    (if apply M x i then (1 : F) else 0) =
-      ∑ j, (if M i j then (1 : F) else 0) * if x j then 1 else 0 := by
-  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
-  have go : ∀ (l : List (Fin (2 ^ k))) (acc : Bool),
-      (if l.foldl (fun acc j => acc ^^ (M i j && x j)) acc then (1 : F) else 0) =
-        (if acc then 1 else 0) + (l.map fun j => (if M i j then (1 : F) else 0) * if x j then 1 else 0).sum := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons j l ih =>
-      intro acc
-      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ← add_assoc]
-      congr 1
-      cases acc <;> cases M i j <;> cases x j <;> simp
-      linear_combination -two
-  rw [apply, go, Fin.sum_univ_def]
-  simp
-
-omit [CharP F 2] in
 /-- Folded at n coins, the top bit first, a table's entry s is its entries s + 64·u weighted at the coins reversed. -/
 theorem fold_eq : ∀ (n : ℕ) (r : Fin n → F) (v : ℕ → F) (s : ℕ),
     fold 64 n r v s = ∑ u ∈ range (2 ^ n), eqAt (fun j => r j.rev) u * v (u * 64 + s)
@@ -91,7 +69,6 @@ theorem outer_point {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (S : Cons
   funext j
   simp [Constraints.outer, lincheckPoint]
 
-omit [CharP F 2] in
 theorem witness_at (S : Constraints) (ρ : Fin (S.m - 6) → F) (z : Table S) (c : Fin (2 ^ S.kLog)) :
     lincheckWitness S ρ z c = ∑ o : Fin (2 ^ S.blocksLog), (if z o c then (1 : F) else 0) * eqAt (S.outer ρ) o := by
   simp only [lincheckWitness, c.isLt, ↓reduceIte]
@@ -99,7 +76,6 @@ theorem witness_at (S : Constraints) (ρ : Fin (S.m - 6) → F) (z : Table S) (c
   refine Finset.sum_congr rfl fun o _ => ?_
   rw [bit_at S z o.isLt c.isLt, boole_mul]
 
-omit [CharP F 2] in
 theorem circuit_at (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ : Fin (S.m - 6) → F) (α β : F)
     (c : Fin (2 ^ S.kLog)) :
     lincheckCircuit lagrange S z ρ α β c = (∑ i : Fin (2 ^ S.kLog),
@@ -111,6 +87,67 @@ theorem circuit_at (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ
   · refine Finset.sum_congr rfl fun i _ => ?_
     simp only [i.isLt, ↓reduceDIte, boole_mul]
   · simp [Fin.ext_iff]
+
+/-- The claim the phase leaves is true of the table: the row's entries at the last coin's skip weights are the
+    table's extension at the rounds' point. -/
+theorem lincheck_holds (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
+    (c : LincheckCoins F S) : (lincheck lagrange S z ev c).1.Holds z := by
+  have n64 : ∀ {u s : ℕ}, s < 64 → (u * 64 + s) % 64 = s ∧ (u * 64 + s) / 64 = u := fun h => by omega
+  simp only [Claim.Holds, lincheck, lincheckTables]
+  rw [extension_blocks, inner_point, outer_point, dot_eq, sum_eq,
+    show range (2 ^ S.kLog) = range (2 ^ (S.kLog - 6) * 64) by rw [S.blocks]]
+  simp only [fold_eq, Finset.mul_sum, sum_range_mul]
+  have wit : ∀ s ∈ range 64, ∀ u ∈ range (2 ^ (S.kLog - 6)),
+      skipWeights lagrange c.last s * (eqAt (fun j => c.rounds j.rev) u * lincheckWitness S ev.ρ z (u * 64 + s)) =
+        ∑ o ∈ range (2 ^ S.blocksLog), if bit z (o * 2 ^ S.kLog + (u * 64 + s)) then
+          lagrange c.last ⟨(u * 64 + s) % 64, Nat.mod_lt _ (by decide)⟩ *
+            (eqAt (fun j => c.rounds j.rev) ((u * 64 + s) / 64) * eqAt (S.outer ev.ρ) o) else 0 := by
+    intro s hs u hu
+    have hs := Finset.mem_range.mp hs
+    have hu := Finset.mem_range.mp hu
+    have lt : u * 64 + s < 2 ^ S.kLog := by rw [S.blocks]; generalize 2 ^ (S.kLog - 6) = N at hu; omega
+    have at64 : (⟨(u * 64 + s) % 64, Nat.mod_lt _ (by decide)⟩ : Fin 64) = ⟨s, hs⟩ := Fin.ext (n64 hs).1
+    simp only [lincheckWitness, lt, ↓reduceIte, sum_eq, Finset.mul_sum, skipWeights, hs, ↓reduceDIte, at64,
+      (n64 hs).2]
+    refine Finset.sum_congr rfl fun o _ => ?_
+    split <;> ring
+  symm
+  rw [Finset.sum_congr rfl fun s hs => Finset.sum_congr rfl fun u hu => wit s hs u hu, swap3]
+
+/-- Entry s after a list of updates, each adding x to one entry. -/
+theorem set_foldl {α : Type} (place : α → ℕ) (lt : ∀ a, place a < 64) (x : α → F) (s : ℕ) (hs : s < 64) :
+    ∀ (l : List α) (out : Vector F 64),
+      (l.foldl (fun out a => out.set (place a) (out[place a]'(lt a) + x a) (lt a)) out)[s] =
+        out[s] + (l.map fun a => if place a = s then x a else 0).sum
+  | [], out => by simp
+  | a :: l, out => by
+    rw [List.foldl_cons, set_foldl place lt x s hs l, List.map_cons, List.sum_cons, Vector.getElem_set, ← add_assoc]
+    congr 1
+    split
+    · next h => subst h; rfl
+    · simp
+
+variable [CharP F 2]
+
+/-- Over a field of characteristic two, a bit of M·x is the sum of the bits M i j·x j. -/
+theorem apply_eq {k : ℕ} (M : Fin (2 ^ k) → Fin (2 ^ k) → Bool) (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) :
+    (if apply M x i then (1 : F) else 0) =
+      ∑ j, (if M i j then (1 : F) else 0) * if x j then 1 else 0 := by
+  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
+  have go : ∀ (l : List (Fin (2 ^ k))) (acc : Bool),
+      (if l.foldl (fun acc j => acc ^^ (M i j && x j)) acc then (1 : F) else 0) =
+        (if acc then 1 else 0) + (l.map fun j => (if M i j then (1 : F) else 0) * if x j then 1 else 0).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons j l ih =>
+      intro acc
+      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ← add_assoc]
+      congr 1
+      cases acc <;> cases M i j <;> cases x j <;> simp
+      linear_combination -two
+  rw [apply, go, Fin.sum_univ_def]
+  simp
 
 /-! ## The folded row -/
 
@@ -126,20 +163,6 @@ theorem rowBit_sum {n : ℕ} (row : List (Fin n)) (j : Fin n) :
   push_cast
   rw [two, zero_mul, zero_add]
   rcases Nat.mod_two_eq_zero_or_one (row.count j) with h | h <;> simp [h]
-
-omit [CharP F 2] in
-/-- Entry s after a list of updates, each adding x to one entry. -/
-theorem set_foldl {α : Type} (place : α → ℕ) (lt : ∀ a, place a < 64) (x : α → F) (s : ℕ) (hs : s < 64) :
-    ∀ (l : List α) (out : Vector F 64),
-      (l.foldl (fun out a => out.set (place a) (out[place a]'(lt a) + x a) (lt a)) out)[s] =
-        out[s] + (l.map fun a => if place a = s then x a else 0).sum
-  | [], out => by simp
-  | a :: l, out => by
-    rw [List.foldl_cons, set_foldl place lt x s hs l, List.map_cons, List.sum_cons, Vector.getElem_set, ← add_assoc]
-    congr 1
-    split
-    · next h => subst h; rfl
-    · simp
 
 /-- **The folded row is the circuit's table folded** at the same coins: the sum over the dense matrices' entries. -/
 theorem foldedRow_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (ρ : Fin (S.m - 6) → F) (α β : F)
@@ -200,6 +223,8 @@ theorem foldedRow_eq (lagrange : F → Fin 64 → F) (S : Constraints) (z : F) (
   simp only [circuit_at, mul_add (w _), Finset.sum_add_distrib, ← Finset.mul_sum, mul_ite, mul_zero, Finset.sum_ite_eq',
     Finset.mem_univ, ite_true, mul_comm β]
   rfl
+
+/-! ## The law -/
 
 /-- **The batch, for any table**: Σ_c circuit(c)·witness(c) is α times A·z's extension at zerocheck's point, plus B·z's,
 plus β times the pin's extension at the block coordinates. -/
@@ -265,33 +290,6 @@ theorem checkLincheck_eq (lagrange : F → Fin 64 → F) {A : Type} [Sent F A] (
   funext s acc
   rw [← foldedRow_eq lagrange S ev.z ev.ρ c.α c.β c.rounds s.val s.isLt]
   simp [Array.getD_eq_getD_getElem?]
-
-omit [CharP F 2] in
-/-- The claim the phase leaves is true of the table: the row's entries at the last coin's skip weights are the
-    table's extension at the rounds' point. -/
-theorem lincheck_holds (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
-    (c : LincheckCoins F S) : (lincheck lagrange S z ev c).1.Holds z := by
-  have n64 : ∀ {u s : ℕ}, s < 64 → (u * 64 + s) % 64 = s ∧ (u * 64 + s) / 64 = u := fun h => by omega
-  simp only [Claim.Holds, lincheck, lincheckTables]
-  rw [extension_blocks, inner_point, outer_point, dot_eq, sum_eq,
-    show range (2 ^ S.kLog) = range (2 ^ (S.kLog - 6) * 64) by rw [S.blocks]]
-  simp only [fold_eq, Finset.mul_sum, sum_range_mul]
-  have wit : ∀ s ∈ range 64, ∀ u ∈ range (2 ^ (S.kLog - 6)),
-      skipWeights lagrange c.last s * (eqAt (fun j => c.rounds j.rev) u * lincheckWitness S ev.ρ z (u * 64 + s)) =
-        ∑ o ∈ range (2 ^ S.blocksLog), if bit z (o * 2 ^ S.kLog + (u * 64 + s)) then
-          lagrange c.last ⟨(u * 64 + s) % 64, Nat.mod_lt _ (by decide)⟩ *
-            (eqAt (fun j => c.rounds j.rev) ((u * 64 + s) / 64) * eqAt (S.outer ev.ρ) o) else 0 := by
-    intro s hs u hu
-    have hs := Finset.mem_range.mp hs
-    have hu := Finset.mem_range.mp hu
-    have lt : u * 64 + s < 2 ^ S.kLog := by rw [S.blocks]; generalize 2 ^ (S.kLog - 6) = N at hu; omega
-    have at64 : (⟨(u * 64 + s) % 64, Nat.mod_lt _ (by decide)⟩ : Fin 64) = ⟨s, hs⟩ := Fin.ext (n64 hs).1
-    simp only [lincheckWitness, lt, ↓reduceIte, sum_eq, Finset.mul_sum, skipWeights, hs, ↓reduceDIte, at64,
-      (n64 hs).2]
-    refine Finset.sum_congr rfl fun o _ => ?_
-    split <;> ring
-  symm
-  rw [Finset.sum_congr rfl fun s hs => Finset.sum_congr rfl fun u hu => wit s hs u hu, swap3]
 
 /-- **The lincheck phase's law**: the check of the phase's own response returns its claim, its one equation holds, and
     the claim is true of a table that satisfies its constraints and zerocheck's claims. -/

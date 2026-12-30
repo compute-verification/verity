@@ -8,20 +8,29 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution
 
-variable {F : Type} [Field F] [CharP F 2] {k n : ℕ}
+variable {F : Type} [Field F] {k n : ℕ}
 
-omit [CharP F 2] in
+/-! ## A form's value -/
+
 theorem eval_sum (a : Affine F k) (h : Fin k → F) : a.eval h = a.const + ∑ j, a.coeff j * h j := by
   rw [Affine.eval, foldr_finRange]
 
-omit [CharP F 2] in
+theorem eval_zero (h : Fin k → F) : (0 : Affine F k).eval h = 0 := by
+  rw [eval_sum]
+  change (0 : F) + ∑ j : Fin k, (0 : F) * h j = 0
+  simp
+
 theorem eval_add (a b : Affine F k) (h : Fin k → F) : (a + b).eval h = a.eval h + b.eval h := by
   simp only [eval_sum]
   change a.const + b.const + ∑ j, (a.coeff j + b.coeff j) * h j = _
   simp only [add_mul, Finset.sum_add_distrib]
   ring
 
-omit [CharP F 2] in
+theorem eval_hadd (a : Affine F k) (e : F) (h : Fin k → F) : (a + e).eval h = a.eval h + e := by
+  simp only [eval_sum]
+  change a.const + e + ∑ j, a.coeff j * h j = _
+  ring
+
 theorem eval_mul (a : Affine F k) (e : F) (h : Fin k → F) : (a * e).eval h = a.eval h * e := by
   simp only [eval_sum]
   change a.const * e + ∑ j, a.coeff j * e * h j = _
@@ -29,9 +38,53 @@ theorem eval_mul (a : Affine F k) (e : F) (h : Fin k → F) : (a * e).eval h = a
   congr 1
   exact Finset.sum_congr rfl fun j _ => by ring
 
-omit [CharP F 2] in
 theorem eval_received (y : F) (j : Fin k) (h : Fin k → F) : (Affine.received y j).eval h = y + h j := by
   simp [eval_sum, Affine.received]
+
+/-- A fold evaluated at the pads is the fold of the evaluated steps. -/
+theorem eval_foldl (h : Fin k → F) (f : Affine F k → Fin n → Affine F k) (g : F → Fin n → F)
+    (step : ∀ c i, (f c i).eval h = g (c.eval h) i) (c : Affine F k) :
+    (Fin.foldl n f c).eval h = Fin.foldl n g (c.eval h) := by
+  rw [Fin.foldl_eq_finRange_foldl, Fin.foldl_eq_finRange_foldl]
+  exact (List.foldl_hom (Affine.eval · h) fun c i => (step c i).symm).symm
+
+/-! ## The lincheck's check behind the pads -/
+
+theorem eval_update (c : Affine F k) (q : Affine F k × Affine F k) (r : F) (h : Fin k → F) :
+    (update c q r).eval h = update (c.eval h) (q.1.eval h, q.2.eval h) r := by
+  simp only [update, eval_add, eval_mul]
+
+theorem eval_zerocheckRound (x : F) (c : Affine F k) (g : Affine F k × Affine F k) (r : F) (h : Fin k → F) :
+    (zerocheckRound x c g r).eval h = zerocheckRound x (c.eval h) (g.1.eval h, g.2.eval h) r := by
+  simp only [zerocheckRound, eval_add, eval_mul]
+
+theorem eval_dot (u : Fin 64 → Affine F k) (v : ℕ → F) (h : Fin k → F) :
+    (dot u v).eval h = dot (fun s => (u s).eval h) v := by
+  unfold dot
+  induction List.finRange 64 with
+  | nil => exact eval_zero h
+  | cons s l ih => rw [List.foldr_cons, List.foldr_cons, eval_add, eval_mul, ih]
+
+theorem eval_rounds (q : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k) (h : Fin k → F) :
+    (Fin.foldl n (fun c i => update c (q i) (r i)) c).eval h =
+      Fin.foldl n (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (c.eval h) :=
+  eval_foldl h _ (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (fun c i => eval_update c (q i) (r i) h) c
+
+/-- **The lincheck's check behind the pads.** Run on the forms in the pads, its claim and its equation, at the pads,
+    are those of the same check run on the numbers they stand for. -/
+theorem masked_checkLincheck (lagrange : F → Fin 64 → F) (S : Constraints) (ev : Evaluations F (Affine F k) S)
+    (m : LincheckResponse (Affine F k) S) (c : LincheckCoins F S) (h : Fin k → F) :
+    let r := checkLincheck lagrange S ev m c
+    let r' := checkLincheck lagrange S ⟨ev.z, ev.ρ, ev.outer, ev.a.eval h, ev.b.eval h, ev.c.eval h⟩
+      ⟨fun i => ((m.rounds i).1.eval h, (m.rounds i).2.eval h), fun s => (m.row s).eval h⟩ c
+    r.1.value.eval h = r'.1.value ∧ r.1.skip = r'.1.skip ∧ r.1.point = r'.1.point ∧
+      r.2.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2 := by
+  refine ⟨eval_dot _ _ h, rfl, rfl, ?_⟩
+  simp only [checkLincheck, claimAfter, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
+
+/-! ## The loops behind the pads -/
+
+variable [CharP F 2]
 
 /-- A number sent with its pad added, held at that pad, is the number at the true pads. -/
 theorem eval_held (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (i : Fin n) (m : F × F) :
@@ -39,24 +92,6 @@ theorem eval_held (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (i : Fin 
   have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
   simp only [held, padded, eval_received]
   refine Prod.ext ?_ ?_ <;> linear_combination (h _) * two
-
-omit [CharP F 2] in
-theorem eval_update (c : Affine F k) (q : Affine F k × Affine F k) (r : F) (h : Fin k → F) :
-    (update c q r).eval h = update (c.eval h) (q.1.eval h, q.2.eval h) r := by
-  simp only [update, eval_add, eval_mul]
-
-omit [CharP F 2] in
-theorem eval_zerocheckRound (x : F) (c : Affine F k) (g : Affine F k × Affine F k) (r : F) (h : Fin k → F) :
-    (zerocheckRound x c g r).eval h = zerocheckRound x (c.eval h) (g.1.eval h, g.2.eval h) r := by
-  simp only [zerocheckRound, eval_add, eval_mul]
-
-omit [CharP F 2] in
-/-- A fold evaluated at the pads is the fold of the evaluated steps. -/
-theorem eval_foldl (h : Fin k → F) (f : Affine F k → Fin n → Affine F k) (g : F → Fin n → F)
-    (step : ∀ c i, (f c i).eval h = g (c.eval h) i) (c : Affine F k) :
-    (Fin.foldl n f c).eval h = Fin.foldl n g (c.eval h) := by
-  rw [Fin.foldl_eq_finRange_foldl, Fin.foldl_eq_finRange_foldl]
-  exact (List.foldl_hom (Affine.eval · h) fun c i => (step c i).symm).symm
 
 /-- **The masked lincheck's claim at the true pads** is the lincheck's claim on the numbers in the clear. -/
 theorem masked_rounds (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (m : Fin n → F × F) (r : Fin n → F)
@@ -100,46 +135,5 @@ theorem maskedLincheckLoop_honest (input : ℕ → Provider I Id) (hv : v ≠ p)
   refine ⟨_, run.1, ?_, run.2⟩
   rw [masked_rounds, value, rounds_claim]
   simp only [lincheckTables, dot_eq]
-
-/-! ## The lincheck's check behind the pads -/
-
-omit [CharP F 2] in
-theorem eval_zero (h : Fin k → F) : (0 : Affine F k).eval h = 0 := by
-  rw [eval_sum]
-  change (0 : F) + ∑ j : Fin k, (0 : F) * h j = 0
-  simp
-
-omit [CharP F 2] in
-theorem eval_hadd (a : Affine F k) (e : F) (h : Fin k → F) : (a + e).eval h = a.eval h + e := by
-  simp only [eval_sum]
-  change a.const + e + ∑ j, a.coeff j * h j = _
-  ring
-
-omit [CharP F 2] in
-theorem eval_dot (u : Fin 64 → Affine F k) (v : ℕ → F) (h : Fin k → F) :
-    (dot u v).eval h = dot (fun s => (u s).eval h) v := by
-  unfold dot
-  induction List.finRange 64 with
-  | nil => exact eval_zero h
-  | cons s l ih => rw [List.foldr_cons, List.foldr_cons, eval_add, eval_mul, ih]
-
-omit [CharP F 2] in
-theorem eval_rounds (q : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k) (h : Fin k → F) :
-    (Fin.foldl n (fun c i => update c (q i) (r i)) c).eval h =
-      Fin.foldl n (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (c.eval h) :=
-  eval_foldl h _ (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (fun c i => eval_update c (q i) (r i) h) c
-
-omit [CharP F 2] in
-/-- **The lincheck's check behind the pads.** Run on the forms in the pads, its claim and its equation, at the pads,
-    are those of the same check run on the numbers they stand for. -/
-theorem masked_checkLincheck (lagrange : F → Fin 64 → F) (S : Constraints) (ev : Evaluations F (Affine F k) S)
-    (m : LincheckResponse (Affine F k) S) (c : LincheckCoins F S) (h : Fin k → F) :
-    let r := checkLincheck lagrange S ev m c
-    let r' := checkLincheck lagrange S ⟨ev.z, ev.ρ, ev.outer, ev.a.eval h, ev.b.eval h, ev.c.eval h⟩
-      ⟨fun i => ((m.rounds i).1.eval h, (m.rounds i).2.eval h), fun s => (m.row s).eval h⟩ c
-    r.1.value.eval h = r'.1.value ∧ r.1.skip = r'.1.skip ∧ r.1.point = r'.1.point ∧
-      r.2.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2 := by
-  refine ⟨eval_dot _ _ h, rfl, rfl, ?_⟩
-  simp only [checkLincheck, claimAfter, List.map_cons, List.map_nil, eval_dot, eval_rounds, eval_hadd, eval_add, eval_mul]
 
 end Constructions.FlockTyped

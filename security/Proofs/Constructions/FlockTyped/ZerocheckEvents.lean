@@ -14,9 +14,8 @@ variable {F : Type} [Field F]
 
 /-! ## The outer point -/
 
-omit [Field F] in
 /-- The fixed coordinates' 128 equality weights, the first coordinate the low bit, are independent over GF(2). -/
-def PinnedIndependent [Add F] [Mul F] [Zero F] [OfNat F 1] (pinned : Fin 7 → F) : Prop :=
+def PinnedIndependent (pinned : Fin 7 → F) : Prop :=
   ∀ c : Fin 128 → Bool, (∑ b : Fin 128, (if c b then (1 : F) else 0) * eqAt pinned b.val) = 0 → ∀ b, c b = false
 
 /-- At the outer point, the weight of the entry p + 128·lo is the fixed coordinates' at p times the coins' at lo. -/

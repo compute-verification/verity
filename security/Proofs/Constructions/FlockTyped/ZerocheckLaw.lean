@@ -9,7 +9,27 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
-variable {F : Type} [Field F] [CharP F 2]
+variable {F : Type} [Field F]
+
+theorem outerPoint_ne_one {m : ℕ} (pinned : Fin 7 → F) (coins : Fin (m - 13) → F) (hp : ∀ i, pinned i ≠ 1)
+    (hc : ∀ i, coins i ≠ 1) (i : Fin (m - 6)) : outerPoint pinned coins i ≠ 1 := by
+  unfold outerPoint
+  split_ifs
+  · exact hp _
+  · exact hc _
+
+/-- **The skip domain's facts**, all the skip round reads of its four arguments at the coin z: `other` reads each
+weight function `weights · s` at z from its values at the 64 nodes, and `vanishing` reads each product of two weight
+functions, plus the one when they are the same, at z from its values at the nodes. Both hold when the weights are the
+Lagrange weights of 64 skip points, the nodes are 64 other points, `other` is the nodes' Lagrange weights at z and
+`vanishing` evaluates a polynomial of degree below 128 that vanishes on the skip points (`skipFacts_of_nodes`). -/
+structure SkipFacts (weights : F → Fin 64 → F) (nodes : Fin 64 → F) (z : F) (vanishing other : Fin 64 → F) :
+    Prop where
+  other_reads : ∀ s, ∑ i, other i * weights (nodes i) s = weights z s
+  vanishing_reads : ∀ s t, ∑ i, vanishing i * (weights (nodes i) s * weights (nodes i) t +
+      if s = t then weights (nodes i) s else 0) = weights z s * weights z t + if s = t then weights z s else 0
+
+variable [CharP F 2]
 
 /-- One round at a coordinate other than 1 moves the claim about 2·2^n entries to the claim about the halves. -/
 theorem zerocheck_step (n : ℕ) (x : Fin (n + 1) → F) (hx : x 0 ≠ 1) (r : F) (a b : ℕ → F) :
@@ -46,17 +66,6 @@ theorem zerocheck_rounds : ∀ (n : ℕ) (x r : Fin n → F) (a b : ℕ → F), 
       (zerocheckMessages n (fun i => x i.succ) (fun i => r i.succ) _ _) _ = _
     rw [zerocheck_step n x (hx 0), zerocheck_rounds n _ _ _ _ fun i => hx i.succ]
     simp only [foldLow]
-
-/-- **The skip domain's facts**, all the skip round reads of its four arguments at the coin z: `other` reads each
-weight function `weights · s` at z from its values at the 64 nodes, and `vanishing` reads each product of two weight
-functions, plus the one when they are the same, at z from its values at the nodes. Both hold when the weights are the
-Lagrange weights of 64 skip points, the nodes are 64 other points, `other` is the nodes' Lagrange weights at z and
-`vanishing` evaluates a polynomial of degree below 128 that vanishes on the skip points (`skipFacts_of_nodes`). -/
-structure SkipFacts (weights : F → Fin 64 → F) (nodes : Fin 64 → F) (z : F) (vanishing other : Fin 64 → F) :
-    Prop where
-  other_reads : ∀ s, ∑ i, other i * weights (nodes i) s = weights z s
-  vanishing_reads : ∀ s t, ∑ i, vanishing i * (weights (nodes i) s * weights (nodes i) t +
-      if s = t then weights (nodes i) s else 0) = weights z s * weights z t + if s = t then weights z s else 0
 
 /-- **The skip round**: where the constraints hold on the tables (az·bz = cz on the 64·2^n entries read) and the skip
 domain's facts hold at z, the claim the skip round reads from the computation's rows is Σ_j eq(x, j)·a(j)·b(j) on
@@ -163,14 +172,6 @@ theorem skipFacts_of_nodes (nS nΛ : Fin 64 → F) (hS : Function.Injective nS) 
     have := hcomb p hp vanish z
     simp only [ev] at this
     exact this
-
-omit [CharP F 2] in
-theorem outerPoint_ne_one {m : ℕ} (pinned : Fin 7 → F) (coins : Fin (m - 13) → F) (hp : ∀ i, pinned i ≠ 1)
-    (hc : ∀ i, coins i ≠ 1) (i : Fin (m - 6)) : outerPoint pinned coins i ≠ 1 := by
-  unfold outerPoint
-  split_ifs
-  · exact hp _
-  · exact hc _
 
 /-- **Completeness of the zerocheck.** Where the constraints hold on the tables (az·bz = cz on the 64·2^(m-6) entries
 read), the skip domain's facts hold at z, and no coordinate of the outer point is 1, the check's product holds on the

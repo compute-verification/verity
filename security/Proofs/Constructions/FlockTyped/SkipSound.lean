@@ -6,14 +6,12 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Polynomial Verity
 
-variable {F : Type} [Field F] [CharP F 2]
+variable {F : Type} [Field F]
 
-omit [CharP F 2] in
 theorem natDegree_fin_sum_le (f : Fin 64 → F[X]) (d : ℕ) (h : ∀ i, (f i).natDegree ≤ d) :
     (∑ i, f i).natDegree ≤ d :=
   natDegree_sum_le_of_forall_le _ _ fun i _ => h i
 
-omit [CharP F 2] in
 /-- **The skip domain's polynomials.** The skip weights `lagrange e` are the polynomials W of degree at most 63 at e,
 the indicators of the 64 skip points d; `skip.other e` is the polynomials O of degree at most 63 at e, and
 `skip.vanishing e` the polynomials V of degree at most 127 that vanish on d. -/
@@ -27,6 +25,8 @@ structure SkipPolynomials (lagrange : F → Fin 64 → F) (skip : SkipDomain F) 
   vanishing : ∀ i, (V i).natDegree ≤ 127
   vanishing_reads : ∀ e i, skip.vanishing e i = (V i).eval e
   vanishes : ∀ i k, (V i).eval (d k) = 0
+
+variable [CharP F 2]
 
 /-- **The skip round is sound.** On the skip domain's polynomials (`SkipPolynomials`), if the constraints' claim is
 false at some skip index k, then for any rows ab, c the prover sends before z, the claim the skip round reads and the

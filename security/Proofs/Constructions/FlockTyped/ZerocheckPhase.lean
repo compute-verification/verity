@@ -9,7 +9,7 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
-variable {F : Type} [Field F] [CharP F 2]
+variable {F : Type} [Field F]
 
 /-- Folded at n coins, the lowest bit first, a table's entry i is its entries u + 2^n·i weighted at the coins. -/
 theorem foldLow_eq {R : Type} [CommRing R] : ∀ (n : ℕ) (r : Fin n → R) (v : ℕ → R) (i : ℕ),
@@ -27,7 +27,6 @@ theorem Constraints.cells (S : Constraints) : 2 ^ S.m = 2 ^ (S.m - 6) * 64 := by
   rw [show (64 : ℕ) = 2 ^ 6 from rfl, ← pow_add,
     Nat.sub_add_cancel (by have := S.six; unfold Constraints.m; omega)]
 
-omit [CharP F 2] in
 /-- A claim's extension, over the addresses s + 64·j. -/
 theorem extension_skip (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6) → F) (x : ℕ → Bool) :
     extension (m := S.m) w p x =
@@ -42,7 +41,6 @@ theorem extension_skip (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6) �
   simp only [at64, div, ones, show s.val + 64 * j = j * 64 + s.val by ring]
   split <;> ring
 
-omit [CharP F 2] in
 /-- On a table that satisfies its constraints, A·z times B·z is z, address by address. -/
 theorem ones_holds (S : Constraints) (z : Table S) (hz : Satisfies S z) :
     ∀ i < 64 * 2 ^ (S.m - 6), ones (E := F) (bit (S := S) fun o => apply S.A (z o)) i *
@@ -53,6 +51,45 @@ theorem ones_holds (S : Constraints) (z : Table S) (hz : Satisfies S z) :
   have key := hz.1 ⟨_, ho⟩ ⟨i % 2 ^ S.kLog, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
   simp only [ones, bit, ho, ↓reduceDIte, ← key]
   cases apply S.A _ _ <;> cases apply S.B _ _ <;> simp
+
+/-! ## The zerocheck's check behind the pads -/
+
+section masked
+variable {k n : ℕ}
+
+theorem eval_zerocheckRounds (x : Fin n → F) (g : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k)
+    (h : Fin k → F) :
+    (zerocheckRounds x c g r).eval h = zerocheckRounds x (c.eval h) (fun i => ((g i).1.eval h, (g i).2.eval h)) r :=
+  eval_foldl h _ (fun c i => zerocheckRound (x i) c ((g i).1.eval h, (g i).2.eval h) (r i))
+    (fun c i => eval_zerocheckRound (x i) c (g i) (r i) h) c
+
+theorem eval_rowDot (u : Fin 64 → F) (v : Fin 64 → Affine F k) (h : Fin k → F) :
+    (rowDot u v).eval h = rowDot u fun s => (v s).eval h := eval_dot _ _ h
+
+theorem eval_skipRound (vanishing other : Fin 64 → F) (ab c : Fin 64 → Affine F k) (h : Fin k → F) :
+    (skipRound rowDot vanishing other ab c).eval h =
+      skipRound rowDot vanishing other (fun s => (ab s).eval h) (fun s => (c s).eval h) := by
+  simp only [skipRound, eval_add, eval_rowDot]
+
+/-- **The zerocheck's check behind the pads.** Run on the forms in the pads, its evaluations and its product's three
+    numbers, at the pads, are those of the same check run on the numbers they stand for. The division by 1 + x is by a
+    coin, so the claim stays affine in the pads; the product a·b is not, and stays a `Product` for the inner proof. -/
+theorem masked_checkZerocheck (skip : SkipDomain F) (pinned : Fin 7 → F) (S : Constraints)
+    (m : ZerocheckResponse (Affine F k) S) (c : ZerocheckCoins F S) (h : Fin k → F) :
+    let r := checkZerocheck skip pinned S m c
+    let r' := checkZerocheck skip pinned S ⟨fun s => (m.rowAB s).eval h, fun s => (m.rowC s).eval h,
+      fun i => ((m.rounds i).1.eval h, (m.rounds i).2.eval h), m.a.eval h, m.b.eval h⟩ c
+    r.1.z = r'.1.z ∧ r.1.ρ = r'.1.ρ ∧ r.1.outer = r'.1.outer ∧ r.1.a.eval h = r'.1.a ∧ r.1.b.eval h = r'.1.b ∧
+      r.1.c.eval h = r'.1.c ∧ r.2.claim.eval h = r'.2.claim ∧ r.2.a.eval h = r'.2.a ∧ r.2.b.eval h = r'.2.b :=
+  ⟨rfl, rfl, rfl, rfl, rfl, eval_rowDot _ _ h,
+    (eval_zerocheckRounds _ _ _ _ h).trans (congrArg (fun v => zerocheckRounds _ v _ _) (eval_skipRound _ _ _ _ h)),
+    rfl, rfl⟩
+
+end masked
+
+/-! ## The law -/
+
+variable [CharP F 2]
 
 /-- **The zerocheck phase's law**: on the skip domain's facts at every coin z and fixed coordinates that are not 1,
     the check of the phase's own response returns its evaluations, its product holds, and the evaluations are true of
@@ -74,44 +111,5 @@ theorem zerocheck_phase_correct (lagrange : F → Fin 64 → F) (skip : SkipDoma
     refine Finset.sum_congr rfl fun s _ => ?_
     rw [← (facts c.z).other_reads s, Finset.sum_mul, Finset.mul_sum]
     exact Finset.sum_congr rfl fun i _ => by ring
-
-/-! ## The zerocheck's check behind the pads -/
-
-section masked
-variable {k n : ℕ}
-
-omit [CharP F 2] in
-theorem eval_zerocheckRounds (x : Fin n → F) (g : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k)
-    (h : Fin k → F) :
-    (zerocheckRounds x c g r).eval h = zerocheckRounds x (c.eval h) (fun i => ((g i).1.eval h, (g i).2.eval h)) r :=
-  eval_foldl h _ (fun c i => zerocheckRound (x i) c ((g i).1.eval h, (g i).2.eval h) (r i))
-    (fun c i => eval_zerocheckRound (x i) c (g i) (r i) h) c
-
-omit [CharP F 2] in
-theorem eval_rowDot (u : Fin 64 → F) (v : Fin 64 → Affine F k) (h : Fin k → F) :
-    (rowDot u v).eval h = rowDot u fun s => (v s).eval h := eval_dot _ _ h
-
-omit [CharP F 2] in
-theorem eval_skipRound (vanishing other : Fin 64 → F) (ab c : Fin 64 → Affine F k) (h : Fin k → F) :
-    (skipRound rowDot vanishing other ab c).eval h =
-      skipRound rowDot vanishing other (fun s => (ab s).eval h) (fun s => (c s).eval h) := by
-  simp only [skipRound, eval_add, eval_rowDot]
-
-omit [CharP F 2] in
-/-- **The zerocheck's check behind the pads.** Run on the forms in the pads, its evaluations and its product's three
-    numbers, at the pads, are those of the same check run on the numbers they stand for. The division by 1 + x is by a
-    coin, so the claim stays affine in the pads; the product a·b is not, and stays a `Product` for the inner proof. -/
-theorem masked_checkZerocheck (skip : SkipDomain F) (pinned : Fin 7 → F) (S : Constraints)
-    (m : ZerocheckResponse (Affine F k) S) (c : ZerocheckCoins F S) (h : Fin k → F) :
-    let r := checkZerocheck skip pinned S m c
-    let r' := checkZerocheck skip pinned S ⟨fun s => (m.rowAB s).eval h, fun s => (m.rowC s).eval h,
-      fun i => ((m.rounds i).1.eval h, (m.rounds i).2.eval h), m.a.eval h, m.b.eval h⟩ c
-    r.1.z = r'.1.z ∧ r.1.ρ = r'.1.ρ ∧ r.1.outer = r'.1.outer ∧ r.1.a.eval h = r'.1.a ∧ r.1.b.eval h = r'.1.b ∧
-      r.1.c.eval h = r'.1.c ∧ r.2.claim.eval h = r'.2.claim ∧ r.2.a.eval h = r'.2.a ∧ r.2.b.eval h = r'.2.b :=
-  ⟨rfl, rfl, rfl, rfl, rfl, eval_rowDot _ _ h,
-    (eval_zerocheckRounds _ _ _ _ h).trans (congrArg (fun v => zerocheckRounds _ v _ _) (eval_skipRound _ _ _ _ h)),
-    rfl, rfl⟩
-
-end masked
 
 end Constructions.FlockTyped
