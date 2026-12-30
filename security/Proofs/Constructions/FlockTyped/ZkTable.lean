@@ -47,6 +47,14 @@ attribute [instance] Hm96Leaf.group Hm96Leaf.finite Hm96Leaf.decidable
 def LeafHides {Digest : Type} (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (δ : ℝ≥0∞) : Prop :=
   ∃ M : Hm96Leaf leaf saltBits, Claims.Hm96Hiding M.My M.cs δ
 
+/-- `LeafHides` can hold: a leaf that reads neither its content nor its salt hides at δ = 0. A witness that the `Prop`
+    is satisfiable, not a claim about SHA-512. -/
+theorem leafHides_const {Digest : Type} (d : Digest) (saltBits : ℕ) : LeafHides (fun _ _ => d) saltBits 0 := by
+  refine ⟨⟨Unit, Unit, fun _ => (), fun _ => (), fun _ => d, fun _ => (), fun _ _ => rfl⟩, fun E => ?_⟩
+  simp only [Claims.PrENNReal, add_zero, Fintype.univ_unit, Finset.univ_product_univ.symm, Finset.sum_product,
+    Finset.sum_singleton, Fintype.card_prod, Fintype.card_unit, one_mul]
+  exact le_rfl
+
 /-! ## The wide numbers are finite -/
 
 /-- A wide number as its two words. -/
