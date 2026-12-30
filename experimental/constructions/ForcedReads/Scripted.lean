@@ -93,20 +93,11 @@ def Follows (answer : List (List Nat) → Option (List Nat)) (ω : Nat → Nat) 
   | _, _, _, _ => False
 
 /-- The turns of the events with their widths, a pass's close as its sample coin and openings. -/
-def closedTurns (W : Widths) : Option Event → List (Bool × Nat)
-  | some e => e.pattern.map fun (reply,width) => (reply.isSome,width W)
-  | none => [(false,W.coin),(true,W.opening)]
+def closedTurns (W : Widths) (event : Option Event) : List (Bool × Nat) :=
+  (event.elim closing Event.pattern).map fun t => (t.1.isSome, t.2 W)
 
 def wturns (W : Widths) (events : List Event) : List (Bool × Nat) :=
   events.flatMap (fun e => closedTurns W (some e)) ++ closedTurns W none
-
-theorem wturns_fst (W : Widths) (events : List Event) : (wturns W events).map Prod.fst = turns events := by
-  simp [wturns, closedTurns, turns, List.map_flatMap, Function.comp_def]
-  rfl
-
-theorem wturns_snd (W : Widths) (events : List Event) : (wturns W events).map Prod.snd = widths W events := by
-  simp [wturns, closedTurns, widths, List.map_flatMap, Function.comp_def]
-  rfl
 
 /-- **The run of a prover that answers from the messages so far.** If L follows, the log's messages
     are L, as sent, and the wire carries each. ONE execution. -/

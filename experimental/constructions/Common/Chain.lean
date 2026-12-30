@@ -271,34 +271,30 @@ theorem message_at {as : List (∀ n, Local I n)}
   obtain ⟨m,at_,eq⟩ := Option.map_eq_some_iff.mp get
   exact ⟨g,m,len,at_,eq.symm⟩
 
-/-- **An accepted run's messages pass the closing test.** ONE execution, any prover, any private
-    inputs: a chain closed by the verifier's test, whose run returns accept. -/
+/-- The verifier runs the test exactly when every preceding message arrived. -/
+theorem chain_result {v : Party} (other : v ≠ p) (as : List (∀ n, Local I n)) (check : List Message → Bool) :
+    outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) =
+      ((said (as.foldl (turn σ p input d) [])).mapM id).map fun ms => [check (d :: ms)] := by
+  rw [outcome, outcomeOf, play_chain, List.foldl_append, List.foldl_cons, List.foldl_nil, said_turn,
+    ← List.cons_append, List.getLast?_concat, Option.join_some, reply, StateT.run, record_fst]
+  have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
+  cases sent : (said (as.foldl (turn σ p input d) [])).mapM id <;>
+    simp [sent, Local.test, Local.respond, PrivateInput.respond, ne]
+  rfl
+
+/-- Acceptance gives exactly the delivered messages and a successful closing test. -/
 theorem chain_accepted {v : Party} (other : v ≠ p) (as : List (∀ n, Local I n)) (check : List Message → Bool)
     (ok : outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [true]) :
     ∃ ms, said (as.foldl (turn σ p input d) []) = ms.map some ∧ check (d :: ms) = true := by
-  unfold outcome outcomeOf at ok
-  rw [play_chain,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
-    List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst] at ok
-  generalize as.foldl (turn σ p input d) [] = L at ok ⊢
-  have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
-  cases all : (said L).mapM id with
-  | none => simp [all] at ok
-  | some ms =>
-    refine ⟨ms,eq_map_some all,?_⟩
-    simp [all,Local.test,Local.respond,PrivateInput.respond,ne] at ok
-    have ok : some [check (d :: ms)] = some [true] := ok
-    simpa using ok
+  rw [chain_result other, Option.map_eq_some_iff] at ok
+  obtain ⟨ms, sent, passed⟩ := ok
+  exact ⟨ms, eq_map_some sent, by simpa using passed⟩
 
-/-- **The closing test decides the run**: where every turn sent its message, the run's verdict is the
-    test's on them. ONE execution. -/
+/-- A complete transcript determines the verdict. -/
 theorem chain_verdict {v : Party} (other : v ≠ p) (as : List (∀ n, Local I n)) (check : List Message → Bool)
     {ms : List Message} (sent : said (as.foldl (turn σ p input d) []) = ms.map some) :
     outcome σ p input d (chain 0 (as ++ [fun _ => .test v check])) = some [check (d :: ms)] := by
-  have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
-  rw [outcome,outcomeOf,play_chain,List.foldl_append,List.foldl_cons,List.foldl_nil,said_turn,← List.cons_append,
-    List.getLast?_concat,Option.join_some,reply,StateT.run,record_fst,sent,
-    show (some d :: ms.map some).mapM id = some (d :: ms) from mapM_map_some (d :: ms)]
-  simp [Local.test,Local.respond,PrivateInput.respond,ne]
+  rw [chain_result other, sent, mapM_map_some]
   rfl
 
 /-- **An accepted run of the verifier's one test**: a graph whose one turn is a test of its inputs, whatever
