@@ -203,6 +203,7 @@ import Proofs.Constructions.FlockTyped.ConversationListSize
 import Proofs.Constructions.FlockTyped.OpeningCoinBlocks
 import Proofs.Constructions.FlockTyped.OpeningSoundRun
 import Proofs.Constructions.FlockTyped.DeployedOpeningSound
+import Proofs.Constructions.FlockTyped.DeployedListSize
 
 /-!
 # The proofs about Flock and masked Flock
@@ -335,6 +336,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
+* `DeployedListSize`: `ListSize` at the deployed radius and lists, from the older tree's Johnson bound
+  (`Deployed.close_of_near`, `Deployed.listSize`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
