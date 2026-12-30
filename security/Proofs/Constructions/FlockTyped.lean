@@ -224,7 +224,10 @@ front, both ways (`front_run`, `front_runs`).
 `DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
 `hiddenOpenings`), and the masked schedule's facts (`hiddenMatches_of`);
 `DeployedHiddenPad.lean`, `DeployedHiddenLanes.lean` and `DeployedHiddenForward.lean`, its padding, lane rounds and level
-0's claim (`padAt_deployed`, `lanes_runZ`, `hidden_tracks`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
+0's claim (`padAt_deployed`, `lanes_runZ`, `hidden_tracks`); `DeployedHiddenStart.lean`, `DeployedHiddenCheck.lean`,
+`DeployedHiddenRun.lean`, `DeployedHiddenRows.lean` and `DeployedHidden.lean`, where the deployed masked opening accepts,
+the typed one does and its rows are the hand-over's (`hidden_rows`, `hidden_run`).
+`MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 `Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean` and
 `VerifyCounts.lean`, the coins a run's frames ask for and the counts an accepted run's rounds have
 (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
@@ -244,17 +247,20 @@ session's (`masked_session_correct`) and where its prover answers (`masked_sessi
 `masked_completeness_at`), at most 2^-122 (`completeness_at_pow`, `masked_completeness_at_pow`).
 `Statement*.lean`, the constraints of a circuit statement (`encode_correct`, `decode_correct`, `regions_whole`,
 `maskSlot_unread`), and completeness for it with no hypothesis but its size (`statement_complete`,
-`masked_statement_complete`).
+`masked_statement_complete`); `Example/Run.lean`, a seven-gate statement run through `session` and `flock`
+(`Example.run`, `Example.session_block`).
 `DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 `DeployedMaskedOpeningContract.lean`, what it takes of the deployed masked opening (`OpeningRun`, `OpeningRuns`);
-`DeployedMaskedOpening.lean`, both of the deployed run (`opening_run`, `openingRuns_of`).
+`DeployedMaskedOpening.lean`, the first proved (`opening_run`), the second from the opening's converse
+(`openingRuns_of`).
 `MaskedVerify.lean`, the typed masked check as a verifier of the deployed bytes (`maskedVerifyBytes`);
 `MaskedVerifySession.lean`, the deployed masked verdict check by check (`zk_verify_one_iff`); `MaskedVerifyRounds.lean`
 and `MaskedVerifyCounts.lean`, a repetition's program piece by piece and the coins its frames ask for
-(`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, `MaskedVerifyConverse.lean` and
-`MaskedVerifyEqual.lean`, given the deployed masked opening (`MaskedPieces`, a hypothesis here and below), the
-two masked verifiers accept the same bytes (`maskedVerifyBytes_iff`); `MaskedVerifyReport.lean`, the same tests naming the one that refuses;
+(`maskedProg_parts`, `counts_of_framed`); `MaskedVerifyForward.lean`, what the deployed masked verifier accepts the
+typed one accepts (`maskedVerifyBytes_of_verify`); `MaskedVerifyConverse.lean` and `MaskedVerifyEqual.lean`, given the
+opening's converse (`MaskedPieces`, a hypothesis here and below), they accept the same bytes (`maskedVerifyBytes_iff`);
+`MaskedVerifyReport.lean`, the same tests naming the one that refuses;
 `MaskedVerifyEntry.lean`, the masked profile's entry point (`maskedVerify`, `maskedVerify_isOk`);
-`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis (`masked_complete_of_fitted_play`,
-`masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
+`MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis
+(`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
 -/
