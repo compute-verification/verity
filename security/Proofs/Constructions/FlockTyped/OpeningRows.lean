@@ -69,7 +69,7 @@ theorem bit_folds (S : Constraints) (cap : List Digest) (b : Batched F F S) (r :
     r.folds.length = lastIndex S.m := by
   rw [checkOpening_eq] at bit
   simp only [checkRest, Bool.and_eq_true, beq_iff_eq] at bit
-  exact bit.1.1.1.1.1.1
+  exact bit.1.1.1.1.1.1.1
 
 omit [CharP F 2] in
 /-- **Level l's rows are its word's**: where the check's bit holds on messages and coins of the schedule's many levels
@@ -85,13 +85,13 @@ theorem rows_words (S : Constraints) (cap : List Digest) (b : Batched F F S) (r 
       ∀ p ∈ pos, (wordAt w₀ ws l p).length = 2 ^ (levelOf S.m l).lanes := by
   intro pos
   have bit' := bit
-  rw [checkOpening_levels, Bool.and_eq_true] at bit'
+  rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit'
   have hr := bit_folds packing ω low node leaf saltBits S cap b r c o bit
   obtain ⟨cp, hget⟩ := levelsOf_getElem packing ω low S cap b r c o h1 h2 hr hc l hl
   set levels := levelsOf packing ω low S cap b r c o
   have hmem : ((levelOf S.m l, cp, pos), l) ∈ levels.zipIdx :=
     List.mem_of_getElem? (i := l) (by rw [List.getElem?_zipIdx, hget]; simp [pos])
-  have hp := List.all_eq_true.mp bit'.2 _ hmem
+  have hp := List.all_eq_true.mp bit'.1.2 _ hmem
   simp only [pathsAt, Bool.and_eq_true, beq_iff_eq] at hp
   obtain ⟨⟨⟨⟨-, hrl⟩, hsl⟩, hpl⟩, hall⟩ := hp
   set q := o.getD l ⟨[], [], []⟩
