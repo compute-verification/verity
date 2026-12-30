@@ -151,3 +151,36 @@ theorem verdict_true (ts : List Move) (decide : Message → List Message → Boo
 end run
 
 end Constructions.FlockTyped
+
+namespace Constructions.FlockTyped
+open Rounds
+
+/-- **The map is the split**: where move t carries the prover's k-th message, that message is message t; where it
+carries the k-th draw, that draw is message t. -/
+theorem split_slotAt : ∀ (ts : List Move) (ms : List Message) (t : Nat), ms.length = ts.length →
+    match slotAt ts t with
+    | some (.inl k) => (split ts ms).1[k]? = ms[t]?
+    | some (.inr k) => (split ts ms).2[k]? = ms[t]?
+    | none => True
+  | [], _, _, _ => by simp [slotAt]
+  | _ :: _, [], _, len => by simp at len
+  | .send :: ts, m :: ms, 0, _ => by simp [slotAt, split]
+  | .draw _ :: ts, m :: ms, 0, _ => by simp [slotAt, split]
+  | .send :: ts, m :: ms, t + 1, len => by
+    have ih := split_slotAt ts ms t (by simpa using len)
+    simp only [slotAt]
+    cases h : slotAt ts t with
+    | none => simp
+    | some x =>
+      rw [h] at ih
+      cases x <;> simpa [split] using ih
+  | .draw _ :: ts, m :: ms, t + 1, len => by
+    have ih := split_slotAt ts ms t (by simpa using len)
+    simp only [slotAt]
+    cases h : slotAt ts t with
+    | none => simp
+    | some x =>
+      rw [h] at ih
+      cases x <;> simpa [split] using ih
+
+end Constructions.FlockTyped
