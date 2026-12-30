@@ -2,6 +2,7 @@ import Proofs.Constructions.FlockTyped.Algebra.Lists
 import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.Counts.Draws
+import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
 import Proofs.Constructions.FlockTyped.Counts.Wides
 import Proofs.Constructions.FlockTyped.TableRoundsLaw
@@ -132,10 +133,12 @@ import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
 The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. Every phase reads folds as sums
 (`Algebra/Lists.lean`), the library's sums (`Algebra/Sums.lean`), the equality weights (`Algebra/EqualityWeights.lean`),
-the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`),
+the draws of coins (`Counts/Draws.lean`), how many of them turn a false claim true over rounds whose messages read only
+earlier coins (`Counts/Rounds.lean`: `rounds_sound`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`),
 and how many pairs of numbers of the opening's field are dependent (`Counts/Wides.lean`).
 `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
-`rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
+`rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`),
+and their soundness for messages that read only earlier coins (`lincheck_rounds_sound`, `zerocheck_rounds_sound`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
 `zerocheckLoop_honest`); `LincheckTables.lean`, the lincheck phase's tables as sums (`fold_eq`,

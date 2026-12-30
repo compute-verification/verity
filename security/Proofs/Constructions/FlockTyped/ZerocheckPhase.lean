@@ -1,6 +1,7 @@
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.MaskedLaw
+import Mathlib.Algebra.Field.ZMod
 
 /-! The zerocheck phase's law, at a field of characteristic 2: the check of the phase's own response returns its
 evaluations, its product holds, and the evaluations are true of a table that satisfies its constraints, on the
@@ -52,6 +53,98 @@ theorem ones_holds (S : Constraints) (z : Table S) (hz : Satisfies S z) :
   simp only [ones, bit, ho, ↓reduceDIte, ← key]
   cases apply S.A _ _ <;> cases apply S.B _ _ <;> simp
 
+/-! ## The tables' extensions, a byte at a time -/
+
+theorem byteOf_testBit (x : ℕ → Bool) (b : ℕ) (k : Fin 8) : (byteOf x b).val.testBit k.val = x (8 * b + k.val) := by
+  have bits : ∀ (y : Fin 8 → Bool) (k : Fin 8),
+      (Fin.ofNat 256 (Fin.foldl 8 (fun acc k => acc + if y k then 2 ^ k.val else 0) 0)).val.testBit k.val = y k := by
+    decide +kernel
+  exact bits (fun k => x (8 * b + k.val)) k
+
+/-- **The bytes' sum is the bits'**, at the weights the tables were built from. -/
+theorem skipSum_eq (w : Fin 64 → F) (x : ℕ → Bool) (j : ℕ) :
+    skipSum (skipTable (Vector.ofFn w)) (byteOf x) j = dot w fun s => ones x (s + 64 * j) := by
+  have table : ∀ k : Fin 8, (skipTable (Vector.ofFn w))[256 * k.val + (byteOf x (8 * j + k.val)).val] =
+      ∑ i : Fin 8, w ⟨8 * k.val + i.val, by omega⟩ * ones x (8 * k.val + i.val + 64 * j) := fun k => by
+    have hb := (byteOf x (8 * j + k.val)).isLt
+    simp only [skipTable, Vector.getElem_ofFn, show (256 * k.val + (byteOf x (8 * j + k.val)).val) % 256 =
+      (byteOf x (8 * j + k.val)).val by omega, show (256 * k.val + (byteOf x (8 * j + k.val)).val) / 256 = k.val by omega,
+      byteOf_testBit, Fin.foldl_eq_finRange_foldl]
+    have step : ∀ (acc : F) (i : Fin 8), (if x (8 * (8 * j + k.val) + i.val) then acc + w ⟨8 * k.val + i.val, by omega⟩ else acc) =
+        acc + w ⟨8 * k.val + i.val, by omega⟩ * ones x (8 * k.val + i.val + 64 * j) := fun acc i => by
+      rw [ones, show 8 * k.val + i.val + 64 * j = 8 * (8 * j + k.val) + i.val by ring]
+      split <;> simp
+    simp only [step]
+    rw [finRange_foldl, zero_add]
+  simp only [skipSum, table, Fin.foldl_eq_finRange_foldl]
+  rw [finRange_foldl, zero_add, dot_fin, ← Fintype.sum_prod_type', ← Equiv.sum_comp (finProdFinEquiv (m := 8) (n := 8))]
+  refine Finset.sum_congr rfl fun p _ => ?_
+  have at_ : (finProdFinEquiv (m := 8) (n := 8) p) = ⟨8 * p.1.val + p.2.val, by omega⟩ := Fin.ext (Nat.add_comm _ _)
+  rw [at_]
+
+/-- Over a field of characteristic two, a row's parity and its matrix's product are one sum. -/
+theorem rowParity_sum {K : Type} [Field K] [CharP K 2] {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k)))
+    (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) : (if rowParity (rows i) x then (1 : K) else 0) =
+      if apply (fun i j => rowBit (rows i) j) x i then 1 else 0 := by
+  have two : (1 : K) + 1 = 0 := CharTwo.add_self_eq_zero 1
+  have go : ∀ (row : List (Fin (2 ^ k))) (acc : Bool), (if row.foldl (fun acc j => acc ^^ x j) acc then (1 : K) else 0) =
+      (if acc then 1 else 0) + (row.map fun j => if x j then (1 : K) else 0).sum := by
+    intro row
+    induction row with
+    | nil => simp
+    | cons j row ih =>
+      intro acc
+      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ← add_assoc]
+      congr 1
+      cases acc <;> cases x j <;> simp [two]
+  rw [rowParity, go, apply_eq]
+  simp only [rowBit_sum, Bool.false_eq_true, ↓reduceIte, zero_add]
+  generalize rows i = row
+  induction row with
+  | nil => simp
+  | cons c row ih =>
+    simp only [List.map_cons, List.sum_cons, ih, add_mul, Finset.sum_add_distrib, ite_mul, one_mul, zero_mul,
+      Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+
+/-- The parity of a row's bits is its matrix's product. -/
+theorem rowParity_eq {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k))) (x : Fin (2 ^ k) → Bool) (i : Fin (2 ^ k)) :
+    rowParity (rows i) x = apply (fun i j => rowBit (rows i) j) x i := by
+  have sums := rowParity_sum (K := ZMod 2) rows x i
+  revert sums
+  cases rowParity (rows i) x <;> cases apply (fun i j => rowBit (rows i) j) x i <;> simp
+
+/-- A table's bits in order, tabulated, are the table. -/
+theorem memo_bit {S : Constraints} (z : Table S) (n : ℕ) : (memo n (bit z)).fin2 = z := by
+  rw [memo_fin2]
+  funext o j
+  rw [Nat.mul_comm]
+  exact bit_at S z o.isLt j.isLt
+
+theorem productBytes_fn (S : Constraints) (rows : Fin (2 ^ S.kLog) → List (Fin (2 ^ S.kLog))) (z : Table S) (n : ℕ) :
+    (productBytes S rows (memo n (bit z))).fn = byteOf (bit (S := S) fun o => apply (fun i j => rowBit (rows i) j) (z o)) := by
+  simp only [productBytes, memo_fn, memo_bit, Fin.getElem_fin, Vector.getElem_ofFn, rowParity_eq]
+
+/-- **The zerocheck phase is `zerocheckTables`** on the tables A·z, B·z and z as numbers. -/
+theorem zerocheck_eq (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (S : Constraints)
+    (z : Table S) (c : ZerocheckCoins F S) : zerocheck lagrange skip pinned S z c =
+      let x := outerPoint pinned c.outer
+      let t := zerocheckTables lagrange skip.nodes x c.z c.ρ (ones (bit (S := S) fun o => apply S.A (z o)))
+        (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z))
+      (⟨c.z, c.ρ, x, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩, ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩) := by
+  unfold zerocheck
+  dsimp only
+  rw [zerocheckTables_eq]
+  rw [zerocheckFrom_eq _ (fun y j => dot (lagrange y) fun s => ones (bit (S := S) fun o => apply S.A (z o)) (s + 64 * j))
+    (fun y j => dot (lagrange y) fun s => ones (bit (S := S) fun o => apply S.B (z o)) (s + 64 * j))
+    (fun y j => dot (lagrange y) fun s => ones (bit z) (s + 64 * j))
+    (fun y => ?_) (fun y => ?_) (fun y => ?_)]
+  all_goals
+    rw [memo_fn]
+    funext j
+    first
+    | rw [productBytes_fn, skipSum_eq]; rfl
+    | rw [memo_fn, memo_fn, skipSum_eq]
+
 /-! ## The zerocheck's check behind the pads -/
 
 section masked
@@ -98,11 +191,12 @@ theorem zerocheck_phase_correct (lagrange : F → Fin 64 → F) (skip : SkipDoma
     (facts : ∀ z, SkipFacts lagrange skip.nodes z (skip.vanishing z) (skip.other z)) (fixed : ∀ i, pinned i ≠ 1) :
     ZerocheckCorrect lagrange skip pinned := by
   intro S z c hz hc
+  rw [zerocheck_eq]
   refine ⟨rfl, zerocheck_correct lagrange skip pinned S c _ _ _ (facts c.z) (ones_holds S z hz)
     (outerPoint_ne_one pinned c.outer fixed hc), ?_, ?_, ?_⟩
-  · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
-  · simp only [zerocheck, zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
-  · simp only [Evaluations.cClaim, Claim.Holds, zerocheck, zerocheckTables, extension_skip, rowDot_eq, sum_eq, dot_fin]
+  · simp only [zerocheckTables_eq, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
+  · simp only [zerocheckTables_eq, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
+  · simp only [Evaluations.cClaim, Claim.Holds, zerocheckTables_eq, extension_skip, rowDot_eq, sum_eq, dot_fin]
     simp only [Finset.mul_sum]
     symm
     rw [Finset.sum_comm]

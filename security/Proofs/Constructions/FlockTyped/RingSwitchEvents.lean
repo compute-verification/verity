@@ -104,13 +104,13 @@ theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S
   · exact .inl ⟨k, differ, hb⟩
   refine .inr ⟨⟨k, hb⟩, ?_⟩
   have truth := ringSwitch_holds p facts S z cs c
-  simp only [Batched.Holds, checkRingSwitch_eq, ringSwitch] at out truth
+  simp only [Batched.Holds, checkRingSwitch_eq, ringSwitch_eq] at out truth
   have same := out.symm.trans truth
   rw [total_eq, total_eq, sent_zero, zero_add] at same
   have e : ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k =
       (∑ k, beta p (m.slices k) (c.points k) * c.batch k) - ∑ k, beta p (honest k) (c.points k) * c.batch k := by
     simp only [sub_mul, Finset.sum_sub_distrib]
-  rw [e, sub_eq_zero]
+  rw [e, sub_eq_zero, show honest = _ from congrArg (fun r => r.2.slices) (ringSwitch_eq p S z cs c)]
   exact same
 
 end Constructions.FlockTyped

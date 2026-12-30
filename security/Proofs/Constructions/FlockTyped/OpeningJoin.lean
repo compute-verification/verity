@@ -42,10 +42,10 @@ theorem rounds_halves (rs : List (Wide F)) (f : Front F) :
   | nil => exact ⟨rfl, fun h => absurd rfl h⟩
   | cons r rs ih =>
     refine ⟨?_, fun _ => ?_⟩
-    · show (Front.rounds false _ rs).1 = _
+    · rw [Front.rounds_cons]
       simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
       exact (ih _).1
-    · show (Front.rounds true _ rs).1 = _
+    · rw [Front.rounds_cons]
       cases rs with
       | nil => rfl
       | cons r' rs =>
@@ -112,7 +112,7 @@ theorem level_tracks [DecidableEq Digest] (sch : List Level) (l : ℕ) (tape : L
     rw [hf₁', Front.split, halveAll_size, hsize, hr, pow_add, Nat.mul_div_cancel _ (by positivity), pow_succ, mul_comm]
   have hword : f₁.word = Wide.ofE ∘ splitOf (foldLow lv.lanes (fun i => rounds.getD i.val 0) (Wide.ofE ∘ g)) := by
     rw [hf₁', Front.split, halveAll_word, hw, foldList_eq, hr]
-  simp only [res, c, foldLevel, level, query, List.foldl_cons, List.foldl_nil, List.nil_append, List.cons_append,
+  simp only [res, c, foldLevel, Front.tabled_eq, level, query, List.foldl_cons, List.foldl_nil, List.nil_append, List.cons_append,
     List.zip_cons_cons, List.zip_nil_left, ← hf₁]
   rw [hs, hlanes]
   refine ⟨?_, trivial, hpaths, hw₁, hs₁⟩

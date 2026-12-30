@@ -10,8 +10,9 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F]
 /-- **A sample's law** (`SampleCorrect`). -/
 theorem sample_correct : SampleCorrect (E := F) := by
   intro g z
+  rw [sample_eq]
   refine ⟨rfl, ?_⟩
   rw [inner_eq]
-  simp only [sample, foldl_range, ofE_sum, Function.comp, ofE_mul]
+  simp only [foldl_range, ofE_sum, Function.comp, ofE_mul]
 
 end Constructions.FlockTyped

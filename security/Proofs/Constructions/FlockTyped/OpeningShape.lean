@@ -17,14 +17,14 @@ theorem Level.cap_le (lv : Level) : lv.cap ≤ lv.d := by
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem saltsAt_length (saltBits : ℕ) (sch : List Level) (tape : List Bool) (l : ℕ) :
-    (saltsAt saltBits sch tape l).length = 2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d := by simp [saltsAt]
+    (saltsAt saltBits sch tape l).length = 2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d := by simp [saltsAt_eq]
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem saltsAt_bits (saltBits : ℕ) (sch : List Level) (tape : List Bool) (l : ℕ) (hl : l < sch.length)
     (ht : (sch.map fun lv => 2 ^ lv.d * saltBits).sum ≤ tape.length) :
     ∀ t ∈ saltsAt saltBits sch tape l, t.length = saltBits := by
   intro t ht'
-  simp only [saltsAt, List.mem_map, List.mem_range] at ht'
+  simp only [saltsAt_eq, List.mem_map, List.mem_range] at ht'
   obtain ⟨p, hp, rfl⟩ := ht'
   have hsplit : (sch.map fun lv => 2 ^ lv.d * saltBits).sum =
       ((sch.take l).map fun lv => 2 ^ lv.d * saltBits).sum + 2 ^ sch[l].d * saltBits +
@@ -43,7 +43,7 @@ omit [CharP F 2] in
 theorem rounds_length (split : Bool) (f : Front F) (rs : List (Wide F)) : (f.rounds split rs).2.length = rs.length := by
   induction rs generalizing f with
   | nil => rfl
-  | cons r rs ih => exact congrArg (· + 1) (ih _)
+  | cons r rs ih => rw [Front.rounds_cons]; exact congrArg (· + 1) (ih _)
 
 variable (pack : Word → F) (low : F → ℕ)
 
