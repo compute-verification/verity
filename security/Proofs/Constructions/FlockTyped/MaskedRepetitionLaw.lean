@@ -32,6 +32,21 @@ variable [CharP F 2] [DecidableEq F] (lagrange : F → Fin 64 → F) (skip : Ski
   (saltBits : ℕ) (point : ℕ → F) (low : F → ℕ)
 
 omit [Extension F] [CharP F 2] [DecidableEq Digest] in
+/-- The inner argument answers only where its row holds and β is not zero, and its answer is `innerResponse`'s. -/
+theorem innerProof_eq_some {node : Digest → Digest → Digest} {leaf : List Word → List Bool → Digest}
+    {tauLeaf : Word → List Bool → Digest} {unpack : F → Word} {point : ℕ → F} {low : F → ℕ} {p : Pads F (padCount S)}
+    {c : F} {rows : List (Equation (Affine F (padCount S)))} {coins : InnerCoins F}
+    {a : InnerOpenings F Digest × InnerResponse F Digest}
+    (e : innerProof (S := S) node leaf tauLeaf unpack point low p c rows coins = some a) :
+    innerFails p rows coins = false ∧ coins.β ≠ 0 ∧ innerResponse node leaf tauLeaf unpack point low p c rows coins = a := by
+  unfold innerProof at e
+  split at e
+  · cases e
+  · next ok =>
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at ok
+    exact ⟨ok.1, ok.2, Option.some.inj e⟩
+
+omit [Extension F] [CharP F 2] [DecidableEq Digest] in
 /-- The inner argument answers only where β is not zero, and sends the repeated c with its pad. -/
 theorem innerProof_some {node : Digest → Digest → Digest} {leaf : List Word → List Bool → Digest}
     {tauLeaf : Word → List Bool → Digest} {unpack : F → Word} {point : ℕ → F} {low : F → ℕ} {p : Pads F (padCount S)}
@@ -39,11 +54,8 @@ theorem innerProof_some {node : Digest → Digest → Digest} {leaf : List Word 
     {a : InnerOpenings F Digest × InnerResponse F Digest}
     (e : innerProof (S := S) node leaf tauLeaf unpack point low p c rows coins = some a) :
     coins.β ≠ 0 ∧ a.2.c = c + p.h (Slot.c : Slot S).index := by
-  unfold innerProof at e
-  dsimp only at e
-  split at e
-  · exact absurd e (by simp)
-  · next ok => exact ⟨fun z => ok (Or.inr z), by rw [← Option.some.inj e]⟩
+  obtain ⟨-, hβ, rfl⟩ := innerProof_eq_some e
+  exact ⟨hβ, rfl⟩
 
 include facts fixed pf in
 /-- **The masked repetition's law, with its answer**: on a satisfying table, coins of the deployed lengths that are not
@@ -64,7 +76,7 @@ theorem maskedRepetition_answers
   simp only [MaskedCoins.degenerate, Bool.or_eq_false_iff, List.any_eq_false, List.mem_finRange, decide_eq_true_eq,
     forall_true_left, Bool.not_eq_false'] at hd'
   obtain ⟨hout, hpair⟩ := hd'
-  simp only [maskedRepetition, hd, Bool.false_eq_true, ite_false]
+  simp only [maskedRepetition, maskedRepetitionResponse, MaskedCoins.stops, hd, Bool.false_or]
   obtain ⟨z₁, z₂, z₃⟩ := zerocheck_phase_correct lagrange skip pinned facts fixed S w.table c.plain.zerocheck hz hout
   set z := zerocheck lagrange skip pinned S w.table c.plain.zerocheck with hzdef
   obtain ⟨l₁, l₂, l₃⟩ := lincheck_phase_correct lagrange S w.table z.1 c.plain.lincheck hz z₃
@@ -114,8 +126,15 @@ theorem maskedRepetition_answers
   · have hand : v.1 = handOver (laneClaim fr.1.total (read (cover p.h m)).opening c.plain.opening)
         (read (cover p.h m)).opening.handOver c.pair := rfl
     rw [hand] at i₁
-    rw [i₁]
-    rfl
+    obtain ⟨hf, -, hr⟩ := innerProof_eq_some i₁
+    simp only [decide_eq_false hβ]
+    split
+    · next h =>
+      rw [Bool.false_or] at h
+      exact absurd (hf.symm.trans h) Bool.false_ne_true
+    · exact congrArg (fun x : InnerOpenings F Digest × InnerResponse F Digest =>
+        some ((⟨r.1, x.1⟩ : MaskedOpenings Digest F),
+          (⟨padsRoot node leaf packing.bit point p, cover p.h m, x.2⟩ : MaskedResponse Digest F S))) hr
   · simp only [checkMaskedRepetition, riC]
     refine ⟨fun e he => ?_, ?_⟩
     · rcases List.mem_append.mp he with he | he
@@ -134,9 +153,9 @@ theorem maskedRepetition_some {w : Witness S} {bl : Blinds F} {rep : ℕ} {links
   unfold maskedRepetition at e
   dsimp only at e
   split at e
-  · exact absurd e (by simp)
+  · cases e
   · next hd =>
-    obtain ⟨x, hx, -⟩ := Option.map_eq_some_iff.mp e
-    exact ⟨by simpa using hd, (innerProof_some hx).1⟩
+    simp only [MaskedCoins.stops, Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at hd
+    exact ⟨hd.1.1, hd.1.2⟩
 
 end Constructions.FlockTyped

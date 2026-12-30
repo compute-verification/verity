@@ -37,19 +37,22 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
 /-! ## The mask slot's rank -/
 
 section rank
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1]
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E]
 
-/-- A row's pivot: its lowest set bit. -/
-def pivot (row : List Bool) : Nat := row.idxOf true
+/-- **One column's elimination over GF(2)**: none where no row has bit j set; else the rows without it, and every
+    other row with it xored with the first, which is dropped. -/
+def eliminate (j : Nat) (rows : List (List Bool)) : Option (List (List Bool)) :=
+  match rows.filter (·.getD j false) with
+  | [] => none
+  | p :: ps => some (ps.map (List.zipWith xor p) ++ rows.filter (!·.getD j false))
 
-/-- **One row into an echelon basis over GF(2)**, its rows in increasing pivot, each with no set bit below its pivot:
-    the row reduced against the basis lowest pivot first, and kept where it does not reduce to zero. -/
-def echelonInsert (basis : List (List Bool)) (row : List Bool) : List (List Bool) :=
-  let r := basis.foldl (fun r b => if r.getD (pivot b) false then List.zipWith xor r b else r) row
-  if r.any id then (basis ++ [r]).mergeSort fun a b => decide (pivot a ≤ pivot b) else basis
-
-/-- The GF(2) rank of the rows. -/
-def gf2Rank (rows : List (List Bool)) : Nat := (rows.foldl echelonInsert []).length
+/-- Whether columns j, …, j + n − 1 of the rows are independent over GF(2): each column has a pivot once those before
+    it are eliminated. -/
+def columnsIndependent : Nat → Nat → List (List Bool) → Bool
+  | _, 0, _ => true
+  | j, n + 1, rows => match eliminate j rows with
+    | none => false
+    | some rest => columnsIndependent (j + 1) n rest
 
 /-- A repetition's two masked claims' points on the packed words' index bits: the lincheck claim's (ab) and the
     zerocheck's c claim's, each at address bits 7 on. -/
@@ -57,13 +60,26 @@ def MaskedCoins.maskPoints (pinned : Fin 7 → E) {S : Constraints} (c : MaskedC
   [fun j => lincheckPoint S c.plain.lincheck.rounds c.plain.zerocheck.ρ ⟨j.val + 1, by omega⟩,
     fun j => outerPoint (m := S.m) pinned c.plain.zerocheck.outer ⟨j.val + 1, by omega⟩]
 
-/-- **The mask slot's rank test**, at both repetitions' coins: the vectors (eq(p_k, x))_k over the slot's words x, the
-    four masked claims' points p_k, each as 128 bits a claim, span GF(2)^512. The slot's part of the four claims' slices
-    is then uniform for a uniform slot. -/
-def maskRanked (packing : Packing E) (pinned : Fin 7 → E) (S : Constraints) (sl : MaskSlot) (c₁ c₂ : MaskedCoins E S) :
+/-- **The mask slot's rank test** at the coins of repetitions `cs`: the vectors (eq(p_k, x))_k over the slot's words x,
+    p_k their masked claims' points, each as 128 bits a claim, span GF(2)^(128·k). The slot's part of those claims'
+    slices is then uniform for a uniform slot. -/
+def maskRanked (packing : Packing E) (pinned : Fin 7 → E) (S : Constraints) (sl : MaskSlot) (cs : List (MaskedCoins E S)) :
     Bool :=
-  let points := c₁.maskPoints pinned ++ c₂.maskPoints pinned
-  gf2Rank ((sl.words S).map fun x => points.flatMap fun p => List.ofFn (packing.bit (eqAt p x))) == 128 * points.length
+  let points := cs.flatMap (·.maskPoints pinned)
+  columnsIndependent 0 (128 * points.length)
+    ((sl.words S).map fun x => points.flatMap fun p => List.ofFn (packing.bit (eqAt p x)))
+
+/-- **A repetition's stop at the coins drawn by its last algebraic position**, `earlier` the earlier repetitions' coins
+    and `c` its own: the rank test on all their points, or its own coins' stop. It reads no later coin. -/
+def MaskedCoins.stopsAfter (packing : Packing E) (pinned : Fin 7 → E) {S : Constraints} (sl : MaskSlot)
+    (earlier : List (MaskedCoins E S)) (c : MaskedCoins E S) : Bool :=
+  !maskRanked packing pinned S sl (earlier ++ [c]) || c.stops
+
+/-- **The masked session's stop at its coins alone**: the rank test on both repetitions' points fails, or either
+    repetition stops. It is the repetitions' stops in turn (`stops_staged`). -/
+def MaskedSessionCoins.stops (packing : Packing E) (pinned : Fin 7 → E) {S : Constraints} (sl : MaskSlot)
+    (c : MaskedSessionCoins E S) : Bool :=
+  !maskRanked packing pinned S sl [c.first, c.second] || c.first.stops || c.second.stops
 
 end rank
 
@@ -72,17 +88,35 @@ def maskedWitness (s : CircuitStatement D commit) (a : Opening D (Blind := Blind
     Witness (constraints s) :=
   ⟨fillSlot (slot s) tape.slot (encode s a), tape.salts⟩
 
-/-- **The masked session**: the filled table, committed hidden once, and both repetitions on it, each at its own salts
-    and pads. It stops, none, where the mask slot's rank test fails at the coins (`maskRanked`) or a repetition stops. -/
+/-- **The masked session's answer at any coins**: the filled table, committed hidden once, and both repetitions'
+    answers on it, each at its own salts and pads; with whether either repetition's inner row fails on its pads. -/
+def maskedResponse [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) :
+    MaskedSessionResponse Digest E (constraints s) × Bool :=
+  let w := maskedWitness D commit constraints encode slot s a tape
+  let run := fun (r : Fin 2) => maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
+    point low (constraints s) (w.repetition saltBits r) tape.blinds r (link (constraints s) c.points) (tape.pads r)
+  let a₁ := run 0 c.first
+  let a₂ := run 1 c.second
+  (⟨hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit _ w tape.blinds, a₁.1.2, a₂.1.2,
+    (a₁.1.1, a₂.1.1)⟩, a₁.2 || a₂.2)
+
+/-- **Where the masked prover stops**: at the coins alone (`MaskedSessionCoins.stops`), or where an inner row fails on
+    its pads, which an honest prover's never does. -/
+def maskedStops [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) : Bool :=
+  c.stops packing pinned (slot s) ||
+    (maskedResponse (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
+      tauLeaf saltBits point low s a tape c).2
+
+/-- **The masked session**: its answer, or none where it stops. -/
 def maskedSession [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) :
     Option (MaskedSessionResponse Digest E (constraints s)) :=
-  let w := maskedWitness D commit constraints encode slot s a tape
-  let run := fun (r : Fin 2) => maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
-    (constraints s) (w.repetition saltBits r) tape.blinds r (link (constraints s) c.points) (tape.pads r)
-  if !maskRanked packing pinned (constraints s) (slot s) c.first c.second then none else
-  (run 0 c.first).bind fun (o₁, first) => (run 1 c.second).map fun (o₂, second) =>
-    ⟨hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit _ w tape.blinds, first, second, (o₁, o₂)⟩
+  if maskedStops (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
+      tauLeaf saltBits point low s a tape c then none
+  else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
+    saltBits point low s a tape c).1
 
 /-- **Masked Flock** accepts when every equation both repetitions check in the clear holds, and every path and
     commitment opens. -/
@@ -110,15 +144,14 @@ def MaskedSessionCorrect [Inhabited Digest] [DecidableEq Digest] : Prop := ∀ s
     s a tape c = some m →
   maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s m c = true
 
-/-- **Where the honest prover answers**: under the law's hypotheses, at coins that pass the rank test, are not degenerate
-    and have neither β zero, the masked session is sent. -/
+/-- **Where the honest prover answers**: under the law's hypotheses, at coins where it does not stop (the rank test
+    passes, neither repetition's coins are degenerate, neither β is zero), the masked session is sent. -/
 def MaskedSessionAnswers [Inhabited Digest] : Prop := ∀ s a (tape : MaskedTape E (constraints s))
   (c : MaskedSessionCoins E (constraints s)),
   Satisfies (constraints s) (encode s a) → (slot s).Unread (constraints s) →
   25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.first.Fit → c.second.Fit →
   (∀ r < 2, ((maskedWitness D commit constraints encode slot s a tape).repetition saltBits r).Salted saltBits) →
-  maskRanked packing pinned (constraints s) (slot s) c.first c.second = true →
-  c.first.degenerate = false → c.second.degenerate = false → c.first.inner.β ≠ 0 → c.second.inner.β ≠ 0 →
+  c.stops packing pinned (slot s) = false →
   (maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
     low s a tape c).isSome = true
 

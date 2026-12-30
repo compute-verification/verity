@@ -104,22 +104,36 @@ def columnsAt (coins : List E) : List Nat := coins.map fun w => low w % 2 ^ inne
 
 variable [DecidableEq E] [Inhabited Digest]
 
-/-- **The inner argument.** From the pads, the repeated c in the clear, the rows and the coins: the openings it owes
-    until the session's last coin, and what it sends. It stops, none, where the batched row fails on the pads or β is
-    zero, where Y would be the pads themselves. -/
-def innerProof (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine E (padCount S)))) (coins : InnerCoins E) :
-    Option (InnerOpenings E Digest × InnerResponse E Digest) :=
+/-- The triple's openings ρ, σ and the batched row of the rows and the triple's, at the pads and the coins. -/
+def innerBatch (p : Pads E (padCount S)) (rows : List (Equation (Affine E (padCount S)))) (coins : InnerCoins E) :
+    E × E × Affine E (padCount S) :=
   let ρ := coins.sacrifice * p.h (Slot.a : Slot S).index + p.h (Slot.x : Slot S).index
   let σ := p.h (Slot.b : Slot S).index + p.h (Slot.y : Slot S).index
-  let l := batchRows (rows ++ tripleRows (S := S) coins.sacrifice ρ σ) coins.batch
+  (ρ, σ, batchRows (rows ++ tripleRows (S := S) coins.sacrifice ρ σ) coins.batch)
+
+/-- **The inner argument's answer**, at any pads and coins: the openings it owes until the session's last coin, and
+    what it sends. -/
+def innerResponse (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine E (padCount S)))) (coins : InnerCoins E) :
+    InnerOpenings E Digest × InnerResponse E Digest :=
+  let (ρ, σ, l) := innerBatch p rows coins
   let τ := padDot l.coeff (List.ofFn p.μ)
   let y := List.zipWith (fun u v => u + coins.β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
   let js := columnsAt (k := padCount S) low coins.columns
-  if l.eval p.h ≠ 0 ∨ coins.β = 0 then none else
-  some (⟨τ, p.tauSalt,
+  (⟨τ, p.tauSalt,
       js.map fun j => (codeAt (withPadding p.h p.hPad) (point j), codeAt (withPadding p.μ p.μPad) (point j)),
       js.map p.salts, js.map (siblings (padsLayers node leaf unpack point p) (innerDepth (padCount S)))⟩,
     ⟨c + p.h (Slot.c : Slot S).index, ρ, σ, tauLeaf (unpack τ) p.tauSalt, y⟩)
+
+/-- Whether the batched row fails on the pads: never for an honest prover's pads on true rows. -/
+def innerFails (p : Pads E (padCount S)) (rows : List (Equation (Affine E (padCount S)))) (coins : InnerCoins E) : Bool :=
+  !decide ((innerBatch p rows coins).2.2.eval p.h = 0)
+
+/-- **The inner argument.** Its answer, or none where the batched row fails on the pads or β is zero, where Y would be
+    the pads themselves. -/
+def innerProof (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine E (padCount S)))) (coins : InnerCoins E) :
+    Option (InnerOpenings E Digest × InnerResponse E Digest) :=
+  if innerFails p rows coins || decide (coins.β = 0) then none
+  else some (innerResponse node leaf tauLeaf unpack point low p c rows coins)
 
 variable [DecidableEq Digest]
 

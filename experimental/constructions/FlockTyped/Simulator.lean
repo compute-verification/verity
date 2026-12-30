@@ -48,11 +48,10 @@ def simWindow {S : Constraints} {sl : MaskSlot} (t : SimWindow E S sl saltBits) 
 /-- **One simulated repetition** `rep` on the dummy witness `w`, at the fresh numbers `f`: the dummy run's first three
     phases and hidden opening; its messages with the masked claims' slices and every covered number fresh; the inner
     argument's τ and opened mask columns solved from the verifier's replay of the rows, and the pads' tree with the
-    opened columns and zero columns elsewhere. It stops, none, where the prover stops at the coins alone: degenerate
-    coins or β zero. -/
+    opened columns and zero columns elsewhere. It reads β's inverse, so it is the prover's only where β is not zero. -/
 def simRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Blinds E) (rep : Nat)
     (links : Fin (2 * S.regions.length) → Claim E E S) (f : SimRepetition E S saltBits) (c : MaskedCoins E S) :
-    Option (MaskedOpenings Digest E × MaskedResponse Digest E S) :=
+    MaskedOpenings Digest E × MaskedResponse Digest E S :=
   let (ev, zr) := zerocheck lagrange skip pinned S w.table c.plain.zerocheck
   let (ab, lr) := lincheck lagrange S w.table ev c.plain.lincheck
   let (b, sr) := ringSwitch packing S w.table (gather ab (ev.cClaim lagrange) links) c.plain.ringSwitch
@@ -72,24 +71,30 @@ def simRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (bl : Bli
   let leafAt := fun j => if js.contains j then leaf [packing.bit (ch j), packing.bit (cm j)] (salt j)
     else leaf [packing.bit 0, packing.bit 0] (salt j)
   let layers := layersUp node (innerDepth (padCount S)) ((List.range (2 ^ innerDepth (padCount S))).map leafAt)
-  if c.degenerate || decide (c.inner.β = 0) then none else
-  some (⟨o, ⟨τ, List.ofFn f.tauSalt, js.map fun j => (ch j, cm j), js.map salt,
+  (⟨o, ⟨τ, List.ofFn f.tauSalt, js.map fun j => (ch j, cm j), js.map salt,
       js.map (siblings layers (innerDepth (padCount S)))⟩⟩,
     ⟨(layers.getLastD []).getD 0 default, m, ⟨cin, f.ρ, f.σ, tauLeaf (packing.bit τ) (List.ofFn f.tauSalt), y⟩⟩)
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
   (constraints : CircuitStatement D commit → Constraints) (slot : CircuitStatement D commit → MaskSlot)
 
-/-- **The simulator**: the public table with the dummy tape's slot, committed hidden once under the dummy tape's
-    salts and blinds, and both simulated repetitions on it. It stops, none, exactly where the masked prover stops at the
-    coins alone: the rank test, degenerate coins, β zero. -/
-def simulate [Inhabited Digest] (s : CircuitStatement D commit) (r : SimTape E (constraints s) saltBits)
-    (c : MaskedSessionCoins E (constraints s)) : Option (MaskedSessionResponse Digest E (constraints s)) :=
+/-- **The simulator's answer at any coins**: the public table with the dummy tape's slot, committed hidden once under
+    the dummy tape's salts and blinds, and both simulated repetitions on it. -/
+def simResponse [Inhabited Digest] (s : CircuitStatement D commit) (r : SimTape E (constraints s) saltBits)
+    (c : MaskedSessionCoins E (constraints s)) : MaskedSessionResponse Digest E (constraints s) :=
   let w : Witness (constraints s) := ⟨fillSlot (slot s) r.dummy.slot (publicTable (constraints s)), r.dummy.salts⟩
   let run := fun (k : Fin 2) => simRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
     (constraints s) (w.repetition saltBits k) r.dummy.blinds k (link (constraints s) c.points) (r.reps k)
-  if !maskRanked packing pinned (constraints s) (slot s) c.first c.second then none else
-  (run 0 c.first).bind fun (o₁, first) => (run 1 c.second).map fun (o₂, second) =>
-    ⟨hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit _ w r.dummy.blinds, first, second, (o₁, o₂)⟩
+  let a₁ := run 0 c.first
+  let a₂ := run 1 c.second
+  ⟨hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit _ w r.dummy.blinds, a₁.2, a₂.2, (a₁.1, a₂.1)⟩
+
+/-- **The simulator**: its answer, or none exactly where the masked prover stops at the coins alone
+    (`MaskedSessionCoins.stops`). -/
+def simulate [Inhabited Digest] (s : CircuitStatement D commit) (r : SimTape E (constraints s) saltBits)
+    (c : MaskedSessionCoins E (constraints s)) : Option (MaskedSessionResponse Digest E (constraints s)) :=
+  if c.stops packing pinned (slot s) then none
+  else some (simResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints
+    slot s r c)
 
 end Constructions.FlockTyped

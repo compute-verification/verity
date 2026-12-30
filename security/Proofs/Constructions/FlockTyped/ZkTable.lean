@@ -1,5 +1,6 @@
 import constructions.FlockTyped.Simulator
 import Proofs.Constructions.FlockTyped.OpeningRing
+import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 import Definitions.Core.Hm96
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
@@ -45,6 +46,19 @@ attribute [instance] Hm96Leaf.group Hm96Leaf.finite Hm96Leaf.decidable
     (`Hm96Leaf`) is a fact about hm96's definition. -/
 def LeafHides {Digest : Type} (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (δ : ℝ≥0∞) : Prop :=
   ∃ M : Hm96Leaf leaf saltBits, Claims.Hm96Hiding M.My M.cs δ
+
+/-! ## The wide numbers are finite -/
+
+/-- A wide number as its two words. -/
+def Wide.equiv {A : Type} : Wide A ≃ A × A where
+  toFun a := (a.c0, a.c1)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance instFintypeWide {A : Type} [Fintype A] : Fintype (Wide A) := Fintype.ofEquiv _ Wide.equiv.symm
+
+instance instDecidableEqWide {A : Type} [DecidableEq A] : DecidableEq (Wide A) := Wide.equiv.decidableEq
 
 /-! ## The windows are finite -/
 
@@ -150,6 +164,20 @@ def SimulateStops : Prop := ∀ s a (tape : MaskedTape F (constraints s)) (r : S
       constraints slot s r c).isSome =
     (maskedSession (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
       tauLeaf saltBits point low s a tape c).isSome
+
+/-- **Link 13′ holds** (`SimulateStops`): both stop on the coins' own stop, and the honest masked prover's inner rows
+    never fail under the relation (`masked_session_answers`). -/
+theorem simulate_stops [DecidableEq Digest]
+    (facts : ∀ z, SkipFacts lagrange skip.nodes z (skip.vanishing z) (skip.other z)) (fixed : ∀ i, pinned i ≠ 1)
+    (pf : PackingFacts packing) :
+    SimulateStops lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints encode
+      slot := by
+  intro s a tape r c hz hu h1 h2 hc hs
+  cases h : c.stops packing pinned (slot s)
+  · rw [masked_session_answers lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf saltBits point low
+      D commit constraints encode slot s a tape c hz hu h1 h2 hc.1 hc.2 hs h]
+    simp only [simulate, h, Bool.false_eq_true, ite_false, Option.isSome_some]
+  · simp only [simulate, maskedSession, maskedStops, h, Bool.true_or, ite_true, Option.isSome_none]
 
 end links
 
