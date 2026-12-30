@@ -1,7 +1,7 @@
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 
-/-! Folds that add or multiply, as sums and products. -/
+/-! Folds that add or multiply, as sums and products; and lists zipped with their images and indices. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
@@ -46,5 +46,16 @@ theorem foldl_mul_eq {R α : Type} [CommRing R] (g : α → R) : ∀ (l : List �
     l.foldl (fun acc j => acc * g j) acc = acc * (l.map g).prod
   | [], acc => by simp
   | j :: l, acc => by simp [foldl_mul_eq g l, mul_assoc]
+
+theorem zip_map_self {α β : Type} (f : α → β) : ∀ l : List α, (l.map f).zip l = l.map fun a => (f a, a)
+  | [] => rfl
+  | a :: l => by simp [zip_map_self f l]
+
+theorem take_zipIdx {α : Type} (d : α) (row : List α) (L : ℕ) (hL : L ≤ row.length) :
+    (row.take L).zipIdx = (List.range L).map fun l => (row.getD l d, l) := by
+  apply List.ext_getElem (by simp; omega)
+  intro i h₁ h₂
+  simp at h₂
+  simp [List.getElem_zipIdx, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < row.length by omega)]
 
 end Constructions.FlockTyped
