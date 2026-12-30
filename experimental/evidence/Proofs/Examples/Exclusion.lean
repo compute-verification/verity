@@ -25,15 +25,15 @@ theorem limit {Op : Nat → Type} {I J R Block L : Type}
     (D : R → CircuitDescription Op) (x : ∀ a, Trial 184 → (D a).Trace)
     (reg : ∀ a, (D a).Gate → Bool) (blockOf : ∀ a, (D a).Gate → Fin 60)
     (choose : ∀ a, J → (D a).Gate)
-    (M : Trial 184 → Block → Prop) (harm : (Block → Prop) → Nat)
+    (M : Trial 184 → Block → Prop) (score : (Block → Prop) → Nat)
     (inputs : ∀ s, separate (fun z => E (s,z)) (fun z => raw (s,z)))
     (budget : ∀ s, possibilities (fun z => E (s,z)) (fun z => prior (s,z)) (2^2))
     (registered : ∀ s a z z', E (s,z) → E (s,z') → prior (s,z) = a → prior (s,z') = a →
       ∀ i, (D a).computed i = false → reg a i = true → x a (s,z) i = x a (s,z') i)
     (policy : ∀ a, (D a).policy (reg a) (blockOf a) 16 2 = true)
     (ops : ∀ a j, (D a).computed (choose a j) = true)
-    (spot : ∀ w, E w → harm (M w) ≤ 1)
-    (recoverOutput : ∀ s, (∀ z, E (s,z) → harm (M (s,z)) ≤ 1) →
+    (spot : ∀ w, E w → score (M w) ≤ 1)
+    (recoverOutput : ∀ s, (∀ z, E (s,z) → score (M (s,z)) ≤ 1) →
       (fun z => let a := prior (s,z)
         Sum.elim (raw (s,z)) ((D a).evaluate eval (x a (s,z)) ∘ choose a)) ⟶[eval, (fun z => E (s,z)), (51+1)] (fun z => τ (s,z) ∘ exported (s,z)))
     (p : ∀ w, Placement (C w) L) (devices : L → Prop) (ticks : Std.Rco Nat)
@@ -54,7 +54,7 @@ theorem limit {Op : Nat → Type} {I J R Block L : Type}
       (6*2^416+1) True (fun w => predict (τ w ∘ exported w)) := by
   let y := fun w => τ w ∘ exported w
   have work := from_policy (eval := @eval) (Op := Op) (E := E) (y := y) (u := 51)
-    raw prior D x reg blockOf choose M harm inputs budget registered policy ops spot recoverOutput
+    raw prior D x reg blockOf choose M score inputs budget registered policy ops spot recoverOutput
   obtain ⟨_,frames,correct⟩ := channels p devices ticks copies τ Prod.fst read ok
   have link : commonRecord F (fun w => predict (y w)) (2^202*2^8) (2^24) := by
     apply from_replies _ (frames.pair (bits F aux)) _ correct

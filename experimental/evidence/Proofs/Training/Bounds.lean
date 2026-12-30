@@ -32,13 +32,13 @@ def reconstructible (eval : ∀ {k}, Op k → Bits k → Bool)
     A selector for different comparison circuits cannot be chosen for free. -/
 theorem from_work {I J R Block : Type} {u h r k n : Nat}
     (raw : Trial d → I → Bool) (useful : Trial d → J → Bool) (prior : Trial d → R)
-    (M : Trial d → Block → Prop) (harm : (Block → Prop) → Nat)
+    (M : Trial d → Block → Prop) (score : (Block → Prop) → Nat)
     (inputs : ∀ s, separate (fun x => E (s,x)) (fun x => raw (s,x)))
     (registration : ∀ s, possibilities (fun x => E (s,x)) (fun x => prior (s,x)) (2^r))
     (policy : ∀ s a, possibilities (fun x => E (s,x) ∧ prior (s,x) = a)
       (fun x => useful (s,x)) (2^(k*n)))
-    (spot : ∀ w, E w → harm (M w) ≤ h)
-    (recoverOutput : ∀ s, (∀ x, E (s,x) → harm (M (s,x)) ≤ h) →
+    (spot : ∀ w, E w → score (M w) ≤ h)
+    (recoverOutput : ∀ s, (∀ x, E (s,x) → score (M (s,x)) ≤ h) →
       (fun x => Sum.elim (raw (s,x)) (useful (s,x))) ⟶[eval, (fun x => E (s,x)), (u+h)] (fun x => y (s,x))) :
     reconstructible eval E y (u+h) (r+k*n) := by
   intro s

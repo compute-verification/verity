@@ -22,21 +22,21 @@ theorem from_policy {I J R Block : Type} {u h r n c k : Nat}
     (D : R → CircuitDescription Op) (x : ∀ a, Trial d → (D a).Trace)
     (reg : ∀ a, (D a).Gate → Bool) (blockOf : ∀ a, (D a).Gate → Fin n)
     (choose : ∀ a, J → (D a).Gate)
-    (M : Trial d → Block → Prop) (harm : (Block → Prop) → Nat)
+    (M : Trial d → Block → Prop) (score : (Block → Prop) → Nat)
     (inputs : ∀ s, separate (fun z => E (s,z)) (fun z => raw (s,z)))
     (budget : ∀ s, possibilities (fun z => E (s,z)) (fun z => prior (s,z)) (2^r))
     (registered : ∀ s a z z', E (s,z) → E (s,z') → prior (s,z) = a → prior (s,z') = a →
       ∀ i, (D a).computed i = false → reg a i = true → x a (s,z) i = x a (s,z') i)
     (policy : ∀ a, (D a).policy (reg a) (blockOf a) c k = true)
     (ops : ∀ a j, (D a).computed (choose a j) = true)
-    (spot : ∀ w, E w → harm (M w) ≤ h)
-    (recoverOutput : ∀ s, (∀ z, E (s,z) → harm (M (s,z)) ≤ h) →
+    (spot : ∀ w, E w → score (M w) ≤ h)
+    (recoverOutput : ∀ s, (∀ z, E (s,z) → score (M (s,z)) ≤ h) →
       (fun z => let a := prior (s,z)
         Sum.elim (raw (s,z)) ((D a).evaluate eval (x a (s,z)) ∘ choose a)) ⟶[eval, (fun z => E (s,z)), (u+h)] (fun z => y (s,z))) :
     reconstructible eval E y (u+h) (r+k*n) := by
   refine from_work (k := k) (n := n) raw
     (fun w => let a := prior w; (D a).evaluate eval (x a w) ∘ choose a)
-    prior M harm inputs budget ?_ spot recoverOutput
+    prior M score inputs budget ?_ spot recoverOutput
   intro s a
   let G := fun z => E (s,z) ∧ prior (s,z) = a
   let values := fun z => fun i : {g // (D a).computed g = false ∧ reg a g = true} =>

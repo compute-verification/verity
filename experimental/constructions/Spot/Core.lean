@@ -262,13 +262,13 @@ theorem unexplained_core :
   rw [← io_core x T trials a j]
   exact reads
 
-variable {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+variable {condition : (B → Bool) → Prop} {ε : ErrorRate}
 
 /-- **Core's `two_stage_extracted` is a value of `headline`**: Core's statement, word for word,
     from the theorem for any stages at Core's two. -/
-theorem two_stage_extracted (coverage : Security.Coverage s.design s.first s.second harmful ε)
+theorem two_stage_extracted (coverage : Security.Coverage s.design s.first s.second condition ε)
     (ported : Sampled.Ported s D assign x.ports) :
-    x.Bounded harmful ε trials T.one T.two accepted (x.lost trials accepted) := by
+    x.Bounded condition ε trials T.one T.two accepted (x.lost trials accepted) := by
   have total := headline (eval := eval) (ref := coreRef x trials) (coins := coreCoins s)
     ((coverage_core coverage).kid_mono (kid' := (coreBlocks s assign).kid) fun b b' child => by
       match b', child with
@@ -317,8 +317,8 @@ variable {X C₁ C₂ Statement Witness V Coins Seed T : Type} {P : Type u}
 /-- **Core's `two_stage_sound` is a value**: Core's statement, word for word. The base argument's
     knowledge count bounds the runs where extraction failed, as in Core; the rest is
     `two_stage_extracted` above. -/
-theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Security.Coverage s.design s.first s.second harmful δ) {D : CircuitDescription Op}
+theorem two_stage_sound {s : SPOT.Table A R B} {condition : (B → Bool) → Prop} {δ : ErrorRate}
+    (coverage : Security.Coverage s.design s.first s.second condition δ) {D : CircuitDescription Op}
     {assign : D.Gate → Option s.Child}
     {eval : ∀ {n}, Op n → Bits n → Bool} {commit : Commitment Blind width}
     {relation : Statement → Witness → Prop} {baseVerifier : Coins → V} {baseRun : P → V → Statement → T}
@@ -338,7 +338,7 @@ theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop}
         baseRun (p.base w.1 w.2 j) (baseVerifier c) (d.statement x p.first w.1 (p.second w.1) w.2 j)
       let accepted := fun u : (A × R) × (Coins × Seed) =>
         accepts d ok x (run d baseRun p (verifier baseVerifier (u.1.1, u.1.2, u.2.1)) x)
-      y.Bounded harmful δ trials tables.one tables.two accepted
+      y.Bounded condition δ trials tables.one tables.two accepted
         (s.pairs.map fun w => ((s.selected w).map fun j => ε w j).sum).sum := by
   obtain ⟨E, fast, sound⟩ := base
   refine ⟨E, fast, ?_⟩

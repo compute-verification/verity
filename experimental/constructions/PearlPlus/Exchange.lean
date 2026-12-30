@@ -12,7 +12,7 @@ open Rounds Rounds.Execution
 namespace Constructions.PearlPlus
 open Verity Verity.Dataflow
 
-local notation "Op" => Instruction (Send Ask "prover" "verifier" PoUWReply) WireFn
+local notation "Op" => Instruction (Send Ask "prover" "verifier" TicketReply) WireFn
 
 def respond (σ : Strategy) (args : List (Option Message)) : Option Message := do
   let cs ← args.mapM id

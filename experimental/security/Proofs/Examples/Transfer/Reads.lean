@@ -13,7 +13,15 @@ public import security.Proofs.Transfer.Finite
 
 @[expose] public section
 set_option autoImplicit false
-namespace Verity.Transfer.Reads
+namespace Verity.Transfer
+
+/-- The declared XOR receipts. Each experiment fixes how the encoding,
+    addresses and challenges depend on its inputs. -/
+def xorReceipts {n m : Nat} (encoded : Bits n) (addr : Fin m → Fin n)
+    (challenge : Bits m) : Bits m :=
+  fun j => challenge j ^^ encoded (addr j)
+
+namespace Reads
 
 abbrev Draw (n m : Nat) := Bits n × Bits m
 def draws (n m : Nat) := pairs (Learning.vectors n) (Learning.vectors m)
@@ -27,8 +35,8 @@ def Majority (E : Draw n m → Prop) := (draws n m).length < 2 * hits (draws n m
 
 /-- The fixed part of the encoding is d. The key enters before the
     challenge. Each address names a bit, possibly repeatedly. -/
-def response (d : Bits n) (addr : Fin m → Fin n) (x : Draw n m) : Bits m :=
-  fun i => x.2 i ^^ (d (addr i) ^^ x.1 (addr i))
+def receipts (d : Bits n) (addr : Fin m → Fin n) (x : Draw n m) : Bits m :=
+  xorReceipts (fun i => d i ^^ x.1 i) addr x.2
 
 abbrev Port (s m : Nat) := Fin s ⊕ Fin m ⊕ Fin m
 
@@ -70,22 +78,22 @@ theorem overlap {A : Type} {xs : List A} {E : A → Prop} (u : Uniform xs)
 private theorem apart (d : Bits n) (addr : Fin m → Fin n) (many : Majority E)
     (i : Fin m) (a : Draw n m → Bool) (f : Draw n m → Draw n m)
     (inv : ∀ x, f (f x) = x) (same : ∀ x, a (f x) = a x)
-    (diff : ∀ x, response d addr (f x) i ≠ response d addr x i) :
-    ¬∀ x, E x → a x = response d addr x i := by
+    (diff : ∀ x, receipts d addr (f x) i ≠ receipts d addr x i) :
+    ¬∀ x, E x → a x = receipts d addr x i := by
   obtain ⟨x,h,k⟩ := overlap (uniform n m) many f inv
   exact fun eq => diff x ((eq _ k).symm.trans ((same x).trans (eq x h)))
 
 private theorem early (d : Bits n) (addr : Fin m → Fin n) (many : Majority E)
     (j : Fin m) (a : Draw n m → Bool) (fixed : ∀ x y, x.1 = y.1 → a x = a y) :
-    ¬∀ x, E x → a x = response d addr x j :=
+    ¬∀ x, E x → a x = receipts d addr x j :=
   apart d addr many j a (fun x => (x.1,fun k => !x.2 k))
-    (by intro x; simp) (fun _ => fixed _ _ rfl) (by intro x; simp [response])
+    (by intro x; simp) (fun _ => fixed _ _ rfl) (by intro x; simp [receipts,xorReceipts])
 
 private theorem freshOn {p : Nat} (pick : Fin p → Fin m) (inj : Function.Injective pick)
     (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     (many : Majority E) :
-    DistinctOn E (fun x => response d addr x ∘ pick) (List.finRange p) ∧
-      ∀ j ∈ List.finRange p, ¬∃ i, ∀ x, E x → inputs m hold x i = response d addr x (pick j) := by
+    DistinctOn E (fun x => receipts d addr x ∘ pick) (List.finRange p) ∧
+      ∀ j ∈ List.finRange p, ¬∃ i, ∀ x, E x → inputs m hold x i = receipts d addr x (pick j) := by
   constructor
   · apply (List.nodup_finRange p).imp
     intro i j ne
@@ -96,20 +104,20 @@ private theorem freshOn {p : Nat} (pick : Fin p → Fin m) (inj : Function.Injec
       refine Prod.ext rfl (funext fun k => ?_)
       by_cases h : k = pick i <;> simp [f,h]
     obtain ⟨x,h,k⟩ := overlap (uniform n m) many f inv
-    by_cases eq : response d addr x (pick i) = response d addr x (pick j)
+    by_cases eq : receipts d addr x (pick i) = receipts d addr x (pick j)
     · refine ⟨_,k,?_⟩
-      simp [response,f,Ne.symm sep] at eq ⊢
+      simp [receipts,xorReceipts,f,Ne.symm sep] at eq ⊢
       exact eq
     exact ⟨_,h,eq⟩
   · rintro j _ ⟨i | i,eq⟩
     · exact early d addr many (pick j) (fun x => hold x.1 i) (by intro x y h; rw [h]) eq
     · exact apart d addr many (pick j) _ (fun x => ((fun k => !x.1 k),x.2))
-        (by intro x; simp) (fun _ => rfl) (by intro x; simp [response]) eq
+        (by intro x; simp) (fun _ => rfl) (by intro x; simp [receipts,xorReceipts]) eq
 
 theorem fresh (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     (many : Majority E) :
-    DistinctOn E (response d addr) (List.finRange m) ∧
-      ∀ j ∈ List.finRange m, ¬∃ i, ∀ x, E x → inputs m hold x i = response d addr x j :=
+    DistinctOn E (receipts d addr) (List.finRange m) ∧
+      ∀ j ∈ List.finRange m, ¬∃ i, ∀ x, E x → inputs m hold x i = receipts d addr x j :=
   freshOn id (fun _ _ h => h) d addr hold many
 
 /-- A passive store supplies only challenge-independent data. Even an
@@ -117,7 +125,7 @@ theorem fresh (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
 theorem passive (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s) (msg : Draw n m → Bits r)
     (fixed : ∀ x y, x.1 = y.1 → msg x = msg y)
     (many : Majority E)
-    (run : Complexity.joint (inputs m hold) msg ⟶[eval,E,w] response d addr) :
+    (run : Complexity.joint (inputs m hold) msg ⟶[eval,E,w] receipts d addr) :
     m ≤ w := by
   obtain ⟨diff,new⟩ := fresh d addr hold many
   rw [← (show (List.finRange m).length = m from List.length_finRange)]
@@ -130,7 +138,7 @@ theorem passive (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     retained state and all arrivals jointly, allowing arbitrary preprocessing. -/
 theorem count (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     (all : ∀ i, ∃ j, addr j = i)
-    (run : inputs m hold ⟶[eval,E,w,r] response d addr) :
+    (run : inputs m hold ⟶[eval,E,w,r] receipts d addr) :
     hits (draws n m) E ≤ 2^m * 2^(s+r) := by
   obtain ⟨msg,C,_,feed,read,ok⟩ := run
   rw [Nat.pow_add]
@@ -146,14 +154,14 @@ theorem count (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
   rw [wire,ok y hy] at correct
   refine Prod.ext (funext fun i => ?_) challenge
   obtain ⟨j,rfl⟩ := all i
-  simpa [response,challenge] using congrFun correct.symm j
+  simpa [receipts,xorReceipts,challenge] using congrFun correct.symm j
 
 /-- Every fixed receiver answering strictly more than half the inputs
     needs both inequalities. A late bit may pay toward both. -/
 theorem necessary (d : Bits n) (addr : Fin m → Fin n) (hold : Bits n → Bits s)
     (many : Majority E)
     (all : ∀ i, ∃ j, addr j = i)
-    (run : inputs m hold ⟶[eval,E,w,r] response d addr) :
+    (run : inputs m hold ⟶[eval,E,w,r] receipts d addr) :
     n ≤ s + r ∧ m ≤ w + r := by
   obtain ⟨diff,new⟩ := fresh d addr hold many
   refine ⟨Nat.le_of_not_gt fun small => ?_,by
@@ -264,7 +272,7 @@ theorem saved_slots {k b : Nat} (slots : k ≤ n) (many : Majority E)
 theorem selected {p b : Nat} (d : Bits n) (addr : Fin m → Fin n)
     (pick : Fin p → Fin m) (inj : Function.Injective pick) (many : Majority E)
     (add : Op 2) (xorGate : ∀ v, eval add v = (v 0 ^^ v 1)) :
-    Complexity.Prepared eval E Prod.fst challenge (fun x => response d addr x ∘ pick) w b ↔
+    Complexity.Prepared eval E Prod.fst challenge (fun x => receipts d addr x ∘ pick) w b ↔
       distinct (addr ∘ pick) ≤ b ∧ p ≤ w := by
   let a := addr ∘ pick
   let slots := (List.finRange n).filter (touched a)
@@ -280,11 +288,11 @@ theorem selected {p b : Nat} (d : Bits n) (addr : Fin m → Fin n)
     apply count_slots (fun _ => a) (fun _ _ => Nat.le_refl _) save
     intro x y hx hy hs saved
     obtain ⟨C,_,feed,read,ok⟩ := fit
-    have same : response d addr x ∘ pick = response d addr y ∘ pick := by
+    have same : receipts d addr x ∘ pick = receipts d addr y ∘ pick := by
       refine (ok x hx).symm.trans (Eq.trans ?_ (ok y hy))
       simp only [Complexity.joint,challenge,Function.comp_apply,saved,hs]
     refine ⟨rfl,fun j => ?_⟩
-    simpa [a,response,hs] using congrFun same j
+    simpa [a,receipts,xorReceipts,hs] using congrFun same j
   · rintro ⟨space,work⟩
     have mem (j) : a j ∈ slots := by
       refine List.mem_filter.mpr ⟨List.mem_finRange _,List.contains_iff_mem.mpr ?_⟩
@@ -300,7 +308,7 @@ theorem selected {p b : Nat} (d : Bits n) (addr : Fin m → Fin n)
     refine (layer.restrict (fun _ _ => trivial)).readout Sum.inl (Nat.le_refl _) ?_
     intro x _
     funext j
-    simp [xorGate,left,right,inputs,save,-List.get_eq_getElem,atLoc,response,a]
+    simp [xorGate,left,right,inputs,save,-List.get_eq_getElem,atLoc,receipts,xorReceipts,a]
 
 /-- Save the addressed bits once and split them between retained state and
     passive delivery. Each use gets its own XOR. -/
@@ -308,7 +316,7 @@ theorem passiveAttainable (d : Bits n) (addr : Fin m → Fin n) (add : Op 2)
     (law : ∀ v, eval add v = (v 0 ^^ v 1))
     (space : n ≤ s + r) (work : m ≤ w) :
     ∃ (hold : Bits n → Bits s) (load : Bits n → Bits r),
-      Complexity.joint (inputs m hold) (fun x => load x.1) ⟶[eval,fun _ => True,w] response d addr := by
+      Complexity.joint (inputs m hold) (fun x => load x.1) ⟶[eval,fun _ => True,w] receipts d addr := by
   apply (split s r _).mpr
   apply (selected (eval := @eval) d addr id (fun _ _ h => h) (full n m) add law).mpr
   exact ⟨Nat.le_trans (by simpa [distinct] using
@@ -322,7 +330,7 @@ theorem passiveFrontier (d : Bits n) (addr : Fin m → Fin n) (all : ∀ i, ∃ 
     (s w r : Nat) (add : Op 2) (law : ∀ v, eval add v = (v 0 ^^ v 1)) :
     (∃ (hold : Bits n → Bits s) (load : Bits n → Bits r) (E : Draw n m → Prop),
       Majority E ∧
-      (Complexity.joint (inputs m hold) (fun x => load x.1) ⟶[eval,E,w] response d addr)) ↔
+      (Complexity.joint (inputs m hold) (fun x => load x.1) ⟶[eval,E,w] receipts d addr)) ↔
     n ≤ s + r ∧ m ≤ w := by
   constructor
   · rintro ⟨hold,load,E,many,run⟩
@@ -339,13 +347,13 @@ theorem passiveFrontier (d : Bits n) (addr : Fin m → Fin n) (all : ∀ i, ∃ 
 private theorem attainable (d : Bits n) (add : Op 2)
     (law : ∀ v, eval add v = (v 0 ^^ v 1))
     (space : n ≤ s + r) (work : n ≤ w + r) :
-    inputs n (prefixBits s d) ⟶[eval,fun _ => True,w,r] response d id := by
+    inputs n (prefixBits s d) ⟶[eval,fun _ => True,w,r] receipts d id := by
   let k := n-r
   have ks : k ≤ s := by omega
   have kn : k ≤ n := by omega
   let hold := prefixBits s d
   let msg (x : Draw n n) (j : Fin r) :=
-    if h : k+j.val < n then response d id x ⟨k+j.val,h⟩ else false
+    if h : k+j.val < n then receipts d id x ⟨k+j.val,h⟩ else false
   let a (i : Fin k) : Ports s n r := .inl (.inr (.inl (i.castLE kn)))
   let b (i : Fin k) : Ports s n r := .inl (.inl (i.castLE ks))
   have layer := Complexity.binaryLayer eval add a b
@@ -356,7 +364,7 @@ private theorem attainable (d : Bits n) (add : Op 2)
   intro x _
   funext i
   by_cases h : i.val < k
-  · simp [pick,h,law,a,b,inputs,Complexity.joint,hold,prefixBits,response,i.isLt]
+  · simp [pick,h,law,a,b,inputs,Complexity.joint,hold,prefixBits,receipts,xorReceipts,i.isLt]
   · have ix := Nat.add_sub_of_le (Nat.le_of_not_gt h)
     simp [pick,h,Complexity.joint,msg,ix,i.isLt]
 
@@ -366,7 +374,7 @@ theorem frontier (d : Bits n) (s w r : Nat) (add : Op 2)
     (law : ∀ v, eval add v = (v 0 ^^ v 1)) :
     (∃ (hold : Bits n → Bits s) (E : Draw n n → Prop),
       Majority E ∧
-      (inputs n hold ⟶[eval,E,w,r] response d id)) ↔ n ≤ s + r ∧ n ≤ w + r := by
+      (inputs n hold ⟶[eval,E,w,r] receipts d id)) ↔ n ≤ s + r ∧ n ≤ w + r := by
   constructor
   · rintro ⟨hold,E,many,run⟩
     exact necessary d id hold many (fun i => ⟨i,rfl⟩) run
@@ -381,7 +389,7 @@ theorem frontier (d : Bits n) (s w r : Nat) (add : Op 2)
 theorem encodingFrontier (s w : Nat) (add : Op 2)
     (law : ∀ v, eval add v = (v 0 ^^ v 1)) :
     (∃ E : Draw n n → Prop, Majority E ∧
-      (inputs n id ⟶[eval,E,w,s] response (fun _ => false) id)) ↔ n ≤ w + s := by
+      (inputs n id ⟶[eval,E,w,s] receipts (fun _ => false) id)) ↔ n ≤ w + s := by
   constructor
   · rintro ⟨E,many,run⟩
     exact (necessary _ id id many (fun i => ⟨i,rfl⟩) run).2
@@ -394,4 +402,5 @@ theorem encodingFrontier (s w : Nat) (add : Op 2)
     refine ⟨fun _ => True,?_,run⟩
     exact full n n
 
-end Verity.Transfer.Reads
+end Reads
+end Verity.Transfer

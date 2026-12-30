@@ -1,4 +1,4 @@
-# What can PoUW tell us about the actual circuit?
+# Transferring declared values to the actual circuit
 
 Fix a family $\Omega$ of inputs. In a salt experiment, hold the data, initial state and wiring fixed and vary the salt. For each run $w$, let $Z(w)$ be an ordered tuple of actual values and $\hat Z(w)$ the corresponding bits of the declared circuit $\hat C$. The [compute accounting theorem](../README.md#compute-accounting-with-spot) uses agreement on a subset of these positions and a separate bound on the cost of recovering the actual trace.
 

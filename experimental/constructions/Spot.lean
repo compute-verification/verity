@@ -33,7 +33,7 @@ sessions. For a circuit (`Circuit.lean`), `Blocks` gives each block its gates an
 by challenge k+1, and `table h` lists the entries committed after the challenges `h`. In the count `table` is a free
 function of `h`: that it is what the graph's replies commit is the caller's to show. The reference trace of a depth-k
 block (`io`) is its parent's on the parent's boundary and the tables' elsewhere; `bad h b`: `b` is not locally correct
-there. The prover must make every selected block explained while some incorrect block is harmful.
+there. The analysis counts runs that explain every selected block when the initial set of incorrect blocks meets the caller’s condition.
 
 ## (ii) What acceptance establishes
 
@@ -48,11 +48,11 @@ session and an extractor's seed), each point once.
 * `explained`. ONE execution, any prover: on a run that reads no entry two ways and departs from no reference, each
   extracted witness of a selected block reads its ports as the block's trace does.
 * `Coverage`, `Coverage.cons`, `coverage_core`. COUNT over the sequences of challenges, a property of the design:
-  from a harmful start at most `n` end with no incorrect block selected; it composes over the stages; Core's
+  when the initial mask meets the condition at most `n` end with no incorrect block selected; it composes over the stages; Core's
   `Coverage` is its value at two.
 * `headline`. COUNT, any prover (`accepted` is any event of the run, and the extractor's output `x` any function of it
   whose every witness holds, `Extracted`): either
-  the blocks incorrect at the reference trace are not harmful, or accepted ≤ n·trials + lost + twofold + β; and the
+  the blocks incorrect at the reference trace fall outside the condition, or accepted ≤ n·trials + lost + twofold + β; and the
   runs accepted with a selected block unexplained ≤ lost + twofold + β (`sound_rate`: as a share of the runs).
   Hypotheses by kind. Checks on the layout, which say nothing of the prover: `Refined` (a block selected before the
   last stage is the disjoint union of its children), `Ported` (a gate on a selected block's boundary is in a port),
@@ -66,12 +66,12 @@ session and an extractor's seed), each point once.
   the reference the fewest runs depart from has it (`reference_few`, no assumption) and reads no later challenge.
 * `Marked`, `satisfiable` (`Satisfiable.lean`): the four hypotheses hold together at three stages with one incorrect
   gate, accepted on 7 of 8 runs, bound 7, tight. At `Tree` (`Instance.lean`) every gate is an input, so no block is
-  incorrect (`Tree.never_harmful`): its instances exercise the layout checks, not the bound.
+  incorrect (`Tree.no_initial_error`): its instances exercise the layout checks, not the bound.
 * `Honest.lean`, `Instance.lean`: the honest prover, accepted by evaluation; verdicts at no stage and one to three.
 
 Not established: that `lost` is small (the base argument's knowledge error, bounded by the caller); that `twofold`
 and `β` are small (each is a collision of the commitment, bounded only under a binding assumption the caller names);
-any bound when the incorrect blocks are not harmful.
+any bound when the incorrect blocks fall outside the condition.
 
 ## (iii) How Verity uses it
 

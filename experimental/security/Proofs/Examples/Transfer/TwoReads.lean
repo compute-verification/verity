@@ -13,11 +13,11 @@ namespace Verity.Transfer.TwoReads
 open Reads
 
 abbrev Address := Fin 2 → Fin 2
-def f (a : Address) := response (fun _ => false) a
+def f (a : Address) := receipts (fun _ => false) a
 
 /-- The k bits can be any functions of the data fixed before the challenges.
     One circuit with at most w AND or XOR gates must be exact on all inputs. -/
-def feasible {J : Type} (y : Draw 2 2 → J → Bool) (k w : Nat) : Prop :=
+def feasible {J : Type} (y : Draw 2 2 → J → Bool) (w k : Nat) : Prop :=
   Complexity.Prepared Binary.eval (fun _ => True) Prod.fst challenge y w k
 
 variable {a : Address} {k w : Nat} {save : Bits 2 → Bits k}
@@ -27,21 +27,27 @@ theorem build {J : Type} {y : Draw 2 2 → J → Bool} {n : Nat} (hw : n ≤ w) 
     (ok : ∀ x : Draw 2 2, ∀ j,
       Sum.elim (fun i => inputs 2 save x (left i) ^^ inputs 2 save x (right i))
         (inputs 2 save x) (out j) = y x j) :
-    feasible y k w := by
+    feasible y w k := by
   have layer := Complexity.binaryLayer Binary.eval .add left right
     (inputs 2 save) (inputPorts _ _) inputCover
   exact ⟨save,layer.readout out hw (fun x _ => funext (ok x))⟩
 
 /-- With only the declared responses required, one saved bit suffices
     exactly when the two addresses coincide. -/
-theorem alone (a : Address) (k w : Nat) :
-    feasible (f a) k w ↔ 1 ≤ k ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 2 ≤ k) := by
-  have cost : feasible (f a) k w ↔ distinct a ≤ k ∧ 2 ≤ w :=
+theorem alone (a : Address) (w k : Nat) :
+    feasible (f a) w k ↔ 1 ≤ k ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 2 ≤ k) := by
+  have cost : feasible (f a) w k ↔ distinct a ≤ k ∧ 2 ≤ w :=
     selected (eval := Binary.eval) (fun _ => false) a id (fun _ _ h => h)
       (full 2 2) Binary.Op.add (fun _ => rfl)
   rw [cost]
   simp [distinct,touched,List.finRange_succ,List.ofFn_succ,List.countP_cons]
   split <;> split <;> omega
+
+-- Two gates and one saved bit suffice for a repeated address. Swapping
+-- the two budgets cannot work, even with two saved bits.
+example : feasible (f (fun _ => 0)) 2 1 ∧ ¬feasible (f (fun _ => 0)) 1 2 := by
+  rw [alone, alone]
+  decide
 
 /-- Echoing the challenges answers at least one of two distinct reads
     on 12 of 16 inputs. Neither fixed position exceeds half. -/
@@ -66,7 +72,7 @@ private theorem operand (i : Fin 2) (op : Binary.Op 2) (v : Draw 2 2 → Bits 2)
     (eq : ∀ x, Binary.eval op (v x) = f a x i) :
     ∃ j, ∀ x, v x j = x.1 (a i) := by
   have high : Binary.eval op (v base) = true := eq base
-  have low : Binary.eval op (v (flip i)) = false := by simp [eq,f,response,flip,base]
+  have low : Binary.eval op (v (flip i)) = false := by simp [eq,f,receipts,xorReceipts,flip,base]
   have diff : v base 0 ≠ v (flip i) 0 ∨ v base 1 ≠ v (flip i) 1 := by
     apply Classical.byContradiction
     intro h
@@ -76,11 +82,11 @@ private theorem operand (i : Fin 2) (op : Binary.Op 2) (v : Draw 2 2 → Bits 2)
   · have raw := changes 0 h
     cases op with
     | mul => simp [Binary.eval,raw,base] at high
-    | add => exact ⟨1,fun x => by simpa [Binary.eval,raw,f,response] using eq x⟩
+    | add => exact ⟨1,fun x => by simpa [Binary.eval,raw,f,receipts,xorReceipts] using eq x⟩
   · have raw := changes 1 h
     cases op with
     | mul => simp [Binary.eval,raw,base] at high
-    | add => exact ⟨0,fun x => by simpa [Binary.eval,raw,f,response,Bool.xor_comm (v x 0)] using eq x⟩
+    | add => exact ⟨0,fun x => by simpa [Binary.eval,raw,f,receipts,xorReceipts,Bool.xor_comm (v x 0)] using eq x⟩
 
 /-- The two response gates exhaust the budget. Every requested data bit
     must already occur on a saved input wire. Only the declared outputs
@@ -125,7 +131,7 @@ theorem optimal {C : CircuitDescription Binary.Op} {feed : C.Gate → Port k 2}
       obtain ⟨i,rfl⟩ := only p hp
       have h := (law base).symm.trans (answer base i)
       have t := (law (flip i)).symm.trans (answer (flip i) i)
-      simp [f,response,flip,base] at h t
+      simp [f,receipts,xorReceipts,flip,base] at h t
       exact absurd h (by simp [t])
     | false =>
       have eq (x) := (raw _ hp x).symm.trans (law x)
@@ -144,7 +150,7 @@ theorem optimal {C : CircuitDescription Binary.Op} {feed : C.Gate → Port k 2}
       have h : i ≠ l := by
         rintro rfl
         exact Nat.ne_of_lt prior (congrArg Fin.val e)
-      simp [e,answer,f,response,flip,base,h] at diff
+      simp [e,answer,f,receipts,xorReceipts,flip,base,h] at diff
     | false =>
       rw [raw _ hp,raw _ hp] at diff
       intro x

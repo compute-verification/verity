@@ -128,7 +128,8 @@ theorem by_cases_of_input {E : A × R → Prop} {out : A × R → O → Bool}
       simpa [weak,h] using low)
     simpa [hits,Nat.mul_left_comm] using bound
   have often : (m*scale) * hits (pairs xs rs) win ≤ labels.length*δ*(pairs xs rs).length := by
-    apply bound_by_cover labels win (fun p w => part p w.1 ∧ Q w.1 (out w))
+    rw [Nat.mul_assoc labels.length]
+    apply count_by_cover labels win (fun p w => part p w.1 ∧ Q w.1 (out w))
     · intro w h
       exact Nat.le_trans (coverage w.1 h.1) (hits.mono _ (fun i yes => ⟨yes,h.2⟩))
     intro p hp

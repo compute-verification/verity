@@ -72,8 +72,9 @@ def indices (S : Scheme) (events : List (List Event)) (ms : List Message) :
         pending := true
   return names.reverse
 
-/-- Only the public schedule and delivered messages reach the verifier. -/
-def checkedReads (S : Scheme) (d : Schedule) (ms : List Message) : Option (List (List Nat)) := do
+/-- Validate the transcript, then return eligible read occurrences by cycle.
+    Repeated slots remain in order, including reads outside the sample. -/
+def eligibleReadsAfterCheck (S : Scheme) (d : Schedule) (ms : List Message) : Option (List (List Nat)) := do
   guard (d.admissible S)
   let events := d.events
   let names ← indices S events ms
@@ -81,19 +82,19 @@ def checkedReads (S : Scheme) (d : Schedule) (ms : List Message) : Option (List 
   d.eligible names
 
 /-- One possible rule. Emit one bit per slot in each cycle. -/
-def Schedule.distinct (d : Schedule) (reads : List (List Nat)) : Message :=
+def Schedule.distinctSlotBits (d : Schedule) (reads : List (List Nat)) : Message :=
   reads.flatMap fun js => (List.range d.blocks).map js.contains
 
 def verdict (S : Scheme) (d : Schedule) (credit : List (List Nat) → Message)
     (ms : List Message) : Message :=
-  match checkedReads S d ms with
+  match eligibleReadsAfterCheck S d ms with
   | none => [false]
   | some reads => true :: credit reads
 
-theorem checked {S : Scheme} {d : Schedule} {ms : List Message} {credit : List (List Nat) → Message}
+theorem verdict_spec {S : Scheme} {d : Schedule} {ms : List Message} {credit : List (List Nat) → Message}
     {bits : Message} (ok : verdict S d credit ms = true :: bits) :
     test S d.events ([] :: ms) = true ∧
-    ∃ reads, checkedReads S d ms = some reads ∧ bits = credit reads := by
+    ∃ reads, eligibleReadsAfterCheck S d ms = some reads ∧ bits = credit reads := by
   unfold verdict at ok
   split at ok
   · cases ok
@@ -101,10 +102,10 @@ theorem checked {S : Scheme} {d : Schedule} {ms : List Message} {credit : List (
     refine ⟨?_, reads, got, (List.cons.inj ok).2.symm⟩
     cases h : test S d.events ([] :: ms) with
     | true => rfl
-    | false => simp [checkedReads,h,guard,failure] at got
+    | false => simp [eligibleReadsAfterCheck,h,guard,failure] at got
 
 open Verity.Dataflow.Program in
-/-- Run the exchanges in order, then let the verifier account for the checked reads. -/
+/-- Run the exchanges in order, then let the verifier apply the credit rule to eligible reads. -/
 def graph (S : Scheme) (d : Schedule) (credit : List (List Nat) → Message)
     (p v : Party) : Protocol (Local Ask) (Fin 1) Unit :=
   if !d.admissible S then .prim (.action (.test v (fun _ => false))) else

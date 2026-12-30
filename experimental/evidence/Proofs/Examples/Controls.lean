@@ -86,7 +86,7 @@ theorem all_credited :
       ⟨fun _ => (), fun _ => 0, fun _ => Nat.le_refl 0⟩
     let τ := fun w => learner.evaluate eval (labels w)
     let credit := [learner.output ⟨0,by decide⟩,learner.output ⟨1,by decide⟩]
-    fits (Op := Op) eval (fun _ => True) (given learner τ τ credit)
+    fits (Op := Op) eval (fun _ => True) (Replay.available learner τ τ credit)
       (fun w => τ w ∘ learner.output) 0 ∧
     (∀ w, learned w (predict (τ w ∘ learner.output))) ∧
     (∀ i ∈ credit, pos.block (fun _ => True) ⟨0,1⟩ i) := by

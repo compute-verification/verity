@@ -235,10 +235,10 @@ theorem pair_short {h : List Bool} (short : h.length < 3) : pair.selected h = de
 /-- COUNT. Coverage 1/8 at the design with two leaves a run: its last selection holds the path's block or its
     sibling, and the block the first two challenges select has an incorrect child. -/
 theorem coverage_pair : Coverage pair blocks.kid coins (fun bad => ∃ c, bad [c]) 7 := by
-  intro bad harm forced
-  have forced' : Forced design blocks.kid coins.length bad := fun h c S short sel b hb isBad =>
+  intro bad meets forced
+  have forced' : PropagatesErrors design blocks.kid coins.length bad := fun h c S short sel b hb isBad =>
     forced h c S short (by rw [pair_short (by simp [coins] at short ⊢; omega)]; exact sel) b hb isBad
-  refine Nat.le_trans (hits.mono_mem _ fun cs mem clean => ?_) (coverage bad harm forced')
+  refine Nat.le_trans (hits.mono_mem _ fun cs mem clean => ?_) (coverage bad meets forced')
   obtain ⟨S, sel, none⟩ := clean
   obtain ⟨c₁, c₂, c₃, rfl⟩ := three_of_runs mem
   cases sel

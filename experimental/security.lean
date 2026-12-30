@@ -2,6 +2,7 @@ module
 
 public import security.Definitions.Models.Inference
 public import security.Proofs.Accounting.Compute.Bound
+public import security.Proofs.Accounting.Compute.Recovery
 public import security.Proofs.Accounting.Memory
 public import security.Proofs.Accounting.Residual
 public import security.Proofs.Argument

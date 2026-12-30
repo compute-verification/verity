@@ -9,6 +9,10 @@ public import security.Proofs.Examples.Transfer.RowScale
 
 /-! Complexity of the declared function f, independent of the developer's task.
 
+For `Prepared` and the read examples' `feasible` predicates the budget
+order is work, then saved bits. `xorReceipts` specifies the output bits.
+The experiments determine the inputs and when the saved bits are chosen.
+
 * Stacking.frontier and Stacking.beforeSeeds price XOR receipts for every
   covering read schedule, with the auxiliary string chosen at two different times.
   Both lower bounds hold for joint success above one half on uniform draws.

@@ -30,15 +30,15 @@ decreasing_by exact p.earlier i (by omega)
 def visible (x : Draw n r m) := Sum.elim x.1.2 x.2
 
 def receipts (x : Draw n r m) : Bits m :=
-  fun j => x.2 j ^^ encode p x.1 (addr j)
+  xorReceipts (encode p x.1) addr x.2
 
-def feasible (b w : Nat) :=
+def feasible (w b : Nat) :=
   Complexity.Prepared Binary.eval (fun _ => True) Prod.fst visible (receipts p addr) w b
 
 /-- The string can depend on the independent blocks and seeds.
     A single function of that string, the seeds and the challenges suffices. -/
-theorem strings (b w : Nat) :
-    feasible p addr b w ↔
+theorem strings (w b : Nat) :
+    feasible p addr w b ↔
       ∃ f' : (Fin b ⊕ Fin n ⊕ Fin m → Bool) → Bits m,
         fits Binary.eval (fun _ => True) id f' w ∧
         ∀ B σ, ∃ z : Bits b, ∀ s,
@@ -104,7 +104,7 @@ private theorem recover {x y : Draw n r m} (hs : x.2 = y.2)
     (ok : receipts p addr x = receipts p addr y) : encode p x.1 = encode p y.1 := by
   funext i
   obtain ⟨j,rfl⟩ := cover i
-  simpa [receipts,hs] using congrFun ok j
+  simpa [receipts,xorReceipts,hs] using congrFun ok j
 
 include cover many in
 /-- Seeds, challenges and the saved string identify all successful draws. -/
@@ -151,7 +151,7 @@ private theorem challenges {z : Data n r → Bits b} {ports : List (Fin n ⊕ Fi
     · rfl
     · have ne : i ≠ j := by rintro rfl; contradiction
       simp [visible,toggle,ne])
-  simpa [receipts,toggle] using congrFun eq j
+  simpa [receipts,xorReceipts,toggle] using congrFun eq j
 
 include cover many in
 /-- If the roots and saved string together take at most 2^(r+k)
@@ -164,7 +164,7 @@ private theorem work {k : Nat} (z : Data n r → Bits b)
       receipts p addr x i ≠ receipts p addr y i := by
     obtain ⟨x,h,k⟩ := Reads.overlap uniform many
       (fun x => ((fun j => !x.1.1 j,x.1.2),x.2)) (by intro x; simp)
-    exact ⟨_,_,h,k,rfl,by simp [receipts,flip]⟩
+    exact ⟨_,_,h,k,rfl,by simp [receipts,xorReceipts,flip]⟩
   obtain ⟨ports,len,agree⟩ := Complexity.publicInputs
     (fun {_} op => by cases op <;> rfl) run varies
   have all := challenges (z := z) many agree
@@ -266,24 +266,24 @@ termination_by n-k
 /-- Save a prefix of encodings including all roots. One XOR per missing
     block reconstructs the rest. One more XOR answers each request. -/
 theorem attainable (bits : r ≤ b) (work : m ≤ w) (total : n + m ≤ b + w) :
-    feasible p addr b w := by
+    feasible p addr w b := by
   have hi := Nat.min_le_left n b
   have lo : r ≤ min n b := Nat.le_min.mpr ⟨p.bound,bits⟩
-  have run : feasible p addr (min n b) (n-min n b+m) :=
+  have run : feasible p addr (n-min n b+m) (min n b) :=
     ⟨fun d i => encode p d (i.castLE hi),rebuild p addr lo hi⟩
   exact Complexity.Prepared.relax run (by omega) (Nat.min_le_right n b)
 
 /-- Exact frontier for every request sequence covering all n blocks.
     Both the saved string and the circuit may exploit the entire layout. -/
-theorem frontier (cover : ∀ i, ∃ j, addr j = i) (b w : Nat) :
-    feasible p addr b w ↔ r ≤ b ∧ m ≤ w ∧ n + m ≤ b + w := by
+theorem frontier (cover : ∀ i, ∃ j, addr j = i) (w b : Nat) :
+    feasible p addr w b ↔ r ≤ b ∧ m ≤ w ∧ n + m ≤ b + w := by
   constructor
   · exact necessary cover full
   · exact fun ⟨hr,hm,h⟩ => attainable p addr hr hm h
 
 /-- With z fixed before the seeds, save the independent plaintexts and
     spend one extra gate on every encoding, including the roots. -/
-theorem beforeSeeds (cover : ∀ i, ∃ j, addr j = i) (b w : Nat) :
+theorem beforeSeeds (cover : ∀ i, ∃ j, addr j = i) (w b : Nat) :
     Complexity.Prepared Binary.eval (fun _ => True) (fun x => x.1.1) visible
       (receipts p addr) w b ↔ r ≤ b ∧ n + m ≤ w := by
   constructor
@@ -315,18 +315,24 @@ theorem afterChallenges :
 
 /-- B₂ = E₁. With one saved bit the second encoding costs an extra
     XOR. Saving both encodings leaves only the two receipt gates. -/
-theorem twoStacked (b w : Nat) :
-    feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id b w ↔
+theorem twoStacked (w b : Nat) :
+    feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id w b ↔
       1 ≤ b ∧ 2 ≤ w ∧ 4 ≤ b + w :=
-  frontier _ _ (fun i => ⟨i,rfl⟩) b w
+  frontier _ _ (fun i => ⟨i,rfl⟩) (w := w) (b := b)
 
-example (b w : Nat) :
-    feasible (⟨by decide,id,by decide⟩ : Layout 2 2) id b w ↔ 2 ≤ b ∧ 2 ≤ w := by
+-- The saved root plus three gates suffices, but one gate cannot answer both reads.
+example : feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id 3 1 ∧
+    ¬feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id 1 3 := by
+  rw [twoStacked, twoStacked]
+  decide
+
+example (w b : Nat) :
+    feasible (⟨by decide,id,by decide⟩ : Layout 2 2) id w b ↔ 2 ≤ b ∧ 2 ≤ w := by
   rw [frontier _ id (fun i => ⟨i,rfl⟩)]
   omega
 
-example (b w : Nat) :
-    feasible (⟨by decide,id,by decide⟩ : Layout 1 1) (fun _ : Fin 2 => 0) b w ↔
+example (w b : Nat) :
+    feasible (⟨by decide,id,by decide⟩ : Layout 1 1) (fun _ : Fin 2 => 0) w b ↔
       1 ≤ b ∧ 2 ≤ w := by
   rw [frontier _ _ (by decide)]
   omega

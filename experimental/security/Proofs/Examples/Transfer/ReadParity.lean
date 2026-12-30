@@ -28,7 +28,7 @@ private theorem information
       rw [same,ok _ trivial] at eq
       have bit := congrFun eq (.inl 0)
       have parity := congrFun eq (.inr ())
-      simp [Complexity.joint,f,response,g] at bit parity
+      simp [Complexity.joint,f,receipts,xorReceipts,g] at bit parity
       apply funext
       rw [Fin.forall_fin_two]
       have : a 0 = 0 ∨ a 0 = 1 := by omega
@@ -43,15 +43,15 @@ private theorem information
     can use the same slot. -/
 private theorem stored (hw : 2 ≤ w) (loc : Fin 2 → Fin k) (p : Fin k)
     (save : Bits 2 → Bits k) (data : ∀ x i, save x (loc i) = x (a i))
-    (parity : ∀ x, save x p = (x 0 ^^ x 1)) : feasible (Complexity.joint (f a) g) k w := by
+    (parity : ∀ x, save x p = (x 0 ^^ x 1)) : feasible (Complexity.joint (f a) g) w k := by
   apply build hw save (fun i => .inr (.inl i)) (fun i => .inl (loc i))
     (Sum.elim Sum.inl (fun _ => .inr (.inl p)))
   rintro x (i | _)
-  · simp [inputs,Complexity.joint,f,response,data]
+  · simp [inputs,Complexity.joint,f,receipts,xorReceipts,data]
   · exact parity x.1
 
 private theorem attainable (hk : 2 ≤ k) (hw : 2 ≤ w) (room : a 0 = a 1 ∨ 5 ≤ k+w) :
-    feasible (Complexity.joint (f a) g) k w := by
+    feasible (Complexity.joint (f a) g) w k := by
   by_cases same : a 0 = a 1
   · apply stored hw (fun _ => ⟨0,by omega⟩) ⟨1,by omega⟩
       (fun x j => if j.val = 0 then x (a 0) else x 0 ^^ x 1)
@@ -73,7 +73,7 @@ private theorem attainable (hk : 2 ≤ k) (hw : 2 ≤ w) (room : a 0 = a 1 ∨ 5
   intro x j
   have read (i : Fin 2) : inputs 2 save x (z i) = x.1 i := by simp [z,inputs,save]
   rcases j with i | u
-  · have law (i : Fin 2) : (x.2 i ^^ x.1 (a i)) = f a x i := by simp [f,response]
+  · have law (i : Fin 2) : (x.2 i ^^ x.1 (a i)) = f a x i := by simp [f,receipts,xorReceipts]
     have hi : i = 0 ∨ i = 1 := by omega
     rcases hi with rfl | rfl <;> exact (congrArg (_ ^^ ·) (read _)).trans (law _)
   · exact (congrArg (· ^^ _) (read 0)).trans (congrArg (_ ^^ ·) (read 1))
@@ -110,10 +110,10 @@ private theorem necessary
     (run : inputs 2 save ⟶[Binary.eval,fun _ => True,w] Complexity.joint (f a) g) :
     2 ≤ k ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 5 ≤ k+w) := by
   have bits := information run
-  have reads : feasible (f a) k w := by
+  have reads : feasible (f a) w k := by
     obtain ⟨C,cap,feed,read,ok⟩ := run
     exact ⟨save,C,cap,feed,read ∘ Sum.inl,fun x h => congrArg (· ∘ Sum.inl) (ok x h)⟩
-  have gates := ((alone a k w).mp reads).2.1
+  have gates := ((alone a (w := w) (k := k)).mp reads).2.1
   refine ⟨bits,gates,?_⟩
   by_cases tight : w = 2
   case neg => right; omega
@@ -137,8 +137,8 @@ private theorem necessary
 
 /-- Repetition lets the second saved bit supply parity. Distinct addresses
     require either a third saved bit or a third gate. -/
-theorem frontier (a : Address) (k w : Nat) :
-    feasible (Complexity.joint (f a) g) k w ↔ 2 ≤ k ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 5 ≤ k+w) := by
+theorem frontier (a : Address) (w k : Nat) :
+    feasible (Complexity.joint (f a) g) w k ↔ 2 ≤ k ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 5 ≤ k+w) := by
   constructor
   · exact fun ⟨_,run⟩ => necessary run
   · exact fun ⟨hk,hw,h⟩ => attainable hk hw h
@@ -149,6 +149,6 @@ theorem joint (a : Address) (s r w : Nat) :
       Complexity.joint (inputs 2 hold) (fun x => load x.1) ⟶[Binary.eval,fun _ => True,w]
         Complexity.joint (f a) g) ↔
     2 ≤ s+r ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 5 ≤ s+r+w) :=
-  (Reads.split s r _).trans (frontier a (s+r) w)
+  (Reads.split s r _).trans (frontier a (w := w) (k := s+r))
 
 end Verity.Transfer.ReadParity

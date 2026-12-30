@@ -20,15 +20,15 @@ variable {n m d b k w : Nat} {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits 
 /-- Both constants are available, including any fixed public key bit. -/
 def visible (x : Draw n m) := withConstants Prod.snd x
 
-def receipt (a : Draw n m → Fin m → Fin n) (x : Draw n m) : Bits m :=
-  fun j => x.2 j ^^ x.1 (a x j)
+def receipts (a : Draw n m → Fin m → Fin n) (x : Draw n m) : Bits m :=
+  xorReceipts x.1 (a x) x.2
 
 def outputs {R : Type} (name : Fin n → Bits d) (a : R → Fin m → Fin n)
     (digest : R → Bits m) :=
   Complexity.joint (fun x (p : Fin m × Fin d) => name (a x p.1) p.2) digest
 
 def answers (name : Fin n → Bits d) (a : Draw n m → Fin m → Fin n) :=
-  outputs name a (receipt a)
+  outputs name a (receipts a)
 
 export Reads (touched distinct)
 
@@ -47,7 +47,7 @@ theorem count (inj : Function.Injective code)
   have names : addr x = addr y := funext fun j => inj (funext fun i =>
     congrFun out (.inl (j,i)))
   refine ⟨names,fun j => ?_⟩
-  simpa [answers,outputs,Complexity.joint,receipt,hs,← names] using congrFun out (.inr j)
+  simpa [answers,outputs,Complexity.joint,receipts,xorReceipts,hs,← names] using congrFun out (.inr j)
 
 /-- Correctly returning the names and receipts of at least k distinct
     slots on more than half the draws needs at least k saved bits. -/
@@ -103,17 +103,17 @@ private theorem constant_majority (pos : 0 < n)
 /-- Fixing the same addresses across the success set recovers the
     original majority threshold, with public literals available. -/
 theorem fixed (a : Fin m → Fin n) (same : ∀ x, E x → addr x = a)
-    (run : Complexity.Prepared eval E Prod.fst visible (receipt addr) w b)
+    (run : Complexity.Prepared eval E Prod.fst visible (receipts addr) w b)
     (many : Majority E) : m ≤ w := by
   obtain ⟨save,fit⟩ := run
   let hold (u : Bits n) : Bits (b+2) := Fin.cases false (Fin.cases true (save u))
   let wire : Fin b ⊕ Bool ⊕ Fin m → Port (b+2) m :=
     Sum.elim (fun i => .inl i.succ.succ)
       (Sum.elim (fun v => .inl (if v then (0 : Fin (b+1)).succ else 0)) (Sum.inr ∘ Sum.inl))
-  have row : inputs m hold ⟶[eval,E,w] response (fun _ => false) a := by
+  have row : inputs m hold ⟶[eval,E,w] Reads.receipts (fun _ => false) a := by
     apply Complexity.route eval _ (fit.readout id (Nat.le_refl w)
-      (Z := response (fun _ => false) a) (fun x hx => by
-        funext j; simp [same x hx,receipt,response])) wire
+      (Z := Reads.receipts (fun _ => false) a) (fun x hx => by
+        funext j; simp [same x hx,receipts,xorReceipts,Reads.receipts])) wire
     intro x _
     funext i
     rcases i with i | (v | j)
@@ -126,7 +126,7 @@ theorem fixed (a : Fin m → Fin n) (same : ∀ x, E x → addr x = a)
 /-- Under any address policy, success strictly above 1 - 2^(-n)
     forces m gates even with unlimited preprocessing. -/
 theorem work (pos : 0 < n)
-    (run : Complexity.Prepared eval E Prod.fst visible (receipt addr) w b)
+    (run : Complexity.Prepared eval E Prod.fst visible (receipts addr) w b)
     (high : (draws n m).length < hits (draws n m) E + 2^m) : m ≤ w := by
   let copy (x : Draw 1 m) : Draw n m := (fun _ => x.1 0,x.2)
   have many := constant_majority pos high
@@ -196,7 +196,7 @@ theorem zeroGates (fallback : Fin n) (name : Fin n → Bits d) (m : Nat) :
         | inl p => rfl
         | inr j =>
           have zero := Bool.eq_false_iff.mpr (fun h => hx ((pick_iff fallback x.1).mp h))
-          simp [pin,inputs,answers,outputs,Complexity.joint,receipt,zero])
+          simp [pin,inputs,answers,outputs,Complexity.joint,receipts,xorReceipts,zero])
   · intro x _
     funext i
     rcases i with i | (i | i) <;> rfl

@@ -98,10 +98,10 @@ def runChecks : IO Unit := do
   exercise "direct" proofGraph
   exercise "recursive" recursive
 
-  -- Same proof and PoUW checks. A changed dependency map alone
+  -- Same proof and product checks. A changed dependency map alone
   -- invalidates accounting, even when it names the same set of tiles.
   let shifted := { design with stageOne := fun i => [i + 1] }
-  let .ok c := computeAccounting "V" work recognise shifted target | throw (IO.userError "shifted batch")
+  let .ok c := computeAccounting "V" work recognise shifted threshold | throw (IO.userError "shifted batch")
   let .ok moved := (period (I := Input) "V" (Protocol.source "P" .witness roots) permitted proofGraph [c]).bind lower
     | throw (IO.userError "shifted period")
   check "changed dependencies" (resultIs moved {} false)
@@ -135,7 +135,7 @@ def runChecks : IO Unit := do
     [34,35,36].all (fun i => h[i]?.join == some [false]))
   check "registration" (resultIs g {reg := register (fun i => if i == 4 then bits 99 else data i)} false)
 
-  -- Change Y[0] and Y[1] and hold PoUW's separate sample at tile 3.
+  -- Change Y[0] and Y[1] and hold the separate product sample at tile 3.
   -- Two of eight SPOT pairs see an error.
   let changeTwo := fun x => (changedOutput x).modify 144 (!·)
   let .ok accounting := compute | throw (IO.userError "compute accounting")
@@ -143,7 +143,7 @@ def runChecks : IO Unit := do
     | throw (IO.userError "sampling period")
   let pairs := (List.finRange 4).flatMap fun i => [false,true].map fun k =>
     ({stageOne := i, stageTwo := k, tile := 3} : Recording)
-  check "sampling bound" (pairs.countP (fun x => resultIs run x true) == target.error.allowance pairs.length &&
+  check "sampling bound" (pairs.countP (fun x => resultIs run x true) == threshold.error.allowance pairs.length &&
     pairs.all (fun x => resultIs run x (!(x.stageOne.val < 2 && x.stageTwo))))
 
   -- The first proof frame is malformed or absent. All other branches finish.

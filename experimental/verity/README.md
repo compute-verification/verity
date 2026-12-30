@@ -184,8 +184,9 @@ The [security experiment](../security/Properties/Execution.lean) runs `interactF
 | [Policy](protocols/policy/Inference.lean) | Check the proposed inference blocks against the policy parameters |
 | [SPOT](protocols/proof/SPOT.lean) | Select parents, obtain the stage-two commitments, then select children and prove one statement per child |
 | [Recursion](protocols/proof/Recursion.lean) | Commit to prover replies visible to the verifier and check openings against the issued challenges |
-| [Compute accounting](protocols/accounting/compute/Compute.lean) | Check the sampling bound, verify the nominated bits and their prerequisites, and combine that check with the PoUW verdict |
-| [PoUW](protocols/accounting/compute/PoUW.lean) | Issue a salt, receive the commitment, sample and check an opening |
+| [Compute accounting](protocols/accounting/compute/Compute.lean) | Check coverage and recognition of the design, then combine them with the supplied check on nominated positions |
+| [Nominations](protocols/accounting/compute/Nominations.lean) | Recognize queried subcircuits and check that their nonempty output lists are distinct |
+| [Ticket and opening](protocols/accounting/compute/Ticket.lean) | Issue a salt, receive the ticket, then sample and check an opening |
 | [Memory accounting](protocols/accounting/Attestation.lean) | Supply the same store to both probes and compare it with the declaration at the verifier |
 | [PoUS](protocols/accounting/memory/PoUS.lean) | Check timed reads at the memory attester and report one bit |
 | [PoUB](protocols/accounting/memory/PoUB.lean) | Obtain a pass receipt before challenging a position, then check the opening and timing |
@@ -196,7 +197,7 @@ The [security experiment](../security/Properties/Execution.lean) runs `interactF
 1. The [partition](circuits/Partition.lean) assigns each gate in scope to a parent and one of its children. The declared circuit supplies the wiring. The protocol needs only the block indices and the number of children per parent.
 2. The [sampling design](protocols/proof/Sampling.lean) selects parents, then selects one list of children across those parents. It can use a table or compute the list directly from the challenges.
 3. [SPOT](protocols/proof/SPOT.lean) orders the commitments and challenges. It encodes each selected child as one statement and passes the statements to the supplied argument.
-4. [Coverage](../security/Definitions/Protocols/SPOT.lean) bounds the probability that selection succeeds and checks no incorrect child when the set of incorrect parents is harmful. The application defines harm. The proof specifies the distribution of the challenges.
+4. [Coverage](../security/Definitions/Protocols/SPOT.lean) bounds the probability that selection succeeds and checks no incorrect child when the set of incorrect parents satisfies an application-supplied condition. The proof specifies the distribution of the challenges.
 
 The caller commits to the stage-one inputs and outputs before entering `spot`. For a successful sample the order is
 
@@ -284,7 +285,7 @@ The prover supplies the declaration in the first message. The public verificatio
 
 The [normal protocol conditions](../security/README.md#normal-protocols) apply to the two-party input to recursion. [`Normalize.period_replay`](../security/Proofs/Protocols/Normalize.lean) starts with a positive period verdict and proves that the original argument accepts the projected messages on the policy-approved declaration, even with arbitrary prover replies. [`Normalized.publicCoins`](../security/Proofs/Protocols/Recursion.lean) transfers conditional uniformity to the challenges in this projection. The [soundness reduction](../security/README.md#the-cost-of-padding) supplies private samples for unused challenges. Charge those samples and the work of the simulation to the source prover.
 
-[`challenge_issued`](../security/Proofs/Protocols/Recursion.lean) identifies the bits returned at a reached verifier request. `spot_schedule` and `pouw_schedule` expose the actions in the two constructions. The caller must still justify uniformity given the entire history before release.
+[`challenge_issued`](../security/Proofs/Protocols/Recursion.lean) identifies the bits returned at a reached verifier request. `spot_schedule` and `liveTicketAndOpening_schedule` expose the actions in the two constructions. The caller must still justify uniformity given the entire history before release.
 
 ### What does the outer proof certify?
 
@@ -314,17 +315,17 @@ A missing statement field [suppresses every outer action](../security/Proofs/Pro
 
 ## Compute accounting and SPOT
 
-The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. PoUW receives the positions and can issue its own salt. SPOT checks the prerequisites. Both read the same declaration at input zero.
+The parent fixes a batch before sampling. Each entry identifies a candidate bit and the stage-one blocks needed to justify it. The supplied check receives the positions and can issue its own salt. SPOT checks the prerequisites. Both read the same declaration at input zero.
 
 The compute check uses the finite construction `SPOT.Table`. It gives each possible challenge bit string one entry, indexed least significant bit first. Repeating an entry increases its probability. All selected parents see the same second challenge. Selecting a child twice produces two statements and counts once for detection.
 
-[Compute accounting](protocols/accounting/compute/Compute.lean) fixes two public parameters. `minSurvivors` sets how many positions must retain all their prerequisites. `error` bounds the probability of overlooking a deficit. The built-in check uses one distinct position per first challenge and counts how often each child is selected. It rejects duplicate positions, empty prerequisites and empty refinements. The verifier must also recognize the design and its prerequisites from the declaration.
+[Compute accounting](protocols/accounting/compute/Compute.lean) fixes a public `Threshold`. `minSurvivors` sets how many positions must retain all their prerequisites. `error` bounds the probability of overlooking a deficit. The built-in check uses one distinct position per first challenge and counts how often each child is selected. It rejects duplicate positions, empty prerequisites and empty refinements. The verifier must also recognize the design and its prerequisites from the declaration.
 
 For a fixed design, [`computeWithSpot`](protocols/accounting/compute/Compute.lean) builds the SPOT argument and compute check together. [Lean proves](../security/Proofs/Accounting/Compute/Sampling.lean) that the certified design controls the actual proof, both challenge widths match and every possible sample fits. Reserve at least one proof slot and enough for the largest sample, counting repeated children. Only the SPOT argument needs normalization for recursion.
 
 If the declaration determines the design, prove coverage for every eligible declaration and prove that the verifier checks that choice. Combining two arbitrary graphs in a period cannot establish that agreement. The [security argument](../security/README.md#compute-accounting-with-spot) explains the count and the separate cost of recovering the remaining computation.
 
-In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The target is three survivors. [Changing two outputs](../evidence/Examples/Rounds/Run.lean) while PoUW samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. An error limit of $3/4$ allows this design. A limit of $5/8$ rules it out. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
+In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The threshold is three surviving positions. [Changing two outputs](../evidence/Examples/Rounds/Run.lean) while the product check samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. An error limit of $3/4$ allows this design. A limit of $5/8$ rules it out. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
 
 ## What to check
 

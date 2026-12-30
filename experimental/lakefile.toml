@@ -35,7 +35,7 @@ name = "Spot"
 roots = ["constructions.Spot"]
 globs = ["constructions.Spot", "constructions.Spot.+"]
 
-# Pearl+, which implements proof of useful work, built on its own.
+# Pearl+ for forced matrix products.
 [[lean_lib]]
 name = "PearlPlus"
 globs = ["constructions.PearlPlus", "constructions.PearlPlus.+"]
@@ -84,4 +84,5 @@ globs = ["constructions.examples.+"]
 
 [[lean_exe]]
 name = "forced-reads"
-root = "evidence.ForcedReads"
+srcDir = "evidence"
+root = "ForcedReadsDemo"

@@ -41,6 +41,10 @@ For any resource claim, ask three questions.
 * **Causality** — Which inputs were available at that point?
 * **Complexity** — How many extra bits and gates suffice to reconstruct those values jointly?
 
+A forced matmul or read defines declared outputs. The [declared-function examples](security/Proofs/Examples/Transfer/Declared.lean) study the cost of producing specified subsets together. Compute and bandwidth accounting choose which positions to combine, including how to treat shared prerequisites and repeated reads.
+
+[Sampling](security/Definitions/Protocols/SPOT.lean) bounds the chance of missing errors for any mask meeting a stated condition. [Transfer](security/Proofs/WORK.md) connects the surviving declared values to the actual computation and derives consequences for it. Physical bounds also need a [hardware model](security/Proofs/HARDWARE.md).
+
 Start with the [complexity of the declared function](constructions/README.md#comparing-circuit-costs) $f$. A reference implementation determines relative complexity $\beta$. A gate budget determines the declared fraction $\alpha$. The [joint analysis](security/Proofs/Transfer/README.md) introduces a target function $g$ and studies shareability $\gamma$ and the cost multiplier $\rho$ for a circuit computing both.
 
 [Stacked reads](security/README.md#stacked-reads) give an exact tradeoff between saved bits and gates for one-bit XOR encodings. A single circuit produces every receipt. The tradeoff changes with what is known when the bits are saved.

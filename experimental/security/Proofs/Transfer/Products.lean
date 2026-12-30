@@ -63,19 +63,7 @@ theorem local_product_probes (u : W → V → Bool) (left right : J → V)
       · exact zero z a prod (.inl (h.trans (ite_eq_right ‹_›)))
     obtain ⟨z,hz,hv,hi,hj,_,_,ok⟩ := rich v (p i) (p j) v v [i,j,j,j] rfl f
     exact ⟨z,hz,off z i (ok i (by simp)) hi,off z j (ok j (by simp)) hj,same z w hz h (hv.trans (by simp [f]))⟩
-  refine ⟨⟨?_,?_,?_,?_⟩,dark,?_,?_⟩
-  · intro i a
-    obtain ⟨w,hw,on,_⟩ := light i i i i
-    obtain ⟨z,hz,lo,_,eq⟩ := hold i i a w hw
-    by_cases h : T w i = X w a
-    · exact ⟨z,hz,by rw [eq,← h,on,lo]; decide⟩
-    · exact ⟨w,hw,h⟩
-  · intro i j
-    obtain ⟨w,hw,hi,hj,_⟩ := dark i j i
-    exact ⟨w,hw,hi,hj⟩
-  · intro i j k
-    obtain ⟨w,hw,hi,hj,hk,_⟩ := light i j k i
-    exact ⟨w,hw,trivial,hi,hj,hk⟩
+  refine ⟨?_,dark,?_,?_⟩
   · rintro i a ⟨w,hw,_,z⟩
     obtain ⟨u,hu,lo,_,eq⟩ := hold i i a w hw
     exact ⟨u,hu,eq.trans z,lo⟩

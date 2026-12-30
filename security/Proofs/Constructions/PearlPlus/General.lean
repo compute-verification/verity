@@ -9,7 +9,7 @@ public import security.Proofs.Protocols.Strategy
 # PoUW, every prover of Core's execution
 
 Core's `Rounds.Execution.Strategy` answers each of the prover's turns from everything delivered to its turns so far.
-`Rounds.pouw` delivers the declaration to the verifier's turns only: the prover is delivered the salt at its first turn
+`Rounds.liveTicketAndOpening` delivers the declaration to the verifier's turns only: the prover is delivered the salt at its first turn
 and the salt and the sample at its second. So a prover depends on the declaration only by being fixed together with
 it, before the first challenge; its ticket is a function of the first challenge, and its openings of the two
 challenges. A general prover is thereby a Pearl+ `TicketProver` (`TicketProver.ofGeneral`).
@@ -26,7 +26,7 @@ open PouwCommit PouwVerifier.PearlPlus PouwVerifier.PearlPlus.Words Properties.P
 open _root_.Pouw.PearlPlus.Sample
 
 /-- A general prover on `pearl`: its ticket is its reply to the salt, its openings its reply to the salt and then the
-salt and the sample. Neither reads the declaration, which `Rounds.pouw` delivers to the verifier's turns alone. -/
+salt and the sample. Neither reads the declaration, which `Rounds.liveTicketAndOpening` delivers to the verifier's turns alone. -/
 def TicketProver.ofGeneral (σ : Rounds.Execution.Strategy) : TicketProver :=
   ⟨fun _ salt => σ [[salt]], fun _ salt sample => σ [[salt], [salt, sample]]⟩
 
