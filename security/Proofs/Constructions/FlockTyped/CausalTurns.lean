@@ -166,4 +166,36 @@ theorem agrees_rounds {X : Type} (w : X → Message) (inj : ∀ x y, w x = w y �
     rw [h ⟨k, hk⟩ e]
   · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
 
+/-! ## A phase's messages agree, proved once for each way a phase is made -/
+
+namespace Phase
+variable {R C R' C' : Type}
+
+/-- **A phase's messages are fixed by the coins before them**: of its responses `resp` at its coins, two coins that fit
+give messages that agree. -/
+def Agrees (p : Phase R C) (resp : C → R) : Prop :=
+  ∀ c c', p.fits c → p.fits c' →
+    FlockTyped.Agrees p.turns (p.draws c) (p.draws c') (p.messages (resp c)) (p.messages (resp c'))
+
+/-- The prover's message: it draws no coins. -/
+theorem Agrees.send (f : Format R) (resp : Unit → R) : (send f).Agrees resp :=
+  fun () () _ _ => agrees_rfl _ _ _ _
+
+/-- One phase, then one whose responses may read the first's coins: the first's agreement, and the second's at each of
+the first's coins. -/
+theorem Agrees.append {p : Phase R C} {q : Phase R' C'} (o : p.InOrder) (b : p.ReadsBack) (r₁ : C → R)
+    (r₂ : C → C' → R') (shaped : ∀ c, p.shaped (r₁ c)) (first : p.Agrees r₁) (second : ∀ c, q.Agrees (r₂ c)) :
+    (p.append q).Agrees fun c => (r₁ c.1, r₂ c.1 c.2) := fun ⟨c₁, c₂⟩ ⟨c₁', c₂'⟩ f f' =>
+  agrees_append (o.drawn _ f.1) (o.drawn _ f'.1) (o.sent _ (shaped _)) (o.sent _ (shaped _)) (first _ _ f.1 f'.1)
+    fun e => by
+      obtain rfl := Reads.inj (b.coins _ f.1) (b.coins _ f'.1) (congrArg List.flatten e)
+      exact second _ _ _ f.2 f'.2
+
+/-- What the prover's message's reader read, of any messages: one message, its value. -/
+theorem send_reads {f : Format R} {ms rest : List Message} {x : R} (h : (send f).reply ms = some (x, rest)) :
+    ∃ m, ms = m :: rest ∧ f.codec.decode m = some x :=
+  next_reads h
+
+end Phase
+
 end Constructions.FlockTyped
