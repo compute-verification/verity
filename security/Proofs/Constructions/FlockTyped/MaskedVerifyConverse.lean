@@ -69,8 +69,7 @@ variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
 /-- **The typed check makes the masked repetition's program run**, over its stream's coins: the front, then the masked
     opening, then the inner check, each on the bytes it frames. -/
-theorem masked_runs (front : FrontRun st h wf) (fronts : FrontRuns st h wf)
-    (openings : OpeningRuns (constraintsOf st h wf))
+theorem masked_runs (openings : OpeningRuns (constraintsOf st h wf))
     (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r)
     (hms : st.merkle = MerkleScheme.hm96Sha512) (narrow : st.wideLeaf = false) (sch : _root_.Flock.Schedule) (tPad : ℕ)
     (hsch : _root_.Flock.Zk.schedule st.wideLeaf st.m = .ok (sch, tPad)) (points : Array (Array F128)) (two : points.size = 2)
@@ -124,7 +123,7 @@ theorem masked_runs (front : FrontRun st h wf) (fronts : FrontRuns st h wf)
   obtain ⟨F₃, hF₃⟩ := inner_runs S zp.inner zp.proof.zerocheck.finalC (f.2.2 ++ v.1) κ (innerStart S)
     ⟨c₀, by rw [c₁]; rfl, c₂, c₃⟩ widths ⟨hi, bi⟩ P₂
   refine ⟨Nat.zero_le _, fun P => ?_⟩
-  obtain ⟨F₁, hF₁⟩ := fronts zp.proof zp.inner.root points extras κ o oc (by omega) slots two size hex phases rs slices hf P
+  obtain ⟨F₁, hF₁⟩ := front_runs st h wf zp.proof zp.inner.root points extras κ o oc (by omega) slots two size hex phases rs slices hf P
   refine ⟨ByteArray.empty, fun j => if j < openingStart S then F₁ j else if j < innerStart S then F₂ j else F₃ j,
     fun rounds fits record => ?_⟩
   have fit : ∀ {a b : ℕ} {G : ℕ → ByteArray}, b ≤ innerStart S + 4 → (∀ j, a ≤ j → j < b →
@@ -135,7 +134,7 @@ theorem masked_runs (front : FrontRun st h wf) (fronts : FrontRuns st h wf)
       rw [same j lo hi] at hx
       exact ⟨x, hx⟩
   obtain ⟨⟨rp, T, sws⟩, run₁⟩ := hF₁ rounds (fit (a := 0) (b := openingStart S) (G := F₁) (by omega) fun j _ hj => by rw [ite_eq_left (by omega)]) record
-  obtain ⟨-, rows, hT, hsws, -, -, -⟩ := front zp.proof zp.inner.root P rounds points extras o oc rp T sws _ (by omega)
+  obtain ⟨-, rows, hT, hsws, -, -, -⟩ := front_run st h wf zp.proof zp.inner.root P rounds points extras o oc rp T sws _ (by omega)
     record two size hex run₁
   have near : ∀ j : ℕ, 0 ≤ j → j < innerStart S + 4 → (rounds[j]!).coins = (R[j]!).coins := fits_agree fits
   obtain ⟨-, -, eA, eB, eS⟩ := phases_agree S zp.proof points rounds R fun j lo hi => near j lo (Nat.lt_of_lt_of_le hi b₂)
