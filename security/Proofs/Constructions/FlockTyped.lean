@@ -150,6 +150,8 @@ import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.SoundSkeleton
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
+import Proofs.Constructions.FlockTyped.FrontCover
+import Proofs.Constructions.FlockTyped.FrontCount
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.ExtractionSound
@@ -233,6 +235,7 @@ its headline theorems.
 ## Knowledge soundness
 * `SoundSkeleton`, `SoundBounds`: the headline from named counts, and in shares (`knowledge_sound`,
   `knowledge_sound_bounded`).
+* `FrontCover`, `FrontCount`: the front's cover and its events counted over its coins (`front_cover`, `front_count`).
 * `LinkSound`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts (`link_sound`,
   `link_sound_deployed`, `opening_sound`, `lastLevel_zero`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
