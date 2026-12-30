@@ -27,16 +27,16 @@ theorem modifyHead_range_map {α : Type} (f : ℕ → α) (g : α → α) (n : �
 /-- `checkHidden`'s level 0, as it reads the deployed proof, is `hiddenLevel0T`. -/
 theorem hiddenLevel0T_check (S : Constraints) (rep : ℕ) (p : LigeritoProof) (z : _root_.Flock.Zk.Level0Msgs)
     (rs : Array Round) (k : ℕ) (hl : 2 ≤ levelsAt S.m) :
-    level packing.pack (fun c : F128 => c.lo.toNat) 0 ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩)
+    level packing.pack (fun c : F128 => c.lo.toNat) 0 ((hiddenSchedule S.m).getD 0 noLevel)
       { foldAt S.m p 0 with rounds := [] }
       { foldCoinsAt rs (firstLanes S.m) (k + 4) with rounds := widesFrom rs (k + 2) (firstLanes S.m) }
-      ((cutRows (2 ^ ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩).lanes) (hiddenOpenings S.m word p)).getD 0
+      ((cutRows (2 ^ ((hiddenSchedule S.m).getD 0 noLevel).lanes) (hiddenOpenings S.m word p)).getD 0
         ⟨[], [], []⟩)
       ⟨(((hiddenResponse S.m p z).over (S := S) (fun s x => Affine.received x s.index) Affine.clear).handOver.blinded +
-          blindSum omega packing.pack _root_.Flock.Zk.PAD_C ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩) rep
+          blindSum omega packing.pack _root_.Flock.Zk.PAD_C ((hiddenSchedule S.m).getD 0 noLevel) rep
             (hiddenCoins S.m rs k).pair
             ((hiddenResponse S.m p z).over (S := S) (fun s x => Affine.received x s.index) Affine.clear).handOver.padding
-            (positions (fun c : F128 => c.lo.toNat) ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩)
+            (positions (fun c : F128 => c.lo.toNat) ((hiddenSchedule S.m).getD 0 noLevel)
               ((hiddenCoins S.m rs k).opening.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).query.queries)
             ((hiddenCoins S.m rs k).opening.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).query.alpha
             ((hiddenOpenings S.m word p).headD ⟨[], [], []⟩).rows *
@@ -58,7 +58,7 @@ theorem hiddenLevel0T_check (S : Constraints) (rep : ℕ) (p : LigeritoProof) (z
     unfold hiddenOpenings openingsOf
     rw [hn, List.range_succ_eq_map]
     rfl
-  have hcut : (cutRows (2 ^ ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩).lanes) (hiddenOpenings S.m word p)).getD 0
+  have hcut : (cutRows (2 ^ ((hiddenSchedule S.m).getD 0 noLevel).lanes) (hiddenOpenings S.m word p)).getD 0
       ⟨[], [], []⟩ = { (hiddenOpenings S.m word p).headD ⟨[], [], []⟩ with
         rows := (p.initialProof.rows.toList.map (·.toList.map word)).map (·.take (2 ^ firstLanes S.m)) } := by
     unfold hiddenOpenings openingsOf cutRows
@@ -74,7 +74,7 @@ theorem hiddenLevel0T_check (S : Constraints) (rep : ℕ) (p : LigeritoProof) (z
       Affine.clear).after = unsaid p.messages[firstLanes S.m]! := rfl
   have e4 : (hiddenCoins S.m rs k).opening.point = (coinsAt rs k).toList := rfl
   have e5 : (hiddenCoins S.m rs k).opening.batch = oneAt rs (k + 1) := rfl
-  have e6 : (hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩ = hiddenLevel0 S.m := rfl
+  have e6 : (hiddenSchedule S.m).getD 0 noLevel = hiddenLevel0 S.m := rfl
   rw [hcut, hfh, e1, e2, e3, e4, e5, e6]
   unfold hiddenLevel0T hiddenStartT
   refine congrArg (level packing.pack (fun c : F128 => c.lo.toNat) 0 (hiddenLevel0 S.m) _ _ _) ?_
@@ -165,7 +165,7 @@ theorem checkHidden_deployed (S : Constraints) (rep : ℕ) (cap : Array ByteArra
       p.finalProof.yr.size := by simp [HiddenResponse.over, hiddenResponse, openingResponse]
   have l9 : ((hiddenResponse S.m p z).over (S := S) (fun s x => Affine.received x s.index)
       Affine.clear).handOver.padding.length = z.ybar.size := by simp [HiddenResponse.over, hiddenResponse]
-  rw [l3, l4, l5, l9, show (hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩ = hiddenLevel0 S.m from rfl]
+  rw [l3, l4, l5, l9, show (hiddenSchedule S.m).getD 0 noLevel = hiddenLevel0 S.m from rfl]
   simp only [true_and]
   tauto
 

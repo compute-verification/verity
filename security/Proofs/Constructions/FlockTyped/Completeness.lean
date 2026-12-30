@@ -61,9 +61,9 @@ def everyFold (lv next : Level) : List (FoldCoins E) :=
 /-- Every opening coin tuple of the schedule `sch`'s lengths. -/
 def everyOpening (sch : List Level) (S : Constraints) : List (OpeningCoins E) :=
   (seqs elements (S.m - 7)).flatMap fun p => elements.flatMap fun b =>
-    (vectors ((List.range (sch.length - 1)).map fun l => everyFold elements (sch.getD l ⟨0, 0, 0, 0⟩)
-      (sch.getD (l + 1) ⟨0, 0, 0, 0⟩))).flatMap fun f =>
-      (seqs (wides elements) 4).flatMap fun r => (everyQuery elements (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩)).map
+    (vectors ((List.range (sch.length - 1)).map fun l => everyFold elements (sch.getD l noLevel)
+      (sch.getD (l + 1) noLevel))).flatMap fun f =>
+      (seqs (wides elements) 4).flatMap fun r => (everyQuery elements (sch.getD (sch.length - 1) noLevel)).map
         fun q => ⟨p, b, f, r, q⟩
 
 def zerocheckDraws (S : Constraints) : List (ZerocheckCoins E S) :=

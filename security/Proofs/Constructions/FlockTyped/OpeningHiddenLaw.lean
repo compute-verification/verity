@@ -18,7 +18,7 @@ theorem hiddenSchedule_length (m : ℕ) : (hiddenSchedule m).length = levelsAt m
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem hiddenSchedule_getD (m l : ℕ) (hl : l < levelsAt m) :
-    (hiddenSchedule m).getD l ⟨0, 0, 0, 0⟩ =
+    (hiddenSchedule m).getD l noLevel =
       if l = 0 then { levelAt m 0 with queries := hiddenQueries m } else levelAt m l := by
   obtain ⟨n, hn⟩ : ∃ n, levelsAt m = n + 1 := ⟨levelsAt m - 1, by omega⟩
   rcases l with _ | l
@@ -30,7 +30,7 @@ theorem hiddenSchedule_getD (m l : ℕ) (hl : l < levelsAt m) :
 omit [Field F] [CharP F 2] [Extension F] in
 /-- The masked schedule has the plain one's levels but for level 0's queries. -/
 theorem hiddenSchedule_shape (m l : ℕ) (hl : l < levelsAt m) :
-    let lv := (hiddenSchedule m).getD l ⟨0, 0, 0, 0⟩
+    let lv := (hiddenSchedule m).getD l noLevel
     lv.cols = (levelAt m l).cols ∧ lv.lanes = (levelAt m l).lanes ∧ lv.rate = (levelAt m l).rate ∧
       lv.d = (levelAt m l).d := by
   rw [hiddenSchedule_getD m l hl]
@@ -100,7 +100,7 @@ theorem handOver_holds (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : 
   have hh : r.2.handOver = ⟨({ g with word := bl.word (2 * rep) } : Front F).inner,
       ({ g with word := bl.word (2 * rep + 1) } : Front F).inner,
       ({ g with word := fun y => g.word y + bl.word (2 * rep) y * k.pair.1 + bl.word (2 * rep + 1) y * k.pair.2 } :
-        Front F).inner, bl.padding ((hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩) rep coins k.pair⟩ := by
+        Front F).inner, bl.padding ((hiddenSchedule S.m).getD 0 noLevel) rep coins k.pair⟩ := by
     rw [hr]
   rw [hclaim, hh, inner_word_add]
   intro e he
