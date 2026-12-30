@@ -83,12 +83,9 @@ variable {k n : ℕ}
 omit [CharP F 2] in
 theorem eval_zerocheckRounds (x : Fin n → F) (g : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k)
     (h : Fin k → F) :
-    (zerocheckRounds x c g r).eval h = zerocheckRounds x (c.eval h) (fun i => ((g i).1.eval h, (g i).2.eval h)) r := by
-  induction n generalizing c with
-  | zero => rfl
-  | succ n ih =>
-    rw [zerocheckRounds_succ, zerocheckRounds_succ]
-    exact (ih (fun i => x i.succ) (fun i => g i.succ) (fun i => r i.succ) _).trans (by rw [eval_zerocheckRound])
+    (zerocheckRounds x c g r).eval h = zerocheckRounds x (c.eval h) (fun i => ((g i).1.eval h, (g i).2.eval h)) r :=
+  eval_foldl h _ (fun c i => zerocheckRound (x i) c ((g i).1.eval h, (g i).2.eval h) (r i))
+    (fun c i => eval_zerocheckRound (x i) c (g i) (r i) h) c
 
 omit [CharP F 2] in
 theorem eval_rowDot (u : Fin 64 → F) (v : Fin 64 → Affine F k) (h : Fin k → F) :

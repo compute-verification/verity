@@ -50,29 +50,27 @@ theorem eval_zerocheckRound (x : F) (c : Affine F k) (g : Affine F k × Affine F
     (zerocheckRound x c g r).eval h = zerocheckRound x (c.eval h) (g.1.eval h, g.2.eval h) r := by
   simp only [zerocheckRound, eval_add, eval_mul]
 
+omit [CharP F 2] in
+/-- A fold evaluated at the pads is the fold of the evaluated steps. -/
+theorem eval_foldl (h : Fin k → F) (f : Affine F k → Fin n → Affine F k) (g : F → Fin n → F)
+    (step : ∀ c i, (f c i).eval h = g (c.eval h) i) (c : Affine F k) :
+    (Fin.foldl n f c).eval h = Fin.foldl n g (c.eval h) := by
+  rw [Fin.foldl_eq_finRange_foldl, Fin.foldl_eq_finRange_foldl]
+  exact (List.foldl_hom (Affine.eval · h) fun c i => (step c i).symm).symm
+
 /-- **The masked lincheck's claim at the true pads** is the lincheck's claim on the numbers in the clear. -/
 theorem masked_rounds (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (m : Fin n → F × F) (r : Fin n → F)
     (c : Affine F k) :
     (Fin.foldl n (fun c i => update c (held slot i (padded slot h i (m i))) (r i)) c).eval h =
-      Fin.foldl n (fun c i => update c (m i) (r i)) (c.eval h) := by
-  induction n generalizing c with
-  | zero => rfl
-  | succ n ih =>
-    rw [Fin.foldl_succ, Fin.foldl_succ]
-    refine (ih (fun i j => slot i.succ j) (fun i => m i.succ) (fun i => r i.succ) _).trans ?_
-    rw [eval_update, eval_held]
+      Fin.foldl n (fun c i => update c (m i) (r i)) (c.eval h) :=
+  eval_foldl h _ (fun c i => update c (m i) (r i)) (fun c i => by rw [eval_update, eval_held]) c
 
 /-- **The masked zerocheck's claim at the true pads** is the zerocheck's claim on the numbers in the clear. -/
 theorem masked_zerocheckRounds (x : Fin n → F) (slot : Fin n → Fin 2 → Fin k) (h : Fin k → F) (m : Fin n → F × F)
     (r : Fin n → F) (c : Affine F k) :
     (Fin.foldl n (fun c i => zerocheckRound (x i) c (held slot i (padded slot h i (m i))) (r i)) c).eval h =
-      zerocheckRounds x (c.eval h) m r := by
-  induction n generalizing c with
-  | zero => rfl
-  | succ n ih =>
-    rw [Fin.foldl_succ, zerocheckRounds_succ]
-    refine (ih (fun i => x i.succ) (fun i j => slot i.succ j) (fun i => m i.succ) (fun i => r i.succ) _).trans ?_
-    rw [eval_zerocheckRound, eval_held]
+      zerocheckRounds x (c.eval h) m r :=
+  eval_foldl h _ (fun c i => zerocheckRound (x i) c (m i) (r i)) (fun c i => by rw [eval_zerocheckRound, eval_held]) c
 
 variable {I : Inputs} {p v : Party}
 
@@ -128,12 +126,8 @@ theorem eval_dot (u : Fin 64 → Affine F k) (v : ℕ → F) (h : Fin k → F) :
 omit [CharP F 2] in
 theorem eval_rounds (q : Fin n → Affine F k × Affine F k) (r : Fin n → F) (c : Affine F k) (h : Fin k → F) :
     (Fin.foldl n (fun c i => update c (q i) (r i)) c).eval h =
-      Fin.foldl n (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (c.eval h) := by
-  induction n generalizing c with
-  | zero => rfl
-  | succ n ih =>
-    rw [Fin.foldl_succ, Fin.foldl_succ]
-    exact (ih (fun i => q i.succ) (fun i => r i.succ) _).trans (by rw [eval_update])
+      Fin.foldl n (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (c.eval h) :=
+  eval_foldl h _ (fun c i => update c ((q i).1.eval h, (q i).2.eval h) (r i)) (fun c i => eval_update c (q i) (r i) h) c
 
 omit [CharP F 2] in
 /-- **The lincheck's check behind the pads.** Run on the forms in the pads, its claim and its equation, at the pads,
