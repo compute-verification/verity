@@ -13,11 +13,6 @@ variable {F : Type} [Field F] [CharP F 2] {k : ℕ}
 omit [CharP F 2] in
 theorem padDot_sum (a : Fin k → F) (y : List F) : padDot a y = ∑ i, a i * y.getD i 0 := foldr_finRange _
 
-omit [CharP F 2] in
-theorem withPadding_getD (v : Fin k → F) (pad : Fin innerPadding → F) (i : Fin k) :
-    (withPadding v pad).getD i 0 = v i := by
-  simp [withPadding, List.getD_eq_getElem?_getD, List.getElem?_append_left (show (i : ℕ) < (List.ofFn v).length by simp)]
-
 omit [Field F] [CharP F 2] in
 theorem withPadding_get {F : Type} (v : Fin k → F) (pad : Fin innerPadding → F) (i : Fin k) :
     (withPadding v pad)[(i : ℕ)]? = some (v i) := by

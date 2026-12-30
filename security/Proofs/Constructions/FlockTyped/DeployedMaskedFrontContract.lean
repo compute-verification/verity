@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedInnerRows
+import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Flock.Soundness.Discharge.ZkExec.Statements
@@ -12,8 +12,8 @@ open FlockSoundness FlockSoundness.Refine Verity
 open _root_.Flock (F128 Stmt Setup Round Transcript Switched)
 open _root_.Flock.RecAlgebra (Fits)
 
-theorem RowsAre.append {S : Constraints} {c d : Array (String × _root_.Flock.Zk.Lin)}
-    {l m : List (Equation (Affine F128 (padCount S)))} (a : RowsAre c l) (b : RowsAre d m) :
+theorem RowsAre.append {k : ℕ} {c d : Array (String × _root_.Flock.Zk.Lin)}
+    {l m : List (Equation (Affine F128 k))} (a : RowsAre c l) (b : RowsAre d m) :
     RowsAre (c ++ d) (l ++ m) := by
   unfold RowsAre
   rw [Array.toList_append]
