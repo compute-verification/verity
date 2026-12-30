@@ -98,6 +98,7 @@ import Proofs.Constructions.FlockTyped.StatementRows
 import Proofs.Constructions.FlockTyped.StatementLayout
 import Proofs.Constructions.FlockTyped.StatementLaw
 import Proofs.Constructions.FlockTyped.StatementMask
+import Proofs.Constructions.FlockTyped.Example.Run
 
 /-!
 # Flock's two sumchecks: their laws and ties
