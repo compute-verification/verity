@@ -141,6 +141,22 @@ theorem schedule_getD (m l : Nat) (h : l < levelsAt m) : (schedule m).getD l ⟨
 omit long back in
 theorem levelsAt_ge (m : Nat) : 3 ≤ levelsAt m := by unfold levelsAt; repeat (first | omega | split)
 
+theorem reads_tail (lv : Level) (zcols : Nat) (samples : List (List E × E)) (q : QueryCoins E)
+    (fs : samples.length = 2) (fz : ∀ zb ∈ samples, zb.1.length = zcols + 4) (fq : q.queries.length = lv.queries)
+    (fa : q.alpha.length = Nat.log2 (lv.queries - 1) + 1) :
+    Reads (readTail coin numberBits lv zcols) (tailDraws coin numberBits samples q).flatten (samples, q) := fun rest => by
+  match samples, fs with
+  | [(z₀, β₀), (z₁, β₁)], _ =>
+    have h₀ := fz (z₀, β₀) (by simp)
+    have h₁ := fz (z₁, β₁) (by simp)
+    have qq := reads_query coin numberBits long back lv q fq fa
+    simp only [Reads] at qq
+    simp only [readTail, tailDraws, List.flatten_append, List.flatMap_cons, List.flatMap_nil, List.flatten_cons,
+      List.flatten_nil, List.append_nil, List.append_assoc, StateT.run_bind,
+      reads_count coin numberBits long back _ _ h₀, reads_count coin numberBits long back _ _ h₁,
+      reads_number' coin numberBits long back, qq, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
+    rfl
+
 theorem reads_fold (m l : Nat) (f : FoldCoins E) (fr : f.rounds.length = lanesAt m l) (fs : f.samples.length = 2)
     (fz : ∀ zb ∈ f.samples, zb.1.length = (levelAt m (l + 1)).cols + 4)
     (fq : f.query.queries.length = (levelAt m l).queries)
@@ -148,20 +164,13 @@ theorem reads_fold (m l : Nat) (f : FoldCoins E) (fr : f.rounds.length = lanesAt
     Reads (readFoldCoins coin numberBits m l)
       (foldDraws coin numberBits f).flatten f := fun rest => by
   obtain ⟨rounds, samples, query⟩ := f
-  match samples, fs with
-  | [(z₀, β₀), (z₁, β₁)], _ =>
-    simp only at fr fz fq fa
-    have h₀ := fz (z₀, β₀) (by simp)
-    have h₁ := fz (z₁, β₁) (by simp)
-    have rr := reads_listM _ _ (reads_wide coin numberBits long back) rounds
-    rw [fr] at rr
-    have qq := reads_query coin numberBits long back (levelAt m l) query fq fa
-    simp only [Reads] at rr qq
-    simp only [readFoldCoins, foldDraws, List.flatten_append, List.flatMap_cons, List.flatMap_nil, List.flatten_cons,
-      List.flatten_nil, List.append_nil, List.append_assoc, StateT.run_bind, rr,
-      reads_count coin numberBits long back _ _ h₀, reads_count coin numberBits long back _ _ h₁,
-      reads_number' coin numberBits long back, qq, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
-    rfl
+  have rr := reads_listM _ _ (reads_wide coin numberBits long back) rounds
+  rw [fr] at rr
+  have tt := reads_tail coin numberBits long back (levelAt m l) _ samples query fs fz fq fa
+  simp only [Reads] at rr tt
+  simp only [readFoldCoins, foldDraws, List.flatten_append, List.append_assoc, StateT.run_bind, rr, tt,
+    Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
+  rfl
 
 omit long back in
 theorem flatten_flatMap' {F : Type} (l : List F) (g : F → List Message) :
@@ -199,17 +208,26 @@ theorem reads_opening (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
     Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
   rfl
 
-theorem reads_repetition (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
-    Reads (readRepetitionCoins coin numberBits S) (repetitionDraws coin numberBits c).flatten c := fun rest => by
+theorem reads_front (S : Constraints) (c : RepetitionCoins E S) :
+    Reads (readFrontCoins coin numberBits S) (frontDraws coin numberBits c).flatten
+      (c.zerocheck, c.lincheck, c.ringSwitch) := fun rest => by
   have num := reads_number coin numberBits long back
   have ρ := reads_vectorM _ _ num (S.m - 6) c.zerocheck.ρ
   have lr := reads_vectorM _ _ num (S.kLog - 6) c.lincheck.rounds
   have pts := reads_vectorM _ _ (reads_next_vector _ num 7) S.claims c.ringSwitch.points
-  have op := reads_opening coin numberBits long back S c.opening fit
-  simp only [Reads] at ρ lr pts op
-  simp only [readRepetitionCoins, repetitionDraws, List.flatten_append, List.flatten_cons, List.flatten_nil,
+  simp only [Reads] at ρ lr pts
+  simp only [readFrontCoins, frontDraws, List.flatten_append, List.flatten_cons, List.flatten_nil,
     List.append_nil, List.append_assoc, StateT.run_bind, reads_vector coin numberBits long back,
-    reads_number' coin numberBits long back, ρ, lr, pts, op, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
+    reads_number' coin numberBits long back, ρ, lr, pts, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
+  rfl
+
+theorem reads_repetition (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
+    Reads (readRepetitionCoins coin numberBits S) (repetitionDraws coin numberBits c).flatten c := fun rest => by
+  have fr := reads_front coin numberBits long back S c
+  have op := reads_opening coin numberBits long back S c.opening fit
+  simp only [Reads] at fr op
+  simp only [readRepetitionCoins, repetitionDraws, List.flatten_append, List.append_assoc, StateT.run_bind, fr, op,
+    Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
   rfl
 
 /-- **The coins read back from their draws.** -/
@@ -271,7 +289,7 @@ theorem drawCount_opening (m bits : Nat) : drawCount (openingTurns m bits) =
     have := lanesAt_pos m l
     simp [drawCount, Move.isDraw, List.countP_cons]; omega
   simp only [openingTurns, drawCount_append, drawCount_flatMap, lane]
-  simp [drawCount, foldTurns, lastTurns, Move.isDraw, List.countP_cons]
+  simp [drawCount, foldTurns, closeTurns, lastTurns, Move.isDraw, List.countP_cons]
 
 variable {E : Type} (coin : Codec E) (numberBits : Nat)
 
@@ -307,14 +325,15 @@ theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit 
         | nil => rfl
         | cons s ss ih' => simp [List.flatMap_cons, ih']; omega
       rw [List.flatMap_cons, List.length_append, ih, List.map_cons, List.sum_cons]
-      simp only [foldDraws, List.length_append, List.length_map, samples, queryDraws, List.length_cons, List.length_nil]
+      simp only [foldDraws, tailDraws, List.length_append, List.length_map, samples, queryDraws, List.length_cons, List.length_nil]
+      omega
   simp only [openingDraws, List.length_append, List.length_cons, List.length_nil, len, folds, List.length_map, fr,
     queryDraws, lanesLast]
 
 theorem drawCount_repetition (S : Constraints) (bits : Nat) (r : RepetitionCoins E S) (fit : r.opening.Fit S) :
     drawCount (repetitionTurns S bits) = (repetitionDraws coin numberBits r).length := by
-  simp only [repetitionTurns, drawCount_append, drawCount_rounds, drawCount_opening, repetitionDraws,
-    List.length_append, List.length_ofFn, length_openingDraws coin numberBits S r.opening fit]
+  simp only [repetitionTurns, frontTurns, drawCount_append, drawCount_rounds, drawCount_opening, repetitionDraws,
+    frontDraws, List.length_append, List.length_ofFn, length_openingDraws coin numberBits S r.opening fit]
   simp [drawCount, Move.isDraw, List.countP_cons]
 
 theorem draws_back (S : Constraints) (bits : Nat) (c : SessionCoins E S) (fit : c.Fit) :
