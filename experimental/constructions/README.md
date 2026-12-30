@@ -22,7 +22,7 @@ Choose the arithmetic once and pass both operands explicitly. With
 `Constructions.Matmul` open, a Pearl FP8 call reads
 
     let forcedMatmul := pearlFP8 params instanceId rootB
-    let (Y, T) := forcedMatmul challenge A B
+    let (product, checkpoints) := forcedMatmul challenge A B
 
 The corresponding functions for NVFP4, D1, Route U and the modular example
 take their own parameters. Each accepts the challenge, A and B in that order.
@@ -44,7 +44,7 @@ Core's endpoint runtime. If B is already registered, the prover can commit to A.
     runExchange commit issue (fun c a => forcedMatmul c a B) A coins
 
 `runExchange_eq` gives the three messages and both local results. The prover
-keeps Y. Use `mapResponse` inside the calculation to send a digest of T.
+keeps the product. Use `mapResponse` inside the calculation to send a digest of the checkpoints.
 Sampling and work bounds are separate.
 
 FP8 takes nonempty groups totaling 32 pairs. SM120 NVFP4 takes four blocks of
@@ -78,7 +78,7 @@ statement about the values, then show which instances the verifier actually chec
 | What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
 | What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
 | What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.decodedProduct` returns the output and the checked product, or fails |
-| What is sent? | The digest, then selected openings | A commitment to digests of T, then selected input rows and paths |
+| What is sent? | The digest, then selected openings | A commitment to digests of the checkpoints, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
 
@@ -92,6 +92,21 @@ of the actual computation, including shared work. In particular, verifying a dig
 does not locate its input on a prover's wires.
 
 ### Comparing circuit costs
+
+Use [the same functions of a draw](../security/README.md#functions-of-one-draw) for reads and products.
+The report $f$ lists the values whose computation the argument establishes.
+Choose the side function $g$ separately. For example, $g$ could select the ordinary product or a private result computed along the way.
+
+| Example | Available inputs | Report $f$ |
+|---|---|---|
+| [Masked read](ForcedReads/Frontier.lean) with no new deliveries | Retained bits, challenge bits and zero wires | One XOR of the addressed encoded bit and the fresh challenge bit per request |
+| [Two products](../security/Proofs/Examples/Transfer/TwoMul.lean) with a fixed weight | Two activation bits, three challenge bits and constants | Both masked products when we select both positions |
+
+For the read, let $z$ be the encoded word and $\sigma$ the challenge vector.
+For a fixed list of addresses $a$, the report is $f(z,\sigma)_i=z_{a_i}\oplus\sigma_i$.
+The circuit may receive only a summary of $z$. Writing $z$ as an argument of $f$ specifies the right answer without granting access to the whole word.
+
+The read example bounds the cost of $f$ alone. A claim about $g$ must also account for work the two functions can share.
 
 The [forced-read example](ForcedReads/Frontier.lean) and the
 [matmul builder](../security/Proofs/Examples/Transfer/Builder.lean) use
@@ -161,14 +176,14 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 
 The following table locates the computation and the resource claim in each library.
 
-| Library | Computation f | Construction g; T; `y = f x` | Response | Handoff |
+| Library | Ordinary computation | Construction and correctness | Response | Handoff |
 |---|---|---|---|---|
-| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.decodedProduct`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of T, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
-| `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | T itself | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
-| `PoUB` | none: reads units of the store | `receipts`; one sketch receipt a unit; no y | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
-| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of T, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.decodedProduct`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of the checked product, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
+| `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | the encoded memory | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
+| `PoUB` | none: reads units of the store | `receipts`; one sketch receipt per unit, no useful output | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
+| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of the encoding, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
 | `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
-| `Wipe` | none: a test that memory was erased | none; nearest to T, the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
+| `Wipe` | none: a test that memory was erased | the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
 | `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |
 | `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
 | `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
@@ -253,15 +268,14 @@ At most about 80 lines: a title, two to six lines on
 what the parties do and the graph, one paragraph that places the construction in Core's design, then three
 parts under the same headings in every library.
 
-The paragraph starts "In Core's design." and has five items, in this order and under these words. Core's shape
-is a function f, and a construction g(x, c) = (y, T) with y = f x:
+The paragraph starts "In Core's design." Keep these five items in order, using the labels below.
+For a successful call `forced x challenge = (useful, checked)`, state when `useful = plain x`.
 
-- Computation: f by name, or "none:" and what the library is instead.
-- Construction: g and its additional values T; the theorem or law that is `y = f x`, or what is missing for it.
-- Response: T itself, a sketch of T, or a digest of T, with openings of what.
-- Handoff: the theorem that concludes Core's `Matches` and its consumer, or the missing argument in one
-  sentence, or "not applicable:" and what the library supplies instead.
-- Program form: how f, g and the check are written, plain Lean functions or Core's Dataflow.
+- **Computation** names the ordinary function or explains what the library provides in its place.
+- **Construction** gives the construction by name, the additional checked values and the correctness law or remaining gap.
+- **Response** identifies which values, sketches, digests and openings the prover sends.
+- **Handoff** names the theorem establishing Core's `Matches` and its consumer, or explains the gap or why it does not apply in one sentence.
+- **Program form** says which parts use plain Lean functions and which use Core's Dataflow.
 
 1. `(i) What the prover has to solve`. "Fixed before each challenge", then "Still the prover's choice".
    What is fixed before any message is "the graph's input" or "a Lean parameter no message carries"; say

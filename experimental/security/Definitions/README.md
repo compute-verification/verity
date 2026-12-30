@@ -93,32 +93,34 @@ The [profile](InputComplexity.lean) contains a budget tuple if **one choice of a
 
 ## Recovery across a family of runs
 
-Fix a family of runs $\Omega$ and the available inputs $X$. In Lean, `E` often names the predicate selecting those runs. The enforced set $\mathcal E$ is a separate choice. [Complexity](Complexity.lean) asks what it takes to recover the entire tuple $Y$.
+A draw $w$ specifies one run. The function `inputs` selects the bits available to the circuit on that run. The function $f$ specifies the required bits. For each draw in $E$, one fixed circuit must take $\mathrm{inputs}(w)$ to $f(w)$, possibly with extra bits as specified below. The enforced set $\mathcal E$ is a separate choice.
+
+[Complexity](Complexity.lean) uses generic names `X` for the available inputs and `Y` for the target. Both are functions of the draw. In the [joint cost question](../README.md#functions-of-one-draw), the target is the pair $(f,g)$ of report and side output. When we supply the report to a second circuit, its inputs become $(\mathrm{inputs},f)$ and its target becomes $g$.
 
 | Statement | Meaning |
 |---|---|
-| $X\xrightarrow{c,k}Y$ | One fixed circuit with at most $c$ computed gates recovers $Y$ using $X$ and $k$ extra bits per run. |
-| $X\xrightarrow{\infty,0}Y$ | [Equal $X$](Causality.lean) implies equal $Y$ across the family. Recovery is unrestricted, even for histories without a bit encoding. |
-| $X\not\xrightarrow{c,k}Y$ | No such circuit works on the whole family. |
+| $\mathrm{inputs}\xrightarrow{c,k}f$ | One fixed circuit with at most $c$ computed gates recovers $f$ using the available inputs and $k$ extra bits per run. |
+| $\mathrm{inputs}\xrightarrow{\infty,0}f$ | [Identical inputs](Causality.lean) force identical answers across the family. Recovery is unrestricted, even for histories without a bit encoding. |
+| $\mathrm{inputs}\not\xrightarrow{c,k}f$ | No such circuit works on the whole family. |
 
 **Subtraction.** [Supplying required results](../Proofs/Complexity/Subtract.lean) can save gates, incoming bits or a combination of both. The [receiver example](../README.md#what-else-can-a-prover-do-while-answering-the-verifier) illustrates when that limits the number of private results.
 
-**Composition.** Fix the same gate basis and family $\Omega$ throughout. [Complexity.compose](../Proofs/Complexity.lean) proves
+**Composition.** Fix the same gate basis and family $E$ throughout. [Complexity.compose](../Proofs/Complexity.lean) proves
 
 $$
-X\xrightarrow{c,k}Y \quad\land\quad Y\xrightarrow{d,b}Z
-\quad\Longrightarrow\quad X\xrightarrow{c+d,k+b}Z.
+\mathrm{inputs}\xrightarrow{c,k}f \quad\land\quad f\xrightarrow{d,b}g
+\quad\Longrightarrow\quad \mathrm{inputs}\xrightarrow{c+d,k+b}g.
 $$
 
 Wire the outputs of the first circuit into the second and concatenate their extra bits. Reading one intermediate bit ten times still uses one producer. These sums are upper bounds. A joint circuit may do better.
 
-In Lean, `X ⟶[eval, Ω, c, k] Y` specifies the gate basis, comparison family, gate budget and extra bits, in that order. The decoder can use exactly the wires in $X$. Write `withConstants X` when both Boolean constants are free. The extra bits may be arbitrary functions of the run. Only the decoder has a gate budget. The wiring, output selection and decoder must stay fixed across $\Omega$.
+In Lean, `inputs ⟶[eval, E, c, k] f` specifies the gate basis, comparison family, gate budget and extra bits, in that order. The decoder gets the specified input wires and the $k$ extra bits. Write `withConstants inputs` when both Boolean constants are free. The extra bits may be arbitrary functions of the run. Only the decoder has a gate budget. The wiring, output selection and decoder must stay fixed across $E$.
 
-Write `X ⟶[eval, Ω, c] Y` for direct wiring with zero extra bits. The equivalence with the explicit zero budget is `no_message`. Write `X ↛[eval, Ω, c, k] Y` for the negation.
+Write `inputs ⟶[eval, E, c] f` when no extra bits are supplied. The equivalence with the explicit zero budget is `no_message`. Write `inputs ↛[eval, E, c, k] f` for the negation.
 
-Restricting $\Omega$ preserves a decoder. With free constants, [a singleton](../Proofs/Complexity.lean) always admits a zero-gate decoder with no extra input. The decoder can wire each output to a constant. In $K_F^c(y)$ the program is fixed before choosing $y$, so that shortcut is unavailable in general.
+Restricting $E$ preserves a decoder. With free constants, [a singleton](../Proofs/Complexity.lean) always admits a zero-gate decoder with no extra input. The decoder can wire each output to a constant. In $K_F^c(y)$ the program is fixed before choosing $y$, so that shortcut is unavailable in general.
 
-The unrestricted arrow `X ⟶[∞,0] Y` compares all runs in its domain and requires no encoding. Use the subtype of runs in $\Omega$ to compare the same family. A bounded decoder with zero extra bits implies this arrow. The converse would require assumptions about the available gates and inputs.
+The unrestricted arrow `inputs ⟶[∞,0] f` compares all runs in its domain and requires no encoding. Use the subtype of runs in $E$ to compare the same family. A bounded decoder with zero extra bits implies this arrow. The converse would require assumptions about the available gates and inputs.
 
 For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver knows two salts $a,b$ and needs $(x,x\oplus a,x\oplus b)$ for all eight choices of the three bits. With XOR available, the arrow holds exactly when $k\ge 1$ and $c+k\ge 3$. Two gates let the receiver generate both salted bits from one incoming bit. Even unlimited gates cannot recover $x$ from the salts. To charge a particular link, also justify the receiver’s starting state, all other inputs and the delivery deadline.
 

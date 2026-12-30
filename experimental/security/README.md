@@ -40,7 +40,7 @@ In that same run, unroll the operations performed by $P$ through the decision an
 
 * [One trace](Definitions/README.md#local-complexity-of-one-trace). How many input bits do independent copies of $F$ need to reproduce all the addressed values of $\tau$? Minimize over covers to get $\Sigma K_F^c(\tau)$.
 * [One task](Definitions/README.md#input-complexity-of-a-task). Which local and total limits on work and input bits let communicating copies of $F$ solve $Q$ on at least $t$ draws?
-* [Recovery](Definitions/README.md#recovery-across-a-family-of-runs). Can one circuit with $c$ gates recover $Y$ from $X$ and $k$ extra bits on every run? Write $X\xrightarrow{c,k}Y$.
+* [Recovery](Definitions/README.md#recovery-across-a-family-of-runs). Can one circuit with $c$ gates produce the required bits from the available inputs and $k$ extra bits on every run?
 
 **What was declared?** A declaration may specify a program and unrolling advice that fixes its control flow. The checks use the resulting circuit $\hat C$ and the references they need. A commitment can fix a value in $\hat\tau$ without revealing it. Such values can violate the equations of $\hat C$. A proof about $\hat C$ needs an explicit relation to $C$ before it constrains actual work.
 
@@ -442,13 +442,25 @@ A **transfer theorem** takes a property of the declared computation and evidence
 
 Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the properties or [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) for the proofs. See the [property graph and worked comparison](Proofs/Transfer/README.md) for which results compose and what each one costs.
 
+#### Functions of one draw
+
+Fix the prover and the gate basis. For an ordinary circuit on a bit string $x$, ask how many gates it takes to produce the **report** $f(x)$ and the **side output** $g(x)$ together. Either answer can be a vector. The side output can include any selected wires of the prover, even its entire trace.
+
+When the challenge matters, write $w=(x,\sigma)$ for one draw and $E$ for the draws on which we require agreement. Three functions of that same draw specify the comparison.
+
+| Lean type | Value on draw $w$ |
+|---|---|
+| `inputs : W → I → Bool` | The bits available to the circuit, indexed by input wire |
+| `f : W → J → Bool` | The report required by the check |
+| `g : W → K → Bool` | The side output we want to account for |
+
+For example, `f w` is the whole report and `f w j` is bit $j$. If $w$ is itself the vector of available bits, use `inputs = id`. Otherwise specify the available bits explicitly. In a [read](../constructions/README.md#comparing-circuit-costs), the draw can include the write key while the circuit sees only retained bits and a fresh challenge. If two draws in $E$ give the same input bits, one fixed circuit must give the same answers on both.
+
 #### Three families of properties
 
-Choose the prover before drawing $w=(x,\sigma)$, where $x$ is the task input and $\sigma$ contains the challenges that affect the computation. Write $X(w)$ for the available input bits. The **declared function** $f$ returns the values to be checked. The **side function** $g$ returns any selected outputs of the prover, possibly its entire trace. Both take the same draw. The prover can share arbitrary work between them.
-
 1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
-2. **Circuit complexity.** [`Size X f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from $X$ throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates whenever $\Pr[E]>\alpha$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
-3. **Communication complexity.** [`Comm X f b`](Definitions/Communication.lean) asks for a circuit computing $f$ whose blocks fit the local and total limits on gates and incoming bits. Count a wire once per receiving block. Primary inputs constant on the full domain can be supplied as literals. `CommOn` requires agreement only on $E$. The circuit gets no indicator of $E$.
+2. **Circuit complexity.** [`Size inputs f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from the available inputs throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates whenever $\Pr[E]>\alpha$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
+3. **Communication complexity.** [`Comm inputs f b`](Definitions/Communication.lean) asks for a circuit computing $f$ whose blocks fit the local and total limits on gates and incoming bits. Count a wire once per receiving block. Primary inputs constant on the full domain can be supplied as literals. `CommOn` requires agreement only on $E$. The circuit gets no indicator of $E$.
 
 [**Distributional communication complexity.**](Proofs/Transfer/DistributionalComm.lean) When the comparison starts with $x$ alone, `DistributionalComm` lets an independent seed select a circuit. Together with $x$ it must reproduce the original joint distribution of draws, preserving $x$. Each circuit must meet the budget and agree on the relevant draws. [Deterministic computations](Proofs/Transfer/DistributionalComm.lean) use one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks.
 
@@ -464,19 +476,27 @@ Choose the prover before drawing $w=(x,\sigma)$, where $x$ is the task input and
 
 #### What transfers to the actual computation?
 
-Write $\mathrm{Cost}_E(f)$ for the minimum gate count on $E$. In Lean, `Size X f c E` states that this minimum is at most $c$. The marginal cost $\mathrm{Cost}_E(f,g)-\mathrm{Cost}_E(f)$ can be smaller than the cost of computing $g$ given $f$ because a joint circuit can reuse intermediate results.
+Fix the input wires throughout. Write $\mathrm{Cost}_E(f)$ for the minimum gate count of a circuit computing $f$ on $E$. The three size bounds below use the same gate basis and the same draws.
 
-For the following argument the protocol must establish that **one circuit of at most $G$ gates supplies both $f$ and $g$ on $E$**. [`joint_size`](Proofs/Transfer/Splice.lean) derives this from agreement at fixed positions in the same circuit. Compute all sizes below from $X$ on $E$.
+| Question | Lean statement for a budget of $c$ NANDs |
+|---|---|
+| Produce the report alone | `Size inputs f c E` |
+| Produce both answers in one circuit | `Size inputs (Complexity.joint f g) c E` |
+| Produce the side output with the report supplied for free | `Size (Complexity.joint inputs f) g c E` |
+
+The **marginal cost** is $\mathrm{Cost}_E(g\mid f)=\mathrm{Cost}_E(f,g)-\mathrm{Cost}_E(f)$ when both minima exist. It can be smaller than $\mathrm{Cost}_E(g\text{ given }f)$ because a joint circuit can reuse intermediate results. The [NAND chain](Proofs/Transfer/README.md#how-much-does-sharing-help-a-second-task) gives a strict example.
+
+For the following argument the protocol must establish that **one circuit of at most $G$ gates supplies both $f$ and $g$ on $E$**. [`joint_size`](Proofs/Transfer/Splice.lean) derives this from agreement at fixed positions in the same circuit. Compute all sizes below from the available inputs on $E$.
 
 1. If $\Pr[E]>\alpha$, the [circuit lower bound](Proofs/Transfer/LimitedReuse.lean) gives $\mathrm{Cost}_E(f)\ge L$. This alone leaves open what other outputs the same gates can produce.
-2. [`LimitedReuse X f Δ`](Definitions/Transfer.lean) bounds the saving from shared intermediate work by $\Delta$ gates. For every $g$ and $E$,
+2. [`LimitedReuse inputs f Δ`](Definitions/Transfer.lean) bounds the saving from shared intermediate work by $\Delta$ gates. For every $g$ and $E$,
    $$\mathrm{Cost}_E(f)+\mathrm{Cost}_E(g\text{ given } f)\le\mathrm{Cost}_E(f,g)+\Delta.$$
-   The second circuit receives **both** $X$ and $f$. Hence $B=G+\Delta-L$ gates suffice to compute $g$ given those values. [The same bound for full traces](Proofs/Transfer/Splice.lean) is equivalent.
-3. Suppose $(X,f)$ can be reproduced with totals $(c_0,k_0)$. [`LimitedReuse.transfer`](Proofs/Transfer/LimitedReuse.lean) gives a circuit reproducing $g$ on $E$ with totals $(c_0+B,k_0+2B)$, provided a block can fit one NAND and two incoming bits. This is an upper bound on the communication complexity of $g$. The prover may have used more communication.
+   The second circuit receives **both** the original inputs and $f$. Hence $B=G+\Delta-L$ gates suffice to compute $g$ given those values. [The same bound for full traces](Proofs/Transfer/Splice.lean) is equivalent.
+3. Suppose $(\mathrm{inputs},f)$ can be reproduced with totals $(c_0,k_0)$. [`LimitedReuse.transfer`](Proofs/Transfer/LimitedReuse.lean) gives a circuit reproducing $g$ on $E$ with totals $(c_0+B,k_0+2B)$, provided a block can fit one NAND and two incoming bits. This is an upper bound on the communication complexity of $g$. The prover may have used more communication.
 
-**How large is $\Delta$?** For computable $f$ with a nonempty input interface, [the smallest possible loss](Proofs/Transfer/README.md#what-limited-reuse-measures) is the minimum gate count for $f$ minus the number of distinct output functions absent from $X$, both measured on the full domain. Even [one private bit](Proofs/Examples/Transfer/OneBit.lean) can attain the entire saving. [Which answers we check](Proofs/Transfer/README.md#which-second-answers-fit) also affects how useful $f$ itself is.
+**How large is $\Delta$?** For computable $f$ with a nonempty input interface, [the smallest possible loss](Proofs/Transfer/README.md#what-limited-reuse-measures) is the minimum gate count for $f$ minus the number of distinct output functions absent from the available inputs, both measured on the full domain. Even [one private bit](Proofs/Examples/Transfer/OneBit.lean) can attain the entire saving. [Which answers we check](Proofs/Transfer/README.md#which-second-answers-fit) also affects how useful $f$ itself is.
 
-**Other transfer theorems.** The same joint size premise admits a direct [`SourceBound.residual`](Proofs/Transfer/Sources.lean) bound of $G-L$ gates given $(X,f)$. For [two declarations](Proofs/Transfer/README.md#how-do-two-declarations-compose), first make the earlier answers available to the second. The source bounds then add, as do the upper bounds on losses. This counts shared work once.
+**Other transfer theorems.** With a source bound of $L$ distinct computed gates, the same joint size premise gives a direct [`SourceBound.residual`](Proofs/Transfer/Sources.lean) bound of $G-L$ gates given $(\mathrm{inputs},f)$. For [two declarations](Proofs/Transfer/README.md#how-do-two-declarations-compose), first make the earlier answers available to the second. The source bounds then add, as do the upper bounds on losses. This counts shared work once.
 
 Some proofs use the structure of a particular NAND circuit. [`Parents.Tests` and `Parents.Probes`](Proofs/Transfer/Structural.lean) use patterns of declared values to constrain which gates can feed each other. [`checkpoints`](Proofs/Transfer/Checkpoints.lean) removes distinct sources before applying these tests. [Further bounds](Proofs/Transfer/README.md#what-kind-of-transfer-is-available) can extend recovery to draws with an incorrect report.
 
@@ -492,7 +512,7 @@ Let $Q(x,g(w))$ mean that the actual outputs solve a specified task. They can re
 
 The [fixed](Proofs/Examples/Transfer/OuterExample.lean) and [dynamic](Proofs/Examples/Transfer/DynamicHash.lean) outer-product examples both use `outer_transfer`. Lean counts finite draws with multiplicity and cross-multiplies. Probabilities require nonempty experiments and positive denominators. Refusals stay in the denominator. To bound success even on refused runs, [add the refusal rate](Proofs/Training/Joint.lean).
 
-**Conditional task hardness.** [`Correspondence.conditional`](Proofs/Transfer/Bound.lean) can use a bound on task success for circuits given $(X,f)$ directly. [`DistributionalComm.conditional`](Proofs/Transfer/Bound.lean) derives it from a communication bound. When $f$ depends only on independent randomness, [`Size.standalone`](Proofs/Transfer/LimitedReuse.lean) can instead eliminate those extra inputs by choosing one draw and supplying its values as constants.
+**Conditional task hardness.** [`Correspondence.conditional`](Proofs/Transfer/Bound.lean) can use a bound on task success for circuits given $(\mathrm{inputs},f)$ directly. [`DistributionalComm.conditional`](Proofs/Transfer/Bound.lean) derives it from a communication bound. When $f$ depends only on independent randomness, [`Size.standalone`](Proofs/Transfer/LimitedReuse.lean) can instead eliminate those extra inputs by choosing one draw and supplying its values as constants.
 
 **Sampling.** Suppose the prover fixes the report before inspection. It may make errors at different positions on different draws. If at least $\ell$ of $N$ reports are correct outside an accepted error of probability $\varepsilon$, and the transfer works for every fixed set of $k\le\ell$ positions, [double counting](Proofs/Transfer/Sampling.lean) gives
 
@@ -519,31 +539,31 @@ The examples use finite Boolean circuits. Applying them to a deployed constructi
 
 Forcing an expensive answer helps when that answer is **computationally expensive but informationally simple**. A price alone cannot distinguish a check that occupies a learner from one that gives it the weights it wanted.
 
-**A fixed receiver.** On a family of runs $E$, let $X$ be its local information. Allow $g$ one-bit gates and $k$ incoming bits. The sender can know the entire run. Let $Z$ include every result of interest, even private intermediate values. Suppose fixed positions of $Z$ supply $s$ required bits $Y$. As functions **on $E$**, those bits must be pairwise distinct and none may already be a wire of $X$.
+**A fixed receiver.** Use the [same report $f$ and side output $g$](#functions-of-one-draw). Allow $c$ one-bit gates and $k$ incoming bits. The sender can know the entire run. Suppose $s$ coordinates of $f$ are pairwise distinct as functions on $E$ and none equals an available input wire on $E$.
 
 [Subtraction](Proofs/Complexity/Subtract.lean) then gives
 
 $$
-X\xrightarrow{g,k} Z
+\mathrm{inputs}\xrightarrow{c,k} (f,g)
 \quad\Longrightarrow\quad
-(X,Y)\xrightarrow{u,b} Z,\qquad
-u\le g,\quad b\le k,\quad u+b+s\le g+k.
+(\mathrm{inputs},f)\xrightarrow{u,b} (f,g),\qquad
+u\le c,\quad b\le k,\quad u+b+s\le c+k.
 $$
 
-Each required bit occupies a different gate or incoming wire. Supply it directly, redirect every use and keep the other results. This works even when the prover shares all intermediate work. If $(X,Y)$ takes at most $M$ joint values, then $Z$ takes at most $M\,2^{\min(k,g+k-s)}$ values. **The quantity $M$ matters.** A required bit can occupy a wire and still tell the receiver exactly what it wants to learn.
+Each selected report bit occupies a different gate or incoming wire. Supply the report directly, redirect every use and keep the other results. This works even when the prover shares all intermediate work. If $(\mathrm{inputs},f)$ takes at most $M$ joint values, then $(f,g)$ takes at most $M\,2^{\min(k,c+k-s)}$ values. **The quantity $M$ matters.** A required bit can occupy a wire and still tell the receiver exactly what it wants to learn.
 
 **An equal-cost comparison.** [Lean checks](Proofs/Examples/Forced.lean) a [prediction task](Proofs/Training/Prediction.lean) with two independent uniform $n$-bit label vectors $a,b$. The receiver starts with $a$ and the constants. Test the learned predictor on all binary queries $q$ against the parity of $(a\oplus b)\land q$. Error strictly below one quarter identifies $a\oplus b$. Allow arbitrary postprocessing of the receiver's results and $a$.
 
-Both demands below have exact minimum $g+k=n$ for perfect correctness. At that budget the receiver can learn perfectly on its own by importing $n$ bits.
+Both demands below have exact minimum $c+k=n$ for perfect correctness. At that budget the receiver can learn perfectly on its own by importing $n$ bits.
 
 | Required answer | Probability of both answering correctly and learning |
 |---|---|
 | $a\oplus b$ | One is achievable. Import the answer and use it for prediction. |
 | Bitwise complement of $a$ | At most $2^{-n}$ when the receiver answers correctly on more than half the draws. At most $2^{-\lceil n/2\rceil}$ with arbitrary refusals. |
 
-Why the difference? Over a majority of draws, all $n$ complements are distinct and new, yet the answer adds no information given $a$. Over fewer draws, some complements could already be input wires. With two bits the receiver can swap them, passing exactly when they differ, and use both imports for learning. This attains the second bound. More generally, if $p$ is the probability of answering correctly and $p_{\mathrm{both}}$ the probability of doing both, [`learning`](Proofs/Examples/Forced.lean) proves $p\,p_{\mathrm{both}}\le 2^{g+k-2n}$.
+Why the difference? Over a majority of draws, all $n$ complements are distinct and new, yet the answer adds no information given $a$. Over fewer draws, some complements could already be input wires. With two bits the receiver can swap them, passing exactly when they differ, and use both imports for learning. This attains the second bound. More generally, if $p$ is the probability of answering correctly and $p_{\mathrm{both}}$ the probability of doing both, [`learning`](Proofs/Examples/Forced.lean) proves $p\,p_{\mathrm{both}}\le 2^{c+k-2n}$.
 
-**When the wiring changes.** Suppose at most $L$ choices of circuit, output positions and prediction rule can occur on accepted runs with correct answers. Let $\delta$ bound the fraction of draws accepted with incorrect answers or outside the receiver model. [`Forced.sound`](Proofs/Examples/Forced.lean) counts each choice over the original draws, even if selected using the data. With $g+k=n$,
+**When the wiring changes.** Suppose at most $L$ choices of circuit, output positions and prediction rule can occur on accepted runs with correct answers. Let $\delta$ bound the fraction of draws accepted with incorrect answers or outside the receiver model. [`Forced.sound`](Proofs/Examples/Forced.lean) counts each choice over the original draws, even if selected using the data. With $c+k=n$,
 
 $$
 \Pr[\text{accept and learn}]\le\delta + L\,2^{-\lceil n/2\rceil}.
