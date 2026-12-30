@@ -16,9 +16,8 @@ theorem rowDot_eq (u v : Fin 64 → F) : rowDot u v = ∑ i, u i * v i := by
   rw [rowDot, dot_fin]
   exact Finset.sum_congr rfl fun s _ => by simp [s.isLt, mul_comm]
 
-omit [CharP F 2] in
 /-- Folded at n coins, the lowest bit first, a table's entry i is its entries u + 2^n·i weighted at the coins. -/
-theorem foldLow_eq : ∀ (n : ℕ) (r : Fin n → F) (v : ℕ → F) (i : ℕ),
+theorem foldLow_eq {R : Type} [CommRing R] : ∀ (n : ℕ) (r : Fin n → R) (v : ℕ → R) (i : ℕ),
     foldLow n r v i = ∑ u ∈ range (2 ^ n), eqAt r u * v (u + 2 ^ n * i)
   | 0, r, v, i => by simp [foldLow, eqAt_prod]
   | n + 1, r, v, i => by

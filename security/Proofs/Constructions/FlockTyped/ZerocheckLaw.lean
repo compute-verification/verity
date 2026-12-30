@@ -11,9 +11,8 @@ open Finset
 
 variable {F : Type} [Field F] [CharP F 2]
 
-omit [CharP F 2] in
 /-- The lowest coordinate of a point, at the even entry 2i and the odd one 2i + 1. -/
-theorem eqAt_low {n : ℕ} (x : Fin (n + 1) → F) (i : ℕ) :
+theorem eqAt_low {R : Type} [CommRing R] {n : ℕ} (x : Fin (n + 1) → R) (i : ℕ) :
     eqAt x (2 * i) = (1 + x 0) * eqAt (fun k => x k.succ) i ∧
       eqAt x (2 * i + 1) = x 0 * eqAt (fun k => x k.succ) i := by
   have split : ∀ u, eqAt x u = (if u.testBit 0 then x 0 else 1 + x 0) * eqAt (fun k => x k.succ) (u / 2) := fun u => by
@@ -25,8 +24,7 @@ theorem eqAt_low {n : ℕ} (x : Fin (n + 1) → F) (i : ℕ) :
   rw [h0, h1, show 2 * i / 2 = i by omega, show (2 * i + 1) / 2 = i by omega]
   exact ⟨by simp, by simp⟩
 
-omit [CharP F 2] in
-theorem sum_pairs (N : ℕ) (f : ℕ → F) : ∑ j ∈ range (2 * N), f j = ∑ i ∈ range N, (f (2 * i) + f (2 * i + 1)) := by
+theorem sum_pairs {R : Type} [CommRing R] (N : ℕ) (f : ℕ → R) : ∑ j ∈ range (2 * N), f j = ∑ i ∈ range N, (f (2 * i) + f (2 * i + 1)) := by
   induction N with
   | zero => simp
   | succ N ih => rw [show 2 * (N + 1) = 2 * N + 1 + 1 by ring, sum_range_succ, sum_range_succ, ih, sum_range_succ]; ring
