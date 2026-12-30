@@ -1,6 +1,7 @@
 module
 
 public import constructions.ForcedReads.Instance
+public import constructions.ForcedReads.Synchronous
 public import constructions.ForcedReads.Numbers
 public import constructions.ForcedReads.Charged
 public import constructions.ForcedReads.Open
@@ -25,6 +26,30 @@ a block before its own challenge s. `Codec.forcedRead` returns (Decode(σ, E), E
 for one pass. `honestReply` replays delivered messages. It retains the encoding
 for each read's opening even when the block is rekeyed before the sample. The reference
 prover models values, with no bound on the cost of replay.
+
+## Synchronous bandwidth accounting
+
+Run `lake exe forced-reads --live` in experimental/ for three passes with fresh draws.
+Use `--period 1` to reseal every pass. The default period is two passes.
+
+`Synchronous.Schedule` fixes the number of slots, the period in passes and each
+pass's reads and writes. `Synchronous.Schedule.passes` initializes all slots, then
+rekeys the whole store at the start of each period, including the first. Thus
+all initial commitments precede every key used for the first reads. No reads
+interleave with resealing. A read names its slot before its own challenge.
+
+`Synchronous.run` runs `Synchronous.graph` with the existing honest prover and a
+caller-supplied source of live verifier coins. The witness numbers writes across
+the run, including initialization, and read indices from zero in each pass.
+Choose a scheme with widths that fit its words and sample at least one read in
+each pass that has reads.
+
+`Synchronous.credits` checks the delivered messages, then counts each distinct
+clean slot once per pass. A write makes that slot dirty until the next full
+reseal. A preceding clean read keeps its credit. `Synchronous.checked` relates
+success to the ordinary forced-read test. Rejection withholds all credit.
+Credit is a set of slots, with no physical traffic or timing claim. This
+synchronous rule is separate from the rolling key expiry rule below.
 
 ## (i) What the prover has to solve
 

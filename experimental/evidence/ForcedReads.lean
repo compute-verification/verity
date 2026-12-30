@@ -1,6 +1,8 @@
 import constructions.ForcedReads.Complete
+import constructions.ForcedReads.Synchronous
+import verity.protocols.Encoding
 
-/-! Run one pass on the protocol graph and replay its events to show the prover's private state. -/
+/-! Run the fixed forced-read example or a live synchronous bandwidth accounting schedule. -/
 set_option autoImplicit false
 open Constructions Common ForcedReads Rounds Rounds.Execution
 
@@ -11,7 +13,9 @@ private def events : List Event := [.write 0, .read, .read, .rekey 0, .read]
 
 private structure Options where
   block : Nat := 42
-  sample : Nat := 0
+  sample : Option Nat := none
+  period : Option Nat := none
+  isLive : Bool := false
   flip : Option Nat := none
   toy : Bool := false
 
@@ -21,7 +25,7 @@ private def scheme (o : Options) : Scheme :=
 private def plan (o : Options) : Witness := ⟨fun _ => o.block, fun _ => 11, fun _ => 0⟩
 
 -- Fixed verifier inputs make two runs comparable. The sample is the last coin.
-private def challenges (o : Options) (i : Nat) := [5, 7, 11, 6, 13, o.sample].getD i 0
+private def challenges (o : Options) (i : Nat) := [5, 7, 11, 6, 13, o.sample.getD 0].getD i 0
 
 /-- Flip the low bit of just the chosen outgoing digest, before sampling. -/
 private def prover (o : Options) : Strategy := fun history => do
@@ -47,10 +51,10 @@ private def run (o : Options) : Option (List (List Nat) × Bool) := do
 
 -- The reference steps and the graph agree on every message, including the opening.
 #guard [false, true].all fun toy => (List.range 3).all fun sample =>
-  let o : Options := {toy, sample}
+  let o : Options := {toy, sample := some sample}
   run o == some (honestScript (scheme o) (plan o) (challenges o) (closed [events]) {} 0, true)
 #guard (List.range 3).all fun sample => (List.range 3).all fun i =>
-  (run {sample, flip := some i}).map Prod.snd == some (sample != i)
+  (run {sample := some sample, flip := some i}).map Prod.snd == some (sample != i)
 
 private def showRun (o : Options) : IO UInt32 := do
   let S := scheme o
@@ -97,20 +101,75 @@ private def showRun (o : Options) : IO UInt32 := do
   IO.println "Only the sampled read was checked. This run measures no physical memory traffic."
   return if accepted then 0 else 1
 
-private def usage := "forced-reads [--block N] [--toy] [--sample 0|1|2] [--flip 0|1|2]\n" ++
+/-- Read the same four indices each pass. The new value of block 1
+    first appears between the second and third reads of pass 1. -/
+private def liveSchedule (period : Nat) : Synchronous.Schedule :=
+  let reads := List.replicate 4 Event.read
+  ⟨2, period, [[.read, .read, .write 1, .read, .read], reads, reads]⟩
+
+private def livePlan (block : Nat) : Witness where
+  data i := [block,17,29].getD i 0
+  salt i := 11+i
+  index i := [0,1,1,0].getD i 0
+
+private def fresh (width : Nat) : IO Message := do
+  let bytes ← IO.getRandomBytes ((width+7)/8).toUSize
+  return (List.ofFn (Verity.Bits.ofBytes bytes)).take width
+
+private def live (o : Options) (period : Nat) : IO UInt32 := do
+  let d := liveSchedule period
+  let S := scheme o
+  let witness := livePlan o.block
+  IO.println s!"Synchronous resealing. Passes per period = {period}. Two blocks, four reads per pass."
+  IO.println "Block 1 is overwritten halfway through pass 1. Its new data waits for the next reseal."
+  IO.println "Each key, read challenge and sample is drawn on its turn."
+  -- The cursor labels verifier draws for display. It never supplies credit.
+  let cursor ← IO.mkRef (closed d.passes, 1, 0)
+  let result ← Synchronous.run S d witness fun width => do
+    let (e :: rest, p, i) ← cursor.get | throw (IO.userError "Unexpected challenge")
+    let bits ← fresh width
+    let n := unword bits
+    match e with
+    | some (.write j) => IO.println s!"  Write block {j}      key {n}"
+    | some (.rekey j) => IO.println s!"  Reseal block {j}     key {n}"
+    | some .read => IO.println s!"  Read {i}  block {witness.index i}    challenge {n}"
+    | none => IO.println s!"  Close pass {p}       sampled reads {S.sample n i}\n"
+    cursor.set (match e with
+      | some .read => (rest,p,i+1)
+      | none => (rest,p+1,0)
+      | _ => (rest,p,i))
+    return some bits
+  let some (true :: credits) := result | do
+    IO.println (if result.isNone then "ABORT" else "REJECT")
+    return 1
+  IO.println "ACCEPT"
+  for i in List.range d.work.length do
+    let mask := (credits.drop (i*d.blocks)).take d.blocks
+    let ids := (List.range d.blocks).filter fun j => mask.getD j false
+    IO.println s!"  Pass {i+1}   credited blocks {ids}   count {ids.length}"
+  IO.println "Credit counts eligible blocks. This demo uses toy primitives and measures no physical traffic."
+  return 0
+
+private def usage := "forced-reads --live [--period P] [--block N] [--toy]\n" ++
+  "Run three passes with live draws. P is a positive number of passes, default 2.\n\n" ++
+  "forced-reads [--block N] [--toy] [--sample 0|1|2] [--flip 0|1|2]\n" ++
   "Read one block twice, rekey it, then read it again. Default block 42, sample 0.\n" ++
   "N is an unsigned 48-bit integer. Exit 0 on acceptance, 1 on rejection, 2 on bad arguments.\n" ++
   "--toy uses the existing toy codec instead of identity. --flip changes one read's digest.\n" ++
-  "Fixed test inputs and toy primitives. No security or memory traffic guarantee."
+  "The single pass uses fixed test inputs. Both modes use toy primitives. No security or memory traffic guarantee."
 
 private def parse : List String → Options → Option Options
-  | [], o => some o
+  | [], o => do
+    guard (if o.isLive then o.sample.isNone && o.flip.isNone else o.period.isNone)
+    return o
+  | "--live" :: rest, o => parse rest {o with isLive := true}
   | "--toy" :: rest, o => parse rest {o with toy := true}
   | flag :: value :: rest, o => do
     let n ← value.toNat?
     match flag with
     | "--block" => guard (n < 2^48) *> parse rest {o with block := n}
-    | "--sample" => guard (n < 3) *> parse rest {o with sample := n}
+    | "--period" => guard (n > 0) *> parse rest {o with period := some n}
+    | "--sample" => guard (n < 3) *> parse rest {o with sample := some n}
     | "--flip" => guard (n < 3) *> parse rest {o with flip := some n}
     | _ => none
   | _, _ => none
@@ -122,4 +181,4 @@ def main (args : List String) : IO UInt32 := do
   let some options := parse args {} | do
     IO.eprintln usage
     return 2
-  showRun options
+  if options.isLive then live options (options.period.getD 2) else showRun options
