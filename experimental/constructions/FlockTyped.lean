@@ -73,8 +73,12 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   `CommitmentCircuit`, a circuit proved to compute it, and any opening that satisfies `Relation`: the draws on which
   the check refuses are at most the draws' number over 2^122, for a table of 2^22 to 2^35 bits; masked, for a table of
   2^25 to 2^35 bits, mask slot included, the draws on which the check refuses or the prover stops are at most that
-  number plus the draws at which the mask slot's rank test fails (`RankFails`), a count no theorem here bounds. No
-  assumption; the sizes asked are decidable.
+  number plus the draws at which the mask slot's rank test fails (`RankFails`). `Deployed.rankFails_count` bounds
+  those, for a table of 2^m bits and a mask slot that is aligned, of at least 2^13 bits, inside its block and of at
+  least 1024 words: at most 4·m of every 2^128 draws. `Deployed.masked_statement_complete_closed` is the masked
+  statement with that bound in it, an error of 2^-122 + 4·m·2^-128 of the draws, for a statement whose mask slot has
+  at least 1024 words; the slot's other three conditions hold of every statement's. No assumption; the sizes asked are
+  decidable.
 * `run_law`, `honest_law`; masked, `masked_run_law`, `masked_honest_law`. ONE execution of `conversation` (masked:
   `maskedConversation`), on codecs that read back what they write (`Codecs`) and coins of the schedule's lengths: any
   prover's run is accepted exactly where every message comes, the response reads and `flock` (masked: `maskedFlock`)
@@ -82,7 +86,8 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   where the coins do not stop it and none where they do. No assumption.
 * `conversation_complete`, `Deployed.conversation_statement_complete`; masked, `masked_conversation_complete`,
   `Deployed.masked_conversation_statement_complete`. COUNT: the completeness of `flock` and of `maskedFlock` above, of
-  the honest prover's run of the conversation on such codecs, over the same draws with the same errors.
+  the honest prover's run of the conversation on such codecs, over the same draws with the same errors;
+  `Deployed.masked_conversation_statement_complete_closed` is the masked one with the closed error.
   `Deployed.deployed_codecs` is such codecs, a number as its 128 bits and a digest of 64 bytes as its 512, at which
   `Deployed.conversation_statement_complete_deployed` is the unmasked statement with no codec left to choose. Its
   digests are vectors of 64 bytes, not the deployed verifier's byte arrays, and its hashes any functions.
@@ -115,17 +120,17 @@ binding as broken pairs (`merkle_binding`, `broken_pairs`). A decoder that searc
 within the radius (`searchDecoder`, `searchDecoder_complete`), and `conversation_sound_exhaustive` is the composition
 at it: its extractor's time is not bounded, so it is not knowledge soundness with an efficient extractor, which needs
 an efficient list decoder for the code. `Prop`s still to be proved: the opening's count (`OpeningSound`, which
-`opening_sound` composes from six counts, the last level's proved, `lastLevel_zero`) and the number of tables near a
-word (`ListSize`, of each level's code; `conversation_sound_exhaustive` takes it of level 0's tables). Nor does the
-check test every length it reads: `flock` does not test the number of a fold's round messages, nor `maskedFlock` the
-lengths of the inner argument's salts, which a response read from the deployed format's bytes always has. Zero
-knowledge of `maskedFlock`: `Simulation`, stated of `maskedSession`, is proved of nothing; knowledge soundness of
-`maskedFlock` is not stated. Nor: a bound on the draws at which the mask slot's rank test fails, so masked
-completeness has no closed error; more for a prover that deviates in `maskedConversation` than `masked_run_law` and
-`masked_session_order`; codecs at the deployed verifier's own digests; a `CommitmentCircuit` for the deployed
-commitment (the example's is of a toy); a theorem joining a circuit statement's `constraints` to a deployed
-statement's, so the completeness above and `verifyBytes_iff` are about different constraints; any bound on the
-prover's or the verifier's time.
+`opening_sound` composes from six counts: the last level's is proved, `lastLevel_zero`, and the queries' below the
+last level at any prover's run, `queries_sound`, from a list of the tables near a word and `QueryOrder`, both still to
+be proved) and the number of tables near a word (`ListSize`, of each level's code; `conversation_sound_exhaustive`
+takes it of level 0's tables). Nor does the check test every length it reads: `flock` does not test the number of a
+fold's round messages, nor `maskedFlock` the lengths of the inner argument's salts, which a response read from the
+deployed format's bytes always has. Zero knowledge of `maskedFlock`: `Simulation`, stated of `maskedSession`, is
+proved of nothing; knowledge soundness of `maskedFlock` is not stated. Nor: more for a prover that deviates in
+`maskedConversation` than `masked_run_law` and `masked_session_order`; codecs at the deployed verifier's own digests;
+a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a theorem joining a circuit statement's
+`constraints` to a deployed statement's, so the completeness above and `verifyBytes_iff` are about different
+constraints; any bound on the prover's or the verifier's time.
 
 ## (iii) How Verity uses it
 

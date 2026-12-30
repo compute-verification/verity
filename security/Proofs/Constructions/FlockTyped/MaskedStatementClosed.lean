@@ -3,7 +3,8 @@ import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
 
 /-! Masked Flock's completeness for circuit statements with a closed error: the statement's mask slot is aligned, of
 2^13 bits and inside the block by construction, so at 1024 words or more the rank test's count is `rankFails_count`'s,
-and the honest masked session, and the masked honest prover's run of the conversation, are rejected on at most 2^-122 + 4·m·2^-128 of the uniform draws (`masked_statement_complete_closed`,
+and the honest masked session, and the masked honest prover's run of the conversation, are rejected on at most
+2^-122 + 4·m·2^-128 of the uniform draws (`masked_statement_complete_closed`,
 `masked_conversation_statement_complete_closed`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed

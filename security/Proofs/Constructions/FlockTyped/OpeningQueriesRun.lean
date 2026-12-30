@@ -95,7 +95,7 @@ def queriesBound (S : Constraints) (rad : ℕ → ℕ) (n L l : ℕ) : ℕ :=
       n ^ alphaCount S l + n ^ slotCount S l * (alphaCount S l * n ^ (alphaCount S l - 1))) * n +
     (1 + L) * n ^ (slotCount S l + alphaCount S l)
 
-/-- **(c4) Queries at a run of any prover.** Level l's query block of `elements`' draws beside the rest (`split`), the
+/-- **The queries' count at a run of any prover.** Level l's query block of `elements`' draws beside the rest (`split`), the
     rest at most `outer l`; then at each level below the last the event `Queries` counts holds on at most
     |outer l|·`queriesBound` of the coins. Hypotheses by kind. No assumption on the prover. Checks on the parameters:
     22 ≤ m ≤ 35; `elements` without repeats, their low bits uniform below 2^d (`uniform`); the coins of the schedule's
