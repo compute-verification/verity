@@ -23,8 +23,8 @@ theorem opening_view (S : Constraints) (w : Witness S) (b : Batched E E S) (c : 
       let lv := levelsFrom ω node leaf low saltBits unpack sch w.tape ff.1
         (commit ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) g (saltsAt saltBits sch w.tape 0)).1 c.folds
       let r := lv.1.rounds false c.rounds
-      ⟨ff.2, ff.1.message, lv.2.2.1, r.2, (List.range (2 * r.1.size)).map (splitOf r.1.word)⟩ :=
-  rfl
+      ⟨ff.2, ff.1.message, lv.2.2.1, r.2, (List.range (2 * r.1.size)).map (splitOf r.1.word)⟩ := by
+  simp only [opening, openingLevels, lastLevel, memo_fn]
 
 omit [Inv E] [Extension E] in
 theorem firstFront_value (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) :

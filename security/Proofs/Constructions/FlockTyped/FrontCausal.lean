@@ -17,6 +17,22 @@ theorem sentRounds_before (n : Nat) (x : Fin n → X) (r r' : Fin n → E) (a b 
   Option.some.inj ((replyRounds_before half message n x r a b i).symm.trans
     (h ▸ replyRounds_before half message n x r' a b i))
 
+variable [Add E] [Mul E] [OfNat E 0] [OfNat E 1]
+
+/-- The zerocheck's, from its tables. -/
+theorem zerocheckFrom_before {n : Nat} (hats : E → Memo E × Memo E × Memo E) (nodes : Fin 64 → E) (x : Fin n → E) (z : E)
+    (ρ ρ' : Fin n → E) (i : Fin n) (h : before ρ i = before ρ' i) :
+    (zerocheckFrom hats nodes x z ρ).2.2.1 i = (zerocheckFrom hats nodes x z ρ').2.2.1 i := by
+  have run := zerocheckFrom_eq hats _ _ _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) nodes x z
+  rw [run ρ, run ρ']
+  exact sentRounds_before (fun _ => halveLow) zerocheckMessageAt n x ρ ρ' _ _ i h
+
+/-- The lincheck's, from its tables. -/
+theorem lincheckTables_before {n : Nat} (r r' : Fin n → E) (c z : Nat → E) (i : Fin n) (h : before r i = before r' i) :
+    (lincheckTables r c z).2.1 i = (lincheckTables r' c z).2.1 i := by
+  rw [lincheckTables_eq, lincheckTables_eq]
+  exact sentRounds_before lincheckHalve lincheckMessage n _ r r' c z i h
+
 end
 
 section
@@ -75,7 +91,7 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
   refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
     (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
       ρ ρ' _ _ fun i h => congrArg ((num).pair num).write
-        (sentRounds_before (fun _ => halveLow) zerocheckMessageAt _ _ ρ ρ' _ _ i h)) fun e => ?_
+        (by simp only [zerocheck]; exact zerocheckFrom_before _ _ _ _ ρ ρ' i h)) fun e => ?_
   obtain rfl := numbers_inj coin numberBits long back e
   refine agrees_append rfl rfl rfl rfl
     (agrees_send rfl (agrees_draw fun _ => agrees_draw fun _ => agrees_nil _ _ _)) fun e => ?_
@@ -86,7 +102,7 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
   refine agrees_append (by simp [drawCount_rounds]) (by simp [drawCount_rounds]) (by simp [sendCount_rounds])
     (by simp [sendCount_rounds]) (agrees_rounds (num).write (fun _ _ => number_inj coin numberBits long back) numberBits
       lr lr' _ _ fun i h => congrArg ((num).pair num).write
-        (sentRounds_before lincheckHalve lincheckMessage _ _ lr lr' _ _ i h)) fun e => ?_
+        (by simp only [lincheck]; exact lincheckTables_before lr lr' _ _ i h)) fun e => ?_
   obtain rfl := numbers_inj coin numberBits long back e
   refine agrees_append rfl rfl rfl rfl (agrees_send rfl (agrees_draw fun _ => agrees_nil _ _ _)) fun e => ?_
   simp only [List.cons.injEq] at e
