@@ -159,6 +159,7 @@ import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.LinkSound
 import Proofs.Constructions.FlockTyped.FrontCover
 import Proofs.Constructions.FlockTyped.FrontCount
+import Proofs.Constructions.FlockTyped.FrontSound
 import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
@@ -246,6 +247,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `SoundSkeleton`, `SoundBounds`: the headline from named counts, and in shares (`knowledge_sound`,
   `knowledge_sound_bounded`).
 * `FrontCover`, `FrontCount`: the front's cover and its events counted over its coins (`front_cover`, `front_count`).
+* `FrontSound`: the skeleton's `FrontSound` at any prover's run of the conversation, its front messages functions of
+  the coins before them (`front_sound`).
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
