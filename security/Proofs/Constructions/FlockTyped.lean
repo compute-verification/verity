@@ -95,6 +95,7 @@ import Proofs.Constructions.FlockTyped.DeployedInnerFrames
 import Proofs.Constructions.FlockTyped.TurnsLaw
 import Proofs.Constructions.FlockTyped.DrawsBack
 import Proofs.Constructions.FlockTyped.ConversationLaw
+import Proofs.Constructions.FlockTyped.ConversationSound
 import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
