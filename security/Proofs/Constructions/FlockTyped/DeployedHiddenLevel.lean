@@ -28,12 +28,16 @@ def hiddenCoins (m : ℕ) (rs : Array Round) (k : ℕ) : HiddenCoins F128 :=
       folds := (openingCoins m rs (k + 2)).folds.modifyHead fun f => { f with rounds := widesFrom rs (k + 2) (firstLanes m) } },
     (wideAt rs (k + 2 + firstLanes m), wideAt rs (k + 3 + firstLanes m))⟩
 
+/-- Level 0 of the masked schedule, as `checkHidden` reads it; its cap, the first stratum of its queries, can differ from
+the plain level 0's. -/
+def hiddenLevel0 (m : ℕ) : Level := (hiddenSchedule m).getD 0 ⟨0, 0, 0, 0⟩
+
 /-- **Masked Flock's openings**, read from the deployed proof: the plain opening's, level 0's at the masked schedule's
 queries. -/
 def hiddenOpenings (m : ℕ) (word : F128 → Word) (p : LigeritoProof) : Openings ByteArray :=
   (openingsOf m word p).modifyHead fun _ =>
     queried word p.initialProof.rows p.initialProof.siblings p.initialProof.salts
-      ((levelAt m 0).d - (levelAt m 0).cap) (hiddenQueries m)
+      ((hiddenLevel0 m).d - (hiddenLevel0 m).cap) (hiddenQueries m)
 
 /-- The round after masked Flock's opening, from round k. -/
 def hiddenEnd (m k : ℕ) : ℕ := startAt m (k + 2) (levelsAt m - 1) + 7
@@ -51,7 +55,7 @@ def HiddenShape (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) (z : _root
     p.oodValues.size = 2 * (levelsAt m - 1) + 1 ∧ p.claimNonces.size = 3 * (levelsAt m - 1) + 2 ∧
     p.queryNonces.size = levelsAt m ∧ p.consistencyNonces.size = levelsAt m ∧
     (∀ e ∈ cap, e.size = 64) ∧ (∀ s ∈ p.initialProof.siblings, s.size = 64) ∧
-    p.initialProof.siblings.size = hiddenQueries m * ((levelAt m 0).d - (levelAt m 0).cap) ∧
+    p.initialProof.siblings.size = hiddenQueries m * ((hiddenLevel0 m).d - (hiddenLevel0 m).cap) ∧
     (∀ l < levelsAt m, 1 ≤ l → Widths m cap p l) ∧ z.ybar.size = 2 * hiddenQueries m
 
 instance instDecidableHiddenShape (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof)
