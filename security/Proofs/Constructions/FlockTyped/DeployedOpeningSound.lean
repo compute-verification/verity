@@ -2,6 +2,8 @@ import Proofs.Constructions.FlockTyped.OpeningSoundRun
 import Proofs.Constructions.FlockTyped.OpeningLanesFold
 import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.StatementLaw
+import Proofs.Constructions.FlockTyped.Deployed
+import Proofs.Constructions.FlockTyped.DeployedSkip
 
 /-! The opening's count and the exhaustive soundness at the deployed parameters, at a circuit statement: the field F128,
 its packing, its ω, its low bits and every number of F128 once as the draws (`coinList`). The checks on the parameters
@@ -119,16 +121,14 @@ theorem opening_sound_deployed (σ : Strategy) (s : DecidedStatement D commit) (
     running time is not bounded**, at circuit statements: `conversation_sound_exhaustive_run` at F128, its packing, ω,
     low bits and the draws `coinList`, the statement's decoder `decode`. It is NOT knowledge soundness with an
     efficient extractor: the witness is extracted by a search over every table, whose time is not bounded. Hypotheses
-    by kind. Of the parameters: `large`, `small`, and `indep`, `P` (the fixed coordinates' and the skip domain's
-    checks, not discharged here). Of the statement: `narrow`. Of the draws: `front`, `link`, `opening` (the
-    error's parts at least the counts). `Prop`s still to be proved: `size`
+    by kind. Of the parameters: `large`, `small`; the fixed coordinates' and the skip domain's checks are discharged
+    (`fixed`, `pinned_independent`, `skipPolynomials`). Of the statement: `narrow`. Of the draws: `front`, `link`,
+    `opening` (the error's parts at least the counts). `Prop`s still to be proved: `size`
     (`ListSize` at the deployed code, radius `radAt` and list `listAt`), and `queries` (`Queries`) and `lastQueries`
     (`LastQueries`) at the run of every prover σ. The error's opening part is `opening_sound_deployed`'s bound. -/
 theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
     (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (eQueries : Nat → Nat) (eLastQueries : Nat)
     (seeds : List (List (SessionCoins F128 (circuitOf C s least)))) (e : Errors)
-    (indep : PinnedIndependent pinned)
-    (d : Fin 64 → F128) (W O V : Fin 64 → Polynomial F128) (P : SkipPolynomials lagrange skip d W O V)
     (size : ListSize packing omega (circuitOf C s least) (radAt (circuitOf C s least)) (listAt (circuitOf C s least)))
     (queries : ∀ σ, Queries lagrange skip pinned packing omega node leaf saltBits low (circuitOf C s least)
       (response coin numberBits digest digestBits D commit (circuitOf C · least) s σ)
@@ -153,9 +153,10 @@ theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (
       (runCoins D commit (circuitOf C · least) s coinList) seeds (fun _ => True) e
       (listAt (circuitOf C s least) 0) := by
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow
+  obtain ⟨d, W, O, V, P⟩ := skipPolynomials
   exact conversation_sound_exhaustive_run coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
     (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s _ _ _ eQueries eLastQueries
-    coinList seeds e (decode_correct C least) h1 h2 fixed indep d W O V P packing_facts size
+    coinList seeds e (decode_correct C least) h1 h2 fixed pinned_independent d W O V P packing_facts size
     (lanesFold_deployed _ h1 h2) queries lastQueries coinList_nodup front link (by rwa [coinList_length])
 
 end Constructions.FlockTyped.Deployed
