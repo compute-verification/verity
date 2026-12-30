@@ -1,5 +1,6 @@
 import constructions.FlockTyped.Session
 import constructions.FlockTyped.Masked
+import constructions.FlockTyped.Opening
 
 /-! # Flock, its top layer
 

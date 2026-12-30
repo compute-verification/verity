@@ -91,18 +91,55 @@ structure RingSwitchCoins (S : Constraints) where
   (points : Fin S.claims → Fin 7 → E)
   (batch : Fin S.claims → E)
 
-/-- One level of the opening: its folding rounds, the folded table's root, its out-of-domain values. -/
-structure Fold where (rounds : List (Quadratic A)) (root : Root) (samples : List A)
+/-- A number of the opening's field K = E[u]/(u² + u + x⁻¹), c0 + c1·u: the deployed `F256`, two words. -/
+structure Wide where (c0 c1 : A)
 
-structure OpeningResponse where (folds : List (Fold A)) (word : List A)
+/-- What the opening says of a round: its polynomial at zero, and its leading coefficient. -/
+abbrev Said := Wide A × Wide A
 
-/-- The opening's coins; its schedule, which m fixes, gives their lengths. -/
-structure OpeningCoins where (folds samples queries : List (List E))
+/-- A level of the opening below the last: after each of its lane coins a message; the next level's cap; that table's
+    two out-of-domain values, each with its message; and the message of its queries' sum. -/
+structure Fold where
+  (rounds : List (Said A))
+  (cap : List Root)
+  (samples : List (A × Said A))
+  (batch : Said A)
 
-/-- The answers to one level's queries: the rows and their Merkle paths. -/
-structure Queried where (rows : List (List A)) (paths : List (List Root))
+/-- The opening's messages: level 0's out-of-domain value and first message, the levels below the last, the last
+    level's messages after its lane coins, and the last word. -/
+structure OpeningResponse where
+  (value : A)
+  (first : Said A)
+  (folds : List (Fold A))
+  (last : List (Said A))
+  (word : List A)
 
-abbrev Openings := List (Queried A)
+/-- A level's query coins, its consistency coins, and the coin that batches their sum. -/
+structure QueryCoins where (queries alpha : List E) (batch : E)
+
+/-- A level's coins below the last: its lane coins, the next table's two points with their batching coins, and its
+    queries'. -/
+structure FoldCoins where
+  (rounds : List (Wide E))
+  (samples : List (List E × E))
+  (query : QueryCoins E)
+
+/-- The opening's coins, in the order they are drawn; the schedule, which m fixes, gives their lengths. -/
+structure OpeningCoins where
+  (point : List E)
+  (batch : E)
+  (folds : List (FoldCoins E))
+  (rounds : List (Wide E))
+  (query : QueryCoins E)
+
+/-- A codeword's entry as sent: 128 bits. -/
+abbrev Word := Bits 128
+
+/-- The answers to one level's queries, each its row, its leaf's salt and its Merkle path. -/
+structure Queried where (rows : List (List Word)) (salts : List (List Bool)) (paths : List (List Root))
+
+/-- The openings, level 0 first. Rows are sent as words, in the clear and masked alike. -/
+abbrev Openings (_ : Type) := List Queried
 
 abbrev LinkPoints (S : Constraints) := Fin 2 → Fin S.m → E
 
