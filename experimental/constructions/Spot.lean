@@ -80,7 +80,7 @@ Flock is the base argument in `security/Proofs/Constructions/Flock/Spot/`: `spot
 above, and that each request is of the statement its challenges select (`Requests`, `Total`); `spot_flock_registered` is its value at Core's two
 stages and a registered table of sixteen blocks of two; `spot_flock_pair` at `Tree.pair`'s three stages, two leaves
 a run. Core's two-stage statements are values word for word (`two_stage_extracted`,
-`two_stage_sound`, `Core.lean`; `spot_calls`, `Calls.lean`).
+`two_stage_sound`, `Core.lean`; `stage_calls`, `Calls.lean`).
 
 Parameter point: sixteen blocks of two, m = 25 (`rate_registered_25`): either no parent block is incorrect at the
 reference trace, or accepted ≤ 31/32 + knowledge25 κ b + β/runs of the runs, with `twofold` zero. Primitive idealized:

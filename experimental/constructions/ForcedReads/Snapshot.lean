@@ -179,7 +179,7 @@ theorem plaintexts (keys : Bits n) (E : Reads.Draw n m → Prop) :
 
 /-- Keep the plaintexts fixed across all runs. Only the common cycle
     key and the read challenges vary. The timing of the address choices
-    is a separate premise about the strategy across successful runs. -/
+    is a separate premise about the prover across successful runs. -/
 theorem shared {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
     (B : Bits n) {E : Bits 1 × Bits m → Prop}
     {addr : Bits 1 × Bits m → Fin m → Fin n} {sent : Bits 1 × Bits m → Bits m}
