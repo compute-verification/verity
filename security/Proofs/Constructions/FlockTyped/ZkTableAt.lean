@@ -276,14 +276,17 @@ def messagesAt (r : Fin 2) (pre : PreAt (F := F) (Digest := Digest) S) : MaskedM
 /-- The inner argument's c of repetition r, from the core's covered numbers. -/
 def repeatedAt (r : Fin 2) (pre : PreAt (F := F) (Digest := Digest) S) : F := exposedAt (pre.2.1 r) (Slot.c : Slot S).index
 
+/-- The batched inner row the verifier replays from a repetition's covered messages, the inner argument's c and the
+    triple's openings ρ, σ. -/
+def replayOf (k : MaskedCoins F S) (m : MaskedMessages Digest F F S) (c' : F) (ρσ : F × F) : Affine F (padCount S) :=
+  let (b, _, rows) := maskedFront lagrange skip pinned packing S (link S c.points) m c' k.plain
+  let hand := handOver (laneClaim b.total (read m).opening k.plain.opening) (read m).opening.handOver k.pair
+  batchRows ((rows ++ hand) ++ tripleRows (S := S) k.inner.sacrifice ρσ.1 ρσ.2) k.inner.batch
+
 /-- **The verifier's replay of repetition r's batched inner row**, from the messages before it. -/
 def replayAt (r : Fin 2) (pre : PreAt (F := F) (Digest := Digest) S) : Affine F (padCount S) :=
-  let k := c.rep r
-  let m := messagesAt lagrange skip pinned packing S sl c r pre
-  let (b, _, rows) := maskedFront lagrange skip pinned packing S (link S c.points) m (repeatedAt S r pre) k.plain
-  let hand := handOver (laneClaim b.total (read m).opening k.plain.opening) (read m).opening.handOver k.pair
-  batchRows ((rows ++ hand) ++ tripleRows (S := S) k.inner.sacrifice (pre.2.2.2.2.1 r).1 (pre.2.2.2.2.1 r).2)
-    k.inner.batch
+  replayOf lagrange skip pinned packing S c (c.rep r) (messagesAt lagrange skip pinned packing S sl c r pre)
+    (repeatedAt S r pre) (pre.2.2.2.2.1 r)
 
 /-! ### The table -/
 
