@@ -13,7 +13,9 @@ variable {E A : Type} [Add E] [Mul E] [Zero E] [Add A] [HMul A E A] [Zero A] {n 
 def sum (h : Nat) (f : Nat → E) : E := (List.range h).foldr (fun i s => f i + s) 0
 
 /-- Fold the top bit of a table of 2h entries at the coin r. -/
-def halve (h : Nat) (r : E) (v : Nat → E) : Nat → E := fun i => v i + r * (v (i + h) + v i)
+def halve (h : Nat) (r : E) (v : Nat → E) : Nat → E := fun i =>
+  let low := v i
+  low + r * (v (i + h) + low)
 
 /-- A table of b·2^n entries, folded at n coins, the top bit first. -/
 def fold (b n : Nat) (r : Fin n → E) (v : Nat → E) : Nat → E := foldRounds (fun n => halve (b * 2 ^ n)) n r v
@@ -32,19 +34,27 @@ abbrev lincheckMessage (n : Nat) (_ : Fin n → Unit) : (Nat → E) → (Nat →
 def messages (n : Nat) (r : Fin n → E) (c z : Nat → E) : Fin n → E × E :=
   sentRounds lincheckHalve lincheckMessage n (fun _ => ()) r c z
 
-/-- **The lincheck's honest reply** of the round after the coins `rs`, with n rounds in all on tables of 64·2^n
-entries. -/
-def lincheckReply (n : Nat) (rs : List E) (c z : Nat → E) : Option (E × E) :=
-  replyRounds lincheckHalve lincheckMessage n (fun _ => ()) rs c z
-
 /-- A row of 64 against the first 64 entries of a table. -/
 def dot (u : Fin 64 → A) (v : Nat → E) : A := (List.finRange 64).foldr (fun s acc => u s * v s.val + acc) 0
 
 /-- **The lincheck.** Its useful value is the folded claim and the folded witness; its response is the round
 messages and the folded witness's 64 entries. -/
 def lincheckTables (r : Fin n → E) (c z : Nat → E) : (E × (Nat → E)) × ((Fin n → E × E) × (Fin 64 → E)) :=
-  let z' := fold 64 n r z
-  ((dot (fun s => z' s.val) (fold 64 n r c), z'), (messages n r c z, fun s => z' s.val))
+  let r := entry (Vector.ofFn r)
+  let (sent, c, z) := runRounds lincheckHalve lincheckMessage (64 * 2 ^ ·) n (fun _ => ()) r (memo (64 * 2 ^ n) c)
+    (memo (64 * 2 ^ n) z)
+  let row := entry (Vector.ofFn fun s : Fin 64 => z.fn s.val)
+  ((dot row c.fn, z.fn), (entry sent, row))
+
+/-- The lincheck is `fold` and `messages`, its tables apart. -/
+theorem lincheckTables_eq (r : Fin n → E) (c z : Nat → E) : lincheckTables r c z =
+    ((dot (fun s => fold 64 n r z s.val) (fold 64 n r c), fold 64 n r z),
+      (messages n r c z, fun s => fold 64 n r z s.val)) := by
+  obtain ⟨sent, left, right⟩ := runRounds_eq lincheckHalve lincheckMessage (64 * 2 ^ ·) n (fun _ => ()) r
+    (memo (64 * 2 ^ n) c) (memo (64 * 2 ^ n) z)
+  simp only [memo_fn] at sent left right
+  simp only [lincheckTables, entry_ofFn, sent, left, right]
+  rfl
 
 /-- The claim after a round with message q at the coin r. In characteristic 2, q(0) = claim + q(1). -/
 def update (claim : A) (q : A × A) (r : E) : A :=
@@ -114,6 +124,31 @@ def lincheckWitness (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) :
   if c < 2 ^ S.kLog then sum (2 ^ S.blocksLog) fun o => if bit z (o * 2 ^ S.kLog + c) then eqAt (S.outer ρ) o else 0
   else 0
 
+/-- `lincheckCircuit`'s entries, from the matrices' rows (`circuitTable_eq`): row i adds its weight at each column it
+lists. -/
+def circuitTable (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m - 6) → E) (α β : E) :
+    Vector E (2 ^ S.kLog) :=
+  let skip := Vector.ofFn (lagrange z)
+  let rows := entryMod (eqTable (S.inner ρ))
+  let put := fun (w : E) (out : Vector E (2 ^ S.kLog)) (c : Fin (2 ^ S.kLog)) => out.set c.val (out[c.val] + w)
+  let out := Fin.foldl (2 ^ S.kLog) (fun out i =>
+    let w := skip[i.val % 64] * rows (i.val / 64)
+    (S.rowsB i).foldl (put w) ((S.rowsA i).foldl (put (w * α)) out)) (Vector.replicate _ 0)
+  put β out S.pin
+
+/-- `lincheckWitness`, tabulated (`witnessTable_fn`). -/
+def witnessTable (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) : Memo E :=
+  let eq := entryMod (eqTable (S.outer ρ))
+  memo (2 ^ S.kLog) fun c =>
+    if c < 2 ^ S.kLog then sum (2 ^ S.blocksLog) fun o =>
+      if bit z (o * 2 ^ S.kLog + c) then eq o else 0
+    else 0
+
+theorem witnessTable_fn (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) :
+    (witnessTable S ρ z).fn = lincheckWitness S ρ z := by
+  simp only [witnessTable, memo_fn, entryMod_eqTable]
+  rfl
+
 /-- The skip weights at the last coin, on the first 64 entries. -/
 def skipWeights (lagrange : E → Fin 64 → E) (last : E) : Nat → E := fun s => if h : s < 64 then lagrange last ⟨s, h⟩ else 0
 
@@ -125,9 +160,9 @@ def lincheckPoint (S : Constraints) (r : Fin (S.kLog - 6) → E) (ρ : Fin (S.m 
 its response is the rounds' messages and the row. -/
 def lincheck (lagrange : E → Fin 64 → E) (S : Constraints) (z : Table S) (ev : Evaluations E E S)
     (c : LincheckCoins E S) : Claim E E S × LincheckResponse E S :=
-  let ((_, folded), (rounds, _)) :=
-    lincheckTables c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (lincheckWitness S ev.ρ z)
-  let row := fun s : Fin 64 => folded s.val
+  let circuit := circuitTable lagrange S ev.z ev.ρ c.α c.β
+  let witness := witnessTable S ev.ρ z
+  let (_, (rounds, row)) := lincheckTables c.rounds (entryOr 0 circuit) witness.fn
   (⟨dot row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, ⟨rounds, row⟩)
 
 /-- **The lincheck's check**: the claim the rounds and the row leave, and the one equation, the folded circuit's. -/

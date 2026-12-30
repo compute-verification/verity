@@ -90,7 +90,7 @@ theorem outer_one (elements : List F) (nodup : elements.Nodup) {m : ℕ} (pinned
     (Nat.le_trans (hits.union _ (List.finRange (m - 13)) (fun i coins => coins i = 1)
       (fun _ => 1 * elements.length ^ (m - 13 - 1))
       fun i _ => hits_coin elements 1 (m - 13) i (fun _ e => e = 1) (fun _ _ _ => rfl)
-        fun _ => hits_one_coin elements nodup) (Nat.le_of_eq ?_))
+        fun _ => hits_value elements nodup 1) (Nat.le_of_eq ?_))
   · simp only [outerPoint] at h
     split_ifs at h with low
     · exact absurd h (none _)
@@ -105,6 +105,22 @@ theorem product_false (claim a b a' b' : F) (wrong : claim ≠ a' * b') (holds :
   exact wrong (by rw [holds, h.1, h.2])
 
 /-! ## The rounds' claims, and the cover -/
+
+/-- From two different claims, the zerocheck's next claims at a coordinate other than 1 agree at no more than 2
+coins. -/
+theorem zerocheckRound_apart [CharP F 2] (elements : List F) (nodup : elements.Nodup) (x : F) (one : x ≠ 1) (b b' : F)
+    (g g' : F × F) (ne : b ≠ b') :
+    hits elements (fun e => zerocheckRound x b g e = zerocheckRound x b' g' e) ≤ 2 := by
+  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
+  have unit : (1 + x) ≠ 0 := fun h => one (by linear_combination h - two)
+  refine Nat.le_trans (hits.mono elements fun e h => (show (g.2 - g'.2) * e ^ 2 +
+      (((b + g.1 * x) * (1 + x)⁻¹ - (b' + g'.1 * x) * (1 + x)⁻¹) + (g.1 - g'.1) + (g.2 - g'.2)) * e +
+      ((b + g.1 * x) * (1 + x)⁻¹ - (b' + g'.1 * x) * (1 + x)⁻¹) = 0 by
+    simp only [zerocheckRound] at h; linear_combination h)) (hits_quadratic elements nodup _ _ _ ?_)
+  rintro ⟨h2, h1, h0⟩
+  have hu := inv_mul_cancel_right₀ unit (b + g.1 * x)
+  have hu' := inv_mul_cancel_right₀ unit (b' + g'.1 * x)
+  exact ne (by linear_combination -hu + hu' + (1 + x) * h0 - x * (h1 - h0 - h2))
 
 /-- **A zerocheck round's event**, the rounds' own count restated on the claims: with no outer coordinate 1, from a
 false claim before round i the claim after it is true at no more than 2 values of the round's coin. -/

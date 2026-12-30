@@ -1,5 +1,4 @@
 import constructions.FlockTyped.Session
-import constructions.FlockTyped.Extractor
 import constructions.FlockTyped.Masked
 import constructions.FlockTyped.OpeningProver
 import constructions.FlockTyped.Hidden
@@ -10,80 +9,103 @@ import constructions.FlockTyped.Inner
 import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
+import constructions.FlockTyped.OpeningTables
+import constructions.FlockTyped.RingSwitchTables
+import constructions.FlockTyped.SessionTables
+import constructions.FlockTyped.MaskedTables
+import constructions.FlockTyped.Statement
 import constructions.FlockTyped.Conversation
 import constructions.FlockTyped.MaskedConversation
 
-/-! # Flock, its top layer
+/-! # Flock and masked Flock, as ordinary functions
 
-For a circuit and commitments to chosen tuples of its wires (Core's `CircuitStatement`), the prover knows one
-assignment of the wires that satisfies every claimed gate, and an opening of every commitment to that assignment's
-values (`Relation`). Flock proves it through constraints the verifier computes from the statement (`constraints`,
-`Satisfies`), which a table satisfies exactly where it encodes such an opening (`EncodeCorrect`, `DecodeCorrect`).
+An argument of knowledge for Core's circuit statements: a circuit with commitments to chosen tuples of its wires
+(`CircuitStatement`; `DecidedStatement` adds a decision of which gates it claims). The prover holds an `Opening`, one
+assignment of the wires and the commitments' blinds, that satisfies `Relation`. The verifier computes `constraints`
+from the statement, the prover a table of bits from its opening (`encode`), and a table satisfies the constraints
+exactly where it encodes an opening (`encode_correct`, `decode_correct`; `Statement.lean`).
 
-The prover commits a table of bits; the verifier draws two link points; then two repetitions, each four phases on
-the one root, and after the last coin the openings of both. Each phase is an argument (`Session.lean`): one computation
-from the table, the claim in and the coins to (what the next phase needs, the response) (`zerocheck`, …), and one
-pure check of a response to (the claim out, the equations that must hold) (`checkZerocheck`, …), at any sent
-numbers A over the coins E. `session` and `equations` compose them; `flock` decides every equation. Masked Flock's
-`maskedSession` and `maskedFlock` (`MaskedSession.lean`) run the same first three phases behind pads, a masked opening,
-and an inner argument for the equations the pads hide.
+`session` is the honest prover and `flock` the verifier's check (`Session.lean`). The prover commits to the table; the
+verifier draws two link points; two repetitions follow on that one commitment, each of four phases (`zerocheck`,
+`lincheck`, `ringSwitch`, `opening`), and the openings of both come after the last coin. A phase is one computation,
+which returns what the next phase needs and its response, and one check of a response, which returns the claim after
+it and the equations owed (`repetition`, `checkRepetition`, `equations`). Masked Flock (`maskedSession`,
+`maskedFlock`; `MaskedSession.lean`) runs the first three phases behind pads, a masked opening (`hiddenOpening`,
+`checkHidden`) and an inner argument for the equations the pads hide (`innerProof`, `checkInner`).
 
-| phase | the prover sends | the verifier's coins | the equations | the claim after | error term |
-|---|---|---|---|---|---|
-| link | the root | two link points | none | two claims per region | `link` |
-| zerocheck | rows ab and c; m−6 quadratics; a, b | outer point (m−13), z, one per round | the product claim = a·b | `Evaluations` a, b, c | `zerocheck` |
-| lincheck | kLog−6 quadratics; a row of 64 | α, β, one per round, a last | the folded circuit's | one `Claim` | `lincheck` |
-| ring switch | 128 slices a claim | seven a claim; one a claim to batch | one a claim | `Batched` Σ f·b = T | `ringSwitch` |
-| opening | per level: quadratics, a root, samples; the word | per level: folding, samples, queries | on the openings, and the paths | none | `opening` |
-
-The phases' two sumchecks run on tables (`Lincheck.lean`, `Zerocheck.lean`): `lincheckTables` and `zerocheckTables`
-are the honest computations, `check`, `update` and `zerocheckRound` the verifier's. Both are one list of rounds on two
-tables (`TableRounds.lean`), each with its own halving, message and move of the claim. `Sumcheck.lean`
-is their loop as one graph of Core's (`round`, `sumcheck`), `Masked.lean` the same loop behind pads, and `Loop.lean`
-its run against any prover; their laws are under `security/Proofs/Constructions/FlockTyped/`. The lincheck phase is
-defined from them (`lincheck`, `checkLincheck`), and its law `LincheckCorrect` is proved (`lincheck_phase_correct`); so is the zerocheck phase (`zerocheck`, `checkZerocheck`, on the
-skip domain's data `SkipDomain` and the seven fixed coordinates), whose law `ZerocheckCorrect` is proved
-(`zerocheck_phase_correct`). Its one equation is a `Product` of two sent numbers, which masked Flock hands to the inner
-proof. The ring switch (`ringSwitch`, `checkRingSwitch`, on E as 128 bits, `Packing`) and the link (`link`,
-on the regions' free and fixed bits) are `RingSwitch.lean`'s and `Link.lean`'s; the ring switch's law
-`RingSwitchCorrect` is proved (`ringSwitch_correct`), and so is the link's, `LinkCorrect` (`link_correct`). The opening
-(`opening`, `checkOpening`, its cap `commitment`) is `Opening.lean`'s and `OpeningProver.lean`'s, on the levels of
-`OpeningSchedule.lean` and the paths of `OpeningPaths.lean`, its domain,
-hashes, salts and position reading as data, and its packing the ring switch's; its law `OpeningHolds` is proved
-(`opening_holds`). Composed, the honest repetition passes `checkRepetition` and Flock accepts the honest session
-(`RepetitionCorrect`, `SessionCorrect`, proved as `repetition_correct`, `session_correct`) on coins whose drawn outer
-coordinates are not 1 and whose opening's have the schedule's lengths. The ring switch's slices are numbers of E in Flock and in
-masked Flock alike, sent in the clear, so its check reads their bits from E; masked, only the claims' values are forms.
-
-Masked, each repetition has `padCount` pads, one a `Slot` in the deployed order (`Pads.lean`): the prover adds them to
-its response (`cover`), the verifier holds the covered numbers as forms in them (`read`), and the zerocheck's product
-becomes a row (`Product.row`) and the repeated c a number the c rows run through (`through`). The inner argument
-(`Inner.lean`: `innerProof`, `checkInner`, over the pads' root `padsRoot`, at any digest) proves the rows and
-the triple's (`tripleRows`) at once. `maskedFront` runs a repetition's first three checks on the read response and
-returns the plain front's results with the five rows it owes, by position. `maskedRepetition` and
-`checkMaskedRepetition` (`MaskedRepetition.lean`) join the front, the masked opening (`hiddenOpening`, `checkHidden`) and
-the inner argument, whose rows are the front's five, the hand-over's two and the triple's three. The masked session is
-two such repetitions on one hidden commitment of the table, its mask slot filled, each with its own pads, pads' root and
-inner proof; `maskedFlock` accepts every session the honest prover sends (`MaskedSessionCorrect`, proved as
-`masked_session_correct`).
-
-zerocheck's c (`Evaluations.cClaim`) skips lincheck for the ring switch (`gather`). The openings come after every
-coin, so the opening's check is owed until then (`checkRepetition`).
+In Core's design. Computation: none: a base argument about a declared circuit, whose opening the prover holds.
+Construction: none of its own and no useful output; its correctness laws are `session_correct` and
+`masked_session_correct`, the check accepts the honest session. Response: the table's commitment, each phase's
+replies, and after the last coin the openings: at each level a root, samples and the opened rows with their paths.
+Handoff: not applicable: what SPOT's interface to a base argument reads is knowledge soundness, stated here as
+`KnowledgeSoundness` and not yet proved of `flock`. Program form: every phase, `session` and `flock` are plain Lean
+functions, and where one runs from a table the table is proved equal to the function (`Memo.lean`). The order of
+the turns is `conversation` (masked: `maskedConversation`), a chain of Common's turns on Core's execution: each
+message one value of the response, each draw one group of the coins, the verdict `flock` on what is read back.
 
 ## (i) What the prover has to solve
 
-Fixed before each coin: before the link points the root, of the table and tape alone; before each coin, every
-message before it, which the protocol's graph, built elsewhere from these rounds, says. The statement is a Lean
-parameter no message carries and fixes every size.
+Fixed before each challenge:
+* Before the first: the statement, a Lean parameter no message carries, which fixes every size (`constraints`).
+* Before the link points: the commitment to the table (`commitment`), computed from the opening and the tape alone.
+* Before each draw: every message before it. `messages_of_coinsBefore`, for any prover of `conversation`: coins
+  that agree before a move give the same messages before it. `session_causal`: the honest session's messages, turn
+  by turn, are fixed by the coins before them.
+
+Still the prover's choice: the opening, and the tape: the salts of the leaves, and in masked Flock the pads and the
+filling of the mask slot (`MaskedTape`).
 
 ## (ii) What acceptance establishes
 
-Statements only. `Completeness` and, for masked Flock, `Simulation` on the ordinary functions; `KnowledgeSoundness`, any
-prover, on the protocol taken as an argument, within `Errors.bound`: link + repetition × repetition + the
-commitment's break + the extractor's failures; each phase's law `…Correct`. Per-phase soundness lives with each phase.
+* `session_correct`, `masked_session_correct`. ONE execution, the honest prover: `flock` accepts `session`'s
+  response for a table of 2^22 to 2^35 bits, a tape that holds the salts, coins of the schedule's lengths and no
+  drawn outer coordinate of a zerocheck equal to 1; `maskedFlock` accepts every session `maskedSession` sends, for
+  a table from 2^25 bits with an unread mask slot and coins of the deployed lengths. No assumption.
+* `statement_complete`, `masked_statement_complete`. COUNT over every tape and every coin tuple of the schedule's
+  lengths (`uniformDraws`, `maskedUniformDraws`) at the deployed field, the honest prover, any statement and any
+  opening that satisfies `Relation`: the draws on which the check refuses are at most the draws' number over 2^122,
+  for a table of 2^22 bits (masked: 2^25) to 2^35. No assumption; what is asked is decidable: the table's size in
+  that range and, masked, tapes that hold the salts.
+* `run_law`, `honest_law`. ONE execution of `conversation`, on codecs that read back what they write (`Codecs`) and
+  coins of the schedule's lengths: any prover's run is accepted exactly where every message comes, the response
+  reads and `flock` accepts it; the honest prover's response is `session`'s (tables of 2^22 to 2^35 bits). No
+  assumption.
+* `conversation_complete`, `Deployed.conversation_statement_complete`. COUNT: the completeness above, of the honest
+  prover's run of `conversation`, over the same draws with the same error.
+* `verifyBytes_iff`. ONE execution: on every record text and proof files the check read from the wire's bytes,
+  `verifyBytes`, accepts exactly when the deployed verifier `Flock.verify` does, at a statement under hm96 with
+  SHA-512 that retains its rounds and whose ranges fit their slots. Checks on the statement; no assumption.
+* `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`, `typed_complete_of_fitted_play`.
+  PROBABILITY over the verifier's live coins, any prover: the headlines of `constructions/Flock` with this library's
+  `verify` deciding, on that library's graph. Errors, hypotheses and the break returned are that entry's.
+* `maskedVerifyBytes_iff`. ONE execution: `maskedVerifyBytes` accepts exactly the bytes the deployed masked verifier
+  `Flock.Zk.verify` accepts, at such a statement with narrow leaves. Checks on the statement; no assumption.
+* `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_complete_of_fitted_play`,
+  `masked_shvzk_of_fitted_play`. PROBABILITY over the verifier's live coins: the masked headlines of
+  `constructions/Flock` with this library's masked `verify` deciding, on that library's graph; the last is for an
+  honest verifier and assumes the leaf hash hides. Errors and hypotheses are that entry's.
+* `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
+  rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most
+  2n of every |E| coin tuples, |E| the field's size. No assumption.
+
+Not established: knowledge soundness of `flock` and zero knowledge of `maskedFlock`: `KnowledgeSoundness` and
+`Simulation` are statements, proved of no run of this library's `conversation`; a law for the honest run of
+`maskedConversation`, whose prover as defined here decides to stop from coins drawn after messages it has sent; any
+bound on the prover's time.
 
 ## (iii) How Verity uses it
 
-SPOT reads `KnowledgeSoundness`, whose extractor returns an opening of the circuit statement. Open with Core:
-the forms take one Coins and Transcript type for every statement, where Flock's are sized by `constraints s`, so
-each headline is per statement at Core's `Statement := Unit`. -/
+Nothing of Verity's reads this library yet: SPOT's base argument is `constructions/Flock`. The first missing
+hypothesis is `KnowledgeSoundness` of `flock` on the run of any prover, with an extractor that returns an `Opening`
+of the circuit statement.
+
+The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, which
+`maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).
+
+Parameter point: tables of 2^22 to 2^35 bits; two repetitions; a field of 2^128 elements; leaves with 1536 salt bits
+under SHA-512. `Example/Toy.lean` is a seven-gate statement, and
+`security/Proofs/Constructions/FlockTyped/Example/run.sh` runs `session` and `flock` on it at 2^22 bits.
+
+Do not conclude: that masked Flock hides its opening from a verifier that chooses its coins, which no theorem here
+says; that the example's commitment binds, since it is a toy; or that this prover is fast: it is the definition of
+the honest messages. -/

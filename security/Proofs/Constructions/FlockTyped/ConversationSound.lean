@@ -11,8 +11,8 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 
 variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
   {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (eval : ∀ {n}, Op n → Bits n → Bool)
-  (commit : Commitment Blind width) (constraints : CircuitStatement D commit → Constraints)
-  (decode : (s : CircuitStatement D commit) → Table (constraints s) → Opening D (Blind := Blind))
+  (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+  (decode : (s : DecidedStatement D commit) → Table (constraints s) → Opening D (Blind := Blind))
   [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
@@ -23,8 +23,8 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
     extractor's cost: `cheap`. Of the draws: `fit`, the repetitions' opening coins of the
     schedule's lengths; `frontSound` and `openingSound` at the run of every prover σ of the
     conversation, `linkSound`. No order hypothesis: the conversation's order law is what the two leaves rest on. -/
-theorem conversation_knowledge_sound (s : CircuitStatement D commit)
-    (decodeList : (s : CircuitStatement D commit) → (Nat → List Word) → List (Table (constraints s)))
+theorem conversation_knowledge_sound (s : DecidedStatement D commit)
+    (decodeList : (s : DecidedStatement D commit) → (Nat → List Word) → List (Table (constraints s)))
     (radius list : Nat) (points : List (LinkPoints E (constraints s)))
     (coins : List (RepetitionCoins E (constraints s))) (seeds : List (List (SessionCoins E (constraints s))))
     (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))

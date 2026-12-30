@@ -1,13 +1,95 @@
 module
 
+public import security.Proofs.Examples.Transfer.LongHardness
 public import security.Proofs.Examples.Transfer.RowCost
+public import security.Proofs.Examples.Transfer.RowTests
 
-/-! How small can the checked table be? This is a limitation of the
-    particular sufficient inequality in LongDot.transfer when instantiated
-    with the two-bank masks and the cap from Shared.honest. -/
+/-! The gate cost of the two-bank construction. Compare the cost of the
+    honest circuit with the checkpoint lower bound. Then ask how small
+    the table can be for this particular sufficient inequality. -/
 
 @[expose] public section
 set_option autoImplicit false
+
+namespace Verity.Transfer.LongDot.Shared.Example
+open Program EdgeProducts
+
+abbrev tiles := 2^13
+abbrev side := 2^18
+abbrev terms := 256
+abbrev tags := 512
+abbrev rate := 2^15
+abbrev cells := tiles*(side*side)
+abbrev cap := cost tiles side terms tags
+abbrev errors := cells/rate
+abbrev retained (r : Nat) := cells - (2*4*(89*64-1)*(tags*side) + 256*(cells/r))
+abbrev retain := retained rate
+abbrev V := Source tiles terms tags
+abbrev J := Cell tiles side
+
+theorem grid : side ≤ tags*tags := by decide
+
+/-- One matrix uses fewer than one fresh bit per 130,000 cells. -/
+theorem seed : 130000 * (4*tags*(terms+1)) < side*side := by decide
+
+theorem fits {h : Nat} (port : Layout tiles side terms h) :
+    (@X V h) ⟶[BitOp.eval,fun _ => True,cap] answer (label grid) port := honest _ port
+
+/-- At any fixed operands, a circuit for the entire declaration must supply
+    its checkpoints. Count the sources of those checkpoints alone. -/
+theorem checkpoint_bound {h a d e keep : Nat} (port : Layout tiles side terms h) (x : Bits h)
+    {rs : List (V → Bool)} (coins : Uniform rs)
+    (depth : d + 1 = 89*a) (room : keep + 2*4*d*(tags*side) + 256*e ≤ cells) :
+    SizeLowerBound rs (fun z => X (x,z)) (fun z => answer (label grid) port (x,z))
+      (keep * (terms * 5)) 1 (2^a) := by
+  rintro E c ⟨C,cost,feed,read,ok⟩ small
+  apply Nat.le_of_not_gt
+  intro often
+  let pin := read ∘ Sum.inl
+  have high : rs.length < 2^a * hits rs (fun z =>
+      near (output (label grid) port) e x z (trace C feed X (x,z) ∘ pin)) := by
+    rw [Nat.one_mul] at often
+    refine Nat.lt_of_lt_of_le often (Nat.mul_le_mul_left _ (hits.mono _ ?_))
+    intro z hz
+    have eq : trace C feed X (x,z) ∘ pin = output (label grid) port (x,z) :=
+      congrArg (· ∘ Sum.inl) (ok z hz)
+    unfold near
+    rw [eq]
+    exact Nat.le_trans (Nat.le_of_eq (List.countP_eq_zero.mpr (by simp [wrong]))) (Nat.zero_le _)
+  have lower := LongDot.sources
+    (output (label grid) port) (tests (labels grid) port) coins
+    depth room x feed pin high
+  exact Nat.not_le_of_gt small (Nat.le_trans lower (Nat.le_trans (List.length_filter_le _ _) cost))
+
+theorem hardness {h : Nat} (port : Layout tiles side terms h) (x : Bits h)
+    {rs : List (V → Bool)} (coins : Uniform rs) :
+    SizeLowerBound rs (fun z => X (x,z)) (fun z => answer (label grid) port (x,z))
+      (retain * (terms * 5)) 1 (2^64) :=
+  checkpoint_bound (d := 89*64-1) (e := errors) port x coins (by decide) (by decide)
+
+/-- Exact agreement permits zero checkpoint errors. -/
+abbrev floorF := (cells - 2*4*88*(tags*side))*(terms*5)
+
+theorem exact_hardness {h : Nat} (port : Layout tiles side terms h)
+    {rs : List (V → Bool)} (coins : Uniform rs) {F : Nat}
+    (run : Size (@X V h) (answer (label grid) port) F) : floorF ≤ F := by
+  obtain ⟨C,l,feed,p,ok⟩ := run
+  let x : Bits h := fun _ => false
+  have lower := checkpoint_bound (d := 88) (a := 1) (e := 0)
+    (keep := cells - 2*4*88*(tags*side)) port x coins (by decide) (by decide)
+  apply Nat.le_of_not_gt
+  intro small
+  have bound := lower (fun _ => True) F ⟨C,l,feed,p,fun z _ => ok (x,z) trivial⟩ small
+  have pos := List.length_pos_of_mem (coins.full (fun _ => false))
+  have eq : hits rs (fun _ => True) = rs.length :=
+    List.countP_eq_length.mpr (by simp)
+  rw [eq] at bound
+  omega
+
+/-- Over 95% of the entire cap, conditional on frequent agreement. -/
+theorem fraction : 95 * cap ≤ 100 * (retain * (terms * 5)) := by decide
+
+end Verity.Transfer.LongDot.Shared.Example
 
 namespace Verity.Transfer.LongDot.Shared.Scale
 
@@ -103,7 +185,7 @@ theorem minimum {t m n b d e keep u v f w : Nat}
     _ = _ := by rw [Nat.mul_pow]; unfold S; ac_rfl
 
 /-- At least one error per 32768 cells allowed. Use the same depth
-    89*64 as LongDot.challenge_hard. The bounds here count slots in
+    89*64 as LongDot.sources. The bounds here count slots in
     the whole table, even though an audit reads only a sample. -/
 theorem floor95 {t m n b e keep : Nat}
     (pos : 0 < slots t m n) (grid : m ≤ b*b)

@@ -1,5 +1,7 @@
 import Proofs.Constructions.FlockTyped.FrontCount
 import Proofs.Constructions.FlockTyped.ConversationLaw
+import Proofs.Constructions.FlockTyped.CausalTurns
+import Proofs.Constructions.FlockTyped.SessionCausal
 
 /-! The front's soundness at any prover's run of the conversation (`front_sound`, the skeleton's `FrontSound`): each of
 repetition w's front messages, read from its move, is a function of the coins drawn before it (`frontOf`, `Causal` by
@@ -15,11 +17,6 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 section order
 variable {E : Type} (coin : Codec E) (numberBits : Nat)
 local notation "num" => Format.number coin numberBits
-
-theorem length_frontDraws (S : Constraints) (rc : RepetitionCoins E S) :
-    (frontDraws coin numberBits rc).length = drawCount (frontTurns S numberBits) := by
-  simp only [frontTurns, drawCount_append, drawCount_rounds, frontDraws, List.length_append, List.length_ofFn]
-  simp [drawCount, Move.isDraw, List.countP_cons]
 
 theorem fin2 (w : Fin 2) : w = 0 ∨ w = 1 := by fin_cases w <;> simp
 
@@ -89,7 +86,7 @@ theorem front_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move)
       coinsBefore coin numberBits c' (repetitionMove S numberBits w + X.length + 1) := by
   obtain ⟨-, -, draws⟩ := session_move numberBits S w X Y shape
   have le : drawCount X ≤ drawCount (frontTurns S numberBits) := by rw [shape, drawCount_append]; omega
-  have lenF := fun rc => length_frontDraws coin numberBits S rc
+  have lenF := fun rc => length_frontDraws coin numberBits S rc numberBits
   unfold coinsBefore
   rw [draws, sessionDraws_eq, sessionDraws_eq, pts]
   rcases fin2 w with rfl | rfl
@@ -354,8 +351,7 @@ theorem shape_ringSwitch (k : Nat) (hk : k < S.claims) :
 theorem counts_zerocheck (i : Nat) : (zerocheckBefore S bits i).length = 3 + 2 * i ∧
     sendsIn (zerocheckBefore S bits i) (zerocheckBefore S bits i).length = 1 + i ∧
     drawCount (zerocheckBefore S bits i) = 2 + i := by
-  have := sendsIn_rounds i bits
-  simp only [sendsIn, List.take_length] at this
+  have : (rounds i bits).countP (fun t => !t.isDraw) = i := sendCount_rounds i bits
   refine ⟨?_, ?_, ?_⟩
   · simp [zerocheckBefore, length_rounds]; omega
   · simp only [zerocheckBefore, sendsIn, List.take_length, List.countP_append, this]; simp [Move.isDraw]
@@ -365,8 +361,8 @@ theorem counts_lincheck (i : Nat) : (lincheckBefore S bits i).length = 6 + 2 * (
     sendsIn (lincheckBefore S bits i) (lincheckBefore S bits i).length = 2 + (S.m - 6) + i ∧
     drawCount (lincheckBefore S bits i) = 4 + (S.m - 6) + i := by
   obtain ⟨l, s', d⟩ := counts_zerocheck S bits (S.m - 6)
-  have := sendsIn_rounds i bits
-  simp only [sendsIn, List.take_length] at this s'
+  have : (rounds i bits).countP (fun t => !t.isDraw) = i := sendCount_rounds i bits
+  simp only [sendsIn, List.take_length] at s'
   refine ⟨?_, ?_, ?_⟩
   · simp [lincheckBefore, length_rounds, l]; omega
   · simp only [lincheckBefore, sendsIn, List.take_length, List.countP_append, this, s']; simp [Move.isDraw]; omega
@@ -377,8 +373,8 @@ theorem counts_ringSwitch (k : Nat) :
     sendsIn (ringSwitchBefore S bits k) (ringSwitchBefore S bits k).length = 3 + (S.m - 6) + (S.kLog - 6) + k ∧
     drawCount (ringSwitchBefore S bits k) = 5 + (S.m - 6) + (S.kLog - 6) + k := by
   obtain ⟨l, s', d⟩ := counts_lincheck S bits (S.kLog - 6)
-  have := sendsIn_rounds k (7 * bits)
-  simp only [sendsIn, List.take_length] at this s'
+  have : (rounds k (7 * bits)).countP (fun t => !t.isDraw) = k := sendCount_rounds k (7 * bits)
+  simp only [sendsIn, List.take_length] at s'
   refine ⟨?_, ?_, ?_⟩
   · simp [ringSwitchBefore, length_rounds, l]; omega
   · simp only [ringSwitchBefore, sendsIn, List.take_length, List.countP_append, this, s']; simp [Move.isDraw]; omega
@@ -390,7 +386,7 @@ section bridge
 variable {E Digest : Type} [Field E]
   (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
   {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints) (s : CircuitStatement D commit) (σ : Strategy)
+  (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
 local notation "num" => Format.number coin numberBits
 local notation "ts" => sessionTurns (constraints s) numberBits
 local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)

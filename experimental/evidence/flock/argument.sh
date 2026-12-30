@@ -37,7 +37,7 @@ trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
 # What the executable links, in import order: Core's modules, then the lane's.
 lane=(constructions/Flock/{Rounds,Session,Statement,Spot,Masked})
-for m in verity/protocols/{Message,Encoding} verity/Dataflow verity/protocols/Dataflow verity/circuits/{Description,Partition} \
+for m in verity/protocols/{Message,Encoding} verity/{Wires,Program,Instruction} verity/protocols/Dataflow verity/circuits/{Description,Partition} \
     verity/runtime/Runtime security/Properties/Argument security/Definitions/Protocols/{Circuit,Layout} \
     verity/protocols/proof/{Sampling,SPOT} \
     evidence/Constructions/{Subset,Flock/Frames} constructions/Flock/Inlined evidence/Constructions/Flock/Plain "${lane[@]}"; do

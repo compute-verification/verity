@@ -227,28 +227,6 @@ theorem length_chainMessages (ts : List Move) (σ : Strategy) (d : List Message)
   unfold chainMessages
   rw [length_said_turns, length_actions]
 
-theorem rounds_succ (n b : Nat) : rounds (n + 1) b = [.send, .draw b] ++ rounds n b := by
-  simp [rounds, List.replicate_succ]
-
-theorem rounds_split (b : Nat) : ∀ (n i : Nat), i < n → rounds n b = rounds i b ++ .send :: .draw b :: rounds (n - i - 1) b
-  | n + 1, 0, _ => by simp [rounds_succ, show rounds 0 b = [] from rfl]
-  | n + 1, i + 1, h => by
-    rw [rounds_succ, rounds_succ, rounds_split b n i (by omega)]
-    simp
-
-theorem length_rounds (n b : Nat) : (rounds n b).length = 2 * n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [rounds_succ]; simp [ih]; omega
-
-theorem sendsIn_rounds (n b : Nat) : sendsIn (rounds n b) (rounds n b).length = n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    simp only [sendsIn, List.take_length] at ih ⊢
-    rw [rounds_succ, List.countP_append, ih]; simp [Move.isDraw]; omega
-
-
 /-! ## Readers -/
 
 /-- **A reader that reads exactly k messages**, whatever they say. -/

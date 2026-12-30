@@ -86,3 +86,7 @@ globs = ["constructions.FlockTyped", "constructions.FlockTyped.+"]
 [[lean_lib]]
 name = "ConstructionExamples"
 globs = ["constructions.examples.+"]
+
+[[lean_exe]]
+name = "forced-reads"
+root = "evidence.ForcedReads"

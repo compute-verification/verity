@@ -23,7 +23,7 @@ private def replay (g : RoundList Input) (d : Message) (t u : Option Message)
       | .second extra => pure (some (List.ofFn (if extra then e else b)))) xs
   history.toOption.bind fun h => h.back?.join
 
-set_option maxHeartbeats 700000 in
+set_option maxHeartbeats 3000000 in
 /-- Fix the declaration before sampling. A verdict of one in the padded
     run is exactly a one in the selected member plus canonical padding.
     Replies may be arbitrary, malformed or absent. -/
@@ -33,10 +33,14 @@ theorem padded_iff (d : Message) (t u : Option Message) (a c : Bits 2) (b e : Bi
   unfold inner
   cases t with
   | none =>
+    have missing : replay padded d none u a c b e = none := by with_unfolding_all rfl
+    rw [missing]
     cases u <;> cases h : again d <;> change none = some [true] ↔ none = some [true] ∧ _ <;> simp
   | some t =>
     cases u with
     | none =>
+      have missing : replay padded d (some t) none a c b e = none := by with_unfolding_all rfl
+      rw [missing]
       cases h : again d
       · change none = some [true] ↔ _
         simp

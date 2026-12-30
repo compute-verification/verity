@@ -9,7 +9,7 @@ public import security.Proofs.Protocols.SPOT
 @[expose] public section
 set_option autoImplicit false
 namespace Rounds.Normalize
-open Verity Dataflow
+open Verity Dataflow Verity.Dataflow.Program
 variable {I : Inputs} {p v : Party} {X Y Z : Type} {n : Nat}
 
 private theorem replay_comp (g : Protocol (Send I p v) X Y) (k : Protocol (Send I p v) Y Z)
@@ -29,9 +29,9 @@ private theorem returned (f : Y → X) (x : X → Message) :
 
 private theorem iteration (g : Fin n → Protocol (Send I p v) (Fin 0 ⊕ X) (Fin 0 ⊕ Y))
     (x : Batch (Fin 0) n X → Message) :
-    replay (scan g) x = iterateM (fun i => replay (g i)) x := by
+    replay (unroll g) x = iterateM (fun i => replay (g i)) x := by
   unfold replay
-  simp only [foldActions,foldM_scan]
+  rw [foldActions_unroll]
 
 private theorem noCarry (x : Fin 0 ⊕ X → Message) :
     Sum.elim Fin.elim0 (fun j => x (.inr j)) = x := by
@@ -90,6 +90,9 @@ private theorem prepared {K : Type} (f : WireFn n K) (args : Fin n → X)
     replay (.letOp (.compute f) args g) x = replay g (Sum.elim x (f (x ∘ args)).get) := by
   simp only [replay,foldActions_compute]
   rfl
+
+private theorem computed {K : Type} (f : WireFn n K) (x : Fin n → Message) :
+    replay (I := I) (p := p) (v := v) (.prim (.compute f)) x = pure (f x).get := rfl
 
 /-- The list supplied to map fixes the arguments in order. Invalid
     selection and overflow fail before any argument can consume a reply. -/
@@ -157,8 +160,8 @@ theorem checkStatements_calls {k : Nat} (select : (Fin k → Message) → Option
     (x : Fin k → Message) (ts : Transcript I v)
     (yes : (replay (checkStatements select n argument) x).run ts = some (fun _ => [true],[])) :
     ∃ ms, select x = some ms ∧ Calls argument ms ts := by
-  simp only [checkStatements,atom,replay_comp,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff,
-    prepared,WireFn.single,Thunk.pure,Thunk.get,returned,StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at yes
+  simp only [checkStatements,computed,replay_comp,StateT.run_bind,Option.bind_eq_bind,Option.bind_eq_some_iff,
+    WireFn.single,Thunk.pure,Thunk.get,StateT.run_pure,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at yes
   obtain ⟨⟨ys,tail⟩,run,ok,rfl⟩ := yes
   have all := congrFun ok ()
   change [decide (0 < n) && (List.ofFn ys).all (· == [true])] = [true] at all

@@ -1,4 +1,5 @@
 import constructions.FlockTyped.Conversation
+import Proofs.Constructions.FlockTyped.OpeningResidual
 
 /-! The coins read back from what is drawn: each reader of `Conversation.lean` reads the values its writer writes, in
 front of anything (`Reads`), so `readSessionCoins` reads every coin of the schedule's lengths back from its draws
@@ -133,10 +134,6 @@ theorem reads_query (lv : Level) (q : QueryCoins E) (fq : q.queries.length = lv.
 
 omit long back in
 theorem length_schedule (m : Nat) : (schedule m).length = levelsAt m := by simp [schedule]
-
-omit long back in
-theorem schedule_getD (m l : Nat) (h : l < levelsAt m) : (schedule m).getD l ⟨0, 0, 0, 0⟩ = levelAt m l := by
-  simp [schedule, List.getD_eq_getElem?_getD, h]
 
 omit long back in
 theorem levelsAt_ge (m : Nat) : 3 ≤ levelsAt m := by unfold levelsAt; repeat (first | omega | split)

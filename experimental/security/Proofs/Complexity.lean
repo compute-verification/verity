@@ -13,7 +13,7 @@ variable {Op : Nat → Type} {Run I J L O : Type} {c r k a p n m : Nat}
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (E : Run → Prop)
   {X : Run → I → Bool} {Y : Run → J → Bool} {Z : Run → L → Bool}
 
-private theorem route (h : X ⟶[eval, E, c] Y) (f : I → L)
+theorem route (h : X ⟶[eval, E, c] Y) (f : I → L)
     (wiring : ∀ w, E w → Z w ∘ f = X w) : Z ⟶[eval, E, c] Y := by
   obtain ⟨d,b,g,o,h⟩ := h
   refine ⟨d,b,f ∘ g,o,fun w hw => ?_⟩
@@ -21,25 +21,30 @@ private theorem route (h : X ⟶[eval, E, c] Y) (f : I → L)
   rw [wiring w hw]
   exact h w hw
 
+/-- Select outputs, allowing repetition and unused gate budget. -/
+theorem _root_.Verity.fits.readout {eval : ∀ {n}, Op n → Bits n → Bool} {E : Run → Prop}
+    (run : X ⟶[eval,E,c] Y) (pin : L → J) (budget : c ≤ r)
+    (ok : ∀ x, E x → Y x ∘ pin = Z x) : X ⟶[eval,E,r] Z := by
+  obtain ⟨C,size,feed,read,law⟩ := run
+  exact ⟨C,Nat.le_trans size budget,feed,read ∘ pin,fun x h =>
+    (congrArg (· ∘ pin) (law x h)).trans (ok x h)⟩
+
 theorem project (h : X ⟶[eval, E, c, k] Y) (f : L → J) :
     X ⟶[eval, E, c, k] (fun w => Y w ∘ f) := by
-  obtain ⟨μ,d,b,g,o,h⟩ := h
-  exact ⟨μ,d,b,g,o ∘ f,fun w hw => congrArg (· ∘ f) (h w hw)⟩
+  obtain ⟨μ,run⟩ := h
+  exact ⟨μ,run.readout f (Nat.le_refl _) (fun _ _ => rfl)⟩
 
 theorem relax (h : X ⟶[eval, E, c, k] Y) (hc : c ≤ r) (hk : k ≤ a) :
     X ⟶[eval, E, r, a] Y := by
   obtain ⟨μ,d,b,g,o,h⟩ := h
   let msg (w : Run) (i : Fin a) := if t : i.val < k then μ w ⟨i.val,t⟩ else false
-  refine ⟨msg,d,Nat.le_trans b hc,Sum.map id (Fin.castLE hk) ∘ g,o,?_⟩
-  intro w hw
-  have eq : joint X msg w ∘ Sum.map id (Fin.castLE hk) = joint X μ w := by
-    funext i
-    cases i with
-    | inl _ => rfl
-    | inr j => simp [joint,msg,j.isLt]
-  change d.evaluate eval ((joint X msg w ∘ Sum.map id (Fin.castLE hk)) ∘ g) ∘ o = Y w
-  rw [eq]
-  exact h w hw
+  refine ⟨msg,?_⟩
+  apply route eval E (c := r) ⟨d,Nat.le_trans b hc,g,o,h⟩ (Sum.map id (Fin.castLE hk))
+  intro w _
+  funext i
+  cases i with
+  | inl _ => rfl
+  | inr j => simp [joint,msg,j.isLt]
 
 /-- A dependency consumes no further bits exactly when an ordinary
     circuit on the available values suffices. -/

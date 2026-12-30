@@ -78,9 +78,9 @@ private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1
         else .prover (8*schedule.bound) (.reply (4+i)) fun x _ => some x
       | .coins w => .verifier (.coins (4+i),w)
     -- Keep the preceding message as the carry and each turn as an output.
-    (Dataflow.letOp (.action op) (fun _ => Sum.inl ())
+    (Dataflow.Program.letOp (.action op) (fun _ => Sum.inl ())
       (.ret fun _ => .inr ()) : Graph (Unit ⊕ Empty) (Unit ⊕ Unit))
-  let run := (Dataflow.scan body).rewire (J := Fin 1)
+  let run := (Dataflow.Program.unroll body).rewire (J := Fin 1)
     (Sum.elim (fun _ => 0) fun x => Empty.elim x.2)
   let check := fun xs : Fin (turns.size+1) → Message =>
     [verify profile schedule (xs 0) (List.ofFn fun i => xs i.succ)]

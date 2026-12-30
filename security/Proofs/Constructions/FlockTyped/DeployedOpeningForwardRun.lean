@@ -95,7 +95,7 @@ theorem run_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   have hla₀ : (levelAt m 0).lanes = sch.k0 := by rw [hk0]; rfl
   obtain ⟨hw0, hp0, hpos0, hrows0, hrow0⟩ := merkle_level hh salted m cap p t.rounds t.k 0 (by omega) _ hseam0 hq0
     hla0 hd0 hc0' hs0 cap (by simp [capOf]) p.initialProof.rows p.initialProof.siblings p.initialProof.salts
-    (by simp [openedAt]) _ (by rw [← Nat.add_zero t₁₃.k, coins_of er₁₃ ek₁₃ 0, hst₀, hla₀, if_pos (by omega)]; congr 1; omega) hnq0 hmc
+    (by simp [openedAt]) _ (by rw [← Nat.add_zero t₁₃.k, coins_of er₁₃ ek₁₃ 0, hst₀, hla₀, ite_eq_left (by omega)]; congr 1; omega) hnq0 hmc
   have hP0 : _root_.Flock.positions ((fun i => sch.levels.getD i default) 0) (t₁₃.rounds[t₁₃.k]!).coins =
       (positions (fun c : F128 => c.lo.toNat) (levelAt m 0) (t₁₃.rounds[t₁₃.k]!).coins.toList).toArray :=
     positions_at m 0 _ hs0 hd0 hq0 _ hnq0
@@ -106,12 +106,13 @@ theorem run_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     (t₁₁.rounds[t₁₁.k]!).coins (t₁₂.rounds[t₁₂.k]!).coins (t₁₃.rounds[t₁₃.k]!).coins (t₁₃.rounds[t₁₃.k + 1]!).coins
     ((t₁₁.rounds[t₁₁.k + 1]!).coins.getD 0 0) ((t₁₂.rounds[t₁₂.k + 1]!).coins.getD 0 0)
     ((t₁₆.rounds[t₁₆.k]!).coins.getD 0 0) yA yB mA mB mq
-    (by rw [← Nat.add_zero t₁₁.k, coins_of er₁₁ ek₁₁ 0, hst₀, hla₀]; all_goals (congr 1 <;> omega)) (by rw [one_of er₁₁ ek₁₁ 1, hst₀, hla₀]; all_goals (congr 1 <;> omega))
-    (by rw [← Nat.add_zero t₁₂.k, coins_of er₁₂ ek₁₂ 0, hst₀, hla₀]; all_goals (congr 1 <;> omega))
-    (by rw [one_of er₁₂ ek₁₂ 1, hst₀, hla₀]; all_goals (congr 1 <;> omega))
-    (by rw [← Nat.add_zero t₁₃.k, coins_of er₁₃ ek₁₃ 0, hst₀, hla₀]; all_goals (congr 1 <;> omega))
-    (by rw [coins_of er₁₃ ek₁₃ 1, hst₀, hla₀]; all_goals (congr 1 <;> omega))
-    (by rw [← Nat.add_zero t₁₆.k, one_of er₁₆ ek₁₆ 0, hst₀, hla₀]; all_goals (congr 1 <;> omega))
+    (by rw [← Nat.add_zero t₁₁.k, coins_of er₁₁ ek₁₁ 0, hst₀, hla₀]; congr 1)
+    (by rw [one_of er₁₁ ek₁₁ 1, hst₀, hla₀])
+    (by rw [← Nat.add_zero t₁₂.k, coins_of er₁₂ ek₁₂ 0, hst₀, hla₀]; congr 1; omega)
+    (by rw [one_of er₁₂ ek₁₂ 1, hst₀, hla₀]; congr 1; omega)
+    (by rw [← Nat.add_zero t₁₃.k, coins_of er₁₃ ek₁₃ 0, hst₀, hla₀]; congr 1; omega)
+    (by rw [coins_of er₁₃ ek₁₃ 1, hst₀, hla₀]; congr 1; omega)
+    (by rw [← Nat.add_zero t₁₆.k, one_of er₁₆ ek₁₆ 0, hst₀, hla₀]; congr 1; omega)
     (by subst hst0; exact hyA) (by subst hst0; exact hyB)
     (by rw [hla₀]; subst hst0; exact hmA) (by rw [hla₀]; subst hst0; exact hmB) (by rw [hla₀]; subst hst0; exact hmq)
     (by rw [hnα0, ← hq0]; have := Nat.lt_log2_self (n := (sch.levels.getD 0 default).q - 1); omega)
@@ -130,7 +131,7 @@ theorem run_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
     · rw [level_eq packing.pack _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]; rfl
     · simp [stepT, foldAt, capOf, List.range_succ]
     · simp only [stepT]; rw [level_eq packing.pack _ 0 _ _ _ _ _ _ _ _ _ _ _ _ _ rfl rfl]
-      simp [query, posOf, foldCoinsAt, queryCoinsAt, if_pos (show 0 + 1 < levelsAt m by omega)]
+      simp [posOf, foldCoinsAt, queryCoinsAt, ite_eq_left (show 0 + 1 < levelsAt m by omega)]
     · intro l hl; obtain rfl : l = 0 := by omega
       exact ⟨hw0, hp0⟩
     · subst hstL

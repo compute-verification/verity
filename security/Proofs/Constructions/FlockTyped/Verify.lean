@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.DeployedSessionSound
+import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Flock.Soundness.Discharge.Exec.FramesRep
 
 /-! **The new Flock verifier at the wire** (`verifyBytes`): the record and the two proof files decoded by the deployed

@@ -182,24 +182,4 @@ structure ZerocheckAnswered (m : ℕ) (digest cap : ByteArray) (p : _root_.Flock
   rounds_bytes : ∀ i < m - 6,
     AnswersL (t.rounds[t.k + 3 + i]!) (encs [.one (p.rounds[i]!).1, .one (p.rounds[i]!).2, .sq 1 1])
 
-/-- **The two zerochecks accept the same messages.** On a record that answers them, the deployed zerocheck accepts
-exactly when the proof's `finalC` is the typed c and the typed product holds. -/
-theorem zerocheck_accepts_iff (S : Constraints) (hm : 14 ≤ S.m) (digest cap : ByteArray)
-    (p : _root_.Flock.ZerocheckProof) (t : _root_.Flock.Transcript) (wf : RoundsWF t.rounds)
-    (answered : ZerocheckAnswered S.m digest cap p t) :
-    let r := checkZerocheck skip pinned S (zerocheckResponse S p) (zerocheckCoins S t.rounds t.k)
-    (∃ out t', bindAndZerocheck S.m digest cap p t = .ok (out, t')) ↔ p.finalC = r.1.c ∧ r.2.Holds := by
-  intro r
-  constructor
-  · rintro ⟨out, t', h⟩
-    have run := zerocheck_run S hm digest cap p t t' out wf h
-    exact ⟨run.1, run.2.1⟩
-  · rintro ⟨hc, hab⟩
-    obtain ⟨t', h, -⟩ := _root_.Flock.RecAlgebra.bindAndZerocheck_of_checks S.m hm digest cap p t answered.first
-      answered.outer answered.z answered.rounds answered.first_bytes answered.outer_bytes answered.z_bytes
-      answered.rounds_bytes rfl rfl (C := fun i => (t.rounds[t.k + 3 + i]!).coins) (fun _ _ => rfl)
-      ((zerocheck_c_eq S p t.rounds t.k).trans hc.symm)
-      (Prod.ext ((zerocheck_claim_eq S p t.rounds t.k).trans hab) rfl)
-    exact ⟨_, t', h⟩
-
 end Constructions.FlockTyped.Deployed
