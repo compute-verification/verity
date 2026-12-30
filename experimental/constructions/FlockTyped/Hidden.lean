@@ -80,19 +80,22 @@ def Blinds.lane (bl : Blinds E) (lv : Level) (l : Nat) : List E := (List.range l
 variable (c : E)
 
 /-- **Row p of level 0's hidden codeword**: the table's lanes, then the four extra lanes, each its lane's encoding plus
-    its padding's codeword, sent as `unpack` writes it. The numbers come first and `unpack` after them: a
-    word is a function of its bit, which would compute its number again at every bit read. -/
+    its padding's codeword, sent as `unpack` writes it. The numbers are computed first and `unpack` mapped
+    over them, because a `Word` is a function of its bit: unpacked in the same step, a number would be computed again
+    at every bit read. -/
 def hiddenRow (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) : List Word :=
   let wh := whats ω (svTable ω (lv.cols + 1)) p (lv.cols + 1)
   let basis := memo lv.tPad (xhatFrom wh (lv.cols + 1))
-  (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
-    unpack (x + padAt ω 0 c lv.cols (bl.lane lv l) p wh basis.fn)
+  let row := (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
+    x + padAt ω 0 c lv.cols (bl.lane lv l) p wh basis.fn
+  row.map unpack
 
 theorem hiddenRow_eq (unpack : E → Word) (lv : Level) (bl : Blinds E) (g : Nat → E) (p : Nat) :
     hiddenRow ω c unpack lv bl g p =
       (codeRow ω id lv g p ++ codeRow ω id { lv with lanes := 2 } bl.table p).zipIdx.map fun (x, l) =>
         unpack (x + padAt ω 0 c lv.cols (bl.lane lv l) p) := by
-  simp only [hiddenRow, memo_fn]
+  simp only [hiddenRow, memo_fn, List.map_map]
+  rfl
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
