@@ -77,7 +77,7 @@ theorem drawsIn_rank (S : Constraints) (bits : Nat) :
     simp [maskedRepetitionTurns, frontTurns]
   rw [e, drawsIn_split _ _ _ (by simp [rankMove, rounds]; omega)]
   simp only [drawCount_append, drawCount_rounds]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil] <;> omega
+  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
 
 theorem drawsIn_pair (S : Constraints) (bits : Nat) :
     drawsIn (maskedRepetitionTurns S bits) (pairMove S bits + 1) = drawCount (frontTurns S bits) + (lanesAt S.m 0 + 4) := by
@@ -91,7 +91,8 @@ theorem drawsIn_pair (S : Constraints) (bits : Nat) :
   have := lanesAt_pos S.m 0
   rw [e, drawsIn_split _ _ _ (by simp [pairMove, length_laneTurns]; omega)]
   simp only [drawCount_append, drawCount_laneTurns]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil] <;> omega
+  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
+  omega
 
 theorem drawsIn_beta (S : Constraints) (bits : Nat) :
     drawsIn (maskedRepetitionTurns S bits) (betaMove S bits + 1) =
@@ -102,7 +103,7 @@ theorem drawsIn_beta (S : Constraints) (bits : Nat) :
     simp [maskedRepetitionTurns, innerTurns]
   rw [e, drawsIn_split _ _ _ (by simp [betaMove]; omega)]
   simp only [drawCount_append]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil] <;> omega
+  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
 
 include long back
 
@@ -144,7 +145,8 @@ theorem MaskedCoins.stopsAt_fixed {S : Constraints} (earlier : List (MaskedCoins
     fun c => length_frontDraws coin numberBits S c.plain numberBits
   have cf : drawCount (frontTurns S numberBits) = 2 + (S.m - 6) + 2 + (S.kLog - 6) + 1 + (S.claims + 1) := by
     simp only [frontTurns, drawCount_append, drawCount_rounds]
-    simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil] <;> omega
+    simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
+    omega
   have A : (u == 1 && (List.finRange (S.m - 13)).any fun i => decide (c.plain.zerocheck.outer i = 1)) =
       (u == 1 && (List.finRange (S.m - 13)).any fun i => decide (c'.plain.zerocheck.outer i = 1)) := by
     by_cases hu : u = 1
@@ -178,7 +180,7 @@ theorem MaskedCoins.stopsAt_fixed {S : Constraints} (earlier : List (MaskedCoins
               k.opening.rounds.map (num).wide.write ++ queryDraws coin numberBits k.opening.query) ++
               rest) := fun k f fs rest e => by
         simp [hiddenOpeningDraws, e]
-      rw [hd _ _ _ _ e, hd _ _ _ _ e', List.take_left' (by simp [g₁] <;> omega), List.take_left' (by simp [g₁'] <;> omega)] at h
+      rw [hd _ _ _ _ e, hd _ _ _ _ e', List.take_left' (by simp [g₁]), List.take_left' (by simp [g₁'])] at h
       obtain ⟨-, h⟩ := List.append_inj h (by simp [g₁, g₁'])
       simp only [List.cons.injEq, and_true] at h
       obtain ⟨p₁, p₂⟩ := h
@@ -203,7 +205,7 @@ theorem MaskedCoins.stopsAt_fixed {S : Constraints} (earlier : List (MaskedCoins
   rw [A, B, C, D]
 
 
-omit [Inv E] [Extension E] in
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- A repetition's draws taken past their end fix its coins. -/
 theorem maskedRepetition_of_take {S : Constraints} (c c' : MaskedCoins E S) (fit : c.Fit) (fit' : c'.Fit) {j : Nat}
     (le : drawCount (maskedRepetitionTurns S numberBits) ≤ j)
@@ -298,8 +300,8 @@ theorem stopMoves_lt (S : Constraints) (bits : Nat) :
   have f : 2 * (S.m - 6) + 2 * (S.kLog - 6) + 9 ≤ (frontTurns S bits).length := by
     simp [frontTurns, rounds]; omega
   have := lanesAt_pos S.m 0
-  simp only [maskedRepetitionTurns, List.length_append, List.length_singleton, innerTurns, List.length_cons,
-    List.length_nil, rankMove, pairMove, betaMove]
+  simp only [maskedRepetitionTurns, List.length_append, innerTurns, List.length_cons, List.length_nil,
+    rankMove, pairMove, betaMove]
   omega
 
 section moves

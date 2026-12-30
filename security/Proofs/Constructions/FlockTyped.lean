@@ -155,6 +155,7 @@ import Proofs.Constructions.FlockTyped.MaskedBack
 import Proofs.Constructions.FlockTyped.MaskedCoins
 import Proofs.Constructions.FlockTyped.MaskedCausal
 import Proofs.Constructions.FlockTyped.MaskedStops
+import Proofs.Constructions.FlockTyped.DeployedCodecs
 import Proofs.Constructions.FlockTyped.MaskedHonestLaw
 import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
@@ -279,11 +280,12 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).
-* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts
-  (`masked_completeness`).
+* `MaskedCompleteness`: the same of the masked session, over uniform coins and any given tapes that hold the salts, the
+  draws where the mask slot's rank test fails counted apart (`masked_completeness`).
 * `CompletenessAt`: both at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
 * `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
+* `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
 * `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
   `masked_conversation_statement_complete`).
 -/

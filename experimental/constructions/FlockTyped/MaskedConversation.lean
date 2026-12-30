@@ -306,7 +306,7 @@ def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : M
       (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take
         (2 + (maskedRepetitionTurns S numberBits).length))
 
-/-- **(c) The honest run**: against coins of the deployed lengths, the masked honest prover's response is the masked
+/-- **The honest run**: against coins of the deployed lengths, the masked honest prover's response is the masked
 session's answer where the coins do not stop it (`MaskedSessionCoins.stops`), and none where they do. -/
 def MaskedHonestLaw : Prop := ∀ s a (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)),
   Codecs coin numberBits digest digestBits → 25 ≤ (constraints s).m → (constraints s).m ≤ 35 → c.Fit →

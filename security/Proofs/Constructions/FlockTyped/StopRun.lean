@@ -53,7 +53,7 @@ theorem drawsIn_succ_le : ∀ (ts : List Move) (t k : Nat), sendCount (ts.take t
       rw [sendCount_send] at lt
       have := drawsIn_succ_le ts t k h (by omega)
       simpa [drawsIn, drawsBeforeSend, List.take_succ_cons, Move.isDraw] using this
-  | .draw _ :: ts, 0, k, _, _ => by simp [drawsIn, drawsBeforeSend, Move.isDraw] <;> omega
+  | .draw _ :: ts, 0, k, _, _ => by simp [drawsIn, drawsBeforeSend, Move.isDraw]
   | .draw _ :: ts, t + 1, k, h, lt => by
     simp only [List.take_succ_cons, sendCount_draw] at h
     rw [sendCount_draw] at lt
@@ -78,9 +78,9 @@ theorem agrees_take {ts : List Move} {d d' ms ms' : List Message} {n n' : Nat} (
   intro k same
   rw [List.getElem?_take, List.getElem?_take]
   by_cases lt : k < n
-  · rw [if_pos lt, if_pos ((cut k same).mp lt)]
+  · rw [ite_eq_left lt, ite_eq_left ((cut k same).mp lt)]
     exact all k same
-  · rw [if_neg lt, if_neg (mt (cut k same).mpr lt)]
+  · rw [ite_eq_right lt, ite_eq_right (mt (cut k same).mpr lt)]
 
 theorem sentBefore_le : ∀ (ts : List Move) (stop : Nat → Bool), sentBefore ts stop ≤ sendCount ts
   | [], _ => Nat.le_refl _
@@ -98,7 +98,8 @@ theorem sentBefore_none : ∀ (ts : List Move) (stop : Nat → Bool), (∀ t < t
   | m :: ts, stop, free => by
     have := sentBefore_none ts (fun i => stop (i + 1)) fun t h => free (t + 1) (by simp; omega)
     simp only [sentBefore, free 0 (by simp), Bool.false_eq_true, ite_false, this]
-    cases m <;> simp [sendCount_send, sendCount_draw, Move.isDraw] <;> omega
+    cases m <;> simp [sendCount_send, sendCount_draw, Move.isDraw]
+    omega
 
 /-- **A stop before the last message** leaves it out: the moves end in a message, and the stop holds at a move. -/
 theorem sentBefore_lt (ts : List Move) (stop : Nat → Bool) (t : Nat) (ht : t < ts.length) (hs : stop t = true)

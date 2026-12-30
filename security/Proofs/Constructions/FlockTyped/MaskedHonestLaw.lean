@@ -1,7 +1,7 @@
 import Proofs.Constructions.FlockTyped.MaskedStops
 import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 
-/-! **(c) The masked honest run** (`masked_honest_law`): at each turn the masked honest prover sends the masked
+/-! **The masked honest run** (`masked_honest_law`): at each turn the masked honest prover sends the masked
 session's answer at the coins it completes from the draws so far, where it has not stopped; both are the coins drawn's
 (`maskedSession_agrees`, `stopsAt_fixed`, at the mixed coins of `completeMaskedCoins_mixed`). So where the coins do not
 stop it its run is the answer's messages and the draws woven, read back as the answer (`readMaskedSession_back`); where
@@ -35,7 +35,8 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   (padding : E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
 
-/-- **(c) The masked honest run** (`MaskedHonestLaw`). -/
+omit [DecidableEq Digest] in
+/-- **The masked honest run** (`MaskedHonestLaw`). -/
 theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D commit constraints encode slot lagrange skip
     pinned packing ω padding node leaf tauLeaf saltBits point low := by
   intro s a tape c codecs _ _ fit
@@ -77,15 +78,15 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
     simp only [List.tail_cons, hs, cc']
     rw [List.getElem?_take, ag]
     by_cases lt : sendCount a' < n
-    · rw [if_pos lt, if_pos ((sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits long back
+    · rw [ite_eq_left lt, ite_eq_left ((sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits long back
         pinned packing (slot s) c'' c f'' fit t h) _ same).mpr lt)]
-    · rw [if_neg lt, if_neg (mt (sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits long
+    · rw [ite_eq_right lt, ite_eq_right (mt (sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits long
         back pinned packing (slot s) c'' c f'' fit t h) _ same).mp lt)]
   have sized := fun a' b' bits (e : ts = a' ++ .draw bits :: b') => widths_at widths a' b' bits e
   unfold maskedRunResponse
   rw [σ]
   by_cases st : c.stops packing pinned (slot s) = true
-  · rw [if_pos st]
+  · rw [ite_eq_left st]
     obtain ⟨t, lt, ht⟩ := (stopsAt_iff pinned packing (slot s) numberBits c).mpr st
     have cut : n < sendCount ts := sentBefore_lt ts _ t lt ht (by
       rw [show ts = ([.send, .draw (2 * (24 + (constraints s).blocksLog) * numberBits)] ++
@@ -96,10 +97,10 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
     have miss := chain_stop F (msgs c) ds a' b' (by rw [hm, e, sendCount_append, sendCount_send]; omega)
       (by rw [hd, e, drawCount_append, drawCount_send]; omega)
       (fun a'' b'' e' => by
-        rw [answer a'' (b'' ++ .send :: b') (by rw [e, e']; simp), List.getElem?_take, if_pos (by
+        rw [answer a'' (b'' ++ .send :: b') (by rw [e, e']; simp), List.getElem?_take, ite_eq_left (by
           rw [← na, e', sendCount_append, sendCount_send]; omega)])
       (fun a'' b'' bits e' => sized a'' (b'' ++ .send :: b') bits (by rw [e, e']; simp))
-      (by rw [answer a' b' e, List.getElem?_take, na, if_neg (Nat.lt_irrefl n)])
+      (by rw [answer a' b' e, List.getElem?_take, na, ite_eq_right (Nat.lt_irrefl n)])
     rw [← e] at miss
     have none_mapM : (chainMessages ts (Strategy.turns F) ds).mapM id = none := by
       cases h : (chainMessages ts (Strategy.turns F) ds).mapM id with
@@ -109,7 +110,7 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
         rw [this] at miss
         simp at miss
     rw [none_mapM, Option.bind_none]
-  · rw [if_neg st]
+  · rw [ite_eq_right st]
     have free : ∀ t < ts.length, c.stopsAt pinned packing (slot s) numberBits t = false := fun t h => by
       by_contra ne
       exact st ((stopsAt_iff pinned packing (slot s) numberBits c).mp ⟨t, h, by simpa using ne⟩)
