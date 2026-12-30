@@ -442,9 +442,11 @@ A **transfer theorem** takes a property of the declared computation and evidence
 
 Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the properties or [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) for the proofs. See the [property graph and worked comparison](Proofs/Transfer/README.md) for which results compose and what each one costs.
 
+For exact NAND costs, see [marginal cost](Proofs/Transfer/README.md#marginal-cost). The same definitions give bounds on shareability and the cost multiplier for masked matmul and logical reads.
+
 #### Three families of properties
 
-Choose the prover before drawing $w=(x,\sigma)$, where $x$ is the task input and $\sigma$ contains the challenges that affect the computation. Write $X(w)$ for the available input bits. The **declared function** $f$ returns the values to be checked. The **side function** $g$ returns any selected outputs of the prover, possibly its entire trace. Both take the same draw. The prover can share arbitrary work between them.
+Choose the prover before drawing $w=(x,\sigma)$, where $x$ is the task input and $\sigma$ contains the challenges that affect the computation. Write $X(w)$ for the available input bits. The **declared function** $f$ returns the values to be checked. The **target function** $g$ returns any selected outputs of the prover, possibly its entire trace. Both take the same draw. The prover can share arbitrary work between them.
 
 1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
 2. **Circuit complexity.** [`Size X f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from $X$ throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates whenever $\Pr[E]>\alpha$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.

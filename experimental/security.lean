@@ -33,7 +33,9 @@ public import security.Proofs.Examples.Transfer.GroupSizes
 public import security.Proofs.Examples.Transfer.OneBit
 public import security.Proofs.Examples.Transfer.PackedChain
 public import security.Proofs.Examples.Transfer.PopulatedCases
+public import security.Proofs.Examples.Transfer.MatmulCost
 public import security.Proofs.Examples.Transfer.ProductCoverage
+public import security.Proofs.Examples.Transfer.ReadCost
 public import security.Proofs.Examples.Transfer.RowChoices
 public import security.Proofs.Examples.Transfer.RowInspections
 public import security.Proofs.Examples.Transfer.RowScale

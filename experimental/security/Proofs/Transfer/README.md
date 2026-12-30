@@ -6,7 +6,35 @@ A **transfer theorem** uses properties of the declared function $f$ and evidence
 
 [Definitions](../../Definitions/Transfer.lean) · [Import the proofs](All.lean) · [Worked constructions](../Examples/Transfer/) · [Security goals](../../README.md#properties-and-transfer-theorems)
 
-**Writing a transfer once.** For a proof that only uses a joint size bound, follow [`outer_transfer`](../Examples/Transfer/OuterExample.lean). For each sufficiently likely set $E$ of draws and **any** actual output function $g$, derive `DistributionalComm` for $g$ on $E$ from `Size X (Complexity.joint f g) G E` and properties of $f$. The hypothesis lets one circuit share arbitrary work between the answers.
+## Marginal cost
+
+For a draw $w=(x,\sigma)$, let $X(w)$ be the available bits. The **declared function** $f$ specifies what must be computed. The **target function** $g$ specifies which actual outputs we care about. The actual circuit $C$ may compute both with arbitrary sharing. The declared circuit $\hat C$ is one implementation of $f$.
+
+Use the **same** inputs $X$ and domain $E$ throughout. [`Size X f a E`](../../Definitions/Transfer.lean) gives an upper bound. [`MinSize X f F E`](../../Definitions/Cost.lean) says $F$ is the least such NAND count. Write $F,G,J$ for the minima for $f,g,(f,g)$ respectively. Let $D=|\hat C|$ and let $B$ be the gate budget. Ratios require positive denominators.
+
+$$
+\mathrm{Cost}(g\mid f)=J-F,\qquad
+\alpha=D/B,\quad \beta=F/D,\quad
+\gamma=1-\frac{J-F}{G},\quad \rho=\frac{J}{G}.
+$$
+
+[The budget theorem](Cost.lean) gives $J=\alpha\beta B+(1-\gamma)G$. If both functions fit, $(1-\gamma)G\le(1-\alpha\beta)B$. This includes the case $\alpha\beta=1$.
+
+**What sharing buys.** Let $A$ be the minimum cost of computing $g$ from $(X,f)$. Under `LimitedReuse X f Δ` with nonempty input ports, [`marginal_bounds`](Cost.lean) gives $J-F\le A\le J-F+\Delta$. Even when $\Delta=0$, the outputs of $f$ may themselves solve $g$.
+
+| Exact example | Declared function | Target function | Result |
+|---|---|---|---|
+| [Masked binary matmul](../Examples/Transfer/MatmulCost.lean) | Masked values and ordinary product | Every unmasked scalar NAND on the same operands | $\beta>97.39\%$, $\gamma<13.38\%$, $\rho>5.999$ |
+| [Logical reads](../Examples/Transfer/ReadCost.lean) | One NAND of the addressed bit and its own challenge bit per read | Any positive-cost function of the payload alone | $\beta=1$, $\gamma=0$ |
+| Same reads | Same function | The declared answers themselves | $\beta=1$, $\gamma=1$ |
+
+Matmul uses the [fixed dimensions](../Examples/Transfer/RowExample.lean), an injective operand layout and the honest size cap for a conservative β. The [sampled bound](../Examples/Transfer/RowJoint.lean) concerns joint success. The exact ratios require correctness on every input and challenge. The read example allows repeated addresses and requires at least one read.
+
+**Adding a construction.** Identify $X,f,g$ and the domain first. Prove size bounds for each function and their joint output, then use [`ratio_bounds`](Cost.lean). Separately prove what acceptance implies on the actual runs. For [forced reads](../../../constructions/ForcedReads.lean), `passes_fix_digests` establishes sampled digest equations. Using the encoding as $f$ still requires a proof that the prover computed it. Inferring physical loads requires a device model.
+
+## Writing a transfer once
+
+For a proof that only uses a joint size bound, follow [`outer_transfer`](../Examples/Transfer/OuterExample.lean). For each sufficiently likely set $E$ of draws and **any** actual output function $g$, derive `DistributionalComm` for $g$ on $E$ from `Size X (Complexity.joint f g) G E` and properties of $f$. The hypothesis lets one circuit share arbitrary work between the answers.
 
 - [`Correspondence.by_size`](Joint.lean) supplies that hypothesis for a fixed circuit. [`Dataflow.by_unrolling`](Dataflow.lean) supplies it separately for each possible wiring of a [dynamic program](../Examples/Transfer/DynamicHash.lean). Each case uses the original draw distribution.
 - [`partial_transfer`](../Examples/Transfer/SampledXor.lean) applies the same argument to a restriction of $f$ when different positions can be correct on different draws.

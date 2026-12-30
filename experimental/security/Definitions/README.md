@@ -62,7 +62,7 @@ The [CPU example](../../../calibration/learning/README.md#local-complexity-of-on
 
 ## Input complexity of a task
 
-For [properties and transfer theorems](../README.md#properties-and-transfer-theorems), import [`security.Definitions.Transfer`](Transfer.lean). It collects [task hardness and joint success](Task.lean), [static circuit budgets](Communication.lean) and properties of declared and actual functions. Use `Size` for circuit complexity and `Comm` for communication complexity. `DistributionalComm` allows an independent seed while preserving the task input and the joint distribution of draws. The [profile equivalence](../Proofs/Transfer/Profile.lean) specializes `Task.Hard` to the following fixed-program experiment.
+For [properties and transfer theorems](../README.md#properties-and-transfer-theorems), import [`security.Definitions.Transfer`](Transfer.lean). It collects [task hardness and joint success](Task.lean), [static circuit budgets](Communication.lean) and properties of the declared function $f$ and target function $g$. [`MinSize`](Cost.lean) gives the attained minimum for [marginal cost](../Proofs/Transfer/README.md#marginal-cost). Use `Size` for circuit complexity and `Comm` for communication complexity. `DistributionalComm` allows an independent seed while preserving the task input and the joint distribution of draws. The [profile equivalence](../Proofs/Transfer/Profile.lean) specializes `Task.Hard` to the following fixed-program experiment.
 
 Fix the following before sampling.
 
