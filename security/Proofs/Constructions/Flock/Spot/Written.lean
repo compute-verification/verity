@@ -38,7 +38,7 @@ theorem splay_readWired {I : Inputs} (σ : Strategy) (p : Party) (input : Nat �
     · intro i h₁ h₂
       simp [Vector.get, look, early _ (List.getElem_mem _)]
   unfold Strategy.play readWired interactFlow
-  simp only [Dataflow.foldActions_action, Function.comp_def]
+  simp only [Dataflow.Program.foldActions_action, Function.comp_def]
   rw [args]
   rfl
 

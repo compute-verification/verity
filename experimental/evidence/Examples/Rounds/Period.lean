@@ -67,12 +67,7 @@ def combined (argument := proofGraph) (publish := roots) :=
 
 open Dataflow in
 theorem workIssued (tiles : List (Fin 4)) :
-    VerifierRounds ((lower (work tiles)).toOption.get (by
-      simp only [work, pouw, ticketAndOpening, Protocol.live, expand, Port.placed, Placed.withInput, atom, withInput,
-        Internal.splice, rewire, comp, mapActions, Port.native]
-      rfl)) "V" [(.salt,8),(.tile,2)] := by
-  simp only [work, pouw, ticketAndOpening, Protocol.live, expand, Port.placed, Placed.withInput, atom, withInput,
-    Internal.splice, rewire, comp, mapActions, Port.native]
+    VerifierRounds ((lower (work tiles)).toOption.get (by rfl)) "V" [(.salt,8),(.tile,2)] := by
   exact ⟨rfl,rfl,_,_,rfl⟩
 
 -- Forwarding a registration value cannot fill a challenge slot.
@@ -86,7 +81,7 @@ example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.s
 
 def wrapped : Except String (Protocol (Local Input) (Fin 1) Unit) := do
   let check := fun xs => [onStatement readCommitments checkFrames (List.ofFn xs)]
-  let inner := Verity.Dataflow.comp (.atom (.compute (WireFn.single check))) proofBody
+  let inner := Verity.Dataflow.Program.comp (.prim (.compute (WireFn.single check))) proofBody
   inner |> recurse Input.blind (fun i m _ => (i == 0) :: m) (discloseGraph "P" "V")
 
 end Rounds.Examples.Matrix

@@ -27,7 +27,7 @@ local notation "exchange" => ticketAndOpening (k := 2) "prover" "verifier" witne
 open Projection Endpoint
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 900000 in
-theorem schedule : plan (evaluate σ) (fun _ => false) (exchange).unrollLoops
+theorem schedule : plan (evaluate σ) (fun _ => false) exchange
     (fun _ => "verifier") (some ∘ #v[d,c,s].get) (some fun _ => "verifier") =
     let first := Message.sized a c
     let next := Message.sized b s
@@ -37,7 +37,7 @@ theorem schedule : plan (evaluate σ) (fun _ => false) (exchange).unrollLoops
 
 set_option maxRecDepth 4096 in
 private theorem output :
-    ((exchange).expand Placed.body).run (m := Id) (evaluate σ)
+    (exchange).run (m := Id) (evaluate σ)
       (fun _ => false) (some ∘ #v[d,c,s].get) =
     let first := Message.sized a c
     let next := Message.sized b s
@@ -56,7 +56,7 @@ theorem run_eq : (run exchange σ check d c s).2 =
       [("verifier", Message.sized a c), ("prover", σ [[c]]),
        ("verifier", Message.sized b s), ("prover", σ [[c],[c,s]])].takeWhile (·.2.isSome) := by
   unfold run
-  rw [runPair_eq, schedule, output]
+  erw [runPair_eq, schedule, output]
   · have one (x : Option Message) : respond σ [x] = x.bind (fun u => σ [[u]]) := by
       cases x <;> rfl
     have two (x y : Option Message) :
@@ -96,10 +96,13 @@ theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Messa
   have h := run_eq saltBits sampleBits σ check d c1 c2 witness commit open_
   rw [h.1,h.2]
   simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Strategy.play, interactFlow,
-    Rounds.pouw, Protocol.live, ticketAndOpening, Port.placed, Verity.Dataflow.Placed.withInput, Verity.Dataflow.expand, Verity.Dataflow.atom,
-    Verity.Dataflow.withInput, Verity.Dataflow.Internal.splice, Verity.Dataflow.comp,
-    Verity.Dataflow.mapActions, Port.native, Port.lower, Local.issue,
-    Verity.Dataflow.foldActions_action, Verity.Dataflow.foldActions_ret, Verity.Dataflow.rewire]
+    Rounds.pouw, Protocol.live, ticketAndOpening, Send.placed, Send.placedWithInput,
+    Verity.Dataflow.place, Verity.Dataflow.Program.filterMapAnnotations, Verity.Dataflow.Program.expand,
+    Verity.Dataflow.Program.withInput, Verity.Dataflow.Program.implement,
+    Verity.Dataflow.Program.mapActions, Send.prover, Send.verifier, Send.native, Send.lower, Local.issue,
+    Verity.Dataflow.Program.comp, Verity.Dataflow.Program.seq,
+    Verity.Dataflow.Program.foldActions, Verity.Dataflow.Program.runWith,
+    Verity.Dataflow.Program.dispatch]
   simp +decide [transcript, List.ofFn_succ, Strategy.record, StateT.run, bind, StateT.bind, pure, StateT.pure,
     Message.sized, Local.test, Local.ofFn, Local.respond,
     PrivateInput.respond, coins, delivered, replies, nextTurn, Vector.get]

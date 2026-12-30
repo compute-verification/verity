@@ -142,7 +142,7 @@ theorem play_readWired (a : Answers I) {k : Nat} {S O : Type} (deps : List Nat) 
     · intro i h₁ h₂
       simp [Vector.get,look,early _ (List.getElem_mem _)]
   unfold play readWired interactFlow
-  simp only [Verity.Dataflow.foldActions_action,Function.comp_def]
+  simp only [Verity.Dataflow.Program.foldActions_action,Function.comp_def]
   rw [args]
   rfl
 

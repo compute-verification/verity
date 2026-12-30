@@ -106,7 +106,7 @@ private theorem deliver
 /-- No commitment security assumption. Supplying the requested masks is
     enough because the verifier checks the same commitment function.
     Source completeness is needed only for the selected honest draw. -/
-theorem ready_generated {source : Protocol (Port I p v) (Fin n) Unit} {key : Nat → I p Message}
+theorem ready_generated {source : Protocol (Send I p v) (Fin n) Unit} {key : Nat → I p Message}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (inputs : Fin n → Message) {first : Schedule.Tape → Supply I}
     (feed : Feeds supply key 0 (depth (Normalize.schedule source).slots) first)

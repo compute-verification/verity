@@ -65,7 +65,7 @@ theorem Reserves.map {f : Build I p v α} {o : α} {e : List (View I v)} (hf : R
 variable {n : Nat} (input : Option (List Message))
 
 theorem reserves_challenge (slot : I v Message × Nat) (args : Fin n → Wire) :
-    Reserves (perform (p := p) (.challenge slot) args) active k (fun xs => xs[k]?.getD [])
+    Reserves (perform (p := p) (.verifier slot) args) active k (fun xs => xs[k]?.getD [])
       [(some slot, active)] := by
   intro a h
   subst h
@@ -73,7 +73,7 @@ theorem reserves_challenge (slot : I v Message × Nat) (args : Fin n → Wire) :
 
 theorem reserves_reply {γ : Type} (width : Nat) (req : I p γ) (f : γ → (Fin n → Message) → Option Message)
     (args : Fin n → Wire) :
-    Reserves (perform (v := v) (.reply width req f) args) active k (fun xs => xs[k]?.getD [])
+    Reserves (perform (v := v) (.prover width req f) args) active k (fun xs => xs[k]?.getD [])
       [(none, active)] := by
   intro a h
   subst h
@@ -126,30 +126,32 @@ section Source
 variable {X Y Z : Type} {active : List Message → Bool} {k : Nat} (input : Option (List Message))
 
 /-- The fold of `normalize` on a fragment of the source. -/
-abbrev fold (g : Protocol (Port I p v) X Y) (x : X → Wire) : Build I p v (Y → Wire) :=
+abbrev fold (g : Protocol (Send I p v) X Y) (x : X → Wire) : Build I p v (Y → Wire) :=
   g.foldActions (m := Build I p v) perform (compute input) (fun _ => choose) x
 
 theorem reserves_ret (refs : Y → X) (x : X → Wire) :
     Reserves (fold (I := I) (p := p) (v := v) input (.ret refs) x) active k (x ∘ refs) [] :=
   Reserves.pure _
 
-theorem reserves_action {n : Nat} {op : Port I p v Nat n} {args : Fin n → X} {rest : Protocol (Port I p v) (X ⊕ Unit) Y}
+theorem reserves_action {n : Nat} {op : Send I p v Nat n} {args : Fin n → X} {rest : Protocol (Send I p v) (X ⊕ Unit) Y}
     {x : X → Wire} {o : Wire} {out : Y → Wire} {e₁ e₂ : List (View I v)}
     (first : Reserves (perform op (x ∘ args)) active k o e₁)
     (then_ : Reserves (fold input rest (Sum.elim x fun _ => o)) active (k + e₁.length) out e₂) :
     Reserves (fold input (.letOp (.action op) args rest) x) active k out (e₁ ++ e₂) := by
   unfold fold
-  rw [Dataflow.foldActions_action]
+  rw [Dataflow.Program.foldActions_action]
   exact Reserves.bind first then_
 
 theorem reserves_local {n : Nat} {K : Type} (f : WireFn n K) (args : Fin n → X)
-    {rest : Protocol (Port I p v) (X ⊕ K) Y} {x : X → Wire} {out : Y → Wire} {e : List (View I v)}
+    {rest : Protocol (Send I p v) (X ⊕ K) Y} {x : X → Wire} {out : Y → Wire} {e : List (View I v)}
     (then_ : Reserves (fold input rest (Sum.elim x (share k input f (x ∘ args)).get)) active k out e) :
-    Reserves (fold input (.letOp (.compute f) args rest) x) active k out e :=
-  Reserves.bind (reserves_share input f (x ∘ args)) then_
+    Reserves (fold input (.letOp (.compute f) args rest) x) active k out e := by
+  unfold fold
+  rw [Dataflow.Program.foldActions_compute]
+  exact Reserves.bind (reserves_share input f (x ∘ args)) then_
 
-theorem reserves_cond {n : Nat} {b : X} {yes no : Protocol (Port I p v) X (Fin n)}
-    {rest : Protocol (Port I p v) (X ⊕ Fin n) Y} {x : X → Wire} {t f : Fin n → Wire} {out : Y → Wire}
+theorem reserves_cond {n : Nat} {b : X} {yes no : Protocol (Send I p v) X (Fin n)}
+    {rest : Protocol (Send I p v) (X ⊕ Fin n) Y} {x : X → Wire} {t f : Fin n → Wire} {out : Y → Wire}
     {e₁ e₂ e₃ : List (View I v)}
     (hy : Reserves (fold input yes x) (fun xs => active xs && x b xs == [true]) k t e₁)
     (hn : Reserves (fold input no x) (fun xs => active xs && x b xs == [false]) (k + e₁.length) f e₂)
@@ -158,36 +160,34 @@ theorem reserves_cond {n : Nat} {b : X} {yes no : Protocol (Port I p v) X (Fin n
     Reserves (fold input (.cond b yes no rest) x) active k out (e₁ ++ e₂ ++ e₃) :=
   Reserves.bind (reserves_choose (x b) hy hn) then_
 
-theorem reserves_loop {S A B : Type} {n : Nat} {body : Fin n → Protocol (Port I p v) (S ⊕ A) (S ⊕ B)}
-    {args : Dataflow.Batch S n A → X} {rest : Protocol (Port I p v) (X ⊕ Dataflow.Batch S n B) Y} {x : X → Wire}
-    (E : Fin n → List (View I v)) {e : List (View I v)}
+theorem reserves_unroll {S A B : Type} {n : Nat} {body : Fin n → Protocol (Send I p v) (S ⊕ A) (S ⊕ B)}
+    {x : Dataflow.Batch S n A → Wire} (E : Fin n → List (View I v))
     (each : ∀ (i : Fin n) (c : S → Wire) (k : Nat),
-      ∃ out, Reserves (fold input (body i) (Sum.elim c fun a => x (args (.inr (i, a))))) active k out (E i))
-    (then_ : ∀ (value : Dataflow.Batch S n B → Wire) (k : Nat),
-      ∃ out, Reserves (fold input rest (Sum.elim x value)) active k out e) (k : Nat) :
-    ∃ out, Reserves (fold input (.loop body args rest) x) active k out ((List.finRange n).flatMap E ++ e) := by
-  obtain ⟨o₁, h₁⟩ := reserves_iterate (fun i => fold input (body i)) (x ∘ args) E each k
-  obtain ⟨o₂, h₂⟩ := then_ o₁ (k + ((List.finRange n).flatMap E).length)
-  exact ⟨o₂, Reserves.bind h₁ h₂⟩
+      ∃ out, Reserves (fold input (body i) (Sum.elim c fun a => x (.inr (i, a)))) active k out (E i))
+    (k : Nat) :
+    ∃ out, Reserves (fold input (.unroll body) x) active k out ((List.finRange n).flatMap E) := by
+  unfold fold Dataflow.Program.foldActions
+  rw [Dataflow.Program.runWith_unroll]
+  exact reserves_iterate (fun i => fold input (body i)) x E each k
 
-theorem reserves_rewire {g : Protocol (Port I p v) X Y} {f : X → Z} {x : Z → Wire} {out : Y → Wire} {e : List (View I v)}
+theorem reserves_rewire {g : Protocol (Send I p v) X Y} {f : X → Z} {x : Z → Wire} {out : Y → Wire} {e : List (View I v)}
     (h : Reserves (fold input g (x ∘ f)) active k out e) : Reserves (fold input (g.rewire f) x) active k out e := by
   unfold fold at h ⊢
-  rwa [Dataflow.foldActions_rewire]
+  rwa [Dataflow.Program.foldActions_rewire]
 
-theorem reserves_comp {g : Protocol (Port I p v) X Y} {q : Protocol (Port I p v) Y Z} {x : X → Wire} {o : Y → Wire}
+theorem reserves_comp {g : Protocol (Send I p v) X Y} {q : Protocol (Send I p v) Y Z} {x : X → Wire} {o : Y → Wire}
     {out : Z → Wire} {e₁ e₂ : List (View I v)}
     (first : Reserves (fold input g x) active k o e₁)
     (then_ : Reserves (fold input q o) active (k + e₁.length) out e₂) :
     Reserves (fold input (q.comp g) x) active k out (e₁ ++ e₂) := by
   unfold fold at first then_ ⊢
-  rw [Dataflow.foldActions_comp]
+  rw [Dataflow.Program.foldActions_comp]
   exact Reserves.bind first then_
 
 /-- **The slots of Core's `Protocol.enabled`**: each copy's, active while the fragment is, the loop's validity bit is
 one and the copy's enable bit is one. Each copy's views `E i` depend on when it is active alone. -/
 theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capacity) → X) (initial : Fin s → X)
-    (items : Fin capacity → J → X) (body : Fin capacity → Protocol (Port I p v) (Fin s ⊕ J) (Fin (s + 1)))
+    (items : Fin capacity → J → X) (body : Fin capacity → Protocol (Send I p v) (Fin s ⊕ J) (Fin (s + 1)))
     (idle : Message) (E : Fin capacity → (List Message → Bool) → List (View I v))
     (each : ∀ (i : Fin capacity) (y : Fin s ⊕ J → Wire) (act : List Message → Bool) (k : Nat),
       ∃ out, Reserves (fold input (body i) y) act k out (E i act))
@@ -197,23 +197,22 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
         (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) := by
   let wires : Fin s ⊕ (Fin capacity × (Unit ⊕ J)) → X :=
     Sum.elim initial fun (i, j) => Sum.elim (fun _ => use (some i)) (items i) j
-  obtain ⟨o, h⟩ := reserves_loop (I := I) (p := p) (v := v) (X := Fin s ⊕ (Fin capacity × (Unit ⊕ J))) input
+  obtain ⟨o, h⟩ := reserves_unroll (I := I) (p := p) (v := v) input
     (active := fun xs => active xs && x (use none) xs == [true])
     (body := fun i : Fin capacity =>
-      Dataflow.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))
+      Dataflow.Program.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))
         (.letOp (.compute (n := 0) (WireFn.single fun _ => idle)) Fin.elim0 <|
           .ret (Fin.addCases (fun i => .inl (.inl i)) (fun _ => .inr ())))
         (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y)))
-    (args := id) (rest := .ret Sum.inr) (x := x ∘ wires)
-    (fun i => E i fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) (e := [])
+    (x := x ∘ wires)
+    (fun i => E i fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true])
     (fun i c k => by
       obtain ⟨o, h⟩ := each i ((Sum.elim c fun a => x (wires (.inr (i, a)))) ∘ Sum.map id Sum.inr)
         (fun xs => (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) k
       exact ⟨_, Reserves.of_eq (reserves_cond input (reserves_rewire input h)
         (reserves_local input _ _ (reserves_ret input _ _)) (reserves_ret input _ _))
         (by simp)⟩)
-    (fun value k => ⟨_, reserves_ret input _ _⟩) k
-  rw [List.append_nil] at h
+    k
   exact ⟨_, Reserves.of_eq (reserves_cond input (b := use none) (x := x)
     (reserves_comp input (reserves_rewire input h) (reserves_ret input _ _))
     (reserves_ret input (fun _ => use none) x) (reserves_ret input Sum.inr _)) (by simp)⟩
@@ -221,7 +220,7 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
 /-- **The slots of Core's `Protocol.mapActive`**: each copy's, active while the fragment is, the list prepared from the source
 wires at position `k` fits the capacity and the copy's index is below its length. -/
 theorem reserves_map {n capacity : Nat} (source : Fin n → X) (prepare : (Fin n → Message) → Option (List Message))
-    (body : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1)) (idle : Message)
+    (body : Fin capacity → Protocol (Send I p v) (Fin 1) (Fin 1)) (idle : Message)
     (E : Fin capacity → (List Message → Bool) → List (View I v))
     (each : ∀ (i : Fin capacity) (y : Fin 1 → Wire) (act : List Message → Bool) (k : Nat),
       ∃ out, Reserves (fold input (body i) y) act k out (E i act))
@@ -279,7 +278,7 @@ theorem projectViews_idle (xs : List Message) : ∀ (vs : List (View I v)) (star
     exact ih
 
 /-- The slots of the normalized source, as `project` reads them. -/
-theorem slots_view {n : Nat} (g : Protocol (Port I p v) (Fin n) Unit) {out : Unit → Wire} {ev : List (View I v)}
+theorem slots_view {n : Nat} (g : Protocol (Send I p v) (Fin n) Unit) {out : Unit → Wire} {ev : List (View I v)}
     (h : Reserves (fold none g fun i xs => xs[i.val]?.getD []) (fun _ => true) n out ev) :
     (Normalize.schedule g).slots.map view = ev := by
   obtain ⟨-, slots, -⟩ := h {next := n} rfl

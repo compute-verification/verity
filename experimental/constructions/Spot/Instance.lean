@@ -24,7 +24,7 @@ inductive Ask : Inputs where
   | coin : Ask "V" Message
 
 /-- The base argument: no message, and the verdict is the statement's bit. -/
-def base : Protocol (Port Ask "P" "V") (Fin 1) (Fin 1) :=
+def base : Protocol (Send Ask "P" "V") (Fin 1) (Fin 1) :=
   .letOp (.compute (WireFn.single fun xs => [xs 0 == [true]])) id (.ret fun _ => .inr ())
 
 /-- A stage whose reply is one bit, and the stage that closes the selection. -/

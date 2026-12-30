@@ -44,7 +44,7 @@ def checkStatements {Op : Nat → Type u} {k : Nat} (select : (Fin k → Message
     (capacity : Nat) (argument : Fin capacity → Protocol Op (Fin 1) (Fin 1)) :
     Protocol Op (Fin k) Unit :=
   let batch := Protocol.mapActive capacity id select argument [true]
-  Verity.Dataflow.comp (.atom (.compute (WireFn.single fun results =>
+  Verity.Dataflow.Program.comp (.prim (.compute (WireFn.single fun results =>
     [decide (0 < capacity) && (List.ofFn results).all (· == [true])]))) batch
 
 /-- The two decoders interpret the public challenges. Only the declaration
@@ -55,15 +55,15 @@ def spot {p v : Party} (witness : I p X) (first second : I v Message × Nat)
     (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
     (readFirst : Message → Option A) (readSecond : Message → Option R)
     (encode : Message → Message → A → B → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1))
+    (capacity : Nat) (argument : Fin capacity → Protocol (Send I p v) (Fin 1) (Fin 1))
     (batchWidth : Option Nat := none) :
-    Protocol (Port I p v) (Fin 1) Unit :=
+    Protocol (Send I p v) (Fin 1) Unit :=
   let prepare := fun x (r : Fin 2 → Message) => do
     let ⟨_,s⟩ ← design (r 0)
     let a ← readFirst (r 1)
     commit x a (s.stageOne a)
-  let stages : Protocol (Port I p v) (Fin 1) (Fin 4) :=
-    spotStages (.challenge first) (.reply width witness prepare) (.challenge second)
+  let stages : Protocol (Send I p v) (Fin 1) (Fin 4) :=
+    spotStages (.verifier first) (.prover width witness prepare) (.verifier second)
   let select := fun xs : Fin 4 → Message =>
     spotRequests design readFirst readSecond encode batchWidth (xs 0) (xs 1) (xs 2) (xs 3)
   (checkStatements select capacity argument).comp stages

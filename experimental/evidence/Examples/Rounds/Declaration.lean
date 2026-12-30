@@ -108,17 +108,17 @@ def inner (d : Message) : RoundList Input :=
   if again d then finish (declaration ++ twice commit) checkTwice else finish start checkOnce
 
 -- One declared message drives both the choice of repetition and the check.
-private abbrev Graph (X Y : Type) := Protocol (Port Input "P" "V") X Y
+private abbrev Graph (X Y : Type) := Protocol (Send Input "P" "V") X Y
 
 private def proof (extra : Bool) : Graph (Fin 1) (Fin 1) :=
-  let stages : Graph (Fin 1) (Fin 4) := spotStages (.challenge (.first extra,2))
-    (.reply 7 .witness fun x r => commit x (r 1)) (.challenge (.second extra,3))
+  let stages : Graph (Fin 1) (Fin 4) := spotStages (.verifier (.first extra,2))
+    (.prover 7 .witness fun x r => commit x (r 1)) (.verifier (.second extra,3))
   let check : Graph (Fin 4) (Fin 1) :=
     .letOp (.compute (WireFn.single fun xs => [verify false (List.ofFn xs)])) id (.ret fun _ => .inr ())
   check.comp stages
 
 private def argument : Graph (Fin 0) Unit :=
-  .step (.reply 12 .witness fun x _ => some x.declaration) #v[] <|
+  .step (.prover 12 .witness fun x _ => some x.declaration) #v[] <|
   (proof false).append <|
   .letOp (.compute (n := 1) (WireFn.single fun xs => [again (xs 0)])) (fun _ => 0) <|
   .cond (.inr ()) ((proof true).rewire fun _ => .inl 0) (.ret fun _ => .inl 1) <|

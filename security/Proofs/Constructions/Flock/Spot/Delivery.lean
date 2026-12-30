@@ -68,7 +68,7 @@ theorem play_comp_withInput (a : Answers I) {X Y Z : Type} (g : Protocol (Local 
     (play a (k.comp g.withInput) x).run h =
       (play a k (Sum.elim x ((play a g x).run h).1)).run ((play a g x).run h).2 := by
   unfold play interactFlow
-  rw [Dataflow.foldActions_comp_withInput]
+  rw [Dataflow.Program.foldActions_comp_withInput]
   rfl
 
 variable (a : Answers I) (prover : a.prover = p) (other : v ≠ p)
@@ -82,7 +82,7 @@ private theorem entry (slot : Slot I p v) (j : Nat) (h : Log) (xs : Option (List
     Entry a p h (.turn i op.party xs (answer a i op xs)) slot.challenge? := by
   refine ⟨xs, ?_⟩
   cases slot <;> cases xs <;>
-    simp [Slot.action, Slot.challenge?, Kind.party, Kind.value, answer, Local.respond, PrivateInput.respond,
+    simp [Slot.action, Local.issue, Slot.challenge?, Kind.party, Kind.value, answer, Local.respond, PrivateInput.respond,
       prover, other]
   rfl
 

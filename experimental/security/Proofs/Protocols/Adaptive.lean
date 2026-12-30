@@ -58,7 +58,7 @@ end Schedule
 
 open Schedule
 variable {I : Inputs} {p v : Party} {n : Nat}
-    {source : Protocol (Port I p v) (Fin n) Unit} {key : Nat → I p Message}
+    {source : Protocol (Send I p v) (Fin n) Unit} {key : Nat → I p Message}
     {commit : Commit} {a : Protocol.Concealed I p v n}
 
 /-- A canonical opening of the delivered statement plus perfect source

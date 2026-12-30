@@ -7,7 +7,7 @@ public import verity.protocols.Composition
 public import verity.protocols.proof.Normalize
 public import verity.protocols.proof.SPOT
 public import verity.protocols.accounting.compute.PoUW
-public import security.Properties.Execution
+public import security.Properties.Recursion
 
 @[expose] public section
 set_option backward.privateInPublic true
@@ -132,8 +132,6 @@ theorem pouw_schedule (witness : I p X) (salt sample : I v Message × Nat)
     (pouw p v witness salt sample form opening check).actions =
       [⟨1,.issue v salt⟩,⟨1,.read p witness form⟩,⟨1,.issue v sample⟩,
        ⟨2,.read₂ p witness opening⟩,⟨5,.test v check⟩] := by
-  simp only [pouw, ticketAndOpening, Protocol.live, Port.placed, Placed.withInput, expand, atom, withInput,
-    Internal.splice, rewire, comp, mapActions, Port.native]
   rfl
 
 end Rounds
@@ -360,3 +358,61 @@ theorem publicCoins {runs : List Run}
     rfl
 
 end Rounds.Normalized
+
+namespace Rounds
+open Verity.Dataflow
+variable {I : Inputs} {p v : Party} {n : Nat}
+
+private theorem normal_emit {X : Type} (ss : List (Normalized.Slot I p v)) (past : List X)
+    (prev : Option X) (prior : ∀ x, prev = some x → x ∈ past)
+    {k : Nat} (size : past.length + ss.length = n + k) :
+    NormalFrom p v prev (Normalized.emit n k ss past size) false := by
+  induction ss generalizing X with
+  | nil => exact .ret _
+  | cons s ss ih =>
+    rw [Normalized.emit]
+    refine .send ?_ ?_ (ih _ _ (by intro x eq; cases eq; simp) _)
+    · intro x hx
+      exact List.mem_iff_get.mp (prior x hx)
+    · cases s with
+      | reply => exact .inl rfl
+      | challenge slot => exact .inr ⟨slot.1,slot.2,rfl⟩
+
+theorem normalize_normal (g : Protocol (Send I p v) (Fin n) Unit) (distinct : p ≠ v) :
+    Normal p v (normalize g) := by
+  unfold normalize Normalized.graph Normalized.transcript
+  exact ⟨distinct,.finish _ _ (normal_emit _ _ none (by intros; contradiction) _)⟩
+
+open Verity.Dataflow.Program in
+/-- On a normal graph the sender identifies every challenge. Drop the
+    final decision before inspecting the sender, including on aborts. -/
+theorem Normal.verifier
+    {g : Protocol (Local I) (Fin n) Unit} (normal : Normal p v g)
+    {a : Σ k, Local I k} (mem : a ∈ g.actions.dropLast) :
+    a.2.party = v ↔ ∃ key width, a.2 = .issue v (key,width) := by
+  obtain ⟨different,shape⟩ := normal
+  suffices h : ∀ {X Y : Type} {past : Option X} {body : Protocol (Local I) X Y} {decided},
+      NormalFrom p v past body decided →
+        a ∈ (if decided then body.actions.dropLast else body.actions) →
+        a.2.party = p ∨ ∃ key width, a.2 = .issue v (key,width) by
+    constructor
+    · intro atV
+      exact (h shape mem).resolve_left (fun atP => different (atP.symm.trans atV))
+    · rintro ⟨_,_,eq⟩
+      rw [eq]
+      rfl
+  intro X Y past body decided h
+  induction h with
+  | ret => simp [actions_ret]
+  | verdict => simp [actions_action,actions_ret]
+  | finish _ _ _ ih =>
+    simpa only [actions_comp,actions_withInput,actions_action,actions_ret,List.dropLast_concat,
+      ite_true,Bool.false_eq_true,ite_false] using ih
+  | @send _ _ _ _ _ _ rest decided _ sender _ ih =>
+    rw [actions_action]
+    generalize rest.actions = xs at ih ⊢
+    cases decided <;> cases xs <;> simp only [ite_true,Bool.false_eq_true,ite_false,
+      List.dropLast_cons_of_ne_nil (List.cons_ne_nil _ _),List.dropLast_singleton,
+      List.mem_cons,List.not_mem_nil] at ih ⊢ <;> grind
+
+end Rounds

@@ -103,14 +103,13 @@ theorem checked {S : Scheme} {d : Schedule} {ms : List Message} {credit : List (
     | true => rfl
     | false => simp [checkedReads,h,guard,failure] at got
 
-/-- The original exchanges, including their honest replies and live coin
-    requests, with a final accounting action at the verifier. -/
+open Verity.Dataflow.Program in
+/-- Run the exchanges in order, then let the verifier account for the checked reads. -/
 def graph (S : Scheme) (d : Schedule) (credit : List (List Nat) → Message)
     (p v : Party) : Protocol (Local Ask) (Fin 1) Unit :=
-  if !d.admissible S then .atom (.action (.test v (fun _ => false))) else
-  let exchange := messages S d.events p v
-  Dataflow.comp (.atom (.action (.atParty v .none (fun _ xs => some (verdict S d credit xs.tail)))))
-    (exchange.mapActions Port.native)
+  if !d.admissible S then .prim (.action (.test v (fun _ => false))) else
+  (messages S d.events p v).mapActions Send.native ≫
+    .prim (.action (.atParty v .none fun _ xs => some (verdict S d credit xs.tail)))
 
 /-- The prover supplies only its witness. Each verifier draw is requested
     when the graph reaches that turn, at the width specified by the scheme. -/

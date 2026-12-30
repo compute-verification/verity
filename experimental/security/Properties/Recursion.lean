@@ -13,6 +13,38 @@ public import verity.runtime.Runtime
 
 @[expose] public section
 set_option autoImplicit false
+namespace Rounds
+variable {I : Inputs} {n : Nat}
+
+/-- Each send after the first depends on its predecessor. Transitivity
+    orders all sends without requiring each one to read the entire prefix.
+    The final index records whether the program includes the verdict. -/
+inductive NormalFrom (p v : Party) : {X Y : Type} → Option X →
+    Protocol (Local I) X Y → Bool → Prop where
+  | ret {X Y : Type} {prev : Option X} (out : Y → X) :
+      NormalFrom p v prev (.ret out) false
+  | verdict {X : Type} {prev : Option X} {k : Nat} (args : Fin k → X)
+      (check : List Message → Bool) :
+      NormalFrom p v prev (.letOp (.action (.test v check)) args (.ret Sum.inr)) true
+  | send {X Y : Type} {prev : Option X} {k : Nat} {op : Local I k}
+      {args : Fin k → X} {rest : Protocol (Local I) (X ⊕ Unit) Y} {decided : Bool}
+      (waits : ∀ x, prev = some x → ∃ i, args i = x)
+      (sender : op.party = p ∨ ∃ key width, op = .issue v (key,width))
+      (next : NormalFrom p v (some (.inr ())) rest decided) :
+      NormalFrom p v prev (.letOp (.action op) args rest) decided
+  | finish {X Y : Type} {prev : Option X} {k : Nat} {body : Protocol (Local I) X Y}
+      (args : Fin k → X ⊕ Y) (check : List Message → Bool)
+      (chain : NormalFrom p v prev body false) :
+      NormalFrom p v prev (Verity.Dataflow.Program.comp
+        (.letOp (.action (.test v check)) args (.ret Sum.inr)) body.withInput) true
+
+/-- A chain of prover messages and verifier challenges followed by a
+    verifier decision. Uniformity and cost are separate claims about runs. -/
+def Normal (p v : Party) (g : Protocol (Local I) (Fin n) Unit) : Prop :=
+  p ≠ v ∧ NormalFrom p v none g true
+
+end Rounds
+
 namespace Rounds.Recursion
 open Verity
 variable {I : Inputs} {p v : Party} {n : Nat} {X Y : Type}

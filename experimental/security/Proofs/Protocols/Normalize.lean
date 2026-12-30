@@ -44,10 +44,10 @@ private def read (tag : Option (I v Message × Nat)) (width : Nat) : Read I v Me
   guard (sender = tag ∧ msg.length = width)
   return (msg,rest)
 
-private def replayOp (op : Port I p v Nat n) : Read I v Message :=
+private def replayOp (op : Send I p v Nat n) : Read I v Message :=
   match op with
   | .reply w .. => read none w
-  | .challenge slot => read (some slot) slot.2
+  | .challenge slot _ => read (some slot) slot.2
 
 private def select (b : Message) (t e : Unit → Read I v α) : Read I v α :=
   match b with
@@ -59,35 +59,35 @@ private def select (b : Message) (t e : Unit → Read I v α) : Read I v α :=
     the verifier semantics of one operation. -/
 def replayWith.{u} {Op : Nat → Type u}
     (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
-    (g : Dataflow (Instruction Op WireFn) X Y) (args : X → Message) :
+    (g : Dataflow.Program (Instruction Op WireFn) Empty X Y) (args : X → Message) :
     StateT (Transcript I v) Option (Y → Message) :=
   g.foldActions step (fun f xs => pure (f xs)) (fun _ => select) args
 
 /-- Source semantics for a complete transcript. Every active reply and
     challenge consumes the next message, with the right sender and width. -/
-def replay (g : Protocol (Port I p v) X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
+def replay (g : Protocol (Send I p v) X Y) (args : X → Message) : StateT (Transcript I v) Option (Y → Message) :=
   g.foldActions (fun op _ => replayOp op) (fun f args => pure (f args)) (fun _ => select) args
 
 /-- One proof per operation suffices. The conclusion includes acceptance,
     useful outputs and the unconsumed suffix for all branches and loops. -/
 theorem replay_expand.{u} {Op : Nat → Type u}
-    (rule : ∀ {m}, Op m → Protocol (Port I p v) (Fin m) Unit)
+    (rule : ∀ {m}, Op m → Protocol (Send I p v) (Fin m) Unit)
     (step : ∀ {m}, Op m → (Fin m → Message) → StateT (Transcript I v) Option Message)
     (implements : ∀ {m} (op : Op m) args, replay (rule op) args =
       (do let value ← step op args; pure fun _ => value))
-    (g : Dataflow (Instruction Op WireFn) X Y) (args : X → Message) :
-    replay (g.expand (Dataflow.implement rule)) args = replayWith step g args := by
-  unfold replay replayWith Dataflow.foldActions
-  refine Dataflow.foldM_expand _ _ _ (Dataflow.dispatch step (fun f xs => pure (f xs))) ?_ g args
-  intro X Y op a
-  cases op with
-  | compute f => simp only [Dataflow.implement, Dataflow.foldM_atom, Dataflow.dispatch]
-  | action op =>
-    simp only [Dataflow.implement, Dataflow.dispatch, bind_assoc, pure_bind, Thunk.pure, Thunk.get]
-    exact implements op a
+    (g : Dataflow.Program (Instruction Op WireFn) Empty X Y) (args : X → Message) :
+    replay (g.expand (Dataflow.Program.implement rule)) args = replayWith step g args := by
+  unfold replay replayWith Dataflow.Program.foldActions
+  induction g with
+  | prim op =>
+    cases op with
+    | compute => rfl
+    | action op => exact implements op args
+  | annotate e => nomatch e
+  | scan n p ih =>
+    simp only [Dataflow.Program.expand, Dataflow.Program.runWith,funext ih]
+  | _ => simp_all only [Dataflow.Program.expand, Dataflow.Program.runWith]
 
-/-- Read only the two expected tags and widths. Check the response
-    against the issued challenge before releasing the useful output. -/
 def challengedStep (challenge : I v Message × Nat) (width : Nat)
     (f : Message → (Fin n → Message) → Message × Message) (args : Fin n → Message) :
     StateT (Transcript I v) Option Message := do
@@ -101,7 +101,7 @@ theorem replay_challenged_eq (challenge : I v Message × Nat) (send : I p Unit)
     (args : Fin n → Message) :
     replay (Protocol.challenged challenge send width f) args =
       (do let value ← challengedStep challenge width f args; pure fun _ => value) := by
-  simp only [replay,Protocol.challenged,WireFn.single,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_compute,Verity.Dataflow.foldActions_cond,Verity.Dataflow.foldActions_ret,replayOp,pure_bind,
+  simp only [replay,Protocol.challenged,WireFn.single,Verity.Dataflow.Program.foldActions_action,Verity.Dataflow.Program.foldActions_compute,Verity.Dataflow.Program.foldActions_cond,Verity.Dataflow.Program.foldActions_ret,replayOp,pure_bind,
     challengedStep,bind_assoc]
   congr 1
   funext c
@@ -244,21 +244,21 @@ private theorem binding (args : X → Wire) (fixed : Stable xs n (atInput args))
   exact unit (value := value) (x := make l.next) known same active l size (Nat.le_refl _) on
 
 private theorem message
-    (op : Port I p v Nat k) (args : Fin k → Wire) :
+    (op : Send I p v Nat k) (args : Fin k → Wire) :
     Related xs start n id (perform op args)
       (replayOp op) := by
   cases op with
-  | reply w req f =>
+  | reply w req _ f =>
     apply emit xs start n (fun active => .reply w req active (fun x ys => f x fun i => args i ys))
       none w (fun _ => rfl) (fun _ => rfl)
     simp [Slot.canonical]
     exact fun _ _ _ h _ => h
-  | challenge slot =>
+  | challenge slot _ =>
     apply emit xs start n (.challenge slot) (some slot) slot.2 (fun _ => rfl) (fun _ => rfl)
     simp [Slot.canonical]
 
-private theorem choice {t e : Unit → Build I p v (Fin k → Wire)}
-    {r s : Unit → Read I v (Fin k → Message)} (b : Wire) (known : Stable xs n b)
+private theorem choice {K : Type} {t e : Unit → Build I p v (K → Wire)}
+    {r s : Unit → Read I v (K → Message)} (b : Wire) (known : Stable xs n b)
     (yes : Related xs start n atInput (t ()) (r ()))
     (no : Related xs start n atInput (e ()) (s ())) :
     Related xs start n atInput (choose b t e) (select (b xs) r s) := by
@@ -319,105 +319,45 @@ private theorem Stable.sum {a : X → Wire} {b : Y → Wire}
   intro i h
   rw [Normalize.sum,Normalize.sum,left i h,right i h]
 
-open Dataflow in
-private theorem iterations {f : Fin n → (S ⊕ X → Wire) → Build I p v (S ⊕ Y → Wire)}
-    {r : Fin n → (S ⊕ X → Message) → Read I v (S ⊕ Y → Message)}
-    (h : ∀ i x k, Stable xs k (atInput x) →
-      Related xs start k atInput (f i x) (r i (atInput x xs)))
-    (x : Batch S n X → Wire) (fixed : Stable xs k (atInput x)) :
-    Related xs start k atInput (iterateM f x) (iterateM r (atInput x xs)) := by
-  induction n generalizing k with
-  | zero =>
-    rw [iterateM,iterateM]
-    apply unit
-    · intro i hi
-      funext j
-      cases j with
-      | inl s => exact congrFun (fixed i hi) (.inl s)
-      | inr z => exact Fin.elim0 z.1
-    · funext i
-      cases i with
-      | inl => rfl
-      | inr z => exact Fin.elim0 z.1
-  | succ n ih =>
-    rw [iterateM,iterateM]
-    have first := h 0 (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a))) k (by
-      intro i hi
-      funext j
-      cases j with
-      | inl s => exact congrFun (fixed i hi) (.inl s)
-      | inr a => exact congrFun (fixed i hi) (.inr (0,a)))
-    rw [sum] at first
-    refine bind first fun a j le known => ?_
-    have tail := ih (f := fun i => f i.succ) (r := fun i => r i.succ)
-      (fun i => h i.succ) (Sum.elim (fun s => a (.inl s)) fun (i,u) => x (.inr (i.succ,u)))
-      (k := j) (by
-        intro i hi
-        funext y
-        cases y with
-        | inl s => exact congrFun (known i hi) (.inl s)
-        | inr z => exact congrFun (fixed i (Nat.le_trans le hi)) (.inr (z.1.succ,z.2)))
-    rw [sum] at tail
-    refine bind tail fun b m later last => ?_
-    apply unit
-    · intro i hi
-      funext y
-      cases y with
-      | inl s => exact congrFun (last i hi) (.inl s)
-      | inr z =>
-        obtain ⟨l,z⟩ := z
-        cases l using Fin.cases with
-        | zero => exact congrFun (known i (Nat.le_trans later hi)) (.inr z)
-        | succ l => exact congrFun (last i hi) (.inr (l,z))
-    · funext i
-      cases i with
-      | inl => rfl
-      | inr z => obtain ⟨i,y⟩ := z; cases i using Fin.cases <;> rfl
-
 private theorem source (xs : List Message) (start : Nat)
-    (g : Protocol (Port I p v) X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
+    (g : Protocol (Send I p v) X Y) (x : X → Wire) (k : Nat) (fixed : Stable xs k (atInput x)) :
     Related xs start k atInput
       (g.foldActions (m := Build I p v) perform (compute none) (fun _ => choose) x)
       (replay g (atInput x xs)) := by
-  induction g generalizing k with
+  unfold replay
+  induction g using Dataflow.Program.inductionUnroll generalizing k with
   | ret refs =>
     exact unit (fun i hi => funext fun j => congrFun (fixed i hi) (refs j)) rfl
-  | @letOp _ K _ _ instr args rest ih =>
+  | @prim _ K instr =>
+    simp only [Dataflow.Program.foldActions,Dataflow.Program.runWith]
     cases instr with
     | action op =>
-      simp only [replay,Verity.Dataflow.foldActions_action] at ih ⊢
-      refine bind (message op (x ∘ args)) fun a j le known => ?_
-      have next := ih (Sum.elim x fun _ => a) j
-        ((fixed.mono le).sum (fun i hi => funext fun _ => known i hi))
-      rw [sum] at next
-      exact next
+      simp only [Dataflow.Program.dispatch]
+      refine bind (message op x) fun a j le known => ?_
+      exact unit (fun i hi => funext fun _ => known i hi) rfl
     | compute f =>
-      simp only [replay,Verity.Dataflow.foldActions_compute] at ih ⊢
-      have before : Stable xs k (atInput (x ∘ args)) :=
-        fun i hi => funext fun j => congrFun (fixed i hi) (args j)
+      simp only [Dataflow.Program.dispatch]
       let value := fun (w : Thunk (K → Wire)) ys => Thunk.pure (atInput w.get ys)
-      refine bind (binding (x ∘ args) before value (fun j => share j none f (x ∘ args))
+      refine bind (binding x fixed value (fun j => share j none f x)
         f (fun _ _ => rfl)) fun a j le known => ?_
-      have right : Stable xs j (atInput a.get) := fun i hi => congrArg Thunk.get (known i hi)
-      have next := ih (Sum.elim x a.get) j ((fixed.mono le).sum right)
-      rw [sum] at next
-      exact next
-  | cond b t e rest ht he ih =>
-    simp only [replay,Verity.Dataflow.foldActions_cond] at ht he ih ⊢
-    refine bind (choice (x b) (fun i hi => congrFun (fixed i hi) b)
-      (ht x k fixed) (he x k fixed)) fun a j le known => ?_
-    simpa only [sum] using ih (Sum.elim x a) j ((fixed.mono le).sum known)
-  | loop body args rest it ih =>
-    simp only [replay,Verity.Dataflow.foldActions_loop] at it ih ⊢
+      exact unit (fun i hi => congrArg Thunk.get (known i hi)) rfl
+  | seq p args rest ip ih =>
+    simp only [Dataflow.Program.foldActions_let]
     have before : Stable xs k (atInput (x ∘ args)) :=
       fun i hi => funext fun j => congrFun (fixed i hi) (args j)
-    refine bind (iterations it (x ∘ args) before) fun a j le known => ?_
+    refine bind (ip _ k before) fun a j le known => ?_
     simpa only [sum] using ih (Sum.elim x a) j ((fixed.mono le).sum known)
+  | branch b t e ht he =>
+    simp only [Dataflow.Program.foldActions_branch]
+    exact choice (x b) (fun i hi => congrFun (fixed i hi) b) (ht x k fixed) (he x k fixed)
+  | scan n p ih =>
+    simp only [Dataflow.Program.foldActions_scan]
+    exact ih x k fixed
 
 /-- For a complete canonical transcript, the padded decision and
     source replay agree in both directions. Even a malformed active
     selector is rejected by both. The first n messages are public inputs. -/
-theorem replay_iff (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
+theorem replay_iff (g : Protocol (Send I p v) (Fin n) Unit) (xs : List Message)
     (canonical : (Normalize.schedule g).canonical xs = true) :
     (Normalize.schedule g).decide xs = true ↔
     (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
@@ -445,7 +385,7 @@ theorem replay_iff (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
   cases valid <;> simp [build,atInput,funext_iff]
   exact ⟨fun h _ => h, fun h => h ()⟩
 
-theorem erase (g : Protocol (Port I p v) (Fin n) Unit) (xs : List Message)
+theorem erase (g : Protocol (Send I p v) (Fin n) Unit) (xs : List Message)
     (canonical : (Normalize.schedule g).canonical xs = true)
     (accepted : (Normalize.schedule g).decide xs = true) :
     (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
@@ -499,7 +439,7 @@ theorem finalCheck {a : Normalized I p v n} {proof : Protocol (Local I) (Fin n) 
 
 /-- On an actual run, a positive graph verdict is equivalent to a complete,
     canonical transcript whose active projection the source argument accepts. -/
-theorem graph_iff (g : Protocol (Port I p v) (Fin n) Unit)
+theorem graph_iff (g : Protocol (Send I p v) (Fin n) Unit)
     {answers : Execution.Answers I} {log : Log}
     {x : Fin n → Option Message} {out : Unit → Option Message}
     (diff : v ≠ answers.prover)
@@ -537,7 +477,7 @@ theorem checked {a : Normalized I p v 1} {proof : Protocol (Local I) (Fin 1) Uni
 
 variable {g : Protocol (Local I) (Fin 0) Unit} {decl : Protocol (Local I) (Fin 0) Unit} {policy : Message → Bool}
     {proof : Protocol (Local I) (Fin 1) Unit} {accounts : List (Protocol (Local I) (Fin 1) Unit)}
-    (src : Protocol (Port I p v) (Fin 1) Unit)
+    (src : Protocol (Send I p v) (Fin 1) Unit)
     (prepared : normalize src = proof)
     (built : period v decl policy proof accounts = .ok g)
     {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n)

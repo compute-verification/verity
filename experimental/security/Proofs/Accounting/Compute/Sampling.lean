@@ -139,8 +139,8 @@ theorem coverage_with_spot {I : Inputs} {p v : Party} {X : Type} [DecidableEq Po
     {witness : I p X} {first second : I v Rounds.Message × Nat}
     {width capacity : Nat} {commit : X → Pos → List Block → Option Rounds.Message}
     {encode : Rounds.Message → Rounds.Message → Pos → Block → Nat → Option Rounds.Message}
-    {argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1)}
-    {proof : Protocol (Port I p v) (Fin 1) Unit} {work : Protocol (Local I) (Fin 1) Unit}
+    {argument : Fin capacity → Protocol (Send I p v) (Fin 1) (Fin 1)}
+    {proof : Protocol (Send I p v) (Fin 1) Unit} {work : Protocol (Local I) (Fin 1) Unit}
     (built : computeWithSpot s t pouw recognise witness first second width commit encode capacity argument =
       .ok (proof,work)) :
     proof = spot witness first second width commit (fun _ => some s.sampler)

@@ -9,7 +9,7 @@ public import verity.protocols.Composition
 
     The prover chooses the interleaving. Core's graphs are static, so the sequence of events is a declared
     parameter here, and only the index a read names is the prover's message. Core can express a
-    prover-chosen kind per slot up to a declared capacity (`Dataflow.cond` on a bit the prover sends); what
+    prover-chosen kind per slot up to a declared capacity (`Dataflow.Program.cond` on a bit the prover sends); what
     it lacks is a loop whose length a party decides during the run. That graph is not built here. -/
 
 @[expose] public section
@@ -239,13 +239,13 @@ def encodedReply (S : Scheme) (passes : List (List Event)) {n : Nat} (plan : Wit
     (List.ofFn args)
 
 def message (S : Scheme) (passes : List (List Event)) (p v : Party)
-    (t : Option Reply × (Widths → Nat)) (n : Nat) : Port Ask p v Reply n :=
+    (t : Option Reply × (Widths → Nat)) (n : Nat) : Send Ask p v Reply n :=
   match t.1 with
-  | some r => .reply r (.plan p) (encodedReply S passes)
-  | none => .challenge (.coin v (t.2 S.widths), t.2 S.widths)
+  | some r => .prover r (.plan p) (encodedReply S passes)
+  | none => .verifier (.coin v (t.2 S.widths), t.2 S.widths)
 
 def messages (S : Scheme) (passes : List (List Event)) (p v : Party) :
-    Protocol (Port Ask p v Reply) (Fin 1) (Fin (1 + (pattern passes).length)) :=
+    Protocol (Send Ask p v Reply) (Fin 1) (Fin (1 + (pattern passes).length)) :=
   history 0 ((pattern passes).map (message S passes p v)) (by simp)
 
 def test (S : Scheme) (passes : List (List Event)) (xs : List Message) : Bool :=

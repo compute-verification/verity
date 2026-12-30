@@ -41,13 +41,13 @@ def wires (i : Nat) : Vector (Fin i) i := Vector.ofFn id
 /-- The stages in order. Each challenge waits for the latest message, the commitment it samples, and
     each reply reads every message before it. -/
 def stages (witness : I p X) : (ss : List (Stage I v X)) → (i : Nat) → Fin i →
-    Protocol (Port I p v) (Fin i) (Fin (scope ss i))
+    Protocol (Send I p v) (Fin i) (Fin (scope ss i))
   | [], _, _ => .ret id
   | ⟨c, none⟩ :: rest, i, latest =>
-    .step (.challenge c) #v[latest] <| stages witness rest (i + 1) (Fin.last i)
+    .step (.verifier c) #v[latest] <| stages witness rest (i + 1) (Fin.last i)
   | ⟨c, some r⟩ :: rest, i, latest =>
-    .step (.challenge c) #v[latest] <|
-      .step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (wires (i + 1)) <|
+    .step (.verifier c) #v[latest] <|
+      .step (.prover r.width witness fun x xs => r.message x (List.ofFn xs)) (wires (i + 1)) <|
         stages witness rest (i + 1 + 1) (Fin.last (i + 1))
 
 /-- SPOT over a sequence of stages and any base argument. The graph's input is the declaration. The
@@ -55,8 +55,8 @@ def stages (witness : I p X) : (ss : List (Stage I v X)) → (i : Nat) → Fin i
     and reply. -/
 def spot (witness : I p X) (ss : List (Stage I v X))
     (select : List Message → Option (List Message))
-    (capacity : Nat) (argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1)) :
-    Protocol (Port I p v) (Fin 1) Unit :=
+    (capacity : Nat) (argument : Fin capacity → Protocol (Send I p v) (Fin 1) (Fin 1)) :
+    Protocol (Send I p v) (Fin 1) Unit :=
   (checkStatements (fun xs => select (List.ofFn xs)) capacity argument).comp (stages witness ss 1 0)
 
 section Core
@@ -91,7 +91,7 @@ theorem spot_core (witness : I p X) (first second : I v Message × Nat)
     (design : Message → Option ((n : B → Nat) × SPOT.SamplingDesign A R n))
     (readFirst : Message → Option A) (readSecond : Message → Option R)
     (encode : Message → Message → A → B → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1))
+    (capacity : Nat) (argument : Fin capacity → Protocol (Send I p v) (Fin 1) (Fin 1))
     (batchWidth : Option Nat) :
     Rounds.spot witness first second width commit design readFirst readSecond encode capacity
         argument batchWidth =

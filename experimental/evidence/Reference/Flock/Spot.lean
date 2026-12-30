@@ -58,6 +58,8 @@ theorem protocol_eq : ∃ g : Rounds.RoundList Ask, g.length = r.last ∧
 
 theorem valid : r.protocol.valid = true := by
   have turns := interaction_valid (turns := r.schedule.turns) [0,1,2,3] 4 (by simp)
+  unfold protocol
+  rw [spot_eq]
   change Rounds.RoundList.valid ([_] ++ ([_,_,_] ++ (interactionFrom [0,1,2,3] 4 r.schedule.turns ++ [_]))) 0 = true
   simp only [Rounds.RoundList.valid_append, Rounds.valid_verdict, List.length_cons, List.length_nil, Nat.zero_add,
     turns, interaction_length, Bool.and_eq_true, Bool.true_and]
@@ -114,26 +116,33 @@ theorem protocol_absent {reply : Rounds.Reply Ask} {h : Rounds.History} (honest 
   · left; simp; omega
   · right; omega
 
-/-- The registered run's graph is the chain of `step`s. -/
+/-- Numbering the four prefix actions in either representation gives the same schedule. -/
 theorem graphWith_steps (o : Ops) (decision : List Rounds.Message → V Unit) :
-    r.graphWith o decision =
-      (readAt [] (fun _ h => nomatch h) (.atParty "prover" (.ask (.reply 0)) (fun m _ => some m)) <|
+    Rounds.scheduleFlat (r.graphWith o decision) (fun a => a.wire) 0 id =
+      Rounds.scheduleFlat (readAt [] (fun _ h => nomatch h) (.atParty "prover" (.ask (.reply 0)) (fun m _ => some m)) <|
       readAt [0] (fun _ h => by simp at h; omega)
         (Rounds.Local.issue "verifier" (.coins 1, 8 * SPOT.challengeBytes r.blocks 1)) <|
       readAt [1] (fun _ h => by simp at h; omega) (Rounds.Local.read "prover" (.reply 2) fun x _ => some x) <|
       readAt [2] (fun _ h => by simp at h; omega) (Rounds.Local.issue "verifier" (.coins 3, 1)) <|
-      r.baseWith o decision) := by
-  unfold graphWith Registered.baseWith
-  simp only [turnsWired_eq,readWired_eq]
-  exact Dataflow.rewire_id _
+      r.baseWith o decision) (fun a => a.wire) 0 id := by
+  dsimp only [graphWith, Registered.baseWith]
+  have h₀ : ∀ j : Fin 0, id ((fun x => x) j) = j := fun _ => rfl
+  have h₁ := wired_numbered h₀
+  have h₂ := wired_numbered h₁
+  have h₃ := wired_numbered h₂
+  have h₄ := wired_numbered h₃
+  rw [readWired_eq _ _ _ _ _ _ h₀,readWired_eq _ _ _ _ _ _ h₁,
+    readWired_eq _ _ _ _ _ _ h₂,readWired_eq _ _ _ _ _ _ h₃,
+    turnsWired_eq _ _ 4 _ 0 _ _ _ h₄,
+    scheduleFlat_readAt,scheduleFlat_readAt,scheduleFlat_readAt,scheduleFlat_readAt]
 
 /-- The graph of the registered run is scheduled to its numbered protocol. -/
 theorem graphWith_scheduled (o : Ops) (decision : List Rounds.Message → V Unit) :
     Rounds.schedule (r.graphWith o decision) (fun a => a) 0 id =
       some ((r.protocolWith o fun next samples statement => r.baseRoundsWith o next samples statement decision).unmark,
         fun _ => r.last) := by
+  unfold Rounds.schedule
   rw [graphWith_steps]
-  apply Rounds.schedule_of_flat
   unfold Registered.baseWith
   have turns := turnsFrom_scheduled (fun ms => (decision ms).isOk) [0,1,2,3] 4 (fun a h => by simp at h; omega) 0
     r.schedule.turns

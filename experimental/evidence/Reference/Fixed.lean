@@ -28,17 +28,17 @@ def prepare {k : Type} (f : WireFn n k) (args : Fin n → Wire) :
     Eval R (Thunk (k → Wire)) := fun _ i next h =>
   next (share i h.get f args) i h
 
-def move (send : Round I → Resume R → Resume R) (op : Port I p v Nat n) (args : Fin n → Wire) :
+def move (send : Round I → Resume R → Resume R) (op : Send I p v Nat n) (args : Fin n → Wire) :
     Eval R Wire := fun active i next =>
   let emit := fun (s : Normalized.Slot I p v) =>
     send (s.round i) (next (fun xs => xs[i]?.getD []) (i+1))
   match op with
-  | .reply w req f =>
+  | .reply w req _ f =>
     emit (.reply w req active fun x xs => f x fun i => args i xs)
-  | .challenge slot => emit (.challenge slot active)
+  | .challenge slot _ => emit (.challenge slot active)
 
-def branch (b : Wire) (yes no : Unit → Eval R (Fin n → Wire)) :
-    Eval R (Fin n → Wire) := fun active i next =>
+def branch {K : Type} (b : Wire) (yes no : Unit → Eval R (K → Wire)) :
+    Eval R (K → Wire) := fun active i next =>
   let arm := fun bit xs => active xs && b xs == [bit]
   yes () (arm true) i fun t taken =>
     no () (arm false) taken fun f both =>
@@ -46,7 +46,7 @@ def branch (b : Wire) (yes no : Unit → Eval R (Fin n → Wire)) :
 
 /-- Emit exactly the normalized schedule. The verdict is the ordinary
     verifier's decision on its own transcript. -/
-def schedule (g : Protocol (Port I p v) (Fin n) Unit) (send : Round I → Resume R → Resume R)
+def schedule (g : Protocol (Send I p v) (Fin n) Unit) (send : Round I → Resume R → Resume R)
     (done : Resume R) : Resume R :=
   g.foldActions (move send) prepare (fun _ => branch) (fun i xs => xs[i.val]?.getD [])
     (fun _ => true) n fun _ count =>
@@ -56,14 +56,14 @@ end Fixed
 
 /-- Run a bounded interaction on the fixed schedule with the same reply
     interface as RoundList.interact. The runtime owns the evolving history. -/
-def interactFixed (g : Protocol (Port I p v) (Fin n) Unit) (input : Fin n → Message)
+def interactFixed (g : Protocol (Send I p v) (Fin n) Unit) (input : Fin n → Message)
     (reply : Nat → Round I → List Message → m (Option Message)) : m History :=
   let resume := fun (k : Fixed.Resume (History → m History)) (h : History) =>
     k (Thunk.mk fun _ => h.toList.mapM id) h
   let send := fun r k _ h => RoundList.step reply h r >>= resume k
   resume (Fixed.schedule g send (fun _ => pure)) (Array.ofFn (some ∘ input))
 
-def runFixed (g : Protocol (Port I p v) (Fin n) Unit) (provide : Provider I m) (input : Fin n → Message) :
+def runFixed (g : Protocol (Send I p v) (Fin n) Unit) (provide : Provider I m) (input : Fin n → Message) :
     m History :=
   interactFixed g input fun _ r xs => r.respond provide xs
 

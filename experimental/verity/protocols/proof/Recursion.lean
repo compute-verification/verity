@@ -26,18 +26,18 @@ def unpad : Message → Option Message
 -- Interpret a declared reply width as a capacity. Message.sized will
 -- reject a padded result longer than cap + 1.
 -- An absent delimiter produces an invalid selector, so even an unused reply fails.
-def bounded (op : Port I p v Nat n) :
-    Protocol (Port I p v) (Fin n) Unit :=
+def bounded (op : Send I p v Nat n) :
+    Protocol (Send I p v) (Fin n) Unit :=
   match op with
-  | .reply cap req f =>
-    .letOp (.action (.reply (cap+1) req fun x xs => (f x xs).map (pad cap))) id <|
+  | .reply cap req _ f =>
+    .letOp (.action (.prover (cap+1) req fun x xs => (f x xs).map (pad cap))) id <|
     .letOp (.compute (n := 1) (K := Bool) (fun xs =>
       let m := unpad (xs 0)
       .pure fun output => if output then m.getD [] else if m.isSome then [true] else []))
       (fun _ => .inr ()) <|
-    .cond (k := 0) (.inr false) (.ret Fin.elim0) (.ret Fin.elim0)
+    .cond (K := Fin 0) (.inr false) (.ret Fin.elim0) (.ret Fin.elim0)
       (.ret fun _ => .inl (.inr true))
-  | other => .atom (.action other)
+  | other => .prim (.action other)
 
 end Protocol
 
@@ -205,7 +205,7 @@ end Protocol
 /-- Compile the inner graph with commitments and a scoped outer argument.
     Conceal before lowering the slots to ordinary party actions. -/
 def recurse (blinding : Nat → I p Message) (commit : Recursion.Commit) (outer : Protocol.Outer I)
-    (source : Protocol (Port I p v) (Fin n) Unit) : Except String (Protocol (Local I) (Fin n) Unit) := do
+    (source : Protocol (Send I p v) (Fin n) Unit) : Except String (Protocol (Local I) (Fin n) Unit) := do
   let hidden ← (Normalize.schedule source).conceal blinding commit
   hidden.recurse outer
 

@@ -82,7 +82,7 @@ statement about the values, then show which instances the verifier actually chec
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
 
-Core's Dataflow graphs describe the messages. Their rounds call ordinary Lean functions.
+Core’s `Program` describes the computation. The message operations call ordinary Lean functions.
 The honest prover may replay a prefix. Reusing an encoding in the mathematical description
 does not bound the cost of replay or determine what an arbitrary prover stored.
 
@@ -264,7 +264,7 @@ For a successful call `forced x challenge = (useful, checked)`, state when `usef
 - **Construction** gives the construction by name, the additional checked values and the correctness law or remaining gap.
 - **Response** identifies which values, sketches, digests and openings the prover sends.
 - **Handoff** names the theorem establishing Core's `Matches` and its consumer, or explains the gap or why it does not apply in one sentence.
-- **Program form** says which parts use plain Lean functions and which use Core's Dataflow.
+- **Program form** says which parts use plain Lean functions and which use Core's `Program`.
 
 1. `(i) What the prover has to solve`. "Fixed before each challenge", then "Still the prover's choice".
    What is fixed before any message is "the graph's input" or "a Lean parameter no message carries"; say

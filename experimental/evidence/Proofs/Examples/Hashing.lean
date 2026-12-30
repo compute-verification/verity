@@ -24,7 +24,7 @@ inductive Input : Inputs where
 
 def issue (x : Challenge) : Message := [x.1,x.2.1,x.2.2]
 
-def node (width : Nat) (expected : Challenge → Message) : Protocol (Port Input "P" "V") (Fin 0) Unit :=
+def node (width : Nat) (expected : Challenge → Message) : Protocol (Send Input "P" "V") (Fin 0) Unit :=
   Protocol.challenged (.challenge,3) .send width fun c _ =>
     ([true],match c with | [s,t,u] => expected (s,t,u) | _ => [])
 
@@ -336,6 +336,7 @@ def send (m d : Message) : Nat → Option Message
 def code (d : Fin 2) : Message := [d == 1]
 def digest (h : Challenge) := code ∘ affine h ∘ want
 
+set_option maxHeartbeats 650000 in
 def protocol (h : Challenge) :=
   ((hidden 1 (digest h) reveal).recurse verify).toOption.get (by rfl)
 

@@ -280,7 +280,7 @@ theorem total_stop {other : Supply I} {ys : List Message}
     continuation can use the whole public prefix. Only the stopping
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
-theorem private_stopping_on_iff {T : Type} {source : Protocol (Port I p v) (Fin n) Unit}
+theorem private_stopping_on_iff {T : Type} {source : Protocol (Send I p v) (Fin n) Unit}
     {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
@@ -333,7 +333,7 @@ theorem private_stopping_on_iff {T : Type} {source : Protocol (Port I p v) (Fin 
     continuation can use the whole public prefix. Only the stopping
     point needs to be readable from the final log, even on failures. The only secret-dependent
     test remaining is on the inner protocol, before any commitments. -/
-theorem private_stopping_iff {T : Type} {source : Protocol (Port I p v) (Fin n) Unit}
+theorem private_stopping_iff {T : Type} {source : Protocol (Send I p v) (Fin n) Unit}
     {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol (Local I) (Fin n) Unit}
     (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
