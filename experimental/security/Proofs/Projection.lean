@@ -327,5 +327,34 @@ theorem project_correct [DecidableEq L] [Numbering O]
   simp only [plan,desc,Program.run_seq]
   exact (run l).bind (transfer_ok eval test _ _ _ l)
 
+namespace Projection
+variable {src : I → L} {dst : O → L} (yes no : Network Op src dst)
+    (guard : ∀ l, Option (Here src l))
+    (shared : ∀ l, guard l = none → yes l = no l)
+
+/-- The local branch preserves every effect of the chosen arm. A peer with
+    no guard does the same work for either choice. -/
+theorem run_branch {m : Type → Type} [Monad m]
+    (eval : ∀ {X Y}, LocalOp L Op X Y → (X → V) → m (Y → V)) (test : V → Bool)
+    (l : L) (x : Here src l → V) (b : Bool)
+    (agree : ∀ i, guard l = some i → test (x i) = b) :
+    (branch yes no guard shared l).run eval test x =
+      ((if b then yes else no) l).run eval test x := by
+  unfold branch
+  cases h : guard l with
+  | none => cases b <;> simp [shared l h]
+  | some i => cases b <;> simp [Program.run_branch, agree i h]
+
+/-- Agreement on the decision gives exactly the selected network,
+    including its later sends, receives and refusals. -/
+theorem start_branch
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
+    (x : I → V) (b : Bool) (agree : ∀ l i, guard l = some i → test (x i.val) = b) :
+    start (branch yes no guard shared) eval test x =
+      start (if b then yes else no) eval test x := by
+  funext l
+  exact run_branch yes no guard shared (Endpoint.handle eval) test l (localValues src x l) b (agree l)
+
+end Projection
 end Dataflow
 end Verity

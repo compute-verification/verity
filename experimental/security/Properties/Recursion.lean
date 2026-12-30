@@ -109,8 +109,8 @@ def verifierTurns (v : Party) (ops : List (Σ n, Local I n)) :=
   ops.countP (fun op => op.2.party == v)
 
 
-/- The following observations are for soundness analysis on the actual
-   router log. None of these extra fields goes to the privacy auditor. -/
+/- The following observations are for soundness analysis on the
+   reference log. None of these extra fields goes to the privacy auditor. -/
 namespace Evidence
 open Normalized
 

@@ -1,5 +1,6 @@
 module
 
+public import Std.Sync.Mutex
 public import evidence.Examples.Rounds.Parties
 public import evidence.Examples.Rounds.Disclosure
 public import evidence.Examples.Rounds.Composition
@@ -264,15 +265,15 @@ private def projected : IO Unit := do
     let .ok g := withReport child | throw (IO.userError "period")
     for size in [:4] do
       for changed in [none,some (0,0),some (1,1)] do
-        let log ← IO.mkRef ([],[])
-        let provide : Provider Input IO := fun {_ _} req => do
-          let (x,events) ← IO.ofExcept ((provider size changed false req).run (← log.get))
-          log.set events
+        let log ← Std.Mutex.new ([],[])
+        let provide : Provider Input IO := fun {_ _} req => log.atomically do
+          let (x,events) ← IO.ofExcept ((provider size changed false req).run (← get))
+          set events
           return x
         let (out,expected) ← IO.ofExcept ((runFlow g
           (provider size changed false) (fun _ _ => pure ()) Fin.elim0).run ([],[]))
-        let actual ← separate g provide Fin.elim0
-        unless actual () == out () && (← log.get) == expected do
+        let actual ← separate g "V" ["P"] provide Fin.elim0
+        unless actual () == out () && (← log.atomically get) == expected do
           throw (IO.userError "projected steps changed the verdict or request order")
 
 def exercise : IO Unit := do

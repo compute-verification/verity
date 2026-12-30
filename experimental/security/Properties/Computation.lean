@@ -19,7 +19,7 @@ def frame : Option Rounds.Message → List Bool
   | none => [false]
   | some xs => true :: (xs.flatMap fun b => [true,b]) ++ [false]
 
-/-- A projected router event. An abort is a framed reply, a skip has none. -/
+/-- A projected reference event. An abort is a framed reply, a skip has none. -/
 structure Turn where
   incoming : List Event
   outgoing : List Bool
