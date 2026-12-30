@@ -227,11 +227,9 @@ def regionClaim' (i : Fin (2 * (2 * S.regions.length))) : Fin 2 × Fin S.claims 
 
 /-! ### The levels above level 0, from the restarted table -/
 
-/-- The front a repetition's level 0 leaves after its lane rounds, at the public table: its weight is the coins', and
-    its word is replaced. -/
-def laneFront (r : Fin 2) : Front F :=
+/-- The front a repetition's level 0 leaves after its lane rounds on a table: its weight is the coins' alone. -/
+def laneFrontAt (r : Fin 2) (z : Table S) : Front F :=
   let k := c.rep r
-  let z := publicTable S
   let b := (frontRun lagrange skip pinned packing S c r z).2.2.1
   let (f₀, _) := firstFront S (packed packing.pack (⟨z, []⟩ : Witness S)) b k.plain.opening
   let coins := k.plain.opening.lanes0
@@ -242,12 +240,13 @@ def aboveTape (hi : Fin (aboveTapeLength saltBits S.m) → ZMod 2) : List Bool :
   List.replicate (2 ^ (hiddenLevel S.m).d * saltBits) false ++ List.ofFn fun i => decide (hi i = 1)
 
 /-- **The levels above level 0** of repetition r, at the restarted table `y` and the levels' salts: Flock's levels from
-    the split blinded word and its last level, level 0's openings dropped. -/
+    the split blinded word, whose weight is that of the lane rounds at the public table, and its last level, level 0's
+    openings dropped. -/
 def aboveAt (r : Fin 2) (y : Fin (words0 S) → Wide F) (hi : Fin (aboveTapeLength saltBits S.m) → ZMod 2) :
     Above Digest F :=
   let k := c.rep r
   let sch := hiddenSchedule S.m
-  let f := laneFront lagrange skip pinned packing S c r
+  let f := laneFrontAt lagrange skip pinned packing S c r (publicTable S)
   let blinded : Front F := { f with word := extendFin 0 y }
   let spent := k.plain.opening.folds.modifyHead fun fc => { fc with rounds := [] }
   let (f', cm, folds, os) := levelsFrom ω node leaf low saltBits packing.bit sch (aboveTape saltBits S hi) blinded.split
