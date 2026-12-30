@@ -18,7 +18,7 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 /-! ## The levels' words and codewords -/
 
 /-- Level l of the schedule at m, as the check reads it. -/
-def levelOf (m l : Nat) : Level := (schedule m).getD l ⟨0, 0, 0, 0⟩
+def levelOf (m l : Nat) : Level := (schedule m).getD l noLevel
 
 /-- The index of the last level: as many levels are below it. -/
 def lastIndex (m : Nat) : Nat := (schedule m).length - 1

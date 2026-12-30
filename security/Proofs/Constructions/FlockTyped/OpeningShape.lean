@@ -17,7 +17,7 @@ theorem Level.cap_le (lv : Level) : lv.cap ≤ lv.d := by
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem saltsAt_length (saltBits : ℕ) (sch : List Level) (tape : List Bool) (l : ℕ) :
-    (saltsAt saltBits sch tape l).length = 2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d := by simp [saltsAt_eq]
+    (saltsAt saltBits sch tape l).length = 2 ^ (sch.getD l noLevel).d := by simp [saltsAt_eq]
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem saltsAt_bits (saltBits : ℕ) (sch : List Level) (tape : List Bool) (l : ℕ) (hl : l < sch.length)
@@ -33,7 +33,7 @@ theorem saltsAt_bits (saltBits : ℕ) (sch : List Level) (tape : List Bool) (l :
     conv_lhs => rw [← List.take_append_drop l (sch.map fun lv => 2 ^ lv.d * saltBits), List.sum_append,
       List.drop_eq_getElem_cons hm]
     simp [List.map_take, List.map_drop, add_assoc]
-  have hg : sch.getD l ⟨0, 0, 0, 0⟩ = sch[l] := by simp [List.getD_eq_getElem?_getD, hl]
+  have hg : sch.getD l noLevel = sch[l] := by simp [List.getD_eq_getElem?_getD, hl]
   rw [hg] at hp
   have : (p + 1) * saltBits ≤ 2 ^ sch[l].d * saltBits := Nat.mul_le_mul_right _ hp
   simp only [List.length_take, List.length_drop]

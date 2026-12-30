@@ -86,7 +86,7 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   refine ⟨⟨hcap, hmsg, hood ▸ hood'.symm, hcbn ▸ hcbn'.symm, hqn ▸ hqn'.symm, hcn ▸ hcn'.symm,
     fun l hl => (hpaths l hl).1⟩, ?_⟩
   have hsl : (schedule S.m).length = levelsAt S.m := by simp [schedule]
-  rw [hsl, show (schedule S.m).getD (levelsAt S.m - 1) ⟨0, 0, 0, 0⟩ = levelAt S.m (levelsAt S.m - 1) from
+  rw [hsl, show (schedule S.m).getD (levelsAt S.m - 1) noLevel = levelAt S.m (levelsAt S.m - 1) from
     getD_range_map _ (by omega) _]
   have hq : ∀ s : Carried F128 F128, query packing.pack (fun c : F128 => c.lo.toNat) (levelsAt S.m - 1)
       (levelAt S.m (levelsAt S.m - 1)) (openingCoins S.m t.rounds t.k).rounds

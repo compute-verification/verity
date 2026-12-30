@@ -27,21 +27,20 @@ theorem statement_complete (least : ℕ) (large : 22 ≤ least) (small : least �
   completeness_at_pow ω node leaf saltBits low D RowOp.eval commit (constraints C · least) (encode C · least)
     (encode_correct C least) s (le_constraints_m C s large) ((constraints_m_le C s (by norm_num)).mpr ⟨small, fits⟩)
 
-/-- **Masked Flock is complete for circuit statements**: over any tapes that hold the salts and whose pads' salts have
-    `saltBits` bits, masked Flock accepts the honest session of an opening that satisfies s on all but 2^-122 of the
-    uniform draws and those where the mask slot's rank test fails. -/
+/-- **Masked Flock is complete for circuit statements**: over any tapes that hold the salts (`MaskedTape.Holds`),
+    masked Flock accepts the honest session of an opening that satisfies s on all but 2^-122 of the uniform draws and
+    those where the mask slot's rank test fails. -/
 theorem masked_statement_complete (least : ℕ) (large : 25 ≤ least) (small : least ≤ 35)
     (fits : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35)
     (padding : F128) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F128)
     (tapes : List (MaskedTape F128 (constraints C s least)))
-    (long : ∀ t ∈ tapes, tapeBits saltBits (constraints C s least) ≤ t.salts.length)
-    (padded : ∀ t ∈ tapes, ∀ r, (t.pads r).Salted saltBits) :
+    (held : ∀ t ∈ tapes, t.Holds saltBits) :
     MaskedCompleteness D RowOp.eval commit (constraints C · least) (encode C · least) (maskSlot C) lagrange skip pinned
       packing ω padding node leaf tauLeaf saltBits point low s (maskedUniformDraws everyNumber tapes)
       ((maskedUniformDraws everyNumber tapes).length / 2 ^ 122 +
         hits (maskedUniformDraws everyNumber tapes) (RankFails packing pinned (maskSlot C s))) :=
   masked_completeness_at_pow ω node leaf saltBits low D RowOp.eval commit (constraints C · least) (encode C · least) padding
     tauLeaf point (maskSlot C) (encode_correct C least) s (maskSlot_unread C s least) (le_constraints_m C s large)
-    ((constraints_m_le C s (by norm_num)).mpr ⟨small, fits⟩) tapes long padded
+    ((constraints_m_le C s (by norm_num)).mpr ⟨small, fits⟩) tapes held
 
 end Constructions.FlockTyped.Deployed

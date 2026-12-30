@@ -87,7 +87,7 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
   have hzip : (List.range R).zip c.folds = (List.range R).map fun l => (l, fcAt c l) :=
     List.ext_getElem (by simp; omega) fun i h₁ h₂ => by
       simp [fcAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < c.folds.length by simp at h₁; omega)]
-  have hr : r = ((P R).2.2.2 ++ [(ask ω low ((schedule S.m).getD R ⟨0, 0, 0, 0⟩) (P R).2.1 c.query).2],
+  have hr : r = ((P R).2.2.2 ++ [(ask ω low ((schedule S.m).getD R noLevel) (P R).2.1 c.query).2],
       ⟨(sample (packed pack w) c.point).2, (front₀ pack S w b c).message, (P R).2.2.1,
         ((P R).1.rounds false c.rounds).2,
         (List.range (2 * ((P R).1.rounds false c.rounds).1.size)).map (splitOf ((P R).1.rounds false c.rounds).1.word)⟩) := by
@@ -118,7 +118,7 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
   obtain ⟨hL3, hfl, hsum⟩ := schedule_shape S.m h1 h2
   have hsl : (schedule S.m).length = levelsAt S.m := by simp [schedule]
   have hR : R = levelsAt S.m - 1 := by rw [hRdef, hsl]
-  set lvR := (schedule S.m).getD R ⟨0, 0, 0, 0⟩ with hlvR
+  set lvR := (schedule S.m).getD R noLevel with hlvR
   have hlvR' : lvR = levelAt S.m R := schedule_getD S.m R (by omega)
   have hext : lastCols S.m = lvR.cols := by rw [hlvR', lastCols, hR]
   have hlanes : lvR.lanes = 4 := by rw [hlvR']; simp [levelAt]; omega
@@ -173,11 +173,11 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
     · rw [tLev, hfolds, ← List.map_tail, List.map_map]; rfl
     · rw [tSam, hzip, List.flatMap_map]
     · rw [tCon, hzip, List.map_map]; rfl
-  · have hsch : schedule S.m = (List.range (R + 1)).map fun l => (schedule S.m).getD l ⟨0, 0, 0, 0⟩ :=
+  · have hsch : schedule S.m = (List.range (R + 1)).map fun l => (schedule S.m).getD l noLevel :=
       List.ext_getElem (by simp; omega) fun i h₁ _ => by simp [List.getD_eq_getElem?_getD, h₁]
-    have hpos : (List.range R).map (fun l => positions low ((schedule S.m).getD l ⟨0, 0, 0, 0⟩) (fcAt c l).query.queries) ++
+    have hpos : (List.range R).map (fun l => positions low ((schedule S.m).getD l noLevel) (fcAt c l).query.queries) ++
         [positions low lvR c.query.queries] = (List.range (R + 1)).map fun l =>
-          if l < R then positions low ((schedule S.m).getD l ⟨0, 0, 0, 0⟩) (fcAt c l).query.queries
+          if l < R then positions low ((schedule S.m).getD l noLevel) (fcAt c l).query.queries
           else positions low lvR c.query.queries := by
       rw [List.range_succ, List.map_append]
       congr 1
@@ -216,8 +216,8 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
       intro i hi
       rw [List.mem_range] at hi
       dsimp only [Function.comp]
-      have hg : ((List.range (R + 1)).map fun l => (schedule S.m).getD l ⟨0, 0, 0, 0⟩).getD i ⟨0, 0, 0, 0⟩ =
-          (schedule S.m).getD i ⟨0, 0, 0, 0⟩ := by
+      have hg : ((List.range (R + 1)).map fun l => (schedule S.m).getD l noLevel).getD i noLevel =
+          (schedule S.m).getD i noLevel := by
         rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]; rfl
       rw [hg]
       by_cases hiR : i < R

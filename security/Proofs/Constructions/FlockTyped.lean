@@ -142,6 +142,7 @@ import Proofs.Constructions.FlockTyped.StatementLayout
 import Proofs.Constructions.FlockTyped.StatementLaw
 import Proofs.Constructions.FlockTyped.StatementMask
 import Proofs.Constructions.FlockTyped.Example.Run
+import Proofs.Constructions.FlockTyped.Example.Converse
 import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
@@ -157,6 +158,10 @@ import Proofs.Constructions.FlockTyped.MaskedStops
 import Proofs.Constructions.FlockTyped.DeployedCodecs
 import Proofs.Constructions.FlockTyped.MaskedHonestLaw
 import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
+import Proofs.Constructions.FlockTyped.MaskRanked
+import Proofs.Constructions.FlockTyped.Counts.Spread
+import Proofs.Constructions.FlockTyped.RankCount
+import Proofs.Constructions.FlockTyped.MaskedStatementClosed
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
@@ -174,7 +179,10 @@ import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 import Proofs.Constructions.FlockTyped.OpeningSound
 import Proofs.Constructions.FlockTyped.OpeningLastLevel
 import Proofs.Constructions.FlockTyped.OpeningLanesFold
+import Proofs.Constructions.FlockTyped.OpeningQueryBlock
+import Proofs.Constructions.FlockTyped.OpeningQueryWeight
 import Proofs.Constructions.FlockTyped.OpeningQueries
+import Proofs.Constructions.FlockTyped.OpeningRows
 import Proofs.Constructions.FlockTyped.OpeningOrder
 import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
 import Proofs.Constructions.FlockTyped.OpeningLanesCount
@@ -182,6 +190,8 @@ import Proofs.Constructions.FlockTyped.OpeningReads
 import Proofs.Constructions.FlockTyped.OpeningLanesRun
 import Proofs.Constructions.FlockTyped.OpeningCarried
 import Proofs.Constructions.FlockTyped.OpeningLanesSum
+import Proofs.Constructions.FlockTyped.OpeningQueriesRun
+import Proofs.Constructions.FlockTyped.DeployedCoins
 import Proofs.Constructions.FlockTyped.ExtractionSound
 import Proofs.Constructions.FlockTyped.MerkleBinding
 import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -198,7 +208,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `Counts/*`: the draws of coins and how many of them an event takes (`hits_coin`, `hits_block`, `hits_linear`,
   `hits_dependent`); a false claim turned true over rounds (`rounds_sound`); a form of two blocks of coordinates
   (`hits_eqAt_apart`); a fresh draw alone in an event among reruns (`fresh_alone_any`); a block of coins beside the
-  rest (`hits_splits`).
+  rest (`hits_splits`); a map whose every value the draws take equally often (`Spread`, `spread_draws`,
+  `card_restricted`).
 
 ## Flock's phases
 * `LinkPhase`: the link's law (`link_correct`).
@@ -232,7 +243,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`).
 * `MessagesBack`, `SessionBack`, `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session
-  (`readSession_back`, `honest_law`).
+  (`readSession_back`, `honest_law`); a run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,
   `masked_run_law`, `masked_session_order`).
 * `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
@@ -279,8 +290,10 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
-* `Counts/Strata`, `Counts/Fibers`, `OpeningQueries`: the queries' count at a level, at fixed coins before them
-  (`queries_block`, `hits_far`, `queries_prefix`, `hits_strata_miss`, `hits_fiber`).
+* `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
+  level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
+  `hits_fiber`).
+* `OpeningRows`: an accepted opening's rows are its words at the queries' positions (`rows_words`).
 * `OpeningOrder`: the coins before a move of the opening fix any prover's message there, level l's word and the
   weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`,
   `weight_fixed`).
@@ -293,6 +306,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   `checkOpening_sends`).
 * `OpeningLanesSum`: the check's lane messages number its lane coins (`lanes_sent`), and `LanesSum` at any prover's run
   (`lanesSum`).
+* `OpeningQueriesRun`: the queries' count at a run of any prover (`queries_sound`).
+* `DeployedCoins`: every number of F128 once, its low bits uniform (`coinList_uniform`, `coinList_uniformAt`).
 * `ExtractionSound`: the extraction count for any prover (`extraction`).
 * `MerkleBinding`: two openings of one position are a collision (`merkle_binding`, `broken_pairs`).
 * `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
@@ -304,6 +319,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
   (`encode_correct`, `decode_correct`, `regions_whole`, `maskSlot_unread`).
 * `Example/Run`: a seven-gate statement run through `session` and `flock` (`Example.run`, `Example.session_block`).
+* `Example/Converse`: its honest session's messages replayed through `conversation`, which is the honest prover's run
+  (`Example.replay_honest`).
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).
@@ -315,4 +332,9 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
 * `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
   `masked_conversation_statement_complete`).
+* `MaskRanked`: the rank test is the span of the claims' weights over the slot's words (`columnsIndependent_iff`,
+  `maskRanked_iff`), and at the deployed field it is `maskRankOk` (`Deployed.maskRanked_iff_maskRankOk`).
+* `RankCount`: the rank test's count at the deployed field (`Deployed.rankFails_count`).
+* `MaskedStatementClosed`: masked Flock's completeness for circuit statements with a closed error
+  (`masked_statement_complete_closed`, `masked_conversation_statement_complete_closed`).
 -/

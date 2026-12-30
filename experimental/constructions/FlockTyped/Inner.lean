@@ -143,8 +143,8 @@ variable [DecidableEq Digest]
 
 /-- **The inner check**: from the pads' root, the rows, the response, the coins and the openings, the equations over E
     that must hold, ⟨a, Y⟩ = t + β·τ and one a column, and whether every list it reads has its deployed length, τ's
-    salt and each column's of `saltBits` bits among them, β is not zero, τ opens its commitment and every column's
-    path reaches the root. -/
+    salt of `saltBits` bits among them, β is not zero, τ opens its commitment and every column opens to the root, a cap
+    of one entry (`opens`, which tests its salt's width). -/
 def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E Digest) (coins : InnerCoins E)
     (o : InnerOpenings E Digest) : List (Equation E) × Bool :=
   let all := rows ++ tripleRows (S := S) coins.sacrifice r.ρ r.σ
@@ -157,8 +157,7 @@ def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) 
       o.paths.length == innerQueries && !decide (coins.β = 0) && o.salt.length == saltBits &&
       tauLeaf (unpack o.τ) o.salt == r.sealed &&
       ((js.zip (o.columns.zip (o.salts.zip o.paths))).all fun (j, (u, v), salt, path) =>
-        salt.length == saltBits && path.length == innerDepth (padCount S) &&
-          climb node (leaf [unpack u, unpack v] salt) j path == root))
+        opens node leaf saltBits [root] 0 (innerDepth (padCount S)) 2 j [unpack u, unpack v] salt path))
 
 end phase
 
