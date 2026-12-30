@@ -46,6 +46,8 @@ import Proofs.Constructions.FlockTyped.DeployedPacking
 import Proofs.Constructions.FlockTyped.DeployedRingSwitch
 import Proofs.Constructions.FlockTyped.LinkPhase
 import Proofs.Constructions.FlockTyped.LinkSound
+import Proofs.Constructions.FlockTyped.FrontCover
+import Proofs.Constructions.FlockTyped.FrontCount
 import Proofs.Constructions.FlockTyped.DeployedLink
 import Proofs.Constructions.FlockTyped.DeployedChain
 import Proofs.Constructions.FlockTyped.DeployedRows
@@ -169,6 +171,8 @@ total and coins, and the batched basis its opening extends (`ringSwitch_accepts`
 `LinkPhase.lean`, the link's law, the top's `LinkCorrect` (`link_correct`).
 `LinkSound.lean`, the link's count, the skeleton's `LinkSound`, over every pair of link points (`link_sound`,
 `link_sound_deployed`), from a form of two blocks of coordinates (`Counts/Apart.lean`: `hits_eqAt_apart`).
+`FrontCover.lean`, the front's cover in the ends form the counts take (`front_cover`); `FrontCount.lean`, its events
+counted over the front's coins for messages that read only the coins before them (`front_count`).
 `DeployedLink.lean`, the deployed link claims are the typed ones, where the regions are (`extraClaims_link`).
 `DeployedChain.lean`, one deployed repetition's zerocheck, lincheck and ring switch read by the typed checks
 (`phases_ringSwitch`).
