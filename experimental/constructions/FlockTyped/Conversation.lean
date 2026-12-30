@@ -432,15 +432,17 @@ def ConversationCompleteness [Inhabited Digest] (s : DecidedStatement D commit)
       leaf saltBits low s σ c)
     (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ ε)
 
-/-- **Knowledge soundness on the run**: `KnowledgeSoundness` at the run of any prover of the conversation, read as its
-verdict and its response. -/
-def ConversationKnowledgeSoundness (s : DecidedStatement D commit) {Seed : Type}
-    (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s))) (seeds : List Seed)
-    (efficient : (Unit → Seed → Extractor (SessionCoins E (constraints s))
-      (Option Message × Option (SessionResponse Digest E E (constraints s))) (Opening D (Blind := Blind))) → Prop)
-    (e : Errors) (broken lost : Strategy → Nat) : Prop :=
-  KnowledgeSoundness D eval commit constraints s
-    (transcript coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits
-      low s) (fun t => t.1 = some [true]) points coins seeds efficient e broken lost
+/-- **Knowledge soundness on the run**: `KnowledgeSoundness` at any prover σ of the conversation, its run
+the response σ sends (`response`), the words above level 0 functions of the coins drawn before the move that sends
+their level's cap (`closeMove`). -/
+def ConversationKnowledgeSoundness (s : DecidedStatement D commit) (points : List (LinkPoints E (constraints s)))
+    (coins : List (RepetitionCoins E (constraints s))) (seeds : List (List (SessionCoins E (constraints s))))
+    (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
+      (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind))) → Prop)
+    (e : Errors) (list : Nat) : Prop :=
+  KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits low s
+    (Prover := Strategy) (response coin numberBits digest digestBits D commit constraints s)
+    (fun w l c => coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))) points coins seeds
+    efficient e list
 
 end Constructions.FlockTyped

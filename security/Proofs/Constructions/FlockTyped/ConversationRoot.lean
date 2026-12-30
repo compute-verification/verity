@@ -8,7 +8,7 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 
 variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
   {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints)
+  (constraints : DecidedStatement D commit → Constraints)
 
 /-- A response read from the messages has the root the first message reads as. -/
 theorem readSession_root (S : Constraints) {x : Message} {rs : List Message} {m : SessionResponse Digest E E S}
@@ -35,7 +35,7 @@ theorem split_send (ts : List Move) (x : Message) (ms : List Message) :
     (split (.send :: ts) (x :: ms)).1 = x :: (split ts ms).1 := rfl
 
 /-- Any prover's response is read from messages whose first is the root's. -/
-theorem response_first (s : CircuitStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s))
+theorem response_first (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s))
     (m : SessionResponse Digest E E (constraints s))
     (h : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
     ∃ x, (chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).take 1 = [some x] ∧
@@ -50,7 +50,7 @@ theorem response_first (s : CircuitStatement D commit) (σ : Strategy) (c : Sess
     exact ⟨x, rfl, readSession_root coin numberBits digest digestBits _ hr⟩
 
 /-- **The root of any prover's response is one on every coins**: no assumption for the conversation's run. -/
-theorem response_rooted (s : CircuitStatement D commit) (σ : Strategy) (c c' : SessionCoins E (constraints s))
+theorem response_rooted (s : DecidedStatement D commit) (σ : Strategy) (c c' : SessionCoins E (constraints s))
     (m m' : SessionResponse Digest E E (constraints s))
     (h : response coin numberBits digest digestBits D commit constraints s σ c = some m)
     (h' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') : m.root = m'.root := by
