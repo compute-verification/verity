@@ -3,23 +3,12 @@ import security.Definitions.Goals
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 
-/-! The draws of n coins and the counts of events over them, by Core's method: a false claim in and a true claim out
-means some round's event happened (`sound_of_cover`, `flip`), and each event is counted over the draws of the coins it
-reads (`hits_coin`, `hits_block`). -/
+/-! The draws of n coins and the counts of events over them: a false start and a true end flip at some step (`flip`), and
+each event is counted over the draws of the coins it reads (`hits_coin`, `hits_block`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security
 open Constructions.Common (hits_map sum_two vectors length_product)
-
-/-- Core's pattern: if every accepted run on a false statement is in a listed event, and each event is counted, the
-accepted runs on a false statement number at most the sum of the counts. -/
-theorem sound_of_cover {R S W J : Type} (runs : List R) (checks : List J) (relation : S → W → Prop)
-    (statement : R → S) (accepts : R → Prop) (bad : J → R → Prop) (budget : J → Nat)
-    (cover : ∀ r, accepts r → (¬ ∃ w, relation (statement r) w) → ∃ i ∈ checks, bad i r)
-    (small : ∀ i ∈ checks, hits runs (bad i) ≤ budget i) :
-    Security.Sound accepts statement (fun x => ¬ ∃ w, relation x w)
-      (fun event => hits runs event ≤ (checks.map budget).sum) :=
-  Nat.le_trans (hits.mono runs (fun r h => cover r h.1 h.2)) (hits.union runs checks bad budget small)
 
 /-- A false start and a true end flip at some step. -/
 theorem flip (P : ℕ → Prop) : ∀ n, ¬ P 0 → P n → ∃ i < n, ¬ P i ∧ P (i + 1)

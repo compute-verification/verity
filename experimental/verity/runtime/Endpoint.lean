@@ -27,11 +27,11 @@ def bind (p : Endpoint L V α) (f : α → Endpoint L V β) : Endpoint L V β :=
   | .send l v k => .send l v (k.bind f)
   | .recv l k => .recv l fun v => (k v).bind f
 
-instance : Monad (Endpoint L V) where
+instance instMonad : Monad (Endpoint L V) where
   pure := .done
   bind := bind
 
-instance : LawfulMonad (Endpoint L V) := LawfulMonad.mk'
+instance instLawfulMonad : LawfulMonad (Endpoint L V) := LawfulMonad.mk'
   (id_map := by
     intro α x
     change x.bind done = x

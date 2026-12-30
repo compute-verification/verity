@@ -116,6 +116,16 @@ theorem last_claim_false {n : ℕ} (r : Fin n → F) (c w : ℕ → F) (row : Fi
 
 /-! ## The rounds' events, and the cover -/
 
+/-- From two different claims, the lincheck's next claims agree at no more than 2 coins. -/
+theorem update_apart [CharP F 2] (elements : List F) (nodup : elements.Nodup) (b b' : F) (m m' : F × F) (ne : b ≠ b') :
+    hits elements (fun e => update b m e = update b' m' e) ≤ 2 := by
+  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
+  refine Nat.le_trans (hits.mono elements fun e h => (show (m.2 - m'.2) * e ^ 2 +
+      ((b - b') + 2 * (m.1 - m'.1) + (m.2 - m'.2)) * e + ((b - b') + (m.1 - m'.1)) = 0 by
+    simp only [update] at h; linear_combination h)) (hits_quadratic elements nodup _ _ _ ?_)
+  rintro ⟨h2, h1, -⟩
+  exact ne (by linear_combination h1 - h2 - (m.1 - m'.1) * two)
+
 /-- **A lincheck round's event**, the rounds' own count restated on the claims: from a false claim before round
 l.length, the claim after it is true at no more than 2 values of the round's coin. -/
 theorem lincheckRound_event [CharP F 2] (elements : List F) (nodup : elements.Nodup) {n : ℕ} (c w : ℕ → F) (l : List F)

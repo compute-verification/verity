@@ -51,10 +51,6 @@ abbrev zerocheckMessageAt (n : Nat) (x : Fin n → E) : (Nat → E) → (Nat →
 def zerocheckMessages (n : Nat) (x r : Fin n → E) (a b : Nat → E) : Fin n → E × E :=
   sentRounds (fun _ => halveLow) zerocheckMessageAt n x r a b
 
-/-- **The zerocheck's honest reply** of the round after the coins `rs`, with n rounds in all at the outer point x. -/
-def zerocheckReply (n : Nat) (x : Fin n → E) (rs : List E) (a b : Nat → E) : Option (E × E) :=
-  replyRounds (fun _ => halveLow) zerocheckMessageAt n x rs a b
-
 /-- **The zerocheck** from the trace's three tables extended over the skip index: `hats y` is their extensions at the
 point y, 2^n entries each. The rows are the skip round's two messages at the nodes; the rounds run on a and b, the
 extensions at z, at the coins ρ. Its useful value is a and b at the coins; its response the rows, the round messages

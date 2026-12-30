@@ -1,4 +1,4 @@
-import constructions.FlockTyped.LoopBehaviour
+import constructions.FlockTyped.TableRounds
 import Proofs.Constructions.FlockTyped.Counts.Rounds
 
 /-! The laws of a sumcheck's rounds on two tables, from the one step the lincheck and the zerocheck each prove
@@ -23,12 +23,6 @@ theorem claims_succ (next : Fin n → A → M → E → A) (g : Fin n → M) (r 
     claims next g r c (i + 1) = next ⟨i, h⟩ (claims next g r c i) (g ⟨i, h⟩) (r ⟨i, h⟩) := by
   simp [claims, List.take_add_one, List.foldl_append, h]
 
-/-- The first round, then the rest. -/
-theorem claims_cons (next : Fin (n + 1) → A → M → E → A) (g : Fin (n + 1) → M) (r : Fin (n + 1) → E) (c : A) (i : ℕ) :
-    claims next g r c (i + 1) =
-      claims (fun j => next j.succ) (fun j => g j.succ) (fun j => r j.succ) (next 0 c (g 0) (r 0)) i := by
-  simp [claims, List.finRange_succ, List.take_succ_cons, ← List.map_take, List.foldl_map]
-
 theorem claims_all (next : Fin n → A → M → E → A) (g : Fin n → M) (r : Fin n → E) (c : A) :
     claims next g r c n = Fin.foldl n (fun a j => next j a (g j) (r j)) c := by
   rw [Fin.foldl_eq_finRange_foldl, claims, List.take_of_length_le (by simp)]
@@ -43,6 +37,12 @@ theorem claims_congr (next : Fin n → A → M → E → A) {g g' : Fin n → M}
   refine List.foldl_ext _ _ _ fun a j hj => ?_
   obtain ⟨hg, hr⟩ := agree j (lt_of_mem_take hj)
   rw [hg, hr]
+
+theorem length_before (r : Fin n → E) {i : Nat} (le : i ≤ n) : (before r i).length = i := by
+  simp [before, le]
+
+theorem before_succ (r : Fin n → E) (j : Fin n) : before r (j + 1) = before r j ++ [r j] := by
+  simp [before, List.take_add_one]
 
 theorem before_congr {r r' : Fin n → E} {i : ℕ} (agree : ∀ j : Fin n, j.val < i → r j = r' j) :
     before r i = before r' i :=

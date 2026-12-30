@@ -18,7 +18,7 @@ def f (a : Address) := response (fun _ => false) a
 /-- The k bits can be any functions of the data fixed before the challenges.
     One circuit with at most w AND or XOR gates must be exact on all draws. -/
 def feasible {J : Type} (y : Draw 2 2 → J → Bool) (k w : Nat) : Prop :=
-  ∃ save : Bits 2 → Bits k, inputs 2 save ⟶[Binary.eval,fun _ => True,w] y
+  Complexity.Prepared Binary.eval (fun _ => True) Prod.fst challenge y w k
 
 variable {a : Address} {k w : Nat} {save : Bits 2 → Bits k}
 
@@ -28,12 +28,9 @@ theorem build {J : Type} {y : Draw 2 2 → J → Bool} {n : Nat} (hw : n ≤ w) 
       Sum.elim (fun i => inputs 2 save x (left i) ^^ inputs 2 save x (right i))
         (inputs 2 save x) (out j) = y x j) :
     feasible y k w := by
-  obtain ⟨C,le,feed,read,law⟩ := Complexity.binaryLayer Binary.eval .add left right
+  have layer := Complexity.binaryLayer Binary.eval .add left right
     (inputs 2 save) (inputPorts _ _) inputCover
-  refine ⟨save,C,Nat.le_trans le hw,feed,read ∘ out,fun x hx => ?_⟩
-  change (C.evaluate _ _ ∘ read) ∘ out = _
-  rw [law x hx]
-  exact funext (ok x)
+  exact ⟨save,layer.readout out hw (fun x _ => funext (ok x))⟩
 
 /-- With only the declared responses required, one saved bit suffices
     exactly when the two addresses coincide. -/
@@ -41,6 +38,7 @@ theorem alone (a : Address) (k w : Nat) :
     feasible (f a) k w ↔ 1 ≤ k ∧ 2 ≤ w ∧ (a 0 = a 1 ∨ 2 ≤ k) := by
   constructor
   · rintro ⟨save,run⟩
+    change inputs 2 save ⟶[Binary.eval,fun _ => True,w] f a at run
     obtain ⟨diff,new⟩ := fresh (fun _ => false) a save (full 2 2)
     have gates : 2 ≤ w := by simpa using run.lower _ diff new
     have bit : 1 ≤ k := by
