@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Loop
+import constructions.FlockTyped.LoopBehaviour
 import Proofs.Constructions.FlockTyped.Counts.Draws
 
 /-! The laws of a sumcheck's rounds on two tables, from the one step the lincheck and the zerocheck each prove
