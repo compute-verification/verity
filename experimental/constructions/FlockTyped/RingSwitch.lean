@@ -16,10 +16,12 @@ Last the batch coins γ, one a claim: the total is Σ_k β_k·γ_k, and the basi
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
-/-- E as 128 bits: an element's bit v, and the element bit v stands for. `pack` reads 128 bits as an element. Its facts
-    are `PackingFacts`. -/
+/-- E as 128 bits: an element's bit v, the same bits by the byte, byte j's bit k the element's bit 8j + k, and the
+    element bit v stands for. `pack` reads 128 bits as an element. Its facts are `PackingFacts`. -/
 structure Packing (E : Type) where
   (bit : E → Fin 128 → Bool)
+  (byte : E → Fin 16 → Fin 256)
+  (byte_bit : ∀ e (j : Fin 16) (k : Fin 8), (byte e j).val.testBit k.val = bit e ⟨8 * j.val + k.val, by omega⟩)
   (basis : Fin 128 → E)
 
 section phase
@@ -44,16 +46,20 @@ def Claim.tail {A : Type} {S : Constraints} (c : Claim E A S) : Fin (S.m - 7) �
 def switchWeight {A : Type} {S : Constraints} (c : Claim E A S) (v : Fin 128) : E :=
   c.skip ⟨v.val % 64, Nat.mod_lt _ (by decide)⟩ * if v.val / 64 = 1 then c.low else 1 + c.low
 
-/-- Σ_u w(u)·(bit u of e). -/
-def Packing.weigh (p : Packing E) (w : Vector E 128) (e : E) : E :=
-  Fin.foldl 128 (fun acc u => if p.bit e u then acc + w[u] else acc) 0
+/-- Sixteen tables of 256, one a byte: at 256j + b, the sum of the weights w(8j + k) at b's bits k. -/
+def byteTables (w : Vector E 128) : Vector E (16 * 256) := Vector.ofFn fun i =>
+  Fin.foldl 8 (fun acc k => if (i.val % 256).testBit k.val then acc + w[8 * (i.val / 256) + k.val] else acc) 0
+
+/-- Σ_u w(u)·(bit u of e), one entry a byte of e from w's `byteTables` (`weigh_eq`). -/
+def Packing.weigh (p : Packing E) (tables : Vector E (16 * 256)) (e : E) : E :=
+  Fin.foldl 16 (fun acc j => acc + tables[256 * j.val + (p.byte e j).val]) 0
 
 /-- The batched basis: at y, Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. It reads the claims' points and the coins
     only, one claim's two tables of eq at a time. -/
 def switchBasis (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S)
     (c : RingSwitchCoins E S) : Vector E (2^(S.m - 7)) :=
   Fin.foldl S.claims (fun (table : Vector E (2^(S.m - 7))) k =>
-    let weights := eqTable (c.points k)
+    let weights := byteTables (eqTable (c.points k))
     let γ := c.batch k
     table.zipWith (fun acc e => acc + p.weigh weights e * γ) (eqTable (cs k).tail)) (Vector.replicate _ 0)
 

@@ -1,3 +1,4 @@
+import Proofs.Constructions.FlockTyped.DeployedInnerRows
 import Proofs.Constructions.FlockTyped.DeployedSessionConverse
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Flock.Soundness.Discharge.ZkExec.Statements
@@ -11,23 +12,9 @@ open FlockSoundness FlockSoundness.Refine Verity
 open _root_.Flock (F128 Stmt Setup Round Transcript Switched)
 open _root_.Flock.RecAlgebra (Fits)
 
-/-- The deployed layout of a repetition's pads. -/
-def layoutOf (S : Constraints) : _root_.Flock.Zk.PadLayout := .new S.m S.kLog (firstLanes S.m)
-
--- `layoutOf`, `FormIs` and `RowsAre` are to be replaced by the shared ones of `DeployedForms.lean`.
-
-/-- A deployed form is a typed one. -/
-structure FormIs {k : ℕ} (x : _root_.Flock.Zk.Lin) (a : Affine F128 k) : Prop where
-  const : x.c = a.const
-  size : x.a.size = k
-  coeff : ∀ i : Fin k, x.a[i.val]! = a.coeff i
-
-/-- Deployed constraints, each zero where it holds, are the typed rows in order. -/
-def RowsAre {k : ℕ} (cons : Array (String × _root_.Flock.Zk.Lin)) (rows : List (Equation (Affine F128 k))) : Prop :=
-  List.Forall₂ (fun c e => FormIs c.2 (e.1 + e.2)) cons.toList rows
-
-theorem RowsAre.append {k : ℕ} {c d : Array (String × _root_.Flock.Zk.Lin)} {l m : List (Equation (Affine F128 k))}
-    (a : RowsAre c l) (b : RowsAre d m) : RowsAre (c ++ d) (l ++ m) := by
+theorem RowsAre.append {S : Constraints} {c d : Array (String × _root_.Flock.Zk.Lin)}
+    {l m : List (Equation (Affine F128 (padCount S)))} (a : RowsAre c l) (b : RowsAre d m) :
+    RowsAre (c ++ d) (l ++ m) := by
   unfold RowsAre
   rw [Array.toList_append]
   exact List.rel_append a b

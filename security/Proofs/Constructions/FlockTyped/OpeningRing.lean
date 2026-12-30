@@ -24,8 +24,8 @@ theorem two_eq_zero' [CharP F 2] : (2 : F) = 0 := CharP.cast_eq_zero F 2
 @[simp] theorem wide_u : (Wide.u : Wide F) = ⟨0, 1⟩ := rfl
 @[simp] theorem wide_smul (a : Wide F) (s : F) : a * s = ⟨a.c0 * s, a.c1 * s⟩ := rfl
 
-instance : Neg (Wide F) := ⟨fun a => ⟨-a.c0, -a.c1⟩⟩
-instance : Sub (Wide F) := ⟨fun a b => ⟨a.c0 - b.c0, a.c1 - b.c1⟩⟩
+instance instNegWide : Neg (Wide F) := ⟨fun a => ⟨-a.c0, -a.c1⟩⟩
+instance instSubWide : Sub (Wide F) := ⟨fun a b => ⟨a.c0 - b.c0, a.c1 - b.c1⟩⟩
 @[simp] theorem wide_neg (a : Wide F) : -a = ⟨-a.c0, -a.c1⟩ := rfl
 @[simp] theorem wide_sub (a b : Wide F) : a - b = ⟨a.c0 - b.c0, a.c1 - b.c1⟩ := rfl
 
@@ -39,7 +39,7 @@ variable [CharP F 2] [Extension F]
   simp only [Wide.times, Wide.mk.injEq, true_and]
   linear_combination a.c0 * b.c0 * two_eq_zero' (F := F)
 
-instance : CommRing (Wide F) where
+instance instCommRingWide : CommRing (Wide F) where
   add := (· + ·)
   zero := 0
   mul := (· * ·)

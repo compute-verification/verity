@@ -130,39 +130,48 @@ theorem eqList_getD (fold : List (Wide F)) {k : ℕ} (hk : fold.length = k) (l :
   funext j
   simp [List.getD_eq_getElem?_getD, j.isLt]
 
+omit [CharP F 2] in
+/-- **The answers open**: for rows of `width` words, every query of a level's commitment opens to its cap. -/
+theorem rows_paths [DecidableEq Digest] (lv : Level) (row : ℕ → List Word) (ss : List (List Bool)) (q : QueryCoins F) (width : ℕ)
+    (hcap : lv.cap ≤ lv.d) (hss : ss.length = 2 ^ lv.d) (hsalt : ∀ s ∈ ss, s.length = saltBits)
+    (hrow : ∀ p < 2 ^ lv.d, (row p).length = width) :
+    pathsAt node leaf saltBits width lv (commitRows node leaf lv row ss).2 (positions low lv q.queries)
+      (ask ω low lv (commitRows node leaf lv row ss).1 q).2 = true := by
+  have pos_lt := positions_lt low lv q.queries
+  simp only [pathsAt, ask, commitRows, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
+    List.all_map, List.all_eq_true, Function.comp]
+  set rows := (List.range (2 ^ lv.d)).map row
+  set bottom := (List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p [])
+  have hb : bottom.length = 2 ^ lv.d := by simp [bottom]
+  have hrow' : ∀ p < 2 ^ lv.d, (rows.getD p []).length = width := fun p hp => by
+    simp [rows, List.getD_eq_getElem?_getD, hp, hrow p hp]
+  have hleaf : ∀ p < 2 ^ lv.d, bottom.getD p default = leaf (rows.getD p []) (ss.getD p []) := fun p hp => by
+    simp [bottom, List.getD_eq_getElem?_getD, hp]
+  refine ⟨⟨⟨⟨?_, trivial⟩, trivial⟩, trivial⟩, fun p hp => ?_⟩
+  · rw [iterate_length node lv.d bottom hb _ (by omega), show lv.d - (lv.d - lv.cap) = lv.cap by omega]
+  have hp' := pos_lt p hp
+  have hk : p >>> (lv.d - lv.cap) < ((above node)^[lv.d - lv.cap] bottom).length := by
+    rw [iterate_length node lv.d bottom hb _ (by omega), Nat.shiftRight_eq_div_pow]
+    exact Nat.div_lt_of_lt_mul (by rw [← pow_add, show lv.d - lv.cap + (lv.d - (lv.d - lv.cap)) = lv.d by omega]; exact hp')
+  simp only [opens, Bool.and_eq_true, beq_iff_eq]
+  refine ⟨⟨⟨hrow' p hp', by simp [siblings]⟩, ?_⟩, ?_⟩
+  · refine hsalt _ ?_
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show p < ss.length by omega), Option.getD_some]
+    exact List.getElem_mem _
+  · have hc := climb_siblings node lv.d (lv.d - lv.cap) (by omega) bottom hb hp' _ le_rfl
+    have hget : ((above node)^[lv.d - lv.cap] bottom).getD (p >>> (lv.d - lv.cap)) default =
+        ((above node)^[lv.d - lv.cap] bottom)[p >>> (lv.d - lv.cap)] := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
+    rw [hleaf p hp', hget] at hc
+    rw [List.getElem?_eq_getElem hk]
+    simp only [hc, decide_true]
+
 /-- **A level's commitment and queries' law** (`AskCorrect`). -/
 theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low pack unpack := by
   intro lv g ss fold c hcap hss hsalt hfold hpack
   have pos_lt := positions_lt low lv c.queries
-  refine ⟨?_, rfl, ?_⟩
-  · -- the paths
-    simp only [paths, pathsAt, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
-      List.all_map, List.all_eq_true, Function.comp]
-    set rows := (List.range (2 ^ lv.d)).map (codeRow ω unpack lv g)
-    set bottom := (List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p [])
-    have hb : bottom.length = 2 ^ lv.d := by simp [bottom]
-    have hrow : ∀ p < 2 ^ lv.d, (rows.getD p []).length = 2 ^ lv.lanes := fun p hp => by
-      simp [rows, List.getD_eq_getElem?_getD, hp, codeRow]
-    have hleaf : ∀ p < 2 ^ lv.d, bottom.getD p default = leaf (rows.getD p []) (ss.getD p []) := fun p hp => by
-      simp [bottom, List.getD_eq_getElem?_getD, hp]
-    refine ⟨⟨⟨⟨?_, trivial⟩, trivial⟩, trivial⟩, fun p hp => ?_⟩
-    · rw [iterate_length node lv.d bottom hb _ (by omega), show lv.d - (lv.d - lv.cap) = lv.cap by omega]
-    have hp' := pos_lt p hp
-    have hk : p >>> (lv.d - lv.cap) < ((above node)^[lv.d - lv.cap] bottom).length := by
-      rw [iterate_length node lv.d bottom hb _ (by omega), Nat.shiftRight_eq_div_pow]
-      exact Nat.div_lt_of_lt_mul (by rw [← pow_add, show lv.d - lv.cap + (lv.d - (lv.d - lv.cap)) = lv.d by omega]; exact hp')
-    simp only [opens, Bool.and_eq_true, beq_iff_eq]
-    refine ⟨⟨⟨hrow p hp', by simp [siblings]⟩, ?_⟩, ?_⟩
-    · refine hsalt _ ?_
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show p < ss.length by omega), Option.getD_some]
-      exact List.getElem_mem _
-    · have hc := climb_siblings node lv.d (lv.d - lv.cap) (by omega) bottom hb hp' _ le_rfl
-      have hget : ((above node)^[lv.d - lv.cap] bottom).getD (p >>> (lv.d - lv.cap)) default =
-          ((above node)^[lv.d - lv.cap] bottom)[p >>> (lv.d - lv.cap)] := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-      rw [hleaf p hp', hget] at hc
-      rw [List.getElem?_eq_getElem hk]
-      simp only [hc, decide_true]
+  refine ⟨rows_paths ω node leaf saltBits low lv (codeRow ω unpack lv g) ss c _ hcap hss hsalt fun p _ => by simp [codeRow],
+    rfl, ?_⟩
   · -- the rows' sum
     simp only [enforced]
     set pos := positions low lv c.queries
