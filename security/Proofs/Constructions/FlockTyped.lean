@@ -171,4 +171,7 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 `verifyBytes_refines_hm96`); `VerifyPlain.lean`, the profile's entry point (`verify`, `verify_isOk`);
 `VerifyHeadlines.lean`, the plain headlines with that verifier deciding (`typed_complete_of_fitted_play`,
 `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`).
+`Hidden.lean`, a mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_correct`,
+`hiddenRow_unpadded`); `OpeningHidden*.lean`, the masked opening's law (`hidden_holds`) and its check behind the pads
+(`masked_checkHidden`).
 -/
