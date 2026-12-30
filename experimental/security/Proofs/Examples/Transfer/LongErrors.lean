@@ -14,7 +14,7 @@ open EdgeProducts (X Draw Ports)
 open FullHash (Listed raw)
 open Positive (ids length_ids distinct_ids)
 
-variable {t m n h u Δ e f keep K a : Nat} {J V : Type} [Listed V]
+variable {t m n h u maxDegree e f keep K a : Nat} {J V : Type} [Listed V]
     {rs : List (V → Bool)} {xs : List (Bits h)} {C : CircuitDescription BitOp}
 
 def mismatches (ys : List J) (Q y : J → Bool) := ys.countP (fun i => decide (y i ≠ Q i))
@@ -34,8 +34,8 @@ private theorem scale {c b d p q : Nat} (nb : 0 < c) (tail : 2*c^d ≤ b^d)
 /-- Passing the matrix check while also producing a private vector
     with at most f incorrect bits leaves little room for shared outputs. -/
 theorem approximate_transfer (x : Bits h) (Y : Draw V h → Cell t m × Slot n → Bool)
-    (tests : Tests u Δ (fun z => Y (x,z))) (coins : Uniform rs) (ha : 0 < a)
-    (retain : keep + 2*u*(89*a-1)*Δ + 256*e ≤ t*(m*m))
+    (tests : Tests u maxDegree (fun z => Y (x,z))) (coins : Uniform rs) (ha : 0 < a)
+    (retain : keep + 2*u*(89*a-1)*maxDegree + 256*e ≤ t*(m*m))
     (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate)
     (ys : List J) (un : ys.Nodup) (all : ∀ i, i ∈ ys)
     (Q : J → Bool) (read : J → C.Gate)
@@ -43,7 +43,7 @@ theorem approximate_transfer (x : Bits h) (Y : Draw V h → Cell t m × Slot n �
       (ids t m).countP (wrong Y (fun w => trace C feed X w ∘ pin) (x,z)) ≤ e ∧
       mismatches ys Q (trace C feed X (x,z) ∘ read) ≤ f)) :
     keep*(n*5) + (used C read).length ≤ C.computedGates.length +
-      (u*(45*a-1)*Δ + 90*e)*(n*5) + 10*f := by
+      (u*(45*a-1)*maxDegree + 90*e)*(n*5) + 10*f := by
   let bad z := wrong Y (fun w => trace C feed X w ∘ pin) (x,z)
   let E := fun z => (ids t m).countP (bad z) ≤ e ∧
     mismatches ys Q (trace C feed X (x,z) ∘ read) ≤ f
@@ -79,13 +79,13 @@ theorem approximate_transfer (x : Bits h) (Y : Draw V h → Cell t m × Slot n �
     require K computed sources to achieve the desired accuracy. -/
 theorem approximate_joint {Z : Type} {zs : List Z} {check : Draw V h → Z → Prop}
     (Y : Draw V h → Cell t m × Slot n → Bool)
-    (tests : ∀ x, Tests u Δ (fun z => Y (x,z))) (coins : Uniform rs) (ha : 0 < a)
-    (retain : keep + 2*u*(89*a-1)*Δ + 256*e ≤ t*(m*m))
+    (tests : ∀ x, Tests u maxDegree (fun z => Y (x,z))) (coins : Uniform rs) (ha : 0 < a)
+    (retain : keep + 2*u*(89*a-1)*maxDegree + 256*e ≤ t*(m*m))
     (ys : List J) (un : ys.Nodup) (all : ∀ i, i ∈ ys) (Q : Bits h → J → Bool)
     (need : ∀ (p : C.Gate → Fin h ⊕ Bool) (read : J → C.Gate),
       xs.length < 2^a * hits xs (fun x => mismatches ys (Q x) (trace C p raw x ∘ read) ≤ f) →
       K ≤ (used C read).length)
-    (room : C.computedGates.length + (u*(45*a-1)*Δ + 90*e)*(n*5) + 10*f < keep*(n*5)+K)
+    (room : C.computedGates.length + (u*(45*a-1)*maxDegree + 90*e)*(n*5) + 10*f < keep*(n*5)+K)
     (feed : C.Gate → Ports V h) (pin : Cell t m × Slot n → C.Gate) (out : Z → J → C.Gate)
     (audit : let fail := wrong Y (fun w => trace C feed X w ∘ pin)
              AcceptedOutside (pairs xs rs) zs check (fun _ => id)

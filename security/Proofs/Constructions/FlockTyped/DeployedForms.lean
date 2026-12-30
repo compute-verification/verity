@@ -171,36 +171,36 @@ end pairs
 /-- The deployed layout of S's pads. -/
 def layoutOf (S : Constraints) : PadLayout := .new S.m S.kLog (firstLanes S.m)
 
-/-- Both sides of a layout fact as numbers. -/
-local macro "place" : tactic => `(tactic| (simp only [layoutOf, PadLayout.new, PadLayout.len, PadLayout.tw,
-  PadLayout.ty, PadLayout.tx, PadLayout.hab, PadLayout.lgE, PadLayout.lgMsg, PadLayout.lgOod, PadLayout.zp,
-  PadLayout.lc, PadLayout.fc, PadLayout.fb, PadLayout.fa, PadLayout.ml, PadLayout.r1c, PadLayout.r1ab, padCount, Slot.index,
-  Fin.val_zero, Fin.val_one] <;> omega))
-
 section layout
 variable (S : Constraints)
 
-/-- The layout has the typed count of pads. -/
-theorem layoutOf_len : (layoutOf S).len = padCount S := by place
+attribute [local simp] layoutOf PadLayout.new PadLayout.len PadLayout.tw PadLayout.ty PadLayout.tx PadLayout.hab
+  PadLayout.lgE PadLayout.lgMsg PadLayout.lgOod PadLayout.zp PadLayout.lc PadLayout.fc PadLayout.fb PadLayout.fa
+  PadLayout.ml PadLayout.r1c PadLayout.r1ab padCount
+  Slot.index
 
-theorem layout_rowAB (i : Fin 64) : (layoutOf S).r1ab i.val = (Slot.rowAB i : Slot S).index.val := by place
-theorem layout_rowC (i : Fin 64) : (layoutOf S).r1c i.val = (Slot.rowC i : Slot S).index.val := by place
+/-- The layout has the typed count of pads. -/
+theorem layoutOf_len : (layoutOf S).len = padCount S := by simp; omega
+
+theorem layout_rowAB (i : Fin 64) : (layoutOf S).r1ab i.val = (Slot.rowAB i : Slot S).index.val := by simp
+theorem layout_rowC (i : Fin 64) : (layoutOf S).r1c i.val = (Slot.rowC i : Slot S).index.val := by simp
 theorem layout_round (j : Fin (S.m - 6)) (t : Fin 2) :
-    (layoutOf S).ml j.val t.val = (Slot.round j t : Slot S).index.val := by place
-theorem layout_a : (layoutOf S).fa = (Slot.a : Slot S).index.val := by place
-theorem layout_b : (layoutOf S).fb = (Slot.b : Slot S).index.val := by place
-theorem layout_c : (layoutOf S).fc = (Slot.c : Slot S).index.val := by place
+    (layoutOf S).ml j.val t.val = (Slot.round j t : Slot S).index.val := by simp
+theorem layout_a : (layoutOf S).fa = (Slot.a : Slot S).index.val := by simp
+theorem layout_b : (layoutOf S).fb = (Slot.b : Slot S).index.val := by simp; omega
+theorem layout_c : (layoutOf S).fc = (Slot.c : Slot S).index.val := by simp; omega
 theorem layout_lincheckRound (j : Fin (S.kLog - 6)) (t : Fin 2) :
-    (layoutOf S).lc j.val t.val = (Slot.lincheckRound j t : Slot S).index.val := by place
-theorem layout_row (i : Fin 64) : (layoutOf S).zp i.val = (Slot.row i : Slot S).index.val := by place
-theorem layout_value : (layoutOf S).lgOod 0 = (Slot.value : Slot S).index.val := by place
+    (layoutOf S).lc j.val t.val = (Slot.lincheckRound j t : Slot S).index.val := by simp; omega
+theorem layout_row (i : Fin 64) : (layoutOf S).zp i.val = (Slot.row i : Slot S).index.val := by simp; omega
+theorem layout_value : (layoutOf S).lgOod 0 = (Slot.value : Slot S).index.val := by simp; omega
 theorem layout_lane (j : Fin (firstLanes S.m)) (t : Fin 4) :
-    (layoutOf S).lgMsg j.val t.val = (Slot.lane j t : Slot S).index.val := by place
-theorem layout_hiding (i t : Fin 2) : (layoutOf S).lgE i.val t.val = (Slot.hiding i t : Slot S).index.val := by place
-theorem layout_product : (layoutOf S).hab = (Slot.product : Slot S).index.val := by place
-theorem layout_x : (layoutOf S).tx = (Slot.x : Slot S).index.val := by place
-theorem layout_y : (layoutOf S).ty = (Slot.y : Slot S).index.val := by place
-theorem layout_w : (layoutOf S).tw = (Slot.w : Slot S).index.val := by place
+    (layoutOf S).lgMsg j.val t.val = (Slot.lane j t : Slot S).index.val := by simp; omega
+theorem layout_hiding (i t : Fin 2) : (layoutOf S).lgE i.val t.val = (Slot.hiding i t : Slot S).index.val := by
+  simp; omega
+theorem layout_product : (layoutOf S).hab = (Slot.product : Slot S).index.val := by simp; omega
+theorem layout_x : (layoutOf S).tx = (Slot.x : Slot S).index.val := by simp; omega
+theorem layout_y : (layoutOf S).ty = (Slot.y : Slot S).index.val := by simp; omega
+theorem layout_w : (layoutOf S).tw = (Slot.w : Slot S).index.val := by simp; omega
 
 /-- The deployed masked schedule's level-0 lanes are the typed count, on a statement that is not wide-leaf. -/
 theorem zkSchedule_lanes {m : ℕ} (low : 25 ≤ m) (high : m ≤ 35) {sch : _root_.Flock.Schedule} {tPad : ℕ}

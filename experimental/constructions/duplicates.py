@@ -12,7 +12,12 @@ ROOT = HERE.parent
 PROOFS = ROOT.parent / "security/Proofs"
 
 # The exceptions: our copies in one group, by name, and why they stay. A row that matches no group fails.
-TWICE = {}
+TWICE = {
+    "RowOp Verity.Flock.Argument.Op": "the old Flock library imports the deployed verifier and "
+        "is parked at the hand-over; this row goes with it",
+    "locate place": "same function in another construction; to move "
+        "into constructions/Common after the port to the new shared head",
+}
 # The same for a copy of a deployed declaration, read under `--deployed`.
 MATHLIB = "ours is built without Mathlib, which the deployed file imports"
 HEAVY = "the deployed file imports far more than ours: "

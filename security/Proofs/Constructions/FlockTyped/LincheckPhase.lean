@@ -13,7 +13,7 @@ variable {F : Type} [Field F]
 theorem lincheck_holds (lagrange : F → Fin 64 → F) (S : Constraints) (z : Table S) (ev : Evaluations F F S)
     (c : LincheckCoins F S) : (lincheck lagrange S z ev c).1.Holds z := by
   have n64 : ∀ {u s : ℕ}, s < 64 → (u * 64 + s) % 64 = s ∧ (u * 64 + s) / 64 = u := fun h => by omega
-  simp only [Claim.Holds, lincheck, lincheckTables]
+  simp only [Claim.Holds, lincheck, witnessTable_fn, lincheckTables_eq]
   rw [extension_blocks, inner_point, outer_point, dot_eq, sum_eq,
     show range (2 ^ S.kLog) = range (2 ^ (S.kLog - 6) * 64) by rw [S.blocks]]
   simp only [fold_eq, Finset.mul_sum, sum_range_mul]
@@ -105,12 +105,15 @@ theorem checkLincheck_eq (lagrange : F → Fin 64 → F) {A : Type} [Sent F A] (
     the claim is true of a table that satisfies its constraints and zerocheck's claims. -/
 theorem lincheck_phase_correct (lagrange : F → Fin 64 → F) : LincheckCorrect lagrange := by
   intro S z ev c hz he
-  refine ⟨rfl, ?_, lincheck_holds lagrange S z ev c⟩
+  have holds := lincheck_holds lagrange S z ev c
+  rw [lincheck_eq] at holds ⊢
+  refine ⟨rfl, ?_, holds⟩
   have key := lincheck_correct c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (lincheckWitness S ev.ρ z)
+  simp only [lincheckTables_eq] at key
   rw [← batch_eq lagrange S z ev c.α c.β hz he] at key
   intro e he
   rw [checkLincheck_eq] at he
-  simp only [check, lincheck, List.mem_singleton] at he
+  simp only [check, List.mem_singleton] at he
   subst he
   exact (congrArg (fun p => p.2.1) key).trans (congrArg (fun p => p.2.2) key).symm
 

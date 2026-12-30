@@ -191,27 +191,6 @@ theorem lincheck_run (realizes : FoldRealizes c S.model) (same : Outputs S zc ev
     exact ⟨(lincheck_equation_iff S c zc ev p t realizes same hw).mp (eq_of_beq final),
       (claims_eq S zc ev p t same).1, (claims_eq S zc ev p t same).2 _, by rw [r₇, e₆.1], by rw [kk₇, e₆.2]; omega⟩
 
-/-- **The two linchecks accept the same messages.** From the same evaluations, on a record that answers them and where
-the circuit fold returns at the record's coins, the deployed lincheck accepts exactly when the typed equation holds. -/
-theorem lincheck_accepts_iff (realizes : FoldRealizes c S.model) (same : Outputs S zc ev)
-    (answered : LcAnswered t c.kLog p)
-    (returns : ∃ w, c.folded ((t.rounds[t.k]!).coins.getD 0 0) ((t.rounds[t.k + 1]!).coins.getD 0 0)
-      (_root_.Flock.skipWeights zc.z) (zc.rho.extract 0 (S.kLog - 6)) (lincheckEnd S zc p t).2 = .ok w) :
-    (∃ out t', _root_.Flock.lincheck c zc p t = .ok (out, t')) ↔
-      Hold (checkLincheck lagrange S ev (lincheckResponse S p) (lincheckCoins S t.rounds t.k)).2 := by
-  constructor
-  · rintro ⟨out, t', h⟩
-    exact (lincheck_run S c zc ev p t realizes same t' out h).1
-  · intro h
-    obtain ⟨w, hw⟩ := returns
-    have kLog : c.kLog = S.kLog := realizes.kLog
-    refine ⟨_, _, lincheck_of_checks c zc p t answered (ts := (lincheckEnd S zc p t).2) (comb := w) ?_ ?_
-      (folded_size S c realizes (lincheckEnd_coins S zc p t).1 hw)⟩
-    · rw [kLog]
-      exact Prod.ext ((lincheck_equation_iff S c zc ev p t realizes same hw).mpr h).symm rfl
-    · rw [kLog]
-      exact hw
-
 end run
 
 end Constructions.FlockTyped.Deployed

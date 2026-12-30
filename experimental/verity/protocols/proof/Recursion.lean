@@ -35,9 +35,9 @@ def bounded (op : Send I p v Nat n) :
       let m := unpad (xs 0)
       .pure fun output => if output then m.getD [] else if m.isSome then [true] else []))
       (fun _ => .inr ()) <|
-    .cond (k := 0) (.inr false) (.ret Fin.elim0) (.ret Fin.elim0)
+    .cond (K := Fin 0) (.inr false) (.ret Fin.elim0) (.ret Fin.elim0)
       (.ret fun _ => .inl (.inr true))
-  | other => .atom (.action other)
+  | other => .prim (.action other)
 
 end Protocol
 

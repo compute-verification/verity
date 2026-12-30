@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Sumcheck
+import constructions.FlockTyped.Values
 import constructions.Common.Chain
 
 /-! A conversation of the prover and the verifier as a chain of Common's (`Common.chain`): its moves, each the
@@ -7,6 +7,11 @@ the draws and the prover's messages. Each message and each draw is a value writt
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
+
+/-- How a value is written on a wire. -/
+structure Codec (X : Type) where
+  encode : X → Message
+  decode : Message → Option X
 
 /-! ## Formats: how a value is written on a wire, and read back from the front of one -/
 

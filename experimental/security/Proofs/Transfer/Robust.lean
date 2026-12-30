@@ -1,6 +1,5 @@
 module
 
-public import security.Proofs.Transfer.Cover
 public import security.Proofs.Transfer.Density
 
 /-! Recover small patterns despite errors that move between draws.

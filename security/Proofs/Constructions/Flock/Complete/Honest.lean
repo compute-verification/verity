@@ -417,17 +417,20 @@ theorem run_entries (o : Ops) (hcausal : Causal sess) (hp : s.schedule.points = 
         (by simp [msgsBefore]) hbefore
       exact (Except.ok.inj ((hl.symm.trans sent).symm.trans this))
     | coins b =>
+      have hpos : 0 < i := by
+        rcases coins_position hp hw hturn with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨j, -, rfl, -⟩ <;> omega
       have hread : ((Turn.coins b).round [] 0 i : Rounds.Round Ask).dependencies.mapM
-          (fun j => if j < i then h[j]?.join else none) = some (msgsBefore sess s nonce first ω i) := by
-        have hd : ((Turn.coins b).round [] 0 i : Rounds.Round Ask).dependencies = List.range i := by
-          simp [Turn.round, List.range_eq_range']
+          (fun j => if j < i then h[j]?.join else none) = some [(honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) (i - 1)).getD []] := by
+        have hd : ((Turn.coins b).round [] 0 i : Rounds.Round Ask).dependencies = [i - 1] := by
+          obtain ⟨i', rfl⟩ : ∃ i', i = i' + 1 := ⟨i - 1, by omega⟩
+          simp [Turn.round, before]
         rw [hd]
-        exact mapM_some _ fun j hj => by
-          have hj' := List.mem_range.1 hj
-          rw [ite_eq_left hj', ih' j hj', ← hsome j hj']
+        simp only [List.mapM_cons, List.mapM_nil, ite_eq_left (show i - 1 < i by omega), ih' (i - 1) (by omega)]
+        rw [hsome (i - 1) (by omega)]
+        rfl
       rw [hread] at sent
       have hl : live s (honestReplyWith sess s nonce) first ω i ((Turn.coins b).round [] 0 i)
-          (msgsBefore sess s nonce first ω i) =
+          [(honestAt s first ω (FlockComplete.fitBytes 32 nonce) (sess (liveAnswers s ω)) (i - 1)).getD []] =
           .ok ((coinAt s first ω (0 + i)).bind fun c => if c.length = b then some c else none) := rfl
       have hx := Except.ok.inj (hl.symm.trans sent)
       rw [Nat.zero_add] at hx

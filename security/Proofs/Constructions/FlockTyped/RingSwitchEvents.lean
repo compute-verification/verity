@@ -35,7 +35,7 @@ theorem point_apart [CharP F 2] (p : Packing F) (facts : PackingFacts p) (elemen
   have hne : s v₀ + s' v₀ ≠ 0 := fun h => hv₀ (by linear_combination h - s' v₀ * h2)
   obtain ⟨u₀, hu₀⟩ : ∃ u, p.bit (s v₀ + s' v₀) u = true := by
     by_contra h
-    push_neg at h
+    push Not at h
     refine hne ?_
     rw [← facts.pack_bit (s v₀ + s' v₀), pack_eq]
     exact Finset.sum_eq_zero fun v _ => by simp [h v]
@@ -53,7 +53,7 @@ theorem point_apart [CharP F 2] (p : Packing F) (facts : PackingFacts p) (elemen
   refine Nat.le_trans (hits.mono _ fun r h => ?_) (hits_eqAt elements nodup 7 d u₀.val (by simp [u₀.isLt])
     (by simpa [d, u₀.isLt] using hD))
   rw [show (2 : ℕ) ^ 7 = 128 by rfl, ← Fin.sum_univ_eq_sum_range]
-  simp only [d, Fin.is_lt, ↓reduceDIte, Fin.eta, D, coordinate_sum p facts, Finset.sum_add_distrib]
+  simp only [d, Fin.is_lt, ↓reduceDIte, Fin.eta, D]
   simp only [beta] at h
   have split : ∀ u : Fin 128, (∑ v, p.coordinate u (s v + s' v) * p.basis v) =
       (∑ v, p.coordinate u (s v) * p.basis v) + ∑ v, p.coordinate u (s' v) * p.basis v := fun u => by
@@ -104,13 +104,13 @@ theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S
   · exact .inl ⟨k, differ, hb⟩
   refine .inr ⟨⟨k, hb⟩, ?_⟩
   have truth := ringSwitch_holds p facts S z cs c
-  simp only [Batched.Holds, checkRingSwitch_eq, ringSwitch] at out truth
+  simp only [Batched.Holds, checkRingSwitch_eq, ringSwitch_eq] at out truth
   have same := out.symm.trans truth
   rw [total_eq, total_eq, sent_zero, zero_add] at same
   have e : ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k =
       (∑ k, beta p (m.slices k) (c.points k) * c.batch k) - ∑ k, beta p (honest k) (c.points k) * c.batch k := by
     simp only [sub_mul, Finset.sum_sub_distrib]
-  rw [e, sub_eq_zero]
+  rw [e, sub_eq_zero, show honest = _ from congrArg (fun r => r.2.slices) (ringSwitch_eq p S z cs c)]
   exact same
 
 end Constructions.FlockTyped

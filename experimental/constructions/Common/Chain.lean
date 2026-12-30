@@ -36,16 +36,20 @@ def chain : (k : Nat) → List (∀ n, Local I n) → Protocol (Local I) (Fin (k
 /-- A chain returning the input and all messages, in order. The final
     check is supplied separately, so both interpreters read the same wires. -/
 def history {Op : Nat → Type 1} {out : Nat} : (k : Nat) → (xs : List (∀ n, Op n)) →
-    k+1+xs.length = out → Dataflow (Instruction Op WireFn) (Fin (k+1)) (Fin out)
+    k+1+xs.length = out → Dataflow.Program (Instruction Op WireFn) Empty (Fin (k+1)) (Fin out)
   | _, [], h => .ret (Fin.cast h.symm)
   | k, a :: as, h => .step (a (k+1)) (Vector.ofFn id)
       (history (k+1) as (by simp only [List.length_cons] at h; omega))
 
-open Verity.Dataflow in
+open Verity.Dataflow.Program in
+/-- Supplying the final check as a separate program preserves the full
+    execution, including every message seen by the prover. -/
 theorem live_history {p v : Party} {R : Type} {out : Nat} (k : Nat)
-    (xs : List (∀ n, Send I p v R n)) (h : k+1+xs.length = out) (check : List Message → Bool) :
-    Protocol.live (history k xs h) check =
-      chain k (xs.map (fun a n => (a n).native) ++ [fun _ => .test v check]) := by
+    (xs : List (∀ n, Send I p v R n)) (h : k+1+xs.length = out) (check : List Message → Bool)
+    (σ : Strategy) (q : Party) (input : Nat → Provider I Id) (x : Fin (k+1) → Option Message) :
+    σ.play q input (Protocol.live (history k xs h) check) x =
+    σ.play q input (chain k (xs.map (fun a n => (a n).native) ++ [fun _ => .test v check])) x := by
+  unfold Strategy.play interactFlow Protocol.live
   induction xs generalizing k with
   | nil =>
     subst out
@@ -53,14 +57,15 @@ theorem live_history {p v : Party} {R : Type} {out : Nat} (k : Nat)
       funext i
       simp [Vector.get]
       rfl
-    simp only [Protocol.live, history, mapActions_ret, List.map_nil, List.nil_append,
-      chain, step, eq, rewire, comp, atom]
-    congr 2
-    · funext i
-      simp
+    simp only [history, mapActions_ret, List.map_nil, List.nil_append,
+      chain, step, eq, foldActions_comp, foldActions_ret, pure_bind,
+      foldActions_action, foldActions_rewire]
+    simp [foldActions, runWith, dispatch, Fin.last, Function.comp_def]
   | cons a xs ih =>
-    rw [List.map_cons, List.cons_append, chain, Protocol.live, history,
-      mapActions_step, comp_step, ← Protocol.live, ih]
+    simp only [List.map_cons, List.cons_append, chain, history, mapActions_step] at ih ⊢
+    simp only [
+      foldActions_comp, step, foldActions_action, foldActions_rewire, bind_assoc] at ih ⊢
+    exact congrArg (Bind.bind _) (funext fun y => ih _ _ _)
 
 /-- The replies a log records, in order. -/
 def said (h : Log) : List (Option Message) := h.filterMap fun
@@ -148,7 +153,7 @@ private theorem run_step {k n : Nat} (op : Local I n) (wires : Vector (Fin (k+1)
     (σ.play p input (.step op wires rest) x).run h =
       let y := (σ.record p input op ((List.ofFn (x ∘ wires.get)).mapM id)).run h
       (σ.play p input rest (snoc x y.1)).run y.2 := by
-  simp only [Strategy.play,interactFlow,Dataflow.step,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_rewire]
+  simp only [Strategy.play,interactFlow,Dataflow.Program.step,Verity.Dataflow.Program.foldActions_action,Verity.Dataflow.Program.foldActions_rewire]
   have env : ∀ y : Option Message, ((Sum.elim x fun _ => y) ∘ fun j : Fin (k + 1 + 1) =>
       if c : j.val < k + 1 then Sum.inl ⟨j.val,c⟩ else Sum.inr ()) = snoc x y :=
     elim_snoc x id
@@ -158,7 +163,7 @@ private theorem run_step {k n : Nat} (op : Local I n) (wires : Vector (Fin (k+1)
 private theorem run_last {k : Nat} {h : Log} {x : Fin (k+1) → Option Message} (inv : List.ofFn x = some d :: said h) :
     (σ.play p input (.ret fun _ : Unit => Fin.last k) x).run h = (fun _ => (some d :: said h).getLast?.join, h) := by
   rw [← inv,List.getLast?_eq_getElem?,List.length_ofFn,List.getElem?_ofFn]
-  simp [Strategy.play,interactFlow,Verity.Dataflow.foldActions_ret,StateT.run,Fin.last]
+  simp [Strategy.play,interactFlow,Verity.Dataflow.Program.foldActions_ret,StateT.run,Fin.last]
   rfl
 
 private theorem play_line_from (ts : List (Turn I)) : ∀ (k : Nat) (h : Log) (x : Fin (k+1) → Option Message),
@@ -305,7 +310,7 @@ theorem test_accepted {m n : Nat} {v : Party} (other : v ≠ p) {check : List Me
   have ne : (v == p) = false := beq_eq_false_iff_ne.mpr other
   have given : (List.ofFn ((fun i => some (xs i)) ∘ wires)).mapM id = some (List.ofFn (xs ∘ wires)) := by
     rw [← mapM_map_some,List.map_ofFn]; rfl
-  simpa [outcomeOf,Strategy.play,interactFlow,Verity.Dataflow.foldActions_action,Verity.Dataflow.foldActions_ret,Strategy.record,Local.test,Local.respond,
+  simpa [outcomeOf,Strategy.play,interactFlow,Verity.Dataflow.Program.foldActions_action,Verity.Dataflow.Program.foldActions_ret,Strategy.record,Local.test,Local.respond,
     PrivateInput.respond,ne,given,StateT.run,bind,StateT.bind,pure,StateT.pure] using ok
 
 private theorem turns_fixed_from {u w : Nat → Provider I Id} (as : List (∀ n, Local I n)) : ∀ h : Log,

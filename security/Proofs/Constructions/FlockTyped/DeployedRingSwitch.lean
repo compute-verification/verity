@@ -1,7 +1,7 @@
 import Proofs.Constructions.FlockTyped.DeployedPacking
 
 /-! The deployed ring switch (`Flock.ringSwitch`) against the typed check on the same slices and the same recorded coins:
-the same equations decide acceptance (`ringSwitch_accepts`, `ringSwitch_accepts_iff`), and what it hands its opening, the
+the same equations decide acceptance (`ringSwitch_accepts`), and what it hands its opening, the
 total and the switched claims, is the typed batched claim's total and the typed coins and points. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -29,7 +29,7 @@ theorem weights_eq (S : Constraints) (hm : 7 ≤ S.m) {c : _root_.Flock.Claim} {
   rw [mul_comm]
   congr 1
   have low : c.x[0]! = cl.low := by
-    rw [h.point ⟨0, by omega⟩]; unfold Claim.low; rw [dif_pos (by omega)]
+    rw [h.point ⟨0, by omega⟩]; unfold Claim.low; rw [dite_eq_left (by omega)]
   have skip : c.skip[v.val % 64]! = cl.skip ⟨v.val % 64, Nat.mod_lt _ (by decide)⟩ := h.skip ⟨_, _⟩
   simp only [wOf]
   rw [FlockLevel3.getElem!_range_map _ 128 v v.isLt]
@@ -169,29 +169,6 @@ theorem ringSwitch_accepts (S : Constraints) (hm : 7 ≤ S.m) (claims : Array _r
     simp only [map_mul]
     rfl
 
-/-- **The two ring switches accept the same slices.** On claims that are the typed ones, slices of 128 numbers each, and
-    a record that answers the ring switch's rounds (`RsRounds`), the deployed ring switch accepts exactly when the typed
-    equations hold. -/
-theorem ringSwitch_accepts_iff (S : Constraints) (hm : 7 ≤ S.m) (claims : Array _root_.Flock.Claim)
-    (cs : Fin S.claims → Claim F128 F128 S) (size : claims.size = S.claims)
-    (same : ∀ k : Fin S.claims, IsClaim S claims[k.val]! (cs k)) (rs : Array (Array F128)) (hrs : rs.size = claims.size)
-    (slices : ∀ k < claims.size, rs[k]!.size = 128) (t : _root_.Flock.Transcript) (wf : RoundsWF t.rounds)
-    (answered : RsRounds t rs claims.size (fun k => (t.rounds[t.k + k]!).coins) (t.rounds[t.k + claims.size]!).coins) :
-    (∃ out t', _root_.Flock.ringSwitch S.m claims rs t = .ok (out, t')) ↔
-      Hold (checkRingSwitch packing S cs (ringSwitchResponse S rs) (ringSwitchCoins S t.rounds t.k)).2 := by
-  have pos : 0 < claims.size := by rw [size]; unfold Constraints.claims; omega
-  constructor
-  · rintro ⟨⟨T, sws⟩, t', h⟩
-    exact (ringSwitch_accepts S hm claims cs size same rs t t' T sws wf h).1
-  · intro holds
-    refine ⟨_, _, ringSwitch_run S.m claims rs t _ _ (by omega) hrs (fun k hk => ?_) (fun k hk => ?_) answered⟩
-    · have c := same ⟨k, by omega⟩
-      exact ⟨slices k hk, c.skip_size, c.size⟩
-    · have c := same ⟨k, by omega⟩
-      refine (equation_iff S hm c rs[k]!).mp (holds _ ?_)
-      simp only [checkRingSwitch_eq, List.mem_map, List.mem_finRange, true_and]
-      exact ⟨⟨k, by omega⟩, rfl⟩
-
 /-! ## The batched basis the deployed opening reads -/
 
 /-- The typed basis entry at y, read as a field element, is the model's sum over the switched claims: each claim's
@@ -218,8 +195,8 @@ theorem basis_read (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : F
   rw [← tail, ← read_eqAt, show execArith.unpack = FlockLevel3.unpack from rfl, unpack_bit]
   unfold Packing.coordinate
   by_cases hb : packing.bit (eqAt (cs k).tail y.val) u
-  · rw [if_pos hb, if_pos (show (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
-  · rw [if_neg hb, if_neg (show ¬ (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
+  · rw [ite_eq_left hb, ite_eq_left (show (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
+  · rw [ite_eq_right hb, ite_eq_right (show ¬ (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
 
 /-- **The batched basis the deployed opening reads is the typed one.** For the switched claims the deployed ring switch
     hands on (`ringSwitch_accepts`), every prefix point q of K and every e with |q| + e = m − 7, entry y < 2^e of the
@@ -247,7 +224,7 @@ theorem basis_eq_typed (S : Constraints) (claims : Array _root_.Flock.Claim) (cs
         (Model.eqList (q.toList.map gOf ++ Model.bitsK e y) w * execArith.embed (Model.phi execArith
           (vecOf 7 (rounds[k₀ + k]!).coins) (Model.eqAt (vecOf (S.m - 7) (claims[k]!.x.extract 1 claims[k]!.x.size)) w))) := by
     intro w hw
-    rw [dif_pos (Finset.mem_range.mp hw), checkRingSwitch_eq]
+    rw [dite_eq_left (Finset.mem_range.mp hw), checkRingSwitch_eq]
     rw [show (switchBasis packing S cs (ringSwitchCoins S rounds k₀))[w]'(Finset.mem_range.mp hw) =
       (switchBasis packing S cs (ringSwitchCoins S rounds k₀))[(⟨w, Finset.mem_range.mp hw⟩ : Fin _)] from rfl,
       basis_read S claims cs same rounds k₀, map_sum,
@@ -291,7 +268,7 @@ theorem basis_at (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : Fin
   congr 2
   beta_reduce
   by_cases h : w < 2 ^ (S.m - 7)
-  · rw [dif_pos h, dif_pos h, checkRingSwitch_eq]
-  · rw [dif_neg h, dif_neg h]; exact (map_zero read).symm
+  · rw [dite_eq_left h, dite_eq_left h, checkRingSwitch_eq]
+  · rw [dite_eq_right h, dite_eq_right h]; exact (map_zero read).symm
 
 end Constructions.FlockTyped.Deployed

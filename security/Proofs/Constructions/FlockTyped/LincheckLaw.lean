@@ -51,6 +51,6 @@ incoming claim was. -/
 theorem lincheck_correct {n : ℕ} (r : Fin n → F) (c z : ℕ → F) :
     check r c (sum (64 * 2 ^ n) fun i => c i * z i) (lincheckTables r c z).2 =
       ((lincheckTables r c z).1.1, ((lincheckTables r c z).1.1, (lincheckTables r c z).1.1)) := by
-  simp only [check, lincheckTables, rounds_claim, dot_eq]
+  simp only [check, lincheckTables_eq, rounds_claim, dot_eq]
 
 end Constructions.FlockTyped

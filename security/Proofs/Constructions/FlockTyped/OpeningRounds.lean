@@ -46,7 +46,7 @@ theorem rounds_correct : RoundsCorrect (E := F) := by
   | cons r rs ih =>
     intro hd
     have h2 : 2 ∣ f.size := Nat.dvd_trans (Dvd.intro_left _ (pow_succ 2 rs.length).symm) hd
-    simp only [Front.rounds]
+    simp only [Front.rounds_cons]
     rw [lanes, lane_halve f r h2]
     split_ifs with hs
     · have : rs = [] := (by simpa using hs : split = true ∧ rs = []).2

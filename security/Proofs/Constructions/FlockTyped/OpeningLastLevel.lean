@@ -42,7 +42,7 @@ theorem weightAt_weight (S : Constraints) (b : Batched F F S) (c : OpeningCoins 
     (weightAt ω low S b c k).weight = ((List.range k).map fun l => (l, foldCoinsAt c l)).foldl
       (fun W p => stepW ω low (schedule S.m) p.1 p.2 W)
       (fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) + Wide.ofE (eqList c.point y) * c.batch)
-  | 0 => rfl
+  | 0 => by simp only [weightAt, firstFront_eq, sample_eq]; rfl
   | k + 1 => by
     rw [List.range_succ, List.map_append, List.foldl_append, ← weightAt_weight S b c k]
     exact close_weight ω low S k _ _

@@ -59,9 +59,9 @@ def participants (action : ∀ {n}, Op n → Local I n) (ops : List (Σ n, Op n)
     delivers just the decision to these parties, including on failure.
     No one is added merely for appearing before or after the choice. -/
 def branch (action : ∀ {n}, Op n → Local I n)
-    (deliver : List Party → Option Bool → m Unit) {k : Nat}
+    (deliver : List Party → Option Bool → m Unit) {k : Type}
     (arms : Unit → List (Σ n, Op n)) (test : Option Message)
-    (yes no : Unit → m (Fin k → Option Message)) : m (Fin k → Option Message) := do
+    (yes no : Unit → m (k → Option Message)) : m (k → Option Message) := do
   let b := selectorBit test
   deliver (participants action (arms ())) b
   match b with
@@ -96,7 +96,7 @@ def runParty (g : Protocol (Local I) X Y) (p : Party)
 
 /-- The graph owns the wiring. The handler gets just this action and its
     ordered arguments. A missing dependency suppresses the request. -/
-def interactFlow {W : Nat → Type → Type} (p : Dataflow (Instruction Op W) X Y) (action : ∀ {n}, Op n → Local I n)
+def interactFlow {W : Nat → Type → Type} (p : Dataflow.Program (Instruction Op W) Empty X Y) (action : ∀ {n}, Op n → Local I n)
     (reply : ∀ {n}, Local I n → Option (List Message) → m (Option Message))
     (deliver : List Party → Option Bool → m Unit) (x : X → Option Message)
     (localOp : ∀ {n k}, W n k → WireFn n k := by exact fun f => f) : m (Y → Option Message) :=
@@ -115,7 +115,7 @@ def route (g : Protocol (Local I) X Y)
     let answer ← turn a.party xs
     return if xs.isSome then answer else none) deliver x
 
-def runFlow {W : Nat → Type → Type} (p : Dataflow (Instruction Op W) X Y)
+def runFlow {W : Nat → Type → Type} (p : Dataflow.Program (Instruction Op W) Empty X Y)
     (provide : Provider I m) (deliver : List Party → Option Bool → m Unit)
     (x : X → Option Message)
     (action : ∀ {n}, Op n → Local I n := by exact fun op => op)

@@ -20,7 +20,7 @@ variable {S : Scheme} {I : Inputs} {X Y : Type}
     appended. -/
 private theorem played_step {a : Execution.Answers I} {i n : Nat} {O : Type} {op : Local I n} {args : Vector (Fin i) n}
     {rest : Protocol (Local I) (Fin (i + 1)) O} {x : Fin i → Option Message} {h : Log}
-    {y : O → Option Message} (ran : Played a (Verity.Dataflow.step op args rest) x h y) :
+    {y : O → Option Message} (ran : Played a (Verity.Dataflow.Program.step op args rest) x h y) :
     ∃ j tail, h = .turn j op.party ((List.ofFn (x ∘ args.get)).mapM id)
         (Execution.answer a j op ((List.ofFn (x ∘ args.get)).mapM id)) :: tail ∧
       Played a rest (fun k => if lt : k.val < i then x ⟨k.val, lt⟩
