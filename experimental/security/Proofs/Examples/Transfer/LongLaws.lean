@@ -1,6 +1,5 @@
 module
 
-public import security.Proofs.Transfer.ProbedGroups
 public import security.Proofs.Examples.Transfer.LongCircuit
 public import security.Proofs.Examples.Transfer.LongTests
 

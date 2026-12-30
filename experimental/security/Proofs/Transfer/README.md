@@ -2,7 +2,13 @@
 
 **What does checking a computation tell us about everything else the prover can do?**
 
-A **transfer theorem** uses properties of the declared function $f$ and evidence that the prover computed it to bound the cost of computing the target function $g$ from specified inputs. A **security theorem** then bounds the chance of passing while solving a specified task $Q(x,g(w))$. Here $w$ includes the task input $x$ and any randomness that changes the work.
+[The declared-function proofs](../Examples/Transfer/Declared.lean) constrain every circuit computing $f$. They specify the available input bits, the required outputs and the correctness criterion. A **transfer theorem** combines these properties with evidence that the prover computes $f$ to constrain its actual computation. A **joint complexity** argument introduces the target $g$ and allows arbitrary sharing. A **security theorem** bounds the chance of passing while solving a specified task $Q(x,g(w))$, where $w$ includes the task input $x$ and any randomness that changes the work.
+
+| Declared property | Downstream use |
+|---|---|
+| [`TwoReads.optimal`](../Examples/Transfer/TwoReads.lean) identifies the inputs of any exact two-gate solution. | [`ReadParity.joint`](../Examples/Transfer/ReadParity.lean) prices a chosen parity alongside the two responses. |
+| [`TwoMul`](../Examples/Transfer/TwoMul.lean) proves gate and source bounds at fixed data and a communication bound at fixed challenges. | [`TwoMul.transfer`](../Examples/Transfer/TwoMulTransfer.lean) applies [`by_columns`](Columns.lean) to reconstruct the entire trace. The transfer works before choosing a target. |
+| [`LongDot.sources`](../Examples/Transfer/LongHardness.lean) counts computed checkpoint gates. [`RowScale`](../Examples/Transfer/RowScale.lean) compares that lower bound with the declared implementation. | [`RowExample`](../Examples/Transfer/RowExample.lean) asks for parities. [`RowJoint`](../Examples/Transfer/RowJoint.lean) asks for the unmasked scalar NANDs. |
 
 [Notation for the declared and target functions](../../README.md#functions-of-one-draw) · [Definitions](../../Definitions/Transfer.lean) · [Import the proofs](All.lean) · [Worked constructions](../Examples/Transfer/) · [Security goals](../../README.md#properties-and-transfer-theorems)
 
@@ -28,13 +34,13 @@ A bound on sampled success can imply an exact lower bound if an exact circuit wo
 
 ## Two targets for the same read
 
-Consider the [masked read](../../../constructions/ForcedReads/Frontier.lean) with one use of each of two encoded bits. Supply $z_1,z_2$ and the fresh challenge bits $\sigma_1,\sigma_2$ directly. Use all 16 inputs, free wiring, a supplied zero bit and one gate per XOR. The declared circuit computes
+Consider the [masked read](../Examples/Transfer/Reads.lean) with one use of each of two encoded bits. Supply $z_1,z_2$ and the fresh challenge bits $\sigma_1,\sigma_2$ directly. Use all 16 inputs, free wiring, a supplied zero bit and one gate per XOR. The declared circuit computes
 
 $$
 f(z,\sigma)=(z_1\oplus\sigma_1,\ z_2\oplus\sigma_2).
 $$
 
-[`Masked.passive`](../../../constructions/ForcedReads/Frontier.lean) requires two gates for success on more than half of the uniform draws, even with arbitrary retained state fixed before the challenges. The direct circuit uses two, so $\beta=1$. Here are two exact calculations for that same declaration.
+[`Reads.passive`](../Examples/Transfer/Reads.lean) requires two gates for success on more than half of the uniform draws, even with arbitrary retained state fixed before the challenges. The direct circuit uses two, so $\beta=1$. Here are two exact calculations for that same declaration.
 
 | Target $g$ | $\mathrm{Cost}(g)$ | $\mathrm{Cost}(f,g)$ | $\gamma$ | $\rho$ |
 |---|---:|---:|---:|---:|
@@ -42,6 +48,23 @@ $$
 | Parity $z_1\oplus z_2$ | 1 | 3 | 0 | 3 |
 
 The first target is already an output wire. In the second row the three output functions are distinct and none is an input wire. Each needs its own one-bit gate by [`fits.lower`](../Complexity/Trace.lean), and three XORs suffice. These values of $\gamma$ follow from the choices of $g$. The read lower bound alone is compatible with either extreme.
+
+### Two reads and a parity
+
+[ReadParity](../Examples/Transfer/ReadParity.lean) fixes the target $g=A\oplus B$ and varies which encoded bits the reads use. Write $z=(A,B)$ and let $a$ be the address map. The declared function returns $f_i=z_{a(i)}\oplus\sigma_i$ for two fresh challenges. One circuit must be correct on all 16 draws. Gates can be shared arbitrarily. The receiver's work $w$ counts one per AND or XOR.
+
+Choose any $s$ retained bits and $r$ delivered bits as functions of $z$ alone. Both sets are available throughout the computation. [Reads.split](../Examples/Transfer/Reads.lean) shows that only their sum $k=s+r$ matters here. Preprocessing work lies outside this budget.
+
+The table gives every minimal pair $(k,w)$ from `TwoReads.alone` and `ReadParity.joint`. Increasing either budget preserves feasibility.
+
+| Addresses | $f$ alone | $(f,g)$ together | A joint circuit |
+|---|---|---|---|
+| AA or BB | $(1,2)$ | $(2,2)$ | Supply the requested bit and parity. XOR the bit with each challenge. |
+| AB or BA | $(2,2)$ | $(2,3)$ or $(3,2)$ | Supply both bits and compute parity, or supply all three values. |
+
+**Why can't two bits and two gates suffice for AB?** [`TwoReads.optimal`](../Examples/Transfer/TwoReads.lean) proves that the two response gates exhaust the budget and the receiver must have both $A$ and $B$ on fixed input wires. [`ReadParity.supplied`](../Examples/Transfer/ReadParity.lean) adds one observation. Parity is independent of the challenges, so neither response gate can supply it. It needs a third input wire.
+
+The calculation above with $A,B$ supplied directly fixes the representation. Here the receiver can choose it, including a precomputed parity. Fix the input wires before comparing $\beta$, $\gamma$ or $\rho$. The joint theorem takes a fixed address map. Applying it across encoding cycles would require accounting for state carried between them.
 
 ## Main results
 
@@ -413,11 +436,11 @@ Multiply $t$ pairs of binary matrices of shapes $m\times n$ and $n\times m$. Mas
 
 **Why length matters.** A late intermediate value depends on the entire preceding sum. Yet [six coin changes](../Examples/Transfer/LongTests.lean) suffice for each test. In each of two cells set the two current operands and then choose the bias to obtain the desired accumulator. If the cells share an operand, [set that operand high](../Examples/Transfer/LongPair.lean). Within a cell, the current product can change a later bit while leaving all earlier steps fixed.
 
-[The transfer theorem](../Examples/Transfer/LongTransfer.lean) applies when the report gets all but $e$ cells right with probability above $2^{-a}$ under independent uniform coins. With $d=89a-1$, it retains any count $M$ satisfying
+[`LongDot.sources`](../Examples/Transfer/LongHardness.lean) fixes the operands and assumes that the checkpoint table gets all but $e$ cells right with probability above $2^{-a}$ under independent uniform coins. With $d=89a-1$, it retains any count $M$ satisfying
 
 $$M+2dm^2+256e\le tm^2.$$
 
-This forces $5nM$ gates. With $s$ further gates, the private answer on every draw costs at most $s+5n(2s+q)$ gates and twice as many incoming bits. With independent grouping by matrix, each failure can discard two entire matrices. More generally, if each cell uses at most $u$ groups of coins and each group affects at most $D_{\max}$ cells, [the same proof](ProbedGroups.lean) replaces $2dm^2$ by $2udD_{\max}$. Each exposed group can cost an entire dot product.
+This forces $5nM$ computed sources. [The transfer theorem](../Examples/Transfer/LongTransfer.lean) uses the same structural facts across input draws. With $s$ further gates, the private answer on every draw costs at most $s+5n(2s+q)$ gates and twice as many incoming bits. With independent grouping by matrix, each failure can discard two entire matrices. More generally, if each cell uses at most $u$ groups of coins and each group affects at most $D_{\max}$ cells, [the same proof](ProbedGroups.lean) replaces $2dm^2$ by $2udD_{\max}$. Each exposed group can cost an entire dot product.
 
 [At $n=128$](../Examples/Transfer/LongExample.lean), $t=2^{31}$ and $m=2^{18}$, the lower bound reaches 99.9973% of the cap if the error tolerance $e=tm^2/2^{24}$ holds often enough. Recovering 128 private bits costs at most 3.42% of the cap. For 128 independent parities each on $tm^2$ inputs, checking $2^{30}$ random cells with replacement gives joint success at most $2^{-63}$. Both tasks fit individually. This is a finite separation at a very large scale.
 
@@ -427,7 +450,7 @@ Can the prover obtain the ordinary product within the very budget that excludes 
 
 1. **Why the transfer still applies.** [Each test](../Examples/Transfer/RowTests.lean) sees at most two rows and two columns. Two different labels differ on at least one bank. Vary that bank to steer the two operands independently. Use a row or column where the cells differ to set their starting bits independently. The other bank lets us test against a raw seed bit. Changing these bits can affect many other cells, which the test never reads.
 2. **Why recovery is cheap.** Write $A'=A+L$ and $B'=B+R$ over $\mathbb F_2$. Then $AB=A'B'+LB'+AR$. Each correction reuses two rectangular products of $b$ vectors with $m$ opposite operands. [The proof](../Examples/Transfer/RowCorrect.lean) handles the bias and all product negations, including for odd $n$.
-3. **What is counted.** The [joint circuit](../Examples/Transfer/RowCost.lean) uses at most $t(16mn+8m+4m^2+5nm^2+20bmn+20m^2)$ NANDs for masking the operands, forming the extra bits, initializing cells, producing the checked values, computing four rectangular products and removing the masks respectively. The verifier supplies $4tb(n+1)$ random input bits. The prover fixes the output wires before sampling. There is no cost here for a commitment, transmission or the verifier's work.
+3. **What is counted.** The [declared circuit](../Examples/Transfer/RowCost.lean) uses at most $t(16mn+8m+4m^2+5nm^2+20bmn+20m^2)$ NANDs for masking the operands, forming the extra bits, initializing cells, producing the checked values, computing four rectangular products and removing the masks respectively. The verifier supplies $4tb(n+1)$ random input bits. The prover fixes the output wires before sampling. There is no cost here for a commitment, transmission or the verifier's work.
 
 **How many matrices are needed?** [Each cell reads four vectors](../Examples/Transfer/RowLocality.lean). Each vector affects at most $bm$ cells, since the other label distinguishes rows sharing that vector. Thus the loss is $8dbm$ cells. At $m=2^{18}, b=512$ this reduces the sufficient batch size by a factor of 128 at the same fractional loss.
 
@@ -510,7 +533,7 @@ For independent draws this gives $\max(p_0,\delta)$. Each source counts once, re
 
 **Several allowed answers.** [`joint_by_subset`](FixedOutputs.lean) gives the same probability bound for $G+c+k<L+K$. For each challenge, answering the task still needs $K$ computed sources to beat $\delta$ over $x$. For each $x$, **every** choice of valid answers on the successful challenges must be reproducible there with $c$ gates and $k$ extra bits. One convenient choice of answers only proves that an honest solver can do it.
 
-**Matrix result.** Use [the original parameters](../Examples/Transfer/RowJoint.lean) $t=2^{13},m=2^{18},b=512,n=256$, with independent uniform bits in the operands and no other task data. The lower bound $L=5nM$ applies to the [approximate challenge problem](../Examples/Transfer/LongOutputs.lean) at each $x$. [The private task](../Examples/Transfer/RawProducts.lean) needs at least $K=tm^2n-4(11\cdot64-1)m$ computed sources for success above $2^{-64}$. A separate communication bound requires at least $2K$ incoming bits with at most two per block, even with unlimited gates.
+**Matrix result.** Use [the original parameters](../Examples/Transfer/RowJoint.lean) $t=2^{13},m=2^{18},b=512,n=256$, with independent uniform bits in the operands and no other task data. The lower bound $L=5nM$ applies to the [approximate challenge problem](../Examples/Transfer/LongHardness.lean) at each $x$. [The private task](../Examples/Transfer/RawProducts.lean) needs at least $K=tm^2n-4(11\cdot64-1)m$ computed sources for success above $2^{-64}$. A separate communication bound requires at least $2K$ incoming bits with at most two per block, even with unlimited gates.
 
 | Gates relative to the reference budget | What Lean proves |
 | ---: | --- |
@@ -527,7 +550,7 @@ Fix the injective operand layout above. Both problems use the same operands, ind
 | Quantity | Lean expression | Reason |
 |---|---|---|
 | $H$ | `cap` | [`honest`](../Examples/Transfer/RowCost.lean) computes $f$ within this many gates, including unmasking. Choose that implementation as the declaration. |
-| $L$ | `retain * (terms * 5)` | [`challenge_hard`](../Examples/Transfer/LongOutputs.lean) with the [row tests](../Examples/Transfer/RowTests.lean) gives a lower bound for the checkpoints even at fixed operands. Exact $f$ supplies every checkpoint. |
+| $L$ | `retain * (terms * 5)` | [`Shared.Example.hardness`](../Examples/Transfer/RowScale.lean) projects $f$ to the checkpoints and applies [`LongDot.sources`](../Examples/Transfer/LongHardness.lean) at fixed operands. |
 | $U$ | `extra` | [`unmasked`](../Examples/Transfer/RowJoint.lean) computes $g$ with one NAND per scalar product. |
 | $J$ | `threshold` | [`joint`](../Examples/Transfer/RowJoint.lean) limits joint success below this gate count. |
 

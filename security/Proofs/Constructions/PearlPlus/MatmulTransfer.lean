@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.PearlPlus.Matmul
-public import security.Proofs.Examples.Transfer.TwoMul
+public import security.Proofs.Examples.Transfer.TwoMulTransfer
 
 /-! A 2×1 integer activation times one fixed weight. Rank-one noise comes
 directly from three independent bits. We read bit zero of each accumulator.
@@ -114,9 +114,7 @@ theorem transfer (xs : List Input) (C : CircuitDescription Program.BitOp)
       4 ≤ C.computedGates.length ∧
         ∀ r, CommOn (FixedGates.data bit) ⟨1,2,2+B,2+2*B⟩
           (fun x => ok x r) (fun x => trace C feed inputs (x,r)) := by
-  intro f ok B often
-  obtain ⟨hard,source,simple⟩ := bounds w both both_distinct
-  exact by_columns (f := f) (X := inputs) (xs := xs) C feed pin hard source simple
-    (by decide) (by decide) (by decide) often
+  simp only [agrees]
+  exact TwoMul.transfer w both both_distinct xs C feed pin
 
 end Constructions.Matmul.TwoRows

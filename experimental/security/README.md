@@ -440,7 +440,9 @@ Each row needs its own upper bound. Excluding one pair alone cannot tell us whic
 
 A **transfer theorem** takes a property of the declared computation and evidence linking it to the prover, and concludes something about the **actual computation**. A security theorem can then use that conclusion to bound the probability of passing the check and solving a private task.
 
-Import [`security.Definitions.Transfer`](Definitions/Transfer.lean) for the properties or [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) for the proofs. See the [property graph and worked comparison](Proofs/Transfer/README.md) for which results compose and what each one costs.
+Start with [`security.Definitions.Declared`](Definitions/Declared.lean) for properties of a single declared function $f$. The [read and matrix proofs](Proofs/Examples/Transfer/Declared.lean) import these properties without any private task. A circuit may have arbitrarily many other outputs.
+
+[`security.Definitions.Transfer`](Definitions/Transfer.lean) adds the statements about joint computation. [`security.Proofs.Transfer.All`](Proofs/Transfer/All.lean) provides the transfer proofs. See the [worked comparisons](Proofs/Transfer/README.md) for which results compose.
 
 #### Functions of one draw
 
@@ -461,10 +463,27 @@ For example, `f w` is the whole vector of declared values and `f w j` is bit $j$
 #### Three families of properties
 
 1. **Correctness.** Which parts of the declaration hold? A [sampled check](#3-spot) may guarantee only that enough positions of a partial trace are locally correct. Separately, the protocol must link those values to the actual computation. [`Materialized`](Definitions/Correspondence.lean) identifies sources on one draw. [`Matches`](Definitions/Correspondence.lean) requires one source per selected coordinate throughout a set $E$ of draws. [`Matches.project`](Proofs/Correspondence.lean) uses a declared equation to identify what those sources compute.
-2. **Circuit complexity.** [`Size inputs f c E`](Definitions/Transfer.lean) means one NAND circuit of at most $c$ gates computes $f$ from the available inputs throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates on every agreement set with probability above a threshold $p_0$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
+2. **Circuit complexity.** [`Size inputs f c E`](Definitions/Declared.lean) means one NAND circuit of at most $c$ gates computes $f$ from the available inputs throughout $E$. `SizeLowerBound` says every such circuit needs at least $L$ gates on every agreement set with probability above a threshold $p_0$. `SourceBound` strengthens this to $L$ distinct computed gates directly supplying the answers.
 3. **Communication complexity.** [`Comm inputs f b`](Definitions/Communication.lean) asks for a circuit computing $f$ whose blocks fit the local and total limits on gates and incoming bits. Count a wire once per receiving block. Primary inputs constant on the full domain can be supplied as literals. `CommOn` requires agreement only on $E$. The circuit gets no indicator of $E$.
 
 [**Distributional communication complexity.**](Proofs/Transfer/DistributionalComm.lean) When the comparison starts with $x$ alone, `DistributionalComm` lets an independent seed select a circuit. Together with $x$ it must reproduce the original joint distribution of draws, preserving $x$. Each circuit must meet the budget and agree on the relevant draws. [Deterministic computations](Proofs/Transfer/DistributionalComm.lean) use one seed. [Salted products](Proofs/Examples/Transfer/Salted.lean) use independent masks.
+
+#### Two multiplications sharing a weight
+
+[`TwoMul`](Proofs/Examples/Transfer/TwoMul.lean) fixes one weight bit, two input bits $x$ and three independent uniform challenge bits $\sigma$. The declared function $f$ returns the two products sharing the masked weight.
+
+* Fix $x$. Correctness on at least seven of the eight challenges forces four NANDs (`hardness`), including two distinct gates that directly supply the products (`sources`). At zero operands `tight` attains four gates on all challenges, so $\beta=1$ for that declaration.
+* Fix $\sigma$. Each product is zero, an input bit or its negation. Two one-input blocks suffice to supply the products and original inputs together (`simplicity`).
+
+[`TwoRows.bounds`](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) gives these properties for bit zero of the D1 accumulators in a 2×1 integer example. A larger shape or different noise distribution needs its own proof.
+
+For larger binary products [`LongDot.sources`](Proofs/Examples/Transfer/LongHardness.lean) counts the gates supplying the masked checkpoints, even with errors in some cells. With two banks of shared masks, [`Shared.Example.hardness`](Proofs/Examples/Transfer/RowScale.lean) applies that count to the declaration returning both checkpoints and the ordinary product. For each fixed operand input, success above $2^{-64}$ over uniform masks requires at least 95% of the stated gate budget. This example uses $2^{13}$ pairs of matrices of shapes $2^{18}\times256$ and $256\times2^{18}$.
+
+#### Two reads sharing an encoding
+
+[`Reads.passiveFrontier`](Proofs/Examples/Transfer/Reads.lean) covers a fixed sequence of $m$ requests for $n$ distinct encoded bits. For uniform independent key bits and read challenges, success above one half requires $s+r\ge n$ and $w\ge m$. The receiver gets $s$ saved bits and $r$ delivered bits fixed before the read challenges. A unit-cost XOR attains both bounds. This is one window, with all inputs available and free fan-out.
+
+[`TwoReads.alone`](Proofs/Examples/Transfer/TwoReads.lean) gives the exact two-request case for AND and XOR. Repeating an address needs one saved or delivered bit. Reading different addresses needs two. In either case, `TwoReads.optimal` proves that an exact circuit with two gates uses both for the responses and must receive each requested bit directly.
 
 #### Four quantities for joint computation
 
@@ -489,19 +508,7 @@ $$
 
 If a single circuit computes both functions within $B$ gates and $\alpha\beta<1$, then $B/\mathrm{Cost}(g)\ge (1-\gamma)/(1-\alpha\beta)$. Here $\rho$ compares minimum gate counts. Turning a device limit into $B$ or a gate count into elapsed time requires a separate hardware argument.
 
-**Which results help?** A lower bound for $f$ gives a lower bound on $\beta$ once the declaration is fixed. Bounding $\gamma$ requires information about $g$ and shared work. Compare [the matrix example](Proofs/Transfer/README.md#cost-bounds-for-exact-matrix-computation) and [the read example](../constructions/README.md#comparing-circuit-costs). Neither example establishes that a deployed verifier forces the specified values.
-
-#### Two multiplications sharing a weight
-
-[Run the calculation](Proofs/Examples/Transfer/TwoMul.lean) with one fixed weight bit, two input bits $x$ and three independent uniform challenge bits $\sigma$. The two products share the same masked weight. The example selects both masked products as $f$.
-
-* Fix $x$. Joint success on at least seven of eight challenges needs two NANDs per selected product, allowing arbitrary sharing. At zero operands, four gates suffice for both products on every challenge.
-* Fix $\sigma$. Each product is zero, an input bit or its negation. Two one-input blocks can supply the products and original inputs together.
-* Fix the circuit and output wires across both axes. If joint success exceeds $3/4$ over the product distribution, one input row also clears that threshold. Its two outputs must come from distinct computed gates. [`by_columns`](Proofs/Transfer/Columns.lean) substitutes both gates throughout the circuit. For each fixed challenge the resulting circuit reproduces the full trace wherever those wires were right. The remaining $G-2$ gates are charged in addition to the cost of supplying the inputs and products.
-
-For zero operands, take the four-NAND circuit in `TwoMul.tight` as $\hat C$. The lower bound in `TwoMul.hardness` applies in particular to exact computation on all eight challenges, so $\beta=1$. The two distinct output gates identified by `TwoMul.transfer` give a recovery bound. Bounding $\gamma$ still requires a target $g$.
-
-[The integer instance](../../security/Proofs/Constructions/PearlPlus/MatmulTransfer.lean) proves the same statements for bit zero of each actual D1 accumulator on a 2×1 example. A protocol that reveals a digest still needs a separate argument identifying the wires. A larger shape or different noise distribution needs its own bounds.
+**Which results help?** A lower bound for $f$ gives a lower bound on $\beta$ once the declaration is fixed. Bounding $\gamma$ requires information about $g$ and shared work. See the [matrix](Proofs/Transfer/README.md#cost-bounds-for-exact-matrix-computation) and [read](Proofs/Transfer/README.md#two-targets-for-the-same-read) applications. A protocol still needs evidence identifying the declared values on the actual circuit.
 
 #### What transfers to the actual computation?
 

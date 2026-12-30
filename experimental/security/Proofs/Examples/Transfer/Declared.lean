@@ -1,0 +1,18 @@
+module
+
+public import security.Proofs.Examples.Transfer.TwoReads
+public import security.Proofs.Examples.Transfer.TwoMul
+public import security.Proofs.Examples.Transfer.RowScale
+
+/-! Complexity of the declared function f, independent of the developer's task.
+
+* Reads.passiveFrontier and Reads.frontier characterize two receiver models.
+  TwoReads.optimal describes every exact two-gate circuit for two responses.
+* TwoMul.hardness, TwoMul.sources and TwoMul.simplicity fix one axis of
+  the masked product at a time.
+* LongDot.sources counts checkpoint gates. LongDot.Shared.tests verifies
+  its hypotheses for shared masks. LongDot.Shared.honest prices the table
+  together with the ordinary product. Shared.Example.hardness gives a
+  matching lower bound up to the factor in Shared.Example.fraction.
+
+Each individual module can also be imported on its own. -/

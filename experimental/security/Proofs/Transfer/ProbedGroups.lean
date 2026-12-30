@@ -2,7 +2,6 @@ module
 
 public import security.Proofs.Transfer.LocalTests
 public import security.Proofs.Transfer.Robust
-public import security.Proofs.Transfer.DenseProducts
 
 /-! Turn local properties of a declared table into a bound on the actual
     circuit. A column of the table can be a function of arbitrarily many
@@ -15,15 +14,6 @@ open Verity Program Classical
 
 variable {W I J R V : Type} {X : W → I → Bool} {C : CircuitDescription BitOp}
   {feed : C.Gate → I} {n u maxDegree k r d e : Nat} {coins : List (V → Bool)}
-
-/-- Partition the coins into groups. A cell reads at most u groups.
-    Each group affects at most maxDegree cells. A cell may read an arbitrary
-    number of bits from each group. -/
-def Locality (T : (V → Bool) → J × R → Bool) (u maxDegree : Nat) :=
-  0 < u ∧ ∃ (G : Type) (group : V → G) (scope : J → List G) (incident : G → List J),
-    (∀ i, (scope i).length ≤ u) ∧ (∀ v, (incident v).length ≤ maxDegree) ∧
-    (∀ i v, v ∈ scope i → i ∈ incident v) ∧
-    ∀ i a z w, (∀ v, group v ∈ scope i → z v = w v) → T z (i,a) = T w (i,a)
 
 /-- On a sufficiently large family of answers with few erroneous cells,
     recover distinct actual gates with the declared pairwise properties. -/

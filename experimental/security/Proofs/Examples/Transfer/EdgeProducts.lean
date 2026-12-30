@@ -1,5 +1,6 @@
 module
 
+public import security.Proofs.Examples.Transfer.Matrix
 public import security.Proofs.Transfer.DenseProducts
 public import security.Proofs.Transfer.Bound
 public import security.Proofs.Examples.Transfer.Honest
@@ -18,10 +19,6 @@ namespace Verity.Transfer.EdgeProducts
 open Verity Program InputComplexity FullHash Parents Classical
 variable {V J : Type} {n d maxDegree g K h q s num den : Nat}
 
-abbrev Draw (V : Type) (n : Nat) := Bits n × (V → Bool)
-abbrev Ports (V : Type) (n : Nat) := (Fin n ⊕ Bool) ⊕ V
-
-def X (w : Draw V n) := Sum.elim (raw w.1) w.2
 variable (port : V → Fin n ⊕ Bool) (left right : J → V)
 
 def mask (x : Bits n) (r : V → Bool) (v : V) := raw x (port v) ^^ r v

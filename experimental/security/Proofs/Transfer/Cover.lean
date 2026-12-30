@@ -15,37 +15,6 @@ open Verity Classical
 variable {W L A Y H Z : Type} {ws : List W} {hs : List H}
   {Q : A → Y → Prop} {task : W → A} {den h num err scale : Nat}
 
-theorem hits_of_witness {i : L} {labels : List L} {event : L → Prop}
-    (mem : i ∈ labels) (ok : event i) : 1 ≤ hits labels event :=
-  List.countP_pos_iff.mpr ⟨i,mem,decide_eq_true ok⟩
-
-/-- Double-count pairs of a successful draw and a case covering it. -/
-theorem count_by_cover (labels : List L) (event : W → Prop) (part : L → W → Prop)
-    (covers : ∀ w, event w → h ≤ hits labels (fun i => part i w))
-    (each : ∀ i ∈ labels, den * hits ws (part i) ≤ num) :
-    (h*den) * hits ws event ≤ labels.length*num := by
-  let both (p : W × L) := part p.2 p.1
-  have lower : h * hits ws event ≤ hits (pairs ws labels) both := by
-    clear each
-    rw [count_rows]
-    induction ws with
-    | nil => simp [hits]
-    | cons w l ih =>
-      simp only [hits,List.countP_cons,List.map_cons,List.sum_cons,Nat.mul_add,decide_eq_true_eq] at ih ⊢
-      by_cases ok : event w
-      · have le := covers w ok
-        change h ≤ hits labels (fun i => both (w,i)) at le
-        simp only [hits] at le
-        simp [ok]
-        omega
-      · simp [ok]
-        omega
-  have upper := bound_rows labels ws (fun p => both p.swap) (fun _ => True) den
-    num (fun i mem => by rw [ite_true]; exact each i mem)
-  rw [← swap ws labels both] at upper
-  rw [Nat.mul_comm h den,Nat.mul_assoc]
-  exact Nat.le_trans (Nat.mul_le_mul_left den lower) (by simpa [hits] using upper)
-
 theorem bound_by_cover (labels : List L) (event : W → Prop) (part : L → W → Prop)
     (covers : ∀ w, event w → h ≤ hits labels (fun i => part i w))
     (each : ∀ i ∈ labels, den * hits ws (part i) ≤ num * ws.length) :

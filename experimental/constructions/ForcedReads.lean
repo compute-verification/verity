@@ -29,27 +29,27 @@ prover models values, with no bound on the cost of replay.
 
 ## Synchronous bandwidth accounting
 
-Run `lake exe forced-reads --live` in experimental/ for three passes with fresh draws.
-Use `--period 1` to reseal every pass. The default period is two passes.
+A `Synchronous.Schedule` gives the number of blocks and the reads and writes
+in each encoding cycle. `Schedule.events` initializes every slot, then
+re-encodes the whole store at the start of each cycle. All initial commitments
+precede the first cycle's keys. Each read names its slot before its challenge.
+One cycle uses one batch of the underlying forced-read exchange.
 
-`Synchronous.Schedule` fixes the number of slots, the period in passes and each
-pass's reads and writes. `Synchronous.Schedule.passes` initializes all slots, then
-rekeys the whole store at the start of each period, including the first. Thus
-all initial commitments precede every key used for the first reads. No reads
-interleave with resealing. A read names its slot before its own challenge.
+`Synchronous.run` takes an honest prover plan and a source of live verifier coins.
+Write numbers include initialization and continue across cycles. Read numbers
+restart in each cycle. Each cycle containing reads needs at least one opening.
 
-`Synchronous.run` runs `Synchronous.graph` with the existing honest prover and a
-caller-supplied source of live verifier coins. The witness numbers writes across
-the run, including initialization, and read indices from zero in each pass.
-Choose a scheme with widths that fit its words and sample at least one read in
-each pass that has reads.
+`Synchronous.checkedReads` validates the transcript and returns eligible slot
+indices in order, including repeats, grouped by cycle. A write excludes later
+reads of that slot until the next cycle, even if it rewrites the same data.
+`Synchronous.checked` shows that every accepting verdict passes the forced-read
+check and applies the chosen credit function to those lists.
 
-`Synchronous.credits` checks the delivered messages, then counts each distinct
-clean slot once per pass. A write makes that slot dirty until the next full
-reseal. A preceding clean read keeps its credit. `Synchronous.checked` relates
-success to the ordinary forced-read test. Rejection withholds all credit.
-Credit is a set of slots, with no physical traffic or timing claim. This
-synchronous rule is separate from the rolling key expiry rule below.
+Run `lake exe forced-reads --live` to count distinct eligible blocks per cycle.
+The demo repeats four reads three times. The default groups the first eight
+reads into one cycle and the last four into another. Use `--period 1` for four
+reads per cycle. This example assigns no physical traffic to a credit.
+The timed model below uses its own key expiry and credit rules.
 
 ## (i) What the prover has to solve
 
@@ -120,25 +120,30 @@ particular wires remains open. The count below uses idealized primitives and a d
 
 ## Receiver tradeoffs in a small example
 
-`ForcedReads/Frontier.lean` fixes one circuit across the draws. It counts success on
-strictly more than half of them. Necessity holds for any gates with one output bit.
-The matching circuits use one gate per XOR and succeed on every draw.
+`security/Proofs/Examples/Transfer/Reads.lean` fixes one circuit across draws.
+Its three response bounds require success on strictly more than half the draws.
+They apply to any gates with one output bit. The matching circuits use one gate
+per XOR and succeed on every draw.
 
-* `Masked.encodingFrontier` gives the receiver the plaintext and write mask, independent
+* `Reads.encodingFrontier` gives the receiver the plaintext and write mask, independent
   uniform n-bit words. To produce their XOR it needs at least n saved bits and gates
   in total. The saved bits may encode any joint function of the two inputs.
-* `Masked.passiveFrontier` fixes the data before drawing the write key. For m requests
+* `Reads.passiveFrontier` fixes the data before drawing the write key. For m requests
   to n distinct encoded bits with independent read challenges, the receiver needs at
   least n bits of retained state and deliveries together, and m gates. The whole delivered
   vector is fixed by the key. Challenge-dependent address selection is outside this
   case. Fan-out within the window is free. A repeated request adds work and may
   reuse an earlier delivery.
-* `Masked.frontier` allows the sender to see the challenges. For one use of each bit,
+* `Reads.frontier` allows the sender to see the challenges. For one use of each bit,
   s retained bits, w gates and r delivered bits suffice exactly when s + r ≥ n
   and w + r ≥ n. One delivered response bit can count toward both inequalities.
-* `Masked.physical` transfers these lower bounds from one checked opening and fixed
-  digest wires to the actual work and deliveries of a legal pebbling. It assumes the
-  placement, local inputs and wires across draws. It counts all incoming links.
+* `Masked.physical` transfers the last pair of inequalities from one checked opening
+  and fixed digest wires to a legal pebbling with specified local inputs and placement.
+
+`TwoReads.alone` specializes the declared function to two requests with
+unit-cost AND and XOR. Exact answers require two gates and one saved bit
+per distinct address. `TwoReads.optimal` shows that at two gates each
+requested bit must itself be available on a saved input wire.
 
 These experiments use different available inputs. Their costs cannot be added.
 The response reveals the low n encoded bits given the challenge. This exercise

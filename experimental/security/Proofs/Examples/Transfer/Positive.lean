@@ -1,5 +1,6 @@
 module
 
+public import security.Proofs.Examples.Transfer.Matrix
 public import security.Proofs.Transfer.Products
 public import security.Proofs.Transfer.Projection
 public import security.Proofs.Examples.Transfer.Tiles
@@ -48,12 +49,6 @@ theorem probes (t m n : Nat) : Parents.Probes (@X t m n) prod (fun _ => True) :=
     let w : Draw t m n := (fun i => r (.inl i),fun i j => r (.inr (i,j)))
     have eq : u w = r := by funext i; cases i <;> rfl
     exact ⟨w,trivial,by simp [eq]⟩
-
-def ids (t m : Nat) := pairs (List.finRange t) (pairs (List.finRange m) (List.finRange m))
-
-theorem length_ids : (ids t m).length = t*(m*m) := by simp [ids]
-theorem distinct_ids : (ids t m).Nodup := pairs_unique (List.nodup_finRange _)
-  (pairs_unique (List.nodup_finRange _) (List.nodup_finRange _))
 
 /-- Every tiled product and its complement. One block per tile. -/
 theorem build (hc : 2*(m*m) ≤ c) (hk : 2*m ≤ k) :

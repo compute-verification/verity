@@ -1,13 +1,11 @@
 module
 
-public import security.Proofs.Examples.Transfer.RowCost
-public import security.Proofs.Examples.Transfer.RowTests
+public import security.Proofs.Examples.Transfer.RowScale
 public import security.Proofs.Examples.Transfer.LongExample
 public import security.Proofs.Transfer.Reuse
 
-/-! A single budget pays for the report and ordinary product.
-    All four smaller products, final corrections and inputs to
-    the mask expansion are included. -/
+/-! Use the shared-mask declaration against a target of 128 parities.
+    The size and lower bound of the declaration are in RowScale. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -16,21 +14,9 @@ open Verity Program InputComplexity Classical SPOT
 open EdgeProducts (X Draw Ports)
 open FullHash (raw parity_alone)
 
-abbrev tiles := 2^13
-abbrev side := 2^18
-abbrev terms := 256
-abbrev tags := 512
-abbrev rate := 2^15
-abbrev cells := tiles*(side*side)
 abbrev widthQ := 2*cells
 abbrev count := 128
 abbrev size := widthQ * count
-abbrev cap := cost tiles side terms tags
-abbrev errors := cells/rate
-abbrev retained (r : Nat) := cells - (2*4*(89*64-1)*(tags*side) + 256*(cells/r))
-abbrev retain := retained rate
-abbrev V := Source tiles terms tags
-abbrev J := Cell tiles side
 abbrev Sample := List J × Unit
 
 def samples (k : Nat) := pairs (draws (Positive.ids tiles side) k) [()]
@@ -39,20 +25,9 @@ theorem populated (k : Nat) : ∃ (xs : List (Bits size)) (rs : List (V → Bool
     Uniform xs ∧ Uniform rs ∧ 0 < (pairs (pairs xs rs) (samples k)).length :=
   nonempty_draws k (by decide)
 
-theorem grid : side ≤ tags*tags := by decide
-
-/-- One matrix uses fewer than one fresh bit per 130,000 cells. -/
-theorem seed : 130000 * (4*tags*(terms+1)) < side*side := by decide
-
-theorem fits (port : Layout tiles side terms size) :
-    (@X V size) ⟶[BitOp.eval,fun _ => True,cap] answer (label grid) port := honest _ port
-
 theorem task_fits : raw ⟶[BitOp.eval,fun _ => True,cap] FullHash.parity widthQ count := by
   obtain ⟨C,cost,f,r,eq⟩ := parity_alone widthQ count
   exact ⟨C,Nat.le_trans cost (by decide),f,r,eq⟩
-
-/-- Over 95% of the entire cap, conditional on frequent agreement. -/
-theorem fraction : 95 * cap ≤ 100 * (retain * (terms * 5)) := by decide
 
 /-- With 64r cell checks, allow s further gates. The selected outputs
     use at most s + count inputs. The parity bound also allows count

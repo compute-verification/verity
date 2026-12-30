@@ -101,16 +101,17 @@ private def showRun (o : Options) : IO UInt32 := do
   IO.println "Only the sampled read was checked. This run measures no physical memory traffic."
   return if accepted then 0 else 1
 
-/-- Read the same four indices each pass. The new value of block 1
-    first appears between the second and third reads of pass 1. -/
+/-- The demo groups three repetitions of four reads into encoding cycles. -/
 private def liveSchedule (period : Nat) : Synchronous.Schedule :=
   let reads := List.replicate 4 Event.read
-  ⟨2, period, [[.read, .read, .write 1, .read, .read], reads, reads]⟩
+  let work := [[.read, .read, .write 1, .read, .read], reads, reads]
+  let starts := (List.range work.length).filter (· % period == 0)
+  ⟨2, starts.map fun i => ((work.drop i).take period).flatten⟩
 
 private def livePlan (block : Nat) : Witness where
   data i := [block,17,29].getD i 0
   salt i := 11+i
-  index i := [0,1,1,0].getD i 0
+  index i := [0,1,1,0].getD (i % 4) 0
 
 private def fresh (width : Nat) : IO Message := do
   let bytes ← IO.getRandomBytes ((width+7)/8).toUSize
@@ -120,20 +121,20 @@ private def live (o : Options) (period : Nat) : IO UInt32 := do
   let d := liveSchedule period
   let S := scheme o
   let witness := livePlan o.block
-  IO.println s!"Synchronous resealing. Passes per period = {period}. Two blocks, four reads per pass."
-  IO.println "Block 1 is overwritten halfway through pass 1. Its new data waits for the next reseal."
+  IO.println s!"Two blocks, twelve reads. Encoding cycles = {d.cycles.length}."
+  IO.println "Block 1 is overwritten after two reads. It becomes eligible again in the next cycle."
   IO.println "Each key, read challenge and sample is drawn on its turn."
   -- The cursor labels verifier draws for display. It never supplies credit.
-  let cursor ← IO.mkRef (closed d.passes, 1, 0)
-  let result ← Synchronous.run S d witness fun width => do
+  let cursor ← IO.mkRef (closed d.events, 1, 0)
+  let result ← Synchronous.run S d d.distinct witness fun width => do
     let (e :: rest, p, i) ← cursor.get | throw (IO.userError "Unexpected challenge")
     let bits ← fresh width
     let n := unword bits
     match e with
     | some (.write j) => IO.println s!"  Write block {j}      key {n}"
-    | some (.rekey j) => IO.println s!"  Reseal block {j}     key {n}"
+    | some (.rekey j) => IO.println s!"  Re-encode block {j}  key {n}"
     | some .read => IO.println s!"  Read {i}  block {witness.index i}    challenge {n}"
-    | none => IO.println s!"  Close pass {p}       sampled reads {S.sample n i}\n"
+    | none => IO.println s!"  Close cycle {p}      sampled reads {S.sample n i}\n"
     cursor.set (match e with
       | some .read => (rest,p,i+1)
       | none => (rest,p+1,0)
@@ -143,20 +144,20 @@ private def live (o : Options) (period : Nat) : IO UInt32 := do
     IO.println (if result.isNone then "ABORT" else "REJECT")
     return 1
   IO.println "ACCEPT"
-  for i in List.range d.work.length do
+  for i in List.range d.cycles.length do
     let mask := (credits.drop (i*d.blocks)).take d.blocks
     let ids := (List.range d.blocks).filter fun j => mask.getD j false
-    IO.println s!"  Pass {i+1}   credited blocks {ids}   count {ids.length}"
-  IO.println "Credit counts eligible blocks. This demo uses toy primitives and measures no physical traffic."
+    IO.println s!"  Cycle {i+1}   credited blocks {ids}   count {ids.length}"
+  IO.println "Each distinct eligible block counts once per cycle. The demo measures no physical traffic."
   return 0
 
 private def usage := "forced-reads --live [--period P] [--block N] [--toy]\n" ++
-  "Run three passes with live draws. P is a positive number of passes, default 2.\n\n" ++
+  "Run three repetitions of four reads. An encoding cycle covers up to P repetitions, default 2.\n\n" ++
   "forced-reads [--block N] [--toy] [--sample 0|1|2] [--flip 0|1|2]\n" ++
   "Read one block twice, rekey it, then read it again. Default block 42, sample 0.\n" ++
   "N is an unsigned 48-bit integer. Exit 0 on acceptance, 1 on rejection, 2 on bad arguments.\n" ++
   "--toy uses the existing toy codec instead of identity. --flip changes one read's digest.\n" ++
-  "The single pass uses fixed test inputs. Both modes use toy primitives. No security or memory traffic guarantee."
+  "The fixed example uses test inputs. Both modes use toy primitives. No security or memory traffic guarantee."
 
 private def parse : List String → Options → Option Options
   | [], o => do

@@ -41,7 +41,7 @@ For any resource claim, ask three questions.
 * **Causality** — Which inputs were available at that point?
 * **Complexity** — How many extra bits and gates suffice to reconstruct those values jointly?
 
-For [joint circuit cost](security/README.md#four-quantities-for-joint-computation), start with the declared function $f$ and target function $g$. Their shareability $\gamma$ and cost multiplier $\rho$ concern one circuit computing both. A declared implementation determines the relative complexity $\beta$. An available gate budget determines the declared fraction $\alpha$. See [how the read and matrix examples differ](constructions/README.md#comparing-circuit-costs).
+Start with the [complexity of the declared function](constructions/README.md#comparing-circuit-costs) $f$. A reference implementation determines relative complexity $\beta$. A gate budget determines the declared fraction $\alpha$. The [joint analysis](security/Proofs/Transfer/README.md) introduces a target function $g$ and studies shareability $\gamma$ and the cost multiplier $\rho$ for a circuit computing both.
 
 The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace-computation) shows why timing matters. A sender who knows both salts can supply both answers. A sender who commits before either salt arrives leaves the receiver two XORs to compute.
 
@@ -73,7 +73,7 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 | `bash check.sh` | Full active audit, fixed memory checks and compiled Core periods via `leanc` |
 | `bash check.sh --legacy` | Archived [Exchange](evidence/legacy/README.md) proofs and reference periods |
 
-Lake builds the same sources. From `experimental/`, `lake build +verity +security` checks Core and the standalone security proofs. Build an individual construction with `lake build PearlPlus`, for example. The [experimental audit](lean-audit.json) imports those libraries together.
+Lake builds the same sources. From `experimental/`, `lake build +verity +security` checks Core and the standalone security proofs. Use `lake build +security.Proofs.Examples.Transfer.Declared` for the read and matrix complexity proofs alone. Build an individual construction with `lake build PearlPlus`, for example. The [experimental audit](lean-audit.json) imports those libraries together.
 
 Flock and the evidence library also use deployed verifiers. Run `lake build +constructions.Flock +constructions.Flock.Prover.Sized +evidence` from `security/Proofs/`, which [audits these imports](../security/Proofs/lean-audit.json). The executable in `evidence/Examples/Rounds/Main.lean` runs via `bash check.sh --rounds`. The seven native prover checks run via `bash evidence/flock/verifier.sh`.
 

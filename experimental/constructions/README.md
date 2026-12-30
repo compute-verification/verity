@@ -93,18 +93,21 @@ does not locate its input on a prover's wires.
 
 ### Comparing circuit costs
 
-First identify the values $f$ the verifier can establish on the actual circuit. The [complexity argument](../security/README.md#four-quantities-for-joint-computation) asks how costly $f$ is relative to its declaration ($\beta$) and how much work it can share with a chosen target $g$ ($\gamma$).
+For each construction, specify the declared function $f$, the inputs available to a circuit and the draws on which it must be correct. A lower bound applies to any implementation, including one that also computes other values. The [declared-function proofs](../security/Proofs/Examples/Transfer/Declared.lean) can be imported together or individually.
 
-| Example | Evidence about $\beta$ | What bears on $\gamma$ |
+| Calculation | Declared outputs | What Lean proves |
 |---|---|---|
-| [Forced matrix products](../security/Proofs/Examples/Transfer/TwoMul.lean) | Two masked bit products require four NANDs at zero operands. The four-gate declaration has $\beta=1$. | A separate [large binary matrix example](../security/Proofs/Transfer/README.md#cost-bounds-for-exact-matrix-computation) bounds joint cost for a specific target, all the unmasked scalar NANDs. |
-| [Forced reads](ForcedReads/Frontier.lean) | With encoded bits available and a unit-cost XOR, $m>0$ fresh responses require $m$ gates. The direct declaration has $\beta=1$. | [Two targets for the same read](../security/Proofs/Transfer/README.md#two-targets-for-the-same-read) give $\gamma=0$ and $\gamma=1$. |
+| [Masked reads](../security/Proofs/Examples/Transfer/Reads.lean) | One encoded bit XOR a fresh challenge bit per request | With passive delivery, $m$ requests covering $n$ distinct bits require $s+r\ge n$ and $w\ge m$. |
+| [Two masked products](../security/Proofs/Examples/Transfer/TwoMul.lean) | Selected products sharing a masked weight | At fixed operands each selected product requires two NANDs and a distinct output gate. Four NANDs suffice for both at zero operands. |
+| [Shared matrix masks](../security/Proofs/Examples/Transfer/RowScale.lean) | Masked checkpoints and the ordinary product | The checkpoint gates alone force at least 95% of the reference gate budget at the stated dimensions. |
 
-**Which values are established?** The matrix calculation assumes fixed wires carrying the selected checkpoints. A digest check needs an argument linking it to those wires. The read calculation uses a full-width XOR response. [`Masked.checked`](ForcedReads/Frontier.lean) identifies its bits for one valid opening. A short digest of a block gives a different function. The [idealized pass theorem](ForcedReads.lean) counts calls and loaded bits. Translating those calls into a gate lower bound remains open.
+The read bound assumes one fixed address map and circuit, independent uniform key and challenge bits, and success above one half. The receiver has $s$ retained bits, $r$ delivered bits fixed before the challenges and $w$ one-bit gates. With unit-cost XOR both bounds are tight. Eight reads of one encoded bit can reuse one delivery. Eight distinct bits require eight deliveries with an empty cache. Both cases require eight gates. [Encoding cycles](ForcedReads/Synchronous.lean) determine when the protocol replaces encodings. Counting across cycles requires accounting for carried state.
 
-**Which bits are available?** In `Masked.passiveFrontier` the delivery vector is independent of the read challenges given the write key. With no initial cache, eight distinct encoded bits need eight delivered bits. Eight requests for the same bit need only one delivery. Both need eight gates with fresh challenges. In `Masked.frontier` a sender that sees the challenges can supply the answers themselves. This changes the receiver's inputs. A statement about device traffic or the declared fraction $\alpha$ needs its own hardware assumptions.
+The two-product bound requires success on at least seven of eight challenges. The large matrix bound fixes the operands and requires agreement on more than a $2^{-64}$ fraction of uniform masks. The gate ratio $\beta$ compares the minimum gate count with a particular implementation of $f$. The [receiver tradeoffs](ForcedReads.lean) retain the separate resource coordinates.
 
-The [read circuit](ForcedReads/Frontier.lean) and the [matrix builder](../security/Proofs/Examples/Transfer/Builder.lean) share [the binary layer](../security/Proofs/Complexity/Layer.lean). Their gate bases differ.
+**Connecting the calculation to a run.** The matrix calculation requires fixed wires for the checkpoints. [`Masked.checked`](ForcedReads/Frontier.lean) identifies the full-width XOR response for a valid opening. A short digest gives a different function. The idealized memory theorem counts primitive calls and loaded bits. Converting those calls to gates and certifying physical traffic from synchronous credit remain open.
+
+The [read circuit](../security/Proofs/Examples/Transfer/Reads.lean) and [matrix builder](../security/Proofs/Examples/Transfer/Builder.lean) share the [binary layer](../security/Proofs/Complexity/Layer.lean). The [transfer proofs](../security/Proofs/Transfer/README.md) use properties of these circuits separately.
 
 ## Composing with recursion
 

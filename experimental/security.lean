@@ -25,6 +25,7 @@ public import security.Proofs.Examples.Transfer.AfterSampling
 public import security.Proofs.Examples.Transfer.And
 public import security.Proofs.Examples.Transfer.Choice
 public import security.Proofs.Examples.Transfer.Completions
+public import security.Proofs.Examples.Transfer.Declared
 public import security.Proofs.Examples.Transfer.DotCircuit
 public import security.Proofs.Examples.Transfer.DynamicHash
 public import security.Proofs.Examples.Transfer.EdgeInputs
@@ -34,16 +35,16 @@ public import security.Proofs.Examples.Transfer.OneBit
 public import security.Proofs.Examples.Transfer.PackedChain
 public import security.Proofs.Examples.Transfer.PopulatedCases
 public import security.Proofs.Examples.Transfer.ProductCoverage
+public import security.Proofs.Examples.Transfer.ReadParity
 public import security.Proofs.Examples.Transfer.RowChoices
 public import security.Proofs.Examples.Transfer.RowInspections
-public import security.Proofs.Examples.Transfer.RowScale
 public import security.Proofs.Examples.Transfer.SampledExample
 public import security.Proofs.Examples.Transfer.SampledProducts
 public import security.Proofs.Examples.Transfer.SampledXor
 public import security.Proofs.Examples.Transfer.SharedGates
 public import security.Proofs.Examples.Transfer.Skip
 public import security.Proofs.Examples.Transfer.SkipProducts
-public import security.Proofs.Examples.Transfer.TwoMul
+public import security.Proofs.Examples.Transfer.TwoMulTransfer
 public import security.Proofs.Protocols.Completeness
 public import security.Proofs.Protocols.Hashing
 public import security.Proofs.Protocols.Policy
