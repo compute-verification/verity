@@ -12,7 +12,7 @@ open Verity Verity.Security Common
 variable {E : Type}
 
 /-- **A masked tape holds the salts**: its salt tape has both repetitions' leaves' bits, and each repetition's pads'
-    salts, τ's and every column's, have `saltBits` bits. -/
+    salts, τ's and every committed column's, have `saltBits` bits. -/
 def MaskedTape.Holds (saltBits : ℕ) {S : Constraints} (t : MaskedTape E S) : Prop :=
   tapeBits saltBits S ≤ t.salts.length ∧ ∀ r, (t.pads r).Salted saltBits
 
