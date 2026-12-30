@@ -31,21 +31,20 @@ variable [Inv E] [Extension E] {Digest : Type}
 
 /-- `checkRepetition`, from the tables. -/
 def checkRepetitionTables [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (row : RowFold E S) (r : List Digest)
-    (links : Fin (2 * S.regions.length) → Claim E A S) (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) :
-    (Openings Digest → List (Equation A) × Bool) × List (Equation A) × Product A :=
+    (links : Fin (2 * S.regions.length) → Claim E A S) (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S)
+    (o : Openings Digest) : List (Equation A) × Product A × Bool :=
   let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
   let (ab, e₂) := checkLincheckTables lagrange S row ev m.lincheck c.lincheck
   let (total, basis, e₃) := checkRingSwitchTables packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
-  (checkOpeningTables ω packing.pack low node leaf saltBits S r total basis m.opening c.opening, e₂ ++ e₃, p)
+  let (opens, paths) := checkOpeningTables ω packing.pack low node leaf saltBits S r total basis m.opening c.opening o
+  (e₂ ++ e₃ ++ opens, p, paths)
 
-/-- `equations`, from the tables; each repetition's owed check is run once. -/
+/-- `equations`, from the tables. -/
 def equationsTables [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (row : RowFold E S)
     (m : SessionResponse Digest E A S) (c : SessionCoins E S) : List (Equation A) × List (Product A) × Bool :=
   let links := fun i => (link S c.points i).lift
-  let (owed₁, e₁, p₁) := checkRepetitionTables lagrange skip pinned packing ω node leaf saltBits low S row m.root links m.first c.first
-  let (owed₂, e₂, p₂) := checkRepetitionTables lagrange skip pinned packing ω node leaf saltBits low S row m.root links m.second c.second
-  let (o₁, paths₁) := owed₁ m.openings.1
-  let (o₂, paths₂) := owed₂ m.openings.2
-  (e₁ ++ e₂ ++ o₁ ++ o₂, [p₁, p₂], paths₁ && paths₂)
+  let (e₁, p₁, paths₁) := checkRepetitionTables lagrange skip pinned packing ω node leaf saltBits low S row m.root links m.first c.first m.openings.1
+  let (e₂, p₂, paths₂) := checkRepetitionTables lagrange skip pinned packing ω node leaf saltBits low S row m.root links m.second c.second m.openings.2
+  (e₁ ++ e₂, [p₁, p₂], paths₁ && paths₂)
 
 end Constructions.FlockTyped

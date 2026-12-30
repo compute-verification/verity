@@ -197,8 +197,8 @@ theorem flock_accepts [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement
   obtain ⟨⟨⟨p₁, p₂⟩, es⟩, ps⟩ := h
   intro w
   match w with
-  | 0 => exact ⟨fun e he => es e (.inl (.inl (.inl he))), ps _ (.inl rfl), fun e he => es e (.inl (.inr he)), p₁⟩
-  | 1 => exact ⟨fun e he => es e (.inl (.inl (.inr he))), ps _ (.inr rfl), fun e he => es e (.inr he), p₂⟩
+  | 0 => exact ⟨fun e he => es e (.inl (.inl he)), ps _ (.inl rfl), fun e he => es e (.inl (.inr he)), p₁⟩
+  | 1 => exact ⟨fun e he => es e (.inr (.inl he)), ps _ (.inr rfl), fun e he => es e (.inr (.inr he)), p₂⟩
 
 /-- **What an accepted repetition leaves**, off the three events: its opening accepted on the words' rows off the list,
     or a listed table into which a claim is false while the front holds of it. -/

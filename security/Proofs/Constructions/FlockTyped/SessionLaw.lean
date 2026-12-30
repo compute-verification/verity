@@ -51,10 +51,11 @@ theorem repetition_correct [DecidableEq Digest] : RepetitionCorrect lagrange ski
   intro S w points c hz h1 h2 hout hfit hsalt r chk
   obtain ⟨claim, equations, product, holds, -⟩ :=
     honestFront_correct lagrange skip pinned facts fixed packing pf S w.table points c hz hout
-  refine ⟨equations, product, ?_⟩
+  have opened := opening_holds ω node leaf saltBits low packing.pack packing.bit S w _ c.opening h1 h2 hfit hsalt
+    pf.pack_bit holds
   simp only [r, chk, repetition, checkRepetition, front, Common.mapResponse, Prod.map_fst, Prod.map_snd, id]
   rw [claim]
-  exact opening_holds ω node leaf saltBits low packing.pack packing.bit S w _ c.opening h1 h2 hfit hsalt pf.pack_bit holds
+  exact ⟨List.forall_mem_append.mpr ⟨equations, opened.1⟩, product, opened.2⟩
 
 omit [Field F] [CharP F 2] [Extension F] in
 theorem take_drop_append (t x : List Bool) {n k b : ℕ} (hk : k + b ≤ n) (hn : n ≤ t.length) :
@@ -109,17 +110,13 @@ theorem session_correct [DecidableEq F] [DecidableEq Digest] :
     ((⟨encode s a, tape⟩ : Witness _).repetition saltBits 1) c.points c.second hz h1 h2 ho₂ hf₂ (hs 1 (by omega))
   rw [commitment_repetition ω node leaf saltBits _ _ _ _ _ (hs 0 (by omega))] at R₁
   rw [commitment_repetition ω node leaf saltBits _ _ _ _ _ (hs 1 (by omega))] at R₂
-  obtain ⟨a₁, b₁, c₁, d₁⟩ := R₁
-  obtain ⟨a₂, b₂, c₂, d₂⟩ := R₂
+  obtain ⟨a₁, b₁, d₁⟩ := R₁
+  obtain ⟨a₂, b₂, d₂⟩ := R₂
   simp only [flock, equations, session, memo_bit]
   simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_append, List.mem_cons, List.mem_nil_iff,
     or_false]
   refine ⟨⟨⟨d₁, d₂⟩, fun e he => ?_⟩, fun p hp => ?_⟩
-  · rcases he with ((h | h) | h) | h
-    · exact a₁ e h
-    · exact a₂ e h
-    · exact c₁ e h
-    · exact c₂ e h
+  · exact he.elim (a₁ e) (a₂ e)
   · rcases hp with rfl | rfl
     · exact b₁
     · exact b₂
