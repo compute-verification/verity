@@ -100,4 +100,12 @@ theorem messages_of_coinsBefore (S : Constraints) (σ : Strategy) (c c' : Sessio
   | zero => simp
   | succ t => exact order_law _ σ _ _ t same
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
+/-- **Any reading of the messages before move t is fixed by the coins before it**, for any prover. -/
+theorem part_of_coinsBefore {X : Type} (S : Constraints) (σ : Strategy) (readPart : List (Option Message) → Option X)
+    (c c' : SessionCoins E S) (t : Nat) (same : coinsBefore coin numberBits c t = coinsBefore coin numberBits c' t) :
+    readPart ((chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take t) =
+      readPart ((chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take t) := by
+  rw [messages_of_coinsBefore coin numberBits S σ c c' t same]
+
 end Constructions.FlockTyped
