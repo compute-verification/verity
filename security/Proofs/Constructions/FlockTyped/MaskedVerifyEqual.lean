@@ -1,8 +1,8 @@
 import Proofs.Constructions.FlockTyped.MaskedVerifyCounts
 
-/-! **The new masked verifier at the wire is the deployed one** (`maskedVerifyBytes_iff`): on every record text and proof
-files, at a statement under `hm96-sha512/v1` that retains its rounds' bytes, is not wide-leaf and whose ranges have their
-circuit's slot types, `maskedVerifyBytes` accepts exactly when `Zk.verify` does. -/
+/-! **The typed masked verifier at the wire is the deployed one** (`maskedVerifyBytes_iff`): on every record text and
+proof files, at a statement under `hm96-sha512/v1` that retains its rounds' bytes, is not wide-leaf and whose ranges
+have their circuit's slot types, `maskedVerifyBytes` accepts exactly when `Zk.verify` does. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity
@@ -24,7 +24,7 @@ theorem maskedDecode_some {st : Stmt} {text : String} {proofs : Array ByteArray}
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
-/-- **One masked repetition the new verifier accepts, the deployed one accepts**, against the cap it commits. -/
+/-- **One masked repetition the typed verifier accepts, the deployed one accepts**, against the cap it commits. -/
 theorem zk_verifyRep_of_passes (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (sess : RunRecord)
     (decoded : _root_.Flock.Record.decode st.spec text = .ok sess) (sch : _root_.Flock.Schedule) (tPad : ℕ)
@@ -76,7 +76,7 @@ theorem zk_verifyRep_of_passes (slots : ∀ r ∈ st.c.ranges.toList, FlockCompl
     (show (zp.proof.params != _root_.Flock.pcsParams st.merkle sch) = false by simpa [paramsPinned] using pin) sized run hk
     root
 
-/-- **The deployed masked verifier accepts what the new one accepts.** -/
+/-- **The deployed masked verifier accepts what the typed one accepts.** -/
 theorem verify_of_maskedVerifyBytes (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray)
     (accepts : maskedVerifyBytes st h wf text proofs = true) :
@@ -100,7 +100,7 @@ theorem verify_of_maskedVerifyBytes (slots : ∀ r ∈ st.c.ranges.toList, Flock
   exact (zk_verify_one_iff _ _ _ _).2 ⟨by simpa [oneTable] using one, tree, d.sess, d.sch, d.tPad, _, hdec, hsch,
     publics_forIn pub, hn, hs, ha, hh, v₀, v₁⟩
 
-/-- **The new masked verifier accepts exactly what the deployed one accepts**, on every text and proof files.
+/-- **The typed masked verifier accepts exactly what the deployed one accepts**, on every text and proof files.
 On the statement: `h`, `wf` (well formed, as are its regions), `narrow` (not wide-leaf). Of the deployed setup, which
 checks or fixes them (`masked_facts`): `slots`, `hms`, `retain`. Nothing cryptographic. -/
 theorem maskedVerifyBytes_iff (slots : ∀ r ∈ st.c.ranges.toList, FlockComplete.JsonRT.SlotOk st.c r) (hms : st.merkle = MerkleScheme.hm96Sha512)

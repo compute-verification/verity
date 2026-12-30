@@ -1,10 +1,10 @@
 import Proofs.Constructions.FlockTyped.MaskedVerifyForward
 import Proofs.Constructions.FlockTyped.VerifyConverse
 
-/-! **What the new masked verifier accepts, the deployed one accepts** (`verify_of_maskedVerifyBytes`). The typed check
-with the tests makes each piece run on every record that fits the stream's coins with some bytes (`masked_runs`), so the
-repetition's program runs so; the frames it emits are then the repetition's, which the stream answers, as in the plain
-converse. -/
+/-! **What the typed masked verifier accepts, the deployed one accepts** (`verify_of_maskedVerifyBytes`). The typed
+check with the tests makes each piece run on every record that fits the stream's coins with some bytes (`masked_runs`),
+so the repetition's program runs so; the frames it emits are then the repetition's, which the stream answers, as in the
+plain converse. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity

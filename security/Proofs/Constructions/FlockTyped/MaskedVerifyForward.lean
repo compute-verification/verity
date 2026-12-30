@@ -6,8 +6,8 @@ import Proofs.Constructions.FlockTyped.VerifyForward
 import Proofs.Flock.Soundness.Discharge.ZkExec.Verify
 import Proofs.Flock.Soundness.Discharge.ZkExec.RunsSizes
 
-/-! **What the deployed masked verifier accepts, the new one accepts** (`maskedVerifyBytes_of_verify`), from the runs of
-the front (`front_run`) and of the masked opening (`opening_run`), and the inner argument's `inner_run_iff`. -/
+/-! **What the deployed masked verifier accepts, the typed one accepts** (`maskedVerifyBytes_of_verify`), from the runs
+of the front (`front_run`) and of the masked opening (`opening_run`), and the inner argument's `inner_run_iff`. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity
@@ -48,7 +48,7 @@ theorem maskedAccepts_iff (S : Constraints) (points : Array (Array F128)) (cap :
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
-/-- **One accepted masked repetition passes the new verifier's tests and its typed check**, against its own cap. -/
+/-- **One accepted masked repetition passes the typed verifier's tests and its typed check**, against its own cap. -/
 theorem masked_repetition_tests (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (sess : RunRecord)
     (decoded : _root_.Flock.Record.decode st.spec text = .ok sess) (sch : _root_.Flock.Schedule) (tPad : ℕ)
@@ -128,7 +128,7 @@ theorem masked_repetition_tests (hms : st.merkle = MerkleScheme.hm96Sha512)
         exact decide_eq_true (answers_of_retains this)
   · exact (maskedAccepts_iff S sess.points zp.proof.cap zp r s).2 ⟨clear, ⟨holds, bits⟩, ih, ib⟩
 
-/-- **The new masked verifier accepts what the deployed one accepts.** -/
+/-- **The typed masked verifier accepts what the deployed one accepts.** -/
 theorem maskedVerifyBytes_of_verify (hms : st.merkle = MerkleScheme.hm96Sha512)
     (retain : st.tags.retainRounds = true) (narrow : st.wideLeaf = false) (text : String) (proofs : Array ByteArray)
     (accepts : _root_.Flock.Zk.verify st.spec #[Setup.ofCircuit st] text proofs = .ok ()) :

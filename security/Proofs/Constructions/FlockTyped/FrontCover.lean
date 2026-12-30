@@ -51,6 +51,7 @@ theorem products_wrong (S : Constraints) (z : Table S) (fails : ∃ o i, (apply 
   revert h
   cases apply S.A (z o) i <;> cases apply S.B (z o) i <;> cases z o i <;> simp
 
+omit [CharP F 2] in
 /-- **The zerocheck's cover, ends form**: on a table whose products fail somewhere, a product that holds with claims
     out true of the table meets one of `ZerocheckEnds`. -/
 theorem zerocheck_ends (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)

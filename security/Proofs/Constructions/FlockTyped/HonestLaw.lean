@@ -2,7 +2,7 @@ import Proofs.Constructions.FlockTyped.HonestCoins
 import Proofs.Constructions.FlockTyped.SessionCausal
 import Proofs.Constructions.FlockTyped.SessionBack
 
-/-! **(c) The honest run** (`honest_law`): the honest prover answers each turn with the session's message at the coins
+/-! **The honest run** (`honest_law`): the honest prover answers each turn with the session's message at the coins
 it completes from the draws so far, which is the session's message at the coins drawn (`session_causal`, at the mixed
 coins of `completeCoins_mixed`); so its run is the session's messages and the draws woven (`chain_weave`), and the
 response read back is the session (`readSession_back`, the openings having the schedule's shape: `opening_shaped`). -/
@@ -10,7 +10,7 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
 
-/-! ## (D') The honest opening has the schedule's shape -/
+/-! ## The honest opening has the schedule's shape -/
 
 section shape
 variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [Inhabited Digest]
@@ -38,7 +38,7 @@ theorem levelStep_shape (sch : List Level) (tape : List Bool) : ∀ (xs : List (
     | zero => simp [foldLevel_two, Front.length_rounds]
     | succ k => simpa using each k (by simp at h; omega) (by simp at h'; omega)
 
-/-- **(D') The honest opening has the schedule's shape**, at coins of the schedule's lengths. -/
+/-- **The honest opening has the schedule's shape**, at coins of the schedule's lengths. -/
 theorem opening_shaped (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) (fit : c.Fit S) :
     ((opening ω node leaf low saltBits pack unpack S w b c).2).Shaped S.m := by
   obtain ⟨nf, fits⟩ := foldFits_of_fit S c fit
@@ -101,10 +101,10 @@ theorem length_sessionMessages (long : ∀ e, (coin.encode e).length = numberBit
     r₂]
   simp [sendCount_send, sendCount_draw, show sendCount [] = 0 from rfl]
 
-/-- **(c) The honest run** (`HonestLaw`). -/
+/-- **The honest run** (`HonestLaw`). -/
 theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing
     ω node leaf saltBits low := by
-  intro s a tape c codecs _ _ fit
+  intro s a tape c codecs fit
   have long := codecs.long
   have back := codecs.back
   have hm := length_sessionMessages coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
