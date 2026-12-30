@@ -1,13 +1,11 @@
-import constructions.FlockTyped.Zerocheck
+import constructions.FlockTyped.Front
 import constructions.FlockTyped.OpeningProver
-import constructions.FlockTyped.RingSwitch
 import constructions.FlockTyped.Link
 import constructions.Common.Response
 import security.Definitions.Argument
 import security.Definitions.Finite
 
-/-! What Flock's knowledge soundness reads of a run: a repetition's front, the entries an opening opens, the
-    transcripts of a run that may stop, the extractor that reruns it and fills level 0's word, and the three events
+/-! What Flock's knowledge soundness reads of a run: the entries an opening opens, the transcripts of a run that may stop, the extractor that reruns it and fills level 0's word, and the three events
     the proofs tree bounds apart. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -18,32 +16,19 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
   (ω : Nat → E) {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (low : E → Nat)
 
-/-! ## A repetition's front, and its opening's levels -/
-
-/-- The claims the ring switch takes, in order: lincheck's, zerocheck's c, the link claims. -/
-def gather {A : Type} {S : Constraints} (ab c : Claim E A S) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (i : Fin S.claims) : Claim E A S :=
-  if h : i.val < 2 then (if i.val = 0 then ab else c)
-  else links ⟨i.val - 2, by have := i.isLt; unfold Constraints.claims at this; omega⟩
-
-/-- **The front** of a repetition at the link claims: its first three checks, which give the batched claim the
-    opening takes, the equations and the product. -/
-def front {A : Type} [Sent E A] (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) : Batched E A S × List (Equation A) × Product A :=
-  let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
-  let (ab, e₂) := checkLincheck lagrange S ev m.lincheck c.lincheck
-  let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
-  (b, e₂ ++ e₃, p)
+/-! ## An opening's levels -/
 
 /-- Each level of an opening with its cap and its queries' positions, level 0 first, as the check reads them. -/
 def levelsOf (S : Constraints) (cap : List Digest) (b : Batched E E S) (r : OpeningResponse Digest E)
     (c : OpeningCoins E) (o : Openings Digest) : List (Level × List Digest × List Nat) :=
-  (checkFrom ω packing.pack low (schedule S.m) S cap b r c o (begin b.total r.value r.first c.point c.batch)).2.2
+  (checkFrom ω packing.pack low (schedule S.m) S cap b.sums r.folds r.last r.word c o
+    (begin b.total r.value r.first c.point c.batch)).2.2
 
 theorem checkOpening_levels [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
     (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest) :
     (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 =
-      ((checkFrom ω packing.pack low (schedule S.m) S cap b r c o (begin b.total r.value r.first c.point c.batch)).2.1 &&
+      ((checkFrom ω packing.pack low (schedule S.m) S cap b.sums r.folds r.last r.word c o
+        (begin b.total r.value r.first c.point c.batch)).2.1 &&
         opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) (levelsOf packing ω low S cap b r c o) o) := rfl
 
 /-! ## The entries an opening opens -/
@@ -121,13 +106,13 @@ def extractor [DecidableEq Digest] {W : Type} (S : Constraints) (decodeList : (N
 
 /-- Row q of level 0's codeword of table z, as the honest commitment's. -/
 def codeword (S : Constraints) (z : Table S) (q : Nat) : List Word :=
-  codeRow ω packing.bit ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed packing.pack (⟨z, []⟩ : Witness S)) q
+  codeRow ω packing.bit ((schedule S.m).getD 0 noLevel) (packed packing.pack (⟨z, []⟩ : Witness S)) q
 
 /-- **The list decoder lists every table within the radius**: every table whose level-0 codeword differs from the
     word w at no more than `radius` of level 0's positions is in `decodeList w`. -/
 def ListComplete (S : Constraints) (radius : Nat) (decodeList : (Nat → List Word) → List (Table S)) : Prop :=
   ∀ (w : Nat → List Word) (z : Table S),
-    hits (List.range (2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d)) (fun q => w q ≠ codeword packing ω S z q) ≤ radius →
+    hits (List.range (2 ^ ((schedule S.m).getD 0 noLevel).d)) (fun q => w q ≠ codeword packing ω S z q) ≤ radius →
       z ∈ decodeList w
 
 /-! ## The three events the proofs tree bounds apart -/

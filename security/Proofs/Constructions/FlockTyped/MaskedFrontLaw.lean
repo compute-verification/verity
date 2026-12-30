@@ -7,89 +7,130 @@ it owes the inner argument holds at the closed pads. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
+/-- Claim k of the ring switch, past the two of the zerocheck and the lincheck: link claim k − 2. -/
+def linkClaim (S : Constraints) (i : Fin (2 * S.regions.length)) : Fin S.claims :=
+  ⟨i.val + 2, by have := i.isLt; unfold Constraints.claims; omega⟩
+
+section equations
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
+  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
+
+/-- **The front's equations, by position**: the lincheck's, the ring switch's for ab and for c, and one a link claim. -/
+theorem checkFront_equations {A : Type} [Sent E A] (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E A S)
+    (z : ZerocheckResponse A S) (l : LincheckResponse A S) (r : RingSwitchResponse E S) (c : RepetitionCoins E S) :
+    let ev := (checkZerocheck skip pinned S z c.zerocheck).1
+    let ab := checkLincheck lagrange S ev l c.lincheck
+    (checkFront lagrange skip pinned packing S links z l r c).2.1 = ab.2 ++
+      switchEquation ab.1 (r.slices ⟨0, by unfold Constraints.claims; omega⟩) ::
+      switchEquation (ev.cClaim lagrange) (r.slices ⟨1, by unfold Constraints.claims; omega⟩) ::
+      (List.finRange (2 * S.regions.length)).map fun i => switchEquation (links i) (r.slices (linkClaim S i)) := by
+  intro ev ab
+  simp only [checkFront, checkRingSwitch_eq]
+  refine congrArg (ab.2 ++ ·) (List.ext_getElem (by simp [Constraints.claims]; omega) fun i h₁ h₂ => ?_)
+  match i with
+  | 0 => simp [gather, ab, ev]
+  | 1 => simp [gather, ev]
+  | i + 2 => simp [gather, linkClaim]
+
+/-- **The masked front, by its parts**: the front's batched claim on the forms, the link claims' equations in the clear,
+    and the five rows. -/
+theorem maskedFront_eq {Digest : Type} (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E E S)
+    (m : MaskedMessages Digest E E S) (c' : E) (c : RepetitionCoins E S) :
+    let z := checkZerocheck skip pinned S (read m).zerocheck c.zerocheck
+    let ab := checkLincheck lagrange S z.1 (read m).lincheck c.lincheck
+    let cRows := through (Affine.received c' (Slot.c : Slot S).index)
+      (switchEquation (z.1.cClaim lagrange) (m.ringSwitch.slices ⟨1, by unfold Constraints.claims; omega⟩))
+    maskedFront lagrange skip pinned packing S links m c' c =
+      ((checkRingSwitch packing S (gather ab.1 (z.1.cClaim lagrange) fun i => (links i).lift) m.ringSwitch c.ringSwitch).1,
+        (List.finRange (2 * S.regions.length)).map (fun i => switchEquation (links i).lift (m.ringSwitch.slices (linkClaim S i))),
+        [cRows.1, Product.row (Slot.product : Slot S).index z.2, ab.2.headD (0, 0),
+          switchEquation ab.1 (m.ringSwitch.slices ⟨0, by unfold Constraints.claims; omega⟩), cRows.2]) := by
+  intro z ab cRows
+  have es := checkFront_equations lagrange skip pinned packing S (fun i => (links i).lift) (read m).zerocheck
+    (read m).lincheck (read m).ringSwitch c
+  dsimp only at es
+  simp only [maskedFront, es]
+  refine Prod.ext rfl (Prod.ext ?_ rfl)
+  refine (List.map_map ..).trans (List.map_congr_left fun i _ => Prod.ext ?_ rfl)
+  rfl
+
+end equations
+
 variable {Digest F : Type} [Field F] [CharP F 2] {S : Constraints}
+
+/-- **The front's check on the read cover**, at the pads, is its check on the response in the clear. -/
+theorem read_checkFront (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
+    (packing : Packing F) (links : Fin (2 * S.regions.length) → Claim F F S) (h : Fin (padCount S) → F)
+    (m : MaskedMessages Digest F F S) (c : RepetitionCoins F S) :
+    let r := checkFront lagrange skip pinned packing S (fun i => (links i).lift) (read (cover h m)).zerocheck
+      (read (cover h m)).lincheck (read (cover h m)).ringSwitch c
+    let r' := checkFront lagrange skip pinned packing S (fun i => (links i).lift) m.zerocheck m.lincheck m.ringSwitch c
+    r.1.total.eval h = r'.1.total ∧ r.1.basis = r'.1.basis ∧ r.2.1.map (fun e => (e.1.eval h, e.2.eval h)) = r'.2.1 ∧
+      r.2.2.claim.eval h = r'.2.2.claim ∧ r.2.2.a.eval h = r'.2.2.a ∧ r.2.2.b.eval h = r'.2.2.b := by
+  obtain ⟨-, -, -, ha, hb, hc, hp⟩ := read_checkZerocheck skip pinned h m c.zerocheck
+  set mz := checkZerocheck skip pinned S (read (cover h m)).zerocheck c.zerocheck
+  set z := checkZerocheck skip pinned S m.zerocheck c.zerocheck
+  have hl := read_checkLincheck lagrange mz.1 h m c.lincheck
+  rw [ha, hb, hc] at hl
+  change _ = (checkLincheck lagrange S z.1 m.lincheck c.lincheck).1.value ∧ _ ∧ _ ∧
+    _ = (checkLincheck lagrange S z.1 m.lincheck c.lincheck).2 at hl
+  obtain ⟨value, -, -, equation⟩ := hl
+  set ml := checkLincheck lagrange S mz.1 (read (cover h m)).lincheck c.lincheck
+  set l := checkLincheck lagrange S z.1 m.lincheck c.lincheck
+  let forms := gather ml.1 (mz.1.cClaim lagrange) fun i => (links i).lift
+  have claims : (fun i => (⟨(forms i).value.eval h, (forms i).skip, (forms i).point⟩ : Claim F F S)) =
+      gather l.1 (z.1.cClaim lagrange) fun i => (links i).lift := funext fun i => by
+    simp only [forms]
+    unfold gather
+    split_ifs
+    · exact congrArg (fun v => (⟨v, l.1.skip, l.1.point⟩ : Claim F F S)) value
+    · exact congrArg (fun v => (⟨v, (z.1.cClaim lagrange).skip, (z.1.cClaim lagrange).point⟩ : Claim F F S)) hc
+    · refine congrArg (fun v => (⟨v, (links _).skip, (links _).point⟩ : Claim F F S)) ?_
+      exact (eval_hadd _ _ h).trans (congrArg (· + _) (eval_zero h))
+  have hr := read_checkRingSwitch packing forms h m c.ringSwitch
+  rw [claims] at hr
+  obtain ⟨total, basis, equations⟩ := hr
+  refine ⟨total, basis, ?_, hp⟩
+  exact (List.map_append ..).trans (congrArg₂ (· ++ ·) equation equations)
 
 /-- **The masked front's law.** -/
 theorem maskedFront_correct (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
     (packing : Packing F) (links : Fin (2 * S.regions.length) → Claim F F S) (g : Fin (padCount S) → F)
     (m : MaskedMessages Digest F F S) (c : RepetitionCoins F S) :
     let h := closePads S g
-    let ev := (checkZerocheck skip pinned S m.zerocheck c.zerocheck).1
-    let p := (checkZerocheck skip pinned S m.zerocheck c.zerocheck).2
-    let l := checkLincheck lagrange S ev m.lincheck c.lincheck
-    let rs := checkRingSwitch packing S (gather l.1 (ev.cClaim lagrange) fun i => (links i).lift) m.ringSwitch c.ringSwitch
-    let front := maskedFront lagrange skip pinned packing S links (cover h m) (ev.c + h (Slot.c : Slot S).index) c
-    front.1.total.eval h = rs.1.total ∧ front.1.basis = rs.1.basis ∧ front.2.1 = rs.2.drop 2 ∧
-      (p.Holds → Hold l.2 → Hold rs.2 → ∀ e ∈ front.2.2, e.1.eval h = e.2.eval h) := by
-  intro h ev p l rs front
-  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
-  obtain ⟨-, -, -, ha, hb, hc, hclaim, hpa, hpb⟩ := read_checkZerocheck skip pinned h m c.zerocheck
-  set mz := checkZerocheck skip pinned S (read (cover h m)).zerocheck c.zerocheck
-  have evEq : (⟨mz.1.z, mz.1.ρ, mz.1.outer, mz.1.a.eval h, mz.1.b.eval h, mz.1.c.eval h⟩ : Evaluations F F S) = ev := by
-    rw [ha, hb, hc]; rfl
-  have hl := read_checkLincheck lagrange mz.1 h m c.lincheck
-  rw [evEq] at hl
-  obtain ⟨hlv, -, -, hle⟩ := hl
-  set ml := checkLincheck lagrange S mz.1 (read (cover h m)).lincheck c.lincheck
-  have hr := read_checkRingSwitch packing (gather ml.1 (mz.1.cClaim lagrange) fun i => (links i).lift) h m c.ringSwitch
-  have points : ∀ k, (gather ml.1 (mz.1.cClaim lagrange) (fun i => (links i).lift) k).point =
-      (gather l.1 (ev.cClaim lagrange) (fun i => (links i).lift) k).point := fun k => by
-    unfold gather; split_ifs <;> rfl
-  have rs₂ : rs.2 = (List.finRange S.claims).map fun k =>
-      switchEquation (gather l.1 (ev.cClaim lagrange) (fun i => (links i).lift) k) (m.ringSwitch.slices k) :=
-    congrArg Prod.snd (checkRingSwitch_eq _ _ _ _ _)
-  refine ⟨hr.1, hr.2.1.trans ?_, ?_, ?_⟩
-  · rw [checkRingSwitch_eq]
-    simp only [rs, checkRingSwitch_eq, switchBasis, points]
-    rfl
-  · rw [rs₂]
-    refine List.ext_getElem (by simp [front, maskedFront, Constraints.claims]) fun i h₁ h₂ => ?_
-    simp only [front, maskedFront, List.length_map, List.length_finRange] at h₁
-    simp only [front, maskedFront, List.getElem_drop, List.getElem_map, List.getElem_finRange]
-    simp [linkClaim, gather, Nat.add_comm 2 i, show ¬ i + 2 < 2 by omega]
-    rfl
-  · intro hp h₂ h₃ e he
-    rw [rs₂] at h₃
-    have plain : ∀ k : Fin S.claims, (switchEquation (gather l.1 (ev.cClaim lagrange) (fun i => (links i).lift) k)
-        (m.ringSwitch.slices k)).1 = (switchEquation (gather l.1 (ev.cClaim lagrange) (fun i => (links i).lift) k)
-        (m.ringSwitch.slices k)).2 := fun k => h₃ _ (List.mem_map.mpr ⟨k, List.mem_finRange k, rfl⟩)
-    have abEq : (⟨ml.1.value.eval h, ml.1.skip, ml.1.point⟩ : Claim F F S) = l.1 := by rw [hlv]; rfl
-    have cEq : (⟨(mz.1.cClaim lagrange).value.eval h, (mz.1.cClaim lagrange).skip, (mz.1.cClaim lagrange).point⟩ :
-        Claim F F S) = ev.cClaim lagrange := by
-      simp only [Evaluations.cClaim, hc]; rfl
-    have cHolds := eval_switchEquation (mz.1.cClaim lagrange) (m.ringSwitch.slices ⟨1, by unfold Constraints.claims; omega⟩) h
-    rw [cEq] at cHolds
-    have cH₁ := congrArg Prod.fst cHolds
-    have cH₂ := congrArg Prod.snd cHolds
-    dsimp only at cH₁ cH₂
-    have c₁ := plain ⟨1, by unfold Constraints.claims; omega⟩
-    simp only [gather, show (1 : ℕ) < 2 by omega, show (1 : ℕ) ≠ 0 by omega, dite_true, ite_false] at c₁
-    have through₁ := (through_holds (·.eval h) (Affine.received (ev.c + h (Slot.c : Slot S).index) (Slot.c : Slot S).index)
-      (switchEquation (mz.1.cClaim lagrange) (m.ringSwitch.slices ⟨1, by unfold Constraints.claims; omega⟩))).mpr
-      ⟨by rw [cH₁, cH₂]; exact c₁, by
-        rw [eval_received, add_assoc, CharTwo.add_self_eq_zero, add_zero, cH₂]; rfl⟩
-    obtain ⟨x, hx⟩ : ∃ x, ml.2 = [x] := ⟨_, rfl⟩
-    rw [hx, List.map_cons, List.map_nil] at hle
-    simp only [front, maskedFront, List.mem_cons, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl | rfl | rfl | rfl
-    · exact through₁.1
-    · obtain ⟨hab, -⟩ := closePads_closed (S := S) g
-      refine (row_holds _ _ _ _ _ _ h hab).mpr ?_
-      change mz.2.claim.eval h = mz.2.a.eval h * mz.2.b.eval h
-      rw [hclaim, hpa, hpb]
-      exact hp
-    · change (ml.2.headD (0, 0)).1.eval h = (ml.2.headD (0, 0)).2.eval h
-      rw [hx]
-      have := h₂ _ (hle ▸ List.mem_singleton_self _)
-      exact this
-    · have abHolds := eval_switchEquation ml.1 (m.ringSwitch.slices ⟨0, by unfold Constraints.claims; omega⟩) h
-      rw [abEq] at abHolds
-      have aH₁ := congrArg Prod.fst abHolds
-      have aH₂ := congrArg Prod.snd abHolds
-      dsimp only at aH₁ aH₂
-      have c₀ := plain ⟨0, by unfold Constraints.claims; omega⟩
-      simp only [gather, show (0 : ℕ) < 2 by omega, dite_true, ite_true] at c₀
-      exact aH₁.trans (c₀.trans aH₂.symm)
-    · exact through₁.2
+    let f := checkFront lagrange skip pinned packing S (fun i => (links i).lift) m.zerocheck m.lincheck m.ringSwitch c
+    let front := maskedFront lagrange skip pinned packing S links (cover h m)
+      ((checkZerocheck skip pinned S m.zerocheck c.zerocheck).1.c + h (Slot.c : Slot S).index) c
+    front.1.total.eval h = f.1.total ∧ front.1.basis = f.1.basis ∧ front.2.1 = f.2.1.drop 3 ∧
+      (f.2.2.Holds → Hold f.2.1 → ∀ e ∈ front.2.2, e.1.eval h = e.2.eval h) := by
+  intro h f front
+  obtain ⟨total, basis, equations, claim, a, b⟩ := read_checkFront lagrange skip pinned packing links h m c
+  obtain ⟨-, -, -, -, -, repeated, -⟩ := read_checkZerocheck skip pinned h m c.zerocheck
+  refine ⟨total, basis, ?_, fun product holds e he => ?_⟩
+  · simp only [front, maskedFront_eq]
+    exact (congrArg (List.drop 3) (checkFront_equations lagrange skip pinned packing S (fun i => (links i).lift)
+      m.zerocheck m.lincheck m.ringSwitch c)).symm
+  set es := (checkFront lagrange skip pinned packing S (fun i => (links i).lift) (read (cover h m)).zerocheck
+    (read (cover h m)).lincheck (read (cover h m)).ringSwitch c).2.1 with hes
+  -- each equation holds at the pads, and so does the default past the last
+  have owed : ∀ i, (es.getD i (0, 0)).1.eval h = (es.getD i (0, 0)).2.eval h := fun i => by
+    rw [List.getD_eq_getElem?_getD]
+    rcases e : es[i]? with _ | x
+    · rfl
+    · exact holds _ (equations ▸ List.mem_map_of_mem (f := fun e : Equation (Affine F (padCount S)) => (e.1.eval h, e.2.eval h))
+        (List.mem_of_getElem? e))
+  have sent : (es.getD 2 (0, 0)).2 = (checkZerocheck skip pinned S (read (cover h m)).zerocheck c.zerocheck).1.c := by
+    rw [hes, checkFront_equations]; rfl
+  have two := (through_holds (·.eval h) (Affine.received ((checkZerocheck skip pinned S m.zerocheck c.zerocheck).1.c +
+    h (Slot.c : Slot S).index) (Slot.c : Slot S).index) (es.getD 2 (0, 0))).mpr
+    ⟨owed 2, by rw [eval_received, add_assoc, CharTwo.add_self_eq_zero, add_zero, sent, repeated]⟩
+  simp only [front, maskedFront, ← hes, List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl | rfl | rfl | rfl
+  · exact two.1
+  · refine (row_holds _ _ _ _ _ _ h (closePads_closed (S := S) g).1).mpr ?_
+    exact claim.trans (product.trans (congrArg₂ (· * ·) a.symm b.symm))
+  · exact owed 0
+  · exact owed 1
+  · exact two.2
 
 end Constructions.FlockTyped

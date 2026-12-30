@@ -6,6 +6,12 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
 
+/-- x, then the values of v. A plain match: compiled, `Fin.cases` at an index evaluates its values at every index
+below, so a nest of them doubles its time at each value. -/
+def prepend {X : Type} {n : Nat} (x : X) (v : Fin n → X) : Fin (n + 1) → X
+  | ⟨0, _⟩ => x
+  | ⟨i + 1, h⟩ => v ⟨i, Nat.lt_of_succ_lt_succ h⟩
+
 /-- A public region of every block: the in-block positions whose address bits off `free` are `fixed`'s, the i-th of
     them the one whose bit `free[t]` is bit t of i; one sequence of bits per block. The free bits are distinct and at
     most 24, the link points' coordinates for them. -/
@@ -97,8 +103,9 @@ structure Claim (S : Constraints) where (value : A) (skip : Fin 64 → E) (point
 /-- What zerocheck leaves: A·z and B·z are a and b at (z, ρ); z is c at (z, outer). -/
 structure Evaluations (S : Constraints) where (z : E) (ρ outer : Fin (S.m - 6) → E) (a b c : A)
 
-/-- What the ring switch leaves for the opening: Σ_y f(y)·basis(y) = total, f the packed table. -/
-structure Batched (S : Constraints) where (total : A) (basis : Vector E (2^(S.m - 7)))
+/-- What the ring switch leaves for the opening: Σ_y f(y)·basis(y) = total, f the packed table. The basis is a table, or
+    what a reader of it holds in its place. -/
+structure Batched (S : Constraints) (Basis : Type := Vector E (2^(S.m - 7))) where (total : A) (basis : Basis)
 
 /-- A sumcheck round's quadratic, at one and at infinity; its value at zero follows from the claim. -/
 abbrev Quadratic := A × A

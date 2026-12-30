@@ -77,14 +77,22 @@ def switchTotal (p : Packing E) (S : Constraints) (m : RingSwitchResponse E S) (
 def switchEquation {S : Constraints} (cl : Claim E A S) (s : Fin 128 → E) : Equation A :=
   ((Sent.zero E : A) + (List.finRange 128).foldl (fun acc v => acc + s v * switchWeight cl v) 0, cl.value)
 
+/-- A form of the batched basis: its type, and how it is computed from the claims and the coins. -/
+structure BasisForm (E : Type) (S : Constraints) where
+  (Basis : Type)
+  (of : {A : Type} → (Fin S.claims → Claim E A S) → RingSwitchCoins E S → Basis)
+
+/-- The basis as its table, `switchBasis`. -/
+abbrev basisTable (p : Packing E) (S : Constraints) : BasisForm E S := ⟨Vector E (2^(S.m - 7)), switchBasis p S⟩
+
 /-- **The ring switch's check**: the batched claim the slices leave, and one equation a claim. The slices are sent in
     the clear in Flock and in masked Flock: what hides the table there is its mask slot, which is the privacy proof's
-    business, not this check's; masked, only the claims' values are forms. -/
+    business, not this check's; masked, only the claims' values are forms. The basis is in the form `form`. -/
 def checkRingSwitch (p : Packing E) (S : Constraints) (cs : Fin S.claims → Claim E A S) (m : RingSwitchResponse E S)
-    (c : RingSwitchCoins E S) : Batched E A S × List (Equation A) :=
+    (c : RingSwitchCoins E S) (form : BasisForm E S := basisTable p S) : Batched E A S form.Basis × List (Equation A) :=
   let claims := Vector.ofFn cs
   let cs := fun k : Fin S.claims => claims[k]
-  (⟨(Sent.zero E : A) + switchTotal p S m c, switchBasis p S cs c⟩,
+  (⟨(Sent.zero E : A) + switchTotal p S m c, form.of cs c⟩,
     (List.finRange S.claims).map fun k => switchEquation (cs k) (m.slices k))
 
 theorem checkRingSwitch_eq (p : Packing E) (S : Constraints) (cs : Fin S.claims → Claim E A S)

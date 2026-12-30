@@ -2,7 +2,7 @@ import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.Counts.Reruns
 import Proofs.Constructions.FlockTyped.OpeningAsk
 
-/-! **(e) Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
+/-! **Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
 reruns opens, and every opened position is below 2^d₀, so `fresh_alone_any` bounds the lost draws by a share
 2^d₀/(e·reruns). -/
 set_option autoImplicit false
@@ -23,11 +23,11 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
   (ω : Nat → E) (pack : Word → E) (low : E → Nat) {Digest : Type}
 
 /-- Every level's positions in `checkFrom` are below 2^D, D at least every level's d in the schedule. -/
-theorem checkFrom_positions (sch : List Level) (S : Constraints) (cap : List Digest) (b : Batched E A S)
-    (r : OpeningResponse Digest A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) (D : Nat)
-    (le : ∀ l, (sch.getD l ⟨0, 0, 0, 0⟩).d ≤ D) :
-    ∀ L ∈ (checkFrom ω pack low sch S cap b r c o start).2.2, ∀ x ∈ L.2.2, x < 2 ^ D := by
-  have lt : ∀ l coins, ∀ x ∈ positions low (sch.getD l ⟨0, 0, 0, 0⟩) coins, x < 2 ^ D := fun l coins x hx =>
+theorem checkFrom_positions (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) (D : Nat)
+    (le : ∀ l, (sch.getD l noLevel).d ≤ D) :
+    ∀ L ∈ (checkFrom ω pack low sch S cap basis folds last word c o start).2.2, ∀ x ∈ L.2.2, x < 2 ^ D := by
+  have lt : ∀ l coins, ∀ x ∈ positions low (sch.getD l noLevel) coins, x < 2 ^ D := fun l coins x hx =>
     Nat.lt_of_lt_of_le (positions_lt low _ coins x hx) (Nat.pow_le_pow_right (by omega) (le l))
   intro L hL x hx
   simp only [checkFrom] at hL
@@ -54,7 +54,7 @@ theorem entries_pos {Digest : Type} (levels : List (Level × List Digest × List
 
 /-- From m = 15 on, no level of the schedule has more positions than level 0. -/
 theorem schedule_le (m : Nat) (from15 : 15 ≤ m) (l : Nat) :
-    ((schedule m).getD l ⟨0, 0, 0, 0⟩).d ≤ ((schedule m).getD 0 ⟨0, 0, 0, 0⟩).d := by
+    ((schedule m).getD l noLevel).d ≤ ((schedule m).getD 0 noLevel).d := by
   have three : 0 < levelsAt m := by unfold levelsAt; split_ifs <;> omega
   simp only [schedule, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range three, Option.map_some,
     Option.getD_some]
@@ -74,16 +74,16 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 
 /-- From m = 15 on, every entry of a transcript is at a position below 2^d₀. -/
 theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : RunTranscript (E := E) (Digest := Digest) S) :
-    ∀ e ∈ sessionEntries lagrange skip pinned packing ω low S t, e.pos < 2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d := by
+    ∀ e ∈ sessionEntries lagrange skip pinned packing ω low S t, e.pos < 2 ^ ((schedule S.m).getD 0 noLevel).d := by
   intro e he
   have rep : ∀ w, e ∈ repEntries lagrange skip pinned packing ω low S t w →
-      e.pos < 2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d := by
+      e.pos < 2 ^ ((schedule S.m).getD 0 noLevel).d := by
     intro w hw
     unfold repEntries at hw
     split at hw
     · simp at hw
     · obtain ⟨L, hL, hp⟩ := entries_pos _ _ e hw
-      exact checkFrom_positions ω packing.pack low _ S _ _ _ _ _ _ _ (schedule_le S.m from15) L hL e.pos hp
+      exact checkFrom_positions ω packing.pack low _ S _ _ _ _ _ _ _ _ _ (schedule_le S.m from15) L hL e.pos hp
   rcases List.mem_append.mp he with h | h
   · exact rep 0 h
   · exact rep 1 h
@@ -112,14 +112,14 @@ theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscr
   exact absurd (none e' (List.mem_flatMap.mpr ⟨t', ht', List.mem_filter.mpr ⟨he', by simp [l0', op']⟩⟩))
     (by simp [pos'])
 
-/-- **(e) Extraction**, for any prover, from m = 15 on and with at least one rerun. -/
+/-- **Extraction**, for any prover, from m = 15 on and with at least one rerun. -/
 theorem extraction [DecidableEq Digest] (S : Constraints) {Prover : Type}
     (run : Prover → Run (E := E) (Digest := Digest) S) (points : List (LinkPoints E S))
     (coins : List (RepetitionCoins E S)) (reruns : Nat) (some : 0 < reruns) (from15 : 15 ≤ S.m) :
     Extraction lagrange skip pinned packing ω node leaf saltBits low S run points coins reruns := by
   intro P
   rw [seededDraws_pairs]
-  have := fresh_alone_any (sessions points coins) reruns (2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d) some
+  have := fresh_alone_any (sessions points coins) reruns (2 ^ ((schedule S.m).getD 0 noLevel).d) some
     (fun q c => ∃ e ∈ sessionEntries lagrange skip pinned packing ω low S (c, run P c), e.level = 0 ∧
       e.opens node leaf saltBits = true ∧ e.pos = q)
     (fun d => Lost lagrange skip pinned packing ω node leaf saltBits low S (d.2.map fun c => (c, run P c))

@@ -93,7 +93,7 @@ theorem hiddenRow_unpadded {F : Type} [Field F] (ω : ℕ → F) (c : F) (unpack
   intro l h₁ h₂
   rw [codeRow_length ω] at h₂
   have hz : ∀ (mu : List F), (∀ v ∈ mu, v = 0) → ∀ acc : F,
-      mu.zipIdx.foldl (fun acc (x : F × ℕ) => acc + x.1 * xhat ω (svTable ω (lv.cols + 1)) (lv.cols + 1) p x.2) acc = acc := by
+      mu.zipIdx.foldl (fun acc (x : F × ℕ) => acc + x.1 * xhatFrom (whats ω (svTable ω (lv.cols + 1)) p (lv.cols + 1)) (lv.cols + 1) x.2) acc = acc := by
     intro mu hmu
     induction mu using List.reverseRecOn with
     | nil => intro acc; rfl

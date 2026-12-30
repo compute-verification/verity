@@ -65,8 +65,8 @@ theorem saltsAt_above (t₁ t₂ : List Bool)
   set g := fun lv : Level => 2 ^ lv.d * saltBits
   set first := ((sch.take 1).map g).sum
   set start := ((sch.take l).map g).sum
-  have sz : start + g (sch.getD l ⟨0, 0, 0, 0⟩) ≤ (sch.map g).sum := by
-    have : ((sch.take (l + 1)).map g).sum = start + g (sch.getD l ⟨0, 0, 0, 0⟩) := by
+  have sz : start + g (sch.getD l noLevel) ≤ (sch.map g).sum := by
+    have : ((sch.take (l + 1)).map g).sum = start + g (sch.getD l noLevel) := by
       rw [List.take_add_one, List.map_append, List.sum_append]
       simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2, start]
     rw [← this]
@@ -81,7 +81,7 @@ theorem saltsAt_above (t₁ t₂ : List Bool)
   simp only [saltsAt_eq]
   refine List.map_congr_left fun p hp => ?_
   have hp := List.mem_range.mp hp
-  have hpb : (p + 1) * saltBits ≤ g (sch.getD l ⟨0, 0, 0, 0⟩) := by
+  have hpb : (p + 1) * saltBits ≤ g (sch.getD l noLevel) := by
     simp only [g]; exact Nat.mul_le_mul_right _ hp
   have key : ∀ t : List Bool, (t.drop (start + p * saltBits)).take saltBits =
       (((t.drop first).take ((sch.map g).sum - first)).drop (start - first + p * saltBits)).take saltBits := by

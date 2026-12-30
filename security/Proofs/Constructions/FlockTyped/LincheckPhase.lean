@@ -92,8 +92,9 @@ theorem checkLincheck_eq (lagrange : F → Fin 64 → F) {A : Type} [Sent F A] (
     letI : Zero A := ⟨Sent.zero F⟩
     checkLincheck lagrange S ev m c =
       (⟨dot m.row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩,
-        [(check c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β) (ev.a * c.α + ev.b + c.β) (m.rounds, m.row)).2]) := by
-  simp only [checkLincheck, check]
+        [(dot m.row (lincheckFold (S.kLog - 6) c.rounds (lincheckCircuit lagrange S ev.z ev.ρ c.α c.β)),
+          lincheckRounds c.rounds (ev.a * c.α + ev.b + c.β) m.rounds)]) := by
+  simp only [checkLincheck]
   congr 3
   unfold dot
   congr 1
@@ -113,8 +114,8 @@ theorem lincheck_phase_correct (lagrange : F → Fin 64 → F) : LincheckCorrect
   rw [← batch_eq lagrange S z ev c.α c.β hz he] at key
   intro e he
   rw [checkLincheck_eq] at he
-  simp only [check, List.mem_singleton] at he
+  rw [List.mem_singleton] at he
   subst he
-  exact (congrArg (fun p => p.2.1) key).trans (congrArg (fun p => p.2.2) key).symm
+  exact key
 
 end Constructions.FlockTyped

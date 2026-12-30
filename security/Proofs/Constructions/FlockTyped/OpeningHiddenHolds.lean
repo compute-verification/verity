@@ -18,7 +18,7 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
   refine ⟨handOver_holds ω c node leaf low saltBits pack unpack S w bl rep b k h1 h2 hfit hb, ?_⟩
   set sch := hiddenSchedule S.m with hsch
   set R := sch.length - 1 with hRdef
-  set lv0 := sch.getD 0 ⟨0, 0, 0, 0⟩
+  set lv0 := sch.getD 0 noLevel
   set P := hProverAt ω c node leaf saltBits low pack unpack S w bl rep b k with hPdef
   set res := hResAt ω c node leaf saltBits low pack unpack S w bl rep b k with hresdef
   set cmt := hCmtAt ω c node leaf saltBits low pack unpack S w bl rep b k with hcmtdef
@@ -100,7 +100,7 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
   -- the last level
   have hR : R = levelsAt S.m - 1 := by rw [hRdef, hsl]
   have hR0 : R ≠ 0 := by omega
-  set lvR := sch.getD R ⟨0, 0, 0, 0⟩ with hlvR
+  set lvR := sch.getD R noLevel with hlvR
   have hlvR' : lvR = levelAt S.m R := by
     rw [hlvR, hsch, hiddenSchedule_getD S.m R (by omega)]; simp [hR0]
   have hext : lastCols S.m = lvR.cols := by rw [hlvR', lastCols, hR]
@@ -123,24 +123,24 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
     simp [List.getD_eq_getElem?_getD]
   have hcutR : (cutRows (2 ^ lv0.lanes) r.1).getD R ⟨[], [], []⟩ = (ask ω low lvR (P R).2.1 k.opening.query).2 := by
     rw [cutRows_getD]; simp only [hR0, ↓reduceIte]; exact hoR
-  have hcmtR : cmt R = commit ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R) := by
+  have hcmtR : cmt R = commitLevel ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R) := by
     simp only [cmt, hCmtAt, hR0, ↓reduceIte]; rfl
   have hsalt' : (sch.map fun lv => 2 ^ lv.d * saltBits).sum ≤ w.tape.length := by
     rw [hsch, hiddenSchedule_sizes]; exact hsalted
   have hask := ask_correct ω node leaf saltBits low pack unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)
     k.opening.rounds k.opening.query (Level.cap_le _) (saltsAt_length _ _ _ _)
     (saltsAt_bits saltBits sch w.tape R (by omega) hsalt') (by rw [hrl, hlanes]) hpack
-  have hpathR : paths node leaf saltBits lvR (commit ω node leaf unpack lvR (P R).1.table
+  have hpathR : paths node leaf saltBits lvR (commitLevel ω node leaf unpack lvR (P R).1.table
       (saltsAt saltBits sch w.tape R)).2 (positions low lvR k.opening.query.queries)
       (ask ω low lvR (P R).2.1 k.opening.query).2 = true := by
-    rw [show (P R).2.1 = (commit ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
+    rw [show (P R).2.1 = (commitLevel ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
       rw [tC]; exact congrArg Prod.fst hcmtR]
     exact hask.1
   have henf : (enforced pack k.opening.rounds k.opening.query.alpha
       (ask ω low lvR (P R).2.1 k.opening.query).2.rows).lift (A := F) =
       (⟨2 ^ (lvR.cols + 1), Wide.ofE ∘ splitOf fl.1.word, consistency ω lvR (positions low lvR k.opening.query.queries)
         k.opening.query.alpha⟩ : Front F).inner := by
-    rw [show (P R).2.1 = (commit ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
+    rw [show (P R).2.1 = (commitLevel ω node leaf unpack lvR (P R).1.table (saltsAt saltBits sch w.tape R)).1 by
       rw [tC]; exact congrArg Prod.fst hcmtR, hflword]
     exact hask.2.2.trans (congrArg (fun more => (⟨_, _, more⟩ : Front F).inner) hask.2.1)
   have hdiv : 2 ^ k.opening.rounds.length ∣ (P R).1.size := by
@@ -151,8 +151,8 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
     acc + eqList k.opening.query.alpha j * xhat ω (svTable ω (lvR.cols + 1)) lvR.cols p cc) 0) with hV
   have hcons : consistency ω lvR (positions low lvR k.opening.query.queries) k.opening.query.alpha = splitW V := by
     funext i; simp only [consistency, splitW, hV]
-  have hshape : ∀ l < levelsAt S.m, (sch.getD l ⟨0, 0, 0, 0⟩).cols = (levelAt S.m l).cols ∧
-      (sch.getD l ⟨0, 0, 0, 0⟩).lanes = (levelAt S.m l).lanes := fun l hl => by
+  have hshape : ∀ l < levelsAt S.m, (sch.getD l noLevel).cols = (levelAt S.m l).cols ∧
+      (sch.getD l noLevel).lanes = (levelAt S.m l).lanes := fun l hl => by
     obtain ⟨a, b', -⟩ := hiddenSchedule_shape S.m l hl; exact ⟨a, b'⟩
   have hne : k.opening.lanes0 ≠ [] := fun h => by
     have := (hfit.2.2.1 0 (by rw [hlen]; omega)).1
@@ -215,13 +215,13 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
       intro l hl
       exact hsamples l (List.mem_range.mp hl)
     · unfold opened
-      have hsch' : hiddenSchedule S.m = (List.range (R + 1)).map fun l => (hiddenSchedule S.m).getD l ⟨0, 0, 0, 0⟩ :=
+      have hsch' : hiddenSchedule S.m = (List.range (R + 1)).map fun l => (hiddenSchedule S.m).getD l noLevel :=
         List.ext_getElem (by rw [List.length_map, List.length_range, ← hsch]; omega) fun i h₁ _ => by
           simp [List.getD_eq_getElem?_getD, h₁]
-      have hpos : (List.range R).map (fun l => positions low ((hiddenSchedule S.m).getD l ⟨0, 0, 0, 0⟩)
+      have hpos : (List.range R).map (fun l => positions low ((hiddenSchedule S.m).getD l noLevel)
           (fcAt k.opening l).query.queries) ++ [positions low lvR k.opening.query.queries] =
           (List.range (R + 1)).map fun l =>
-            if l < R then positions low ((hiddenSchedule S.m).getD l ⟨0, 0, 0, 0⟩) (fcAt k.opening l).query.queries
+            if l < R then positions low ((hiddenSchedule S.m).getD l noLevel) (fcAt k.opening l).query.queries
             else positions low lvR k.opening.query.queries := by
         rw [List.range_succ, List.map_append]
         congr 1
@@ -233,8 +233,8 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
       intro i hi
       rw [List.mem_range] at hi
       dsimp only [Function.comp]
-      have hg : ((List.range (R + 1)).map fun l => (hiddenSchedule S.m).getD l ⟨0, 0, 0, 0⟩).getD i ⟨0, 0, 0, 0⟩ =
-          (hiddenSchedule S.m).getD i ⟨0, 0, 0, 0⟩ := by
+      have hg : ((List.range (R + 1)).map fun l => (hiddenSchedule S.m).getD l noLevel).getD i noLevel =
+          (hiddenSchedule S.m).getD i noLevel := by
         rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]; rfl
       rw [hg]
       by_cases hiR : i < R

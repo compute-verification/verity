@@ -1,8 +1,8 @@
-import constructions.FlockTyped.Lincheck
+import constructions.FlockTyped.TableRounds
 
-/-! Flock's zerocheck, over the coins E and the sent numbers A of `Lincheck.lean`. The honest prover's rounds run on
-two tables a, b of 2^n entries, the lowest bit first, against the equality weights of the outer point x: the claim is
-Σ_j eq(x, j)·a(j)·b(j), and after n rounds it is a·b at the coins. -/
+/-! Flock's zerocheck, over the coins E and the sent numbers A, which are E in the clear and affine forms in the pads when
+masked. The honest prover's rounds run on two tables a, b of 2^n entries, the lowest bit first, against the equality
+weights of the outer point x: the claim is Σ_j eq(x, j)·a(j)·b(j), and after n rounds it is a·b at the coins. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 

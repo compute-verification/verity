@@ -68,7 +68,7 @@ noncomputable def xhatPoly (sv : List F) (n c : ℕ) : F[X] :=
   ∏ i ∈ Finset.range n, if c.testBit i then C (sv.getD i 0)⁻¹ * subspacePoly sv i else 1
 
 theorem xhat_eval (ω : ℕ → F) (sv : List F) (n p c : ℕ) : xhat ω sv n p c = (xhatPoly sv n c).eval (ω p) := by
-  rw [xhat, Deployed.foldl_bits, one_mul, xhatPoly, Polynomial.eval_prod]
+  rw [xhat, xhatFrom, Deployed.foldl_bits, one_mul, xhatPoly, Polynomial.eval_prod]
   refine Finset.prod_congr rfl fun i hi => ?_
   split_ifs
   · rw [whats_getD ω sv p n i (Finset.mem_range.1 hi)]

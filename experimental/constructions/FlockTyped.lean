@@ -10,10 +10,7 @@ import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
 import constructions.FlockTyped.Simulator
-import constructions.FlockTyped.OpeningTables
 import constructions.FlockTyped.RingSwitchTables
-import constructions.FlockTyped.SessionTables
-import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
 import constructions.FlockTyped.Conversation
 import constructions.FlockTyped.Digests
@@ -60,27 +57,41 @@ Fixed before each challenge:
 
 Still the prover's choice: every later message, given all it has seen. The honest prover chooses only the opening and
 the tape: the salts of the leaves, and in masked Flock the pads, level 0's blinds and the filling of the mask slot
-(`MaskedTape`).
+(`MaskedTape`). The masked honest prover stops, sending no more, where the mask slot's rank test fails or a repetition
+stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops_staged`).
 
 ## (ii) What acceptance establishes
 
-* `session_correct`, `masked_session_correct`. ONE execution, the honest prover: `flock` accepts `session`'s response
-  for a table of 2^22 to 2^35 bits that satisfies the constraints, a tape that holds the salts, coins of the
-  schedule's lengths and no drawn outer coordinate of a zerocheck equal to 1; `maskedFlock` accepts every session
-  `maskedSession` sends, for such a table from 2^25 bits with an unread mask slot, a tape that holds the salts and
-  coins of the deployed lengths. No assumption.
+* `session_correct`, `masked_session_correct`, `masked_session_answers`. ONE execution, the honest prover: `flock`
+  accepts `session`'s response for a table of 2^22 to 2^35 bits that satisfies the constraints, a tape that holds the
+  salts, coins of the schedule's lengths and no drawn outer coordinate of a zerocheck equal to 1; `maskedFlock`
+  accepts every session `maskedSession` sends, for such a table from 2^25 bits with an unread mask slot, a tape that
+  holds the salts and coins of the deployed lengths, and `maskedSession` sends one at every such coins that do not
+  stop the prover. No assumption.
 * `statement_complete`, `masked_statement_complete`. COUNT over the uniform draws at the deployed field
   (`uniformDraws`: every tape and every coin tuple of the schedule's lengths; masked, `maskedUniformDraws`: every coin
   tuple and any given tapes that hold the salts), the honest prover, any statement whose commitment has a
   `CommitmentCircuit`, a circuit proved to compute it, and any opening that satisfies `Relation`: the draws on which
-  the check refuses, a masked draw at which the prover stops among them, are at most the draws' number over 2^122, for
-  a table of 2^22 bits (masked: 2^25) to 2^35, mask slot included. No assumption; the sizes asked are decidable.
-* `run_law`, `honest_law`. ONE execution of `conversation`, on codecs that read back what they write (`Codecs`) and
-  coins of the schedule's lengths: any prover's run is accepted exactly where every message comes, the response reads
-  and `flock` accepts it; the honest prover's response is `session`'s (tables of 2^22 to 2^35 bits). No assumption.
-* `conversation_complete`, `Deployed.conversation_statement_complete`. COUNT: the completeness of `flock` above, of
-  the honest prover's run of `conversation` on such codecs, over the same draws with the same error. Nothing of the
-  kind for `maskedConversation`.
+  the check refuses are at most the draws' number over 2^122, for a table of 2^22 to 2^35 bits; masked, for a table of
+  2^25 to 2^35 bits, mask slot included, the draws on which the check refuses or the prover stops are at most that
+  number plus the draws at which the mask slot's rank test fails (`RankFails`). `Deployed.rankFails_count` bounds
+  those, for a table of 2^m bits and a mask slot that is aligned, of at least 2^13 bits, inside its block and of at
+  least 1024 words: at most 4·m of every 2^128 draws. `Deployed.masked_statement_complete_closed` is the masked
+  statement with that bound in it, an error of 2^-122 + 4·m·2^-128 of the draws, for a statement whose mask slot has
+  at least 1024 words; the slot's other three conditions hold of every statement's. No assumption; the sizes asked are
+  decidable.
+* `run_law`, `honest_law`; masked, `masked_run_law`, `masked_honest_law`. ONE execution of `conversation` (masked:
+  `maskedConversation`), on codecs that read back what they write (`Codecs`) and coins of the schedule's lengths: any
+  prover's run is accepted exactly where every message comes, the response reads and `flock` (masked: `maskedFlock`)
+  accepts it; the honest prover's response is `session`'s; the masked honest prover's is its answer (`maskedResponse`)
+  where the coins do not stop it and none where they do. No assumption.
+* `conversation_complete`, `Deployed.conversation_statement_complete`; masked, `masked_conversation_complete`,
+  `Deployed.masked_conversation_statement_complete`. COUNT: the completeness of `flock` and of `maskedFlock` above, of
+  the honest prover's run of the conversation on such codecs, over the same draws with the same errors;
+  `Deployed.masked_conversation_statement_complete_closed` is the masked one with the closed error.
+  `Deployed.deployed_codecs` is such codecs, a number as its 128 bits and a digest of 64 bytes as its 512, at which
+  `Deployed.conversation_statement_complete_deployed` is the unmasked statement with no codec left to choose. Its
+  digests are vectors of 64 bytes, not the deployed verifier's byte arrays, and its hashes any functions.
 * `verifyBytes_iff`. ONE execution: on every record text and proof files the check read from the wire's bytes,
   `verifyBytes`, accepts exactly when the deployed verifier `Flock.verify` does, at a well-formed deployed statement
   (`StmtWF`, `RegionsWF`) under hm96 with SHA-512 that retains its rounds and whose ranges fit their slots. Checks on
@@ -103,24 +114,31 @@ the tape: the salts of the leaves, and in masked Flock the pads, level 0's blind
   characteristic 2. No assumption.
 
 Not established: knowledge soundness of `flock`. `conversation_knowledge_sound` composes `KnowledgeSoundness` on the
-run of any prover of `conversation` from counts. Proved of them: the link points' (`link_sound`), the extractor's
-reruns (`extraction`), the tree's binding as broken pairs (`merkle_binding`, `broken_pairs`). `Prop`s still to be
-proved: the front's count at the run (`FrontSound`; its events are counted for messages that read only the coins
-before them, `front_count`), the opening's (`OpeningSound`, which `opening_sound` composes from six counts, the last
-level's proved, `lastLevel_zero`), and a list decoder for the code (`ListComplete`). Zero knowledge of `maskedFlock`:
-`Simulation`, stated of `maskedSession`, which does not refuse at a deficient mask slot as the deployed prover does,
-is proved of nothing; knowledge soundness of `maskedFlock` is not stated. Nor: a law for the honest run of
-`maskedConversation`, whose prover as defined here decides to stop from coins drawn after messages it has sent, or
-more for a prover that deviates in it than `masked_run_law` and `masked_session_order`; an instance of `Codecs`; a
-`CommitmentCircuit` for the deployed commitment (the example's is of a toy); a theorem joining a circuit statement's
-`constraints` to a deployed statement's, so the completeness above and `verifyBytes_iff` are about different
-constraints; any bound on the prover's or the verifier's time.
+run of any prover of `conversation` from counts. Proved of them: the front's at the run of any prover (`front_sound`,
+from checks on the parameters and distinct elements to draw from; `conversation_knowledge_sound_front` is the
+composition with it discharged), the link points' (`link_sound`), the extractor's reruns (`extraction`), the tree's
+binding as broken pairs (`merkle_binding`, `broken_pairs`). A decoder that searches every table lists every table
+within the radius (`searchDecoder`, `searchDecoder_complete`), and `conversation_sound_exhaustive` is the composition
+at it: its extractor's time is not bounded, so it is not knowledge soundness with an efficient extractor, which needs
+an efficient list decoder for the code. `Prop`s still to be proved: the opening's count (`OpeningSound`, which
+`opening_sound` composes from six counts: the last level's is proved, `lastLevel_zero`, and the queries' below the
+last level at any prover's run, `queries_sound`, from `ListSize` and `QueryOrder`, both still to be proved) and the
+number of tables near a word (`ListSize`, of each level's code; `conversation_sound_exhaustive` takes it of level 0's
+tables). Nor does the check test every length it reads: `flock` does not test the number of a fold's round messages,
+nor `maskedFlock` the lengths of the inner argument's salts, which a response read from the deployed format's bytes
+always has. Zero knowledge of `maskedFlock`: `Simulation`, stated of `maskedSession`, is proved of nothing; knowledge
+soundness of `maskedFlock` is not stated. Nor: more for a prover that deviates in `maskedConversation` than
+`masked_run_law` and `masked_session_order`; codecs at the deployed verifier's own digests; a `CommitmentCircuit` for
+the deployed commitment (the example's is of a toy); a theorem joining a circuit statement's `constraints` to a
+deployed statement's, so the completeness above and `verifyBytes_iff` are about different constraints; any bound on
+the prover's or the verifier's time.
 
 ## (iii) How Verity uses it
 
 Nothing of Verity's reads this library yet: SPOT's base argument is `constructions/Flock`. The first missing
-hypotheses are the counts `conversation_knowledge_sound` still takes as `Prop`s (`FrontSound`, `OpeningSound`,
-`ListComplete`); with them `flock` has an extractor that returns an `Opening` of the circuit statement.
+hypotheses are those `conversation_knowledge_sound_front` still takes: the opening's count (`OpeningSound`) and an
+efficient list decoder (`ListComplete` at a decoder with a bound on its lists and on its cost); with them `flock` has
+an extractor that returns an `Opening` of the circuit statement.
 
 The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, which
 `maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).

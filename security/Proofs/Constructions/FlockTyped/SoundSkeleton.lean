@@ -49,19 +49,11 @@ def Reached {S : Constraints} (run : Run (E := E) (Digest := Digest) S) (w : Fin
     (P : SessionCoins E S → SessionResponse Digest E E S → Prop) : Prop :=
   ∃ c', Agree w c c' ∧ ∃ m, run c' = some m ∧ P c' m
 
-/-- **(a) FrontSound**, per repetition, a count. For a run, repetition w, the other coins c₀ (at w = 1, its first
+/-- **FrontSound**, per repetition, a count. For a run, repetition w, the other coins c₀ (at w = 1, its first
     repetition's opening coins of the schedule's lengths, else the draws shift against the turns) and a fixed table z
     into which a claim at c₀'s link points is false, the coins of repetition w on which the run is reached with the
-    front's checks holding and its batched claim out true of z number at most `bound`. The headline takes it at
-    every prover's run of the conversation, whose order law (`order_law`, `slotAt`) makes each message a function of
-    the coins before it. Rests on the covers `zerocheck_cover` (ZerocheckEvents.lean:168), `lincheck_cover`
-    (LincheckEvents.lean:147), `ringSwitch_cover` (RingSwitchEvents.lean:89), chained (a false claim in passes
-    false to the next phase or an event happens), and on each event's count over its phase's coins from the counting
-    core `rounds_sound` (Counts/Rounds.lean: held and true claims and the messages read only earlier coins, so a
-    false claim turns true at few values of some round's coin), with the single-coin counts (`skip_apart`,
-    `outer_apart`, `batch_apart`, `pin_point`, `last_apart`, `point_apart`, `hits_coin`, `hits_block`). Estimate: 700
-    (counts) + 150 (chain) + 150 (the order law at the front's messages). Strictly smaller than the headline: one repetition's front at one table, no opening, link or
-    rerun. -/
+    front's checks holding and its batched claim out true of z number at most `bound`. Proved at any prover's run of
+    the conversation (`front_sound`). -/
 def FrontSound [DecidableEq Digest] (S : Constraints) (run : Run (E := E) (Digest := Digest) S)
     (coins : List (RepetitionCoins E S)) (bound : Nat) : Prop :=
   ∀ (w : Fin 2) (c₀ : SessionCoins E S) (z : Table S), (w = 1 → c₀.first.opening.Fit S) → FalseIn S z (link S c₀.points) →
@@ -72,10 +64,9 @@ def FrontSound [DecidableEq Digest] (S : Constraints) (run : Run (E := E) (Diges
 def RegionsFail (S : Constraints) (z : Table S) : Prop :=
   ¬ ∀ R ∈ S.regions, ∀ o c i, R.At c i → z o c = R.bits o i
 
-/-- **(b) LinkSound**, a count of the multilinear link. For a table z some region of which fails, the link points at which every link claim is true of z
-    number at most `bound`. Rests on `link_sound_of_card` (security/Proofs/Flock/Soundness/BindSound.lean:567), the
-    multilinear count `hits_multilinear` (Counts/Vanishing.lean). Estimate: 350. Independent of every repetition, the
-    prover and the reruns: the root fixes z before the points. Strictly smaller than the headline: one table, no run. -/
+/-- **LinkSound**, a count of the multilinear link. For a table z some region of which fails, the link points at
+    which every link claim is true of z number at most `bound`. Independent of every repetition, the prover and the
+    reruns: the root fixes z before the points. Proved over uniform link points (`link_sound`). -/
 def LinkSound (S : Constraints) (points : List (LinkPoints E S)) (bound : Nat) : Prop :=
   ∀ z : Table S, RegionsFail S z → hits points (fun p => ∀ i, (link S p i).Holds z) ≤ bound
 
@@ -97,26 +88,22 @@ def OpenBad [DecidableEq Digest] (S : Constraints) (cap : List Digest) (list : L
   ∃ o, (chk o).2 = true ∧ Hold (chk o).1 ∧ RowsOn w₀ words (entries (levelsOf packing ω low S cap b m.opening c.opening o) o) ∧
     ∀ z ∈ list, ¬ b.Holds packing.pack z
 
-/-- **(c) OpeningSound**, per repetition, a count of the proximity argument. For a list decoder complete within
-    `radius` (`ListComplete`), a run, repetition w, the other coins c₀, any level-0 word w₀ and any words above level 0,
-    each level's a function of `before w l`, the coins drawn before that level's cap is sent: the coins of repetition
-    w on which the run is reached with the opening accepting on the words' rows and the batched claim holding of no
-    table listed for w₀ number at most `bound`. The headline takes it at every prover's run of the conversation.
-    Rests on `ligerito_sound` (security/Proofs/Flock/…/LigeritoPhase.lean:517, read), whose split one layer down
-    is: per level, fold/MCA (`prCoin_fold_mca_le`, LigeritoMCA.lean:135; `mcaError_le_bchks25`, JohnsonMCA.lean:137);
-    the two out-of-domain samples (LigeritoOOD, ListSize); the queries (LigeritoQueries); the last level's equation
-    (`lastEquation`); and an induction over the levels. Estimate: 2,800. Strictly smaller than the headline: one
-    repetition's opening, rows fixed by the words, no front, link or rerun. -/
+/-- **OpeningSound**, per repetition, a count of the proximity argument, still to be proved. For a list decoder
+    complete within `radius` (`ListComplete`), a run, repetition w, the other coins c₀ (at w = 1, its first repetition's
+    opening coins of the schedule's lengths, else the draws shift against the turns), any level-0 word w₀ and any words
+    above level 0, each level's a function of `before w l`, the coins drawn before that level's cap is sent: the coins
+    of repetition w on which the run is reached with the opening accepting on the words' rows and the batched claim
+    holding of no table listed for w₀ number at most `bound`. `opening_sound` composes it from one count per step. -/
 def OpeningSound [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := E) (Digest := Digest) S)
     (before : Fin 2 → Nat → SessionCoins E S → X) (radius : Nat) (coins : List (RepetitionCoins E S)) (bound : Nat) :
     Prop :=
   ∀ decodeList : (Nat → List Word) → List (Table S), ListComplete packing ω S radius decodeList →
-    ∀ (w : Fin 2) (c₀ : SessionCoins E S) (w₀ : Nat → List Word) (words : Nat → X → Nat → List Word),
-      hits coins (fun rc => Reached run w (c₀.put w rc) fun c m =>
+    ∀ (w : Fin 2) (c₀ : SessionCoins E S), (w = 1 → c₀.first.opening.Fit S) →
+      ∀ (w₀ : Nat → List Word) (words : Nat → X → Nat → List Word), hits coins (fun rc => Reached run w (c₀.put w rc) fun c m =>
         OpenBad lagrange skip pinned packing ω node leaf saltBits low S m.root (decodeList w₀) w₀
           (fun l => words l (before w l c)) (link S c₀.points) (m.rep w) (c.rep w)) ≤ bound
 
-/-! ## The composition: the headline from (a), (b), (c) -/
+/-! ## The composition: the headline from the front's, the link's and the opening's counts -/
 
 theorem extract_rerunAll {C T W : Type} (oracle : C → T) : ∀ (cs : List C) (f : List T → Option W),
     (rerunAll cs f).extract oracle = f (cs.map oracle)
@@ -197,8 +184,8 @@ theorem flock_accepts [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement
   obtain ⟨⟨⟨p₁, p₂⟩, es⟩, ps⟩ := h
   intro w
   match w with
-  | 0 => exact ⟨fun e he => es e (.inl (.inl (.inl he))), ps _ (.inl rfl), fun e he => es e (.inl (.inr he)), p₁⟩
-  | 1 => exact ⟨fun e he => es e (.inl (.inl (.inr he))), ps _ (.inr rfl), fun e he => es e (.inr he), p₂⟩
+  | 0 => exact ⟨fun e he => es e (.inl (.inl he)), ps _ (.inl rfl), fun e he => es e (.inl (.inr he)), p₁⟩
+  | 1 => exact ⟨fun e he => es e (.inr (.inl he)), ps _ (.inr rfl), fun e he => es e (.inr (.inr he)), p₂⟩
 
 /-- **What an accepted repetition leaves**, off the three events: its opening accepted on the words' rows off the list,
     or a listed table into which a claim is false while the front holds of it. -/
@@ -396,7 +383,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
       · exact .inr ⟨z, zl, ⟨c, ag, m, hm, fh⟩, fi⟩
     refine (hits_or _ _ _).trans ?_
     rw [Nat.add_comm]
-    refine Nat.add_le_add ?_ (openingSound P (decodeList s) complete w c₀ (w₀ k) (words w))
+    refine Nat.add_le_add ?_ (openingSound P (decodeList s) complete w c₀ fit₀ (w₀ k) (words w))
     refine (hits.union coins (L k) _ (fun _ => e.zerocheck + e.lincheck + e.ringSwitch) fun z _ => ?_).trans ?_
     · by_cases fi : FalseIn (constraints s) z (link (constraints s) c₀.points)
       · exact (hits.mono _ fun c h => h.1).trans (frontSound P w c₀ z fit₀ fi)

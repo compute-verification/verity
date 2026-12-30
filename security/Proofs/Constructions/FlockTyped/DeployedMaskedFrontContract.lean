@@ -82,17 +82,17 @@ theorem frontAt_batched (S : Constraints) (points : Array (Array F128)) (p : _ro
         switchBasis packing S cs c = switchBasis packing S cs' c := fun cs cs' c e => by
       have t : ∀ k, (cs k).tail = (cs' k).tail := fun k => by unfold Claim.tail; rw [e k]
       simp only [switchBasis, t]
-    simp only [frontAt, maskedFront, rsAt, checkRingSwitch_eq]
+    simp only [frontAt, maskedFront, checkFront, rsAt, checkRingSwitch_eq]
     exact points _ _ _ fun k => by unfold claimsAt gather; split_ifs <;> rfl
   · intro hp
-    simp only [frontAt, maskedFront, rsAt, checkRingSwitch_eq, eval_hadd]
+    simp only [frontAt, maskedFront, checkFront, rsAt, checkRingSwitch_eq, eval_hadd]
     exact (congrArg (· + _) (eval_zero hp)).trans rfl
 
 /-- The masked front's total is a number in the clear, as a form. -/
 theorem frontAt_total (S : Constraints) (points : Array (Array F128)) (p : _root_.Flock.Proof)
     (o : HiddenResponse ByteArray F128 F128) (oc : OpeningCoins F128) (R : Array Round) :
     (frontAt S points p o oc R).1.total = Affine.clear (rsAt S p points R).1.total := by
-  simp only [frontAt, maskedFront, rsAt, checkRingSwitch_eq]
+  simp only [frontAt, maskedFront, checkFront, rsAt, checkRingSwitch_eq]
   show (⟨0 + _, fun _ => 0⟩ : Affine F128 (padCount S)) = ⟨_, fun _ => 0⟩
   congr 1
 

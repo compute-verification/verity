@@ -145,7 +145,7 @@ omit [CharP F 2] in
 theorem chStep_fst {Digest : Type} (sch : List Level) (o : Openings Digest) :
     ∀ (xs : List (ℕ × Fold Digest F × FoldCoins F)) (st : Carried F F × List (List Digest) × List (List ℕ)),
       (xs.foldl (chStep low packing.pack sch o) st).1 = xs.foldl (fun s (l, f, fc) =>
-        (level packing.pack low l (sch.getD l ⟨0, 0, 0, 0⟩) f fc (o.getD l ⟨[], [], []⟩) s).1) st.1
+        (level packing.pack low l (sch.getD l noLevel) f fc (o.getD l ⟨[], [], []⟩) s).1) st.1
   | [], _ => rfl
   | ⟨_, _, _⟩ :: xs, _ => chStep_fst sch o xs _
 
@@ -244,13 +244,13 @@ theorem lastDoomed_not_hold [DecidableEq Digest] (S : Constraints) (cap : List D
   rw [hext] at key
   exact doomed (hclaim.symm.trans key)
 
-/-- **(c6) LastLevel at zero**: at a field of characteristic 2, 22 ≤ m ≤ 35 and coins of the schedule's lengths, no
+/-- **LastLevel at zero**: at a field of characteristic 2, 22 ≤ m ≤ 35 and coins of the schedule's lengths, no
     coins put the last equation on a doomed word, for any prover. -/
 theorem lastLevel_zero [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E := F) (Digest := Digest) S)
     (before : Fin 2 → ℕ → SessionCoins F S → X) (coins : List (RepetitionCoins F S)) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
     (fit : ∀ rc ∈ coins, rc.opening.Fit S) :
     LastLevel lagrange skip pinned packing ω node leaf saltBits low S run before coins 0 := by
-  intro w c₀ w₀ words
+  intro w c₀ _ w₀ words
   refine (hits.zero _ fun rc hrc ev => ?_).le
   obtain ⟨c, ag, m, -, o, bit, -, doomed, hold⟩ := ev
   have hfit : (c.rep w).opening.Fit S := by rw [rep_of_agree w c₀ c rc ag]; exact fit rc hrc

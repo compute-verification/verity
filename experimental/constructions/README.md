@@ -179,7 +179,7 @@ The following table locates the computation and the resource claim in each libra
 | `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
 | `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
 | `Flock` | none: a base argument about a declared circuit | none | a commitment, each round's reply, two proof frames | not applicable: fills SPOT's interface to a base argument (`Instance.argued`) |
-| `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads: the counts `FrontSound`, `OpeningSound` and a list decoder are still to be proved |
+| `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads: the opening's count `OpeningSound` and an efficient list decoder are still to be proved (the front's is proved, `front_sound`) |
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
 and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.

@@ -48,7 +48,7 @@ theorem weval_lane (claim : Wide (Affine F k)) (m : Said (Affine F k)) (r : Wide
 theorem weval_lanes : ∀ (s : Wide (Affine F k) × Said (Affine F k)) (ms : List (Said (Affine F k))) (rs : List (Wide F)),
     ((lanes s ms rs).1.eval h, (lanes s ms rs).2.eval h) = lanes (s.1.eval h, s.2.eval h) (ms.map (Said.eval · h)) rs
   | s, m :: ms, r :: rs => by
-    simp only [lanes, List.map_cons]
+    simp only [lanes, List.map_cons, id]
     rw [weval_lanes (lane s.1 s.2 r, m) ms rs, weval_lane]
   | s, [], _ => by simp [lanes]
   | s, _ :: _, [] => by simp [lanes]
@@ -64,7 +64,7 @@ theorem eval_laneClaim (T : Affine F k) (r : HiddenResponse Digest F (Affine F k
     rw [eval_zero]; rfl
   have hl := weval_lanes h (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast
   rw [hb] at hl
-  simp only [laneClaim, weval_lane]
+  simp only [laneClaim, id, weval_lane]
   rw [show (lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast).2.eval h =
     ((lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast).1.eval h,
       (lanes (begin T r.value r.first c.point c.batch).claim r.lanes c.lanes0.dropLast).2.eval h).2 from rfl,
@@ -84,7 +84,7 @@ theorem masked_checkHidden (S : Constraints) (rep : ℕ) (cap : List Digest) (b 
     let v' := checkHidden ω pack low c node leaf saltBits S rep cap ⟨b.total.eval h, b.basis⟩ (r.eval h) kc o
     v.1.map (fun e => (e.1.eval h, e.2.eval h)) = v'.1 ∧ v.2 = v'.2 := by
   refine ⟨?_, ?_⟩
-  · simp only [checkHidden, handOver, List.map_cons, List.map_nil]
+  · simp only [checkHidden, checkHiddenOn, handOver, List.map_cons, List.map_nil]
     have hc := eval_laneClaim h b.total r kc.opening
     have e : ((laneClaim b.total r kc.opening + r.handOver.e0 * kc.pair.1 + r.handOver.e1 * kc.pair.2).eval h) =
         laneClaim (b.total.eval h) (r.eval h) kc.opening + (r.eval h).handOver.e0 * kc.pair.1 +
@@ -100,6 +100,7 @@ theorem masked_checkHidden (S : Constraints) (rep : ℕ) (cap : List Digest) (b 
       show (Wide.lift r.handOver.blinded : Wide (Affine F k)).c1.eval h =
         ((Wide.lift r.handOver.blinded : Wide (Affine F k)).eval h).c1 from rfl, e, l]
     rfl
-  · simp only [checkHidden, HiddenResponse.eval, List.length_map]
+  · simp only [checkHidden, checkHiddenOn, HiddenResponse.eval, List.length_map]
+    rfl
 
 end Constructions.FlockTyped

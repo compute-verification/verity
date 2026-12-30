@@ -1,0 +1,281 @@
+import Proofs.Constructions.FlockTyped.FrontSound
+import Proofs.Constructions.FlockTyped.OpeningSound
+
+/-! The opening's order at any prover's run of the conversation: the coins before a move of repetition w's opening are
+the link points, the repetitions' before, w's front coins and its opening's draws before the move
+(`opening_coinsBefore`), so a message there is fixed by them (`opening_order`); before level l's lanes they are its
+point, batch and the levels below l (`lanes_coinsBefore`). So the coins level l's word reads (`word_coinsBefore`) and
+the weight before its lanes (`weight_fixed`, from the front's `front_fixed`) are fixed by the coins before the lanes. -/
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity Verity.Security Rounds Rounds.Execution Common
+
+section order
+variable {E : Type} (coin : Codec E) (numberBits : Nat)
+
+theorem coinsBefore_mono {S : Constraints} (c : SessionCoins E S) {t t' : Nat} (le : t ≤ t') :
+    coinsBefore coin numberBits c t = (coinsBefore coin numberBits c t').take (drawsIn (sessionTurns S numberBits) t) := by
+  have : drawsIn (sessionTurns S numberBits) t ≤ drawsIn (sessionTurns S numberBits) t' := by
+    unfold drawsIn
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le le
+    rw [List.take_add, List.countP_append]; omega
+  simp only [coinsBefore, List.take_take, Nat.min_eq_left this]
+
+/-- Repetition w's opening among the session's turns: after the cap, the link points, the repetitions before and w's
+    front. -/
+theorem session_opening (S : Constraints) (w : Fin 2) : ∃ P R : List Move,
+    sessionTurns S numberBits = P ++ (frontTurns S numberBits ++ (openingTurns S.m numberBits ++ R)) ∧
+      P.length = repetitionMove S numberBits w ∧ drawCount P = 1 + w.val * drawCount (repetitionTurns S numberBits) := by
+  fin_cases w
+  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)], repetitionTurns S numberBits ++ [.send, .send], ?_, ?_, ?_⟩
+    · simp [sessionTurns, repetitionTurns]
+    · simp [repetitionMove]
+    · simp [drawCount, Move.isDraw]
+  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits, [.send, .send], ?_, ?_, ?_⟩
+    · simp [sessionTurns, repetitionTurns]
+    · simp [repetitionMove]; omega
+    · simp [drawCount, Move.isDraw, List.countP_cons]; omega
+
+/-- **The coins before a move of the opening** are the link points, the repetitions' before, repetition w's front coins
+    and its opening's draws before the move: two coins that agree on those agree before it. Of the draws: repetition w's
+    opening coins, and at w = 1 the first repetition's, have the schedule's lengths. -/
+theorem opening_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move)
+    (shape : openingTurns S.m numberBits = X ++ Y) (c c' : SessionCoins E S) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S) (fitW : (c.rep w).opening.Fit S)
+    (fitW' : (c'.rep w).opening.Fit S) (front : frontDraws coin numberBits (c.rep w) = frontDraws coin numberBits (c'.rep w))
+    (same : (openingDraws coin numberBits (c.rep w).opening).take (drawCount X) =
+      (openingDraws coin numberBits (c'.rep w).opening).take (drawCount X)) :
+    coinsBefore coin numberBits c (repetitionMove S numberBits w + (frontTurns S numberBits).length + X.length) =
+      coinsBefore coin numberBits c' (repetitionMove S numberBits w + (frontTurns S numberBits).length + X.length) := by
+  obtain ⟨P, R, eq, len, draws⟩ := session_opening numberBits S w
+  have whole : sessionTurns S numberBits = (P ++ frontTurns S numberBits ++ X) ++ (Y ++ R) := by rw [eq, shape]; simp
+  have count : drawsIn (sessionTurns S numberBits) (repetitionMove S numberBits w + (frontTurns S numberBits).length +
+      X.length) = 1 + w.val * drawCount (repetitionTurns S numberBits) + drawCount (frontTurns S numberBits) +
+        drawCount X := by
+    rw [whole, ← len, show P.length + (frontTurns S numberBits).length + X.length = (P ++ frontTurns S numberBits ++ X).length
+      by simp only [List.length_append], drawsIn_prefix, drawCount_append, drawCount_append, draws]
+  have le : ∀ oc : OpeningCoins E, oc.Fit S → drawCount X ≤ (openingDraws coin numberBits oc).length := fun oc h => by
+    rw [length_openingDraws coin numberBits S oc h, ← drawCount_opening S.m numberBits, shape, drawCount_append]; omega
+  have lenF := fun rc => length_frontDraws coin numberBits S rc numberBits
+  unfold coinsBefore
+  rw [count, sessionDraws_eq, sessionDraws_eq, pts]
+  rcases fin2 w with rfl | rfl
+  · have front : frontDraws coin numberBits c.first = frontDraws coin numberBits c'.first := by
+      simpa [SessionCoins.rep] using front
+    have same : (openingDraws coin numberBits c.first.opening).take (drawCount X) =
+        (openingDraws coin numberBits c'.first.opening).take (drawCount X) := by simpa [SessionCoins.rep] using same
+    have l₁ := le _ (by simpa [SessionCoins.rep] using fitW)
+    have l₂ := le _ (by simpa [SessionCoins.rep] using fitW')
+    rw [show 1 + (0 : Fin 2).val * drawCount (repetitionTurns S numberBits) + drawCount (frontTurns S numberBits) +
+        drawCount X = ((frontDraws coin numberBits c.first).length + drawCount X) + 1 by rw [lenF]; simp; omega,
+      List.take_succ_cons, List.take_succ_cons, List.take_length_add_append, front, List.take_length_add_append,
+      List.take_append_of_le_length (by simpa using l₁), List.take_append_of_le_length (by simpa using l₂), same]
+  · have front : frontDraws coin numberBits c.second = frontDraws coin numberBits c'.second := by
+      simpa [SessionCoins.rep] using front
+    have same : (openingDraws coin numberBits c.second.opening).take (drawCount X) =
+        (openingDraws coin numberBits c'.second.opening).take (drawCount X) := by simpa [SessionCoins.rep] using same
+    have l₁ := le _ (by simpa [SessionCoins.rep] using fitW)
+    have l₂ := le _ (by simpa [SessionCoins.rep] using fitW')
+    rw [← first rfl, drawCount_repetition coin numberBits S numberBits c.first (fit rfl), repetitionDraws,
+      show 1 + (1 : Fin 2).val * (frontDraws coin numberBits c.first ++ openingDraws coin numberBits c.first.opening).length +
+        drawCount (frontTurns S numberBits) + drawCount X = ((frontDraws coin numberBits c.first).length +
+          ((openingDraws coin numberBits c.first.opening).length + ((frontDraws coin numberBits c.second).length +
+            drawCount X))) + 1 by simp only [List.length_append, lenF]; omega,
+      List.take_succ_cons, List.take_succ_cons, List.take_length_add_append, List.take_length_add_append,
+      List.take_length_add_append, List.take_length_add_append, List.take_length_add_append, front,
+      List.take_length_add_append, same]
+
+/-- **The order at a move of the opening**: at two coins that agree as `opening_coinsBefore` asks, before the move, any
+    prover's message there is the same. -/
+theorem opening_order (S : Constraints) (σ : Strategy) (w : Fin 2) {X : Type} (f : Format X) (dflt : X)
+    (Xs Ys : List Move) (shape : openingTurns S.m numberBits = Xs ++ .send :: Ys) (c c' : SessionCoins E S)
+    (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S)
+    (fitW : (c.rep w).opening.Fit S) (fitW' : (c'.rep w).opening.Fit S)
+    (front : frontDraws coin numberBits (c.rep w) = frontDraws coin numberBits (c'.rep w))
+    (same : (openingDraws coin numberBits (c.rep w).opening).take (drawCount Xs) =
+      (openingDraws coin numberBits (c'.rep w).opening).take (drawCount Xs)) :
+    let T := repetitionMove S numberBits w + (frontTurns S numberBits).length + Xs.length
+    readAt f dflt T (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)) =
+      readAt f dflt T (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')) := by
+  intro T
+  have before := opening_coinsBefore coin numberBits S w (Xs ++ [.send]) Ys (by simpa using shape) c c' pts first fit
+    fitW fitW' front (by simpa [drawCount_append, drawCount, Move.isDraw] using same)
+  rw [List.length_append, List.length_singleton, ← Nat.add_assoc] at before
+  have := part_of_coinsBefore coin numberBits S σ (fun l => some (readAt f dflt T l)) c c' (T + 1) before
+  simpa only [readAt_take, Option.some.injEq] using this
+
+/-- The opening's moves before level l's lanes: its point, value, batch and first message, and each level below l's
+    lanes and close. -/
+def lanesBefore (m bits l : Nat) : List Move :=
+  [.draw ((m - 7) * bits), .send, .draw bits, .send] ++
+    (List.range l).flatMap fun l' => laneTurns m l' bits ++ foldTurns m l' bits
+
+/-- **The move of repetition w's level-l lanes**: its first lane coins are the draws there. -/
+def lanesMove (S : Constraints) (bits w l : Nat) : Nat :=
+  repetitionMove S bits w + (frontTurns S bits).length + (lanesBefore S.m bits l).length
+
+theorem shape_lanes (m bits l : Nat) (hl : l ≤ levelsAt m - 1) : ∃ Y, openingTurns m bits = lanesBefore m bits l ++ Y := by
+  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hl
+  refine ⟨((List.range k).map (l + ·)).flatMap (fun l' => laneTurns m l' bits ++ foldTurns m l' bits) ++
+    (laneTurns m (l + k) bits ++ lastTurns m bits), ?_⟩
+  rw [openingTurns, hk, List.range_add, List.flatMap_append]
+  simp [lanesBefore]
+
+theorem drawCount_lanesBefore (m bits l : Nat) :
+    drawCount (lanesBefore m bits l) = 2 + ((List.range l).map fun l' => lanesAt m l' + 7).sum := by
+  have lane : ∀ l, drawCount (laneTurns m l bits) = lanesAt m l := fun l => by
+    simp only [laneTurns]
+    rw [show (Move.draw (2 * bits) :: rounds (lanesAt m l - 1) (2 * bits)) =
+      [Move.draw (2 * bits)] ++ rounds (lanesAt m l - 1) (2 * bits) from rfl, drawCount_append, drawCount_rounds]
+    have := lanesAt_pos m l
+    simp [drawCount, Move.isDraw, List.countP_cons]; omega
+  simp only [lanesBefore, drawCount_append, drawCount_flatMap, lane]
+  simp [drawCount, foldTurns, closeTurns, Move.isDraw, List.countP_cons]
+
+/-- **The coins before level l's lanes**: two coins that agree on the link points, the repetitions' before, and on
+    repetition w's front coins, its opening's point and batch and its levels below l, agree before its level-l lanes. Of
+    the draws: repetition w's opening coins, and at w = 1 the first repetition's, have the schedule's lengths. -/
+theorem lanes_coinsBefore (S : Constraints) (w : Fin 2) (l : Nat) (hl : l ≤ lastIndex S.m) (c c' : SessionCoins E S)
+    (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S)
+    (fitW : (c.rep w).opening.Fit S) (fitW' : (c'.rep w).opening.Fit S)
+    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hlc : (c.rep w).lincheck = (c'.rep w).lincheck)
+    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) (point : (c.rep w).opening.point = (c'.rep w).opening.point)
+    (batch : (c.rep w).opening.batch = (c'.rep w).opening.batch)
+    (folds : (c.rep w).opening.folds.take l = (c'.rep w).opening.folds.take l) :
+    coinsBefore coin numberBits c (lanesMove S numberBits w l) = coinsBefore coin numberBits c' (lanesMove S numberBits w l) := by
+  have hl' : l ≤ levelsAt S.m - 1 := by simpa [lastIndex, length_schedule] using hl
+  obtain ⟨Y, shape⟩ := shape_lanes S.m numberBits l hl'
+  refine opening_coinsBefore coin numberBits S w _ Y shape c c' pts first fit fitW fitW' (by simp only [frontDraws, hz, hlc, hr]) ?_
+  have head : ∀ oc : OpeningCoins E, oc.Fit S → openingDraws coin numberBits oc = ([(Format.count (Format.number coin numberBits)
+      oc.point.length).write oc.point, (Format.number coin numberBits).write oc.batch] ++
+        (oc.folds.take l).flatMap (foldDraws coin numberBits)) ++ ((oc.folds.drop l).flatMap (foldDraws coin numberBits) ++
+          (oc.rounds.map (Format.number coin numberBits).wide.write ++ queryDraws coin numberBits oc.query)) ∧
+        drawCount (lanesBefore S.m numberBits l) = ([(Format.count (Format.number coin numberBits)
+          oc.point.length).write oc.point, (Format.number coin numberBits).write oc.batch] ++
+            (oc.folds.take l).flatMap (foldDraws coin numberBits)).length := fun oc h => by
+    refine ⟨?_, ?_⟩
+    · rw [openingDraws]
+      conv_lhs => rw [← List.take_append_drop l oc.folds]
+      simp only [List.flatMap_append, List.append_assoc, List.cons_append, List.nil_append]
+    have folds := congrArg (List.take l) (folds_lengths S oc h)
+    simp only [← List.map_take, List.take_range, Nat.min_eq_left hl'] at folds
+    rw [drawCount_lanesBefore, List.length_append, length_foldsDraws, folds]
+    simp
+  obtain ⟨e₁, d₁⟩ := head _ fitW
+  obtain ⟨e₂, -⟩ := head _ fitW'
+  rw [e₁, e₂, d₁, List.take_left, point, batch, folds]
+  simp
+
+/-- **Level l's word is fixed by the coins before its lanes**: above level 0, the coins its word reads (those before its
+    cap) agree at two coins that agree before its lanes. -/
+theorem word_coinsBefore (S : Constraints) (w : Fin 2) (l : Nat) (hl : 1 ≤ l) (c c' : SessionCoins E S)
+    (same : coinsBefore coin numberBits c (lanesMove S numberBits w l) =
+      coinsBefore coin numberBits c' (lanesMove S numberBits w l)) :
+    coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)) =
+      coinsBefore coin numberBits c' (closeMove S numberBits w (l - 1)) := by
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le' hl
+  have le : closeMove S numberBits w j ≤ lanesMove S numberBits w (j + 1) := by
+    simp only [closeMove, lanesMove, closeInOpening, lanesBefore, List.length_append, List.length_flatMap,
+      List.range_succ, List.map_append, List.sum_append, List.length_cons, List.length_nil]
+    simp; omega
+  rw [Nat.add_sub_cancel, coinsBefore_mono coin numberBits c le, coinsBefore_mono coin numberBits c' le, same]
+
+end order
+
+/-! ## The front and the weight before a level's lanes -/
+
+section weight
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
+  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
+  (ω : Nat → E) {Digest : Type} (low : E → Nat)
+
+/-- **The weight before level l's lanes reads only the batched claim, the point, the batch and the levels below l.** -/
+theorem weightAt_congr (S : Constraints) (b : Batched E E S) (c c' : OpeningCoins E) (point : c.point = c'.point)
+    (batch : c.batch = c'.batch) : ∀ l, c.folds.take l = c'.folds.take l → weightAt ω low S b c l = weightAt ω low S b c' l
+  | 0, _ => by simp only [weightAt, firstFront, point, batch]
+  | l + 1, folds => by
+    have below : c.folds.take l = c'.folds.take l := by
+      have := congrArg (List.take l) folds
+      simpa [List.take_take] using this
+    have at_ : foldCoinsAt c l = foldCoinsAt c' l := by
+      have := congrArg (fun L => L[l]?) folds
+      simp only [List.getElem?_take_of_lt (Nat.lt_succ_self l)] at this
+      simp [foldCoinsAt, List.getD_eq_getElem?_getD, this]
+    simp only [weightAt, weightAt_congr S b c c' point batch l below, at_]
+
+omit [Extension E] in
+/-- **The front's claim out reads only the front's messages and coins.** -/
+theorem front_congr {S : Constraints} (links : Fin (2 * S.regions.length) → Claim E E S)
+    (m m' : RepetitionResponse Digest E E S) (c c' : RepetitionCoins E S) (hz : m.zerocheck = m'.zerocheck)
+    (hl : m.lincheck = m'.lincheck) (hr : m.ringSwitch = m'.ringSwitch) (cz : c.zerocheck = c'.zerocheck)
+    (cl : c.lincheck = c'.lincheck) (cr : c.ringSwitch = c'.ringSwitch) :
+    front lagrange skip pinned packing S links m c = front lagrange skip pinned packing S links m' c' := by
+  unfold front checkFront
+  rw [hz, hl, hr, cz, cl, cr]
+
+end weight
+
+/-! ## The front of any prover's run -/
+
+section bridge
+variable {E Digest : Type} [Field E]
+  (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+  {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
+  (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
+
+/-- A repetition's front coins as a front draw. -/
+def frontDrawOf {S : Constraints} (rc : RepetitionCoins E S) : FrontDraw E S :=
+  (rc.zerocheck.outer, rc.zerocheck.z, rc.zerocheck.ρ, (rc.lincheck.α, rc.lincheck.β), rc.lincheck.rounds,
+    rc.lincheck.last, rc.ringSwitch.points, rc.ringSwitch.batch)
+
+omit [Field E] in
+theorem frontCoins_of {S : Constraints} (rc : RepetitionCoins E S) : frontCoins rc.opening (frontDrawOf rc) = rc := by
+  rcases rc with ⟨⟨_, _, _⟩, ⟨_, _, _, _⟩, ⟨_, _⟩, _⟩; rfl
+
+/-- **Any prover's front is fixed by the coins before the opening**: at two coins that agree on the link points, the
+    repetitions' before and repetition w's front coins, the responses, where they read, have the same front at w. Of
+    the draws: at w = 1 the first repetition's opening coins have the schedule's lengths. -/
+theorem front_fixed (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
+    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
+    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) (m m' : SessionResponse Digest E E (constraints s))
+    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m)
+    (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
+    (m.rep w).zerocheck = (m'.rep w).zerocheck ∧ (m.rep w).lincheck = (m'.rep w).lincheck ∧
+      (m.rep w).ringSwitch = (m'.rep w).ringSwitch := by
+  let op : OpeningResponse Digest E := ⟨0, (⟨0, 0⟩, ⟨0, 0⟩), [], [], []⟩
+  have t' : frontDrawOf (c'.rep w) = frontDrawOf (c.rep w) := by simp only [frontDrawOf, hz, hl, hr]
+  obtain ⟨a₁, a₂, a₃⟩ := front_response coin numberBits digest digestBits D commit constraints s σ w c fit
+    (frontDrawOf (c.rep w)) (c.rep w).opening c rfl (fun _ => rfl) (frontCoins_of _).symm m hm op
+  obtain ⟨b₁, b₂, b₃⟩ := front_response coin numberBits digest digestBits D commit constraints s σ w c fit
+    (frontDrawOf (c.rep w)) (c'.rep w).opening c' pts.symm (fun h => (first h).symm)
+    (by rw [← t', frontCoins_of]) m' hm' op
+  exact ⟨a₁.trans b₁.symm, a₂.trans b₂.symm, a₃.trans b₃.symm⟩
+
+/-- **The weight before level l's lanes is fixed by the coins before them**, for any prover: at two coins that agree
+    on the link points, the repetitions' before, and on repetition w's front coins, its opening's point and batch and
+    its levels below l, where the responses read. Of the draws: at w = 1 the first repetition's opening coins have the
+    schedule's lengths. -/
+theorem weight_fixed [Extension E] (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E)
+    (packing : Packing E) (ω : Nat → E) (low : E → Nat) (w : Fin 2) (l : Nat) (c c' : SessionCoins E (constraints s))
+    (links : Fin (2 * (constraints s).regions.length) → Claim E E (constraints s)) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
+    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
+    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) (point : (c.rep w).opening.point = (c'.rep w).opening.point)
+    (batch : (c.rep w).opening.batch = (c'.rep w).opening.batch)
+    (folds : (c.rep w).opening.folds.take l = (c'.rep w).opening.folds.take l)
+    (m m' : SessionResponse Digest E E (constraints s))
+    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m)
+    (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
+    weightAt ω low (constraints s) (front lagrange skip pinned packing (constraints s) links (m.rep w) (c.rep w)).1
+        (c.rep w).opening l =
+      weightAt ω low (constraints s) (front lagrange skip pinned packing (constraints s) links (m'.rep w) (c'.rep w)).1
+        (c'.rep w).opening l := by
+  obtain ⟨fz, fl, fr⟩ := front_fixed coin numberBits digest digestBits D commit constraints s σ w c c' pts first fit hz hl
+    hr m m' hm hm'
+  rw [front_congr lagrange skip pinned packing links (m.rep w) (m'.rep w) (c.rep w) (c'.rep w) fz fl fr hz hl hr]
+  exact weightAt_congr ω low _ _ _ _ point batch l folds
+
+end bridge
+
+end Constructions.FlockTyped

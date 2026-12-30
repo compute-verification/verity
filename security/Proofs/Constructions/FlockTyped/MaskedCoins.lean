@@ -25,7 +25,7 @@ theorem hiddenFit_levels {S : Constraints} {k : HiddenCoins E} (fit : k.opening.
   obtain ⟨fp, ff, each, fr, fq⟩ := fit
   rw [length_hiddenSchedule] at ff
   have R3 := levelsAt_ge S.m
-  have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) ⟨0, 0, 0, 0⟩ =
+  have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) noLevel =
       levelAt S.m (levelsAt S.m - 1) := by
     rw [length_hiddenSchedule, show levelsAt S.m - 1 = (levelsAt S.m - 2) + 1 by omega]
     exact hiddenSchedule_succ S.m _ (by omega)
@@ -136,7 +136,7 @@ theorem mixes_hiddenOpening (S : Constraints) :
   · obtain ⟨fp, -, g₁, -, -, ⟨g₂, g₃⟩, ⟨g₄, g₅⟩, ⟨nf, fits⟩, fr, fq, fa⟩ := h
     refine ⟨⟨⟨p.1, p.2.1, ⟨p.2.2.1, p.2.2.2.2.2.1, p.2.2.2.2.2.2.1⟩ :: p.2.2.2.2.2.2.2.1, p.2.2.2.2.2.2.2.2.1,
       p.2.2.2.2.2.2.2.2.2⟩, (p.2.2.2.1, p.2.2.2.2.1)⟩, ?_, by simp [hiddenOpeningDraws, tailDraws]⟩
-    have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) ⟨0, 0, 0, 0⟩ =
+    have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) noLevel =
         levelAt S.m (levelsAt S.m - 1) := by
       rw [length_hiddenSchedule, show levelsAt S.m - 1 = (levelsAt S.m - 2) + 1 by omega]
       exact hiddenSchedule_succ S.m _ (by omega)
@@ -217,7 +217,7 @@ theorem zeroMaskedCoins_fit (S : Constraints) : (zeroMaskedCoins (E := E) S).Fit
         obtain ⟨n, hn⟩ : ∃ n, levelsAt S.m - 1 = n + 1 := ⟨levelsAt S.m - 2, by omega⟩
         simp [hn, List.range_succ_eq_map, lanesAt]
     · simp [zeroMaskedCoins, zeroCoins, zeroOpeningCoins, lanesLast]
-    · have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) ⟨0, 0, 0, 0⟩ =
+    · have last : (hiddenSchedule S.m).getD ((hiddenSchedule S.m).length - 1) noLevel =
           levelAt S.m (levelsAt S.m - 1) := by
         rw [length_hiddenSchedule, show levelsAt S.m - 1 = (levelsAt S.m - 2) + 1 by omega]
         exact hiddenSchedule_succ S.m _ (by omega)

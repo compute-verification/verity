@@ -83,12 +83,12 @@ theorem foldLevel_two (sch : List Level) (l : Nat) (tape : List Bool) (cm : Comm
     (rs : List (Wide E)) (z₀ z₁ : List E) (β₀ β₁ : E) (q : QueryCoins E) :
     foldLevel ω node leaf low saltBits unpack sch l tape cm f ⟨rs, [(z₀, β₀), (z₁, β₁)], q⟩ =
       let ra := f.rounds true rs
-      let cm' := commit ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) ra.1.table (saltsAt saltBits sch tape (l + 1))
+      let cm' := commitLevel ω node leaf unpack (sch.getD (l + 1) noLevel) ra.1.table (saltsAt saltBits sch tape (l + 1))
       let s₀ := sample ra.1.table z₀
       let f₁ := ra.1.join s₀.1 β₀
       let s₁ := sample f₁.table z₁
       let f₂ := f₁.join s₁.1 β₁
-      let a := ask ω low (sch.getD l ⟨0, 0, 0, 0⟩) cm q
+      let a := ask ω low (sch.getD l noLevel) cm q
       ((f₂.join a.1 q.batch, cm'.1), (⟨ra.2, cm'.2, [(s₀.2, ({ ra.1 with weight := s₀.1 } : Front E).message),
         (s₁.2, ({ f₁ with weight := s₁.1 } : Front E).message)], ({ f₂ with weight := a.1 } : Front E).message⟩, a.2)) := by
   simp only [foldLevel, List.foldl_cons, List.foldl_nil, Front.tabled_eq, List.nil_append, List.cons_append]

@@ -61,7 +61,7 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
         (l, foldAt S.m p l, foldCoinsAt t.rounds (levelAt S.m l).lanes (startAt S.m t.k l)) := by
     simp only [schedule, List.length_map, List.length_range, openingResponse, openingCoins]
     rw [zip_map_map, zip_self_map]
-  unfold checkOpening checkFrom opened
+  unfold checkOpening checkOpeningOn checkFrom opened
   simp only
   rw [hz, List.foldl_map, foldl_range_congr _ (stepT S.m word p t.rounds t.k) _ _ (fun a l hl => by
     simp only [stepT, schedule, getD_range_map _ (show l < levelsAt S.m by omega)])]
@@ -86,7 +86,7 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
   refine ⟨⟨hcap, hmsg, hood ▸ hood'.symm, hcbn ▸ hcbn'.symm, hqn ▸ hqn'.symm, hcn ▸ hcn'.symm,
     fun l hl => (hpaths l hl).1⟩, ?_⟩
   have hsl : (schedule S.m).length = levelsAt S.m := by simp [schedule]
-  rw [hsl, show (schedule S.m).getD (levelsAt S.m - 1) ⟨0, 0, 0, 0⟩ = levelAt S.m (levelsAt S.m - 1) from
+  rw [hsl, show (schedule S.m).getD (levelsAt S.m - 1) noLevel = levelAt S.m (levelsAt S.m - 1) from
     getD_range_map _ (by omega) _]
   have hq : ∀ s : Carried F128 F128, query packing.pack (fun c : F128 => c.lo.toNat) (levelsAt S.m - 1)
       (levelAt S.m (levelsAt S.m - 1)) (openingCoins S.m t.rounds t.k).rounds
@@ -95,7 +95,7 @@ theorem check_forward (hh : Hashes ms word leaf) (salted : ms.saltBytes ≠ 0)
         s.levels ++ [(openingCoins S.m t.rounds t.k).rounds], s.samples, s.cons⟩ = lastT S.m word p t.rounds t.k s :=
     fun _ => rfl
   rw [hq, hpos, hcaps, hinit]
-  refine ⟨by convert hold using 2; rfl, ?_⟩
+  refine ⟨hold, ?_⟩
   simp only [schedule, zip_map_map, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
   refine ⟨⟨⟨⟨⟨⟨by simp [openingResponse], by simp [openingCoins]⟩, by simp [openingsOf]; omega⟩,
     by simp [openingResponse]⟩, by simp [openingResponse, hyr]⟩, by simp [openingResponse, foldAt]⟩, ?_⟩
