@@ -53,7 +53,7 @@ theorem drawsIn_succ_le : ∀ (ts : List Move) (t k : Nat), sendCount (ts.take t
       rw [sendCount_send] at lt
       have := drawsIn_succ_le ts t k h (by omega)
       simpa [drawsIn, drawsBeforeSend, List.take_succ_cons, Move.isDraw] using this
-  | .draw _ :: ts, 0, k, _, _ => by simp [drawsIn, drawsBeforeSend, Move.isDraw] <;> omega
+  | .draw _ :: ts, 0, k, _, _ => by simp [drawsIn, drawsBeforeSend, Move.isDraw]
   | .draw _ :: ts, t + 1, k, h, lt => by
     simp only [List.take_succ_cons, sendCount_draw] at h
     rw [sendCount_draw] at lt
@@ -98,7 +98,8 @@ theorem sentBefore_none : ∀ (ts : List Move) (stop : Nat → Bool), (∀ t < t
   | m :: ts, stop, free => by
     have := sentBefore_none ts (fun i => stop (i + 1)) fun t h => free (t + 1) (by simp; omega)
     simp only [sentBefore, free 0 (by simp), Bool.false_eq_true, ite_false, this]
-    cases m <;> simp [sendCount_send, sendCount_draw, Move.isDraw] <;> omega
+    cases m <;> simp [sendCount_send, sendCount_draw, Move.isDraw]
+    omega
 
 /-- **A stop before the last message** leaves it out: the moves end in a message, and the stop holds at a move. -/
 theorem sentBefore_lt (ts : List Move) (stop : Nat → Bool) (t : Nat) (ht : t < ts.length) (hs : stop t = true)
@@ -122,11 +123,6 @@ theorem sentBefore_lt (ts : List Move) (stop : Nat → Bool) (t : Nat) (ht : t <
   cases hs
 
 /-! ## The run of a prover that refuses -/
-
-theorem length_actions : ∀ (r k : Nat) (ts : List Move), (actions r k ts).length = ts.length
-  | _, _, [] => rfl
-  | r, k, .send :: ts => congrArg (· + 1) (length_actions (r + 1) k ts)
-  | r, k, .draw _ :: ts => congrArg (· + 1) (length_actions r (k + 1) ts)
 
 theorem actions_append : ∀ (a b : List Move) (r k : Nat),
     actions r k (a ++ b) = actions r k a ++ actions (r + sendCount a) (k + drawCount a) b

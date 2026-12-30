@@ -33,6 +33,7 @@ local notation "dig" => Format.fixed digest digestBits
 
 include long back longDigest backDigest
 
+omit [Add E] [Mul E] in
 theorem replied_hiddenOpening (m : Nat) (o : HiddenResponse Digest E E) (shape : o.Shaped m) :
     Replied (readHiddenOpening coin numberBits digest digestBits m)
       (hiddenOpeningMessages coin numberBits digest digestBits m o) o := by
@@ -221,6 +222,7 @@ theorem hiddenOpening_shaped (S : Constraints) (w : Witness S) (bl : Blinds E) (
     simp [this, lanesAt]
   · simp [Front.length_rounds, fr, lanesLast, lastLevel]
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [Inhabited Digest] in
 theorem HiddenResponse.shaped_over {A B : Type} {S : Constraints} (f : Slot S → A → B) (g : A → B)
     (o : HiddenResponse Digest E A) : (o.over f g).Shaped S.m ↔ o.Shaped S.m := by
   simp [HiddenResponse.Shaped, HiddenResponse.over]

@@ -76,7 +76,7 @@ theorem hiddenOpeningDraws_widths (S : Constraints) (k : HiddenCoins E) (fit : k
   have F := foldsDraws_widths coin numberBits long S.m (levelsAt S.m - 2) fs 1 nf fits
   simp only [hiddenOpeningDraws, hiddenOpeningTurns, List.headD_cons, List.tail_cons, List.map_append,
     drawWidths_append, F, drawWidths_laneTurns, map_length_const _ _ (length_wide coin numberBits long), g₁, fr, lanesLast,
-    tailDraws, queryDraws_widths coin numberBits long, fq, fa, OpeningCoins.lanes0]
+    tailDraws, queryDraws_widths coin numberBits long, fq, fa]
   simp [drawWidths, closeTurns, lastTurns, length_countWrite coin numberBits long, length_number coin numberBits long,
     length_wide coin numberBits long, fp, z₀l, z₁l, g₄, g₅]
 
@@ -198,6 +198,7 @@ section complete
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] (coin : Codec E)
   (numberBits : Nat)
 
+omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 theorem zeroMaskedCoins_fit (S : Constraints) : (zeroMaskedCoins (E := E) S).Fit := by
   have R3 := levelsAt_ge S.m
   have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
@@ -206,7 +207,7 @@ theorem zeroMaskedCoins_fit (S : Constraints) : (zeroMaskedCoins (E := E) S).Fit
     refine ⟨⟨by simp [zeroMaskedCoins, zeroCoins, zeroOpeningCoins], ?_, fun l h => ?_, ?_, ?_⟩, by simp [zeroMaskedCoins],
       by simp [zeroMaskedCoins]⟩
     · simp [zeroMaskedCoins, zeroCoins, zeroOpeningCoins, length_hiddenSchedule]
-    · simp only [zeroMaskedCoins, zeroCoins, zeroOpeningCoins, MaskedCoins.opening] at h ⊢
+    · simp only [zeroMaskedCoins, zeroCoins, zeroOpeningCoins] at h ⊢
       simp only [List.length_modifyHead, List.length_map, List.length_range] at h
       cases l with
       | zero =>

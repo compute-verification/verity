@@ -94,6 +94,7 @@ variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Exte
 
 local notation "num" => Format.number coin numberBits
 
+omit [Inv E] in
 /-- Unsplit rounds' messages at fewer coins are the first ones. -/
 theorem Front.rounds_take : ∀ (f : Front E) (rs : List (Wide E)) (n : Nat),
     (f.rounds false (rs.take n)).2 = (f.rounds false rs).2.take n
@@ -152,7 +153,7 @@ theorem hiddenOpening_agrees (S : Constraints) (w : Witness S) (bl : Blinds E) (
   simp only [levelStep, List.nil_append]
   rw [levelStep_acc (acc := [_]) (os := [_]), levelStep_acc (acc := [_]) (os := [_])]
   simp only [foldLevel_two, hiddenOpeningMessages, hiddenOpeningTurns, hiddenOpeningDraws,
-    HiddenResponse.over, List.headD_cons, List.tail_cons, List.nil_append, List.singleton_append, List.cons_append,
+    HiddenResponse.over, List.headD_cons, List.tail_cons, List.nil_append, List.cons_append,
     List.append_assoc, tailDraws, queryDraws, List.flatMap_cons, List.flatMap_nil, List.map_cons, List.map_nil,
     List.append_nil]
   refine agrees_draw fun e => ?_
@@ -243,7 +244,7 @@ variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Exte
 
 local notation "num" => Format.number coin numberBits
 
-omit [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [Inhabited Digest] in
+omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [Inhabited Digest] in
 theorem length_hiddenOpeningMessages (m : Nat) (o : HiddenResponse Digest E E) (shape : o.Shaped m) (bits : Nat) :
     (hiddenOpeningMessages coin numberBits digest digestBits m o).length = sendCount (hiddenOpeningTurns m bits) := by
   obtain ⟨value, first, lanes, ho, after, folds, last, word⟩ := o
@@ -310,7 +311,7 @@ theorem maskedRepetition_agrees (S : Constraints) (w : Witness S) (bl : Blinds E
   obtain ⟨fo', fb', fc'⟩ := fit'
   obtain ⟨⟨zc, lc, rc, oc⟩, pr, ⟨ε, bt, β, cols⟩⟩ := c
   obtain ⟨⟨zc', lc', rc', oc'⟩, pr', ⟨ε', bt', β', cols'⟩⟩ := c'
-  simp only [MaskedCoins.opening] at fo fo'
+  simp only at fo fo'
   simp only at fb fc fb' fc'
   simp only [maskedRepetitionTurns, maskedRepetitionMessages, maskedRepetitionDraws, maskedRepetitionResponse,
     List.cons_append, List.nil_append, List.append_assoc]
@@ -342,7 +343,7 @@ theorem maskedRepetition_agrees (S : Constraints) (w : Witness S) (bl : Blinds E
     (reads_hiddenOpening coin numberBits long back S ⟨oc', pr'⟩ fo') (congrArg List.flatten e)
   simp only [HiddenCoins.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
-  simp only [innerTurns, innerDraws, innerMessages, List.cons_append, List.nil_append]
+  simp only [innerTurns, innerDraws, innerMessages]
   refine agrees_send rfl (agrees_draw fun e => ?_)
   obtain rfl := number_inj coin numberBits long back e
   refine agrees_send rfl (agrees_draw fun e => ?_)

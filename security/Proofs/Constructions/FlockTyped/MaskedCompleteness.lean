@@ -198,7 +198,7 @@ theorem masked_completeness_of_drawn (correct : EncodeCorrect D eval commit cons
   simp only [MaskedUnlucky, Stops, RankFails, not_or, Bool.not_eq_true] at lucky
   obtain ⟨⟨⟨d₁, β₁⟩, d₂, β₂⟩, ranked⟩ := lucky
   have hst : d.2.stops packing pinned (slot s) = false := by
-    simp only [MaskedSessionCoins.stops, MaskedCoins.stops, ranked, d₁, d₂, Bool.not_true, Bool.false_or,
+    simp only [MaskedSessionCoins.stops, MaskedCoins.stops, ranked, d₁, d₂, Bool.not_true,
       decide_eq_false β₁, decide_eq_false β₂, Bool.or_false]
   obtain ⟨f₁, f₂, long⟩ := drawn d mem
   have salted := salted_of_length saltBits (maskedWitness D commit constraints encode slot s a d.1) long
