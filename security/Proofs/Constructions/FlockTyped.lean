@@ -111,7 +111,6 @@ import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
 import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
 import Proofs.Constructions.FlockTyped.MaskedVerifyTables
-import Proofs.Constructions.FlockTyped.OpeningTablesLaw
 import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 import Proofs.Constructions.FlockTyped.SessionTablesLaw
 import Proofs.Constructions.FlockTyped.FoldedSides
@@ -239,7 +238,7 @@ its headline theorems.
   (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`), and the masked headlines with it deciding
   (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`,
   `masked_shvzk_of_fitted_play`).
-* `FoldedSides`, `RingSwitchTablesLaw`, `OpeningTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
+* `FoldedSides`, `RingSwitchTablesLaw`, `SessionTablesLaw`, `VerifyTables`, `MaskedVerifyTables`: both
   verifiers computed from tables, the ones to run, are the same functions (`foldedRowSides_eq`, `switchedBasis_eq`,
   `verifyTables_eq`, `maskedVerifyTables_eq`).
 

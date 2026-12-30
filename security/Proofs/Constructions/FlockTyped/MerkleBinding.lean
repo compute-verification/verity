@@ -143,9 +143,9 @@ theorem mem_entries {levels : List (Level × List Digest × List Nat)} {o : Open
 omit [DecidableEq Digest] in
 /-- Level 0 of the opening's check is the schedule's first level under the cap it was given. -/
 theorem checkFrom_zero {A : Type} [Sent E A] {pack : Word → E} {sch : List Level} {S : Constraints}
-    {cap : List Digest} {b : Batched E A S} {r : OpeningResponse Digest A} {c : OpeningCoins E} {o : Openings Digest}
+    {cap : List Digest} {basis : BasisSums E} {folds : List (Fold Digest A)} {last : List (Said A)} {word : List A} {c : OpeningCoins E} {o : Openings Digest}
     {start : Carried E A} {x : Level × List Digest × List Nat}
-    (h : (checkFrom ω pack low sch S cap b r c o start).2.2[0]? = some x) : sch[0]? = some x.1 ∧ x.2.1 = cap := by
+    (h : (checkFrom ω pack low sch S cap basis folds last word c o start).2.2[0]? = some x) : sch[0]? = some x.1 ∧ x.2.1 = cap := by
   unfold checkFrom at h
   dsimp only at h
   obtain ⟨hs, hc⟩ := List.getElem?_zip_eq_some.mp h

@@ -79,15 +79,17 @@ theorem sample_eq (g : Nat → E) (z : List E) : sample g z =
 
 variable (ω : Nat → E)
 
-/-- X̂_c(ω_p): the novel basis's polynomial c, of `cols` bits, at the domain's point p. -/
-def xhat (sv : List E) (cols p c : Nat) : E :=
-  let wh := whats ω sv p cols
+/-- The novel basis's polynomial c, of `cols` bits, at the point where the subspace polynomials take the values `wh`. -/
+def xhatFrom (wh : List E) (cols c : Nat) : E :=
   (List.range cols).foldl (fun acc i => if c.testBit i then acc * wh.getD i 0 else acc) 1
+
+/-- X̂_c(ω_p): the novel basis's polynomial c, of `cols` bits, at the domain's point p. -/
+def xhat (sv : List E) (cols p c : Nat) : E := xhatFrom (whats ω sv p cols) cols c
 
 /-- X̂_c(ω_p) at every c of `cols` bits, tabulated. -/
 def xhatTable (sv : List E) (cols p : Nat) : Memo E :=
   let wh := whats ω sv p cols
-  memo (2 ^ cols) fun c => (List.range cols).foldl (fun acc i => if c.testBit i then acc * wh.getD i 0 else acc) 1
+  memo (2 ^ cols) (xhatFrom wh cols)
 
 omit [Extension E] in
 @[simp] theorem xhatTable_fn (sv : List E) (cols p : Nat) : (xhatTable ω sv cols p).fn = xhat ω sv cols p := by
@@ -150,7 +152,7 @@ def commitRows (lv : Level) (row : Nat → List Word) (ss : List (List Bool)) : 
   (⟨rows, ss, layers⟩, layers.getLastD [])
 
 /-- **A level's commitment**: its codeword's rows, committed. -/
-def commit (unpack : E → Word) (lv : Level) (g : Nat → E) (ss : List (List Bool)) : Committed Digest × List Digest :=
+def commitLevel (unpack : E → Word) (lv : Level) (g : Nat → E) (ss : List (List Bool)) : Committed Digest × List Digest :=
   commitRows node leaf lv (codeRow ω unpack lv g) ss
 
 /-- The siblings of position p, from the leaves up, `k` of them. -/
@@ -196,11 +198,11 @@ theorem pieces_eq (width n : Nat) (tape : List Bool) :
 /-- Level l's salts, its codeword's rows' many, read from the tape after the earlier levels'. -/
 def saltsAt (sch : List Level) (tape : List Bool) (l : Nat) : List (List Bool) :=
   let start := ((sch.take l).map fun lv => 2 ^ lv.d * saltBits).sum
-  pieces saltBits (2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d) (tape.drop start)
+  pieces saltBits (2 ^ (sch.getD l noLevel).d) (tape.drop start)
 
 theorem saltsAt_eq (sch : List Level) (tape : List Bool) (l : Nat) : saltsAt saltBits sch tape l =
     let start := ((sch.take l).map fun lv => 2 ^ lv.d * saltBits).sum
-    (List.range (2 ^ (sch.getD l ⟨0, 0, 0, 0⟩).d)).map fun p => ((tape.drop (start + p * saltBits)).take saltBits) := by
+    (List.range (2 ^ (sch.getD l noLevel).d)).map fun p => ((tape.drop (start + p * saltBits)).take saltBits) := by
   simp only [saltsAt, pieces_eq, List.drop_drop]
 
 /-- Repetition r's tape: level 0's salts, which the one commitment fixes, then the repetition's own salts of the levels
@@ -216,9 +218,9 @@ variable (pack : Word → E) (unpack : E → Word)
     queries, each batched with its message. -/
 def foldLevel (sch : List Level) (l : Nat) (tape : List Bool) (cm : Committed Digest) (f : Front E) (c : FoldCoins E) :
     (Front E × Committed Digest) × (Fold Digest E × Queried Digest) :=
-  let lv := sch.getD l ⟨0, 0, 0, 0⟩
+  let lv := sch.getD l noLevel
   let (f, ms) := f.rounds true c.rounds
-  let (cm', cap) := commit ω node leaf unpack (sch.getD (l + 1) ⟨0, 0, 0, 0⟩) f.table (saltsAt saltBits sch tape (l + 1))
+  let (cm', cap) := commitLevel ω node leaf unpack (sch.getD (l + 1) noLevel) f.table (saltsAt saltBits sch tape (l + 1))
   let (f, ys) := c.samples.foldl (fun (f, ys) (z, β) =>
     let (more, y) := sample f.table z
     ((f.join more β).tabled, ys ++ [(y, ({ f with weight := more } : Front E).message)])) (f, [])
@@ -258,7 +260,7 @@ def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : Ope
   let sch := schedule S.m
   let table := memo (2 ^ (S.m - 7)) (packed pack w)
   let g := table.fn
-  let (cm, _) := commit ω node leaf unpack (sch.getD 0 ⟨0, 0, 0, 0⟩) g (saltsAt saltBits sch w.tape 0)
+  let (cm, _) := commitLevel ω node leaf unpack (sch.getD 0 noLevel) g (saltsAt saltBits sch w.tape 0)
   let (f₀, value) := firstFront S g b c
   let (f, cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f₀ cm c.folds
   (f, cm, folds, os, value, f₀)
@@ -267,7 +269,7 @@ def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : Ope
 def lastLevel (sch : List Level) (f : Front E) (cm : Committed Digest) (c : OpeningCoins E) :
     List (Said E) × List E × Queried Digest :=
   let (f, last) := f.rounds false c.rounds
-  let (_, o) := ask ω low (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩) cm c.query
+  let (_, o) := ask ω low (sch.getD (sch.length - 1) noLevel) cm c.query
   (last, (List.range (2 * f.size)).map (splitOf f.word), o)
 
 /-- **The opening**: the levels below the last, and the last level. Its first component is the openings, which are
@@ -280,12 +282,12 @@ def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCo
 /-- **The commitment** of the table: level 0's cap. -/
 def commitment (S : Constraints) (w : Witness S) : List Digest :=
   let table := memo (2 ^ (S.m - 7)) (packed pack w)
-  (commit ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) table.fn
+  (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) table.fn
     (saltsAt saltBits (schedule S.m) w.tape 0)).2
 
 omit [Extension E] in
 theorem commitment_eq (S : Constraints) (w : Witness S) : commitment ω node leaf saltBits pack unpack S w =
-    (commit ω node leaf unpack ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed pack w)
+    (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) (packed pack w)
       (saltsAt saltBits (schedule S.m) w.tape 0)).2 := by
   simp only [commitment, memo_fn]
 
@@ -316,7 +318,7 @@ def SampleCorrect : Prop := ∀ (g : Nat → E) (z : List E),
 def AskCorrect [DecidableEq Digest] : Prop := ∀ (lv : Level) (g : Nat → E) (ss : List (List Bool)) (fold : List (Wide E)) (c : QueryCoins E),
   lv.cap ≤ lv.d → ss.length = 2 ^ lv.d → (∀ s ∈ ss, s.length = saltBits) → fold.length = lv.lanes →
   (∀ e, pack (unpack e) = e) →
-  let (cm, cap) := commit ω node leaf unpack lv g ss
+  let (cm, cap) := commitLevel ω node leaf unpack lv g ss
   let (more, o) := ask ω low lv cm c
   let next := splitOf (foldLow lv.lanes (fun i => fold.getD i.val 0) (Wide.ofE ∘ g))
   paths node leaf saltBits lv cap (positions low lv c.queries) o = true ∧
@@ -328,11 +330,11 @@ def OpeningCoins.FitAt (sch : List Level) (S : Constraints) (c : OpeningCoins E)
   let fits := fun (lv : Level) (q : QueryCoins E) =>
     q.queries.length = lv.queries ∧ q.alpha.length = Nat.log2 (lv.queries - 1) + 1
   c.point.length = S.m - 7 ∧ c.folds.length = sch.length - 1 ∧
-    (∀ l (h : l < c.folds.length), (c.folds.get ⟨l, h⟩).rounds.length = (sch.getD l ⟨0, 0, 0, 0⟩).lanes ∧
+    (∀ l (h : l < c.folds.length), (c.folds.get ⟨l, h⟩).rounds.length = (sch.getD l noLevel).lanes ∧
       (c.folds.get ⟨l, h⟩).samples.length = 2 ∧
-      (∀ zb ∈ (c.folds.get ⟨l, h⟩).samples, zb.1.length = (sch.getD (l + 1) ⟨0, 0, 0, 0⟩).cols + 4) ∧
-      fits (sch.getD l ⟨0, 0, 0, 0⟩) (c.folds.get ⟨l, h⟩).query) ∧
-    c.rounds.length = 4 ∧ fits (sch.getD (sch.length - 1) ⟨0, 0, 0, 0⟩) c.query
+      (∀ zb ∈ (c.folds.get ⟨l, h⟩).samples, zb.1.length = (sch.getD (l + 1) noLevel).cols + 4) ∧
+      fits (sch.getD l noLevel) (c.folds.get ⟨l, h⟩).query) ∧
+    c.rounds.length = 4 ∧ fits (sch.getD (sch.length - 1) noLevel) c.query
 
 /-- The coins have the schedule's lengths. -/
 def OpeningCoins.Fit (S : Constraints) (c : OpeningCoins E) : Prop := c.FitAt (schedule S.m) S
@@ -344,7 +346,7 @@ def ResidualCorrect : Prop := ∀ (S : Constraints) (w : Witness S) (b : Batched
   22 ≤ S.m → S.m ≤ 35 → c.Fit S →
   let sch := schedule S.m
   let R := sch.length - 1
-  let lvAt := fun l => sch.getD l ⟨0, 0, 0, 0⟩
+  let lvAt := fun l => sch.getD l noLevel
   let f := ((openingLevels ω node leaf low saltBits pack unpack S w b c).1.rounds false c.rounds).1
   let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
   let each := (List.range R).zip c.folds

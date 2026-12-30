@@ -38,12 +38,14 @@ def front {A : Type} [Sent E A] (S : Constraints) (links : Fin (2 * S.regions.le
 /-- Each level of an opening with its cap and its queries' positions, level 0 first, as the check reads them. -/
 def levelsOf (S : Constraints) (cap : List Digest) (b : Batched E E S) (r : OpeningResponse Digest E)
     (c : OpeningCoins E) (o : Openings Digest) : List (Level × List Digest × List Nat) :=
-  (checkFrom ω packing.pack low (schedule S.m) S cap b r c o (begin b.total r.value r.first c.point c.batch)).2.2
+  (checkFrom ω packing.pack low (schedule S.m) S cap b.sums r.folds r.last r.word c o
+    (begin b.total r.value r.first c.point c.batch)).2.2
 
 theorem checkOpening_levels [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
     (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest) :
     (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 =
-      ((checkFrom ω packing.pack low (schedule S.m) S cap b r c o (begin b.total r.value r.first c.point c.batch)).2.1 &&
+      ((checkFrom ω packing.pack low (schedule S.m) S cap b.sums r.folds r.last r.word c o
+        (begin b.total r.value r.first c.point c.batch)).2.1 &&
         opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) (levelsOf packing ω low S cap b r c o) o) := rfl
 
 /-! ## The entries an opening opens -/
@@ -121,13 +123,13 @@ def extractor [DecidableEq Digest] {W : Type} (S : Constraints) (decodeList : (N
 
 /-- Row q of level 0's codeword of table z, as the honest commitment's. -/
 def codeword (S : Constraints) (z : Table S) (q : Nat) : List Word :=
-  codeRow ω packing.bit ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩) (packed packing.pack (⟨z, []⟩ : Witness S)) q
+  codeRow ω packing.bit ((schedule S.m).getD 0 noLevel) (packed packing.pack (⟨z, []⟩ : Witness S)) q
 
 /-- **The list decoder lists every table within the radius**: every table whose level-0 codeword differs from the
     word w at no more than `radius` of level 0's positions is in `decodeList w`. -/
 def ListComplete (S : Constraints) (radius : Nat) (decodeList : (Nat → List Word) → List (Table S)) : Prop :=
   ∀ (w : Nat → List Word) (z : Table S),
-    hits (List.range (2 ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d)) (fun q => w q ≠ codeword packing ω S z q) ≤ radius →
+    hits (List.range (2 ^ ((schedule S.m).getD 0 noLevel).d)) (fun q => w q ≠ codeword packing ω S z q) ≤ radius →
       z ∈ decodeList w
 
 /-! ## The three events the proofs tree bounds apart -/

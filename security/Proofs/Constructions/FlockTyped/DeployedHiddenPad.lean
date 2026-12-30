@@ -50,7 +50,7 @@ abbrev xhatAt (cols p i : ℕ) : F128 := xhat omega (svTable omega (cols + 1)) (
 
 theorem xhatAt_eq (cols p i : ℕ) : xhatAt cols p i = ∏ j ∈ range (cols + 1),
     if i.testBit j then (whats omega (svTable omega (cols + 1)) p (cols + 1)).getD j 0 else 1 := by
-  rw [xhatAt, xhat, foldl_bits, one_mul]
+  rw [xhatAt, xhat, xhatFrom, foldl_bits, one_mul]
 
 theorem xhatAt_top (cols p i : ℕ) (h0 : 0 < i) (hi : i < 2 ^ (cols + 1)) :
     xhatAt cols p i = xhatAt cols p (i - 2 ^ i.log2) * (whats omega (svTable omega (cols + 1)) p (cols + 1)).getD i.log2 0 := by

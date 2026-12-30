@@ -1,3 +1,4 @@
+import constructions.FlockTyped.Memo
 import constructions.FlockTyped.OpeningPaths
 import constructions.FlockTyped.Zerocheck
 
@@ -123,37 +124,65 @@ theorem basisAt_sum (n : Nat) (b : Nat → E) (point : List (Wide E)) :
     basisAt n b point = (List.range (2 ^ n)).foldl (fun acc y => acc + eqList point y * b y) (0 : Wide E) := by
   simp only [basisAt, eqTable_mod]; rfl
 
-/-- **The last word's weight** at y: the basis, the out-of-domain samples' and the queries' weights, each at the
-    coins that folded what it reads. `initial` is level 0's lane coins, `levels` the others'. -/
-def residual (ω : Nat → E) (n ext : Nat) (b : Nat → E) (initial : List (Wide E)) (levels : List (List (Wide E)))
-    (samples : List (Sample E)) (cons : List (Consistency E)) (y : Nat) : Wide E :=
+/-- The batched basis as the last word's weight reads it: from a point, what `basisAt` gives at that point followed by y's
+    bits, for each y. -/
+abbrev BasisSums (E : Type) := List (Wide E) → Memo (Wide E)
+
+/-- The sums of the basis b, each computed where it is read. -/
+def sumsOf (n ext : Nat) (b : Nat → E) : BasisSums E := fun point =>
+  ⟨2 ^ ext, fun y => basisAt n b (point ++ (List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide E) else 0)⟩
+
+/-- A batched claim's basis as the opening's check reads it. -/
+def Batched.sums {S : Constraints} (b : Batched E A S) : BasisSums E :=
+  sumsOf (S.m - 7) (lastCols S.m) fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
+
+/-- What the last word's weight reads at every y, computed once: the coins that folded the original table, the splits'
+    product; a sample's fixed factor and its other coordinates, numbered; and a level's queries, each its fixed factor
+    and its subspace values at y's bits, with their two factors. -/
+structure ResidualParts (E : Type) where
+  (orig : List (Wide E))
+  (split : Wide E)
+  (samples : List (Wide E × List (Nat × E)))
+  (cons : List (List (Wide E × List (Nat × E)) × Wide E × E))
+
+/-- The weight's parts: `initial` is level 0's lane coins, `levels` the others', and each sample and each level's queries
+    are weighed at the coins that folded what they read. -/
+def residualParts (ω : Nat → E) (n ext : Nat) (initial : List (Wide E)) (levels : List (List (Wide E)))
+    (samples : List (Sample E)) (cons : List (Consistency E)) : ResidualParts E :=
   let orig := levels.foldl (fun acc l => acc ++ l.tail) initial
   let heads := levels.map (·.headD 0)
   let prodFrom := fun (a : Nat) => (heads.drop a).foldl (fun acc c => acc * cff c) (1 : Wide E)
-  let bits := (List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide E) else 0
   let sv := svTable ω (n + 1)
-  let ood := fun (o : Sample E) =>
+  let sample := fun (o : Sample E) =>
     let (fixed, scale) := match o.split with
       | none => (orig, prodFrom 0)
       | some s => ((levels.drop s).foldl (fun acc l => if acc.isEmpty then l else acc ++ l.tail) [], prodFrom (s + 1))
     let head := (List.range fixed.length).foldl (fun acc t =>
       acc * (1 + Wide.ofE (o.point.getD t 0) + fixed.getD t 0)) (1 : Wide E)
-    let tail := (List.range ext).foldl (fun acc j =>
-      let zj := o.point.getD (fixed.length + j) 0
-      acc * (if (y >>> j) % 2 = 1 then zj else 1 + zj)) (1 : E)
-    head * scale * o.β * tail
+    (head * scale * o.β, (List.range ext).map fun j => (j, o.point.getD (fixed.length + j) 0))
   let query := fun (cs : Consistency E) =>
     let fixed := (levels.drop cs.start).foldl (fun acc l => acc ++ l.tail) []
-    let add := cs.positions.zipIdx.foldl (fun acc (p, j) =>
+    (cs.positions.zipIdx.map fun (p, j) =>
       let wh := whats ω sv p cs.cols
       let pj := (List.range fixed.length).foldl (fun acc i =>
         acc * (1 + fixed.getD i 0 * Wide.ofE (1 + wh.getD i 0))) (1 : Wide E)
-      let tj := (List.range ext).foldl (fun acc i =>
-        if (y >>> i) % 2 = 1 then acc * wh.getD (fixed.length + i) 0 else acc) (1 : E)
-      acc + pj * eqList cs.alpha j * tj) (0 : Wide E)
-    add * prodFrom cs.start * cs.β
-  let r := samples.foldl (fun r o => r + ood o) (basisAt n b (orig ++ bits) * prodFrom 0)
-  cons.foldl (fun r cs => r + query cs) r
+      (pj * eqList cs.alpha j, (List.range ext).map fun i => (i, wh.getD (fixed.length + i) 0)),
+      prodFrom cs.start, cs.β)
+  ⟨orig, prodFrom 0, samples.map sample, cons.map query⟩
+
+/-- **The last word's weight** at y, from its parts: the basis, the out-of-domain samples' and the queries' weights. -/
+def ResidualParts.at (r : ResidualParts E) (basis : Memo (Wide E)) (y : Nat) : Wide E :=
+  let out := r.samples.foldl (fun out (scale, zs) =>
+    out + scale * zs.foldl (fun acc (j, zj) => acc * (if (y >>> j) % 2 = 1 then zj else 1 + zj)) (1 : E)) (basis.fn y * r.split)
+  r.cons.foldl (fun out (queries, split, β) =>
+    out + queries.foldl (fun acc (pj, wh) =>
+      acc + pj * wh.foldl (fun acc (i, w) => if (y >>> i) % 2 = 1 then acc * w else acc) (1 : E)) (0 : Wide E) * split * β) out
+
+/-- The last word's weight at y, of the basis b. -/
+def residual (ω : Nat → E) (n ext : Nat) (b : Nat → E) (initial : List (Wide E)) (levels : List (List (Wide E)))
+    (samples : List (Sample E)) (cons : List (Consistency E)) (y : Nat) : Wide E :=
+  let parts := residualParts ω n ext initial levels samples cons
+  parts.at (sumsOf n ext b parts.orig) y
 
 /-- **The last equation**: the word, two words a number, against its weight, is the claim. -/
 def lastEquation (ext : Nat) (weight : Nat → Wide E) (word : List A) (claim : Wide A) : List (Equation A) :=
@@ -195,35 +224,42 @@ def level (l : Nat) (lv : Level) (f : Fold Digest A) (c : FoldCoins E) (o : Quer
     { s with claim := join s.claim ⟨y, Sent.zero E⟩ m β, samples := s.samples ++ [⟨z, β, some l⟩] }) s
   query pack low l lv c.rounds o c.query (some f.batch) s
 
-/-- **The opening's check from level 0's start**, at the schedule `sch`: the levels below the last, the last level
-    and its word. It gives the last equation; that the lists have the schedule's lengths; and each level with its cap
+/-- **The opening's check from level 0's start**, at the schedule `sch`: the levels below the last, the last level's
+    messages and its word, the basis read by its sums. It gives the last equation; that the lists have the schedule's lengths; and each level with its cap
     and its queries' positions, whose paths `opened` verifies. -/
-def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (b : Batched E A S) (r : OpeningResponse Digest A)
-    (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) :
+def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) :
     List (Equation A) × Bool × List (Level × List Digest × List Nat) :=
   let n := S.m - 7
   let ext := lastCols S.m
   let R := sch.length - 1
-  let (s, caps, pos) := ((List.range R).zip (r.folds.zip c.folds)).foldl (fun (s, caps, pos) (l, f, fc) =>
-    let (s, p) := level pack low l (sch.getD l ⟨0, 0, 0, 0⟩) f fc (o.getD l ⟨[], [], []⟩) s
+  let (s, caps, pos) := ((List.range R).zip (folds.zip c.folds)).foldl (fun (s, caps, pos) (l, f, fc) =>
+    let (s, p) := level pack low l (sch.getD l noLevel) f fc (o.getD l ⟨[], [], []⟩) s
     (s, caps ++ [f.cap], pos ++ [p])) (start, [cap], [])
-  let s := { s with claim := lanes s.claim r.last c.rounds, levels := s.levels ++ [c.rounds] }
-  let (s, p) := query pack low R (sch.getD R ⟨0, 0, 0, 0⟩) c.rounds (o.getD R ⟨[], [], []⟩) c.query none s
+  let s := { s with claim := lanes s.claim last c.rounds, levels := s.levels ++ [c.rounds] }
+  let (s, p) := query pack low R (sch.getD R noLevel) c.rounds (o.getD R ⟨[], [], []⟩) c.query none s
   let initial := (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds
-  let weight := residual ω n ext (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) initial s.levels
-    s.samples s.cons
-  let shapes := r.folds.length == R && c.folds.length == R && o.length == R + 1 && r.last.length == 4 &&
-    r.word.length == 2 ^ (ext + 1) && r.folds.all (·.samples.length == 2)
-  (lastEquation ext weight r.word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
+  let parts := residualParts ω n ext initial s.levels s.samples s.cons
+  let weight := parts.at (basis parts.orig)
+  let shapes := folds.length == R && c.folds.length == R && o.length == R + 1 && last.length == 4 &&
+    word.length == 2 ^ (ext + 1) && folds.all (·.samples.length == 2)
+  (lastEquation ext weight word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
 
-/-- **The opening's check**: level 0's start, then `checkFrom` at the schedule. Its equations are the last one's; its
-    bit, that the lists have the schedule's lengths and every path verifies, each row its level's lanes. -/
+/-- **The opening's check** of a claim given by its total and its basis's sums: level 0's start, then `checkFrom` at the
+    schedule. Its equations are the last one's; its bit, that the lists have the schedule's lengths and every path
+    verifies, each row its level's lanes. -/
+def checkOpeningOn [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
+    (cap : List Digest) (total : A) (basis : BasisSums E) (r : OpeningResponse Digest A) (c : OpeningCoins E)
+    (o : Openings Digest) : List (Equation A) × Bool :=
+  let (eqs, shapes, levels) := checkFrom ω pack low (schedule S.m) S cap basis r.folds r.last r.word c o
+    (begin total r.value r.first c.point c.batch)
+  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o)
+
+/-- The opening's check of a batched claim. -/
 def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
     (cap : List Digest) (b : Batched E A S) (r : OpeningResponse Digest A) (c : OpeningCoins E) (o : Openings Digest) :
     List (Equation A) × Bool :=
-  let (eqs, shapes, levels) := checkFrom ω pack low (schedule S.m) S cap b r c o
-    (begin b.total r.value r.first c.point c.batch)
-  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o)
+  checkOpeningOn ω pack low node leaf saltBits S cap b.total b.sums r c o
 
 end check
 

@@ -89,7 +89,7 @@ theorem level_tracks [DecidableEq Digest] (sch : List Level) (l : ℕ) (tape : L
     (hsalt : ∀ t ∈ saltsAt saltBits sch tape l, t.length = saltBits) (hpack : ∀ e, pack (unpack e) = e)
     (hs : s.claim = (f.inner, f.message)) :
     let lv := sch.getD l ⟨0, 0, 0, 0⟩
-    let cm := commit ω node leaf unpack lv g (saltsAt saltBits sch tape l)
+    let cm := commitLevel ω node leaf unpack lv g (saltsAt saltBits sch tape l)
     let c : FoldCoins F := ⟨rounds, [(z₁, β₁), (z₂, β₂)], q⟩
     let res := foldLevel ω node leaf low saltBits unpack sch l tape cm.1 f c
     (level pack low l lv res.2.1 c res.2.2 s).1.claim = (res.1.1.inner, res.1.1.message) ∧

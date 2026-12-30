@@ -23,10 +23,10 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
   (ω : Nat → E) (pack : Word → E) (low : E → Nat) {Digest : Type}
 
 /-- Every level's positions in `checkFrom` are below 2^D, D at least every level's d in the schedule. -/
-theorem checkFrom_positions (sch : List Level) (S : Constraints) (cap : List Digest) (b : Batched E A S)
-    (r : OpeningResponse Digest A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) (D : Nat)
+theorem checkFrom_positions (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) (D : Nat)
     (le : ∀ l, (sch.getD l ⟨0, 0, 0, 0⟩).d ≤ D) :
-    ∀ L ∈ (checkFrom ω pack low sch S cap b r c o start).2.2, ∀ x ∈ L.2.2, x < 2 ^ D := by
+    ∀ L ∈ (checkFrom ω pack low sch S cap basis folds last word c o start).2.2, ∀ x ∈ L.2.2, x < 2 ^ D := by
   have lt : ∀ l coins, ∀ x ∈ positions low (sch.getD l ⟨0, 0, 0, 0⟩) coins, x < 2 ^ D := fun l coins x hx =>
     Nat.lt_of_lt_of_le (positions_lt low _ coins x hx) (Nat.pow_le_pow_right (by omega) (le l))
   intro L hL x hx

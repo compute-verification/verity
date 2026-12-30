@@ -51,8 +51,8 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] (ω : Nat �
 /-- **The padding's codeword** at the domain's point p: (Σ_i μ_i·X_i(ω_p))·(c + Ŵ_cols(ω_p)), X_i the novel basis's
     polynomials over cols + 1 bits and c the padding polynomial's constant. -/
 def padAt {V : Type} [Add V] [HMul V E V] (zero : V) (c : E) (cols : Nat) (mu : List V) (p : Nat) : V :=
-  let sv := svTable ω (cols + 1)
-  mu.zipIdx.foldl (fun acc (v, i) => acc + v * xhat ω sv (cols + 1) p i) zero * (c + (whats ω sv p (cols + 1)).getD cols 0)
+  let wh := whats ω (svTable ω (cols + 1)) p (cols + 1)
+  mu.zipIdx.foldl (fun acc (v, i) => acc + v * xhatFrom wh (cols + 1) i) zero * (c + wh.getD cols 0)
 
 /-- The extra lanes as a table of four lanes: entry 4c + e is extra lane e at column c. -/
 def Blinds.table (bl : Blinds E) : Nat → E := fun i => bl.extra (i % extraLanes) (i / extraLanes)
@@ -84,13 +84,13 @@ variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest
 
 /-- **Level 0's hidden commitment** of the table: its rows hidden, at the masked schedule. -/
 def hiddenCommit (S : Constraints) (w : Witness S) (bl : Blinds E) : Committed Digest × List Digest :=
-  let lv := (hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩
+  let lv := (hiddenSchedule S.m).getD 0 noLevel
   let table := memo (2 ^ (S.m - 7)) (packed pack w)
   commitRows node leaf lv (hiddenRow ω c unpack lv bl table.fn) (saltsAt saltBits (hiddenSchedule S.m) w.tape 0)
 
 theorem hiddenCommit_eq (S : Constraints) (w : Witness S) (bl : Blinds E) :
     hiddenCommit ω c node leaf saltBits pack unpack S w bl =
-      let lv := (hiddenSchedule S.m).getD 0 ⟨0, 0, 0, 0⟩
+      let lv := (hiddenSchedule S.m).getD 0 noLevel
       commitRows node leaf lv (hiddenRow ω c unpack lv bl (packed pack w))
         (saltsAt saltBits (hiddenSchedule S.m) w.tape 0) := by
   simp only [hiddenCommit, memo_fn]
