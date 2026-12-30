@@ -12,13 +12,6 @@ open FlockSoundness FlockSoundness.Refine Verity
 open _root_.Flock (F128 Stmt Setup Round Transcript Switched)
 open _root_.Flock.RecAlgebra (Fits)
 
-theorem RowsAre.append {k : ℕ} {c d : Array (String × _root_.Flock.Zk.Lin)}
-    {l m : List (Equation (Affine F128 k))} (a : RowsAre c l) (b : RowsAre d m) :
-    RowsAre (c ++ d) (l ++ m) := by
-  unfold RowsAre
-  rw [Array.toList_append]
-  exact List.rel_append a b
-
 /-- The typed masked front on a decoded proof and a record's rounds; no part of it reads the opening. -/
 def frontAt (S : Constraints) (points : Array (Array F128)) (p : _root_.Flock.Proof) (o : HiddenResponse ByteArray F128 F128)
     (oc : OpeningCoins F128) (R : Array Round) :=
