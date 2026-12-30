@@ -1,7 +1,4 @@
-import constructions.FlockTyped.Zerocheck
-import constructions.FlockTyped.OpeningProver
-import constructions.FlockTyped.RingSwitch
-import constructions.FlockTyped.Link
+import constructions.FlockTyped.Extractor
 import constructions.Common.Response
 import security.Definitions.Argument
 import security.Definitions.Finite
@@ -45,12 +42,6 @@ variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 �
 
 /-! ## One repetition, and the session -/
 
-/-- The claims the ring switch takes, in order: lincheck's, zerocheck's c, the link claims. -/
-def gather {A : Type} {S : Constraints} (ab c : Claim E A S) (links : Fin (2 * S.regions.length) → Claim E A S)
-    (i : Fin S.claims) : Claim E A S :=
-  if h : i.val < 2 then (if i.val = 0 then ab else c)
-  else links ⟨i.val - 2, by have := i.isLt; unfold Constraints.claims at this; omega⟩
-
 def repetition [Inhabited Digest] (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
     (c : RepetitionCoins E S) : Openings Digest × RepetitionResponse Digest E E S :=
   let (ev, zr) := zerocheck lagrange skip pinned S w.table c.zerocheck
@@ -62,10 +53,8 @@ def repetition [Inhabited Digest] (S : Constraints) (w : Witness S) (links : Fin
 def checkRepetition [DecidableEq Digest] {A : Type} [Sent E A] (S : Constraints) (r : List Digest) (links : Fin (2 * S.regions.length) → Claim E A S)
     (m : RepetitionResponse Digest E A S) (c : RepetitionCoins E S) :
     (Openings Digest → List (Equation A) × Bool) × List (Equation A) × Product A :=
-  let (ev, p) := checkZerocheck skip pinned S m.zerocheck c.zerocheck
-  let (ab, e₂) := checkLincheck lagrange S ev m.lincheck c.lincheck
-  let (b, e₃) := checkRingSwitch packing S (gather ab (ev.cClaim lagrange) links) m.ringSwitch c.ringSwitch
-  (checkOpening ω packing.pack low node leaf saltBits S r b m.opening c.opening, e₂ ++ e₃, p)
+  let f := front lagrange skip pinned packing S links m c
+  (checkOpening ω packing.pack low node leaf saltBits S r f.1 m.opening c.opening, f.2)
 local notation "rep" => repetition lagrange skip pinned packing ω node leaf saltBits low
 local notation "checkRep" => checkRepetition lagrange skip pinned packing ω node leaf saltBits low
 
@@ -114,25 +103,47 @@ def Completeness [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] (s : Ci
 /-- Each phase's error, a count over its own draws: the link points', or one repetition's coins. -/
 structure Errors where (link zerocheck lincheck ringSwitch opening : Nat)
 
-/-- **The error's shape**, over L link points, R coins of one repetition and K seeds: the link's, plus one
-    repetition's (its four phases') times the other's, each scaled to the product of draws, plus the commitment's
-    break and the extractor's failures. -/
-def Errors.bound (e : Errors) (L R K broken lost : Nat) : Nat :=
-  (e.link * R ^ 2 + (e.zerocheck + e.lincheck + e.ringSwitch + e.opening) ^ 2 * L) * K + broken + lost
+/-- **The error's shape** over L link points, R coins of one repetition, K seeds and lists of at most `list` tables:
+    the link's at each listed table times both repetitions' coins, plus one repetition's error (its front's at each
+    listed table, plus its opening's) times the other's at each link point, all times the seeds. -/
+def Errors.bound (e : Errors) (L R K list : Nat) : Nat :=
+  (list * e.link * R ^ 2 + (list * (e.zerocheck + e.lincheck + e.ringSwitch) + e.opening) ^ 2 * L) * K
 
-/-- **Knowledge soundness** on the protocol `run`, the run of any prover against it on the verifier's coins:
-    the draws on which it is accepted and the extractor finds no opening of the statement are within
-    `Errors.bound`. -/
-def KnowledgeSoundness (s : CircuitStatement D commit) {Prover Transcript Seed : Type}
-    (run : Prover → SessionCoins E (constraints s) → Transcript) (accepted : Transcript → Prop)
-    (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s))) (seeds : List Seed)
-    (efficient : (Unit → Seed → Extractor (SessionCoins E (constraints s)) Transcript (Opening D (Blind := Blind))) → Prop)
-    (e : Errors) (broken lost : Prover → Nat) : Prop :=
-  let draws := (Transfer.pairs (Transfer.pairs points (Transfer.pairs coins coins)) seeds).map
-    fun ((p, r₁, r₂), k) => ((⟨p, r₁, r₂⟩ : SessionCoins E (constraints s)), k)
-  KnowledgeSound (Statement := Unit) (fun _ a => Relation D eval commit s a) id (fun P c _ => run P c)
-    (fun _ t => accepted t) efficient
-    (fun P _ E => hits draws E ≤ e.bound points.length coins.length seeds.length (broken P) (lost P))
+/-- The draws: link points, both repetitions' coins, and the extractor's seed, a list of coins for its reruns. -/
+def seededDraws {S : Constraints} (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S))
+    (seeds : List (List (SessionCoins E S))) : List (SessionCoins E S × List (SessionCoins E S)) :=
+  (Transfer.pairs (Transfer.pairs points (Transfer.pairs coins coins)) seeds).map
+    fun ((p, r₁, r₂), k) => (⟨p, r₁, r₂⟩, k)
+
+/-- **Knowledge soundness** on `run`, any prover's response as a function of the coins (none where it stops), against
+    the extractor `extractor`: for every choice of the words above level 0, each a function of `before w l`, the
+    coins drawn before repetition w's level-l cap is sent, the draws on which Flock accepts and the extractor finds
+    no opening of the statement number at most `Errors.bound`, plus the draws on which the run is broken, unbound at
+    those words, or lost. -/
+def KnowledgeSoundness [DecidableEq E] [DecidableEq Digest] (s : CircuitStatement D commit) {Prover X : Type}
+    (run : Prover → SessionCoins E (constraints s) → Option (SessionResponse Digest E E (constraints s)))
+    (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
+    (points : List (LinkPoints E (constraints s))) (coins : List (RepetitionCoins E (constraints s)))
+    (seeds : List (List (SessionCoins E (constraints s))))
+    (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
+      (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind))) → Prop)
+    (e : Errors) (list : Nat) : Prop :=
+  let S := constraints s
+  let draws := seededDraws points coins seeds
+  let fresh := fun (P : Prover) (c : SessionCoins E S) => ((c, run P c) : RunTranscript (E := E) (Digest := Digest) S)
+  KnowledgeSound (Statement := Unit) (Prover := Prover) (fun _ a => Relation D eval commit s a) id
+    (fun P c _ => fresh P c)
+    (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
+      (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
+      (constraints := constraints) s m t.1) efficient
+    (fun P _ event => ∀ words : Fin 2 → Nat → X → Nat → List Word,
+      hits draws event ≤ e.bound points.length coins.length seeds.length list +
+      hits draws (fun d => Broken lagrange skip pinned packing ω node leaf saltBits low S (d.2.map (fresh P))
+        (fresh P d.1)) +
+      hits draws (fun d => Unbound lagrange skip pinned packing ω node leaf saltBits low S
+        (fun w l => words w l (before w l d.1)) (fresh P d.1)) +
+      hits draws (fun d => Lost lagrange skip pinned packing ω node leaf saltBits low S (d.2.map (fresh P))
+        (fresh P d.1)))
 
 /-! ## Each phase's law, in the form of `noisyMatmul_correct`: the check of the computation's own response
     returns its first component, with equations that hold; and a true claim in gives a true claim out. -/
