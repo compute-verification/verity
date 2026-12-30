@@ -86,6 +86,8 @@ import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
 import Proofs.Constructions.FlockTyped.DeployedInnerFrames
 import Proofs.Constructions.FlockTyped.TurnsLaw
+import Proofs.Constructions.FlockTyped.DrawsBack
+import Proofs.Constructions.FlockTyped.ConversationLaw
 
 /-!
 # Flock's two sumchecks: their laws and ties

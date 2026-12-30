@@ -26,17 +26,17 @@ theorem actions_draw : ∀ (ts : List Move) (r k m : Nat) (pre : List (∀ n, Lo
         exact absurd rfl other
       | cons y pre =>
         obtain ⟨j, bits, lt, eq⟩ := actions_draw ts (r + 1) k m pre a (List.cons_prefix_cons.mp sub).2 n other
-        exact ⟨j, bits, by simp only [drawsIn, List.take_succ_cons, List.countP_cons] at lt ⊢; omega, eq⟩
+        exact ⟨j, bits, by simp only [drawsIn, List.take_succ_cons, List.countP_cons, Move.isDraw] at lt ⊢; omega, eq⟩
     | draw b =>
       rw [actions, List.take_succ_cons] at sub
       cases pre with
       | nil =>
         have := (List.cons_prefix_cons.mp sub).1
         subst this
-        exact ⟨k, b, by simp [drawsIn], rfl⟩
+        exact ⟨k, b, by simp [drawsIn, Move.isDraw], rfl⟩
       | cons y pre =>
         obtain ⟨j, bits, lt, eq⟩ := actions_draw ts r (k + 1) m pre a (List.cons_prefix_cons.mp sub).2 n other
-        exact ⟨j, bits, by simp only [drawsIn, List.take_succ_cons, List.countP_cons] at lt ⊢; simp at lt ⊢; omega, eq⟩
+        exact ⟨j, bits, by simp only [drawsIn, List.take_succ_cons, List.countP_cons, Move.isDraw] at lt ⊢; simp at lt ⊢; omega, eq⟩
 
 /-- **(b) The order** (`OrderLaw`). -/
 theorem order_law : OrderLaw := by
@@ -92,7 +92,7 @@ theorem split_draws : ∀ (ts : List Move) (r k : Nat) (h : Log) (hs ms : List M
         have st : said (turn σ prover (coinInput d) [] h (fun _ => .atParty prover (.ask (.reply r)) fun m _ => some m)) =
             (hs ++ [m]).map some := by rw [said_turn, pre, reply]; simp
         have ih := split_draws ts (r + 1) k _ (hs ++ [m]) ms st (by rw [eq', said_append, st, rest]; simp)
-        simpa [split, drawsIn, List.countP_cons] using ih
+        simpa [split, drawsIn, List.countP_cons, Move.isDraw] using ih
     | draw b =>
       rw [actions, List.foldl_cons] at eq
       obtain ⟨u', eq', len'⟩ := turns_append σ prover (coinInput d) [] (actions r (k + 1) ts) (turn σ prover (coinInput d) [] h _)
@@ -123,7 +123,7 @@ theorem split_draws : ∀ (ts : List Move) (r k : Nat) (h : Log) (hs ms : List M
         have ih := split_draws ts r (k + 1) _ (hs ++ [m]) ms st (by rw [eq', said_append, st, rest]; simp)
         obtain ⟨i₁, i₂⟩ := ih
         refine ⟨?_, ?_⟩
-        · simp only [split, drawsIn, List.take_length, List.countP_cons] at i₁ i₂ ⊢
+        · simp only [split, drawsIn, List.take_length, List.countP_cons, Move.isDraw] at i₁ i₂ ⊢
           rw [i₁]
           have : d.drop k = m :: d.drop (k + 1) := by
             rw [List.drop_eq_getElem_cons (List.getElem?_eq_some_iff.mp drawn).1]
@@ -131,7 +131,7 @@ theorem split_draws : ∀ (ts : List Move) (r k : Nat) (h : Log) (hs ms : List M
             exact (List.getElem?_eq_some_iff.mp drawn).2
           rw [this]
           simp
-        · simp only [split, drawsIn, List.take_length, List.countP_cons] at i₂ ⊢
+        · simp only [split, drawsIn, List.take_length, List.countP_cons, Move.isDraw] at i₂ ⊢
           simp [i₂]
 
 /-- **The verdict is the test's**: a run is accepted exactly where every move's message comes and the decision on the

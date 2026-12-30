@@ -127,7 +127,11 @@ def verdictRun (ts : List Move) (decide : Message → List Message → Bool) (σ
   Common.outcome σ prover (coinInput drawn) [] (converse ts decide)
 
 /-- The draws among the first m moves. -/
-def drawsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP fun | .draw _ => true | .send => false
+def Move.isDraw : Move → Bool
+  | .draw _ => true
+  | .send => false
+
+def drawsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP Move.isDraw
 
 /-- **(b) The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
 moves give the same first t + 1 messages. A message of the prover's is its reply to every message before it. -/

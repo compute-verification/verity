@@ -151,11 +151,15 @@ def queryDraws (q : QueryCoins E) : List Message :=
   [(Format.count num q.queries.length).write q.queries, (Format.count num q.alpha.length).write q.alpha,
     (num).write q.batch]
 
+/-- A level's draws below the last: its lanes, each sample's point and batching coin, its queries'. -/
+def foldDraws (f : FoldCoins E) : List Message :=
+  f.rounds.map (num).wide.write ++
+    (f.samples.flatMap fun (z, β) => [(Format.count num z.length).write z, (num).write β]) ++
+    queryDraws coin numberBits f.query
+
 def openingDraws (c : OpeningCoins E) : List Message :=
   [(Format.count num c.point.length).write c.point, (num).write c.batch] ++
-    (c.folds.flatMap fun f => f.rounds.map (num).wide.write ++
-      (f.samples.flatMap fun (z, β) => [(Format.count num z.length).write z, (num).write β]) ++
-      queryDraws coin numberBits f.query) ++
+    c.folds.flatMap (foldDraws coin numberBits) ++
     c.rounds.map (num).wide.write ++ queryDraws coin numberBits c.query
 
 def repetitionDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
@@ -176,18 +180,21 @@ def readQuery (lv : Level) : Draws (QueryCoins E) := do
   let batch ← Draws.next num
   pure ⟨queries, alpha, batch⟩
 
+/-- Level l's coins below the last: its lanes, the next table's two points with their batching coins, its queries'. -/
+def readFoldCoins (m l : Nat) : Draws (FoldCoins E) := do
+  let rounds ← listM (Draws.next (num).wide) (lanesAt m l)
+  let z := (levelAt m (l + 1)).cols + 4
+  let z₀ ← Draws.next (Format.count num z)
+  let β₀ ← Draws.next num
+  let z₁ ← Draws.next (Format.count num z)
+  let β₁ ← Draws.next num
+  let query ← readQuery coin numberBits (levelAt m l)
+  pure ⟨rounds, [(z₀, β₀), (z₁, β₁)], query⟩
+
 def readOpeningCoins (m : Nat) : Draws (OpeningCoins E) := do
   let point ← Draws.next (Format.count num (m - 7))
   let batch ← Draws.next num
-  let folds ← (List.range (levelsAt m - 1)).mapM fun l => do
-    let rounds ← listM (Draws.next (num).wide) (lanesAt m l)
-    let z := (levelAt m (l + 1)).cols + 4
-    let z₀ ← Draws.next (Format.count num z)
-    let β₀ ← Draws.next num
-    let z₁ ← Draws.next (Format.count num z)
-    let β₁ ← Draws.next num
-    let query ← readQuery coin numberBits (levelAt m l)
-    pure (⟨rounds, [(z₀, β₀), (z₁, β₁)], query⟩ : FoldCoins E)
+  let folds ← (List.range (levelsAt m - 1)).mapM (readFoldCoins coin numberBits m)
   let rounds ← listM (Draws.next (num).wide) (lanesAt m (levelsAt m - 1))
   let query ← readQuery coin numberBits (levelAt m (levelsAt m - 1))
   pure ⟨point, batch, folds, rounds, query⟩
