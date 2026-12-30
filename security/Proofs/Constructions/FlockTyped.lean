@@ -340,7 +340,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
 * `DeployedSkip`: the skip domain's polynomials from interpolation at its nodes, at the deployed skip domain
-  (`skipPolynomials_of_nodes`, `Deployed.skipPolynomials`).
+  (`skipPolynomials_of_nodes`, `Deployed.skipPolynomials` at `skipPoints`, `skipW`, `skipO`, `skipV`).
 
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement

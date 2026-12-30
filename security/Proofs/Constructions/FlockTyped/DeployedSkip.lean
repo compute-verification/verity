@@ -3,7 +3,8 @@ import Proofs.Constructions.FlockTyped.SkipSound
 
 /-! The skip domain's polynomials (`SkipPolynomials`) from interpolation at its nodes (`skipPolynomials_of_nodes`): the
 Lagrange bases on the skip points and on the output nodes, and the output nodes' bases times the skip points'
-vanishing polynomial; at the deployed skip domain, through `read` (`Deployed.skipPolynomials`). -/
+vanishing polynomial; at the deployed skip domain, through `read` (`Deployed.skipPolynomials`), beside the deployed
+fixed coordinates' (`Deployed.pinned_independent`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Polynomial
@@ -72,26 +73,43 @@ end nodes
 namespace Deployed
 open _root_.Flock (F128)
 
+/-- The deployed field read into F128's polynomials. -/
+noncomputable def toF128 : FlockLevel3.GF128 →+* F128 := read.symm.toRingHom
+
+/-- The deployed skip points, in F128. -/
+noncomputable def skipPoints (k : Fin 64) : F128 := read.symm (FlockLevel3.nodeS k)
+
+/-- The deployed skip weights' polynomials: the Lagrange bases on the skip points. -/
+noncomputable def skipW (s : Fin 64) : F128[X] := (Lagrange.basis Finset.univ FlockLevel3.nodeS s).map toF128
+
+/-- The deployed output weights' polynomials: the Lagrange bases on the output nodes. -/
+noncomputable def skipO (i : Fin 64) : F128[X] := (Lagrange.basis Finset.univ FlockLevel3.nodeΛ i).map toF128
+
+/-- The deployed vanishing weights' polynomials: an output node's basis times the skip points' vanishing polynomial,
+    1 at the node. -/
+noncomputable def skipV (i : Fin 64) : F128[X] :=
+  (C (((∏ s, (X - C (FlockLevel3.nodeS s))).eval (FlockLevel3.nodeΛ i))⁻¹) * (∏ s, (X - C (FlockLevel3.nodeS s))) *
+    Lagrange.basis Finset.univ FlockLevel3.nodeΛ i).map toF128
+
 /-- **The deployed skip domain's polynomials**: `skipPolynomials_of_nodes` at `FlockLevel3`'s nodes and weights,
     read back into F128. -/
-theorem skipPolynomials : ∃ (d : Fin 64 → F128) (W O V : Fin 64 → F128[X]), SkipPolynomials lagrange skip d W O V := by
+theorem skipPolynomials : SkipPolynomials lagrange skip skipPoints skipW skipO skipV := by
   obtain ⟨w1, w2, w3, o1, o2, v1, v2, v3⟩ := skipPolynomials_of_nodes FlockLevel3.nodeS FlockLevel3.nodeΛ
     FlockLevel3.nodeS_injective FlockLevel3.nodeΛ_injective FlockLevel3.nodeS_ne_nodeΛ FlockLevel3.lagS
     FlockLevel3.lagΛ FlockLevel3.combW FlockLevel3.lagS_interp FlockLevel3.lagΛ_interp FlockLevel3.combW_interp
-  let f : FlockLevel3.GF128 →+* F128 := read.symm.toRingHom
-  have ev : ∀ (p : FlockLevel3.GF128[X]) (e : F128), (p.map f).eval e = read.symm (p.eval (read e)) := fun p e => by
-    rw [Polynomial.eval_map, show e = f (read e) from (read.symm_apply_apply e).symm, eval₂_at_apply]
-    simp [f]
-  have deg : ∀ p : FlockLevel3.GF128[X], (p.map f).natDegree = p.natDegree :=
+  have ev : ∀ (p : FlockLevel3.GF128[X]) (e : F128), (p.map toF128).eval e = read.symm (p.eval (read e)) :=
+    fun p e => by
+      rw [Polynomial.eval_map, show e = toF128 (read e) from (read.symm_apply_apply e).symm, eval₂_at_apply]
+      simp [toF128]
+  have deg : ∀ p : FlockLevel3.GF128[X], (p.map toF128).natDegree = p.natDegree :=
     fun p => natDegree_map_eq_of_injective read.symm.injective p
-  refine ⟨fun k => read.symm (FlockLevel3.nodeS k), _, _, _,
-    ⟨fun s => (deg _).trans_le (w1 s), fun s k => ?_, fun e s => ?_, fun i => (deg _).trans_le (o1 i),
-      fun e i => ?_, fun i => (deg _).trans_le (v1 i), fun e i => ?_, fun i k => ?_⟩⟩
-  · rw [ev, RingEquiv.apply_symm_apply, w2]; split_ifs <;> simp
-  · rw [ev, ← w3]; exact (read.symm_apply_apply _).symm
-  · rw [ev, ← o2]; exact (read.symm_apply_apply _).symm
-  · rw [ev, ← v2]; exact (read.symm_apply_apply _).symm
-  · rw [ev, RingEquiv.apply_symm_apply, v3, map_zero]
+  refine ⟨fun s => (deg _).trans_le (w1 s), fun s k => ?_, fun e s => ?_, fun i => (deg _).trans_le (o1 i),
+      fun e i => ?_, fun i => (deg _).trans_le (v1 i), fun e i => ?_, fun i k => ?_⟩
+  · rw [skipW, skipPoints, ev, RingEquiv.apply_symm_apply, w2]; split_ifs <;> simp
+  · rw [skipW, ev, ← w3]; exact (read.symm_apply_apply _).symm
+  · rw [skipO, ev, ← o2]; exact (read.symm_apply_apply _).symm
+  · rw [skipV, ev, ← v2]; exact (read.symm_apply_apply _).symm
+  · rw [skipV, skipPoints, ev, RingEquiv.apply_symm_apply, v3, map_zero]
 
 end Deployed
 
