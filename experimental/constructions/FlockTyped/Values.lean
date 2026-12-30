@@ -221,10 +221,12 @@ def eqTable : {n : Nat} → (Fin n → F) → Vector F (2^n)
     let zero := 1 + one
     (table.map (· * zero) ++ table.map (· * one)).cast (by rw [Nat.pow_succ, Nat.mul_two])
 
+omit [OfNat F 0] in
 theorem eqAt_succ {n : Nat} (point : Fin (n + 1) → F) (u : Nat) : eqAt point u =
     eqAt (fun j => point j.castSucc) u * if u.testBit n then point (Fin.last n) else 1 + point (Fin.last n) := by
   simp [eqAt, List.finRange_succ_last, List.foldl_append, List.foldl_map]
 
+omit [OfNat F 0] in
 /-- eq reads its point's bits of u only. -/
 theorem eqAt_congr {n : Nat} (point : Fin n → F) {u v : Nat} (same : ∀ j < n, u.testBit j = v.testBit j) :
     eqAt point u = eqAt point v := by
@@ -233,6 +235,7 @@ theorem eqAt_congr {n : Nat} (point : Fin n → F) {u v : Nat} (same : ∀ j < n
   funext acc j
   rw [same j.val j.isLt]
 
+omit [OfNat F 0] in
 theorem eqTable_get : ∀ {n : Nat} (point : Fin n → F) (u : Nat) (hu : u < 2^n), (eqTable point)[u] = eqAt point u
   | 0, _, u, hu => by simp [eqTable, eqAt]
   | n + 1, point, u, hu => by
