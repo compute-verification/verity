@@ -157,10 +157,11 @@ abbrev Openings (_ : Type) := List Queried
 /-- The two link points: a region's free bits read coordinates 0 to 23, the block bits 24 on. -/
 abbrev LinkPoints (S : Constraints) := Fin 2 → Fin (24 + S.blocksLog) → E
 
+/-- A repetition's messages. The ring switch's slices are numbers of E, sent in the clear in masked Flock too. -/
 structure RepetitionResponse (S : Constraints) where
   (zerocheck : ZerocheckResponse A S)
   (lincheck : LincheckResponse A S)
-  (ringSwitch : RingSwitchResponse A S)
+  (ringSwitch : RingSwitchResponse E S)
   (opening : OpeningResponse A)
 
 structure RepetitionCoins (S : Constraints) where
@@ -173,7 +174,7 @@ structure RepetitionCoins (S : Constraints) where
     then, after the last coin, both openings. -/
 structure SessionResponse (S : Constraints) where
   (root : List Root)
-  (first second : RepetitionResponse A S)
+  (first second : RepetitionResponse E A S)
   (openings : Openings A × Openings A)
 
 structure SessionCoins (S : Constraints) where

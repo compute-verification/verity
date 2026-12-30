@@ -165,7 +165,7 @@ theorem honest_equation (p : Packing F) (S : Constraints) (z : Table S) (cs : Fi
     (switchEquation (cs k) ((ringSwitch p S z cs c).2.slices k)).1 =
       extension (m := S.m) (cs k).skip (cs k).point (bit z) := by
   simp only [switchEquation, ringSwitch]
-  rw [finRange_foldl, sent_zero, zero_add, ← slices_extension S (cs k) (bit z) (bit_past S z)]
+  rw [sent_zero, zero_add, finRange_foldl, zero_add, ← slices_extension S (cs k) (bit z) (bit_past S z)]
   refine Finset.sum_congr rfl fun v _ => ?_
   rw [finRange_foldl_ite, zero_add]
 
@@ -185,10 +185,11 @@ theorem ringSwitch_holds [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S
     holds, and the batched claim is true of the table. -/
 theorem ringSwitch_correct [CharP F 2] (p : Packing F) (facts : PackingFacts p) : RingSwitchCorrect p := by
   intro S z cs c hcs
-  refine ⟨rfl, ?_, ringSwitch_holds p facts S z cs c⟩
-  intro e he
-  simp only [checkRingSwitch, List.mem_map, List.mem_finRange, true_and] at he
-  obtain ⟨k, rfl⟩ := he
-  exact (honest_equation p S z cs c k).trans (hcs k)
+  refine ⟨?_, ?_, ringSwitch_holds p facts S z cs c⟩
+  · simp only [checkRingSwitch, ringSwitch, sent_zero, zero_add]
+  · intro e he
+    simp only [checkRingSwitch, List.mem_map, List.mem_finRange, true_and] at he
+    obtain ⟨k, rfl⟩ := he
+    exact (honest_equation p S z cs c k).trans (hcs k)
 
 end Constructions.FlockTyped

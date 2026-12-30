@@ -54,22 +54,23 @@ def switchBasis (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims 
 variable {A : Type} [Sent E A]
 
 /-- The total: each claim's slices transposed, column u Σ_v (bit u of s(v))·basis(v), weighed by eq(r_k, u), and the
-    claims batched by γ. `coordinate u` is bit u of a sent number, as a sent number. -/
-def switchTotal (p : Packing E) (coordinate : Fin 128 → A → A) (S : Constraints) (m : RingSwitchResponse A S)
-    (c : RingSwitchCoins E S) : A :=
-  (List.finRange S.claims).foldl (fun (acc : A) k => acc +
-    (List.finRange 128).foldl (fun (acc : A) u => acc +
-      (List.finRange 128).foldl (fun (acc : A) v => acc + coordinate u (m.slices k v) * p.basis v) (Sent.zero E) *
-        eqAt (c.points k) u.val) (Sent.zero E) * c.batch k) (Sent.zero E)
+    claims batched by γ. -/
+def switchTotal (p : Packing E) (S : Constraints) (m : RingSwitchResponse E S) (c : RingSwitchCoins E S) : E :=
+  (List.finRange S.claims).foldl (fun acc k => acc +
+    (List.finRange 128).foldl (fun acc u => acc +
+      (List.finRange 128).foldl (fun acc v => acc + p.coordinate u (m.slices k v) * p.basis v) 0 *
+        eqAt (c.points k) u.val) 0 * c.batch k) 0
 
 /-- Claim k's equation: its slices at its weights are its value. -/
-def switchEquation {S : Constraints} (cl : Claim E A S) (s : Fin 128 → A) : Equation A :=
-  ((List.finRange 128).foldl (fun (acc : A) v => acc + s v * switchWeight cl v) (Sent.zero E), cl.value)
+def switchEquation {S : Constraints} (cl : Claim E A S) (s : Fin 128 → E) : Equation A :=
+  ((Sent.zero E : A) + (List.finRange 128).foldl (fun acc v => acc + s v * switchWeight cl v) 0, cl.value)
 
-/-- **The ring switch's check**: the batched claim the slices leave, and one equation a claim. -/
-def checkRingSwitch (p : Packing E) (coordinate : Fin 128 → A → A) (S : Constraints) (cs : Fin S.claims → Claim E A S)
-    (m : RingSwitchResponse A S) (c : RingSwitchCoins E S) : Batched E A S × List (Equation A) :=
-  (⟨switchTotal p coordinate S m c, switchBasis p S cs c⟩,
+/-- **The ring switch's check**: the batched claim the slices leave, and one equation a claim. The slices are sent in
+    the clear in Flock and in masked Flock: what hides the table there is its mask slot, which is the privacy proof's
+    business, not this check's; masked, only the claims' values are forms. -/
+def checkRingSwitch (p : Packing E) (S : Constraints) (cs : Fin S.claims → Claim E A S) (m : RingSwitchResponse E S)
+    (c : RingSwitchCoins E S) : Batched E A S × List (Equation A) :=
+  (⟨(Sent.zero E : A) + switchTotal p S m c, switchBasis p S cs c⟩,
     (List.finRange S.claims).map fun k => switchEquation (cs k) (m.slices k))
 
 end phase
@@ -83,7 +84,7 @@ def ringSwitch (p : Packing E) (S : Constraints) (z : Table S) (cs : Fin S.claim
     (c : RingSwitchCoins E S) : Batched E E S × RingSwitchResponse E S :=
   let slices := fun k (v : Fin 128) => (List.finRange (2^(S.m - 7))).foldl (fun acc y =>
     if bit z (128 * y.val + v.val) then acc + eqAt (cs k).tail y.val else acc) 0
-  (⟨switchTotal p p.coordinate S ⟨slices⟩ c, switchBasis p S cs c⟩, ⟨slices⟩)
+  (⟨switchTotal p S ⟨slices⟩ c, switchBasis p S cs c⟩, ⟨slices⟩)
 
 end honest
 
