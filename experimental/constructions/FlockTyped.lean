@@ -11,6 +11,8 @@ import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
 import constructions.FlockTyped.MaskedTables
 import constructions.FlockTyped.Statement
+import constructions.FlockTyped.Conversation
+import constructions.FlockTyped.MaskedConversation
 
 /-! # Flock and masked Flock, as ordinary functions
 

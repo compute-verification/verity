@@ -1,0 +1,216 @@
+import constructions.FlockTyped.Values
+import constructions.Common.Chain
+
+/-! A conversation of the prover and the verifier as a chain of Common's (`Common.chain`): its moves, each the
+prover's message or the verifier's coins, each turn delivered every message before it; then the verifier's test on
+the draws and the prover's messages. Each message and each draw is a value written by a `Format`. -/
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity Rounds
+
+/-- How a value is written on a wire. -/
+structure Codec (X : Type) where
+  encode : X → Message
+  decode : Message → Option X
+
+/-! ## Formats: how a value is written on a wire, and read back from the front of one -/
+
+/-- A value written as bits, and read from the front of a message, with what is left. -/
+structure Format (X : Type) where
+  write : X → Message
+  read : Message → Option (X × Message)
+
+namespace Format
+variable {X Y : Type}
+
+/-- A message holding exactly one value. -/
+def codec (f : Format X) : Codec X where
+  encode := f.write
+  decode m := match f.read m with
+    | some (x, []) => some x
+    | _ => none
+
+/-- A value of a fixed width, by its codec. -/
+def fixed (c : Codec X) (width : Nat) : Format X where
+  write := c.encode
+  read m := if width ≤ m.length then (c.decode (m.take width)).map (·, m.drop width) else none
+
+def pair (f : Format X) (g : Format Y) : Format (X × Y) where
+  write p := f.write p.1 ++ g.write p.2
+  read m := (f.read m).bind fun (x, m) => (g.read m).map fun (y, m) => ((x, y), m)
+
+def map (f : Format X) (to : X → Y) (back : Y → X) : Format Y where
+  write := f.write ∘ back
+  read m := (f.read m).map fun (x, m) => (to x, m)
+
+def writeVector (f : Format X) : (n : Nat) → (Fin n → X) → Message
+  | 0, _ => []
+  | n + 1, v => f.write (v 0) ++ writeVector f n (fun i => v i.succ)
+
+def readVector (f : Format X) : (n : Nat) → Message → Option ((Fin n → X) × Message)
+  | 0, m => some (Fin.elim0, m)
+  | n + 1, m => (f.read m).bind fun (x, m) => (readVector f n m).map fun (v, m) => (Fin.cases x v, m)
+
+/-- n values, one after another. -/
+def vector (f : Format X) (n : Nat) : Format (Fin n → X) := ⟨writeVector f n, readVector f n⟩
+
+def readCount (f : Format X) : Nat → Message → Option (List X × Message)
+  | 0, m => some ([], m)
+  | n + 1, m => (f.read m).bind fun (x, m) => (readCount f n m).map fun (xs, m) => (x :: xs, m)
+
+/-- A list of a length both sides know. -/
+def count (f : Format X) (n : Nat) : Format (List X) := ⟨fun xs => (xs.map f.write).flatten, readCount f n⟩
+
+/-- A length in unary: that many ones, then a zero. -/
+def readLength : Message → Option (Nat × Message)
+  | [] => none
+  | false :: m => some (0, m)
+  | true :: m => (readLength m).map fun (n, m) => (n + 1, m)
+
+/-- A list of any length: its length, then its values. -/
+def list (f : Format X) : Format (List X) where
+  write xs := List.replicate xs.length true ++ false :: (xs.map f.write).flatten
+  read m := (readLength m).bind fun (n, m) => readCount f n m
+
+def bit : Format Bool := ⟨fun b => [b], fun | b :: m => some (b, m) | [] => none⟩
+
+def word : Format Word := vector bit 128
+
+end Format
+
+/-! ## The moves, and the conversation as a chain of Common's -/
+
+/-- The two parties. -/
+abbrev prover : Party := "prover"
+abbrev verifier : Party := "verifier"
+
+theorem verifier_ne_prover : verifier ≠ prover := by decide
+
+/-- The private inputs: the prover's message at its k-th turn, the verifier's k-th draw. -/
+inductive Ask : Inputs where
+  | reply (k : Nat) : Ask prover Message
+  | coins (k : Nat) : Ask verifier Message
+
+/-- A move: the prover's message, or the verifier's coins of this many bits. -/
+inductive Move where
+  | send
+  | draw (bits : Nat)
+
+/-- n rounds of a sumcheck: each the prover's message, then the verifier's coins. -/
+def rounds (n bits : Nat) : List Move := (List.replicate n [Move.send, .draw bits]).flatten
+
+/-- The moves' actions on a chain, the prover's turns counted from r and the draws from k. Each turn is delivered
+every earlier message. -/
+def actions : Nat → Nat → List Move → List (∀ n, Local Ask n)
+  | _, _, [] => []
+  | r, k, .send :: ts => (fun _ => .atParty prover (.ask (.reply r)) fun m _ => some m) :: actions (r + 1) k ts
+  | r, k, .draw bits :: ts => (fun _ => .issue verifier (.coins k, bits)) :: actions r (k + 1) ts
+
+/-- The messages of the moves split into the prover's and the draws, in order. -/
+def split : List Move → List Message → List Message × List Message
+  | .send :: ts, m :: ms => let (rs, ds) := split ts ms; (m :: rs, ds)
+  | .draw _ :: ts, m :: ms => let (rs, ds) := split ts ms; (rs, m :: ds)
+  | _, _ => ([], [])
+
+/-- **A conversation**: the moves, then the verifier's test, `decide` on all the draws, one after another, and the
+prover's messages. -/
+def converse (ts : List Move) (decide : Message → List Message → Bool) : Protocol (Local Ask) (Fin 1) Unit :=
+  Common.chain 0 (actions 0 0 ts ++ [fun _ => .test verifier fun xs => decide (split ts xs.tail).2.flatten (split ts xs.tail).1])
+
+/-- The verifier's inputs: its k-th draw is `drawn`'s k-th. -/
+def coinInput (drawn : List Message) : Nat → Provider Ask Id := fun _ {_ _} r => match r with
+  | .reply _ => none
+  | .coins k => drawn[k]?
+
+/-- The messages of the moves' run against any prover σ, the verifier drawing `drawn`, one a move. -/
+def chainMessages (ts : List Move) (σ : Execution.Strategy) (drawn : List Message) : List (Option Message) :=
+  Common.said ((actions 0 0 ts).foldl (Common.turn σ prover (coinInput drawn) []) [])
+
+/-- The verdict of that run. -/
+def verdictRun (ts : List Move) (decide : Message → List Message → Bool) (σ : Execution.Strategy)
+    (drawn : List Message) : Option Message :=
+  Common.outcome σ prover (coinInput drawn) [] (converse ts decide)
+
+/-- The draws among the first m moves. -/
+def Move.isDraw : Move → Bool
+  | .draw _ => true
+  | .send => false
+
+def drawsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP Move.isDraw
+
+/-- **(b) The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
+moves give the same first t + 1 messages. A message of the prover's is its reply to every message before it. -/
+def OrderLaw : Prop := ∀ (ts : List Move) (σ : Execution.Strategy) (d d' : List Message) (t : Nat),
+  d.take (drawsIn ts (t + 1)) = d'.take (drawsIn ts (t + 1)) →
+  (chainMessages ts σ d).take (t + 1) = (chainMessages ts σ d').take (t + 1)
+
+/-! ## Reading the messages and the coins, in order -/
+
+/-- Reading values from the messages, one a message. -/
+abbrev Replies := StateT (List Message) Option
+
+/-- Reading values from the coins, one after another. -/
+abbrev Draws := StateT Message Option
+
+def Replies.next {X : Type} (f : Format X) : Replies X := fun
+  | m :: ms => (f.codec.decode m).map (·, ms)
+  | [] => none
+
+def Draws.next {X : Type} (f : Format X) : Draws X := f.read
+
+/-- n values, by one reader each. -/
+def vectorM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m (Fin n → X)
+  | 0 => pure Fin.elim0
+  | n + 1 => do
+    let x ← r
+    let v ← vectorM r n
+    pure (Fin.cases x v)
+
+def listM {m : Type → Type} [Monad m] {X : Type} (r : m X) : (n : Nat) → m (List X)
+  | 0 => pure []
+  | n + 1 => do
+    let x ← r
+    let xs ← listM r n
+    pure (x :: xs)
+
+/-- What a reader reads from all of its input, leaving nothing. -/
+def Replies.all {X : Type} (r : Replies X) (ms : List Message) : Option X :=
+  match r ms with
+  | some (x, []) => some x
+  | _ => none
+
+def Draws.all {X : Type} (r : Draws X) (m : Message) : Option X :=
+  match r m with
+  | some (x, []) => some x
+  | _ => none
+
+/-- **A verdict on coins and a response**: `accept` on what the draws and the messages read back as; one that does not
+read is refused. -/
+def decideBy {C R : Type} (readC : Draws C) (readR : Replies R) (accept : R → C → Bool) (drawn : Message)
+    (ms : List Message) : Bool :=
+  match readC.all drawn, readR.all ms with
+  | some c, some r => accept r c
+  | _, _ => false
+
+/-- The draws before the prover's k-th message. -/
+def drawsBeforeSend : List Move → Nat → Nat
+  | [], _ => 0
+  | .send :: _, 0 => 0
+  | .send :: ts, k + 1 => drawsBeforeSend ts k
+  | .draw _ :: ts, k => 1 + drawsBeforeSend ts k
+
+/-- **Message k is fixed by the coins drawn before it**: of a family of messages written from coins c, at moves ts whose
+draws are `draws c`, message k is the same for two coins of the given lengths whose draws agree before it. -/
+def Causal {C : Type} (ts : List Move) (fit : C → Prop) (draws messages : C → List Message) : Prop :=
+  ∀ c c' k, fit c → fit c' → (draws c).take (drawsBeforeSend ts k) = (draws c').take (drawsBeforeSend ts k) →
+    (messages c)[k]? = (messages c')[k]?
+
+/-- **What move t carries**: the prover's k-th message (`.inl k`) or the k-th draw (`.inr k`); none past the moves. -/
+def slotAt : List Move → Nat → Option (Nat ⊕ Nat)
+  | [], _ => none
+  | .send :: _, 0 => some (.inl 0)
+  | .draw _ :: _, 0 => some (.inr 0)
+  | .send :: ts, t + 1 => (slotAt ts t).map (Sum.map (· + 1) id)
+  | .draw _ :: ts, t + 1 => (slotAt ts t).map (Sum.map id (· + 1))
+
+end Constructions.FlockTyped

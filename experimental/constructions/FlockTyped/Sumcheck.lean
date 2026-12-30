@@ -1,5 +1,6 @@
 import verity.protocols.Dataflow
 import constructions.FlockTyped.Zerocheck
+import constructions.FlockTyped.Turns
 
 /-! Flock's sumcheck loop as one graph of Core's: in each round the prover answers the public question, the
 verifier then draws a coin, and the verifier alone moves its claim. The question is the coins so far. The lincheck
@@ -42,11 +43,6 @@ def sumcheck (request : Fin n → I p T) (coins : Fin n → I v Message) (width 
     (reply : Fin n → T → Message → Option Message) (check : Fin n → Message → Message → Message → Option Message) :
     Protocol (Local I) (Dataflow.Batch State n Empty) (Dataflow.Batch State n Unit) :=
   Dataflow.Program.unroll fun i => round (request i) (coins i) width (reply i) (check i)
-
-/-- How a value is written on a wire. -/
-structure Codec (X : Type) where
-  encode : X → Message
-  decode : Message → Option X
 
 /-- k values of `width` bits each, one after another. -/
 def decodeAll {X : Type} (decode : Message → Option X) (width : Nat) : Nat → Message → Option (List X)

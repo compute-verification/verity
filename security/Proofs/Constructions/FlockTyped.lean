@@ -112,6 +112,19 @@ import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
 import Proofs.Constructions.FlockTyped.DeployedInnerFrames
+import Proofs.Constructions.FlockTyped.TurnsLaw
+import Proofs.Constructions.FlockTyped.DrawsBack
+import Proofs.Constructions.FlockTyped.ConversationLaw
+import Proofs.Constructions.FlockTyped.CausalTurns
+import Proofs.Constructions.FlockTyped.OpeningLevelsAgree
+import Proofs.Constructions.FlockTyped.OpeningCausal
+import Proofs.Constructions.FlockTyped.FrontCausal
+import Proofs.Constructions.FlockTyped.SessionCausal
+import Proofs.Constructions.FlockTyped.HonestRun
+import Proofs.Constructions.FlockTyped.MessagesBack
+import Proofs.Constructions.FlockTyped.SessionBack
+import Proofs.Constructions.FlockTyped.MaskedDrawsBack
+import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSeam
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontZerocheck
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontLincheck
@@ -125,6 +138,9 @@ import Proofs.Constructions.FlockTyped.Completeness
 import Proofs.Constructions.FlockTyped.MaskedCompleteness
 import Proofs.Constructions.FlockTyped.CompletenessAt
 import Proofs.Constructions.FlockTyped.StatementCompleteness
+import Proofs.Constructions.FlockTyped.HonestCoins
+import Proofs.Constructions.FlockTyped.HonestLaw
+import Proofs.Constructions.FlockTyped.ConversationCompleteness
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 
@@ -268,4 +284,8 @@ opening's converse (`MaskedPieces`, a hypothesis here and below), they accept th
 `MaskedVerifyTables.lean`, that entry point computed from tables, the one to run (`maskedVerifyTables_eq`);
 `MaskedVerifyHeadlines.lean`, the masked headlines with that verifier deciding, under the same hypothesis
 (`masked_complete_of_fitted_play`, `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_shvzk_of_fitted_play`).
+`HonestCoins.lean`, every draw's width (`sessionDraws_widths`) and the coins the honest prover completes from the draws so
+far (`completeCoins_mixed`); `HonestLaw.lean`, the honest prover's run of the conversation (`honest_law`);
+`ConversationCompleteness.lean`, completeness of that run, at a circuit statement on all but 2^-122 of the uniform draws
+(`conversation_complete`, `conversation_statement_complete`).
 -/
