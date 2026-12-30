@@ -157,9 +157,6 @@ theorem getD_range_map {α : Type} (f : ℕ → α) {n l : ℕ} (hl : l < n) (d 
     ((List.range n).map f).getD l d = f l := by
   rw [List.getD_eq_getElem _ _ (by simpa using hl), List.getElem_map, List.getElem_range]
 
-theorem schedule_getD (m l : ℕ) (hl : l < levelsAt m) : (schedule m).getD l ⟨0, 0, 0, 0⟩ = levelAt m l :=
-  getD_range_map _ hl _
-
 open FlockSoundness.Refine in
 include hh salted in
 /-- **A level's deployed queries are the typed ones**: a passed Merkle check at a level matching the typed one, on the
