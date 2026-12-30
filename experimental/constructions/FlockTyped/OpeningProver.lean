@@ -8,7 +8,7 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
 
-instance {E : Type} [OfNat E 0] : Zero (Wide E) := ⟨⟨0, 0⟩⟩
+instance instZeroWideOfOfNatOfNatNat {E : Type} [OfNat E 0] : Zero (Wide E) := ⟨⟨0, 0⟩⟩
 
 /-! ## The computation's pieces, in the order the prover runs them -/
 section prover

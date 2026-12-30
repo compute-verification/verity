@@ -62,19 +62,19 @@ class Extension (E : Type) where x : E
 section field
 variable {E A : Type}
 
-instance [Add A] : Add (Wide A) := ⟨fun a b => ⟨a.c0 + b.c0, a.c1 + b.c1⟩⟩
+instance instAddWide [Add A] : Add (Wide A) := ⟨fun a b => ⟨a.c0 + b.c0, a.c1 + b.c1⟩⟩
 
 /-- A number of K times a number of E, word by word. -/
-instance [HMul A E A] : HMul (Wide A) E (Wide A) := ⟨fun a s => ⟨a.c0 * s, a.c1 * s⟩⟩
+instance instHMulWide [HMul A E A] : HMul (Wide A) E (Wide A) := ⟨fun a s => ⟨a.c0 * s, a.c1 * s⟩⟩
 
 /-- A number of K times a coin of K. -/
 def Wide.times [Add A] [HMul A E A] [Add E] [Mul E] [Extension E] (a : Wide A) (r : Wide E) : Wide A :=
   ⟨a.c0 * r.c0 + a.c1 * r.c1 * (Extension.x : E), (a.c0 + a.c1) * (r.c0 + r.c1) + a.c0 * r.c0⟩
 
-instance [Add A] [HMul A E A] [Add E] [Mul E] [Extension E] : HMul (Wide A) (Wide E) (Wide A) := ⟨Wide.times⟩
-instance [Add E] [Mul E] [Extension E] : Mul (Wide E) := ⟨Wide.times⟩
-instance [OfNat E 0] : OfNat (Wide E) 0 := ⟨⟨0, 0⟩⟩
-instance [OfNat E 0] [OfNat E 1] : OfNat (Wide E) 1 := ⟨⟨1, 0⟩⟩
+instance instHMulWideOfAddOfMulOfExtension [Add A] [HMul A E A] [Add E] [Mul E] [Extension E] : HMul (Wide A) (Wide E) (Wide A) := ⟨Wide.times⟩
+instance instMulWideOfAddOfExtension [Add E] [Mul E] [Extension E] : Mul (Wide E) := ⟨Wide.times⟩
+instance instOfNatWideOfNatNat [OfNat E 0] : OfNat (Wide E) 0 := ⟨⟨0, 0⟩⟩
+instance instOfNatWideOfNatNat_1 [OfNat E 0] [OfNat E 1] : OfNat (Wide E) 1 := ⟨⟨1, 0⟩⟩
 
 def Wide.u [OfNat E 0] [OfNat E 1] : Wide E := ⟨0, 1⟩
 def Wide.ofE [OfNat E 0] (a : E) : Wide E := ⟨a, 0⟩
