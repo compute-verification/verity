@@ -41,7 +41,7 @@ def round (request : I p T) (coins : I v Message) (width : Nat)
 def sumcheck (request : Fin n → I p T) (coins : Fin n → I v Message) (width : Nat)
     (reply : Fin n → T → Message → Option Message) (check : Fin n → Message → Message → Message → Option Message) :
     Protocol (Local I) (Dataflow.Batch State n Empty) (Dataflow.Batch State n Unit) :=
-  Dataflow.scan fun i => round (request i) (coins i) width (reply i) (check i)
+  Dataflow.Program.unroll fun i => round (request i) (coins i) width (reply i) (check i)
 
 /-- How a value is written on a wire. -/
 structure Codec (X : Type) where

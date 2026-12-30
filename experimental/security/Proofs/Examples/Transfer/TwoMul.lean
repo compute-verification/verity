@@ -1,17 +1,18 @@
 module
 
-public import security.Proofs.Transfer.Columns
-public import security.Proofs.Transfer.FixedGates
-meta import security.Proofs.Transfer.Columns
-meta import security.Proofs.Transfer.FixedGates
+public import security.Proofs.Transfer.Declared
+public import security.Proofs.Finite
+meta import security.Proofs.Transfer.Declared
+meta import security.Proofs.Finite
 
-/-! Two one-bit products with one shared weight. Fix the weight and the
-activations before the three independent challenge bits. All arithmetic
-is over the field of two elements.
+/-! Two one-bit products with a shared weight. Fix the weight and the
+    activations before the three independent challenge bits. All arithmetic
+    is over the field of two elements.
 
-Read `forcedMul` and `correct` first, then `hardness`, `sources`, `simplicity`
-and `transfer`. Select either product or `both` with the same statements.
-`tight` gives an actual circuit attaining the joint lower bound. -/
+    The declared function f selects masked products from the second output
+    of forcedMul. For any selection of distinct products, hardness and sources
+    fix the input, and simplicity fixes the challenge. At zero operands tight
+    attains the lower bound for both products. -/
 
 @[expose] public section
 set_option backward.privateInPublic true
@@ -224,9 +225,9 @@ theorem sources (distinct : Function.Injective J) (x : Input) :
 /-- Across the eight challenges, success strictly above 3/4 needs two
 NANDs per selected product. The entire circuit can depend on x and w. -/
 theorem hardness (distinct : Function.Injective J) (x : Input) :
-    ComputationalHardness challenges (fun r => inputs (x,r))
+    SizeLowerBound challenges (fun r => inputs (x,r))
       (fun r => (forcedMul w x r).2 ∘ J) (2*n) 3 4 := by
-  rintro E g ⟨C,size,feed,pin,ok⟩ small
+  rintro E cost ⟨C,size,feed,pin,ok⟩ small
   apply Nat.le_of_not_lt
   intro often
   have wire i r (er : E r) : trace C feed inputs (x,r) (pin i) = (forcedMul w x r).2 (J i) :=
@@ -293,7 +294,7 @@ private def readProduct (w : Bool) (r : Challenge) (i : Bool) : flips.Gate :=
 /-- For a fixed challenge each product is zero, a workload bit, or its
 negation. The same circuit also supplies every original input wire. -/
 theorem simplicity (r : Challenge) {k : Nat} (hk : 1 ≤ k) :
-    Within (FixedGates.data bit)
+    Comm (FixedGates.data bit)
       (fun x => Sum.elim (inputs (x,r)) ((forcedMul w x r).2 ∘ J)) ⟨1,k,2,2⟩ := by
   refine ⟨2,2,Nat.le_refl _,Nat.le_refl _,
     .circuit flips [([4],[0]),([5],[1])] (by decide) feedFlips ?_
@@ -322,22 +323,6 @@ theorem simplicity (r : Challenge) {k : Nat} (hk : 1 ≤ k) :
       decide +kernel
 
 end Column
-
-/-- One circuit, arbitrary sharing, fixed readout. On success the entire
-trace can be reconstructed after replacing n output gates. -/
-theorem transfer (distinct : Function.Injective J)
-    (xs : List Input) (C : CircuitDescription BitOp) (feed : C.Gate → Port) (pin : Fin n → C.Gate)
-    (often : 3 * (pairs xs challenges).length <
-      4 * hits (pairs xs challenges) (fun p =>
-        trace C feed inputs p ∘ pin = (forcedMul w p.1 p.2).2 ∘ J)) :
-    let B := C.computedGates.length - n
-    2*n ≤ C.computedGates.length ∧
-      ∀ r, Reproducible (FixedGates.data bit) ⟨1,2,2+B,2+2*B⟩
-        (fun x => trace C feed inputs (x,r) ∘ pin = (forcedMul w x r).2 ∘ J)
-        (fun x => trace C feed inputs (x,r)) :=
-  by_columns (f := fun x r => (forcedMul w x r).2 ∘ J)
-    C feed pin (hardness w J distinct) (sources w J distinct)
-    (fun r => simplicity w J r (k := 2) (by decide)) (Nat.le_refl _) (Nat.le_refl _) (by decide) often
 
 def both (i : Fin 2) : Bool := i.val == 1
 
@@ -373,7 +358,7 @@ theorem tight :
 #guard let (Y,T) := forcedMul true (true,false) ((true,true),false)
        (List.ofFn (Y ∘ both), List.ofFn (T ∘ both)) == ([true,false],[false,true])
 
-example (x : Input) : ComputationalHardness challenges (fun r => inputs (x,r))
+example (x : Input) : SizeLowerBound challenges (fun r => inputs (x,r))
     (fun r => (forcedMul w x r).2 ∘ both) 4 3 4 :=
   hardness w both both_distinct x
 

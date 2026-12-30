@@ -1,8 +1,8 @@
 module
 
+public import security.Proofs.Examples.Transfer.Matrix
 public import security.Proofs.Examples.Transfer.Wires
 public import security.Proofs.Examples.Transfer.LongDot
-public import security.Proofs.Examples.Transfer.EdgeProducts
 
 /-! The reference circuit XORs a private data bit or literal into each
     operand once. Bias bits enter directly. The report gives every NAND

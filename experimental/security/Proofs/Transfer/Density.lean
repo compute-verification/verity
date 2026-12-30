@@ -1,6 +1,6 @@
 module
 
-public import security.Definitions.Transfer
+public import security.Definitions.Declared
 public import security.Proofs.Transfer.Finite
 
 /-! A large event contains a slice realizing all patterns on small sets
@@ -342,4 +342,38 @@ theorem large_fiber {A R : Type} {xs : List A} {rs : List R} {E : A × R → Pro
   rw [Nat.mul_assoc] at less
   exact Nat.lt_of_mul_lt_mul_left less
 
+namespace Parents
+variable {J : Type} {maxDegree : Nat}
+
+/-- Remove edges incident to the fixed vertices. Repetition in the
+    deletion list only weakens the bound. -/
+theorem remove_incident (js : List J) (nd : js.Nodup) (s : List V)
+    (incident : V → List J) (degree : ∀ v, (incident v).length ≤ maxDegree) :
+    ∃ l : List J, l.Nodup ∧ l ⊆ js ∧ js.length ≤ l.length+s.length*maxDegree ∧
+      ∀ j ∈ l, ∀ v ∈ s, j ∉ incident v := by
+  induction s generalizing js with
+  | nil => exact ⟨js,nd,fun _ h => h,by simp,by simp⟩
+  | cons v s ih =>
+    let cut := js.filter (fun j => decide (j ∈ incident v))
+    let keep := js.filter (fun j => decide (j ∉ incident v))
+    have sub : cut ⊆ incident v := fun _ h => of_decide_eq_true (List.mem_filter.mp h).2
+    have bound := Nat.le_trans ((show cut.Nodup from nd.filter _).length_le_of_subset sub) (degree v)
+    have split : cut.length + keep.length = js.length := by
+      unfold cut keep
+      clear bound sub
+      induction js with
+      | nil => rfl
+      | cons j js prev =>
+        have h := prev (List.nodup_cons.mp nd).2
+        by_cases e : j ∈ incident v <;> simp [e] at h ⊢ <;> omega
+    obtain ⟨l,uniq,stay,ct,rest⟩ := ih keep (nd.filter _)
+    refine ⟨l,uniq,fun _ h => (List.mem_filter.mp (stay h)).1,?_,?_⟩
+    · rw [List.length_cons,Nat.succ_mul]
+      omega
+    intro j hj a ha
+    rcases List.mem_cons.mp ha with rfl|ha
+    · exact of_decide_eq_true (List.mem_filter.mp (stay hj)).2
+    · exact rest j hj a ha
+
+end Parents
 end Verity.Transfer

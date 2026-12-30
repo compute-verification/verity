@@ -21,11 +21,6 @@ variable {A V R I J : Type} {C : CircuitDescription BitOp}
   {u : A → V → Bool} {coins : R → I → Bool}
   {feed : C.Gate → (V ⊕ Bool) ⊕ I}
 
-def data (u : A → V → Bool) (x : A) := Sum.elim (u x) (id : Bool → Bool)
-
-def inputs (u : A → V → Bool) (coins : R → I → Bool) (w : A × R) :=
-  Sum.elim (data u w.1) (coins w.2)
-
 def fixed (C : CircuitDescription BitOp) (feed : C.Gate → (V ⊕ Bool) ⊕ I)
     (u : A → V → Bool) (coins : R → I → Bool) (x : A) (i : C.Gate) :=
   ∀ r z, trace C feed (inputs u coins) (x,r) i = trace C feed (inputs u coins) (x,z) i

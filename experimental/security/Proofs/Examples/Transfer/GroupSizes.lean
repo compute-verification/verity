@@ -93,8 +93,8 @@ theorem looser (pos : 0 < t) :
 /-- This comparison budget suffices for perfect private success at
     width three. At width two the transfer rules out frequent success. -/
 theorem width_matters {xs : List (Data 65536)} (u : Uniform xs) :
-    Task.Hard xs (Within id · (budget 65536 373531)) Q 1 (2^64) ∧
-    ¬Task.Hard xs (Within id · { budget 65536 373531 with kLoc := 3 }) Q 1 (2^64) := by
+    Task.Hard xs (Comm id · (budget 65536 373531)) Q 1 (2^64) ∧
+    ¬Task.Hard xs (Comm id · { budget 65536 373531 with kLoc := 3 }) Q 1 (2^64) := by
   refine ⟨private_hard u (by decide) (by decide) example_budget,?_⟩
   intro hard
   have h := hard _ ⟨_,_,by decide,by decide,(looser (t := 65536) (by decide)).1⟩

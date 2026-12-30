@@ -1,9 +1,11 @@
 module
 
 public import constructions.ForcedReads.Instance
+public import constructions.ForcedReads.Synchronous
 public import constructions.ForcedReads.Numbers
 public import constructions.ForcedReads.Charged
 public import constructions.ForcedReads.Open
+public import constructions.ForcedReads.Frontier
 public import constructions.ForcedReads.Runs
 public import constructions.ForcedReads.Resealed
 public import constructions.ForcedReads.Point
@@ -24,6 +26,30 @@ a block before its own challenge s. `Codec.forcedRead` returns (Decode(σ, E), E
 for one pass. `honestReply` replays delivered messages. It retains the encoding
 for each read's opening even when the block is rekeyed before the sample. The reference
 prover models values, with no bound on the cost of replay.
+
+## Synchronous bandwidth accounting
+
+A `Synchronous.Schedule` gives the number of blocks and the reads and writes
+in each encoding cycle. `Schedule.events` initializes every slot, then
+re-encodes the whole store at the start of each cycle. All initial commitments
+precede the first cycle's keys. Each read names its slot before its challenge.
+One cycle uses one batch of the underlying forced-read exchange.
+
+`Synchronous.run` takes an honest prover plan and a source of live verifier coins.
+Write numbers include initialization and continue across cycles. Read numbers
+restart in each cycle. Each cycle containing reads needs at least one opening.
+
+`Synchronous.checkedReads` validates the transcript and returns eligible slot
+indices in order, including repeats, grouped by cycle. A write excludes later
+reads of that slot until the next cycle, even if it rewrites the same data.
+`Synchronous.checked` shows that every accepting verdict passes the forced-read
+check and applies the chosen credit function to those lists.
+
+Run `lake exe forced-reads --live` to count distinct eligible blocks per cycle.
+The demo repeats four reads three times. The default groups the first eight
+reads into one cycle and the last four into another. Use `--period 1` for four
+reads per cycle. This example assigns no physical traffic to a credit.
+The timed model below uses its own key expiry and credit rules.
 
 ## (i) What the prover has to solve
 
@@ -89,7 +115,39 @@ particular wires remains open. The count below uses idealized primitives and a d
 - SATISFIABLE (`satisfiable`): `headline_rules` at one pass of a 64-bit block, every hypothesis proved;
   its error exceeds one, so no security is read from it. ONE execution by kernel evaluation: the honest
   device's run is accepted and not short (`honest_run`); one that loads nothing is refused (`short_refused`).
-- Not established: a bound for a concrete codec or H (`Region`, `Search` in `Open.lean`).
+- The ideal count leaves the concrete codec and hash open. A separate
+  circuit example (`Masked.region`) instantiates `Region` with a full-width XOR response.
+
+## Receiver tradeoffs in a small example
+
+`security/Proofs/Examples/Transfer/Reads.lean` fixes one circuit across draws.
+Its three response bounds require success on strictly more than half the draws.
+They apply to any gates with one output bit. The matching circuits use one gate
+per XOR and succeed on every draw.
+
+* `Reads.encodingFrontier` gives the receiver the plaintext and write mask, independent
+  uniform n-bit words. To produce their XOR it needs at least n saved bits and gates
+  in total. The saved bits may encode any joint function of the two inputs.
+* `Reads.passiveFrontier` fixes the data before drawing the write key. For m requests
+  to n distinct encoded bits with independent read challenges, the receiver needs at
+  least n bits of retained state and deliveries together, and m gates. The whole delivered
+  vector is fixed by the key. Challenge-dependent address selection is outside this
+  case. Fan-out within the window is free. A repeated request adds work and may
+  reuse an earlier delivery.
+* `Reads.frontier` allows the sender to see the challenges. For one use of each bit,
+  s retained bits, w gates and r delivered bits suffice exactly when s + r ≥ n
+  and w + r ≥ n. One delivered response bit can count toward both inequalities.
+* `Masked.physical` transfers the last pair of inequalities from one checked opening
+  and fixed digest wires to a legal pebbling with specified local inputs and placement.
+
+`TwoReads.alone` specializes the declared function to two requests with
+unit-cost AND and XOR. Exact answers require two gates and one saved bit
+per distinct address. `TwoReads.optimal` shows that at two gates each
+requested bit must itself be available on a saved input wire.
+
+These experiments use different available inputs. Their costs cannot be added.
+The response reveals the low n encoded bits given the challenge. This exercise
+does not establish a storage requirement for the deployed protocol.
 
 ## (iii) How Verity uses it
 
@@ -106,11 +164,12 @@ encoded again or not yet credited is under 1.35% (E = 10 s, L = 25 minutes), 3.0
 25.5% (121 s) at 5 minutes, 2.35% and 8.15% at 25 (`Numbers.points_bounds`). Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at 32 s (`not_3_05_at_32_seconds`).
 Verity's memory accounting would take it as its bandwidth probe, the premise `hard` of Core's
 `Verity.PoUB.traffic`: A ↛[eval, E, c, k] Z, no circuit of c gates reading A and k bits of any function
-of the execution computes Z on every execution of E. The first missing hypothesis: for the concrete
-codec and H, every circuit of c gates reading what a device carries in, a pass's coins and k bits of the
-memory answers the pass's sampled reads on less than every memory and coin (`Region` at a bound below
-one), an explicit circuit lower bound. The headline gives this with the codec and H idealized and work
-counted in calls; no theorem turns that into gates of Core's evaluation model.
+of the execution computes Z on every execution of E. For the intended codec and H,
+we need a bound on how often a circuit with c gates can answer the sampled reads
+given the carried state, the pass's coins and k extra bits. The single-read
+`Region` statement has no extra traffic budget. Its held state is fixed before
+the challenge, whereas Core's extra bits may depend on the challenge. The headline
+counts calls to idealized primitives. Converting calls into gates remains open.
 Do not conclude: that a real codec or hash meets the idealizations; that time is bounded (loads and
 calls are counted, not seconds); that P or the events are chosen in the run (they are declared); that
 `space` is small. -/

@@ -29,7 +29,7 @@ theorem weights_eq (S : Constraints) (hm : 7 ≤ S.m) {c : _root_.Flock.Claim} {
   rw [mul_comm]
   congr 1
   have low : c.x[0]! = cl.low := by
-    rw [h.point ⟨0, by omega⟩]; unfold Claim.low; rw [dif_pos (by omega)]
+    rw [h.point ⟨0, by omega⟩]; unfold Claim.low; rw [dite_eq_left (by omega)]
   have skip : c.skip[v.val % 64]! = cl.skip ⟨v.val % 64, Nat.mod_lt _ (by decide)⟩ := h.skip ⟨_, _⟩
   simp only [wOf]
   rw [FlockLevel3.getElem!_range_map _ 128 v v.isLt]
@@ -218,8 +218,8 @@ theorem basis_read (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : F
   rw [← tail, ← read_eqAt, show execArith.unpack = FlockLevel3.unpack from rfl, unpack_bit]
   unfold Packing.coordinate
   by_cases hb : packing.bit (eqAt (cs k).tail y.val) u
-  · rw [if_pos hb, if_pos (show (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
-  · rw [if_neg hb, if_neg (show ¬ (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
+  · rw [ite_eq_left hb, ite_eq_left (show (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
+  · rw [ite_eq_right hb, ite_eq_right (show ¬ (eqAt (cs k).tail y.val).bit u.val = true from hb)]; simp
 
 /-- **The batched basis the deployed opening reads is the typed one.** For the switched claims the deployed ring switch
     hands on (`ringSwitch_accepts`), every prefix point q of K and every e with |q| + e = m − 7, entry y < 2^e of the
@@ -247,7 +247,7 @@ theorem basis_eq_typed (S : Constraints) (claims : Array _root_.Flock.Claim) (cs
         (Model.eqList (q.toList.map gOf ++ Model.bitsK e y) w * execArith.embed (Model.phi execArith
           (vecOf 7 (rounds[k₀ + k]!).coins) (Model.eqAt (vecOf (S.m - 7) (claims[k]!.x.extract 1 claims[k]!.x.size)) w))) := by
     intro w hw
-    rw [dif_pos (Finset.mem_range.mp hw), checkRingSwitch_eq]
+    rw [dite_eq_left (Finset.mem_range.mp hw), checkRingSwitch_eq]
     rw [show (switchBasis packing S cs (ringSwitchCoins S rounds k₀))[w]'(Finset.mem_range.mp hw) =
       (switchBasis packing S cs (ringSwitchCoins S rounds k₀))[(⟨w, Finset.mem_range.mp hw⟩ : Fin _)] from rfl,
       basis_read S claims cs same rounds k₀, map_sum,
@@ -291,7 +291,7 @@ theorem basis_at (S : Constraints) (claims : Array _root_.Flock.Claim) (cs : Fin
   congr 2
   beta_reduce
   by_cases h : w < 2 ^ (S.m - 7)
-  · rw [dif_pos h, dif_pos h, checkRingSwitch_eq]
-  · rw [dif_neg h, dif_neg h]; exact (map_zero read).symm
+  · rw [dite_eq_left h, dite_eq_left h, checkRingSwitch_eq]
+  · rw [dite_eq_right h, dite_eq_right h]; exact (map_zero read).symm
 
 end Constructions.FlockTyped.Deployed

@@ -8,8 +8,8 @@ means some round's event happened (`sound_of_cover`, `flip`), and each event is 
 reads (`hits_coin`, `hits_block`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity
-open Constructions.Common (hits_map sum_two)
+open Verity Verity.Security
+open Constructions.Common (hits_map sum_two vectors length_product)
 
 /-- Core's pattern: if every accepted run on a false statement is in a listed event, and each event is counted, the
 accepted runs on a false statement number at most the sum of the counts. -/
@@ -29,6 +29,27 @@ theorem flip (P : ℕ → Prop) : ∀ n, ¬ P 0 → P n → ∃ i < n, ¬ P i �
     · obtain ⟨i, hi, a, b⟩ := flip P n h0 h
       exact ⟨i, by omega, a, b⟩
     · exact ⟨n, by omega, h, hn⟩
+
+/-- An entry of a vector of the product is of its own factor. -/
+theorem mem_vectors_getElem {A : Type} : ∀ {Xs : List (List A)} {v : List A}, v ∈ vectors Xs →
+    ∀ i (h : i < v.length) (h' : i < Xs.length), v[i] ∈ Xs[i]
+  | [], v, _, i, _, h' => absurd h' (Nat.not_lt_zero _)
+  | X :: Xs, v, mem, i, h, h' => by
+    obtain ⟨a, ha, w, hw, rfl⟩ : ∃ a ∈ X, ∃ w ∈ vectors Xs, a :: w = v := by simpa [vectors] using mem
+    rcases i with _ | i
+    · exact ha
+    · exact mem_vectors_getElem hw i (by simpa using h) (by simpa using h')
+
+theorem length_flatMap_const {A C : Type} (xs : List A) (g : A → List C) (L : ℕ) (len : ∀ a, (g a).length = L) :
+    (xs.flatMap g).length = xs.length * L := by
+  rw [List.length_flatMap, List.map_congr_left fun a _ => len a, sum_const]
+
+/-- An event that reads only the outer factor of a product counts as its rows times the inner factor's length. -/
+theorem hits_reads {A C : Type} (xs : List A) (g : A → List C) (L : ℕ) (P : A → Prop) (Q : C → Prop) (len : ∀ a, (g a).length = L)
+    (reads : ∀ a, ∀ c ∈ g a, Q c ↔ P a) : hits (xs.flatMap g) Q = hits xs P * L := by
+  rw [hits.flatMap, sum_two P _ L 0 xs (fun a _ h => (hits.all _ fun c m => (reads a c m).mpr h).trans (len a))
+    fun a _ h => hits.zero _ fun c m q => h ((reads a c m).mp q)]
+  simp
 
 variable {E : Type}
 
@@ -121,5 +142,42 @@ theorem hits_block (elements : List E) : ∀ (n a k : ℕ) (h : a + k ≤ n) (P 
     rw [hits_map, hits_map]
     simp only [head, show n + 1 - (k + 1) = n - k by omega]
     exact hits_block elements n 0 k (by omega) fun s => P (Fin.cons e s)
+
+/-- **Two repetitions**: if an event of one repetition's coins holds on at most k in d of them, then over every tape
+    with every link point and two repetitions' coins, the event of either repetition holds on at most 2k in d. -/
+theorem hits_either {T P R C : Type} (tapes : List T) (pts : List P) (reps : List R) (mk : P → R → R → C)
+    (first second : C → R) (hf : ∀ p a b, first (mk p a b) = a) (hs : ∀ p a b, second (mk p a b) = b) (Bad : R → Prop)
+    (k d : ℕ) (rep : hits reps Bad * d ≤ k * reps.length) :
+    hits (Transfer.pairs tapes (pts.flatMap fun p => reps.flatMap fun a => reps.map (mk p a)))
+      (fun x => Bad (first x.2) ∨ Bad (second x.2)) * d ≤
+      2 * k * (Transfer.pairs tapes (pts.flatMap fun p => reps.flatMap fun a => reps.map (mk p a))).length := by
+  set H := hits reps Bad
+  set coins := pts.flatMap fun p => reps.flatMap fun a => reps.map (mk p a)
+  have one : hits coins (fun c => Bad (first c)) = pts.length * (H * reps.length) := by
+    rw [hits.flatMap, List.map_congr_left fun p _ => hits_reads reps _ reps.length Bad _
+      (fun _ => List.length_map _) fun a c mem => by
+        simp only [List.mem_map] at mem
+        obtain ⟨_, -, rfl⟩ := mem
+        rw [hf], sum_const]
+  have two : hits coins (fun c => Bad (second c)) = pts.length * (reps.length * H) := by
+    rw [hits.flatMap, List.map_congr_left fun p _ => by
+      rw [hits.flatMap, List.map_congr_left fun a _ => hits_map _ _ _,
+        List.map_congr_left (g := fun _ => H) fun a _ => by simp only [hs]; rfl, sum_const], sum_const]
+  have pairs : ∀ Q : C → Prop, hits (Transfer.pairs tapes coins) (fun x => Q x.2) = tapes.length * hits coins Q :=
+    fun Q => by
+      rw [Transfer.pairs, hits.rows, List.map_congr_left (g := fun _ => hits coins Q) fun _ _ => rfl, sum_const]
+  have len : (Transfer.pairs tapes coins).length = tapes.length * (pts.length * (reps.length * reps.length)) := by
+    rw [Transfer.pairs, length_product,
+      length_flatMap_const _ _ (reps.length * reps.length) fun _ =>
+        length_flatMap_const _ _ reps.length fun _ => List.length_map _]
+  have split := hits.split (Transfer.pairs tapes coins) (a := fun x => Bad (first x.2) ∨ Bad (second x.2))
+    (b := fun x => Bad (first x.2)) (c := fun x => Bad (second x.2)) fun _ h => h
+  rw [pairs (fun c => Bad (first c)), pairs (fun c => Bad (second c)), one, two] at split
+  rw [len]
+  calc _ ≤ (tapes.length * (pts.length * (H * reps.length)) + tapes.length * (pts.length * (reps.length * H))) * d :=
+        Nat.mul_le_mul_right _ split
+    _ = 2 * (tapes.length * pts.length * reps.length) * (H * d) := by ring
+    _ ≤ 2 * (tapes.length * pts.length * reps.length) * (k * reps.length) := Nat.mul_le_mul_left _ rep
+    _ = _ := by ring
 
 end Constructions.FlockTyped

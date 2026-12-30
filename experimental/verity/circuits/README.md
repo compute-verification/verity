@@ -2,7 +2,7 @@
 
 A [circuit description](Description.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate. [Evaluation](Evaluation.lean) proves that the input bits fix the correct trace for a given gate evaluator.
 
-[Dataflow](../README.md#what-circuits-and-protocols-share) builds finite graphs from scoped references. There are two ways to obtain a circuit.
+[Program](../README.md#writing-a-program) builds finite graphs from scoped references. There are two ways to obtain a circuit.
 
 * [Execute a program](Program.lean) with its inputs. The history contains only reached operations. A conditional records a reference to the tested bit and executes one arm. See [how a run determines the wiring](../../security/Definitions/README.md#how-evaluating-fx-induces-c).
 * [Compile a fixed circuit](Dataflow.lean) for all inputs of a graph without interactive ports. A conditional emits both arms. One inverted selector serves every output, each of which costs three additional NANDs.

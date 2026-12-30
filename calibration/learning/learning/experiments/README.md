@@ -139,6 +139,12 @@ all remaining Boolean computation, including optimizer steps and routing.
 | DeepSeek-V3, evaluate every expert | same | 1.621 × 10²³ | 99.946% | 0.054% |
 | GRPO on Llama | 1 prompt, 4 completions, 2 epochs | 4.727 × 10¹⁹ | 99.785% | 0.215% |
 
+**What MAC share measures.** The [survey](../survey.py) divides the gate count of
+the MACs by all gates in the same reference circuit for training. To infer
+how much training work remains when a developer also computes a required
+report, we need a bound on reuse across implementations. One approach
+uses [selected operands](../../../../experimental/security/Proofs/Training/README.md#from-selected-operand-hardness-to-a-gate-lower-bound).
+
 **Why routing matters.** Both MoE programs choose the same eight experts per token.
 The first selects weights by scanning the expert table. Its backward circuit
 adds each potential contribution to every row and selects the applicable result.

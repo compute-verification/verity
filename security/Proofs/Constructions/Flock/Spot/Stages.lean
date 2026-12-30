@@ -64,7 +64,7 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
     refine ⟨out, ?_, ho⟩
     show Reserves (fold input (.step (.verifier c) #v[latest]
       (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) x) active i out _
-    unfold Dataflow.step
+    unfold Dataflow.Program.step
     exact reserves_action input (reserves_challenge c _) (reserves_rewire input h)
   | ⟨c, some r⟩ :: rest, i, latest, x, hx => by
     obtain ⟨out, h, ho⟩ := reserves_stages input witness active rest (i + 1 + 1) (Fin.last (i + 1)) _
@@ -73,7 +73,7 @@ theorem reserves_stages (input : Option (List Message)) (witness : I p X) (activ
     show Reserves (fold input (.step (.verifier c) #v[latest] <|
       .step (.prover r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
         Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) x) active i out _
-    unfold Dataflow.step
+    unfold Dataflow.Program.step
     exact reserves_action input (reserves_challenge c _) (reserves_rewire input
       (reserves_action input (reserves_reply _ _ _ _) (reserves_rewire input h)))
 
@@ -186,7 +186,7 @@ theorem views_spot :
     (fun _ y act k => reserves_turns none widths check turns 0 (fun j => j) y act k)
     (fun j xs => xs[j.val]?.getD []) (fun _ => true) (1 + ((stageKinds ss).map fun c => (c, fun _ : List Message => true)).length)
   refine slots_view _ (Reserves.of_eq (reserves_comp none head
-    (reserves_comp none copies (reserves_local none _ _ (reserves_ret none _ _)))) ?_)
+    (reserves_comp none copies (Reserves.map (reserves_share none _ _) Thunk.get))) ?_)
   have scope := scope_stages ss 1
   simp only [List.append_nil, List.length_map]
   unfold leafActive

@@ -54,7 +54,7 @@ private def argument (i : Fin 2) : Argument (Fin 1) (Fin 1) :=
   let steps := Protocol.scanActive 2 (fun _ : Fin 1 => (0 : Fin 1))
     (fun xs => some (if xs 0 == [true] then 2 else 1))
     (fun _ => 0) (fun _ => Empty.elim) (fun j => turn i j) []
-  Verity.Dataflow.comp (.letOp (.compute (n := 1) (WireFn.single fun xs => [xs 0 == [true]]))
+  Verity.Dataflow.Program.comp (.letOp (.compute (n := 1) (WireFn.single fun xs => [xs 0 == [true]]))
     (fun _ => .inr 0) (.ret fun _ => .inr ())) steps.withInput
 
 -- The four raw second challenges request 0, 1, 2 or 3 children.
@@ -79,6 +79,7 @@ private def graph : Argument (Fin 0) Unit :=
 
 -- The period requires a decision from V. The inner check is a pure
 -- expression on the shared transcript, so give its result to V here.
+open scoped Verity.Dataflow.Program in
 private def liveProof : Protocol (Local Input) (Fin 1) Unit :=
   Protocol.direct proof ≫ .letOp (.action (n := 1) (.all "V")) (fun _ => ()) (.ret Sum.inr)
 
@@ -242,7 +243,7 @@ private def openings : Except String Unit := do
   -- The first active child aborts. Its commitment and the next challenge
   -- are unavailable, but a later independent report must still be requested.
   let .ok wrapped := a.recurse (discloseGraph "P" "V") | throw "outer argument"
-  let observed := Verity.Dataflow.comp (.letOp (.action (.source "A" .report id)) Fin.elim0
+  let observed := Verity.Dataflow.Program.comp (.letOp (.action (.source "A" .report id)) Fin.elim0
     (.ret (O := Bool) fun b => if b then .inr () else .inl (.inr ()))) wrapped.withInput
   let abort : Provider Input Test := fun {_ _} req => match req with
     | .value 0 0 => pure none

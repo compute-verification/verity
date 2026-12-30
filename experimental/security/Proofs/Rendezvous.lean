@@ -36,9 +36,43 @@ private theorem recv_inv {a b : L} {α} {k : V → Endpoint L V α} {z : α}
   | recv _ g => exact .inl ⟨rfl,rfl,g⟩
   | skip s d g => exact .inr ⟨s,d,g⟩
 
+/-- Keep all and only this endpoint's sends and receives, in order. -/
+def traffic [DecidableEq L] (l : L) (t : List (Delivery L V)) :=
+  t.filter fun e => decide (l = e.src ∨ l = e.dst)
+
+private theorem step?_iff [DecidableEq L] {p q : ∀ l, Endpoint L V (A l)} {e : Delivery L V} :
+    step? p e.src = some (e, q) ↔ Step p q e := by
+  obtain ⟨a,b,v⟩ := e
+  constructor
+  · intro r
+    simp only [step?] at r
+    split at r <;> try contradiction
+    split at r <;> try contradiction
+    split at r <;> try contradiction
+    rename_i hdst h
+    obtain ⟨neq,rfl⟩ := h
+    cases r
+    refine ⟨neq,?_,⟨_,hdst,?_⟩,?_⟩
+    · simp; assumption
+    · simp [Ne.symm neq]
+    · intro l ls ld
+      simp only at ls ld
+      simp [ls,ld]
+  · rintro ⟨ne,send,⟨k,recv,hk⟩,other⟩
+    simp only at *
+    simp [step?, send, recv, ne]
+
+    funext l
+    split
+    · subst l; rfl
+    split
+    · subst l; exact hk
+    · exact other l (by assumption) (by assumption)
+
 private theorem advance [DecidableEq L] {p q : (∀ l, Endpoint L V (A l))} {e : Delivery L V} {t} {y : ∀ l, A l}
     (h : ∀ l, Follows l (p l) t (y l)) (s : Step p q e) :
-    ∃ u, t.length = u.length + 1 ∧ ∀ l, Follows l (q l) u (y l) := by
+    ∃ u, t.length = u.length + 1 ∧
+      (∀ l, traffic l t = traffic l (e :: u)) ∧ ∀ l, Follows l (q l) u (y l) := by
   induction t generalizing p q with
   | nil =>
     have a := h e.src
@@ -51,7 +85,7 @@ private theorem advance [DecidableEq L] {p q : (∀ l, Endpoint L V (A l))} {e :
     rw [s.sender] at a
     rw [hk] at b
     rcases send_inv a with ⟨rfl,ha⟩ | ⟨as',ad,ha⟩
-    · refine ⟨t,rfl,fun l => ?_⟩
+    · refine ⟨t,rfl,fun _ => rfl,fun l => ?_⟩
       by_cases hs : l = e.src
       · subst l; exact ha
       by_cases hd : l = e.dst
@@ -96,8 +130,17 @@ private theorem advance [DecidableEq L] {p q : (∀ l, Endpoint L V (A l))} {e :
       · unfold p'; split
         · contradiction
         · exact s.other l i j
-    obtain ⟨u,len,run⟩ := ih tail moved
-    refine ⟨f :: u,by simp [len],fun l => ?_⟩
+    obtain ⟨u,len,order,run⟩ := ih tail moved
+    refine ⟨f :: u,by simp [len],?_,fun l => ?_⟩
+    · intro l
+      specialize order l
+      unfold traffic at *
+      rw [List.filter_cons, order, List.filter_cons, List.filter_cons, List.filter_cons]
+      by_cases h₁ : l = e.src
+      · simp [h₁,as',ad]
+      by_cases h₂ : l = e.dst
+      · simp [h₂,bs,bd]
+      simp [h₁,h₂]
     have g := run l
     have old := h l
     by_cases ls : l = f.src
@@ -132,6 +175,87 @@ private theorem finish {a b : L} {v : V} {α} {p : Endpoint L V α} {z : α}
   | recv => exact ⟨_,rfl⟩
   | skip => contradiction
 
+section
+variable [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {y : ∀ l, A l}
+  {s t : List (Delivery L V)}
+
+private theorem local_traffic {l : L} {α} {a : Endpoint L V α} {x : α}
+    (h : Follows l a t x) : Follows l a (traffic l t) x := by
+  induction h with
+  | done => exact .done _
+  | send ne _ ih => simpa [traffic] using Follows.send ne ih
+  | recv ne _ ih => simpa [traffic] using Follows.recv ne ih
+  | skip ns nd _ ih => simpa [traffic,ns,nd] using ih
+
+private theorem ready {e : Delivery L V} (h : ∀ l, Follows l (p l) s (y l))
+    (order : ∀ l, traffic l (e :: t) = traffic l s) :
+    ∃ q, Step p q e := by
+  obtain ⟨a,b,v⟩ := e
+  have ha := local_traffic (h a)
+  have hb := local_traffic (h b)
+  rw [← order a] at ha
+  rw [← order b] at hb
+  simp only [traffic, List.filter_cons, true_or, or_true, decide_true, ↓reduceIte] at ha hb
+  obtain ⟨neq,k,send⟩ := start ha
+  obtain ⟨j,recv⟩ := finish hb
+  refine ⟨fun l => if i : l = a then i.symm ▸ k else if i : l = b then i.symm ▸ j v else p l,
+    step?_iff.mp ?_⟩
+  simp [step?,send,recv,neq]
+
+private theorem execute_cons {e : Delivery L V} {r : ∀ l, Endpoint L V (A l)} :
+    execute p ((e :: t).map Delivery.src) = some (e :: t, r) ↔
+      ∃ q, Step p q e ∧ execute q (t.map Delivery.src) = some (t,r) := by
+  simp only [execute, List.map_cons, ← step?_iff]
+  cases h : step? p e.src with
+  | none => simp
+  | some pair =>
+    obtain ⟨f,q⟩ := pair
+    simp [and_assoc, exists_and_left]
+    cases execute q (t.map Delivery.src) <;> simp [and_assoc, Prod.ext_iff]
+
+/-- A complete execution exists exactly for the interleavings preserving
+    each endpoint's ordered deliveries. A sender choice cannot change the
+    recipient, payload, or result at any location. -/
+theorem execute_iff (h : ∀ l, Follows l (p l) s (y l)) (t : List (Delivery L V)) (z : ∀ l, A l) :
+    execute p (t.map Delivery.src) = some (t, fun l => .done (z l)) ↔
+      (∀ l, traffic l t = traffic l s) ∧ z = y := by
+  induction t generalizing p s with
+  | nil =>
+    cases s with
+    | nil =>
+      have endp : p = fun l => .done (y l) := by
+        funext l
+        specialize h l
+        generalize p l = a at h ⊢
+        cases h; rfl
+      simp [execute,endp,funext_iff,eq_comm]
+    | cons e s =>
+      obtain ⟨_,k,hk⟩ := start (h e.src)
+      constructor
+      · simp only [List.map_nil,execute,Option.some.injEq,Prod.mk.injEq]
+        rintro ⟨_,rfl⟩
+        contradiction
+      · rintro ⟨same,_⟩
+        simpa [traffic] using same e.src
+  | cons e t ih =>
+    rw [execute_cons]
+    have tail {q} (step : Step p q e) :
+        execute q (t.map Delivery.src) = some (t, fun l => .done (z l)) ↔
+          (∀ l, traffic l (e :: t) = traffic l s) ∧ z = y := by
+      obtain ⟨u,_,order,run⟩ := advance h step
+      rw [ih run]
+      apply and_congr_left'
+      apply forall_congr'
+      intro l
+      rw [order]
+      simp only [traffic,List.filter_cons]
+      split <;> simp
+    exact ⟨fun ⟨_,step,exec⟩ => (tail step).mp exec,fun ok =>
+      let ⟨q,step⟩ := ready h ok.1
+      ⟨q,step,(tail step).mpr ok⟩⟩
+
+end
+
 theorem completes [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {t : List (Delivery L V)}
     {y : ∀ l, A l} (h : ∀ l, Follows l (p l) t (y l)) :
     Completes y t.length p := by
@@ -149,19 +273,10 @@ theorem completes [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {t : List (Del
     cases t with
     | nil => contradiction
     | cons e t =>
-      obtain ⟨a,b,v⟩ := e
-      obtain ⟨neq,k,send⟩ := start (h a)
-      obtain ⟨j,recv⟩ := finish (h b)
       apply Completes.more
-      · refine ⟨⟨a,b,v⟩,fun l => if i : l = a then i.symm ▸ k else if i : l = b then i.symm ▸ j v else p l,
-          neq,?_,⟨j,recv,?_⟩,?_⟩
-        · simpa using send
-        · simp [Ne.symm neq]
-        · intro l i j
-          simp only at i j
-          simp [i,j]
+      · exact ⟨e, ready h (fun _ => rfl)⟩
       · intro e q step
-        obtain ⟨u,len,tail⟩ := advance h step
+        obtain ⟨u,len,_,tail⟩ := advance h step
         exact ih tail (Nat.succ.inj (len.symm.trans size))
 
 section
@@ -257,24 +372,38 @@ universe u
 theorem project_completes {I O L V : Type} {Op : Type → Type → Type u}
     [DecidableEq L] [Numbering O]
     (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
-    {src : I → L} {out : O → L} {g : Dataflow (Placed L Op) I O} {net : Network Op src out}
-    (h : project? src out g = some net) (x : I → V) :
-    Completes (localValues out ((g.expand Placed.body).run (m := Id) eval test x))
-      (plan eval test g.unrollLoops src x (some out)).length
-      (fun l => (net l).run (handle eval) test (localValues src x l)) :=
+    {src : I → L} {out : O → L} {g : Program Op L I O} {orders : g.Orders} {net : Network Op src out}
+    (h : project? src out g orders = some net) (x : I → V) :
+    Completes (localValues out (g.run (m := Id) eval test x))
+      (plan eval test g src x (some out) orders).length
+      (Projection.start net eval test x) :=
   completes (project_correct eval test h x)
+
+/-- Exact execution law for honest endpoints. The order in the graph is
+    observable at each location. Disjoint deliveries can interleave freely. -/
+theorem project_execute_iff {I O L V : Type} {Op : Type → Type → Type u}
+    [DecidableEq L] [Numbering O]
+    (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
+    {src : I → L} {out : O → L} {g : Program Op L I O} {orders : g.Orders}
+    {net : Network Op src out} (h : project? src out g orders = some net) (x : I → V)
+    (t : List (Delivery L V)) (z : ∀ l, Here out l → V) :
+    execute (Projection.start net eval test x) (t.map Delivery.src) =
+      some (t, fun l => .done (z l)) ↔
+      (∀ l, traffic l t = traffic l (plan eval test g src x (some out) orders)) ∧
+      z = localValues out (g.run (m := Id) eval test x) :=
+  execute_iff (project_correct eval test h x) t z
 
 /-- Vary any inputs owned elsewhere. If the sender has the same local
     history up to its next send, the recipient and message agree. -/
 theorem project_next_send {I O L V : Type} {Op : Type → Type → Type u}
     [DecidableEq L] [Numbering O]
     (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
-    {src : I → L} {out : O → L} {g : Dataflow (Placed L Op) I O} {net : Network Op src out}
-    (h : project? src out g = some net) {x y : I → V} {l b c : L} {v w : V}
+    {src : I → L} {out : O → L} {g : Program Op L I O} {orders : g.Orders} {net : Network Op src out}
+    (h : project? src out g orders = some net) {x y : I → V} {l b c : L} {v w : V}
     {s t u r : List (Delivery L V)}
     (inputs : ∀ i, src i = l → x i = y i)
-    (left : plan eval test g.unrollLoops src x (some out) = s ++ ⟨l,b,v⟩ :: t)
-    (right : plan eval test g.unrollLoops src y (some out) = u ++ ⟨l,c,w⟩ :: r)
+    (left : plan eval test g src x (some out) orders = s ++ ⟨l,b,v⟩ :: t)
+    (right : plan eval test g src y (some out) orders = u ++ ⟨l,c,w⟩ :: r)
     (same : history l s = history l u) : b = c ∧ v = w := by
   have hx := project_correct eval test h x l
   have hy := project_correct eval test h y l
@@ -286,14 +415,14 @@ theorem project_next_send {I O L V : Type} {Op : Type → Type → Type u}
 theorem runPair_eq {I O L V : Type} {Op : Type → Type → Type u}
     [DecidableEq L] [Numbering O] (a b : L) (src : I → L) (out : O → L)
     (eval : ∀ {X Y}, Op X Y → (X → V) → Y → V) (test : V → Bool)
-    (g : Dataflow (Placed L Op) I O) (x : I → V) (allow : V → Bool)
-    (ok : (project? src out g).isSome)
-    (pair : ∀ e ∈ plan eval test g.unrollLoops src x (some out),
+    (g : Program Op L I O) {orders : g.Orders} (x : I → V) (allow : V → Bool)
+    (ok : (project? src out g orders).isSome)
+    (pair : ∀ e ∈ plan eval test g src x (some out) orders,
       (e.src = a ∧ e.dst = b) ∨ (e.src = b ∧ e.dst = a)) :
-    runPair a b src out eval test g x allow =
-      let y := (g.expand Placed.body).run (m := Id) eval test x
+    runPair a b src out eval test g x allow orders =
+      let y := g.run (m := Id) eval test x
       delivered allow (localValues out y a) (localValues out y b)
-        (plan eval test g.unrollLoops src x (some out)) := by
+        (plan eval test g src x (some out) orders) := by
   obtain ⟨net,h⟩ := Option.isSome_iff_exists.mp ok
   unfold runPair
   rw [h]

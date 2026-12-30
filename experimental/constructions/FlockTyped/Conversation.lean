@@ -79,6 +79,21 @@ def repetitionTurns (S : Constraints) (bits : Nat) : List Move := frontTurns S b
 def sessionTurns (S : Constraints) (bits : Nat) : List Move :=
   [.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ repetitionTurns S bits ++ repetitionTurns S bits ++ [.send, .send]
 
+/-! ## Where a move is, and the coins before it -/
+
+/-- The move of repetition r's first move (r = 0 or 1): after the cap, the link points and the repetitions before. -/
+def repetitionMove (S : Constraints) (bits r : Nat) : Nat := 2 + r * (repetitionTurns S bits).length
+
+/-- The move, within the opening, of level l's close (l below the last), whose message carries the next table's cap:
+after the point, the value, the batch and the first message, each level before with its lanes and close, and level l's
+lanes. -/
+def closeInOpening (m bits l : Nat) : Nat :=
+  4 + ((List.range l).map fun l' => (laneTurns m l' bits ++ foldTurns m l' bits).length).sum + (laneTurns m l bits).length
+
+/-- **The move of repetition r's level-l close**, which carries level l + 1's cap. -/
+def closeMove (S : Constraints) (bits r l : Nat) : Nat :=
+  repetitionMove S bits r + (frontTurns S bits).length + closeInOpening S.m bits l
+
 /-! ## The messages: the response cut by turn, and read back -/
 
 section messages
@@ -249,6 +264,10 @@ def readSessionCoins (S : Constraints) : Draws (SessionCoins E S) := do
   let second ← readRepetitionCoins coin numberBits S
   pure ⟨points, first, second⟩
 
+/-- **The coins before move t**, as drawn: the draws among the first t moves. -/
+def coinsBefore {S : Constraints} (c : SessionCoins E S) (t : Nat) : List Message :=
+  (sessionDraws coin numberBits c).take (drawsIn (sessionTurns S numberBits) t)
+
 /-- Both repetitions' opening coins have the schedule's lengths. -/
 def SessionCoins.Fit {S : Constraints} (c : SessionCoins E S) : Prop := c.first.opening.Fit S ∧ c.second.opening.Fit S
 
@@ -333,8 +352,10 @@ def honestProver [Inhabited Digest] (s : CircuitStatement D commit) (a : Opening
 
 /-! ## The honest session's order, phase by phase (what (c) needs) -/
 
-/-- **The first three phases' honest messages are fixed by the coins before them**, on any table and link claims. -/
+/-- **The first three phases' honest messages are fixed by the coins before them**, on any table and link claims, where
+the coins' codec writes its width and reads back what it writes. -/
 def FrontCausal : Prop := ∀ (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S),
+  (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
   Causal (frontTurns S numberBits) (fun _ => True) (frontDraws coin numberBits) fun c =>
     let (ev, zr) := zerocheck lagrange skip pinned S z c.zerocheck
     let (ab, lr) := lincheck lagrange S z ev c.lincheck
@@ -344,6 +365,7 @@ def FrontCausal : Prop := ∀ (S : Constraints) (z : Table S) (links : Fin (2 * 
 /-- **The opening's honest messages are fixed by the coins before them**, on any witness and batched claim, its coins
 of the schedule's lengths. -/
 def OpeningCausal [Inhabited Digest] : Prop := ∀ (S : Constraints) (w : Witness S) (b : Batched E E S),
+  (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
   Causal (openingTurns S.m numberBits) (fun c => c.Fit S) (openingDraws coin numberBits) fun c =>
     openingMessages coin numberBits digest digestBits S.m
       (opening ω node leaf low saltBits packing.pack packing.bit S w b c).2
@@ -351,6 +373,7 @@ def OpeningCausal [Inhabited Digest] : Prop := ∀ (S : Constraints) (w : Witnes
 /-- **The honest session's messages are fixed by the coins before them**: from `FrontCausal` and `OpeningCausal`, the
 link claims and the batched claim being fixed by the coins before each phase. -/
 def SessionCausal [Inhabited Digest] : Prop := ∀ (s : CircuitStatement D commit) a tape,
+  (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
   Causal (sessionTurns (constraints s) numberBits) (fun c => c.Fit) (sessionDraws coin numberBits) fun c =>
     sessionMessages coin numberBits digest digestBits (constraints s)
       (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
