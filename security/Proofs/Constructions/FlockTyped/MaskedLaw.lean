@@ -11,14 +11,6 @@ open Verity Rounds Rounds.Execution
 variable {F : Type} [Field F] [CharP F 2] {k n : ℕ}
 
 omit [CharP F 2] in
-theorem foldr_finRange (g : Fin k → F) : (List.finRange k).foldr (fun j s => g j + s) 0 = ∑ j, g j := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [List.finRange_succ, List.foldr_cons, List.foldr_map, Fin.sum_univ_succ]
-    exact congrArg _ (ih fun j => g j.succ)
-
-omit [CharP F 2] in
 theorem eval_sum (a : Affine F k) (h : Fin k → F) : a.eval h = a.const + ∑ j, a.coeff j * h j := by
   rw [Affine.eval, foldr_finRange]
 

@@ -32,11 +32,7 @@ omit [CharP F 2] in
 theorem extension_skip (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6) → F) (x : ℕ → Bool) :
     extension (m := S.m) w p x =
       ∑ j ∈ range (2 ^ (S.m - 6)), eqAt p j * ∑ s : Fin 64, w s * ones x (s.val + 64 * j) := by
-  have step : ∀ (acc : F) (a : ℕ), (if x a then acc + w ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt p (a / 64) else acc) =
-      acc + if x a then w ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt p (a / 64) else 0 := fun acc a => by
-    split <;> simp
-  simp only [extension, step]
-  rw [foldl_add_eq, zero_add, list_sum_range, S.cells, sum_range_mul]
+  rw [extension_sum, S.cells, sum_range_mul]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [Finset.mul_sum, ← Fin.sum_univ_eq_sum_range]
   refine Finset.sum_congr rfl fun s _ => ?_

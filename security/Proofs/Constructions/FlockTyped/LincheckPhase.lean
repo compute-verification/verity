@@ -1,3 +1,4 @@
+import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import constructions.FlockTyped.Session
 
@@ -8,77 +9,6 @@ namespace Constructions.FlockTyped
 open Finset
 
 variable {F : Type} [Field F] [CharP F 2]
-
-/-! ## Sums and products over ranges -/
-
-theorem foldl_mul_eq {R : Type} [CommRing R] {α : Type} (g : α → R) : ∀ (l : List α) (acc : R),
-    l.foldl (fun acc j => acc * g j) acc = acc * (l.map g).prod
-  | [], acc => by simp
-  | j :: l, acc => by simp [foldl_mul_eq g l, mul_assoc]
-
-theorem eqAt_prod {R : Type} [CommRing R] {k : ℕ} (p : Fin k → R) (u : ℕ) :
-    eqAt p u = ∏ j, (if u.testBit j.val then p j else 1 + p j) := by
-  rw [eqAt, foldl_mul_eq, one_mul, Fin.prod_univ_def]
-
-omit [CharP F 2] in
-/-- The top coordinate of a point, below 2^k and from 2^k. -/
-theorem eqAt_top {k : ℕ} (p : Fin (k + 1) → F) {u : ℕ} (hu : u < 2 ^ k) :
-    eqAt p u = eqAt (fun j => p j.castSucc) u * (1 + p (Fin.last k)) ∧
-      eqAt p (2 ^ k + u) = eqAt (fun j => p j.castSucc) u * p (Fin.last k) := by
-  simp only [eqAt_prod, Fin.prod_univ_castSucc, Fin.val_castSucc, Fin.val_last, Nat.testBit_lt_two_pow hu,
-    Nat.testBit_two_pow_add_eq, Bool.not_false, Nat.testBit_two_pow_add_gt (Fin.isLt _)]
-  simp
-
-/-- The equality weights sum to one over the cube. -/
-theorem eqAt_sum : ∀ (k : ℕ) (p : Fin k → F), ∑ o ∈ range (2 ^ k), eqAt p o = 1
-  | 0, p => by simp [eqAt_prod]
-  | k + 1, p => by
-    have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
-    rw [pow_succ, mul_two, Finset.sum_range_add]
-    rw [Finset.sum_congr rfl fun o h => (eqAt_top p (Finset.mem_range.mp h)).1,
-      Finset.sum_congr rfl fun o h => (eqAt_top p (Finset.mem_range.mp h)).2, ← Finset.sum_mul, ← Finset.sum_mul,
-      eqAt_sum k]
-    linear_combination (p (Fin.last k)) * two
-
-omit [CharP F 2] in
-/-- A point on a + b coordinates, at u + 2^a·o with u below 2^a, is its first a coordinates at u times the rest at o. -/
-theorem eqAt_add {k a b : ℕ} (hk : k = a + b) (p : Fin k → F) {u : ℕ} (hu : u < 2 ^ a) (o : ℕ) :
-    eqAt p (u + 2 ^ a * o) =
-      eqAt (fun j : Fin a => p ⟨j.val, by omega⟩) u * eqAt (fun j : Fin b => p ⟨a + j.val, by omega⟩) o := by
-  subst hk
-  have low : ∀ j : Fin a, (u + 2 ^ a * o).testBit j.val = u.testBit j.val := fun j => by
-    have h := Nat.testBit_mod_two_pow (u + 2 ^ a * o) a j.val
-    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hu] at h
-    simp [j.isLt] at h
-    exact h.symm
-  have high : ∀ j : Fin b, (u + 2 ^ a * o).testBit (a + j.val) = o.testBit j.val := fun j => by
-    rw [show a + j.val = j.val + a by omega, ← Nat.testBit_div_two_pow, Nat.add_mul_div_left _ _ (Nat.two_pow_pos a),
-      Nat.div_eq_of_lt hu, Nat.zero_add]
-  rw [eqAt_prod, Fin.prod_univ_add, eqAt_prod, eqAt_prod]
-  simp only [Fin.val_castAdd, Fin.val_natAdd, low, high]
-  rfl
-
-omit [CharP F 2] in
-theorem foldl_add_eq {α : Type} (g : α → F) : ∀ (l : List α) (acc : F),
-    l.foldl (fun acc j => acc + g j) acc = acc + (l.map g).sum
-  | [], acc => by simp
-  | j :: l, acc => by simp [foldl_add_eq g l, add_assoc]
-
-omit [CharP F 2] in
-theorem list_sum_range (f : ℕ → F) : ∀ N, ((List.range N).map f).sum = ∑ i ∈ range N, f i
-  | 0 => rfl
-  | N + 1 => by rw [List.range_succ, List.map_append, List.sum_append, list_sum_range f N, Finset.sum_range_succ]; simp
-
-omit [CharP F 2] in
-theorem sum_range_mul (f : ℕ → F) (b : ℕ) : ∀ a, ∑ k ∈ range (a * b), f k = ∑ i ∈ range a, ∑ j ∈ range b, f (i * b + j)
-  | 0 => by simp
-  | a + 1 => by rw [Nat.succ_mul, Finset.sum_range_add, sum_range_mul f b a, Finset.sum_range_succ]
-
-omit [CharP F 2] in
-theorem swap3 {α β γ : Type} {s₁ : Finset α} {s₂ : Finset β} {s₃ : Finset γ} (f : α → β → γ → F) :
-    ∑ c ∈ s₁, ∑ i ∈ s₂, ∑ o ∈ s₃, f c i o = ∑ o ∈ s₃, ∑ i ∈ s₂, ∑ c ∈ s₁, f c i o := by
-  rw [Finset.sum_comm]
-  exact (Finset.sum_congr rfl fun i _ => Finset.sum_comm).trans Finset.sum_comm
 
 /-! ## The extension of a table, block by block -/
 
@@ -91,11 +21,7 @@ theorem extension_blocks (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6)
     extension (m := S.m) w p x = ∑ o ∈ range (2 ^ S.blocksLog), ∑ i ∈ range (2 ^ S.kLog),
       if x (o * 2 ^ S.kLog + i) then
         w ⟨i % 64, Nat.mod_lt _ (by decide)⟩ * (eqAt (S.inner p) (i / 64) * eqAt (S.outer p) o) else 0 := by
-  have step : ∀ (acc : F) (a : ℕ), (if x a then acc + w ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt p (a / 64) else acc) =
-      acc + if x a then w ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt p (a / 64) else 0 := fun acc a => by
-    split <;> simp
-  simp only [extension, step]
-  rw [foldl_add_eq, zero_add, list_sum_range, show 2 ^ S.m = 2 ^ S.blocksLog * 2 ^ S.kLog from pow_add .., sum_range_mul]
+  rw [extension_sum, show 2 ^ S.m = 2 ^ S.blocksLog * 2 ^ S.kLog from pow_add .., sum_range_mul]
   refine Finset.sum_congr rfl fun o _ => Finset.sum_congr rfl fun i hi => ?_
   have hi := Finset.mem_range.mp hi
   rw [S.blocks] at hi

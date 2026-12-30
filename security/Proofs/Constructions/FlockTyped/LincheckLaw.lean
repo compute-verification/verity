@@ -1,5 +1,4 @@
-import constructions.FlockTyped.Lincheck
-import Mathlib.Algebra.BigOperators.Fin
+import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -11,34 +10,6 @@ namespace Constructions.FlockTyped
 open Finset
 
 variable {F : Type} [Field F] [CharP F 2]
-
-omit [CharP F 2] in
-theorem foldr_add (f : ℕ → F) (a : F) (l : List ℕ) : l.foldr (fun i s => f i + s) a = (l.map f).sum + a := by
-  induction l with
-  | nil => simp
-  | cons i l ih => simp [ih, add_assoc]
-
-omit [CharP F 2] in
-theorem sum_eq (h : ℕ) (f : ℕ → F) : sum h f = ∑ i ∈ range h, f i := by
-  induction h with
-  | zero => rfl
-  | succ h ih =>
-    rw [Finset.sum_range_succ, ← ih]
-    simp only [sum, List.range_succ, List.foldr_append, List.foldr_cons, List.foldr_nil, add_zero, foldr_add]
-
-omit [CharP F 2] in
-theorem dot_eq (v w : ℕ → F) : dot (fun s : Fin 64 => w s.val) v = sum 64 fun s => v s * w s := by
-  have finRange : ∀ (m : ℕ) (g : Fin m → F), (List.finRange m).foldr (fun s acc => g s + acc) 0 = ∑ i, g i := by
-    intro m
-    induction m with
-    | zero => intro g; simp
-    | succ m ih =>
-      intro g
-      rw [List.finRange_succ, List.foldr_cons, List.foldr_map, Fin.sum_univ_succ]
-      exact congrArg _ (ih fun i => g i.succ)
-  rw [sum_eq, ← Fin.sum_univ_eq_sum_range]
-  rw [← finRange 64 fun s => v s * w s]
-  simp only [dot, mul_comm]
 
 /-- One round moves the claim about 2h entries to the claim about the halves. -/
 theorem update_round (h : ℕ) (r : F) (c z : ℕ → F) :

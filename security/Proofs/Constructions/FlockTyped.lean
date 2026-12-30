@@ -1,3 +1,6 @@
+import Proofs.Constructions.FlockTyped.Algebra.Lists
+import Proofs.Constructions.FlockTyped.Algebra.Sums
+import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import Proofs.Constructions.FlockTyped.LoopLaw
@@ -60,7 +63,9 @@ import Proofs.Constructions.FlockTyped.DeployedSessionSound
 /-!
 # Flock's two sumchecks: their laws and ties
 
-The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. At a field of characteristic 2:
+The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. `Algebra/` holds the lemmas every
+phase reads: folds as sums (`Lists.lean`), the library's sums (`Sums.lean`) and the equality weights
+(`EqualityWeights.lean`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`lincheckLoop_honest`,
 `zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`

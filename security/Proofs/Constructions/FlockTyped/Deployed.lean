@@ -87,11 +87,7 @@ theorem claim_rel {S : Constraints} {out : _root_.Flock.Claim} {c : Claim F128 F
 
 theorem read_extension {S : Constraints} (c : Claim F128 F128 S) (z : Table S) :
     read (extension (m := S.m) c.skip c.point (bit z)) = (modelClaim c).eval (witness z) := by
-  have step : ∀ (acc : F128) (a : ℕ), (if bit z a then acc + c.skip ⟨a % 64, Nat.mod_lt _ (by decide)⟩ *
-      eqAt c.point (a / 64) else acc) = acc + if bit z a then c.skip ⟨a % 64, Nat.mod_lt _ (by decide)⟩ *
-        eqAt c.point (a / 64) else 0 := fun acc a => by split <;> simp
-  simp only [extension, step]
-  rw [foldl_add_eq, zero_add, list_sum_range, map_sum, Model.Claim.eval, ← Fin.sum_univ_eq_sum_range
+  rw [extension_sum, map_sum, Model.Claim.eval, ← Fin.sum_univ_eq_sum_range
     (fun a => read (if bit z a then c.skip ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt c.point (a / 64) else 0))]
   refine Finset.sum_congr rfl fun a _ => ?_
   unfold witness

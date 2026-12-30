@@ -130,22 +130,6 @@ end region
 
 /-! ## The law -/
 
-/-- The six skip coordinates and the rest of a point combine into eq at the whole point. -/
-theorem eqAt_six (k t : ℕ) (ht : 6 + t = k) (q : Fin k → F) (c : ℕ) :
-    eqAt (fun j : Fin 6 => q ⟨j.val, by omega⟩) (c % 64) * eqAt (fun j : Fin t => q ⟨6 + j.val, by omega⟩) (c / 64) =
-      eqAt q c := by
-  subst ht
-  rw [eqAt_prod, eqAt_prod, eqAt_prod, Fin.prod_univ_add]
-  congr 1
-  · refine Finset.prod_congr rfl fun j _ => ?_
-    have : (c % 64).testBit j.val = c.testBit j.val := by
-      rw [show (64 : ℕ) = 2 ^ 6 by rfl, Nat.testBit_mod_two_pow]; simp [j.isLt]
-    rw [this]; rfl
-  · refine Finset.prod_congr rfl fun j _ => ?_
-    have : (c / 64).testBit j.val = c.testBit (6 + j.val) := by
-      rw [show (64 : ℕ) = 2 ^ 6 by rfl, Nat.testBit_div_two_pow, Nat.add_comm]
-    rw [this]; rfl
-
 /-- **The link's law**: on a table that satisfies its constraints, every link claim is true. -/
 theorem link_correct [CharP F 2] : LinkCorrect (E := F) := by
   intro S z points i hz

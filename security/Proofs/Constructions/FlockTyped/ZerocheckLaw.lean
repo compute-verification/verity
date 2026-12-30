@@ -11,24 +11,6 @@ open Finset
 
 variable {F : Type} [Field F] [CharP F 2]
 
-/-- The lowest coordinate of a point, at the even entry 2i and the odd one 2i + 1. -/
-theorem eqAt_low {R : Type} [CommRing R] {n : ℕ} (x : Fin (n + 1) → R) (i : ℕ) :
-    eqAt x (2 * i) = (1 + x 0) * eqAt (fun k => x k.succ) i ∧
-      eqAt x (2 * i + 1) = x 0 * eqAt (fun k => x k.succ) i := by
-  have split : ∀ u, eqAt x u = (if u.testBit 0 then x 0 else 1 + x 0) * eqAt (fun k => x k.succ) (u / 2) := fun u => by
-    simp only [eqAt_prod, Fin.prod_univ_succ, Fin.val_zero, Fin.val_succ, Nat.testBit_succ]
-    rfl
-  rw [split, split]
-  have h0 : (2 * i).testBit 0 = false := by simp [Nat.testBit_zero]
-  have h1 : (2 * i + 1).testBit 0 = true := by simp [Nat.testBit_zero]
-  rw [h0, h1, show 2 * i / 2 = i by omega, show (2 * i + 1) / 2 = i by omega]
-  exact ⟨by simp, by simp⟩
-
-theorem sum_pairs {R : Type} [CommRing R] (N : ℕ) (f : ℕ → R) : ∑ j ∈ range (2 * N), f j = ∑ i ∈ range N, (f (2 * i) + f (2 * i + 1)) := by
-  induction N with
-  | zero => simp
-  | succ N ih => rw [show 2 * (N + 1) = 2 * N + 1 + 1 by ring, sum_range_succ, sum_range_succ, ih, sum_range_succ]; ring
-
 /-- One round at a coordinate other than 1 moves the claim about 2·2^n entries to the claim about the halves. -/
 theorem zerocheck_step (n : ℕ) (x : Fin (n + 1) → F) (hx : x 0 ≠ 1) (r : F) (a b : ℕ → F) :
     zerocheckRound (x 0) (sum (2 ^ (n + 1)) fun j => eqAt x j * (a j * b j))
@@ -64,23 +46,6 @@ theorem zerocheck_rounds : ∀ (n : ℕ) (x r : Fin n → F) (a b : ℕ → F), 
       (zerocheckMessages n (fun i => x i.succ) (fun i => r i.succ) _ _) _ = _
     rw [zerocheck_step n x (hx 0), zerocheck_rounds n _ _ _ _ fun i => hx i.succ]
     simp only [foldLow]
-
-omit [CharP F 2] in
-theorem dot_fin (u : Fin 64 → F) (v : ℕ → F) : dot u v = ∑ s, u s * v s := by
-  have finRange : ∀ (k : ℕ) (g : Fin k → F), (List.finRange k).foldr (fun s acc => g s + acc) 0 = ∑ i, g i := by
-    intro k
-    induction k with
-    | zero => intro g; simp
-    | succ k ih =>
-      intro g
-      rw [List.finRange_succ, List.foldr_cons, List.foldr_map, Fin.sum_univ_succ]
-      exact congrArg _ (ih fun i => g i.succ)
-  exact finRange 64 fun s => u s * v s.val
-
-omit [CharP F 2] in
-theorem rowDot_eq (u v : Fin 64 → F) : rowDot u v = ∑ i, u i * v i := by
-  rw [rowDot, dot_fin]
-  exact Finset.sum_congr rfl fun s _ => by simp [s.isLt, mul_comm]
 
 /-- **The skip domain's facts**, all the skip round reads of its four arguments at the coin z: `other` reads each
 weight function `weights · s` at z from its values at the 64 nodes, and `vanishing` reads each product of two weight

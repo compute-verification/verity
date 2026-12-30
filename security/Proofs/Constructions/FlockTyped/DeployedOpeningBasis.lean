@@ -41,7 +41,7 @@ theorem gOf_basisAt (n : ℕ) (b : ℕ → F128) (point : List (Wide F128)) :
   rw [basisAt_sum]
   unfold Deployed.basisAt
   rw [wide_foldl_add (fun y => eqList point y * b y) (fun y => wide (eqList point y * b y)) _ _ fun _ _ => rfl,
-    gOf_foldl_add, foldl_add_eq]
+    gOf_foldl_add, foldl_sum]
   congr 1
   · exact gOf_zero
   · refine congrArg List.sum (List.map_congr_left fun y _ => ?_)
