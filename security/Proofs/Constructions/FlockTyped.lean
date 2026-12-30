@@ -91,6 +91,7 @@ import Proofs.Constructions.FlockTyped.ZkLinkSlices
 import Proofs.Constructions.FlockTyped.ZkTableAt
 import Proofs.Constructions.FlockTyped.ZkAssemble
 import Proofs.Constructions.FlockTyped.ZkHeadline
+import Proofs.Constructions.FlockTyped.ZkSlots
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
