@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 import Proofs.Constructions.FlockTyped.SoundBounds
+import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
 
 /-! The deployed errors are small: at the deployed draws, `(errors S).bound` over the link points, the repetitions'
 coins and any seeds is at most a 2^-200 fraction of the tuples drawn (`Numbers`): from each block's share of its draws
@@ -510,5 +511,44 @@ theorem conversation_sound_deployed_small (s : DecidedStatement D commit) (least
     small narrow seeds, ?_⟩
   rw [length_linkPoints, length_runCoins]
   exact errors_small _ h1 h2 (by simp only [Constructions.FlockTyped.constraints, List.length_map, List.length_finRange]; exact ports) _
+
+/-- The constraints of a circuit statement. -/
+local notation "circuitOf" => Constructions.FlockTyped.constraints
+
+/-- **Flock's knowledge soundness in shares at the deployed parameters, for any prover, with no `Prop` still to be
+    proved**, at circuit statements: `knowledge_sound_deployed` with its count bound's share 2^-200 of the draws proved
+    (`errors_small`). The extractor's running time is not bounded: it searches every table. Hypotheses by kind. Of the
+    parameters: `large`, `small` (`least`). Of the statement: `narrow`, `ports`. Of the draws: `some`, at least one
+    rerun. -/
+theorem knowledge_sound (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
+    (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat)
+    (some : 0 < reruns) :
+    let S := circuitOf C s least
+    let points := draws (draws coinList (24 + S.blocksLog)) 2
+    let coins := runCoins D commit (circuitOf C · least) s coinList
+    let respond := response coin numberBits digest digestBits D commit (circuitOf C · least) s
+    let draws := seededDraws points coins (seqs (sessions points coins) reruns)
+    KnowledgeSound (Statement := Unit) (Prover := Strategy)
+      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
+      (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := Digest) S))
+      (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
+        (packing := packing) (ω := omega) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D)
+        (commit := commit) (constraints := (circuitOf C · least)) s m t.1) (fun _ => True)
+      (fun σ _ event => (hits draws event : ℝ) ≤
+        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
+        reruns * (sessions points coins).length ^ (reruns - 1) *
+          (hits (Transfer.pairs (sessions points coins) (sessions points coins))
+            (fun w => (collide lagrange skip pinned packing omega node leaf saltBits low S false (w.1, respond σ w.1)
+              (w.2, respond σ w.2)).isSome) : ℝ) +
+        (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
+        (seqs (sessions points coins) reruns).length *
+          unboundBound lagrange skip pinned packing omega node leaf saltBits low S (respond σ)
+            (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1))) (sessions points coins)) := by
+  obtain ⟨h1, h2⟩ := m_range C s least large small narrow
+  refine knowledge_sound_deployed C coin numberBits digest digestBits node leaf saltBits s least large small narrow
+    reruns some ?_
+  rw [length_linkPoints, length_runCoins]
+  exact errors_small _ h1 h2
+    (by simp only [Constructions.FlockTyped.constraints, List.length_map, List.length_finRange]; exact ports) _
 
 end Constructions.FlockTyped.Deployed

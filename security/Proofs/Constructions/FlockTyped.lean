@@ -363,7 +363,8 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
 * `DeployedErrors`: the deployed errors at most 2^-200 of the tuples, from each block's share
-  (`Deployed.errors_small_of`, `Deployed.errors_small`, `Deployed.conversation_sound_deployed_small`).
+  (`Deployed.errors_small_of`, `Deployed.errors_small`, `Deployed.conversation_sound_deployed_small`), and
+  knowledge soundness at the deployed parameters with no `Prop` still to be proved (`Deployed.knowledge_sound`).
 * `DeployedLevels`: the deployed levels good as the model's, the deployed radius within the model's and the lists
   (`levels_good`, `radAt`, `within_radAt`, `listAt`).
 * `DeployedListSize`: `ListSize` at the deployed radius and lists, from the older tree's Johnson bound
