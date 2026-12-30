@@ -69,11 +69,6 @@ theorem reads_count (xs : List E) (n : Nat) (len : xs.length = n) (rest : Messag
       ((Format.count (Format.number coin numberBits) xs.length).write xs ++ rest) = some (xs, rest) := by
   subst len; exact reads_next_count _ (reads_number coin numberBits long back) xs rest
 
-theorem reads_vector (n : Nat) (v : Fin n → E) (rest : Message) :
-    (Draws.next (Format.vector (Format.number coin numberBits) n)).run
-      ((Format.vector (Format.number coin numberBits) n).write v ++ rest) = some (v, rest) :=
-  reads_next_vector _ (reads_number coin numberBits long back) n v rest
-
 end formats
 
 section formats
