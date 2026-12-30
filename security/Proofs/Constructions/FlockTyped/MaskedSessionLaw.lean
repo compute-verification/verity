@@ -56,18 +56,49 @@ theorem masked_session_repetition (s : CircuitStatement D commit) (a : Opening D
     (w.repetition saltBits r) tape.blinds r r.isLt points (tape.pads r) c
     (fill_correct _ _ _ _ hu hz).1 h1 h2 hc.1 hc.2.1 hc.2.2 hs hd hβ
 
+omit [CharP F 2] [DecidableEq Digest] in
+/-- A repetition's answer where it does not stop. -/
+theorem maskedRepetition_of_stops (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : ℕ)
+    (links : Fin (2 * S.regions.length) → Claim F F S) (drawn : Pads F (padCount S)) (c : MaskedCoins F S)
+    (hc : c.stops = false)
+    (hf : (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
+      point low S w bl rep links drawn c).2 = false) :
+    maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep links drawn c =
+      some (maskedRepetitionResponse lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl rep
+        links drawn c).1 := by
+  simp only [maskedRepetition, hc, hf, Bool.or_false, Bool.false_eq_true, ite_false]
+
+omit [CharP F 2] [DecidableEq Digest] in
+/-- **The masked session from its repetitions**: where it answers, both repetitions answer, and it sends the hidden
+    commitment and their answers. -/
+theorem maskedSession_some (s : CircuitStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape F (constraints s)) (c : MaskedSessionCoins F (constraints s))
+    {m : MaskedSessionResponse Digest F (constraints s)}
+    (sent : maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
+      point low s a tape c = some m) :
+    let w := maskedWitness D commit constraints encode slot s a tape
+    let run := fun (r : Fin 2) => maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
+      low (constraints s) (w.repetition saltBits r) tape.blinds r (link (constraints s) c.points) (tape.pads r)
+    ∃ o₁ m₁ o₂ m₂, run 0 c.first = some (o₁, m₁) ∧ run 1 c.second = some (o₂, m₂) ∧
+      m = ⟨hiddenCommitment ω padding node leaf saltBits packing.pack packing.bit _ w tape.blinds, m₁, m₂, (o₁, o₂)⟩ := by
+  intro w run
+  unfold maskedSession at sent
+  split at sent
+  · cases sent
+  next hst =>
+  simp only [Bool.not_eq_true, maskedStops, MaskedSessionCoins.stops, maskedResponse, Bool.or_eq_false_iff] at hst
+  obtain ⟨⟨⟨-, s₁⟩, s₂⟩, f₁, f₂⟩ := hst
+  exact ⟨_, _, _, _, maskedRepetition_of_stops _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s₁ f₁,
+    maskedRepetition_of_stops _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s₂ f₂, (Option.some.inj sent).symm⟩
+
 include facts fixed pf in
 /-- **The masked session's law** (`MaskedSessionCorrect`). -/
 theorem masked_session_correct :
     MaskedSessionCorrect D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
       point low := by
   intro s a tape c m hz hu h1 h2 hc₁ hc₂ hs sent
-  unfold maskedSession at sent
-  dsimp only at sent
-  split at sent
-  · cases sent
-  obtain ⟨⟨o₁, m₁⟩, run₁, sent⟩ := Option.bind_eq_some_iff.mp sent
-  obtain ⟨⟨o₂, m₂⟩, run₂, rfl⟩ := Option.map_eq_some_iff.mp sent
+  obtain ⟨o₁, m₁, o₂, m₂, run₁, run₂, rfl⟩ := maskedSession_some lagrange skip pinned packing ω padding node leaf tauLeaf
+    saltBits point low D commit constraints encode slot s a tape c sent
   let w := maskedWitness D commit constraints encode slot s a tape
   have R : ∀ (r : Fin 2) (c' : MaskedCoins F (constraints s)) o m, c'.Fit →
       maskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
@@ -92,16 +123,29 @@ include facts fixed pf in
 theorem masked_session_answers :
     MaskedSessionAnswers D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
       point low := by
-  intro s a tape c hz hu h1 h2 hc₁ hc₂ hs hr hd₁ hd₂ hβ₁ hβ₂
+  intro s a tape c hz hu h1 h2 hc₁ hc₂ hs hst
+  have hst' := hst
+  simp only [MaskedSessionCoins.stops, MaskedCoins.stops, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hst'
+  obtain ⟨⟨-, hd₁, hβ₁⟩, hd₂, hβ₂⟩ := hst'
   have R := fun (r : Fin 2) c' hc hd hβ => masked_session_repetition lagrange skip pinned facts fixed packing pf ω padding node
     leaf tauLeaf saltBits point low D commit constraints encode slot s a tape c.points c' r hz hu h1 h2 hc
     (hs r r.isLt) hd hβ
   obtain ⟨o₁, m₁, run₁, -⟩ := R 0 c.first hc₁ hd₁ hβ₁
   obtain ⟨o₂, m₂, run₂, -⟩ := R 1 c.second hc₂ hd₂ hβ₂
+  have g : ∀ {S w bl rep links drawn} {x : MaskedCoins F S} {o},
+      maskedRepetition (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S w bl
+        rep links drawn x = some o →
+      (maskedRepetitionResponse (Digest := Digest) lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
+        low S w bl rep links drawn x).2 = false := fun h => by
+    unfold maskedRepetition at h
+    dsimp only at h
+    split at h
+    · cases h
+    · next ok => simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at ok; exact ok.2
   unfold maskedSession
-  dsimp only
-  simp only [hr, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  rw [run₁, Option.bind_some, run₂]
+  rw [show maskedStops (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
+      tauLeaf saltBits point low s a tape c = false by
+    simp only [maskedStops, maskedResponse, hst, g run₁, g run₂, Bool.or_false]]
   rfl
 
 end session
