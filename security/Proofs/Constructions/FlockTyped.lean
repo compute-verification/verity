@@ -18,6 +18,7 @@ import Proofs.Constructions.FlockTyped.Deployed
 import Proofs.Constructions.FlockTyped.DeployedOpening
 import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
 import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
+import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
 import Proofs.Constructions.FlockTyped.OpeningRing
 import Proofs.Constructions.FlockTyped.OpeningRounds
 import Proofs.Constructions.FlockTyped.OpeningSample
@@ -50,6 +51,8 @@ and `zerocheckRound` to the dataflow program's rounds for any way of holding a n
 `opens_deployed`, `merkleCheck_iff`).
 `DeployedOpeningRounds.lean`, the lane rounds and batches are the deployed ones (`lane_deployed`, `lanes_tracks`,
 `join_tracks`, `begin_tracks`).
+`DeployedOpeningQueries.lean`, the queries' sum and the last equation are the deployed ones (`enforced_deployed`,
+`lastEquation_deployed`).
 `OpeningRing.lean`, the opening's numbers K as a commutative ring; `OpeningRounds.lean`, the lane rounds' law
 (`rounds_correct`); `OpeningSample.lean`, an out-of-domain sample's law (`sample_correct`); `OpeningAsk.lean`, a level's commitment and
 queries' law (`ask_correct`).
