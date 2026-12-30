@@ -1,6 +1,6 @@
 import constructions.FlockTyped.Soundness
 import constructions.Common.Count
-import Proofs.Constructions.FlockTyped.Counts.Draws
+import Proofs.Constructions.FlockTyped.Counts.Rounds
 import Mathlib.Analysis.SpecialFunctions.Exp
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 
@@ -56,9 +56,10 @@ def Reached {S : Constraints} (run : Run (E := E) (Digest := Digest) S) (w : Fin
     the coins before it. Rests on the covers `zerocheck_cover` (ZerocheckEvents.lean:168), `lincheck_cover`
     (LincheckEvents.lean:147), `ringSwitch_cover` (RingSwitchEvents.lean:89), chained (a false claim in passes
     false to the next phase or an event happens), and on each event's count over its phase's coins from the counting
-    core and the single-coin counts (`skip_apart`, `outer_apart`, `batch_apart`, `pin_point`, `last_apart`,
-    `point_apart`, `hits_coin`, `hits_block`). Estimate: 700 (counts) + 150 (chain) + 150 (the order law at the
-    front's messages). Strictly smaller than the headline: one repetition's front at one table, no opening, link or
+    core `rounds_sound` (Counts/Rounds.lean: held and true claims and the messages read only earlier coins, so a
+    false claim turns true at few values of some round's coin), with the single-coin counts (`skip_apart`,
+    `outer_apart`, `batch_apart`, `pin_point`, `last_apart`, `point_apart`, `hits_coin`, `hits_block`). Estimate: 700
+    (counts) + 150 (chain) + 150 (the order law at the front's messages). Strictly smaller than the headline: one repetition's front at one table, no opening, link or
     rerun. -/
 def FrontSound [DecidableEq Digest] (S : Constraints) (run : Run (E := E) (Digest := Digest) S)
     (coins : List (RepetitionCoins E S)) (bound : Nat) : Prop :=
