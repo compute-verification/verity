@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.SoundSkeleton
+import constructions.Common.Break
 
 /-! The three event counts of Flock's knowledge soundness bounded apart, (d) to (f), and the numbers (g), as named
 Props; and the headline in shares from them and from `knowledge_sound` (`knowledge_sound_bounded`). -/
@@ -16,33 +17,59 @@ def sessions {S : Constraints} (points : List (LinkPoints E S)) (coins : List (R
     List (SessionCoins E S) :=
   (Transfer.pairs points (Transfer.pairs coins coins)).map fun (p, r₁, r₂) => ⟨p, r₁, r₂⟩
 
-/-- Two transcripts open one position of one level under one cap, both paths verifying, to different rows; at
-    level 0 when `above` is false, above it when true. -/
-def Collide [DecidableEq Digest] (S : Constraints) (above : Bool) (t t' : RunTranscript (E := E) (Digest := Digest) S) :
+/-- **An entry's opening relation**, Core's `opens` form: the cap, the level and the position commit, the row is the
+    value, and the salt and the path open it as the check's `opens` does. An entry opens exactly when its row opens
+    its cap, level and position by its salt and path (`entry_opens`). -/
+def entryOpens [DecidableEq Digest] (x : List Digest × Level × Nat) (row : List Word) (p : List Bool × List Digest) :
     Prop :=
-  ∃ e ∈ sessionEntries lagrange skip pinned packing ω low S t, ∃ e' ∈ sessionEntries lagrange skip pinned packing ω low S t',
-    (e.level ≠ 0) = above ∧ e.level = e'.level ∧ e.cap = e'.cap ∧ e.pos = e'.pos ∧
-    e.opens node leaf saltBits = true ∧ e'.opens node leaf saltBits = true ∧ e.row ≠ e'.row
+  opens node leaf saltBits x.1 x.2.1.cap x.2.1.d (2 ^ x.2.1.lanes) x.2.2 row p.1 p.2 = true
 
-/-- **(d) Merkle binding**: two verifying entries of one position under one cap with different rows exhibit a collision
-    of the leaf or of the node. Rests on the pattern of old `openCollPair_spec` (security/Proofs/Flock/Soundness/
-    MerklePair.lean:55). Estimate: 250. Independent of everything but `opens`. -/
+instance instDecidableEntryOpens [DecidableEq Digest] (x : List Digest × Level × Nat) (row : List Word)
+    (p : List Bool × List Digest) : Decidable (entryOpens node leaf saltBits x row p) :=
+  inferInstanceAs (Decidable (_ = true))
+
+theorem entry_opens [DecidableEq Digest] (e : Entry Digest) :
+    entryOpens node leaf saltBits (e.cap, e.lv, e.pos) e.row (e.salt, e.path) ↔ e.opens node leaf saltBits = true :=
+  Iff.rfl
+
+deriving instance DecidableEq for Level
+
+/-- **The break of two transcripts**, at level 0 (above it when `above`): the first pair of their entries, one of
+    each, at one cap, level and position, whose rows differ and both open, as a collision of `entryOpens`; none
+    where no pair is. A finder on the pair of runs: the break is the runs' own colliding entries. -/
+def collide [DecidableEq Digest] (S : Constraints) (above : Bool) (t t' : RunTranscript (E := E) (Digest := Digest) S) :
+    Option (Collision (entryOpens node leaf saltBits)) :=
+  (sessionEntries lagrange skip pinned packing ω low S t).findSome? fun e =>
+    (sessionEntries lagrange skip pinned packing ω low S t').findSome? fun e' =>
+      if decide (e.level ≠ 0) = above ∧ e.level = e'.level ∧ e.cap = e'.cap ∧ e.lv = e'.lv ∧ e.pos = e'.pos then
+        Collision.between (entryOpens node leaf saltBits) (e.cap, e.lv, e.pos) e.row (e.salt, e.path) e'.row
+          (e'.salt, e'.path)
+      else none
+
+/-- **(d) Merkle binding**, a reduction: a collision of an entry's opening is a collision of the leaf hash or of the
+    node hash. So `entryOpens` is binding (Core's `Binding`, refuted by any collision, `Collision.not_binding`) on
+    every run where neither hash collides. Rests on the pattern of old `openCollPair_spec` (security/Proofs/Flock/
+    Soundness/MerklePair.lean:55) and `climb`'s paths of one length. Estimate: 250. Strictly smaller than the
+    headline: one tree, no run. -/
 def MerkleBinding [DecidableEq Digest] : Prop :=
-  ∀ e e' : Entry Digest, e.cap = e'.cap → e.lv = e'.lv → e.pos = e'.pos → e.opens node leaf saltBits = true →
-    e'.opens node leaf saltBits = true → e.row ≠ e'.row →
-    (∃ r s r' s', (r, s) ≠ (r', s') ∧ leaf r s = leaf r' s') ∨ ∃ a b a' b', (a, b) ≠ (a', b') ∧ node a b = node a' b'
+  Nonempty (Collision (entryOpens node leaf saltBits) →
+    HashCollision (fun x : List Word × List Bool => leaf x.1 x.2) ⊕ HashCollision (fun x : Digest × Digest => node x.1 x.2))
 
-/-- **(d) Broken, in pairs**: with seeds every `reruns` sessions' coins, the broken draws are at most `reruns` times the
-    other reruns' draws times the pairs of sessions that collide at level 0 (a filled row is some rerun's verifying
-    entry). Estimate: 80. With `MerkleBinding`, each such pair is a collision found. -/
+/-- **(d) Broken, in pairs**, a count: with seeds every `reruns` sessions' coins, the broken draws are at most `reruns`
+    times the other reruns' draws times the pairs of sessions whose runs break at level 0 (`collide`: a filled row
+    is some rerun's verifying entry, and the fresh run's verifying entry differs from it under the same cap). With
+    `MerkleBinding`, each such pair's break is a collision of the leaf or the node hash. Estimate: 80. Strictly
+    smaller than the headline: one event, no phase. -/
 def BrokenPairs [DecidableEq Digest] (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat) : Prop :=
   ∀ P : Prover,
     hits (seededDraws points coins (seqs (sessions points coins) reruns))
-        (fun d => Broken lagrange skip pinned packing ω node leaf saltBits low S (d.2.map fun c => (c, run P c)) (d.1, run P d.1)) ≤
+        (fun d => Broken lagrange skip pinned packing ω node leaf saltBits low S (d.2.map fun c => (c, run P c))
+          (d.1, run P d.1)) ≤
       reruns * (sessions points coins).length ^ (reruns - 1) *
         hits (Transfer.pairs (sessions points coins) (sessions points coins))
-          (fun w => Collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1) (w.2, run P w.2))
+          (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1)
+            (w.2, run P w.2)).isSome)
 
 /-- **(e) Extraction**: with seeds every `reruns` sessions' coins, the lost draws are at most a share 2^d₀/(e·reruns),
     d₀ level 0's positions' bits: at each position, a fresh run opens it and none of `reruns` independent reruns does
@@ -71,8 +98,8 @@ def UnboundShare [DecidableEq Digest] (S : Constraints) {Prover X : Type}
     (hits (seededDraws points coins seeds)
         (fun d => Unbound lagrange skip pinned packing ω node leaf saltBits low S
           (fun w l => words P w l (before w l d.1)) (d.1, run P d.1)) : ℝ) ≤
-      c * Real.sqrt ((hits forks fun w => Collide lagrange skip pinned packing ω node leaf saltBits low S true
-          (w.1, run P w.1) (w.2, run P w.2) : ℝ) / forks.length) * (seededDraws points coins seeds).length
+      c * Real.sqrt ((hits forks fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S true
+          (w.1, run P w.1) (w.2, run P w.2)).isSome : ℝ) / forks.length) * (seededDraws points coins seeds).length
 
 /-- **(g) Numbers**: the count bound is at most 2^-205 of the draws, at the schedule's m (old `fast100`'s levels,
     security/Proofs/Flock/Soundness/Accounting/Fast100.lean, against E's `schedule m`). Estimate: 200. -/
@@ -128,10 +155,11 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Circui
         (2 : ℝ) ^ (-205 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
         reruns * (sessions points coins).length ^ (reruns - 1) *
           (hits (Transfer.pairs (sessions points coins) (sessions points coins))
-            (fun w => Collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1) (w.2, run P w.2)) : ℝ) +
+            (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1)
+              (w.2, run P w.2)).isSome) : ℝ) +
         (2 : ℝ) ^ ((schedule S.m).getD 0 ⟨0, 0, 0, 0⟩).d / (Real.exp 1 * reruns) * draws.length +
-        c * Real.sqrt ((hits forks fun w => Collide lagrange skip pinned packing ω node leaf saltBits low S true
-          (w.1, run P w.1) (w.2, run P w.2) : ℝ) / forks.length) * draws.length) := by
+        c * Real.sqrt ((hits forks fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S true
+          (w.1, run P w.1) (w.2, run P w.2)).isSome : ℝ) / forks.length) * draws.length) := by
   dsimp only
   refine KnowledgeSound.weaken counts fun P x ev h => ?_
   have h₁ := (Nat.cast_le (α := ℝ)).mpr (h (words P))
