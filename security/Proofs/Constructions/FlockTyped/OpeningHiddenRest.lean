@@ -78,7 +78,7 @@ theorem hidden_weight (S : Constraints) (w : Witness S) (bl : Blinds F) (rep : â
     List.map_map]
   have hfront : (hFront pack S w bl rep b k).weight = roundsW true k.opening.lanes0
       (firstFront S (packed pack w) b k.opening).1.weight := by
-    simp only [hFront, hiddenRounds]
+    simp only [hFront, hiddenRounds_eq]
     rw [show ((Front.rounds false (firstFront S (packed pack w) b k.opening).1 k.opening.lanes0.dropLast).1.halve
       (k.opening.lanes0.getLastD 0)) = halveAll k.opening.lanes0 (firstFront S (packed pack w) b k.opening).1 by
         rw [(rounds_halves _ _).1]

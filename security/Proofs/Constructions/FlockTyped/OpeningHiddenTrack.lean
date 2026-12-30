@@ -166,7 +166,9 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
             (saltsAt saltBits sch w.tape 0)).1 (hFront pack S w bl rep b k)
           ⟨[], [(a₁.1, a₁.2), (a₂.1, a₂.2)], (fc 0).query⟩ := by
         show foldLevel ω node leaf low saltBits unpack sch 0 w.tape (P 0).2.1 (P 0).1 (spentAt k 0) = _
-        rw [spentAt_zero, show fcAt k.opening 0 = fc 0 from rfl, hfck]; rfl
+        rw [show (P 0).2.1 = (hiddenCommit ω c node leaf saltBits pack unpack S w bl).1 from rfl, hiddenCommit_eq,
+          spentAt_zero, show fcAt k.opening 0 = fc 0 from rfl, hfck]
+        rfl
       have hs : (hStart ω c low pack S w bl rep b k o).claim =
           ((hFront pack S w bl rep b k).inner + blindSum ω pack c (lvAt 0) rep k.pair
             (bl.padding (lvAt 0) rep (fc 0).rounds k.pair) (positions low (lvAt 0) (fc 0).query.queries)
@@ -219,7 +221,7 @@ theorem hidden_levels_track (o : Openings Digest) (h1 : 25 ≤ S.m) (h2 : S.m �
       · rw [hQ, Tpos]; rfl
       · intro i hi
         obtain rfl : i = 0 := by omega
-        simp only [↓reduceIte, hcmt0]
+        simp only [↓reduceIte, hcmt0, hiddenCommit_eq]
         exact Tpath
       · rw [hQ, Clev]; rfl
       · rw [hQ, Csam]; simp [hStart, hsm]

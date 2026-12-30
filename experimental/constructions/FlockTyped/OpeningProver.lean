@@ -244,6 +244,7 @@ def firstFront (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : Openin
   let (more, value) := sample g c.point
   ((⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * c.batch⟩ : Front E).tabled, value)
 
+omit [Inv E] [Extension E] in
 theorem firstFront_eq (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) : firstFront S g b c =
     (⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) +
       (sample g c.point).1 y * c.batch⟩, (sample g c.point).2) := by

@@ -41,7 +41,8 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
     have e : r = (X.2.2.2 ++ [(lastLevel ω low sch X.1 X.2.1 k.opening).2.2],
         (⟨(firstFront S (packed pack w) b k.opening).2, (firstFront S (packed pack w) b k.opening).1.message, hr0.2.1,
           hr0.2.2, (hFront pack S w bl rep b k).message, X.2.2.1, (lastLevel ω low sch X.1 X.2.1 k.opening).1,
-          (lastLevel ω low sch X.1 X.2.1 k.opening).2.1⟩ : HiddenResponse Digest F F)) := rfl
+          (lastLevel ω low sch X.1 X.2.1 k.opening).2.1⟩ : HiddenResponse Digest F F)) :=
+      hiddenOpening_eq ..
     rw [hlf] at e
     exact e
   have hRpos : 1 ≤ R := by omega
@@ -83,13 +84,18 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
     rw [List.getElem?_eq_getElem (by simp at h₁ ⊢; omega), Option.getD_some]
   have hstart : r.2.handOver.blinded = (hFront pack S w bl rep b k).inner := by
     rw [hr]
-    show _ = (Front.split _).inner
-    rw [split_inner]; rfl
+    show hr0.2.2.blinded = hr0.1.inner
+    simp only [hr0, hiddenRounds_eq, split_inner]
+  have hpadding : r.2.handOver.padding = bl.padding lv0 rep k.opening.lanes0 k.pair := by
+    rw [hr]
+    show hr0.2.2.padding = _
+    simp only [hr0, hiddenRounds_eq]
+  have hafter : r.2.after = (hFront pack S w bl rep b k).message := by rw [hr]
   have hv : v.2 = hiddenRest ω node leaf saltBits low pack S rep b r.2 k r.1
       (hCheckAt ω c node leaf saltBits low pack unpack S w bl rep b k r.1 R) := by
     show (checkHidden ω pack low c node leaf saltBits S rep (hiddenCommitment ω c node leaf saltBits pack unpack S w bl)
       b r.2 k r.1).2 = _
-    rw [checkHidden_eq, hzip, hstart]
+    rw [checkHidden_eq, hzip, hstart, hpadding, hafter]
     rfl
   -- the last level
   have hR : R = levelsAt S.m - 1 := by rw [hRdef, hsl]
@@ -198,7 +204,7 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
       rw [rounds_length, List.length_dropLast]
       have := List.length_pos_of_ne_nil hne
       omega
-    have hpad : r.2.handOver.padding.length = lv0.tPad := by rw [hr]; simp [hr0, hiddenRounds, Blinds.padding]
+    have hpad : r.2.handOver.padding.length = lv0.tPad := by rw [hr]; simp [hr0, hiddenRounds_eq, Blinds.padding]
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
     refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨?_, hlen⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, hrep⟩, hlanes0⟩, hpad⟩, hind⟩, ?_⟩
     · rw [hfolds]; simp
