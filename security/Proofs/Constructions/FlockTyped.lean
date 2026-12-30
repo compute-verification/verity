@@ -69,6 +69,7 @@ import Proofs.Constructions.FlockTyped.Verify
 import Proofs.Constructions.FlockTyped.VerifyForward
 import Proofs.Constructions.FlockTyped.VerifyConverse
 import Proofs.Constructions.FlockTyped.VerifyEqual
+import Proofs.Constructions.FlockTyped.VerifyReport
 import Proofs.Constructions.FlockTyped.VerifyPlain
 import Proofs.Constructions.FlockTyped.VerifyHeadlines
 import Proofs.Constructions.FlockTyped.Hidden
@@ -84,6 +85,7 @@ import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 import Proofs.Constructions.FlockTyped.DeployedForms
 import Proofs.Constructions.FlockTyped.DeployedSteps
 import Proofs.Constructions.FlockTyped.DeployedInner
@@ -190,7 +192,8 @@ switch span runs exactly where the link claims' equations hold (`switchSpan_run`
 an accepted run's rounds have (`counted_of_emitted`); `VerifySession.lean`, the deployed verdict check by check
 (`verify_one_iff`); `VerifyForward.lean`, `VerifyConverse.lean` and `VerifyEqual.lean`, the two verifiers accept the same
 bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `verifyBytes_iff_setup`,
-`verifyBytes_refines_hm96`); `VerifyPlain.lean`, the profile's entry point (`verify`, `verify_isOk`);
+`verifyBytes_refines_hm96`); `VerifyReport.lean`, the same tests naming the one that refuses
+(`verifyReport_isOk`); `VerifyPlain.lean`, the profile's entry point (`verify`, `verify_isOk`);
 `VerifyHeadlines.lean`, the plain headlines with that verifier deciding (`typed_complete_of_fitted_play`,
 `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`).
 `Hidden.lean`, a mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_correct`,
@@ -198,4 +201,5 @@ bytes (`verifyBytes_of_verify`, `verify_of_verifyBytes`, `verifyBytes_iff`, `ver
 (`masked_checkHidden`).
 `MaskedRepetitionLaw.lean`, the masked repetition's (`maskedRepetition_answers`); `MaskedSessionLaw.lean`, the masked
 session's (`masked_session_correct`) and where its prover answers (`masked_session_answers`).
+`DeployedMaskedFrontContract.lean`, what the masked session takes of the deployed masked front (`FrontRun`, `FrontRuns`).
 -/
