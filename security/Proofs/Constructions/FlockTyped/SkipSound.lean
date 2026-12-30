@@ -9,20 +9,6 @@ open Polynomial Verity
 variable {F : Type} [Field F] [CharP F 2]
 
 omit [CharP F 2] in
-/-- A nonzero polynomial of degree at most d vanishes at no more than d distinct coins. -/
-theorem hits_roots (elements : List F) (nodup : elements.Nodup) (q : F[X]) (nz : q ≠ 0) (d : ℕ)
-    (deg : q.natDegree ≤ d) (P : F → Prop) (root : ∀ e, P e → q.eval e = 0) : hits elements P ≤ d := by
-  classical
-  unfold hits
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (nodup.filter _)]
-  calc _ ≤ q.roots.toFinset.card := Finset.card_le_card fun e he => by
-          rw [Multiset.mem_toFinset, mem_roots nz]
-          exact root e (by simpa using (List.mem_filter.mp (List.mem_toFinset.mp he)).2)
-    _ ≤ q.roots.card := Multiset.toFinset_card_le _
-    _ ≤ q.natDegree := card_roots' _
-    _ ≤ d := deg
-
-omit [CharP F 2] in
 theorem natDegree_fin_sum_le (f : Fin 64 → F[X]) (d : ℕ) (h : ∀ i, (f i).natDegree ≤ d) :
     (∑ i, f i).natDegree ≤ d :=
   natDegree_sum_le_of_forall_le _ _ fun i _ => h i

@@ -12,119 +12,6 @@ open Polynomial Verity Finset
 
 variable {F : Type} [Field F]
 
-/-! ## Counting -/
-
-/-- A nonzero affine form vanishes at no more than one coin. -/
-theorem hits_affine (elements : List F) (nodup : elements.Nodup) (u w : F) (nz : ¬ (u = 0 ∧ w = 0)) :
-    hits elements (fun e => u * e + w = 0) ≤ 1 := by
-  classical
-  refine hits_roots elements nodup (C u * X + C w) (fun h => nz ?_) 1 natDegree_linear_le _ fun e h => by simpa using h
-  have c0 := congrArg (coeff · 0) h
-  have c1 := congrArg (coeff · 1) h
-  simp [coeff_X, coeff_C] at c0 c1
-  exact ⟨c1, c0⟩
-
-/-- **A multilinear sum.** Φ n r d is the coefficients d against the n coins r, and at the first coin it splits into
-the sum on the other coins of the coefficients `d (lo v) + e·(d (lo v) + d (hi v))`. If d is nonzero below 2^n, Φ
-vanishes on at most n·|elements|^(n−1) of the draws. -/
-theorem hits_multilinear (elements : List F) (nodup : elements.Nodup) (Φ : (n : ℕ) → (Fin n → F) → (ℕ → F) → F)
-    (lo hi : ℕ → ℕ → ℕ) (base : ∀ r d, Φ 0 r d = d 0)
-    (step : ∀ n e t d, Φ (n + 1) (Fin.cons e t) d = Φ n t fun v => d (lo n v) + e * (d (lo n v) + d (hi n v)))
-    (cover : ∀ n j, j < 2 ^ (n + 1) → ∃ v < 2 ^ n, j = lo n v ∨ j = hi n v) :
-    ∀ (n : ℕ) (d : ℕ → F) (j₀ : ℕ), j₀ < 2 ^ n → d j₀ ≠ 0 →
-      hits (draws elements n) (fun r => Φ n r d = 0) ≤ n * elements.length ^ (n - 1)
-  | 0, d, j₀, h, nz => by
-    obtain rfl : j₀ = 0 := by simpa using h
-    rw [hits.zero _ fun r _ e => nz ((base r d).symm.trans e)]
-    exact Nat.zero_le _
-  | n + 1, d, j₀, h, nz => by
-    obtain ⟨v, hv, hj⟩ := cover n j₀ h
-    let d' : F → ℕ → F := fun e v => d (lo n v) + e * (d (lo n v) + d (hi n v))
-    let bad : F → Prop := fun e => ∀ v < 2 ^ n, d' e v = 0
-    have few : hits elements bad ≤ 1 := by
-      refine Nat.le_trans (hits.mono elements fun e h => ?_)
-        (hits_affine elements nodup (d (lo n v) + d (hi n v)) (d (lo n v)) ?_)
-      · have := h v hv; simp only [d'] at this; linear_combination this
-      · rintro ⟨h1, h0⟩
-        rcases hj with rfl | rfl
-        · exact nz h0
-        · exact nz (by linear_combination h1 - h0)
-    have each : ∀ e, hits ((draws elements n).map fun t => Fin.cons e t) (fun r => Φ (n + 1) r d = 0) ≤
-        n * elements.length ^ (n - 1) + hits (draws elements n) fun _ => bad e := by
-      intro e
-      rw [hits_map']
-      simp only [step]
-      by_cases b : bad e
-      · rw [hits.all (draws elements n) fun _ _ => b]
-        exact Nat.le_trans (by unfold hits; exact List.countP_le_length) (Nat.le_add_left _ _)
-      · simp only [bad, not_forall] at b
-        obtain ⟨v', hv', ne⟩ := b
-        exact Nat.le_trans (hits_multilinear elements nodup Φ lo hi base step cover n (d' e) v' hv' ne)
-          (Nat.le_add_right _ _)
-    rw [draws, hits.flatMap]
-    refine Nat.le_trans (sum_le _ fun e _ => each e) ?_
-    rw [Verity.sum_add, sum_const, sum_hits_const, length_draws]
-    rcases n with _ | n
-    · simpa using few
-    · simp only [Nat.add_sub_cancel, pow_succ]
-      nlinarith [Nat.zero_le (elements.length ^ n * elements.length)]
-
-/-- The equality weights' sum against d, counted over the draws of the point, the first coordinate the low bit. -/
-theorem hits_eqAt (elements : List F) (nodup : elements.Nodup) (n : ℕ) (d : ℕ → F) (j₀ : ℕ) (lt : j₀ < 2 ^ n)
-    (nz : d j₀ ≠ 0) :
-    hits (draws elements n) (fun r => ∑ u ∈ range (2 ^ n), eqAt r u * d u = 0) ≤ n * elements.length ^ (n - 1) := by
-  refine hits_multilinear elements nodup (fun n r d => ∑ u ∈ range (2 ^ n), eqAt r u * d u) (fun _ v => 2 * v)
-    (fun _ v => 2 * v + 1) (fun r d => by simp [eqAt_prod]) (fun n e t d => ?_) (fun n j h => ?_) n d j₀ lt nz
-  · rw [pow_succ', sum_pairs]
-    refine sum_congr rfl fun v _ => ?_
-    rw [(eqAt_low _ v).1, (eqAt_low _ v).2]
-    simp only [Fin.cons_zero, Fin.cons_succ]
-    ring
-  · exact ⟨j / 2, by rw [pow_succ] at h; omega, by omega⟩
-
-omit [Field F] in
-/-- **Coordinates of a draw.** An event that reads only the k coordinates of the draw from a on holds on as many of
-the draws of n coins as it does of the draws of k, times |elements|^(n−k) for the coordinates it does not read. -/
-theorem hits_block (elements : List F) : ∀ (n a k : ℕ) (h : a + k ≤ n) (P : (Fin k → F) → Prop),
-    hits (draws elements n) (fun r => P fun j => r ⟨a + j.val, by omega⟩) ≤
-      hits (draws elements k) P * elements.length ^ (n - k)
-  | 0, a, k, h, P => by
-    obtain ⟨rfl, rfl⟩ : a = 0 ∧ k = 0 := by omega
-    exact Nat.le_of_eq (by rw [Nat.pow_zero, Nat.mul_one]; congr 1; funext r; exact congrArg P (funext fun j => j.elim0))
-  | n + 1, a + 1, k, h, P => by
-    have shift : ∀ (e : F) (t : Fin n → F), (fun j : Fin k => (Fin.cons e t : Fin (n + 1) → F) ⟨a + 1 + j.val, by omega⟩) =
-        fun j => t ⟨a + j.val, by omega⟩ := fun e t => funext fun j => by
-      rw [show (⟨a + 1 + j.val, _⟩ : Fin (n + 1)) = Fin.succ ⟨a + j.val, by omega⟩ from Fin.ext (by simp; omega),
-        Fin.cons_succ]
-    rw [draws, hits.flatMap]
-    refine Nat.le_trans (sum_le (g := fun _ => hits (draws elements k) P * elements.length ^ (n - k)) _
-      fun e _ => ?_) (Nat.le_of_eq ?_)
-    swap
-    · rw [Verity.sum_const, show n + 1 - k = n - k + 1 by omega, pow_succ]; ring
-    rw [hits_map']
-    simp only [shift]
-    exact hits_block elements n a k (by omega) P
-  | n + 1, 0, 0, h, P => by
-    have one : ∀ r : Fin (n + 1) → F, (fun j : Fin 0 => r ⟨0 + j.val, by omega⟩) = Fin.elim0 := fun r =>
-      funext fun j => j.elim0
-    simp only [one]
-    by_cases p : P Fin.elim0
-    · rw [hits.all _ fun _ _ => p, length_draws]; simp [draws, hits, p]
-    · rw [hits.zero _ fun _ _ => p]; exact Nat.zero_le _
-  | n + 1, 0, k + 1, h, P => by
-    have head : ∀ (e : F) (t : Fin n → F), (fun j : Fin (k + 1) => (Fin.cons e t : Fin (n + 1) → F) ⟨0 + j.val, by omega⟩) =
-        Fin.cons e fun j : Fin k => t ⟨0 + j.val, by omega⟩ := fun e t => funext fun j => by
-      cases j using Fin.cases with
-      | zero => rfl
-      | succ j =>
-        rw [Fin.cons_succ, show (⟨0 + (j.succ : Fin (k + 1)).val, _⟩ : Fin (n + 1)) = Fin.succ ⟨0 + j.val, by omega⟩ from
-          Fin.ext (by simp), Fin.cons_succ]
-    rw [draws, hits.flatMap, draws, hits.flatMap, ← List.sum_map_mul_right]
-    refine sum_le _ fun e _ => ?_
-    rw [hits_map', hits_map']
-    simp only [head, show n + 1 - (k + 1) = n - k by omega]
-    exact hits_block elements n 0 k (by omega) fun s => P (Fin.cons e s)
-
 /-! ## The outer point -/
 
 omit [Field F] in
@@ -195,11 +82,6 @@ theorem outer_apart [CharP F 2] (elements : List F) (nodup : elements.Nodup) {m 
   rw [sum_eq, sum_eq] at this
   simp only [E, mul_add, sum_add_distrib, this, ← two_mul, two, zero_mul]
 
-/-- No more than one draw of a coin is 1. -/
-theorem hits_one_coin (elements : List F) (nodup : elements.Nodup) : hits elements (fun e => e = 1) ≤ 1 :=
-  Nat.le_trans (hits.mono elements fun e h => show 1 * e + -1 = 0 by rw [h]; ring)
-    (hits_affine elements nodup 1 (-1) fun h => one_ne_zero h.1)
-
 /-- **A coordinate equal to 1.** With no fixed coordinate 1, the draws of the m − 13 outer coins at which a coordinate
 of the outer point is 1 number at most (m − 13)·|elements|^(m−14). -/
 theorem outer_one (elements : List F) (nodup : elements.Nodup) {m : ℕ} (pinned : Fin 7 → F)
@@ -239,15 +121,6 @@ theorem claims_succ {E A : Type} {n : ℕ} (next : Fin n → A → E × E → E 
 theorem claims_all {E A : Type} {n : ℕ} (next : Fin n → A → E × E → E → A) (g : Fin n → E × E) (r : Fin n → E)
     (c : A) : claims next g r c n = Fin.foldl n (fun a j => next j a (g j) (r j)) c := by
   rw [Fin.foldl_eq_foldl_finRange, claims, List.take_of_length_le (by simp)]
-
-/-- A false start and a true end flip at some step. -/
-theorem flip (P : ℕ → Prop) : ∀ n, ¬ P 0 → P n → ∃ i < n, ¬ P i ∧ P (i + 1)
-  | 0, h0, hn => absurd hn h0
-  | n + 1, h0, hn => by
-    by_cases h : P n
-    · obtain ⟨i, hi, a, b⟩ := flip P n h0 h
-      exact ⟨i, by omega, a, b⟩
-    · exact ⟨n, by omega, h, hn⟩
 
 /-- **A zerocheck round's event**, the rounds' own count restated on the claims: with no outer coordinate 1, from a
 false claim before round i the claim after it is true at no more than 2 values of the round's coin. -/

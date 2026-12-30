@@ -1,6 +1,8 @@
 import Proofs.Constructions.FlockTyped.Algebra.Lists
 import Proofs.Constructions.FlockTyped.Algebra.Sums
 import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
+import Proofs.Constructions.FlockTyped.Counts.Draws
+import Proofs.Constructions.FlockTyped.Counts.Vanishing
 import Proofs.Constructions.FlockTyped.LincheckLaw
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import Proofs.Constructions.FlockTyped.LoopLaw
@@ -65,14 +67,15 @@ import Proofs.Constructions.FlockTyped.DeployedSessionSound
 
 The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. `Algebra/` holds the lemmas every
 phase reads: folds as sums (`Lists.lean`), the library's sums (`Sums.lean`) and the equality weights
-(`EqualityWeights.lean`). At a field of characteristic 2:
+(`EqualityWeights.lean`); `Counts/` the draws of coins (`Draws.lean`) and how many of them a nonzero form vanishes at
+(`Vanishing.lean`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`lincheckLoop_honest`,
 `zerocheckLoop_honest`); `LincheckPhase.lean`, the lincheck phase's law, the top's `LincheckCorrect`
 (`lincheck_phase_correct`); `MaskedLaw.lean`, the masked claim at the true pads is the claim in the clear
 (`masked_rounds`, `masked_zerocheckRounds`, `maskedLincheckLoop_honest`, `masked_checkLincheck`); `LoopSound.lean`, soundness of the loop for
 any prover over the draws of its coins (`loop_sound`, `lincheckLoop_sound`, `zerocheckLoop_sound`).
-`SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`hits_roots`, `skip_apart`).
+`SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`skip_apart`).
 `ZerocheckEvents.lean`, the zerocheck's outer coins and its cover (`outer_apart`, `outer_one`, `product_false`, `zerocheck_cover`).
 `LincheckEvents.lean`, the lincheck's batching, pin and last coins and its cover (`batch_apart`, `pin_apart`, `last_apart`, `lincheck_cover`).
 `ZerocheckPhase.lean`, the zerocheck phase's law, the top's `ZerocheckCorrect` (`zerocheck_phase_correct`).
@@ -126,7 +129,7 @@ regions (`constraintsOf`, `constraints_fold`, `constraintsOf_regions`).
 `DeployedSetup.lean`, the deployed setup checks the slot types the lincheck folds (`setup_slots`, `setup_lincheck_iff`).
 `DeployedPhasesConverse.lean`, the typed checks of the three phases make the deployed phases accept, on a record that
 answers them (`phases_accept`, `statement_phases_iff`, `statement_phases_filled`).
-`RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`, `hits_linear`,
+`RingSwitchEvents.lean`, the ring switch's seven coins, its batch coins and its cover (`point_apart`,
 `ringSwitch_cover`).
 `RingSwitchMasked.lean`, the ring switch's check behind the pads is the check in the clear (`masked_checkRingSwitch`).
 `DeployedSession.lean`, an accepted deployed session read by the typed session's check (`sessionResponse`,

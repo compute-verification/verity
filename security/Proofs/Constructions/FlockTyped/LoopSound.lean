@@ -1,8 +1,6 @@
+import Proofs.Constructions.FlockTyped.Counts.Vanishing
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
 import constructions.FlockTyped.Loop
-import security.Proofs.Counting
-import security.Definitions.Goals
-import Mathlib.Algebra.Polynomial.Roots
 
 /-! Soundness of the sumcheck loop for any prover, by Core's method: a false claim in and a true claim out means some
 round's event happened (coverage), each round's event is counted over the draws of the coins, and a union bound adds
@@ -10,80 +8,6 @@ them. The lincheck's and the zerocheck's loops are two instances of `loop_sound`
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution
-
-/-- Core's pattern: if every accepted run on a false statement is in a listed event, and each event is counted, the
-accepted runs on a false statement number at most the sum of the counts. -/
-theorem sound_of_cover {R S W J : Type} (runs : List R) (checks : List J) (relation : S → W → Prop)
-    (statement : R → S) (accepts : R → Prop) (bad : J → R → Prop) (budget : J → Nat)
-    (cover : ∀ r, accepts r → (¬ ∃ w, relation (statement r) w) → ∃ i ∈ checks, bad i r)
-    (small : ∀ i ∈ checks, hits runs (bad i) ≤ budget i) :
-    Security.Sound accepts statement (fun x => ¬ ∃ w, relation x w)
-      (fun event => hits runs event ≤ (checks.map budget).sum) :=
-  Nat.le_trans (hits.mono runs (fun r h => cover r h.1 h.2)) (hits.union runs checks bad budget small)
-
-/-! ## Counting the draws of one coin -/
-
-section count
-variable {E : Type}
-
-/-- Every n coins with values from `elements`, the first coin outermost. -/
-def draws (elements : List E) : (n : ℕ) → List (Fin n → E)
-  | 0 => [Fin.elim0]
-  | n + 1 => elements.flatMap fun e => (draws elements n).map fun t => Fin.cons e t
-
-theorem length_draws (elements : List E) : ∀ n, (draws elements n).length = elements.length ^ n
-  | 0 => rfl
-  | n + 1 => by
-    simp only [draws, List.length_flatMap, List.length_map, length_draws elements n, sum_const, pow_succ,
-      Nat.mul_comm]
-
-theorem hits_map' {X Y : Type} (f : X → Y) (l : List X) (P : Y → Prop) :
-    hits (l.map f) P = hits l fun a => P (f a) := by
-  unfold hits; rw [List.countP_map]; rfl
-
-theorem sum_hits_const {X Y : Type} (L : List X) (D : List Y) (P : X → Prop) :
-    (L.map fun e => hits D fun _ => P e).sum = hits L P * D.length := by
-  induction L with
-  | nil => simp [hits]
-  | cons e L ih =>
-    rw [List.map_cons, List.sum_cons, ih, hits.cons e L P]
-    by_cases h : P e
-    · rw [hits.all D fun _ _ => h]; simp [hits, h, Nat.add_mul]
-    · rw [hits.zero D fun _ _ => h]; simp [hits, h]
-
-/-- **Counting one coin.** If Q r reads only the coins before i and holds at no more than b values of a coin, the
-draws whose coin i is such a value number at most b·|elements|^(n−1). -/
-theorem hits_coin (elements : List E) (b : ℕ) : ∀ (n : ℕ) (i : Fin n) (Q : (Fin n → E) → E → Prop),
-    (∀ r r', (∀ j : Fin n, j.val < i.val → r j = r' j) → Q r = Q r') → (∀ r, hits elements (Q r) ≤ b) →
-    hits (draws elements n) (fun r => Q r (r i)) ≤ b * elements.length ^ (n - 1)
-  | n + 1, ⟨0, _⟩, Q, dep, few => by
-    rcases elements with _ | ⟨e₀, es⟩
-    · simp [draws, hits]
-    · have same : ∀ r, Q r = Q fun _ => e₀ := fun r => dep r _ fun j hj => absurd hj (Nat.not_lt_zero _)
-      rw [draws, hits.flatMap, Nat.add_sub_cancel]
-      have each : ∀ e, hits ((draws (e₀ :: es) n).map fun t => Fin.cons e t) (fun r => Q r (r ⟨0, by omega⟩)) =
-          hits (draws (e₀ :: es) n) fun _ => Q (fun _ => e₀) e := by
-        intro e; rw [hits_map']; congr 1; funext t; rw [same]; rfl
-      simp only [each, sum_hits_const, length_draws]
-      exact Nat.mul_le_mul_right _ (few _)
-  | n + 1, ⟨i + 1, hi⟩, Q, dep, few => by
-    rw [draws, hits.flatMap]
-    have each : ∀ e, hits ((draws elements n).map fun t => Fin.cons e t) (fun r => Q r (r ⟨i + 1, hi⟩)) ≤
-        b * elements.length ^ (n - 1) := by
-      intro e
-      rw [hits_map']
-      exact hits_coin elements b n ⟨i, by omega⟩ (fun t => Q (Fin.cons e t))
-        (fun t t' agree => dep _ _ fun j hj => by
-          cases j using Fin.cases with
-          | zero => rfl
-          | succ j => exact agree j (by simp at hj; omega))
-        (fun t => few _)
-    refine Nat.le_trans (sum_le _ fun e _ => each e) ?_
-    rw [sum_const]
-    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    exact Nat.le_of_eq (by simp [pow_succ]; ring)
-
-end count
 
 /-! ## The verifier's claim on a run -/
 
@@ -290,31 +214,6 @@ end loop
 
 section instances
 variable {F : Type} [Field F] [CharP F 2] {I : Inputs} {p v : Party} {n : ℕ}
-
-omit [CharP F 2] in
-open Polynomial in
-/-- A nonzero polynomial of degree at most 2 vanishes at no more than 2 distinct coins. -/
-theorem hits_quadratic (elements : List F) (nodup : elements.Nodup) (α β γ : F) (nz : ¬ (α = 0 ∧ β = 0 ∧ γ = 0)) :
-    hits elements (fun e => α * e ^ 2 + β * e + γ = 0) ≤ 2 := by
-  classical
-  have hP : C α * X ^ 2 + C β * X + C γ ≠ 0 := by
-    intro h; apply nz
-    have c0 := congrArg (coeff · 0) h; have c1 := congrArg (coeff · 1) h; have c2 := congrArg (coeff · 2) h
-    simp [coeff_X_pow, coeff_X, coeff_C] at c0 c1 c2
-    exact ⟨c2, c1, c0⟩
-  have key : ∀ L : List F, L.Nodup → (∀ e ∈ L, α * e ^ 2 + β * e + γ = 0) → L.length ≤ 2 := by
-    intro L nd roots
-    rw [← List.toFinset_card_of_nodup nd]
-    calc L.toFinset.card ≤ (C α * X ^ 2 + C β * X + C γ).roots.toFinset.card :=
-          Finset.card_le_card fun e he => by
-            rw [Multiset.mem_toFinset, mem_roots hP]
-            simpa using roots e (List.mem_toFinset.mp he)
-      _ ≤ (C α * X ^ 2 + C β * X + C γ).roots.card := Multiset.toFinset_card_le _
-      _ ≤ (C α * X ^ 2 + C β * X + C γ).natDegree := card_roots' _
-      _ ≤ 2 := natDegree_quadratic_le
-  unfold hits
-  rw [List.countP_eq_length_filter]
-  exact key _ (nodup.filter _) fun e he => by simpa using (List.mem_filter.mp he).2
 
 /-- From two different claims, the lincheck's next claims agree at no more than 2 coins. -/
 theorem update_apart (elements : List F) (nodup : elements.Nodup) (b b' : F) (m m' : F × F) (ne : b ≠ b') :

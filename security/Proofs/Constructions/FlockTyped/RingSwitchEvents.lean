@@ -19,7 +19,7 @@ def beta (p : Packing F) (s : Fin 128 → F) (r : Fin 7 → F) : F :=
 
 theorem total_eq (p : Packing F) (S : Constraints) (m : RingSwitchResponse F S) (c : RingSwitchCoins F S) :
     switchTotal p S m c = ∑ k, beta p (m.slices k) (c.points k) * c.batch k := by
-  simp only [switchTotal, finRange_foldl, sent_zero, zero_add, beta]
+  simp only [switchTotal, finRange_foldl, zero_add, beta]
 
 /-! ## The seven coins -/
 
@@ -71,41 +71,6 @@ theorem point_apart [CharP F 2] (p : Packing F) (facts : PackingFacts p) (elemen
       Finset.sum_congr rfl fun _ _ => mul_comm _ _, two]
 
 /-! ## The batch coins -/
-
-/-- **A linear form in the coins.** If a has a nonzero entry, Σ_k a_k·γ_k = c holds on at most |elements|^(n−1) of the
-    |elements|^n draws of γ. -/
-theorem hits_linear (elements : List F) (nodup : elements.Nodup) (n : ℕ) (a : Fin n → F) (nz : ∃ k, a k ≠ 0) (c : F) :
-    hits (draws elements n) (fun γ => ∑ k, a k * γ k = c) ≤ elements.length ^ (n - 1) := by
-  classical
-  let nonzero := Finset.univ.filter fun k => a k ≠ 0
-  have hne : nonzero.Nonempty := by obtain ⟨k, hk⟩ := nz; exact ⟨k, by simp [nonzero, hk]⟩
-  let k₀ := nonzero.max' hne
-  have hk₀ : a k₀ ≠ 0 := by have := nonzero.max'_mem hne; simpa [nonzero] using this
-  have after : ∀ k, k₀ < k → a k = 0 := fun k hk => by
-    by_contra h
-    exact absurd (nonzero.le_max' k (by simp [nonzero, h])) (not_le.mpr hk)
-  let Q : (Fin n → F) → F → Prop := fun γ e =>
-    a k₀ * e + ((∑ k, if k < k₀ then a k * γ k else 0) - c) = 0
-  have key := hits_coin elements 1 n k₀ Q (fun γ γ' agree => by
-      simp only [Q]
-      congr 3
-      refine funext fun e => ?_
-      congr 3
-      exact Finset.sum_congr rfl fun k _ => by split <;> simp_all)
-    fun γ => hits_affine elements nodup _ _ fun h => hk₀ h.1
-  refine Nat.le_trans (hits.mono _ fun γ h => ?_) (by simpa using key)
-  simp only [Q]
-  rw [← h]
-  have : ∑ k, a k * γ k = (∑ k, if k < k₀ then a k * γ k else 0) + a k₀ * γ k₀ := by
-    have single : a k₀ * γ k₀ = ∑ k, if k = k₀ then a k * γ k else 0 := by simp
-    rw [single, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rcases lt_trichotomy k k₀ with lt | rfl | gt
-    · simp [lt, ne_of_lt lt]
-    · simp
-    · simp [not_lt.mpr gt.le, ne_of_gt gt, after k gt]
-  rw [this]
-  ring
 
 /-! ## The cover -/
 
